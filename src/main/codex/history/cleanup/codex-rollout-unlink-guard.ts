@@ -15,20 +15,28 @@ export async function referencedByChild(
   return (await references.isReferenced(rolloutId)) ? { waitOn: `rollout:${rolloutId}` } : null
 }
 
-export async function checkBeforeBackfillUnlink(
+export function createBackfillUnlinkGuard(
   references: CodexRolloutHistoryReferences,
   homes: readonly string[],
   rolloutId: string,
   threadId: string | null,
   stillAllowed: () => Promise<boolean>
-): Promise<RolloutUnlinkBlock | null> {
-  if ((await references.refresh?.(homes)) !== true) {
-    return 'forkIndexIncomplete'
+): {
+  beforeUnlink: () => Promise<RolloutUnlinkBlock | null>
+  verifyUnchanged: () => Promise<boolean>
+} {
+  return {
+    beforeUnlink: async () => {
+      if ((await references.refresh?.(homes)) !== true) {
+        return 'forkIndexIncomplete'
+      }
+      const waiting = await referencedByChild(references, rolloutId, threadId)
+      if (waiting) {
+        return waiting
+      }
+      // Refresh can wait for a folder to settle, so check the workspace and setting again.
+      return (await stillAllowed()) ? null : 'stillAllowedFalse'
+    },
+    verifyUnchanged: async () => (await references.refresh?.(homes, true)) === true
   }
-  const waiting = await referencedByChild(references, rolloutId, threadId)
-  if (waiting) {
-    return waiting
-  }
-  // Refresh can wait for a folder to settle, so check the workspace and setting again.
-  return (await stillAllowed()) ? null : 'stillAllowedFalse'
 }

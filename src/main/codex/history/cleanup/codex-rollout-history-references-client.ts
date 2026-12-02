@@ -185,7 +185,8 @@ export function createCodexRolloutHistoryReferencesClient(
       scannedHomes.set(key, { complete, absentRoots: absentAfter })
       return complete
     },
-    refresh: async (homes) => (await call({ op: 'refresh', homes })) === true,
+    refresh: async (homes, verifyOnly) =>
+      (await call({ op: 'refresh', homes, verifyOnly })) === true,
     getIncompleteReasons: async () => {
       if (cachedReasons !== null) {
         return cachedReasons

@@ -27,7 +27,7 @@ import {
 import { codexRolloutHistoryCachePath } from './codex-rollout-history-references-client'
 import { resolveProtectedRoots, type RolloutHomes } from './codex-rollout-protected-roots'
 import {
-  checkBeforeBackfillUnlink,
+  createBackfillUnlinkGuard,
   referencedByChild,
   type RolloutWaitKey
 } from './codex-rollout-unlink-guard'
@@ -135,10 +135,10 @@ async function deleteRollout(
       ctx.kept.changedMidCheck += 1
       return 'done'
     }
-    const beforeUnlink = references?.refresh
-      ? () => checkBeforeBackfillUnlink(references, homes, rolloutId, threadId, ctx.stillAllowed)
+    const unlinkGuard = references?.refresh
+      ? createBackfillUnlinkGuard(references, homes, rolloutId, threadId, ctx.stillAllowed)
       : undefined
-    if (!beforeUnlink && !(await ctx.stillAllowed())) {
+    if (!unlinkGuard && !(await ctx.stillAllowed())) {
       ctx.kept.stillAllowedFalse += 1
       return 'done'
     }
@@ -150,7 +150,7 @@ async function deleteRollout(
         versions,
         protectedRoots,
         isOpen: () => ctx.writerLocks.isOpen(homes, stem, ctx.signal),
-        beforeUnlink,
+        ...unlinkGuard,
         onRemoved: (state) => {
           removed.push(state)
           ctx.deletedPaths.push(state.path)

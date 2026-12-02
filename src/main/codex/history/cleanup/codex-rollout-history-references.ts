@@ -42,7 +42,7 @@ export type CodexRolloutHistoryReferences = {
   /** Walks any root in `homes` not yet scanned in this sweep. False if scan is incomplete. */
   scan(homes: readonly string[]): Promise<boolean>
   /** Backfill only. Rechecks folders where Codex may have published a fork since the scan. */
-  refresh?(homes: readonly string[]): Promise<boolean>
+  refresh?(homes: readonly string[], verifyOnly?: boolean): Promise<boolean>
   /** Why `scan` returned false, so cleanup can record and log the exact keep reason. */
   getIncompleteReasons?(): Promise<readonly CodexForkIndexIncompleteReason[]>
   isReferenced(rolloutId: string): Promise<boolean>
@@ -307,10 +307,10 @@ export function createCodexRolloutHistoryReferences(
         throw error
       }
     },
-    refresh: (homes) =>
-      relists.refresh(homes, scannedRoots, async (path, archive, names) => {
+    refresh: (homes, verifyOnly = false) =>
+      relists.refresh(homes, scannedRoots, verifyOnly, async (path, archive, names) => {
         const entries = await readNewRolloutEntries(path, names, seen, signal)
-        return (await walkRoot(path, archive, undefined, entries)).complete
+        return entries !== null && (await walkRoot(path, archive, undefined, entries)).complete
       }),
     getIncompleteReasons: async () => [...incompleteReasons],
     isReferenced: async (rolloutId) => forks.isReferenced(rolloutId),

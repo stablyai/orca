@@ -17,13 +17,24 @@ export async function readNewRolloutEntries(
   names: readonly string[],
   seen: ReadonlySet<string>,
   signal?: AbortSignal
-): Promise<RolloutDirectoryEntry[]> {
+): Promise<RolloutDirectoryEntry[] | null> {
   const entries: RolloutDirectoryEntry[] = []
   for (const name of names) {
     signal?.throwIfAborted()
     const id = codexPhysicalRolloutId(name)
-    if (id && !seen.has(id) && (await lstat(join(dir, name))).isFile()) {
-      entries.push({ name, isDirectory: () => false, isFile: () => true })
+    if (!id || seen.has(id)) {
+      continue
+    }
+    try {
+      if ((await lstat(join(dir, name))).isFile()) {
+        entries.push({ name, isDirectory: () => false, isFile: () => true })
+      }
+    } catch (error) {
+      if (isDefinitiveAbsence(error)) {
+        // A concurrent move or compression invalidated the names just read.
+        return null
+      }
+      throw error
     }
   }
   return entries
@@ -132,6 +143,7 @@ export function createCodexRolloutFolderRelists(signal?: AbortSignal) {
     refresh: async (
       homes: readonly string[],
       scannedRoots: ReadonlyMap<string, boolean>,
+      verifyOnly: boolean,
       visit: (path: string, archive: boolean, names: readonly string[]) => Promise<boolean>
     ): Promise<boolean> => {
       signal?.throwIfAborted()
@@ -162,6 +174,9 @@ export function createCodexRolloutFolderRelists(signal?: AbortSignal) {
       const folders = (await currentFolders()).filter(changed)
       if (folders.length === 0) {
         return true
+      }
+      if (verifyOnly) {
+        return false
       }
       // Each unlink in a watched folder also changes its stamp. Fail closed at the stable cap.
       if (

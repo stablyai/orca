@@ -104,11 +104,16 @@ export function freedBytesOf(removed: readonly NameState[]): number {
 
 export async function removeRolloutName(
   path: string,
-  protectedRoots: readonly ProtectedRoot[]
-): Promise<'removed' | 'absent' | 'protected'> {
+  protectedRoots: readonly ProtectedRoot[],
+  verifyUnchanged?: () => Promise<boolean>
+): Promise<'removed' | 'absent' | 'protected' | 'forkIndexIncomplete'> {
   try {
     if (!(await isOutsideProtectedRoots(path, protectedRoots))) {
       return 'protected'
+    }
+    // Settings, writer locks and path checks can yield after the worker last checked forks.
+    if (verifyUnchanged && !(await verifyUnchanged())) {
+      return 'forkIndexIncomplete'
     }
     await unlink(path)
     return 'removed'
@@ -156,6 +161,7 @@ export async function unlinkVerifiedRolloutNames(args: {
   protectedRoots: readonly ProtectedRoot[]
   isOpen: () => Promise<boolean>
   beforeUnlink?: () => Promise<RolloutUnlinkBlock | null>
+  verifyUnchanged?: () => Promise<boolean>
   onRemoved?: (state: NameState) => void
 }): Promise<{
   removed: NameState[]
@@ -180,12 +186,14 @@ export async function unlinkVerifiedRolloutNames(args: {
     if (await args.isOpen()) {
       return { removed, outcome: 'openInCodex' }
     }
-    const status = await removeRolloutName(state.path, args.protectedRoots)
+    const status = await removeRolloutName(state.path, args.protectedRoots, args.verifyUnchanged)
     if (status === 'removed') {
       removed.push(state)
       args.onRemoved?.(state)
     } else if (status === 'protected') {
       sawProtected = true
+    } else if (status === 'forkIndexIncomplete') {
+      return { removed, outcome: status }
     }
   }
   return {
