@@ -1,3 +1,8 @@
+import {
+  applyClaudeCompactionRelinks,
+  type ClaudeCompactionRelink
+} from './journal-claude-compaction-relinks'
+
 // Claude's resume selection over a compact row index: compaction relinks, the newest ordinary
 // leaf, its parent chain, then off-chain fragments of on-chain assistant messages with the
 // tool results that answer them. Rows are number slots and uuids interned ids, never parsed records.
@@ -15,8 +20,6 @@ const STRIDE = 9
 
 export type ClaudeToolLinks = { uses: string[]; results: string[]; source: string | null }
 
-type Relink = { anchor: number; uuids: number[] } | { anchor: number; head: number; tail: number }
-
 export function createClaudeBranchIndex() {
   // Uuids and assistant message ids share one id space; the two are never compared.
   const ids = new Map<string, number>()
@@ -27,7 +30,7 @@ export function createClaudeBranchIndex() {
   const moreResults = new Map<number, number[]>()
   const logicalParents = new Map<number, number>()
   let rows = 0
-  const relinks: Relink[] = []
+  const relinks: ClaudeCompactionRelink[] = []
   const id = (key: string | null): number => {
     if (key === null) {
       return -1
@@ -73,11 +76,16 @@ export function createClaudeBranchIndex() {
       // A repeated uuid resolves to its newest row, as Claude's own map does.
       rowOf[node] = ++rows
     },
-    relink(anchor: string, kept: string[] | { head: string; tail: string | null }) {
+    relink(
+      anchor: string,
+      kept: string[] | { head: string; tail: string | null },
+      hasLogicalParent: boolean
+    ) {
+      const boundary = { anchor: id(anchor), hasLogicalParent }
       relinks.push(
         Array.isArray(kept)
-          ? { anchor: id(anchor), uuids: kept.map(id) }
-          : { anchor: id(anchor), head: id(kept.head), tail: id(kept.tail) }
+          ? { ...boundary, uuids: kept.map(id) }
+          : { ...boundary, head: id(kept.head), tail: id(kept.tail) }
       )
     },
     /** Selected rows, oldest first, as `[offset, length, ordinal]` triples. */
@@ -100,7 +108,7 @@ export function createClaudeBranchIndex() {
 function selectBranch(
   data: Float64Array,
   rowOf: Float64Array,
-  relinks: Relink[],
+  relinks: ClaudeCompactionRelink[],
   toolOwner: Float64Array,
   moreResults: Map<number, number[]>,
   logicalParents: ReadonlyMap<number, number>
@@ -119,60 +127,43 @@ function selectBranch(
   // Marks over ids, so whole-file passes allocate no per-row objects.
   const marks = () => new Uint8Array(rowOf.length)
 
-  const childrenOf = new Map(relinks.map((relink) => [relink.anchor, new Set<number>()]))
-  for (let row = 0; row < rows; row++) {
-    if (live(row)) {
-      childrenOf.get(parentId(row))?.add(row)
-    }
+  const historyParents = relinks.some((relink) => relink.hasLogicalParent)
+    ? new Map<number, number>()
+    : undefined
+  const historicalParentId = (row: number) => historyParents?.get(row) ?? parentId(row)
+  if (historyParents) {
+    // Older boundaries can depend on relinks to reach any part of their preserved history.
+    const legacyRelinks = relinks.filter((relink) => !relink.hasLogicalParent)
+    applyClaudeCompactionRelinks(
+      legacyRelinks,
+      rows,
+      rowFor,
+      node,
+      live,
+      historicalParentId,
+      (row, parent) => {
+        historyParents.set(row, parent)
+      }
+    )
   }
-  const originalParents =
-    logicalParents.size > 0 && relinks.length > 0 ? new Map<number, number>() : undefined
-  const setParent = (row: number, parent: number) => {
-    const previous = parentId(row)
-    if (originalParents && !originalParents.has(row)) {
-      originalParents.set(row, previous)
+  applyClaudeCompactionRelinks(relinks, rows, rowFor, node, live, parentId, (row, parent) => {
+    if (historyParents && !historyParents.has(row)) {
+      historyParents.set(row, parentId(row))
     }
-    childrenOf.get(previous)?.delete(row)
     data[row * STRIDE + 4] = parent
-    childrenOf.get(parent)?.add(row)
-  }
-  for (const relink of relinks) {
-    let last = relink.anchor
-    let keep: number
-    if ('uuids' in relink) {
-      if (relink.uuids.length === 0 || relink.uuids.some((id) => rowFor(id) < 0)) {
-        continue
-      }
-      for (const id of relink.uuids) {
-        setParent(rowFor(id), last)
-        last = id
-      }
-      keep = relink.uuids[0]
-    } else {
-      // A segment whose ends were not indexed would splice the chain to a missing row.
-      if (rowFor(relink.head) < 0 || rowFor(relink.tail) < 0) {
-        continue
-      }
-      setParent(rowFor(relink.head), relink.anchor)
-      last = relink.tail
-      keep = relink.head
-    }
-    // Snapshot: reparenting edits this set.
-    for (const child of Array.from(childrenOf.get(relink.anchor)!)) {
-      if (node(child) !== keep) {
-        setParent(child, last)
-      }
-    }
-  }
+  })
 
-  // Nearest user/assistant row at or above each row, memoized: -2 unknown, -1 none.
+  // A boundary with recorded ancestry also anchors a branch before its next turn arrives.
+  const anchorsBranch = (row: number) =>
+    (flags(row) & TURN) !== 0 || (parentId(row) < 0 && logicalParents.has(row))
+  // Nearest branch anchor at or above each row, memoized: -2 unknown, -1 none.
   const reach = new Int32Array(rows).fill(-2)
-  const nearestTurn = (start: number): number => {
+  const nearestAnchor = (start: number): number => {
     const path = new Set<number>()
     let row = start
-    while (row >= 0 && reach[row] === -2 && !path.has(row) && !(flags(row) & TURN)) {
+    while (row >= 0 && reach[row] === -2 && !path.has(row) && !anchorsBranch(row)) {
       path.add(row)
-      row = rowFor(historyParentId(row, parentId(row)))
+      row = parentRow(row)
     }
     const found = row < 0 || path.has(row) ? -1 : reach[row] === -2 ? row : reach[row]
     for (const visited of path) {
@@ -189,29 +180,29 @@ function selectBranch(
       ordinaryParents[parentId(row)] ||= ordinary(row) ? 1 : 0
     }
   }
-  let turn = -1
+  let anchor = -1
   // Display trailing rows (a command reply, a queued prompt) up to the leaf too.
   let leaf = -1
-  for (let row = rows - 1; row >= 0 && turn < 0; row--) {
-    turn = ordinary(row) && !ordinaryParents[node(row)] ? nearestTurn(row) : -1
-    leaf = turn < 0 ? -1 : row
+  for (let row = rows - 1; row >= 0 && anchor < 0; row--) {
+    anchor = ordinary(row) && !ordinaryParents[node(row)] ? nearestAnchor(row) : -1
+    leaf = anchor < 0 ? -1 : row
   }
-  // No ordinary leaf reaches a turn: take the newest turn any leaf reaches, preferring main ones.
-  if (turn < 0) {
+  // Fall back to the newest anchor any leaf reaches, preferring main ones.
+  if (anchor < 0) {
     let fallback = -1
     for (let row = 0; row < rows; row++) {
-      const found = live(row) && !parents[node(row)] ? nearestTurn(row) : -1
+      const found = live(row) && !parents[node(row)] ? nearestAnchor(row) : -1
       fallback = Math.max(fallback, found)
       if (found >= 0 && (flags(found) & (OFF_BRANCH | META)) === 0) {
-        turn = Math.max(turn, found)
+        anchor = Math.max(anchor, found)
       }
     }
-    turn = turn < 0 ? fallback : turn
+    anchor = anchor < 0 ? fallback : anchor
   }
 
   const onChain = new Uint8Array(rows)
   const chain: number[] = []
-  for (let row = leaf >= 0 ? leaf : turn; row >= 0 && !onChain[row]; row = parentRow(row)) {
+  for (let row = leaf >= 0 ? leaf : anchor; row >= 0 && !onChain[row]; row = parentRow(row)) {
     chain.push(row)
     onChain[row] = 1
   }
@@ -227,7 +218,7 @@ function selectBranch(
       chain.push(row)
     }
     onChain[row] = 2
-    next = historyParentId(row, originalParents?.get(row) ?? parentId(row))
+    next = historyParentId(row, historicalParentId(row))
   }
   chain.reverse()
 

@@ -186,11 +186,57 @@ describe('readClaudeActiveBranch', () => {
     ])
   })
 
+  it('retains earlier preserved history when a later compaction supplies a logical parent', async () => {
+    const earlier = [
+      user('kept-user', null),
+      assistant('kept-assistant', 'kept-user'),
+      {
+        ...base,
+        type: 'system',
+        subtype: 'compact_boundary',
+        uuid: 'first-boundary',
+        parentUuid: null,
+        compactMetadata: {
+          preservedSegment: {
+            headUuid: 'kept-user',
+            tailUuid: 'kept-assistant',
+            anchorUuid: 'summary'
+          }
+        }
+      },
+      user('summary', 'first-boundary'),
+      user('middle', 'summary')
+    ]
+    const retained = ['summary', 'kept-user', 'kept-assistant']
+    expect(await branch(transcript([...earlier, compact('second-boundary', 'middle')]))).toEqual([
+      ...retained,
+      'middle'
+    ])
+
+    const filePath = transcript([
+      ...earlier,
+      compact('second-boundary', 'middle', {
+        compactMetadata: { preservedMessages: { anchorUuid: 'second-summary', uuids: ['middle'] } }
+      }),
+      user('second-summary', 'second-boundary'),
+      user('last', 'second-summary')
+    ])
+    expect(await branch(filePath)).toEqual([...retained, 'second-summary', 'middle', 'last'])
+  })
+
   it('rejects a cyclic logical ancestry instead of returning a partial branch', async () => {
     const filePath = transcript([
       compact('boundary', 'ancestor'),
       user('ancestor', 'boundary'),
       assistant('tip', 'ancestor')
+    ])
+    await expect(branch(filePath)).rejects.toThrow('incomplete compaction history')
+  })
+
+  it('rejects a broken final compaction before a new turn can identify the branch', async () => {
+    const filePath = transcript([
+      user('earlier-branch', null),
+      compact('boundary', 'missing-ancestor')
     ])
     await expect(branch(filePath)).rejects.toThrow('incomplete compaction history')
   })

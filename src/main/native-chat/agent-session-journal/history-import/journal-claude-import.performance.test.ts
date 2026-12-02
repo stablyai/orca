@@ -72,7 +72,7 @@ describe('Claude history import perf contracts', () => {
       index.add([offset, 1, offset++], summary, boundary, null, TURN, tools)
       tip = `tip${i}`
       index.add([offset, 1, offset++], tip, summary, null, TURN, tools)
-      index.relink(summary, [kept])
+      index.relink(summary, [kept], true)
     }
     const get = vi.spyOn(Map.prototype, 'get')
     const selected = index.select()

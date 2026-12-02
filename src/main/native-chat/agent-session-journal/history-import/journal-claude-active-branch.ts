@@ -119,6 +119,11 @@ export async function readClaudeActiveBranch(
       const results =
         type === 'user' && record.parentUuid ? toolIds('tool_result', 'tool_use_id') : []
       const compactBoundary = type === 'system' && record.subtype === 'compact_boundary'
+      const parent = typeof record.parentUuid === 'string' ? record.parentUuid : null
+      const logicalParent =
+        compactBoundary && parent === null && typeof record.logicalParentUuid === 'string'
+          ? record.logicalParentUuid
+          : null
       const flags =
         (record.isSidechain === true || record.teamName ? OFF_BRANCH : 0) |
         (record.isSidechain === true ? SIDECHAIN : 0) |
@@ -131,7 +136,7 @@ export async function readClaudeActiveBranch(
       branch?.add(
         [offset, bytes.length, lineOrdinal],
         record.uuid,
-        typeof record.parentUuid === 'string' ? record.parentUuid : null,
+        parent,
         type === 'assistant' ? extractString(message?.id) : null,
         flags,
         {
@@ -139,9 +144,7 @@ export async function readClaudeActiveBranch(
           results,
           source: results.length ? extractString(record.sourceToolAssistantUUID) : null
         },
-        compactBoundary && typeof record.logicalParentUuid === 'string'
-          ? record.logicalParentUuid
-          : null
+        logicalParent
       )
       if (!compactBoundary) {
         return
@@ -150,10 +153,14 @@ export async function readClaudeActiveBranch(
       const messages = asRecord(kept?.preservedMessages)
       const segment = asRecord(kept?.preservedSegment)
       if (typeof messages?.anchorUuid === 'string' && Array.isArray(messages.uuids)) {
-        branch?.relink(messages.anchorUuid, messages.uuids.map(String))
+        branch?.relink(messages.anchorUuid, messages.uuids.map(String), logicalParent !== null)
       } else if (typeof segment?.anchorUuid === 'string') {
         const tail = extractString(segment.tailUuid)
-        branch?.relink(segment.anchorUuid, { head: String(segment.headUuid), tail })
+        branch?.relink(
+          segment.anchorUuid,
+          { head: String(segment.headUuid), tail },
+          logicalParent !== null
+        )
       }
     }
     // A record over the limit is never buffered; like a malformed line it drops off the branch.
