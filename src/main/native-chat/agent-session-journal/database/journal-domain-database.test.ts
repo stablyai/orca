@@ -555,10 +555,10 @@ it('matches v1.4.286 fallback results and index plans for usage-limit and outlin
       item: {
         itemId: 'msg-1',
         sequence: 1,
-        body: { kind: 'message', role: 'user', blocks: [{ kind: 'text', text: 'hello' }] }
+        body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'hello' }] }
       },
-      message: { id: 'msg-1', role: 'user', blocks: [{ kind: 'text', text: 'hello' }] },
-      preview: 'hello'
+      message: { id: 'msg-1', role: 'user', blocks: [{ type: 'text', text: 'hello' }] },
+      preview: { text: 'hello', imageCount: 0 }
     })
     db.exec(`
       INSERT INTO journal_chat_state(session_id, workspace_id, epoch, last_sequence, retained_sequence, highest_fence)
@@ -569,7 +569,7 @@ it('matches v1.4.286 fallback results and index plans for usage-limit and outlin
         payload_json, outline_source_json, placement_json
       ) VALUES
         ('s1', 'ep1', 'msg-1', 1, 1, 1, 0, 1, 0, 1, 'message', 'user', 't1', 'turn-1', NULL,
-          '{"itemId":"msg-1","sequence":1,"body":{"kind":"message","role":"user","blocks":[{"kind":"text","text":"hello"}]}}',
+          '{"itemId":"msg-1","sequence":1,"body":{"kind":"message","role":"user","blocks":[{"type":"text","text":"hello"}]}}',
           '${outlineSource}', '{}'),
         ('s1', 'ep1', 'status-ul', 2, 1, 2, 0, 1, 0, 1, 'status', NULL, 't1', 'turn-1', NULL,
           '${usageStatusPayload}', NULL, '{}'),
@@ -628,10 +628,16 @@ it('matches v1.4.286 fallback results and index plans for usage-limit and outlin
     expect(sql).not.toContain('journal_items_kind')
   }
 
-  // 2. Outline fallback returns identical results and executes INDEXED BY journal_items_visible_position.
-  expect(readJournalDomainOutline(upgradedScope, 64 * 1024)).toEqual(
-    readJournalDomainOutline(freshScope, 64 * 1024)
-  )
+  // 2. Outline fallback returns identical populated results and executes INDEXED BY journal_items_visible_position.
+  const upgradedOutline = readJournalDomainOutline(upgradedScope, 64 * 1024)
+  const freshOutline = readJournalDomainOutline(freshScope, 64 * 1024)
+  expect(upgradedOutline).toEqual(freshOutline)
+  expect(upgradedOutline.outline.entries).toHaveLength(1)
+  expect(upgradedOutline.outline.entries[0]).toMatchObject({
+    itemId: 'msg-1',
+    preview: 'hello',
+    imageCount: 0
+  })
   const outlineSql = seenSql().find((sql) => sql.includes('SELECT outline_source_json'))
   expect(outlineSql).toContain('INDEXED BY journal_items_visible_position')
   expect(outlineSql).not.toContain('journal_items_send_place')
