@@ -189,7 +189,12 @@ const ops = {
   },
 
   'build-hash'(file) {
-    const digest = crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex')
+    let targetFile = file
+    if (path.basename(file) === ${text(ORCAD_LAUNCHER_FILENAME)}) {
+      const standalone = path.join(path.dirname(file), ${text(ORCAD_STANDALONE_WINDOWS_EXECUTABLE)})
+      if (fs.existsSync(standalone)) targetFile = standalone
+    }
+    const digest = crypto.createHash('sha256').update(fs.readFileSync(targetFile)).digest('hex')
     answer(${text(`${ORCAD_BUILD_HASH_MARKER} `)} + digest.slice(0, 16) + '\\n')
   },
 

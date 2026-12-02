@@ -42,7 +42,7 @@ import {
   sweepStaleWorktreeTrash
 } from '../../../workspaces/removal/worktree-trash'
 import { interruptedLocalWorktreeRemovalJob } from './runtime-interrupted-local-worktree-removal'
-import { finishRuntimeLocalWorktreeRemoval } from './runtime-registered-local-worktree-removal'
+import { finishRuntimeLocalWorktreeRemoval } from './runtime-local-worktree-removal-finish'
 
 const execFileAsync = promisify(execFile)
 installRealWorkerThreadChildProcesses()

@@ -118,12 +118,21 @@ it('returns replacementCheckoutAtPath from IPC removal and reports removed: fals
       }
     } as unknown as WorktreeIpcContext
 
+    const head = (
+      await execFileAsync('git', ['rev-parse', 'HEAD'], { cwd: worktreePath })
+    ).stdout.trim()
     const accepted = await removeRegisteredLocalWorktree(
       context,
       { worktreeId, force: true },
       repo,
       'repo',
-      worktreePath,
+      {
+        path: worktreePath,
+        head,
+        branch: 'refs/heads/feature',
+        isBare: false,
+        isMainWorktree: false
+      },
       'local',
       undefined,
       {},

@@ -28386,7 +28386,7 @@
         "notSent": "未傳送。",
         "retry": "重試",
         "discard": "放棄",
-        "reopened": "重新開啟了這個項目",
+        "reopenedTo": "重新開啟了這個項目，移到",
         "workerFailed": "工作者已停止：",
         "workerFinished": "工作者已完成：",
         "anotherAgent": "另一個代理程式",

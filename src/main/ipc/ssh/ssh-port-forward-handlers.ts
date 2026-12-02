@@ -55,19 +55,20 @@ export function registerSshPortForwardHandlers(handle: RegisterSshRequest): void
       throw new Error('Invalid port forward request')
     }
     return serializePortForwardChange(targetId, async () => {
+      const conn = connectionManager!.getConnection(targetId)
+      if (!conn) {
+        throw new Error(`SSH connection "${targetId}" not found`)
+      }
       const existing = portForwardManager!
         .listForwards(targetId)
         .find(
           (forward) =>
             forward.remotePort === remotePort &&
-            loopbackPortForwardDialHost(forward.remoteHost) !== null
+            loopbackPortForwardDialHost(forward.remoteHost) !== null &&
+            portForwardManager!.isForwardServing(forward.id, conn)
         )
       if (existing) {
         return { entry: existing, created: false }
-      }
-      const conn = connectionManager!.getConnection(targetId)
-      if (!conn) {
-        throw new Error(`SSH connection "${targetId}" not found`)
       }
       // Saved forwards of every host, SSH or paired, keep their ports: one restoring as this starts would answer its probe.
       const savedLocalPorts = savedForwardLocalPorts()

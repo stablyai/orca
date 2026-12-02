@@ -13,6 +13,8 @@ import type { ClaudeLaunchedBackgroundTasks } from './providers/claude/backgroun
 import type { ClaudeSubagentRoster } from './providers/claude/lifecycle/claude-subagent-roster'
 import type { ClaudeToolRequest } from './claude-tool-request-identity'
 import type { CodexSubagentRoster } from './providers/codex/codex-subagent-roster'
+import { retireAntigravityPaneTranscripts } from './providers/antigravity/antigravity-transcript-async-reads'
+import type { AntigravityTranscriptCache } from './providers/antigravity/antigravity-transcript-prefetch-scope'
 import { retireCodexPaneTranscripts } from './providers/codex/codex-pane-transcript-retirement'
 import type { CodexSubagentTranscriptState } from './providers/codex/codex-subagent-transcript'
 import type { CodexAsyncQuestions } from './providers/codex/codex-async-questions'
@@ -46,6 +48,8 @@ export type HookListenerState = {
   /** Read-only compatibility view. All writes pass through the isolated legacy adapter. */
   lastStatusByPaneKey: ReadonlyMap<string, AgentHookEventPayload>
   antigravityCompletedTranscriptByPaneKey: Map<string, string>
+  /** Bounded first-record origin and stat-keyed user prompt caches for Antigravity transcripts. */
+  antigravityTranscriptCache: AntigravityTranscriptCache
   /** Work outliving the turn, kept until agy's fully idle Stop: the conversation that spawned in-process subagents,
    *  and run_command steps agy backgrounded (PreToolUse seen, the PostToolUse it sends when the command ends not yet). */
   antigravityChildWorkByPaneKey: Map<string, AntigravityChildWork>
@@ -138,6 +142,7 @@ export function createHookListenerState(
     eventReplyCandidate: undefined,
     lastStatusByPaneKey: adapter.view,
     antigravityCompletedTranscriptByPaneKey: new Map(),
+    antigravityTranscriptCache: { origins: new Map(), prompts: new Map() },
     antigravityChildWorkByPaneKey: new Map(),
     jcodeTurnPromptByPaneKey: new Map(),
     jcodeHelperPermissionWaitByPaneKey: new Map(),
@@ -219,8 +224,7 @@ export function clearPaneProcessCacheState(state: HookListenerState, paneKey: st
   deletePaneScopedCacheEntry(state.lastToolByPaneKey, paneKey)
   deletePaneScopedCacheEntry(state.jcodeTurnPromptByPaneKey, paneKey)
   deletePaneScopedCacheEntry(state.jcodeHelperPermissionWaitByPaneKey, paneKey)
-  deletePaneScopedCacheEntry(state.antigravityCompletedTranscriptByPaneKey, paneKey)
-  deletePaneScopedCacheEntry(state.antigravityChildWorkByPaneKey, paneKey)
+  retireAntigravityPaneTranscripts(state, paneKey)
   deletePaneScopedSetEntry(state.ampCompletedCacheKeys, paneKey)
   deletePaneScopedCacheEntry(state.claudeConsumedCompactPromptIdByPaneKey, paneKey)
   state.claudePromptTurnsByPaneKey.delete(paneKey)
@@ -274,8 +278,7 @@ export function movePaneCacheState(
   movePaneScopedMapEntries(state.lastPromptByPaneKey, fromPaneKey, toPaneKey)
   movePaneScopedMapEntries(state.lastToolByPaneKey, fromPaneKey, toPaneKey)
   moveLegacyAgentStatuses(state, fromPaneKey, toPaneKey)
-  movePaneScopedMapEntries(state.antigravityCompletedTranscriptByPaneKey, fromPaneKey, toPaneKey)
-  movePaneScopedMapEntries(state.antigravityChildWorkByPaneKey, fromPaneKey, toPaneKey)
+  retireAntigravityPaneTranscripts(state, fromPaneKey, toPaneKey)
   movePaneScopedMapEntries(state.jcodeTurnPromptByPaneKey, fromPaneKey, toPaneKey)
   movePaneScopedMapEntries(state.jcodeHelperPermissionWaitByPaneKey, fromPaneKey, toPaneKey)
   movePaneScopedSetEntries(state.ampCompletedCacheKeys, fromPaneKey, toPaneKey)
@@ -320,8 +323,7 @@ export function clearAllListenerCaches(state: HookListenerState): void {
   state.lastPromptByPaneKey.clear()
   state.lastToolByPaneKey.clear()
   clearLegacyAgentStatuses(state)
-  state.antigravityCompletedTranscriptByPaneKey.clear()
-  state.antigravityChildWorkByPaneKey.clear()
+  retireAntigravityPaneTranscripts(state)
   state.jcodeTurnPromptByPaneKey.clear()
   state.jcodeHelperPermissionWaitByPaneKey.clear()
   state.ampCompletedCacheKeys.clear()

@@ -26,6 +26,8 @@ const NO_PICK_KEY = ''
 
 export function useActivityInboxRowControls(entry: ActivityInboxEntry): {
   readState?: 'unread' | 'read'
+  /** The read state as assistive technology hears it; the row otherwise shows it by weight alone. */
+  readLabel?: string
   pick?: ActivityInboxRowPick
   actions?: React.ReactNode
 } {
@@ -42,6 +44,7 @@ export function useActivityInboxRowControls(entry: ActivityInboxEntry): {
   const unread = isActivityInboxEntryUnread(entry)
   return {
     readState: unread ? 'unread' : 'read',
+    readLabel: unread ? t('activityInbox.rowUnread', 'Unread') : t('activityInbox.rowRead', 'Read'),
     pick: {
       picked,
       label: t('activityInbox.select', 'Select'),

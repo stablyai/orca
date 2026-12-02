@@ -28,6 +28,7 @@ export function ActivityInboxRow({
   context,
   badge,
   readState,
+  readLabel,
   pick,
   actions,
   selected,
@@ -48,6 +49,8 @@ export function ActivityInboxRow({
   badge?: string
   /** News draws unread (bold) or read (dimmed); to-dos pass nothing and always draw at full weight. */
   readState?: 'unread' | 'read'
+  /** Read by screen readers with the row; news rows only. */
+  readLabel?: string
   /** Present on rows that can be picked for a bulk action; the checkbox takes the avatar's place while picking. */
   pick?: ActivityInboxRowPick
   /** Hover actions (read/unread, clear); they cover the time while shown. */
@@ -66,6 +69,7 @@ export function ActivityInboxRow({
       ref={ref}
       role="listitem"
       data-activity-inbox-key={rowKey}
+      data-activity-inbox-item-row-controls={isPopupRow ? 'true' : undefined}
       className="group/inbox-row relative pb-0.5"
     >
       <button
@@ -103,6 +107,7 @@ export function ActivityInboxRow({
               >
                 {title}
               </span>
+              {readLabel ? <span className="sr-only">{readLabel}</span> : null}
               {badge ? (
                 <span className="mt-0.5 shrink-0 rounded-sm border border-border px-1 text-[10px] font-medium leading-4 text-muted-foreground">
                   {badge}

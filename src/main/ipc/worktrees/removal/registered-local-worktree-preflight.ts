@@ -23,10 +23,12 @@ import {
   formatWorktreeRemovalError,
   isOrphanCompatiblePreflightError
 } from '../paths/worktree-logic'
+import { isAlreadyRemovedWorktreePath } from './worktree-removal-filesystem'
 
+/** Null when the checkout and its Git row are already gone, e.g. the archive hook removed them. */
 export async function prepareRegisteredLocalWorktreeRemoval(args: {
   repo: Repo
-  canonicalWorktreePath: string
+  registeredWorktree: GitWorktreeInfo
   force: boolean
   localOptions: LocalProjectWorktreeGitOptions
   hasLocalOptions: boolean
@@ -36,8 +38,9 @@ export async function prepareRegisteredLocalWorktreeRemoval(args: {
   refreshed: GitWorktreeInfo
   guard: AcceptedCheckoutGuard
   markerMissing: boolean
-}> {
-  const { repo, canonicalWorktreePath, force, localOptions, hasLocalOptions, linkedPaths } = args
+} | null> {
+  const { repo, registeredWorktree, force, localOptions, hasLocalOptions, linkedPaths } = args
+  const canonicalWorktreePath = registeredWorktree.path
   const refreshedWorktrees = hasLocalOptions
     ? await listWorktreesStrict(repo.path, localOptions)
     : await listWorktreesStrict(repo.path)
@@ -48,6 +51,16 @@ export async function prepareRegisteredLocalWorktreeRemoval(args: {
     CLIENT_REMOVAL_HOME
   )
   if (!refreshed) {
+    const { branch, head } = registeredWorktree
+    // A row still on this branch (or, when detached, at this commit) means the worktree moved.
+    if (
+      !refreshedWorktrees.some(
+        (worktree) => worktree.branch === branch && (branch !== '' || worktree.head === head)
+      ) &&
+      (await isAlreadyRemovedWorktreePath(canonicalWorktreePath, localOptions))
+    ) {
+      return null
+    }
     throw new Error(
       `Worktree registration changed during deletion: ${canonicalWorktreePath}. Retry deletion.`
     )

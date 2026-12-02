@@ -4,6 +4,7 @@ import type {
   BrowserGrabResult,
   BrowserCaptureSelectionScreenshotResult,
   BrowserExtractHoverResult,
+  BrowserNavigateGrabResult,
   BrowserSetGrabModeResult
 } from '../../../../../shared/browser/element-grab/browser-grab-types'
 import type { BrowserGuestToolsTransport } from '../annotate/browser-guest-tools-transport'
@@ -186,6 +187,22 @@ export function createRemoteBrowserGuestToolsTransport({
           )
         } catch (error) {
           return { ok: false, reason: error instanceof Error ? error.message : 'Hover read failed' }
+        }
+      })
+    },
+    navigateGrabSelection: ({ direction }) => {
+      const page = remotePage()
+      return inInputOrder(async (): Promise<BrowserNavigateGrabResult> => {
+        try {
+          return (
+            (await call<BrowserNavigateGrabResult>(
+              'browser.grab.navigate',
+              { direction },
+              { page }
+            )) ?? { ok: false, reason: 'Guest not ready' }
+          )
+        } catch (error) {
+          return { ok: false, reason: error instanceof Error ? error.message : 'Navigation failed' }
         }
       })
     },
