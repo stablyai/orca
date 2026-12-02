@@ -374,7 +374,7 @@ export class OrchestrationStructuredMailboxPointerDelivery<
     } else {
       this.burst.end(mailboxHandle)
       this.parking.unpark(mailboxHandle)
-      this.deliverForHandle(mailboxHandle)
+      this.deliverForHandle(mailboxHandle, undefined, undefined, { runningAgentOnly })
     }
   }
 
