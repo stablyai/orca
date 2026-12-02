@@ -131,7 +131,9 @@ describe.skipIf(process.platform === 'win32')('local Orca staging', () => {
       const conn = createLocalOrcadHostTransport()
       await fenceLocalInstall(conn, host, slot, owner)
       await mkdir(slot)
-      expect(await execCommand(conn, tryCreateInstallLockCommand(host, lock, owner))).toBe('OK')
+      expect((await execCommand(conn, tryCreateInstallLockCommand(host, lock, owner))).trim()).toBe(
+        'OK'
+      )
       await writeFile(join(slot, ORCAD_INSTALL_MODEL.installCompleteFilename), '')
       const aged = new Date('2000-01-01T00:00:00Z')
       await utimes(lock, aged, aged)
@@ -154,7 +156,9 @@ describe.skipIf(process.platform === 'win32')('local Orca staging', () => {
       const conn = createLocalOrcadHostTransport()
       const fenced = await fenceLocalInstall(conn, host, slot, owner)
       await mkdir(slot)
-      expect(await execCommand(conn, tryCreateInstallLockCommand(host, lock, owner))).toBe('OK')
+      expect((await execCommand(conn, tryCreateInstallLockCommand(host, lock, owner))).trim()).toBe(
+        'OK'
+      )
       const aged = new Date('2000-01-01T00:00:00Z')
       await utimes(lock, aged, aged)
 
@@ -164,7 +168,7 @@ describe.skipIf(process.platform === 'win32')('local Orca staging', () => {
         expect(String((await once(publishing, 'data'))[0])).toBe('READY')
         const contender = { ...owner, token: 'ssh-contender' }
         expect(
-          await execCommand(conn, tryStealInstallLockCommand(host, lock, 1_200, contender))
+          (await execCommand(conn, tryStealInstallLockCommand(host, lock, 1_200, contender))).trim()
         ).toBe('BUSY')
         expect(await readFile(join(lock, owner.fileName), 'utf8')).toBe(owner.token)
       } finally {
