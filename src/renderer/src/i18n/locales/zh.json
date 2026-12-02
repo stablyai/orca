@@ -24137,6 +24137,9 @@
     }
   },
   "sidebar": {
+    "agentRow": {
+      "draft": "草稿"
+    },
     "worktreeCardsIntroNotice": {
       "title": "试试新卡片",
       "dismiss": "暂不",

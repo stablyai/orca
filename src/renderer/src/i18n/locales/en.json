@@ -76,6 +76,9 @@
     "failed": "Failed to open the file."
   },
   "sidebar": {
+    "agentRow": {
+      "draft": "Draft"
+    },
     "botsSplit": {
       "resize": "Resize bots and projects"
     },
