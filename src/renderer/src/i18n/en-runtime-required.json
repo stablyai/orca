@@ -896,6 +896,10 @@
             "keepForkUpToDate": "Keep Fork Up to Date"
           }
         },
+        "restartServer": {
+          "terminalsRunning_one": "{{count}} terminal is still running on this host. Close it, then restart Orca’s server.",
+          "terminalsRunning_other": "{{count}} terminals are still running on this host. Close them, then restart Orca’s server."
+        },
         "serverList": {
           "sharedLinks_one": "Shared · {{count}} link",
           "sharedLinks_other": "Shared · {{count}} links",
@@ -3335,7 +3339,6 @@
         }
       }
     },
-    "orchestrationCrew": {},
     "settings": {
       "workspaceCleanup": {
         "activity": {
@@ -3696,6 +3699,10 @@
       "connectorRequests": "{{count}} requests",
       "connectorRequests_one": "{{count}} request",
       "connectorRequests_other": "{{count}} requests",
+      "lookAround": {
+        "suggestions_one": "{{count}} suggestion",
+        "suggestions_other": "{{count}} suggestions"
+      },
       "memoryHistory": {
         "aChat": "A chat",
         "added": "Added: {{fact}}",
@@ -3712,13 +3719,26 @@
         "keptOne": "Kept a line another chat wrote over",
         "owner": "You, in Settings",
         "secret": "{{author}} · Can’t be undone: it held a secret",
-        "tidied": "Tidied {{count}} lines",
+        "tidied_one": "Tidied {{count}} line",
+        "tidied_other": "Tidied {{count}} lines",
         "tidyUp": "Tidy-up · Undo puts back all of its MEMORY.md changes",
         "undo": "Undo"
       },
       "skills": {
         "count_one": "{{count}} skill",
         "count_other": "{{count}} skills"
+      },
+      "tidyUp": {
+        "changes_one": "{{count}} change",
+        "changes_other": "{{count}} changes",
+        "filed_one": "Filed {{count}} line into memory/{{topic}}.md",
+        "filed_other": "Filed {{count}} lines into memory/{{topic}}.md",
+        "merged_one": "Merged {{count}} repeated line",
+        "merged_other": "Merged {{count}} repeated lines",
+        "moved_one": "Moved {{count}} old line to memory/archive.md",
+        "moved_other": "Moved {{count}} old lines to memory/archive.md",
+        "readChats_one": "read {{count}} chat",
+        "readChats_other": "read {{count}} chats"
       }
     },
     "browser": {

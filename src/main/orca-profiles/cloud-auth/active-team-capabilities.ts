@@ -3,9 +3,12 @@ import {
   getGoverningTeamCapabilities,
   type OrcaCloudTeamFeatureFlag
 } from '../../../shared/orca-profiles/orca-cloud-team-policy'
+import type { OrcaManagedAuthGateState } from '../../../shared/orca-profiles/orca-managed-policy'
+import { evaluateManagedAuthGate } from '../../../shared/orca-profiles/orca-managed-auth-gate'
 import type { OrcaProfileSummary } from '../../../shared/orca-profiles/orca-profiles'
 import type { OrcaCloudSession } from '../cloud-session/profile-cloud-session-store'
 import { sessionBelongsToProfile } from '../cloud-session/profile-cloud-session-identity'
+import { getManagedPolicyState } from '../managed-policy/managed-policy-state'
 
 type ActiveTeamProfile = {
   root: string
@@ -118,7 +121,33 @@ export function onTeamCapabilitiesInvalidated(listener: () => void): () => void 
   }
 }
 
+export function getActiveManagedAuthGate(now = Date.now()): OrcaManagedAuthGateState | undefined {
+  const loadState = getManagedPolicyState()
+  if (loadState.status === 'none') {
+    return undefined
+  }
+  const session = getActiveCloudSession()
+  const cloud = active?.profile.cloud
+  return evaluateManagedAuthGate(
+    loadState,
+    {
+      state: cloud && session ? 'connected' : cloud ? 'reconnect-required' : 'local',
+      cloud,
+      organizations: session?.organizations,
+      capabilities: session?.capabilities
+    },
+    now
+  )
+}
+
+export function isActiveManagedAuthBlocked(now = Date.now()): boolean {
+  return getActiveManagedAuthGate(now)?.blocked === true
+}
+
 export function isTeamFeatureBlocked(flag: OrcaCloudTeamFeatureFlag): boolean {
+  if (isActiveManagedAuthBlocked()) {
+    return true
+  }
   return getActiveTeamCapabilities()?.flags[flag] === false
 }
 

@@ -49,6 +49,10 @@ export function resolveProviderUsagePolicy(
         : 'disabled'
     case 'grok':
       return isTuiAgentEnabled('grok', disabled) ? 'enabled' : 'disabled'
+    case 'antigravity':
+      return isTuiAgentEnabled('antigravity', disabled) && usageSurfaceShown
+        ? 'enabled'
+        : 'disabled'
     case 'cursor':
       return isTuiAgentEnabled('cursor', disabled) || usageSurfaceShown ? 'enabled' : 'disabled'
     case 'muse':

@@ -75,7 +75,7 @@ export const SESSION_TAB_MUTATION_METHODS = [
       const reply = result.startupCwdFallback
         ? { ...projected, startupCwdFallback: result.startupCwdFallback }
         : projected
-      return budgetMobileSessionTabsReply(reply, clientKind, requestId)
+      return budgetMobileSessionTabsReply(reply, clientKind, requestId, clientCapabilities)
     }
   }),
   defineMethod({

@@ -25,7 +25,10 @@ import {
   getBrowserJavaScriptDialog,
   onBrowserJavaScriptDialogOpened
 } from '../../guest-lifecycle/prompts/browser-javascript-dialogs'
-import { createBrowserScreencastEmulatedViewport } from './browser-screencast-emulated-viewport'
+import {
+  createBrowserScreencastEmulatedViewport,
+  createBrowserScreencastReemulateScheduler
+} from './browser-screencast-emulated-viewport'
 import type {
   BrowserScreencastFrameBudget,
   BrowserScreencastLane,
@@ -169,26 +172,13 @@ export async function startBrowserScreencast(
     return lane!.handle
   }
 
-  const reemulate = (): Promise<void> =>
-    enqueue(async () => {
-      if (closed || stopping) {
-        return
-      }
-      // Viewer-initiated viewport updates always re-assert metrics in case another writer changed them.
-      deviceMetrics.invalidate()
-      // Skip stopping lanes so a departing viewport owner cannot swallow the metrics update.
-      const [first, ...rest] = Array.from(lanes).filter((lane) => !lane.isStopped())
-      if (!first) {
-        // Behind any departing lane's capture: one finishing late would re-apply the old metrics.
-        await runExclusiveCapture(viewport.applyDeviceMetricsOverride)
-        return
-      }
-      const firstFrame = first.reemulate()
-      for (const lane of rest) {
-        void lane.reemulate().catch(() => {})
-      }
-      await firstFrame
-    })
+  const reemulate = createBrowserScreencastReemulateScheduler({
+    enqueue,
+    isInactive: () => closed || stopping,
+    invalidateDeviceMetrics: deviceMetrics.invalidate,
+    applyDeviceMetrics: () => runExclusiveCapture(viewport.applyDeviceMetricsOverride),
+    getActiveLanes: () => Array.from(lanes).filter((lane) => !lane.isStopped())
+  })
 
   const firstLane = createLane(undefined, options, {
     onFrame: options.onFrame,
@@ -283,9 +273,10 @@ export async function startBrowserScreencast(
 
   return {
     updateViewport: (requested: BrowserScreencastViewport) => {
-      if (!closed && !stopping) {
-        viewport.request(requested)
+      if (closed || stopping) {
+        return Promise.resolve()
       }
+      viewport.request(requested)
       return reemulate()
     },
     emitCleanFrame: (cleanMark) => {

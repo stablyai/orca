@@ -22,6 +22,10 @@ import { ActivityRowButton } from '@/components/bots/ActivityRowButton'
 import type { WorkerDockEntry } from '../../../../../../../shared/orchestration/dock/worker-dock'
 import type { AgentType } from '../../../../../../../shared/agent-status/contracts/agent-status-types'
 import { formatAgentTypeLabel } from '../../../../../../../shared/agent-status/presentation/agent-type-label'
+import {
+  workerActivityBadgeLabel,
+  workerDockActivityBadge
+} from '../../../../../../../shared/orchestration/workers/worker-activity-badge'
 
 export type WorkerDockRowView = WorkerDockEntry & {
   retired?: boolean
@@ -98,7 +102,12 @@ export const WorkerDockRow = memo(function WorkerDockRow({
   const loading = t('components.native-chat.workerDock.loadingWorker', 'Loading worker…')
   const title = row ? workerDockRowTitle(row) : loading
   // An unreadable state has no label anywhere: the row reads as its title and time only.
-  const state = !row || row.state === 'unavailable' ? '' : workerDockStateLabel(t, row.state)
+  const activity = row ? workerDockActivityBadge(row) : null
+  const state = activity
+    ? workerActivityBadgeLabel(activity, t)
+    : !row || row.state === 'unavailable'
+      ? ''
+      : workerDockStateLabel(t, row.state)
   // A remote chat's worker is shown, not driven, here: its label says where to act instead.
   const remote =
     row?.kind === 'worker' && row.ownerActionsAvailable === false
@@ -157,7 +166,7 @@ export const WorkerDockRow = memo(function WorkerDockRow({
           <span className="pointer-events-none relative z-20 flex h-5 w-3 items-center justify-center">
             {row?.kind === 'worker' ? (
               <NativeChatEventIcon
-                badge={workerDockBadge(row)}
+                badge={activity ?? workerDockBadge(row)}
                 badgeClassName="group-hover/worker:bg-accent group-focus-within/worker:bg-accent"
               >
                 <AgentTypeIcon agentType={row.agent ?? null} size={14} />

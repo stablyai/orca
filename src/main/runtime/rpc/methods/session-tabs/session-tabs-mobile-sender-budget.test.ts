@@ -1,10 +1,14 @@
 import { describe, expect, it } from 'vitest'
-import { MOBILE_BRIDGE_MAX_FRAME_BYTES } from '../../../../../shared/mobile-bridge/mobile-bridge-frame-bytes'
+import {
+  MOBILE_BRIDGE_MAX_FRAME_BYTES,
+  MOBILE_BRIDGE_MAX_REPLY_BYTES
+} from '../../../../../shared/mobile-bridge/mobile-bridge-frame-bytes'
 import type {
   AgentSenderAssociation,
   AgentSenderPublication
 } from '../../../../../shared/orchestration/mailbox/agent-sender-associations'
 import { remoteRpcContentBudget } from '../../../../../shared/remote-runtime/rpc/remote-rpc-content-budget'
+import { RUNTIME_RPC_STAGED_REPLY_CLIENT_CAPABILITY } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-staged-reply'
 import type { RuntimeMobileSessionTabsResult } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { OrcaRuntimeService } from '../../../orca-runtime'
 import type { RpcContext } from '../../core'
@@ -17,6 +21,7 @@ const BRIDGE_ID = 'a'.repeat(22)
 type StreamEventRecord = {
   type?: unknown
   agentSenderAssociations?: unknown
+  agentSenderAssociationsOmitted?: unknown
   snapshots?: unknown
 }
 
@@ -117,6 +122,22 @@ function getListMethod() {
   return method
 }
 
+function getListAllMethod() {
+  const method = SESSION_TAB_METHODS.find((entry) => entry.name === 'session.tabs.listAll')
+  if (!method) {
+    throw new Error('session.tabs.listAll not found')
+  }
+  return method
+}
+
+function getActivateMethod() {
+  const method = SESSION_TAB_METHODS.find((entry) => entry.name === 'session.tabs.activate')
+  if (!method) {
+    throw new Error('session.tabs.activate not found')
+  }
+  return method
+}
+
 class BudgetTestRuntime extends OrcaRuntimeService {
   private currentSnapshots: RuntimeMobileSessionTabsResult[]
   private listener: ((snapshot: RuntimeMobileSessionTabsResult, seq: number) => void) | undefined
@@ -128,6 +149,14 @@ class BudgetTestRuntime extends OrcaRuntimeService {
   }
 
   override async listMobileSessionTabs(): Promise<RuntimeMobileSessionTabsResult> {
+    const first = this.currentSnapshots[0]
+    if (!first) {
+      throw new Error('Missing snapshot')
+    }
+    return first
+  }
+
+  override async activateMobileSessionTab(): Promise<RuntimeMobileSessionTabsResult> {
     const first = this.currentSnapshots[0]
     if (!first) {
       throw new Error('Missing snapshot')
@@ -164,6 +193,10 @@ class BudgetTestRuntime extends OrcaRuntimeService {
 
   setCurrent(next: RuntimeMobileSessionTabsResult): void {
     this.currentSnapshots = [next]
+  }
+
+  setCurrentSnapshots(next: RuntimeMobileSessionTabsResult[]): void {
+    this.currentSnapshots = next
   }
 
   pushUpdate(next: RuntimeMobileSessionTabsResult): void {
@@ -219,10 +252,16 @@ describe('mobile session.tabs agentSenderAssociations frame budget', () => {
     }
 
     expect(dataEvents[0]?.agentSenderAssociations).toBeUndefined()
+    expect(dataEvents[0]?.agentSenderAssociationsOmitted).toEqual(oversizedRev1.revision)
+    // Repeated status ticks at the same oversized revision do not re-emit the omission marker.
     expect(dataEvents[1]?.agentSenderAssociations).toBeUndefined()
+    expect(dataEvents[1]?.agentSenderAssociationsOmitted).toBeUndefined()
     expect(dataEvents[2]?.agentSenderAssociations).toBeUndefined()
+    expect(dataEvents[2]?.agentSenderAssociationsOmitted).toEqual(oversizedRev2.revision)
     expect(dataEvents[3]?.agentSenderAssociations).toEqual(compactRev3)
+    expect(dataEvents[3]?.agentSenderAssociationsOmitted).toBeUndefined()
     expect(dataEvents[4]?.agentSenderAssociations).toBeUndefined()
+    expect(dataEvents[4]?.agentSenderAssociationsOmitted).toBeUndefined()
 
     const desktopRuntime = new BudgetTestRuntime([
       buildTabsSnapshot(1, oversizedRev1, { title: 'Desktop' })
@@ -293,19 +332,31 @@ describe('mobile session.tabs agentSenderAssociations frame budget', () => {
       )
     }
     expect(dataEvents[0]?.agentSenderAssociations).toBeUndefined()
+    expect(dataEvents[0]?.agentSenderAssociationsOmitted).toEqual(mediumSenders.revision)
     expect(dataEvents[1]?.agentSenderAssociations).toEqual(mediumSenders)
+    expect(dataEvents[1]?.agentSenderAssociationsOmitted).toBeUndefined()
     expect(dataEvents[2]?.agentSenderAssociations).toBeUndefined()
+    expect(dataEvents[2]?.agentSenderAssociationsOmitted).toBeUndefined()
   })
 
-  it('keeps mobile session.tabs.list within remote reply budget while retaining chunkable sender sets', async () => {
+  it('keeps staged-capable mobile list, listAll, and activate replies up to MOBILE_BRIDGE_MAX_REPLY_BYTES while stripping legacy or over-cap replies', async () => {
     const chunkableSenders = buildSenderPublication(3_200, 1)
-    const extremeSenders = buildSenderPublication(19_000, 2)
-    expect(Buffer.byteLength(JSON.stringify(extremeSenders), 'utf8')).toBeGreaterThan(
-      remoteRpcContentBudget('req-list-extreme')
+    const stagedSenders = buildSenderPublication(22_000, 2)
+    const overBridgeSenders = buildSenderPublication(38_000, 3)
+
+    const stagedBytes = Buffer.byteLength(JSON.stringify(stagedSenders), 'utf8')
+    expect(stagedBytes).toBeGreaterThan(remoteRpcContentBudget('req-list-staged'))
+    expect(stagedBytes).toBeLessThan(MOBILE_BRIDGE_MAX_REPLY_BYTES - 512 * 1024)
+    expect(Buffer.byteLength(JSON.stringify(overBridgeSenders), 'utf8')).toBeGreaterThan(
+      MOBILE_BRIDGE_MAX_REPLY_BYTES
     )
 
     const list = getListMethod()
+    const listAll = getListAllMethod()
+    const activate = getActivateMethod()
     const runtime = new BudgetTestRuntime([buildTabsSnapshot(1, chunkableSenders)])
+    const stagedCaps = [RUNTIME_RPC_STAGED_REPLY_CLIENT_CAPABILITY]
+
     const chunkableReply = await list.handler(
       { worktree: WORKTREE },
       {
@@ -317,20 +368,99 @@ describe('mobile session.tabs agentSenderAssociations frame budget', () => {
     )
     expect(chunkableReply.agentSenderAssociations).toEqual(chunkableSenders)
 
-    runtime.setCurrent(buildTabsSnapshot(2, extremeSenders))
-    const extremeReply = await list.handler(
+    // Between 4 MiB and 8 MiB: legacy non-staged client strips + marks omission; staged-capable client preserves senders.
+    runtime.setCurrent(buildTabsSnapshot(2, stagedSenders))
+    const legacyListReply = await list.handler(
       { worktree: WORKTREE },
       {
         runtime,
-        requestId: 'req-list-extreme',
+        requestId: 'req-list-legacy',
         pairedDeviceId: 'phone-1',
         clientKind: 'mobile'
       }
     )
-    expect(Buffer.byteLength(JSON.stringify(extremeReply), 'utf8')).toBeLessThanOrEqual(
-      remoteRpcContentBudget('req-list-extreme')
+    expect(Buffer.byteLength(JSON.stringify(legacyListReply), 'utf8')).toBeLessThanOrEqual(
+      remoteRpcContentBudget('req-list-legacy')
     )
-    expect(extremeReply.agentSenderAssociations).toBeUndefined()
+    expect(legacyListReply.agentSenderAssociations).toBeUndefined()
+    expect(legacyListReply.agentSenderAssociationsOmitted).toEqual(stagedSenders.revision)
+
+    const stagedListReply = await list.handler(
+      { worktree: WORKTREE },
+      {
+        runtime,
+        requestId: 'req-list-staged',
+        pairedDeviceId: 'phone-1',
+        clientKind: 'mobile',
+        clientCapabilities: stagedCaps
+      }
+    )
+    expect(stagedListReply.agentSenderAssociations).toEqual(stagedSenders)
+    expect(stagedListReply.agentSenderAssociationsOmitted).toBeUndefined()
+
+    const stagedListAllReply = await listAll.handler(undefined, {
+      runtime,
+      requestId: 'req-listall-staged',
+      pairedDeviceId: 'phone-1',
+      clientKind: 'mobile',
+      clientCapabilities: stagedCaps
+    })
+    expect(stagedListAllReply.snapshots[0]?.agentSenderAssociations).toEqual(stagedSenders)
+
+    const stagedActivateReply = await activate.handler(
+      { worktree: WORKTREE, tabId: 'tab-1' },
+      {
+        runtime,
+        requestId: 'req-activate-staged',
+        pairedDeviceId: 'phone-1',
+        clientKind: 'mobile',
+        clientCapabilities: stagedCaps
+      }
+    )
+    expect(stagedActivateReply.agentSenderAssociations).toEqual(stagedSenders)
+
+    // Above 8 MiB mobile bridge cap: even staged-capable mobile strips + marks omission.
+    runtime.setCurrent(buildTabsSnapshot(3, overBridgeSenders))
+    const overBridgeListReply = await list.handler(
+      { worktree: WORKTREE },
+      {
+        runtime,
+        requestId: 'req-list-over-bridge',
+        pairedDeviceId: 'phone-1',
+        clientKind: 'mobile',
+        clientCapabilities: stagedCaps
+      }
+    )
+    expect(Buffer.byteLength(JSON.stringify(overBridgeListReply), 'utf8')).toBeLessThanOrEqual(
+      MOBILE_BRIDGE_MAX_REPLY_BYTES
+    )
+    expect(overBridgeListReply.agentSenderAssociations).toBeUndefined()
+    expect(overBridgeListReply.agentSenderAssociationsOmitted).toEqual(overBridgeSenders.revision)
+
+    // listAll over 8 MiB keeps the scopes that fit and marks dropped scopes with their omitted revision.
+    const wtA = 'repo::/wt-listall-a'
+    const wtB = 'repo::/wt-listall-b'
+    const fitSenders = buildSenderPublication(22_000, 4, wtA)
+    const dropSenders = buildSenderPublication(22_000, 5, wtB)
+    runtime.setCurrentSnapshots([
+      buildTabsSnapshot(4, fitSenders, { worktree: wtA }),
+      buildTabsSnapshot(5, dropSenders, { worktree: wtB })
+    ])
+    const partialListAll = await listAll.handler(undefined, {
+      runtime,
+      requestId: 'req-listall-partial',
+      pairedDeviceId: 'phone-1',
+      clientKind: 'mobile',
+      clientCapabilities: stagedCaps
+    })
+    expect(Buffer.byteLength(JSON.stringify(partialListAll), 'utf8')).toBeLessThanOrEqual(
+      MOBILE_BRIDGE_MAX_REPLY_BYTES
+    )
+    expect(partialListAll.snapshots[0]?.agentSenderAssociations).toEqual(fitSenders)
+    expect(partialListAll.snapshots[1]?.agentSenderAssociations).toBeUndefined()
+    expect(partialListAll.snapshots[1]?.agentSenderAssociationsOmitted).toEqual(
+      dropSenders.revision
+    )
   })
 
   it('keeps the sender scopes that fit a mobile session.tabs.subscribeAll census and retries the omitted one', async () => {
@@ -367,8 +497,11 @@ describe('mobile session.tabs agentSenderAssociations frame budget', () => {
       ? census.snapshots.map(asEventRecord)
       : []
     expect(censusA?.agentSenderAssociations).toEqual(sendersA)
+    expect(censusA?.agentSenderAssociationsOmitted).toBeUndefined()
     expect(censusB?.agentSenderAssociations).toBeUndefined()
+    expect(censusB?.agentSenderAssociationsOmitted).toEqual(sendersB.revision)
     const update = events.find((event) => event.type === 'updated')
     expect(update?.agentSenderAssociations).toEqual(sendersB)
+    expect(update?.agentSenderAssociationsOmitted).toBeUndefined()
   })
 })
