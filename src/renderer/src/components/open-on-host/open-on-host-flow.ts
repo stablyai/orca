@@ -8,6 +8,7 @@ import {
   parseExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
 import { translate } from '@/i18n/i18n'
+import { joinPath } from '@/lib/path'
 import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
 import { activateAndRevealWorktree } from '@/lib/workspace/activation/worktree-activation'
 import {
@@ -64,7 +65,7 @@ export async function resolveOpenOnHostLocation(
     reason: translate(
       'openOnHost.cloneFolderTaken',
       "{{path}} is already used on {{host}}. Set this project's location on {{host}} in Project Settings",
-      { path: `${destination}/${check.folderName}`, host: target.label }
+      { path: joinPath(destination, check.folderName), host: target.label }
     )
   }
 }

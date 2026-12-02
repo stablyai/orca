@@ -12,6 +12,7 @@ import {
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Label } from '@/components/ui/label'
+import { joinPath } from '@/lib/path'
 import { cn } from '@/lib/class-names'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
@@ -120,7 +121,7 @@ const OpenOnHostDialog = React.memo(function OpenOnHostDialog() {
         ? t('openOnHost.cloneLocation', 'Clone from {{url}} into {{path}}', {
             url: location.url,
             path: location.folderName
-              ? `${location.destination}/${location.folderName}`
+              ? joinPath(location.destination, location.folderName)
               : location.destination
           })
         : location?.kind === 'unavailable'
