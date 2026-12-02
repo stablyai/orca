@@ -130,10 +130,14 @@ it("a launch given a daemon start's front still refuses to run outside it", asyn
   expect(started).toBe(false)
 })
 
-it('Windows starts its own app-server, never held by a relayed run it cannot reach', async () => {
-  const { started, outcome } = await openWith(opener(['unknown'], true, 'win32'))
-  expect(started).toBe(true)
-  expect(outcome).toMatchObject({ closed: true, closeResult: { root: 'exited' } })
+it('Windows never shares a server: its own launch waits for the last run, then runs', async () => {
+  const open = opener(['unknown', 'gone'], true, 'win32')
+  const refused = await openWith(open)
+  expect(refused.outcome).toBeInstanceOf(KeptProviderRelayUnreachableError)
+  expect(refused.started).toBe(false)
+  const opened = await openWith(open)
+  expect(opened.started).toBe(true)
+  expect(opened.outcome).toMatchObject({ closed: true, closeResult: { root: 'exited' } })
 })
 
 it.skipIf(process.platform === 'win32')(
