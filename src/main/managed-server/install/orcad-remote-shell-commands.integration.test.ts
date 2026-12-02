@@ -29,6 +29,7 @@ import {
   restoreOrcadStateSnapshotCommand
 } from '../host-state/orcad-state-snapshot'
 import { getRemoteHostPlatform } from '../../ssh/remote-host/ssh-remote-platform'
+import { ORCAD_WINDOWS_HOST_SCRIPT } from '../host-state/orcad-windows-host-script'
 
 const host = getRemoteHostPlatform('linux-x64')
 let root = ''
@@ -66,6 +67,53 @@ afterEach(() => {
   launchedPids.clear()
   rmSync(root, { recursive: true, force: true })
 })
+
+it.each(process.platform === 'win32' ? ['Windows'] : ['POSIX', 'Windows'])(
+  '%s recovery ignores rotated backups while guarding live profile state',
+  (platform) => {
+    const windows = platform === 'Windows'
+    const script = join(baseDir(), 'host-state.cjs')
+    if (windows) {
+      writeFileSync(script, ORCAD_WINDOWS_HOST_SCRIPT)
+    }
+    const run = (op: string): string =>
+      execFileSync(process.execPath, [script, op, dataDir, snapshotDir], { encoding: 'utf8' })
+    const compare = (): boolean =>
+      orcadSnapshotIsUnchanged(
+        windows
+          ? run('snapshot-compare')
+          : sh(compareOrcadStateSnapshotCommand(host, dataDir, snapshotDir, baseDir()))
+      )
+
+    const profileDir = join(dataDir, 'profiles', 'p1')
+    const primary = join(profileDir, 'profile-state.db')
+    const previousBackup = join(
+      profileDir,
+      'profile-state.db.backup.1-12345678-abcd-4123-8123-123456789abc.db'
+    )
+    const newBackup = 'profile-state.db.backup.2-12345678-abcd-4123-8123-123456789abc.db'
+    const nested = join(profileDir, 'nested')
+    mkdirSync(nested)
+    writeFileSync(primary, 'before')
+    writeFileSync(previousBackup, 'old backup')
+    const captured = windows
+      ? run('snapshot-capture')
+      : sh(captureOrcadStateSnapshotCommand(host, dataDir, snapshotDir, baseDir()))
+    expect(parseOrcadSnapshotCapture(captured)).toBe('captured')
+
+    rmSync(previousBackup)
+    writeFileSync(join(profileDir, newBackup), 'new backup')
+    expect(compare()).toBe(true)
+    writeFileSync(primary, 'after')
+    expect(compare()).toBe(false)
+    writeFileSync(primary, 'before')
+    writeFileSync(join(profileDir, 'orca-data.json'), 'changed legacy state')
+    expect(compare()).toBe(false)
+    writeFileSync(join(profileDir, 'orca-data.json'), '{"repos":"before"}')
+    writeFileSync(join(nested, newBackup), 'real nested data')
+    expect(compare()).toBe(false)
+  }
+)
 
 describeOnPosix('state snapshot commands, run for real', () => {
   it('requires an intact comparison snapshot before an older build can restart', () => {
