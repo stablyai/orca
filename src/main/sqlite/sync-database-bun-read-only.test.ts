@@ -1,11 +1,12 @@
 // `pnpm test` runs src/main/sqlite on Node, so the Bun-only read-only open runs in a Bun child.
 import { spawnSync } from 'node:child_process'
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
-import { createRequire } from 'node:module'
+import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { runProcessSync } from '@orca/process-host'
 import { afterEach, expect, it } from 'vitest'
+import { resolvePinnedBunExecutable } from '../../../config/scripts/tool-invocation/pinned-bun-executable.mjs'
 
 const directories: string[] = []
 
@@ -15,11 +16,8 @@ afterEach(() => {
   }
 })
 
-function pinnedBun(): string {
-  const manifest = createRequire(import.meta.url).resolve('bun/package.json')
-  const { bin }: { bin: { bun: string } } = JSON.parse(readFileSync(manifest, 'utf8'))
-  return join(dirname(manifest), bin.bun)
-}
+// Lanes that install with --ignore-scripts (the Alpine artifact lane) keep Bun's placeholder binary.
+const bun = resolvePinnedBunExecutable(join(import.meta.dirname, '../../..'), runProcessSync)
 
 const CHILD = `
 import { DatabaseSync } from 'node:sqlite'
@@ -77,10 +75,10 @@ busy.writer.close()
 console.log(JSON.stringify({ live: liveResult, closed: closedResult, busy: busyResult }))
 `
 
-it('keeps Bun read-only connections truly read-only, TEMP tables included', () => {
+it.skipIf(!bun)('keeps Bun read-only connections truly read-only, TEMP tables included', () => {
   const directory = mkdtempSync(join(tmpdir(), 'orca-sqlite-bun-'))
   directories.push(directory)
-  const child = spawnSync(pinnedBun(), ['-e', CHILD, directory], {
+  const child = spawnSync(bun!, ['-e', CHILD, directory], {
     encoding: 'utf8',
     timeout: 30_000
   })
