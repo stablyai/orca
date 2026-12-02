@@ -1,9 +1,13 @@
 import React from 'react'
-import { Moon, Pause } from 'lucide-react'
-import { DropdownMenuLabel, DropdownMenuSeparator } from '@/components/ui/dropdown-menu'
+import { GitBranch, Moon, Pause } from 'lucide-react'
+import { DropdownMenuSeparator } from '@/components/ui/dropdown-menu'
 import { FilterToggleRow } from '@/components/sidebar/worktree-list/controls/FilterToggleRow'
 import { OptionChoiceSubmenu } from '@/components/sidebar/worktree-list/controls/OptionChoiceSubmenu'
 import { SidebarOptionsPopover } from '@/components/sidebar/worktree-list/controls/SidebarOptionsPopover'
+import { SidebarHostScopeMenuSection } from '@/components/sidebar/worktree-list/controls/SidebarHostScopeMenuSection'
+import { SectionHeading } from '@/components/sidebar/worktree-list/controls/workspace-options-menu-items'
+import { useSidebarHostScopeOptions } from '@/components/sidebar/worktree-list/controls/use-sidebar-host-scope-options'
+import { getSidebarHostVisibilityLabel } from '@/components/sidebar/worktree-list/controls/sidebar-host-options'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store'
 import {
@@ -27,12 +31,33 @@ const SORT_DESCRIPTIONS: Partial<Record<BotSidebarSortBy, (t: Translate) => stri
     t('bots.options.sortSmartDescription', 'Bots that need you, then most recent activity.')
 }
 
-/** The Bots header's options: how the section orders its bots and what it leaves out. */
-export function BotSidebarOptionsMenu(): React.JSX.Element {
+/** Bots can run on this computer and paired servers; SSH hosts run none yet. */
+function BotHostsOptionItem(): React.JSX.Element {
+  const t = useTranslate()
+  const visibleHostIds = useAppStore((s) => s.botsVisibleHostIds)
+  const setVisibleHostIds = useAppStore((s) => s.setBotsVisibleHostIds)
+  const { hostOptions } = useSidebarHostScopeOptions()
+  const botHostOptions = hostOptions.filter((host) => host.kind !== 'ssh')
+  return (
+    <SidebarHostScopeMenuSection
+      hostVisibilityLabel={getSidebarHostVisibilityLabel(visibleHostIds, botHostOptions, t)}
+      hostOptions={botHostOptions}
+      preserveWorkspaceBoardOpen={false}
+      // Why: the section only calls this to reset to "all hosts".
+      setWorkspaceHostScope={() => setVisibleHostIds(null)}
+      visibleWorkspaceHostIds={visibleHostIds}
+      setVisibleWorkspaceHostIds={setVisibleHostIds}
+    />
+  )
+}
+
+/** The Bots header's options: which computers' bots list, how they order and what they leave out. */
+export function BotSidebarOptionsMenu({ showHosts }: { showHosts: boolean }): React.JSX.Element {
   const t = useTranslate()
   const view = useAppStore((s) => s.botSidebarView)
   const setView = useAppStore((s) => s.setBotSidebarView)
-  const activeFilterCount = countActiveBotSidebarFilters(view)
+  const hostFiltered = useAppStore((s) => s.botsVisibleHostIds !== null)
+  const activeFilterCount = countActiveBotSidebarFilters(view) + Number(hostFiltered)
   const title = t('bots.options.title', 'Bot options')
   const choices = BOT_SIDEBAR_SORT_CHOICES.map(({ id }) => ({
     id,
@@ -52,7 +77,13 @@ export function BotSidebarOptionsMenu(): React.JSX.Element {
       tooltip={title}
       activeFilterCount={activeFilterCount}
     >
-      <DropdownMenuLabel>{title}</DropdownMenuLabel>
+      {showHosts ? (
+        <>
+          <SectionHeading section="show" />
+          <BotHostsOptionItem />
+          <DropdownMenuSeparator />
+        </>
+      ) : null}
       <OptionChoiceSubmenu
         label={t('bots.options.sortBy', 'Sort by')}
         choices={choices}
@@ -60,11 +91,17 @@ export function BotSidebarOptionsMenu(): React.JSX.Element {
         onChange={(sortBy) => setView({ sortBy })}
       />
       <DropdownMenuSeparator />
-      <div className="flex items-center justify-between px-2 py-1">
-        <span className="text-[11px] font-semibold text-muted-foreground">
-          {t('bots.options.filters', 'Filters')}
-        </span>
-      </div>
+      <SectionHeading section="filters" />
+      <FilterToggleRow
+        icon={<Moon className="size-3.5" />}
+        label={t('bots.options.hideSleepingBots', 'Hide sleeping bots')}
+        ariaLabel={t(
+          'bots.options.hideSleepingBotsAria',
+          'Hide bots with nothing running, waiting on you, or unread'
+        )}
+        checked={view.hideSleepingBots}
+        onChange={(hideSleepingBots) => setView({ hideSleepingBots })}
+      />
       <FilterToggleRow
         icon={<Pause className="size-3.5" />}
         label={t('bots.options.hidePaused', 'Hide paused bots')}
@@ -72,7 +109,7 @@ export function BotSidebarOptionsMenu(): React.JSX.Element {
         onChange={(hidePausedBots) => setView({ hidePausedBots })}
       />
       <FilterToggleRow
-        icon={<Moon className="size-3.5" />}
+        icon={<GitBranch className="size-3.5" />}
         label={t('bots.options.hideSleepingWorkers', 'Hide sleeping workers')}
         ariaLabel={t(
           'bots.options.hideSleepingWorkersAria',

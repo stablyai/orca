@@ -1,5 +1,6 @@
 import {
   botPreviewFacts,
+  botPreviewSignal,
   botStatusNeedsAttention
 } from '../../../src/shared/bots/bot-collapsed-preview'
 import type { Translate } from '../i18n/mobile-i18n'
@@ -188,6 +189,7 @@ export function drawHostBotEntries(
           // A group's dot comes from its members' sessions, which its home row's status misses.
           live: dot === 'working' || dot === 'permission',
           activity: {
+            asleep: false,
             needsYou: botStatusNeedsAttention(getWorktreeDotStatus(home.row)),
             activityAt: Math.max(activityAt([home.row]), entry.group.latest?.at ?? 0)
           }
@@ -311,6 +313,8 @@ export function drawHostBotEntries(
     if (!nameMatches && !purposeMatch && shownLines.length === 0) {
       continue
     }
+    // As on the desktop: nothing live, asking or unread (a down host shows none), and not open.
+    const idle = botPreviewSignal(preview) === null && !botFacts.line.itemsNeedingYou
     drawn.push({
       entry,
       items: [botRow, ...(listsUnder ? shownLines : [])],
@@ -331,6 +335,7 @@ export function drawHostBotEntries(
         ...(offline ? { status: 'inactive' as const, attention: false, unread: false } : {})
       },
       activity: {
+        asleep: (offline || idle) && ![drawnHome, ...lines].some((line) => line.row.isActive),
         needsYou: preview.attention === true,
         activityAt: activityAt([home.row, ...workers])
       }
