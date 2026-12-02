@@ -203,6 +203,7 @@ export function MobileBotFirstScreen({
         {providerDetail ? (
           <ListRow
             title={t('common.details', 'Details')}
+            leading={steps.length > 0 ? null : undefined}
             accessory={
               <DisclosureChevron expanded={detailsOpen} collapsedDeg={0} expandedDeg={90}>
                 <ChevronRight size={15} color={colors.textMuted} strokeWidth={2.2} />

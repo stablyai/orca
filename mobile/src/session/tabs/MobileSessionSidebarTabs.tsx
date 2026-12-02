@@ -313,13 +313,13 @@ export const MobileSessionSidebarTabs = memo(function MobileSessionSidebarTabs({
 
 const stylesSheet = themedStyleSheet((colors) => ({
   loneGroup: { height: spacing.lg },
-  // Agents list's fold: chevron, then "3 older", lined up with the row text.
+  // Indented to the tab-title rail: "3 older" followed by its disclosure chevron.
   foldRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.md,
     minHeight: 44,
-    paddingLeft: spacing.md,
+    paddingLeft: spacing.md + SIDEBAR_MARK_SIZE + spacing.md,
     borderRadius: radii.control
   },
   quiet: { ...type.rowTitle, color: colors.textSecondary },
