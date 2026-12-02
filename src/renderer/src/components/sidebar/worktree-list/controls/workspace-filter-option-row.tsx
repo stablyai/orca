@@ -1,4 +1,5 @@
 import type React from 'react'
+import { setDefaultBranchHiddenByUser } from '../../workspace-visibility/default-branch-visibility-actions'
 import {
   CalendarClock,
   GitBranch,
@@ -69,7 +70,7 @@ const FILTER_ROWS: Record<WorkspaceFilterOptionKey, FilterRow> = {
         'Hide default branch'
       ),
     checked: (state) => state.hideDefaultBranchWorkspace,
-    set: (next) => useAppStore.getState().setHideDefaultBranchWorkspace(next)
+    set: setDefaultBranchHiddenByUser
   },
   hideAutomationGeneratedWorkspaces: {
     icon: <CalendarClock className="size-3.5" />,

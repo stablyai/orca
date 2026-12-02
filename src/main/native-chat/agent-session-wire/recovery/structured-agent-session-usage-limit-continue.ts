@@ -1,3 +1,4 @@
+import type { AgentSessionStatusSummary } from '../../../../shared/agent-session/agent-session-wire'
 import type {
   UsageLimitContinueDeps,
   UsageLimitContinueEnded
@@ -11,15 +12,13 @@ import {
 import { RestartContinuationSupersededError } from './structured-agent-session-restart-continuation'
 import { UsageLimitAccountHolds } from './structured-agent-session-usage-limit-account-hold'
 import { UsageLimitColdCuts } from './structured-agent-session-usage-limit-cold-cuts'
-import {
-  readUsageLimitContinueState,
-  type UsageLimitContinueAttempt as Attempt
-} from './structured-agent-session-usage-limit-published'
 import { usageLimitContinueMutation } from './structured-agent-session-usage-limit-continue-message'
 import {
-  usageLimitCutContinuable,
   isUsageLimitChatOpen,
   openUsageLimitChats,
+  readCleanupUsageLimitWaitForController,
+  resolvePublishedUsageLimitState,
+  usageLimitCutContinuable,
   usageLimitCutDisposition,
   type UsageLimitCutDisposition
 } from './structured-agent-session-usage-limit-disposition'
@@ -28,6 +27,10 @@ import {
 export const USAGE_LIMIT_CONTINUE_SENDS_PER_PASS = 2
 
 type Cut = HostUsageLimitCut & { resetsAt: number; turnEndedAt: number }
+/** A reading that comes and goes never clears an unconfirmed send for the same cut. */
+type Attempt = { identity: string; count: number; at: number; unconfirmed?: boolean }
+
+export { readSavedUsageLimitCut } from './structured-agent-session-usage-limit-chain'
 
 /** Scheduling is derived from the current cut; only a person's cancellation survives restart. */
 export class StructuredAgentSessionUsageLimitContinue {
@@ -39,7 +42,7 @@ export class StructuredAgentSessionUsageLimitContinue {
   private disposed = false
   private sendingSessionId?: string
   private readonly attempts = new Map<string, Attempt>()
-  private readonly holds = new UsageLimitAccountHolds()
+  private readonly holds: UsageLimitAccountHolds
   private readonly cold: UsageLimitColdCuts
   private shown = new Set<string>()
   private readonly told = new Set<(sessionId?: string) => void>()
@@ -52,6 +55,7 @@ export class StructuredAgentSessionUsageLimitContinue {
   }
 
   constructor(private readonly deps: UsageLimitContinueDeps) {
+    this.holds = new UsageLimitAccountHolds(deps.agentHasOpenWork)
     const switchReset = (id: string, cut: HostUsageLimitCut) => this.holds.withSwitchReset(id, cut)
     this.cold = new UsageLimitColdCuts({ ...deps, logger: deps.host.logger, switchReset })
   }
@@ -118,14 +122,38 @@ export class StructuredAgentSessionUsageLimitContinue {
     this.holds.retain(shown)
   }
 
-  readState = (id: string, read: HostUsageLimitCut | null) =>
-    readUsageLimitContinueState(id, read, {
-      holds: this.holds,
-      now: this.deps.now(),
+  readState = (
+    id: string,
+    read: HostUsageLimitCut | null
+  ): AgentSessionStatusSummary['usageLimitContinue'] => {
+    const cut = read && this.holds.withSwitchReset(id, read)
+    const now = this.deps.now()
+    // A cut Orca can never continue shows only the manual actions, whatever the setting.
+    if (!cut || !this.holds.schedulable(id, cut, now)) {
+      return undefined
+    }
+    return resolvePublishedUsageLimitState({
+      cut,
+      hold: this.holds.verdict(id, cut, now),
       cancel: this.deps.host.store.getRecord(id)?.usageLimitContinueCancel,
       attempt: this.attempts.get(id),
-      eligible: (cut) => this.continuable(id, cut)
+      isEligible: () => this.continuable(id, cut)
     })
+  }
+
+  isSessionCachedOrLoaded = (id: string): boolean => this.deps.sessions.has(id) || this.cold.has(id)
+
+  readCleanupUsageLimitWait = (id: string, options?: { signal?: AbortSignal }) =>
+    readCleanupUsageLimitWaitForController(
+      id,
+      options,
+      this.deps,
+      this.cold,
+      this.holds,
+      this.attempts,
+      this.readState,
+      this.eligible
+    )
 
   /** See usageLimitCutDisposition; the cut read as the journal stands now. */
   disposition = async (id: string, turnItemId: string): Promise<UsageLimitCutDisposition> =>
@@ -157,9 +185,8 @@ export class StructuredAgentSessionUsageLimitContinue {
     })
   }
 
-  private eligible(id: string, cut: HostUsageLimitCut): cut is Cut {
-    return this.continuable(id, cut) && this.holds.schedulable(id, cut, this.deps.now())
-  }
+  private eligible = (id: string, cut: HostUsageLimitCut): cut is Cut =>
+    this.continuable(id, cut) && this.holds.schedulable(id, cut, this.deps.now())
 
   private continuable = (id: string, cut: HostUsageLimitCut): boolean =>
     !this.disposed && usageLimitCutContinuable(this.deps.host, id, cut)
@@ -170,12 +197,10 @@ export class StructuredAgentSessionUsageLimitContinue {
       if (!cut || identity(cut) !== identity(input)) {
         return
       }
-      await this.deps.host.store.cancelUsageLimitContinue(input.sessionId, {
-        turnItemId: input.turnItemId,
-        resetsAt: input.resetsAt
-      })
-      this.report({ ...input, reason: 'cancelled' })
-      this.deps.publish(input.sessionId)
+      const { sessionId, turnItemId, resetsAt } = input
+      await this.deps.host.store.cancelUsageLimitContinue(sessionId, { turnItemId, resetsAt })
+      this.report({ sessionId, turnItemId, reason: 'cancelled' })
+      this.deps.publish(sessionId)
     })
 
   tick = async (): Promise<void> => {
@@ -307,6 +332,7 @@ export class StructuredAgentSessionUsageLimitContinue {
             !current ||
             attemptIdentity(current) !== attemptIdentity(cut) ||
             !this.eligible(id, current) ||
+            (await this.holds.moveBlocked(id, current)) ||
             !this.holds.bindingHolds(id, this.deps.host, binding) ||
             !this.holds.ready(id, current, this.deps.now())
           ) {

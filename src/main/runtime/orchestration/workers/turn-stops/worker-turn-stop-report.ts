@@ -110,7 +110,7 @@ export type WorkerTurnStopReportDeps = {
   getDb: () => OrchestrationDb | null
   /** `check --wait` holds a `dispatch:<id>` waiter: a deliberate wait. */
   isWaitingForMail: (mailbox: string) => boolean
-  notify: (handle: string, messageType: string) => void
+  notify: (handle: string, messageType: string, committedEscalationId?: string) => void
   /** Whether a mailbox reaches a chat coordinator, whose user sees the approval card; unknown reads as no. */
   isChatMailbox?: (mailbox: string) => boolean
   /** Whether the user lets coordinator agents allow this machine's workers' prompts; unknown reads as no. */
@@ -191,7 +191,7 @@ export function sendWorkerReport(
   let noted = false
   let sent: boolean
   try {
-    // The report and the record of having sent it commit together.
+    // The report and the worker's reporting state commit together.
     sent = runLifecycleWriteTransaction(db.db, 'worker_stop_report', () => {
       const mail = { id, subject: workerStopSubject(stop), payload }
       noted =
@@ -215,10 +215,10 @@ export function sendWorkerReport(
   if (sent && noted) {
     db.workerDockSources.changedDispatchProgress(dispatchId)
   }
-  // Committed is sent: a wake that fails does not unsend it.
+  // Wake the coordinator only once the report commits.
   for (const [handle, type] of woken) {
     try {
-      deps.notify(handle, type)
+      deps.notify(handle, type, id)
     } catch (error) {
       console.warn('[orchestration] waking for a worker stop report failed', handle, error)
     }
@@ -229,7 +229,7 @@ export function sendWorkerReport(
 
 export type WorkerReportMail = { id: string; subject: string; payload: Record<string, unknown> }
 
-/** Stored is sent: a failed wake or an earlier send of this stop still reached the mailbox. */
+/** True when this report or an earlier copy is stored in the mailbox. */
 function mailWorkerReport(
   db: OrchestrationDb,
   dispatch: DispatchContextRow,
