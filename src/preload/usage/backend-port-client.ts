@@ -2,65 +2,28 @@ import { ipcRenderer } from 'electron'
 import { BackendPortRpc, type BackendPort } from '../../shared/backend/backend-port-rpc'
 import {
   BACKEND_CONNECTION_CHANGED,
-  BACKEND_PORT_DELIVERY,
-  BACKEND_PORT_REQUEST,
   type BackendConnectionPurpose,
   type BackendConnectionStatus,
-  type BackendConnectionListener,
-  type BackendPortDelivery
+  type BackendConnectionListener
 } from '../../shared/backend/backend-service-contract'
+import { acquireBackendPort } from '../backend/acquire-backend-port'
 
 let connection: BackendPortRpc | undefined
-let connecting: Promise<BackendPortRpc> | undefined
-type PortAttempt = {
-  token: string
-  purpose: BackendConnectionPurpose
-  resolve(client: BackendPortRpc): void
-  reject(error: Error): void
-}
-let pendingPort: PortAttempt | undefined
+let connecting:
+  | {
+      purpose: BackendConnectionPurpose
+      promise: Promise<BackendPortRpc>
+      resolve(client: BackendPortRpc): void
+      reject(error: Error): void
+      abort: AbortController
+    }
+  | undefined
 const connectionListeners = new Set<BackendConnectionListener>()
 let connected: boolean | undefined
 let unavailable = false
 
-function publishConnection(next: boolean): void {
-  if (next) {
-    unavailable = false
-  }
-  if (connected === next) {
-    return
-  }
-  connected = next
-  if (!next) {
-    const previous = connection
-    connection = undefined
-    connecting = undefined
-    const attempt = pendingPort
-    pendingPort = undefined
-    previous?.close()
-    attempt?.reject(new Error('Usage disconnected. Try again after it reconnects.'))
-  }
-  for (const listener of connectionListeners) {
-    listener(next)
-  }
-}
-
-ipcRenderer.on(BACKEND_PORT_DELIVERY, (event, data: Partial<BackendPortDelivery>) => {
-  const [port, ...surplus] = event.ports
-  for (const extra of surplus) {
-    extra.close()
-  }
-  const incarnation = data?.incarnation
-  if (
-    !port ||
-    !pendingPort ||
-    pendingPort.token !== data?.token ||
-    typeof incarnation !== 'string'
-  ) {
-    port?.close()
-    return
-  }
-  const adapter: BackendPort = {
+function adaptRendererPort(port: MessagePort): BackendPort {
+  return {
     postMessage: (message) => port.postMessage(message),
     onMessage(listener) {
       const receive = (event: MessageEvent): void => listener(event.data)
@@ -74,38 +37,77 @@ ipcRenderer.on(BACKEND_PORT_DELIVERY, (event, data: Partial<BackendPortDelivery>
     },
     close: () => port.close()
   }
-  const previous = connection
-  connection = undefined
-  previous?.close()
-  const client = new BackendPortRpc(
-    adapter,
-    'renderer',
-    async () => {
-      throw new Error('Renderer capabilities are not available on this port.')
-    },
-    () => {
-      if (connection === client) {
-        publishConnection(false)
-      }
-    },
-    incarnation
-  )
-  connection = client
-  const attempt = pendingPort
-  pendingPort = undefined
-  attempt.resolve(client)
-  publishConnection(true)
-})
+}
 
-function requestPort(attempt: PortAttempt): void {
-  void ipcRenderer
-    .invoke(BACKEND_PORT_REQUEST, attempt.token, attempt.purpose)
-    .catch((error: Error) => {
-      if (pendingPort === attempt) {
-        pendingPort = undefined
-        attempt.reject(error)
+function publishConnection(next: boolean): void {
+  if (next) {
+    unavailable = false
+  }
+  if (connected === next) {
+    return
+  }
+  connected = next
+  if (!next) {
+    const previous = connection
+    connection = undefined
+    const pending = connecting
+    connecting = undefined
+    previous?.close()
+    const disconnected = new Error('Usage disconnected. Try again after it reconnects.')
+    pending?.abort.abort(disconnected)
+    pending?.reject(disconnected)
+  }
+  for (const listener of connectionListeners) {
+    listener(next)
+  }
+}
+
+function runAttempt(
+  entry: NonNullable<typeof connecting>,
+  purpose: BackendConnectionPurpose
+): void {
+  const abort = new AbortController()
+  entry.purpose = purpose
+  entry.abort = abort
+  void acquireBackendPort({
+    ipc: ipcRenderer,
+    purpose,
+    signal: abort.signal
+  }).then(
+    ({ port, incarnation }) => {
+      if (connecting !== entry || entry.abort !== abort) {
+        port.close()
+        return
       }
-    })
+      const previous = connection
+      connection = undefined
+      previous?.close()
+      const client = new BackendPortRpc(
+        adaptRendererPort(port),
+        'renderer',
+        async () => {
+          throw new Error('Renderer capabilities are not available on this port.')
+        },
+        () => {
+          if (connection === client) {
+            publishConnection(false)
+          }
+        },
+        incarnation
+      )
+      connection = client
+      connecting = undefined
+      entry.resolve(client)
+      publishConnection(true)
+    },
+    (error: unknown) => {
+      if (connecting !== entry || entry.abort !== abort) {
+        return
+      }
+      connecting = undefined
+      entry.reject(error instanceof Error ? error : new Error(String(error)))
+    }
+  )
 }
 
 function connect(purpose: BackendConnectionPurpose = 'demand'): Promise<BackendPortRpc> {
@@ -113,24 +115,29 @@ function connect(purpose: BackendConnectionPurpose = 'demand'): Promise<BackendP
     return Promise.resolve(connection)
   }
   if (connecting) {
-    if (purpose === 'demand' && pendingPort?.purpose === 'recovery') {
-      pendingPort = { ...pendingPort, token: crypto.randomUUID(), purpose }
-      requestPort(pendingPort)
+    if (purpose === 'demand' && connecting.purpose === 'recovery') {
+      const previousAbort = connecting.abort
+      runAttempt(connecting, purpose)
+      previousAbort.abort()
     }
-    return connecting
+    return connecting.promise
   }
-  const attemptPromise = new Promise<BackendPortRpc>((resolve, reject) => {
-    const attempt = { token: crypto.randomUUID(), purpose, resolve, reject }
-    pendingPort = attempt
-    requestPort(attempt)
+  let resolve!: (client: BackendPortRpc) => void
+  let reject!: (error: Error) => void
+  const promise = new Promise<BackendPortRpc>((res, rej) => {
+    resolve = res
+    reject = rej
   })
-  const result = attemptPromise.finally(() => {
-    if (connecting === result) {
-      connecting = undefined
-    }
-  })
-  connecting = result
-  return result
+  const entry = {
+    purpose,
+    promise,
+    resolve,
+    reject,
+    abort: new AbortController()
+  }
+  connecting = entry
+  runAttempt(entry, purpose)
+  return promise
 }
 
 ipcRenderer.on(BACKEND_CONNECTION_CHANGED, (_event, state: BackendConnectionStatus) => {

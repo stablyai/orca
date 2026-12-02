@@ -243,10 +243,16 @@ export function sshConfigHostsToTargets(
       identityAgent: entry.identityAgent,
       identitiesOnly: entry.identitiesOnly,
       gssapiAuthentication: entry.gssapiAuthentication,
-      proxyCommand: entry.proxyCommand,
-      jumpHost: entry.proxyJump
+      proxyCommand: activeSshConfigProxy(entry.proxyCommand),
+      jumpHost: activeSshConfigProxy(entry.proxyJump)
     })
   }
 
   return targets
+}
+
+// OpenSSH treats `none` (any case) as no proxy. Filtered at conversion, not parse, so a stored `none` still
+// blocks later values (first value wins).
+export function activeSshConfigProxy(value: string | undefined): string | undefined {
+  return value && /^none$/i.test(value) ? undefined : value
 }

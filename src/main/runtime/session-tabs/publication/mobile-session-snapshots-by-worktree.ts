@@ -1,5 +1,37 @@
 import { ReverseIndexedMap } from '../../../../shared/collections/reverse-indexed-map'
 import type { RuntimeMobileSessionTabsSnapshot } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import { projectAgentSessionTabsFields } from '../../../../shared/remote-runtime/session-graph/agent-session-tabs-projection'
+import {
+  mobileSnapshotValueEqual,
+  mobileSnapshotVisibleContentUnchanged
+} from './mobile-session-snapshot-equality'
+
+function hasAgentSessionTab(tabs: RuntimeMobileSessionTabsSnapshot['tabs']): boolean {
+  for (const tab of tabs) {
+    if (tab.type === 'agent-session') {
+      return true
+    }
+  }
+  return false
+}
+
+function agentSessionContentUnchanged(
+  previous: RuntimeMobileSessionTabsSnapshot,
+  next: RuntimeMobileSessionTabsSnapshot
+): boolean {
+  if (!hasAgentSessionTab(previous.tabs) && !hasAgentSessionTab(next.tabs)) {
+    return true
+  }
+  const prevProjected = projectAgentSessionTabsFields(previous)
+  const nextProjected = projectAgentSessionTabsFields(next)
+  return (
+    prevProjected.activeGroupId === nextProjected.activeGroupId &&
+    prevProjected.activeTabId === nextProjected.activeTabId &&
+    prevProjected.activeTabType === nextProjected.activeTabType &&
+    mobileSnapshotValueEqual(prevProjected.tabs, nextProjected.tabs) &&
+    mobileSnapshotValueEqual(prevProjected.tabGroups ?? null, nextProjected.tabGroups ?? null)
+  )
+}
 
 function collectSnapshotPtyIds(snapshot: RuntimeMobileSessionTabsSnapshot): Set<string> {
   const ptyIds = new Set<string>()
@@ -33,11 +65,40 @@ export class MobileSessionSnapshotsByWorktree extends ReverseIndexedMap<
   private readonly owedVersions = new Set<string>()
   // A fresh mark per owe stands in for the stored object, so queued frames see the newer status as a change.
   private readonly deliveryMarks = new Map<string, unknown>()
+  // Monotonic per-worktree revisions bumped only when stored content changes (never on version-only status bumps).
+  private readonly contentRevisions = new Map<string, number>()
+  private readonly agentSessionRevisions = new Map<string, number>()
   private deliveryMarkSequence = 0
   private payingWorktreeId: string | null = null
 
   worktreeIdsForPty(ptyId: string): ReadonlySet<string> {
     return this.keysFor(ptyId)
+  }
+
+  contentRevision(worktreeId: string, scope?: 'agent-sessions'): number {
+    return (
+      (scope === 'agent-sessions'
+        ? this.agentSessionRevisions.get(worktreeId)
+        : this.contentRevisions.get(worktreeId)) ?? 0
+    )
+  }
+
+  /** Returns the revision only when the stored snapshot still matches the exact (epoch, version) identity. */
+  contentRevisionForSnapshot(
+    worktreeId: string,
+    publicationEpoch: string,
+    snapshotVersion: number,
+    scope?: 'agent-sessions'
+  ): number | undefined {
+    const current = this.get(worktreeId)
+    if (
+      !current ||
+      current.publicationEpoch !== publicationEpoch ||
+      current.snapshotVersion !== snapshotVersion
+    ) {
+      return undefined
+    }
+    return this.contentRevision(worktreeId, scope)
   }
 
   oweVersion(worktreeId: string): void {
@@ -79,6 +140,30 @@ export class MobileSessionSnapshotsByWorktree extends ReverseIndexedMap<
       if (!previous || value.snapshotVersion > previous.snapshotVersion) {
         this.owedVersions.delete(key)
       }
+      const sameStructureRefs =
+        previous !== undefined &&
+        previous.tabs === value.tabs &&
+        previous.tabGroups === value.tabGroups &&
+        previous.activeTabId === value.activeTabId &&
+        previous.activeGroupId === value.activeGroupId &&
+        previous.activeTabType === value.activeTabType &&
+        previous.tabGroupLayout === value.tabGroupLayout &&
+        previous.publicationEpoch === value.publicationEpoch
+      if (
+        !sameStructureRefs &&
+        (!previous ||
+          previous.publicationEpoch !== value.publicationEpoch ||
+          !mobileSnapshotVisibleContentUnchanged(previous, value))
+      ) {
+        this.contentRevisions.set(key, (this.contentRevisions.get(key) ?? 0) + 1)
+        if (
+          !previous ||
+          previous.publicationEpoch !== value.publicationEpoch ||
+          !agentSessionContentUnchanged(previous, value)
+        ) {
+          this.agentSessionRevisions.set(key, (this.agentSessionRevisions.get(key) ?? 0) + 1)
+        }
+      }
     }
     return super.set(key, value)
   }
@@ -86,12 +171,16 @@ export class MobileSessionSnapshotsByWorktree extends ReverseIndexedMap<
   override delete(key: string): boolean {
     this.owedVersions.delete(key)
     this.deliveryMarks.delete(key)
+    this.contentRevisions.delete(key)
+    this.agentSessionRevisions.delete(key)
     return super.delete(key)
   }
 
   override clear(): void {
     this.owedVersions.clear()
     this.deliveryMarks.clear()
+    this.contentRevisions.clear()
+    this.agentSessionRevisions.clear()
     super.clear()
   }
 }

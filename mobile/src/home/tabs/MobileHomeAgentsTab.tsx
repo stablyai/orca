@@ -1,12 +1,6 @@
 import { CheckCheck, Ellipsis, SquareTerminal, Trash2, WifiOff } from 'lucide-react-native'
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import {
-  ActivityIndicator,
-  RefreshControl,
-  ScrollView,
-  View,
-  type HostInstance
-} from 'react-native'
+import { Animated as ScrollAnimated, RefreshControl, View, type HostInstance } from 'react-native'
 import {
   agentListRowsIn,
   buildAgentList,
@@ -16,6 +10,9 @@ import {
 import { loadAgentListView, saveAgentListView } from '../../agents/agent-list-preferences'
 import { MobileAgentListRows, type AgentListRowHandlers } from '../../agents/MobileAgentListRows'
 import type { ActionSheetAction } from '../../components/sheets/ActionSheetModal'
+import { MobileStateView } from '../../components/feedback/MobileStateView'
+import { NavBarButton } from '../../components/nav-bar/NavBarButton'
+import { hostPickerOptions } from '../../host-catalog/selection/use-connected-host-picker'
 import { PullDownMenu } from '../../components/nav-bar/PullDownMenu'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useResponsiveLayout } from '../../layout/responsive-layout'
@@ -31,7 +28,12 @@ import { MobileHomeSectionHeading } from '../MobileHomeSectionHeading'
 import type { MobileHomeData } from '../use-mobile-home-data'
 import { MobileHomeAgentsBottomBar } from './MobileHomeAgentsBottomBar'
 import { MobileHomeTabEmpty } from './MobileHomeTabEmpty'
-import { MobileHomeTabHeader, MobileHomeTabHeaderButton } from './MobileHomeTabHeader'
+import { useHomeTabComputer } from './MobileHomeTabComputer'
+import {
+  MobileHomeTabHeader,
+  MobileHomeTabTitle,
+  useMobileHomeTabTitle
+} from './MobileHomeTabHeader'
 
 /** Every agent on every paired computer, grouped the way the user picked. */
 export function MobileHomeAgentsTab(props: {
@@ -84,7 +86,7 @@ export function MobileHomeAgentsTab(props: {
   const unreadRows = listed.filter((row) => row.unread === true)
   const clearableRows = listed.filter((row) => row.clearable)
   const clearFinished = () => props.handlers.onClear(clearableRows)
-  // The Done heading's Clear acts on Done alone; a failed agent under Needs you stays.
+  // The Done heading's Clear acts on Done alone; a failed agent under Failed stays.
   const clearSection = (section: AgentListSection) => {
     const rows = agentListRowsIn([section]).filter((row) => row.clearable)
     return rows.length > 0 ? () => props.handlers.onClear(rows) : undefined
@@ -144,9 +146,7 @@ export function MobileHomeAgentsTab(props: {
     // "No agents running" is only true of a computer that answered.
     if (!list.anyLive) {
       return awaitingDesktop ? (
-        <View style={styles.connecting}>
-          <ActivityIndicator size="small" color={colors.textSecondary} />
-        </View>
+        <MobileStateView loading title={t('agents.list.loading', 'Loading agents…')} />
       ) : (
         <AgentsEmpty
           title={t('agents.list.noComputerTitle', 'No computer connected')}
@@ -192,12 +192,38 @@ export function MobileHomeAgentsTab(props: {
           </View>
         ))
 
+  // Pull to refresh needs the fold settled after the scroll, not snapped.
+  const tabTitle = useMobileHomeTabTitle({ refreshable: true })
+  const title = t('home.tabs.agents', 'Agents')
+  const allComputers = t('agents.filterSheet.allComputers', 'All computers')
+  const filteredTitle = useHostDisplay(hosts.find((host) => host.id === hostFilter) ?? null).title
+  const label = hostFilter === null ? allComputers : filteredTitle
+  const computerOptions = useMemo(
+    () => [{ value: ALL_COMPUTERS, label: allComputers }, ...hostPickerOptions([...hosts])],
+    [allComputers, hosts]
+  )
+  const { computer, picker } = useHomeTabComputer({
+    label,
+    state: hostFilter === null ? null : (data.hostStates[hostFilter] ?? 'disconnected'),
+    pickerTitle: t('agents.filterSheet.computer', 'Computer'),
+    options: computerOptions,
+    selected: hostFilter ?? ALL_COMPUTERS,
+    onPick: (value) => setPickedHost(value === ALL_COMPUTERS ? null : value),
+    chooseLabel: t('home.tabs.chooseComputer', '{{desktop}}, choose another computer', {
+      desktop: label
+    })
+  })
+  // One computer has nothing to choose between, and its agents need no name.
+  const shownComputer = hosts.length > 1 ? computer : null
+
   return (
     <>
       <MobileHomeTabHeader
-        title={t('home.tabs.agents', 'Agents')}
+        title={title}
+        tabTitle={tabTitle}
+        computer={shownComputer}
         trailing={
-          <MobileHomeTabHeaderButton
+          <NavBarButton
             ref={moreRef}
             icon={Ellipsis}
             accessibilityLabel={t('agents.options.more', 'More')}
@@ -206,9 +232,9 @@ export function MobileHomeAgentsTab(props: {
           />
         }
       />
-      <ScrollView
+      <ScrollAnimated.ScrollView
+        {...tabTitle.scrollProps}
         contentContainerStyle={[
-          styles.content,
           { paddingBottom: barHeight + spacing.sm },
           isWideLayout && { maxWidth: contentMaxWidth, width: '100%', alignSelf: 'center' }
         ]}
@@ -223,8 +249,9 @@ export function MobileHomeAgentsTab(props: {
           />
         }
       >
-        {body}
-      </ScrollView>
+        <MobileHomeTabTitle title={title} tabTitle={tabTitle} computer={shownComputer} />
+        <View style={styles.content}>{body}</View>
+      </ScrollAnimated.ScrollView>
       {props.active ? (
         <MobileHomeAgentsBottomBar
           query={query}
@@ -232,9 +259,7 @@ export function MobileHomeAgentsTab(props: {
           onCoveredHeightChange={onBarHeight}
           onNewWorkspace={props.onNewWorkspace}
           hosts={hosts}
-          hostFilter={hostFilter}
           view={view}
-          onHostFilterChange={setPickedHost}
           onViewChange={setView}
         />
       ) : null}
@@ -244,9 +269,13 @@ export function MobileHomeAgentsTab(props: {
         groups={menuGroups}
         onClose={() => setMenuOpen(false)}
       />
+      {picker}
     </>
   )
 }
+
+// The picker's value for every computer at once; host ids are never empty.
+const ALL_COMPUTERS = ''
 
 function AgentListSectionHeading(props: {
   section: AgentListSection
@@ -266,6 +295,7 @@ function AgentListSectionHeading(props: {
   }
   const titles: Partial<Record<AgentListSection['kind'], string>> = {
     'needs-you': t('agents.sections.needsYou', 'Needs you'),
+    failed: t('agents.sections.failed', 'Failed'),
     working: t('agents.sections.working', 'Working'),
     done: t('agents.sections.done', 'Done'),
     desktop
@@ -308,6 +338,5 @@ function AgentsEmpty(props: { title: string; message?: string }) {
 }
 
 const stylesSheet = themedStyleSheet(() => ({
-  content: { paddingHorizontal: spacing.lg },
-  connecting: { alignItems: 'center', paddingVertical: spacing.xl, marginTop: 32 }
+  content: { paddingHorizontal: spacing.lg }
 }))

@@ -155,13 +155,15 @@ export const BROWSER_ADVANCED_COMMAND_SPECS: CommandSpec[] = withBrowserPageTarg
   {
     path: ['mouse', 'down'],
     summary: 'Press mouse button',
-    usage: 'orca mouse down [--button <left|right|middle>] [--worktree <selector>] [--json]',
+    usage:
+      'orca mouse down [--button <left|right|middle|back|forward>] [--worktree <selector>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'button', 'worktree']
   },
   {
     path: ['mouse', 'up'],
     summary: 'Release mouse button',
-    usage: 'orca mouse up [--button <left|right|middle>] [--worktree <selector>] [--json]',
+    usage:
+      'orca mouse up [--button <left|right|middle|back|forward>] [--worktree <selector>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'button', 'worktree']
   },
   {

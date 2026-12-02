@@ -18,17 +18,27 @@ const decompressZstd = promisify(zstdDecompress)
 
 const ZSTD_ROW_PREFIX = 'z1:'
 const MIN_COMPRESS_BYTES = 512
-const MAX_DECOMPRESSED_BYTES = 4 * 1024 * 1024
+// Far above real rows (probe output may reach 8 MiB): a plain multi-MiB row costs a 10+ ms
+// synchronous SQLite write per save. Rows above it stay plain JSON so they can still be read.
+const MAX_DECOMPRESSED_BYTES = 64 * 1024 * 1024
 
 export function needsCatalogRowCompression(raw: string): boolean {
-  return !raw.startsWith(ZSTD_ROW_PREFIX) && raw.length >= MIN_COMPRESS_BYTES
+  return (
+    !raw.startsWith(ZSTD_ROW_PREFIX) &&
+    raw.length >= MIN_COMPRESS_BYTES &&
+    Buffer.byteLength(raw, 'utf8') <= MAX_DECOMPRESSED_BYTES
+  )
 }
 
 export async function encodeCatalogRowJson(json: string): Promise<string> {
   if (json.length < MIN_COMPRESS_BYTES) {
     return json
   }
-  const compressed = await compressZstd(Buffer.from(json, 'utf8'))
+  const bytes = Buffer.from(json, 'utf8')
+  if (bytes.length > MAX_DECOMPRESSED_BYTES) {
+    return json
+  }
+  const compressed = await compressZstd(bytes)
   const encoded = `${ZSTD_ROW_PREFIX}${compressed.toString('base64')}`
   return encoded.length < json.length ? encoded : json
 }

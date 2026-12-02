@@ -57,6 +57,8 @@ export function botStructuredSessionWiring(deps: {
   lookAround: Pick<BotLookAroundStore, 'botOfLook' | 'botOfTidyUp' | 'lookTurnIsQuiet'>
   /** A turn ended: one that worked on another bot's request and left it unanswered tells that bot. */
   requestTurnEnded?: (sessionId: string, turnId: string, ended?: TurnEndedVerdict) => void
+  /** A turn's reply is final, before work it started finishes: a group member's goes to its room. */
+  turnReplied: (sessionId: string, turnId: string) => void
   /** The bots the host holds when this is installed; none when it has no store yet. */
   botsAtInstall?: readonly Bot[]
   /** What the bot's other chats did lately, as a turn of this chat may hear of it. */
@@ -196,7 +198,10 @@ export function botStructuredSessionWiring(deps: {
         botOfRecord(record),
         record,
         launchDirectory,
-        { relays }
+        {
+          relays,
+          isHostMcpEnabled: () => botOfRecord(record)?.hostMcpServers === true
+        }
       )
       if (launched) {
         launchedTools.set(record.sessionId, launched)
@@ -261,7 +266,8 @@ export function botStructuredSessionWiring(deps: {
         deps.work.turnEnded(sessionId)
         deps.requestTurnEnded?.(sessionId, turnId, ended)
         turnContext.turnEnded?.(sessionId, turnId, readItems, writeNote)
-      }
+      },
+      turnReplied: deps.turnReplied
     },
     // A look reads through its allow-list; a tidy-up only replies, its new memory in its reply.
     readOnlySession: (sessionId) =>

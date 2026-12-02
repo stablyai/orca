@@ -1,11 +1,8 @@
-import { useMemo } from 'react'
-import type { MobileAnimatedInterpolation } from '../platform/animated-handles'
 import { useRelayRecoveryStatus } from '../transport/connection/client-context-connection-metrics'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { useInitialSessionTerminalAutoCreate } from '../terminal/session/creation/use-initial-session-terminal-autocreate'
 import { mobileSessionStatusLabel } from '../transport/connection/mobile-session-connection-copy'
 import type { MobileSessionBulkCloseModel } from './tabs/use-mobile-session-bulk-close'
-import { useReducedMotionEnabled } from '../platform/accessibility/use-reduced-motion'
 import { useDirectionPadAvailable, useShellSideRail } from '../layout/use-shell-side-rail'
 import { useCalmConnectionState } from '../transport/connection/calm-connection-state'
 import {
@@ -15,9 +12,6 @@ import {
   sessionStatusDot,
   sessionStatusLine
 } from './session-connection-verdict'
-
-// The toast rises this far as it fades in; Reduce Motion keeps the fade alone.
-const TOAST_RISE_PX = 8
 
 function sessionPlaceLabel(name: string, branch: string | null, repo: string | null) {
   if (branch && branch !== name) {
@@ -44,7 +38,6 @@ export function useMobileSessionPresentation(scope: MobileSessionBulkCloseModel)
     creating,
     creatingBrowser,
     creatingMarkdown,
-    toastOpacityRef,
     hostEndpoint,
     initialSessionAutoCreateRef,
     handleCreateTerminal,
@@ -120,17 +113,6 @@ export function useMobileSessionPresentation(scope: MobileSessionBulkCloseModel)
     !scope.activeFileTab &&
     !scope.activeBrowserTab
   const dockBottomInset = dockShown && (sideRail || padAvailable) ? 0 : insets.bottom
-  const reducedMotion = useReducedMotionEnabled()
-  const toastRise = useMemo<MobileAnimatedInterpolation | 0>(
-    () =>
-      reducedMotion === false
-        ? toastOpacityRef.current.interpolate({
-            inputRange: [0, 1],
-            outputRange: [TOAST_RISE_PX, 0]
-          })
-        : 0,
-    [reducedMotion, toastOpacityRef]
-  )
   return {
     presentedConnState,
     showLoadingState,
@@ -141,8 +123,7 @@ export function useMobileSessionPresentation(scope: MobileSessionBulkCloseModel)
     connectionEscalated,
     statusDot,
     terminalSummary,
-    dockBottomInset,
-    toastRise
+    dockBottomInset
   }
 }
 

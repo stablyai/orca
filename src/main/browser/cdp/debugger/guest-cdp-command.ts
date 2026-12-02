@@ -1,4 +1,5 @@
 import type { WebContents } from 'electron'
+import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
 import { BrowserError } from '../../browser-error'
 import {
   captureOffscreenPage,
@@ -22,6 +23,19 @@ const VIEWPORT_CHANGING_CDP_METHODS: ReadonlySet<string> = new Set([
   ...VIEW_RESIZING_CDP_METHODS,
   'Emulation.clearDeviceMetricsOverride'
 ])
+
+// Tracks every viewport/device-metrics mutation on a guest so screencast caches invalidate across writers.
+const guestDeviceMetricsEpoch = new WeakMap<WebContents, number>()
+
+export function readGuestDeviceMetricsEpoch(guest: WebContents): number {
+  return guestDeviceMetricsEpoch.get(guest) ?? 0
+}
+
+export function bumpGuestDeviceMetricsEpoch(guest: WebContents): number {
+  const next = readGuestDeviceMetricsEpoch(guest) + 1
+  guestDeviceMetricsEpoch.set(guest, next)
+  return next
+}
 
 /** Gate viewport and passthrough CDP commands against crashed guests. */
 export function sendGuestCdpCommand(
@@ -66,10 +80,46 @@ export function sendGuestCdpCommand(
     return withAgentInputInjection(guest, send, { keyboard: method === 'Input.dispatchKeyEvent' })
   }
   if (VIEWPORT_CHANGING_CDP_METHODS.has(method)) {
+    bumpGuestDeviceMetricsEpoch(guest)
     return readRemoteCliAdmittedPage(guest.id, () => changeOffscreenPageViewport(guest, send))
   }
   if (method === 'Page.captureScreenshot') {
     return readRemoteCliAdmittedPage(guest.id, () => captureOffscreenPage(guest, send))
   }
   return readRemoteCliAdmittedPage(guest.id, send)
+}
+
+const VISIBLE_SIZE_BEST_EFFORT_TIMEOUT_MS = 5_000
+
+/** Pipelines `Emulation.setDeviceMetricsOverride` and best-effort `Emulation.setVisibleSize` inside one offscreen viewport gate. */
+export function sendGuestViewportMetricsCommands(
+  guest: WebContents,
+  metricsParams: Record<string, unknown>,
+  visibleSizeParams: Record<string, unknown>
+): Promise<void> {
+  bumpGuestDeviceMetricsEpoch(guest)
+  return readRemoteCliAdmittedPage(guest.id, () =>
+    changeOffscreenPageViewport(guest, async () => {
+      // Check and send in one task: isCrashed flips in the task that removes the view.
+      if (guest.isDestroyed() || guest.isCrashed()) {
+        throw new BrowserError(
+          'browser_cdp_error',
+          'The page crashed; its viewport can be changed again once it reloads.'
+        )
+      }
+      // Pipeline both Emulation commands on the same CDP session (Chromium executes them in arrival order).
+      const setMetrics = Promise.resolve(
+        guest.debugger.sendCommand('Emulation.setDeviceMetricsOverride', metricsParams)
+      )
+      const setVisibleSize = withTimeout(
+        Promise.resolve(guest.debugger.sendCommand('Emulation.setVisibleSize', visibleSizeParams)),
+        VISIBLE_SIZE_BEST_EFFORT_TIMEOUT_MS,
+        undefined
+      )
+      const [metricsResult] = await Promise.allSettled([setMetrics, setVisibleSize])
+      if (metricsResult.status === 'rejected') {
+        throw metricsResult.reason
+      }
+    })
+  )
 }

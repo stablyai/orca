@@ -1,5 +1,5 @@
-// One section of a bot's right panel: the left sidebar's header anatomy (chevron left, the whole header
-// folds it) over flush rows. Idle header actions show on hover or keyboard focus; live ones always show.
+// One section of a bot's right panel: the left sidebar's header anatomy (inline chevron after title,
+// the whole header folds it) over flush rows. Idle header actions show on hover or keyboard focus; live ones always show.
 import { useId } from 'react'
 import { cn } from '@/lib/class-names'
 import { SidebarSectionFoldChevron } from '../sidebar/sidebar-section-fold'
@@ -47,13 +47,9 @@ export function BotPanelSectionHeader({
           }}
         />
       ) : null}
-      {fold ? <SidebarSectionFoldChevron collapsed={!fold.open} /> : null}
       <h3
         id={titleId}
-        className={cn(
-          'pointer-events-none min-w-0 truncate text-xs font-semibold text-muted-foreground/80 select-none',
-          !fold && 'pl-[22px]'
-        )}
+        className="pointer-events-none min-w-0 truncate text-xs font-semibold text-muted-foreground/80 select-none"
       >
         {title}
       </h3>
@@ -65,6 +61,7 @@ export function BotPanelSectionHeader({
           {summary}
         </span>
       ) : null}
+      {fold ? <SidebarSectionFoldChevron collapsed={!fold.open} /> : null}
       {actions || live ? (
         <span className="relative ml-auto flex shrink-0 items-center gap-0.5">
           {actions ? (
