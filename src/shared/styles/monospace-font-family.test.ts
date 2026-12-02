@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildFontFamily } from './monospace-font-family'
+import { buildFontFamily, stripNerdFontMonoFromStack } from './monospace-font-family'
 
 const FALLBACKS =
   '"SF Mono", "Menlo", "Monaco", "Cascadia Mono", "Consolas", "DejaVu Sans Mono", "Liberation Mono", "Orca Nerd Font Symbols", "Symbols Nerd Font Mono", "MesloLGS Nerd Font", "JetBrainsMono Nerd Font", "Hack Nerd Font", monospace'
@@ -44,5 +44,38 @@ describe('buildFontFamily', () => {
     expect(buildFontFamily(`D2Coding", "Consolas`)).toBe(
       `"D2Coding", "Consolas", ${FALLBACKS.replace('"Consolas", ', '')}`
     )
+  })
+})
+
+describe('stripNerdFontMonoFromStack', () => {
+  it('falls back to the default monospace chain for Nerd Font Mono naming variants', () => {
+    expect(stripNerdFontMonoFromStack('D2CodingLigature Nerd Font Mono')).toBe(FALLBACKS)
+    expect(stripNerdFontMonoFromStack('D2KodingLigatureNerdFontMono')).toBe(FALLBACKS)
+    expect(stripNerdFontMonoFromStack('JetBrainsMono Nerd Font Mono')).toBe(FALLBACKS)
+    expect(stripNerdFontMonoFromStack('MesloLGS NF Mono')).toBe(FALLBACKS)
+    expect(stripNerdFontMonoFromStack('Hack Nerd Font Mono')).toBe(FALLBACKS)
+    expect(stripNerdFontMonoFromStack('CaskaydiaCove NFM')).toBe(FALLBACKS)
+    expect(stripNerdFontMonoFromStack('JetBrainsMonoNFM-Regular')).toBe(FALLBACKS)
+    expect(stripNerdFontMonoFromStack('D2Coding Nerd Font Complete Mono')).toBe(FALLBACKS)
+    expect(stripNerdFontMonoFromStack('Hack Nerd Font Mono (acme.fonts)')).toBe(FALLBACKS)
+  })
+
+  it('drops Nerd Font Mono entries from a comma list while keeping safe siblings', () => {
+    const chainWithoutMonospace = FALLBACKS.replace(', monospace', '')
+    expect(stripNerdFontMonoFromStack('"D2CodingLigature Nerd Font Mono", "D2Coding"')).toBe(
+      `"D2Coding", ${FALLBACKS}`
+    )
+    expect(stripNerdFontMonoFromStack('"D2CodingLigature Nerd Font Mono", monospace')).toBe(
+      `monospace, ${chainWithoutMonospace}`
+    )
+  })
+
+  it('returns null for non-Mono Nerd Fonts and regular monospace families', () => {
+    expect(stripNerdFontMonoFromStack('D2CodingLigature Nerd Font')).toBeNull()
+    expect(stripNerdFontMonoFromStack('CaskaydiaMono Nerd Font Propo')).toBeNull()
+    expect(stripNerdFontMonoFromStack('MesloLGS NF')).toBeNull()
+    expect(stripNerdFontMonoFromStack('JetBrains Mono')).toBeNull()
+    expect(stripNerdFontMonoFromStack('SF Mono')).toBeNull()
+    expect(stripNerdFontMonoFromStack('Menlo, Consolas')).toBeNull()
   })
 })

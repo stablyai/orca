@@ -1,6 +1,6 @@
 import type { EditorTypographySettings } from './appearance/editor-typography-settings-types'
 import type { GlobalSettings } from '../settings/global-settings-types'
-import { buildFontFamily } from '../styles/monospace-font-family'
+import { buildFontFamily, stripNerdFontMonoFromStack } from '../styles/monospace-font-family'
 import { normalizeFontWeight } from '../terminal/appearance/terminal-fonts'
 import { resolveTerminalLigaturesEnabled } from '../terminal/appearance/terminal-ligatures'
 import { computeDiffEditorFontSize, computeEditorFontSize } from './editor-font-zoom'
@@ -55,12 +55,19 @@ function trimmedText(value: unknown): string {
   return textOrEmpty(value).trim()
 }
 
-/** Monaco adds fallback fonts itself; other code surfaces need an explicit stack or unknown names can fall back to serif. */
-export function resolveEditorFontStack(settings?: EditorTypographyInputs | null): string {
-  const family =
-    trimmedText(settings?.editorFontFamily) || trimmedText(settings?.terminalFontFamily)
+function formatFontStack(family: string): string {
   // A comma list is already a CSS stack; quoting it would make it one unknown family name.
   return family.includes(',') ? family : buildFontFamily(family)
+}
+
+/** Monaco adds fallback fonts itself; other code surfaces need an explicit stack or unknown names can fall back to serif. */
+export function resolveEditorFontStack(settings?: EditorTypographyInputs | null): string {
+  const editorFamily = trimmedText(settings?.editorFontFamily)
+  if (editorFamily) {
+    return formatFontStack(editorFamily)
+  }
+  const terminalFamily = trimmedText(settings?.terminalFontFamily)
+  return stripNerdFontMonoFromStack(terminalFamily) ?? formatFontStack(terminalFamily)
 }
 
 function isPositiveNumber(value: unknown): value is number {

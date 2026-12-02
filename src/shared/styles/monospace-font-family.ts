@@ -23,6 +23,26 @@ const FALLBACK_FONTS = [
 
 const FALLBACKS = prepareFontFallbacks(FALLBACK_FONTS)
 
+// Nerd Font "Mono" variants clamp glyph advances to one cell, causing wide CJK glyphs to overlap in DOM layout.
+const NERD_FONT_MONO_RE =
+  /(?:nerd[\s_-]*font(?:[\s_-]*complete)?[\s_-]*mono|(?:^|[\s_-])nf[\s_-]+mono|(?:^|[\s_-])nfm)(?=$|[\s_(-])/i
+const COMPACT_NF_MONO_RE = /[A-Za-z0-9](?:NF[\s_-]+Mono|NFM)(?=$|[\s_(-])/
+
+function isNerdFontMonoFamily(fontFamily: string): boolean {
+  const family = fontFamily.trim()
+  return family.length > 0 && (NERD_FONT_MONO_RE.test(family) || COMPACT_NF_MONO_RE.test(family))
+}
+
+/** Removes Nerd Font "Mono" entries from an inherited terminal stack, returning null when none were present. */
+export function stripNerdFontMonoFromStack(fontFamily: string): string | null {
+  const families = splitFontFamilyList(fontFamily)
+  const safe = families.filter((family) => !isNerdFontMonoFamily(family))
+  if (safe.length === families.length) {
+    return null
+  }
+  return safe.length === 0 ? buildFontFamily('') : buildFontFamilyList(safe, FALLBACKS)
+}
+
 export function buildFontFamily(fontFamily: string): string {
   const families = splitFontFamilyList(fontFamily)
   if (families.length > 1) {
