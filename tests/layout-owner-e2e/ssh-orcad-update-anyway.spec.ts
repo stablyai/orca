@@ -80,9 +80,11 @@ test('Update anyway moves a managed host to the new build and keeps its running 
           state.openSettingsPage()
         })
         const row = page.locator(`[data-settings-section="${environmentId}"]`)
-        const update = row.getByRole('button', { name: 'Update', exact: true })
-        await expect(update).toBeVisible({ timeout: 60_000 })
-        await update.click()
+        // The row menu carries the per-host update (Settings keeps no per-row Update button).
+        const actions = row.getByRole('button', { name: /^More actions for / })
+        await expect(actions).toBeVisible({ timeout: 60_000 })
+        await actions.click()
+        await page.getByRole('menuitem', { name: 'Update Orca on this host' }).click()
         await expect(row.getByText(/keeps? running through the update/)).toBeVisible({
           timeout: 4 * 60_000
         })
@@ -96,7 +98,9 @@ test('Update anyway moves a managed host to the new build and keeps its running 
             intervals: [3_000]
           })
           .not.toBe(deployed.active)
-        await expect(update).toHaveCount(0, { timeout: 2 * 60_000 })
+        await expect(row.getByRole('button', { name: 'Update anyway' })).toHaveCount(0, {
+          timeout: 2 * 60_000
+        })
         await page.screenshot({ path: testInfo.outputPath('update-anyway-done.png') })
         expect(fixture.host.exec!(`kill -0 ${pid} && echo alive`)).toContain('alive')
 
