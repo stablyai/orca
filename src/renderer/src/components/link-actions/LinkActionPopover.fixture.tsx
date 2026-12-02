@@ -5,10 +5,7 @@ import { buildHttpLinkActions } from '@/lib/browser/navigation/http-link-destina
 import { defineFixture } from '../../component-fixtures/component-fixture'
 import { LinkActionPopover } from './LinkActionPopover'
 import type { LinkActionRequest } from './link-action-request'
-import {
-  isActiveDiscoveryTrigger,
-  startLinkDiscoveryInteraction
-} from './link-discovery-interaction'
+import { refocusActiveDiscovery, startLinkDiscoveryInteraction } from './link-discovery-interaction'
 import { domLinkDiscoveryTrigger } from './link-discovery-request'
 import { noteIncomingLinkPatch } from '@/lib/links/preferences/link-preference-operation'
 
@@ -90,7 +87,7 @@ function DiscoveryFixture({ bottom = false }): React.JSX.Element {
           onClick={(event) => {
             event.preventDefault()
             const click = event.nativeEvent
-            if (isActiveDiscoveryTrigger(click)) {
+            if (refocusActiveDiscovery(click)) {
               return
             }
             const anchor = event.currentTarget

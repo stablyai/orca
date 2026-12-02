@@ -11,7 +11,7 @@ export type StoreCascadesMockApi = {
   pty: { kill: Mock; inspectProcess: Mock }
   runtime: { call: Mock }
   gh: { prForBranch: Mock; issue: Mock }
-  settings: { get: Mock; set: Mock }
+  settings: { get: Mock; getCommitted: Mock; set: Mock }
   runtimeEnvironments: { call: Mock }
   cache: { getGitHub: Mock; setGitHub: Mock }
 }
@@ -57,6 +57,7 @@ export function createStoreCascadesMockApi(): StoreCascadesMockApi {
     },
     settings: {
       get: vi.fn().mockResolvedValue({}),
+      getCommitted: vi.fn().mockResolvedValue({}),
       set: vi.fn().mockResolvedValue(undefined)
     },
     runtimeEnvironments: {
