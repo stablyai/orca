@@ -3,6 +3,8 @@
  * must stay self-contained): webNavigation's events.UrlFilter lists and webRequest's RequestFilter.
  */
 
+import { matchesExtensionMatchPattern } from '../../../../shared/browser/extensions/browser-extension-match-pattern'
+
 type Fields = Record<string, unknown>
 
 const isObject = (value: unknown): value is Fields => value !== null && typeof value === 'object'
@@ -70,45 +72,18 @@ const matchesUrlFilter = (rawUrl: string, filter: unknown): boolean => {
   }
   return true
 }
-// chrome.webRequest.RequestFilter patterns follow Chrome's match-pattern rules.
-const matchesPattern = (pattern: unknown, rawUrl: string): boolean => {
-  if (typeof pattern !== 'string') {
-    return false
-  }
-  let url: URL
-  try {
-    url = new URL(rawUrl)
-  } catch {
-    return false
-  }
-  const scheme = url.protocol.slice(0, -1)
-  if (pattern === '<all_urls>') {
-    return ['http', 'https', 'ws', 'wss', 'file', 'ftp'].includes(scheme)
-  }
-  const parts = /^(\*|https?|wss?|file|ftp):\/\/(\*|\*\.[^/*]+|[^/*]+)?(\/.*)$/.exec(pattern)
-  if (!parts) {
-    return false
-  }
-  const [, wantScheme, wantHost = '', wantPath] = parts
-  const schemeOk =
-    wantScheme === '*' ? ['http', 'https', 'ws', 'wss'].includes(scheme) : wantScheme === scheme
-  const host = url.hostname.toLowerCase()
-  const wanted = wantHost.toLowerCase()
-  const hostOk =
-    wanted === '*' ||
-    (wanted.startsWith('*.')
-      ? host === wanted.slice(2) || host.endsWith(wanted.slice(1))
-      : host === wanted)
-  const escaped = wantPath.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replaceAll('*', '.*')
-  return schemeOk && hostOk && new RegExp(`^${escaped}$`).test(`${url.pathname}${url.search}`)
-}
 const passesRequestFilter = (args: unknown[], filter: unknown): boolean => {
   const details = args[0]
   if (!isObject(filter) || !isObject(details) || typeof details.url !== 'string') {
     return true
   }
   const url = details.url
-  if (Array.isArray(filter.urls) && !filter.urls.some((pattern) => matchesPattern(pattern, url))) {
+  if (
+    Array.isArray(filter.urls) &&
+    !filter.urls.some(
+      (pattern) => typeof pattern === 'string' && matchesExtensionMatchPattern(pattern, url)
+    )
+  ) {
     return false
   }
   if (Array.isArray(filter.types) && !filter.types.includes(details.type)) {

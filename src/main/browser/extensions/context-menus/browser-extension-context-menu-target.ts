@@ -5,7 +5,7 @@ import type {
 } from '../../../../shared/browser/extensions/browser-extension-context-menu-types'
 import { sameId } from './browser-extension-context-menu-model'
 import { redactKagiSessionToken } from '../../../../shared/browser/navigation/browser-url'
-import { matchesExtensionMatchPattern } from '../permissions/browser-extension-match-pattern'
+import { matchesExtensionMatchPattern } from '../../../../shared/browser/extensions/browser-extension-match-pattern'
 import type { StoredContextMenuItem } from '../profile-storage/browser-extension-profile-state-store'
 
 /** Which extension menu items a right-click (or the toolbar menu) shows, and what a click reports. */
