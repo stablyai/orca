@@ -12,7 +12,9 @@ export function recordUsageLimitContinueCut(
   apply: (id: string, cut: UsageLimitContinueIdentity) => Promise<unknown>
 ): Promise<void> {
   return records.serialize(input.sessionId, async () => {
-    const cut = await records.cold.read(input.sessionId)
+    // Read through the journal: a chat that isn't loaded has no cached cut, and a cancel or
+    // resume that can't see one must still apply rather than report success over nothing.
+    const cut = await records.cold.read(input.sessionId, true)
     if (!cut || identity(cut) !== identity(input)) {
       return
     }

@@ -116,6 +116,13 @@ export function NativeChatUsageLimitCard({
   const phase: UsageLimitPhase = manualAt === undefined ? 'unknown' : passed ? 'ready' : 'waiting'
   // Only a waiting card, or an unknown reset with a schedule, shows a day-relative time.
   useUsageLimitLocalDay(phase === 'waiting' || (phase === 'unknown' && scheduled !== null))
+  // The clock is the one control for a waiting card, and rides the reset row on an unknown one.
+  const shownClockAuto: NativeChatUsageLimitAutoContinueState | null =
+    phase === 'waiting'
+      ? clockAuto
+      : phase === 'unknown' && clockAuto && clockAuto.kind !== 'off'
+        ? clockAuto
+        : null
   const autoToday = scheduled ? isUsageLimitResetToday(scheduled.resetsAt) : true
   const manualToday = manualAt === undefined ? true : isUsageLimitResetToday(manualAt)
   const autoCopyKey = autoToday
@@ -243,8 +250,9 @@ export function NativeChatUsageLimitCard({
           }
         ]
       : []),
-    // Only an unknown reset has no clock: there More is the one way to this machine's setting.
-    ...(localSetting && phase === 'unknown'
+    // The clock leads to Settings only when it has no other action (an unknown reset, or an
+    // "off" clock the caller didn't pass state for); every other clock state keeps More's entry.
+    ...(localSetting && (phase === 'waiting' || phase === 'ready' || !shownClockAuto)
       ? [
           {
             key: 'settings',
@@ -257,13 +265,6 @@ export function NativeChatUsageLimitCard({
         ]
       : [])
   ]
-
-  const shownClockAuto =
-    phase === 'waiting'
-      ? clockAuto
-      : phase === 'unknown' && clockAuto && clockAuto.kind !== 'off'
-        ? clockAuto
-        : null
 
   return (
     <NativeChatDockJoinedCardFrame data-native-chat-usage-card="">

@@ -87,6 +87,30 @@ it('sends the continue after the reset once the cancel was withdrawn', async () 
   expect(await continuations()).toEqual(['host'])
 })
 
+it('withdraws a cancel even when this host has no cached cut', async () => {
+  const { host, cut } = await waitingChat()
+  await host.usageLimitContinue.cancel({
+    sessionId: SESSION,
+    turnItemId: cut.turnItemId,
+    resetsAt: RESET
+  })
+  expect(await host.readUsageLimitContinue(SESSION)).toMatchObject({ state: 'cancelled' })
+
+  // A restarted host has no cached cut and the tab is hidden, so only the journal knows it.
+  await host.setSessionTabVisibility(SESSION, false)
+  rig!.crashRestartHostProcess()
+  const restarted = rig!.host
+  await expect(restarted.readUsageLimitContinue(SESSION)).resolves.toBeUndefined()
+
+  await restarted.usageLimitContinue.resume({
+    sessionId: SESSION,
+    turnItemId: cut.turnItemId,
+    resetsAt: RESET
+  })
+  // The read reached the journal and applied: a resume over an unread cut would leave it cancelled.
+  expect(rig!.store.getRecord(SESSION)?.usageLimitContinueCancel).toBeUndefined()
+})
+
 it('never withdraws a cancel of a different cut', async () => {
   const { host, cut, advancePastReset, continuations } = await waitingChat()
   await host.usageLimitContinue.cancel({
