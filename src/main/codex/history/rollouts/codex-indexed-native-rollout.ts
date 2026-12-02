@@ -13,8 +13,13 @@ import { COMPRESSED_ROLLOUT_SUFFIX, rolloutTwinPath } from './codex-rollout-comp
 export async function findIndexedNativeCodexRollout(
   root: string,
   sessionId: string,
-  options: { includeCompressed: boolean; launchEnv: NodeJS.ProcessEnv; signal?: AbortSignal }
-): Promise<string | null> {
+  options: {
+    includeCompressed: boolean
+    launchEnv: NodeJS.ProcessEnv
+    workspaceCwd?: string
+    signal?: AbortSignal
+  }
+): Promise<{ path: string; relativePath: string } | null> {
   const { includeCompressed, launchEnv, signal } = options
   signal?.throwIfAborted()
   if (!isNativeCodexHistoryPath(root)) {
@@ -25,6 +30,7 @@ export async function findIndexedNativeCodexRollout(
       dirname(root),
       sessionId,
       launchEnv,
+      options.workspaceCwd,
       signal
     )
     if (!indexed || !isNativeCodexHistoryPath(indexed)) {
@@ -58,7 +64,7 @@ export async function findIndexedNativeCodexRollout(
     signal?.throwIfAborted()
     const id = await readCodexRolloutSessionMetaId(admitted.path, signal)
     signal?.throwIfAborted()
-    return id === sessionId ? admitted.path : null
+    return id === sessionId ? admitted : null
   } catch {
     signal?.throwIfAborted()
     return null

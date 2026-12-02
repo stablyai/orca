@@ -1,10 +1,38 @@
-import { mkdir, mkdtemp, realpath, rm, utimes, writeFile } from 'node:fs/promises'
+import { build } from 'esbuild'
+import { mkdir, mkdtemp, readFile, realpath, rm, utimes, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { zstdCompressSync } from 'node:zlib'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import SyncDatabase from '../../../sqlite/sync-database'
+import type * as ForeignSqliteEntryPath from '../../../foreign-sqlite-readers/foreign-sqlite-reader-entry-path'
 import { CODEX_CLI_CONVERSATIONS } from './codex-cli-conversations'
+
+const { worker } = vi.hoisted(() => ({ worker: { path: '' } }))
+
+vi.mock(
+  '../../../foreign-sqlite-readers/foreign-sqlite-reader-entry-path',
+  async (importOriginal) => ({
+    ...(await importOriginal<typeof ForeignSqliteEntryPath>()),
+    resolveForeignSqliteReaderEntryPath: () => worker.path
+  })
+)
+
+let workerDir: string
+
+beforeAll(async () => {
+  workerDir = await mkdtemp(join(tmpdir(), 'orca-codex-index-worker-test-'))
+  worker.path = join(workerDir, 'foreign-sqlite-reader-entry.cjs')
+  await build({
+    entryPoints: ['src/main/foreign-sqlite-readers/foreign-sqlite-reader-entry.ts'],
+    outfile: worker.path,
+    bundle: true,
+    platform: 'node',
+    format: 'cjs'
+  })
+})
+
+afterAll(() => rm(workerDir, { recursive: true, force: true }))
 
 const thread = '01a1873b-dd61-7641-926c-60dddd810887'
 const plain = `rollout-2026-10-29T16-06-51-${thread}.jsonl`
@@ -79,23 +107,44 @@ describe('finding a Codex rollout to import', () => {
       `${JSON.stringify({ type: 'session_meta', payload: { id, base_instructions: 'x'.repeat(70_000) } })}\n`
     await writeFile(compressed, zstdCompressSync(meta(thread)))
 
-    const sharedIndex = join(root, 'sqlite')
+    const sharedIndex = join(home, 'sqlite')
     await mkdir(sharedIndex)
-    await writeFile(join(home, 'config.toml'), `sqlite_home = ${JSON.stringify(sharedIndex)}\n`)
-    const db = new SyncDatabase(join(sharedIndex, 'state_5.sqlite'))
+    const config = join(home, 'config.toml')
+    await writeFile(config, 'sqlite_home = "sqlite"\n')
+    const dbPath = join(sharedIndex, 'state_5.sqlite')
+    const db = new SyncDatabase(dbPath)
+    const workspaceCwd = join(root, 'workspace')
+    await mkdir(workspaceCwd)
+    const launchEnv = { CODEX_SQLITE_HOME: '../missing' }
     const fromHistory = () =>
       CODEX_CLI_CONVERSATIONS.transcriptImport!.findHistoryTranscript!({
         providerSessionId: thread,
         store: join(home, 'sessions'),
-        launchEnv: {},
-        workspaceCwd: root,
+        launchEnv,
+        workspaceCwd,
         strictErrors: true
       })
     try {
+      db.pragma('journal_mode = WAL')
       db.exec('CREATE TABLE threads (id TEXT PRIMARY KEY, rollout_path TEXT NOT NULL)')
       db.prepare('INSERT INTO threads VALUES (?, ?)').run(thread, leaf)
+      const externalFiles = [dbPath, `${dbPath}-wal`, `${dbPath}-shm`]
+      const before = await Promise.all(externalFiles.map((path) => readFile(path)))
       expect(await fromHistory()).toBe(await realpath(compressed))
+      expect(await Promise.all(externalFiles.map((path) => readFile(path)))).toEqual(before)
       expect(await found(home)).toBe(old)
+
+      await rm(config)
+      launchEnv.CODEX_SQLITE_HOME = '../home/sqlite'
+      expect(await fromHistory()).toBe(await realpath(compressed))
+
+      const moved = join(root, 'user', '.codex')
+      await utimes(compressed, 2_000, 2_000)
+      await rollout(moved, plain, 3_000)
+      expect(await fromHistory()).toBe(await realpath(compressed))
+      const newerTwin = await rollout(moved, leafName, 3_000)
+      expect(await fromHistory()).toBeNull()
+      await rm(newerTwin)
 
       await writeFile(leaf, meta(thread))
       db.prepare('UPDATE threads SET rollout_path = ?').run(compressed)

@@ -12,6 +12,7 @@ import {
   type OpenCodeSessionCursor
 } from './opencode-binder-sessions-result'
 import type {
+  CodexThreadRolloutLookup,
   ForeignSqliteReaderKind,
   ForeignSqliteReaderRequest,
   ForeignSqliteReaderResponse
@@ -36,7 +37,8 @@ const READ_TIMEOUT_MS: Record<ForeignSqliteReaderKind, number> = {
   openCodeBinderSessions: 60_000,
   openCodePromptFailure: 2_000,
   // Same WAL-rebuild margin as Cursor; the usage poll waits on this read.
-  openCodeGoCredential: 10_000
+  openCodeGoCredential: 10_000,
+  codexThreadRollout: 2_000
 }
 // Keep workers alive across nearby reads without pinning an idle isolate permanently.
 const DEFAULT_IDLE_TEARDOWN_MS: Record<ForeignSqliteReaderKind, number> = {
@@ -44,7 +46,8 @@ const DEFAULT_IDLE_TEARDOWN_MS: Record<ForeignSqliteReaderKind, number> = {
   // Unchanged binder polls skip the worker via file stats, so 30s covers active bursts.
   openCodeBinderSessions: 30_000,
   openCodePromptFailure: 30_000,
-  openCodeGoCredential: 30_000
+  openCodeGoCredential: 30_000,
+  codexThreadRollout: 30_000
 }
 const MAX_CONSECUTIVE_DEATHS = 2
 const MAX_QUEUED_READS = 8
@@ -55,6 +58,7 @@ type LaneSettings = {
   timeoutMs: number
   idleTeardownMs: number
   deadlineIncludesQueue?: boolean
+  keepProcessAlive?: boolean
 }
 
 export class ForeignSqliteReaderLane<T> {
@@ -91,19 +95,24 @@ export class ForeignSqliteReaderLane<T> {
   }
 
   /** Concurrent reads share a key, so it must encode every input that can change the result. */
-  read(key: string, buildRequest: (id: number) => ForeignSqliteReaderRequest): Promise<T> {
-    return this.readWithStatus(key, buildRequest).then((result) => result.value)
+  read(
+    key: string,
+    buildRequest: (id: number) => ForeignSqliteReaderRequest,
+    signal?: AbortSignal
+  ): Promise<T> {
+    return this.readWithStatus(key, buildRequest, signal).then((result) => result.value)
   }
 
   readWithStatus(
     key: string,
-    buildRequest: (id: number) => ForeignSqliteReaderRequest
+    buildRequest: (id: number) => ForeignSqliteReaderRequest,
+    signal?: AbortSignal
   ): Promise<{ ok: boolean; value: T }> {
     const pending = this.inFlight.get(key)
     if (pending) {
       return pending
     }
-    const read = this.dispatch(buildRequest).finally(() => {
+    const read = this.dispatch(buildRequest, signal).finally(() => {
       this.inFlight.delete(key)
     })
     this.inFlight.set(key, read)
@@ -116,14 +125,21 @@ export class ForeignSqliteReaderLane<T> {
   }
 
   private async dispatch(
-    buildRequest: (id: number) => ForeignSqliteReaderRequest
+    buildRequest: (id: number) => ForeignSqliteReaderRequest,
+    signal?: AbortSignal
   ): Promise<{ ok: boolean; value: T }> {
     const { kind, settings } = this
     const deadline = settings.deadlineIncludesQueue ? new AbortController() : undefined
     const timer = deadline ? setTimeout(() => deadline.abort(), settings.timeoutMs) : undefined
-    timer?.unref()
+    if (!settings.keepProcessAlive) {
+      timer?.unref()
+    }
     try {
-      const response = await this.queue.dispatch(buildRequest, settings.timeoutMs, deadline?.signal)
+      const requestSignal =
+        deadline && signal
+          ? AbortSignal.any([deadline.signal, signal])
+          : (deadline?.signal ?? signal)
+      const response = await this.queue.dispatch(buildRequest, settings.timeoutMs, requestSignal)
       if (!response.ok) {
         settings.log(`Foreign SQLite reader ${kind} failed: ${response.error}`)
         return { ok: false, value: this.failure() }
@@ -136,7 +152,9 @@ export class ForeignSqliteReaderLane<T> {
       return { ok: true, value }
     } catch (err) {
       // A failed worker read must never fall back to blocking the main thread.
-      settings.log(`Foreign SQLite reader ${kind} did not answer: ${errorText(err)}`)
+      if (!signal?.aborted) {
+        settings.log(`Foreign SQLite reader ${kind} did not answer: ${errorText(err)}`)
+      }
       return { ok: false, value: this.failure() }
     } finally {
       clearTimeout(timer)
@@ -149,6 +167,7 @@ export class ForeignSqliteReaderClient {
   private readonly openCodeBinderSessions: ForeignSqliteReaderLane<BinderSessionRow[]>
   private readonly openCodePromptFailure: ForeignSqliteReaderLane<OpenCodePromptFailureResult>
   private readonly openCodeGoCredential: ForeignSqliteReaderLane<OpenCodeGoStoredCredentialRead>
+  private readonly codexThreadRollout: ForeignSqliteReaderLane<{ path: string | null }>
 
   constructor(options: {
     workerFactory: WorkerThreadFactory
@@ -187,6 +206,15 @@ export class ForeignSqliteReaderClient {
       openCodeGoStoredCredentialUnreadable,
       settings('openCodeGoCredential')
     )
+    this.codexThreadRollout = new ForeignSqliteReaderLane(
+      'codexThreadRollout',
+      (value) => {
+        const path = (value as { path?: unknown } | null)?.path
+        return typeof path === 'string' || path === null ? { path } : null
+      },
+      () => ({ path: null }),
+      { ...settings('codexThreadRollout'), deadlineIncludesQueue: true, keepProcessAlive: true }
+    )
   }
 
   readCursorProfile(dbPath: string): Promise<CursorDesktopProfileReadResult> {
@@ -220,6 +248,23 @@ export class ForeignSqliteReaderClient {
     this.openCodeBinderSessions.dispose()
     this.openCodePromptFailure.dispose()
     this.openCodeGoCredential.dispose()
+    this.codexThreadRollout.dispose()
+  }
+
+  async readCodexThreadRollout(
+    query: CodexThreadRolloutLookup,
+    signal?: AbortSignal
+  ): Promise<string | null> {
+    const result = await this.codexThreadRollout.read(
+      query.snapshotPath,
+      (id) => ({
+        id,
+        kind: 'codexThreadRollout',
+        ...query
+      }),
+      signal
+    )
+    return result.path
   }
 
   readOpenCodeGoCredential(dbPath: string): Promise<OpenCodeGoStoredCredentialRead> {

@@ -23,9 +23,17 @@ const CODEX_TRANSCRIPT_IMPORT = directoryTranscriptImport({
   ],
   findTranscript: ({ providerSessionId, store, strictErrors, signal }) =>
     findCodexStoreRollout(store, providerSessionId, { strictErrors, signal }),
-  findHistoryTranscript: ({ providerSessionId, store, launchEnv, strictErrors, signal }) =>
+  findHistoryTranscript: ({
+    providerSessionId,
+    store,
+    launchEnv,
+    workspaceCwd,
+    strictErrors,
+    signal
+  }) =>
     findCodexStoreRollout(store, providerSessionId, {
       indexedLaunchEnv: launchEnv,
+      workspaceCwd,
       strictErrors,
       signal
     })
