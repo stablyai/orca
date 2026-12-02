@@ -68,6 +68,7 @@ function listen(session: Session): () => void {
       void isAllowedBrowserFileRequest({
         url: details.url,
         resourceType: details.resourceType,
+        initiatorOrigin: details.initiatorOrigin,
         pageUrl: details.webContents?.getURL?.() ?? ''
       }).then(
         (allowed) => (allowed ? proceed() : callback({ cancel: true })),
@@ -165,13 +166,21 @@ export function attachGuestFileProtocolRequestGate(guest: Electron.WebContents):
       release()
     }
   }
+  // A file:// load stopped or aborted before committing never reaches did-navigate.
+  const onStopLoading = (): void => {
+    if (!guest.isDestroyed() && !guest.isLoading() && !/^file:/i.test(guest.getURL())) {
+      release()
+    }
+  }
   guest.on('did-start-navigation', onStartNavigation)
   guest.on('did-navigate', onNavigate)
+  guest.on('did-stop-loading', onStopLoading)
   return () => {
     release()
     if (!guest.isDestroyed()) {
       guest.off('did-start-navigation', onStartNavigation)
       guest.off('did-navigate', onNavigate)
+      guest.off('did-stop-loading', onStopLoading)
     }
   }
 }

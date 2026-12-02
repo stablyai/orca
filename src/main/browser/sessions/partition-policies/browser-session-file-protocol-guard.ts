@@ -6,6 +6,8 @@ export type BrowserFileWebRequest = {
   url: string
   resourceType?: string
   pageUrl?: string
+  /** Electron leaves this unset for loads Orca or the user started; it survives web redirects. */
+  initiatorOrigin?: string
 }
 
 function tryFileUrlToPath(rawUrl: string): string | null {
@@ -25,10 +27,6 @@ function isInsideDirectory(directoryPath: string, targetPath: string): boolean {
   return rel !== '' && !rel.startsWith('..') && !isAbsolute(rel)
 }
 
-function isHttpUrl(rawUrl: string): boolean {
-  return /^https?:/i.test(rawUrl.trim())
-}
-
 /**
  * Prevents Electron's default file:// privileges from letting a local HTML preview read
  * arbitrary host files via fetch/XHR, cross-directory subresources/iframes, or escaping symlinks.
@@ -44,16 +42,16 @@ export async function isAllowedBrowserFileRequest(
   if (!targetPath) {
     return false
   }
-  const pageUrl = request.pageUrl?.trim() ?? ''
   if (request.resourceType === 'mainFrame') {
-    // Web origins must never navigate a guest to file://; direct user/host navigations are allowed.
-    return !isHttpUrl(pageUrl)
+    // Decided by who started it, not the URL the tab still shows: only host/user loads and file pages.
+    const initiator = request.initiatorOrigin
+    return initiator === undefined || /^file:/i.test(initiator)
   }
   // Block programmatic fetch/XHR reads on file://, matching standard Chromium/Firefox/Safari behavior.
   if (request.resourceType === 'xhr') {
     return false
   }
-  const pagePath = tryFileUrlToPath(pageUrl)
+  const pagePath = tryFileUrlToPath(request.pageUrl?.trim() ?? '')
   if (!pagePath) {
     return false
   }
