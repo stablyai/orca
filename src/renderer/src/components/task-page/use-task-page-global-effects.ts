@@ -31,8 +31,6 @@ export function useTaskPageGlobalEffects(model: TaskPageJiraSummaryGenerationMod
     linearStatusContextKey,
     checkLinearConnection,
     refreshPreflightStatus,
-    preflightStatus,
-    preflightStatusCurrent,
     preflightStatusLoading,
     expectedPreflightContextKey,
     jiraStatusContextKey,
@@ -116,18 +114,12 @@ export function useTaskPageGlobalEffects(model: TaskPageJiraSummaryGenerationMod
     // The host owns freshness. Reopening Tasks can pick up an external install or sign-in.
     void refreshPreflightStatus()
   }, [expectedPreflightContextKey, refreshPreflightStatus])
-  const providerCli =
-    taskSource === 'github'
-      ? preflightStatus?.gh
-      : taskSource === 'gitlab'
-        ? preflightStatus?.glab
-        : null
   useTaskPagePreflightRetry(
-    preflightStatusCurrent &&
-      !preflightStatusLoading &&
-      providerCli?.installed === false &&
-      model.taskSourceHostAvailability.some(({ reason }) => reason === 'unavailable-source-tool'),
-    refreshPreflightStatus
+    model.taskSourceHostAvailability,
+    model.runtimeTaskSourceHostIds,
+    preflightStatusLoading,
+    refreshPreflightStatus,
+    model.retryRuntimePreflight
   )
   useEffect(() => {
     if (!linearStatusReady) {

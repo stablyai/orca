@@ -2,18 +2,24 @@
 
 import { act, renderHook } from '@testing-library/react'
 import { expect, it, vi } from 'vitest'
+import type { TaskSourceHostAvailability } from './source-selection/task-source-context-summary'
 import { useTaskPagePreflightRetry } from './use-task-page-preflight-retry'
 
-it('retries a missing CLI only while Tasks is visible and no check is pending', () => {
+it('retries the unavailable hosts without overlapping or running while hidden', async () => {
   vi.useFakeTimers()
   const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible')
-  let checks = 0
-  const refresh = async (): Promise<void> => {
-    checks += 1
+  const remoteProbe = Promise.withResolvers<void>()
+  const checks: string[] = []
+  const refreshDesktop = async (): Promise<void> => {
+    checks.push('desktop')
   }
-  const advance = (ms: number): void => {
-    act(() => {
-      vi.advanceTimersByTime(ms)
+  const refreshRuntime = async (hostId: TaskSourceHostAvailability['hostId']): Promise<void> => {
+    checks.push(hostId)
+    await remoteProbe.promise
+  }
+  const advance = async (ms: number): Promise<void> => {
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(ms)
     })
   }
   const setVisibility = (state: DocumentVisibilityState): void => {
@@ -22,35 +28,53 @@ it('retries a missing CLI only while Tasks is visible and no check is pending', 
       document.dispatchEvent(new Event('visibilitychange'))
     })
   }
+  const unavailable: TaskSourceHostAvailability[] = [
+    { hostId: 'runtime:server', reason: 'unavailable-source-tool' },
+    { hostId: 'runtime:server', reason: 'unavailable-source-tool' },
+    { hostId: 'runtime:offline', reason: 'unavailable-source-tool' },
+    { hostId: 'local', reason: 'missing-provider-auth' }
+  ]
   const { rerender, unmount } = renderHook(
-    ({ installed, loading }) => useTaskPagePreflightRetry(!installed && !loading, refresh),
-    { initialProps: { installed: false, loading: false } }
+    ({ availability }) =>
+      useTaskPagePreflightRetry(
+        availability,
+        ['runtime:server'],
+        false,
+        refreshDesktop,
+        refreshRuntime
+      ),
+    { initialProps: { availability: unavailable } }
   )
   try {
-    advance(29_999)
-    expect(checks).toBe(0)
+    await advance(29_999)
+    expect(checks).toEqual([])
     setVisibility('hidden')
-    advance(60_000)
-    expect(checks).toBe(0)
+    await advance(60_000)
+    expect(checks).toEqual([])
 
     setVisibility('visible')
-    advance(30_000)
-    expect(checks).toBe(1)
-    rerender({ installed: false, loading: true })
-    advance(60_000)
-    expect(checks).toBe(1)
+    await advance(0)
+    expect(checks).toEqual(['runtime:server'])
+    await advance(60_000)
+    expect(checks).toEqual(['runtime:server'])
 
-    rerender({ installed: false, loading: false })
-    advance(30_000)
-    expect(checks).toBe(2)
-    rerender({ installed: true, loading: false })
-    advance(60_000)
-    expect(checks).toBe(2)
+    remoteProbe.resolve()
+    await advance(29_999)
+    expect(checks).toEqual(['runtime:server'])
+    await advance(1)
+    expect(checks).toEqual(['runtime:server', 'runtime:server'])
 
-    rerender({ installed: false, loading: false })
+    rerender({ availability: [{ hostId: 'local', reason: 'unavailable-source-tool' }] })
+    await advance(30_000)
+    expect(checks).toEqual(['runtime:server', 'runtime:server', 'desktop'])
+    rerender({ availability: [] })
+    await advance(60_000)
+    expect(checks).toEqual(['runtime:server', 'runtime:server', 'desktop'])
+
+    rerender({ availability: unavailable })
     unmount()
-    advance(60_000)
-    expect(checks).toBe(2)
+    await advance(60_000)
+    expect(checks).toEqual(['runtime:server', 'runtime:server', 'desktop'])
   } finally {
     visibility.mockRestore()
     vi.useRealTimers()
