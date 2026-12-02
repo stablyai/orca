@@ -112,9 +112,9 @@ export const AgentStateDot = React.memo(function AgentStateDot({
   const box = size === 'md' ? 'h-3 w-3' : 'h-2.5 w-2.5'
   const inner = size === 'md' ? 'size-2' : 'size-1.5'
   const icon = size === 'md' ? 'size-3' : 'size-2.5'
-  const ring = progressRing(state, progress)
   const isApproval =
     approval && (state === 'permission' || state === 'waiting' || state === 'blocked')
+  const ring = isApproval ? null : progressRing(state, progress)
   const announceUnread = unread && state === 'done'
   const label = announceUnread
     ? t('workspace.activity.unreadLabel', '{{status}} · Unread', {

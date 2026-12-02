@@ -205,7 +205,7 @@ const DashboardAgentRow = React.memo(function DashboardAgentRow({
     (dotState === 'permission' || dotState === 'waiting' || dotState === 'blocked')
   const dotStatusLabel = agentStateProgressLabel(
     dotState,
-    presentation.progress,
+    isApproval ? undefined : presentation.progress,
     isApproval ? agentApprovalLabel(t) : stateDotTooltipLabel(agent, dotState, now)
   )
   const dotTooltipLabel =
