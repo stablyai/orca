@@ -8,7 +8,8 @@ const blockedUntil = new BoundedMap<string, number>({ maxEntries: 128 })
 
 export class LinearRateLimitError extends Error {
   constructor(readonly retryAt: number) {
-    const minute = new Date(Math.ceil(retryAt / 60_000) * 60_000).toISOString().slice(11, 16)
+    const formatted = new Date(Math.ceil(retryAt / 60_000) * 60_000).toISOString()
+    const minute = formatted.slice(formatted.indexOf('T') + 1, formatted.indexOf('T') + 6)
     super(`Linear rate limit, retry after ${minute} UTC`)
     this.name = 'LinearRateLimitError'
   }

@@ -147,6 +147,7 @@ afterEach(() => {
   vi.unstubAllEnvs()
 })
 
+// Guards the CLI request amplification fixed in #54969.
 it('counts GraphQL requests through the CLI against a mocked Linear endpoint', async () => {
   const { run, invoke } = fixture('request-count-test')
   vi.spyOn(Date, 'now').mockReturnValue(Date.UTC(2026, 11, 2))
@@ -264,6 +265,26 @@ it('honors an HTTP 429 Retry-After date without retrying', async () => {
 
   clock.mockReturnValue(reset)
   expect(await run('issue', 'ENG-123', '--json')).toEqual(['OrcaAgentLinearIssue'])
+})
+
+it('shares the cooldown with new clients after a login token refresh', async () => {
+  const { fetch } = fixture('login-limit-test')
+  vi.spyOn(Date, 'now').mockReturnValue(Date.UTC(2026, 11, 2, 11, 13))
+  fetch.mockResolvedValueOnce(new Response('Authentication required', { status: 401 }))
+  fetch.mockResolvedValueOnce(
+    new Response('Slow down', { status: 429, headers: { 'retry-after': '60' } })
+  )
+
+  const reauthorize = async () => 'Bearer refreshed-oauth-token'
+  const oldClient = createLinearClient({ accessToken: 'stale-oauth-token', reauthorize })
+  await expect(oldClient.viewer).rejects.toThrow('Linear rate limit, retry after 11:14 UTC')
+  expect(
+    fetch.mock.calls.map(([, request]) => new Headers(request?.headers).get('Authorization'))
+  ).toEqual(['Bearer stale-oauth-token', 'Bearer refreshed-oauth-token'])
+
+  const refreshedClient = createLinearClient({ accessToken: 'refreshed-oauth-token' })
+  await expect(refreshedClient.viewer).rejects.toThrow('Linear rate limit, retry after 11:14 UTC')
+  expect(fetch).toHaveBeenCalledTimes(2)
 })
 
 it.each([35, 350])(

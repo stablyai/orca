@@ -62,7 +62,11 @@ export function createLinearClient({
         (name) => name === 'public-file-urls-expire-in'
       ))
 
-  const invoke = async <T>(run: () => Promise<T>): Promise<T> => {
+  const invoke = async <T>(
+    run: () => Promise<T>,
+    signal: AbortSignal | null | undefined
+  ): Promise<T> => {
+    signal?.throwIfAborted()
     const requestScope = scope
     checkLinearRateLimit(requestScope)
     try {
@@ -73,12 +77,17 @@ export function createLinearClient({
   }
 
   // A token that expired (say, while the Mac slept) is refreshed and the call tried once more.
-  const withLogin = <T>(run: () => Promise<T>, transport = client.client) =>
+  const withLogin = <T>(
+    run: () => Promise<T>,
+    transport = client.client,
+    signal = requestOptions.signal
+  ) =>
     reauthorize
       ? async (): Promise<T> => {
           try {
-            return await invoke(run)
+            return await invoke(run, signal)
           } catch (error) {
+            signal?.throwIfAborted()
             const authorization = isAuthFailure(error) ? await reauthorize() : null
             if (authorization === null) {
               throw error
@@ -88,10 +97,10 @@ export function createLinearClient({
               transport.setHeader('Authorization', authorization)
             }
             scope = linearRequestScope(requestOptions.apiUrl, authorization)
-            return await invoke(run)
+            return await invoke(run, signal)
           }
         }
-      : () => invoke(run)
+      : () => invoke(run, signal)
   const request = client.client.request.bind(client.client)
   const rawRequest = client.client.rawRequest.bind(client.client)
 
@@ -124,7 +133,11 @@ export function createLinearClient({
         const transport = new sdk.LinearGraphQLClient(requestOptions.apiUrl, transportOptions)
         return recoverLinearQuery(
           query,
-          withLogin(() => transport.rawRequest<Data, Variables>(query, variables), transport),
+          withLogin(
+            () => transport.rawRequest<Data, Variables>(query, variables),
+            transport,
+            signal
+          ),
           transportOptions
         )
       }
