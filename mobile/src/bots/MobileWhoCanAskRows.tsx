@@ -287,7 +287,6 @@ export function MobileWhoCanAskRequestRow(props: {
           title={person}
           subtitle={accessRequestLine(request, t)}
           subtitleLines={1}
-          navigates
           busy={props.busy}
           accessibilityLabel={`${review.accessibilityLabel}, ${accessRequestLine(request, t)}`}
         />

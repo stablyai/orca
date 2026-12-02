@@ -1,6 +1,7 @@
 import { AgentSessionConversationKeyIndexes } from './agent-session-conversation-key-index'
 import { AgentSessionRecordsChanged } from './agent-session-records-changed'
 import { AgentSessionLeaseHolderIndex } from './agent-session-lease-holder-index'
+import type { AgentSessionClearIndex } from './agent-session-record-lineage'
 import {
   applyAgentSessionStoreCommand,
   type AgentSessionStoreCommand,
@@ -70,7 +71,8 @@ export class AgentSessionStoreTransactions {
     private readonly journalDatabase: JournalSqlDatabase,
     loaded: AgentSessionStoreState,
     hostId: string,
-    readonly legacySessionTabIds: readonly string[]
+    readonly legacySessionTabIds: readonly string[],
+    readonly clearIndex: AgentSessionClearIndex
   ) {
     this.published = {
       ...loaded,
@@ -291,6 +293,7 @@ export class AgentSessionStoreTransactions {
       }
       if (changes.lineage) {
         this.lineage = {}
+        this.clearIndex.applyCommitted(published, draft, writes.records)
       }
       if (adopt) {
         adopt()
@@ -309,10 +312,8 @@ export class AgentSessionStoreTransactions {
         this.deathEvidenceListeners.forEach((listener) => listener(id))
       }
       // Cleanup can delete the last chat, so held flips both ways.
-      if (
-        heldBefore !==
-        (this.published.records.size > 0 || this.published.unreadableRecords.size > 0)
-      ) {
+      const heldNow = this.published.records.size > 0 || this.published.unreadableRecords.size > 0
+      if (heldBefore !== heldNow) {
         this.heldChangeListeners.forEach((listener) => listener())
       }
       this.recordsChanged.notify(writes)

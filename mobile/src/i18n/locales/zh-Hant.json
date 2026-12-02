@@ -3293,8 +3293,7 @@
       "workflow": "背景工作流程"
     },
     "browserTabActionSheet": {
-      "hardReload": "強制重新載入",
-      "title": "瀏覽器"
+      "hardReload": "強制重新載入"
     },
     "bulkCloseSheetActions": {
       "closeOtherTabs": "關閉其他分頁"
@@ -3520,8 +3519,7 @@
       "sourceControl": "原始碼控制",
       "itemsNeedYou": "項目，{{count}} 個需要你",
       "quickCommands": "快速命令",
-      "items": "項目",
-      "textSize": "文字大小"
+      "items": "項目"
     },
     "headerMoreActionsSheet": {
       "agentHistory": "代理程式歷史紀錄",
@@ -3687,8 +3685,6 @@
       "discard": "放棄",
       "discardChanges": "放棄變更",
       "discardMessage": "要以電腦上的最新檔案取代手機草稿嗎？",
-      "file": "檔案",
-      "markdown": "Markdown",
       "markdownNote": "Markdown 筆記",
       "newTab": "新分頁",
       "notesCopied": "已複製備註",
@@ -3709,7 +3705,10 @@
       "terminalName": "終端機名稱",
       "allowAutoClose": "允許自動關閉",
       "agents": "代理程式",
-      "renameTerminalFailed": "無法重新命名終端機。{{reason}}"
+      "renameTerminalFailed": "無法重新命名終端機。{{reason}}",
+      "renameChat": "重新命名聊天",
+      "chatName": "聊天名稱",
+      "renameChatFailed": "無法重新命名聊天。{{reason}}"
     },
     "sourceControlLaunchAgent": {
       "noEnabledAgent": "此工作區主機上未偵測到已啟用的 AI 代理程式。",
@@ -3762,7 +3761,8 @@
     },
     "useCloseActions": {
       "closeFailed": "無法關閉分頁。請再試一次。",
-      "closeFailedDesktopNotReady": "無法關閉分頁。電腦上的 Orca 仍在載入中，請稍後再試。"
+      "closeFailedDesktopNotReady": "無法關閉分頁。電腦上的 Orca 仍在載入中，請稍後再試。",
+      "chatNameEmpty": "聊天名稱不可空白"
     },
     "useContentCreateActions": {
       "browserCommandFailed": "瀏覽器命令執行失敗",
@@ -3818,7 +3818,6 @@
     },
     "useMarkdownActions": {
       "copyFailed": "無法複製",
-      "copyPathFailed": "無法複製路徑",
       "markdownTitle": "Markdown",
       "pathCopied": "已複製路徑",
       "saveFailed": "儲存失敗",
@@ -4107,11 +4106,6 @@
       "closeTab": "關閉分頁"
     },
     "tabRows": {
-      "browser": "瀏覽器",
-      "markdown": "Markdown 筆記",
-      "file": "檔案",
-      "chat": "聊天",
-      "terminal": "終端機",
       "asks": "提問",
       "allowTool": "要允許 {{tool}} 嗎？"
     },
@@ -4132,14 +4126,6 @@
       "actionsHint": "顯示此分頁的操作",
       "hint": "顯示所有分頁",
       "needYou_other": "{{count}} 個需要你"
-    },
-    "textSizeSheet": {
-      "chatTitle": "聊天文字",
-      "size": "大小",
-      "moreChat": "更多文字設定",
-      "terminalTitle": "終端機文字",
-      "pointsAndColumns": "{{points}} · {{count}} 欄",
-      "moreTerminal": "更多終端機設定"
     },
     "terminalChatContinuation": {
       "busy": "另一個聊天或終端機正在開啟。請稍候再試。",
@@ -5847,7 +5833,8 @@
       "precheckDidNotExit": "預檢未在 {{seconds}} 秒內結束。",
       "newWorkspaceDidNotStart": "新工作區及其代理未在 {{seconds}} 秒內啟動。",
       "chatDidNotTakeRun": "代理的聊天未在 {{seconds}} 秒內接收此執行。",
-      "terminalDidNotStart": "代理的終端機未在 {{seconds}} 秒內啟動。"
+      "terminalDidNotStart": "代理的終端機未在 {{seconds}} 秒內啟動。",
+      "runCancelled": "在 Orca 確認其完成之前已取消。"
     },
     "botTarget": {
       "fieldLabel": "機器人或專案",
@@ -6085,6 +6072,7 @@
           "kimiCredentialsUnreadable": "無法讀取 Kimi 憑證",
           "kimiUsageRequestFailed": "Kimi 用量請求失敗",
           "grokUsageRequestFailed": "Grok 用量請求失敗",
+          "grokBuild2UsageUnsupported": "使用 Grok Build 2.0 登入時，目前尚無法查看 Grok 用量",
           "rpcTimeout": "RPC 逾時",
           "rpcFailed": "RPC 失敗",
           "signInWithChatgpt": "使用 ChatGPT 登入",
@@ -6485,11 +6473,11 @@
       "never": "尚未",
       "tidying": "整理中…",
       "now": "立即整理",
-      "merged": "已合併 {{count}} 行重複內容",
+      "merged_other": "已合併 {{count}} 行重複內容",
       "replaced": "已標記為被取代：{{fact}}",
-      "filed": "已將 {{count}} 行歸入 memory/{{topic}}.md",
-      "moved": "已將 {{count}} 行舊內容移至封存",
-      "readChats": "讀取了 {{count}} 則聊天",
+      "filed_other": "已將 {{count}} 行歸入 memory/{{topic}}.md",
+      "moved_other": "已將 {{count}} 行舊內容移至封存",
+      "readChats_other": "讀取了 {{count}} 則聊天",
       "took": "耗時 {{value}} 分鐘",
       "learned": "從聊天中學到的",
       "tidied": "已整理",
@@ -6671,7 +6659,8 @@
         "showMore": "顯示更多",
         "placeOf": "第 {{index}} 個，共 {{total}} 個",
         "previous": "上一個項目",
-        "next": "下一個項目"
+        "next": "下一個項目",
+        "numberLabel": "項目 {{number}}"
       },
       "readFailedShort": "無法載入項目。",
       "lastRead": "目前顯示上次讀取的項目。",
@@ -8296,6 +8285,7 @@
     "headerValue": "值",
     "removeHeader": "移除標頭",
     "headers": "標頭",
+    "reenterHeader": "重新輸入標頭",
     "headerEmpty": "空白",
     "addHeader": "新增標頭",
     "addButton": "新增",
@@ -8314,6 +8304,7 @@
     "fromPlugins": "來自外掛",
     "inYourAgents": "在你的代理程式中",
     "needsSignIn": "需要登入",
+    "unreadableHttp": "無法讀取已儲存的登入資料或金鑰。請重新登入，或在下方重新輸入標頭。",
     "signIn": "登入",
     "projectsOnly": "僅限 {{projects}}",
     "moreFor": "{{name}} 的更多操作",

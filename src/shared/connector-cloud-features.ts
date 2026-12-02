@@ -89,6 +89,11 @@ export const CONNECTOR_REPLIES_OUTBOX_FEATURE = 'replies.outbox'
  *  own constant, as the cloud's contract keeps it. */
 export const CONNECTOR_REPLIES_PAUSED_FEATURE = 'replies.paused'
 
+/** The cloud takes a reply's `stop_covered` outcome (a message a person's Stop took back with the
+ *  turn it stopped, told by that turn's own notice). Its own constant, as the cloud's contract keeps
+ *  it. */
+export const CONNECTOR_REPLIES_STOP_COVERED_FEATURE = 'replies.stopCovered'
+
 /** This Orca takes a send's `resume` (Resume on a failed turn's status). Its own constant, as the
  *  cloud's contract keeps it. */
 export const CONNECTOR_RESUME_FEATURE = 'resume'

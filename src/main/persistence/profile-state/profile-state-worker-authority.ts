@@ -111,6 +111,12 @@ export class ProfileStateWorkerAuthority implements AsyncProfileStateAuthority {
     return this.run((writer) => writer.writeSerializedAutomationRuns(...args)).then(() => {})
   }
 
+  writeAutomationRunsPatch(
+    ...args: Parameters<AsyncProfileStateAuthority['writeAutomationRunsPatch']>
+  ): Promise<void> {
+    return this.run((writer) => writer.writeAutomationRunsPatch(...args)).then(() => {})
+  }
+
   writeCompleteSerializedDomains(
     ...args: Parameters<AsyncProfileStateAuthority['writeCompleteSerializedDomains']>
   ): Promise<void> {
