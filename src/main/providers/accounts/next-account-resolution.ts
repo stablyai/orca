@@ -290,11 +290,8 @@ export async function resolveNextAccountForHost(
     chats: affectedChats,
     holds
   })
-  if (
-    deps.settings() !== settings ||
-    freshAccountReading(deps.rateLimits?.cachedAccountUsage(provider), usageId, deps.now) !==
-      reading
-  ) {
+  const latest = deps.rateLimits?.cachedAccountUsage(provider)
+  if (deps.settings() !== settings || freshAccountReading(latest, usageId, deps.now) !== reading) {
     return undefined
   }
   const label = current?.label
