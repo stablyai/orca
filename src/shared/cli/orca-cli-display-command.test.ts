@@ -19,6 +19,11 @@ describe('orcaCliDisplayToolInput', () => {
     ['quoted env assignment', `FOO="a b" BAR='c' ${launcher} a`, `FOO="a b" BAR='c' orca a`],
     ['launcher in an assignment value', `FOO="${launcher}" ls`, `FOO="${launcher}" ls`],
     ['escaped separator', `echo \\; ${launcher} bot`, `echo \\; ${launcher} bot`],
+    [
+      'line continuation inside a quoted argument',
+      `echo "first\\\n; ${launcher} bot"`,
+      `echo "first\\\n; ${launcher} bot"`
+    ],
     ['grep pattern', `rg -F '${launcher}' src`, `rg -F '${launcher}' src`],
     ['quoted argument', `echo "x; ${launcher} y"`, `echo "x; ${launcher} y"`],
     ['unclosed quote', `echo 'a; ${launcher} b`, `echo 'a; ${launcher} b`]
