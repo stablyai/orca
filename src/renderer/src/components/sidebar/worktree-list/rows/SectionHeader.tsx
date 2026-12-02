@@ -35,7 +35,7 @@ import {
   isFolderWorkspaceCreateDisabled
 } from './FolderPathStatusIndicator'
 import { RepoScanUnavailableIndicator } from './RepoScanUnavailableIndicator'
-import { CollapsedProjectAgentStatus } from './CollapsedProjectAgentStatus'
+import { CollapsedProjectAgentStatus, projectHeaderAriaProps } from './CollapsedProjectAgentStatus'
 import {
   ProjectGroupCreateWorkspaceButton,
   ProjectGroupHeaderMenu
@@ -202,7 +202,7 @@ export function renderWorktreeSectionHeaderRow(
           id={getWorktreeOptionId(row.key)}
           role="button"
           tabIndex={0}
-          aria-label={hostContext ? `${label} — ${hostContext.label}` : undefined}
+          {...projectHeaderAriaProps(row, label, hostContext)}
           aria-expanded={showHeaderCollapseAffordance ? !isHeaderCollapsed : undefined}
           data-root-project-header-key={rootProjectHeaderKey}
           data-root-project-header-host={rootProjectHeaderKey ? (row.hostId ?? '') : undefined}
@@ -342,9 +342,7 @@ export function renderWorktreeSectionHeaderRow(
                 <RepoForkIndicator upstream={row.repo?.upstream} />
                 <FolderPathStatusIndicator status={projectGroupPathStatus} />
                 {isRepoHeader ? <RepoScanUnavailableIndicator repo={row.repo!} /> : null}
-                {isRepoHeader && isHeaderCollapsed && row.collapsedWorktreeIdentities ? (
-                  <CollapsedProjectAgentStatus row={row} />
-                ) : null}
+                {row.collapsedWorktreeIdentities ? <CollapsedProjectAgentStatus row={row} /> : null}
               </div>
             </div>
           </div>

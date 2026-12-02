@@ -1,9 +1,11 @@
 import React, { useMemo } from 'react'
 import type { GroupHeaderRow } from '../../../../../../shared/sidebar-list/row-types'
 import type { HostScopedWorktreeKey } from '../../../../../../shared/worktree/host-qualified-identity'
+import { getWorktreeStatusLabel } from '@/lib/workspace/activity/worktree-status'
 import StatusIndicator from '../../workspace-card/surface/StatusIndicator'
 import { lineageLaneStatus } from '../../workspace-card/surface/worktree-card-lineage-lane-status'
 import { useLineageSlotSummary } from '../../workspace-card/slots/worktree-card-slot-rollup'
+import { getWorktreeOptionId } from './option-dom'
 
 const NO_IDENTITIES: readonly HostScopedWorktreeKey[] = []
 
@@ -19,7 +21,28 @@ function headerIdentities(row: GroupHeaderRow): readonly HostScopedWorktreeKey[]
   return [...byHost.values()].flat()
 }
 
-/** The most urgent agent state (needs you, failed, working) among a collapsed project's workspaces (#27439). */
+function collapsedStatusId(rowKey: string): string {
+  return `${getWorktreeOptionId(rowKey)}-agent-status`
+}
+
+/**
+ * The project header's accessible name, plus a description naming the collapsed status text, so the
+ * status is announced on keyboard focus even when the name carries a host.
+ */
+export function projectHeaderAriaProps(
+  row: GroupHeaderRow,
+  label: string,
+  hostContext: { label: string } | undefined
+): { 'aria-label'?: string; 'aria-describedby'?: string } {
+  return {
+    'aria-label': hostContext ? `${label} — ${hostContext.label}` : undefined,
+    'aria-describedby': row.collapsedWorktreeIdentities ? collapsedStatusId(row.key) : undefined
+  }
+}
+
+/**
+ * The most urgent agent state (needs you, failed, working) among a collapsed project's workspaces (#27439).
+ */
 export function CollapsedProjectAgentStatus({
   row
 }: {
@@ -31,5 +54,12 @@ export function CollapsedProjectAgentStatus({
   if (!status) {
     return null
   }
-  return <StatusIndicator status={status} data-collapsed-project-agent-status={status} />
+  return (
+    <>
+      <StatusIndicator status={status} aria-hidden data-collapsed-project-agent-status={status} />
+      <span id={collapsedStatusId(row.key)} className="sr-only">
+        {getWorktreeStatusLabel(status)}
+      </span>
+    </>
+  )
 }
