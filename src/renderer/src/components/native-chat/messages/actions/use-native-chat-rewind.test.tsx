@@ -210,11 +210,21 @@ describe('a reused chat slot', () => {
       }
     }
   }
-  const rewindA = () =>
-    Promise.withResolvers<StructuredAgentSessionWriteOutcome<AgentSessionRewindResult>>()
+  const open: PromiseWithResolvers<StructuredAgentSessionWriteOutcome<AgentSessionRewindResult>>[] =
+    []
+  const rewindA = () => {
+    const sent =
+      Promise.withResolvers<StructuredAgentSessionWriteOutcome<AgentSessionRewindResult>>()
+    open.push(sent)
+    return sent
+  }
 
   beforeEach(() => setTabs(TAB_IDS))
-  afterEach(() => {
+  afterEach(async () => {
+    // Settled before unmount, so no rewind is left waiting out its reply deadline.
+    await act(async () => {
+      open.splice(0).forEach((sent) => sent.resolve({ kind: 'dropped' }))
+    })
     cleanup()
     releaseNativeChatViewTabs(TAB_IDS)
   })
@@ -296,6 +306,32 @@ describe('a reused chat slot', () => {
       expect(slot.rewind.admitsSend()).toBe(true)
     }
     slot.show(tabs.a, chat('session-a', 'e2'))
+    await settle()
+    expect(slot.rewind.admitsSend()).toBe(true)
+  })
+
+  it("keeps one host's chat held while another host's chat shares its session id", async () => {
+    const sent = rewindA()
+    const onHost = (host: string, epoch: string | null) => ({
+      ...chat('session-s', epoch, () => sent.promise),
+      conversationKey: `${host}:session-s`
+    })
+    const slot = mountSlot(tabs.a, onHost('host-1', 'a1'))
+    void slot.rewind.request('user-1', confirm)
+    await settle()
+    slot.show(tabs.b, onHost('host-2', 'b1'))
+    sent.resolve({ kind: 'done', value: { itemId: 'user-1', epoch: 'a2' } })
+    await settle()
+    expect(slot.rewind.admitsSend()).toBe(true)
+
+    for (const epoch of ['a1', null]) {
+      slot.show(tabs.a, onHost('host-1', epoch))
+      await settle()
+      expect(slot.rewind.admitsSend()).toBe(false)
+      slot.show(tabs.b, onHost('host-2', 'b1'))
+      expect(slot.rewind.admitsSend()).toBe(true)
+    }
+    slot.show(tabs.a, onHost('host-1', 'a2'))
     await settle()
     expect(slot.rewind.admitsSend()).toBe(true)
   })

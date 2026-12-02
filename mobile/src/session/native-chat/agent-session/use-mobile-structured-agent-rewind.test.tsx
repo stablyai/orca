@@ -6,16 +6,21 @@ import type { StructuredAgentSessionMutationCallResult } from './mobile-structur
 import { useMobileStructuredAgentRewind } from './use-mobile-structured-agent-rewind'
 
 type Reply = StructuredAgentSessionMutationCallResult<unknown>
+// Keyed by the host's client and the session, as each rewind reaches the host it was sent to.
 const replies = new Map<string, PromiseWithResolvers<Reply>>()
+const shownToPerson: string[] = []
 vi.mock('./mobile-structured-agent-session-rpc', () => ({
-  requestStructuredAgentSessionMutation: (args: { sessionId: string }) => {
+  requestStructuredAgentSessionMutation: (args: { client: string; sessionId: string }) => {
     const reply = Promise.withResolvers<Reply>()
-    replies.set(args.sessionId, reply)
+    replies.set(`${args.client}:${args.sessionId}`, reply)
     return reply.promise
   }
 }))
 vi.mock('../history/mobile-native-chat-rewind-copy', () => ({
   sayMobileNativeChatRewind: (notice: string) => notice
+}))
+vi.mock('../composer/delivery/mobile-native-chat-message-hand-back', () => ({
+  returnMobileNativeChatMessageToComposer: (scope: string) => shownToPerson.push(`draft:${scope}`)
 }))
 
 const state = {
@@ -41,12 +46,13 @@ function PhoneChat(chat: Chat): null {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the rewind reads only these fields of each.
   const args = {
     ...chat,
-    client: {},
+    client: chat.sourceIdentity,
+    composerScopeKey: `${chat.sourceIdentity}:${chat.sessionId}`,
     enabled: true,
     connected: true,
     hostSupport: { phoneRewind: true },
     agent: null,
-    onSendError: () => {},
+    onSendError: (text: string) => shownToPerson.push(`notice:${text}`),
     state,
     stateRef: { current: state },
     options: { rewindSupport: { support: { supported: true } }, rewindBlockedReason: undefined },
@@ -72,19 +78,24 @@ async function show(chat: Chat): Promise<Rewind> {
   })
   return shown!
 }
-async function rewind(): Promise<void> {
+async function rewind(confirm = () => Promise.resolve(true)): Promise<void> {
   await act(async () => {
-    void shown!.rewind!.request('user-1', () => Promise.resolve(true))
+    void shown!.rewind!.request('user-1', confirm)
     for (let tick = 0; tick < 5; tick++) {
       await Promise.resolve()
     }
   })
 }
 
-afterEach(() => {
+afterEach(async () => {
+  // Settled before unmount, so no rewind is left waiting out its reply deadline.
+  await act(async () => {
+    replies.forEach((reply) => reply.resolve({ status: 'unknown' }))
+  })
   act(() => view?.unmount())
   view = undefined
   replies.clear()
+  shownToPerson.length = 0
 })
 
 it('keeps each chat and host its own rewind hold in one phone view', async () => {
@@ -101,8 +112,21 @@ it('keeps each chat and host its own rewind hold in one phone view', async () =>
   expect(await (await show(hostA)).sendWithOutcome()).toBe('rejected')
 
   await act(async () => {
-    replies.get('session-a')!.resolve({ status: 'unknown' })
+    replies.get('host-1:session-a')!.resolve({ status: 'unknown' })
   })
   expect(await (await show(hostA)).sendWithOutcome()).toBe('accepted')
   expect(await (await show(hostB)).sendWithOutcome()).toBe('rejected')
+})
+
+it('drops a rewind confirmed after the view moved to the same session on another host', async () => {
+  const answer = Promise.withResolvers<boolean>()
+  await show({ sourceIdentity: 'host-1', sessionId: 'session-s' })
+  await rewind(() => answer.promise)
+  await show({ sourceIdentity: 'host-2', sessionId: 'session-s' })
+  await act(async () => {
+    answer.resolve(true)
+  })
+  expect([...replies.keys()]).toEqual([])
+  expect(shownToPerson).toEqual([])
+  expect(await shown!.sendWithOutcome()).toBe('accepted')
 })

@@ -102,8 +102,8 @@ export function useMobileStructuredAgentRewind<A extends unknown[]>(
   const input = useMemo<AgentSessionRewindInput>(
     () => ({
       sessionId: sessionId ?? '',
-      // One phone view moves between chats and hosts; each keeps its own rewind guards.
-      guardScope: JSON.stringify([sourceIdentity ?? null, sessionId]),
+      // One phone view moves between chats and hosts, where one session id can name a chat on each.
+      conversationKey: JSON.stringify([sourceIdentity ?? null, sessionId]),
       capturePresentation: presentation,
       ...(composerScopeKey
         ? {

@@ -22,11 +22,11 @@ const confirm = () => Promise.resolve(true)
 function chat(
   sessionId: string,
   send: AgentSessionRewindInput['send'],
-  guardScope?: string
+  conversationKey?: string
 ): AgentSessionRewindInput {
   return {
     sessionId,
-    ...(guardScope ? { guardScope } : {}),
+    ...(conversationKey ? { conversationKey } : {}),
     capturePresentation: () => () => true,
     state: {
       ...EMPTY_STRUCTURED_AGENT_SESSION,
@@ -50,8 +50,11 @@ function chat(
   }
 }
 
+const open: PromiseWithResolvers<AgentSessionRewindSendOutcome>[] = []
 function reply() {
-  return Promise.withResolvers<AgentSessionRewindSendOutcome>()
+  const sent = Promise.withResolvers<AgentSessionRewindSendOutcome>()
+  open.push(sent)
+  return sent
 }
 
 const settle = () =>
@@ -61,7 +64,11 @@ const settle = () =>
     }
   })
 
-afterEach(() => {
+afterEach(async () => {
+  // Settled before unmount, so no rewind is left waiting out its reply deadline.
+  await act(async () => {
+    open.splice(0).forEach((sent) => sent.resolve({ kind: 'dropped' }))
+  })
   cleanup()
   vi.useRealTimers()
   vi.clearAllMocks()
