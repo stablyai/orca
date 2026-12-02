@@ -108,13 +108,13 @@ export function useEditorPanelDiffContentLoader({
               file.mode === 'edit' ? 'unstaged' : file.diffSource
             const compareAgainstHead = file.mode === 'edit'
             const wake = options?.wakeWslDistro ? { wakeWslDistro: true } : undefined
-            const readOptions = encoding ? { ...wake, encoding } : wake
+            const readOptions = { ...wake, encoding }
             // A background reload must not join (and inherit the refusal of) a wake, or vice versa.
             const key = `${inFlightDiffKey(
               { ...file, diffSource: effectiveDiffSource },
               gitScope ?? undefined,
               compareAgainstHead
-            )}${wake ? '::wake' : ''}::${encodingKey ?? ''}`
+            )}${wake ? '::wake' : ''}::${encodingKey}`
             const registeredRead = inFlightDiffReads.get(key)
             if (
               options?.force &&
@@ -196,7 +196,7 @@ export function useEditorPanelDiffContentLoader({
             }
             setDiffContents((prev) => ({
               ...prev,
-              [file.id]: encodingKey ? { ...result, encodingKey } : result
+              [file.id]: { ...result, encodingKey }
             }))
             // Why: an unstaged diff saves its modified side to the working-tree file, so that side is its baseline.
             if (

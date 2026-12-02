@@ -1,4 +1,5 @@
 import type { GitDiffResult } from '../../../../shared/git/diff/git-diff-compare-types'
+import { gitDiffEncodingKey } from '../../../../shared/git/diff/git-diff-encoding'
 import { stableInFlightKey } from '../../../../shared/concurrency/in-flight-promise-dedupe'
 import { gitRuntimeOptionsKey } from '../git-runtime-options-cache-key'
 import { gitDiffReadDedupe } from '../git-read-cache-invalidation'
@@ -28,8 +29,7 @@ export async function getCommitDiff(
       args.parentOid ?? null,
       args.filePath,
       args.oldPath ?? null,
-      options.guessFileEncoding === true,
-      options.fileEncoding ?? 'utf8',
+      gitDiffEncodingKey(options),
       ...gitRuntimeOptionsKey(options)
     ]),
     () => loadCommitDiff(worktreePath, args, options)

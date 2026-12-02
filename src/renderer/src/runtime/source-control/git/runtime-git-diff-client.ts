@@ -16,7 +16,7 @@ import type { GlobalSettings } from '../../../../../shared/settings/global-setti
 
 export function gitDiffEncodingFromSettings(
   settings: Pick<GlobalSettings, 'diffFileEncoding' | 'diffGuessFileEncoding'> | null | undefined
-): GitDiffEncodingOptions | undefined {
+): GitDiffEncodingOptions {
   return getGitDiffEncodingOptions(settings?.diffFileEncoding, settings?.diffGuessFileEncoding)
 }
 

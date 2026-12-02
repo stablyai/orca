@@ -3,6 +3,7 @@ import { setImmediate } from 'node:timers/promises'
 import type { GitDiffEncodingOptions } from '../../../../shared/git/diff/git-diff-encoding'
 
 const ENCODING_SAMPLE_BYTES = 64 * 1024
+const MINIMUM_GUESS_CONFIDENCE = 0.8
 const DECODE_CHUNK_BYTES = 256 * 1024
 const UTF8_BOM = Buffer.from([0xef, 0xbb, 0xbf])
 const UTF16_LE_BOM = Buffer.from([0xff, 0xfe])
@@ -39,7 +40,11 @@ export async function decodeGitDiffUtf16Text(
     fileEncoding === 'utf16le' || fileEncoding === 'utf16be' ? fileEncoding : undefined
   const encoding =
     bom ??
-    (mayContainUtf16 && !beginsWith(bytes, UTF8_BOM) && !beginsWith(bytes, UTF32_LE_BOM)
+    (explicit &&
+    mayContainUtf16 &&
+    !beginsWith(bytes, UTF8_BOM) &&
+    !beginsWith(bytes, UTF32_LE_BOM) &&
+    !isUtf8(bytes)
       ? explicit
       : undefined)
   if (!encoding || bytes.length % 2 !== 0) {
@@ -52,9 +57,9 @@ export async function decodeGitDiffUtf16Text(
 
 export async function decodeLegacyGitDiffText(
   bytes: Buffer,
-  { fileEncoding, guessFileEncoding }: GitDiffEncodingOptions
+  { fileEncoding, guessFileEncoding = true }: GitDiffEncodingOptions
 ): Promise<string | undefined> {
-  if (beginsWith(bytes, UTF8_BOM) || isUtf8(bytes)) {
+  if (beginsWith(bytes, UTF8_BOM) || utf16BomEncoding(bytes) || isUtf8(bytes)) {
     return undefined
   }
   if (fileEncoding && fileEncoding !== 'utf8') {
@@ -71,7 +76,10 @@ export async function decodeLegacyGitDiffText(
   }
 
   const { detect } = await import('jschardet')
-  const { encoding } = detect(bytes.subarray(0, ENCODING_SAMPLE_BYTES))
+  const { encoding, confidence } = detect(bytes.subarray(0, ENCODING_SAMPLE_BYTES))
+  if (confidence < MINIMUM_GUESS_CONFIDENCE) {
+    return undefined
+  }
   const detected = encoding?.toLowerCase().replace(/[^a-z0-9]/g, '')
   if (!detected || detected === 'ascii' || detected.startsWith('utf')) {
     return undefined

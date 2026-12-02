@@ -59,20 +59,15 @@ export type GitDiffEncodingOptions = {
 export function getGitDiffEncodingOptions(
   fileEncoding: unknown,
   guessFileEncoding: unknown
-): GitDiffEncodingOptions | undefined {
+): GitDiffEncodingOptions {
   const encoding = GIT_DIFF_ENCODINGS.find((candidate) => candidate === fileEncoding)
   const explicitEncoding = encoding === 'utf8' ? undefined : encoding
-  if (!explicitEncoding && guessFileEncoding !== true) {
-    return undefined
-  }
   return {
     ...(explicitEncoding ? { fileEncoding: explicitEncoding } : {}),
-    ...(guessFileEncoding === true ? { guessFileEncoding: true } : {})
+    guessFileEncoding: guessFileEncoding !== false
   }
 }
 
-export function gitDiffEncodingKey(
-  options: GitDiffEncodingOptions | undefined
-): string | undefined {
-  return options && `${options.fileEncoding ?? 'utf8'}:${options.guessFileEncoding === true}`
+export function gitDiffEncodingKey(options: GitDiffEncodingOptions): string {
+  return `${options.fileEncoding ?? 'utf8'}:${options.guessFileEncoding !== false}`
 }

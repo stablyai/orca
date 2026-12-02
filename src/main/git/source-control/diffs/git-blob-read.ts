@@ -205,7 +205,7 @@ async function bufferToBlob(
   retainUtf8DiskSignature = false
 ): Promise<GitBlobReadResult> {
   const inspectEncoding =
-    options.guessFileEncoding || (options.fileEncoding && options.fileEncoding !== 'utf8')
+    options.guessFileEncoding !== false || (options.fileEncoding && options.fileEncoding !== 'utf8')
   const isBinary = isBinaryBuffer(buffer)
   // Encode previewable binaries for the renderer.
   const isPreviewableBinary = isImageOrPdfPreviewPath(filePath)

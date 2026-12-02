@@ -213,7 +213,7 @@ export function buildDefaultSettings(args: {
     floatingTerminalTriggerLocation: 'floating-button',
     notifications: args.notifications,
     diffDefaultView: 'inline',
-    diffGuessFileEncoding: false,
+    diffGuessFileEncoding: true,
     diffFileEncoding: 'utf8',
     diffWordWrap: false,
     diffShowWhitespace: false,

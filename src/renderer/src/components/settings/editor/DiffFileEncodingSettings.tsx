@@ -63,6 +63,7 @@ export function DiffFileEncodingSettings({
 }): React.JSX.Element {
   const t = useTranslate()
   const { selected, guess } = getDiffEncodingSearchEntries(t)
+  const guessFileEncoding = settings.diffGuessFileEncoding !== false
 
   return (
     <>
@@ -90,10 +91,8 @@ export function DiffFileEncodingSettings({
         <SettingsSwitchRow
           label={guess.title}
           description={guess.description}
-          checked={settings.diffGuessFileEncoding === true}
-          onChange={() =>
-            updateSettings({ diffGuessFileEncoding: !settings.diffGuessFileEncoding })
-          }
+          checked={guessFileEncoding}
+          onChange={() => updateSettings({ diffGuessFileEncoding: !guessFileEncoding })}
         />
       </SearchableSetting>
     </>

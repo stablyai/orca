@@ -146,7 +146,13 @@ async function readBlame(
   const readOptions = { ...options, admissionTier: options.admissionTier ?? 'background' }
   // The raw blob, in the same line coordinates as `blame --no-textconv`; filtered lines read as
   // edits rather than shifting attribution. `oid:path` is repo-root relative from any cwd.
-  const blobRead = readGitBlobAtOidPath(fileDir, oid, repoPath, readOptions, RAW_BLOB)
+  const blobRead = readGitBlobAtOidPath(
+    fileDir,
+    oid,
+    repoPath,
+    { ...readOptions, guessFileEncoding: false },
+    RAW_BLOB
+  )
   const [blob, blameOutput] = await Promise.all([
     blobRead,
     runBlame(fileDir, fileName, oid, readOptions)

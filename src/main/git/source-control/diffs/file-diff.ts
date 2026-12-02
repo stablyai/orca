@@ -1,5 +1,6 @@
 import * as path from 'node:path'
 import type { GitDiffResult } from '../../../../shared/git/diff/git-diff-compare-types'
+import { gitDiffEncodingKey } from '../../../../shared/git/diff/git-diff-encoding'
 import { resolveWorktreeHostPath } from '../../../../shared/git/metadata/git-metadata-path'
 import { stableInFlightKey } from '../../../../shared/concurrency/in-flight-promise-dedupe'
 import { gitRuntimeOptionsKey } from '../git-runtime-options-cache-key'
@@ -46,8 +47,7 @@ export async function getDiff(
     staged,
     compareAgainstHead,
     staged ? (options.oldPath ?? null) : null,
-    options.guessFileEncoding === true,
-    options.fileEncoding ?? 'utf8',
+    gitDiffEncodingKey(options),
     ...gitRuntimeOptionsKey(options)
   ])
   // Register before any await so concurrent reads also coalesce settled-cache lookup I/O.
