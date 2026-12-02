@@ -23,9 +23,9 @@ type AgentSpawnArgs = {
   resumeProviderSession?: unknown
 }
 
-// Why refuse: Windows PowerShell 5.1 can re-split a native argument holding a double quote.
+// Why refuse: Windows PowerShell 5.1 drops an empty native argument and can re-split a quoted one.
 function isUnsafePowerShellArgv(shell: AgentStartupShell | 'unknown', argv: string[]): boolean {
-  return shell === 'powershell' && argv.some((arg) => arg.includes('"'))
+  return shell === 'powershell' && argv.some((arg) => arg === '' || arg.includes('"'))
 }
 
 /**
