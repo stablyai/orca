@@ -115,11 +115,9 @@ function WorktreeListRowComponent({
   const indent = projectGroupRowIndent(item, view) + lineageDepth * 18
   const count = view.lineageChildCount ?? 0
   const shouldHideRepo = hideRepo && !view.showProjectName
-  // Why: compact cards have no meta row, so a named folder row needs the title chip to show its project.
+  // Why: title-chip cards have no meta-row project label, so a named folder row needs the title chip.
   const showRepoChip =
-    cardDetails.repoInTitle &&
-    !shouldHideRepo &&
-    (!isFolderWorkspace || (cardDetails.projectName && cardDetails.compactCards))
+    cardDetails.repoInTitle && !shouldHideRepo && (!isFolderWorkspace || cardDetails.projectName)
   const showRepoInMetaRow = !cardDetails.repoInTitle && !shouldHideRepo
   const hostId = view.hostContextHostId ?? item.hostId
   const prState = item.linkedPR?.state ?? ''
