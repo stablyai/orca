@@ -37,7 +37,7 @@ import {
   JCODE_HOOK_EVENTS
 } from './hook-settings'
 
-function getManagedScript(target: 'local' | 'posix' = 'local'): string {
+export function buildJcodeHookScript(target: 'local' | 'posix' = 'local'): string {
   if (target === 'local' && process.platform === 'win32') {
     // Windows stdin is drained or null; post JCODE_HOOK_PAYLOAD through a temp file instead.
     const payloadFile = '%ORCA_JCODE_PAYLOAD_FILE%'
@@ -51,6 +51,11 @@ function getManagedScript(target: 'local' | 'posix' = 'local'): string {
       ...buildWindowsHookEnvironmentGuardLines(),
       // Drain pre_tool input before POST so jcode cannot block writing a payload larger than the pipe.
       `if "%JCODE_HOOK_EVENT%"=="pre_tool" ${WINDOWS_HOOK_STDIN_DRAIN_COMMAND}`,
+      // jcode starts a transient session before resuming the requested one, so its first hook
+      // names an id that never reaches disk. Adoption and resume both need the snapshot.
+      'set "ORCA_JCODE_HOME=%JCODE_HOME%"',
+      'if not defined ORCA_JCODE_HOME set "ORCA_JCODE_HOME=%USERPROFILE%\\.jcode"',
+      'if defined JCODE_HOOK_SESSION_ID if not exist "%ORCA_JCODE_HOME%\\sessions\\%JCODE_HOOK_SESSION_ID%.json" exit /b 0',
       `set "ORCA_JCODE_PAYLOAD_FILE=%TEMP%\\orca-jcode-hook-%RANDOM%%RANDOM%.json"`,
       `>"${payloadFile}" echo(!JCODE_HOOK_PAYLOAD!`,
       // Input redirection avoids spawning cmd's extra pipeline shells on every event.
@@ -74,6 +79,12 @@ function getManagedScript(target: 'local' | 'posix' = 'local'): string {
     // Drain gated input before every exit path so jcode cannot block mid-write.
     'if [ "$JCODE_HOOK_EVENT" = pre_tool ]; then',
     `  ${POSIX_HOOK_STDIN_DRAIN_COMMAND}`,
+    'fi',
+    // jcode starts a transient session before resuming the requested one, so its first hook
+    // names an id that never reaches disk. Adoption and resume both need the snapshot.
+    'jcode_home="${JCODE_HOME:-$HOME/.jcode}"',
+    'if [ -n "$JCODE_HOOK_SESSION_ID" ] && [ ! -f "$jcode_home/sessions/$JCODE_HOOK_SESSION_ID.json" ]; then',
+    '  exit 0',
     'fi',
     'if [ -z "$ORCA_AGENT_HOOK_PORT" ] || [ -z "$ORCA_AGENT_HOOK_TOKEN" ] || [ -z "$ORCA_PANE_KEY" ]; then',
     '  exit 0',
@@ -173,7 +184,7 @@ export class JcodeHookService {
         detail: 'Could not parse jcode config.toml [hooks] table'
       }
     }
-    writeManagedScript(scriptPath, getManagedScript())
+    writeManagedScript(scriptPath, buildJcodeHookScript())
     const content = readConfigContent(configPath)
     const edited = applyJcodeManagedHooks(
       content,
@@ -187,7 +198,7 @@ export class JcodeHookService {
 
   // jcode invokes the configured file, so upgrades must refresh existing scripts.
   async refreshManagedScripts(): Promise<void> {
-    await refreshManagedScriptIfPresent(getJcodeManagedScriptPath(), getManagedScript())
+    await refreshManagedScriptIfPresent(getJcodeManagedScriptPath(), buildJcodeHookScript())
   }
 
   async installRemote(sftp: SFTPWrapper, remoteHome: string): Promise<AgentHookInstallStatus> {
@@ -209,7 +220,7 @@ export class JcodeHookService {
         }
       }
       // Publish the script before config so interrupted installs cannot reference a missing file.
-      await writeManagedScriptRemote(sftp, remoteScriptPath, getManagedScript('posix'))
+      await writeManagedScriptRemote(sftp, remoteScriptPath, buildJcodeHookScript('posix'))
       const edited = applyJcodeManagedHooks(
         content,
         JCODE_HOOK_EVENTS,
