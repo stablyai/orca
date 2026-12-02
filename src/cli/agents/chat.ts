@@ -5,6 +5,7 @@ import { RuntimeClientError } from '../runtime/connection/types'
 import { readInjectedAgentSessionId } from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
 
 type ChatRenameResult = { name: string | null; applied: boolean }
+type ChatCloseResult = { ok: true }
 
 export const CHAT_HANDLERS: Record<string, CommandHandler> = {
   'chat rename': async ({ flags, client, json }) => {
@@ -24,17 +25,31 @@ export const CHAT_HANDLERS: Record<string, CommandHandler> = {
     const result = await client
       .call<ChatRenameResult>('agentSession.rename', { sessionId, name })
       .catch((error: unknown) => {
-        throw explainRenameRefusal(error, sessionId)
+        throw explainChatRefusal(error, sessionId, 'rename')
       })
     if (!result.result.applied) {
       throw new RuntimeClientError('invalid_argument', 'Not renamed: the name has no visible text.')
     }
     printResult(result, json, (value) => `Renamed chat to "${value.name}".`)
+  },
+  'chat close': async ({ flags, client, json }) => {
+    // Never this chat by default: an agent must not close itself by leaving a flag out.
+    const sessionId = getRequiredStringFlag(flags, 'session')
+    const result = await client
+      .call<ChatCloseResult>('agentSession.close', { sessionId })
+      .catch((error: unknown) => {
+        throw explainChatRefusal(error, sessionId, 'close')
+      })
+    printResult(result, json, () => `Closed chat ${sessionId}.`)
   }
 }
 
 // The host answers with bare wire codes; say what they mean for this command.
-function explainRenameRefusal(error: unknown, sessionId: string): unknown {
+function explainChatRefusal(
+  error: unknown,
+  sessionId: string,
+  action: 'rename' | 'close'
+): unknown {
   if (!(error instanceof RuntimeClientError)) {
     return error
   }
@@ -50,7 +65,7 @@ function explainRenameRefusal(error: unknown, sessionId: string): unknown {
   ) {
     return new RuntimeClientError(
       'incompatible_runtime',
-      'This Orca host cannot rename chats from the CLI. Update Orca on that host, or check that it has chats turned on.'
+      `This Orca host cannot ${action} chats from the CLI. Update Orca on that host, or check that it has chats turned on.`
     )
   }
   return error
