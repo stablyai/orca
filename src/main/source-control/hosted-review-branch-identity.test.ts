@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, expect, it, onTestFinished, vi } from 'vitest'
 import { _resetGiteaPullRequestScanCache } from '../gitea/pull-request-scan-cache'
 import { invalidateHostedReviewBranchCache } from './hosted-review-branch-cache'
 import { createHostedReview, getHostedReviewCreationEligibility } from './hosted-review-creation'
@@ -142,6 +142,20 @@ it.each([
   ['absent', { ok: true, number: 17 }],
   ['failed', { ok: false, reason: 'review_lookup_unavailable' }]
 ] as const)('uses a head-filtered lookup when the branch is %s', async (lookup, expected) => {
+  if (lookup === 'found') {
+    const remoteHead = 'refs/remotes/origin/HEAD'
+    const git = (...args: string[]): void => {
+      execFileSync('git', args, { cwd: repoPath })
+    }
+    git('update-ref', '-d', 'refs/remotes/origin/feature')
+    git('update-ref', 'refs/remotes/origin/Feature', 'HEAD')
+    git('symbolic-ref', remoteHead, 'refs/remotes/origin/Feature')
+    onTestFinished(() => {
+      git('symbolic-ref', '--delete', remoteHead)
+      git('update-ref', '-d', 'refs/remotes/origin/Feature')
+      git('update-ref', 'refs/remotes/origin/feature', 'HEAD')
+    })
+  }
   let headLookups = 0
   vi.stubGlobal('fetch', async (url: URL, init?: RequestInit) => {
     if (init?.method === 'POST') {
@@ -165,10 +179,18 @@ it.each([
   )
 })
 
+function forgeApiNotFound(): Response {
+  return Response.json(
+    { message: 'not found', url: 'https://codeberg.org/api/swagger' },
+    { status: 404 }
+  )
+}
+
 it.each([
   ['scan match', { ok: false, reason: 'existing_review' }],
   ['exact match', { ok: false, reason: 'existing_review' }],
   ['exact miss', { ok: true, number: 17 }],
+  ['permission-masked 404', { ok: false, reason: 'review_lookup_unavailable' }],
   ['unsupported exact lookup', { ok: false, reason: 'review_lookup_unavailable' }],
   ['failed exact lookup', { ok: false, reason: 'review_lookup_unavailable' }]
 ] as const)(
@@ -181,6 +203,9 @@ it.each([
         return Response.json(forgeReview(17, 'Feature'))
       }
       if (url.pathname === '/api/v1/repos/fixture/repo/pulls') {
+        if (lookup === 'permission-masked 404' && exactLookups > 0) {
+          return forgeApiNotFound()
+        }
         // The older server ignores the head parameter and returns an unrelated PR first.
         const page = Number(url.searchParams.get('page') ?? '1')
         const limit = Number(url.searchParams.get('limit'))
@@ -197,10 +222,7 @@ it.each([
         lookup === 'exact match' &&
         url.pathname === '/api/v1/repos/fixture/repo/pulls/main/fixture%3AFeature'
       ) {
-        return Response.json(
-          { message: 'not found', url: 'https://codeberg.org/api/swagger' },
-          { status: 404 }
-        )
+        return forgeApiNotFound()
       }
       if (url.pathname !== '/api/v1/repos/fixture/repo/pulls/origin%2Ftopic/fixture%3AFeature') {
         throw new Error(`Unexpected lookup ${url}`)
@@ -210,14 +232,14 @@ it.each([
         case 'exact match':
           return Response.json(forgeReview(700, 'Feature'))
         case 'exact miss':
-          return Response.json(
-            { message: 'not found', url: 'https://codeberg.org/api/swagger' },
-            { status: 404 }
-          )
+        case 'permission-masked 404':
+          return forgeApiNotFound()
         case 'unsupported exact lookup':
           return new Response('404 page not found\n', { status: 404 })
-        default:
+        case 'failed exact lookup':
           return new Response(null, { status: 503 })
+        case 'scan match':
+          throw new Error('A review within the scan should block creation')
       }
     })
 

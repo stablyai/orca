@@ -13,7 +13,7 @@ import {
   getHostedReviewLocalGitOptions,
   type HostedReviewExecutionOptions
 } from '../source-control/hosted-review-git-options'
-import { requestJsonAtBase } from './api-request'
+import { requestJsonAtBase, type GiteaRequestOptions } from './api-request'
 import {
   getGiteaAuthConfig,
   giteaApiBaseUrlForRepo,
@@ -38,15 +38,6 @@ export type GiteaAuthStatus = {
 
 type BranchLookupOptions = HostedReviewExecutionOptions & { creationBaseBranch?: string }
 
-function requestJson<T>(
-  repo: GiteaRepoRef,
-  path: string,
-  options: RequestOptions = {},
-  throwOnFailure = false
-): Promise<T | null> {
-  return requestJsonAtBase(giteaApiBaseUrlForRepo(repo), path, options, throwOnFailure)
-}
-
 function encodedRepoPath(repo: GiteaRepoRef): string {
   return `${encodeURIComponent(repo.owner)}/${encodeURIComponent(repo.repo)}`
 }
@@ -69,8 +60,8 @@ async function getCommitStatus(
   if (!headSha) {
     return 'neutral'
   }
-  const data = await requestJson<RawGiteaCombinedStatus>(
-    repo,
+  const data = await requestJsonAtBase<RawGiteaCombinedStatus>(
+    giteaApiBaseUrlForRepo(repo),
     `/repos/${encodedRepoPath(repo)}/commits/${encodeURIComponent(headSha)}/status`
   )
   return deriveGiteaCommitStatus(data)
@@ -93,23 +84,34 @@ function matchesBranch(raw: RawGiteaPullRequest, branchName: string): boolean {
   return label === branchName || label?.endsWith(`:${branchName}`) === true
 }
 
-async function findPullRequestByHead(
+async function readPullRequests(
   baseUrl: string,
   pullsPath: string,
-  branch: string
-): Promise<RawGiteaPullRequest | null | undefined> {
+  searchParams: NonNullable<GiteaRequestOptions['searchParams']>
+): Promise<RawGiteaPullRequest[]> {
   const list = await requestJsonAtBase<RawGiteaPullRequest[]>(
     baseUrl,
     pullsPath,
-    {
-      searchParams: { head: branch, state: 'all', sort: 'recentupdate', limit: 1 },
-      timeoutMs: PULL_REQUEST_LIST_TIMEOUT_MS
-    },
+    { searchParams, timeoutMs: PULL_REQUEST_LIST_TIMEOUT_MS },
     true
   )
   if (!Array.isArray(list)) {
     throw new Error('Gitea returned an invalid pull request list')
   }
+  return list
+}
+
+async function findPullRequestByHead(
+  baseUrl: string,
+  pullsPath: string,
+  branch: string
+): Promise<RawGiteaPullRequest | null | undefined> {
+  const list = await readPullRequests(baseUrl, pullsPath, {
+    head: branch,
+    state: 'all',
+    sort: 'recentupdate',
+    limit: 1
+  })
   // Servers without the filter ignore `head`. An empty list is authoritative either way.
   const first = list[0]
   return first === undefined ? null : matchesBranch(first, branch) ? first : undefined
@@ -178,8 +180,8 @@ export async function getGiteaPullRequest(
   if (!repo) {
     return null
   }
-  const raw = await requestJson<RawGiteaPullRequest>(
-    repo,
+  const raw = await requestJsonAtBase<RawGiteaPullRequest>(
+    giteaApiBaseUrlForRepo(repo),
     `/repos/${encodedRepoPath(repo)}/pulls/${encodeURIComponent(String(prNumber))}`
   )
   return raw ? normalizePullRequest(repo, raw) : null
@@ -248,15 +250,17 @@ export async function getGiteaPullRequestForBranch(
       ? scan?.pullRequests.find((item) => matchesBranch(item, branchName))
       : direct
   if (raw) {
-    const hideOnDefaultBranch = await shouldHideNonOpenReviewOnDefaultBranch({
-      state: mapGiteaPullRequestState(raw),
-      reviewNumber: raw.number ?? null,
-      linkedReviewNumber: linkedPRNumber,
-      branchName,
-      repoPath,
-      connectionId,
-      localGitOptions: getHostedReviewLocalGitOptions(options)
-    })
+    const hideOnDefaultBranch =
+      !creationBase &&
+      (await shouldHideNonOpenReviewOnDefaultBranch({
+        state: mapGiteaPullRequestState(raw),
+        reviewNumber: raw.number ?? null,
+        linkedReviewNumber: linkedPRNumber,
+        branchName,
+        repoPath,
+        connectionId,
+        localGitOptions: getHostedReviewLocalGitOptions(options)
+      }))
     if (!hideOnDefaultBranch) {
       const review = await normalizePullRequest(repo, raw)
       if (!review && creationBase) {
@@ -287,6 +291,8 @@ export async function getGiteaPullRequestForBranch(
       true
     )
     if (exact === null) {
+      // The server can mask a permissions failure as a 404. Recheck access to the same pulls API.
+      await readPullRequests(apiBase, pullsPath, { limit: 1 })
       return null
     }
     const review = await normalizePullRequest(repo, exact)

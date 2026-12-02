@@ -3,14 +3,18 @@ import { getGiteaAuthConfig, giteaAuthHeadersForBaseUrl } from './auth-config'
 
 const REQUEST_TIMEOUT_MS = 5000
 
-type RequestOptions = {
+export type GiteaRequestOptions = {
   searchParams?: Record<string, string | number>
   timeoutMs?: number
   // Why: only a single-resource fetch may read 404 as "absent". See requestJsonAtBase.
   allowNotFound?: true | 'api'
 }
 
-function apiUrl(baseUrl: string, path: string, searchParams?: RequestOptions['searchParams']): URL {
+function apiUrl(
+  baseUrl: string,
+  path: string,
+  searchParams?: GiteaRequestOptions['searchParams']
+): URL {
   const url = new URL(`${baseUrl.replace(/\/+$/, '')}${path}`)
   if (searchParams) {
     for (const [key, value] of Object.entries(searchParams)) {
@@ -23,7 +27,7 @@ function apiUrl(baseUrl: string, path: string, searchParams?: RequestOptions['se
 export async function requestJsonAtBase<T>(
   baseUrl: string,
   path: string,
-  options: RequestOptions = {},
+  options: GiteaRequestOptions = {},
   // Creation needs transport/auth failures distinguished from confirmed absence.
   throwOnFailure = false
 ): Promise<T | null> {
@@ -40,7 +44,7 @@ export async function requestJsonAtBase<T>(
       if (response.status === 404 && options.allowNotFound === 'api') {
         // Older servers return a router 404 for the missing exact-lookup route.
         if (response.headers.get('content-type')?.includes('application/json')) {
-          const error = (await response.json()) as { message?: unknown; url?: unknown } | null
+          const error: { message?: unknown; url?: unknown } | null = await response.json()
           if (typeof error?.message === 'string' && typeof error.url === 'string') {
             return null
           }
@@ -53,7 +57,7 @@ export async function requestJsonAtBase<T>(
       }
       return null
     }
-    const data = (await response.json()) as T | null
+    const data: T | null = await response.json()
     if (data === null && throwOnFailure) {
       throw new Error('Gitea returned an empty response')
     }
