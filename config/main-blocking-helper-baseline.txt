@@ -58,7 +58,7 @@
 1 src/main/ai-vault/scanners/opencode/sqlite/session-scanner-opencode-sqlite-open.ts
 1 src/main/ai-vault/session-handoff-snapshot.ts
 1 src/main/ai-vault/session-titles/session-title-resolver.ts
-5 src/main/amp/hook-service.ts # +1 renameFileWithWindowsRetry: the one-shot install's publish renameSync moved into the Windows retry helper; the file's own sync-fs row went 8 to 7
+4 src/main/amp/hook-service.ts
 8 src/main/antigravity/hook-service.ts
 1 src/main/antigravity/native-account-host.ts
 4 src/main/antigravity/native-credential-backend.ts

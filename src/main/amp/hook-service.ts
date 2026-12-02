@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import type { SFTPWrapper } from 'ssh2'
-import { renameFileWithWindowsRetry } from '../../shared/file-write/windows-retry-file-operations'
+import { renameFileWithWindowsRetryAsync } from '../../shared/file-write/windows-retry-file-operations'
 
 import type { AgentHookInstallStatus } from '../../shared/agent-hook-listener/configuration/agent-hook-types'
 import {
@@ -22,7 +22,11 @@ import {
   statusFromState
 } from './managed-plugin-install-status'
 
-function writeTextFileAtomic(filePath: string, content: string): void {
+async function writeTextFileAtomic(
+  filePath: string,
+  content: string,
+  isCurrent?: () => boolean
+): Promise<void> {
   const dir = dirname(filePath)
   mkdirSync(dir, { recursive: true })
   if (existsSync(filePath)) {
@@ -36,8 +40,8 @@ function writeTextFileAtomic(filePath: string, content: string): void {
   const tmpPath = join(dir, `.${Date.now()}-${randomUUID()}.tmp`)
   try {
     writeFileSync(tmpPath, content, 'utf-8')
-    // The shared config writers retry the publish; a scanner's momentary lock on the plugin must not fail the install.
-    renameFileWithWindowsRetry(tmpPath, filePath)
+    // A scanner's momentary Windows lock on the plugin must not fail the install or block the main thread.
+    await renameFileWithWindowsRetryAsync(tmpPath, filePath, isCurrent)
   } finally {
     if (existsSync(tmpPath)) {
       try {
@@ -53,13 +57,13 @@ export class AmpHookService {
     return statusFromState(pluginPath, readLocalPluginState(pluginPath))
   }
 
-  install(): AgentHookInstallStatus {
+  async install(options?: { shouldContinue?: () => boolean }): Promise<AgentHookInstallStatus> {
     const pluginPath = getPluginPath()
     const state = readLocalPluginState(pluginPath)
     if (state.kind === 'unmanaged' || state.kind === 'error') {
       return statusFromState(pluginPath, state)
     }
-    writeTextFileAtomic(pluginPath, getAmpPluginSource())
+    await writeTextFileAtomic(pluginPath, getAmpPluginSource(), options?.shouldContinue)
     return this.getStatus()
   }
 
