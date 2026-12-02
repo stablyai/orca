@@ -87,8 +87,9 @@ export function normalizeAccountDeletionPreview(value: unknown): AccountDeletion
         .map(normalizeTeamBlocker)
         .filter((team): team is AccountDeletionTeamBlocker => team !== null)
     : []
-  // Any returned team blocks self-serve deletion even if the server omitted blocked=true.
-  const blocked = value.blocked || teams.length > 0
+  const hasBlockerReason = value.blockerReason !== null && value.blockerReason !== undefined
+  // Any returned team or blocker reason blocks self-serve deletion even if blocked=false.
+  const blocked = value.blocked || teams.length > 0 || hasBlockerReason
   const blockerReason =
     teams.length > 0 ? 'team' : normalizeBlockerReason(value.blockerReason, blocked)
   return {

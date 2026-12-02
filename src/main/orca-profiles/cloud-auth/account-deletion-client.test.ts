@@ -98,12 +98,21 @@ describe('account-deletion-client', () => {
 
     const unknownBlocker = normalizeAccountDeletionPreview({
       email: 'jane@example.com',
-      blocked: true,
+      blocked: false,
       blockerReason: 'unexpected_future_code',
       teams: []
     })
     expect(unknownBlocker.blocked).toBe(true)
     expect(unknownBlocker.blockerReason).toBe('catch_all')
+
+    const explicitReasonWithFalseBlocked = normalizeAccountDeletionPreview({
+      email: 'jane@example.com',
+      blocked: false,
+      blockerReason: 'catch_all',
+      teams: []
+    })
+    expect(explicitReasonWithFalseBlocked.blocked).toBe(true)
+    expect(explicitReasonWithFalseBlocked.blockerReason).toBe('catch_all')
   })
 
   it('posts trimmed email with the main-process refreshToken and parses deleting and started_with_problem', async () => {
