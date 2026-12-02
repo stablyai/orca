@@ -5,11 +5,10 @@
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import { listenForQuestionEdges, type QuestionEdge } from '../../db/messages/question-edges'
 import {
-  activeSessionDispatches,
   awaitingTakers,
-  linkedDispatches,
   reconcileQuestionBatch,
   remoteAskTakers,
+  rootCreatorSessionOfDispatch,
   takersLinkedTo,
   type AwaitingQuestionEntry,
   type QuestionNoticeWriter,
@@ -17,8 +16,8 @@ import {
 } from './question-reconcile'
 import { QuestionChildHoldCache } from './question-child-hold-cache'
 import {
-  dispatchParty,
-  readQuestionPartyFacts,
+  decisionReadChanged,
+  readDecisionFacts,
   type QuestionPartyReads
 } from './question-party-facts'
 
@@ -34,6 +33,9 @@ export type QuestionReconcilerDeps = {
 export class QuestionReconciler {
   /** Takers holding a question whose asker may be owed a notice. */
   private readonly awaiting = new Set<string>()
+  /** Takers currently holding an unheld bot handoff that can depend on session-owned dispatches. */
+  private readonly awaitingHandoff = new Set<string>()
+  private readonly changingHandoff = new Set<string>()
   private readonly childHolds: QuestionChildHoldCache
   /** Linked workers (and their helpers), to the takers whose questions they were started for. */
   private readonly linked = new Map<string, Set<string>>()
@@ -75,9 +77,11 @@ export class QuestionReconciler {
   requestForSession(sessionId: string): void {
     const taker = this.deps.sessionParty(sessionId)
     this.childHolds.delete(taker)
-    if (this.awaiting.has(taker)) {
+    this.changed(`party:${taker}`)
+    if (this.awaiting.has(taker) || this.chains.has(taker)) {
       this.request(taker)
     }
+    this.linked.get(taker)?.forEach((linkedTaker) => this.request(linkedTaker))
   }
 
   /** A chat's status was observed, or it closed (running false). */
@@ -146,16 +150,8 @@ export class QuestionReconciler {
         this.changed(`dispatch:${edge.id}`)
         if (this.awaiting.size > 0) {
           takersLinkedTo(this.db, edge.id).forEach((taker) => this.request(taker))
-          const creator = this.db.getDispatchContextById(edge.id)?.creator_orca_session_id
-          const taker = creator ? this.deps.sessionParty(creator) : null
-          if (
-            taker &&
-            this.awaiting.has(taker) &&
-            !this.childHolds.skipsStoppedObservation(taker)
-          ) {
-            this.request(taker)
-          }
         }
+        this.onCreatorDispatch(edge.id)
         return
       }
       case 'mailbox':
@@ -174,13 +170,28 @@ export class QuestionReconciler {
         return
       case 'bot-request-settled': {
         const taker = `session:${edge.sessionId}`
-        if (this.childHolds.onChildSettled(edge.sessionId, edge.sequence)) {
-          this.changed(`party:${taker}`)
-          if (this.awaiting.has(taker)) {
-            this.request(taker)
-          }
+        if (
+          this.childHolds.onChildSettled(edge.sessionId, edge.sequence) &&
+          (this.awaiting.has(taker) || this.chains.has(taker))
+        ) {
+          this.request(taker)
         }
       }
+    }
+  }
+
+  private onCreatorDispatch(dispatchId: string): void {
+    const creator =
+      this.awaitingHandoff.size > 0 || this.changingHandoff.size > 0
+        ? rootCreatorSessionOfDispatch(this.db, dispatchId)
+        : null
+    const taker = creator ? this.deps.sessionParty(creator) : null
+    if (!taker) {
+      return
+    }
+    this.changed(`creator-dispatch:${taker}`)
+    if (this.awaitingHandoff.has(taker) && !this.childHolds.skipsStoppedObservation(taker)) {
+      this.request(taker)
     }
   }
 
@@ -209,9 +220,12 @@ export class QuestionReconciler {
       .flatMap(({ to_handle }) => (typeof to_handle === 'string' ? [to_handle] : []))
   }
 
-  private forget(taker: string): void {
+  private forget(taker: string, clearCache = true): void {
     this.awaiting.delete(taker)
-    this.childHolds.delete(taker)
+    this.awaitingHandoff.delete(taker)
+    if (clearCache) {
+      this.childHolds.clear(taker)
+    }
     for (const map of [this.linked, this.watched]) {
       for (const [key, takers] of map) {
         takers.delete(taker)
@@ -229,53 +243,37 @@ export class QuestionReconciler {
       this.unverified.delete(taker)
       return
     }
-    const { unheld } = slice
+    const { unheld, generation } = slice
     if (unheld.length === 0) {
-      this.record(taker, [], null, [])
-      return
+      return this.record(taker, [], null, [], generation)
     }
     const questions = unheld.map((question) => question.messageId)
-    const sessionDispatches = unheld.some((entry) => entry.isHandoff)
-      ? activeSessionDispatches(this.db, taker)
-      : []
-    const dispatches = [
-      ...new Set([
-        ...questions.flatMap((id) => linkedDispatches(this.db, id)),
-        ...sessionDispatches
-      ])
-    ]
-    const workers = dispatches.flatMap((id) => dispatchParty(this.db, id) ?? [])
-    const parties = [taker, ...workers]
-    // Wording first, so nothing is awaited between the facts and the write.
+    const hasHandoff = unheld.some((entry) => entry.isHandoff)
+    // Wording first, so nothing is awaited between dispatch/fact reads and the write.
     const write = await this.deps.notices(taker, questions)
     const changes = new Set<string>()
     this.changing.add(changes)
-    let facts: QuestionPartyFacts
+    if (hasHandoff) {
+      this.changingHandoff.add(taker)
+    }
+    let read: Awaited<ReturnType<typeof readDecisionFacts>>
     try {
-      facts = await readQuestionPartyFacts(this.db, this.deps.reads, parties)
+      read = await readDecisionFacts(this.db, this.deps.reads, taker, questions, hasHandoff)
     } finally {
       this.changing.delete(changes)
+      this.changingHandoff.delete(taker)
     }
-    const changedWhileRead = (prefix: string) =>
-      [
-        ...parties.map((party) => `${prefix}:${party}`),
-        ...(prefix === 'party'
-          ? [
-              ...parties.flatMap((party) => facts.mailboxes(party).map((m) => `mailbox:${m}`)),
-              ...dispatches.map((id) => `dispatch:${id}`)
-            ]
-          : [])
-      ].some((key) => changes.has(key))
-    if (changedWhileRead('party')) {
-      this.childHolds.delete(taker)
-      this.record(taker, parties, facts, unheld)
-      this.request(taker)
-      return
+    const { sessionDispatches, dispatches, parties, facts } = read
+    const changed = (prefix: 'party' | 'running') =>
+      decisionReadChanged(changes, prefix, taker, parties, facts, dispatches, hasHandoff)
+    if (changed('party')) {
+      this.record(taker, parties, facts, unheld, generation)
+      return this.request(taker)
     }
-    const remaining = changedWhileRead('running')
+    const remaining = changed('running')
       ? unheld
       : this.tell(taker, facts, write, unheld, sessionDispatches)
-    this.record(taker, parties, facts, remaining)
+    this.record(taker, parties, facts, remaining, generation)
   }
 
   /** Tells what is owed now; returns entries from `unheld` that are still awaiting. */
@@ -287,14 +285,15 @@ export class QuestionReconciler {
     sessionDispatches: readonly string[]
   ): AwaitingQuestionEntry[] {
     let unverified = false
+    const onNotice: QuestionNoticeWriter = (n) => {
+      const r = write(n)
+      unverified ||= r === 'unverified'
+      return r
+    }
     const { remaining } = reconcileQuestionBatch(
       this.db,
       facts,
-      (notice) => {
-        const result = write(notice)
-        unverified ||= result === 'unverified'
-        return result
-      },
+      onNotice,
       taker,
       unheld,
       sessionDispatches
@@ -312,32 +311,33 @@ export class QuestionReconciler {
     taker: string,
     parties: readonly string[],
     facts: QuestionPartyFacts | null,
-    remaining: readonly AwaitingQuestionEntry[]
+    remaining: readonly AwaitingQuestionEntry[],
+    generation: number
   ): void {
-    const { cache, nextPending } = this.childHolds.takeLive(taker, remaining)
-    this.forget(taker)
-    if (nextPending.length === 0 && !cache) {
+    const live = this.childHolds.takeLive(taker, remaining, generation)
+    const stillActive = live.nextPending.length > 0 || live.cache !== null
+    this.forget(taker, !stillActive)
+    if (!stillActive) {
       return
     }
     this.awaiting.add(taker)
-    if (cache) {
-      this.childHolds.restore(taker, cache, nextPending)
+    if (live.nextPending.some((entry) => entry.isHandoff)) {
+      this.awaitingHandoff.add(taker)
     }
-    if (nextPending.length > 0 && facts) {
-      for (const party of parties) {
-        if (party !== taker) {
-          this.add(this.linked, party, taker)
-        }
-        for (const mailbox of facts.mailboxes(party)) {
-          this.add(this.watched, mailbox, taker)
-        }
+    this.childHolds.restore(taker, live.cache, live.nextPending, live.preservePending)
+    if (live.nextPending.length === 0 || !facts) {
+      return
+    }
+    for (const party of parties) {
+      if (party !== taker) {
+        this.add(this.linked, party, taker)
       }
+      facts.mailboxes(party).forEach((mailbox) => this.add(this.watched, mailbox, taker))
     }
   }
 
   private add(map: Map<string, Set<string>>, key: string, taker: string): void {
     const takers = map.get(key) ?? new Set<string>()
-    takers.add(taker)
-    map.set(key, takers)
+    map.set(key, takers.add(taker))
   }
 }

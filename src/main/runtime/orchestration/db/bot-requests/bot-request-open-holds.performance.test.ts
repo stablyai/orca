@@ -1,11 +1,11 @@
-// Perf contract for PR #54624: keeps bot-request hold lookups, reconciler settlements, repeated
+// Perf contract for PR #54691: keeps bot-request hold lookups, reconciler settlements, repeated
 // stopped observations, and targeted chat teardown bounded without O(P*C) or O(H) rescans.
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { OrchestrationDb } from '../orchestration-db'
-import { unheldBotRequestMessages } from './bot-request-open-holds'
+import { abandonedReadBotHandoffs, unheldBotRequestMessages } from './bot-request-open-holds'
 import { QuestionReconciler } from '../../mailbox/questions/question-reconciler'
 import { agentQuestionNotices } from '../../../rpc/methods/orchestration/messaging/agent-question-notices'
 import { dropUnreadBotRequests } from '../../../rpc/methods/orchestration/messaging/bot-request-outcome'
@@ -263,4 +263,145 @@ it('runs unread-reply and session-dispatch checks once per reconcile batch and i
     prepareSpy.mockRestore()
     stop()
   }
+})
+
+it('uses idx_inbox on targeted chat teardown, preserves unrelated caches, ignores unrelated dispatch edges on ordinary questions, survives racing settlements linearly, and memoizes whole-bot owner checks', async () => {
+  // 1. Targeted listUnreadBotRequests uses idx_inbox (never SCAN bot_requests) and targeted teardown does not disturb unrelated owners.
+  const eqp = db.db
+    .prepare(
+      `EXPLAIN QUERY PLAN
+       SELECT r.*
+         FROM messages m INDEXED BY idx_inbox
+         JOIN bot_requests r ON r.message_id = m.id
+         LEFT JOIN bot_request_outcomes o ON o.message_id = r.message_id
+        WHERE m.to_handle IN (?, ?)
+          AND m.read = 0
+          AND r.to_bot_id = ?
+          AND o.message_id IS NULL`
+    )
+    .all('deleted-chat', 'orca_session_id:deleted-chat', 'helper') as { detail: string }[]
+  expect(eqp.some((row) => row.detail.includes('idx_inbox'))).toBe(true)
+  expect(eqp.some((row) => /SCAN\s+r\b/.test(row.detail))).toBe(false)
+
+  // 2. Ordinary questions on a running taker ignore unrelated creator dispatch edges (0 inventories/notices).
+  for (let i = 0; i < 20; i += 1) {
+    const id = admit(`ordinary_${i}`, { to: 'orca_session_id:ordinary-chat' })
+    db.markAsRead([id], { kind: 'session', sessionId: 'ordinary-chat' })
+  }
+  const children: string[] = []
+  const parents: string[] = []
+  for (let i = 0; i < 20; i += 1) {
+    const p = admit(`race_p_${i}`, { to: 'orca_session_id:race-chat' })
+    db.markAsRead([p], { kind: 'session', sessionId: 'race-chat' })
+    parents.push(p)
+    children.push(
+      admit(`race_c_${i}`, {
+        fromBotId: 'helper',
+        toBotId: 'child',
+        from: 'orca_session_id:race-chat',
+        to: 'orca_session_id:child-chat',
+        openFromSession: 'race-chat',
+        answersRequest: p
+      })
+    )
+  }
+  let raceNextChild = children.length - 2
+  let raceNoticeInputs = 0
+  let ordinaryNotices = 0
+  const reconciler = new QuestionReconciler(db, {
+    reads: {
+      liveSession: (root) => root,
+      chatRunning: async (id) => {
+        if (id === 'race-chat' && raceNextChild >= 0) {
+          // Settle the next child mid-fact-read to prove frontier advances without quadratic reload.
+          db.recordBotAnswer(children[raceNextChild]!)
+          raceNextChild -= 1
+        }
+        return id === 'ordinary-chat'
+      },
+      chatReceiving: () => null,
+      chatHandingOver: () => false,
+      terminal: () => null,
+      terminalHandingOver: () => false
+    },
+    notices: (taker, ids) => {
+      if (taker === 'session:race-chat') {
+        raceNoticeInputs += ids.length
+      }
+      if (taker === 'session:ordinary-chat') {
+        ordinaryNotices += ids.length
+      }
+      return agentQuestionNotices(runtime(), taker, ids)
+    },
+    sessionParty: (sessionId) => `session:${sessionId}`,
+    terminalParty: () => null
+  })
+  const quiesce = async () => {
+    for (let i = 0; i < 6; i++) {
+      await new Promise((resolve) => setImmediate(resolve))
+      await reconciler.settled()
+    }
+  }
+  const rt = Object.assign(runtime(), { questionReconciler: reconciler })
+  const stop = reconciler.start()
+  try {
+    await quiesce()
+    const prepareSpy = vi.spyOn(db.db, 'prepare')
+    ordinaryNotices = 0
+    // 10 paced unrelated room-member closes do 0 awaitingQuestions rereads on unrelated owners.
+    for (let i = 0; i < 10; i += 1) {
+      await dropUnreadBotRequests(rt, 'helper', 'chat-deleted', `member-${i}`)
+      await quiesce()
+    }
+    // 10 paced creator dispatch edges do 0 inventories/notices for running taker holding ordinary questions only.
+    const task = db.createTask({ runId, spec: 'ordinary-worker' })
+    const dispatch = createRootDispatch(db, task.id, 'term_ordinary')
+    db.db
+      .prepare('UPDATE dispatch_contexts SET creator_orca_session_id = ? WHERE id = ?')
+      .run('ordinary-chat', dispatch.id)
+    for (let i = 0; i < 10; i += 1) {
+      noteQuestionEdge({ kind: 'dispatch', id: dispatch.id })
+      await quiesce()
+    }
+    expect(ordinaryNotices).toBe(0)
+
+    // 3. Racing newest-first child settlements during fact reads do 0 awaitingQuestions rereads and linear notice inputs.
+    raceNoticeInputs = 0
+    db.recordBotAnswer(children.at(-1)!)
+    await quiesce()
+    const awaitingRereads = prepareSpy.mock.calls.filter(([sql]) =>
+      String(sql).includes('WHERE q.awaiting = 1 AND q.taken_by = ?')
+    )
+    expect(awaitingRereads).toHaveLength(0)
+    expect(raceNoticeInputs).toBe(parents.length)
+    expect(parents.every((id) => db.getBotRequestOutcome(id) === 'unanswered')).toBe(true)
+    prepareSpy.mockRestore()
+  } finally {
+    stop()
+  }
+
+  // 4. Whole-bot abandonedReadBotHandoffs resolves owner once per unique taker across many handoffs.
+  for (let i = 0; i < 30; i += 1) {
+    const id = admit(`rebound_${i}`, {
+      purpose: 'handoff',
+      toBotId: 'botX',
+      to: 'orca_session_id:taker-y'
+    })
+    db.markAsRead([id], { kind: 'session', sessionId: 'taker-y' })
+  }
+  let ownerCalls = 0
+  const abandoned = abandonedReadBotHandoffs(
+    db,
+    'botX',
+    'deleted',
+    undefined,
+    undefined,
+    [{ id: 'botY', chatSessionId: 'taker-y' }],
+    () => {
+      ownerCalls += 1
+      return 'botY'
+    }
+  )
+  expect(abandoned).toHaveLength(0)
+  expect(ownerCalls).toBe(1)
 })

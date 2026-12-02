@@ -3,11 +3,13 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
 import { OrchestrationDb } from '../orchestration-db'
+import { abandonedReadBotHandoffs, outgoingLocalBotRequestHold } from './bot-request-open-holds'
 import { QuestionReconciler } from '../../mailbox/questions/question-reconciler'
 import { agentQuestionNotices } from '../../../rpc/methods/orchestration/messaging/agent-question-notices'
 import { dropUnreadBotRequests } from '../../../rpc/methods/orchestration/messaging/bot-request-outcome'
 import { retireChatRuns } from '../runs/retired-coordinator-runs'
 import { createRootDispatch } from '../root-dispatch-test-fixture'
+import { noteQuestionEdge } from '../messages/question-edges'
 import { testOrcaSessionId } from '../../../../../shared/agent-session/identity/orca-session-address-test-fixture'
 import type { BotRequestRecord } from '../../../../bots/bot-request-view'
 
@@ -484,4 +486,177 @@ it('tracks cross-bot Run rebinding by actual taker so deleting X preserves Y liv
   // Deleting Y's chat (or whole bot Y with extraTakerSessions) DOES drop it.
   await dropUnreadBotRequests(liveRuntime, 'botY', 'chat-deleted', sessionY)
   expect(db.getBotRequestOutcome(handoff)).toBe('dropped')
+})
+
+it('does not strand a held parent when its child settles during the initial notices await', async () => {
+  const q1 = admit('held parent', { to: 'orca_session_id:chat' })
+  db.markAsRead([q1], { kind: 'session', sessionId: 'chat' })
+  const child = admit('child', {
+    fromBotId: 'helper',
+    toBotId: 'child',
+    from: 'orca_session_id:chat',
+    to: 'orca_session_id:child-chat',
+    openFromSession: 'chat',
+    answersRequest: q1
+  })
+  const q2 = admit('newer unheld parent', { to: 'orca_session_id:chat' })
+  db.markAsRead([q2], { kind: 'session', sessionId: 'chat' })
+
+  let releasedChild = false
+  const reconciler = new QuestionReconciler(db, {
+    reads: {
+      liveSession: (root) => root,
+      chatRunning: async () => false,
+      chatReceiving: () => null,
+      chatHandingOver: () => false,
+      terminal: () => null,
+      terminalHandingOver: () => false
+    },
+    notices: async (taker, ids) => {
+      const writer = await agentQuestionNotices(runtime(), taker, ids)
+      if (!releasedChild && ids.includes(q2)) {
+        releasedChild = true
+        db.recordBotAnswer(child)
+      }
+      return writer
+    },
+    sessionParty: (sessionId) => `session:${sessionId}`,
+    terminalParty: () => null
+  })
+  const quiesce = async () => {
+    for (let i = 0; i < 6; i++) {
+      await new Promise((resolve) => setImmediate(resolve))
+      await reconciler.settled()
+    }
+  }
+  const stop = reconciler.start()
+  try {
+    await quiesce()
+    expect(db.getBotRequestOutcome(q2)).toBe('unanswered')
+    expect(db.getBotRequestOutcome(q1)).toBe('unanswered')
+  } finally {
+    stop()
+  }
+})
+
+it('holds parent handoffs for running grandchild helpers, /clear successor workers, and workers admitted during notices await', async () => {
+  const rootA = testOrcaSessionId('00000000-0000-4000-8000-00000000d101')
+  const liveA = testOrcaSessionId('00000000-0000-4000-8000-00000000d102')
+  const workerD = testOrcaSessionId('00000000-0000-4000-8000-00000000d201')
+  const workerE = testOrcaSessionId('00000000-0000-4000-8000-00000000d301')
+  const handoff = admit('handoff to A', {
+    purpose: 'handoff',
+    fromBotId: 'asker',
+    toBotId: 'botA',
+    from: `run:${runId}`,
+    to: `orca_session_id:${liveA}`,
+    openFromSession: 'upstream'
+  })
+  // Stamp taken_by as lineage root (as stampQuestionTakes does after /clear).
+  db.markAsRead([handoff], { kind: 'session', sessionId: rootA })
+
+  let eRunning = true
+  let admittedWorker = false
+  let dispatchEId = ''
+  const reconciler = new QuestionReconciler(db, {
+    reads: {
+      liveSession: (root) => (root === rootA ? liveA : root),
+      chatRunning: async (id) => id === workerE && eRunning,
+      chatReceiving: () => null,
+      chatHandingOver: () => false,
+      terminal: () => null,
+      terminalHandingOver: () => false
+    },
+    notices: async (taker, ids) => {
+      const writer = await agentQuestionNotices(runtime(), taker, ids)
+      if (!admittedWorker) {
+        admittedWorker = true
+        // Admitted during notices await on the /clear successor liveA, with stopped D delegating to running grandchild E.
+        const taskD = db.createTask({ runId, spec: 'worker D' })
+        const dispatchD = createRootDispatch(db, taskD.id, `orca_session_id:${workerD}`)
+        db.db
+          .prepare(
+            'UPDATE dispatch_contexts SET creator_orca_session_id = ?, assignee_orca_session_id = ? WHERE id = ?'
+          )
+          .run(liveA, workerD, dispatchD.id)
+        const taskE = db.createTask({ runId, spec: 'worker E' })
+        const dispatchE = createRootDispatch(db, taskE.id, `orca_session_id:${workerE}`)
+        db.db
+          .prepare(
+            'UPDATE dispatch_contexts SET creator_dispatch_id = ?, assignee_orca_session_id = ? WHERE id = ?'
+          )
+          .run(dispatchD.id, workerE, dispatchE.id)
+        dispatchEId = dispatchE.id
+        noteQuestionEdge({ kind: 'dispatch', id: dispatchD.id })
+        noteQuestionEdge({ kind: 'dispatch', id: dispatchE.id })
+      }
+      return writer
+    },
+    sessionParty: (sessionId) => `session:${sessionId === liveA ? rootA : sessionId}`,
+    terminalParty: () => null
+  })
+  const quiesce = async () => {
+    for (let i = 0; i < 6; i++) {
+      await new Promise((resolve) => setImmediate(resolve))
+      await reconciler.settled()
+    }
+  }
+  const stop = reconciler.start()
+  try {
+    await quiesce()
+    // Held while grandchild E runs (despite A and D being stopped, A being /clear successor, and D admitted mid-notices).
+    expect(db.getBotRequestOutcome(handoff)).toBeNull()
+    // Once grandchild E stops, parent handoff settles cleanly.
+    eRunning = false
+    reconciler.chatObserved(workerE, false)
+    noteQuestionEdge({ kind: 'dispatch', id: dispatchEId })
+    await quiesce()
+    expect(db.getBotRequestOutcome(handoff)).toBe('unanswered')
+  } finally {
+    stop()
+  }
+})
+
+it('matches unread child replies on /clear successor mailboxes and preserves canonicalized home-bot rebound handoffs', () => {
+  const root = testOrcaSessionId('00000000-0000-4000-8000-00000000e101')
+  const live = testOrcaSessionId('00000000-0000-4000-8000-00000000e102')
+  const parent = admit('parent on root', { to: `orca_session_id:${root}` })
+  const child = admit('child from live successor', {
+    fromBotId: 'helper',
+    toBotId: 'child',
+    from: `orca_session_id:${live}`,
+    to: 'orca_session_id:child-chat',
+    openFromSession: root,
+    answersRequest: parent
+  })
+  db.recordBotAnswer(child)
+  db.insertMessage({
+    from: 'orca_session_id:child-chat',
+    to: `orca_session_id:${live}`,
+    subject: 'Re: child from live successor',
+    body: 'done',
+    threadId: child,
+    payload: JSON.stringify({ requestId: child, botAnswer: { answers: 'your question' } })
+  })
+  const parentSeq = db.getMessageById(parent)!.sequence
+  const hold = outgoingLocalBotRequestHold(db, root, parentSeq, parentSeq, [
+    `orca_session_id:${live}`
+  ])
+  expect(hold.unreadHeld).toBe(true)
+  expect(hold.holdSeq).toBeGreaterThan(parentSeq)
+
+  // Rebound handoff taken by live session is protected when whole-bot delete falls back to homeBotBySession.
+  const handoff = admit('rebound', { purpose: 'handoff', toBotId: 'botX', to: `run:${runId}` })
+  db.markAsRead([handoff], { kind: 'session', sessionId: live })
+  expect(
+    abandonedReadBotHandoffs(
+      db,
+      'botX',
+      'deleted',
+      undefined,
+      undefined,
+      [{ id: 'botY', chatSessionId: live }],
+      () => null
+    )
+  ).toHaveLength(0)
 })

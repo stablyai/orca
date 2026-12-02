@@ -6,6 +6,15 @@ import type { OrchestrationDb } from '../../db/orchestration-db'
 import { outgoingLocalBotRequestHold } from '../../db/bot-requests/bot-request-open-holds'
 import { selectOrchestrationPointerBatch } from '../terminal-pointer/mailbox-pointer-eligibility'
 import { runLifecycleWriteTransaction } from '../../db/lifecycle-write-transaction-runner'
+import {
+  readAgentSessionRecordStore,
+  resolveLineageRunningSession
+} from '../../addressing/session-lineage/structured-session-lineage'
+
+function defaultLiveSession(root: string): string {
+  const running = resolveLineageRunningSession(readAgentSessionRecordStore(), root)
+  return running.kind === 'here' ? running.sessionId : root
+}
 
 /** What a decision reads about a party (a taker key, or a linked worker's), read fresh by the caller. */
 export type QuestionPartyFacts = {
@@ -87,22 +96,66 @@ function linkedWorking(db: OrchestrationDb, facts: QuestionPartyFacts, messageId
   })
 }
 
-/** Open Dispatches created by a chat session (bounded to newest 50, matching settleBotRequests). */
-export function activeSessionDispatches(db: OrchestrationDb, taker: string): string[] {
+/** Open Dispatches created by a chat session (root or live `/clear` successor) and their active
+ *  helper subtrees, bounded to newest 50 direct dispatches per session to match settleBotRequests. */
+export function activeSessionDispatches(
+  db: OrchestrationDb,
+  taker: string,
+  liveSession: (root: string) => string = defaultLiveSession
+): string[] {
   if (!taker.startsWith('session:')) {
     return []
   }
-  return db.db
-    .prepare(
-      `SELECT id FROM (
+  const root = taker.slice('session:'.length)
+  const live = liveSession(root)
+  const sessionIds = live !== root ? [root, live] : [root]
+  const stmt = db.db.prepare(
+    `WITH RECURSIVE owned(id) AS (
+       SELECT id FROM (
          SELECT id, status FROM dispatch_contexts INDEXED BY idx_dispatch_creator_orca_session_id
           WHERE creator_orca_session_id = ?
           ORDER BY rowid DESC
           LIMIT 50
-       ) WHERE status IN ('pending', 'dispatched')`
-    )
-    .all(taker.slice('session:'.length))
-    .flatMap(({ id }) => (typeof id === 'string' ? [id] : []))
+       ) WHERE status IN ('pending', 'dispatched')
+       UNION
+       SELECT d.id FROM dispatch_contexts d
+        JOIN owned o ON d.creator_dispatch_id = o.id
+       WHERE d.status IN ('pending', 'dispatched')
+     )
+     SELECT id FROM owned`
+  )
+  const seen = new Set<string>()
+  const out: string[] = []
+  for (const sessionId of sessionIds) {
+    for (const { id } of stmt.all(sessionId)) {
+      if (typeof id === 'string' && !seen.has(id)) {
+        seen.add(id)
+        out.push(id)
+      }
+    }
+  }
+  return out
+}
+
+/** The root chat session that created `dispatchId` or its ancestor dispatch chain, if any. */
+export function rootCreatorSessionOfDispatch(
+  db: OrchestrationDb,
+  dispatchId: string
+): string | null {
+  const seen = new Set<string>()
+  let cur: string | null = dispatchId
+  while (cur && !seen.has(cur)) {
+    seen.add(cur)
+    const row = db.getDispatchContextById(cur)
+    if (!row) {
+      return null
+    }
+    if (!row.creator_dispatch_id) {
+      return row.creator_orca_session_id ?? null
+    }
+    cur = row.creator_dispatch_id
+  }
+  return null
 }
 
 function sessionDispatchWorking(

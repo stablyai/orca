@@ -2,7 +2,11 @@
 // its last event), a terminal agent's hook phase now, and the mailboxes a delivery pass would hand
 // it mail from. A fact that can't be read counts as "not running, no wake", which tells early.
 import type { OrchestrationDb } from '../../db/orchestration-db'
-import type { QuestionPartyFacts } from './question-reconcile'
+import {
+  activeSessionDispatches,
+  linkedDispatches,
+  type QuestionPartyFacts
+} from './question-reconcile'
 import { mailTakerKey, sessionMailTaker } from '../../db/messages/mail-taker'
 import {
   readAgentSessionRecordStore,
@@ -106,6 +110,51 @@ export function dispatchParty(db: OrchestrationDb, dispatchId: string): string |
     return mailTakerKey(sessionMailTaker(dispatch.assignee_orca_session_id))
   }
   return dispatch?.assignee_handle ? `terminal:${dispatch.assignee_handle}` : null
+}
+
+/** Collects session/linked dispatches, their parties, and fresh facts for one reconciler decision. */
+export async function readDecisionFacts(
+  db: OrchestrationDb,
+  reads: QuestionPartyReads,
+  taker: string,
+  questions: readonly string[],
+  hasHandoff: boolean
+): Promise<{
+  sessionDispatches: string[]
+  dispatches: string[]
+  parties: string[]
+  facts: QuestionPartyFacts
+}> {
+  const sessionDispatches = hasHandoff ? activeSessionDispatches(db, taker, reads.liveSession) : []
+  const dispatches = [
+    ...new Set([...questions.flatMap((id) => linkedDispatches(db, id)), ...sessionDispatches])
+  ]
+  const parties = [taker, ...dispatches.flatMap((id) => dispatchParty(db, id) ?? [])]
+  const facts = await readQuestionPartyFacts(db, reads, parties)
+  return { sessionDispatches, dispatches, parties, facts }
+}
+
+/** Whether any party, mailbox, or dispatch dependency changed while decision facts were read. */
+export function decisionReadChanged(
+  changes: ReadonlySet<string>,
+  prefix: 'party' | 'running',
+  taker: string,
+  parties: readonly string[],
+  facts: QuestionPartyFacts,
+  dispatches: readonly string[],
+  hasHandoff: boolean
+): boolean {
+  if (parties.some((party) => changes.has(`${prefix}:${party}`))) {
+    return true
+  }
+  if (prefix !== 'party') {
+    return false
+  }
+  return (
+    (hasHandoff && changes.has(`creator-dispatch:${taker}`)) ||
+    dispatches.some((id) => changes.has(`dispatch:${id}`)) ||
+    parties.some((party) => facts.mailboxes(party).some((m) => changes.has(`mailbox:${m}`)))
+  )
 }
 
 /** The chat running a lineage root's conversation now; the root itself when that can't be read. */

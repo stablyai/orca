@@ -85,20 +85,38 @@ export function getBotRequestOutcome(
   return row?.outcome ?? null
 }
 
-/** Requests to a bot that no one has read yet and that have no outcome, with their mail. */
+/** Requests to a bot that no one has read yet and that have no outcome, with their mail.
+ *  When `toHandles` is given, seeks `idx_inbox` directly instead of scanning `bot_requests`. */
 export function listUnreadBotRequests(
   this: OrchestrationDb,
-  toBotId: string
+  toBotId: string,
+  toHandles?: readonly string[]
 ): { request: BotRequestRow; message: MessageRow }[] {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the join selects bot_requests columns, as BotRequestRow names them, and the message id.
-  const rows = this.db
-    .prepare(
-      `SELECT r.* FROM bot_requests r
-       JOIN messages m ON m.id = r.message_id
-       LEFT JOIN bot_request_outcomes o ON o.message_id = r.message_id
-       WHERE r.to_bot_id = ? AND m.read = 0 AND o.message_id IS NULL`
-    )
-    .all(toBotId) as BotRequestRow[]
+  if (toHandles && toHandles.length === 0) {
+    return []
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: selects bot_requests columns matching BotRequestRow.
+  const rows = toHandles
+    ? (this.db
+        .prepare(
+          `SELECT r.*
+             FROM messages m INDEXED BY idx_inbox
+             JOIN bot_requests r ON r.message_id = m.id
+             LEFT JOIN bot_request_outcomes o ON o.message_id = r.message_id
+            WHERE m.to_handle IN (${toHandles.map(() => '?').join(',')})
+              AND m.read = 0
+              AND r.to_bot_id = ?
+              AND o.message_id IS NULL`
+        )
+        .all(...toHandles, toBotId) as BotRequestRow[])
+    : (this.db
+        .prepare(
+          `SELECT r.* FROM bot_requests r
+           JOIN messages m ON m.id = r.message_id
+           LEFT JOIN bot_request_outcomes o ON o.message_id = r.message_id
+           WHERE r.to_bot_id = ? AND m.read = 0 AND o.message_id IS NULL`
+        )
+        .all(toBotId) as BotRequestRow[])
   return rows.flatMap((request) => {
     const message = this.getMessageById(request.message_id)
     return message ? [{ request, message }] : []

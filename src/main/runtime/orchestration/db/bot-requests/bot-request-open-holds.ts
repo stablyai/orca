@@ -77,11 +77,14 @@ export function outgoingLocalBotRequestHold(
     return { holdSeq: openSeq, openSeq, unreadHeld: false }
   }
   const root = createChatOrcaSessionIdResolver()(sessionId)
-  const senderHandles = sessionMailboxHandles(db, sessionId, root)
-  const targetMailboxes = unreadMailboxes ?? senderHandles
+  const baseHandles = sessionMailboxHandles(db, sessionId, root)
+  const targetMailboxes = unreadMailboxes ?? baseHandles
   if (targetMailboxes.length === 0) {
     return { holdSeq: openSeq, openSeq, unreadHeld: false }
   }
+  const senderHandles = unreadMailboxes
+    ? [...new Set([...baseHandles, ...unreadMailboxes])]
+    : baseHandles
   const placeholders = senderHandles.map(() => '?').join(',')
   const floor = openSeq !== null ? Math.max(minAfterSequence, openSeq) : minAfterSequence
   // Each unread status resolves the answered request by PK (payload requestId, else thread_id).
@@ -174,31 +177,35 @@ export function unheldBotRequestMessages(
   return holdSeq === null ? openMessages : openMessages.filter((m) => m.sequence >= holdSeq)
 }
 
-/** Matches destinations belonging to `onlyTo` (its current/root session address or currently/just-retired Runs). */
-export function buildDropTargetMatcher(
+/** Exact mailbox handles belonging to `onlyTo` (its current/root session and bound/retired Runs),
+ *  or undefined when dropping requests for the whole bot. */
+export function dropTargetHandles(
   db: OrchestrationDb,
   onlyTo: string | undefined,
   retiredRunHandles: readonly string[] = []
-): (toHandle: string) => boolean {
+): string[] | undefined {
   if (!onlyTo) {
-    return () => true
+    return undefined
   }
   const root = createChatOrcaSessionIdResolver()(onlyTo)
   const sessionIds = [...new Set([onlyTo, root])]
-  const runHandles = new Set(retiredRunHandles)
+  const handles = new Set<string>(retiredRunHandles)
   for (const sessionId of sessionIds) {
+    handles.add(sessionId)
+    if (!sessionId.startsWith('orca_session_id:')) {
+      handles.add(`orca_session_id:${sessionId}`)
+    }
     if (isOrcaSessionId(sessionId)) {
       for (const run of db.runsBoundToCoordinator({
         orcaSessionId: sessionId,
         paneKey: null,
         terminalHandle: null
       })) {
-        runHandles.add(`run:${run.id}`)
+        handles.add(`run:${run.id}`)
       }
     }
   }
-  return (toHandle) =>
-    sessionIds.some((sessionId) => toHandle.endsWith(sessionId)) || runHandles.has(toHandle)
+  return [...handles]
 }
 
 /** Drops outgoing open-hold markers owned by a deleted or replaced chat session. */
@@ -271,16 +278,26 @@ export function abandonedReadBotHandoffs(
   const extraTakers = extraTakerSessions?.map((s) => mailTakerKey(sessionMailTaker(s)))
   const homeBotBySession = new Map<string, string>()
   if (!onlyTo) {
+    const resolveRoot = createChatOrcaSessionIdResolver()
     for (const bot of liveBots) {
       if (bot.chatSessionId) {
         homeBotBySession.set(bot.chatSessionId, bot.id)
+        const root = resolveRoot(bot.chatSessionId)
+        if (root !== bot.chatSessionId && !homeBotBySession.has(root)) {
+          homeBotBySession.set(root, bot.id)
+        }
       }
     }
   }
+  const resolvedOwnerBySession = new Map<string, string | null>()
   return db.listOpenReadBotHandoffs(botId, takenBy, extraTakers).flatMap((row) => {
     if (!onlyTo && row.takenBy?.startsWith('session:')) {
       const sessionId = row.takenBy.slice('session:'.length)
-      const ownerId = ownerBotOfSession(sessionId) ?? homeBotBySession.get(sessionId) ?? null
+      let ownerId = resolvedOwnerBySession.get(sessionId)
+      if (ownerId === undefined) {
+        ownerId = ownerBotOfSession(sessionId) ?? homeBotBySession.get(sessionId) ?? null
+        resolvedOwnerBySession.set(sessionId, ownerId)
+      }
       if (ownerId && ownerId !== botId) {
         return []
       }

@@ -11,7 +11,7 @@ import {
   botRequestSenderName
 } from '../../../../../bots/bot-request-view'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
-import { botOfSession } from '../../../../../bots/bot-session-tabs'
+import { botOfSession, createSessionBotIdLookup } from '../../../../../bots/bot-session-tabs'
 import { runtimeBotGroups } from '../../../../../bots/bot-group-runtime'
 import { awaitsAnswer } from '../../../../../bots/bot-request-policy'
 import { readBotTurn } from './bot-recipient'
@@ -35,8 +35,8 @@ import { redactFailure } from '../../../../orchestration/workers/turn-stops/work
 import { failureNamingHostCap } from './turn-host-cap-refusal'
 import {
   abandonedReadBotHandoffs,
-  buildDropTargetMatcher,
   clearOpenBotRequestsOnDrop,
+  dropTargetHandles,
   unheldBotRequestMessages
 } from '../../../../orchestration/db/bot-requests/bot-request-open-holds'
 
@@ -307,51 +307,50 @@ export async function dropUnreadBotRequests(
 ): Promise<void> {
   try {
     const db = runtime.getOrchestrationDb()
-    const matchesTarget = buildDropTargetMatcher(db, onlyTo, retiredRunHandles)
-    const unread = db
-      .listUnreadBotRequests(botId)
-      .filter(({ message }) => matchesTarget(message.to_handle))
+    const unread = db.listUnreadBotRequests(botId, dropTargetHandles(db, onlyTo, retiredRunHandles))
+    const dropped: MessageRow[] = []
+    const dropTake: MailTaker = { kind: 'dropped', why }
     // A question is dropped as a take: the reconciler tells its asker, and retries an asker it
     // can't verify yet. One being handed to the chat now is taken unread; a handover that still
     // reaches the chat reads it, and a later answer still lands.
     for (const { request, message } of unread) {
-      if (request.purpose === 'question') {
+      if (request.purpose !== 'question') {
+        dropped.push(message)
+      } else {
         runLifecycleWriteTransaction(db.db, 'drop_bot_question', () => {
-          const dropped: MailTaker = { kind: 'dropped', why }
-          if (db.getStructuredMailSendsForMessages([message.id]).length === 0) {
-            db.markAsRead([message.id], dropped)
-          } else {
-            stampQuestionTakes(db, [message.id], dropped)
-          }
+          const inFlight = db.getStructuredMailSendsForMessages([message.id]).length > 0
+          return inFlight
+            ? stampQuestionTakes(db, [message.id], dropTake)
+            : db.markAsRead([message.id], dropTake)
         })
       }
     }
-    const dropped = unread.flatMap(({ request, message }) =>
-      request.purpose !== 'question' ? [message] : []
-    )
     // A deleted or replaced chat can never wake up to answer read handoffs it held on children.
+    const liveBots = onlyTo || why === 'paused' ? [] : runtime.bots.list()
     const abandoned = abandonedReadBotHandoffs(
       db,
       botId,
       why,
       onlyTo,
       extraTakerSessions,
-      runtime.bots.list(),
-      (id) => botOfSession(runtime.bots, id)?.id ?? null
+      liveBots,
+      createSessionBotIdLookup(liveBots)
     )
     await ensureSenderRecords(runtime, [...dropped, ...abandoned])
-    for (const message of dropped) {
-      // Read in the same write as its outcome and notice, so the drop is never half done.
-      tellSender(runtime, db, message, 'dropped', why, undefined, () =>
-        db.markAsRead([message.id], { kind: 'dropped', why })
-      )
-    }
-    abandoned.forEach((message) => tellSender(runtime, db, message, 'dropped', why))
+    // Read in the same write as its outcome and notice, so the drop is never half done.
+    dropped.forEach((m) =>
+      tellSender(runtime, db, m, 'dropped', why, undefined, () => db.markAsRead([m.id], dropTake))
+    )
+    abandoned.forEach((m) => tellSender(runtime, db, m, 'dropped', why))
     clearOpenBotRequestsOnDrop(db, botId, why, onlyTo)
   } catch (error) {
     // The change itself stands; only the senders go untold.
     console.warn('[bots] could not tell senders of dropped bot requests', error)
   }
   // A paused or deleted bot's chat no longer takes mail: a question it read waits on nothing now.
-  runtime.questionReconciler?.decideAll()
+  if (onlyTo) {
+    runtime.questionReconciler?.requestForSession(onlyTo)
+  } else {
+    runtime.questionReconciler?.decideAll()
+  }
 }

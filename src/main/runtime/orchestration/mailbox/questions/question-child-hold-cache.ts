@@ -13,12 +13,21 @@ export type ChildHoldEntry = {
 export class QuestionChildHoldCache {
   private readonly heldByTaker = new Map<string, ChildHoldEntry>()
   private readonly pendingUnheld = new Map<string, AwaitingQuestionEntry[]>()
+  private readonly generations = new Map<string, number>()
 
   constructor(private readonly db: OrchestrationDb) {}
 
   delete(taker: string): void {
     this.heldByTaker.delete(taker)
     this.pendingUnheld.delete(taker)
+    this.generations.set(taker, (this.generations.get(taker) ?? 0) + 1)
+  }
+
+  /** Drops all cached state and generation bookkeeping once `taker` has no awaiting questions. */
+  clear(taker: string): void {
+    this.heldByTaker.delete(taker)
+    this.pendingUnheld.delete(taker)
+    this.generations.delete(taker)
   }
 
   /** True when `party` is all-held on open children, so a stopped observation cannot release it. */
@@ -29,11 +38,12 @@ export class QuestionChildHoldCache {
   /** Loads the slice to decide for `taker`: either newly released entries, or a fresh DB read. */
   loadSlice(
     taker: string
-  ): { unheld: AwaitingQuestionEntry[]; cache: ChildHoldEntry | null } | null {
+  ): { unheld: AwaitingQuestionEntry[]; cache: ChildHoldEntry | null; generation: number } | null {
+    const generation = this.generations.get(taker) ?? 0
     const queued = this.pendingUnheld.get(taker)
     if (queued !== undefined) {
       this.pendingUnheld.delete(taker)
-      return { unheld: queued, cache: this.heldByTaker.get(taker) ?? null }
+      return { unheld: queued, cache: this.heldByTaker.get(taker) ?? null, generation }
     }
     const entries = awaitingQuestions(this.db, taker)
     if (entries.length === 0) {
@@ -44,7 +54,7 @@ export class QuestionChildHoldCache {
       : null
     if (openSeq === null) {
       this.heldByTaker.delete(taker)
-      return { unheld: entries, cache: null }
+      return { unheld: entries, cache: null, generation }
     }
     const held: AwaitingQuestionEntry[] = []
     const unheld: AwaitingQuestionEntry[] = []
@@ -63,7 +73,7 @@ export class QuestionChildHoldCache {
     } else {
       this.heldByTaker.delete(taker)
     }
-    return { unheld, cache }
+    return { unheld, cache, generation }
   }
 
   /** Advances the hold frontier when a child settles; returns whether `taker` needs a decision. */
@@ -112,26 +122,53 @@ export class QuestionChildHoldCache {
   /** Snapshots live cache + pending unheld before `forget` clears maps, avoiding quadratic copies. */
   takeLive(
     taker: string,
-    remaining: readonly AwaitingQuestionEntry[]
-  ): { cache: ChildHoldEntry | null; nextPending: AwaitingQuestionEntry[] } {
+    remaining: readonly AwaitingQuestionEntry[],
+    generation: number
+  ): {
+    cache: ChildHoldEntry | null
+    nextPending: AwaitingQuestionEntry[]
+    preservePending: boolean
+  } {
+    if ((this.generations.get(taker) ?? 0) !== generation) {
+      return {
+        cache: null,
+        nextPending: remaining.length > 0 ? [...remaining] : [],
+        preservePending: false
+      }
+    }
     const queuedMore = this.pendingUnheld.get(taker)
     const cache = this.heldByTaker.get(taker) ?? null
     if (!queuedMore) {
-      return { cache, nextPending: remaining.length > 0 ? [...remaining] : [] }
+      return {
+        cache,
+        nextPending: remaining.length > 0 ? [...remaining] : [],
+        preservePending: cache !== null
+      }
     }
     if (remaining.length === 0) {
-      return { cache, nextPending: queuedMore }
+      return { cache, nextPending: queuedMore, preservePending: true }
     }
     for (const item of remaining) {
       queuedMore.push(item)
     }
-    return { cache, nextPending: queuedMore }
+    return { cache, nextPending: queuedMore, preservePending: true }
   }
 
-  restore(taker: string, cache: ChildHoldEntry, nextPending: AwaitingQuestionEntry[]): void {
-    this.heldByTaker.set(taker, { ...cache, allHeld: nextPending.length === 0 })
-    if (nextPending.length > 0) {
+  restore(
+    taker: string,
+    cache: ChildHoldEntry | null,
+    nextPending: AwaitingQuestionEntry[],
+    preservePending: boolean
+  ): void {
+    if (cache) {
+      this.heldByTaker.set(taker, { ...cache, allHeld: nextPending.length === 0 })
+    } else {
+      this.heldByTaker.delete(taker)
+    }
+    if (preservePending && nextPending.length > 0) {
       this.pendingUnheld.set(taker, nextPending)
+    } else {
+      this.pendingUnheld.delete(taker)
     }
   }
 }
