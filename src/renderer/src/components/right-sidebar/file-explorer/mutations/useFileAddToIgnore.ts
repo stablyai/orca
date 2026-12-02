@@ -6,6 +6,7 @@ import { runtimePathExists } from '@/runtime/files/metadata/runtime-file-metadat
 import { readRuntimeFileContent } from '@/runtime/files/reads/runtime-file-read-client'
 import { writeRuntimeFile } from '@/runtime/files/mutations/runtime-file-mutation-client'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
+import { getDiskBaselineSignature } from '../../../../../../shared/file-write/disk-baseline-signature'
 import { refreshWorktreeCopyStatus } from '../../source-control/branches/workspace-branch-switch-status'
 import { captureFileExplorerOperationGuard } from '../navigation/file-explorer-operation-owner'
 import type { TreeNode } from '../tree/file-explorer-types'
@@ -57,7 +58,21 @@ export function useFileAddToIgnore({
             return
           }
           assertCurrent()
-          await writeRuntimeFile(context, ignoreFilePath, content)
+          // Why: an edit or another add that lands after the read must not be overwritten.
+          const result = await writeRuntimeFile(context, ignoreFilePath, content, undefined, {
+            expectedSignature: getDiskBaselineSignature(current),
+            allowMissing: !exists
+          })
+          if (!result.ok) {
+            toast.error(
+              translate(
+                'fileExplorer.addToIgnore.changedOnDisk',
+                '{{file}} changed while updating. Try again.',
+                { file: entry.fileName }
+              )
+            )
+            return
+          }
           if (!exists) {
             await refreshDir(worktreePath)
           }

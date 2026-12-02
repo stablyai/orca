@@ -25843,6 +25843,7 @@
     },
     "addToIgnore": {
       "alreadyPresent": "Already in {{file}}",
+      "changedOnDisk": "{{file}} changed while updating. Try again.",
       "failed": "Could not update {{file}}",
       "label": "Add to ignore",
       "willCreate": "Will be created at the repo root"

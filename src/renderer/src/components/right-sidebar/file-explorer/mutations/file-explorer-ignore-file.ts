@@ -10,9 +10,14 @@ export type IgnoreFileEntry = {
   refreshGitStatus?: true
 }
 
-/** Worktree-relative, forward slashes, folders end with `/`. */
+/** Worktree-relative, forward slashes, folders end with `/`; glob characters match literally. */
 export function gitStyleIgnorePattern(node: IgnorePatternNode): string {
-  const relativePath = node.relativePath.replace(/\\/g, '/').replace(/\/+$/, '')
+  const relativePath = node.relativePath
+    .replace(/\\/g, '/')
+    .replace(/\/+$/, '')
+    // Why: `src/[id]` would otherwise be a character class, and a leading `#`/`!` a comment or negation.
+    .replace(/[*?[]/g, '\\$&')
+    .replace(/^[#!]/, '\\$&')
   return node.isDirectory ? `${relativePath}/` : relativePath
 }
 
@@ -27,7 +32,16 @@ export function appendIgnorePatterns(
   content: string,
   patterns: readonly string[]
 ): { content: string; added: string[] } {
-  const lines = new Set(content.split(/\r?\n/).map((line) => line.trim()))
+  // Why trimEnd: leading spaces are part of a pattern, trailing ones are not.
+  const lines = new Set<string>()
+  for (const line of content.split(/\r?\n/).map((rawLine) => rawLine.trimEnd())) {
+    // A later `!pattern` re-includes the path, so the earlier rule no longer counts as listed.
+    if (line.startsWith('!')) {
+      lines.delete(line.slice(1))
+    } else {
+      lines.add(line)
+    }
+  }
   const added: string[] = []
   for (const pattern of patterns) {
     // A bare folder name already ignores the folder, so `dist` covers `dist/`.

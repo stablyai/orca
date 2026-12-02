@@ -11,15 +11,34 @@ describe('ignore file patterns', () => {
     )
   })
 
+  it('escapes glob characters and a leading comment or negation marker', () => {
+    expect(gitStyleIgnorePattern({ relativePath: 'app/[id]', isDirectory: true })).toBe(
+      'app/\\[id]/'
+    )
+    expect(gitStyleIgnorePattern({ relativePath: 'what?*.txt', isDirectory: false })).toBe(
+      'what\\?\\*.txt'
+    )
+    expect(gitStyleIgnorePattern({ relativePath: '#notes', isDirectory: false })).toBe('\\#notes')
+    expect(gitStyleIgnorePattern({ relativePath: '!keep', isDirectory: true })).toBe('\\!keep/')
+  })
+
   it('appends only the missing patterns after a newline and reports already-listed ones', () => {
     expect(appendIgnorePatterns('node_modules\ndist', ['dist/', 'build/', 'build/'])).toEqual({
       content: 'node_modules\ndist\nbuild/\n',
       added: ['build/']
     })
     expect(appendIgnorePatterns('', ['out/'])).toEqual({ content: 'out/\n', added: ['out/'] })
-    expect(appendIgnorePatterns('  out/  \r\n', ['out/'])).toEqual({
-      content: '  out/  \r\n',
+    expect(appendIgnorePatterns('out/  \r\n', ['out/'])).toEqual({
+      content: 'out/  \r\n',
       added: []
     })
+  })
+
+  it('does not treat a pattern with leading spaces or a later negation as listed', () => {
+    expect(appendIgnorePatterns('  out/\n', ['out/']).added).toEqual(['out/'])
+    expect(appendIgnorePatterns('debug.log\n!debug.log\n', ['debug.log']).added).toEqual([
+      'debug.log'
+    ])
+    expect(appendIgnorePatterns('!debug.log\ndebug.log\n', ['debug.log']).added).toEqual([])
   })
 })
