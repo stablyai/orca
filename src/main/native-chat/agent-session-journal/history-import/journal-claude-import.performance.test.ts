@@ -51,4 +51,34 @@ describe('Claude history import perf contracts', () => {
     expect(adds(100)).toBe(400)
     expect(adds(1000)).toBe(4000)
   })
+
+  it.each([
+    [100, 12_000],
+    [1000, 120_000]
+  ])('walks %i logical compactions with linear parent work', (compactions, maxLookups) => {
+    // #54411 dropped the history behind a logical parent rather than traversing it.
+    const index = createClaudeBranchIndex()
+    const tools = { uses: [], results: [], source: null }
+    let offset = 0
+    let tip: string | null = null
+    for (let i = 0; i < compactions; i++) {
+      const prefix = `u${i}`
+      const kept = `k${i}`
+      const boundary = `b${i}`
+      const summary = `s${i}`
+      index.add([offset, 1, offset++], prefix, tip, null, TURN, tools)
+      index.add([offset, 1, offset++], kept, prefix, null, TURN, tools)
+      index.add([offset, 1, offset++], boundary, null, null, 0, tools, kept)
+      index.add([offset, 1, offset++], summary, boundary, null, TURN, tools)
+      tip = `tip${i}`
+      index.add([offset, 1, offset++], tip, summary, null, TURN, tools)
+      index.relink(summary, [kept])
+    }
+    const get = vi.spyOn(Map.prototype, 'get')
+    const selected = index.select()
+    const lookups = get.mock.calls.length
+    get.mockRestore()
+    expect(selected.length / 3).toBe(compactions * 5)
+    expect(lookups).toBeLessThanOrEqual(maxLookups)
+  })
 })

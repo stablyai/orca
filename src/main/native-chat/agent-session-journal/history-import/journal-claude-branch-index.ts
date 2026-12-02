@@ -25,6 +25,7 @@ export function createClaudeBranchIndex() {
   // Tool id to the row that called it, as row + 1; -1 when two messages claim it.
   let toolOwner = new Float64Array(1024)
   const moreResults = new Map<number, number[]>()
+  const logicalParents = new Map<number, number>()
   let rows = 0
   const relinks: Relink[] = []
   const id = (key: string | null): number => {
@@ -47,7 +48,8 @@ export function createClaudeBranchIndex() {
       parent: string | null,
       message: string | null,
       flags: number,
-      tools: ClaudeToolLinks
+      tools: ClaudeToolLinks,
+      logicalParent: string | null = null
     ) {
       const node = id(uuid)
       const messageId = id(message)
@@ -59,6 +61,9 @@ export function createClaudeBranchIndex() {
       )
       if (rest.length) {
         moreResults.set(rows, rest)
+      }
+      if (parent === null && logicalParent !== null) {
+        logicalParents.set(rows, id(logicalParent))
       }
       for (const use of tools.uses.map(id)) {
         const owner = toolOwner[use] - 1
@@ -82,7 +87,8 @@ export function createClaudeBranchIndex() {
         rowOf,
         relinks,
         toolOwner,
-        moreResults
+        moreResults,
+        logicalParents
       )
       const out = new Float64Array(selected.length * 3)
       selected.forEach((row, at) => out.set(data.subarray(row * STRIDE, row * STRIDE + 3), at * 3))
@@ -96,11 +102,14 @@ function selectBranch(
   rowOf: Float64Array,
   relinks: Relink[],
   toolOwner: Float64Array,
-  moreResults: Map<number, number[]>
+  moreResults: Map<number, number[]>,
+  logicalParents: ReadonlyMap<number, number>
 ): number[] {
   const rows = data.length / STRIDE
   const node = (row: number) => data[row * STRIDE + 3]
   const parentId = (row: number) => data[row * STRIDE + 4]
+  const historyParentId = (row: number, parent: number) =>
+    parent >= 0 ? parent : (logicalParents.get(row) ?? -1)
   const message = (row: number) => data[row * STRIDE + 5]
   const flags = (row: number) => data[row * STRIDE + 6]
   // rowOf holds row + 1; 0 means the id names no row.
@@ -116,8 +125,14 @@ function selectBranch(
       childrenOf.get(parentId(row))?.add(row)
     }
   }
+  const originalParents =
+    logicalParents.size > 0 && relinks.length > 0 ? new Map<number, number>() : undefined
   const setParent = (row: number, parent: number) => {
-    childrenOf.get(parentId(row))?.delete(row)
+    const previous = parentId(row)
+    if (originalParents && !originalParents.has(row)) {
+      originalParents.set(row, previous)
+    }
+    childrenOf.get(previous)?.delete(row)
     data[row * STRIDE + 4] = parent
     childrenOf.get(parent)?.add(row)
   }
@@ -157,7 +172,7 @@ function selectBranch(
     let row = start
     while (row >= 0 && reach[row] === -2 && !path.has(row) && !(flags(row) & TURN)) {
       path.add(row)
-      row = parentRow(row)
+      row = rowFor(historyParentId(row, parentId(row)))
     }
     const found = row < 0 || path.has(row) ? -1 : reach[row] === -2 ? row : reach[row]
     for (const visited of path) {
@@ -199,6 +214,20 @@ function selectBranch(
   for (let row = leaf >= 0 ? leaf : turn; row >= 0 && !onChain[row]; row = parentRow(row)) {
     chain.push(row)
     onChain[row] = 1
+  }
+  // Preserved messages can link back to this boundary in the relinked graph.
+  const root = chain.at(-1)
+  const ancestor = root !== undefined && parentId(root) < 0 ? (logicalParents.get(root) ?? -1) : -1
+  for (let next = ancestor; next >= 0;) {
+    const row = rowFor(next)
+    if (row < 0 || onChain[row] === 2) {
+      throw new Error('The saved Claude conversation has incomplete compaction history.')
+    }
+    if (!onChain[row]) {
+      chain.push(row)
+    }
+    onChain[row] = 2
+    next = historyParentId(row, originalParents?.get(row) ?? parentId(row))
   }
   chain.reverse()
 

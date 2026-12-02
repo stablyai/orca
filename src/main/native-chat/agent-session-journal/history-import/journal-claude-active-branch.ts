@@ -118,6 +118,7 @@ export async function readClaudeActiveBranch(
         })
       const results =
         type === 'user' && record.parentUuid ? toolIds('tool_result', 'tool_use_id') : []
+      const compactBoundary = type === 'system' && record.subtype === 'compact_boundary'
       const flags =
         (record.isSidechain === true || record.teamName ? OFF_BRANCH : 0) |
         (record.isSidechain === true ? SIDECHAIN : 0) |
@@ -137,14 +138,17 @@ export async function readClaudeActiveBranch(
           uses: type === 'assistant' ? toolIds('tool_use', 'id') : [],
           results,
           source: results.length ? extractString(record.sourceToolAssistantUUID) : null
-        }
+        },
+        compactBoundary && typeof record.logicalParentUuid === 'string'
+          ? record.logicalParentUuid
+          : null
       )
+      if (!compactBoundary) {
+        return
+      }
       const kept = asRecord(record.compactMetadata)
       const messages = asRecord(kept?.preservedMessages)
       const segment = asRecord(kept?.preservedSegment)
-      if (type !== 'system' || record.subtype !== 'compact_boundary') {
-        return
-      }
       if (typeof messages?.anchorUuid === 'string' && Array.isArray(messages.uuids)) {
         branch?.relink(messages.anchorUuid, messages.uuids.map(String))
       } else if (typeof segment?.anchorUuid === 'string') {
