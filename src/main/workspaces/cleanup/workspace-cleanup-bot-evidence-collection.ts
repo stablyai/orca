@@ -88,7 +88,7 @@ export function applyBotWorkspaceEvidence(args: {
   hostInput: WorkspaceCleanupEvaluationInput
   botCtx: BotCleanupPostGitContext
   isSharedFolderMember: boolean
-}): WorkspaceCleanupEvaluationInput {
+}): { input: WorkspaceCleanupEvaluationInput; hasDedicatedBotProvenance: boolean } {
   const { summary, repo, store, runtime, now, hostInput, botCtx, isSharedFolderMember } = args
   const botEvidence = evaluateBotWorkspaceEvidence({
     summary,
@@ -107,14 +107,17 @@ export function applyBotWorkspaceEvidence(args: {
       readWorkspaceCleanupPRVerifiedAt({ store, runtime, repo: targetRepo, branch, prNumber })
   })
   return {
-    ...hostInput,
-    reasons: botEvidence.qualifiesForBotWorkspace
-      ? [...new Set([...hostInput.reasons, 'bot-workspace' as const])]
-      : hostInput.reasons,
-    blockers:
-      botEvidence.blockers.length > 0
-        ? [...new Set([...hostInput.blockers, ...botEvidence.blockers])]
-        : hostInput.blockers
+    hasDedicatedBotProvenance: botEvidence.hasDedicatedBotProvenance,
+    input: {
+      ...hostInput,
+      reasons: botEvidence.qualifiesForBotWorkspace
+        ? [...new Set([...hostInput.reasons, 'bot-workspace' as const])]
+        : hostInput.reasons,
+      blockers:
+        botEvidence.blockers.length > 0
+          ? [...new Set([...hostInput.blockers, ...botEvidence.blockers])]
+          : hostInput.blockers
+    }
   }
 }
 

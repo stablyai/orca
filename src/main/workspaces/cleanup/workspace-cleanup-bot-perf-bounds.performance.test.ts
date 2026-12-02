@@ -757,6 +757,7 @@ describe('bot worktree cleanup SQLite and automation-index N/10N bounds', () => 
                   merge: { aheadOfDefault: 0, headInDefaultBranch: true }
                 }
               },
+              hasDedicatedBotProvenance: withAutomationProvenance,
               paneAgentStates: new Map(),
               removing: false,
               identity: summary.worktreeId,

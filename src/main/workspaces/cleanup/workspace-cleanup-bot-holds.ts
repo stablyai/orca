@@ -53,6 +53,7 @@ export type BotItemsCleanupHolds =
 export type BotWorkspaceEvaluationResult = {
   /** Blockers ALWAYS applied (including when a workspace is in a shared folder or under general rules). */
   blockers: WorkspaceCleanupBlocker[]
+  hasDedicatedBotProvenance: boolean
   /** True only when this workspace qualifies for the default-on `botWorkspaces` rule. */
   qualifiesForBotWorkspace: boolean
 }
@@ -292,6 +293,7 @@ export function evaluateBotWorkspaceEvidence(args: {
 
   return {
     blockers: [...new Set(blockers)],
+    hasDedicatedBotProvenance,
     qualifiesForBotWorkspace:
       hasDedicatedBotProvenance && isLosslessBotGitState(input, input.git.merge)
   }

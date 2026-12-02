@@ -26,6 +26,9 @@ import { BotItemsStore } from '../../bots/bot-items-store'
 import { partialRuntimeStore } from '../../runtime/construction/test-context/runtime-store-partial-fixture'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import { WorkspaceLifecycleQueue } from '../../runtime/workspaces/lifecycle/workspace-lifecycle-queue'
+import { workspaceLifecycleKey } from '../../runtime/workspaces/lifecycle/workspace-lifecycle-commands'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
 import * as repoWorktrees from '../catalog/repo-worktrees'
 import { removeWorkspacesForCleanup } from './workspace-cleanup-removal-step'
 import { collectWorkspaceCleanupWorkspaces } from './workspace-cleanup-run-evidence'
@@ -356,112 +359,145 @@ describe('dedicated bot worktree qualification and human-only fast path', () => 
     { change: 'item on a newly bound dispatch', outcome: 'kept' },
     { change: 'pending question', outcome: 'kept' },
     { change: 'pending question after switching rules', outcome: 'kept' },
+    { change: 'pending question with a general rule', outcome: 'kept' },
+    { change: 'pending question while deletion waits for sleep', outcome: 'kept' },
+    { change: 'cleanup stops while deletion waits for sleep', outcome: 'failed' },
     { change: 'no change', outcome: 'removed' }
-  ])(
-    'rechecks bot work before removal when the Git scan sees $change',
-    async ({ change, outcome }) => {
-      const { repo, worktreeId, worktreePath } = createRealGitRepoAndWorktree()
-      const db = new OrchestrationDb(':memory:')
-      const items = BotItemsStore.open(':memory:')
-      openDbs.push({ close: () => db.close() }, { close: () => items.dispose() })
-      seedSettledBotWorker(db, 'finished', worktreeId)
+  ])('rechecks bot work before removal with $change', async ({ change, outcome }) => {
+    const { repo, worktreeId, worktreePath } = createRealGitRepoAndWorktree()
+    const db = new OrchestrationDb(':memory:')
+    const items = BotItemsStore.open(':memory:')
+    openDbs.push({ close: () => db.close() }, { close: () => items.dispose() })
+    seedSettledBotWorker(db, 'finished', worktreeId)
 
-      const summary = makeSummary({
-        worktreeId,
-        repoId: repo.id,
-        path: worktreePath,
-        branch: 'refs/heads/bot/task-1'
-      })
-      const store = partialRuntimeStore({ getRepos: () => [repo] })
-      const switchRules = change === 'pending question after switching rules'
-      const now = () => NOW + (switchRules ? 2 * 24 * 60 * 60 * 1000 : 0)
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fixture supplies the host services used by cleanup.
-      const runtime = {
-        getWorktreePs: async () => ({ truncated: false, worktrees: [summary] }),
-        getExistingOrchestrationDb: () => db,
-        botItems: {
-          existingStore: async () => ({
-            activeCleanupHolds: async (query: Parameters<typeof items.activeCleanupHolds>[0]) =>
-              items.activeCleanupHolds(query)
-          })
-        },
-        listConnectedClientSessions: () => [],
-        listTerminals: async () => ({ terminals: [], truncated: false }),
-        getLocalProvider: () => ({ listProcesses: async () => [] }),
-        workspaceLifecycle: null,
-        removeManagedWorktree: async () => {
-          git(repo.path, ['worktree', 'remove', worktreePath])
-          return {}
+    const summary = makeSummary({
+      worktreeId,
+      repoId: repo.id,
+      path: worktreePath,
+      branch: 'refs/heads/bot/task-1'
+    })
+    const store = partialRuntimeStore({ getRepos: () => [repo] })
+    const switchRules = change === 'pending question after switching rules'
+    const useGeneralRule = change === 'pending question with a general rule'
+    const now = () => NOW + (switchRules || useGeneralRule ? 2 * 24 * 60 * 60 * 1000 : 0)
+    const generalRules = {
+      ...getDefaultWorkspaceCleanupRules(),
+      botWorkspaces: { enabled: false },
+      unchanged: { enabled: true, afterDays: 1 }
+    }
+    const addQuestion = () => {
+      db.db
+        .prepare(`INSERT INTO question_threads (message_id, run_id, dispatch_id, asker_handle)
+                    VALUES ('new-question', 'run-1', 'finished', 'worker:finished')`)
+        .run()
+    }
+    const queue = new WorkspaceLifecycleQueue()
+    const stop = new AbortController()
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fixture supplies the host services used by cleanup.
+    const runtime = {
+      getWorktreePs: async () => ({ truncated: false, worktrees: [summary] }),
+      listRepos: () => [repo],
+      getExistingOrchestrationDb: () => db,
+      botItems: {
+        existingStore: async () => ({
+          activeCleanupHolds: async (query: Parameters<typeof items.activeCleanupHolds>[0]) =>
+            items.activeCleanupHolds(query)
+        })
+      },
+      listConnectedClientSessions: () => [],
+      listTerminals: async () => ({ terminals: [], truncated: false }),
+      getLocalProvider: () => ({ listProcesses: async () => [] }),
+      workspaceLifecycle: queue,
+      removeManagedWorktree: async () => {
+        git(repo.path, ['worktree', 'remove', worktreePath])
+        return {}
+      }
+    } as unknown as OrcaRuntimeService
+    const [workspace] = await collectWorkspaceCleanupWorkspaces({
+      runtime,
+      store,
+      globalRules: useGeneralRule ? generalRules : getDefaultWorkspaceCleanupRules(),
+      now: now()
+    })
+    const reason = useGeneralRule ? 'unchanged' : 'bot-workspace'
+    expect(evaluateWorkspaceCleanup(workspace.input, workspace.policy, now())).toEqual({
+      action: 'delete',
+      reason
+    })
+
+    const releaseSleep = Promise.withResolvers<void>()
+    const queueKey = workspaceLifecycleKey(LOCAL_EXECUTION_HOST_ID, worktreeId)
+    const stopWhileQueued = change === 'cleanup stops while deletion waits for sleep'
+    const sleep =
+      stopWhileQueued || change === 'pending question while deletion waits for sleep'
+        ? queue.submit(queueKey, { kind: 'sleep', run: () => releaseSleep.promise })
+        : undefined
+    const unsubscribe = sleep
+      ? queue.revision.onChange(() => {
+          if (queue.hints()[queueKey]?.kind === 'delete') {
+            unsubscribe?.()
+            if (stopWhileQueued) {
+              stop.abort()
+            } else {
+              addQuestion()
+            }
+            releaseSleep.resolve()
+          }
+        })
+      : undefined
+    const listRepoWorktrees = repoWorktrees.listRepoWorktrees
+    const gitScan = vi
+      .spyOn(repoWorktrees, 'listRepoWorktrees')
+      .mockImplementationOnce(async (...args) => {
+        const worktrees = listRepoWorktrees(...args)
+        if (change === 'active dispatch') {
+          db.db
+            .prepare(`INSERT INTO worker_dispatches (dispatch_id, state, worktree_id)
+                       VALUES ('active', 'ready', ?)`)
+            .run(worktreeId)
+        } else if (change === 'item on a newly bound dispatch') {
+          seedSettledBotWorker(db, 'linked', worktreeId)
+          items.add(
+            {
+              ownerBotId: 'bot-1',
+              chatId: 'chat-1',
+              source: { kind: 'home', title: 'Home' },
+              title: 'New work',
+              status: 'working',
+              links: [{ kind: 'dispatch', ref: 'linked' }]
+            },
+            { kind: 'bot', botId: 'bot-1', chatId: 'chat-1' }
+          )
+        } else if (change === 'pending question' || switchRules || useGeneralRule) {
+          addQuestion()
         }
-      } as unknown as OrcaRuntimeService
-      const [workspace] = await collectWorkspaceCleanupWorkspaces({
+        return worktrees
+      })
+    try {
+      const [result] = await removeWorkspacesForCleanup({
         runtime,
         store,
-        globalRules: getDefaultWorkspaceCleanupRules(),
-        now: now()
+        globalRules: () =>
+          switchRules || useGeneralRule ? generalRules : getDefaultWorkspaceCleanupRules(),
+        now,
+        removals: [{ workspace, ref: workspace.ref, reason }],
+        signal: stop.signal
       })
-      expect(evaluateWorkspaceCleanup(workspace.input, workspace.policy, now())).toEqual({
-        action: 'delete',
-        reason: 'bot-workspace'
-      })
-
-      const listRepoWorktrees = repoWorktrees.listRepoWorktrees
-      const gitScan = vi
-        .spyOn(repoWorktrees, 'listRepoWorktrees')
-        .mockImplementationOnce(async (...args) => {
-          const worktrees = listRepoWorktrees(...args)
-          if (change === 'active dispatch') {
-            db.db
-              .prepare(`INSERT INTO worker_dispatches (dispatch_id, state, worktree_id)
-                       VALUES ('active', 'ready', ?)`)
-              .run(worktreeId)
-          } else if (change === 'item on a newly bound dispatch') {
-            seedSettledBotWorker(db, 'linked', worktreeId)
-            items.add(
-              {
-                ownerBotId: 'bot-1',
-                chatId: 'chat-1',
-                source: { kind: 'home', title: 'Home' },
-                title: 'New work',
-                status: 'working',
-                links: [{ kind: 'dispatch', ref: 'linked' }]
-              },
-              { kind: 'bot', botId: 'bot-1', chatId: 'chat-1' }
-            )
-          } else if (change === 'pending question' || switchRules) {
-            db.db
-              .prepare(`INSERT INTO question_threads (message_id, run_id, dispatch_id, asker_handle)
-                       VALUES ('new-question', 'run-1', 'finished', 'worker:finished')`)
-              .run()
-          }
-          return worktrees
-        })
-      try {
-        const [result] = await removeWorkspacesForCleanup({
-          runtime,
-          store,
-          globalRules: () =>
-            switchRules
-              ? {
-                  ...getDefaultWorkspaceCleanupRules(),
-                  botWorkspaces: { enabled: false },
-                  unchanged: { enabled: true, afterDays: 1 }
-                }
-              : getDefaultWorkspaceCleanupRules(),
-          now,
-          removals: [{ workspace, ref: workspace.ref, reason: 'bot-workspace' }]
-        })
-        expect(result.outcome).toEqual(
-          outcome === 'kept'
-            ? { outcome, keepCause: 'bot-work-active', keptOnRecheck: true }
-            : { outcome, reason: 'bot-workspace' }
-        )
-        expect(existsSync(worktreePath)).toBe(outcome === 'kept')
-      } finally {
-        gitScan.mockRestore()
-      }
+      expect(result.outcome).toEqual(
+        outcome === 'kept'
+          ? { outcome, keepCause: 'bot-work-active', keptOnRecheck: true }
+          : outcome === 'failed'
+            ? { outcome, error: 'Cleanup stopped before removing this workspace.' }
+            : { outcome, reason }
+      )
+      expect(existsSync(worktreePath)).toBe(outcome !== 'removed')
+    } finally {
+      unsubscribe?.()
+      releaseSleep.resolve()
+      await sleep
+      gitScan.mockRestore()
     }
-  )
+  })
 
   it('suppresses empty scheduled run-history writes and PR backfills on human-only hosts under defaults', async () => {
     const historyDir = makeTempDir('orca-cleanup-history-')

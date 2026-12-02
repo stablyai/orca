@@ -95,6 +95,7 @@ function makeWorkspace(
       lastActivityAt: 0,
       git: { clean, upstreamAhead: 0, upstreamBehind: 0, checkedAt: 1 }
     },
+    hasDedicatedBotProvenance: false,
     paneAgentStates: new Map(),
     removing: false,
     identity: `local|${row.worktreeId}`,

@@ -262,14 +262,12 @@ export async function removeWorkspacesForCleanup<TRef>(args: {
         results.push({ ref, reason, outcome })
         continue
       }
-      const checkBotHolds =
-        reason === 'bot-workspace' || entry.evaluation.reason === 'bot-workspace'
       const outcome = await deleteCheckedWorkspace({
         runtime,
         store,
-        workspace: checkBotHolds ? entry.workspace : workspace,
+        workspace: entry.workspace,
         recheck: entry.evaluation,
-        checkBotHolds,
+        wasDedicatedBotWorkspace: workspace.hasDedicatedBotProvenance,
         readAutomationIndex,
         signal
       })
