@@ -1,23 +1,34 @@
-import { app, type Session, type WebContents } from 'electron'
+import { app, powerMonitor, type Session, type WebContents } from 'electron'
 import type { ProxySession } from '../../../network/electron-default-proxy-session'
-import { PROXY_PROBE_URL } from '../../../network/proxy-policy-resolution'
 import { isProxySessionDirect } from '../../../network/proxy-settings'
 import { onProxySessionReadinessChanged } from '../../../network/proxy-session-readiness-listeners'
 import { localSshBrowserPartitionForSession } from '../../routing/local-host-partitions/local-ssh-browser-partitions'
 import { browserRouteSessionRegistry } from '../../routing/sessions/browser-route-session-runtime'
 import { browserSessionRegistry } from '../../sessions/profiles/browser-session-registry'
+import { attachGuestNavigationTracking } from './local-browser-webrtc-navigation-tracker'
+import {
+  applyVerifiedGuestTarget,
+  collectGuestProbeTarget,
+  collectSessionProbeSnapshots,
+  createTrackedGuestState,
+  fenceTrackedGuest,
+  probeBaselineAndUrls,
+  type TrackedGuestState
+} from './local-browser-webrtc-probe-targets'
 
-type LocalBrowserWebRtcPolicy = 'default' | 'disable_non_proxied_udp'
+type TrackedSessionEntry = {
+  session: Session
+  guests: Map<WebContents, TrackedGuestState>
+  generation: number
+  probing: boolean
+  reverifyRequested: boolean
+}
 
-const trackedGuestsBySession = new Map<
-  ProxySession,
-  { session: Session; guests: Set<WebContents> }
->()
-const trackedGuests = new WeakSet<WebContents>()
-const sessionGenerations = new WeakMap<ProxySession, number>()
-const pendingSystemProxyProbes = new WeakSet<ProxySession>()
+const trackedGuestsBySession = new Map<ProxySession, TrackedSessionEntry>()
+const trackedGuestStates = new WeakMap<WebContents, TrackedGuestState>()
 
 let nonWebviewGuardInstalled = false
+let systemReverifyListenersInstalled = false
 
 function isLocalBrowserProfileSession(candidate: Session): boolean {
   return (
@@ -27,119 +38,267 @@ function isLocalBrowserProfileSession(candidate: Session): boolean {
   )
 }
 
-function applyLocalBrowserWebRtcPolicy(guest: WebContents, policy: LocalBrowserWebRtcPolicy): void {
-  if (guest.isDestroyed()) {
-    return
-  }
-  try {
-    guest.setWebRTCIPHandlingPolicy(policy)
-  } catch {
-    if (policy === 'disable_non_proxied_udp' && !guest.isDestroyed()) {
-      try {
-        guest.close()
-      } catch {}
-    }
-  }
+function isDirectLocalProfileSession(sess: Session): boolean {
+  return isLocalBrowserProfileSession(sess) && isProxySessionDirect(sess)
 }
 
-function syncTrackedGuestsForSession(
-  proxySession: ProxySession,
-  systemProxyDetected = false
-): void {
-  const entry = trackedGuestsBySession.get(proxySession)
-  if (!entry) {
-    return
+function isActiveEntry(entry: TrackedSessionEntry): boolean {
+  return trackedGuestsBySession.get(entry.session) === entry
+}
+
+function isActiveGuest(
+  entry: TrackedSessionEntry,
+  guest: WebContents,
+  state: TrackedGuestState
+): boolean {
+  return isActiveEntry(entry) && entry.guests.get(guest) === state && !guest.isDestroyed()
+}
+
+function pruneEmptySessionEntry(entry: TrackedSessionEntry): boolean {
+  if (entry.guests.size > 0) {
+    return false
   }
-  const policy =
-    !systemProxyDetected &&
-    isLocalBrowserProfileSession(entry.session) &&
-    isProxySessionDirect(entry.session)
-      ? 'default'
-      : 'disable_non_proxied_udp'
-  for (const guest of entry.guests) {
+  if (isActiveEntry(entry)) {
+    trackedGuestsBySession.delete(entry.session)
+  }
+  return true
+}
+
+function fenceAllTrackedGuests(entry: TrackedSessionEntry): void {
+  for (const [guest, state] of entry.guests) {
     if (guest.isDestroyed()) {
       entry.guests.delete(guest)
       continue
     }
-    applyLocalBrowserWebRtcPolicy(guest, policy)
+    fenceTrackedGuest(guest, state)
   }
-  if (entry.guests.size === 0) {
-    trackedGuestsBySession.delete(proxySession)
+  pruneEmptySessionEntry(entry)
+}
+
+async function runGuestProxyVerification(
+  entry: TrackedSessionEntry,
+  guest: WebContents,
+  state: TrackedGuestState
+): Promise<void> {
+  state.probing = true
+  try {
+    do {
+      state.reverifyRequested = false
+      const valid =
+        isActiveGuest(entry, guest, state) &&
+        !entry.probing &&
+        isDirectLocalProfileSession(entry.session)
+      if (!valid) {
+        if (!guest.isDestroyed()) {
+          fenceTrackedGuest(guest, state)
+        }
+        return
+      }
+      const sessionGen = entry.generation
+      const guestGen = state.probeGeneration
+      const isStale = (): boolean =>
+        !isActiveGuest(entry, guest, state) ||
+        entry.probing ||
+        entry.generation !== sessionGen ||
+        state.probeGeneration !== guestGen
+
+      const target = collectGuestProbeTarget(guest, state)
+      if (!target) {
+        fenceTrackedGuest(guest, state)
+        continue
+      }
+      const outcome = await probeBaselineAndUrls(entry.session, target.urls, isStale)
+      if (outcome === 'stale' || isStale()) {
+        if (state.reverifyRequested && !entry.probing && isActiveEntry(entry)) {
+          continue
+        }
+        return
+      }
+      if (outcome === 'baseline-proxied') {
+        // OS proxy turned on mid-session: fence every tracked guest in the session immediately.
+        entry.generation += 1
+        fenceAllTrackedGuests(entry)
+        return
+      }
+      applyVerifiedGuestTarget(
+        guest,
+        state,
+        target,
+        outcome,
+        isDirectLocalProfileSession(entry.session)
+      )
+    } while (state.reverifyRequested)
+  } finally {
+    state.probing = false
   }
 }
 
-/** Electron reports no OS proxy change, so each attach and page load re-asks the session. */
-function reverifySystemProxyForDirectSession(sess: Session): void {
-  if (pendingSystemProxyProbes.has(sess)) {
+async function runSessionProxyVerification(entry: TrackedSessionEntry): Promise<void> {
+  entry.probing = true
+  try {
+    do {
+      entry.reverifyRequested = false
+      if (
+        !isActiveEntry(entry) ||
+        entry.guests.size === 0 ||
+        !isDirectLocalProfileSession(entry.session)
+      ) {
+        fenceAllTrackedGuests(entry)
+        return
+      }
+      const capturedGeneration = entry.generation
+      const isStale = (): boolean =>
+        !isActiveEntry(entry) || entry.generation !== capturedGeneration
+
+      const { snapshots, uniqueUrls } = collectSessionProbeSnapshots(entry.guests)
+      if (pruneEmptySessionEntry(entry)) {
+        return
+      }
+      if (uniqueUrls.size === 0) {
+        fenceAllTrackedGuests(entry)
+        continue
+      }
+      const outcome = await probeBaselineAndUrls(entry.session, uniqueUrls, isStale)
+      if (outcome === 'stale' || isStale()) {
+        if (!isActiveEntry(entry)) {
+          return
+        }
+        continue
+      }
+      if (outcome === 'baseline-proxied') {
+        fenceAllTrackedGuests(entry)
+        continue
+      }
+      const stillDirect = isDirectLocalProfileSession(entry.session)
+      for (const [guest, state] of entry.guests) {
+        if (guest.isDestroyed()) {
+          entry.guests.delete(guest)
+          continue
+        }
+        const snapshot = snapshots.get(guest)
+        if (!snapshot || state.probeGeneration !== snapshot.guestGen) {
+          fenceTrackedGuest(guest, state)
+          continue
+        }
+        applyVerifiedGuestTarget(guest, state, snapshot.target, outcome, stillDirect)
+      }
+    } while (!pruneEmptySessionEntry(entry) && entry.reverifyRequested)
+  } finally {
+    entry.probing = false
+    if (!pruneEmptySessionEntry(entry) && isActiveEntry(entry)) {
+      for (const [guest, state] of entry.guests) {
+        if (!guest.isDestroyed() && state.reverifyRequested && !state.probing) {
+          void runGuestProxyVerification(entry, guest, state)
+        }
+      }
+    }
+  }
+}
+
+function getOrCreateSessionEntry(guestSession: Session): TrackedSessionEntry {
+  let entry = trackedGuestsBySession.get(guestSession)
+  if (!entry) {
+    entry = {
+      session: guestSession,
+      guests: new Map(),
+      generation: 0,
+      probing: false,
+      reverifyRequested: false
+    }
+    trackedGuestsBySession.set(guestSession, entry)
+  }
+  return entry
+}
+
+function requestSessionReverification(proxySession: ProxySession): void {
+  const entry = trackedGuestsBySession.get(proxySession)
+  if (!entry) {
     return
   }
-  pendingSystemProxyProbes.add(sess)
-  const generation = sessionGenerations.get(sess) ?? 0
-  void sess
-    .resolveProxy(PROXY_PROBE_URL)
-    .then(
-      (resolved) => resolved === 'DIRECT',
-      () => false
-    )
-    .then((direct) => {
-      pendingSystemProxyProbes.delete(sess)
-      if ((sessionGenerations.get(sess) ?? 0) === generation) {
-        syncTrackedGuestsForSession(sess, !direct)
-      } else if (trackedGuestsBySession.has(sess) && isProxySessionDirect(sess)) {
-        // The answer predates a policy change; guests attached since still wait on a fresh one.
-        reverifySystemProxyForDirectSession(sess)
-      }
-    })
+  const directCandidate = isDirectLocalProfileSession(entry.session)
+  fenceAllTrackedGuests(entry)
+  if (!isActiveEntry(entry)) {
+    return
+  }
+  entry.generation += 1
+  entry.reverifyRequested = directCandidate
+  if (directCandidate && !entry.probing) {
+    void runSessionProxyVerification(entry)
+  }
 }
 
-onProxySessionReadinessChanged((proxySession) => {
-  sessionGenerations.set(proxySession, (sessionGenerations.get(proxySession) ?? 0) + 1)
-  syncTrackedGuestsForSession(proxySession)
-})
+function requestGuestReverification(proxySession: ProxySession, guest: WebContents): void {
+  const entry = trackedGuestsBySession.get(proxySession)
+  const state = entry?.guests.get(guest)
+  if (!entry || !state || guest.isDestroyed()) {
+    return
+  }
+  fenceTrackedGuest(guest, state)
+  state.probeGeneration += 1
+  const directCandidate = isDirectLocalProfileSession(entry.session)
+  state.reverifyRequested = directCandidate
+  if (directCandidate && !entry.probing && !state.probing) {
+    void runGuestProxyVerification(entry, guest, state)
+  }
+}
+
+/** Fence and re-verify all tracked local profile guests after focus, wake, unlock, or network return. */
+export function reverifyLocalBrowserWebRtcPolicies(): void {
+  for (const proxySession of trackedGuestsBySession.keys()) {
+    requestSessionReverification(proxySession)
+  }
+}
+
+function ensureSystemReverifyListeners(): void {
+  if (systemReverifyListenersInstalled) {
+    return
+  }
+  systemReverifyListenersInstalled = true
+  app.on('browser-window-focus', reverifyLocalBrowserWebRtcPolicies)
+  powerMonitor?.on?.('resume', reverifyLocalBrowserWebRtcPolicies)
+  powerMonitor?.on?.('unlock-screen', reverifyLocalBrowserWebRtcPolicies)
+}
+
+onProxySessionReadinessChanged(requestSessionReverification)
 
 /**
  * Tracks a local browser-profile browsing guest and keeps its WebRTC IP handling policy aligned
- * with the session's proxy state: `'default'` only when verified direct, `'disable_non_proxied_udp'`
- * while proxied, transitioning, failed, or unverified.
+ * with both the session's proxy state and each guest's own http(s) frame origins: `'default'`
+ * only when verified direct, `'disable_non_proxied_udp'` while proxied, transitioning, non-http(s),
+ * failed, or unverified.
  */
 export function syncLocalBrowserWebRtcPolicyForGuest(guest: WebContents): void {
   if (guest.isDestroyed() || !isLocalBrowserProfileSession(guest.session)) {
     return
   }
+  ensureSystemReverifyListeners()
   const guestSession = guest.session
-  if (!trackedGuests.has(guest)) {
-    trackedGuests.add(guest)
-    let entry = trackedGuestsBySession.get(guestSession)
-    if (!entry) {
-      entry = { session: guestSession, guests: new Set() }
-      trackedGuestsBySession.set(guestSession, entry)
-    }
-    entry.guests.add(guest)
+  const existing = trackedGuestStates.get(guest)
+  if (!existing) {
+    const guestState = createTrackedGuestState()
+    trackedGuestStates.set(guest, guestState)
+    getOrCreateSessionEntry(guestSession).guests.set(guest, guestState)
+    const detachNavigation = attachGuestNavigationTracking(guest, guestState, {
+      onRequireGuestReverify: () => requestGuestReverification(guestSession, guest),
+      onRequireFence: () => fenceTrackedGuest(guest, guestState)
+    })
     guest.once('destroyed', () => {
+      detachNavigation()
       const current = trackedGuestsBySession.get(guestSession)
-      if (!current) {
-        return
-      }
-      current.guests.delete(guest)
-      if (current.guests.size === 0) {
-        trackedGuestsBySession.delete(guestSession)
+      if (current) {
+        current.guests.delete(guest)
+        pruneEmptySessionEntry(current)
       }
     })
-    guest.on('did-start-navigation', (details) => {
-      if (details.isMainFrame && !details.isSameDocument) {
-        syncLocalBrowserWebRtcPolicyForGuest(guest)
-      }
-    })
+  } else {
+    existing.appliedPolicy = null
   }
-  // Fenced until the session answers: an OS proxy may have appeared since the last settled check.
-  applyLocalBrowserWebRtcPolicy(guest, 'disable_non_proxied_udp')
-  if (isProxySessionDirect(guestSession)) {
-    reverifySystemProxyForDirectSession(guestSession)
-  }
+  requestSessionReverification(guestSession)
 }
 
 /** Fence non-webview BrowserWindows (popups, offscreen pages) on proxied local profile sessions. */
 export function ensureLocalBrowserWebRtcGuard(): void {
+  ensureSystemReverifyListeners()
   if (nonWebviewGuardInstalled) {
     return
   }
