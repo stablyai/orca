@@ -2458,6 +2458,18 @@
         "browserBlockGuidance": "End the browser process (PID {{pids}}), then retry. Its server keeps running.",
         "browserBlockGuidanceMany": "End the browser processes (PIDs {{pids}}), then retry. Their servers keep running."
       }
+    },
+    "integrations": {
+      "gitea": {
+        "invalidServerUrl": "Enter a valid http:// or https:// Gitea server URL.",
+        "serverUrlPlaceholder": "https://git.company.com",
+        "serverUrlLabel": "Gitea server URL",
+        "saveServerUrl": "Save",
+        "tokenNeedsServerUrl": "is set. Enter your Gitea server URL below (or set",
+        "tokenNeedsServerUrlSuffix": ") so Orca only sends your token to your Gitea host.",
+        "configureServerUrlPrompt": "and enter your Gitea server URL below (or set",
+        "configureServerUrlPromptSuffix": ") for private repositories."
+      }
     }
   },
   "menu": {
@@ -3580,7 +3592,9 @@
           "kimiCredentialsUnreadable": "Unable to read Kimi credentials",
           "kimiNotSignedIn": "Not signed in to Kimi Code",
           "kimiQuotaWindowsMissing": "Kimi usage response did not include quota windows",
-          "kimiSessionExpired": "Kimi session expired — run kimi {{where}}, then retry usage.",
+          "kimiSessionExpiredLocal": "Kimi session expired — run kimi on the computer running Orca, then retry usage.",
+          "kimiSessionExpiredWsl": "Kimi session expired — run kimi inside WSL ({{distro}}), then retry usage.",
+          "kimiSessionExpiredWslDefault": "Kimi session expired — run kimi in the default WSL distro, then retry usage.",
           "kimiUsageFailedHttp": "Kimi usage request failed (HTTP {{status}})",
           "kimiUsageRequestFailed": "Kimi usage request failed",
           "kimiUsageUnauthorizedHttp": "Kimi usage request unauthorized (HTTP {{status}})",
@@ -7792,14 +7806,14 @@
           "removeBatchMixed_other": "Remove <target>{{count}} workspaces</target> from Orca. Git worktrees will also be removed from git and disk; folder workspaces will only remove the Orca workspace entry.",
           "removeBatchGit_one": "Deletes {{count}} worktree and its branch (kept if unmerged).",
           "removeBatchGit_other": "Deletes {{count}} worktrees and their branches (kept if unmerged).",
-          "removeWithChildrenFolder_one": "Remove <target/> and <descendants>{{count}} child workspace</descendants> from Orca. Project folders on disk will not be deleted.",
-          "removeWithChildrenFolder_other": "Remove <target/> and <descendants>{{count}} child workspaces</descendants> from Orca. Project folders on disk will not be deleted.",
-          "removeWithChildrenMixed_one": "Remove <target/> and <descendants>{{count}} child workspace</descendants> from Orca. Git worktrees will also be removed from git and disk; folder workspaces will only remove the Orca workspace entry.",
-          "removeWithChildrenMixed_other": "Remove <target/> and <descendants>{{count}} child workspaces</descendants> from Orca. Git worktrees will also be removed from git and disk; folder workspaces will only remove the Orca workspace entry.",
-          "removeWithChildrenGit_one": "Remove <target/> and <descendants>{{count}} child workspace</descendants> from git and delete their workspace folders.",
-          "removeWithChildrenGit_other": "Remove <target/> and <descendants>{{count}} child workspaces</descendants> from git and delete their workspace folders.",
+          "removeWithChildrenFolder_one": "Removes this workspace and {{count}} child from Orca. Folders on disk are kept.",
+          "removeWithChildrenFolder_other": "Removes this workspace and {{count}} children from Orca. Folders on disk are kept.",
+          "removeWithChildrenMixed_one": "Removes this workspace and {{count}} child from Orca. Git worktrees and merged branches are deleted from disk; folder workspaces stay on disk.",
+          "removeWithChildrenMixed_other": "Removes this workspace and {{count}} children from Orca. Git worktrees and merged branches are deleted from disk; folder workspaces stay on disk.",
+          "removeWithChildrenGit_one": "Deletes this workspace and {{count}} child from disk. Merged branches are deleted too.",
+          "removeWithChildrenGit_other": "Deletes this workspace and {{count}} children from disk. Merged branches are deleted too.",
           "removeSingleFolderFromOrca": "Removes it from Orca. The folder on disk is kept.",
-          "deleteSingleWorktreeAndBranch": "Deletes the worktree, local changes, and its branch if merged."
+          "deleteSingleWorktreeAndBranch": "Deletes this workspace from disk. Merged branches are deleted too."
         },
         "DeleteWorktreeDirtyChangeHint": {
           "showLoadedPaths": "Show loaded paths",
@@ -13302,9 +13316,7 @@
                   "793a06e899": "Re-check",
                   "1a9475dace": "Learn more",
                   "19fb419c12": "Gitea credentials are configured but could not authenticate. Check the token, API base URL, and repository permissions, then restart Orca if environment variables changed.",
-                  "60708f23da": "only when Orca cannot derive the API URL from the remote.",
                   "709057ad91": "ORCA_GITEA_API_BASE_URL",
-                  "6da9dfa5de": "for private repositories, and set",
                   "6d5c2a3005": "ORCA_GITEA_TOKEN",
                   "fcbe0469fd": "Public repositories are detected from their git remote. Set",
                   "0613928cb3": "Gitea status is not available in this runtime yet.",
@@ -13786,6 +13798,8 @@
           "updaterNotStartedHelp": "Remote updates are off: Orca on this server has not started its updater. Restart Orca there and check again, or update it on the server.",
           "headlessServeHelp": "Remote updates are off: this server runs orca serve without an update supervisor, so it cannot restart itself into a new version. Update Orca on the server, then restart its service.",
           "systemPackageHelp": "Remote updates are off: Orca on this server was installed by a system package or another installer that has to update it. Update it the way it was installed, for example with apt or dnf for a .deb or .rpm.",
+          "pinnedUpdateUnsupportedHelp": "Remote updates are off: this server is too old to enforce your team’s update policy. Update Orca on the server manually once to enable automatic updates.",
+          "updatesDisabledByPolicyHelp": "Remote updates are off: your team disabled Orca updates.",
           "devBuildHelp": "Remote updates are off: this server runs a development build. Update it from its source checkout.",
           "legacyHelp": "Remote updates are unavailable for this server. Update Orca on the server host.",
           "managedOverSshRowMenuHelp": "This desktop updates this server over SSH. In Remote Orca Servers, choose Update Orca on this host in its ⋯ menu."
@@ -15313,9 +15327,7 @@
           "use": "Use"
         },
         "PluginsAlphaNotice": {
-          "label": "Alpha:",
-          "body": "The plugin interface may change. Expect nuances.",
-          "dismiss": "Dismiss Alpha notice"
+          "body": "The plugin interface may change. Expect nuances."
         },
         "PluginStatus": {
           "needsReview": "Needs review",
@@ -21310,7 +21322,9 @@
         "requestedVersionUnavailable": "The server updater did not offer the requested Orca version.",
         "updateUnavailable": "The server did not report an available update.",
         "downloadIncomplete": "The server update did not finish downloading.",
-        "reconnectTimeout": "The server did not reconnect on the updated version."
+        "reconnectTimeout": "The server did not reconnect on the updated version.",
+        "policyBlocked": "This server update is not allowed by your current update policy.",
+        "versionMismatch": "The downloaded server update changed before installation. Check again before retrying."
       },
       "webRuntimeSession": {
         "remoteHostDisconnected": "The workspace is not connected to a remote Orca host.",
@@ -22952,7 +22966,7 @@
         "copyIdentity": "Copy {{value0}}",
         "detachedCommit": "Commit {{head}} (not a branch)",
         "mainCheckout": "Main checkout",
-        "turnWorking": "This chat's agent is working. Switch branches after its turn finishes.",
+        "turnWorking": "Wait for this chat's turn to finish.",
         "worktree": "Worktree"
       },
       "creationChatNotOpened": "Your worktree is ready, but the chat could not open. Retry to open it with your message.",
@@ -23353,6 +23367,7 @@
         "opensAntigravitySettings": "Opens Settings → Accounts → Antigravity",
         "signIn": "Sign in",
         "signsInClaudeAccount": "Signs in this Claude account",
+        "signsInCodexAccount": "Signs in this Codex account",
         "runsCommand": "Runs {{command}} in a terminal",
         "thenSlashCommand": "Sign in, then type {{slashCommand}}.",
         "signsInAgy": "Signs agy in with Google in your browser"
@@ -23434,7 +23449,10 @@
         "clearAllLabel_other": "Clear all {{count}} failed workers",
         "loadingWorker": "Loading worker…",
         "resultUnavailable": "Worker result unavailable",
+        "subagentResultUnavailable": "Subagent result unavailable",
         "workersRegion": "Workers",
+        "subagentsRegion": "Subagents",
+        "workersAndSubagentsRegion": "Workers and subagents",
         "clearName": "Clear {{name}}",
         "stopUnavailable": "Stop {{name}} · {{title}} unavailable · {{reason}}",
         "stopName": "Stop {{name}} · {{title}}",
@@ -23451,13 +23469,15 @@
         "unavailableState": "Status unavailable",
         "needsYou": "Waiting on you",
         "worker": "Worker",
-        "agent": "Agent",
+        "agent": "Subagent",
         "command": "Command",
         "workflow": "Workflow",
         "monitor": "Monitor",
         "task": "Task",
         "workerCount_one": "{{count}} worker",
         "workerCount_other": "{{count}} workers",
+        "subagentCount_one": "{{count}} subagent",
+        "subagentCount_other": "{{count}} subagents",
         "failedCount": "{{count}} failed",
         "needsYouCount": "{{count}} needs you",
         "newQuestions_one": "{{count}} new worker question waiting on you",
@@ -23481,6 +23501,8 @@
         "commandCount_one": "{{count}} command",
         "commandCount_other": "{{count}} commands",
         "mixedRegion": "Workers and background commands",
+        "subagentsAndCommandsRegion": "Subagents and background commands",
+        "allMixedRegion": "Workers, subagents, and background commands",
         "commandsRegion": "Background commands",
         "stopSubagentsAndCommands": "Stop subagents and commands",
         "workersKeepRunning": "Workers keep running",
@@ -23869,7 +23891,9 @@
           "checkingDetails": "Checking…",
           "unavailableDetails": "Details unavailable",
           "none": "No uncommitted changes",
-          "noUnsaved": "No unsaved files"
+          "noUnsaved": "No unsaved files",
+          "noneLower": "no uncommitted changes",
+          "checkingShort": "Checking…"
         },
         "unsavedEdits": {
           "discarded_one": "Unsaved edits in {{count}} file will be discarded:",
@@ -23884,19 +23908,22 @@
           "line_one": "Unsaved edits in {{count}} file will be discarded: {{files}}",
           "line_other": "Unsaved edits in {{count}} files will be discarded: {{files}}"
         },
-        "ignoredFilesUnchecked": "Ignored files could not be fully checked",
-        "ignoredFiles": {
-          "none": "No ignored local files",
-          "unavailable": "Ignored files not checked",
-          "checking": "Checking ignored files…",
-          "lost_one": "{{count}} ignored file will be lost",
-          "lost_other": "{{count}} ignored files will be lost",
-          "lostIncomplete": "{{count}}+ ignored files will be lost",
-          "showPaths": "Show ignored paths",
-          "morePaths_one": "and {{count}} more ignored path",
-          "morePaths_other": "and {{count}} more ignored paths",
-          "listLabel": "Ignored local files that will be lost",
-          "incompleteNotice": "Check stopped early; more ignored files in this worktree may also be deleted."
+        "localOnlyFiles": {
+          "countPlus": "{{count}}+ local-only files",
+          "count_one": "{{count}} local-only file",
+          "count_other": "{{count}} local-only files",
+          "unavailable": "Local-only files not checked",
+          "unchecked": "Local-only files could not be fully checked",
+          "checking": "Checking local-only files…",
+          "sectionTitle": "Local-only files",
+          "shortPlus": "{{count}}+ local-only",
+          "short": "{{count}} local-only",
+          "none": "No local-only files",
+          "showPaths": "Show local-only paths",
+          "morePaths_one": "and {{count}} more local-only path",
+          "morePaths_other": "and {{count}} more local-only paths",
+          "incompleteNotice": "Check stopped early; more local-only files in this worktree may also be deleted.",
+          "listLabel": "Local-only files that will be deleted"
         }
       },
       "atRiskLocalFiles": {
@@ -25279,9 +25306,11 @@
     "createReviewFailure": {
       "authRequiredCommand": "{{providerName}} is not authenticated. Next step: run {{command}} in this environment.",
       "authRequiredVariable": "{{providerName}} is not authenticated. Next step: set {{variable}} in this environment.",
+      "authRequiredGitea": "Gitea is not authenticated. Next step: set ORCA_GITEA_TOKEN and your Gitea server URL in Settings > Integrations (or ORCA_GITEA_API_BASE_URL) in this environment.",
       "authRequiredBitbucket": "Bitbucket is not authenticated. Next step: connect Bitbucket in Settings > Integrations, or set ORCA_BITBUCKET_* in this environment.",
       "signInHintCommand": "Run {{command}} in this environment",
       "signInHintVariable": "Set {{variable}} in this environment",
+      "signInHintGitea": "Set ORCA_GITEA_TOKEN and your Gitea server URL in Settings > Integrations",
       "signInHintBitbucket": "Connect Bitbucket in Settings > Integrations",
       "dirty": "commit or discard local changes before creating a {{reviewLabel}}.",
       "detachedHead": "switch to a branch before creating a {{reviewLabel}}.",
@@ -25540,7 +25569,7 @@
       "conflict": "Finish or abort the {{operation}} before switching branches.",
       "dirty_one": "Commit or discard {{count}} changed file before switching branches.",
       "dirty_other": "Commit or discard {{count}} changed files before switching branches.",
-      "agentWorking": "An agent is working in this workspace. Switch branches after it finishes, or close its tab if it has stopped.",
+      "agentWorking": "Wait for the agent to finish.",
       "listFailed": "Orca couldn't list local branches. Try reopening the picker.",
       "discoveryFailed": "Orca couldn't find remote branches. You can still switch local branches or create a branch.",
       "switchFailed": "Orca couldn't switch branches. Try again.",
@@ -25660,8 +25689,10 @@
       "checking": "Checking…",
       "error": "Could not check status. Retrying…",
       "unavailable": "Search is not available on this computer right now.",
-      "unreadable": "{{failed}} sessions could not be read and will be retried.",
-      "roots": "{{roots}} session folders could not be checked.",
+      "unreadable_one": "{{count}} session could not be read and will be retried.",
+      "unreadable_other": "{{count}} sessions could not be read and will be retried.",
+      "roots_one": "{{count}} session folder could not be checked.",
+      "roots_other": "{{count}} session folders could not be checked.",
       "searchable": "{{sessions}} sessions · {{messages}} messages searchable",
       "searchableSessions": "{{sessions}} sessions searchable",
       "catchingUp": "{{indexed}} of {{total}} sessions · {{messages}} messages searchable",
@@ -26266,8 +26297,6 @@
     "setupTerminalTitle": "Setup",
     "delete": {
       "detachingChildren": "Detaching children...",
-      "childrenPreservedDescription": "Direct children will become top-level workspaces. Their files, terminals, and nested children will be kept.",
-      "detachChildren": "Detach and keep child workspaces",
       "nestedChildrenCannotBeKept": "Child workspace folders inside this workspace must be moved outside it before they can be kept.",
       "childrenChanged": "Child workspaces changed. Review the workspace list and try again.",
       "childrenChangedClearPreserve": "Child workspaces changed. Clear this option to review deletion.",
@@ -26280,9 +26309,15 @@
         "unsavedFiles_other": "{{count}} unsaved files",
         "both": "{{changes}} and {{files}} will be lost",
         "one": "{{what}} will be lost",
-        "all": "{{changes}}, {{files}} and ignored files will be lost",
-        "withIgnored": "{{what}} and ignored files will be lost",
-        "ignoredOnly": "Ignored files will be lost"
+        "allLocalOnly": "{{changes}}, {{files}} and local-only files will be lost",
+        "withLocalOnly": "{{what}} and local-only files will be lost",
+        "localOnlyOnly": "Local-only files will be deleted",
+        "uncommittedShort": "{{count}} uncommitted",
+        "uncountedShort": "Uncommitted",
+        "unsavedShort": "{{count}} unsaved",
+        "uncommittedPlusShort_one": "{{count}}+ uncommitted",
+        "uncommittedPlusShort_other": "{{count}}+ uncommitted",
+        "uncommittedPlusShort": "{{count}}+ uncommitted"
       },
       "unsavedSuffix": "(unsaved)",
       "onHost": "On {{host}}",
@@ -26291,17 +26326,36 @@
       "forceDelete": "Force delete",
       "alwaysForceDelete": "Always force delete",
       "batchTitle": "Delete {{count}} workspaces?",
-      "withChildrenTitle_one": "Delete {{name}} and {{count}} child workspace?",
-      "withChildrenTitle_other": "Delete {{name}} and {{count}} child workspaces?",
       "allVerb": "Delete all",
       "singleTitle": "Delete {{name}}?",
-      "forceExplanation": "Git couldn’t delete it because it has changes. Force delete removes them anyway.",
+      "forceExplanation": "Git couldn't delete it because it has uncommitted changes.",
       "errorDetails": "Details",
       "changesIncomplete": "Some changes couldn’t be fully checked.",
-      "parentWorkspace": "Parent workspace",
       "workspacesToReview": "Workspaces to review",
-      "workspaceDetails": "Selected workspace details",
-      "workspaceKept": "Will be kept"
+      "showDetails": "Show details",
+      "workspaceCount_one": "{{count}} workspace",
+      "workspaceCount_other": "{{count}} workspaces",
+      "keptShort": "Kept",
+      "childrenPreservedShort": "Will become a top-level workspace.",
+      "keepChildren": "Keep children",
+      "forceReason": {
+        "runningAgentSession": "Couldn't delete because an agent session is still running.",
+        "unstoppedPty": "Couldn't delete because a terminal process is still running.",
+        "submodules": "Contains submodules. Force delete permanently removes their unpushed commits, local branches, and stashes.",
+        "orphanDirectory": "Workspace folder remains on disk without Git registration.",
+        "missingRegistration": "Worktree is no longer registered with Git."
+      },
+      "uncountedDirtyDetail": "Uncommitted changes (file list unavailable)",
+      "grandchildPreservedShort": "Will stay nested under its parent workspace.",
+      "notCheckedShort": "Not checked",
+      "notCheckedCount_one": "{{count}} not checked",
+      "notCheckedCount_other": "{{count}} not checked",
+      "notCheckedCount": "{{count}} not checked",
+      "lockedWithReason": "Locked by Git ({{reason}}). Run git worktree unlock <worktree-path>, then retry.",
+      "lockedNoReason": "Locked by Git. Run git worktree unlock <worktree-path>, then retry.",
+      "reason": {
+        "submodulesNoForce": "This workspace has submodules."
+      }
     }
   },
   "projectBoard": {
@@ -31930,7 +31984,85 @@
     "toDo": "To do",
     "openInBotMacHint": "Open in bot (⌘-click)",
     "openInBotOtherHint": "Open in bot (Ctrl-click)",
-    "openInBot": "Open in bot"
+    "openInBot": "Open in bot",
+    "showRead": "Show read activity",
+    "select": "Select",
+    "markRead": "Mark as read",
+    "markUnread": "Mark as unread",
+    "clear": "Clear",
+    "selectRows": "Select rows",
+    "selectMenu": "Select by",
+    "pickAll": "All",
+    "pickNone": "None",
+    "pickRead": "Read",
+    "pickUnread": "Unread",
+    "pickedCount": "{{count}} selected",
+    "unreads": "Unreads",
+    "rowUnread": "Unread",
+    "rowRead": "Read"
+  },
+  "agentHookConsent": {
+    "safe": {
+      "onlyOrca": "Only active in Orca. {{agent}} outside Orca works exactly as before.",
+      "free": "Free: no tokens or usage.",
+      "asks": "{{agent}} still asks you before acting, just like today.",
+      "turnOff": "Turn off anytime in Settings › Agents.",
+      "writes": "Adds Orca’s hooks to"
+    },
+    "whatHooksDo": "What hooks do",
+    "declineFailed": "Couldn’t save your choice",
+    "declined": {
+      "title": "Didn’t install hooks for {{agent}}",
+      "description": "Install them anytime in Settings › Agents."
+    },
+    "close": "Close",
+    "title": "Orca works best with hooks",
+    "body": {
+      "claude": "Hooks let {{agent}} tell Orca what it’s doing. Without them you lose approval alerts and subagent tracking, and status is less accurate.",
+      "codex": "Hooks let {{agent}} tell Orca what it’s doing. Without them you lose richer notifications and details on what it’s waiting on, and status is less accurate.",
+      "other": "Hooks let {{agent}} tell Orca what it’s doing. Without them you lose richer notifications and workspace details, and status is less accurate."
+    },
+    "allAgents": "Install for all my agents",
+    "showAgents": "Show which agents",
+    "dontAsk": "Don’t ask again",
+    "install": "Install",
+    "installHooks": "Install hooks",
+    "approved": "Hooks approved for {{agent}}",
+    "installedMany": "Hooks installed for {{count}} agents",
+    "installed": "Hooks installed for {{agent}}",
+    "failed": "Couldn’t install hooks for {{agent}}",
+    "error": {
+      "titleSingle": "Couldn’t add hooks to {{agent}}",
+      "titleMany": "Couldn’t add hooks to {{count}} agents",
+      "parseReason": "Its settings file {{path}} has a syntax error, so Orca left it untouched.",
+      "parseReasonNoPath": "Its settings file has a syntax error, so Orca left it untouched.",
+      "writeReason": "Orca can’t write to {{path}}.",
+      "raceReason": "{{path}} changed while Orca was updating it.",
+      "otherReason": "Orca couldn’t update {{path}}.",
+      "parseFix": "Fix the file, then try again.",
+      "writeFix": "Check the file’s permissions, then try again.",
+      "retryFix": "Try again.",
+      "shortParse": "Syntax error in {{path}}",
+      "shortWrite": "Can’t write to {{path}}",
+      "shortRace": "{{path}} changed",
+      "shortOther": "Couldn’t update {{path}}",
+      "settingsFile": "the settings file"
+    },
+    "approvedNext": "Orca adds them where {{agent}} is installed, the next time it starts there.",
+    "installedNext": "They apply the next time each one starts.",
+    "retry": "Try again",
+    "removeFailed": "Couldn’t remove hooks for {{agent}}",
+    "settings": {
+      "checking": "Checking…",
+      "unreadable": "Couldn’t read its settings",
+      "installed": "Installed",
+      "inWsl": "Approved, added inside WSL",
+      "pending": "Added when it next starts",
+      "approved": "Approved, not added yet",
+      "notInstalled": "Not installed",
+      "retry": "Retry",
+      "remove": "Remove"
+    }
   },
   "statusBar": {
     "attention": {
