@@ -10,11 +10,17 @@ it('searches for spaced text that parses as an unknown URL scheme, only where se
   expect(normalizeBrowserNavigationUrl('site:github.com orca', 'google')).toBe(
     'https://www.google.com/search?q=site%3Agithub.com%20orca'
   )
-  // A single-label host:port with a spaced path stays an invalid address, never a search.
-  expect(normalizeBrowserNavigationUrl('devbox:3000/foo bar', 'google')).toBe(null)
-  expect(normalizeBrowserNavigationUrl('intranet:8080/docs page', 'google')).toBe(null)
-  expect(normalizeBrowserNavigationUrl('intranet:8080', 'google')).toBe(null)
-  expect(normalizeBrowserNavigationUrl('intranet:8080/docs page\nmore text', 'google')).toBe(null)
+  // host:port text stays an invalid address, however its path is separated or broken up.
+  const hostPortText = [
+    'devbox:3000/foo bar',
+    'intranet:8080/docs page',
+    'intranet:8080?q=a b',
+    'intranet:8080#top section',
+    'devbox:3000\\foo bar',
+    'intranet:8080/docs page\nmore text',
+    'intranet:80\t80/docs page'
+  ]
+  expect(hostPortText.filter((text) => normalizeBrowserNavigationUrl(text, 'google'))).toEqual([])
   expect(normalizeBrowserNavigationUrl(pastedError)).toBe(null)
   expect(normalizeBrowserNavigationUrl('javascript: alert(1)')).toBe(null)
   expect(normalizeBrowserNavigationUrl('javascript:alert(1)', 'google')).toBe(null)
