@@ -3,6 +3,7 @@ import type { StructuredAgentSessionClientDelivery } from '../publication/subscr
 import type { StructuredAgentSessionHost } from '../host/structured-agent-session-host'
 import { StructuredAgentSessionUsageLimitContinue } from './structured-agent-session-usage-limit-continue'
 import {
+  readMigratedSavedUsageLimitCut,
   readSavedUsageLimitCut,
   type HostUsageLimitCut
 } from './structured-agent-session-usage-limit-chain'
@@ -21,6 +22,8 @@ export function start(
     sessions: context.sessions,
     readLoadedCut: delivery.readUsageLimitCut,
     readSavedCut: (id) => readSavedUsageLimitCut(context.deps.journalDatabase, id),
+    readMigratedSavedCut: (id, options) =>
+      readMigratedSavedUsageLimitCut(context.deps.journalDatabase, id, options),
     serialize: context.serialize,
     agentHasOpenWork: async (id, fence) => {
       if (context.sessions.get(id)?.child?.fence !== fence) {

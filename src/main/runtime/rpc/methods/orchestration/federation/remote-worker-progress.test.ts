@@ -1,4 +1,5 @@
 import { expect, it, vi } from 'vitest'
+import { z } from 'zod'
 import { ORCHESTRATION_CONTRACT_VERSION } from '../../../../../../shared/orchestration/orchestration-runtime-capabilities'
 import { OrcaRuntimeService } from '../../../../orca-runtime'
 import { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
@@ -118,7 +119,10 @@ it('relays a paired worker status as progress at home and still wakes for action
 
     await send({ type: 'question', subject: 'Keep the flag?' })
     await send({ type: 'status', threadId: 'msg_waiting', subject: 'Re: Question' })
-    await send({ type: 'escalation', subject: 'Build failed' })
+    const sendReceipt = z.object({ message: z.object({ id: z.string() }) })
+    const escalation = sendReceipt.parse(
+      await send({ type: 'escalation', subject: 'Build failed' })
+    )
     await send({
       type: 'worker_done',
       subject: 'Done',
@@ -135,7 +139,7 @@ it('relays a paired worker status as progress at home and still wakes for action
     expect(wakes.mock.calls).toEqual([
       [`run:${home.id}`, 'question'],
       [`run:${home.id}`, 'status'],
-      [`run:${home.id}`, 'escalation'],
+      [`run:${home.id}`, 'escalation', escalation.message.id],
       [`run:${home.id}`, 'worker_done']
     ])
     // An older build stores the terminal transition without clearing the new columns.
