@@ -2697,9 +2697,7 @@
             "new_email": "New email"
           },
           "item": {
-            "commented": "Comment",
-            "needs_you": "Needs you",
-            "status_changed": "Status changed"
+            "needs_you": "Needs you"
           },
           "linear": {
             "assigned": "Assigned",
