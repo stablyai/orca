@@ -36,16 +36,20 @@ function truncatePatch(patch: string): string {
 
 export function renderAiReviewPrompt(input: AiReviewPromptInput): string {
   const template = input.template?.trim() ? input.template : DEFAULT_AI_REVIEW_PROMPT_TEMPLATE
-  const values: Record<string, string> = {
-    range: aiReviewRangeLabel(input.range),
-    files: input.files.map((file) => `- ${file}`).join('\n') || '(none)',
-    untracked: input.untracked.length
-      ? `New untracked files (not in the patch; read them):\n${input.untracked.map((file) => `- ${file}`).join('\n')}\n`
-      : '',
-    patch: truncatePatch(input.patch)
-  }
+  const values = new Map<string, string>([
+    ['range', aiReviewRangeLabel(input.range)],
+    ['files', input.files.map((file) => `- ${file}`).join('\n') || '(none)'],
+    [
+      'untracked',
+      input.untracked.length
+        ? `New untracked files (not in the patch; read them):\n${input.untracked.map((file) => `- ${file}`).join('\n')}\n`
+        : ''
+    ],
+    ['patch', truncatePatch(input.patch)]
+  ])
   // One pass, so a placeholder inside the patch is never expanded.
-  return template.replace(/\{\{(range|files|untracked|patch)\}\}/g, (_match, key: string) =>
-    Object.hasOwn(values, key) ? values[key] : ''
+  return template.replace(
+    /\{\{(range|files|untracked|patch)\}\}/g,
+    (_match, key: string) => values.get(key) ?? ''
   )
 }

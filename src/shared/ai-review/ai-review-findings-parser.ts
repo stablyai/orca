@@ -4,23 +4,24 @@ import type { AiReviewFinding, AiReviewSeverity } from './ai-review-types'
 
 const GENERAL_NOTE_MAX_CHARS = 8_000
 
-const SEVERITY_ALIASES: Record<string, AiReviewSeverity> = {
-  blocker: 'blocker',
-  critical: 'blocker',
-  high: 'blocker',
-  error: 'blocker',
-  'should-fix': 'should-fix',
-  should_fix: 'should-fix',
-  shouldfix: 'should-fix',
-  major: 'should-fix',
-  medium: 'should-fix',
-  warning: 'should-fix',
-  nit: 'nit',
-  minor: 'nit',
-  low: 'nit',
-  note: 'note',
-  info: 'note'
-}
+// A Map, so inherited keys such as "constructor" never read as a severity.
+const SEVERITY_ALIASES: ReadonlyMap<string, AiReviewSeverity> = new Map<string, AiReviewSeverity>([
+  ['blocker', 'blocker'],
+  ['critical', 'blocker'],
+  ['high', 'blocker'],
+  ['error', 'blocker'],
+  ['should-fix', 'should-fix'],
+  ['should_fix', 'should-fix'],
+  ['shouldfix', 'should-fix'],
+  ['major', 'should-fix'],
+  ['medium', 'should-fix'],
+  ['warning', 'should-fix'],
+  ['nit', 'nit'],
+  ['minor', 'nit'],
+  ['low', 'nit'],
+  ['note', 'note'],
+  ['info', 'note']
+])
 
 function lineNumber() {
   return z.coerce.number().int().nonnegative()
@@ -50,8 +51,7 @@ function normalizePath(file: string): string {
 
 function toFinding(raw: z.infer<typeof RawFindingSchema>): AiReviewFinding | null {
   const key = (raw.severity ?? 'should-fix').trim().toLowerCase()
-  // Own keys only: "constructor" and friends are not severities.
-  const severity = Object.hasOwn(SEVERITY_ALIASES, key) ? SEVERITY_ALIASES[key] : undefined
+  const severity = SEVERITY_ALIASES.get(key)
   const title = raw.title || raw.body?.split('\n')[0] || ''
   if (!severity || !title) {
     return null
