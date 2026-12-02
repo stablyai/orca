@@ -12,12 +12,12 @@ import { createMobileE2EEOutboundMemoryBudget } from './e2ee/mobile-e2ee-outboun
 import type { RuntimeCapability } from '../../../../shared/remote-runtime/protocol/protocol-version'
 import { countIdleBlockingConnections } from './mobile-socket-idle-passive'
 import type { RpcBinarySender } from '../transports/rpc-binary-sender'
-import type { NetworkSourceClass } from '../transports/websocket/source-admission/network-source-class'
+import type { DirectSocketSource } from '../transports/websocket/ws-transport'
 
 type MobileSocketPayload = string | Uint8Array<ArrayBufferLike>
 
 export type MobileSocketTransportMetadata =
-  | { transport: 'direct'; sourceClass?: NetworkSourceClass }
+  | DirectSocketSource
   | {
       transport: 'relay'
       relayHostId: string

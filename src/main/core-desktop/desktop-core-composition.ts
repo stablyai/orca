@@ -21,7 +21,7 @@ import { startCodexHooks } from '../codex/hooks/reconciliation/codex-hook-reconc
 import { hydrateAgentCliShellPath } from '../agent-hooks/installation/local-agent-cli-presence'
 // oxfmt-ignore
 import { isAgentStatusHooksEnabledForAgent, isAgentStatusHooksSwitchedOnForAgent } from '../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
-import { reconcileStartupManagedAgentHooks } from '../agent-hooks/installation/managed-agent-hook-startup'
+import { startHostManagedAgentHooks } from '../agent-hooks/installation/managed-agent-hook-startup'
 import { registerAgentHookConsentIpc } from '../agent-hooks/installation/agent-hook-consent-ipc'
 import { shouldInstallManagedHooks } from '../startup/configure-process'
 import { installFirstWorkRenameHookSubscription } from '../agent-hooks/first-work/first-work-rename-hook-subscription'
@@ -307,10 +307,7 @@ export async function composeDesktopCore(
     }
   })
   if (shouldInstallManagedHooks(!paths.isPackaged)) {
-    void reconcileStartupManagedAgentHooks({
-      getSettings: () => store.getSettings(),
-      writeConsent: (agentHookConsent) =>
-        store.updateSettings({ agentHookConsent }, { notifyListeners: true }),
+    core.installRemoteManagedAgentHooks = startHostManagedAgentHooks(store, {
       isQuitting: native.isQuitting,
       shouldHydrateShellPath: paths.isPackaged
     })
