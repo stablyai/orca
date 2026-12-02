@@ -63,7 +63,7 @@ export function getReviewChecksTone(status: CheckPresentationOutcome | undefined
   if (status === 'success') {
     return 'text-emerald-600 dark:text-emerald-500/80'
   }
-  return status === 'cancelled' ? 'text-muted-foreground/80 dark:text-muted-foreground/65' : null
+  return status === 'cancelled' ? 'text-muted-foreground/80 dark:text-muted-foreground/75' : null
 }
 
 export function getCheckTone(review: ReviewIconToneInput): string | null {
@@ -82,7 +82,7 @@ export function getStateTone(state: HostedReviewState | undefined): string {
   if (state === 'open') {
     return 'text-emerald-600 dark:text-emerald-500/80'
   }
-  return 'text-muted-foreground/80 dark:text-muted-foreground/65'
+  return 'text-muted-foreground/80 dark:text-muted-foreground/75'
 }
 
 export function getReviewIconTone(

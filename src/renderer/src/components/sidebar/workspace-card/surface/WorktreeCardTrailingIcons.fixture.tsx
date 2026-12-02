@@ -70,6 +70,12 @@ const SEEDS: WorkspaceSeed[] = [
   { id: 'ti-offline', name: 'remote-host-work', agents: [], lastActivityMinutesAgo: 30 },
   { id: 'ti-quiet', name: 'no-status-pill', agents: [], lastActivityMinutesAgo: 9 },
   { id: 'ti-pr-selected', name: 'selected-failing-pr', agents: [], lastActivityMinutesAgo: 4 },
+  {
+    id: 'ti-pr-active-stateless',
+    name: 'active-stateless-pr',
+    agents: [],
+    lastActivityMinutesAgo: 5
+  },
   { id: 'ti-pr-passing', name: 'resting-passing-pr', agents: [], lastActivityMinutesAgo: 6 },
   { id: 'ti-pr-cancelled', name: 'resting-cancelled-pr', agents: [], lastActivityMinutesAgo: 8 },
   { id: 'ti-pr-draft', name: 'resting-draft-pr', agents: [], lastActivityMinutesAgo: 10 },
@@ -138,6 +144,8 @@ function decorate(worktree: Worktree): Worktree {
       }
     case 'ti-pr-selected':
       return { ...worktree, branch: 'feat/selected-failing', linkedPR: 801 }
+    case 'ti-pr-active-stateless':
+      return { ...worktree, branch: 'feat/active-stateless', linkedPR: 808 }
     case 'ti-pr-passing':
       return { ...worktree, branch: 'feat/resting-passing', linkedPR: 802 }
     case 'ti-pr-cancelled':
@@ -365,6 +373,7 @@ export const reviewIconStates = defineFixture({
   render: () => (
     <Frame>
       <Card id="ti-pr-selected" isActive />
+      <Card id="ti-pr-active-stateless" isActive />
       <Card id="ti-pr-passing" />
       <Card id="ti-pr-cancelled" />
       <Card id="ti-pr-draft" />
