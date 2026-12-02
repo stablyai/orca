@@ -22445,13 +22445,13 @@
         "autoOn": "Auto : {{time}}",
         "handOffPreparing": "Préparation du transfert…",
         "dontAutoContinue": "Ne pas reprendre automatiquement",
-        "accountOutOfQuotaAuto": "Quota de {{account}} épuisé jusqu’à {{time}} · Auto à {{autoTime}}",
-        "unnamedAccountOutOfQuotaAuto": "Quota de ce compte épuisé jusqu’à {{time}} · Auto à {{autoTime}}",
-        "statusUnknownAuto": "Heure de réinitialisation inconnue. Orca reprendra cette conversation à {{time}}.",
+        "accountOutOfQuotaAuto": "Compte {{account}} : quota épuisé jusqu’à {{time}} · Reprise automatique : {{autoTime}}",
+        "unnamedAccountOutOfQuotaAuto": "Quota de ce compte épuisé jusqu’à {{time}} · Reprise automatique : {{autoTime}}",
+        "statusUnknownAuto": "Heure de réinitialisation inconnue. Reprise automatique de cette conversation par Orca : {{time}}.",
         "statusHasUsageAutoScheduled": "{{agent}} dispose de nouveau d’un quota. La reprise automatique est programmée. Ouvrez « Plus d’actions » pour l’annuler.",
         "statusCanContinueNowAutoScheduled": "{{agent}} peut reprendre maintenant. La reprise automatique est programmée. Ouvrez « Plus d’actions » pour l’annuler.",
-        "statusAccountOutOfQuotaAuto": "Le quota de {{account}} est épuisé jusqu’à {{time}}. Orca reprendra cette conversation à {{autoTime}}.",
-        "statusUnnamedAccountOutOfQuotaAuto": "Le quota de ce compte est épuisé jusqu’à {{time}}. Orca reprendra cette conversation à {{autoTime}}."
+        "statusAccountOutOfQuotaAuto": "Le quota du compte {{account}} est épuisé jusqu’à {{time}}. Reprise automatique de cette conversation par Orca : {{autoTime}}.",
+        "statusUnnamedAccountOutOfQuotaAuto": "Le quota de ce compte est épuisé jusqu’à {{time}}. Reprise automatique de cette conversation par Orca : {{autoTime}}."
       },
       "usageLimitAutoContinue": {
         "cancelFailed": "Impossible d’annuler la reprise automatique. Réessayez.",

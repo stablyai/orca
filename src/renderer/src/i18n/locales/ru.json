@@ -23918,13 +23918,13 @@
         "autoOn": "Авто: {{time}}",
         "handOffPreparing": "Подготовка к передаче…",
         "dontAutoContinue": "Не продолжать автоматически",
-        "accountOutOfQuotaAuto": "Квота {{account}} исчерпана до {{time}} · Авто в {{autoTime}}",
-        "unnamedAccountOutOfQuotaAuto": "Квота этого аккаунта исчерпана до {{time}} · Авто в {{autoTime}}",
-        "statusUnknownAuto": "Время сброса лимита неизвестно. Orca продолжит этот чат в {{time}}.",
-        "statusHasUsageAutoScheduled": "{{agent}} снова доступен. Запланировано автоматическое продолжение. Чтобы отменить его, откройте меню «Другие действия».",
+        "accountOutOfQuotaAuto": "Квота {{account}} исчерпана до {{time}} · Автопродолжение: {{autoTime}}",
+        "unnamedAccountOutOfQuotaAuto": "Квота этого аккаунта исчерпана до {{time}} · Автопродолжение: {{autoTime}}",
+        "statusUnknownAuto": "Время сброса лимита неизвестно. Автопродолжение этого чата в Orca: {{time}}.",
+        "statusHasUsageAutoScheduled": "Для {{agent}} снова доступен лимит использования. Запланировано автоматическое продолжение. Чтобы отменить его, откройте меню «Другие действия».",
         "statusCanContinueNowAutoScheduled": "{{agent}} может продолжить сейчас. Запланировано автоматическое продолжение. Чтобы отменить его, откройте меню «Другие действия».",
-        "statusAccountOutOfQuotaAuto": "Квота {{account}} исчерпана до {{time}}. Orca продолжит этот чат в {{autoTime}}.",
-        "statusUnnamedAccountOutOfQuotaAuto": "Квота этого аккаунта исчерпана до {{time}}. Orca продолжит этот чат в {{autoTime}}."
+        "statusAccountOutOfQuotaAuto": "Квота {{account}} исчерпана до {{time}}. Автопродолжение этого чата в Orca: {{autoTime}}.",
+        "statusUnnamedAccountOutOfQuotaAuto": "Квота этого аккаунта исчерпана до {{time}}. Автопродолжение этого чата в Orca: {{autoTime}}."
       },
       "usageLimitAutoContinue": {
         "cancelFailed": "Не удалось отменить автопродолжение. Повторите попытку.",
