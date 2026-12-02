@@ -82,7 +82,7 @@
           {
             "none": [
               {
-                "regex": "^(?:[┃│]\\s*)?(?:press\\s+)?(?:enter\\/)?esc to dismiss(?:\\s*[┃│])?$",
+                "regex": "^(?:[┃│║|]\\s*)?(?:press\\s+)?(?:enter\\/)?esc to dismiss(?:\\s*[┃│║|])?$",
                 "ignoreCase": true
               }
             ]
@@ -106,7 +106,7 @@
           {
             "none": [
               {
-                "regex": "^(?:[┃│]\\s*)?(?:press\\s+)?(?:enter\\/)?esc to dismiss(?:\\s*[┃│])?$",
+                "regex": "^(?:[┃│║|]\\s*)?(?:press\\s+)?(?:enter\\/)?esc to dismiss(?:\\s*[┃│║|])?$",
                 "ignoreCase": true
               }
             ]
@@ -138,7 +138,7 @@
             "none": [
               { "regex": "^[\\u2800-\\u28ff]" },
               {
-                "regex": "^(?:[┃│]\\s*)?(?:press\\s+)?(?:enter\\/)?esc to dismiss(?:\\s*[┃│])?$",
+                "regex": "^(?:[┃│║|]\\s*)?(?:press\\s+)?(?:enter\\/)?esc to dismiss(?:\\s*[┃│║|])?$",
                 "ignoreCase": true
               }
             ]
