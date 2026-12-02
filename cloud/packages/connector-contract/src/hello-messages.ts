@@ -226,6 +226,8 @@ export const CONNECTOR_REPLIES_OUTBOX_FEATURE = 'replies.outbox'
 // The cloud shows a usage-limit pause that will resume (a turn-ended's `resumes`) as paused. Kept out
 // of CONNECTOR_CLOUD_FEATURES: only the code that renders it lists it, behind its switch.
 export const CONNECTOR_REPLIES_PAUSED_FEATURE = 'replies.paused'
+// The cloud takes a reply's stop_covered outcome: told by its stopped turn's own notice.
+export const CONNECTOR_REPLIES_STOP_COVERED_FEATURE = 'replies.stopCovered'
 // A machine feature: it answers a byReply prompt from an answer delivery's text.
 export const CONNECTOR_ANSWER_TEXT_FEATURE = 'answer.text'
 // A machine feature: it takes a send's `resume`, which continues a chat whose newest turn failed.

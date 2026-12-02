@@ -22,6 +22,13 @@ export type ChatHistorySweepResult = {
   skipped?: string[]
 }
 
+export type GoneFolderGroupKeptCounts = {
+  stillExists: number
+  notInParent: number
+  listedClaim: number
+  stillAllowedFalse: number
+}
+
 export type GoneFolderSweepScope = {
   store: RuntimeStore
   signal?: AbortSignal
@@ -30,6 +37,7 @@ export type GoneFolderSweepScope = {
   /** Complete: an incomplete read can't prove any folder unclaimed. */
   listed: ListedFolders
   parentIds: Set<string>
+  kept?: GoneFolderGroupKeptCounts
 }
 
 /**
@@ -44,7 +52,8 @@ export async function sweepGoneWorkspaceFolderGroups<T>(
     folderKey: string,
     chats: T[],
     stillGone: () => Promise<boolean>
-  ) => Promise<ChatHistorySweepResult>
+  ) => Promise<ChatHistorySweepResult>,
+  onGroupsReady?: (groups: readonly T[][]) => Promise<void> | void
 ): Promise<ChatHistorySweepResult> {
   const result: ChatHistorySweepResult = { deleted: 0, failed: 0, freedBytes: 0 }
   const goneByPath = new Map<string, Promise<GoneFolder | null>>()
@@ -61,11 +70,23 @@ export async function sweepGoneWorkspaceFolderGroups<T>(
     const folder = await pending
     // Deleted means: the first missing folder sits directly in an Orca workspace parent, and Orca no
     // longer lists it or anything inside it. A missing parent (unmounted volume) never qualifies.
-    if (!folder || !scope.parentIds.has(folder.ancestorId)) {
+    if (!folder) {
+      if (scope.kept) {
+        scope.kept.stillExists += 1
+      }
+      continue
+    }
+    if (!scope.parentIds.has(folder.ancestorId)) {
+      if (scope.kept) {
+        scope.kept.notInParent += 1
+      }
       continue
     }
     const key = goneFolderKey(folder)
     if (scope.listed.claims.has(key)) {
+      if (scope.kept) {
+        scope.kept.listedClaim += 1
+      }
       continue
     }
     const group = byFolder.get(key) ?? { folder, chats: [] }
@@ -113,8 +134,14 @@ export async function sweepGoneWorkspaceFolderGroups<T>(
     scope.isEnabled() &&
     (await isUnclaimed(key, folder)) &&
     (await isStillGone(folder, siblings))
+  if (byFolder.size > 0 && !scope.signal?.aborted) {
+    await onGroupsReady?.([...byFolder.values()].map((group) => group.chats))
+  }
   for (const [key, { folder, chats: group }] of byFolder) {
     if (!(await stillGone(key, folder))) {
+      if (scope.kept) {
+        scope.kept.stillAllowedFalse += group.length
+      }
       continue
     }
     const removed = await remove(key, group, () => stillGone(key, folder))

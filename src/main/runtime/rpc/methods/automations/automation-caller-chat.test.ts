@@ -157,7 +157,6 @@ it('saves a caller-bound wait by the stable chat ID using only keyed record read
       chats: { sendToSession, sendToChat },
       chatTakingMail: (targetBot, chatId) => botChatTakingMail(runtime, targetBot, chatId),
       startSession: async () => HOME,
-      nameSession: async () => {},
       sendToGroupRoom: async () => {
         throw new Error('unexpected group room send')
       }

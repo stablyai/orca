@@ -81,8 +81,7 @@ export async function failThenWake(
 
 export function agentIdentityDispatcher(
   chats: ReturnType<typeof botChatSessions>,
-  groups?: BotGroupRuntime,
-  nameSession: () => Promise<void> = async () => {}
+  groups?: BotGroupRuntime
 ): {
   dispatcher: AutomationBotLauncher
   results: {
@@ -96,7 +95,6 @@ export function agentIdentityDispatcher(
       chats,
       chatTakingMail: async () => null,
       startSession: async () => 'unused',
-      nameSession,
       sendToGroupRoom: (owner, sessionId, text, run) => {
         if (!groups) {
           throw new Error('no group rooms here')

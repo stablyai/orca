@@ -90,12 +90,11 @@ async function relocatePackagedWindowsRustBinary(sourcePath: string): Promise<st
 }
 
 export async function resolveRustDaemonBinary(): Promise<string | null> {
-  // Default ON on macOS & Linux (ORCA_USE_RUST_DAEMON=0 kill switch); opt-in on Windows
-  // (ORCA_USE_RUST_DAEMON=1) until inbox-ConPTY first-keystroke & orcad adoption parity land.
-  const enabled =
-    process.platform === 'win32'
-      ? process.env.ORCA_USE_RUST_DAEMON === '1'
-      : process.env.ORCA_USE_RUST_DAEMON !== '0'
+  // Opt-in on every platform (ORCA_USE_RUST_DAEMON=1): macOS/Linux default stays Node until the
+  // Rust host gains providerRelay/toolRelayFront/providerSpawn capability parity (STA-20829) and
+  // launchd/AppImage/systemd-scope launch parity (STA-20832); Windows additionally waits on
+  // inbox-ConPTY first-keystroke & orcad adoption parity.
+  const enabled = process.env.ORCA_USE_RUST_DAEMON === '1'
   if (!enabled) {
     if (process.platform !== 'win32') {
       trackRustNativeDaemonLaunch({
@@ -177,7 +176,7 @@ export type RustDaemonLaunchResult = {
   ownsTransferredSessions?: boolean
 }
 
-/** Launcher for `native/orca-terminal-host` (default ON on macOS/Linux; `ORCA_USE_RUST_DAEMON=0` opt-out, `=1` opt-in on Windows). */
+/** Launcher for `native/orca-terminal-host` (opt-in on every platform via `ORCA_USE_RUST_DAEMON=1`). */
 export async function tryLaunchRustDaemon(
   params: RustDaemonLaunchParams,
   resolvedBinPath?: string | null

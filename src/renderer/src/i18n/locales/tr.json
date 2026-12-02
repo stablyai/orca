@@ -930,7 +930,7 @@
         "gitBlameKeywordAuthor": "yazar",
         "gitBlameKeywordCommit": "commit",
         "gitBlameToggleDescription": "İmlecin bulunduğu satırı kimin, ne zaman değiştirdiğini göster. Commit’i açmak için bilgiye tıklayın.",
-        "antigravityToggleDescription": "Varsayılan olarak kapalıdır. Antigravity tarafından resmi olarak desteklenmez; kendi tercihinize göre açın."
+        "antigravityToggleDescription": "Etkin çalışma alanı için Antigravity abonelik kullanımını göster."
       },
       "menuBarIcon": {
         "description": "macOS menü çubuğunda bir Orca kısayolu ve etkinlik göstergesi tutun.",
@@ -1825,7 +1825,8 @@
         "firstLook": "İlk inceleme: {{time}}",
         "notArmed": "İlk inceleme, ilk konuşmanızdan birkaç saat sonra yapılır.",
         "took": "{{value}} dk sürdü",
-        "suggestions": "{{value}} öneri",
+        "suggestions_one": "{{count}} öneri",
+        "suggestions_other": "{{count}} öneri",
         "onDescription": "Sonraki adımları önermek için bağlı uygulamaları ve projeleri okur. Salt okunur çalışır; gönderi yayımlayamaz veya dosyaları değiştiremez.",
         "every": "Ne sıklıkla",
         "everyDescription": "Her inceleme, kısa bir sohbet gibi {{agent}} planınızı kullanır.",
@@ -1897,7 +1898,8 @@
         "bot": "Unutma işlemi · {{chat}} sohbetinden",
         "undo": "Geri al",
         "tidyUp": "Temizlik · Geri al işlemi, MEMORY.md dosyasında bu temizlikle yapılan tüm değişiklikleri geri alır",
-        "tidied": "{{count}} satır düzenlendi",
+        "tidied_one": "{{count}} satır düzenlendi",
+        "tidied_other": "{{count}} satır düzenlendi",
         "today": "Bugün",
         "yesterday": "Dün",
         "secret": "{{author}} · Gizli bilgi içerdiği için geri alınamaz",
@@ -6609,10 +6611,6 @@
           "UsageDisplayToggle": {
             "showRemaining": "Kalan kullanımı göster",
             "showUsed": "Kullanılan miktarı göster"
-          },
-          "AntigravityUsageNoticeRow": {
-            "aboutAria": "Antigravity kullanımı hakkında",
-            "whyOptIn": "Kullanım denetimi varsayılan olarak kapalıdır. Bu kapalıyken de Antigravity, Orca içinde normal şekilde çalışır."
           }
         }
       },
@@ -11516,7 +11514,7 @@
             },
             "e8d2710689": "Muse kullanımı",
             "ba1f9d39a6": "Antigravity kullanımı",
-            "antigravityUsageDescription": "Durum çubuğunda Antigravity kullanımını göster (varsayılan olarak kapalı, isteğe bağlı).",
+            "antigravityUsageDescription": "Durum çubuğunda Antigravity abonelik kullanımını gösterin.",
             "antigravityKeyword": "antigravity",
             "51b0ccd6a2": "google"
           }
@@ -13935,7 +13933,6 @@
           "loadingBuilds": "Sürümler yükleniyor…",
           "noBuilds": "Sürüm bulunamadı",
           "refresh": "Sürüm listesini yenile",
-          "willSwitch": "{{value0}} → {{value1}}",
           "webUnavailable": "Sürüm değiştirme yalnızca masaüstü uygulamasında kullanılabilir.",
           "downloadInstaller": "Yükleyiciyi indir",
           "manualInstallHint": "“{{value0}}” kanalındaki sürümler Windows'ta imzasızdır, bu yüzden uygulama içi güncelleyici bunu imzalı bir sürümün üzerine yükleyemez. İndirilen yükleyiciyi bir kez çalıştırın; Windows bilinmeyen bir yayımcı konusunda uyaracaktır ve “{{stable}}” kanalına dönüş dahil sonraki her geçiş buradan çalışır.",
@@ -21776,7 +21773,6 @@
         "noMatchingChats": "Eşleşen sohbet yok",
         "noOtherChats": "Başka sohbet yok",
         "retryChats": "Yeniden dene",
-        "modelAndEffortValue": "{{model}} · {{effort}}",
         "modelAndEffort": "Model ve akıl yürütme düzeyi",
         "modelsLoading": "Modeller yükleniyor…",
         "signInForModels": "Kullanabileceğiniz modelleri görmek için oturum açın."
@@ -25769,10 +25765,6 @@
         "unsavedLogin": "agy'nin önceki hesabı",
         "freshRestarts_one": "{{count}} oturum yeni bir konuşma başlatır çünkü Orca o oturumun hangi konuşmaya ait olduğunu bilmiyor.",
         "freshRestarts_other": "Orca hangi konuşmalarda olduklarını bilmediği için {{count}} oturum yeni konuşma başlatır."
-      },
-      "usageMeter": {
-        "title": "Antigravity kullanımını göster",
-        "description": "Antigravity tarafından resmi olarak desteklenmez. Kendi tercihinize göre açın."
       }
     },
     "claude": {
@@ -26561,13 +26553,15 @@
     "killFailed": "Terminal sonlandırılamadı. Son gözlemlenen oturumlar korunur.",
     "owner": {
       "orca": "Orca",
+      "browser": "Tarayıcı",
       "agents": "Ajanlar",
       "otherTerminals": "Diğer terminaller",
-      "privateBytes": "Orca, ajanlar ve terminaller için ayrılmış bellek"
+      "privateBytes": "Orca, tarayıcı, ajanlar ve terminaller için ayrılmış bellek"
     },
     "chatRow": {
       "tooltip": "{{agent}} sohbeti (altında çalışan işlemler dahil)"
     },
+    "browserProcesses": "Tarayıcı sekmeleri",
     "sharedAgentProcesses": "Paylaşılan ajan işlemleri"
   },
   "browserExtensions": {
@@ -29368,6 +29362,7 @@
       },
       "thisComputer": "bu bilgisayar",
       "pageUnrouted": "Bu sayfayı {{host}} üzerindeki tarayıcıda açmak için sunucuya ulaşılamıyor. {{host}} bağlantısını yeniden kurup tekrar deneyin.",
+      "createBotToConnect": "Bunu bağlamak için {{host}} üzerinde bir bot oluşturun.",
       "notice": {
         "notReachingHost": "Slack, Linear ve GitHub, {{host}} üzerindeki botlara ulaşamıyor.",
         "notReaching": "Slack, Linear ve GitHub, {{name}} botuna ulaşamıyor.",
@@ -31385,7 +31380,7 @@
       "failed": "Sohbet silinemedi",
       "undone": "Bu işlem geri alınamaz.",
       "title": "Bu sohbet silinsin mi?",
-      "descriptionHost": "Sohbet {{host}} üzerinden kalıcı olarak silinir. Bu işlem geri alınamaz.",
+      "descriptionHost": "Bu sohbet {{host}} üzerinden kaldırılır. Bu işlem geri alınamaz.",
       "action": "Sil",
       "groupRoom": "Grup odasının sohbeti silinemez",
       "workerOwed": "Bir orkestrasyon hâlâ bu sohbeti bekliyor",
@@ -31549,25 +31544,5 @@
     "itemNeedsYou": "Sizi bekliyor",
     "accessContextExpires": "Erişim isteği · {{source}} · {{left}} içinde sona erer",
     "toDo": "Yapılacak"
-  },
-  "antigravity": {
-    "usage": {
-      "toast": {
-        "enabledTitle": "Antigravity kullanımı açıldı",
-        "enabledDescription": "Kullanım menüsünden istediğiniz zaman kapatabilirsiniz.",
-        "disabledTitle": "Antigravity kullanımı kapatıldı",
-        "disabledDescription": "Antigravity, Orca içinde normal şekilde çalışmaya devam eder."
-      },
-      "disclaimer": {
-        "title": "Bu cihazda Antigravity kullanımı gösterilsin mi?",
-        "body": "Dış uygulamalardan Antigravity kullanımını kontrol etmek resmi olarak desteklenmediğinden varsayılan olarak kapalıdır. Açıldığında bu tercih bu cihazda kaydedilir ve burada oturum açmış agy hesabı kontrol edilir; uzak sunucular kendi ayarlarını korur.",
-        "reassure": "Bu kapalıyken de Antigravity, Orca içinde normal şekilde çalışır.",
-        "cancel": "İptal",
-        "confirm": "Aç"
-      },
-      "submenuNote": "Resmi olarak desteklenmez. Kendi tercihinizle açıldı.",
-      "turnOff": "Kullanımı kapat",
-      "turnOnAction": "Aç…"
-    }
   }
 }

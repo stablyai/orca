@@ -71,6 +71,10 @@ export type AcpLaunchAccount = {
   ): void
 }
 
+/** A chat whose agent the terminal host kept running when its launch resolved; `only`: the launch
+ *  couldn't resolve its program or prepare its login, so only that agent's reattach may go on. */
+export type AcpKeptLaunch = 'running' | 'only'
+
 export type AcpLaunchSpec = {
   agent: TuiAgent
   command: string

@@ -9,6 +9,7 @@ import type {
 import { errorResponse } from '../responses/rpc-response'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import { orchestrationMigrationFence } from '../orchestration/compatibility/orchestration-contract-fence'
+import { managedAuthRpcFence } from './managed-auth-rpc-fence'
 import { runtimeSourceFence } from './runtime-source-admission'
 import type { RpcDispatchStreamingOptions } from './dispatcher-stream-options'
 import { mapDispatcherError } from '../responses/dispatcher-error-response'
@@ -55,6 +56,10 @@ export function admitRpcRequest<M extends RpcMethod | RpcStreamingMethod>(
   const sourceFence = runtimeSourceFence(rawRequest, meta)
   if (sourceFence) {
     return reject(sourceFence)
+  }
+  const managedFence = managedAuthRpcFence(rawRequest, meta)
+  if (managedFence) {
+    return reject(managedFence)
   }
   const migrationFence = orchestrationMigrationFence(rawRequest, meta)
   if (migrationFence) {

@@ -1711,7 +1711,7 @@
         "gitBlameKeywordAuthor": "autor",
         "gitBlameKeywordCommit": "commit",
         "gitBlameToggleDescription": "Mostrar o autor e a idade da linha do cursor. Clique para abrir o commit.",
-        "antigravityToggleDescription": "Desativado por padrão. Não tem suporte oficial do Antigravity; ative a seu critério."
+        "antigravityToggleDescription": "Mostra o uso da assinatura do Antigravity para o espaço de trabalho ativo."
       },
       "menuBarIcon": {
         "description": "Mantém um atalho do Orca e um indicador de atividade na barra de menus do macOS.",
@@ -2770,7 +2770,9 @@
         "firstLook": "Primeira olhada: {{time}}",
         "notArmed": "A primeira olhada vem algumas horas após sua primeira conversa.",
         "took": "levou {{value}} min",
-        "suggestions": "{{value}} sugestões",
+        "suggestions_one": "{{count}} sugestão",
+        "suggestions_many": "{{count}} sugestões",
+        "suggestions_other": "{{count}} sugestões",
         "onDescription": "Lê apps e projetos conectados para sugerir próximos passos. Somente leitura; não pode postar nem alterar arquivos.",
         "every": "Com que frequência",
         "everyDescription": "Cada olhada usa seu plano do {{agent}}, como um chat curto.",
@@ -2913,7 +2915,9 @@
         "bot": "Esquecer, de {{chat}}",
         "undo": "Desfazer",
         "tidyUp": "Arrumação · Desfazer restaura todas as alterações dela no MEMORY.md",
-        "tidied": "Arrumou {{count}} linhas",
+        "tidied_one": "Arrumou {{count}} linha",
+        "tidied_many": "Arrumou {{count}} linhas",
+        "tidied_other": "Arrumou {{count}} linhas",
         "today": "Hoje",
         "yesterday": "Ontem",
         "secret": "{{author}} · Não pode ser desfeito: continha um segredo",
@@ -5368,10 +5372,6 @@
           "UsageDisplayToggle": {
             "showRemaining": "Mostrar uso restante",
             "showUsed": "Mostrar uso consumido"
-          },
-          "AntigravityUsageNoticeRow": {
-            "aboutAria": "Sobre o uso do Antigravity",
-            "whyOptIn": "A verificação de uso fica desativada por padrão. O Antigravity continua funcionando normalmente no Orca com isso desativado."
           }
         }
       },
@@ -6143,7 +6143,7 @@
               "placeholder": "marcador"
             },
             "ba1f9d39a6": "Uso do Antigravity",
-            "antigravityUsageDescription": "Mostrar uso do Antigravity na barra de status (desativado por padrão, opcional).",
+            "antigravityUsageDescription": "Mostra o uso da assinatura do Antigravity na barra de status.",
             "antigravityKeyword": "antigravity",
             "51b0ccd6a2": "google"
           }
@@ -9094,7 +9094,6 @@
           "loadingBuilds": "Carregando versões…",
           "noBuilds": "Nenhuma versão encontrada",
           "refresh": "Atualizar lista de versões",
-          "willSwitch": "{{value0}} → {{value1}}",
           "webUnavailable": "Só é possível mudar de versão no aplicativo para computador.",
           "downloadInstaller": "Baixar instalador",
           "manualInstallHint": "As versões do canal “{{value0}}” não são assinadas no Windows. O atualizador do aplicativo não consegue instalá-las sobre uma versão assinada. Execute o instalador baixado uma vez. O Windows vai avisar sobre um editor desconhecido. Depois, você pode mudar de versão aqui, inclusive voltar ao canal “{{stable}}”.",
@@ -22607,7 +22606,6 @@
         "exitPlanMode": "Sair do modo de planejamento",
         "moreControls": "Mais controles do chat",
         "permissionAppliesNextMessage": "{{saved}} vale para a próxima mensagem; usando {{active}} no momento",
-        "modelAndEffortValue": "{{model}} · {{effort}}",
         "modelAndEffort": "Modelo e esforço",
         "modelsLoading": "Carregando modelos…",
         "signInForModels": "Entre para ver os modelos que você pode usar.",
@@ -26200,10 +26198,6 @@
         "freshRestarts_many": "{{count}} sessões iniciam novas conversas, porque o Orca não sabe em quais elas estavam.",
         "bodyFreshCount_many": "{{count}} delas iniciam novas conversas, porque o Orca não sabe em quais elas estavam.",
         "body_many": "{{count}} sessões do Antigravity ainda estão em execução em {{previous}}. Ao reiniciar, cada conversa continua em {{next}}. As sessões ocupadas interrompem o que estão fazendo e reiniciam agora."
-      },
-      "usageMeter": {
-        "title": "Mostrar uso do Antigravity",
-        "description": "Não tem suporte oficial do Antigravity. Ative a seu critério."
       }
     },
     "claude": {
@@ -27000,13 +26994,15 @@
     "killFailed": "Não foi possível encerrar o terminal. As últimas sessões observadas são mantidas.",
     "owner": {
       "orca": "Orca",
+      "browser": "Navegador",
       "agents": "Agentes",
       "otherTerminals": "Outros terminais",
-      "privateBytes": "Memória alocada pelo Orca, agentes e terminais"
+      "privateBytes": "Memória alocada pelo Orca, navegador, agentes e terminais"
     },
     "chatRow": {
       "tooltip": "Chat do {{agent}}, incluindo os processos em execução nele"
     },
+    "browserProcesses": "Abas do navegador",
     "sharedAgentProcesses": "Processos de agentes compartilhados",
     "countUnavailable": "contagem de terminais indisponível",
     "openToObserve": "Abra Recursos para observar as sessões de terminal.",
@@ -30328,6 +30324,7 @@
       },
       "thisComputer": "este computador",
       "pageUnrouted": "Não é possível acessar {{host}} para abrir esta página no navegador dele. Reconecte {{host}} e tente de novo.",
+      "createBotToConnect": "Crie um bot em {{host}} para conectar isso.",
       "notice": {
         "notReachingHost": "O Slack, o Linear e o GitHub não estão conseguindo acessar os bots em {{host}}.",
         "notReaching": "O Slack, o Linear e o GitHub não estão conseguindo acessar {{name}}.",
@@ -32010,7 +32007,7 @@
       "failed": "Não foi possível excluir o chat",
       "undone": "Isso não pode ser desfeito.",
       "title": "Excluir este chat?",
-      "descriptionHost": "Ele é excluído permanentemente de {{host}}. Isso não pode ser desfeito.",
+      "descriptionHost": "Esta conversa será removida de {{host}}. Isso não pode ser desfeito.",
       "action": "Excluir",
       "groupRoom": "O chat de uma sala de grupo não pode ser excluído",
       "workerOwed": "Uma orquestração ainda aguarda este chat",
@@ -32047,25 +32044,5 @@
     "itemNeedsYou": "Precisa de você",
     "accessContextExpires": "Solicitação de acesso · {{source}} · Expira em {{left}}",
     "toDo": "A fazer"
-  },
-  "antigravity": {
-    "usage": {
-      "toast": {
-        "enabledTitle": "Uso do Antigravity ativado",
-        "enabledDescription": "Desative quando quiser no menu de uso.",
-        "disabledTitle": "Uso do Antigravity desativado",
-        "disabledDescription": "O Antigravity continua funcionando normalmente no Orca."
-      },
-      "disclaimer": {
-        "title": "Mostrar uso do Antigravity neste dispositivo?",
-        "body": "Consultar o uso do Antigravity por aplicativos externos não tem suporte oficial, por isso fica desativado por padrão. Ativá-lo salva essa escolha neste dispositivo e verifica a conta agy conectada aqui; hosts remotos mantêm a própria configuração.",
-        "reassure": "O Antigravity continua funcionando normalmente no Orca com isso desativado.",
-        "cancel": "Cancelar",
-        "confirm": "Ativar"
-      },
-      "submenuNote": "Sem suporte oficial. Ativado a seu critério.",
-      "turnOff": "Desativar uso",
-      "turnOnAction": "Ativar…"
-    }
   }
 }

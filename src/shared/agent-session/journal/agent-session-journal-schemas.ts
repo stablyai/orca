@@ -13,6 +13,7 @@ import { AgentJournalThreadGoalStateSchema } from './agent-session-journal-threa
 import { AgentSessionFailureFactSchema } from '../failures/agent-session-failure-fact-schema'
 import { knownTags, openDiscriminatedUnion } from './agent-session-journal-open-union'
 import { SubagentEntry } from './agent-session-journal-subagent-schema'
+import { AgentJournalHarnessSwitchSchema } from './agent-session-harness-switch-schema'
 import { AgentJournalApprovalSubjectSchema } from './agent-session-journal-approval-subject-schema'
 import type {
   AgentJournalItemBody,
@@ -257,7 +258,8 @@ const KnownItemBody = z.discriminatedUnion('kind', [
         sourceForked: z.literal(true).optional(),
         sourceMissing: z.literal(true).optional()
       })
-      .optional()
+      .optional(),
+    harnessSwitch: AgentJournalHarnessSwitchSchema.optional()
   }),
   z.object({
     kind: z.literal('turn'),

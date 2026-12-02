@@ -1,6 +1,7 @@
 import { useContext, useId, useLayoutEffect, useRef, useState } from 'react'
 import { ChevronRight } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
+import { workerActivityBadgeLabel } from '../../../../../../shared/orchestration/workers/worker-activity-badge'
 import { cn } from '@/lib/class-names'
 import { useNativeChatDisclosure } from '../disclosure/native-chat-disclosure-store'
 import { NativeChatToolRunWindowContext } from '../../tools/runs/native-chat-tool-run-window-context'
@@ -188,7 +189,9 @@ export function NativeChatAgentMessageRow({
       ? t('components.native-chat.eventRow.running', 'Running')
       : badge === 'failed'
         ? t('components.native-chat.eventRow.failed', 'Failed')
-        : null
+        : badge === 'working' || badge === 'idle' || badge === 'coordinator'
+          ? workerActivityBadgeLabel(badge, t)
+          : null
   const state = [badgeState, spokenState].filter(Boolean).join(', ') || null
   const head = [lead, spokenNames].filter(Boolean).join(' ')
   const spokenHead = `${head}${state ? `, ${state}` : ''}`

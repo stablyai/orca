@@ -1,10 +1,10 @@
 import { expect, it, vi } from 'vitest'
 import { createStructuredAgentSessionLogger } from '../../native-chat/agent-session-wire/host/structured-agent-session-logger'
+import type { ProviderTimelineEvent } from '../../native-chat/agent-session-timeline/provider-timeline-event'
 import { ANTIGRAVITY_ACP_DIALECT } from '../acp-dialects/antigravity-dialect'
 import { OMP_ACP_DIALECT } from '../acp-dialects/omp-dialect'
 import { AcpStructuredLane } from '../journal/acp-structured-lane'
 import { AcpStructuredTurns } from './acp-structured-turns'
-import type { ProviderTimelineEvent } from '../../native-chat/agent-session-timeline/provider-timeline-event'
 
 it('injects mail when journal backpressure releases the already running prompt turn', async () => {
   let blocked = true
@@ -77,7 +77,6 @@ it('injects mail when journal backpressure releases the already running prompt t
     lane.dispose()
   }
 })
-
 const antigravityLane = (onInputAccepted = (_id: string) => {}, onAgentTurnEnded?: () => void) =>
   new AcpStructuredLane({
     sink: { tryAppendTransition: () => ({ accepted: true }) },

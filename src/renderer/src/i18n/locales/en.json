@@ -944,7 +944,7 @@
         "gitBlameKeywordAuthor": "author",
         "gitBlameKeywordCommit": "commit",
         "gitBlameToggleDescription": "Show the author and age of the cursor line. Click it to open the commit.",
-        "antigravityToggleDescription": "Off by default. Not officially supported by Antigravity; turn on at your own discretion."
+        "antigravityToggleDescription": "Show Antigravity subscription usage for the active workspace."
       },
       "menuBarIcon": {
         "description": "Keep an Orca shortcut and activity indicator in the macOS menu bar.",
@@ -1681,7 +1681,8 @@
         "bot": "Forget, from {{chat}}",
         "undo": "Undo",
         "tidyUp": "Tidy-up · Undo puts back all of its MEMORY.md changes",
-        "tidied": "Tidied {{count}} lines",
+        "tidied_one": "Tidied {{count}} line",
+        "tidied_other": "Tidied {{count}} lines",
         "today": "Today",
         "yesterday": "Yesterday",
         "secret": "{{author}} · Can’t be undone: it held a secret",
@@ -1749,7 +1750,8 @@
         "firstLook": "First look: {{time}}",
         "notArmed": "The first look comes a few hours after your first conversation.",
         "took": "took {{value}} min",
-        "suggestions": "{{value}} suggestions",
+        "suggestions_one": "{{count}} suggestion",
+        "suggestions_other": "{{count}} suggestions",
         "title": "Look around",
         "onDescription": "Reads connected apps and projects to suggest next steps. Read-only; it can’t post or change files.",
         "every": "How often",
@@ -2441,7 +2443,7 @@
         "running": "Running",
         "title": "Channel",
         "switch": "Switch",
-        "unvetted": "Unvetted builds can break; downgrades are allowed."
+        "unvetted": "Unvetted builds can break. Downgrades allowed."
       },
       "status": {
         "checking": "Checking…",
@@ -6790,10 +6792,6 @@
           "UsageDisplayToggle": {
             "showRemaining": "Show remaining usage",
             "showUsed": "Show used usage"
-          },
-          "AntigravityUsageNoticeRow": {
-            "aboutAria": "About Antigravity usage",
-            "whyOptIn": "Usage checking is off by default. Antigravity still works normally in Orca with this off."
           }
         }
       },
@@ -11716,7 +11714,7 @@
             "e8d2710689": "Muse usage",
             "aff6e6afdf": "IDE font",
             "ba1f9d39a6": "Antigravity usage",
-            "antigravityUsageDescription": "Show Antigravity usage in the status bar (off by default, optional).",
+            "antigravityUsageDescription": "Show Antigravity subscription usage in the status bar.",
             "antigravityKeyword": "antigravity",
             "51b0ccd6a2": "google"
           }
@@ -14151,7 +14149,6 @@
           "loadingBuilds": "Loading builds…",
           "noBuilds": "No builds found",
           "refresh": "Refresh build list",
-          "willSwitch": "{{value0}} → {{value1}}",
           "webUnavailable": "Switching builds is only available in the desktop app.",
           "downloadInstaller": "Download installer",
           "manualInstallHint": "{{value0}} builds are unsigned on Windows, so the in-app updater cannot install one over a signed build. Run the downloaded installer once — Windows will warn about an unknown publisher — and every later switch, including back to {{stable}}, works from here.",
@@ -14245,7 +14242,8 @@
           "keywordSignIn": "sign in",
           "keywordSignOut": "sign out",
           "keywordRelay": "relay",
-          "keywordCloud": "cloud"
+          "keywordCloud": "cloud",
+          "mdmManaged": "Sign-in is required on this device by your organization."
         },
         "automations": {
           "showButtonDescription": "Show the Automations shortcut in the sidebar.",
@@ -21278,6 +21276,27 @@
         "noWslDistros": "No WSL distros found",
         "wslDistro": "WSL distro",
         "wslDistroHint": "A Linux distro on this PC"
+      },
+      "ManagedSignInGate": {
+        "invalidTitle": "Organization policy error",
+        "invalidDescription": "This device has an invalid Orca managed configuration. Contact your IT administrator to fix the policy.",
+        "orgMismatchTitle": "Organization account required",
+        "orgMismatchDescription": "Your current account is not a member of an organization approved for this device. Sign in with an approved work account.",
+        "offlineExpiredTitle": "Refresh your organization session",
+        "offlineExpiredDescription": "Orca needs to confirm your organization session online. Connect to the internet and refresh or sign in again.",
+        "signInTitle": "Sign in to use Orca",
+        "signInDescriptionWithDomain": "This device is managed by your organization. Sign in with your {{domain}} account to continue.",
+        "signInDescription": "This device is managed by your organization. Sign in with your work account to continue.",
+        "managedBadge": "Organization managed",
+        "signedInAs": "Currently signed in as {{email}}.",
+        "refreshSession": "Refresh session",
+        "signInAgain": "Sign in again",
+        "signInAction": "Sign in with your organization",
+        "signOut": "Sign out",
+        "orgSwitchTitle": "Switch to an approved organization",
+        "orgSwitchDescription": "Your active organization is not approved for this device. Switch to an approved organization to continue.",
+        "switchToNamedOrg": "Switch to {{org}}",
+        "switchOrg": "Switch organization"
       }
     },
     "i18n": {
@@ -21864,7 +21883,8 @@
         "antigravityOutdated": "Your Antigravity CLI is older than 1.5.15. A background subagent can be stopped when this chat goes idle, and a finished background command may not show until your next message. Run \"agy update\", then start a new chat.",
         "antigravityUpdated": "Antigravity CLI updated. Start a new chat to use the new version.",
         "orcaStopReboot": "{{machine}} restarted while this response was in progress.",
-        "orcaStopRebootUnnamed": "The remote server restarted while this response was in progress."
+        "orcaStopRebootUnnamed": "The remote server restarted while this response was in progress.",
+        "harnessSwitched": "Switched from {{from}} to {{to}}"
       },
       "composer": {
         "send": "Send",
@@ -22018,7 +22038,6 @@
         "noOtherChats": "No other chats",
         "retryChats": "Retry",
         "permissionAppliesNextMessage": "{{saved}} applies to your next message; currently using {{active}}",
-        "modelAndEffortValue": "{{model}} · {{effort}}",
         "modelAndEffort": "Model and effort",
         "modelsLoading": "Loading models…",
         "signInForModels": "Sign in to see the models you can use."
@@ -23500,6 +23519,11 @@
         "sampleCall": "Sample call",
         "sampleNote": "Starts a real run",
         "send": "Send"
+      },
+      "harnessSwitch": {
+        "switchTo": "Switch to {{agent}}",
+        "pendingNextTurn": "Switches to {{agent}} for your next message",
+        "failed": "Could not switch agent"
       }
     },
     "tab": {
@@ -23766,7 +23790,11 @@
           },
           "ignoredFilesBlocker": "Ignored local files",
           "ignoredFilesNamed": "Ignored files: {{value0}}",
-          "ignoredFilesUnchecked": "Ignored files not fully checked"
+          "ignoredFilesUnchecked": "Ignored files not fully checked",
+          "botWorkActiveBlocker": "Bot work active",
+          "botWorkspaceSharedBlocker": "Needed by a bot",
+          "botStorageUnverifiedBlocker": "Bot state unverified",
+          "openPrBlocker": "Open pull request"
         },
         "confirm": {
           "title_one": "Delete {{count}} workspace?",
@@ -24308,7 +24336,9 @@
           "matchesCount_one": "Matches 1 workspace now",
           "matchesCount_other": "Matches {{count}} workspaces now",
           "checking": "Checking which workspaces match…",
-          "checkFailed": "Couldn't check which workspaces match."
+          "checkFailed": "Couldn't check which workspaces match.",
+          "botWorkspaces": "Delete finished bot workspaces",
+          "botWorkspacesDescription": "Temporary workspaces a bot created, once its work is finished and nothing local would be lost."
         },
         "protection": {
           "title": "Protection",
@@ -24359,7 +24389,8 @@
           "inactive": "Inactive",
           "automationRun": "Automation run",
           "orchestrationWorker": "Orchestration worker",
-          "mergedNumber": "{{label}} · #{{number}}"
+          "mergedNumber": "{{label}} · #{{number}}",
+          "botWorkspace": "Bot workspace"
         },
         "keep": {
           "pinned": "Pinned",
@@ -24382,7 +24413,11 @@
           "notRemovable": "Main workspace or folder project",
           "projectOff": "Cleanup off for this project",
           "rulesOff": "No rule on",
-          "withDetail": "{{cause}} · {{detail}}"
+          "withDetail": "{{cause}} · {{detail}}",
+          "botWorkActive": "Bot work still active",
+          "botWorkspaceShared": "Still needed by a bot",
+          "botStorageUnverified": "Couldn't verify bot state",
+          "openPr": "Pull request still open"
         },
         "trigger": {
           "startup": "On startup",
@@ -24411,7 +24446,8 @@
           "automaticDescription": "Whether automatic cleanup is on, when it runs next, and running the rules now.",
           "runRulesNow": "run rules now",
           "cleanUpNow": "clean up now",
-          "schedule": "schedule"
+          "schedule": "schedule",
+          "bots": "bots"
         },
         "status": {
           "lastRunFailed": "Last run {{when}} couldn't finish: {{error}}",
@@ -24442,7 +24478,8 @@
           "inactive": "Delete inactive",
           "automationRuns": "Automation workspaces",
           "orchestrationWorkers": "Orchestration workers",
-          "off": "Off"
+          "off": "Off",
+          "botWorkspaces": "Finished bot workspaces"
         },
         "disableIgnoredFiles": {
           "title": "Turn off ignored-file protection?",
@@ -26052,10 +26089,6 @@
         "unsavedLogin": "agy's earlier login",
         "freshRestarts_one": "{{count}} starts a new conversation, because Orca doesn't know which one it was in.",
         "freshRestarts_other": "{{count}} start new conversations, because Orca doesn't know which ones they were in."
-      },
-      "usageMeter": {
-        "title": "Show Antigravity usage",
-        "description": "Not officially supported by Antigravity. Turn on at your own discretion."
       }
     },
     "claude": {
@@ -28574,7 +28607,9 @@
       "missing": "That conversation isn't open on this computer.",
       "unreachable": "Couldn't reach {{hosts}}. The bot may be there; open the link again once it's back.",
       "pick": "More than one computer has a bot for this link: {{hosts}}. Open it from the sidebar.",
-      "updateNeeded": "Update Orca on {{hosts}} to open this bot here."
+      "updateNeeded": "Update Orca on {{hosts}} to open this bot here.",
+      "itemMissing": "That item isn't on this computer.",
+      "itemNotOwner": "This work is tracked in its owner's Orca. Only the agent's owner can open it."
     },
     "chatOpen": {
       "homeDidNotLoad": "Bot's Home didn't load."
@@ -30825,6 +30860,7 @@
       },
       "thisComputer": "this computer",
       "pageUnrouted": "Can’t reach {{host}} to open this page in its browser. Reconnect {{host}}, then try again.",
+      "createBotToConnect": "Create a bot on {{host}} to connect this.",
       "botWorkspaceUnavailable": "This agent’s workspace isn’t available here now, so the page can’t open in it.",
       "signIn": {
         "waitingFirst": "Log in with the Orca account {{host}} should use, in Orca’s browser for {{host}}. Check the page shows {{code}}.",
@@ -31867,7 +31903,7 @@
       "failed": "Couldn't delete the chat",
       "undone": "This can't be undone.",
       "title": "Delete this chat?",
-      "descriptionHost": "It's deleted permanently from {{host}}. This can't be undone.",
+      "descriptionHost": "Removes this chat from {{host}}. This can't be undone.",
       "action": "Delete",
       "groupRoom": "A group room's chat can't be deleted",
       "workerOwed": "An orchestration still waits on this chat",
@@ -31945,26 +31981,6 @@
     "progressNote": {
       "earlierSuffix": "(earlier note)",
       "fromSuffix": "(note from {{clock}})"
-    }
-  },
-  "antigravity": {
-    "usage": {
-      "toast": {
-        "enabledTitle": "Antigravity usage enabled",
-        "enabledDescription": "Turn off anytime from the usage menu.",
-        "disabledTitle": "Antigravity usage turned off",
-        "disabledDescription": "Antigravity still works normally in Orca."
-      },
-      "disclaimer": {
-        "title": "Show Antigravity usage on this device?",
-        "body": "Checking Antigravity usage from outside apps isn't officially supported, so this is off by default. Turning it on saves this choice on this device and checks the agy account signed in here; remote hosts keep their own setting.",
-        "reassure": "Antigravity still works normally in Orca with this off.",
-        "cancel": "Cancel",
-        "confirm": "Turn on"
-      },
-      "submenuNote": "Not officially supported. Enabled at your discretion.",
-      "turnOff": "Turn off usage",
-      "turnOnAction": "Turn on…"
     }
   }
 }

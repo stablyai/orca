@@ -121,7 +121,7 @@ export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) 
     capturePresentation,
     ...(launch ? { launch } : {})
   })
-  const sendOptions = useStructuredAgentSessionSendOptions(sessionId, launch, sendSource)
+  const sendOptions = useStructuredAgentSessionSendOptions(args, sendSource)
   // Only a capable host may see `delivery`; a card any host publishes shows, with its actions.
   const queueCapability = useStructuredAgentSessionHostQueuesMessagesState(target)
   const queuedMessageIds = useMemo(
@@ -167,10 +167,9 @@ export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) 
     enabled: providerVisible
   })
 
-  const { pending } = sends
   const commandWrite = useStructuredAgentSessionCommandWrite(sessionId, write)
   const agentName = structuredAgentLabel(agent)
-  const sending = pending.some((entry) => entry.phase === 'sending')
+  const sending = sends.pending.some((entry) => entry.phase === 'sending')
   // What the host refuses a rewind behind; a command's own hold is the runner's below.
   const conversationBusy = transportState.conversationBusy || prompts.length > 0 || sending
   const rewind = useStructuredAgentSessionRewind({
@@ -194,7 +193,7 @@ export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) 
     live: {
       items: journalItems,
       submissions: transportState.submissions,
-      pending: useStructuredAgentSessionTranscriptPending(transportState, pending, isWorking),
+      pending: useStructuredAgentSessionTranscriptPending(transportState, sends.pending, isWorking),
       hasOlder: transportEnabled && state.hasOlder,
       loadingOlder: transportEnabled && loadingOlder,
       olderHistoryGeneration,
@@ -224,7 +223,7 @@ export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) 
     stopping: stopControl.stopping,
     transcriptShown: messages.length > 0,
     // Hidden from the transcript, a queue send on its way reads as sending among the cards.
-    sending: pending,
+    sending: sends.pending,
     composerScopeKey: args.composerScopeKey,
     mutate,
     editTransport,
@@ -250,7 +249,7 @@ export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) 
       chat: transportState,
       prompts,
       rewindInFlight: rewind.blockedRef,
-      sends: pending,
+      sends: sends.pending,
       items: () => stateRef.current.items,
       onClearSent: transcript.contextClear.onClearSent,
       send: commandWrite
@@ -280,7 +279,7 @@ export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) 
     retainHistory,
     trimHistory,
     prompts,
-    pending,
+    pending: sends.pending,
     /** A send is out, or a /clear holds sends; the chat takes none until it settles. */
     sendOut: sending || sends.held,
     /** The journal's rows for sent messages, which carry a rejected message's whole fact. */
@@ -294,6 +293,7 @@ export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) 
     promptSuggestion: transportState.promptSuggestion,
     backgroundTasks: transportState.backgroundTasks,
     turnId: transportState.turnId,
+    fence: transportState.fence,
     ...structuredAgentSessionStopControl({
       published: transportEnabled,
       ...legacyLaunchStop,
