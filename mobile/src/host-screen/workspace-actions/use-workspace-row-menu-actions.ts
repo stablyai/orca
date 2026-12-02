@@ -169,8 +169,8 @@ export function useWorkspaceRowMenuActions(args: {
         close()
       }
     },
-    // A sidebar pin takes precedence; the project pin is kept but not offered until it leaves the sidebar.
-    ...(pinned || defaultBranchPinnedBySetting
+    // Offered only in Project grouping, and not while a sidebar pin takes precedence.
+    ...(state.view.groupBy !== 'repo' || pinned || defaultBranchPinnedBySetting
       ? []
       : [
           {

@@ -83,6 +83,8 @@ export function WorktreeContextMenuPopup({
   const defaultBranchPinnedBySetting = useAppStore(
     (s) => s.settings?.pinDefaultBranchToProject === true && worktree.isMainWorktree
   )
+  // Project pins only reorder Project grouping, so the action is offered only there.
+  const groupedByProject = useAppStore((s) => s.groupBy === 'repo')
   useWorktreeContextMenuDeleteShortcut({
     enabled:
       menuOpen &&
@@ -191,7 +193,10 @@ export function WorktreeContextMenuPopup({
                     )
                   : t('auto.components.sidebar.WorktreeContextMenu.pinToSidebar', 'Pin to Sidebar')}
               </DropdownMenuItem>
-              {folderWorkspaceId || worktree.isPinned || defaultBranchPinnedBySetting ? null : (
+              {!groupedByProject ||
+              folderWorkspaceId ||
+              worktree.isPinned ||
+              defaultBranchPinnedBySetting ? null : (
                 <DropdownMenuItem onSelect={handleTogglePinInProject} disabled={isDeleting}>
                   {worktree.isPinnedInProject ? (
                     <PinOff className="size-3.5" />
