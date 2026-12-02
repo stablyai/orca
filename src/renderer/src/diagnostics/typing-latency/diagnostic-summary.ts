@@ -85,22 +85,17 @@ export function summarizeWorktreeNesting(
   let nestedWorktrees = 0
   for (const paths of pathsByHost.values()) {
     for (const candidate of paths) {
-      let depth = 0
       const len = candidate.length
+      // Count the POSIX root once: a UNC path's second slash yields the same `/` prefix.
+      let depth = len > 1 && candidate.charCodeAt(0) === 0x2f && paths.has('/') ? 1 : 0
       // Walk slash-delimited ancestor prefixes in O(pathDepth) instead of O(N) per worktree.
       for (
-        let slash = candidate.indexOf('/');
+        let slash = candidate.indexOf('/', 1);
         slash !== -1 && slash < len - 1;
         slash = candidate.indexOf('/', slash + 1)
       ) {
-        if (slash === 0) {
-          if (paths.has('/')) {
-            depth += 1
-          }
-          continue
-        }
         const prefix = candidate.slice(0, slash)
-        if (paths.has(prefix)) {
+        if (prefix !== '/' && paths.has(prefix)) {
           depth += 1
         }
         // Windows drive roots normalize to `c:/` (keeping the trailing slash).

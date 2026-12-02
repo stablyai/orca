@@ -8,11 +8,8 @@ import { normalizeBrowserHistoryEntries } from '../../../../../shared/workspace-
 import { normalizeWorkspaceDocHistoryEntries } from '../../../../../shared/workspace-session/workspace-doc-history'
 import type { AppState } from '../../../store/types'
 import { getRepoIdFromWorktreeId } from '../../../../../shared/worktree/id'
-import {
-  getIndexedLastWorktreeRepoId,
-  getIndexedRepoById,
-  hasAnySshRepo
-} from './workspace-session-terminal-indexes'
+import { getIndexedRepoMap } from '../../../store/repos/repository-catalog-index'
+import { getIndexedLastWorktreeRepoId, hasAnySshRepo } from './workspace-session-terminal-indexes'
 import { getRepoSshConnectionId } from '../../../../../shared/execution-host/execution-host'
 import type { OpenFile } from '../../../store/slices/editor/types/open-file'
 import { buildPersistedUnifiedTabSessionData } from './workspace-session-unified-tabs'
@@ -243,7 +240,7 @@ export function buildTerminalSessionData(
       remoteSessionIdsByTabId: undefined
     }
   }
-  const repoById = getIndexedRepoById(snapshot.repos)
+  const repoById = getIndexedRepoMap(snapshot.repos)
   const worktreeRepoIdById = getIndexedLastWorktreeRepoId(snapshot.worktreesByRepo)
 
   // Derive reconnect targets locally with preindexed ownership; fragile synchronous IPC can drop under shutdown pressure, while per-tab catalog rescans delay quit.

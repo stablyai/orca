@@ -2,40 +2,19 @@ import { getRepoSshConnectionId } from '../../../../../shared/execution-host/exe
 import type { Repo } from '../../../../../shared/repository/repo-types'
 import type { Worktree } from '../../../../../shared/worktree/types'
 
-type RepoIndexEntry = {
-  byId: Map<string, Repo>
-  hasSshRepo: boolean
-}
-
-const repoIndexCache = new WeakMap<readonly Repo[], RepoIndexEntry>()
+const hasSshRepoCache = new WeakMap<readonly Repo[], boolean>()
 const lastWorktreeRepoIdCache = new WeakMap<
   Readonly<Record<string, readonly Worktree[]>>,
   Map<string, string>
 >()
 
-function getRepoIndex(repos: readonly Repo[]): RepoIndexEntry {
-  let entry = repoIndexCache.get(repos)
-  if (!entry) {
-    const byId = new Map<string, Repo>()
-    let hasSshRepo = false
-    for (const repo of repos) {
-      byId.set(repo.id, repo)
-      if (!hasSshRepo && getRepoSshConnectionId(repo)) {
-        hasSshRepo = true
-      }
-    }
-    entry = { byId, hasSshRepo }
-    repoIndexCache.set(repos, entry)
-  }
-  return entry
-}
-
-export function getIndexedRepoById(repos: readonly Repo[]): ReadonlyMap<string, Repo> {
-  return getRepoIndex(repos).byId
-}
-
 export function hasAnySshRepo(repos: readonly Repo[]): boolean {
-  return getRepoIndex(repos).hasSshRepo
+  let hasSshRepo = hasSshRepoCache.get(repos)
+  if (hasSshRepo === undefined) {
+    hasSshRepo = repos.some((repo) => Boolean(getRepoSshConnectionId(repo)))
+    hasSshRepoCache.set(repos, hasSshRepo)
+  }
+  return hasSshRepo
 }
 
 /** Preserve last-wins duplicate worktree id semantics across repos without flattening on every save. */
