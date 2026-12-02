@@ -1,9 +1,9 @@
 import { spawnSync } from 'node:child_process'
-import { existsSync, mkdtempSync, renameSync, rmSync } from 'node:fs'
+import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import Database from '../../../sqlite/sync-database'
+import type Database from '../../../sqlite/sync-database'
 import { writeJournalDomainCurrentItem } from '../journal-domain-current-item'
 import { runBackgroundJournalVacuumWorker } from '../journal-vacuum-worker-runner'
 import {
@@ -13,14 +13,9 @@ import {
 import {
   JOURNAL_DERIVED_JSON_CLEANUP_CURSOR,
   JOURNAL_STORED_OUTPUT_V2_CURSOR,
-  applyPendingJournalVacuumSwap,
   prepareJournalVacuumSnapshot,
   stageJournalVacuumSnapshot
 } from './journal-domain-vacuum-compaction'
-import {
-  journalDomainPendingCompactPath,
-  writePendingSwapManifest
-} from './journal-domain-vacuum-manifest'
 
 const cleanups: (() => void)[] = []
 
@@ -146,84 +141,6 @@ describe('journal domain vacuum swap concurrency invariants', () => {
       expect(probeExternalExclusive()).toBe('blocked')
     } finally {
       db.close()
-    }
-  })
-
-  it('rolls back Windows swap if an external SQLite writer commits before isolation rename', async () => {
-    const dir = tempStateDir()
-    const dbPath = await initializeJournalDomainDatabase(dir)
-    const { db } = openJournalDomainDatabase(dbPath)
-    let prepared: ReturnType<typeof prepareJournalVacuumSnapshot>
-    try {
-      seedReadyStore(db)
-      prepared = prepareJournalVacuumSnapshot({ db, dbPath, commitRevision: 0 })
-    } finally {
-      db.close()
-    }
-    expect(prepared.status).toBe('prepared')
-    if (prepared.status !== 'prepared') {
-      return
-    }
-    const outcome = await runBackgroundJournalVacuumWorker({
-      sourcePath: dbPath,
-      runId: 7,
-      doneStamp: '2026-01-01T00:00:00.000Z',
-      expectedStatRevision: prepared.statRevision,
-      signal: new AbortController().signal
-    })
-    expect(outcome.status).toBe('done')
-    if (outcome.status !== 'done') {
-      return
-    }
-    renameSync(outcome.compactPath, journalDomainPendingCompactPath(dbPath))
-    writePendingSwapManifest(dbPath, {
-      version: 1,
-      compactFile: '.journal-domain-compact-pending.db',
-      doneStamp: '2026-01-01T00:00:00.000Z',
-      compactSize: outcome.compactSize,
-      beforeBytes: prepared.beforeBytes,
-      fileRevision: { ...prepared.statRevision, changeCounter: outcome.changeCounter },
-      logicalRevision: outcome.logicalRevision
-    })
-
-    let injected = false
-    const result = applyPendingJournalVacuumSwap(dbPath, {
-      platform: 'win32',
-      rename(from, to) {
-        if (!injected && from === dbPath) {
-          injected = true
-          const ext = spawnSync(
-            process.execPath,
-            [
-              '-e',
-              `const { DatabaseSync } = require('node:sqlite');
-               const c = new DatabaseSync(process.argv[1]);
-               c.prepare('UPDATE agent_session_records SET record_json = ? WHERE session_id = ?')
-                 .run('{"title":"external-win-commit"}', 'chat-1');
-               c.close();`,
-              dbPath
-            ],
-            { encoding: 'utf8' }
-          )
-          if (ext.status !== 0) {
-            throw new Error(ext.stderr)
-          }
-        }
-        renameSync(from, to)
-      }
-    })
-    expect(result).toEqual({ status: 'discarded', reason: 'file-revision-changed' })
-    expect(existsSync(dbPath)).toBe(true)
-
-    const reopened = new Database(dbPath)
-    try {
-      expect(
-        reopened
-          .prepare('SELECT record_json FROM agent_session_records WHERE session_id = ?')
-          .get('chat-1')
-      ).toEqual({ record_json: '{"title":"external-win-commit"}' })
-    } finally {
-      reopened.close()
     }
   })
 })

@@ -18,7 +18,6 @@ import {
   type JournalPendingVacuumSwapManifest
 } from './journal-domain-vacuum-manifest'
 import {
-  journalDomainCompactionBackupPath,
   journalDomainRetiredCompactPath,
   type JournalPendingSwapApplyResult
 } from './journal-domain-vacuum-paths'
@@ -55,104 +54,24 @@ function removePendingSwapBestEffort(dbPath: string): void {
   }
 }
 
-function hasLiveWalOrRollback(dbPath: string): boolean {
-  const walPath = `${dbPath}-wal`
-  return (existsSync(walPath) && statSync(walPath).size !== 0) || existsSync(`${dbPath}-journal`)
-}
-
 /**
- * Windows swap: isolates `dbPath -> backupPath` first (which fails closed with EBUSY/EACCES if
- * another process holds `dbPath`), re-verifies the isolated backup against the manifest so a late
- * external commit is rolled back intact instead of overwritten, then commits `pendingPath -> dbPath`
- * and retires the old file for async post-open unlink.
+ * Single-step Windows replacement (`MoveFileExW` `MOVEFILE_REPLACE_EXISTING`).
+ * Never removes `dbPath` before moving `compactPath` into place so crashes or immediate
+ * downgrades to `v1.4.265` always see a complete, openable canonical database file.
  */
-function applyWindowsSwap(
+function swapCompactedJournalWindows(
+  compactPath: string,
   dbPath: string,
-  pendingPath: string,
-  manifestPath: string,
-  manifest: JournalPendingVacuumSwapManifest,
-  hooks: JournalVacuumFileSwapHooks,
-  startedAt: number
-): JournalPendingSwapApplyResult {
+  hooks: JournalVacuumFileSwapHooks
+): void {
   const rename = hooks.rename ?? renameSync
   const unlink = hooks.unlink ?? unlinkSync
-  if (hasLiveWalOrRollback(dbPath)) {
-    removePendingSwapBestEffort(dbPath)
-    return { status: 'discarded', reason: 'file-revision-changed' }
+  const walPath = `${dbPath}-wal`
+  if (existsSync(walPath) && statSync(walPath).size !== 0) {
+    throw new Error('refusing to swap journal while uncheckpointed WAL is non-empty')
   }
-  const backupPath = journalDomainCompactionBackupPath(dbPath)
-  rmSync(backupPath, { force: true })
-  try {
-    rename(dbPath, backupPath)
-  } catch (error) {
-    removePendingSwapBestEffort(dbPath)
-    console.warn(
-      '[agent-session-journal] pending DB compaction swap failed; keeping live DB',
-      error
-    )
-    return { status: 'discarded', reason: 'swap-failed' }
-  }
-
-  const restoreBackup = (context: string): void => {
-    try {
-      if (!existsSync(dbPath) && existsSync(backupPath)) {
-        rename(backupPath, dbPath)
-      }
-    } catch (error) {
-      console.warn(`[agent-session-journal] restoring backup after ${context} failed`, error)
-    }
-  }
-
-  const backupFile = readDatabaseFileRevision(backupPath)
-  const backupLogical = readJournalLogicalRevisionImmutable(backupPath)
-  const isolatedUnchanged =
-    !existsSync(dbPath) &&
-    !hasLiveWalOrRollback(dbPath) &&
-    backupFile !== null &&
-    backupFile.revision.size === manifest.fileRevision.size &&
-    backupFile.revision.mtimeNs === manifest.fileRevision.mtimeNs &&
-    backupFile.revision.changeCounter === manifest.fileRevision.changeCounter &&
-    backupLogical !== null &&
-    logicalRevisionsEqual(backupLogical, manifest.logicalRevision)
-  if (!isolatedUnchanged) {
-    restoreBackup('stale Windows swap')
-    removePendingSwapBestEffort(dbPath)
-    return { status: 'discarded', reason: 'file-revision-changed' }
-  }
-
-  try {
-    rename(pendingPath, dbPath)
-  } catch (error) {
-    restoreBackup('failed Windows swap')
-    removePendingSwapBestEffort(dbPath)
-    console.warn(
-      '[agent-session-journal] pending DB compaction swap failed; keeping live DB',
-      error
-    )
-    return { status: 'discarded', reason: 'swap-failed' }
-  }
-
-  try {
-    rmSync(manifestPath, { force: true })
-  } catch (error) {
-    console.warn('[agent-session-journal] removing swap manifest after commit failed', error)
-  }
-  try {
-    rename(backupPath, nextRetiredCompactPath(dbPath))
-  } catch {
-    try {
-      rmSync(backupPath, { force: true })
-    } catch (error) {
-      console.warn('[agent-session-journal] retiring previous Windows backup failed', error)
-    }
-  }
+  rename(compactPath, dbPath)
   cleanupEmptyWalSidecars(dbPath, unlink)
-  return {
-    status: 'swapped',
-    beforeBytes: manifest.beforeBytes,
-    afterBytes: statSync(dbPath).size,
-    swapMs: performance.now() - startedAt
-  }
 }
 
 function applyPosixExclusiveSwap(
@@ -294,5 +213,26 @@ export function applyPendingJournalVacuumSwap(
     removePendingSwapBestEffort(dbPath)
     return { status: 'discarded', reason: 'logical-revision-changed' }
   }
-  return applyWindowsSwap(dbPath, pendingPath, manifestPath, manifest, hooks, startedAt)
+
+  try {
+    swapCompactedJournalWindows(pendingPath, dbPath, hooks)
+    try {
+      rmSync(manifestPath, { force: true })
+    } catch (error) {
+      console.warn('[agent-session-journal] removing swap manifest after commit failed', error)
+    }
+    return {
+      status: 'swapped',
+      beforeBytes: manifest.beforeBytes,
+      afterBytes: statSync(dbPath).size,
+      swapMs: performance.now() - startedAt
+    }
+  } catch (error) {
+    removePendingSwapBestEffort(dbPath)
+    console.warn(
+      '[agent-session-journal] pending DB compaction swap failed; keeping live DB',
+      error
+    )
+    return { status: 'discarded', reason: 'swap-failed' }
+  }
 }
