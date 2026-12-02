@@ -15,7 +15,7 @@ import { cloudBotsFailureCopy } from './cloud-bots-call'
 import { CloudBotSettingsPanel } from './CloudBotSettingsPanel'
 import { CloudBotSlackMount } from './CloudBotSlackSection'
 import { cloudBotStateFailureCopy, isStalePolicyRev } from './cloud-bot-status'
-import { cloudBotLoginProvider } from './CloudBotStatusGroup'
+import { cloudBotLoginProvider, cloudBotPolicyLoginAgent } from './cloud-bot-login-provider'
 import { publishPolicyInput } from './cloud-bot-publish-policy'
 import { policyInputFrom } from './cloud-bot-policy-edit'
 import { useCloudBotActionRunner } from './use-cloud-bot-run-actions'
@@ -73,6 +73,8 @@ export function CloudBotSettingsContainer({
       .then((result) => (result.ok ? setCheckId(result.value.checkId) : undefined))
   }
   const configure = value.me.capabilities.includes('configure')
+  // Opting in and invitations must name the bot's own login agent (the server checks it).
+  const loginAgent = cloudBotPolicyLoginAgent(value.policy)
   // Turning on runs the connector's checks against the revision this page read; a stale one
   // re-reads the bot (the runner reloads after every call) and says so.
   const setState = (state: 'enabled' | 'paused'): void => {
@@ -88,7 +90,7 @@ export function CloudBotSettingsContainer({
       )
       .then((result) => {
         if (!result.ok) {
-          const provider = cloudBotLoginProvider(value.policy.harness.agent)
+          const provider = cloudBotLoginProvider(loginAgent)
           const copy = cloudBotStateFailureCopy(result.error, provider, t)
           if (isStalePolicyRev(result.error)) {
             toast.info(copy)
@@ -143,23 +145,24 @@ export function CloudBotSettingsContainer({
         useMine: () =>
           void runner.run('login', 'putAgentLogin', (requestId) => ({
             botId: id,
-            body: { v, requestId, agent: 'claude' }
+            body: { v, requestId, agent: loginAgent }
           })),
         designate: value.me.capabilities.includes('configure')
           ? (member) =>
               void runner
                 .run('login', 'designateAgentLogin', (requestId) => ({
                   botId: id,
-                  body: { v, requestId, userId: member.userId, agent: 'claude' }
+                  body: { v, requestId, userId: member.userId, agent: loginAgent }
                 }))
                 .then((result) =>
                   result.ok
                     ? toast.success(
                         t(
                           'cloudBots.login.asked',
-                          'Asked {{name}} to run this bot on their Claude login.',
+                          'Asked {{name}} to run this bot on their {{provider}} login.',
                           {
-                            name: member.name
+                            name: member.name,
+                            provider: cloudBotLoginProvider(loginAgent)
                           }
                         )
                       )

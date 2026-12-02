@@ -15,6 +15,7 @@ import { CloudBotAgentLoginRow, type CloudBotAgentLoginHandlers } from './CloudB
 import { CloudBotPublishPolicyFields, type CloudBotMergeBlock } from './CloudBotPublishPolicyFields'
 import { CloudBotSetupChecks } from './CloudBotSetupChecks'
 import { CloudBotStatusGroup, type CloudBotStatusHandlers } from './CloudBotStatusGroup'
+import { cloudBotPolicyLoginAgent } from './cloud-bot-login-provider'
 import {
   publishDraftOf,
   samePublishDraft,
@@ -64,7 +65,7 @@ export function CloudBotSettingsPanel({
     <div className="space-y-5">
       <CloudBotStatusGroup
         bot={bot.bot}
-        agent={bot.policy.harness.agent}
+        agent={cloudBotPolicyLoginAgent(bot.policy)}
         handlers={status ?? { busy: false }}
       />
       <SettingsInsetGroup title={t('cloudBots.settings.runsOn', 'Runs on')}>
@@ -86,7 +87,12 @@ export function CloudBotSettingsPanel({
       </SettingsInsetGroup>
       {bot.agentLogin ? (
         <SettingsInsetGroup title={t('cloudBots.settings.login', 'Agent login')}>
-          <CloudBotAgentLoginRow agentLogin={bot.agentLogin} meUserId={meUserId} handlers={login} />
+          <CloudBotAgentLoginRow
+            agentLogin={bot.agentLogin}
+            agent={cloudBotPolicyLoginAgent(bot.policy)}
+            meUserId={meUserId}
+            handlers={login}
+          />
         </SettingsInsetGroup>
       ) : null}
       <SettingsInsetGroup title={t('cloudBots.new.pullRequests', 'Pull requests')}>

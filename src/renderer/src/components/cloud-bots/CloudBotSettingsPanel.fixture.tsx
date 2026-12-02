@@ -102,6 +102,7 @@ export const askMember = defineFixture({
             ['user_sam', { name: 'Sam Lee', email: null }]
           ])
         }
+        provider="Claude"
         onPick={() => {}}
       />
     </div>
@@ -180,6 +181,29 @@ export const statusPausedLoginCodex = defineFixture({
     const bot = withState('paused', 'agent_login_needed')
     return statusPanel(
       { ...bot, policy: { ...bot.policy, harness: { ...bot.policy.harness, agent: 'codex' } } },
+      STATUS
+    )
+  }
+})
+
+/** A Codex bot: Status, Agent login and its row's icon all name Codex. */
+export const codexBot = defineFixture({
+  width: 600,
+  render: () => {
+    const bot = withState('enabled')
+    return statusPanel(
+      {
+        ...bot,
+        policy: {
+          ...bot.policy,
+          harness: { ...bot.policy.harness, agent: 'codex' },
+          payer: { ...bot.policy.payer, agent: 'codex' }
+        },
+        agentLogin: bot.agentLogin && {
+          ...bot.agentLogin,
+          holder: bot.agentLogin.holder && { ...bot.agentLogin.holder, agent: 'codex' }
+        }
+      },
       STATUS
     )
   }

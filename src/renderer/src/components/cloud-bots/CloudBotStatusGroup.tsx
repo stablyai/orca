@@ -7,17 +7,13 @@ import { Button } from '@/components/ui/button'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import type { BotView } from '../../../../shared/cloud-bots/cloud-bots-wire'
 import { SettingsInsetGroup, SettingsInsetRow } from '../bots/settings-view/BotSettingsRows'
+import { cloudBotLoginProvider } from './cloud-bot-login-provider'
 
 export type CloudBotStatusHandlers = {
   busy: boolean
   /** Asks the connector to turn the bot on; its checks decide. */
   enable?: () => void
   pause?: () => void
-}
-
-/** The service whose login a bot of this harness runs on (DESIGN 13.20), as people know it. */
-export function cloudBotLoginProvider(agent: string): string {
-  return agent === 'codex' ? 'Codex' : 'Claude'
 }
 
 function statusCopy(
