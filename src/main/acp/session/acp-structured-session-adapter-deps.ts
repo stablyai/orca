@@ -7,6 +7,7 @@ import type { StructuredAgentSessionChildWorkProducer } from '../../native-chat/
 import type { StructuredAgentSessionLifecycleEvent } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import type { StructuredAgentSessionLogger } from '../../native-chat/agent-session-wire/host/structured-agent-session-logger'
 import type { AgentSessionJournalIdentity } from '../../../shared/agent-session/journal/agent-session-journal-identity'
+import type { AgentSessionProviderHandle } from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import type { AcpDispatchSettlement } from '../turns/acp-turn-dispatch-contract'
 import type { AcpLaunchSpec } from '../launch/acp-launch-contract'
 import type { ConnectAcpAgent } from '../process/acp-structured-connection'
@@ -49,6 +50,11 @@ export type AcpStructuredSessionAdapterDeps = {
     producer?: StructuredAgentSessionChildWorkProducer
   ) => void
   onDispatchSettledLate?: (settlement: { sessionId: string } & AcpDispatchSettlement) => void
+  persistResumePoint?: (input: {
+    sessionId: string
+    fence: number
+    handle: AgentSessionProviderHandle
+  }) => Promise<void>
   logger?: StructuredAgentSessionLogger
   now?: () => number
   mintGeneration?: () => string

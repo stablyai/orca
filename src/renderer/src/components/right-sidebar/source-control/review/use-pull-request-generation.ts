@@ -148,6 +148,7 @@ export function useSourceControlPullRequestGeneration({
               // Route generation to the repo owner, which may differ from the focused host.
               target: context.runtimeTarget,
               prefs: useAppStore.getState().settings,
+              repo: activeRepo,
               worktreeId: context.worktreeId,
               worktreePath: context.worktreePath,
               connectionId: context.connectionId
