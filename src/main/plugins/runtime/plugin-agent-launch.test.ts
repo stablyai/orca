@@ -1,5 +1,8 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import type { AgentLaunchSurface } from '../../../shared/agent-launch/contracts/agent-launch-surface'
+import type { StructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-host'
+import { setStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { stopStructuredAgentSessionRuntime } from '../../runtime/agent-session/installation/structured-agent-session-runtime'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { AGENT_LAUNCH_METHODS } from '../../runtime/rpc/methods/agent-launch/agent-launch'
 import { createStructuredAgentSessionForWorktree } from '../../runtime/rpc/methods/structured-sessions/creation/structured-agent-session-create'
@@ -22,6 +25,7 @@ const sessionId = 'orca:fixture-chat'
 
 afterEach(() => {
   vi.resetAllMocks()
+  setStructuredAgentSessionHost(null)
   clearPluginOpenedTerminals(plugin)
 })
 
@@ -40,6 +44,15 @@ function setup() {
   )
   const focusLaunchedChatInHostWindow = vi.fn()
   const createChat = vi.mocked(createStructuredAgentSessionForWorktree)
+  const setSessionTabVisibility = vi.fn()
+  const ensureStructuredAgentSessionHost = vi.fn(async () => {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: hidden chat cleanup calls only this method.
+    setStructuredAgentSessionHost({
+      setSessionTabVisibility
+    } as unknown as StructuredAgentSessionHost)
+  })
+  const resolveStructuredAgentSessionCreateIntent =
+    vi.fn<OrcaRuntimeService['resolveStructuredAgentSessionCreateIntent']>()
   createChat.mockImplementation(async ({ firstMessage }) => ({
     ok: true,
     replayed: false,
@@ -86,6 +99,8 @@ function setup() {
       connectionId: null
     }),
     getStructuredAgentSessionCreateSupport: async () => ({ supported: true }),
+    resolveStructuredAgentSessionCreateIntent,
+    ensureStructuredAgentSessionHost,
     showTerminal: async () => ({ worktreeId: workspaceId }),
     isTerminalLaunchStarting: () => true,
     deliverStartupFollowup,
@@ -103,11 +118,12 @@ function setup() {
       dispatchPluginNotification: async () => ({ delivered: false })
     }
   })
-  const hostCall = createPluginServiceHostCall(() => ({
+  const hostCall = createPluginServiceHostCall((_plugin, caller) => ({
     grantedCapabilities: ['agent:launch'],
     services,
     audit: { record: async () => undefined },
     scope: {
+      signal: caller?.signal,
       assertActive() {
         if (!approved) {
           throw pluginHostCallRevoked()
@@ -116,7 +132,12 @@ function setup() {
     }
   }))
   return {
-    launch: (chatPreference: boolean, surface?: AgentLaunchSurface, firstPrompt?: string) => {
+    launch: (
+      chatPreference: boolean,
+      surface?: AgentLaunchSurface,
+      firstPrompt?: string,
+      signal?: AbortSignal
+    ) => {
       preferChat = chatPreference
       return hostCall(
         plugin,
@@ -127,13 +148,16 @@ function setup() {
           ...(surface ? { surface } : {}),
           ...(firstPrompt ? { prompt: firstPrompt } : {})
         },
-        'worker'
+        'worker',
+        { signal }
       )
     },
     revoke: () => {
       approved = false
     },
     createChat,
+    ensureStructuredAgentSessionHost,
+    resolveStructuredAgentSessionCreateIntent,
     createTerminal,
     focusLaunchedChatInHostWindow,
     deliverStartupFollowup,
@@ -172,6 +196,9 @@ it('honors explicit surfaces and returns the CLI handle while its prompt waits f
       value: { terminalId }
     })
     expect(createChat).toHaveBeenCalledOnce()
+    expect(createChat).toHaveBeenCalledWith(
+      expect.objectContaining({ atRest: true, publishTab: false })
+    )
     expect(createTerminal).toHaveBeenCalledExactlyOnceWith(
       `id:${workspaceId}`,
       expect.objectContaining({ presentation: 'background' })
@@ -184,6 +211,67 @@ it('honors explicit surfaces and returns the CLI handle while its prompt waits f
   } finally {
     delivered.resolve(true)
   }
+})
+
+async function holdChatPreparation(fixture: ReturnType<typeof setup>) {
+  const actual = await vi.importActual<{
+    createStructuredAgentSessionForWorktree: typeof createStructuredAgentSessionForWorktree
+  }>('../../runtime/rpc/methods/structured-sessions/creation/structured-agent-session-create')
+  fixture.createChat.mockImplementation(actual.createStructuredAgentSessionForWorktree)
+  const started = Promise.withResolvers<void>()
+  const release = Promise.withResolvers<void>()
+  fixture.resolveStructuredAgentSessionCreateIntent.mockImplementation(async (input) => {
+    started.resolve()
+    await release.promise
+    return {
+      envelope: { ...input.envelope, expectedRuntimeFence: null, payloadFingerprint: '' },
+      location: {
+        workspaceId,
+        workspaceKind: 'git-worktree',
+        executionHostId: 'local',
+        wslDistro: null
+      },
+      agent: input.agent,
+      provider: input.agent,
+      runtimeKind: 'native',
+      accountHome: { variable: 'CODEX_HOME', path: '/fixture-codex' }
+    }
+  })
+  return { started: started.promise, release: release.resolve }
+}
+
+it.each(['abort', 'revoke'] as const)(
+  'does not install a host for an empty chat after %s',
+  async (cancel) => {
+    const fixture = setup()
+    const { started, release } = await holdChatPreparation(fixture)
+    const controller = new AbortController()
+    const launch = fixture.launch(true, undefined, undefined, controller.signal)
+    await started
+    if (cancel === 'abort') {
+      controller.abort()
+    } else {
+      fixture.revoke()
+    }
+    release()
+
+    await expect(launch).resolves.toMatchObject({ ok: false })
+    expect(fixture.ensureStructuredAgentSessionHost).not.toHaveBeenCalled()
+    expect(fixture.createTerminal).not.toHaveBeenCalled()
+  }
+)
+
+it('drains in-flight chat preparation on shutdown without installing a host', async () => {
+  const fixture = setup()
+  const { started, release } = await holdChatPreparation(fixture)
+  const launch = fixture.launch(true, 'chat', prompt)
+  await started
+  const stopped = stopStructuredAgentSessionRuntime({ trigger: 'quit' })
+  release()
+
+  await expect(launch).resolves.toMatchObject({ ok: false })
+  await stopped
+  expect(fixture.ensureStructuredAgentSessionHost).not.toHaveBeenCalled()
 })
 
 it('withholds the CLI prompt when approval is revoked during terminal creation', async () => {
