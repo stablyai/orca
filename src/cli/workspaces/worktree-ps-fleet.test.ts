@@ -1,17 +1,115 @@
 import { randomBytes } from 'node:crypto'
 import { WebSocketServer } from 'ws'
-import { expect, it } from 'vitest'
-import type { RuntimeClient } from '../runtime/client'
+import { afterEach, expect, it, vi } from 'vitest'
+import type { ExecutionHostId } from '../../shared/execution-host/execution-host'
 import { sendRemoteRuntimeRequestOnSocket } from '../../shared/remote-runtime/requests/remote-runtime-request-socket'
+import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+import type { RuntimeWorktreePsResult } from '../../shared/worktree/catalog/runtime-worktree-contracts'
+import type { WithAnnotatedHostScope } from '../hosts/omitted-host-scope-selectors'
 import {
   readWorktreePsAcrossServers,
   WORKTREE_PS_PAIRED_READ_TIMEOUT_MS
 } from './worktree-ps-fleet'
 
-it('returns the local listing and tears down a paired server that never answers', async () => {
+type FleetResult = WithAnnotatedHostScope<RuntimeWorktreePsResult>
+type WorktreePsClient = {
+  call(
+    method: 'worktree.ps',
+    params: Record<string, never>
+  ): Promise<RuntimeRpcSuccess<FleetResult>>
+}
+
+function localClient(hostId: ExecutionHostId): WorktreePsClient {
+  return {
+    call: async () => ({
+      id: 'local-worktree-ps',
+      ok: true,
+      result: {
+        worktrees: [],
+        totalCount: 0,
+        truncated: false,
+        hostScope: { hostIds: ['local'], omittedHostIds: [hostId] }
+      },
+      _meta: { runtimeId: 'local' }
+    })
+  }
+}
+
+afterEach(() => {
+  vi.useRealTimers()
+})
+
+it('returns a stalled paired listing within its budget and stops staged reads', async () => {
+  vi.useFakeTimers()
   const hostId = 'runtime:00000000-0000-4000-8000-000000000000'
+  const partRead = vi.fn()
+  const close = vi.fn()
+  let entered!: () => void
+  const reading = new Promise<void>((resolve) => {
+    entered = resolve
+  })
+  const result = readWorktreePsAcrossServers(
+    localClient(hostId),
+    {},
+    async (_host, _params, signal) => {
+      partRead()
+      entered()
+      return await new Promise<RuntimeWorktreePsResult | null>((resolve) => {
+        signal?.addEventListener(
+          'abort',
+          () => {
+            close()
+            resolve(null)
+          },
+          { once: true }
+        )
+      })
+    }
+  )
+
+  await reading
+  await vi.advanceTimersByTimeAsync(WORKTREE_PS_PAIRED_READ_TIMEOUT_MS)
+
+  expect((await result).result.hostScope?.omittedHostIds).toEqual([hostId])
+  expect(partRead).toHaveBeenCalledTimes(1)
+  expect(close).toHaveBeenCalledTimes(1)
+})
+
+it('keeps an explicit paired selector read unbounded through a slow peer', async () => {
+  vi.useFakeTimers()
+  const hostId = 'runtime:00000000-0000-4000-8000-000000000001'
+  let release!: (rows: RuntimeWorktreePsResult) => void
+  const rows = new Promise<RuntimeWorktreePsResult>((resolve) => {
+    release = resolve
+  })
+  const pending = readWorktreePsAcrossServers(
+    localClient(hostId),
+    {},
+    async () => await rows,
+    false
+  )
+
+  await vi.advanceTimersByTimeAsync(2_000)
+  release({ worktrees: [], totalCount: 0, truncated: false })
+
+  expect((await pending).result.hostScope?.omittedHostIds).toEqual([])
+})
+
+it('closes the paired transport socket when its listing signal aborts', async () => {
+  const controller = new AbortController()
+  const close = vi.fn()
+  let resolveClosed!: () => void
+  const closed = new Promise<void>((resolve) => {
+    resolveClosed = resolve
+  })
   const server = new WebSocketServer({ host: '127.0.0.1', port: 0 })
-  server.on('connection', () => {})
+  server.on('connection', (socket) => {
+    socket.once('close', () => {
+      close()
+      resolveClosed()
+    })
+    controller.abort()
+  })
   await new Promise<void>((resolve) => server.once('listening', resolve))
   const address = server.address()
   if (!address || typeof address === 'string') {
@@ -19,19 +117,8 @@ it('returns the local listing and tears down a paired server that never answers'
   }
 
   try {
-    const client = {
-      call: async () => ({
-        result: {
-          worktrees: [],
-          totalCount: 0,
-          truncated: false,
-          hostScope: { hostIds: ['local'], omittedHostIds: [hostId] }
-        }
-      })
-    } as unknown as RuntimeClient
-    const startedAt = performance.now()
-    const result = await readWorktreePsAcrossServers(client, {}, async () => {
-      const response = await sendRemoteRuntimeRequestOnSocket(
+    await expect(
+      sendRemoteRuntimeRequestOnSocket(
         {
           endpoint: `ws://127.0.0.1:${address.port}`,
           hostPublicKeyB64: randomBytes(32).toString('base64'),
@@ -39,69 +126,18 @@ it('returns the local listing and tears down a paired server that never answers'
         },
         'worktree.ps',
         {},
-        WORKTREE_PS_PAIRED_READ_TIMEOUT_MS
-      ).catch(() => null)
-      return response?.ok ? response.result : null
-    })
-
-    expect(performance.now() - startedAt).toBeLessThan(1_000)
-    expect(result.result.hostScope?.omittedHostIds).toEqual([hostId])
+        WORKTREE_PS_PAIRED_READ_TIMEOUT_MS,
+        undefined,
+        undefined,
+        controller.signal
+      )
+    ).rejects.toThrow()
+    await closed
+    expect(close).toHaveBeenCalledTimes(1)
   } finally {
     for (const socket of server.clients) {
       socket.terminate()
     }
     await new Promise<void>((resolve) => server.close(() => resolve()))
   }
-})
-
-it('aborts a stalled listing read before it can request another part', async () => {
-  const hostId = 'runtime:00000000-0000-4000-8000-000000000001'
-  let parts = 0
-  let closed = false
-  const client = {
-    call: async () => ({
-      result: {
-        worktrees: [],
-        totalCount: 0,
-        truncated: false,
-        hostScope: { hostIds: ['local'], omittedHostIds: [hostId] }
-      }
-    })
-  } as unknown as RuntimeClient
-  await readWorktreePsAcrossServers(client, {}, async (_host, _params, signal) => {
-    while (!signal?.aborted) {
-      parts++
-      await new Promise((resolve) => setTimeout(resolve, 25))
-    }
-    closed = true
-    return null
-  })
-  const atResult = parts
-  await new Promise((resolve) => setTimeout(resolve, 100))
-  expect(parts).toBe(atResult)
-  expect(closed).toBe(true)
-})
-
-it('keeps an explicit paired selector read unbounded', async () => {
-  const hostId = 'runtime:00000000-0000-4000-8000-000000000002'
-  const client = {
-    call: async () => ({
-      result: {
-        worktrees: [],
-        totalCount: 0,
-        truncated: false,
-        hostScope: { hostIds: ['local'], omittedHostIds: [hostId] }
-      }
-    })
-  } as unknown as RuntimeClient
-  const result = await readWorktreePsAcrossServers(
-    client,
-    {},
-    async () => {
-      await new Promise((resolve) => setTimeout(resolve, WORKTREE_PS_PAIRED_READ_TIMEOUT_MS + 50))
-      return { worktrees: [], totalCount: 0, truncated: false }
-    },
-    false
-  )
-  expect(result.result.hostScope?.omittedHostIds).toEqual([])
 })

@@ -18,6 +18,13 @@ export const WORKTREE_PS_PAIRED_READ_TIMEOUT_MS = 500
 
 type PsParams = { limit?: number; includeAgentWait?: true }
 
+type WorktreePsClient = {
+  call(
+    method: 'worktree.ps',
+    params: PsParams
+  ): Promise<RuntimeRpcSuccess<WithAnnotatedHostScope<RuntimeWorktreePsResult>>>
+}
+
 async function serverRows(
   hostId: ExecutionHostId,
   params: PsParams,
@@ -67,15 +74,12 @@ async function readWithinPairedServerBudget<T>(
 
 /** The local list plus each paired server it leaves out; servers that can't answer stay uncovered. */
 export async function readWorktreePsAcrossServers(
-  client: RuntimeClient,
+  client: WorktreePsClient,
   params: PsParams,
   readRows: typeof serverRows = serverRows,
   budgeted = true
 ): Promise<RuntimeRpcSuccess<WithAnnotatedHostScope<RuntimeWorktreePsResult>>> {
-  const local = await client.call<WithAnnotatedHostScope<RuntimeWorktreePsResult>>(
-    'worktree.ps',
-    params
-  )
+  const local = await client.call('worktree.ps', params)
   const result = local.result
   const omitted = result.hostScope?.omittedHostIds ?? []
   const servers = await Promise.all(
