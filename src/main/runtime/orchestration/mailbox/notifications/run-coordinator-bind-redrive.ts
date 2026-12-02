@@ -76,11 +76,11 @@ export class RunCoordinatorBindRedrive {
       this.cursors.delete(runId)
       return false
     }
+    const mailbox = `run:${runId}`
+    const notified = new Map<string, { type: string; id?: string }>()
     try {
-      const mailbox = `run:${runId}`
       const cursor = this.cursors.get(runId) ?? ''
       const pendingEscalationId = cursor ? null : firstPendingRunEscalationId(db, mailbox)
-      const notified = new Map<string, { type: string; id?: string }>()
       const coalescedDeps: WorkerTurnStopReportDeps = {
         ...this.deps.getReportDeps(),
         notify: (handle, type, id) => {
@@ -106,9 +106,6 @@ export class RunCoordinatorBindRedrive {
       if (pendingEscalationId && !notified.has(mailbox)) {
         notified.set(mailbox, { type: 'escalation', id: pendingEscalationId })
       }
-      for (const [handle, mail] of notified) {
-        this.deps.notifyWorkerReport(handle, mail.type, mail.id)
-      }
       if (dispatches.length === GONE_REDRIVE_CHUNK_LIMIT) {
         this.cursors.set(runId, dispatches.at(-1)!)
         return true
@@ -123,6 +120,18 @@ export class RunCoordinatorBindRedrive {
         error
       )
       return false
+    } finally {
+      for (const [handle, mail] of notified) {
+        try {
+          this.deps.notifyWorkerReport(handle, mail.type, mail.id)
+        } catch (error) {
+          console.warn(
+            '[orchestration] waking coordinator after bind redrive failed',
+            handle,
+            error
+          )
+        }
+      }
     }
   }
 }
