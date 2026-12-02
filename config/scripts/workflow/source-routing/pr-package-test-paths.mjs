@@ -201,6 +201,7 @@ export const WINDOWS_BOUNDARY_TESTS = [
   'src/shared/__tests__/process-host/windows-tree-kill-late-taskkill.win32.test.ts',
   'src/main/codex/hooks/installation/windows-hook-command.test.ts',
   'src/main/windows/windows-process-tree-command-line-patch.test.ts',
+  'src/main/git/command-runner/git-worker-output-drain.win32.test.ts',
   'src/main/cli/wsl/wsl-cli-powershell-boundary.test.ts',
   'src/main/orca-profiles/profile-index-store.test.ts',
   'src/shared/secure-storage/secure-path-windows-acl.win32.test.ts',
