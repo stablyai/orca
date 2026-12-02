@@ -504,11 +504,17 @@ describe('stored-output v2 compaction slice cost contract', () => {
             null
           )
         })
-        db.pragma('wal_checkpoint(TRUNCATE)')
+        const writerSliceWalFrames: number[] = []
+        const measureWriterSlice = <T>(write: () => T): T => {
+          db.pragma('wal_checkpoint(TRUNCATE)')
+          const result = write()
+          writerSliceWalFrames.push(Number(db.prepare('PRAGMA wal_checkpoint(PASSIVE)').get()!.log))
+          return result
+        }
 
-        // First slice WAL frames measure single-slice rewrite bound directly.
-        const first = runJournalTransaction(db, () => compactJournalStoredOutputPage(db, true))
-        const firstSliceWalFrames = Number(db.prepare('PRAGMA wal_checkpoint(PASSIVE)').get()!.log)
+        const first = measureWriterSlice(() =>
+          runJournalTransaction(db, () => compactJournalStoredOutputPage(db, true))
+        )
         const firstSliceCursor = Number(
           db
             .prepare('SELECT value FROM agent_session_store_meta WHERE key=?')
@@ -520,10 +526,14 @@ describe('stored-output v2 compaction slice cost contract', () => {
         while (page.more) {
           if (page.oversizedRowId !== undefined) {
             const prepared = prepareOversizedStoredOutputRow(db, page.oversizedRowId)
-            runJournalTransaction(db, () => commitPreparedStoredOutputRow(db, prepared, true))
+            measureWriterSlice(() =>
+              runJournalTransaction(db, () => commitPreparedStoredOutputRow(db, prepared, true))
+            )
             oversizedCommitted++
           }
-          page = runJournalTransaction(db, () => compactJournalStoredOutputPage(db, true))
+          page = measureWriterSlice(() =>
+            runJournalTransaction(db, () => compactJournalStoredOutputPage(db, true))
+          )
         }
 
         // Once finished, a follow-up call writes 0 WAL frames.
@@ -537,8 +547,8 @@ describe('stored-output v2 compaction slice cost contract', () => {
           .prepare('SELECT payload_json FROM journal_items WHERE item_id=?')
           .get('huge-retained-outline')!
         return {
-          firstSliceWalFrames,
           firstSliceCursor,
+          writerSliceWalFrames,
           oversizedCommitted,
           idle,
           idleWalFrames,
@@ -558,7 +568,8 @@ describe('stored-output v2 compaction slice cost contract', () => {
       // Each row is ~32-65 KiB record_bytes; 128 KiB slice rewrite budget yields at <= 4 rows.
       expect(run.firstSliceCursor).toBeGreaterThan(0)
       expect(run.firstSliceCursor).toBeLessThanOrEqual(5)
-      expect(run.firstSliceWalFrames).toBeLessThanOrEqual(64)
+      expect(run.writerSliceWalFrames.length).toBeGreaterThan(1)
+      expect(run.writerSliceWalFrames.every((frames) => frames <= 64)).toBe(true)
       expect(run.oversizedCommitted).toBe(2)
       expect(run.idle).toEqual({ kind: 'stored-output-compaction', more: false })
       expect(run.idleWalFrames).toBe(0)
