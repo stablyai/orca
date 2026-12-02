@@ -26,6 +26,7 @@ import { retireOrcadDaemonIfIdle } from './orcad-daemon-retirement'
 const tempDirs: string[] = []
 
 afterEach(async () => {
+  vi.useRealTimers()
   await Promise.all(tempDirs.splice(0).map((dir) => rm(dir, { recursive: true, force: true })))
 })
 
@@ -59,6 +60,10 @@ function makeStart(overrides: Partial<RelayStartListing> = {}): RelayStartListin
   }
 }
 
+function isProviderRelayListResult(value: unknown): value is ProviderRelayListResult {
+  return typeof value === 'object' && value !== null && 'relays' in value
+}
+
 describe('orcad finished relays and retirement proof', () => {
   it('treats running, attached, unread, pending, draining, unproven-tree, pre-proof and unverified-start relays as outstanding', () => {
     expect(isRelayOutstanding(relay(), { reportsOutputEnded: true, sameStart: true })).toBe(false)
@@ -72,7 +77,7 @@ describe('orcad finished relays and retirement proof', () => {
     expect(isRelayOutstanding(relay(), { reportsOutputEnded: true, sameStart: false })).toBe(true)
   })
 
-  it('fails closed on unsupported hello, failed connect, or replaced daemon start', async () => {
+  it('fails closed on unsupported hello or replaced start, while treating a reachable newer non-relay daemon as empty', async () => {
     const unsupportedHello: RelayListClient = {
       protocolVersion: 67,
       isConnected: () => true,
@@ -80,13 +85,34 @@ describe('orcad finished relays and retirement proof', () => {
         pid: 1,
         protocolVersion: 67,
         launchNonce: 'n-1',
-        providerRelay: false
+        startedAtMs: 1_000
       }),
       ensureConnectedWithin: async () => {},
       list: async () => ({ relays: [], daemonInstance: 'n-1', reportsOutputEnded: true }),
+      close: async () => ({ closed: true }),
       newer: false
     }
     expect(await listRelaysByStart({ getClients: async () => [unsupportedHello] })).toBeNull()
+
+    // Reachable newer daemon that explicitly reports no relay support (e.g. newer Rust/Windows daemon)
+    // must not poison the census as permanently unverifiable.
+    const newerNonRelay: RelayListClient = {
+      protocolVersion: 69,
+      isConnected: () => true,
+      getDaemonIdentity: () => ({
+        pid: 2,
+        protocolVersion: 69,
+        launchNonce: 'n-69',
+        startedAtMs: 1_000
+      }),
+      ensureConnectedWithin: async () => {},
+      list: async () => ({ relays: [], daemonInstance: 'n-69', reportsOutputEnded: true }),
+      close: async () => ({ closed: true }),
+      newer: true
+    }
+    const newerStarts = await listRelaysByStart({ getClients: async () => [newerNonRelay] })
+    expect(newerStarts).toHaveLength(1)
+    expect(newerStarts?.[0].relays).toEqual([])
 
     // Daemon replaced mid-listing (daemonInstance !== launchNonce).
     const replaced: RelayListClient = {
@@ -96,10 +122,12 @@ describe('orcad finished relays and retirement proof', () => {
         pid: 1,
         protocolVersion: 67,
         launchNonce: 'n-1',
+        startedAtMs: 1_000,
         providerRelay: true
       }),
       ensureConnectedWithin: async () => {},
       list: async () => ({ relays: [], daemonInstance: 'n-2', reportsOutputEnded: true }),
+      close: async () => ({ closed: true }),
       newer: false
     }
     expect(await listRelaysByStart({ getClients: async () => [replaced] })).toBeNull()
@@ -132,7 +160,7 @@ describe('orcad finished relays and retirement proof', () => {
     expect(reclaimed).toEqual({ closed: 1, unproven: 1, skipped: false })
   })
 
-  it('reclaims finished relays before rechecking atomic idle retirement', async () => {
+  it('reclaims finished relays before rechecking atomic idle retirement and does not call request after closeFinished timeout', async () => {
     const order: string[] = []
     const outcome = await retireOrcadDaemonIfIdle({
       closeFinished: async () => {
@@ -149,6 +177,21 @@ describe('orcad finished relays and retirement proof', () => {
 
     expect(order).toEqual(['closeFinished', 'request'])
     expect(outcome).toEqual({ retirement: 'retired', liveSessions: 0, reason: null })
+
+    // A hung closeFinished() must NOT invoke request() after timing out.
+    vi.useFakeTimers()
+    const hungRequest = vi.fn(async () => ({ state: 'retiring' as const }))
+    const timedOutAttempt = retireOrcadDaemonIfIdle({
+      closeFinished: () => new Promise(() => {}),
+      request: hungRequest,
+      releaseFence: vi.fn(),
+      countLiveSessions: async () => 0,
+      timeoutMs: 500
+    })
+    await vi.advanceTimersByTimeAsync(500)
+    const timedOut = await timedOutAttempt
+    expect(timedOut.retirement).toBe('unverifiable')
+    expect(hungRequest).not.toHaveBeenCalled()
   })
 
   it('keeps exited-but-draining relays busy and reclaims them via ProviderRelayHost once stdout ends', async () => {
@@ -167,6 +210,7 @@ describe('orcad finished relays and retirement proof', () => {
       signal: NodeJS.Signals | null
     }) => void)[] = []
     let exited = false
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test double supplies every ManagedProviderProcess member read by ProviderRelayHost.
     const managed = {
       child,
       supervised: false,
@@ -217,7 +261,9 @@ describe('orcad finished relays and retirement proof', () => {
       })
     })
     try {
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: answerProviderRelayRequest only compares controlSocket identity.
       const socket = {} as Socket
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: answerProviderRelayRequest only reads clientId, authenticatedPairEstablished, and controlSocket.
       const client = {
         clientId: 'c-1',
         authenticatedPairEstablished: true,
@@ -244,16 +290,22 @@ describe('orcad finished relays and retirement proof', () => {
           pid: process.pid,
           protocolVersion: 67,
           launchNonce: 'real-start-1',
+          startedAtMs: 1_000,
           providerRelay: true
         }),
         ensureConnectedWithin: async () => {},
-        list: async () =>
-          (await answerProviderRelayRequest(
+        list: async () => {
+          const reply = await answerProviderRelayRequest(
             { id: 'list-1', type: 'relayList' },
             client,
             socket,
             host
-          )) as ProviderRelayListResult,
+          )
+          if (!isProviderRelayListResult(reply)) {
+            throw new Error('Unexpected relayList reply')
+          }
+          return reply
+        },
         close: async (relayId) =>
           await answerProviderRelayRequest(
             { id: 'close-1', type: 'relayClose', payload: { relayId } },
@@ -282,9 +334,13 @@ describe('orcad finished relays and retirement proof', () => {
 
       // Once stdout ends, outputEnded becomes true and reclaim succeeds with `{ closed: true }`.
       stdout.end()
-      await new Promise((resolve) => setTimeout(resolve, 20))
-      const afterDrain = await listRelaysByStart({ getClients: async () => [listClient] })
-      expect(afterDrain?.[0].relays[0].outputEnded).toBe(true)
+      let afterDrain: RelayStartListing[] | null = null
+      await expect
+        .poll(async () => {
+          afterDrain = await listRelaysByStart({ getClients: async () => [listClient] })
+          return afterDrain?.[0].relays[0].outputEnded
+        })
+        .toBe(true)
       const reclaimed = await closeFinishedRelays(
         [{ protocolVersion: 67, daemonInstance: 'real-start-1', liveRelays: 1 }],
         async () => afterDrain

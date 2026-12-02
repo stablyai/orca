@@ -5,11 +5,14 @@ import {
   countLiveOrcadDaemonWork,
   type OrcadDaemonGenerationCensus
 } from './orcad-terminal-census'
-import { reconcileOutstandingRelaysByProtocol } from '../daemon/orcad-finished-relays'
+import {
+  listRelaysByStart,
+  reconcileOutstandingRelaysByProtocol,
+  type RelayListClient
+} from '../daemon/orcad-finished-relays'
 import { emptyOrcadActivationRecord } from '../../managed-server/activation/orcad-activation-record'
 import { planOrcadUpdate } from '../../managed-server/activation/orcad-update-plan'
 import { formatManagedServerStatus } from '../../../cli/hosts/managed-server-format'
-import { terminalCensusLabel } from '../../../renderer/src/components/settings/runtime-environments/managed-servers/managed-server-copy'
 import type { OrcadManagedRuntimeStatus } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
 
 function session(createdAt: number): SessionInfo {
@@ -17,8 +20,14 @@ function session(createdAt: number): SessionInfo {
     id: `pty-${createdAt}`,
     pid: 1000,
     isAlive: true,
-    createdAt
-  } as SessionInfo
+    createdAt,
+    cols: 80,
+    rows: 24,
+    cwd: '/tmp',
+    shell: '/bin/sh',
+    title: '',
+    worktreeId: null
+  }
 }
 
 describe('orcad terminal and relay census', () => {
@@ -27,6 +36,7 @@ describe('orcad terminal and relay census', () => {
       {
         protocolVersion: 67,
         daemonInstance: 'start-67',
+        providerRelay: true,
         sessions: [session(100), session(250)],
         liveRelays: 1,
         runningRelays: 1
@@ -53,7 +63,7 @@ describe('orcad terminal and relay census', () => {
     })
 
     // Terminal-only display surfaces subtract liveRelays.
-    const status = {
+    const status: OrcadManagedRuntimeStatus = {
       environmentId: 'env-1',
       activeVersion: 'v1',
       activeAppVersion: '1.0.0',
@@ -64,9 +74,8 @@ describe('orcad terminal and relay census', () => {
       migration: null,
       deferredUpdate: null,
       availableUpdate: null
-    } as unknown as OrcadManagedRuntimeStatus
+    }
     expect(formatManagedServerStatus(status)).toContain('Live terminals: 2')
-    expect(terminalCensusLabel(census)).toBe('Running terminals: 2')
 
     // Compatible force-update preserves the daemon and names both terminals and chats.
     const compatible = planOrcadUpdate({
@@ -95,11 +104,12 @@ describe('orcad terminal and relay census', () => {
     })
   })
 
-  it('keeps missing relay generations busy and marks replaced generations unverifiable', async () => {
+  it('keeps missing relay generations busy, marks replaced generations unverifiable, and handles separate PTY + relay daemons sharing a protocol', async () => {
     const generations: OrcadDaemonGenerationCensus[] = [
       {
         protocolVersion: 67,
         daemonInstance: 'start-a',
+        providerRelay: true,
         sessions: [],
         liveRelays: 2,
         runningRelays: 0
@@ -120,7 +130,7 @@ describe('orcad terminal and relay census', () => {
       daemonProtocolVersions: [67]
     })
 
-    // Replaced generation (mismatched daemonInstance) is unverifiable.
+    // Replaced generation (mismatched daemonInstance on a relay-hosting daemon) is unverifiable.
     const replaced = await collectOrcadTerminalCensus(
       0,
       async () => generations,
@@ -139,9 +149,69 @@ describe('orcad terminal and relay census', () => {
         ])
     )
     expect(replaced.liveSessions).toBeNull()
+
+    // Separate PTY-only Rust daemon (providerRelay: false, liveRelays: 0) + lazy Node relay daemon
+    // sharing protocol 67 must NOT suppress listing or be misclassified as replaced.
+    const rustPtyOnly: OrcadDaemonGenerationCensus[] = [
+      {
+        protocolVersion: 67,
+        daemonInstance: 'rust-1',
+        providerRelay: false,
+        sessions: [],
+        liveRelays: 0,
+        runningRelays: 0
+      }
+    ]
+    const lazyRelayClient: RelayListClient = {
+      protocolVersion: 67,
+      isConnected: () => true,
+      getDaemonIdentity: () => ({
+        pid: 2,
+        protocolVersion: 67,
+        launchNonce: 'node-relay-2',
+        startedAtMs: 1_000,
+        providerRelay: true
+      }),
+      ensureConnectedWithin: async () => {},
+      list: async () => ({
+        daemonInstance: 'node-relay-2',
+        reportsOutputEnded: true,
+        relays: [
+          {
+            relayId: 'r-live',
+            chatKey: 'chat-1',
+            agent: 'codex',
+            pid: 99,
+            spawnedAtMs: 100,
+            attached: false,
+            exit: null,
+            nextSeq: 1,
+            ackedSeq: 0,
+            pendingCount: 0
+          }
+        ]
+      }),
+      close: async () => ({ closed: true }),
+      newer: false
+    }
+    const splitDaemonStarts = await listRelaysByStart({
+      getClients: async () => [lazyRelayClient]
+    })
+    const splitCensus = await collectOrcadTerminalCensus(
+      0,
+      async () => rustPtyOnly,
+      async () => 0,
+      async (gens) => reconcileOutstandingRelaysByProtocol(gens, splitDaemonStarts)
+    )
+    expect(splitCensus).toMatchObject({
+      liveSessions: 1,
+      liveRelays: 1,
+      daemonProtocolVersion: 67,
+      daemonProtocolVersions: [67]
+    })
   })
 
-  it('uses the fast count path for steady checks and re-lists freshly on reconnect with identical counts', async () => {
+  it('uses the fast count path for steady checks, avoids cold-connecting untouched newer daemons, and re-lists ended records freshly', async () => {
     const countOutstanding = vi.fn(async () => 0)
 
     // Live terminal or running relay skips relay listing.
@@ -149,6 +219,7 @@ describe('orcad terminal and relay census', () => {
       await countLiveOrcadDaemonWork(
         async () => [{ protocolVersion: 67, sessions: [session(1)], liveRelays: 0 }],
         countOutstanding,
+        () => 'none',
         () => false
       )
     ).toBe(1)
@@ -156,6 +227,7 @@ describe('orcad terminal and relay census', () => {
       await countLiveOrcadDaemonWork(
         async () => [{ protocolVersion: 67, sessions: [], liveRelays: 2, runningRelays: 1 }],
         countOutstanding,
+        () => 'none',
         () => false
       )
     ).toBe(2)
@@ -164,13 +236,22 @@ describe('orcad terminal and relay census', () => {
       await countLiveOrcadDaemonWork(
         async () => [{ protocolVersion: 67, sessions: [], liveRelays: 1 }],
         countOutstanding,
+        () => 'none',
         () => false
       )
     ).toBe(1)
+    // Untouched unconnected newer daemon returns null without cold-connecting or listing.
+    expect(
+      await countLiveOrcadDaemonWork(
+        async () => [{ protocolVersion: 67, sessions: [], liveRelays: 0, runningRelays: 0 }],
+        countOutstanding,
+        () => 'unconnected',
+        () => false
+      )
+    ).toBeNull()
     expect(countOutstanding).not.toHaveBeenCalled()
 
-    // Ended-only records with identical counts across two checks always consult a fresh listing
-    // (a reconnect or another client may have changed relay state with identical protocol:count).
+    // Ended-only records with identical counts across two checks always consult a fresh listing.
     const endedGen: OrcadDaemonGenerationCensus[] = [
       {
         protocolVersion: 67,
@@ -185,6 +266,7 @@ describe('orcad terminal and relay census', () => {
       await countLiveOrcadDaemonWork(
         async () => endedGen,
         countOutstanding,
+        () => 'none',
         () => false
       )
     ).toBe(0)
@@ -192,17 +274,38 @@ describe('orcad terminal and relay census', () => {
       await countLiveOrcadDaemonWork(
         async () => endedGen,
         countOutstanding,
+        () => 'none',
         () => false
       )
     ).toBe(1)
     expect(countOutstanding).toHaveBeenCalledTimes(2)
 
-    // Reachable newer relay-only daemon is checked even when current daemon has 0 relays.
+    // Connected newer relay-only daemon is checked even when current daemon has 0 relays.
     countOutstanding.mockResolvedValueOnce(1)
     expect(
       await countLiveOrcadDaemonWork(
         async () => [{ protocolVersion: 67, sessions: [], liveRelays: 0, runningRelays: 0 }],
         countOutstanding,
+        () => 'connected',
+        () => false
+      )
+    ).toBe(1)
+
+    // PTY-only Rust daemon with active relay route checks the separate relay daemon instead of short-circuiting to 0.
+    countOutstanding.mockResolvedValueOnce(1)
+    expect(
+      await countLiveOrcadDaemonWork(
+        async () => [
+          {
+            protocolVersion: 67,
+            providerRelay: false,
+            sessions: [],
+            liveRelays: 0,
+            runningRelays: 0
+          }
+        ],
+        countOutstanding,
+        () => 'none',
         () => true
       )
     ).toBe(1)

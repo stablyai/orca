@@ -10,12 +10,15 @@ import {
   countOutstandingRelays,
   outstandingRelaysByProtocol
 } from '../daemon/orcad-finished-relays'
+import { providerRelayRoute } from '../../provider-relay/provider-relay-route'
 
 /** One daemon generation's live terminals and the chat agents it keeps, from one atomic reply. */
 export type OrcadDaemonGenerationCensus = {
   protocolVersion: number
   /** Daemon incarnation nonce from hello; used to verify same-start when listing relays. */
   daemonInstance?: string | null
+  /** Whether this generation's daemon hosts chat relays (false for a PTY-only Rust daemon). */
+  providerRelay?: boolean
   sessions: SessionInfo[]
   liveRelays: number
   /** Of those relays, the ones whose agent still runs; undefined from a daemon before that count. */
@@ -28,11 +31,12 @@ export async function listDaemonGenerations(): Promise<OrcadDaemonGenerationCens
   return provider
     ? listEveryDaemonGeneration(provider, async (adapter) => {
         const { sessions, liveRelays, runningRelays } = await adapter.listSessionsAndRelays()
-        const daemonInstance = adapter.getDaemonIdentity()?.launchNonce ?? null
+        const identity = adapter.getDaemonIdentity()
         return [
           {
             protocolVersion: adapter.protocolVersion,
-            daemonInstance,
+            daemonInstance: identity?.launchNonce ?? null,
+            providerRelay: identity?.providerRelay === true,
             sessions,
             liveRelays,
             ...(runningRelays === undefined ? {} : { runningRelays })
@@ -106,15 +110,28 @@ export async function collectOrcadTerminalCensus(
   }
 }
 
-const hasHeldNewerRelayClients = (): boolean => newerDaemonRelayClients().length > 0
+export type NewerRelayClientState = 'none' | 'connected' | 'unconnected'
+
+function defaultNewerRelayState(): NewerRelayClientState {
+  const clients = newerDaemonRelayClients()
+  if (clients.length === 0) {
+    return 'none'
+  }
+  return clients.every((client) => client.isConnected()) ? 'connected' : 'unconnected'
+}
+
+const defaultCountOutstandingForIdlePoll = (
+  generations: readonly OrcadDaemonGenerationCensus[]
+): Promise<number | null> => countOutstandingRelays(generations, { connectUnconnectedNewer: false })
 
 /** Daemon terminals plus the kept chats still running or holding output; null if one can't say. */
 export async function countLiveOrcadDaemonWork(
   listGenerations: () => Promise<OrcadDaemonGenerationCensus[] | null> = listDaemonGenerations,
   countOutstanding: (
     generations: readonly OrcadDaemonGenerationCensus[]
-  ) => Promise<number | null> = countOutstandingRelays,
-  hasNewerRelays: () => boolean = hasHeldNewerRelayClients
+  ) => Promise<number | null> = defaultCountOutstandingForIdlePoll,
+  newerRelayState: () => NewerRelayClientState = defaultNewerRelayState,
+  hasRelayRoute: () => boolean = () => providerRelayRoute() !== null
 ): Promise<number | null> {
   const generations = await listGenerations()
   if (!generations) {
@@ -122,21 +139,30 @@ export async function countLiveOrcadDaemonWork(
   }
   const sessions = generations.reduce((sum, generation) => sum + generation.sessions.length, 0)
   const recorded = generations.reduce((sum, generation) => sum + generation.liveRelays, 0)
-  // Steady checks stay on the fast count path: a live terminal, a running relay, or zero relays
-  // with no newer relay-only daemon already answers without listing relay rows.
+  // Steady checks stay on the fast count path: a live terminal or a running relay already answers
+  // without listing relay rows.
   const endedOnlyRecords = generations.every(
     (generation) => generation.liveRelays === 0 || generation.runningRelays === 0
   )
   if (sessions > 0) {
     return sessions + recorded
   }
-  if (recorded === 0 && !hasNewerRelays()) {
-    return 0
-  }
   if (recorded > 0 && !endedOnlyRecords) {
     return recorded
   }
-  // Ended-only records or a held newer relay-only daemon need one fresh authoritative listing.
+  const newer = newerRelayState()
+  // Never cold-connect untouched held newer daemons on steady idle polls; stay conservative (unknown).
+  if (newer === 'unconnected') {
+    return null
+  }
+  // A PTY-only daemon (e.g. Rust terminal host) reports liveRelays=0 while a separate relay daemon
+  // on the route may still host chats.
+  const mayHaveSeparateRelayDaemon =
+    hasRelayRoute() && generations.some((generation) => generation.providerRelay === false)
+  if (recorded === 0 && newer === 'none' && !mayHaveSeparateRelayDaemon) {
+    return 0
+  }
+  // Ended-only records, a connected newer daemon, or a separate relay daemon need one fresh listing.
   const outstanding = await countOutstanding(generations).catch(() => null)
   return outstanding === null ? null : sessions + outstanding
 }

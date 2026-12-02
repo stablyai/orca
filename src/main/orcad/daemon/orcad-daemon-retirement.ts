@@ -1,6 +1,7 @@
 // Daemons outlive orcad; retire only after their atomic cross-generation census proves no live sessions.
 // Busy/unresponsive daemons stay up, and orcad shutdown does not wait indefinitely.
 import {
+  getDaemonProvider,
   releaseDaemonRetirementFence,
   requestIdleDaemonRetirement
 } from '../../daemon/providers/lifecycle/daemon-provider-state'
@@ -39,7 +40,10 @@ async function closeFinishedRelaysWhenIdle(): Promise<void> {
   const endedOnlyRecords = generations.every(
     (generation) => generation.liveRelays === 0 || generation.runningRelays === 0
   )
-  if (sessions > 0 || recorded === 0 || !endedOnlyRecords) {
+  const mayHaveSeparateRelayDaemon =
+    providerRelayRoute() !== null &&
+    generations.some((generation) => generation.providerRelay === false)
+  if (sessions > 0 || (recorded === 0 && !mayHaveSeparateRelayDaemon) || !endedOnlyRecords) {
     return
   }
   const { closeFinishedRelays } = await import('./orcad-finished-relays')
@@ -112,16 +116,21 @@ export async function retireOrcadDaemonIfIdle(
   }
   const attemptId = ++latestRetirementAttempt
   const ownsFence = (): boolean => !signal?.aborted && attemptId === latestRetirementAttempt
-  const shouldCloseFinished = ports.closeFinished !== undefined || providerRelayRoute() !== null
+  const shouldCloseFinished =
+    ports.closeFinished !== undefined ||
+    providerRelayRoute() !== null ||
+    getDaemonProvider() !== null
   const attempt = shouldCloseFinished
-    ? raceWithTimeoutOrAbort(
-        closeFinished().catch(() => {}),
+    ? raceWithTimeoutOrAbort<'done', 'timed-out'>(
+        closeFinished()
+          .then(() => 'done' as const)
+          .catch(() => 'done' as const),
         timeoutMs,
         signal,
-        undefined
+        'timed-out'
       )
-        .then(() => {
-          if (signal?.aborted) {
+        .then((step) => {
+          if (step === 'timed-out' || !ownsFence()) {
             return { state: 'unverifiable' as const }
           }
           return request()
@@ -176,7 +185,7 @@ export async function retireOrcadDaemonIfIdle(
       retirement: 'live',
       liveSessions,
       reason:
-        `${liveSessions} terminal ${liveSessions === 1 ? 'session is' : 'sessions are'} still ` +
+        `${liveSessions} terminal or chat ${liveSessions === 1 ? 'session is' : 'sessions are'} still ` +
         'live, so the daemon stays up and keeps them.'
     }
   }

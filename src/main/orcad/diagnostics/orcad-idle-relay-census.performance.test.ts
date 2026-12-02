@@ -1,6 +1,11 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { ProviderRelayInfo } from '../../daemon/protocol/daemon-provider-relay-protocol'
-import { closeFinishedRelays, type RelayStartListing } from '../daemon/orcad-finished-relays'
+import {
+  closeFinishedRelays,
+  listRelaysByStart,
+  type RelayListClient,
+  type RelayStartListing
+} from '../daemon/orcad-finished-relays'
 import { countLiveOrcadDaemonWork, type OrcadDaemonGenerationCensus } from './orcad-terminal-census'
 
 function finishedRelay(index: number): ProviderRelayInfo {
@@ -20,7 +25,7 @@ function finishedRelay(index: number): ProviderRelayInfo {
 }
 
 describe('orcad idle relay census performance contract', () => {
-  it('keeps steady-state live/running polls at zero relay listings across 10x scale', async () => {
+  it('keeps steady-state live/running and untouched-newer polls at zero relay listings across 10x scale', async () => {
     const countOutstanding = vi.fn(async () => 0)
     const runPolls = async (polls: number) => {
       const generations: OrcadDaemonGenerationCensus[] = [
@@ -30,15 +35,69 @@ describe('orcad idle relay census performance contract', () => {
         const count = await countLiveOrcadDaemonWork(
           async () => generations,
           countOutstanding,
+          () => 'none',
           () => false
         )
         expect(count).toBe(5)
+      }
+      // Untouched unconnected newer daemon also performs zero listings across 10x polls.
+      const zeroGen: OrcadDaemonGenerationCensus[] = [
+        { protocolVersion: 67, sessions: [], liveRelays: 0, runningRelays: 0 }
+      ]
+      for (let i = 0; i < polls; i++) {
+        const count = await countLiveOrcadDaemonWork(
+          async () => zeroGen,
+          countOutstanding,
+          () => 'unconnected',
+          () => false
+        )
+        expect(count).toBeNull()
       }
     }
 
     await runPolls(10)
     await runPolls(100)
     expect(countOutstanding).not.toHaveBeenCalled()
+  })
+
+  it('coalesces overlapping relay listings and caps concurrent list fan-out', async () => {
+    let listCalls = 0
+    let inFlight = 0
+    let peakInFlight = 0
+    const clients: RelayListClient[] = Array.from({ length: 12 }, (_, index) => ({
+      protocolVersion: 60 + index,
+      isConnected: () => true,
+      getDaemonIdentity: () => ({
+        pid: 1000 + index,
+        protocolVersion: 60 + index,
+        launchNonce: `start-${index}`,
+        startedAtMs: 1_000,
+        providerRelay: true
+      }),
+      ensureConnectedWithin: async () => {},
+      list: async () => {
+        listCalls++
+        inFlight++
+        peakInFlight = Math.max(peakInFlight, inFlight)
+        await Promise.resolve()
+        inFlight--
+        return {
+          daemonInstance: `start-${index}`,
+          reportsOutputEnded: true,
+          relays: []
+        }
+      },
+      close: async () => ({ closed: true }),
+      newer: false
+    }))
+
+    // 5 overlapping census calls against 12 generations coalesce to 12 total listings, max 8 in flight.
+    const results = await Promise.all(
+      Array.from({ length: 5 }, () => listRelaysByStart({ getClients: async () => clients }))
+    )
+    expect(results.every((entry) => entry?.length === 12)).toBe(true)
+    expect(listCalls).toBe(12)
+    expect(peakInFlight).toBeLessThanOrEqual(8)
   })
 
   it('bounds finished-relay reclaim work linearly with rows and caps close concurrency', async () => {

@@ -4,6 +4,7 @@ import type {
   ProviderRelayListResult
 } from '../../daemon/protocol/daemon-provider-relay-protocol'
 import type { DaemonClient } from '../../daemon/transport/client/daemon-client'
+import { getProviderRelayHostClients } from '../../daemon/providers/lifecycle/daemon-provider-state'
 import {
   isNewerDaemonRelayClient,
   newerDaemonRelayClients
@@ -13,13 +14,14 @@ import { keptProviderRelayUnread } from '../../provider-relay/provider-relay-lau
 import { providerRelayRoute } from '../../provider-relay/provider-relay-route'
 
 const RELAY_LIST_TIMEOUT_MS = 5_000
-/** Closes admitted at once; each also frees its record's files in the daemon. */
+const LIST_CONCURRENCY = 8
 const CLOSE_CONCURRENCY = 8
 
-/** Minimal generation inventory needed to reconcile daemon counts with relay listings. */
 export type RelayCensusGeneration = {
   protocolVersion: number
   daemonInstance?: string | null
+  /** False when this generation's PTY daemon does not host chat relays (e.g. Rust PTY host + lazy Node relay daemon). */
+  providerRelay?: boolean
   liveRelays: number
 }
 
@@ -27,29 +29,27 @@ export type RelayStartListing = {
   close: (relayId: string) => Promise<unknown>
   relays: ProviderRelayInfo[]
   protocolVersion: number
-  /** Daemon start incarnation from hello/list; null when unknown. */
   daemonInstance: string | null
-  /** True only when the list reply echoed the same incarnation as the authenticated hello. */
   sameStart: boolean
-  /** Its exited relays say when their output has all reached the spool. */
   reportsOutputEnded: boolean
-  /** A newer Orca's daemon: its agents may be ones this build can't judge. */
   newer: boolean
 }
 
-export type CloseFinishedRelaysResult = {
-  closed: number
-  unproven: number
-  skipped: boolean
+export type CloseFinishedRelaysResult = { closed: number; unproven: number; skipped: boolean }
+
+export type RelayListClient = Pick<
+  DaemonClient,
+  'protocolVersion' | 'isConnected' | 'getDaemonIdentity' | 'ensureConnectedWithin'
+> & {
+  list: (timeoutMs: number) => Promise<ProviderRelayListResult>
+  close: (relayId: string) => Promise<unknown>
+  newer: boolean
 }
 
 /** PR 8 close proof: older daemons returning `{}` or `{ closed: false }` never count as reclaimed. */
 export function isExplicitRelayCloseProof(result: unknown): boolean {
   return (
-    typeof result === 'object' &&
-    result !== null &&
-    'closed' in result &&
-    (result as { closed?: unknown }).closed === true
+    typeof result === 'object' && result !== null && 'closed' in result && result.closed === true
   )
 }
 
@@ -74,118 +74,125 @@ export function isRelayOutstanding(
   )
 }
 
-export type RelayListClient = Pick<
-  DaemonClient,
-  'protocolVersion' | 'isConnected' | 'getDaemonIdentity' | 'ensureConnectedWithin'
-> & {
-  list?: (timeoutMs: number) => Promise<ProviderRelayListResult>
-  close?: (relayId: string) => Promise<unknown>
-  newer?: boolean
-}
-
-type ListStartsPorts = {
-  getClients?: () => Promise<RelayListClient[]>
-  knownZeroRelayProtocols?: ReadonlySet<number>
+function wrapDaemonClient(client: DaemonClient): RelayListClient {
+  const channel = providerRelayChannel(client)
+  return {
+    protocolVersion: client.protocolVersion,
+    isConnected: () => client.isConnected(),
+    getDaemonIdentity: () => client.getDaemonIdentity(),
+    ensureConnectedWithin: (timeoutMs) => client.ensureConnectedWithin(timeoutMs),
+    list: (timeoutMs) => channel.list(timeoutMs),
+    close: (relayId) => channel.close(relayId),
+    newer: isNewerDaemonRelayClient(client)
+  }
 }
 
 async function defaultRelayClients(): Promise<RelayListClient[]> {
   const route = providerRelayRoute()
-  const routeClients = route ? await route.all() : []
-  const newerClients = newerDaemonRelayClients()
-  if (newerClients.length === 0) {
-    return routeClients
+  const base = route ? await route.all() : getProviderRelayHostClients()
+  const newer = newerDaemonRelayClients()
+  if (newer.length === 0) {
+    return base.map(wrapDaemonClient)
   }
-  const seen = new Set<DaemonClient>(routeClients)
-  const combined: DaemonClient[] = [...routeClients]
-  for (const client of newerClients) {
-    if (!seen.has(client)) {
-      seen.add(client)
-      combined.push(client)
-    }
-  }
-  return combined
+  const seen = new Set<DaemonClient>(base)
+  return [...base, ...newer.filter((client) => !seen.has(client))].map(wrapDaemonClient)
 }
 
-/**
- * Lists relays across every reachable daemon start (including newer relay-only daemons).
- * Returns null if any required start fails to connect, fails hello, cannot list, or was replaced.
- */
+const inFlightByClient = new WeakMap<RelayListClient, Promise<RelayStartListing | null>>()
+
+async function listSingleClient(
+  client: RelayListClient,
+  connectUnconnectedNewer: boolean
+): Promise<RelayStartListing | null> {
+  const beforeNonce = client.getDaemonIdentity()?.launchNonce ?? null
+  if (!client.isConnected()) {
+    if (client.newer && !connectUnconnectedNewer) {
+      return null
+    }
+    const ok = await client
+      .ensureConnectedWithin(RELAY_LIST_TIMEOUT_MS)
+      .then(() => true)
+      .catch(() => false)
+    if (!ok) {
+      return null
+    }
+  }
+  const afterConnect = client.getDaemonIdentity()
+  if (!afterConnect) {
+    return null
+  }
+  if (!afterConnect.providerRelay) {
+    if (!client.newer) {
+      return null
+    }
+    return {
+      close: client.close,
+      relays: [],
+      protocolVersion: client.protocolVersion,
+      daemonInstance: afterConnect.launchNonce,
+      sameStart: true,
+      reportsOutputEnded: true,
+      newer: true
+    }
+  }
+  const listed = await client.list(RELAY_LIST_TIMEOUT_MS).catch(() => null)
+  const afterList = listed ? client.getDaemonIdentity() : null
+  if (
+    !listed ||
+    !afterList?.providerRelay ||
+    (beforeNonce !== null && afterList.launchNonce !== beforeNonce) ||
+    afterConnect.launchNonce !== afterList.launchNonce ||
+    (listed.daemonInstance !== undefined && listed.daemonInstance !== afterList.launchNonce)
+  ) {
+    return null
+  }
+  return {
+    close: client.close,
+    relays: listed.relays,
+    protocolVersion: client.protocolVersion,
+    daemonInstance: listed.daemonInstance ?? afterList.launchNonce ?? null,
+    sameStart: Boolean(afterList.launchNonce && listed.daemonInstance === afterList.launchNonce),
+    reportsOutputEnded: listed.reportsOutputEnded === true,
+    newer: client.newer
+  }
+}
+
 export async function listRelaysByStart(
-  ports: ListStartsPorts = {}
+  ports: {
+    getClients?: () => Promise<RelayListClient[]>
+    knownZeroRelayProtocols?: ReadonlySet<number>
+    connectUnconnectedNewer?: boolean
+  } = {}
 ): Promise<RelayStartListing[] | null> {
   const clients = await (ports.getClients ?? defaultRelayClients)().catch(() => null)
   if (!clients) {
     return null
   }
-  const targets = clients.filter((client) => {
-    const newer = client.newer ?? isNewerDaemonRelayClient(client as DaemonClient)
-    return newer || !ports.knownZeroRelayProtocols?.has(client.protocolVersion)
-  })
+  const connectUnconnectedNewer = ports.connectUnconnectedNewer ?? true
+  const targets = clients.filter(
+    (client) => client.newer || !ports.knownZeroRelayProtocols?.has(client.protocolVersion)
+  )
   if (targets.length === 0) {
     return []
   }
-  const listings = await Promise.all(
-    targets.map(async (client): Promise<RelayStartListing | null> => {
-      const newer = client.newer ?? isNewerDaemonRelayClient(client as DaemonClient)
-      const beforeNonce = client.getDaemonIdentity()?.launchNonce ?? null
-      if (!client.isConnected()) {
-        const connected = await client
-          .ensureConnectedWithin(RELAY_LIST_TIMEOUT_MS)
-          .then(() => true)
-          .catch(() => false)
-        if (!connected) {
-          return null
-        }
-      }
-      const afterConnect = client.getDaemonIdentity()
-      if (!afterConnect?.providerRelay) {
-        return null
-      }
-      const listFn =
-        client.list ??
-        ((timeoutMs: number) => providerRelayChannel(client as DaemonClient).list(timeoutMs))
-      const closeFn =
-        client.close ??
-        ((relayId: string) => providerRelayChannel(client as DaemonClient).close(relayId))
-      const listed = await listFn(RELAY_LIST_TIMEOUT_MS).catch(() => null)
-      if (!listed) {
-        return null
-      }
-      const afterList = client.getDaemonIdentity()
-      if (!afterList?.providerRelay) {
-        return null
-      }
-      // A reconnect to a different daemon incarnation during the listing makes the result unverifiable.
-      if (
-        (beforeNonce !== null && afterList.launchNonce !== beforeNonce) ||
-        afterConnect.launchNonce !== afterList.launchNonce ||
-        (listed.daemonInstance !== undefined && listed.daemonInstance !== afterList.launchNonce)
-      ) {
-        return null
-      }
-      const sameStart = Boolean(
-        afterList.launchNonce && listed.daemonInstance === afterList.launchNonce
-      )
-      return {
-        close: closeFn,
-        relays: listed.relays,
-        protocolVersion: client.protocolVersion,
-        daemonInstance: listed.daemonInstance ?? afterList.launchNonce ?? null,
-        sameStart,
-        reportsOutputEnded: listed.reportsOutputEnded === true,
-        newer
+  const listings = await mapWithConcurrency(targets, LIST_CONCURRENCY, (client) => {
+    const existing = inFlightByClient.get(client)
+    if (existing) {
+      return existing
+    }
+    const pending = listSingleClient(client, connectUnconnectedNewer).finally(() => {
+      if (inFlightByClient.get(client) === pending) {
+        inFlightByClient.delete(client)
       }
     })
-  )
+    inFlightByClient.set(client, pending)
+    return pending
+  })
   return listings.every((listing): listing is RelayStartListing => listing !== null)
     ? listings
     : null
 }
 
-/**
- * Reconciles daemon generation relay counts with authoritative per-start relay listings.
- * Missing generations with recorded relays stay busy; replaced generations return null (unknown).
- */
 export function reconcileOutstandingRelaysByProtocol(
   generations: readonly RelayCensusGeneration[],
   starts: readonly RelayStartListing[] | null
@@ -195,44 +202,40 @@ export function reconcileOutstandingRelaysByProtocol(
   }
   const startsByProtocol = new Map<number, RelayStartListing[]>()
   for (const start of starts) {
-    const existing = startsByProtocol.get(start.protocolVersion)
-    if (existing) {
-      existing.push(start)
-    } else {
-      startsByProtocol.set(start.protocolVersion, [start])
-    }
+    const bucket = startsByProtocol.get(start.protocolVersion) ?? []
+    bucket.push(start)
+    startsByProtocol.set(start.protocolVersion, bucket)
   }
   const byProtocol = new Map<number, number>()
+  const addCount = (protocol: number, count: number): void => {
+    if (count > 0) {
+      byProtocol.set(protocol, (byProtocol.get(protocol) ?? 0) + count)
+    }
+  }
   for (const generation of generations) {
     const matched = startsByProtocol.get(generation.protocolVersion)
-    if (matched && generation.daemonInstance) {
-      const replaced = matched.some(
+    if (
+      matched &&
+      generation.daemonInstance &&
+      generation.providerRelay !== false &&
+      matched.some(
         (start) =>
-          start.daemonInstance !== null && start.daemonInstance !== generation.daemonInstance
+          !start.newer &&
+          start.daemonInstance !== null &&
+          start.daemonInstance !== generation.daemonInstance
       )
-      if (replaced) {
-        return null
-      }
+    ) {
+      return null
     }
-    if (generation.liveRelays > 0 && (!matched || matched.length === 0)) {
-      byProtocol.set(
-        generation.protocolVersion,
-        (byProtocol.get(generation.protocolVersion) ?? 0) + generation.liveRelays
-      )
+    if (!matched || matched.length === 0) {
+      addCount(generation.protocolVersion, generation.liveRelays)
     }
   }
   for (const start of starts) {
     const count = start.newer
       ? start.relays.length
-      : start.relays.filter((info) =>
-          isRelayOutstanding(info, {
-            reportsOutputEnded: start.reportsOutputEnded,
-            sameStart: start.sameStart
-          })
-        ).length
-    if (count > 0) {
-      byProtocol.set(start.protocolVersion, (byProtocol.get(start.protocolVersion) ?? 0) + count)
-    }
+      : start.relays.filter((info) => isRelayOutstanding(info, start)).length
+    addCount(start.protocolVersion, count)
   }
   return byProtocol
 }
@@ -243,31 +246,30 @@ function zeroRelayProtocols(
   if (!generations) {
     return undefined
   }
-  const totals = new Map<number, number>()
+  const totals = new Map<number, { relays: number; allHostRelays: boolean }>()
   for (const generation of generations) {
-    totals.set(
-      generation.protocolVersion,
-      (totals.get(generation.protocolVersion) ?? 0) + generation.liveRelays
-    )
+    const prev = totals.get(generation.protocolVersion) ?? { relays: 0, allHostRelays: true }
+    totals.set(generation.protocolVersion, {
+      relays: prev.relays + generation.liveRelays,
+      allHostRelays: prev.allHostRelays && generation.providerRelay !== false
+    })
   }
   const zero = new Set<number>()
-  for (const [protocolVersion, total] of totals) {
-    if (total === 0) {
+  for (const [protocolVersion, summary] of totals) {
+    if (summary.relays === 0 && summary.allHostRelays) {
       zero.add(protocolVersion)
     }
   }
   return zero
 }
 
-/**
- * Chat agents still running or holding output, by the protocol of the daemon keeping them
- * (including reachable newer relay-only daemons); null if any required start can't say.
- */
 export async function outstandingRelaysByProtocol(
-  generations: readonly RelayCensusGeneration[] = []
+  generations: readonly RelayCensusGeneration[] = [],
+  options: { connectUnconnectedNewer?: boolean } = {}
 ): Promise<Map<number, number> | null> {
   const starts = await listRelaysByStart({
-    knownZeroRelayProtocols: zeroRelayProtocols(generations)
+    knownZeroRelayProtocols: zeroRelayProtocols(generations),
+    connectUnconnectedNewer: options.connectUnconnectedNewer
   })
   return reconcileOutstandingRelaysByProtocol(generations, starts)
 }
@@ -275,11 +277,11 @@ export async function outstandingRelaysByProtocol(
 const totalRelays = (byProtocol: ReadonlyMap<number, number>): number =>
   [...byProtocol.values()].reduce((sum, count) => sum + count, 0)
 
-/** Chat agents still running or holding output, across every daemon start; null if one can't say. */
 export async function countOutstandingRelays(
-  generations: readonly RelayCensusGeneration[] = []
+  generations: readonly RelayCensusGeneration[] = [],
+  options: { connectUnconnectedNewer?: boolean } = {}
 ): Promise<number | null> {
-  const byProtocol = await outstandingRelaysByProtocol(generations)
+  const byProtocol = await outstandingRelaysByProtocol(generations, options)
   return byProtocol ? totalRelays(byProtocol) : null
 }
 
