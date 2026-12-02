@@ -84,6 +84,7 @@ export type PaneManagerOptions = {
   terminalOptions?: (paneId: number) => Partial<ITerminalOptions>
   terminalLigaturesEnabled?: () => boolean
   terminalInlineImagesEnabled?: () => boolean
+  terminalMathRenderingEnabled?: () => boolean
   terminalTuiScrollSensitivity?: () => number | undefined
   onLinkClick?: (paneId: number, event: MouseEvent | undefined, url: string) => void
   // Resolve hints per hover so settings stay current; require wiring at compile time, scoped to the hovered pane’s host routes.

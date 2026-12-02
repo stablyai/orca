@@ -25918,6 +25918,15 @@
       "decline": "No thanks",
       "failed": "Could not turn on Claude Code theme sync",
       "failedDescription": "Turn it on in Settings."
+    },
+    "mathRendering": {
+      "setting": "LaTeX math rendering",
+      "settingDescription": "Render LaTeX immediately in open terminals with raw text selection. Supported CLIs emit raw TeX in new sessions.",
+      "latexKeyword": "latex",
+      "mathKeyword": "math",
+      "katexKeyword": "katex",
+      "formulaKeyword": "formula",
+      "equationKeyword": "equation"
     }
   },
   "fileExplorer": {

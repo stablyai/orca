@@ -36,6 +36,7 @@ import { publishTerminalViewAttributes } from './terminal-view-attributes-publis
 import { normalizeTerminalLineHeight } from '../../../../../shared/terminal/appearance/terminal-line-height-settings'
 import { maybePushMode2031Flip } from '../emulation/terminal-mode-2031-replies'
 import { resolveTerminalInlineImagesEnabled } from '../../../../../shared/terminal/images/terminal-inline-images-settings'
+import { resolveTerminalMathRenderingEnabled } from '../../../../../shared/terminal/appearance/terminal-math-rendering-settings'
 import { windowBackdropActive } from '@/app-shell/appearance/window-backdrop'
 import { contrastRatio, hexToRgb, over, type Rgba } from '../../../../../shared/color/rgba-contrast'
 import { getTerminalFontSizeOverride } from './terminal-font-size-overrides'
@@ -184,6 +185,7 @@ export function applyTerminalAppearance(
     settings.terminalLigatures,
     settings.terminalFontFamily
   )
+  const mathRenderingEnabled = resolveTerminalMathRenderingEnabled(settings.terminalMathRendering)
 
   for (const pane of manager.getPanes()) {
     // Why value-gated: writing options.theme rebuilds the palette, discarding TUI OSC 4/10/11/12 mutations; skip on no-op change.
@@ -240,6 +242,7 @@ export function applyTerminalAppearance(
       pane.id,
       resolveTerminalInlineImagesEnabled(settings.terminalInlineImages)
     )
+    manager.setPaneMathRenderingEnabled(pane.id, mathRenderingEnabled)
     const transport = paneTransports.get(pane.id)
     if (transport) {
       maybePushMode2031Flip(pane.id, appearance.mode, transport, paneMode2031, paneLastThemeMode)

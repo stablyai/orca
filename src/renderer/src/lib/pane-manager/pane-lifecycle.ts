@@ -32,6 +32,10 @@ import {
   setTerminalLigaturesAddonLoadHandlers
 } from './terminal-rendering/terminal-ligatures-addon-loader'
 import { attachInlineImages, detachInlineImages } from './terminal-rendering/pane-inline-images'
+import {
+  attachTerminalMathOverlay,
+  detachTerminalMathOverlay
+} from './terminal-rendering/pane-math-overlay'
 import { installTerminalImeCandidateAnchor } from './terminal-input/terminal-ime-candidate-anchor'
 import { cancelPendingTerminalViewportPresents } from './terminal-rendering/pane-viewport-present'
 import { releaseReplayGuardsForDisposedTerminal } from '@/components/terminal-pane/snapshots/replay-guard'
@@ -41,8 +45,11 @@ import './pane-dom-creation'
 /** Open after DOM insertion; named options prevent silently swapped adjacent booleans. */
 export function openTerminal(
   pane: ManagedPaneInternal,
-  // Named rather than positional: two adjacent optional booleans swap silently.
-  { ligatures = false, inlineImages = false }: { ligatures?: boolean; inlineImages?: boolean } = {}
+  {
+    ligatures = false,
+    inlineImages = false,
+    mathRendering = false
+  }: { ligatures?: boolean; inlineImages?: boolean; mathRendering?: boolean } = {}
 ): void {
   const {
     terminal,
@@ -107,6 +114,9 @@ export function openTerminal(
   // Deferred attachment restores Orca's DA1 handler after the addon registers its own.
   if (inlineImages) {
     attachInlineImages(pane)
+  }
+  if (mathRendering) {
+    attachTerminalMathOverlay(pane)
   }
   if (pane.gpuRenderingEnabled) {
     attachWebgl(pane)
@@ -243,6 +253,7 @@ export function disposePane(
   disposeLigatures(pane)
   // Detach pending and live image addons before terminal teardown, including their canvases/parser handlers.
   detachInlineImages(pane)
+  detachTerminalMathOverlay(pane)
   disposeWebgl(pane)
   try {
     pane.searchAddon.dispose()

@@ -38,6 +38,7 @@ import {
 import { resolveTerminalLayoutActiveLeafId } from '../layout/ownership/terminal-layout-active-leaf'
 import type { TerminalPaneManagerOptionsContext } from './terminal-pane-mount-context'
 import { resolveTerminalInlineImagesEnabled } from '../../../../../shared/terminal/images/terminal-inline-images-settings'
+import { resolveTerminalMathRenderingEnabled } from '../../../../../shared/terminal/appearance/terminal-math-rendering-settings'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 import { layoutOwnerPaneGestures } from '../layout/ownership/terminal-pane-layout-owner-gestures'
 
@@ -137,6 +138,8 @@ export function createTerminalPaneManagerOptions(
       ),
     terminalInlineImagesEnabled: () =>
       resolveTerminalInlineImagesEnabled(settingsRef.current?.terminalInlineImages),
+    terminalMathRenderingEnabled: () =>
+      resolveTerminalMathRenderingEnabled(settingsRef.current?.terminalMathRendering),
     terminalOptions: (paneId) => {
       const currentSettings = settingsRef.current
       const terminalFontWeights = resolveTerminalFontWeights(

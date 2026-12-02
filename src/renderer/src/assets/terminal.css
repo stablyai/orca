@@ -544,6 +544,125 @@
   contain: paint;
 }
 
+.pane-math-overlay {
+  position: absolute;
+  z-index: 2;
+  overflow: hidden;
+  pointer-events: none;
+  user-select: none;
+}
+
+.pane-math-formula {
+  position: absolute;
+  inset: 0;
+  transform: translateY(var(--pane-math-viewport-offset, 0px));
+}
+
+.pane-math-box,
+.pane-math-mask {
+  --pane-math-mask-color: rgb(from var(--pane-math-background, var(--background)) r g b / 1);
+  position: absolute;
+  box-sizing: content-box;
+  background: var(--pane-math-mask-color);
+  border-style: solid;
+  border-color: var(--pane-math-mask-color);
+  border-width: 0 min(2px, var(--pane-math-available-right, 0px)) 1px 0;
+}
+
+.pane-math-box {
+  overflow: hidden;
+}
+
+.pane-math-box[data-borrowed-rows] {
+  background: transparent;
+  border-width: 0;
+}
+
+.pane-math-reflow-box {
+  border-width: 0;
+  contain: layout;
+  font-family: var(--pane-math-prose-family, var(--font-mono));
+  font-weight: var(--pane-math-prose-weight, normal);
+  letter-spacing: var(--pane-math-prose-spacing, 0px);
+  line-height: var(--pane-math-prose-line-height);
+  font-kerning: none;
+  font-variant-ligatures: none;
+}
+
+.pane-math-reflow-content {
+  width: max-content;
+  white-space: pre;
+}
+
+.pane-math-reflow-content[data-wrap] {
+  width: 100%;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.pane-math-flow-equation {
+  position: relative;
+  display: inline-block;
+  width: 0;
+  height: var(--pane-math-prose-line-height);
+  vertical-align: top;
+}
+
+.pane-math-flow-tex {
+  position: absolute;
+  top: calc(50% + 0.5px);
+  left: 0;
+  width: max-content;
+  letter-spacing: normal;
+  line-height: 1;
+  white-space: nowrap;
+  transform: translateY(-50%) scale(var(--pane-math-scale, 1));
+  transform-origin: left center;
+}
+
+.pane-math-content {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: max-content;
+  white-space: nowrap;
+  transform: translate(-50%, -50%) scale(var(--pane-math-scale, 1));
+}
+
+.pane-math-formula[data-inline] .pane-math-content {
+  top: calc(50% + 0.5px);
+}
+
+.pane-math-formula:is([data-inline], [data-compact-display]) .pane-math-content {
+  line-height: 1;
+}
+
+.pane-math-formula:is([data-inline], [data-compact-display]) .katex {
+  font-size: 1em;
+  line-height: 1;
+}
+
+.pane-math-formula[data-inline] .katex-html,
+.pane-math-formula[data-compact-display] .pane-math-content .katex-html {
+  display: inline-block;
+}
+
+.pane-math-content[data-left-aligned] {
+  left: 2px;
+  transform-origin: left center;
+  transform: translateY(-50%) scale(var(--pane-math-scale, 1));
+}
+
+.pane-math-content .katex-display {
+  margin: 0;
+}
+
+.pane-math-content .katex-display > .katex > .katex-html > .katex-tag {
+  position: static;
+  display: inline-block;
+  margin-inline-start: 1em;
+}
+
 /* Reserve the header row for titles and image chips. */
 .pane:is([data-has-title], [data-has-recent-images]) .xterm-container {
   margin-top: var(--orca-pane-title-height);

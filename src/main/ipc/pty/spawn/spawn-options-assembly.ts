@@ -16,6 +16,8 @@ import { resolveConfiguredTerminalShellArgs } from '../host-env/configured-termi
 import { ptySizes } from '../delivery/visibility-state'
 import { shouldSeedPreAttachPtySize } from '../delivery/attached-pty-size'
 import { applyTerminalImageEnvironment } from './terminal-image-environment'
+import { resolveTerminalMathRenderingEnabled } from '../../../../shared/terminal/appearance/terminal-math-rendering-settings'
+import { addWslEnvKeys } from '../../../../shared/shell/wsl/wsl-env'
 import type { TerminalMcpPaneLaunch } from '../../../mcp-servers/terminal/terminal-mcp-launch'
 import { withSpawnTerminalMcpServers } from '../../../mcp-servers/terminal/terminal-mcp-spawn-step'
 import { planClaudeRootLaunch } from '../../../../shared/agent-launch/permissions/claude-root-bypass-launch'
@@ -115,6 +117,18 @@ export async function assemblePtySpawnLaunchOptions(input: PtySpawnLaunchOptions
     settings?.terminalInlineImages,
     input.headlessHost
   )
+  if (
+    resolveTerminalMathRenderingEnabled(settings?.terminalMathRendering) &&
+    env.AGY_CLI_DISABLE_LATEX === undefined &&
+    process.env.AGY_CLI_DISABLE_LATEX === undefined &&
+    !input.envToDelete.includes('AGY_CLI_DISABLE_LATEX')
+  ) {
+    // Orca needs the raw TeX that agy would otherwise typeset before writing to the terminal.
+    env.AGY_CLI_DISABLE_LATEX = '1'
+    if (process.platform === 'win32' && !connectionId) {
+      addWslEnvKeys(env, ['AGY_CLI_DISABLE_LATEX/u'])
+    }
+  }
   const mcp = await withSpawnTerminalMcpServers(input, {
     launchAgent,
     command: openCodeLaunch.command,
