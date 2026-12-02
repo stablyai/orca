@@ -40,5 +40,6 @@ export function matchesExtensionMatchPattern(pattern: string, rawUrl: string): b
     (wantedHost.startsWith('*.')
       ? host === wantedHost.slice(2) || host.endsWith(wantedHost.slice(1))
       : host === wantedHost)
-  return hostMatches && globToRegExp(patternPath).test(`${url.pathname}${url.search}`)
+  const path = `${url.pathname}${url.search}`
+  return hostMatches && (patternPath === `${path}/*` || globToRegExp(patternPath).test(path))
 }
