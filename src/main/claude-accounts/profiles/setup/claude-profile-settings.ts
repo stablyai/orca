@@ -106,10 +106,11 @@ export function syncClaudeProfileSettings(
       ? { input: readClaudeProfileObject(sourceOrPath), mode: sourceStat?.mode }
       : sourceOrPath
   const input = source.input
-  if (input.kind === 'unavailable') {
-    throw new ClaudeProfileSurfaceError('unreadable', 'Personal Claude settings are unreadable')
+  // Missing and unreadable defaults are unknown, never an empty source to publish to accounts.
+  if (input.kind !== 'present') {
+    return 'unchanged'
   }
-  const defaults = input.kind === 'present' ? input.value : {}
+  const defaults = input.value
   const current = readClaudeProfileObject(target)
   // Replace a copy that does not parse, but never one that could not be read.
   if (current.kind === 'unavailable' && !(current.error instanceof SyntaxError)) {
@@ -120,8 +121,7 @@ export function syncClaudeProfileSettings(
   // An unparsable copy may be a save Claude is still writing.
   if (
     options.background &&
-    (current.kind === 'unavailable' ||
-      (current.kind === 'present' && (input.kind === 'absent' || !last)))
+    (current.kind === 'unavailable' || (current.kind === 'present' && !last))
   ) {
     return 'unchanged'
   }
@@ -158,9 +158,7 @@ export function syncClaudeProfileSettings(
     }
   }
   const unchanged =
-    current.kind === 'present'
-      ? JSON.stringify(settings) === JSON.stringify(current.value)
-      : current.kind === 'absent' && input.kind === 'absent'
+    current.kind === 'present' ? JSON.stringify(settings) === JSON.stringify(current.value) : false
   let outcome: ClaudeProfileSurfaceOutcome = 'unchanged'
   // The account copy first, then its record.
   const writes: { path: string; text: string; mode: number }[] = []

@@ -29,7 +29,8 @@ import type { ClaudeProfileSettingsPropagation } from './claude-profile-settings
 import {
   createClaudeProfileSettingsPropagation,
   logSettingsResult,
-  probeClaudeVersion
+  probeClaudeVersion,
+  removeClaudeAccountWhileSettingsStopped
 } from './claude-profile-router-settings'
 import { ClaudeProfileAccountSetups } from './claude-profile-account-setups'
 import { isAgentStatusHooksEnabledForAgent } from '../../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
@@ -49,8 +50,8 @@ import {
 import {
   claudeStateFile,
   readClaudeFolderLogin,
-  removeClaudeAccountFolder,
   isSameClaudeLogin,
+  removeClaudeAccountFolder,
   type ClaudeFolderLogin
 } from '../../sign-in/claude-account-folder'
 import { resolveLoginShellEnvironment } from '../../../startup/shell-environment/login-shell-environment'
@@ -237,9 +238,8 @@ export class ClaudeProfileRouter {
 
   /** Wait for setup and settings writes before deleting so neither can recreate the folder. */
   async removeAccount(accountId: string): Promise<void> {
-    await this.settings.whileRemoving(accountId, this.setups.inFlight(accountId), () =>
-      removeClaudeAccountFolder(this.args.dataRoot, accountId)
-    )
+    const remove = () => removeClaudeAccountFolder(this.args.dataRoot, accountId)
+    await removeClaudeAccountWhileSettingsStopped(this.settings, this.setups, accountId, remove)
   }
 
   /** A legacy snapshot records copy-based account switching. */

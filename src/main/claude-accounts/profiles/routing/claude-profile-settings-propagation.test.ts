@@ -24,6 +24,11 @@ import { serializeClaudeAccountSettingsWrites } from './claude-account-settings-
 import { ClaudeProfileRouter, type ClaudeProfileRouterSettings } from './claude-profile-router'
 import { ClaudeProfileSettingsPropagation } from './claude-profile-settings-propagation'
 import {
+  noteClaudeProfileSettingsAnswered,
+  requeueYieldedClaudeProfileSettings,
+  type ClaudeProfileSettingsSessionState
+} from './claude-profile-settings-session-state'
+import {
   ClaudeProfileSettingsPassJoin,
   type ClaudeProfileSettingsResult
 } from './claude-profile-settings-waiters'
@@ -502,7 +507,7 @@ it('waits for an account a second save asked again after it finished the first',
   await first
 })
 
-it('gives a launch that joins a first setup after its settings step a later read', async () => {
+it('gives late launch joiners one shared resync after a first setup settings step', async () => {
   const hold = deferred()
   const setup = inProcessSetup({ afterStep: () => hold.promise })
   const { router, homes, editBase, accountSettings, profile } = setUp({
@@ -515,12 +520,19 @@ it('gives a launch that joins a first setup after its settings step a later read
   const first = router.prepareLaunch()
   await expect.poll(() => existsSync(join(homes[0], 'settings.json'))).toBe(true)
   editBase({ model: 'two' })
-  const second = router.prepareLaunch()
-  // The second launch joins while setup is still held.
+  let resyncs = 0
+  const sync = router.settings.sync.bind(router.settings)
+  router.settings.sync = (...args) => {
+    resyncs++
+    return sync(...args)
+  }
+  const late = Array.from({ length: 10 }, () => router.prepareLaunch())
+  // These launches join while setup is still held.
   await settleMessages()
   hold.resolve()
-  await Promise.all([first, second])
+  await Promise.all([first, ...late])
   expect(setup.starts).toBe(1)
+  expect(resyncs).toBe(1)
   expect(accountSettings(homes[0])).toEqual({ model: 'two' })
 })
 
@@ -557,6 +569,178 @@ it('holds only pending requests however many saves join a pass', async () => {
     pending.forEach((request) => request.resolve({ surfaces: {}, warnings: [] }))
     expect(await pass).toBe(true)
   }
+})
+
+function busyPass(ids: string[], sessions: ReturnType<typeof inProcessSettingsSessions>) {
+  const describe = (id: string) =>
+    describeClaudeProfile(root, id, { executionHostId: 'local', runtime: 'host' })
+  for (const id of ids) {
+    mkdirSync(describe(id).home, { recursive: true })
+    writeFileSync(
+      claudeProfileMarkerPath(describe(id)),
+      JSON.stringify({ version: 1, accountId: id, runtime: 'host' })
+    )
+  }
+  mkdirSync(join(root, 'personal', '.claude'), { recursive: true })
+  writeFileSync(join(root, 'personal', '.claude', 'settings.json'), '{"model":"x"}')
+  return {
+    describe,
+    propagation: new ClaudeProfileSettingsPropagation({
+      ready: Promise.resolve(),
+      dataRoot: root,
+      userHome: () => join(root, 'personal'),
+      userConfigDir: () => undefined,
+      accountIds: () => ids,
+      describe,
+      hooksEnabled: () => false,
+      claudeVersion: async () => undefined,
+      openSession: sessions.open,
+      yieldMs: 0
+    })
+  }
+}
+
+it('hands the writer turn to a waiting writer within a bounded number of accounts', async () => {
+  for (const count of [20, 200]) {
+    let doneBeforeWriter = -1
+    let writer: Promise<void> | null = null
+    const sessions = inProcessSettingsSessions({
+      // Theme restore or a first setup asks for the turn once the pass has synced one account.
+      holdOutput: (message) => {
+        if (message.type === 'account' && !writer) {
+          writer = serializeClaudeAccountSettingsWrites(async () => {
+            doneBeforeWriter = sessions.synced.length
+          })
+        }
+        return undefined
+      }
+    })
+    const { propagation } = busyPass(
+      Array.from({ length: count }, (_, index) => `busy${count}x${index}`),
+      sessions
+    )
+    expect(await propagation.syncAll()).toBe(true)
+    await writer
+    // A few accounts in flight when the writer asked, never the rest of the pass.
+    expect(doneBeforeWriter).toBeLessThanOrEqual(6)
+    // Every account still synced, with no request answered empty.
+    expect(new Set(sessions.synced).size).toBe(count)
+  }
+})
+
+it('drops a first setup turn request whose worker exits while a pass holds the turn', async () => {
+  const hold = deferred()
+  const sessions = inProcessSettingsSessions({ beforeRead: () => hold.promise })
+  const { propagation, describe } = busyPass(['a', 'b'], sessions)
+  writeFileSync(join(root, 'personal', '.claude', 'settings.json'), '{"theme":"custom:orca"}')
+  const pass = propagation.syncAll()
+  await expect.poll(() => sessions.opened).toBe(1)
+  const exited = deferred()
+  const turn = propagation.setupTurn(describe('c'), true, exited.promise)
+  // The setup worker times out and exits while the pass still holds the turn.
+  exited.resolve()
+  await expect(turn).resolves.toMatchObject({ kind: 'skip' })
+  hold.resolve()
+  await pass
+})
+
+it('drops an answered launch priority before requeuing a later background save', () => {
+  const profile = describeClaudeProfile(root, 'a', { executionHostId: 'local', runtime: 'host' })
+  const session: ClaudeProfileSettingsSessionState = {
+    handle: { post: () => {}, onMessage: () => {}, terminate: () => {}, exited: Promise.resolve() },
+    closing: true,
+    lastSent: 2,
+    drops: new Map(),
+    openedAt: 0,
+    unanswered: new Map([
+      [
+        'a',
+        {
+          profile,
+          latestSeq: 2,
+          launchSeq: 1
+        }
+      ]
+    ]),
+    yielded: true
+  }
+  // The first answer arrives after a later background save has joined the same account.
+  noteClaudeProfileSettingsAnswered(session, 'a', 1)
+  const outgoing = new Map<string, { profile: typeof profile; priority: boolean }>()
+  requeueYieldedClaudeProfileSettings(session, outgoing, () => false)
+  expect(outgoing.get('a')?.priority).toBe(false)
+})
+
+it('keeps the live session ledger bounded to accounts through 100 saves', async () => {
+  const ids = Array.from({ length: 200 }, (_, index) => `a${index}`)
+  const exited = deferred()
+  const messages: Parameters<ClaudeProfileSettingsSessionHandle['post']>[0][] = []
+  const propagation = new ClaudeProfileSettingsPropagation({
+    ready: Promise.resolve(),
+    dataRoot: root,
+    userHome: () => join(root, 'personal'),
+    userConfigDir: () => undefined,
+    accountIds: () => ids,
+    describe: (id) =>
+      describeClaudeProfile(root, id, { executionHostId: 'local', runtime: 'host' }),
+    hooksEnabled: () => false,
+    claudeVersion: async () => undefined,
+    openSession: async () => ({
+      post: (message) => {
+        messages.push(message)
+        if (message.type === 'close') {
+          exited.resolve()
+        }
+      },
+      onMessage: () => {},
+      terminate: exited.resolve,
+      exited: exited.promise
+    })
+  })
+  try {
+    void propagation.syncAll()
+    await expect.poll(() => messages.filter((message) => message.type === 'sync').length).toBe(1)
+    for (let save = 1; save < 100; save++) {
+      void propagation.syncAll()
+      await settleMessages()
+    }
+    await expect.poll(() => messages.filter((message) => message.type === 'sync').length).toBe(100)
+    const live = propagation as unknown as { session: ClaudeProfileSettingsSessionState | null }
+    expect(live.session?.unanswered.size).toBeLessThanOrEqual(ids.length)
+    expect(
+      [...live.session!.unanswered.values()].every((entry) => typeof entry.latestSeq === 'number')
+    ).toBe(true)
+  } finally {
+    propagation.dispose()
+    await exited.promise
+  }
+})
+
+it('puts the unfinished suffix ahead of saves that arrive while handing over', () => {
+  const profiles = ['a', 'b', 'c'].map((id) =>
+    describeClaudeProfile(root, id, { executionHostId: 'local', runtime: 'host' })
+  )
+  const session: ClaudeProfileSettingsSessionState = {
+    handle: { post: () => {}, onMessage: () => {}, terminate: () => {}, exited: Promise.resolve() },
+    closing: true,
+    lastSent: 1,
+    drops: new Map(),
+    openedAt: 0,
+    // a completed before close; b and c must resume before the save's a.
+    unanswered: new Map(
+      profiles
+        .slice(1)
+        .map((profile) => [profile.accountId, { profile, latestSeq: 1, launchSeq: undefined }])
+    ),
+    yielded: true
+  }
+  const outgoing = new Map([
+    ['a', { profile: profiles[0], priority: false }],
+    ['b', { profile: profiles[1], priority: false }],
+    ['c', { profile: profiles[2], priority: false }]
+  ])
+  requeueYieldedClaudeProfileSettings(session, outgoing, () => false)
+  expect([...outgoing.keys()]).toEqual(['b', 'c', 'a'])
 })
 
 it('syncs settings when a terminal refreshes its account', async () => {

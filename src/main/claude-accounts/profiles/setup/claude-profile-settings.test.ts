@@ -167,6 +167,15 @@ it('never wipes an idle account from a missing System file or a folder without a
   expect(read(target)).toEqual({ own: true })
 })
 
+it('leaves an account copy untouched when the System defaults are missing', () => {
+  const profile = preparedProfile()
+  const target = join(profile.home, 'settings.json')
+  writeFileSync(target, '{"account-only":true}')
+  sync(profile.home)
+  expect(read(target)).toEqual({ 'account-only': true })
+  expect(existsSync(join(profile.home, '..', 'settings-sync.json'))).toBe(false)
+})
+
 it('never replaces an unparsable account copy in the background', () => {
   const profile = preparedProfile()
   const target = join(profile.home, 'settings.json')

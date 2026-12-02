@@ -14,6 +14,8 @@ type Running = {
   settings: Promise<ClaudeProfileSettingsResult>
   /** The settings step was answered, so its read may predate a caller that joins now. */
   step: { answered: boolean }
+  /** One pending read for all launchers that join after the setup step. */
+  resync?: Promise<ClaudeProfileSettingsResult>
 }
 
 /**
@@ -40,7 +42,9 @@ export class ClaudeProfileAccountSetups {
     if (joined) {
       // After the step read, a later read is due; a first setup's folder takes it only once set up.
       const resync = (): Promise<ClaudeProfileSettingsResult> => this.deps.settings.sync(profile)
-      const settings = joined.step.answered ? joined.done.then(resync, resync) : joined.settings
+      const settings = joined.step.answered
+        ? (joined.resync ??= joined.done.then(resync, resync))
+        : joined.settings
       return { done: joined.done, settings }
     }
     const settings = Promise.withResolvers<ClaudeProfileSettingsResult>()
