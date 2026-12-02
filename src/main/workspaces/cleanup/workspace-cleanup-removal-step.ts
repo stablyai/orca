@@ -154,7 +154,14 @@ function describeRemovalError(error: unknown): string {
 
 export type RemovalOutcome = Pick<
   WorkspaceCleanupRunRow,
-  'outcome' | 'reason' | 'keepCause' | 'waiting' | 'keptOnRecheck' | 'branchKept' | 'error'
+  | 'outcome'
+  | 'reason'
+  | 'keepCause'
+  | 'waiting'
+  | 'keptOnRecheck'
+  | 'branchKept'
+  | 'branchHeadKept'
+  | 'error'
 >
 
 export type CleanupRemovalTarget<TRef> = {
@@ -174,13 +181,20 @@ async function deleteCheckedWorkspace(
   }
   const selector = selectorFor(workspace)
   try {
-    // Only reachable once WORKSPACE_ARCHIVE_SUPPORTED is on; archive keeps the branch and the row.
     if (recheck.action === 'archive') {
       const hostId = workspace.ref.executionHostId
       const archived = await queueWorkspaceArchive(runtime, selector, hostId, () =>
-        runtime.archiveManagedWorktree(selector, hostId ? { hostId } : {})
+        runtime.archiveManagedWorktree(selector, {
+          ...(hostId ? { hostId } : {}),
+          ...(recheck.localBranch ? { expectedLocalBranch: recheck.localBranch } : {})
+        })
       )
-      return { outcome: 'archived', reason: recheck.reason, branchKept: archived.branch }
+      return {
+        outcome: 'archived',
+        reason: recheck.reason,
+        branchKept: archived.branch,
+        ...(recheck.localBranch ? { branchHeadKept: recheck.localBranch.head } : {})
+      }
     }
     // Never forced: Git's own dirty-checkout refusal stays the last guard.
     const result = await queueWorkspaceDelete(

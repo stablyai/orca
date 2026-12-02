@@ -420,7 +420,9 @@ export function WorkspaceCleanupSettingsPane({
           }}
         />
       ) : null}
-      {showActivity ? <WorkspaceCleanupActivitySection hostReport={hostReport} /> : null}
+      {showActivity ? (
+        <WorkspaceCleanupActivitySection hostReport={hostReport} owner={owner} />
+      ) : null}
       {changeDialog}
     </>
   )

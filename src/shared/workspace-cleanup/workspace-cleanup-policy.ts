@@ -5,7 +5,11 @@ export const WORKSPACE_CLEANUP_POLICY_MAX_DAYS = 3650
 export const WORKSPACE_CLEANUP_KEEP_WHEN_VALUES = ['uncommitted', 'any-local-files'] as const
 export type WorkspaceCleanupKeepWhen = (typeof WORKSPACE_CLEANUP_KEEP_WHEN_VALUES)[number]
 
-export const WORKSPACE_CLEANUP_INACTIVE_ACTIONS = ['delete', 'archive'] as const
+export const WORKSPACE_CLEANUP_INACTIVE_ACTIONS = [
+  'delete',
+  'archive',
+  'archive-local-branch'
+] as const
 export type WorkspaceCleanupInactiveAction = (typeof WORKSPACE_CLEANUP_INACTIVE_ACTIONS)[number]
 
 // Branch policy is fixed: merged branches are deleted, unmerged ones kept.

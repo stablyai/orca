@@ -1,8 +1,5 @@
 import type { Translate } from '@/i18n/use-translate'
-import {
-  WORKSPACE_ARCHIVE_SUPPORTED,
-  type WorkspaceCleanupRules
-} from '../../../../../shared/workspace-cleanup/workspace-cleanup-policy'
+import type { WorkspaceCleanupRules } from '../../../../../shared/workspace-cleanup/workspace-cleanup-policy'
 
 /** The rules that are on, in a few words each, for a one-line description. */
 export function formatWorkspaceCleanupRuleSummary(
@@ -23,7 +20,7 @@ export function formatWorkspaceCleanupRuleSummary(
   }
   if (rules.inactive.enabled) {
     parts.push(
-      WORKSPACE_ARCHIVE_SUPPORTED
+      rules.inactive.action === 'archive-local-branch'
         ? t('components.settings.workspaceCleanup.summary.inactiveCleanUp', 'Clean up inactive')
         : t('components.settings.workspaceCleanup.summary.inactive', 'Delete inactive')
     )
