@@ -28,8 +28,8 @@ export type CodexAppServerInvocation = {
   command: string
   args: string[]
   cwd?: string
-  /** Pairs the CLI with its Node runtime to avoid NODE_MODULE_VERSION mismatches; null only for guest launchers. */
-  cliPath: string | null
+  /** Pair the CLI with its Node runtime. Read-only probes can supply asynchronous pairing. */
+  cliPath: string | null | ((env: NodeJS.ProcessEnv) => Promise<NodeJS.ProcessEnv>)
   /** Overlay applied on top of the inherited environment (e.g. CODEX_HOME). */
   env?: Record<string, string>
   /** Keys stripped after the overlay, e.g. CODEX_HOME when targeting the real ~/.codex. */
@@ -92,9 +92,11 @@ async function runCodexAppServerSessionOnce<T>(
   invocation.signal?.throwIfAborted()
   // Strip CODEX_HOME after the overlay so default-home grants target the real ~/.codex.
   const childEnv = resolveProviderChildEnv(invocation, processEnvWithoutAgentSession())
-  const pairedEnv = invocation.cliPath
-    ? withCliRuntimeOnPath(invocation.cliPath, childEnv)
-    : childEnv
+  const { cliPath } = invocation
+  const pairedEnv =
+    typeof cliPath === 'function'
+      ? await cliPath(childEnv)
+      : (cliPath && withCliRuntimeOnPath(cliPath, childEnv)) || childEnv
   const managed = spawnManagedProviderProcess(
     { command: invocation.command, args: invocation.args, cwd: invocation.cwd },
     {

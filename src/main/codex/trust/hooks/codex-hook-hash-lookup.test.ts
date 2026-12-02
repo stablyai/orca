@@ -1,0 +1,115 @@
+import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { delimiter, join } from 'node:path'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import {
+  _internals,
+  lookupCodexHookAnswer,
+  readKnownCodexHookAnswerAsync,
+  resolveCodexHookAnswer,
+  resolveCodexHookAnswerForLaunch,
+  startCodexHookHashLookup
+} from './codex-hook-hash-lookup'
+import { getCodexHookTrustMemoPath, memoizeCodexHookAnswer } from './codex-hook-trust-memo'
+import { fingerprintCodexSync } from './codex-hook-trust-derivation'
+import { buildCodexHookCommand } from '../../hooks/definitions/codex-hook-command-form'
+import { getManagedScriptPath } from '../../hooks/definitions/codex-hook-definition'
+
+const hashes = { session_start: 'fixture-session-start' }
+const windows = process.platform === 'win32'
+const noMaintenance = new Promise<void>(() => {})
+let root: string
+let command: string
+
+beforeEach(async () => {
+  root = await mkdtemp(join(tmpdir(), 'orca-hook-lookup-'))
+  const home = join(root, 'home')
+  const codexHome = join(root, 'codex-home')
+  await Promise.all([mkdir(home), mkdir(codexHome)])
+  vi.stubEnv('HOME', home)
+  vi.stubEnv('USERPROFILE', home)
+  vi.stubEnv('CODEX_HOME', codexHome)
+  vi.stubEnv('ORCA_USER_DATA_PATH', root)
+  vi.stubEnv('TMPDIR', root)
+  vi.stubEnv('TEMP', root)
+  vi.stubEnv('TMP', root)
+  vi.stubEnv('PATH', [root, process.env.PATH].join(delimiter))
+  command = buildCodexHookCommand(getManagedScriptPath())
+})
+
+afterEach(async () => {
+  _internals.resetForTesting()
+  vi.unstubAllEnvs()
+  await rm(root, { recursive: true, force: true })
+})
+
+async function writeProbe(name: string, codexVersion: string): Promise<string> {
+  const path = join(root, windows ? `${name}.cmd` : name)
+  await writeFile(
+    path,
+    windows ? `@echo ${codexVersion}\r\n` : `#!/bin/sh\nprintf '%s\\n' '${codexVersion}'\n`,
+    { mode: 0o700 }
+  )
+  return path
+}
+
+it('yields during offline lookup and still returns the persisted answer for zero-wait launch', async () => {
+  const codexVersion = 'codex-cli offline-fixture'
+  const binary = await writeProbe('codex', codexVersion)
+  const answer = { kind: 'hashes', codexVersion, hashes } as const
+  memoizeCodexHookAnswer(binary, fingerprintCodexSync(binary)!, command, answer)
+
+  let completed = false
+  const lookup = lookupCodexHookAnswer(binary, command)
+  void lookup.then(() => {
+    completed = true
+  })
+  await Promise.resolve()
+  expect(completed).toBe(false)
+  expect(await resolveCodexHookAnswerForLaunch(0)).toEqual(answer)
+  expect(await lookup).toEqual(answer)
+  expect(await readKnownCodexHookAnswerAsync(binary)).toEqual(answer)
+})
+
+it('keeps both concurrent version answers and preserves zero-wait launch before and after PATH hydration', async () => {
+  const first = await writeProbe('codex', 'codex-cli first-fixture')
+  const second = await writeProbe('other-codex', 'codex-cli second-fixture')
+  const hydrated = Promise.withResolvers<void>()
+  startCodexHookHashLookup(hydrated.promise, noMaintenance)
+  const firstResult = resolveCodexHookAnswer()
+  const secondResult = resolveCodexHookAnswer(second)
+  try {
+    expect(await resolveCodexHookAnswerForLaunch(0)).toBeNull()
+    await writeFile(
+      getCodexHookTrustMemoPath(),
+      JSON.stringify({
+        versions: {
+          'codex-cli first-fixture': { command, hashes },
+          'codex-cli second-fixture': { command, hashes }
+        }
+      })
+    )
+  } finally {
+    hydrated.resolve()
+    await Promise.allSettled([firstResult, secondResult])
+  }
+  expect(await firstResult).toEqual({
+    kind: 'hashes',
+    codexVersion: 'codex-cli first-fixture',
+    hashes
+  })
+  expect(await secondResult).toEqual({
+    kind: 'hashes',
+    codexVersion: 'codex-cli second-fixture',
+    hashes
+  })
+  const memo = JSON.parse(await readFile(getCodexHookTrustMemoPath(), 'utf8'))
+  expect(Object.values(memo.binaries)).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({ codexVersion: 'codex-cli first-fixture' }),
+      expect.objectContaining({ codexVersion: 'codex-cli second-fixture' })
+    ])
+  )
+  expect(await resolveCodexHookAnswerForLaunch(0)).toEqual(await firstResult)
+  expect(await readKnownCodexHookAnswerAsync(first)).toEqual(await firstResult)
+})

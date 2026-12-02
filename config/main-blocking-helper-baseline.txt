@@ -317,7 +317,7 @@
 2 src/main/codex/hooks/installation/hook-service.ts
 4 src/main/codex/hooks/reconciliation/codex-account-home-hook.ts
 14 src/main/codex/hooks/reconciliation/codex-hook-legacy-cleanup.ts # legacy profile delete re-reads the file right before unlinking so a newer save is never deleted
-4 src/main/codex/hooks/reconciliation/codex-hook-reconcile.ts
+3 src/main/codex/hooks/reconciliation/codex-hook-reconcile.ts
 8 src/main/codex/hooks/reconciliation/codex-hook-status.ts
 12 src/main/codex/hooks/reconciliation/codex-real-home-hook-install.ts
 4 src/main/codex/hooks/reconciliation/codex-real-home-hook-sweep.ts
@@ -335,11 +335,11 @@
 3 src/main/codex/trust/grants/codex-trust-grant-host.ts
 6 src/main/codex/trust/grants/codex-trust-grant-ledger.ts
 7 src/main/codex/trust/hooks/codex-hook-approval-first-write.ts
-13 src/main/codex/trust/hooks/codex-hook-hash-lookup.ts
+12 src/main/codex/trust/hooks/codex-hook-hash-lookup.ts
 11 src/main/codex/trust/hooks/codex-hook-orca-approvals.ts
 11 src/main/codex/trust/hooks/codex-hook-trust-cleanup.ts
-4 src/main/codex/trust/hooks/codex-hook-trust-derivation.ts
-6 src/main/codex/trust/hooks/codex-hook-trust-memo.ts
+3 src/main/codex/trust/hooks/codex-hook-trust-derivation.ts
+4 src/main/codex/trust/hooks/codex-hook-trust-memo.ts
 1 src/main/codex/trust/hooks/codex-hook-trust-queue.ts
 1 src/main/codex/trust/hooks/codex-user-hook-trust-moves.ts
 15 src/main/codex/trust/hooks/hook-trust-promotion.ts
