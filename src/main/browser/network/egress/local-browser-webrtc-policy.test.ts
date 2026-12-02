@@ -451,27 +451,141 @@ describe('local browser WebRTC proxy policy hardening (STA-21528, STA-21529)', (
     await vi.advanceTimersByTimeAsync(0)
     expect(hungAttachTab.getWebRTCIPHandlingPolicy()).toBe('default')
 
-    // 2. Pass-level deadline caps a session pass with 20 hung URLs to RESOLVE_PROXY_PASS_TIMEOUT_MS (not ceil(20/8) * 5s).
+    // 2. Pass-level deadline caps a session pass with 20 hung URLs to RESOLVE_PROXY_PASS_TIMEOUT_MS,
+    // and the per-session native limiter caps unsettled native URL calls at 8 without piling up expired batches.
     const heavyTabs = Array.from({ length: 20 }, (_, idx) =>
       attachGuest(ORCA_BROWSER_PARTITION, `https://slow-${idx}.example.com/page`)
     )
     cleanups.push(...heavyTabs.map((tab) => () => tab.close()))
     await vi.advanceTimersByTimeAsync(0)
 
-    localSession.resolveProxyMock.mockImplementation((url: string) =>
-      url === PROXY_PROBE_URL ? Promise.resolve('DIRECT') : new Promise<string>(() => {})
-    )
+    const heldUrlResolvers: ((value: string) => void)[] = []
+    localSession.resolveProxyMock.mockClear()
+    localSession.resolveProxyMock.mockImplementation((url: string) => {
+      if (url === PROXY_PROBE_URL) {
+        return Promise.resolve('DIRECT')
+      }
+      return new Promise<string>((resolve) => {
+        heldUrlResolvers.push(resolve)
+      })
+    })
     reverifyLocalBrowserWebRtcPolicies()
     expect(siblingTab.getWebRTCIPHandlingPolicy()).toBe('disable_non_proxied_udp')
 
     await vi.advanceTimersByTimeAsync(RESOLVE_PROXY_PASS_TIMEOUT_MS)
     expect(siblingTab.getWebRTCIPHandlingPolicy()).toBe('disable_non_proxied_udp')
+    // Only 8 native URL resolveProxy calls were dispatched; the remaining 12 expired in queue without piling up.
+    const urlCallsBeforeRecovery = localSession.resolveProxyMock.mock.calls
+      .map(([url]) => url)
+      .filter((url) => url !== PROXY_PROBE_URL)
+    expect(urlCallsBeforeRecovery).toHaveLength(8)
 
-    // Once resolver recovers, entry.probing has already been released within the pass deadline.
+    // Starting another pass while those 8 native calls are still unsettled must NOT dispatch more URL calls.
+    reverifyLocalBrowserWebRtcPolicies()
+    await vi.advanceTimersByTimeAsync(RESOLVE_PROXY_PASS_TIMEOUT_MS)
+    const urlCallsWhileStillSaturated = localSession.resolveProxyMock.mock.calls
+      .map(([url]) => url)
+      .filter((url) => url !== PROXY_PROBE_URL)
+    expect(urlCallsWhileStillSaturated).toHaveLength(8)
+
+    // Once the 8 held native calls settle and the resolver recovers, verification immediately succeeds.
     localSession.resolveProxyMock.mockResolvedValue('DIRECT')
+    for (const resolve of heldUrlResolvers.splice(0)) {
+      resolve('DIRECT')
+    }
+    await vi.advanceTimersByTimeAsync(0)
     reverifyLocalBrowserWebRtcPolicies()
     await vi.advanceTimersByTimeAsync(0)
     expect(siblingTab.getWebRTCIPHandlingPolicy()).toBe('default')
     expect(heavyTabs[0].getWebRTCIPHandlingPolicy()).toBe('default')
+  })
+
+  it('checks baseline on about:blank attach and preserves non-DIRECT baseline even if the initiating guest closes mid-probe', async () => {
+    const localSession = getFakeSession(ORCA_BROWSER_PARTITION)
+    await applyProxySettingsToSession(localSession, {}, { env: {} })
+
+    const directSibling = attachGuest(ORCA_BROWSER_PARTITION, 'https://direct-sibling.example.com/')
+    cleanups.push(() => directSibling.close())
+    await vi.waitFor(() => expect(directSibling.getWebRTCIPHandlingPolicy()).toBe('default'))
+
+    // 1. Attaching about:blank when baseline is DIRECT keeps blankTab fenced and sibling at default.
+    const blankDirect = attachGuest(ORCA_BROWSER_PARTITION, 'about:blank')
+    cleanups.push(() => blankDirect.close())
+    await vi.waitFor(() =>
+      expect(localSession.resolveProxyMock).toHaveBeenCalledWith(PROXY_PROBE_URL)
+    )
+    expect(blankDirect.getWebRTCIPHandlingPolicy()).toBe('disable_non_proxied_udp')
+    expect(directSibling.getWebRTCIPHandlingPolicy()).toBe('default')
+
+    // 2. Attaching about:blank after OS proxy turns on MUST still probe baseline and fence verified siblings.
+    localSession.resolveProxyMock.mockClear()
+    localSession.resolveProxyMock.mockResolvedValue('PROXY os-on-blank.example:8080')
+    const blankProxied = attachGuest(ORCA_BROWSER_PARTITION, 'about:blank')
+    cleanups.push(() => blankProxied.close())
+    await vi.waitFor(() => {
+      expect(directSibling.getWebRTCIPHandlingPolicy()).toBe('disable_non_proxied_udp')
+    })
+    expect(blankProxied.getWebRTCIPHandlingPolicy()).toBe('disable_non_proxied_udp')
+
+    // Recover sibling to default before testing mid-probe guest close.
+    localSession.resolveProxyMock.mockResolvedValue('DIRECT')
+    reverifyLocalBrowserWebRtcPolicies()
+    await vi.waitFor(() => expect(directSibling.getWebRTCIPHandlingPolicy()).toBe('default'))
+
+    // 3. New guest closes while its baseline lookup is still pending; non-DIRECT answer MUST still fence surviving sibling.
+    let resolvePendingBaseline: ((value: string) => void) | undefined
+    localSession.resolveProxyMock.mockImplementationOnce(
+      () =>
+        new Promise<string>((resolve) => {
+          resolvePendingBaseline = resolve
+        })
+    )
+    const closingGuest = attachGuest(ORCA_BROWSER_PARTITION, 'https://closing-tab.example.com/')
+    expect(resolvePendingBaseline).toBeTypeOf('function')
+    closingGuest.close()
+
+    resolvePendingBaseline!('PROXY closed-guest-detected.example:8080')
+    await vi.waitFor(() => {
+      expect(directSibling.getWebRTCIPHandlingPolicy()).toBe('disable_non_proxied_udp')
+    })
+  })
+
+  it('deduplicates concurrent in-flight resolveProxy calls for the same URL within a session generation', async () => {
+    const localSession = getFakeSession(ORCA_BROWSER_PARTITION)
+    await applyProxySettingsToSession(localSession, {}, { env: {} })
+
+    const pending: { url: string; resolve: (value: string) => void }[] = []
+    localSession.resolveProxyMock.mockClear()
+    localSession.resolveProxyMock.mockImplementation(
+      (url: string) =>
+        new Promise<string>((resolve) => {
+          pending.push({ url, resolve })
+        })
+    )
+
+    const tabA = attachGuest(ORCA_BROWSER_PARTITION, 'https://dedupe.example.com/a')
+    const tabB = attachGuest(ORCA_BROWSER_PARTITION, 'https://dedupe.example.com/b')
+    cleanups.push(
+      () => tabA.close(),
+      () => tabB.close()
+    )
+
+    // Both concurrent attaches share ONE native baseline call.
+    expect(pending.map((entry) => entry.url)).toEqual([PROXY_PROBE_URL])
+    pending.shift()!.resolve('DIRECT')
+
+    // Both concurrent attaches share ONE native origin call for https://dedupe.example.com/.
+    await vi.waitFor(() => expect(pending).toHaveLength(1))
+    expect(pending.map((entry) => entry.url)).toEqual(['https://dedupe.example.com/'])
+    pending.shift()!.resolve('DIRECT')
+
+    await vi.waitFor(() => {
+      expect(tabA.getWebRTCIPHandlingPolicy()).toBe('default')
+      expect(tabB.getWebRTCIPHandlingPolicy()).toBe('default')
+    })
+    expect(localSession.resolveProxyMock.mock.calls.map(([url]) => url)).toEqual([
+      PROXY_PROBE_URL,
+      'https://dedupe.example.com/'
+    ])
   })
 })

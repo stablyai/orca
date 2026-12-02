@@ -9,12 +9,13 @@ import {
 import {
   FOCUS_REVERIFY_COOLDOWN_MS,
   getOrCreateSessionEntry,
+  getTrackedSessionEntries,
   isLocalBrowserProfileSession,
   removeTrackedGuestFromSession,
   requestGuestReverification,
   requestSessionReverification,
   reverifyAllTrackedSessions,
-  reverifyTrackedSessionsOnFocus
+  reverifyOrInvalidateSessionEntry
 } from './local-browser-webrtc-session-state'
 
 export { FOCUS_REVERIFY_COOLDOWN_MS }
@@ -27,6 +28,29 @@ let systemReverifyListenersInstalled = false
 /** Fence and re-verify all tracked local profile guests after wake, unlock, or network return. */
 export function reverifyLocalBrowserWebRtcPolicies(): void {
   reverifyAllTrackedSessions()
+}
+
+function reverifyTrackedSessionsOnFocus(): void {
+  const now = performance.now()
+  for (const entry of getTrackedSessionEntries()) {
+    const elapsed =
+      entry.lastSessionReverifyAt === null ? Infinity : now - entry.lastSessionReverifyAt
+    const withinCooldown = elapsed >= 0 && elapsed < FOCUS_REVERIFY_COOLDOWN_MS
+    if (!withinCooldown) {
+      reverifyOrInvalidateSessionEntry(entry, now)
+      continue
+    }
+    if (entry.focusReverifyTimer !== null) {
+      continue
+    }
+    const delayMs = Math.max(1, Math.ceil(FOCUS_REVERIFY_COOLDOWN_MS - elapsed))
+    const timer = setTimeout(() => {
+      entry.focusReverifyTimer = null
+      reverifyOrInvalidateSessionEntry(entry)
+    }, delayMs)
+    timer.unref?.()
+    entry.focusReverifyTimer = timer
+  }
 }
 
 function ensureSystemReverifyListeners(): void {
@@ -73,7 +97,7 @@ export function syncLocalBrowserWebRtcPolicyForGuest(guest: WebContents): void {
   } else {
     existing.appliedPolicy = null
   }
-  requestGuestReverification(guestSession, guest)
+  requestGuestReverification(guestSession, guest, { checkBaseline: true })
 }
 
 /** Fence non-webview BrowserWindows (popups, offscreen pages) on proxied local profile sessions. */

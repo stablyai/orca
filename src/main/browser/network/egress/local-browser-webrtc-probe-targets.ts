@@ -15,6 +15,7 @@ export type TrackedGuestState = {
   probeGeneration: number
   probing: boolean
   reverifyRequested: boolean
+  baselineCheckRequested: boolean
 }
 
 export type GuestProbeTarget = {
@@ -37,7 +38,8 @@ export function createTrackedGuestState(): TrackedGuestState {
     lastVerifiedUrls: null,
     probeGeneration: 0,
     probing: false,
-    reverifyRequested: false
+    reverifyRequested: false,
+    baselineCheckRequested: false
   }
 }
 
@@ -213,6 +215,7 @@ export function collectSessionProbeSnapshots(guests: Map<WebContents, TrackedGue
     }
     const target = collectGuestProbeTarget(guest, state)
     state.reverifyRequested = false
+    state.baselineCheckRequested = false
     snapshots.set(guest, { target, guestGen: state.probeGeneration })
     for (const url of target?.urls ?? []) {
       uniqueUrls.add(url)
