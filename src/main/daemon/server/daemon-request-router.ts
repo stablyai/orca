@@ -59,6 +59,7 @@ export class DaemonRequestRouter {
         throw new Error('Provider requests are answered before routing')
       case 'relaySpawn':
       case 'relayAttach':
+      case 'relayCredit':
       case 'relayWrite':
       case 'relayAck':
       case 'relayAcks':

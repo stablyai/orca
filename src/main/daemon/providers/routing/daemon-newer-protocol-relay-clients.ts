@@ -19,6 +19,7 @@ import {
 const NEWER_DAEMON_RELAY_REQUESTS: ReadonlySet<string> = new Set([
   'relayList',
   'relayAttach',
+  'relayCredit',
   'relayWrite',
   'relayAck',
   'relayAcks',

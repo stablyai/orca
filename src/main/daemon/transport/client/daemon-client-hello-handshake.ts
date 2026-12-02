@@ -170,6 +170,7 @@ function parseDaemonEndpointIdentity(value: unknown): DaemonEndpointIdentity | n
     providerRelay?: unknown
     providerRelayKeep?: unknown
     providerRelayAcks?: unknown
+    providerRelayFlowControl?: unknown
     toolRelayFront?: unknown
   }
   if (
@@ -190,6 +191,9 @@ function parseDaemonEndpointIdentity(value: unknown): DaemonEndpointIdentity | n
       ? { providerRelayKeep: true as const }
       : {}),
     ...(identity.providerRelayAcks === true ? { providerRelayAcks: true as const } : {}),
+    ...(identity.providerRelay === true && identity.providerRelayFlowControl === true
+      ? { providerRelayFlowControl: true as const }
+      : {}),
     ...(identity.toolRelayFront === true ? { toolRelayFront: true as const } : {}),
     pid: identity.pid as number,
     startedAtMs: identity.startedAtMs,
