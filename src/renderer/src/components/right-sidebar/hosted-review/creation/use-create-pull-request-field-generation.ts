@@ -9,6 +9,7 @@ import {
   cancelRuntimeGeneratePullRequestFields,
   generateRuntimePullRequestFields
 } from '@/runtime/source-control/git/runtime-git-generation-client'
+import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { RuntimeGeneratePullRequestFieldsOverrides } from '@/runtime/source-control/git/runtime-git-client-context'
 import type { HostedReviewCreationEligibility } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
 import type { ResolveSourceControlAiResult } from '../../../../../../shared/source-control/ai/source-control-ai-operation-resolution'
@@ -33,6 +34,7 @@ type CreatePullRequestFieldGenerationOptions = {
   draft: boolean
   worktreeId: string | null
   worktreePath: string
+  repo?: Pick<Repo, 'sourceControlAi'> | null
   target: RuntimeClientTarget | null
   eligibility: HostedReviewCreationEligibility | null
   resolvedPrDefaults: Required<SourceControlAiPrCreationDefaults>
@@ -76,6 +78,7 @@ export function useCreatePullRequestFieldGeneration({
   draft,
   worktreeId,
   worktreePath,
+  repo,
   target,
   eligibility,
   resolvedPrDefaults,
@@ -150,6 +153,7 @@ export function useCreatePullRequestFieldGeneration({
         // Pin generation to the worktree owner so focused-host navigation cannot retarget it.
         target,
         prefs: useAppStore.getState().settings,
+        repo,
         worktreeId,
         worktreePath,
         connectionId
@@ -230,6 +234,7 @@ export function useCreatePullRequestFieldGeneration({
       generationRequestIdRef,
       generationSeedRef,
       onBranchChangedByGeneration,
+      repo,
       resolvedPrDefaults.useTemplate,
       setGenerateError,
       setGenerating,

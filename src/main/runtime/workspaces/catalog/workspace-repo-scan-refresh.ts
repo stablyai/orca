@@ -116,6 +116,15 @@ export abstract class RuntimeWorkspaceRepoScanRefresh extends RuntimeWorkspaceCa
     if (!observation) {
       return { ok: false, worktrees: this.listStoredWorktreesForResolution(repo) }
     }
+    if (observation.outcome.kind === 'failed') {
+      // Transient scan failures (e.g. git timeout) must not wipe known rows; keep current last-good or stored rows as non-authoritative.
+      const fallback = peekWorktreeCatalog(repo, runtimeKey)
+      if (fallback?.current) {
+        const lastGood = runtimeResultForObservation(fallback.observation)
+        return lastGood.ok ? { ok: false, worktrees: lastGood.worktrees } : lastGood
+      }
+      return { ok: false, worktrees: this.listStoredWorktreesForResolution(repo) }
+    }
     const result = runtimeResultForObservation(observation)
     // Mutations kept overtaking scans: publish the rows as non-authoritative, never as current truth.
     return superseded && result.ok ? { ok: false, worktrees: result.worktrees } : result

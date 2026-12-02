@@ -5,7 +5,7 @@ import { stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { antigravityKeyringFallbackMarker } from './native-credential-backend'
 import { antigravityUsesFileStoreAsync } from './native-file-credentials'
-import { hasAntigravityMacOSCredential } from './native-macos-credentials'
+import { readAntigravityMacOSCredentialPresence } from './native-macos-credentials'
 import {
   AntigravityKeyringToolMissingError,
   readAntigravityLinuxCredential
@@ -16,15 +16,31 @@ import { hasAntigravityWindowsCredential } from './native-windows-credentials'
  *  could prompt. */
 export type AgyCredentialPresence = 'present' | 'absent' | 'locked'
 
+export type AgyCredentialPresenceOptions = {
+  env?: NodeJS.ProcessEnv
+  /** True for chat readiness probes; false for background usage polling so a stale marker never spawns agy without a stored login. */
+  trustKeyringFallbackMarker?: boolean
+  /** Require a confirmed stored credential; fail closed to `locked` when Linux `secret-tool` is missing and no token file exists. */
+  requireConfirmedCredentials?: boolean
+}
+
 const exists = (path: string): Promise<boolean> =>
   stat(path).then(
     () => true,
     () => false
   )
 
-export async function agyCredentialPresence(homePath: string): Promise<AgyCredentialPresence> {
+export async function agyCredentialPresence(
+  homePath: string,
+  options: AgyCredentialPresenceOptions = {}
+): Promise<AgyCredentialPresence> {
+  const {
+    env: envInput = process.env,
+    trustKeyringFallbackMarker = true,
+    requireConfirmedCredentials = false
+  } = options
   // After a keyring timeout agy may use either store, so the ACP readiness probe decides.
-  if (await exists(antigravityKeyringFallbackMarker(homePath))) {
+  if (trustKeyringFallbackMarker && (await exists(antigravityKeyringFallbackMarker(homePath)))) {
     return 'present'
   }
   const tokenFile = (): Promise<AgyCredentialPresence> =>
@@ -35,23 +51,20 @@ export async function agyCredentialPresence(homePath: string): Promise<AgyCreden
   const env =
     process.platform === 'win32'
       ? Object.fromEntries(
-          Object.entries(process.env).map(([key, value]) => [key.toUpperCase(), value])
+          Object.entries(envInput).map(([key, value]) => [key.toUpperCase(), value])
         )
-      : process.env
+      : envInput
   // The same store choice agy's credential backends make.
   if (await antigravityUsesFileStoreAsync(env)) {
     return tokenFile()
   }
-  // macOS reads the item's attributes, which would not ask for keychain access as its secret would;
-  // Credential Manager reads never prompt. A failed read can't say the login is absent.
-  const item =
-    process.platform === 'darwin'
-      ? hasAntigravityMacOSCredential
-      : process.platform === 'win32'
-        ? hasAntigravityWindowsCredential
-        : null
-  if (item) {
-    const found = await item().then(
+  if (process.platform === 'darwin') {
+    const macPresence = await readAntigravityMacOSCredentialPresence()
+    // When the keychain item exists in a locked keychain, agy checks it before the file store and would prompt.
+    return macPresence === 'absent' ? tokenFile() : macPresence
+  }
+  if (process.platform === 'win32') {
+    const found = await hasAntigravityWindowsCredential().then(
       (present) => (present ? 'present' : 'absent'),
       () => 'unread' as const
     )
@@ -60,13 +73,20 @@ export async function agyCredentialPresence(homePath: string): Promise<AgyCreden
   }
   // The read refuses a locked collection rather than unlocking it. Without gdbus Orca can't tell
   // whether it is locked, so it stays `locked`; secret-tool is only needed after gdbus found the
-  // collection unlocked, where asking agy can't prompt.
+  // collection unlocked, where asking agy can't prompt (though background usage polling still needs
+  // a confirmed login so signed-out hosts never launch browser OAuth).
   const keyring = await readAntigravityLinuxCredential().then(
-    (credential): AgyCredentialPresence | 'tokenFile' => (credential ? 'present' : 'tokenFile'),
-    (error: unknown): AgyCredentialPresence =>
+    (credential): AgyCredentialPresence | 'tokenFile' | 'unconfirmed' =>
+      credential ? 'present' : 'tokenFile',
+    (error: unknown): AgyCredentialPresence | 'unconfirmed' =>
       error instanceof AntigravityKeyringToolMissingError && error.program === 'secret-tool'
-        ? 'present'
+        ? requireConfirmedCredentials
+          ? 'unconfirmed'
+          : 'present'
         : 'locked'
   )
+  if (keyring === 'unconfirmed') {
+    return (await tokenFile()) === 'present' ? 'present' : 'locked'
+  }
   return keyring === 'tokenFile' ? tokenFile() : keyring
 }

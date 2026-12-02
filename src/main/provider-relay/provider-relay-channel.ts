@@ -189,8 +189,7 @@ export class ProviderRelayChannel {
     return this.client.request('relayList', relayIds ? { relayIds } : undefined, timeoutMs)
   }
 
-  /** Those chats' relays alone; a daemon from before the filter lists all of them, so a caller
-   *  still picks its chats out of the answer. */
+  /** Those chats' relays alone; a daemon from before the filter lists all of them. */
   listChats(
     chatKeys: readonly string[],
     timeoutMs = RELAY_REQUEST_TIMEOUT_MS

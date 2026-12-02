@@ -35,7 +35,11 @@ export function EmulatorPaneToolbar({
 }: EmulatorPaneToolbarProps) {
   const t = useTranslate()
   // Show preview/control connection state rather than CoreSimulator boot state.
-  const statusLabel = isLive ? 'Connected' : loading ? 'Working…' : 'Not connected'
+  const statusLabel = isLive
+    ? t('auto.components.emulator.pane.emulator.pane.toolbar.statusConnected', 'Connected')
+    : loading
+      ? t('auto.components.emulator.pane.emulator.pane.toolbar.868c0f2938', 'Working…')
+      : t('auto.components.emulator.pane.emulator.pane.toolbar.statusNotConnected', 'Not connected')
   const subtleStatus = isLive || loading
   const statusClassName = subtleStatus
     ? 'text-muted-foreground'

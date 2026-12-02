@@ -241,7 +241,8 @@ export async function removeRegisteredLocalWorktree(
         )
         await purgeRemoved(true)
       }
-      return { result: removalResult ?? {}, notifyRemoved: !skipPurge }
+      // Omit preservedBranch when skipPurge skipped saving its cleanup target so force-delete is not offered.
+      return { result: skipPurge ? {} : (removalResult ?? {}), notifyRemoved: !skipPurge }
     }
     if (!background) {
       const { result } = await finish()
