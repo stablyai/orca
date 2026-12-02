@@ -59,6 +59,7 @@ export async function invalidateGiteaPullRequestScanForRepo(repo: GiteaRepoRef):
 
 async function getCommitStatus(
   repo: GiteaRepoRef,
+  auth: GiteaResolvedAuth,
   headSha: string | undefined
 ): Promise<ReturnType<typeof deriveGiteaCommitStatus>> {
   if (!headSha) {
@@ -73,21 +74,22 @@ async function getCommitStatus(
 
 async function normalizePullRequest(
   repo: GiteaRepoRef,
+  auth: GiteaResolvedAuth,
   raw: RawGiteaPullRequest
 ): Promise<GiteaPullRequestInfo | null> {
-  const status = await getCommitStatus(repo, raw.head?.sha?.trim())
+  const status = await getCommitStatus(repo, auth, raw.head?.sha?.trim())
   return mapGiteaPullRequest(raw, status)
 }
 
 async function readPullRequests(
-  baseUrl: string,
+  auth: GiteaResolvedAuth,
   pullsPath: string,
   searchParams: NonNullable<GiteaRequestOptions['searchParams']>
 ): Promise<RawGiteaPullRequest[]> {
   const list = await requestJsonAtBase<RawGiteaPullRequest[]>(
-    baseUrl,
+    auth.apiBaseUrl,
     pullsPath,
-    { searchParams, timeoutMs: PULL_REQUEST_LIST_TIMEOUT_MS },
+    { searchParams, timeoutMs: PULL_REQUEST_LIST_TIMEOUT_MS, token: auth.token },
     true
   )
   if (!Array.isArray(list)) {
@@ -97,11 +99,11 @@ async function readPullRequests(
 }
 
 async function findPullRequestByHead(
-  baseUrl: string,
+  auth: GiteaResolvedAuth,
   pullsPath: string,
   branch: string
 ): Promise<RawGiteaPullRequest | null | undefined> {
-  const list = await readPullRequests(baseUrl, pullsPath, {
+  const list = await readPullRequests(auth, pullsPath, {
     head: branch,
     state: 'all',
     sort: 'recentupdate',
@@ -125,16 +127,12 @@ async function probeGiteaAuth(config: GiteaAuthConfig): Promise<GiteaAuthStatus>
   const tokenConfigured = config.token !== null
   const baseUrlFromEnv = config.apiBaseUrlFromEnv === true
   if (!config.apiBaseUrl) {
-    return {
-      configured: false,
-      authenticated: false,
-      account: null,
-      baseUrl: null,
-      baseUrlFromEnv,
-      tokenConfigured
-    }
+    // A token without a server URL is never sent, so only saved servers can authenticate.
+    const saved = await savedServerAuthStatus()
+    return saved.configured
+      ? { ...saved, baseUrlFromEnv }
+      : { ...saved, baseUrlFromEnv, tokenConfigured }
   }
-
   if (!tokenConfigured) {
     const version = await requestJsonAtBase<{ version?: string }>(config.apiBaseUrl, '/version', {
       timeoutMs: 4000,
@@ -149,7 +147,6 @@ async function probeGiteaAuth(config: GiteaAuthConfig): Promise<GiteaAuthStatus>
       tokenConfigured
     }
   }
-
   const user = await requestJsonAtBase<{
     login?: string | null
     username?: string | null
@@ -162,6 +159,18 @@ async function probeGiteaAuth(config: GiteaAuthConfig): Promise<GiteaAuthStatus>
     baseUrl: config.apiBaseUrl,
     baseUrlFromEnv,
     tokenConfigured
+  }
+}
+
+// Servers connected in Settings authenticate when their token was verified at connect time.
+async function savedServerAuthStatus(): Promise<GiteaAuthStatus> {
+  const server = (await getServerTokens().catch(() => []))[0]?.server
+  return {
+    configured: Boolean(server),
+    authenticated: Boolean(server),
+    account: server?.account ?? null,
+    baseUrl: server?.baseUrl ?? null,
+    tokenConfigured: Boolean(server)
   }
 }
 
@@ -179,11 +188,12 @@ export async function getGiteaPullRequest(
   if (!repo) {
     return null
   }
+  const auth = await resolveGiteaAuth(repo)
   const raw = await requestJsonAtBase<RawGiteaPullRequest>(
     await giteaApiBaseUrlForRepo(repo),
     `/repos/${encodedRepoPath(repo)}/pulls/${encodeURIComponent(String(prNumber))}`
   )
-  return raw ? normalizePullRequest(repo, raw) : null
+  return raw ? normalizePullRequest(repo, auth, raw) : null
 }
 
 export async function getGiteaPullRequestForBranch(
@@ -301,13 +311,13 @@ export async function getGiteaPullRequestForBranch(
 
   if (typeof linkedPRNumber === 'number') {
     const linked = await requestJsonAtBase<RawGiteaPullRequest>(
-      apiBase,
+      auth.apiBaseUrl,
       `${pullsPath}/${encodeURIComponent(String(linkedPRNumber))}`,
-      { allowNotFound: true },
+      { allowNotFound: true, token: auth.token },
       throwOnFailure
     )
     if (linked) {
-      return normalizePullRequest(repo, linked)
+      return normalizePullRequest(repo, auth, linked)
     }
   }
   const reportUndecided = (): null => {

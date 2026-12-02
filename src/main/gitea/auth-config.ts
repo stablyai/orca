@@ -184,6 +184,6 @@ export function giteaAuthHeadersForBaseUrl(
       targetBase.startsWith(`${configuredBase}/`)
     return pathMatches ? { Authorization: `token ${config.token}` } : {}
   } catch {
-    return {}
+    return null
   }
 }

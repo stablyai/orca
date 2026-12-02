@@ -38,8 +38,10 @@ async function requestJsonResponseAtBase<T>(
     const response = await mainSessionFetch(apiUrl(baseUrl, path, options.searchParams), {
       headers: {
         Accept: 'application/json',
-        ...giteaAuthHeadersForBaseUrl(baseUrl, config)
+        ...(options.token ? { Authorization: `token ${options.token}` } : {})
       },
+      // A token never follows a redirect; anonymous reads keep following them.
+      redirect: options.token ? 'error' : 'follow',
       signal: AbortSignal.timeout(options.timeoutMs ?? REQUEST_TIMEOUT_MS)
     })
     if (!response.ok) {
