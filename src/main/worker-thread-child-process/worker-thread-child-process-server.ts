@@ -18,47 +18,6 @@ import { spawnWorkerThreadProviderOwner } from './worker-thread-provider-owner-s
 
 // Worker-thread half; must stay electron-free (plain-Node entry guard).
 const OUTPUT_HIGH_WATER_BYTES = 256 * 1024
-const WINDOWS_EXIT_OUTPUT_DRAIN_MS = 500
-
-type WorkerChildState = {
-  child: ChildProcessWithoutNullStreams
-  pendingOutputBytes: number
-  group?: ReturnType<typeof createPosixGroupTermination>
-  stopping: boolean
-  closed: boolean
-  groupTerminated: boolean
-  stopUnverified: boolean
-  discarding?: { stdout?: boolean; stderr?: boolean }
-  exitDrainTimer?: NodeJS.Timeout
-}
-
-function armWindowsExitDrain(state: WorkerChildState): void {
-  const { child } = state
-  if (
-    process.platform !== 'win32' ||
-    (child.exitCode === null && child.signalCode === null) ||
-    state.exitDrainTimer ||
-    state.pendingOutputBytes >= OUTPUT_HIGH_WATER_BYTES
-  ) {
-    return
-  }
-  // An unrelated Windows child can inherit a write handle and keep these pipes open after exit.
-  const timer = setTimeout(() => {
-    // Poll for pending reads before closing pipes after a slow synchronous spawn.
-    setImmediate(() => {
-      if (state.exitDrainTimer === timer) {
-        child.stdout.destroy()
-        child.stderr.destroy()
-      }
-    })
-  }, WINDOWS_EXIT_OUTPUT_DRAIN_MS)
-  state.exitDrainTimer = timer
-}
-
-function cancelWindowsExitDrain(state: WorkerChildState): void {
-  clearTimeout(state.exitDrainTimer)
-  state.exitDrainTimer = undefined
-}
 
 export type WorkerThreadChildPort = {
   on(event: 'message', listener: (request: WorkerThreadChildRequest) => void): unknown
@@ -80,7 +39,19 @@ function toErrorPayload(error: unknown): WorkerThreadChildErrorPayload {
 }
 
 export function serveWorkerThreadChildProcesses(port: WorkerThreadChildPort): void {
-  const children = new Map<number, WorkerChildState>()
+  const children = new Map<
+    number,
+    {
+      child: ChildProcessWithoutNullStreams
+      pendingOutputBytes: number
+      group?: ReturnType<typeof createPosixGroupTermination>
+      stopping: boolean
+      closed: boolean
+      groupTerminated: boolean
+      stopUnverified: boolean
+      discarding?: { stdout?: boolean; stderr?: boolean }
+    }
+  >()
 
   const spawnChild = (
     { id, spec }: Extract<WorkerThreadChildRequest, { type: 'spawn' }>,
@@ -107,7 +78,7 @@ export function serveWorkerThreadChildProcesses(port: WorkerThreadChildPort): vo
         ...(creationTimeMs !== undefined ? { creationTimeMs } : {})
       })
     }
-    const state: WorkerChildState = {
+    const state: NonNullable<ReturnType<typeof children.get>> = {
       child,
       pendingOutputBytes: 0,
       stopping: false,
@@ -130,10 +101,6 @@ export function serveWorkerThreadChildProcesses(port: WorkerThreadChildPort): vo
         return
       }
       state.pendingOutputBytes += chunk.byteLength
-      if (state.exitDrainTimer) {
-        cancelWindowsExitDrain(state)
-        armWindowsExitDrain(state)
-      }
       if (state.pendingOutputBytes >= OUTPUT_HIGH_WATER_BYTES) {
         // A discarded stream keeps draining here; pausing it could fill the pipe and stall the child.
         if (!state.discarding?.stdout) {
@@ -157,12 +124,8 @@ export function serveWorkerThreadChildProcesses(port: WorkerThreadChildPort): vo
     // The stand-in surfaces stdin failures as child errors; its caller treats both alike.
     child.stdin?.on('error', postError)
     child.on('error', postError)
-    child.on('exit', (code, signal) => {
-      port.postMessage({ type: 'exit', id, code, signal })
-      armWindowsExitDrain(state)
-    })
+    child.on('exit', (code, signal) => port.postMessage({ type: 'exit', id, code, signal }))
     child.on('close', (code, signal) => {
-      cancelWindowsExitDrain(state)
       state.closed = true
       if (state.stopping) {
         state.group?.close()
@@ -290,7 +253,6 @@ export function serveWorkerThreadChildProcesses(port: WorkerThreadChildPort): vo
         if (state.pendingOutputBytes < OUTPUT_HIGH_WATER_BYTES) {
           child.stdout?.resume()
           child.stderr?.resume()
-          armWindowsExitDrain(state)
         }
       } else if (request.type === 'discard-output') {
         if (request.stream) {
@@ -301,7 +263,6 @@ export function serveWorkerThreadChildProcesses(port: WorkerThreadChildPort): vo
           state.pendingOutputBytes = 0
           child.stdout?.resume()
           child.stderr?.resume()
-          armWindowsExitDrain(state)
         }
       } else if (request.type === 'stdin-write') {
         child.stdin?.write(request.data)

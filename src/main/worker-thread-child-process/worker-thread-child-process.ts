@@ -1,5 +1,6 @@
-import type { Worker } from 'node:worker_threads'
 import { assertWslNotLatchedAbsent } from '@orca/process-host/wsl-not-installed-latch'
+import { isBunCompiledExecutable } from '../../shared/runtime/bun-compiled-executable'
+import { getForkedChildEntryPath } from '../worker-threads/forked-child-entry-path'
 import { spawnWorkerThread } from '../worker-threads/worker-thread-spawn'
 import { LazyWorkerThreadHost } from '../worker-threads/lazy-worker-thread-host'
 import type { WorkerThreadFactory } from '../worker-threads/worker-thread-transport'
@@ -8,6 +9,7 @@ import {
   resolveWorkerThreadEntryPath
 } from '../worker-threads/worker-thread-entry-path'
 import type {
+  WindowsGitSpawnerProcess,
   WorkerThreadChildEvent,
   WorkerThreadChildRequest,
   WorkerThreadChildSpec,
@@ -54,7 +56,10 @@ export class WorkerThreadChildProcessHost {
   // Settles true on the current worker's 'ready', false if it exits first.
   private ready: { promise: Promise<boolean>; settle: (ready: boolean) => void } | null = null
 
-  constructor(factory: WorkerThreadFactory) {
+  constructor(
+    factory: WorkerThreadFactory,
+    private readonly reuseUntilExit = false
+  ) {
     this.host = new LazyWorkerThreadHost<WorkerThreadChildEvent>({
       factory,
       idleTeardownMs: IDLE_TEARDOWN_MS,
@@ -157,6 +162,7 @@ export class WorkerThreadChildProcessHost {
 
   private scheduleIdleIfEmpty(): void {
     if (
+      !this.reuseUntilExit &&
       this.children.size === 0 &&
       this.providerOwners.size === 0 &&
       this.liveProviderOwners.size === 0
@@ -259,29 +265,50 @@ export class WorkerThreadChildProcessHost {
   }
 }
 
-function defaultWorkerFactory(): Worker {
+function createSpawnerWorker(fork?: WindowsGitSpawnerProcess): ReturnType<WorkerThreadFactory> {
   const workerPath = resolveWorkerThreadEntryPath(
     currentWorkerEntryLayout(__dirname),
     WORKER_ENTRY_FILENAME
   )
   // A missing entry surfaces as the worker's own error before it answers, which retires the host (failedToStart).
-  return spawnWorkerThread(workerPath, { name: 'orca-child-process-spawner' })
+  return spawnWorkerThread(workerPath, {
+    name: 'orca-child-process-spawner',
+    workerData: fork
+  })
 }
 
 let sharedHost: WorkerThreadChildProcessHost | null = null
-const shared = (): WorkerThreadChildProcessHost =>
-  (sharedHost ??= new WorkerThreadChildProcessHost(defaultWorkerFactory))
+let windowsGitHost: WorkerThreadChildProcessHost | null = null
+export type ProcessWorkerRoute = 'git'
+
+function shared(route?: ProcessWorkerRoute): WorkerThreadChildProcessHost {
+  if (route === 'git' && process.platform === 'win32') {
+    return (windowsGitHost ??= new WorkerThreadChildProcessHost(
+      () =>
+        createSpawnerWorker({
+          entry: getForkedChildEntryPath(WORKER_ENTRY_FILENAME),
+          runAsBun: isBunCompiledExecutable()
+        }),
+      true
+    ))
+  }
+  return (sharedHost ??= new WorkerThreadChildProcessHost(createSpawnerWorker))
+}
+
 const workerDisabled = (): boolean => process.env.ORCA_CHILD_PROCESS_WORKER_DISABLED === '1'
 
-export function spawnProcessOnWorkerThread(spec: WorkerThreadChildSpec): WorkerThreadChildProcess {
+export function spawnProcessOnWorkerThread(
+  spec: WorkerThreadChildSpec,
+  route?: ProcessWorkerRoute
+): WorkerThreadChildProcess {
   // The worker has its own module state, so only main knows WSL was proven absent.
   assertWslNotLatchedAbsent(spec.program)
-  return shared().spawn(spec)
+  return shared(route).spawn(spec)
 }
 
 /** Resolves true once a spawn would reach a worker that loaded its entry; false means spawn locally. */
-export function whenSpawnWorkerReady(): Promise<boolean> {
-  return workerDisabled() ? Promise.resolve(false) : shared().whenReady()
+export function whenSpawnWorkerReady(route?: ProcessWorkerRoute): Promise<boolean> {
+  return workerDisabled() ? Promise.resolve(false) : shared(route).whenReady()
 }
 
 /** Never waits: false while the worker boots (the boot starts), so the caller spawns locally meanwhile. */
@@ -296,6 +323,6 @@ export function spawnProviderOwnerOnWorkerThread(
 }
 
 /** True when a spawn now would reach a live worker; callers that must not fail can spawn locally instead. */
-export function canSpawnOnWorkerThread(): boolean {
-  return shared().available()
+export function canSpawnOnWorkerThread(route?: ProcessWorkerRoute): boolean {
+  return shared(route).available()
 }
