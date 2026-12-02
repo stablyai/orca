@@ -26,6 +26,8 @@ import {
   assertItemsOfBot,
   itemsSeenOf,
   itemsViewerOf,
+  itemMarksOf,
+  withItemMarks,
   markItemsSeen,
   ownerActor
 } from './bots-items-owner-person'
@@ -240,26 +242,22 @@ const OPENED = defineMethod({
   }
 })
 
-// Activity's read / clear / unread per item, kept on the bot so the desktop, a paired desktop and the phone agree.
+// Activity's read / clear / unread per item, kept on the bot so the desktop, a paired desktop and the phone
+// agree; each person's own, as their seen mark is (`bots.items.owner.opened`).
 const MARK = defineMethod({
   name: 'bots.items.owner.mark',
   permission: 'workspace',
-  share: 'not-shared',
+  share: SHARE_BY_BOT,
   params: BotItemsOwnerMark,
   handler: async (params, context) => {
     ownerActor(context)
     const bot = await context.runtime.bots.update(params.botId, (current) => {
-      const marks = mergeBotItemActivityMarks(
-        current.itemActivityMarks,
-        params.marks,
-        current.itemsSeen ?? 0
-      )
+      const own = itemMarksOf(context, current)
+      const marks = mergeBotItemActivityMarks(own, params.marks, itemsSeenOf(context, current))
       // Nothing changed: no bot write, and no bot notice making every client re-read the list.
-      return sameBotItemActivityMarks(current.itemActivityMarks ?? {}, marks)
-        ? null
-        : { itemActivityMarks: marks }
+      return sameBotItemActivityMarks(own, marks) ? null : withItemMarks(context, current, marks)
     })
-    return { marks: bot.itemActivityMarks ?? {} }
+    return { marks: itemMarksOf(context, bot) }
   }
 })
 

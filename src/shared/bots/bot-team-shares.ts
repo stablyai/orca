@@ -51,11 +51,29 @@ export const BotShareSchema = lazyZodSchema(() =>
 )
 export type BotShare = z.infer<typeof BotShareSchema>
 
+/** A person's Activity read / clear / unread marks on a bot's Needs you items, by item uid. */
+export function botItemActivityMarksSchema() {
+  return z.record(
+    z.string().min(1),
+    z
+      .object({
+        seen: z.number().int().positive().optional(),
+        cleared: z.number().int().positive().optional(),
+        unread: z.number().int().positive().optional()
+      })
+      .strict()
+  )
+}
+
 /** A bot's fields for its people beyond the owner. Older hosts drop both. */
 export const BotSharePeopleFields = {
   /** Each teammate's own `itemsSeen`, by Orca account. */
   itemsSeenBy: lazyZodSchema(() =>
     z.record(z.string(), z.number().int().nonnegative()).optional().catch(undefined)
+  ),
+  /** Each teammate's own `itemActivityMarks`, by Orca account. */
+  itemActivityMarksBy: lazyZodSchema(() =>
+    z.record(z.string(), botItemActivityMarksSchema()).optional().catch(undefined)
   ),
   /** On a teammate's copy only: who is looking, the owner's name (null signed out) and the usable
    *  teammates, as its host names them for the Items filter and the People tab. Absent on the

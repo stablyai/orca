@@ -60,6 +60,10 @@ export const CLIENT_EVENT_METHODS = [
             ) {
               return
             }
+            // A teammate's own marks reach their streams alone (the tracker's decision), never the owner's.
+            if (event.type === 'activityMarksChanged' && event.accountId && !tracker) {
+              return
+            }
             deliver(event)
           },
           { consumesTerminalSideEffects: clientKind !== 'mobile', tabLists }
