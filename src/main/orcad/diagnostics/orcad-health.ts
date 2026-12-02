@@ -58,6 +58,7 @@ export type OrcadHealth = {
   profileStateAuthority?: OrcadProfileStateAuthoritySelection
   /** Absent on old builds that still require SIGTERM stopping. */
   stopRequests?: typeof ORCAD_STOP_REQUESTS_CAPABILITY
+  fencedManagedStop?: true
   /** Managed launches only; older/user-started builds omit prior idle-stop outcomes. */
   previousIdleStop?: OrcadIdleStopRecord | null
   /** Older builds omit it; null means the previous run stopped cleanly or its boot is unknown. */
@@ -150,6 +151,7 @@ export async function collectOrcadHealth(
     terminalDaemon: await collectTerminalDaemonHealth(),
     ...(profileStateAuthority ? { profileStateAuthority } : {}),
     stopRequests: ORCAD_STOP_REQUESTS_CAPABILITY,
+    fencedManagedStop: true,
     ...(previousIdleStop !== undefined ? { previousIdleStop } : {}),
     previousUnexpectedExit: orcadPreviousUnexpectedExit()
   }

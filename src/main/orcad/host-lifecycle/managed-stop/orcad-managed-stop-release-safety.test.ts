@@ -22,6 +22,16 @@ import { installOrcadShutdownSignals } from '../orcad-lifecycle'
 import { retireOrcadDaemonIfIdle } from '../../daemon/orcad-daemon-retirement'
 import type { DaemonIdleRetirementResult } from '../../../daemon/providers/adapter/daemon-pty-runtime-state'
 import type { OrcadManagedStopRequest } from '../../../../shared/remote-runtime/orcad-lifecycle/orcad-stop-request'
+import {
+  TerminalUpdateAdmission,
+  TerminalUpdateAdmissionClosedError
+} from '../../../runtime/terminal/stop/terminal-update-admission'
+import type { DaemonClient } from '../../../daemon/transport/client/daemon-client'
+import {
+  installProviderRelayRoute,
+  launchRelayedProviderProcess
+} from '../../../provider-relay/app-provider-relays'
+import { spawnRelayedCodexAppServerConnection } from '../../../codex/app-server/codex-app-server-connection'
 
 const tempDirs: string[] = []
 
@@ -66,6 +76,7 @@ function writeInstanceLock(request: OrcadManagedStopRequest): void {
 }
 
 afterEach(() => {
+  installProviderRelayRoute(null)
   vi.useRealTimers()
   while (tempDirs.length > 0) {
     const dir = tempDirs.pop()
@@ -74,6 +85,173 @@ afterEach(() => {
     }
   }
 })
+
+describe('managed stop admission', () => {
+  it('cancels late requests after admission has reopened and claims a fresh fence', async () => {
+    // Other shutdown tests exercise process-wide exit admission. Use a fresh host instance here.
+    vi.resetModules()
+    const { bindOrcadStopTerminalAdmission } = await import('./orcad-stop-terminal-admission')
+    const { installOrcadStopRequestListeners: listen } =
+      await import('./orcad-stop-request-listener')
+    vi.useFakeTimers()
+    const admission = new TerminalUpdateAdmission(async () => [])
+    bindOrcadStopTerminalAdmission(admission)
+    const root = makeTempDir('orca-managed-stop-delayed-')
+    const original = makeManagedStopRequest(root, { schemaVersion: 2 })
+    const request = { ...original, admissionDeadline: admission.close(100, original.transactionId) }
+    writeInstanceLock(request)
+    const requestPath = orcadManagedStopRequestPath(request.instance)
+    const stopped: OrcadManagedStopRequest[] = []
+    const listener = listen(
+      (stop) => {
+        if (stop) {
+          stopped.push(stop)
+        }
+      },
+      {
+        installRoot: root,
+        managedStop: {
+          version: request.version,
+          runtimeId: request.runtimeId,
+          instance: request.instance
+        },
+        pollIntervalMs: 100
+      }
+    )
+    try {
+      await vi.advanceTimersByTimeAsync(110)
+      ;(await admission.admit(undefined)).release()
+      writeFileSync(requestPath, JSON.stringify(request))
+      await vi.advanceTimersByTimeAsync(100)
+      expect(readOrcadManagedStopDecision(request)).toBe('canceled')
+      expect(stopped).toEqual([])
+
+      const transactionId = '11111111-2222-4333-8444-555555555553'
+      const replacement = {
+        ...request,
+        transactionId,
+        admissionDeadline: admission.close(500, transactionId)
+      }
+      admission.close(0, request.transactionId)
+      writeFileSync(requestPath, JSON.stringify(replacement))
+      await vi.advanceTimersByTimeAsync(100)
+      expect(stopped).toEqual([replacement])
+      expect(readOrcadManagedStopDecision(replacement)).toBe('dispatched')
+      await vi.advanceTimersByTimeAsync(500)
+      await expect(admission.admit(undefined)).rejects.toBeInstanceOf(
+        TerminalUpdateAdmissionClosedError
+      )
+    } finally {
+      listener.close()
+    }
+  })
+
+  it('refuses a Codex direct fallback paused after the daemon refused its spawn', async () => {
+    const admission = new TerminalUpdateAdmission(async () => [])
+    const atFallback = Promise.withResolvers<void>()
+    const continueFallback = Promise.withResolvers<void>()
+    let attempts = 0
+    let relayRequested = false
+    installTestRelay(
+      async (type) => {
+        relayRequested = type === 'relaySpawn'
+        return { refused: 'unavailable' }
+      },
+      async () => {
+        if (++attempts === 2) {
+          atFallback.resolve()
+          await continueFallback.promise
+        }
+        return (await admission.admit(undefined)).release
+      }
+    )
+    const launch = spawnRelayedCodexAppServerConnection({
+      chatKey: 'fenced-fallback',
+      only: 'spawn'
+    })(testLaunch())
+    await Promise.race([atFallback.promise, launch])
+    admission.close(5_000)
+    continueFallback.resolve()
+    await expect(launch).rejects.toBeInstanceOf(TerminalUpdateAdmissionClosedError)
+    expect(relayRequested).toBe(true)
+  })
+
+  it('counts the launch through first attach and cleanup after that attach fails', async () => {
+    const admission = new TerminalUpdateAdmission(async () => [])
+    const atAttach = Promise.withResolvers<void>()
+    const finishAttach = Promise.withResolvers<never>()
+    const atCleanup = Promise.withResolvers<void>()
+    const finishCleanup = Promise.withResolvers<void>()
+    installTestRelay(
+      async (type) => {
+        switch (type) {
+          case 'relaySpawn':
+            return {
+              relayId: 'first-attach',
+              pid: process.pid,
+              daemonInstance: 'test-daemon',
+              releaseUsersRecorded: true
+            }
+          case 'relayAttach':
+            atAttach.resolve()
+            return finishAttach.promise
+          case 'relayClose':
+            atCleanup.resolve()
+            return finishCleanup.promise
+          case 'relayList':
+            return { relays: [], daemonInstance: 'test-daemon' }
+        }
+        throw new Error(`Unexpected relay request ${type}`)
+      },
+      async () => (await admission.admit(undefined)).release
+    )
+    const launch = launchRelayedProviderProcess(testLaunch(), {
+      chatKey: 'pending-first-attach',
+      markers: { agent: 'test', markers: [] },
+      only: 'spawn'
+    })
+    await Promise.race([atAttach.promise, launch])
+    admission.close(5_000)
+    await expect(admission.waitForSpawnsToSettle(0)).resolves.toBe(false)
+    finishAttach.reject(new Error('first attach failed'))
+    await Promise.race([atCleanup.promise, launch])
+    await expect(admission.waitForSpawnsToSettle(0)).resolves.toBe(false)
+    finishCleanup.resolve()
+    await expect(launch).resolves.toBeNull()
+    await expect(admission.waitForSpawnsToSettle(0)).resolves.toBe(true)
+  })
+})
+
+function testLaunch() {
+  return { command: process.execPath, args: ['-e', ''], cwd: tmpdir() }
+}
+
+function installTestRelay(
+  request: (type: string) => Promise<unknown>,
+  admitSpawn: () => Promise<() => void>
+): void {
+  const client = {
+    ensureConnectedWithin: async () => {},
+    getDaemonIdentity: () => ({
+      providerRelay: true,
+      providerRelayKeep: true,
+      pid: process.pid,
+      launchNonce: 'test-daemon'
+    }),
+    onEvent: () => () => {},
+    onDisconnected: () => () => {},
+    request: async (type: string) =>
+      type === 'probeProviderCwd' ? { outcome: 'ok' } : request(type)
+  }
+  installProviderRelayRoute({
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the relay client's connected request surface is used.
+    current: async () => client as unknown as DaemonClient,
+    all: async () => [],
+    appVersion: '1.0.0',
+    idleStopMs: () => null,
+    admitSpawn
+  })
+}
 
 describe('managed-stop shutdown deadline safety (STA-20129)', () => {
   it('bounds claimed-stop preparation inside shutdown lifecycle under total caller budget and ignores late completion', async () => {

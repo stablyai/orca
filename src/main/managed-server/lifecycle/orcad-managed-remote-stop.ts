@@ -39,7 +39,7 @@ import {
 const LOCK_RECORD_MAX_BYTES = 64 * 1024
 
 export type OrcadManagedStopTarget =
-  | { state: 'ready'; context: OrcadManagedStopContext }
+  | { state: 'ready'; context: OrcadManagedStopContext; fencedManagedStop: boolean }
   | { state: 'refused'; verdict: 'unverifiable'; code: string; reason: string }
 
 function refused(code: string, reason: string): OrcadManagedStopTarget {
@@ -79,6 +79,7 @@ export async function readRemoteOrcadManagedStopTarget(
   }
   return {
     state: 'ready',
+    fencedManagedStop: health.fencedManagedStop === true,
     context: {
       version,
       runtimeId,
@@ -142,6 +143,15 @@ async function runSlotCommand(
   }
   if (!('transactionId' in parsed) || parsed.transactionId !== request.transactionId) {
     throw new Error('orcad managed stop command answered another transaction')
+  }
+  if (
+    request.schemaVersion === 2 &&
+    (!('schemaVersion' in parsed) ||
+      parsed.schemaVersion !== 2 ||
+      !('admissionDeadline' in parsed) ||
+      parsed.admissionDeadline !== request.admissionDeadline)
+  ) {
+    throw new Error('orcad managed stop command did not confirm the admission deadline')
   }
   return parsed
 }

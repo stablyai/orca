@@ -2,6 +2,7 @@ import { writeOrcadActivationRecord } from '../activation/orcad-activation-recor
 import type { OrcadActivationRecoveryResult } from '../activation/orcad-activation-recovery'
 import type { OrcadDecommissionRecoveryPlan } from './orcad-decommission-transaction'
 import { settleOrcadDecommissionStop } from './orcad-decommission-stop'
+import { cancelRemoteOrcadManagedStop } from './orcad-managed-remote-stop'
 import {
   orcadLivenessProbeCommand,
   orcadLivenessProvenExited,
@@ -30,6 +31,16 @@ export async function reconcileOrcadDecommission(
     }
   }
   if (plan.action === 'resume-stop') {
+    // Completion can publish a request. A fenced journal proves intent, while the host's decision proves claim.
+    if (plan.request.admissionDeadline !== undefined) {
+      const cancellation = await cancelRemoteOrcadManagedStop(options, plan.request)
+      if (cancellation.outcome === 'canceled') {
+        return reconcileOrcadDecommission(options, {
+          action: 'keep-serving',
+          version: plan.request.version
+        })
+      }
+    }
     const settlement = await settleOrcadDecommissionStop(options, plan.request)
     if (settlement.state === 'unsettled') {
       return {

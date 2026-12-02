@@ -22,7 +22,17 @@ export function readOrcadManagedStopDecision(
 export function claimOrcadManagedStopDecision(
   input: OrcadManagedStopRequest,
   decision: OrcadManagedStopDecisionValue
-): OrcadManagedStopDecisionValue {
+): OrcadManagedStopDecisionValue
+export function claimOrcadManagedStopDecision(
+  input: OrcadManagedStopRequest,
+  decision: OrcadManagedStopDecisionValue,
+  mayClaim: () => boolean
+): OrcadManagedStopDecisionValue | null
+export function claimOrcadManagedStopDecision(
+  input: OrcadManagedStopRequest,
+  decision: OrcadManagedStopDecisionValue,
+  mayClaim?: () => boolean
+): OrcadManagedStopDecisionValue | null {
   const request = OrcadManagedStopRequestSchema.parse(input)
   const path = orcadStopReceiptPath(request, 'decision')
   const staged = `${path}.${process.pid}.${randomUUID()}.staged`
@@ -37,6 +47,9 @@ export function claimOrcadManagedStopDecision(
     throw new Error('orcad_managed_stop_decision_permissions_unconfirmed')
   }
   try {
+    if (mayClaim && !mayClaim()) {
+      return null
+    }
     linkSync(staged, path)
     return decision
   } catch (error) {

@@ -13,6 +13,7 @@ import type { AcpStructuredLaunch } from './acp-structured-launch-resolution'
 import type { AcpStructuredSessionAdapterDeps } from '../session/acp-structured-session-adapter-deps'
 import type { AcpKeptLaunch, AcpLaunchSpec, AcpPreparedAccount } from './acp-launch-contract'
 import type { AcpStructuredConnection, ConnectAcpAgent } from '../process/acp-structured-connection'
+import type { AcpRelayedProcess } from '../process/acp-kept-session'
 
 export function prepareAcpStructuredLaunch(
   deps: Pick<AcpStructuredSessionAdapterDeps, 'resolveLaunch'>,
@@ -171,4 +172,31 @@ export async function acpLaunchConnect<
         return deps.connect(...args)
       }
   return acpReleaseWithChild(connect, launch.release)
+}
+
+/** Reserve the actual fallback across its last preparation and the child spawn handshake. */
+export async function connectAcpWithSpawnAdmission(
+  relayed: AcpRelayedProcess | null,
+  admit: (() => Promise<() => void>) | undefined,
+  releaseLaunch: (() => Promise<void>) | undefined,
+  connect: () => Promise<AcpStructuredConnection>
+): Promise<AcpStructuredConnection> {
+  const release =
+    !relayed && admit
+      ? await admit().catch(async (error: unknown) => {
+          await releaseLaunch?.().catch(() => undefined)
+          throw new AgentSessionPreSpawnError(error)
+        })
+      : undefined
+  try {
+    const connection = await connect()
+    if (release) {
+      void connection.spawned.then(release, release)
+    }
+    return connection
+  } catch (error) {
+    release?.()
+    await relayed?.managed.close().catch(() => undefined)
+    throw error
+  }
 }
