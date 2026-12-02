@@ -1,6 +1,7 @@
 // Tracks ACP tool calls handed off to background tasks (either in-turn or at turn end).
 
 import { z } from 'zod'
+import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import { BoundedMap } from '../../../shared/collections/bounded-map'
 import type { AgentJournalToolCallItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import type {
@@ -10,8 +11,8 @@ import type {
 import type { AcpBackgroundTaskUpdate, AcpDialect } from '../acp-dialects/acp-dialect'
 import type { ToolCallUpdate } from '../generated/acp-protocol.generated'
 
-const commandInputSchema = z.looseObject({ command: z.string().trim().min(1) })
-const rawExitCodeSchema = z.looseObject({ exitCode: z.number().int().safe() })
+const commandInputSchema = lazyZodSchema(() => z.looseObject({ command: z.string().trim().min(1) }))
+const rawExitCodeSchema = lazyZodSchema(() => z.looseObject({ exitCode: z.number().int().safe() }))
 const BACKGROUND_REPORT_MAX_CHARS = 500
 
 type BackgroundedCall =

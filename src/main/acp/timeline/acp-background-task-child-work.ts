@@ -49,11 +49,14 @@ export function acpBackgroundTaskChildWork(
 ): AgentChildWorkEvidence[] {
   return backgroundTaskBlocks(event).flatMap((block): AgentChildWorkEvidence[] => {
     const handle = acpBackgroundTaskHandle(block.taskId)
-    if (handle.id.length > AGENT_CHILD_WORK_ID_MAX_LENGTH || inferred(block.taskId)) {
+    if (handle.id.length > AGENT_CHILD_WORK_ID_MAX_LENGTH) {
       return []
     }
     if (isSettledBackgroundTaskState(block.state)) {
       return [{ type: 'removed', observedAt, handle }]
+    }
+    if (inferred(block.taskId)) {
+      return []
     }
     return [
       {

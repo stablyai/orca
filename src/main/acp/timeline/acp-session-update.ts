@@ -11,16 +11,13 @@ import { acpNamedTextKey } from './acp-turn-messages'
 
 /** Updates that prove the planner advanced past a still-running execute call in the same turn. */
 function advancesPastRunningExecute(update: SessionUpdate): boolean {
-  switch (update.sessionUpdate) {
-    case 'agent_message_chunk':
-    case 'agent_thought_chunk':
-      return update.content.type !== 'text' || update.content.text.length > 0
-    case 'plan':
-    case 'tool_call':
-      return true
-    default:
-      return false
+  if (
+    update.sessionUpdate === 'agent_message_chunk' ||
+    update.sessionUpdate === 'agent_thought_chunk'
+  ) {
+    return update.content.type !== 'text' || update.content.text.length > 0
   }
+  return update.sessionUpdate === 'plan' || update.sessionUpdate === 'tool_call'
 }
 
 /** Updates that open the turn they belong to. */
