@@ -19,6 +19,25 @@ export const ownerSelectorSchema = z.discriminatedUnion('kind', [
   }),
   z.object({ kind: z.literal('orphan'), issue: z.string() })
 ])
+const minutesSchema = z.number().int().min(0).optional()
+// Display-only: an unreadable value shows as the defaults instead of costing the row.
+const runSessionCloseSchema = z
+  .object({
+    idleMinutes: minutesSchema,
+    waitingMinutes: minutesSchema,
+    keepPreviousRunSession: z.boolean().optional()
+  })
+  .optional()
+  .catch(undefined)
+const runSessionSchema = z
+  .object({
+    phase: z.enum(['working', 'idle', 'waiting', 'interactive', 'closed']),
+    since: z.number(),
+    closedReason: z.enum(['idle', 'waiting', 'next_run']).optional(),
+    limitMs: z.number().nullable().optional()
+  })
+  .optional()
+  .catch(undefined)
 export const automationSchema = z.looseObject({
   id: z.string().min(1),
   name: z.string(),
@@ -41,6 +60,7 @@ export const automationSchema = z.looseObject({
   extraAgentArgs: z.string().optional(),
   setupDecision: z.enum(['inherit', 'run', 'skip']).optional(),
   missedRunGraceMinutes: z.number(),
+  runSessionClose: runSessionCloseSchema,
   runContext: z
     .object({
       kind: z.literal('workspace-run'),
@@ -106,7 +126,8 @@ export const runSchema = z.looseObject({
   event: z.object({ source: z.string() }).nullish().catch(undefined),
   triggeredBy: z.object({ source: z.string() }).nullish().catch(undefined),
   // Display-only, so a newer host kind shows by its id instead of costing the run.
-  runContext: z.object({ hostId: z.string(), repoId: z.string(), path: z.string() }).nullish()
+  runContext: z.object({ hostId: z.string(), repoId: z.string(), path: z.string() }).nullish(),
+  session: runSessionSchema
 })
 const readableRuns = salvagingArray(runSchema)
 export const runsPageSchema = z

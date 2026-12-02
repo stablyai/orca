@@ -26,6 +26,7 @@ import {
   formatAutomationDateTimeWithRelative
 } from '../automation-page-parts'
 import { AutomationRunStatusLabel } from './AutomationRunStatusDot'
+import { RunSessionStatus } from '../run-session/RunSessionStatus'
 import { AutomationRunRerunButton } from './AutomationRunRerunButton'
 import { formatAutomationCost, formatAutomationTokens } from './automation-usage-model'
 import {
@@ -156,6 +157,7 @@ export function AutomationRunDetailsPage({
               {formatAutomationRunLabel(run, t, intlLocale)}
             </AutomationsPageTitle>
             <AutomationRunStatusLabel status={run.status} pill />
+            <RunSessionStatus session={run.session} className="min-w-0" />
             <span className="flex-1" />
             {canRerun && automation ? (
               <AutomationRunRerunButton pending={isRerunPending} onRerun={onRerun} />

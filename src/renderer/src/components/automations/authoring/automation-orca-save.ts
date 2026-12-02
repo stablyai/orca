@@ -23,7 +23,7 @@ import {
   dispatchAutomationReread,
   type AutomationDispatchResult
 } from '../hosts/automation-row-action-dispatch'
-import { buildDraftPrecheck, buildDraftSchedule } from './automation-draft-model'
+import { buildDraftPrecheck, buildDraftSchedule, editedRunPolicy } from './automation-draft-model'
 import { buildAutomationRunContextForRepo } from './automation-run-context'
 import { resolveAutomationSetupDecisionForSave } from './automation-setup-decision'
 import { confirmAutomationSaveSetup } from './automation-setup-review'
@@ -214,7 +214,7 @@ export async function saveOrcaAutomation(
     ...(edited('reuseSession') || edited('workspaceMode')
       ? { reuseSession: draft.workspaceMode === 'existing' && draft.reuseSession }
       : {}),
-    ...(edited('missedRunGraceMinutes') ? { missedRunGraceMinutes } : {})
+    ...editedRunPolicy(draft, edited, missedRunGraceMinutes)
   }
   if (!currentAutomation || (scheduleEdited && currentAutomation.rrule !== rrule)) {
     updates.rrule = rrule

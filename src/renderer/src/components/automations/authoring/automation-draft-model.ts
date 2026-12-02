@@ -1,7 +1,10 @@
 import { buildAutomationRrule } from '../../../../../shared/automations/scheduling/automation-schedule-occurrences'
 import { automationLaunchInputs } from '../../../../../shared/automations/launch/automation-launch-choices'
 import { getAgentCatalog } from '@/lib/agent-catalog/agent-catalog'
-import type { AutomationPrecheck } from '../../../../../shared/automations/automation-definition'
+import type {
+  AutomationPrecheck,
+  AutomationUpdateInput
+} from '../../../../../shared/automations/automation-definition'
 import type { Worktree } from '../../../../../shared/worktree/types'
 import {
   hasExtraAgentArgs,
@@ -99,4 +102,16 @@ export function draftExtraAgentArgsNeedFreshSession(
     (draft.surface !== 'chat' &&
       (draft.agentArgs !== undefined || hasExtraAgentArgs(draft.extraAgentArgs)))
   return consumed && draft.workspaceMode === 'existing' && draft.reuseSession
+}
+
+/** The missed-run grace and run-session close the user changed. */
+export function editedRunPolicy(
+  draft: Pick<AutomationDraft, 'runSessionClose'>,
+  edited: (key: 'missedRunGraceMinutes' | 'runSessionClose') => boolean,
+  missedRunGraceMinutes: number
+): Pick<AutomationUpdateInput, 'missedRunGraceMinutes' | 'runSessionClose'> {
+  return {
+    ...(edited('missedRunGraceMinutes') ? { missedRunGraceMinutes } : {}),
+    ...(edited('runSessionClose') ? { runSessionClose: draft.runSessionClose } : {})
+  }
 }

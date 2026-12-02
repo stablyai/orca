@@ -40,6 +40,8 @@ export type AutomationRunSessionState = {
   phase: AutomationRunSessionPhase
   since: number
   closedReason?: AutomationRunSessionClosedReason
+  /** The host's limit for an idle or waiting phase, so clients show it; null means never. */
+  limitMs?: number | null
 }
 
 export type ObservedRunSession = {
@@ -144,23 +146,19 @@ export function closesPreviousRunSessions(
 export type RunSessionTimerView = {
   phase: 'idle' | 'waiting'
   elapsedMs: number
-  limitMs: number | null
+  /** null means never; undefined when the host did not say. */
+  limitMs: number | null | undefined
 }
 
-/** What a run's card shows: how long it has been idle or waiting, and its limit. */
+/** What a run's card shows: how long it has been idle or waiting, and the host's limit. */
 export function runSessionTimerView(
   state: AutomationRunSessionState | undefined,
-  policy: ResolvedRunSessionClose,
   now: number
 ): RunSessionTimerView | null {
   if (!state || (state.phase !== 'idle' && state.phase !== 'waiting')) {
     return null
   }
-  return {
-    phase: state.phase,
-    elapsedMs: Math.max(0, now - state.since),
-    limitMs: runSessionLimitMs(state.phase, policy)
-  }
+  return { phase: state.phase, elapsedMs: Math.max(0, now - state.since), limitMs: state.limitMs }
 }
 
 export type RunSessionDurationPart = { value: number; unit: 'minute' | 'hour' | 'day' }

@@ -5,6 +5,7 @@ import {
   decideRunSessionClose,
   nextRunSessionState,
   resolveRunSessionClose,
+  runSessionLimitMs,
   type AutomationRunSessionClosedReason,
   type AutomationRunSessionState,
   type ObservedRunSession,
@@ -33,7 +34,12 @@ function sameSession(
   a: AutomationRunSessionState | undefined,
   b: AutomationRunSessionState
 ): boolean {
-  return a?.phase === b.phase && a.since === b.since && a.closedReason === b.closedReason
+  return (
+    a?.phase === b.phase &&
+    a.since === b.since &&
+    a.closedReason === b.closedReason &&
+    a.limitMs === b.limitMs
+  )
 }
 
 async function closeRunSession(
@@ -60,7 +66,10 @@ export async function applyRunSessionTimers(
   const now = deps.now()
   const automation = deps.findAutomation(run.automationId)
   const policy = resolveRunSessionClose(automation?.runSessionClose, deps.closeDefaults())
-  const state = nextRunSessionState(run.session, deps.observeRunSession(run), now)
+  const next = nextRunSessionState(run.session, deps.observeRunSession(run), now)
+  const limitMs = runSessionLimitMs(next.phase, policy)
+  // Clients show the limit the host acts on; the timer's start never moves for it.
+  const state = next.phase === 'idle' || next.phase === 'waiting' ? { ...next, limitMs } : next
   const decision = decideRunSessionClose(state, policy, now, deps.viewedNow(run))
   if (decision.close) {
     return closeRunSession(deps, run, decision.reason)
