@@ -4,7 +4,8 @@ import type {
   BrowserScreencastDriverResult,
   BrowserScreencastPointer,
   BrowserScreencastReadyResult,
-  BrowserScreencastResult
+  BrowserScreencastResult,
+  BrowserScreencastViewportUpdatedResult
 } from '../../../../../shared/browser/runtime/runtime-browser-contracts'
 import { withBrowserPaneUiRuntimeRpcSource } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-feature-interaction-source'
 import { e2eConfig } from '@/app-shell/startup/e2e-config'
@@ -29,6 +30,7 @@ export type RemoteBrowserScreencastSubscribe = (
 ) => Promise<{
   unsubscribe: () => void
   sendBinary?: (bytes: Uint8Array<ArrayBufferLike>) => void
+  trySendBinary?: (bytes: Uint8Array<ArrayBufferLike>) => Promise<boolean>
 }>
 
 export type RemoteBrowserScreencastRequest = {
@@ -66,6 +68,7 @@ export type RemoteBrowserScreencastEvents = {
   onTransportError: (message: string) => void
   onPageMissing: () => void
   onFrame: (bytes: Uint8Array<ArrayBufferLike>) => void
+  onViewportUpdated?: (event: BrowserScreencastViewportUpdatedResult) => void
   /** The page's cursor and hovered link; null from hosts without `pointerEvents`. */
   onPointer: (pointer: BrowserScreencastPointer | null) => void
   /** Whether this stream reports the page's own menus, and the menus it reports. */
@@ -85,7 +88,10 @@ export async function openRemoteBrowserScreencastStream(
   events: RemoteBrowserScreencastEvents
 ): Promise<{
   unsubscribe: () => void
-  updateViewport?: (viewportSize: RemoteBrowserViewportSize, deviceScaleFactor: number) => boolean
+  updateViewport?: (
+    viewportSize: RemoteBrowserViewportSize,
+    deviceScaleFactor: number
+  ) => Promise<boolean> | null
 }> {
   recordE2eScreencastSubscribe()
   const dialogPage: RemoteBrowserDialogPage = {
@@ -160,7 +166,7 @@ export async function openRemoteBrowserScreencastStream(
       }
     }
   )
-  control.attachBinarySender(subscription.sendBinary)
+  control.attachBinarySender(subscription.sendBinary, subscription.trySendBinary)
   return {
     unsubscribe: () => {
       control.dispose()
@@ -240,6 +246,8 @@ function dispatchScreencastResponse(
     showRemoteBrowserDownloadNotice(event, dialogPage.target)
   } else if (event.type === 'print') {
     void saveRemoteBrowserPagePrint(dialogPage, event)
+  } else if (event.type === 'viewportUpdated') {
+    events.onViewportUpdated?.(event)
   } else if (event.type === 'error') {
     events.onFailed(event.message)
   }

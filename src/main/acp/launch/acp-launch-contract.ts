@@ -64,12 +64,16 @@ export type AcpLaunchAccount = {
     accountKey: string | undefined
   ): string | undefined
   /** A chat's process spawned on `key` (none: on a login no saved account names); `prepared` when
-   *  its preparation said so; `relayId` when a terminal host runs it. */
+   *  its preparation said so. */
   spawned?(
     process: { onExit(listener: () => void): void },
-    chat: { sessionId: string; key?: string; prepared?: AcpPreparedLogin; relayId?: string }
+    chat: { sessionId: string; key?: string; prepared?: AcpPreparedLogin }
   ): void
 }
+
+/** A chat whose agent the terminal host kept running when its launch resolved; `only`: the launch
+ *  couldn't resolve its program or prepare its login, so only that agent's reattach may go on. */
+export type AcpKeptLaunch = 'running' | 'only'
 
 export type AcpLaunchSpec = {
   agent: TuiAgent

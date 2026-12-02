@@ -583,7 +583,10 @@ fn handle_connection(stream: DaemonStream, state: Arc<DaemonState>) {
                         }
                     }
                     Ok(None) => {
-                        let mut adopted_count = 0usize;
+                        // (session_id, claim_keys) committed so far; on a later failure the whole
+                        // batch rolls back and the sender keeps sole ownership of every PTY.
+                        let mut adopted: Vec<(String, Vec<String>)> = Vec::new();
+                        let mut failed: Option<(String, String)> = None;
                         for (fd, meta) in staged {
                             let sid = meta.session_id.clone();
                             let inc = meta.incarnation_id.clone();
@@ -598,6 +601,7 @@ fn handle_connection(stream: DaemonStream, state: Arc<DaemonState>) {
                                     if let Ok(mut map) = state.sessions.lock() {
                                         map.insert(sid.clone(), session);
                                     }
+                                    let mut claim_keys = Vec::new();
                                     if !agent_owners.is_empty() {
                                         if let Ok(mut owners) = state.agent_session_owners.lock() {
                                             for owner in agent_owners {
@@ -609,7 +613,7 @@ fn handle_connection(stream: DaemonStream, state: Arc<DaemonState>) {
                                                     validate_agent_session_ensure(&ensure)
                                                 {
                                                     owners.insert(
-                                                        claim_key,
+                                                        claim_key.clone(),
                                                         AgentSessionOwnerRecord {
                                                             claim: owner.claim,
                                                             surface: owner.surface,
@@ -618,24 +622,44 @@ fn handle_connection(stream: DaemonStream, state: Arc<DaemonState>) {
                                                             incarnation_id: inc.clone(),
                                                         },
                                                     );
+                                                    claim_keys.push(claim_key);
                                                 }
                                             }
                                         }
                                     }
-                                    adopted_count += 1;
+                                    adopted.push((sid, claim_keys));
                                 }
                                 Err(err) => {
-                                    let _ = write_ndjson_line(
-                                        &mut writer,
-                                        &json!({ "ok": false, "sessionId": sid, "error": err }),
-                                    );
-                                    return;
+                                    failed = Some((sid, err));
+                                    break;
                                 }
                             }
                         }
+                        if let Some((sid, err)) = failed {
+                            // Release already-adopted FDs without signaling children.
+                            if let Ok(mut map) = state.sessions.lock() {
+                                for (adopted_sid, _) in &adopted {
+                                    if let Some(session) = map.remove(adopted_sid) {
+                                        session.finish_handover();
+                                    }
+                                }
+                            }
+                            if let Ok(mut owners) = state.agent_session_owners.lock() {
+                                for (_, claim_keys) in &adopted {
+                                    for key in claim_keys {
+                                        owners.remove(key);
+                                    }
+                                }
+                            }
+                            let _ = write_ndjson_line(
+                                &mut writer,
+                                &json!({ "ok": false, "sessionId": sid, "error": err }),
+                            );
+                            return;
+                        }
                         let _ = write_ndjson_line(
                             &mut writer,
-                            &json!({ "ok": true, "adopted": adopted_count }),
+                            &json!({ "ok": true, "adopted": adopted.len() }),
                         );
                         return;
                     }
@@ -1246,9 +1270,12 @@ fn dispatch_rpc(
             let Some(target_token) = payload["targetToken"].as_str() else {
                 return (Err("missing targetToken".into()), false);
             };
-            let Ok(_spawn_gate) = state.spawn_lock.lock() else {
+            // Holding the gate across export AND retirement makes the admission fence atomic:
+            // no PTY can be admitted between the session snapshot and the retirement decision.
+            let Ok(mut spawn_gate) = state.spawn_lock.lock() else {
                 return (Err("spawn lock poisoned".into()), false);
             };
+            let retire = payload["retire"].as_bool() == Some(true);
             let sessions: Vec<Arc<PtySession>> = state
                 .sessions
                 .lock()
@@ -1301,9 +1328,13 @@ fn dispatch_rpc(
                     for s in prepared_sessions {
                         s.finish_handover();
                     }
+                    let retiring = retire && state.live_session_count() == 0;
+                    if retiring {
+                        spawn_gate.retiring = true;
+                    }
                     (
-                        Ok(json!({ "exported": exported, "sessionIds": ids })),
-                        false,
+                        Ok(json!({ "exported": exported, "sessionIds": ids, "retiring": retiring })),
+                        retiring,
                     )
                 }
                 Err(err) => {

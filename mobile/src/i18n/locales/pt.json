@@ -3833,7 +3833,10 @@
       "terminalName": "Nome do terminal",
       "allowAutoClose": "Permitir fechamento automático",
       "agents": "Agentes",
-      "renameTerminalFailed": "Não foi possível renomear o terminal. {{reason}}"
+      "renameTerminalFailed": "Não foi possível renomear o terminal. {{reason}}",
+      "renameChat": "Renomear chat",
+      "chatName": "Nome do chat",
+      "renameChatFailed": "Não foi possível renomear o chat. {{reason}}"
     },
     "sourceControlLaunchAgent": {
       "noEnabledAgent": "Nenhum agente de IA ativado foi detectado neste host do espaço de trabalho.",
@@ -3886,7 +3889,8 @@
     },
     "useCloseActions": {
       "closeFailed": "Não foi possível fechar a aba. Tente novamente.",
-      "closeFailedDesktopNotReady": "Não foi possível fechar a aba. O Orca ainda está carregando no seu computador. Tente novamente em instantes."
+      "closeFailedDesktopNotReady": "Não foi possível fechar a aba. O Orca ainda está carregando no seu computador. Tente novamente em instantes.",
+      "chatNameEmpty": "O nome do chat não pode ficar vazio"
     },
     "useContentCreateActions": {
       "browserCommandFailed": "Falha no comando do navegador",
@@ -6652,11 +6656,19 @@
       "never": "Ainda não",
       "tidying": "Arrumando…",
       "now": "Arrumar agora",
-      "merged": "Linhas repetidas mescladas: {{count}}",
+      "merged_one": "{{count}} linha repetida mesclada",
+      "merged_many": "{{count}} linhas repetidas mescladas",
+      "merged_other": "{{count}} linhas repetidas mescladas",
       "replaced": "Marcou como substituído: {{fact}}",
-      "filed": "Linhas arquivadas em memory/{{topic}}.md: {{count}}",
-      "moved": "Linhas antigas movidas para o arquivo morto: {{count}}",
-      "readChats": "chats lidos: {{count}}",
+      "filed_one": "{{count}} linha arquivada em memory/{{topic}}.md",
+      "filed_many": "{{count}} linhas arquivadas em memory/{{topic}}.md",
+      "filed_other": "{{count}} linhas arquivadas em memory/{{topic}}.md",
+      "moved_one": "{{count}} linha antiga movida para o arquivo morto",
+      "moved_many": "{{count}} linhas antigas movidas para o arquivo morto",
+      "moved_other": "{{count}} linhas antigas movidas para o arquivo morto",
+      "readChats_one": "{{count}} chat lido",
+      "readChats_many": "{{count}} chats lidos",
+      "readChats_other": "{{count}} chats lidos",
       "took": "levou {{value}} min",
       "learned": "Aprendeu com os chats",
       "tidied": "Arrumado",
@@ -8495,6 +8507,7 @@
     "headerValue": "Valor",
     "removeHeader": "Remover cabeçalho",
     "headers": "Cabeçalhos",
+    "reenterHeader": "Inserir cabeçalhos novamente",
     "headerEmpty": "Vazio",
     "addHeader": "Adicionar cabeçalho",
     "addButton": "Adicionar",
@@ -8513,6 +8526,7 @@
     "fromPlugins": "De plugins",
     "inYourAgents": "Nos seus agentes",
     "needsSignIn": "Login necessário",
+    "unreadableHttp": "Não foi possível ler os dados de login salvos ou a chave salva. Entre novamente ou reinsira os cabeçalhos abaixo.",
     "signIn": "Entrar",
     "projectsOnly": "Somente {{projects}}",
     "moreFor": "Mais para {{name}}",

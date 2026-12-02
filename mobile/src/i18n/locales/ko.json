@@ -3729,7 +3729,10 @@
       "terminalName": "터미널 이름",
       "allowAutoClose": "자동 닫기 허용",
       "agents": "에이전트",
-      "renameTerminalFailed": "터미널 이름을 변경하지 못했습니다. {{reason}}"
+      "renameTerminalFailed": "터미널 이름을 변경하지 못했습니다. {{reason}}",
+      "renameChat": "채팅 이름 바꾸기",
+      "chatName": "채팅 이름",
+      "renameChatFailed": "채팅 이름을 변경하지 못했습니다. {{reason}}"
     },
     "sourceControlLaunchAgent": {
       "noEnabledAgent": "이 워크스페이스 호스트에서는 활성화된 AI 에이전트가 감지되지 않았습니다.",
@@ -3782,7 +3785,8 @@
     },
     "useCloseActions": {
       "closeFailed": "탭을 닫지 못했습니다. 다시 시도하세요.",
-      "closeFailedDesktopNotReady": "탭을 닫지 못했습니다. 컴퓨터에서 Orca를 아직 불러오는 중입니다. 잠시 후 다시 시도하세요."
+      "closeFailedDesktopNotReady": "탭을 닫지 못했습니다. 컴퓨터에서 Orca를 아직 불러오는 중입니다. 잠시 후 다시 시도하세요.",
+      "chatNameEmpty": "채팅 이름은 비워 둘 수 없습니다"
     },
     "useContentCreateActions": {
       "browserCommandFailed": "브라우저 명령 실행에 실패했습니다.",
@@ -7366,11 +7370,11 @@
       "never": "아직 없음",
       "tidying": "정리 중…",
       "now": "지금 정리",
-      "merged": "반복된 {{count}}줄 병합",
+      "merged_other": "반복된 {{count}}줄 병합",
       "replaced": "대체됨으로 표시: {{fact}}",
-      "filed": "{{count}}줄을 memory/{{topic}}.md에 정리",
-      "moved": "오래된 {{count}}줄을 보관 파일로 이동",
-      "readChats": "채팅 {{count}}개 읽음",
+      "filed_other": "{{count}}줄을 memory/{{topic}}.md에 정리",
+      "moved_other": "오래된 {{count}}줄을 보관 파일로 이동",
+      "readChats_other": "채팅 {{count}}개 읽음",
       "took": "{{value}}분 소요",
       "learned": "채팅에서 배운 것",
       "tidied": "정리한 내용",
@@ -8745,6 +8749,7 @@
     "headerValue": "값",
     "removeHeader": "헤더 제거",
     "headers": "헤더",
+    "reenterHeader": "헤더 다시 입력",
     "headerEmpty": "비어 있음",
     "addHeader": "헤더 추가",
     "addButton": "추가",
@@ -8763,6 +8768,7 @@
     "fromPlugins": "플러그인 제공",
     "inYourAgents": "내 에이전트에 있는 서버",
     "needsSignIn": "로그인 필요",
+    "unreadableHttp": "저장된 로그인 정보나 키를 열 수 없습니다. 다시 로그인하거나 아래에 헤더를 다시 입력하세요.",
     "signIn": "로그인",
     "projectsOnly": "{{projects}}에서만",
     "moreFor": "{{name}} 작업 더 보기",

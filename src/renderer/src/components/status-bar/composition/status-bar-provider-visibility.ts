@@ -15,8 +15,6 @@ export type UsageProviderSettings = Pick<
   opencodeGoApiKeyConfigured: boolean
   grokAuthConfigured: boolean
   cursorAuthConfigured: boolean
-  // Opt-in Antigravity usage enabled with agy detected locally.
-  antigravityUsageConfigured?: boolean
 }
 
 type UsageProviderSnapshots = {
@@ -69,8 +67,7 @@ export function hasUsageProviderSettings(
     settings?.minimaxApiKeyConfigured === true ||
     settings?.grokAuthConfigured === true ||
     settings?.cursorAuthConfigured === true ||
-    settings?.zcodePlanApiKeyConfigured === true ||
-    settings?.antigravityUsageConfigured === true
+    settings?.zcodePlanApiKeyConfigured === true
   )
 }
 
@@ -104,9 +101,6 @@ export function hasUsageProviderSettingsForProvider(
   }
   if (providerId === 'zcode') {
     return settings.zcodePlanApiKeyConfigured === true
-  }
-  if (providerId === 'antigravity') {
-    return settings.antigravityUsageConfigured === true
   }
   return false
 }
@@ -195,36 +189,4 @@ export function isAnyUsageProviderFetching(providers: UsageProviderSnapshots): b
     providers.muse,
     providers.copilot
   ].some((provider) => provider?.status === 'fetching')
-}
-
-export type AntigravityStatusBarToggleState = {
-  remoteOwned: boolean
-  antigravityUsageEnabled: boolean
-  itemVisible: boolean
-}
-
-export type AntigravityStatusBarToggleAction = 'toggle-item' | 'request-enable' | 'disable-and-hide'
-
-// Remote hosts enforce their own opt-in; local workspaces require this device's opt-in too.
-export function isAntigravityStatusBarToggleChecked({
-  remoteOwned,
-  antigravityUsageEnabled,
-  itemVisible
-}: AntigravityStatusBarToggleState): boolean {
-  return (remoteOwned || antigravityUsageEnabled) && itemVisible
-}
-
-// Remote visibility toggles never mutate local polling; hiding locally also stops local polling.
-export function getAntigravityStatusBarToggleAction({
-  remoteOwned,
-  antigravityUsageEnabled,
-  itemVisible
-}: AntigravityStatusBarToggleState): AntigravityStatusBarToggleAction {
-  if (remoteOwned) {
-    return 'toggle-item'
-  }
-  if (!antigravityUsageEnabled) {
-    return 'request-enable'
-  }
-  return itemVisible ? 'disable-and-hide' : 'toggle-item'
 }
