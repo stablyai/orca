@@ -26,7 +26,7 @@ export type StructuredChatNamingDeps = {
     firstPrompt: string,
     shouldExecute?: () => boolean
   ) => Promise<StructuredChatNameGeneration>
-  onNamed: (workspaceId: string, sessionId: string) => void
+  onNamed: (workspaceId: string, sessionId: string, nameWritten?: boolean) => void
   logger: StructuredAgentSessionLogger
   wait?: (ms: number) => Promise<void>
 }

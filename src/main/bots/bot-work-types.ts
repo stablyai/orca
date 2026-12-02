@@ -10,6 +10,7 @@ export type BotWorkWorker = {
   dispatchId: string
   taskId: string
   title: string
+  chatSessionId?: string
   agent: string | null
   state: OrchestrationSessionWorkerState
   /** Its Dispatch is open but its agent waits, on its coordinator or an answer. */

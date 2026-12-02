@@ -67,6 +67,7 @@ export async function readWorkers(
       dispatchId: latest.id,
       taskId: latest.task_id,
       title: read?.title ?? latest.task_id,
+      ...(read?.chatSessionId ? { chatSessionId: read.chatSessionId } : {}),
       agent: read?.agent ?? null,
       state: read?.state ?? 'unverifiable',
       idle: read ? read.state === 'working' && !sessionWorkerIsWorking(read) : false,

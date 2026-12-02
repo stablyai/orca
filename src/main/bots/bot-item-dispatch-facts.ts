@@ -1,6 +1,11 @@
 // What orchestration's own records say about workers started for items: the item a Dispatch was
 // started for (`worker-start --item`), the chat that started it, and a Dispatch's lineage.
 import type { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
+import {
+  formatOrcaSessionAddress,
+  isOrcaSessionId
+} from '../../shared/agent-session/identity/orca-session-address'
+import { canonicalOrcaSessionId } from '../runtime/orchestration/addressing/session-lineage/canonical-orca-session-id'
 import type { Bot } from '../../shared/bot-types'
 import { botOfHomeWorkspace } from '../../shared/bots/bot-homes'
 import type { BotItemLinkInput } from './bot-items-input'
@@ -17,6 +22,20 @@ const ORIGIN_PREFIX = 'bot-item:'
 export function dispatchItemUid(db: OrchestrationDb, dispatchId: string): string | null {
   const ref = db.getDispatchContextById(dispatchId)?.origin_ref ?? null
   return ref?.startsWith(ORIGIN_PREFIX) ? ref.slice(ORIGIN_PREFIX.length) : null
+}
+
+/** Both indexes also cover chats used as workers without a separate worker terminal. */
+export function workerDispatchesForChat(db: OrchestrationDb, sessionId: string): string[] {
+  if (!isOrcaSessionId(sessionId)) {
+    return []
+  }
+  const root = canonicalOrcaSessionId(sessionId)
+  return db.db
+    .prepare(
+      `SELECT id FROM dispatch_contexts WHERE assignee_orca_session_id = ? OR assignee_handle = ?`
+    )
+    .all(root, formatOrcaSessionAddress(root))
+    .flatMap((row) => (typeof row.id === 'string' ? [row.id] : []))
 }
 
 /** A Dispatch and the ones it follows up, newest first. */

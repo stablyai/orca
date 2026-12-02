@@ -2,6 +2,7 @@
 // orchestration, workspaces from the runtime's worktrees.
 import { existsSync } from 'node:fs'
 import type { AgentJournalMessageItem } from '../../shared/agent-session/journal/agent-session-journal-types'
+import type { Tab } from '../../shared/workspace-layout/tab-groups/tab-types'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
@@ -48,6 +49,7 @@ export type BotWorkRuntime = Pick<
   | 'getAgentStatusSnapshotFn'
 > & {
   showManagedTerminalWorkspace: BotWorkWorkspaceShow
+  savedChatTabs?: (workspaceId: string) => readonly Tab[] | undefined
   linkStore: () =>
     | (ExternalConversationLinkStore & {
         getRepos: () => readonly Repo[]

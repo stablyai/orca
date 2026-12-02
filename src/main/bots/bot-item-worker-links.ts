@@ -5,7 +5,11 @@
 // continues; a linked worker's change makes its item re-read. A change no item links reads one
 // Dispatch row and calls no bots DB worker.
 import type { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
-import { dispatchItemUid, lineageAncestors } from './bot-item-dispatch-facts'
+import {
+  dispatchItemUid,
+  lineageAncestors,
+  workerDispatchesForChat
+} from './bot-item-dispatch-facts'
 import type { BotItemLinkView } from '../../shared/bots/bot-items'
 import { noteBotItemWrite } from './bot-item-chat-notes'
 import type { BotItemsRemote } from './bot-items-ops'
@@ -42,6 +46,21 @@ export class BotItemWorkerLinks {
     }
   }
 
+  chatTitleChanged(sessionId: string): void {
+    void this.refreshTitles(sessionId).catch(this.deps.warn)
+  }
+
+  private async refreshTitles(sessionId: string): Promise<void> {
+    const store = this.deps.store()
+    if (!store) {
+      return
+    }
+    const db = this.deps.db()
+    const dispatches = workerDispatchesForChat(db, sessionId)
+    const uids = await this.linkedItems(store, dispatches, (id) => lineageAncestors(db, id))
+    await this.deps.changed(store.remote, uids)
+  }
+
   private async flush(): Promise<void> {
     this.queued = false
     const ids = [...this.changedDispatches]
@@ -67,13 +86,25 @@ export class BotItemWorkerLinks {
         touched.push(uid)
       }
     }
+    const linked = await this.linkedItems(store, ids, lineageOf)
+    await this.deps.changed(store.remote, [...touched, ...linked])
+  }
+
+  private async linkedItems(
+    store: TrackedBotItems,
+    ids: readonly string[],
+    lineageOf: (id: string) => string[]
+  ): Promise<string[]> {
+    if (ids.length === 0) {
+      return []
+    }
     const linkedRefs = await store.linkedDispatches()
     const refs =
       linkedRefs.size === 0
         ? []
         : [...new Set(ids.flatMap(lineageOf))].filter((ref) => linkedRefs.has(ref))
     const linked = refs.length > 0 ? await store.remote.linksTo('dispatch', refs) : []
-    await this.deps.changed(store.remote, [...touched, ...linked.map((link) => link.itemUid)])
+    return linked.map((link) => link.itemUid)
   }
 
   private async link(
