@@ -33,15 +33,16 @@ export async function fenceLocalInstall(
 ) {
   const root = remoteDirname(slot, host)
   const gateFile = localInstallGateFile(host, slot)
+  const unavailable =
+    "printf '%s\\n' 'Local server update staging requires flock, ln -T and mv -T on the install filesystem.' >&2; exit 1"
   await execCommand(
     conn,
     [
-      `umask 077; command -v flock >/dev/null && mkdir -p -- ${quotePosixShell(root)} || exit 1;`,
-      `[ ! -f ${gateFile} ] || exit 0;`,
-      `probe=$(mktemp -- ${quotePosixShell(join(root, '.local-install-fence.XXXXXX'))}) || exit 1;`,
-      'trap \'rm -f -- "$probe"\' EXIT;',
-      'command exec 8>>"$probe" && flock -x 8 || exit 1;',
-      `ln -T -- "$probe" ${gateFile} 2>/dev/null || [ -f ${gateFile} ]`
+      `umask 077; command -v flock >/dev/null && mkdir -p -- ${quotePosixShell(root)} || { ${unavailable}; };`,
+      `probe=$(mktemp -- ${quotePosixShell(join(root, '.local-install-fence.XXXXXX'))}) || { ${unavailable}; };`,
+      'trap \'rm -f -- "$probe" "$probe.moved"\' EXIT;',
+      `command exec 8>>"$probe" && flock -x 8 && mv -fT -- "$probe" "$probe.moved" && ln -T -- "$probe.moved" "$probe" || { ${unavailable}; };`,
+      `[ -f ${gateFile} ] || ln -T -- "$probe" ${gateFile} 2>/dev/null || [ -f ${gateFile} ] || { ${unavailable}; }`
     ].join(' '),
     {
       signal

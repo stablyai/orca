@@ -143,13 +143,13 @@ describe.skipIf(process.platform === 'win32')('local Orca staging', () => {
     }
   )
 
-  it.skipIf(process.platform !== 'linux')(
-    'leaves regular POSIX installs available if the store cannot lock the publication gate',
-    async () => {
-      const { root, slot } = await stagedSources()
+  it.skipIf(process.platform !== 'linux').each(['flock', 'ln', 'mv'])(
+    'refuses local staging when %s fails and leaves regular POSIX installs available',
+    async (program) => {
+      const { root, slot, options } = await stagedSources()
       const bin = join(root, 'bin')
       await mkdir(bin)
-      await writeFile(join(bin, 'flock'), '#!/bin/sh\nexit 69\n', { mode: 0o755 })
+      await writeFile(join(bin, program), '#!/bin/sh\nexit 69\n', { mode: 0o755 })
       const base = createLocalOrcadHostTransport()
       const conn = {
         ...base,
@@ -159,7 +159,10 @@ describe.skipIf(process.platform === 'win32')('local Orca staging', () => {
       }
       const lock = join(slot, RELAY_INSTALL_LOCK_NAME)
       const owner = { fileName: '.orca-fence-owner', token: 'ssh-contender' }
-      await expect(fenceLocalInstall(conn, host, slot, owner)).rejects.toThrow()
+      await expect(installOrcadBundle({ ...options, conn }, version, slot)).rejects.toThrow(
+        'Local server update staging requires flock, ln -T and mv -T'
+      )
+      await expect(lstat(slot)).rejects.toMatchObject({ code: 'ENOENT' })
       await mkdir(slot)
       expect((await execCommand(conn, tryCreateInstallLockCommand(host, lock, owner))).trim()).toBe(
         'OK'
