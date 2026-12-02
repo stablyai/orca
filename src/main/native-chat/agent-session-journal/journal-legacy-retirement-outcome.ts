@@ -12,6 +12,7 @@ import { JournalLegacyRetentionError } from './journal-legacy-retention-error'
 export type LegacyJournalRetirementEvent = z.infer<typeof legacyJournalRetirementSchema>
 
 export type LegacyJournalRetirementOffer = {
+  signature: string
   event: LegacyJournalRetirementEvent
   commit: () => Promise<boolean>
 }
@@ -21,6 +22,7 @@ type Host = {
   /** Whether a report would be taken now; a cheap check before resending one that wasn't. */
   accepting?: () => boolean
   offer?: (report: LegacyJournalRetirementOffer) => () => void
+  refreshOffer?: () => void
 }
 let host: Host | undefined
 
@@ -230,7 +232,11 @@ export class LegacyJournalRetirementReporter {
       if (host?.offer) {
         // An unversioned run cannot safely record a cross-launch claim.
         if (this.version) {
-          this.withdrawOffer = host.offer({ event, commit: () => this.commitClaim(signature) })
+          this.withdrawOffer = host.offer({
+            signature,
+            event,
+            commit: () => this.commitAccepted(signature)
+          })
         }
       } else {
         await this.deliver(event, signature)
@@ -240,6 +246,7 @@ export class LegacyJournalRetirementReporter {
 
   /** A report the usage client refused (no consent yet, say) goes once it would take it. */
   async resendUnsent(): Promise<void> {
+    host?.refreshOffer?.()
     if (this.unsent && host?.accepting?.() === true) {
       await this.deliver(this.unsent.event, this.unsent.signature)
     }
@@ -252,15 +259,11 @@ export class LegacyJournalRetirementReporter {
       return
     }
     this.unsent = null
-    this.last = signature
-    // A failed note only means the next launch sends it again; it never fails the cleanup.
-    await this.writer
-      .maintain({ kind: 'legacy-retirement-reported', value: signature })
-      .catch(() => {})
+    await this.commitAccepted(signature)
   }
 
-  private async commitClaim(signature: string): Promise<boolean> {
-    // Reserve before writing so a concurrent maintenance retry sees this outcome as claimed.
+  private async commitAccepted(signature: string): Promise<boolean> {
+    // The desktop already captured it. Keep that true in memory while retrying a failed write.
     this.last = signature
     try {
       return (

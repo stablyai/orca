@@ -61,25 +61,30 @@ export async function subscribeRuntimeEnvironment(
   throwIfSignalAborted(signal)
   const retirement =
     method === 'runtime.clientEvents.subscribe'
-      ? observeRemoteLegacyJournalRetirement(async (runtimeId) => {
+      ? observeRemoteLegacyJournalRetirement(async (runtimeId, params) => {
           const response = await executeSupportRoutedCall({
             userDataPath,
             environment,
             method: CLAIM_LEGACY_JOURNAL_RETIREMENT,
-            params: {},
+            params,
             timeoutMs: DEFAULT_REMOTE_RUNTIME_TIMEOUT_MS,
             expectedRuntimeId: runtimeId,
             expectedPairingRevision: environment.pairingRevision,
             idlePassive: true,
             recordUsage: false,
             signal,
-            prepareGuard: async () => () => {
-              if (!isCurrent() || !isTelemetryEnabled()) {
-                throw new Error('Telemetry consent unavailable')
-              }
-            }
+            prepareGuard: params.result
+              ? undefined
+              : async () => () => {
+                  if (!isCurrent() || !isTelemetryEnabled()) {
+                    throw new Error('Telemetry consent unavailable')
+                  }
+                }
           })
-          return response.ok ? response.result : null
+          if (!response.ok) {
+            throw new Error(response.error.code)
+          }
+          return response.result
         }, isCurrent)
       : undefined
   let completeTimed = (): void => {}

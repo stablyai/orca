@@ -26,13 +26,13 @@ import {
 } from '../../../../../shared/remote-runtime/protocol/legacy-journal-retirement-relay'
 import type { RpcContext } from '../../core'
 
-function canRelayLegacyJournalRetirement(ctx: RpcContext): boolean {
-  return (
-    ctx.clientKind === 'runtime' &&
+function legacyJournalRetirementDevice(ctx: RpcContext): string | undefined {
+  return ctx.clientKind === 'runtime' &&
     ctx.caller?.kind === 'paired-device' &&
     !ctx.caller.agent &&
-    ctx.clientCapabilities?.includes(LEGACY_JOURNAL_RETIREMENT_CLIENT_CAPABILITY) === true
-  )
+    ctx.clientCapabilities?.includes(LEGACY_JOURNAL_RETIREMENT_CLIENT_CAPABILITY)
+    ? ctx.caller.deviceId
+    : undefined
 }
 
 let clientEventSubscriptionSeq = 0
@@ -132,7 +132,7 @@ export const CLIENT_EVENT_METHODS = [
             nativeChatCiResultLines: settings.nativeChatCiResultLines
           }
         })
-        if (canRelayLegacyJournalRetirement(ctx)) {
+        if (legacyJournalRetirementDevice(ctx)) {
           unsubscribeRetirement = getLegacyJournalRetirementRelay()?.subscribe(() =>
             emit({ type: LEGACY_JOURNAL_RETIREMENT_AVAILABLE })
           )
@@ -144,10 +144,19 @@ export const CLIENT_EVENT_METHODS = [
     name: 'runtime.clientEvents.claimLegacyJournalRetirement',
     permission: 'workspace',
     params: ClaimLegacyJournalRetirementParams,
-    handler: async (_params, ctx) =>
-      canRelayLegacyJournalRetirement(ctx)
-        ? ((await getLegacyJournalRetirementRelay()?.claim()) ?? null)
-        : null
+    handler: async ({ consumer, result }, ctx) => {
+      const device = legacyJournalRetirementDevice(ctx)
+      const relay = getLegacyJournalRetirementRelay()
+      if (!device || !relay) {
+        return null
+      }
+      const owner = `${device}:${consumer}`
+      if (result) {
+        await relay.settle(owner, result)
+        return null
+      }
+      return relay.claim(owner)
+    }
   }),
   defineMethod({
     name: 'runtime.clientEvents.unsubscribe',

@@ -16,7 +16,10 @@ import {
   shutdownTelemetry
 } from '../../telemetry/client'
 import { LegacyJournalRetirementReporter } from './journal-legacy-retirement-outcome'
-import { installLegacyJournalRetirementRelay } from './journal-legacy-retirement-relay'
+import {
+  getLegacyJournalRetirementRelay,
+  installLegacyJournalRetirementRelay
+} from './journal-legacy-retirement-relay'
 
 const capture = vi.hoisted(() => {
   vi.stubGlobal('ORCA_BUILD_IDENTITY', 'stable')
@@ -79,6 +82,7 @@ it('relays a headless outcome through paired client events only with consent, on
   const stops: (() => void)[] = []
   let claims = 0
   let available = 0
+  let rejectBeforeSend = true
   function pairDesktop(deviceId: string) {
     const context = {
       clientKind: 'runtime' as const,
@@ -87,14 +91,21 @@ it('relays a headless outcome through paired client events only with consent, on
       clientCapabilities: [LEGACY_JOURNAL_RETIREMENT_CLIENT_CAPABILITY]
     }
     const observer = observeRemoteLegacyJournalRetirement(
-      async () => {
-        claims++
+      async (_runtimeId, params) => {
+        if (!params.result) {
+          claims++
+          if (rejectBeforeSend) {
+            rejectBeforeSend = false
+            settings.telemetry.optedIn = false
+            throw new Error('Consent withdrawn during request preparation')
+          }
+        }
         const response = await dispatcher.dispatch(
           {
             id: 'claim',
             authToken: '',
             method: CLAIM_LEGACY_JOURNAL_RETIREMENT,
-            params: {}
+            params
           },
           context
         )
@@ -151,13 +162,20 @@ it('relays a headless outcome through paired client events only with consent, on
     expect(saved).toBeNull()
 
     await persistBannerAcknowledgeWithoutEmitting()
-    await vi.waitFor(() => expect(retirementEvents()).toHaveLength(1))
+    expect(claims).toBe(1)
+    expect(retirementEvents()).toEqual([])
+    expect(saved).toBeNull()
+
+    await persistBannerAcknowledgeWithoutEmitting()
+    await vi.waitFor(() => {
+      expect(retirementEvents()).toHaveLength(1)
+      expect(writer.maintain).toHaveBeenCalledTimes(1)
+    })
     expect(retirementEvents()[0]?.properties).toMatchObject({
       outcome: 'absent',
       deletes: false,
       chats_bucket: 'unknown'
     })
-    expect(writer.maintain).toHaveBeenCalledTimes(1)
 
     stopRelay()
     stopRelay = installLegacyJournalRetirementRelay()
@@ -178,5 +196,46 @@ it('relays a headless outcome through paired client events only with consent, on
     await shutdownTelemetry()
     vi.unstubAllEnvs()
     vi.unstubAllGlobals()
+  }
+})
+
+it('retains a lost reply for the claiming desktop and retries a failed write after acceptance', async () => {
+  const stop = installLegacyJournalRetirementRelay()
+  const relay = getLegacyJournalRetirementRelay()!
+  let saved: string | undefined
+  const writer = {
+    maintain: vi
+      .fn(async ({ value }: { value: string }) => {
+        saved = value
+        return true
+      })
+      .mockRejectedValueOnce(new Error('temporary storage failure'))
+  }
+  const reporter = new LegacyJournalRetirementReporter(writer, '1.2.3', () => false)
+  try {
+    await reporter.report({ outcome: 'absent' })
+    const lostReply = relay.claim('desktop-one')!
+    expect(lostReply.event.outcome).toBe('absent')
+    expect(writer.maintain).not.toHaveBeenCalled()
+    expect(relay.claim('desktop-two')).toBeNull()
+    expect(relay.claim('desktop-one')).toEqual(lostReply)
+
+    relay.settle('desktop-two', { receipt: lostReply.receipt, accepted: true })
+    expect(writer.maintain).not.toHaveBeenCalled()
+    relay.settle('desktop-one', { receipt: lostReply.receipt, accepted: false })
+    const reoffered = relay.claim('desktop-two')!
+    expect(reoffered.event.outcome).toBe('absent')
+    expect(reoffered.receipt).not.toBe(lostReply.receipt)
+    await relay.settle('desktop-two', { receipt: reoffered.receipt, accepted: true })
+    expect(writer.maintain).toHaveBeenCalledTimes(1)
+    expect(saved).toBeUndefined()
+    expect(relay.claim('desktop-one')).toBeNull()
+
+    await reporter.resendUnsent()
+    await vi.waitFor(() => expect(saved).toContain('1.2.3'))
+    expect(relay.claim('desktop-two')).toBeNull()
+    expect(writer.maintain).toHaveBeenCalledTimes(2)
+  } finally {
+    stop()
   }
 })
