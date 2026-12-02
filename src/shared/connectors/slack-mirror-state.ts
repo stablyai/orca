@@ -1,28 +1,14 @@
-// A bot's Slack thread chat posting the owner's Orca messages back to the thread: who it starts on
-// for, what each message's post came to, and what the chat shows of it, on desktop and phone alike.
-import type { ConnectorAsker } from './connector-cloud-contract'
+// A bot's Slack thread chat posting the owner's Orca messages back to the thread: what each
+// message's post came to, and what the chat shows of it, on desktop and phone alike.
 import type { ConnectorMessageAsker } from '../connector-message-asker'
 import type {
   ExternalConversationLink,
-  ExternalConversationOpener,
   SlackMirrorBlocked,
   SlackMirrorPost
 } from './external-conversation-link'
 
 /** The posts a link keeps, newest first by when they were made; older ones lose their badge. */
 export const SLACK_MIRROR_KEPT_POSTS = 100
-
-const MAX_OPENER_NAME = 80
-
-/** Who began a conversation, from the delivery that started it. */
-export function conversationOpener(asker: ConnectorAsker): ExternalConversationOpener {
-  const name = asker.name?.slice(0, MAX_OPENER_NAME)
-  return {
-    role: asker.app ? 'member' : asker.role,
-    ...(name ? { name } : {}),
-    ...(asker.place.kind === 'direct_message' ? { dm: true as const } : {})
-  }
-}
 
 /** A Slack thread or DM's own chat, which can post back. The bot's Chat (`bot-chat`), which answers
  *  whichever DM wrote last, never does: what the owner types there is theirs. */
@@ -32,16 +18,6 @@ export function slackMirrorAvailable(
   return (
     link.source === 'slack' && link.bot?.kind === 'bot' && slackPlaceOf(link.externalId) !== null
   )
-}
-
-/** A new chat posts back when the bot's setting allows, for a thread anyone who can ask began and
- *  for the owner's own DM; DMs others begin start off. A Slack Connect thread turns off at its
- *  first post (`mirrorExternal`). */
-export function slackMirrorDefault(
-  opener: ExternalConversationOpener,
-  botSetting: boolean | undefined
-): boolean {
-  return botSetting !== false && (opener.dm !== true || opener.role === 'owner')
 }
 
 type SlackMirrorGate = Pick<

@@ -11,8 +11,10 @@ import type {
 } from '../../shared/connectors/connector-slack-mirror-contract'
 import {
   conversationOpener,
+  slackMirrorDefault
+} from '../../shared/connectors/slack-mirror-default'
+import {
   slackMirrorAvailable,
-  slackMirrorDefault,
   slackMirrorMayPost,
   slackMirrorPosts
 } from '../../shared/connectors/slack-mirror-state'
@@ -89,11 +91,22 @@ export class SlackMirror extends SlackMirrorLinks {
       return linked
     }
     const { link, workspace } = linked
-    if (link.opener || !link.bot || !slackMirrorAvailable(link)) {
+    if (
+      link.opener ||
+      link.mirror !== undefined ||
+      link.mirrorChosen ||
+      !link.bot ||
+      !slackMirrorAvailable(link)
+    ) {
       return linked
     }
-    const opener = conversationOpener(asker)
-    const mirror = slackMirrorDefault(opener, this.deps.botSetting(link.bot.botId))
+    const opener = conversationOpener(asker, link.externalId)
+    const mirror = slackMirrorDefault(
+      opener,
+      asker,
+      link.externalId,
+      this.deps.botSetting(link.bot.botId)
+    )
     const next = { ...link, opener, mirror }
     return this.write(linked, next) ? { workspace, link: next } : linked
   }
@@ -148,6 +161,15 @@ export class SlackMirror extends SlackMirrorLinks {
       release: (event) => {
         const linked = this.linkOfSession(sessionId)
         const waiting = linked ? postsWaiting(linked.link, posts) : []
+        // Every post was withheld (Slack Connect): the thread never heard the turn, nor its reply.
+        if (
+          linked &&
+          waiting.length === 0 &&
+          !slackMirrorMayPost(linked.link) &&
+          !posts.some((itemId) => linked.link.mirrorPosts?.[itemId]?.state === 'posted')
+        ) {
+          return
+        }
         if (waiting.length === 0 && this.deps.emitTurnEnd(event)) {
           return
         }
@@ -272,7 +294,12 @@ export class SlackMirror extends SlackMirrorLinks {
     } else if (current && slackMirrorMayPost(current.link)) {
       this.failed(current, itemId, 'status_unknown')
     } else if (current) {
-      this.settled(current, itemId, null)
+      const posts = this.turnPosts.get(sessionId)
+      posts?.delete(itemId)
+      if (posts?.size === 0) {
+        this.turnPosts.delete(sessionId)
+      }
+      this.withheld(current, itemId)
     }
   }
 
