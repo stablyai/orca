@@ -189,18 +189,30 @@ export function OptionPager(props: {
   )
 }
 
-type LeavingLevel = { level: string; node: ReactNode; push: boolean; height: number }
+type LeavingLevel = {
+  /** Its layer's key: a level reopened while it leaves gets a fresh one, so it starts anew. */
+  key: string
+  node: ReactNode
+  push: boolean
+  height: number
+  /** Turns back the slide still running between the same two levels, from where it is. */
+  reverse: boolean
+}
 
 /** Swaps the level it shows with the pager's push: a deeper `level` slides in over the one it leaves, a
  *  shallower one comes back from under the one sliding away, and one at the same depth replaces it going
- *  forward. Both stay mounted while they move, so
- *  neither loses its state or reads again. */
+ *  forward. Both stay mounted while they move, so neither loses its state or reads again. */
 export function PushLevels(props: { level: string; depth: number; children: ReactNode }) {
   const styles = useThemedStyles(stylesSheet)
   const reducedMotion = useReduceMotion()
   const shown = useRouteShown()
   const [width, setWidth] = useState(0)
-  const [current, setCurrent] = useState({ level: props.level, depth: props.depth })
+  const [current, setCurrent] = useState({
+    level: props.level,
+    depth: props.depth,
+    key: `${props.level}#0`,
+    opens: 0
+  })
   const [leaving, setLeaving] = useState<LeavingLevel | null>(null)
   // What the shown level last drew, and how tall, for drawing it on its way out.
   const drawn = useRef({ node: props.children, height: 0 })
@@ -208,30 +220,47 @@ export function PushLevels(props: { level: string; depth: number; children: Reac
     drawn.current.node = props.children
   })
   if (props.level !== current.level) {
-    setCurrent({ level: props.level, depth: props.depth })
+    const reverse = leaving !== null && leaving.key.startsWith(`${props.level}#`)
+    // Only the level it covers comes back as it was; one that was closed opens afresh.
+    const back = reverse && leaving?.push === true
+    const opens = current.opens + 1
+    setCurrent({
+      level: props.level,
+      depth: props.depth,
+      key: back && leaving ? leaving.key : `${props.level}#${opens}`,
+      opens
+    })
     setLeaving({
-      level: current.level,
+      key: current.key,
       // react-doctor-disable-next-line react-doctor/no-ref-current-in-render
       node: drawn.current.node,
       // Back always returns to a shallower level, so a move at the same depth goes forward.
       push: props.depth >= current.depth,
       // react-doctor-disable-next-line react-doctor/no-ref-current-in-render
-      height: drawn.current.height
+      height: drawn.current.height,
+      reverse
     })
   }
   // As the pager's slide: 0 has the top level covering, 1 parks it one width to the right.
   const slide = useSharedValue(0)
+  const finish = useCallback(
+    (key: string) => setLeaving((now) => (now?.key === key ? null : now)),
+    []
+  )
   useLayoutEffect(() => {
     if (!leaving) {
       return
     }
-    slide.value = leaving.push ? 1 : 0
+    if (!leaving.reverse) {
+      slide.value = leaving.push ? 1 : 0
+    }
+    const key = leaving.key
     slide.value = withTiming(leaving.push ? 0 : 1, pageTiming(reducedMotion), (finished) => {
       if (finished) {
-        runOnJS(setLeaving)(null)
+        runOnJS(finish)(key)
       }
     })
-  }, [leaving, reducedMotion, slide])
+  }, [leaving, reducedMotion, slide, finish])
   const topStyle = useAnimatedStyle(
     () =>
       reducedMotion
@@ -248,9 +277,9 @@ export function PushLevels(props: { level: string; depth: number; children: Reac
     () => ({ opacity: (1 - slide.value) * PUSH_UNDER_DIM * under }),
     [slide, under]
   )
-  const layer = (level: string, node: ReactNode, top: boolean, moving: boolean) => (
+  const layer = (key: string, node: ReactNode, top: boolean, moving: boolean) => (
     <Animated.View
-      key={level}
+      key={key}
       style={[
         // Each covers the whole column while they move: the shorter one would show the other below it.
         moving ? styles.leaving : leaving && { minHeight: leaving.height },
@@ -268,7 +297,7 @@ export function PushLevels(props: { level: string; depth: number; children: Reac
       {leaving && !top && <Animated.View pointerEvents="none" style={[styles.dim, dimStyle]} />}
     </Animated.View>
   )
-  const arriving = layer(current.level, props.children, leaving?.push ?? false, false)
+  const arriving = layer(current.key, props.children, leaving?.push ?? false, false)
   return (
     <View
       style={[styles.levels, leaving && { minHeight: leaving.height }]}
@@ -278,8 +307,8 @@ export function PushLevels(props: { level: string; depth: number; children: Reac
       {!leaving
         ? [arriving]
         : leaving.push
-          ? [layer(leaving.level, leaving.node, false, true), arriving]
-          : [arriving, layer(leaving.level, leaving.node, true, true)]}
+          ? [layer(leaving.key, leaving.node, false, true), arriving]
+          : [arriving, layer(leaving.key, leaving.node, true, true)]}
     </View>
   )
 }

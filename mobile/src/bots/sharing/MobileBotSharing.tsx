@@ -173,15 +173,16 @@ export function useMobileBotSharingSettings(
         )
     }
   }
-  // Each step slides in over the one it opened from.
+  // Each step slides in over the one it opened from; Stop sharing is a confirm and swaps in place.
+  const levels = steps.filter((entry) => entry.kind !== 'stop')
   return {
     rows: [],
     page: (
       <PushLevels
-        level={steps
+        level={levels
           .map((entry) => (entry.kind === 'link' ? `link:${entry.share.id}` : entry.kind))
           .join('/')}
-        depth={steps.length}
+        depth={levels.length}
       >
         {stepPage()}
       </PushLevels>
