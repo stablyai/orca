@@ -1,4 +1,5 @@
 import type { AgentSessionForkNaming } from './conversation-naming/agent-session-fork-name'
+import type { AgentSessionContextUsage } from './conversation-context/agent-session-context-usage'
 import type { AgentSessionFrameFields } from './view/live-read/agent-session-frame-fields'
 import type { AgentSessionUsageLimitContinue } from './lifecycle/stopping/agent-session-usage-limit-continue-wire'
 import type { AgentSessionCurrentWorkFields } from './requests/agent-session-current-work-wire'
@@ -26,6 +27,11 @@ import type {
 } from './journal/agent-session-journal-types'
 import type { AgentTurnOutcome } from '../agent-status/lifecycle/agent-turn-outcome'
 import type { AgentSessionRecord } from './lifecycle/agent-session-record'
+import type {
+  AgentSessionPendingProviderSwitchSummary,
+  AgentSessionSwitchProviderResult
+} from './lifecycle/provider-switch/agent-session-provider-switch'
+export type { AgentSessionPendingProviderSwitchSummary, AgentSessionSwitchProviderResult }
 import type { AgentProviderSessionMetadata } from './lifecycle/agent-session-resume'
 import type { NativeChatSubagentEntry } from '../native-chat/native-chat-types'
 import type { AgentSessionStatusPermissionFields } from './options/permissions/agent-session-status-permission-fields'
@@ -52,6 +58,8 @@ export const AGENT_SESSION_ID_MAX_LENGTH = 512
 
 /** Use 40 rows to match mobile's rendered page without visible fill-in. */
 export const AGENT_SESSION_HISTORY_DEFAULT_LIMIT = 40
+/** Initial desktop chat open window; older history pages in on scroll. */
+export const AGENT_SESSION_INITIAL_HISTORY_LIMIT = 75
 export const AGENT_SESSION_HISTORY_MAX_LIMIT = 200
 
 export const AGENT_SESSION_HISTORY_DIRECTIONS = ['tail', 'before', 'after'] as const
@@ -171,6 +179,8 @@ export type AgentSessionSubscribeEvent =
       activity?: AgentSessionTurnActivity | null
       /** Sent only to subscribers that asked for suggestions; null clears, absent keeps. */
       promptSuggestion?: AgentSessionPromptSuggestion | null
+      /** Additive ephemeral mid-turn context reading; null clears, absent keeps. */
+      contextUsage?: AgentSessionContextUsage | null
       /** Rides every batch that carries rows, removals or submissions, so absent there means an
        *  older host; absent on one that carries none, which changes no turn. */
       latestTurn?: AgentSessionLatestTurn | null
@@ -208,6 +218,8 @@ export type AgentSessionStatusSummary = {
   sessionId: string
   workspaceId: string
   agent: AgentSessionRecord['provider']
+  /** Target harness staged while the active turn finishes; absent when none is pending. */
+  pendingProviderSwitch?: AgentSessionPendingProviderSwitchSummary
   /** Null until the journal holds a persisted user or assistant message. */
   status: StructuredAgentSessionProjectedStatus | null
   /** Present only while this host has the provider child executing the session. */
@@ -433,5 +445,5 @@ export type AgentSessionCommandsResult = {
 }
 
 export type AgentSessionContinuationContext =
-  | { status: 'current'; capturedText?: string; transcriptPath?: string }
+  | { status: 'current'; capturedText?: string; transcriptPath?: string; truncated?: boolean }
   | { status: 'superseded' }

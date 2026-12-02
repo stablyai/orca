@@ -3296,8 +3296,7 @@
       "workflow": "后台工作流程"
     },
     "browserTabActionSheet": {
-      "hardReload": "硬刷新",
-      "title": "浏览器"
+      "hardReload": "硬刷新"
     },
     "bulkCloseSheetActions": {
       "closeOtherTabs": "关闭其他标签页"
@@ -3525,8 +3524,7 @@
       "sourceControl": "源代码管理",
       "itemsNeedYou": "事项，{{count}} 个需要你",
       "quickCommands": "快捷命令",
-      "items": "事项",
-      "textSize": "文字大小"
+      "items": "事项"
     },
     "headerMoreActionsSheet": {
       "agentHistory": "智能体历史记录",
@@ -3692,8 +3690,6 @@
       "discard": "放弃",
       "discardChanges": "放弃更改",
       "discardMessage": "是否用桌面上的最新文件替换手机草稿？",
-      "file": "文件",
-      "markdown": "Markdown",
       "markdownNote": "Markdown 笔记",
       "newTab": "新标签页",
       "notesCopied": "注释已复制",
@@ -3714,7 +3710,10 @@
       "terminalName": "终端名称",
       "allowAutoClose": "允许自动关闭",
       "agents": "智能体",
-      "renameTerminalFailed": "无法重命名终端。{{reason}}"
+      "renameTerminalFailed": "无法重命名终端。{{reason}}",
+      "renameChat": "重命名聊天",
+      "chatName": "聊天名称",
+      "renameChatFailed": "无法重命名聊天。{{reason}}"
     },
     "sourceControlLaunchAgent": {
       "noEnabledAgent": "此工作区主机上未检测到已启用的 AI 智能体",
@@ -3767,7 +3766,8 @@
     },
     "useCloseActions": {
       "closeFailed": "无法关闭标签页。请重试",
-      "closeFailedDesktopNotReady": "无法关闭标签页。电脑上的 Orca 仍在加载，请稍后重试"
+      "closeFailedDesktopNotReady": "无法关闭标签页。电脑上的 Orca 仍在加载，请稍后重试",
+      "chatNameEmpty": "聊天名称不能为空"
     },
     "useContentCreateActions": {
       "browserCommandFailed": "浏览器命令执行失败",
@@ -3823,7 +3823,6 @@
     },
     "useMarkdownActions": {
       "copyFailed": "无法复制",
-      "copyPathFailed": "无法复制路径",
       "markdownTitle": "Markdown",
       "pathCopied": "路径已复制",
       "saveFailed": "保存失败",
@@ -4108,11 +4107,6 @@
       "closeTab": "关闭标签页"
     },
     "tabRows": {
-      "browser": "浏览器",
-      "markdown": "Markdown 笔记",
-      "file": "文件",
-      "chat": "聊天",
-      "terminal": "终端",
       "asks": "提问",
       "allowTool": "允许 {{tool}}？"
     },
@@ -4123,14 +4117,6 @@
       "hint": "显示所有标签页",
       "needYou_one": "{{count}} 个需要你",
       "needYou_other": "{{count}} 个需要你"
-    },
-    "textSizeSheet": {
-      "chatTitle": "聊天文字",
-      "size": "大小",
-      "moreChat": "更多文字设置",
-      "terminalTitle": "终端文字",
-      "pointsAndColumns": "{{points}} · {{count}} 列",
-      "moreTerminal": "更多终端设置"
     },
     "browserProfile": {
       "title": "配置文件",
@@ -5857,7 +5843,8 @@
       "precheckDidNotExit": "预检未在 {{seconds}} 秒内退出。",
       "newWorkspaceDidNotStart": "新工作区及其代理未在 {{seconds}} 秒内启动。",
       "chatDidNotTakeRun": "代理的聊天未在 {{seconds}} 秒内接收此运行。",
-      "terminalDidNotStart": "代理的终端未在 {{seconds}} 秒内启动。"
+      "terminalDidNotStart": "代理的终端未在 {{seconds}} 秒内启动。",
+      "runCancelled": "在 Orca 确认其完成之前已取消。"
     },
     "botTarget": {
       "fieldLabel": "Bot 或项目",
@@ -6094,6 +6081,7 @@
           "kimiCredentialsUnreadable": "无法读取 Kimi 凭据",
           "kimiUsageRequestFailed": "Kimi 用量请求失败",
           "grokUsageRequestFailed": "Grok 用量请求失败",
+          "grokBuild2UsageUnsupported": "使用 Grok Build 2.0 登录时暂时无法查看 Grok 用量",
           "rpcTimeout": "RPC 超时",
           "rpcFailed": "RPC 失败",
           "signInWithChatgpt": "请使用 ChatGPT 登录",
@@ -6850,11 +6838,11 @@
       "never": "尚未整理",
       "tidying": "正在整理…",
       "now": "立即整理",
-      "merged": "合并了 {{count}} 行重复内容",
+      "merged_other": "合并了 {{count}} 行重复内容",
       "replaced": "标记为已替换：{{fact}}",
-      "filed": "将 {{count}} 行归入 memory/{{topic}}.md",
-      "moved": "已将 {{count}} 行旧内容移至归档",
-      "readChats": "读取了 {{count}} 个聊天",
+      "filed_other": "已将 {{count}} 行归入 memory/{{topic}}.md",
+      "moved_other": "已将 {{count}} 行旧内容移至归档",
+      "readChats_other": "读取了 {{count}} 个聊天",
       "took": "用时 {{value}} 分钟",
       "learned": "从聊天中学到的",
       "tidied": "已整理",
@@ -7039,7 +7027,8 @@
         "showMore": "展开",
         "placeOf": "第 {{index}} 项，共 {{total}} 项",
         "previous": "上一个事项",
-        "next": "下一个事项"
+        "next": "下一个事项",
+        "numberLabel": "事项 {{number}}"
       },
       "readFailedShort": "无法加载事项",
       "lastRead": "显示的是上次读取的事项",
@@ -8734,6 +8723,7 @@
     "headerValue": "值",
     "removeHeader": "移除请求头",
     "headers": "请求头",
+    "reenterHeader": "重新输入请求头",
     "headerEmpty": "空",
     "addHeader": "添加请求头",
     "addButton": "添加",
@@ -8752,6 +8742,7 @@
     "fromPlugins": "来自插件",
     "inYourAgents": "来自你的智能体",
     "needsSignIn": "需要登录",
+    "unreadableHttp": "无法读取已保存的登录信息或密钥。请重新登录，或在下方重新输入请求头。",
     "signIn": "登录",
     "projectsOnly": "仅限 {{projects}}",
     "moreFor": "{{name}} 的更多操作",

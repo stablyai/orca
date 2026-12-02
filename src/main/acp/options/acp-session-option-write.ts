@@ -64,6 +64,7 @@ export async function applyAcpSessionOption(
     spec: { agent: string }
     connection: Pick<AcpStructuredConnection, 'setConfigOption' | 'setModel'>
     options: AcpStructuredOptions
+    syncResumeCursor?: () => void
   },
   input: { key: string; value: string },
   bound: AcpOptionWriteBound
@@ -81,6 +82,9 @@ export async function applyAcpSessionOption(
       key: input.key,
       value: input.value
     })
+  }
+  if (input.key === 'model' || input.key === 'effort') {
+    session.syncResumeCursor?.()
   }
   return session.options.reported()
 }
