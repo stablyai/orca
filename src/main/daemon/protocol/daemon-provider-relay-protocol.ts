@@ -31,13 +31,7 @@ export const PROVIDER_RELAY_CAPABILITIES_BY_PROTOCOL: Readonly<
   63: ['providerRelay'],
   64: ['providerRelay', 'providerRelayKeep', 'providerRelayAcks'],
   65: ['providerRelay', 'providerRelayKeep', 'providerRelayAcks', 'toolRelayFront'],
-  68: [
-    'providerRelay',
-    'providerRelayKeep',
-    'providerRelayAcks',
-    'toolRelayFront',
-    'providerRelayFlowControl'
-  ]
+  68: ['providerRelay', 'providerRelayKeep', 'providerRelayAcks', 'toolRelayFront']
 }
 
 /** What a relaying daemon of this protocol advertises: its newest row at or below it. */
