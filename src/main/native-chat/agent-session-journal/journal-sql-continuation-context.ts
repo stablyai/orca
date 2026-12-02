@@ -17,8 +17,7 @@ import { hasJournalStoredOutput, journalItemOutputPreview } from './journal-stor
 import {
   hasAcceptedOrdinarySubmissionAfter,
   hasJournalConversationHistorySinceClear,
-  hydrateContinuationRows,
-  readIndexedConversationFallbackRows
+  hydrateContinuationRows
 } from './journal-sql-history-existence'
 import {
   readAllContinuationSubmissions,
@@ -29,6 +28,7 @@ import {
   EXPORT_PAYLOAD,
   ITEM_CLIPPED_SQL
 } from './journal-sql-continuation-payload'
+import { readHandoffContinuation } from './journal-sql-continuation-fallback'
 import { EXPORT_STORED_BLOB, continuedPayload } from './journal-stored-output-continuation'
 import { readStoredOutputExcerpts } from './journal-stored-output-excerpt'
 
@@ -98,8 +98,6 @@ export function readJournalDomainContinuation(
  * An explicit export, one reader snapshot answered in one reply, so the reply limit bounds the
  * transcript items; a large tool output or patch counts only as its excerpt.
  */
-const DEFAULT_FILTERED_SCAN_LIMIT = 256
-
 function readJournalDomainContinuationContext(
   db: Database.Database,
   target: { sessionId: string; epoch: string },
@@ -146,12 +144,18 @@ function readJournalDomainContinuationContext(
       )
     }
   }
+  if (boundary?.excludeStatus) {
+    const handoff = readHandoffContinuation(db, target, clear, boundary)
+    return {
+      cursor,
+      ...handoff,
+      submissions: readSelectedItemSubmissions(db, target, clear, boundary, handoff.items)
+    }
+  }
   const budget =
     boundary?.maxReplyBytes !== undefined ? { remainingBytes: boundary.maxReplyBytes } : undefined
   const scanBudget =
-    boundary?.excludeStatus || boundary?.maxScanRows !== undefined
-      ? { remainingRows: boundary.maxScanRows ?? DEFAULT_FILTERED_SCAN_LIMIT }
-      : undefined
+    boundary?.maxScanRows !== undefined ? { remainingRows: boundary.maxScanRows } : undefined
   let truncated = false
   for (let after: SqliteBindings = []; ;) {
     const page = readJournalDomainContinuationItemsPage(
@@ -173,25 +177,6 @@ function readJournalDomainContinuationContext(
       break
     }
     after = page.next
-  }
-  // If >256 excluded status/reasoning rows filled the tail, fetch newest prompts + prose via O(log N) indexes.
-  if (boundary?.excludeStatus && items.length === 0 && truncated) {
-    const fallbackRows = readIndexedConversationFallbackRows(
-      db,
-      target,
-      clear,
-      boundary.beforeFence,
-      agentJournalSubmissionKey(boundary.excludeSubmission)
-    )
-    const fallback = hydrateContinuationRows(
-      db,
-      [target.sessionId, target.epoch],
-      fallbackRows,
-      budget,
-      0
-    )
-    continued.push(...fallback.continued)
-    items.push(...fallback.items)
   }
   if (budget) {
     items.reverse()
@@ -238,7 +223,6 @@ function readJournalDomainContinuationItemsPage(
   let last: SqliteRow | undefined
   let count = 0
   const result = hydrateContinuationRows(db, prefix, rows, budget, prior, {
-    excludeStatus: boundary?.excludeStatus,
     scanBudget,
     onRow: (row) => {
       last = { sequence: row.sequence, sequence_index: row.sequence_index, ordinal: row.ordinal }
