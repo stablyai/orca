@@ -28991,11 +28991,9 @@
       "sortName": "Nombre",
       "sortManualDescription": "Arrastra los bots para ordenarlos. Los bots nuevos van arriba.",
       "sortSmartDescription": "Primero los bots que te necesitan, luego los de actividad más reciente.",
-      "filters": "Filtros",
       "hidePaused": "Ocultar bots en pausa",
       "hideSleepingWorkers": "Ocultar trabajadores inactivos",
       "hideSleepingWorkersAria": "Ocultar los espacios de trabajo de trabajadores de un bot que no tienen nada en ejecución",
-      "allHidden": "Todos los bots están en pausa y ocultos.",
       "activeFilters_many": "Opciones de bots ({{count}} filtros activos)"
     },
     "new": {
