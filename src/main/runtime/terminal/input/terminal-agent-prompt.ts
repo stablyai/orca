@@ -129,11 +129,9 @@ export abstract class OrcaRuntimeWithWriteTerminalAgentPrompt extends OrcaRuntim
         }),
         admissionSignal
       )
-      if (activeWrite.filePath) {
-        stagedFilePath = activeWrite.filePath
-        assertWritable(admissionSignal)
-        assertPermissionSafe()
-      }
+      stagedFilePath = activeWrite.filePath
+      assertWritable(admissionSignal)
+      assertPermissionSafe()
       // Claude can lose the start of a large bracketed paste split across writes; send the whole frame together.
       renderGate?.arm()
       const initialWrite = submitWithPaste

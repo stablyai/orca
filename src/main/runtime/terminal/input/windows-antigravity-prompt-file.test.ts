@@ -262,9 +262,11 @@ describe('windows antigravity prompt file offload', () => {
     await writeFile(staleFile, 'old', 'utf8')
     await writeFile(freshFile, 'new', 'utf8')
     await writeFile(unrelatedFile, 'keep', 'utf8')
-    const now = Date.now()
+    const now = 1_750_000_000_000
     const oldTime = new Date(now - WINDOWS_ANTIGRAVITY_PROMPT_STALE_MS - 60_000)
+    const freshTime = new Date(now - 60_000)
     await utimes(staleFile, oldTime, oldTime)
+    await utimes(freshFile, freshTime, freshTime)
     await utimes(unrelatedFile, oldTime, oldTime)
 
     await sweepStaleWindowsAntigravityPromptFiles({ directory: dir, now })
@@ -332,10 +334,11 @@ describe('windows antigravity prompt file offload', () => {
           composerReady: true
         })
       ).rejects.toThrow('terminal_not_writable')
-      // Give the fire-and-forget discard unlink a tick to settle.
-      await new Promise((resolve) => setTimeout(resolve, 25))
-      const afterFiles = await readdir(promptDir).catch(() => [])
-      expect(afterFiles.filter((file) => !beforeFiles.has(file))).toEqual([])
+      await expect
+        .poll(async () =>
+          (await readdir(promptDir).catch(() => [])).filter((file) => !beforeFiles.has(file))
+        )
+        .toEqual([])
     } finally {
       await failedWinRuntime.onPtyExit('pty-win-fail', 0)
     }
