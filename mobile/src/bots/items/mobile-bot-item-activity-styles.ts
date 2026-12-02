@@ -10,7 +10,7 @@ export const styles = themedStyleSheet((colors) => ({
     paddingVertical: spacing.sm,
     paddingHorizontal: LIST_ROW_PADDING
   },
-  // The glyph sits on the rows' text edge; its words start 8 after it (14 = the activity's icon size).
+  // The glyph sits on the rows' text edge; its words start 8 after it.
   eventIcon: { width: 14, height: 20, alignItems: 'center', justifyContent: 'center' },
   eventBody: { flex: 1, minWidth: 0 },
   line: { fontSize: typography.bodySize, lineHeight: 20, color: colors.textMuted },

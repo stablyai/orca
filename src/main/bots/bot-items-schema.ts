@@ -148,7 +148,8 @@ export const BOT_ITEMS_MIGRATIONS: readonly SqliteMigration[] = [
   `
   },
   // Whose item it is: the teammates' Orca accounts (a JSON array) when a chat for them made it;
-  // NULL is the owner's, which every earlier item reads as.
+  // NULL is the owner's, which every earlier item reads as. An older build's rows leave it NULL, so it
+  // keeps this file writable.
   {
     raisesWriteFloor: false,
     sql: `

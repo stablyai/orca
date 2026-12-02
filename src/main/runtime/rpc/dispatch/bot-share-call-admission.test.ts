@@ -765,6 +765,7 @@ describe('the share guard', () => {
       [
         'agentSession.cancel',
         'agentSession.currentRequests',
+        'agentSession.earlierOperations',
         'agentSession.history',
         'agentSession.item',
         'agentSession.liveTextShown',
@@ -783,6 +784,7 @@ describe('the share guard', () => {
         'agentSession.setOption',
         'agentSession.subscribe',
         'agentSession.subscribeStatus',
+        'agentSession.switchProvider',
         'agentSession.unsubscribe',
         'agentSessionAttachment.read',
         'agentSessionAttachment.readTextChunk',

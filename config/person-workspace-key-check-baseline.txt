@@ -15,7 +15,8 @@
 2 src/renderer/src/components/tab-group/TabGroupSplitLayout.tsx # view chrome: the viewing row above the tab strips
 2 src/renderer/src/components/tab-group/TabGroupSplitNodeTree.tsx # view chrome: strip corners under the viewing row
 1 src/renderer/src/components/terminal/provider-snapshots/terminal-provider-snapshot-pty-inventory.ts # own-workspaces filter: this window holds none of their terminals
-2 src/renderer/src/lib/agent-session/identity/pane-agent-conversations.ts # own-workspaces filter: this window names and titles none of their panes
+1 src/renderer/src/lib/agent-session/history/session-names/terminal-session-name-sync.ts # main's addressed tab-map changes: a viewed teammate's tabs are theirs, so their names are not settled here
+2 src/renderer/src/lib/agent-session/identity/pane-agent-conversations.ts # main's split of the pane index (#54488): its walks skip a viewed teammate's tabs, as ownWorkspaceEntries did
 1 src/renderer/src/lib/agent-session/open/structured-session-restore.ts # device-scoped reveal: a teammate's device requests caller-scoped navigation
 1 src/renderer/src/lib/workspace/ownership/fixed-workspace-operation-route.ts # ownership: the one place a view's workspace resolves to its view environment
 2 src/renderer/src/lib/workspace/ownership/own-workspace-entries.ts # own-workspaces filter: the walk helper every whole-map walk goes through

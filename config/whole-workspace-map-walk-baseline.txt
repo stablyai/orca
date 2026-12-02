@@ -44,7 +44,7 @@
 1 src/renderer/src/hooks/ipc-events/browser/browser-automation-bootstrap-lease.ts
 1 src/renderer/src/hooks/ipc-events/browser/browser-request-ipc-bridge.ts
 2 src/renderer/src/hooks/ipc-events/browser/browser-request-workspace-owner.ts
-3 src/renderer/src/hooks/ipc-events/browser/browser-tab-close-request.ts
+3 src/renderer/src/hooks/ipc-events/browser/browser-tab-close-request.ts # moved from browser-request-ipc-bridge.ts by the main merge
 1 src/renderer/src/hooks/ipc-events/browser/browser-tab-split-placement.ts
 2 src/renderer/src/hooks/ipc-events/terminal/terminal-ui-routing-ipc-bridge.ts
 1 src/renderer/src/lib/agent-session/accounts/claude/claude-pane-inventory.ts
@@ -74,7 +74,7 @@
 2 src/renderer/src/runtime/hosted-terminals/actions/web-runtime-terminal-rename.ts
 1 src/renderer/src/runtime/sync-runtime-graph/graph-state.ts
 1 src/renderer/src/runtime/sync-runtime-graph/mobile-session-dirty-workspaces.ts
-2 src/renderer/src/runtime/sync-runtime-graph/parked-terminal-tab-candidates.ts
+1 src/renderer/src/runtime/sync-runtime-graph/parked-terminal-tab-candidates.ts # walks layouts by tab id; a tab counts only through the own-workspace tab index
 1 src/renderer/src/runtime/sync-runtime-graph/sync-projections.ts
 1 src/renderer/src/runtime/web-session-tabs-sync/identity/mirror-row-ownership.ts
 1 src/renderer/src/startup/active-workspace-ssh-targets.ts
@@ -131,7 +131,7 @@
 2 src/renderer/src/store/terminals/parking/terminal-parking-input-owner.ts
 1 src/renderer/src/store/terminals/retirement/legacy-relay-bridged-tab-close.ts
 2 src/renderer/src/store/terminals/retirement/terminal-notice-removal.ts
-1 src/renderer/src/store/terminals/retirement/terminal-pty-ownership-index.ts
+1 src/renderer/src/store/terminals/retirement/terminal-pty-ownership-index.ts # walks one tab's own leaf map, read by tab id, not every workspace
 2 src/renderer/src/store/terminals/retirement/terminal-tab-close.ts
 4 src/renderer/src/store/terminals/retirement/terminal-tab-retirement.ts
 1 src/renderer/src/store/terminals/tabs/creation/terminal-tab-creation.ts

@@ -79,7 +79,7 @@ export class RuntimeRpcDeviceDispatch extends RuntimeRpcMobileDevices {
         authenticatedSocket && device.scope === 'mobile'
           ? (next) => {
               authenticatedSocket.clientCapabilities =
-                effectiveStagedReplyCapabilities(next, isRelayedPhone(device)) ?? next
+                effectiveStagedReplyCapabilities(next, device.parentDeviceId !== undefined) ?? next
             }
           : undefined,
       deviceSelf:
@@ -165,10 +165,8 @@ export class RuntimeRpcDeviceDispatch extends RuntimeRpcMobileDevices {
 
     const abortRegistration = ws ? this.registerWebSocketDispatchAbort(ws) : null
 
-    const caps = effectiveStagedReplyCapabilities(
-      authenticatedSocket?.clientCapabilities,
-      isRelayedPhone(device)
-    )
+    const relayed = device.scope === 'mobile' && device.parentDeviceId !== undefined
+    const caps = effectiveStagedReplyCapabilities(authenticatedSocket?.clientCapabilities, relayed)
 
     // Older pairings lack scope metadata; stamp authenticated scope on status.get.
     const boundedReply = limitRuntimeRpcReplySize(
@@ -325,8 +323,4 @@ export class RuntimeRpcDeviceDispatch extends RuntimeRpcMobileDevices {
     }
     return response.result
   }
-}
-
-function isRelayedPhone(device: Pick<DeviceEntry, 'scope' | 'parentDeviceId'>): boolean {
-  return device.scope === 'mobile' && device.parentDeviceId !== undefined
 }

@@ -125,10 +125,10 @@ async function botAutomationService(
       sent.push(text)
       return send
     },
+    homeOf: () => 'owner',
     sendToBotChat: async () => send,
     sendToSession: async () => send,
-    release: async () => {},
-    homeOf: () => 'owner'
+    release: async () => {}
   }
   const results = {
     watch: async () => ({

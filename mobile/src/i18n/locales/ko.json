@@ -1413,11 +1413,6 @@
     "authFailedBannerActions": {
       "repair": "다시 페어링"
     },
-    "desktopLinkPairing": {
-      "message": "이 휴대전화는 다른 Orca 앱용 링크로 페어링되어 채팅이 숨겨져 있습니다. 컴퓨터의 설정 → 모바일에 있는 코드로 다시 페어링하거나, 서버에서 orca pair --mobile을 실행하세요.",
-      "repair": "다시 페어링",
-      "title": "이 휴대전화에서는 채팅이 숨겨져 있습니다"
-    },
     "codexResetCredit": {
       "alreadyAppliedTitle": "이미 재설정됨",
       "available_one": "재설정 {{count}}회 사용 가능",
@@ -1746,8 +1741,6 @@
       "runArchiveTitle": "{{repoName}}의 아카이브 스크립트를 실행하시겠습니까?",
       "archiveScriptChangedTitle": "{{repoName}}의 아카이브 스크립트가 변경됨",
       "archiveDescription": "워크스페이스가 삭제되기 전에 이 저장소의 orca.yaml이 실행됩니다. 이 저장소를 신뢰하는 경우에만 실행하세요.",
-      "archiveSharedFolderDescription": "이 프로젝트의 모든 워크스페이스는 폴더 {{folder}}를 공유합니다. 이 프로젝트의 orca.yaml 아카이브 스크립트는 워크스페이스가 삭제되기 전에 그 폴더에서 실행됩니다. 이 프로젝트를 신뢰하는 경우에만 실행하세요.",
-      "archiveSharedFolderUnnamedDescription": "이 프로젝트의 모든 워크스페이스는 하나의 폴더를 공유합니다. 이 프로젝트의 orca.yaml 아카이브 스크립트는 워크스페이스가 삭제되기 전에 그 폴더에서 실행됩니다. 이 프로젝트를 신뢰하는 경우에만 실행하세요.",
       "archiveScriptLabel": "아카이브 스크립트",
       "newArchiveScriptLabel": "새 아카이브 스크립트",
       "runOnce": "한 번만 실행",
@@ -1755,7 +1748,9 @@
       "alwaysTrustScope": "항상 신뢰를 선택하면 앞으로 {{repoName}}의 orca.yaml이 바뀌어도 묻지 않고 실행합니다.",
       "branchDiffersTitle": "이 워크스페이스의 브랜치에 다른 설정 명령이 있습니다",
       "branchDiffersDescription": "워크스페이스는 만들어졌지만 설정이 실행되지 않았습니다. 브랜치의 orca.yaml이 승인한 내용과 다릅니다. 이 저장소를 신뢰하는 경우에만 이 워크스페이스에서 실행하세요.",
-      "branchSetupLabel": "브랜치의 설정 스크립트"
+      "branchSetupLabel": "브랜치의 설정 스크립트",
+      "archiveSharedFolderDescription": "이 프로젝트의 모든 워크스페이스는 폴더 {{folder}}를 공유합니다. 이 프로젝트의 orca.yaml 아카이브 스크립트는 워크스페이스가 삭제되기 전에 그 폴더에서 실행됩니다. 이 프로젝트를 신뢰하는 경우에만 실행하세요.",
+      "archiveSharedFolderUnnamedDescription": "이 프로젝트의 모든 워크스페이스는 하나의 폴더를 공유합니다. 이 프로젝트의 orca.yaml 아카이브 스크립트는 워크스페이스가 삭제되기 전에 그 폴더에서 실행됩니다. 이 프로젝트를 신뢰하는 경우에만 실행하세요."
     },
     "smartWorkspaceAdvancedFields": {
       "branchName": "브랜치 이름",
@@ -2003,6 +1998,11 @@
     },
     "diffReviewScreen": {
       "backToDiff": "차이점으로 돌아가기"
+    },
+    "desktopLinkPairing": {
+      "message": "이 휴대전화는 다른 Orca 앱용 링크로 페어링되어 채팅이 숨겨져 있습니다. 컴퓨터의 설정 → 모바일에 있는 코드로 다시 페어링하거나, 서버에서 orca pair --mobile을 실행하세요.",
+      "repair": "다시 페어링",
+      "title": "이 휴대전화에서는 채팅이 숨겨져 있습니다"
     }
   },
   "connection": {

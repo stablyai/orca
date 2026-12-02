@@ -67,10 +67,10 @@ function makeRig(extraTabs: number, retired = false) {
   const ensureHost = vi.fn(async () => host)
   const runtimeFields = {
     bots: { list: () => [bot], setHome: vi.fn() },
-    chatTabPersonOf: () => 'owner',
     getOrchestrationDb: () => mail,
     lookAround: { botOfLook: () => null, botOfTidyUp: () => null },
     publishStructuredAgentSessionTab: publishTab,
+    chatTabPersonOf: () => 'owner',
     ensureStructuredAgentSessionHost: ensureHost
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: runtime stub for botHomeMailSession perf contract.

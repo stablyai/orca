@@ -143,8 +143,8 @@ function dropQueuedFollowUpsForDelete(host: ChatHost, sessionId: string): Promis
   })
 }
 
-/** Stops each session of the chat, dropping queued follow-ups first and covering unopened kept Codex runs;
- *  closes its tab in every person's list on every client: a deleted chat can't stay open anywhere. */
+/** Stops each session of the chat, dropping queued follow-ups first and covering unopened kept Codex runs,
+ *  and closes its tab in every person's list on every client: a deleted chat can't stay open anywhere. */
 async function stopChat(
   runtime: OrcaRuntimeService,
   host: ChatHost,

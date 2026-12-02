@@ -1,3 +1,4 @@
+import { SHARE_BY_SESSION } from '../../../../../../shared/bots/bot-share-rpc-methods'
 // A client that lost a send's reply asks here instead of searching the history pages it loaded.
 
 import {
@@ -40,7 +41,7 @@ export const STRUCTURED_AGENT_SESSION_SEND_RECORDED_METHODS = [
   defineMethod({
     name: 'agentSession.earlierOperations',
     permission: 'workspace',
-    share: 'not-shared',
+    share: SHARE_BY_SESSION,
     params: EarlierOperationsParams,
     handler: async (params, ctx): Promise<{ earliestSequence: number | null }> => {
       const host = await requireInstalledStructuredHost(ctx, params.sessionId)

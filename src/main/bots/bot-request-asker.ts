@@ -311,7 +311,7 @@ export function readBotActingTurnWithin(
             : lookups.conversationActsFor
       )
       const ran = openers.some(
-        (entry) => entry.reading.kind === 'conversation' && entry.reading.run !== undefined
+        (entry) => entry.reading.kind === 'conversation' && entry.reading.run
       )
       // Only the newest turn: one a worker's report reads back to is not the turn now running.
       const typedByOwner = index === 0 && window.every((item) => typedInOrcaByOwner(item, sends))
