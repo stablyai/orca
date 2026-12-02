@@ -59,8 +59,8 @@ export abstract class OrcaRuntimeWithChatAgentWatchdog extends OrcaRuntimeWithRe
     return chatAgent ? { ...status, chatAgent } : status
   }
 
-  /** A window's own chat pane, which it names by pane key rather than by terminal handle; only that window gets the
-   *  launch recipe, for a Resume that keeps the model after Orca restarted. */
+  /** A window's own chat pane, which it names by pane key rather than by terminal handle. The launch recipe comes
+   *  without its env, which never leaves the host: a Resume keeps the model and flags after Orca restarted. */
   async chatAgentStateForPaneKey(paneKey: string): Promise<ChatAgentWatchdogState | null> {
     this.kickChatAgentHeartbeat()
     const record = this.chatAgentWatchdogInstance?.recordOf(paneKey)
@@ -68,7 +68,9 @@ export abstract class OrcaRuntimeWithChatAgentWatchdog extends OrcaRuntimeWithRe
       return null
     }
     const state = await withSessionFileCheck(record.state)
-    return record.launchConfig ? { ...state, launchConfig: record.launchConfig } : state
+    return record.launchConfig
+      ? { ...state, launchConfig: { ...record.launchConfig, agentEnv: {} } }
+      : state
   }
 
   async chatAgentStateForHandle(handle: string): Promise<ChatAgentWatchdogState | null> {
@@ -80,11 +82,12 @@ export abstract class OrcaRuntimeWithChatAgentWatchdog extends OrcaRuntimeWithRe
   /** What a Resume of this chat's agent names when the caller knows no session: the saved one and its recipe. */
   chatAgentResumeRecord(
     handle: string
-  ): { sessionId: string | null; launchConfig?: SleepingAgentLaunchConfig } | null {
+  ): { agent: string; sessionId: string | null; launchConfig?: SleepingAgentLaunchConfig } | null {
     const paneKey = this.chatAgentPaneKeyForHandle(handle)
     const record = paneKey ? this.chatAgentWatchdogInstance?.recordOf(paneKey) : null
     return record
       ? {
+          agent: record.state.agent,
           sessionId: record.state.sessionId,
           ...(record.launchConfig ? { launchConfig: record.launchConfig } : {})
         }
