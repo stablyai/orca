@@ -102,8 +102,12 @@ export abstract class OrcaRuntimeWithResolveExitWaiters extends OrcaRuntimeWithB
       this.clearDeliveryRecheck(ptyId)
       return true
     }
-    this.armDeliveryRecheck(ptyId)
-    return refusal !== 'no-terminal' && refusal.kind === 'stopping' ? 'stopping' : false
+    // A Stop's hold redelivers when it ends; a recheck meanwhile would only refuse again.
+    if (refusal === 'no-terminal' || refusal.kind !== 'stopping') {
+      this.armDeliveryRecheck(ptyId)
+      return false
+    }
+    return 'stopping'
   }
 
   protected clearDeliveryRecheck(ptyId: string): void {

@@ -266,8 +266,12 @@ posix('send --interrupt to a terminal worker mid-turn', () => {
     const { db, send, typed } = await setUp('claude')
     try {
       await send(true)
-      await vi.advanceTimersByTimeAsync(9_500)
+      await vi.advanceTimersByTimeAsync(500)
+      // The hold owns the retry: no ordinary recheck reads the mailbox while it stands.
+      const mailboxReads = vi.spyOn(db, 'getPendingMailboxPointerMessages')
+      await vi.advanceTimersByTimeAsync(9_000)
       expect(typed()).toEqual([ESC])
+      expect(mailboxReads).not.toHaveBeenCalled()
 
       await vi.advanceTimersByTimeAsync(2_000)
       expect(pointers(typed())).toBe(1)
@@ -510,7 +514,7 @@ posix('send --interrupt to a terminal worker mid-turn', () => {
       rig.runtime.notifyMessageArrived(`run:${second.id}`, 'status')
       await vi.advanceTimersByTimeAsync(1_000)
       expect(pointers(rig.typed())).toBe(0)
-      // The hold only delays typing, as Agent Sleep's refusal does: no retry state is left behind it.
+      // The hold only delays typing: no retry state is left behind it.
       expect(parkedMailboxes(rig.runtime)).toBe(0)
       rig.db.bindRun({
         runId: second.id,
