@@ -3,7 +3,8 @@ import type { ChildProcess } from 'node:child_process'
 import { constants as fsConstants } from 'node:fs'
 import { access } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
-import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
+import { getAppEnvironment, hasAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
+import { isBunCompiledExecutable } from '../../../shared/runtime/bun-compiled-executable'
 import { removeChromiumDisabledSessionBus } from '../../pty/shell-startup/chromium-session-bus-env'
 import { trackRustNativeDaemonLaunch } from '../../telemetry/rust-native-daemon-telemetry'
 import {
@@ -51,13 +52,14 @@ export function rustDaemonCandidates(
 }
 
 export async function resolveRustDaemonBinary(): Promise<string | null> {
-  // Default ON on macOS & Linux (`ORCA_USE_RUST_DAEMON=0` kill switch); opt-in on Windows (`=1`).
+  // Default ON on macOS, Linux, and Bun-compiled Windows executables (`ORCA_USE_RUST_DAEMON=0` kill switch);
+  // Windows Electron desktop remains opt-in (`=1`) until packaged D7 ConPTY screen parity is resolved.
   const enabled =
-    process.platform === 'win32'
+    process.platform === 'win32' && !isBunCompiledExecutable()
       ? process.env.ORCA_USE_RUST_DAEMON === '1'
       : process.env.ORCA_USE_RUST_DAEMON !== '0'
   if (!enabled) {
-    if (process.platform !== 'win32') {
+    if (process.platform !== 'win32' || isBunCompiledExecutable()) {
       trackRustNativeDaemonLaunch({
         daemon: 'terminal_host',
         outcome: 'fallback_node',
@@ -217,6 +219,7 @@ export async function tryLaunchRustDaemon(
   if (
     process.platform === 'darwin' &&
     params.macosLoginSessionWatch &&
+    hasAppEnvironment() &&
     getAppEnvironment().isPackaged()
   ) {
     const launchdResult = await launchMacRustDaemonViaLaunchd({

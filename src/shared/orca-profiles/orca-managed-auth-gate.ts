@@ -97,6 +97,9 @@ export function evaluateManagedAuthGate(
     offlineGraceHours: policy.offlineGraceHours,
     source: policy.source
   }
+  if (!policy.requireSignIn) {
+    return { ...base, blocked: false }
+  }
   if (auth.state !== 'connected' || !auth.cloud) {
     return { ...base, blocked: true, reason: 'sign-in-required' }
   }

@@ -6053,7 +6053,9 @@
           "kimiCredentialsMissingToken": "Kimi kimlik bilgileri dosyasında erişim belirteci yok",
           "kimiQuotaWindowsMissing": "Kimi kullanım yanıtında kota dönemleri belirtilmedi",
           "wslKimiHomeUnavailable": "{{distro}} dağıtımında Kimi ana dizinine erişilemiyor",
-          "kimiSessionExpired": "Kimi oturumunun süresi doldu. kimi komutunu {{where}} çalıştırın, ardından kullanım bilgilerini yeniden almayı deneyin.",
+          "kimiSessionExpiredLocal": "Kimi oturumunun süresi doldu. kimi komutunu Orca’nın çalıştığı bilgisayarda çalıştırın, ardından kullanım bilgilerini yeniden almayı deneyin.",
+          "kimiSessionExpiredWsl": "Kimi oturumunun süresi doldu. kimi komutunu WSL ({{distro}}) içinde çalıştırın, ardından kullanım bilgilerini yeniden almayı deneyin.",
+          "kimiSessionExpiredWslDefault": "Kimi oturumunun süresi doldu. kimi komutunu varsayılan WSL dağıtımında çalıştırın, ardından kullanım bilgilerini yeniden almayı deneyin.",
           "kimiUsageUnauthorizedHttp": "Kimi kullanım isteği için yetki yok (HTTP {{status}})",
           "kimiUsageFailedHttp": "Kimi kullanım isteği başarısız oldu (HTTP {{status}})",
           "grokNotSignedIn": "Grok’ta oturum açılmamış. grok login komutunu çalıştırın.",
@@ -7667,7 +7669,11 @@
       "connectorFix": "Oturum açın veya sorunu düzeltin",
       "questions": "{{count}} soru",
       "signInApps": "{{count}} uygulamada oturum açın",
-      "listSeparator": ", "
+      "listSeparator": ", ",
+      "sent": "“{{answer}}” gönderildi",
+      "answer": "Yanıtla…",
+      "changed": "Yanıtınız gönderilmeden önce değişti. Yeniden kontrol edin.",
+      "alreadySent": "Zaten gönderildi."
     },
     "waits": {
       "cancel": "İptal",

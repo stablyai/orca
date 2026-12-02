@@ -6045,7 +6045,9 @@
           "kimiCredentialsMissingToken": "Kimi 凭据文件缺少访问令牌",
           "kimiQuotaWindowsMissing": "Kimi 用量响应未包含配额窗口",
           "wslKimiHomeUnavailable": "WSL Kimi 主目录不可用({{distro}})",
-          "kimiSessionExpired": "Kimi 会话已过期 — 请在 {{where}} 运行 kimi，然后重试用量",
+          "kimiSessionExpiredLocal": "Kimi 会话已过期 — 请在运行 Orca 的电脑上运行 kimi，然后再次查询用量",
+          "kimiSessionExpiredWsl": "Kimi 会话已过期 — 请在 WSL（{{distro}}）中运行 kimi，然后再次查询用量",
+          "kimiSessionExpiredWslDefault": "Kimi 会话已过期 — 请在默认 WSL 发行版中运行 kimi，然后再次查询用量",
           "kimiUsageUnauthorizedHttp": "Kimi 用量请求未授权 (HTTP {{status}})",
           "kimiUsageFailedHttp": "Kimi 用量请求失败 (HTTP {{status}})",
           "grokNotSignedIn": "未登录 Grok — 请运行 grok login",
@@ -7134,7 +7136,11 @@
       "connectorFix": "登录或修复",
       "questions": "{{count}} 个问题",
       "signInApps": "登录 {{count}} 个应用",
-      "listSeparator": "、"
+      "listSeparator": "、",
+      "sent": "已发送“{{answer}}”",
+      "answer": "回答…",
+      "changed": "你的回答发送前内容已变更。请再确认一次。",
+      "alreadySent": "已经发送了。"
     },
     "chat": {
       "nothingToReport": "没有需要汇报的内容",

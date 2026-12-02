@@ -6371,7 +6371,9 @@
           "kimiCredentialsMissingToken": "В файле учётных данных Kimi нет токена доступа",
           "kimiQuotaWindowsMissing": "В ответе об использовании Kimi нет окон квот",
           "wslKimiHomeUnavailable": "Домашняя папка Kimi в WSL недоступна для {{distro}}",
-          "kimiSessionExpired": "Сессия Kimi истекла — выполните kimi {{where}}, затем повторите запрос использования.",
+          "kimiSessionExpiredLocal": "Сессия Kimi истекла — выполните kimi на компьютере, где работает Orca, затем повторите запрос данных об использовании.",
+          "kimiSessionExpiredWsl": "Сессия Kimi истекла — выполните kimi в WSL ({{distro}}), затем повторите запрос данных об использовании.",
+          "kimiSessionExpiredWslDefault": "Сессия Kimi истекла — выполните kimi в дистрибутиве WSL по умолчанию, затем повторите запрос данных об использовании.",
           "kimiUsageUnauthorizedHttp": "Запрос использования Kimi не авторизован (HTTP {{status}})",
           "kimiUsageFailedHttp": "Запрос использования Kimi не выполнен (HTTP {{status}})",
           "grokNotSignedIn": "Вход в Grok не выполнен — выполните grok login",
@@ -7415,7 +7417,11 @@
       "pairedAsk": "{{from}} хочет написать {{name}}",
       "connectorFix": "Войти или исправить",
       "signInApps": "Войдите в приложения: {{count}}",
-      "listSeparator": ", "
+      "listSeparator": ", ",
+      "sent": "Отправлено «{{answer}}»",
+      "answer": "Ответить…",
+      "changed": "Запрос изменился до отправки ответа. Проверьте ещё раз.",
+      "alreadySent": "Уже отправлено."
     },
     "waits": {
       "cancel": "Отмена",
