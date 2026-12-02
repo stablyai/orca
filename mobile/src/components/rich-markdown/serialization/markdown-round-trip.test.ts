@@ -240,4 +240,14 @@ describe('the editor document, from markdown and back', () => {
     )
     expect(currentMarkdown(scope)).toBe(markdown)
   })
+
+  it('ends a URL written in angle brackets before the closing bracket', () => {
+    const markdown = 'Docs: <https://example.com/guide?a=1#top>.'
+    const { scope, editor } = surface(markdown)
+
+    const link = editor.querySelector('a')
+    expect(link?.getAttribute('href')).toBe('https://example.com/guide?a=1#top')
+    expect(link?.textContent).toBe('https://example.com/guide?a=1#top')
+    expect(currentMarkdown(scope)).toBe(markdown)
+  })
 })
