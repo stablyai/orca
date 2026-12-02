@@ -116,11 +116,19 @@ export async function listOrcadDaemonWork(
     const covered = new Set([...instances.values(), ...retained.map(({ instance }) => instance)])
     const coversOwnedStarts = (): boolean => {
       const currentHeld = heldNewerDaemonGenerations()
+      const current = getAllDaemonAdapters(provider)
       return (
         getDaemonProvider() === provider &&
         currentHeld.protocols === held.protocols &&
         currentHeld.instances === held.instances &&
         currentHeld.runtimeDir === held.runtimeDir &&
+        current.length === instances.size &&
+        current.every((adapter) => {
+          const latest = adapter.getDaemonIdentity() ?? adapter.getLastAuthenticatedDaemonIdentity()
+          return (
+            instances.has(adapter) && (!latest || latest.launchNonce === instances.get(adapter))
+          )
+        }) &&
         providerRelayStartsCovered(covered)
       )
     }

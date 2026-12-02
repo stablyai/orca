@@ -15,6 +15,8 @@ import { readDaemonWslQuitCwds } from '../wsl/daemon-wsl-sleep-cwd'
 import { settleRetiredProviderRelayStart } from '../../../provider-relay/provider-relay-ownership'
 
 export abstract class DaemonPtyEventSubscriptions extends DaemonPtySessionInventory {
+  private retiredInstance: string | undefined
+
   onData(callback: (payload: DaemonPtyRouterDataEvent) => void): () => void {
     this.dataListeners.push(callback)
     return () => removeDaemonListener(this.dataListeners, callback)
@@ -107,10 +109,17 @@ export abstract class DaemonPtyEventSubscriptions extends DaemonPtySessionInvent
       return { state: 'unsupported' }
     }
     if (this.idleRetirementState === 'retiring') {
-      return { state: 'retiring' }
+      return expectedInstance === undefined || expectedInstance === this.retiredInstance
+        ? { state: 'retiring' }
+        : { state: 'unverifiable' }
     }
     if (this.idleRetirementPromise) {
-      return this.idleRetirementPromise
+      const result = await this.idleRetirementPromise
+      return result.state === 'retiring' &&
+        expectedInstance !== undefined &&
+        expectedInstance !== this.retiredInstance
+        ? { state: 'unverifiable' }
+        : result
     }
     if (
       this.disconnectOnlyPromise ||
@@ -152,6 +161,7 @@ export abstract class DaemonPtyEventSubscriptions extends DaemonPtySessionInvent
     try {
       const result = await this.client.request<ShutdownIfIdleResult>('shutdownIfIdle', undefined)
       if (result.retiring) {
+        this.retiredInstance = instance
         if (instance) {
           settleRetiredProviderRelayStart(instance)
         }

@@ -162,6 +162,34 @@ describe.skipIf(process.platform === 'win32')('managed kept-chat census', () => 
     await expect(current.spawn('still-accepting')).resolves.toHaveProperty('relayId')
   })
 
+  it('keeps an accepted retirement receipt tied to the start that retired', async () => {
+    const fixture = await daemon()
+    const original = await fixture.start()
+    replaceDaemonProvider(original.adapter)
+    const realRequest = original.client.request.bind(original.client)
+    let replacement: Awaited<ReturnType<typeof fixture.start>> | undefined
+    vi.spyOn(original.client, 'request').mockImplementation(
+      async (type, payload, timeout, signal) => {
+        const result = await realRequest(type, payload, timeout, signal)
+        if (type === 'shutdownIfIdle') {
+          await rename(original.client.socketPath, `${original.client.socketPath}.old`)
+          original.client.disconnect()
+          replacement = await fixture.start()
+          await original.adapter.establishLifecycleLease()
+        }
+        return result
+      }
+    )
+    await expect(retireOrcadDaemonIfIdle()).resolves.toMatchObject({ retirement: 'unverifiable' })
+    expect(replacement).toBeDefined()
+    await expect(collectOrcadTerminalCensus(0)).resolves.toMatchObject({ liveSessions: 0 })
+    expect(original.client.getDaemonIdentity()?.launchNonce).toBe(replacement?.launchNonce)
+    await expect(retireOrcadDaemonIfIdle()).resolves.toMatchObject({ retirement: 'unverifiable' })
+    await expect(replacement?.spawn('replacement-still-accepting')).resolves.toHaveProperty(
+      'relayId'
+    )
+  })
+
   it('refuses atomic retirement for a relay admitted after the stop census', async () => {
     const current = await (await daemon()).start()
     replaceDaemonProvider(current.adapter)
