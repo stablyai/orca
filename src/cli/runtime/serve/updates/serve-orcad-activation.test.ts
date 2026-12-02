@@ -526,6 +526,9 @@ function launchCandidate(
   return { result, notes, child: () => child! }
 }
 
+/** Lets a test child outlive SIGTERM briefly, so a message wrongly sent after a stop is still seen. */
+const LINGER = `process.on('SIGTERM', () => { send({ note: 'stopping' }); setTimeout(() => process.exit(0), 400); });`
+
 const exitedChild = (child: ChildProcess): boolean =>
   child.exitCode !== null || child.signalCode !== null
 
@@ -636,17 +639,19 @@ describe.skipIf(process.platform === 'win32')('foreground update candidate', () 
   it('stops the candidate at once when a stop arrives during the pre-arm step', async () => {
     const preArm = Promise.withResolvers<void>()
     const commit = vi.fn(async () => {})
-    const launch = launchCandidate(`on('arm', () => send({ note: 'armed' }));`, {
+    // The child outlives SIGTERM briefly, so an `arm` sent after the stop would still reach it.
+    const script = `${LINGER} send({ note: 'up' }); on('arm', () => send({ note: 'armed' }));`
+    const launch = launchCandidate(script, {
       commit,
       beforeArm: () => preArm.promise
     })
-    await vi.waitFor(() => expect(currentServeChild()?.pid).toBe(launch.child().pid))
+    await vi.waitFor(() => expect(launch.notes).toEqual(['up']))
     requestSupervisedServeStop()
     // The hook is still held: the child must already have been told to stop.
-    await vi.waitFor(() => expect(launch.child().signalCode).toBe('SIGTERM'))
+    await vi.waitFor(() => expect(launch.notes).toEqual(['up', 'stopping']))
     preArm.resolve()
     expect(await launch.result).toEqual({ outcome: 'interrupted' })
-    expect(launch.notes).toEqual([])
+    expect(launch.notes).toEqual(['up', 'stopping'])
     expect(commit).not.toHaveBeenCalled()
   })
 
@@ -654,7 +659,7 @@ describe.skipIf(process.platform === 'win32')('foreground update candidate', () 
     const durable = Promise.withResolvers<void>()
     const reached = Promise.withResolvers<void>()
     const launch = launchCandidate(
-      `on('arm', () => bound()); on('commit', () => send({ note: 'serving' }));`,
+      `${LINGER} on('arm', () => bound()); on('commit', () => send({ note: 'serving' }));`,
       {
         commit: async () => {
           reached.resolve()
@@ -664,16 +669,16 @@ describe.skipIf(process.platform === 'win32')('foreground update candidate', () 
     )
     await reached.promise
     requestSupervisedServeStop()
-    await vi.waitFor(() => expect(launch.child().signalCode).toBe('SIGTERM'))
+    await vi.waitFor(() => expect(launch.notes).toEqual(['stopping']))
     durable.resolve()
     const result = await launch.result
     // The record is durable, so the cutover stays committed; the stopped child just never served.
     expect(result.outcome).toBe('activated')
     expect(result.outcome === 'activated' && result.handoff.observedExit()).toEqual({
-      code: null,
-      signal: 'SIGTERM'
+      code: 0,
+      signal: null
     })
-    expect(launch.notes).toEqual([])
+    expect(launch.notes).toEqual(['stopping'])
   })
 
   it('lets a stopping server use its whole shutdown deadline before forcing it', async () => {
