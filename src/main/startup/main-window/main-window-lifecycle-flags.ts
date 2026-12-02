@@ -1,5 +1,12 @@
 import { resolveExpectedTeardownScope } from '../../crash-reporting/process-exits/expected-teardown-state'
-import type { ExpectedTeardownScope } from '../../crash-reporting/process-exits/process-gone-classification'
+import {
+  childProcessNames,
+  shouldRecordProcessGoneCrash,
+  type ExpectedTeardownScope
+} from '../../crash-reporting/process-exits/process-gone-classification'
+import { recordDurableCrashBreadcrumb } from '../../crash-reporting/breadcrumbs/durable-crash-breadcrumb'
+import { rendererCrashBreadcrumbOrigin } from '../../../shared/crash-reporting/crash-breadcrumb-origin'
+import { isCrashReportReason } from '../../../shared/crash-reporting/crash-reporting'
 import { isQuittingForUpdate } from '../../updater/updater-service-slot'
 import { mainProcessState as state } from '../main-process-state'
 
@@ -44,6 +51,26 @@ export function recordProcessGoneCrash(
   // Capture teardown scope and store synchronously before awaiting the recorder module.
   const crashReports = state.crashReports
   const expectedTeardown = getExpectedTeardownScope(webContentsId)
+  const names = childProcessNames(details)
+  if (
+    isCrashReportReason(reason) &&
+    shouldRecordProcessGoneCrash({
+      platform: process.platform,
+      source,
+      processType,
+      ...names,
+      reason,
+      exitCode,
+      expectedTeardown
+    })
+  ) {
+    recordDurableCrashBreadcrumb(
+      'process_gone_envelope',
+      { source, processType, reason, exitCode, expectedTeardown },
+      undefined,
+      webContentsId === undefined ? undefined : rendererCrashBreadcrumbOrigin(webContentsId)
+    )
+  }
   void import('../../crash-reporting/process-exits/process-gone-recorder')
     .then(({ recordProcessGoneCrash: recordProcessGoneCrashEvent }) =>
       recordProcessGoneCrashEvent(crashReports, {

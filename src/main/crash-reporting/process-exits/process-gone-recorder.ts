@@ -2,14 +2,12 @@ import os from 'node:os'
 import { app } from 'electron'
 import { isCrashReportReason } from '../../../shared/crash-reporting/crash-reporting'
 import type { CrashReportBreadcrumbData } from '../../../shared/crash-reporting/crash-reporting'
-import {
-  sanitizeCrashReportDetails,
-  sanitizeCrashReportString
-} from '../../../shared/crash-reporting/crash-report-redaction'
+import { sanitizeCrashReportString } from '../../../shared/crash-reporting/crash-report-redaction'
 import {
   decodePosixWaitStatus,
   describePosixWaitStatus
 } from '../../../shared/crash-reporting/posix-wait-status'
+import { describeWindowsExitCode } from '../../../shared/crash-reporting/crash-report-exit-code'
 import { rendererCrashBreadcrumbOrigin } from '../../../shared/crash-reporting/crash-breadcrumb-origin'
 import type { CrashReportStore } from '../reports/crash-report-store'
 import { getCrashBreadcrumbSnapshot } from '../breadcrumbs/crash-breadcrumb-store'
@@ -37,13 +35,13 @@ import {
 } from './process-gone-sibling-correlation'
 import { selfInitiatedTreeKillDetails } from './self-initiated-tree-kill-log'
 import { getMainProcessLifecycleIdentity } from './main-process-lifecycle-identity'
-import {
-  captureMinidumpSignature,
-  scheduleCrashpadDumpPrune,
-  type CapturedMinidump
-} from '../capture/crashpad-capture'
-import { minidumpSignatureDetails } from '../minidumps/minidump-crash-signature'
+import { captureMinidumpSignature, scheduleCrashpadDumpPrune } from '../capture/crashpad-capture'
+import { capturePtyTreeMemoryAtIncident } from '../memory/pre-gone-pty-tree-memory'
 import { flushActiveSink, startSpan } from '../../observability/tracer'
+import {
+  attachProcessGoneMinidumpSignature,
+  type MinidumpCapture
+} from './process-gone-minidump-attachment'
 
 export type ProcessGoneCrashEvent = {
   source: ProcessGoneSource
@@ -56,11 +54,6 @@ export type ProcessGoneCrashEvent = {
 }
 
 type CrashReportRecorderStore = Pick<CrashReportStore, 'record' | 'attachDetails'>
-
-export type MinidumpCapture = (
-  crashedAtMs: number,
-  expectedProcessType: string
-) => Promise<CapturedMinidump | null>
 
 const CHILD_CRASHPAD_PROCESS_TYPES: Readonly<Record<string, string>> = {
   gpu: 'gpu-process',
@@ -102,8 +95,11 @@ function suppressedProcessGoneCoalesceKey(data: CrashReportBreadcrumbData): stri
 
 // Decode POSIX wait statuses for spans; preserve raw exitCode and exclude launch-failed codes.
 function decodedExitCodeAttribute(event: ProcessGoneCrashEvent): Record<string, string> {
-  if (process.platform === 'win32' || event.reason === 'launch-failed' || event.exitCode === null) {
+  if (event.reason === 'launch-failed' || event.exitCode === null) {
     return {}
+  }
+  if (process.platform === 'win32') {
+    return { 'crash.exit_code_decoded': describeWindowsExitCode(event.exitCode) }
   }
   const decoded = decodePosixWaitStatus(event.exitCode)
   return decoded ? { 'crash.exit_code_decoded': describePosixWaitStatus(decoded) } : {}
@@ -122,36 +118,13 @@ function persistFailureData(event: ProcessGoneCrashEvent, error: unknown) {
   }
 }
 
-// Attach the still-pending Crashpad signature later so dump polling cannot stall recovery.
-async function attachMinidumpSignature(
-  store: CrashReportRecorderStore,
-  reportId: string,
-  crashedAtMs: number,
-  expectedProcessType: string | null,
-  capture: MinidumpCapture
-): Promise<void> {
-  const captured = expectedProcessType ? await capture(crashedAtMs, expectedProcessType) : null
-  if (!captured) {
-    await store.attachDetails(reportId, { minidumpStatus: 'absent' })
-    return
-  }
-  const signatureDetails = sanitizeCrashReportDetails(minidumpSignatureDetails(captured.signature))
-  await store.attachDetails(reportId, {
-    ...signatureDetails,
-    minidumpStatus: 'captured',
-    minidumpPath: captured.filePath,
-    minidumpBytes: captured.sizeBytes
-  })
-  // Preserve countable signature telemetry beyond the bounded user-facing report store.
-  const span = startSpan('electron.minidump_signature', {
-    attributes: {
-      'crash.report_id': reportId,
-      'crash.minidump_bytes': captured.sizeBytes,
-      ...signatureDetails
-    }
-  })
-  span.end()
-  flushActiveSink()
+function incidentPtyTreeMemoryDetails(details: Record<string, unknown>): Record<string, unknown> {
+  return Object.fromEntries(
+    Object.entries(details).map(([key, value]) => [
+      key.replace(/^ptyTreeMemoryPreGone/, 'ptyTreeMemoryAtDeath'),
+      value
+    ])
+  )
 }
 
 export function recordProcessGoneCrash(
@@ -294,8 +267,15 @@ export function recordProcessGoneCrash(
   )
   void recorded
     .then((report) => {
+      void capturePtyTreeMemoryAtIncident()
+        .then((details) =>
+          details
+            ? store.attachDetails(report.id, incidentPtyTreeMemoryDetails(details))
+            : undefined
+        )
+        .catch(() => {})
       // Keep attachment failures outside the persist chain so they cannot release a persisted claim.
-      void attachMinidumpSignature(
+      void attachProcessGoneMinidumpSignature(
         store,
         report.id,
         crashedAtMs,

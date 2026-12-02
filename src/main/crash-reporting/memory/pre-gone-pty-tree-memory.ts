@@ -65,6 +65,7 @@ const admission: {
 let episode: PressureEpisode | null = null
 let inFlight = false
 let generation = 0
+let incidentCapture: Promise<CrashReportDetails | null> | null = null
 
 function hostDetail(details: CrashReportDetails, suffix: string): number | undefined {
   const value = details[`${SYSTEM_MEMORY_KEY_PREFIX}${suffix}`]
@@ -215,6 +216,24 @@ async function collectPtyTreeMemory(
   const top = topByCommit(rows)
   await readExecutableNames(top)
   return summarizePtyTreeMemory(index, ptys, daemonPid, rows, top)
+}
+
+/** A crash-time sweep is shared by simultaneous reporters and never blocks recovery. */
+export function capturePtyTreeMemoryAtIncident(): Promise<CrashReportDetails | null> {
+  if (incidentCapture) {
+    return incidentCapture
+  }
+  const ptys = listRegisteredPtys().filter((pty) => pty.pid != null)
+  if (ptys.length === 0) {
+    return Promise.resolve(null)
+  }
+  const pending = collectPtyTreeMemory(ptys, getKnownLocalDaemonPid()).finally(() => {
+    if (incidentCapture === pending) {
+      incidentCapture = null
+    }
+  })
+  incidentCapture = pending
+  return incidentCapture
 }
 
 const toMB = (bytes: number): number => Math.round(Math.max(0, bytes) / BYTES_PER_MB)

@@ -1,5 +1,9 @@
 import type { BrowserWindow } from 'electron'
-import { recordCoalescedDurableCrashBreadcrumb } from '../../crash-reporting/breadcrumbs/durable-crash-breadcrumb'
+import {
+  recordCoalescedDurableCrashBreadcrumb,
+  recordDurableCrashBreadcrumb
+} from '../../crash-reporting/breadcrumbs/durable-crash-breadcrumb'
+import { capturePtyTreeMemoryAtIncident } from '../../crash-reporting/memory/pre-gone-pty-tree-memory'
 
 /** Windows killed/exit1 cannot identify Task Manager, EDR or Orca as the cause. Retain prior hang/load state to distinguish users terminating a frozen app from unexplained external kills. */
 export type RendererLivenessAtDeath = {
@@ -24,6 +28,7 @@ export type RendererLivenessTracker = {
 
 // Coalesce hang flapping so it cannot evict the 30-entry breadcrumb ring.
 const UNRESPONSIVE_CRUMB_MIN_INTERVAL_MS = 60_000
+const PROLONGED_UNRESPONSIVE_MS = 30_000
 
 export function trackRendererLivenessAtDeath(
   window: BrowserWindow,
@@ -36,6 +41,13 @@ export function trackRendererLivenessAtDeath(
   let documentStartedAt = now()
   let captureEpoch = 0
   let capture: { stop: () => void } | null = null
+  let prolongedUnresponsiveTimer: ReturnType<typeof setTimeout> | null = null
+  const clearProlongedUnresponsiveTimer = (): void => {
+    if (prolongedUnresponsiveTimer) {
+      clearTimeout(prolongedUnresponsiveTimer)
+      prolongedUnresponsiveTimer = null
+    }
+  }
   const stopCapture = (): void => {
     captureEpoch++
     capture?.stop()
@@ -54,6 +66,22 @@ export function trackRendererLivenessAtDeath(
         .catch(() => {})
     }
     unresponsiveSince ??= now()
+    if (!prolongedUnresponsiveTimer) {
+      prolongedUnresponsiveTimer = setTimeout(() => {
+        prolongedUnresponsiveTimer = null
+        if (unresponsiveSince === null || window.isDestroyed()) {
+          return
+        }
+        void capturePtyTreeMemoryAtIncident()
+          .then((details) => {
+            if (details) {
+              recordDurableCrashBreadcrumb('renderer_unresponsive_terminal_memory', details)
+            }
+          })
+          .catch(() => {})
+      }, PROLONGED_UNRESPONSIVE_MS)
+      prolongedUnresponsiveTimer.unref?.()
+    }
     recordCoalescedDurableCrashBreadcrumb({
       name: 'renderer_unresponsive',
       coalesceKey: 'main-window-renderer-unresponsive',
@@ -65,6 +93,7 @@ export function trackRendererLivenessAtDeath(
       return
     }
     const hungForMs = now() - unresponsiveSince
+    clearProlongedUnresponsiveTimer()
     stopCapture()
     unresponsiveSince = null
     recordCoalescedDurableCrashBreadcrumb({
@@ -84,6 +113,7 @@ export function trackRendererLivenessAtDeath(
       return
     }
     unresponsiveSince = null
+    clearProlongedUnresponsiveTimer()
     documentLoaded = false
     stopCapture()
     documentLoadFailed = false
@@ -109,11 +139,15 @@ export function trackRendererLivenessAtDeath(
   contents.on('did-start-navigation', onNavigationStart)
   contents.on('did-fail-load', onLoadFailed)
   contents.on('did-finish-load', onLoaded)
-  contents.on('destroyed', stopCapture)
+  contents.on('destroyed', () => {
+    stopCapture()
+    clearProlongedUnresponsiveTimer()
+  })
 
   return {
     takeAtRendererGone: () => {
       stopCapture()
+      clearProlongedUnresponsiveTimer()
       const at = now()
       const state: RendererLivenessAtDeath = {
         ...(unresponsiveSince === null
