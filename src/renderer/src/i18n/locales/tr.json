@@ -7626,14 +7626,14 @@
           "removeBatchMixed_other": "Orca'dan <target>{{count}} çalışma alanı</target> kaldır. Git worktree'leri git'ten ve diskten de kaldırılacak; klasör çalışma alanlarında yalnızca Orca kaydı kaldırılacak.",
           "removeBatchGit_one": "{{count}} worktree ve branch’ini siler (merge edilmemiş branch korunur).",
           "removeBatchGit_other": "{{count}} worktree ve branch’lerini siler (merge edilmemiş branch’ler korunur).",
-          "removeWithChildrenFolder_one": "Orca'dan <target/> ve <descendants>{{count}} alt çalışma alanı</descendants> kaldır. Diskteki proje klasörleri silinmeyecek.",
-          "removeWithChildrenFolder_other": "Orca'dan <target/> ve <descendants>{{count}} alt çalışma alanı</descendants> kaldır. Diskteki proje klasörleri silinmeyecek.",
-          "removeWithChildrenMixed_one": "Orca'dan <target/> ve <descendants>{{count}} alt çalışma alanı</descendants> kaldır. Git worktree'leri git'ten ve diskten de kaldırılacak; klasör çalışma alanlarında yalnızca Orca kaydı kaldırılacak.",
-          "removeWithChildrenMixed_other": "Orca'dan <target/> ve <descendants>{{count}} alt çalışma alanı</descendants> kaldır. Git worktree'leri git'ten ve diskten de kaldırılacak; klasör çalışma alanlarında yalnızca Orca kaydı kaldırılacak.",
-          "removeWithChildrenGit_one": "git'ten <target/> ve <descendants>{{count}} alt çalışma alanı</descendants> kaldır ve ilgili çalışma alanı klasörlerini sil.",
-          "removeWithChildrenGit_other": "git'ten <target/> ve <descendants>{{count}} alt çalışma alanı</descendants> kaldır ve ilgili çalışma alanı klasörlerini sil.",
+          "removeWithChildrenFolder_one": "Bu çalışma alanını ve {{count}} alt çalışma alanını Orca’dan kaldırır. Diskteki klasörler korunur.",
+          "removeWithChildrenFolder_other": "Bu çalışma alanını ve {{count}} alt çalışma alanını Orca’dan kaldırır. Diskteki klasörler korunur.",
+          "removeWithChildrenMixed_one": "Bu çalışma alanını ve {{count}} alt öğeyi Orca'dan kaldırır. Git worktree'leri ve birleştirilmiş dallar diskten silinir; klasör çalışma alanları diskte kalır.",
+          "removeWithChildrenMixed_other": "Bu çalışma alanını ve {{count}} alt öğeyi Orca'dan kaldırır. Git worktree'leri ve birleştirilmiş dallar diskten silinir; klasör çalışma alanları diskte kalır.",
+          "removeWithChildrenGit_one": "Bu çalışma alanını ve {{count}} alt öğeyi diskten siler. Birleştirilmiş dallar da silinir.",
+          "removeWithChildrenGit_other": "Bu çalışma alanını ve {{count}} alt öğeyi diskten siler. Birleştirilmiş dallar da silinir.",
           "removeSingleFolderFromOrca": "Orca'dan kaldırır. Diskteki klasör korunur.",
-          "deleteSingleWorktreeAndBranch": "Worktree'yi ve yerel değişiklikleri siler. Branch birleştirilmişse onu da siler."
+          "deleteSingleWorktreeAndBranch": "Bu çalışma alanını diskten siler. Birleştirilmiş dallar da silinir."
         },
         "DeleteWorktreeDirtyChangeHint": {
           "showLoadedPaths": "Yüklenen yolları göster",
@@ -23594,7 +23594,9 @@
           "checkingDetails": "Kontrol ediliyor…",
           "unavailableDetails": "Ayrıntılar mevcut değil",
           "none": "Commit'lenmemiş değişiklik yok",
-          "noUnsaved": "Kaydedilmemiş dosya yok"
+          "noUnsaved": "Kaydedilmemiş dosya yok",
+          "noneLower": "commit edilmemiş değişiklik yok",
+          "checkingShort": "Kontrol ediliyor…"
         },
         "unsavedEdits": {
           "discarded_one": "{{count}} dosyadaki kaydedilmemiş değişiklikler atılacak:",
@@ -23609,19 +23611,22 @@
           "line_one": "{{count}} dosyadaki kaydedilmemiş düzenlemeler silinecek: {{files}}",
           "line_other": "{{count}} dosyadaki kaydedilmemiş düzenlemeler silinecek: {{files}}"
         },
-        "ignoredFilesUnchecked": "Yok sayılan dosyalar tam olarak kontrol edilemedi",
-        "ignoredFiles": {
-          "none": "Yok sayılan yerel dosya yok",
-          "unavailable": "Yok sayılan dosyalar denetlenmedi",
-          "checking": "Yok sayılan dosyalar denetleniyor…",
-          "lost_one": "Yok sayılan {{count}} dosya kaybedilecek",
-          "lost_other": "Yok sayılan {{count}} dosya kaybedilecek",
-          "lostIncomplete": "Yok sayılan en az {{count}} dosya kaybedilecek",
-          "showPaths": "Yok sayılan yolları göster",
-          "morePaths_one": "ve yok sayılan {{count}} yol daha",
-          "morePaths_other": "ve yok sayılan {{count}} yol daha",
-          "listLabel": "Silinecek olan, yok sayılmış yerel dosyalar",
-          "incompleteNotice": "Denetim tamamlanmadan durdu. Bu worktree'de yok sayılan başka dosyalar da silinebilir."
+        "localOnlyFiles": {
+          "countPlus": "{{count}}+ yalnızca yerel dosya",
+          "count_one": "{{count}} yalnızca yerel dosya",
+          "count_other": "{{count}} yalnızca yerel dosya",
+          "unavailable": "Yalnızca yerel dosyalar kontrol edilmedi",
+          "unchecked": "Yalnızca yerel dosyalar tam olarak kontrol edilemedi",
+          "checking": "Yalnızca yerel dosyalar kontrol ediliyor…",
+          "sectionTitle": "Yalnızca yerel dosyalar",
+          "shortPlus": "{{count}}+ yerel",
+          "short": "{{count}} yerel",
+          "none": "Yalnızca yerel dosya yok",
+          "showPaths": "Yalnızca yerel yolları göster",
+          "morePaths_one": "ve {{count}} yalnızca yerel yol daha",
+          "morePaths_other": "ve {{count}} yalnızca yerel yol daha",
+          "incompleteNotice": "Kontrol erken durduruldu; bu worktree’deki diğer yalnızca yerel dosyalar da silinebilir.",
+          "listLabel": "Silinecek yalnızca yerel dosyalar"
         }
       },
       "atRiskLocalFiles": {
@@ -25973,9 +25978,14 @@
         "unsavedFiles_other": "{{count}} kaydedilmemiş dosya",
         "both": "{{changes}} ve {{files}} kaybolacak",
         "one": "{{what}} kaybolacak",
-        "all": "{{changes}}, {{files}} ve yok sayılan dosyalar kaybolacak",
-        "withIgnored": "{{what}} ve yok sayılan dosyalar kaybolacak",
-        "ignoredOnly": "Yok sayılan dosyalar kaybolacak"
+        "allLocalOnly": "{{changes}}, {{files}} ve yalnızca yerel dosyalar kaybolacak",
+        "withLocalOnly": "{{what}} ve yalnızca yerel dosyalar kaybolacak",
+        "localOnlyOnly": "Yalnızca yerel dosyalar silinecek",
+        "uncommittedShort": "{{count}} commit edilmemiş",
+        "uncountedShort": "Commit edilmemiş",
+        "unsavedShort": "{{count}} kaydedilmemiş",
+        "uncommittedPlusShort_one": "{{count}}+ commit edilmemiş",
+        "uncommittedPlusShort_other": "{{count}}+ commit edilmemiş"
       },
       "unsavedSuffix": "(kaydedilmedi)",
       "onHost": "{{host}} üzerinde",
@@ -25984,24 +25994,40 @@
       "forceDelete": "Zorla sil",
       "alwaysForceDelete": "Her zaman zorla sil",
       "batchTitle": "{{count}} çalışma alanı silinsin mi?",
-      "withChildrenTitle_one": "{{name}} ve {{count}} alt çalışma alanı silinsin mi?",
-      "withChildrenTitle_other": "{{name}} ve {{count}} alt çalışma alanı silinsin mi?",
       "allVerb": "Tümünü sil",
       "singleTitle": "{{name}} silinsin mi?",
-      "forceExplanation": "Git, değişiklikler olduğu için silemedi. Zorla silme işlemi bu değişiklikleri de siler.",
+      "forceExplanation": "Git, commit edilmemiş değişiklikler olduğu için silemedi.",
       "errorDetails": "Ayrıntılar",
       "changesIncomplete": "Bazı değişiklikler tam olarak kontrol edilemedi.",
-      "parentWorkspace": "Üst çalışma alanı",
       "workspacesToReview": "İncelenecek çalışma alanları",
-      "workspaceDetails": "Seçili çalışma alanının ayrıntıları",
-      "workspaceKept": "Korunacak",
       "detachingChildren": "Alt öğelerin bağlantısı kesiliyor…",
-      "childrenPreservedDescription": "Doğrudan bu alana bağlı çalışma alanları üst düzeye taşınacak. Dosyaları, terminalleri ve kendi alt çalışma alanları korunacak.",
-      "detachChildren": "Alt çalışma alanlarını ayır ve koru",
       "nestedChildrenCannotBeKept": "Alt çalışma alanlarını korumak için önce klasörlerini bu çalışma alanının dışına taşımalısınız.",
       "childrenChanged": "Alt çalışma alanları değişti. Çalışma alanı listesini inceleyip yeniden deneyin.",
       "childrenChangedClearPreserve": "Alt çalışma alanları değişti. Silinecekleri gözden geçirmek için bu seçeneğin işaretini kaldırın.",
-      "detachFailed": "Alt çalışma alanlarının tümü ayrılamadı. Üst çalışma alanı silinmedi. {{error}}"
+      "detachFailed": "Alt çalışma alanlarının tümü ayrılamadı. Üst çalışma alanı silinmedi. {{error}}",
+      "showDetails": "Ayrıntıları göster",
+      "workspaceCount_one": "{{count}} çalışma alanı",
+      "workspaceCount_other": "{{count}} çalışma alanı",
+      "keptShort": "Korundu",
+      "childrenPreservedShort": "Üst düzey çalışma alanı olacak.",
+      "keepChildren": "Altları koru",
+      "forceReason": {
+        "runningAgentSession": "Bir ajan oturumu hâlâ çalıştığı için silinemedi.",
+        "unstoppedPty": "Bir terminal işlemi hâlâ çalıştığı için silinemedi.",
+        "submodules": "Alt modüller içeriyor. Zorla silme işlemi gönderilmemiş commit, yerel dal ve stash'lerini kalıcı olarak kaldırır.",
+        "orphanDirectory": "Çalışma alanı klasörü Git kaydı olmadan diskte kalıyor.",
+        "missingRegistration": "Worktree artık Git’te kayıtlı değil."
+      },
+      "uncountedDirtyDetail": "Commit edilmemiş değişiklikler (dosya listesi yok)",
+      "grandchildPreservedShort": "Üst çalışma alanının altında iç içe kalacak.",
+      "notCheckedShort": "Kontrol edilmedi",
+      "notCheckedCount_one": "{{count}} kontrol edilmedi",
+      "notCheckedCount_other": "{{count}} kontrol edilmedi",
+      "lockedWithReason": "Git tarafından kilitli ({{reason}}). git worktree unlock <worktree-path> komutunu çalıştırıp yeniden deneyin.",
+      "lockedNoReason": "Git tarafından kilitli. git worktree unlock <worktree-path> komutunu çalıştırıp yeniden deneyin.",
+      "reason": {
+        "submodulesNoForce": "Bu çalışma alanında alt modüller var."
+      }
     }
   },
   "projectBoard": {
