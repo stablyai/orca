@@ -21,6 +21,9 @@ async function checkAuth(
         }))
     return true
   } catch (error) {
+    if (error instanceof Error && 'timedOut' in error && error.timedOut === true) {
+      return false
+    }
     // Some partial auth failures report success for another account or host.
     const stdout = (error as { stdout?: string }).stdout ?? ''
     const stderr = (error as { stderr?: string }).stderr ?? ''

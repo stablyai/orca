@@ -108,6 +108,7 @@ it.skipIf(process.platform === 'win32')(
             '#!/bin/sh',
             `if [ "$1" != "${command === 'gh' ? 'auth' : '--version'}" ]; then exit 0; fi`,
             "trap '' TERM",
+            'if [ "$1" = auth ]; then printf "Logged in\\n"; fi',
             'printf "%s\\n" "$$" > "$0.pid"',
             'exec /bin/sleep 60'
           ].join('\n'),
