@@ -6,6 +6,8 @@ export const BotSidebarViewParam = lazyZodSchema(() =>
   z.object({
     sortBy: z.enum(['manual', 'smart', 'recent', 'name']),
     hidePausedBots: z.boolean(),
+    // Optional: a client from before it sends none.
+    hideSleepingBots: z.boolean().optional(),
     hideSleepingWorkers: z.boolean()
   })
 )

@@ -96,6 +96,7 @@ const {
   finalizePackagedOrcadTemplate,
   orcadTemplateExtraResource,
   orcadTemplateNodeModulesExtraResource,
+  orcadTemplateMacEntitlements,
   orcadTemplateMacSignIgnore
 } = require('./scripts/orcad-distribution/template/packaged-orcad-template.cjs')
 const {
@@ -454,6 +455,7 @@ module.exports = {
     'out/main/orcad/orcad-local-serve-selection-entry.js',
     'out/main/orcad/instance-lock/orcad-stale-lock-reclaim.js',
     'out/main/orcad/profile-state/orcad-host-identity-reset.js',
+    'out/main/managed-server/orcad-serve-update-runtime.js',
     // Unpack plain-Node/CLI/daemon shared chunks and non-JS ?asset&asarUnpack assets; desktop main JS chunks stay inside app.asar.
     'out/main/chunks/node-*.js',
     'out/main/chunks/!(*.js)',
@@ -692,9 +694,10 @@ module.exports = {
           path,
           'orcad template binary',
           context.packager,
-          basename(path) === 'orcad'
-            ? resolve(__dirname, '../resources/build/entitlements.mac.plist')
-            : undefined
+          orcadTemplateMacEntitlements(
+            path,
+            resolve(__dirname, '../resources/build/entitlements.mac.plist')
+          )
         )
     })
     // Local builds without an orcad template still need signed darwin ripgrep (ignored by outer app signIgnore).

@@ -44,6 +44,16 @@ export type BotOrchestrationSnapshot =
   | { status: 'unverified' }
   | { status: 'ok'; byWorktreeId: ReadonlyMap<string, BotOrchestrationWorktreeEvidence> }
 
+export function hasBotOrchestrationHold(
+  evidence: BotOrchestrationWorktreeEvidence | undefined
+): boolean {
+  return !!(
+    evidence?.hasActiveOrRetainedWorker ||
+    evidence?.hasPendingQuestion ||
+    evidence?.hasUnreadReport
+  )
+}
+
 const SETTLED_STATE_SET = new Set<string>(WORKER_SETTLED_STATES)
 const SETTLED_DISPATCH_CONTEXT_STATUSES = new Set([
   'completed',

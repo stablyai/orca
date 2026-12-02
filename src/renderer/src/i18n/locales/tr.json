@@ -22547,15 +22547,6 @@
         "timelineTerminal": "Oturumun zaman çizelgesine terminalde göz at",
         "exportTerminal": "Oturumu terminalde dışa aktar"
       },
-      "modelDescriptions": {
-        "fable": "En zor ve en uzun süren görevler için en yetkin model",
-        "grok_4_5": "xAI'ın daha eski bir öncü modeli",
-        "grok_4_6": "xAI'ın önceki öncü modeli",
-        "grok_4_7": "xAI'ın en yeni öncü modeli",
-        "haiku": "Hızlı yanıtlar için en hızlı model",
-        "opus": "Günlük ve karmaşık görevler için en iyi model",
-        "sonnet": "Rutin görevler için verimli"
-      },
       "transcript": {
         "imageFallback": "Görsel"
       },
@@ -30915,11 +30906,9 @@
       "sortName": "Ad",
       "sortManualDescription": "Sıralamak için botları sürükleyin. Yeni botlar en üste eklenir.",
       "sortSmartDescription": "Önce sizden işlem bekleyen botlar, ardından en son etkin olanlar.",
-      "filters": "Filtreler",
       "hidePaused": "Duraklatılan botları gizle",
       "hideSleepingWorkers": "Uykudaki alt ajanları gizle",
-      "hideSleepingWorkersAria": "Botun alt ajanlarına ait çalışma alanlarında çalışan bir işlem yoksa bu alanları gizle",
-      "allHidden": "Tüm botlar duraklatılmış ve gizlenmiş."
+      "hideSleepingWorkersAria": "Botun alt ajanlarına ait çalışma alanlarında çalışan bir işlem yoksa bu alanları gizle"
     },
     "toolApp": {
       "address": "Adres",
