@@ -1,5 +1,6 @@
-import { copyFile, cp, mkdir, mkdtemp, stat, symlink } from 'node:fs/promises'
+import { copyFile, mkdir, mkdtemp, stat, symlink } from 'node:fs/promises'
 import { basename, join } from 'node:path'
+import { copyPath } from '../../shared/copy-path'
 import {
   ensureOwnedTempStagingRoot,
   removeOwnedDirectory,
@@ -83,7 +84,7 @@ export async function agyDiscoveryHomeArgs(folder: string, sourceHome?: string):
     }
     // agy uses the age of its keyring-timeout marker to decide which credential store to read.
     const marker = join('cache', 'antigravity-keyring-unavailable')
-    await cp(join(from, marker), join(target, marker), {
+    await copyPath(join(from, marker), join(target, marker), {
       preserveTimestamps: true,
       dereference: true
     }).catch(ignoreMissing)
