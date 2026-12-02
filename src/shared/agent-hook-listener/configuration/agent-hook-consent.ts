@@ -86,7 +86,11 @@ export function withUnaskedAgentsGranted(current: AgentHookConsent | undefined):
   return withAgentHookConsent(current, unasked, 'granted')
 }
 
-/** An install that wrote nothing: an error, or a refusal (e.g. a file Orca no longer owns). */
+/** An install error or refusal, even if an earlier step published part of the setup. */
 export function isAgentHookInstallFailure(status: AgentHookInstallStatus): boolean {
-  return status.state === 'error' || (status.state === 'partial' && !status.managedHooksPresent)
+  return (
+    Boolean(status.failureKind) ||
+    status.state === 'error' ||
+    (status.state === 'partial' && !status.managedHooksPresent)
+  )
 }

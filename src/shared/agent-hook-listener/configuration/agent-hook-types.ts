@@ -28,6 +28,8 @@ export type AgentHookTarget = (typeof AGENT_HOOK_TARGETS)[number]
 
 export type AgentHookInstallState = 'installed' | 'not_installed' | 'partial' | 'error' | 'skipped'
 
+export type AgentHookInstallFailureKind = 'parse' | 'write' | 'race'
+
 export type AgentHookInstallSkipReason =
   | 'agent_disabled'
   | 'cli_not_found'
@@ -44,6 +46,7 @@ export type AgentHookInstallStatus = {
   managedHooksPresent: boolean
   detail: string | null
   skipReason?: AgentHookInstallSkipReason
+  failureKind?: AgentHookInstallFailureKind
 }
 
 export function getAgentHookConfigPaths(status: AgentHookInstallStatus): string[] {

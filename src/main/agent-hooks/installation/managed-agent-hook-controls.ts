@@ -16,6 +16,7 @@ import {
 import { isAgentHookConsentGranted, readAgentHookConsent } from '../../../shared/agent-hook-listener/configuration/agent-hook-consent'
 import { probeClaudeCliVersion } from '../../claude/cli-capabilities/claude-hook-event-versions'
 import { detectLocalManagedAgentCliPresence } from './local-agent-cli-presence'
+import { getHookConfigFailure } from './configuration/hook-config-failure'
 import {
   MANAGED_AGENT_HOOK_ASYNC_REMOVERS,
   MANAGED_AGENT_HOOK_INSTALLERS,
@@ -74,7 +75,8 @@ function errorStatus(agent: AgentHookTarget, error: unknown): AgentHookInstallSt
     state: 'error',
     configPath: '',
     managedHooksPresent: false,
-    detail: error instanceof Error ? error.message : String(error)
+    detail: error instanceof Error ? error.message : String(error),
+    ...getHookConfigFailure(error)
   }
 }
 
@@ -126,8 +128,9 @@ async function runInstaller(
 async function refreshExistingManagedScripts(
   settings: ManagedHookSettings,
   options: InstallOptions
-): Promise<void> {
+): Promise<Map<AgentHookTarget, AgentHookInstallStatus>> {
   const allowed = options.agents ? new Set(options.agents) : null
+  const conflicts = new Map<AgentHookTarget, AgentHookInstallStatus>()
   for (const [agent, refresh] of MANAGED_AGENT_HOOK_SCRIPT_REFRESHERS) {
     const consent = readAgentHookConsent(settings, agent)
     if ((allowed !== null && !allowed.has(agent)) || consent === 'declined') {
@@ -141,15 +144,20 @@ async function refreshExistingManagedScripts(
       await refresh()
     } catch (error) {
       console.error(`[agent-hooks] Failed to refresh ${agent} managed script:`, error)
+      if (options.userInitiated && getHookConfigFailure(error)?.failureKind === 'race') {
+        // Stop this install on a concurrent save rather than overwriting it with a second pass.
+        conflicts.set(agent, errorStatus(agent, error))
+      }
     }
   }
+  return conflicts
 }
 
 export async function installManagedAgentHooks(
   settings: ManagedHookSettings = null,
   options: InstallOptions = {}
 ): Promise<AgentHookInstallStatus[]> {
-  await refreshExistingManagedScripts(settings, options)
+  const refreshConflicts = await refreshExistingManagedScripts(settings, options)
   const installers = selectedInstallers(options)
   const disabled = new Set(normalizeDisabledTuiAgents(settings?.disabledTuiAgents))
   const enabledInstallers = installers.filter(
@@ -213,6 +221,11 @@ export async function installManagedAgentHooks(
     // Why re-check: a decline can land while the probe runs.
     if (options.shouldContinue && !options.shouldContinue(agent)) {
       results.push(skippedStatus(agent, 'not_consented', NOT_APPROVED_DETAIL))
+      continue
+    }
+    const conflict = refreshConflicts.get(agent)
+    if (conflict) {
+      results.push(conflict)
       continue
     }
     results.push(
