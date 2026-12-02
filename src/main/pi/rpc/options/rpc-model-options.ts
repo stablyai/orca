@@ -60,7 +60,11 @@ export async function readPiRpcModelOptions(
       id,
       label: model.name || id,
       isDefault: false,
-      efforts
+      efforts,
+      // The listing states the model's window; the picker shows it before a turn runs.
+      ...(model.contextWindow && model.contextWindow > 0
+        ? { contextWindowTokens: model.contextWindow }
+        : {})
     }
   })
 }

@@ -1,4 +1,3 @@
-import { BoundedMap } from '../../../shared/collections/bounded-map'
 import type { ProviderTimelineEvent } from '../../native-chat/agent-session-timeline/provider-timeline-event'
 import {
   acpNotificationEnvelopeSchema,
@@ -47,7 +46,6 @@ export class AcpTimelineTranslator {
   readonly subagents = new AcpSubagents()
   readonly children: AcpChildSessions
   protected readonly ownership: AcpTimelineOwnership
-  private readonly started = new BoundedMap<string, true>({ maxEntries: 128 })
   readonly elicitations = new AcpUrlElicitations()
   readonly failures: AcpTurnFailures
   private loading = false
@@ -146,6 +144,8 @@ export class AcpTimelineTranslator {
   contextModels = (models: unknown, at: number): ProviderTimelineEvent[] =>
     this.context.models(models, at, this.dialect, { thread: this.options.sessionId })
 
+  setModel = (model: string | undefined): void => this.context.setModel(model)
+
   /** Discard loaded history except context-window information. */
   beginLoad(): void {
     if (this.prompts.current || this.loading) {
@@ -235,7 +235,7 @@ export class AcpTimelineTranslator {
       events.push(...this.subagents.translate(extension.subagents, join, at))
     }
     if (extension?.usage) {
-      events.push(...this.context.update(extension.usage, join))
+      events.push(...this.context.update(extension.usage, join, this.context.modelForTurn(turn)))
     }
     events.push(...this.threadGoal.update(extension?.threadGoal, join, at))
     if (settledCommand || this.prompts.absorbCompaction(owner.turn, extension, update)) {
@@ -270,7 +270,8 @@ export class AcpTimelineTranslator {
           backgroundTasks: this.backgroundTasks,
           subagents: this.subagents,
           failures: this.failures,
-          messageKey
+          messageKey,
+          model: this.context.modelForFrame(turn)
         })
       ]
     }
@@ -315,7 +316,7 @@ export class AcpTimelineTranslator {
   ): ProviderTimelineEvent[] {
     if (
       operation.settled(turn) ||
-      (this.prompts.current?.turn !== turn && this.started.has(turn))
+      (this.prompts.current?.turn !== turn && this.context.hasStarted(turn))
     ) {
       return []
     }
@@ -324,7 +325,7 @@ export class AcpTimelineTranslator {
     }
     operation.open(turn)
     // Late frames must not reopen or retarget a prompt.
-    this.started.set(turn, true)
+    this.context.startTurn(turn, this.context.model)
     this.activeTurn = turn
     return turn === this.prompts.current?.turn
       ? this.prompts.start(turn, at)

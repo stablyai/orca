@@ -91,6 +91,12 @@ function parseModel(value: unknown): AgentSessionModelOption | null {
   const description = text(row.description)
   const defaultEffort = text(row.defaultEffort)
   const resolvedModel = text(row.resolvedModel)
+  const contextWindowTokens =
+    typeof row.contextWindowTokens === 'number' &&
+    Number.isInteger(row.contextWindowTokens) &&
+    row.contextWindowTokens > 0
+      ? row.contextWindowTokens
+      : undefined
   return {
     id,
     label,
@@ -107,6 +113,7 @@ function parseModel(value: unknown): AgentSessionModelOption | null {
     ...(typeof row.supportsAutoMode === 'boolean'
       ? { supportsAutoMode: row.supportsAutoMode }
       : {}),
+    ...(contextWindowTokens ? { contextWindowTokens } : {}),
     ...(serviceTiers ? { serviceTiers } : {}),
     ...(Array.isArray(row.chatEfforts)
       ? {

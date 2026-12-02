@@ -12,6 +12,7 @@ import {
 import { writeAgentJournalTurnRow } from '../../../native-chat/agent-session-timeline/agent-journal-turn-row-revision'
 import { TurnContextUsageThrottle } from '../../../native-chat/agent-session-timeline/turn-context-usage-throttle'
 import type { StructuredAgentSessionEventSink } from '../../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-event-sink'
+import { isRecord } from '../../../../shared/agent-status/child-work/agent-status-child-work-value-guards'
 import { readRecord } from '../../app-server/codex-item-field-readers'
 import type { CodexJournalActiveTurns } from './codex-structured-journal-translation-turn-state'
 import { readCodexTurnId } from '../../app-server/codex-structured-thread-facts'
@@ -20,6 +21,14 @@ import { codexTurnLifecycleIdentity } from './codex-structured-journal-translati
 
 function positiveCount(value: unknown): number | null {
   return typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : null
+}
+
+/** The turn's model, where the frame names it; the occupancy belongs to that model. */
+function turnModel(params: unknown): string | null {
+  const root = isRecord(params) ? params : null
+  const turn = isRecord(root?.turn) ? root.turn : null
+  const model = turn?.model ?? root?.model
+  return typeof model === 'string' && model.trim() ? model.trim() : null
 }
 
 // last.totalTokens measures context, including after compaction; total is cumulative thread spend.
@@ -41,8 +50,8 @@ export function readCodexContextUsage(
   return {
     used: {
       kind: 'report',
-      // The frame names no model.
-      model: 'unknown',
+      // The frame names the model when its turn envelope does.
+      model: turnModel(params) ?? 'unknown',
       usedTokens,
       windowTokens,
       percentage: Math.round((usedTokens / windowTokens) * 100),

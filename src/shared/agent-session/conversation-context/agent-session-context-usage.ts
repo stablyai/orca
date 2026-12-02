@@ -45,6 +45,8 @@ export type AgentSessionContextReport = {
 export type AgentSessionContextWindow = {
   tokens: number
   capturedAt: number
+  /** The model this window belongs to; another model's window never measures this one. */
+  model?: string
 }
 
 /** How much of the window is in use, as last learned. */
@@ -52,7 +54,15 @@ export type AgentSessionContextUsed =
   | ({ kind: 'report' } & AgentSessionContextReport)
   /** The newest main-thread response, whatever its blocks: its input is the
    *  live context size. A subagent's measures its own window. */
-  | { kind: 'estimate'; usage: AgentSessionTokenUsage; capturedAt: number }
+  | {
+      kind: 'estimate'
+      usage: AgentSessionTokenUsage
+      capturedAt: number
+      /** The model that produced this usage; its own window measures it. */
+      model?: string
+      /** The window in force when this usage was measured. */
+      windowTokens?: number
+    }
   /** Compaction, a conversation reset or a model change: unknown until a response or report restates it. */
   | { kind: 'unknown'; capturedAt: number }
 
@@ -86,7 +96,9 @@ function sameContextUsed(
       left.usage.inputTokens === right.usage.inputTokens &&
       left.usage.cacheCreationInputTokens === right.usage.cacheCreationInputTokens &&
       left.usage.cacheReadInputTokens === right.usage.cacheReadInputTokens &&
-      left.usage.outputTokens === right.usage.outputTokens
+      left.usage.outputTokens === right.usage.outputTokens &&
+      left.model === right.model &&
+      left.windowTokens === right.windowTokens
     )
   }
   if (left.kind === 'report' && right.kind === 'report') {
@@ -121,6 +133,7 @@ export function sameAgentSessionContextUsage(
   return (
     left.window?.tokens === right.window?.tokens &&
     left.window?.capturedAt === right.window?.capturedAt &&
+    left.window?.model === right.window?.model &&
     sameContextUsed(left.used, right.used, true)
   )
 }
@@ -137,6 +150,8 @@ export function sameAgentSessionContextUsageFacts(
     return false
   }
   return (
-    left.window?.tokens === right.window?.tokens && sameContextUsed(left.used, right.used, false)
+    left.window?.tokens === right.window?.tokens &&
+    left.window?.model === right.window?.model &&
+    sameContextUsed(left.used, right.used, false)
   )
 }

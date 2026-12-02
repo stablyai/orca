@@ -20,6 +20,7 @@ import { isMissingProviderExecutable } from '../../../provider-process/provider-
 import { CODEX_SHORT_LIVED_PROBE_APP_SERVER_ARGS } from '../../../codex-cli/codex-read-only-app-server-args'
 import { runCodexAppServerSession } from '../../app-server/codex-app-server-session'
 import { fetchCodexModelCatalogListing } from './codex-structured-model-catalog'
+import { readCodexProviderModelWindows } from './codex-provider-model-window'
 import { codexProjectConfigIsolationArgs } from './codex-project-config-isolation'
 import { applyCodexConfiguredLaunchDefaults } from '../launch/codex-configured-launch-defaults'
 import {
@@ -33,6 +34,7 @@ import type {
   AgentModelCatalogLookup
 } from '../../../native-chat/agent-model-catalog/agent-model-catalog-discovery'
 import type { AgentModelCatalogSuccess } from '../../../native-chat/agent-model-catalog/agent-model-catalog-entry'
+import type { AgentSessionModelOption } from '../../../../shared/agent-session/options/model-catalog/agent-session-model-option'
 
 export type CodexModelCatalogProbeDeps = CodexStructuredInvocationDeps & {
   /** Saved preference reads must not attempt CLI recovery. */
@@ -133,17 +135,30 @@ export function createCodexModelCatalogProbe(
         assertStructuredAgentResolutionCurrent(runOperation)
         signal?.throwIfAborted()
         const run = deps.runSession ?? runCodexAppServerSession
+        // The listing names no window; the account home's own provider catalog does.
+        // A launch-time catalog override points the listing at another catalog, which the home's does not answer for.
+        const providerWindows = args.some((arg) => arg.startsWith('model_catalog_json='))
+          ? { windows: new Map<string, number>() }
+          : await readCodexProviderModelWindows(accountHomePath)
+        const withProviderWindow = (model: AgentSessionModelOption): AgentSessionModelOption => {
+          if (model.contextWindowTokens) {
+            return model
+          }
+          const window = providerWindows.windows.get(model.id)
+          return window ? { ...model, contextWindowTokens: window } : model
+        }
         const successFromListing = (
           listing: Awaited<ReturnType<typeof fetchCodexModelCatalogListing>>,
           unavailable: AgentModelCatalogSuccess['unavailable']
         ): AgentModelCatalogSuccess => {
           return {
-            models: cwd
+            models: (cwd
               ? listing.models
               : applyCodexConfiguredLaunchDefaults(listing.models, {
                   model: listing.configured?.model ?? null,
                   effort: listing.configured?.effort ?? null
-                }),
+                })
+            ).map(withProviderWindow),
             complete: listing.complete !== false,
             ...(cwd && listing.configured ? { configured: listing.configured } : {}),
             origin: 'probe',

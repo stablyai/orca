@@ -24,6 +24,8 @@ export type StructuredAgentContextUsage = {
   estimated: boolean
   /** The provider's breakdown; empty for an estimate. */
   categories: readonly AgentSessionContextUsageCategory[]
+  /** The model the occupancy belongs to; another model's window never measures it. */
+  model?: string
 }
 
 type ContextFactSource = Pick<AgentJournalRenderItem, 'sequence' | 'body'>
@@ -124,23 +126,47 @@ function summarizeStructuredAgentContextFacts({
       windowTokens: fact.windowTokens,
       percentage: fact.percentage,
       estimated: false,
-      categories: fact.categories
+      categories: fact.categories,
+      // The occupancy belongs to the model that produced it, as the estimate branch does.
+      ...(fact.model ? { model: fact.model } : {})
     }
   }
   // `unknown`, or a kind a newer host writes that this client cannot measure.
   if (fact?.kind !== 'estimate') {
     return null
   }
-  // The writer holds estimates back across a model change, so the newest window is this model's.
-  if (!window) {
+  // The occupancy belongs to the model that produced it; a window of another model cannot measure it.
+  const measured = measuredWindowTokens(fact, window)
+  if (!measured) {
     return null
   }
   const usedTokens = contextTokensFromUsage(fact.usage)
   return {
     usedTokens,
-    windowTokens: window.tokens,
-    percentage: Math.round((usedTokens / window.tokens) * 100),
+    windowTokens: measured,
+    percentage: Math.round((usedTokens / measured) * 100),
     estimated: true,
-    categories: []
+    categories: [],
+    ...(fact.model ? { model: fact.model } : {})
   }
+}
+
+/** The window the occupancy was measured under: the usage's own window, else the newest one that
+ *  names the same model. A window of another model never measures this occupancy. */
+function measuredWindowTokens(
+  fact: Extract<AgentSessionContextUsed, { kind: 'estimate' }>,
+  window: AgentSessionContextWindow | undefined
+): number | null {
+  if (fact.windowTokens !== undefined) {
+    return fact.windowTokens
+  }
+  if (!window) {
+    return null
+  }
+  // Exactly one side names a model: an occupancy whose model is unknown cannot be measured
+  // under another model's window.
+  if (Boolean(fact.model) !== Boolean(window.model)) {
+    return null
+  }
+  return fact.model && window.model && fact.model !== window.model ? null : window.tokens
 }

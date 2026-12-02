@@ -14,6 +14,7 @@ import {
 } from '../protocol/acp-session-setup'
 import type { AntigravityChatAuthConfig } from '../../../shared/agent-accounts/antigravity/antigravity-chat-auth-config'
 import { AcpStructuredOptions } from '../options/acp-structured-options'
+import { readAcpModelWindowCatalog } from '../options/acp-model-window-catalog'
 import type {
   InitializeResponse,
   SetSessionConfigOptionResponse
@@ -104,6 +105,14 @@ export async function readSessionModels(
     }
   }
   const options = new AcpStructuredOptions(spec.dialect)
+  // The account's own catalog states each model's window in the listing too.
+  options.adoptModelWindows(
+    await readAcpModelWindowCatalog({
+      agent: spec.agent,
+      env: authContext?.env ?? {},
+      directory: workspace
+    })
+  )
   options.adoptSession(started.response, 'new')
   let models = [...options.read().models]
   const attemptedModels: string[] = []

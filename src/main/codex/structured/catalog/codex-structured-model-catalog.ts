@@ -53,6 +53,17 @@ function effortChoice(value: unknown): AgentSessionOptionChoice | null {
   }
 }
 
+/** The listing states the model's window under any of these names; the picker shows it. */
+function modelWindowTokens(row: Record<string, unknown>): number | undefined {
+  for (const key of ['contextWindow', 'contextWindowTokens', 'modelContextWindow']) {
+    const value = row[key]
+    if (typeof value === 'number' && Number.isFinite(value) && value > 0) {
+      return value
+    }
+  }
+  return undefined
+}
+
 function modelOption(value: unknown): AgentSessionModelOption | null {
   const row = record(value)
   if (!row) {
@@ -71,10 +82,12 @@ function modelOption(value: unknown): AgentSessionModelOption | null {
         .filter((choice): choice is AgentSessionOptionChoice => choice !== null)
     : []
   const serviceTiers = readCodexServiceTiers(row)
+  const contextWindowTokens = modelWindowTokens(row)
   return {
     id,
     label,
     ...(description ? { description } : {}),
+    ...(contextWindowTokens ? { contextWindowTokens } : {}),
     isDefault: row.isDefault === true,
     ...(defaultEffort ? { defaultEffort } : {}),
     declaredDefaultEffort: defaultEffort ?? null,

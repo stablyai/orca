@@ -42,4 +42,6 @@ export type AcpStructuredTurnsDeps = {
   onCancelTimeout?: (reason: string) => void
   /** The agent had no model for the prompt, which it may word like a sign-in failure. */
   modelRefusal?: (error: AcpAgentError) => SubmissionRejectionFact | undefined
+  /** The model the session runs on; a turn's frames belong to the model it started on. */
+  currentModel?: () => string | undefined
 }

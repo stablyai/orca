@@ -26,6 +26,7 @@ import { sayNativeChatSessionOptionTranslated as say } from './native-chat-sessi
 import type { NativeChatOptionPickerRequest } from './native-chat-option-picker-request'
 import { runSessionOptionSurfaceCall } from './native-chat-session-option-surface-call'
 import { NativeChatModelCombobox } from './NativeChatModelCombobox'
+import { nativeChatModelWindowLabel } from './native-chat-model-window-label'
 import { useNativeChatPickerFocusReturn } from '../../../composer/focus/native-chat-picker-focus-return'
 import { NativeChatSessionOptionRows } from './NativeChatSessionOptionRows'
 import { NativeChatSessionOptionWriteGroup } from './NativeChatSessionOptionWriteGroup'
@@ -140,6 +141,9 @@ function SessionOptionPopover(props: {
     effort && effort.valueSource !== 'unknown' ? selectedNativeChatChoice(effort) : null
   const knownModel = model.valueSource !== 'unknown' && selectedNativeChatChoice(model)
   const pendingSwitch = harnessSwitch?.pendingSwitch ?? null
+  // The listing states the picked model's window; a pending switch names another model, whose
+  // window the live listing does not state.
+  const modelWindowLabel = pendingSwitch ? null : nativeChatModelWindowLabel(model)
   const shownAgent = harnessSwitch ? harnessSwitch.selectedAgent : null
   const shownAgentLabel = shownAgent ? structuredAgentLabel(shownAgent) : null
   const modelLabel = pendingSwitch
@@ -223,6 +227,7 @@ function SessionOptionPopover(props: {
         agentIcon={shownAgent}
         agentLabel={shownAgentLabel}
         modelLabel={modelLabel}
+        modelWindowLabel={modelWindowLabel}
         optionsLabel={optionsLabel}
         tooltipLabel={baseTooltipLabel}
         pendingSwitchHint={pendingSwitchHint}

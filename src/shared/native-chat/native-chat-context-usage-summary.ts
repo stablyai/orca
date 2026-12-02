@@ -6,6 +6,8 @@ export type NativeChatContextUsageSummary = {
   windowTokens: number
   percentage: number
   estimated: boolean
+  /** The model the occupancy belongs to; another model's window never measures it. */
+  model?: string
   /** Largest first, as a share of the window; empty rows are dropped, and deferred rows sit outside the used total. */
   rows: readonly { name: string; tokens: number; percentage: number; deferred?: true }[]
 }
@@ -17,12 +19,16 @@ const CRITICAL_PERCENTAGE = 90
 export function contextUsageRingReadout(usage: NativeChatContextUsageSummary): {
   filled: number
   critical: boolean
+  /** Past the window; the fill stays full, but the reading must not read as merely full. */
+  overLimit: boolean
   used: string
   window: string
 } {
   return {
     filled: Math.min(Math.max(usage.percentage, 0), 100),
     critical: usage.percentage >= CRITICAL_PERCENTAGE,
+    // The token counts decide, not the rounded percentage: 272001 of 272000 is past the window.
+    overLimit: usage.usedTokens > usage.windowTokens,
     used: formatContextTokenCount(usage.usedTokens),
     window: formatContextTokenCount(usage.windowTokens)
   }
@@ -40,6 +46,7 @@ export function summarizeContextUsage(
     windowTokens: usage.windowTokens,
     percentage: usage.percentage,
     estimated: usage.estimated,
+    ...(usage.model ? { model: usage.model } : {}),
     rows: usage.categories
       .filter((row) => row.tokens > 0)
       .map((row) => ({

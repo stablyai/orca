@@ -16,8 +16,15 @@ const statsSchema = lazyZodSchema(() =>
   })
 )
 
+/** The provider's own selector for a model, as its listing names it. */
+function piModelId(model: PiRpcModel): string {
+  return `${model.provider}/${model.id}`
+}
+
 export class PiRpcContextUsage {
   private model?: PiRpcModel
+  /** The window of the model in force; an occupancy is measured against this one. */
+  private windowTokens?: number
   private compactedTokens?: number
 
   compacting(): ProviderTimelineEvent[] {
@@ -33,12 +40,14 @@ export class PiRpcContextUsage {
   setModel(model: PiRpcModel | undefined, at: number): ProviderTimelineEvent[] {
     const changed = model?.id !== this.model?.id || model?.provider !== this.model?.provider
     this.model = model
+    this.windowTokens =
+      model?.contextWindow && model.contextWindow > 0 ? model.contextWindow : undefined
     return model?.contextWindow && model.contextWindow > 0
       ? [
           {
             type: 'context.usage',
             usage: {
-              window: { tokens: model.contextWindow, capturedAt: at },
+              window: { tokens: model.contextWindow, capturedAt: at, model: piModelId(model) },
               ...(changed ? { used: { kind: 'unknown' as const, capturedAt: at } } : {})
             }
           }
@@ -64,7 +73,10 @@ export class PiRpcContextUsage {
               cacheCreationInputTokens: usage.data.cacheWrite,
               cacheReadInputTokens: usage.data.cacheRead
             },
-            capturedAt: at
+            capturedAt: at,
+            // The occupancy belongs to the model that produced it.
+            ...(this.model ? { model: piModelId(this.model) } : {}),
+            ...(this.windowTokens ? { windowTokens: this.windowTokens } : {})
           }
         }
       }
@@ -81,7 +93,11 @@ export class PiRpcContextUsage {
       {
         type: 'context.usage',
         usage: {
-          window: { tokens: context.contextWindow, capturedAt: at },
+          window: {
+            tokens: context.contextWindow,
+            capturedAt: at,
+            ...(this.model ? { model: piModelId(this.model) } : {})
+          },
           used:
             context.tokens == null
               ? this.compactedTokens === undefined
@@ -94,11 +110,13 @@ export class PiRpcContextUsage {
                       cacheCreationInputTokens: 0,
                       cacheReadInputTokens: 0
                     },
-                    capturedAt: at
+                    capturedAt: at,
+                    ...(this.model ? { model: piModelId(this.model) } : {}),
+                    ...(this.windowTokens ? { windowTokens: this.windowTokens } : {})
                   }
               : {
                   kind: 'report',
-                  model: this.model ? `${this.model.provider}/${this.model.id}` : 'unknown',
+                  model: this.model ? piModelId(this.model) : 'unknown',
                   usedTokens: context.tokens,
                   windowTokens: context.contextWindow,
                   percentage: context.percent ?? (context.tokens / context.contextWindow) * 100,
