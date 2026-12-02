@@ -28,6 +28,7 @@ type UsageProviderSnapshots = {
   cursor: ProviderRateLimits | null | undefined
   zcode?: ProviderRateLimits | null
   muse?: ProviderRateLimits | null
+  copilot?: ProviderRateLimits | null
 }
 
 type UsageProviderId = ProviderRateLimits['provider']
@@ -41,7 +42,11 @@ export function isProviderConfigured(
   provider: ProviderRateLimits | null | undefined
 ): provider is ProviderRateLimits {
   // Older main processes may omit newer provider keys during HMR.
-  if (provider == null || provider.status === 'unavailable') {
+  // An unconfirmed Copilot reading stays visible. Other unavailable snapshots stay hidden.
+  if (provider == null) {
+    return false
+  }
+  if (provider.status === 'unavailable' && provider.usageMetadata?.copilotUnconfirmed !== true) {
     return false
   }
   if (provider.status === 'fetching' && !hasUsageData(provider)) {
@@ -107,7 +112,7 @@ export function createPendingProviderSnapshot(providerId: UsageProviderId): Prov
     weekly: null,
     ...(providerId === 'opencode-go' ? { monthly: null } : {}),
     // Bucket-backed providers need bucket-shaped pending skeletons to avoid layout changes on their first reading.
-    ...(providerId === 'cursor' ? { buckets: [] } : {}),
+    ...(providerId === 'cursor' || providerId === 'copilot' ? { buckets: [] } : {}),
     updatedAt: 0,
     error: null,
     status: 'fetching'
@@ -149,7 +154,8 @@ export function isUsageEmptyState(
       providers.antigravity !== null &&
       isProviderSnapshotPending(providers.antigravity)) ||
     (providers.zcode !== undefined && isProviderSnapshotPending(providers.zcode)) ||
-    (providers.muse !== undefined && isProviderSnapshotPending(providers.muse))
+    (providers.muse !== undefined && isProviderSnapshotPending(providers.muse)) ||
+    (providers.copilot !== undefined && isProviderSnapshotPending(providers.copilot))
   ) {
     return false
   }
@@ -164,7 +170,8 @@ export function isUsageEmptyState(
     !isProviderConfigured(providers.antigravity) &&
     !isProviderConfigured(providers.cursor) &&
     !isProviderConfigured(providers.zcode) &&
-    !isProviderConfigured(providers.muse)
+    !isProviderConfigured(providers.muse) &&
+    !isProviderConfigured(providers.copilot)
   )
 }
 
@@ -179,6 +186,7 @@ export function isAnyUsageProviderFetching(providers: UsageProviderSnapshots): b
     providers.grok,
     providers.cursor,
     providers.zcode,
-    providers.muse
+    providers.muse,
+    providers.copilot
   ].some((provider) => provider?.status === 'fetching')
 }

@@ -96,6 +96,13 @@ export type UsageRateLimitMetadata = {
   attemptedAccount?: UsageReadingAccount
   /** Codex: the managed login this auth rejection actually came from. */
   authFailureAccount?: UsageReadingAccount & { accountId: string }
+  /**
+   * GitHub login this Copilot reading belongs to. Omitted when the account is unconfirmed,
+   * so a cache or gh login is not attached to that reading.
+   */
+  copilotLogin?: string | null
+  /** This Copilot reading must not be shown as a confirmed account or its remaining credits. */
+  copilotUnconfirmed?: boolean
 }
 
 export type ProviderRateLimits = {
@@ -110,6 +117,7 @@ export type ProviderRateLimits = {
     | 'cursor'
     | 'zcode'
     | 'muse'
+    | 'copilot'
   /** 5-hour session window, null if not available. */
   session: RateLimitWindow | null
   /** 7-day weekly window, null if not available. */
@@ -172,6 +180,21 @@ export type GrokAccountStatus = {
   error: string | null
 }
 
+/**
+ * `unconfirmed` means config.json was not opened. `ok` with no login is signed out.
+ * Read and parse failures are neither signed out nor unconfirmed.
+ */
+export type CopilotConfigRead = 'ok' | 'read-error' | 'parse-error' | 'unconfirmed'
+
+export type CopilotAccountStatus = {
+  signedIn: boolean
+  /** GitHub login of the Copilot CLI account. Never a token. */
+  login: string | null
+  planType: string | null
+  error: string | null
+  configRead: CopilotConfigRead
+}
+
 export type CursorAccountStatus = {
   signedIn: boolean
   email: string | null
@@ -194,6 +217,7 @@ export type RateLimitState = {
   cursor: ProviderRateLimits | null
   zcode: ProviderRateLimits | null
   muse: ProviderRateLimits | null
+  copilot: ProviderRateLimits | null
   /** Cookie is stored outside GlobalSettings; this durable flag keeps MiniMax visible across reloads/snapshot refreshes. */
   minimaxCookieConfigured: boolean
   /** Expose API-key presence only; main retains the secret. Combined with cookie presence, keeps MiniMax visible across reloads. */

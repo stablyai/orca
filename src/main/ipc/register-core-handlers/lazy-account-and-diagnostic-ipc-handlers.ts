@@ -47,6 +47,12 @@ const GROK_ACCOUNT_CHANNELS = ['grokAccounts:getStatus'] as const
 
 const CURSOR_ACCOUNT_CHANNELS = ['cursorAccounts:getStatus'] as const
 
+const COPILOT_ACCOUNT_CHANNELS = [
+  'copilotAccounts:getStatus',
+  'copilotAccounts:openSettingsSurface',
+  'copilotAccounts:closeSettingsSurface'
+] as const
+
 export function registerLazyAccountAndDiagnosticIpcHandlers(rateLimits: RateLimitService): void {
   registerLazyIpcHandleGroup(DIAGNOSTICS_CHANNELS, async (ipc) => {
     const { registerDiagnosticsHandlers } = await import('../diagnostics')
@@ -94,5 +100,10 @@ export function registerLazyAccountAndDiagnosticIpcHandlers(rateLimits: RateLimi
   registerLazyIpcHandleGroup(CURSOR_ACCOUNT_CHANNELS, async (ipc) => {
     const { registerCursorAccountHandlers } = await import('../accounts/cursor-accounts')
     registerCursorAccountHandlers(ipc)
+  })
+
+  registerLazyIpcHandleGroup(COPILOT_ACCOUNT_CHANNELS, async (ipc) => {
+    const { registerCopilotAccountHandlers } = await import('../accounts/copilot-accounts')
+    registerCopilotAccountHandlers(ipc)
   })
 }

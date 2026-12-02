@@ -2,6 +2,7 @@ import type {
   ProviderRateLimits,
   RateLimitWindow
 } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import { copilotUnconfirmedLabel } from '../../../../../shared/agent-usage/rate-limits/copilot-unconfirmed'
 import {
   createPoolGroupLabelIndex,
   isGroupedUsagePool,
@@ -105,6 +106,9 @@ export function ProviderIcon({
   }
   if (provider === 'cursor') {
     return <AgentIcon agent="cursor" size={size} />
+  }
+  if (provider === 'copilot') {
+    return <AgentIcon agent="copilot" size={size} />
   }
   return <ClaudeIcon size={size} />
 }
@@ -275,6 +279,20 @@ export function ProviderPanel({
   }
 
   const name = getProviderDisplayName(p.provider)
+
+  if (p.provider === 'copilot') {
+    return (
+      <div className={`text-xs ${className ?? 'w-full'}`}>
+        {embedded ? null : (
+          <div className={`flex items-center gap-1.5 font-medium ${textClass}`}>
+            <ProviderIcon provider={p.provider} />
+            {name}
+          </div>
+        )}
+        <div className={mutedClass}>{copilotUnconfirmedLabel(t)}</div>
+      </div>
+    )
+  }
 
   if (p.status === 'unavailable') {
     return (

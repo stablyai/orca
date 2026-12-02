@@ -1,5 +1,6 @@
 import { translate } from '@/i18n/i18n'
 import type { PreloadApi } from '../../../../../preload/api-types'
+import { copilotUnconfirmedAccount } from '../../../../../shared/agent-usage/rate-limits/copilot-unconfirmed'
 import type {
   ClaudeRateLimitAccountsState,
   CodexRateLimitAccountsState
@@ -76,6 +77,14 @@ export function createOpenCodeGoCredentialsApi(): PreloadApi['opencodeGoCredenti
     saveApiKey: () =>
       Promise.reject(new Error('OpenCode Go key storage is only available in the desktop app.')),
     clearApiKey: () => Promise.resolve(notConfigured)
+  }
+}
+
+export function createCopilotAccountsApi(): NonNullable<Partial<PreloadApi>['copilotAccounts']> {
+  return {
+    getStatus: () => Promise.resolve(copilotUnconfirmedAccount()),
+    openSettingsSurface: () => Promise.resolve(0),
+    closeSettingsSurface: () => Promise.resolve()
   }
 }
 

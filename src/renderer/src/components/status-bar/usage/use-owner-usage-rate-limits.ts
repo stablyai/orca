@@ -23,6 +23,7 @@ import { useAppStore } from '../../../store/index'
 import {
   isOwnerReturnToLocal,
   resolveOwnerUsageRateLimits,
+  type DisplayedOwnerRateLimits,
   type OwnerUsageState
 } from './owner-usage-rate-limits'
 import {
@@ -60,7 +61,7 @@ export function getUsageOwnerHostScope(
 export type OwnerUsageRateLimits = {
   /** Whose accounts the shown usage belongs to; account switchers list this owner's accounts. */
   owner: AccountOwner | null
-  rateLimits: RateLimitState
+  rateLimits: DisplayedOwnerRateLimits
   accounts: ProviderAccountsSnapshot | null
   /** Null when this device owns the shown usage. */
   remoteOwner: RemoteUsageOwner | null

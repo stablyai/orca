@@ -9,7 +9,8 @@ export const ACCOUNTS_SECTION_IDS = {
   minimax: 'accounts-minimax',
   grok: 'accounts-grok',
   antigravity: 'accounts-antigravity',
-  cursor: 'accounts-cursor'
+  cursor: 'accounts-cursor',
+  copilot: 'accounts-copilot'
 } as const
 
 export const getAccountsLocationSearchEntries = createLocalizedCatalog(() => [
@@ -229,6 +230,32 @@ export const getAccountsCursorSearchEntries = createLocalizedCatalog(() => [
   }
 ])
 
+export const getAccountsCopilotSearchEntries = createLocalizedCatalog(() => [
+  {
+    targetSectionId: ACCOUNTS_SECTION_IDS.copilot,
+    title: translate('auto.components.settings.accounts.search.copilot.title', 'Copilot usage'),
+    description: translate(
+      'auto.components.settings.accounts.search.copilot.description',
+      'Copilot account and remaining AI credits are unconfirmed.'
+    ),
+    keywords: [
+      ...translateSearchKeyword(
+        'auto.components.settings.accounts.search.copilot.kw.copilot',
+        'copilot'
+      ),
+      ...translateSearchKeyword('auto.components.settings.accounts.search.copilot.kw.aic', 'aic'),
+      ...translateSearchKeyword(
+        'auto.components.settings.accounts.search.cursor.kw.usage',
+        'usage'
+      ),
+      ...translateSearchKeyword(
+        'auto.components.settings.accounts.search.cursor.kw.statusBar',
+        'status bar'
+      )
+    ]
+  }
+])
+
 export const getAccountsZcodePlanSearchEntries = createLocalizedCatalog(() => [
   {
     title: translate(
@@ -271,5 +298,6 @@ export const getAccountsPaneSearchEntries = createLocalizedCatalog((): SettingsS
   ...getAccountsGrokSearchEntries(),
   ...getAccountsAntigravitySearchEntries(),
   ...getAccountsCursorSearchEntries(),
+  ...getAccountsCopilotSearchEntries(),
   ...getAccountsZcodePlanSearchEntries()
 ])

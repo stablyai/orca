@@ -35,6 +35,11 @@ import { isOwnerNotSetUpPlaceholder } from './usage/owner-usage-rate-limits'
 
 type StatusBarController = NonNullable<ReturnType<typeof useStatusBarController>>
 
+/** Copilot spells "left" on its chip, so the shared Used/Remaining label does not cover it. */
+function sharesRowUsageUnit(provider: string): boolean {
+  return provider !== 'copilot'
+}
+
 /** The status bar's usage chips, their roster popover and the refresh button. */
 export function StatusBarUsageArea({
   controller
@@ -67,14 +72,12 @@ export function StatusBarUsageArea({
   } = controller
   const levelMode = (level: number) =>
     USAGE_ROW_LEVELS[level]?.tightestOnly ? 'compact' : statusBarUsageMode
+  const sharesUnitAt = (p: (typeof rosterProviders)[number], level: number): boolean =>
+    sharesRowUsageUnit(p.provider) && usageChipShowsPercentage(p, levelMode(level), t)
   const chipFacts: UsageChipFacts[] = rosterProviders.map((p) => ({
     provider: p.provider,
     urgent: isUsageUrgent(p),
-    percentage: [
-      usageChipShowsPercentage(p, levelMode(0), t),
-      usageChipShowsPercentage(p, levelMode(1), t),
-      usageChipShowsPercentage(p, levelMode(2), t)
-    ]
+    percentage: [sharesUnitAt(p, 0), sharesUnitAt(p, 1), sharesUnitAt(p, 2)]
   }))
   const usageLayout: UsageRowLayout = usageWidths
     ? chooseUsageRowLayout(usageWidths, chipFacts)
@@ -83,7 +86,11 @@ export function StatusBarUsageArea({
   const usageCompact = USAGE_ROW_LEVELS[usageLayout.level]?.compact ?? false
   const shownProviders = rosterProviders.filter((p) => !usageLayout.collapsed.includes(p.provider))
   const hiddenProviders = rosterProviders.filter((p) => usageLayout.collapsed.includes(p.provider))
-  const showUnitLabel = shownProviders.some((p) => usageChipShowsPercentage(p, usageMode, t))
+  const showUnitLabel = shownProviders.some((p) => sharesUnitAt(p, usageLayout.level))
+  // Why the roster: Copilot is omitted here, and the hidden width must not follow the chosen form.
+  const measureSharedUnit = rosterProviders.some(
+    (p) => sharesUnitAt(p, 0) || sharesUnitAt(p, 1) || sharesUnitAt(p, 2)
+  )
   // Why: chips show errors as bare alerts, so the menu button carries their messages for keyboard users.
   const alertDescriptionId = useId()
   const alertDescription = rosterProviders
@@ -262,9 +269,11 @@ export function StatusBarUsageArea({
           inert
           className="pointer-events-none invisible absolute left-0 top-0 flex w-max items-center"
         >
-          <span data-measure-unit="" className="inline-flex">
-            <UsageUnitLabel display={usagePercentageDisplay} compact={compactBar} />
-          </span>
+          {measureSharedUnit ? (
+            <span data-measure-unit="" className="inline-flex">
+              <UsageUnitLabel display={usagePercentageDisplay} compact={compactBar} />
+            </span>
+          ) : null}
           {rosterProviders.flatMap((p) =>
             USAGE_ROW_LEVELS.map((level, index) => (
               <span

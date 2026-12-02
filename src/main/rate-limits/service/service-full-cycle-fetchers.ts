@@ -134,6 +134,7 @@ export type StartFullCycleProviderFetchesArgs = {
   grokAuthReadResult: GrokAuthReadResult | null
   cursorDisabled: boolean
   onCursorAuthConfigured: (configured: boolean) => void
+  copilotDisabled: boolean
   zcodeSkipped: boolean
   zcodePlanConfigResult: ZcodePlanResolvedConfig
   zcodePlanCredential: { apiKey: string; baseUrl: string } | null
@@ -151,6 +152,7 @@ export type StartedFullCycleProviderFetches = {
   >
   grokResultPromise: Promise<SettledProviderResult>
   cursorResultPromise: Promise<SettledProviderResult>
+  copilotResultPromise: Promise<SettledProviderResult>
   zcodeResultPromise: Promise<SettledProviderResult>
 }
 
@@ -163,6 +165,7 @@ export function startFullCycleProviderFetches(
   const boundSignal = (provider: GatedUsageProvider): AbortSignal =>
     AbortSignal.any([cycleSignal, providerSignals[provider]])
   const cursorSignal = boundSignal('cursor')
+  const copilotSignal = boundSignal('copilot')
   const zcodeSignal = boundSignal('zcode')
   const grokSignal = boundSignal('grok')
   const codexSignal = boundSignal('codex')
@@ -189,6 +192,16 @@ export function startFullCycleProviderFetches(
           args.onCursorAuthConfigured(authReadResult.status === 'ok')
           return fetchCursorRateLimits({ signal: cursorSignal, authReadResult })
         })
+  )
+
+  const copilotResultPromise = settleSiblingProviderFetch(
+    args.copilotDisabled
+      ? Promise.resolve(providerDisabledUsageSnapshot('copilot'))
+      : import('../providers/copilot/copilot-usage-fetcher').then(({ fetchCopilotRateLimits }) =>
+          copilotSignal.aborted
+            ? providerDisabledUsageSnapshot('copilot')
+            : fetchCopilotRateLimits({ signal: copilotSignal })
+        )
   )
 
   const zcodeResultPromise = settleSiblingProviderFetch(
@@ -296,6 +309,7 @@ export function startFullCycleProviderFetches(
     resultsPromise,
     grokResultPromise,
     cursorResultPromise,
+    copilotResultPromise,
     zcodeResultPromise
   }
 }

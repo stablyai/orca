@@ -1,7 +1,7 @@
 import { RateLimitServiceFullCyclePreparation } from './service-full-cycle-preparation'
 import { isZcodeUsageCredentialCurrent } from '../providers/zcode/zcode-usage-credentials'
 import { settleSiblingProviderResult } from './service-sibling-provider-result'
-import { hasKnownProvenanceChange } from './service-result-policy'
+import { copilotAttemptedLoginChanged, hasKnownProvenanceChange } from './service-result-policy'
 import { resolveMuseCycleState, startMuseUsageFetch } from './service-muse-usage-fetch'
 import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { GatedUsageProvider } from './service-types'
@@ -54,6 +54,7 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
       miniMaxDisabled,
       grokDisabled,
       cursorDisabled,
+      copilotDisabled,
       zcodeConfigChanged,
       zcodeGeneration,
       zcodeSkipped,
@@ -62,6 +63,7 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
       results: [claudeResult, codexResult, opencodeGoResult, kimiResult, miniMaxResult],
       grokResultPromise,
       cursorResultPromise,
+      copilotResultPromise,
       zcodeResultPromise
     } = prepared
     if (signal.aborted) {
@@ -228,6 +230,24 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
           : zcode.status === 'error' && !sameZcodeAccount
             ? zcode
             : this.applyStalePolicy(zcode, previousState.zcode)
+    })
+    // Copilot's gh probe can use the whole timeout. Settled siblings stay ahead of it.
+    const copilotSettled = await copilotResultPromise
+    if (signal.aborted) {
+      return
+    }
+    const shouldApplyCopilot = !copilotDisabled && isCurrent('copilot')
+    const copilot = settleSiblingProviderResult('copilot', copilotSettled)
+    if (shouldApplyCopilot) {
+      this.trackActiveFailureStreak('copilot', copilot)
+    }
+    this.updateState({
+      ...this.state,
+      copilot: shouldApplyCopilot
+        ? copilotAttemptedLoginChanged(previousState.copilot, copilot)
+          ? copilot
+          : this.applyStalePolicy(copilot, previousState.copilot)
+        : this.state.copilot
     })
 
     // Published separately so slow CLI probes never delay the sibling batch above.

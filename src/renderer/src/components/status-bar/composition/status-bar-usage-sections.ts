@@ -24,6 +24,10 @@ export function getStatusBarUsageSections(
   if (!p || p.status === 'idle' || p.status === 'unavailable') {
     return []
   }
+  if (p.provider === 'copilot') {
+    // The account is unconfirmed, so neither the chip nor its overflow shows an AIC percentage.
+    return []
+  }
   if (mode === 'compact') {
     // Why 'all': the status bar keeps its original headline, Fable included.
     const headline = getUsageHeadlineSection(p, t, 'all')

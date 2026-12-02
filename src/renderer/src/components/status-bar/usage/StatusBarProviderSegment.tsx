@@ -26,11 +26,12 @@ import {
   isUsageWaitingForCli
 } from '../../../../../shared/agent-usage/status-copy/usage-error-copy'
 import { getTightestUsageSection, getUsageHeadlineSection } from './usage-headline-sections'
-import { formatBareUsagePercentage } from './usage-percentage-label'
+import { formatBareUsagePercentage, formatUsagePercentageLabel } from './usage-percentage-label'
 import { formatUsageChipTitle } from './usage-chip-title'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, useIntlLocale, type Translate } from '@/i18n/use-translate'
 import { getStatusBarUsageSections } from '../composition/status-bar-usage-sections'
+import { copilotUnconfirmedLabel } from '../../../../../shared/agent-usage/rate-limits/copilot-unconfirmed'
 import { GroupedPoolUsage } from './usage-grouped-pools'
 import { formatStatusBarSectionLabel } from './usage-pool-label'
 import {
@@ -59,7 +60,8 @@ function WindowLabel({
   display,
   showLabel = true,
   labelFirst = false,
-  compact = false
+  compact = false,
+  spellRemaining = false
 }: {
   w: RateLimitWindow
   label: string
@@ -68,9 +70,13 @@ function WindowLabel({
   labelFirst?: boolean
   /** Compact bar: a regular-weight bright number with a smaller unit at 70% of its color. */
   compact?: boolean
+  /** Say "left" on the chip. The row's Used/Remaining label stays the global choice. */
+  spellRemaining?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
-  const text = formatBareUsagePercentage(w.usedPercent, display, t)
+  const text = spellRemaining
+    ? formatUsagePercentageLabel(w.usedPercent, 'remaining', t)
+    : formatBareUsagePercentage(w.usedPercent, display, t)
   if (compact) {
     const value = String(getDisplayedUsagePercentage(w.usedPercent, display))
     const at = text.indexOf(value)
@@ -151,6 +157,9 @@ function getProviderLetter(provider: ProviderRateLimits['provider']): string {
       return 'Z'
     case 'muse':
       return 'S'
+    case 'copilot':
+      // C is Claude and U is Cursor. P is unused and is the readable letter in Copilot.
+      return 'P'
     case 'codex':
       return 'X'
   }
@@ -255,6 +264,9 @@ export function ProviderSegment({
   const provider = p?.provider ?? 'claude'
   const usageFormat = useAppStore((state) => state.statusBarUsageFormat)
   const template = resolveStatusBarUsageTemplate(usageFormat, provider)
+  // A shared template can name every bucket and the global Used/Remaining choice.
+  // Copilot stays on the unconfirmed sentence, so a template cannot turn it into a percentage.
+  const chipTemplate = provider === 'copilot' ? null : template
   const statusLabel = p ? getProviderUsageStatusLabel(p, t) : ''
   // Why: not a problem; the CLI updates its own login the next time it runs.
   const calm = p ? isUsageWaitingForCli(p) : false
@@ -266,12 +278,17 @@ export function ProviderSegment({
     : null
   const sections = getStatusBarUsageSections(p, mode, t)
   const groupedBuckets = sections.map((section) => section.window).filter(isGroupedUsagePool)
+  // Copilot's chip is remaining AI credits. Details keep the Used/Left toggle.
+  const chipDisplay = provider === 'copilot' ? 'remaining' : display
+  const meterWindow =
+    provider === 'copilot' ? (sections[0]?.window ?? null) : (tightest?.window ?? null)
+  const hasChipWindow = provider === 'copilot' ? meterWindow != null : tightest != null
   const showLabels = mode === 'verbose' || !compact
   // Why: gate only the clock, never the label, so visibility can't change width and re-trigger itself.
   const now = useResetCountdownClock(
     !countdownActive
       ? []
-      : template && p
+      : chipTemplate && p
         ? [p.session?.resetsAt, p.weekly?.resetsAt, p.fableWeekly?.resetsAt, p.monthly?.resetsAt]
         : mode === 'verbose'
           ? groupedBuckets
@@ -283,11 +300,22 @@ export function ProviderSegment({
   const compactBar = barMode === 'compact'
 
   // Why static: unfocused windows never poll, so a pending chip's pulse would redraw the compositor indefinitely.
-  if (!p || p.status === 'idle' || (p.status === 'fetching' && !tightest)) {
+  if (!p || p.status === 'idle' || (p.status === 'fetching' && !hasChipWindow)) {
     return (
       <span className="inline-flex items-center gap-1 text-muted-foreground">
         <ProviderIcon provider={provider} size={12} />
         <span>···</span>
+      </span>
+    )
+  }
+
+  if (provider === 'copilot') {
+    const unconfirmed = copilotUnconfirmedLabel(t)
+    return (
+      <span className="inline-flex items-center gap-1 text-muted-foreground" title={unconfirmed}>
+        <ProviderIcon provider={provider} size={12} />
+        <span className="text-[11px] font-medium">{unconfirmed}</span>
+        {p.status === 'ok' && !hasChipWindow ? <span>--</span> : null}
       </span>
     )
   }
@@ -319,8 +347,8 @@ export function ProviderSegment({
     )
   }
 
-  // Why text: only a calm CLI wait reaches here, and it is not a problem to flag.
-  if (p.status === 'error' && !tightest) {
+  // Why text: nothing left to show. Kept Chat or Completions still need the warning.
+  if (p.status === 'error' && !hasChipWindow && !tightest) {
     return (
       <span className="inline-flex items-center gap-1 text-muted-foreground">
         <ProviderIcon provider={provider} size={12} />
@@ -345,8 +373,8 @@ export function ProviderSegment({
 
   // Why the form, not barMode: a narrow Detailed chip is a bare percent too, so it needs the name.
   const compactTitle =
-    mode === 'compact' && tightest && !measuring
-      ? [formatUsageChipTitle(p, sections[0], display, t), hostLabel].filter(Boolean).join('\n')
+    mode === 'compact' && hasChipWindow && !measuring
+      ? [formatUsageChipTitle(p, sections[0], chipDisplay, t), hostLabel].filter(Boolean).join('\n')
       : undefined
 
   return (
@@ -357,11 +385,11 @@ export function ProviderSegment({
       title={compactTitle}
     >
       <ProviderIcon provider={provider} size={12} />
-      {!template && mode === 'verbose' && tightest && !compact ? (
-        <MiniBar usedPct={clampUsedPercent(tightest.window.usedPercent)} display={display} />
+      {!chipTemplate && mode === 'verbose' && meterWindow && !compact ? (
+        <MiniBar usedPct={clampUsedPercent(meterWindow.usedPercent)} display={chipDisplay} />
       ) : null}
-      {template ? (
-        <CustomUsageText template={template} limits={p} display={display} now={now} />
+      {chipTemplate ? (
+        <CustomUsageText template={chipTemplate} limits={p} display={display} now={now} />
       ) : showGroupedPools ? (
         <GroupedPoolUsage
           visibleBuckets={groupedBuckets}
@@ -380,7 +408,8 @@ export function ProviderSegment({
                   ? section.label
                   : formatStatusBarSectionLabel(p, section, now, t, sectionPoolLabels)
               }
-              display={display}
+              display={chipDisplay}
+              spellRemaining={provider === 'copilot'}
               showLabel={showLabels && section.label !== '' && !(compactBar && section.labelFirst)}
               labelFirst={section.labelFirst}
               compact={compactBar}

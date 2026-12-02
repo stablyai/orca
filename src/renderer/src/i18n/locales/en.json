@@ -930,7 +930,8 @@
         "gitBlameKeywordAuthor": "author",
         "gitBlameKeywordCommit": "commit",
         "gitBlameToggleDescription": "Show the author and age of the cursor line. Click it to open the commit.",
-        "antigravityToggleDescription": "Show Antigravity subscription usage for the active workspace."
+        "antigravityToggleDescription": "Show Antigravity subscription usage for the active workspace.",
+        "copilotToggleDescription": "Copilot account and remaining AI credits are unconfirmed."
       },
       "menuBarIcon": {
         "description": "Keep an Orca shortcut and activity indicator in the macOS menu bar.",
@@ -2171,7 +2172,7 @@
     },
     "navigation": {
       "accounts": {
-        "description": "Optional account switching and usage setup for Claude, Codex, Antigravity, OpenCode Go, MiniMax, and Grok."
+        "description": "Optional account switching and usage setup for Claude, Codex, Antigravity, OpenCode Go, MiniMax, Grok, and Copilot."
       }
     },
     "mcpServers": {
@@ -6359,7 +6360,8 @@
             "staleCodexSessions_other": "{{count}} Codex sessions are still on the old account.",
             "windowWeeks": "{{value0}}wk",
             "museUsageMenu": "Muse Usage",
-            "antigravityUsageMenu": "Antigravity Usage"
+            "antigravityUsageMenu": "Antigravity Usage",
+            "copilotUsageMenu": "Copilot Usage"
           },
           "StatusBarUsageEmptyCta": {
             "828c764a79": "Connect an account",
@@ -11436,7 +11438,15 @@
             "54c541fc6e": "Codex accounts",
             "4518496456": "Active Codex account",
             "be3a748ebb": "Claude accounts",
-            "9b6ce52c36": "MiniMax usage"
+            "9b6ce52c36": "MiniMax usage",
+            "copilot": {
+              "title": "Copilot usage",
+              "description": "Copilot account and remaining AI credits are unconfirmed.",
+              "kw": {
+                "copilot": "copilot",
+                "aic": "aic"
+              }
+            }
           }
         },
         "advanced": {
@@ -11717,7 +11727,11 @@
             "ba1f9d39a6": "Antigravity usage",
             "antigravityUsageDescription": "Show Antigravity subscription usage in the status bar.",
             "antigravityKeyword": "antigravity",
-            "51b0ccd6a2": "google"
+            "51b0ccd6a2": "google",
+            "copilotUsage": "Copilot usage",
+            "copilotUsageDescription": "The status bar shows the Copilot account and remaining AI credits as unconfirmed.",
+            "copilot": "copilot",
+            "github": "github"
           }
         },
         "auto": {
@@ -15487,6 +15501,27 @@
           "cancel": "Cancel",
           "confirm": "Remove",
           "unknownHost": "Unknown host"
+        },
+        "CopilotAccountsSection": {
+          "title": "Copilot",
+          "subtitle": "Orca does not read Copilot CLI credentials.",
+          "unconfirmed": "Copilot account and remaining AI credits are unconfirmed.",
+          "dashboardLink": "GitHub Copilot",
+          "loading": "Loading…",
+          "signedIn": "Signed in",
+          "signedInPlan": "Signed in with Copilot CLI ({{plan}}). The status bar shows this account’s AI credits.",
+          "signedInPlanOnly": "Signed in with Copilot CLI ({{plan}}).",
+          "signedInGeneric": "Signed in with Copilot CLI. The status bar shows this account’s AI credits.",
+          "signedInGenericOnly": "Signed in with Copilot CLI.",
+          "signedOut": "No Copilot CLI sign-in found on this computer",
+          "signedOutHelp": "Run copilot login in a terminal, then click Refresh usage.",
+          "refreshUsage": "Refresh usage",
+          "usageTitle": "AI credits",
+          "usageDescription": "The status bar shows how much of this AIC allowance is left. Chat and completions stay in the usage details.",
+          "usageDescriptionUnconfirmedLogin": "The status bar shows how much of this AIC allowance is left. The sign-in for this reading is not confirmed. Chat and completions stay in the usage details.",
+          "usageDescriptionUnmatchedLogin": "These credits are not from the Copilot CLI login shown here. Chat and completions stay in the usage details.",
+          "aicRemaining": "AIC left",
+          "resets": "Resets {{when}}"
         }
       },
       "right": {

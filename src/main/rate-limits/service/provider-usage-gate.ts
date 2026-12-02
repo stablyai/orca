@@ -1,4 +1,5 @@
 import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
+import { COPILOT_AIC_BUCKET_NAME } from '../../../shared/agent-usage/rate-limits/copilot-usage-buckets'
 import { providerDisabledUsageSnapshot } from './disabled-usage-snapshot'
 import type {
   ActiveRateLimitProvider,
@@ -24,7 +25,8 @@ export const GATED_PROVIDER_STATE_SLOTS: readonly (readonly [
   ['antigravity', 'antigravity'],
   ['cursor', 'cursor'],
   ['zcode', 'zcode'],
-  ['muse', 'muse']
+  ['muse', 'muse'],
+  ['copilot', 'copilot']
 ]
 
 export function hasOpenCodeGoConfiguredCredential(config: OpenCodeGoResolvedConfig): boolean {
@@ -38,6 +40,61 @@ export function hasOpenCodeGoConfiguredCredential(config: OpenCodeGoResolvedConf
 
 export function hasZcodeConfiguredCredential(result: ZcodePlanResolvedConfig): boolean {
   return Boolean(result.config.apiKey) || result.error !== null
+}
+
+/** Kept windows are not this account's confirmed remaining credits. */
+function markCopilotUnconfirmed(reading: ProviderRateLimits): ProviderRateLimits {
+  return {
+    ...reading,
+    usageMetadata: {
+      ...reading.usageMetadata,
+      copilotLogin: undefined,
+      copilotUnconfirmed: true
+    }
+  }
+}
+
+/** A reset that has arrived is not a current window. A missing reset stays current. */
+function currentWindow(
+  window: ProviderRateLimits['session'],
+  now: number
+): ProviderRateLimits['session'] {
+  return window && (typeof window.resetsAt !== 'number' || window.resetsAt > now) ? window : null
+}
+
+/**
+ * The restored chip is unconfirmed, so the AIC bucket and its session numbers do not come back.
+ * A separate Chat or completions window stays when its own reset is still ahead.
+ */
+function restoredCopilotReading(
+  saved: ProviderRateLimits | null,
+  now: number
+): ProviderRateLimits | null {
+  if (!saved) {
+    return null
+  }
+  const buckets = saved.buckets?.filter(
+    (bucket) =>
+      bucket.name !== COPILOT_AIC_BUCKET_NAME &&
+      (typeof bucket.resetsAt !== 'number' || bucket.resetsAt > now)
+  )
+  const weekly = currentWindow(saved.weekly, now)
+  if (!weekly && !buckets?.length) {
+    return markCopilotUnconfirmed({
+      ...saved,
+      session: null,
+      weekly: null,
+      buckets: undefined,
+      status: 'unavailable',
+      error: null
+    })
+  }
+  return markCopilotUnconfirmed({
+    ...saved,
+    session: null,
+    weekly,
+    ...(buckets?.length ? { buckets } : { buckets: undefined })
+  })
 }
 
 /** Tracks per-provider usage policies, abort signals, and configured-only probe skips. */
@@ -179,7 +236,8 @@ export class ProviderUsageGate {
       antigravity: this.signal('antigravity'),
       cursor: this.signal('cursor'),
       zcode: this.signal('zcode'),
-      muse: this.signal('muse')
+      muse: this.signal('muse'),
+      copilot: this.signal('copilot')
     }
   }
 
@@ -246,7 +304,9 @@ export class ProviderUsageGate {
         continue
       }
       if (state[slot] === disabledSnapshot) {
-        nextState[slot] = this.takeSuspendedReading(provider)
+        const restored = this.takeSuspendedReading(provider)
+        nextState[slot] =
+          provider === 'copilot' ? restoredCopilotReading(restored, Date.now()) : restored
         stateChanged = true
         reEnabled = true
       }
