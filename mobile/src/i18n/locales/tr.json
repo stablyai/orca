@@ -8843,6 +8843,8 @@
     "cloningName": "{{name}} klonlanıyor",
     "cloneRepository": "Depoyu klonla",
     "clone": "Klonla",
+    "cancelClone": "Klonlamayı iptal et",
+    "cancelCloneUnconfirmed": "İptal doğrulanamadı. Klonlama hâlâ devam ediyor olabilir.",
     "cloningElapsed": "Klonlanıyor… {{elapsed}}",
     "repositoryUrl": "Depo URL'si",
     "name": "Ad",
