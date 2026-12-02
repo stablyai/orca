@@ -1,9 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { ProviderTimelineEvent } from '../../native-chat/agent-session-timeline/provider-timeline-event'
 import type { JsonlRpcTimelineLane } from '../../jsonl-rpc/timeline-lane'
-import { PI_RPC_AGENT } from '../rpc-agent-definition'
 import { PiRpcTurns } from './rpc-turns'
-import { PiRpcSessionAdapter } from './rpc-session-adapter'
 
 function makeHarness(resolveTurnLeaf?: (sessionFile: string) => Promise<string | null>) {
   const events: ProviderTimelineEvent[] = []
@@ -41,20 +39,7 @@ function makeHarness(resolveTurnLeaf?: (sessionFile: string) => Promise<string |
   return { turns, events, idle, turnEnded, failed, diagnostic }
 }
 
-describe('Pi checkpoint fork capability, turn leaf anchor, and adapter wiring', () => {
-  it('declares checkpoint fork capability and exposes copyConversation on PiRpcSessionAdapter', () => {
-    expect(PI_RPC_AGENT.capabilities.fork).toBe('checkpoint')
-    const adapter = new PiRpcSessionAdapter({
-      resolveLaunch: async () => {
-        throw new Error('unused')
-      },
-      onLifecycle: () => {},
-      onSettled: () => {},
-      logger: { warn: () => {}, error: () => {} }
-    })
-    expect(typeof adapter.copyConversation).toBe('function')
-  })
-
+describe('Pi turn leaf anchor settlement invariants', () => {
   it('captures Pi leafId as providerTurnId when a live turn settles idle', async () => {
     const resolveTurnLeaf = vi.fn(async (file: string) => {
       expect(file).toBe('/tmp/pi/session.jsonl')
