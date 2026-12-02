@@ -31,6 +31,7 @@ export function createStructuredAgentSessionFrameHandler(
     sessionId: string
     applyEvent: (event: AgentSessionSubscribeEvent, options?: { opensSubscription: true }) => void
     onHistoryReadInvalidated: () => void
+    onProviderReceived?: (clientMessageId: string) => void
     credit?: StructuredAgentSessionLiveReadCredit
   },
   frame: StructuredAgentSessionFrameState,
@@ -78,6 +79,10 @@ export function createStructuredAgentSessionFrameHandler(
     // Note delivered frames; local subscribe can resolve before the host refuses opening.
     if (event.type !== 'end') {
       reconnectScheduler.noteDelivered()
+    }
+    // Read straight off the frame: the coalescer may hold it while the window is hidden.
+    if (event.type === 'batch' && event.providerReceived !== undefined) {
+      args.onProviderReceived?.(event.providerReceived)
     }
     if (event.type === 'snapshot' || event.type === 'reset') {
       requestReader.invalidate()
