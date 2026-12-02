@@ -50,6 +50,8 @@ import { createEditorSaveSlots, type EditorSaveRequest } from './editor-save-slo
 import { EditorSaveDiscardedError } from '../flush/editor-discard-epoch'
 import { hasEditorBytesDraft, saveEditorBytesDraft } from '../bytes/editor-bytes-documents'
 import { insertFinalNewlineBeforeSave } from '../transforms/editor-final-newline'
+import { isCommitDiffTab } from '../../stack-commit-edit/stack-commit-edit-context'
+import { writeStackCommitTabSave } from '../../stack-commit-edit/stack-commit-save'
 
 // Keep debounce and settle coordination with the queue to prevent competing saves.
 export function createEditorSaveQueue(store: AppStoreApi): EditorSaveQueue {
@@ -117,6 +119,10 @@ export function createEditorSaveQueue(store: AppStoreApi): EditorSaveQueue {
       return nothingToWrite
     }
     const buffered = store.getState().editorDrafts[fileId] ?? request.fallbackContent
+    // A commit diff's modified side is a commit blob: saving rewrites the stack, never the working tree.
+    if (liveFile.diffSource === 'commit' && isCommitDiffTab(liveFile)) {
+      return writeStackCommitTabSave(store, liveFile, buffered, trigger)
+    }
     const transformed = editorSaveTransform(store, liveFile, request, buffered)
     const transformedContent = transformed ? await transformed : buffered
     if (

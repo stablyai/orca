@@ -6,7 +6,11 @@ import { resolveRuntimeWorktreeByPath } from '../workspaces/web-runtime-worktree
 
 export function createWebGitRebaseApi(): Pick<
   PreloadApi['git'],
-  'abortRebase' | 'continueRebase' | 'rebaseAutoStash'
+  | 'abortRebase'
+  | 'continueRebase'
+  | 'rebaseAutoStash'
+  | 'stackCommitEditability'
+  | 'rewriteStackCommitFile'
 > {
   return {
     abortRebase: async ({ worktreePath }) => {
@@ -34,6 +38,20 @@ export function createWebGitRebaseApi(): Pick<
         worktree: toRuntimeWorktreeSelector(worktree.id)
       })
       return result.autoStash
+    },
+    stackCommitEditability: async ({ worktreePath, connectionId: _connectionId, ...target }) => {
+      const worktree = await resolveRuntimeWorktreeByPath(worktreePath)
+      return callRuntimeResult('git.stackCommitEditability', {
+        worktree: toRuntimeWorktreeSelector(worktree.id),
+        ...target
+      })
+    },
+    rewriteStackCommitFile: async ({ worktreePath, connectionId: _connectionId, ...request }) => {
+      const worktree = await resolveRuntimeWorktreeByPath(worktreePath)
+      return callRuntimeResult('git.rewriteStackCommitFile', {
+        worktree: toRuntimeWorktreeSelector(worktree.id),
+        ...request
+      })
     }
   }
 }

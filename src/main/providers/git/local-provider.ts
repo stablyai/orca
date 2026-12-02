@@ -18,6 +18,8 @@ import {
   readRebaseAutoStash
 } from '../../git/source-control/mutations/git-conflict-operation'
 import { continueRebase } from '../../git/source-control/mutations/rebase-continue'
+import { getStackCommitEditability } from '../../git/source-control/mutations/stack-commit-editability'
+import { rewriteStackCommitFile } from '../../git/source-control/mutations/stack-commit-file-rewrite'
 import {
   bulkDiscardChanges,
   discardChanges
@@ -153,6 +155,10 @@ export function createLocalGitProvider(options: LocalGitProviderOptions = {}): L
       gitFastForward(worktreePath, pushTarget, interactive),
     rebaseFromBase: (worktreePath, baseRef) =>
       gitPullRebaseFromBase(worktreePath, baseRef, interactive),
+    getStackCommitEditability: (worktreePath, target) =>
+      getStackCommitEditability(worktreePath, target, interactive),
+    rewriteStackCommitFile: (worktreePath, request) =>
+      rewriteStackCommitFile(worktreePath, request, interactive),
     fetchRemote: (worktreePath, pushTarget) => gitFetch(worktreePath, pushTarget, interactive),
     syncForkDefaultBranch: (worktreePath, expectedUpstream) =>
       gitSyncForkDefaultBranch(worktreePath, expectedUpstream, interactive),

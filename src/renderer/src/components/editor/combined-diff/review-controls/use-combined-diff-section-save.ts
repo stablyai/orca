@@ -18,6 +18,8 @@ import { withEditorFileWriteLock } from '../../save/queue/editor-file-write-lock
 import { editorPathHoldKey } from '../../autosave/editor-autosave-holds'
 import { ConfirmationDialogContext } from '@/components/dismiss/confirmation/confirmation-dialog-context'
 import { confirmEditorUtf8Conversion } from '../../save/commands/editor-file-save-attempt'
+import { confirmPushedStackCommitRewrite } from '../../stack-commit-edit/stack-commit-pushed-consent'
+import { saveStackCommitFile } from '../../stack-commit-edit/stack-commit-save'
 
 export function useCombinedDiffSectionSave({
   file,
@@ -30,9 +32,60 @@ export function useCombinedDiffSectionSave({
   setSectionHeights: React.Dispatch<React.SetStateAction<Record<number, number>>>
   setSections: React.Dispatch<React.SetStateAction<DiffSection[]>>
 }) {
+  const confirm = useContext(ConfirmationDialogContext)
   const modifiedEditorsRef = useRef<Map<number, monacoEditor.IStandaloneCodeEditor>>(new Map())
   const writtenBySectionRef = useRef(
     new Map<string, { operation: DiffSection['operation']; content: string }>()
+  )
+  // Advance a saved section's baseline; typing during the save stays dirty.
+  const applySavedSection = useCallback(
+    (
+      sectionKey: string,
+      operation: NonNullable<DiffSection['operation']>,
+      content: string
+    ): void => {
+      // Why: the section list can be rebuilt while the write is pending, so re-resolve
+      // by key — the captured index may now point at a different file.
+      const savedIndex = sectionsRef.current.findIndex(
+        (s) => s.key === sectionKey && s.operation === operation
+      )
+      if (savedIndex === -1) {
+        return
+      }
+      writtenBySectionRef.current.set(sectionKey, { operation, content })
+      setSectionHeights((prev) => removeDiffSectionMeasuredHeight(prev, savedIndex))
+      setSections((prev) =>
+        prev.map((s) => {
+          if (s.key !== sectionKey || s.operation !== operation) {
+            return s
+          }
+          const written =
+            s.diffResult?.kind === 'text' ? { ...s.diffResult, modifiedContent: content } : null
+          // Typing during the write is newer intent; advance only the baseline.
+          if (s.modifiedContent !== content) {
+            return written ? { ...s, diffResult: written, saveConflict: undefined } : s
+          }
+          if (!written) {
+            return { ...s, dirty: false, saveConflict: undefined }
+          }
+          const nextLargeDiffRenderLimit = getLargeDiffRenderLimit({
+            originalContent: s.originalContent,
+            modifiedContent: content
+          })
+          const storedContent = getStoredTextDiffContent(written, nextLargeDiffRenderLimit)
+          return {
+            ...s,
+            modifiedContent: storedContent.modifiedContent,
+            originalContent: storedContent.originalContent,
+            dirty: false,
+            saveConflict: undefined,
+            diffResult: getStoredTextDiffResult(written, nextLargeDiffRenderLimit),
+            largeDiffRenderLimit: nextLargeDiffRenderLimit
+          }
+        })
+      )
+    },
+    [sectionsRef, setSectionHeights, setSections]
   )
   const runSectionSave = useCallback(
     async (
@@ -52,6 +105,15 @@ export function useCombinedDiffSectionSave({
       }
 
       const content = modifiedEditor?.getValue() ?? section.modifiedContent
+      if (file.diffSource === 'combined-commit') {
+        if (
+          (await confirmPushedStackCommitRewrite(file, section.path, confirm)) &&
+          (await saveStackCommitFile(useAppStore, file, section.path, content))
+        ) {
+          applySavedSection(sectionKey, operation, content)
+        }
+        return undefined
+      }
       const absolutePath = joinPath(file.filePath, section.path)
       // Why: edits live in modifiedContent; the diff result keeps the text loaded from (or last
       // written to) disk, unless a large diff pruned it, in which case no version is known.
@@ -107,55 +169,15 @@ export function useCombinedDiffSectionSave({
         } catch {
           return undefined
         }
-        // Why: the section list can be rebuilt while the write is pending, so re-resolve
-        // by key — the captured index may now point at a different file.
-        const savedIndex = sectionsRef.current.findIndex(
-          (s) => s.key === sectionKey && s.operation === operation
-        )
-        if (savedIndex === -1) {
-          return undefined
-        }
-        writtenBySectionRef.current.set(sectionKey, { operation, content })
-        setSectionHeights((prev) => removeDiffSectionMeasuredHeight(prev, savedIndex))
-        setSections((prev) =>
-          prev.map((s) => {
-            if (s.key !== sectionKey || s.operation !== operation) {
-              return s
-            }
-            const written =
-              s.diffResult?.kind === 'text' ? { ...s.diffResult, modifiedContent: content } : null
-            // Typing during the write is newer intent; advance only the baseline.
-            if (s.modifiedContent !== content) {
-              return written ? { ...s, diffResult: written, saveConflict: undefined } : s
-            }
-            if (!written) {
-              return { ...s, dirty: false, saveConflict: undefined }
-            }
-            const nextLargeDiffRenderLimit = getLargeDiffRenderLimit({
-              originalContent: s.originalContent,
-              modifiedContent: content
-            })
-            const storedContent = getStoredTextDiffContent(written, nextLargeDiffRenderLimit)
-            return {
-              ...s,
-              modifiedContent: storedContent.modifiedContent,
-              originalContent: storedContent.originalContent,
-              dirty: false,
-              saveConflict: undefined,
-              diffResult: getStoredTextDiffResult(written, nextLargeDiffRenderLimit),
-              largeDiffRenderLimit: nextLargeDiffRenderLimit
-            }
-          })
-        )
+        applySavedSection(sectionKey, operation, content)
       } catch (err) {
         console.error('Save failed:', err)
       }
       return undefined
     },
-    [file.filePath, sectionsRef, setSectionHeights, setSections]
+    [applySavedSection, confirm, file, sectionsRef, setSections]
   )
 
-  const confirm = useContext(ConfirmationDialogContext)
   // Build each precondition after that section’s prior save settles.
   const sectionSaveChainsRef = useRef(new Map<string, Promise<void>>())
   const handleSectionSave = useCallback(

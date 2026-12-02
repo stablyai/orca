@@ -61,6 +61,8 @@ export type DiffContent = GitDiffResult & {
   loadError?: string
   /** Superseded by an external change; still rendered until the lazy reload lands. */
   isStale?: boolean
+  /** The commit a commit diff was read from; a tab retargeted by a stack rewrite reads again. */
+  commitOid?: string
 }
 
 export type InFlightContentRead<T> = {

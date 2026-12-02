@@ -1,5 +1,7 @@
 import { DiffTooLargeNotice } from '../diff/large-files/DiffTooLargeNotice'
 import { useTranslate } from '@/i18n/use-translate'
+import { useStackCommitEditability } from '../stack-commit-edit/use-stack-commit-editability'
+import { stackCommitReadOnlyMessage } from '../stack-commit-edit/stack-commit-read-only-message'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import type { GitDiffResult } from '../../../../../shared/git/diff/git-diff-compare-types'
 import { getDiffContentSignature } from '../diff/sections/diff-content-signature'
@@ -46,6 +48,11 @@ export function EditorDiffFileSurface({
   reloadContent: (file: OpenFile) => void
 }): React.JSX.Element {
   const t = useTranslate()
+  const isCommitDiff = activeFile.diffSource === 'commit'
+  const commitEditability = useStackCommitEditability(
+    isCommitDiff ? activeFile : null,
+    isCommitDiff ? activeFile.relativePath : null
+  )
   if (!diffContent) {
     return (
       <div className="flex items-center justify-center h-full text-muted-foreground text-sm">
@@ -54,7 +61,13 @@ export function EditorDiffFileSurface({
     )
   }
 
-  const isEditable = activeFile.diffSource === 'unstaged'
+  // Commit diffs edit the commit's blob; a limited render has no complete text to store back.
+  const isEditable =
+    activeFile.diffSource === 'unstaged' ||
+    (isCommitDiff &&
+      commitEditability.editable &&
+      diffContent.kind === 'text' &&
+      diffContent.largeDiffRenderLimit?.limited !== true)
   if (diffContent.kind === 'binary') {
     if (diffContent.tooLarge) {
       return <DiffTooLargeNotice forConnection={diffContent.tooLargeForConnection} />
@@ -146,11 +159,15 @@ export function EditorDiffFileSurface({
 
   const diffReloadNonce = activeFile.diffContentReloadNonce ?? 0
   const originalModelKey = `${diffViewStateKey}:original:${getDiffContentSignature(diffContent.originalContent)}`
-  const modifiedModelKey = `${diffViewStateKey}:modified:${getDiffContentSignature(diffContent.modifiedContent)}:${diffReloadNonce}`
+  // A saved commit edit rewrites the commit; keeping its model lets undo continue into the next save.
+  const modifiedModelKey = isCommitDiff
+    ? `${diffViewStateKey}:modified:commit:${diffReloadNonce}`
+    : `${diffViewStateKey}:modified:${getDiffContentSignature(diffContent.modifiedContent)}:${diffReloadNonce}`
   const diffViewer = (
     <DiffViewer
       // Refresh through modifiedModelKey; keying the widget by content would remount and flash on save.
-      key={`${viewStateScopeId}:${diffReloadNonce}`}
+      // Editability gates the save shortcut installed at mount, so it remounts when that answer lands.
+      key={`${viewStateScopeId}:${diffReloadNonce}:${isEditable ? 'edit' : 'read'}`}
       modelKey={diffViewStateKey}
       modelOwnerKey={activeFile.id}
       originalModelKey={originalModelKey}
@@ -164,6 +181,7 @@ export function EditorDiffFileSurface({
       relativePath={activeFile.relativePath}
       sideBySide={sideBySide}
       editable={isEditable}
+      readOnlyMessage={isCommitDiff ? stackCommitReadOnlyMessage(commitEditability) : undefined}
       worktreeId={activeFile.worktreeId}
       noteSource={activeFile}
       onContentChange={isEditable ? onContentChange : undefined}
