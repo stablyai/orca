@@ -1,14 +1,16 @@
-import { join, relative } from 'node:path'
-import { lstatWithoutArchiveLock } from '../asar-transparent-fs'
+import { isAbsolute, join, relative, resolve } from 'node:path'
+import { lstatWithoutArchiveLock, realpathWithoutArchiveLock } from '../asar-transparent-fs'
 
 export async function resolveListedUnicodeRelativePath(
   rootPath: string,
   requestedPath: string,
-  resolvedPath: string,
-  resolveRoot: (root: string) => Promise<string>
+  resolvedPath: string
 ): Promise<string | undefined> {
-  const requested = relative(rootPath, requestedPath)
+  const root = resolve(rootPath)
+  const requested = relative(root, requestedPath)
   if (
+    !isAbsolute(rootPath) ||
+    !isAbsolute(requestedPath) ||
     requestedPath === resolvedPath ||
     !requested ||
     requested === '..' ||
@@ -16,7 +18,8 @@ export async function resolveListedUnicodeRelativePath(
   ) {
     return
   }
-  const listed = relative(await resolveRoot(rootPath), resolvedPath)
+  // The caller has already authorized and resolved the file. Its ancestor only anchors the spelling.
+  const listed = relative(await realpathWithoutArchiveLock(root), resolvedPath)
   if (listed === requested || listed.normalize('NFC') !== requested.normalize('NFC')) {
     return
   }
@@ -24,7 +27,7 @@ export async function resolveListedUnicodeRelativePath(
   const requestedParts = requested.split('/')
   const listedParts = listed.split('/')
   const differingEntries = requestedParts.flatMap((name, index) =>
-    name === listedParts[index] ? [] : [join(rootPath, ...requestedParts.slice(0, index + 1))]
+    name === listedParts[index] ? [] : [join(root, ...requestedParts.slice(0, index + 1))]
   )
   const entries = await Promise.all(differingEntries.map(lstatWithoutArchiveLock))
   return entries.some((entry) => entry.isSymbolicLink()) ? undefined : listed

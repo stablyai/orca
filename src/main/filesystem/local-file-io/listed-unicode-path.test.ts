@@ -14,7 +14,7 @@ it.runIf(process.platform === 'darwin')(
       await mkdir(join(root, '회의'.normalize('NFD')))
       await writeFile(join(root, listed), 'Listed file')
       expect(
-        await resolveListedUnicodeRelativePath(root, requested, await realpath(requested), realpath)
+        await resolveListedUnicodeRelativePath(root, requested, await realpath(requested))
       ).toBe(listed)
     } finally {
       await rm(root, { recursive: true, force: true })
@@ -32,7 +32,7 @@ it.runIf(process.platform === 'linux')(
       await writeFile(file, 'Separate entry')
       await symlink(file, link)
       expect(
-        await resolveListedUnicodeRelativePath(root, link, await realpath(link), realpath)
+        await resolveListedUnicodeRelativePath(root, link, await realpath(link))
       ).toBeUndefined()
     } finally {
       await rm(root, { recursive: true, force: true })

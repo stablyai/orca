@@ -221,8 +221,7 @@ export function registerFilesystemReadHandlers(
               ? await resolveListedUnicodeRelativePath(
                   args.unicodeSpellingRoot,
                   args.filePath,
-                  filePath,
-                  (root) => resolveLocalListRequestPath(root, undefined, store)
+                  filePath
                 ).catch(() => undefined)
               : undefined
           return {
