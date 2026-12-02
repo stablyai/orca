@@ -81,6 +81,9 @@ export const ORCHESTRATION_TASK_UPDATE_NOTE_RUNTIME_CAPABILITY =
 /** `orchestration.send` accepts `--interrupt` to stop a busy chat worker's current turn before waking it. */
 export const ORCHESTRATION_SEND_INTERRUPT_RUNTIME_CAPABILITY =
   'orchestration.send-interrupt.v1' as const
+/** worker-start refuses past this host's own worker limits (`capacity_exceeded`); `capacityShow`/`capacitySet` read and set them. */
+export const ORCHESTRATION_WORKER_CAPACITY_RUNTIME_CAPABILITY =
+  'orchestration.worker-capacity.v1' as const
 
 export const ORCHESTRATION_RUNTIME_CAPABILITIES = [
   ORCHESTRATION_SEND_INTERRUPT_RUNTIME_CAPABILITY,
@@ -110,5 +113,6 @@ export const ORCHESTRATION_RUNTIME_CAPABILITIES = [
   ORCHESTRATION_PEER_BOT_MAIL_RUNTIME_CAPABILITY,
   ORCHESTRATION_PEER_MAIL_FILES_RUNTIME_CAPABILITY,
   ORCHESTRATION_REMOTE_OWNED_WORKERS_RUNTIME_CAPABILITY,
-  ORCHESTRATION_CHAT_LINEAGE_RUNTIME_CAPABILITY
+  ORCHESTRATION_CHAT_LINEAGE_RUNTIME_CAPABILITY,
+  ORCHESTRATION_WORKER_CAPACITY_RUNTIME_CAPABILITY
 ] as const

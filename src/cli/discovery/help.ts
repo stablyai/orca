@@ -150,6 +150,12 @@ function formatCommandFlagHelp(flag: string, commandPath: string[]): string {
   if (command === 'skills get' && flag === 'full') {
     return '--full                 Print the full guide with bundled references'
   }
+  if (command === 'orchestration capacity-set' && flag === 'max') {
+    return '--max <n|none>         Most live workers; none removes the limit'
+  }
+  if (command.startsWith('orchestration capacity-') && flag === 'repo') {
+    return '--repo <selector>      The project (repo) whose own limit this is'
+  }
   if (command === 'orchestration worker-list' && flag === 'include-remote') {
     return '--include-remote      Include connected-server worker observations'
   }
