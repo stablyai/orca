@@ -82,6 +82,13 @@ describe('mobile tab selection exposure marker', () => {
     })
   })
 
+  it('refuses a durable exposure whose marker cannot be written, leaving the saved state alone', () => {
+    const lost = persistence(() => Promise.resolve())
+    rmSync(dir, { recursive: true, force: true })
+    expect(() => lost.setMobileClientTabSelections(exposure, { durable: true })).toThrow()
+    expect(lost.getMobileClientTabSelections()).toEqual({})
+  })
+
   it('writes no marker for a routine selection', () => {
     persistence(() => Promise.resolve()).setMobileClientTabSelections(exposure)
     expect(readdirSync(dir)).toEqual([])

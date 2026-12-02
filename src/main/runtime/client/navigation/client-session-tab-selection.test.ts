@@ -99,6 +99,32 @@ describe('closed chat tabs across clients', () => {
     expect(durable).toEqual([true, false])
   })
 
+  it.each([
+    ['a first projection', (host: ReturnType<typeof hostWithSelections>) => host.shown('phone')],
+    [
+      'a first pick',
+      (host: ReturnType<typeof hostWithSelections>) =>
+        host.selections.activate(host.frame(), 'phone', CHAT_ID)
+    ]
+  ])('does not record %s whose durable write failed, so a retry writes it again', (_, expose) => {
+    const host = hostWithSelections()
+    host.publishChat()
+    let failing = true
+    const durable: boolean[] = []
+    host.selections.setPersistListener((_state, options) => {
+      durable.push(options.durable)
+      if (failing && options.durable) {
+        throw new Error('marker write failed')
+      }
+    })
+    expect(() => expose(host)).toThrow('marker write failed')
+    expect(host.selections.hasClientSelection(WORKTREE)).toBe(false)
+    failing = false
+    expose(host)
+    expect(host.selections.hasClientSelection(WORKTREE)).toBe(true)
+    expect(durable.filter(Boolean)).toHaveLength(2)
+  })
+
   it('keeps a projection-only exposure across a host restart without pinning the phone to a tab', () => {
     const host = hostWithSelections()
     host.publishChat()

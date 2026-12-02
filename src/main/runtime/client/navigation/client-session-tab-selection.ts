@@ -71,8 +71,14 @@ export class ClientSessionTabSelectionStore {
     return persisted
   }
 
-  private persistNow(durable = false): void {
-    this.persistListener?.(this.serialize(), { durable })
+  /** `undo` unrecords an exposure whose durable write failed, so a retry writes it again instead of trusting memory. */
+  private persistNow(durable = false, undo?: () => void): void {
+    try {
+      this.persistListener?.(this.serialize(), { durable })
+    } catch (error) {
+      undo?.()
+      throw error
+    }
   }
 
   private getStatesByWorktree(
@@ -145,7 +151,7 @@ export class ClientSessionTabSelectionStore {
     })
     if (exposes) {
       // Written now, not after the debounce: after a crash the guard must still know it was shown.
-      this.persistNow(true)
+      this.persistNow(true, () => statesByWorktree.delete(snapshot.worktree))
     }
     return {
       ...projected.snapshot,
@@ -221,7 +227,7 @@ export class ClientSessionTabSelectionStore {
       closedTabIds: this.reopenedTabIds(snapshot, state.closedTabIds, activeTabId)
     })
     // A first pick exposes the workspace just like a first projection.
-    this.persistNow(!existing)
+    this.persistNow(!existing, () => !existing && statesByWorktree.delete(snapshot.worktree))
     return this.project(snapshot, clientNavigationId)
   }
 

@@ -65,15 +65,18 @@ export class MobileTabSelectionPersistence {
   ): void {
     const context = this[mobileTabSelectionPersistenceContext]
     const { runtime, scheduling, flushBarriers } = context
+    // The state write may be asynchronous or refused during maintenance, so a crash could lose it.
+    // This marker is on disk before the exposure is returned and goes away only once the write lands.
+    // A marker that cannot be written throws before anything changes: the caller must not show the exposure.
+    const mark = options.durable ? ++context.markerWrites : 0
+    if (options.durable) {
+      writeExposureMarker(runtime.dataFile, next)
+    }
     runtime.state.mobileClientTabSelectionsByDeviceId = next
     scheduleSave(scheduling, ['mobileClientTabSelectionsByDeviceId'])
     if (!options.durable) {
       return
     }
-    // The state write may be asynchronous or refused during maintenance, so a crash could lose it.
-    // This marker is on disk before the exposure is returned and goes away only once the write lands.
-    const mark = ++context.markerWrites
-    writeExposureMarker(runtime.dataFile, next)
     flushBarriers.flushTracked()
     flushBarriers.flushPendingOrThrowAsync({ trackedOnly: true }).then(
       () => {
@@ -98,11 +101,7 @@ function writeExposureMarker(
   const worktreesByClient = Object.fromEntries(
     Object.entries(selections).map(([clientId, byWorktree]) => [clientId, Object.keys(byWorktree)])
   )
-  try {
-    writeFileDurableSync(`${file}.tmp`, file, JSON.stringify(worktreesByClient))
-  } catch (error) {
-    console.error('[persistence] Failed to write the mobile exposure marker:', error)
-  }
+  writeFileDurableSync(`${file}.tmp`, file, JSON.stringify(worktreesByClient))
 }
 
 function readExposureMarker(dataFile: string): Record<string, string[]> {
