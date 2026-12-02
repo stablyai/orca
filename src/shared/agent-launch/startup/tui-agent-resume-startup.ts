@@ -42,7 +42,7 @@ export function buildAgentResumeStartupPlan(args: {
   fork?: boolean
   /** OS that runs the agent when `platform` only picks quoting; null when unreported. */
   agentHostPlatform?: NodeJS.Platform | null
-  /** Appended after the resume arguments as a bare positional for every agent. Meant for Claude, which reads it as the resumed conversation's next message. */
+  /** Appended after the resume arguments as a bare positional for every agent, quoted but not validated: pass only trusted single-line text that does not start with a dash. Meant for Claude, which reads it as the resumed conversation's next message. */
   prompt?: string
 }): AgentStartupPlan | null {
   const resumeArgv = args.fork
