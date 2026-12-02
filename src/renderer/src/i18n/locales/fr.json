@@ -14831,9 +14831,7 @@
           "use": "Utiliser"
         },
         "PluginsAlphaNotice": {
-          "label": "Alpha :",
-          "body": "L’interface des plugins peut changer. Attendez-vous à des nuances.",
-          "dismiss": "Ignorer l’avis Alpha"
+          "body": "L’interface des plugins peut changer. Attendez-vous à des nuances."
         },
         "PluginStatus": {
           "needsReview": "En attente de relecture",

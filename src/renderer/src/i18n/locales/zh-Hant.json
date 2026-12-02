@@ -15019,9 +15019,7 @@
           "devUnverified": "開發 · 未驗證"
         },
         "PluginsAlphaNotice": {
-          "label": "Alpha：",
-          "body": "外掛介面可能會變更，部分細節仍可能調整。",
-          "dismiss": "關閉 Alpha 提示"
+          "body": "外掛介面可能會變更，部分細節仍可能調整。"
         },
         "PluginStatus": {
           "needsReview": "需要審查",

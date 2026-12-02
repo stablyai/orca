@@ -5,6 +5,7 @@ import { RailPage, RailPageScroll } from '@/components/rail-page/RailPage'
 import { RailPageHeader } from '@/components/rail-page/RailPageHeader'
 import { SettingsSection } from '../../settings/section-layout/SettingsSection'
 import { getPluginsSectionPresentation } from '../../settings/plugins/plugins-search'
+import { PluginsAlphaTag } from './PluginsAlphaTag'
 import { PluginsSectionDescription } from './PluginsSectionDescription'
 import type { PluginPageNavigation } from '../state/use-plugin-page-navigation'
 
@@ -38,6 +39,8 @@ export function PluginsSectionFrame({
       <SettingsSection
         id="plugins"
         {...presentation}
+        badge={undefined}
+        badgeAccessory={pageOpen ? undefined : <PluginsAlphaTag />}
         description={<PluginsSectionDescription text={presentation.description} />}
         hideHeader={pageOpen}
         bodyClassName="gap-6"
@@ -54,6 +57,7 @@ export function PluginsSectionFrame({
         <RailPageHeader
           title={presentation.title}
           count={count}
+          badge={<PluginsAlphaTag />}
           close={{
             label: t('auto.components.plugins.PluginsPage.close', 'Close plugins'),
             tooltip: t('auto.components.skills.SkillsPage.closeTooltip', 'Close · Esc'),

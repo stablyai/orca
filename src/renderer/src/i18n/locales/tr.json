@@ -15141,9 +15141,7 @@
           "devUnverified": "Geliştirme · doğrulanmadı"
         },
         "PluginsAlphaNotice": {
-          "label": "Alfa:",
-          "body": "Eklenti arayüzü değişebilir. Bazı pürüzler olabilir.",
-          "dismiss": "Alfa bildirimini kapat"
+          "body": "Eklenti arayüzü değişebilir. Bazı pürüzler olabilir."
         },
         "PluginStatus": {
           "needsReview": "İnceleme gerekiyor",
