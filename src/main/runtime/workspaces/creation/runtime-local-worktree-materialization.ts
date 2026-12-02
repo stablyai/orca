@@ -1,3 +1,4 @@
+import fs from 'node:fs/promises'
 import type { LocalGitExecOptions } from '../../../git/refs/resolution/repo-default-base-ref'
 import { randomUUID } from 'node:crypto'
 import { getRepoExecutionHostId } from '../../../../shared/execution-host/execution-host'
@@ -23,6 +24,11 @@ import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { attributedSparsePresetId } from '../../../ipc/repos/sparse-preset-attribution'
 import type { WorktreeCreateTimingRecorder } from '../../../workspaces/creation/worktree-create-timing'
 import { hostWorktreeTargetForRepo } from '../../../persistence/host-qualified-worktree-meta'
+import { removeWorktree } from '../../../git/worktrees/removal/worktree-removal'
+import {
+  materializeCompanionMembersForWorktree,
+  type ProjectMultiMemberWorktreePlan
+} from '../task-folder/project-worktree-companion-members'
 
 export async function materializeRuntimeLocalWorktree<T>(args: {
   request: RuntimeManagedWorktreeCreateArgs
@@ -42,6 +48,8 @@ export async function materializeRuntimeLocalWorktree<T>(args: {
   effectiveSanitizedName: string
   effectiveCreatedWithAgent?: TuiAgent
   localWorktreeGitOptions: LocalGitExecOptions
+  multiMemberPlan?: ProjectMultiMemberWorktreePlan | null
+  taskFolderRootPath?: string
   onMetadataPersisted: (worktree: Worktree) => T
   timing: WorktreeCreateTimingRecorder
 }): Promise<{ worktree: Worktree; metadataResult: T; includeCopyWarning?: string }> {
@@ -66,6 +74,26 @@ export async function materializeRuntimeLocalWorktree<T>(args: {
     timing
   } = args
   const worktreeId = `${repo.id}::${created.path}`
+  let materializedTaskFolder: Awaited<
+    ReturnType<typeof materializeCompanionMembersForWorktree>
+  > | null = null
+  if (args.multiMemberPlan && args.taskFolderRootPath) {
+    try {
+      materializedTaskFolder = await materializeCompanionMembersForWorktree({
+        plan: args.multiMemberPlan,
+        taskRootPath: args.taskFolderRootPath,
+        anchorCheckoutPath: created.path,
+        branchName
+      })
+    } catch (error) {
+      await removeWorktree(repo.path, created.path, true, {
+        ...localWorktreeGitOptions,
+        deleteBranch: !checkoutExistingBranch
+      }).catch(() => undefined)
+      await fs.rmdir(args.taskFolderRootPath).catch(() => undefined)
+      throw error
+    }
+  }
   const now = Date.now()
   const metadataBaseRef = request.compareBaseRef ?? remoteTrackingBase?.ref ?? baseBranch
   const displayNameMeta = resolveWorktreeCreateDisplayNameMeta(
@@ -78,6 +106,13 @@ export async function materializeRuntimeLocalWorktree<T>(args: {
     store.setWorktreeMeta(hostWorktreeTargetForRepo(worktreeId, repo), {
       instanceId: randomUUID(),
       ...getProjectHostSetupWorktreeMeta(store.getProjectHostSetups?.() ?? [], repo),
+      ...(materializedTaskFolder
+        ? {
+            taskFolderId: materializedTaskFolder.taskFolderId,
+            taskFolderRoot: materializedTaskFolder.taskFolderRoot,
+            taskFolderMembers: materializedTaskFolder.members
+          }
+        : {}),
       lastActivityAt: now,
       createdAt: now,
       orcaCreatedAt: now,

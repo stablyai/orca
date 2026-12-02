@@ -23,6 +23,7 @@ import { recoverPartialLocalWorktreeRemoval } from '../../../workspaces/removal/
 import { recordWorktreeTrashPath } from '../../../workspaces/removal/worktree-removal-table'
 import type { RuntimeLocalWorktreeRemovalFinishArgs } from './runtime-registered-local-worktree-removal'
 import { cleanupRemovedWorktreePushTarget } from './runtime-worktree-push-target-cleanup'
+import { cleanupStoredWorktreeCompanions } from '../task-folder/project-worktree-companion-cleanup'
 
 /** Git's delete and everything after it; the refusals and teardown before it already ran. */
 export async function finishRuntimeLocalWorktreeRemoval(
@@ -107,6 +108,10 @@ export async function finishRuntimeLocalWorktreeRemoval(
         )
         registration = await checkReplacedAfterTrash()
         if (registration === 'absent') {
+          await cleanupStoredWorktreeCompanions(args.store, args.target.id, canonicalPath, {
+            force: args.force,
+            deleteBranch: args.deleteBranch
+          })
           await cleanupRemovedWorktreePushTarget(args)
           await args.finishRemoval(undefined, false, refreshed.head)
         }
@@ -120,6 +125,10 @@ export async function finishRuntimeLocalWorktreeRemoval(
     runWorktreeChangeInvalidators(repo.id)
     completed = true
     if (registration === 'absent') {
+      await cleanupStoredWorktreeCompanions(args.store, args.target.id, canonicalPath, {
+        force: args.force,
+        deleteBranch: args.deleteBranch
+      })
       try {
         await cleanupRemovedWorktreePushTarget(args)
       } finally {

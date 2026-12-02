@@ -3940,6 +3940,22 @@
         "unsupportedProtocol": "Use an http, https, socks, socks4, or socks5 proxy URL."
       }
     },
+    "project": {
+      "header": {
+        "folderCount": "{{count}} folders",
+        "folderCount_one": "{{count}} folder",
+        "folderCount_other": "{{count}} folders",
+        "repoCount": "{{count}} repositories",
+        "repoCount_one": "{{count}} repository",
+        "repoCount_other": "{{count}} repositories"
+      },
+      "hub": {
+        "memberCount_one": "{{count}} member",
+        "memberCount_other": "{{count}} members",
+        "secretCount_one": "{{count}} secret",
+        "secretCount_other": "{{count}} secrets"
+      }
+    },
     "repository": {
       "iconPickErrors": {
         "notPng": "Repo icons must be PNG files.",

@@ -1,0 +1,311 @@
+import crypto from 'node:crypto'
+import fs from 'node:fs/promises'
+import path from 'node:path'
+import { getRepoExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import type { Store } from '../../../persistence/loading-store/store'
+import type { Repo } from '../../../../shared/repository/repo-types'
+import type {
+  TaskFolderMemberCheckout,
+  TaskFolderRecord
+} from '../../../../shared/project/task-folder/task-folder-types'
+import { parseOrcaYaml } from '../../../../shared/workspace-setup/orca-yaml'
+import { copyWorktreeIncludedFiles } from './task-folder-include-copy'
+import { runTaskFolderGit, taskFolderBranchExists } from './task-folder-git'
+
+export type ResolvedWorktreeMember = {
+  memberId: string
+  displayName: string
+  kind: 'git' | 'folder'
+  sourcePath: string
+  repoId?: string
+  defaultBaseBranch?: string
+  segment: string
+}
+
+export type ProjectMultiMemberWorktreePlan = {
+  projectId: string
+  anchor: ResolvedWorktreeMember
+  companions: ResolvedWorktreeMember[]
+}
+
+function sanitizeSegment(name: string, fallback: string): string {
+  const cleaned = name
+    .trim()
+    .replaceAll(/[\\/]+/g, '-')
+    .replaceAll(/[^a-zA-Z0-9._-]+/g, '-')
+    .replace(/^\.+/, '')
+    .replace(/^-+|-+$/g, '')
+  if (!cleaned || cleaned === '.git') {
+    return fallback
+  }
+  return cleaned
+}
+
+function assignUniqueSegments(
+  members: Omit<ResolvedWorktreeMember, 'segment'>[]
+): ResolvedWorktreeMember[] {
+  const used = new Set<string>()
+  return members.map((member, index) => {
+    const base = sanitizeSegment(member.displayName, `member-${index + 1}`)
+    let candidate = base
+    let suffix = 2
+    while (used.has(candidate.toLowerCase())) {
+      candidate = `${base}-${suffix}`
+      suffix += 1
+    }
+    used.add(candidate.toLowerCase())
+    return { ...member, segment: candidate }
+  })
+}
+
+/** Returns a multi-member plan only when the Project has 2+ local members; otherwise null (single-repo fast path). */
+export function resolveProjectPrimaryMembersForWorktree(
+  store: {
+    getProjects?: Store['getProjects']
+    getProjectHostSetups?: Store['getProjectHostSetups']
+    getRepo: Store['getRepo']
+  },
+  repo: Repo
+): ProjectMultiMemberWorktreePlan | null {
+  const setup = store.getProjectHostSetups?.().find((entry) => entry.repoId === repo.id)
+  if (!setup) {
+    return null
+  }
+  const project = store.getProjects?.().find((entry) => entry.id === setup.projectId)
+  if (!project?.members || project.members.length <= 1) {
+    return null
+  }
+
+  const resolved: Omit<ResolvedWorktreeMember, 'segment'>[] = []
+  let anchorIndex = -1
+
+  for (const member of project.members) {
+    const linkedRepo = member.repoId ? store.getRepo(member.repoId) : undefined
+    if (member.repoId && !linkedRepo) {
+      throw new Error(
+        `Project member "${member.displayName}" (${member.repoId}) is not registered on this host`
+      )
+    }
+    const anchorHostId = getRepoExecutionHostId(repo)
+    if (linkedRepo && getRepoExecutionHostId(linkedRepo) !== anchorHostId) {
+      throw new Error(
+        `Project member "${member.displayName}" belongs to a different host than "${repo.displayName}"`
+      )
+    }
+    if (!linkedRepo && member.sourcePath && member.sourceHostId !== anchorHostId) {
+      throw new Error(
+        `Project member "${member.displayName}" is a disk path not bound to this host`
+      )
+    }
+    const sourcePath = linkedRepo ? linkedRepo.path : member.sourcePath
+    if (!sourcePath) {
+      throw new Error(`Project member "${member.displayName}" could not be resolved on this host`)
+    }
+    const isAnchor =
+      member.repoId === repo.id || path.resolve(sourcePath) === path.resolve(repo.path)
+    if (isAnchor && anchorIndex === -1) {
+      anchorIndex = resolved.length
+    }
+    const memberDefaultBase = member.defaultBaseBranch ?? linkedRepo?.worktreeBaseRef
+    resolved.push({
+      memberId: member.id,
+      displayName: member.displayName,
+      kind: member.kind,
+      sourcePath,
+      ...(member.repoId ? { repoId: member.repoId } : {}),
+      ...(memberDefaultBase ? { defaultBaseBranch: memberDefaultBase } : {})
+    })
+  }
+
+  if (anchorIndex === -1) {
+    anchorIndex = 0
+    resolved.unshift({
+      memberId: repo.id,
+      displayName: repo.displayName,
+      kind: 'git',
+      sourcePath: repo.path,
+      repoId: repo.id
+    })
+  }
+
+  const withSegments = assignUniqueSegments(resolved)
+  const anchor = withSegments[anchorIndex]
+  const companions = withSegments.filter((_, idx) => idx !== anchorIndex)
+  if (companions.length === 0) {
+    return null
+  }
+
+  return { projectId: project.id, anchor, companions }
+}
+
+type CompanionRollback = {
+  kind: 'git' | 'folder'
+  sourcePath: string
+  checkoutPath: string
+  createdBranch?: string
+}
+
+async function rollbackCompanions(items: readonly CompanionRollback[]): Promise<void> {
+  for (const item of items.toReversed()) {
+    try {
+      if (item.kind === 'folder') {
+        await fs.unlink(item.checkoutPath)
+      } else {
+        await runTaskFolderGit(item.sourcePath, [
+          'worktree',
+          'remove',
+          '--force',
+          item.checkoutPath
+        ])
+        if (item.createdBranch) {
+          await runTaskFolderGit(item.sourcePath, ['branch', '-D', item.createdBranch]).catch(
+            () => undefined
+          )
+        }
+      }
+    } catch {
+      // Best-effort rollback for partial failures.
+    }
+  }
+}
+
+async function readWorktreeIncludeFromOrcaYaml(repoPath: string): Promise<string[] | undefined> {
+  try {
+    const raw = await fs.readFile(path.join(repoPath, 'orca.yaml'), 'utf8')
+    return parseOrcaYaml(raw)?.worktree?.include
+  } catch {
+    return undefined
+  }
+}
+
+export async function materializeCompanionMembersForWorktree(args: {
+  plan: ProjectMultiMemberWorktreePlan
+  taskRootPath: string
+  anchorCheckoutPath: string
+  branchName: string
+}): Promise<{
+  taskFolderId: string
+  taskFolderRoot: string
+  members: TaskFolderMemberCheckout[]
+}> {
+  const { plan, taskRootPath, anchorCheckoutPath, branchName } = args
+  const taskFolderId = crypto.randomUUID()
+  const members: TaskFolderMemberCheckout[] = [
+    {
+      memberId: plan.anchor.memberId,
+      displayName: plan.anchor.displayName,
+      kind: plan.anchor.kind,
+      sourcePath: plan.anchor.sourcePath,
+      checkoutPath: anchorCheckoutPath,
+      relativePath: plan.anchor.segment,
+      ...(plan.anchor.repoId ? { repoId: plan.anchor.repoId } : {}),
+      branch: branchName
+    }
+  ]
+  const extraRoots: string[] = []
+  const rollbacks: CompanionRollback[] = []
+
+  try {
+    // Also copy anchor repo's orca.yaml worktree.include files if configured.
+    const anchorInclude = await readWorktreeIncludeFromOrcaYaml(plan.anchor.sourcePath)
+    await copyWorktreeIncludedFiles(plan.anchor.sourcePath, anchorCheckoutPath, anchorInclude)
+
+    for (const companion of plan.companions) {
+      const checkoutPath = path.join(taskRootPath, companion.segment)
+      await fs.mkdir(path.dirname(checkoutPath), { recursive: true })
+
+      if (companion.kind === 'folder') {
+        try {
+          const symlinkType = process.platform === 'win32' ? 'junction' : 'dir'
+          await fs.symlink(companion.sourcePath, checkoutPath, symlinkType)
+          rollbacks.push({ kind: 'folder', sourcePath: companion.sourcePath, checkoutPath })
+          members.push({
+            memberId: companion.memberId,
+            displayName: companion.displayName,
+            kind: 'folder',
+            sourcePath: companion.sourcePath,
+            checkoutPath,
+            relativePath: companion.segment
+          })
+        } catch {
+          members.push({
+            memberId: companion.memberId,
+            displayName: companion.displayName,
+            kind: 'folder',
+            sourcePath: companion.sourcePath,
+            checkoutPath: companion.sourcePath,
+            relativePath: companion.segment
+          })
+        }
+        extraRoots.push(companion.sourcePath)
+        continue
+      }
+
+      const existingBranch = await taskFolderBranchExists(companion.sourcePath, branchName)
+      const addArgs = existingBranch
+        ? ['worktree', 'add', checkoutPath, branchName]
+        : companion.defaultBaseBranch
+          ? ['worktree', 'add', '-b', branchName, checkoutPath, companion.defaultBaseBranch]
+          : ['worktree', 'add', '-b', branchName, checkoutPath]
+      await runTaskFolderGit(companion.sourcePath, addArgs)
+      rollbacks.push({
+        kind: 'git',
+        sourcePath: companion.sourcePath,
+        checkoutPath,
+        ...(!existingBranch ? { createdBranch: branchName } : {})
+      })
+
+      const includePaths = await readWorktreeIncludeFromOrcaYaml(companion.sourcePath)
+      await copyWorktreeIncludedFiles(companion.sourcePath, checkoutPath, includePaths)
+
+      const rawGitDir = (
+        await runTaskFolderGit(checkoutPath, ['rev-parse', '--git-dir']).catch(() => '')
+      ).trim()
+      const gitdirPath = rawGitDir ? path.resolve(checkoutPath, rawGitDir) : undefined
+      const markerStat = await fs.lstat(path.join(checkoutPath, '.git')).catch(() => null)
+      const gitMarkerInode = markerStat ? `${markerStat.dev}:${markerStat.ino}` : undefined
+
+      members.push({
+        memberId: companion.memberId,
+        displayName: companion.displayName,
+        kind: 'git',
+        sourcePath: companion.sourcePath,
+        checkoutPath,
+        relativePath: companion.segment,
+        ...(companion.repoId ? { repoId: companion.repoId } : {}),
+        branch: branchName,
+        ...(gitdirPath ? { gitdirPath } : {}),
+        ...(gitMarkerInode ? { gitMarkerInode, gitMarkerIdentityOrigin: 'creation' as const } : {}),
+        branchCreatedByOrca: !existingBranch
+      })
+    }
+
+    const now = Date.now()
+    const record: TaskFolderRecord = {
+      id: taskFolderId,
+      projectId: plan.projectId,
+      taskRootPath,
+      branchName,
+      members,
+      extraRoots,
+      createdAt: now,
+      updatedAt: now
+    }
+    await fs.writeFile(
+      path.join(taskRootPath, '.orca-task-folder.json'),
+      JSON.stringify(record, null, 2),
+      'utf8'
+    )
+    return { taskFolderId, taskFolderRoot: taskRootPath, members }
+  } catch (error) {
+    await rollbackCompanions(rollbacks)
+    throw error
+  }
+}
+
+export {
+  assertCompanionMembersCleanForRemoval,
+  assertStoredWorktreeCompanionsClean,
+  cleanupCompanionMembersForWorktree,
+  cleanupStoredWorktreeCompanions
+} from './project-worktree-companion-cleanup'

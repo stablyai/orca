@@ -25,20 +25,16 @@ import { withWorktreeRemoveStageSpan } from '../../../observability/instrumentat
 import { assertNestedWorktreeRemovalApproval } from '../../../workspaces/removal/nested-worktree-removal-plan'
 import { cleanupUnusedWorktreePushTargetRemote } from '../worktree-remote'
 import { invalidateAuthorizedRootsCacheForRepo } from './registered-worktree-roots-scoped-invalidation'
+import { removeWorktreeLinkedPaths } from '../linked-paths/worktree-symlinks'
 import { runWorktreeChangeInvalidators } from '../listing/worktree-change-invalidators'
 import { formatWorktreeRemovalError, isOrphanedWorktreeError } from '../paths/worktree-logic'
 import type { RemoveWorktreeArgs } from '../ipc-context-schemas'
 import type { WorktreeIpcContext } from '../worktree-ipc-context'
 import {
   preserveBranchHeadFallback,
-  preservedBranchCleanupByScope,
   rememberPreservedBranchCleanupTarget
 } from './preserved-branch-cleanup'
-import {
-  removeDeletedCheckoutMetadataAndTransientState,
-  stopPtysForDestructiveWorktreeRemoval
-} from './worktree-removal-ownership'
-import { preservedBranchCleanupScopeKey } from '../../../../shared/git/branches/preserved-branch-cleanup'
+import { stopPtysForDestructiveWorktreeRemoval } from './worktree-removal-ownership'
 import * as backgroundRemoval from '../../../workspaces/removal/worktree-background-removal'
 import {
   clearFailedWorktreeRemovalRecord,
@@ -46,6 +42,8 @@ import {
 } from '../../../workspaces/removal/worktree-removal-table'
 import { finishAlreadyRemovedLocalWorktree } from '../../../workspaces/removal/already-removed-local-worktree'
 import { worktreeHostIdentity } from '../../../persistence/worktree-meta-host-identity'
+import { assertStoredWorktreeCompanionsClean } from '../../../runtime/workspaces/task-folder/project-worktree-companion-cleanup'
+import { purgeRemovedLocalWorktree } from './registered-local-worktree-purge'
 
 export async function removeRegisteredLocalWorktree(
   context: WorktreeIpcContext,
@@ -60,6 +58,13 @@ export async function removeRegisteredLocalWorktree(
   deleteBranch: boolean
 ): Promise<RemoveWorktreeResult> {
   const canonicalWorktreePath = registeredWorktree.path
+  await assertStoredWorktreeCompanionsClean(
+    context.store,
+    args.worktreeId,
+    canonicalWorktreePath,
+    args.force,
+    removalHostId
+  )
   const linkedPaths = getWorktreeSharedLinkPaths(repo)
   const prepared = await prepareRegisteredLocalWorktreeRemoval({
     repo,
@@ -82,30 +87,18 @@ export async function removeRegisteredLocalWorktree(
       context.store,
       localWorktreeGitOptions
     )
-  const purgeRemoved = async (withStageSpans: boolean): Promise<void> => {
-    await cleanupPushTarget()
-    context.runtime.clearOptimisticReconcileToken(args.worktreeId)
+  const purgeRemoved = (withStageSpans: boolean): Promise<void> => {
     clearFailedWorktreeRemovalRecord(args.worktreeId)
-    const purgeMetadata = () =>
-      removeDeletedCheckoutMetadataAndTransientState(
-        context,
-        args.worktreeId,
-        removalHostId,
-        args.snapshotPruneBatchId
-      )
-    const invalidateRoots = () => invalidateAuthorizedRootsCacheForRepo(context.store, repoId)
-    if (withStageSpans) {
-      await withWorktreeRemoveStageSpan('metadata_purge', 'local', purgeMetadata)
-      await withWorktreeRemoveStageSpan('cache_invalidation', 'local', async () =>
-        invalidateRoots()
-      )
-    } else {
-      await purgeMetadata()
-      preservedBranchCleanupByScope.delete(
-        preservedBranchCleanupScopeKey({ worktreeId: args.worktreeId, hostId: removalHostId })
-      )
-      invalidateRoots()
-    }
+    return purgeRemovedLocalWorktree({
+      context,
+      args,
+      repoId,
+      canonicalWorktreePath,
+      removalHostId,
+      deleteBranch,
+      cleanupPushTarget,
+      withStageSpans
+    })
   }
   if (!prepared) {
     const result = await finishAlreadyRemovedLocalWorktree({

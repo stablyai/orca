@@ -6,6 +6,7 @@ import {
   type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
 import { stat } from 'node:fs/promises'
+import path from 'node:path'
 import type { Store } from '../../../persistence/loading-store/store'
 import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { isWslUncPath } from '../../../../shared/file-access/wsl-paths'
@@ -138,9 +139,24 @@ export function resolvePtySpawnStartupCwd(
   missingDirFallback?: TerminalStartupCwdMissingDirFallback,
   connectionId?: string | null
 ): string | undefined {
+  let effectiveCwd = cwd
+  if (!connectionId && store && worktreeId) {
+    const meta = store.getWorktreeMeta(worktreeId)
+    if (meta?.taskFolderRoot) {
+      const worktreeCheckoutPath = worktreeId.includes('::')
+        ? worktreeId.slice(worktreeId.indexOf('::') + 2)
+        : undefined
+      if (
+        !effectiveCwd ||
+        (worktreeCheckoutPath && path.resolve(effectiveCwd) === path.resolve(worktreeCheckoutPath))
+      ) {
+        effectiveCwd = meta.taskFolderRoot
+      }
+    }
+  }
   return resolveTerminalStartupCwdForWorkspace({
     workspaceId: worktreeId && physicalWorkspaceOf(worktreeId),
-    requestedCwd: cwd,
+    requestedCwd: effectiveCwd,
     missingDirFallback,
     resolveFolderWorkspacePath: (folderWorkspaceId) =>
       store

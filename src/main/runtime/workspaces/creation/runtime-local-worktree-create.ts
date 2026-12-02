@@ -1,4 +1,6 @@
+import path from 'node:path'
 import { worktreeCreateGit } from '../../../git/worktrees/creation/worktree-create-git-executor'
+import { resolveProjectPrimaryMembersForWorktree } from '../task-folder/project-worktree-companion-members'
 import { shouldRunSetupForCreate } from '../../../workspace-hooks/effective-hook-config'
 import { getEffectiveHooks } from '../../../workspace-hooks/hooks'
 import type { Repo } from '../../../../shared/repository/repo-types'
@@ -181,9 +183,15 @@ async function performRuntimeLocalWorktreeCreate<T>(
       pathClaim
     })
   )
+  const multiMemberPlan = resolveProjectPrimaryMembersForWorktree(store, repo)
+  const taskFolderRootPath = multiMemberPlan ? candidate.worktreePath : undefined
+  const effectiveWorktreePath =
+    multiMemberPlan && taskFolderRootPath
+      ? path.join(taskFolderRootPath, multiMemberPlan.anchor.segment)
+      : candidate.worktreePath
   const releaseInFlightHold = await holdInFlightWorktreeCreate(
     repo.id,
-    candidate.worktreePath,
+    effectiveWorktreePath,
     worktreeGitOptions
   )
   try {
@@ -195,7 +203,7 @@ async function performRuntimeLocalWorktreeCreate<T>(
       base,
       workspaceRoot: computeWorkspaceRoot(repo.path, pathSettings),
       branchName: candidate.branchName,
-      worktreePath: candidate.worktreePath,
+      worktreePath: effectiveWorktreePath,
       effectiveSanitizedName: candidate.effectiveSanitizedName,
       checkoutExistingBranch: candidate.checkoutExistingBranch,
       localWorktreeGitOptions: worktreeGitOptions,
@@ -221,6 +229,8 @@ async function performRuntimeLocalWorktreeCreate<T>(
       effectiveSanitizedName: candidate.effectiveSanitizedName,
       effectiveCreatedWithAgent: args.createdWithAgent,
       localWorktreeGitOptions: worktreeGitOptions,
+      multiMemberPlan,
+      taskFolderRootPath,
       onMetadataPersisted: (worktree) => {
         releaseInFlightHold()
         return args.onWorktreeMetadataPersisted(worktree)
@@ -229,7 +239,7 @@ async function performRuntimeLocalWorktreeCreate<T>(
     })
     return {
       ...materialized,
-      worktreePath: candidate.worktreePath,
+      worktreePath: effectiveWorktreePath,
       created: git.created,
       addResult: git.addResult,
       ...(base.baseFallback ? { baseFallback: base.baseFallback } : {})

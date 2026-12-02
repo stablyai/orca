@@ -2,6 +2,7 @@ import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folde
 import type { ProjectGroup } from '../../../../shared/project/groups/project-group-types'
 import type {
   Project,
+  ProjectCreateArgs,
   ProjectHostSetup,
   ProjectHostSetupCreateArgs,
   ProjectHostSetupCreateResult,
@@ -82,6 +83,14 @@ export class ProjectCollectionOperations {
 
   getProjects(): Project[] {
     return getProjectHostOperations(this).getProjects()
+  }
+
+  createProject(args: ProjectCreateArgs): Project {
+    return getProjectHostOperations(this).createProject(args)
+  }
+
+  deleteStandaloneProject(target: { projectId: string }): Project | null {
+    return getProjectHostOperations(this).deleteStandaloneProject(target)
   }
 
   updateProject(id: string, updates: ProjectUpdateArgs['updates']): Project | null {

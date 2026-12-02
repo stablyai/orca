@@ -1,5 +1,6 @@
 import { SettingsHeader } from '../navigation/SettingsHeader'
 import { getGeneralSubPageTitle } from '../general/general-sub-pages'
+import { getProjectSubPageTitle } from '../repository/project/ProjectSettingsHub'
 import { ActiveSettingsSectionProvider } from '../section-layout/SettingsSection'
 import { SettingsContentScrollElementProvider } from './settings-content-scroll-element'
 import { SettingsSidebar } from '../navigation/SettingsSidebar'
@@ -125,12 +126,21 @@ export function renderSettingsPage(
                 ? getGeneralSubPageTitle(model.generalSubPage, t)
                 : model.activeSectionId === 'mcp-servers' && model.mcpServerSubPage
                   ? model.mcpServerSubPage.title
-                  : undefined
+                  : model.activeSectionId.startsWith('repo-') && model.projectSubPage
+                    ? getProjectSubPageTitle(model.projectSubPage, t)
+                    : undefined
+          }
+          onRoot={
+            model.activeSectionId !== 'general' || model.generalSubPage !== null
+              ? () => void actions.scrollToSection('general')
+              : undefined
           }
           onParent={() =>
             model.activeSectionId === 'mcp-servers'
               ? model.setMcpServerSubPage(null)
-              : void actions.scrollToSection('general')
+              : model.activeSectionId.startsWith('repo-')
+                ? model.setProjectSubPage(null)
+                : void actions.scrollToSection('general')
           }
           onClose={interactions.closeSettingsPageWithPromptGuard}
           hostPicker={
