@@ -235,8 +235,8 @@ export class DeviceRegistry extends DeviceRegistrySightings {
     return this.devices
   }
 
-  /** True while a paired phone may hold a draft for a workspace this host never recorded showing it. */
-  hasPairedPhoneWithUnrecordedExposure(): boolean {
+  /** True while a paired client may hold a draft for a workspace this host never recorded showing it. */
+  hasPairedClientWithUnrecordedExposure(): boolean {
     this.adoptExternalEdits()
     return !this.isReadable() || this.registryDoubtful || this.devices.some(hasUnrecordedExposure)
   }

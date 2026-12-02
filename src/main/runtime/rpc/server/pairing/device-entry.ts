@@ -93,9 +93,10 @@ export function isPairedMobileDevice(device: DeviceEntry): boolean {
   return device.scope === 'mobile' && device.lastSeenAt > 0
 }
 
-// Paired on an older host, which kept no record of the workspaces it showed this phone.
+// Paired on an older host, which kept no record of the workspaces it showed this client.
+// Browsers and remote desktops ('runtime' scope) keep drafts locally too, so every scope counts.
 export function hasUnrecordedExposure(device: DeviceEntry): boolean {
-  return isPairedMobileDevice(device) && device.recordsExposure !== true
+  return device.lastSeenAt > 0 && device.recordsExposure !== true
 }
 
 // Only unscanned token rows are rotatable pairing offers; keyed rows never are.

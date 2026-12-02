@@ -19,12 +19,12 @@ afterEach(() => {
 })
 
 /** What the previous release wrote: the row has no exposure mark. */
-function writePreUpgradeRegistry(): void {
+function writePreUpgradeRegistry(scope: 'mobile' | 'runtime' = 'mobile'): void {
   const row = {
     deviceId: 'old-phone',
     name: 'Old phone',
     token: 'a'.repeat(48),
-    scope: 'mobile',
+    scope,
     pairedAt: 1_000,
     lastSeenAt: 2_000
   }
@@ -34,14 +34,27 @@ function writePreUpgradeRegistry(): void {
 describe('paired phones with unrecorded exposure', () => {
   it('treats a phone paired before the upgrade as unrecorded across restarts until it is removed', () => {
     writePreUpgradeRegistry()
-    expect(new DeviceRegistry(dir).hasPairedPhoneWithUnrecordedExposure()).toBe(true)
+    expect(new DeviceRegistry(dir).hasPairedClientWithUnrecordedExposure()).toBe(true)
 
     const restarted = new DeviceRegistry(dir)
     restarted.addDevice('desktop', 'runtime')
-    expect(new DeviceRegistry(dir).hasPairedPhoneWithUnrecordedExposure()).toBe(true)
+    expect(new DeviceRegistry(dir).hasPairedClientWithUnrecordedExposure()).toBe(true)
 
     restarted.removeDevice('old-phone')
-    expect(new DeviceRegistry(dir).hasPairedPhoneWithUnrecordedExposure()).toBe(false)
+    expect(new DeviceRegistry(dir).hasPairedClientWithUnrecordedExposure()).toBe(false)
+  })
+
+  it('treats a browser or remote desktop paired before the upgrade as unrecorded', () => {
+    writePreUpgradeRegistry('runtime')
+    expect(new DeviceRegistry(dir).hasPairedClientWithUnrecordedExposure()).toBe(true)
+  })
+
+  it('records exposure for a browser paired after the upgrade', () => {
+    const registry = new DeviceRegistry(dir)
+    const browser = registry.addDevice('browser', 'runtime')
+    registry.updateLastSeen(browser.deviceId)
+
+    expect(new DeviceRegistry(dir).hasPairedClientWithUnrecordedExposure()).toBe(false)
   })
 
   it('records exposure for a phone paired after the upgrade, across a restart', () => {
@@ -49,8 +62,8 @@ describe('paired phones with unrecorded exposure', () => {
     const phone = registry.addDevice('phone', 'mobile')
     registry.updateLastSeen(phone.deviceId)
 
-    expect(registry.hasPairedPhoneWithUnrecordedExposure()).toBe(false)
-    expect(new DeviceRegistry(dir).hasPairedPhoneWithUnrecordedExposure()).toBe(false)
+    expect(registry.hasPairedClientWithUnrecordedExposure()).toBe(false)
+    expect(new DeviceRegistry(dir).hasPairedClientWithUnrecordedExposure()).toBe(false)
   })
 
   it('keeps a pre-upgrade phone unrecorded when it moves to a device key', () => {
@@ -59,12 +72,12 @@ describe('paired phones with unrecorded exposure', () => {
     registry.forkDeviceKey('old-phone', 'b'.repeat(44), 'Old phone')
     registry.removeDevice('old-phone')
 
-    expect(new DeviceRegistry(dir).hasPairedPhoneWithUnrecordedExposure()).toBe(true)
+    expect(new DeviceRegistry(dir).hasPairedClientWithUnrecordedExposure()).toBe(true)
   })
 
   it('treats an unreadable registry as unrecorded', () => {
     writeFileSync(join(dir, DEVICE_REGISTRY_FILENAME), '{not json')
-    expect(new DeviceRegistry(dir).hasPairedPhoneWithUnrecordedExposure()).toBe(true)
+    expect(new DeviceRegistry(dir).hasPairedClientWithUnrecordedExposure()).toBe(true)
     expect(readFileSync(join(dir, DEVICE_REGISTRY_FILENAME), 'utf8')).toBe('{not json')
   })
 })
