@@ -2,9 +2,8 @@
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import type { StructuredAgentSessionRequestFailure } from '../../../../native-chat/agent-session-wire/observations/structured-agent-session-request-failures'
 import { resolveStructuredWorkerIdentityForSession } from '../../terminal-authority/structured-sessions/structured-worker-authority'
-import { readWorkerPresence } from '../../db/worker-presence/worker-presence-store'
 import { observeWorker } from './worker-presence-report'
-import { settleFailedWorkerTurn } from './worker-turn-failure-settlement'
+import { settleCurrentChatWorkerTurn } from './chat-worker-turn-failure-recovery'
 import {
   workerTurnStopDispatchId,
   type WorkerRequestError,
@@ -13,17 +12,6 @@ import {
 } from './worker-turn-stop-report'
 
 export const REQUEST_FENCE = 'request:'
-
-/** Its worker began another turn, or rested after one, since the failure: other failed requests'
- *  reports aside, that is the newer news. */
-export function movedOnSince(
-  db: OrchestrationDb,
-  dispatchId: string,
-  seen: number | undefined
-): boolean {
-  const now = readWorkerPresence(db, dispatchId)
-  return now !== null && now.generation !== seen && !now.fence?.startsWith(REQUEST_FENCE)
-}
 
 /** A paired server's structured worker: its Dispatch lives at the Run home, held here as an attachment. */
 export function chatWorkerRemoteAttachment(
@@ -39,57 +27,46 @@ export function chatWorkerRemoteAttachment(
 
 /** A paired server's chat: its failed attempt settles at the Run home, else it rests on its error as
  *  a local chat's would, which mail and later reconsideration still report. */
-export function reportRemoteChatWorkerError(
+export async function reportRemoteChatWorkerError(
   db: OrchestrationDb,
   request: StructuredAgentSessionRequestFailure,
   remote: { target: WorkerTurnStopDispatch; worker: string },
-  facts: {
-    requestError: WorkerRequestError
-    turnFailure: { turnKey: string; requestError: WorkerRequestError } | null
-    seen: number | undefined
-    deps: WorkerTurnStopReportDeps
-  }
-): void {
-  // Other failures of a paired chat were never reported here.
-  const turnFailure = facts.turnFailure
-  if (!turnFailure) {
+  turnFailure: { turnKey: string; requestError: WorkerRequestError },
+  deps: WorkerTurnStopReportDeps
+): Promise<void> {
+  if (!request.turn) {
     return
   }
-  // Read again after the journal read: the worker may have reported, been stopped, or begun a newer turn,
-  // which its presence records as a local chat's does.
   const dispatchId = workerTurnStopDispatchId(remote.target)
-  const worker = chatWorkerRemoteAttachment(request.sessionId, db)
-  if (
-    !worker ||
-    workerTurnStopDispatchId(worker.target) !== dispatchId ||
-    movedOnSince(db, dispatchId, facts.seen)
-  ) {
-    return
-  }
-  const settled = settleFailedWorkerTurn(
+  await settleCurrentChatWorkerTurn(
     db,
-    worker.target,
-    { ...turnFailure, from: worker.worker },
-    facts.deps
-  )
-  // A database that failed the settlement would fail the rest report too: it is logged, as on main.
-  if (settled !== 'refused') {
-    return
-  }
-  observeWorker(
-    db,
-    worker.target,
-    {
-      presence: 'at-rest',
-      fence: `${REQUEST_FENCE}${request.sessionId}:${request.kind}:${request.id}`,
-      legacyStopKey: `request:${request.kind}:${request.id}`,
-      rest: {
-        from: worker.worker,
-        reason: 'errored',
-        lastOutput: undefined,
-        requestError: facts.requestError
-      }
+    request.turn,
+    remote.target,
+    { ...turnFailure, from: remote.worker },
+    deps,
+    () => {
+      const worker = chatWorkerRemoteAttachment(request.sessionId, db)
+      return worker?.worker === remote.worker &&
+        workerTurnStopDispatchId(worker.target) === dispatchId
+        ? worker.target
+        : undefined
     },
-    facts.deps
+    (target) =>
+      observeWorker(
+        db,
+        target,
+        {
+          presence: 'at-rest',
+          fence: `${REQUEST_FENCE}${request.sessionId}:${request.kind}:${request.id}`,
+          legacyStopKey: `request:${request.kind}:${request.id}`,
+          rest: {
+            from: remote.worker,
+            reason: 'errored',
+            lastOutput: undefined,
+            requestError: turnFailure.requestError
+          }
+        },
+        deps
+      )
   )
 }

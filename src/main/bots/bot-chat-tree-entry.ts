@@ -41,9 +41,6 @@ export type BotChatTreeEntry = {
   dirtySessions: Set<string>
   /** Chats joined, left, moved or were cleared: rebuild. */
   full: boolean
-  creatorSessions: Set<string>
-  creatorPanes: Set<string>
-  worktrees: Set<string>
 }
 
 export function newBotChatTreeEntry(
@@ -66,16 +63,12 @@ export function newBotChatTreeEntry(
       [...build.sessionOfChat].map(([chatId, sessionId]) => [sessionId, chatId])
     ),
     dirtySessions: new Set(),
-    full: false,
-    creatorSessions: new Set(),
-    creatorPanes: new Set(),
-    worktrees: new Set()
+    full: false
   }
   if (reader) {
     const closed = sessionTabClosedCheck(reader)
     records.forEach((record) => entry.tabClosed.set(record.sessionId, closed(record.sessionId)))
   }
-  indexBotChatTreeCreators(entry)
   return entry
 }
 
@@ -118,20 +111,12 @@ export function botChatTreeCommitTouched(
       continue
     }
     for (const [botId, entry] of entries) {
-      if (entry.creatorSessions.has(sessionId)) {
+      if (entry.build.placement.hasCreatorSession(sessionId)) {
         touched.add(botId)
       }
     }
   }
   return touched
-}
-
-/** The sessions, panes and worktrees whose changes are this bot's, from its Dispatches as placed now. */
-export function indexBotChatTreeCreators(entry: BotChatTreeEntry): void {
-  const keys = entry.build.placement.creatorKeys()
-  entry.creatorSessions = new Set(keys.sessions)
-  entry.creatorPanes = new Set(keys.panes)
-  entry.worktrees = new Set(entry.build.placement.worktreeIds())
 }
 
 /** Records changed in place: each one's chat again. False when one joined, left or moved lineage. */

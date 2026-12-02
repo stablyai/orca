@@ -3,13 +3,15 @@
 import type { DispatchCreatorLink } from '../runtime/orchestration/db/dispatch-context/dispatch-links-by-id'
 import type { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 import type { DispatchRowChange } from '../runtime/orchestration/db/worker-status-notice'
-import type { BotDispatchPlacement } from './bot-chat-dispatches'
+import type { BotDispatchPlacement, DispatchCreatorKind } from './bot-chat-dispatches'
 
 export type BotDispatchChangesDeps = {
   db: () => OrchestrationDb
-  /** Each kept bot's placement. */
-  placements: () => Iterable<readonly [botId: string, placement: BotDispatchPlacement]>
+  placements: (
+    link: DispatchCreatorLink
+  ) => Iterable<readonly [botId: string, placement: BotDispatchPlacement]>
   placed: (botId: string, dispatchId: string) => void
+  creatorAdded: (botId: string, kind: DispatchCreatorKind, id: string) => void
   /** These bots' placements took a change (their bots hear of it); `unplaced`, the Dispatches that fit
    *  no kept bot (an unread bot may own them). */
   applied: (botIds: ReadonlySet<string>, unplaced: readonly string[]) => void
@@ -63,8 +65,13 @@ export class BotDispatchChanges {
     for (const link of links) {
       let placed = false
       // A worker's own new Dispatch finds the worker its parent, earlier in this batch, just named.
-      for (const [botId, placement] of this.deps.placements()) {
-        const applied = placement.apply(db, link, (id) => this.deps.placed(botId, id))
+      for (const [botId, placement] of this.deps.placements(link)) {
+        const applied = placement.apply(
+          db,
+          link,
+          (id) => this.deps.placed(botId, id),
+          (kind, id) => this.deps.creatorAdded(botId, kind, id)
+        )
         placed ||= applied !== 'none'
         if (applied === 'changed') {
           botIds.add(botId)

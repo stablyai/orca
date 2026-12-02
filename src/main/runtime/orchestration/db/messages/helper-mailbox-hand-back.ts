@@ -66,17 +66,18 @@ export function handHelperMailToRun(db: OrchestrationDb, dispatchId: string): vo
   }
 }
 
+// Keep the transferred IDs as the outer loop even if this Run has an indexed unread inbox.
+export const COMMITTED_HAND_BACK_TYPES_SQL = `SELECT DISTINCT m.type
+  FROM json_each(?1) AS transferred CROSS JOIN messages m ON m.id = transferred.value
+  WHERE m.to_handle = ?2 AND m.read = 0 AND m.delivery_contract = 'current_delivery'
+    AND (m.type <> 'question' OR EXISTS (
+      SELECT 1 FROM question_threads q WHERE q.message_id = m.id AND q.status = 'pending'))`
+
 /** The types of handed-back rows the Run still owes attention to, read after the settlement. */
 export function committedHandBackTypes(db: OrchestrationDb, handBack: MailHandBack): string[] {
   return db.db
-    .prepare(
-      `SELECT DISTINCT type FROM messages
-       WHERE to_handle = ? AND read = 0 AND delivery_contract = 'current_delivery'
-         AND id IN (SELECT value FROM json_each(?))
-         AND (type <> 'question'
-           OR id IN (SELECT message_id FROM question_threads WHERE status = 'pending'))`
-    )
-    .all(handBack.mailbox, JSON.stringify(handBack.messageIds))
+    .prepare(COMMITTED_HAND_BACK_TYPES_SQL)
+    .all(JSON.stringify(handBack.messageIds), handBack.mailbox)
     .map((row) => String(row.type))
 }
 

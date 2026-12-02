@@ -2,7 +2,12 @@
 // message history for every settlement, even of a Dispatch that never started a helper.
 import { afterEach, expect, it, vi } from 'vitest'
 import { OrchestrationDb } from '../orchestration-db'
-import { HELPER_MAIL_HAND_BACK_SQL, handHelperMailToRun } from './helper-mailbox-hand-back'
+import {
+  COMMITTED_HAND_BACK_TYPES_SQL,
+  HELPER_MAIL_HAND_BACK_SQL,
+  committedHandBackTypes,
+  handHelperMailToRun
+} from './helper-mailbox-hand-back'
 
 let db: OrchestrationDb | undefined
 afterEach(() => {
@@ -71,3 +76,44 @@ it("reads a helper creator's mail through its mailbox index and each question by
   }
   expect(plan()).toEqual(before)
 })
+
+it.each([1_000, 10_000])(
+  'looks up only transferred ids with %i unrelated unread Run messages',
+  (count) => {
+    const { database, run } = seed()
+    const mailbox = `run:${run.id}`
+    const message = database.insertMessage({
+      from: 'helper',
+      to: mailbox,
+      subject: 'Done',
+      body: '',
+      type: 'worker_done',
+      runId: run.id
+    })
+    database.db
+      .prepare(`
+    WITH RECURSIVE rows(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM rows WHERE i < ?)
+    INSERT INTO messages(id, from_handle, to_handle, subject, body, type, run_id)
+    SELECT 'unrelated_' || i, 'other', ?, 'Unrelated', '', 'status', ? FROM rows
+  `)
+      .run(count, mailbox, run.id)
+
+    const plan = database.db
+      .prepare(`EXPLAIN QUERY PLAN ${COMMITTED_HAND_BACK_TYPES_SQL}`)
+      .all(JSON.stringify([message.id]), mailbox)
+      .map((row) => String(row.detail))
+    expect(plan).toEqual(
+      expect.arrayContaining([
+        expect.stringMatching(/SEARCH m USING INDEX \w+ \(id=\?\)/),
+        expect.stringMatching(/SEARCH q USING (COVERING )?INDEX \w+ \(message_id=\?\)/)
+      ])
+    )
+    expect(
+      committedHandBackTypes(database, {
+        mailbox,
+        messageIds: [message.id],
+        types: ['worker_done']
+      })
+    ).toEqual(['worker_done'])
+  }
+)

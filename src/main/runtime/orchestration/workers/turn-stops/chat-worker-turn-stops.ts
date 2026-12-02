@@ -2,7 +2,6 @@ import type { AgentSessionStatusSummary } from '../../../../../shared/agent-sess
 import type { AgentSessionTurnCompletionEvent } from '../../../../../shared/agent-session/view/agent-session-turn-completion-wire'
 import { AGENT_DONE_QUIET_MS } from '../../../../../shared/agent-status/lifecycle/agent-transitions'
 import { chatWorkerDispatches } from './chat-worker-error-escalation'
-import { chatWorkerRemoteAttachment } from './remote-chat-worker-error'
 import { readCoordinatorMailSnapshot } from '../../db/messages/dispatch-read-mail'
 import {
   readMaxMessageSequence,
@@ -298,16 +297,10 @@ export function observeChatWorkerWorking(sessionId: string, deps: WorkerTurnStop
     if (!db || deps.chatWaitsOnBackground?.(sessionId) === true) {
       return
     }
-    const local = chatWorkerDispatches(sessionId, db)
-    for (const { dispatch } of local) {
+    for (const { dispatch } of chatWorkerDispatches(sessionId, db)) {
       // Working again, it owes no usage-limit stall.
       deps.usageLimitStall?.release(dispatch.id)
       observeWorker(db, { kind: 'local', dispatch }, { presence: 'working', newTurn: true }, deps)
-    }
-    // A paired server's chat records its turns too, so a failure read after a newer turn began is stale.
-    const remote = local.length === 0 ? chatWorkerRemoteAttachment(sessionId, db) : null
-    if (remote) {
-      observeWorker(db, remote.target, { presence: 'working', newTurn: true }, deps)
     }
   } catch (error) {
     console.warn('[orchestration] chat worker presence failed', error)

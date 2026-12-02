@@ -10,6 +10,7 @@ import type { OrchestrationDb } from '../runtime/orchestration/db/orchestration-
 const WORKER_CHAIN_MAX_DEPTH = 8
 
 type Creators = { orcaSessionIds: string[]; paneKeys: string[] }
+export type DispatchCreatorKind = 'session' | 'pane'
 
 /** Every Dispatch the bot's chats started, and the ones their workers started in turn, each with its
  *  chat; kept so a changed or new Dispatch updates it in place instead of a walk of the whole history. */
@@ -18,6 +19,7 @@ export class BotDispatchPlacement {
   // A worker's own session or pane, by the chat its first ancestor credits, and its depth.
   private readonly workerSessions = new Map<string, { chatId: string | null; depth: number }>()
   private readonly workerPanes = new Map<string, { chatId: string | null; depth: number }>()
+  private readonly worktrees = new Map<string, number>()
   private readonly creatorSessions: ReadonlySet<string>
   private readonly creatorPanes: ReadonlySet<string>
 
@@ -44,7 +46,8 @@ export class BotDispatchPlacement {
     db: OrchestrationDb,
     creators: Creators,
     fromDepth: number,
-    added?: (id: string) => void
+    added?: (id: string) => void,
+    creatorAdded?: (kind: DispatchCreatorKind, id: string) => void
   ): void {
     let frontier = creators
     for (let depth = fromDepth; depth < WORKER_CHAIN_MAX_DEPTH; depth += 1) {
@@ -53,7 +56,7 @@ export class BotDispatchPlacement {
         if (this.found.has(link.id)) {
           continue
         }
-        this.place(link, depth, this.creditedChat(link, depth), next)
+        this.place(link, depth, this.creditedChat(link, depth), next, creatorAdded)
         added?.(link.id)
       }
       if (next.orcaSessionIds.length === 0 && next.paneKeys.length === 0) {
@@ -63,15 +66,37 @@ export class BotDispatchPlacement {
     }
   }
 
-  private place(link: DispatchCreatorLink, depth: number, chatId: string | null, next: Creators) {
+  private place(
+    link: DispatchCreatorLink,
+    depth: number,
+    chatId: string | null,
+    next: Creators,
+    creatorAdded?: (kind: DispatchCreatorKind, id: string) => void
+  ): void {
+    const previous = this.found.get(link.id)?.dispatch.worktreeId
+    if (previous !== link.worktreeId) {
+      if (previous) {
+        const remaining = (this.worktrees.get(previous) ?? 1) - 1
+        if (remaining === 0) {
+          this.worktrees.delete(previous)
+        } else {
+          this.worktrees.set(previous, remaining)
+        }
+      }
+      if (link.worktreeId) {
+        this.worktrees.set(link.worktreeId, (this.worktrees.get(link.worktreeId) ?? 0) + 1)
+      }
+    }
     this.found.set(link.id, { dispatch: dispatchOf(link, chatId), depth })
     if (link.assigneeOrcaSessionId && !this.workerSessions.has(link.assigneeOrcaSessionId)) {
       this.workerSessions.set(link.assigneeOrcaSessionId, { chatId, depth: depth + 1 })
       next.orcaSessionIds.push(link.assigneeOrcaSessionId)
+      creatorAdded?.('session', link.assigneeOrcaSessionId)
     }
     if (link.assigneePaneKey && !this.workerPanes.has(link.assigneePaneKey)) {
       this.workerPanes.set(link.assigneePaneKey, { chatId, depth: depth + 1 })
       next.paneKeys.push(link.assigneePaneKey)
+      creatorAdded?.('pane', link.assigneePaneKey)
     }
   }
 
@@ -115,7 +140,8 @@ export class BotDispatchPlacement {
   apply(
     db: OrchestrationDb,
     link: DispatchCreatorLink,
-    added: (id: string) => void
+    added: (id: string) => void,
+    creatorAdded?: (kind: DispatchCreatorKind, id: string) => void
   ): 'none' | 'same' | 'changed' {
     const known = this.found.get(link.id)
     const depth = known?.depth ?? this.depthOf(link)
@@ -124,12 +150,12 @@ export class BotDispatchPlacement {
     }
     const chatId = known ? known.dispatch.chatId : this.creditedChat(link, depth)
     const next: Creators = { orcaSessionIds: [], paneKeys: [] }
-    this.place(link, depth, chatId, next)
+    this.place(link, depth, chatId, next, creatorAdded)
     if (!known) {
       added(link.id)
     }
     if (next.orcaSessionIds.length > 0 || next.paneKeys.length > 0) {
-      this.walkFrom(db, next, depth + 1, added)
+      this.walkFrom(db, next, depth + 1, added, creatorAdded)
       return 'changed'
     }
     const placed = this.found.get(link.id)?.dispatch
@@ -148,11 +174,16 @@ export class BotDispatchPlacement {
     }
   }
 
-  /** The worktrees the bot's workers ran in. */
-  worktreeIds(): string[] {
-    return [...this.found.values()].flatMap((entry) =>
-      entry.dispatch.worktreeId ? [entry.dispatch.worktreeId] : []
-    )
+  hasWorktree(worktreeId: string): boolean {
+    return this.worktrees.has(worktreeId)
+  }
+
+  hasCreatorSession(session: string): boolean {
+    return this.creatorSessions.has(session) || this.workerSessions.has(session)
+  }
+
+  hasCreatorPane(pane: string): boolean {
+    return this.creatorPanes.has(pane) || this.workerPanes.has(pane)
   }
 }
 

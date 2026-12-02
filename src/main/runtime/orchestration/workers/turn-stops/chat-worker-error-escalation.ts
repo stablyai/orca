@@ -16,15 +16,15 @@ import { readWorkerPresence } from '../../db/worker-presence/worker-presence-sto
 import { redactFailure } from './worker-turn-stop-wording'
 import {
   presenceReportId,
-  workerTurnStopDispatchId,
   type WorkerRequestError,
+  type WorkerTurnStopDispatch,
   type WorkerTurnStopReportDeps
 } from './worker-turn-stop-report'
-import { endsWorkerAttempt, settleFailedWorkerTurn } from './worker-turn-failure-settlement'
+import { endsWorkerAttempt } from './worker-turn-failure-settlement'
+import { settleCurrentChatWorkerTurn } from './chat-worker-turn-failure-recovery'
 import {
   REQUEST_FENCE,
   chatWorkerRemoteAttachment,
-  movedOnSince,
   reportRemoteChatWorkerError
 } from './remote-chat-worker-error'
 import { readChatWorkerUsageLimit } from './chat-worker-usage-limit-read'
@@ -34,6 +34,11 @@ import { BACKGROUND_WAKE_SENDER } from '../../../../../shared/orchestration/mail
 import { observeWorkerEnd } from '../lifecycle/worker-exit-observation'
 
 type ChatWorkerDispatch = { dispatch: DispatchContextRow; from: string }
+
+function movedOnSince(db: OrchestrationDb, dispatchId: string, seen: number | undefined): boolean {
+  const now = readWorkerPresence(db, dispatchId)
+  return now !== null && now.generation !== seen && !now.fence?.startsWith(REQUEST_FENCE)
+}
 
 /** The open Dispatch this session works, as a chat assignee or as a structured worker. */
 export function chatWorkerDispatches(sessionId: string, db: OrchestrationDb): ChatWorkerDispatch[] {
@@ -142,12 +147,7 @@ export async function escalateChatWorkerError(
       return
     }
     // What the worker did next is the newer fact: a retry it started meanwhile is not stopped.
-    const seen = new Map(
-      [
-        ...targets.map(({ dispatch }) => dispatch.id),
-        ...(remote ? [workerTurnStopDispatchId(remote.target)] : [])
-      ].map((id) => [id, readWorkerPresence(db, id)?.generation])
-    )
+    const seen = targets.map(({ dispatch }) => readWorkerPresence(db, dispatch.id)?.generation)
     const error = await readChatRequestError(request).catch((error: unknown) => {
       if (error instanceof AgentSessionJournalError && error.code === 'journal_closed') {
         return null
@@ -196,12 +196,9 @@ export async function escalateChatWorkerError(
         ? { turnKey: `${request.sessionId}:${request.id}`, requestError }
         : null
     if (remote) {
-      reportRemoteChatWorkerError(db, request, remote, {
-        requestError,
-        turnFailure,
-        seen: seen.get(workerTurnStopDispatchId(remote.target)),
-        deps
-      })
+      if (turnFailure) {
+        await reportRemoteChatWorkerError(db, request, remote, turnFailure, deps)
+      }
       return
     }
     // A worker an earlier Orca started that can't come back after the restart: nothing runs it, and each
@@ -219,13 +216,14 @@ export async function escalateChatWorkerError(
       targets.every(({ dispatch }) => startedEarlier(dispatch.id))
         ? (await restart.runLiveness(request.sessionId).catch(() => 'unverifiable')) === 'exited'
         : false
-    for (const { dispatch, from } of targets) {
+    const settlements: Promise<void>[] = []
+    for (const [index, { dispatch, from }] of targets.entries()) {
       // The journal read awaited: the Dispatch may have settled, or the worker moved on.
       const current = db.getDispatchContextById(dispatch.id)
       if (
         (current?.status !== 'pending' && current?.status !== 'dispatched') ||
         current.assignee_handle !== dispatch.assignee_handle ||
-        movedOnSince(db, dispatch.id, seen.get(dispatch.id))
+        (!turnFailure && movedOnSince(db, dispatch.id, seen[index]))
       ) {
         continue
       }
@@ -257,10 +255,10 @@ export async function escalateChatWorkerError(
         )
         continue
       }
-      const report = () =>
+      const report = (target: WorkerTurnStopDispatch) =>
         observeWorker(
           db,
-          { kind: 'local', dispatch },
+          target,
           {
             presence: 'at-rest',
             fence: `${REQUEST_FENCE}${request.sessionId}:${request.kind}:${request.id}`,
@@ -275,24 +273,33 @@ export async function escalateChatWorkerError(
           },
           deps
         )
-      // A database that failed the settlement would fail the rest report too: it is logged, as on main.
       if (turnFailure) {
-        const settled = settleFailedWorkerTurn(
-          db,
-          { kind: 'local', dispatch: current },
-          { ...turnFailure, from },
-          deps
-        )
-        if (settled === 'refused') {
-          report()
+        if (request.turn) {
+          settlements.push(
+            settleCurrentChatWorkerTurn(
+              db,
+              request.turn,
+              { kind: 'local', dispatch: current },
+              { ...turnFailure, from },
+              deps,
+              () => {
+                const active = chatWorkerDispatches(request.sessionId, db).find(
+                  (candidate) => candidate.dispatch.id === dispatch.id && candidate.from === from
+                )
+                return active && { kind: 'local', dispatch: active.dispatch }
+              },
+              report
+            )
+          )
         }
         continue
       }
-      report()
+      report({ kind: 'local', dispatch })
       if (limit?.continues) {
         deps.usageLimitStall?.arm(dispatch.id)
       }
     }
+    await Promise.all(settlements)
   } catch (error) {
     console.warn('[orchestration] chat worker error escalation failed', request.sessionId, error)
   }

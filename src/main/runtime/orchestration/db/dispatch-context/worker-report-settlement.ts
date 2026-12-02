@@ -154,7 +154,7 @@ export function settleWorkerReportInTransaction(
   }
   const siblingDispatchIds = this.db
     .prepare(
-      `SELECT id FROM dispatch_contexts
+      `SELECT id FROM dispatch_contexts INDEXED BY idx_dispatch_active_task
        WHERE task_id = ? AND id != ? AND status IN ('pending', 'dispatched')`
     )
     .all(params.taskId, params.dispatchId) as { id: string }[]

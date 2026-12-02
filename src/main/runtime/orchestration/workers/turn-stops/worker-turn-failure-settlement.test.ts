@@ -96,10 +96,16 @@ describe('settleFailedWorkerTurn', () => {
   it('replays the same failure 100 times with one settlement, one mail and no further writes', () => {
     const { database, deps, woken, target } = startWorker()
     const settle = vi.spyOn(database, 'settleWorkerReportInTransaction')
+    const exec = vi.spyOn(database.db, 'exec')
     const first = target()
+    expect(settleFailedWorkerTurn(database, first, failure(), deps)).toBe('settled')
+    const writes = database.db.prepare('SELECT total_changes() AS n').get()
+    const transactions = exec.mock.calls.length
     for (let i = 0; i < 100; i++) {
       expect(settleFailedWorkerTurn(database, first, failure(), deps)).toBe('settled')
     }
+    expect(database.db.prepare('SELECT total_changes() AS n').get()).toEqual(writes)
+    expect(exec.mock.calls).toHaveLength(transactions)
     expect(settle).toHaveBeenCalledTimes(1)
     expect(woken).toHaveLength(1)
     expect(
@@ -184,11 +190,18 @@ describe('settleFailedWorkerTurn', () => {
     })
     const attachment = database.getRemoteDispatchAttachment('dsp_remote')!
     const deps = { notify: () => {} }
-    for (let i = 0; i < 10; i++) {
+    expect(settleFailedWorkerTurn(database, { kind: 'remote', attachment }, failure(), deps)).toBe(
+      'settled'
+    )
+    const changes = database.db.prepare('SELECT total_changes() AS n').get()
+    const exec = vi.spyOn(database.db, 'exec')
+    for (let i = 0; i < 100; i++) {
       expect(
         settleFailedWorkerTurn(database, { kind: 'remote', attachment }, failure(), deps)
       ).toBe('settled')
     }
+    expect(database.db.prepare('SELECT total_changes() AS n').get()).toEqual(changes)
+    expect(exec).not.toHaveBeenCalled()
     const items = database.listFederationRelay({
       dispatchId: 'dsp_remote',
       direction: 'to_home',

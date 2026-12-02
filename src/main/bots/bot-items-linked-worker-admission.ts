@@ -216,7 +216,7 @@ export function collectReadStatesAndFinished(args: {
     }
   ])[]
   workers: ReadonlyMap<string, BotWorkWorker | null>
-  taskResults: ReadonlyMap<string, LinkedWorkerState['report']>
+  reports: ReadonlyMap<string, LinkedWorkerState['report']>
   reasons: ReadonlyMap<string, string | null>
   lineageOf: ReadonlyMap<string, WorkerLineage>
   keptChars: number
@@ -225,7 +225,7 @@ export function collectReadStatesAndFinished(args: {
   const states = new Map<string, LinkedWorkerState | null>()
   for (const [ref, kept] of args.used) {
     const report =
-      kept.report === undefined ? args.taskResults.get(kept.worker.taskId) : kept.report
+      kept.report === undefined ? args.reports.get(kept.worker.dispatchId) : kept.report
     states.set(ref, { worker: kept.worker, report: report ?? null, reason: kept.reason })
   }
   const finished: Finished[] = []
@@ -235,7 +235,7 @@ export function collectReadStatesAndFinished(args: {
       states.set(ref, null)
       continue
     }
-    const read = worker.host === 'local' ? args.taskResults.get(worker.taskId) : null
+    const read = worker.host === 'local' ? args.reports.get(worker.dispatchId) : null
     const reason = args.reasons.get(worker.dispatchId) ?? null
     states.set(ref, { worker, report: read ?? null, reason })
     const fits = args.keptChars + pendingChars + reportLength(read) <= args.maxReportChars

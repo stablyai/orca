@@ -23,7 +23,6 @@ import {
   botChatTreeRecordShowsNew,
   botChatTreeCommitTouched,
   botChatTreeStampsMissed,
-  indexBotChatTreeCreators,
   newBotChatTreeEntry,
   refreshBotChatTreeSessions,
   type BotChatTreeEntry
@@ -55,9 +54,13 @@ export class BotChatTreeIndex {
   private db: OrchestrationDb | null = null
   private readonly dispatchChanges = new BotDispatchChanges({
     db: () => this.deps.db(),
-    placements: () =>
-      [...this.entries].map(([botId, entry]) => [botId, entry.build.placement] as const),
+    placements: (link) =>
+      [...this.dispatchOwners.candidates(link)].flatMap((botId) => {
+        const placement = this.entries.get(botId)?.build.placement
+        return placement ? [[botId, placement] as const] : []
+      }),
     placed: (botId, dispatchId) => this.dispatchOwners.add(botId, dispatchId),
+    creatorAdded: (botId, kind, id) => this.dispatchOwners.addCreator(botId, kind, id),
     applied: (botIds, unplaced) => this.dispatchesApplied(botIds, unplaced),
     removed: () => this.dispatchesRemoved(),
     unreadable: () => this.dispatchesRemoved()
@@ -237,12 +240,6 @@ export class BotChatTreeIndex {
   }
 
   private dispatchesApplied(botIds: ReadonlySet<string>, unplaced: readonly string[]): void {
-    for (const botId of botIds) {
-      const entry = this.entries.get(botId)
-      if (entry) {
-        indexBotChatTreeCreators(entry)
-      }
-    }
     // A Dispatch no kept bot places may be a never-read bot's.
     const owners = unplaced.length > 0 ? this.ownersOf(unplaced, true) : []
     if (owners === null) {
@@ -258,7 +255,7 @@ export class BotChatTreeIndex {
       this.records.workspaceOfSession(sessionId) ??
       this.deps.records()?.getRecord(sessionId)?.location.workspaceId
     const home = workspace ? this.botOfHomeMap().get(workspace) : undefined
-    return home ?? this.find((entry) => entry.creatorSessions.has(sessionId))
+    return home ?? this.find((entry) => entry.build.placement.hasCreatorSession(sessionId))
   }
 
   /** The bot a pane works for: its chat's, or one of its workers' or runs' panes. */
@@ -267,7 +264,7 @@ export class BotChatTreeIndex {
     const sessionId = tabId ? structuredAgentSessionIdOfTab(tabId) : null
     return (
       (sessionId ? this.botOfSession(sessionId) : null) ??
-      this.find((entry) => entry.creatorPanes.has(paneKey))
+      this.find((entry) => entry.build.placement.hasCreatorPane(paneKey))
     )
   }
 
@@ -289,7 +286,7 @@ export class BotChatTreeIndex {
   }
 
   botOfWorktree(worktreeId: string): string | null {
-    return this.find((entry) => entry.worktrees.has(worktreeId))
+    return this.find((entry) => entry.build.placement.hasWorktree(worktreeId))
   }
 
   private find(test: (entry: BotChatTreeEntry) => boolean): string | null {
