@@ -108,20 +108,38 @@ export async function buildWorkspaceLocalReferences(
           continue
         }
         const entryPath = join(archivedDir, name)
-        let isRegularFile = false
-        try {
-          isRegularFile = (await lstat(entryPath)).isFile()
-        } catch (error) {
+        const siblingPath = name.endsWith('.zst') ? entryPath.slice(0, -4) : `${entryPath}.zst`
+        let resolvedPath: string | null = null
+        let disappeared = false
+        for (const candidate of [entryPath, siblingPath]) {
+          try {
+            if ((await lstat(candidate)).isFile()) {
+              resolvedPath = candidate
+              disappeared = false
+            } else if (candidate === entryPath) {
+              disappeared = false
+            }
+            break
+          } catch (error) {
+            if (isDefinitiveAbsence(error)) {
+              disappeared = true
+              continue
+            }
+            complete = false
+            incompleteReasons.add('readError')
+            disappeared = false
+            break
+          }
+        }
+        if (disappeared) {
           complete = false
-          incompleteReasons.add(
-            isDefinitiveAbsence(error) ? 'archiveRestoredDuringScan' : 'readError'
-          )
+          incompleteReasons.add('archiveRestoredDuringScan')
           continue
         }
-        if (!isRegularFile) {
+        if (!resolvedPath) {
           continue
         }
-        const header = await readRolloutHeader(entryPath, signal)
+        const header = await readRolloutHeader(resolvedPath, signal)
         if (header.kind === 'error') {
           complete = false
           incompleteReasons.add('readError')

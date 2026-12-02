@@ -102,7 +102,9 @@ describe('codex archive snapshot names-only readdir contract', () => {
       // Pre-scan snapshot MUST be names-only (no { withFileTypes: true }).
       expect(archivedReaddirs[0][1]).toBeUndefined()
       expect(lstatSpy).toHaveBeenCalledTimes(0)
-      expect(statSpy).toHaveBeenCalledTimes(0)
+      // Directory-level stamp stat is constant O(1) on archivedReal only (zero per-entry stat).
+      expect(statSpy).toHaveBeenCalledTimes(2)
+      expect(statSpy.mock.calls.every(([dir]) => dir === archivedReal)).toBe(true)
 
       // 2. Workspace-local reference builder with N / 10N unrelated archived files.
       readdirSpy.mockClear()
