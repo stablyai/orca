@@ -166,6 +166,38 @@ describe('the editor document, from markdown and back', () => {
     expect(currentMarkdown(scope)).toBe(markdown.join('\n'))
   })
 
+  it('keeps a code block in a quote as a code block, losing no line of a lazy list beside it', () => {
+    const { scope, editor } = surface(
+      [
+        '> Run this first:',
+        '> * a',
+        '> lazy',
+        '> ```sh',
+        '> pnpm install',
+        '> pnpm dev',
+        '> ```'
+      ].join('\n')
+    )
+
+    const code = editor.querySelector('blockquote > pre')
+    expect(code?.getAttribute('data-language')).toBe('sh')
+    expect(code?.textContent).toBe('pnpm install\npnpm dev')
+    expect(currentMarkdown(scope)).toBe(
+      [
+        '> Run this first:',
+        '>',
+        '> - a',
+        '>',
+        '> lazy',
+        '>',
+        '> ```sh',
+        '> pnpm install',
+        '> pnpm dev',
+        '> ```'
+      ].join('\n')
+    )
+  })
+
   it('reads a rule with spaces between its marks as a rule, ending a list above it', () => {
     const { scope, html } = surface(['- one', '* * *', '_ _ _', '- - item'].join('\n'))
 
@@ -185,6 +217,26 @@ describe('the editor document, from markdown and back', () => {
     const reopened = surface(saved)
     expect(reopened.html).toBe(typed.editor.innerHTML)
     expect(currentMarkdown(reopened.scope)).toBe(saved)
+  })
+
+  it('reads a heading or quote indented by up to three spaces as that block', () => {
+    const { scope, html } = surface(['  ## Title', '', '   > Quoted'].join('\n'))
+
+    expect(html).toBe('<h2>Title</h2>\n<blockquote><p>Quoted</p></blockquote>')
+    expect(currentMarkdown(scope)).toBe(['## Title', '', '> Quoted'].join('\n'))
+  })
+
+  it('keeps an indented fence a code block, so its lines never read as a heading', () => {
+    const { scope, html } = surface(
+      [' ```sh', ' # install', ' npm i', ' ```', '', 'After text', '', '## Next'].join('\n')
+    )
+
+    expect(html).toBe(
+      '<pre data-language="sh"><code># install\nnpm i</code></pre>\n<p>After text</p>\n<h2>Next</h2>'
+    )
+    const saved = currentMarkdown(scope)
+    expect(saved).toBe(['```sh\n# install\nnpm i\n```', 'After text', '## Next'].join('\n\n'))
+    expect(currentMarkdown(surface(saved).scope)).toBe(saved)
   })
 
   it('preserves explicit ordered-list numbering through the round trip', () => {
@@ -262,6 +314,16 @@ describe('the editor document, from markdown and back', () => {
 
     expect(saved).toBe(['| a |', '| --- |', '| x\\\\\\|y and z\\ |'].join('\n'))
     expect(surface(saved).editor.querySelector('td')?.textContent).toBe('x\\|y and z\\')
+  })
+
+  it('keeps a body cell past the header row, at top level and in a quote beside a code block', () => {
+    const table = ['| key |', '| --- |', '| keep | DO_NOT_DROP |']
+    const quoted = [...table, '```sh', 'pnpm dev', '```'].map((line) => `> ${line}`)
+    const quotedSaved = [...quoted.slice(0, 3), '>', ...quoted.slice(3)]
+
+    expect(currentMarkdown(surface(table.join('\n')).scope)).toBe(table.join('\n'))
+    expect(currentMarkdown(surface(quotedSaved.join('\n')).scope)).toBe(quotedSaved.join('\n'))
+    expect(currentMarkdown(surface(quoted.join('\n')).scope)).toBe(quotedSaved.join('\n'))
   })
 
   it('writes a bare URL back as it was read, not as a link to itself', () => {

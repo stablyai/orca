@@ -10,6 +10,7 @@ import type {
 } from '../../hooks/installation/codex-hook-pass-worker'
 import type { CodexHookPassEffects } from '../../hooks/installation/codex-hook-install-effects'
 import { prepareCodexHookStatus } from '../../hooks/reconciliation/codex-hook-status'
+import { readKnownCodexHookAnswerAsync } from '../hooks/codex-hook-hash-lookup'
 import type {
   AgentHookInstallStatus,
   AgentHookTarget
@@ -111,7 +112,8 @@ export async function runCodexHookPassOnTrustWorker(
  * Rejects when the worker can't answer: unknown, not absent.
  */
 export async function readCodexHookStatusOffMain(): Promise<AgentHookInstallStatus> {
-  const target = prepareCodexHookStatus()
+  const answer = await readKnownCodexHookAnswerAsync()
+  const target = prepareCodexHookStatus(answer)
   if ('agent' in target) {
     return target
   }

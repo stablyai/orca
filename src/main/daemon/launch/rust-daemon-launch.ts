@@ -4,6 +4,7 @@ import { constants as fsConstants } from 'node:fs'
 import { access } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { getAppEnvironment, hasAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
+import { isBunCompiledExecutable } from '../../../shared/runtime/bun-compiled-executable'
 import { removeChromiumDisabledSessionBus } from '../../pty/shell-startup/chromium-session-bus-env'
 import { trackRustNativeDaemonLaunch } from '../../telemetry/rust-native-daemon-telemetry'
 import {
@@ -15,7 +16,8 @@ import {
 import { resolveLinuxRustDaemonScopeCommand } from '../executable-host/linux/linux-rust-daemon-scope'
 import {
   getMacDaemonBundleRoot,
-  materializeMacRustDaemonBundle
+  materializeMacRustDaemonBundle,
+  requiresMacSignedTerminalHostBundle
 } from '../executable-host/macos/macos-daemon-bundle'
 import { retireOtherMacDaemonCopies } from '../executable-host/macos/macos-daemon-bundle-retirement'
 import { launchMacRustDaemonViaLaunchd } from '../executable-host/macos/macos-rust-daemon-launchd'
@@ -67,10 +69,12 @@ export async function resolveRustDaemonBinary(): Promise<string | null> {
     return null
   }
   if (
-    process.platform === 'darwin' &&
-    !process.env.ORCA_TERMINAL_HOST_BIN &&
-    hasAppEnvironment() &&
-    getAppEnvironment().isPackaged()
+    requiresMacSignedTerminalHostBundle({
+      platform: process.platform,
+      terminalHostBinOverride: process.env.ORCA_TERMINAL_HOST_BIN,
+      bunCompiledExecutable: isBunCompiledExecutable(),
+      packaged: hasAppEnvironment() && getAppEnvironment().isPackaged()
+    })
   ) {
     // Packaged macOS must run the signed `Orca Terminal Host.app` bundle (matching Orca.app's
     // CFBundleIdentifier and designated requirement) so launchd preserves TCC grants without re-prompting.

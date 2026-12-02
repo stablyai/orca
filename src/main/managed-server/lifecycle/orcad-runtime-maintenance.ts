@@ -1,4 +1,3 @@
-import { topUpServingOrcadBrowserDriver } from '../install/orcad-remote-browser-driver'
 import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import { redactRuntimeEnvironment } from '../../../shared/remote-runtime/host-catalog/runtime-environments'
 import type {
@@ -145,7 +144,6 @@ export async function runManagedOrcadUpdate(
       result.fullVersion,
       signal
     )
-    await topUpServingOrcadBrowserDriver({ ...slot, localOrcadDir }, result.fullVersion)
     await pruneManagedOrcadVersions({
       slot,
       serverTarget: context.serverTarget,

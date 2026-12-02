@@ -317,7 +317,7 @@
 2 src/main/codex/hooks/installation/hook-service.ts
 4 src/main/codex/hooks/reconciliation/codex-account-home-hook.ts
 14 src/main/codex/hooks/reconciliation/codex-hook-legacy-cleanup.ts # legacy profile delete re-reads the file right before unlinking so a newer save is never deleted
-4 src/main/codex/hooks/reconciliation/codex-hook-reconcile.ts
+3 src/main/codex/hooks/reconciliation/codex-hook-reconcile.ts
 8 src/main/codex/hooks/reconciliation/codex-hook-status.ts
 12 src/main/codex/hooks/reconciliation/codex-real-home-hook-install.ts
 4 src/main/codex/hooks/reconciliation/codex-real-home-hook-sweep.ts
@@ -338,8 +338,8 @@
 13 src/main/codex/trust/hooks/codex-hook-hash-lookup.ts
 11 src/main/codex/trust/hooks/codex-hook-orca-approvals.ts
 11 src/main/codex/trust/hooks/codex-hook-trust-cleanup.ts
-4 src/main/codex/trust/hooks/codex-hook-trust-derivation.ts
-6 src/main/codex/trust/hooks/codex-hook-trust-memo.ts
+3 src/main/codex/trust/hooks/codex-hook-trust-derivation.ts
+4 src/main/codex/trust/hooks/codex-hook-trust-memo.ts
 1 src/main/codex/trust/hooks/codex-hook-trust-queue.ts
 1 src/main/codex/trust/hooks/codex-user-hook-trust-moves.ts
 15 src/main/codex/trust/hooks/hook-trust-promotion.ts
@@ -512,17 +512,11 @@
 2 src/main/git/worktrees/catalog/worktree-git-path.ts
 1 src/main/git/worktrees/catalog/wsl-worktree-git-path.ts
 3 src/main/git/worktrees/content-paths/worktree-shared-directories.ts
-1 src/main/github/accounts/account-binding-required-host.ts
-1 src/main/github/client/fetch/repo-slug-upstream.ts
 17 src/main/github/pr-watch/pr-head-evaluation.ts
 3 src/main/github/pr-watch/pr-pending-actions.ts
-1 src/main/github/pr-watch/pr-push-remote-resolution.ts
 18 src/main/github/pr-watch/pr-watch-storage.ts
 3 src/main/github/pr-watch/pr-watch-tables.ts
-1 src/main/github/repositories/github-api-repository-remote-probe.ts
-1 src/main/github/repositories/github-enterprise-repository.ts
-1 src/main/github/repositories/github-repository-identity.ts
-5 src/main/github/repositories/github-ssh-host-alias-resolution.ts
+1 src/main/github/repositories/github-ssh-host-alias-resolution.ts
 2 src/main/google/google-drive-read.ts
 1 src/main/google/google-pdf-text-client.ts
 1 src/main/google/google-pdf-text-worker-entry.ts
@@ -717,11 +711,11 @@
 1 src/main/managed-server/activation/orcad-installed-activation.ts
 1 src/main/managed-server/install/orcad-local-build-hash.ts
 1 src/main/managed-server/install/orcad-remote-decommission.ts
-6 src/main/managed-server/install/orcad-remote-deploy.ts
+5 src/main/managed-server/install/orcad-remote-deploy.ts
 4 src/main/managed-server/install/orcad-remote-install.ts
 1 src/main/managed-server/install/orcad-remote-rollback.ts
 1 src/main/managed-server/lifecycle/orcad-idle-restart-stop.ts # moved from orcad-managed-launch-session.ts with the idle-restart stop (withOrcadActivationLock), now shared with the WSL host relaunch
-3 src/main/managed-server/lifecycle/orcad-managed-auto-update.ts
+2 src/main/managed-server/lifecycle/orcad-managed-auto-update.ts
 1 src/main/managed-server/lifecycle/orcad-managed-runtime-context.ts
 1 src/main/managed-server/lifecycle/orcad-managed-stale-lock-reclaim.ts
 1 src/main/managed-server/lifecycle/orcad-managed-tunnel-transport.ts
@@ -732,6 +726,7 @@
 1 src/main/managed-server/lifecycle/orcad-runtime-maintenance.ts
 1 src/main/managed-server/lifecycle/orcad-runtime-status.ts
 1 src/main/managed-server/migration/cutover/orcad-unreachable-setup-release.ts
+1 src/main/managed-server/orcad-serve-update-runtime.ts # plain-Node CLI supervisor entrypoint re-exporting withOrcadActivationLock
 3 src/main/mcp-servers/mcp-host-list-launch.ts # mcpServersForLaunch moved from mcp-host-list.ts: reads the host list per chat launch and per orca mcp connect; +2 the saved-values digests, read at launch and after Orca writes the list
 1 src/main/mcp-servers/mcp-host-list-sign-in.ts # the host MCP list reuses the bot tools file and its synchronous credential store, read per user action as bots-tools.ts does; +1 commitBotToolOAuth: Sign in replaces a saved entry that doesn't open on this computer, once per press
 10 src/main/mcp-servers/mcp-host-list.ts # the host MCP list reuses the bot tools file and its synchronous credential store, read per user action as bots-tools.ts does; +2 botOwnTools for a list from one credential store read, and botOwnTool now reading the store in its own file
@@ -1285,15 +1280,13 @@
 1 src/main/ssh/authentication/ssh-identity-file-read.ts
 2 src/main/ssh/authentication/ssh2-credential-fallback.ts
 2 src/main/ssh/config/ssh-config-alias-claim.ts
-4 src/main/ssh/config/ssh-config-host-picker.ts
+3 src/main/ssh/config/ssh-config-host-picker.ts
 6 src/main/ssh/config/ssh-config-include-expander.ts
 2 src/main/ssh/config/ssh-config-parser.ts
-1 src/main/ssh/config/ssh-g-config-resolution.ts
 2 src/main/ssh/connection/channels/ssh-connection-session-channels.ts
 2 src/main/ssh/connection/ssh-connect-config.ts
-8 src/main/ssh/connection/ssh-connection.ts
+6 src/main/ssh/connection/ssh-connection.ts
 1 src/main/ssh/file-transfer/ssh-connection-file-transfers.ts
-1 src/main/ssh/host-keys/ssh2-host-key-verification.ts
 1 src/main/ssh/host-server/managed-server-update-deps.ts
 1 src/main/ssh/port-forwarding/system-ssh-port-forward-provider.ts
 5 src/main/ssh/system-transport/file-transfer/system-ssh-file-binary-transfer.ts
@@ -1311,7 +1304,7 @@
 1 src/main/ssh/system-transport/system-ssh-binary.ts
 4 src/main/ssh/system-transport/system-ssh-command.ts
 3 src/main/ssh/targets/ssh-connection-store.ts
-5 src/main/ssh/targets/ssh-target-route-resolution.ts
+3 src/main/ssh/targets/ssh-target-route-resolution.ts
 1 src/main/startup/agent-accounts/codex-launch-preparation.ts
 1 src/main/startup/agent-accounts/codex-session-resume-launch.ts
 1 src/main/startup/cloud-startup/main-process-connector-startup.ts

@@ -6,11 +6,16 @@ import {
   ORCAD_MOBILE_WEB_MANIFEST,
   ORCAD_SERVER_TARGET_FILENAME,
   ORCAD_VERSION,
+  ORCAD_VERSION_FILENAME,
   orcadArtifactFilenames,
   orcadMobileWebAssetFilenames
 } from '../../../shared/remote-runtime/orcad-distribution/orcad-artifacts'
 import { orcadStandaloneArtifactFilenames } from '../../../shared/remote-runtime/orcad-distribution/orcad-standalone-artifacts'
 import { orcadStandaloneExecutable } from '../../../shared/remote-runtime/orcad-distribution/orcad-standalone-executable'
+import {
+  ORCAD_BROWSER_DRIVER_DIRNAME,
+  orcadAgentBrowserTargetName
+} from '../../../shared/remote-runtime/orcad-distribution/orcad-agent-browser-name'
 import { isNodeRuntimeTarget } from '../../../shared/node-runtime/node-runtime-pin'
 
 /** Hash installed bytes in the build's order; a version marker is not proof of delivery. */
@@ -19,6 +24,32 @@ export async function readOrcadArtifactIdentity(directory: string): Promise<stri
   for (const filename of await listOrcadArtifactFilenames(directory)) {
     for await (const chunk of createReadStream(join(directory, filename))) {
       hash.update(chunk)
+    }
+  }
+  const coreVersion = `${ORCAD_VERSION}+${hash.copy().digest('hex').slice(0, 12)}`
+  // A browser supplied later must not change the identity of a browser-free installation.
+  if (
+    (await readFile(join(directory, ORCAD_VERSION_FILENAME), 'utf8').catch(() => '')).trim() ===
+    coreVersion
+  ) {
+    return coreVersion
+  }
+  const target = (await readFile(join(directory, ORCAD_SERVER_TARGET_FILENAME), 'utf8')).trim()
+  if (isNodeRuntimeTarget(target)) {
+    const name = orcadAgentBrowserTargetName(target)
+    for (const relative of [join(ORCAD_BROWSER_DRIVER_DIRNAME, name), name]) {
+      const path = join(directory, relative)
+      if (
+        await access(path).then(
+          () => true,
+          () => false
+        )
+      ) {
+        for await (const chunk of createReadStream(path)) {
+          hash.update(chunk)
+        }
+        break
+      }
     }
   }
   return `${ORCAD_VERSION}+${hash.digest('hex').slice(0, 12)}`

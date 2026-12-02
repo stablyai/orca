@@ -23621,15 +23621,6 @@
         "timelineTerminal": "Explorar a linha do tempo da sessão no terminal",
         "exportTerminal": "Exportar a sessão no terminal"
       },
-      "modelDescriptions": {
-        "grok_4_7": "O modelo de ponta mais recente da xAI",
-        "grok_4_6": "O modelo de ponta anterior da xAI",
-        "grok_4_5": "Um modelo de ponta mais antigo da xAI",
-        "fable": "O mais capaz para as tarefas mais difíceis e demoradas",
-        "opus": "Ideal para tarefas complexas do dia a dia",
-        "sonnet": "Eficiente para tarefas rotineiras",
-        "haiku": "O mais rápido para respostas rápidas"
-      },
       "transcript": {
         "imageFallback": "Imagem"
       },
@@ -31603,11 +31594,9 @@
       "sortName": "Nome",
       "sortManualDescription": "Arraste bots para ordenar. Novos bots vão para o topo.",
       "sortSmartDescription": "Bots que precisam de você, depois atividade mais recente.",
-      "filters": "Filtros",
       "hidePaused": "Ocultar bots pausados",
       "hideSleepingWorkers": "Ocultar workers inativos",
-      "hideSleepingWorkersAria": "Ocultar os espaços de trabalho de workers de um bot que não têm nada em execução",
-      "allHidden": "Todos os bots estão pausados e ocultos."
+      "hideSleepingWorkersAria": "Ocultar os espaços de trabalho de workers de um bot que não têm nada em execução"
     },
     "handToBot": {
       "cantMove": "Não é possível mover {{name}} para {{bot}} daqui.",

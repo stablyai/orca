@@ -27,8 +27,10 @@ import { pruneSupersededOrcadCandidates } from '../../managed-server/lifecycle/o
 import { wakeAlreadyActiveOrcad } from '../../managed-server/lifecycle/orcad-already-active-wake'
 import { OrcadActiveReadinessError } from '../../managed-server/activation/orcad-active-readiness'
 import { WslDistroNotRunningError } from './wsl-orcad-connection-errors'
-import { topUpServingOrcadBrowserDriver } from '../../managed-server/install/orcad-remote-browser-driver'
-import { deployOrcad } from '../../managed-server/install/orcad-remote-deploy'
+import {
+  deployOrcad,
+  type OrcadDeployOptions
+} from '../../managed-server/install/orcad-remote-deploy'
 import { isWslMoveUnderwayOnHost } from '../../persistence/moving-wsl-projects/orchestration/wsl-move-running-moves'
 import { readLocalFullVersion } from '../../managed-server/install/remote-versioned-install'
 import { createWslDistroHolder } from '../discovery/wsl-distro-holder'
@@ -162,7 +164,7 @@ async function launchOverTransport(
           paired: options.pairedOffer ?? null
         })
       : null
-  const deployOnce = (extra: Partial<Parameters<typeof deployOrcad>[0]>) =>
+  const deployOnce = (extra: Partial<OrcadDeployOptions>) =>
     deployOrcad({
       ...slot,
       conn,
@@ -285,7 +287,6 @@ async function launchOverTransport(
   } else {
     readiness = await probe()
   }
-  await topUpServingOrcadBrowserDriver({ ...slot, localOrcadDir }, deployed.fullVersion)
   await pruneWslOrcadVersionsUntilClean(target.id, {
     slot,
     serverTarget: context.serverTarget,

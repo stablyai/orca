@@ -15,8 +15,6 @@ import { runManagedOrcadUpdate } from './orcad-runtime-maintenance'
 import { withManagedOrcadLifecycle } from './orcad-managed-lifecycle'
 import type { OrcadUpdateDeferCode } from '../activation/orcad-update-plan'
 import { readLocalFullVersion } from '../install/remote-versioned-install'
-import { compatibleLegacyOrcadSlot } from '../install/orcad-remote-legacy-identity'
-import { topUpServingOrcadBrowserDriver } from '../install/orcad-remote-browser-driver'
 
 export type ManagedOrcadAutoUpdateOutcome =
   | { outcome: 'skipped'; reason: ManagedOrcadAutoUpdateSkip }
@@ -57,40 +55,20 @@ export async function autoUpdateManagedOrcadEnvironment(
       return { outcome: 'skipped', reason: 'migrating' }
     }
     const context = await resolveLinkedOrcadContext(managed.environment, managed.deployment)
-    const bundle = await bundledManagedOrcad(context.serverTarget)
-    const candidateVersion = bundle?.version ?? null
+    const candidateVersion = await bundledManagedOrcadVersion(context.serverTarget)
     const plan = planManagedOrcadAutoUpdate({
       record: context.activationRecord,
       candidateVersion,
       appVersion: args.appVersion,
       failedBefore: args.failedBefore()
     })
-    const source = bundle && {
-      conn: context.connection,
-      host: context.host,
-      remoteHome: context.remoteHome,
-      target: context.serverTarget,
-      appVersion: args.appVersion,
-      localOrcadDir: bundle.directory
-    }
     if (plan.action === 'skip') {
-      if (plan.reason === 'current' && source && candidateVersion) {
-        await topUpServingOrcadBrowserDriver(source, candidateVersion)
-      }
       return { outcome: 'skipped', reason: plan.reason }
     }
+    args.onUpdating()
     let lockedSkip: ManagedOrcadAutoUpdateSkip | null = null
     try {
-      if (
-        source &&
-        candidateVersion &&
-        (await compatibleLegacyOrcadSlot(source, context.activationRecord, candidateVersion))
-      ) {
-        return { outcome: 'skipped', reason: 'current' }
-      }
-      args.onUpdating()
       const result = await runManagedOrcadUpdate(userDataPath, managed, context, {
-        localOrcadDir: bundle?.directory,
         // Another desktop may activate or stop a newer build during upload; recheck under the fence.
         admitRecord: (record) => {
           const locked = planManagedOrcadAutoUpdate({
@@ -127,37 +105,25 @@ export async function autoUpdateManagedOrcadEnvironment(
 
 type OrcadTarget = Parameters<typeof materializeOrcadArtifact>[0]
 
-type Bundle = { directory: string; version: string }
-
 // Packaged templates cannot change during this session; avoid repeated hashing.
-const bundledArtifacts = new Map<OrcadTarget, Promise<Bundle | null>>()
+const bundledVersions = new Map<OrcadTarget, Promise<string | null>>()
 
 /** This build's orcad version for `target`; null when the build bundles none for it. */
-export async function bundledManagedOrcadVersion(target: OrcadTarget): Promise<string | null> {
-  return (await bundledManagedOrcad(target))?.version ?? null
-}
-
-function bundledManagedOrcad(target: OrcadTarget): Promise<Bundle | null> {
-  let bundle = bundledArtifacts.get(target)
-  if (!bundle) {
-    bundle = materializeOrcadArtifact(target).then(
-      (directory) => ({
-        directory,
-        version: readLocalFullVersion(directory)
-      }),
-      (error: unknown) => {
-        if (
-          error instanceof OrcadHostUnsupportedError ||
-          error instanceof OrcadArtifactsUnavailableError
-        ) {
-          return null
-        }
-        throw error
+export function bundledManagedOrcadVersion(target: OrcadTarget): Promise<string | null> {
+  let version = bundledVersions.get(target)
+  if (!version) {
+    version = materializeOrcadArtifact(target).then(readLocalFullVersion, (error: unknown) => {
+      if (
+        error instanceof OrcadHostUnsupportedError ||
+        error instanceof OrcadArtifactsUnavailableError
+      ) {
+        return null
       }
-    )
+      throw error
+    })
     // A transient local failure must not stick for the session.
-    bundle.catch(() => bundledArtifacts.delete(target))
-    bundledArtifacts.set(target, bundle)
+    version.catch(() => bundledVersions.delete(target))
+    bundledVersions.set(target, version)
   }
-  return bundle
+  return version
 }

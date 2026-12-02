@@ -287,8 +287,10 @@ describe('assembleOrcadArtifact', () => {
       delete manifest.targets[TARGET]!.packagedBrowser
     })
     const withoutDriver = await assembleOrcadArtifact({ ...fixture, target: TARGET })
-    expect(readFileSync(join(withoutDriver, '.version'), 'utf8').trim()).toBe(version)
-    expect(await readOrcadArtifactIdentity(withoutDriver)).toBe(version)
+    expect(readFileSync(join(withoutDriver, '.version'), 'utf8').trim()).not.toBe(version)
+    expect(await readOrcadArtifactIdentity(withoutDriver)).toBe(
+      readFileSync(join(withoutDriver, '.version'), 'utf8').trim()
+    )
   })
 })
 

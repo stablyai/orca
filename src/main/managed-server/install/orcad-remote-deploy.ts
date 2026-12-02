@@ -3,9 +3,8 @@ import { logOrcadActivationOutcome } from '../activation/orcad-activation-outcom
 import { join } from 'node:path'
 import type { OrcadHostTransport } from './orcad-host-transport'
 import type { OrcadUpdateForce } from '../activation/orcad-update-plan'
-import { readLocalFullVersion } from './remote-versioned-install'
-import { orcadSlotDir } from '../activation/orcad-recovery-slot'
-import { compatibleLegacyOrcadSlot } from './orcad-remote-legacy-identity'
+import { ORCAD_INSTALL_MODEL } from './remote-install-model'
+import { computeRemoteInstallDir, readLocalFullVersion } from './remote-versioned-install'
 import { readOrcadActivationRecord } from '../activation/orcad-activation-record-store'
 import type { OrcadActivationRecord } from '../activation/orcad-activation-record'
 import type { OrcadActivationVerdict } from '../activation/orcad-activation-gate'
@@ -115,7 +114,7 @@ export async function deployOrcad(
       input.localOrcadDir ?? (await materializeOrcadArtifact(target, { signal: input.signal }))
   }
   const fullVersion = readLocalFullVersion(options.localOrcadDir)
-  const remoteDir = orcadSlotDir(options, fullVersion)
+  const remoteDir = computeRemoteInstallDir(ORCAD_INSTALL_MODEL, options.remoteHome, fullVersion)
   const held = async (): Promise<OrcadDeployResult> => {
     const { cleared, ...refusal } = await orcadActivationFenceRefusal(options, 'update')
     // Retry one cleared abandoned fence; repeated abandonment must surface to the caller.
@@ -144,20 +143,6 @@ export async function deployOrcad(
     return held()
   }
 
-  const compatible = await compatibleLegacyOrcadSlot(options, preUploadRecord, fullVersion)
-  if (compatible) {
-    const reused = await withOrcadActivationLock<OrcadDeployResult | null>(
-      options,
-      async () =>
-        (await compatibleLegacyOrcadSlot(options, preUploadRecord, fullVersion))
-          ? { outcome: 'already-active', fullVersion: compatible }
-          : null,
-      held
-    )
-    if (reused) {
-      return reused
-    }
-  }
   const installed = await installOrcadBundle(options, fullVersion, remoteDir)
   if (options.sameVersionFencedByCaller && preUploadRecord.active === fullVersion) {
     return { outcome: 'already-active', fullVersion }

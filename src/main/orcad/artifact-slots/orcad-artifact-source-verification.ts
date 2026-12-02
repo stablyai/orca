@@ -85,7 +85,7 @@ export async function verifiedArtifactIdentity(
     if (!want) {
       throw new Error(`Packaged orcad template manifest omits ${source.filename}`)
     }
-    const actual = await hashSourceInto(source.path, source.optional ? null : combined)
+    const actual = await hashSourceInto(source.path, combined)
     if (actual !== want.sha256) {
       throw new Error(
         `${want.label} checksum mismatch: expected ${want.sha256}, got ${actual ?? 'missing'}`
@@ -111,11 +111,11 @@ export async function verifiedArtifactIdentity(
   }
 }
 
-async function hashSourceInto(path: string, combined: Hash | null): Promise<string | null> {
+async function hashSourceInto(path: string, combined: Hash): Promise<string | null> {
   const own = createHash('sha256')
   try {
     for await (const chunk of createReadStream(path)) {
-      combined?.update(chunk)
+      combined.update(chunk)
       own.update(chunk)
     }
   } catch {

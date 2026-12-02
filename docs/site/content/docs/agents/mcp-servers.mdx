@@ -17,6 +17,11 @@ MCP (Model Context Protocol) servers give agents extra tools: an issue tracker, 
 
 Each computer or [Remote Orca Server](/docs/remote-servers) that runs agents keeps its own list. Pick the host with the host picker at the top of the page. A host with no servers offers **Copy from** this computer: Orca adds the same addresses and commands there. Saved values and sign-ins aren't copied, so sign in again on that host.
 
+For a machine-readable inventory, run `orca mcp list --json` on the host, or use
+`--environment <name>` to select a paired host. Each entry includes the server name, ID, transport,
+source plugin key when applicable, agent exclusions, and counts of explicit workspace assignments.
+The command reads Orca's host configuration. Applications can also maintain their own MCP settings.
+
 ## Add a server
 
 **Add a server** opens a catalog of popular servers (GitHub, Linear, Sentry, Vercel, Notion and more). Choose **Add**; a server that needs a sign-in opens your browser right away.

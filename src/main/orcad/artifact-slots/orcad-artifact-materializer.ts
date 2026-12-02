@@ -41,7 +41,6 @@ import { orcadArtifactSlotName } from './orcad-artifact-slot-name'
 import {
   artifactSlotPath,
   cachedBrowserMatches,
-  type VerifiedBrowserDriver,
   isCompleteArtifact,
   rememberVerification,
   sameHashes,
@@ -70,15 +69,6 @@ type MaterializeOptions = PinnedRuntimeMaterializeOptions & {
 const materializations = new Map<string, Promise<string>>()
 // Retain handed-out slots: concurrent deployments may still be reading them.
 const materializedVersions = new Set<string>()
-
-type MaterializedBrowserDriver = VerifiedBrowserDriver & { version: string }
-const verifiedBrowsers = new Map<string, MaterializedBrowserDriver>()
-
-export function materializedOrcadBrowserDriver(
-  directory: string
-): MaterializedBrowserDriver | undefined {
-  return verifiedBrowsers.get(directory)
-}
 
 export function materializedOrcadArtifactVersions(): ReadonlySet<string> {
   return materializedVersions
@@ -177,9 +167,6 @@ export async function assembleOrcadArtifact(args: {
       const slot = slotFromRecord ? recordedSlot : await signSlot(targetDir, sources, nowMs)
       await rememberVerification(targetRoot, record, identity, slot)
     }
-    if (browser) {
-      verifiedBrowsers.set(targetDir, { ...browser, version: fullVersion })
-    }
     return targetDir
   }
   await mkdir(targetRoot, { recursive: true })
@@ -216,9 +203,6 @@ export async function assembleOrcadArtifact(args: {
     if (trust) {
       // Fresh copies are unsettled, so the next launch must hash again.
       await rememberVerification(targetRoot, record, identity, null)
-    }
-    if (browser) {
-      verifiedBrowsers.set(targetDir, { ...browser, version: fullVersion })
     }
     return targetDir
   } finally {
@@ -306,5 +290,4 @@ async function resolveOrcadTemplateDir(): Promise<string> {
 
 export function resetOrcadArtifactMaterializationsForTests(): void {
   materializations.clear()
-  verifiedBrowsers.clear()
 }

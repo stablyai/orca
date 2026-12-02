@@ -52,16 +52,8 @@ function expectation(identity: OrcadSlotIdentity): OrcadActivationExpectation {
   return { buildHash: identity.buildHash, fullVersion: identity.version }
 }
 
-export function orcadSlotDir(
-  options: Pick<OrcadSlotOptions, 'host' | 'remoteHome'>,
-  version: string
-): string {
-  return computeRemoteInstallDir(
-    ORCAD_INSTALL_MODEL,
-    options.remoteHome,
-    version,
-    options.host.pathFlavor
-  )
+export function orcadSlotDir(options: OrcadSlotOptions, version: string): string {
+  return computeRemoteInstallDir(ORCAD_INSTALL_MODEL, options.remoteHome, version)
 }
 
 /** Hash installed bytes so readiness must prove the same build. */

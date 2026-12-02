@@ -14,10 +14,6 @@ import {
   ORCAD_STOP_REQUEST_FILENAME,
   ORCAD_STOP_REQUESTS_CAPABILITY
 } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-stop-request'
-import {
-  ORCAD_WINDOWS_ARTIFACT_OPS,
-  type OrcadWindowsArtifactOp
-} from './orcad-windows-artifact-ops'
 import { ORCAD_STDIO_BRIDGE_FUNCTION } from '../lifecycle/orcad-stdio-bridge-script'
 import {
   ORCAD_WINDOWS_FENCE_PRELUDE,
@@ -63,7 +59,6 @@ export type OrcadWindowsHostOp =
   | 'script-install'
   | 'stdio-bridge'
   | OrcadWindowsHostStateOp
-  | OrcadWindowsArtifactOp
 
 const text = JSON.stringify
 export const ORCAD_WINDOWS_HOST_SCRIPT_PRESENT = 'ORCAD_HOST_SCRIPT_PRESENT'
@@ -298,7 +293,6 @@ const ops = {
 
 ${ORCAD_STDIO_BRIDGE_FUNCTION}
 
-${ORCAD_WINDOWS_ARTIFACT_OPS}
 ${ORCAD_WINDOWS_HOST_STATE_OPS}
 ${ORCAD_WINDOWS_HOST_FENCE_OPS}
 const run = Object.hasOwn(ops, op) ? ops[op] : null

@@ -1,6 +1,6 @@
 import type { NodeRuntimeTarget } from '../../node-runtime/node-runtime-pin'
 
-// Keep optional payloads outside the legacy root-level driver lookup and identity.
+// The receipt accompanies the optional executable in its own directory.
 export const ORCAD_BROWSER_DRIVER_DIRNAME = '.browser-driver'
 export const ORCAD_BROWSER_DRIVER_CHECKSUM_FILENAME = '.sha256'
 

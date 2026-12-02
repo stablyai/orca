@@ -1,8 +1,10 @@
 import { tmpdir } from 'node:os'
 import { describe, expect, it } from 'vitest'
 import type { AgentChatPermissionChoice } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
+import { ANTIGRAVITY_LAUNCH_SPEC } from '../../../antigravity/antigravity-acp-launch-spec'
 import { HERMES_LAUNCH_SPEC } from '../../../hermes/hermes-acp-launch-spec'
 import { KIMI_LAUNCH_SPEC } from '../../../kimi/kimi-acp-launch-spec'
+import { AgentSessionAcquisitionRefusal } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 import type { AcpLaunchSpec } from '../../launch/acp-launch-contract'
 import { AcpStructuredOptions } from '../../options/acp-structured-options'
 import { AcpAgentError } from '../../transport/acp-errors'
@@ -21,23 +23,25 @@ async function openChat(
   {
     spec = HERMES_LAUNCH_SPEC,
     wanted = 'ask',
-    failure = new AcpAgentError(-32603, BUSY)
+    failure = new AcpAgentError(-32603, BUSY),
+    modeOptions = []
   }: {
     spec?: AcpLaunchSpec
     wanted?: AgentChatPermissionChoice
-    failure?: Error
+    failure?: Error | null
+    modeOptions?: { value: string; name: string }[]
   } = {}
 ) {
   const writes: string[] = []
   const response = {
     configOptions: [
       {
-        id: 'edit_approval_policy',
+        id: spec.agent === 'antigravity' ? 'mode' : 'edit_approval_policy',
         name: 'Edits',
         category: 'mode',
         type: 'select',
         currentValue: running,
-        options: []
+        options: modeOptions
       }
     ]
   }
@@ -54,9 +58,23 @@ async function openChat(
       accept(started)
       return started
     },
-    setConfigOption: async (_configId: string, value: string) => {
+    setConfigOption: async (
+      configId: string,
+      value: string,
+      _meta?: unknown,
+      received?: (reply: { configOptions: typeof response.configOptions }) => void
+    ) => {
       writes.push(value)
-      throw failure
+      if (failure) {
+        throw failure
+      }
+      const reply = {
+        configOptions: response.configOptions.map((option) =>
+          option.id === configId ? { ...option, currentValue: value } : option
+        )
+      }
+      received?.(reply)
+      return reply
     }
   }
   const launch = {
@@ -109,6 +127,7 @@ async function openChat(
   return {
     writes,
     error: error instanceof Error ? error.message : error,
+    ...(error instanceof AgentSessionAcquisitionRefusal ? { refusalReason: error.reason } : {}),
     reported: options.reportedPermissionMode(child.permissionModes),
     childPermission: child.permission
   }
@@ -174,5 +193,42 @@ describe('a chat open while the agent runs a turn', () => {
         { over: false, now: 1, warn: () => {} }
       )
     ).rejects.toThrow('session_busy')
+  })
+
+  it('refuses Antigravity auto handshake before writing when agy omits auto from its mode choices', async () => {
+    const result = await openChat(false, 'default', {
+      spec: ANTIGRAVITY_LAUNCH_SPEC,
+      wanted: 'auto',
+      failure: null,
+      modeOptions: [
+        { value: 'default', name: 'Default' },
+        { value: 'accept-edits', name: 'Accept edits' },
+        { value: 'plan', name: 'Plan' }
+      ]
+    })
+    expect(result).toMatchObject({
+      writes: [],
+      refusalReason: 'autoPermissionUnavailable'
+    })
+  })
+
+  it('applies and confirms Antigravity auto mode when agy offers auto', async () => {
+    const result = await openChat(false, 'default', {
+      spec: ANTIGRAVITY_LAUNCH_SPEC,
+      wanted: 'auto',
+      failure: null,
+      modeOptions: [
+        { value: 'default', name: 'Default' },
+        { value: 'accept-edits', name: 'Accept edits' },
+        { value: 'auto', name: 'Auto' },
+        { value: 'plan', name: 'Plan' }
+      ]
+    })
+    expect(result).toMatchObject({
+      writes: ['auto'],
+      error: OPENED,
+      reported: 'auto',
+      childPermission: 'auto'
+    })
   })
 })

@@ -264,6 +264,7 @@ let fullVersion
 if (existsSync(join(outDir, ORCAD_MOBILE_WEB_MANIFEST))) {
   fullVersion = computeOrcadFullVersion(outDir, {
     target: serverTarget,
+    agentBrowserFilename: null,
     standalone: true
   })
 } else {
