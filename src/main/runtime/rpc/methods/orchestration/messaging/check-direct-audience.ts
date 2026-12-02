@@ -4,6 +4,7 @@ import type { MessageRow, MessageType } from '../../../../orchestration/db/orche
 import { ORCHESTRATION_DELIVERY_BATCH_LIMIT } from '../../../../orchestration/db/messages/mailbox-routing-page'
 import {
   filterUnreadMailboxMessageIds,
+  iterateTypedAudienceBucket,
   loadMailboxMessagesByIds
 } from '../../../../orchestration/db/messages/role-mailbox-filtered-selection'
 import {
@@ -11,7 +12,6 @@ import {
   ensureAudienceBucketOrdered,
   getRunMailboxAudienceCache,
   insertAudienceCacheEntries,
-  iterateTypedAudienceBucket,
   type CachedAudienceEntry
 } from '../../../../orchestration/db/messages/run-mailbox-audience-cache'
 import { runOwnsDirectMessageSql } from '../../../../orchestration/db/runs/run-coordinator-mail-routing'
@@ -24,7 +24,8 @@ import {
 } from './check-audience-classifier'
 
 /** Read unread direct mail for a bound chat using cached lightweight metadata so excluded messages
- *  never have their bodies copied or get reclassified on unchanged repeated checks. */
+ *  never have their bodies copied, unrelated types are filtered in SQL before classification, and
+ *  unchanged repeated checks never rescan. */
 export function readAudienceFilteredDirectMessages(args: {
   runtime: OrcaRuntimeService
   db: OrchestrationDb
@@ -50,48 +51,87 @@ export function readAudienceFilteredDirectMessages(args: {
     extraClauses.push(`run_id NOT IN (${args.excludeRunIds.map(() => '?').join(',')})`)
     extraParams.push(...args.excludeRunIds)
   }
-  const stmt = args.db.db.prepare(
-    `SELECT ${AUDIENCE_META_COLUMNS} FROM messages
-     WHERE to_handle = ? AND read = 0
-       AND delivery_contract = 'current_delivery'
-       AND ${extraClauses.join(' AND ')}
-       AND sequence > ?
-     ORDER BY sequence ASC LIMIT ?`
-  )
-  for (;;) {
-    const page = stmt.all(
-      args.handle,
-      ...extraParams,
-      cache.scannedThroughSequence,
-      ORCHESTRATION_DELIVERY_BATCH_LIMIT
-    ) as AudienceMetaRow[]
-    if (page.length === 0) {
-      break
-    }
-    cache.scannedThroughSequence = page.at(-1)!.sequence
+
+  const recordPage = (page: readonly AudienceMetaRow[]): void => {
     const unseen = page.filter(
       (row) => !cache.conversation.entries.has(row.id) && !cache.orca.entries.has(row.id)
     )
-    if (unseen.length > 0) {
-      const classified = classifyAudienceBatch({
-        db: args.db,
-        mailboxHandle: args.handle,
-        sessionId: args.sessionId,
-        senderSnapshot,
-        provenanceCache,
-        messages: unseen
-      })
-      const convEntries: CachedAudienceEntry[] = []
-      const orcaEntries: CachedAudienceEntry[] = []
-      for (const row of unseen) {
-        const entry: CachedAudienceEntry = { id: row.id, sequence: row.sequence, type: row.type }
-        ;(classified.get(row.id) ? convEntries : orcaEntries).push(entry)
-      }
-      insertAudienceCacheEntries(cache.conversation, convEntries)
-      insertAudienceCacheEntries(cache.orca, orcaEntries)
+    if (unseen.length === 0) {
+      return
     }
-    if (page.length < ORCHESTRATION_DELIVERY_BATCH_LIMIT) {
-      break
+    const classified = classifyAudienceBatch({
+      db: args.db,
+      mailboxHandle: args.handle,
+      sessionId: args.sessionId,
+      senderSnapshot,
+      provenanceCache,
+      messages: unseen
+    })
+    const convEntries: CachedAudienceEntry[] = []
+    const orcaEntries: CachedAudienceEntry[] = []
+    for (const row of unseen) {
+      const entry: CachedAudienceEntry = { id: row.id, sequence: row.sequence, type: row.type }
+      ;(classified.get(row.id) ? convEntries : orcaEntries).push(entry)
+    }
+    insertAudienceCacheEntries(args.db, cache, cache.conversation, convEntries)
+    insertAudienceCacheEntries(args.db, cache, cache.orca, orcaEntries)
+  }
+
+  if (args.typeFilter?.length) {
+    const stmt = args.db.db.prepare(
+      `SELECT ${AUDIENCE_META_COLUMNS} FROM messages
+       WHERE to_handle = ? AND read = 0
+         AND delivery_contract = 'current_delivery'
+         AND type = ?
+         AND ${extraClauses.join(' AND ')}
+         AND sequence > ?
+       ORDER BY sequence ASC LIMIT ?`
+    )
+    for (const type of new Set(args.typeFilter)) {
+      let cursor = Math.max(cache.scannedThroughSequence, cache.typedScannedThrough.get(type) ?? -1)
+      for (;;) {
+        const page = stmt.all(
+          args.handle,
+          type,
+          ...extraParams,
+          cursor,
+          ORCHESTRATION_DELIVERY_BATCH_LIMIT
+        ) as AudienceMetaRow[]
+        if (page.length === 0) {
+          break
+        }
+        cursor = page.at(-1)!.sequence
+        cache.typedScannedThrough.set(type, cursor)
+        recordPage(page)
+        if (page.length < ORCHESTRATION_DELIVERY_BATCH_LIMIT) {
+          break
+        }
+      }
+    }
+  } else {
+    const stmt = args.db.db.prepare(
+      `SELECT ${AUDIENCE_META_COLUMNS} FROM messages
+       WHERE to_handle = ? AND read = 0
+         AND delivery_contract = 'current_delivery'
+         AND ${extraClauses.join(' AND ')}
+         AND sequence > ?
+       ORDER BY sequence ASC LIMIT ?`
+    )
+    for (;;) {
+      const page = stmt.all(
+        args.handle,
+        ...extraParams,
+        cache.scannedThroughSequence,
+        ORCHESTRATION_DELIVERY_BATCH_LIMIT
+      ) as AudienceMetaRow[]
+      if (page.length === 0) {
+        break
+      }
+      cache.scannedThroughSequence = page.at(-1)!.sequence
+      recordPage(page)
+      if (page.length < ORCHESTRATION_DELIVERY_BATCH_LIMIT) {
+        break
+      }
     }
   }
 
@@ -110,7 +150,7 @@ export function readAudienceFilteredDirectMessages(args: {
     )
     for (const entry of batch) {
       if (!unread.has(entry.id)) {
-        deleteAudienceCacheEntry(bucket, entry.id)
+        deleteAudienceCacheEntry(args.db, cache, bucket, entry.id)
       } else {
         matchingIds.push(entry.id)
       }

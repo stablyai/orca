@@ -4,6 +4,7 @@ import type { MessageRow, MessageType } from '../../../../orchestration/db/orche
 import { ORCHESTRATION_DELIVERY_BATCH_LIMIT } from '../../../../orchestration/db/messages/mailbox-routing-page'
 import {
   filterUnreadMailboxMessageIds,
+  iterateTypedAudienceBucket,
   loadMailboxMessagesByIds,
   type AudienceDeliverySelection
 } from '../../../../orchestration/db/messages/role-mailbox-filtered-selection'
@@ -12,7 +13,6 @@ import {
   ensureAudienceBucketOrdered,
   getRunMailboxAudienceCache,
   insertAudienceCacheEntries,
-  iterateTypedAudienceBucket,
   type CachedAudienceEntry,
   type RunMailboxAudienceCache
 } from '../../../../orchestration/db/messages/run-mailbox-audience-cache'
@@ -77,8 +77,8 @@ export function resolveRunMailboxAudienceReader(args: {
       const entry: CachedAudienceEntry = { id: row.id, sequence: row.sequence, type: row.type }
       ;(classified.get(row.id) ? convEntries : orcaEntries).push(entry)
     }
-    insertAudienceCacheEntries(cache.conversation, convEntries)
-    insertAudienceCacheEntries(cache.orca, orcaEntries)
+    insertAudienceCacheEntries(args.db, cache, cache.conversation, convEntries)
+    insertAudienceCacheEntries(args.db, cache, cache.orca, orcaEntries)
   }
 
   const drainPendingRouted = (cache: RunMailboxAudienceCache): void => {
@@ -127,7 +127,8 @@ export function resolveRunMailboxAudienceReader(args: {
   const scanTypedCursors = (
     cache: RunMailboxAudienceCache,
     types: readonly MessageType[],
-    targetCount: number
+    targetCount: number,
+    stopOnAny: boolean
   ): void => {
     const stmt = args.db.db.prepare(
       `SELECT ${AUDIENCE_META_COLUMNS} FROM messages INDEXED BY idx_messages_unread_current_run_type
@@ -138,14 +139,18 @@ export function resolveRunMailboxAudienceReader(args: {
        ORDER BY sequence ASC LIMIT ?`
     )
     const unique = [...new Set(types)]
-    const matched = () =>
+    const anyMatched = () =>
       unique.reduce((sum, t) => sum + (cache[audience].byType.get(t)?.size ?? 0), 0)
     for (const type of unique) {
-      if (matched() >= targetCount) {
+      if (stopOnAny && anyMatched() >= targetCount) {
         break
       }
+      const typeEnough = () =>
+        stopOnAny
+          ? anyMatched() >= targetCount
+          : (cache[audience].byType.get(type)?.size ?? 0) >= targetCount
       let cursor = Math.max(cache.scannedThroughSequence, cache.typedScannedThrough.get(type) ?? -1)
-      while (matched() < targetCount) {
+      while (!typeEnough()) {
         const page = stmt.all(
           args.runId,
           mailboxHandle,
@@ -190,7 +195,7 @@ export function resolveRunMailboxAudienceReader(args: {
       )
       for (const entry of batch) {
         if (!unread.has(entry.id)) {
-          deleteAudienceCacheEntry(bucket, entry.id)
+          deleteAudienceCacheEntry(args.db, cache, bucket, entry.id)
           continue
         }
         if (selected.length < limit) {
@@ -241,7 +246,7 @@ export function resolveRunMailboxAudienceReader(args: {
     drainPendingRouted(cache)
     if (wakeTypes?.length) {
       // Probe requested wake types via the type index, stopping as soon as one matching message is found.
-      scanTypedCursors(cache, wakeTypes, 1)
+      scanTypedCursors(cache, wakeTypes, 1, true)
       if (collectFromBucket(cache, 1, wakeTypes).messageIds.length === 0) {
         return { messageIds: [], hasMore: false }
       }
@@ -267,7 +272,7 @@ export function resolveRunMailboxAudienceReader(args: {
     }
     const cache = getCache()
     drainPendingRouted(cache)
-    scanTypedCursors(cache, typeFilter, limit)
+    scanTypedCursors(cache, typeFilter, limit, false)
     return loadMailboxMessagesByIds(args.db, collectFromBucket(cache, limit, typeFilter).messageIds)
   }
 

@@ -15,6 +15,7 @@ export type AudienceBucket = {
 }
 
 export type RunMailboxAudienceCache = {
+  mailboxHandle: string
   generationKey: string
   scannedThroughSequence: number
   typedScannedThrough: Map<MessageType, number>
@@ -24,17 +25,23 @@ export type RunMailboxAudienceCache = {
   pendingRoutedIds: Set<string>
 }
 
+type DbAudienceCacheState = {
+  byMailbox: Map<string, RunMailboxAudienceCache>
+  ownersByMessageId: Map<string, Set<string>>
+}
+
 // High safety ceiling for active mailboxes with unread mail; drained mailboxes are evicted on mark-read.
 const MAX_CACHED_MAILBOXES_PER_DB = 4096
 
-const cachesByDb = new WeakMap<OrchestrationDb, Map<string, RunMailboxAudienceCache>>()
+const cachesByDb = new WeakMap<OrchestrationDb, DbAudienceCacheState>()
 
 function createEmptyBucket(): AudienceBucket {
   return { entries: new Map(), byType: new Map(), maxSequence: -1, dirtyOrder: false }
 }
 
-function createEmptyCache(generationKey: string): RunMailboxAudienceCache {
+function createEmptyCache(mailboxHandle: string, generationKey: string): RunMailboxAudienceCache {
   return {
+    mailboxHandle,
     generationKey,
     scannedThroughSequence: -1,
     typedScannedThrough: new Map(),
@@ -45,30 +52,71 @@ function createEmptyCache(generationKey: string): RunMailboxAudienceCache {
   }
 }
 
+function getDbState(db: OrchestrationDb): DbAudienceCacheState {
+  let state = cachesByDb.get(db)
+  if (!state) {
+    state = { byMailbox: new Map(), ownersByMessageId: new Map() }
+    cachesByDb.set(db, state)
+  }
+  return state
+}
+
+function trackOwner(state: DbAudienceCacheState, mailboxHandle: string, id: string): void {
+  let owners = state.ownersByMessageId.get(id)
+  if (!owners) {
+    owners = new Set()
+    state.ownersByMessageId.set(id, owners)
+  }
+  owners.add(mailboxHandle)
+}
+
+function untrackOwner(state: DbAudienceCacheState, mailboxHandle: string, id: string): void {
+  const owners = state.ownersByMessageId.get(id)
+  if (!owners) {
+    return
+  }
+  owners.delete(mailboxHandle)
+  if (owners.size === 0) {
+    state.ownersByMessageId.delete(id)
+  }
+}
+
+function untrackAllForCache(state: DbAudienceCacheState, cache: RunMailboxAudienceCache): void {
+  for (const id of cache.conversation.entries.keys()) {
+    untrackOwner(state, cache.mailboxHandle, id)
+  }
+  for (const id of cache.orca.entries.keys()) {
+    untrackOwner(state, cache.mailboxHandle, id)
+  }
+  for (const id of cache.pendingRoutedIds) {
+    untrackOwner(state, cache.mailboxHandle, id)
+  }
+}
+
 export function getRunMailboxAudienceCache(
   db: OrchestrationDb,
   mailboxHandle: string,
   generationKey: string
 ): RunMailboxAudienceCache {
-  let byMailbox = cachesByDb.get(db)
-  if (!byMailbox) {
-    byMailbox = new Map()
-    cachesByDb.set(db, byMailbox)
-  }
+  const state = getDbState(db)
+  const { byMailbox } = state
   const existing = byMailbox.get(mailboxHandle)
   if (existing && existing.generationKey === generationKey) {
-    // Refresh LRU order.
     byMailbox.delete(mailboxHandle)
     byMailbox.set(mailboxHandle, existing)
     return existing
   }
-  const fresh = createEmptyCache(generationKey)
+  if (existing) {
+    untrackAllForCache(state, existing)
+  }
+  const fresh = createEmptyCache(mailboxHandle, generationKey)
   byMailbox.delete(mailboxHandle)
   byMailbox.set(mailboxHandle, fresh)
   if (byMailbox.size > MAX_CACHED_MAILBOXES_PER_DB) {
-    const oldest = byMailbox.keys().next().value
-    if (oldest !== undefined) {
-      byMailbox.delete(oldest)
+    const oldest = byMailbox.entries().next().value
+    if (oldest) {
+      untrackAllForCache(state, oldest[1])
+      byMailbox.delete(oldest[0])
     }
   }
   return fresh
@@ -83,21 +131,25 @@ export function noteRoutedMessagesToRunMailbox(
   if (ids.length === 0 || !mailboxHandle.startsWith('run:')) {
     return
   }
-  const cache = cachesByDb.get(db)?.get(mailboxHandle)
-  if (!cache) {
+  const state = cachesByDb.get(db)
+  const cache = state?.byMailbox.get(mailboxHandle)
+  if (!state || !cache) {
     return
   }
   for (const id of ids) {
     cache.pendingRoutedIds.add(id)
+    trackOwner(state, mailboxHandle, id)
   }
 }
 
 /** Reset a cached Run mailbox in-place when bulk routing moves unknown message IDs into it. */
 export function resetRunMailboxAudienceCache(db: OrchestrationDb, mailboxHandle: string): void {
-  const cache = cachesByDb.get(db)?.get(mailboxHandle)
-  if (!cache) {
+  const state = cachesByDb.get(db)
+  const cache = state?.byMailbox.get(mailboxHandle)
+  if (!state || !cache) {
     return
   }
+  untrackAllForCache(state, cache)
   cache.scannedThroughSequence = -1
   cache.typedScannedThrough.clear()
   cache.hasTypedAhead = false
@@ -106,7 +158,12 @@ export function resetRunMailboxAudienceCache(db: OrchestrationDb, mailboxHandle:
   cache.pendingRoutedIds.clear()
 }
 
-export function deleteAudienceCacheEntry(bucket: AudienceBucket, id: string): void {
+export function deleteAudienceCacheEntry(
+  db: OrchestrationDb,
+  cache: RunMailboxAudienceCache,
+  bucket: AudienceBucket,
+  id: string
+): void {
   const existing = bucket.entries.get(id)
   if (!existing) {
     return
@@ -123,9 +180,18 @@ export function deleteAudienceCacheEntry(bucket: AudienceBucket, id: string): vo
     bucket.maxSequence = -1
     bucket.dirtyOrder = false
   }
+  const state = cachesByDb.get(db)
+  if (
+    state &&
+    !cache.conversation.entries.has(id) &&
+    !cache.orca.entries.has(id) &&
+    !cache.pendingRoutedIds.has(id)
+  ) {
+    untrackOwner(state, cache.mailboxHandle, id)
+  }
 }
 
-/** Evict consumed message IDs after commit and drop drained mailbox entries so finished Runs retain nothing. */
+/** Evict consumed message IDs in O(k) via the reverse ID->mailbox index and drop drained mailboxes. */
 export function pruneReadMessagesFromAudienceCache(
   db: OrchestrationDb,
   ids: readonly string[]
@@ -133,22 +199,38 @@ export function pruneReadMessagesFromAudienceCache(
   if (ids.length === 0) {
     return
   }
-  const byMailbox = cachesByDb.get(db)
-  if (!byMailbox || byMailbox.size === 0) {
+  const state = cachesByDb.get(db)
+  if (!state || state.ownersByMessageId.size === 0) {
     return
   }
-  for (const [mailboxHandle, cache] of byMailbox) {
-    for (const id of ids) {
-      deleteAudienceCacheEntry(cache.conversation, id)
-      deleteAudienceCacheEntry(cache.orca, id)
-      cache.pendingRoutedIds.delete(id)
+  const touched = new Set<string>()
+  for (const id of ids) {
+    const owners = state.ownersByMessageId.get(id)
+    if (!owners) {
+      continue
     }
+    for (const mailboxHandle of owners) {
+      const cache = state.byMailbox.get(mailboxHandle)
+      if (!cache) {
+        untrackOwner(state, mailboxHandle, id)
+        continue
+      }
+      cache.pendingRoutedIds.delete(id)
+      deleteAudienceCacheEntry(db, cache, cache.conversation, id)
+      deleteAudienceCacheEntry(db, cache, cache.orca, id)
+      untrackOwner(state, mailboxHandle, id)
+      touched.add(mailboxHandle)
+    }
+  }
+  for (const mailboxHandle of touched) {
+    const cache = state.byMailbox.get(mailboxHandle)
     if (
+      cache &&
       cache.conversation.entries.size === 0 &&
       cache.orca.entries.size === 0 &&
       cache.pendingRoutedIds.size === 0
     ) {
-      byMailbox.delete(mailboxHandle)
+      state.byMailbox.delete(mailboxHandle)
     }
   }
 }
@@ -159,7 +241,7 @@ export function schedulePruneReadMessagesFromAudienceCache(
   db: OrchestrationDb,
   ids: readonly string[]
 ): void {
-  if (ids.length === 0 || !cachesByDb.get(db)?.size) {
+  if (ids.length === 0 || !cachesByDb.get(db)?.ownersByMessageId.size) {
     return
   }
   if (!db.db.isTransaction) {
@@ -168,7 +250,7 @@ export function schedulePruneReadMessagesFromAudienceCache(
   }
   const copy = [...ids]
   queueMicrotask(() => {
-    if (!cachesByDb.get(db)?.size) {
+    if (!cachesByDb.get(db)?.ownersByMessageId.size) {
       return
     }
     try {
@@ -208,12 +290,18 @@ function appendToBucket(bucket: AudienceBucket, entry: CachedAudienceEntry): voi
 
 /** Always O(1) per entry; out-of-order inserts defer sorting until the bucket is actually read. */
 export function insertAudienceCacheEntries(
+  db: OrchestrationDb,
+  cache: RunMailboxAudienceCache,
   bucket: AudienceBucket,
   incoming: readonly CachedAudienceEntry[]
 ): void {
+  const state = cachesByDb.get(db)
   for (const entry of incoming) {
     if (!bucket.entries.has(entry.id)) {
       appendToBucket(bucket, entry)
+      if (state) {
+        trackOwner(state, cache.mailboxHandle, entry.id)
+      }
     }
   }
 }
@@ -230,42 +318,5 @@ export function ensureAudienceBucketOrdered(bucket: AudienceBucket): void {
   bucket.dirtyOrder = false
   for (const item of sorted) {
     appendToBucket(bucket, item)
-  }
-}
-
-export function* iterateTypedAudienceBucket(
-  bucket: AudienceBucket,
-  filterTypes: readonly MessageType[]
-): Iterable<CachedAudienceEntry> {
-  const unique = [...new Set(filterTypes)]
-  if (unique.length === 1) {
-    const typed = bucket.byType.get(unique[0]!)
-    if (typed) {
-      yield* typed.values()
-    }
-    return
-  }
-  const iterators = unique
-    .map((type) => bucket.byType.get(type)?.values())
-    .filter((iter): iter is MapIterator<CachedAudienceEntry> => iter !== undefined)
-    .map((iter) => ({ iter, next: iter.next() }))
-  for (;;) {
-    let bestIndex = -1
-    let bestSeq = Number.POSITIVE_INFINITY
-    for (let i = 0; i < iterators.length; i++) {
-      const state = iterators[i]!
-      if (!state.next.done && state.next.value.sequence < bestSeq) {
-        bestSeq = state.next.value.sequence
-        bestIndex = i
-      }
-    }
-    if (bestIndex === -1) {
-      return
-    }
-    const chosen = iterators[bestIndex]!
-    if (!chosen.next.done) {
-      yield chosen.next.value
-    }
-    chosen.next = chosen.iter.next()
   }
 }

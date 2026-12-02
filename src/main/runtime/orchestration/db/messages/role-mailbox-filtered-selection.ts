@@ -1,6 +1,7 @@
 import type { MessageRow, MessageType } from '../orchestration-records'
 import type { OrchestrationDb } from '../orchestration-db'
 import { exposeMessageListTimestamps } from '../utc-timestamp'
+import type { AudienceBucket, CachedAudienceEntry } from './run-mailbox-audience-cache'
 
 export type AudienceDeliverySelection = {
   messageIds: string[]
@@ -64,4 +65,41 @@ export function selectUnfilteredMailboxMessageIds(
     )
     .all(params.runId, params.mailboxHandle, limit)
     .flatMap((row) => (typeof row?.id === 'string' ? [row.id] : []))
+}
+
+export function* iterateTypedAudienceBucket(
+  bucket: AudienceBucket,
+  filterTypes: readonly MessageType[]
+): Iterable<CachedAudienceEntry> {
+  const unique = [...new Set(filterTypes)]
+  if (unique.length === 1) {
+    const typed = bucket.byType.get(unique[0]!)
+    if (typed) {
+      yield* typed.values()
+    }
+    return
+  }
+  const iterators = unique
+    .map((type) => bucket.byType.get(type)?.values())
+    .filter((iter): iter is MapIterator<CachedAudienceEntry> => iter !== undefined)
+    .map((iter) => ({ iter, next: iter.next() }))
+  for (;;) {
+    let bestIndex = -1
+    let bestSeq = Number.POSITIVE_INFINITY
+    for (let i = 0; i < iterators.length; i++) {
+      const state = iterators[i]!
+      if (!state.next.done && state.next.value.sequence < bestSeq) {
+        bestSeq = state.next.value.sequence
+        bestIndex = i
+      }
+    }
+    if (bestIndex === -1) {
+      return
+    }
+    const chosen = iterators[bestIndex]!
+    if (!chosen.next.done) {
+      yield chosen.next.value
+    }
+    chosen.next = chosen.iter.next()
+  }
 }
