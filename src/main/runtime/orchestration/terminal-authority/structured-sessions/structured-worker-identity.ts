@@ -189,7 +189,7 @@ export class StructuredWorkerIdentityRegistry {
     return [...this.byHandle.values()]
   }
 
-  forget(handle: string): void {
+  forget(handle: string, options?: { notify?: false }): void {
     const identity = this.byHandle.get(handle)
     if (!identity) {
       return
@@ -198,7 +198,9 @@ export class StructuredWorkerIdentityRegistry {
     if (this.bySessionId.get(identity.sessionId) === identity) {
       this.bySessionId.delete(identity.sessionId)
     }
-    sessionCrewChanges.notify()
+    if (options?.notify !== false) {
+      sessionCrewChanges.notify()
+    }
   }
 
   /** Recover persisted pane key/host scope after restart; reject a key not bound to its recorded session. */

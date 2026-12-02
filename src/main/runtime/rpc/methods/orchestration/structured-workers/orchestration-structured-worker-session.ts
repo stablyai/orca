@@ -52,7 +52,8 @@ const handlesBySessionId = new Map<string, string>()
 /** Every stop/release/abandon must drop identity and parked mail across the worker's /clear lineage, even after restart lost its binding. */
 export function releaseStructuredWorkerSession(
   workerSessionId: string | null | undefined,
-  runtime?: Pick<OrcaRuntimeService, 'forgetStructuredSessionMail'>
+  runtime?: Pick<OrcaRuntimeService, 'forgetStructuredSessionMail'>,
+  options?: { notify?: false }
 ): void {
   if (!workerSessionId) {
     return
@@ -62,7 +63,7 @@ export function releaseStructuredWorkerSession(
     structuredWorkerIdentities.getBySessionId(workerSessionId)?.handle
   if (handle) {
     handlesBySessionId.delete(workerSessionId)
-    structuredWorkerIdentities.forget(handle)
+    structuredWorkerIdentities.forget(handle, options)
   }
   if (!runtime?.forgetStructuredSessionMail) {
     return

@@ -66,7 +66,8 @@ export async function settleProvenExitedWorkerTerminal(args: {
   if (settled.disposition !== 'released') {
     return null
   }
-  releaseStructuredWorkerSession(structuredWorker?.sessionId, runtime)
+  // The database's release notification already tells the affected docks.
+  releaseStructuredWorkerSession(structuredWorker?.sessionId, runtime, { notify: false })
   runtime.notifyMessageArrived(`dispatch:${dispatchId}`, 'status')
   return settled.resource
 }
