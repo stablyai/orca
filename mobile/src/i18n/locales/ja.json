@@ -6035,7 +6035,9 @@
           "kimiCredentialsMissingToken": "Kimi の認証情報ファイルにアクセストークンがありません",
           "kimiQuotaWindowsMissing": "Kimi の使用量レスポンスにクォータの期間が含まれていませんでした",
           "wslKimiHomeUnavailable": "{{distro}} の WSL Kimi ホームディレクトリを利用できません",
-          "kimiSessionExpired": "Kimi のセッションの有効期限が切れました — kimi を実行してから（{{where}}）、使用量の取得を再試行してください。",
+          "kimiSessionExpiredLocal": "Kimi のセッションの有効期限が切れました — Orca を実行しているコンピュータで kimi を実行してから、使用量の取得を再試行してください。",
+          "kimiSessionExpiredWsl": "Kimi のセッションの有効期限が切れました — WSL（{{distro}}）内で kimi を実行してから、使用量の取得を再試行してください。",
+          "kimiSessionExpiredWslDefault": "Kimi のセッションの有効期限が切れました — 既定の WSL ディストリビューションで kimi を実行してから、使用量の取得を再試行してください。",
           "kimiUsageUnauthorizedHttp": "Kimi の使用量リクエストが認証されていません（HTTP {{status}}）",
           "kimiUsageFailedHttp": "Kimi の使用量リクエストに失敗しました（HTTP {{status}}）",
           "grokNotSignedIn": "Grok にサインインしていません — grok login を実行してください",
@@ -6741,7 +6743,11 @@
       "connectorFix": "サインインまたは修正",
       "questions": "{{count}} 件の質問",
       "signInApps": "{{count}} 個のアプリにサインイン",
-      "listSeparator": "、"
+      "listSeparator": "、",
+      "sent": "「{{answer}}」を送信しました",
+      "answer": "回答…",
+      "changed": "回答が送信される前に内容が変わりました。もう一度確認してください。",
+      "alreadySent": "すでに送信されています。"
     },
     "access": {
       "titleOne": "{{person}} に {{name}} へのアクセスを許可しますか？",

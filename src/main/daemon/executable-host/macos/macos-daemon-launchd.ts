@@ -44,6 +44,7 @@ type MacDaemonLaunchOptions = Omit<
 > & {
   runtimeDir: string
   macLaunchdLabelSuffix?: string
+  entryFileName?: 'daemon-entry.js' | 'daemon-relay-entry.js'
 }
 
 export type MacStableLaunchFallbackReason =
@@ -160,7 +161,7 @@ export async function launchMacDaemonFromStableBundle(
   const root = getMacDaemonBundleRoot(options.userDataPath)
   let bundle: MacDaemonBundle
   try {
-    bundle = await materializeMacDaemonBundle(root, prepareSignal)
+    bundle = await materializeMacDaemonBundle(root, prepareSignal, options.entryFileName)
   } catch (error) {
     return fallBackToFork(prepareSignal.aborted ? 'deadline' : 'prepare-failed', error, deadlineMs)
   }

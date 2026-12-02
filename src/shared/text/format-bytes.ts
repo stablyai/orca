@@ -24,3 +24,15 @@ export function formatBytes(bytes: number): string {
 function precisionFor(value: number, unitIndex: number): number {
   return value >= 100 || unitIndex === 0 ? 0 : value >= 10 ? 1 : 2
 }
+
+/** One-decimal KB/MB label with no larger unit, e.g. "512 B", "1.5 KB", "12.3 MB". */
+export function formatBytesOneDecimal(bytes: number): string {
+  if (bytes < 1024) {
+    return `${bytes} B`
+  }
+  // Why: pick the unit from the printed KB so 1048575 bytes reads "1.0 MB", not "1024.0 KB".
+  const kilobytes = Math.round((bytes / 1024) * 10) / 10
+  return kilobytes < 1024
+    ? `${kilobytes.toFixed(1)} KB`
+    : `${(bytes / (1024 * 1024)).toFixed(1)} MB`
+}
