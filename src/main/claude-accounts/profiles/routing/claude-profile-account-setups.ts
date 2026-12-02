@@ -38,7 +38,9 @@ export class ClaudeProfileAccountSetups {
   start(profile: ClaudeProfileDescriptor): Pick<Running, 'done' | 'settings'> {
     const joined = this.running.get(profile.accountId)
     if (joined) {
-      const settings = joined.step.answered ? this.deps.settings.sync(profile) : joined.settings
+      // After the step read, a later read is due; a first setup's folder takes it only once set up.
+      const resync = (): Promise<ClaudeProfileSettingsResult> => this.deps.settings.sync(profile)
+      const settings = joined.step.answered ? joined.done.then(resync, resync) : joined.settings
       return { done: joined.done, settings }
     }
     const settings = Promise.withResolvers<ClaudeProfileSettingsResult>()

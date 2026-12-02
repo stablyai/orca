@@ -81,10 +81,14 @@ export function inProcessSettingsSessions(
 /**
  * Account setup stand-in: history and shared files are skipped, and its settings step runs the
  * worker's real code in this process through the same writer-turn handshake. `beforeRead` runs
- * once the turn is granted, before the System file is read.
+ * once the turn is granted, before the System file is read; `afterStep` holds the rest of setup.
  */
 export function inProcessSetup(
-  options: { beforeRead?: () => Promise<void>; themeBeforeOrca?: string | null } = {}
+  options: {
+    beforeRead?: () => Promise<void>
+    afterStep?: () => Promise<void>
+    themeBeforeOrca?: string | null
+  } = {}
 ): typeof runClaudeProfileSetupInWorker & { starts: number } {
   const run = async (
     job: Parameters<typeof runClaudeProfileSetupInWorker>[0],
@@ -109,6 +113,7 @@ export function inProcessSetup(
     }
     finished.resolve()
     turn.done(report)
+    await options.afterStep?.()
     if (firstSetup) {
       const { accountId } = job.profile
       writeFileSync(marker, JSON.stringify({ version: 1, accountId, runtime: 'host' }))

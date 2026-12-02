@@ -15,6 +15,7 @@ import {
   type ClaudeProfileSettingsSessionState
 } from './claude-profile-settings-session-state'
 import {
+  ClaudeProfileSettingsPassJoin,
   ClaudeProfileSettingsWaiters,
   type ClaudeProfileSettingsResult
 } from './claude-profile-settings-waiters'
@@ -60,7 +61,7 @@ export class ClaudeProfileSettingsPropagation {
   private readonly removing = new Set<string>()
   private disposed = false
   private started = false
-  private pass: Promise<boolean> | null = null
+  private readonly passJoin = new ClaudeProfileSettingsPassJoin()
   private readonly watch: ClaudeSettingsSourceWatch
 
   constructor(private readonly deps: ClaudeProfileSettingsPropagationDeps) {
@@ -109,13 +110,7 @@ export class ClaudeProfileSettingsPropagation {
     }
     // No accounts: no worker, no command lookup.
     const requests = profiles.map((profile) => this.request(profile, false))
-    // One join while a pass is pending: its shared waiters now wait for this newer request too.
-    this.pass ??= Promise.all(requests)
-      .then((results) => results.every((result) => result !== null && result.warnings.length === 0))
-      .finally(() => {
-        this.pass = null
-      })
-    return this.pass
+    return this.passJoin.join(requests)
   }
 
   /** Settings for one account, read after this call; `priority` puts it ahead of a full pass. */

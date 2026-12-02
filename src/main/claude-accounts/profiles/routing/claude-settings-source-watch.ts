@@ -14,7 +14,7 @@ export class ClaudeSettingsSourceWatch {
   private readonly watchers = new Map<string, { watcher: FSWatcher; names: Set<string> }>()
   private settle: ReturnType<typeof setTimeout> | undefined
   private disposed = false
-  /** The file's text at the last pass, so saves that change nothing start none. */
+  /** The file's content at the last pass, so saves that change no value start none. */
   private lastText: string | null | undefined
 
   constructor(
@@ -40,8 +40,14 @@ export class ClaudeSettingsSourceWatch {
     this.lastText = undefined
   }
 
-  private readText(): Promise<string | null> {
-    return readFile(join(this.home(), 'settings.json'), 'utf8').catch(() => null)
+  /** Parsed and reserialized, so a formatting-only save matches; unparsable text as is. */
+  private async readText(): Promise<string | null> {
+    const text = await readFile(join(this.home(), 'settings.json'), 'utf8').catch(() => null)
+    try {
+      return text === null ? null : JSON.stringify(JSON.parse(text))
+    } catch {
+      return text
+    }
   }
 
   async bind(): Promise<void> {

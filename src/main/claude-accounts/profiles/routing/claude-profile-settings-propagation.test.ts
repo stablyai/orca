@@ -323,7 +323,7 @@ it('gives a recreated home its settings when only the marker survived', async ()
 })
 
 it.skipIf(process.platform === 'win32')(
-  'follows a link to a file beside it, and skips saves that change nothing',
+  'follows a link to a file beside it, and skips saves that change no value',
   async () => {
     const { router, homes, accountSettings, sessions } = setUp({ activeId: null })
     const base = join(root, 'personal', '.claude')
@@ -339,6 +339,7 @@ it.skipIf(process.platform === 'win32')(
     writeFileSync(join(base, 'real-settings.json'), '{"model":"two"}')
     writeFileSync(join(base, 'real-settings.json'), '{"model":"three"}')
     writeFileSync(join(base, 'real-settings.json'), '{"model":"two"}')
+    writeFileSync(join(base, 'real-settings.json'), '{\n  "model": "two"\n}\n')
     // ast-grep-ignore: test-no-real-time-wait -- the watch's 300ms settle must pass with no pass to observe
     await new Promise((resolve) => setTimeout(resolve, 600))
     expect(sessions.opened).toBe(2)
@@ -468,6 +469,54 @@ it('keeps one pending join however many saves arrive', () => {
   editBase({ model: 'x' })
   const first = router.settings.syncAll()
   expect(router.settings.syncAll()).toBe(first)
+})
+
+it('waits for an account a second save asked again after it finished the first', async () => {
+  const releaseB = deferred()
+  let heldB = false
+  const sessions = inProcessSettingsSessions({
+    holdOutput: (message) => {
+      if (message.type !== 'account' || message.accountId !== 'b' || heldB) {
+        return undefined
+      }
+      heldB = true
+      return releaseB.promise
+    }
+  })
+  const { router, homes, editBase, sessions: used } = setUp({ sessions })
+  editBase({ model: 'one' })
+  const first = router.settings.syncAll()
+  await expect.poll(() => used.synced).toContain('b')
+  // Account a is done with the first save; it cannot take the second one.
+  rmSync(join(homes[0], 'settings.json'))
+  mkdirSync(join(homes[0], 'settings.json'))
+  editBase({ model: 'two' })
+  const second = router.settings.syncAll()
+  releaseB.resolve()
+  expect(await second).toBe(false)
+  await first
+})
+
+it('gives a launch that joins a first setup after its settings step a later read', async () => {
+  const hold = deferred()
+  const setup = inProcessSetup({ afterStep: () => hold.promise })
+  const { router, homes, editBase, accountSettings, profile } = setUp({
+    ids: ['a'],
+    activeId: 'a',
+    setup
+  })
+  rmSync(claudeProfileMarkerPath(profile('a')))
+  editBase({ model: 'one' })
+  const first = router.prepareLaunch()
+  await expect.poll(() => existsSync(join(homes[0], 'settings.json'))).toBe(true)
+  editBase({ model: 'two' })
+  const second = router.prepareLaunch()
+  // The second launch joins while setup is still held.
+  await settleMessages()
+  hold.resolve()
+  await Promise.all([first, second])
+  expect(setup.starts).toBe(1)
+  expect(accountSettings(homes[0])).toEqual({ model: 'two' })
 })
 
 it('syncs settings when a terminal refreshes its account', async () => {

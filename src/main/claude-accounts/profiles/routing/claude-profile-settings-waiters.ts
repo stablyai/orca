@@ -76,3 +76,33 @@ export class ClaudeProfileSettingsWaiters {
     }
   }
 }
+
+/** One pending join for full passes; a save during it adds its requests instead of a second join. */
+export class ClaudeProfileSettingsPassJoin {
+  private pass: Promise<boolean> | null = null
+  private waits: Set<Promise<ClaudeProfileSettingsResult>> | null = null
+
+  /** Resolves false when any request it waited for was not synced. */
+  join(requests: Promise<ClaudeProfileSettingsResult>[]): Promise<boolean> {
+    if (this.pass && this.waits) {
+      // Background waiters are shared, so the set holds at most one entry per account and save.
+      requests.forEach((request) => this.waits?.add(request))
+      return this.pass
+    }
+    const waits = new Set(requests)
+    this.waits = waits
+    this.pass = (async () => {
+      let ok = true
+      // Also visits requests that later saves add while this loop waits.
+      for (const wait of waits) {
+        const result = await wait
+        ok &&= result !== null && result.warnings.length === 0
+      }
+      this.waits = null
+      return ok
+    })().finally(() => {
+      this.pass = null
+    })
+    return this.pass
+  }
+}
