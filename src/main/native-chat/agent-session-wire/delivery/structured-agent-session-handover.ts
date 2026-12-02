@@ -20,7 +20,15 @@ import {
   structuredAgentSessionHandoverOrigin
 } from '../operations/structured-agent-session-command-turn'
 import type { StoppedHistoryDelivery } from '../../../../shared/agent-session/lifecycle/stopping/agent-session-stopped-history'
-import { withStoppedHistory } from '../../../../shared/agent-session/lifecycle/stopping/agent-session-stopped-history'
+import {
+  isPromptCommand,
+  withStoppedHistory
+} from '../../../../shared/agent-session/lifecycle/stopping/agent-session-stopped-history'
+import {
+  buildStructuredAgentSessionProviderHandoffText,
+  hasProviderHandoffBeenConsumed,
+  withProviderHandoffContext
+} from '../operations/structured-agent-session-provider-handoff'
 import { structuredAgentSessionRideAlong } from '../structured-agent-session-ride-along'
 import {
   markStructuredAgentSessionInputUnadmitted,
@@ -64,9 +72,40 @@ export async function beginSubmissionHandover(
   // Join only current turns; persist stopped-history carry before writing to the provider.
   const turnScope = await readContextStructuredAgentSessionTurnScope(ctx)
   let carried: StoppedHistoryDelivery | null = null
+  let providerHandoffText: string | null = null
+  let providerHandoffPending = false
   const rideAlong = structuredAgentSessionRideAlong(ctx, submission, body)
-  const outgoing = (): AgentJournalMessageItem =>
-    rideAlong.outgoing(carried ? withStoppedHistory(body, carried.messages) : body)
+  const outgoing = (): AgentJournalMessageItem => {
+    const withRide = rideAlong.outgoing(carried ? withStoppedHistory(body, carried.messages) : body)
+    return providerHandoffText
+      ? withProviderHandoffContext(withRide, providerHandoffText)
+      : withRide
+  }
+  const loadProviderHandoff = async (): Promise<void> => {
+    const rec = ctx.record?.()
+    let needsHandoff = rec?.providerHandoff?.contextRequired === true && !isPromptCommand(body)
+    if (
+      needsHandoff &&
+      rec?.providerSwitchedAt &&
+      (await hasProviderHandoffBeenConsumed(
+        ctx.journal,
+        rec.providerSwitchedAt.sequence,
+        clientMessageId,
+        ctx.fence
+      ))
+    ) {
+      await ctx.clearProviderHandoff?.()
+      needsHandoff = false
+    }
+    providerHandoffPending = needsHandoff
+    providerHandoffText = needsHandoff
+      ? await buildStructuredAgentSessionProviderHandoffText(
+          ctx.journal,
+          clientMessageId,
+          ctx.fence
+        )
+      : null
+  }
   let ownsChild = stillCurrent
   let closing: UnsentSendHold['cause'] | undefined
   let unwritten = false
@@ -91,6 +130,7 @@ export async function beginSubmissionHandover(
       turnScope,
       body
     })
+    await loadProviderHandoff()
     await rideAlong.claim(ctx.fence, turnScope)
   } catch (error) {
     attempt?.end()
@@ -106,6 +146,7 @@ export async function beginSubmissionHandover(
       turnScope: AGENT_JOURNAL_THREAD_SCOPE,
       body
     })
+    await loadProviderHandoff()
     await rideAlong.claim(fence, AGENT_JOURNAL_THREAD_SCOPE)
     return outgoing()
   }
@@ -132,6 +173,9 @@ export async function beginSubmissionHandover(
                 released,
                 false
               )
+              if (attempt?.signal.aborted !== true && ownsChild()) {
+                await rideAlong.prepareCatchUp(attempt?.signal)
+              }
               unwritten = attempt?.signal.aborted === true
               outcome = unwritten
                 ? cancelledDispatch(queued)
@@ -220,6 +264,10 @@ export async function beginSubmissionHandover(
               executed: outcome.ranOptions
             })
             await rideAlong.taken(ctx.fence)
+          }
+          // Clear providerHandoff only once accepted (late rejections with neverReachedAgent retry with context).
+          if (outcome?.state === 'accepted' && providerHandoffPending) {
+            await ctx.clearProviderHandoff?.()
           }
         })
       } finally {

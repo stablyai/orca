@@ -1,9 +1,8 @@
 import { useEffect } from 'react'
-import { Check, LoaderCircle, RotateCcw, Sparkles, X } from 'lucide-react'
+import { LoaderCircle, RotateCcw, Sparkles, X } from 'lucide-react'
 import { Trans } from 'react-i18next'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
-import { PopoverArrow, PopoverContent } from '@/components/ui/popover'
 import { i18n } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
@@ -14,8 +13,6 @@ import { trackWorktreeCardsIntroAction } from './worktree-card-style-telemetry'
 import { keepNewWorktreeCards, useWorktreeCardsKeepPending } from './worktree-cards-intro-keep'
 import { WorktreeCardStyleTiles } from './WorktreeCardStyleTiles'
 import { WorktreeCardsIntroPanel } from './WorktreeCardsIntroPanel'
-
-const KEPT_HINT_MS = 8000
 
 /** Opens the note once for Classic users; the open note's switch lives in the store so it survives remounts. */
 function useWorktreeCardsIntroNotice(): WorktreeCardsIntroChoice | null {
@@ -175,36 +172,5 @@ export function WorktreeCardsIntroNotice(): React.JSX.Element | null {
         )}
       </div>
     </WorktreeCardsIntroPanel>
-  )
-}
-
-/** Shown under Workspace options once someone keeps the new cards, so they know where to switch back. */
-export function WorktreeCardsKeptHintContent(): React.JSX.Element {
-  const t = useTranslate()
-  const close = (): void => useAppStore.getState().setWorktreeCardsIntroKeptHintOpen(false)
-  useEffect(() => {
-    const timer = window.setTimeout(close, KEPT_HINT_MS)
-    return () => window.clearTimeout(timer)
-  }, [])
-  return (
-    <PopoverContent
-      side="bottom"
-      align="end"
-      alignOffset={-6}
-      sideOffset={8}
-      tone="inverted"
-      className="w-56 cursor-default"
-      onOpenAutoFocus={(event) => event.preventDefault()}
-      onClick={close}
-    >
-      <PopoverArrow tone="inverted" />
-      <div className="flex items-center gap-1.5 font-semibold">
-        <Check aria-hidden="true" className="size-3.5 shrink-0" />
-        {t('sidebar.worktreeCardsIntroNotice.keptTitle', 'New cards are on')}
-      </div>
-      <p className="mt-0.5 pl-5 leading-snug opacity-70">
-        {t('sidebar.worktreeCardsIntroNotice.keptBody', 'Change it here, under Card style.')}
-      </p>
-    </PopoverContent>
   )
 }

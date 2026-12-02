@@ -333,9 +333,10 @@ async function flushTrackerOnQuit(tracker: SessionCookieTracker): Promise<void> 
 /**
  * Final save on quit, without a CDP target (not safe this late). Unchanged scopes keep what was
  * saved. A changed scope keeps its one cookie with the live value when only that cookie was set
- * again; twins saved together stay while a live session cookie remains there; anything else is
- * dropped, so a sign-out sticks. Each jar's write is queued at the cutoff, so it lands after any
- * clear or save already writing, and a retirement still removing another jar's file holds none up.
+ * again; other restored scopes that only saw session inserts/overwrites keep only saved rows whose
+ * value and protections still appear unambiguously live; anything else is dropped, so sign-outs and
+ * rotations stick. Each jar's write is queued at the cutoff, so it lands after any clear or save
+ * already writing, and a retirement still removing another jar's file holds none up.
  */
 export async function flushBrowserSessionCookiesOnQuit(): Promise<void> {
   quitting = true

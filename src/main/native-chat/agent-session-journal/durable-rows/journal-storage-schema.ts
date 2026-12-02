@@ -154,6 +154,13 @@ const block = lazyZodSchema(() =>
           sourceForked: z.literal(true).optional(),
           sourceMissing: z.literal(true).optional()
         })
+        .optional(),
+      harnessSwitch: z
+        .object({
+          fromAgent: z.string(),
+          toAgent: z.string(),
+          toModel: z.string().optional()
+        })
         .optional()
     }),
     toolCallBlock.extend({ state: text, endedAs: text }),

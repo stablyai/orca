@@ -124,7 +124,7 @@ export function BotGroupChat({
     }
     for (const message of messages) {
       for (const turn of message.turns) {
-        if (!turn.revoked) {
+        if (!turn.revoked && !turn.frozenItems && turn.error === undefined) {
           bySession.set(turn.sessionId, {
             sessionId: turn.sessionId,
             agent: turn.agent,

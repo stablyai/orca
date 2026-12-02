@@ -1,4 +1,4 @@
-import { basename, dirname, join } from 'node:path'
+import { basename, dirname, isAbsolute, join } from 'node:path'
 import { getAppEnvironment, hasAppEnvironment } from '../../shared/app-lifecycle/app-environment'
 
 /** Keep this reachable from plain-Node entries; the build guard rejects Electron imports here. */
@@ -37,4 +37,42 @@ export function currentWorkerEntryLayout(moduleDir: string): WorkerEntryLayout {
         : undefined,
     moduleDir: resolveMainBundleDir(moduleDir)
   }
+}
+
+/**
+ * Checkout root for dev-only helper lookups, or null. Never process.cwd(): a cloned repo could plant
+ * native/... there. Only an unpackaged `<checkout>/out/main` bundle qualifies, so orcad installs and
+ * app-less children of a packaged app (isPackaged is false without an AppEnvironment) get none.
+ */
+export function resolveDevCheckoutRoot(layout: WorkerEntryLayout): string | null {
+  if (layout.isPackaged || /[\\/]app\.asar(\.unpacked)?([\\/]|$)/.test(layout.moduleDir)) {
+    return null
+  }
+  const outDir = dirname(layout.moduleDir)
+  if (basename(layout.moduleDir) === 'main' && basename(outDir) === 'out') {
+    return dirname(outDir)
+  }
+  // Unbundled source runs (Vitest/tsx) execute from `<checkout>/src/main/...`, never packaged installs.
+  const srcMainMatch = /^(.*)[\\/]src[\\/]main(?:[\\/]|$)/.exec(layout.moduleDir)
+  return srcMainMatch?.[1] || null
+}
+
+/**
+ * Directory of the plain-Node/Bun entry script, or null. Electron's argv[1] is a user argument
+ * (a flag, URL or opened path), and a relative value would resolve against process.cwd().
+ */
+export function resolveEntryScriptDir(
+  scriptArg: string | undefined = process.argv[1],
+  isElectron: boolean = typeof process.versions.electron === 'string'
+): string | null {
+  if (
+    isElectron ||
+    !scriptArg ||
+    !isAbsolute(scriptArg) ||
+    scriptArg.startsWith('/$bunfs/') ||
+    /^[A-Za-z]:\\~BUN\\/.test(scriptArg)
+  ) {
+    return null
+  }
+  return dirname(scriptArg)
 }

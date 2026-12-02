@@ -145,7 +145,8 @@ export class StateSerializationSecretHandlingOperations {
    *  the writer already holds travel as changed entries and drop out of the payload and hash. */
   buildStateToSave(
     serializeDomains = false,
-    sessionSaves?: 'patch' | 'whole'
+    sessionSaves?: 'patch' | 'whole',
+    omitRuns = false
   ): {
     domains?: readonly ProfileStateDomainReplacement[]
     payload: Buffer
@@ -198,12 +199,12 @@ export class StateSerializationSecretHandlingOperations {
           hashPrefix += `patched:${domain}\0`
         }
       }
-      const serialized = serializeCompleteProfileStateDomains(stateToSave, secretSubs, hashPrefix)
+      const s = serializeCompleteProfileStateDomains(stateToSave, secretSubs, hashPrefix, omitRuns)
       return {
-        domains: serialized.domains,
-        stateHash: serialized.stateHash,
+        domains: s.domains,
+        stateHash: s.stateHash,
         get payload() {
-          return serialized.payload
+          return s.payload
         },
         protectedSecretUpdates,
         patches,

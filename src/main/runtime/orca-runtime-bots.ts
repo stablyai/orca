@@ -50,7 +50,6 @@ import {
   type ExecutionHostId
 } from '../../shared/execution-host/execution-host'
 import type { BotWorkspacePlace } from '../../shared/bots/bot-spawned-agent-mute'
-import { backfillInstalledBotBackgroundChats } from '../bots/bot-background-chat-backfill'
 import { runtimeBotItems } from '../bots/runtime-bot-items'
 import { botItemOfReport } from '../bots/bot-item-report-fact'
 import { botItemOwnerOfMail } from '../bots/bot-item-owner-admission'
@@ -83,6 +82,7 @@ export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithLinearCommands 
   readonly bots = new BotController({
     getStore: () => this.store,
     notifyBotsWritten: (catalogChanged) => {
+      this.botChatTreeIndex?.botCatalogChanged()
       if (catalogChanged) {
         this.notifyReposChanged()
       }
@@ -314,11 +314,6 @@ export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithLinearCommands 
       readBotGroupRoom: (sessionId: string) => this.botSessions.groupRoomOf(sessionId),
       repliesInSlack: (id: string) => !!this.store && sessionRepliesInSlack(this.store, id)
     }
-  }
-
-  /** Gives installed bots' older background chats their rows once the chat host is up. */
-  protected backfillBotBackgroundChats(): Promise<void> {
-    return backfillInstalledBotBackgroundChats(() => this.wiredBots())
   }
 
   protected abstract leaveBotGroups(botId: string): Promise<void>
