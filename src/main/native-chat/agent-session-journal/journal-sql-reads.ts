@@ -7,6 +7,7 @@ import type {
   JournalInputReader
 } from './journal-input-reads'
 import type { JournalSqlReads } from './journal-sql-reads-types'
+import { withJournalSqlFindReads } from './journal-find-reads'
 
 export type { JournalSqlReads } from './journal-sql-reads-types'
 
@@ -51,7 +52,7 @@ export function journalSqlReads(
   const item = async (itemId: string) => (await read({ kind: 'item', itemId })).item
   const provenance = async (id: string) =>
     (await read({ kind: 'item-provenance', itemId: id })).provenance
-  return {
+  return withJournalSqlFindReads(readers, sessionId, {
     mailObservation: async (attempt) =>
       (await read({ kind: 'mail-observation', attempt })).observation,
     forkBoundary: async (itemId, inheritedAnchor, compareSubmissions) =>
@@ -214,5 +215,5 @@ export function journalSqlReads(
         afterOrdinal = page.nextOrdinal
       }
     }
-  }
+  })
 }
