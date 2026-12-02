@@ -192,7 +192,10 @@ function TabBarItemRow({
       chatNaming.userNamed
     ),
     iconPath: item.type === 'editor' ? item.data.filePath : undefined,
-    color: item.type === 'terminal' ? (item.data.color ?? null) : null,
+    color:
+      item.type === 'terminal' || item.type === 'agent-session' || item.type === 'room'
+        ? (item.data.color ?? null)
+        : null,
     ...(isBotChat ? { fixedFirst: true as const } : {})
   }
   const shared = {
