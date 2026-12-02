@@ -2,14 +2,21 @@
 // Source Control and every tab keyed by it show nothing, in the teammate's own workspace there and on
 // their view of someone else's. The row arrives with the host's folder list, which can fail or come
 // before the share is live; this reads it again while such a workspace is active and the row is
-// missing, a bounded number of times per link, so a teammate is never left without their Home.
+// missing, a bounded number of times per link, so a teammate is never left without their Home. A Home
+// restored before its share or agent list arrived moves to its live share's host once they do.
 import type { AppState } from '@/store/types'
 import { parseExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
-import { parsePersonWorkspaceKey } from '../../../../../shared/workspace/identity/person-workspace-key'
 import {
+  folderWorkspaceKey,
+  parseWorkspaceKey
+} from '../../../../../shared/workspace/identity/workspace-scope'
+import { parsePersonWorkspaceKey } from '../../../../../shared/workspace/identity/person-workspace-key'
+import { subscribeToBotChanges } from '@/lib/bot-catalog-snapshot'
+import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
+import {
+  agentHomeHostId,
+  agentHomeOwnerHostId,
   readSharedBotHosts,
-  sharedBotHostIdOf,
   subscribeSharedBotHosts
 } from './shared-bot-host-catalog'
 
@@ -21,7 +28,10 @@ type HomeCatalogStore = {
     | 'getKnownWorktreeById'
     | 'fetchProjectGroups'
     | 'fetchFolderWorkspaces'
+    | 'folderWorkspaces'
   >
+  /** A host-only correction: no activation, so the workspace's picks and local state stay. */
+  setState: (update: (state: AppState) => Partial<AppState>) => void
   subscribe: (listener: () => void) => () => void
 }
 
@@ -39,7 +49,14 @@ function sharedHomeHost(state: ReturnType<HomeCatalogStore['getState']>): string
     return null
   }
   const person = parsePersonWorkspaceKey(id)
-  const hostId = person ? sharedBotHostIdOf(person.botId) : state.activeWorkspaceExecutionHostId
+  const rows = selectFolderWorkspaces(state)
+  const current = state.activeWorkspaceExecutionHostId
+  const hostId = person
+    ? agentHomeOwnerHostId(folderWorkspaceKey(person.folderWorkspaceId), {
+        rows,
+        botId: person.botId
+      })
+    : (agentHomeHostId(id, { current, rows }) ?? current)
   const parsed = hostId ? parseExecutionHostId(hostId) : null
   if (parsed?.kind !== 'runtime' || (!person && parseWorkspaceKey(id)?.type !== 'folder')) {
     return null
@@ -87,15 +104,21 @@ export function installSharedBotHomeCatalog(
       const options = { runtimeEnvironmentId: environmentId }
       // Folder rows resolve their owner through their project group, so groups come first.
       await store.getState().fetchProjectGroups(options)
-      await store.getState().fetchFolderWorkspaces(options)
+      // A Home that moved to another host while groups were read skips the retired host's folders.
+      if (!stopped && missingSharedHome(store.getState()) === environmentId) {
+        await store.getState().fetchFolderWorkspaces(options)
+      }
     } finally {
       reading = false
     }
-    if (
-      stopped ||
-      attempt >= SHARED_HOME_RETRY_MS.length ||
-      missingSharedHome(store.getState()) !== environmentId
-    ) {
+    const target = stopped ? null : missingSharedHome(store.getState())
+    if (target !== environmentId) {
+      // The Home moved while this read was out, which skipped its restart: read the new host now.
+      attempt = 0
+      check()
+      return
+    }
+    if (attempt >= SHARED_HOME_RETRY_MS.length) {
       return
     }
     const wait = SHARED_HOME_RETRY_MS[attempt] * (1 + JITTER * (2 * random() - 1))
@@ -104,6 +127,23 @@ export function installSharedBotHomeCatalog(
       timer = null
       check()
     }, wait)
+  }
+  // Moves only the active Home's host, if nothing changed it since; the store change starts the reads over.
+  const heal = (): void => {
+    const { activeWorktreeId: id, activeWorkspaceExecutionHostId: current } = store.getState()
+    const live = id
+      ? agentHomeHostId(id, {
+          current,
+          rows: selectFolderWorkspaces(store.getState())
+        })
+      : null
+    if (live) {
+      store.setState((state) =>
+        state.activeWorktreeId === id && state.activeWorkspaceExecutionHostId === current
+          ? { activeWorkspaceExecutionHostId: live }
+          : state
+      )
+    }
   }
   const check = (): void => {
     if (stopped || reading || timer) {
@@ -132,6 +172,7 @@ export function installSharedBotHomeCatalog(
     }
   })
   const stopHosts = subscribeSharedBotHosts(() => {
+    heal()
     const next = linkOf(sharedHomeHost(store.getState()))
     const cameUp = next === 'live' && link !== 'live'
     link = next
@@ -141,11 +182,14 @@ export function installSharedBotHomeCatalog(
       clearTimer()
     }
   })
+  const stopBots = subscribeToBotChanges(heal)
+  heal()
   restart()
   return () => {
     stopped = true
     stopStore()
     stopHosts()
+    stopBots()
     clearTimer()
   }
 }
