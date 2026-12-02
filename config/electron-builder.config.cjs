@@ -688,7 +688,14 @@ module.exports = {
     const { signedDarwinRipgrep } = await finalizePackagedOrcadTemplate(resourcesDir, {
       platform: context.electronPlatformName,
       signMacBinary: (path) =>
-        signMacStandaloneHelper(path, 'orcad template binary', context.packager)
+        signMacStandaloneHelper(
+          path,
+          'orcad template binary',
+          context.packager,
+          basename(path) === 'orcad'
+            ? resolve(__dirname, '../resources/build/entitlements.mac.plist')
+            : undefined
+        )
     })
     // Local builds without an orcad template still need signed darwin ripgrep (ignored by outer app signIgnore).
     if (context.electronPlatformName === 'darwin' && !signedDarwinRipgrep) {
