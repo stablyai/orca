@@ -1,9 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { personWorkspaceKey } from '../../../../../shared/workspace/identity/person-workspace-key'
 
-const store = vi.hoisted(() => ({
-  state: {} as Record<string, unknown>
-}))
+const store = vi.hoisted((): { state: Record<string, unknown> } => ({ state: {} }))
 vi.mock('../../../store/index', () => ({
   useAppStore: { getState: () => store.state }
 }))
