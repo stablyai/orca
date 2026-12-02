@@ -1,10 +1,10 @@
 import { describe, expect, it, vi } from 'vitest'
-import { PLUGIN_GIT_HOST_HANDLERS } from './plugin-host-git-bindings'
 import {
+  PLUGIN_GIT_HOST_HANDLERS,
   projectGitHistoryAnswer,
   projectGitRefsAnswer,
   projectGitStatusAnswer
-} from './plugin-host-git-projections'
+} from './plugin-host-git-bindings'
 import { PLUGIN_GIT_SUBJECT_MAX_LENGTH } from '../../../../shared/plugins/workers/plugin-host-api-git'
 import { PluginHostCallError, UNSCOPED_PLUGIN_HOST_CALL } from './plugin-host-call-scope'
 import type { PluginHostMethodContext } from './plugin-host-method-bind'
