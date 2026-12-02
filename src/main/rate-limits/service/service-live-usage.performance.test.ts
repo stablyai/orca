@@ -208,7 +208,27 @@ it('combines a live Codex window with a concurrent poll and fences adopted login
     }
     report?.(codex(90))
     expect((await read())?.session?.usedPercent).toBe(20)
-    service.bindCodexRateLimits(unselected)?.(codex(30))
+    const currentReport = service.bindCodexRateLimits(unselected)
+    currentReport?.(codex(30))
+    expect((await read())?.session?.usedPercent).toBe(30)
+
+    currentReport?.({ rateLimits: { credits: { hasCredits: true, balance: '200' } } })
+    currentReport?.({ rateLimits: { credits: { hasCredits: true, balance: '150' } } })
+    expect((await read())?.extraUsage).toMatchObject({ unit: 'credits', balance: 150 })
+
+    const nextHome = resolve('fixture-next')
+    settings = {
+      ...settings,
+      activeCodexManagedAccountId: 'next',
+      codexManagedAccounts: [
+        ...settings.codexManagedAccounts,
+        { ...incoming, id: 'next', managedHomePath: nextHome }
+      ]
+    }
+    service.bindCodexRateLimits(nextHome)?.(codex(85))
+    expect((await service.getState()).codex?.session?.usedPercent).toBe(85)
+    vi.mocked(fetchCodexRateLimits).mockResolvedValueOnce(await finishPoll.promise)
+    await service.refreshForCodexAccountChange('team')
     expect((await read())?.session?.usedPercent).toBe(30)
   } finally {
     service.stop()

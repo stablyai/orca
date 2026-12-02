@@ -1,5 +1,9 @@
 import { RateLimitServiceLiveUsage } from './service-live-usage'
-import { hasKnownProvenanceChange, withoutResetWindows } from './service-result-policy'
+import {
+  hasKnownProvenanceChange,
+  hasUsageWindows,
+  withoutResetWindows
+} from './service-result-policy'
 import {
   MIN_REFETCH_MS,
   normalizeClaudeConfigDir,
@@ -20,6 +24,7 @@ import type {
   LiveUsageAccountResolver,
   LiveUsageProvider
 } from '../../providers/accounts/provider-live-usage-accounts'
+import { HOST_SYSTEM_DEFAULT_USAGE_IDS } from '../../../shared/agent-accounts/host-system-default-usage'
 import type { ClaudeStatusLineRateLimits } from '../../../shared/agent-usage/rate-limits/claude-statusline-rate-limits'
 
 type LiveUsageAccount = NonNullable<ReturnType<LiveUsageAccountResolver>>
@@ -31,11 +36,11 @@ export abstract class RateLimitServiceFetchPolicy extends RateLimitServiceLiveUs
 
   private bindUsage<T>(
     provider: LiveUsageProvider,
-    home: string | null,
+    home: string,
     receive: (event: T, slot: LiveUsageAccount) => void
   ): ((event: T) => void) | undefined {
     const launched = this.resolveLiveUsageAccount(provider, home)
-    if (!launched) {
+    if (!launched?.account.accountId) {
       return undefined
     }
     return (event) => {
@@ -54,7 +59,7 @@ export abstract class RateLimitServiceFetchPolicy extends RateLimitServiceLiveUs
 
   bindClaudeRateLimits(
     home: string,
-    accountId: string | null
+    accountId: string
   ): ((event: ClaudeStatusLineRateLimits) => void) | undefined {
     return this.bindUsage<ClaudeStatusLineRateLimits>('claude', home, (event, slot) => {
       if (slot.account.accountId === accountId) {
@@ -161,6 +166,16 @@ export abstract class RateLimitServiceFetchPolicy extends RateLimitServiceLiveUs
         : current
     }
     return this.applyFetchAlongsideLive(fresh, previous, current)
+  }
+
+  protected hasOutgoingAccountUsage(provider: LiveUsageProvider, accountId: string): boolean {
+    const reading = this.state[provider]
+    const source = reading?.usageMetadata?.readingAccount
+    return (
+      !!reading &&
+      hasUsageWindows(reading) &&
+      (!source || (source.accountId ?? HOST_SYSTEM_DEFAULT_USAGE_IDS[provider]) === accountId)
+    )
   }
 
   protected applyFetchAlongsideLive(

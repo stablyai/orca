@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util'
 import { RateLimitServiceFetchTargets } from './service-fetch-targets'
 import { withoutResetWindows } from './service-result-policy'
 import { LIVE_CLAUDE_INGEST_DEDUPE_MS, normalizeClaudeConfigDir } from './service-types'
@@ -17,7 +18,6 @@ import {
   type ClaudeLiveUsageWindowKind
 } from '../providers/claude/claude-live-usage-session-reports'
 import { isSameUsageSlot } from '../../../shared/agent-usage/rate-limits/account-usage-observations'
-import { HOST_SYSTEM_DEFAULT_USAGE_IDS } from '../../../shared/agent-accounts/host-system-default-usage'
 import { withUsageReadingAccount } from '../providers/usage-reading-account'
 import { providerDisabledUsageSnapshot } from './disabled-usage-snapshot'
 import {
@@ -43,29 +43,24 @@ export abstract class RateLimitServiceLiveUsage extends RateLimitServiceFetchTar
     slot?: LiveUsageAccount
   ): void {
     const configDir = normalizeClaudeConfigDir(event.configDir)
-    const selectedSnapshot = this.lastClaudeAuthSnapshot
-    // Raw status-line receipts carry no launch revision. Keep their selected-home behavior.
-    if (this.publicationStopped || (!slot && configDir !== selectedSnapshot?.configDir)) {
-      return
-    }
-    if (slot?.selectedOnHost && this.claudeFetchTarget.runtime !== 'host') {
-      return
-    }
-    const cacheId =
-      slot && !slot.selectedOnHost
-        ? (slot.account.accountId ?? HOST_SYSTEM_DEFAULT_USAGE_IDS.claude)
-        : null
     const snapshot = slot
       ? {
           configDir,
           home: event.configDir ?? undefined,
-          provenance: slot.account.accountId ? `profile:${slot.account.accountId}` : 'system',
+          provenance: `profile:${slot.account.accountId}`,
           readingAccount: slot.account
         }
-      : selectedSnapshot
-    if (!snapshot) {
+      : this.lastClaudeAuthSnapshot
+    // Raw status-line receipts carry no launch revision and stay scoped to the selected home.
+    if (
+      !snapshot ||
+      this.publicationStopped ||
+      configDir !== snapshot.configDir ||
+      (slot?.selectedOnHost && this.claudeFetchTarget.runtime !== 'host')
+    ) {
       return
     }
+    const cacheId = slot && !slot.selectedOnHost ? slot.account.accountId : null
     const cached = cacheId
       ? this.inactiveClaudeCache.get(cacheId)
       : this.state.claude === providerDisabledUsageSnapshot('claude')
@@ -226,9 +221,7 @@ export abstract class RateLimitServiceLiveUsage extends RateLimitServiceFetchTar
       return
     }
     const fresh = mapCodexRpcRateLimits({ rateLimits })
-    const cacheId = slot.selectedOnHost
-      ? null
-      : (slot.account.accountId ?? HOST_SYSTEM_DEFAULT_USAGE_IDS.codex)
+    const cacheId = slot.selectedOnHost ? null : slot.account.accountId
     const cached = cacheId ? this.inactiveCodexCache.get(cacheId) : this.state.codex
     const previous = isSameUsageSlot(
       cached?.usageMetadata?.readingAccount ?? cached?.usageMetadata?.attemptedAccount,
@@ -259,14 +252,20 @@ export abstract class RateLimitServiceLiveUsage extends RateLimitServiceFetchTar
     const session = keepIfNewer(fresh.session, previous?.session)
     const weekly = keepIfNewer(fresh.weekly, previous?.weekly)
     const monthly = session || weekly ? null : keepIfNewer(fresh.monthly, previous?.monthly)
-    if (!session && !weekly && !monthly) {
+    const planType =
+      fresh.planType && fresh.planType !== 'unknown' ? fresh.planType : previous?.planType
+    const extraUsage =
+      rateLimits.credits === undefined ? previous?.extraUsage : (fresh.extraUsage ?? null)
+    if (!session && !weekly && !monthly && rateLimits.credits === undefined && !fresh.planType) {
       return
     }
     if (
       previous?.status === 'ok' &&
       session === previous.session &&
       weekly === previous.weekly &&
-      monthly === (previous.monthly ?? null)
+      monthly === (previous.monthly ?? null) &&
+      planType === previous.planType &&
+      isDeepStrictEqual(extraUsage, previous.extraUsage)
     ) {
       return
     }
@@ -275,8 +274,8 @@ export abstract class RateLimitServiceLiveUsage extends RateLimitServiceFetchTar
         {
           ...previous,
           ...fresh,
-          planType:
-            fresh.planType && fresh.planType !== 'unknown' ? fresh.planType : previous?.planType,
+          planType,
+          extraUsage,
           session,
           weekly,
           monthly,

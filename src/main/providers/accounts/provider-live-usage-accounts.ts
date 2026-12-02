@@ -14,7 +14,7 @@ import type { GlobalSettings } from '../../../shared/settings/global-settings-ty
 export type LiveUsageProvider = 'claude' | 'codex'
 export type LiveUsageAccountResolver = (
   provider: LiveUsageProvider,
-  home: string | null
+  home: string
 ) =>
   | { account: UsageReadingAccount; selectedOnHost: boolean; credentialRevision: number | string }
   | undefined
@@ -34,7 +34,6 @@ export function providerLiveUsageAccounts(
 ): LiveUsageAccountResolver {
   let settings: GlobalSettings | undefined
   let router: ReturnType<typeof getClaudeProfileRouter>
-  let defaultClaudeHome: string | undefined
   const homes: Record<LiveUsageProvider, Map<string, IndexedAccount | undefined>> = {
     claude: new Map(),
     codex: new Map()
@@ -62,11 +61,8 @@ export function providerLiveUsageAccounts(
         settings?.claudeManagedAccounts !== current.claudeManagedAccounts
       ) {
         homes.claude.clear()
-        defaultClaudeHome = undefined
         if (currentRouter) {
-          const systemHome = currentRouter.systemDefaultHome()
-          defaultClaudeHome = liveUsageHomeKey(systemHome)
-          add('claude', systemHome, null)
+          add('claude', currentRouter.systemDefaultHome(), null)
           for (const account of current.claudeManagedAccounts) {
             if (account.managedAuthRuntime !== 'wsl') {
               try {
@@ -107,11 +103,7 @@ export function providerLiveUsageAccounts(
       settings = current
       router = currentRouter
     }
-    const key = home
-      ? liveUsageHomeKey(home)
-      : provider === 'claude'
-        ? defaultClaudeHome
-        : undefined
+    const key = liveUsageHomeKey(home)
     const indexed = key ? homes[provider].get(key) : undefined
     if (indexed) {
       return {
