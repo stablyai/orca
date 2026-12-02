@@ -122,22 +122,29 @@ function observeCutWorkerGone(
   gone: { from: string; cause: string; lastOutput: string | undefined }
 ): void {
   const fence = `cut:${sessionId}:${cut.turnId}`
-  observeWorker(
-    deps.db,
-    target,
-    {
-      presence: 'gone',
-      fence,
-      legacyStopKey: fence,
-      // An agent a crash may have left running, or that may have taken its continuation, is not known
-      // to have exited, and mail could start a second one beside it.
-      gone:
-        cut.exitUnproven || cut.continuationUnconfirmed
-          ? { ...gone, reason: 'lost', cause: `${gone.cause}; its agent may still be running` }
-          : { ...gone, reason: 'exited', restartsOnMail: true }
-    },
-    deps.reportDeps
-  )
+  let sent = false
+  try {
+    sent = observeWorker(
+      deps.db,
+      target,
+      {
+        presence: 'gone',
+        fence,
+        legacyStopKey: fence,
+        // An agent a crash may have left running, or that may have taken its continuation, is not known
+        // to have exited, and mail could start a second one beside it.
+        gone:
+          cut.exitUnproven || cut.continuationUnconfirmed
+            ? { ...gone, reason: 'lost', cause: `${gone.cause}; its agent may still be running` }
+            : { ...gone, reason: 'exited', restartsOnMail: true }
+      },
+      deps.reportDeps
+    )
+  } finally {
+    if (!sent) {
+      armPendingGoneReportRetry(deps.db, target.dispatch.id, deps.reportDeps)
+    }
+  }
 }
 
 /** A person dismissed these chats' restart offers: their work is abandoned, so each worker's

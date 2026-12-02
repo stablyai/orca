@@ -29,7 +29,10 @@ import {
   writeWorkerPresence
 } from '../../db/worker-presence/worker-presence-store'
 import { observeWorkerEnd } from '../../workers/lifecycle/worker-exit-observation'
-import { reportWorkerStopsAcrossRestart } from '../../workers/turn-stops/restart-worker-stop-report'
+import {
+  reportWorkerStopsAcrossRestart,
+  type RestartWorkerStopReportDeps
+} from '../../workers/turn-stops/restart-worker-stop-report'
 import { observeWorker } from '../../workers/turn-stops/worker-presence-report'
 import { sendWorkerReport, stopReportId } from '../../workers/turn-stops/worker-turn-stop-report'
 
@@ -62,13 +65,16 @@ class Runtime extends OrcaRuntimeService {
     )
   }
 
-  reconcileWorkerStops(db: OrchestrationDb): Promise<void> {
+  reconcileWorkerStops(
+    db: OrchestrationDb,
+    chats: RestartWorkerStopReportDeps['chats'] = null
+  ): Promise<void> {
     return reportWorkerStopsAcrossRestart({
       db,
       reportDeps: this.workerTurnStopReportDeps,
       reportRestingPane: async () => {},
       reportUnconfirmedStart: async () => {},
-      chats: null
+      chats
     })
   }
 
@@ -375,6 +381,57 @@ it('retries a retained gone report after its startup resend rolls back', async (
   expect(db.getAllMessages(mailbox)).toHaveLength(1)
   await runtime.maintainOrchestrationDbForQuit(false)
   expect(runtime.pendingRetries()).toBe(0)
+})
+
+it('retries a live gone report when its legacy lookup throws after settlement', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  const readMessage = db.getMessageById.bind(db)
+  const legacyId = stopReportId(dispatch.id, 'gone')
+  const lookup = vi.spyOn(db, 'getMessageById').mockImplementation((id) => {
+    if (id === legacyId) {
+      throw new Error('transient legacy report read failure')
+    }
+    return readMessage(id)
+  })
+  expect(() => runtime.observeEndedWorker(db, dispatch)).toThrow(
+    'transient legacy report read failure'
+  )
+  expect(db.getDispatchContextById(dispatch.id)?.status).toBe('failed')
+  expect(db.getAllMessages(mailbox)).toHaveLength(0)
+  expect(runtime.pendingRetries()).toBe(1)
+
+  lookup.mockRestore()
+  await vi.advanceTimersByTimeAsync(180_000)
+  await expectOneWake()
+  expect(db.getAllMessages(mailbox)).toMatchObject([
+    { type: 'escalation', payload: expect.stringContaining(`"dispatchId":"${dispatch.id}"`) }
+  ])
+  expect(readWorkerPresence(db, dispatch.id)?.report).toBeNull()
+})
+
+it('retries a report first recorded for a cut chat when its startup send fails', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  db.db.exec(`CREATE TEMP TRIGGER fail_cut_report BEFORE INSERT ON messages
+    BEGIN SELECT RAISE(ABORT, 'transient cut report write failure'); END`)
+  await runtime.reconcileWorkerStops(db, {
+    cutByLastRun: new Set([WORKER]),
+    lineageRoot: (sessionId) => sessionId,
+    open: async () => {},
+    lastOutput: () => undefined,
+    offeredCuts: async () => new Map(),
+    cutOf: async () => ({ cause: 'crash', turnId: 'interrupted-turn' })
+  })
+  expect(db.getDispatchContextById(dispatch.id)?.status).toBe('dispatched')
+  expect(db.getAllMessages(mailbox)).toHaveLength(0)
+  expect(runtime.pendingRetries()).toBe(1)
+
+  db.db.exec('DROP TRIGGER fail_cut_report')
+  await vi.advanceTimersByTimeAsync(180_000)
+  await expectOneWake()
+  expect(db.getAllMessages(mailbox)).toMatchObject([
+    { type: 'escalation', payload: expect.stringContaining(`"dispatchId":"${dispatch.id}"`) }
+  ])
+  expect(readWorkerPresence(db, dispatch.id)?.report).toBeNull()
 })
 
 it('offers a failed escalation to the replacement coordinator on takeover after retry stops', async () => {

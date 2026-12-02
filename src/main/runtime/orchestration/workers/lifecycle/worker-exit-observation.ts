@@ -85,24 +85,28 @@ export function observeWorkerEnd(
     deps.usageLimitStall?.release(dispatch.id)
     return
   }
-  const sent = observeWorker(
-    db,
-    { kind: 'local', dispatch },
-    {
-      presence: 'gone',
-      fence: end.fence,
-      legacyStopKey: 'gone',
-      gone: { from: end.from, ...end.gone },
-      settle: () => {
-        const settled = db.failDispatch(dispatch.id, end.error, end.options)?.status
-        return settled === 'failed' || settled === 'circuit_broken' ? settled : undefined
-      }
-    },
-    deps
-  )
-  deps.usageLimitStall?.release(dispatch.id)
-  if (!sent) {
-    armPendingGoneReportRetry(db, dispatch.id, deps)
+  let sent = false
+  try {
+    sent = observeWorker(
+      db,
+      { kind: 'local', dispatch },
+      {
+        presence: 'gone',
+        fence: end.fence,
+        legacyStopKey: 'gone',
+        gone: { from: end.from, ...end.gone },
+        settle: () => {
+          const settled = db.failDispatch(dispatch.id, end.error, end.options)?.status
+          return settled === 'failed' || settled === 'circuit_broken' ? settled : undefined
+        }
+      },
+      deps
+    )
+    deps.usageLimitStall?.release(dispatch.id)
+  } finally {
+    if (!sent) {
+      armPendingGoneReportRetry(db, dispatch.id, deps)
+    }
   }
 }
 
