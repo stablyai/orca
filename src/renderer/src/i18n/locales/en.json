@@ -24729,6 +24729,7 @@
         "webhook": "Webhook",
         "gmail": "Gmail",
         "calendar": "Calendar",
+        "item": "Item",
         "instructions": "Instructions",
         "event": "Event",
         "startError": "Error",
@@ -24810,6 +24811,11 @@
           },
           "calendar": {
             "starting_soon": "Meeting starting soon"
+          },
+          "item": {
+            "needs_you": "Needs you",
+            "status_changed": "Status changed",
+            "commented": "Comment"
           },
           "other": "Event"
         },
@@ -31246,7 +31252,10 @@
         "linearIssueMoved": "When a Linear issue moves",
         "webhookCall": "When its webhook is called",
         "gmailNewEmail": "On a new email",
-        "calendarStartingSoon": "Before a meeting starts"
+        "calendarStartingSoon": "Before a meeting starts",
+        "itemNeedsYou": "When an item needs you",
+        "itemStatusChanged": "When an item's status changes",
+        "itemCommented": "When a bot comments on an item"
       },
       "google": {
         "minutesBefore": "{{count}} min before",

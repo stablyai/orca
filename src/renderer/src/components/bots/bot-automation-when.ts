@@ -5,6 +5,7 @@ import {
   type AutomationEventKind,
   type AutomationEventTrigger
 } from '../../../../shared/automation-event-triggers'
+import type { AutomationItemTrigger } from '../../../../shared/automation-item-triggers'
 import { botAutomationWhenParts } from '../../../../shared/bots/bot-automation-when'
 import { placesPhrase, subjectPhrase } from './bot-automation-event-places'
 import type {
@@ -102,6 +103,17 @@ function linearLabel(event: LinearTrigger['event']): string {
   }
 }
 
+function itemLabel(event: AutomationItemTrigger['event']): string {
+  switch (event) {
+    case 'needs_you':
+      return translate('bots.automations.on.itemNeedsYou', 'When an item needs you')
+    case 'status_changed':
+      return translate('bots.automations.on.itemStatusChanged', "When an item's status changes")
+    case 'commented':
+      return translate('bots.automations.on.itemCommented', 'When a bot comments on an item')
+  }
+}
+
 export function eventLabel(trigger: AutomationEventKind): string {
   switch (trigger.source) {
     case 'slack':
@@ -116,6 +128,8 @@ export function eventLabel(trigger: AutomationEventKind): string {
       return translate('bots.automations.on.gmailNewEmail', 'On a new email')
     case 'calendar':
       return translate('bots.automations.on.calendarStartingSoon', 'Before a meeting starts')
+    case 'item':
+      return itemLabel(trigger.event)
   }
 }
 

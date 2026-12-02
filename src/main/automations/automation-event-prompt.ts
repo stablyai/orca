@@ -6,6 +6,7 @@ import { MAX_AUTOMATION_EVENT_TEXT_LENGTH } from '../../shared/automation-event-
 import { fenceQuotedText } from '../../shared/quoted-text-fence'
 import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
 import { botMembersFrom, type BotMember } from '../../shared/bot-types'
+import { formatBotItemNumber } from '../../shared/bots/bot-items'
 
 export const AUTOMATION_EVENT_SOURCE_NAMES: Record<AutomationRunEvent['source'], string> = {
   slack: 'Slack',
@@ -13,7 +14,8 @@ export const AUTOMATION_EVENT_SOURCE_NAMES: Record<AutomationRunEvent['source'],
   linear: 'Linear',
   webhook: 'Webhook',
   gmail: 'Gmail',
-  calendar: 'Google Calendar'
+  calendar: 'Google Calendar',
+  item: 'Orca item'
 }
 
 /** The Google account and Orca's ref for the mail or event, so the run reads it as the owner. */
@@ -25,6 +27,17 @@ function googleLines(event: AutomationRunEvent): string[] {
   const read = event.source === 'gmail' ? 'orca gmail read' : 'orca calendar get'
   return [
     `Google account ${google.account}: \`${read} ${google.ref} --account ${google.account}\` reads it in full.`
+  ]
+}
+
+/** The item's number and bot, so the run can read the whole item and its ask. */
+function itemLines(event: AutomationRunEvent): string[] {
+  const item = event.item
+  if (!item) {
+    return []
+  }
+  return [
+    `Item ${formatBotItemNumber(item.number)} of ${item.bot}: \`orca bot item show ${item.number}\` reads it in full.`
   ]
 }
 
@@ -113,6 +126,7 @@ export function automationRunPrompt(
     ...(event.source === 'slack' ? slackLines(event) : []),
     ...(event.webhook ? webhookLines(event.webhook) : []),
     ...googleLines(event),
+    ...itemLines(event),
     ...(asker ? [ASKER_LINES[asker]] : [])
   ].join('\n')
   // Anyone in the place may start a run, so the text says whose it is.
