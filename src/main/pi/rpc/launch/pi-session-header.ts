@@ -2,6 +2,7 @@ import { open, realpath } from 'node:fs/promises'
 import { normalize } from 'node:path'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
+import type { AgentSessionProviderHandleChain } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 
 const headerSchema = lazyZodSchema(() =>
   z.object({
@@ -42,4 +43,19 @@ export async function samePiDirectory(left: string, right: string): Promise<bool
     realpath(value).catch(() => normalize(value))
   const [a, b] = await Promise.all([canonical(left), canonical(right)])
   return process.platform === 'win32' ? a.toLowerCase() === b.toLowerCase() : a === b
+}
+
+/** Follow resumes and directory forks to the original session; forks preserve entry IDs. */
+export function piConversationFiles(chain: AgentSessionProviderHandleChain): string[] {
+  const files: string[] = []
+  for (const link of chain.toReversed()) {
+    if (link.handle.transport !== 'jsonl-rpc' || link.handle.agent !== 'pi') {
+      break
+    }
+    files.push(link.handle.nativeId)
+    if (link.origin !== 'resumed' && link.origin !== 'forked') {
+      break
+    }
+  }
+  return files
 }

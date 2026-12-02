@@ -15,6 +15,7 @@ export type JournalForkSourceProof = {
   sessionId: string
   throughItemId: string
   capability: 'checkpoint' | 'tip'
+  requireLatest?: boolean
   retained: string
   location: AgentSessionExecutionLocation
   submissionsToken: string | null
@@ -57,11 +58,12 @@ export function validateJournalForkSource(db: Database.Database, proof: JournalF
     return fail()
   }
   const epoch = String(head.epoch)
+  const requireLatest = proof.capability === 'tip' || proof.requireLatest === true
   const read = readJournalDomainForkBoundary(
     new JournalSqlScope(db, proof.sessionId, epoch),
     proof.throughItemId,
     undefined,
-    proof.capability === 'tip'
+    requireLatest
   )
   const boundary = structuredAgentSessionForkBoundary(
     read.snapshot,
@@ -72,8 +74,7 @@ export function validateJournalForkSource(db: Database.Database, proof: JournalF
   if (
     !boundary ||
     boundary.retained !== proof.retained ||
-    (proof.capability === 'tip' &&
-      (!boundary.latest || read.submissionsToken !== proof.submissionsToken))
+    (requireLatest && (!boundary.latest || read.submissionsToken !== proof.submissionsToken))
   ) {
     return fail()
   }

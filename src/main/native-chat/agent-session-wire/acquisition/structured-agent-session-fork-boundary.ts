@@ -1,4 +1,5 @@
 import { agentSessionProviderHandleRoot } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
+import { parseAgentJournalItemKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { agentSessionCurrentContextRows } from '../../../../shared/agent-session/conversation-context/agent-session-context-clear'
 import { savedRewindKeys } from '../../../../shared/agent-session/lifecycle/rewind/agent-session-rewind'
 import { readAgentJournalTurn } from '../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
@@ -17,7 +18,13 @@ export function structuredAgentSessionForkBoundary(
   record: AgentSessionRecord,
   throughItemId: string,
   capability: 'checkpoint' | 'tip' = 'checkpoint'
-): { checkpoint: Checkpoint; latest: boolean; nextItemId: string | null; retained: string } | null {
+): {
+  checkpoint: Checkpoint
+  latest: boolean
+  unanchoredLatest: boolean
+  nextItemId: string | null
+  retained: string
+} | null {
   const { items } = agentSessionCurrentContextRows(snapshot.items, snapshot.submissions)
   const index = items.findIndex((item) => item.itemId === throughItemId)
   const selected = items[index]
@@ -71,9 +78,15 @@ export function structuredAgentSessionForkBoundary(
       ? { beforeMessage: { sessionId: nextIdentity.sessionId, uuid: nextIdentity.uuid } }
       : {})
   }
+  const selectedKey = parseAgentJournalItemKey(checkpoint.selectedItemId)
+  const piAnchored =
+    record.provider !== 'pi' ||
+    Boolean(turn?.providerTurnId) ||
+    (turn === null && selectedKey?.provider === 'legacy' && selectedKey.agent === 'pi')
   return {
     checkpoint,
     latest: !next,
+    unanchoredLatest: !next && !piAnchored,
     nextItemId: next?.itemId ?? null,
     retained: JSON.stringify({
       selected: selected.itemId,

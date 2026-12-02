@@ -1,4 +1,7 @@
-import { describe, expect, it } from 'vitest'
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, describe, expect, it } from 'vitest'
 import { endedProviderTimelineTurn } from './provider-timeline-settlement'
 import { decideTurnEnd } from './provider-timeline-turn-decisions'
 import { ProviderTimelineState } from './provider-timeline-state'
@@ -6,11 +9,33 @@ import { ProviderTimelineRows, providerKey } from './provider-timeline-rows'
 import { createLegacyProviderTimelineIdentityScheme } from './provider-timeline-identity'
 import { structuredAgentSessionForkBoundary } from '../agent-session-wire/acquisition/structured-agent-session-fork-boundary'
 import { nativeCopyCoverage } from '../agent-session-journal/context-epochs/journal-history-origin'
-import type { AgentJournalSnapshot } from '../../../shared/agent-session/journal/agent-session-journal-types'
+import { SqlAgentSessionJournal } from '../agent-session-journal/journal-sql-store'
+import {
+  closeTestAgentSessionRecordStores,
+  openTestAgentSessionDatabase,
+  openTestAgentSessionRecordStore
+} from '../../runtime/agent-session/records/agent-session-record-store-test-harness'
+import {
+  AGENT_JOURNAL_THREAD_SCOPE,
+  type AgentJournalSnapshot
+} from '../../../shared/agent-session/journal/agent-session-journal-types'
 import {
   AGENT_SESSION_RECORD_SCHEMA_VERSION,
+  type AgentSessionExecutionLocation,
   type AgentSessionRecord
 } from '../../../shared/agent-session/lifecycle/agent-session-record'
+import { agentSessionAccountHome } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import { isAgentSessionRefusalError } from '../../../shared/agent-session/failures/agent-session-wire-refusals'
+import { PI_RPC_AGENT } from '../../pi/rpc-agent-definition'
+
+const tempCleanups: (() => Promise<void>)[] = []
+
+afterEach(async () => {
+  for (const cleanup of tempCleanups.splice(0).toReversed()) {
+    await cleanup()
+  }
+  await closeTestAgentSessionRecordStores()
+})
 
 describe('turn anchor, checkpoint latest, and pi-entry copy coverage contracts', () => {
   it('propagates providerTurnId on turn settlement without altering rows when absent', () => {
@@ -174,6 +199,7 @@ describe('turn anchor, checkpoint latest, and pi-entry copy coverage contracts',
       'checkpoint'
     )
     expect(historical?.latest).toBe(false)
+    expect(historical?.unanchoredLatest).toBe(false)
     expect(historical?.checkpoint.latest).toBe(false)
     expect(historical?.checkpoint.turnId).toBe('leaf-turn-1')
 
@@ -184,8 +210,230 @@ describe('turn anchor, checkpoint latest, and pi-entry copy coverage contracts',
       'checkpoint'
     )
     expect(latest?.latest).toBe(true)
+    expect(latest?.unanchoredLatest).toBe(false)
     expect(latest?.checkpoint.latest).toBe(true)
     expect(latest?.checkpoint.turnId).toBe('leaf-turn-2')
+
+    const preUpgradeSnapshot: AgentJournalSnapshot = {
+      ...snapshot,
+      items: [
+        {
+          itemId: turn1ItemId,
+          revision: 1,
+          sequence: 1,
+          observedAt: 100,
+          body: {
+            kind: 'turn',
+            turnId: 'run:g:1',
+            state: 'completed',
+            outcome: 'success'
+          }
+        },
+        snapshot.items[1]!
+      ]
+    }
+    const unanchoredLatest = structuredAgentSessionForkBoundary(
+      preUpgradeSnapshot,
+      record,
+      'pi:sess-1:m1',
+      'checkpoint'
+    )
+    expect(unanchoredLatest?.latest).toBe(true)
+    expect(unanchoredLatest?.unanchoredLatest).toBe(true)
+
+    const importedLegacySnapshot: AgentJournalSnapshot = {
+      ...snapshot,
+      items: [
+        {
+          itemId: 'legacy:pi:%2Ftmp%2Fpi%2Fimported.jsonl:a1',
+          revision: 1,
+          sequence: 1,
+          observedAt: 100,
+          body: {
+            kind: 'message',
+            role: 'assistant',
+            blocks: [{ type: 'text', text: 'imported reply' }]
+          }
+        }
+      ]
+    }
+    const importedLegacyLatest = structuredAgentSessionForkBoundary(
+      importedLegacySnapshot,
+      record,
+      'legacy:pi:%2Ftmp%2Fpi%2Fimported.jsonl:a1',
+      'checkpoint'
+    )
+    expect(importedLegacyLatest?.latest).toBe(true)
+    expect(importedLegacyLatest?.unanchoredLatest).toBe(false)
+  })
+
+  it('rejects unanchored latest fork proofs when a newer turn arrives, while keeping anchored checkpoints valid', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'orca-pi-fork-proof-'))
+    const now = 1_800_000_000_000
+    const store = await openTestAgentSessionRecordStore(dir)
+    const database = await openTestAgentSessionDatabase(dir)
+    const openJournals: SqlAgentSessionJournal[] = []
+    tempCleanups.push(async () => {
+      await Promise.allSettled(openJournals.map((j) => j.close()))
+      await rm(dir, { recursive: true, force: true })
+    })
+
+    const sessionId = 'pi-proof-source'
+    const sessionFile = '/tmp/pi/source.jsonl'
+    const providerHandle = {
+      transport: 'jsonl-rpc' as const,
+      agent: 'pi' as const,
+      nativeId: sessionFile
+    }
+    const location: AgentSessionExecutionLocation = {
+      executionHostId: 'local',
+      wslDistro: null,
+      workspaceId: 'ws-1',
+      workspaceKind: 'git-worktree'
+    }
+    const accountHome = agentSessionAccountHome(PI_RPC_AGENT, '/tmp/pi-home')
+    const reserved = await store.reserveOwner({
+      sessionId,
+      location,
+      provider: 'pi',
+      accountHome,
+      expectedFence: null,
+      spawnToken: 'spawn-pi-1',
+      claimKeyId: 'claim-1',
+      handoffOperationId: null,
+      probe: { outcome: 'reservation-unused' },
+      operation: {
+        callerKey: 'client-1',
+        operationId: `${now}-${'1'.repeat(32)}`,
+        fingerprint: 'fp-pi-1'
+      },
+      now
+    })
+    const fence = reserved.record.lease.runtimeFence
+    await store.commitProcessIdentity({
+      sessionId,
+      fence,
+      process: {
+        hostId: 'local',
+        pid: 4001,
+        processStartTimeMs: now,
+        spawnToken: 'spawn-pi-1'
+      },
+      now
+    })
+    const record = await store.proveOwner({
+      sessionId,
+      fence,
+      link: {
+        linkId: 'pi-1-source',
+        handle: providerHandle,
+        origin: 'created',
+        mintedAtFence: fence,
+        observedAt: now
+      },
+      now
+    })
+
+    const journal = await SqlAgentSessionJournal.open({
+      database,
+      identity: { sessionId, workspaceId: 'ws-1', hostId: 'local', agent: 'pi', providerHandle },
+      now: () => now
+    })
+    openJournals.push(journal)
+
+    const turn1 = await journal.appendItem(
+      { provider: 'legacy', agent: 'pi', sessionId, recordId: 'turn-1' },
+      {
+        kind: 'turn',
+        turnId: 'run:g:1',
+        state: 'completed',
+        outcome: 'success',
+        providerTurnId: 'leaf-1'
+      },
+      { fence, ownerFence: fence, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+    )
+    const msg1 = await journal.appendItem(
+      { provider: 'legacy', agent: 'pi', sessionId, recordId: 'msg-1' },
+      { kind: 'message', role: 'assistant', blocks: [{ type: 'text', text: 'first' }] },
+      { fence, ownerFence: fence, turnScope: { kind: 'turn', turnItemId: turn1.itemId } }
+    )
+    const turn2 = await journal.appendItem(
+      { provider: 'legacy', agent: 'pi', sessionId, recordId: 'turn-2' },
+      { kind: 'turn', turnId: 'run:g:2', state: 'completed', outcome: 'success' },
+      { fence, ownerFence: fence, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+    )
+    const msg2 = await journal.appendItem(
+      { provider: 'legacy', agent: 'pi', sessionId, recordId: 'msg-2' },
+      { kind: 'message', role: 'assistant', blocks: [{ type: 'text', text: 'second' }] },
+      { fence, ownerFence: fence, turnScope: { kind: 'turn', turnItemId: turn2.itemId } }
+    )
+
+    const anchoredRead = await journal.reads.forkBoundary(msg1.itemId, undefined, true)
+    const anchoredBoundary = structuredAgentSessionForkBoundary(
+      anchoredRead.snapshot,
+      record,
+      msg1.itemId,
+      'checkpoint'
+    )
+    const unanchoredRead = await journal.reads.forkBoundary(msg2.itemId, undefined, true)
+    const unanchoredBoundary = structuredAgentSessionForkBoundary(
+      unanchoredRead.snapshot,
+      record,
+      msg2.itemId,
+      'checkpoint'
+    )
+    expect(anchoredBoundary?.unanchoredLatest).toBe(false)
+    expect(unanchoredBoundary?.unanchoredLatest).toBe(true)
+
+    // A newer turn lands after admission and before fork commit.
+    const turn3 = await journal.appendItem(
+      { provider: 'legacy', agent: 'pi', sessionId, recordId: 'turn-3' },
+      {
+        kind: 'turn',
+        turnId: 'run:g:3',
+        state: 'completed',
+        outcome: 'success',
+        providerTurnId: 'leaf-3'
+      },
+      { fence, ownerFence: fence, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+    )
+    await journal.appendItem(
+      { provider: 'legacy', agent: 'pi', sessionId, recordId: 'msg-3' },
+      { kind: 'message', role: 'assistant', blocks: [{ type: 'text', text: 'third' }] },
+      { fence, ownerFence: fence, turnScope: { kind: 'turn', turnItemId: turn3.itemId } }
+    )
+
+    const refusal = await database
+      .prepareForkCopy({
+        source: {
+          sessionId,
+          throughItemId: msg2.itemId,
+          capability: 'checkpoint',
+          requireLatest: true,
+          retained: unanchoredBoundary!.retained,
+          location,
+          submissionsToken: unanchoredRead.submissionsToken
+        }
+      })
+      .catch((caught: unknown) => caught)
+    expect(isAgentSessionRefusalError(refusal)).toBe(true)
+    if (isAgentSessionRefusalError(refusal)) {
+      expect(refusal.refusal.code).toBe('agent_session_operation_invalid')
+      expect(refusal.refusal.message).toMatch(/source context changed/i)
+    }
+
+    const anchoredCopy = await database.prepareForkCopy({
+      source: {
+        sessionId,
+        throughItemId: msg1.itemId,
+        capability: 'checkpoint',
+        retained: anchoredBoundary!.retained,
+        location,
+        submissionsToken: anchoredRead.submissionsToken
+      }
+    })
+    expect(anchoredCopy.input.source.throughItemId).toBe(msg1.itemId)
+    await anchoredCopy.close()
   })
 
   it('recognizes pi-entry native copy coverage for the matching opaque handle', () => {

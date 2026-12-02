@@ -69,6 +69,7 @@ export class PiRpcSessionStartup {
         sessionId: this.input.identity.sessionId,
         sessionFile: state.sessionFile,
         lineage: new Set([...(launch.lineage ?? []), state.sessionFile]),
+        ...(launch.inheritedBoundary ? { inheritedBoundary: launch.inheritedBoundary } : {}),
         claim: continued ? decodePiHistoryClaim(launch.previous?.handle.resumeCursor) : null,
         sink: this.input.events,
         signal,

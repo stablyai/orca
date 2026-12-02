@@ -39,12 +39,29 @@ function isUnsettledPiTranscriptTail(entry: PiSessionTreeEntry): boolean {
   return message.role === 'assistant' && message.stopReason === 'toolUse'
 }
 
+function lastMessageOnBranch(
+  branch: readonly PiSessionTreeEntry[]
+): PiSessionTreeEntry | undefined {
+  for (let index = branch.length - 1; index >= 0; index -= 1) {
+    const entry = branch[index]
+    if (entry?.type === 'message') {
+      return entry
+    }
+  }
+  return undefined
+}
+
 function requireSettledLeaf(
   entry: PiSessionTreeEntry,
+  activeBranch: readonly PiSessionTreeEntry[],
   checkpoint: NonNullable<StructuredAgentSessionConversationCopyInput['checkpoint']>,
   activeLeafId: string
 ): void {
-  if (!checkpoint.settled && entry.id === activeLeafId && isUnsettledPiTranscriptTail(entry)) {
+  if (checkpoint.settled || entry.id !== activeLeafId) {
+    return
+  }
+  const lastMessage = lastMessageOnBranch(activeBranch)
+  if (lastMessage && isUnsettledPiTranscriptTail(lastMessage)) {
     throw new AgentConversationCopyError(
       'Pi is still finishing this response. Wait for it to finish, then try again.'
     )
@@ -67,7 +84,7 @@ export function resolvePiCheckpointLeaf(
   // Live Pi RPC messages also use `legacy:pi:<orcaSessionId>:item:p:...` keys; prefer turnId first.
   if (checkpoint.turnId && parsed.entriesById.has(checkpoint.turnId)) {
     const target = parsed.entriesById.get(checkpoint.turnId)!
-    requireSettledLeaf(target, checkpoint, activeLeafId)
+    requireSettledLeaf(target, activeBranch, checkpoint, activeLeafId)
     return target.id
   }
   const parsedKey = parseAgentJournalItemKey(checkpoint.selectedItemId)
@@ -83,7 +100,7 @@ export function resolvePiCheckpointLeaf(
         endIndex = index
       }
       const target = activeBranch[endIndex]!
-      requireSettledLeaf(target, checkpoint, activeLeafId)
+      requireSettledLeaf(target, activeBranch, checkpoint, activeLeafId)
       return target.id
     }
     if (
@@ -97,7 +114,7 @@ export function resolvePiCheckpointLeaf(
   }
   if (checkpoint.latest) {
     const tail = activeBranch.at(-1)!
-    requireSettledLeaf(tail, checkpoint, activeLeafId)
+    requireSettledLeaf(tail, activeBranch, checkpoint, activeLeafId)
     return activeLeafId
   }
   throw new AgentConversationCopyError(

@@ -519,6 +519,92 @@ describe('copyPiConversation', () => {
     ).rejects.toBeInstanceOf(AgentConversationCopyError)
   })
 
+  it('rejects unsettled toolUse tails even when followed by metadata, while allowing settled assistant replies followed by metadata', async () => {
+    const { sourcePath: unsettledPath } = await makeTempSession([
+      baseHeader(),
+      {
+        type: 'message',
+        id: 'u1',
+        parentId: null,
+        timestamp: '2026-12-01T10:00:01.000Z',
+        message: { role: 'user', content: 'run tool' }
+      },
+      {
+        type: 'message',
+        id: 'a1',
+        parentId: 'u1',
+        timestamp: '2026-12-01T10:00:02.000Z',
+        message: {
+          role: 'assistant',
+          content: [{ type: 'toolCall', id: 'tc1', name: 'bash', arguments: {} }],
+          stopReason: 'toolUse'
+        }
+      },
+      {
+        type: 'session_info',
+        id: 'info1',
+        parentId: 'a1',
+        timestamp: '2026-12-01T10:00:03.000Z',
+        name: 'Working title'
+      }
+    ])
+
+    await expect(
+      copyPiConversation(
+        makeInput(unsettledPath, {
+          checkpoint: {
+            selectedItemId:
+              'legacy:pi:orca-chat-1:item%3Ap%3Aorca-chat-1%3Amessage%253Agen-1%253A1%253A0%253Aassistant',
+            settled: false,
+            latest: true
+          }
+        })
+      )
+    ).rejects.toBeInstanceOf(AgentConversationCopyError)
+
+    const { sourcePath: settledPath } = await makeTempSession([
+      baseHeader(),
+      {
+        type: 'message',
+        id: 'u1',
+        parentId: null,
+        timestamp: '2026-12-01T10:00:01.000Z',
+        message: { role: 'user', content: 'say hi' }
+      },
+      {
+        type: 'message',
+        id: 'a1',
+        parentId: 'u1',
+        timestamp: '2026-12-01T10:00:02.000Z',
+        message: {
+          role: 'assistant',
+          content: [{ type: 'text', text: 'hi' }],
+          stopReason: 'stop'
+        }
+      },
+      {
+        type: 'session_info',
+        id: 'info1',
+        parentId: 'a1',
+        timestamp: '2026-12-01T10:00:03.000Z',
+        name: 'Finished title'
+      }
+    ])
+
+    const copied = await copyPiConversation(
+      makeInput(settledPath, {
+        checkpoint: {
+          selectedItemId:
+            'legacy:pi:orca-chat-1:item%3Ap%3Aorca-chat-1%3Amessage%253Agen-1%253A1%253A0%253Aassistant',
+          settled: false,
+          latest: true
+        }
+      })
+    )
+    const nonHeader = parseJsonl(await readFile(copied.filePath!, 'utf8')).slice(1)
+    expect(nonHeader.map((entry) => entry.id)).toEqual(['u1', 'a1', 'info1'])
+  })
+
   it('rejects missing, empty, or cyclic source transcripts without leaving temp files behind', async () => {
     await expect(
       copyPiConversation(makeInput('/tmp/nonexistent-pi-session-12345.jsonl'))

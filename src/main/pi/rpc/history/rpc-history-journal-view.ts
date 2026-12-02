@@ -6,6 +6,7 @@ import {
 } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { isQueuedAgentJournalSubmission } from '../../../../shared/agent-session/requests/agent-session-queued-submission'
 import type { AgentJournalCursor } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
+import type { AgentSessionForkedFrom } from '../../../../shared/agent-session/lifecycle/records/agent-session-forked-from'
 import { nativeCopyCoverage } from '../../../native-chat/agent-session-journal/context-epochs/journal-history-origin'
 import {
   captureHistoryCatchUpView,
@@ -46,8 +47,10 @@ export type PiHistoryJournalView = {
   sequence: number
   physicalCursor?: AgentJournalCursor
   hasRows: boolean
-  /** Include entries from every file in the conversation lineage. */
+  /** Imported legacy entries already stored in the journal for files in this conversation lineage. */
   accounted: ReadonlySet<string>
+  /** Entries explicitly covered by native_copy historyOrigin on a forked conversation. */
+  copyCovered: ReadonlySet<string>
   /** Newest chat turn or accepted prompt, including prompts whose turn row never landed. */
   ownWorkSequence: number
 }
@@ -55,7 +58,8 @@ export type PiHistoryJournalView = {
 export async function readPiHistoryJournalView(
   journal: StructuredAgentSessionHistoryJournal,
   lineage: ReadonlySet<string>,
-  sessionFile?: string
+  sessionFile?: string,
+  inheritedBoundary?: AgentSessionForkedFrom['childBoundary']
 ): Promise<PiHistoryJournalView & HistoryCatchUpJournalView> {
   return captureHistoryCatchUpView(journal, async () => {
     const [cursor, hasRows, accepted, rawOrigin] = await Promise.all([
@@ -70,18 +74,26 @@ export async function readPiHistoryJournalView(
         .map((send) => agentJournalSubmissionKey(send.clientMessageId))
     )
     const accounted = new Set<string>()
-    if (sessionFile) {
+    const copyCovered = new Set<string>()
+    const coverageFiles = sessionFile ? new Set([...lineage, sessionFile]) : lineage
+    for (const file of coverageFiles) {
       const covered = nativeCopyCoverage(rawOrigin, 'pi', 'pi-entry', {
         kind: 'opaque',
         agent: 'pi',
-        value: sessionFile
+        value: file
       })
       for (const id of covered ?? []) {
-        accounted.add(id)
+        copyCovered.add(id)
       }
     }
     // A prompt accepted before its turn row landed still counts from its acceptance.
     let ownWorkSequence = accepted.latestReceiptSequence
+    const boundaryItemId =
+      copyCovered.size > 0 && inheritedBoundary?.kind === 'item'
+        ? inheritedBoundary.itemId
+        : undefined
+    let passedInheritedBoundary = boundaryItemId === undefined
+    let ownWorkBeforeBoundary = 0
     await journal.reads.visitItems(
       {
         kinds: ['message', 'tool-call', 'diff', 'approval', 'question', 'status', 'turn'],
@@ -96,17 +108,32 @@ export async function readPiHistoryJournalView(
           lineage.has(identity.sessionId)
         ) {
           accounted.add(identity.recordId)
-          return
-        }
-        if (
+        } else if (
           body.kind === 'turn' ||
           (identity?.provider === 'orca' && body.kind === 'message' && !queued.has(itemId))
         ) {
-          ownWorkSequence = Math.max(ownWorkSequence, sequence)
+          if (passedInheritedBoundary) {
+            ownWorkSequence = Math.max(ownWorkSequence, sequence)
+          } else {
+            ownWorkBeforeBoundary = Math.max(ownWorkBeforeBoundary, sequence)
+          }
+        }
+        if (boundaryItemId !== undefined && itemId === boundaryItemId) {
+          passedInheritedBoundary = true
         }
       }
     )
-    return { epoch: cursor.epoch, sequence: cursor.sequence, hasRows, accounted, ownWorkSequence }
+    if (!passedInheritedBoundary) {
+      ownWorkSequence = Math.max(ownWorkSequence, ownWorkBeforeBoundary)
+    }
+    return {
+      epoch: cursor.epoch,
+      sequence: cursor.sequence,
+      hasRows,
+      accounted,
+      copyCovered,
+      ownWorkSequence
+    }
   })
 }
 
@@ -129,6 +156,8 @@ export function samePiHistoryJournalView(
     a.hasRows === b.hasRows &&
     a.ownWorkSequence === b.ownWorkSequence &&
     a.accounted.size === b.accounted.size &&
-    [...a.accounted].every((id) => b.accounted.has(id))
+    [...a.accounted].every((id) => b.accounted.has(id)) &&
+    a.copyCovered.size === b.copyCovered.size &&
+    [...a.copyCovered].every((id) => b.copyCovered.has(id))
   )
 }

@@ -1,12 +1,12 @@
-import { readPiSessionHeader, samePiDirectory } from './pi-session-header'
+import { piConversationFiles, readPiSessionHeader, samePiDirectory } from './pi-session-header'
 export { readPiSessionHeader, samePiDirectory } from './pi-session-header'
 import { isAbsolute } from 'node:path'
 import { agentSessionRefusalError } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import {
   agentSessionProviderHandleChainHead,
-  type AgentSessionProviderHandleChain,
   type AgentSessionProviderHandleLink
 } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
+import type { AgentSessionForkedFrom } from '../../../../shared/agent-session/lifecycle/records/agent-session-forked-from'
 import { agentSessionProviderHandleKey } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 import { requireLegacyAgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { resolveCliCommand } from '../../../../shared/shell/command-resolution/node-cli-command-resolution'
@@ -56,6 +56,8 @@ export type PiRpcResolvedLaunch = PiRpcLaunchOptions & {
   replacement?: 'unsaved' | 'restore-failed'
   /** Conversation files, newest first; empty for a new conversation. */
   lineage?: readonly string[]
+  /** Inherited fork prefix boundary, when this chat was forked inside Orca. */
+  inheritedBoundary?: AgentSessionForkedFrom['childBoundary']
   /** Pi shrinks every image it is sent, including ones queued mid-turn. */
   shrinksImages?: true
 }
@@ -173,11 +175,12 @@ export function piRpcLaunchPart(
       }
       const source = previous.handle.nativeId
       const header = await readPiSessionHeader(source)
+      const sameDirectory = header !== null && (await samePiDirectory(header.cwd, cwd))
       if (
         previous.origin === 'adopted' &&
         (!header ||
           header.id !== sessionIdFromFileName(source) ||
-          !(await samePiDirectory(header.cwd, cwd)))
+          (!record.forkedFrom && !sameDirectory))
       ) {
         throw agentSessionRefusalError('agent_session_identity_required', {
           reason: 'transcriptNotFound'
@@ -185,7 +188,7 @@ export function piRpcLaunchPart(
       }
       if (header === null) {
         replacement = previous.origin === 'created' ? 'unsaved' : 'restore-failed'
-      } else if (await samePiDirectory(header.cwd, cwd)) {
+      } else if (sameDirectory) {
         sessionFile = source
       } else {
         forkFile = source
@@ -239,6 +242,7 @@ export function piRpcLaunchPart(
         ...(sessionFile || forkFile
           ? { lineage: piConversationFiles(record.providerHandleChain) }
           : {}),
+        ...(record.forkedFrom ? { inheritedBoundary: record.forkedFrom.childBoundary } : {}),
         ...(sessionFile ? { sessionFile } : {}),
         ...(forkFile ? { forkFile } : {}),
         ...(replacement ? { replacement } : {}),
@@ -266,21 +270,6 @@ export function piRpcLaunchPart(
       ...withPiVisualsEnv(withSessionMcpToolsEnv(withoutPiCallerEnv(env), botTools), visuals)
     }
   }
-}
-
-/** Follow resumes and directory forks to the original session; forks preserve entry IDs. */
-function piConversationFiles(chain: AgentSessionProviderHandleChain): string[] {
-  const files: string[] = []
-  for (const link of chain.toReversed()) {
-    if (link.handle.transport !== 'jsonl-rpc' || link.handle.agent !== 'pi') {
-      break
-    }
-    files.push(link.handle.nativeId)
-    if (link.origin !== 'resumed' && link.origin !== 'forked') {
-      break
-    }
-  }
-  return files
 }
 
 export function piRpcProviderLink(

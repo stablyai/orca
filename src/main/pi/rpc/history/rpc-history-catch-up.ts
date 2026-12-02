@@ -1,4 +1,5 @@
 import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
+import type { AgentSessionForkedFrom } from '../../../../shared/agent-session/lifecycle/records/agent-session-forked-from'
 import { JsonlRpcResponseError } from '../../../jsonl-rpc/peer-reply'
 import type { StructuredAgentSessionEventSink } from '../../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-event-sink'
 import type { StructuredAgentSessionLogger } from '../../../native-chat/agent-session-wire/host/structured-agent-session-logger'
@@ -48,6 +49,8 @@ export async function catchUpPiSession(input: {
   sessionFile: string
   /** Include directory forks, which preserve entry IDs. */
   lineage: ReadonlySet<string>
+  /** Inherited fork prefix boundary so parent turn rows do not look like child own work. */
+  inheritedBoundary?: AgentSessionForkedFrom['childBoundary']
   claim: PiHistoryClaim | null
   sink: StructuredAgentSessionEventSink | undefined
   signal: AbortSignal
@@ -69,7 +72,8 @@ export async function catchUpPiSession(input: {
     assertCurrent: input.assertCurrent,
     timeoutMs: input.timeoutMs ?? PI_HISTORY_CATCH_UP_TIMEOUT_MS,
     logger: input.logger,
-    readView: (history) => readPiHistoryJournalView(history, input.lineage, input.sessionFile),
+    readView: (history) =>
+      readPiHistoryJournalView(history, input.lineage, input.sessionFile, input.inheritedBoundary),
     prepare: async ({ view: readView, history, signal, deadline, check, warn }) => {
       const view = await readView()
       const read = async (since: string | null) => {
@@ -109,7 +113,9 @@ export async function catchUpPiSession(input: {
         sessionFile: input.sessionFile,
         epoch: history.cursor().epoch,
         reads: history.reads,
-        path: branch.path.filter((entry) => !view.accounted.has(entry.id)),
+        path: branch.path.filter(
+          (entry) => !view.accounted.has(entry.id) && !view.copyCovered.has(entry.id)
+        ),
         rewound: branch.rewound,
         divider: view.hasRows,
         check

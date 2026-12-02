@@ -108,15 +108,16 @@ describe('Pi turn leaf anchor settlement invariants', () => {
 
   it('aborts settlement if new activity arrives while resolveTurnLeaf is in flight', async () => {
     const deferred = Promise.withResolvers<string | null>()
-    const { turns, transitions, turnEnded } = makeHarness(() => deferred.promise)
+    const resolveTurnLeaf = vi.fn(() => deferred.promise)
+    const { turns, transitions, turnEnded } = makeHarness(resolveTurnLeaf)
 
     turns.receive({ type: 'agent_start' })
     turns.receive({ type: 'agent_settled' })
 
     await vi.waitFor(() => {
-      expect(turns.working).toBe(true)
+      expect(resolveTurnLeaf).toHaveBeenCalledTimes(1)
     })
-    // User starts new activity before leaf lookup finishes.
+    // User starts new activity while leaf lookup is still in flight.
     turns.receive({ type: 'agent_start' })
     deferred.resolve('stale-leaf-id')
     await Promise.resolve()

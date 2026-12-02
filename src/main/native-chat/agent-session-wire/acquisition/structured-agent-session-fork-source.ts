@@ -138,7 +138,7 @@ async function resolveForkSource(input: StructuredAgentSessionForkInput) {
       record.sessionId,
       input.throughItemId,
       anchor?.kind === 'item' ? anchor.itemId : undefined,
-      capability === 'tip'
+      capability === 'tip' || record.provider === 'pi'
     )
     const boundary = structuredAgentSessionForkBoundary(
       snapshot,
@@ -212,6 +212,7 @@ async function resolveForkSource(input: StructuredAgentSessionForkInput) {
       )
     }
     const throughItemId = input.throughItemId
+    const requireLatest = capability === 'tip' || selected.unanchoredLatest
     const requireCurrent = async () => {
       const current = host.deps.store.requireWritableRecord(record.sessionId)
       const currentAnchor = current.forkedFrom?.childBoundary
@@ -219,7 +220,7 @@ async function resolveForkSource(input: StructuredAgentSessionForkInput) {
         record.sessionId,
         throughItemId,
         currentAnchor?.kind === 'item' ? currentAnchor.itemId : undefined,
-        capability === 'tip'
+        requireLatest
       )
       const currentSnapshot = currentRead.snapshot
       const context = activeProviderContext(current)
@@ -236,7 +237,7 @@ async function resolveForkSource(input: StructuredAgentSessionForkInput) {
       if (
         !agentSessionExecutionLocationsEqual(current.location, record.location) ||
         currentBoundary?.retained !== selected.retained ||
-        (capability === 'tip' &&
+        (requireLatest &&
           (host.deps.store.admittedSendCount(record.sessionId) !== admissions ||
             currentRead.submissionsToken !== dispatch ||
             !currentBoundary.latest))
@@ -252,6 +253,7 @@ async function resolveForkSource(input: StructuredAgentSessionForkInput) {
         sessionId: record.sessionId,
         throughItemId,
         capability,
+        ...(selected.unanchoredLatest ? { requireLatest: true as const } : {}),
         retained: selected.retained,
         location: record.location,
         submissionsToken: dispatch
