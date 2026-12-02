@@ -100,15 +100,21 @@ export function sessionSearchStatusDetails(
     lines.push(
       t(
         'sessionHistory.status.unreadable',
-        '{{failed}} sessions could not be read and will be retried.',
-        { failed: status.filesFailed }
+        '{{count}} sessions could not be read and will be retried.',
+        {
+          count: status.filesFailed,
+          failed: status.filesFailed,
+          defaultValue_one: '{{count}} session could not be read and will be retried.'
+        }
       )
     )
   }
   if (status.degradedRoots.length > 0) {
     lines.push(
-      t('sessionHistory.status.roots', '{{roots}} session folders could not be checked.', {
-        roots: status.degradedRoots.length
+      t('sessionHistory.status.roots', '{{count}} session folders could not be checked.', {
+        count: status.degradedRoots.length,
+        roots: status.degradedRoots.length,
+        defaultValue_one: '{{count}} session folder could not be checked.'
       })
     )
   }
