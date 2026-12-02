@@ -46,6 +46,15 @@ it('seeks past idle-only mail once and sees earlier mail released at rest', () =
     expect(read().map((row) => row.id)).toEqual([ordinary.id])
     expect(rowsRead).toBe(1001)
 
+    db.db.prepare('UPDATE messages SET pointer_enter_pending = 1 WHERE id = ?').run(ordinary.id)
+    db.db
+      .prepare(
+        "UPDATE messages SET pointer_enter_pending = 0, delivered_at = datetime('now') WHERE id = ?"
+      )
+      .run(ordinary.id)
+    expect(read().map((row) => row.id)).toEqual([ordinary.id])
+    expect(rowsRead).toBe(1002)
+
     expect(allowTerminalMailAfterIdle(db.db, mailbox, 25)).toBe(true)
     expect(read()[0]?.id).toBe(first.id)
   } finally {

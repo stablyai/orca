@@ -11,18 +11,17 @@ type SteeringReads = {
   prefixes: Map<string, Map<string, number>>
 }
 
-const MAX_MAILBOX_PREFIXES = 128
+const MAX_MAILBOX_PREFIXES = 4096
 const MAX_QUERY_PREFIXES = 8
 const readsByDb = new WeakMap<Database.Database, SteeringReads>()
 
 export function installTerminalMailSteering(db: Database.Database): void {
-  const invalidate = (mailbox: unknown) => {
-    if (typeof mailbox === 'string') {
-      readsByDb.get(db)?.prefixes.delete(mailbox)
+  db.function('invalidate_terminal_mail_steering', (mailbox, sequence) => {
+    if (typeof mailbox === 'string' && typeof sequence === 'number') {
+      invalidatePrefix(db, mailbox, sequence)
     }
     return null
-  }
-  db.function('invalidate_terminal_mail_steering', invalidate)
+  })
   db.exec(`
     CREATE TEMP TRIGGER orchestration_terminal_mail_steering_update
     AFTER UPDATE ON main.messages
@@ -30,10 +29,10 @@ export function installTerminalMailSteering(db: Database.Database): void {
       AND (NEW.terminal_idle_mailbox IS NULL OR NEW.terminal_idle_mailbox <> NEW.to_handle)
       AND (OLD.to_handle <> NEW.to_handle OR OLD.read <> 0
         OR OLD.delivery_contract <> NEW.delivery_contract OR OLD.type <> NEW.type
-        OR (OLD.delivered_at IS NOT NULL AND NEW.delivered_at IS NULL)
-        OR (OLD.pointer_enter_pending <> 0 AND NEW.pointer_enter_pending = 0)
+        OR (NEW.delivered_at IS NULL AND NEW.pointer_enter_pending = 0
+          AND (OLD.delivered_at IS NOT NULL OR OLD.pointer_enter_pending <> 0))
         OR OLD.terminal_idle_mailbox = OLD.to_handle)
-    BEGIN SELECT invalidate_terminal_mail_steering(NEW.to_handle); END;
+    BEGIN SELECT invalidate_terminal_mail_steering(NEW.to_handle, NEW.sequence); END;
   `)
 }
 
@@ -45,16 +44,25 @@ export function noteTerminalMailInsert(
   db: Database.Database,
   message: { to_handle: string; sequence: number; terminal_idle_mailbox?: string | null }
 ): void {
-  const state = readsByDb.get(db)
-  const prefixes = state?.prefixes.get(message.to_handle)
   // A rolled-back write can reuse a sequence. Normal appends are always beyond the prefix.
-  if (prefixes && !terminalMailNeedsIdle(message, message.to_handle)) {
-    for (const prefix of prefixes.values()) {
-      if (message.sequence <= prefix) {
-        state?.prefixes.delete(message.to_handle)
-        return
-      }
+  if (!terminalMailNeedsIdle(message, message.to_handle)) {
+    invalidatePrefix(db, message.to_handle, message.sequence)
+  }
+}
+
+function invalidatePrefix(db: Database.Database, mailbox: string, sequence: number): void {
+  const mailboxes = readsByDb.get(db)?.prefixes
+  const prefixes = mailboxes?.get(mailbox)
+  if (!prefixes) {
+    return
+  }
+  for (const [key, prefix] of prefixes) {
+    if (sequence <= prefix) {
+      prefixes.delete(key)
     }
+  }
+  if (prefixes.size === 0) {
+    mailboxes?.delete(mailbox)
   }
 }
 
