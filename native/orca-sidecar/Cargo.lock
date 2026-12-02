@@ -144,6 +144,8 @@ dependencies = [
 name = "orca-sidecar"
 version = "0.1.0"
 dependencies = [
+ "inotify",
+ "libc",
  "notify",
  "regex",
  "serde",

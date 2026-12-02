@@ -10,6 +10,8 @@ import {
 import type { RelayHostReachability } from './relay-host-reachability'
 import { RelayRecoveryEvidence, type RelayRecoveryReporter } from './relay-recovery-evidence'
 import { RelayRecoveryFailureCount } from './relay-recovery-failure-count'
+import { RelayRetryTimer } from './mobile-relay-retry-timer'
+import { RelayGateReprobe } from './mobile-relay-gate-reprobe'
 import type { StableLogicalRpcClient } from '../connection/stable-logical-rpc-client'
 import type { ScheduleTimer } from '../../platform/timer-scheduler'
 import type { ConnectionState, ForegroundNudgeReason } from '../connection/connection-state'
@@ -33,25 +35,36 @@ export class RelayReconnectController {
   private readonly evidence = new RelayRecoveryEvidence()
   private activeRelayConnectedAt: number | null = null
   private nextAttemptAt = 0
-  private timer: ReturnType<typeof setTimeout> | null = null
-  // Due time of a gate reprobe tick (the only timer that runs under a gate); 0 when none is armed.
-  private timerDueAt = 0
+  // A director Retry-After deadline; a new holder's redial never runs ahead of it.
+  private retryAfterUntil = 0
   private activeSession: RetainableRelaySession | null = null
   private recoveryGate: RecoveryGate | null = null
-  private gateReprobePending = false
-  private gateReprobeStreak = 0
+  private readonly reprobe: RelayGateReprobe
+  private readonly retryTimer: RelayRetryTimer
   private readonly credentials: RelayCredentialEligibility
   private readonly delays: RelayRetryDelays
 
   constructor(
     private readonly dependencies: RelayReconnectDependencies,
-    private readonly onRetry: (forceReplacement?: boolean) => void
+    private readonly onRetry: (forceReplacement?: boolean) => void,
+    onRetryPaused: () => void = () => {}
   ) {
     this.delays = new RelayRetryDelays(dependencies.randomBytes)
+    this.retryTimer = new RelayRetryTimer(dependencies, onRetryPaused)
+    this.reprobe = new RelayGateReprobe(
+      this.retryTimer,
+      this.delays,
+      () => this.recoveryGate !== null,
+      () => this.onRetry(),
+      () => this.nextAttemptAt
+    )
     this.credentials = new RelayCredentialEligibility(dependencies.now)
   }
 
   getFailureCount = (): number => this.failureCount.current()
+
+  // Gate reprobes already escalate to 15 min, so only the fast cooldown retry pauses; acquire sends handleDemand.
+  setHeld = (held: boolean): void => this.retryTimer.setHeld(held, this.recoveryGate !== null)
 
   reportRecoveryTo(logical: RelayRecoveryReporter): void {
     this.failureCount.reportTo(logical.setRecoveryAttempt)
@@ -63,14 +76,13 @@ export class RelayReconnectController {
     this.evidence.assert(reachability)
 
   handleForeground(logical: StableLogicalRpcClient, wasForeground: boolean): void {
+    this.retryTimer.forgetPause()
     if (!wasForeground) {
       // Availability also returns after iOS inactive interruptions; only app-resume proves background.
       this.activeSession?.notifyForeground('focus')
       // Resume resets gated cadence even without clearing the credential gate; reopening must not wait a whole escalated tick.
-      this.gateReprobeStreak = 0
-      if (this.recoveryGate !== 'fresh-credential') {
-        this.reset()
-      }
+      this.reprobe.resetCadence()
+      this.reset(true)
     } else if (this.recoveryGate === 'external-signal') {
       this.liftGate()
     }
@@ -80,13 +92,13 @@ export class RelayReconnectController {
 
   // A network callback may describe a healthy unchanged path; the session watchdog owns probing it.
   handleActiveNudge(logical: StableLogicalRpcClient, reason: ForegroundNudgeReason): void {
+    this.retryTimer.forgetPause()
     if (this.recoveryGate === 'external-signal') {
       this.liftGate()
     }
-    // Manual app-resume retries bypass transport cooldown, but never a fresh-credential gate.
-    const disconnectedOnResume = reason === 'app-resume' && logical.getState() === 'disconnected'
-    if (disconnectedOnResume && this.recoveryGate !== 'fresh-credential') {
-      this.reset()
+    // Resume restarts the backoff (never past a fresh-credential gate or Retry-After); a real network move does so via handleDemand.
+    if (reason === 'app-resume' && this.needsRecovery(logical.getState())) {
+      this.reset(true)
     }
     if (
       this.recoveryGate !== 'fresh-credential' &&
@@ -102,7 +114,17 @@ export class RelayReconnectController {
     if (!this.needsRecovery(state)) {
       return null
     }
-    const failure = this.registerActiveFailure(logical)
+    let failure: Error | null = null
+    if (logical.getActivePath() === 'relay') {
+      failure = this.activeSession?.getFailure() ?? null
+      this.activeSession = null
+      if (failure) {
+        // Why: active relay closes need the same cooldown as failed replacement dials.
+        this.registerFailure(failure)
+      } else {
+        this.activeRelayConnectedAt = null
+      }
+    }
     this.onRetry()
     return failure
   }
@@ -125,6 +147,7 @@ export class RelayReconnectController {
     this.activeSession = session
     this.activeRelayConnectedAt = this.dependencies.now()
     this.nextAttemptAt = 0
+    this.retryTimer.forgetPause()
     this.liftGate()
   }
 
@@ -135,14 +158,14 @@ export class RelayReconnectController {
     this.activeRelayConnectedAt = null
     // Direct authentication uses the same device registry, so it also clears revocation/reachability evidence.
     this.evidence.clear()
+    this.retryTimer.forgetPause()
     if (needsCredentialRefresh) {
       // Keep rejected credentials gated until durable rotation over direct; no relay reprobe is needed while direct lives.
       this.failureCount.reset()
       this.nextAttemptAt = 0
       this.recoveryGate = 'fresh-credential'
-      this.gateReprobePending = false
-      this.gateReprobeStreak = 0
-      this.clearTimer()
+      this.reprobe.reset()
+      this.retryTimer.clear()
     } else {
       this.reset()
     }
@@ -186,10 +209,10 @@ export class RelayReconnectController {
       return
     }
     // Missing/expired alone must not force rotation; retry durable reads through plain escalating cooldown.
-    const delay = this.delays.gateReprobeDelayMs(this.gateReprobeStreak)
+    const delay = this.reprobe.delayMs()
     this.nextAttemptAt = this.dependencies.now() + delay
-    this.clearTimer()
-    this.scheduleReprobeTick(delay, false)
+    this.retryTimer.clear()
+    this.reprobe.scheduleTick(delay, false)
   }
 
   // A durable bundle whose current version is not rejected reopens the gate.
@@ -201,32 +224,19 @@ export class RelayReconnectController {
 
   recordRejectedCredential = (version: number): void => this.credentials.recordRejected(version)
 
-  registerActiveFailure(logical: StableLogicalRpcClient): Error | null {
-    if (logical.getActivePath() !== 'relay') {
-      return null
-    }
-    const failure = this.activeSession?.getFailure()
-    this.activeSession = null
-    if (failure) {
-      // Why: active relay closes need the same cooldown as failed replacement dials.
-      this.registerFailure(failure)
-    } else {
-      this.activeRelayConnectedAt = null
-    }
-    return failure ?? null
-  }
-
   // Null lets recovery dial now; otherwise the pending timer retries at remainingMs (diagnostics).
-  deferral(): { reason: RecoveryGate | 'cooldown'; remainingMs: number } | null {
+  deferral(): { reason: RecoveryGate | 'cooldown' | 'unheld'; remainingMs: number } | null {
     if (this.recoveryGate) {
-      if (this.gateReprobePending) {
-        // Why: the slow reprobe tick gets exactly one attempt through the gate.
-        this.gateReprobePending = false
+      // Why: the slow reprobe tick gets exactly one attempt through the gate.
+      if (this.reprobe.takePass()) {
         return null
       }
-      this.scheduleGateReprobe()
-      const remainingMs = Math.max(0, this.timerDueAt - this.dependencies.now())
-      return { reason: this.recoveryGate, remainingMs }
+      this.reprobe.schedule()
+      return { reason: this.recoveryGate, remainingMs: this.retryTimer.remainingTickMs() }
+    }
+    if (this.retryTimer.isPaused()) {
+      // Direct-path state changes must not dial Relay for a host no screen holds.
+      return { reason: 'unheld', remainingMs: 0 }
     }
     if (this.dependencies.now() < this.nextAttemptAt) {
       this.scheduleRetry()
@@ -240,6 +250,9 @@ export class RelayReconnectController {
     if (!this.activeSession) {
       this.evidence.record(dial.evidence ?? error)
     }
+    const now = this.dependencies.now()
+    // Booked before any gate return, so a later reset or demand never dials ahead of it.
+    this.retryAfterUntil = Math.max(this.retryAfterUntil, now + relayDirectorRetryAfterMs(error))
     const hostOffline = isRelayHostOffline(error)
     const credentialRejected = isExplicitCredentialRejection(error)
     // A 4404 means the cell accepted the credential, so it leaves the credential gate for the offline retry.
@@ -248,19 +261,21 @@ export class RelayReconnectController {
       (this.recoveryGate === 'external-signal' && !credentialRejected)
     ) {
       // A director Retry-After still floors the next gated reprobe; then keep slow reprobes running only while active.
-      const retryAfterMs = relayDirectorRetryAfterMs(error)
-      this.nextAttemptAt = Math.max(this.nextAttemptAt, this.dependencies.now() + retryAfterMs)
+      this.nextAttemptAt = Math.max(this.nextAttemptAt, this.retryAfterUntil)
       this.holdGate(scheduleRetry)
       return
     }
-    const now = this.dependencies.now()
     const failureCount = this.failureCount.recordAfterConnection(this.activeRelayConnectedAt, now)
     // Why: only a stable authenticated Relay resets the failure streak.
     this.activeRelayConnectedAt = null
     // Director Retry-After paces overload; HTTP failures carry no relay close code.
-    const delay = hostOffline
-      ? this.delays.hostOfflineDelayMs(this.failureCount.claimAttachTimeoutRedial(error))
-      : this.delays.transportDelayMs(failureCount, relayDirectorRetryAfterMs(error))
+    const redial = hostOffline && this.failureCount.claimAttachTimeoutRedial(error)
+    const delay = this.delays.failureDelayMs(
+      hostOffline,
+      failureCount,
+      redial,
+      this.retryAfterUntil - now
+    )
     this.nextAttemptAt = now + delay
     if (error instanceof MobileE2EEAuthenticationError) {
       // E2EE rejection can be transient during credential commit; gate slow reprobes instead of waiting forever for a nudge.
@@ -278,88 +293,70 @@ export class RelayReconnectController {
     }
     this.recoveryGate = null
     if (!scheduleRetry) {
-      this.clearTimer()
+      this.retryTimer.clear()
       return
     }
     this.scheduleRetry(delay)
   }
 
-  retryDelayMs(minimumMs: number): number | null {
-    if (this.recoveryGate) {
-      return null
+  retryDelayMs = (minimumMs: number): number | null =>
+    this.recoveryGate ? null : Math.max(minimumMs, this.nextAttemptAt - this.dependencies.now())
+
+  // A user action that needs this host (a screen opening it) dials now with a fresh backoff.
+  handleDemand(logical: StableLogicalRpcClient): boolean {
+    const down = this.needsRecovery(logical.getState())
+    if (down) {
+      this.restartBackoff()
     }
-    return Math.max(minimumMs, this.nextAttemptAt - this.dependencies.now())
+    return down
   }
 
-  reset(): void {
+  // Restart the backoff now; a dial already in flight books the short first wait when it fails.
+  restartBackoff(): void {
+    this.reset(true)
+    this.retryTimer.forgetPause()
+    this.onRetry()
+  }
+
+  // keepCredentialGate: nudges and demand never reset past a fresh-credential gate.
+  reset(keepCredentialGate = false): void {
+    if (keepCredentialGate && this.recoveryGate === 'fresh-credential') {
+      // The gate stays, but a 4404 that lifts it later must not inherit the escalated offline streak.
+      this.failureCount.reset()
+      return
+    }
     this.failureCount.reset()
     this.activeRelayConnectedAt = null
-    this.nextAttemptAt = 0
+    this.nextAttemptAt = this.retryAfterUntil
     this.liftGate()
   }
 
   clear(): void {
-    this.clearTimer()
-    this.gateReprobePending = false
+    this.retryTimer.clear()
+    this.retryTimer.forgetPause()
+    this.reprobe.dropPass()
     this.activeSession = null
     this.activeRelayConnectedAt = null
   }
 
-  private clearTimer(): void {
-    this.timerDueAt = 0
-    if (this.timer) {
-      this.dependencies.clearTimer(this.timer)
-      this.timer = null
-    }
-  }
-
   private scheduleRetry(delayMs?: number): void {
-    if (this.timer) {
-      return
-    }
     const delay = delayMs ?? Math.max(0, this.nextAttemptAt - this.dependencies.now())
-    this.timer = this.dependencies.setTimer(() => {
-      this.timer = null
-      this.onRetry()
-    }, delay)
-  }
-
-  private scheduleGateReprobe(): void {
-    this.scheduleReprobeTick(this.delays.gateReprobeDelayMs(this.gateReprobeStreak), true)
-  }
-
-  private scheduleReprobeTick(delay: number, mintToken: boolean): void {
-    if (this.timer) {
-      return
-    }
-    // A director Retry-After (booked in nextAttemptAt) is a floor for reprobes too.
-    this.timerDueAt = Math.max(this.dependencies.now() + delay, this.nextAttemptAt)
-    this.timer = this.dependencies.setTimer(() => {
-      this.timer = null
-      // Advance cadence once per fired tick, not on repeated arm attempts.
-      this.gateReprobeStreak = Math.min(this.gateReprobeStreak + 1, 8)
-      // Mint only while this gate holds so a later gate cannot spend a stale bypass token.
-      if (mintToken && this.recoveryGate) {
-        this.gateReprobePending = true
-      }
-      this.onRetry()
-    }, this.timerDueAt - this.dependencies.now())
+    this.retryTimer.scheduleRetry(delay, () => this.onRetry())
   }
 
   // Keep only slow reprobes under a gate, and no timers while backgrounded/stopped.
   private holdGate(scheduleRetry: boolean, gate = this.recoveryGate): void {
     this.recoveryGate = gate
-    this.clearTimer()
+    this.retryTimer.clear()
     if (scheduleRetry) {
-      this.scheduleGateReprobe()
+      this.reprobe.schedule()
     }
   }
 
   // Clear timer/token/cadence with the gate so stale reprobes cannot swallow the next fast retry.
   private liftGate(): void {
     this.recoveryGate = null
-    this.gateReprobePending = false
-    this.gateReprobeStreak = 0
-    this.clearTimer()
+    this.reprobe.reset()
+    this.retryTimer.clear()
   }
 }

@@ -80,6 +80,15 @@ export function structuredAgentSessionStatusBlock(
           }
         }
       : {}),
+    ...(body.harnessSwitch
+      ? {
+          harnessSwitch: {
+            fromAgent: body.harnessSwitch.fromAgent,
+            toAgent: body.harnessSwitch.toAgent,
+            ...(body.harnessSwitch.toModel ? { toModel: body.harnessSwitch.toModel } : {})
+          }
+        }
+      : {}),
     ...(failure?.kind === 'usageLimitReached' && turnScope?.kind === 'turn'
       ? { usageLimitTurnItemId: turnScope.turnItemId }
       : {}),

@@ -22,6 +22,9 @@ import {
 } from '../threads/activity-thread-presentation'
 import type { AgentPaneThread } from '../threads/activity-thread-types'
 import { ActivityInboxRow, RowTimeLeft } from './ActivityInboxRow'
+import { ActivityInboxBotItemPopover } from './ActivityInboxBotItemPopover'
+import { useActivityInboxRowControls } from './ActivityInboxRowControls'
+import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 
 export type ActivityInboxEntry =
   | {
@@ -30,6 +33,8 @@ export type ActivityInboxEntry =
       at: number
       thread: AgentPaneThread
       ask: boolean
+      /** Read rows stay listed, dimmed, until cleared. */
+      read: boolean
       /** Blocked on you: it stays until answered, opened or not. */
       todo?: true
       /** The bot whose workspace the agent runs in: its row is the bot's. */
@@ -42,6 +47,7 @@ export type ActivityInboxEntry =
       at: number
       bot: Bot
       item: BotItem
+      read: boolean
       /** Its host is too old to say what is new to you: it stays until it is answered. */
       todo?: true
       gone?: true
@@ -73,6 +79,9 @@ type RowProps<Kind extends ActivityInboxEntry['kind']> = {
 type EntryRowProps = {
   entry: ActivityInboxEntry
   selected: boolean
+  popoverOpen?: boolean
+  onPopoverOpenChange?: (key: string, open: boolean) => void
+  onClosePopover?: () => void
   onOpened: (entry: ActivityInboxEntry) => void
   onOpenThread: (thread: AgentPaneThread) => void
 }
@@ -82,6 +91,9 @@ function sameEntry(a: ActivityInboxEntry, b: ActivityInboxEntry): boolean {
     return true
   }
   if (a.kind !== b.kind || a.key !== b.key || a.at !== b.at || a.gone !== b.gone) {
+    return false
+  }
+  if (a.kind !== 'access' && b.kind !== 'access' && a.read !== b.read) {
     return false
   }
   switch (a.kind) {
@@ -103,6 +115,9 @@ function sameEntry(a: ActivityInboxEntry, b: ActivityInboxEntry): boolean {
 function sameEntryRowProps(prev: EntryRowProps, next: EntryRowProps): boolean {
   return (
     prev.selected === next.selected &&
+    prev.popoverOpen === next.popoverOpen &&
+    prev.onPopoverOpenChange === next.onPopoverOpenChange &&
+    prev.onClosePopover === next.onClosePopover &&
     prev.onOpened === next.onOpened &&
     prev.onOpenThread === next.onOpenThread &&
     sameEntry(prev.entry, next.entry)
@@ -112,6 +127,9 @@ function sameEntryRowProps(prev: EntryRowProps, next: EntryRowProps): boolean {
 export const ActivityInboxEntryRow = React.memo(function ActivityInboxEntryRow({
   entry,
   selected,
+  popoverOpen = false,
+  onPopoverOpenChange,
+  onClosePopover,
   onOpened,
   onOpenThread
 }: EntryRowProps): React.JSX.Element {
@@ -126,7 +144,16 @@ export const ActivityInboxEntryRow = React.memo(function ActivityInboxEntryRow({
         />
       )
     case 'item':
-      return <ItemEntryRow entry={entry} selected={selected} onOpened={onOpened} />
+      return (
+        <ItemEntryRow
+          entry={entry}
+          selected={selected}
+          popoverOpen={popoverOpen}
+          onPopoverOpenChange={onPopoverOpenChange}
+          onClosePopover={onClosePopover}
+          onOpened={onOpened}
+        />
+      )
     case 'access':
       return <AccessEntryRow entry={entry} selected={selected} onOpened={onOpened} />
   }
@@ -149,8 +176,11 @@ function AgentEntryRow({
   const t = useTranslate()
   const { taskTitle, statusLine, workspaceLabel } = activityThreadRowCopy(thread, t)
   const where = bot ? taskTitle : workspaceLabel
+  const controls = useActivityInboxRowControls(entry)
   return (
     <ActivityInboxRow
+      rowKey={entry.key}
+      {...controls}
       avatar={bot ? botAvatar(bot) : <AgentTypeIcon agentType={thread.agentType} size={14} />}
       title={bot ? bot.name : taskTitle}
       timestamp={thread.latestTimestamp}
@@ -182,28 +212,69 @@ function AgentEntryRow({
   )
 }
 
-function ItemEntryRow({ entry, selected, onOpened }: RowProps<'item'>): React.JSX.Element {
+function ItemEntryRow({
+  entry,
+  selected,
+  popoverOpen,
+  onPopoverOpenChange,
+  onClosePopover,
+  onOpened
+}: RowProps<'item'> & {
+  popoverOpen: boolean
+  onPopoverOpenChange?: (key: string, open: boolean) => void
+  onClosePopover?: () => void
+}): React.JSX.Element {
   const { bot, item } = entry
   const t = useTranslate()
   const ask = item.question?.gist ?? item.waitingAsk
+  const canOpenInBot = !(entry.gone && !botItemLastRead(bot, item.uid))
+  const controls = useActivityInboxRowControls(entry)
+  const openFullInBot = (): void => {
+    onClosePopover?.()
+    if (!canOpenInBot) {
+      return
+    }
+    openBotHomePanelFromSidebar(bot, () => openBotItem(bot, item.uid))
+  }
   return (
-    <ActivityInboxRow
-      avatar={botAvatar(bot)}
-      title={bot.name}
-      timestamp={item.lastActivityAt}
-      line={item.title}
-      contextIcon={<CircleHelp className="size-3" aria-hidden />}
-      context={`${formatBotItemNumber(item.number)} · ${ask ? plainLine(ask) : t('activityInbox.itemNeedsYou', 'Needs you')}`}
-      badge={entry.todo && !entry.gone ? t('activityInbox.toDo', 'To do') : undefined}
-      selected={selected}
-      onOpen={() => {
-        onOpened(entry)
-        // Answered since it was listed (it shows as you saw it), or removed: open it only while its bot still has it.
-        if (entry.gone && !botItemLastRead(bot, item.uid)) {
-          return
-        }
-        openBotHomePanelFromSidebar(bot, () => openBotItem(bot, item.uid))
-      }}
+    <ActivityInboxBotItemPopover
+      bot={bot}
+      item={item}
+      open={popoverOpen}
+      canOpenInBot={canOpenInBot}
+      onOpenChange={(nextOpen) => onPopoverOpenChange?.(entry.key, nextOpen)}
+      onOpenInBot={openFullInBot}
+      renderAnchor={(controlsId, anchorRef) => (
+        <ActivityInboxRow
+          ref={anchorRef}
+          rowKey={entry.key}
+          {...controls}
+          avatar={botAvatar(bot)}
+          title={bot.name}
+          timestamp={item.lastActivityAt}
+          line={item.title}
+          contextIcon={<CircleHelp className="size-3" aria-hidden />}
+          context={`${formatBotItemNumber(item.number)} · ${ask ? plainLine(ask) : t('activityInbox.itemNeedsYou', 'Needs you')}`}
+          badge={entry.todo && !entry.gone ? t('activityInbox.toDo', 'To do') : undefined}
+          selected={selected}
+          popupExpanded={popoverOpen}
+          popupControlsId={controlsId}
+          onOpen={(event) => {
+            onOpened(entry)
+            // Answered since it was listed (it shows as you saw it), or removed: open it only while its bot still has it.
+            if (!canOpenInBot) {
+              onClosePopover?.()
+              return
+            }
+            const jumpToBot = getShortcutPlatform() === 'darwin' ? event.metaKey : event.ctrlKey
+            if (jumpToBot) {
+              openFullInBot()
+              return
+            }
+            onPopoverOpenChange?.(entry.key, !popoverOpen)
+          }}
+        />
+      )}
     />
   )
 }
@@ -216,6 +287,7 @@ function AccessEntryRow({ entry, selected, onOpened }: RowProps<'access'>): Reac
   const source = request.source === 'slack' ? 'Slack' : 'Linear'
   return (
     <ActivityInboxRow
+      rowKey={entry.key}
       avatar={bot ? botAvatar(bot) : <UserPlus className="size-3.5 text-muted-foreground" />}
       title={bot?.name ?? requester}
       timestamp={request.createdAt}

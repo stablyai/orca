@@ -22,7 +22,8 @@ import { chatPaneKey } from '../../../../../../shared/agent-session/view/structu
 import {
   EMPTY_STRING_SET,
   changedRemoteRowKeys,
-  collectOwnKeys
+  collectOwnKeys,
+  resolveRepeatedTabOwners
 } from './agent-status-projection-key-diff'
 
 const SEAM_AGENT_PRESENTATION_FIELDS = [
@@ -67,10 +68,12 @@ export function stageProjectionTopology(
       diff?.kind === 'addressed'
         ? diff.workspaceIds
         : collectOwnKeys(previous?.tabsByWorktree, state.tabsByWorktree)
+    let skippedUnchanged = false
     for (const owner of owners) {
       const prevOwnerTabs = previous?.tabsByWorktree[owner]
       const nextOwnerTabs = state.tabsByWorktree[owner]
       if (prevOwnerTabs === nextOwnerTabs) {
+        skippedUnchanged = true
         continue
       }
       if (prevOwnerTabs) {
@@ -95,6 +98,9 @@ export function stageProjectionTopology(
           bindingTabs.add(tab.id)
         }
       }
+    }
+    if (skippedUnchanged && diff?.kind !== 'addressed' && nextTabs.size > 0) {
+      resolveRepeatedTabOwners(state.tabsByWorktree, nextTabs, nextTabOwners)
     }
   }
   const represented = new AgentStatusStoreDraftTable(data.represented)

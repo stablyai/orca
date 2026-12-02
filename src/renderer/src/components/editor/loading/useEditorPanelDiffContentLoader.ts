@@ -191,18 +191,20 @@ export function useEditorPanelDiffContentLoader({
               if (prev[file.id] && isWslDistroNotRunningRefusal(err)) {
                 return prev
               }
+              const message = translate(
+                'auto.components.editor.EditorPanel.diffLoadError',
+                'Error loading diff: {{error}}',
+                {
+                  error: String(err)
+                }
+              )
               return {
                 ...prev,
                 [file.id]: {
                   kind: 'text',
                   originalContent: '',
-                  modifiedContent: translate(
-                    'auto.components.editor.EditorPanel.diffLoadError',
-                    'Error loading diff: {{error}}',
-                    {
-                      error: String(err)
-                    }
-                  ),
+                  modifiedContent: message,
+                  loadError: message,
                   originalIsBinary: false,
                   modifiedIsBinary: false
                 }

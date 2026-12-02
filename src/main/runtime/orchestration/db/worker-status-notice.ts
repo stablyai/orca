@@ -2,8 +2,8 @@ import type Database from '../../../sqlite/sync-database'
 
 const NOTICE_FUNCTION = 'orca_worker_status_changed'
 
-/** What a write did to a Dispatch's rows: a new Dispatch, a change to one, or a removal. */
-export type DispatchRowChange = 'inserted' | 'written' | 'deleted'
+/** What a write did to a Dispatch's rows: a new Dispatch, a change to one, a progress-only note, or a removal. */
+export type DispatchRowChange = 'inserted' | 'written' | 'progress' | 'deleted'
 
 /**
  * Calls `notice` with the Dispatch's id on every write to it, its worker, its terminal resource or its

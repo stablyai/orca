@@ -1,3 +1,4 @@
+import type { PosixIdlePtyGuard } from '../../pty/process-retirement/idle-pty-teardown-refusal'
 import type { PtyForegroundGroupReader } from '../../../shared/terminal/pty/ingress/pty-startup-ingress-contract'
 import type { TerminalForegroundSample } from '../../../shared/terminal/pty/lifecycle/terminal-foreground-observation'
 import type { PtyChildProcessVerdict } from '../../../shared/terminal/pty/lifecycle/terminal-process-inspection'
@@ -23,7 +24,9 @@ export type SubprocessHandle = {
   inspectChildProcesses?(
     fresh?: boolean,
     ignoreDetached?: boolean,
-    jobMembershipOnly?: boolean
+    jobMembershipOnly?: boolean,
+    afterMs?: number,
+    signal?: AbortSignal
   ): ChildProcessVerdictRead
   /** cachedOnly must neither query the process nor schedule inspection. */
   getForegroundProcess(options?: { rawFallback?: boolean; cachedOnly?: boolean }): string | null
@@ -60,12 +63,16 @@ export type SubprocessHandle = {
   clear?(): void
   kill(): void
   /** Settles once signals are sent; a rejection means the kernel refused them. */
-  forceKill(): void | Promise<void>
+  forceKill(idleGuard?: PosixIdlePtyGuard): void | Promise<void>
   /** Cover detached descendants via the PTY job; unavailable requires fallback and never proves death. */
   terminateOwnedTree(): JobTerminationOutcome
   signal(sig: string): void
   onData(cb: (data: string) => void): void
   onExit(cb: (code: number, cause?: TerminalExitCause) => void): void
+  /** Unix PTY master FD for live SCM_RIGHTS daemon handover; absent on Windows. */
+  getMasterFd?(): number | null
+  /** Releases Node's PTY master FD after live handover without signaling the child process. */
+  releaseMasterFdAfterHandover?(): void
   /** Release the native PTY handle idempotently, including after child exit. */
   dispose(): void
 }
