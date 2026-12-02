@@ -19,6 +19,28 @@ function manual(name: string, support: RemoteServerUpdateSupport | null): Remote
   }
 }
 
+function offline(name: string, error: string): RemoteServerUpdateEntry {
+  return {
+    ...manual(name, null),
+    phase: 'offline',
+    currentVersion: null,
+    targetVersion: null,
+    error
+  }
+}
+
+const offlineEntries = [
+  offline(
+    'studio-mac',
+    'Could not connect to the remote Orca runtime at ws://100.101.12.7:6768: the host did not answer, so anything running on it is unverifiable. The server may be offline on your tailnet, or its Tailscale Funnel reverted to tailnet-only. Confirm it’s reachable; re-pair only when adding a new device, since already-paired devices reconnect with their saved token.'
+  ),
+  offline(
+    'office-linux',
+    'Could not connect to the remote Orca runtime at ws://192.168.1.40:6768: the host did not answer, so anything running on it is unverifiable. If the server is on another network, connect both devices to Tailscale and pair using its Tailscale address (100.x or a *.ts.net name). See https://tailscale.com/download.'
+  ),
+  offline('build-box', 'Could not connect to the remote Orca runtime.')
+]
+
 const entries = [
   manual('linux-orcad', {
     installMode: 'unsupported-headless-serve',
@@ -49,7 +71,31 @@ export const manualUpdateReasons = defineFixture({
     remoteServerUpdateDialogOpen: true,
     remoteServerUpdates: new Map(entries.map((entry) => [entry.environmentId, entry])),
     // Opening the dialog refreshes against real servers; keep the fixture's entries.
-    refreshRemoteServerUpdates: async () => {}
+    refreshRemoteServerUpdates: async () => undefined
   },
   render: () => <RemoteServerUpdateDialog />
+})
+
+const offlineStore = {
+  remoteServerUpdateDialogOpen: true,
+  remoteServerUpdates: new Map(
+    [...offlineEntries, manual('mac-serve', null)].map((entry) => [entry.environmentId, entry])
+  ),
+  refreshRemoteServerUpdates: async () => undefined
+}
+
+export const offlineServers = defineFixture({
+  width: 640,
+  store: offlineStore,
+  render: () => <RemoteServerUpdateDialog />
+})
+
+export const offlineServerDetailsOpen = defineFixture({
+  width: 640,
+  store: offlineStore,
+  render: () => <RemoteServerUpdateDialog />,
+  // The dialog portals out of the fixture frame.
+  interact: () => {
+    document.querySelector<HTMLButtonElement>('[aria-expanded="false"]')?.click()
+  }
 })

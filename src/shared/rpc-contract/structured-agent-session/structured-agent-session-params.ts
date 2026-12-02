@@ -1,6 +1,6 @@
 import * as z from 'zod'
 import { BotLinkOpenTargetSchema } from '../../bots/bot-link-open-target'
-import { CompactInstructions } from './structured-agent-session-message-params'
+import { AgentSessionOptions, CompactInstructions } from './structured-agent-session-message-params'
 import { TerminalClose } from '../terminal/terminal-unary-params'
 import { Identifier, JournalCursor, SessionId } from './structured-agent-session-identifiers'
 import {
@@ -94,6 +94,19 @@ export const SwitchToTerminalParams = lazyZodSchema(() =>
 
 export const ItemParams = lazyZodSchema(() =>
   OptionsParams.extend({ itemId: z.string().min(1) }).strict()
+)
+
+/** One listed background command's exact invocation; the host returns its command or null. */
+export const BackgroundCommandParams = lazyZodSchema(() =>
+  OptionsParams.extend({
+    childWorkId: z.string().min(1).max(256),
+    invocation: z
+      .object({
+        invocationId: z.string().min(1).max(1024),
+        generation: z.number().int().min(1).max(Number.MAX_SAFE_INTEGER)
+      })
+      .strict()
+  }).strict()
 )
 
 export const ToolCallerParams = lazyZodSchema(() =>
@@ -223,6 +236,17 @@ export const RewindParams = lazyZodSchema(() =>
       envelope: MutationEnvelope,
       itemId: Identifier('Invalid item id', 4096),
       expectedEpoch: Identifier('Invalid journal epoch')
+    })
+    .strict()
+)
+
+export const SwitchProviderParams = lazyZodSchema(() =>
+  z
+    .object({
+      envelope: MutationEnvelope,
+      agent: StructuredAgent,
+      options: AgentSessionOptions.optional(),
+      permissionMode: Identifier('Invalid permission mode').optional()
     })
     .strict()
 )

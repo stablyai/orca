@@ -7,7 +7,10 @@ import type Database from '../../sqlite/sync-database'
 import type { JournalWriterCommand } from './journal-writer-command'
 import type { JournalWriterCommit, JournalWriterPublication } from './journal-writer-changes'
 import { applyJournalWriterEffect, type JournalWriterCoordinate } from './journal-writer-effects'
-import { readJournalDomainQueueRevision } from './journal-domain-queue-revision'
+import {
+  readJournalDomainQueueRevision,
+  readJournalDomainWaitingCardCount
+} from './journal-domain-queue-revision'
 
 export function finishJournalSqlCommand(
   db: Database.Database,
@@ -70,6 +73,12 @@ export function finishJournalSqlCommand(
     referencedUploads: claims.referencedUploads
   }
   const queue = readJournalDomainQueueRevision(db, command.target.sessionId)
+  const queueWaitingCount = commandMayChangeWaitingCards(
+    command.operation.kind,
+    result.cards.length
+  )
+    ? readJournalDomainWaitingCardCount(db, command.target.sessionId, queue.epoch)
+    : undefined
   return {
     cursor,
     inputChanged:
@@ -78,6 +87,7 @@ export function finishJournalSqlCommand(
         (position) => position.epoch === queue.epoch && position.seq === queue.revision
       ),
     queueRevision: `${queue.epoch}:${queue.revision}`,
+    ...(queueWaitingCount !== undefined ? { queueWaitingCount } : {}),
     keys: [],
     inputKeys: [],
     items: [
@@ -157,4 +167,60 @@ export function journalSqlInputCoordinates(
     epoch,
     seq: position.cursor.sequence
   }))
+}
+
+function commandMayChangeWaitingCards(
+  kind: JournalWriterCommand['operation']['kind'],
+  cardChanges: number
+): boolean {
+  if (cardChanges > 0) {
+    return true
+  }
+  switch (kind) {
+    case 'open':
+    case 'fork-install':
+    case 'epoch-replace':
+    case 'context-clear':
+    case 'queue-insert':
+    case 'queue-update':
+    case 'queue-hold':
+    case 'queue-withdraw':
+    case 'queue-move':
+    case 'queue-steer':
+    case 'automatic-submission':
+    case 'send-admission':
+    case 'submission':
+    case 'dispatch':
+    case 'handover':
+    case 'accept-late':
+    case 'late-dispatch':
+    case 'pending-unknown':
+    case 'pending-reject':
+    case 'queued-reject':
+    case 'hold-unsent':
+    case 'stop-accept':
+      return true
+    case 'command-open':
+    case 'command-settle':
+    case 'context-rewind':
+    case 'dead-generation-settle':
+    case 'edit-lease':
+    case 'goal-withdraw':
+    case 'item':
+    case 'item-claiming':
+    case 'lifecycle':
+    case 'prompt-mutate':
+    case 'queue-reopen':
+    case 'queue-reopen-mark':
+    case 'queue-resume':
+    case 'rewind-cut':
+    case 'shutdown-cut':
+    case 'stale-settle':
+    case 'start-failure-settle':
+    case 'steps':
+    case 'stop':
+    case 'tombstone':
+    case 'unheld-turns-settle':
+      return false
+  }
 }

@@ -7,7 +7,7 @@
     "newStyle": "options.style == 'new'",
     "folder": "ws.kind == 'folder'",
     "pinnedRepo": "place.inPinnedSection && repo != null && !place.showProjectName",
-    "inlineRepo": "repo != null && !place.hideRepoBadge && (!vars.folder || vars.classic) && !vars.pinnedRepo && !place.compactLine",
+    "inlineRepo": "repo != null && !place.hideRepoBadge && !vars.pinnedRepo && !place.compactLine",
     "lineRepo": "place.compactLine && repo != null && !vars.folder",
     "hostLabel": "options.show.host ? host.contextLabel : null",
     "hostBadge": "vars.hostLabel != null && (!vars.compact || place.showProjectName)",

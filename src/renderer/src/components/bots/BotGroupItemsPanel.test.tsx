@@ -4,6 +4,10 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { setBotHostListing } from '@/lib/bot-catalog-snapshot'
+import { publishBotGroups } from '@/lib/bot-group-catalog-snapshot'
+import { useAppStore } from '@/store'
+import { ItemChip } from '@/components/native-chat/bot-items/NativeChatBotItemNoteRow'
+import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import type { BotGroup } from '../../../../shared/bots/bot-group'
 import type { BotItemFilter } from '../../../../shared/bots/bot-item-groups'
 import { makeTestBotItem } from '../../../../shared/bots/bot-item.test-fixture'
@@ -38,7 +42,7 @@ let paneBot: { id: string } | null = null
 // A function read keeps TS from narrowing paneBot after the test resets it.
 const currentPaneBot = (): { id: string } | null => paneBot
 
-vi.mock('@/lib/bot-catalog', () => ({ useBots: () => members }))
+vi.mock('@/lib/bot-catalog', () => ({ useBots: () => members, readBots: () => [] }))
 vi.mock('./BotGroupPanelHeader', () => ({ BotGroupPanelHeader: () => null }))
 vi.mock('./items/BotItemPane', () => ({
   BotItemPane: ({ bot }: { bot: { id: string } }) => {
@@ -154,4 +158,24 @@ it("keeps an open paired member's item up while its computer is offline", () => 
   act(() => pairedHost('offline'))
   expect(currentPaneBot()?.id).toBe('p')
   expect(capturedMembers.map(({ id }) => id)).toContain('p')
+})
+
+it("opens a group chat's item chip on the owning member's item", () => {
+  pairedHost('live')
+  members = [paired, first, second]
+  // Its own id keeps an earlier test's open item, held per walk key, out of this panel.
+  const room = { ...group, id: 'room', remoteMembers: [remote] }
+  publishBotGroups([room])
+  useAppStore.setState({ activeWorktreeId: folderWorkspaceKey(group.folderWorkspaceId) })
+  paneBot = null
+  render(
+    <>
+      <ItemChip item={{ uid: planned.uid, number: 1, title: 'Chip', status: 'planned' }} />
+      <BotGroupItemsPanel group={room} />
+    </>,
+    { wrapper: TooltipProvider }
+  )
+  expect(currentPaneBot()).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: /Chip/ }))
+  expect(currentPaneBot()?.id).toBe('p')
 })

@@ -1,5 +1,4 @@
 import type { ProviderProcessSpawner } from '../../provider-process/provider-process-spawn'
-import { isJsonRpcAnswerAbove as isCodexAnswerAbove } from '../../provider-relay/relayed-json-rpc-lines'
 import { spawnProcess } from '@orca/process-host'
 import { spawnManagedProviderProcess } from '../../provider-process/managed-provider-process'
 import { awaitProviderChildSpawn } from '../../provider-process/provider-child'
@@ -22,11 +21,10 @@ import type {
   CodexAppServerConnection,
   CodexAppServerConnectionHandlers
 } from './codex-app-server-connection-types'
-import { launchRelayedProviderProcess } from '../../provider-relay/app-provider-relays'
 import {
-  CODEX_RELAY_WORK_MARKERS,
-  codexConnectionRelay,
-  keptInitializeResult
+  keptInitializeResult,
+  openRelayedCodexAppServer,
+  type CodexAppServerRelayAs
 } from './codex-app-server-relay'
 
 // Structured chat needs a persistent transport for approvals and streamed turns.
@@ -40,17 +38,12 @@ async function connectCodexAppServer(
   handlers: CodexAppServerConnectionHandlers = {},
   spawnImpl: ProviderProcessSpawner,
   initialize: boolean,
-  /** `only: 'reattach'`: a launch whose tools end with this app reattaches a kept agent, never spawns one. */
-  relay?: { chatKey: string; only?: 'reattach' }
+  relayAs?: CodexAppServerRelayAs
 ): Promise<CodexAppServerConnection> {
   // Answers to this app's own requests pass a reattach's hold; everything else waits for the chat.
   let requestFloor = Number.POSITIVE_INFINITY
-  const relayed = relay
-    ? await launchRelayedProviderProcess(launch, {
-        ...relay,
-        markers: CODEX_RELAY_WORK_MARKERS,
-        passWhileHeld: (line) => isCodexAnswerAbove(line, requestFloor)
-      })
+  const relayed = relayAs
+    ? await openRelayedCodexAppServer(launch, relayAs, () => requestFloor)
     : null
   const managed =
     relayed?.managed ??
@@ -283,7 +276,7 @@ async function connectCodexAppServer(
     pauseReading: recordReader.pause,
     resumeReading: recordReader.resume,
     close,
-    ...(relayed ? { relay: codexConnectionRelay(relayed.child, reattached, relayed.keep) } : {})
+    ...(relayed ? { relay: relayed.connectionRelay } : {})
   }
 
   let handshaking = false
@@ -320,11 +313,13 @@ export function spawnCodexAppServerConnection(
   return connectCodexAppServer(launch, handlers, spawnImpl, false)
 }
 
-/** One chat's own app-server, run under the terminal daemon where it can, so it outlives a restart. */
-export const spawnRelayedCodexAppServerConnection =
-  (relay: { chatKey: string; only?: 'reattach' }): typeof spawnCodexAppServerConnection =>
-  (launch, handlers = {}) =>
-    connectCodexAppServer(launch, handlers, spawnProcess, false, relay)
+/** An app-server run under the terminal daemon where it can, so it outlives a restart. */
+export function spawnRelayedCodexAppServerConnection(
+  relayAs: CodexAppServerRelayAs
+): typeof spawnCodexAppServerConnection {
+  return (launch, handlers = {}) =>
+    connectCodexAppServer(launch, handlers, spawnProcess, false, relayAs)
+}
 
 export function openCodexAppServerConnection(
   launch: CodexAppServerLaunch,

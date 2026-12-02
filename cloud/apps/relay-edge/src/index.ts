@@ -113,7 +113,8 @@ async function handleAdminCall(env: Env, request: Request, op: AdminOp): Promise
     const body = DrainBodySchema.safeParse(verified.body)
     if (!body.success) { return reject(400) }
     const result = await host(body.data.relayHostId).adminDrain(replay)
-    return Response.json(result, { status: result.outcome === 'replay' || result.outcome === 'jti_full' ? 409 : 200 })
+    const refused = result.outcome === 'replay' || result.outcome === 'jti_full' || result.outcome === 'director_owned'
+    return Response.json(result, { status: refused ? 409 : 200 })
   }
   if (op === 'verify') {
     const body = VerifyBodySchema.safeParse(verified.body)

@@ -21,11 +21,26 @@ export async function tellBotCardAnswer(
       throw new InvalidArgumentError("That chat isn't one of this bot's.")
     }
   }
-  const chats = runtimeBotChats(runtime)
-  const { outcome } = sessionId
-    ? await chats.sendToSession(botId, sessionId, line, undefined, 'card-answer')
-    : await chats.sendToChat(botId, line, 'card-answer')
-  return { sent: outcome.kind !== 'refused' }
+  // Until the host's send starts nothing reached the chat, so `sent: false` lets the card be pressed again
+  // (such as a chat record it can't write); a failure after that may have, and keeps the card answered.
+  let sending = false
+  try {
+    const { outcome } = await runtimeBotChats(runtime).sendCardAnswer(
+      botId,
+      sessionId,
+      line,
+      () => {
+        sending = true
+      }
+    )
+    return { sent: outcome.kind !== 'refused' }
+  } catch (error) {
+    if (sending) {
+      throw error
+    }
+    console.warn('[bots] card answer not sent:', error)
+    return { sent: false }
+  }
 }
 
 export const BOT_OFFER_ANSWER_METHOD = defineMethod({

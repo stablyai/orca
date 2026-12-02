@@ -10,10 +10,11 @@ import {
 } from './native-chat-turn-status-copy'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import type { AgentTurnOutcome } from '../../../../../../src/shared/agent-status/lifecycle/agent-turn-outcome'
-import { feedback, spacing, typography } from '../../../../theme/mobile-theme'
+import { feedback, layout, spacing, type } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { useNow } from '../../../../hooks/use-now'
+import { turnLineHit } from './mobile-native-chat-message-styles'
 
 // Stop ticking settled turns so old transcripts retain no timers.
 function useElapsedSeconds(startedAt: number | null, counting: boolean): number {
@@ -52,7 +53,7 @@ export function MobileNativeChatTurnStatus({
     formatMobileNativeChatTurnStatusLabel({ workedSeconds, elapsedSeconds, verdict }, t)
 
   const identity = bot ? (
-    <View accessibilityRole="image" accessibilityLabel={bot.name}>
+    <View style={styles.identity} accessibilityRole="image" accessibilityLabel={bot.name}>
       <MobileBotAvatar avatar={bot.avatar} size={24} />
     </View>
   ) : null
@@ -60,9 +61,8 @@ export function MobileNativeChatTurnStatus({
   if (settled && onToggleExpanded) {
     return (
       <Pressable
-        style={({ pressed }) => [styles.row, styles.bar, pressed && styles.pressed]}
+        style={({ pressed }) => [styles.row, styles.hit, pressed && styles.pressed]}
         onPress={onToggleExpanded}
-        hitSlop={6}
         accessibilityRole="button"
         accessibilityState={{ expanded }}
         accessibilityLabel={
@@ -83,6 +83,7 @@ export function MobileNativeChatTurnStatus({
         <View style={expanded ? styles.caretOpen : undefined}>
           <ChevronRight size={14} color={colors.textMuted} strokeWidth={2} />
         </View>
+        <View style={styles.hitRule} />
       </Pressable>
     )
   }
@@ -103,35 +104,51 @@ export function MobileNativeChatTurnStatus({
   )
 }
 
+// One 32 pt turn line on the prose edge. In a room the 24 pt face fills the glyph slot, so the name sits
+// on the same text column as the event lines under it.
 const stylesSheet = themedStyleSheet((colors) => ({
   row: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.xs,
-    minHeight: 28,
-    paddingHorizontal: spacing.md
+    gap: spacing.xsm,
+    minHeight: spacing.xxl,
+    paddingHorizontal: layout.screenInset
   },
   bar: {
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: colors.borderSubtle
+  },
+  // The hairline stays on the 32 pt line inside the 44 pt target.
+  hit: turnLineHit,
+  hitRule: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: spacing.xsm,
+    height: StyleSheet.hairlineWidth,
+    backgroundColor: colors.borderSubtle
+  },
+  identity: {
+    marginRight: spacing.sm - spacing.xsm
   },
   pressed: {
     opacity: feedback.pressedOpacity
   },
   // A room names who spoke, as a chat's header names its agent.
   name: {
+    ...type.chatAuthor,
     color: colors.textPrimary,
-    fontSize: typography.bodySize,
-    fontWeight: '600',
     flexShrink: 1
   },
   label: {
+    ...type.footnote,
     color: colors.textMuted,
-    fontSize: typography.bodySize,
+    fontVariant: ['tabular-nums'],
     flexShrink: 1
   },
   // A long name truncates first, so the status stays whole on its one line.
   labelBesideName: {
+    ...type.chatMeta,
     flexShrink: 0,
     maxWidth: '60%'
   },

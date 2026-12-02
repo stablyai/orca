@@ -2,6 +2,7 @@
 
 import type { UnreadAgentSessionFailureFact } from '../failures/agent-session-failure'
 import type { AgentJournalMessageItem } from '../journal/agent-session-journal-types'
+import type { BotItemOwner } from '../../bots/bot-item-owner'
 
 /** The draft could not be converted into a send; an explicit Send retries it. */
 export const QUEUED_MESSAGE_PAUSED_SEND_FAILED = 'send_failed' as const
@@ -49,6 +50,8 @@ export type AgentSessionQueuedMessage = {
   returnedRejection?: UnreadAgentSessionFailureFact
   /** A person's message sent to steer the running turn; the host holds it only until the turn takes it in. */
   steers?: true
+  /** Owning bot preserved on an edited item-mail card; lifted beside `body` so older clients hash `body` identically. */
+  itemOwner?: BotItemOwner
 }
 
 /** Removal from the published list is the outcome; no reply body/text or re-ask after a lost answer. */
