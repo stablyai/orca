@@ -76,6 +76,25 @@ export function trimGluedNonAsciiProse(
   }
 }
 
+const LEADING_CJK_PROSE_PATTERN =
+  /^[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\u3000-\u303f\u30fb\u30fc\uff00-\uffef]+/u
+
+// Why: CJK prose can also be glued before a path (`在src/a.ts`). Only CJK is cut, so `Übungen/` stays whole.
+export function trimLeadingGluedCjkProse(
+  range: DetectedTerminalFileLinkRange
+): DetectedTerminalFileLinkRange | null {
+  const start = LEADING_CJK_PROSE_PATTERN.exec(range.text)?.[0].length ?? 0
+  // A separator after the run means it names a folder (`文档/a.md`); cutting there would guess a root path.
+  if (start === 0 || !/[A-Za-z0-9._]/.test(range.text[start] ?? '')) {
+    return null
+  }
+  return {
+    text: range.text.slice(start),
+    startIndex: range.startIndex + start,
+    endIndex: range.endIndex
+  }
+}
+
 export function* detectTerminalFileLinkRanges(
   lineText: string,
   regex: RegExp

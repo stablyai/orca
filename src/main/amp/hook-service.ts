@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, unlinkSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import type { SFTPWrapper } from 'ssh2'
 
@@ -8,6 +8,7 @@ import {
   readTextFileRemote,
   writeTextFileRemoteAtomic
 } from '../agent-hooks/installation/remote/hook-text-files-remote'
+import { writeFileDurableIfCurrent } from '../filesystem/durable-file-write'
 import {
   AMP_PLUGIN_FILE,
   AMP_PLUGIN_MARKER,
@@ -21,7 +22,11 @@ import {
   statusFromState
 } from './managed-plugin-install-status'
 
-function writeTextFileAtomic(filePath: string, content: string): void {
+async function writeTextFileAtomic(
+  filePath: string,
+  content: string,
+  isCurrent: () => boolean = () => true
+): Promise<void> {
   const dir = dirname(filePath)
   mkdirSync(dir, { recursive: true })
   if (existsSync(filePath)) {
@@ -32,17 +37,12 @@ function writeTextFileAtomic(filePath: string, content: string): void {
     } catch {}
   }
 
-  const tmpPath = join(dir, `.${Date.now()}-${randomUUID()}.tmp`)
-  try {
-    writeFileSync(tmpPath, content, 'utf-8')
-    renameSync(tmpPath, filePath)
-  } finally {
-    if (existsSync(tmpPath)) {
-      try {
-        unlinkSync(tmpPath)
-      } catch {}
-    }
-  }
+  await writeFileDurableIfCurrent(
+    join(dir, `.${Date.now()}-${randomUUID()}.tmp`),
+    filePath,
+    content,
+    isCurrent
+  )
 }
 
 export class AmpHookService {
@@ -51,13 +51,13 @@ export class AmpHookService {
     return statusFromState(pluginPath, readLocalPluginState(pluginPath))
   }
 
-  install(): AgentHookInstallStatus {
+  async install(options?: { shouldContinue?: () => boolean }): Promise<AgentHookInstallStatus> {
     const pluginPath = getPluginPath()
     const state = readLocalPluginState(pluginPath)
     if (state.kind === 'unmanaged' || state.kind === 'error') {
       return statusFromState(pluginPath, state)
     }
-    writeTextFileAtomic(pluginPath, getAmpPluginSource())
+    await writeTextFileAtomic(pluginPath, getAmpPluginSource(), options?.shouldContinue)
     return this.getStatus()
   }
 
