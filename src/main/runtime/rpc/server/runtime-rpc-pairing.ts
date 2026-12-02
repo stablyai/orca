@@ -251,10 +251,7 @@ export class RuntimeRpcPairing extends RuntimeRpcNetworkExposure {
         .listDevices({ fresh: true })
         .some((d) => d.deviceId === args.createdByDeviceId)
     ) {
-      return pairingUnavailable(
-        'pairing_creator_revoked',
-        'The device that requested this pairing was revoked.'
-      )
+      return pairingUnavailable('revoked', 'The device that requested this pairing was revoked.')
     }
     const endpoint = advertised.endpoint
     const deviceName = args.name ?? `CLI ${new Date().toLocaleDateString()}`

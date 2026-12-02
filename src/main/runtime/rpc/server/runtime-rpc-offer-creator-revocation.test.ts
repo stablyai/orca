@@ -134,7 +134,7 @@ describe('revoking a paired client', () => {
       offerCanFinish.resolve()
       expect(await lateOffer).toMatchObject({
         ok: true,
-        result: { available: false, reason: 'pairing_creator_revoked' }
+        result: { available: false, reason: 'revoked' }
       })
       exposure.mockRestore()
 
