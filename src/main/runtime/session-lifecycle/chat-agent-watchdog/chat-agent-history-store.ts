@@ -27,6 +27,25 @@ export class ChatAgentHistoryStore {
       }
       entries.delete(key)
     }
+    await this.write(entries)
+  }
+
+  /** Keeps only the open chats' entries saved since `savedSince`; writes only when one goes. */
+  async retain(open: ReadonlySet<string>, savedSince: number): Promise<void> {
+    const entries = await this.load()
+    let removed = false
+    for (const [paneKey, history] of entries) {
+      if (!open.has(paneKey) || history.savedAt < savedSince) {
+        entries.delete(paneKey)
+        removed = true
+      }
+    }
+    if (removed) {
+      await this.write(entries)
+    }
+  }
+
+  private async write(entries: ReadonlyMap<string, SavedHistory>): Promise<void> {
     const contents = JSON.stringify(Object.fromEntries(entries))
     const target = join(this.userDataPath, STORE_FILE)
     const temp = `${target}.${process.pid}.tmp`
