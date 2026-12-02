@@ -9,10 +9,10 @@ import type { AgentSessionStatusSummary } from '../../../../shared/agent-session
 import { RestartContinuationSupersededError } from './structured-agent-session-restart-continuation'
 import { UsageLimitAccountHolds } from './structured-agent-session-usage-limit-account-hold'
 import { UsageLimitColdCuts } from './structured-agent-session-usage-limit-cold-cuts'
-import { UsageLimitContinueSchedule } from './structured-agent-session-usage-limit-schedule'
 import { usageLimitContinueMutation } from './structured-agent-session-usage-limit-continue-message'
 import {
   isUsageLimitChatOpen,
+  openUsageLimitChats,
   readCleanupUsageLimitWaitForController,
   resolvePublishedUsageLimitState,
   usageLimitCutContinuable,
@@ -32,6 +32,7 @@ export { readSavedUsageLimitCut } from './structured-agent-session-usage-limit-c
 
 /** Scheduling is derived from the current cut; only a person's cancellation survives restart. */
 export class StructuredAgentSessionUsageLimitContinue {
+  private timer: ReturnType<typeof setInterval> | undefined
   private stopSettings: (() => void) | undefined
   private stopAccounts?: () => void
   private running = false
@@ -40,7 +41,6 @@ export class StructuredAgentSessionUsageLimitContinue {
   private readonly attempts = new Map<string, Attempt>()
   private readonly holds: UsageLimitAccountHolds
   private readonly cold: UsageLimitColdCuts
-  readonly schedule: UsageLimitContinueSchedule
   private shown = new Set<string>()
   private readonly told = new Set<(sessionId?: string) => void>()
 
@@ -55,13 +55,13 @@ export class StructuredAgentSessionUsageLimitContinue {
     this.holds = new UsageLimitAccountHolds(deps.agentHasOpenWork)
     const switchReset = (id: string, cut: HostUsageLimitCut) => this.holds.withSwitchReset(id, cut)
     this.cold = new UsageLimitColdCuts({ ...deps, logger: deps.host.logger, switchReset })
-    this.schedule = new UsageLimitContinueSchedule(deps, this.tick, this.forget)
   }
 
   start(): void {
     // Seeded, so a chat closed before the first sweep is still told closed.
-    this.shown = new Set(this.schedule.openChats())
-    this.schedule.start()
+    this.shown = new Set(openUsageLimitChats(this.deps.host.store))
+    this.timer = setInterval(() => void this.tick(), 10_000)
+    this.timer.unref?.()
     // A newly selected saved account can free a held chat at once.
     this.stopAccounts = this.deps.host.usageLimitAutoContinue?.subscribeAccounts?.(this.tick)
     let enabled = this.enabled()
@@ -82,12 +82,20 @@ export class StructuredAgentSessionUsageLimitContinue {
 
   private enabled = (): boolean => this.deps.host.usageLimitAutoContinue?.isEnabled() === true
 
-  private publishScheduled = () =>
-    this.schedule.publishLoaded((id) => this.cold.readForSweep(id), this.deps.publish)
+  /** Only a loaded chat with a cut has a schedule whose state can change; an unknown reset gains
+   *  or loses one as the chat's account moves. */
+  private async publishScheduled(): Promise<void> {
+    for (const id of this.deps.sessions.keys()) {
+      const cut = await this.cold.readForSweep(id)
+      if (cut !== 'unreadable' && cut !== null) {
+        this.deps.publish(id)
+      }
+    }
+  }
 
   dispose(): void {
     this.disposed = true
-    this.schedule.dispose()
+    clearInterval(this.timer)
     this.stopSettings?.()
     this.stopAccounts?.()
     this.cold.clear()
@@ -188,13 +196,12 @@ export class StructuredAgentSessionUsageLimitContinue {
     // Off, nothing is sent, but an account switch still moves when Continue applies.
     this.running = true
     try {
-      const visible = this.schedule.openChats()
+      const visible = openUsageLimitChats(this.deps.host.store)
       this.retainShown(visible)
       await this.cold.readUnread(visible)
       this.holds.beginPass(this.deps.now())
       const due: { id: string; cut: Cut; at: number }[] = []
       for (const id of visible) {
-        const provider = this.schedule.provider(id)
         if (!this.deps.sessions.has(id) && !this.cold.has(id)) {
           continue
         }
@@ -209,9 +216,6 @@ export class StructuredAgentSessionUsageLimitContinue {
           await this.holds.attribute(id, this.deps.host, read, this.deps.now())
         }
         const cut = read && this.holds.withSwitchReset(id, read)
-        if (!cut) {
-          this.schedule.dropRetired(id, provider)
-        }
         if (!cut || this.attempts.get(id)?.identity !== attemptIdentity(cut)) {
           this.attempts.delete(id)
         }
@@ -248,7 +252,6 @@ export class StructuredAgentSessionUsageLimitContinue {
       })
     } finally {
       this.running = false
-      this.schedule.settled()
       if (this.tickAgain && !this.disposed) {
         this.tickAgain = false
         void this.tick()

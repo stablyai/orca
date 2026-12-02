@@ -13,10 +13,7 @@ import {
 import { AgentSessionRecordStore } from './agent-session-record-store'
 import { readDeletedChats } from './agent-session-record-forgets'
 import { openAgentSessionRecordStoreOnce } from './agent-session-record-store-slot'
-import {
-  ensureStructuredAgentSessionHost,
-  type StructuredAgentSessionHostRequest
-} from '../installation/structured-agent-session-runtime'
+import { ensureStructuredAgentSessionHost } from '../installation/structured-agent-session-runtime'
 import type { StructuredAgentSessionRuntimeDeps } from '../installation/structured-agent-session-runtime-contract'
 
 const TEST_HOST_ID = 'local'
@@ -26,8 +23,7 @@ const databases = new Map<string, Promise<JournalSqlDatabase>>()
 afterAll(closeTestAgentSessionRecordStores)
 
 export async function ensureTestStructuredAgentSessionHost(
-  deps: StructuredAgentSessionRuntimeDeps,
-  request?: StructuredAgentSessionHostRequest
+  deps: StructuredAgentSessionRuntimeDeps
 ): ReturnType<typeof ensureStructuredAgentSessionHost> {
   await openTestAgentSessionRecordStoreSlot({
     stateDirectory: deps.stateDirectory,
@@ -35,7 +31,7 @@ export async function ensureTestStructuredAgentSessionHost(
     logger: deps.logger,
     legacySessionTabIds: deps.legacySessionTabIds ?? []
   })
-  return ensureStructuredAgentSessionHost(deps, request)
+  return ensureStructuredAgentSessionHost(deps)
 }
 
 export function openTestAgentSessionRecordStoreSlot(

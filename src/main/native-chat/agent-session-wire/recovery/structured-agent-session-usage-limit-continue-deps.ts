@@ -5,7 +5,6 @@ import type { UsageLimitCutReads } from './structured-agent-session-usage-limit-
 import type { MigratedUsageLimitCutRead } from './structured-agent-session-usage-limit-chain'
 
 export type UsageLimitContinueDeps = UsageLimitCutReads & {
-  deferUntilProvider?: true
   /** Read-only cold lookup that never promotes legacy conversions; used by background cleanup. */
   readMigratedSavedCut?: (
     id: string,

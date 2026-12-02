@@ -72,10 +72,7 @@ export function agentLaunchStructuredSurface(
         }
         assertActive?.()
         await (assertActive
-          ? context.runtime.ensureStructuredAgentSessionHost({
-              refuseDuringShutdown: true,
-              ...(withoutTab ? { deferMaintenanceUntilProvider: true } : {})
-            })
+          ? context.runtime.ensureStructuredAgentSessionHost({ refuseDuringShutdown: true })
           : context.runtime.ensureStructuredAgentSessionHost())
         assertActive?.()
         const host = getStructuredAgentSessionHost()

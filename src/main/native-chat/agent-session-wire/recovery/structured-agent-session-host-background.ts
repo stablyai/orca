@@ -19,7 +19,6 @@ export function start(
 ): StructuredAgentSessionUsageLimitContinue {
   const limit = new StructuredAgentSessionUsageLimitContinue({
     host: context.deps,
-    deferUntilProvider: context.deps.deferUsageLimitContinue,
     sessions: context.sessions,
     readLoadedCut: delivery.readUsageLimitCut,
     readSavedCut: (id) => readSavedUsageLimitCut(context.deps.journalDatabase, id),
@@ -39,16 +38,6 @@ export function start(
   })
   limit.start()
   return limit
-}
-
-export function providerStarted(
-  host: Pick<StructuredAgentSessionHost, 'agentRunning' | 'usageLimitContinue' | 'restartResume'>,
-  sessionId: string
-): void {
-  if (host.agentRunning(sessionId)) {
-    host.usageLimitContinue.schedule.startProvider(sessionId)
-  }
-  host.restartResume.onAgentStarted(sessionId)
 }
 
 /** A reopened chat re-reads its cut from the loaded journal. */
