@@ -210,6 +210,18 @@ it('a click toggles the panel, and one it opened stays when the pointer leaves',
   expect(pill()).toHaveAttribute('aria-expanded', 'false')
 })
 
+it('a click on a hover-opened panel pins it, and a second click closes it', () => {
+  render(<Dock onOpen={() => {}} />)
+  hoverOpen()
+  fireEvent.click(pill(), { detail: 1 })
+  expect(pill()).toHaveAttribute('aria-expanded', 'true')
+  leave(pill())
+  wait(1000)
+  expect(pill()).toHaveAttribute('aria-expanded', 'true')
+  fireEvent.click(pill(), { detail: 1 })
+  expect(pill()).toHaveAttribute('aria-expanded', 'false')
+})
+
 it('a hover-opened panel closes when the pointer leaves, even with a row focused from the keyboard', () => {
   render(<Dock onOpen={() => {}} />)
   hoverOpen()
