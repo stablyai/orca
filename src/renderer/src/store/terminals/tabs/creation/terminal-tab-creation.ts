@@ -14,7 +14,11 @@ import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../
 import { emptySplitGroup, splitGroupEntries } from '../../../slices/tabs/tabs-group-actions'
 import { ownsGlobalSelection } from '../../../workspaces/selection/global-selection-owner'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../../shared/workspace-layout/layout-owner-switch'
-import { requireRendererLayoutOwner } from '@/runtime/workspace-layout/renderer-layout-owner-slot'
+import {
+  createSplitTerminalTabInLayoutOwner,
+  recordCreatedTerminalTabInLayoutOwner,
+  terminalTabCreateCommand
+} from './terminal-tab-create-through-layout-owner'
 import { normalizeTabStartupCommand } from './terminal-startup-queues'
 import {
   replaceRecordEntries,
@@ -22,6 +26,7 @@ import {
 } from '../../../record-transitions/keyed-record-transitions'
 import { applyRecordOperations } from './terminal-companion-record-operations'
 import {
+  buildSplitTerminalTabCreateCommand,
   buildTerminalTabDraft,
   buildUnifiedTerminalTab,
   canCreateSplitTabMainFirst,
@@ -233,10 +238,9 @@ export function createTerminalTabCreationActions(
         })
         // Switch point: main writes the tab under these ids before any later command names it.
         if (ORCA_LAYOUT_OWNER_IS_MAIN && recordInMain) {
-          const layoutOwner = requireRendererLayoutOwner()
-          layoutOwner.recordCreatedTerminalTabInLayoutOwner(
+          recordCreatedTerminalTabInLayoutOwner(
             get(),
-            layoutOwner.terminalTabCreateCommand(get(), tab, resolvedAnchorId),
+            terminalTabCreateCommand(get(), tab, resolvedAnchorId),
             {
               tab,
               store: { getState: get }
@@ -259,8 +263,7 @@ export function createTerminalTabCreationActions(
       ) {
         const state = get()
         const draft = buildTerminalTabDraft(state, worktreeId, shellOverride, options)
-        const layoutOwner = requireRendererLayoutOwner()
-        const command = layoutOwner.buildSplitTerminalTabCreateCommand(
+        const command = buildSplitTerminalTabCreateCommand(
           state,
           worktreeId,
           split,
@@ -275,7 +278,7 @@ export function createTerminalTabCreationActions(
           const reserved = { id: draft.tab.id, initialLeafId: draft.initialLeafId }
           const selectionAtSend = focusedSelectionKey(state, worktreeId)
           if (
-            layoutOwner.createSplitTerminalTabInLayoutOwner(state, command, {
+            createSplitTerminalTabInLayoutOwner(state, command, {
               tab: draft.tab,
               store: { getState: get },
               onShown: () => {

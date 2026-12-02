@@ -8,7 +8,13 @@ import { isTerminalLeafId } from '../../../../../../shared/workspace-layout/stab
 import { getOrphanTerminalIds } from '../../retirement/terminal-orphan-cleanup'
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../../shared/identifiers/non-secure-context-uuid'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../../shared/workspace-layout/layout-owner-switch'
-import { requireRendererLayoutOwner } from '@/runtime/workspace-layout/renderer-layout-owner-slot'
+import { newGroupSplitIn } from '@/runtime/workspace-layout/commands/layout-owner-new-group-split'
+import { emptySplitGroup, splitGroupEntries } from '../../../slices/tabs/tabs-group-actions'
+import type { TabSplitTarget } from '../../../slices/tabs/tabs-slice-contract'
+import {
+  terminalCreationFields,
+  withMainTerminalFacts
+} from './terminal-tab-create-through-layout-owner'
 import {
   applyTabOrderSortValues,
   dedupeTabOrder,
@@ -16,6 +22,7 @@ import {
 } from '../../../../../../shared/workspace-layout/tab-groups/tab-order'
 import { pushRecentTabId, sanitizeRecentTabIds } from '../../../slices/tabs/tab-selection-history'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import type { CommandOf } from '../../../../../../shared/workspace-layout/workspace-layout-command-types'
 import type { Tab, TabGroup } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { TerminalTab } from '../../../../../../shared/workspace-layout/terminal-tab-types'
 import type { TerminalSlice } from '../../terminal-state'
@@ -93,7 +100,7 @@ export function buildTerminalTabDraft(
   }
   // Switch point: a tab main already made is drawn with main's creation facts.
   if (ORCA_LAYOUT_OWNER_IS_MAIN) {
-    tab = requireRendererLayoutOwner().withMainTerminalFacts(tab)
+    tab = withMainTerminalFacts(tab)
   }
   return { tab, initialLeafId, orphanTerminalIds, existing, folder, facts }
 }
@@ -215,4 +222,46 @@ export function canCreateSplitTabMainFirst(options: CreateTabOptions): boolean {
     !options?.initialCwd &&
     !options?.automaticResumeClaim
   )
+}
+
+/** Build main's `createTerminalTab` split command without mutating the store; null if the split target is absent. */
+export function buildSplitTerminalTabCreateCommand(
+  state: AppState,
+  worktreeId: string,
+  split: TabSplitTarget,
+  splitGroupId: string,
+  draft: { tab: TerminalTab; initialLeafId: string },
+  viewMode?: NonNullable<CreateTabOptions>['viewMode']
+): (CommandOf<'createTerminalTab'> & { tabId: string; leafId: string }) | null {
+  const splitEntries = splitGroupEntries(
+    state,
+    worktreeId,
+    split,
+    emptySplitGroup(worktreeId, splitGroupId)
+  )
+  const groupSplit = newGroupSplitIn(
+    state,
+    worktreeId,
+    splitEntries.groups,
+    splitEntries.layout,
+    splitGroupId,
+    draft.tab.id
+  )
+  if (!groupSplit) {
+    return null
+  }
+  return {
+    type: 'createTerminalTab',
+    workspace: worktreeId,
+    tabId: draft.tab.id,
+    leafId: draft.initialLeafId,
+    groupId: splitGroupId,
+    ...groupSplit,
+    ...(viewMode ? { viewMode } : {}),
+    ...(draft.tab.quickCommandLabel?.trim()
+      ? { quickCommandLabel: draft.tab.quickCommandLabel.trim() }
+      : {}),
+    createdAt: draft.tab.createdAt,
+    creation: terminalCreationFields(draft.tab)
+  }
 }

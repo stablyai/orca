@@ -13,7 +13,7 @@ import {
   withTerminalTabPtyIds
 } from '../pty/terminal-pty-identities'
 import { transferNormalizedTerminalLayoutPtyOwnership } from '../hydration/workspace-terminal-hydration-patch'
-import { requireRendererLayoutOwner } from '@/runtime/workspace-layout/renderer-layout-owner-slot'
+import { recordChatPaneInLayoutOwner } from './terminal-chat-pane-layout-owner'
 
 export function createTerminalLayoutActions(
   set: TerminalStoreSet,
@@ -115,12 +115,7 @@ export function createTerminalLayoutActions(
       transferNormalizedTerminalLayoutPtyOwnership(get(), tabId, ownershipTransfers)
       // Switch point: the chat pane the window picks reaches main as a command, not by its save.
       if (ORCA_LAYOUT_OWNER_IS_MAIN && layout) {
-        requireRendererLayoutOwner().recordChatPaneInLayoutOwner(
-          get(),
-          tabId,
-          before,
-          get().terminalLayoutsByTabId[tabId]
-        )
+        recordChatPaneInLayoutOwner(get(), tabId, before, get().terminalLayoutsByTabId[tabId])
       }
     },
     syncPaneDetachPtyOwnership: ({

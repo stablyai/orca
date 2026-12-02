@@ -66,8 +66,7 @@ import {
 } from './desktop-relay-write-plan'
 import type { DesktopRelayWrite } from '../../../../../shared/workspace-session/desktop-relay-write'
 import type { WindowViewRecord } from '../../../../../shared/workspace-layout/persistence/window-view-record'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
-import { requireRendererLayoutOwner } from '@/runtime/workspace-layout/renderer-layout-owner-slot'
+import { settleWindowLayoutCopies, withMainOwnedView } from './main-owned-session-saves'
 
 export type HostPersistenceState = WorkspaceTabOwnerCatalog & {
   repos: readonly Pick<Repo, 'id' | 'connectionId' | 'executionHostId'>[]
@@ -276,9 +275,7 @@ export function patchWorkspaceSessionByHost(
   const relays = desktopRelayWriteFor(api, patch, slices, state)
   const routed = routedSessionHostIds(state, slices)
   acknowledged?.retainHosts(routed)
-  if (ORCA_LAYOUT_OWNER_IS_MAIN) {
-    requireRendererLayoutOwner().settleWindowLayoutCopies(patch, slices, routed)
-  }
+  settleWindowLayoutCopies(patch, slices, routed)
   // A host's relay ids ride with its entries patch, so main publishes them together once.
   const relayPlan =
     relays &&
@@ -331,17 +328,14 @@ export function buildWorkspaceSessionHostSnapshots(
   const desktopRelays = relaysSeparate ? replaceDesktopRelays(slices, state) : null
   // They replace main's copy, including when the unload is vetoed and the window stays.
   windowAcknowledgedSessionEntries.forget()
-  const baseSnapshots: WorkspaceSessionHostSnapshot[] = [
-    { state: slices[LOCAL_EXECUTION_HOST_ID] ?? payload },
-    ...nonLocalHostSessionEntries(slices).map(([hostId, hostState]) => ({
-      state: hostState,
-      hostId
-    }))
-  ]
   return {
     desktopRelays,
-    snapshots: ORCA_LAYOUT_OWNER_IS_MAIN
-      ? baseSnapshots.map((snapshot) => requireRendererLayoutOwner().withMainOwnedView(snapshot))
-      : baseSnapshots
+    snapshots: [
+      { state: slices[LOCAL_EXECUTION_HOST_ID] ?? payload },
+      ...nonLocalHostSessionEntries(slices).map(([hostId, hostState]) => ({
+        state: hostState,
+        hostId
+      }))
+    ].map(withMainOwnedView)
   }
 }

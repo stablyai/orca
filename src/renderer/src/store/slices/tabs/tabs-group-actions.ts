@@ -15,8 +15,10 @@ import { insertTabIdIntoOrder } from '../../../../../shared/workspace-layout/tab
 import { resolveUnifiedTabCreatePlacement } from './tabs-create-placement'
 import { ownsGlobalSelection } from '../../workspaces/selection/global-selection-owner'
 import { replaceRecordEntries } from '../../record-transitions/keyed-record-transitions'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
-import { requireRendererLayoutOwner } from '@/runtime/workspace-layout/renderer-layout-owner-slot'
+import {
+  sendEmptyGroupClosed,
+  sendEmptyGroupCreated
+} from '@/runtime/workspace-layout/commands/empty-group-layout-owner'
 
 type SplitGroupState = Pick<
   TabsSlice,
@@ -230,9 +232,7 @@ export function createTabsGroupActions(
             : {})
         }
       })
-      if (ORCA_LAYOUT_OWNER_IS_MAIN) {
-        requireRendererLayoutOwner().sendEmptyGroupClosed(get(), worktreeId, groupId)
-      }
+      sendEmptyGroupClosed(get(), worktreeId, groupId)
       return true
     },
 
@@ -249,9 +249,7 @@ export function createTabsGroupActions(
           ? { splitLandingGroupIds: { ...state.splitLandingGroupIds, [newGroupId]: worktreeId } }
           : {})
       }))
-      if (ORCA_LAYOUT_OWNER_IS_MAIN) {
-        requireRendererLayoutOwner().sendEmptyGroupCreated(get(), worktreeId, newGroupId)
-      }
+      sendEmptyGroupCreated(get(), worktreeId, newGroupId)
       get().recordFeatureInteraction?.('terminal-panes')
       return newGroupId
     }

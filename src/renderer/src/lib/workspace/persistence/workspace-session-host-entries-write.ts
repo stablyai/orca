@@ -20,8 +20,7 @@ import type { HostSessionSlices } from './workspace-session-host-split'
 import type { HostPersistenceState } from './workspace-session-host-persistence'
 import type { DesktopRelayApi } from './desktop-relay-writes'
 import type { WindowViewRecord } from '../../../../../shared/workspace-layout/persistence/window-view-record'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
-import { requireRendererLayoutOwner } from '@/runtime/workspace-layout/renderer-layout-owner-slot'
+import { entriesWithMainOwnedView, patchWithMainOwnedView } from './main-owned-session-saves'
 
 export type SessionApi = DesktopRelayApi & {
   get: (hostId?: ExecutionHostId) => Promise<WorkspaceSessionState>
@@ -102,15 +101,11 @@ export function patchHostSlice(
 ): Promise<CarriedRelayStatus | void> {
   const target = hostId === LOCAL_EXECUTION_HOST_ID ? undefined : hostId
   if (!acknowledged || !api.patchEntries) {
-    const whole = ORCA_LAYOUT_OWNER_IS_MAIN
-      ? requireRendererLayoutOwner().patchWithMainOwnedView(hostId, slice)
-      : { patch: slice, view: undefined }
+    const whole = patchWithMainOwnedView(hostId, slice)
     return api.patch(whole.patch, target, whole.view)
   }
   const diff = acknowledged.diff(hostId, slice)
-  const { patch, view } = ORCA_LAYOUT_OWNER_IS_MAIN
-    ? requireRendererLayoutOwner().entriesWithMainOwnedView(hostId, slice, diff.patch)
-    : { patch: diff.patch, view: undefined }
+  const { patch, view } = entriesWithMainOwnedView(hostId, slice, diff.patch)
   const { acknowledge } = diff
   // Sent even when empty: main's unchanged-save handling still has to see this partition's save.
   return api.patchEntries(patch, target, relays, view).then(
