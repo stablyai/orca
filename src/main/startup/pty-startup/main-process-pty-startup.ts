@@ -9,7 +9,6 @@ import { connectedRelayClient } from '../../provider-relay/provider-relay-connec
 import { nativeChatIdleStopMs } from '../../../shared/native-chat/settings/native-chat-idle-stop'
 import { recordCodexMigrationPtySpawn } from '../../codex/history/backfill/desktop-codex-session-migration'
 import { app } from 'electron'
-import { parseWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import { isLocalExecutionHost } from '../../../shared/execution-host/execution-host'
 import { classifyError } from '../../telemetry/classify-error'
 import { track } from '../../telemetry/client'
@@ -50,35 +49,10 @@ import { logStartupMilestone } from '../diagnostics/startup-diagnostics'
 import type { WindowsDesktopStartupServices } from '../shell-environment/windows-desktop-shell-path-startup'
 import type { RuntimeWorktreeLifecycleEvent } from '../../runtime/workspaces/lifecycle/worktree-lifecycle-event'
 import { mainProcessState as state } from '../main-process-state'
-import { shortPluginBranchName } from '../../../shared/plugins/events/plugin-events'
-import { notifyWorkspaceCreatedPluginHook } from '../../plugins/hooks/workspace-create-plugin-hook'
-import { pluginListedWorkspaceId } from '../../plugins/workers/host-api/plugin-workspace-projection'
+import { emitPluginWorktreeLifecycle as emitPluginWorktreeLifecycleTo } from '../../plugins/events/plugin-worktree-lifecycle-event'
 
 export function emitPluginWorktreeLifecycle(event: RuntimeWorktreeLifecycleEvent): void {
-  const folder = parseWorkspaceKey(event.worktreeId)?.type === 'folder'
-  if (event.kind === 'created') {
-    notifyWorkspaceCreatedPluginHook({ ...event, folder })
-  }
-  // Public worktree events retain their Git-only scope.
-  if (folder) {
-    return
-  }
-  const workspaceListId = pluginListedWorkspaceId({
-    id: event.worktreeId,
-    identityKey: event.identityKey
-  })
-  const identity = {
-    workspaceId: event.worktreeId,
-    ...(workspaceListId ? { workspaceListId } : {}),
-    kind: 'worktree',
-    path: event.path
-  }
-  state.core.pluginService?.emitEvent(
-    event.kind === 'created' ? 'workspace.created' : 'workspace.removed',
-    event.kind === 'created'
-      ? { ...identity, branch: shortPluginBranchName(event.branch) }
-      : identity
-  )
+  emitPluginWorktreeLifecycleTo(state.core.pluginService, event)
 }
 
 export function handleCodexHomePtySpawned(args: {

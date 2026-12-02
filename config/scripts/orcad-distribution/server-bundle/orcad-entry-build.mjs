@@ -54,7 +54,9 @@ export const ORCAD_CHILD_ENTRY_POINTS = {
     'src/main/workspaces/space-analysis/workspace-space-scan-worker-entry.ts',
   sttWorker: 'src/main/speech/stt-worker.ts',
   computerSidecar: 'src/main/computer/computer-sidecar.ts',
-  googlePdfText: 'src/main/google/google-pdf-text-worker-entry.ts'
+  googlePdfText: 'src/main/google/google-pdf-text-worker-entry.ts',
+  // Forked per plugin worker; orcad runs plugins like the desktop main process.
+  pluginHost: 'src/main/plugins/workers/plugin-host-entry.ts'
 }
 
 /** Each child ships flat beside orcad.js under its source basename; the runtime resolvers look there. */
