@@ -11,7 +11,7 @@ import type {
   TabGroup,
   WorkspaceVisibleTabType
 } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
-import type { OpenFile } from '../types/open-file'
+import type { EditorLinkOpenTargetOptions, OpenFile } from '../types/open-file'
 import type { EditorOpenLinkIntent } from '../types/editor-open-link-intent'
 import type { TabSplitTarget } from '../../tabs/tabs-slice-contract'
 
@@ -180,6 +180,35 @@ export function resolveEditorLinkOpenPlacement(
     }
   }
   return groupId ? { kind: 'group', groupId } : { kind: 'default' }
+}
+
+export function prepareEditorLinkTargetGroup(
+  state: AppState,
+  worktreeId: string,
+  fileId: string,
+  mode: OpenFile['mode'],
+  options?: EditorLinkOpenTargetOptions
+): { targetGroupId?: string } | null {
+  const placement = options?.linkIntent
+    ? resolveEditorLinkOpenPlacement(state, worktreeId, options.linkIntent, fileId, mode)
+    : null
+  if (placement?.kind === 'refused') {
+    return null
+  }
+  const targetGroupId =
+    placement?.kind === 'group'
+      ? placement.groupId
+      : placement?.kind === 'split'
+        ? state.createEmptySplitGroup?.(
+            worktreeId,
+            placement.split.sourceGroupId,
+            placement.split.splitDirection,
+            { activate: false }
+          )
+        : resolveEditorOpenTargetGroupId(state, worktreeId, options?.targetGroupId)
+  return placement?.kind === 'split' && !targetGroupId
+    ? null
+    : { targetGroupId: targetGroupId ?? undefined }
 }
 
 export function buildEditorActiveResult(

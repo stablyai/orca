@@ -1,6 +1,6 @@
 {
   "fileLinks": {
-    "openInDiffViewer": "Открыть в diff viewer",
+    "openInDiffViewer": "Открыть сравнение изменений",
     "openDiffFailed": "Не удалось открыть сравнение файла"
   },
   "agentLaunch": {

@@ -1,4 +1,5 @@
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import type { EditorOpenLinkIntent } from './editor-open-link-intent'
 import type { RecentlyClosedTabPosition } from '../../tabs/recently-closed-tab-position'
 import type { EditorFileOperationProvenance } from '@/lib/editor/file-operations/editor-file-operation-provenance'
 import type {
@@ -124,4 +125,8 @@ export type EditorOpenTargetOptions = {
   preview?: boolean
   runtimeEnvironmentId?: string | null
   forceContentReload?: boolean
+}
+
+export type EditorLinkOpenTargetOptions = EditorOpenTargetOptions & {
+  linkIntent?: EditorOpenLinkIntent | null
 }

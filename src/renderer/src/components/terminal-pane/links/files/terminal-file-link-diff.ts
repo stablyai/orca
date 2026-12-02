@@ -1,6 +1,7 @@
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
-import { getRelativePathInsideRoot } from '@/lib/path'
+import { getRelativePathInsideRoot, joinPath } from '@/lib/path'
+import { captureEditorOpenLinkIntent } from '@/store/slices/editor/tabs/editor-open-target-group'
 import { beginLinkOpenRequest } from '@/lib/links/link-open-request'
 import { useAppStore } from '@/store'
 import { getRuntimeGitStatus } from '@/runtime/source-control/git/runtime-git-status-client'
@@ -47,6 +48,11 @@ export function fileLinkDiffAction(
   const run = async (): Promise<void> => {
     const isCurrentRequest = beginLinkOpenRequest()
     const options = {
+      linkIntent: captureEditorOpenLinkIntent(
+        useAppStore.getState(),
+        deps.worktreeId,
+        deps.sourceTabId
+      ),
       executionHostId,
       runtimeEnvironmentId: runtimeTargetEnvironmentId(context.target),
       preview: false
@@ -57,23 +63,35 @@ export function fileLinkDiffAction(
       if (!isCurrentRequest()) {
         return
       }
-      const entries = status.entries.filter((entry) => entry.path === relativePath)
+      const destinationEntries = status.entries.filter((entry) => entry.path === relativePath)
+      const entries = destinationEntries.length
+        ? destinationEntries
+        : status.entries.filter(
+            (entry) => entry.status === 'renamed' && entry.oldPath === relativePath
+          )
       const entry = entries.find((candidate) => candidate.area !== 'staged') ?? entries[0]
       const current = useAppStore.getState()
-      const language = detectLanguage(relativePath)
       if (entry) {
+        const language = detectLanguage(entry.path)
         if (entry.conflictKind && entry.conflictStatus) {
           if (entry.conflictStatus === 'unresolved') {
             current.trackConflictPath(worktree.id, entry.path, entry.conflictKind)
           }
           current.openConflictFile(worktree.id, worktree.path, entry, language, options)
         } else {
-          current.openDiff(worktree.id, filePath, entry.path, language, entry.area === 'staged', {
-            ...options,
-            ...(entry.area === 'staged' && entry.status === 'renamed'
-              ? { oldPath: entry.oldPath }
-              : {})
-          })
+          current.openDiff(
+            worktree.id,
+            joinPath(worktree.path, entry.path),
+            entry.path,
+            language,
+            entry.area === 'staged',
+            {
+              ...options,
+              ...(entry.area === 'staged' && entry.status === 'renamed'
+                ? { oldPath: entry.oldPath }
+                : {})
+            }
+          )
         }
         return
       }
@@ -89,7 +107,11 @@ export function fileLinkDiffAction(
         if (!isCurrentRequest()) {
           return
         }
-        const branchEntry = compare.entries.find((candidate) => candidate.path === relativePath)
+        const branchEntry =
+          compare.entries.find((candidate) => candidate.path === relativePath) ??
+          compare.entries.find(
+            (candidate) => candidate.status === 'renamed' && candidate.oldPath === relativePath
+          )
         if (compare.summary.status === 'ready' && branchEntry) {
           useAppStore
             .getState()
@@ -98,13 +120,15 @@ export function fileLinkDiffAction(
               worktree.path,
               branchEntry,
               compare.summary,
-              language,
+              detectLanguage(branchEntry.path),
               options
             )
           return
         }
       }
-      useAppStore.getState().openDiff(worktree.id, filePath, relativePath, language, false, options)
+      useAppStore
+        .getState()
+        .openDiff(worktree.id, filePath, relativePath, detectLanguage(relativePath), false, options)
     } catch (error) {
       if (!isCurrentRequest()) {
         return

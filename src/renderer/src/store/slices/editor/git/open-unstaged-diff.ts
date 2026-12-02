@@ -1,4 +1,5 @@
 import { editorPlacementIntent } from '../tabs/editor-placement-intent'
+import { isLiveLinkOpenGroup } from '@/lib/links/placement/link-open-intent'
 import type { EditorGet, EditorSet } from '../types/editor-set-get'
 import type { EditorSlice } from '../types/editor-slice'
 import type { OpenFile } from '../types/open-file'
@@ -7,7 +8,7 @@ import { buildDiffEditorFileId, withDiffContentReloadRequest } from '../file-ids
 import { editorOpenOwner, qualifyEditorContentId } from './editor-open-owner'
 import {
   buildEditorActiveResult,
-  resolveEditorOpenTargetGroupId
+  prepareEditorLinkTargetGroup
 } from '../tabs/editor-open-target-group'
 import { resolveEditorPreviewIntent } from '../tabs/editor-preview-tab-setting'
 import {
@@ -26,22 +27,21 @@ export function createOpenUnstagedDiff(
       const intent = editorPlacementIntent(get, placementId)
       const isPreview = resolveEditorPreviewIntent(get(), options?.preview)
       const selection = options?.selection
-      let editorItemTargetGroupId = options?.targetGroupId
-      let editorItemFileId = ''
+      const contentOwner = editorOpenOwner(get(), worktreeId, options)
+      const { runtimeEnvironmentId } = contentOwner
+      const diffSource: DiffSource = staged ? 'staged' : 'unstaged'
+      const id = qualifyEditorContentId(
+        buildDiffEditorFileId(worktreeId, diffSource, relativePath, runtimeEnvironmentId),
+        undefined,
+        contentOwner.operationProvenance?.generation.route.executionHostId ?? undefined
+      )
+      const placement = prepareEditorLinkTargetGroup(get(), placementId, id, 'diff', options)
+      if (!placement) {
+        return
+      }
+      const { targetGroupId } = placement
       set((s) => {
-        const contentOwner = editorOpenOwner(s, worktreeId, options)
-        const { runtimeEnvironmentId } = contentOwner
-        const diffSource: DiffSource = staged ? 'staged' : 'unstaged'
-        const id = qualifyEditorContentId(
-          buildDiffEditorFileId(worktreeId, diffSource, relativePath, runtimeEnvironmentId),
-          undefined,
-          contentOwner.operationProvenance?.generation.route.executionHostId ?? undefined
-        )
         intent.register(id)
-        editorItemFileId = id
-        const targetGroupId =
-          resolveEditorOpenTargetGroupId(s, placementId, options?.targetGroupId) ?? undefined
-        editorItemTargetGroupId = targetGroupId
         const activeResult = selection === 'none' ? {} : buildEditorActiveResult(s, placementId, id)
         const existing = s.openFiles.find((f) => f.id === id)
         if (existing) {
@@ -98,18 +98,29 @@ export function createOpenUnstagedDiff(
           ...activeResult
         }
       })
+      if (
+        options?.linkIntent &&
+        targetGroupId &&
+        !isLiveLinkOpenGroup(get(), placementId, targetGroupId)
+      ) {
+        intent.finish(null)
+        return
+      }
       intent.finish(() =>
         openWorkspaceEditorItem(
           get(),
-          editorItemFileId,
+          id,
           placementId,
           relativePath,
           'diff',
           isPreview,
-          editorItemTargetGroupId,
+          targetGroupId,
           selection
         )
       )
+      if (options?.linkIntent && targetGroupId && selection !== 'none') {
+        get().focusGroup?.(placementId, targetGroupId)
+      }
     }
   }
 }
