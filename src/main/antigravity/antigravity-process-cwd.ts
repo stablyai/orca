@@ -1,4 +1,4 @@
-import { statSync } from 'node:fs'
+import { stat } from 'node:fs/promises'
 import { homedir, tmpdir } from 'node:os'
 import { isWslUncPath } from '../../shared/file-access/wsl-paths'
 import { stripWin32LongPathPrefix } from '../../shared/file-access/windows-path-access'
@@ -9,7 +9,7 @@ export type AntigravityProcessCwdOptions = {
   platform?: NodeJS.Platform
   homedir?: () => string
   tmpdir?: () => string
-  isDirectory?: (path: string) => boolean
+  isDirectory?: (path: string) => Promise<boolean> | boolean
 }
 
 export function isWindowsWslUncPath(
@@ -44,9 +44,9 @@ function isLocalWindowsDriveCandidate(value: string): boolean {
   return WINDOWS_DRIVE_PATH.test(stripped) && !isWslUncPath(stripped)
 }
 
-function isExistingDirectory(path: string): boolean {
+async function isExistingDirectory(path: string): Promise<boolean> {
   try {
-    return statSync(path).isDirectory()
+    return (await stat(path)).isDirectory()
   } catch {
     return false
   }
@@ -62,11 +62,11 @@ function readFallbackDirectory(read: () => string): string | undefined {
 
 // On Windows, spawning agy.exe with a WSL UNC process cwd makes its token storage falsely detect
 // WSL and bypass Windows Credential Manager; keep a local Windows cwd and pass the UNC path over ACP.
-export function resolveAntigravityProcessCwd(
+export async function resolveAntigravityProcessCwd(
   cwd: string,
   env: Readonly<Record<string, string | undefined>>,
   options: AntigravityProcessCwdOptions = {}
-): string {
+): Promise<string> {
   const platform = options.platform ?? process.platform
   if (!isWindowsWslUncPath(cwd, platform)) {
     return cwd
@@ -84,5 +84,10 @@ export function resolveAntigravityProcessCwd(
   )
   const checkDirectory =
     options.isDirectory ?? (platform === process.platform ? isExistingDirectory : () => true)
-  return candidates.find((candidate) => checkDirectory(candidate)) ?? candidates[0] ?? cwd
+  for (const candidate of candidates) {
+    if (await checkDirectory(candidate)) {
+      return candidate
+    }
+  }
+  return candidates[0] ?? cwd
 }

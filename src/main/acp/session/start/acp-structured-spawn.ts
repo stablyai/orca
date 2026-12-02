@@ -72,13 +72,14 @@ export async function spawnAcpStructuredConnection(input: {
       closedBeforeSpawn()
     },
     async (releaseWindow, handoff) => {
+      const processCwd = await acpProcessCwd(launch)
       // Keep the last abort check and spawn synchronous when no temp directory is needed.
       const connect = await acpLaunchConnect(deps, launch, closedBeforeSpawn)
       const { command, args } = launch
       const processLaunch = {
         command,
         args,
-        cwd: acpProcessCwd(launch),
+        cwd: processCwd,
         ...acpProcessEnvironment(launch)
       }
       const shared = acpSharedToolLaunch(launch, { sessionId })

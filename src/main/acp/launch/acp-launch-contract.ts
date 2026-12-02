@@ -95,7 +95,10 @@ export type AcpLaunchSpec = {
   /** Applied after the account and user environment. */
   env: Readonly<Record<string, string>>
   /** Process spawn working directory when the agent process must not start in the session's `cwd`. */
-  processCwd?(input: { cwd: string; env: Readonly<Record<string, string | undefined>> }): string
+  processCwd?(input: {
+    cwd: string
+    env: Readonly<Record<string, string | undefined>>
+  }): Promise<string> | string
   /** Scrubs inherited Orca plumbing and returns keys to omit entirely; the chat's saved
    *  Antigravity account type keeps the credentials it reads. */
   scrubEnvironment?(

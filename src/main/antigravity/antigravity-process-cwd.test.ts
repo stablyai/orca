@@ -37,7 +37,7 @@ afterEach(async () => {
 })
 
 describe('Antigravity Windows WSL UNC process cwd', () => {
-  it('relocates Windows WSL UNC spawn cwds to a local Windows folder while leaving local and POSIX paths untouched', () => {
+  it('relocates Windows WSL UNC spawn cwds to a local Windows folder while leaving local and POSIX paths untouched', async () => {
     const winEnv = { USERPROFILE: 'C:\\Users\\tester' }
     for (const wslPath of [
       '\\\\wsl.localhost\\Ubuntu\\home\\tester\\repo',
@@ -47,14 +47,14 @@ describe('Antigravity Windows WSL UNC process cwd', () => {
       '\\\\?\\UNC\\wsl.localhost\\Ubuntu\\home\\tester\\repo',
       '\\\\?\\UNC\\wsl$\\Ubuntu\\home\\tester\\repo'
     ]) {
-      expect(resolveAntigravityProcessCwd(wslPath, winEnv, { platform: 'win32' })).toBe(
+      expect(await resolveAntigravityProcessCwd(wslPath, winEnv, { platform: 'win32' })).toBe(
         'C:\\Users\\tester'
       )
     }
 
     // Case-insensitive Windows env key lookup.
     expect(
-      resolveAntigravityProcessCwd(
+      await resolveAntigravityProcessCwd(
         '\\\\wsl.localhost\\Ubuntu\\home\\tester\\repo',
         { UserProfile: 'D:\\Profiles\\tester' },
         { platform: 'win32' }
@@ -62,29 +62,35 @@ describe('Antigravity Windows WSL UNC process cwd', () => {
     ).toBe('D:\\Profiles\\tester')
 
     // Regular Windows paths and non-WSL UNC shares stay unchanged.
-    expect(resolveAntigravityProcessCwd('C:\\work\\repo', winEnv, { platform: 'win32' })).toBe(
-      'C:\\work\\repo'
-    )
     expect(
-      resolveAntigravityProcessCwd('\\\\fileserver\\share\\repo', winEnv, { platform: 'win32' })
+      await resolveAntigravityProcessCwd('C:\\work\\repo', winEnv, { platform: 'win32' })
+    ).toBe('C:\\work\\repo')
+    expect(
+      await resolveAntigravityProcessCwd('\\\\fileserver\\share\\repo', winEnv, {
+        platform: 'win32'
+      })
     ).toBe('\\\\fileserver\\share\\repo')
 
     // POSIX hosts never rewrite paths, even literal //wsl.localhost paths.
     for (const platform of ['darwin', 'linux'] as const) {
-      expect(resolveAntigravityProcessCwd('/home/tester/repo', {}, { platform })).toBe(
+      expect(await resolveAntigravityProcessCwd('/home/tester/repo', {}, { platform })).toBe(
         '/home/tester/repo'
       )
       expect(
-        resolveAntigravityProcessCwd('//wsl.localhost/Ubuntu/home/tester/repo', {}, { platform })
+        await resolveAntigravityProcessCwd(
+          '//wsl.localhost/Ubuntu/home/tester/repo',
+          {},
+          { platform }
+        )
       ).toBe('//wsl.localhost/Ubuntu/home/tester/repo')
     }
   })
 
-  it('falls back cleanly when USERPROFILE is missing, invalid, WSL UNC, or absent on disk', () => {
+  it('falls back cleanly when USERPROFILE is missing, invalid, WSL UNC, or absent on disk', async () => {
     const wslPath = '\\\\wsl.localhost\\Ubuntu\\home\\tester\\repo'
 
     expect(
-      resolveAntigravityProcessCwd(
+      await resolveAntigravityProcessCwd(
         wslPath,
         { USERPROFILE: '   ', HOMEDRIVE: 'C:', HOMEPATH: '\\Users\\drive-home' },
         {
@@ -96,7 +102,7 @@ describe('Antigravity Windows WSL UNC process cwd', () => {
     ).toBe('C:\\Users\\drive-home')
 
     expect(
-      resolveAntigravityProcessCwd(
+      await resolveAntigravityProcessCwd(
         wslPath,
         { USERPROFILE: '\\\\wsl.localhost\\Ubuntu\\home\\tester' },
         {
@@ -108,7 +114,7 @@ describe('Antigravity Windows WSL UNC process cwd', () => {
     ).toBe('C:\\Users\\os-home')
 
     expect(
-      resolveAntigravityProcessCwd(
+      await resolveAntigravityProcessCwd(
         wslPath,
         { USERPROFILE: 'relative\\profile' },
         {
@@ -122,14 +128,14 @@ describe('Antigravity Windows WSL UNC process cwd', () => {
     ).toBe('C:\\Windows\\Temp')
 
     expect(
-      resolveAntigravityProcessCwd(
+      await resolveAntigravityProcessCwd(
         wslPath,
         { USERPROFILE: 'C:\\Users\\missing' },
         {
           platform: 'win32',
           homedir: () => 'C:\\Users\\also-missing',
           tmpdir: () => 'C:\\Windows\\Temp',
-          isDirectory: (dir) => dir === 'C:\\Windows\\Temp'
+          isDirectory: async (dir) => dir === 'C:\\Windows\\Temp'
         }
       )
     ).toBe('C:\\Windows\\Temp')
@@ -420,7 +426,7 @@ describe('Antigravity Windows WSL UNC process cwd', () => {
     // Verify Orca-owned home spec inherits processCwd as well.
     const orcaHomeSpec = ANTIGRAVITY_LAUNCH_SPEC.hostBackend.otherSpecs[0]
     expect(
-      acpProcessCwd({
+      await acpProcessCwd({
         spec: orcaHomeSpec,
         cwd: wslPath,
         env: { USERPROFILE: 'C:\\Users\\tester' }

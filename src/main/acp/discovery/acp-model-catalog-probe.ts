@@ -134,7 +134,7 @@ export function createAcpModelCatalogProbe(
           const launch = {
             command,
             args: [...prefixArgs, ...spec.args({ fullAccess: false, pluginDirs: [] })],
-            cwd: acpProcessCwd({ spec, cwd, env }),
+            cwd: await acpProcessCwd({ spec, cwd, env }),
             // A shared tool process started by this listing keeps its environment for later chats.
             ...(spec.sharedToolProcess
               ? sealSharedToolProcessChild(env, envToDelete)

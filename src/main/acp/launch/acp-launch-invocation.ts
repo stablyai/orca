@@ -43,12 +43,12 @@ export type AcpLaunchInvocation = StructuredAgentCommand & {
 }
 
 /** The working directory a launch's process spawns in; see `AcpLaunchSpec.processCwd`. */
-export function acpProcessCwd(launch: {
+export async function acpProcessCwd(launch: {
   spec: Pick<AcpLaunchSpec, 'processCwd'>
   cwd: string
   env: Readonly<Record<string, string | undefined>>
-}): string {
-  return launch.spec.processCwd?.({ cwd: launch.cwd, env: launch.env }) ?? launch.cwd
+}): Promise<string> {
+  return (await launch.spec.processCwd?.({ cwd: launch.cwd, env: launch.env })) ?? launch.cwd
 }
 
 /** Resolves user launch overrides (filtered user args and fullAccess under `own`), gated off for read-only/tool-free runs. */

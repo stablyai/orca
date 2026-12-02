@@ -141,7 +141,7 @@ export class AcpAtRestCommandCatalog extends AtRestCommandCatalog {
             const launchSpec = invocation.spec
             const launch = {
               ...invocation,
-              cwd: acpProcessCwd({ spec: launchSpec, cwd, env: invocation.env }),
+              cwd: await acpProcessCwd({ spec: launchSpec, cwd, env: invocation.env }),
               env: { ...invocation.env },
               envToDelete: [
                 ...invocation.envToDelete,
