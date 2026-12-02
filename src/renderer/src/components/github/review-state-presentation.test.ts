@@ -60,16 +60,16 @@ describe('getReviewIconTone', () => {
           cancelled: 1
         }
       })
-    ).toBe('text-muted-foreground/80 dark:text-muted-foreground/65')
+    ).toBe('text-muted-foreground/80 dark:text-muted-foreground/75')
   })
 
   it('ignores CI status for non-open states and when showChecks is false', () => {
     for (const status of ['failure', 'pending', 'success', 'neutral'] as const) {
       expect(getReviewIconTone({ state: 'draft', status })).toBe(
-        'text-muted-foreground/80 dark:text-muted-foreground/65'
+        'text-muted-foreground/80 dark:text-muted-foreground/75'
       )
       expect(getReviewIconTone({ state: 'closed', status })).toBe(
-        'text-muted-foreground/80 dark:text-muted-foreground/65'
+        'text-muted-foreground/80 dark:text-muted-foreground/75'
       )
       expect(getReviewIconTone({ state: 'merged', status })).toBe(
         'text-purple-600/70 dark:text-purple-400/80'
@@ -78,9 +78,9 @@ describe('getReviewIconTone', () => {
     expect(getReviewIconTone({ state: 'open', status: 'failure' }, { showChecks: false })).toBe(
       'text-emerald-600 dark:text-emerald-500/80'
     )
-    expect(getReviewIconTone({})).toBe('text-muted-foreground/80 dark:text-muted-foreground/65')
+    expect(getReviewIconTone({})).toBe('text-muted-foreground/80 dark:text-muted-foreground/75')
     expect(getReviewIconTone({ status: 'success' })).toBe(
-      'text-muted-foreground/80 dark:text-muted-foreground/65'
+      'text-muted-foreground/80 dark:text-muted-foreground/75'
     )
   })
 })
