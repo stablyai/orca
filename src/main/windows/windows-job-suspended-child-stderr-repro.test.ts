@@ -135,8 +135,10 @@ describe('SuspendedJobChild stderr net.Socket error listener', () => {
     expect({
       stderrErrorListeners,
       emittedErrorCode:
-        emittedErrorThrew && typeof emittedErrorThrew === 'object' && 'code' in emittedErrorThrew
-          ? (emittedErrorThrew as { code?: unknown }).code
+        typeof emittedErrorThrew === 'object' &&
+        emittedErrorThrew !== null &&
+        'code' in emittedErrorThrew
+          ? emittedErrorThrew.code
           : null
     }).toEqual({
       stderrErrorListeners: expect.any(Number),
