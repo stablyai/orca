@@ -1,18 +1,7 @@
-// An item's Activity on a rail: comments on one quiet surface, and between them one muted line per event
-// (worker started and finished from the worker's record, edits, links and status changes).
+// An item's Activity on a rail: every row is the same card, comments and events alike (worker started
+// and finished from the worker's record, edits, links and status changes), named by who did it.
 import { useCallback, useRef, useState } from 'react'
-import {
-  AlarmClock,
-  AlarmClockOff,
-  ChevronRight,
-  CircleCheck,
-  CircleX,
-  Hourglass,
-  Link,
-  Pencil,
-  Play,
-  Plus
-} from 'lucide-react'
+import { ChevronRight } from 'lucide-react'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import type { Bot } from '../../../../../shared/bot-types'
 import {
@@ -33,7 +22,7 @@ import { BotItemCommentCard } from './BotItemCommentCard'
 import { BotItemWaitCard } from './BotItemWaitCard'
 import { revealBotItemComment } from './bot-item-comment-reveal'
 import type { BotItemQuickReplyActions } from './use-bot-item-question-steps'
-import { NativeChatMessageTimestamp } from '../../native-chat/messages/rows/NativeChatMessageTimestamp'
+import { BotItemActivityCard, BotItemActorAvatar } from './BotItemActivityCard'
 import { BotItemStatusIcon } from './BotItemStatusIcon'
 import { BotItemLinkedRefs } from './BotItemLinkedRefs'
 import { ItemWaitEndedLine, ItemWaitSetLine } from './ItemWaitLines'
@@ -74,29 +63,23 @@ function Diff({ from, to }: { from: string; to: string }): React.JSX.Element {
 }
 
 /** "changed done means ›": the before and after open on click. */
-function FieldChange({
-  by,
-  field,
-  change
-}: {
-  by: React.ReactNode
-  field: string
-  change: unknown
-}): React.JSX.Element {
+function FieldChange({ field, change }: { field: string; change: unknown }): React.JSX.Element {
   const t = useTranslate()
   const [open, setOpen] = useState(false)
   const diff: { from?: unknown; to?: unknown } =
     typeof change === 'object' && change !== null ? change : {}
   return (
     <span className="block">
-      {by}{' '}
       <button
         type="button"
         aria-expanded={open}
         className="inline-flex items-center gap-0.5 hover:text-foreground"
         onClick={() => setOpen(!open)}
       >
-        {t('bots.items.activity.changed', 'changed {{field}}', { field: fieldName(field, t) })}
+        {/* A button is no block, so the body's capital letter is set on its words here. */}
+        <span className="inline-block first-letter:uppercase">
+          {t('bots.items.activity.changed', 'changed {{field}}', { field: fieldName(field, t) })}
+        </span>
         <ChevronRight className={open ? 'size-3 rotate-90' : 'size-3'} />
       </button>
       {open ? <Diff from={str(diff.from)} to={str(diff.to)} /> : null}
@@ -104,17 +87,8 @@ function FieldChange({
   )
 }
 
-function EventBody({
-  bot,
-  event,
-  item
-}: {
-  bot: Bot
-  event: BotItemEvent
-  item: BotItem
-}): React.JSX.Element | null {
+function EventBody({ bot, event }: { bot: Bot; event: BotItemEvent }): React.JSX.Element | null {
   const t = useTranslate()
-  const by = <b className={ACTOR}>{botItemActorName(event, item, t)}</b>
   const { data } = event
   switch (event.kind) {
     case 'commented':
@@ -124,7 +98,7 @@ function EventBody({
       return (
         <>
           {Object.entries(fields).map(([field, change]) => (
-            <FieldChange key={field} by={by} field={field} change={change} />
+            <FieldChange key={field} field={field} change={change} />
           ))}
         </>
       )
@@ -133,9 +107,9 @@ function EventBody({
       const note = str(data.note)
       const closed = (value: unknown) => value === 'done' || value === 'canceled'
       const reopened = closed(data.from) && !closed(data.to)
+      const status = BOT_ITEM_STATUSES.find((entry) => entry === data.to)
       return (
         <>
-          {by}{' '}
           {data.to === 'done'
             ? t('bots.items.activity.closed', 'marked this done')
             : data.to === 'canceled'
@@ -146,6 +120,9 @@ function EventBody({
           {closed(data.to) || reopened ? null : (
             <>
               {' '}
+              {status ? (
+                <BotItemStatusIcon status={status} className="mr-1 inline-block align-[-1px]" />
+              ) : null}
               <b className={ACTOR}>{statusWord(data.to, t)}</b>
             </>
           )}
@@ -156,7 +133,6 @@ function EventBody({
     case 'made':
       return (
         <>
-          {by}{' '}
           {data.status === 'needs_you'
             ? t('bots.items.activity.madeNeedsYou', 'added this item as Needs you')
             : t('bots.items.activity.made', 'added this item')}
@@ -165,7 +141,7 @@ function EventBody({
     case 'linked': {
       const waits = linkedWaitsOnly(data)
       if (waits) {
-        return <ItemWaitSetLine by={by} automations={waits} />
+        return <ItemWaitSetLine automations={waits} />
       }
       const words = Array.isArray(data.links) ? data.links.map(String) : []
       // The sentence is translated around its refs, which render with their own break points.
@@ -174,7 +150,7 @@ function EventBody({
       }).split(LINKS_SLOT)
       return (
         <>
-          {by} {before}
+          {before}
           <BotItemLinkedRefs links={words} />
           {after}
         </>
@@ -183,7 +159,6 @@ function EventBody({
     case 'snoozed':
       return (
         <>
-          {by}{' '}
           {typeof data.until === 'number'
             ? t('bots.items.activity.snoozed', 'snoozed this until {{when}}', {
                 when: formatBotItemSnoozeTime(data.until, event.at)
@@ -201,9 +176,7 @@ function EventBody({
       return data.early ? (
         <>{t('bots.items.activity.snoozeEnded', 'Back from snooze early')}</>
       ) : (
-        <>
-          {by} {t('bots.items.activity.unsnoozed', 'unsnoozed this')}
-        </>
+        <>{t('bots.items.activity.unsnoozed', 'unsnoozed this')}</>
       )
   }
 }
@@ -236,44 +209,6 @@ function WorkerBody({
   )
 }
 
-function EntryIcon({
-  entry
-}: {
-  entry: Exclude<BotItemActivityEntry, { kind: 'comment' }>
-}): React.JSX.Element | null {
-  if (entry.kind === 'worker') {
-    if (entry.phase === 'started') {
-      return <Play className="size-3" />
-    }
-    return entry.link.state === 'failed' || entry.link.state === 'stopped' ? (
-      <CircleX className="size-3" />
-    ) : (
-      <CircleCheck className="size-3" />
-    )
-  }
-  const { event } = entry
-  switch (event.kind) {
-    case 'made':
-      return <Plus className="size-3" />
-    case 'edited':
-      return <Pencil className="size-3" />
-    case 'linked':
-      return <Link className="size-3" />
-    case 'wait_ended':
-      return <Hourglass className="size-3" />
-    case 'snoozed':
-      return <AlarmClock className="size-3" />
-    case 'unsnoozed':
-      return <AlarmClockOff className="size-3" />
-    case 'status': {
-      const status = BOT_ITEM_STATUSES.find((entry) => entry === event.data.to)
-      return status ? <BotItemStatusIcon status={status} /> : null
-    }
-    case 'commented':
-      return null
-  }
-}
-
 export function BotItemActivityList({
   bot,
   item,
@@ -299,15 +234,14 @@ export function BotItemActivityList({
     (eventId: string) => revealBotItemComment(list.current, eventId, 'focus'),
     []
   )
-  // The rail runs through the event glyphs; each glyph and card sits on the panel fill over it.
-  // The list is its own width container, so an event's time wraps by the room its line really has.
+  // The rail runs through the cards' avatar column; each card sits on the panel fill over it.
   return (
     <>
       <div
         ref={list}
         // Comments and events quote into the item's comment box, as replies do into chat's composer.
         {...NATIVE_CHAT_QUOTE_SOURCE_PROPS}
-        className="@container/item-activity relative flex flex-col before:absolute before:inset-y-2.5 before:left-[9.5px] before:w-px before:bg-foreground/12"
+        className="relative flex flex-col before:absolute before:inset-y-2.5 before:left-[25.5px] before:w-px before:bg-foreground/12"
       >
         {entries.map((entry) => {
           if (entry.kind === 'comment') {
@@ -333,32 +267,33 @@ export function BotItemActivityList({
           if (entry.key === waitKey) {
             return null
           }
+          const name = entry.kind === 'worker' ? bot.name : botItemActorName(entry.event, item, t)
           return (
-            <div
+            <BotItemActivityCard
               key={entry.key}
-              className="relative flex min-w-0 flex-wrap items-start gap-x-2 py-[3px] text-xs leading-[18px] text-muted-foreground"
+              // A worker is the agent's: its card names the agent.
+              avatar={
+                <BotItemActorAvatar
+                  bot={bot}
+                  actor={
+                    entry.kind === 'worker' ? { kind: 'bot', botId: bot.id } : entry.event.actor
+                  }
+                  name={name}
+                />
+              }
+              name={name}
+              at={entry.at}
+              quiet
             >
-              <span className="flex h-[18px] w-5 shrink-0 items-center justify-center bg-[var(--bot-item-surface,var(--sidebar))]">
-                <EntryIcon entry={entry} />
-              </span>
               {/* Any long word (a path, a URL, a linked ref) wraps, so the page never scrolls sideways. */}
-              <div className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+              <div className="text-[13px] leading-[19px] text-muted-foreground [overflow-wrap:anywhere] first-letter:uppercase">
                 {entry.kind === 'worker' ? (
                   <WorkerBody entry={entry} />
                 ) : (
-                  <EventBody bot={bot} event={entry.event} item={item} />
+                  <EventBody bot={bot} event={entry.event} />
                 )}
               </div>
-              {/* A narrow list (under 320px: a pane of about 340px) puts the time under the line, so
-                  dates don't squeeze it. The wrapper takes the full row, so the time's hover area and
-                  tooltip stay on the date itself. */}
-              <span className="flex shrink-0 @max-[320px]/item-activity:basis-full @max-[320px]/item-activity:pl-7">
-                <NativeChatMessageTimestamp
-                  timestamp={entry.at}
-                  className="text-2xs text-muted-foreground"
-                />
-              </span>
-            </div>
+            </BotItemActivityCard>
           )
         })}
         {item.status === 'waiting' && item.wait ? (
