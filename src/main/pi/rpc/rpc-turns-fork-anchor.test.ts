@@ -65,6 +65,11 @@ function findTurnEndTransition(transitions: readonly StructuredAgentSessionTrans
   return undefined
 }
 
+/** Drain every microtask the in-flight lookup and settlement chain queued. */
+async function flushPendingMicrotasks(): Promise<void> {
+  await new Promise((resolve) => setTimeout(resolve, 0))
+}
+
 describe('Pi turn leaf anchor settlement invariants', () => {
   it('captures Pi leafId as providerTurnId when a live turn settles idle', async () => {
     const resolveTurnLeaf = vi.fn(async (file: string) => {
@@ -120,10 +125,30 @@ describe('Pi turn leaf anchor settlement invariants', () => {
     // User starts new activity while leaf lookup is still in flight.
     turns.receive({ type: 'agent_start' })
     deferred.resolve('stale-leaf-id')
-    await Promise.resolve()
-    await Promise.resolve()
+    await flushPendingMicrotasks()
 
     expect(turnEnded).not.toHaveBeenCalled()
     expect(findTurnEndTransition(transitions)).toBeUndefined()
+  })
+
+  it('settles the same in-flight lookup when no new activity arrives', async () => {
+    const deferred = Promise.withResolvers<string | null>()
+    const resolveTurnLeaf = vi.fn(() => deferred.promise)
+    const { turns, transitions, turnEnded } = makeHarness(resolveTurnLeaf)
+
+    turns.receive({ type: 'agent_start' })
+    turns.receive({ type: 'agent_settled' })
+
+    await vi.waitFor(() => {
+      expect(resolveTurnLeaf).toHaveBeenCalledTimes(1)
+    })
+    deferred.resolve('live-leaf-id')
+    await flushPendingMicrotasks()
+
+    expect(turnEnded).toHaveBeenCalledTimes(1)
+    expect(findTurnEndTransition(transitions)).toMatchObject({
+      state: 'completed',
+      providerTurnId: 'live-leaf-id'
+    })
   })
 })

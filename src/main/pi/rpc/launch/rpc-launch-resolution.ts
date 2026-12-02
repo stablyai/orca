@@ -176,6 +176,8 @@ export function piRpcLaunchPart(
       const source = previous.handle.nativeId
       const header = await readPiSessionHeader(source)
       const sameDirectory = header !== null && (await samePiDirectory(header.cwd, cwd))
+      // Pi's forkFrom rewrites the copied header cwd to the launch directory and runs there, so an
+      // Orca fork stays launchable after its worktree moves; the adopted handle id check still applies.
       if (
         previous.origin === 'adopted' &&
         (!header ||

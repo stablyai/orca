@@ -164,6 +164,7 @@ export function materializePiBranchedSession(
     version: CURRENT_PI_SESSION_VERSION,
     id: newSessionId,
     timestamp,
+    // Intermediate branch file only: Pi's forkFrom rewrites the header cwd to its launch directory.
     cwd: parsed.header.cwd,
     parentSession: options.parentSession
   }
