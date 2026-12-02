@@ -191,15 +191,13 @@ export function collectGuestProbeTarget(
   state.lastProbedMainUrl = mainUrl
   urls.add(mainUrl)
   if (state.pendingMainFrameUrl !== null) {
-    // Keep the still-committed document covered until commit so a proxied page cannot leak during unload.
-    const committedRaw = guest.getURL()
-    if (!isInheritedAboutUrl(committedRaw)) {
-      const committedUrl = normalizeHttpProbeUrl(committedRaw)
-      if (!committedUrl) {
-        return null
-      }
-      urls.add(committedUrl)
+    // Stay fenced until commit when the currently active document is uncommitted/non-http(s)
+    // (e.g. an about:blank popup scriptable by a proxied opener), or include the committed http(s) URL.
+    const committedUrl = normalizeHttpProbeUrl(guest.getURL())
+    if (!committedUrl) {
+      return null
     }
+    urls.add(committedUrl)
   }
   for (const pendingSubframeUrl of state.pendingSubframeUrls.values()) {
     if (!pendingSubframeUrl) {

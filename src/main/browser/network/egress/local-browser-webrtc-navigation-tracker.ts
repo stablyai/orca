@@ -168,10 +168,7 @@ export function attachGuestNavigationTracking(
       callbacks.onRequireGuestReverify()
       return
     }
-    if (
-      state.appliedPolicy !== 'default' &&
-      (prunedDead || (hadPending && clearedUrl !== resolved))
-    ) {
+    if (state.appliedPolicy !== 'default' && (prunedDead || hadPending)) {
       callbacks.onRequireGuestReverify()
     }
   }

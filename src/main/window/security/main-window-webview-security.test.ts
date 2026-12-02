@@ -839,4 +839,72 @@ describe('main window webview WebRTC IP handling policy boundary', () => {
     tab.emit('did-stop-loading')
     await vi.waitFor(() => expect(tab.getWebRTCIPHandlingPolicy()).toBe('default'))
   })
+
+  it('keeps about:blank popups fenced until commit and recovers when a proxied child iframe commits a direct URL', async () => {
+    const localSession = getFakeSession(ORCA_BROWSER_PARTITION)
+    localSession.resolveProxyMock.mockImplementation(async (url: string) =>
+      url.startsWith('https://proxied-frame.example.com/') ? 'PROXY corp.example:8080' : 'DIRECT'
+    )
+    await applyProxySettingsToSession(localSession, {}, { env: {} })
+
+    const host = createWindowWithWebviewSecurity()
+    cleanups.push(() => host.dispose())
+
+    // 1. An about:blank popup starting a direct navigation stays fenced until did-navigate commits.
+    const blankPopup = host.createPopupWindow(ORCA_BROWSER_PARTITION, 'about:blank')
+    cleanups.push(() => blankPopup.close())
+    expect(blankPopup.getWebRTCIPHandlingPolicy()).toBe('disable_non_proxied_udp')
+
+    blankPopup.emit('did-start-navigation', {
+      isMainFrame: true,
+      isSameDocument: false,
+      url: 'https://direct.example.com/popup'
+    })
+    await Promise.resolve()
+    expect(blankPopup.getWebRTCIPHandlingPolicy()).toBe('disable_non_proxied_udp')
+
+    blankPopup.setCurrentUrl('https://direct.example.com/popup')
+    blankPopup.emit('did-navigate', {}, 'https://direct.example.com/popup')
+    await vi.waitFor(() => expect(blankPopup.getWebRTCIPHandlingPolicy()).toBe('default'))
+
+    // 2. Replacing a committed proxied child frame with a direct URL stays fenced until commit, then recovers.
+    const tab = host.attachGuest(ORCA_BROWSER_PARTITION, 'https://direct.example.com/host')
+    cleanups.push(() => tab.close())
+    tab.mainFrame.framesInSubtree = [
+      tab.mainFrame,
+      {
+        frameTreeNodeId: 20,
+        url: 'https://proxied-frame.example.com/ad',
+        origin: 'https://proxied-frame.example.com',
+        isDestroyed: () => false
+      }
+    ]
+    reverifyLocalBrowserWebRtcPolicies()
+    await vi.waitFor(() => expect(tab.getWebRTCIPHandlingPolicy()).toBe('disable_non_proxied_udp'))
+
+    tab.emit('did-start-navigation', {
+      isMainFrame: false,
+      isSameDocument: false,
+      url: 'https://direct.example.com/widget',
+      frame: { frameTreeNodeId: 20, processId: 1, routingId: 20 }
+    })
+    await Promise.resolve()
+    expect(tab.getWebRTCIPHandlingPolicy()).toBe('disable_non_proxied_udp')
+
+    // Once the direct child commits (replacing the proxied URL in framesInSubtree), the guest recovers.
+    const framesById = getMockFramesById()
+    framesById.set('2:20', { frameTreeNodeId: 20, origin: 'https://direct.example.com' })
+    cleanups.push(() => framesById.delete('2:20'))
+    tab.mainFrame.framesInSubtree = [
+      tab.mainFrame,
+      {
+        frameTreeNodeId: 20,
+        url: 'https://direct.example.com/widget',
+        origin: 'https://direct.example.com',
+        isDestroyed: () => false
+      }
+    ]
+    tab.emit('did-frame-navigate', {}, 'https://direct.example.com/widget', 200, 'OK', false, 2, 20)
+    await vi.waitFor(() => expect(tab.getWebRTCIPHandlingPolicy()).toBe('default'))
+  })
 })
