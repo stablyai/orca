@@ -64,7 +64,7 @@ export function NativeChatModelCombobox({
   const searching = matcher !== null
   // Built on a list's first search and reused after; cmdk asks for every row on every keystroke.
   const searchTexts = searching
-    ? nativeChatModelSearchIndex(choices, (choice) => nativeChatSessionChoiceLabel(choice, say))
+    ? nativeChatModelSearchIndex(choices, (choice) => [nativeChatSessionChoiceLabel(choice, say)])
     : null
   // Why not cmdk's scorer: it matches scattered letters and reorders the host's list.
   const modelChoiceFilter = (value: string, search: string, keywords?: string[]): number => {
