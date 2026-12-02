@@ -72,6 +72,10 @@ export async function runClaudeProfileJob(
           await assertHeld()
           return syncClaudeProfileSettings(...claudeProfileSettingsPaths(profileHome, defaultHome))
         })
+        // Hooks only where the copy was rewritten; the shared hook script is not re-saved per account.
+        if (part.surfaces['settings.json'] !== 'synced') {
+          return
+        }
         await runClaudeProfileSurface(part, 'hooks', async () => {
           await assertHeld()
           return installClaudeProfileHooks(profileHome, installHooks)

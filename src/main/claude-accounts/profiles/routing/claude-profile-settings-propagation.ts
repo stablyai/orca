@@ -32,6 +32,8 @@ export class ClaudeProfileSettingsPropagation {
   private setups = 0
   /** Accounts the last full sync could not update; their own launches sync again. */
   private failed: ReadonlySet<string> = new Set()
+  /** One launch sync per account and settings.json version, shared by concurrent launches. */
+  private launchSyncs = new Map<string, { stamp: string; run: Promise<void> }>()
 
   constructor(
     private readonly router: Pick<ClaudeProfileRouter, 'userHome' | 'userConfigDir'>,
@@ -115,8 +117,8 @@ export class ClaudeProfileSettingsPropagation {
   private async syncOnce(): Promise<void> {
     const setups = this.setups
     const stamp = await this.baseStamp()
-    // A watch event that changed nothing, like a chmod, costs no pass.
-    if (stamp === this.syncedStamp && this.failed.size === 0) {
+    // A watch event that changed nothing, like a chmod, costs no pass; failed accounts retry on launch.
+    if (stamp === this.syncedStamp) {
       return
     }
     const profiles = await this.preparedProfiles()
@@ -165,25 +167,34 @@ export class ClaudeProfileSettingsPropagation {
   async current(profile: ClaudeProfileDescriptor): Promise<void> {
     await this.ready
     this.watchDefaultHome()
-    const stale = (await this.baseStamp()) !== this.syncedStamp
-    if (!stale && !this.failed.has(profile.accountId)) {
+    const stamp = await this.baseStamp()
+    const stale = stamp !== this.syncedStamp
+    const id = profile.accountId
+    if (!stale && !this.failed.has(id)) {
       return
+    }
+    const prior = this.launchSyncs.get(id)
+    if (prior?.stamp === stamp) {
+      return prior.run
     }
     // Other accounts catch up in the background; the launch waits only for its own folder.
     if (stale) {
       this.syncAllInBackground()
     }
-    const report = await this.runJob({
-      kind: 'settings',
-      dataRoot: this.args.dataRoot,
-      profiles: [profile]
-    }).catch((error: unknown) => {
-      console.warn('[claude-profile] Account settings sync failed:', error)
-      return null
-    })
-    if (report?.warnings.length === 0) {
-      this.failed = new Set([...this.failed].filter((id) => id !== profile.accountId))
-    }
+    const run = this.runJob({ kind: 'settings', dataRoot: this.args.dataRoot, profiles: [profile] })
+      .then((report) => {
+        if (report.warnings.length > 0) {
+          throw new Error(report.warnings.map((warning) => warning.detail).join('; '))
+        }
+        this.failed = new Set([...this.failed].filter((failed) => failed !== id))
+      })
+      .catch((error: unknown) => {
+        // Not shared, so the next launch tries again.
+        this.launchSyncs.delete(id)
+        console.warn('[claude-profile] Account settings sync failed:', error)
+      })
+    this.launchSyncs.set(id, { stamp, run })
+    return run
   }
 
   // The folder, not the file: saves that replace settings.json would end a file watch.

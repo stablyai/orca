@@ -99,7 +99,8 @@ function writeAt(settings: SettingsObject, path: SettingsPath, value: unknown): 
   ) {
     return
   }
-  setOwn(cursor, last, value)
+  // A copy: later rule merges write into it, and ~/.claude's value also feeds the sync record.
+  setOwn(cursor, last, structuredClone(value))
 }
 
 function deleteAt(settings: SettingsObject, path: SettingsPath): void {
@@ -240,7 +241,7 @@ function mergeTopLevel(
       continue
     }
     if (Object.hasOwn(defaults, key)) {
-      setOwn(settings, key, defaults[key])
+      setOwn(settings, key, structuredClone(defaults[key]))
     } else {
       delete settings[key]
     }

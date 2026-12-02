@@ -117,6 +117,8 @@ describe('syncClaudeProfileSettings', () => {
     write(base, { permissions: { deny: ['Base', 'New'] } })
     sync()
     expect(read(profile)).toEqual({ permissions: { deny: ['Base', 'New', 'Account'] } })
+    sync()
+    expect(read(profile)).toEqual({ permissions: { deny: ['Base', 'New', 'Account'] } })
   })
 
   it('never writes a __proto__ key through to a prototype', () => {
