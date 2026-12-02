@@ -128,8 +128,10 @@ export function writeWorkerPresence(
 export function recordUndecidedGoneWorker(db: OrchestrationDb, dispatchId: string): void {
   db.db
     .prepare(
-      `INSERT OR REPLACE INTO undecided_gone_workers (run_id, dispatch_id)
-       SELECT run_id, id FROM dispatch_contexts WHERE id = ?`
+      `INSERT INTO undecided_gone_workers (run_id, dispatch_id)
+       SELECT run_id, id FROM dispatch_contexts WHERE id = ?
+       ON CONFLICT(dispatch_id) DO UPDATE SET run_id = excluded.run_id
+        WHERE undecided_gone_workers.run_id <> excluded.run_id`
     )
     .run(dispatchId)
 }
