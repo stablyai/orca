@@ -8,9 +8,13 @@ export const OPENSHELL_RECIPE_ID = 'orca-builtin-openshell'
 /** Never executed: the driver resolver routes this recipe away from the shell runner. */
 export const OPENSHELL_RECIPE_COMMAND = 'orca-builtin:openshell'
 
+/** Official image that already has Node.js, npm and git and declares no root user, so OpenShell
+ *  runs it as uid 1000; used when the image setting is empty. */
+export const DEFAULT_OPENSHELL_IMAGE = 'docker.io/library/node:22-bookworm'
+
 export type OpenShellSettings = {
   enabled: boolean
-  /** OCI image with Node.js 18+, npm and git; the default sandbox image has none of them. */
+  /** OCI image with Node.js 18+, npm and git; empty uses DEFAULT_OPENSHELL_IMAGE. */
   image: string
   /** Empty uses the CLI's active gateway. */
   gateway: string
@@ -69,7 +73,7 @@ export function isOpenShellRecipe(recipe: Pick<OrcaVmRecipe, 'id' | 'create'>): 
 
 export function listOpenShellRecipes(settings: unknown): OrcaVmRecipe[] {
   const normalized = normalizeOpenShellSettings(settings)
-  return normalized.enabled && normalized.image ? [buildOpenShellRecipe()] : []
+  return normalized.enabled ? [buildOpenShellRecipe()] : []
 }
 
 export function parseOpenShellProviders(providers: string): string[] {

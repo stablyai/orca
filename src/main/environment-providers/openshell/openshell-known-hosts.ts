@@ -46,31 +46,53 @@ async function readKnownHosts(filePath: string): Promise<string | null> {
   }
 }
 
-// In-place writes (not rename) so a symlinked dotfile keeps pointing where the user put it.
-export async function recordKnownHostEntries(
-  alias: string,
-  entries: readonly string[],
-  filePath = userKnownHostsPath()
-): Promise<void> {
-  await forgetKnownHost(alias, filePath)
-  const existing = await readKnownHosts(filePath)
-  if (existing === null) {
-    await mkdir(path.dirname(filePath), { recursive: true, mode: 0o700 })
-  }
-  const separator = existing && !existing.endsWith('\n') ? '\n' : ''
-  await appendFile(filePath, `${separator}${entries.join('\n')}\n`, { mode: 0o600 })
+// One queue per file: every read-modify-write runs alone, so concurrent sandboxes never drop each
+// other's lines. Orca's main process is the only writer this can order.
+const fileQueues = new Map<string, Promise<void>>()
+
+function withKnownHostsLock(filePath: string, run: () => Promise<void>): Promise<void> {
+  const previous = fileQueues.get(filePath) ?? Promise.resolve()
+  const next = previous.then(run, run)
+  const settled = next.catch(() => undefined)
+  fileQueues.set(filePath, settled)
+  void settled.then(() => {
+    if (fileQueues.get(filePath) === settled) {
+      fileQueues.delete(filePath)
+    }
+  })
+  return next
 }
 
-export async function forgetKnownHost(
-  alias: string,
-  filePath = userKnownHostsPath()
-): Promise<void> {
+async function removeHostLines(alias: string, filePath: string): Promise<string | null> {
   const existing = await readKnownHosts(filePath)
   if (existing === null) {
-    return
+    return null
   }
   const next = removeHostFromKnownHosts(existing, alias)
   if (next !== existing) {
     await writeFile(filePath, next, 'utf8')
   }
+  return next
+}
+
+// In-place writes (not rename) so a symlinked dotfile keeps pointing where the user put it.
+export function recordKnownHostEntries(
+  alias: string,
+  entries: readonly string[],
+  filePath = userKnownHostsPath()
+): Promise<void> {
+  return withKnownHostsLock(filePath, async () => {
+    const existing = await removeHostLines(alias, filePath)
+    if (existing === null) {
+      await mkdir(path.dirname(filePath), { recursive: true, mode: 0o700 })
+    }
+    const separator = existing && !existing.endsWith('\n') ? '\n' : ''
+    await appendFile(filePath, `${separator}${entries.join('\n')}\n`, { mode: 0o600 })
+  })
+}
+
+export function forgetKnownHost(alias: string, filePath = userKnownHostsPath()): Promise<void> {
+  return withKnownHostsLock(filePath, async () => {
+    await removeHostLines(alias, filePath)
+  })
 }

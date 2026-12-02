@@ -17,10 +17,13 @@ import type {
 } from '../../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipe-runner'
 import { ephemeralVmFailure } from '../../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-failure-copy'
 import {
+  DEFAULT_OPENSHELL_IMAGE,
   parseOpenShellProviders,
   type OpenShellSettings
 } from '../../../shared/remote-runtime/openshell/openshell-recipe'
 import type { OrcaVmRecipe } from '../../../shared/workspace-setup/orca-yaml-hook-types'
+import type { EphemeralVmRecipeResult } from '../../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipes'
+import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
 import {
   OpenShellStepError,
   QUICK_COMMAND_TIMEOUT_MS,
@@ -28,6 +31,7 @@ import {
   createCommandRunner,
   createStepLog,
   openShellEnv,
+  readConnectedGateway,
   resolveOpenShell,
   toStepFailure
 } from './openshell-command-runner'
@@ -42,6 +46,23 @@ type StepArgs<T> = Omit<T, 'recipe' | 'repoPath'>
 /** Sandbox names cap at 19 characters, so a short stable hash of the instance id names it. */
 export function openShellSandboxName(instanceId: string): string {
   return `orca-${createHash('sha256').update(instanceId).digest('hex').slice(0, 12)}`
+}
+
+/** The command a user runs to delete a runtime's sandbox by hand, on the gateway that created it. */
+export function openShellCleanupCommand(
+  instanceId: string,
+  recipeResult: EphemeralVmRecipeResult | undefined
+): string {
+  const userData = recipeResult?.userData ?? {}
+  const name = readString(userData.resourceId) ?? openShellSandboxName(instanceId)
+  const gateway = readString(userData.gateway)
+  return [
+    'openshell',
+    ...(gateway ? ['--gateway', quotePosixShell(gateway)] : []),
+    'sandbox',
+    'delete',
+    quotePosixShell(name)
+  ].join(' ')
 }
 
 export class OpenShellDriver {
@@ -73,12 +94,9 @@ export class OpenShellDriver {
     try {
       const cli = await resolveOpenShell(env, this.repoPath)
       openshell = cli
-      const image = this.settings.image.trim()
-      if (!image) {
-        throw new OpenShellStepError({
-          error: 'Set a sandbox image in Settings → Experimental → NVIDIA OpenShell.'
-        })
-      }
+      // Record the gateway actually used, so cleanup still finds the sandbox if the active one changes.
+      const gatewayUsed = gateway || (await readConnectedGateway(run, cli))
+      const image = this.settings.image.trim() || DEFAULT_OPENSHELL_IMAGE
       // Idempotent per instance: a retried create reuses the sandbox it already made.
       if ((await run(cli, ['sandbox', 'get', name], { quiet: true })).code !== 0) {
         args.onSpawn?.()
@@ -98,7 +116,7 @@ export class OpenShellDriver {
       }
       const result = await checkOutRepoInSandbox({
         name,
-        gateway,
+        gateway: gatewayUsed,
         openshell: cli,
         repoPath: this.repoPath,
         run
@@ -160,11 +178,17 @@ export class OpenShellDriver {
         throw new OpenShellStepError({ error: 'The runtime record names no OpenShell sandbox.' })
       }
       const openshell = await resolveOpenShell(env, this.repoPath)
-      if ((await run(openshell, ['sandbox', 'get', name], { quiet: true })).code === 0) {
-        const result = await run(openshell, ['sandbox', 'delete', name])
-        if (result.code !== 0) {
-          throw new OpenShellStepError(ephemeralVmFailure('destroyFailed'), result.code)
-        }
+      // `delete` exits 0 for a sandbox that is already gone and non-zero when the gateway cannot be
+      // reached, so only a real failure keeps the runtime retryable.
+      const result = await run(openshell, ['sandbox', 'delete', name])
+      if (result.code !== 0) {
+        const detail = (result.stderr || result.stdout).trim()
+        throw new OpenShellStepError(
+          detail
+            ? { error: `OpenShell could not delete sandbox ${name}: ${detail}` }
+            : ephemeralVmFailure('destroyFailed'),
+          result.code
+        )
       }
       const alias = readString(userData.sshAlias)
       if (alias) {
