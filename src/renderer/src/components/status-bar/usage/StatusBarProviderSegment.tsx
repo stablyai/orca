@@ -315,6 +315,7 @@ export function ProviderSegment({
       <span className="inline-flex items-center gap-1 text-muted-foreground" title={unconfirmed}>
         <ProviderIcon provider={provider} size={12} />
         <span className="text-[11px] font-medium">{unconfirmed}</span>
+        {p.status === 'ok' && !hasChipWindow ? <span>--</span> : null}
       </span>
     )
   }

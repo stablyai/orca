@@ -98,6 +98,7 @@ it('shows the unconfirmed sentence instead of an AIC percentage', () => {
   const { container } = render(<ProviderSegment p={COPILOT} display="used" />)
   const text = container.textContent ?? ''
   expect(text).toContain(COPILOT_UNCONFIRMED_TEXT)
+  expect(text).toContain('--')
   expect(text).not.toContain('88%')
   expect(text).not.toContain('AIC')
   expect(text).not.toContain('Chat')
@@ -105,7 +106,7 @@ it('shows the unconfirmed sentence instead of an AIC percentage', () => {
   expect(text).not.toContain('%')
 })
 
-it('does not look like an empty success when Copilot has no AIC bucket', () => {
+it('shows -- beside the unconfirmed sentence when Copilot has no AIC bucket', () => {
   const chatOnly: ProviderRateLimits = {
     ...COPILOT,
     buckets: (COPILOT.buckets ?? []).filter((bucket) => bucket.name !== 'AIC')
@@ -113,7 +114,7 @@ it('does not look like an empty success when Copilot has no AIC bucket', () => {
   const { container } = render(<ProviderSegment p={chatOnly} display="used" />)
   const text = container.textContent ?? ''
   expect(text).toContain(COPILOT_UNCONFIRMED_TEXT)
-  expect(text).not.toContain('--')
+  expect(text).toContain('--')
   expect(text).not.toContain('%')
   expect(text).not.toContain('Chat')
 })

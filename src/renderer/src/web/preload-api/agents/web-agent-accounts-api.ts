@@ -1,5 +1,6 @@
 import { translate } from '@/i18n/i18n'
 import type { PreloadApi } from '../../../../../preload/api-types'
+import { copilotUnconfirmedAccount } from '../../../../../shared/agent-usage/rate-limits/copilot-unconfirmed'
 import type {
   ClaudeRateLimitAccountsState,
   CodexRateLimitAccountsState
@@ -81,17 +82,7 @@ export function createOpenCodeGoCredentialsApi(): PreloadApi['opencodeGoCredenti
 
 export function createCopilotAccountsApi(): NonNullable<Partial<PreloadApi>['copilotAccounts']> {
   return {
-    getStatus: () =>
-      Promise.resolve({
-        signedIn: false,
-        login: null,
-        planType: null,
-        configRead: 'read-error',
-        error: translate(
-          'auto.components.web.preloadApi.copilotAccounts.hostOnly',
-          'Copilot sign-in details are only readable on the computer running Orca.'
-        )
-      }),
+    getStatus: () => Promise.resolve(copilotUnconfirmedAccount()),
     openSettingsSurface: () => Promise.resolve(0),
     closeSettingsSurface: () => Promise.resolve()
   }
