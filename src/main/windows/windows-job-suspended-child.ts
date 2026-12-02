@@ -5,7 +5,10 @@ import { connect, type Socket } from 'node:net'
 import { resolveSpawn } from '@orca/process-host/spawn-resolution'
 import { quoteWindowsArgumentLikeLibuv } from '@orca/process-host/windows-command-line'
 import type { ProcessSpec } from '@orca/process-host/process-spec'
-import { detachInheritedReadable } from '../provider-process/provider-child'
+import {
+  detachInheritedReadable,
+  ignoreProviderTransportError
+} from '../provider-process/provider-child'
 import type { WindowsJobObjectApi } from './windows-job-object'
 
 /** Top-level so an inherited output socket retains no reference to its departed child. */
@@ -116,8 +119,12 @@ class SuspendedJobChild extends EventEmitter {
       }
     }
     for (const socket of this.stdio) {
-      socket?.once('error', failed)
-      socket?.once('connect', () => {
+      if (!socket) {
+        continue
+      }
+      socket.once('error', failed)
+      socket.on('error', ignoreProviderTransportError)
+      socket.once('connect', () => {
         socket.off('error', failed)
         pending -= 1
         if (pending === 0) {
