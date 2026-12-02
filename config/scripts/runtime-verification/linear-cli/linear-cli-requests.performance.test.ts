@@ -1,13 +1,13 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import { main } from '../../src/cli/index'
-import { RuntimeClientError } from '../../src/cli/runtime/connection/types'
-import { RuntimeLinearCommands } from '../../src/main/runtime/integrations/linear/runtime-linear-connection-commands'
-import { LINEAR_AGENT_ACCESS_METHODS } from '../../src/main/runtime/rpc/methods/integrations/linear/linear-agent-access'
-import { setActiveSink } from '../../src/main/observability/tracer'
-import type { OrcaRuntimeService } from '../../src/main/runtime/orca-runtime'
-import type { RpcMethod } from '../../src/main/runtime/rpc/core'
-import { withLinearRpcCaller } from '../../src/main/linear/requests/linear-request-caller'
-import { createLinearClient } from '../../src/main/linear/requests/linear-sdk'
+import { main } from '../../../../src/cli/index'
+import { RuntimeClientError } from '../../../../src/cli/runtime/connection/types'
+import { RuntimeLinearCommands } from '../../../../src/main/runtime/integrations/linear/runtime-linear-connection-commands'
+import { LINEAR_AGENT_ACCESS_METHODS } from '../../../../src/main/runtime/rpc/methods/integrations/linear/linear-agent-access'
+import { setActiveSink } from '../../../../src/main/observability/tracer'
+import type { OrcaRuntimeService } from '../../../../src/main/runtime/orca-runtime'
+import type { RpcMethod } from '../../../../src/main/runtime/rpc/core'
+import { withLinearRpcCaller } from '../../../../src/main/linear/requests/linear-request-caller'
+import { createLinearClient } from '../../../../src/main/linear/requests/linear-sdk'
 
 const { workspace, readWorkspaces, loadCredential, callRuntime } = vi.hoisted(() => ({
   workspace: {
@@ -21,17 +21,17 @@ const { workspace, readWorkspaces, loadCredential, callRuntime } = vi.hoisted(()
   callRuntime: vi.fn()
 }))
 
-vi.mock('../../src/cli/runtime/client.js', () => ({
+vi.mock('../../../../src/cli/runtime/client.js', () => ({
   RuntimeClient: class {
     isRemote = true
     call = callRuntime
   }
 }))
-vi.mock('../../src/main/linear/accounts/linear-token-store', () => ({
+vi.mock('../../../../src/main/linear/accounts/linear-token-store', () => ({
   loadCredential,
   getWorkspaceTokenProtection: async () => null
 }))
-vi.mock('../../src/main/linear/accounts/linear-workspace-registry', () => ({
+vi.mock('../../../../src/main/linear/accounts/linear-workspace-registry', () => ({
   getWorkspaceState: async () => ({ workspaces: readWorkspaces() }),
   getWorkspaceFile: async () => ({ workspaces: readWorkspaces() }),
   resolveWorkspaceId: async (id?: string | null) => id ?? workspace.id,
@@ -75,17 +75,19 @@ function fixture(apiKey: string) {
     setWorktreeMeta: neverCalled,
     emitClientEvent: neverCalled
   })
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the four exercised handlers call only the Linear command surface, provided by the real command runtime.
+  const rpcRuntime = runtime as unknown as OrcaRuntimeService
   callRuntime.mockImplementation(async (methodName: string, params: unknown) => {
-    const method: RpcMethod | undefined = LINEAR_AGENT_ACCESS_METHODS.find(
-      ({ name }) => name === methodName
-    ) as RpcMethod | undefined
-    if (!method) {
+    const declaration = LINEAR_AGENT_ACCESS_METHODS.find(({ name }) => name === methodName)
+    if (!declaration) {
       throw new Error(`Unexpected RPC method ${methodName}`)
     }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the selected declaration's schema parses the input before its matching handler receives it.
+    const method = declaration as RpcMethod
     try {
       const result = await withLinearRpcCaller(methodName, true, () =>
         method.handler(method.params?.parse(params), {
-          runtime: runtime as unknown as OrcaRuntimeService
+          runtime: rpcRuntime
         })
       )
       return { id: 'test', ok: true, result, _meta: { runtimeId: 'test' } }

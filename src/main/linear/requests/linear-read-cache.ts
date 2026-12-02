@@ -93,11 +93,12 @@ export async function cachedLinearRead<Data>(
     }
   }
   signal?.throwIfAborted()
-  // SAFETY: The key includes the entire document and variables, so each reader gets its own copy of the matching SDK response.
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the credential, entire document and variables select the matching SDK response.
+  const result = response as LinearRawResponse<Data>
   return {
-    ...response,
-    data: structuredClone(response.data),
-    extensions: structuredClone(response.extensions),
-    headers: new Headers(response.headers)
-  } as LinearRawResponse<Data>
+    ...result,
+    data: structuredClone(result.data),
+    extensions: structuredClone(result.extensions),
+    headers: new Headers(result.headers)
+  }
 }
