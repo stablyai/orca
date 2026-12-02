@@ -39,6 +39,12 @@ export function UsageNoteInfo({ note }: { note: string }): React.JSX.Element {
       downOnIcon = false
       upOnIcon = false
     }
+    // Why: a leave with a button held is an excursion; the press origin must survive it.
+    const onPointerLeave = (event: PointerEvent): void => {
+      if (event.buttons === 0) {
+        resetPress()
+      }
+    }
     const onClick = (event: MouseEvent): void => {
       const straddled = downOnIcon !== upOnIcon
       resetPress()
@@ -52,7 +58,7 @@ export function UsageNoteInfo({ note }: { note: string }): React.JSX.Element {
     item.addEventListener('pointerup', onPointerUp, true)
     item.addEventListener('pointercancel', resetPress, true)
     // Target-only: pointerleave does not bubble, so capture would fire when leaving the icon for the row.
-    item.addEventListener('pointerleave', resetPress)
+    item.addEventListener('pointerleave', onPointerLeave)
     item.addEventListener('keydown', resetPress, true)
     item.addEventListener('click', onClick, true)
     return () => {
@@ -61,7 +67,7 @@ export function UsageNoteInfo({ note }: { note: string }): React.JSX.Element {
       item.removeEventListener('pointerdown', onPointerDown, true)
       item.removeEventListener('pointerup', onPointerUp, true)
       item.removeEventListener('pointercancel', resetPress, true)
-      item.removeEventListener('pointerleave', resetPress)
+      item.removeEventListener('pointerleave', onPointerLeave)
       item.removeEventListener('keydown', resetPress, true)
       item.removeEventListener('click', onClick, true)
     }
