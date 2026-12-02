@@ -214,6 +214,9 @@ export type AcpDialect = {
   /** Calls still running at a prompt's end were backgrounded, and the agent later resumes work
    *  unprompted to report them; that work arrives with no open turn. */
   reactiveWakeups?: true
+  /** Each model step ends with `usage_update` before any tool calls it requested; a later step in
+   *  the same prompt after a visible reply with no tool call marks an in-turn wakeup boundary. */
+  usageEndsModelStep?: true
   /** Resumes with its own explicit turn on background exit (guarded by Orca's fallback wake). */
   wakesOnBackgroundExit?: true
   /** Older releases than `version` run, but the chat warns with `notice`. */

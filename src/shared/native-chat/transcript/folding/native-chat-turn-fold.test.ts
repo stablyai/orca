@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
+import { AGENT_SESSION_REPLY_BOUNDARY_PRESENTATION } from '../../../agent-session/journal/agent-session-reply-boundary'
 import type { NativeChatBlock, NativeChatMessage } from '../../native-chat-types'
+import { foldToolMessages } from '../../tools/native-chat-tool-fold'
 import { NATIVE_CHAT_ADVISOR_PRESENTATION } from '../notices/native-chat-notice'
 import { nativeChatTurnFold, nativeChatTurnFoldRow } from './native-chat-turn-fold'
 
@@ -29,6 +31,18 @@ const advisor = (note: string): NativeChatBlock => ({
   presentation: NATIVE_CHAT_ADVISOR_PRESENTATION
 })
 
+const replyBoundary: NativeChatBlock = {
+  type: 'text',
+  text: '',
+  presentation: AGENT_SESSION_REPLY_BOUNDARY_PRESENTATION
+}
+
+const subagentGroup: NativeChatBlock = {
+  type: 'subagent-group',
+  groupId: 't',
+  agents: [{ id: 'sub-1', label: 'Worker', state: 'completed' }]
+}
+
 describe('nativeChatTurnFold', () => {
   it('keeps a words reply right before an advisor card and folds narration that work followed', () => {
     expect(
@@ -44,5 +58,43 @@ describe('nativeChatTurnFold', () => {
         ['assistant', [text('Tests pass.')]]
       ])
     ).toEqual([1, 2, 3, 5, 6, 7])
+  })
+
+  it('keeps an earlier visible reply before an in-turn wakeup boundary without folding wakeup tools into it', () => {
+    const raw: NativeChatMessage[] = (
+      [
+        ['user', [text('Run Worker and report back.')]],
+        ['assistant', [text('Launching Worker.')]],
+        ['assistant', [call]],
+        ['assistant', [text('Started Worker; will report back.')]],
+        ['assistant', [subagentGroup]],
+        ['system', [replyBoundary]],
+        ['assistant', [call]],
+        ['assistant', [text('Worker finished with 99.')]]
+      ] as const
+    ).map(([role, blocks], index) => ({
+      id: `m${index}`,
+      role,
+      blocks: [...blocks],
+      timestamp: null,
+      source: 'transcript'
+    }))
+
+    // Tool folding must not absorb the wakeup's tool call (m6) into the earlier reply (m3).
+    const afterToolFold = foldToolMessages(raw)
+    const firstReply = afterToolFold.find((row) => row.id === 'm3')
+    expect(firstReply?.blocks).toEqual([text('Started Worker; will report back.')])
+
+    const fold = nativeChatTurnFold({
+      rows: afterToolFold.map((row) => nativeChatTurnFoldRow(row, 't', undefined)),
+      settledTurnKeys: new Set(['t']),
+      expandedTurnKeys: new Set()
+    })
+    const visibleIds = afterToolFold
+      .filter((row, index) => !fold.foldedRows.has(index) && row.id !== 'm5')
+      .map((row) => row.id)
+    // User prompt (m0), first visible reply (m3), subagent roster (m4), and wakeup reply (m7) stay visible.
+    // Pre-tool narration (m1, which absorbed m2) and wakeup tool call (m6) fold behind the turn bar.
+    expect(visibleIds).toEqual(['m0', 'm3', 'm4', 'm7'])
   })
 })

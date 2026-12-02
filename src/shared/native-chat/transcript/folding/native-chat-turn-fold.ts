@@ -8,6 +8,7 @@ import { AGENT_SESSION_GOAL_CHECK_PRESENTATION } from '../../../agent-session/th
 import { NATIVE_CHAT_GOAL_CHECK_SUMMARY } from '../turns/native-chat-thread-goal-rows'
 import { AGENT_SESSION_ORCA_STOP_PRESENTATION } from '../../../agent-session/lifecycle/stopping/agent-session-orca-stop'
 import { AGENT_SESSION_TURN_NOTICE_PRESENTATION } from '../../../agent-session/journal/agent-session-turn-notice'
+import { AGENT_SESSION_REPLY_BOUNDARY_PRESENTATION } from '../../../agent-session/journal/agent-session-reply-boundary'
 import { NATIVE_CHAT_ADVISOR_PRESENTATION } from '../notices/native-chat-notice'
 import {
   deriveNativeChatRowContent,
@@ -137,7 +138,8 @@ function deriveTurnFoldRow(
         (block) =>
           block.type === 'text' &&
           (block.presentation === AGENT_SESSION_HOOK_SENT_BACK_PRESENTATION ||
-            block.presentation === AGENT_SESSION_GOAL_CHECK_PRESENTATION)
+            block.presentation === AGENT_SESSION_GOAL_CHECK_PRESENTATION ||
+            block.presentation === AGENT_SESSION_REPLY_BOUNDARY_PRESENTATION)
       ),
     endsWordsReply: message.blocks.some(
       (block) => block.type === 'text' && block.presentation === NATIVE_CHAT_ADVISOR_PRESENTATION
