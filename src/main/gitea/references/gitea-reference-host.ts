@@ -1,4 +1,4 @@
-import { getEnvGiteaAuth } from '../requests/gitea-request'
+import { getGiteaAuthConfig } from '../auth-config'
 import { deriveGiteaWebBaseUrl, getServerFile } from '../servers/gitea-server-store'
 
 function isUnderWebBase(webBaseUrl: string, url: URL): boolean {
@@ -15,7 +15,7 @@ function isUnderWebBase(webBaseUrl: string, url: URL): boolean {
   return !basePath || url.pathname.toLowerCase().startsWith(`${basePath}/`)
 }
 
-/** True when the URL lives on a Gitea server this host knows (Settings or ORCA_GITEA_API_BASE_URL). */
+/** True when the URL lives on a Gitea server this host knows (a saved server, the Settings server URL or ORCA_GITEA_API_BASE_URL). */
 export async function isConnectedGiteaUrl(input: string): Promise<boolean> {
   let url: URL
   try {
@@ -23,7 +23,7 @@ export async function isConnectedGiteaUrl(input: string): Promise<boolean> {
   } catch {
     return false
   }
-  const envBase = getEnvGiteaAuth().apiBaseUrl
+  const envBase = getGiteaAuthConfig().apiBaseUrl
   const apiBases = [
     ...(await getServerFile()).servers.map((server) => server.apiBaseUrl),
     ...(envBase ? [envBase] : [])
