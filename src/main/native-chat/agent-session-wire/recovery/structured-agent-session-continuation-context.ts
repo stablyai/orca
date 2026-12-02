@@ -22,7 +22,7 @@ import { MAX_CONTINUATION_EXCERPTS } from '../../agent-session-journal/journal-r
 import {
   ContinuedTranscriptMarkers,
   continuedFileText,
-  continuedTranscriptHead,
+  continuedTranscriptPayload,
   readContinuedFileExcerpt,
   readMissingContinuedExcerpts
 } from '../../conversation-context/agent-session-continued-transcript'
@@ -102,7 +102,7 @@ export async function writeContinuationContext({
   const emptyExcerptIndices = new Set<number>()
   context.continued.forEach((part, index) => {
     const current = items[part.index]
-    if (index >= excerptStart && continuedTranscriptHead(current) === '') {
+    if (index >= excerptStart && continuedTranscriptPayload(current)?.head === '') {
       emptyExcerptIndices.add(index)
     }
     items[part.index] = markers.mark(current, index)

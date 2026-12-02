@@ -17,23 +17,33 @@ export const STORED_OUTPUT_EXCERPT_READ_BYTES =
 const EXCERPT_EDGE_CHARS = 512
 const JSON_PREFIX_BYTES = 1 + EXCERPT_EDGE_CHARS * 6
 const JSON_STRING_PREFIX = /^"(?:[^"\\]|\\(?:["\\/bfnrt]|u[\da-f]{4}))*/i
+const MAX_STORED_OUTPUT_EXCERPT_BLOB_BYTES = 2 * 1024 * 1024
+const MAX_STORED_OUTPUT_EXCERPT_TOTAL_BLOB_BYTES = 2 * 1024 * 1024
 
 export function readStoredOutputExcerpts(
   db: Database.Database,
   scope: readonly [sessionId: string, epoch: string],
   parts: readonly JournalContinuationExcerpt[]
 ): readonly (string | null)[] {
-  const read = db.prepare(`SELECT substr(output_blob, 1, ?) AS prefix FROM journal_items
-    WHERE session_id=? AND epoch=? AND item_id=? AND revision=? AND hidden=0
-      AND kind=? AND output_blob IS NOT NULL`)
+  const item = `FROM journal_items
+    WHERE session_id=? AND epoch=? AND item_id=? AND revision=? AND hidden=0 AND kind=?`
+  // SQLite reads the length from the record header, but substr materializes its whole BLOB input.
+  const size = db.prepare(`SELECT octet_length(output_blob) AS blob_bytes ${item}`)
+  const read = db.prepare(`SELECT substr(output_blob, 1, ?) AS prefix ${item}`)
+  let remainingBytes = MAX_STORED_OUTPUT_EXCERPT_TOTAL_BLOB_BYTES
   return parts.slice(0, MAX_CONTINUATION_EXCERPTS).map(({ itemId, revision, field }) => {
-    const row = read.get(
-      STORED_OUTPUT_EXCERPT_READ_BYTES,
-      ...scope,
-      itemId,
-      revision,
-      field === 'patch' ? 'diff' : 'tool-call'
-    )
+    const key = [...scope, itemId, revision, field === 'patch' ? 'diff' : 'tool-call']
+    const bytes = size.get(...key)?.blob_bytes
+    if (
+      typeof bytes !== 'number' ||
+      bytes <= 0 ||
+      bytes > MAX_STORED_OUTPUT_EXCERPT_BLOB_BYTES ||
+      bytes > remainingBytes
+    ) {
+      return null
+    }
+    remainingBytes -= bytes
+    const row = read.get(STORED_OUTPUT_EXCERPT_READ_BYTES, ...key)
     return row?.prefix instanceof Uint8Array ? decodeStoredOutputExcerpt(row.prefix) : null
   })
 }

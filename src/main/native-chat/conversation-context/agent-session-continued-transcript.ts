@@ -7,16 +7,13 @@ import type { NativeChatMessage } from '../../../shared/native-chat/native-chat-
 import {
   MAX_CONTINUATION_EXCERPTS,
   type AgentSessionJournalReads,
-  type JournalContinuationContext
+  type JournalContinuationContext,
+  type JournalContinuationExcerpt
 } from '../agent-session-journal/journal-reads'
 
-export function continuedTranscriptHead(item: AgentJournalRenderItem): string | undefined {
+export function continuedTranscriptPayload(item: AgentJournalRenderItem) {
   const { body } = item
-  return body.kind === 'diff'
-    ? body.patch.head
-    : body.kind === 'tool-call'
-      ? body.output?.head
-      : undefined
+  return body.kind === 'diff' ? body.patch : body.kind === 'tool-call' ? body.output : undefined
 }
 
 export function withContinuedTranscriptHead(
@@ -41,28 +38,39 @@ export async function readMissingContinuedExcerpts(
   journal: Pick<AgentSessionJournalReads, 'continuationExcerpts'>,
   signal?: AbortSignal
 ): Promise<Map<number, string>> {
-  const missing = []
+  const missing: { part: JournalContinuationExcerpt; index: number; fallback: string }[] = []
   // Older continued rows cannot displace the recent evidence in the handoff's tool budget.
   const start = Math.max(0, context.continued.length - MAX_CONTINUATION_EXCERPTS)
-  for (let index = start; index < context.continued.length; index++) {
+  for (let index = context.continued.length - 1; index >= start; index--) {
     const part = context.continued[index]
-    if (continuedTranscriptHead(context.items[part.index]) === '') {
-      missing.push({ index, itemId: part.itemId, revision: part.revision, field: part.field })
+    const payload = continuedTranscriptPayload(context.items[part.index])
+    if (payload?.head === '') {
+      missing.push({
+        part: { itemId: part.itemId, revision: part.revision, field: part.field },
+        index,
+        // Projection already reports the byte count when the saved output itself was truncated.
+        fallback: payload.truncated ? '' : `… (${payload.byteLength} bytes)`
+      })
     }
   }
   const excerpts = new Map<number, string>()
   if (missing.length > 0) {
     const result = await journal
-      .continuationExcerpts(context.cursor.epoch, missing, signal)
+      .continuationExcerpts(
+        context.cursor.epoch,
+        missing.map(({ part }) => part),
+        signal
+      )
       .catch((error: unknown) => {
         signal?.throwIfAborted()
         console.warn('[agent-session-journal] saved handoff excerpts could not be read', error)
         return []
       })
     signal?.throwIfAborted()
-    result.forEach((excerpt, index) => {
+    missing.forEach(({ index, fallback }, position) => {
+      const excerpt = result[position] || fallback
       if (excerpt) {
-        excerpts.set(missing[index].index, excerpt)
+        excerpts.set(index, excerpt)
       }
     })
   }

@@ -2,6 +2,7 @@
 // 10N (2,560) compressed 1 MiB stored tool outputs must not inflate full blobs or serialize full
 // items, and legacy markers without jsonBytes must stop decompression at the inline bound.
 import type * as Zlib from 'node:zlib'
+import { createHash } from 'node:crypto'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import Database from '../../sqlite/sync-database'
 import type { AgentJournalRenderItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
@@ -27,7 +28,7 @@ vi.mock('node:zlib', async (load) => {
     ...actual,
     zstdDecompressSync: (...args: Parameters<typeof actual.zstdDecompressSync>) => {
       metrics.calls++
-      metrics.compressedBytes += args[0].byteLength
+      metrics.compressedBytes += Buffer.byteLength(args[0])
       const limit = args[1]?.maxOutputLength
       if (typeof limit === 'number' && limit > metrics.maxObservedLimit) {
         metrics.maxObservedLimit = limit
@@ -41,11 +42,12 @@ vi.mock('node:zlib', async (load) => {
 
 const TARGET = { sessionId: 'chat-perf', epoch: 'epoch-1' }
 const ONE_MIB = 1024 * 1024
+const START = 'START-MARKER '.repeat(40)
+const END = ' END-MARKER'.repeat(40)
 const ONE_MIB_OUTPUT =
-  `${'START-MARKER '.repeat(40)}${'tool output payload line\n'.repeat(42_000)}${' END-MARKER'.repeat(40)}`.slice(
-    0,
-    ONE_MIB
-  )
+  START +
+  'tool output payload line\n'.repeat(44_000).slice(0, ONE_MIB - START.length - END.length) +
+  END
 const EXPECTED_EXCERPT = ''
 
 function seedCompressedOutputs(
@@ -54,7 +56,7 @@ function seedCompressedOutputs(
     output?: string
     legacyTruncatedWithoutJsonBytes?: boolean
     inputText?: string
-    includeDiff?: boolean
+    diffs?: 'last' | 'all'
   } = {}
 ): Database.Database {
   const output = options.output ?? ONE_MIB_OUTPUT
@@ -88,22 +90,22 @@ function seedCompressedOutputs(
     throw new Error('expected output to store compressed')
   }
   const basePayload = JSON.parse(JSON.stringify(stored.item))
-  const diff = options.includeDiff
+  const diff = options.diffs
     ? storeJournalItemOutput({
         ...template,
         body: {
           kind: 'diff',
           path: 'file.ts',
           patch: {
-            head: ONE_MIB_OUTPUT.replaceAll('START-MARKER', 'PATCH-MARKER'),
-            byteLength: ONE_MIB,
+            head: output.replaceAll('START-MARKER', 'PATCH-MARKER'),
+            byteLength: Buffer.byteLength(output),
             digest: 'sha256:diff',
             truncated: false
           }
         }
       })
     : null
-  if (options.includeDiff && !diff) {
+  if (options.diffs && !diff) {
     throw new Error('expected patch to store compressed')
   }
   if (legacy) {
@@ -118,7 +120,7 @@ function seedCompressedOutputs(
   runJournalTransaction(db, () => {
     for (let i = 0; i < count; i++) {
       const itemId = `tool-${i}`
-      const patch = i === count - 1 ? diff : null
+      const patch = options.diffs === 'all' || i === count - 1 ? diff : null
       const payload = {
         ...(patch?.item ?? basePayload),
         itemId,
@@ -139,6 +141,27 @@ function seedCompressedOutputs(
     }
   })
   return db
+}
+
+function handoffSends(db: Database.Database) {
+  const reads = journalSqlReads(
+    { point: async (request) => readJournalSqlPoint(db, request) },
+    TARGET.sessionId
+  )
+  const journal = { reads, stateDirectory: '' }
+  return [
+    () => buildStructuredAgentSessionProviderHandoffText(journal, 'current', 2),
+    async () =>
+      (
+        await readReplacementCatchUp(journal, {
+          sessionId: TARGET.sessionId,
+          wslDistro: null,
+          linkId: 'replacement',
+          beforeFence: 2,
+          submissionId: 'current'
+        })
+      )?.text
+  ]
 }
 
 afterEach(() => {
@@ -224,27 +247,12 @@ describe('continuation context bounded stored-blob hydration performance contrac
   })
 
   it('only decodes one block per selected excerpt at N and 10N for both send paths', async () => {
+    expect(ONE_MIB_OUTPUT).toHaveLength(ONE_MIB)
+    expect(ONE_MIB_OUTPUT.endsWith('END-MARKER')).toBe(true)
     for (const count of [32, 320]) {
-      const db = seedCompressedOutputs(count, { includeDiff: true })
+      const db = seedCompressedOutputs(count, { diffs: 'last' })
       try {
-        const reads = journalSqlReads(
-          { point: async (request) => readJournalSqlPoint(db, request) },
-          TARGET.sessionId
-        )
-        const journal = { reads, stateDirectory: '' }
-        for (const send of [
-          () => buildStructuredAgentSessionProviderHandoffText(journal, 'current', 2),
-          async () =>
-            (
-              await readReplacementCatchUp(journal, {
-                sessionId: TARGET.sessionId,
-                wslDistro: null,
-                linkId: 'replacement',
-                beforeFence: 2,
-                submissionId: 'current'
-              })
-            )?.text
-        ]) {
+        for (const send of handoffSends(db)) {
           metrics.calls = 0
           metrics.decompressedBytes = 0
           metrics.compressedBytes = 0
@@ -262,6 +270,71 @@ describe('continuation context bounded stored-blob hydration performance contrac
       } finally {
         db.close()
       }
+    }
+  })
+
+  it('loads only the newest of 32 large compressed diffs and summarizes skipped results', async () => {
+    const random = createHash('shake256', { outputLength: 1_572_864 })
+      .update('stored diff materialization contract')
+      .digest('base64')
+    const marker = 'START-MARKER'
+    const output = `${marker}${random.slice(marker.length)}`
+    const db = seedCompressedOutputs(32, { output, diffs: 'all' })
+    try {
+      const prepare = db.prepare.bind(db)
+      const sizes = prepare('SELECT octet_length(output_blob) AS bytes FROM journal_items').all()
+      const bytes = Number(sizes[0].bytes)
+      expect(sizes).toHaveLength(32)
+      expect(sizes.every((row) => row.bytes === bytes)).toBe(true)
+      expect(bytes).toBeGreaterThan(1_500_000)
+      expect(bytes).toBeLessThan(2 * ONE_MIB)
+      const loads: { itemId: string; bytes: number }[] = []
+      db.function('measure_loaded_blob', (blob, itemId) => {
+        if (!(blob instanceof Uint8Array) || typeof itemId !== 'string') {
+          throw new Error('expected a journal BLOB and item ID')
+        }
+        loads.push({ itemId, bytes: blob.byteLength })
+        return blob
+      })
+      // Measure the full BLOB passed into SQLite's substring, before SQLite returns a prefix.
+      const statements = vi
+        .spyOn(db, 'prepare')
+        .mockImplementation((sql) =>
+          prepare(
+            sql
+              .replaceAll('substr(output_blob,', 'substr(measure_loaded_blob(output_blob,item_id),')
+              .replaceAll(
+                'ELSE output_blob END',
+                'ELSE measure_loaded_blob(output_blob,item_id) END'
+              )
+          )
+        )
+      for (const send of handoffSends(db)) {
+        loads.length = 0
+        const handoff = await send()
+        expect(loads).toEqual([{ itemId: 'tool-31', bytes }])
+        expect(handoff).toContain('[tool result] call=tool-31 PATCH-MARKER')
+        expect(handoff).toContain('[tool result] call=tool-30 … (2097152 bytes)')
+      }
+      const [metadata] = statements.mock.calls.find(([sql]) =>
+        sql.startsWith('SELECT octet_length(output_blob)')
+      )!
+      const outputColumn = prepare(
+        "SELECT cid FROM pragma_table_info('journal_items') WHERE name='output_blob'"
+      ).get()?.cid
+      const bytecode = prepare(`EXPLAIN ${metadata}`).all(
+        TARGET.sessionId,
+        TARGET.epoch,
+        'tool-30',
+        1,
+        'diff'
+      )
+      expect(
+        bytecode.filter((op) => op.opcode === 'Column' && op.p2 === outputColumn).map((op) => op.p5)
+      ).toEqual([192])
+    } finally {
+      vi.restoreAllMocks()
+      db.close()
     }
   })
 })

@@ -161,6 +161,7 @@ export type AgentSessionJournalReads = {
     boundary?: JournalContinuationBoundary,
     signal?: AbortSignal
   ): Promise<JournalContinuationContext>
+  /** Reads the newest candidates first and returns null slots for skipped outputs. */
   continuationExcerpts(
     epoch: string,
     parts: readonly JournalContinuationExcerpt[],
