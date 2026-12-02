@@ -20,6 +20,7 @@ import {
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { agentTaskGroupHostRow, selectWorkspaceAgentTaskGroups } from './agent-task-group-source'
+import { writeAgentTaskGroupsToHost } from './agent-task-group-host-write'
 
 type AgentTaskGroupActions = Pick<
   UISlice,
@@ -125,28 +126,22 @@ export function createAgentTaskGroupActions(
       }
     }
     // The meta update shows the change at once and reverts it itself if the host refuses.
-    void state
-      .updateWorktreeMeta(
-        worktreeId,
-        { agentTaskGroups: next },
-        executionHostId ? { executionHostId } : undefined
-      )
-      .then((result) => {
-        settleWrite()
-        if (result.ok) {
-          // The host's copy now stands for this device's.
-          hostConfirmedKeepsGroups.set(workspaceKey, true)
-          setOnThisDevice(workspaceKey, null)
-          return
-        }
-        if (hostConfirmedKeepsGroups.get(workspaceKey)) {
-          // Why: the sidebar shows the host's groups, so a device copy of a refused edit would stay hidden.
-          showSaveRefused()
-          return
-        }
-        // A host too old to keep groups leaves them on this device.
-        keepRefusedOnThisDevice(workspaceKey, next)
-      }, settleWrite)
+    void writeAgentTaskGroupsToHost(get, workspaceKey, next).then((result) => {
+      settleWrite()
+      if (result.ok) {
+        // The host's copy now stands for this device's.
+        hostConfirmedKeepsGroups.set(workspaceKey, true)
+        setOnThisDevice(workspaceKey, null)
+        return
+      }
+      if (hostConfirmedKeepsGroups.get(workspaceKey)) {
+        // Why: the sidebar shows the host's groups, so a device copy of a refused edit would stay hidden.
+        showSaveRefused()
+        return
+      }
+      // A host too old to keep groups leaves them on this device.
+      keepRefusedOnThisDevice(workspaceKey, next)
+    }, settleWrite)
     return true
   }
 

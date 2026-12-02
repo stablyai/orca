@@ -4,6 +4,7 @@ import {
   getWorktreeIdFromHostIdentity
 } from '../../../../../shared/worktree/host-qualified-identity'
 import { agentTaskGroupHostRow } from './agent-task-group-source'
+import { writeAgentTaskGroupsToHost } from './agent-task-group-host-write'
 
 type GroupStore = {
   getState: () => AppState
@@ -42,12 +43,8 @@ export function moveDeviceAgentTaskGroupsToHosts(store: GroupStore): void {
       })
       continue
     }
-    void state
-      .updateWorktreeMeta(
-        worktreeId,
-        { agentTaskGroups: groups },
-        executionHostId ? { executionHostId } : undefined
-      )
+    // Shares the edits' write order, so a later edit is not replaced by this older set.
+    void writeAgentTaskGroupsToHost(store.getState, workspaceKey, groups)
       .then((result) => {
         if (!result.ok) {
           // The device copy stays; a later call may offer it again.

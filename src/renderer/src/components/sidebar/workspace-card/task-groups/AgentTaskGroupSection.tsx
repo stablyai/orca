@@ -101,7 +101,7 @@ export const AgentTaskGroupSection = React.memo(function AgentTaskGroupSection({
     <div
       role="treeitem"
       aria-level={1}
-      aria-expanded={!collapsed}
+      aria-expanded={!collapsed || revealFolded}
       aria-label={group.name}
       data-agent-task-group={group.id}
       className="min-w-0"
