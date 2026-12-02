@@ -4,6 +4,7 @@ import { resolveQuickCreateLinkedWorkItemPrompt } from '@/lib/work-items/linked-
 import { useCallback } from 'react'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import type { WorktreeCreationRequest } from '@/lib/workspace/creation/pending-worktree-creation'
+import { isOpenShellRecipe } from '../../../../../shared/remote-runtime/openshell/openshell-recipe'
 import { useAppStore } from '@/store/index'
 import { isWorkspaceStatusAllowedOnHost } from '@/store/workspaces/status/host-workspace-status-columns'
 import { settleComposerSubmit } from '@/lib/workspace/creation/composer-submit-cancellation'
@@ -114,6 +115,8 @@ export function useQuickCreationExecution(input: QuickCreationExecutionInput) {
       }
 
       let ephemeralVmRecipe: WorktreeCreationRequest['ephemeralVmRecipe']
+      // Built-in environments run Orca's own driver, not repo scripts, so there is nothing to trust.
+      let ephemeralVmRecipeNeedsTrust = false
 
       const activeEphemeralVmRecipeId = ephemeralVmsEnabled ? selectedEphemeralVmRecipeId : null
 
@@ -127,6 +130,7 @@ export function useQuickCreationExecution(input: QuickCreationExecutionInput) {
           projectId: selectedWorkspaceTarget.target.projectId,
           ...(selectedRecipe?.checkoutMode ? { checkoutMode: selectedRecipe.checkoutMode } : {})
         }
+        ephemeralVmRecipeNeedsTrust = !selectedRecipe || !isOpenShellRecipe(selectedRecipe)
       }
 
       const promptDelivery = quickDraftPrompt ? 'draft' : 'auto-submit'
@@ -227,7 +231,7 @@ export function useQuickCreationExecution(input: QuickCreationExecutionInput) {
           ? {
               ...hookPreparation,
               executionHostId: selectedRepoExecutionHostId ?? undefined,
-              confirmVmRecipe: true
+              confirmVmRecipe: ephemeralVmRecipeNeedsTrust
             }
           : hookPreparation,
         pendingFirstAgentMessageRename,

@@ -43,5 +43,8 @@ export const ephemeralVmApi = {
       callback(checkouts)
     ipcRenderer.on(PENDING_VM_CHECKOUTS_CHANGED_CHANNEL, listener)
     return () => ipcRenderer.removeListener(PENDING_VM_CHECKOUTS_CHANGED_CHANNEL, listener)
-  }
+  },
+  listOpenShellAccessRequests: () => ipcRenderer.invoke('ephemeralVm:listOpenShellAccessRequests'),
+  decideOpenShellAccessRequest: (args) =>
+    ipcRenderer.invoke('ephemeralVm:decideOpenShellAccessRequest', args)
 } satisfies PreloadApi['ephemeralVm']

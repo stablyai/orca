@@ -15497,6 +15497,33 @@
           "cancel": "Cancel",
           "confirm": "Remove",
           "unknownHost": "Unknown host"
+        },
+        "openShell": {
+          "imageLabel": "Sandbox image",
+          "imageHint": "Required. The image needs git, Node.js 18 or later, and npm.",
+          "gatewayLabel": "Gateway",
+          "gatewayPlaceholder": "Active gateway",
+          "gatewayHint": "A gateway name from openshell gateway list. Leave empty to use the active one.",
+          "policyLabel": "Policy file",
+          "policyPlaceholder": "Default policy",
+          "policyHint": "Path to a sandbox policy YAML; it must allow read-write /dev/pts and /dev/ptmx for terminals. Orca’s default allows those and blocks all outbound network access.",
+          "providersLabel": "Credential providers",
+          "providersHint": "OpenShell provider names to attach, separated by spaces.",
+          "description": "Adds an OpenShell sandbox option under Run on. Each workspace gets its own sandbox, created with the openshell CLI and deleted with the workspace.",
+          "toggleLabel": "Toggle OpenShell",
+          "search": {
+            "title": "NVIDIA OpenShell",
+            "description": "Run each workspace in its own policy-enforced OpenShell sandbox.",
+            "keywordNvidia": "nvidia",
+            "keywordPolicy": "policy"
+          },
+          "imagePlaceholder": "localhost/orca-openshell:latest",
+          "providersPlaceholder": "claude-code github",
+          "accessRequestsTitle": "Access requests",
+          "accessRequestsEmpty": "No pending requests. When a sandbox blocks a connection, OpenShell drafts a rule for it here.",
+          "accessRequestsNoSandboxes": "No OpenShell sandbox is running.",
+          "reject": "Reject",
+          "approve": "Approve"
         }
       },
       "right": {
@@ -21375,6 +21402,13 @@
       },
       "bitbucket": {
         "credentialsNeedNewerServer": "Update the remote Orca server to save Bitbucket credentials there."
+      },
+      "openShellAccess": {
+        "decisionFailed": "OpenShell did not apply that: {{error}}",
+        "toastTitle": "OpenShell access request",
+        "toastDescription": "{{binaries}} wants {{endpoints}} in {{workspace}}.",
+        "approve": "Approve",
+        "review": "Review"
       }
     },
     "ssh": {

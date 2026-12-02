@@ -18,6 +18,7 @@ import type { PersistedNativeChatSessionOptions } from '../native-chat/input/nat
 import type { AgentChatPermissionMode } from '../agent-launch/permissions/agent-chat-permission-mode'
 import type { ComputerAwakeMode } from '../app-lifecycle/computer-awake-mode'
 import type { CommitMessageAiSettings } from '../source-control/ai/generation/commit-message-ai-types'
+import type { OpenShellSettings } from '../remote-runtime/openshell/openshell-recipe'
 import type { HostSettingOverrides } from '../execution-host/host-setting-overrides'
 import type {
   ClaudeManagedAccount,
@@ -472,6 +473,8 @@ export type GlobalSettings = GlobalSettingsBase & {
   experimentalPluginIsolatedFrames?: boolean
   /** Experimental: per-workspace on-demand environment recipes and setup surface. */
   experimentalEphemeralVms?: boolean
+  /** Built-in NVIDIA OpenShell sandboxes under Run on; read through normalizeOpenShellSettings. */
+  openShell?: OpenShellSettings
   /** Experimental (Windows): add WSL distros as hosts, each running its own Orca server. */
   experimentalWslHosts?: boolean
   /** Declined the add-project offer to run a `\\wsl.localhost` project's distro as a host. */

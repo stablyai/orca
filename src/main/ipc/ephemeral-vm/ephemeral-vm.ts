@@ -13,6 +13,11 @@ import {
 import { registerEphemeralVmRuntimeHandlers } from './ephemeral-vm-runtime-handlers'
 import type { PluginService } from '../../plugins/plugin-service'
 import { getApprovedPluginVmRecipes } from '../../plugins/contributions/plugin-approved-vm-recipes'
+import { listGlobalVmRecipes } from './ephemeral-vm-global-recipes'
+import {
+  OPENSHELL_ACCESS_REQUEST_CHANNELS,
+  registerOpenShellAccessRequestHandlers
+} from './openshell-access-request-handlers'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import {
   cancelEphemeralVmProvision,
@@ -39,14 +44,18 @@ export function registerEphemeralVmHandlers(
     ]) {
       ipcMain.removeHandler(`ephemeralVm:${ch}`)
     }
+    for (const channel of OPENSHELL_ACCESS_REQUEST_CHANNELS) {
+      ipcMain.removeHandler(channel)
+    }
   }
   registerEphemeralVmRuntimeHandlers(store, ipc)
+  registerOpenShellAccessRequestHandlers(ipc)
   if (!options?.skipStartupReconcile) {
     reconcileInterruptedEphemeralVmProvisionsOnStartup(app.getPath('userData'))
   }
 
   ipc.handle('ephemeralVm:listRecipes', async (_event, args: { repoId: string }) => {
-    return listRecipes(store, args.repoId, await getApprovedPluginVmRecipes(pluginService))
+    return listRecipes(store, args.repoId, await listGlobalVmRecipes(store, pluginService))
   })
 
   ipc.handle(
