@@ -202,23 +202,28 @@ export class AgentSessionSubscribers {
     publishProviderReceived: (clientMessageId) => this.providerReceived(sessionId, clientMessageId)
   })
 
-  /** In-memory only: a reader that misses it keeps "Sending…" until the echo. */
+  /** In-memory only: a reader that misses it keeps "Sending…" until the echo. Sent bare, past the
+   *  frame builder, so it reads no queue and restates no state; the reader drops it after noting. */
   private providerReceived(sessionId: string, clientMessageId: string): void {
     for (const subscriber of this.subscribers(sessionId)) {
       if (!subscriber.receivesProviderReceipts) {
         continue
       }
-      const hostNow = this.now()
-      this.enqueue(subscriber, () =>
-        this.frames.emit(subscriber, {
-          type: 'batch',
-          sessionId,
-          batch: emptyAgentSessionBatch(subscriber.cursor),
-          fence: subscriber.fence,
-          hostNow,
-          providerReceived: clientMessageId
-        })
-      )
+      this.enqueue(subscriber, async () => {
+        if (!this.isActive(subscriber)) {
+          return
+        }
+        try {
+          subscriber.emit({
+            type: 'batch',
+            sessionId,
+            batch: emptyAgentSessionBatch(subscriber.cursor),
+            providerReceived: clientMessageId
+          })
+        } catch (error) {
+          this.fail(subscriber, error)
+        }
+      })
     }
   }
 

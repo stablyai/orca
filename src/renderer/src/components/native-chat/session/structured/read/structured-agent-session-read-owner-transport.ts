@@ -1,6 +1,9 @@
 import type { AgentProviderSessionMetadata } from '../../../../../../../shared/agent-session/lifecycle/agent-session-resume'
 import { startStructuredAgentSessionReadTransport } from './structured-agent-session-read-transport'
-import { noteStructuredAgentSessionProviderReceived } from '../delivery/structured-agent-session-provider-receipts'
+import {
+  forgetStructuredAgentSessionProviderReceipts,
+  noteStructuredAgentSessionProviderReceived
+} from '../delivery/structured-agent-session-provider-receipts'
 import { nativeChatShowsPromptSuggestions } from '../../../../../../../shared/native-chat/settings/native-chat-appearance-settings'
 import type { RuntimeClientTarget } from '../../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { StructuredAgentSessionAction } from '../../../../../../../shared/agent-session/view/live-read/structured-agent-session-reducer'
@@ -81,7 +84,7 @@ export function createReadOwnerTransport(
       getCursor: () => getSnapshot().state.cursor,
       ...commandCredit.forRun(),
       onHistoryReadInvalidated: invalidateOlderPages,
-      onProviderReceived: noteStructuredAgentSessionProviderReceived,
+      onProviderReceived: (id) => noteStructuredAgentSessionProviderReceived(sessionId, id),
       hydrate: getSnapshot().state.epoch === null ? hydrate : undefined,
       sessionId,
       target
@@ -90,6 +93,7 @@ export function createReadOwnerTransport(
     stopActiveRun = () => {
       captureActiveHistoryReadGuard = () => retiredHistoryRead
       transport.dispose()
+      forgetStructuredAgentSessionProviderReceipts(sessionId)
       stopActiveRun = null
       commandCredit.lost()
     }

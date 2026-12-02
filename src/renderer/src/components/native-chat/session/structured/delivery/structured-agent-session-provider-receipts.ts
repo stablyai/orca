@@ -1,24 +1,52 @@
 import { useSyncExternalStore } from 'react'
 
-// Client message ids the provider confirmed it holds. Memory only: a lost receipt keeps "Sending…".
-const MAX_RECEIPTS = 64
-let received: ReadonlySet<string> = new Set()
-const listeners = new Set<() => void>()
+// Per chat, the client message ids the provider confirmed it holds. Memory only: a lost receipt
+// keeps "Sending…" until the echo. A chat holds at most as many as Claude has sends in flight.
+const MAX_RECEIPTS_PER_SESSION = 64
+const NONE: ReadonlySet<string> = new Set()
+const bySession = new Map<string, ReadonlySet<string>>()
+const listeners = new Map<string, Set<() => void>>()
 
-export function noteStructuredAgentSessionProviderReceived(clientMessageId: string): void {
-  if (received.has(clientMessageId)) {
+function notify(sessionId: string): void {
+  listeners.get(sessionId)?.forEach((listener) => listener())
+}
+
+export function noteStructuredAgentSessionProviderReceived(
+  sessionId: string,
+  clientMessageId: string
+): void {
+  const held = bySession.get(sessionId) ?? NONE
+  if (held.has(clientMessageId)) {
     return
   }
-  const next = [...received, clientMessageId]
-  received = new Set(next.slice(-MAX_RECEIPTS))
-  listeners.forEach((listener) => listener())
+  bySession.set(sessionId, new Set([...held, clientMessageId].slice(-MAX_RECEIPTS_PER_SESSION)))
+  notify(sessionId)
 }
 
-function subscribe(listener: () => void): () => void {
-  listeners.add(listener)
-  return () => listeners.delete(listener)
+/** The chat's reader stopped; rows left pending show "Sending…" again until their echo. */
+export function forgetStructuredAgentSessionProviderReceipts(sessionId: string): void {
+  if (bySession.delete(sessionId)) {
+    notify(sessionId)
+  }
 }
 
-export function useStructuredAgentSessionProviderReceipts(): ReadonlySet<string> {
-  return useSyncExternalStore(subscribe, () => received)
+function subscribe(sessionId: string, listener: () => void): () => void {
+  const set = listeners.get(sessionId) ?? new Set()
+  set.add(listener)
+  listeners.set(sessionId, set)
+  return () => {
+    set.delete(listener)
+    if (set.size === 0 && listeners.get(sessionId) === set) {
+      listeners.delete(sessionId)
+    }
+  }
+}
+
+export function useStructuredAgentSessionProviderReceipts(
+  sessionId: string | undefined
+): ReadonlySet<string> {
+  return useSyncExternalStore(
+    (listener) => (sessionId ? subscribe(sessionId, listener) : () => {}),
+    () => (sessionId ? (bySession.get(sessionId) ?? NONE) : NONE)
+  )
 }

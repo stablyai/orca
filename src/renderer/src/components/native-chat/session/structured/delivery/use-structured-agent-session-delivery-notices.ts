@@ -19,6 +19,8 @@ export function useStructuredAgentSessionDeliveryNotices(args: {
   submissions: readonly AgentJournalSubmission[]
   journalItems: readonly AgentJournalRenderItem[]
   agentName: string
+  /** The chat whose provider receipts relabel its pending rows. */
+  sessionId?: string
   startFailures?: readonly AgentSessionFailureFact[]
 }): ReadonlyMap<string, NativeChatDeliveryNotice> {
   const { agentName, pending, submissions } = args
@@ -33,7 +35,7 @@ export function useStructuredAgentSessionDeliveryNotices(args: {
   )
   const startFailures = args.startFailures ?? loadedFailures
   const commandItemIds = useCommandItemIds(args.journalItems, hasRejected)
-  const received = useStructuredAgentSessionProviderReceipts()
+  const received = useStructuredAgentSessionProviderReceipts(args.sessionId)
   const notices = useMemo(
     () =>
       structuredAgentSessionDeliveryNotices({

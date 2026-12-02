@@ -68,6 +68,11 @@ export function createStructuredAgentSessionFrameHandler(
     ) {
       return
     }
+    // A receipt frame carries nothing else, so it never reaches appends, coalescing or state.
+    if (received.type === 'batch' && received.providerReceived !== undefined) {
+      args.onProviderReceived?.(received.providerReceived)
+      return
+    }
     const { readTextAppends } = frame
     const event = readTextAppends ? readTextAppends(received) : received
     if (!event) {
@@ -79,10 +84,6 @@ export function createStructuredAgentSessionFrameHandler(
     // Note delivered frames; local subscribe can resolve before the host refuses opening.
     if (event.type !== 'end') {
       reconnectScheduler.noteDelivered()
-    }
-    // Read straight off the frame: the coalescer may hold it while the window is hidden.
-    if (event.type === 'batch' && event.providerReceived !== undefined) {
-      args.onProviderReceived?.(event.providerReceived)
     }
     if (event.type === 'snapshot' || event.type === 'reset') {
       requestReader.invalidate()
