@@ -9,6 +9,8 @@ import { structuredWorkerIdentityFromRow } from '../terminal-authority/structure
 import { isStructuredWorkerHandle } from '../../../../shared/orchestration/workers/structured-worker-handle'
 import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../../shared/agent-session/identity/orca-session-address-prefix'
 import { committedHandBackTypes, type MailHandBack } from './messages/helper-mailbox-hand-back'
+import { listUndecidedGoneWorkersForRun } from './worker-presence/worker-presence-store'
+import { reconsiderWorkerRest } from '../workers/turn-stops/worker-presence-report'
 import { existsSync } from 'node:fs'
 import { structuredMailboxCustody } from '../mailbox/routing/structured-session-mail-target'
 import { closeOrphanedTerminalApprovals } from '../workers/approvals/terminal-approval-orphans'
@@ -206,6 +208,40 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
     // Nobody asleep: a read can release no sleeping-mail hold, so it costs nothing extra.
     db.mailReadWanted = () => this.owesAnySleepingMail()
     db.mailHandBackListener = (handBack) => this.offerHandedBackMail(db, handBack)
+    db.runCoordinatorBoundListener = (runId) => {
+      queueMicrotask(() => {
+        if (this._orchestrationDb === db) {
+          this.redriveRunAfterCoordinatorBind(db, runId)
+        }
+      })
+    }
+  }
+
+  /** Re-drives retained gone reports and pending Run escalations when a coordinator attaches or takes over. */
+  private redriveRunAfterCoordinatorBind(db: OrchestrationDb, runId: string): void {
+    if (this._orchestrationDb !== db || this.orchestrationDbClosedForQuit || isHostShuttingDown()) {
+      return
+    }
+    try {
+      const mailbox = `run:${runId}`
+      const pendingEscalationId = firstPendingRunEscalationId(db, mailbox)
+      for (const dispatchId of listUndecidedGoneWorkersForRun(db, runId)) {
+        reconsiderWorkerRest(db, dispatchId, this.workerTurnStopReportDeps)
+      }
+      if (pendingEscalationId) {
+        this.orchestrationMailboxNotifications.notifyWorkerReport(
+          mailbox,
+          'escalation',
+          pendingEscalationId
+        )
+      }
+    } catch (error) {
+      console.warn(
+        '[orchestration] failed to redrive Run escalations after coordinator bind',
+        runId,
+        error
+      )
+    }
   }
 
   /** Wakes the Run for helper mail its creator's settlement moved there, once that committed. */
@@ -228,6 +264,23 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
       this.mailPointerRepointScheduler.schedule(handBack.mailbox)
     }
   }
+}
+
+function firstPendingRunEscalationId(db: OrchestrationDb, mailbox: string): string | null {
+  const row = db.db
+    .prepare(
+      `SELECT id FROM messages
+        WHERE to_handle = ?
+          AND read = 0
+          AND delivered_at IS NULL
+          AND pointer_enter_pending = 0
+          AND type = 'escalation'
+          AND delivery_contract = 'current_delivery'
+        ORDER BY sequence
+        LIMIT 1`
+    )
+    .get(mailbox)
+  return typeof row?.id === 'string' ? row.id : null
 }
 
 /** Whether a released chat worker's reference read would find its chat on this host. */

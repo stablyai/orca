@@ -127,6 +127,21 @@ export function listUndecidedWorkerRests(db: OrchestrationDb): string[] {
     .flatMap((row) => (typeof row.dispatch_id === 'string' ? [row.dispatch_id] : []))
 }
 
+/** Dispatches in this Run whose worker went away with a report still undecided. */
+export function listUndecidedGoneWorkersForRun(db: OrchestrationDb, runId: string): string[] {
+  return db.db
+    .prepare(
+      `SELECT wp.dispatch_id
+         FROM worker_presence AS wp
+         JOIN dispatch_contexts AS d ON d.id = wp.dispatch_id
+        WHERE wp.report IS NOT NULL
+          AND wp.presence = 'gone'
+          AND d.run_id = ?`
+    )
+    .all(runId)
+    .flatMap((row) => (typeof row.dispatch_id === 'string' ? [row.dispatch_id] : []))
+}
+
 /** A worker report this machine relayed toward its Run home under this id. */
 export function hasRelayedWorkerReport(
   db: OrchestrationDb,
