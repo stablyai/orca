@@ -106,6 +106,12 @@ export const autoCancelled = fixture({
   resetIn: 134,
   auto: 'cancelled'
 })
+export const autoFailed = fixture({
+  agent: 'Codex',
+  window: 'session',
+  resetIn: 134,
+  auto: 'failed'
+})
 export const resetPassed = fixture({ agent: 'Codex', window: 'session', resetIn: -1, frame: true })
 export const readyAutoPending = fixture({
   agent: 'Codex',

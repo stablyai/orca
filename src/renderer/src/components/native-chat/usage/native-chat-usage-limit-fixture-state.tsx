@@ -25,7 +25,7 @@ export type UsageLimitFixtureState = {
   resetIn?: number
   /** Minutes until Orca's own continue, when it differs from the reset. */
   autoIn?: number
-  auto?: 'off' | 'scheduled' | 'cancelled'
+  auto?: 'off' | 'scheduled' | 'cancelled' | 'failed'
   account?: 'switch' | 'loading'
   handOff?: 'ready' | 'preparing' | 'none'
   frame?: boolean

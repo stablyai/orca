@@ -243,7 +243,8 @@ export function NativeChatUsageLimitCard({
           }
         ]
       : []),
-    ...(localSetting && (phase === 'waiting' || phase === 'ready')
+    // Only an unknown reset has no clock: there More is the one way to this machine's setting.
+    ...(localSetting && phase === 'unknown'
       ? [
           {
             key: 'settings',
@@ -258,7 +259,11 @@ export function NativeChatUsageLimitCard({
   ]
 
   const shownClockAuto =
-    phase === 'waiting' ? clockAuto : phase === 'unknown' && scheduled ? scheduled : null
+    phase === 'waiting'
+      ? clockAuto
+      : phase === 'unknown' && clockAuto && clockAuto.kind !== 'off'
+        ? clockAuto
+        : null
 
   return (
     <NativeChatDockJoinedCardFrame data-native-chat-usage-card="">

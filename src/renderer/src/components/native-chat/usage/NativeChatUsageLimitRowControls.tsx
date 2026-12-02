@@ -235,8 +235,8 @@ export function UsageLimitAutoContinueTool({
       </UsageLimitToolButton>
     )
   }
-  // The person stopped it: the clock turns it back on for this same cut. "Auto-continue settings…"
-  // stays one button to the right in the More menu, so this never jumps to Settings.
+  // The person stopped it: the clock turns it back on for this same cut (and reaches Settings when
+  // the card may offer that), so it never jumps to Settings in place of a resume.
   if (auto.kind === 'cancelled') {
     return (
       <UsageLimitToolButton
