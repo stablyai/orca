@@ -1,5 +1,11 @@
-import { describe, expect, it } from 'vitest'
-import { parseServerWorktreeRows } from './tray-agent-panel-remote-rows'
+import { describe, expect, it, vi } from 'vitest'
+import type { MobileDesktopRelayHosts } from '../runtime/mobile-desktop-relay/mobile-desktop-relay-hosts'
+import { parseServerWorktreeRows, TrayAgentPanelRemoteRows } from './tray-agent-panel-remote-rows'
+
+// The listing is the described servers themselves, so the test controls which are available.
+vi.mock('../runtime/mobile-desktop-relay/mobile-relay-host-descriptions', () => ({
+  describeRelayHostListing: (listing: { servers: unknown[] }) => listing.servers
+}))
 
 const LEAF = '0b6c3f2e-4d1a-4c7b-9e2f-1a2b3c4d5e6f'
 
@@ -59,5 +65,46 @@ describe('parseServerWorktreeRows', () => {
     // The same evidence seen again keeps its first receipt, so a quiet pane still ages.
     const [again] = parseServerWorktreeRows('env-1', [worktree([agent()])], receipts, 90_000)
     expect(again.agents[0].mirroredEvidenceReceivedAt).toBe(50_000)
+  })
+})
+
+describe('TrayAgentPanelRemoteRows', () => {
+  it('drops a reply that lands after its server became unavailable, even when following it failed', async () => {
+    const server = {
+      hostId: 'runtime:env-1',
+      environmentId: 'env-1',
+      identity: { pairingRevision: 1, runtimeId: 'r1' },
+      label: 'dev-box',
+      health: 'available'
+    }
+    const listing = { servers: [server] }
+    let reply: (value: unknown) => void = () => {}
+    let onStatus: () => void = () => {}
+    const hosts = {
+      list: () => listing,
+      onStatusChanged: (listener: () => void) => {
+        onStatus = listener
+        return () => {}
+      },
+      watchChanges: () => Promise.reject(new Error('no relayable environment')),
+      call: () => new Promise((resolve) => (reply = resolve))
+    }
+    const remote = new TrayAgentPanelRemoteRows(
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fake implements every hosts member the rows call.
+      () => hosts as unknown as MobileDesktopRelayHosts
+    )
+    const settle = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0))
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+
+    remote.start(() => {})
+    await settle()
+    listing.servers = []
+    onStatus()
+    await settle()
+    reply({ ok: true, result: { worktrees: [worktree([agent()])] } })
+    await settle()
+
+    expect(remote.rows()).toEqual([])
+    remote.stop()
   })
 })

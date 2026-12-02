@@ -161,7 +161,12 @@ export class TrayAgentPanelRemoteRows {
     for (const server of servers) {
       this.labels.set(server.hostId, server.label)
     }
-    for (const environmentId of [...this.rowsByServer.keys(), ...this.watches.keys()]) {
+    const known = [
+      ...this.rowsByServer.keys(),
+      ...this.watches.keys(),
+      ...this.latestRequest.keys()
+    ]
+    for (const environmentId of new Set(known)) {
       if (!live.has(environmentId)) {
         this.rowsByServer.delete(environmentId)
         this.latestRequest.delete(environmentId)
@@ -179,7 +184,12 @@ export class TrayAgentPanelRemoteRows {
         const watch = await hosts.watchChanges(server, server.identity, {
           onChange: () => void this.fetch(hosts, server),
           onRowsChanged: () => void this.fetch(hosts, server),
-          onClose: () => this.watches.delete(server.environmentId)
+          // A concurrent follow may already hold a live watch here; drop the entry only once it ended.
+          onClose: () => {
+            if (!this.watches.get(server.environmentId)?.current()) {
+              this.watches.delete(server.environmentId)
+            }
+          }
         })
         if (!this.onChange) {
           watch.close()

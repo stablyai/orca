@@ -26,9 +26,10 @@ const AGENT_DISPLAY_NAMES: ReadonlyMap<string, string> = new Map(
 )
 // Elapsed labels change by the minute.
 const ELAPSED_TICK_MS = 30_000
-// Keyboard focus needs more than the faint hover tint: the style guide's focus ring.
+// Keyboard focus needs more than the faint hover tint; --ring is under 3:1 on the light surface, so the
+// ring uses foreground at 60%, which clears 3:1 in both themes with and without reduced effects.
 const ROW_CLASS =
-  'tray-panel-row flex w-full rounded-md text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring'
+  'tray-panel-row flex w-full rounded-md text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-foreground/60'
 
 function AgentDetail({ agent }: { agent: TrayAgentPanelAgent }): React.JSX.Element {
   const t = useTranslate()
