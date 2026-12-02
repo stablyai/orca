@@ -246,6 +246,7 @@ describe('continuation context bounded stored-blob hydration performance contrac
     }
   })
 
+  // PR #55262: Guard single-block excerpt decoding in both send paths as history grows.
   it('only decodes one block per selected excerpt at N and 10N for both send paths', async () => {
     expect(ONE_MIB_OUTPUT).toHaveLength(ONE_MIB)
     expect(ONE_MIB_OUTPUT.endsWith('END-MARKER')).toBe(true)
@@ -273,6 +274,7 @@ describe('continuation context bounded stored-blob hydration performance contrac
     }
   })
 
+  // PR #55262: Guard the cumulative SQLite BLOB budget and byte-count fallback in both send paths.
   it('loads only the newest of 32 large compressed diffs and summarizes skipped results', async () => {
     const random = createHash('shake256', { outputLength: 1_572_864 })
       .update('stored diff materialization contract')
