@@ -12,15 +12,11 @@ const WorkspaceOptionsMenuItems = lazy(() =>
   }))
 )
 
-const LazyWorktreeCardsKeptHintContent = lazy(
-  () =>
-    import('../../workspace-card/template/WorktreeCardsIntroNotice').then((module) => ({
-      default: module.WorktreeCardsKeptHintContent
-    })),
-  { reloadKey: 'worktree-cards-kept-hint-content' }
-)
+const LazyWorkspaceOptionsHintContent = lazy(() => import('./WorkspaceOptionsHintContent'), {
+  reloadKey: 'workspace-options-hint-content'
+})
 
-const dismissKeptHint = (): void => useAppStore.getState().setWorktreeCardsIntroKeptHintOpen(false)
+const dismissOptionsHint = (): void => useAppStore.getState().setWorkspaceOptionsHint(null)
 
 type SidebarWorkspaceOptionsMenuProps = {
   preserveWorkspaceBoardOpen?: boolean
@@ -33,8 +29,9 @@ const SidebarWorkspaceOptionsMenu = React.memo(function SidebarWorkspaceOptionsM
 }: SidebarWorkspaceOptionsMenuProps) {
   const t = useTranslate()
   useUiLanguageRevision()
-  const { hasAnyFilter, activeFilterCount } = useWorkspaceOptionsFilterBadge()
-  const keptHintOpen = useAppStore((s) => s.worktreeCardsIntroKeptHintOpen)
+  const { hasAnyFilter, activeFilterCount, showClearProjectFilter } =
+    useWorkspaceOptionsFilterBadge()
+  const optionsHint = useAppStore((s) => s.workspaceOptionsHint)
 
   return (
     <SidebarOptionsPopover
@@ -66,17 +63,20 @@ const SidebarWorkspaceOptionsMenu = React.memo(function SidebarWorkspaceOptionsM
       preserveWorkspaceBoardOpen={preserveWorkspaceBoardOpen}
       onMenuOpenChange={onMenuOpenChange}
       hint={{
-        open: keptHintOpen,
-        onDismiss: dismissKeptHint,
-        content: keptHintOpen ? (
+        open: optionsHint !== null,
+        onDismiss: dismissOptionsHint,
+        content: optionsHint ? (
           <Suspense fallback={null}>
-            <LazyWorktreeCardsKeptHintContent />
+            <LazyWorkspaceOptionsHintContent key={optionsHint} hint={optionsHint} />
           </Suspense>
         ) : null
       }}
     >
       <Suspense fallback={null}>
-        <WorkspaceOptionsMenuItems preserveWorkspaceBoardOpen={preserveWorkspaceBoardOpen} />
+        <WorkspaceOptionsMenuItems
+          preserveWorkspaceBoardOpen={preserveWorkspaceBoardOpen}
+          showClearProjectFilter={showClearProjectFilter}
+        />
       </Suspense>
     </SidebarOptionsPopover>
   )

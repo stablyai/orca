@@ -40,7 +40,7 @@ export class StructuredAgentSessionUsageLimitContinue {
   private tickAgain = false
   private disposed = false
   private readonly attempts = new Map<string, Attempt>()
-  private readonly holds = new UsageLimitAccountHolds()
+  private readonly holds: UsageLimitAccountHolds
   private readonly cold: UsageLimitColdCuts
   private shown = new Set<string>()
   private readonly told = new Set<(sessionId?: string) => void>()
@@ -53,6 +53,7 @@ export class StructuredAgentSessionUsageLimitContinue {
   }
 
   constructor(private readonly deps: UsageLimitContinueDeps) {
+    this.holds = new UsageLimitAccountHolds(deps.agentHasOpenWork)
     const switchReset = (id: string, cut: HostUsageLimitCut) => this.holds.withSwitchReset(id, cut)
     this.cold = new UsageLimitColdCuts({ ...deps, logger: deps.host.logger, switchReset })
   }
@@ -312,6 +313,7 @@ export class StructuredAgentSessionUsageLimitContinue {
             !current ||
             attemptIdentity(current) !== attemptIdentity(cut) ||
             !this.eligible(id, current) ||
+            (await this.holds.moveBlocked(id, current)) ||
             !this.holds.bindingHolds(id, this.deps.host, binding) ||
             !this.holds.ready(id, current, this.deps.now())
           ) {

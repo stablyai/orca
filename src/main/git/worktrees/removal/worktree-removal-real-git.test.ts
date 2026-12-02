@@ -203,6 +203,14 @@ describe('worktree removal against the real Git binary', () => {
     expect(await isRegistered(subWorktreePath)).toBe(false)
   })
 
+  it('names a changed file with a non-ASCII name as written when it refuses a dirty checkout', async () => {
+    await writeFile(join(worktreePath, '회의록.md'), 'notes\n')
+
+    await expect(assertWorktreeCleanForRemoval(worktreePath)).rejects.toMatchObject({
+      stdout: '?? 회의록.md\n'
+    })
+  })
+
   // Builds a ~48k-entry real Git index (>10 MiB of ls-files output), which is slow on Windows runners.
   it('finds a checked-out submodule in an index listing larger than the Git output buffer', async () => {
     const blob = (await git(['hash-object', '-w', 'seed.txt'], worktreePath)).trim()

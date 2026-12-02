@@ -247,7 +247,7 @@ function launchProcessSpecOnWorker(
       onTerminated()
       return
     }
-    reportWhenAbandonedRootEnds(child.pid, proven, onTerminated)
+    reportWhenAbandonedRootEnds(child, proven, onTerminated)
   })
   return {
     child: launched,
