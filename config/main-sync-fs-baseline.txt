@@ -5,7 +5,7 @@
 # Prune after removing calls: pnpm check:main-sync-fs-ratchet --prune
 2 src/main/agent-hooks/installation/configuration/hook-config-write-path.ts
 6 src/main/agent-hooks/installation/configuration/hooks-json-write.ts
-6 src/main/agent-hooks/installation/scripts/locked-executable-rename.ts
+1 src/main/agent-hooks/installation/scripts/locked-executable-rename.ts
 6 src/main/agent-hooks/installation/scripts/managed-hook-script-write.ts
 1 src/main/agent-hooks/wsl-relay/wsl-hook-relay-deps.ts
 3 src/main/agent-hooks/wsl-relay/wsl-hook-relay-launch.ts
