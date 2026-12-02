@@ -4,7 +4,7 @@
 // Its text always shows whole, with no Show more: an open ask's context reads muted over the bold question and
 // its reply rows, a Needs you tag by its name. Answered, a one-question ask folds to
 // "Answered <question>", which opens the whole comment again; the owner's answer stays its own card.
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ChevronRight, CornerDownRight } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
@@ -15,6 +15,10 @@ import {
   type BotItemEvent
 } from '../../../../../shared/bots/bot-items'
 import { botItemCommentFiles } from '../../../../../shared/bots/bot-item-comment-files'
+import {
+  createBotItemSendingCueHook,
+  type BotItemPendingCommentNotice
+} from '../../../../../shared/bots/bot-item-pending-comment-row'
 import {
   NativeChatMessageTimestamp,
   useNativeChatMessageTimeLabel
@@ -81,7 +85,9 @@ export function BotItemCommentCard({
   entry,
   onJump,
   liveAskId,
-  failed,
+  notice,
+  onRetry,
+  onDiscard,
   quickReplies
 }: {
   bot: Bot
@@ -91,8 +97,9 @@ export function BotItemCommentCard({
   onJump?: (eventId: string) => void
   /** The ask the item waits on now, which a replaced ask leads to. */
   liveAskId?: string | null
-  /** A comment sent from the box that the host refused. */
-  failed?: { retry: () => void; discard: () => void }
+  notice?: BotItemPendingCommentNotice | null
+  onRetry?: () => void
+  onDiscard?: () => void
   /** On the question the item waits on, until the owner replies. */
   quickReplies?: BotItemQuickReplyActions
 }): React.JSX.Element {
@@ -274,17 +281,26 @@ export function BotItemCommentCard({
               className={rows ? '' : undefined}
             />
           ) : null}
-          {failed ? (
+          {notice?.kind === 'sending' ? (
+            <SendingNote key={notice.showAt} showAt={notice.showAt} />
+          ) : null}
+          {notice?.kind === 'failure' ? (
             <div className="mt-1.5 flex items-center gap-2 text-xs text-muted-foreground">
-              <span>{t('bots.items.activity.notSent', 'Not sent.')}</span>
-              <button
-                type="button"
-                className="font-medium text-foreground hover:underline"
-                onClick={failed.retry}
-              >
-                {t('bots.items.activity.retry', 'Retry')}
-              </button>
-              <button type="button" className="hover:underline" onClick={failed.discard}>
+              <span>
+                {notice.canRetry
+                  ? t('bots.items.activity.notSent', 'Not sent.')
+                  : t('bots.items.activity.mayHaveArrived', 'May have arrived.')}
+              </span>
+              {notice.canRetry ? (
+                <button
+                  type="button"
+                  className="font-medium text-foreground hover:underline"
+                  onClick={onRetry}
+                >
+                  {t('bots.items.activity.retry', 'Retry')}
+                </button>
+              ) : null}
+              <button type="button" className="hover:underline" onClick={onDiscard}>
                 {t('bots.items.activity.discard', 'Discard')}
               </button>
             </div>
@@ -293,4 +309,15 @@ export function BotItemCommentCard({
       </div>
     </div>
   )
+}
+
+const useBotItemSendingCue = createBotItemSendingCueHook({ useEffect, useState })
+
+function SendingNote({ showAt }: { showAt: number }): React.JSX.Element | null {
+  const t = useTranslate()
+  return useBotItemSendingCue(showAt) ? (
+    <p role="status" className="mt-1.5 text-xs text-muted-foreground">
+      {t('bots.items.ask.sending', 'Sending…')}
+    </p>
+  ) : null
 }
