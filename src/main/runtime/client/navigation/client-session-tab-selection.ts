@@ -152,10 +152,10 @@ export class ClientSessionTabSelectionStore {
     return this.writes
   }
 
-  /** A paired client that ever picked a tab here may hold an unsent draft only its own device can see. */
+  /** A paired client that was ever shown this workspace, even only its first projection, may hold an unsent draft only its own device can see. */
   hasClientSelection(worktreeId: string): boolean {
     for (const worktrees of this.statesByClient.values()) {
-      if (worktrees.get(worktreeId)?.shouldPersist) {
+      if (worktrees.has(worktreeId)) {
         return true
       }
     }

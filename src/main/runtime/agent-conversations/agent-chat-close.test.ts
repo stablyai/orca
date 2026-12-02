@@ -193,9 +193,10 @@ it('does not count a phone’s drafts as covered by the window’s answer', () =
     })
     const read = () => runtime.readChatCloseProtection(sessionId, workspaceId, new Set(['tab-1']))
     expect(read()).toBeNull()
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: an empty frame is the smallest snapshot the store accepts; only the worktree id matters.
-    const frame = { worktree: workspaceId, tabs: [], tabGroups: [] } as never
-    selectionsOf(runtime).activate(frame, 'phone', 'other-tab')
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a one-tab frame is the smallest snapshot the store keeps a state for; only the worktree id and tab id matter.
+    const frame = { worktree: workspaceId, tabs: [{ id: 'other-tab' }], tabGroups: [] } as never
+    // First projection only, no session.tabs.activate: the phone can already type into what it shows.
+    selectionsOf(runtime).project(frame, 'phone')
     expect(read()).toBe('paired_client')
   }))
 

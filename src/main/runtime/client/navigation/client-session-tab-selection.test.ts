@@ -66,4 +66,14 @@ describe('closed chat tabs across clients', () => {
     seen.push(host.selections.revision())
     expect(new Set(seen).size).toBe(4)
   })
+
+  it('counts a phone that only received the first projection as a client that may hold a draft', () => {
+    const host = hostWithSelections()
+    host.publishChat()
+    expect(host.selections.hasClientSelection(WORKTREE)).toBe(false)
+    // No session.tabs.activate: the phone just shows the chat from its first snapshot.
+    expect(host.shown('phone')).toEqual([CHAT_ID])
+    expect(host.selections.hasClientSelection(WORKTREE)).toBe(true)
+    expect(host.selections.hasClientSelection('other-worktree')).toBe(false)
+  })
 })
