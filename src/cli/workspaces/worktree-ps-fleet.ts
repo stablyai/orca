@@ -13,7 +13,8 @@ import { RuntimeClient } from '../runtime/client'
 import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import type { WithAnnotatedHostScope } from '../hosts/omitted-host-scope-selectors'
 
-const SERVER_TIMEOUT_MS = 15_000
+/** A paired host enriches `--since`; it must never hold the local listing open. */
+export const WORKTREE_PS_PAIRED_READ_TIMEOUT_MS = 500
 
 type PsParams = { limit?: number; includeAgentWait?: true }
 
@@ -31,7 +32,7 @@ async function serverRows(
   if (!known) {
     return null
   }
-  const server = new RuntimeClient(undefined, SERVER_TIMEOUT_MS, null, known.id)
+  const server = new RuntimeClient(undefined, WORKTREE_PS_PAIRED_READ_TIMEOUT_MS, null, known.id)
   // An unreachable server stays listed as not covered.
   const reply = await server.call<RuntimeWorktreePsResult>('worktree.ps', params).catch(() => null)
   if (!reply) {
@@ -44,10 +45,27 @@ async function serverRows(
   }
 }
 
+async function readWithinPairedServerBudget<T>(read: () => Promise<T>): Promise<T | null> {
+  let timeout: ReturnType<typeof setTimeout> | undefined
+  try {
+    return await Promise.race([
+      read(),
+      new Promise<null>((resolve) => {
+        timeout = setTimeout(resolve, WORKTREE_PS_PAIRED_READ_TIMEOUT_MS, null)
+      })
+    ])
+  } finally {
+    if (timeout !== undefined) {
+      clearTimeout(timeout)
+    }
+  }
+}
+
 /** The local list plus each paired server it leaves out; servers that can't answer stay uncovered. */
 export async function readWorktreePsAcrossServers(
   client: RuntimeClient,
-  params: PsParams
+  params: PsParams,
+  readRows: typeof serverRows = serverRows
 ): Promise<RuntimeRpcSuccess<WithAnnotatedHostScope<RuntimeWorktreePsResult>>> {
   const local = await client.call<WithAnnotatedHostScope<RuntimeWorktreePsResult>>(
     'worktree.ps',
@@ -56,7 +74,10 @@ export async function readWorktreePsAcrossServers(
   const result = local.result
   const omitted = result.hostScope?.omittedHostIds ?? []
   const servers = await Promise.all(
-    omitted.map(async (hostId) => ({ hostId, rows: await serverRows(hostId, params) }))
+    omitted.map(async (hostId) => ({
+      hostId,
+      rows: await readWithinPairedServerBudget(() => readRows(hostId, params))
+    }))
   )
   const reached = servers.flatMap((server) => {
     const host = parseExecutionHostId(server.hostId)
