@@ -28,7 +28,7 @@ export class RuntimeRpcMobileDevices extends RuntimeRpcRequestAdmission {
   private relayPhonesChangeQueued = false
 
   protected listPairingDevices(): PairingListDevicesResult {
-    const devices = this.deviceRegistry?.listDevices({ fresh: true }) ?? []
+    const devices = this.readPairingDevices()
     return {
       devices: devices
         // Like Settings, include unused runtime links because their bearers already grant access.
@@ -45,13 +45,18 @@ export class RuntimeRpcMobileDevices extends RuntimeRpcRequestAdmission {
   }
 
   protected revokePairingDevice(deviceId: string): PairingRevokeDeviceResult {
-    const device = this.deviceRegistry
-      ?.listDevices({ fresh: true })
-      .find((d) => d.deviceId === deviceId)
+    const device = this.readPairingDevices().find((d) => d.deviceId === deviceId)
     if (!device) {
       return { status: 'not_found' }
     }
     return { status: this.revokeDevicesNow([device]) ? 'revoked' : 'cleanup_failed' }
+  }
+
+  private readPairingDevices(): readonly DeviceEntry[] {
+    if (this.deviceRegistry && !this.deviceRegistry.isReadable()) {
+      throw new Error('The server could not read its saved pairings.')
+    }
+    return this.deviceRegistry?.listDevices({ fresh: true }) ?? []
   }
 
   async revokeMobileDevice(deviceId: string): Promise<boolean> {
