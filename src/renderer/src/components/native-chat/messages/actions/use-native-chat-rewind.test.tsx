@@ -273,6 +273,33 @@ describe('a reused chat slot', () => {
     expect(slot.rewind.admitsSend()).toBe(true)
   })
 
+  it('keeps holding a chat whose rewind succeeded offscreen until its reset lands', async () => {
+    const sent = rewindA()
+    const slot = mountSlot(tabs.home, chat('session-0', 'e1'))
+    slot.show(
+      tabs.a,
+      chat('session-a', 'e1', () => sent.promise)
+    )
+    void slot.rewind.request('user-1', confirm)
+    await settle()
+    slot.show(tabs.b, chat('session-b', 'e1'))
+    sent.resolve({ kind: 'done', value: { itemId: 'user-1', epoch: 'e2' } })
+    await settle()
+    expect(slot.rewind.admitsSend()).toBe(true)
+
+    for (const epoch of ['e1', null]) {
+      slot.show(tabs.a, chat('session-a', epoch))
+      await settle()
+      expect(slot.rewind.pending).toBe(true)
+      expect(slot.rewind.admitsSend()).toBe(false)
+      slot.show(tabs.b, chat('session-b', 'e1'))
+      expect(slot.rewind.admitsSend()).toBe(true)
+    }
+    slot.show(tabs.a, chat('session-a', 'e2'))
+    await settle()
+    expect(slot.rewind.admitsSend()).toBe(true)
+  })
+
   it('frees a chat left mid-rewind once it returns after the reset, and never holds the others', async () => {
     const sent = rewindA()
     const slot = mountSlot(tabs.home, chat('session-0', 'e1'))
