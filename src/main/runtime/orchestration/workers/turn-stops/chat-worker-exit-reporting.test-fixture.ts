@@ -2,7 +2,7 @@ import {
   createChatWorkerExitReportingDispatch,
   projectChatWorker
 } from './chat-worker-exit-reporting-dispatch.test-fixture'
-import { afterEach, expect } from 'vitest'
+import { afterEach, expect, vi } from 'vitest'
 import { agentSessionFailureFact } from '../../../../../shared/agent-session/failures/agent-session-failure'
 import { agentSessionFailureWords } from '../../../../../shared/agent-session/failures/agent-session-failure-words'
 import { testOrcaSessionId } from '../../../../../shared/agent-session/identity/orca-session-address-test-fixture'
@@ -84,7 +84,7 @@ export async function startWorker({
   const timers: { run: () => unknown; at: number }[] = []
   const deps = {
     getDb: () => database,
-    notify: () => {},
+    notify: vi.fn(),
     isWaitingForMail: () => false,
     usageLimitStall: {
       arm: (dispatchId: string) => stalls.arm(dispatchId),

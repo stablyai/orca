@@ -70,6 +70,7 @@ export async function listSessionTabsInventory(context: RpcContext): Promise<Ses
     result,
     context.clientKind,
     context.requestId,
-    context.clientCapabilities
+    context.clientCapabilities,
+    context.pairedDeviceParentId
   )
 }

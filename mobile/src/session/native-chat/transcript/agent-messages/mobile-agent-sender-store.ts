@@ -20,7 +20,6 @@ import {
   isAgentSenderRevision,
   mobileSenderPairKey,
   sameMobileAgentSenderLocation,
-  type MobileIndexedTab,
   type MobileLiveTabScope,
   type MobileLocatedAgentSender,
   type MobileTerminalIdentity
@@ -35,24 +34,20 @@ export type {
   MobileLiveTabScope,
   MobileLocatedAgentSender,
   MobileTerminalIdentity
-}
+} from './mobile-agent-sender-index'
 
 function addSetEntry<K, V>(map: Map<K, Set<V>>, id: K, value: V): void {
-  let set = map.get(id)
-  if (!set) {
-    set = new Set()
-    map.set(id, set)
+  const existing = map.get(id)
+  if (existing) {
+    existing.add(value)
+    return
   }
-  set.add(value)
+  map.set(id, new Set([value]))
 }
 
 function removeSetEntry<K, V>(map: Map<K, Set<V>>, id: K, value: V): void {
   const set = map.get(id)
-  if (!set) {
-    return
-  }
-  set.delete(value)
-  if (set.size === 0) {
+  if (set?.delete(value) && set.size === 0) {
     map.delete(id)
   }
 }
@@ -107,9 +102,7 @@ export function createMobileAgentSenderStore() {
     publications = next
     const pending = new Set<() => void>()
     if (Object.hasOwn(previous, host) !== Object.hasOwn(next, host)) {
-      for (const listener of hostListeners.get(host) ?? []) {
-        pending.add(listener)
-      }
+      hostListeners.get(host)?.forEach((listener) => pending.add(listener))
     }
     if (channelListeners.size > 0) {
       const before = indexCache.forPublications(previous)
@@ -122,9 +115,7 @@ export function createMobileAgentSenderStore() {
             indexCache.lookup(after, subHost, subIdentity)
           )
         ) {
-          for (const listener of listeners) {
-            pending.add(listener)
-          }
+          listeners.forEach((listener) => pending.add(listener))
         }
       }
     }
@@ -160,7 +151,7 @@ export function createMobileAgentSenderStore() {
         agentSenderAssociationsOmitted?: unknown
         removed?: true
       },
-      source: 'list' | 'stream' = 'list'
+      source: 'list' | 'superseded-list' | 'stream' = 'stream'
     ): boolean {
       const publication = result.agentSenderAssociations
       if (publication !== undefined) {
@@ -171,6 +162,7 @@ export function createMobileAgentSenderStore() {
       if (result.removed === true) {
         return applyPublication(host, result.worktree, undefined, true)
       }
+      const scopeKey = mobileSenderPairKey(host, result.worktree)
       const omitted = result.agentSenderAssociationsOmitted
       if (omitted !== undefined) {
         if (
@@ -179,15 +171,22 @@ export function createMobileAgentSenderStore() {
         ) {
           return false
         }
-        const scopeKey = mobileSenderPairKey(host, result.worktree)
-        const outcome = omissionTracker.recordOmission(scopeKey, omitted, source)
+        const outcome = omissionTracker.recordOmission(
+          scopeKey,
+          omitted,
+          source === 'stream' ? 'stream' : 'list'
+        )
         // Keep current senders while a list sync is pending; clear once list also omits (unsatisfiable).
         return outcome === 'unsatisfiable'
           ? patchPublication(host, result.worktree, undefined, true)
           : false
       }
-      if (source === 'list') {
-        omissionTracker.clearPendingSync(mobileSenderPairKey(host, result.worktree))
+      if (source === 'list' || source === 'superseded-list') {
+        const hadPending = omissionTracker.markPendingUnsatisfiable(scopeKey)
+        // A non-superseded markerless list reply always clears stale senders; a superseded one clears only if sync was still pending.
+        return source === 'list' || hadPending
+          ? patchPublication(host, result.worktree, undefined, true)
+          : false
       }
       return false
     },

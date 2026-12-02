@@ -2,6 +2,10 @@ import { expect, it, vi } from 'vitest'
 import { activeProviderContext } from '../../../../../shared/agent-session/conversation-context/agent-session-provider-context'
 import { deferred } from '../../../../acp/process/testing/acp-scripted-agent.test-support'
 import { observeChatWorkerWorking } from './chat-worker-turn-stops'
+import {
+  reportChatWorkerClosedByUser,
+  reportChatWorkerProviderDeath
+} from './chat-worker-provider-death'
 import { HOST_TEST_NOW as NOW } from '../../../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
 import { HANDLE, RUNTIME, SESSION, startWorker } from './chat-worker-exit-reporting.test-fixture'
 import {
@@ -187,6 +191,35 @@ it('sends no stall wake when the worker resumes before the deadline, and keeps n
   worker.restart()
   expect(await worker.readReports()).toHaveLength(1)
 })
+
+it.each(['exit', 'close'] as const)(
+  'wakes through the existing deadline when the replacement %s report cannot be stored',
+  async (event) => {
+    const worker = await startWorker({ autoContinue: { enabled: true } })
+    await worker.finishAtUsageLimit()
+    expect(await worker.readReports()).toHaveLength(1)
+    const { notify } = worker.deps
+    notify.mockClear()
+    vi.spyOn(worker.database, 'insertMessage').mockImplementationOnce(() => {
+      throw new Error('transient insert error')
+    })
+    const closed = { sessionId: SESSION, fence: worker.exit.fence }
+    if (event === 'exit') {
+      reportChatWorkerProviderDeath({ ...closed, reason: null }, worker.deps)
+    } else {
+      reportChatWorkerClosedByUser(closed, RUNTIME, worker.deps)
+    }
+    const due = NOW + 60_000 + USAGE_LIMIT_STALL_MARGIN_MS
+    expect(await worker.readReports()).toHaveLength(1)
+    expect(notify).not.toHaveBeenCalled()
+    await worker.advanceTo(due)
+    const reports = await worker.readReports()
+    expect(reports).toHaveLength(2)
+    expect(reports[1]).toHaveProperty('stalledSince')
+    expect(notify).toHaveBeenCalledTimes(1)
+    expect(worker.armedStalls()).toBe(0)
+  }
+)
 
 it('re-arms a stall deadline the restart found still pending, and wakes once when it passes', async () => {
   const worker = await startWorker({ autoContinue: { enabled: true } })
