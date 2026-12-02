@@ -6,9 +6,8 @@ import {
   CREATE_WARNING_MAX_TEXT_CODE_POINTS,
   CREATE_WARNING_MAX_UTF8_BYTES,
   NO_CREATE_WARNING,
-  boundCreateWarningText,
   codePointLength,
-  createWarningUtf8Bytes,
+  createWarningDetailsBytes,
   type CreateWarning,
   type CreateWarningItem,
   type CreateWarningTerminalCause
@@ -110,12 +109,12 @@ export function readCreateWarningItems(result: unknown): CreateWarningItem[] | n
     }
     items.push(item)
   }
-  return createWarningUtf8Bytes({ boundWarning: warning, items }) > CREATE_WARNING_MAX_UTF8_BYTES
+  return createWarningDetailsBytes({ boundWarning: warning, items }) > CREATE_WARNING_MAX_UTF8_BYTES
     ? null
     : items
 }
 
-/** Lifts a received pair: its items when bound and valid, else the whole legacy string as one note. */
+/** Lifts a received pair: its items when bound and valid, else incomplete so no details travel on. */
 export function createWarningOf(result: {
   warning?: string
   warningDetails?: unknown
@@ -123,11 +122,8 @@ export function createWarningOf(result: {
   if (!result.warning) {
     return NO_CREATE_WARNING
   }
-  return {
-    warning: result.warning,
-    items: readCreateWarningItems(result) ?? [
-      { kind: 'note', text: boundCreateWarningText(result.warning) }
-    ],
-    complete: true
-  }
+  const items = readCreateWarningItems(result)
+  return items
+    ? { warning: result.warning, items, complete: true }
+    : { warning: result.warning, items: [], complete: false }
 }

@@ -9,7 +9,9 @@ import {
   appendCreateWarning,
   appendCreateWarningNote,
   combineCreateWarnings,
+  createWarningDetailsBytes,
   createWarningFields,
+  createWarningNote,
   type CreateWarningItem
 } from './create-warning-details'
 import { createWarningOf, readCreateWarningItems } from './create-warning-details-schema'
@@ -47,6 +49,10 @@ describe('create warning details', () => {
       hostCapFailure
     ])
     expect(readCreateWarningItems({ ...fields, warning: `${fields.warning}.` })).toBeNull()
+    // Same length, one character swapped: still not the bound text.
+    const swapped = `${fields.warning?.slice(0, -1)}!`
+    expect(swapped).toHaveLength(fields.warning?.length ?? 0)
+    expect(readCreateWarningItems({ ...fields, warning: swapped })).toBeNull()
     // String readers of the legacy warning keep working.
     expect(readTerminalHostCapRefusal(fields.warning)).toEqual({
       code: 'terminal_host_cap',
@@ -136,8 +142,85 @@ describe('create warning details', () => {
       'note'
     ])
     expect(isAgentLaunchResult({ ...row, warningDetails: 42 })).toBe(true)
-    expect(createWarningOf({ warning: 'Older host text.' }).items).toEqual([
-      { kind: 'note', text: 'Older host text.' }
-    ])
+    // An older host's text is never re-typed as a note, so no details travel on with it.
+    expect(createWarningOf({ warning: 'Older host text.' })).toEqual({
+      warning: 'Older host text.',
+      items: [],
+      complete: false
+    })
+    const joined = createWarningFields(
+      appendCreateWarningNote(createWarningOf({ warning: 'Older host text.' }), 'New.', also)
+    )
+    expect(joined).toEqual({ warning: 'Older host text. Also New.' })
+  })
+})
+
+describe('create warning completeness and budget', () => {
+  it('never cuts a note: one over the text budget keeps the whole legacy warning only', () => {
+    const long = 'y'.repeat(1025)
+    expect(createWarningFields(createWarningNote(long))).toEqual({ warning: long })
+    const oldHost = createWarningOf({ warning: long })
+    expect(oldHost.complete).toBe(false)
+    expect(createWarningFields(noteThenFailure('Fine.')).warningDetails).toBeDefined()
+    expect(
+      createWarningFields(combineCreateWarnings(oldHost, noteThenFailure('Fine.'), also))
+    ).toEqual({ warning: `${long} Also ${noteThenFailure('Fine.').warning}` })
+  })
+
+  it('reads no details from an empty, oversized, or unknown item list', () => {
+    const warning = 'One. Two.'
+    const read = (items: unknown) =>
+      readCreateWarningItems({ warning, warningDetails: { boundWarning: warning, items } })
+    expect(read([])).toBeNull()
+    expect(read(Array.from({ length: 17 }, () => ({ kind: 'note', text: 'n' })))).toBeNull()
+    expect(
+      read([
+        { kind: 'note', text: 'One.' },
+        { kind: 'later_kind', text: 'Two.' }
+      ])
+    ).toBeNull()
+    expect(read(Array.from({ length: 16 }, () => ({ kind: 'note', text: 'n' })))).toHaveLength(16)
+  })
+
+  it('measures the serialized JSON in UTF-8, escapes and multibyte text included', () => {
+    const mixed = createWarningFields(createWarningNote('quote " slash \\ tab \t é € 😀 \u0001'))
+    const details = mixed.warningDetails
+    expect(details).toBeDefined()
+    if (details) {
+      expect(createWarningDetailsBytes(details)).toBe(
+        Buffer.byteLength(JSON.stringify(details), 'utf8')
+      )
+    }
+
+    // Raw text is about 4300 bytes, but every quote doubles on the wire, past the 8192 budget.
+    const quotes = '"'.repeat(700)
+    const escaped = [quotes, quotes, quotes].reduce(
+      (acc, note) => appendCreateWarningNote(acc, note, also),
+      NO_CREATE_WARNING
+    )
+    expect(createWarningFields(escaped)).toEqual({ warning: escaped.warning })
+
+    // A 4-byte-per-character note, with the legacy text padded to the budget on the wire and past it.
+    const note = '😀'.repeat(1000)
+    const pair = (bytes: number) => {
+      const base = Buffer.byteLength(
+        JSON.stringify({ boundWarning: note, items: [{ kind: 'note', text: note }] }),
+        'utf8'
+      )
+      const warning = `${note}${'a'.repeat(bytes - base)}`
+      return { warning, fields: createWarningFields(createWarningNote(warning, note)) }
+    }
+    const exact = pair(8192).fields
+    expect(exact.warningDetails && createWarningDetailsBytes(exact.warningDetails)).toBe(8192)
+    expect(readCreateWarningItems(exact)).toEqual([{ kind: 'note', text: note }])
+    const over = pair(8193)
+    expect(over.fields).toEqual({ warning: over.warning })
+    // A reader applies the same budget to details another host sent.
+    expect(
+      readCreateWarningItems({
+        warning: over.warning,
+        warningDetails: { boundWarning: over.warning, items: [{ kind: 'note', text: note }] }
+      })
+    ).toBeNull()
   })
 })

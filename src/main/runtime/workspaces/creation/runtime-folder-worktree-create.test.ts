@@ -8,13 +8,17 @@ import { createRuntimeFolderWorktree } from './runtime-folder-worktree-create'
 vi.mock('./runtime-local-worktree-setup', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   prepareRuntimeLocalWorktreeSetup: async () => {
-    throw new Error('hooks unreadable')
+    throw new Error('Could not read /work/folder/orca.yaml or /home/u/.orca/hooks')
   }
 }))
 
 function createFolder(
   createTerminal: RuntimeLocalWorktreeTerminalPorts['createTerminal'],
-  request: { activate?: boolean; onStartupTerminalCreated?: () => void } = {}
+  request: { activate?: boolean; onStartupTerminalCreated?: () => void } = {},
+  steps: Pick<
+    Parameters<typeof createRuntimeFolderWorktree>[0],
+    'draftPaste' | 'startupFollowup'
+  > = {}
 ) {
   const terminals = {
     canSpawn: true,
@@ -37,6 +41,7 @@ function createFolder(
     },
     startup: { command: 'claude' },
     createdWithAgent: 'claude',
+    ...steps,
     deps: {
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a folder create reads only these store members.
       store: {
@@ -61,12 +66,16 @@ describe('createRuntimeFolderWorktree', () => {
     })
     const result = await created
 
+    // The legacy text keeps its bytes; the typed note leaves the host's paths out.
     expect(result.warning).toBe(
-      'Setup did not run for this folder workspace: hooks unreadable Also failed to create the startup terminal for /work/folder: The host is already running as many terminals as Orca allows. Close a terminal you no longer need, then try again. (256 of 256 terminals in use)'
+      'Setup did not run for this folder workspace: Could not read /work/folder/orca.yaml or /home/u/.orca/hooks Also failed to create the startup terminal for /work/folder: The host is already running as many terminals as Orca allows. Close a terminal you no longer need, then try again. (256 of 256 terminals in use)'
     )
-    expect(readCreateWarningItems(result)?.map((item) => item.kind)).toEqual([
-      'note',
-      'terminal_start_failed'
+    expect(readCreateWarningItems(result)).toEqual([
+      {
+        kind: 'note',
+        text: 'Setup did not run for this folder workspace: Could not read folder/orca.yaml or …'
+      },
+      expect.objectContaining({ kind: 'terminal_start_failed', detail: '' })
     ])
   })
 
@@ -85,5 +94,39 @@ describe('createRuntimeFolderWorktree', () => {
     expect(terminals.createTerminal).toHaveBeenCalledTimes(1)
     // The window would otherwise start the same agent again.
     expect(activate).toHaveBeenCalledWith('folder1', expect.any(String), undefined, undefined)
+  })
+
+  it('runs the draft paste and follow-up even after the created callback threw', async () => {
+    const started: RuntimeTerminalCreate = { handle: 'term_2', worktreeId: 'w', title: null }
+    const { created, terminals, activate } = createFolder(
+      async () => started,
+      {
+        onStartupTerminalCreated: () => {
+          throw new Error('listener failed')
+        }
+      },
+      {
+        draftPaste: { agent: 'claude', content: 'draft' },
+        startupFollowup: { agent: 'claude', prompt: 'next' }
+      }
+    )
+    terminals.pasteDraft.mockImplementation(() => {
+      throw new Error('paste failed')
+    })
+    const result = await created
+
+    expect(terminals.pasteDraft).toHaveBeenCalledWith('term_2', {
+      agent: 'claude',
+      content: 'draft'
+    })
+    expect(terminals.sendFollowup).toHaveBeenCalledWith(
+      'term_2',
+      { agent: 'claude', prompt: 'next' },
+      started
+    )
+    expect(result.startupTerminal).toMatchObject({ spawned: true, handle: 'term_2' })
+    // Only the setup note: the started terminal is never reported, and nothing is activated.
+    expect(readCreateWarningItems(result)?.map((item) => item.kind)).toEqual(['note'])
+    expect(activate).not.toHaveBeenCalled()
   })
 })

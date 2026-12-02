@@ -18,7 +18,7 @@ export type CreateWarningPresentation =
       title: string
       cause: string
       extras: CreateWarningExtra[]
-      /** "Show details" when the only explanation is host detail; "Show N more" otherwise. */
+      /** "Show details" when the only hidden line is host detail; "Show N more" otherwise. */
       toggle: 'more' | 'details' | null
     }
   | { kind: 'text'; text: string }
@@ -151,6 +151,12 @@ export function presentCreateWarning(
     title: terminalTitle(first, t),
     cause,
     extras,
-    toggle: extras.length === 0 ? null : cause === '' ? 'details' : 'more'
+    // "Show details" only when the one hidden line is the first failure's own host detail.
+    toggle:
+      extras.length === 0
+        ? null
+        : cause === '' && first.detail !== '' && extras.length === 1
+          ? 'details'
+          : 'more'
   }
 }
