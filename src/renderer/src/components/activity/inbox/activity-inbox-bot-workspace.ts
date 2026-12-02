@@ -74,13 +74,14 @@ export function botHomesKey(bots: readonly Bot[]): string {
 
 let lastBotWorkspaceIds: {
   ancestors: ReadonlyMap<string, readonly FolderWorkspace[]>
-  bots: readonly Bot[]
+  homes: string
   key: string
 } | null = null
 
 /** Stable primitive key of every workspace owned by `bots` (home folders and nested workspaces), so
  *  unrelated worktree updates produce the exact same string and never re-run the rail dot's pane scan.
- *  Memoized on the ancestry map and the bots, so unrelated store writes never rescan it. */
+ *  Memoized on the ancestry map and the bots' homes (all ownership reads), so neither unrelated store
+ *  writes nor a relisting that only changes bot metadata rescans it. */
 export function selectBotWorkspaceIdsKey(
   state: AppState,
   statuses: RuntimeStatuses,
@@ -90,8 +91,9 @@ export function selectBotWorkspaceIdsKey(
     return ''
   }
   const ancestorsByIdentity = selectFolderAncestorsByIdentity(state, statuses)
+  const homes = botHomesKey(bots)
   const last = lastBotWorkspaceIds
-  if (last && last.ancestors === ancestorsByIdentity && last.bots === bots) {
+  if (last && last.ancestors === ancestorsByIdentity && last.homes === homes) {
     return last.key
   }
   const nested: string[] = []
@@ -101,7 +103,7 @@ export function selectBotWorkspaceIdsKey(
     }
   }
   nested.sort()
-  const key = `${botHomesKey(bots)}\u0002${nested.join('\u0001')}`
-  lastBotWorkspaceIds = { ancestors: ancestorsByIdentity, bots, key }
+  const key = `${homes}\u0002${nested.join('\u0001')}`
+  lastBotWorkspaceIds = { ancestors: ancestorsByIdentity, homes, key }
   return key
 }
