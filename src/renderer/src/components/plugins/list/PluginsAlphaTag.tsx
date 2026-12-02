@@ -9,11 +9,15 @@ export function PluginsAlphaTag(): React.JSX.Element {
   )
   return (
     <span
+      data-plugins-alpha-tag=""
       aria-label={notice}
       title={notice}
       className="inline-flex h-5 shrink-0 items-center whitespace-nowrap rounded-full border border-status-warning-border px-[7px] text-2xs font-semibold leading-none text-status-warning-text"
     >
-      {t('auto.components.settings.PluginsSettingsSection.alpha', 'Alpha')}
+      <span aria-hidden="true">
+        {t('auto.components.settings.PluginsSettingsSection.alpha', 'Alpha')}
+      </span>
+      <span className="sr-only">{notice}</span>
     </span>
   )
 }
