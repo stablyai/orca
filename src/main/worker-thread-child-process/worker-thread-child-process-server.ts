@@ -43,10 +43,21 @@ function armWindowsExitDrain(state: WorkerChildState): void {
     return
   }
   // An unrelated Windows child can inherit a write handle and keep these pipes open after exit.
-  state.exitDrainTimer = setTimeout(() => {
-    child.stdout.destroy()
-    child.stderr.destroy()
+  const timer = setTimeout(() => {
+    // Poll for pending reads before closing pipes after a slow synchronous spawn.
+    setImmediate(() => {
+      if (state.exitDrainTimer === timer) {
+        child.stdout.destroy()
+        child.stderr.destroy()
+      }
+    })
   }, WINDOWS_EXIT_OUTPUT_DRAIN_MS)
+  state.exitDrainTimer = timer
+}
+
+function cancelWindowsExitDrain(state: WorkerChildState): void {
+  clearTimeout(state.exitDrainTimer)
+  state.exitDrainTimer = undefined
 }
 
 export type WorkerThreadChildPort = {
@@ -119,12 +130,11 @@ export function serveWorkerThreadChildProcesses(port: WorkerThreadChildPort): vo
         return
       }
       state.pendingOutputBytes += chunk.byteLength
+      if (state.exitDrainTimer) {
+        cancelWindowsExitDrain(state)
+        armWindowsExitDrain(state)
+      }
       if (state.pendingOutputBytes >= OUTPUT_HIGH_WATER_BYTES) {
-        // Give paused pipes a full drain window when output credit returns.
-        if (state.exitDrainTimer) {
-          clearTimeout(state.exitDrainTimer)
-          state.exitDrainTimer = undefined
-        }
         // A discarded stream keeps draining here; pausing it could fill the pipe and stall the child.
         if (!state.discarding?.stdout) {
           child.stdout?.pause()
@@ -152,7 +162,7 @@ export function serveWorkerThreadChildProcesses(port: WorkerThreadChildPort): vo
       armWindowsExitDrain(state)
     })
     child.on('close', (code, signal) => {
-      clearTimeout(state.exitDrainTimer)
+      cancelWindowsExitDrain(state)
       state.closed = true
       if (state.stopping) {
         state.group?.close()
