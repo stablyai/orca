@@ -89,7 +89,7 @@ function SampleSidebar({
 
 function SampleNotification({ title, body }: { title: string; body: string }): React.JSX.Element {
   return (
-    <div className="grid grid-cols-[24px_1fr] items-start gap-2 rounded-lg border border-border bg-background/60 px-2 py-1.5 text-xs leading-snug shadow-xs">
+    <div className="grid grid-cols-[24px_1fr] items-start gap-2 rounded-lg border border-border bg-background/60 px-2 py-1.5 text-xs leading-snug shadow-xs dark:border-worktree-sidebar-border dark:bg-worktree-sidebar">
       <span className="flex size-6 items-center justify-center rounded-md bg-muted text-muted-foreground">
         <Bell className="size-3.5" />
       </span>
@@ -385,7 +385,7 @@ export function AgentHookConsentSlide({
           {slide.now}
         </div>
         <div>
-          <div className="mb-1 text-2xs font-medium text-popover-foreground">
+          <div className="mb-1 text-2xs font-medium text-popover-foreground dark:font-normal dark:text-muted-foreground">
             {t('agentHookConsent.withHooks', 'With hooks')}
           </div>
           {slide.withHooks}
