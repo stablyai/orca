@@ -243,9 +243,9 @@ describe('main window webview WebRTC IP handling policy boundary', () => {
     cleanups.push(() => localGuest.close())
 
     expect(host.mainWebContents.getWebRTCIPHandlingPolicy()).toBe('disable_non_proxied_udp')
-    // While the attach recheck runs, EVERY tracked guest in the session is fenced until confirmed direct.
-    expect(unverifiedGuest.getWebRTCIPHandlingPolicy()).toBe('disable_non_proxied_udp')
-    expect(unverifiedPopup.getWebRTCIPHandlingPolicy()).toBe('disable_non_proxied_udp')
+    // While the attach check runs, only the newly attaching guest is fenced; verified siblings stay default.
+    expect(unverifiedGuest.getWebRTCIPHandlingPolicy()).toBe('default')
+    expect(unverifiedPopup.getWebRTCIPHandlingPolicy()).toBe('default')
     expect(localGuest.getWebRTCIPHandlingPolicy()).toBe('disable_non_proxied_udp')
     await vi.waitFor(() => {
       expect(unverifiedGuest.getWebRTCIPHandlingPolicy()).toBe('default')
@@ -656,16 +656,20 @@ describe('main window webview WebRTC IP handling policy boundary', () => {
     const secondTab = host.attachGuest(ORCA_BROWSER_PARTITION, 'https://direct.example.com/second')
     cleanups.push(() => secondTab.close())
 
-    // BOTH the already-open tab and the newly attaching tab must be fenced while the probe is in flight.
-    expect(openTab.getWebRTCIPHandlingPolicy()).toBe('disable_non_proxied_udp')
+    // Attaching a new tab fences only the new tab while its probe is in flight; already-direct siblings stay default.
+    expect(openTab.getWebRTCIPHandlingPolicy()).toBe('default')
     expect(secondTab.getWebRTCIPHandlingPolicy()).toBe('disable_non_proxied_udp')
 
-    // Before the first probe finishes, switch the OS proxy on and trigger a superseding recheck.
+    // Before the first probe finishes, switch the OS proxy on and trigger a superseding session recheck.
     const firstProbeResolve = pendingResolvers.shift()
     expect(firstProbeResolve).toBeTypeOf('function')
     localSession.resolveProxyMock.mockClear()
     localSession.resolveProxyMock.mockResolvedValue('PROXY late-os-proxy.example:8080')
     app.emit('browser-window-focus')
+
+    // The session-wide focus recheck fences BOTH tracked guests synchronously.
+    expect(openTab.getWebRTCIPHandlingPolicy()).toBe('disable_non_proxied_udp')
+    expect(secondTab.getWebRTCIPHandlingPolicy()).toBe('disable_non_proxied_udp')
 
     // Resolving the stale first probe with 'DIRECT' must NOT loosen either guest.
     firstProbeResolve!('DIRECT')

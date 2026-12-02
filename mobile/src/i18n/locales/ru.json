@@ -7200,6 +7200,7 @@
         "placeOf": "{{index}} из {{total}}",
         "previous": "Предыдущий элемент",
         "next": "Следующий элемент",
+        "numberLabel": "Элемент {{number}}",
         "canceledNote": "Отменено:",
         "doneNote": "Готово:",
         "links": "Ссылки",
