@@ -9,6 +9,7 @@ import {
 } from '../../../../orchestration/db/messages/role-mailbox-filtered-selection'
 import {
   deleteAudienceCacheEntry,
+  ensureAudienceBucketOrdered,
   getRunMailboxAudienceCache,
   insertAudienceCacheEntries,
   iterateTypedAudienceBucket,
@@ -26,10 +27,10 @@ import { conversationMailReadAudience } from '../../../../../external-conversati
 
 export type CheckMailAudience = 'conversation' | 'orca'
 
-type AudienceMetaRow = MailSourceMessage & { sequence: number }
+export type AudienceMetaRow = MailSourceMessage & { sequence: number }
 
 // Lightweight metadata columns only: never copy `body` or `subject` while classifying audience.
-const AUDIENCE_META_COLUMNS =
+export const AUDIENCE_META_COLUMNS =
   'id, sequence, from_handle, run_id, type, payload, answer_sender_snapshot, created_at, thread_id'
 
 /** Audience scope for unread mail checks from a chat bound to an external conversation; null when
@@ -53,7 +54,7 @@ export function resolveCheckMailAudience(
   )
 }
 
-function classifyBatch(args: {
+export function classifyAudienceBatch(args: {
   db: OrchestrationDb
   mailboxHandle: string
   sessionId: string
@@ -85,24 +86,6 @@ function classifyBatch(args: {
   return result
 }
 
-/** Reuse structured mail provenance classification so `check` only exposes messages whose audience
- *  matches the calling turn, keeping cross-audience siblings unread for their own turns. */
-export function createCheckMailAudienceFilter(args: {
-  runtime: OrcaRuntimeService
-  db: OrchestrationDb
-  mailboxHandle: string
-  sessionId: string
-  audience: CheckMailAudience
-}): (messages: readonly MessageRow[]) => MessageRow[] {
-  const provenanceCache: StructuredMailProvenanceCache = new Map()
-  const senderSnapshot = args.runtime.orchestrationSenderNames.snapshotReader()
-  const wantConversation = args.audience === 'conversation'
-  return (messages) => {
-    const classified = classifyBatch({ ...args, senderSnapshot, provenanceCache, messages })
-    return messages.filter((message) => classified.get(message.id) === wantConversation)
-  }
-}
-
 export type RunMailboxAudienceReader = {
   audience: CheckMailAudience
   filterMessages: (messages: readonly MessageRow[]) => MessageRow[]
@@ -129,7 +112,6 @@ export function resolveRunMailboxAudienceReader(args: {
   const provenanceCache: StructuredMailProvenanceCache = new Map()
   const senderSnapshot = args.runtime.orchestrationSenderNames.snapshotReader()
   const wantConversation = audience === 'conversation'
-  // Always reacquire from the registry so a waiter woken after LRU eviction never uses a detached cache.
   const getCache = (): RunMailboxAudienceCache =>
     getRunMailboxAudienceCache(args.db, mailboxHandle, generationKey)
 
@@ -140,7 +122,7 @@ export function resolveRunMailboxAudienceReader(args: {
     if (unseen.length === 0) {
       return
     }
-    const classified = classifyBatch({
+    const classified = classifyAudienceBatch({
       db: args.db,
       mailboxHandle,
       sessionId,
@@ -168,110 +150,43 @@ export function resolveRunMailboxAudienceReader(args: {
       const slice = pendingIds.slice(offset, offset + ORCHESTRATION_DELIVERY_BATCH_LIMIT)
       const rows = args.db.db
         .prepare(
-          `SELECT ${AUDIENCE_META_COLUMNS} FROM messages
+          `SELECT ${AUDIENCE_META_COLUMNS} FROM messages INDEXED BY idx_messages_id
            WHERE run_id = ? AND to_handle = ? AND read = 0
              AND delivery_contract = 'current_delivery'
-             AND id IN (${slice.map(() => '?').join(',')})
-           ORDER BY sequence ASC`
+             AND id IN (${slice.map(() => '?').join(',')})`
         )
         .all(args.runId, mailboxHandle, ...slice) as AudienceMetaRow[]
       recordRows(cache, rows)
     }
   }
 
-  const advance = (cache: RunMailboxAudienceCache): void => {
-    drainPendingRouted(cache)
-    const pageStmt = args.db.db.prepare(
-      `SELECT ${AUDIENCE_META_COLUMNS} FROM messages
-       WHERE run_id = ? AND to_handle = ? AND read = 0
-         AND delivery_contract = 'current_delivery'
-         AND sequence > ?
-       ORDER BY sequence ASC LIMIT ?`
-    )
-    for (;;) {
-      const page = pageStmt.all(
+  const scanNextPage = (cache: RunMailboxAudienceCache): boolean => {
+    const page = args.db.db
+      .prepare(
+        `SELECT ${AUDIENCE_META_COLUMNS} FROM messages
+         WHERE run_id = ? AND to_handle = ? AND read = 0
+           AND delivery_contract = 'current_delivery'
+           AND sequence > ?
+         ORDER BY sequence ASC LIMIT ?`
+      )
+      .all(
         args.runId,
         mailboxHandle,
         cache.scannedThroughSequence,
         ORCHESTRATION_DELIVERY_BATCH_LIMIT
       ) as AudienceMetaRow[]
-      if (page.length === 0) {
-        break
-      }
-      cache.scannedThroughSequence = page.at(-1)!.sequence
-      recordRows(cache, page)
-      if (page.length < ORCHESTRATION_DELIVERY_BATCH_LIMIT) {
-        break
-      }
+    if (page.length === 0) {
+      return false
     }
+    cache.scannedThroughSequence = page.at(-1)!.sequence
+    recordRows(cache, page)
+    return page.length >= ORCHESTRATION_DELIVERY_BATCH_LIMIT
   }
 
-  const collectFromBucket = (
+  const scanTypedCursors = (
     cache: RunMailboxAudienceCache,
-    limit: number,
-    options?: { wakeTypes?: MessageType[]; filterTypes?: MessageType[] }
-  ): AudienceDeliverySelection => {
-    const bucket = cache[audience]
-    const selected: string[] = []
-    let hasMore = false
-    const wakeTypeSet = options?.wakeTypes?.length ? new Set(options.wakeTypes) : undefined
-    let wakeTypeMatched = !wakeTypeSet
-    const pending: CachedAudienceEntry[] = []
-    const flush = (): boolean => {
-      if (pending.length === 0) {
-        return false
-      }
-      const batch = pending.splice(0)
-      const unread = filterUnreadMailboxMessageIds(
-        args.db,
-        batch.map((entry) => entry.id)
-      )
-      for (const entry of batch) {
-        if (!unread.has(entry.id)) {
-          deleteAudienceCacheEntry(bucket, entry.id)
-          continue
-        }
-        if (wakeTypeSet?.has(entry.type)) {
-          wakeTypeMatched = true
-        }
-        if (selected.length < limit) {
-          selected.push(entry.id)
-        } else {
-          hasMore = true
-        }
-      }
-      return hasMore && wakeTypeMatched
-    }
-    const source = options?.filterTypes?.length
-      ? iterateTypedAudienceBucket(bucket, options.filterTypes)
-      : bucket.entries.values()
-    for (const entry of source) {
-      pending.push(entry)
-      if (pending.length >= ORCHESTRATION_DELIVERY_BATCH_LIMIT && flush()) {
-        break
-      }
-    }
-    if (!(hasMore && wakeTypeMatched)) {
-      flush()
-    }
-    return wakeTypeMatched ? { messageIds: selected, hasMore } : { messageIds: [], hasMore: false }
-  }
-
-  const selectDeliveryIds = (
-    limit: number,
-    wakeTypes?: MessageType[]
-  ): AudienceDeliverySelection => {
-    const cache = getCache()
-    advance(cache)
-    return collectFromBucket(cache, limit, { wakeTypes })
-  }
-
-  const readPeek = (limit: number, typeFilter?: MessageType[]): MessageRow[] => {
-    if (!typeFilter?.length) {
-      return loadMailboxMessagesByIds(args.db, selectDeliveryIds(limit).messageIds)
-    }
-    const cache = getCache()
-    drainPendingRouted(cache)
+    types: readonly MessageType[]
+  ): void => {
     const stmt = args.db.db.prepare(
       `SELECT ${AUDIENCE_META_COLUMNS} FROM messages INDEXED BY idx_messages_unread_current_run_type
        WHERE run_id = ? AND to_handle = ? AND read = 0
@@ -280,7 +195,7 @@ export function resolveRunMailboxAudienceReader(args: {
          AND sequence > ?
        ORDER BY sequence ASC LIMIT ?`
     )
-    for (const type of new Set(typeFilter)) {
+    for (const type of new Set(types)) {
       let cursor = Math.max(cache.scannedThroughSequence, cache.typedScannedThrough.get(type) ?? -1)
       for (;;) {
         const page = stmt.all(
@@ -301,14 +216,92 @@ export function resolveRunMailboxAudienceReader(args: {
         }
       }
     }
-    return loadMailboxMessagesByIds(
-      args.db,
-      collectFromBucket(cache, limit, { filterTypes: typeFilter }).messageIds
-    )
+  }
+
+  const collectFromBucket = (
+    cache: RunMailboxAudienceCache,
+    limit: number,
+    filterTypes?: readonly MessageType[]
+  ): AudienceDeliverySelection => {
+    const bucket = cache[audience]
+    ensureAudienceBucketOrdered(bucket)
+    const selected: string[] = []
+    let hasMore = false
+    const pending: CachedAudienceEntry[] = []
+    const flush = (): boolean => {
+      if (pending.length === 0) {
+        return false
+      }
+      const batch = pending.splice(0)
+      const unread = filterUnreadMailboxMessageIds(
+        args.db,
+        batch.map((entry) => entry.id)
+      )
+      for (const entry of batch) {
+        if (!unread.has(entry.id)) {
+          deleteAudienceCacheEntry(bucket, entry.id)
+          continue
+        }
+        if (selected.length < limit) {
+          selected.push(entry.id)
+        } else {
+          hasMore = true
+        }
+      }
+      return hasMore
+    }
+    const source = filterTypes?.length
+      ? iterateTypedAudienceBucket(bucket, filterTypes)
+      : bucket.entries.values()
+    for (const entry of source) {
+      pending.push(entry)
+      if (pending.length >= ORCHESTRATION_DELIVERY_BATCH_LIMIT && flush()) {
+        break
+      }
+    }
+    if (!hasMore) {
+      flush()
+    }
+    return { messageIds: selected, hasMore }
+  }
+
+  const selectDeliveryIds = (
+    limit: number,
+    wakeTypes?: MessageType[]
+  ): AudienceDeliverySelection => {
+    const cache = getCache()
+    drainPendingRouted(cache)
+    if (wakeTypes?.length) {
+      // Probe requested wake types via the type index before touching unrelated cached types.
+      scanTypedCursors(cache, wakeTypes)
+      if (collectFromBucket(cache, 1, wakeTypes).messageIds.length === 0) {
+        return { messageIds: [], hasMore: false }
+      }
+    }
+    let morePages = true
+    for (;;) {
+      while (morePages && cache[audience].entries.size <= limit) {
+        morePages = scanNextPage(cache)
+      }
+      const result = collectFromBucket(cache, limit)
+      if (result.hasMore || !morePages) {
+        return result
+      }
+    }
+  }
+
+  const readPeek = (limit: number, typeFilter?: MessageType[]): MessageRow[] => {
+    if (!typeFilter?.length) {
+      return loadMailboxMessagesByIds(args.db, selectDeliveryIds(limit).messageIds)
+    }
+    const cache = getCache()
+    drainPendingRouted(cache)
+    scanTypedCursors(cache, typeFilter)
+    return loadMailboxMessagesByIds(args.db, collectFromBucket(cache, limit, typeFilter).messageIds)
   }
 
   const filterMessages = (messages: readonly MessageRow[]): MessageRow[] => {
-    const classified = classifyBatch({
+    const classified = classifyAudienceBatch({
       db: args.db,
       mailboxHandle,
       sessionId,

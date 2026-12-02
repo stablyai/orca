@@ -11,6 +11,7 @@ export type AudienceBucket = {
   entries: Map<string, CachedAudienceEntry>
   byType: Map<MessageType, Map<string, CachedAudienceEntry>>
   maxSequence: number
+  dirtyOrder: boolean
 }
 
 export type RunMailboxAudienceCache = {
@@ -28,7 +29,7 @@ const MAX_CACHED_MAILBOXES_PER_DB = 64
 const cachesByDb = new WeakMap<OrchestrationDb, Map<string, RunMailboxAudienceCache>>()
 
 function createEmptyBucket(): AudienceBucket {
-  return { entries: new Map(), byType: new Map(), maxSequence: -1 }
+  return { entries: new Map(), byType: new Map(), maxSequence: -1, dirtyOrder: false }
 }
 
 function createEmptyCache(generationKey: string): RunMailboxAudienceCache {
@@ -117,6 +118,7 @@ export function deleteAudienceCacheEntry(bucket: AudienceBucket, id: string): vo
   }
   if (bucket.entries.size === 0) {
     bucket.maxSequence = -1
+    bucket.dirtyOrder = false
   }
 }
 
@@ -142,6 +144,11 @@ export function pruneReadMessagesFromAudienceCache(
 }
 
 function appendToBucket(bucket: AudienceBucket, entry: CachedAudienceEntry): void {
+  if (entry.sequence < bucket.maxSequence) {
+    bucket.dirtyOrder = true
+  } else {
+    bucket.maxSequence = entry.sequence
+  }
   bucket.entries.set(entry.id, entry)
   let typed = bucket.byType.get(entry.type)
   if (!typed) {
@@ -149,39 +156,30 @@ function appendToBucket(bucket: AudienceBucket, entry: CachedAudienceEntry): voi
     bucket.byType.set(entry.type, typed)
   }
   typed.set(entry.id, entry)
-  if (entry.sequence > bucket.maxSequence) {
-    bucket.maxSequence = entry.sequence
-  }
 }
 
-/** Insert entries into an audience bucket in O(1) per ascending append; batch-sort only on out-of-order inserts. */
+/** Always O(1) per entry; out-of-order inserts defer sorting until the bucket is actually read. */
 export function insertAudienceCacheEntries(
   bucket: AudienceBucket,
   incoming: readonly CachedAudienceEntry[]
 ): void {
-  const unseen = incoming.filter((entry) => !bucket.entries.has(entry.id))
-  if (unseen.length === 0) {
-    return
-  }
-  let inOrder = true
-  let prev = bucket.maxSequence
-  for (const entry of unseen) {
-    if (entry.sequence < prev) {
-      inOrder = false
-      break
-    }
-    prev = entry.sequence
-  }
-  if (inOrder) {
-    for (const entry of unseen) {
+  for (const entry of incoming) {
+    if (!bucket.entries.has(entry.id)) {
       appendToBucket(bucket, entry)
     }
+  }
+}
+
+/** Sort once before reading if out-of-order inserts occurred (e.g. after a typed peek or routed mail). */
+export function ensureAudienceBucketOrdered(bucket: AudienceBucket): void {
+  if (!bucket.dirtyOrder) {
     return
   }
-  const sorted = [...bucket.entries.values(), ...unseen].toSorted((a, b) => a.sequence - b.sequence)
+  const sorted = [...bucket.entries.values()].toSorted((a, b) => a.sequence - b.sequence)
   bucket.entries.clear()
   bucket.byType.clear()
   bucket.maxSequence = -1
+  bucket.dirtyOrder = false
   for (const item of sorted) {
     appendToBucket(bucket, item)
   }
