@@ -294,6 +294,8 @@ export type RuntimeMobileSessionRetiredTerminalSurface = {
 
 export type RuntimeMobileSessionTabsResult = {
   agentSenderAssociations?: AgentSenderPublication
+  /** Set when mobile frame/reply budgeting drops a sender revision so clients reconcile via RPC or clear stale senders. */
+  agentSenderAssociationsOmitted?: AgentSenderRevision
   worktree: string
   /** Query-only truth about an executing launch that owns this workspace's first surface. */
   initialSurfaceLaunch?: { launchId: string; agent: TuiAgent }

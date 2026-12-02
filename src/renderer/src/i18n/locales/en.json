@@ -1681,7 +1681,8 @@
         "bot": "Forget, from {{chat}}",
         "undo": "Undo",
         "tidyUp": "Tidy-up · Undo puts back all of its MEMORY.md changes",
-        "tidied": "Tidied {{count}} lines",
+        "tidied_one": "Tidied {{count}} line",
+        "tidied_other": "Tidied {{count}} lines",
         "today": "Today",
         "yesterday": "Yesterday",
         "secret": "{{author}} · Can’t be undone: it held a secret",
@@ -1749,7 +1750,8 @@
         "firstLook": "First look: {{time}}",
         "notArmed": "The first look comes a few hours after your first conversation.",
         "took": "took {{value}} min",
-        "suggestions": "{{value}} suggestions",
+        "suggestions_one": "{{count}} suggestion",
+        "suggestions_other": "{{count}} suggestions",
         "title": "Look around",
         "onDescription": "Reads connected apps and projects to suggest next steps. Read-only; it can’t post or change files.",
         "every": "How often",
@@ -2441,7 +2443,7 @@
         "running": "Running",
         "title": "Channel",
         "switch": "Switch",
-        "unvetted": "Unvetted builds can break; downgrades are allowed."
+        "unvetted": "Unvetted builds can break. Downgrades allowed."
       },
       "status": {
         "checking": "Checking…",
@@ -3345,7 +3347,8 @@
             "totalTooLarge": "{{fileName}} would bring the attachments over {{maxSize}} in total.",
             "dimensionsTooLarge": "{{fileName}} has dimensions that are too large to preview safely.",
             "invalidImage": "{{fileName}} is not a valid supported image.",
-            "additionalErrors": "{{count}} additional images could not be attached.",
+            "additionalErrors_one": "{{count}} additional image could not be attached.",
+            "additionalErrors_other": "{{count}} additional images could not be attached.",
             "compressed": "{{fileName}} was compressed from {{originalSize}} to {{size}} to fit the attachment limit."
           }
         }
@@ -14147,7 +14150,6 @@
           "loadingBuilds": "Loading builds…",
           "noBuilds": "No builds found",
           "refresh": "Refresh build list",
-          "willSwitch": "{{value0}} → {{value1}}",
           "webUnavailable": "Switching builds is only available in the desktop app.",
           "downloadInstaller": "Download installer",
           "manualInstallHint": "{{value0}} builds are unsigned on Windows, so the in-app updater cannot install one over a signed build. Run the downloaded installer once — Windows will warn about an unknown publisher — and every later switch, including back to {{stable}}, works from here.",
@@ -21882,7 +21884,8 @@
         "antigravityOutdated": "Your Antigravity CLI is older than 1.5.15. A background subagent can be stopped when this chat goes idle, and a finished background command may not show until your next message. Run \"agy update\", then start a new chat.",
         "antigravityUpdated": "Antigravity CLI updated. Start a new chat to use the new version.",
         "orcaStopReboot": "{{machine}} restarted while this response was in progress.",
-        "orcaStopRebootUnnamed": "The remote server restarted while this response was in progress."
+        "orcaStopRebootUnnamed": "The remote server restarted while this response was in progress.",
+        "harnessSwitched": "Switched from {{from}} to {{to}}"
       },
       "composer": {
         "send": "Send",
@@ -22036,7 +22039,6 @@
         "noOtherChats": "No other chats",
         "retryChats": "Retry",
         "permissionAppliesNextMessage": "{{saved}} applies to your next message; currently using {{active}}",
-        "modelAndEffortValue": "{{model}} · {{effort}}",
         "modelAndEffort": "Model and effort",
         "modelsLoading": "Loading models…",
         "signInForModels": "Sign in to see the models you can use."
@@ -23518,6 +23520,11 @@
         "sampleCall": "Sample call",
         "sampleNote": "Starts a real run",
         "send": "Send"
+      },
+      "harnessSwitch": {
+        "switchTo": "Switch to {{agent}}",
+        "pendingNextTurn": "Switches to {{agent}} for your next message",
+        "failed": "Could not switch agent"
       }
     },
     "tab": {
@@ -23784,7 +23791,11 @@
           },
           "ignoredFilesBlocker": "Ignored local files",
           "ignoredFilesNamed": "Ignored files: {{value0}}",
-          "ignoredFilesUnchecked": "Ignored files not fully checked"
+          "ignoredFilesUnchecked": "Ignored files not fully checked",
+          "botWorkActiveBlocker": "Bot work active",
+          "botWorkspaceSharedBlocker": "Needed by a bot",
+          "botStorageUnverifiedBlocker": "Bot state unverified",
+          "openPrBlocker": "Open pull request"
         },
         "confirm": {
           "title_one": "Delete {{count}} workspace?",
@@ -24326,7 +24337,9 @@
           "matchesCount_one": "Matches 1 workspace now",
           "matchesCount_other": "Matches {{count}} workspaces now",
           "checking": "Checking which workspaces match…",
-          "checkFailed": "Couldn't check which workspaces match."
+          "checkFailed": "Couldn't check which workspaces match.",
+          "botWorkspaces": "Delete finished bot workspaces",
+          "botWorkspacesDescription": "Temporary workspaces a bot created, once its work is finished and nothing local would be lost."
         },
         "protection": {
           "title": "Protection",
@@ -24377,7 +24390,8 @@
           "inactive": "Inactive",
           "automationRun": "Automation run",
           "orchestrationWorker": "Orchestration worker",
-          "mergedNumber": "{{label}} · #{{number}}"
+          "mergedNumber": "{{label}} · #{{number}}",
+          "botWorkspace": "Bot workspace"
         },
         "keep": {
           "pinned": "Pinned",
@@ -24400,7 +24414,11 @@
           "notRemovable": "Main workspace or folder project",
           "projectOff": "Cleanup off for this project",
           "rulesOff": "No rule on",
-          "withDetail": "{{cause}} · {{detail}}"
+          "withDetail": "{{cause}} · {{detail}}",
+          "botWorkActive": "Bot work still active",
+          "botWorkspaceShared": "Still needed by a bot",
+          "botStorageUnverified": "Couldn't verify bot state",
+          "openPr": "Pull request still open"
         },
         "trigger": {
           "startup": "On startup",
@@ -24429,7 +24447,8 @@
           "automaticDescription": "Whether automatic cleanup is on, when it runs next, and running the rules now.",
           "runRulesNow": "run rules now",
           "cleanUpNow": "clean up now",
-          "schedule": "schedule"
+          "schedule": "schedule",
+          "bots": "bots"
         },
         "status": {
           "lastRunFailed": "Last run {{when}} couldn't finish: {{error}}",
@@ -24460,7 +24479,8 @@
           "inactive": "Delete inactive",
           "automationRuns": "Automation workspaces",
           "orchestrationWorkers": "Orchestration workers",
-          "off": "Off"
+          "off": "Off",
+          "botWorkspaces": "Finished bot workspaces"
         },
         "disableIgnoredFiles": {
           "title": "Turn off ignored-file protection?",
@@ -28588,7 +28608,9 @@
       "missing": "That conversation isn't open on this computer.",
       "unreachable": "Couldn't reach {{hosts}}. The bot may be there; open the link again once it's back.",
       "pick": "More than one computer has a bot for this link: {{hosts}}. Open it from the sidebar.",
-      "updateNeeded": "Update Orca on {{hosts}} to open this bot here."
+      "updateNeeded": "Update Orca on {{hosts}} to open this bot here.",
+      "itemMissing": "That item isn't on this computer.",
+      "itemNotOwner": "This work is tracked in its owner's Orca. Only the agent's owner can open it."
     },
     "chatOpen": {
       "homeDidNotLoad": "Bot's Home didn't load."
@@ -30839,6 +30861,7 @@
       },
       "thisComputer": "this computer",
       "pageUnrouted": "Can’t reach {{host}} to open this page in its browser. Reconnect {{host}}, then try again.",
+      "createBotToConnect": "Create a bot on {{host}} to connect this.",
       "botWorkspaceUnavailable": "This agent’s workspace isn’t available here now, so the page can’t open in it.",
       "signIn": {
         "waitingFirst": "Log in with the Orca account {{host}} should use, in Orca’s browser for {{host}}. Check the page shows {{code}}.",
@@ -31882,7 +31905,7 @@
       "failed": "Couldn't delete the chat",
       "undone": "This can't be undone.",
       "title": "Delete this chat?",
-      "descriptionHost": "It's deleted permanently from {{host}}. This can't be undone.",
+      "descriptionHost": "Removes this chat from {{host}}. This can't be undone.",
       "action": "Delete",
       "groupRoom": "A group room's chat can't be deleted",
       "workerOwed": "An orchestration still waits on this chat",

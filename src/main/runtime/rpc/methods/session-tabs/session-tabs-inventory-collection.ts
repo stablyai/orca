@@ -66,5 +66,10 @@ export async function listSessionTabsInventory(context: RpcContext): Promise<Ses
     throw new Error('client_disconnected')
   }
   context.runtime.observeClientHostedPageSnapshots?.(result.snapshots, context.pairedDeviceId)
-  return budgetMobileSessionTabsInventoryReply(result, context.clientKind, context.requestId)
+  return budgetMobileSessionTabsInventoryReply(
+    result,
+    context.clientKind,
+    context.requestId,
+    context.clientCapabilities
+  )
 }

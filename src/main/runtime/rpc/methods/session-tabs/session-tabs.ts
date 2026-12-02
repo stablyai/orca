@@ -58,7 +58,7 @@ export const SESSION_TAB_METHODS = [
         clientKind
       )
       runtime.observeClientHostedPageSnapshots?.([result], pairedDeviceId)
-      return budgetMobileSessionTabsReply(result, clientKind, requestId)
+      return budgetMobileSessionTabsReply(result, clientKind, requestId, clientCapabilities)
     }
   }),
   defineMethod({

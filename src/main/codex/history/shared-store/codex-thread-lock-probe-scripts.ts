@@ -17,6 +17,10 @@ use Fcntl qw(:flock);
 my ($mode, @dirs) = @ARGV;
 my %only = map { lc($_) => 1 } grep { length } split /,/, ($ENV{ORCA_CODEX_THREAD_IDS} // '');
 my %sweep = map { lc($_) => 1 } grep { length } split /,/, ($ENV{ORCA_CODEX_SWEEP_IDS} // '');
+my $scoped_sweep = $ENV{ORCA_CODEX_SWEEP_STDIN} ? 1 : scalar(keys %sweep) > 0;
+if ($ENV{ORCA_CODEX_SWEEP_STDIN}) {
+  while (my $line = <STDIN>) { $line =~ s/\\r?\\n$//; $sweep{lc($line)} = 1 if length $line; }
+}
 $| = 1;
 sub answer { print "$_[0]\\n"; exit 0 }
 my @coordination;
@@ -29,7 +33,7 @@ my $held = 0;
 for my $i (0 .. $#dirs) {
   my $dir = $dirs[$i];
   my @names;
-  if (%sweep) {
+  if ($scoped_sweep) {
     @names = map { "$_.lock" } keys %sweep;
   } else {
     opendir(my $d, $dir) or answer('unknown');
@@ -129,15 +133,16 @@ export const POWERSHELL_PROBE = [
   "$ErrorActionPreference = 'Stop'",
   "$dirs = $env:ORCA_CODEX_THREAD_LOCKS -split '\\|'",
   'function Answer($a) { [Console]::Out.WriteLine($a); exit 0 }',
+  "$sweepStdin = $env:ORCA_CODEX_SWEEP_STDIN -eq '1'",
+  "$sweep = if ($sweepStdin) { @([Console]::In.ReadToEnd() -split '\\r?\\n' | Where-Object { $_ }) } else { @($env:ORCA_CODEX_SWEEP_IDS -split ',' | Where-Object { $_ }) }",
   '$coordination = @()',
   `foreach ($dir in $dirs) { try { $c = [IO.File]::Open((Join-Path $dir '${COORDINATION_LOCK}'), 'OpenOrCreate', 'ReadWrite', 'ReadWrite, Delete'); $c.Lock(0, 1); $coordination += $c } catch { Answer 'unknown' } }`,
   `$pattern = '${THREAD_LOCK_NAME.source}'`,
   '$held = $false',
   "$ids = @($env:ORCA_CODEX_THREAD_IDS -split ',' | Where-Object { $_ })",
-  "$sweep = @($env:ORCA_CODEX_SWEEP_IDS -split ',' | Where-Object { $_ })",
   'for ($i = 0; $i -lt $dirs.Count; $i++) {',
   // Named threads: each lock by its own name, the folder never listed.
-  '  if ($sweep.Count -gt 0) { $paths = @($sweep | ForEach-Object { Join-Path $dirs[$i] "$_.lock" }) } else { try { $paths = [IO.Directory]::GetFiles($dirs[$i]) } catch { Answer \'unknown\' } }',
+  '  if ($sweepStdin -or $sweep.Count -gt 0) { $paths = @($sweep | ForEach-Object { Join-Path $dirs[$i] "$_.lock" }) } else { try { $paths = [IO.Directory]::GetFiles($dirs[$i]) } catch { Answer \'unknown\' } }',
   '  foreach ($path in $paths) {',
   '    if ([IO.Path]::GetFileName($path) -notmatch $pattern) { continue }',
   "    try { $l = [IO.File]::Open($path, 'Open', 'ReadWrite', 'ReadWrite, Delete') }",
