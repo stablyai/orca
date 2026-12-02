@@ -7,6 +7,7 @@ import { CURSOR_MINIMUM_VERSIONS } from '../acp/launch/acp-minimum-versions'
 import { deliverCursorInstructions } from '../acp/launch/acp-instructions'
 import { agentSessionSetupFor } from '../../shared/agent-session/lifecycle/launch/agent-session-setup-commands'
 import type { StructuredAgentSessionHistory } from '../native-chat/conversation-adoption/structured-agent-cli-conversations'
+import { CURSOR_GIT_BASH_ENVIRONMENT } from '../../shared/agent-launch/startup/cursor-windows-hook-environment'
 
 // `--resume <id>` reads the terminal store; it cannot open a chat's ACP session.
 const CURSOR_SESSION_HISTORY: StructuredAgentSessionHistory = {
@@ -21,12 +22,40 @@ function cursorConfigDirectory(homePath: string, env: NodeJS.ProcessEnv): string
   return xdg ? join(xdg, 'cursor') : join(homePath, '.cursor')
 }
 
+function scrubWindowsHookEnvironment(
+  env: Record<string, string>,
+  inherited: NodeJS.ProcessEnv
+): string[] {
+  if (process.platform !== 'win32') {
+    return []
+  }
+  const keys = new Set([
+    ...CURSOR_GIT_BASH_ENVIRONMENT,
+    ...Object.keys(env),
+    ...Object.keys(inherited)
+  ])
+  const removed: string[] = []
+  for (const key of keys) {
+    const name = key.toUpperCase()
+    if (
+      name === 'MSYSTEM' ||
+      name === 'EXEPATH' ||
+      (name === 'SHELL' && /git.*bash\.exe$/i.test(env[key] ?? inherited[key] ?? ''))
+    ) {
+      delete env[key]
+      removed.push(key)
+    }
+  }
+  return removed
+}
+
 export const CURSOR_LAUNCH_SPEC: AcpLaunchSpec = {
   agent: 'cursor',
   command: 'cursor-agent',
   // No bypass flag; full access approves permission requests individually.
   args: () => ['--disable-auto-update', 'acp'],
   env: {},
+  scrubEnvironment: scrubWindowsHookEnvironment,
   dialect: CURSOR_ACP_DIALECT,
   loginCommand: agentSessionSetupFor('cursor')?.loginCommand ?? [],
   // No authMethod: `authenticate` while signed out opens a browser and waits.
