@@ -12,13 +12,15 @@ export type AgentPromptRequestBaseline = {
   baselineExplicitWorkingStartedAt: number | null
 }
 
-type TurnStartClaim = {
-  generation: number
-  kind: 'hook' | 'lifecycle'
-  /** Hook turn-start timestamp, or the lifecycle working sequence the turn was attributed to. */
-  value: number
-  requestId: string
-}
+/** The hook start, or the working sequence, of a turn that belongs to one request. */
+type SettledTurnClaim =
+  | { generation: number; kind: 'lifecycle'; value: number; requestId: string }
+  | { generation: number; kind: 'hook'; value: number; requestId: string }
+
+/** A hook start is null until the rows report the start of a turn its working sequence already settled. */
+type HookTurnClaim = { generation: number; kind: 'hook'; value: number | null; requestId: string }
+
+type TurnStartClaim = SettledTurnClaim | HookTurnClaim
 
 export class AgentPromptRequestCorrelation {
   private readonly requestsByPty = new Map<string, AgentPromptRequestBaseline[]>()
@@ -64,12 +66,17 @@ export class AgentPromptRequestCorrelation {
 
   /** Gives a hook turn start to the oldest unsettled request queued ahead of it, even once its observer is gone. */
   settleHookTurnStart(ptyId: string, workingStartedAt: number): void {
+    const claims = this.claimsByPty.get(ptyId) ?? []
     // The rows repeat the running start on every change.
-    if (
-      (this.claimsByPty.get(ptyId) ?? []).some(
-        (claim) => claim.kind === 'hook' && claim.value === workingStartedAt
-      )
-    ) {
+    if (claims.some((claim) => claim.kind === 'hook' && claim.value === workingStartedAt)) {
+      return
+    }
+    // One turn reaches both channels: its start belongs to the request its working sequence already settled.
+    const owed = claims.find(
+      (claim): claim is HookTurnClaim => claim.kind === 'hook' && claim.value === null
+    )
+    if (owed) {
+      owed.value = workingStartedAt
       return
     }
     const owner = (this.requestsByPty.get(ptyId) ?? []).find(
@@ -83,6 +90,16 @@ export class AgentPromptRequestCorrelation {
         generation: owner.generation,
         kind: 'hook',
         value: workingStartedAt,
+        requestId: owner.requestId
+      })
+      // The same turn is the next working sequence too, so the request behind it cannot take that one.
+      this.recordClaim(ptyId, {
+        generation: owner.generation,
+        kind: 'lifecycle',
+        value: this.nextFreeSequence(
+          owner.baselineWorkingSequence,
+          this.claimedSequences(ptyId, owner.generation)
+        ),
         requestId: owner.requestId
       })
     }
@@ -116,7 +133,7 @@ export class AgentPromptRequestCorrelation {
     ) {
       return false
     }
-    let claim: TurnStartClaim | null
+    let claim: SettledTurnClaim | null
     if (evidence.kind === 'lifecycle') {
       this.allocateLifecycleClaims(ptyId, generation, evidence)
     } else {
@@ -149,28 +166,42 @@ export class AgentPromptRequestCorrelation {
         continue
       }
       // A later baseline may have no free sequence while an earlier one still can claim; keep scanning.
-      const claim = this.nextFreeClaim(
-        ptyId,
-        generation,
+      const sequence = this.nextFreeSequence(
         candidate.baselineWorkingSequence,
-        evidence,
-        candidate.requestId
+        this.claimedSequences(ptyId, generation)
       )
-      if (claim) {
-        this.recordClaim(ptyId, claim)
+      if (sequence > evidence.workingSequence) {
+        continue
       }
+      this.recordClaim(ptyId, {
+        generation,
+        kind: 'lifecycle',
+        value: sequence,
+        requestId: candidate.requestId
+      })
+      const claims = this.claimsByPty.get(ptyId) ?? []
+      // A newer turn on this channel has begun, so no earlier turn's hook start is still owed.
+      for (let index = claims.length - 1; index >= 0; index--) {
+        if (claims[index].value === null) {
+          claims.splice(index, 1)
+        }
+      }
+      claims.push({ generation, kind: 'hook', value: null, requestId: candidate.requestId })
     }
   }
 
-  private findClaim(ptyId: string, generation: number, requestId: string): TurnStartClaim | null {
+  private findClaim(ptyId: string, generation: number, requestId: string): SettledTurnClaim | null {
     return (
       this.claimsByPty
         .get(ptyId)
-        ?.find((claim) => claim.generation === generation && claim.requestId === requestId) ?? null
+        ?.find(
+          (claim): claim is SettledTurnClaim =>
+            claim.value !== null && claim.generation === generation && claim.requestId === requestId
+        ) ?? null
     )
   }
 
-  private claimOwner(ptyId: string, claim: TurnStartClaim): string | null {
+  private claimOwner(ptyId: string, claim: SettledTurnClaim): string | null {
     return (
       this.claimsByPty
         .get(ptyId)
@@ -183,7 +214,7 @@ export class AgentPromptRequestCorrelation {
     )
   }
 
-  private recordClaim(ptyId: string, claim: TurnStartClaim): void {
+  private recordClaim(ptyId: string, claim: SettledTurnClaim): void {
     const claims = this.claimsByPty.get(ptyId) ?? []
     const existing = claims.findIndex(
       (candidate) =>
@@ -202,25 +233,20 @@ export class AgentPromptRequestCorrelation {
     this.claimsByPty.set(ptyId, claims)
   }
 
-  private nextFreeClaim(
-    ptyId: string,
-    generation: number,
-    baselineWorkingSequence: number,
-    evidence: Extract<AgentPromptTurnStartEvidence, { kind: 'lifecycle' }>,
-    requestId: string
-  ): TurnStartClaim | null {
-    const claimed = new Set(
-      (this.claimsByPty.get(ptyId) ?? [])
-        .filter((claim) => claim.generation === generation && claim.kind === 'lifecycle')
-        .map((claim) => claim.value)
+  private claimedSequences(ptyId: string, generation: number): Set<number> {
+    return new Set(
+      (this.claimsByPty.get(ptyId) ?? []).flatMap((claim) =>
+        claim.generation === generation && claim.kind === 'lifecycle' ? [claim.value] : []
+      )
     )
+  }
+
+  private nextFreeSequence(baselineWorkingSequence: number, claimed: Set<number>): number {
     let sequence = baselineWorkingSequence + 1
     while (claimed.has(sequence)) {
       sequence += 1
     }
-    return sequence <= evidence.workingSequence
-      ? { generation, kind: 'lifecycle', value: sequence, requestId }
-      : null
+    return sequence
   }
 }
 

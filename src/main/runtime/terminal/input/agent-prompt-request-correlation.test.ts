@@ -7,6 +7,10 @@ const hook = (workingStartedAt: number): AgentPromptTurnStartEvidence => ({
   kind: 'hook',
   workingStartedAt
 })
+const lifecycle = (workingSequence: number): AgentPromptTurnStartEvidence => ({
+  kind: 'lifecycle',
+  workingSequence
+})
 const request = (requestId: string, baselineExplicitWorkingStartedAt: number | null) => ({
   generation: 1,
   requestId,
@@ -59,11 +63,29 @@ it('leaves lifecycle turn allocation to the working sequence', () => {
   const correlation = new AgentPromptRequestCorrelation()
   correlation.register(PTY, request('old', null))
   correlation.register(PTY, request('brief', null))
-  const lifecycle = (workingSequence: number): AgentPromptTurnStartEvidence => ({
-    kind: 'lifecycle',
-    workingSequence
-  })
   expect(correlation.acceptTurnStart(PTY, 1, 'brief', 0, null, lifecycle(1))).toBe(false)
   expect(correlation.acceptTurnStart(PTY, 1, 'old', 0, null, lifecycle(1))).toBe(true)
   expect(correlation.acceptTurnStart(PTY, 1, 'brief', 0, null, lifecycle(2))).toBe(true)
+})
+
+it('settles one request per turn across hook and lifecycle evidence', () => {
+  // The hook row lands first: the turn's working sequence is not the next request's.
+  const hookFirst = new AgentPromptRequestCorrelation()
+  hookFirst.register(PTY, request('a', null))
+  hookFirst.register(PTY, request('b', null))
+  hookFirst.settleHookTurnStart(PTY, 200)
+  expect(hookFirst.acceptTurnStart(PTY, 1, 'b', 0, null, lifecycle(1))).toBe(false)
+  expect(hookFirst.acceptTurnStart(PTY, 1, 'a', 0, null, lifecycle(1))).toBe(true)
+  hookFirst.settleHookTurnStart(PTY, 300)
+  expect(hookFirst.acceptTurnStart(PTY, 1, 'b', 0, null, lifecycle(2))).toBe(true)
+
+  // The working sequence lands first: the turn's hook start is not the next request's.
+  const sequenceFirst = new AgentPromptRequestCorrelation()
+  sequenceFirst.register(PTY, request('a', null))
+  sequenceFirst.register(PTY, request('b', null))
+  expect(sequenceFirst.acceptTurnStart(PTY, 1, 'a', 0, null, lifecycle(1))).toBe(true)
+  sequenceFirst.settleHookTurnStart(PTY, 200)
+  expect(sequenceFirst.acceptTurnStart(PTY, 1, 'b', 0, null, hook(200))).toBe(false)
+  sequenceFirst.settleHookTurnStart(PTY, 300)
+  expect(sequenceFirst.acceptTurnStart(PTY, 1, 'b', 0, null, hook(300))).toBe(true)
 })
