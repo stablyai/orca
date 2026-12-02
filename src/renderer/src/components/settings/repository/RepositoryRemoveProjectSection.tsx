@@ -228,8 +228,8 @@ export function RepositoryRemoveProjectSection({
           <Collapsible>
             <CollapsibleTrigger asChild>
               <Button type="button" variant="ghost" size="xs" className="-ml-2">
-                <ChevronRight className="transition-transform in-data-[state=open]:rotate-90" />
                 {summary}
+                <ChevronRight className="transition-transform in-data-[state=open]:rotate-90" />
               </Button>
             </CollapsibleTrigger>
             <CollapsibleContent>

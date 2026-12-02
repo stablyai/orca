@@ -12,6 +12,7 @@ import {
   registerWatcherChildPhysicalExit,
   wasWatcherChildSignalled
 } from './parcel-watcher-child-termination'
+import { isBunCompiledExecutable } from '../../../../../shared/runtime/bun-compiled-executable'
 import type { WatcherToHostMessage } from '../parcel-watcher-process-protocol'
 import { trackRustNativeDaemonLaunch } from '../../../../telemetry/rust-native-daemon-telemetry'
 import {
@@ -27,7 +28,7 @@ export type LaunchedWatcherChild = {
 }
 
 let probedRustSidecarPath: string | null = null
-let rustSidecarProbeStarted = false
+let rustSidecarProbePromise: Promise<string | null> | null = null
 let rustSidecarDisabledAfterFailure = false
 
 export function resetRustSidecarStateForTest(): void {
@@ -62,27 +63,38 @@ export function rustSidecarCandidates(
   ]
 }
 
-function startRustSidecarProbe(): void {
-  if (rustSidecarProbeStarted) {
-    return
+function startRustSidecarProbe(): Promise<string | null> {
+  if (rustSidecarProbePromise) {
+    return rustSidecarProbePromise
   }
-  rustSidecarProbeStarted = true
   const mode = process.platform === 'win32' ? fsConstants.F_OK : fsConstants.X_OK
-  void (async () => {
+  rustSidecarProbePromise = (async () => {
     for (const candidate of rustSidecarCandidates()) {
       try {
         await access(candidate, mode)
         probedRustSidecarPath = candidate
-        return
+        return candidate
       } catch {
         // Try next candidate path.
       }
     }
+    return null
   })()
+  return rustSidecarProbePromise
+}
+
+export function awaitRustSidecarProbe(): Promise<string | null> {
+  if (!isRustSidecarEnabled() || rustSidecarDisabledAfterFailure) {
+    return Promise.resolve(null)
+  }
+  if (process.env.ORCA_SIDECAR_BIN) {
+    return Promise.resolve(process.env.ORCA_SIDECAR_BIN)
+  }
+  return startRustSidecarProbe()
 }
 
 if (isRustSidecarEnabled()) {
-  startRustSidecarProbe()
+  void startRustSidecarProbe()
 }
 
 function resolveRustSidecarPath(allowRustSidecar: boolean): string | null {
@@ -102,6 +114,7 @@ function forkNodeWatcherChild(entryPath: string, canaryDir: string | null): Chil
     env: {
       ...process.env,
       ELECTRON_RUN_AS_NODE: '1',
+      ...(isBunCompiledExecutable() ? { BUN_BE_BUN: '1' } : {}),
       ...(canaryDir ? { ORCA_WATCHER_CANARY_DIR: canaryDir } : {})
     },
     ...(process.platform === 'win32' ? { windowsHide: true } : {})

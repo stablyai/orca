@@ -91,7 +91,7 @@ export type RuntimeServiceCommandSurface = {
   cancelMobileDictation: RuntimeMobileDictationController['cancel']
   getAllBrowserDrivers: RuntimeBrowserDriverController['getAll']
   reclaimBrowserForDesktop: RuntimeBrowserDriverController['reclaimForDesktop']
-  notifyMessageArrived(handle: string, messageType?: string): void
+  notifyMessageArrived(handle: string, messageType?: string, escalationId?: string): void
   waitForMessage: RuntimeMessageWaiters['wait']
   notifyMessageWaiters: RuntimeMessageWaiters['notify']
   cancelMessageWaiters: RuntimeMessageWaiters['cancel']

@@ -40,3 +40,27 @@ export async function readSavedUsageLimitCut(
   const epoch = await database.ensureSessionEpoch(id)
   return epoch === null ? null : journalSqlReads(database.readers, id).usageLimitCut()
 }
+
+export const CLEANUP_USAGE_LIMIT_MAX_SCAN_ROWS = 64
+
+export type MigratedUsageLimitCutRead =
+  | { kind: 'read'; cut: HostUsageLimitCut | null }
+  | { kind: 'unmigrated' }
+  | { kind: 'bounded' }
+
+/** Read-only, signal-cancellable, row-bounded saved cut lookup that never promotes legacy journal conversion. */
+export async function readMigratedSavedUsageLimitCut(
+  database: Pick<JournalSqlDatabase, 'sessionEpoch' | 'readers'>,
+  id: string,
+  options?: { signal?: AbortSignal; maxRows?: number }
+): Promise<MigratedUsageLimitCutRead> {
+  const epoch = await database.sessionEpoch(id, options)
+  if (epoch === null) {
+    return { kind: 'unmigrated' }
+  }
+  const { bounded, cut } = await journalSqlReads(database.readers, id).usageLimitCutBounded(
+    options?.maxRows ?? CLEANUP_USAGE_LIMIT_MAX_SCAN_ROWS,
+    options
+  )
+  return bounded ? { kind: 'bounded' } : { kind: 'read', cut }
+}

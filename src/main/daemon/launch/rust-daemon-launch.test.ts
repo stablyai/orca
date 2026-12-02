@@ -67,9 +67,8 @@ describe('native helper binary candidate resolution', () => {
   })
 })
 
-// Rollout invariant (STA-20829, STA-20832): the Rust terminal host must stay opt-in on every
-// platform until provider relay capability parity and launchd/AppImage launch parity land.
-// Reverting to default-on silently breaks chat restart continuity on macOS/Linux.
+// Rollout invariant: macOS & Linux default ON (with ORCA_USE_RUST_DAEMON=0 kill switch);
+// Windows stays opt-in (ORCA_USE_RUST_DAEMON=1).
 describe('resolveRustDaemonBinary rollout gate', () => {
   let tempDir: string
   let binPath: string
@@ -89,14 +88,19 @@ describe('resolveRustDaemonBinary rollout gate', () => {
     vi.unstubAllEnvs()
   })
 
-  it('does not select an available Rust binary unless ORCA_USE_RUST_DAEMON=1', async () => {
+  it('defaults ON on macOS/Linux and opt-in on Windows', async () => {
     vi.stubEnv('ORCA_TERMINAL_HOST_BIN', binPath)
     vi.stubEnv('ORCA_USE_RUST_DAEMON', undefined)
-    await expect(resolveRustDaemonBinary()).resolves.toBeNull()
+    await expect(resolveRustDaemonBinary()).resolves.toBe(
+      process.platform === 'win32' ? null : binPath
+    )
   })
 
-  it('selects the Rust binary when explicitly opted in', async () => {
+  it('honors ORCA_USE_RUST_DAEMON=0 kill switch and ORCA_USE_RUST_DAEMON=1 opt-in', async () => {
     vi.stubEnv('ORCA_TERMINAL_HOST_BIN', binPath)
+    vi.stubEnv('ORCA_USE_RUST_DAEMON', '0')
+    await expect(resolveRustDaemonBinary()).resolves.toBeNull()
+
     vi.stubEnv('ORCA_USE_RUST_DAEMON', '1')
     await expect(resolveRustDaemonBinary()).resolves.toBe(binPath)
   })
