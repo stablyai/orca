@@ -57,6 +57,18 @@ describe('terminal path helpers', () => {
     )
   })
 
+  it('keeps files of a workspace at a drive or filesystem root inside it', () => {
+    for (const [file, root, relative] of [
+      ['D:\\notes\\a.md', 'D:\\', 'notes/a.md'],
+      ['d:/notes/a.md', 'D:', 'notes/a.md'],
+      ['/etc/hosts', '/', 'etc/hosts']
+    ]) {
+      expect(isPathInsideWorktree(file, root)).toBe(true)
+      expect(toWorktreeRelativePath(file, root)).toBe(relative)
+    }
+    expect(isPathInsideWorktree('E:\\notes\\a.md', 'D:\\')).toBe(false)
+  })
+
   describe('extractTerminalFileLinks bare-filename tokens', () => {
     it('does not treat regular URL hosts as local file paths', () => {
       expect(

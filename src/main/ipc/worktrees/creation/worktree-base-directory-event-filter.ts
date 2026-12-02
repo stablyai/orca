@@ -8,6 +8,7 @@ import {
   headIdentityScopeForEntry,
   LISTING_HEAD_IDENTITY_SCOPE,
   mergeHeadIdentityScopes,
+  PACKED_REFS_HEAD_IDENTITY_SCOPE,
   PRIMARY_HEAD_IDENTITY_SCOPE,
   type WorktreeHeadIdentityScope
 } from './worktree-head-identity-scope'
@@ -106,10 +107,9 @@ function matchingBaseRepoIds(
   return repoIds
 }
 
-// Primary metadata affects checkout state; config.worktree changes only listing structure, while packed-refs can move any head.
+// Primary metadata affects checkout state; config.worktree changes only listing structure.
 const GIT_COMMON_PRIMARY_STRUCTURAL_SCOPES = new Map<string, WorktreeHeadIdentityScope>([
   ['HEAD', PRIMARY_HEAD_IDENTITY_SCOPE],
-  ['packed-refs', FULL_HEAD_IDENTITY_SCOPE],
   ['config.worktree', EMPTY_HEAD_IDENTITY_SCOPE]
 ])
 const GIT_COMMON_LINKED_STRUCTURAL_FILES = new Set(['gitdir', 'locked', 'config.worktree'])
@@ -212,6 +212,10 @@ function classifyGitCommonEvent(
     const primaryScope = GIT_COMMON_PRIMARY_STRUCTURAL_SCOPES.get(parts[0])
     if (primaryScope) {
       return structuralChange(repoIds, primaryScope)
+    }
+    if (parts[0] === 'packed-refs') {
+      // Packing refs moves branch OIDs without adding/removing worktrees; resolve cached branches in place.
+      return headIdentityChange(repoIds, PACKED_REFS_HEAD_IDENTITY_SCOPE, repoIds)
     }
     if (parts[0] === 'index') {
       return gitStatusChange(repoIds, PRIMARY_HEAD_IDENTITY_SCOPE)

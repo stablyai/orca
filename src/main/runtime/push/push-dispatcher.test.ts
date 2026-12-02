@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { MobilePushRegistration } from '../../../shared/notifications/mobile-push-contract'
 import { PushDispatcher } from './push-dispatcher'
-import type { PushGatewayClient } from './push-gateway-client'
+import type { PushGatewayClient, PushSendNotification } from './push-gateway-client'
 
 describe('PushDispatcher', () => {
   const NOW = Date.UTC(2026, 0, 1)
@@ -76,7 +76,7 @@ describe('PushDispatcher', () => {
   })
 
   it('strips repo/branch names, agent output, and worktree paths in redacted delivery mode', () => {
-    const sent: unknown[] = []
+    const sent: PushSendNotification[] = []
     const client: Pick<PushGatewayClient, 'send'> = {
       send: async ({ registrationIds, notification }) => {
         sent.push(notification)
@@ -102,6 +102,7 @@ describe('PushDispatcher', () => {
       deliveryMode: 'redacted'
     })
     dispatcher.start()
+    const notificationId = 'agent:repo-1%3A%3A%2FUsers%2Falice%2Fsecret-repo:pane-1:1767225600000'
     dispatcher.enqueue({
       type: 'notification',
       source: 'agent-task-complete',
@@ -110,6 +111,7 @@ describe('PushDispatcher', () => {
       worktreeId: 'repo-1::/Users/alice/secret-repo',
       paneKey: 'pane-1',
       executionHost: 'runtime:env-1',
+      notificationId,
       emittedAt: NOW,
       desktopAway: true,
       notificationSeq: 1,
@@ -124,5 +126,19 @@ describe('PushDispatcher', () => {
     expect(sent[0]).not.toHaveProperty('worktreeId')
     expect(sent[0]).not.toHaveProperty('paneKey')
     expect(sent[0]).not.toHaveProperty('executionHost')
+    expect(JSON.stringify(sent[0])).not.toContain('secret-repo')
+    expect(JSON.stringify(sent[0])).not.toContain('pane-1')
+
+    // A dismiss push must carry the same opaque id so the phone clears the alert it matches.
+    dispatcher.enqueue({
+      type: 'dismiss',
+      notificationId,
+      notificationSeq: 2,
+      notificationEpoch: 'epoch'
+    })
+    expect(sent).toHaveLength(2)
+    expect(sent[0].notificationId).toBeDefined()
+    expect(sent[1].notificationId).toBe(sent[0].notificationId)
+    expect(JSON.stringify(sent[1])).not.toContain('secret-repo')
   })
 })

@@ -27,6 +27,11 @@ import {
 import { codexRolloutHistoryCachePath } from './codex-rollout-history-references-client'
 import { resolveProtectedRoots, type RolloutHomes } from './codex-rollout-protected-roots'
 import {
+  createBackfillUnlinkGuard,
+  referencedByChild,
+  type RolloutWaitKey
+} from './codex-rollout-unlink-guard'
+import {
   createCodexRolloutDeleteKeptCounts,
   resolveCodexSweepReferences,
   type CodexRolloutDeleteKeptCounts,
@@ -44,8 +49,7 @@ export type CodexRolloutDeleteOptions = {
   signal?: AbortSignal
 }
 
-type WaitKey = `rollout:${string}` | `attached:${string}`
-type DeleteOutcome = 'done' | { waitOn: WaitKey }
+type DeleteOutcome = 'done' | { waitOn: RolloutWaitKey }
 
 type DeleteRolloutContext = {
   listHomes: () => Promise<RolloutHomes>
@@ -57,7 +61,7 @@ type DeleteRolloutContext = {
   result: DeleteResult
   kept: CodexRolloutDeleteKeptCounts
   deletedPaths: string[]
-  released: WaitKey[]
+  released: RolloutWaitKey[]
   signal?: AbortSignal
 }
 
@@ -90,9 +94,10 @@ async function deleteRollout(
       ctx.kept.invalidStem += 1
       return 'done'
     }
-    if (ctx.references && ctx.historyModes.get(rolloutId) !== 'legacy') {
-      if (!(await ctx.references.scan(homes))) {
-        const reasons = (await ctx.references.getIncompleteReasons?.()) ?? []
+    const references = ctx.historyModes.get(rolloutId) === 'legacy' ? null : ctx.references
+    if (references) {
+      if (!(await references.scan(homes))) {
+        const reasons = (await references.getIncompleteReasons?.()) ?? []
         if (reasons.includes('emptyPlainWithCompressedSibling')) {
           ctx.kept.emptyPlainWithCompressedSibling += 1
         }
@@ -104,11 +109,9 @@ async function deleteRollout(
         }
         return 'done'
       }
-      if (threadId && (await ctx.references.hasAttachedChild(threadId))) {
-        return { waitOn: `attached:${threadId}` }
-      }
-      if (await ctx.references.isReferenced(rolloutId)) {
-        return { waitOn: `rollout:${rolloutId}` }
+      const waiting = await referencedByChild(references, rolloutId, threadId)
+      if (waiting) {
+        return waiting
       }
     }
     const found = await readNames(names)
@@ -132,18 +135,22 @@ async function deleteRollout(
       ctx.kept.changedMidCheck += 1
       return 'done'
     }
-    if (!(await ctx.stillAllowed())) {
+    const unlinkGuard = references?.refresh
+      ? createBackfillUnlinkGuard(references, homes, rolloutId, threadId, ctx.stillAllowed)
+      : undefined
+    if (!unlinkGuard && !(await ctx.stillAllowed())) {
       ctx.kept.stillAllowedFalse += 1
       return 'done'
     }
     const removed: NameState[] = []
-    let outcome: 'ok' | 'changed' | 'open' | 'protected' = 'ok'
+    let outcome: Awaited<ReturnType<typeof unlinkVerifiedRolloutNames>>['outcome']
     try {
       const unlinked = await unlinkVerifiedRolloutNames({
         found,
         versions,
         protectedRoots,
         isOpen: () => ctx.writerLocks.isOpen(homes, stem, ctx.signal),
+        ...unlinkGuard,
         onRemoved: (state) => {
           removed.push(state)
           ctx.deletedPaths.push(state.path)
@@ -153,8 +160,11 @@ async function deleteRollout(
     } finally {
       ctx.result.freedBytes += freedBytesOf(removed)
     }
-    if (outcome === 'changed' || outcome === 'open') {
-      ctx.kept[outcome === 'changed' ? 'changedMidCheck' : 'openInCodex'] += 1
+    if (typeof outcome === 'object') {
+      return outcome
+    }
+    if (outcome !== 'ok' && outcome !== 'protected') {
+      ctx.kept[outcome] += 1
       return 'done'
     }
     if (removed.length === 0) {
@@ -253,9 +263,9 @@ export async function deleteCodexRolloutsPermanently(
     ownedReferences = resolved.ownedReferences
 
     let pending = [...targets]
-    const waiting = new Map<WaitKey, RolloutTarget[]>()
+    const waiting = new Map<RolloutWaitKey, RolloutTarget[]>()
     while (pending.length > 0) {
-      const released: WaitKey[] = []
+      const released: RolloutWaitKey[] = []
       const ctx: DeleteRolloutContext = {
         listHomes,
         shouldDelete,
