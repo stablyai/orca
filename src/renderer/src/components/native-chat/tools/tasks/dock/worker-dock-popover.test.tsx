@@ -222,9 +222,10 @@ it('a click on a hover-opened panel pins it, and a second click closes it', () =
   expect(pill()).toHaveAttribute('aria-expanded', 'false')
 })
 
-it('Escape closes a pinned panel while focus is in its own pane, not in another pane', async () => {
+it('Escape closes a pinned panel only while focus is in its own pane', async () => {
   render(
     <>
+      <input aria-label="Settings field" />
       <div data-native-chat-root="">
         <textarea aria-label="Other message" />
       </div>
@@ -235,6 +236,9 @@ it('Escape closes a pinned panel while focus is in its own pane, not in another 
   fireEvent.click(pill(), { detail: 1 })
   leave(pill())
   await act(async () => screen.getByLabelText('Other message').focus())
+  fireEvent.keyDown(document.activeElement!, { key: 'Escape' })
+  expect(pill()).toHaveAttribute('aria-expanded', 'true')
+  await act(async () => screen.getByLabelText('Settings field').focus())
   fireEvent.keyDown(document.activeElement!, { key: 'Escape' })
   expect(pill()).toHaveAttribute('aria-expanded', 'true')
   const own = document.createElement('textarea')

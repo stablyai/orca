@@ -134,7 +134,7 @@ export function useWorkerDockHoverIntent({
     }
     // Opened or pinned by the pointer while focus stays elsewhere: Escape closes it first, before the
     // message box takes Escape (to stop a turn), unless a dialog or menu is open to take it. A pinned
-    // one yields Escape to another pane's focus; a hovered one is under the pointer.
+    // one takes it only from focus in its own pane; a hovered one is under the pointer.
     const key = (event: KeyboardEvent) => {
       const element = root.current
       if (
@@ -146,11 +146,10 @@ export function useWorkerDockHoverIntent({
       ) {
         return
       }
-      const focusPane = document.activeElement?.closest('[data-native-chat-root]')
       if (
         opener.current === 'press' &&
-        focusPane &&
-        focusPane !== element.closest('[data-native-chat-root]')
+        document.activeElement?.closest('[data-native-chat-root]') !==
+          element.closest('[data-native-chat-root]')
       ) {
         return
       }
