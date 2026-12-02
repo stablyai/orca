@@ -147,6 +147,7 @@ export const MOBILE_WEB_APP_BUNDLE_SCRIPT_SWEEP = [
   ['./h/[hostId]/group/[groupId].tsx', 30],
   ['./h/[hostId]/history/[worktreeId].tsx', 31],
   ['./h/[hostId]/index.tsx', 39],
+  ['./h/[hostId]/items/[worktreeId].tsx', 44],
   ['./h/[hostId]/mcp.tsx', 45],
   ['./h/[hostId]/new-workspace.tsx', 51],
   ['./h/[hostId]/pr/[worktreeId].tsx', 52],
