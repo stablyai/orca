@@ -14,6 +14,7 @@ import {
 } from './antigravity-event-rules'
 import {
   createCoalescedAntigravityReader,
+  createSerializedAntigravityReader,
   readAntigravityUserPromptWithStatCache
 } from './antigravity-transcript-async-reads'
 import {
@@ -35,7 +36,7 @@ const ANTIGRAVITY_STATUS_EVENTS = new Set([
 ])
 
 const readCoalescedOrigin = createCoalescedAntigravityReader<unknown>()
-const readCoalescedText = createCoalescedAntigravityReader<string | undefined>()
+const readSerializedText = createSerializedAntigravityReader<string | undefined>()
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -130,7 +131,7 @@ export async function prefetchAntigravityHookTranscriptReads(
     extractPromptText(payload).text.length === 0 &&
     (eventName === 'PreInvocation' || !state.lastPromptByPaneKey.get(paneKey))
   if (needsPrompt && wanted()) {
-    const prompt = await readCoalescedText(
+    const prompt = await readSerializedText(
       `prompt:${transcriptPath}`,
       paneKey,
       wanted,
@@ -147,7 +148,7 @@ export async function prefetchAntigravityHookTranscriptReads(
     !readString(payload, 'last_assistant_message') &&
     wanted()
   ) {
-    const reply = await readCoalescedText(
+    const reply = await readSerializedText(
       `stop:${transcriptPath}`,
       paneKey,
       wanted,

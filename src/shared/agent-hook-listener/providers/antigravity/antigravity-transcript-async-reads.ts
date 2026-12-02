@@ -116,7 +116,7 @@ type CoalescedRead<T> = {
   promise: Promise<T>
 }
 
-/** Per-kind coalesced reader: shares one in-flight async read per path so bursts or stalled AV opens never pile onto libuv. */
+/** For content that never changes once written: shares one in-flight async read per path so bursts or stalled AV opens never pile onto libuv. */
 export function createCoalescedAntigravityReader<T>() {
   const inFlightReads = new Map<string, CoalescedRead<T>>()
   return (
@@ -160,6 +160,29 @@ export function createCoalescedAntigravityReader<T>() {
   }
 }
 
+/** For content that grows: a hook never takes a read begun before it arrived, so same-path reads run one at a time, each for its own hook. */
+export function createSerializedAntigravityReader<T>() {
+  const tails = new Map<string, Promise<T>>()
+  return (
+    key: string,
+    owner: string | undefined,
+    wanted: () => boolean,
+    run: (keepReading: () => boolean) => Promise<T>,
+    fallback: T
+  ): Promise<T> => {
+    const read = (): Promise<T> =>
+      withTranscriptReadSlot(owner, wanted, () => run(wanted), fallback)
+    const previous = tails.get(key)
+    const tail: Promise<T> = (previous ? previous.then(read, read) : read()).finally(() => {
+      if (tails.get(key) === tail) {
+        tails.delete(key)
+      }
+    })
+    tails.set(key, tail)
+    return tail
+  }
+}
+
 export async function readAntigravityUserPromptWithStatCache(
   state: HookListenerState,
   transcriptPath: string,
@@ -178,7 +201,9 @@ export async function readAntigravityUserPromptWithStatCache(
   ) {
     return cached.prompt
   }
-  const incremental = cached !== undefined && cached.ino === stats.ino && stats.size > cached.size
+  // Why: Windows reports ino 0 on some network and FAT volumes, which proves nothing about file identity.
+  const incremental =
+    cached !== undefined && cached.ino !== 0 && cached.ino === stats.ino && stats.size > cached.size
   let hadError = false
   const found = await readLastUserPromptFromTranscriptAsync(
     transcriptPath,
