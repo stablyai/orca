@@ -5,7 +5,7 @@ import {
   isArchiveHookRefusal,
   leadsWithArchiveHookRefusal
 } from './archive-hook-removal-gate'
-import { WORKTREE_TEARDOWN_FORCE_HINT } from './removal'
+import { RUNNING_AGENT_SESSION_REMOVAL_PREFIX, WORKTREE_TEARDOWN_FORCE_HINT } from './removal'
 import {
   echoesOwnRefusal,
   fromWorktreeRemovalIpcReply,
@@ -163,7 +163,9 @@ describe('IPC tagged reply', () => {
       }
       expect(thrown).not.toBeInstanceOf(WorktreeSessionTeardownRefusal)
       expect(thrown).toBeInstanceOf(Error)
-      expect(thrown).toHaveProperty('message', 'Workspace deletion returned an unreadable refusal.')
+      // Existing refusal copy without typed data: no session waiver and no new English text.
+      expect(thrown).toHaveProperty('message', RUNNING_AGENT_SESSION_REMOVAL_PREFIX)
+      expect(readWorktreeSessionTeardownRefusal(thrown, ID)).toBeNull()
     }
   })
 })
@@ -280,6 +282,24 @@ describe('archive decision', () => {
       Object.assign(new Error(archiveError.message), { code: 'selector_not_found' }),
       archiveError.message,
       false
+    ],
+    [
+      'another response code with leading text',
+      runtimeFailure({
+        ok: false,
+        error: { code: 'selector_not_found', message: archiveError.message }
+      }),
+      archiveError.message,
+      false
+    ],
+    [
+      'the generic response code with leading text',
+      runtimeFailure({
+        ok: false,
+        error: { code: 'runtime_error', message: archiveError.message }
+      }),
+      archiveError.message,
+      true
     ]
   ])('%s', (_name, error, text, archive) => {
     expect(isArchiveHookRefusal(error, text)).toBe(archive)

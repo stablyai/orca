@@ -143,6 +143,28 @@ describe('typed refusal reaches the store without heuristics', () => {
   })
 
   it.each([
+    ['an IPC invoke wrapper', `/repo1/Error invoking remote method 'worktrees:remove': Error: x`],
+    ['an IPC handler wrapper', `/repo1/Error occurred in handler for 'worktrees:remove': Error: x`],
+    ['the preserved-branch lead', '/repo1/x Branches kept after nested deletions: feat-a.']
+  ])('keeps a typed refusal raw when its path holds %s', async (_name, markedPath) => {
+    const markedId = `repo1::${markedPath}`
+    seed(markedId, markedPath)
+    mockApi.worktrees.remove.mockResolvedValue(taggedRefusal(markedId))
+    const result = await holder.store
+      .getState()
+      .removeWorktree({ id: markedId, executionHostId: LOCAL }, false)
+    expect(result).toMatchObject({
+      ok: false,
+      error: refusalText(markedId),
+      failure: { sessionRefusal: true, forceDeleteReason: 'running-agent-session' }
+    })
+    expect(rows()[composeWorktreeHostIdentity(LOCAL, markedId)]).toMatchObject({
+      error: refusalText(markedId),
+      sessionRefusal: true
+    })
+  })
+
+  it.each([
     ['timeout and connection text', 'request timed out; connection interrupted'],
     ['PTY text', `${UNSTOPPED_PTY_REMOVAL_PREFIX} x — could not confirm`],
     ['a lock line', `${LOCKED_WORKTREE_REMOVAL_PREFIX} Lock reason: busy`],

@@ -7,6 +7,9 @@ const toastMock = vi.hoisted(() => ({ error: vi.fn(), info: vi.fn(), dismiss: vi
 vi.mock('sonner', () => ({ toast: toastMock }))
 
 import { TooltipProvider } from '@/components/ui/tooltip'
+import { createTestStore } from '@/store/testing/app-store-test-fixture'
+import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
+import { reconcileHostWorktreeRemovals } from '@/hooks/ipc-events/workspace-catalog/background-worktree-removal-bridge'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import { formatArchiveHookFailure } from '../../../../../../shared/worktree/removal/archive-hook-removal-gate'
@@ -20,6 +23,7 @@ import {
 } from '../../../../../../shared/worktree/removal/removal'
 import type { WorkspaceSpaceWorktree } from '../../../../../../shared/workspace-disk-space/workspace-space-types'
 import { WorkspaceSpaceWorktreeRow } from '../../../status-bar/workspace-storage/table/workspace-space-worktree-row'
+import { getWorkspaceSpaceDeleteState } from '../../../status-bar/workspace-storage/manager/workspace-space-state-resolution'
 import type { WorkspaceSpaceDeleteState } from '../../../status-bar/workspace-storage/manager/workspace-space-manager-state-types'
 import { DeleteWorktreeError } from './DeleteWorktreeError'
 import { getDeleteWorktreeToastCopy, getSubmoduleRemovalRefusalCopy } from './delete-worktree-toast'
@@ -268,7 +272,35 @@ describe('a decided refusal keeps its text raw on every surface', () => {
     })
     expect(renderDialogError(undefined, listed)).toBe(listed)
     // The bridge mirrors a listed failure into a tokenless store row; Space Manager reads that row.
-    expect(renderSpaceRow(tokenlessRow(listed))).toContain(listed)
+    const store = createTestStore()
+    const listing = (removalError?: string) =>
+      store.setState({
+        worktreesByRepo: {
+          repo1: [
+            makeWorktree({
+              id: ID,
+              repoId: 'repo1',
+              path: PATH,
+              hostId: 'local',
+              ...(removalError ? { removalError } : {})
+            })
+          ]
+        }
+      })
+    listing(listed)
+    reconcileHostWorktreeRemovals(store)
+    const mirrored = getWorkspaceSpaceDeleteState(
+      { worktreeId: ID, executionHostId: 'local' },
+      store.getState().deleteStateByWorktreeId,
+      false
+    )
+    expect(mirrored).toMatchObject({ isDeleting: false, error: listed, canForceDelete: false })
+    expect(mirrored?.attemptId).toBeUndefined()
+    expect(renderSpaceRow(mirrored!)).toContain(listed)
+    // Release the bridge's module-level tracking once the host stops listing the failure.
+    listing()
+    reconcileHostWorktreeRemovals(store)
+    expect(store.getState().deleteStateByWorktreeId).toEqual({})
   })
 
   it('formats a lock failure normally when its path holds the archive prefix', () => {

@@ -95,19 +95,22 @@ export function isArchiveHookRefusal(error: unknown, unwrappedText: string): boo
   }
   const own = readUnknownField(error, 'code')
   const response = readUnknownField(error, 'response')
-  if (
-    own === ARCHIVE_HOOK_FAILED_REMOVAL_CODE ||
-    (readUnknownField(response, 'ok') === false &&
-      readUnknownField(readUnknownField(response, 'error'), 'code') ===
-        ARCHIVE_HOOK_FAILED_REMOVAL_CODE)
-  ) {
+  const envelope =
+    readUnknownField(response, 'ok') === false
+      ? readUnknownField(readUnknownField(response, 'error'), 'code')
+      : undefined
+  if (own === ARCHIVE_HOOK_FAILED_REMOVAL_CODE || envelope === ARCHIVE_HOOK_FAILED_REMOVAL_CODE) {
     return true
   }
-  // Another machine code is authoritative; only the generic one may still carry archive text.
-  if (typeof own === 'string' && own !== 'runtime_error') {
+  // Another machine code on either carrier is authoritative; only the generic one may still carry archive text.
+  if (isNonGenericCode(own) || isNonGenericCode(envelope)) {
     return false
   }
   return leadsWithArchiveHookRefusal(unwrappedText)
+}
+
+function isNonGenericCode(code: unknown): boolean {
+  return typeof code === 'string' && code !== 'runtime_error'
 }
 
 /** Shape both the local and the SSH archive runners answer with. */
