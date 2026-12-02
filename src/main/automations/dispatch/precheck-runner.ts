@@ -106,7 +106,8 @@ const POSIX_FORCE_KILL_AFTER_MS = 2_000
 const POSIX_GROUP_CHECK_MS = 100
 
 export function killLocalPrecheckProcessTree(
-  child: Pick<ChildProcess, 'pid' | 'kill'> & TaskkillRoot
+  child: Pick<ChildProcess, 'pid' | 'kill'> & TaskkillRoot,
+  onPosixGroupEnded?: () => void
 ): void {
   const pid = child.pid
   if (!pid) {
@@ -144,6 +145,7 @@ export function killLocalPrecheckProcessTree(
     child.kill()
     // The group is already gone, so its id may name another group by the first check.
     if (typeof error === 'object' && error !== null && 'code' in error && error.code === 'ESRCH') {
+      onPosixGroupEnded?.()
       return
     }
   }
@@ -152,6 +154,7 @@ export function killLocalPrecheckProcessTree(
   let checksLeft = POSIX_FORCE_KILL_AFTER_MS / POSIX_GROUP_CHECK_MS
   const escalate = (): void => {
     if (!processGroupExists(pid)) {
+      onPosixGroupEnded?.()
       return
     }
     if (--checksLeft > 0) {
@@ -163,6 +166,7 @@ export function killLocalPrecheckProcessTree(
     } catch {
       /* Ignore errors from the final best-effort group kill. */
     }
+    onPosixGroupEnded?.()
   }
   setTimeout(escalate, POSIX_GROUP_CHECK_MS).unref?.()
 }
@@ -212,21 +216,18 @@ function runLocalPrecheck(
 
     timeout = setTimeout(() => {
       timedOut = true
-      killLocalPrecheckProcessTree(child)
-      // Why: on Windows a tree kill can miss descendants (an exited shell's `start /b` orphan among them) that
-      // hold the pipes, so close may never come; the root's exit ends it. POSIX waits for close, so the group
-      // SIGKILL still reaches orphans that ignore SIGTERM.
-      if (process.platform === 'win32') {
-        const settleOnExit = (): void => {
-          child.stdout?.destroy()
-          child.stderr?.destroy()
-          settle(null, `Precheck timed out after ${precheck.timeoutSeconds}s.`)
-        }
-        if (childProcessHasExited(child)) {
-          settleOnExit()
-        } else {
-          child.once('exit', settleOnExit)
-        }
+      // Why: an orphan no kill reaches (Windows `start /b`, a POSIX new session) can hold the pipes. Windows settles
+      // on the root's exit; POSIX once the group escalation is done, so its SIGKILL reaches members first.
+      const releaseAndSettle = (): void => {
+        child.stdout?.destroy()
+        child.stderr?.destroy()
+        settle(null, `Precheck timed out after ${precheck.timeoutSeconds}s.`)
+      }
+      killLocalPrecheckProcessTree(child, releaseAndSettle)
+      if (process.platform === 'win32' && childProcessHasExited(child)) {
+        releaseAndSettle()
+      } else if (process.platform === 'win32') {
+        child.once('exit', releaseAndSettle)
       }
     }, timeoutMs)
 
