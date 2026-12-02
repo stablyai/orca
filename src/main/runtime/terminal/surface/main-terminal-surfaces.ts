@@ -111,6 +111,18 @@ class MainSurfacePublisher {
     return captureMainTerminalPaneLookup(this.index.surfaces(), this.host.registered)
   }
 
+  /** An already published binding for input authorization, or no proof during layout publication. */
+  publishedInputBinding(tabId: string, leafId: string) {
+    if (this.scheduled) {
+      return null
+    }
+    const facts = this.index.publishedBinding(tabId, leafId)
+    return facts?.sleeping ||
+      (facts && this.host.paneStartFact(`${tabId}:${leafId}`, facts.binding))
+      ? null
+      : (facts ?? null)
+  }
+
   /** Return the main-owned binding; start/failure/sleep status prevents treating its stored terminal as live. */
   paneOf(tabId: string, leafId: string): MainPaneBinding | null {
     const surfaces = this.index.surfaces()

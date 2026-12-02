@@ -42,6 +42,7 @@ import {
   settledDispatchId
 } from './settled-worker-follow-through'
 import { recordWorkerStatusNoteIfOwnCoordinator } from './worker-status-note'
+import { assertChatInterruptSupported } from './worker-turn-interrupt'
 
 export const ORCHESTRATION_SEND_METHODS = [
   defineOrchestrationMethod({
@@ -93,6 +94,13 @@ export const ORCHESTRATION_SEND_METHODS = [
         ? db.findActiveRemoteAttachmentForPane(senderPaneKey)
         : undefined
       if (remoteAttachment && senderPaneKey) {
+        if (params.interrupt) {
+          throw new OrchestrationError(
+            'unsupported_capability',
+            'This attached worker cannot send --interrupt. Use `orca terminal send --terminal <handle> --interrupt` on the worker host, then send plain mail. No effects were applied.',
+            { effectsApplied: false }
+          )
+        }
         return sendRemoteMessage({
           params,
           runtime,
@@ -192,10 +200,18 @@ export const ORCHESTRATION_SEND_METHODS = [
         sendWarnings.length > 0 ? { ...receipt, warnings: sendWarnings } : receipt
 
       if (!isGroupAddress(to)) {
-        const passiveNote = recordWorkerStatusNoteIfOwnCoordinator(
-          { db, dispatchId: routing.dispatchId, finished: Boolean(finished), from, senderPaneKey },
-          { to, params, forItem, recordMutationReceipt, withSendWarnings }
-        )
+        const passiveNote =
+          !params.interrupt &&
+          recordWorkerStatusNoteIfOwnCoordinator(
+            {
+              db,
+              dispatchId: routing.dispatchId,
+              finished: Boolean(finished),
+              from,
+              senderPaneKey
+            },
+            { to, params, forItem, recordMutationReceipt, withSendWarnings }
+          )
         if (passiveNote) {
           return passiveNote
         }
@@ -206,10 +222,38 @@ export const ORCHESTRATION_SEND_METHODS = [
           addressedDispatchId && to === `dispatch:${addressedDispatchId}`
             ? db.getFederatedDispatch(addressedDispatchId)
             : undefined
+        let armTerminalInterrupt: ((mailbox: string) => void) | undefined
         assertFollowUpForItem(forItem, !federatedTarget)
         // Federated targets perform their own liveness check before relaying.
         if (addressedDispatchId && !federatedTarget) {
-          const plan = planWorkerFollowUp(db, addressedDispatchId, params)
+          const plan = planWorkerFollowUp(db, addressedDispatchId, params.type)
+          if (params.interrupt) {
+            const target =
+              plan?.kind === 'start'
+                ? plan.latest
+                : db.getDispatchContextById(plan?.dispatchId ?? addressedDispatchId)
+            if (target && !assertChatInterruptSupported(db, target)) {
+              const peer = orchestrationCaller?.kind === 'peer' ? orchestrationCaller.peerRun : null
+              armTerminalInterrupt = runtime.prepareTerminalWorkerInterrupt(target, () => {
+                revalidateLegacyCoordinator?.()
+                if (peer) {
+                  const current = db.getPeerRun(target.run_id)
+                  if (
+                    current?.state !== 'open' ||
+                    current.run_id !== peer.run_id ||
+                    current.conversation_id !== peer.conversation_id ||
+                    current.peer_fingerprint !== peer.peer_fingerprint
+                  ) {
+                    throw new OrchestrationError(
+                      'forbidden',
+                      'This pairing cannot interrupt that Dispatch.',
+                      { effectsApplied: false }
+                    )
+                  }
+                }
+              })
+            }
+          }
           assertFollowUpForItem(forItem, plan?.kind === 'start')
           // Only a settled worker awaits; mail to a working one stays synchronous until it is inserted.
           const followUp =
@@ -281,6 +325,7 @@ export const ORCHESTRATION_SEND_METHODS = [
           revalidateLegacyCoordinator,
           recordMutationReceipt,
           markWorkerDoneMutationEffectFree: context.markWorkerDoneMutationEffectFree,
+          armTerminalInterrupt,
           withSendWarnings: (sent) =>
             finished?.receipt(withSendWarnings(sent)) ?? withSendWarnings(sent)
         })

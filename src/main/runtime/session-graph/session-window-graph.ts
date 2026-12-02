@@ -150,6 +150,9 @@ export abstract class OrcaRuntimeWithSyncWindowGraph extends OrcaRuntimeWithSlep
       }
 
       if (existing && (existing.ptyId !== ptyId || existing.ptyGeneration !== ptyGeneration)) {
+        if (existing.ptyId) {
+          this.orchestrationMailboxPointerDelivery.abandonInterrupt(existing.ptyId)
+        }
         if (!this.retainLeafHandle(nextLeaf, existing.ptyId, ptyId, ptyGeneration)) {
           this.invalidateLeafHandle(leafKey)
         }
@@ -167,6 +170,7 @@ export abstract class OrcaRuntimeWithSyncWindowGraph extends OrcaRuntimeWithSlep
           // A cold-parked PTY remains alive without a graph leaf; hold its
           // staged Enter until a live idle frame authorizes submission.
           this.orchestrationMailboxPointerDelivery.markPtyColdParked(oldLeaf.ptyId)
+          this.orchestrationMailboxPointerDelivery.abandonInterrupt(oldLeaf.ptyId)
         }
         const retainedIncarnation = oldLeaf?.ptyId
           ? this.handleByPtyIncarnation.get(oldLeaf.ptyId)

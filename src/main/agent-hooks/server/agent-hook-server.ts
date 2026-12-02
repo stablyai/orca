@@ -5,6 +5,7 @@ import { normalizeHookPayload } from '../../../shared/agent-hook-listener/normal
 import { parseFormEncodedBody } from '../../../shared/agent-hook-listener/request-body'
 import type { AgentHookEventPayload } from '../../../shared/agent-hook-listener/listener-event'
 import type { AgentHookSource } from '../../../shared/agent-hook-listener/transport/agent-hook-relay'
+import type { EnrichedAgentHookEventPayload } from './server-types'
 import { cliWriterTopology, type CliWriterObservation } from './cli-writer-observation'
 import type { AgentStatusIpcPayload } from '../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import type { ParsedAgentStatusPayload } from '../../../shared/agent-status/contracts/agent-status-types'
@@ -18,6 +19,24 @@ import { followPaneClaudeContinuation } from './server-claude-continuation'
 import { AgentHookServerLifecycle } from './server-lifecycle'
 
 export class AgentHookServer extends AgentHookServerLifecycle {
+  readLocalWorkerTurn(paneKey: string): EnrichedAgentHookEventPayload | null {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Main admits enriched legacy rows; the shared view declares their base event type.
+    const row = this.state.lastStatusByPaneKey.get(paneKey) as
+      | EnrichedAgentHookEventPayload
+      | undefined
+    return this.statusHooksEnabled &&
+      row?.connectionId === null &&
+      row.hostTurn &&
+      row.launchToken &&
+      !row.isReplay &&
+      !row.providerSessionOnly &&
+      !row.restoredUnconfirmed &&
+      !row.structuredHost &&
+      row.executionHost !== 'shared'
+      ? row
+      : null
+  }
+
   private readonly presenceChecks = new WeakMap<
     AgentHookEventPayload,
     {

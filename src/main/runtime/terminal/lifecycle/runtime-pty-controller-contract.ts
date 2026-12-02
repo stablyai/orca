@@ -45,6 +45,10 @@ export type PtyInventoryRefreshOptions = {
 }
 
 export type RuntimePtyController = {
+  bindGuardedWorkerStop?(
+    ptyId: string,
+    incarnationId: string
+  ): ((agent: 'claude' | 'codex', key: string, deadline: number) => boolean) | undefined
   claimStablePaneCreate?(args: {
     worktreeId: string
     connectionId: string | null

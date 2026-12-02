@@ -346,7 +346,7 @@ describe('orchestration.send --interrupt (chat workers)', () => {
       )
     ).rejects.toMatchObject({
       code: 'unsupported_capability',
-      message: "interrupt isn't supported for terminal workers yet; the message was not sent"
+      message: expect.stringContaining('orca terminal send --terminal <handle> --interrupt')
     })
 
     expect(db.getAllMessagesForHandle(`dispatch:${dispatch.id}`)).toHaveLength(0)

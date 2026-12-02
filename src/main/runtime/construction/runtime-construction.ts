@@ -1,4 +1,5 @@
 import { HEADLESS_RUNTIME_WINDOW_ID } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import { parsePaneKey } from '../../../shared/workspace-layout/stable-pane-id'
 import { collectLocalSavedStructuredAgentSessionIds } from '../agent-session/lifecycle/saved-structured-agent-session-restoration'
 import type {
   RuntimeConstructionBindings as Bindings,
@@ -123,6 +124,9 @@ export abstract class OrcaRuntimeWithStateFields extends OrcaRuntimeWithBotSessi
 
   /** The agent's full final reply for that finished lead turn; status rows carry only a capped preview. */
   readonly getAcceptedAgentReply: Bindings['getAcceptedAgentReply']
+  protected readonly readLocalWorkerTurn: NonNullable<
+    RuntimeConstructionDependencies['readLocalWorkerTurn']
+  >
   /** Synchronous on every hook status row change, including clears. */
   readonly subscribeAgentStatusRowChanges: Bindings['subscribeAgentStatusRowChanges']
 
@@ -263,8 +267,18 @@ export abstract class OrcaRuntimeWithStateFields extends OrcaRuntimeWithBotSessi
     this.getPaneAgentIdentityFn = deps?.getPaneAgentIdentity ?? null
     this.getAgentProviderSessionRowsForPaneFn = deps?.getAgentProviderSessionRowsForPane ?? null
     this.getAcceptedAgentReply = deps?.getAcceptedAgentReply ?? (() => undefined)
+    this.readLocalWorkerTurn = deps?.readLocalWorkerTurn ?? (() => null)
     this.subscribeAgentStatusRowChanges = deps?.subscribeAgentStatusRowChanges ?? (() => () => {})
-    this.subscribeAgentStatusRowChanges(() => this.agentProjections.orchestrationReply.invalidate())
+    this.subscribeAgentStatusRowChanges((paneKey) => {
+      this.agentProjections.orchestrationReply.invalidate()
+      const leafId = parsePaneKey(paneKey)?.leafId
+      if (leafId) {
+        this.orchestrationMailboxPointerDelivery.observeLeafInterrupt(leafId)
+      }
+    })
+    this.terminalRunFacts.onInput((ptyId) => {
+      this.orchestrationMailboxPointerDelivery.abandonInterrupt(ptyId)
+    })
     this.attestAgentHookCompatibilityAuthorityFn =
       deps?.attestAgentHookCompatibilityAuthority ?? null
     this.retireAgentHookCompatibilityAuthorityFn =

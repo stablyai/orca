@@ -35,7 +35,12 @@ import {
 
 type LoadedPartition = LoadedWorkspaceLayoutRead
 
-export type MainPaneFacts = { binding: string; sleeping: boolean; incarnationId?: string }
+export type MainPaneFacts = {
+  binding: string
+  sleeping: boolean
+  incarnationId?: string
+  ptyId?: string
+}
 
 /** The terminal a pane's binding names: same workspace, and the stamped incarnation if any. */
 export type BoundTerminal = { worktreeId: string; incarnationId: string | null }
@@ -99,6 +104,10 @@ export class TerminalSurfaceIndex {
   /** Routing may have changed with no write (a terminal registering moves a workspace). */
   invalidateRouting(): void {
     this.routesStale = true
+  }
+
+  publishedBinding(tabId: string, leafId: string): MainPaneFacts | undefined {
+    return this.routesStale ? undefined : this.current?.paneFacts.get(`${tabId}::${leafId}`)
   }
 
   /** Main's surfaces now: re-projected only when a partition the projection holds was rewritten. */
@@ -174,6 +183,7 @@ export class TerminalSurfaceIndex {
             paneFacts.set(`${tab.entityId}::${leafId}`, {
               binding: bindingOf(leaf),
               sleeping: leaf.sleeping !== undefined,
+              ...(leaf.ptyId ? { ptyId: leaf.ptyId } : {}),
               ...(leaf.incarnationId ? { incarnationId: leaf.incarnationId } : {})
             })
           }

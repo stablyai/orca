@@ -17,7 +17,10 @@ import type { ClaudeTerminalEvidence } from '../../../shared/agent-hook-listener
 import type { AgentStatusIpcPayload } from '../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import type { StructuredAgentSessionStatusSink } from '../../native-chat/agent-session-wire/observations/structured-agent-session-status-ownership'
 import type { ObservedAgentStatusPaneIdentity } from '../../ipc/agent-hooks/agent-status-ipc-boundary'
-import type { AgentHookAuthorityAttestation } from '../../agent-hooks/server/server-types'
+import type {
+  AgentHookAuthorityAttestation,
+  EnrichedAgentHookEventPayload
+} from '../../agent-hooks/server/server-types'
 import type {
   AiVaultPrepareSessionResumeArgs,
   AiVaultPrepareSessionResumeResult
@@ -62,6 +65,7 @@ export type RuntimeConstructionDependencies = {
     terminalHandle?: string | null
   ) => AgentStatusIpcPayload[]
   getAcceptedAgentReply?: (paneKey: string, leadTurnKey: number) => string | undefined
+  readLocalWorkerTurn?: (paneKey: string) => EnrichedAgentHookEventPayload | null
   subscribeAgentStatusRowChanges?: (listener: (paneKey: string) => void) => () => void
   subscribeAgentProviderSessionChanges?: (
     listener: (sessions: readonly { paneKey: string; sessionId: string }[]) => void

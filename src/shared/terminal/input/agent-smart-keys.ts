@@ -120,6 +120,10 @@ const STATE_KEYS: Record<
   }
 }
 
+export function workingAgentStopKey(agent: 'claude' | 'codex'): string | undefined {
+  return STATE_KEYS[agent].working?.find((key) => key.name === 'stop')?.writes[0]
+}
+
 function questionKeys(
   agent: AgentSmartKeyAgent,
   row: AgentSmartKeyRow

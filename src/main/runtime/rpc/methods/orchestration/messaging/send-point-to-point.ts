@@ -44,6 +44,7 @@ export function sendPointToPointMessage(args: {
   revalidateLegacyCoordinator: (() => string) | undefined
   recordMutationReceipt: ((receipt: unknown) => void) | undefined
   markWorkerDoneMutationEffectFree: (() => void) | undefined
+  armTerminalInterrupt?: (mailbox: string) => void
   withSendWarnings: SendReceipt
 }): unknown {
   const {
@@ -204,7 +205,14 @@ export function sendPointToPointMessage(args: {
     messageType === 'worker_done'
       ? db.commitWorkerDoneMessageMutation(commitMessage)
       : commitMessage()
-  if (params.interrupt) {
+  if (args.armTerminalInterrupt) {
+    try {
+      args.armTerminalInterrupt(to)
+    } catch {
+      // Mail and its receipt committed before the best-effort stop reached the pointer owner.
+    }
+    committed.nudge()
+  } else if (params.interrupt) {
     interruptRunningChatWorkerTurnAndNudge(db, to, committed.nudge)
   } else {
     committed.nudge()

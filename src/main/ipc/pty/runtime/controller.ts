@@ -49,12 +49,14 @@ import {
   listProcessesWithHostScopeFromRuntimeController
 } from './inventory-operations'
 import { observeInProcessWorkerExits } from './in-process-exit-observer'
+import { bindLocalGuardedWorkerStop } from '../../../providers/local-pty/local-pty-guarded-stop'
 
 export function installPtyRuntimeController(deps: PtyRuntimeControllerDeps): void {
   const { runtime, adoptStablePane, requestSerializedBuffer } = deps
 
   observeInProcessWorkerExits(runtime)
   runtime?.setPtyController({
+    bindGuardedWorkerStop: bindLocalGuardedWorkerStop,
     claimStablePaneCreate: (args) => {
       const paneKey = makePaneKey(args.tabId, args.leafId)
       const ownerKey = makePaneSpawnReservationKey(args.worktreeId, args.connectionId, paneKey)

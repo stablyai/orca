@@ -15,6 +15,7 @@ import {
   registerBoundPty
 } from '../../../terminal/layout/bind-first-pane.test-fixture'
 import { publishHeadlessRuntimeGraph } from '../../../session-graph/headless-runtime-graph'
+import type { RuntimeConstructionDependencies } from '../../../construction/runtime-construction-dependencies'
 
 export const TAB_ID = '11111111-1111-4111-8111-111111111111'
 export const LEAF_ID = '22222222-2222-4222-8222-222222222222'
@@ -122,12 +123,17 @@ export async function createRuntime(
     checkHookAgentPresence?: (paneKey: string) => Promise<'live' | 'unverifiable' | 'exited' | null>
     launchAgent?: TuiAgent | null
     foregroundProcess?: string
+    bindings?: Pick<
+      RuntimeConstructionDependencies,
+      'readLocalWorkerTurn' | 'subscribeAgentStatusRowChanges'
+    >
   } = {}
 ): Promise<MailboxNotificationHarness> {
   const runtime = new MailboxRuntime(
     ORCA_LAYOUT_OWNER_IS_MAIN ? mailboxLayoutStore() : null,
     undefined,
     {
+      ...options.bindings,
       getAgentStatusSnapshot: options.getAgentStatusSnapshot,
       getAgentStatusSnapshotForPane: options.getAgentStatusSnapshotForPane,
       checkHookAgentPresence: options.checkHookAgentPresence,

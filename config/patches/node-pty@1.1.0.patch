@@ -170,7 +170,7 @@ index e2f9bc9131077b53ebc32d207207ad82804ff185..6c63bfaaf75128d88f9a2efece134763
      Terminal.prototype._parseEnv = function (env) {
          var keys = Object.keys(env || {});
 diff --git a/lib/unixTerminal.js b/lib/unixTerminal.js
-index 1ec12f796a822c78fba9ad7f6448c3987e325c23..0cda061ad92f2ff85a61ca55818c8e7683d890a1 100644
+index 1ec12f7..a9afab0 100644
 --- a/lib/unixTerminal.js
 +++ b/lib/unixTerminal.js
 @@ -28,8 +28,12 @@ var native = utils_1.loadNativeModule('pty');
@@ -188,13 +188,26 @@ index 1ec12f796a822c78fba9ad7f6448c3987e325c23..0cda061ad92f2ff85a61ca55818c8e76
  var DEFAULT_FILE = 'sh';
  var DEFAULT_NAME = 'xterm';
  var DESTROY_SOCKET_TIMEOUT_MS = 200;
-@@ -229,11 +233,20 @@ var UnixTerminal = /** @class */ (function (_super) {
+@@ -229,11 +233,33 @@ var UnixTerminal = /** @class */ (function (_super) {
          }
          catch (e) { /* swallow */ }
      };
 +    UnixTerminal.prototype.getForegroundProcessGroup = function () {
 +        if (this._fd < 0) return null;
 +        return typeof pty.foregroundProcessGroup === 'function' ? pty.foregroundProcessGroup(this._fd) : undefined;
++    };
++    Object.defineProperty(UnixTerminal.prototype, "supportsForegroundByteWrite", {
++        get: function () { return typeof pty.tryWriteForegroundByte === 'function'; },
++        enumerable: false,
++        configurable: true
++    });
++    UnixTerminal.prototype.readForegroundCommand = function (group) {
++        if (this._fd < 0 || !this.supportsForegroundByteWrite) return undefined;
++        return pty.readForegroundCommand(this._fd, group);
++    };
++    UnixTerminal.prototype.tryWriteForegroundByte = function (group, byte) {
++        return this.supportsForegroundByteWrite && this._writeStream.canWriteNow(this._fd) &&
++            pty.tryWriteForegroundByte(this._fd, group, byte);
 +    };
      Object.defineProperty(UnixTerminal.prototype, "process", {
          /**
@@ -209,7 +222,7 @@ index 1ec12f796a822c78fba9ad7f6448c3987e325c23..0cda061ad92f2ff85a61ca55818c8e76
              if (process.platform === 'darwin') {
                  var title = pty.process(this._fd);
                  return (title !== 'kernel_task') ? title : this._file;
-@@ -250,6 +263,11 @@ var UnixTerminal = /** @class */ (function (_super) {
+@@ -250,6 +276,11 @@ var UnixTerminal = /** @class */ (function (_super) {
          if (cols <= 0 || rows <= 0 || isNaN(cols) || isNaN(rows) || cols === Infinity || rows === Infinity) {
              throw new Error('resizing must be done using positive cols and rows');
          }
@@ -221,7 +234,7 @@ index 1ec12f796a822c78fba9ad7f6448c3987e325c23..0cda061ad92f2ff85a61ca55818c8e76
          pty.resize(this._fd, cols, rows);
          this._cols = cols;
          this._rows = rows;
-@@ -273,6 +291,13 @@ var UnixTerminal = /** @class */ (function (_super) {
+@@ -273,6 +304,13 @@ var UnixTerminal = /** @class */ (function (_super) {
      return UnixTerminal;
  }(terminal_1.Terminal));
  exports.UnixTerminal = UnixTerminal;
@@ -235,9 +248,13 @@ index 1ec12f796a822c78fba9ad7f6448c3987e325c23..0cda061ad92f2ff85a61ca55818c8e76
  /**
   * A custom write stream that writes directly to a file descriptor with proper
   * handling of backpressure and errors. This avoids some event loop exhaustion
-@@ -285,10 +310,17 @@ var CustomWriteStream = /** @class */ (function () {
+@@ -284,11 +322,21 @@ var CustomWriteStream = /** @class */ (function () {
+         this._encoding = _encoding;
          this._writeQueue = [];
      }
++    CustomWriteStream.prototype.canWriteNow = function (fd) {
++        return fd >= 0 && this._fd === fd && this._writeQueue.length === 0;
++    };
      CustomWriteStream.prototype.dispose = function () {
 -        clearImmediate(this._writeImmediate);
 +        clearTimeout(this._writeImmediate);
@@ -254,7 +271,7 @@ index 1ec12f796a822c78fba9ad7f6448c3987e325c23..0cda061ad92f2ff85a61ca55818c8e76
          // Writes are put in a queue and processed asynchronously in order to handle
          // backpressure from the kernel buffer.
          var buffer = typeof data === 'string'
-@@ -304,7 +336,8 @@ var CustomWriteStream = /** @class */ (function () {
+@@ -304,7 +352,8 @@ var CustomWriteStream = /** @class */ (function () {
      CustomWriteStream.prototype._processWriteQueue = function () {
          var _this = this;
          this._writeImmediate = undefined;
@@ -264,7 +281,7 @@ index 1ec12f796a822c78fba9ad7f6448c3987e325c23..0cda061ad92f2ff85a61ca55818c8e76
              return;
          }
          var task = this._writeQueue[0];
-@@ -314,9 +347,9 @@ var CustomWriteStream = /** @class */ (function () {
+@@ -314,9 +363,9 @@ var CustomWriteStream = /** @class */ (function () {
          fs.write(this._fd, task.buffer, task.offset, function (err, written) {
              if (err) {
                  if ('code' in err && err.code === 'EAGAIN') {
@@ -277,6 +294,13 @@ index 1ec12f796a822c78fba9ad7f6448c3987e325c23..0cda061ad92f2ff85a61ca55818c8e76
                  }
                  else {
                      // Stop processing immediately on unexpected error and log
+@@ -343,4 +392,4 @@ var CustomWriteStream = /** @class */ (function () {
+     };
+     return CustomWriteStream;
+ }());
+-//# sourceMappingURL=unixTerminal.js.map
+\ No newline at end of file
++//# sourceMappingURL=unixTerminal.js.map
 diff --git a/lib/utils.js b/lib/utils.js
 index af7918b6902a105a7c49813bc0bb4d687d87a7d4..3870bba49c32a3695d3ddbbf1bca9ecb56c7d700 100644
 --- a/lib/utils.js
@@ -619,7 +643,7 @@ index c53e086b4968d6fb0bf601ace3a813809433fedb..4c4291b15dbf3e4dd53aac0718077464
    open(cols: number, rows: number): IUnixOpenProcess;
    process(fd: number, pty?: string): string;
 diff --git a/src/unix/pty.cc b/src/unix/pty.cc
-index 7b4b9e1f990fbf95b51528bb56dc9717f5b87532..d12eacb6662b89f58b46baec28c816194b9421c2 100644
+index 7b4b9e1..e63f43d 100644
 --- a/src/unix/pty.cc
 +++ b/src/unix/pty.cc
 @@ -23,8 +23,11 @@
@@ -1241,7 +1265,9 @@ index 7b4b9e1f990fbf95b51528bb56dc9717f5b87532..d12eacb6662b89f58b46baec28c81619
 +  }
 +  return result;
 +}
-+
+ 
+-  for (; count > 0; count--) {
+-    close(low_fds[count]);
 +// readProcessTable({ command, pids?, tty?, ctype? }) -> rows | null: pids and tty are exclusive selections, as Orca issues them.
 +static orca_process_query
 +orca_read_process_query(const Napi::CallbackInfo& info) {
@@ -1275,7 +1301,7 @@ index 7b4b9e1f990fbf95b51528bb56dc9717f5b87532..d12eacb6662b89f58b46baec28c81619
 +    }
 +    query.tty = tty.As<Napi::String>().Utf8Value();
 +    query.select_tty = true;
-+  }
+   }
 +  Napi::Value ctype = options.Get("ctype");
 +  if (ctype.IsString()) {
 +    query.ctype = ctype.As<Napi::String>().Utf8Value();
@@ -1310,9 +1336,7 @@ index 7b4b9e1f990fbf95b51528bb56dc9717f5b87532..d12eacb6662b89f58b46baec28c81619
 +  void OnError(const Napi::Error& error) override {
 +    deferred_.Reject(error.Value());
 +  }
- 
--  for (; count > 0; count--) {
--    close(low_fds[count]);
++
 + private:
 +  Napi::Promise::Deferred deferred_;
 +  orca_process_query query_;
@@ -1357,7 +1381,7 @@ index 7b4b9e1f990fbf95b51528bb56dc9717f5b87532..d12eacb6662b89f58b46baec28c81619
 +  void OnOK() override {
 +    Napi::Env env = Env();
 +    deferred_.Resolve(found_ ? Napi::Value(Napi::String::New(env, path_)) : env.Null());
-   }
++  }
 +
 +  void OnError(const Napi::Error& error) override {
 +    deferred_.Reject(error.Value());
@@ -1392,7 +1416,7 @@ index 7b4b9e1f990fbf95b51528bb56dc9717f5b87532..d12eacb6662b89f58b46baec28c81619
  }
  #endif
  
-@@ -788,11 +1338,201 @@ done:
+@@ -788,11 +1338,241 @@ done:
   * Init
   */
  
@@ -1406,6 +1430,42 @@ index 7b4b9e1f990fbf95b51528bb56dc9717f5b87532..d12eacb6662b89f58b46baec28c81619
 +  if (group > 0) return Napi::Number::New(env, group);
 +  return env.Null();
 +}
++
++#if defined(__linux__)
++Napi::Value OrcaReadForegroundCommand(const Napi::CallbackInfo& info) {
++  Napi::Env env = info.Env();
++  if (info.Length() != 2 || !info[0].IsNumber() || !info[1].IsNumber()) return env.Undefined();
++  int fd = info[0].As<Napi::Number>().Int32Value();
++  pid_t group = info[1].As<Napi::Number>().Int32Value();
++  if (fd < 0 || group <= 0 || tcgetpgrp(fd) != group) return env.Undefined();
++  char buffer[8192];
++  const std::string path = "/proc/" + std::to_string(group) + "/cmdline";
++  int process_fd = open(path.c_str(), O_RDONLY | O_CLOEXEC | O_NONBLOCK);
++  if (process_fd < 0) return env.Undefined();
++  ssize_t size = read(process_fd, buffer, sizeof(buffer));
++  close(process_fd);
++  if (size <= 0 || size >= (ssize_t)sizeof(buffer) || buffer[size - 1] != '\0') return env.Undefined();
++  for (ssize_t i = 0; i < size - 1; i++) {
++    if (buffer[i] == '\0') buffer[i] = ' ';
++  }
++  return tcgetpgrp(fd) == group ? Napi::String::New(env, buffer, size - 1) : env.Undefined();
++}
++
++// One nonblocking write with no retry or queue. Existing queued input keeps its place.
++Napi::Value OrcaTryWriteForegroundByte(const Napi::CallbackInfo& info) {
++  Napi::Env env = info.Env();
++  if (info.Length() != 3 || !info[0].IsNumber() || !info[1].IsNumber() || !info[2].IsNumber()) {
++    return Napi::Boolean::New(env, false);
++  }
++  int fd = info[0].As<Napi::Number>().Int32Value();
++  pid_t group = info[1].As<Napi::Number>().Int32Value();
++  int byte = info[2].As<Napi::Number>().Int32Value();
++  int flags = fd < 0 ? -1 : fcntl(fd, F_GETFL);
++  unsigned char data = static_cast<unsigned char>(byte);
++  return Napi::Boolean::New(env, flags >= 0 && (flags & O_NONBLOCK) && group > 0 &&
++    byte > 0 && byte <= 127 && tcgetpgrp(fd) == group && write(fd, &data, 1) == 1);
++}
++#endif
 +
 +/**
 + * Orca: watch an arbitrary pid for exit on the event loop, with no thread or timer:
@@ -1579,6 +1639,10 @@ index 7b4b9e1f990fbf95b51528bb56dc9717f5b87532..d12eacb6662b89f58b46baec28c81619
 +}
 +
  Napi::Object init(Napi::Env env, Napi::Object exports) {
++#if defined(__linux__)
++  exports.Set("readForegroundCommand", Napi::Function::New(env, OrcaReadForegroundCommand));
++  exports.Set("tryWriteForegroundByte", Napi::Function::New(env, OrcaTryWriteForegroundByte));
++#endif
 +  exports.Set("foregroundProcessGroup", Napi::Function::New(env, PtyForegroundGroup));
 +  exports.Set("watchProcessExit", Napi::Function::New(env, OrcaWatchProcessExit));
 +  exports.Set("unwatchProcessExit", Napi::Function::New(env, OrcaUnwatchProcessExit));
@@ -1595,10 +1659,10 @@ index 7b4b9e1f990fbf95b51528bb56dc9717f5b87532..d12eacb6662b89f58b46baec28c81619
  }
  
 diff --git a/src/unixTerminal.ts b/src/unixTerminal.ts
-index 98733dc0cd752b554bd94e45904ca341ad141bba..591bbc0ea1a8ea365ecad1fdbf9949b8f982b745 100644
+index 98733dc..2c25f3c 100644
 --- a/src/unixTerminal.ts
 +++ b/src/unixTerminal.ts
-@@ -252,6 +252,15 @@ export class UnixTerminal extends Terminal {
+@@ -252,6 +252,29 @@ export class UnixTerminal extends Terminal {
      } catch (e) { /* swallow */ }
    }
  
@@ -1611,10 +1675,24 @@ index 98733dc0cd752b554bd94e45904ca341ad141bba..591bbc0ea1a8ea365ecad1fdbf9949b8
 +    return typeof pty.foregroundProcessGroup === 'function' ? pty.foregroundProcessGroup(this._fd) : undefined;
 +  }
 +
++  public get supportsForegroundByteWrite(): boolean {
++    return typeof pty.tryWriteForegroundByte === 'function';
++  }
++
++  public readForegroundCommand(group: number): string | undefined {
++    if (this._fd < 0 || !this.supportsForegroundByteWrite) return undefined;
++    return pty.readForegroundCommand(this._fd, group);
++  }
++
++  public tryWriteForegroundByte(group: number, byte: number): boolean {
++    return this.supportsForegroundByteWrite && this._writeStream.canWriteNow(this._fd) &&
++      pty.tryWriteForegroundByte(this._fd, group, byte);
++  }
++
    /**
     * Gets the name of the process.
     */
-@@ -306,6 +315,14 @@ interface IWriteTask {
+@@ -306,6 +329,14 @@ interface IWriteTask {
    offset: number;
  }
  
@@ -1629,7 +1707,7 @@ index 98733dc0cd752b554bd94e45904ca341ad141bba..591bbc0ea1a8ea365ecad1fdbf9949b8
  /**
   * A custom write stream that writes directly to a file descriptor with proper
   * handling of backpressure and errors. This avoids some event loop exhaustion
-@@ -314,20 +331,28 @@ interface IWriteTask {
+@@ -314,20 +345,32 @@ interface IWriteTask {
  class CustomWriteStream implements IDisposable {
  
    private readonly _writeQueue: IWriteTask[] = [];
@@ -1643,6 +1721,10 @@ index 98733dc0cd752b554bd94e45904ca341ad141bba..591bbc0ea1a8ea365ecad1fdbf9949b8
    ) {
    }
  
++  canWriteNow(fd: number): boolean {
++    return fd >= 0 && this._fd === fd && this._writeQueue.length === 0;
++  }
++
    dispose(): void {
 -    clearImmediate(this._writeImmediate);
 +    clearTimeout(this._writeImmediate);
@@ -1661,7 +1743,7 @@ index 98733dc0cd752b554bd94e45904ca341ad141bba..591bbc0ea1a8ea365ecad1fdbf9949b8
      // Writes are put in a queue and processed asynchronously in order to handle
      // backpressure from the kernel buffer.
      const buffer = typeof data === 'string'
-@@ -345,7 +370,8 @@ class CustomWriteStream implements IDisposable {
+@@ -345,7 +388,8 @@ class CustomWriteStream implements IDisposable {
    private _processWriteQueue(): void {
      this._writeImmediate = undefined;
  
@@ -1671,7 +1753,7 @@ index 98733dc0cd752b554bd94e45904ca341ad141bba..591bbc0ea1a8ea365ecad1fdbf9949b8
        return;
      }
  
-@@ -357,9 +383,9 @@ class CustomWriteStream implements IDisposable {
+@@ -357,9 +401,9 @@ class CustomWriteStream implements IDisposable {
      fs.write(this._fd, task.buffer, task.offset, (err, written) => {
        if (err) {
          if ('code' in err && err.code === 'EAGAIN') {
@@ -2736,14 +2818,17 @@ index 79a4148dd6a18727c725b4980655643a04981177..2a40458f04b98f4b4019803774507623
    if (!parentPort) {
      throw new Error('worker_threads parentPort is null');
 diff --git a/typings/node-pty.d.ts b/typings/node-pty.d.ts
-index 6f050ff1d97b8d3477be7ee95d2af516bd9517b7..4b4705a1130e03e26f2e1f5a616ddef98def7cea 100644
+index 6f050ff..a82c1d8 100644
 --- a/typings/node-pty.d.ts
 +++ b/typings/node-pty.d.ts
-@@ -114,6 +114,7 @@ declare module 'node-pty' {
+@@ -114,6 +114,10 @@ declare module 'node-pty' {
     * An interface representing a pseudoterminal, on Windows this is emulated via the winpty library.
     */
    export interface IPty {
 +    getForegroundProcessGroup?(): number | null | undefined;
++    readonly supportsForegroundByteWrite?: boolean;
++    readForegroundCommand?(group: number): string | undefined;
++    tryWriteForegroundByte?(group: number, byte: number): boolean;
      /**
       * The process ID of the outer process.
       */

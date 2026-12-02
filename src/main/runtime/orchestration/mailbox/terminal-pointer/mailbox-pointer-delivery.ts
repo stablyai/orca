@@ -19,6 +19,7 @@ import {
 } from '../../db/messages/mailbox-pointer-enter-state'
 import { resumePendingOrchestrationMailboxPointer } from './mailbox-pointer-resume'
 import { stageOrchestrationMailboxPointer } from './mailbox-pointer-stage'
+import { MailboxPointerInterrupts, type PointerInterrupt } from './mailbox-pointer-interrupt'
 
 const DEFAULT_POINTER_ENTER_DELAY_MS = 500
 
@@ -32,14 +33,47 @@ function pointerEnterDelayMs(hostDelayMs: number | null): number {
 export class OrchestrationMailboxPointerDelivery<TWaiter extends OrchestrationMessageWaiter> {
   private readonly state = new OrchestrationMailboxPointerState()
   private readonly coldParkedPtys = new Set<string>()
+  private readonly interrupts = new MailboxPointerInterrupts((mailbox, types) => {
+    this.parkRedelivery(mailbox, types)
+    this.redrive(mailbox)
+  })
   constructor(private readonly deps: PointerDeliveryDependencies<TWaiter>) {}
+
+  armInterrupt(input: PointerInterrupt): void {
+    if (!this.state.hasFlight(input.ptyId)) {
+      this.interrupts.arm(input)
+    }
+  }
+
+  observeInterrupt(ptyId: string): void {
+    this.interrupts.observe(ptyId)
+  }
+
+  observeLeafInterrupt(leafId: string): void {
+    this.interrupts.observeLeaf(leafId)
+  }
+
+  interruptHolding(ptyId: string): boolean {
+    return this.interrupts.holding(ptyId)
+  }
+
+  abandonInterrupt(ptyId: string): void {
+    this.interrupts.cancel(ptyId)
+  }
+
+  forgetInterrupt(ptyId: string): void {
+    this.interrupts.retire(ptyId)
+  }
 
   deliverForHandle(handle: string, reservedTypes?: ReadonlySet<string>): void {
     try {
       const terminal = this.deps.deliveryTarget.resolveTerminal(handle)
       this.deps.wakeSleepingRecipient?.(handle, reservedTypes)
       // Skip ownership resolution, and the reconciliation it schedules, for a terminal deliver() would refuse.
-      if (!terminal || !isMailboxTerminalTakingInput(terminal)) {
+      if (!terminal || this.interrupts.park(terminal.ptyId, handle, reservedTypes)) {
+        return
+      }
+      if (!isMailboxTerminalTakingInput(terminal)) {
         return
       }
       const mailboxHandle = this.deps.mailboxOwner.resolve(terminal, handle)
@@ -71,6 +105,9 @@ export class OrchestrationMailboxPointerDelivery<TWaiter extends OrchestrationMe
       return
     }
     const { ptyId } = terminal
+    if (this.interrupts.park(ptyId, mailboxHandle, options.reservedTypes)) {
+      return
+    }
     // Gate live, settled input at this shared commit point; refusal parks for recheck instead of dropping mail.
     if (!isMailboxTerminalTakingInput(terminal) || !this.deps.isAgentSettledForDelivery(ptyId)) {
       this.parkRedelivery(mailboxHandle, options.reservedTypes)
@@ -164,6 +201,11 @@ export class OrchestrationMailboxPointerDelivery<TWaiter extends OrchestrationMe
   }
 
   retirePty(ptyId: string): void {
+    this.interrupts.retire(ptyId)
+    this.retirePointer(ptyId)
+  }
+
+  private retirePointer(ptyId: string): void {
     this.coldParkedPtys.delete(ptyId)
     const { flight, releasedMailboxes } = this.state.retirePty(ptyId)
     if (flight) {
@@ -199,7 +241,7 @@ export class OrchestrationMailboxPointerDelivery<TWaiter extends OrchestrationMe
         }
         return
       }
-      this.retirePty(ptyId)
+      this.retirePointer(ptyId)
       this.deps.getDb()?.releasePendingMailboxPointerForPty(ptyId)
     } catch {
       // Runtime teardown can close the DB before the final PTY frame is drained.
@@ -210,7 +252,9 @@ export class OrchestrationMailboxPointerDelivery<TWaiter extends OrchestrationMe
     if (this.coldParkedPtys.has(ptyId)) {
       this.state.deferFlightUntilIdle(ptyId)
     }
-    this.state.takeDeferredEnter(ptyId)?.()
+    if (!this.interrupts.holding(ptyId)) {
+      this.state.takeDeferredEnter(ptyId)?.()
+    }
   }
 
   markPtyColdParked(ptyId: string): void {
