@@ -425,6 +425,7 @@ it('admits bot --file attachments to Home Chat when the item chat is closed or d
       bots: { list: () => [bot] },
       ensureStructuredAgentSessionHost: async () => undefined,
       publishStructuredAgentSessionTab: async () => undefined,
+      chatTabPersonOf: () => 'owner',
       getOrchestrationDb: () => mail,
       lookAround: { botOfLook: () => null, botOfTidyUp: () => null }
     }
@@ -497,6 +498,7 @@ it('admits bot --file attachments to Home Chat when the item chat is closed or d
         },
         ensureStructuredAgentSessionHost: async () => undefined,
         publishStructuredAgentSessionTab: async () => undefined,
+        chatTabPersonOf: () => 'owner',
         getOrchestrationDb: () => mail,
         lookAround: { botOfLook: () => null, botOfTidyUp: () => null }
       }
