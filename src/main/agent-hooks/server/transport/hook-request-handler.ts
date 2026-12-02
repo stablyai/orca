@@ -16,7 +16,10 @@ import {
   readClaudeStatusLineForm
 } from '#shared/agent-usage/rate-limits/claude-statusline-rate-limits'
 import { isAgentHookLateStage } from '#shared/telemetry/schemas/telemetry-daemon-runtime-event-schemas'
-import { respondAfterAgentToolPluginHooks } from '../../tool-events/agent-tool-plugin-hooks'
+import {
+  respondAfterAgentToolPluginHooks,
+  respondWithClaudeProfileMemoryPermission
+} from '../../tool-events/agent-tool-plugin-hooks'
 import type { ClaudePermissionHookHolds } from '../claude/claude-permission-hook-hold'
 import type { PaneClaudeAgentViews } from '../claude/pane-claude-agent-views'
 import { readWindowsHookAgentProcess } from '../exits/windows-hook-agent-process'
@@ -202,13 +205,18 @@ export class HookRequestHandler {
     } finally {
       prefetch?.release()
     }
-    // A worker's PermissionRequest waits for its coordinator's or person's answer.
-    if (
-      toolCallOwner &&
-      source === 'claude' &&
-      this.parts.claudePermissionHooks.hold(req, res, toolCallOwner)
-    ) {
-      return
+    // A validated memory write is allowed at once. Any other PermissionRequest, including a
+    // rejected memory path, still waits for its coordinator's or person's answer.
+    if (toolCallOwner && source === 'claude') {
+      if (
+        toolCallOwner.hookEventName === 'PermissionRequest' &&
+        (await respondWithClaudeProfileMemoryPermission(res, source, aliasedBody, req.headers))
+      ) {
+        return
+      }
+      if (this.parts.claudePermissionHooks.hold(req, res, toolCallOwner)) {
+        return
+      }
     }
     // Plugins see only calls status accepted, so a fenced or reused pane's old agent is skipped.
     await respondAfterAgentToolPluginHooks(res, source, aliasedBody, req.headers, toolCallOwner)
