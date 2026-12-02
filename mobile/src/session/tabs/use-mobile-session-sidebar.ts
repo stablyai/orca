@@ -154,6 +154,10 @@ export function useMobileSessionSidebar(wideLayout: boolean) {
   return {
     docked,
     onStageLayout: (stage: number) => {
+      // Ignore display: none zero widths while another stack screen covers this one, so docked stays true.
+      if (stage <= 0) {
+        return
+      }
       width.value = stage
       setStageWidth(stage)
     },

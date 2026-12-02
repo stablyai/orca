@@ -6,7 +6,7 @@ import type { BridgeShellSessionListeners } from './bridge-client-shell-session'
 import type { BridgeShellSession } from './bridge-client-session'
 import type { BridgeHapticsKind } from '../native-capabilities/bridge-haptics-notify'
 import type { BridgeNativeVerb } from '../native-capabilities/bridge-native-verbs'
-import type { PageBackConsumer } from '../page-lifecycle/page-back-consumers'
+import type { PageBackConsumer, PageBackHold } from '../page-lifecycle/page-back-consumers'
 import type { BridgeClearableRouteParam } from '../page-lifecycle/bridge-route-update'
 import type { createBridgeClientTerminalKeys } from './bridge-client-terminal-keys'
 import type { BridgeSideStripFree } from '../page-geometry/bridge-side-strip-cover'
@@ -45,7 +45,7 @@ export type BridgeRpcClient = RpcClient &
     // Whether the page lays itself across the side strip, and any span of it left empty; resent on each init.
     notifySideStripCover: (covered: boolean, free?: BridgeSideStripFree | null) => void
     // Claim Back until disposal; invoke consumers newest-first with false fallthrough. Return unhandled presses to the shell so a race with sheet closure cannot swallow navigation.
-    claimBack: (consumer: PageBackConsumer) => () => void
+    claimBack: (consumer: PageBackConsumer, hold?: PageBackHold) => () => void
     // The page's own Back control. True when a claim took it or the shell accepted the pop; false leaves the caller its header path.
     pressBack: () => boolean
     notifyStorageWrite: (key: string, value: string | null) => boolean
