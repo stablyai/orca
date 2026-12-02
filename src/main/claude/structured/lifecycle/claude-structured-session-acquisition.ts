@@ -30,7 +30,7 @@ import * as ui from './claude-structured-plugin-ui-recovery'
 import { observeClaudeRootInit } from '../permissions/claude-permission-mode-ladder'
 import {
   acceptsClaudeAcquisitionMessage,
-  reportClaudeAcquisitionUsage
+  withClaudeAcquisitionUsage
 } from './claude-structured-acquisition-message'
 
 export async function acquireClaudeSession({
@@ -52,7 +52,7 @@ export async function acquireClaudeSession({
   let liveSession: sessionState.ClaudeSession | null = null
   let firstRootInit: sessionState.ClaudeSession['firstRootInit']
   let observedLeafUuid: string | null = null,
-    launched: Awaited<ReturnType<typeof resolveClaudeAcquisitionLaunch>> | null = null
+    launched: ReturnType<typeof withClaudeAcquisitionUsage> | null = null
   // Preserve the CLI diagnostic when SDK cleanup reports a generic error.
   let childEnded: Error | null = null
   const initProof = proof.createClaudeInitProof()
@@ -90,7 +90,7 @@ export async function acquireClaudeSession({
     if (!acceptsClaudeAcquisitionMessage(message, launched, initProof) || handlePluginUi(message)) {
       return
     }
-    reportClaudeAcquisitionUsage(input, deps.onAccountRateLimits, launched, message)
+    launched?.reportUsage?.(message)
     if (message.type === 'system' && message.subtype === 'init' && isRootClaudeFrame(message)) {
       firstRootInit ??= {
         permissionMode: proof.readClaudeFrameString(message, 'permissionMode')
@@ -180,7 +180,7 @@ export async function acquireClaudeSession({
       previous,
       attempt
     })
-    launched = launch
+    launched = withClaudeAcquisitionUsage(input, deps.bindAccountRateLimits, launch)
     const permissions = claudeLaunchPermissions({ sessionId, prompts, emit }, launch)
     naming?.launch(launch)
     attempt.launch = launch

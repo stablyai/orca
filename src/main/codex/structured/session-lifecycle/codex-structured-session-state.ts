@@ -99,7 +99,7 @@ export type CodexStructuredSessionEvent =
 export type CodexStructuredSessionAdapterDeps = {
   providerInvocation?: CodexProviderInvocationDeps
   resolveAccountKind?: (home: string) => AgentSessionAccountKind | undefined
-  onAccountRateLimits?: (home: string, payload: object) => void
+  bindAccountRateLimits?: (home: string) => ((payload: object) => void) | undefined
   atRestCommands?: StructuredAgentSessionAtRestCommands
   resolveLaunch: (input: StructuredLaunchRequest) => Promise<CodexStructuredLaunch>
   onEvent?: (event: CodexStructuredSessionEvent) => void

@@ -158,7 +158,7 @@ export async function acquireCodexStructuredSession(input: {
           notificationRetries,
           deliver: input.deliver,
           now: deps.now ?? Date.now,
-          usage: { launch, acquireInput, attempt, report: deps.onAccountRateLimits }
+          usage: { launch, acquireInput, attempt, bind: deps.bindAccountRateLimits }
         }),
         onServerRequest: (request) =>
           input.deliver(

@@ -15,12 +15,36 @@ import { claudeOAuthUsageDisabledResult } from '../providers/claude/claude-usage
 import { readUserClaudeConfigDir } from '../../claude-accounts/profiles/claude-profile-paths'
 import { getClaudeProfileRouter } from '../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import { isCodexUsageSignInRequired } from '../../../shared/agent-accounts/codex/codex-auth-errors'
+import type { LiveUsageProvider } from '../../providers/accounts/provider-live-usage-accounts'
 
 export abstract class RateLimitServiceFetchPolicy extends RateLimitServiceLiveUsage {
-  private readonly livePublication = new WeakMap<
-    ProviderRateLimits,
-    { at: number; pending: boolean }
-  >()
+  bindLiveUsage<T>(
+    provider: LiveUsageProvider,
+    home: string | null,
+    apply: (event: T) => void
+  ): ((event: T) => void) | undefined {
+    const launched = this.resolveLiveUsageAccount(provider, home)
+    if (!launched) {
+      return undefined
+    }
+    return (event) => {
+      if (
+        provider === 'codex' &&
+        event !== null &&
+        typeof event === 'object' &&
+        this.codexLiveNotifications.has(event)
+      ) {
+        return
+      }
+      const current = this.resolveLiveUsageAccount(provider, home)
+      if (
+        current?.account.accountId === launched.account.accountId &&
+        current.credentialRevision === launched.credentialRevision
+      ) {
+        apply(event)
+      }
+    }
+  }
 
   protected isClaudeOAuthUsageEnabled(): boolean {
     return this.claudeOAuthUsageEnabledResolver?.() ?? true
@@ -184,8 +208,7 @@ export abstract class RateLimitServiceFetchPolicy extends RateLimitServiceLiveUs
   protected applyLiveUsage(
     reading: ProviderRateLimits,
     provider: 'claude' | 'codex',
-    cacheId: string | null | undefined,
-    previous: ProviderRateLimits | null | undefined
+    cacheId: string | null
   ): void {
     if (cacheId) {
       const cache = provider === 'claude' ? this.inactiveClaudeCache : this.inactiveCodexCache
@@ -194,21 +217,6 @@ export abstract class RateLimitServiceFetchPolicy extends RateLimitServiceLiveUs
       this.activeFailureStreakByProvider[provider] = 0
       this.state = { ...this.state, [provider]: reading }
     }
-    const last = previous && this.livePublication.get(previous)?.at
-    if (last != null && reading.updatedAt >= last && reading.updatedAt - last < 1000) {
-      // Keep the newest snapshot readable. The next report outside the burst can publish it.
-      this.livePublication.set(reading, { at: last, pending: true })
-      return
-    }
-    this.livePublication.set(reading, { at: reading.updatedAt, pending: false })
     this.pushToRenderer(true)
-  }
-
-  protected publishPendingLiveUsage(reading: ProviderRateLimits, now: number): void {
-    const publication = this.livePublication.get(reading)
-    if (publication?.pending && now - publication.at >= 1000) {
-      this.livePublication.set(reading, { at: now, pending: false })
-      this.pushToRenderer(true)
-    }
   }
 }

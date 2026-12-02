@@ -11,11 +11,15 @@ import { normalizeRuntimePathForComparison } from '../../../shared/file-access/c
 import { parseWslUncPath } from '../../../shared/file-access/wsl-paths'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 
-type LiveUsageProvider = 'claude' | 'codex'
+export type LiveUsageProvider = 'claude' | 'codex'
 export type LiveUsageAccountResolver = (
   provider: LiveUsageProvider,
-  home: string
-) => { account: UsageReadingAccount; selectedOnHost: boolean } | undefined
+  home: string | null
+) =>
+  | { account: UsageReadingAccount; selectedOnHost: boolean; credentialRevision: number }
+  | undefined
+
+type IndexedAccount = { id: string | null; credentialRevision: number }
 
 // Launches and the account services already know these homes. Do no filesystem work on receipt.
 export function liveUsageHomeKey(home: string): string | undefined {
@@ -30,24 +34,26 @@ export function providerLiveUsageAccounts(
 ): LiveUsageAccountResolver {
   let settings: GlobalSettings | undefined
   let router: ReturnType<typeof getClaudeProfileRouter>
-  const homes: Record<LiveUsageProvider, Map<string, string | null | undefined>> = {
+  let defaultClaudeHome: string | undefined
+  const homes: Record<LiveUsageProvider, Map<string, IndexedAccount | undefined>> = {
     claude: new Map(),
     codex: new Map()
   }
   const selected: Record<LiveUsageProvider, string | null> = { claude: null, codex: null }
-  const add = (provider: LiveUsageProvider, home: string, id: string | null): void => {
+  const add = (
+    provider: LiveUsageProvider,
+    home: string,
+    id: string | null,
+    credentialRevision = 0
+  ): void => {
     const key = liveUsageHomeKey(home)
     if (key) {
       const index = homes[provider]
       // A path shared by two rows cannot identify either login.
-      index.set(key, index.has(key) ? undefined : id)
+      index.set(key, index.has(key) ? undefined : { id, credentialRevision })
     }
   }
   return (provider, home) => {
-    const key = liveUsageHomeKey(home)
-    if (!key) {
-      return undefined
-    }
     const current = readSettings()
     const currentRouter = getClaudeProfileRouter()
     if (settings !== current || router !== currentRouter) {
@@ -56,11 +62,20 @@ export function providerLiveUsageAccounts(
         settings?.claudeManagedAccounts !== current.claudeManagedAccounts
       ) {
         homes.claude.clear()
+        defaultClaudeHome = undefined
         if (currentRouter) {
+          const systemHome = currentRouter.systemDefaultHome()
+          defaultClaudeHome = liveUsageHomeKey(systemHome)
+          add('claude', systemHome, null)
           for (const account of current.claudeManagedAccounts) {
             if (account.managedAuthRuntime !== 'wsl') {
               try {
-                add('claude', currentRouter.accountHome(account.id), account.id)
+                add(
+                  'claude',
+                  currentRouter.accountHome(account.id),
+                  account.id,
+                  account.lastAuthenticatedAt
+                )
               } catch {
                 // An invalid legacy profile id must not block observations from other accounts.
               }
@@ -77,7 +92,7 @@ export function providerLiveUsageAccounts(
             account.managedHomeRuntime !== 'wsl' &&
             liveUsageHomeKey(account.managedHomePath) !== shared
           ) {
-            add('codex', account.managedHomePath, account.id)
+            add('codex', account.managedHomePath, account.id, account.lastAuthenticatedAt)
           }
         }
       }
@@ -86,12 +101,18 @@ export function providerLiveUsageAccounts(
       settings = current
       router = currentRouter
     }
-    const accountId = homes[provider].get(key)
-    return accountId === undefined
-      ? undefined
-      : {
-          account: { accountId, runtime: 'host', wslDistro: null },
-          selectedOnHost: selected[provider] === accountId
-        }
+    const key = home
+      ? liveUsageHomeKey(home)
+      : provider === 'claude'
+        ? defaultClaudeHome
+        : undefined
+    const indexed = key ? homes[provider].get(key) : undefined
+    if (indexed) {
+      return {
+        account: { accountId: indexed.id, runtime: 'host', wslDistro: null },
+        selectedOnHost: selected[provider] === indexed.id,
+        credentialRevision: indexed.credentialRevision
+      }
+    }
   }
 }

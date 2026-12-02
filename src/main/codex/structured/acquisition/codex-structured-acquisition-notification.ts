@@ -34,7 +34,7 @@ export function codexAcquisitionNotificationHandler(input: {
     launch: CodexStructuredLaunch
     acquireInput: StructuredAgentSessionAcquireInput
     attempt: CodexAcquisitionAttempt
-    report: CodexStructuredSessionAdapterDeps['onAccountRateLimits']
+    bind: CodexStructuredSessionAdapterDeps['bindAccountRateLimits']
   }
 }): NonNullable<CodexAppServerConnectionHandlers['onNotification']> {
   const { usage } = input
@@ -49,16 +49,17 @@ export function codexAcquisitionNotificationHandler(input: {
     !launch?.env?.OPENAI_BASE_URL?.trim()
       ? launch?.codexHome
       : undefined
+  const report = usageHome ? usage?.bind?.(usageHome) : undefined
   return (method, params) => {
     if (
       method === CODEX_ACCOUNT_RATE_LIMITS_UPDATED &&
-      usageHome &&
+      report &&
       usage &&
       !usage.attempt.cancelled &&
       typeof params === 'object' &&
       params !== null
     ) {
-      usage.report?.(usageHome, params)
+      report(params)
     }
     const observedAt = CODEX_RECEIPT_TIMED_METHODS.has(method) ? input.now() : undefined
     const dispatchSequenceAtReceipt =

@@ -60,8 +60,8 @@ export type StructuredAgentSessionRuntimeDeps = StructuredAgentSessionTransportO
   nativeChatPromptSuggestions?: () => boolean
   /** This host's opt-in to Codex chats sharing capped app-servers, read when a chat starts one. */
   sharedCodexServers?: () => boolean
-  onClaudeRateLimits?: ClaudeStructuredSessionAdapterDeps['onAccountRateLimits']
-  onCodexRateLimits?: CodexStructuredSessionAdapterDeps['onAccountRateLimits']
+  bindClaudeRateLimits?: ClaudeStructuredSessionAdapterDeps['bindAccountRateLimits']
+  bindCodexRateLimits?: CodexStructuredSessionAdapterDeps['bindAccountRateLimits']
   /** Required, and asserted at install time — saved Arguments must never be silently omitted. */
   resolveLaunchArgs: (provider: AgentSessionRecord['provider']) => Promise<string[]> | string[]
   /** Required, and asserted at install time — an absent policy must not degrade to a guess. */

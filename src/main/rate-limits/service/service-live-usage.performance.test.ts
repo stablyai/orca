@@ -5,6 +5,7 @@ import type {
   RateLimitState
 } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { hasMiniMaxSessionCookie } from '../../minimax/minimax-cookie-store'
+import { HOST_SYSTEM_DEFAULT_USAGE_IDS } from '../../../shared/agent-accounts/host-system-default-usage'
 import { RateLimitService } from './rate-limit-service'
 
 vi.mock('../../minimax/minimax-cookie-store', () => ({
@@ -29,6 +30,7 @@ it.each([100, 1000])(
     vi.useFakeTimers()
     vi.setSystemTime(now)
     let enabled = true
+    let credentialRevision = 1
     const request = vi.spyOn(globalThis, 'fetch')
     const service = new RateLimitService()
     service.setProviderUsagePolicyResolver(() => (enabled ? 'enabled' : 'disabled'))
@@ -37,14 +39,15 @@ it.each([100, 1000])(
     const codexRoster = vi.fn(() => accounts.map((row) => ({ ...row, resolveHome: vi.fn() })))
     service.setInactiveClaudeAccountsResolver(claudeRoster)
     service.setInactiveCodexAccountsResolver(codexRoster)
-    service.setLiveUsageAccountResolver((_, home) =>
-      home === activeHome || home === idleHome
+    service.setLiveUsageAccountResolver((provider, home) =>
+      home === activeHome || home === idleHome || (provider === 'claude' && home === null)
         ? {
             account: {
-              accountId: home === activeHome ? 'selected' : '0',
+              accountId: home === activeHome ? 'selected' : home === null ? null : '0',
               runtime: 'host',
               wslDistro: null
             },
+            credentialRevision,
             selectedOnHost: home === activeHome
           }
         : undefined
@@ -55,12 +58,13 @@ it.each([100, 1000])(
     codexRoster.mockClear()
     vi.mocked(hasMiniMaxSessionCookie).mockClear()
 
+    const claudeFrame = (home: string | null, percent: number, resetsAt = reset) => ({
+      configDir: home,
+      fiveHour: { used_percentage: percent, resets_at: resetsAt },
+      sevenDay: null
+    })
     const push = (home: string, percent: number, resetsAt = reset) => {
-      service.ingestLiveClaudeRateLimits({
-        configDir: home,
-        fiveHour: { used_percentage: percent, resets_at: resetsAt },
-        sevenDay: null
-      })
+      service.ingestLiveClaudeRateLimits(claudeFrame(home, percent, resetsAt))
       service.ingestLiveCodexRateLimits(home, {
         rateLimits: { primary: { usedPercent: percent, windowDurationMins: 300, resetsAt } }
       })
@@ -91,19 +95,36 @@ it.each([100, 1000])(
     expect(published).toHaveLength(2)
 
     push(idleHome, 72)
-    await vi.advanceTimersByTimeAsync(0)
-    expect(published).toHaveLength(2)
-    vi.setSystemTime(now + 1001)
-    push(idleHome, 72)
+    push(idleHome, 83)
     await vi.advanceTimersByTimeAsync(0)
     expect(published).toHaveLength(3)
-    check(published[2]?.inactiveClaudeAccounts[0]?.rateLimits, '0', 72)
-    check(published[2]?.inactiveCodexAccounts[0]?.rateLimits, '0', 72)
+    check(published[2]?.inactiveClaudeAccounts[0]?.rateLimits, '0', 83)
+    check(published[2]?.inactiveCodexAccounts[0]?.rateLimits, '0', 83)
 
     enabled = false
     push(idleHome, 85)
     await vi.advanceTimersByTimeAsync(0)
     expect(published).toHaveLength(3)
+    enabled = true
+
+    const startedBeforeSignIn = service.bindLiveUsage(
+      'claude',
+      idleHome,
+      (event: ReturnType<typeof claudeFrame>) => service.ingestLiveClaudeRateLimits(event)
+    )
+    credentialRevision += 1
+    startedBeforeSignIn?.(claudeFrame(idleHome, 97))
+    service.ingestLiveClaudeRateLimits(claudeFrame(null, 24))
+    await vi.advanceTimersByTimeAsync(0)
+    expect(published).toHaveLength(4)
+    const latest = published[3]?.inactiveClaudeAccounts
+    check(latest?.find((row) => row.accountId === '0')?.rateLimits, '0', 83)
+    expect(
+      latest?.find((row) => row.accountId === HOST_SYSTEM_DEFAULT_USAGE_IDS.claude)?.rateLimits
+    ).toMatchObject({
+      session: { usedPercent: 24 },
+      usageMetadata: { readingAccount: { accountId: null } }
+    })
     expect(claudeRoster).not.toHaveBeenCalled()
     expect(codexRoster).not.toHaveBeenCalled()
     expect(hasMiniMaxSessionCookie).not.toHaveBeenCalled()

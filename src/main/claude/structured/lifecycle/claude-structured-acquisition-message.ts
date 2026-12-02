@@ -8,7 +8,7 @@ import type { ClaudeStructuredSessionAdapterDeps } from '../claude-structured-se
 import { isRootClaudeFrame } from '../turns/claude-turn-opening'
 import {
   claudeForeignFrameRefusesStartup,
-  createClaudeInitProof,
+  type createClaudeInitProof,
   readClaudeFrameString
 } from '../startup/claude-structured-init-proof'
 
@@ -26,34 +26,42 @@ export function acceptsClaudeAcquisitionMessage(
   return false
 }
 
-export function reportClaudeAcquisitionUsage(
+export function withClaudeAcquisitionUsage<T extends ClaudeStructuredLaunch>(
   input: StructuredAgentSessionAcquireInput,
-  report: ClaudeStructuredSessionAdapterDeps['onAccountRateLimits'],
-  launch: ClaudeStructuredLaunch | null,
-  message: Record<string, unknown>
-): void {
+  bind: ClaudeStructuredSessionAdapterDeps['bindAccountRateLimits'],
+  launch: T
+): T & { reportUsage?: (message: Record<string, unknown>) => void } {
   if (
-    message.type !== 'rate_limit_event' ||
-    !report ||
-    !launch ||
+    !bind ||
     input.launch?.location.executionHostId !== 'local' ||
     input.launch.location.wslDistro !== null ||
     launch.configuredProgram ||
-    !isRootClaudeFrame(message) ||
     CLAUDE_NON_SUBSCRIPTION_ENV.some((name) => launch.env?.[name]?.trim())
   ) {
-    return
+    return launch
   }
-  const windows = readClaudeRateLimitEventWindows(message)
-  if (windows) {
-    report({
-      ...windows,
-      configDir:
-        launch.accountRecipe?.route === 'managed'
-          ? launch.accountRecipe.home
-          : (launch.env?.CLAUDE_CONFIG_DIR ?? null),
-      paneKey: input.identity.sessionId,
-      sessionId: launch.providerSessionId
-    })
+  const configDir =
+    launch.accountRecipe?.route === 'managed'
+      ? launch.accountRecipe.home
+      : (launch.env?.CLAUDE_CONFIG_DIR ?? null)
+  const report = bind(configDir)
+  if (!report) {
+    return launch
+  }
+  return {
+    ...launch,
+    reportUsage(message) {
+      if (message.type === 'rate_limit_event' && isRootClaudeFrame(message)) {
+        const windows = readClaudeRateLimitEventWindows(message)
+        if (windows) {
+          report({
+            ...windows,
+            configDir,
+            paneKey: input.identity.sessionId,
+            sessionId: launch.providerSessionId
+          })
+        }
+      }
+    }
   }
 }

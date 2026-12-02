@@ -54,7 +54,9 @@ export type ClaudeStructuredSessionAdapterDeps = {
   atRestCommands?: ClaudeAtRestCommandCatalog
   resolveLaunch: (input: StructuredLaunchRequest) => Promise<ClaudeStructuredLaunch>
   onEvent?: (event: ClaudeStructuredSessionEvent) => void
-  onAccountRateLimits?: (event: ClaudeStatusLineRateLimits) => void
+  bindAccountRateLimits?: (
+    home: string | null
+  ) => ((event: ClaudeStatusLineRateLimits) => void) | undefined
   /** The user renamed the session with Claude's own command; delivered after the frame's journaling. */
   onUserRenamed?: (sessionId: string, name: string) => void
   /** Direct settlement path for provider-proven late dispatch outcomes. */

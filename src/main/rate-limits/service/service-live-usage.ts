@@ -25,15 +25,13 @@ import { mapCodexRpcRateLimits } from '../providers/codex/codex-rpc-rate-limit-m
 
 export abstract class RateLimitServiceLiveUsage extends RateLimitServiceFetchTargets {
   private readonly claudeSessionReports = new ClaudeLiveUsageSessionReports()
-  private readonly codexLiveNotifications = new WeakSet<object>()
+  protected readonly codexLiveNotifications = new WeakSet<object>()
   protected abstract isProviderUsageEnabled(provider: 'claude' | 'codex'): boolean
   protected abstract applyLiveUsage(
     reading: ProviderRateLimits,
     provider: 'claude' | 'codex',
-    cacheId: string | null | undefined,
-    previous: ProviderRateLimits | null | undefined
+    cacheId: string | null
   ): void
-  protected abstract publishPendingLiveUsage(reading: ProviderRateLimits, now: number): void
 
   ingestLiveClaudeRateLimits(event: ClaudeStatusLineRateLimits): void {
     if (this.publicationStopped || !this.isProviderUsageEnabled('claude')) {
@@ -42,34 +40,33 @@ export abstract class RateLimitServiceLiveUsage extends RateLimitServiceFetchTar
     const configDir = normalizeClaudeConfigDir(event.configDir)
     const key = event.configDir && liveUsageHomeKey(event.configDir)
     const selectedSnapshot = this.lastClaudeAuthSnapshot
-    const slot = event.configDir
-      ? this.resolveLiveUsageAccount('claude', event.configDir)
-      : undefined
+    const slot = this.resolveLiveUsageAccount('claude', event.configDir)
+    const selectedAccount = selectedSnapshot?.readingAccount
     const matchesSelected =
       slot?.selectedOnHost !== false &&
+      (selectedAccount?.runtime !== 'host' ||
+        selectedAccount.accountId === null ||
+        slot?.account.accountId === selectedAccount.accountId) &&
       (configDir === selectedSnapshot?.configDir ||
         (key &&
           selectedSnapshot?.configDir &&
           key === liveUsageHomeKey(selectedSnapshot.configDir)))
     const active =
-      matchesSelected ||
-      (!selectedSnapshot && this.claudeFetchTarget.runtime === 'host' && slot?.selectedOnHost)
-    const accountId = slot?.account.accountId
+      matchesSelected || (this.claudeFetchTarget.runtime === 'host' && slot?.selectedOnHost)
+    const cacheId = active
+      ? null
+      : (slot?.account.accountId ?? HOST_SYSTEM_DEFAULT_USAGE_IDS.claude)
     const snapshot =
       (matchesSelected ? selectedSnapshot : null) ??
-      (slot && accountId
+      (slot
         ? {
             configDir: key || configDir,
             home: event.configDir ?? undefined,
-            provenance: `profile:${accountId}`,
+            provenance: slot.account.accountId ? `profile:${slot.account.accountId}` : 'system',
             readingAccount: slot.account
           }
         : null)
-    if (!snapshot) {
-      return
-    }
-    const cacheId = active ? null : accountId
-    if (!active && (!cacheId || slot?.selectedOnHost)) {
+    if (!snapshot || (!active && slot?.selectedOnHost)) {
       return
     }
     const cached = cacheId ? this.inactiveClaudeCache.get(cacheId) : this.state.claude
@@ -186,7 +183,6 @@ export abstract class RateLimitServiceLiveUsage extends RateLimitServiceFetchTar
       isSameClaudeUsageWindow(previous.session, session) &&
       isSameClaudeUsageWindow(previous.weekly, weekly)
     ) {
-      this.publishPendingLiveUsage(previous, now)
       return
     }
     this.applyLiveUsage(
@@ -211,8 +207,7 @@ export abstract class RateLimitServiceLiveUsage extends RateLimitServiceFetchTar
         }
       },
       'claude',
-      cacheId,
-      previous
+      cacheId
     )
   }
 
@@ -277,7 +272,6 @@ export abstract class RateLimitServiceLiveUsage extends RateLimitServiceFetchTar
       weekly === previous.weekly &&
       monthly === (previous.monthly ?? null)
     ) {
-      this.publishPendingLiveUsage(previous, fresh.updatedAt)
       return
     }
     this.applyLiveUsage(
@@ -295,8 +289,7 @@ export abstract class RateLimitServiceLiveUsage extends RateLimitServiceFetchTar
         slot.account
       ),
       'codex',
-      cacheId,
-      previous
+      cacheId
     )
   }
 }
