@@ -160,13 +160,12 @@ export function createClaudeModelCatalogProbe(
     }
     const sources = await resolveClaudeChildEnvSources(launchDeps)
     assertStructuredAgentResolutionCurrent(operation)
+    const accountPath = requireLegacyAgentSessionAccountHome(accountHome).path
     const { command, prefixArgs, env, account } = await resolveClaudeStructuredInvocation(
       launchDeps,
       (base) => ({
         ...base,
-        ...claudeConfigDirEnvPatch(requireLegacyAgentSessionAccountHome(accountHome).path, {
-          env: base
-        })
+        ...claudeConfigDirEnvPatch(accountPath, { env: base })
       }),
       sources
     )
@@ -187,7 +186,10 @@ export function createClaudeModelCatalogProbe(
         prefixArgs,
         cwd: listIn ?? process.cwd(),
         env: launchDirectory ? envWithPathRelativeTo(env, launchDirectory) : env,
-        configFiles: [join(requireLegacyAgentSessionAccountHome(accountHome).path, 'settings.json')]
+        configFiles: [
+          join(accountPath, 'settings.json'),
+          join(accountPath, 'cache', 'gateway-models.json')
+        ]
       }),
       identity: {
         command,
