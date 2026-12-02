@@ -1659,7 +1659,11 @@ fn resolve_windows_shell_command_args(
         // A bare pwsh goes through PATH, where the Store alias stub may sit; spawn the found exe or
         // inbox PowerShell, as Node does when 7+ is missing.
         if shell_base_name(&chosen).starts_with("pwsh") && !chosen.contains(['\\', '/']) {
-            chosen = find_pwsh().unwrap_or_else(|| "powershell.exe".to_string());
+            match find_pwsh() {
+                Some(pwsh) => chosen = pwsh,
+                // Args configured for pwsh may be pwsh-only; same rule as the spawn retry.
+                None => return ("powershell.exe".to_string(), powershell_fallback_args(command)),
+            }
         }
     }
 
@@ -1695,7 +1699,7 @@ fn resolve_windows_shell_command_args(
     (chosen, args)
 }
 
-/// Args for the inbox PowerShell retry: Orca's own startup args, without the user's custom shell
+/// Args for inbox PowerShell standing in for a missing or failed pwsh: Orca's own startup args, without the user's custom shell
 /// args, which may be pwsh-only (e.g. `-WorkingDirectory`) and make 5.1 exit at once.
 fn powershell_fallback_args(command: Option<&str>) -> Vec<String> {
     resolve_windows_shell_command_args(
@@ -1946,6 +1950,21 @@ mod tests {
         );
         assert_eq!(primary, user_args);
         assert_eq!(powershell_fallback_args(None), vec!["-NoLogo"]);
+        // Discovery finding no pwsh drops the configured args too; a found pwsh keeps them.
+        let resolve = |found: Option<&str>| {
+            let found = found.map(str::to_string);
+            resolve_windows_shell_command_args(
+                "powershell.exe",
+                None,
+                Some(&user_args),
+                None,
+                None,
+                Some("pwsh.exe"),
+                &|| found.clone(),
+            )
+        };
+        assert_eq!(resolve(None), ("powershell.exe".to_string(), vec!["-NoLogo".to_string()]));
+        assert_eq!(resolve(Some(pwsh)), (pwsh.to_string(), user_args.clone()));
         assert_eq!(
             powershell_fallback_args(Some("claude")),
             vec!["-NoLogo", "-Command", "claude"]
