@@ -9,7 +9,8 @@ import type { WatchedRoot } from './filesystem-watcher-wsl'
 import { WatcherChildCapacityError } from '../watcher-process/child-lifecycle/parcel-watcher-child-registry'
 import {
   isWatcherCrashFuseFailure,
-  isWatcherProcessFailure
+  isWatcherProcessFailure,
+  WATCHER_ROOT_DELETED
 } from '../watcher-process/parcel-watcher-process-failure'
 import type {
   LocalWatcherInstallResult,
@@ -48,6 +49,12 @@ export async function installLocalWatcher(
     (distro: string): WaitForLocalWatcherRetry =>
     (retry) =>
       deferUntilWslDistroRunning(distro, `fs-watch:${rootKey}`, () => void retry())
+  const waitForRoot: WaitForLocalWatcherRetry = (retry) =>
+    watchForPathAvailability(
+      rootPath,
+      () => void retry(),
+      (stats) => stats.isDirectory()
+    )
   const wslPath = isWslPath(worktreePath)
   let root: WatchedRoot
   try {
@@ -70,13 +77,7 @@ export async function installLocalWatcher(
       }
     } catch (error) {
       if (!wslPath && isUnavailablePathError(error)) {
-        scheduleRetry(cancelToken.listeners, (retry) =>
-          watchForPathAvailability(
-            rootPath,
-            () => void retry(),
-            (stats) => stats.isDirectory()
-          )
-        )
+        scheduleRetry(cancelToken.listeners, waitForRoot)
         return 'capacity'
       }
       // A distro just started may not serve its share yet: retry a few times before giving up.
@@ -115,11 +116,18 @@ export async function installLocalWatcher(
             rootKey,
             rootPath,
             cancelToken.abortController.signal,
-            (listeners) => {
-              // A fuse error during shutdown must not schedule a retry that outlives it.
+            (listeners, error) => {
               if (!watcherLifecycleState.localWatchersClosed) {
-                scheduleRetry(listeners, waitForWatcherCrashFuseCooldown)
+                if (error.message === WATCHER_ROOT_DELETED) {
+                  scheduleRetry(listeners, waitForRoot)
+                  return true
+                }
+                if (isWatcherCrashFuseFailure(error)) {
+                  scheduleRetry(listeners, waitForWatcherCrashFuseCooldown)
+                  return true
+                }
               }
+              return false
             }
           )
     } catch (error) {
@@ -134,6 +142,10 @@ export async function installLocalWatcher(
       // Capacity failures are retryable when a child exits, not permanently unwatchable roots.
       if (error instanceof WatcherChildCapacityError) {
         scheduleRetry(cancelToken.listeners)
+        return 'capacity'
+      }
+      if (!wslPath && error instanceof Error && error.message === WATCHER_ROOT_DELETED) {
+        scheduleRetry(cancelToken.listeners, waitForRoot)
         return 'capacity'
       }
       if (isWatcherCrashFuseFailure(error)) {

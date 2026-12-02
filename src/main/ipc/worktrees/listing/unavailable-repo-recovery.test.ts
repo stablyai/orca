@@ -49,6 +49,7 @@ it('re-lists the repo and resyncs Files when a missing drive appears', async () 
   const mountDirectory = join(scratch, 'mount-directory')
   const repoPath = join(drive, 'project')
   const linkedPath = join(drive, 'linked')
+  const folderPath = join(drive, 'folder')
   const repo: Repo = {
     id: 'volume-recovery',
     path: repoPath,
@@ -57,11 +58,20 @@ it('re-lists the repo and resyncs Files when a missing drive appears', async () 
     addedAt: 0,
     kind: 'git'
   }
+  const linkedId = composeWorktreeId(repo.id, linkedPath)
+  const metadata = {
+    [linkedId]: mergeWorktreeMetaForWrite(undefined, { displayName: 'Task' })
+  }
   const store = partialRuntimeStore({
     getRepos: () => [repo],
     getRepo: (id) => (id === repo.id ? repo : undefined),
     getProjectHostSetups: () => [],
-    setWorktreeMeta: (_target, updates) => mergeWorktreeMetaForWrite(undefined, updates),
+    getAllWorktreeMeta: () => metadata,
+    setWorktreeMeta: (target, updates) => {
+      const next = mergeWorktreeMetaForWrite(metadata[target.id], updates)
+      metadata[target.id] = next
+      return next
+    },
     getSettings: () => ({ workspaceDir: join(scratch, 'orca-workspaces') })
   }) as unknown as Store
   const sender = {
@@ -93,6 +103,7 @@ it('re-lists the repo and resyncs Files when a missing drive appears', async () 
       { cwd: repoPath }
     )
     await git('git', ['worktree', 'add', '-qb', 'task', linkedPath], { cwd: repoPath })
+    await mkdir(folderPath)
     await writeFile(join(repoPath, 'README.md'), 'file on the drive')
     await writeFile(join(linkedPath, 'example.txt'), 'file on the drive')
     await rename(drive, offline)
@@ -101,9 +112,11 @@ it('re-lists the repo and resyncs Files when a missing drive appears', async () 
     expect(initial).toMatchObject({
       authoritative: false,
       source: 'metadata-fallback',
-      worktrees: [expect.objectContaining({ path: repoPath })]
+      worktrees: expect.arrayContaining([
+        expect.objectContaining({ path: repoPath }),
+        expect.objectContaining({ path: linkedPath })
+      ])
     })
-    const linkedId = composeWorktreeId(repo.id, linkedPath)
     const removeWorkspaceSessionStateForWorktree = vi.fn()
     dropWorkspacesTheListingInvalidates(
       {
@@ -124,6 +137,7 @@ it('re-lists the repo and resyncs Files when a missing drive appears', async () 
 
     // An empty mount point can remain visible while the filesystem is offline.
     await mkdir(repoPath, { recursive: true })
+    await mkdir(linkedPath)
     expect(await list()).toMatchObject({ authoritative: false, source: 'metadata-fallback' })
     await syncWorktreeBaseDirectoryWatchers(store, mainWindow)
     registerFilesystemWatcherHandlers()
@@ -132,16 +146,17 @@ it('re-lists the repo and resyncs Files when a missing drive appears', async () 
       .mock.calls.find(([name]) => name === 'fs:watchWorktree')?.[1]
     const request = { sender: sender as unknown as WebContents } as Electron.IpcMainInvokeEvent
     expect(await filesWatch?.(request, { worktreePath: repoPath })).toBe('watching')
-    expect(await filesWatch?.(request, { worktreePath: linkedPath })).toBe('deferred')
+    expect(await filesWatch?.(request, { worktreePath: linkedPath })).toBe('watching')
+    expect(await filesWatch?.(request, { worktreePath: folderPath })).toBe('deferred')
     expect(await readdir(repoPath)).toEqual([])
-    await expect(readdir(linkedPath)).rejects.toMatchObject({ code: 'ENOENT' })
+    await expect(readdir(folderPath)).rejects.toMatchObject({ code: 'ENOENT' })
 
     await rename(drive, mountDirectory)
     await rename(offline, drive)
     await vi.waitFor(
       () => {
         expect(sender.send).toHaveBeenCalledWith('worktrees:changed', { repoId: repo.id })
-        for (const worktreePath of [repoPath, linkedPath]) {
+        for (const worktreePath of [repoPath, linkedPath, folderPath]) {
           expect(sender.send).toHaveBeenCalledWith('fs:changed', {
             worktreePath,
             events: [{ kind: 'overflow', absolutePath: worktreePath }],

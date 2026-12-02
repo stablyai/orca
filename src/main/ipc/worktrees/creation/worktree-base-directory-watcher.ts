@@ -2,6 +2,9 @@ import type { BrowserWindow } from 'electron'
 import { join } from 'node:path'
 import { watchForPathAvailability } from '../../../filesystem/path-availability-watch'
 import type { Store } from '../../../persistence/loading-store/store'
+import { readAllWorktreeMetaForHost } from '../../../persistence/host-qualified-worktree-meta'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
+import { splitWorktreeId } from '../../../../shared/worktree/id'
 import {
   createWorktreeHeadIdentityRefreshState,
   disposeWorktreeHeadIdentityRefreshState,
@@ -142,15 +145,25 @@ async function replaceWatch(
         if (!watch || watch.disposed) {
           return
         }
-        stopGitMarker()
-        stopBareHead()
-        void import('../../filesystem/watchers/filesystem-watcher-local-subscription').then(
-          ({ rewatchLocalRootAfterRemount }) => rewatchLocalRootAfterRemount(target.path)
-        )
+        // Remove the stopped subscription before syncing: the volume can disappear again.
+        void removeWatch(target.key)
+        const paths = new Set([target.path])
         for (const repoId of watch.repos.keys()) {
+          for (const worktreeId of Object.keys(
+            readAllWorktreeMetaForHost(store, LOCAL_EXECUTION_HOST_ID, repoId)
+          )) {
+            const checkout = splitWorktreeId(worktreeId)
+            if (checkout) {
+              paths.add(checkout.worktreePath)
+            }
+          }
           notifyWatchedWorktreeCatalogChanged(watch.mainWindow, repoId)
           notifyGitStatusChangedForRemoteClients(repoId, null)
         }
+        void import('../../filesystem/watchers/filesystem-watcher-local-subscription').then(
+          ({ rewatchLocalRootAfterRemount }) =>
+            Promise.all([...paths].map(rewatchLocalRootAfterRemount))
+        )
         if (!watch.mainWindow.isDestroyed()) {
           scheduleWorktreeBaseDirectoryWatcherSync(store, watch.mainWindow)
         }

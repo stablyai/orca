@@ -32,5 +32,5 @@ export function listUnavailableLocalWorktrees(
         ),
         ...known
       ]
-  return buildDisconnectedDetectedWorktrees(store, repo, worktrees)
+  return buildDisconnectedDetectedWorktrees(store, repo, worktrees, { hostMeta: allMeta ?? {} })
 }
