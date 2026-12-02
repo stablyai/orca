@@ -47,7 +47,7 @@ function retargetCachedIdentity(
 export function applyResolvedRefOids(
   cache: WorktreeHeadIdentityCache,
   resolved: ReadonlyMap<string, string | null>,
-  headlessEntryKeys?: Set<string>
+  evictedEntryKeys?: Set<string>
 ): void {
   if (resolved.size === 0) {
     return
@@ -56,7 +56,7 @@ export function applyResolvedRefOids(
     const next = retargetCachedIdentity(identity, resolved)
     if (next === null) {
       cache.entries.delete(name)
-      headlessEntryKeys?.add(headIdentityEntryKey(name))
+      evictedEntryKeys?.add(headIdentityEntryKey(name))
     } else if (next !== identity) {
       cache.entries.set(name, next)
     }

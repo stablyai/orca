@@ -178,6 +178,7 @@ export async function refreshWorktreeHeadIdentities(
   let read: {
     complete: boolean
     headlessEntryKeys: ReadonlySet<string>
+    evictedEntryKeys: ReadonlySet<string>
     primaryHeadless: boolean
     changed: readonly WorktreeHeadIdentity[]
     identities: readonly WorktreeHeadIdentity[]
@@ -190,11 +191,8 @@ export async function refreshWorktreeHeadIdentities(
   }
   state.inFlight = true
   try {
-    const { identities, complete, headlessEntryKeys } = await readGitCommonHeadIdentities(
-      host.path,
-      state.cache,
-      effectiveScope
-    )
+    const { identities, complete, headlessEntryKeys, evictedEntryKeys } =
+      await readGitCommonHeadIdentities(host.path, state.cache, effectiveScope)
     if (host.disposed || host.mainWindow.isDestroyed()) {
       return
     }
@@ -239,7 +237,7 @@ export async function refreshWorktreeHeadIdentities(
     read =
       baseline === null
         ? null
-        : { complete, headlessEntryKeys, primaryHeadless, changed, identities }
+        : { complete, headlessEntryKeys, evictedEntryKeys, primaryHeadless, changed, identities }
   } catch (error) {
     console.warn(`[worktree-base-watcher] head identity read failed for ${host.path}:`, error)
     // Failed reads invalidate partial memo state; force a full refresh next time.
@@ -253,7 +251,7 @@ export async function refreshWorktreeHeadIdentities(
         if (
           !read?.complete ||
           (fallback.primary && read.primaryHeadless) ||
-          (fallback.anyEntry && read.headlessEntryKeys.size > 0) ||
+          (fallback.anyEntry && read.evictedEntryKeys.size > 0) ||
           [...fallback.entryKeys].some((key) => read?.headlessEntryKeys.has(key))
         ) {
           fallback.run()

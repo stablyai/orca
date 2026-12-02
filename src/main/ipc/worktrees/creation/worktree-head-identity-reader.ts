@@ -42,6 +42,8 @@ export type GitCommonHeadIdentityRead = {
   complete: boolean
   /** Entry keys read this pass without a head (unborn or invalid), so no identity can publish them. */
   headlessEntryKeys: ReadonlySet<string>
+  /** Entry keys whose cached identity this pass dropped; never-cached headless entries are excluded. */
+  evictedEntryKeys: ReadonlySet<string>
 }
 
 /** ref → oid resolved during one pass; null means the ref no longer resolves. */
@@ -248,7 +250,8 @@ export async function readGitCommonHeadIdentities(
     return {
       identities: cache.primary ? [cache.primary] : [],
       complete: false,
-      headlessEntryKeys: new Set()
+      headlessEntryKeys: new Set(),
+      evictedEntryKeys: new Set()
     }
   }
 
@@ -275,6 +278,7 @@ export async function readGitCommonHeadIdentities(
     )
   )
   const headlessEntryKeys = new Set<string>()
+  const evictedEntryKeys = new Set<string>()
   staleNames.forEach((name, index) => {
     const identity = reads[index]
     if (identity === UNREADABLE) {
@@ -285,7 +289,9 @@ export async function readGitCommonHeadIdentities(
     if (identity) {
       cache.entries.set(name, identity)
     } else {
-      cache.entries.delete(name)
+      if (cache.entries.delete(name)) {
+        evictedEntryKeys.add(headIdentityEntryKey(name))
+      }
       headlessEntryKeys.add(headIdentityEntryKey(name))
     }
   })
@@ -304,7 +310,10 @@ export async function readGitCommonHeadIdentities(
       cache.unverified.add(name)
     }
   }
-  applyResolvedRefOids(cache, resolved, headlessEntryKeys)
+  applyResolvedRefOids(cache, resolved, evictedEntryKeys)
+  for (const key of evictedEntryKeys) {
+    headlessEntryKeys.add(key)
+  }
 
   // Forget failed listings so the next scoped refresh still re-enumerates missed additions/removals.
   cache.entryNames = listingStale ? null : entryNames
@@ -318,6 +327,7 @@ export async function readGitCommonHeadIdentities(
   return {
     identities,
     complete: !listingStale && cache.unverified.size === 0 && !cache.primaryUnverified,
-    headlessEntryKeys
+    headlessEntryKeys,
+    evictedEntryKeys
   }
 }
