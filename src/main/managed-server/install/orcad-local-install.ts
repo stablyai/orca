@@ -93,7 +93,7 @@ export async function referenceLocalNodeRuntime(options: {
       await execCommand(
         ownerConn,
         [
-          `if [ "$(${probe})" = OK ]; then [ "$(cat ${reference})" = ${digest} ] || exit 1; else rm -f -- ${complete} || exit 1; fi;`,
+          `if [ "$( ${probe} )" = OK ]; then [ "$(cat ${reference})" = ${digest} ] || exit 1; else rm -f -- ${complete} || exit 1; fi;`,
           `umask 077; printf '%s\\n' ${digest} > ${temporary} && mv -fT -- ${temporary} ${reference}`
         ].join(' '),
         { signal }
