@@ -1,4 +1,5 @@
 import { vi } from 'vitest'
+import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import { createRootDispatch } from '../../../../orchestration/db/root-dispatch-test-fixture'
 import {
   createRuntime,
@@ -24,7 +25,7 @@ export async function setup(
   foregroundGate?: Promise<void>
 ) {
   const { db } = harness.setup()
-  const { runtime } = await createRuntime(db, { launchAgent: 'claude' })
+  const runtime: OrcaRuntimeService = (await createRuntime(db, { launchAgent: 'claude' })).runtime
   const write = vi.fn((_ptyId: string, _data: string) => true)
   const foreground = mode === 'foreign program' ? 'fzf' : 'claude'
   const inspectProcess = vi.fn(async () => {
