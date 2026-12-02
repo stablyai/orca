@@ -43,8 +43,8 @@ describe('the editor document, from markdown and back', () => {
     const markdown = [
       '- Parent',
       '  1. Ordered child',
-      '    - [x] Done task',
-      '    - [ ] Open task',
+      '     - [x] Done task',
+      '     - [ ] Open task',
       '- Sibling'
     ].join('\n')
 
@@ -56,6 +56,25 @@ describe('the editor document, from markdown and back', () => {
     expect(html).toContain('<ul data-type="taskList">')
     expect(html).toContain('<li><p>Sibling</p></li></ul>')
     expect(currentMarkdown(scope)).toBe(markdown)
+  })
+
+  it('keeps a list saved two spaces under a numbered item nested and moves it to the content column', () => {
+    const { scope } = surface(['10. Ten', '  - Detail', '11. Eleven'].join('\n'))
+
+    expect(currentMarkdown(scope)).toBe(['10. Ten', '    - Detail', '11. Eleven'].join('\n'))
+  })
+
+  it('round-trips a code block inside a child of a numbered item', () => {
+    const markdown = ['1. A', '   - B', '     ```', '     x', '     ```', '2. C'].join('\n')
+
+    expect(currentMarkdown(surface(markdown).scope)).toBe(markdown)
+  })
+
+  it('keeps a quoted list saved two spaces under a numbered item as a list', () => {
+    const { scope, editor } = surface(['> 1. A', '>   - B', '> 2. C'].join('\n'))
+
+    expect(editor.querySelector('blockquote > ol > li > ul')?.textContent).toBe('B')
+    expect(currentMarkdown(scope)).toBe(['> 1. A', '>    - B', '> 2. C'].join('\n'))
   })
 
   it('serializes a numbered list the engine nested inside a paragraph', () => {
@@ -167,7 +186,7 @@ describe('the editor document, from markdown and back', () => {
     const editor = document.getElementById('editor')!
     editor.innerHTML = '<ol start="8"><li><p>Pasted step</p></li><li><p>Inserted step</p></li></ol>'
 
-    expect(listMarkdown(editor.firstElementChild!, 0)).toBe(
+    expect(listMarkdown(editor.firstElementChild!)).toBe(
       ['8. Pasted step', '9. Inserted step'].join('\n')
     )
   })
