@@ -360,8 +360,11 @@ function heldImageFixture(number: number, uid: string, send: boolean) {
     interact: async (frame) => {
       // A draft there when the item opened names no line: Type your answer names the first.
       const type = await waitForButton(
-        () => frame.querySelector<HTMLButtonElement>('button[aria-label="Type your answer"]'),
-        'Type your answer'
+        () =>
+          [...frame.querySelectorAll('button')].find((button) =>
+            button.textContent?.trim().endsWith('Type your answer…')
+          ),
+        'Type your answer…'
       )
       type.click()
       await pause(100)

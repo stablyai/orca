@@ -248,7 +248,7 @@ export function BotItemBody({
     [fileContext?.fileLinkContext, runtimeContext]
   )
   // `waitingLine`: the question the comment box names, until a reply is on its way.
-  const { steps, sent, quick, fromBox, answerNone, answerWaiting, waitingLine, replyMark } =
+  const { steps, sent, quick, fromBox, answerNone, answerWaiting, waitingLine, replyMark, checks } =
     useBotItemQuestionSteps(bot, item, view.events, sendLatest, pending.shown, view.eventsRead)
   const quickReplies = useMemo(
     () =>
@@ -257,23 +257,23 @@ export function BotItemBody({
         : {
             send: quick,
             edit: (text: string) => {
-              answerWaiting()
+              answerWaiting(true)
               comment.current?.fill(text)
             },
             restore: (answer: BotItemHeldAnswer, plain?: boolean) => {
               // A comment of its own answers no line, whatever the box names next.
-              const bind = plain ? answerNone : answerWaiting
-              bind()
+              ;(plain ? answerNone : answerWaiting)()
               return comment.current?.restore(answer, plain) ?? false
             },
-            type: (words?: string) => {
-              answerWaiting()
-              comment.current?.answer(words)
-            },
+            // A comment of its own, or an older question's words, keep what they answer.
+            type: (words?: string) =>
+              answerWaiting() ? comment.current?.answer(words) : comment.current?.focusEnd(),
+            focus: () => comment.current?.focusEnd(),
+            checks,
             steps,
             sent
           },
-    [deleted, comment, quick, answerNone, answerWaiting, steps, sent]
+    [deleted, comment, quick, answerNone, answerWaiting, checks, steps, sent]
   )
   const questionId = item.waitingAsk ?? item.question?.eventId
   useScrollToInitialBotItemQuestion(

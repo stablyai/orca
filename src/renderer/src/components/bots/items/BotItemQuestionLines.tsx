@@ -1,7 +1,7 @@
 // A Needs you comment's question footer: under the body, each question line (`--ask`) with its quick
 // replies. While the item waits on it, the open line reads bold over its reply rows (BotItemQuickReplyRows).
 // One question: a quick reply posts its words as the owner's comment, and Alt- or Shift-click puts them
-// in the comment box to add to first; Other… sends typed words. Several: every line at once
+// in the comment box to add to first; Type your answer… answers in the box. Several: every line at once
 // (BotItemQuestionStep), picks held until Send. Answered, a line reads "Question → answer", muted,
 // and the answer's own card is not drawn again.
 import { useTranslate } from '@/i18n/use-translate'
@@ -32,6 +32,7 @@ import { useBotItemHeldAnswers } from './bot-item-held-answers'
 import type { BotItemQuickReplyActions } from './use-bot-item-question-steps'
 
 const NO_ANSWERS: readonly (BotItemEvent | null)[] = []
+const NO_CHECKS: ReadonlySet<string> = new Set()
 const NO_HELD_SCOPE = 'bot-item-answers:none'
 
 export function BotItemQuestionLines({
@@ -165,6 +166,16 @@ export function BotItemQuestionLines({
                   question={decision.question}
                   quickReplies={decision.replies}
                   multi={decision.multi === true}
+                  // Checked rows stay here, beside the box, whose Enter answers with them first.
+                  checked={actions.checks?.of(`${askId}:${index}`)}
+                  onCheckedChange={
+                    actions.checks
+                      ? (update) =>
+                          actions.checks?.set(`${askId}:${index}`, (previous) =>
+                            update(previous ?? NO_CHECKS)
+                          )
+                      : undefined
+                  }
                   onPick={(reply, edit) => {
                     const text = botItemQuickReplyText(shape, decision, reply)
                     if (edit) {
@@ -173,8 +184,11 @@ export function BotItemQuestionLines({
                       actions.send(text)
                     }
                   }}
-                  onOther={actions.send}
-                  onAnswerInBox={(words) => actions.type(words)}
+                  onSendChecked={(words) => {
+                    actions.checks?.set(`${askId}:${index}`, undefined)
+                    actions.send(words)
+                  }}
+                  onAnswerInBox={() => actions.type()}
                 />
               ) : null}
             </div>

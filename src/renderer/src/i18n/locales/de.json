@@ -28808,12 +28808,12 @@
         "showLess": "Weniger anzeigen",
         "submit": "Kommentieren",
         "thisServer": "Dieser Server",
-        "replyOrPick": "Antworten oder eine Option wählen",
         "replyingTo": "Antwort auf:",
         "hideReplyingTo": "Ausblenden",
         "replyingToShow": "Antwort auf: {{question}}. Frage anzeigen",
         "showQuestion": "Frage anzeigen",
-        "replyTo": "Antwort an {{name}}…"
+        "replyTo": "Antwort an {{name}}…",
+        "typeAnswer": "Antwort eingeben"
       },
       "empty": {
         "allClear": "Du musst gerade nichts tun",
@@ -28921,7 +28921,8 @@
         "heldImagesLimit": "Deine Antworten gehen als ein Kommentar, der höchstens {{max}} Bilder aufnimmt. Sende zuerst die bisher gehaltenen Antworten oder entferne einige.",
         "heldSkillsLimit": "Deine Antworten gehen als ein Kommentar, der höchstens {{max}} Skills aufnimmt. Sende zuerst die bisher gehaltenen Antworten oder entferne einige.",
         "heldTextLimit": "Deine Antworten gehen als ein Kommentar, der höchstens {{max}} Zeichen aufnimmt. Kürze eine Antwort und versuche es erneut.",
-        "suggested": "Vorgeschlagen"
+        "suggested": "Vorgeschlagen",
+        "typeAnswer": "Antwort eingeben…"
       },
       "readMoreClosedFailed": "Weitere geschlossene Einträge konnten nicht gelesen werden",
       "wait": {

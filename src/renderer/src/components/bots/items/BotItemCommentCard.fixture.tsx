@@ -16,7 +16,8 @@ const actions: BotItemQuickReplyActions = {
   send: () => {},
   edit: () => {},
   restore: () => true,
-  type: () => {}
+  type: () => {},
+  focus: () => {}
 }
 
 const MERGE: BotItemAsk = {
@@ -173,18 +174,6 @@ export const longRowsNarrow = defineFixture({
       <Card event={ask('q5', LONG_ROWS)} waiting />
     </Feed>
   )
-})
-
-// Other… with words typed: its Enter badge shows.
-export const otherTyped = defineFixture({
-  width: 340,
-  interact: async (frame) => {
-    const field = frame.querySelector<HTMLInputElement>('input')
-    field?.focus()
-    document.execCommand('insertText', false, 'Merge after the docs PR lands')
-    await new Promise((resolve) => setTimeout(resolve, 200))
-  },
-  render: () => <Pending />
 })
 
 // Asked in prose, no quick replies: tagged, nothing to rule off.

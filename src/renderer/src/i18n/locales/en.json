@@ -31145,12 +31145,12 @@
         "showLess": "Show less",
         "submit": "Comment",
         "thisServer": "This server",
-        "replyOrPick": "Reply or pick an option",
         "replyingTo": "Replying to:",
         "hideReplyingTo": "Hide",
         "replyingToShow": "Replying to: {{question}}. Show question",
         "showQuestion": "Show question",
-        "replyTo": "Reply to {{name}}…"
+        "replyTo": "Reply to {{name}}…",
+        "typeAnswer": "Type your answer"
       },
       "empty": {
         "allClear": "Nothing needs you",
@@ -31272,11 +31272,6 @@
         "notSentYet": "not sent yet",
         "recommended": "Recommended",
         "suggested": "Suggested",
-        "other": "Other…",
-        "yourAnswer": "Your answer…",
-        "otherLabel": "Other answer",
-        "otherToBox": "Shift+Enter answers in the comment box, to attach files",
-        "sendOther": "Send answer",
         "answered": "Answered",
         "answeredCount": "{{count}} of {{total}} answered",
         "change": "Change",
@@ -31288,7 +31283,8 @@
         "changeAnswer": "{{question}}: {{answer}}. Change answer",
         "heldImagesLimit": "Your answers go as one comment, which takes up to {{max}} images. Send the answers held so far first, or remove some.",
         "heldSkillsLimit": "Your answers go as one comment, which takes up to {{max}} skills. Send the answers held so far first, or remove some.",
-        "heldTextLimit": "Your answers go as one comment, which takes up to {{max}} characters. Shorten an answer and try again."
+        "heldTextLimit": "Your answers go as one comment, which takes up to {{max}} characters. Shorten an answer and try again.",
+        "typeAnswer": "Type your answer…"
       },
       "readMoreClosedFailed": "Reading more Closed items failed",
       "wait": {

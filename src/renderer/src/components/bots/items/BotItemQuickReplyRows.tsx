@@ -1,8 +1,8 @@
 // An open question's answers: one row per quick reply, the recommended one first, starred, on the
-// card's surface, then an Other… field. Keys 1–n pick a row and n+1 goes to the field while
-// the item's pane has focus outside any text field; Enter in an empty field picks the recommended reply.
-// A pick-several question (`multi`) renders checkboxes and toggles rows on click or key 1–n until
-// Send/Next (or Enter in Other…) submits every checked option and any typed text as one reply.
+// card's surface, then Type your answer…, which answers in the comment box (it takes files too), so
+// the ask has one text field. Keys 1–n pick a row and n+1 goes to the box while the item's pane has
+// focus outside any text field. A pick-several question (`multi`) renders checkboxes: rows toggle on
+// click or key 1–n until Send or Next submits them, or the box's Enter sends them before its words.
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { Check, Star } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -50,11 +50,10 @@ export function BotItemQuickReplyRows({
   multiAction = 'send',
   checked: heldChecks,
   onCheckedChange,
-  onOther,
+  onSendChecked,
+  canSubmit,
   onAnswerInBox,
   current,
-  other: draft,
-  onOtherChange,
   rowsRef
 }: {
   question: string
@@ -68,47 +67,32 @@ export function BotItemQuickReplyRows({
   /** Controlled checked labels, when the parent owns them (e.g. footer Send in multi-question asks). */
   checked?: ReadonlySet<string>
   onCheckedChange?: (update: (previous: ReadonlySet<string>) => ReadonlySet<string>) => void
-  onOther: (words: string) => void
-  /** Answer in the comment box instead, which can attach files: it names this question again. The
-   *  only way for a question with no replies; Shift- or Alt-Enter in Other… otherwise. */
-  onAnswerInBox: (words: string) => void
+  /** Multi: Send or Next submits the checked rows' words as one reply. */
+  onSendChecked?: (words: string) => void
+  /** Multi: Send or Next can go; by default, once a row is checked. */
+  canSubmit?: boolean
+  /** Answer in your own words in the comment box, which names this question again. A pick-several
+   *  question's checked rows stay here, and the box's Enter sends them before its words. */
+  onAnswerInBox: () => void
   /** The reply picked before, on a line reopened to change it. */
   current?: string
-  /** The Other… field's words, when the caller keeps them across its own changes. */
-  other?: string
-  onOtherChange?: (words: string) => void
   rowsRef?: React.RefObject<HTMLDivElement | null>
 }): React.JSX.Element {
   const t = useTranslate()
-  const [ownOther, setOwnOther] = useState('')
   const [ownChecked, setOwnChecked] = useState<ReadonlySet<string>>(EMPTY_CHECKS)
   const checked = heldChecks ?? ownChecked
   const setChecked = onCheckedChange ?? setOwnChecked
-  const other = draft ?? ownOther
-  const setOther = onOtherChange ?? setOwnOther
   const ownRows = useRef<HTMLDivElement | null>(null)
   const rows = rowsRef ?? ownRows
-  const field = useRef<HTMLInputElement | null>(null)
   const replies = orderedReplies(quickReplies)
-  const recommended = replies.find((reply) => reply.recommended) ?? null
   const suggested = t('bots.items.ask.suggested', 'Suggested')
-  const otherKey = replies.length + 1
-  const canSubmitMulti = checked.size > 0 || other.trim().length > 0
-
-  const multiAnswer = (extra?: string): string => {
-    const selected = extra && !checked.has(extra) ? new Set([...checked, extra]) : checked
-    return botItemPicksText(quickReplies, selected, other)
-  }
-
+  const answerKey = replies.length + 1
+  const checkedWords = (): string => botItemPicksText(quickReplies, checked)
   const clearUncontrolled = (): void => {
-    if (!onOtherChange) {
-      setOwnOther('')
-    }
-    if (multi && !onCheckedChange) {
+    if (!onCheckedChange) {
       setOwnChecked(EMPTY_CHECKS)
     }
   }
-
   const pick = (reply: BotItemQuickReply): void => {
     if (!multi) {
       onPick(reply, false)
@@ -124,35 +108,21 @@ export function BotItemQuickReplyRows({
       return next
     })
   }
-
-  const submitMulti = (): void => {
-    const answer = multiAnswer()
-    if (!answer) {
+  const submittable = canSubmit ?? checked.size > 0
+  /** `extra`: a row Alt- or Shift-clicked, checked first on a pick-several question. */
+  const answerInBox = (extra?: string): void => {
+    if (multi && extra && !checked.has(extra)) {
+      setChecked((previous) => new Set([...previous, extra]))
+    }
+    onAnswerInBox()
+  }
+  const sendChecked = (): void => {
+    if (!submittable) {
       return
     }
+    const words = checkedWords()
     clearUncontrolled()
-    onOther(answer)
-  }
-
-  const sendToBox = (extra?: string): void => {
-    const answer = multi ? multiAnswer(extra) : other.trim()
-    clearUncontrolled()
-    onAnswerInBox(answer)
-  }
-
-  const sendOther = (): void => {
-    if (multi) {
-      submitMulti()
-      return
-    }
-    const words = other.trim()
-    if (words) {
-      // A controlled field is cleared by its owner once the answer is taken.
-      clearUncontrolled()
-      onOther(words)
-    } else if (recommended) {
-      pick(recommended)
-    }
+    onSendChecked?.(words)
   }
 
   const onPaneKey = useEffectEvent((event: KeyboardEvent): void => {
@@ -178,13 +148,9 @@ export function BotItemQuickReplyRows({
       event.preventDefault()
       pick(replies[index]!)
     } else if (index === replies.length) {
-      // Prevented, or the digit lands in the field it just focused.
+      // Prevented, or the digit lands in the box it just focused.
       event.preventDefault()
-      if (replies.length === 0) {
-        onAnswerInBox('')
-      } else {
-        field.current?.focus()
-      }
+      answerInBox()
     }
   })
   useEffect(() => {
@@ -202,7 +168,7 @@ export function BotItemQuickReplyRows({
   return (
     <div
       ref={rows}
-      {...{ [BOT_ITEM_CHOICES_ATTRIBUTE]: otherKey }}
+      {...{ [BOT_ITEM_CHOICES_ATTRIBUTE]: answerKey }}
       role="group"
       aria-label={question}
       className="mt-1.5 flex flex-col"
@@ -228,7 +194,7 @@ export function BotItemQuickReplyRows({
             onClick={(event) => {
               if (event.altKey || event.shiftKey) {
                 if (multi) {
-                  sendToBox(reply.label)
+                  answerInBox(reply.label)
                 } else {
                   onPick(reply, true)
                 }
@@ -267,87 +233,35 @@ export function BotItemQuickReplyRows({
           </button>
         )
       })}
-      {replies.length === 0 ? (
-        // No replies: the comment box is the answer field, as it takes files too.
-        <button
-          type="button"
-          className={cn(
-            ROW,
-            'text-muted-foreground outline-none hover:bg-foreground/5 focus-visible:ring-2 focus-visible:ring-ring/50'
-          )}
-          onClick={() => onAnswerInBox('')}
-        >
-          <Key label={String(otherKey)} />
-          <span className="min-w-0 flex-1 truncate">
-            {t('bots.items.ask.yourAnswer', 'Your answer…')}
-          </span>
-        </button>
-      ) : (
-        <>
-          {/* Clicking anywhere on the row types into it, as on a field. */}
-          <div
-            className={cn(ROW, 'cursor-text focus-within:bg-foreground/5 hover:bg-foreground/5')}
-            onPointerDown={(event) => {
-              if (event.target !== field.current) {
-                event.preventDefault()
-                field.current?.focus()
-              }
-            }}
+      <button
+        type="button"
+        className={cn(
+          ROW,
+          'text-muted-foreground outline-none hover:bg-foreground/5 focus-visible:ring-2 focus-visible:ring-ring/50'
+        )}
+        onClick={() => answerInBox()}
+      >
+        <Key label={String(answerKey)} />
+        <span className="min-w-0 flex-1 truncate">
+          {t('bots.items.ask.typeAnswer', 'Type your answer…')}
+        </span>
+      </button>
+      {multi && multiAction !== 'none' && replies.length > 0 ? (
+        <div className="mt-2 flex justify-end">
+          <Button
+            type="button"
+            size="sm"
+            variant={multiAction === 'next' ? 'outline' : 'default'}
+            className="shrink-0"
+            disabled={!submittable}
+            onClick={sendChecked}
           >
-            <Key label={String(otherKey)} />
-            <input
-              ref={field}
-              value={other}
-              aria-label={t('bots.items.ask.otherLabel', 'Other answer')}
-              title={t(
-                'bots.items.ask.otherToBox',
-                'Shift+Enter answers in the comment box, to attach files'
-              )}
-              placeholder={t('bots.items.ask.other', 'Other…')}
-              className="h-[34px] min-w-0 flex-1 bg-transparent text-foreground outline-none placeholder:text-muted-foreground"
-              onChange={(event) => setOther(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key !== 'Enter' || isImeOwnedKeyboardEvent(event)) {
-                  return
-                }
-                event.preventDefault()
-                if (event.shiftKey || event.altKey) {
-                  // The words go after the box's own draft, which stays.
-                  sendToBox()
-                } else {
-                  sendOther()
-                }
-              }}
-            />
-            {!multi && other.trim() ? (
-              <button
-                type="button"
-                aria-label={t('bots.items.ask.sendOther', 'Send answer')}
-                className="shrink-0 rounded outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
-                onClick={sendOther}
-              >
-                <Key label="↵" />
-              </button>
-            ) : null}
-          </div>
-          {multi && multiAction !== 'none' ? (
-            <div className="mt-2 flex justify-end">
-              <Button
-                type="button"
-                size="sm"
-                variant={multiAction === 'next' ? 'outline' : 'default'}
-                className="shrink-0"
-                disabled={!canSubmitMulti}
-                onClick={submitMulti}
-              >
-                {multiAction === 'next'
-                  ? t('components.native-chat.question.next', 'Next')
-                  : t('bots.items.ask.send', 'Send')}
-              </Button>
-            </div>
-          ) : null}
-        </>
-      )}
+            {multiAction === 'next'
+              ? t('components.native-chat.question.next', 'Next')
+              : t('bots.items.ask.send', 'Send')}
+          </Button>
+        </div>
+      ) : null}
     </div>
   )
 }

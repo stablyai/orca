@@ -28726,7 +28726,8 @@
         "changeAnswer": "{{question}}: {{answer}}. Yanıtı değiştir",
         "heldImagesLimit": "Yanıtların tek bir yorum olarak gider ve bir yorum en fazla {{max}} görsel alır. Önce şimdiye kadar bekleyen yanıtları gönder ya da birkaçını kaldır.",
         "heldSkillsLimit": "Yanıtların tek bir yorum olarak gider ve bir yorum en fazla {{max}} beceri alır. Önce şimdiye kadar bekleyen yanıtları gönder ya da birkaçını kaldır.",
-        "heldTextLimit": "Yanıtların tek bir yorum olarak gider ve bir yorum en fazla {{max}} karakter alır. Bir yanıtı kısaltıp yeniden dene."
+        "heldTextLimit": "Yanıtların tek bir yorum olarak gider ve bir yorum en fazla {{max}} karakter alır. Bir yanıtı kısaltıp yeniden dene.",
+        "typeAnswer": "Yanıtınızı yazın…"
       },
       "chat": {
         "moreItems": "+{{count}} tane daha",
@@ -28780,12 +28781,12 @@
         "hostTooOld": "Yorumlara dosya eklemek için {{host}} güncellenmeli.",
         "showLess": "Daha az göster",
         "thisServer": "Bu sunucu",
-        "replyOrPick": "Yanıtlayın veya seçenek seçin",
         "replyingTo": "Şunu yanıtlıyor:",
         "hideReplyingTo": "Gizle",
         "replyingToShow": "Yanıtlanan soru: {{question}}. Soruyu göster",
         "showQuestion": "Soruyu göster",
-        "replyTo": "{{name}} kişisine yanıt ver…"
+        "replyTo": "{{name}} kişisine yanıt ver…",
+        "typeAnswer": "Yanıtınızı yazın"
       },
       "group": {
         "new": "{{count}} yeni",
