@@ -1,42 +1,12 @@
-import { open, stat } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
+import {
+  openLocalRegularFile,
+  readLocalFileBounded
+} from '../filesystem/local-file-io/local-regular-file-read'
 import { StructuredAgentArgumentsError } from '../native-chat/agent-launch/structured-agent-arguments-error'
 import { antigravityUserHome } from './antigravity-chat-user-skills'
 
 export const ANTIGRAVITY_SETTINGS_MAX_BYTES = 1024 * 1024
-const READ_CHUNK_BYTES = 64 * 1024
-
-// TUI-only or Orca-owned value flags whose operand should be skipped if present.
-const STRIPPED_VALUE_FLAGS = new Set([
-  'app-data-dir',
-  'app_data_dir',
-  'cli-dir-name',
-  'cli_dir_name',
-  'cli_log_file',
-  'cloud_code_endpoint',
-  'conversation',
-  'effort',
-  'gemini-dir',
-  'gemini_dir',
-  'i',
-  'ide-mcp-port',
-  'ide_mcp_port',
-  'input-format',
-  'json-schema',
-  'mode',
-  'model',
-  'output-format',
-  'override_user_agent_name',
-  'p',
-  'print',
-  'print-timeout',
-  'project',
-  'prompt',
-  'prompt-interactive',
-  'r',
-  'resume',
-  'settings'
-])
 
 const ALLOWED_VALUE_FLAGS = new Map<string, { option: string; expandHome?: true }>([
   ['add-dir', { option: '--add-dir', expandHome: true }],
@@ -70,41 +40,21 @@ function expandHomePath(
 }
 
 async function readBoundedFile(filePath: string): Promise<string | null> {
-  // Pre-stat follows symlinks and rejects FIFOs/directories/oversized files before open().
-  const pre = await stat(filePath).catch(() => null)
-  if (!pre?.isFile() || pre.size > ANTIGRAVITY_SETTINGS_MAX_BYTES) {
-    return null
-  }
-  const handle = await open(filePath, 'r').catch(() => null)
-  if (!handle) {
+  const opened = await openLocalRegularFile(filePath).catch(() => null)
+  if (!opened) {
     return null
   }
   try {
-    const stats = await handle.stat()
-    if (!stats.isFile() || stats.size > ANTIGRAVITY_SETTINGS_MAX_BYTES) {
+    const { handle, stats } = opened
+    if (stats.size > ANTIGRAVITY_SETTINGS_MAX_BYTES) {
       return null
     }
-    const chunks: Buffer[] = []
-    let totalBytes = 0
-    while (totalBytes <= ANTIGRAVITY_SETTINGS_MAX_BYTES) {
-      const buffer = Buffer.allocUnsafe(
-        Math.min(READ_CHUNK_BYTES, ANTIGRAVITY_SETTINGS_MAX_BYTES + 1 - totalBytes)
-      )
-      const { bytesRead } = await handle.read(buffer, 0, buffer.length, null)
-      if (bytesRead === 0) {
-        break
-      }
-      totalBytes += bytesRead
-      if (totalBytes > ANTIGRAVITY_SETTINGS_MAX_BYTES) {
-        return null
-      }
-      chunks.push(bytesRead === buffer.length ? buffer : buffer.subarray(0, bytesRead))
-    }
-    return Buffer.concat(chunks, totalBytes).toString('utf8')
+    const buffer = await readLocalFileBounded(handle, ANTIGRAVITY_SETTINGS_MAX_BYTES, stats.size)
+    return buffer.toString('utf8')
   } catch {
     return null
   } finally {
-    await handle.close().catch(() => undefined)
+    await opened.handle.close().catch(() => undefined)
   }
 }
 
@@ -198,12 +148,7 @@ export function resolveAntigravityUserLaunchArgs(
       forwarded.push(allowedValue.option, value)
       continue
     }
-    if (STRIPPED_VALUE_FLAGS.has(flag) && separator === -1) {
-      const next = tokens[index + 1]
-      if (next && !next.startsWith('-')) {
-        index += 1
-      }
-    }
+    // Anything else (TUI-only, Orca-owned, unknown, or a bare operand) is dropped: `agy acp` exits on undefined flags.
   }
   return forwarded
 }
