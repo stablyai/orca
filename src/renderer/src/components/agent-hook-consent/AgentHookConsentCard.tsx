@@ -255,7 +255,7 @@ export function AgentHookConsentOfferCard({
               </DialogDescription>
             </DialogHeader>
             <div
-              className="overflow-hidden rounded-lg bg-(--notice-secondary)"
+              className="overflow-hidden rounded-lg bg-(--notice-secondary) dark:border dark:border-border/60 dark:bg-muted/50"
               // Once the pass ends, the samples hold still like an offscreen subtree; hover brings them back.
               data-animation-offscreen={!paused && slide >= slides.length - 1 ? '' : undefined}
             >
