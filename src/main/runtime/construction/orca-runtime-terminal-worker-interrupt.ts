@@ -1,19 +1,21 @@
-import { recognizeAgentProcess } from '../../../shared/agent-status/process/agent-process-recognition'
-import { withTimeout } from '../../../shared/concurrency/promise-timeout-fallback'
 import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../../shared/sidebar-list/feed/sidebar-inputs-switch'
-import { isTerminalForegroundObservation } from '../../../shared/terminal/pty/lifecycle/terminal-foreground-observation'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../shared/workspace-layout/layout-owner-switch'
-import { parsePaneKey } from '../../../shared/workspace-layout/stable-pane-id'
+import { makePaneKey, parsePaneKey } from '../../../shared/workspace-layout/stable-pane-id'
 import type { DispatchContextRow } from '../orchestration/db/orchestration-records'
 import { isEquivalentPaneKey } from '../orchestration/db/pane-key-match'
 import { OrchestrationError } from '../orchestration/orchestration-error'
 import { matchesProcessIncarnation } from '../orchestration/terminal-authority/release/worker-terminal-process-liveness'
 import { OrcaRuntimeWithSidebarTemporal } from '../sidebar-inputs/orca-runtime-sidebar-temporal'
+import { TerminalInterruptForeground } from '../terminal/input/terminal-interrupt-foreground'
+import {
+  assertInterruptRequest,
+  TerminalInterruptSenders,
+  type InterruptRequest
+} from '../terminal/input/terminal-interrupt-senders'
 import type { RuntimePtyWorktreeRecord } from '../terminal/records/runtime-terminal-state-records'
+import { TerminalInterruptConfirmations } from '../terminal/wait/terminal-interrupt-confirmation'
+import type { TuiIdleEvidenceSource } from '../terminal/wait/tui-idle-evidence-source'
 import { OrcaRuntimeWithAgentTransitions } from './orca-runtime-agent-transitions'
-
-const FOREGROUND_CHECK_TIMEOUT_MS = 2_000
-const INTERRUPT_CONFIRMATION_TIMEOUT_MS = 10_000
 
 const OrcaRuntimeSidebarBase: typeof OrcaRuntimeWithAgentTransitions = ORCA_SIDEBAR_INPUTS_IS_MAIN
   ? OrcaRuntimeWithSidebarTemporal
@@ -27,36 +29,11 @@ function interruptRefused(reason: string): OrchestrationError {
   )
 }
 
-type InterruptRequest = {
-  signal?: AbortSignal
-  revalidateSender?: () => string
-}
-
 type TerminalInterrupt = {
   dispatchId: string
   incarnationId: string
   workingSequence: number | undefined
-  senders: Set<InterruptRequest>
-  result: Promise<boolean>
-}
-
-function assertInterruptSender(request: InterruptRequest): void {
-  if (request.signal?.aborted) {
-    throw new OrchestrationError('request_aborted', 'The interrupt send was cancelled.')
-  }
-  request.revalidateSender?.()
-}
-
-function hasInterruptSender(senders: Set<InterruptRequest>): boolean {
-  for (const request of senders) {
-    try {
-      assertInterruptSender(request)
-      return true
-    } catch {
-      // Another pending sender can still authorize the same interrupt.
-    }
-  }
-  return false
+  senders: TerminalInterruptSenders
 }
 
 export abstract class OrcaRuntimeWithTerminalWorkerInterrupt extends OrcaRuntimeSidebarBase {
@@ -64,6 +41,18 @@ export abstract class OrcaRuntimeWithTerminalWorkerInterrupt extends OrcaRuntime
     RuntimePtyWorktreeRecord,
     TerminalInterrupt
   >()
+  private readonly interruptForeground = new TerminalInterruptForeground()
+  private readonly interruptConfirmations = new TerminalInterruptConfirmations()
+
+  protected override resolvePtyTuiIdleWaiters(pty: RuntimePtyWorktreeRecord, ptyId: string): void {
+    super.resolvePtyTuiIdleWaiters(pty, ptyId)
+    this.interruptConfirmations.onIdle(pty)
+  }
+
+  protected override resolvePtyExitWaiters(pty: RuntimePtyWorktreeRecord, ptyId: string): void {
+    super.resolvePtyExitWaiters(pty, ptyId)
+    this.interruptConfirmations.onIdle(pty)
+  }
 
   /** Wait before admitting mail: normal mail delivery may steer the current turn. */
   async interruptTerminalWorkerTurn(
@@ -86,7 +75,8 @@ export abstract class OrcaRuntimeWithTerminalWorkerInterrupt extends OrcaRuntime
       !ptyId ||
       !pty ||
       !incarnationId ||
-      !matchesProcessIncarnation(ptyId, incarnationId, processIncarnation)
+      !matchesProcessIncarnation(ptyId, incarnationId, processIncarnation) ||
+      !this.workerTerminalHasLeaf(pty, paneKey)
     ) {
       throw interruptRefused('Orca could not verify the worker terminal.')
     }
@@ -94,50 +84,66 @@ export abstract class OrcaRuntimeWithTerminalWorkerInterrupt extends OrcaRuntime
       this.ptysById.get(ptyId) === pty &&
       pty.connected &&
       pty.incarnationId === incarnationId &&
-      this.workerTerminalHoldsPane(pty, paneKey) &&
       db.getActiveDispatchForIdentity(handle, paneKey)?.id === dispatch.id &&
       db.isDispatchProcessCurrent({ dispatchId: dispatch.id, paneKey, processIncarnation })
     if (!ownsPane()) {
       throw interruptRefused('The pane no longer belongs to this worker.')
     }
-    assertInterruptSender(request)
+    assertInterruptRequest(request)
     const workingSequence = this.agentPromptLifecycleByPtyId.get(ptyId)?.workingSequence
     let operation = this.terminalInterruptsInFlight.get(pty)
     if (
       operation?.dispatchId !== dispatch.id ||
       operation.incarnationId !== incarnationId ||
-      operation.workingSequence !== workingSequence
+      operation.workingSequence !== workingSequence ||
+      operation.senders.signal.aborted
     ) {
       const currentRun = db.getCurrentRunForPane(paneKey)?.id
-      const senders = new Set([request])
-      const result = this.stopWorkerTerminalTurn(pty, handle, incarnationId, () => {
-        if (!ownsPane() || db.getCurrentRunForPane(paneKey)?.id !== currentRun) {
+      const assertOwnership = () => {
+        if (
+          !ownsPane() ||
+          db.getCurrentRunForPane(paneKey)?.id !== currentRun ||
+          !this.workerTerminalHoldsPane(pty, paneKey)
+        ) {
           throw interruptRefused('The worker terminal changed before the interrupt.')
         }
-        if (!hasInterruptSender(senders)) {
-          throw interruptRefused('No sender still has authority to interrupt this worker.')
-        }
-      })
-      operation = { dispatchId: dispatch.id, incarnationId, workingSequence, senders, result }
-      this.terminalInterruptsInFlight.set(pty, operation)
-    } else {
-      operation.senders.add(request)
-    }
-    try {
-      const confirmed = await operation.result
-      assertInterruptSender(request)
-      return confirmed
-    } finally {
-      operation.senders.delete(request)
-      if (this.terminalInterruptsInFlight.get(pty) === operation) {
-        this.terminalInterruptsInFlight.delete(pty)
       }
+      const senders: TerminalInterruptSenders = new TerminalInterruptSenders(
+        (signal) =>
+          this.stopWorkerTerminalTurn(pty, paneKey, incarnationId, signal, assertOwnership, () => {
+            if (!senders.reserve()) {
+              throw interruptRefused('No sender still has authority to interrupt this worker.')
+            }
+          }),
+        () => {
+          if (this.terminalInterruptsInFlight.get(pty) === created) {
+            this.terminalInterruptsInFlight.delete(pty)
+          }
+        }
+      )
+      const created: TerminalInterrupt = {
+        dispatchId: dispatch.id,
+        incarnationId,
+        workingSequence,
+        senders
+      }
+      operation = created
+      this.terminalInterruptsInFlight.set(pty, operation)
     }
+    return operation.senders.wait(request)
+  }
+
+  private workerTerminalHasLeaf(pty: RuntimePtyWorktreeRecord, paneKey: string): boolean {
+    if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
+      return !!pty.paneKey && isEquivalentPaneKey(pty.paneKey, paneKey)
+    }
+    const leafId = parsePaneKey(paneKey)?.leafId
+    return this.getLeavesForPty(pty.ptyId).some((leaf) => leaf.leafId === leafId)
   }
 
   private workerTerminalHoldsPane(pty: RuntimePtyWorktreeRecord, paneKey: string): boolean {
     if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
-      return !!pty.paneKey && isEquivalentPaneKey(pty.paneKey, paneKey)
+      return this.workerTerminalHasLeaf(pty, paneKey)
     }
     const leafId = parsePaneKey(paneKey)?.leafId
     // A leaf keeps its identity when it moves to another tab.
@@ -151,46 +157,55 @@ export abstract class OrcaRuntimeWithTerminalWorkerInterrupt extends OrcaRuntime
 
   private async stopWorkerTerminalTurn(
     pty: RuntimePtyWorktreeRecord,
-    handle: string,
+    paneKey: string,
     incarnationId: string,
-    assertOwnership: () => void
+    signal: AbortSignal,
+    assertOwnership: () => void,
+    reserve: () => void
   ): Promise<boolean> {
     const { ptyId } = pty
     const agent = this.getPaneAgentForTuiIdle(ptyId)
-    const controller = this.ptyController
     if (agent !== 'claude' && agent !== 'codex') {
       throw interruptRefused('Terminal interrupt supports Claude and Codex workers.')
     }
     const workingSequence = () => this.agentPromptLifecycleByPtyId.get(ptyId)?.workingSequence
     const initialWorkingSequence = workingSequence()
     const startedAt = pty.lastAgentStatusWorkingStartedAtEpochMs
-    const confirmForeground = async () => {
-      const inspect = controller?.supportsForegroundObservation?.(ptyId)
-        ? controller.inspectProcess?.(ptyId, {
-            foregroundOnly: true,
-            expectedIncarnationId: incarnationId
-          })
-        : undefined
-      const result = inspect ? await withTimeout(inspect, FOREGROUND_CHECK_TIMEOUT_MS, null) : null
-      const evidence = result?.foregroundObservation
-      if (
-        !isTerminalForegroundObservation(evidence) ||
-        evidence.verdict !== 'observed' ||
-        evidence.ptyId !== ptyId ||
-        evidence.ptyIncarnationId !== incarnationId ||
-        evidence.foregroundKind !== 'non-shell' ||
-        recognizeAgentProcess(evidence.processName)?.agent !== agent
-      ) {
-        throw interruptRefused('Orca could not verify the worker agent in the foreground.')
-      }
+    const paneKeys = new Set([paneKey])
+    for (const leaf of this.getLeavesForPty(ptyId)) {
+      paneKeys.add(makePaneKey(leaf.tabId, leaf.leafId))
     }
-
+    const restoredPaneKey = this.restoredOrchestrationAuthorityByPtyId.get(ptyId)?.paneKey
+    if (restoredPaneKey) {
+      paneKeys.add(restoredPaneKey)
+    }
+    const source: TuiIdleEvidenceSource = {
+      ...this.tuiIdleEvidenceSource,
+      getHookTurn: (id, agent) => this.readTuiIdleHookTurnForPty(id, agent, paneKeys)
+    }
+    const readTurn = () => this.deliveryTuiVerdict(pty, source).verdict.kind
+    if (readTurn() === 'ready-strong') {
+      assertOwnership()
+      return true
+    }
     let idle = false
-    const readTurn = () => this.deliveryTuiVerdict(pty).verdict.kind
+    let confirmation: Promise<boolean> | undefined
     try {
       await this.writeTerminalAction(ptyId, { interrupt: true }, '', {
         inputKind: 'orchestration',
-        beforeWrite: confirmForeground,
+        beforeWrite: async () => {
+          if (
+            !(await this.interruptForeground.matches(
+              this.ptyController,
+              pty,
+              incarnationId,
+              agent,
+              signal
+            ))
+          ) {
+            throw interruptRefused('Orca could not verify the worker agent in the foreground.')
+          }
+        },
         reserveWrite: () => {
           assertOwnership()
           const turn = readTurn()
@@ -205,6 +220,8 @@ export abstract class OrcaRuntimeWithTerminalWorkerInterrupt extends OrcaRuntime
             idle = turn === 'ready-strong'
             throw interruptRefused('Orca could not verify the same active turn.')
           }
+          reserve()
+          confirmation = this.confirmWorkerTerminalTurn(pty, paneKey, signal, source)
         }
       })
     } catch (error) {
@@ -216,18 +233,35 @@ export abstract class OrcaRuntimeWithTerminalWorkerInterrupt extends OrcaRuntime
         : interruptRefused('Orca could not write the interrupt to the worker terminal.')
     }
 
-    const stopped = await this.terminalWait
-      .wait(handle, {
-        condition: 'tui-idle',
-        timeoutMs: INTERRUPT_CONFIRMATION_TIMEOUT_MS,
-        outlivesRenderer: true
-      })
-      .catch(() => null)
-    return (
-      stopped?.satisfied === true &&
-      pty.connected &&
-      pty.incarnationId === incarnationId &&
-      this.ptysById.get(ptyId) === pty
+    return confirmation ?? false
+  }
+
+  private confirmWorkerTerminalTurn(
+    pty: RuntimePtyWorktreeRecord,
+    paneKey: string,
+    signal: AbortSignal,
+    source: TuiIdleEvidenceSource
+  ): Promise<boolean> {
+    return this.interruptConfirmations.wait(
+      pty,
+      signal,
+      () => {
+        if (!pty.connected || this.ptysById.get(pty.ptyId) !== pty) {
+          return false
+        }
+        const verdict = this.strictPtyTuiIdleVerdict(pty, source)
+        return verdict.kind === 'ready-strong'
+          ? true
+          : verdict.kind === 'blocked'
+            ? false
+            : undefined
+      },
+      (check) =>
+        this.subscribeAgentStatusRowChanges((key) => {
+          if (isEquivalentPaneKey(key, paneKey)) {
+            check()
+          }
+        })
     )
   }
 }

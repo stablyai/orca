@@ -36,6 +36,15 @@ export function classifyRuntimeLongPoll(request: RpcRequest): RuntimeLongPollCla
   if (request.method === 'orchestration.workerStart') {
     return 'wait'
   }
+  if (
+    request.method === 'orchestration.send' &&
+    typeof request.params === 'object' &&
+    request.params !== null &&
+    'interrupt' in request.params &&
+    request.params.interrupt === true
+  ) {
+    return 'wait'
+  }
   // Prompts wait for readiness; workspace creates can also wait a minute for setup without a prompt.
   if (
     (request.method === 'agent.launch' || request.method === 'agent.launchReplay') &&

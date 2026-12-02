@@ -8,6 +8,9 @@ import { OrchestrationError } from '../../../../orchestration/orchestration-erro
 import { chatStatusInTurn } from '../../../../orchestration/terminal-authority/release/worker-auto-release-activity'
 import { resolveStructuredWorkerIdentity } from '../../../../orchestration/terminal-authority/structured-sessions/structured-worker-authority'
 import { chatAssigneeSessionId } from '../../../../orchestration/workers/lifecycle/chat-assignee'
+import type { RpcContext } from '../../../core'
+import { assertDispatchMailboxDeliverable } from './recipient-routing'
+import type { SendRecipientWarning } from './send-recipient-warning'
 
 type SessionHost = NonNullable<ReturnType<typeof getStructuredAgentSessionHost>>
 const MAX_ACKNOWLEDGED_SESSIONS = 256
@@ -63,6 +66,26 @@ export function terminalWorkerInterruptDispatch(
 ): DispatchContextRow | undefined {
   const dispatch = db.getDispatchContextById(dispatchId)
   return dispatch && !isChatDispatch(dispatch) ? dispatch : undefined
+}
+
+export async function interruptTerminalSend(
+  { runtime, signal, revalidateLegacyCoordinator }: RpcContext,
+  db: OrchestrationDb,
+  dispatch: DispatchContextRow,
+  warnings: SendRecipientWarning[]
+): Promise<void> {
+  assertDispatchMailboxDeliverable(runtime, db, dispatch.id)
+  const confirmed = await runtime.interruptTerminalWorkerTurn(dispatch, {
+    signal,
+    revalidateSender: revalidateLegacyCoordinator
+  })
+  if (!confirmed) {
+    warnings.push({
+      code: 'interrupt_not_confirmed',
+      recipient: `dispatch:${dispatch.id}`,
+      message: 'Interrupt not confirmed; sent as normal mail.'
+    })
+  }
 }
 
 /** Refuse unsupported chat agents before saving or waking anything. */

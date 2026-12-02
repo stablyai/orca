@@ -54,7 +54,8 @@ export type FollowUpContext = Pick<
 export function planWorkerFollowUp(
   db: OrchestrationDb,
   dispatchId: string,
-  params: { type?: MessageType; interrupt?: boolean } | MessageType
+  params: { type?: MessageType; interrupt?: boolean } | MessageType,
+  lineageTip = dispatchId
 ): WorkerFollowUpPlan | undefined {
   const type = typeof params === 'string' ? params : (params.type ?? 'status')
   if (typeof params !== 'string' && params.interrupt) {
@@ -62,8 +63,8 @@ export function planWorkerFollowUp(
   }
   return planSemanticWorkerFollowUp(
     dispatchId,
-    db.getDispatchContextById(dispatchId),
-    () => resolveWorkerLineage(db, dispatchId),
+    db.getDispatchContextById(lineageTip),
+    () => resolveWorkerLineage(db, lineageTip),
     type,
     (id) => Boolean(db.getFederatedDispatch(id)),
     (id) => Boolean(db.getWorkerDispatch(id))

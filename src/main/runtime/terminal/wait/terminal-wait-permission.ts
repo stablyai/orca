@@ -1,4 +1,6 @@
-import { OrcaRuntimeWithAgentPromptRequestCorrelation } from '../input/orca-runtime-agent-prompt-request-correlation'
+import { renewRuntimeMobileAgentStatusFromPtyTitle } from '../../session-lifecycle/projection/runtime-mobile-agent-status-projection'
+import type { AgentStatusEntry } from '../../../../shared/agent-status/contracts/agent-status-types'
+import { OrcaRuntimeWithTerminalInputWrites } from '../input/terminal-input-writes'
 import type { RuntimeTerminalAgentStatusSnapshot } from '../query/runtime-terminal-agent-status-query'
 import type { AgentStatus } from '../../../../shared/agent-status/title/agent-title-core'
 import type { RuntimeTerminalWaitBlockedReason } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
@@ -7,21 +9,14 @@ import {
   detectTerminalWaitBlockedReason
 } from './terminal-wait-detection'
 import { isOpenCodeNativeTitle } from '../../../../shared/agent-status/title/providers/opencode-terminal-title'
-import type { AgentStatusEntry } from '../../../../shared/agent-status/contracts/agent-status-types'
 import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import type {
   RuntimePtyWorktreeRecord,
   RuntimeVisibleTerminalState
 } from '../records/runtime-terminal-state-records'
-import { renewRuntimeMobileAgentStatusFromPtyTitle } from '../../session-lifecycle/projection/runtime-mobile-agent-status-projection'
 import { getDisplayPromptLifecycle } from '../../workspaces/process-listing/runtime-worktree-status-projection'
-import { createTerminalInputReservation } from '../input/terminal-input-admission'
-import type { RuntimeTerminalWriteOptions } from '../input/runtime-terminal-writer'
-import type { WriteSettlement } from '../../../../shared/terminal/pty/lifecycle/pty-write-settlement'
-import { resolvePtyWriteHostPlatform } from '../input/pty-write-host-platform'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import type { TerminalAgent } from '../../../../shared/agent-status/identity/terminal-agent'
-import type { AgentPromptActivity } from '../input/agent-prompt-submission-verification'
 import { hasExplicitIdleTitle } from './tui-idle-evidence'
 import {
   readTuiIdleHookTurn,
@@ -48,7 +43,7 @@ export type TerminalInteractiveWaitEvidence = {
   unconfirmed: boolean
 }
 
-export abstract class OrcaRuntimeWithResolveAuthoritativeTerminalWaitPermission extends OrcaRuntimeWithAgentPromptRequestCorrelation {
+export abstract class OrcaRuntimeWithResolveAuthoritativeTerminalWaitPermission extends OrcaRuntimeWithTerminalInputWrites {
   protected abstract getExistingTerminalHandlesForPtyId(
     ...args: Parameters<
       OrcaRuntimeWithStopExactTerminalsForWorktree['getExistingTerminalHandlesForPtyId']
@@ -185,9 +180,13 @@ export abstract class OrcaRuntimeWithResolveAuthoritativeTerminalWaitPermission 
   }
 
   /** The pane's main-agent turn from the hook server's store, for tui-idle's hook lane. */
-  protected readTuiIdleHookTurnForPty(ptyId: string, agent: TuiAgent): TuiIdleHookTurn | null {
+  protected readTuiIdleHookTurnForPty(
+    ptyId: string,
+    agent: TuiAgent,
+    knownPaneKeys?: Set<string>
+  ): TuiIdleHookTurn | null {
     const pty = this.ptysById.get(ptyId)
-    const join = this.readHookRowJoinForPty(ptyId)
+    const join = this.readHookRowJoinForPty(ptyId, knownPaneKeys)
     if (!pty || !join) {
       return null
     }
@@ -206,7 +205,13 @@ export abstract class OrcaRuntimeWithResolveAuthoritativeTerminalWaitPermission 
       lastInputAt: this.terminalRunFacts.readLastInputAt(ptyId),
       tailIncludes: (text) => retainedTailIncludes(pty.tailBuffer, pty.tailPartialLine, text),
       resolveBlockedText: (state, row) =>
-        this.resolveTuiIdleHookBlockedText(ptyId, handles, state, row)
+        this.resolveTuiIdleHookBlockedText(
+          ptyId,
+          handles,
+          state,
+          row,
+          knownPaneKeys ? pty : undefined
+        )
     })
   }
 
@@ -219,7 +224,10 @@ export abstract class OrcaRuntimeWithResolveAuthoritativeTerminalWaitPermission 
     })
   }
 
-  private readHookRowJoinForPty(ptyId: string): {
+  private readHookRowJoinForPty(
+    ptyId: string,
+    knownPaneKeys?: Set<string>
+  ): {
     handles: string[]
     paneKeys: Set<string>
     hookRows: readonly AgentStatusIpcPayload[]
@@ -228,10 +236,12 @@ export abstract class OrcaRuntimeWithResolveAuthoritativeTerminalWaitPermission 
     if (!pty) {
       return null
     }
-    const paneKeys = this.collectPaneKeysForPty(ptyId)
-    const ptyPaneKey = this.paneOfPty(pty).paneKey
-    if (ptyPaneKey) {
-      paneKeys.add(ptyPaneKey)
+    const paneKeys = knownPaneKeys ?? this.collectPaneKeysForPty(ptyId)
+    if (!knownPaneKeys) {
+      const ptyPaneKey = this.paneOfPty(pty).paneKey
+      if (ptyPaneKey) {
+        paneKeys.add(ptyPaneKey)
+      }
     }
     const readPane = this.getAgentStatusSnapshotForPaneFn
     const hookRows = readPane
@@ -246,15 +256,21 @@ export abstract class OrcaRuntimeWithResolveAuthoritativeTerminalWaitPermission 
     ptyId: string,
     handles: readonly string[],
     state: 'done' | 'working' | 'permission',
-    row: AgentStatusIpcPayload
+    row: AgentStatusIpcPayload,
+    fencedPty?: RuntimePtyWorktreeRecord
   ): RuntimeTerminalWaitBlockedReason | null {
     const handle = this.handleByPtyId.get(ptyId) ?? handles[0]
-    if (!handle) {
+    const snapshot = fencedPty
+      ? () => this.terminalAgentStatus.snapshotForPty(fencedPty)
+      : handle
+        ? () => this.getTerminalAgentStatusSnapshot(handle, ptyId)
+        : undefined
+    if (!snapshot) {
       return null
     }
     try {
       return this.resolveAuthoritativeTerminalWaitPermission(
-        this.getTerminalAgentStatusSnapshot(handle, ptyId),
+        snapshot(),
         { status: state === 'done' ? 'idle' : state, updatedAt: row.receivedAt },
         this.agentPromptLifecycleByPtyId.get(ptyId)
       )
@@ -270,61 +286,5 @@ export abstract class OrcaRuntimeWithResolveAuthoritativeTerminalWaitPermission 
     options: { preserveQuestionUnderShellTitle?: boolean } = {}
   ): AgentStatusEntry | null {
     return renewRuntimeMobileAgentStatusFromPtyTitle(status, pty, options)
-  }
-
-  protected writeTerminalAction(
-    ptyId: string,
-    action: { text?: string; enter?: boolean; interrupt?: boolean },
-    payload: string,
-    options: RuntimeTerminalWriteOptions
-  ): Promise<WriteSettlement | undefined> {
-    return this.terminalWriter.writeAction(ptyId, action, payload, {
-      ...options,
-      reserveWrite: createTerminalInputReservation(this, options.inputSource, options.reserveWrite)
-    })
-  }
-
-  protected writeTerminalInputChunks(
-    ptyId: string,
-    text: string,
-    options: RuntimeTerminalWriteOptions
-  ): Promise<WriteSettlement | undefined> {
-    return this.terminalWriter.writeChunks(ptyId, text, {
-      ...options,
-      reserveWrite: createTerminalInputReservation(this, options.inputSource, options.reserveWrite)
-    })
-  }
-
-  protected getPtyWriteHostPlatform(ptyId: string): NodeJS.Platform {
-    return resolvePtyWriteHostPlatform(this.ptysById.get(ptyId))
-  }
-
-  protected getPtyAgent(ptyId: string): TerminalAgent | null {
-    const pty = this.ptysById.get(ptyId)
-    return pty?.launchAgent ?? pty?.foregroundAgent ?? null
-  }
-
-  protected isAgentPromptPermissionBlocked(
-    baseline: AgentPromptActivity,
-    current: AgentPromptActivity
-  ): boolean {
-    return (
-      current.status === 'permission' || current.permissionSequence > baseline.permissionSequence
-    )
-  }
-
-  protected assertAgentPromptPermissionSafe(
-    baseline: AgentPromptActivity,
-    current: AgentPromptActivity
-  ): void {
-    if (this.isAgentPromptPermissionBlocked(baseline, current)) {
-      throw new Error('agent_prompt_blocked')
-    }
-  }
-
-  protected assertAgentPromptGeneration(ptyId: string, expected: number): void {
-    if (this.getPtyLifecycleGeneration(ptyId) !== expected) {
-      throw new Error('terminal_handle_stale')
-    }
   }
 }

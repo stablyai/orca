@@ -10,7 +10,7 @@ import { detectExplicitIdleStatusFromTitle } from './terminal-wait-detection'
 import { readTerminalWaitText } from './terminal-wait-tail-state'
 import { evaluateTuiIdle } from './tui-idle-evidence'
 import { settlesForMidTurnInput, terminalDeliveryRefusal } from './terminal-delivery-refusal'
-import { ptyTuiIdleEvidence } from './tui-idle-evidence-source'
+import { ptyTuiIdleEvidence, type TuiIdleEvidenceSource } from './tui-idle-evidence-source'
 import { TUI_IDLE_QUIESCENCE_MS } from './terminal-idle-policy'
 import { USER_INPUT_HOLD_CAP_MS } from './claude-open-dialog-hold'
 import {
@@ -205,14 +205,16 @@ export abstract class OrcaRuntimeWithResolveExitWaiters extends OrcaRuntimeWithB
     })
   }
 
-  protected deliveryTuiVerdict(pty: RuntimePtyWorktreeRecord) {
-    const evidence = ptyTuiIdleEvidence(this.tuiIdleEvidenceSource, pty, () =>
-      readTerminalWaitText(pty)
-    )
+  protected deliveryTuiVerdict(pty: RuntimePtyWorktreeRecord, source = this.tuiIdleEvidenceSource) {
+    const evidence = ptyTuiIdleEvidence(source, pty, () => readTerminalWaitText(pty))
     // Why no blocked reader: a refusal here re-arms a recheck that a lingering tail prompt
     // would spin, so delivery keeps its own, blocked-blind, reading of the same ranking.
     const verdict = evaluateTuiIdle({ ...evidence, readTailBlockedReason: () => null })
     return { verdict, readScreenInputVeto: evidence.readScreenInputVeto }
+  }
+
+  protected strictPtyTuiIdleVerdict(pty: RuntimePtyWorktreeRecord, source: TuiIdleEvidenceSource) {
+    return evaluateTuiIdle(ptyTuiIdleEvidence(source, pty, () => readTerminalWaitText(pty)))
   }
 
   /** An unsent draft would be submitted with the injected text; the cap bounds an abandoned or misread one.
@@ -267,10 +269,7 @@ export abstract class OrcaRuntimeWithResolveExitWaiters extends OrcaRuntimeWithB
   }
 
   protected getAdoptedPtyTitle(pty: RuntimePtyWorktreeRecord): string | null {
-    for (const leaf of this.leaves.values()) {
-      if (leaf.ptyId !== pty.ptyId) {
-        continue
-      }
+    for (const leaf of this.getLeavesForPty(pty.ptyId)) {
       const title = leaf.paneTitle ?? this.tabs.get(leaf.tabId)?.title
       if (!title) {
         continue

@@ -174,38 +174,15 @@ export class RuntimeTerminalAgentStatusQuery {
     expectedPtyId: string,
     displayClear: TitleDisplayClear | null = null
   ): RuntimeTerminalAgentStatusSnapshot {
-    this.deps.flushPendingBlockedStamp(expectedPtyId)
     const live = this.deps.getLivePty(handle)
     if (live) {
       if (!live.pty.connected || live.pty.ptyId !== expectedPtyId) {
         throw new Error('terminal_not_writable')
       }
-      const pty = { pty: getPtyDisplayRecord(live.pty, displayClear) }
-      const primaryLeaf = this.deps.getPrimaryLeaf(live.pty.ptyId)
-      const leaf = primaryLeaf ? getLeafDisplayRecord(primaryLeaf, displayClear) : null
-      const leafTitle = leaf
-        ? getLatestAgentCandidateTitleInfo(
-            { title: leaf.paneTitle, updatedAt: leaf.paneTitleUpdatedAt },
-            { title: leaf.lastOscTitle, updatedAt: leaf.lastOscTitleAt }
-          )
-        : null
-      const ptyTitle =
-        leafTitle ??
-        getLatestAgentCandidateTitleInfo(
-          { title: pty.pty.title, updatedAt: pty.pty.titleUpdatedAt },
-          { title: pty.pty.lastOscTitle, updatedAt: pty.pty.lastOscTitleAt }
-        )
-      return {
-        waitText: this.readWaitText(expectedPtyId, pty.pty),
-        waitBlockedAt: pty.pty.waitBlockedAt,
-        title: ptyTitle?.title ?? null,
-        titleStatus: ptyTitle
-          ? detectAgentStatusFromTitle(ptyTitle.title)
-          : pty.pty.lastAgentStatus,
-        titleStatusIsLive: ptyTitle !== null
-      }
+      return this.snapshotForPty(live.pty, displayClear)
     }
 
+    this.deps.flushPendingBlockedStamp(expectedPtyId)
     const leaf = getLeafDisplayRecord(this.deps.getLiveLeaf(handle).leaf, displayClear)
     if (getTerminalState(leaf) !== 'running') {
       throw new Error('terminal_exited')
@@ -227,6 +204,36 @@ export class RuntimeTerminalAgentStatusQuery {
       title: title?.title ?? null,
       titleStatus: title ? detectAgentStatusFromTitle(title.title) : leaf.lastAgentStatus,
       titleStatusIsLive: (title?.updatedAt ?? 0) > 0
+    }
+  }
+
+  /** The caller already fenced this PTY by pane and incarnation. */
+  snapshotForPty(
+    record: RuntimePtyWorktreeRecord,
+    displayClear: TitleDisplayClear | null = null
+  ): RuntimeTerminalAgentStatusSnapshot {
+    this.deps.flushPendingBlockedStamp(record.ptyId)
+    const pty = getPtyDisplayRecord(record, displayClear)
+    const primaryLeaf = this.deps.getPrimaryLeaf(record.ptyId)
+    const leaf = primaryLeaf ? getLeafDisplayRecord(primaryLeaf, displayClear) : null
+    const leafTitle = leaf
+      ? getLatestAgentCandidateTitleInfo(
+          { title: leaf.paneTitle, updatedAt: leaf.paneTitleUpdatedAt },
+          { title: leaf.lastOscTitle, updatedAt: leaf.lastOscTitleAt }
+        )
+      : null
+    const ptyTitle =
+      leafTitle ??
+      getLatestAgentCandidateTitleInfo(
+        { title: pty.title, updatedAt: pty.titleUpdatedAt },
+        { title: pty.lastOscTitle, updatedAt: pty.lastOscTitleAt }
+      )
+    return {
+      waitText: this.readWaitText(record.ptyId, pty),
+      waitBlockedAt: pty.waitBlockedAt,
+      title: ptyTitle?.title ?? null,
+      titleStatus: ptyTitle ? detectAgentStatusFromTitle(ptyTitle.title) : pty.lastAgentStatus,
+      titleStatusIsLive: ptyTitle !== null
     }
   }
 
