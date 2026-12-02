@@ -249,14 +249,13 @@ async function retireMembers(groups: BotGroupRuntime, next: BotGroup): Promise<B
       groups.store.update({
         ...message,
         turns: message.turns.map((turn) => {
-          const read = frozen.get(turn.sessionId)
-          return read
-            ? {
-                ...turn,
-                revoked: true,
-                frozenItems: read(turn.operationId, turn.workerDispatchIds)
-              }
-            : turn
+          const view = frozen.get(turn.sessionId)?.(turn.operationId, turn.workerDispatchIds)
+          if (!view) {
+            return turn
+          }
+          return view.joined
+            ? { ...turn, revoked: true, joinedTurn: true, frozenItems: [], reply: null }
+            : { ...turn, revoked: true, frozenItems: view.items }
         })
       })
     }

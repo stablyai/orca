@@ -431,7 +431,7 @@ describe('bot-group missing-operation gating, rejected ops, and room-order legac
       )
       await waitFor(() => {
         expect(hiddenBox.current?.journalItems.length).toBe(103)
-        expect(hiddenBox.current?.groupTurnItems('op-1').length).toBe(25)
+        expect(hiddenBox.current?.groupTurnItems('op-1').items.length).toBe(25)
       })
       expect(classifySpy.mock.calls.length).toBeGreaterThan(0)
       // Only 1 anchor computation on the older-page update (shared between indexer and classifier).
@@ -462,7 +462,7 @@ describe('bot-group missing-operation gating, rejected ops, and room-order legac
       expect(
         box.current
           ?.groupTurnItems('op-1')
-          .some((item) => item.body.kind === 'turn' && item.body.state === 'completed')
+          .items.some((item) => item.body.kind === 'turn' && item.body.state === 'completed')
       ).toBe(true)
     })
   })
@@ -522,7 +522,7 @@ describe('bot-group missing-operation gating, rejected ops, and room-order legac
     )
     await waitFor(() => {
       expect(box.current?.journalItems.length).toBe(100)
-      expect(box.current?.groupTurnItems('op-1').length).toBe(25)
+      expect(box.current?.groupTurnItems('op-1').items.length).toBe(25)
     })
   })
 
@@ -575,7 +575,7 @@ describe('bot-group missing-operation gating, rejected ops, and room-order legac
     )
     await waitFor(() => {
       expect(box.current?.journalItems.length).toBe(1100)
-      expect(box.current?.groupTurnItems('op-1').length).toBe(25)
+      expect(box.current?.groupTurnItems('op-1').items.length).toBe(25)
     })
   })
 })

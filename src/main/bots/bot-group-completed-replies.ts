@@ -3,10 +3,10 @@
 import {
   botGroupCompletedText,
   botGroupTurnReplyText,
+  type BotGroupJournalTurn,
   type BotGroupMessage,
   type BotGroupTurn
 } from '../../shared/bots/bot-group'
-import type { AgentJournalRenderItem } from '../../shared/agent-session/journal/agent-session-journal-types'
 import { botChatReads } from './bot-chat-reads'
 import type { BotGroupRuntime } from './bot-group-runtime'
 
@@ -22,7 +22,7 @@ export async function completedGroupReplies(
     (turn) => turn.sessionId
   )
   const reads = botChatReads(groups.runtime)
-  const read = new Map<string, AgentJournalRenderItem[]>()
+  const read = new Map<string, BotGroupJournalTurn>()
   for (const [sessionId, sessionTurns] of unsaved) {
     for (const [operationId, items] of await reads.turnItems(sessionId, sessionTurns)) {
       read.set(operationId, items)
@@ -38,9 +38,13 @@ export async function completedGroupReplies(
   const replies = new Map<string, string>()
   const completed = new Map<string, string>()
   for (const turn of turns) {
+    const journalTurn = read.get(turn.operationId)
+    if (turn.joinedTurn || journalTurn?.joined) {
+      continue
+    }
     const reply =
       turn.reply === undefined
-        ? botGroupCompletedText(turn.frozenItems ?? read.get(turn.operationId) ?? [])
+        ? botGroupCompletedText(turn.frozenItems ?? journalTurn?.items ?? [])
         : turn.reply
     if (reply) {
       replies.set(turn.operationId, reply)
@@ -54,8 +58,10 @@ export async function completedGroupReplies(
   // What a read settles is saved too, so the next post reads that chat no more: the reply, or null
   // for a turn that ended without one (stopped, failed). Saved on the message as it stands now.
   const settled = new Map<string, string | null>()
-  for (const [operationId, items] of read) {
-    const ended = items.some((item) => item.body.kind === 'turn' && item.body.state !== 'running')
+  for (const [operationId, { items, joined }] of read) {
+    const ended =
+      joined?.ended ??
+      items.some((item) => item.body.kind === 'turn' && item.body.state !== 'running')
     if (replies.has(operationId) || ended) {
       settled.set(operationId, replies.get(operationId) ?? null)
     }

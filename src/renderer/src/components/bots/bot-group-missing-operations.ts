@@ -3,6 +3,7 @@ import type {
   AgentJournalSubmission
 } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
+import { botGroupSubmissionJoinedTurn } from '../../../../shared/bots/bot-group'
 import { readAgentJournalTurn } from '../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
 import { MAX_EARLIER_OPERATIONS_QUERY } from '../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-send-recorded-params'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
@@ -116,14 +117,17 @@ export function classifyMissingBotGroupOperations(
   for (let index = 0; index < operationIds.length; index += 1) {
     const id = operationIds[index]
     const submission = submissionById.get(id)
+    if (botGroupSubmissionJoinedTurn(submission)) {
+      continue
+    }
     const providerId = submission?.providerItemId
     const promptKey = agentJournalSubmissionKey(submission?.clientMessageId ?? id)
     const prompt = itemById.get(promptKey) ?? (providerId ? itemById.get(providerId) : undefined)
     const turnId =
-      (prompt?.turnScope?.kind === 'turn' ? prompt.turnScope.turnItemId : undefined) ??
+      submission?.answeredInTurn?.turnItemId ??
       openedTurnByAnchor.get(promptKey) ??
       (providerId ? openedTurnByAnchor.get(providerId) : undefined) ??
-      submission?.answeredInTurn?.turnItemId
+      (prompt?.turnScope?.kind === 'turn' ? prompt.turnScope.turnItemId : undefined)
     if (turnId !== undefined && loadedTurnIds.has(turnId)) {
       continue
     }

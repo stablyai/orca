@@ -441,8 +441,8 @@ describe('BotGroupSessionReader on unified bounded history path', () => {
 
     await waitFor(() => {
       expect(latest?.journalItems.length).toBe(100)
-      expect(latest?.groupTurnItems('op-1').length).toBe(25)
-      expect(latest?.groupTurnItems('op-4').length).toBe(25)
+      expect(latest?.groupTurnItems('op-1').items.length).toBe(25)
+      expect(latest?.groupTurnItems('op-4').items.length).toBe(25)
     })
 
     // Initial bounded tail (75) + one older page (200) -> zero overfetch, one indexed lookup.
@@ -533,7 +533,7 @@ describe('BotGroupSessionReader on unified bounded history path', () => {
 
     await waitFor(() => {
       expect(latest?.journalItems.length).toBe(100)
-      expect(latest?.groupTurnItems('op-1').length).toBe(25)
+      expect(latest?.groupTurnItems('op-1').items.length).toBe(25)
     })
   })
 
@@ -556,7 +556,7 @@ describe('BotGroupSessionReader on unified bounded history path', () => {
 
     await waitFor(() => {
       expect(latest?.journalItems.length).toBe(100)
-      expect(latest?.groupTurnItems('op-1').length).toBe(25)
+      expect(latest?.groupTurnItems('op-1').items.length).toBe(25)
     })
 
     // Simulate a reconnect snapshot truncated by the 1 MiB budget to the newest 60 rows (seq 41..100).
@@ -569,8 +569,8 @@ describe('BotGroupSessionReader on unified bounded history path', () => {
 
     await waitFor(() => {
       expect(latest?.journalItems.length).toBe(100)
-      expect(latest?.groupTurnItems('op-1').length).toBe(25)
-      expect(latest?.groupTurnItems('op-2').length).toBe(25)
+      expect(latest?.groupTurnItems('op-1').items.length).toBe(25)
+      expect(latest?.groupTurnItems('op-2').items.length).toBe(25)
     })
   })
 
@@ -581,7 +581,7 @@ describe('BotGroupSessionReader on unified bounded history path', () => {
     const { box } = mountReader(sessionId, journal.operationIds)
     await waitFor(() => {
       expect(box.current?.journalItems.length).toBe(120)
-      expect(box.current?.groupTurnItems('op-split').length).toBe(120)
+      expect(box.current?.groupTurnItems('op-split').items.length).toBe(120)
     })
   })
 
@@ -624,7 +624,7 @@ describe('BotGroupSessionReader on unified bounded history path', () => {
 
     await waitFor(() => {
       expect(box.current?.journalItems.length).toBe(100)
-      expect(box.current?.groupTurnItems('op-1').length).toBe(25)
+      expect(box.current?.groupTurnItems('op-1').items.length).toBe(25)
     })
   })
 
@@ -637,7 +637,7 @@ describe('BotGroupSessionReader on unified bounded history path', () => {
 
     await waitFor(() => {
       expect(box.current?.journalItems.length).toBe(100)
-      expect(box.current?.groupTurnItems('op-1').length).toBe(25)
+      expect(box.current?.groupTurnItems('op-1').items.length).toBe(25)
     })
 
     expect(server.earlierOperationsCalls).toHaveLength(2)
@@ -694,7 +694,7 @@ describe('BotGroupSessionReader on unified bounded history path', () => {
     view.rerender(pair(true, false))
     await waitFor(() => {
       expect(boxA.current?.journalItems.length).toBe(1200)
-      expect(boxA.current?.groupTurnItems('op-1').length).toBe(25)
+      expect(boxA.current?.groupTurnItems('op-1').items.length).toBe(25)
     })
   })
 
@@ -730,7 +730,7 @@ describe('BotGroupSessionReader on unified bounded history path', () => {
     )
 
     await waitFor(() => {
-      expect(latest?.groupTurnItems('op-1').length).toBe(3)
+      expect(latest?.groupTurnItems('op-1').items.length).toBe(3)
     })
   })
 
@@ -787,7 +787,7 @@ describe('BotGroupSessionReader on unified bounded history path', () => {
 
     await waitFor(() => {
       expect(latest?.journalItems.length).toBe(100)
-      expect(latest?.groupTurnItems('op-1').length).toBe(25)
+      expect(latest?.groupTurnItems('op-1').items.length).toBe(25)
     })
     expect(server.earlierOperationsCalls.length).toBeGreaterThanOrEqual(2)
   })

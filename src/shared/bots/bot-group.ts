@@ -126,14 +126,30 @@ function submissionOf(snapshot: GroupJournal, operationId: string) {
   )
 }
 
+export function botGroupSubmissionJoinedTurn(
+  submission: AgentJournalSnapshot['submissions'][number] | undefined
+): boolean {
+  return submission?.dispatchState === 'accepted' && submission.answeredInTurn?.via === 'steer'
+}
+
+export function botGroupTurnAnchors(snapshot: GroupJournal): ReadonlyMap<string, string> {
+  // A steer can share its opener's provider alias without owning that alias.
+  return structuredAgentTurnAnchors(
+    snapshot.items,
+    snapshot.submissions.filter((submission) => submission.answeredInTurn?.via !== 'steer')
+  )
+}
+
+export type BotGroupJournalTurn = {
+  items: AgentJournalRenderItem[]
+  joined?: { ended: boolean }
+}
+
 /** Native chat's own turn attribution, read per group operation: the operation's turn rows plus
  *  the workers it started. */
 export function indexBotGroupJournal(
   snapshot: GroupJournal,
-  turnAnchors: ReadonlyMap<string, string> = structuredAgentTurnAnchors(
-    snapshot.items,
-    snapshot.submissions
-  )
+  turnAnchors: ReadonlyMap<string, string> = botGroupTurnAnchors(snapshot)
 ) {
   const openedBy = new Map([...turnAnchors].map(([turn, anchor]) => [anchor, turn]))
   const items = new Map(snapshot.items.map((item) => [item.itemId, item]))
@@ -155,37 +171,54 @@ export function indexBotGroupJournal(
       byTurn.set(turnId, rows)
     }
   }
-  return (
-    operationId: string,
-    workerDispatchIds: readonly string[] = []
-  ): AgentJournalRenderItem[] => {
+  return (operationId: string, workerDispatchIds: readonly string[] = []): BotGroupJournalTurn => {
     const submission = submissionOf(snapshot, operationId)
+    const delivery = submission?.answeredInTurn
+    if (delivery?.via === 'steer') {
+      if (!botGroupSubmissionJoinedTurn(submission)) {
+        return { items: [] }
+      }
+      const lifecycle = items.get(delivery.turnItemId)?.body
+      return {
+        items: [],
+        joined: { ended: lifecycle?.kind === 'turn' && lifecycle.state !== 'running' }
+      }
+    }
     const keys = [
       agentJournalSubmissionKey(submission?.clientMessageId ?? operationId),
       submission?.providerItemId ?? ''
     ]
     const prompt = keys.map((key) => items.get(key)).find((item) => item !== undefined)
     const turnId =
-      prompt?.turnScope?.kind === 'turn'
-        ? prompt.turnScope.turnItemId
-        : (keys.map((key) => openedBy.get(key)).find((turn) => turn !== undefined) ??
-          submission?.answeredInTurn?.turnItemId)
-    return turnId
-      ? [...(byTurn.get(turnId) ?? []), ...workerDispatchIds.flatMap((id) => workers.get(id) ?? [])]
-      : []
+      delivery?.turnItemId ??
+      keys.map((key) => openedBy.get(key)).find((turn) => turn !== undefined) ??
+      (prompt?.turnScope?.kind === 'turn' ? prompt.turnScope.turnItemId : undefined)
+    return {
+      items: turnId
+        ? [
+            ...(byTurn.get(turnId) ?? []),
+            ...workerDispatchIds.flatMap((id) => workers.get(id) ?? [])
+          ]
+        : []
+    }
   }
 }
 
 /** The group operation whose message opened this turn, if one did. */
 export function botGroupTurnOperation(snapshot: GroupJournal, turnItemId: string): string | null {
-  const anchor = structuredAgentTurnAnchors(snapshot.items, snapshot.submissions).get(turnItemId)
-  const submission = snapshot.submissions.find(
-    (submission) =>
-      submission.answeredInTurn?.turnItemId === turnItemId ||
-      (anchor !== undefined &&
+  const anchor = botGroupTurnAnchors(snapshot).get(turnItemId)
+  const submission =
+    snapshot.submissions.find(
+      ({ answeredInTurn }) =>
+        answeredInTurn?.via === 'start' && answeredInTurn.turnItemId === turnItemId
+    ) ??
+    snapshot.submissions.find(
+      (submission) =>
+        !submission.answeredInTurn &&
+        anchor !== undefined &&
         (submission.providerItemId === anchor ||
-          agentJournalSubmissionKey(submission.clientMessageId) === anchor))
-  )
+          agentJournalSubmissionKey(submission.clientMessageId) === anchor)
+    )
   return submission ? (submission.queuedMessageId ?? submission.clientMessageId) : null
 }
 
@@ -196,7 +229,7 @@ export function botGroupOperationAdmitted(snapshot: GroupJournal, operationId: s
 }
 
 export function createBotGroupJournalIndexer() {
-  const retained = new Map<string, AgentJournalRenderItem[]>()
+  const retained = new Map<string, BotGroupJournalTurn>()
   return (
     snapshot: GroupJournal,
     operationIds: readonly string[],
@@ -213,8 +246,10 @@ export function createBotGroupJournalIndexer() {
       const next = read(operationId, workers)
       const previous = retained.get(operationId)
       if (
-        previous?.length === next.length &&
-        next.every((item, index) => item === previous[index])
+        previous &&
+        previous.joined?.ended === next.joined?.ended &&
+        previous.items.length === next.items.length &&
+        next.items.every((item, index) => item === previous.items[index])
       ) {
         return previous
       }
@@ -229,7 +264,7 @@ export function botGroupTurnItems(
   operationId: string,
   workerDispatchIds: readonly string[] = []
 ): AgentJournalRenderItem[] {
-  return indexBotGroupJournal(snapshot)(operationId, workerDispatchIds)
+  return indexBotGroupJournal(snapshot)(operationId, workerDispatchIds).items
 }
 
 export function botGroupCompletedText(items: readonly AgentJournalRenderItem[]): string | null {

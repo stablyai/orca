@@ -21,6 +21,7 @@ import {
 import { useBotAvatarLook } from './bot-avatar-image'
 import { botFallback } from '../../../../shared/bots/bot-avatar-fallback'
 import {
+  type BotGroupJournalTurn,
   type BotGroupTurn as Turn,
   withBotGroupTurnAnswer
 } from '../../../../shared/bots/bot-group'
@@ -41,19 +42,7 @@ import type { BotGroupRoomLinks } from './use-bot-group-room-links'
 import { type BotGroupTranscriptRows, useBotGroupTranscriptRows } from './bot-group-transcript-rows'
 import { botCodedText } from '../../../../shared/bots/bot-failure-copy'
 const noItems: never[] = []
-export const BotGroupTurn = memo(function BotGroupTurn({
-  hostId,
-  turn,
-  session,
-  onStop,
-  onReply,
-  scrollMessageToTop,
-  files,
-  roomLinks,
-  roomRows,
-  tabId,
-  isVisible
-}: {
+type BotGroupTurnProps = {
   /** The group's host, which runs its members. */
   hostId: ExecutionHostId
   turn: Turn
@@ -68,7 +57,35 @@ export const BotGroupTurn = memo(function BotGroupTurn({
   onStop: (botId: string) => void
   onReply: (botId: string) => void
   scrollMessageToTop: (element: HTMLElement) => void
-}): React.JSX.Element {
+}
+
+export const BotGroupTurn = memo(function BotGroupTurn(props: BotGroupTurnProps) {
+  const { turn, session } = props
+  if (turn.joinedTurn) {
+    return null
+  }
+  const journalTurn = turn.frozenItems
+    ? undefined
+    : session?.groupTurnItems(turn.operationId, turn.workerDispatchIds)
+  return journalTurn?.joined ? null : (
+    <BotGroupTurnBody {...props} items={turn.frozenItems ?? journalTurn?.items ?? noItems} />
+  )
+})
+
+function BotGroupTurnBody({
+  hostId,
+  turn,
+  session,
+  onStop,
+  onReply,
+  scrollMessageToTop,
+  files,
+  roomLinks,
+  roomRows,
+  tabId,
+  isVisible,
+  items
+}: BotGroupTurnProps & Pick<BotGroupJournalTurn, 'items'>): React.JSX.Element {
   const t = useTranslate()
   useUiLanguageRevision()
   const [expanded, setExpanded] = useState(false)
@@ -85,11 +102,6 @@ export const BotGroupTurn = memo(function BotGroupTurn({
   )
   const { src, outfit } = useBotAvatarLook(bot)
   const submissions = session?.submissions ?? noItems
-  const readTurn = session?.groupTurnItems
-  const items = useMemo(
-    () => turn.frozenItems ?? readTurn?.(turn.operationId, turn.workerDispatchIds) ?? noItems,
-    [turn.frozenItems, turn.operationId, turn.workerDispatchIds, readTurn]
-  )
   const canonical = items.find((item) => item.body.kind === 'turn')
   const lifecycle = canonical?.body.kind === 'turn' ? canonical.body : null
   const submission = submissions.find(
@@ -302,4 +314,4 @@ export const BotGroupTurn = memo(function BotGroupTurn({
       </NativeChatLinkProviders>
     </BotGroupTranscriptOwner>
   )
-})
+}

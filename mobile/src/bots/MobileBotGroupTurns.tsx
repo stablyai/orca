@@ -13,6 +13,7 @@ import {
   botGroupOperationAdmitted,
   createBotGroupJournalIndexer,
   type indexBotGroupJournal,
+  type BotGroupJournalTurn,
   type BotGroupTurn,
   withBotGroupTurnAnswer
 } from '../../../src/shared/bots/bot-group'
@@ -44,6 +45,7 @@ export type MobileBotGroupSession = StructuredMobileSession & {
   groupTurnItems: ReturnType<typeof indexBotGroupJournal>
 }
 const transcript = createStructuredQuestionProjection(projectStructuredAgentStartItem)
+const noItems: never[] = []
 
 export const MobileBotGroupReader = memo(function Reader({
   turn,
@@ -86,9 +88,14 @@ export const MobileBotGroupReader = memo(function Reader({
       hasMore &&
       !loadingEarlier &&
       // Page only for a turn the session admitted; queued or refused ones have no older rows to find.
-      turn.operationIds.some(
-        (id) => groupTurnItems(id).length === 0 && botGroupOperationAdmitted(session.journal, id)
-      )
+      turn.operationIds.some((id) => {
+        const journalTurn = groupTurnItems(id)
+        return (
+          !journalTurn.joined &&
+          journalTurn.items.length === 0 &&
+          botGroupOperationAdmitted(session.journal, id)
+        )
+      })
     ) {
       void loadEarlier()
     }
@@ -111,32 +118,42 @@ export const MobileBotGroupReader = memo(function Reader({
   return null
 })
 
-export function MobileBotGroupTurn({
-  turn,
-  session,
-  onStop,
-  onReply,
-  client,
-  folderId
-}: {
+type MobileBotGroupTurnProps = {
   turn: BotGroupTurn
   client: RpcClient
   folderId?: string
   session?: MobileBotGroupSession
   onStop: () => void
   onReply: () => void
-}) {
+}
+
+export function MobileBotGroupTurn(props: MobileBotGroupTurnProps) {
+  const { turn, session } = props
+  if (turn.joinedTurn) {
+    return null
+  }
+  const journalTurn = turn.frozenItems
+    ? undefined
+    : session?.groupTurnItems(turn.operationId, turn.workerDispatchIds)
+  return journalTurn?.joined ? null : (
+    <MobileBotGroupTurnBody {...props} items={turn.frozenItems ?? journalTurn?.items ?? noItems} />
+  )
+}
+
+function MobileBotGroupTurnBody({
+  turn,
+  session,
+  onStop,
+  onReply,
+  client,
+  folderId,
+  items
+}: MobileBotGroupTurnProps & Pick<BotGroupJournalTurn, 'items'>) {
   const styles = useThemedStyles(groupStylesSheet)
   const messageStyles = useThemedStyles(stylesSheet)
   const colors = useMobileColors()
   const t = useMobileTranslation()
   const [expanded, setExpanded] = useState(false)
-  const items = useMemo(
-    () =>
-      turn.frozenItems ??
-      (session ? session.groupTurnItems(turn.operationId, turn.workerDispatchIds) : []),
-    [turn.frozenItems, session?.groupTurnItems, turn.operationId, turn.workerDispatchIds]
-  )
   const lifecycle = items.find((item) => item.body.kind === 'turn')?.body
   const clock = lifecycle?.kind === 'turn' ? lifecycle : null
   const queued = session?.queued.holds(turn.operationId)

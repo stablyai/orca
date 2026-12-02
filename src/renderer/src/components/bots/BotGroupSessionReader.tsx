@@ -2,11 +2,11 @@ import { memo, useEffect, useMemo } from 'react'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { useStructuredAgentSession } from '../native-chat/session/structured/use-structured-agent-session'
 import {
+  botGroupTurnAnchors,
   createBotGroupJournalIndexer,
   type indexBotGroupJournal,
   type BotGroupTurn
 } from '../../../../shared/bots/bot-group'
-import { structuredAgentTurnAnchors } from '../../../../shared/native-chat/transcript/turns/native-chat-turn-membership'
 import { useBotGroupSessionHistoryPaging } from './use-bot-group-session-history-paging'
 
 export type BotGroupSession = ReturnType<typeof useStructuredAgentSession> & {
@@ -33,7 +33,8 @@ export const BotGroupSessionReader = memo(function BotGroupSessionReader({
     queueFollowUps: true
   })
   const turnAnchors = useMemo(
-    () => structuredAgentTurnAnchors(controller.journalItems, controller.submissions),
+    () =>
+      botGroupTurnAnchors({ items: controller.journalItems, submissions: controller.submissions }),
     [controller.journalItems, controller.submissions]
   )
   const indexJournal = useMemo(() => createBotGroupJournalIndexer(), [])
