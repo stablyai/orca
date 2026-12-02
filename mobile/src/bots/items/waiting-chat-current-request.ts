@@ -82,8 +82,13 @@ export function readWaitingChatRequest(
         version: createNonSecureContextUuid()
       })
     })
-    const [prompt = null] = actionableStructuredPrompts({ items: [], currentRequests: items })
-    return { fence, prompt } as WaitingChatRequest
+    const prompt =
+      actionableStructuredPrompts({ items: [], currentRequests: items }).find(
+        (item): item is StructuredApprovalItem | StructuredQuestionItem =>
+          item.body.kind === 'approval' || item.body.kind === 'question'
+      ) ?? null
+    const request: WaitingChatRequest = { fence, prompt }
+    return request
   })()
   result.catch(() => {}).finally(cancel)
   return { result, cancel }

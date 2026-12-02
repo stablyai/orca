@@ -87,6 +87,10 @@ export function ItemAskAnswers({ item, hostName, client, disabled, answer, onOpe
   return <NeedsYouChips choices={choices} onOpen={onOpen} title={item.title} disabled={disabled} />
 }
 
+const isApproval = (
+  prompt: StructuredApprovalItem | StructuredQuestionItem
+): prompt is StructuredApprovalItem => prompt.body.kind === 'approval'
+
 /** A chat's own approval or question, answered through its card's response code once a fresh read
  *  shows the same prompt under the same fence. */
 function ChatAskAnswers({ sessionId, title, client, disabled, answer, onOpen }: ChatProps) {
@@ -144,8 +148,8 @@ function ChatAskAnswers({ sessionId, title, client, disabled, answer, onOpen }: 
         return (await respond()) ? null : (sendError.current ?? somethingWrong(t))
       })
   })
-  if (prompt.body.kind === 'approval') {
-    const permission = projectStructuredPermission(prompt as StructuredApprovalItem)
+  if (isApproval(prompt)) {
+    const permission = projectStructuredPermission(prompt)
     if (
       !permission ||
       isUrlApprovalSubject(permission.subject) ||
@@ -158,7 +162,7 @@ function ChatAskAnswers({ sessionId, title, client, disabled, answer, onOpen }: 
     )
     return <NeedsYouChips choices={choices} title={title} disabled={disabled} />
   }
-  const question = projectStructuredQuestion(prompt as StructuredQuestionItem)
+  const question = projectStructuredQuestion(prompt)
   if (!question) {
     return null
   }
