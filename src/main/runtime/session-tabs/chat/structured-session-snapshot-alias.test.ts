@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { RuntimeMobileSessionTabsSnapshot } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { RuntimeWorktreePsSummary } from '../../../../shared/worktree/catalog/runtime-worktree-contracts'
 import { OrcaRuntimeService } from '../../orca-runtime'
@@ -89,6 +89,37 @@ function createRuntime(connectionId?: string): OrcaRuntimeService {
 }
 
 describe('structured session snapshot worktree alias unification', () => {
+  const realPlatform = process.platform
+  beforeEach(() => {
+    Object.defineProperty(process, 'platform', { configurable: true, value: 'darwin' })
+  })
+  afterEach(() => {
+    Object.defineProperty(process, 'platform', { configurable: true, value: realPlatform })
+  })
+
+  it('keeps NFD and NFC worktrees as separate snapshots on linux, where they are different directories', () => {
+    Object.defineProperty(process, 'platform', { configurable: true, value: 'linux' })
+    const projectNfdChat = (runtime: OrcaRuntimeService): void =>
+      projectStructuredSessionTab(
+        runtime,
+        { workspaceId: NFD_WORKTREE, sessionId: SESSION_ID, agent: 'claude', activate: false },
+        () => {}
+      )
+    const publishedFirst = createRuntime()
+    publishRendererGraph(publishedFirst, NFC_WORKTREE)
+    projectNfdChat(publishedFirst)
+    const restoredFirst = createRuntime()
+    projectNfdChat(restoredFirst)
+    publishRendererGraph(restoredFirst, NFC_WORKTREE)
+
+    for (const runtime of [publishedFirst, restoredFirst]) {
+      const tabTypes = (id: string) =>
+        runtime.mobileSessionTabsByWorktree.get(id)?.tabs.map((tab) => tab.type)
+      expect(tabTypes(NFC_WORKTREE)).toEqual(['terminal'])
+      expect(tabTypes(NFD_WORKTREE)).toEqual(['agent-session'])
+    }
+  })
+
   it('merges a projected chat tab into the existing NFC renderer snapshot instead of splitting by NFD spelling', async () => {
     const runtime = createRuntime()
     publishRendererGraph(runtime, NFC_WORKTREE)

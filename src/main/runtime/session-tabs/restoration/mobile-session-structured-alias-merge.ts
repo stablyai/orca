@@ -7,6 +7,13 @@ import type { RuntimeMobileSessionAgentTab } from '../../../../shared/remote-run
 import { isHeadlessBuiltPublication } from '../publication/mobile-session-snapshot-equality'
 import type { MobileSessionSnapshotsByWorktree } from '../publication/mobile-session-snapshots-by-worktree'
 
+/** Only macOS volumes fold Unicode normalization; elsewhere NFD and NFC spellings are different
+ *  directories, so an alias may differ by path syntax but never by its non-ASCII characters. */
+function namesSameLocalDirectory(leftId: string, rightId: string): boolean {
+  const nonAscii = (id: string): string => id.replace(/[^\u0080-\uffff]/g, '')
+  return process.platform === 'darwin' || nonAscii(leftId) === nonAscii(rightId)
+}
+
 /** Pick the one local snapshot key matching `worktreeId` (exact first, then canonical identity) so
  *  local structured chat tabs stay unified with renderer terminal snapshots across Unicode/path aliases. */
 export function resolveLocalStructuredSessionSnapshotKey(
@@ -19,7 +26,10 @@ export function resolveLocalStructuredSessionSnapshotKey(
   }
   const candidates = [...snapshots.worktreeIdsForIdentity(worktreeId)].filter((candidate) => {
     const hostId = tryGetHostId(candidate)
-    return hostId === null || hostId === LOCAL_EXECUTION_HOST_ID
+    return (
+      (hostId === null || hostId === LOCAL_EXECUTION_HOST_ID) &&
+      namesSameLocalDirectory(candidate, worktreeId)
+    )
   })
   return candidates.length === 1 ? candidates[0]! : worktreeId
 }
@@ -53,6 +63,7 @@ export function absorbHeadlessStructuredAliasSnapshots(args: {
   for (const aliasId of identities) {
     if (
       aliasId === frameWorktree ||
+      !namesSameLocalDirectory(aliasId, frameWorktree) ||
       args.incomingWorktreeIds?.has(aliasId) ||
       args.unchangedWorktreeIds?.has(aliasId) ||
       args.hasAcceptedRendererSnapshot(aliasId)
