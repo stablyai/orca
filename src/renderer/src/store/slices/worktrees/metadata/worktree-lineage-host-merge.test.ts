@@ -55,10 +55,7 @@ describe('worktree-lineage-host-merge', () => {
         parentWorktreeId: 'repo-1::/tmp/parent',
         parentWorktreeInstanceId: 'inst-parent',
         origin: 'manual',
-        capture: {
-          confidence: 'explicit',
-          source: 'explicit'
-        } as unknown as WorktreeLineage['capture'],
+        capture: { confidence: 'explicit', source: 'manual-action' },
         createdAt: 1
       },
       'repo-remote::/tmp/wt-remote': {
@@ -67,16 +64,13 @@ describe('worktree-lineage-host-merge', () => {
         parentWorktreeId: 'repo-remote::/tmp/parent',
         parentWorktreeInstanceId: 'inst-parent',
         origin: 'manual',
-        capture: {
-          confidence: 'explicit',
-          source: 'explicit'
-        } as unknown as WorktreeLineage['capture'],
+        capture: { confidence: 'explicit', source: 'manual-action' },
         createdAt: 2
       }
     }
     const state = {
       repos,
-      settings: {} as never,
+      settings: null,
       worktreesByRepo: {},
       detectedWorktreesByRepo: {
         'repo-1': {

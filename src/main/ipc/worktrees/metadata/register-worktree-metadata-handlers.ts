@@ -1,8 +1,6 @@
-import { randomUUID } from 'node:crypto'
 import { ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from '../../lazy-ipc-handle-group'
-import { WORKSPACE_LINEAGE_DOMAINS } from '../../../persistence/profile-save-domains'
-import type { Store } from '../../../persistence/loading-store/store'
+import { worktreeLineageRevision } from './worktree-lineage-revision'
 import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
 import type { DiffCommentBaseMutation } from '../../../../shared/file-review/diff-comment-mutation'
 import { displayNameUpdatePinsLabel } from '../../../../shared/worktree/metadata/display-name-provenance'
@@ -31,31 +29,6 @@ import {
   shouldDropWslMoveProjectUpdate,
   wslMoveProjectRefForWorkspace
 } from '../../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
-
-const WORKSPACE_LINEAGE_DOMAIN_SET: ReadonlySet<string> = new Set(WORKSPACE_LINEAGE_DOMAINS)
-const lineageRevisionsByStore = new WeakMap<Store, { epoch: string; seq: number }>()
-
-/** Monotonic lineage revision per store; null when a mock store lacks write notifications. */
-function worktreeLineageRevision(store: Store): string | null {
-  if (typeof store.onStateWritten !== 'function') {
-    return null
-  }
-  let state = lineageRevisionsByStore.get(store)
-  if (!state) {
-    state = { epoch: randomUUID(), seq: 1 }
-    const tracked = state
-    store.onStateWritten((domains) => {
-      if (
-        domains === undefined ||
-        domains.some((domain) => WORKSPACE_LINEAGE_DOMAIN_SET.has(domain))
-      ) {
-        tracked.seq += 1
-      }
-    })
-    lineageRevisionsByStore.set(store, state)
-  }
-  return `${state.epoch}:${state.seq}`
-}
 
 export function registerWorktreeMetadataHandlers(
   context: WorktreeIpcContext,

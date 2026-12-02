@@ -62,9 +62,8 @@ export function getWorktreeHostId(
     return repoHostFallbackCache.get(repoId) ?? null
   }
   const repo = findRepoForHost(state.repos, repoId, { settings: state.settings })
-  const resolvedHostId = repo ? getRepoExecutionHostId(repo) : null
-  repoHostFallbackCache?.set(repoId, resolvedHostId)
-  return resolvedHostId
+  repoHostFallbackCache?.set(repoId, repo ? getRepoExecutionHostId(repo) : null)
+  return repo ? getRepoExecutionHostId(repo) : null
 }
 
 export function mergeLineageForHost(

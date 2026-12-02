@@ -243,11 +243,17 @@ export async function refreshWorktreeLineageForTarget(
   options: BackgroundRuntimeRefreshOptions = {}
 ): Promise<void> {
   if (target.kind === 'local') {
-    await runCoalescedLocalLineageRefresh(getState, getState, async (sinceRevision) => {
+    await runCoalescedLocalLineageRefresh(getState, async (sinceRevision) => {
       const lineageAtRequestStart = captureLineageAtRequestStart(getState())
       const result = await fetchWorktreeLineagePayload(target, options, sinceRevision)
+      const current = getState()
+      // Rows written mid-request outrank the reply, so the store no longer mirrors its revision.
+      const writtenDuringRequest =
+        current.worktreeLineageById !== lineageAtRequestStart.worktreeLineageById ||
+        current.workspaceLineageByChildKey !== lineageAtRequestStart.workspaceLineageByChildKey ||
+        current.crossStoreLineageByStoreKey !== lineageAtRequestStart.crossStoreLineageByStoreKey
       if (result.unchanged) {
-        return result.revision ?? sinceRevision
+        return writtenDuringRequest ? undefined : (result.revision ?? sinceRevision)
       }
       applyHostLineageRefresh(
         set,
@@ -256,7 +262,7 @@ export async function refreshWorktreeLineageForTarget(
         lineageAtRequestStart,
         lineageStoreKeyOfTarget(target)
       )
-      return result.revision
+      return writtenDuringRequest ? undefined : result.revision
     })
     return
   }

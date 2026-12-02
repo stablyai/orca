@@ -28,13 +28,20 @@ type LocalLineageRefreshEntry = {
   rerunRequested: boolean
 }
 
-const localLineageRefreshByStore = new WeakMap<object, LocalLineageRefreshEntry>()
+type LocalLineageReader = () => {
+  worktreeLineageById: Readonly<Record<string, WorktreeLineage>>
+  workspaceLineageByChildKey: Readonly<Record<string, WorkspaceLineage>>
+}
 
-function getLocalLineageRefreshEntry(storeKey: object): LocalLineageRefreshEntry {
-  let entry = localLineageRefreshByStore.get(storeKey)
+const localLineageRefreshByStore = new WeakMap<LocalLineageReader, LocalLineageRefreshEntry>()
+
+function getLocalLineageRefreshEntry(
+  getCurrentLineage: LocalLineageReader
+): LocalLineageRefreshEntry {
+  let entry = localLineageRefreshByStore.get(getCurrentLineage)
   if (!entry) {
     entry = { inFlight: null, rerunRequested: false }
-    localLineageRefreshByStore.set(storeKey, entry)
+    localLineageRefreshByStore.set(getCurrentLineage, entry)
   }
   return entry
 }
@@ -95,16 +102,12 @@ export async function fetchWorktreeLineagePayload(
   )
 }
 
-/** Coalesce concurrent local lineage bursts and gate repeat IPC reads on the store's revision token. */
+/** Coalesce concurrent local lineage bursts per store reader and gate repeat IPC reads on the store's revision token. */
 export async function runCoalescedLocalLineageRefresh(
-  storeKey: object,
-  getCurrentLineage: () => {
-    worktreeLineageById: Readonly<Record<string, WorktreeLineage>>
-    workspaceLineageByChildKey: Readonly<Record<string, WorkspaceLineage>>
-  },
+  getCurrentLineage: LocalLineageReader,
   runOnce: (sinceRevision: string | undefined) => Promise<string | undefined>
 ): Promise<void> {
-  const entry = getLocalLineageRefreshEntry(storeKey)
+  const entry = getLocalLineageRefreshEntry(getCurrentLineage)
   if (entry.inFlight) {
     entry.rerunRequested = true
     await entry.inFlight

@@ -1,134 +1,107 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { WorktreeLineage } from '../../../../../../shared/worktree/lineage-types'
-import type { AppState } from '../../../types'
-import { runCoalescedLocalLineageRefresh } from './local-worktree-lineage-refresh'
+import { createTestStore } from '../../../testing/app-store-test-fixture'
 import { refreshWorktreeLineageForTarget } from './worktree-lineage-refresh'
 
-function createLineageStore() {
-  let state = {
-    worktreeLineageById: {},
-    workspaceLineageByChildKey: {},
-    crossStoreLineageByStoreKey: {},
-    repos: [],
-    worktreesByRepo: {},
-    detectedWorktreesByRepo: {}
-  } as unknown as AppState
-  const set = (updater: unknown) => {
-    const next = typeof updater === 'function' ? updater(state) : updater
-    if (next && next !== state) {
-      state = { ...state, ...next }
-    }
+function lineageRow(worktreeId: string, createdAt: number): WorktreeLineage {
+  return {
+    worktreeId,
+    worktreeInstanceId: `${worktreeId}#instance`,
+    parentWorktreeId: 'r1::/root',
+    parentWorktreeInstanceId: 'r1::/root#instance',
+    origin: 'manual',
+    capture: { source: 'manual-action', confidence: 'explicit' },
+    createdAt
   }
-  const getState = () => state
-  const replaceState = (patch: Partial<AppState>) => {
-    state = { ...state, ...patch }
-  }
-  return { set: set as never, getState, replaceState }
 }
 
-describe('refreshWorktreeLineageForTarget local coalescing and revision gating', () => {
-  const originalWindow = globalThis.window
+type LineageServer = {
+  revision: string
+  lineage: Record<string, WorktreeLineage>
+  seenSince: (string | undefined)[]
+  holdNextReply: () => () => void
+}
 
+function stubLineageServer(): LineageServer {
+  let held: Promise<void> | null = null
+  const server: LineageServer = {
+    revision: 'epoch:1',
+    lineage: { 'r1::/wt1': lineageRow('r1::/wt1', 10) },
+    seenSince: [],
+    holdNextReply: () => {
+      let release = (): void => {}
+      held = new Promise<void>((resolve) => {
+        release = resolve
+      })
+      return release
+    }
+  }
+  const listLineage = async (args?: { sinceRevision?: string }) => {
+    server.seenSince.push(args?.sinceRevision)
+    const { revision, lineage } = server
+    const gate = held
+    held = null
+    await gate
+    return args?.sinceRevision === revision
+      ? { unchanged: true, revision }
+      : { revision, lineage, workspaceLineage: {} }
+  }
+  vi.stubGlobal('window', { api: { worktrees: { listLineage } } })
+  return server
+}
+
+describe('refreshWorktreeLineageForTarget local revision gating', () => {
   afterEach(() => {
-    if (originalWindow === undefined) {
-      delete (globalThis as Record<string, unknown>).window
-    } else {
-      globalThis.window = originalWindow
-    }
+    vi.unstubAllGlobals()
   })
 
-  it('keeps lineage identity stable on unchanged replies and fetches fresh after external store resets', async () => {
-    let releaseFirst!: () => void
-    const firstGate = new Promise<void>((resolve) => {
-      releaseFirst = resolve
-    })
-    let serverRevision = 'epoch:1'
-    let serverLineage: Record<string, { parentWorktreeId: string; createdAt: number }> = {
-      'r1::/wt1': { parentWorktreeId: 'r1::/root', createdAt: 10 }
-    }
-    let firstStarted = false
-    const seenSince: (string | undefined)[] = []
-    const listLineage = async (args?: { sinceRevision?: string }) => {
-      seenSince.push(args?.sinceRevision)
-      if (!firstStarted) {
-        firstStarted = true
-        await firstGate
-      }
-      if (args?.sinceRevision === serverRevision) {
-        return { unchanged: true, revision: serverRevision }
-      }
-      return {
-        revision: serverRevision,
-        lineage: serverLineage,
-        workspaceLineage: {}
-      }
-    }
-    ;(globalThis as unknown as { window: unknown }).window = {
-      api: { worktrees: { listLineage } }
-    }
+  it('reuses the applied lineage on unchanged replies and refetches after a store reset or revision bump', async () => {
+    const server = stubLineageServer()
+    const store = createTestStore()
+    const refresh = (): Promise<void> =>
+      refreshWorktreeLineageForTarget({ kind: 'local' }, store.setState, store.getState)
 
-    const { set, getState, replaceState } = createLineageStore()
-    const burst = Array.from({ length: 6 }, () =>
-      refreshWorktreeLineageForTarget({ kind: 'local' }, set, getState)
-    )
-    releaseFirst()
+    const release = server.holdNextReply()
+    const burst = Array.from({ length: 6 }, refresh)
+    release()
     await Promise.all(burst)
+    const afterBurst = store.getState().worktreeLineageById
+    expect(afterBurst).toEqual({ 'r1::/wt1': lineageRow('r1::/wt1', 10) })
+    expect(server.seenSince).toEqual([undefined, 'epoch:1'])
 
-    const afterBurst = getState().worktreeLineageById
-    expect(afterBurst).toEqual(serverLineage)
+    await refresh()
+    expect(store.getState().worktreeLineageById).toBe(afterBurst)
 
-    // Subsequent unchanged refresh preserves exact object identity.
-    await refreshWorktreeLineageForTarget({ kind: 'local' }, set, getState)
-    expect(getState().worktreeLineageById).toBe(afterBurst)
+    store.setState({ worktreeLineageById: {} })
+    await refresh()
+    expect(server.seenSince.at(-1)).toBeUndefined()
+    expect(store.getState().worktreeLineageById).toEqual({
+      'r1::/wt1': lineageRow('r1::/wt1', 10)
+    })
 
-    // External store reset clears the cached revision so the next refresh fetches full lineage.
-    replaceState({ worktreeLineageById: {} })
-    await refreshWorktreeLineageForTarget({ kind: 'local' }, set, getState)
-    expect(getState().worktreeLineageById).toEqual(serverLineage)
-    expect(seenSince.at(-1)).toBeUndefined()
-
-    // Server revision bump delivers the updated lineage.
-    serverRevision = 'epoch:2'
-    serverLineage = {
-      ...serverLineage,
-      'r1::/wt2': { parentWorktreeId: 'r1::/root', createdAt: 20 }
-    }
-    await refreshWorktreeLineageForTarget({ kind: 'local' }, set, getState)
-    expect(getState().worktreeLineageById).toEqual(serverLineage)
+    server.revision = 'epoch:2'
+    server.lineage = { 'r1::/wt1': lineageRow('r1::/wt1', 20) }
+    await refresh()
+    expect(store.getState().worktreeLineageById).toEqual({
+      'r1::/wt1': lineageRow('r1::/wt1', 20)
+    })
   })
 
-  it('drops stale sinceRevision in runCoalescedLocalLineageRefresh when lineage map identity changes externally', async () => {
-    const storeKey = {}
-    let worktreeLineageById: Record<string, WorktreeLineage> = {}
-    const workspaceLineageByChildKey = {}
-    const seenSince: (string | undefined)[] = []
+  it('does not trust a revision whose reply was merged over a row written mid-request', async () => {
+    const server = stubLineageServer()
+    const store = createTestStore()
+    const refresh = (): Promise<void> =>
+      refreshWorktreeLineageForTarget({ kind: 'local' }, store.setState, store.getState)
 
-    await runCoalescedLocalLineageRefresh(
-      storeKey,
-      () => ({ worktreeLineageById, workspaceLineageByChildKey }),
-      async (since) => {
-        seenSince.push(since)
-        return 'rev-1'
-      }
-    )
-    await runCoalescedLocalLineageRefresh(
-      storeKey,
-      () => ({ worktreeLineageById, workspaceLineageByChildKey }),
-      async (since) => {
-        seenSince.push(since)
-        return 'rev-1'
-      }
-    )
-    worktreeLineageById = {}
-    await runCoalescedLocalLineageRefresh(
-      storeKey,
-      () => ({ worktreeLineageById, workspaceLineageByChildKey }),
-      async (since) => {
-        seenSince.push(since)
-        return 'rev-1'
-      }
-    )
+    const release = server.holdNextReply()
+    const pending = refresh()
+    store.setState({ worktreeLineageById: { 'r1::/wt1': lineageRow('r1::/wt1', 99) } })
+    release()
+    await pending
+    expect(store.getState().worktreeLineageById['r1::/wt1']?.createdAt).toBe(99)
 
-    expect(seenSince).toEqual([undefined, 'rev-1', undefined])
+    await refresh()
+    expect(server.seenSince).toEqual([undefined, undefined])
+    expect(store.getState().worktreeLineageById['r1::/wt1']?.createdAt).toBe(10)
   })
 })
