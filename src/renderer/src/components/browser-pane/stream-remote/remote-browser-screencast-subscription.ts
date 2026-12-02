@@ -5,7 +5,8 @@ import type {
   BrowserScreencastPointer,
   BrowserScreencastReadyResult,
   BrowserScreencastResult,
-  BrowserScreencastViewportUpdatedResult
+  BrowserScreencastViewportUpdatedResult,
+  BrowserScreencastViewportUpdateFailedResult
 } from '../../../../../shared/browser/runtime/runtime-browser-contracts'
 import { withBrowserPaneUiRuntimeRpcSource } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-feature-interaction-source'
 import { e2eConfig } from '@/app-shell/startup/e2e-config'
@@ -69,6 +70,7 @@ export type RemoteBrowserScreencastEvents = {
   onPageMissing: () => void
   onFrame: (bytes: Uint8Array<ArrayBufferLike>) => void
   onViewportUpdated?: (event: BrowserScreencastViewportUpdatedResult) => void
+  onViewportUpdateFailed?: (event: BrowserScreencastViewportUpdateFailedResult) => void
   /** The page's cursor and hovered link; null from hosts without `pointerEvents`. */
   onPointer: (pointer: BrowserScreencastPointer | null) => void
   /** Whether this stream reports the page's own menus, and the menus it reports. */
@@ -90,7 +92,8 @@ export async function openRemoteBrowserScreencastStream(
   unsubscribe: () => void
   updateViewport?: (
     viewportSize: RemoteBrowserViewportSize,
-    deviceScaleFactor: number
+    deviceScaleFactor: number,
+    requestId?: number
   ) => Promise<boolean> | null
 }> {
   recordE2eScreencastSubscribe()
@@ -248,6 +251,8 @@ function dispatchScreencastResponse(
     void saveRemoteBrowserPagePrint(dialogPage, event)
   } else if (event.type === 'viewportUpdated') {
     events.onViewportUpdated?.(event)
+  } else if (event.type === 'viewportUpdateFailed') {
+    events.onViewportUpdateFailed?.(event)
   } else if (event.type === 'error') {
     events.onFailed(event.message)
   }

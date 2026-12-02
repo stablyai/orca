@@ -17,7 +17,10 @@ import {
   NOTIFICATION_PUSH_COVERAGE_MAX_DIGESTS,
   type NotificationPushCoverageRequest
 } from '../../../shared/rpc-contract/notifications/notifications-params'
-import type { MobilePushDeliveryMode } from './mobile-push-delivery-policy'
+import {
+  buildMobilePushNotificationPayload,
+  type MobilePushDeliveryMode
+} from './mobile-push-delivery-policy'
 
 const PUSH_RETRY_DELAY_MS = 2_000
 // Split requests at the gateway's per-send limit so extra paired phones still receive notifications.
@@ -205,14 +208,7 @@ export class PushDispatcher {
     }
     return {
       targets,
-      notification: {
-        expiresAt: Date.now() + 300_000,
-        ...(event.notificationId ? { notificationId: event.notificationId } : {}),
-        ...content,
-        ...(event.worktreeId ? { worktreeId: event.worktreeId } : {}),
-        ...(event.paneKey ? { paneKey: event.paneKey } : {}),
-        ...(event.executionHost ? { executionHost: event.executionHost } : {})
-      }
+      notification: buildMobilePushNotificationPayload(this.deliveryMode, event, content)
     }
   }
 
