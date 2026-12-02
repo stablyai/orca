@@ -191,8 +191,7 @@ export function withOrcaEntries(
   const values = [...entries].map(
     ([name, entry]) => [name, mcpAgentFileValue(edit.agent, entry)] as const
   )
-  // An empty file has no object to add them to yet.
-  if (base === null || base.trim() === '') {
+  if (base === null) {
     return `${JSON.stringify({ [key]: Object.fromEntries(values) }, null, 2)}\n`
   }
   return hasMcpServersTable(edit, base)
