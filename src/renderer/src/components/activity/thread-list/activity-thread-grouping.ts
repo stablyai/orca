@@ -24,6 +24,7 @@ function activityStatusRank(thread: AgentPaneThread): number {
 export function getActivityThreadGroup(
   thread: AgentPaneThread,
   groupBy: ActivityGroupBy,
+  isBotThread?: (thread: AgentPaneThread) => boolean,
   t: Translate = translate
 ): { key: string; label: string; state?: AgentDotState } {
   if (groupBy === 'none') {
@@ -35,8 +36,11 @@ export function getActivityThreadGroup(
     return { key: status, label: threadAgentStateLabel(thread, t), state: status }
   }
   if (groupBy === 'project') {
-    return thread.repo
-      ? { key: `project:${thread.repo.id}`, label: thread.repo.displayName }
+    if (thread.repo) {
+      return { key: `project:${thread.repo.id}`, label: thread.repo.displayName }
+    }
+    return isBotThread?.(thread)
+      ? { key: 'project:bots', label: t('bots.section.title', 'Bots') }
       : {
           key: 'project:unknown',
           label: t('auto.components.activity.ActivityPrototypePage.5651b216c6', 'Unknown project')
@@ -51,6 +55,7 @@ export function getActivityThreadGroup(
 export function buildActivityThreadGroups(
   threads: AgentPaneThread[],
   groupBy: ActivityGroupBy,
+  isBotThread?: (thread: AgentPaneThread) => boolean,
   t?: Translate
 ): ActivityThreadGroup[] {
   if (groupBy === 'none') {
@@ -59,7 +64,7 @@ export function buildActivityThreadGroups(
   const groups: ActivityThreadGroup[] = []
   const groupIndexByKey = new Map<string, number>()
   for (const thread of threads) {
-    const group = getActivityThreadGroup(thread, groupBy, t)
+    const group = getActivityThreadGroup(thread, groupBy, isBotThread, t)
     const existingIndex = groupIndexByKey.get(group.key)
     if (existingIndex === undefined) {
       groups.push({ ...group, threads: [thread] })

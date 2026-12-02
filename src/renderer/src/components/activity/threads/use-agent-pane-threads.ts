@@ -3,6 +3,9 @@ import { useAppStore } from '@/store'
 import type { AppState } from '@/store/types'
 import type { RuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
+import { selectBotsEnabled } from '@/lib/bots-enabled'
+import { readBots, subscribeToBotChanges } from '@/lib/bot-catalog-snapshot'
+import { botOfWorkspace, selectBotWorkspaceIdsKey } from '../inbox/activity-inbox-bot-workspace'
 import { isRunningActivityState } from '../events/activity-event-state'
 import {
   useAgentPaneThreadsDefaultHostId,
@@ -217,10 +220,26 @@ export function useAgentPaneThreads(args: {
     [allThreads, showChildAgents, hiddenChildAgentPaneKeys, effectiveSelectedPaneKey, badgeOnly]
   )
 
-  const visibleThreadGroups = useMemo(
-    () => (badgeOnly ? EMPTY_GROUPS : buildActivityThreadGroups(visibleThreads, groupBy)),
-    [visibleThreads, groupBy, badgeOnly]
+  // Never useBots(): it would start a bots.list. The snapshot notifies only when its lists change.
+  const allBots = useSyncExternalStore(subscribeToBotChanges, readBots)
+  const botsEnabled = useAppStore(selectBotsEnabled)
+  const groupBots = !badgeOnly && groupBy === 'project' && botsEnabled && allBots.length > 0
+  const bots = groupBots ? allBots : null
+  // Primitive key of bot-owned workspaces, so unrelated store writes never regroup.
+  const botWorkspaceKey = useAppStoreWithHostStatuses((s, statuses) =>
+    bots ? selectBotWorkspaceIdsKey(s, statuses, bots) : ''
   )
+  const visibleThreadGroups = useMemo(() => {
+    if (badgeOnly) {
+      return EMPTY_GROUPS
+    }
+    const isBotThread =
+      bots && botWorkspaceKey
+        ? (thread: AgentPaneThread) =>
+            botOfWorkspace(useAppStore.getState(), bots, thread.worktree) !== null
+        : undefined
+    return buildActivityThreadGroups(visibleThreads, groupBy, isBotThread)
+  }, [visibleThreads, groupBy, badgeOnly, bots, botWorkspaceKey])
 
   return {
     storeData,
