@@ -50,7 +50,7 @@ export { revokeRemoteFilePreviewGrants } from './preview-grant-registry'
 
 export const MEDIA_PREVIEW_CUSTOM_SCHEME: Electron.CustomScheme = {
   scheme: MEDIA_PREVIEW_SCHEME,
-  // No fetch or CORS: only <img>/<video>/<audio> elements load these URLs; PDF ranges go over IPC.
+  // No fetch or CORS: only media elements load these URLs; PDF ranges and image copies use IPC.
   privileges: { standard: true, secure: true, stream: true }
 }
 

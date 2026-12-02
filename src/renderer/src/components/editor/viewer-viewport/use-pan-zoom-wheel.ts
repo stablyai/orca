@@ -34,6 +34,8 @@ export type PanZoomViewport = {
   zoomBy: (factor: number) => void
   fit: () => void
   showActualSize: () => void
+  /** Drops the press in progress so its release neither pans nor zooms, e.g. once it opened a menu. */
+  cancelGesture: () => void
 }
 
 export type PanZoomGeometry = {

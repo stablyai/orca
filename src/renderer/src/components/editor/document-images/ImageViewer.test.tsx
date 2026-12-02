@@ -80,7 +80,7 @@ it('copies an orca-media PNG from the editor viewer’s right-click menu', async
 
   fireEvent.load(screen.getByAltText('logo.png'))
   fireEvent.contextMenu(screen.getByTestId('pan-zoom-image-canvas'))
-  fireEvent.click(await screen.findByRole('menuitem', { name: 'Copy Image' }))
+  fireEvent.click(await screen.findByRole('menuitem', { name: 'Copy image' }))
 
   await waitFor(() =>
     expect(writeClipboardImage).toHaveBeenCalledWith(
@@ -103,7 +103,7 @@ it('refuses an oversized orca-media PNG without writing to the clipboard', async
 
   fireEvent.load(screen.getByAltText('huge.png'))
   fireEvent.contextMenu(screen.getByTestId('pan-zoom-image-canvas'))
-  fireEvent.click(await screen.findByRole('menuitem', { name: 'Copy Image' }))
+  fireEvent.click(await screen.findByRole('menuitem', { name: 'Copy image' }))
 
   await waitFor(() =>
     expect(readPreviewRange.mock.calls.length).toBeGreaterThanOrEqual(
