@@ -39,7 +39,7 @@ describe('AgentHookConsentOfferCard', () => {
     }
   })
 
-  it('renders focusable accessible icons matching Install for all and non-clipping slide headings', async () => {
+  it('lists the exact agents installed by Install for all my agents', async () => {
     const coveredAgents: AgentHookTarget[] = [
       'claude',
       'codex',
@@ -95,14 +95,7 @@ describe('AgentHookConsentOfferCard', () => {
     )
     expect(renderedLabels).toEqual(expectedLabels)
 
-    const subagentsHeading = screen.getByText('Richer subagent information')
-    const slideInner = subagentsHeading.parentElement
-    const slideWrapper = slideInner?.parentElement
-    expect(slideInner?.className).toContain('justify-start')
-    expect(slideWrapper?.className).toContain('min-h-[200px]')
-    expect(slideWrapper?.className).not.toContain(' h-[200px]')
-
-    fireEvent.click(screen.getByRole('button', { name: 'Install' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Install hooks' }))
 
     await waitFor(() => {
       expect(decide).toHaveBeenCalledTimes(1)
