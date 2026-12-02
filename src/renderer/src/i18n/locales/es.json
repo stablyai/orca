@@ -29456,7 +29456,7 @@
         "notSent": "No enviado.",
         "retry": "Reintentar",
         "discard": "Descartar",
-        "reopened": "· Elemento reabierto",
+        "reopenedTo": "· Elemento reabierto con estado",
         "workerFailed": "Trabajador detenido:",
         "workerFinished": "Trabajador finalizado:",
         "anotherAgent": "Otro agente",

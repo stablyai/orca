@@ -28676,7 +28676,7 @@
         "notSent": "未发送",
         "retry": "重试",
         "discard": "放弃",
-        "reopened": "重新打开了此事项",
+        "reopenedTo": "重新打开了此事项，移至",
         "workerFailed": "工作者已停止：",
         "workerFinished": "工作者已完成：",
         "workerStarted": "工作者已启动：",
