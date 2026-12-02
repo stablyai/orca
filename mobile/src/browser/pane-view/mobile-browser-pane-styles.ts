@@ -88,12 +88,6 @@ export const mobileBrowserPaneStylesSheet = themedStyleSheet((colors) => ({
     opacity: 0,
     fontSize: COMPOSER_TEXT_SIZE
   },
-  promptLine: {
-    color: colors.textSecondary,
-    fontSize: typography.bodySize,
-    lineHeight: 20,
-    marginTop: spacing.xs
-  },
   promptFields: {
     gap: spacing.sm,
     marginTop: spacing.md
