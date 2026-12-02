@@ -21,6 +21,7 @@ export function usableHere(store: SharedBotHostStore, shareId: string): boolean 
  *  before, or by this account on another of its devices (the cloud says one reaches it). */
 function kept(store: SharedBotHostStore, share: MineShare): boolean {
   return (
+    !store.hasUnread(share.shareId) &&
     usableHere(store, share.shareId) &&
     (store.get(share.shareId) !== undefined || share.state === 'ready')
   )
@@ -31,16 +32,22 @@ export function sharedBotRequests(
   store: SharedBotHostStore,
   shares: ReadonlyMap<string, MineShare> | null
 ): SharedBotRequestView[] {
-  return [...(shares?.values() ?? [])]
-    .filter((share) => !kept(store, share) && usableHere(store, share.shareId))
-    .map(({ shareId, botId, botName, ownerName, botPurpose, agentCard }) => ({
-      shareId,
-      botId,
-      botName,
-      ownerName,
-      ...(botPurpose ? { botPurpose } : {}),
-      ...(agentCard ? { agentCard } : {})
-    }))
+  return (
+    [...(shares?.values() ?? [])]
+      // One another build keeps here is that build's to answer, never offered again with new keys.
+      .filter(
+        (share) =>
+          !kept(store, share) && !store.hasUnread(share.shareId) && usableHere(store, share.shareId)
+      )
+      .map(({ shareId, botId, botName, ownerName, botPurpose, agentCard }) => ({
+        shareId,
+        botId,
+        botName,
+        ownerName,
+        ...(botPurpose ? { botPurpose } : {}),
+        ...(agentCard ? { agentCard } : {})
+      }))
+  )
 }
 
 /** Applies the list; returns the kept shares it no longer lists, now removed. */
@@ -58,7 +65,8 @@ export function applySharedBotMine(
   const listed = new Set(shares.map((share) => share.shareId))
   const gone = store.list().filter((entry) => !listed.has(entry.shareId))
   gone.forEach((entry) => deps.closeLink(entry.shareId))
-  store.remove(new Set(gone.map((entry) => entry.shareId)))
+  const goneUnread = store.unreadShareIds().filter((shareId) => !listed.has(shareId))
+  store.remove(new Set([...gone.map((entry) => entry.shareId), ...goneUnread]))
   for (const share of shares.filter((candidate) => kept(store, candidate))) {
     const entry = store.get(share.shareId) ?? newSharedBotHostEntry(share)
     const { hostKey: _hostKey, ...rest } = entry

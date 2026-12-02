@@ -82,7 +82,9 @@ const SharedBotHostEntry = lazyZodSchema(() =>
     deviceKey: KeyPair,
     sealKey: KeyPair,
     // The host's latest answer: its key and this device's id there, and a relay invite while unexpired.
-    offer: lazyZodSchema(() => BotTeamShareOffer.loose()).optional(),
+    offer: lazyZodSchema(() =>
+      BotTeamShareOffer.loose().extend({ relay: BotTeamShareOffer.shape.relay.loose() })
+    ).optional(),
     // The offer's invite the relay refused (spent or expired early): never dialed again.
     refusedInvite: Text.optional(),
     // Minted and persisted before install, so a lost reply retries the same request.
@@ -138,16 +140,18 @@ const SharedBotHostsFile = lazyZodSchema(() =>
     v: z.literal(1),
     shares: z.array(z.unknown()),
     // Shares this account declined, and when: never offered again. Absent in a file from before.
-    declined: z.array(z.unknown()).max(1000).catch([]).default([])
+    declined: z.array(z.unknown()).default([])
   })
 )
 const Declined = lazyZodSchema(() =>
   z.looseObject({ shareId: BotShareIdSchema, declinedAt: z.number().int().nonnegative() })
 )
 
+type DeclinedRow = z.infer<typeof Declined>
+
 type ParsedFile = {
   entries: SharedBotHostEntry[]
-  declined: Map<string, number>
+  declined: Map<string, DeclinedRow>
   /** What this build couldn't read, written back as it was: another build's shares and keys. */
   kept: { shares: unknown[]; declined: unknown[]; top: Record<string, unknown> }
 }
@@ -168,11 +172,11 @@ function parseFile(text: string): ParsedFile | null {
     }
     return entry.data ?? []
   })
-  const declinedAt = new Map<string, number>()
+  const declinedAt = new Map<string, DeclinedRow>()
   for (const raw of declined) {
     const entry = Declined.safeParse(raw)
     if (entry.success) {
-      declinedAt.set(entry.data.shareId, entry.data.declinedAt)
+      declinedAt.set(entry.data.shareId, entry.data)
     } else {
       kept.declined.push(raw)
     }
@@ -190,7 +194,7 @@ function shareIdOf(raw: unknown): unknown {
 export class SharedBotHostStore {
   private readonly path: string
   private entries: SharedBotHostEntry[] = []
-  private declinedAt = new Map<string, number>()
+  private declinedAt = new Map<string, DeclinedRow>()
   private kept = NOTHING_KEPT
   // False when the last load met a share it could not read, so the kept list is not every share.
   private readWhole = true
@@ -256,7 +260,25 @@ export class SharedBotHostStore {
     return this.entries.find((entry) => entry.shareId === shareId)
   }
 
+  /** Whether the file keeps an entry for `shareId` this build can't read: another build's, with its
+   *  keys. This build neither offers, accepts nor keeps a second entry for it. */
+  hasUnread(shareId: string): boolean {
+    return this.kept.shares.some((raw) => shareIdOf(raw) === shareId)
+  }
+
+  /** Share ids of the entries this build can't read. */
+  unreadShareIds(): string[] {
+    return this.kept.shares.flatMap((raw) => {
+      const shareId = shareIdOf(raw)
+      return typeof shareId === 'string' ? [shareId] : []
+    })
+  }
+
   put(entry: SharedBotHostEntry): void {
+    if (this.hasUnread(entry.shareId)) {
+      console.warn('[shared-agents] not keeping a second entry for a share this Orca cannot read')
+      return
+    }
     this.write([...this.entries.filter((other) => other.shareId !== entry.shareId), entry])
   }
 
@@ -297,14 +319,14 @@ export class SharedBotHostStore {
   /** Keeps that this account declined the share at `at`, so it is never offered again. */
   decline(shareId: string, at: number): void {
     if (!this.declinedAt.has(shareId)) {
-      this.declinedAt.set(shareId, at)
+      this.declinedAt.set(shareId, { shareId, declinedAt: at })
       this.write(this.entries)
     }
   }
 
   /** This account's answer to the share, for `botShareUsable`. */
   answer(shareId: string): BotShareAnswered {
-    const declinedAt = this.declinedAt.get(shareId)
+    const declinedAt = this.declinedAt.get(shareId)?.declinedAt
     return declinedAt === undefined ? {} : { declinedAt }
   }
 
@@ -324,10 +346,7 @@ export class SharedBotHostStore {
       console.warn('[shared-agents] not saving shared agents over a file this Orca cannot read')
       return
     }
-    const declined = [
-      ...[...this.declinedAt].map(([shareId, declinedAt]) => ({ shareId, declinedAt })),
-      ...this.kept.declined
-    ]
+    const declined = [...this.declinedAt.values(), ...this.kept.declined]
     const contents = JSON.stringify(
       { ...this.kept.top, v: 1, shares: [...entries, ...this.kept.shares], declined },
       null,

@@ -7,6 +7,9 @@ import {
   SHARED_BOT_HOSTS_FILENAME,
   SharedBotHostStore
 } from './shared-bot-host-store'
+import { applySharedBotMine, sharedBotRequests } from './shared-bot-mine-apply'
+import type { MineShare } from './shared-bot-pairing'
+import { NODE_PAIRED_E2EE_PRIMITIVES } from '../../../shared/remote-runtime/e2ee/node/paired-e2ee-node-primitives'
 
 describe('the shared agents file a newer Orca wrote', () => {
   const dirs: string[] = []
@@ -83,6 +86,88 @@ describe('the shared agents file a newer Orca wrote', () => {
         declinedLater
       ]
     })
+  })
+
+  it("keeps the offer's relay fields and declined rows it can't read, past any count", async () => {
+    const known = newSharedBotHostEntry({
+      shareId: 'share-1',
+      botId: 'bot-1',
+      botName: 'Ranger',
+      ownerName: 'Jin'
+    })
+    const offer = {
+      v: 1,
+      relay: {
+        v: 1,
+        directorUrl: 'https://director.example.com',
+        cellUrl: 'https://cell.example.com',
+        assignmentEpoch: 1,
+        relayHostId: 'AAAAAAAAAAAAAAAA',
+        inviteToken: 'A'.repeat(43),
+        e2eeFraming: 2,
+        inviteExpiresAt: 2,
+        futureRelayField: 'kept'
+      },
+      hostPublicKeyB64: Buffer.from(
+        NODE_PAIRED_E2EE_PRIMITIVES.generateKeyPair().publicKey
+      ).toString('base64'),
+      deviceId: 'device-1',
+      botId: 'bot-1'
+    }
+    const declined = Array.from({ length: 1200 }, (_, index) => ({
+      shareId: `declined-${index}`,
+      declinedAt: index,
+      futureDeclinedField: index
+    }))
+    const dir = fileIn({ v: 1, shares: [{ ...known, offer }], declined })
+
+    const store = new SharedBotHostStore(dir)
+    await store.load()
+    store.put({ ...store.get('share-1')!, botName: 'Renamed' })
+    await store.flushed()
+
+    expect(read(dir)).toEqual({
+      v: 1,
+      shares: [{ ...known, offer, botName: 'Renamed' }],
+      declined
+    })
+  })
+
+  it('never keeps a second entry, with new keys, for a share it can only keep as it was', async () => {
+    const unreadable = {
+      shareId: 'share-2',
+      futureShape: true,
+      deviceKey: { publicKeyB64: 'pk2', secretKeyB64: 'sk2' },
+      sealKey: { publicKeyB64: 'spk2', secretKeyB64: 'ssk2' }
+    }
+    const dir = fileIn({ v: 1, shares: [unreadable], declined: [] })
+    const store = new SharedBotHostStore(dir)
+    await store.load()
+    const listed: MineShare = {
+      shareId: 'share-2',
+      botId: 'bot-2',
+      botName: 'Scout',
+      ownerName: 'Jin',
+      hostOnline: true,
+      state: 'ready',
+      held: []
+    }
+
+    applySharedBotMine(
+      { store, held: { applyMine: () => {}, settle: (held) => [...held] }, closeLink: () => {} },
+      [listed],
+      0
+    )
+    store.put(newSharedBotHostEntry(listed))
+    await store.flushed()
+
+    expect(read(dir)).toEqual({ v: 1, shares: [unreadable], declined: [] })
+    expect(
+      sharedBotRequests(
+        store,
+        new Map([['share-2', { ...listed, state: 'needs-accept' as const }]])
+      )
+    ).toEqual([])
   })
 
   it('never writes over a file whose shape this build does not know', async () => {

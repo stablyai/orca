@@ -164,6 +164,28 @@ describe('items write floor', () => {
     store.dispose()
   })
 
+  it("records the floor on an earlier preview's file once this build opens it, so the build before can write it", () => {
+    const dir = mkdtempSync(join(tmpdir(), 'orca-items-floor-'))
+    dirs.push(dir)
+    const path = join(dir, 'bot-items.sqlite')
+    // The preview ran every step of this build's but recorded no floor.
+    readFile(path, (db) => {
+      for (const [step, { sql }] of BOT_ITEMS_MIGRATIONS.entries()) {
+        db.exec(sql)
+        db.exec(`PRAGMA user_version = ${step + 1}`)
+      }
+    })
+    readFile(path, (db) =>
+      expect(migrateSqliteSchema(db, BOT_ITEMS_MIGRATIONS.slice(0, 4))).toBe('read-only')
+    )
+
+    BotItemsStore.open(path).dispose()
+
+    readFile(path, (db) =>
+      expect(migrateSqliteSchema(db, BOT_ITEMS_MIGRATIONS.slice(0, 4))).toBe('newer')
+    )
+  })
+
   it('stays read-only on a file one floor-raising step ahead, and says why in words', () => {
     const { path, uid } = itemsFile()
     migrateAs(path, [...BOT_ITEMS_MIGRATIONS, ADDITIVE, RAISING])
