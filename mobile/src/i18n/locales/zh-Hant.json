@@ -6343,6 +6343,7 @@
       "connect": "連線 {{service}}"
     },
     "workspaces": {
+      "heading": "工作區 · {{total}}",
       "show": "顯示 {{name}} 的工作區",
       "hide": "隱藏 {{name}} 的工作區"
     },
@@ -8383,6 +8384,8 @@
     "cloningName": "正在複製 {{name}}",
     "cloneRepository": "複製儲存庫",
     "clone": "複製",
+    "cancelClone": "取消複製",
+    "cancelCloneUnconfirmed": "無法確認是否已取消。複製可能仍在進行。",
     "cloningElapsed": "正在複製… {{elapsed}}",
     "repositoryUrl": "儲存庫 URL",
     "name": "名稱",

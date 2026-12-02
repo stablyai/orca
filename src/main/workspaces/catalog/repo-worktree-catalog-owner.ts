@@ -23,6 +23,7 @@ import {
 import { isLiveWorktreeCatalogRoute } from './repo-worktree-catalog-route'
 import { verify } from './repo-worktree-catalog-verification'
 import { onWslDiscoveryChanged } from '../../wsl/discovery/wsl-discovery-change'
+import { isUnavailableWorktreeCatalogRoot } from './worktree-catalog-scan-availability'
 
 type Flight = {
   revision: number
@@ -244,10 +245,11 @@ export async function readWorktreeCatalog(
     const now = Date.now()
     const failure = entry.failure
     if (
-      requirement.reusesFailure &&
-      failure?.startedBy === requirement.kind &&
+      failure?.outcome.kind === 'failed' &&
       isCurrent(entry, failure) &&
-      now - failure.startedAt <= requirement.maxAgeMs
+      now - failure.startedAt <= requirement.maxAgeMs &&
+      ((requirement.reusesFailure && failure.startedBy === requirement.kind) ||
+        isUnavailableWorktreeCatalogRoot(failure.outcome.error))
     ) {
       return { observation: failure, superseded: false }
     }

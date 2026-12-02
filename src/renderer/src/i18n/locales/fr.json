@@ -22333,15 +22333,6 @@
         "timelineTerminal": "Parcourir la chronologie de la session dans le terminal",
         "exportTerminal": "Exporter la session dans le terminal"
       },
-      "modelDescriptions": {
-        "grok_4_7": "Le dernier modèle de pointe de xAI",
-        "grok_4_6": "Le précédent modèle de pointe de xAI",
-        "grok_4_5": "Un ancien modèle de pointe de xAI",
-        "fable": "Le plus performant pour les tâches les plus difficiles et longues",
-        "opus": "Idéal pour les tâches complexes du quotidien",
-        "sonnet": "Efficace pour les tâches courantes",
-        "haiku": "Le plus rapide pour des réponses immédiates"
-      },
       "transcript": {
         "imageFallback": "Image"
       },
@@ -22823,6 +22814,7 @@
         "opensAntigravitySettings": "Ouvre Paramètres → Comptes → Antigravity",
         "signIn": "Se connecter",
         "signsInClaudeAccount": "Connecte ce compte Claude",
+        "signsInCodexAccount": "Connecte ce compte Codex",
         "runsCommand": "Exécute {{command}} dans un terminal",
         "thenSlashCommand": "Connectez-vous, puis saisissez {{slashCommand}}.",
         "signsInAgy": "Connecte agy avec Google dans votre navigateur"
@@ -28748,11 +28740,9 @@
       "sortName": "Nom",
       "sortManualDescription": "Faites glisser les bots pour les organiser. Les nouveaux bots se placent en haut.",
       "sortSmartDescription": "Les bots qui ont besoin de vous passent en premier, puis le tri se fait par activité récente.",
-      "filters": "Filtres",
       "hidePaused": "Masquer les bots en pause",
       "hideSleepingWorkers": "Masquer les workers en veille",
       "hideSleepingWorkersAria": "Masquer les espaces de travail de workers d’un bot dans lesquels rien ne s’exécute",
-      "allHidden": "Tous les bots sont en pause et masqués.",
       "activeFilters_many": "Options des bots ({{count}} filtres actifs)"
     },
     "new": {
@@ -29213,7 +29203,7 @@
         "notSent": "Non envoyé.",
         "retry": "Réessayer",
         "discard": "Abandonner",
-        "reopened": "· réouverture de cet élément",
+        "reopenedTo": "· réouverture de cet élément au statut",
         "workerFailed": "Worker arrêté :",
         "workerFinished": "Worker terminé :",
         "you": "Vous",

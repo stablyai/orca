@@ -52,7 +52,8 @@ export function emitChange(scope: RichMarkdownEditorScope) {
   syncTaskCheckboxes(scope)
   showWorkspaceImages(scope)
   const pendingGeneration = scope.documentGeneration
-  scope.lastMarkdown = currentMarkdown(scope)
+  const finalNewline = scope.lastMarkdown.endsWith('\n') ? '\n' : ''
+  scope.lastMarkdown = currentMarkdown(scope) + finalNewline
   post(scope, { type: 'change', markdown: scope.lastMarkdown, generation: pendingGeneration })
 }
 

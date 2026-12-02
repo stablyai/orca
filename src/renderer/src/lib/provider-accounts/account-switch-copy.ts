@@ -58,6 +58,8 @@ export function claudeAccountSwitchCopy(t: Translate = translate): AccountSwitch
           return t('accounts.claude.switchSessions.reasonUnknownAccount', 'Account unknown')
         case 'no-session':
           return t('accounts.claude.switchSessions.reasonNoSession', "Can't resume")
+        case 'hooks-off':
+          return t('accounts.claude.switchSessions.reasonHooksOff', 'Claude status hooks are off')
         case 'shared-session':
           return t(
             'accounts.claude.switchSessions.reasonSharedSession',

@@ -10,6 +10,10 @@ on:
         description: Reuse the validated Windows node-pty prebuild cache on unsigned dev builds
         type: boolean
         default: false
+      standalone_bun:
+        description: Build standalone Bun zero-Node orcad template instead of pinned Node
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -47,7 +51,8 @@ jobs:
         shell: bash
         env:
           RUNNER_PROFILE: github-hosted
-        run: echo "key=orcad-qualified-template-v2-$RUNNER_PROFILE-$(git -C .build/workflow-policy rev-parse HEAD:.github)-$(git rev-parse HEAD)-$(date -u +%Y%m%d)" >> "$GITHUB_OUTPUT"
+          ORCAD_RUNTIME_MODE: ${{ inputs.standalone_bun && 'bun' || 'node' }}
+        run: echo "key=orcad-qualified-template-v2-$ORCAD_RUNTIME_MODE-$RUNNER_PROFILE-$(git -C .build/workflow-policy rev-parse HEAD:.github)-$(git rev-parse HEAD)-$(date -u +%Y%m%d)" >> "$GITHUB_OUTPUT"
       - uses: actions/cache/restore@v5
         id: restore
         continue-on-error: true
@@ -86,6 +91,7 @@ jobs:
       ref: ${{ inputs.ref }}
       build_template: true
       reuse_windows_prebuild_cache: ${{ inputs.reuse_windows_prebuild_cache }}
+      standalone_bun: ${{ inputs.standalone_bun }}
 
   save:
     needs: [cache, qualify]

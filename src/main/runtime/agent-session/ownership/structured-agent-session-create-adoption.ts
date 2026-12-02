@@ -40,6 +40,9 @@ export type StructuredAgentSessionCreateIntentInput = {
   structuredAgentCliSourceEvidence?: StructuredAgentCliSourceEvidence
   /** A folder inside the workspace the new chat runs in. */
   launchDirectory?: string
+  assertActive?: () => void
+  /** The account is prepared only when an accepted first turn starts its provider. */
+  deferAccountPreparation?: true
 }
 
 export function resolveCommittedStructuredAgentSessionAdoptionIntent(input: {

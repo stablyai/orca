@@ -14,6 +14,12 @@ import {
   type WorkerEntryLayout
 } from '../../worker-threads/worker-thread-entry-path'
 import { resolveLinuxRustDaemonScopeCommand } from '../executable-host/linux/linux-rust-daemon-scope'
+import {
+  getMacDaemonBundleRoot,
+  materializeMacRustDaemonBundle,
+  requiresMacSignedTerminalHostBundle
+} from '../executable-host/macos/macos-daemon-bundle'
+import { retireOtherMacDaemonCopies } from '../executable-host/macos/macos-daemon-bundle-retirement'
 import { launchMacRustDaemonViaLaunchd } from '../executable-host/macos/macos-rust-daemon-launchd'
 import { DaemonClient } from '../transport/client/daemon-client'
 import { terminateLaunchedDaemonChild } from './daemon-launched-child'
@@ -52,21 +58,47 @@ export function rustDaemonCandidates(
 }
 
 export async function resolveRustDaemonBinary(): Promise<string | null> {
-  // Default ON on macOS, Linux, and Bun-compiled Windows executables (`ORCA_USE_RUST_DAEMON=0` kill switch);
-  // Windows Electron desktop remains opt-in (`=1`) until packaged D7 ConPTY screen parity is resolved.
-  const enabled =
-    process.platform === 'win32' && !isBunCompiledExecutable()
-      ? process.env.ORCA_USE_RUST_DAEMON === '1'
-      : process.env.ORCA_USE_RUST_DAEMON !== '0'
+  // Default ON on macOS, Linux, and Windows (`ORCA_USE_RUST_DAEMON=0` kill switch).
+  const enabled = process.env.ORCA_USE_RUST_DAEMON !== '0'
   if (!enabled) {
-    if (process.platform !== 'win32' || isBunCompiledExecutable()) {
+    trackRustNativeDaemonLaunch({
+      daemon: 'terminal_host',
+      outcome: 'fallback_node',
+      reason: 'disabled_env'
+    })
+    return null
+  }
+  if (
+    requiresMacSignedTerminalHostBundle({
+      platform: process.platform,
+      terminalHostBinOverride: process.env.ORCA_TERMINAL_HOST_BIN,
+      bunCompiledExecutable: isBunCompiledExecutable(),
+      packaged: hasAppEnvironment() && getAppEnvironment().isPackaged()
+    })
+  ) {
+    // Packaged macOS must run the signed `Orca Terminal Host.app` bundle (matching Orca.app's
+    // CFBundleIdentifier and designated requirement) so launchd preserves TCC grants without re-prompting.
+    const controller = new AbortController()
+    const timer = setTimeout(() => controller.abort(), 10_000)
+    try {
+      const root = getMacDaemonBundleRoot(getAppEnvironment().getPath('userData'))
+      const bundle = await materializeMacRustDaemonBundle(root, controller.signal)
+      void retireOtherMacDaemonCopies(root, bundle.directory)
+      return bundle.execPath
+    } catch (error) {
+      console.warn(
+        '[daemon] failed to materialize signed macOS Rust terminal host bundle; falling back to Node:',
+        error
+      )
       trackRustNativeDaemonLaunch({
         daemon: 'terminal_host',
         outcome: 'fallback_node',
-        reason: 'disabled_env'
+        reason: 'relocation_failed'
       })
+      return null
+    } finally {
+      clearTimeout(timer)
     }
-    return null
   }
   const binName = process.platform === 'win32' ? 'orca-terminal-host.exe' : 'orca-terminal-host'
   const mode = process.platform === 'win32' ? fsConstants.F_OK : fsConstants.X_OK
@@ -238,6 +270,8 @@ export async function tryLaunchRustDaemon(
       }
       return { child: null, client: launchdResult.client, shutdown: launchdResult.shutdown }
     }
+    // On packaged macOS, do not fall through to a bare spawn that would lose update-safe TCC attribution.
+    return null
   }
 
   if (process.platform === 'linux') {

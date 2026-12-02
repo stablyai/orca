@@ -147,7 +147,7 @@ export async function sendRemoteRuntimeRequestOnSocket<TResult>(
         clearTimeout(timeout)
         try {
           cleanupSocketListeners()
-          ws?.close()
+          void (result.ok ? ws?.close() : ws?.terminate())
         } catch {
           // ignore best-effort close
         }

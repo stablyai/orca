@@ -1,5 +1,6 @@
 import { ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from '../../lazy-ipc-handle-group'
+import { worktreeLineageRevision } from './worktree-lineage-revision'
 import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
 import type { DiffCommentBaseMutation } from '../../../../shared/file-review/diff-comment-mutation'
 import { displayNameUpdatePinsLabel } from '../../../../shared/worktree/metadata/display-name-provenance'
@@ -93,12 +94,24 @@ export function registerWorktreeMetadataHandlers(
     }
   )
 
-  ipc.handle('worktrees:listLineage', async () => {
+  ipc.handle('worktrees:listLineage', async (_event, args?: { sinceRevision?: string }) => {
+    const initialRevision = worktreeLineageRevision(store)
+    if (
+      initialRevision !== null &&
+      typeof args?.sinceRevision === 'string' &&
+      args.sinceRevision === initialRevision
+    ) {
+      return { unchanged: true, revision: initialRevision }
+    }
+    const installationId = await runtime.readStoreInstallationId()
+    // Read revision synchronously beside the lineage maps so mid-await mutations never carry a stale token.
+    const revision = worktreeLineageRevision(store)
     return {
       lineage: store.getAllWorktreeLineage(),
       workspaceLineage: store.getAllWorkspaceLineage(),
       crossStoreLineage: store.getAllCrossStoreWorkspaceLineage(),
-      installationId: await runtime.readStoreInstallationId()
+      installationId,
+      ...(revision !== null ? { revision } : {})
     }
   })
 

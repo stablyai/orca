@@ -484,4 +484,43 @@ describe('Antigravity AI Vault session deletion', () => {
     expect(res).toEqual({ outcome: 'deleted' })
     expect(invalidated).toEqual([[seeded.fullTranscriptPath, seeded.transcriptPath]])
   })
+
+  it('deletes chunk-only Antigravity sessions cleanly and rejects unexpected chunk subdirs', async () => {
+    const hubHome = join(root, '.gemini', 'antigravity')
+    const id = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc'
+    const chunkDir = join(hubHome, 'brain', id, '.system_generated', 'logs', 'chunks', 'transcript')
+    const chunkPath = join(chunkDir, '00000000.jsonl')
+    mkdirSync(chunkDir, { recursive: true })
+    writeFileSync(chunkPath, '{}\n')
+    mkdirSync(join(hubHome, 'conversations'), { recursive: true })
+    const dbPath = join(hubHome, 'conversations', `${id}.db`)
+    writeFileSync(dbPath, 'db')
+
+    const badChunkPath = join(
+      hubHome,
+      'brain',
+      id,
+      '.system_generated',
+      'logs',
+      'chunks',
+      'other',
+      '00000000.jsonl'
+    )
+    expect(
+      await deleteAgy(badChunkPath, {
+        sessionId: id,
+        rootOptions: { antigravityAppHome: root, includeAntigravityIdeSessions: true }
+      })
+    ).toEqual(rejected('undiscoverable-path'))
+    expect(existsSync(join(hubHome, 'brain', id))).toBe(true)
+
+    expect(
+      await deleteAgy(chunkPath, {
+        sessionId: id,
+        rootOptions: { antigravityAppHome: root, includeAntigravityIdeSessions: true }
+      })
+    ).toEqual({ outcome: 'deleted' })
+    expect(existsSync(join(hubHome, 'brain', id))).toBe(false)
+    expect(existsSync(dbPath)).toBe(false)
+  })
 })
