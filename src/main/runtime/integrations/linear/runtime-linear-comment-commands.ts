@@ -23,11 +23,13 @@ import type * as LinearAgentResults from '../../../../shared/linear/agent-result
 import { RuntimeLinearCreateCommands } from './runtime-linear-create-commands'
 import { requireConnectedWorkspaces } from '../../../linear/issues/context/linear-connected-workspaces'
 import { resolveWorkspaceSelector } from '../../../linear/issues/context/workspace-selector-resolution'
+import type { LinearAgentWriteTarget } from './linear-agent-write-target'
 
 export class RuntimeLinearCommentCommands extends RuntimeLinearCreateCommands {
   async linearIssueAddComment(
     params: LinearCommentAddRequest,
-    cancellation?: AbortSignal
+    cancellation?: AbortSignal,
+    checkedTarget?: LinearAgentWriteTarget
   ): Promise<LinearAgentResults.LinearCommentAddResult> {
     if (params.body.length > LINEAR_WRITE_BODY_CAP) {
       throw linearError('linear_body_too_large', 'Linear comment body is too large.')
@@ -38,7 +40,8 @@ export class RuntimeLinearCommentCommands extends RuntimeLinearCreateCommands {
       result
     } = await this.runLinearAgentAction(
       async (signal) => {
-        const target = await this.resolveLinearAgentWriteTarget(params, signal, 'cached')
+        const target =
+          checkedTarget ?? (await this.resolveLinearAgentWriteTarget(params, signal, 'cached'))
         const parentId = params.replyTo
           ? await this.resolveLinearCommentParentId(
               target.issue.id,

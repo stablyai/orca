@@ -8,18 +8,22 @@ import type { OrcaRuntimeService } from '../../../../src/main/runtime/orca-runti
 import type { RpcMethod } from '../../../../src/main/runtime/rpc/core'
 import { withLinearRpcCaller } from '../../../../src/main/linear/requests/linear-request-caller'
 import { createLinearClient } from '../../../../src/main/linear/requests/linear-sdk'
+import type { BotWriteTurn } from '../../../../src/main/bots/bot-owner-writes'
 
-const { workspace, readWorkspaces, loadCredential, callRuntime } = vi.hoisted(() => ({
-  workspace: {
-    id: 'workspace',
-    organizationName: 'Example',
-    organizationUrlKey: 'example',
-    email: ''
-  },
-  readWorkspaces: vi.fn(),
-  loadCredential: vi.fn(),
-  callRuntime: vi.fn()
-}))
+const { workspace, readWorkspaces, loadCredential, callRuntime, readBotWriteTurn } = vi.hoisted(
+  () => ({
+    workspace: {
+      id: 'workspace',
+      organizationName: 'Example',
+      organizationUrlKey: 'example',
+      email: ''
+    },
+    readWorkspaces: vi.fn(),
+    loadCredential: vi.fn(),
+    callRuntime: vi.fn(),
+    readBotWriteTurn: vi.fn<() => Promise<BotWriteTurn | null>>()
+  })
+)
 
 vi.mock('../../../../src/cli/runtime/client.js', () => ({
   RuntimeClient: class {
@@ -37,6 +41,7 @@ vi.mock('../../../../src/main/linear/accounts/linear-workspace-registry', () => 
   resolveWorkspaceId: async (id?: string | null) => id ?? workspace.id,
   getCredentialError: async () => undefined
 }))
+vi.mock('../../../../src/main/runtime/rpc/methods/bot-write-turn', () => ({ readBotWriteTurn }))
 
 const team = { id: 'team-id', key: 'ENG', name: 'Engineering' }
 const states = [
@@ -61,6 +66,7 @@ function fixture(apiKey: string) {
   workspace.email = `${apiKey}@example.invalid`
   readWorkspaces.mockReturnValue([workspace])
   loadCredential.mockResolvedValue({ apiKey })
+  readBotWriteTurn.mockResolvedValue(null)
   vi.stubEnv('ORCA_AGENT_SESSION_TOOL_TOKEN', undefined)
   vi.stubEnv('ORCA_TERMINAL_HANDLE', undefined)
   vi.stubEnv('ORCA_ENVIRONMENT', undefined)
@@ -99,6 +105,7 @@ function fixture(apiKey: string) {
     }
   })
   let currentState = states[0]
+  let currentIdentifier = issue.identifier
   let comment: { id: string; body: string; issue: typeof issue } | undefined
   const operations: string[] = []
   const fetch = vi.fn<typeof globalThis.fetch>(async (url, options) => {
@@ -110,7 +117,9 @@ function fixture(apiKey: string) {
     switch (operation) {
       case 'OrcaAgentLinearIssue':
       case 'OrcaLinearIssueByUuid':
-        return Response.json({ data: { issue: { ...issue, state: currentState } } })
+        return Response.json({
+          data: { issue: { ...issue, identifier: currentIdentifier, state: currentState } }
+        })
       case 'teams':
         return Response.json({ data: { teams: { ...page, nodes: [team] } } })
       case 'OrcaLinearTeamStates':
@@ -119,7 +128,7 @@ function fixture(apiKey: string) {
         currentState = states.find((state) => state.id === variables.input.stateId) ?? currentState
         return Response.json({ data: { issueUpdate: { success: true } } })
       case 'createComment':
-        comment = { ...variables.input, issue }
+        comment = { ...variables.input, issue: { ...issue, identifier: currentIdentifier } }
         return Response.json({ data: { commentCreate: { success: true, comment } } })
       case 'OrcaLinearCommentByUuid':
         return Response.json({ data: { comment } })
@@ -157,11 +166,45 @@ function fixture(apiKey: string) {
     run,
     invoke,
     runtime,
+    moveIssue: (identifier: string) => {
+      currentIdentifier = identifier
+    },
     reopenIssue: () => {
       currentState = states[0]
     }
   }
 }
+
+it('uses the current issue identity to guard and perform bot comments', async () => {
+  const { invoke, moveIssue, run } = fixture('waking-issue-test')
+  vi.spyOn(Date, 'now').mockReturnValue(Date.UTC(2026, 11, 2))
+  await run('issue', 'ENG-123', '--json')
+  readBotWriteTurn.mockResolvedValue({
+    bot: { name: 'Fixture bot' },
+    inConversation: true,
+    turn: {
+      rootItemId: null,
+      request: null,
+      askers: [],
+      askedBy: [],
+      actingOnRequestId: null,
+      requestIds: [],
+      typedByOwner: true,
+      wokenAt: { source: 'linear', placeId: 'ENG-456' }
+    }
+  })
+  moveIssue('ENG-456')
+  const blocked = await invoke('comment', 'add', 'ENG-123', '--body', 'Fixture comment', '--json')
+  expect(JSON.parse(blocked.stdout).error.code).toBe('linear_waking_issue')
+  expect(blocked.operations).toEqual(['OrcaAgentLinearIssue'])
+
+  moveIssue('ENG-789')
+  expect(await run('comment', 'add', 'ENG-123', '--body', 'Fixture comment', '--json')).toEqual([
+    'OrcaAgentLinearIssue',
+    'createComment',
+    'OrcaLinearCommentByUuid'
+  ])
+})
 
 afterEach(() => {
   setActiveSink(null)
