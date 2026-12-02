@@ -1,18 +1,20 @@
 import type { ChatCloseSkipReason } from '../../../shared/agent-conversations/agent-chat-close-result'
 import type { OrcaSessionId } from '../../../shared/agent-session/identity/orca-session-address'
+import type { AgentSessionConversationView } from '../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
+import { isBotBackgroundRun } from '../../bots/bot-background-run-records'
 import { botOfSession } from '../../bots/bot-session-tabs'
 import type { StructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import type { OrcaRuntimeService } from '../orca-runtime'
 import { isUserKeptWorkerTerminal } from '../orchestration/terminal-authority/release/worker-terminal-ownership'
 import { structuredWorkerProcessIncarnation } from '../orchestration/terminal-authority/structured-sessions/structured-worker-identity'
 
-export function workerChatCloseProtection(
-  runtime: Pick<OrcaRuntimeService, 'bots' | 'getLoadedOrchestrationDb'>,
+export function chatCloseOwnership(
+  runtime: Pick<OrcaRuntimeService, 'bots' | 'getLoadedOrchestrationDb' | 'lookAround'>,
   host: StructuredAgentSessionHost,
   root: OrcaSessionId,
-  workspaceId: string,
+  record: AgentSessionConversationView,
   botId: string | null
-): ChatCloseSkipReason | null {
+): ChatCloseSkipReason | 'bot_chat' | 'worker' {
   const db = runtime.getLoadedOrchestrationDb()
   if (!db) {
     return 'unverified'
@@ -21,7 +23,14 @@ export function workerChatCloseProtection(
     structuredWorkerProcessIncarnation(root)
   )
   if (!resource) {
-    return 'user_opened'
+    if (db.hasRecordedStructuredWorkerSession(root, structuredWorkerProcessIncarnation(root))) {
+      return 'unverified'
+    }
+    const bot = botOfSession(runtime.bots, record.sessionId, host)
+    if (!bot || isBotBackgroundRun(runtime.lookAround, record)) {
+      return 'user_opened'
+    }
+    return botId && botId !== bot.id ? 'foreign_bot' : 'bot_chat'
   }
   if (isUserKeptWorkerTerminal(resource) || resource.ownership_state === 'user_owned') {
     return 'kept_open'
@@ -29,7 +38,7 @@ export function workerChatCloseProtection(
   const owner = db.getDispatchContextById(resource.owner_dispatch_id)
   if (
     (resource.ownership_state !== 'owned' && resource.ownership_state !== 'released') ||
-    resource.worktree_id !== workspaceId ||
+    resource.worktree_id !== record.location.workspaceId ||
     !owner ||
     owner.assignee_orca_session_id !== root ||
     owner.status === 'pending' ||
@@ -48,5 +57,5 @@ export function workerChatCloseProtection(
       return 'foreign_bot'
     }
   }
-  return null
+  return 'worker'
 }

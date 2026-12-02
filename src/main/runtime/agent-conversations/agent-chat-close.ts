@@ -31,7 +31,7 @@ import {
   resolveLineageRunningSession
 } from '../orchestration/addressing/session-lineage/structured-session-lineage'
 import { InvalidArgumentError, type RpcContext } from '../rpc/core'
-import { workerChatCloseProtection } from './worker-chat-close-ownership'
+import { chatCloseOwnership } from './chat-close-ownership'
 
 type Caller = { callerSessionId?: OrcaSessionId; botToken?: string; probe?: boolean }
 type Expectation = { expectPane?: string; expectUpdatedAt?: number; before?: number }
@@ -39,6 +39,7 @@ type Candidate = {
   surface: StructuredSessionSurface
   expected: NonNullable<AgentSessionTabVisibilityOptions['expected']>
   activityAt: number
+  background: boolean
 }
 type Inspection = Candidate | { paneId: string | null; reason: ChatCloseSkipReason }
 
@@ -135,10 +136,15 @@ function chatCloser({ runtime, pairedDeviceId }: RpcContext, caller: Caller, req
     ) {
       return skip('ambiguous_pane')
     }
-    if (isReopenedChatTabId(paneId)) {
+    const ownership = chatCloseOwnership(runtime, host, root, record, botId)
+    if (ownership !== 'bot_chat' && ownership !== 'worker') {
+      return skip(ownership)
+    }
+    const background = ownership === 'bot_chat'
+    if (!background && isReopenedChatTabId(paneId)) {
       return skip('user_opened')
     }
-    const protection = runtime.readChatCloseProtection(id, workspaceId, ids)
+    const protection = runtime.readChatCloseProtection(id, workspaceId, ids, !background)
     if (protection) {
       return skip(protection)
     }
@@ -167,10 +173,6 @@ function chatCloser({ runtime, pairedDeviceId }: RpcContext, caller: Caller, req
     if (expectation.before !== undefined && activityAt >= expectation.before) {
       return skip('too_recent')
     }
-    const workerProtection = workerChatCloseProtection(runtime, host, root, workspaceId, botId)
-    if (workerProtection) {
-      return skip(workerProtection)
-    }
     return {
       surface,
       expected: {
@@ -179,7 +181,8 @@ function chatCloser({ runtime, pairedDeviceId }: RpcContext, caller: Caller, req
         updatedAt: record.updatedAt,
         runtimeFence: record.currentFence
       },
-      activityAt
+      activityAt,
+      background
     }
   }
 
@@ -194,7 +197,7 @@ function chatCloser({ runtime, pairedDeviceId }: RpcContext, caller: Caller, req
       id,
       candidate.surface,
       runtime,
-      false,
+      candidate.background,
       {
         expected,
         admit: () => {
@@ -207,6 +210,7 @@ function chatCloser({ runtime, pairedDeviceId }: RpcContext, caller: Caller, req
           const newPresentation = 'expected' in now ? now.surface.presentation : null
           return (
             'expected' in now &&
+            now.background === candidate.background &&
             newPresentation?.raw?.tabId === oldPresentation?.raw?.tabId &&
             newPresentation?.saved[0]?.tabId === oldPresentation?.saved[0]?.tabId &&
             now.expected.updatedAt === expected.updatedAt &&
