@@ -99,7 +99,7 @@ export function mergeFetchedWorktrees(
     // protecting edits made after the request started.
     const requestStartedRenames = caseOnlyMainWorktreeIdentityRenames(
       args.requestStartedWorktrees,
-      selectWorktreesByRepo(s)?.[args.repoId],
+      selectWorktreesByRepo(s)?.[args.repoId] ?? [],
       matchesRefreshHost
     )
     const identityRenamesByOldId = new Map(

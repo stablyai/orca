@@ -48,7 +48,9 @@ export function caseOnlyMainWorktreeIdentityRenames(
       .filter((worktree) => worktree.isMainWorktree && matchesRefreshHost(worktree))
       .map((worktree) => [worktree.id, worktree])
   )
-  const refreshedMainWorktrees = refreshed.filter((worktree) => worktree.isMainWorktree)
+  const refreshedMainWorktrees = refreshed.filter(
+    (worktree) => worktree.isMainWorktree && matchesRefreshHost(worktree)
+  )
   const renames: CaseOnlyMainWorktreeIdentityRename[] = []
 
   for (const previous of previousMainWorktrees.values()) {

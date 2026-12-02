@@ -286,4 +286,49 @@ describe('case-only main worktree identity migration', () => {
       )
     ).toEqual([])
   })
+
+  it('does not use a same-path row from another host as the rename target', () => {
+    const requestStartedLocal: Worktree = {
+      ...worktree('/Projects/Orca'),
+      hostId: LOCAL_EXECUTION_HOST_ID
+    }
+    const refreshedSsh: Worktree = {
+      ...worktree('/projects/orca'),
+      hostId: toSshExecutionHostId('box')
+    }
+
+    expect(
+      caseOnlyMainWorktreeIdentityRenames(
+        [requestStartedLocal],
+        [refreshedSsh],
+        (row) => row.hostId === LOCAL_EXECUTION_HOST_ID
+      )
+    ).toEqual([])
+  })
+
+  it('applies an authoritative listing when the repository has no worktree bucket yet', () => {
+    const refreshed = worktree('/repo1')
+    const store = createTestStore()
+    seedStore(store, { worktreesByRepo: {} })
+
+    const outcome = mergeFetchedWorktrees(store.setState, store.getState, {
+      repoId,
+      hostId: LOCAL_EXECUTION_HOST_ID,
+      ownerWasMissingAtStart: false,
+      requestStartedWorktrees: [],
+      refresh: {
+        status: 'admitted',
+        executionHostId: LOCAL_EXECUTION_HOST_ID,
+        result: {
+          repoId,
+          authoritative: true,
+          source: 'git',
+          worktrees: [refreshed]
+        }
+      }
+    })
+
+    expect(outcome).toBe('applied')
+    expect(store.getState().worktreesByRepo[repoId]?.map((row) => row.id)).toEqual([refreshed.id])
+  })
 })
