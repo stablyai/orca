@@ -295,7 +295,13 @@ export function spawnProcessOnWorkerThread(
 ): WorkerThreadChildProcess {
   // The worker has its own module state, so only main knows WSL was proven absent.
   assertWslNotLatchedAbsent(spec.program)
-  return shared(route).spawn(spec)
+  const host = shared(route)
+  // Chromium's MessagePort needs a plain object for Node's special process.env object.
+  const request =
+    host === windowsGitHost && spec.env === process.env
+      ? { ...spec, env: { ...process.env } }
+      : spec
+  return host.spawn(request)
 }
 
 /** Resolves true once a spawn would reach a worker that loaded its entry; false means spawn locally. */
