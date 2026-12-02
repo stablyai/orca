@@ -3,6 +3,10 @@ import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { OptionalGhAccountExpectation, RepoSelector, SlugRepo } from './github-repo-target-params'
 import { OptionalFiniteNumber, OptionalString, requiredString } from '../rpc-param-primitives'
 
+export const RepoSlug = lazyZodSchema(() =>
+  RepoSelector.extend({ requireVerifiedSshProbe: z.boolean().optional() })
+)
+
 export const WorkItemsList = lazyZodSchema(() =>
   RepoSelector.extend({
     limit: OptionalFiniteNumber,

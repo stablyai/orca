@@ -35,11 +35,14 @@ function clearChannels(channels: readonly string[]): void {
   }
 }
 
+import { registerGitHubActionsReadHandlers } from './github-actions-read-handlers'
+
 export function registerGitHubHandlers(
   store: Store,
   stats: StatsCollector,
   runtime: Pick<OrcaRuntimeService, 'notifyPullRequestChangedForRemoteClients'>
 ): void {
+  registerGitHubActionsReadHandlers(store)
   registerGitHubPRRefreshHandlers(store, stats, runtime)
 
   clearChannels(GITHUB_WORK_ITEM_CHANNELS)

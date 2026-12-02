@@ -50,6 +50,29 @@ export class LazyRuntimeGitHubReviewQueryCommands implements ReviewQuerySurface 
 
   getRepoPRFileContents: ReviewQuerySurface['getRepoPRFileContents'] = async (...args) =>
     (await this.load()).getRepoPRFileContents(...args)
+
+  getRepoActionsRuns: ReviewQuerySurface['getRepoActionsRuns'] = async (...args) =>
+    (await this.load()).getRepoActionsRuns(...args)
+
+  getRepoActionsWorkflows: ReviewQuerySurface['getRepoActionsWorkflows'] = async (...args) =>
+    (await this.load()).getRepoActionsWorkflows(...args)
+
+  getRepoActionsRunDetails: ReviewQuerySurface['getRepoActionsRunDetails'] = async (...args) =>
+    (await this.load()).getRepoActionsRunDetails(...args)
+
+  getRepoActionsArtifacts: ReviewQuerySurface['getRepoActionsArtifacts'] = async (...args) =>
+    (await this.load()).getRepoActionsArtifacts(...args)
+
+  startRepoActionsArtifactDownload: ReviewQuerySurface['startRepoActionsArtifactDownload'] = async (
+    ...args
+  ) => (await this.load()).startRepoActionsArtifactDownload(...args)
+
+  readRepoActionsArtifactChunk: ReviewQuerySurface['readRepoActionsArtifactChunk'] = async (
+    ...args
+  ) => (await this.load()).readRepoActionsArtifactChunk(...args)
+
+  releaseRepoActionsArtifactDownload: ReviewQuerySurface['releaseRepoActionsArtifactDownload'] =
+    async (...args) => (await this.load()).releaseRepoActionsArtifactDownload(...args)
 }
 
 export class LazyRuntimeGitHubReviewMutationCommands implements ReviewMutationSurface {

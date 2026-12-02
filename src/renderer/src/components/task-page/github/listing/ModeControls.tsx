@@ -4,6 +4,7 @@ import { useTranslate } from '@/i18n/use-translate'
 
 type Props = { model: TaskPageComposerActionsModel }
 
+/** Expose Actions alongside existing GitHub modes without adding it to cross-client page-resume state. */
 export function TaskPageGitHubViews({ model }: Props): React.JSX.Element | null {
   const t = useTranslate()
   const {
@@ -15,6 +16,10 @@ export function TaskPageGitHubViews({ model }: Props): React.JSX.Element | null 
     handleSelectGithubTaskKind
   } = model
   const selectMode = (mode: (typeof githubModeButtons)[number]['id']): void => {
+    if (mode === 'actions') {
+      setGithubMode('actions')
+      return
+    }
     if (mode === 'project') {
       setGithubMode('project')
       setTaskResumeState({ githubMode: 'project' })
@@ -27,7 +32,7 @@ export function TaskPageGitHubViews({ model }: Props): React.JSX.Element | null 
   return (
     <RailPageViews
       label={t('auto.components.TaskPage.acef77f7ca', 'GitHub')}
-      value={githubMode === 'project' ? 'project' : activeGithubTaskKind}
+      value={githubMode === 'items' ? activeGithubTaskKind : githubMode}
       onValueChange={selectMode}
       onReselect={selectMode}
       items={githubModeButtons
