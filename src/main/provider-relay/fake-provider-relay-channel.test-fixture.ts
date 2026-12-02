@@ -56,7 +56,22 @@ export function fakeProviderRelayChannel(members: {
     close: async () => ({}),
     release: () => {},
     daemonPid: 1,
-    client: { ensureConnected: members.connect ?? (async () => {}) }
+    client: { ensureConnected: members.connect ?? (async () => {}) },
+    // As the real channel: a dropped stream reattaches once its daemon answers again.
+    reattach: async (
+      _relayId: string,
+      fromSeq: () => number,
+      _policy: unknown,
+      current: () => boolean
+    ) => {
+      await fake.client.ensureConnected()
+      if (!current()) {
+        return null
+      }
+      const cursor = fromSeq()
+      const result = await members.attach()
+      return current() ? { fromSeq: cursor, result } : null
+    }
   }
   const sink = () => {
     if (!bound) {
