@@ -4,10 +4,9 @@ import {
   type JournalHistoryOrigin
 } from '../../native-chat/agent-session-journal/context-epochs/journal-history-origin'
 import { recoverClaudeTranscript } from './claude-transcript-recovery'
-import { parseAgentJournalItemKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
-import type { StructuredAgentSessionHistoryJournal } from '../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-journal-views'
 import { stat } from 'node:fs/promises'
 import { join } from 'node:path'
+import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
 import { isRootAgentJournalItem } from '../../../shared/agent-session/journal/agent-session-journal-producer'
 import type { StructuredAgentSessionEventSink } from '../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-event-sink'
 import {
@@ -24,10 +23,12 @@ import type { ClaudeTranscriptTurnEnd } from './claude-transcript-turn-end'
 import {
   claudeTranscriptItemKeys,
   claudeTranscriptPromptUuids,
-  createClaudeTranscriptItemReader
+  createClaudeTranscriptItemReader,
+  newestClaudeRow
 } from './claude-transcript-item-reader'
 
 const DEFAULT_CLAUDE_CATCH_UP_TIMEOUT_MS = 30_000
+const CLAUDE_TRANSCRIPT_RECOVERY_MAX_BYTES = 16 * 1024 * 1024
 /** What an import too big to land throws: retrying it unchanged lands nothing either. */
 const OVER_CAPS = new Set(['too-large', 'history-workspace-too-large'])
 /** Per chat with no saved turn end, for this app run: null when it isn't on its first turn (it never
@@ -81,7 +82,13 @@ export async function catchUpClaudeTranscript(input: {
     ended: (end: ClaudeTranscriptTurnEnd) => void
   }
 }): Promise<boolean> {
-  if (input.leafUuid === '' && input.fromFirstPrompt && (await firstTurnSettled(input.sessionId))) {
+  // A display-only import may have cached the file without settling the running turn.
+  if (
+    !input.runningTurn &&
+    input.leafUuid === '' &&
+    input.fromFirstPrompt &&
+    (await firstTurnSettled(input.sessionId))
+  ) {
     return false
   }
   let complete = false
@@ -189,7 +196,9 @@ export async function catchUpClaudeTranscript(input: {
       return null
     }
     // Taken before any read, so a write landing during the import makes the next open retry.
-    const key = afterFirstPrompt ? await transcriptKey(filePath) : undefined
+    const key = afterFirstPrompt
+      ? await waitForPromiseWithSignal(transcriptKey(filePath), signal)
+      : undefined
     const settleHere = () => {
       if (key !== undefined) {
         settledFirstTurns.set(input.sessionId, { filePath, key })
@@ -269,6 +278,13 @@ export async function catchUpClaudeTranscript(input: {
           await yieldTurn()
         }
       } else {
+        const { size } = await waitForPromiseWithSignal(stat(filePath), signal)
+        check()
+        if (size > CLAUDE_TRANSCRIPT_RECOVERY_MAX_BYTES) {
+          settleHere()
+          warn('transcript-too-large')
+          return null
+        }
         await recoverClaudeTranscript({
           filePath,
           signal,
@@ -291,37 +307,6 @@ export async function catchUpClaudeTranscript(input: {
       staging.dispose()
     }
   }
-}
-
-/** The newest saved root row Claude's transcript names, as the chat holds it: its uuid. */
-async function newestClaudeRow(
-  reads: Pick<StructuredAgentSessionHistoryJournal['reads'], 'visitItems'>,
-  providerSessionId: string,
-  signal?: AbortSignal
-): Promise<string | undefined> {
-  let newest: { uuid: string; sequence: number; index: number } | undefined
-  await reads.visitItems(
-    { kinds: ['message'], ...(signal ? { signal } : {}) },
-    (key, sequence, _body, linkage, item) => {
-      const identity = parseAgentJournalItemKey(key)
-      if (
-        !isRootAgentJournalItem(linkage) ||
-        identity?.provider !== 'claude' ||
-        identity.sessionId !== providerSessionId
-      ) {
-        return
-      }
-      const index = item.sequenceIndex ?? 0
-      if (
-        !newest ||
-        sequence > newest.sequence ||
-        (sequence === newest.sequence && index > newest.index)
-      ) {
-        newest = { uuid: identity.uuid, sequence, index }
-      }
-    }
-  )
-  return newest?.uuid
 }
 
 /** A saved streamed block's message may have been cut short: its rows are read again. */

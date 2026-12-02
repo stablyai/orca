@@ -28,7 +28,7 @@ import { isStructuredAgentSessionCommandTurnId } from '../../native-chat/agent-s
 
 type Journal = StructuredAgentSessionGoneRun['journal']
 
-/** Startup opens many chats at once; each reads at most one transcript tail. */
+/** Startup opens many chats at once; limit concurrent transcript recovery. */
 const CATCH_UPS = new PrioritySemaphore(4)
 /** Opening the chat waits on this read: past these, the death settles it as it would without. */
 const SLOT_WAIT_MS = 5_000
@@ -44,8 +44,7 @@ export async function catchUpClaudeGoneRun(input: StructuredAgentSessionGoneRun)
     !supportsClaudeStructuredLocation(record.location) ||
     !isLegacyAgentSessionAccountHome(record.accountHome) ||
     !head ||
-    !isAgentSessionProviderHandleInNamespace(head, CLAUDE_STRUCTURED_HANDLE_NAMESPACE) ||
-    !leafUuid
+    !isAgentSessionProviderHandleInNamespace(head, CLAUDE_STRUCTURED_HANDLE_NAMESPACE)
   ) {
     return
   }
@@ -72,18 +71,24 @@ export async function catchUpClaudeGoneRun(input: StructuredAgentSessionGoneRun)
     }
     const runningItem = (await journal.reads.runningTurn())?.item
     const running = readAgentJournalTurn(runningItem?.body)
+    // A command turn (such as a compaction) ends by its own result, never by a reply's text.
+    const canCompleteTurn =
+      runningItem && running && !isStructuredAgentSessionCommandTurnId(running.turnId)
+    if (!leafUuid && !canCompleteTurn) {
+      return
+    }
     const read: { end?: ClaudeTranscriptTurnEnd } = {}
     await catchUpClaudeTranscript({
       sessionId: record.sessionId,
       providerSessionId,
-      leafUuid,
+      leafUuid: leafUuid ?? '',
+      fromFirstPrompt: !leafUuid,
       claudeConfigDir: found.home,
       transcriptPath: found.filePath,
       ...(cwd ? { cwd } : {}),
       sink: atRestHistorySink(journal, record.currentFence),
       timeoutMs: IMPORT_MS,
-      // A command turn (such as a compaction) ends by its own result, never by a reply's text.
-      ...(runningItem && running && !isStructuredAgentSessionCommandTurnId(running.turnId)
+      ...(canCompleteTurn
         ? {
             runningTurn: {
               itemId: runningItem.itemId,

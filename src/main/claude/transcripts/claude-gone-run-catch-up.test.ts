@@ -1,7 +1,8 @@
 import { EventEmitter } from 'node:events'
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, open, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { build } from 'esbuild'
 import { afterEach, expect, it, vi } from 'vitest'
 import * as sessionFileResolver from '../../native-chat/session-file-resolver'
 import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
@@ -23,11 +24,14 @@ import { installClaudeProfileRouter } from '../../claude-accounts/profiles/routi
 import type { ClaudeProfileRouter } from '../../claude-accounts/profiles/routing/claude-profile-router'
 import { catchUpClaudeGoneRun } from './claude-gone-run-catch-up'
 import { catchUpClaudeTranscript } from './claude-transcript-catch-up'
+import * as transcriptRecovery from './claude-transcript-recovery'
 import { createClaudeTranscriptItemReader } from './claude-transcript-item-reader'
 import { ReaderSlot } from '../../native-chat/agent-session-journal/journal-sql-reader-slot'
 import * as readerSpawn from '../../native-chat/agent-session-journal/journal-sql-reader-spawn'
 import { createDeferredStructuredAgentSessionEventSink } from '../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-event-sink'
 import type { StructuredAgentRegistration } from '../../native-chat/agent-session-wire/providers/structured-agent-registry'
+import * as heavyWorker from '../../utility-worker-host/heavy-worker-spawn'
+import { spawnWorkerThread } from '../../worker-threads/worker-thread-spawn'
 
 // A Claude run kept by the terminal host while Orca was closed, then ended before Orca came back.
 // Its transcript decides the turn: finished there, it is not cut, offered or resumed.
@@ -101,18 +105,31 @@ afterEach(async () => {
 
 async function relaunchAfter(
   transcript: Record<string, unknown>[],
-  options: { leafUuid?: string | null; savePartialReply?: boolean; transcriptHome?: string } = {}
+  options: {
+    leafUuid?: string | null
+    savePartialReply?: boolean
+    transcriptHome?: string
+    oversized?: boolean
+  } = {}
 ) {
-  const { leafUuid = 'a0', savePartialReply = true, transcriptHome } = options
+  const { leafUuid = 'a0', savePartialReply = true, transcriptHome, oversized = false } = options
   const root = await mkdtemp(join(tmpdir(), 'orca-claude-gone-run-'))
   roots.push(root)
   const configDir = join(root, 'claude')
   const writeHome = transcriptHome ?? configDir
   await mkdir(join(writeHome, 'projects', '-workspace'), { recursive: true })
-  await writeFile(
-    join(writeHome, 'projects', '-workspace', `${PROVIDER}.jsonl`),
-    `${transcript.map((entry) => JSON.stringify(entry)).join('\n')}\n`
-  )
+  const filePath = join(writeHome, 'projects', '-workspace', `${PROVIDER}.jsonl`)
+  const jsonl = `${transcript.map((entry) => JSON.stringify(entry)).join('\n')}\n`
+  if (oversized) {
+    const file = await open(filePath, 'w')
+    try {
+      await file.write(`\n${jsonl}`, 16 * 1024 * 1024)
+    } finally {
+      await file.close()
+    }
+  } else {
+    await writeFile(filePath, jsonl)
+  }
   const base = claudeRecord(leafUuid, PROVIDER)
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the record fixture with this test's account home and its run's death.
   const record = {
@@ -140,7 +157,9 @@ async function relaunchAfter(
   ).session.journal
   const appendOptions = { fence: 1, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
   const userItem = await live.appendItem(
-    { provider: 'claude', sessionId: PROVIDER, uuid: 'u1' },
+    leafUuid === null
+      ? { provider: 'orca', clientMessageId: 'prompt-1' }
+      : { provider: 'claude', sessionId: PROVIDER, uuid: 'u1' },
     { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'Count to 600' }] },
     appendOptions
   )
@@ -157,7 +176,11 @@ async function relaunchAfter(
   )
   if (savePartialReply) {
     await live.appendItem(
-      { provider: 'claude', sessionId: PROVIDER, uuid: 'a1' },
+      {
+        provider: 'claude',
+        sessionId: PROVIDER,
+        uuid: leafUuid === null ? 'block:msg-a1:0' : 'a1'
+      },
       { kind: 'message', role: 'assistant', blocks: [{ type: 'text', text: numbers(1, 120) }] },
       { fence: 1, turnScope: { kind: 'turn', turnItemId: turn.itemId } }
     )
@@ -229,6 +252,74 @@ it('a turn Claude finished in its transcript after Orca quit settles as finished
   // The rest of the reply lands once, after the part saved live.
   expect(relaunched.replies.filter((text) => text.includes('600'))).toHaveLength(1)
   expect(relaunched.replies.filter((text) => text.startsWith('1\n'))).toHaveLength(1)
+})
+
+const finishedFirstTurn = [
+  { ...asked, parentUuid: null },
+  { ...firstPart, apiBlockIndex: 0 },
+  lastPart,
+  turnEnded('d1', 'a2', 7)
+]
+
+it.each([
+  { case: 'before any reply was saved', savePartialReply: false, oversized: false },
+  {
+    case: 'with a partial reply near the tail of a large file',
+    savePartialReply: true,
+    oversized: true
+  }
+])('completes the original first turn $case', async ({ savePartialReply, oversized }) => {
+  if (!savePartialReply) {
+    // Vitest does not resolve imports inside a separate Node worker's TypeScript entry.
+    const root = await mkdtemp(join(tmpdir(), 'orca-claude-transcript-worker-'))
+    roots.push(root)
+    const workerPath = join(root, 'claude-conversation-fork-worker-entry.cjs')
+    await build({
+      entryPoints: [join(__dirname, 'claude-conversation-fork-worker-entry.ts')],
+      outfile: workerPath,
+      bundle: true,
+      platform: 'node',
+      format: 'cjs',
+      external: ['@anthropic-ai/claude-agent-sdk'],
+      logLevel: 'silent'
+    })
+    vi.spyOn(heavyWorker, 'spawnHeavyWorker').mockImplementation((file, options) =>
+      spawnWorkerThread(
+        options.name === 'orca-claude-rewind-transcript' ? workerPath : file,
+        options
+      )
+    )
+  }
+  const relaunched = await relaunchAfter(finishedFirstTurn, {
+    leafUuid: null,
+    savePartialReply,
+    oversized
+  })
+
+  expect(relaunched.warnings).toEqual([])
+  expect(relaunched.turns.map((turn) => turn.itemId)).toEqual([relaunched.turnItemId])
+  expect(relaunched.state).toBe('completed')
+  expect(relaunched.stopRows).toEqual([])
+  expect(relaunched.offer).toBeNull()
+  expect(relaunched.replies).toEqual([numbers(1, 300), numbers(301, 600)])
+  expect(relaunched.assistantItems.map((item) => item.turnScope)).toEqual([
+    { kind: 'turn', turnItemId: relaunched.turnItemId },
+    { kind: 'turn', turnItemId: relaunched.turnItemId }
+  ])
+})
+
+it('skips whole-transcript recovery when the first turn has no derivable leaf and the file is oversized', async () => {
+  const recover = vi.spyOn(transcriptRecovery, 'recoverClaudeTranscript')
+  const relaunched = await relaunchAfter(finishedFirstTurn, {
+    leafUuid: null,
+    savePartialReply: false,
+    oversized: true
+  })
+
+  expect(recover).not.toHaveBeenCalled()
+  expect(relaunched.warnings).toEqual([expect.stringContaining('transcript-too-large')])
+  expect(relaunched.state).toBe('interrupted')
+  expect(relaunched.replies).toEqual([])
 })
 
 it('a turn Claude died in mid-reply still imports what it wrote and is cut and offered', async () => {
