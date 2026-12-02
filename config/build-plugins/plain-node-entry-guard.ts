@@ -3,6 +3,7 @@ import { spawn } from 'node:child_process'
 import { isBuiltin } from 'node:module'
 import { join } from 'node:path'
 import type { Plugin, Rollup } from 'vite'
+import { ELECTRON_REQUIRE_RE, MAIN_ONLY_CHUNK_RE } from './built-main-entry-isolation'
 import { CLI_MAIN_ENTRY_NAMES } from './cli-main-entry-names'
 
 type NormalizedInputOptions = Rollup.NormalizedInputOptions
@@ -38,10 +39,9 @@ export const GUARDED_ENTRY_NAMES = [
 
 type EntryRuntime = 'plain-Node process' | 'worker thread'
 
-// Subpaths (electron/main) are as unloadable as the bare module under plain Node.
-const ELECTRON_REQUIRE_RE = /require\(\s*["'`]electron(?:\/[^"'`]+)?["'`]\s*\)/
+const ELECTRON_MAIN_ENTRY_NAMES = new Set(['index'])
 
-// Pin guarded names to Rollup inputs or renames silently remove entries from the guard.
+// Pin guarded names to Rollup inputs in both directions so neither renames nor new worker entries silently escape the guard.
 function assertEntryNamesAreRollupInputs(input: NormalizedInputOptions['input']): void {
   if (typeof input === 'string' || Array.isArray(input)) {
     return
@@ -54,6 +54,19 @@ function assertEntryNamesAreRollupInputs(input: NormalizedInputOptions['input'])
         `${missing.length === 1 ? 'is not a rollup input' : 'are not rollup inputs'} anymore. ` +
         `Update PLAIN_NODE_ENTRY_NAMES/WORKER_THREAD_ENTRY_NAMES in plain-node-entry-guard.ts to ` +
         `the current entry names — a stale name silently stops guarding that entry.`
+    )
+  }
+  const guardedSet = new Set<string>(GUARDED_ENTRY_NAMES)
+  const unguarded = [...inputNames].filter(
+    (name) => !ELECTRON_MAIN_ENTRY_NAMES.has(name) && !guardedSet.has(name)
+  )
+  if (unguarded.length > 0) {
+    throw new Error(
+      `[plain-node-entry-guard] rollup ${unguarded.length === 1 ? 'input' : 'inputs'} ` +
+        `${unguarded.map((name) => `"${name}"`).join(', ')} ` +
+        `${unguarded.length === 1 ? 'is' : 'are'} not registered in ` +
+        `PLAIN_NODE_ENTRY_NAMES or WORKER_THREAD_ENTRY_NAMES. Every non-index main-build entry ` +
+        `must be guarded so it stays isolated from Electron and main-startup/main-lazy chunks.`
     )
   }
 }
@@ -91,6 +104,13 @@ function assertNoElectronRequire(
   runtime: EntryRuntime = 'plain-Node process'
 ): void {
   for (const chunk of collectReachableChunks(entry, byFileName)) {
+    const normalizedFileName = chunk.fileName.replaceAll('\\', '/')
+    if (MAIN_ONLY_CHUNK_RE.test(normalizedFileName)) {
+      throw new Error(
+        `[plain-node-entry-guard] "${entryName}" reaches Electron-main chunk "${normalizedFileName}". ` +
+          `"${entryName}" runs as a ${runtime} and must stay isolated from main-startup/main-lazy chunks.`
+      )
+    }
     const code = chunk.code
     if (electronFreeChunkCode.get(chunk) === code) {
       continue
