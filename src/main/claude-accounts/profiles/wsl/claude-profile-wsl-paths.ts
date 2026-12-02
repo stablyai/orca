@@ -1,12 +1,24 @@
 import { basename, posix } from 'node:path'
 import { describeClaudeProfile, type ClaudeProfileDescriptor } from '../claude-profile-paths'
 
+function wslClaudeDataRoot(guestHome: string): string {
+  return posix.join(guestHome, '.local/share/orca')
+}
+
+export function wslClaudeSettingsLockPath(guestHome: string): string {
+  return posix.join(wslClaudeDataRoot(guestHome), 'locks', 'claude-profile-settings')
+}
+
+export function wslClaudeProfilesDir(guestHome: string): string {
+  return posix.join(wslClaudeDataRoot(guestHome), 'claude-profiles')
+}
+
 export function wslClaudeProfile(
   guestHome: string,
   distro: string,
   accountId: string
 ): { dataRoot: string; profile: ClaudeProfileDescriptor } {
-  const dataRoot = posix.join(guestHome, '.local/share/orca')
+  const dataRoot = wslClaudeDataRoot(guestHome)
   const profile = describeClaudeProfile(dataRoot, accountId, {
     executionHostId: 'local',
     runtime: 'wsl',

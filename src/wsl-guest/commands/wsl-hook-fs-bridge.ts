@@ -1,6 +1,8 @@
 // Install hook files through guest stdio RPCs instead of spawning wsl.exe per file.
 import { promises as fs } from 'node:fs'
 import { posix } from 'node:path'
+import { isWslClaudeHookAgent } from '../../shared/agent-hook-listener/configuration/wsl-claude-hook-config'
+import { accessWslClaudeHookFiles } from './wsl-claude-hook-files'
 
 import type { RelayDispatcher } from '../transport/publication/dispatcher'
 import {
@@ -44,7 +46,6 @@ export function registerWslHookFsHandlers(
     }
     return scoped(rawPath)
   }
-
   dispatcher.onRequest(
     WSL_HOOK_FS_METHODS.home,
     async (): Promise<WslFsResult<{ home: string }>> => {
@@ -63,6 +64,30 @@ export function registerWslHookFsHandlers(
       }
     }
   )
+
+  dispatcher.onRequest(WSL_HOOK_FS_METHODS.claudeHooks, async (params, context) => {
+    try {
+      const { agent, distro, remove } = params
+      if (
+        !isWslClaudeHookAgent(agent) ||
+        typeof distro !== 'string' ||
+        !distro.trim() ||
+        typeof remove !== 'boolean'
+      ) {
+        return { ok: false, errno: 'EINVAL', message: 'Invalid WSL hook settings request' }
+      }
+      const pathsWithHooks = await accessWslClaudeHookFiles(
+        homeRoot,
+        distro,
+        agent,
+        remove,
+        context
+      )
+      return { ok: true, pathsWithHooks }
+    } catch (err) {
+      return failure(err)
+    }
+  })
 
   dispatcher.onRequest(WSL_HOOK_FS_METHODS.writeFile, async (params): Promise<WslFsResult> => {
     try {

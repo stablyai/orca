@@ -1,4 +1,5 @@
 import type { ChildProcessWithoutNullStreams } from 'node:child_process'
+import type { AgentHookTarget } from '../../../shared/agent-hook-listener/configuration/agent-hook-types'
 import {
   installWslRelayGuestFromHome,
   maybeRerunWslRelayGuestInstall
@@ -33,11 +34,13 @@ import {
 } from './wsl-hook-relay-state-machine'
 import type { WslRelayDistroState } from './wsl-hook-relay-state'
 import { createWslRelayIdleStopForManager, type WslRelayIdleStop } from './wsl-hook-relay-idle-stop'
+import { WslClaudeHookTargets } from './wsl-claude-hook-targets'
 export class WslHookRelayManager {
   private deps: WslHookRelayManagerDeps
   private recovery: WslRelayRecovery
   private idle: WslRelayIdleStop
   private states = new Map<string, WslRelayDistroState>()
+  private claudeHookTargets = new WslClaudeHookTargets()
   private stoppedByHooksOff = new Map<string, string | undefined>()
   private defaultDistro: string | null = null
   private disposed = false
@@ -53,6 +56,9 @@ export class WslHookRelayManager {
   }
   setManagedHookSettingsResolver(resolve: WslHookRelayManagerDeps['managedHookSettings']): void {
     this.deps.managedHookSettings = resolve
+  }
+  accessClaudeHooks(agents: readonly AgentHookTarget[], remove = false) {
+    return this.claudeHookTargets.access(this.states, agents, remove)
   }
   async ensureForDistro(
     distro: string | null,
@@ -229,6 +235,8 @@ export class WslHookRelayManager {
   ): Promise<void> {
     const mux = new SshChannelMultiplexer(transport)
     state.mux = mux
+    state.noteClaudeHookInstall = (home, agent) =>
+      this.claudeHookTargets.noteInstall({ distro: state.distro, home, agent })
     wireWslRelayLink({
       requestHandlers: this.deps,
       mux,

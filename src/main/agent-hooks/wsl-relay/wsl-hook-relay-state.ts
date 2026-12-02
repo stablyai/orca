@@ -1,4 +1,5 @@
 import type { SshChannelMultiplexer } from '../../ssh/protocol/ssh-channel-multiplexer'
+import type { AgentHookTarget } from '../../../shared/agent-hook-listener/configuration/agent-hook-types'
 
 export type WslRelayDistroState = {
   distro: string
@@ -17,6 +18,7 @@ export type WslRelayDistroState = {
   launchKinds: Set<'pi' | 'omp'>
   startup?: Promise<void>
   installation?: Promise<void>
+  noteClaudeHookInstall?: (guestHome: string, agent: AgentHookTarget) => void
   failures: number
   cooldownUntil: number
   connectedAt?: number

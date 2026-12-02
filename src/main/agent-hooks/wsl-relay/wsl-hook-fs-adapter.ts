@@ -24,6 +24,7 @@ export async function installWslGuestHooks(options: {
   /** Read live: a decline can land while guest detection runs. */
   settings: () => ManagedHookDetectionSettings
   warn: (message: string) => void
+  onClaudeCompatibleInstallAttempt?: (agent: AgentHookInstallStatus['agent']) => void
   /** Canonical runtime-host installer for redirected Codex homes. */
   installCodex: (runtimeHomePath: string, distro: string) => Promise<AgentHookInstallStatus | null>
 }): Promise<void> {
@@ -74,6 +75,7 @@ export async function installWslGuestHooks(options: {
   )
   const results = await installHooks(createWslHookSftpAdapter(mux), guestHome, {
     agents: remoteAgents,
+    onClaudeCompatibleInstallAttempt: options.onClaudeCompatibleInstallAttempt,
     shouldContinue: (agent) => isAgentHookConsentGranted(settings(), agent),
     ...(claudeVersion ? { claudeVersion } : {})
   })

@@ -56,7 +56,10 @@ function isManagedScriptPath(rawPath: string, scriptNames: ReadonlySet<string>):
   return unquoted !== null && isManagedScriptPathValue(unquoted, scriptNames)
 }
 
-function isManagedDirectShellCommand(command: string, scriptNames: ReadonlySet<string>): boolean {
+function isManagedDirectShellCommand(
+  command: string,
+  matchesScript: (path: string) => boolean
+): boolean {
   let rest = command.trim()
   if (rest.startsWith(HOOK_PARENT_CAPTURE)) {
     rest = rest.slice(HOOK_PARENT_CAPTURE.length).trimStart()
@@ -68,7 +71,14 @@ function isManagedDirectShellCommand(command: string, scriptNames: ReadonlySet<s
     rest = rest.slice(0, -' || :'.length).trimEnd()
   }
   const withoutShell = rest.replace(DIRECT_POSIX_SHELL_PREFIX, '')
-  return isManagedScriptPath(withoutShell, scriptNames)
+  return matchesScript(withoutShell)
+}
+
+export function isExactPosixManagedHookCommand(command: string, scriptPath: string): boolean {
+  return isManagedDirectShellCommand(
+    command,
+    (path) => unquoteSinglePosixToken(path) === scriptPath
+  )
 }
 
 function isManagedNativeExecutableCommand(command: string, agentName: string): boolean {
@@ -246,7 +256,7 @@ function isManagedPosixIfWrapper(command: string, scriptNames: ReadonlySet<strin
     const body = nextIdx === -1 ? afterThen : afterThen.slice(0, nextIdx)
     if (
       !isOrcaPosixCondition(condition, (path) => isManagedScriptPath(path, scriptNames)) ||
-      !isManagedDirectShellCommand(body, scriptNames)
+      !isManagedDirectShellCommand(body, (path) => isManagedScriptPath(path, scriptNames))
     ) {
       return false
     }
@@ -300,7 +310,7 @@ export function isOwnedManagedHookCommand(
   agentName: string
 ): boolean {
   return (
-    isManagedDirectShellCommand(command, scriptNames) ||
+    isManagedDirectShellCommand(command, (path) => isManagedScriptPath(path, scriptNames)) ||
     isManagedNativeExecutableCommand(command, agentName) ||
     isManagedWindowsCmdCommand(command, scriptNames) ||
     isManagedPowerShellEncodedCommand(command, scriptNames) ||

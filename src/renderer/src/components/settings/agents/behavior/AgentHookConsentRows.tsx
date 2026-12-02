@@ -143,6 +143,7 @@ function AgentHookRowList({
         const pending = approved && agent === 'codex' && !inWsl
         // Approved counts as on: Remove declines it, which also stops the WSL relay adding hooks there.
         const installed = present || approved
+        const retryRemoval = status?.wslRemovalPending === true
         // An unreadable config is unknown, not absent: offer a re-read instead of Install.
         const unreadable = !present && status?.state === 'error'
         const progress =
@@ -157,23 +158,30 @@ function AgentHookRowList({
             <span className="w-32 shrink-0 truncate">{hookAgentDisplayName(agent)}</span>
             <span
               className="min-w-0 flex-1 truncate text-xs text-muted-foreground"
-              title={(unreadable ? status?.detail : inWsl ? '' : status?.configPath) || undefined}
+              title={
+                (unreadable || retryRemoval ? status?.detail : inWsl ? '' : status?.configPath) ||
+                undefined
+              }
             >
               {progress
                 ? progress
                 : !status
                   ? t('agentHookConsent.settings.checking', 'Checking…')
-                  : unreadable
-                    ? t('agentHookConsent.settings.unreadable', 'Couldn’t read its settings')
-                    : present
-                      ? t('agentHookConsent.settings.installed', 'Installed')
-                      : approved && inWsl
-                        ? t('agentHookConsent.settings.inWsl', 'Approved, added inside WSL')
-                        : pending
-                          ? t('agentHookConsent.settings.pending', 'Added when it next starts')
-                          : approved
-                            ? t('agentHookConsent.settings.approved', 'Approved, not added yet')
-                            : t('agentHookConsent.settings.notInstalled', 'Not installed')}
+                  : retryRemoval
+                    ? t('agentHookConsent.removeFailed', 'Couldn’t remove hooks for {{agent}}', {
+                        agent: hookAgentDisplayName(agent)
+                      })
+                    : unreadable
+                      ? t('agentHookConsent.settings.unreadable', 'Couldn’t read its settings')
+                      : present
+                        ? t('agentHookConsent.settings.installed', 'Installed')
+                        : approved && inWsl
+                          ? t('agentHookConsent.settings.inWsl', 'Approved, added inside WSL')
+                          : pending
+                            ? t('agentHookConsent.settings.pending', 'Added when it next starts')
+                            : approved
+                              ? t('agentHookConsent.settings.approved', 'Approved, not added yet')
+                              : t('agentHookConsent.settings.notInstalled', 'Not installed')}
             </span>
             <Button
               type="button"
@@ -182,7 +190,9 @@ function AgentHookRowList({
               className="w-16"
               disabled={hostUnavailable || busy !== null || !status}
               onClick={
-                unreadable ? refresh : () => void change(agent, installed ? 'declined' : 'granted')
+                unreadable && !retryRemoval
+                  ? refresh
+                  : () => void change(agent, installed || retryRemoval ? 'declined' : 'granted')
               }
             >
               {progress ? (
@@ -191,7 +201,7 @@ function AgentHookRowList({
                   aria-label={progress}
                   className="animate-spin motion-reduce:animate-none"
                 />
-              ) : unreadable ? (
+              ) : unreadable || retryRemoval ? (
                 t('agentHookConsent.settings.retry', 'Retry')
               ) : installed ? (
                 t('agentHookConsent.settings.remove', 'Remove')
