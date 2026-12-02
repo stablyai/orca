@@ -13,6 +13,21 @@ import {
   type BotItemsByBot
 } from './activity-inbox-bot-item-reads'
 
+// Any catalog change gives a new bot list; the same selected bots keep the map, so the prune doesn't rerun.
+function createSelectedBotsSelector() {
+  let last = new Map<string, Bot>()
+  return (allBots: readonly Bot[], botKeys: string): Map<string, Bot> => {
+    const wanted = new Set(botKeys.split('\u0001'))
+    const next = new Map<string, Bot>(
+      allBots.flatMap((bot) => (wanted.has(botRefKey(bot)) ? [[botRefKey(bot), bot]] : []))
+    )
+    if (next.size !== last.size || [...next].some(([key, bot]) => last.get(key) !== bot)) {
+      last = next
+    }
+    return last
+  }
+}
+
 export default function ActivityInboxUnreadMarkPruner({
   botKeys
 }: {
@@ -20,12 +35,8 @@ export default function ActivityInboxUnreadMarkPruner({
   botKeys: string
 }): React.JSX.Element {
   const allBots = useSyncExternalStore(subscribeToBotChanges, readBots)
-  const botsByKey = useMemo(() => {
-    const wanted = new Set(botKeys.split('\u0001'))
-    return new Map<string, Bot>(
-      allBots.flatMap((bot) => (wanted.has(botRefKey(bot)) ? [[botRefKey(bot), bot]] : []))
-    )
-  }, [botKeys, allBots])
+  const [selectBots] = useState(createSelectedBotsSelector)
+  const botsByKey = useMemo(() => selectBots(allBots, botKeys), [selectBots, allBots, botKeys])
   const [itemsByBot, setItemsByBot] = useState<BotItemsByBot>(() => new Map())
   const onItems = useCallback((key: string, value: BotItemsNeedingYou | undefined) => {
     setItemsByBot((previous) => withBotItemsNeedingYou(previous, key, value))

@@ -2,6 +2,7 @@ import React, { Suspense, useId, useSyncExternalStore } from 'react'
 import { Bell } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
+import { RecoverableRenderErrorBoundary } from '@/components/error-boundaries/RecoverableRenderErrorBoundary'
 import { useActivityInboxAttention } from '@/components/activity/inbox/use-activity-inbox-dot'
 import {
   readActivityInboxOpen,
@@ -14,10 +15,13 @@ import {
   RailItem
 } from './AppRailButton'
 
-// Loaded only once an unread mark exists, so the rail pays nothing for it otherwise.
+// Loaded only once an unread mark exists, so the rail pays nothing for it otherwise. Optional: a failed load
+// costs a stale dot, never a window reload.
 const ActivityInboxUnreadMarkPruner = lazyWithRetry(
-  () => import('@/components/activity/inbox/ActivityInboxUnreadMarkPruner')
+  () => import('@/components/activity/inbox/ActivityInboxUnreadMarkPruner'),
+  { reloadKey: 'activity-unread-mark-pruner', canRecover: () => false }
 )
+const renderNothing = (): null => null
 
 /** Activity's rail button, right under Workspaces: a bell, with the unread dot when the inbox has something. */
 export function ActivityRailButton({
@@ -74,9 +78,16 @@ const ActivityRailDot = React.memo(function ActivityRailDot({
   return (
     <>
       {unreadMarkBotKeys && !inboxOpen ? (
-        <Suspense fallback={null}>
-          <ActivityInboxUnreadMarkPruner botKeys={unreadMarkBotKeys} />
-        </Suspense>
+        <RecoverableRenderErrorBoundary
+          boundaryId="activity-unread-mark-pruner"
+          surface="sidebar"
+          reportAsCrash={false}
+          fallback={renderNothing}
+        >
+          <Suspense fallback={null}>
+            <ActivityInboxUnreadMarkPruner botKeys={unreadMarkBotKeys} />
+          </Suspense>
+        </RecoverableRenderErrorBoundary>
       ) : null}
       {/* Always present, so the button's aria-describedby never names a missing element; empty without activity. */}
       <span id={id} className="sr-only">

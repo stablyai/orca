@@ -90,8 +90,11 @@ export function botsWithItemMarkedUnread(
     return []
   }
   for (const key in marks) {
+    if (marks[key].unread === undefined) {
+      continue
+    }
     const botKey = markBotKey(key)
-    if (marks[key].unread !== undefined && countedBotKeys.has(botKey)) {
+    if (countedBotKeys.has(botKey)) {
       bots.add(botKey)
     }
   }

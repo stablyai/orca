@@ -1,4 +1,4 @@
-import { useCallback, useDeferredValue, useMemo, useSyncExternalStore } from 'react'
+import { useCallback, useDeferredValue, useEffect, useMemo, useSyncExternalStore } from 'react'
 import { useAppStore } from '@/store'
 import type { AppState } from '@/store/types'
 import type { RuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
@@ -16,6 +16,7 @@ import {
   type ActivityThreadSnapshot
 } from './activity-thread-projection'
 import { collectHiddenChildAgentPaneKeys } from './activity-thread-child-agent'
+import { holdInboxOverflowThreads } from './activity-inbox-overflow-threads'
 import {
   EMPTY_PAIRED_DEVICE_IDS_BY_ENVIRONMENT,
   getPairedDeviceIdsByEnvironment
@@ -67,7 +68,9 @@ export function useAllAgentPaneThreads({
   )
   const getInputs = useCallback(() => getActivityThreadInputs(mode), [mode])
   const inputs = useSyncExternalStore(subscribe, getInputs)
-  return inbox && mode === 'all'
+  const readsOverflow = inbox && mode === 'all'
+  useEffect(() => (readsOverflow ? holdInboxOverflowThreads() : undefined), [readsOverflow])
+  return readsOverflow
     ? readActivityInboxThreadSnapshot(inputs)
     : readActivityThreadSnapshot(mode, inputs)
 }
