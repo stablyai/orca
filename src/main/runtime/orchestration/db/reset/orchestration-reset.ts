@@ -8,6 +8,11 @@ import {
 } from './removed-orchestration-work-read'
 import { OWE_REMOTE_RUN_CANCELS_SQL } from '../remote-owned/remote-run-links'
 
+const RESET_BOT_DELEGATIONS_SQL = `
+  DELETE FROM bot_request_delegation_wakes;
+  DELETE FROM bot_request_delegations;
+`
+
 /** Returns the removed-work watermark, read inside the transaction so the reply counts only this reset. */
 export function runResetTransaction(
   this: OrchestrationDb,
@@ -62,6 +67,7 @@ export function resetAll(this: OrchestrationDb): void {
     DELETE FROM worker_presence;
     DELETE FROM dispatch_contexts;
     DELETE FROM tasks;
+    ${RESET_BOT_DELEGATIONS_SQL}
     DELETE FROM messages;
     DELETE FROM message_dispatch_provenance;
     DELETE FROM run_coordinator_handles;
@@ -114,6 +120,7 @@ export function resetMessages(this: OrchestrationDb): void {
     DELETE FROM legacy_mail_receipts;
     DELETE FROM question_threads;
     DELETE FROM deliveries;
+    ${RESET_BOT_DELEGATIONS_SQL}
     DELETE FROM messages;
     DELETE FROM message_dispatch_provenance;
     DELETE FROM structured_pointer_operations;

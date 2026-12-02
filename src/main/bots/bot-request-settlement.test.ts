@@ -45,6 +45,12 @@ import { testOrcaSessionId } from '../../shared/agent-session/identity/orca-sess
 import type { BotRequestRecord } from './bot-request-view'
 import { TerminalHostCapError } from '../../shared/terminal/pty/lifecycle/terminal-host-cap-refusal'
 import { exposeUtcTimestamp } from '../runtime/orchestration/db/utc-timestamp'
+import {
+  hasOpenBotRequestDelegation,
+  linkBotRequestDelegation
+} from '../runtime/orchestration/db/bot-requests/bot-request-delegations'
+import { startRestingQuestionReconciler } from '../runtime/orchestration/mailbox/questions/question-reconciler.test-fixture'
+import { botQuestionNotices } from '../runtime/rpc/methods/orchestration/messaging/bot-question-notices'
 
 // How a request another agent sent ends back at its asker: the chat's real journal says which turn
 // answered it, the real orchestration database holds the request and takes the notice. Stubbed:
@@ -133,7 +139,11 @@ const ASKER = () => `run:${runId}`
 
 /** Another agent's request to this chat (a handoff unless named), admitted as the orchestration
  *  database admits it. */
-function request(subject: string, purpose: 'handoff' | 'question' = 'handoff'): string {
+function request(
+  subject: string,
+  purpose: 'handoff' | 'question' = 'handoff',
+  threadId?: string
+): string {
   const record: BotRequestRecord = {
     fromBotId: 'asker',
     fromBotName: 'Asker',
@@ -152,7 +162,7 @@ function request(subject: string, purpose: 'handoff' | 'question' = 'handoff'): 
     purpose,
     depth: 1,
     record: JSON.stringify(record),
-    message: { from: ASKER(), to: 'orca_session_id:chat', subject, type: purpose, runId }
+    message: { from: ASKER(), to: 'orca_session_id:chat', subject, type: purpose, runId, threadId }
   })
   if (admitted.kind !== 'sent') {
     throw new Error(`not admitted: ${admitted.kind}`)
@@ -317,6 +327,51 @@ it('records passive outcome on the card when a handoff turn ends without a reply
   expect(notices()).toEqual([])
   expect(db.getBotRequestOutcome(r3)).toBe('unanswered')
 })
+
+it.each(['withdrawn', 'failed', 'ended'] as const)(
+  'a held parent can settle after its child is %s even after reopening the database',
+  async (ending) => {
+    const parent = request('original handoff')
+    const other = request('unrelated handoff')
+    const child = request('delegated handoff', 'handoff', 'msg_shared_thread')
+    linkBotRequestDelegation(db, child, { id: parent, taker: `session:${CHAT_SESSION}` })
+    send('parent', parent, null, { turn: TURN_A, via: 'start' })
+    turn('turn-a', 'parent', 'running')
+    send('other', other, TURN_A, { turn: TURN_A, via: 'steer' })
+    turn('turn-a', 'parent', 'success')
+
+    await settleBotRequestTurn(runtime(), 'chat', 'turn-a', { outcome: 'success' })
+    expect(db.getBotRequestOutcome(parent)).toBeNull()
+    expect(db.getBotRequestOutcome(other)).toBe('unanswered')
+
+    if (ending === 'withdrawn') {
+      db.markAsReadAndDelivered([child], { kind: 'dropped', why: 'withdrawn' })
+    } else {
+      send('child', child, null, { turn: TURN_B, via: 'start' })
+      turn('turn-b', 'child', ending === 'failed' ? 'failure' : 'success')
+      await (ending === 'failed'
+        ? settleBotRequestFailure(runtime(), failedTurn(agentJournalItemKey(TURN_B)))
+        : settleBotRequestTurn(runtime(), 'chat', 'turn-b', { outcome: 'success' }))
+    }
+    expect(hasOpenBotRequestDelegation(db, parent)).toBe(false)
+    expect(db.getBotRequestOutcome(child)).toBe(ending === 'withdrawn' ? 'dropped' : 'unanswered')
+    expect(db.getBotRequestOutcome(parent)).toBeNull()
+
+    // The wake can be gone before Orca records the outcome, even when the parent chat is deleted.
+    const returns = db.db.prepare('SELECT id FROM messages WHERE thread_id = ? AND id <> ?')
+    db.markAsRead(
+      returns.all('msg_shared_thread', child).map(({ id }) => String(id)),
+      { kind: 'orca' }
+    )
+    db.close()
+    db = new OrchestrationDb(join(directory, 'orchestration.db'))
+    const notices = startRestingQuestionReconciler(db, (t, ids) =>
+      botQuestionNotices(runtime(), t, ids)
+    )
+    await notices.reconciler.settled().finally(notices.stop)
+    expect(db.getBotRequestOutcome(parent)).toBe('unanswered')
+  }
+)
 
 it('tells the asker its request failed when the turn that answered it fails', async () => {
   const r1 = request('first')

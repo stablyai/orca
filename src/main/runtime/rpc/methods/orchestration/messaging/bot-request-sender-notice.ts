@@ -37,6 +37,10 @@ import { lookupOrcaAgentSession } from '../../../../orchestration/mailbox/routin
 import { runLifecycleWriteTransaction } from '../../../../orchestration/db/lifecycle-write-transaction-runner'
 import { replySubject } from '../../../../../../shared/orchestration/mailbox/reply-subject'
 import { isLegacyAttachmentRefusal } from './legacy-attachment-recipient-refusal'
+import {
+  isBotRequestDelegatedChild,
+  recordBotRequestDelegationWake
+} from '../../../../orchestration/db/bot-requests/bot-request-delegations'
 
 // Session senders resolve against the session records, which a restart leaves uninstalled until asked.
 export async function ensureSenderRecords(
@@ -64,9 +68,10 @@ export function tellSender(
     settled()
     return true
   }
+  const upstreamWaiting = why === 'ended' && isBotRequestDelegatedChild(db, request.id)
   return (
     deliverNotice(runtime, db, request, {
-      body: botRequestUnansweredText(record, why, reason),
+      body: botRequestUnansweredText(record, why, reason, upstreamWaiting),
       settled,
       // The outcome and its notice commit together, so a crash can't record one without the other.
       claim: () => db.recordBotRequestOutcome(request.id, outcome),
@@ -76,7 +81,8 @@ export function tellSender(
       passiveLocally:
         why === 'ended' &&
         record.purpose === 'handoff' &&
-        (Boolean(record.group) || answeredOnCard(record))
+        (Boolean(record.group) || answeredOnCard(record)) &&
+        !upstreamWaiting
     }) !== 'unverified'
   )
 }
@@ -173,15 +179,19 @@ function deliverNotice(
     if (!notice.claim() || sender === 'gone') {
       return null
     }
-    return db.insertMessage({
+    const message = db.insertMessage({
       from: request.to_handle,
       to: sender.to,
       subject,
       body: notice.body,
       // A word that is not the request's end names no thread, so nothing keyed on it reads it.
-      ...(notice.ends ? { threadId } : {}),
+      ...(notice.ends ? { threadId, replyTo: request.id } : {}),
       runId: sender.runId
     })
+    if (notice.ends) {
+      recordBotRequestDelegationWake(db, request.id, message.id)
+    }
+    return message
   })
   if (told) {
     // After any write this runs inside commits: the nudge routes mail in a transaction of its own.

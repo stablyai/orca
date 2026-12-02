@@ -16,7 +16,10 @@ const NEW_INDEXES = [
   'idx_question_threads_awaiting',
   'idx_remote_owned_questions_awaiting',
   'idx_dispatch_contexts_for_message',
-  'idx_peer_questions_out_awaiting'
+  'idx_peer_questions_out_awaiting',
+  'idx_bot_request_delegations_parent',
+  'idx_bot_request_delegations_open',
+  'idx_bot_requests_awaiting_handoff'
 ]
 const TAKE_COLUMNS = [
   ['bot_requests', 'taken_by'],
@@ -32,6 +35,8 @@ const TAKE_COLUMNS = [
 const BOT_TABLES = [
   'bot_requests',
   'bot_request_outcomes',
+  'bot_request_delegations',
+  'bot_request_delegation_wakes',
   'bot_conversation_acts_for',
   'bot_run_resends',
   'bot_request_pending_notices'
@@ -76,7 +81,7 @@ describe('v47-v48 bot dispatch migrations', () => {
   function expectCurrentSchema(path: string, seededTaskId?: string): void {
     const db = new OrchestrationDb(path)
     try {
-      expect(db.db.pragma('user_version', { simple: true })).toBe(52)
+      expect(db.db.pragma('user_version', { simple: true })).toBe(53)
       expect(db.hasColumn('dispatch_contexts', 'chat_lineage')).toBe(true)
       expect(db.hasColumn('dispatch_contexts', 'progress_note')).toBe(true)
       expect(db.hasColumn('dispatch_contexts', 'progress_updated_at')).toBe(true)
@@ -174,6 +179,8 @@ describe('v47-v48 bot dispatch migrations', () => {
     const raw = new Database(path)
     // Early bot builds: no 'status' purpose, no send key, one handoff per bot per request.
     raw.exec(`
+      DROP TABLE bot_request_delegations;
+      DROP TABLE bot_request_delegation_wakes;
       DROP INDEX idx_bot_requests_send;
       DROP TABLE bot_requests;
       CREATE TABLE bot_requests (

@@ -4,6 +4,7 @@ import type { OrchestrationDb } from '../orchestration-db'
 import { createChatOrcaSessionIdResolver } from '../../addressing/session-lineage/canonical-orca-session-id'
 import { noteQuestionEdge } from './question-edges'
 import { isStructuredWorkerHandle } from '../../../../../shared/orchestration/workers/structured-worker-handle'
+import { dropDelegatedHandoffs } from '../bot-requests/bot-request-delegations'
 
 export type MailTaker =
   /** A chat, by its /clear lineage root. */
@@ -62,7 +63,10 @@ export function mailTakerKey(taker: MailTaker): string {
 const QUESTION_TAKE_TABLES = [
   [
     'bot_requests',
-    "purpose = 'question' AND ",
+    `(purpose = 'question' OR (purpose = 'handoff' AND EXISTS (
+       SELECT 1 FROM bot_request_delegations d
+       WHERE d.child_id = bot_requests.message_id AND d.completed = 0
+     ))) AND `,
     `CASE WHEN NOT EXISTS (SELECT 1 FROM bot_request_outcomes o
        WHERE o.message_id = bot_requests.message_id) THEN 1 END`
   ],
@@ -70,8 +74,7 @@ const QUESTION_TAKE_TABLES = [
   ['remote_owned_questions', '', 'CASE WHEN ended IS NULL THEN 1 END']
 ] as const
 
-/** Stamps the taker on these messages' question rows that have none, while the mail is still unread;
- *  callers run it in the same write as the read, or as the delivery that hands the question over. */
+/** Records who took work whose asker is still waiting, in the same write as its read or handover. */
 export function stampQuestionTakes(
   db: OrchestrationDb,
   ids: readonly string[],
@@ -92,6 +95,9 @@ export function stampQuestionTakes(
   }
   if (taken) {
     noteQuestionEdge({ kind: 'take', taker: key })
+  }
+  if (taker.kind === 'dropped' && taker.why === 'withdrawn') {
+    dropDelegatedHandoffs(db, ids)
   }
 }
 

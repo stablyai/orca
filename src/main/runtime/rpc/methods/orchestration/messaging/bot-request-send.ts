@@ -13,7 +13,6 @@ import {
 import { admitInNewChat, sessionAddress } from './bot-request-conversation'
 import { ownerChatCard } from './bot-request-owner-card'
 import { botRequestPayload, type BotRequestRecord } from '../../../../../bots/bot-request-view'
-import { requestAskersOf } from '../../../../../bots/bot-request-askers-of'
 import type { BotRequestAdmission } from '../../../../orchestration/db/bot-requests/bot-request-store'
 import {
   BOT_REQUEST_TYPE_REFUSAL,
@@ -42,13 +41,15 @@ import { exposeMessage } from './mailbox-message-receipt'
 import { resolveItem } from '../../bots-items-write-support'
 import { recordReceiptForPostCommitNudge } from './mutation-replay-nudge'
 import { botRequestChain, botRequestSendKey } from './bot-request-chain'
-import { answersRequest, askedInConversation, botRequestSender } from './bot-request-record'
+import { answersRequest, askedInConversation, createBotRequestRecord } from './bot-request-record'
 import type { PairedSender } from '../../../../../../shared/orchestration/mailbox/paired-sender-name'
 import { resolveBareOrchestrationRecipient } from './recipient-routing'
 import { sessionCallerOf } from '../../../../orchestration/addressing/orchestration-caller-identity'
 import { handoffMailbox } from '../../../../orchestration/dock/worker-dock-delegations'
 import { statusNoteInstead } from './bot-status-note'
 import { assertGroupRequestChat } from './bot-group-request-chat'
+import { linkBotRequestDelegation } from '../../../../orchestration/db/bot-requests/bot-request-delegations'
+import { mailTakerKey, sessionMailTaker } from '../../../../orchestration/db/messages/mail-taker'
 
 type SendParamsInput = Pick<
   z.infer<typeof SendParams>,
@@ -181,41 +182,25 @@ async function admitBotRequestMail(
   assertGroupRequestChat(groupScope, args, target.name)
   // Kept by uid: an item's number reads as a different item on a paired computer.
   const item = params.item ? await resolveItem(runtime.botItems.store(), params.item) : null
-  const record: BotRequestRecord = {
-    ...(groupScope
-      ? {
-          group: {
-            id: groupScope.group.id,
-            rootRequestId: groupScope.rootRequestId,
-            rootSequence: groupScope.rootSequence,
-            sourceSessionId: groupScope.source.sessionId,
-            targetSessionId: groupScope.target.sessionId
-          }
-        }
-      : {}),
-    ...(item ? { item: item.uid } : {}),
-    ...botRequestSender(acting.bot, args.pairedSender),
-    ...(acting.worker ? { fromWorker: true } : {}),
-    toBotId: target.id,
-    toBotName: target.name,
+  const record = createBotRequestRecord({
+    acting,
+    target,
     purpose,
     depth: chain.depth,
-    askers: requestAskersOf(acting.turn),
-    askedBy: acting.turn.askedBy,
-    request: groupScope?.originalHumanInstruction ?? acting.turn.request,
-    conversation: acting.conversation,
-    ...(acting.triggeredBy ? { triggeredBy: acting.triggeredBy } : {}),
-    ...(acting.turn.origin ? { origin: acting.turn.origin } : {}),
-    ...(acting.turn.originPlace ? { originPlace: acting.turn.originPlace } : {}),
-    ...asked,
-    ...answersRequest(db, acting)
-  }
+    groupScope,
+    itemId: item?.uid,
+    pairedSender: args.pairedSender,
+    asked,
+    answers: purpose !== 'status' ? answersRequest(db, acting, params.threadId) : {}
+  })
   // A worker's send is its own: another worker asking the same still gets an answer.
   const sendTurn = acting.worker ? `dispatch:${acting.worker}` : chain.turnKey
   const key = {
     rootKey: chain.rootKey ?? `send:${randomUUID()}`,
     // Only this same send again is a duplicate; a new request to a bot the chain reached is delivered.
-    ...(sendTurn ? { sendKey: botRequestSendKey(sendTurn, target.id, purpose, params) } : {}),
+    ...(sendTurn
+      ? { sendKey: botRequestSendKey(sendTurn, target.id, purpose, params, params.threadId) }
+      : {}),
     toBotId: target.id,
     purpose
   }
@@ -245,6 +230,15 @@ async function admitBotRequestMail(
     fromBotId: record.fromBotId,
     depth: record.depth,
     record: JSON.stringify(record)
+  }
+  const onAdmitted = () => {
+    if (record.answersRequest && acting.sessionId) {
+      linkBotRequestDelegation(db, messageId, {
+        id: record.answersRequest,
+        taker: mailTakerKey(sessionMailTaker(acting.sessionId))
+      })
+    }
+    args.onAdmitted?.()
   }
   /** `reserved`: the request's place is already held, so only its mail is stored. */
   /** `held`: the chat a failed turn holds that this request queues in, named to the sender. */
@@ -280,8 +274,8 @@ async function admitBotRequestMail(
       answerSenderSnapshot: args.senderSnapshot
     }
     const admission: BotRequestAdmission = reserved
-      ? { kind: 'sent', message: db.admitReservedBotRequest(mail, args.onAdmitted) }
-      : db.admitBotRequest({ ...request, message: mail, onAdmitted: args.onAdmitted })
+      ? { kind: 'sent', message: db.admitReservedBotRequest(mail, onAdmitted) }
+      : db.admitBotRequest({ ...request, message: mail, onAdmitted })
     if (admission.kind !== 'sent') {
       return blockedReceipt(admission)
     }

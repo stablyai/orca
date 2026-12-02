@@ -4,6 +4,8 @@
 import type { MessageRow } from '../orchestration-records'
 import type { OrchestrationDb } from '../orchestration-db'
 import type { BotRequestRow } from './bot-request-store'
+import { runLifecycleWriteTransaction } from '../lifecycle-write-transaction-runner'
+import { closeBotRequestDelegations, completeBotRequestDelegation } from './bot-request-delegations'
 
 export const BOT_REQUEST_OUTCOMES = ['answered', 'posted', 'unanswered', 'dropped'] as const
 export type BotRequestOutcome = (typeof BOT_REQUEST_OUTCOMES)[number]
@@ -22,19 +24,23 @@ export function recordBotRequestOutcome(
   messageId: string,
   outcome: BotRequestOutcome
 ): boolean {
-  const recorded =
-    this.db
-      .prepare('INSERT OR IGNORE INTO bot_request_outcomes (message_id, outcome) VALUES (?, ?)')
-      .run(messageId, outcome).changes > 0
-  settleAwaitedQuestion(this, messageId)
-  return recorded
+  return runLifecycleWriteTransaction(this.db, 'record_bot_request_outcome', () => {
+    const recorded =
+      this.db
+        .prepare('INSERT OR IGNORE INTO bot_request_outcomes (message_id, outcome) VALUES (?, ?)')
+        .run(messageId, outcome).changes > 0
+    settleBotRequest(this, messageId)
+    return recorded
+  })
 }
 
 /** Any outcome ends what its asker may still be owed, so nothing decided later sends it again. */
-function settleAwaitedQuestion(db: OrchestrationDb, messageId: string): void {
+function settleBotRequest(db: OrchestrationDb, messageId: string): void {
   db.db
     .prepare('UPDATE bot_requests SET awaiting = NULL WHERE message_id = ? AND awaiting = 1')
     .run(messageId)
+  completeBotRequestDelegation(db, messageId)
+  closeBotRequestDelegations(db, messageId)
 }
 
 /** Records a bot's answer by mail: the first, or the one after its post in the thread (`posted`);
@@ -44,18 +50,21 @@ export function recordBotAnswer(
   this: OrchestrationDb,
   messageId: string
 ): { posted: boolean } | null {
-  const before = this.getBotRequestOutcome(messageId)
-  if (before === 'answered') {
-    return null
-  }
-  this.db
-    .prepare(
-      `INSERT INTO bot_request_outcomes (message_id, outcome) VALUES (?, 'answered')
-       ON CONFLICT(message_id) DO UPDATE SET outcome = 'answered'`
-    )
-    .run(messageId)
-  settleAwaitedQuestion(this, messageId)
-  return { posted: before === 'posted' }
+  return runLifecycleWriteTransaction(this.db, 'record_bot_answer', () => {
+    const before = this.getBotRequestOutcome(messageId)
+    if (before === 'answered') {
+      settleBotRequest(this, messageId)
+      return null
+    }
+    this.db
+      .prepare(
+        `INSERT INTO bot_request_outcomes (message_id, outcome) VALUES (?, 'answered')
+         ON CONFLICT(message_id) DO UPDATE SET outcome = 'answered'`
+      )
+      .run(messageId)
+    settleBotRequest(this, messageId)
+    return { posted: before === 'posted' }
+  })
 }
 
 export function getBotRequestOutcome(
