@@ -52,6 +52,7 @@ import { MailPointerRepointScheduler } from '../orchestration/mailbox/notificati
 import { RuntimeTerminalWaiterRegistry } from '../terminal/wait/terminal-waiter-registry'
 import { writeRefused } from '../../../shared/terminal/pty/lifecycle/pty-write-settlement'
 import { TerminalIntentionalStops } from '../terminal/stop/terminal-intentional-stops'
+import { TerminalTurnStops } from '../terminal/stop/terminal-turn-stops'
 import {
   TerminalRunFactsRegister,
   type TerminalSpawnCommit
@@ -243,6 +244,12 @@ export abstract class OrcaRuntimeWithRuntimeId extends RuntimeBotConstructionHoo
   protected pendingPtyRegistrationIncarnations = new Map<string, PtyRegistrationClaim>()
 
   readonly intentionalPtyStops = new TerminalIntentionalStops((...s) => this.onPtyStopSettled(...s))
+
+  protected readonly terminalTurnStops = new TerminalTurnStops({
+    observeTurn: (target) => this.observeTerminalTurn(target),
+    redeliver: (ptyId) => this.deliverPendingMessagesForPty(ptyId),
+    repoint: (mailbox) => this.mailPointerRepointScheduler.schedule(mailbox)
+  })
 
   readonly terminalRunFacts = new TerminalRunFactsRegister()
 

@@ -209,7 +209,9 @@ export const ORCHESTRATION_SEND_METHODS = [
         assertFollowUpForItem(forItem, !federatedTarget)
         // Federated targets perform their own liveness check before relaying.
         if (addressedDispatchId && !federatedTarget) {
-          const plan = planWorkerFollowUp(db, addressedDispatchId, params)
+          const plan = planWorkerFollowUp(db, addressedDispatchId, params, (handle) =>
+            runtime.getTerminalWorkerAgent(handle)
+          )
           assertFollowUpForItem(forItem, plan?.kind === 'start')
           // Only a settled worker awaits; mail to a working one stays synchronous until it is inserted.
           const followUp =
@@ -281,6 +283,7 @@ export const ORCHESTRATION_SEND_METHODS = [
           revalidateLegacyCoordinator,
           recordMutationReceipt,
           markWorkerDoneMutationEffectFree: context.markWorkerDoneMutationEffectFree,
+          takenByWaiter,
           withSendWarnings: (sent) =>
             finished?.receipt(withSendWarnings(sent)) ?? withSendWarnings(sent)
         })

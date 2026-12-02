@@ -54,11 +54,12 @@ export type FollowUpContext = Pick<
 export function planWorkerFollowUp(
   db: OrchestrationDb,
   dispatchId: string,
-  params: { type?: MessageType; interrupt?: boolean } | MessageType
+  params: { type?: MessageType; interrupt?: boolean } | MessageType,
+  terminalAgentOf: (handle: string) => string | null = () => null
 ): WorkerFollowUpPlan | undefined {
   const type = typeof params === 'string' ? params : (params.type ?? 'status')
   if (typeof params !== 'string' && params.interrupt) {
-    assertInterruptDispatchSupported(db, dispatchId)
+    assertInterruptDispatchSupported(db, dispatchId, terminalAgentOf)
   }
   return planSemanticWorkerFollowUp(
     dispatchId,

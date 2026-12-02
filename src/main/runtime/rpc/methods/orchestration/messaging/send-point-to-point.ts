@@ -24,7 +24,7 @@ import {
   workerReportRefusal,
   type WorkerReportRefusal
 } from '../../../../orchestration/workers/reports/worker-report-admission'
-import { interruptRunningChatWorkerTurnAndNudge } from './worker-turn-interrupt'
+import { interruptWorkerTurnAndNudge } from './worker-turn-interrupt'
 import type { z } from 'zod'
 
 type SendParamsInput = z.infer<typeof SendParams>
@@ -44,6 +44,8 @@ export function sendPointToPointMessage(args: {
   revalidateLegacyCoordinator: (() => string) | undefined
   recordMutationReceipt: ((receipt: unknown) => void) | undefined
   markWorkerDoneMutationEffectFree: (() => void) | undefined
+  /** A waiting `check --wait` takes this mail, read before it was stored. */
+  takenByWaiter: boolean
   withSendWarnings: SendReceipt
 }): unknown {
   const {
@@ -60,6 +62,7 @@ export function sendPointToPointMessage(args: {
     revalidateLegacyCoordinator,
     recordMutationReceipt,
     markWorkerDoneMutationEffectFree,
+    takenByWaiter,
     withSendWarnings
   } = args
   revalidateLegacyCoordinator?.()
@@ -205,7 +208,9 @@ export function sendPointToPointMessage(args: {
       ? db.commitWorkerDoneMessageMutation(commitMessage)
       : commitMessage()
   if (params.interrupt) {
-    interruptRunningChatWorkerTurnAndNudge(db, to, committed.nudge)
+    interruptWorkerTurnAndNudge(db, to, committed.nudge, (nudge) =>
+      runtime.interruptTerminalWorkerAndNudge(to, takenByWaiter, nudge)
+    )
   } else {
     committed.nudge()
   }

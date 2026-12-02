@@ -49,6 +49,7 @@ import type * as PtyControllerContract from '../terminal/lifecycle/runtime-pty-c
 import type { RuntimeClientEventBus } from '../client/events/runtime-client-event-bus'
 import type { RuntimeRepoSelector } from '../workspaces/catalog/runtime-repo-selector'
 import type { PtyPane, PtyPaneSource } from '../terminal/surface/pty-pane-query'
+import type { TerminalTurnStopTarget } from '../terminal/stop/terminal-turn-stops'
 
 export abstract class RuntimeConstructionServices extends RuntimeAgentStatusReadContract {
   abstract getOrchestrationDb(): OrchestrationDb
@@ -263,6 +264,8 @@ export abstract class RuntimeConstructionServices extends RuntimeAgentStatusRead
   protected abstract controllerKnowsPtyIsLive(ptyId: string): boolean
   protected abstract isLeafPtyProvenAbsent(ptyId: string): Promise<boolean>
   protected abstract checkDeliverySettledAndArmRecheck(ptyId: string): boolean
+  protected abstract deliverPendingMessagesForPty(ptyId: string): void
+  protected abstract observeTerminalTurn(target: TerminalTurnStopTarget): string | null
   protected abstract isPtyAwaitingUserInput(ptyId: string): boolean
   abstract getTerminalOrchestrationCliTarget(handle: string): OrchestrationCliTarget
   protected abstract resolveOrchestrationPointerSubmitTarget(

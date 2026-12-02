@@ -180,6 +180,14 @@ export abstract class OrcaRuntimeWithResolveExitWaiters extends OrcaRuntimeWithB
   }
 
   private deliveryRefusal(ptyId: string): MailboxDeliveryHold | 'no-terminal' | null {
+    // Why first: Orca pressed this agent's Stop key, and its own typing waits for that turn to end.
+    return this.ptysById.has(ptyId) && this.terminalTurnStops.holds(ptyId)
+      ? { kind: 'stopping' }
+      : this.ordinaryDeliveryRefusal(ptyId)
+  }
+
+  /** The gate without an interrupt's own hold, which the Stop key it guards must also pass. */
+  protected ordinaryDeliveryRefusal(ptyId: string): MailboxDeliveryHold | 'no-terminal' | null {
     const pty = this.ptysById.get(ptyId)
     if (!pty) {
       return 'no-terminal'

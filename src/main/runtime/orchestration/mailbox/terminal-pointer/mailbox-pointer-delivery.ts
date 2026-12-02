@@ -233,6 +233,11 @@ export class OrchestrationMailboxPointerDelivery<TWaiter extends OrchestrationMe
     }
   }
 
+  /** A pointer is staged, being typed, or waiting for its Enter in this terminal. */
+  hasFlight(ptyId: string): boolean {
+    return this.state.hasFlight(ptyId)
+  }
+
   /** A pointer is being typed into this terminal now; a flight waiting for its agent to rest is not. */
   handingOver(ptyId: string): boolean {
     return this.state.hasFlight(ptyId) && !this.state.isDeferred(ptyId)

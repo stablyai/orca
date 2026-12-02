@@ -7,6 +7,7 @@ import { OrchestrationError } from '../../../../orchestration/orchestration-erro
 import { chatStatusInTurn } from '../../../../orchestration/terminal-authority/release/worker-auto-release-activity'
 import { resolveStructuredWorkerIdentity } from '../../../../orchestration/terminal-authority/structured-sessions/structured-worker-authority'
 import { chatAssigneeSessionId } from '../../../../orchestration/workers/lifecycle/chat-assignee'
+import { agentTurnStopWrite } from '../../../../../../shared/terminal/input/agent-smart-keys'
 
 type SessionHost = NonNullable<ReturnType<typeof getStructuredAgentSessionHost>>
 const MAX_ACKNOWLEDGED_SESSIONS = 256
@@ -49,8 +50,13 @@ function supportsTurnInterruptForSession(sessionId: string): boolean {
   return provider !== undefined && SUPPORTED_TURN_INTERRUPT_PROVIDERS.has(provider)
 }
 
-/** Refuse terminal workers and unsupported chat agents before saving or waking anything. */
-export function assertInterruptDispatchSupported(db: OrchestrationDb, dispatchId: string): void {
+/** Refuse agents with no turn-only interrupt before saving or waking anything: a chat whose provider
+ *  lacks one, or a terminal agent with no one-key Stop. A terminal Orca can't read yet gets ordinary mail. */
+export function assertInterruptDispatchSupported(
+  db: OrchestrationDb,
+  dispatchId: string,
+  terminalAgentOf: (handle: string) => string | null
+): void {
   const dispatch = db.getDispatchContextById(dispatchId)
   if (!dispatch) {
     return
@@ -59,11 +65,15 @@ export function assertInterruptDispatchSupported(db: OrchestrationDb, dispatchId
   const chatSessionId = chatAssigneeSessionId(assignee)
   const isChatWorker = chatSessionId !== null || isStructuredWorkerHandle(assignee)
   if (!isChatWorker) {
-    throw new OrchestrationError(
-      'unsupported_capability',
-      "interrupt isn't supported for terminal workers yet; the message was not sent",
-      { effectsApplied: false }
-    )
+    const agent = assignee ? terminalAgentOf(assignee) : null
+    if (agent && !agentTurnStopWrite(agent)) {
+      throw new OrchestrationError(
+        'unsupported_capability',
+        "interrupt isn't supported for this agent yet; the message was not sent",
+        { effectsApplied: false }
+      )
+    }
+    return
   }
   const custody = structuredMailboxCustody(`dispatch:${dispatchId}`, db)
   const sessionId =
@@ -83,16 +93,18 @@ export function assertInterruptDispatchSupported(db: OrchestrationDb, dispatchId
  * If the recipient chat Dispatch has a running turn, issue a turn-only interrupt and let the
  * existing idle-edge wake path deliver the saved mail as the next turn. If the provider refuses
  * or the turn already ended, nudge immediately so the saved mail still arrives like normal mail.
- * Idle or unopened chats get normal mail with no interrupt and no cold open.
+ * Idle or unopened chats get normal mail with no interrupt and no cold open. Mail no chat holds
+ * goes to `interruptTerminal`, which nudges.
  */
-export function interruptRunningChatWorkerTurnAndNudge(
+export function interruptWorkerTurnAndNudge(
   db: OrchestrationDb,
   to: string,
-  nudge: () => void
+  nudge: () => void,
+  interruptTerminal: (nudge: () => void) => void
 ): void {
   const custody = structuredMailboxCustody(to, db)
   if (typeof custody !== 'object') {
-    nudge()
+    interruptTerminal(nudge)
     return
   }
   const host = getStructuredAgentSessionHost()
