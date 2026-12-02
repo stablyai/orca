@@ -7216,7 +7216,7 @@
           "b100311784": "Nommez-le et Orca créera un vrai projet avec des valeurs par défaut sensées.",
           "685b5eefe1": "{{kind}} dans {{parent}}",
           "2a762f3b19": "Vérification de Git sur cet hôte...",
-          "fe1e616c5b": "Git est requis pour créer un projet.",
+          "fe1e616c5b": "Git est requis pour les dépôts Git. Choisissez Dossier dans les paramètres du projet pour créer un projet sans Git.",
           "c234df77f7": "Choisissez ou saisissez un dossier parent sur l'hôte avant de créer.",
           "3a13f6e88b": "emplacement non sélectionné",
           "6ed14c0281": "dossier hôte non sélectionné",

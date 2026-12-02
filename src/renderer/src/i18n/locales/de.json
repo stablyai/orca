@@ -7480,7 +7480,7 @@
           "b100311784": "Einen Namen vergeben und Orca erstellt ein echtes Projekt mit sinnvollen Standardeinstellungen.",
           "685b5eefe1": "{{kind}} in {{parent}}",
           "2a762f3b19": "Git wird auf diesem Host geprüft…",
-          "fe1e616c5b": "Zum Erstellen eines Projekts ist Git erforderlich.",
+          "fe1e616c5b": "Für Git-Repositorys ist Git erforderlich. Wähle in den Projekteinstellungen „Ordner“, um ein Projekt ohne Git zu erstellen.",
           "c234df77f7": "Vor dem Erstellen einen übergeordneten Ordner auf dem Host auswählen oder eingeben.",
           "3a13f6e88b": "Kein Speicherort ausgewählt",
           "6ed14c0281": "Kein Host-Ordner ausgewählt",

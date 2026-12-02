@@ -198,7 +198,7 @@ export function CreateStep({
                 <p className="mt-0.5 text-[11px] text-destructive">
                   {t(
                     'auto.components.sidebar.AddRepoCreateStep.fe1e616c5b',
-                    'Git is required to create a project.'
+                    'Git is required for Git repositories. Choose Folder in project settings to create without Git.'
                   )}
                 </p>
               ) : showRuntimeMissingParent ? (
@@ -266,7 +266,7 @@ export function CreateStep({
                   <p className="text-2xs text-destructive">
                     {t(
                       'auto.components.sidebar.AddRepoCreateStep.fe1e616c5b',
-                      'Git is required to create a project.'
+                      'Git is required for Git repositories. Choose Folder in project settings to create without Git.'
                     )}
                   </p>
                 ) : null}

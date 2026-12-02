@@ -6849,7 +6849,7 @@
           "b100311784": "Ponle un nombre y Orca creará un proyecto real con valores predeterminados sensatos.",
           "685b5eefe1": "{{kind}} en {{parent}}",
           "2a762f3b19": "Comprobando Git en este host...",
-          "fe1e616c5b": "Git es necesario para crear un proyecto.",
+          "fe1e616c5b": "Los repositorios Git requieren Git. Elige Carpeta en los ajustes del proyecto para crear uno sin Git.",
           "c234df77f7": "Elige o introduce una carpeta padre del host antes de crear.",
           "3a13f6e88b": "ubicación no seleccionada",
           "6ed14c0281": "carpeta del host no seleccionada"
