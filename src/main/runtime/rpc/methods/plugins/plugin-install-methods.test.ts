@@ -46,8 +46,8 @@ function useLock(entries: PluginLockEntry[], catalogUrls: string[] = []): void {
       },
       installer: {
         readInstallLockfile: async () => ({ version: 1, plugins }),
-        preview: async (_sourceId: string, pluginKey: string) => {
-          throw new Error(`plugin ${pluginKey} is not listed by marketplace catalog`)
+        previewInstalledUpdate: async (pluginKey: string) => {
+          throw new Error(`plugin ${pluginKey} is not listed by marketplace`)
         }
       }
     } as never,
@@ -137,25 +137,7 @@ describe('plugins.update', () => {
     ).rejects.toMatchObject(failure)
     await expect(updateMethod().handler({ all: true }, context)).resolves.toMatchObject({
       updates: [],
-      failed: [
-        {
-          ...failure,
-          reason: 'plugin_catalog_registered_twice',
-          recoveryCommands: expect.arrayContaining([expect.arrayContaining(['catalog', 'rm'])])
-        }
-      ]
-    })
-  })
-
-  it('reports a catalog preview refusal as a refusal, not a plugin download failure', async () => {
-    useLock([ORPHAN], [CATALOG.url])
-
-    const update = updateMethod().handler({ pluginKey: 'acme.orphan' }, context)
-
-    await expect(update).rejects.toMatchObject({
-      code: 'plugin_install_failed',
-      message:
-        'acme.orphan could not be updated from its catalog: plugin acme.orphan is not listed by marketplace catalog'
+      failed: [{ ...failure, reason: 'plugin_catalog_registered_twice' }]
     })
   })
 })

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { PluginCliError } from '../../../shared/plugins/approval/plugin-cli-approval'
 import type { PluginLockEntry } from '../../../shared/plugins/installation/plugin-install-lockfile'
 import type { PluginMarketplaceSourceState } from '../catalog/plugin-marketplace-projection'
 import {
@@ -6,7 +7,6 @@ import {
   catalogUpdateCandidate,
   type PluginCliCatalogs
 } from './plugin-cli-catalog-candidates'
-import { catalogRegisteredTwiceError } from './plugin-cli-catalog-registered-twice'
 
 const HOST = {
   userDataPath: '/nonexistent',
@@ -32,28 +32,20 @@ const ENTRY: PluginLockEntry = {
   installedAt: 0
 }
 
-function catalogState(
-  id: string,
-  url: string,
-  flags: { official?: boolean; managed?: boolean } = {}
-): PluginMarketplaceSourceState {
+function catalogState(id: string, url: string): PluginMarketplaceSourceState {
   return {
     id,
     source: { kind: 'git', url, ref: CATALOG.ref },
     addedAt: 0,
     marketplace: null,
     stale: false,
-    official: flags.official === true,
-    ...(flags.managed ? { managed: true } : {})
+    official: false
   }
 }
 
 const EXACT = catalogState('cat-exact', CATALOG.url)
 const BARE = catalogState('cat-bare', 'https://github.com/acme/catalog')
 const SSH = catalogState('cat-ssh', 'git@github.com:acme/catalog.git')
-const OFFICIAL = catalogState('cat-official', SSH.source.url, { official: true })
-const TEAM = catalogState('cat-team', BARE.source.url, { managed: true })
-const NOT_LISTED = 'plugin acme.notes is not listed by marketplace cat-exact'
 
 const PREVIEW = {
   marketplaceSourceId: EXACT.id,
@@ -68,16 +60,22 @@ const PREVIEW = {
   official: false
 }
 
+function failWith(message: string): () => Promise<never> {
+  return async () => {
+    throw new Error(message)
+  }
+}
+
+/** `preview` of a catalog id always succeeds, so only a fresh `previewInstalledUpdate` can refuse. */
 function catalogs(
-  sourceReads: PluginMarketplaceSourceState[][],
-  preview: (sourceId: string) => Promise<unknown>,
-  listing: ReadonlySet<string> = new Set([EXACT.id])
+  sources: PluginMarketplaceSourceState[],
+  previewInstalledUpdate: () => Promise<unknown>,
+  installPreview: () => Promise<unknown> = async () => PREVIEW
 ): PluginCliCatalogs {
-  let reads = 0
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: these paths only list, refresh and preview.
   return {
     marketplace: {
-      listSources: async () => sourceReads[Math.min(reads++, sourceReads.length - 1)],
+      listSources: async () => sources,
       listPlugins: async () => [
         {
           pluginKey: ENTRY.pluginKey,
@@ -87,154 +85,70 @@ function catalogs(
         }
       ],
       refreshSource: async () => EXACT,
-      findPlugin: async (sourceId: string) =>
-        listing.has(sourceId) ? { pluginKey: ENTRY.pluginKey } : null
+      findPlugin: async () => ({ pluginKey: ENTRY.pluginKey })
     },
-    installer: { preview }
+    installer: { preview: installPreview, previewInstalledUpdate }
   } as never
 }
 
-function failWith(message: string): () => Promise<never> {
-  return async () => {
-    throw new Error(message)
-  }
-}
-
 function update(
-  sourceReads: PluginMarketplaceSourceState[][],
-  preview: (sourceId: string) => Promise<unknown> = failWith(NOT_LISTED),
-  listing?: ReadonlySet<string>
+  sources: PluginMarketplaceSourceState[],
+  previewInstalledUpdate: () => Promise<unknown>
 ): Promise<unknown> {
-  return catalogUpdateCandidate(HOST, catalogs(sourceReads, preview, listing), ENTRY, true).catch(
+  return catalogUpdateCandidate(HOST, catalogs(sources, previewInstalledUpdate), ENTRY, true).catch(
     (error: unknown) => error
   )
 }
 
-describe('catalog update attribution', () => {
-  it('previews the exact catalog even when another spelling is also registered', async () => {
-    const previewed: string[] = []
-    const candidate = await update([[EXACT, SSH]], async (sourceId) => {
-      previewed.push(sourceId)
-      return PREVIEW
-    })
-
-    expect(previewed).toEqual([EXACT.id])
-    expect(candidate).toMatchObject({
+describe('catalog update', () => {
+  it('updates from the exact catalog even when another spelling is also registered', async () => {
+    expect(await update([EXACT, SSH], async () => PREVIEW)).toMatchObject({
       pluginKey: ENTRY.pluginKey,
       source: { kind: 'catalog', url: PLUGIN_URL, catalog: { id: EXACT.id, url: CATALOG.url } }
     })
   })
 
-  it('keeps a Git sign-in failure from the preview when the catalogs change afterwards', async () => {
-    expect(await update([[EXACT], [BARE, SSH]], failWith(AUTH_ERROR))).toMatchObject({
-      code: 'git_auth_failed',
-      data: { url: PLUGIN_URL }
-    })
-  })
-
-  it('refuses before any preview when only other spellings remain', async () => {
-    const previewed: string[] = []
-    const failure = await update([[BARE, SSH], [EXACT]], async (sourceId) => {
-      previewed.push(sourceId)
+  it('refuses a catalog left only under other spellings, without previewing or uninstall advice', async () => {
+    let previewed = false
+    const failure = await update([BARE, SSH], async () => {
+      previewed = true
       return PREVIEW
     })
 
-    expect(previewed).toEqual([])
-    expect(failure).toMatchObject({ data: { reason: 'plugin_catalog_registered_twice' } })
+    expect(previewed).toBe(false)
+    expect(failure).toMatchObject({
+      code: 'plugin_install_failed',
+      message: expect.stringContaining('registered under more than one spelling'),
+      data: { reason: 'plugin_catalog_registered_twice' }
+    })
+    const steps = failure instanceof PluginCliError ? failure.data.nextSteps.join(' ') : ''
+    expect(steps).toContain('remove the extra spelling')
+    expect(steps).not.toMatch(/uninstall|`orca /)
   })
 
-  it('names the plugin, not a download, for a preview refusal', async () => {
-    expect(await update([[EXACT]])).toMatchObject({
+  it.each([
+    ['the lock changed', 'plugin acme.notes was not installed from a marketplace'],
+    [
+      'the catalog became ambiguous',
+      'acme.notes is installed from https://github.com/acme/catalog.git, which is registered under more than one spelling; remove the extra catalog first'
+    ]
+  ])('re-checks the installed source before previewing: %s', async (_case, refusal) => {
+    expect(await update([EXACT], failWith(refusal))).toMatchObject({
       code: 'plugin_install_failed',
-      message: `acme.notes could not be updated from its catalog: ${NOT_LISTED}`
+      message: `acme.notes could not be updated from its catalog: ${refusal}`
     })
   })
 
-  it('keeps a Git sign-in failure from an install preview', async () => {
+  it('keeps a Git sign-in failure as one for update and install previews', async () => {
     const install = await catalogInstallCandidate(
       HOST,
-      catalogs([[EXACT]], failWith(AUTH_ERROR)),
+      catalogs([EXACT], failWith(AUTH_ERROR), failWith(AUTH_ERROR)),
       ENTRY.pluginKey,
       undefined
     ).catch((error: unknown) => error)
 
-    expect(install).toMatchObject({ code: 'git_auth_failed', data: { url: PLUGIN_URL } })
-  })
-})
-
-const RECOVERY_CASES: [string, PluginMarketplaceSourceState[], string[], boolean, string[][]][] = [
-  [
-    'keeps the spelling that lists the plugin and removes the rest',
-    [BARE, SSH],
-    [SSH.id],
-    false,
-    [
-      ['plugin', 'catalog', 'rm', BARE.id],
-      ['plugin', 'update', ENTRY.pluginKey]
-    ]
-  ],
-  [
-    'keeps the protected catalog when it lists the plugin',
-    [BARE, OFFICIAL],
-    [BARE.id, OFFICIAL.id],
-    false,
-    [
-      ['plugin', 'catalog', 'rm', BARE.id],
-      ['plugin', 'update', ENTRY.pluginKey]
-    ]
-  ],
-  [
-    'reinstalls from a listing catalog when the protected one does not list it',
-    [BARE, OFFICIAL],
-    [BARE.id],
-    false,
-    [
-      ['plugin', 'uninstall', ENTRY.pluginKey],
-      ['plugin', 'install', ENTRY.pluginKey, '--catalog', BARE.id]
-    ]
-  ],
-  [
-    'reinstalls when two protected catalogs remain',
-    [TEAM, OFFICIAL],
-    [OFFICIAL.id],
-    false,
-    [
-      ['plugin', 'uninstall', ENTRY.pluginKey],
-      ['plugin', 'install', ENTRY.pluginKey, '--catalog', OFFICIAL.id]
-    ]
-  ],
-  ['sends a required plugin to the team admin', [TEAM, OFFICIAL], [OFFICIAL.id], true, []],
-  [
-    'removes extras without an update when no spelling lists it',
-    [BARE, SSH],
-    [],
-    false,
-    [['plugin', 'catalog', 'rm', SSH.id]]
-  ]
-]
-
-describe('recovery for a catalog registered under several spellings', () => {
-  it.each(RECOVERY_CASES)('%s', async (_case, sources, listing, required, commands) => {
-    const failure = await catalogRegisteredTwiceError(ENTRY.pluginKey, CATALOG, sources, {
-      findPlugin: async (sourceId) => (listing.includes(sourceId) ? {} : null),
-      required
-    })
-
-    expect(failure).toMatchObject({
-      code: 'plugin_install_failed',
-      data: { reason: 'plugin_catalog_registered_twice', recoveryCommands: commands }
-    })
-    expect(failure?.data.nextSteps.join(' ')).not.toContain('orca ')
-  })
-
-  it('names the team-managed catalog when only an admin can fix it', async () => {
-    const failure = await catalogRegisteredTwiceError(ENTRY.pluginKey, CATALOG, [TEAM, OFFICIAL], {
-      findPlugin: async () => null,
-      required: true
-    })
-
-    expect(failure?.data.nextSteps).toContain(
-      `Ask your team admin to drop ${TEAM.id} (${TEAM.source.url}) from the team's plugin catalogs.`
-    )
+    for (const failure of [install, await update([EXACT], failWith(AUTH_ERROR))]) {
+      expect(failure).toMatchObject({ code: 'git_auth_failed', data: { url: PLUGIN_URL } })
+    }
   })
 })

@@ -1,5 +1,6 @@
 import {
   PLUGIN_BLOCKED_CODE,
+  PLUGIN_INSTALL_FAILED_CODE,
   PLUGIN_NOT_FOUND_CODE,
   PluginCliError
 } from '../../../shared/plugins/approval/plugin-cli-approval'
@@ -16,7 +17,12 @@ import type {
   PluginMarketplaceInstallPreview
 } from '../catalog/plugin-marketplace-installer'
 import { marketplaceInstallOf } from '../catalog/plugin-marketplace-install-origin'
-import { installedCatalogSource } from '../../../shared/plugins/catalog/plugin-installed-catalog'
+import {
+  installedCatalogSource,
+  isSameCatalogSource,
+  type CatalogSource
+} from '../../../shared/plugins/catalog/plugin-installed-catalog'
+import { installedCatalogMissingError } from '../installation/plugin-catalog-install-guard'
 import type { PluginMarketplaceService } from '../catalog/plugin-marketplace-service'
 import type {
   PluginMarketplaceListing,
@@ -31,8 +37,6 @@ import {
   type PluginCliInstallCandidate,
   type PluginCliSettledCandidate
 } from './plugin-cli-install-candidates'
-import { catalogRegisteredTwiceError } from './plugin-cli-catalog-registered-twice'
-import { isRequiredTeamPluginInstall } from '../installation/plugin-team-install-policy'
 
 export type PluginCliCatalogs = {
   marketplace: Pick<
@@ -45,7 +49,10 @@ export type PluginCliCatalogs = {
     | 'addSource'
     | 'removeSource'
   >
-  installer: Pick<PluginMarketplaceInstaller, 'preview' | 'install' | 'readInstallLockfile'>
+  installer: Pick<
+    PluginMarketplaceInstaller,
+    'preview' | 'install' | 'previewInstalledUpdate' | 'readInstallLockfile'
+  >
 }
 
 /** `official`, `community`, a catalog id, its name, or its repository in any accepted spelling. */
@@ -208,6 +215,33 @@ export async function catalogInstallCandidate(
   return candidateFromPreview(host, catalogs, preview, state, {})
 }
 
+/** The install's exact catalog is gone, but its repository is still here under several other
+ *  spellings: not a removed catalog, and not one to guess between. */
+function registeredTwiceError(
+  pluginKey: string,
+  installed: CatalogSource,
+  sources: readonly PluginMarketplaceSourceState[]
+): PluginCliError | null {
+  if (
+    installedCatalogSource(installed, sources) ||
+    !sources.some(({ source }) => isSameCatalogSource(source, installed))
+  ) {
+    return null
+  }
+  return new PluginCliError(
+    PLUGIN_INSTALL_FAILED_CODE,
+    `${installedCatalogMissingError(pluginKey, installed, sources)}.`,
+    {
+      pluginKey,
+      catalog: installed.url,
+      reason: 'plugin_catalog_registered_twice',
+      nextSteps: [
+        "List the catalogs on this Orca host and remove the extra spelling you added. Orca's official catalog and team-managed catalogs can only be changed by your team admin."
+      ]
+    }
+  )
+}
+
 /** The release the plugin's own catalog offers now, after refreshing that catalog. Once that
  *  catalog is removed or stops listing the plugin, it stays installed but no longer updates:
  *  `settleDropped` reports that as pinned so `--all` does not fail on it every run. A catalog
@@ -222,11 +256,7 @@ export async function catalogUpdateCandidate(
   const sources = installed ? await catalogs.marketplace.listSources() : []
   const state = installed ? installedCatalogSource(installed.marketplace, sources) : undefined
   const registeredTwice =
-    installed &&
-    (await catalogRegisteredTwiceError(entry.pluginKey, installed.marketplace, sources, {
-      findPlugin: (sourceId, pluginKey) => catalogs.marketplace.findPlugin(sourceId, pluginKey),
-      required: isRequiredTeamPluginInstall(entry)
-    }))
+    installed && registeredTwiceError(entry.pluginKey, installed.marketplace, sources)
   if (registeredTwice) {
     throw registeredTwice
   }
@@ -251,9 +281,9 @@ export async function catalogUpdateCandidate(
       reason: `Its catalog ${state.marketplace?.name ?? state.source.url} no longer lists it, so it no longer updates.`
     }
   }
-  // Why preview the catalog resolved above: its failure is then about that catalog, never a re-read.
+  // Why previewInstalledUpdate: it re-reads the lock and catalogs, so a change since the check above refuses.
   const preview = await catalogs.installer
-    .preview(state.id, entry.pluginKey)
+    .previewInstalledUpdate(entry.pluginKey)
     .catch((error: unknown) => {
       throw catalogPreviewFailure(host, entry.pluginKey, 'updated', installed.plugin.url, error)
     })

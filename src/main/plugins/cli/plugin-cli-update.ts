@@ -142,39 +142,11 @@ export async function updatePluginFromCli(
   return { ...settled, pluginKey, version: entry.version, ...(approval ? { approval } : {}) }
 }
 
-export type PluginCliUpdateFailure = {
-  pluginKey: string
-  code: string
-  message: string
-  /** A classified failure's stable reason and its own recovery, kept per plugin. */
-  reason?: string
-  nextSteps?: string[]
-  /** `orca` arguments the CLI repeats with the selector that reached this host. */
-  recoveryCommands?: string[][]
-}
-
 export type PluginCliUpdateAllResult = {
   updates: PluginCliUpdateOutcome[]
   approvals: PluginApprovalRequest[]
-  failed: PluginCliUpdateFailure[]
-}
-
-function updateFailure(pluginKey: string, error: unknown): PluginCliUpdateFailure {
-  if (!(error instanceof PluginCliError)) {
-    return {
-      pluginKey,
-      code: 'plugin_install_failed',
-      message: error instanceof Error ? error.message : String(error)
-    }
-  }
-  const { reason, nextSteps, recoveryCommands } = error.data
-  return {
-    pluginKey,
-    code: error.code,
-    message: error.message,
-    ...(typeof reason === 'string' ? { reason, nextSteps } : {}),
-    ...(typeof reason === 'string' && Array.isArray(recoveryCommands) ? { recoveryCommands } : {})
-  }
+  /** `reason` names a classified failure, e.g. a catalog registered under two spellings. */
+  failed: { pluginKey: string; code: string; message: string; reason?: string }[]
 }
 
 /** Updates every install it can; approvals and failures are collected, never fatal to the rest. */
@@ -196,7 +168,17 @@ export async function updateAllPluginsFromCli(
       if (error instanceof PluginApprovalRequiredError) {
         result.approvals.push(error.data)
       } else {
-        result.failed.push(updateFailure(entry.pluginKey, error))
+        result.failed.push({
+          pluginKey: entry.pluginKey,
+          code:
+            error instanceof PluginCliError || error instanceof PluginApprovalRequiredError
+              ? error.code
+              : 'plugin_install_failed',
+          message: error instanceof Error ? error.message : String(error),
+          ...(error instanceof PluginCliError && typeof error.data.reason === 'string'
+            ? { reason: error.data.reason }
+            : {})
+        })
       }
     }
   }
