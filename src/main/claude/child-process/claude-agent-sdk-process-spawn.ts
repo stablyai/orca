@@ -16,7 +16,11 @@ import {
   providerRelayRouteInstalled
 } from '../../provider-relay/app-provider-relays'
 import { CLAUDE_RELAY_WORK_MARKERS } from '../relay/claude-relay-markers'
-import { claudeLaunchToolsKey, claudeRelayKeepFor } from '../relay/claude-relay-kept-mode'
+import {
+  claudeLaunchToolsKey,
+  claudeRelayKeepFor,
+  type ClaudeRelayBotProviderBinding
+} from '../relay/claude-relay-kept-mode'
 import { ClaudeRelaySpawnStandIn } from '../relay/claude-relay-spawn-stand-in'
 import { relayedClaudeChildTree } from '../relay/claude-relayed-child-tree'
 import { claudeRelaySdkRecordTaking } from '../relay/claude-relay-sdk-record-taking'
@@ -83,6 +87,8 @@ export function createClaudeCodeProcessSpawn(
     relayChatKey?: string
     /** Strip Claude's entrypoint env var so provider-backed Bot CLIs resolve their own entrypoint. */
     omitClaudeEntrypoint?: true
+    /** Bot provider binding identity stamped in relay keep notes. */
+    botProviderBinding?: ClaudeRelayBotProviderBinding
     /** Its MCP servers, keyed in the relay's note so a reattach knows the set it launched with. */
     options?: { mcpServers?: Readonly<Record<string, McpServerConfig>> }
   },
@@ -138,7 +144,7 @@ export function createClaudeCodeProcessSpawn(
         const kept = await launchRelayedProviderProcess(processLaunch, {
           chatKey: relayChatKey,
           markers: CLAUDE_RELAY_WORK_MARKERS,
-          keep: claudeRelayKeepFor(args, toolsKey),
+          keep: claudeRelayKeepFor(args, toolsKey, launch?.botProviderBinding),
           inheritedEnv,
           only: 'spawn'
         })

@@ -284,6 +284,14 @@ export function claudeStructuredLaunchPart(
         continuesChain,
         ...(delivered.appBound ? { appBoundGrants: true as const } : {}),
         ...(providerPlan ? { omitClaudeEntrypoint: true as const } : {}),
+        botProviderBinding:
+          providerPlan?.context.resolvedProviderId && providerPlan.context.configVersion !== null
+            ? {
+                authMode: 'provider',
+                providerId: providerPlan.context.resolvedProviderId,
+                configVersion: providerPlan.context.configVersion
+              }
+            : { authMode: 'host_default' },
         ...(sources.configuredProgram ? { configuredProgram: sources.configuredProgram } : {}),
         ...(fork && head && !continuesChain
           ? { forkedFromKey: agentSessionProviderHandleKey(head) }

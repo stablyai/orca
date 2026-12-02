@@ -33,6 +33,10 @@ export function createClaudeSessionJournalTranslator(
         sink,
         delivery: attempt.delivery,
         account: () => attempt.launch?.account,
+        botProviderId: () =>
+          attempt.launch?.botProviderBinding?.authMode === 'provider'
+            ? attempt.launch.botProviderBinding.providerId
+            : undefined,
         model: () => {
           const session = currentSession()
           return (

@@ -239,6 +239,30 @@ export class BotProviderStore {
     })
   }
 
+  async bumpConfigVersion(providerId: string): Promise<ProviderConfig> {
+    return runKeyedSerializedOperation(pendingStoreWritesByPath, this.filePath(), async () => {
+      const providers = await this.list()
+      const index = providers.findIndex((entry) => entry.id === providerId)
+      if (index === -1) {
+        throw new BotProviderError(
+          'missing_provider_config',
+          `Provider "${providerId}" not found.`,
+          { providerId }
+        )
+      }
+      const existing = providers[index]!
+      const updated = ProviderConfigSchema.parse({
+        ...existing,
+        configVersion: existing.configVersion + 1,
+        updatedAt: Date.now()
+      })
+      const next = [...providers]
+      next[index] = updated
+      await this.persist(next)
+      return updated
+    })
+  }
+
   async delete(
     providerId: string,
     options: { bots?: readonly Pick<Bot, 'id' | 'execution'>[]; executionHostId?: string } = {}

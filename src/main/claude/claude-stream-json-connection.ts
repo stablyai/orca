@@ -20,6 +20,7 @@ import {
   createClaudeUserMessageQueue
 } from './sdk-transport/claude-agent-sdk-user-message-queue'
 import type { ClaudeStructuredSdkOptions } from './structured/launch/claude-structured-launch-resolution'
+import type { ClaudeRelayBotProviderBinding } from './relay/claude-relay-kept-mode'
 import { withProviderSpawnAbsence } from '../provider-process/provider-executable-missing'
 import { claudeStreamJsonExitError } from './sdk-transport/claude-stream-json-exit-error'
 import { withObservedProviderExit } from '../native-chat/agent-session-wire/startup/structured-agent-session-failure-text'
@@ -30,17 +31,12 @@ import { withLostProviderOutcome } from '../provider-process/provider-process-ex
 export const CLAUDE_READER_DRAIN_AFTER_EXIT_MS = 2_000
 
 /** Lazy import confines SDK executable-search env mutation and missing-package failures to structured Claude. */
-
 let claudeAgentSdk: Promise<typeof ClaudeAgentSdk> | null = null
+export const loadClaudeAgentSdk = (): Promise<typeof ClaudeAgentSdk> =>
+  (claudeAgentSdk ??= import('@anthropic-ai/claude-agent-sdk'))
 
-export function loadClaudeAgentSdk(): Promise<typeof ClaudeAgentSdk> {
-  claudeAgentSdk ??= import('@anthropic-ai/claude-agent-sdk')
-  return claudeAgentSdk
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null
-}
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null
 
 export type ClaudeStreamJsonLaunch = {
   /** Orca's resolved user CLI; the SDK falls back to a bundled binary that is not installed. */
@@ -53,6 +49,8 @@ export type ClaudeStreamJsonLaunch = {
   envToDelete?: readonly string[]
   /** Strip Claude's entrypoint env var so provider-backed Bot CLIs resolve their own entrypoint. */
   omitClaudeEntrypoint?: true
+  /** Bot provider binding identity stamped in relay keep notes and checked before reattaching. */
+  botProviderBinding?: ClaudeRelayBotProviderBinding
   /** The chat whose agent runs under the terminal daemon where it can, so it outlives a restart. */
   relayChatKey?: string
 }

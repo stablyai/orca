@@ -111,16 +111,18 @@ describe('bots.providers.* RPC methods & BotUpdate execution migration (A09, A11
       deleteMethod.handler({ providerId: created.provider.id }, ownerContext)
     ).rejects.toThrow(/referenced by 1 bot/i)
 
-    // Rotating & removing credentials never echoes the key
+    // Rotating & removing credentials never echoes the key and bumps configVersion (M3)
     const secret2 = 'sk-ant-mock-rpc-secret-2222'
     const rotated = await setCredMethod.handler(
       { providerId: created.provider.id, apiKey: secret2 },
       ownerContext
     )
     expect(JSON.stringify(rotated)).not.toContain(secret2)
+    expect(rotated.provider.configVersion).toBe(created.provider.configVersion + 1)
 
     const cleared = await delCredMethod.handler({ providerId: created.provider.id }, ownerContext)
     expect(cleared.provider.hasCredential).toBe(false)
+    expect(cleared.provider.configVersion).toBe(rotated.provider.configVersion + 1)
 
     // Unbinding bot via host_default clears execution cleanly; switching agent alone must NEVER silently drop execution (H3, A11)
     const unbound = applyBotUpdates(boundBot, { execution: { authMode: 'host_default' } })

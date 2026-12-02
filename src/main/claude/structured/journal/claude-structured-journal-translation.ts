@@ -131,7 +131,7 @@ export function createClaudeJournalTranslator(
     providerFallback,
     corrections,
     turn,
-    assistantFailures: new ClaudeAssistantFailures(deps.account, deps.model),
+    assistantFailures: new ClaudeAssistantFailures(deps.account, deps.model, deps.botProviderId),
     usageLimits: new ClaudeUsageLimits(),
     threadGoal: new ClaudeThreadGoal(() => deps.sink.journalSnapshot?.()?.threadGoal)
   }
@@ -141,7 +141,8 @@ export function createClaudeJournalTranslator(
     context,
     goalBackgroundWork: deps.goalBackgroundWork ?? (() => 'unverifiable'),
     acceptStartupFailure: deps.acceptStartupFailure,
-    steerAwaitingEcho: deps.steerAwaitingEcho ?? (() => false)
+    steerAwaitingEcho: deps.steerAwaitingEcho ?? (() => false),
+    botProviderId: deps.botProviderId
   }
 
   const finish = (

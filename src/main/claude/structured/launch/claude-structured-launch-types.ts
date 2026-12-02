@@ -1,6 +1,7 @@
 import type { Options as ClaudeAgentSdkOptions } from '@anthropic-ai/claude-agent-sdk'
 import type { ClaudeAccountRecipe } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-acquired-account'
 import type { BotProviderSessionResolver } from '../../../bots/bot-provider-session-binding'
+import type { ClaudeRelayBotProviderBinding } from '../../relay/claude-relay-kept-mode'
 import type { ClaudeStructuredAuthPolicy } from '../../../claude-accounts/runtime-auth/claude-structured-auth-policy'
 import type {
   ClaudeCliFlagCheck,
@@ -51,6 +52,8 @@ export type ClaudeStructuredLaunch = {
   envToDelete?: readonly string[]
   /** Strip Claude's entrypoint env var so provider-backed Bot CLIs resolve their own entrypoint. */
   omitClaudeEntrypoint?: true
+  /** Bot provider binding identity stamped in relay keep notes and checked before reattaching. */
+  botProviderBinding?: ClaudeRelayBotProviderBinding
   claudeConfigDir: string
   accountRecipe?: ClaudeAccountRecipe
   providerSessionId: string

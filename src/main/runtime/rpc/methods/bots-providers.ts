@@ -128,7 +128,8 @@ export const BOT_PROVIDER_METHODS = [
           executionHostId,
           apiKey: params.apiKey
         })
-        return { provider: await providers.toPublicView(provider, executionHostId) }
+        const updated = await providers.bumpConfigVersion(provider.id)
+        return { provider: await providers.toPublicView(updated, executionHostId) }
       } catch (error) {
         mapProviderError(error)
       }
@@ -148,11 +149,16 @@ export const BOT_PROVIDER_METHODS = [
           `[missing_provider_config] Provider "${params.providerId}" not found.`
         )
       }
-      await credentials.delete({
-        credentialRef: provider.credentialRef,
-        executionHostId
-      })
-      return { provider: await providers.toPublicView(provider, executionHostId) }
+      try {
+        await credentials.delete({
+          credentialRef: provider.credentialRef,
+          executionHostId
+        })
+        const updated = await providers.bumpConfigVersion(provider.id)
+        return { provider: await providers.toPublicView(updated, executionHostId) }
+      } catch (error) {
+        mapProviderError(error)
+      }
     }
   }),
   defineMethod({

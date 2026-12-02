@@ -197,11 +197,11 @@ export async function acquireClaudeSession({
           cwd: launch.cwd,
           env: {
             ...launch.env,
-            // The saved account directory must override a conflicting environment overlay.
             ...claudeConfigDirEnvPatch(launch.claudeConfigDir, { env: launch.env })
           },
           ...(launch.envToDelete ? { envToDelete: launch.envToDelete } : {}),
-          ...(launch.omitClaudeEntrypoint ? { omitClaudeEntrypoint: true as const } : {})
+          ...(launch.omitClaudeEntrypoint ? { omitClaudeEntrypoint: true as const } : {}),
+          ...(launch.botProviderBinding ? { botProviderBinding: launch.botProviderBinding } : {})
         },
         {
           onMessage,

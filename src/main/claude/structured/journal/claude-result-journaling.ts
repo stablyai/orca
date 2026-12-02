@@ -17,6 +17,7 @@ import { claudeTurnEndForResult } from '../turns/claude-turn-lifecycle-item'
 import { claudeFrameParentRef, isRootClaudeFrame } from '../turns/claude-turn-opening'
 import type { ClaudeGoalBackgroundWork } from '../../background-tasks/claude-background-task-tracker'
 import type { ClaudeJournalTranslatorDeps } from './claude-journal-translator-contract'
+import { classifyClaudeBotProviderRuntimeFailure } from './claude-bot-provider-runtime-failure'
 
 export type ClaudeResultJournalContext = Pick<
   ClaudeMessageJournalContext,
@@ -36,6 +37,7 @@ export type ClaudeResultJournalContext = Pick<
   goalBackgroundWork: () => ClaudeGoalBackgroundWork
   acceptStartupFailure?: ClaudeJournalTranslatorDeps['acceptStartupFailure']
   steerAwaitingEcho: () => boolean
+  botProviderId?: () => string | undefined
 }
 
 const namesClaudeInput = (value: unknown): boolean => typeof value === 'string' && value !== ''
@@ -67,7 +69,8 @@ export function journalClaudeResult(
     threadGoal,
     goalBackgroundWork,
     acceptStartupFailure,
-    steerAwaitingEcho
+    steerAwaitingEcho,
+    botProviderId
   }: ClaudeResultJournalContext,
   message: Record<string, unknown>,
   observedAt: number
@@ -205,11 +208,14 @@ export function journalClaudeResult(
   ) {
     return
   }
+  const providerId = botProviderId?.()
+  const classifiedProviderFailure =
+    failure && providerId ? classifyClaudeBotProviderRuntimeFailure(message, providerId) : null
   if ((failure || !isSettledClaudeResultKind(kind)) && !alreadyShown) {
     providerFallback.append(
       kind,
       message,
-      usageLimit ?? failure?.text,
+      classifiedProviderFailure?.text ?? usageLimit ?? failure?.text,
       undefined,
       { reportsFailure: failure !== null },
       settlesTurn
