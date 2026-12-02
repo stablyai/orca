@@ -26150,11 +26150,15 @@
         "strandedOne": "1 Antigravity session may still be on {{previous}}. Restart it manually to switch.",
         "strandedOther": "{{count}} Antigravity sessions may still be on {{previous}}. Restart them manually to switch.",
         "settingTitle": "When you switch accounts while agy is running in terminals",
-        "settingDescription": "Restarting continues each terminal conversation on the new account, or starts a new one when Orca doesn't know it. Busy sessions stop their current work.",
+        "settingDescription": "Idle resumable sessions move automatically. Busy sessions or ones without a saved chat stay running with an option to restart.",
         "unsavedLogin": "agy's earlier login",
         "freshRestarts_one": "{{count}} starts a new conversation, because Orca doesn't know which one it was in.",
         "freshRestarts_other": "{{count}} start new conversations, because Orca doesn't know which ones they were in."
-      }
+      },
+      "openSwitcherAria": "Open Antigravity details and account switcher",
+      "lastReadAgo": "Last read {{time}}",
+      "notReadYet": "Not read yet",
+      "notReadYetHint": "Updates when this account is active"
     },
     "claude": {
       "added": "Account added. Select it to use it for the next Claude you start.",
@@ -26185,12 +26189,12 @@
         "busy": "Working",
         "idle": "Idle",
         "settingTitle": "When you switch accounts while Claude is running in terminals",
-        "settingDescription": "Restarting continues each terminal conversation on the new account. Busy sessions stop their current work.",
+        "settingDescription": "Idle sessions resume automatically on the new account. Busy sessions stay running with an option to restart.",
         "keyword": {
           "restart": "restart",
           "running": "running"
         },
-        "settingAsk": "Ask",
+        "settingAsk": "Restart idle sessions",
         "settingRestart": "Always restart",
         "settingKeep": "Never restart",
         "restartingOne": "Restarting 1 Claude session on {{account}}",
@@ -26223,7 +26227,14 @@
         "reviewBody_other": "{{count}} Claude sessions weren't moved to {{next}}.",
         "body_one": "{{count}} Claude session is still running on {{previous}}. Restarting continues the conversation on {{next}}. Busy sessions stop their current work and restart now.",
         "body_other": "{{count}} Claude sessions are still running on {{previous}}. Restarting continues each conversation on {{next}}. Busy sessions stop their current work and restart now.",
-        "restartCount_one": "Restart {{count}} session"
+        "restartCount_one": "Restart {{count}} session",
+        "heldBusyAndFresh": "{{count}} sessions stayed running ({{busy}} working, {{fresh}} would start a new chat).",
+        "heldBusyOne": "1 session is working and stayed running.",
+        "heldBusyOther": "{{count}} sessions are working and stayed running.",
+        "heldFreshOne": "1 session has no saved chat to resume and stayed running.",
+        "heldFreshOther": "{{count}} sessions have no saved chat to resume and stayed running.",
+        "restartNowOne": "Restart now",
+        "restartNowOther": "Restart {{count}}"
       },
       "oauthUsage": {
         "title": "Claude usage polling",
