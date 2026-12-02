@@ -85,6 +85,37 @@ afterEach(async () => {
 })
 
 describe('worktree removal against the real Git binary', () => {
+  it.runIf(process.platform === 'win32')(
+    'keeps a recreated checkout and its registration during Windows removal',
+    async () => {
+      const marker = await readFile(join(worktreePath, '.git'), 'utf8')
+      const missingSpy = vi
+        .spyOn(worktreeRemovalSafety, 'isWorktreePathMissing')
+        .mockImplementationOnce(async () => {
+          expect(existsSync(worktreePath)).toBe(false)
+          await mkdir(worktreePath)
+          await writeFile(join(worktreePath, '.git'), marker)
+          await writeFile(join(worktreePath, 'local.txt'), 'uncommitted replacement work\n')
+          return true
+        })
+      try {
+        const result = await removeWorktree(repoPath, worktreePath, true).catch(
+          (error: unknown) => error
+        )
+
+        expect(await readFile(join(worktreePath, 'local.txt'), 'utf8')).toBe(
+          'uncommitted replacement work\n'
+        )
+        expect(await isRegistered(worktreePath)).toBe(true)
+        expect(result).toEqual(
+          expect.objectContaining({ message: expect.stringContaining('appeared') })
+        )
+      } finally {
+        missingSpy.mockRestore()
+      }
+    }
+  )
+
   it('keeps the checkout when the pre-delete check refuses', async () => {
     await expect(
       removeWorktree(repoPath, worktreePath, true, {

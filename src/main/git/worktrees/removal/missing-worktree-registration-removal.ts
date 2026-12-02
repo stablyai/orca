@@ -10,6 +10,7 @@ import {
   doesLinkedWorktreeAdminMatchPath,
   findLinkedWorktreeGitDirectory
 } from '../../../../shared/git/worktrees/git-worktree-admin'
+import { removeHostTree } from '../../../filesystem/host-tree-removal'
 import { parseWslPath } from '../../../wsl/filesystem/unc-path-access'
 import { getLocalWorktreePathAccess } from '../../../workspaces/removal/local-worktree-filesystem'
 import { isWorktreePathMissing } from '../../../workspaces/removal/worktree-removal-safety'
@@ -39,10 +40,19 @@ async function assertWorktreeAdminUnlocked(adminDir: string, signal?: AbortSigna
 }
 
 /** Unregisters one missing worktree by removing only its admin directory, never touching files at worktreePath. */
-export async function removeMissingWorktreeRegistration(
+export function removeMissingWorktreeRegistration(
   repoPath: string,
   worktreePath: string,
   options: GitWorktreeExecOptions = {}
+): Promise<void> {
+  return removeWorktreeRegistration(repoPath, worktreePath, options)
+}
+
+export async function removeWorktreeRegistration(
+  repoPath: string,
+  worktreePath: string,
+  options: GitWorktreeExecOptions,
+  removeCheckout?: () => Promise<void>
 ): Promise<void> {
   const wslRepo = parseWslPath(repoPath)
   const wslDistro = wslRepo?.distro ?? options.wslDistro
@@ -66,21 +76,56 @@ export async function removeMissingWorktreeRegistration(
     }
     adminDir = await findLinkedWorktreeGitDirectory(repoPath, worktreePath, adminOptions)
   }
-  if (adminDir) {
-    await assertWorktreeAdminUnlocked(adminDir, options.signal)
-    const access = getLocalWorktreePathAccess(options, worktreePath)
-    if (!(await isWorktreePathMissing(worktreePath, access.statPath))) {
+  // Pin the admin directory before removal because Git can reuse its name.
+  const originalAdmin =
+    removeCheckout && adminDir ? await lstat(adminDir, { bigint: true }) : undefined
+  const registrationChanged = () =>
+    new Error(`Worktree registration changed during deletion: ${worktreePath}. Retry deletion.`)
+  if (originalAdmin && !originalAdmin.isDirectory()) {
+    throw registrationChanged()
+  }
+  await removeCheckout?.()
+
+  const { statPath } = getLocalWorktreePathAccess(options, worktreePath)
+  const assertCheckoutMissing = async () => {
+    if (!(await isWorktreePathMissing(worktreePath, statPath))) {
       throw new Error(`Worktree path appeared during deletion: ${worktreePath}. Retry deletion.`)
     }
-    // Recheck backlink and lock after the async path probe so concurrent `worktree repair` or `lock` survives.
-    if (!(await doesLinkedWorktreeAdminMatchPath(adminDir, worktreePath, adminOptions))) {
-      throw new Error(
-        `Worktree registration changed during deletion: ${worktreePath}. Retry deletion.`
-      )
+  }
+  if (adminDir) {
+    const registration = adminDir
+    const verifyRegistration = async () => {
+      await assertWorktreeAdminUnlocked(registration, options.signal)
+      await assertCheckoutMissing()
+      // Keep a registration changed by concurrent `worktree repair` or `lock`.
+      if (!(await doesLinkedWorktreeAdminMatchPath(registration, worktreePath, adminOptions))) {
+        throw registrationChanged()
+      }
+      await assertWorktreeAdminUnlocked(registration, options.signal)
     }
-    await assertWorktreeAdminUnlocked(adminDir, options.signal)
-    await removeTree(adminDir, { signal: options.signal })
-    await rmdir(dirname(adminDir)).catch(() => {})
+    if (originalAdmin) {
+      await removeHostTree(registration, {
+        signal: options.signal,
+        beforeAttempt: async () => {
+          await verifyRegistration()
+          const current = await lstat(registration, { bigint: true })
+          if (
+            !current.isDirectory() ||
+            current.dev !== originalAdmin.dev ||
+            current.ino !== originalAdmin.ino ||
+            current.birthtimeNs !== originalAdmin.birthtimeNs
+          ) {
+            throw registrationChanged()
+          }
+          await assertCheckoutMissing()
+          return true
+        }
+      })
+    } else {
+      await verifyRegistration()
+      await removeTree(registration, { signal: options.signal })
+    }
+    await rmdir(dirname(registration)).catch(() => {})
     invalidateSparseCheckoutState(repoPath, worktreePath)
     bumpWorktreeScanGeneration(repoPath)
   }
@@ -90,5 +135,9 @@ export async function removeMissingWorktreeRegistration(
     )
   ) {
     throw new Error(`Git still reports the worktree registration after cleanup: ${worktreePath}`)
+  }
+  if (removeCheckout) {
+    // The caller can purge path-keyed workspace state once removal succeeds.
+    await assertCheckoutMissing()
   }
 }
