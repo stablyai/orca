@@ -1,3 +1,4 @@
+import { SETUP_HOME_NOT_YOURS } from './bots-setup-home'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -65,6 +66,10 @@ vi.mock('../../../bots/bot-of-caller', () => ({
   BOT_TOKEN_ENDED: 'ended',
   botOfToken: (_runtime: unknown, token?: string) =>
     token ? { kind: 'bot', bot: BOT } : { kind: 'owner' }
+}))
+vi.mock('../../../bots/bot-session-tabs', () => ({
+  botOfSession: (_bots: unknown, sessionId: string) =>
+    sessionId === BOT.chatSessionId ? BOT : null
 }))
 vi.mock('../../../google/google-card-reach', () => ({ noWindowAnswersGoogleCards: () => false }))
 vi.mock('../../../google/google-setup-chat-cards', async (importOriginal) => {
@@ -136,7 +141,10 @@ afterEach(() => rmSync(dir, { recursive: true, force: true }))
 
 describe('bots.googleSetup.write start with an app already here', () => {
   it('shows the Connect card without --new-app', async () => {
-    const result = await write.handler({ botToken: 't', change: { action: 'start' } }, context)
+    const result = await write.handler(
+      { botToken: 't', callerSessionId: BOT.chatSessionId, change: { action: 'start' } },
+      context
+    )
     expect(result).toMatchObject({ routed: 'offer' })
     // The card's answer, with any thread note, not the bare ask.
     expect(result).toMatchObject({ message: expect.stringMatching(/\(with note\)$/) })
@@ -147,14 +155,21 @@ describe('bots.googleSetup.write start with an app already here', () => {
   it('fails rather than routing to a card that was not written', async () => {
     state.shown = false
     await expect(
-      write.handler({ botToken: 't', change: { action: 'start' } }, context)
+      write.handler(
+        { botToken: 't', callerSessionId: BOT.chatSessionId, change: { action: 'start' } },
+        context
+      )
     ).rejects.toThrow('No card was shown.')
     expect(runs.get(BOT.id)).toBeNull()
   })
 
   it('starts a new-app run with --new-app, and the old key is not its key', async () => {
     const result = await write.handler(
-      { botToken: 't', change: { action: 'start', newApp: true } },
+      {
+        botToken: 't',
+        callerSessionId: BOT.chatSessionId,
+        change: { action: 'start', newApp: true }
+      },
       context
     )
     expect(state.offers).toBe(0)
@@ -175,7 +190,14 @@ describe('bots.googleSetup.write start with an app already here', () => {
       card: 'path',
       values: ['do-it-for-me']
     })
-    await write.handler({ botToken: 't', change: { action: 'start', newApp: true } }, context)
+    await write.handler(
+      {
+        botToken: 't',
+        callerSessionId: BOT.chatSessionId,
+        change: { action: 'start', newApp: true }
+      },
+      context
+    )
     expect(runs.get(BOT.id)).toMatchObject({
       id: answered.id,
       mode: answered.mode,
@@ -457,16 +479,23 @@ describe('a teammate’s Google setup', () => {
 
   it('runs in their own Home Chat, never the owner’s, and the owner’s in his', async () => {
     await start.handler({ botId: BOT.id, from: 'add-connector' }, teammate)
-    expect(runs.get(BOT.id)?.homeAccountId).toBe('acct-mate')
+    expect(runs.get(BOT.id)?.home).toEqual({ accountId: 'acct-mate' })
     await answer.handler({ botId: BOT.id, card: 'path', values: ['guide-browser'] }, teammate)
     expect(state.homes.length).toBeGreaterThan(0)
     expect(new Set(state.homes.map((home) => JSON.stringify(home)))).toEqual(
       new Set([JSON.stringify({ accountId: 'acct-mate' })])
     )
+    // The owner's buttons can't move its cards to his chat while it runs.
+    await expect(
+      answer.handler({ botId: BOT.id, card: 'path', values: ['guide-browser'] }, context)
+    ).rejects.toThrow(SETUP_HOME_NOT_YOURS)
+    await expect(start.handler({ botId: BOT.id, from: 'add-connector' }, context)).rejects.toThrow(
+      SETUP_HOME_NOT_YOURS
+    )
     runs.apply(BOT.id, 'owner', { action: 'cancel' })
     state.homes = []
     await start.handler({ botId: BOT.id, from: 'add-connector' }, context)
-    expect(runs.get(BOT.id)?.homeAccountId).toBeUndefined()
+    expect(runs.get(BOT.id)?.home).toBe('owner')
     expect(state.homes).toEqual(['owner'])
   })
 })

@@ -25,10 +25,11 @@ import { teammateMethodClass } from './teammate-rules'
 import { makeTestBot } from '../bot.test-fixture'
 import { ownerWindowProbe } from './owner-window-probe.test-support'
 import {
-  COMPOSIO_SETUP_HOME_UNKNOWN,
+  SETUP_HOME_NOT_YOURS,
+  SETUP_HOME_UNKNOWN,
   composioSetupChatDeps,
-  composioSetupHomeOf
-} from '../../runtime/rpc/methods/bots-composio-setup-home'
+  setupHomeOf
+} from '../../runtime/rpc/methods/bots-setup-home'
 import { installGoogleConnect } from '../../google/google-connect-slot'
 import type { GoogleConnect } from '../../google/google-connect'
 
@@ -326,39 +327,54 @@ async function refusalOf(method: string, params: unknown): Promise<string | null
 }
 
 it('holds a teammate’s connector calls made as the owner’s to the shared agent', async () => {
-  const other = { workspaceId: 'L1', botId: 'owners-other-agent' }
-  expect(await refusalOf('bots.linear.setDefaultBot', other)).toBe('refused')
-  // Clearing the default could take it from another agent.
-  expect(await refusalOf('bots.linear.setDefaultBot', { ...other, botId: null })).toBe('refused')
-  expect(await refusalOf('bots.linear.setDefaultBot', { ...other, botId: AGENT.id })).toBeNull()
+  expect(await refusalOf('bots.googleSetup.read', { botId: 'owners-other-agent' })).toBe('refused')
+  expect(await refusalOf('bots.googleSetup.read', { botId: AGENT.id })).toBeNull()
+  expect(await refusalOf('google.bot.set', { botId: 'owners-other-agent', on: false })).toBe(
+    'refused'
+  )
   // A webhook of an agent this host doesn't share, and an agent's own token.
   expect(await refusalOf('webhooks.pause', { hookId: 'wh_0123456789abcdef', paused: true })).toBe(
     'refused'
   )
   expect(await refusalOf('bots.googleSetup.read', { botToken: 'agent-token' })).toBe('refused')
-  // The owner's account-wide removals reach every agent, so they stay his.
-  for (const method of ['bots.linear.unlink', 'bots.github.unlink', 'bots.composio.removeKey']) {
-    expect(await refusalOf(method, {})).toBe('refused')
+  // Account-wide actions reach the owner's other agents too, so they stay his, even named for this one.
+  for (const method of [
+    'bots.linear.unlink',
+    'bots.github.unlink',
+    'bots.composio.removeKey',
+    'bots.composio.setKey',
+    'google.client.import',
+    'bots.linear.setDefaultBot',
+    'bots.github.setDefaultBot'
+  ]) {
+    expect([method, await refusalOf(method, { botId: AGENT.id })]).toEqual([method, 'refused'])
   }
 })
 
 /** As a host restart does: the next read of the setup Homes is from their file. */
-function restartHost(): void {
+async function restartHost(): Promise<void> {
   fake<{ restartSetupHomes: () => void }>(setupHomes).restartSetupHomes()
+  await setupHomes.composioSetupHomes().load()
 }
 
 it('lands a teammate’s Composio setup in their own Home Chat after a restart, and the owner’s in his', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'composio-setup-homes-'))
   homesFile.path = join(dir, 'homes.json')
-  restartHost()
+  await restartHost()
   try {
+    vi.spyOn(instanceOf(runtime).setup, 'start').mockResolvedValue(undefined)
     vi.spyOn(instanceOf(runtime).setup, 'keyDeclined').mockResolvedValue(undefined)
-    await ownerUntouchedBy(() => call(TEAMMATE, 'bots.composio.declineKey', { botId: AGENT.id }))
-    restartHost()
-    expect(composioSetupHomeOf(AGENT.id)).toEqual({ accountId: 'acct-mate' })
-    await call(OWNER, 'bots.composio.declineKey', { botId: AGENT.id })
-    restartHost()
-    expect(composioSetupHomeOf(AGENT.id)).toBe('owner')
+    const start = { botId: AGENT.id, from: 'tools' }
+    await ownerUntouchedBy(() => call(TEAMMATE, 'bots.composio.startSetup', start))
+    await restartHost()
+    expect(setupHomeOf('composio', AGENT.id)).toEqual({ accountId: 'acct-mate' })
+    // Its cards are in the teammate's Home: the owner's answer can't move them to his.
+    await expect(call(OWNER, 'bots.composio.declineKey', { botId: AGENT.id })).rejects.toThrow(
+      SETUP_HOME_NOT_YOURS
+    )
+    await call(OWNER, 'bots.composio.startSetup', start)
+    await restartHost()
+    expect(setupHomeOf('composio', AGENT.id)).toBe('owner')
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }
@@ -368,14 +384,11 @@ it('posts a Composio setup nowhere when whose it is isn’t known, never in the 
   const dir = mkdtempSync(join(tmpdir(), 'composio-setup-homes-'))
   // A host from before setup Homes were kept: nothing is known.
   homesFile.path = join(dir, 'homes.json')
-  restartHost()
+  await restartHost()
   try {
-    const owners = { ...AGENT, chatSessionId: 'owners-home' }
-    const chat = composioSetupChatDeps(runtime, () => owners)
+    const chat = composioSetupChatDeps(runtime)
     expect(chat.chatOf(AGENT.id)).toBeUndefined()
-    await expect(chat.tellBot(AGENT.id, 'Composio key added')).rejects.toThrow(
-      COMPOSIO_SETUP_HOME_UNKNOWN
-    )
+    await expect(chat.tellBot(AGENT.id, 'Composio key added')).rejects.toThrow(SETUP_HOME_UNKNOWN)
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }

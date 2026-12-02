@@ -137,6 +137,8 @@ export function installSharedBotHomeCatalog(
     link = next
     if (cameUp) {
       restart()
+    } else if (next !== 'live') {
+      clearTimer()
     }
   })
   restart()

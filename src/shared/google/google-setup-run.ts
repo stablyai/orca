@@ -96,9 +96,9 @@ export const GoogleSetupRunSchema = lazyZodSchema(() =>
     projectId: Text(120).optional(),
     /** Started over an app already on this computer: only a key saved after the start is this setup's. */
     newApp: z.literal(true).optional(),
-    /** The teammate whose Home Chat the run's cards and turns are in; absent, the owner's. Older
-     *  builds drop it and use the owner's. */
-    homeAccountId: Text(200).optional(),
+    /** Whose Home Chat the run's cards and turns are in, stamped when it starts; absent (a run an
+     *  older build started), they post nowhere until a person's button claims it. Older builds drop it. */
+    home: z.union([z.literal('owner'), z.object({ accountId: Text(200) })]).optional(),
     /** The browser page the setup runs in; while the person clicks, the bot only reads it. */
     browserPageId: Text(200).optional(),
     answers: z.partialRecord(z.enum(GOOGLE_SETUP_CARDS), GoogleSetupAnswerSchema).default({}),

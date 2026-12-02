@@ -8,6 +8,7 @@ import { googleSetupRuns } from '../../../google/google-setup-runs'
 import { isAgentRpcCaller } from '../callers/rpc-caller-identity'
 import { defineMethod, InvalidArgumentError } from '../core'
 import { answerGoogleSetupCard, whose, withBlocker } from './bots-google-setup'
+import { requireSetupCaller } from './bots-setup-home'
 
 export const GOOGLE_SETUP_SAVED_KEY_METHODS = [
   defineMethod({
@@ -20,6 +21,7 @@ export const GOOGLE_SETUP_SAVED_KEY_METHODS = [
         throw new InvalidArgumentError('Only your owner imports the key, in Orca.')
       }
       whose({ botId }, context)
+      await requireSetupCaller(context, 'google', botId)
       const bot = context.runtime.bots.list().find((entry) => entry.id === botId)
       const imported = bot
         ? await importGoogleSetupKeySavedHere(

@@ -14,18 +14,20 @@ import { botTurns } from '../../../bots/bot-automation-sessions'
 import { hostGoogleBotState } from '../../../bots/bot-google-access'
 import { BOT_TOKEN_ENDED, botOfToken } from '../../../bots/bot-of-caller'
 import { botOfSession } from '../../../bots/bot-session-tabs'
-import { runtimeBotChats } from '../../../bots/bot-chat-session'
 import { LOOK_AROUND_REFUSAL } from '../../../bots/bot-look-around-policy'
 import {
   rewriteGoogleSetupWaitingCard,
   writeGoogleSetupCards
 } from '../../../google/google-setup-chat-cards'
-import { googleSetupRuns, type GoogleSetupActor } from '../../../google/google-setup-runs'
+import {
+  googleSetupRuns,
+  type GoogleSetupActor,
+  type GoogleSetupChange
+} from '../../../google/google-setup-runs'
+import { callerSetupHome, requireSetupCaller, setupChatOf, tellSetupHome } from './bots-setup-home'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import { googleSetupKeyRefusedLine } from '../../../google/google-setup-key-download'
 import { noWindowAnswersGoogleCards } from '../../../google/google-card-reach'
-import { botHome, type BotHomeOf } from '../../../../shared/bots/bot-home-of'
-import { callerBotHome } from '../../../bots/team-share/bot-share-chats'
 import { defineMethod, InvalidArgumentError, type RpcContext } from '../core'
 import { requireSetupPageInAgentWorkspace } from '../../../google/google-setup-page-binding'
 import { reconcileGoogleSetupFinishedOutside } from '../../../google/google-setup-finished-outside'
@@ -82,15 +84,29 @@ export function whose(
   return { botId: params.botId, actor: isAgentRpcCaller(context.caller) ? 'bot' : 'owner' }
 }
 
-/** The Home whose chat holds the bot's setup cards: whoever started its run. */
-function setupHomeOf(botId: string): BotHomeOf {
-  const accountId = googleSetupRuns().get(botId)?.homeAccountId
-  return accountId ? { accountId } : 'owner'
-}
+const chatOf = (runtime: OrcaRuntimeService, botId: string): string | undefined =>
+  setupChatOf(runtime, 'google', botId)
 
-function chatOf(runtime: OrcaRuntimeService, botId: string): string | undefined {
-  const bot = runtime.bots.list().find((entry) => entry.id === botId)
-  return (bot && botHome(bot, setupHomeOf(botId))) ?? undefined
+/** A start, stamped with the caller's Home (an agent's, the chat it ran from: from outside its chats
+ *  it's refused, as its cards would have no Home). A person's other change only on a run in theirs. */
+async function startedIn(
+  context: RpcContext,
+  botId: string,
+  params: { change: GoogleSetupChange; callerSessionId?: string }
+): Promise<GoogleSetupChange> {
+  const { change } = params
+  if (change.action !== 'start') {
+    await requireSetupCaller(context, 'google', botId)
+    return change
+  }
+  const home = callerSetupHome(context, botId, params.callerSessionId)
+  if (!home) {
+    throw new InvalidArgumentError("Run this from the agent's chat.")
+  }
+  if (googleSetupRuns().get(botId)?.state === 'running') {
+    googleSetupRuns().stampHome(botId, home)
+  }
+  return { ...change, home }
 }
 
 /** A card answer: the run changes, the cards follow, and the bot reads it as its next turn. */
@@ -107,12 +123,7 @@ export async function answerGoogleSetupCard(
   if (written.some((ref) => ref.card === 'services')) {
     return run
   }
-  await runtimeBotChats(runtime).sendToChat(
-    botId,
-    setupHomeOf(botId),
-    googleSetupAnswerLine(card, values),
-    'card-answer'
-  )
+  await tellSetupHome(runtime, 'google', botId, googleSetupAnswerLine(card, values))
   return run
 }
 
@@ -141,12 +152,7 @@ export async function recordGoogleSetupKeyMissed(
 ): Promise<void> {
   const { prev, run } = applied(botId, 'owner', { action: 'key-missed', reason })
   writeGoogleSetupCards(chatOf(runtime, botId), prev, run)
-  await runtimeBotChats(runtime).sendToChat(
-    botId,
-    setupHomeOf(botId),
-    googleSetupKeyRefusedLine(reason),
-    'card-answer'
-  )
+  await tellSetupHome(runtime, 'google', botId, googleSetupKeyRefusedLine(reason))
 }
 
 /** A bot's start when Google's app is already on this host: its Connect card, or a line, instead of a
@@ -176,7 +182,7 @@ async function routeBotStart(
     const sessionId =
       callerSessionId && botOfSession(context.runtime.bots, callerSessionId)?.id === botId
         ? callerSessionId
-        : chatOf(context.runtime, botId)
+        : undefined
     if (!sessionId) {
       throw new InvalidArgumentError("Run this from a bot's chat.")
     }
@@ -238,7 +244,7 @@ export const GOOGLE_SETUP_METHODS = [
         requireUnchangedRun(botId, checked)
       }
       requireSetupPageInAgentWorkspace(context.runtime, botId, params.change)
-      const { prev, run } = applied(botId, actor, params.change)
+      const { prev, run } = applied(botId, actor, await startedIn(context, botId, params))
       writeGoogleSetupCards(chatOf(context.runtime, botId), prev, run)
       return withBlocker(context, botId, run)
     }
@@ -254,6 +260,7 @@ export const GOOGLE_SETUP_METHODS = [
         throw new InvalidArgumentError('Only your owner answers setup cards, in Orca.')
       }
       const { actor } = whose({ botId }, context)
+      await requireSetupCaller(context, 'google', botId)
       const run = await answerGoogleSetupCard(context.runtime, botId, actor, card, values)
       // With where it's stuck now, so the card never pairs this run with the last one's buttons.
       return withBlocker(context, botId, run)
@@ -271,23 +278,28 @@ export const GOOGLE_SETUP_METHODS = [
       }
       const { actor } = whose({ botId }, context)
       const current = googleSetupRuns().get(botId)
+      const home = callerSetupHome(context, botId)!
+      if (current?.state === 'running') {
+        await requireSetupCaller(context, 'google', botId)
+        // One an older build started has no Home yet: it takes this start's.
+        googleSetupRuns().stampHome(botId, home)
+      }
       // Pressing it again goes back to the setup already running, rather than starting over.
       if (current?.state === 'running' && (!newApp || current.newApp)) {
-        return { run: current }
+        return { run: googleSetupRuns().get(botId) ?? current }
       }
-      // The person clicks until the owner answers the path card. A teammate's run is in their own Home.
-      const home = callerBotHome(context)
+      // The person clicks until the owner answers the path card, in the Home of whoever pressed it.
       const { prev, run } = applied(botId, actor, {
         action: 'start',
         mode: 'unchosen',
         newApp,
-        ...(home === 'owner' ? {} : { homeAccountId: home.accountId })
+        home
       })
-      const { sessionId } = await runtimeBotChats(context.runtime).sendToChat(
+      const { sessionId } = await tellSetupHome(
+        context.runtime,
+        'google',
         botId,
-        home,
-        googleSetupStartLine(from, newApp),
-        'card-answer'
+        googleSetupStartLine(from, newApp)
       )
       writeGoogleSetupCards(sessionId, prev, run)
       return { run }

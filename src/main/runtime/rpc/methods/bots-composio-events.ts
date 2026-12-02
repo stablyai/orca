@@ -15,7 +15,7 @@ import type { OrcaRuntimeService } from '../../orca-runtime'
 import { defineMethod, InvalidArgumentError } from '../core'
 import { composio, instanceOf, setupBot } from './bots-composio'
 import { webhooksOf } from './bots-composio-ingress'
-import { noteComposioSetupHome } from './bots-composio-setup-home'
+import { requireSetupCaller, startComposioSetupHome } from './bots-setup-home'
 import { ownerOnly } from './bots-caller-gates'
 
 // Every bot's events in one Composio project reach the same address; this keeps this bot's own.
@@ -39,6 +39,7 @@ export const BOT_COMPOSIO_EVENTS_METHODS = [
       }
       const type = await bots.withKey((api) => api.triggerType(params.trigger))
       const added = await keepToBotsOwnEvents(context.runtime, automation, bot.id)
+      await startComposioSetupHome(context, bot.id, params.callerSessionId)
       return setup.eventsCard(
         bot.id,
         params.hookId,
@@ -69,6 +70,7 @@ export const BOT_COMPOSIO_EVENTS_METHODS = [
     handler: async ({ botId, hookId, trigger, config, replace, byHand }, context) => {
       ownerOnly(context, 'Only your owner answers setup cards, in Orca.')
       composio(context, botId)
+      await requireSetupCaller(context, 'composio', botId)
       const { bots, events, setup } = instanceOf(context.runtime)
       const settings = parseConfig(config) ?? {}
       await (byHand
@@ -81,7 +83,6 @@ export const BOT_COMPOSIO_EVENTS_METHODS = [
           (type) => type.name,
           () => trigger
         )
-      noteComposioSetupHome(context, botId)
       await setup.eventsSetUp(botId, hookId, name)
       return { done: true }
     }
@@ -94,10 +95,10 @@ export const BOT_COMPOSIO_EVENTS_METHODS = [
     handler: async ({ botId, hookId }, context) => {
       ownerOnly(context, 'Only your owner answers setup cards, in Orca.')
       composio(context, botId)
+      await requireSetupCaller(context, 'composio', botId)
       const { events, setup } = instanceOf(context.runtime)
       const ingress = await events.byHand(botId, hookId)
       context.runtime.notifyBotsChanged({ kinds: ['settings'] })
-      noteComposioSetupHome(context, botId)
       await setup.eventsByHand(botId, ingress)
       return { hookId: ingress }
     }

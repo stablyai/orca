@@ -15,6 +15,7 @@ import {
   BotSlackIconUpload,
   BotSlackIconWanted
 } from '../../../../shared/rpc-contract/bot-avatar-params'
+import { composioSetupHomes } from '../../../composio/composio-setup-homes'
 import { googleSetupRuns } from '../../../google/google-setup-runs'
 import { readSharedBotActivity } from '../../../bots/bot-activity-host'
 import { runtimeBotChats, startBotSession, botOnAgent } from '../../../bots/bot-chat-session'
@@ -262,6 +263,7 @@ export const BOT_METHODS = [
       }
       await dropUnreadBotRequests(runtime, params.botId, 'deleted')
       googleSetupRuns().forget(params.botId)
+      await composioSetupHomes().forget(params.botId)
       return deleted
     }
   }),

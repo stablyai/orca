@@ -6,6 +6,7 @@
 import type { RpcContext, RpcMethod, RpcStreamingMethod } from '../../runtime/rpc/core'
 import type { BotShareCallerScope } from '../../runtime/rpc/callers/rpc-caller-scope'
 import {
+  TEAMMATE_ACCOUNT_WIDE,
   TEAMMATE_SHARED_AGENT_ONLY,
   teammateMethodClass,
   writesHostTabList,
@@ -52,8 +53,8 @@ const NamedAgent = lazyZodSchema(() =>
   })
 )
 
-/** Rule 1: a connector call the owner's would make names nothing but the shared agent; an agent's token
- *  is the agent's own, never a teammate's to send. */
+/** Rule 1: an agent call names nothing but the shared agent; an agent's token is the agent's own,
+ *  never a teammate's to send. */
 function namesAnotherAgent(
   context: RpcContext,
   scope: BotShareCallerScope,
@@ -99,6 +100,20 @@ async function writesHostTabsInOwnHome(
   )
 }
 
+/** Rule 1, for every teammate, before their tier's own rules: an account-wide agent method is refused,
+ *  and a shared-agent-only one that names another agent. */
+export function teammateAgentRefusal(
+  context: RpcContext,
+  scope: BotShareCallerScope,
+  methodName: string,
+  params: unknown
+): BotShareRefusal | null {
+  return TEAMMATE_ACCOUNT_WIDE.has(methodName) ||
+    namesAnotherAgent(context, scope, methodName, params)
+    ? 'method_not_found'
+    : null
+}
+
 export async function admitTeammateCall<A extends Admitted>(
   context: RpcContext,
   scope: BotShareCallerScope,
@@ -113,11 +128,7 @@ export async function admitTeammateCall<A extends Admitted>(
       : { ...admitted, method: withWireWorkspaces(method), params: answer.params }
   }
   const kind = teammateMethodClass(method.name)
-  if (
-    kind === 'refused' ||
-    namesAnotherAgent(context, scope, method.name, params) ||
-    (await writesHostTabsInOwnHome(context, scope, method.name, params))
-  ) {
+  if (kind === 'refused' || (await writesHostTabsInOwnHome(context, scope, method.name, params))) {
     return { refusal: 'method_not_found' }
   }
   const listed = kind === 'filtered' ? withTeammateLists(method) : method

@@ -1,12 +1,13 @@
 // Whose Home each bot's Composio setup is in, kept across restarts so its later cards and turns
 // (a sign-in that finishes, an expired one) land in the chat of whoever started it. A file of its
-// own: builds before it never read it, and one it can't read holds nothing.
-import { mkdirSync, readFileSync } from 'node:fs'
+// own: builds before it never read it, and one it can't read holds nothing. Read once and written
+// in order, off the main thread's file calls.
+import { mkdir, readFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { z } from 'zod'
 import type { BotHomeOf } from '../../shared/bots/bot-home-of'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
-import { writeFileAtomically } from '../filesystem/atomic-file-publication'
+import { writePluginFileAtomically } from '../plugins/installation/plugin-atomic-file-write'
 import { getDataFile } from '../persistence/loading-store/user-data-path'
 
 const HomeSchema = lazyZodSchema(() =>
@@ -18,52 +19,72 @@ const FileSchema = lazyZodSchema(() =>
 )
 
 export class ComposioSetupHomes {
-  private homes: Record<string, BotHomeOf> | null = null
+  private homes: Record<string, BotHomeOf> = {}
+  private loading: Promise<void> | null = null
+  private writing: Promise<void> = Promise.resolve()
 
   constructor(
     private readonly path: () => string = () =>
       join(dirname(getDataFile()), 'orca-composio-setup-homes.json')
   ) {}
 
-  /** Null when no one has started this bot's setup since this was kept. */
-  get(botId: string): BotHomeOf | null {
-    return this.all()[botId] ?? null
+  /** Reads the file once; every read and write after it sees what it held. */
+  load(): Promise<void> {
+    this.loading ??= readFile(this.path(), 'utf-8').then(
+      (text) => {
+        const parsed = FileSchema.safeParse(safeJson(text)).data?.homes ?? {}
+        const read = Object.fromEntries(
+          Object.entries(parsed).flatMap(([botId, home]) => (home ? [[botId, home]] : []))
+        )
+        // A home set while the file was read is newer.
+        this.homes = { ...read, ...this.homes }
+      },
+      () => undefined
+    )
+    return this.loading
   }
 
-  set(botId: string, home: BotHomeOf): void {
-    const current = this.all()[botId]
+  /** Null when no one has started this bot's setup since this was kept, or before `load`. */
+  get(botId: string): BotHomeOf | null {
+    return this.homes[botId] ?? null
+  }
+
+  async set(botId: string, home: BotHomeOf): Promise<void> {
+    await this.load()
+    const current = this.homes[botId]
     if (current && JSON.stringify(current) === JSON.stringify(home)) {
       return
     }
-    this.write({ ...this.all(), [botId]: home })
+    await this.write({ ...this.homes, [botId]: home })
   }
 
   /** Drops a deleted bot's entry. */
-  forget(botId: string): void {
-    if (botId in this.all()) {
-      const { [botId]: _gone, ...rest } = this.all()
-      this.write(rest)
+  async forget(botId: string): Promise<void> {
+    await this.load()
+    if (botId in this.homes) {
+      const { [botId]: _gone, ...rest } = this.homes
+      await this.write(rest)
     }
   }
 
-  private all(): Record<string, BotHomeOf> {
-    if (!this.homes) {
-      try {
-        const parsed = FileSchema.parse(JSON.parse(readFileSync(this.path(), 'utf-8'))).homes
-        this.homes = Object.fromEntries(
-          Object.entries(parsed).flatMap(([botId, home]) => (home ? [[botId, home]] : []))
-        )
-      } catch {
-        this.homes = {}
-      }
-    }
-    return this.homes
-  }
-
-  private write(homes: Record<string, BotHomeOf>): void {
-    mkdirSync(dirname(this.path()), { recursive: true })
-    writeFileAtomically(this.path(), `${JSON.stringify({ homes })}\n`)
+  private write(homes: Record<string, BotHomeOf>): Promise<void> {
     this.homes = homes
+    const text = `${JSON.stringify({ homes })}\n`
+    this.writing = this.writing
+      .catch(() => undefined)
+      .then(async () => {
+        await mkdir(dirname(this.path()), { recursive: true })
+        await writePluginFileAtomically(this.path(), text)
+      })
+    return this.writing
+  }
+}
+
+function safeJson(text: string): unknown {
+  try {
+    return JSON.parse(text)
+  } catch {
+    return null
   }
 }
 

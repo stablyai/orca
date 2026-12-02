@@ -170,7 +170,7 @@ it('reads the Home again after the host’s folder list failed, until it lists',
   vi.useFakeTimers()
   await shareThat('live')
   folderListAnswers = false
-  const stop = installSharedBotHomeCatalog(useAppStore)
+  const stop = installSharedBotHomeCatalog(useAppStore, () => 0.5)
   try {
     useAppStore.getState().setActiveWorktree(HOME, `runtime:${HOST}`)
     await settle()

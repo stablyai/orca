@@ -1,6 +1,7 @@
 // Each bot's Google setup run on this computer, saved beside this runtime's data so it survives a
 // restart. The bot moves it with `orca bot google-setup`; the owner's card answers change its path.
 // Nothing a bot sends can hand itself the clicks back: only an owner answer leaves Guide me here.
+import type { BotHomeOf } from '../../shared/bots/bot-home-of'
 import { randomUUID } from 'node:crypto'
 import { mkdirSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
@@ -43,8 +44,8 @@ export type GoogleSetupChange =
       mode?: GoogleSetupRunMode
       browserPageId?: string
       newApp?: true
-      /** The teammate who started it, whose Home Chat gets its cards; none for the owner. */
-      homeAccountId?: string
+      /** Whose Home Chat gets its cards: whoever started it. */
+      home?: BotHomeOf
     }
   | {
       action: 'step'
@@ -122,6 +123,14 @@ export class GoogleSetupRuns {
     return stamped
   }
 
+  /** Stamps a run started before its Home was kept; a stamped run keeps its own. */
+  stampHome(botId: string, home: BotHomeOf): void {
+    const current = this.get(botId)
+    if (current && !current.home) {
+      this.save({ ...current, home })
+    }
+  }
+
   /** Called after every change, with the run as saved. */
   onChange(listener: (run: GoogleSetupRun) => void): () => void {
     this.listeners.add(listener)
@@ -154,7 +163,7 @@ export class GoogleSetupRuns {
         answers: {},
         ...(change.browserPageId ? { browserPageId: change.browserPageId } : {}),
         ...(change.newApp ? { newApp: true } : {}),
-        ...(change.homeAccountId ? { homeAccountId: change.homeAccountId } : {}),
+        ...(change.home ? { home: change.home } : {}),
         startedAt: now,
         updatedAt: now,
         revision: (current?.revision ?? 0) + 1
