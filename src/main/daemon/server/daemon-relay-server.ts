@@ -228,7 +228,12 @@ export class DaemonRelayServer {
       return this.health.handle(request)
     }
     if (request.type === 'listSessions') {
-      return { sessions: [] }
+      return {
+        sessions: [],
+        liveRelays: this.relays.liveCount,
+        runningRelays: this.relays.runningCount,
+        outstandingRelays: this.relays.outstandingCount
+      }
     }
     if (request.type === 'shutdownIfIdle') {
       const client = this.connections.get(clientId)

@@ -192,7 +192,8 @@ export class DaemonRequestRouter {
         return {
           sessions: this.options.host.listSessions(),
           liveRelays: this.options.relays.liveCount,
-          runningRelays: this.options.relays.runningCount
+          runningRelays: this.options.relays.runningCount,
+          outstandingRelays: this.options.relays.outstandingCount
         }
       case 'shutdownIfIdle':
         return answerShutdownIfIdle(this.options, clientId, request.id)

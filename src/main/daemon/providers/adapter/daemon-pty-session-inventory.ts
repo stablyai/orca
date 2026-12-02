@@ -127,8 +127,14 @@ export abstract class DaemonPtySessionInventory extends DaemonPtyProcessInspecti
     return (await this.listSessionsAndRelays()).sessions
   }
 
-  /** Live sessions plus the chat relays a restart would also end (zero on daemons before them). */
-  async listSessionsAndRelays(): Promise<{ sessions: SessionInfo[]; liveRelays: number }> {
+  /** Live sessions plus the chat relays a restart would also end (zero on daemons before them),
+   *  runningRelays whose agent still runs, and outstandingRelays still blocking idle exit. */
+  async listSessionsAndRelays(): Promise<{
+    sessions: SessionInfo[]
+    liveRelays: number
+    runningRelays?: number
+    outstandingRelays?: number
+  }> {
     await this.ensureConnected()
     const result = await this.client.request<ListSessionsResult>('listSessions', undefined)
     const sessions = result.sessions
@@ -137,9 +143,17 @@ export abstract class DaemonPtySessionInventory extends DaemonPtyProcessInspecti
         ...session,
         ...this.validatedAgentSessionOwners(session.agentSessionOwners)
       }))
+    const running = result.runningRelays
+    const outstanding = result.outstandingRelays
     return {
       sessions,
-      liveRelays: countLiveDaemonSessions({ sessions: [], liveRelays: result.liveRelays })
+      liveRelays: countLiveDaemonSessions({ sessions: [], liveRelays: result.liveRelays }),
+      ...(typeof running === 'number' && Number.isSafeInteger(running) && running >= 0
+        ? { runningRelays: running }
+        : {}),
+      ...(typeof outstanding === 'number' && Number.isSafeInteger(outstanding) && outstanding >= 0
+        ? { outstandingRelays: outstanding }
+        : {})
     }
   }
 
