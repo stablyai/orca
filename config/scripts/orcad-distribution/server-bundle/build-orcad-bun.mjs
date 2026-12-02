@@ -41,6 +41,10 @@ import {
   ORCAD_WINDOWS_CLI_LAUNCHER_FILENAME,
   orcadRipgrepArtifact
 } from '../../../../src/shared/remote-runtime/orcad-distribution/orcad-artifacts.ts'
+import {
+  ORCAD_BROWSER_DRIVER_LAYOUT_FILENAME,
+  ORCAD_VERIFIED_BROWSER_DRIVER_LAYOUT
+} from '../../../../src/shared/remote-runtime/orcad-distribution/orcad-agent-browser-name.ts'
 import { computeOrcadFullVersion } from './orcad-artifact-version.mjs'
 import { stageOrcadMobileWebBundle } from './orcad-mobile-web-bundle.mjs'
 import { stageOrcadWindowsProcessTree } from './orcad-windows-process-tree.mjs'
@@ -282,6 +286,10 @@ if (existsSync(join(outDir, ORCAD_MOBILE_WEB_MANIFEST))) {
   fullVersion = `${ORCAD_VERSION}+${artifactHash.digest('hex').slice(0, 12)}`
 }
 writeFileSync(join(outDir, ORCAD_VERSION_FILENAME), `${fullVersion}\n`)
+writeFileSync(
+  join(outDir, ORCAD_BROWSER_DRIVER_LAYOUT_FILENAME),
+  `${ORCAD_VERIFIED_BROWSER_DRIVER_LAYOUT}\n`
+)
 
 console.log(
   `[build-orcad-bun] Built Bun standalone orcad in ${outDir} (target=${bunTarget ?? buildTargetKey})`

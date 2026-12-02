@@ -7,6 +7,7 @@ import {
 } from '../../../shared/remote-runtime/orcad-distribution/orcad-agent-browser-name'
 import {
   chmodSync,
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -254,44 +255,49 @@ describe('assembleOrcadArtifact', () => {
   })
 
   // Desktop templates omit drivers; the app's resources copy must still reach the slot (#33846).
-  it("copies the app's own driver into the slot when the template references it", async () => {
-    const fixture = createTemplate()
-    renameSync(
-      join(fixture.templateDir, ORCAD_TEMPLATE_TARGETS_DIR, TARGET, 'agent-browser-linux-x64'),
-      join(dirname(fixture.templateDir), 'agent-browser-linux-x64')
-    )
-    rewriteManifest(fixture.templateDir, (manifest) => {
-      Object.assign(manifest.targets[TARGET]!, { packagedBrowser: true })
-    })
-
-    const artifactDir = await assembleOrcadArtifact({ ...fixture, target: TARGET })
-
-    expect(
-      readFileSync(
-        join(artifactDir, ORCAD_BROWSER_DRIVER_DIRNAME, 'agent-browser-linux-x64'),
-        'utf8'
+  it.each(['root', 'nested'] as const)(
+    "verifies the app's driver for a %s runtime",
+    async (layout) => {
+      const fixture = createTemplate()
+      const browserName = 'agent-browser-linux-x64'
+      renameSync(
+        join(fixture.templateDir, ORCAD_TEMPLATE_TARGETS_DIR, TARGET, browserName),
+        join(dirname(fixture.templateDir), browserName)
       )
-    ).toBe('browser')
-    const version = readFileSync(join(artifactDir, '.version'), 'utf8').trim()
-    expect(await readOrcadArtifactIdentity(artifactDir)).toBe(version)
+      rewriteManifest(fixture.templateDir, (manifest) => {
+        const entry = manifest.targets[TARGET]!
+        entry.packagedBrowser = true
+        if (layout === 'nested') {
+          entry.browserDriverLayout = 'nested-verified'
+        }
+      })
 
-    const packagedDriver = join(dirname(fixture.templateDir), 'agent-browser-linux-x64')
-    write(packagedDriver, 'changed browser bytes')
-    await expect(assembleOrcadArtifact({ ...fixture, target: TARGET })).rejects.toThrow(
-      'browser checksum mismatch'
-    )
+      const artifactDir = await assembleOrcadArtifact({ ...fixture, target: TARGET })
+      const root = join(artifactDir, browserName)
+      const nested = join(artifactDir, ORCAD_BROWSER_DRIVER_DIRNAME, browserName)
+      expect(readFileSync(layout === 'nested' ? nested : root, 'utf8')).toBe('browser')
+      expect(existsSync(layout === 'nested' ? root : nested)).toBe(false)
+      const version = readFileSync(join(artifactDir, '.version'), 'utf8').trim()
+      expect(await readOrcadArtifactIdentity(artifactDir)).toBe(version)
 
-    rewriteManifest(fixture.templateDir, (manifest) => {
-      delete manifest.targets[TARGET]!.browserName
-      delete manifest.targets[TARGET]!.browserSha256
-      delete manifest.targets[TARGET]!.packagedBrowser
-    })
-    const withoutDriver = await assembleOrcadArtifact({ ...fixture, target: TARGET })
-    expect(readFileSync(join(withoutDriver, '.version'), 'utf8').trim()).not.toBe(version)
-    expect(await readOrcadArtifactIdentity(withoutDriver)).toBe(
-      readFileSync(join(withoutDriver, '.version'), 'utf8').trim()
-    )
-  })
+      const packagedDriver = join(dirname(fixture.templateDir), browserName)
+      write(packagedDriver, 'changed browser bytes')
+      await expect(assembleOrcadArtifact({ ...fixture, target: TARGET })).rejects.toThrow(
+        'browser checksum mismatch'
+      )
+
+      rewriteManifest(fixture.templateDir, (manifest) => {
+        delete manifest.targets[TARGET]!.browserName
+        delete manifest.targets[TARGET]!.browserSha256
+        delete manifest.targets[TARGET]!.packagedBrowser
+      })
+      const withoutDriver = await assembleOrcadArtifact({ ...fixture, target: TARGET })
+      expect(readFileSync(join(withoutDriver, '.version'), 'utf8').trim()).not.toBe(version)
+      expect(await readOrcadArtifactIdentity(withoutDriver)).toBe(
+        readFileSync(join(withoutDriver, '.version'), 'utf8').trim()
+      )
+    }
+  )
 })
 
 describe('assembleOrcadArtifact verification record', () => {

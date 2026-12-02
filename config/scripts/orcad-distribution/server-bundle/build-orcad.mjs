@@ -66,6 +66,8 @@ import { findSlotProblems, readManifest } from '../prebuilds/orcad-prebuild-slot
 import {
   ORCAD_BROWSER_DRIVER_DIRNAME,
   ORCAD_BROWSER_DRIVER_CHECKSUM_FILENAME,
+  ORCAD_BROWSER_DRIVER_LAYOUT_FILENAME,
+  ORCAD_VERIFIED_BROWSER_DRIVER_LAYOUT,
   agentBrowserDependencyBinaryPath,
   orcadAgentBrowserNativeName
 } from '../../../../src/shared/remote-runtime/orcad-distribution/orcad-agent-browser-name.ts'
@@ -438,6 +440,10 @@ if (process.exitCode !== 1) {
     target: BUILD_TARGET
   })
   writeFileSync(join(OUT_DIR, ORCAD_VERSION_FILENAME), fullVersion)
+  writeFileSync(
+    join(OUT_DIR, ORCAD_BROWSER_DRIVER_LAYOUT_FILENAME),
+    `${ORCAD_VERIFIED_BROWSER_DRIVER_LAYOUT}\n`
+  )
   console.log(
     `[build-orcad] ok — ${fullVersion}, ${(output.bytes / 1024 / 1024).toFixed(2)} MB, ${Object.keys(output.inputs).length} modules, zero electron and node:sqlite imports, Node ${NODE_RUNTIME_PIN.version} referenced.`
   )

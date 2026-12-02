@@ -34,13 +34,14 @@ import { findOrcadCachePath } from '../../node-runtime/orcad-cache-path'
 import type { PinnedRuntimeMaterializeOptions } from '../../node-runtime/pinned-runtime-materializer'
 import {
   ORCAD_BROWSER_DRIVER_CHECKSUM_FILENAME,
-  ORCAD_BROWSER_DRIVER_DIRNAME
+  ORCAD_BROWSER_DRIVER_DIRNAME,
+  ORCAD_VERIFIED_BROWSER_DRIVER_LAYOUT
 } from '../../../shared/remote-runtime/orcad-distribution/orcad-agent-browser-name'
 import { readOrcadArtifactVerificationRecord } from './orcad-artifact-verification-record'
 import { orcadArtifactSlotName } from './orcad-artifact-slot-name'
 import {
   artifactSlotPath,
-  cachedBrowserMatches,
+  browserPayloadMatches,
   isCompleteArtifact,
   rememberVerification,
   sameHashes,
@@ -137,7 +138,11 @@ export async function assembleOrcadArtifact(args: {
   const browserEntry = manifest.targets[args.target]
   const browser =
     browserEntry?.browserName && browserEntry.browserSha256
-      ? { filename: browserEntry.browserName, sha256: browserEntry.browserSha256 }
+      ? {
+          filename: browserEntry.browserName,
+          sha256: browserEntry.browserSha256,
+          nested: browserEntry.browserDriverLayout === ORCAD_VERIFIED_BROWSER_DRIVER_LAYOUT
+        }
       : undefined
   const recordedSlot =
     record?.version === 2 &&
@@ -148,10 +153,12 @@ export async function assembleOrcadArtifact(args: {
   let slotFromRecord = false
   const complete = (dir: string): Promise<boolean> =>
     isCompleteArtifact(dir, fullVersion, sources, sourceHashes)
+  const browserMatches = (dir: string): Promise<boolean> =>
+    browserPayloadMatches(dir, args.target, browser)
   const cached = await findOrcadCachePath(
     (attempt) => join(targetRoot, orcadArtifactSlotName(fullVersion, attempt)),
     async (path) => {
-      if (!(await cachedBrowserMatches(path, browser))) {
+      if (!(await browserMatches(path))) {
         return false
       }
       slotFromRecord = await slotMatchesRecord(path, fullVersion, sources, recordedSlot, nowMs)
@@ -180,7 +187,7 @@ export async function assembleOrcadArtifact(args: {
         await chmod(destination, 0o755)
       }
     }
-    if (browser) {
+    if (browser?.nested) {
       await writeFile(
         join(stagingDir, ORCAD_BROWSER_DRIVER_DIRNAME, ORCAD_BROWSER_DRIVER_CHECKSUM_FILENAME),
         `${browser.sha256}\n`,
@@ -188,13 +195,13 @@ export async function assembleOrcadArtifact(args: {
       )
     }
     await writeFile(join(stagingDir, ORCAD_VERSION_FILENAME), `${fullVersion}\n`, { mode: 0o600 })
-    if (!(await complete(stagingDir))) {
+    if (!(await browserMatches(stagingDir)) || !(await complete(stagingDir))) {
       throw new Error('Orcad artifact sources changed while copying')
     }
     try {
       await rename(stagingDir, targetDir)
     } catch (error) {
-      if (!(await cachedBrowserMatches(targetDir, browser)) || !(await complete(targetDir))) {
+      if (!(await browserMatches(targetDir)) || !(await complete(targetDir))) {
         throw new Error(`Orcad artifact cache entry is unavailable or corrupted: ${targetDir}`, {
           cause: error
         })

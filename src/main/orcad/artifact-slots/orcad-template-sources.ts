@@ -1,5 +1,8 @@
 import { dirname, join } from 'node:path'
-import { orcadAgentBrowserTargetName } from '../../../shared/remote-runtime/orcad-distribution/orcad-agent-browser-name'
+import {
+  ORCAD_VERIFIED_BROWSER_DRIVER_LAYOUT,
+  orcadAgentBrowserTargetName
+} from '../../../shared/remote-runtime/orcad-distribution/orcad-agent-browser-name'
 import {
   ORCAD_TEMPLATE_TARGETS_DIR,
   isOrcadExecutableArtifact,
@@ -73,7 +76,7 @@ export function resolveTemplateArtifactSources(
         targetManifest.browserName
       ),
       executable: true,
-      optional: true
+      nestedBrowser: targetManifest.browserDriverLayout === ORCAD_VERIFIED_BROWSER_DRIVER_LAYOUT
     }
   ]
 }

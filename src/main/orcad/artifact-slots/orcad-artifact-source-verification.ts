@@ -2,6 +2,7 @@ import { createHash, type Hash } from 'node:crypto'
 import { createReadStream } from 'node:fs'
 import { lstat, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import type { NodeRuntimeTarget } from '../../../shared/node-runtime/node-runtime-pin'
 import {
   ORCAD_VERSION,
   ORCAD_VERSION_FILENAME
@@ -14,21 +15,20 @@ import {
 import { fileSha256 } from '../../node-runtime/pinned-runtime-materializer'
 import {
   ORCAD_BROWSER_DRIVER_CHECKSUM_FILENAME,
-  ORCAD_BROWSER_DRIVER_DIRNAME
+  ORCAD_BROWSER_DRIVER_DIRNAME,
+  orcadAgentBrowserNativeName,
+  orcadAgentBrowserTargetName
 } from '../../../shared/remote-runtime/orcad-distribution/orcad-agent-browser-name'
 
 export type ArtifactSource = {
   filename: string
   path: string
   executable?: boolean
-  optional?: boolean
+  nestedBrowser?: boolean
 }
 
-export function artifactSlotPath(
-  dir: string,
-  source: Pick<ArtifactSource, 'filename' | 'optional'>
-): string {
-  return source.optional
+export function artifactSlotPath(dir: string, source: ArtifactSource): string {
+  return source.nestedBrowser
     ? join(dir, ORCAD_BROWSER_DRIVER_DIRNAME, source.filename)
     : join(dir, source.filename)
 }
@@ -208,7 +208,7 @@ export async function rememberVerification(
 export async function isCompleteArtifact(
   dir: string,
   fullVersion: string,
-  sources: Pick<ArtifactSource, 'filename' | 'optional'>[],
+  sources: ArtifactSource[],
   sourceHashes: Map<string, string>
 ): Promise<boolean> {
   try {
@@ -226,30 +226,56 @@ export async function isCompleteArtifact(
   }
 }
 
-export type VerifiedBrowserDriver = { filename: string; sha256: string }
+type VerifiedBrowserDriver = { filename: string; sha256: string; nested: boolean }
 
-export async function cachedBrowserMatches(
+export async function browserPayloadMatches(
   dir: string,
+  target: NodeRuntimeTarget,
   browser?: VerifiedBrowserDriver
 ): Promise<boolean> {
   const browserDir = join(dir, ORCAD_BROWSER_DRIVER_DIRNAME)
+  const windows = process.platform === 'win32' || target.startsWith('win32-')
   try {
-    if (!(await lstat(browserDir)).isDirectory() || !browser) {
+    if (browser?.nested) {
+      if (!(await lstat(browserDir)).isDirectory()) {
+        return false
+      }
+      const receipt = join(browserDir, ORCAD_BROWSER_DRIVER_CHECKSUM_FILENAME)
+      return (
+        (await lstat(receipt)).isFile() &&
+        (await isExecutableFile(join(browserDir, browser.filename), windows)) &&
+        (await readFile(receipt, 'utf8')).trim() === browser.sha256
+      )
+    }
+    if (!(await pathIsAbsent(browserDir))) {
       return false
     }
-    const receipt = join(browserDir, ORCAD_BROWSER_DRIVER_CHECKSUM_FILENAME)
-    return (
-      (await lstat(receipt)).isFile() &&
-      (await lstat(join(browserDir, browser.filename))).isFile() &&
-      (await readFile(receipt, 'utf8')).trim() === browser.sha256
-    )
+    // Legacy Linux runtimes probe both libc filenames in the slot root.
+    const [platform, arch] = target.split('-')
+    if (platform === 'linux') {
+      const alternateLibc = target.endsWith('-musl') ? 'glibc' : 'musl'
+      const alternate = orcadAgentBrowserNativeName(platform, arch, alternateLibc)
+      if (!(await pathIsAbsent(join(dir, alternate)))) {
+        return false
+      }
+    }
+    const path = join(dir, orcadAgentBrowserTargetName(target))
+    return browser ? await isExecutableFile(path, windows) : await pathIsAbsent(path)
+  } catch {
+    return false
+  }
+}
+
+async function isExecutableFile(path: string, windows: boolean): Promise<boolean> {
+  const info = await lstat(path)
+  return info.isFile() && (windows || (info.mode & 0o111) !== 0)
+}
+
+async function pathIsAbsent(path: string): Promise<boolean> {
+  try {
+    await lstat(path)
+    return false
   } catch (error) {
-    return (
-      !browser &&
-      typeof error === 'object' &&
-      error !== null &&
-      'code' in error &&
-      error.code === 'ENOENT'
-    )
+    return error instanceof Error && 'code' in error && error.code === 'ENOENT'
   }
 }
