@@ -48,6 +48,7 @@ type LoadedProfileState = PersistedState & {
 
 type LoadedStateParsingOperationsRuntime = Pick<
   StoreRuntimeState,
+  | 'automationRunsChanges'
   | 'dataFile'
   | 'githubCacheDirty'
   | 'githubCacheLegacyFileHash'

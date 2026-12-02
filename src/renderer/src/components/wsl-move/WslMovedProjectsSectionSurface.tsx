@@ -103,6 +103,11 @@ const WslMovedProjectsSectionSurface = React.memo(function WslMovedProjectsSecti
         onClick={() => useAppStore.getState().setWslMovedSectionCollapsed(!collapsed)}
         className="flex h-7 w-full min-w-0 items-center gap-1.5 rounded-md px-1.5 text-left text-2xs leading-none text-muted-foreground transition-colors hover:bg-worktree-sidebar-accent hover:text-worktree-sidebar-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-worktree-sidebar-ring"
       >
+        <span className="min-w-0 truncate">
+          {t('sidebar.wslMoved.sectionTitle', 'Moved to WSL hosts ({{count}})', {
+            count: groups.length
+          })}
+        </span>
         <ChevronRight
           className={cn(
             'size-3 shrink-0 transition-transform motion-reduce:transition-none',
@@ -110,11 +115,6 @@ const WslMovedProjectsSectionSurface = React.memo(function WslMovedProjectsSecti
           )}
           aria-hidden="true"
         />
-        <span className="min-w-0 flex-1 truncate">
-          {t('sidebar.wslMoved.sectionTitle', 'Moved to WSL hosts ({{count}})', {
-            count: groups.length
-          })}
-        </span>
       </button>
       <div id={listId} hidden={collapsed}>
         {groups.map(({ project, workspaces, canHide }) => (

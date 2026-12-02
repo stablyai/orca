@@ -6,6 +6,84 @@ import {
   AgentActivitySetReadParams,
   type AgentActivityOrchestrationResult
 } from '../../../../../shared/rpc-contract/agent-activity/agent-activity-params'
+import {
+  AGENT_ACTIVITY_MARK_METHOD,
+  AGENT_ACTIVITY_MARKS_METHOD,
+  AgentActivityMarkParams,
+  AgentActivityMarksParams,
+  type AgentActivityMarksResult
+} from '../../../../../shared/rpc-contract/agent-activity/agent-activity-marks-params'
+import { activityMarkRegistryForStore } from '../../../client/activity-marks/activity-mark-registry'
+import type {
+  ActivityMarkPatch,
+  ActivityMarks
+} from '../../../../../shared/agent-status/activity-marks/activity-mark-patch'
+import type { RuntimeStore } from '../../../construction/runtime-store-contract'
+import type { AgentPaneActivityChange } from '../../../../../shared/agent-status/presentation/agent-list-status'
+
+function requireActivityMarks(runtime: { requireStore: () => RuntimeStore }) {
+  const registry = activityMarkRegistryForStore(runtime.requireStore())
+  if (!registry) {
+    throw new Error('runtime_unavailable')
+  }
+  return registry
+}
+
+/**
+ * The window applies a phone's read or clear with its full rules (notifications, turn checks). With no window,
+ * read and clear still land in the host's marks; unread needs the window's turn record and keeps failing.
+ */
+// No window, or one whose Activity hasn't published its rows yet: the host's marks still take a read or clear.
+// A read or clear applied twice (the window answered late) lands the same, so a timeout falls back too.
+const WINDOWLESS_ERRORS: ReadonlySet<string> = new Set([
+  'agent_activity_needs_desktop_window',
+  'agent_activity_not_ready',
+  'renderer_unavailable',
+  'agent_activity_timeout'
+])
+
+async function applyOrMarkWithoutWindow(
+  runtime: Parameters<typeof requireActivityMarks>[0] & {
+    applyAgentPaneActivity: (change: AgentPaneActivityChange) => Promise<void>
+  },
+  change: AgentPaneActivityChange,
+  /** The marks to apply without a window, stamped at `requestedAt`, given the host's marks now. */
+  fallback: (requestedAt: number, marks: ActivityMarks) => ActivityMarkPatch | null
+): Promise<void> {
+  // Stamped when asked, not when the window timed out: activity between the two was never seen.
+  const requestedAt = Date.now()
+  try {
+    await runtime.applyAgentPaneActivity(change)
+  } catch (error) {
+    if (!(error instanceof Error && WINDOWLESS_ERRORS.has(error.message))) {
+      throw error
+    }
+    const registry = requireActivityMarks(runtime)
+    const patch = fallback(requestedAt, registry.marks())
+    if (!patch) {
+      throw error
+    }
+    registry.apply(patch)
+  }
+}
+
+/** A window's read: the read cutoff, and dropping a manual unread at or before it (one past it marks a later turn). */
+function windowlessReadPatch(
+  paneKeys: readonly string[],
+  cutoff: number,
+  marks: ActivityMarks
+): ActivityMarkPatch {
+  const acknowledged: Record<string, number> = {}
+  const unread: Record<string, null> = {}
+  for (const key of paneKeys) {
+    acknowledged[key] = cutoff
+    const marked = marks.manuallyUnreadTurnsByPaneKey[key]
+    if (marked !== undefined && marked <= cutoff) {
+      unread[key] = null
+    }
+  }
+  return { acknowledgedAgentsByPaneKey: acknowledged, manuallyUnreadTurnsByPaneKey: unread }
+}
 
 // Desktop Agents-list read and clear for paired clients; the next worktree.ps already reflects them.
 export const AGENT_ACTIVITY_METHODS = [
@@ -14,13 +92,23 @@ export const AGENT_ACTIVITY_METHODS = [
     permission: 'workspace',
     params: AgentActivitySetReadParams,
     handler: async (params, { runtime }) => {
-      await runtime.applyAgentPaneActivity({
-        kind: params.read ? 'read' : 'unread',
+      const change = {
+        kind: params.read ? ('read' as const) : ('unread' as const),
         paneKeys: params.paneKeys,
         ...(params.read && params.upToTimestamp !== undefined
           ? { upToTimestamp: params.upToTimestamp }
           : {})
-      })
+      }
+      await applyOrMarkWithoutWindow(runtime, change, (requestedAt, marks) =>
+        // Read up to the turn the phone showed; the host clamps to its own clock either way.
+        params.read
+          ? windowlessReadPatch(
+              params.paneKeys,
+              Math.min(params.upToTimestamp ?? requestedAt, requestedAt),
+              marks
+            )
+          : null
+      )
       return { applied: true }
     }
   }),
@@ -29,9 +117,34 @@ export const AGENT_ACTIVITY_METHODS = [
     permission: 'workspace',
     params: AgentActivityClearParams,
     handler: async (params, { runtime }) => {
-      await runtime.applyAgentPaneActivity({ kind: 'clear', paneKeys: params.paneKeys })
+      await applyOrMarkWithoutWindow(
+        runtime,
+        { kind: 'clear', paneKeys: params.paneKeys },
+        (requestedAt, marks) => ({
+          // A window that cleared late already holds a cutoff at or past the request: leave it.
+          activityClearedAtByPaneKey: Object.fromEntries(
+            params.paneKeys
+              .filter((key) => (marks.activityClearedAtByPaneKey[key] ?? 0) < requestedAt)
+              .map((key) => [key, requestedAt])
+          )
+        })
+      )
       return { applied: true }
     }
+  }),
+  // Every device's Activity marks live on the host that runs the agents; devices send per-key changes.
+  defineMethod({
+    name: AGENT_ACTIVITY_MARK_METHOD,
+    permission: 'workspace',
+    params: AgentActivityMarkParams,
+    handler: (params, { runtime }) => requireActivityMarks(runtime).apply(params.patch)
+  }),
+  defineMethod({
+    name: AGENT_ACTIVITY_MARKS_METHOD,
+    permission: 'workspace',
+    params: AgentActivityMarksParams,
+    handler: (params, { runtime }): AgentActivityMarksResult =>
+      requireActivityMarks(runtime).readSince(params.epoch, params.sinceRevision)
   }),
   // Paired desktops nest this host's workers by these; their own graph reply knows only their own Dispatches.
   defineMethod({

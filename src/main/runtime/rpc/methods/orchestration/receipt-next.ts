@@ -99,8 +99,14 @@ export async function withRunCheckNext(
     : result
 }
 
-export function withTakenRunCheckNext<T>(db: OrchestrationDb, result: T, runId: string): T {
-  return db.getUnreadRunMailbox(runId, 1).length > 0 ? { ...result, next: MORE_MAIL } : result
+export function withTakenRunCheckNext<T>(
+  db: OrchestrationDb,
+  result: T,
+  runId: string,
+  hasMoreUnread?: () => boolean
+): T {
+  const more = hasMoreUnread ? hasMoreUnread() : db.getUnreadRunMailbox(runId, 1).length > 0
+  return more ? { ...result, next: MORE_MAIL } : result
 }
 
 /** A question arrives in a batch the caller has not finished handling. */

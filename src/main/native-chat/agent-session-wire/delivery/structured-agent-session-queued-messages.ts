@@ -34,6 +34,8 @@ export type QueuedMessageDrainDeps = {
   submissionReceipt?: (sessionId: string) => JournalOperationReceipt
   queuedAgentMessageOwed?: StructuredAgentSessionHostDeps['queuedAgentMessageOwed']
   onMessageAdmitted?: StructuredAgentSessionHostDeps['onMessageAdmitted']
+  /** Commits a staged harness switch before claiming queued messages so the divider precedes them. */
+  commitPendingProviderSwitch?: (sessionId: string) => Promise<boolean>
   logger: StructuredAgentSessionLogger
 }
 
@@ -88,6 +90,12 @@ export class StructuredAgentSessionQueuedMessageDrain {
     const journal = session.journal
     if (journal.queuedMessages.waitingCount() === 0 && journal.reopenFloor() === null) {
       return
+    }
+    if (this.deps.getRecord(sessionId)?.pendingProviderSwitch) {
+      const switched = await this.deps.commitPendingProviderSwitch?.(sessionId)
+      if (switched || this.deps.getRecord(sessionId)?.pendingProviderSwitch) {
+        return
+      }
     }
     const fence = this.deps.conversationFence(sessionId)
     // A guarded host claims only the card its guard passed, asked within the claim's lane.

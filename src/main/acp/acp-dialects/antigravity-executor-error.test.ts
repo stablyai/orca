@@ -90,28 +90,33 @@ describe('antigravityExecutorErrorWords', () => {
 })
 
 describe('Antigravity failed-turn row for a Google API error', () => {
-  const translateNotice = (text: string) => {
+  const translateTurn = (text: string) => {
     const lane = new AcpTimelineTranslator({
       sessionId: 'root',
       dialect: ANTIGRAVITY_ACP_DIALECT,
       agentName: 'Antigravity'
     })
     lane.openPrompt('prompt-1', 1)
-    const rows = lane
-      .notification(
-        'session/update',
-        {
-          sessionId: 'root',
-          update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text } }
-        },
-        2
-      )
-      .flatMap((event) =>
-        event.type === 'item.update' && event.body.kind === 'status' ? [event.body] : []
-      )
-    return { rows, lost: lane.failures.takeSessionLoss() }
+    const noticeEvents = lane.notification(
+      'session/update',
+      {
+        sessionId: 'root',
+        update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text } }
+      },
+      2
+    )
+    const endEvents = lane.promptResult('prompt-1', { stopReason: 'end_turn' }, 3)
+    const rows = noticeEvents.flatMap((event) =>
+      event.type === 'item.update' && event.body.kind === 'status' ? [event.body] : []
+    )
+    const textDeltas = noticeEvents.flatMap((event) =>
+      event.type === 'text.delta' ? [event.text] : []
+    )
+    const turnEnd = endEvents.find((event) => event.type === 'turn.end')
+    return { rows, textDeltas, turnEnd, lost: lane.failures.takeSessionLoss() }
   }
-  const failedRow = (text: string) => translateNotice(text).rows
+  const translateNotice = (text: string) => translateTurn(text)
+  const failedRow = (text: string) => translateTurn(text).rows
 
   it("shows Google's sentence with the agent's whole line under Details", () => {
     const [row] = failedRow(`${KEY_REJECTED}\n`)
@@ -152,6 +157,147 @@ describe('Antigravity failed-turn row for a Google API error', () => {
     })
     expect(lost?.message).toBe(notice)
     expect(ANTIGRAVITY_ACP_DIALECT.replacesPoisonedSession?.(lost!)).toBe(true)
+  })
+
+  it.each([
+    '\n⚠ NOT_FOUND (code 404): Requested entity was not found.\n',
+    '⚠ INVALID_ARGUMENT (code 400): * GenerateContentRequest.tools[0].function_declarations[0].parameters: invalid schema',
+    '⚠ INVALID_ARGUMENT (code 400): * GenerateContentRequest.tools[0]: bad\n* GenerateContentRequest.tools[1]: missing',
+    '⚠ failed to construct executor: unknown model key MODEL_PLACEHOLDER_M532: model not found',
+    '⚠ UNAUTHENTICATED (code 401): Request had invalid authentication credentials.',
+    '⚠ PERMISSION_DENIED (code 403): Caller does not have permission',
+    '⚠ INTERNAL (code 500): Internal error encountered.',
+    '⚠ UNAVAILABLE (code 503): The service is currently unavailable.',
+    '⚠ DEADLINE_EXCEEDED (code 504): Deadline exceeded.',
+    '⚠ request failed (code 502): Bad Gateway',
+    '⚠ request failed with empty body (code 502)',
+    '⚠ request failed with status 503: Service Unavailable'
+  ])('fails turns ending with end_turn on provider/executor notice: %s', (notice) => {
+    const { rows, textDeltas, turnEnd } = translateTurn(notice)
+    expect(textDeltas).toEqual([])
+    expect(rows).toHaveLength(1)
+    expect(rows[0]).toMatchObject({ tone: 'error' })
+    expect(turnEnd).toMatchObject({ type: 'turn.end', outcome: 'failure' })
+  })
+
+  it('fails a turn when a 404 NOT_FOUND notice arrives mid-turn after partial output', () => {
+    const lane = new AcpTimelineTranslator({
+      sessionId: 'root',
+      dialect: ANTIGRAVITY_ACP_DIALECT,
+      agentName: 'Antigravity'
+    })
+    lane.openPrompt('prompt-1', 1)
+    const partial = lane.notification(
+      'session/update',
+      {
+        sessionId: 'root',
+        update: {
+          sessionUpdate: 'agent_message_chunk',
+          content: { type: 'text', text: 'Checking files...' }
+        }
+      },
+      2
+    )
+    const failure = lane.notification(
+      'session/update',
+      {
+        sessionId: 'root',
+        update: {
+          sessionUpdate: 'agent_message_chunk',
+          content: {
+            type: 'text',
+            text: '\n⚠ NOT_FOUND (code 404): Requested entity was not found.\n'
+          }
+        }
+      },
+      3
+    )
+    const endEvents = lane.promptResult('prompt-1', { stopReason: 'end_turn' }, 4)
+    expect(partial).toContainEqual(
+      expect.objectContaining({ type: 'text.delta', text: 'Checking files...' })
+    )
+    expect(failure).toContainEqual(
+      expect.objectContaining({
+        type: 'item.update',
+        body: expect.objectContaining({
+          kind: 'status',
+          tone: 'error',
+          text: '⚠ NOT_FOUND (code 404): Requested entity was not found.'
+        })
+      })
+    )
+    expect(endEvents.find((event) => event.type === 'turn.end')).toMatchObject({
+      outcome: 'failure'
+    })
+  })
+
+  it('classifies RESOURCE_EXHAUSTED (code 429) notices as rate-limit failures', () => {
+    const { rows, textDeltas, turnEnd } = translateTurn(
+      '\n⚠ RESOURCE_EXHAUSTED (code 429): You exceeded your current quota. Please retry in 30s.\n'
+    )
+    expect(textDeltas).toEqual([])
+    expect(rows[0]).toMatchObject({
+      tone: 'warning',
+      failure: { kind: 'usageLimitReached' }
+    })
+    expect(turnEnd).toMatchObject({ type: 'turn.end', outcome: 'failure' })
+  })
+
+  it.each([
+    '⚠ NOT_FOUND (code 404): Requested entity was not found.\n\nThis happens when the model handle expires.',
+    '⚠ agent executor error: timeout\n\nHere is how we handle that error in tests.',
+    'The log contained ⚠ NOT_FOUND (code 404): Requested entity was not found.',
+    '```\n⚠ NOT_FOUND (code 404): Requested entity was not found.\n```',
+    '> ⚠ INVALID_ARGUMENT (code 400): bad request',
+    '- ⚠ failed to construct executor: unknown model key',
+    '⚠ Warning: 404 NOT_FOUND can happen if the resource was deleted.',
+    '⚠ NOT_FOUND (code 200): not an error status'
+  ])('keeps ordinary assistant replies mentioning ⚠ as successful text: %s', (reply) => {
+    const { rows, textDeltas, turnEnd } = translateTurn(reply)
+    expect(rows).toEqual([])
+    expect(textDeltas).toEqual([reply])
+    expect(turnEnd).toMatchObject({ type: 'turn.end', outcome: 'success' })
+  })
+
+  it('keeps retry notices as warning rows that still settle as success after recovery', () => {
+    const lane = new AcpTimelineTranslator({
+      sessionId: 'root',
+      dialect: ANTIGRAVITY_ACP_DIALECT,
+      agentName: 'Antigravity'
+    })
+    lane.openPrompt('prompt-1', 1)
+    const retryEvents = lane.notification(
+      'session/update',
+      {
+        sessionId: 'root',
+        update: {
+          sessionUpdate: 'agent_message_chunk',
+          content: { type: 'text', text: '\n⚠ Model produced invalid output.\n' }
+        }
+      },
+      2
+    )
+    const replyEvents = lane.notification(
+      'session/update',
+      {
+        sessionId: 'root',
+        update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'Done.' } }
+      },
+      3
+    )
+    const endEvents = lane.promptResult('prompt-1', { stopReason: 'end_turn' }, 4)
+    expect(retryEvents).toContainEqual(
+      expect.objectContaining({
+        type: 'item.update',
+        body: expect.objectContaining({ kind: 'status', tone: 'warning' })
+      })
+    )
+    expect(replyEvents).toContainEqual(
+      expect.objectContaining({ type: 'text.delta', text: 'Done.' })
+    )
+    expect(endEvents.find((event) => event.type === 'turn.end')).toMatchObject({
+      outcome: 'success'
+    })
   })
 
   it.each([
