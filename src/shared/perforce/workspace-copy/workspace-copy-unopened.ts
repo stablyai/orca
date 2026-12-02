@@ -55,6 +55,11 @@ export async function sourceChangesToUndo(
     warnings.push(
       `Edits made in ${source.client} without opening the files were not checked (${unopened.skipped}); the copy may hold them.`
     )
+  } else {
+    // Why: reconcile -m skips a file whose time matches its have revision, to keep the scan quick.
+    warnings.push(
+      `Edits made in ${source.client} without opening the files were found by modification time; one that kept the file's original time was not checked, so the copy may hold it.`
+    )
   }
   const byFile = new Map<string, P4Record>()
   for (const record of [...openedAfter, ...openedBefore, ...unopened.records]) {
