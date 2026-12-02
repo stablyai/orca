@@ -41,14 +41,7 @@ async function readInstalledGeneration(
   if (adapter.protocolVersion >= PROVIDER_RELAY_PROTOCOL_VERSION && !instance) {
     throw new Error('Relay-capable generation has no authenticated identity')
   }
-  const generation = {
-    adapter,
-    instance,
-    sessions: inventory.sessions,
-    recorded: inventory.liveRelays,
-    outstanding: inventory.outstandingRelays ?? inventory.liveRelays,
-    listing: undefined as ProviderRelayListResult | undefined
-  }
+  let listing: ProviderRelayListResult | undefined
   if (
     inventory.outstandingRelays === undefined &&
     (inventory.liveRelays > 0 ||
@@ -57,11 +50,20 @@ async function readInstalledGeneration(
     if (!client || !instance) {
       throw new Error('Relay inventory unavailable')
     }
-    generation.listing = await listOrcadRelays(client, instance, signal)
-    generation.outstanding = countOutstandingOrcadRelays(generation.listing)
-    generation.recorded = generation.listing.relays.length
+    listing = await listOrcadRelays(client, instance, signal)
   }
-  return [generation]
+  return [
+    {
+      adapter,
+      instance,
+      sessions: inventory.sessions,
+      recorded: listing?.relays.length ?? inventory.liveRelays,
+      outstanding: listing
+        ? countOutstandingOrcadRelays(listing)
+        : (inventory.outstandingRelays ?? inventory.liveRelays),
+      listing
+    }
+  ]
 }
 
 /** Read every installed generation and the relay-only clients for held newer generations. */
