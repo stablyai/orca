@@ -21,12 +21,26 @@ export function flashFocusedPaneRim(paneElement: HTMLElement): void {
   flashTimersByPane.set(paneElement, timer)
 }
 
-/** Flashes a chat tab's pane with the same rim a terminal pane gets; nothing when it isn't mounted. */
+// A chat in a workspace not shown yet mounts its pane a frame or two after activation.
+const CHAT_PANE_FLASH_MAX_FRAMES = 4
+let pendingChatPaneFlashFrameId: number | null = null
+
+/** Flashes a chat tab's pane with the same rim a terminal pane gets; nothing when it never mounts. */
 export function flashChatPaneRim(tabId: string): void {
-  const pane = document.querySelector<HTMLElement>(
-    `[data-structured-agent-session-overlay-tab-id="${CSS.escape(tabId)}"]`
-  )
-  if (pane) {
-    flashFocusedPaneRim(pane)
+  if (pendingChatPaneFlashFrameId !== null) {
+    cancelAnimationFrame(pendingChatPaneFlashFrameId)
   }
+  let framesLeft = CHAT_PANE_FLASH_MAX_FRAMES
+  const attempt = (): void => {
+    pendingChatPaneFlashFrameId = null
+    const pane = document.querySelector<HTMLElement>(
+      `[data-structured-agent-session-overlay-tab-id="${CSS.escape(tabId)}"]`
+    )
+    if (pane) {
+      flashFocusedPaneRim(pane)
+    } else if (--framesLeft > 0) {
+      pendingChatPaneFlashFrameId = requestAnimationFrame(attempt)
+    }
+  }
+  pendingChatPaneFlashFrameId = requestAnimationFrame(attempt)
 }
