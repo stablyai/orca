@@ -77,6 +77,14 @@ export function clearBaselineRecoveryCallback(sess: Session): void {
   }
 }
 
+function getJoinableInFlightProbe(
+  scheduler: SessionProbeScheduler,
+  coalesceKey: string
+): ActiveNativeProbe | undefined {
+  const existing = scheduler.inFlightByKey.get(coalesceKey)
+  return existing && (existing.isBaseline || existing.holdsActiveSlot) ? existing : undefined
+}
+
 export function canDispatchNonBaselineUrl(scheduler: SessionProbeScheduler, url: string): boolean {
   return (
     scheduler.activeUrlProbes < MAX_CONCURRENT_PROXY_PROBES &&
@@ -124,6 +132,9 @@ export function releaseActiveWaiter(
   probe.activeWaiters = Math.max(0, probe.activeWaiters - 1)
   if (!probe.isBaseline && probe.activeWaiters === 0 && probe.holdsActiveSlot && !probe.settled) {
     probe.holdsActiveSlot = false
+    if (scheduler.inFlightByKey.get(probe.coalesceKey) === probe) {
+      scheduler.inFlightByKey.delete(probe.coalesceKey)
+    }
     scheduler.activeUrlProbes -= 1
     pumpSessionProbeQueue(sess, scheduler)
   }
@@ -136,7 +147,7 @@ export function dispatchNativeResolveProxy(
   coalesceKey: string,
   isBaseline: boolean
 ): ActiveNativeProbe {
-  const existing = scheduler.inFlightByKey.get(coalesceKey)
+  const existing = getJoinableInFlightProbe(scheduler, coalesceKey)
   if (existing) {
     existing.activeWaiters += 1
     return existing
@@ -227,7 +238,7 @@ export function pumpSessionProbeQueue(sess: Session, scheduler: SessionProbeSche
         }
         continue
       }
-      const existing = scheduler.inFlightByKey.get(next.coalesceKey)
+      const existing = getJoinableInFlightProbe(scheduler, next.coalesceKey)
       if (existing) {
         scheduler.queue.splice(i, 1)
         next.settled = true
@@ -255,7 +266,7 @@ export function tryAdmitImmediateProbe(
   coalesceKey: string,
   isBaseline: boolean
 ): ActiveNativeProbe | 'reject' | null {
-  const existing = scheduler.inFlightByKey.get(coalesceKey)
+  const existing = getJoinableInFlightProbe(scheduler, coalesceKey)
   if (existing) {
     existing.activeWaiters += 1
     return existing
@@ -269,7 +280,7 @@ export function tryAdmitImmediateProbe(
   if (scheduler.queue.length > 0) {
     pumpSessionProbeQueue(sess, scheduler)
   }
-  const coalesced = scheduler.inFlightByKey.get(coalesceKey)
+  const coalesced = getJoinableInFlightProbe(scheduler, coalesceKey)
   if (coalesced) {
     coalesced.activeWaiters += 1
     return coalesced

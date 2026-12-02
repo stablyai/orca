@@ -679,6 +679,82 @@ describe('local browser WebRTC proxy policy hardening (STA-21528, STA-21529)', (
     expect(newTab.getWebRTCIPHandlingPolicy()).toBe('default')
   })
 
+  it('does not join a retired non-baseline probe after waiter timeout, replaces it safely, and still enforces per-URL cap within the same generation', async () => {
+    vi.useFakeTimers()
+    const localSession = getFakeSession(ORCA_BROWSER_PARTITION)
+    await applyProxySettingsToSession(localSession, {}, { env: {} })
+
+    const retryUrl = 'https://same-gen-retry.example.com/'
+    const urlResolvers: ((value: string) => void)[] = []
+    localSession.resolveProxyMock.mockImplementation((url: string) => {
+      if (url === PROXY_PROBE_URL) {
+        return Promise.resolve('DIRECT')
+      }
+      if (url === retryUrl) {
+        return new Promise<string>((resolve) => {
+          urlResolvers.push(resolve)
+        })
+      }
+      return Promise.resolve('DIRECT')
+    })
+
+    // 1. tabA starts probe #1 for retryUrl and times out at 5s (retiring probe #1's active slot in the same generation).
+    const tabA = attachGuest(ORCA_BROWSER_PARTITION, 'https://same-gen-retry.example.com/a')
+    cleanups.push(() => tabA.close())
+    await vi.advanceTimersByTimeAsync(0)
+    expect(urlResolvers).toHaveLength(1)
+
+    await vi.advanceTimersByTimeAsync(RESOLVE_PROXY_TIMEOUT_MS)
+    expect(tabA.getWebRTCIPHandlingPolicy()).toBe('disable_non_proxied_udp')
+
+    // 2. Same-generation retry on tabB must NOT join retired probe #1; it must dispatch a fresh probe #2.
+    const tabB = attachGuest(ORCA_BROWSER_PARTITION, 'https://same-gen-retry.example.com/b')
+    cleanups.push(() => tabB.close())
+    await vi.advanceTimersByTimeAsync(0)
+    expect(urlResolvers).toHaveLength(2)
+
+    // 3. Settling retired probe #1 while probe #2 is still active must NOT remove probe #2 from inFlightByKey:
+    // tabC attaches in the same generation and must coalesce onto probe #2 (still 2 total calls).
+    const resolveRetiredProbe1 = urlResolvers[0]!
+    resolveRetiredProbe1('PROXY retired-stale.example:8080')
+    await vi.advanceTimersByTimeAsync(0)
+
+    const tabC = attachGuest(ORCA_BROWSER_PARTITION, 'https://same-gen-retry.example.com/c')
+    cleanups.push(() => tabC.close())
+    await vi.advanceTimersByTimeAsync(0)
+    expect(urlResolvers).toHaveLength(2)
+
+    // Resolving live probe #2 DIRECT unlocks both tabB and tabC.
+    urlResolvers[1]!('DIRECT')
+    await vi.advanceTimersByTimeAsync(0)
+    expect(tabB.getWebRTCIPHandlingPolicy()).toBe('default')
+    expect(tabC.getWebRTCIPHandlingPolicy()).toBe('default')
+
+    // 4. If 2 same-generation probes for the same URL both time out and remain unsettled,
+    // a 3rd same-generation retry must respect MAX_UNSETTLED_PROBES_PER_URL = 2 and fail closed.
+    urlResolvers.length = 0
+    const tabD = attachGuest(ORCA_BROWSER_PARTITION, 'https://same-gen-retry.example.com/d')
+    cleanups.push(() => tabD.close())
+    await vi.advanceTimersByTimeAsync(RESOLVE_PROXY_TIMEOUT_MS)
+    expect(urlResolvers).toHaveLength(1)
+
+    const tabE = attachGuest(ORCA_BROWSER_PARTITION, 'https://same-gen-retry.example.com/e')
+    cleanups.push(() => tabE.close())
+    await vi.advanceTimersByTimeAsync(RESOLVE_PROXY_TIMEOUT_MS)
+    expect(urlResolvers).toHaveLength(2)
+
+    const tabF = attachGuest(ORCA_BROWSER_PARTITION, 'https://same-gen-retry.example.com/f')
+    cleanups.push(() => tabF.close())
+    await vi.advanceTimersByTimeAsync(RESOLVE_PROXY_TIMEOUT_MS)
+    expect(urlResolvers).toHaveLength(2)
+    expect(tabF.getWebRTCIPHandlingPolicy()).toBe('disable_non_proxied_udp')
+
+    for (const resolve of urlResolvers.splice(0)) {
+      resolve('DIRECT')
+    }
+    await vi.advanceTimersByTimeAsync(0)
+  })
+
   it('checks baseline on about:blank attach and preserves non-DIRECT baseline even if the initiating guest closes mid-probe', async () => {
     const localSession = getFakeSession(ORCA_BROWSER_PARTITION)
     await applyProxySettingsToSession(localSession, {}, { env: {} })
