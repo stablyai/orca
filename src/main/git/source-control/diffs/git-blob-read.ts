@@ -41,6 +41,7 @@ const TOO_LARGE_BLOB: GitBlobReadResult = {
  * sides); `checkout` is what checkout writes, so reverts into an editable side restore real bytes.
  */
 export type BlobConversion = { mode: 'textconv' | 'checkout'; hasDriver: Promise<boolean> }
+type GitBlobConversion = BlobConversion | { mode: 'raw' }
 
 /** Start one driver lookup to share between both sides of a diff. */
 export function blobConversion(
@@ -81,7 +82,7 @@ export function readGitBlobAtOidPath(
   oid: string,
   filePath: string,
   options: GitDiffReadOptions = {},
-  conversion?: BlobConversion
+  conversion?: GitBlobConversion
 ): Promise<GitBlobReadResult> {
   return readGitBlob(worktreePath, oid, filePath, options, conversion)
 }
@@ -91,7 +92,7 @@ async function readGitBlob(
   oid: string | undefined,
   filePath: string,
   options: GitDiffReadOptions,
-  conversion: BlobConversion | undefined
+  conversion: GitBlobConversion | undefined
 ): Promise<GitBlobReadResult> {
   // Git blob syntax requires forward slashes, including on Windows.
   const gitPath = filePath.replace(/\\/g, '/')
@@ -100,8 +101,7 @@ async function readGitBlob(
     ...gitReadOptionsForWorktree(worktreePath, options),
     maxBuffer: MAX_GIT_SHOW_BYTES
   }
-  const { mode, hasDriver } = conversion ?? blobConversion(worktreePath, filePath, options)
-  const retainUtf8DiskSignature = mode === 'checkout'
+  const selectedConversion = conversion ?? blobConversion(worktreePath, filePath, options)
   let raw: Buffer
   try {
     // The raw read proves a blob is there: `cat-file --textconv` would print a tree listing.
@@ -117,6 +117,11 @@ async function readGitBlob(
       failed: !(await verifyMissingBlobPath(error, worktreePath, gitPath, options, oid))
     }
   }
+  if (selectedConversion.mode === 'raw') {
+    return bufferToBlob(raw, filePath, undefined)
+  }
+  const { mode, hasDriver } = selectedConversion
+  const retainUtf8DiskSignature = mode === 'checkout'
   if (!(await hasDriver)) {
     return bufferToBlob(raw, filePath, options, retainUtf8DiskSignature)
   }
@@ -201,21 +206,24 @@ export async function readWorkingTreeFile(
 async function bufferToBlob(
   buffer: Buffer,
   filePath: string,
-  options: GitDiffEncodingOptions,
+  options: GitDiffEncodingOptions | undefined,
   retainUtf8DiskSignature = false
 ): Promise<GitBlobReadResult> {
-  const inspectEncoding =
-    options.guessFileEncoding !== false || (options.fileEncoding && options.fileEncoding !== 'utf8')
   const isBinary = isBinaryBuffer(buffer)
   // Encode previewable binaries for the renderer.
   const isPreviewableBinary = isImageOrPdfPreviewPath(filePath)
-  const decoded =
-    (await decodeGitDiffUtf16Text(
-      buffer,
-      options.fileEncoding,
-      isBinary && !isPreviewableBinary
-    )) ??
-    (!isBinary && inspectEncoding ? await decodeLegacyGitDiffText(buffer, options) : undefined)
+  const inspectLegacy =
+    options &&
+    (options.guessFileEncoding !== false ||
+      (options.fileEncoding && options.fileEncoding !== 'utf8'))
+  const decoded = options
+    ? ((await decodeGitDiffUtf16Text(
+        buffer,
+        options.fileEncoding,
+        isBinary && !isPreviewableBinary
+      )) ??
+      (!isBinary && inspectLegacy ? await decodeLegacyGitDiffText(buffer, options) : undefined))
+    : undefined
   if (decoded !== undefined) {
     return {
       content: decoded,

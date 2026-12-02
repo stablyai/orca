@@ -7,6 +7,7 @@ import { removeTree } from '../../../../shared/file-write/windows-transient-lock
 import { installRealWorkerThreadChildProcesses } from '../../../worker-thread-child-process/worker-thread-child-process-real.test-fixtures'
 import { checkLocalDiskWritePrecondition } from '../../../filesystem/local-file-io/local-disk-write-precondition'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
+import { getBlame } from '../blame/git-blame-read'
 import { getDiff } from './file-diff'
 
 installRealWorkerThreadChildProcesses()
@@ -20,7 +21,7 @@ const gb18030 = Buffer.from(
   'hex'
 )
 const utf8Text = '// UTF-8 中文 \uFFFD\n'
-const utf16Text = '// É test\n'
+const utf16Text = '// É Ċ test\n'
 const utf16WithoutBom = Buffer.from(utf16Text, 'utf16le')
 const shiftJisText =
   '// 日本語の文字コードを判定します。これは変更内容を確認するためのテストです。\n'
@@ -68,6 +69,7 @@ it('honors a UTF-16 BOM and protects the explicit BOM-less decoding from unconfi
     originalContent: utf16Text,
     originalIsBinary: false
   })
+  expect(await getBlame(repo, 'utf16.c')).toEqual({ kind: 'unavailable' })
   const selected = await getDiff(repo, 'utf16.c', false, false, { fileEncoding: 'utf16le' })
   expect(selected).toMatchObject({
     kind: 'text',
