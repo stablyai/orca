@@ -28,6 +28,7 @@ describe('cloud-bots wire import boundary', () => {
         'cloud-bots-slack-wire.ts',
         'cloud-bots-conversation-wire.ts',
         'cloud-bots-run-wire.ts',
+        'cloud-bots-wait-reason-wire.ts',
         'cloud-bots-schedule-wire.ts',
         'cloud-bots-errors.ts',
         'bot-delegation-wire.ts',

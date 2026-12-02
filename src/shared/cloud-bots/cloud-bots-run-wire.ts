@@ -23,6 +23,7 @@ import {
 } from './cloud-bots-wire-primitives'
 import { RunArtifactView, WorkspaceLastStart } from './cloud-bots-artifact-wire'
 import { MergeIntentView } from './cloud-bots-merge-wire'
+import { WaitReason } from './cloud-bots-wait-reason-wire'
 
 export const RUN_PHASES = [
   'queued',
@@ -43,16 +44,8 @@ export const RUN_PHASES = [
 ] as const
 export const TERMINAL_RUN_PHASES = ['finished', 'failed', 'stopped', 'delivery_failed'] as const
 
-/**
- * `capacity | budget | question | review | no_reviewer | blocker | task:<key> | host`
- * (DESIGN 3.1), plus `agent_login_needed` (6.5.1) and `checks` (7.6).
- */
-export const WaitReason = z
-  .string()
-  .regex(
-    /^(capacity|budget|question|review|no_reviewer|blocker|host|agent_login_needed|checks|task:[a-z0-9][a-z0-9-]{0,47})$/
-  )
-  .catch('unknown')
+// The wait reasons and their schema live in cloud-bots-wait-reason-wire.ts.
+export { PUBLISH_WAIT_CODES, WAIT_REASONS, WaitReason } from './cloud-bots-wait-reason-wire'
 
 export const TASK_STATES = [
   'planned',
