@@ -9,6 +9,7 @@ import {
   type GitAdminReadOptions
 } from '../metadata/git-common-directory'
 import { resolveGitMetadataPath, resolveWorktreeHostPath } from '../metadata/git-metadata-path'
+import { parseGitdirMarkerPayload } from '../metadata/gitdir-marker-payload'
 import { mapWithConcurrency } from '../../concurrency/map-with-concurrency'
 import {
   foldWslUncPathCaseInsensitiveParts,
@@ -89,14 +90,15 @@ async function readWorktreeAdminDirectories(
 export async function doesLinkedWorktreeAdminMatchPath(
   adminDir: string,
   worktreePath: string,
-  options: GitAdminReadOptions = {}
+  options: GitAdminReadOptions = {},
+  backlinkBase = adminDir
 ): Promise<boolean> {
   const hostPath = resolveWorktreeHostPath(worktreePath, options)
   if (!hostPath) {
     return false
   }
   const gitdir = await readGitAdminFile(path.join(adminDir, 'gitdir'), options.signal)
-  const target = gitdir && resolveGitMetadataPath(adminDir, gitdir, options)
+  const target = gitdir && resolveGitMetadataPath(backlinkBase, gitdir, options)
   const pathLib = hostPathLib(options.platform)
   return (
     !!target &&
@@ -104,6 +106,43 @@ export async function doesLinkedWorktreeAdminMatchPath(
     hostPathKey(pathLib.dirname(target), options.platform) ===
       hostPathKey(hostPath, options.platform)
   )
+}
+
+/** Use the checkout's own Git pointer when available, so unrelated admin entries need no scan. */
+export async function findCheckoutWorktreeGitDirectory(
+  repoPath: string,
+  worktreePath: string,
+  options: GitAdminReadOptions
+): Promise<string | null> {
+  const marker = await readGitAdminFile(path.join(worktreePath, '.git'), options.signal)
+  if (marker === null) {
+    return findLinkedWorktreeGitDirectory(repoPath, worktreePath, options)
+  }
+  const gitdir = parseGitdirMarkerPayload(marker)
+  const adminDir = gitdir && resolveGitMetadataPath(worktreePath, gitdir, options)
+  const commonDir = await resolveGitCommonDirectory(repoPath, options)
+  if (!adminDir || !commonDir) {
+    throw new Error('Cannot verify linked worktree administration.')
+  }
+  const adminEntry = await waitForPromiseWithSignal(lstat(adminDir), options.signal).catch(
+    (error: unknown) => {
+      if (isMissingGitAdminEntry(error)) {
+        return null
+      }
+      throw error
+    }
+  )
+  if (adminEntry === null) {
+    return findLinkedWorktreeGitDirectory(repoPath, worktreePath, options)
+  }
+  if (!adminEntry.isDirectory()) {
+    throw new Error('Cannot verify linked worktree administration.')
+  }
+  const canonicalAdminDir = await assertDirectLinkedWorktreeAdmin(commonDir, adminDir, options)
+  if (!(await doesLinkedWorktreeAdminMatchPath(canonicalAdminDir, worktreePath, options))) {
+    throw new Error('Cannot verify linked worktree administration.')
+  }
+  return canonicalAdminDir
 }
 
 /** A missing checkout still has a backlink in its owning repository's administration. */
@@ -133,17 +172,26 @@ export async function findLinkedWorktreeGitDirectory(
   ) {
     throw new Error('Cannot verify linked worktree administration.')
   }
+  await assertDirectLinkedWorktreeAdmin(directories[0].gitDir, entry.gitDir, options)
+  return entry.gitDir
+}
+
+async function assertDirectLinkedWorktreeAdmin(
+  commonGitDir: string,
+  adminDir: string,
+  options: GitAdminReadOptions
+): Promise<string> {
   const [commonDir, gitDir, backlink] = await Promise.all([
-    waitForPromiseWithSignal(realpath(directories[0].gitDir), options.signal),
-    waitForPromiseWithSignal(realpath(entry.gitDir), options.signal),
-    waitForPromiseWithSignal(lstat(path.join(entry.gitDir, 'gitdir')), options.signal)
+    waitForPromiseWithSignal(realpath(commonGitDir), options.signal),
+    waitForPromiseWithSignal(realpath(adminDir), options.signal),
+    waitForPromiseWithSignal(lstat(path.join(adminDir, 'gitdir')), options.signal)
   ])
   const relative = path.relative(commonDir, gitDir).split(path.sep)
   if (relative.length !== 2 || relative[0] !== 'worktrees' || !relative[1] || !backlink.isFile()) {
     throw new Error('Cannot verify linked worktree administration.')
   }
   options.signal?.throwIfAborted()
-  return entry.gitDir
+  return gitDir
 }
 
 /** Older porcelain omits locks; the marker remains the authoritative ownership proof. */

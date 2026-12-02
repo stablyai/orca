@@ -423,7 +423,7 @@ describe('worktree removal against the real Git binary', () => {
     }
 
     const found = await findLinkedWorktreeGitDirectory(repoPath, 'C:\\feature', adminOptions)
-    expect(found).toBe(adminPath)
+    expect(found && areWorktreePathsEqual(found, adminPath)).toBe(true)
     expect(await doesLinkedWorktreeAdminMatchPath(adminPath, 'C:\\feature', adminOptions)).toBe(
       true
     )

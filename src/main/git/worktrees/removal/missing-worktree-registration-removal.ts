@@ -8,12 +8,17 @@ import {
 } from '../../../../shared/git/metadata/git-common-directory'
 import {
   doesLinkedWorktreeAdminMatchPath,
+  findCheckoutWorktreeGitDirectory,
   findLinkedWorktreeGitDirectory
 } from '../../../../shared/git/worktrees/git-worktree-admin'
-import { removeHostTree } from '../../../filesystem/host-tree-removal'
 import { parseWslPath } from '../../../wsl/filesystem/unc-path-access'
 import { getLocalWorktreePathAccess } from '../../../workspaces/removal/local-worktree-filesystem'
 import { isWorktreePathMissing } from '../../../workspaces/removal/worktree-removal-safety'
+import { readRealDirectoryIdentity } from '../../../workspaces/removal/worktree-trash-directory-chain'
+import {
+  removeWorktreeTrashPath,
+  renameDirectoryToWorktreeTrash
+} from '../../../workspaces/removal/worktree-trash-rename'
 import { translateWslOutputPath } from '../../command-runner/host-routing/wsl-path-translation'
 import { listWorktreesStrict } from '../catalog/worktree-listing'
 import { areWorktreePathsEqual } from '../catalog/worktree-path-comparison'
@@ -66,7 +71,10 @@ export async function removeWorktreeRegistration(
         }
       : {})
   }
-  let adminDir = await findLinkedWorktreeGitDirectory(repoPath, worktreePath, adminOptions)
+  const findRegistration = removeCheckout
+    ? findCheckoutWorktreeGitDirectory
+    : findLinkedWorktreeGitDirectory
+  let adminDir = await findRegistration(repoPath, worktreePath, adminOptions)
   // A direct cold-start call on a Windows-drive WSL repo may run before the distro's automount root is settled;
   // listing settles it via Git routing without importing a blocking helper here.
   if (!adminDir && !wslRepo && options.wslDistro && process.platform === 'win32') {
@@ -78,10 +86,10 @@ export async function removeWorktreeRegistration(
   }
   // Pin the admin directory before removal because Git can reuse its name.
   const originalAdmin =
-    removeCheckout && adminDir ? await lstat(adminDir, { bigint: true }) : undefined
+    removeCheckout && adminDir ? await readRealDirectoryIdentity(adminDir) : undefined
   const registrationChanged = () =>
     new Error(`Worktree registration changed during deletion: ${worktreePath}. Retry deletion.`)
-  if (originalAdmin && !originalAdmin.isDirectory()) {
+  if (removeCheckout && adminDir && !originalAdmin) {
     throw registrationChanged()
   }
   await removeCheckout?.()
@@ -94,35 +102,34 @@ export async function removeWorktreeRegistration(
   }
   if (adminDir) {
     const registration = adminDir
-    const verifyRegistration = async () => {
-      await assertWorktreeAdminUnlocked(registration, options.signal)
+    const verifyRegistration = async (directory: string) => {
+      await assertWorktreeAdminUnlocked(directory, options.signal)
       await assertCheckoutMissing()
       // Keep a registration changed by concurrent `worktree repair` or `lock`.
-      if (!(await doesLinkedWorktreeAdminMatchPath(registration, worktreePath, adminOptions))) {
+      if (
+        !(await doesLinkedWorktreeAdminMatchPath(
+          directory,
+          worktreePath,
+          adminOptions,
+          registration
+        ))
+      ) {
         throw registrationChanged()
       }
-      await assertWorktreeAdminUnlocked(registration, options.signal)
+      await assertWorktreeAdminUnlocked(directory, options.signal)
     }
+    await verifyRegistration(registration)
     if (originalAdmin) {
-      await removeHostTree(registration, {
-        signal: options.signal,
-        beforeAttempt: async () => {
-          await verifyRegistration()
-          const current = await lstat(registration, { bigint: true })
-          if (
-            !current.isDirectory() ||
-            current.dev !== originalAdmin.dev ||
-            current.ino !== originalAdmin.ino ||
-            current.birthtimeNs !== originalAdmin.birthtimeNs
-          ) {
-            throw registrationChanged()
-          }
-          await assertCheckoutMissing()
-          return true
-        }
+      // Git can reuse the old name as soon as the admin directory is moved.
+      const trashPath = await renameDirectoryToWorktreeTrash(registration, {
+        expectedRoot: originalAdmin,
+        trashParent: dirname(dirname(registration)),
+        verifyMoved: verifyRegistration
       })
+      if (trashPath) {
+        await removeWorktreeTrashPath(trashPath, options.signal)
+      }
     } else {
-      await verifyRegistration()
       await removeTree(registration, { signal: options.signal })
     }
     await rmdir(dirname(registration)).catch(() => {})
