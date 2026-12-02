@@ -44,6 +44,8 @@ import type {
   AgentPaneActivityChange
 } from '../../../../shared/agent-status/presentation/agent-list-status'
 
+import type { ChatDraftVerdict } from '../../../../shared/agent-conversations/agent-chat-draft-probe'
+
 export type RuntimeNotifier = {
   automationsChanged?(payload: {
     selector?: { kind: 'self' } | { kind: 'ssh'; targetId: string } | { kind: 'orphan' }
@@ -193,6 +195,8 @@ export type RuntimeNotifier = {
   ): void | Promise<boolean>
   /** The window applies a client's Agents-list change with its own actions and answers with the verdicts it leaves. */
   applyAgentPaneActivity?(change: AgentPaneActivityChange): Promise<AgentListPublication>
+  /** The window owns composer drafts; it says whether a chat tab holds unsent input. */
+  probeChatDraft?(sessionId: string, tabIds: readonly string[]): Promise<ChatDraftVerdict>
   terminalFitOverrideChanged(
     ptyId: string,
     mode: 'mobile-fit' | 'remote-desktop-fit' | 'desktop-fit',

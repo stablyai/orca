@@ -53,4 +53,17 @@ describe('closed chat tabs across clients', () => {
 
     expect(host.shown('phone')).toEqual([CHAT_ID])
   })
+
+  it('moves its revision on every selection write, including one that leaves the selection unchanged', () => {
+    const host = hostWithSelections()
+    host.publishChat()
+    const seen = [host.selections.revision()]
+    host.selections.activate(host.frame(), 'phone', CHAT_ID)
+    seen.push(host.selections.revision())
+    host.selections.activate(host.frame(), 'phone', CHAT_ID)
+    seen.push(host.selections.revision())
+    host.selections.reopen(host.frame(), 'phone', CHAT_ID)
+    seen.push(host.selections.revision())
+    expect(new Set(seen).size).toBe(4)
+  })
 })

@@ -210,7 +210,7 @@ export async function retireCapturedStructuredSessionSurface(
   guard?: Required<Pick<AgentSessionTabVisibilityOptions, 'expected'>> & {
     admit: () => boolean
     /** A selection can land while the journal write is pending; it then wins and the tab returns. */
-    reprotect: () => boolean
+    reprotect: () => boolean | Promise<boolean>
   }
 ): Promise<{ committed: boolean; error?: unknown }> {
   const current = (hidden = false) =>
@@ -233,7 +233,7 @@ export async function retireCapturedStructuredSessionSurface(
       }
     })
     committed = true
-    if (guard?.reprotect()) {
+    if (await guard?.reprotect()) {
       await host.setSessionTabVisibility(sessionId, true)
       return { committed: false }
     }

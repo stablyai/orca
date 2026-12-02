@@ -4,6 +4,7 @@ export type ChatCloseSkipReason =
   | 'caller'
   | 'changed'
   | 'close_failed'
+  | 'draft'
   | 'foreign_bot'
   | 'focused'
   | 'home'

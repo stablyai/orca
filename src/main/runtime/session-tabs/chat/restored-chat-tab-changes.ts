@@ -136,6 +136,19 @@ export abstract class OrcaRuntimeWithStructuredSessionTabProjection extends Orca
     return null
   }
 
+  /**
+   * Moves whenever something that protects a chat changes after a look, even if it changes back:
+   * any client selection, a recorded focus, or a pin. A close commits only against the value it looked at.
+   */
+  readChatCloseRevision(sessionId: string, worktreeId: string): string {
+    const saved =
+      this.getWorkspaceSessionForWorktree(worktreeId)?.unifiedTabs?.[worktreeId]?.filter(
+        (tab) => savedSessionId(tab) === sessionId
+      ) ?? []
+    const focusedAt = Math.max(0, ...saved.map((tab) => tab.lastFocusedAt ?? 0))
+    return `${this.clientSessionTabSelections.revision()}:${focusedAt}:${saved.some((tab) => tab.isPinned)}`
+  }
+
   private readonly localStructuredTabs = new WeakMap<
     RuntimeMobileSessionTabsSnapshot,
     ReadonlyMap<string, string>

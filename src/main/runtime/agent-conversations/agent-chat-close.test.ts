@@ -51,6 +51,8 @@ async function withSettledBotChat(
     })
     vi.spyOn(runtime, 'currentLocalStructuredSessionPresentation').mockReturnValue(null)
     vi.spyOn(runtime, 'readChatCloseProtection').mockReturnValue(null)
+    vi.spyOn(runtime, 'readChatCloseRevision').mockReturnValue('0:0:false')
+    vi.spyOn(runtime, 'probeChatCloseDraft').mockResolvedValue('clean')
     await rig.host.close(sessionId, 'evict')
     await rig.host.setSessionTabVisibility(sessionId, true)
     await rig.store.updateRecord(sessionId, {
@@ -97,6 +99,49 @@ it('keeps the tab when a selection lands while the journal write is pending', ()
       ++reads >= 3 ? 'focused' : null
     )
     expect(await closeFinishedAgentChats(ctx, options)).toMatchObject({ candidates: 1, closed: 0 })
+    expect(rig.host.isSessionTabVisible(sessionId)).toBe(true)
+  }))
+
+it('keeps a chat whose window reports an unsent draft, or cannot say, however long it has rested', () =>
+  withSettledBotChat(async ({ rig, ctx, runtime, sessionId }) => {
+    const probe = vi.spyOn(runtime, 'probeChatCloseDraft')
+    probe.mockResolvedValue('draft')
+    expect(await closeFinishedAgentChats(ctx, { ...options, probe: true })).toEqual({
+      candidates: 0,
+      closed: 0,
+      skipped: 1,
+      skippedByReason: { draft: 1 }
+    })
+    expect(await closeFinishedAgentChats(ctx, options)).toMatchObject({ closed: 0, skipped: 1 })
+    expect(rig.host.isSessionTabVisible(sessionId)).toBe(true)
+    expect(probe).toHaveBeenCalledWith(sessionId, expect.any(Array))
+    probe.mockResolvedValue('unavailable')
+    expect(await closeFinishedAgentChats(ctx, options)).toMatchObject({
+      closed: 0,
+      skippedByReason: { unverified: 1 }
+    })
+    expect(rig.host.isSessionTabVisible(sessionId)).toBe(true)
+  }))
+
+it('keeps the tab when a draft appears while the journal write is pending', () =>
+  withSettledBotChat(async ({ rig, ctx, runtime, sessionId }) => {
+    let probes = 0
+    // The first look is the one before the write; the second follows it.
+    vi.spyOn(runtime, 'probeChatCloseDraft').mockImplementation(async () =>
+      ++probes >= 2 ? 'draft' : 'clean'
+    )
+    expect(await closeFinishedAgentChats(ctx, options)).toMatchObject({ candidates: 1, closed: 0 })
+    expect(probes).toBe(2)
+    expect(rig.host.isSessionTabVisible(sessionId)).toBe(true)
+  }))
+
+it('keeps the tab when anything that guards it was written during the close, even if it reads clean again', () =>
+  withSettledBotChat(async ({ rig, ctx, runtime, sessionId }) => {
+    let reads = 0
+    // A selection and its undoing leave the protection null at every read; only the revision shows it.
+    vi.spyOn(runtime, 'readChatCloseRevision').mockImplementation(() => `${reads++ >= 2 ? 1 : 0}`)
+    expect(await closeFinishedAgentChats(ctx, options)).toMatchObject({ candidates: 1, closed: 0 })
+    expect(runtime.readChatCloseProtection).toHaveBeenCalled()
     expect(rig.host.isSessionTabVisible(sessionId)).toBe(true)
   }))
 
@@ -182,4 +227,36 @@ it('protects a chat the user once focused, since its composer draft leaves no ot
     }
     expect(protection(1_700_000_000_000)).toBe('focused')
     expect(protection(undefined)).toBeNull()
+  }))
+
+it('moves the revision when the chat is focused or pinned', () =>
+  withSettledBotChat(async ({ runtime, sessionId }) => {
+    vi.mocked(runtime.readChatCloseRevision).mockRestore()
+    const workspaceId = folderWorkspaceKey('w1')
+    const saved = (extra: object = {}) => ({
+      unifiedTabs: {
+        [workspaceId]: [
+          {
+            id: 'tab-1',
+            entityId: sessionId,
+            contentType: 'agent-session',
+            worktreeId: workspaceId,
+            ...extra
+          }
+        ]
+      }
+    })
+    const stub = vi.spyOn(
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the saved-session read is protected and only this test stubs it; the stub keeps the method name and returns the same session shape.
+      runtime as unknown as { getWorkspaceSessionForWorktree: () => unknown },
+      'getWorkspaceSessionForWorktree'
+    )
+    const revision = (extra?: object) => {
+      stub.mockReturnValue(saved(extra))
+      return runtime.readChatCloseRevision(sessionId, workspaceId)
+    }
+    const rested = revision()
+    expect(revision()).toBe(rested)
+    expect(revision({ lastFocusedAt: 1_700_000_000_000 })).not.toBe(rested)
+    expect(revision({ isPinned: true })).not.toBe(rested)
   }))

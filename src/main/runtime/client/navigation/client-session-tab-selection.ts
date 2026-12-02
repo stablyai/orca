@@ -59,6 +59,8 @@ export class ClientSessionTabSelectionStore {
     return persisted
   }
 
+  private writes = 0
+
   private persistNow(): void {
     this.persistListener?.(this.serialize())
   }
@@ -145,6 +147,11 @@ export class ClientSessionTabSelectionStore {
     return tab ? topLevelTabId(tab) : null
   }
 
+  /** Moves on every selection write, so a select-then-deselect during a pending close is still seen. */
+  revision(): number {
+    return this.writes
+  }
+
   hasSelectedTab(worktreeId: string, ids: ReadonlySet<string>): boolean {
     for (const worktrees of this.statesByClient.values()) {
       const state = worktrees.get(worktreeId)
@@ -174,6 +181,7 @@ export class ClientSessionTabSelectionStore {
       closedTabIds: new Set<string>()
     }
     const nextSelection = activateClientSessionTabSelection(snapshot, state.selection, activeTabId)
+    this.writes++
     statesByWorktree.set(snapshot.worktree, {
       ...state,
       selection: nextSelection,
@@ -209,6 +217,7 @@ export class ClientSessionTabSelectionStore {
     const states = this.getStatesByWorktree(clientNavigationId)
     const state = states.get(snapshot.worktree)
     if (state) {
+      this.writes++
       states.set(snapshot.worktree, {
         ...state,
         revision: state.revision + 1,
@@ -227,6 +236,7 @@ export class ClientSessionTabSelectionStore {
       }
       const closedTabIds = new Set(state.closedTabIds)
       closedTabIds.delete(tabId)
+      this.writes++
       statesByWorktree.set(worktreeId, { ...state, revision: state.revision + 1, closedTabIds })
     }
   }
