@@ -778,7 +778,13 @@
       "inlineBlameKeywordBlame": "blame",
       "inlineBlameKeywordGit": "git",
       "inlineBlameKeywordAuthor": "作成者",
-      "inlineBlameKeywordAnnotation": "注釈"
+      "inlineBlameKeywordAnnotation": "注釈",
+      "ambiguousCharactersTitle": "紛らわしい文字を強調表示",
+      "ambiguousCharactersDescription": "トルコ語の点のない ı など、一般的な ASCII 文字に似た文字を枠で囲みます。Markdown では囲みません。",
+      "ambiguousCharactersKeywordUnicode": "unicode",
+      "ambiguousCharactersKeywordAmbiguous": "紛らわしい",
+      "ambiguousCharactersKeywordConfusable": "混同",
+      "ambiguousCharactersKeywordHighlight": "強調表示"
     },
     "openInApp": {
       "preset": {

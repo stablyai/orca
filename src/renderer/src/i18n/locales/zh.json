@@ -1004,7 +1004,13 @@
       "inlineBlameKeywordBlame": "追溯",
       "inlineBlameKeywordGit": "git",
       "inlineBlameKeywordAuthor": "作者",
-      "inlineBlameKeywordAnnotation": "批注"
+      "inlineBlameKeywordAnnotation": "批注",
+      "ambiguousCharactersTitle": "高亮易混淆字符",
+      "ambiguousCharactersDescription": "为与常见 ASCII 字符相似的字母加框，例如土耳其语无点 ı。Markdown 文件不加框。",
+      "ambiguousCharactersKeywordUnicode": "unicode",
+      "ambiguousCharactersKeywordAmbiguous": "易混淆",
+      "ambiguousCharactersKeywordConfusable": "相似",
+      "ambiguousCharactersKeywordHighlight": "高亮"
     },
     "openInApp": {
       "preset": {

@@ -5,6 +5,7 @@ import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import { AlertCircle, RefreshCw } from 'lucide-react'
 import { DiffEditor, type DiffOnMount } from '@monaco-editor/react'
 import { cn } from '@/lib/class-names'
+import { useAppStore } from '@/store/index'
 import { Button } from '@/components/ui/button'
 import { combinedDiffSectionScrollbarOptions } from '../monaco-view/diff-editor-scrollbar-options'
 import { isCombinedDiffSizeUnknown } from '../../combined-diff/load-sections/combined-diff-on-demand-load'
@@ -75,6 +76,7 @@ export function DiffSectionBody({
   const t = useTranslate()
   const language = usePluginSyntaxLanguage(section.path, coreLanguage)
   const monacoTheme = useMonacoTheme(isDark)
+  const highlightAmbiguous = useAppStore((s) => s.settings?.editorHighlightAmbiguousCharacters)
   const renderLimit = section.largeDiffRenderLimit?.limited ? section.largeDiffRenderLimit : null
   const diffEditorRef = useRef<editor.IStandaloneDiffEditor | null>(null)
   const wordWrapOptionsSubRef = useRef<{ dispose: () => void } | null>(null)
@@ -101,9 +103,17 @@ export function DiffSectionBody({
       scrollbar: combinedDiffSectionScrollbarOptions,
       hideUnchangedRegions: { enabled: true },
       find: monacoFindOptions,
-      unicodeHighlight: buildEditorUnicodeHighlightOptions(language)
+      unicodeHighlight: buildEditorUnicodeHighlightOptions(language, highlightAmbiguous)
     }),
-    [isEditable, sideBySide, typography, diffWordWrap, diffShowWhitespace, language]
+    [
+      isEditable,
+      sideBySide,
+      typography,
+      diffWordWrap,
+      diffShowWhitespace,
+      language,
+      highlightAmbiguous
+    ]
   )
   useLayoutEffect(() => {
     diffWordWrapRef.current = diffWordWrap
