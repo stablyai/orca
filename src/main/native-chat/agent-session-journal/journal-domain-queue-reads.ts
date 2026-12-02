@@ -15,12 +15,12 @@ import { readJournalDomainQueuePauseContext } from './journal-domain-queue-pause
 
 type Target = { sessionId: string; epoch: string }
 
-function liveCards(db: Database.Database, target: Target): QueuedMessageRow[] {
+export function readJournalDomainLiveQueueRows(db: Database.Database, target: Target) {
   return db
     .prepare(`${SELECT_JOURNAL_DOMAIN_QUEUE_ROW} WHERE session_id=? AND epoch=?
       AND state IN ('waiting','returned') ORDER BY position, message_id`)
     .all(target.sessionId, target.epoch)
-    .map((row) => readJournalDomainQueueRow(target.sessionId, row).card)
+    .map((row) => readJournalDomainQueueRow(target.sessionId, row))
 }
 
 /** A card a failed send returned, with whether an editor holds it and when its send was taken. */
@@ -87,7 +87,7 @@ export function readJournalDomainQueueList(
   target: Target
 ): QueuedMessageRow[] {
   return [
-    ...liveCards(db, target),
+    ...readJournalDomainLiveQueueRows(db, target).map(({ card }) => card),
     ...owedDispatchedCards(db, target, isQueuedAgentJournalSubmission)
   ].sort(compareQueuedRows)
 }
@@ -124,11 +124,12 @@ export function journalDomainQueueAwaitsReopen(db: Database.Database, target: Ta
 export function readJournalDomainQueuePauses(
   db: Database.Database,
   target: Target,
-  reopenFloor: AgentJournalCursor | null
+  reopenFloor: AgentJournalCursor | null,
+  rows = readJournalDomainLiveQueueRows(db, target)
 ): DerivedQueuePause[] {
-  const cards = liveCards(db, target).filter(
-    (card) => card.state === 'waiting' && card.holdReason === null
-  )
+  const cards = rows
+    .map(({ card }) => card)
+    .filter((card) => card.state === 'waiting' && card.holdReason === null)
   const context = readJournalDomainQueuePauseContext(
     db,
     target,

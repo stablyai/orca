@@ -254,6 +254,25 @@ export function resumableQueuePause(
   return null
 }
 
+/** A newer reopen or a clear hides the queue-wide pause banner. */
+export function visibleResumableQueuePause(
+  pauses: readonly DerivedQueuePause[],
+  cards: readonly QueueCard[]
+): DerivedQueuePause | null {
+  const visible = Math.max(
+    0,
+    ...pauses
+      .filter((pause) => pause.reason === 'stopped' || pause.reason === 'failed')
+      .map((pause) => pause.since?.sequence ?? 0)
+  )
+  const silent = pauses.some(
+    (pause) =>
+      pause.reason === 'cleared' ||
+      (pause.reason === 'restarted' && (!visible || !pause.since || visible < pause.since.sequence))
+  )
+  return silent ? null : resumableQueuePause(pauses, cards)
+}
+
 /** A turn sent after `pause` began that the agent has not answered yet: its acceptance lifts the
  *  pause, whoever sent it, so the pause is not shown meanwhile; a refusal shows it again. A send
  *  made before a Stop lifts nothing, so it never counts. */

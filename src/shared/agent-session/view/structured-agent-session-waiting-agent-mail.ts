@@ -9,7 +9,9 @@ import { handedOffQueuedMessageIds } from './structured-agent-session-draft-hand
 
 /** Another agent's message waiting its turn: drawn after the chat's live activity in its delivered
  *  shape. One that failed to send or came back stays a card, where its caption says why. */
-export function queuedMessageIsWaitingAgentMail(message: AgentSessionQueuedMessage): boolean {
+export function queuedMessageIsWaitingAgentMail(
+  message: Pick<AgentSessionQueuedMessage, 'state' | 'paused' | 'body'>
+): boolean {
   return (
     message.state === 'waiting' &&
     !message.paused &&

@@ -10,7 +10,7 @@ import type { SqlAgentSessionJournal as AgentSessionJournal } from '../../agent-
 import type { QueuedMessageRow } from '../../agent-session-journal/queued-messages/queued-message-table'
 import {
   queuePauseLiftOnItsWay,
-  resumableQueuePause,
+  visibleResumableQueuePause,
   type DerivedQueuePause
 } from '../../agent-session-journal/queued-messages/queued-message-pause'
 import { structuredQueuePauses } from './structured-agent-session-queued-pause'
@@ -82,7 +82,8 @@ export function structuredQueueSendGate(
 /** Waiting and returned rows only. `paused` is a per-card hold (a failed conversion); a person's
  *  Stop pauses the queue, published once beside it. */
 function computePublishedQueuedMessages(
-  rows: readonly QueuedMessageRow[]
+  rows: readonly QueuedMessageRow[],
+  batchRevision: string
 ): AgentSessionQueuedMessage[] {
   const published: AgentSessionQueuedMessage[] = []
   for (const row of rows) {
@@ -119,6 +120,9 @@ function computePublishedQueuedMessages(
       ...(steers ? { steers: true as const } : {})
     })
   }
+  if (published.length >= 2) {
+    published[0]!.batchRevision = batchRevision
+  }
   return published
 }
 
@@ -149,7 +153,7 @@ async function publishedQueueRows(journal: AgentSessionJournal): Promise<ListMem
   }
   const rows = await journal.queuedMessages.list()
   const pauses = await structuredQueuePauses(journal)
-  const list = computePublishedQueuedMessages(rows)
+  const list = computePublishedQueuedMessages(rows, key)
   const serialized = JSON.stringify(list)
   const next = {
     key,
@@ -180,21 +184,8 @@ export async function readQueuePublication(
 ): Promise<QueuePublication | null> {
   const read = async () => {
     const { rows: cardRows, list: queuedMessages, pauses } = await publishedQueueRows(journal)
-    // Show pauses only when Resume can send a card; hide old pauses after clear/reopen.
-    const visible = Math.max(
-      0,
-      ...pauses
-        .filter((pause) => pause.reason === 'stopped' || pause.reason === 'failed')
-        .map((pause) => pause.since?.sequence ?? 0)
-    )
-    const silent = pauses.some(
-      (pause) =>
-        pause.reason === 'cleared' ||
-        (pause.reason === 'restarted' &&
-          (!visible || !pause.since || visible < pause.since.sequence))
-    )
     const personal = { queue: { cards: new Map(cardRows.map((row) => [row.messageId, row])) } }
-    const resumable = silent ? null : resumableQueuePause(pauses, cardRows)
+    const resumable = visibleResumableQueuePause(pauses, cardRows)
     // The input order indexes pending sends, so a held queue never rescans history.
     const input = await gate(journal, cardRows)
     if (!input) {

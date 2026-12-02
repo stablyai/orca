@@ -13,6 +13,7 @@ import type { JournalReplacementItem } from './context-epochs/journal-epoch-repl
 import type { QueuedMessageHoldReason } from './queued-messages/queued-message-table'
 import type { AgentJournalDispatchRejection } from '../../../shared/agent-session/failures/agent-session-failure-words'
 import type { JournalSubmissionSelector } from './journal-submission-selector'
+import type { AgentSessionQueueBatch } from '../../../shared/agent-session/requests/agent-session-queued-message-wire'
 import type { QueuedMessageUpdate } from './queued-messages/queued-message-update'
 import type {
   JournalItemAppendOptions,
@@ -88,6 +89,7 @@ export type JournalWriterCommand = {
 export type JournalWriterInputOperation =
   | ({ kind: 'send-admission' } & JournalSendAdmission)
   | { kind: 'automatic-submission'; clientMessageId: string; fence: number }
+  | { kind: 'queue-batch'; batch: AgentSessionQueueBatch; clientMessageId: string; fence: number }
   | { kind: 'edit-lease'; operation: JournalDomainEditLeaseOperation }
   | {
       kind: 'submission'
