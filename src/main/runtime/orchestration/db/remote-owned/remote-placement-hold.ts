@@ -1,3 +1,4 @@
+import { CLEAR_PARENT_WORKER_RESERVATION_SQL } from './parent-worker-reservation-store'
 import { OrchestrationError } from '../../orchestration-error'
 import type { TaskStatus } from '../orchestration-records'
 import type { OrchestrationDb } from '../orchestration-db'
@@ -165,14 +166,21 @@ export function markRemotePlacementNeverSent(
   db: OrchestrationDb,
   taskId: string,
   requestKey: string,
-  sendAttempt: number
+  sendAttempt: number,
+  parentStart?: { conversationId: string; attemptId: string }
 ): void {
-  db.db
+  const marked = db.db
     .prepare(
       `UPDATE remote_placements SET never_sent_at = datetime('now')
-       WHERE task_id = ? AND request_key = ? AND state = 'reserved' AND send_attempt = ?`
+       WHERE task_id = ? AND request_key = ? AND state = 'reserved' AND send_attempt = ?
+         AND (?4 IS NULL OR conversation_id = ?4)`
     )
-    .run(taskId, requestKey, sendAttempt)
+    .run(taskId, requestKey, sendAttempt, parentStart?.conversationId ?? null)
+  if (marked.changes && parentStart) {
+    db.db
+      .prepare(CLEAR_PARENT_WORKER_RESERVATION_SQL)
+      .run(taskId, parentStart.conversationId, requestKey, parentStart.attemptId)
+  }
 }
 
 /**

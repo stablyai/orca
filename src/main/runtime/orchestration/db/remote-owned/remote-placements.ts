@@ -30,9 +30,11 @@ import { writtenRow } from './written-row'
 import { ensureRemoteDispatchRecord, type RemoteDispatchIdentity } from './remote-dispatch-identity'
 import type { DispatchCreator } from '../dispatch-depth'
 import {
-  bindParentWorkerReservation,
-  settleParentWorkerReservation
+  BIND_PARENT_WORKER_RESERVATION_SQL,
+  CLEAR_PARENT_WORKER_RESERVATION_SQL,
+  RECORD_PARENT_WORKER_DISPATCH_SQL
 } from './parent-worker-reservation-store'
+import { PARENT_SETTLED_WORKER_STATES } from './remote-owned-schema-sql'
 
 type TaskCreation = Omit<Parameters<OrchestrationDb['createTask']>[0], 'id' | 'runId'>
 
@@ -52,7 +54,7 @@ export function reserveRemotePlacement(
     create?: TaskCreation
     retryOf?: string
     retriesAttemptHere?: boolean
-    parentInstanceId?: string
+    parentStart?: { instanceId: string; attemptId: string }
     /** Who is starting it, recorded as a local start records its Dispatch's creator. */
     creator: DispatchCreator
   }
@@ -66,6 +68,17 @@ export function reserveRemotePlacement(
         { effectsApplied: false }
       )
     }
+    if (params.parentStart) {
+      db.db
+        .prepare(BIND_PARENT_WORKER_RESERVATION_SQL)
+        .run(
+          params.taskId,
+          link.conversation_id,
+          params.requestKey,
+          params.parentStart.attemptId,
+          params.parentStart.instanceId
+        )
+    }
     const existing = getRemotePlacement(db, params.taskId)
     // Only this link's own reservation answers a retry; one under a link a re-pair closed holds nothing.
     if (
@@ -77,7 +90,6 @@ export function reserveRemotePlacement(
       db.db
         .prepare('UPDATE remote_placements SET send_attempt = ? WHERE task_id = ?')
         .run(sendAttempt, params.taskId)
-      bindParentWorkerReservation(db, params)
       return {
         placement: { ...existing, never_sent_at: null, send_attempt: sendAttempt },
         task: writtenRow(db.getTask(params.taskId), `Task ${params.taskId}`),
@@ -136,7 +148,6 @@ export function reserveRemotePlacement(
       to: 'dispatched',
       projection: { result: null, completed_at: null }
     })
-    bindParentWorkerReservation(db, params)
     return {
       placement: writtenRow(getRemotePlacement(db, task.id), `Placement of ${task.id}`),
       task: writtenRow(db.getTask(task.id), `Task ${task.id}`),
@@ -157,19 +168,20 @@ export function releaseRemotePlacement(
   requestKey: string,
   {
     createdByStart = false,
-    unsentAttempt
-  }: { createdByStart?: boolean; unsentAttempt?: number } = {}
+    unsentParentStart
+  }: {
+    createdByStart?: boolean
+    unsentParentStart?: { conversationId: string; attemptId: string }
+  } = {}
 ): void {
   runLifecycleWriteTransaction(db.db, 'release_remote_placement', () => {
+    if (unsentParentStart) {
+      db.db
+        .prepare(CLEAR_PARENT_WORKER_RESERVATION_SQL)
+        .run(taskId, unsentParentStart.conversationId, requestKey, unsentParentStart.attemptId)
+    }
     const placement = getRemotePlacement(db, taskId)
     if (placement?.state === 'reserved' && placement.request_key === requestKey) {
-      if (placement.send_attempt === unsentAttempt) {
-        settleParentWorkerReservation(
-          db,
-          { taskId, conversationId: placement.conversation_id, requestKey },
-          null
-        )
-      }
       // A refused retry leaves the attempt it retried as the Task's current one.
       if (placement.dispatch_id) {
         db.db
@@ -209,7 +221,7 @@ export function recordRemoteStart(
     agent?: string | null
     /** The workspace the server's answer says the start created. */
     worktreeId?: string | null
-    parentStart?: 'failed-before-placement' | 'dispatched'
+    parentStart?: { attemptId: string; failedBeforePlacement?: boolean }
   }
 ): RemoteDispatchRow | undefined {
   return runLifecycleWriteTransaction(db.db, 'record_remote_start', () => {
@@ -220,11 +232,22 @@ export function recordRemoteStart(
       (placement.request_key === params.requestKey || placement.dispatch_id === params.dispatchId)
     const record = link && ours ? adoptRemoteAttempt(db, link, params) : undefined
     if (params.parentStart) {
-      settleParentWorkerReservation(
-        db,
-        params,
-        params.parentStart === 'failed-before-placement' ? null : params.dispatchId
-      )
+      const key = [
+        params.taskId,
+        params.conversationId,
+        params.requestKey,
+        params.parentStart.attemptId
+      ]
+      const alreadySettled =
+        record?.conversation_id === params.conversationId &&
+        record.task_id === params.taskId &&
+        record.worker_state !== null &&
+        PARENT_SETTLED_WORKER_STATES.includes(record.worker_state)
+      if (alreadySettled || params.parentStart.failedBeforePlacement) {
+        db.db.prepare(CLEAR_PARENT_WORKER_RESERVATION_SQL).run(...key)
+      } else {
+        db.db.prepare(RECORD_PARENT_WORKER_DISPATCH_SQL).run(params.dispatchId, ...key)
+      }
     }
     // This Orca's own receipt of the start it sent: its asker is the attempt's, as a local creator.
     if (record && placement?.request_key === params.requestKey && !placement.asker_unproven) {

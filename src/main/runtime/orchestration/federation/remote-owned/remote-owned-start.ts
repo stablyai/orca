@@ -115,11 +115,14 @@ export async function startRemoteOwnedWorker(
   const link = openRemoteRunLink(db, run.id, server, (handle, type) =>
     runtime.notifyMessageArrived(handle, type)
   )
+  const parentStart = crossStoreParent
+    ? { instanceId: crossStoreParent.instanceId, attemptId: randomUUID() }
+    : undefined
   const { task, nothingSent, sendAttempt } = reserveRemotePlacement(db, {
     link,
     taskId,
     requestKey: forward.key,
-    parentInstanceId: crossStoreParent?.instanceId,
+    parentStart,
     retryOf: params.retryOf,
     retriesAttemptHere: attemptHere !== undefined,
     creator: resolveDispatchCreator(runtime, params.from, ctx.orchestrationCaller),
@@ -215,7 +218,8 @@ export async function startRemoteOwnedWorker(
         error,
         !existingTask,
         nothingSent,
-        sendAttempt
+        sendAttempt,
+        parentStart?.attemptId
       )
       throw refusal
     }
@@ -233,13 +237,13 @@ export async function startRemoteOwnedWorker(
       peerRunId: started.data.run?.id,
       agent,
       worktreeId,
-      parentStart: crossStoreParent
-        ? started.data.state === 'failed' &&
+      parentStart: parentStart && {
+        attemptId: parentStart.attemptId,
+        failedBeforePlacement:
+          started.data.state === 'failed' &&
           started.data.effects?.length === 0 &&
           started.data.residualResources?.length === 0
-          ? 'failed-before-placement'
-          : 'dispatched'
-        : undefined
+      }
     })
     if (missedReply) {
       throw missedReply.error
@@ -290,19 +294,27 @@ function settleUnansweredStart(
   error: unknown,
   createdByStart: boolean,
   nothingSent: boolean,
-  sendAttempt: number
+  sendAttempt: number,
+  parentAttemptId: string | undefined
 ): void {
   const db = runtime.getOrchestrationDb()
   const data = errorData(error)
   const named = typeof data?.dispatchId === 'string' ? data.dispatchId : undefined
+  const parentStart = parentAttemptId ? { conversationId, attemptId: parentAttemptId } : undefined
   if (named) {
-    recordRemoteStart(db, { conversationId, taskId, dispatchId: named, requestKey: key })
+    recordRemoteStart(db, {
+      conversationId,
+      taskId,
+      dispatchId: named,
+      requestKey: key,
+      parentStart
+    })
   } else if (!remoteStartOutcomeUnknown(error)) {
     releaseRemotePlacement(db, taskId, key, {
       createdByStart,
-      unsentAttempt: nothingSent && data?.effectsApplied === false ? sendAttempt : undefined
+      unsentParentStart: nothingSent && data?.effectsApplied === false ? parentStart : undefined
     })
   } else if (nothingSent && failedBeforeSending(error)) {
-    markRemotePlacementNeverSent(db, taskId, key, sendAttempt)
+    markRemotePlacementNeverSent(db, taskId, key, sendAttempt, parentStart)
   }
 }

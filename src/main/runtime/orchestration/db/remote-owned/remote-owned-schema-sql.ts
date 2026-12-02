@@ -1,3 +1,6 @@
+// A reset projects abandoned onto removed Dispatches that it did not prove stopped.
+export const PARENT_SETTLED_WORKER_STATES = ['failed', 'succeeded', 'stopped']
+
 // What this Orca placed on paired servers that own the workers. New tables only, so an older build
 // opens the file and ignores them. Facts in them change only from the server's queue, in its order.
 export const REMOTE_OWNED_SCHEMA_SQL = `
@@ -63,17 +66,21 @@ CREATE TABLE IF NOT EXISTS parent_worker_reservations (
   conversation_id TEXT NOT NULL,
   request_key TEXT NOT NULL,
   parent_instance_id TEXT NOT NULL,
+  attempt_id TEXT NOT NULL,
   dispatch_id TEXT,
   PRIMARY KEY (task_id, conversation_id, request_key, parent_instance_id)
 );
 CREATE INDEX IF NOT EXISTS idx_parent_worker_reservations_parent
   ON parent_worker_reservations(parent_instance_id);
-CREATE TRIGGER IF NOT EXISTS trg_parent_worker_reservation_never_sent
-  AFTER UPDATE OF never_sent_at ON remote_placements WHEN NEW.never_sent_at IS NOT NULL
+CREATE INDEX IF NOT EXISTS idx_parent_worker_reservations_dispatch
+  ON parent_worker_reservations(dispatch_id) WHERE dispatch_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_parent_worker_reservations_conversation
+  ON parent_worker_reservations(conversation_id);
+CREATE TRIGGER IF NOT EXISTS trg_parent_worker_reservation_peer_canceled
+  AFTER UPDATE OF state ON remote_run_links
+  WHEN OLD.state = 'cancel_owed' AND NEW.state = 'closed' AND NEW.last_error IS NULL
   BEGIN
-    DELETE FROM parent_worker_reservations
-      WHERE task_id = NEW.task_id AND conversation_id = NEW.conversation_id
-        AND request_key = NEW.request_key AND dispatch_id IS NULL;
+    DELETE FROM parent_worker_reservations WHERE conversation_id = NEW.conversation_id;
   END;
 
 -- What the server last said about one of its Dispatches here, and any stop this Orca owes it.
@@ -115,6 +122,15 @@ CREATE TABLE IF NOT EXISTS remote_dispatches (
   -- The server's workspace the start created, when its answer named one.
   worktree_id        TEXT
 );
+CREATE TRIGGER IF NOT EXISTS trg_parent_worker_reservation_dispatch_settled
+  AFTER UPDATE OF worker_state ON remote_dispatches
+  WHEN NEW.worker_state IN (${PARENT_SETTLED_WORKER_STATES.map((state) => `'${state}'`).join(', ')})
+  BEGIN
+    DELETE FROM parent_worker_reservations
+      WHERE dispatch_id = NEW.dispatch_id AND conversation_id = NEW.conversation_id
+        AND task_id = NEW.task_id;
+  END;
+
 CREATE INDEX IF NOT EXISTS idx_remote_dispatches_run ON remote_dispatches(run_id);
 CREATE INDEX IF NOT EXISTS idx_remote_dispatches_task ON remote_dispatches(task_id);
 CREATE INDEX IF NOT EXISTS idx_remote_dispatches_conversation ON remote_dispatches(conversation_id);
