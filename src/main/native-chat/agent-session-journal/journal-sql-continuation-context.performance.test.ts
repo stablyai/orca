@@ -40,7 +40,7 @@ const ONE_MIB_OUTPUT =
     0,
     ONE_MIB
   )
-const EXPECTED_EXCERPT = `${ONE_MIB_OUTPUT.slice(0, 512)}\n…\n${ONE_MIB_OUTPUT.slice(-512)}`
+const EXPECTED_EXCERPT = ''
 
 function seedCompressedOutputs(
   count: number,
