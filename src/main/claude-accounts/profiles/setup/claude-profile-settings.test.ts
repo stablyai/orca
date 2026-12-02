@@ -130,4 +130,23 @@ describe('syncClaudeProfileSettings', () => {
     const probe: Record<string, unknown> = {}
     expect(probe.polluted).toBeUndefined()
   })
+
+  it('keeps an account’s own theme while ~/.claude holds the theme Orca selected', () => {
+    write(base, { theme: 'dark', model: 'opus' })
+    sync()
+    write(profile, { theme: 'light-daltonized', model: 'opus' })
+    write(base, { theme: 'custom:orca', model: 'opus' })
+    sync()
+    expect(read(profile)).toEqual({ theme: 'light-daltonized', model: 'opus' })
+    // Orca releasing the theme is not an edit either: ~/.claude is back to what was last synced.
+    write(base, { theme: 'dark', model: 'opus' })
+    sync()
+    expect(read(profile)).toEqual({ theme: 'light-daltonized', model: 'opus' })
+  })
+
+  it('does not copy the theme Orca selected into a new account', () => {
+    write(base, { theme: 'custom:orca', model: 'opus' })
+    sync()
+    expect(read(profile)).toEqual({ model: 'opus' })
+  })
 })

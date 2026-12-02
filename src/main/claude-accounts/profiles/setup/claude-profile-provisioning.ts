@@ -20,10 +20,7 @@ import {
   type ClaudeProfileSurfaceOutcome
 } from '../claude-profile-report'
 import { syncClaudeProfileSettings } from './claude-profile-settings'
-import {
-  claudeProfileSettingsPaths,
-  withClaudeProfileSettingsLock
-} from './claude-profile-settings-writers'
+import { claudeProfileSettingsPaths } from './claude-profile-settings-writers'
 import { mergeClaudeProfileState, selectSharedClaudeProfileState } from './claude-profile-state'
 import { copyClaudeProfileFile, linkClaudeProfileDirectory } from './claude-profile-sharing'
 
@@ -142,17 +139,12 @@ async function sameBytes(left: string, right: string): Promise<boolean> {
 const SET_ASIDE = /^(.+)\.orca-removing-[0-9a-f-]{36}$/
 
 /** Remove backups earlier setups copied in; only exact copies, so nothing Claude wrote is lost. */
-async function removeCopiedBackups(
-  defaultHome: string,
-  profileHome: string,
-  assertHeld: () => Promise<void>
-): Promise<void> {
+async function removeCopiedBackups(defaultHome: string, profileHome: string): Promise<void> {
   for (const entry of await readdir(profileHome, { withFileTypes: true })) {
     const stranded = SET_ASIDE.exec(entry.name)?.[1]
     if (entry.isFile() && stranded) {
       // An earlier cleanup stopped before comparing; put the file back unless a newer one is there.
       const aside = join(profileHome, entry.name)
-      await assertHeld()
       await copyFile(aside, join(profileHome, stranded), constants.COPYFILE_EXCL).then(
         () => rm(aside, { force: true }),
         () => {}
@@ -178,7 +170,6 @@ async function removeCopiedBackups(
     }
     // Compare the file actually set aside, so a save that lands meanwhile is never the one removed.
     const aside = `${target}.orca-removing-${randomUUID()}`
-    await assertHeld()
     try {
       await rename(target, aside)
     } catch (error) {
@@ -248,6 +239,8 @@ export async function provisionClaudeProfile(args: {
   platform?: NodeJS.Platform
   /** Before the setup marker, a folder in the profile is one Claude made, not one the user owns. */
   firstSetup?: boolean
+  /** False when the caller syncs settings.json itself. */
+  syncSettings?: boolean
 }): Promise<ClaudeProfileReport> {
   const platform = args.platform ?? process.platform
   const defaultHome = resolveClaudeDefaultHome(args.userHome, args.userConfigDir)
@@ -283,18 +276,19 @@ export async function provisionClaudeProfile(args: {
         : copyClaudeProfileFile(source, target)
     })
   }
-  // Under the lock: Orca's JSON writer rotates settings.json.bak while it saves.
-  await withClaudeProfileSettingsLock(args.profileHome, (assertHeld) =>
-    removeCopiedBackups(defaultHome, args.profileHome, assertHeld)
-  ).catch((error: unknown) => {
+  // Sets each candidate aside before comparing, so a backup Orca rotates in meanwhile is kept.
+  await removeCopiedBackups(defaultHome, args.profileHome).catch((error: unknown) => {
     warnClaudeProfile(report, 'profile', error)
   })
-  await runClaudeProfileSurface(report, 'settings.json', () =>
-    withClaudeProfileSettingsLock(args.profileHome, async (assertHeld) => {
-      await assertHeld()
-      return syncClaudeProfileSettings(...claudeProfileSettingsPaths(args.profileHome, defaultHome))
-    })
-  )
+  if (args.syncSettings !== false) {
+    await runClaudeProfileSurface(
+      report,
+      'settings.json',
+      () =>
+        syncClaudeProfileSettings(...claudeProfileSettingsPaths(args.profileHome, defaultHome))
+          .outcome
+    )
+  }
   const statePath = (configDir: string | undefined): string =>
     resolveClaudeGlobalConfigFile({
       env: { CLAUDE_CONFIG_DIR: configDir },

@@ -1,7 +1,8 @@
 import { watch, type FSWatcher } from 'node:fs'
-import { access, stat } from 'node:fs/promises'
+import { access, readFile } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
 import { isAgentStatusHooksEnabledForAgent } from '../../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
+import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
 import { probeRecentClaudeCliVersion } from '../../../claude/cli-capabilities/claude-hook-event-versions'
 import {
   claudeProfileMarkerPath,
@@ -9,31 +10,53 @@ import {
   resolveClaudeDefaultHome,
   type ClaudeProfileDescriptor
 } from '../claude-profile-paths'
+import type { ClaudeProfileReport } from '../claude-profile-report'
+import { claudeSettingsSourceDigest } from '../setup/claude-profile-settings-merge'
 import type { ClaudeProfileSetupReport } from '../setup/claude-profile-setup'
 import type {
   ClaudeProfileJobBase,
   ClaudeProfileJobRequest,
   ClaudeProfileWorkerJob
 } from '../setup/claude-profile-setup-job'
+import { serializeClaudeAccountSettingsWrites } from './claude-account-settings-writes'
 import type { ClaudeProfileRouter, ClaudeProfileRouterSettings } from './claude-profile-router'
 
 // Editors save in bursts; one sync covers them.
 const SETTLE_MS = 300
 
-/** Carries System default settings.json edits to every set-up account folder on this host. */
+type Waiter = { done: Promise<void>; settle: () => void }
+
+function createWaiter(): Waiter {
+  const { promise, resolve } = Promise.withResolvers<void>()
+  return { done: promise, settle: resolve }
+}
+
+/** What an account folder holds: the ~/.claude settings it synced from, and Orca's hook setup. */
+function freshnessKey(source: string, base: ClaudeProfileJobBase): string {
+  return JSON.stringify([source, base.hooks, base.hooks ? (base.claudeVersion ?? null) : null])
+}
+
+/** Accounts a job could not bring fully up to date; warnings name `<account>/<surface>`. */
+function incompleteAccounts(report: ClaudeProfileReport): Set<string> {
+  return new Set(report.warnings.map((warning) => warning.surface.split('/')[0]))
+}
+
+/**
+ * Carries System default settings.json edits to every set-up account folder on this host.
+ * Launches and full passes share one queue: an account waiting or running is never queued twice,
+ * accounts asked for while a job runs ride the next job together, and each account counts as
+ * current only for the exact settings content and hook setup its last successful sync wrote.
+ */
 export class ClaudeProfileSettingsPropagation {
   private watcher: FSWatcher | null = null
   private settle: ReturnType<typeof setTimeout> | undefined
-  private running: Promise<void> | null = null
-  private again = false
-  /** The System default settings.json every account folder last synced from. */
-  private syncedStamp: string | null = null
-  /** Counts first setups, so a pass that overlapped one does not record its stamp. */
-  private setups = 0
-  /** Accounts the last full sync could not update; their own launches sync again. */
-  private failed: ReadonlySet<string> = new Set()
-  /** One launch sync per account and settings.json version, shared by concurrent launches. */
-  private launchSyncs = new Map<string, { stamp: string; run: Promise<void> }>()
+  /** By account: the freshness key its folder was last synced to without a warning. */
+  private readonly fresh = new Map<string, string>()
+  private readonly queued = new Map<string, ClaudeProfileDescriptor>()
+  private readonly waiters = new Map<string, Waiter>()
+  /** Removed while a job could still report on them; that report must not bring them back. */
+  private readonly removed = new Set<string>()
+  private draining: Promise<void> | null = null
 
   constructor(
     private readonly router: Pick<ClaudeProfileRouter, 'userHome' | 'userConfigDir'>,
@@ -48,28 +71,134 @@ export class ClaudeProfileSettingsPropagation {
     }
   ) {}
 
-  /** Run an account job in the setup worker with the current homes and hook options. */
-  async runJob(job: ClaudeProfileJobRequest): Promise<ClaudeProfileSetupReport> {
+  /** Account setup in the worker, then this account's settings and hooks through the queue. */
+  async setUp(profile: ClaudeProfileDescriptor): Promise<ClaudeProfileSetupReport> {
     await this.ready
     this.watchDefaultHome()
-    // Full syncs skip folders setup has not finished, so only a first setup can miss a save.
-    const first =
-      job.kind === 'setup' &&
-      (await access(claudeProfileMarkerPath(job.profile)).then(
-        () => false,
-        () => true
-      ))
+    const job = { kind: 'setup' as const, dataRoot: this.args.dataRoot, profile }
+    // Not in turn with settings writers: setup leaves settings.json to the settings job.
     const report = await this.args.runSetup({ ...job, ...(await this.jobBase()) })
-    if (first) {
-      this.setups++
-      this.syncedStamp = null
+    if (report.outcome === 'prepared') {
+      await this.current(profile)
     }
     return report
   }
 
-  /** Resolves once no settings pass is writing, so an account folder can be removed. */
+  /** Drops an account's state, then waits out any job still writing; it cannot mark it current. */
+  forget(accountId: string): Promise<void> {
+    this.removed.add(accountId)
+    this.fresh.delete(accountId)
+    this.queued.delete(accountId)
+    this.finish(accountId)
+    return this.idle()
+  }
+
+  /** Resolves once no settings job is writing, so an account folder can be removed. */
   async idle(): Promise<void> {
-    await this.running?.catch(() => {})
+    await this.draining?.catch(() => {})
+  }
+
+  /** Before a launch: waits only for this account, and only when it is behind. */
+  async current(profile: ClaudeProfileDescriptor): Promise<void> {
+    await this.ready
+    this.watchDefaultHome()
+    const key = await this.currentKey()
+    if (this.fresh.get(profile.accountId) !== key) {
+      await this.request([profile])
+    }
+  }
+
+  /** Every set-up account, selected or not, so idle accounts and System default stay current. */
+  async syncAll(): Promise<void> {
+    await this.ready
+    const key = await this.currentKey()
+    const behind = (await this.preparedProfiles()).filter(
+      (profile) => this.fresh.get(profile.accountId) !== key
+    )
+    await this.request(behind)
+  }
+
+  private request(profiles: ClaudeProfileDescriptor[]): Promise<void> {
+    const waits = profiles.map((profile) => {
+      const id = profile.accountId
+      this.removed.delete(id)
+      let waiter = this.waiters.get(id)
+      if (!waiter) {
+        // Neither queued nor in the running job: queue it for the next one.
+        waiter = createWaiter()
+        this.waiters.set(id, waiter)
+        this.queued.set(id, profile)
+      }
+      return waiter.done
+    })
+    this.drain()
+    return Promise.all(waits).then(() => {})
+  }
+
+  private finish(accountId: string): void {
+    this.waiters.get(accountId)?.settle()
+    this.waiters.delete(accountId)
+  }
+
+  private drain(): void {
+    if (this.draining || this.queued.size === 0) {
+      return
+    }
+    this.draining = (async () => {
+      while (this.queued.size > 0) {
+        const batch = [...this.queued.values()]
+        this.queued.clear()
+        await this.syncBatch(batch)
+      }
+    })()
+      .catch((error: unknown) => {
+        console.warn('[claude-profile] Account settings sync failed:', error)
+      })
+      .finally(() => {
+        this.draining = null
+        this.drain()
+      })
+  }
+
+  private async syncBatch(batch: ClaudeProfileDescriptor[]): Promise<void> {
+    const base = await this.jobBase()
+    const report = await this.run(
+      { kind: 'settings', dataRoot: this.args.dataRoot, profiles: batch },
+      base
+    ).catch((error: unknown) => {
+      console.warn('[claude-profile] Account settings sync failed:', error)
+      return null
+    })
+    if (report && report.warnings.length > 0) {
+      console.warn('[claude-profile] Account settings sync was incomplete:', report)
+    }
+    const incomplete = report ? incompleteAccounts(report) : null
+    const key = freshnessKey(await this.baseSource(), await this.jobBase())
+    for (const profile of batch) {
+      const id = profile.accountId
+      const source = report?.settingsSources?.[profile.home]
+      if (this.removed.has(id)) {
+        continue
+      }
+      if (!incomplete || incomplete.has(id) || source === undefined) {
+        // A failure is never cached; the account's next launch or pass tries again.
+        this.fresh.delete(id)
+        this.finish(id)
+        continue
+      }
+      const synced = freshnessKey(source, base)
+      this.fresh.set(id, synced)
+      if (synced === key) {
+        this.finish(id)
+      } else {
+        // ~/.claude/settings.json changed while the job ran; its waiters wait for the newer copy.
+        this.queued.set(id, profile)
+      }
+    }
+  }
+
+  private run(job: ClaudeProfileJobRequest, base: ClaudeProfileJobBase) {
+    return serializeClaudeAccountSettingsWrites(() => this.args.runSetup({ ...job, ...base }))
   }
 
   private defaultHome(): string {
@@ -88,11 +217,27 @@ export class ClaudeProfileSettingsPropagation {
     }
   }
 
-  private async baseStamp(): Promise<string> {
-    return stat(join(this.defaultHome(), 'settings.json')).then(
-      (info) => `${info.ino}:${info.size}:${info.mtimeMs}`,
-      () => 'absent'
-    )
+  private async currentKey(): Promise<string> {
+    return freshnessKey(await this.baseSource(), await this.jobBase())
+  }
+
+  /** The digest a sync of the current ~/.claude/settings.json reports. */
+  private async baseSource(): Promise<string> {
+    let text: string
+    try {
+      text = await readFile(join(this.defaultHome(), 'settings.json'), 'utf8')
+    } catch (error) {
+      return isDefinitiveAbsence(error) ? claudeSettingsSourceDigest(null) : 'unreadable'
+    }
+    try {
+      const value: unknown = JSON.parse(text)
+      if (typeof value === 'object' && value !== null && !Array.isArray(value)) {
+        return claudeSettingsSourceDigest(Object.fromEntries(Object.entries(value)))
+      }
+    } catch {
+      // A copy that does not parse never matches, so launches keep trying until it is fixed.
+    }
+    return 'unreadable'
   }
 
   /** Accounts whose folder setup finished; it syncs the rest itself. */
@@ -114,87 +259,10 @@ export class ClaudeProfileSettingsPropagation {
     return profiles.filter((profile) => profile !== null)
   }
 
-  private async syncOnce(): Promise<void> {
-    const setups = this.setups
-    const stamp = await this.baseStamp()
-    // A watch event that changed nothing, like a chmod, costs no pass; failed accounts retry on launch.
-    if (stamp === this.syncedStamp) {
-      return
-    }
-    const profiles = await this.preparedProfiles()
-    let failed: ReadonlySet<string> = new Set()
-    if (profiles.length > 0) {
-      const report = await this.runJob({
-        kind: 'settings',
-        dataRoot: this.args.dataRoot,
-        profiles
-      })
-      if (report.warnings.length > 0) {
-        console.warn('[claude-profile] Account settings sync was incomplete:', report)
-        // Warnings name `<account>/<surface>`; one broken folder must not cost every launch a pass.
-        failed = new Set(report.warnings.map((warning) => warning.surface.split('/')[0]))
-      }
-    }
-    if (setups === this.setups) {
-      this.syncedStamp = stamp
-      this.failed = failed
-    }
-  }
-
-  /** Every set-up account, selected or not, so idle accounts and System default stay current. */
-  syncAll(): Promise<void> {
-    this.again = true
-    this.running ??= (async () => {
-      try {
-        while (this.again) {
-          this.again = false
-          await this.syncOnce()
-        }
-      } finally {
-        this.running = null
-      }
-    })()
-    return this.running
-  }
-
   private syncAllInBackground(): void {
     this.syncAll().catch((error: unknown) => {
       console.warn('[claude-profile] Account settings sync failed:', error)
     })
-  }
-
-  /** Before a launch: catches edits the watch missed, like a settings.json symlinked elsewhere. */
-  async current(profile: ClaudeProfileDescriptor): Promise<void> {
-    await this.ready
-    this.watchDefaultHome()
-    const stamp = await this.baseStamp()
-    const stale = stamp !== this.syncedStamp
-    const id = profile.accountId
-    if (!stale && !this.failed.has(id)) {
-      return
-    }
-    const prior = this.launchSyncs.get(id)
-    if (prior?.stamp === stamp) {
-      return prior.run
-    }
-    // Other accounts catch up in the background; the launch waits only for its own folder.
-    if (stale) {
-      this.syncAllInBackground()
-    }
-    const run = this.runJob({ kind: 'settings', dataRoot: this.args.dataRoot, profiles: [profile] })
-      .then((report) => {
-        if (report.warnings.length > 0) {
-          throw new Error(report.warnings.map((warning) => warning.detail).join('; '))
-        }
-        this.failed = new Set([...this.failed].filter((failed) => failed !== id))
-      })
-      .catch((error: unknown) => {
-        // Not shared, so the next launch tries again.
-        this.launchSyncs.delete(id)
-        console.warn('[claude-profile] Account settings sync failed:', error)
-      })
-    this.launchSyncs.set(id, { stamp, run })
-    return run
   }
 
   // The folder, not the file: saves that replace settings.json would end a file watch.

@@ -30,6 +30,8 @@ export type ClaudeProfileWarning = {
 export type ClaudeProfileReport = {
   surfaces: Partial<Record<ClaudeProfileSurface, ClaudeProfileSurfaceOutcome>>
   warnings: ClaudeProfileWarning[]
+  /** By account folder: which ~/.claude settings its settings.json was synced from. */
+  settingsSources?: Record<string, string>
 }
 
 export class ClaudeProfileSurfaceError extends Error {

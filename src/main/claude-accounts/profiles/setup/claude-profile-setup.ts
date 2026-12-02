@@ -8,7 +8,6 @@ import {
 import { provisionClaudeProfile } from './claude-profile-provisioning'
 import {
   installClaudeProfileHooks,
-  withClaudeProfileSettingsLock,
   type ClaudeProfileHookInstaller
 } from './claude-profile-settings-writers'
 import {
@@ -33,6 +32,8 @@ export async function provisionClaudeAccountProfile(args: {
   /** Runs after settings are copied so hook entries survive; null disables installation. */
   installHooks: ClaudeProfileHookInstaller | null
   platform?: NodeJS.Platform
+  /** False when the caller syncs settings.json and hooks itself, as host account folders do. */
+  syncSettings?: boolean
 }): Promise<ClaudeProfileSetupReport> {
   const platform = args.platform ?? process.platform
   const report = createClaudeProfileReport()
@@ -57,7 +58,8 @@ export async function provisionClaudeAccountProfile(args: {
   const shared = { profileHome: home, userHome: args.userHome, userConfigDir: args.userConfigDir }
   for (const step of [
     () => shareClaudeProfileHistory({ ...shared, platform }),
-    () => provisionClaudeProfile({ ...shared, platform, firstSetup })
+    () =>
+      provisionClaudeProfile({ ...shared, platform, firstSetup, syncSettings: args.syncSettings })
   ]) {
     try {
       mergeClaudeProfileReport(report, await step())
@@ -65,12 +67,11 @@ export async function provisionClaudeAccountProfile(args: {
       warnClaudeProfile(report, 'profile', error)
     }
   }
-  await runClaudeProfileSurface(report, 'hooks', () =>
-    withClaudeProfileSettingsLock(home, async (assertHeld) => {
-      await assertHeld()
-      return installClaudeProfileHooks(home, args.installHooks)
-    })
-  )
+  if (args.syncSettings !== false) {
+    await runClaudeProfileSurface(report, 'hooks', () =>
+      installClaudeProfileHooks(home, args.installHooks)
+    )
+  }
   // Mark last so interrupted setup is retried before the next launch.
   markSetUp()
   return { outcome: 'prepared', ...report }

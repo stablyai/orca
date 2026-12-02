@@ -20,7 +20,7 @@ import { syncClaudeProfileSettings } from './claude-profile-settings'
 import {
   claudeProfileSettingsPaths,
   installClaudeProfileHooks,
-  withClaudeProfileSettingsLock
+  type ClaudeProfileHookInstaller
 } from './claude-profile-settings-writers'
 
 export type ClaudeProfileJobBase = {
@@ -37,20 +37,35 @@ export type ClaudeProfileJobRequest =
 
 export type ClaudeProfileWorkerJob = ClaudeProfileJobBase & ClaudeProfileJobRequest
 
+/** Hooks for one pass: the shared hook files are written by the first install only. */
+function passHooks(claudeVersion: string | undefined): {
+  install: ClaudeProfileHookInstaller
+  installed: (configDir: string) => boolean
+} {
+  const service = new ClaudeHookService()
+  let shared: ReturnType<ClaudeHookService['installSharedFiles']> | undefined
+  return {
+    install: ({ configDir }) => {
+      shared ??= service.installSharedFiles()
+      return service.install({ configDir, claudeVersion, sharedFiles: shared })
+    },
+    installed: (configDir) => service.getStatus({ configDir, claudeVersion }).state === 'installed'
+  }
+}
+
 export async function runClaudeProfileJob(
   job: ClaudeProfileWorkerJob
 ): Promise<ClaudeProfileSetupReport> {
-  const installHooks = job.hooks
-    ? ({ configDir }: { configDir: string }) =>
-        new ClaudeHookService().install({ configDir, claudeVersion: job.claudeVersion })
-    : null
+  const hooks = job.hooks ? passHooks(job.claudeVersion) : null
   if (job.kind === 'setup') {
     return provisionClaudeAccountProfile({
       dataRoot: job.dataRoot,
       profile: job.profile,
       userHome: job.userHome,
       userConfigDir: job.userConfigDir,
-      installHooks
+      // Settings and hooks follow in a settings job, in turn with Orca's other settings writers.
+      installHooks: null,
+      syncSettings: false
     })
   }
   const report = createClaudeProfileReport()
@@ -66,21 +81,24 @@ export async function runClaudeProfileJob(
       }
       // Setup's checks, so a linked or foreign folder is never written.
       prepareClaudeProfileDirectory(job.dataRoot, profile, job.userHome, job.userConfigDir)
-      // One hold for both writes, so theme sync cannot land between the copy and the hooks.
-      await withClaudeProfileSettingsLock(profileHome, async (assertHeld) => {
-        await runClaudeProfileSurface(part, 'settings.json', async () => {
-          await assertHeld()
-          return syncClaudeProfileSettings(...claudeProfileSettingsPaths(profileHome, defaultHome))
-        })
-        // Hooks only where the copy was rewritten; the shared hook script is not re-saved per account.
-        if (part.surfaces['settings.json'] !== 'synced') {
-          return
-        }
-        await runClaudeProfileSurface(part, 'hooks', async () => {
-          await assertHeld()
-          return installClaudeProfileHooks(profileHome, installHooks)
-        })
+      await runClaudeProfileSurface(part, 'settings.json', () => {
+        const synced = syncClaudeProfileSettings(
+          ...claudeProfileSettingsPaths(profileHome, defaultHome)
+        )
+        report.settingsSources = { ...report.settingsSources, [profileHome]: synced.source }
+        return synced.outcome
       })
+      // A rewritten copy may have replaced Orca's hooks; an unchanged one may still lack them
+      // after a failed install or with hooks newly turned on.
+      if (
+        hooks &&
+        part.surfaces['settings.json'] !== 'failed' &&
+        (part.surfaces['settings.json'] === 'synced' || !hooks.installed(profileHome))
+      ) {
+        await runClaudeProfileSurface(part, 'hooks', () =>
+          installClaudeProfileHooks(profileHome, hooks.install)
+        )
+      }
     } catch (error) {
       warnClaudeProfile(part, 'settings.json', error)
     }

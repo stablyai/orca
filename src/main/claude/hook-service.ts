@@ -25,13 +25,8 @@ import {
   refreshClaudeAgentView,
   removeClaudeAgentView
 } from './agent-view/agent-view-install'
-import {
-  getWindowsClaudeHookExecutablePath,
-  getWindowsClaudeHookFileStatus,
-  installWindowsClaudeHookExecutable,
-  installWindowsClaudeHookFiles,
-  refreshWindowsClaudeHookFiles
-} from './hooks/windows-hook-files'
+// oxfmt-ignore
+import { getWindowsClaudeHookExecutablePath, getWindowsClaudeHookFileStatus, installWindowsClaudeHookExecutable, installWindowsClaudeHookFiles, refreshWindowsClaudeHookFiles } from './hooks/windows-hook-files'
 
 import { getManagedStatusLineScript } from './hooks/statusline-script'
 // oxfmt-ignore
@@ -60,11 +55,8 @@ import {
   getManagedEventHook,
   getPosixManagedEventHook
 } from './hooks/claude-managed-event-hook'
-import {
-  getClaudeManagedHookPlan,
-  OPENCLAUDE_MANAGED_HOOK_PLAN,
-  type ClaudeManagedHookPlan
-} from './hooks/claude-managed-hook-events'
+// oxfmt-ignore
+import { getClaudeManagedHookPlan, OPENCLAUDE_MANAGED_HOOK_PLAN, type ClaudeManagedHookPlan } from './hooks/claude-managed-hook-events'
 
 type ClaudeHookServiceOptions = {
   agent: AgentHookInstallStatus['agent']
@@ -80,6 +72,8 @@ type ClaudeHookInstallOptions = {
 
 type ClaudeHookTargetOptions = ClaudeHookInstallOptions & {
   configDir?: string
+  /** From an earlier `installSharedFiles` in the same pass; skips writing them again. */
+  sharedFiles?: { exePath: string | null }
 }
 
 const DEFAULT_CLAUDE_HOOK_SERVICE_OPTIONS: ClaudeHookServiceOptions = {
@@ -188,6 +182,17 @@ export class ClaudeHookService {
     )
   }
 
+  /** The managed hook script and Windows entry files every config folder's hooks call. */
+  installSharedFiles(): { exePath: string | null } {
+    const scriptPath = getManagedScriptPath(this.options.settings)
+    if (!this.usesWindowsEntry) {
+      writeManagedScript(scriptPath, this.managedScript())
+      return { exePath: null }
+    }
+    installWindowsClaudeHookFiles(scriptPath, this.managedScript())
+    return { exePath: installWindowsClaudeHookExecutable(scriptPath) }
+  }
+
   install(options: ClaudeHookTargetOptions = {}): AgentHookInstallStatus {
     const refused = refuseProfileAtDefaultHome(this.options, options.configDir)
     if (refused) {
@@ -201,7 +206,7 @@ export class ClaudeHookService {
     }
 
     const plan = this.managedHookPlan(options)
-    const exePath = this.usesWindowsEntry ? installWindowsClaudeHookExecutable(scriptPath) : null
+    const { exePath } = options.sharedFiles ?? this.installSharedFiles()
     const execForm = claudeAcceptsExecFormHooks(options.claudeVersion)
     let nextConfig = applyManagedHooks(
       config,
@@ -211,12 +216,6 @@ export class ClaudeHookService {
       plan,
       process.platform !== 'win32'
     )
-    const payload = this.managedScript()
-    if (this.usesWindowsEntry) {
-      installWindowsClaudeHookFiles(scriptPath, payload)
-    } else {
-      writeManagedScript(scriptPath, payload)
-    }
     if (options.configDir === undefined) {
       const merged = nextConfig.hooks ?? {}
       // applyManagedHooks appends Orca's entry last per event; reuse it so a user's async choice carries over.

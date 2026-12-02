@@ -6,10 +6,8 @@ import { readHooksJson } from '../../agent-hooks/installation/configuration/hook
 import { writeHooksJson } from '../../agent-hooks/installation/configuration/hooks-json-write'
 import { defaultClaudeConfigDir } from '../structured/launch/claude-config-dir-pin'
 import { listClaudeProfileHomesAsync } from '../../claude-accounts/profiles/claude-profile-homes'
-import {
-  isClaudeProfileHome,
-  withClaudeProfileSettingsLock
-} from '../../claude-accounts/profiles/setup/claude-profile-settings-writers'
+import { isClaudeProfileHome } from '../../claude-accounts/profiles/setup/claude-profile-settings-writers'
+import { serializeClaudeAccountSettingsWrites } from '../../claude-accounts/profiles/routing/claude-account-settings-writes'
 import {
   getClaudeObservedConfigDirs,
   getClaudeProfileRouter
@@ -20,13 +18,14 @@ import {
   probeRecentClaudeCliVersion
 } from '../cli-capabilities/claude-hook-event-versions'
 import type { ClaudeCodeTheme } from './claude-code-theme'
+import { CLAUDE_ORCA_THEME_SETTING } from './claude-code-theme-setting'
 import {
   readClaudeThemeOwnership,
   withClaudeThemeOwnership,
   type ClaudeThemeOwnership
 } from './claude-code-theme-ownership'
 
-const THEME_SETTING = 'custom:orca'
+const THEME_SETTING = CLAUDE_ORCA_THEME_SETTING
 // Why only these: colorblind and ANSI-only themes, and the user's own custom ones, were picked on purpose.
 const REPLACEABLE_THEMES = new Set(['dark', 'light', 'auto'])
 
@@ -68,14 +67,14 @@ function isReplaceableTheme(theme: unknown): boolean {
 }
 
 /** Account folders' settings.json is also rewritten by the account setup worker. */
-function withSettingsWriteLock<T>(
+function withSettingsWriteTurn<T>(
   configDir: string,
   userDataPath: string,
-  edit: (assertHeld: () => Promise<void>) => Promise<T>
+  edit: () => Promise<T>
 ): Promise<T> {
   return isClaudeProfileHome(userDataPath, configDir)
-    ? withClaudeProfileSettingsLock(configDir, edit)
-    : edit(async () => {})
+    ? serializeClaudeAccountSettingsWrites(edit)
+    : edit()
 }
 
 async function applyToConfigDir(
@@ -122,8 +121,7 @@ async function applyToConfigDir(
     if (!isReplaceableTheme(settings.theme)) {
       return
     }
-    // Taken before the record is saved, so a lock that cannot be had leaves no record behind.
-    await withSettingsWriteLock(configDir, owner, async (assertHeld) => {
+    await withSettingsWriteTurn(configDir, owner, async () => {
       // Under the lock, so another Orca's restore cannot leave its look in the file Orca now selects.
       replaced.push(...(await writeThemeFile(configDir, theme)))
       // The record lands first: a crash between the two writes must still leave a way back.
@@ -132,7 +130,6 @@ async function applyToConfigDir(
         previousTheme: typeof settings.theme === 'string' ? settings.theme : null
       })
       // Reread after the last await: Claude Code or the hook installer may have saved meanwhile.
-      await assertHeld()
       const current = readHooksJson(settingsPath)
       if (!current || current.theme !== settings.theme) {
         await save(undefined)
@@ -204,15 +201,9 @@ async function restoreConfigDir(
     if (!entry || entry.owner !== recorded.owner) {
       return { restored: true, replaced: [] }
     }
-    // A removed account folder has no settings.json to revert, and no room for the lock.
-    const revert = async (assertHeld: () => Promise<void>) => {
-      await assertHeld()
-      return revertSettings(settingsPath, entry, dirState)
-    }
-    const reverted =
-      dirState === 'present'
-        ? await withSettingsWriteLock(configDir, recorded.owner, revert)
-        : await revert(async () => {})
+    const reverted = await withSettingsWriteTurn(configDir, recorded.owner, async () =>
+      revertSettings(settingsPath, entry, dirState)
+    )
     if (!reverted.restored) {
       return { restored: false, replaced: [] }
     }

@@ -219,7 +219,8 @@ export class ClaudeProfileRouter {
 
   /** Wait for setup before deleting so it cannot recreate the folder. */
   async removeAccount(accountId: string): Promise<void> {
-    await Promise.all([this.setups.get(accountId)?.catch(() => {}), this.settings.idle()])
+    const setup = this.setups.get(accountId)?.catch(() => {})
+    await Promise.all([setup, this.settings.forget(accountId)])
     await removeClaudeAccountFolder(this.args.dataRoot, accountId)
   }
 
@@ -251,11 +252,7 @@ export class ClaudeProfileRouter {
   }
 
   private async runSetup(profile: ClaudeProfileDescriptor): Promise<ClaudeProfileSetupReport> {
-    const report = await this.settings.runJob({
-      kind: 'setup',
-      dataRoot: this.args.dataRoot,
-      profile
-    })
+    const report = await this.settings.setUp(profile)
     if (report.outcome === 'prepared') {
       await getClaudeAgentViewService(this.args.dataRoot).prepareProfile(profile.home)
     }
