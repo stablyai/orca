@@ -89,10 +89,10 @@ export function readJournalSqlTurnUsageLimit(
   const { scope } = state
   const index = hasJournalLookupIndex(scope.db, 'journal_items_usage_limit_status')
     ? 'journal_items_usage_limit_status'
-    : 'journal_items_kind'
+    : 'journal_items_stop_turn'
   const row = scope.db
     .prepare(`SELECT item_id FROM journal_items INDEXED BY ${index}
-    WHERE session_id=? AND epoch=? AND hidden=0 AND root=1 AND kind='status' AND turn_item_id=?
+    WHERE session_id=? AND epoch=? AND hidden=0 AND root=1 AND kind='status' AND turn_item_id=? AND turn_item_id IS NOT NULL
       AND ${JOURNAL_USAGE_LIMIT_STATUS_FAILURE_SQL}
       ${floor ? 'AND sequence>?' : ''}
     ORDER BY sequence ASC,sequence_index ASC,ordinal ASC LIMIT 1`)
@@ -115,10 +115,10 @@ export function readJournalSqlTurnUsageLimitBetween(
   const { scope } = state
   const index = hasJournalLookupIndex(scope.db, 'journal_items_usage_limit_status')
     ? 'journal_items_usage_limit_status'
-    : 'journal_items_kind'
+    : 'journal_items_stop_turn'
   const row = scope.db
     .prepare(`SELECT item_id FROM journal_items INDEXED BY ${index}
-    WHERE session_id=? AND epoch=? AND hidden=0 AND root=1 AND kind='status' AND turn_item_id=?
+    WHERE session_id=? AND epoch=? AND hidden=0 AND root=1 AND kind='status' AND turn_item_id=? AND turn_item_id IS NOT NULL
       AND ${JOURNAL_USAGE_LIMIT_STATUS_FAILURE_SQL}
       AND (sequence,sequence_index,ordinal)>(?,?,?)
       AND (sequence,sequence_index,ordinal)<(?,?,?)

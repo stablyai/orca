@@ -41,13 +41,15 @@ export function readJournalDomainOutline(scope: JournalSqlScope, budgetBytes: nu
       // A damaged cache can be reconstructed from the current compact source.
     }
   }
-  const outlineIndex = hasJournalLookupIndex(db, 'journal_items_outline_source')
-    ? 'journal_items_outline_source'
-    : 'journal_items_send_place'
+  const sourcesSql = hasJournalLookupIndex(db, 'journal_items_outline_source')
+    ? `SELECT outline_source_json FROM journal_items
+    INDEXED BY journal_items_outline_source WHERE session_id=? AND epoch=? AND ${OUTLINE_SOURCE_ROW_SQL}
+    ORDER BY sequence,sequence_index,ordinal`
+    : `SELECT outline_source_json FROM journal_items
+    INDEXED BY journal_items_visible_position WHERE session_id=? AND epoch=? AND hidden=0
+    AND outline_source_json IS NOT NULL ORDER BY sequence,sequence_index,ordinal`
   const sources = db
-    .prepare(`SELECT outline_source_json FROM journal_items
-    INDEXED BY ${outlineIndex} WHERE session_id=? AND epoch=? AND ${OUTLINE_SOURCE_ROW_SQL}
-    ORDER BY sequence,sequence_index,ordinal`)
+    .prepare(sourcesSql)
     .all(...prefix)
     .map((row) => scope.decode<JournalOutlineSource>(row.outline_source_json))
   const byId = new Map(sources.map((source) => [source.item.itemId, source]))

@@ -505,22 +505,135 @@ it('skips full-table journal_items index builds on populated upgrades and serves
     )
   ).toBeNull()
 
-  // Usage-limit fallback must use journal_items_kind, never journal_items_visible_position.
+  // Usage-limit fallback must use turn-scoped journal_items_stop_turn, never journal_items_kind.
   const usagePlan = upgraded
     .prepare(
-      `EXPLAIN QUERY PLAN SELECT item_id FROM journal_items INDEXED BY journal_items_kind
-       WHERE session_id=? AND epoch=? AND hidden=0 AND root=1 AND kind='status' AND turn_item_id=?
+      `EXPLAIN QUERY PLAN SELECT item_id FROM journal_items INDEXED BY journal_items_stop_turn
+       WHERE session_id=? AND epoch=? AND hidden=0 AND root=1 AND kind='status' AND turn_item_id=? AND turn_item_id IS NOT NULL
        AND ${JOURNAL_USAGE_LIMIT_STATUS_FAILURE_SQL}
        ORDER BY sequence ASC,sequence_index ASC,ordinal ASC LIMIT 1`
     )
     .all('s1', 'ep1', 'turn-1')
     .map((row) => String(row.detail))
     .join(' | ')
-  expect(usagePlan).toContain('journal_items_kind')
-  expect(usagePlan).not.toContain('journal_items_visible_position')
+  expect(usagePlan).toContain(
+    'journal_items_stop_turn (session_id=? AND epoch=? AND turn_item_id=?)'
+  )
+  expect(usagePlan).not.toContain('journal_items_kind')
+
+  // Outline fallback must use v1.4.286 journal_items_visible_position with zero temp B-tree sort.
+  const outlinePlan = upgraded
+    .prepare(
+      `EXPLAIN QUERY PLAN SELECT outline_source_json FROM journal_items
+       INDEXED BY journal_items_visible_position WHERE session_id=? AND epoch=? AND hidden=0
+       AND outline_source_json IS NOT NULL ORDER BY sequence,sequence_index,ordinal`
+    )
+    .all('s1', 'ep1')
+    .map((row) => String(row.detail))
+    .join(' | ')
+  expect(outlinePlan).toContain('journal_items_visible_position (session_id=? AND epoch=?)')
+  expect(outlinePlan).not.toContain('TEMP B-TREE FOR ORDER BY')
+  expect(outlinePlan).not.toContain('journal_items_send_place')
 
   for (const name of deferredIndexes) {
     expect(hasJournalLookupIndex(upgraded, name)).toBe(false)
     expect(hasJournalLookupIndex(fresh, name)).toBe(true)
   }
+})
+
+it('matches v1.4.286 fallback results and index plans for usage-limit and outline reads', () => {
+  const populate = (db: Database.Database): void => {
+    const usageStatusPayload = JSON.stringify({
+      itemId: 'status-ul',
+      sequence: 2,
+      body: {
+        kind: 'status',
+        failure: { kind: 'usageLimitReached', message: 'limit reached', resetAt: 1_700_000_000_000 }
+      }
+    })
+    const outlineSource = JSON.stringify({
+      item: {
+        itemId: 'msg-1',
+        sequence: 1,
+        body: { kind: 'message', role: 'user', blocks: [{ kind: 'text', text: 'hello' }] }
+      },
+      message: { id: 'msg-1', role: 'user', blocks: [{ kind: 'text', text: 'hello' }] },
+      preview: 'hello'
+    })
+    db.exec(`
+      INSERT INTO journal_chat_state(session_id, workspace_id, epoch, last_sequence, retained_sequence, highest_fence)
+        VALUES('s1', 'w1', 'ep1', 3, 0, 1);
+      INSERT INTO journal_items(
+        session_id, epoch, item_id, ordinal, revision, sequence, sequence_index, owner_fence,
+        hidden, root, kind, message_role, turn_id, turn_item_id, opener_item_id,
+        payload_json, outline_source_json, placement_json
+      ) VALUES
+        ('s1', 'ep1', 'msg-1', 1, 1, 1, 0, 1, 0, 1, 'message', 'user', 't1', 'turn-1', NULL,
+          '{"itemId":"msg-1","sequence":1,"body":{"kind":"message","role":"user","blocks":[{"kind":"text","text":"hello"}]}}',
+          '${outlineSource}', '{}'),
+        ('s1', 'ep1', 'status-ul', 2, 1, 2, 0, 1, 0, 1, 'status', NULL, 't1', 'turn-1', NULL,
+          '${usageStatusPayload}', NULL, '{}'),
+        ('s1', 'ep1', 'status-other', 3, 1, 3, 0, 1, 0, 1, 'status', NULL, 't2', 'turn-2', NULL,
+          '{"itemId":"status-other","sequence":3,"body":{"kind":"status","failure":{"kind":"other"}}}',
+          NULL, '{}');
+    `)
+  }
+
+  // Fresh DB has the new additive indexes.
+  const freshDb = open(join(directory(), 'parity-fresh.db'))
+  populate(freshDb)
+
+  // Upgraded v1.4.286 DB lacks the 4 post-v1.4.286 indexes.
+  const upgradedPath = join(directory(), 'parity-upgraded.db')
+  const seeded = new Database(upgradedPath)
+  seeded.exec(JOURNAL_DOMAIN_SCHEMA_001)
+  seeded.pragma('user_version = 2')
+  populate(seeded)
+  seeded.close()
+  const upgradedDb = open(upgradedPath)
+
+  // Spy on real SQL executed by the fallback paths on upgradedDb.
+  const prepareSpy = vi.spyOn(upgradedDb, 'prepare')
+
+  const freshScope = new JournalSqlScope(freshDb, 's1', 'ep1')
+  const upgradedScope = new JournalSqlScope(upgradedDb, 's1', 'ep1')
+  const freshStatus = new JournalSqlStatusContext(freshScope)
+  const upgradedStatus = new JournalSqlStatusContext(upgradedScope)
+
+  // 1. Usage-limit lookups return identical results and execute INDEXED BY journal_items_stop_turn.
+  expect(readJournalSqlTurnUsageLimit(upgradedStatus, 'turn-1')).toEqual(
+    readJournalSqlTurnUsageLimit(freshStatus, 'turn-1')
+  )
+  expect(readJournalSqlTurnUsageLimit(upgradedStatus, 'turn-1')).not.toBeNull()
+  expect(
+    readJournalSqlTurnUsageLimitBetween(
+      upgradedStatus,
+      'turn-1',
+      { sequence: 1, sequenceIndex: 0, ordinal: 1 },
+      { sequence: 3, sequenceIndex: 0, ordinal: 3 }
+    )
+  ).toEqual(
+    readJournalSqlTurnUsageLimitBetween(
+      freshStatus,
+      'turn-1',
+      { sequence: 1, sequenceIndex: 0, ordinal: 1 },
+      { sequence: 3, sequenceIndex: 0, ordinal: 3 }
+    )
+  )
+  const seenSql = (): string[] => prepareSpy.mock.calls.map(([sql]) => sql)
+  const usageSqls = seenSql().filter((sql) => sql.includes('usageLimitReached'))
+  expect(usageSqls.length).toBeGreaterThanOrEqual(2)
+  for (const sql of usageSqls) {
+    expect(sql).toContain('INDEXED BY journal_items_stop_turn')
+    expect(sql).not.toContain('journal_items_kind')
+  }
+
+  // 2. Outline fallback returns identical results and executes INDEXED BY journal_items_visible_position.
+  expect(readJournalDomainOutline(upgradedScope, 64 * 1024)).toEqual(
+    readJournalDomainOutline(freshScope, 64 * 1024)
+  )
+  const outlineSql = seenSql().find((sql) => sql.includes('SELECT outline_source_json'))
+  expect(outlineSql).toContain('INDEXED BY journal_items_visible_position')
+  expect(outlineSql).not.toContain('journal_items_send_place')
+  prepareSpy.mockRestore()
 })
