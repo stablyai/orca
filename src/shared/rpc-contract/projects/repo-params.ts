@@ -15,7 +15,7 @@ import {
   requiredString
 } from '../rpc-param-primitives'
 import { createRepoUpdateSchema } from './repo-update-params'
-import { RepoSelector, RepoShow } from '../github/github-repo-target-params'
+import { RepoSelector, RepoWithHost } from '../github/github-repo-target-params'
 
 export const RepoPath = lazyZodSchema(() =>
   z.object({
@@ -56,7 +56,7 @@ export const RepoUpdate = createRepoUpdateSchema(RepoSelector.shape)
 
 /** `repo.setHidden`: sidebar-only; `repoHostId` picks one host's copy of a repo id set up on several. */
 export const RepoSetHidden = lazyZodSchema(() =>
-  RepoShow.extend({
+  RepoWithHost.extend({
     hidden: z.boolean()
   })
 )

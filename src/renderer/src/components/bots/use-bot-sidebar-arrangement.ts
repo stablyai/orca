@@ -23,13 +23,15 @@ import {
   arrangeBotSidebarEntries,
   withoutSharedBots
 } from '../../../../shared/bots/bot-sidebar-view'
+import { filterBotSidebarEntriesByHost } from '../../../../shared/bots/bot-sidebar-host-filter'
 import {
-  sharedBotHostOf,
+  isSharedBotHost,
   useSharedBotHosts
 } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import type { BotSidebarEntry } from '../../../../shared/bots/bot-sidebar-entries'
 import type { Bot } from '../../../../shared/bot-types'
 import type { BotGroup } from '../../../../shared/bots/bot-group'
+import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 
 export type BotHomeWorkersEntry = {
   own: WorktreeStatus
@@ -84,11 +86,15 @@ type Entry = BotSidebarEntry<Bot, BotGroup, FolderWorkspace>
 /** The Bots section's entries as Bot options list them, held still while the pointer is on the list. */
 export function useBotSidebarArrangement(
   entries: readonly Entry[],
-  homeWorkers: readonly BotHomeWorkersEntry[]
+  homeWorkers: readonly BotHomeWorkersEntry[],
+  asleepIds: ReadonlySet<string>
 ): Entry[] {
   const view = useAppStore((s) => s.botSidebarView)
-  // Read so a share coming or going re-arranges the list while Hide shared agents is on.
+  // Read so a share coming or going re-arranges the list.
   const anyShared = useSharedBotHosts().length > 0
+  const visibleHostIds = useAppStore((s) => s.botsVisibleHostIds)
+  // The Hosts filter picks among this account's own computers; a shared agent is never filtered by it.
+  const isShared = (hostId: ExecutionHostId): boolean => anyShared && isSharedBotHost(hostId)
   // Why gated: Manual and Name order read no activity, so stamps must not rerank them.
   const readsActivity = view.sortBy !== 'manual' && view.sortBy !== 'name'
   const worktreeActivityStamps = useAppStore((s) =>
@@ -100,14 +106,19 @@ export function useBotSidebarArrangement(
   const activityStamps = { worktreeActivityStamps, folderActivityStamps }
   const ranked = arrangeBotSidebarEntries(
     withoutSharedBots(
-      entries.map((entry, index) => ({ ...entry, index })),
+      filterBotSidebarEntriesByHost(
+        entries.map((entry, index) => ({ ...entry, index })),
+        visibleHostIds,
+        isShared
+      ),
       view,
-      (entry) => anyShared && entry.kind === 'bot' && sharedBotHostOf(entry.bot.hostId) !== null
+      (entry) => entry.kind === 'bot' && isShared(entry.bot.hostId)
     ),
     view,
     ({ index, ...entry }) => {
       const { own, workers, workerStatuses } = homeWorkers[index]!
       return {
+        asleep: asleepIds.has(entry.id),
         needsYou: [own, ...workerStatuses].some(botStatusNeedsAttention),
         activityAt: Math.max(
           selectWorkspaceLastActivityAt(

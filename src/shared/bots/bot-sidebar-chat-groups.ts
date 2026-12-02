@@ -18,18 +18,26 @@ export function withViewerChatTabs(
 
 /** The chats the sidebar lists: Home always, on any agent, owned or shared, made yet or not; the rest
  *  only with an open tab (an older host doesn't say, so its open chats all list). */
-export function botSidebarListedChats(chats: readonly BotChatTreeChat[]): BotChatTreeChat[] {
-  return chats.filter((chat) => !chat.closed && (chat.origin === 'home' || chat.tab !== false))
+export function botSidebarListedChats(
+  chats: readonly BotChatTreeChat[],
+  listsChat?: (chat: BotChatTreeChat) => boolean
+): BotChatTreeChat[] {
+  return chats.filter(
+    (chat) =>
+      !chat.closed && (chat.origin === 'home' || chat.tab !== false) && (listsChat?.(chat) ?? true)
+  )
 }
 
 /** The sidebar's chats (`botSidebarListedChats`) in the panel's order, each with the bot workspaces its
- *  workers have, live ones first. One no chat has goes under Home Chat; one whose chat has no tab is left out. */
+ *  workers have, live ones first. One no chat has goes under Home Chat; workspaces without a listed
+ *  chat come back unmatched, so they keep their own list. */
 export function groupBotWorkspacesByChat<T extends { id: string }>(
   chats: readonly BotChatTreeChat[],
   workspaces: readonly T[],
-  workspaceChats: Readonly<Record<string, string>>
-): BotSidebarChatGroup<T>[] {
-  const open = botSidebarListedChats(chats)
+  workspaceChats: Readonly<Record<string, string>>,
+  listsChat?: (chat: BotChatTreeChat) => boolean
+): { groups: BotSidebarChatGroup<T>[]; unmatchedWorkspaces: T[] } {
+  const open = botSidebarListedChats(chats, listsChat)
   const listed = [
     ...open.filter((chat) => chat.origin === 'home'),
     ...open.filter((chat) => chat.origin !== 'home')
@@ -39,11 +47,13 @@ export function groupBotWorkspacesByChat<T extends { id: string }>(
   // Within a chat, a workspace waiting on the owner leads, then running ones; Smart order otherwise.
   const ranked = rankBotWorkspacesByLive(chats, workspaces)
   const homeId = chats.find((chat) => chat.origin === 'home' && !chat.closed)?.chatId
+  const unmatchedWorkspaces: T[] = []
   for (const workspace of ranked) {
     const chatId = workspaceChats[workspace.id] ?? homeId
-    ;(chatId === undefined ? undefined : byChatId.get(chatId))?.workspaces.push(workspace)
+    const group = chatId === undefined ? undefined : byChatId.get(chatId)
+    ;(group?.workspaces ?? unmatchedWorkspaces).push(workspace)
   }
-  return groups
+  return { groups, unmatchedWorkspaces }
 }
 
 /** The workspaces with any a worker waits on the owner in first, then running ones, else in given order. */

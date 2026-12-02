@@ -8,9 +8,13 @@ import { BotChatTreeReadSchema } from '../../../shared/bots/bot-chat-tree-schema
 import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import { BOT_TEAMMATE_FALLBACK_NAME, botHomePlaceholderId } from '../../../shared/bots/bot-home-of'
 import { botHomeOfChat, botHomesOfChats } from '../bot-conversation-acts-for'
-import { withBotChatPeople } from './bot-share-chats'
+import { botChatsOfPerson, withBotChatPeople } from './bot-share-chats'
+import { searchBotChats } from '../bot-chat-search-host'
+import { makeTestBot } from '../bot.test-fixture'
 import { NO_HOME_CHAT_ID } from '../../../shared/bots/bot-chat-tree-model'
 import { OWNER_UNMADE_HOME_ID } from '../bot-chat-tree-viewer'
+import { botChatWhose, botPeoplePicker, botPersonPick } from '../../../shared/bots/bot-chat-people'
+import { botChatListView } from '../../../shared/bots/bot-chat-tree-view'
 
 const SHARES: NonNullable<Bot['shares']> = [
   {
@@ -82,22 +86,21 @@ const chat = (chatId: string): BotChatTreeChat => ({
 describe('whose chat each of the owner’s chats is', () => {
   const ids = ['own', 'alice', 'boSlack', 'both', 'stranger', 'unrecorded']
   const people = (shares: Bot['shares']) =>
-    withBotChatPeople(sources(), { shares }, { chats: ids.map(chat) }).chats.map(
-      (entry) => entry.person
-    )
+    withBotChatPeople(sources(), { shares }, { chats: ids.map(chat) }).chats.map(botChatWhose)
+  const NAMELESS = BOT_TEAMMATE_FALLBACK_NAME
 
-  it('names a teammate by their share’s name alone, never its email, and no one else', () => {
+  it('names a teammate by their share’s name alone; several people, no one; a removed one, still them', () => {
     expect(people(SHARES)).toEqual([
-      undefined,
+      'owner',
       { accountId: 'acc-alice', name: 'Alice Park' },
-      { accountId: 'acc-bo', name: BOT_TEAMMATE_FALLBACK_NAME },
-      undefined,
-      undefined,
-      undefined
+      { accountId: 'acc-bo', name: NAMELESS },
+      'no-one',
+      { accountId: 'acc-gone', name: NAMELESS },
+      'owner'
     ])
   })
 
-  it('names the person of a Home not made yet, and no one whose share was declined', () => {
+  it('names the person of a Home not made yet, a declined share’s too', () => {
     const declined = SHARES.map((share) =>
       share.kind === 'account' && share.accountId === 'acc-alice'
         ? { ...share, declinedAt: 2 }
@@ -107,17 +110,12 @@ describe('whose chat each of the owner’s chats is', () => {
       sources(),
       { shares: declined },
       {
-        chats: [
-          chat('alice'),
-          chat(botHomePlaceholderId('acc-bo')),
-          chat(botHomePlaceholderId('acc-alice'))
-        ]
+        chats: [chat(botHomePlaceholderId('acc-bo')), chat(botHomePlaceholderId('acc-alice'))]
       }
     )
-    expect(read.chats.map((entry) => entry.person)).toEqual([
-      undefined,
-      { accountId: 'acc-bo', name: BOT_TEAMMATE_FALLBACK_NAME },
-      undefined
+    expect(read.chats.map((entry) => botChatWhose(entry))).toEqual([
+      { accountId: 'acc-bo', name: NAMELESS },
+      { accountId: 'acc-alice', name: expect.any(String) }
     ])
   })
 
@@ -168,5 +166,79 @@ describe('whose chat each of the owner’s chats is', () => {
       undefined,
       { accountId: 'acc-alice', name: 'Alice Park' }
     ])
+  })
+})
+
+describe('whose chats the Chats tab opens on', () => {
+  const ids = ['own', 'alice', 'boSlack', 'unrecorded']
+  // Alice's copy of the agent, as her host lists it to her.
+  const ALICES_COPY = {
+    shareViewer: {
+      accountId: 'acc-alice',
+      ownerName: 'Sam',
+      teammates: [
+        { accountId: 'acc-alice', name: 'Alice Park' },
+        { accountId: 'acc-bo', name: 'Bo' }
+      ]
+    }
+  }
+  const shown = (copy: Parameters<typeof botPeoplePicker>[0], viewer?: { accountId: string }) => {
+    const read = withBotChatPeople(sources(), { shares: SHARES }, { chats: ids.map(chat) }, viewer)
+    const entries = botPeoplePicker(copy, null)
+    const list = (pick: ReturnType<typeof botPersonPick>) =>
+      botChatListView(read.chats, { steps: 0, query: '', search: null, pick }).found.map(
+        (hit) => hit.chat.chatId
+      )
+    return {
+      hasFilter: entries !== null,
+      byDefault: list(botPersonPick(entries, null)),
+      everyone: list({ kind: 'everyone' })
+    }
+  }
+
+  it("opens on the owner's own chats, an unrecorded chat among them, and lists all on Everyone", () => {
+    expect(shown({ shares: SHARES })).toEqual({
+      hasFilter: true,
+      byDefault: ['own', 'unrecorded'],
+      everyone: ids
+    })
+  })
+
+  it('gives a teammate the filter too, opened on their own chats alone', () => {
+    expect(shown(ALICES_COPY, { accountId: 'acc-alice' })).toEqual({
+      hasFilter: true,
+      byDefault: ['alice'],
+      everyone: ids
+    })
+  })
+})
+
+describe('a search of one person’s chats', () => {
+  it('finds theirs past more matches of others than the limit holds', async () => {
+    const src = sources()
+    // Thirty of the owner's matches, unrecorded, come before Alice's one.
+    const chats = [...Array.from({ length: 30 }, (_, i) => chat(`fix ${i}`)), chat('alice')]
+    const tree = {
+      chats: chats.map((entry) => ({ ...entry, title: 'fix it' })),
+      workspaceChats: {}
+    }
+    const search = (person?: string | null) =>
+      searchBotChats(
+        {
+          bots: () => [makeTestBot({ id: 'bot-1', shares: SHARES })],
+          treeParts: async () => ({ tree, placed: [], workerChats: [], rootOf: (id) => id }),
+          contentMatches: async () => [],
+          dispatchWorkers: async () => []
+        },
+        { botId: 'bot-1', query: 'fix', limit: 30 },
+        { person: { accountId: 'acc-alice' } },
+        botChatsOfPerson(src, { shares: SHARES }, { accountId: 'acc-alice' }, person)
+      )
+    const mine = await search('acc-alice')
+    expect([mine.chats.map((entry) => entry.chatId), mine.more]).toEqual([['alice'], 0])
+    const owners = await search(null)
+    expect([owners.chats.length, owners.more]).toEqual([30, 0])
+    const everyone = await search()
+    expect([everyone.chats.length, everyone.more]).toEqual([30, 1])
   })
 })

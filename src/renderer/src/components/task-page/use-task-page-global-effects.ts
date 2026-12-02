@@ -28,15 +28,12 @@ export function useTaskPageGlobalEffects(model: TaskPageJiraSummaryGenerationMod
     taskSource,
     activeModal,
     linearStatusContextKey,
-    preflightStatusChecked,
-    preflightStatusContextKey,
     checkLinearConnection,
     refreshPreflightStatus,
     expectedPreflightContextKey,
     jiraStatusContextKey,
     checkJiraConnection,
     providerRuntimeContextKey,
-    preflightStatusCurrent,
     linearStatusReady,
     jiraStatusReady,
     githubListPending,
@@ -112,9 +109,10 @@ export function useTaskPageGlobalEffects(model: TaskPageJiraSummaryGenerationMod
     selectedJiraIssue
   ])
   useEffect(() => {
-    if (!preflightStatusCurrent || !preflightStatusChecked) {
-      void refreshPreflightStatus()
-    }
+    // The host owns freshness. Reopening Tasks can pick up an external install or sign-in.
+    void refreshPreflightStatus()
+  }, [expectedPreflightContextKey, refreshPreflightStatus])
+  useEffect(() => {
     if (!linearStatusReady) {
       void checkLinearConnection()
     }
@@ -124,16 +122,11 @@ export function useTaskPageGlobalEffects(model: TaskPageJiraSummaryGenerationMod
   }, [
     checkJiraConnection,
     checkLinearConnection,
-    expectedPreflightContextKey,
     jiraStatusContextKey,
     jiraStatusReady,
     linearStatusContextKey,
     linearStatusReady,
-    providerRuntimeContextKey,
-    preflightStatusContextKey,
-    preflightStatusChecked,
-    preflightStatusCurrent,
-    refreshPreflightStatus
+    providerRuntimeContextKey
   ])
 
   const nextModel = model as typeof model & {

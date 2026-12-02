@@ -207,7 +207,8 @@ export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) 
     journalEpoch: state.epoch,
     support: threadGoalSupport,
     reported: reportedThreadGoal,
-    mutate,
+    write,
+    capturePresentation,
     send,
     agent
   })

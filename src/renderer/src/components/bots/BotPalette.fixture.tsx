@@ -214,6 +214,7 @@ export const groupReveal = defineFixture({
     botSidebarView: {
       sortBy: 'manual',
       hidePausedBots: false,
+      hideSleepingBots: false,
       hideSharedBots: false,
       hideSleepingWorkers: false
     },

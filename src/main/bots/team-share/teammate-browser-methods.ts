@@ -67,6 +67,7 @@ export const TEAMMATE_BROWSER_METHODS = {
     'browser.grab.cancel',
     'browser.grab.captureSelection',
     'browser.grab.extractHover',
+    'browser.grab.navigate',
     'browser.grab.pickedPresent',
     'browser.grab.setMode',
     'browser.grab.viewportBridge',

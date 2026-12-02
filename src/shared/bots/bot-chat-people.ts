@@ -1,7 +1,7 @@
 // Whose chat or item each of a shared bot's is on the owner's lists, and the person filters of Chats and Items.
 import type { Bot } from '../bot-types'
 import type { BotItem } from './bot-items'
-import type { BotChatPerson, BotChatTreeChat } from './bot-chat-tree'
+import type { BotChatPerson, BotChatTreeChat, BotChatWhose } from './bot-chat-tree'
 import { botSharePersonName } from './bot-home-of'
 import { botShareUsable } from './bot-team-shares'
 
@@ -24,21 +24,71 @@ export type BotChatPersonPick =
   | { kind: 'owner' }
   | { kind: 'person'; person: BotChatPerson }
 
-export function botChatPickHas(pick: BotChatPersonPick, chat: BotChatTreeChat): boolean {
+/** Whose a chat is, as its host stamped it; a chat from an older host is a teammate's or the owner's. */
+export function botChatWhose(chat: Pick<BotChatTreeChat, 'person' | 'noOne'>): BotChatWhose {
+  return chat.noOne ? 'no-one' : (chat.person ?? 'owner')
+}
+
+function pickHas(pick: BotChatPersonPick, whose: BotChatWhose): boolean {
   switch (pick.kind) {
     case 'everyone':
       return true
     case 'owner':
-      return chat.person === undefined
+      return whose === 'owner'
     case 'person':
-      return chat.person?.accountId === pick.person.accountId
+      return typeof whose === 'object' && whose.accountId === pick.person.accountId
   }
+}
+
+/** The chat as the pick shows it: only the pick's workers (each by its own Run's starter), under the
+ *  chat when the chat or any of its workers, sent or not (`workPeople`), is the pick's; null when none is. */
+export function botChatOfPick(
+  pick: BotChatPersonPick,
+  chat: BotChatTreeChat
+): BotChatTreeChat | null {
+  if (pick.kind === 'everyone') {
+    return chat
+  }
+  const whose = botChatWhose(chat)
+  const has = (worker: BotChatTreeChat['running'][number]) => pickHas(pick, worker.whose ?? whose)
+  const running = chat.running.filter(has)
+  const finished = chat.finished.filter(has)
+  // A worker of theirs the rows leave out (an older finished one) still keeps the chat.
+  const theirsUnder = chat.workPeople?.some((person) => pickHas(pick, person)) ?? false
+  if (!pickHas(pick, whose) && !theirsUnder && running.length === 0 && finished.length === 0) {
+    return null
+  }
+  if (running.length === chat.running.length && finished.length === chat.finished.length) {
+    return chat
+  }
+  const failedGone = chat.finished.filter((worker) => !has(worker) && worker.state === 'failed')
+  return {
+    ...chat,
+    running,
+    runningTotal: chat.runningTotal - (chat.running.length - running.length),
+    finished,
+    finishedTotal: chat.finishedTotal - (chat.finished.length - finished.length),
+    failedTotal: chat.failedTotal - failedGone.length
+  }
+}
+
+/** A pick as a search asks for it: absent everyone, null the owner's, else a teammate's account. */
+export function botChatPickParam(pick: BotChatPersonPick): string | null | undefined {
+  return pick.kind === 'everyone' ? undefined : pick.kind === 'owner' ? null : pick.person.accountId
+}
+
+export function botChatPickOfParam(person: string | null | undefined): BotChatPersonPick {
+  return person === undefined
+    ? { kind: 'everyone' }
+    : person === null
+      ? { kind: 'owner' }
+      : { kind: 'person', person: { accountId: person, name: '' } }
 }
 
 /** One person the pick offers, the viewer ("you") first; `name` null when the host doesn't know it. */
 export type BotPeopleEntry = { pick: BotChatPersonPick; name: string | null }
 
-/** Whom an agent's Items filter offers, as its viewer sees them: the viewer first, then the owner (on
+/** Whom an agent's Chats and Items filters offer, as its viewer sees them: the viewer first, then the owner (on
  *  a teammate's copy) and the teammates; null for an agent shared with no one. The owner's own copy
  *  reads its share list; a teammate's, the people its host named (`shareViewer`). */
 export function botPeoplePicker(
@@ -80,9 +130,9 @@ export function sameBotPersonPick(a: BotChatPersonPick, b: BotChatPersonPick): b
     : a.kind === b.kind
 }
 
-/** Whom the Items tab shows: the viewer's own until another pick, and everyone's for an agent shared
- *  with no one. A pick whose person is gone falls back to the viewer's own. */
-export function botItemsPersonPick(
+/** Whom the Chats and Items tabs show: the viewer's own until another pick, and everyone's for an
+ *  agent shared with no one. A pick whose person is gone falls back to the viewer's own. */
+export function botPersonPick(
   entries: readonly Pick<BotPeopleEntry, 'pick'>[] | null,
   picked: BotChatPersonPick | null
 ): BotChatPersonPick {

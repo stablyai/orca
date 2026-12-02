@@ -26,6 +26,7 @@ import {
   savedChatAuthUsesGeminiApiKey
 } from '../../../../antigravity/antigravity-chat-route'
 import { readyAntigravityHostAcpVersion } from '../../../../antigravity/antigravity-host-acp'
+import { reconcileAgyLoginWatchAfterInAppSignIn } from '../../../../antigravity/agy-login-change-watch'
 import { antigravityChatSignIn } from '../../../../antigravity/antigravity-chat-account'
 import { agentModelCatalogStore } from '../../../../native-chat/agent-model-catalog/agent-model-catalog-store'
 import {
@@ -120,6 +121,7 @@ const agySignInHost = (runtime: OrcaRuntimeService): AntigravityChatSignInHost =
     if (intent === 'changeAccount') {
       await saveCurrentAgyLogin()
     }
+    await reconcileAgyLoginWatchAfterInAppSignIn()
   }
 })
 

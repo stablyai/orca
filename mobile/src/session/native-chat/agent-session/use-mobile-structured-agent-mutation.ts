@@ -60,7 +60,7 @@ export function useMobileStructuredAgentMutate(args: {
       if (shouldReportError?.() !== false) {
         onSendError(result.message)
       }
-      return { status: 'rejected' }
+      return { status: 'rejected', failure: result.failure }
     },
     [agentName, client, enabled, hostUpdate, onSendError, sessionId, stateRef]
   )

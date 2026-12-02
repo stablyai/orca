@@ -289,17 +289,17 @@ function partitionWorkerChats<T extends { chatId: string }>(
   return { shown, hidden }
 }
 
-const sharedTreeBuilds = createSharedBotBuilds<BotChatHostTree>()
+const sharedTreeBuilds = createSharedBotBuilds<BotChatTreeParts>()
 
 /** A full read is shared by every caller asking at once; a page read is one caller's own. */
-export function readSharedBotChatTree(
+export function readSharedBotChatTreeParts(
   runtime: OrcaRuntimeService,
   params: BotChatTreeParams
-): Promise<BotChatHostTree> {
+): Promise<BotChatTreeParts> {
   const host = runtimeBotChatTreeHost(runtime)
   return params.chatId === undefined
-    ? sharedTreeBuilds(runtime, params.botId, () => readBotChatTree(host, params))
-    : readBotChatTree(host, params)
+    ? sharedTreeBuilds(runtime, params.botId, () => readBotChatTreeParts(host, params))
+    : readBotChatTreeParts(host, params)
 }
 
 export function runtimeBotChatTreeHost(runtime: OrcaRuntimeService): BotChatTreeHost {

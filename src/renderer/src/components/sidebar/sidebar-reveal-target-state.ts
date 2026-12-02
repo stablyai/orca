@@ -29,7 +29,8 @@ import type { BotGroup } from '../../../../shared/bots/bot-group'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
 import { getActiveSidebarWorkspaceId } from '../../../../shared/workspace/identity/workspace-scope'
-import { sharedBotHostOf } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
+import { botSidebarHostShown } from '../../../../shared/bots/bot-sidebar-host-filter'
+import { isSharedBotHost } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import {
   buildBotWorkerOwners,
   resolveSidebarRevealTarget,
@@ -126,12 +127,15 @@ function ownerInputs(
   const hideBotCreatedWorkspaces = state.hideBotCreatedWorkspaces !== false
   const hidePausedBots = state.botSidebarView?.hidePausedBots === true
   const hideShared = state.botSidebarView?.hideSharedBots === true
+  const visibleHostIds = state.botsVisibleHostIds ?? null
   const owners: SidebarRevealOwner[] = entries.map((entry) => ({
     kind: entry.kind,
     entryKey: entry.entryKey,
     home: entry.home,
     hidden:
-      (hidePausedBots && entry.paused) || (hideShared && sharedBotHostOf(entry.hostId) !== null),
+      (hidePausedBots && entry.paused) ||
+      (hideShared && entry.kind === 'bot' && isSharedBotHost(entry.hostId)) ||
+      !botSidebarHostShown(entry.hostId, visibleHostIds, isSharedBotHost),
     hostDown: isBotHostDown(entry.hostId)
   }))
   return {

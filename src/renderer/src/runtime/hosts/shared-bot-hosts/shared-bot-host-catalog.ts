@@ -152,6 +152,11 @@ export function sharedBotHostOf(hostId: ExecutionHostId): SharedBotHostView | nu
     : null
 }
 
+/** `sharedBotHostOf` as a yes/no, for filters that skip shared agents' hosts. */
+export function isSharedBotHost(hostId: ExecutionHostId): boolean {
+  return sharedBotHostOf(hostId) !== null
+}
+
 /** The host running a shared agent, by its id; null for an agent not shared with this account. */
 export function sharedBotHostIdOf(botId: string): ExecutionHostId | null {
   const shared = views.find((view) => view.botId === botId)
@@ -245,6 +250,12 @@ export function readTeamSharingOffered(): boolean {
 
 export function useTeamSharingOffered(): boolean {
   return useSyncExternalStore(subscribeSharedBotHosts, readTeamSharingOffered)
+}
+
+/** Whether this account's Orca Cloud said it takes no shares; false while unanswered, and in a paired
+ *  web window, which never asks, so a shared agent's own people still show there. */
+export function useTeamSharingRefused(): boolean {
+  return useSyncExternalStore(subscribeSharedBotHosts, () => sharing === false)
 }
 
 /** The shares offered to this account that wait for its Accept or Decline. */

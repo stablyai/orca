@@ -119,6 +119,7 @@ const BROWSER_COMMAND_NAMES = [
   'browserGrabPickedPresent',
   'browserGrabCaptureSelection',
   'browserGrabExtractHover',
+  'browserGrabNavigate',
   'browserGrabViewportBridge',
   'browserGrabWatch',
   'browserStorageLocalGet',

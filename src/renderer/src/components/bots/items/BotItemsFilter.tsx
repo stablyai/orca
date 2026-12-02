@@ -15,7 +15,7 @@ import { useTranslate, type Translate } from '@/i18n/use-translate'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { BotItem } from '../../../../../shared/bots/bot-items'
 import {
-  botItemsPersonPick,
+  botPersonPick,
   botPickedOther,
   sameBotPersonPick,
   type BotChatPersonPick
@@ -78,7 +78,7 @@ export function BotItemsFilterButton({
   const on = group
     ? group.named !== null
     : isBotItemFilterOn(filter) ||
-      (people !== null && !sameBotPersonPick(people.pick, botItemsPersonPick(people.entries, null)))
+      (people !== null && !sameBotPersonPick(people.pick, botPersonPick(people.entries, null)))
   // Checked bots lead, in the order they had as the menu opened, so rows don't jump under the pointer.
   const [botOrder, setBotOrder] = useState<readonly string[]>([])
   const orderBots = (): void =>
