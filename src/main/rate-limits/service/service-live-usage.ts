@@ -211,8 +211,10 @@ export abstract class RateLimitServiceLiveUsage extends RateLimitServiceFetchTar
     )
   }
 
-  ingestLiveCodexRateLimits(home: string, payload: object): void {
+  ingestLiveCodexRateLimits(home: string, payload: unknown): void {
     if (
+      typeof payload !== 'object' ||
+      payload === null ||
       this.publicationStopped ||
       this.codexLiveNotifications.has(payload) ||
       !this.isProviderUsageEnabled('codex')

@@ -83,7 +83,7 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
       },
       bindCodexRateLimits: (home) => {
         const service = this.accounts.usageRateLimits()
-        return service?.bindLiveUsage<object>('codex', home, (payload) =>
+        return service?.bindLiveUsage<unknown>('codex', home, (payload) =>
           service.ingestLiveCodexRateLimits(home, payload)
         )
       },

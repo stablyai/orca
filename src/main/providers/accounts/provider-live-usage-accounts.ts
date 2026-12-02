@@ -114,5 +114,6 @@ export function providerLiveUsageAccounts(
         credentialRevision: indexed.credentialRevision
       }
     }
+    return undefined
   }
 }
