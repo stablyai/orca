@@ -748,7 +748,13 @@ fn dispatch_rpc(
             Ok(json!({ "health": probe_system_resolver_health() })),
             false,
         ),
-        "ptySpawnHealth" => (Ok(json!({ "healthy": probe_pty_spawn_health() })), false),
+        "ptySpawnHealth" => {
+            if probe_pty_spawn_health() {
+                (Ok(json!({ "healthy": true })), false)
+            } else {
+                (Err("PTY spawn health probe failed".into()), false)
+            }
+        }
         "asyncIoHealth" => (Ok(json!({ "state": "healthy", "pendingMs": 0 })), false),
         "fullDiskAccessStatus" => (
             Ok(json!({ "status": probe_full_disk_access_status() })),

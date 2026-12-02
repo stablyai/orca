@@ -25,6 +25,7 @@ export type MacRustDaemonLaunchdParams = {
   socketPath: string
   tokenPath: string
   launchNonce: string
+  expectedLaunchNonce: string | null
 }
 
 export type MacRustDaemonLaunchdResult = {
@@ -134,7 +135,10 @@ export async function launchMacRustDaemonViaLaunchd(
       await delay(JOB_CHECK_INTERVAL_MS)
     }
   }
-  if (client.getDaemonIdentity()?.launchNonce !== params.launchNonce) {
+  if (
+    params.expectedLaunchNonce !== null &&
+    client.getDaemonIdentity()?.launchNonce !== params.expectedLaunchNonce
+  ) {
     client.disconnect()
     await stopMacDaemonJob(service)
     return null

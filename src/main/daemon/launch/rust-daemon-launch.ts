@@ -77,7 +77,7 @@ export async function resolveRustDaemonBinary(): Promise<string | null> {
           trackRustNativeDaemonLaunch({
             daemon: 'terminal_host',
             outcome: 'fallback_node',
-            reason: 'windows_relocation_failed'
+            reason: process.platform === 'win32' ? 'windows_relocation_failed' : 'relocation_failed'
           })
         }
         return relocated
@@ -137,14 +137,6 @@ export type RustDaemonLaunchResult = {
   client: DaemonClient
   shutdown?: () => Promise<void>
   ownsTransferredSessions?: boolean
-}
-
-export async function shutdownRustDaemonLaunch(result: RustDaemonLaunchResult): Promise<void> {
-  if (result.shutdown) {
-    await result.shutdown()
-  } else if (result.child) {
-    await terminateLaunchedDaemonChild(result.child)
-  }
 }
 
 async function spawnAndWaitForRustDaemon(
@@ -225,7 +217,6 @@ export async function tryLaunchRustDaemon(
   if (
     process.platform === 'darwin' &&
     params.macosLoginSessionWatch &&
-    params.pidPath &&
     getAppEnvironment().isPackaged()
   ) {
     const launchdResult = await launchMacRustDaemonViaLaunchd({
@@ -235,15 +226,18 @@ export async function tryLaunchRustDaemon(
       userDataPath: params.userDataPath,
       socketPath: params.socketPath,
       tokenPath: params.tokenPath,
-      launchNonce: params.launchNonce
+      launchNonce: params.launchNonce,
+      expectedLaunchNonce: params.pidPath ? params.launchNonce : null
     })
     if (launchdResult) {
-      trackRustNativeDaemonLaunch({ daemon: 'terminal_host', outcome: 'launched', reason: 'ok' })
+      if (params.pidPath) {
+        trackRustNativeDaemonLaunch({ daemon: 'terminal_host', outcome: 'launched', reason: 'ok' })
+      }
       return { child: null, client: launchdResult.client, shutdown: launchdResult.shutdown }
     }
   }
 
-  if (process.platform === 'linux' && params.pidPath) {
+  if (process.platform === 'linux') {
     const scopedSpec = await resolveLinuxRustDaemonScopeCommand(
       binPath,
       finalArgs,
@@ -253,7 +247,13 @@ export async function tryLaunchRustDaemon(
     if (scopedSpec) {
       const scopedResult = await spawnAndWaitForRustDaemon(scopedSpec, params, true)
       if (scopedResult) {
-        trackRustNativeDaemonLaunch({ daemon: 'terminal_host', outcome: 'launched', reason: 'ok' })
+        if (params.pidPath) {
+          trackRustNativeDaemonLaunch({
+            daemon: 'terminal_host',
+            outcome: 'launched',
+            reason: 'ok'
+          })
+        }
         return scopedResult
       }
       console.warn(
