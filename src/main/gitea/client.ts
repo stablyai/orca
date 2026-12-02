@@ -16,6 +16,7 @@ import {
 import { cancelUnreadResponseBody } from '../lib/unread-response-body'
 import {
   getGiteaAuthConfig,
+  giteaApiBaseUrlForRepo,
   giteaAuthHeadersForBaseUrl,
   normalizeGiteaApiBaseUrl
 } from './auth-config'
@@ -41,10 +42,6 @@ type RequestOptions = {
   timeoutMs?: number
   // Why: only a single-resource fetch may read 404 as "absent". See requestJsonAtBase.
   allowNotFound?: boolean
-}
-
-function configuredApiBaseUrl(repo: GiteaRepoRef): string {
-  return getGiteaAuthConfig().apiBaseUrl ?? repo.apiBaseUrl
 }
 
 function apiUrl(baseUrl: string, path: string, searchParams?: RequestOptions['searchParams']): URL {
@@ -96,15 +93,15 @@ function requestJson<T>(
   options: RequestOptions = {},
   throwOnFailure = false
 ): Promise<T | null> {
-  return requestJsonAtBase(configuredApiBaseUrl(repo), path, options, throwOnFailure)
+  return requestJsonAtBase(giteaApiBaseUrlForRepo(repo), path, options, throwOnFailure)
 }
 
 function encodedRepoPath(repo: GiteaRepoRef): string {
   return `${encodeURIComponent(repo.owner)}/${encodeURIComponent(repo.repo)}`
 }
 
-function giteaPullRequestScanKey(repo: GiteaRepoRef): string {
-  return `${configuredApiBaseUrl(repo)}/${encodedRepoPath(repo)}`
+function giteaPullRequestScanKey(repo: GiteaRepoRef, baseUrl?: string): string {
+  return `${baseUrl ?? giteaApiBaseUrlForRepo(repo)}/${encodedRepoPath(repo)}`
 }
 
 /** Invalidate after creation so card refreshes cannot reuse a cached miss. */
@@ -238,12 +235,15 @@ export async function getGiteaPullRequestForBranch(
   }
 
   if (branchName) {
+    // Snapshot the base once so a mid-scan Settings change cannot mix pages across servers.
+    const scanBaseUrl = giteaApiBaseUrlForRepo(repo)
+    const scanKey = giteaPullRequestScanKey(repo, scanBaseUrl)
     const pullRequests = await scanGiteaPullRequests(
       // Strict scans must not inherit an empty result produced by a failed lenient scan.
-      throwOnFailure ? `${giteaPullRequestScanKey(repo)}::strict` : giteaPullRequestScanKey(repo),
+      throwOnFailure ? `${scanKey}::strict` : scanKey,
       (page) =>
-        requestJson<RawGiteaPullRequest[]>(
-          repo,
+        requestJsonAtBase<RawGiteaPullRequest[]>(
+          scanBaseUrl,
           `/repos/${encodedRepoPath(repo)}/pulls`,
           {
             searchParams: {

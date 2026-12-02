@@ -35,8 +35,7 @@ import {
   SidebarRowAsk,
   SidebarRowMark,
   SidebarLabel,
-  SidebarRowText,
-  sidebarRowStylesSheet
+  SidebarRowText
 } from './MobileSessionSidebarRow'
 import type { MobileSessionController } from '../use-mobile-session-controller'
 
@@ -69,7 +68,6 @@ export const MobileSessionSidebarTabs = memo(function MobileSessionSidebarTabs({
 }) {
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
-  const sidebarRowStyles = useThemedStyles(sidebarRowStylesSheet)
   const reduceMotion = useReduceMotion()
   const t = useMobileTranslation()
   const rowPress = (pressed: boolean) =>
@@ -256,14 +254,12 @@ export const MobileSessionSidebarTabs = memo(function MobileSessionSidebarTabs({
       >
         {({ pressed }) => (
           <MotionView style={[styles.foldRow, rowPress(pressed)]}>
-            <View style={sidebarRowStyles.mark}>
-              <DisclosureChevron expanded={olderOpen} collapsedDeg={0} expandedDeg={90}>
-                <ChevronRight size={15} color={colors.textMuted} />
-              </DisclosureChevron>
-            </View>
             <Text style={styles.quiet}>
               {t('session.tabsSheet.olderCount', '{{count}} older', { count: older.length })}
             </Text>
+            <DisclosureChevron expanded={olderOpen} collapsedDeg={0} expandedDeg={90}>
+              <ChevronRight size={15} color={colors.textMuted} />
+            </DisclosureChevron>
           </MotionView>
         )}
       </Pressable>
@@ -317,13 +313,13 @@ export const MobileSessionSidebarTabs = memo(function MobileSessionSidebarTabs({
 
 const stylesSheet = themedStyleSheet((colors) => ({
   loneGroup: { height: spacing.lg },
-  // Agents list's fold: chevron, then "3 older", lined up with the row text.
+  // Indented to the tab-title rail: "3 older" followed by its disclosure chevron.
   foldRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.md,
     minHeight: 44,
-    paddingLeft: spacing.md,
+    paddingLeft: spacing.md + SIDEBAR_MARK_SIZE + spacing.md,
     borderRadius: radii.control
   },
   quiet: { ...type.rowTitle, color: colors.textSecondary },

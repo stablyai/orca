@@ -21,20 +21,34 @@ export function useMobileSessionSenderSync(hostId: string, worktreeId: string) {
   )
 
   const applySenderResult = useCallback(
-    (result: SessionTabsResult, source?: SessionTabsStreamSource | 'superseded-list'): void => {
+    (
+      result: SessionTabsResult,
+      source?: SessionTabsStreamSource | 'superseded-list',
+      listFence?: number
+    ): void => {
       lastSenderScopeRef.current = { scopeKey: senderScopeKey, worktree: result.worktree }
       // Sender scopes order by their own (epoch, revision); apply on receipt before tab gates can drop the frame.
-      mobileAgentSenderStore.applySessionTabsResult(senderHostKey, result, source)
+      mobileAgentSenderStore.applySessionTabsResult(senderHostKey, result, source, listFence)
     },
     [senderHostKey, senderScopeKey]
   )
 
   const observeListSenderResult = useCallback(
-    (result: SessionTabsResult): void => {
+    (result: SessionTabsResult, listFence?: number): void => {
       lastSenderScopeRef.current = { scopeKey: senderScopeKey, worktree: result.worktree }
-      mobileAgentSenderStore.applySessionTabsResult(senderHostKey, result, 'superseded-list')
+      mobileAgentSenderStore.applySessionTabsResult(
+        senderHostKey,
+        result,
+        'superseded-list',
+        listFence
+      )
     },
     [senderHostKey, senderScopeKey]
+  )
+
+  const captureListSenderFence = useCallback(
+    (): number => mobileAgentSenderStore.captureListFence(),
+    []
   )
 
   const hasSenderSyncNeed = useCallback(
@@ -49,6 +63,7 @@ export function useMobileSessionSenderSync(hostId: string, worktreeId: string) {
   return {
     applySenderResult,
     observeListSenderResult,
+    captureListSenderFence,
     hasSenderSyncNeed,
     noteSenderSyncFailure
   }
