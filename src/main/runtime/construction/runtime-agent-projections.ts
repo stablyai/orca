@@ -4,6 +4,7 @@ import {
   type AgentSenderHandleReads
 } from '../agent-senders/runtime-agent-sender-associations'
 import { fingerprintOrchestrationPeer } from '../orchestration/federation/environment-transport'
+import { AgentOrchestrationGraphRevision } from '../orchestration/crew/agent-orchestration-graph-revision'
 import {
   RuntimeAgentOrchestrationProjection,
   type RuntimeAgentOrchestrationDependencies
@@ -72,8 +73,12 @@ export function createRuntimeAgentProjections(
       return principals.get(environmentId)
     }
   })
+  const orchestration = new RuntimeAgentOrchestrationProjection(dependencies)
   return {
-    orchestration: new RuntimeAgentOrchestrationProjection(dependencies),
+    orchestration,
+    orchestrationReply: new AgentOrchestrationGraphRevision(orchestration, {
+      getSessionRevision: () => dependencies.getSessionRecords()?.senderIdentityRevision?.()
+    }),
     senders,
     /** The RPC server owns the pairing key clients authenticate this host by. */
     setPeerKey: (read: () => string | null) => {
