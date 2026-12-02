@@ -1,7 +1,43 @@
 import { describe, expect, it } from 'vitest'
-import { agentCliUpdateDefinition } from './agent-cli-update-agents'
+import {
+  agentCliUpdateDefinition,
+  planForNpmGlobalInstall,
+  type AgentCliUpdatePlan
+} from './agent-cli-update-agents'
 
-const SELF_UPDATE = { runnable: true, args: ['update'] }
+const SELF_UPDATE: AgentCliUpdatePlan = { runnable: true, args: ['update'] }
+
+describe('npm global update plan', () => {
+  it('offers a manual command when the npm global install directory is not writable', () => {
+    expect(
+      planForNpmGlobalInstall(SELF_UPDATE, { packageName: '@openai/codex', writable: false })
+    ).toEqual({ runnable: false, command: 'sudo npm install -g @openai/codex@latest' })
+  })
+
+  it('raises an already-manual npm line for the same package to the same command', () => {
+    expect(
+      planForNpmGlobalInstall(
+        { runnable: false, command: 'npm install -g @openai/codex@latest' },
+        { packageName: '@openai/codex', writable: false }
+      )
+    ).toEqual({ runnable: false, command: 'sudo npm install -g @openai/codex@latest' })
+  })
+
+  it('keeps self-update for a writable npm global install', () => {
+    expect(
+      planForNpmGlobalInstall(SELF_UPDATE, { packageName: '@xai-official/grok', writable: true })
+    ).toEqual(SELF_UPDATE)
+  })
+
+  it('keeps a plan that already names a command for the user', () => {
+    expect(
+      planForNpmGlobalInstall(
+        { runnable: false, command: 'hermes update' },
+        { packageName: 'hermes', writable: false }
+      )
+    ).toEqual({ runnable: false, command: 'hermes update' })
+  })
+})
 
 describe('claude update plan', () => {
   it.each([
