@@ -52,6 +52,8 @@ export type PersistedMobileClientTabSelection = {
   activeTabIdByGroupId: Readonly<Record<string, string>>
   /** Top-level tabs the client showed, most recent last. */
   recentTabIds?: string[]
+  /** Shown but never picked: the client follows the host, yet may hold a composer draft for it. */
+  exposedOnly?: true
 }
 
 /** deviceId → worktreeId → selection. */

@@ -76,4 +76,24 @@ describe('closed chat tabs across clients', () => {
     expect(host.selections.hasClientSelection(WORKTREE)).toBe(true)
     expect(host.selections.hasClientSelection('other-worktree')).toBe(false)
   })
+
+  it('keeps a projection-only exposure across a host restart without pinning the phone to a tab', () => {
+    const host = hostWithSelections()
+    host.publishChat()
+    const saved: unknown[] = []
+    host.selections.setPersistListener((state) => saved.push(state))
+    // The phone only shows the chat it was first given, and may type a draft into it.
+    expect(host.shown('phone')).toEqual([CHAT_ID])
+    // Written before the projection is published, so a restart right after still knows.
+    expect(saved).toHaveLength(1)
+
+    const restarted = new ClientSessionTabSelectionStore()
+    restarted.hydrate(host.selections.serialize())
+    expect(restarted.hasClientSelection(WORKTREE)).toBe(true)
+    // Still an exposure, not a pick: the phone keeps following the host's selection.
+    expect(restarted.serialize()).toEqual(host.selections.serialize())
+    expect(restarted.shownTopLevelTabId(host.frame(), 'phone')).toBe(
+      new ClientSessionTabSelectionStore().shownTopLevelTabId(host.frame(), 'phone')
+    )
+  })
 })
