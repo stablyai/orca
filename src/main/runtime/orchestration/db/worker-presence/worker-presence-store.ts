@@ -1,4 +1,5 @@
 import type { OrchestrationDb } from '../orchestration-db'
+import { runLifecycleWriteTransaction } from '../lifecycle-write-transaction-runner'
 import { exposeUtcTimestamp } from '../utc-timestamp'
 
 /** One row per Dispatch whose worker was observed: what it is doing now, and which of its rests the
@@ -136,6 +137,41 @@ export function listUndecidedWorkerRests(db: OrchestrationDb): string[] {
     )
     .all()
     .flatMap((row) => (typeof row.dispatch_id === 'string' ? [row.dispatch_id] : []))
+}
+
+/** Backfills `run_id` on at most `limit` undecided gone rows written by an older build; returns count repaired. */
+export function repairUnscopedGoneWorkerRunIds(db: OrchestrationDb, limit = 25): number {
+  const dispatchIds = db.db
+    .prepare(
+      `SELECT dispatch_id
+         FROM worker_presence INDEXED BY worker_presence_undecided_gone_unscoped
+        WHERE report IS NOT NULL
+          AND presence = 'gone'
+          AND run_id IS NULL
+        LIMIT ?`
+    )
+    .all(Math.max(1, Math.floor(limit)))
+    .flatMap((row) => (typeof row.dispatch_id === 'string' ? [row.dispatch_id] : []))
+  if (dispatchIds.length === 0) {
+    return 0
+  }
+  return runLifecycleWriteTransaction(db.db, 'repair_worker_presence_run_id', () => {
+    const update = db.db.prepare(
+      `UPDATE worker_presence
+          SET run_id = COALESCE(
+                (SELECT d.run_id FROM dispatch_contexts d WHERE d.id = worker_presence.dispatch_id),
+                ''
+              )
+        WHERE dispatch_id = ? AND run_id IS NULL`
+    )
+    let repaired = 0
+    for (const dispatchId of dispatchIds) {
+      if (update.run(dispatchId).changes > 0) {
+        repaired += 1
+      }
+    }
+    return repaired
+  })
 }
 
 /** Dispatches in this Run whose worker went away with a report still undecided (bounded per chunk). */

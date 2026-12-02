@@ -200,13 +200,10 @@ class OrchestrationDbCore {
       CREATE INDEX IF NOT EXISTS idx_worker_terminal_resources_incarnation_updated
         ON worker_terminal_resources(process_incarnation, updated_at DESC)
         WHERE process_incarnation IS NOT NULL;
-      -- Only rows written by an older build without run_id enter this index, so normal reopens visit 0 rows.
+      -- Only rows written by an older build without run_id enter this index; repaired in bounded chunks on bind.
       CREATE INDEX IF NOT EXISTS worker_presence_undecided_gone_unscoped
         ON worker_presence(dispatch_id)
         WHERE report IS NOT NULL AND presence = 'gone' AND run_id IS NULL;
-      UPDATE worker_presence
-         SET run_id = (SELECT d.run_id FROM dispatch_contexts d WHERE d.id = worker_presence.dispatch_id)
-       WHERE report IS NOT NULL AND presence = 'gone' AND run_id IS NULL;
       -- Named by INDEXED BY in listUndecidedGoneWorkersForRun so coordinator bind never scans settled history or other Runs.
       CREATE INDEX IF NOT EXISTS worker_presence_undecided_gone_run
         ON worker_presence(run_id, dispatch_id)

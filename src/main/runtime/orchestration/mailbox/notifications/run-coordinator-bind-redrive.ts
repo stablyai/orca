@@ -1,7 +1,8 @@
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import {
   listUndecidedGoneWorkersForRun,
-  readWorkerPresence
+  readWorkerPresence,
+  repairUnscopedGoneWorkerRunIds
 } from '../../db/worker-presence/worker-presence-store'
 import { reconsiderWorkerRest } from '../../workers/turn-stops/worker-presence-report'
 import type { WorkerTurnStopReportDeps } from '../../workers/turn-stops/worker-turn-stop-report'
@@ -70,6 +71,10 @@ export class RunCoordinatorBindRedrive {
     }
     try {
       const mailbox = `run:${runId}`
+      const repaired = repairUnscopedGoneWorkerRunIds(db, GONE_REDRIVE_CHUNK_LIMIT)
+      if (repaired === GONE_REDRIVE_CHUNK_LIMIT) {
+        return true
+      }
       const pendingEscalationId = firstPendingRunEscalationId(db, mailbox)
       const notified = new Map<string, { type: string; id?: string }>()
       const coalescedDeps: WorkerTurnStopReportDeps = {
