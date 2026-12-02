@@ -214,8 +214,9 @@ describe('releasing a chat worker in a workspace made for it', () => {
   it.each([
     { coordinator: 'a bot', from: BOT_CHAT },
     { coordinator: 'a normal chat', from: USER_CHAT }
-  ])('sleeps and settles a manual release for a worker started by $coordinator', async ({ from }) => {
-    const { receipt, row } = await release(startWorker({ from, worktreeId: 'wt-made', createdIt: true }))
+  ])('sleeps and settles on manual release from $coordinator', async ({ from }) => {
+    const dispatchId = startWorker({ from, worktreeId: 'wt-made', createdIt: true })
+    const { receipt, row } = await release(dispatchId)
     expect(sleepWorkspaces).toHaveBeenCalledWith(
       {
         targets: [
