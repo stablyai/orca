@@ -331,6 +331,7 @@ describe('in-chat harness switching recovery & boundary guards', () => {
     })
 
     const runningId = await current.workingSend()
+    await eventually(() => expect(current.dispatch.mock.calls.length).toBe(1))
     const dispatchBefore = current.dispatch.mock.calls.length
     const queued = current.send('Do not auto-run on Codex under full-access', 'queue-if-active', {
       fence: currentFence(current)
@@ -388,6 +389,7 @@ describe('in-chat harness switching recovery & boundary guards', () => {
     rig = current
 
     const runningId = await current.workingSend()
+    await eventually(() => expect(current.dispatch.mock.calls.length).toBe(1))
     const dispatchBefore = current.dispatch.mock.calls.length
     const queued = current.send('Deferred send after provider switch', 'queue-if-active', {
       fence: currentFence(current)
@@ -408,7 +410,7 @@ describe('in-chat harness switching recovery & boundary guards', () => {
 
     // Start a new Codex turn and change model while running so Send must defer via steerWhenReady.
     const codexTurnId = await current.workingSend()
-    expect(current.dispatch.mock.calls.length).toBe(dispatchBefore + 1)
+    await eventually(() => expect(current.dispatch.mock.calls.length).toBe(dispatchBefore + 1))
     const steeringSpy = vi.spyOn(current.adapter, 'captureMessageSteeringInputs').mockReturnValue({
       kind: 'codex',
       compiler: {
