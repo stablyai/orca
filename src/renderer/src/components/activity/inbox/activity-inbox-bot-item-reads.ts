@@ -6,12 +6,14 @@ import { botRefKey } from '@/lib/bot-hosts'
 import { markBotItemsSeen, readBotItemsSeen } from '@/lib/bot-items-seen'
 import type { Bot } from '../../../../../shared/bot-types'
 import { botItemEventId, type BotItem } from '../../../../../shared/bots/bot-items'
-import type { BotItemActivityMark } from '../../../../../shared/bots/bot-item-activity-marks'
+import {
+  botItemMarkKeysByBot,
+  type BotItemActivityMark
+} from '../../../../../shared/bots/bot-item-activity-marks'
 import type { ActivityInboxEntry } from './activity-inbox-entries'
 import type { BotItemsNeedingYou } from './ActivityInboxBotRows'
 import {
   botItemMarkKey,
-  botItemMarkKeysByBot,
   botItemOthersLast,
   isBotItemCleared,
   isBotItemUnread,
@@ -168,8 +170,8 @@ export function pruneBotItemMarks(
   for (const [botKey, keys] of keysByBot) {
     const bot = countedBotsByKey.get(botKey)
     const state = bot && itemsByBot.get(botKey)
-    // Only a landed list decides: a kept one may miss an item another window has marked since.
-    if (bot && state?.open && state.items && state.landed) {
+    // Only a current list decides: a kept or behind one may miss an item another device has marked since.
+    if (bot && state?.open && state.items && state.current) {
       // The older of the visit's cursor and the bot's: a row read only by its mark must not flip mid-visit.
       const seen = state.seen === null ? null : Math.min(state.seen, readBotItemsSeen(bot))
       const view = { listed: state.items, seen }

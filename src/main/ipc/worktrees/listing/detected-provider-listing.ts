@@ -41,8 +41,9 @@ import { classifyWorktreeScanFailure } from '../../../../shared/worktree/catalog
 import { scanUntilNotOvertaken } from './overtaken-scan-rerun'
 import { withoutInFlightWorktreeCreates } from '../../../workspaces/creation/worktree-create-in-flight'
 import { releaseWslStoppedWorktreeRescan } from '../../../wsl/discovery/wsl-stopped-worktree-rescan-registry'
+import { isUnavailableWorktreeCatalogRoot } from '../../../workspaces/catalog/worktree-catalog-scan-availability'
+import { listUnavailableLocalWorktrees } from './unavailable-local-worktree-listing'
 import {
-  listWslStoppedWorktrees,
   rescanWorktreesWhenWslDistroRuns,
   wslDistroNotRunningForScanFailure
 } from './wsl-stopped-worktree-listing'
@@ -227,7 +228,7 @@ export async function listDetectedWorktreesForCapturedRepo(
         repoKind,
         authoritative: false,
         source: 'metadata-fallback',
-        worktrees: listWslStoppedWorktrees(store, repo, allMeta),
+        worktrees: listUnavailableLocalWorktrees(store, repo, allMeta),
         unavailableReason,
         failureKind,
         wslDistroStopped,
@@ -246,7 +247,9 @@ export async function listDetectedWorktreesForCapturedRepo(
       repoKind,
       authoritative: false,
       source: 'metadata-fallback',
-      worktrees: [],
+      worktrees: isUnavailableWorktreeCatalogRoot(err)
+        ? listUnavailableLocalWorktrees(store, repo, allMeta)
+        : [],
       unavailableReason,
       failureKind,
       catalogVersion: getLocalWorktreeCatalogVersion(repo.id),

@@ -2,7 +2,6 @@ import { createHash, randomBytes } from 'node:crypto'
 import { constants as fsConstants } from 'node:fs'
 import { access, chmod, copyFile, mkdir, readFile, rm } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
-import { getAppEnvironment, hasAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import { renameWithWindowsRetry } from '../../filesystem/windows-rename-retry'
 import {
   getDaemonHostRootDir,
@@ -16,9 +15,7 @@ export function shouldRelocateRustDaemonBinary(candidate: string): boolean {
   if (process.platform === 'linux') {
     return candidate.startsWith('/tmp/.mount_') || Boolean(process.env.APPIMAGE)
   }
-  if (process.platform === 'darwin') {
-    return hasAppEnvironment() && getAppEnvironment().isPackaged()
-  }
+  // Packaged macOS stages the full signed `Orca Terminal Host.app` via materializeMacRustDaemonBundle.
   return false
 }
 
