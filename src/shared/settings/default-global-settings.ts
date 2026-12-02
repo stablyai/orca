@@ -157,6 +157,8 @@ export function buildDefaultSettings(args: {
     terminalLinkActionPopoverEnabled: true,
     terminalLinkClickBehavior: 'actions',
     terminalUrlMiddleClickBehavior: 'open',
+    terminalIssueKeyLinkDefault: 'orca',
+    terminalIssueKeyLinkPreferredTracker: 'auto',
     browserExtensionsEnabled: true,
     agentDefaultSurface: 'terminal',
     nativeChatResumeWorkOnRestart: true,
