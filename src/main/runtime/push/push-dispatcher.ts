@@ -10,7 +10,10 @@ import {
   pushBurstSubject,
   type ExecutionHostPushCoverage
 } from './push-burst-slots'
-import type { MobilePushDeliveryMode } from './mobile-push-delivery-policy'
+import {
+  buildMobilePushNotificationPayload,
+  type MobilePushDeliveryMode
+} from './mobile-push-delivery-policy'
 import { captureNotificationReplyTarget } from './notification-reply-target'
 import { dropDeadPushRegistrations, livePushTargets } from './push-live-targets'
 import type { PushGatewayClient, PushSendNotification } from './push-gateway-client'
@@ -204,18 +207,14 @@ export class PushDispatcher {
     if (targets.length === 0) {
       return null
     }
+    const notification = buildMobilePushNotificationPayload(this.deliveryMode, event, content)
+    if (this.deliveryMode !== 'full') {
+      return { targets, notification }
+    }
     this.replyCategory?.refresh()
     const replyTarget = this.replyCategory?.allows()
       ? captureNotificationReplyTarget(event, this.replyFor, capturedReplyTarget)
       : null
-    const notification: PushSendNotification = {
-      expiresAt: Date.now() + 300_000,
-      ...(event.notificationId ? { notificationId: event.notificationId } : {}),
-      ...content,
-      ...(event.worktreeId ? { worktreeId: event.worktreeId } : {}),
-      ...(event.paneKey ? { paneKey: event.paneKey } : {}),
-      ...(event.executionHost ? { executionHost: event.executionHost } : {})
-    }
     return {
       targets,
       notification: { ...notification, ...notificationReplyFields(notification, replyTarget) }

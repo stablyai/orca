@@ -1,6 +1,7 @@
 const {
   chmodSync,
   existsSync,
+  lstatSync,
   readdirSync,
   readFileSync,
   rmSync,
@@ -21,6 +22,9 @@ const {
   verifyPackagedDaemonEntryBoots,
   verifyPackagedMacTerminalHostBoots
 } = require('./scripts/desktop-distribution/runtime-verification/verify-packaged-daemon-entry.cjs')
+const {
+  verifyPackagedMainChunks
+} = require('./scripts/desktop-distribution/runtime-verification/verify-packaged-main-chunks.cjs')
 const {
   buildMacTerminalHost,
   macTerminalHostSignIgnore,
@@ -444,7 +448,9 @@ module.exports = {
     'out/main/orcad/orcad-local-serve-selection-entry.js',
     'out/main/orcad/instance-lock/orcad-stale-lock-reclaim.js',
     'out/main/orcad/profile-state/orcad-host-identity-reset.js',
-    'out/main/chunks/**',
+    // Unpack plain-Node/CLI/daemon shared chunks and non-JS ?asset&asarUnpack assets; desktop main JS chunks stay inside app.asar.
+    'out/main/chunks/node-*.js',
+    'out/main/chunks/!(*.js)',
     'out/renderer/**',
     'out/mobile-web/**',
     'resources/**'
@@ -616,6 +622,7 @@ module.exports = {
       verifyLinuxGlibcFloor(context.appOutDir, { targetArch })
     }
     verifyPackagedMainRuntimeDeps(resourcesDir)
+    verifyPackagedMainChunks(resourcesDir)
     // Smoke only host-runnable slices: daemon JS loads target-arch node-pty. Arch enum ia32=0, x64=1, armv7l=2, arm64=3, universal=4.
     const archEnumByNodeArch = { ia32: 0, x64: 1, armv7l: 2, arm64: 3 }
     const hostArchEnum = archEnumByNodeArch[process.arch]
@@ -740,6 +747,10 @@ module.exports = {
         context.packager
       )
       await packageMacTerminalHost(join(resourcesDir, '..', '..'), context)
+    }
+    if (context.electronPlatformName === 'linux') {
+      // Strip group/world write bits so deb/rpm/AppImage never unpack 0777/0666 runtime binaries or chrome-sandbox.
+      stripGroupWorldWritePermissions(context.appOutDir)
     }
   },
   win: {
@@ -1026,6 +1037,26 @@ function chmodUnixCliLaunchers(resourcesDir, electronPlatformName) {
     }
     // Public shell commands need executable extraResources modes despite source/packager drift.
     chmodSync(launcherPath, 0o755)
+  }
+}
+
+function stripGroupWorldWritePermissions(rootDir) {
+  const stack = [rootDir]
+  while (stack.length > 0) {
+    const current = stack.pop()
+    const stats = lstatSync(current)
+    if (stats.isSymbolicLink()) {
+      continue
+    }
+    const mode = stats.mode & 0o7777
+    if ((mode & 0o022) !== 0) {
+      chmodSync(current, mode & ~0o022)
+    }
+    if (stats.isDirectory()) {
+      for (const entry of readdirSync(current)) {
+        stack.push(join(current, entry))
+      }
+    }
   }
 }
 

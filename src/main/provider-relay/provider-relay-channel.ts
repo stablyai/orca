@@ -21,12 +21,16 @@ const RELAY_REQUEST_TIMEOUT_MS = 10_000
 const RELAY_SPAWN_TIMEOUT_MS = 30_000
 
 export type ProviderRelaySink = {
+  /** Hand-off stops the data stream before the last ack and detach. */
+  paused?: () => boolean
   line: (event: ProviderRelayDataEvent['event'], seq: number, line: string) => void
   exit: (exit: ProviderRelayExit) => void
   /** The daemon holds a lot of unacked output: ack everything received now. */
   ackWanted: (seq: number) => void
   /** The stream to the daemon dropped; the daemon detached this relay. */
-  disconnected: () => void
+  disconnected: (explicit: boolean) => void
+  /** The owner released this binding, possibly replacing it. */
+  unbound: () => void
 }
 
 type ChannelEvent = ProviderRelayDataEvent | ProviderRelayAckWantedEvent | ProviderRelayExitEvent
@@ -80,14 +84,12 @@ export class ProviderRelayChannel {
   bind(relayId: string, sink: ProviderRelaySink): () => void {
     this.rememberDaemon()
     this.listen()
+    this.sinks.get(relayId)?.unbound()
+    this.partial.delete(relayId)
     this.sinks.set(relayId, sink)
     return () => {
       if (this.sinks.get(relayId) === sink) {
-        this.sinks.delete(relayId)
-        this.partial.delete(relayId)
-      }
-      if (this.sinks.size === 0) {
-        this.stopListening()
+        this.release(relayId)
       }
     }
   }
@@ -95,8 +97,10 @@ export class ProviderRelayChannel {
   /** Forgets an attach nobody took (it failed, or its agent had ended): its child and held output
    *  are no longer reachable from here. */
   release(relayId: string): void {
+    const sink = this.sinks.get(relayId)
     this.sinks.delete(relayId)
     this.partial.delete(relayId)
+    sink?.unbound()
     if (this.sinks.size === 0) {
       this.stopListening()
     }
@@ -111,19 +115,17 @@ export class ProviderRelayChannel {
     /** The agent's tool grants, for a daemon start whose front its tools were given. */
     toolGrants?: ToolRelayFrontKept
   ): Promise<ProviderRelaySpawnResult> {
-    return touched(
-      this.client.request(
-        'relaySpawn',
-        {
-          spec,
-          chatKey,
-          agent,
-          policy,
-          ...(keep ? { keep } : {}),
-          ...(toolGrants ? { toolGrants } : {})
-        },
-        RELAY_SPAWN_TIMEOUT_MS
-      )
+    return this.client.request(
+      'relaySpawn',
+      {
+        spec,
+        chatKey,
+        agent,
+        policy,
+        ...(keep ? { keep } : {}),
+        ...(toolGrants ? { toolGrants } : {})
+      },
+      RELAY_SPAWN_TIMEOUT_MS
     )
   }
 
@@ -135,13 +137,30 @@ export class ProviderRelayChannel {
     kept = false
   ): Promise<ProviderRelayAttachResult> {
     this.partial.delete(relayId)
-    return touched(
-      this.client.request(
-        'relayAttach',
-        kept ? { relayId, fromSeq, policy, kept } : { relayId, fromSeq, policy },
-        RELAY_REQUEST_TIMEOUT_MS
-      )
+    return this.client.request(
+      'relayAttach',
+      kept ? { relayId, fromSeq, policy, kept } : { relayId, fromSeq, policy },
+      RELAY_REQUEST_TIMEOUT_MS
     )
+  }
+
+  async reattach(
+    relayId: string,
+    fromSeq: () => number,
+    policy: () => ProviderRelayDetachPolicy,
+    current: () => boolean
+  ): Promise<{ fromSeq: number; result: ProviderRelayAttachResult } | null> {
+    const daemonPid = this.daemonPid
+    await this.client.ensureConnected()
+    if (!current()) {
+      return null
+    }
+    if (this.daemonPid !== daemonPid) {
+      throw new Error('A different terminal host answered')
+    }
+    const cursor = fromSeq()
+    const result = await this.attach(relayId, cursor, policy())
+    return current() ? { fromSeq: cursor, result } : null
   }
 
   write(relayId: string, data: string): Promise<unknown> {
@@ -153,15 +172,12 @@ export class ProviderRelayChannel {
     relayId: string,
     seq: number,
     keepFrom?: number,
-    flags: ProviderRelayAckFlags = {}
+    flags: ProviderRelayAckFlags = {},
+    signal?: AbortSignal
   ): Promise<unknown> {
-    return touched(
-      this.acks.ack({
-        relayId,
-        seq,
-        ...(keepFrom === undefined ? {} : { keepFrom }),
-        ...flags
-      })
+    return this.acks.ack(
+      { relayId, seq, ...(keepFrom === undefined ? {} : { keepFrom }), ...flags },
+      signal
     )
   }
 
@@ -171,23 +187,19 @@ export class ProviderRelayChannel {
   }
 
   close(relayId: string, grace?: 'brief'): Promise<unknown> {
-    return touched(
-      this.client.request(
-        'relayClose',
-        grace ? { relayId, grace } : { relayId },
-        RELAY_SPAWN_TIMEOUT_MS
-      )
+    return this.client.request(
+      'relayClose',
+      grace ? { relayId, grace } : { relayId },
+      RELAY_SPAWN_TIMEOUT_MS
     )
   }
 
   /** Older relay daemons ignore `policy`; the agent then simply keeps running until it ends. */
   detach(relayId: string, policy?: ProviderRelayDetachPolicy): Promise<unknown> {
-    return touched(
-      this.client.request(
-        'relayDetach',
-        policy ? { relayId, policy } : { relayId },
-        RELAY_REQUEST_TIMEOUT_MS
-      )
+    return this.client.request(
+      'relayDetach',
+      policy ? { relayId, policy } : { relayId },
+      RELAY_REQUEST_TIMEOUT_MS
     )
   }
 
@@ -199,8 +211,7 @@ export class ProviderRelayChannel {
     return this.client.request('relayList', relayIds ? { relayIds } : undefined, timeoutMs)
   }
 
-  /** Those chats' relays alone; a daemon from before the filter lists all of them, so a caller
-   *  still picks its chats out of the answer. */
+  /** Those chats' relays alone; a daemon from before the filter lists all of them. */
   listChats(
     chatKeys: readonly string[],
     timeoutMs = RELAY_REQUEST_TIMEOUT_MS
@@ -217,10 +228,10 @@ export class ProviderRelayChannel {
         this.route(raw)
       }
     })
-    this.stopDisconnects = this.client.onDisconnected(() => {
+    this.stopDisconnects = this.client.onConnectionClosed((explicit) => {
       this.partial.clear()
       for (const sink of this.sinks.values()) {
-        sink.disconnected()
+        sink.disconnected(explicit)
       }
     })
   }
@@ -234,7 +245,7 @@ export class ProviderRelayChannel {
 
   private route(event: ChannelEvent): void {
     const sink = this.sinks.get(event.sessionId)
-    if (!sink) {
+    if (!sink || sink.paused?.()) {
       return
     }
     if (event.event === 'relayExit') {
@@ -270,23 +281,6 @@ export class ProviderRelayChannel {
 const channels = new WeakMap<DaemonClient, ProviderRelayChannel>()
 
 /** Some relay is bound on this client's channel: an attached agent reads through it. */
-let activity = 0
-
-/** Counts a request when sent and again when it settles: a listing taken meanwhile is stale. */
-function touched<T>(request: Promise<T>): Promise<T> {
-  activity += 1
-  void request.then(
-    () => (activity += 1),
-    () => (activity += 1)
-  )
-  return request
-}
-
-/** Bumped by every request that can change what a daemon keeps (records, cursors, attachments). */
-export function providerRelayActivityRevision(): number {
-  return activity
-}
-
 export function providerRelayChannelBound(client: DaemonClient): boolean {
   return channels.get(client)?.bound === true
 }

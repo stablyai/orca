@@ -15,6 +15,7 @@ import {
 } from '../../../shared/browser/screencast/browser-screencast-protocol'
 import { COMPRESSED_FRAMES_CLIENT_CAPABILITY } from '../../../shared/remote-runtime/e2ee/paired-e2ee-compressed-frame'
 import { BROWSER_CLIENT_HOST_RUNTIME_CAPABILITY } from '../../../shared/browser/runtime/browser-runtime-capabilities'
+import { RUNTIME_RPC_STAGED_REPLY_CLIENT_CAPABILITY } from '../../../shared/remote-runtime/rpc/runtime-rpc-staged-reply'
 import {
   declareRelayedPhoneCapabilities,
   RelayedPhoneReplies,
@@ -58,8 +59,8 @@ describe('rewriteRelayedPhoneRequest', () => {
 })
 
 describe('relayed phone capabilities', () => {
-  // The relaying desktop rewrites stream ids and reply bookkeeping, which compressed frames would hide.
-  it('never offers a paired server compressed frames, at auth or on update', () => {
+  // The relaying passthrough socket inflates compressed frames before rewriting, so server->desktop stays compressed.
+  it('offers a paired server compressed frames alongside browser client host capability', () => {
     const phone = ['agent-session.turn-item.v1', COMPRESSED_FRAMES_CLIENT_CAPABILITY]
     const update = JSON.stringify({
       id: 'r1',
@@ -69,11 +70,32 @@ describe('relayed phone capabilities', () => {
 
     expect(relayedPhoneCapabilities(phone)).toEqual([
       'agent-session.turn-item.v1',
+      COMPRESSED_FRAMES_CLIENT_CAPABILITY,
       BROWSER_CLIENT_HOST_RUNTIME_CAPABILITY
     ])
     expect(JSON.parse(declareRelayedPhoneCapabilities(update)).params.clientCapabilities).toEqual(
       relayedPhoneCapabilities(phone)
     )
+  })
+
+  it('strips rpc.staged-reply.v1 because MobileDesktopRelay does not forward rpc.readStagedReply', () => {
+    const phone = [
+      'agent-session.turn-item.v1',
+      RUNTIME_RPC_STAGED_REPLY_CLIENT_CAPABILITY,
+      COMPRESSED_FRAMES_CLIENT_CAPABILITY
+    ]
+    const update = JSON.stringify({
+      id: 'r2',
+      method: 'runtime.clientCapabilities.update',
+      params: { clientCapabilities: phone }
+    })
+
+    expect(relayedPhoneCapabilities(phone)).not.toContain(
+      RUNTIME_RPC_STAGED_REPLY_CLIENT_CAPABILITY
+    )
+    expect(
+      JSON.parse(declareRelayedPhoneCapabilities(update)).params.clientCapabilities
+    ).not.toContain(RUNTIME_RPC_STAGED_REPLY_CLIENT_CAPABILITY)
   })
 })
 

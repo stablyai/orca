@@ -60,8 +60,10 @@ export async function withUnregisteredRemovalCheckouts(
   for (const record of unlisted) {
     const failed = failedWorktreeRemovals.get(record.worktreeId) === record
     if (
-      (!failed && (await worktreeCheckoutExists(record.worktreePath))) ||
-      (failed && (await isUnregisteredRemovalLeftover(record.repoPath, record.worktreePath)))
+      record.trashPath
+        ? await worktreeCheckoutExists(record.trashPath)
+        : (!failed && (await worktreeCheckoutExists(record.worktreePath))) ||
+          (failed && (await isUnregisteredRemovalLeftover(record.repoPath, record.worktreePath)))
     ) {
       leftovers.push({
         path: record.worktreePath,

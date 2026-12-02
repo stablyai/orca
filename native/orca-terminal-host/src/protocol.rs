@@ -73,6 +73,8 @@ pub struct DaemonPidRecord {
     pub linux_start_ticks: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub boot_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cgroup_unit: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -235,6 +237,7 @@ pub struct SessionInfo {
     pub cols: u16,
     pub rows: u16,
     pub created_at: u64,
+    pub agent_session_owners: Vec<Value>,
 }
 
 #[derive(Debug, Clone, Serialize)]

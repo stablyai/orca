@@ -4,17 +4,11 @@ function count(value: number | null): string {
   return value === null ? 'unverifiable' : String(value)
 }
 
-/** liveSessions also holds the chats the daemon keeps; this line names terminals alone. */
-function terminalsOnly(census: OrcadManagedRuntimeStatus['terminals']): number | null {
-  const live = census.liveSessions
-  return live === null ? null : live - Math.min(census.liveRelays ?? 0, live)
-}
-
 export function formatManagedServerStatus(status: OrcadManagedRuntimeStatus): string {
   const lines = [
     `Active version: ${status.activeVersion ?? 'none'}${status.activeAppVersion ? ` (Orca ${status.activeAppVersion})` : ''}`,
     `Previous version: ${status.previousVersion ?? 'none'}${status.rollbackAvailable ? ' (rollback available)' : ''}`,
-    `Live terminals: ${count(terminalsOnly(status.terminals))}`
+    `Live terminals: ${count(status.terminals.liveSessions)}`
   ]
   if (status.recovery) {
     lines.push(
