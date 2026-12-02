@@ -37,11 +37,12 @@ const HOST_AUTH_CACHE_MAX_ENTRIES = 512
 
 type HostAuthCacheEntry = {
   authenticatedHost: string | null
+  inventoryComplete: boolean
   expiresAt: number
 }
 
 const hostAuthCache = new Map<string, HostAuthCacheEntry>()
-const hostAuthInFlight = new Map<string, Promise<string | null | undefined>>()
+const hostAuthInFlight = new Map<string, Promise<HostAuthCacheEntry | undefined>>()
 
 // Key connection-backed auth separately from same-path local repositories, even though gh runs locally.
 function runtimeCacheKey(
@@ -85,31 +86,33 @@ function createGitHubHostAuthLookup(
   const execOptions = ghRepoExecOptions(githubRepoContext(repoPath, connectionId, localGitOptions))
   const scope = `${runtimeCacheKey(repoPath, connectionId, localGitOptions.wslDistro)}\0${githubReadExecutionScope(execOptions)}`
   let inventory: ReturnType<typeof readGitHubHostAuthInventory> | undefined
-  return async (host: string): Promise<string | null | undefined> => {
+  return async (host: string): Promise<HostAuthCacheEntry | undefined> => {
     const normalizedHost = normalizeGitHubHost(host)?.authority ?? host.trim().toLowerCase()
     const cacheKey = `${scope}\0${normalizedHost}`
     const now = Date.now()
     pruneHostAuthCache(now)
     const cached = hostAuthCache.get(cacheKey)
     if (cached && cached.expiresAt > now) {
-      return cached.authenticatedHost
+      return cached
     }
     const inFlight = hostAuthInFlight.get(cacheKey)
     if (inFlight) {
       return inFlight
     }
     const probe = (async () => {
-      const accounts = await (inventory ??= readGitHubHostAuthInventory(execOptions))
-      if (!accounts) {
+      const result = await (inventory ??= readGitHubHostAuthInventory(execOptions))
+      if (!result) {
         return undefined
       }
-      const authenticatedHost = authenticatedHostFromInventory(host, accounts)
-      hostAuthCache.set(cacheKey, {
+      const authenticatedHost = authenticatedHostFromInventory(host, result.hosts)
+      const entry: HostAuthCacheEntry = {
         authenticatedHost,
+        inventoryComplete: result.complete,
         expiresAt: Date.now() + (authenticatedHost ? HOST_AUTH_TTL_MS : HOST_AUTH_MISS_TTL_MS)
-      })
+      }
+      hostAuthCache.set(cacheKey, entry)
       pruneHostAuthCache(Date.now())
-      return authenticatedHost
+      return entry
     })()
     hostAuthInFlight.set(cacheKey, probe)
     try {
@@ -132,7 +135,8 @@ async function resolveAuthenticatedGitHubHost(
   if (owner && owner !== 'github') {
     return null
   }
-  return createGitHubHostAuthLookup(repoPath, connectionId, localGitOptions)(host)
+  const result = await createGitHubHostAuthLookup(repoPath, connectionId, localGitOptions)(host)
+  return result?.authenticatedHost
 }
 
 /** Keep the candidate when the runtime's auth inventory could not be read. */
@@ -146,7 +150,8 @@ export async function hasPossibleGitHubEnterpriseHost(
   }
   const lookup = createGitHubHostAuthLookup(repoPath, null, localGitOptions)
   for (const host of hosts) {
-    if ((await lookup(host)) !== null) {
+    const entry = await lookup(host)
+    if (!entry?.inventoryComplete || entry.authenticatedHost) {
       return true
     }
   }

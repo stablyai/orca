@@ -8,13 +8,13 @@ import { listIssues } from '../../gitlab/issues/gitlab-issue-queries'
 import { _resetKnownHostsCache } from '../../gitlab/projects/gitlab-known-host-probe'
 import { gitExecFileAsync } from '../command-runner/git-exec-file'
 
-const ghAuth = vi.hoisted(() => ({ unavailable: false }))
+const ghAuth = vi.hoisted((): { failure: string | undefined } => ({ failure: undefined }))
 
 vi.mock('../command-runner/hosted-cli/gh-exec-file', () => ({
   ghExecFileAsync: async (args: string[]) => {
     if (args[0] === 'auth' && args[1] === 'status') {
-      if (ghAuth.unavailable) {
-        throw new Error('GitHub CLI unavailable')
+      if (ghAuth.failure !== undefined) {
+        throw Object.assign(new Error('GitHub auth check failed'), { stderr: ghAuth.failure })
       }
       return {
         stdout: '',
@@ -41,7 +41,7 @@ vi.mock('../command-runner/hosted-cli/glab-exec-file', () => ({
 }))
 
 afterEach(() => {
-  ghAuth.unavailable = false
+  ghAuth.failure = undefined
   _resetGitHubHostAuthCache()
   _resetKnownHostsCache()
 })
@@ -59,46 +59,63 @@ async function repoWithRemotes(remotes: Record<string, string>): Promise<string>
 const gitLabOrigin = 'http://gitlab.example.test:8080/acme/widgets.git'
 const mirror = 'http://mirror.example.test:3000/acme/widgets.git'
 
-it('lists the GitLab source and excludes the GitHub row when an unrelated mirror is present', async () => {
-  const repoPath = await repoWithRemotes({ origin: gitLabOrigin, mirror })
+it.each([
+  { login: 'signed into another host', failure: undefined },
+  {
+    login: 'signed out',
+    failure: 'You are not logged into any GitHub hosts. To log in, run: gh auth login'
+  }
+])(
+  'lists the GitLab source and excludes the unrelated mirror with gh $login',
+  async ({ failure }) => {
+    ghAuth.failure = failure
+    const repoPath = await repoWithRemotes({ origin: gitLabOrigin, mirror })
 
-  await expect(listWorkItems(repoPath)).resolves.toMatchObject({
-    items: [],
-    sources: { issues: null, prs: null, ineligible: true }
-  })
-  await expect(listIssues(repoPath)).resolves.toMatchObject({
-    items: [{ number: 7, title: 'Fixture issue' }],
-    totalPages: 1
-  })
-})
+    await expect(listWorkItems(repoPath)).resolves.toMatchObject({
+      items: [],
+      sources: { issues: null, prs: null, ineligible: true }
+    })
+    await expect(listIssues(repoPath)).resolves.toMatchObject({
+      items: [{ number: 7, title: 'Fixture issue' }],
+      totalPages: 1
+    })
+  }
+)
 
 it.each([
   {
     reason: 'only unknown remotes',
     origin: 'https://unknown.example.test/acme/widgets.git',
     mirror,
-    authUnavailable: false
+    authFailure: undefined
   },
   {
     reason: 'a known enterprise remote',
     origin: gitLabOrigin,
     mirror: 'https://code.example.test/acme/widgets.git',
-    authUnavailable: false
+    authFailure: undefined
   },
   {
     reason: 'a userless SSH alias that could not be expanded',
     origin: gitLabOrigin,
     mirror: 'orca-fixture-unexpanded-alias:acme/widgets.git',
-    authUnavailable: false
+    authFailure: undefined
   },
   {
-    reason: 'an unreadable enterprise auth inventory',
+    reason: 'an enterprise auth inventory without output',
     origin: gitLabOrigin,
     mirror,
-    authUnavailable: true
+    authFailure: ''
+  },
+  {
+    reason: 'a partial enterprise auth inventory that did not confirm the mirror host',
+    origin: gitLabOrigin,
+    mirror,
+    authFailure:
+      'Logged in to code.example.test account fixture (keyring)\nFailed to read other hosts'
   }
-])('retains an unresolved GitHub row for $reason', async ({ origin, mirror, authUnavailable }) => {
-  ghAuth.unavailable = authUnavailable
+])('retains an unresolved GitHub row for $reason', async ({ origin, mirror, authFailure }) => {
+  ghAuth.failure = authFailure
   const repoPath = await repoWithRemotes({ origin, mirror })
 
   const result = await listWorkItems(repoPath)

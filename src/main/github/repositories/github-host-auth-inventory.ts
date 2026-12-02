@@ -10,6 +10,8 @@ type NormalizedGitHubHost = {
   authority: string
 }
 
+type GitHubHostAuthInventory = { hosts: NormalizedGitHubHost[]; complete: boolean }
+
 export function normalizeGitHubHost(host: string): NormalizedGitHubHost | null {
   const match = host
     .trim()
@@ -26,13 +28,15 @@ export function normalizeGitHubHost(host: string): NormalizedGitHubHost | null {
 
 export async function readGitHubHostAuthInventory(
   options: GhExecOptions
-): Promise<NormalizedGitHubHost[] | undefined> {
+): Promise<GitHubHostAuthInventory | undefined> {
   let output: string
+  let complete = true
   try {
     const { stdout, stderr } = await ghExecFileAsync(['auth', 'status'], options)
     output = `${stdout}\n${stderr}`
   } catch (error) {
     // Nonzero auth status can still confirm a host; message-only spawn failures cannot.
+    complete = false
     if (!error || typeof error !== 'object') {
       return undefined
     }
@@ -46,7 +50,7 @@ export async function readGitHubHostAuthInventory(
       return undefined
     }
   }
-  return Array.from(
+  const hosts = Array.from(
     new Map(
       parseAuthStatus(output)
         .map((account) => normalizeGitHubHost(account.host))
@@ -54,6 +58,9 @@ export async function readGitHubHostAuthInventory(
         .map((candidate) => [candidate.authority, candidate])
     ).values()
   )
+  const signedOut =
+    hosts.length === 0 && /^You are not logged into any GitHub hosts\./m.test(output)
+  return { hosts, complete: complete || signedOut }
 }
 
 export function authenticatedHostFromInventory(
