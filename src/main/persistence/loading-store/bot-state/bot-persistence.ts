@@ -137,7 +137,10 @@ export class BotPersistence {
     } else {
       delete state.botShares
     }
-    const ordered = markImmutableBotSnapshot([...bots])
+    // What the next load reads back, never shares this save didn't keep.
+    const ordered = markImmutableBotSnapshot(
+      records.map((bot) => withStoredBotShares(bot, botShares))
+    )
     const { readable, newer } = splitBotsByOlderBuildSupport(records)
     markImmutableBotSnapshot(readable)
     state.bots = readable

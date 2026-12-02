@@ -44,9 +44,22 @@ export function readBotShareEntry(entry: unknown): BotShareEntry | null {
   return { shares, unread, rest }
 }
 
+/** Whether this build keeps `botId`'s shares in the store. Not when the store, or that agent's entry,
+ *  is a shape it can't read: that agent's shares stay on its record, as before the store, and the
+ *  store is left as it was. */
+export function sharesLiveInStore(store: unknown, botId: string): boolean {
+  if (store === undefined) {
+    return true
+  }
+  if (!isRecord(store)) {
+    return false
+  }
+  return store[botId] === undefined || readBotShareEntry(store[botId]) !== null
+}
+
 /** The agent with its saved shares; an agent with no entry keeps what its record carries. */
 export function withStoredBotShares(bot: Bot, store: BotShareStore | undefined): Bot {
-  const entry = store === undefined ? null : readBotShareEntry(store[bot.id])
+  const entry = isRecord(store) ? readBotShareEntry(store[bot.id]) : null
   if (!entry) {
     return bot
   }
@@ -60,18 +73,21 @@ export function splitBotShares(
   bots: readonly Bot[],
   store: BotShareStore | undefined
 ): { records: Bot[]; store: BotShareStore | undefined } {
+  if (store !== undefined && !isRecord(store)) {
+    return { records: [...bots], store }
+  }
   const next: BotShareStore = { ...store }
   const records = bots.map((bot) => {
-    const saved = next[bot.id]
-    const entry = readBotShareEntry(saved)
-    if (saved === undefined || entry) {
-      const shares = [...(bot.shares ?? []), ...(entry?.unread ?? [])]
-      const rest = entry?.rest ?? {}
-      if (shares.length > 0 || Object.keys(rest).length > 0) {
-        next[bot.id] = { ...rest, shares }
-      } else {
-        delete next[bot.id]
-      }
+    if (!sharesLiveInStore(next, bot.id)) {
+      return bot
+    }
+    const entry = readBotShareEntry(next[bot.id])
+    const shares = [...(bot.shares ?? []), ...(entry?.unread ?? [])]
+    const rest = entry?.rest ?? {}
+    if (shares.length > 0 || Object.keys(rest).length > 0) {
+      next[bot.id] = { ...rest, shares }
+    } else {
+      delete next[bot.id]
     }
     return withoutRecordShareFields(bot)
   })
@@ -93,6 +109,9 @@ export function moveRecordSharesToStore(
   rawRecords: readonly unknown[],
   store: BotShareStore | undefined
 ): { store: BotShareStore | undefined; moved: boolean } {
+  if (store !== undefined && !isRecord(store)) {
+    return { store, moved: false }
+  }
   const next: BotShareStore = { ...store }
   let moved = false
   for (const raw of rawRecords) {
@@ -103,20 +122,27 @@ export function moveRecordSharesToStore(
     if (fields.length === 0) {
       continue
     }
-    moved = true
-    const saved = next[raw.id]
-    if (saved !== undefined && !readBotShareEntry(saved)) {
+    if (!sharesLiveInStore(next, raw.id)) {
       continue
     }
+    moved = true
+    const saved = next[raw.id]
     const current = isRecord(saved) ? saved : {}
     const currentShares: unknown[] = Array.isArray(current.shares) ? current.shares : []
     const recordShares = Array.isArray(raw.shares) ? raw.shares : []
-    const ids = new Set(currentShares.map((share) => (isRecord(share) ? share.shareId : undefined)))
+    const ids = new Set(
+      currentShares.flatMap((share) =>
+        isRecord(share) && typeof share.shareId === 'string' ? [share.shareId] : []
+      )
+    )
     const merged: Record<string, unknown> = {
       ...current,
       shares: [
         ...currentShares,
-        ...recordShares.filter((share) => !isRecord(share) || !ids.has(share.shareId))
+        ...recordShares.filter(
+          (share) =>
+            !isRecord(share) || typeof share.shareId !== 'string' || !ids.has(share.shareId)
+        )
       ]
     }
     for (const field of fields) {

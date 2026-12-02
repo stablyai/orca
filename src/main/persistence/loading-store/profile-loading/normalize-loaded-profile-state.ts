@@ -14,6 +14,7 @@ import { normalizePersistedBots } from '../../../../shared/bot-types'
 import { splitBotsByOlderBuildSupport } from '../../../../shared/bots/bot-older-build-support'
 import {
   moveRecordSharesToStore,
+  sharesLiveInStore,
   withoutRecordShareFields
 } from '../../../../shared/bots/bot-share-store'
 import { migrateRetiredBotAgent } from '../../../../shared/bots/bot-retired-agents'
@@ -83,7 +84,7 @@ export function normalizeLoadedProfileState(
     normalizedBots && parsedBotOrder
       ? orderBotsBySavedOrder(normalizedBots, parsedBotOrder)
       : normalizedBots
-  )?.map(withoutRecordShareFields)
+  )?.map((bot) => (sharesLiveInStore(botShares, bot.id) ? withoutRecordShareFields(bot) : bot))
   const { readable: bots, newer: botsNewerAgents } = allBots
     ? splitBotsByOlderBuildSupport(allBots)
     : { readable: undefined, newer: [] }

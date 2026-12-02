@@ -10,6 +10,8 @@ import {
   writeDataFile
 } from './persistence-test-harness'
 import { makeTestBot } from '../../shared/bots/bot.test-fixture'
+import { moveRecordSharesToStore } from '../../shared/bots/bot-share-store'
+import type { BotShare } from '../../shared/bots/bot-team-shares'
 
 vi.mock('electron', () => ({
   app: { getPath: () => testState.dir },
@@ -94,5 +96,58 @@ describe("agents' shares", () => {
       name: 'Renamed',
       shares: [ACCOUNT_SHARE, INVITE, added]
     })
+  })
+
+  function profileWith(fields: Record<string, unknown>): void {
+    writeDataFile({
+      schemaVersion: 1,
+      repos: [],
+      worktreeMeta: {},
+      settings: {},
+      ui: {},
+      githubCache: { pr: {}, issue: {} },
+      workspaceSession: {},
+      botsPermissionDefaultMigrated: true,
+      ...fields
+    })
+  }
+
+  it("keep an agent's shares on its record, as saved, when its store entry is a shape this build can't read", async () => {
+    const newerEntry = { shares: { byTeam: ['t-1'] } }
+    profileWith({ bots: [makeTestBot()], botShares: { 'bot-1': newerEntry } })
+    const store = createStore()
+    store.saveBot({ ...store.getBots()[0]!, shares: [INVITE as BotShare] })
+    // What this session reads is what a restart reads.
+    expect(store.getBots()[0]!.shares).toEqual([INVITE])
+    await store.flushAsync()
+    await closeTestStores()
+
+    expect(readPersistedState().botShares).toEqual({ 'bot-1': newerEntry })
+    expect(createStore().getBots()[0]!.shares).toEqual([INVITE])
+  })
+
+  it("leave a share store of a shape this build can't read as it was, and keep shares on records", async () => {
+    const newerStore = ['a newer build keeps shares another way']
+    profileWith({
+      bots: [{ ...makeTestBot(), shares: [INVITE] }],
+      botShares: newerStore
+    })
+    const store = createStore()
+    expect(store.getBots()[0]!.shares).toEqual([INVITE])
+    store.saveBot({ ...store.getBots()[0]!, name: 'Renamed' })
+    await store.flushAsync()
+    await closeTestStores()
+
+    expect(readPersistedState().botShares).toEqual(newerStore)
+    expect(createStore().getBots()[0]).toMatchObject({ name: 'Renamed', shares: [INVITE] })
+  })
+
+  it('move every record share without an id, beside the store’s own', () => {
+    const storeNoId = { kind: 'team', teamId: 't-1' }
+    const recordNoId = { kind: 'team', teamId: 't-2' }
+    const moved = moveRecordSharesToStore([{ id: 'bot-1', shares: [recordNoId] }], {
+      'bot-1': { shares: [storeNoId] }
+    })
+    expect(moved.store).toEqual({ 'bot-1': { shares: [storeNoId, recordNoId] } })
   })
 })
