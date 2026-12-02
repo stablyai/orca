@@ -21,26 +21,40 @@ export function flashFocusedPaneRim(paneElement: HTMLElement): void {
   flashTimersByPane.set(paneElement, timer)
 }
 
-// A chat in a workspace not shown yet mounts its pane a frame or two after activation.
-const CHAT_PANE_FLASH_MAX_FRAMES = 4
-let pendingChatPaneFlashFrameId: number | null = null
+// Covers a pane revealed after a settings write and a lazily loaded layer, not a later visit to the tab.
+const PENDING_CHAT_PANE_FLASH_MS = 2_000
+let pendingChatPaneFlash: { tabId: string; cancel: () => void } | null = null
 
-/** Flashes a chat tab's pane with the same rim a terminal pane gets; nothing when it never mounts. */
+/** Flashes a chat tab's pane with the same rim a terminal pane gets: now if it shows, else when it
+ *  next shows, unless you click elsewhere first or it takes too long. */
 export function flashChatPaneRim(tabId: string): void {
-  if (pendingChatPaneFlashFrameId !== null) {
-    cancelAnimationFrame(pendingChatPaneFlashFrameId)
+  pendingChatPaneFlash?.cancel()
+  const pane = document.querySelector<HTMLElement>(
+    `[data-structured-agent-session-overlay-tab-id="${CSS.escape(tabId)}"]`
+  )
+  if (pane?.checkVisibility()) {
+    flashFocusedPaneRim(pane)
+    return
   }
-  let framesLeft = CHAT_PANE_FLASH_MAX_FRAMES
-  const attempt = (): void => {
-    pendingChatPaneFlashFrameId = null
-    const pane = document.querySelector<HTMLElement>(
-      `[data-structured-agent-session-overlay-tab-id="${CSS.escape(tabId)}"]`
-    )
-    if (pane) {
-      flashFocusedPaneRim(pane)
-    } else if (--framesLeft > 0) {
-      pendingChatPaneFlashFrameId = requestAnimationFrame(attempt)
+  const cancel = (): void => {
+    if (pendingChatPaneFlash !== pending) {
+      return
     }
+    pendingChatPaneFlash = null
+    clearTimeout(timer)
+    document.removeEventListener('pointerdown', cancel, true)
   }
-  pendingChatPaneFlashFrameId = requestAnimationFrame(attempt)
+  const pending = { tabId, cancel }
+  const timer = setTimeout(cancel, PENDING_CHAT_PANE_FLASH_MS)
+  document.addEventListener('pointerdown', cancel, true)
+  pendingChatPaneFlash = pending
+}
+
+/** A chat pane that just showed takes the flash asked for before it could show. */
+export function takePendingChatPaneFlash(tabId: string, pane: HTMLElement): void {
+  if (pendingChatPaneFlash?.tabId !== tabId) {
+    return
+  }
+  pendingChatPaneFlash.cancel()
+  flashFocusedPaneRim(pane)
 }
