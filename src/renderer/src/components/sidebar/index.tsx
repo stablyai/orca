@@ -10,6 +10,8 @@ import {
 } from '@dnd-kit/core'
 import { useAppStore } from '@/store/index'
 import { TooltipProvider } from '@/components/ui/tooltip'
+import { useTranslate } from '@/i18n/use-translate'
+import { selectBaselineCards } from '@/app-shell/appearance/baseline-cards-setting'
 import { useSidebarResize } from '@/hooks/useSidebarResize'
 import SidebarHeader from './chrome/SidebarHeader'
 import SidebarNav from './chrome/SidebarNav'
@@ -25,7 +27,7 @@ import { cn } from '@/lib/class-names'
 import { FolderPlus, Loader2 } from 'lucide-react'
 import { ActivityThreadCollapseContext } from '@/components/activity/thread-list/activity-thread-collapse-context'
 import { useSidebarProjectDrop } from './project-admission/drop/useSidebarProjectDrop'
-import { useWorkspaceBoardPanel } from './workspace-board/surface/useWorkspaceBoardPanel'
+import type { WorkspaceBoardPanelState } from './workspace-board/surface/useWorkspaceBoardPanel'
 import { useWorkspaceRevealBodyRedirect } from './worktree-list/navigation/use-workspace-reveal-body-redirect'
 import { resolveLeftSidebarStyleVariables } from '@/app-shell/appearance/left-sidebar-appearance'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
@@ -86,15 +88,21 @@ export const WORKTREE_SIDEBAR_RESIZE_HANDLE_LINE_CLASS_NAME =
   'pointer-events-none absolute -right-px top-0 z-20 h-full w-px bg-transparent transition-colors peer-hover:bg-ring/50 peer-active:bg-ring'
 
 type SidebarProps = {
+  board: WorkspaceBoardPanelState
+  railActions: boolean
   worktreeScrollOffsetRef: React.MutableRefObject<number>
   worktreeScrollAnchorRef: React.MutableRefObject<VirtualizedScrollAnchor>
 }
 
 function Sidebar({
+  board,
+  railActions,
   worktreeScrollOffsetRef,
   worktreeScrollAnchorRef
 }: SidebarProps): React.JSX.Element {
   // Whether the list shows: collapsed on a rail page (rail on) while the saved choice stays.
+  const t = useTranslate()
+  const card = useAppStore(selectBaselineCards)
   const sidebarOpen = useAppStore(selectWorkspaceListOpen)
   // Why the saved choice: a rail page only hides the rows (zero width, inert), so their drafts, open dialogs, sort
   // session and smart-sort latch survive the visit; only the user's own collapse unmounts them.
@@ -163,7 +171,7 @@ function Sidebar({
     previewWorkspaceBoardFromDrag,
     solidifyWorkspaceBoardFromDrag,
     cancelWorkspaceBoardDragPreview
-  } = useWorkspaceBoardPanel()
+  } = board
 
   const repoCount = repos.length
   const previousRepoCountRef = React.useRef(repoCount)
@@ -188,15 +196,17 @@ function Sidebar({
     }
   }, [agentDashboardDrawerOpen, setAgentDashboardDrawerOpen, showAgentDashboard])
 
-  const { containerRef, onResizeStart, isResizing } = useSidebarResize<HTMLDivElement>({
-    isOpen: sidebarOpen,
-    width: sidebarWidth,
-    minWidth: MIN_WIDTH,
-    maxWidth: MAX_WIDTH,
-    deltaSign: 1,
-    setWidth: setSidebarWidth,
-    onDraftWidthChange: setSidebarLiveWidth
-  })
+  const { containerRef, onResizeStart, isResizing, separatorProps } =
+    useSidebarResize<HTMLDivElement>({
+      isOpen: sidebarOpen,
+      separatorLabel: card ? t('appRail.workspaces', 'Workspaces') : undefined,
+      width: sidebarWidth,
+      minWidth: MIN_WIDTH,
+      maxWidth: MAX_WIDTH,
+      deltaSign: 1,
+      setWidth: setSidebarWidth,
+      onDraftWidthChange: setSidebarLiveWidth
+    })
 
   const drawerCoversSeam =
     workspaceBoardRenderedOpen || (showAgentDashboard && agentDashboardDrawerOpen)
@@ -334,11 +344,13 @@ function Sidebar({
               <div className="relative mt-auto shrink-0">
                 <SetupScriptPromptCard />
 
-                <SidebarToolbar
-                  workspaceBoardOpen={workspaceBoardOpen}
-                  workspaceBoardDragPreviewOpen={workspaceBoardDragPreviewOpen}
-                  onWorkspaceBoardToggle={toggleWorkspaceBoard}
-                />
+                {!railActions && (
+                  <SidebarToolbar
+                    workspaceBoardOpen={workspaceBoardOpen}
+                    workspaceBoardDragPreviewOpen={workspaceBoardDragPreviewOpen}
+                    onWorkspaceBoardToggle={toggleWorkspaceBoard}
+                  />
+                )}
               </div>
             </>
           )}
@@ -367,6 +379,7 @@ function Sidebar({
           <>
             <div
               data-sidebar-resize-handle=""
+              {...separatorProps}
               className={cn(
                 WORKTREE_SIDEBAR_RESIZE_HANDLE_CLASS_NAME,
                 drawerCoversSeam && WORKTREE_SIDEBAR_RESIZE_HANDLE_UNDER_DRAWER_CLASS_NAME,

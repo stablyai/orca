@@ -1,6 +1,15 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useTranslate } from '@/i18n/use-translate'
+import { useAppStore } from '@/store'
+import { selectBaselineCards } from '@/app-shell/appearance/baseline-cards-setting'
 import { acquireWebviewsDragPassthrough } from '../browser-pane/host-guest/drag/webview-drag-passthrough'
-import { getDraggedSplitRatio, measureSplitRatio, readSplitRatio } from './pane-split-drag-ratio'
+import {
+  getDraggedSplitRatio,
+  MAX_SPLIT_RATIO,
+  MIN_SPLIT_RATIO,
+  measureSplitRatio,
+  readSplitRatio
+} from './pane-split-drag-ratio'
 import {
   getThinSeamGrabSegments,
   sameGrabSegments,
@@ -60,6 +69,7 @@ export function PanelDragHandleBand(): React.JSX.Element {
 
 export function ResizeHandle({
   direction,
+  ratio,
   thin = false,
   avoidTabRows = false,
   layoutKey,
@@ -68,6 +78,7 @@ export function ResizeHandle({
   onRatioChange
 }: {
   direction: 'horizontal' | 'vertical'
+  ratio?: number
   /** A 1px line with an invisible wider grab area instead of the compact 6px gutter (DevTools docks keep 6px). */
   thin?: boolean
   /** Vertical thin seams: keep the grab area off attached tab rows on the right, so tabs keep their presses. */
@@ -78,6 +89,8 @@ export function ResizeHandle({
   onResizeEnd?: () => void
   onRatioChange: (ratio: number) => void
 }): React.JSX.Element {
+  const t = useTranslate()
+  const card = useAppStore(selectBaselineCards)
   const isHorizontal = direction === 'horizontal'
   const [dragging, setDragging] = useState(false)
   const handleRef = useRef<HTMLDivElement>(null)
@@ -251,6 +264,35 @@ export function ResizeHandle({
       className={`tab-group-split-resize-handle ${
         isHorizontal ? 'is-vertical' : 'is-horizontal'
       }${thin ? ' is-thin panel-drag-handle' : ''}${dragging ? ' is-dragging' : ''}`}
+      {...(card &&
+        ratio !== undefined && {
+          role: 'separator',
+          tabIndex: 0,
+          'aria-label': t(
+            'auto.components.settings.TerminalSettingsPreview.50419052fe',
+            'Pane divider'
+          ),
+          'aria-orientation': isHorizontal ? ('vertical' as const) : ('horizontal' as const),
+          'aria-valuemin': Math.round(MIN_SPLIT_RATIO * 100),
+          'aria-valuemax': Math.round(MAX_SPLIT_RATIO * 100),
+          'aria-valuenow': Math.round(ratio * 100),
+          onKeyDown: (event: React.KeyboardEvent<HTMLDivElement>) => {
+            const step =
+              event.key === (isHorizontal ? 'ArrowRight' : 'ArrowDown')
+                ? 0.05
+                : event.key === (isHorizontal ? 'ArrowLeft' : 'ArrowUp')
+                  ? -0.05
+                  : 0
+            if (!step) {
+              return
+            }
+            event.preventDefault()
+            event.stopPropagation()
+            onResizeStart()
+            onRatioChange(Math.max(MIN_SPLIT_RATIO, Math.min(MAX_SPLIT_RATIO, ratio + step)))
+            onResizeEnd?.()
+          }
+        })}
       onPointerDown={onPointerDown}
     >
       {grabSegments?.map((style, index) => (

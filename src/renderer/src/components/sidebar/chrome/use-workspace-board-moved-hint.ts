@@ -45,8 +45,8 @@ export type WorkspaceBoardMovedHint = {
  * sidebar unmounts it, which marks the hint seen. With the app rail, a rail page (Tasks, ...) keeps the
  * toolbar mounted but hides the list, so the hint also waits for (and yields to) a visible list.
  */
-export function useWorkspaceBoardMovedHint(): WorkspaceBoardMovedHint {
-  const [phase, setPhase] = React.useState<MovedHintPhase>('pending')
+export function useWorkspaceBoardMovedHint(enabled = true): WorkspaceBoardMovedHint {
+  const [phase, setPhase] = React.useState<MovedHintPhase>(enabled ? 'pending' : 'ineligible')
   const phaseRef = React.useRef(phase)
   const persistedUIReady = useAppStore((state) => state.persistedUIReady)
   const boardUsedBeforeLaunch = useAppStore((state) => state.workspaceBoardUsedBeforeLaunch)

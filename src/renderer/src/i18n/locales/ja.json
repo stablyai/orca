@@ -10510,6 +10510,11 @@
               "i18n": "i18n",
               "translation": "翻訳"
             },
+            "desktopLayout": {
+              "card": "Card",
+              "title": "レイアウト",
+              "description": "ワークスペースのサイドバー、タブ、分割ペインの配置を選択します。"
+            },
             "leftSidebarAppearance": {
               "project": "プロジェクト",
               "background": "背景",

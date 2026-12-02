@@ -100,6 +100,7 @@ function SplitNode({
       </div>
       <ResizeHandle
         direction={node.direction}
+        ratio={ratio}
         thin
         // Hidden attached strips unmount; re-arm tab-row measurement when the workspace reveals.
         avoidTabRows={isHorizontal && tabStrip === 'attached' && isWorktreeActive}

@@ -11269,6 +11269,11 @@
               "i18n": "國際化",
               "translation": "翻譯"
             },
+            "desktopLayout": {
+              "card": "卡片",
+              "title": "佈局",
+              "description": "選擇工作區側邊欄、分頁與分割面板的排列方式。"
+            },
             "leftSidebarAppearance": {
               "project": "專案",
               "background": "背景",

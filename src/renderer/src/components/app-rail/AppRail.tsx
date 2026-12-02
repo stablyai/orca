@@ -36,11 +36,16 @@ import {
 import { getTitlebarSidebarToggle } from '@/app-shell/chrome/titlebar-sidebar-toggle-ref'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 
+import SidebarToolbar from '../sidebar/chrome/SidebarToolbar'
+import type { WorkspaceBoardPanelState } from '../sidebar/workspace-board/surface/useWorkspaceBoardPanel'
+
 /** Icon-only app navigation below the left titlebar; one tab stop, arrow keys move within it. */
 export function AppRail({
+  workspaceTools,
   listVisible,
   style
 }: {
+  workspaceTools?: WorkspaceBoardPanelState
   listVisible: boolean
   style?: React.CSSProperties
 }): React.JSX.Element {
@@ -98,7 +103,7 @@ export function AppRail({
   // Activity (when Activity Center is on) is fixed under Workspaces and never folds, so it takes one slot before partitioning.
   const partition = partitionAppRail(
     shownDestinations.length,
-    activityInbox ? Math.max(0, capacity - 1) : capacity
+    Math.max(0, capacity - Number(activityInbox) - (workspaceTools ? 2 : 0))
   )
   const railDestinations = shownDestinations.slice(0, partition.shownDestinations)
   const foldedDestinations = shownDestinations.slice(partition.shownDestinations)
@@ -109,6 +114,7 @@ export function AppRail({
     ...(activityInbox ? (['activity'] as const) : []),
     ...railDestinations,
     partition.more ? 'more' : 'customize',
+    ...(workspaceTools ? (['reveal', 'board'] as const) : []),
     'account'
   ]
   const shownCurrentDestination =
@@ -362,6 +368,17 @@ export function AppRail({
           )}
         </div>
         <div className="flex flex-col items-center gap-2.5">
+          {workspaceTools && (
+            <SidebarToolbar
+              railTabStop={tabStopItem}
+              workspaceBoardOpen={workspaceTools.workspaceBoardOpen}
+              workspaceBoardDragPreviewOpen={workspaceTools.workspaceBoardDragPreviewOpen}
+              onWorkspaceBoardToggle={() => {
+                useAppStore.getState().setSidebarOpen(true)
+                workspaceTools.toggleWorkspaceBoard()
+              }}
+            />
+          )}
           <AppRailAccountMenu
             help={help}
             milestones={milestones}

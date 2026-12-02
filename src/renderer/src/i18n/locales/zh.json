@@ -10483,6 +10483,11 @@
               "i18n": "国际化",
               "translation": "翻译"
             },
+            "desktopLayout": {
+              "card": "卡片",
+              "title": "布局",
+              "description": "选择工作区侧栏、标签页和分屏面板的排列方式。"
+            },
             "leftSidebarAppearance": {
               "project": "项目",
               "background": "背景",

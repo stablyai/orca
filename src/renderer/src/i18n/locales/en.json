@@ -11630,6 +11630,11 @@
               "i18n": "i18n",
               "translation": "translation"
             },
+            "desktopLayout": {
+              "card": "Card",
+              "title": "Layout",
+              "description": "Choose how the workspace sidebar, tabs and split panes are arranged."
+            },
             "leftSidebarAppearance": {
               "project": "project",
               "background": "background",
