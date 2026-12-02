@@ -64,6 +64,25 @@ export const getGeneralWorkspaceSearchDescriptors = createLocalizedCatalog(() =>
       ...translateSearchKeyword('auto.components.settings.general.search.93f6ec5e70', 'directory')
     ]
   }),
+  generalSetting(GENERAL_SETTING_ANCHORS.folderPrefix, {
+    title: translate('settings.general.folder.prefix.title', 'Folder name prefix'),
+    description: translate(
+      'settings.general.folder.prefix.searchDescription',
+      'Start new workspace folder names with the project name or custom text.'
+    ),
+    keywords: [
+      ...translateSearchKeyword('settings.general.folder.prefix.keywords.prefix', 'prefix'),
+      ...translateSearchKeyword(
+        'settings.general.folder.prefix.keywords.folderName',
+        'folder name'
+      ),
+      ...translateSearchKeyword(
+        'settings.general.folder.prefix.keywords.projectName',
+        'project name'
+      ),
+      ...translateSearchKeyword('settings.general.folder.prefix.keywords.sibling', 'sibling')
+    ]
+  }),
   generalSetting(GENERAL_SETTING_ANCHORS.openIn, {
     title: translate('auto.components.settings.general.search.da5c42780e', 'Open in apps'),
     description: translate(
