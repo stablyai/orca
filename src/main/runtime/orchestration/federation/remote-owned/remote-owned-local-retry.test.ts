@@ -259,7 +259,7 @@ it.each(['placed', 'unreachable'] as const)(
         parent: {
           installationId: 'install_home',
           instanceId: 'instance_parent',
-          workspaceKey: 'repo::worktree'
+          workspaceKey: 'worktree:repo::worktree'
         },
         source: 'orchestration-context'
       })
@@ -275,6 +275,7 @@ it.each(['placed', 'unreachable'] as const)(
             throw new OrchestrationError('runtime_timeout', 'Start reply was lost.')
           }
           if (method === 'orchestration.requestShow') {
+            expect(meta?.orchestrationPeerRun).toBeUndefined()
             if (outcome === 'unreachable') {
               throw new OrchestrationError('remote_runtime_unavailable', 'Server is unreachable.')
             }

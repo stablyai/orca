@@ -33,7 +33,8 @@ import { nameRefusingComputer } from '../../../rpc/methods/orchestration/worker/
 import { refuseReplayOnly } from '../../db/mutation-receipts/replay-only-request'
 import { latestRunLink, repairedListError } from './re-paired-run-list'
 import { explainRemoteServerFailure } from './remote-server-unreachable'
-import { serverOwnsPlacedWorkers, startRemoteOwnedWorker } from './remote-owned-start'
+import { startRemoteOwnedWorker } from './remote-owned-start'
+import { serverOwnsPlacedWorkers } from './remote-owned-start-preflight'
 import { settleUnansweredAbandon, stopRemoteWorker } from './remote-owned-stop'
 
 type Routed = { handled: false } | { handled: true; result: unknown }

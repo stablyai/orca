@@ -209,7 +209,7 @@ export function recordRemoteStart(
     agent?: string | null
     /** The workspace the server's answer says the start created. */
     worktreeId?: string | null
-    failedBeforePlacement?: boolean
+    parentStart?: 'failed-before-placement' | 'dispatched'
   }
 ): RemoteDispatchRow | undefined {
   return runLifecycleWriteTransaction(db.db, 'record_remote_start', () => {
@@ -219,11 +219,13 @@ export function recordRemoteStart(
       placement?.conversation_id === params.conversationId &&
       (placement.request_key === params.requestKey || placement.dispatch_id === params.dispatchId)
     const record = link && ours ? adoptRemoteAttempt(db, link, params) : undefined
-    settleParentWorkerReservation(
-      db,
-      params,
-      params.failedBeforePlacement ? null : params.dispatchId
-    )
+    if (params.parentStart) {
+      settleParentWorkerReservation(
+        db,
+        params,
+        params.parentStart === 'failed-before-placement' ? null : params.dispatchId
+      )
+    }
     // This Orca's own receipt of the start it sent: its asker is the attempt's, as a local creator.
     if (record && placement?.request_key === params.requestKey && !placement.asker_unproven) {
       markRemoteAskerProven(db, record.dispatch_id, placement)

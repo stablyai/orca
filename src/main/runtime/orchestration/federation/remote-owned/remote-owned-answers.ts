@@ -116,6 +116,7 @@ export const StartedOnServer = lazyZodSchema(() =>
     agent: z.string().nullable().optional(),
     launch: z.unknown().optional(),
     state: z.string().optional(),
+    effects: z.array(z.unknown()).optional(),
     residualResources: z.array(z.unknown()).optional()
   })
 )

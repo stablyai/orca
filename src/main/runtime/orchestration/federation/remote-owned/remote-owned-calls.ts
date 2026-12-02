@@ -35,6 +35,7 @@ export async function callRemoteOwnedServer(
     params: unknown
     timeoutMs: number
     requestId?: string
+    receiptLookup?: true
     whileLink: readonly RemoteRunLinkRow['state'][]
   }
 ): Promise<unknown> {
@@ -108,11 +109,16 @@ export async function callRemoteOwnedServer(
     call.timeoutMs,
     {
       ...(call.requestId ? { orchestrationRequestId: call.requestId } : {}),
-      orchestrationPeerRun: {
-        runId: link.run_id,
-        conversationId: link.conversation_id,
-        label: runtime.readMachineName()
-      }
+      // A receipt is keyed by the paired device. Looking it up must not admit a peer Run.
+      ...(call.receiptLookup
+        ? {}
+        : {
+            orchestrationPeerRun: {
+              runId: link.run_id,
+              conversationId: link.conversation_id,
+              label: runtime.readMachineName()
+            }
+          })
     },
     {
       expectedEnvironmentPairingRevision: link.pairing_revision ?? undefined,
