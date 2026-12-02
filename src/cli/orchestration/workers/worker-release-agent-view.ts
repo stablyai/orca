@@ -1,4 +1,8 @@
-import type { OrchestrationAgentView, OrchestrationFailure } from '../agent-view'
+import {
+  formatAgentFieldsText,
+  type OrchestrationAgentView,
+  type OrchestrationFailure
+} from '../agent-view'
 import type { WorkerReleaseReceipt } from './worker-output'
 import type {
   HelperStopOutcome,
@@ -38,6 +42,45 @@ export const WORKER_RELEASE_VIEW: OrchestrationAgentView<
           message: value.lastError ?? `Release of ${value.dispatchId} is unconfirmed.`
         }
       : undefined
+}
+
+export type WorkerAbandonReceipt = {
+  dispatchId: string
+  state: string
+  warning: string
+  residualResources?: unknown[]
+} & Record<string, unknown>
+
+/** The start's effects an abandon leaves in place, one word each: `terminal:term_1(setup)`. */
+function describeRetainedResource(effect: unknown): string {
+  if (typeof effect !== 'object' || effect === null) {
+    return String(effect)
+  }
+  const values: Record<string, unknown> = { ...effect }
+  const field = (name: string): string | undefined => {
+    const value = values[name]
+    return typeof value === 'string' && value !== '' ? value : undefined
+  }
+  const kind = field('kind') ?? 'resource'
+  const id = field('id')
+  const role = field('role')
+  return `${kind}${id ? `:${id}` : ''}${role ? `(${role})` : ''}`
+}
+
+// Why: as bare rows the start's effects (`kind=terminal role=setup action=created`) read as a new
+// terminal; they are what the start made and the abandon kept. --json keeps them as sent.
+export const WORKER_ABANDON_VIEW: OrchestrationAgentView<
+  WorkerAbandonReceipt,
+  WorkerAbandonReceipt
+> = {
+  fields: (value) => value,
+  text: ({ residualResources, ...value }) =>
+    formatAgentFieldsText({
+      ...value,
+      retainedResources: residualResources?.length
+        ? residualResources.map(describeRetainedResource)
+        : undefined
+    })
 }
 
 const HELPER_STOP_TEXT: Record<HelperStopOutcome['outcome'], string> = {
