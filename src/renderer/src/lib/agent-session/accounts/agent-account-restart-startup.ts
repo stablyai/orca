@@ -26,7 +26,7 @@ import { resolveStartupShell } from '../../../../../shared/agent-launch/startup/
 import type { AppState } from '@/store/types'
 import type { AccountRestartAgent } from '@/store/terminals/terminal-contracts'
 import type { ProjectExecutionRuntimeResolution } from '../../../../../shared/execution-host/project-execution-runtime'
-import type { AgentStatusState } from '../../../../../shared/agent-status/contracts/agent-status-types'
+import type { AgentStatusEntry } from '../../../../../shared/agent-status/contracts/agent-status-types'
 import { AGENT_SESSION_RESTART_CONTINUATION_MESSAGE } from '../../../../../shared/agent-session/lifecycle/stopping/agent-session-restart-continuation'
 
 export type AgentAccountRestartStartup = {
@@ -93,7 +93,7 @@ export function resolveAgentAccountRestartResumeStartup(
     platform: resumeTarget.platform,
     agentHostPlatform: resumeTarget.agentHostPlatform,
     shell: resumeTarget.shell,
-    prompt: continueBusySessionPrompt(agent, entry?.state, state.settings),
+    prompt: continueBusySessionPrompt(agent, entry, state.settings),
     // Both restart executors spawn in the tab's start folder.
     launchCwd:
       state.tabsByWorktree[args.worktreeId]?.find((tab) => tab.id === args.tabId)?.startupCwd ??
@@ -118,11 +118,12 @@ export function resolveAgentAccountRestartResumeStartup(
 
 function continueBusySessionPrompt(
   agent: AccountRestartAgent,
-  agentState: AgentStatusState | undefined,
+  entry: Pick<AgentStatusEntry, 'state' | 'restoredUnconfirmed'> | undefined,
   settings: AppState['settings']
 ): string | undefined {
   return agent === 'claude' &&
-    agentState === 'working' &&
+    entry?.state === 'working' &&
+    entry.restoredUnconfirmed !== true &&
     settings?.claudeAccountSwitchContinueBusySessions === true
     ? AGENT_SESSION_RESTART_CONTINUATION_MESSAGE
     : undefined
