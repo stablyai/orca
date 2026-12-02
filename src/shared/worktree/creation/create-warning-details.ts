@@ -60,11 +60,19 @@ export function createWarningDetailsBytes(details: CreateWarningDetails): number
   return utf8Bytes(JSON.stringify(details))
 }
 
-/** A received value's size as JSON in UTF-8 bytes; null when it can't be serialized. Never throws. */
-export function receivedJsonBytes(value: unknown): number | null {
+/**
+ * A received value read once into plain JSON, so a getter or `toJSON` can neither throw past the
+ * caller nor answer differently to the size check and the validation. Null when it can't be
+ * serialized or its JSON is over `maxBytes` in UTF-8. Never throws.
+ */
+export function receivedJsonSnapshot(value: unknown, maxBytes: number): { json: unknown } | null {
   try {
-    const json = JSON.stringify(value)
-    return typeof json === 'string' ? utf8Bytes(json) : null
+    const text = JSON.stringify(value)
+    if (typeof text !== 'string' || utf8Bytes(text) > maxBytes) {
+      return null
+    }
+    const json: unknown = JSON.parse(text)
+    return { json }
   } catch {
     return null
   }

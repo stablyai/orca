@@ -109,4 +109,80 @@ describe('sanitizeCreateWarningDetail', () => {
       sanitizeCreateWarningDetail('first line\nspawn failed (cwd: /Users/a', worktreePath)
     ).toBe(HIDDEN_HOST_PATHS_DETAIL)
   })
+
+  it('reads each producer envelope by its fixed parts, whatever its raw paths hold', () => {
+    const missing = (cwd: string) =>
+      `Working directory "${cwd}" does not exist. It may have been deleted or is on an unmounted volume (cwd: ${cwd}, ${diag}).`
+    const masked = `Working directory "…" does not exist. It may have been deleted or is on an unmounted volume (cwd: …, ${diag}).`
+    // A cwd holding a later key, or quotes of its own.
+    expect(
+      sanitizeCreateWarningDetail(missing('/Users/alice/Project, arch: Confidential'), worktreePath)
+    ).toBe(masked)
+    expect(sanitizeCreateWarningDetail(missing('/Users/alice/My "Odd" Repo'), worktreePath)).toBe(
+      masked
+    )
+    expect(
+      sanitizeCreateWarningDetail(
+        'Working directory "/Users/alice/My "Odd" Repo" is not a directory.',
+        worktreePath
+      )
+    ).toBe('Working directory "…" is not a directory.')
+    expect(
+      sanitizeCreateWarningDetail(
+        `Working directory validation for "/Users/O'Brien/a "b"" was canceled.`,
+        worktreePath
+      )
+    ).toBe('Working directory validation for "…" was canceled.')
+    expect(
+      sanitizeCreateWarningDetail(
+        `Failed to spawn shell "/bin/zsh": posix_spawnp failed. (shell: /bin/zsh, cwd: /Users/alice/Project, arch: Confidential, ${diag}). If this persists, please file an issue.`,
+        worktreePath
+      )
+    ).toBe(
+      `Failed to spawn shell "…": posix_spawnp failed. (shell: …, cwd: …, ${diag}). If this persists, please file an issue.`
+    )
+    // formatMissingDaemonPathError quotes its path in apostrophes, which the path may hold.
+    for (const [kind, step] of [
+      ['cwd', 'daemon_cwd'],
+      ['helper', 'posix_spawn']
+    ]) {
+      expect(
+        sanitizeCreateWarningDetail(
+          `Daemon's working directory is gone (worktree deleted?). Restart Orca. node-pty: ${step} failed: ENOENT (errno 2, No such file or directory) - ${kind}='/Users/O'Brien/my repo' (orca: 1.2.3, arch: arm64, platform: darwin 25.5.0)`,
+          worktreePath
+        )
+      ).toBe(
+        `Daemon's working directory is gone (worktree deleted?). Restart Orca. node-pty: ${step} failed: ENOENT (errno 2, No such file or directory) - ${kind}='…' (orca: 1.2.3, arch: arm64, platform: darwin 25.5.0)`
+      )
+    }
+  })
+
+  it('hides the detail when a raw path holds its envelope terminator or leaves a delimiter open', () => {
+    for (const text of [
+      // The daemon's cwd, or the local shell, holding the wrapper's own terminator.
+      'Daemon failed to spawn shell "/bin/zsh" with cwd "/Users/alice/a": b": posix_spawnp failed (orca: 1.2.3, arch: arm64, platform: darwin 25.5.0)',
+      'Daemon failed to spawn shell "/opt/x" with cwd "y/zsh" with cwd "/Users/alice": posix_spawnp failed',
+      `Failed to spawn shell "/Users/a": b/zsh": posix_spawnp failed. (shell: /Users/a": b/zsh, cwd: /x, ${diag}).`,
+      `Working directory "/Users/alice/a" does not exist. It may have been deleted or is on an unmounted volume (cwd: /Users/alice/b, ${diag}).`,
+      `Daemon's working directory is gone. - cwd='/Users/alice/x`,
+      // Free text: a cwd field holding a later key, an unclosed or glued quote, an open parenthesis,
+      // a comma or a lone apostrophe inside a bare path, and a Windows path that may run past its comma.
+      `spawn failed (cwd: /Users/alice/Project, arch: Confidential, ${diag})`,
+      'cannot open "/Users/alice/My Repo',
+      'cannot open "/Users/alice/My "Odd" Repo" now',
+      'cannot open /Users/alice/a(b c',
+      'cannot open /Users/alice/a,b c',
+      "cannot open /Users/O' Brien/x",
+      'cannot open C:\\Users\\alice\\a, b\\c'
+    ]) {
+      expect(sanitizeCreateWarningDetail(text, worktreePath)).toBe(HIDDEN_HOST_PATHS_DETAIL)
+    }
+    expect(sanitizeCreateWarningDetail('cannot open /Users/alice/a, retrying', worktreePath)).toBe(
+      'cannot open …, retrying'
+    )
+    // A path's own trailing dots stay as punctuation, the path itself masked.
+    expect(sanitizeCreateWarningDetail(`cd /${'.'.repeat(5000)}x failed.`, worktreePath)).toBe(
+      'cd … failed.'
+    )
+  })
 })

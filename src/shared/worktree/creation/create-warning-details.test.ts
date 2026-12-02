@@ -263,4 +263,63 @@ describe('create warning completeness and budget', () => {
       readCreateWarningItems(received({ boundWarning: warning, items: [note], big: BigInt(1) }))
     ).toBeNull()
   })
+
+  it('reads a live value once, so getters and toJSON can neither throw nor answer twice', () => {
+    const warning = 'Short.'
+    const note = { kind: 'note', text: warning }
+    const throwing = (key: string) =>
+      Object.defineProperty(
+        { warning, warningDetails: { boundWarning: warning, items: [note] } },
+        key,
+        {
+          get: () => {
+            throw new Error('getter')
+          }
+        }
+      )
+    for (const key of ['warning', 'warningDetails']) {
+      expect(readCreateWarningItems(throwing(key))).toBeNull()
+    }
+    expect(createWarningOf(throwing('warningDetails'))).toEqual({
+      warning,
+      items: [],
+      complete: false
+    })
+    const item = Object.defineProperty({ kind: 'note' }, 'text', {
+      enumerable: true,
+      get: () => {
+        throw new Error('getter')
+      }
+    })
+    expect(
+      readCreateWarningItems({ warning, warningDetails: { boundWarning: warning, items: [item] } })
+    ).toBeNull()
+
+    // What would travel is what is checked: one toJSON answer, measured and validated together.
+    let calls = 0
+    const shifting = {
+      toJSON: () =>
+        ++calls === 1
+          ? { boundWarning: warning, items: [note], extra: 'z'.repeat(8200) }
+          : { boundWarning: warning, items: [note] }
+    }
+    expect(readCreateWarningItems({ warning, warningDetails: shifting })).toBeNull()
+    expect(calls).toBe(1)
+    const wire = {
+      boundWarning: 'stale',
+      items: [],
+      toJSON: () => ({ boundWarning: warning, items: [note] })
+    }
+    expect(readCreateWarningItems({ warning, warningDetails: wire })).toEqual([note])
+
+    // A warning getter that changes between reads still binds the items to the text it gave.
+    let reads = 0
+    const drifting = {
+      get warning() {
+        return ++reads === 1 ? warning : 'Other.'
+      },
+      warningDetails: { boundWarning: warning, items: [note] }
+    }
+    expect(createWarningOf(drifting)).toEqual({ warning, items: [note], complete: true })
+  })
 })
