@@ -131,7 +131,7 @@ function AgentHookRowList({
   }
 
   const rows = (
-    <SettingsGroupNestedRows>
+    <SettingsGroupNestedRows flush>
       {agents.map((agent) => {
         const status = statuses?.find((entry) => entry.agent === agent)
         // Disk is the truth: a failed removal still shows Installed with Remove.
