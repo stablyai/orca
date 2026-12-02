@@ -1,7 +1,12 @@
 import { randomUUID } from 'node:crypto'
 import { access } from 'node:fs/promises'
 import { join } from 'node:path'
+import {
+  isOrcadExecutableArtifact,
+  orcadArtifactFilenames
+} from '../../../shared/remote-runtime/orcad-distribution/orcad-artifacts'
 import { orcadStandaloneExecutable } from '../../../shared/remote-runtime/orcad-distribution/orcad-standalone-executable'
+import { orcadAgentBrowserNativeName } from '../../../shared/remote-runtime/orcad-distribution/orcad-agent-browser-name'
 import type { NodeRuntimeTarget } from '../../../shared/node-runtime/node-runtime-pin'
 import { ensureRemoteOrcadNodeRuntime } from './orcad-remote-node-runtime'
 import { recordedRemoteNodeRuntimeProbeCommand } from './orcad-remote-node-runtime-recorded-probe'
@@ -11,6 +16,7 @@ import {
   isSshCommandExitError,
   isUnconfirmedSshCommandTermination
 } from '../../ssh/remote-exec/remote-exec-command'
+import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
 import type { OrcadHostTransport } from './orcad-host-transport'
 import { joinRemotePath, type RemoteHostPlatform } from '../../ssh/remote-host/ssh-remote-platform'
 import { ORCAD_INSTALL_MODEL, ORCAD_STANDALONE_INSTALL_MODEL } from './remote-install-model'
@@ -27,13 +33,6 @@ import { forgetHeldOrcadFence, rememberHeldOrcadFence } from '../activation/orca
 import { exitedOwnLockProof } from '../activation/orcad-exited-own-lock'
 import { orcadWindowsBaseDir } from './orcad-remote-windows-node'
 import { uploadRemoteInstallDirectory, writeRemoteInstallFile } from './remote-install-transfers'
-import {
-  clearLocalInstallMarker,
-  executablePermissionsCommand,
-  verifyLocalInstallArtifacts,
-  type OrcadLocalInstallOptions
-} from './orcad-install-artifacts'
-import { combineInstallSignals } from './remote-install-transport'
 import {
   abandonInstall,
   finalizeInstall,
@@ -59,12 +58,10 @@ export async function installOrcadBundle(
     /** Another holder keeps the install lock: called at each recheck, then with null once taken. */
     onInstallLockWait?: (wait: InstallLockWait | null) => void
     signal?: AbortSignal
-  } & OrcadLocalInstallOptions,
+  },
   fullVersion: string,
   remoteDir: string
 ): Promise<'uploaded' | 'reused'> {
-  const cleanupConn = options.conn.cleanupTransport
-  const operationSignal = combineInstallSignals(options.conn.operationSignal, options.signal)
   if (options.recordedNodeRuntimeProbe && (await cachedOrcadSlotInstalled(options, remoteDir))) {
     return 'reused'
   }
@@ -84,23 +81,16 @@ export async function installOrcadBundle(
       archivePath: options.nodeRuntimeArchive,
       offlineArchivePath: options.nodeRuntimeOfflineArchivePath,
       hostConnectTimeoutSeconds: options.nodeRuntimeHostConnectTimeoutSeconds,
-      bundledNodeExecutablePath: options.bundledNodeExecutablePath,
-      expectedNodeSha256: options.expectedNodeSha256,
-      expectedNodeVersion: options.expectedNodeVersion,
-      signal: operationSignal,
+      signal: options.signal,
       ...(options.recordedNodeRuntimeProbe
         ? { posixProbeCommand: recordedRemoteNodeRuntimeProbeCommand }
         : {})
     })
   }
-  const slotModel = isStandaloneSlot ? ORCAD_STANDALONE_INSTALL_MODEL : ORCAD_INSTALL_MODEL
-  const requiredArtifacts = options.requiredArtifacts
-  const installModel = requiredArtifacts
-    ? { ...slotModel, requiredArtifacts: () => [...requiredArtifacts] }
-    : slotModel
+  const installModel = isStandaloneSlot ? ORCAD_STANDALONE_INSTALL_MODEL : ORCAD_INSTALL_MODEL
   if (
     await isRemoteInstallComplete(options.conn, installModel, remoteDir, options.host, {
-      signal: operationSignal
+      signal: options.signal
     })
   ) {
     return 'reused'
@@ -110,8 +100,10 @@ export async function installOrcadBundle(
   const owner = { fileName: ORCAD_FENCE_OWNER_FILENAME, token }
   rememberHeldOrcadFence(token)
   let waited = false
-  const lockOptions = {
-    signal: operationSignal,
+  // No forget on failure: a lost reply may follow a committed create or steal, and the token is
+  // the only proof a relaunch has. Unused entries age out of the store in 24h.
+  await acquireInstallLock(options.conn, remoteDir, options.host, {
+    signal: options.signal,
     owner,
     // SFTP uploads and chmod leave no host workload after this client exits.
     exitedOwner: exitedOwnLockProof(options, {
@@ -129,21 +121,19 @@ export async function installOrcadBundle(
           }
         }
       : {})
+  })
+  if (waited) {
+    options.onInstallLockWait?.(null)
   }
-  // A lost remote acquisition reply can still leave a lock with our token.
-  let preserveInstallLock = !cleanupConn
+
+  let preserveInstallLock = false
   let holder: InstallLockHolder | null = null
   let conn: OrcadHostTransport = options.conn
-  let signal = operationSignal
+  let signal = options.signal
   let releaseGate: string | undefined
   let holderLost: AbortSignal | undefined
   let takenOver = false
   try {
-    await acquireInstallLock(options.conn, remoteDir, options.host, lockOptions)
-    preserveInstallLock = false
-    if (waited) {
-      options.onInstallLockWait?.(null)
-    }
     const held = await holdInstallLock(options, remoteDir, owner)
     if (held) {
       ;({ holder, conn, signal, releaseGate, holderLost } = held)
@@ -156,20 +146,10 @@ export async function installOrcadBundle(
     ) {
       return 'reused'
     }
-    if (cleanupConn) {
-      await clearLocalInstallMarker(
-        conn,
-        options.host,
-        options.localOrcadDir,
-        remoteDir,
-        installModel.installCompleteFilename,
-        signal
-      )
-    }
     await uploadRemoteInstallDirectory(conn, options.localOrcadDir, remoteDir, options.host, {
       signal
     })
-    if (options.host.os !== 'win32' && !options.skipExecutableChmod) {
+    if (options.host.os !== 'win32') {
       await execCommand(
         conn,
         executablePermissionsCommand(options.host, remoteDir, options.target, isStandaloneSlot),
@@ -186,13 +166,10 @@ export async function installOrcadBundle(
       fullVersion,
       { signal }
     )
-    if (cleanupConn) {
-      await verifyLocalInstallArtifacts(conn, options.host, remoteDir, installModel, signal)
-    }
     await finalizeInstall(conn, remoteDir, options.host, { signal, releaseLock: false })
     return 'uploaded'
   } catch (error) {
-    preserveInstallLock ||= isUnconfirmedSshCommandTermination(error)
+    preserveInstallLock = isUnconfirmedSshCommandTermination(error)
     if (
       releaseGate !== undefined &&
       isSshCommandExitError(error) &&
@@ -221,15 +198,7 @@ export async function installOrcadBundle(
         holder?.release()
         // Retain ownership proof if interrupted cleanup cannot confirm lock removal.
         // Token-checked: a cleanup that runs after a takeover leaves the successor's lock alone.
-        if (
-          await abandonInstall(
-            cleanupConn ?? options.conn,
-            remoteDir,
-            options.host,
-            owner,
-            releaseGate
-          )
-        ) {
+        if (await abandonInstall(options.conn, remoteDir, options.host, owner, releaseGate)) {
           forgetHeldOrcadFence(token)
         }
       }
@@ -304,4 +273,44 @@ async function holdInstallLock(
     holderLost: lost.signal,
     signal: options.signal ? AbortSignal.any([options.signal, lost.signal]) : lost.signal
   }
+}
+
+export function executablePermissionsCommand(
+  host: RemoteHostPlatform,
+  directory: string,
+  target: NodeRuntimeTarget,
+  standalone = false
+): string {
+  const browsers = new Set(
+    (['glibc', 'musl'] as const).map((libc) =>
+      quotePosixShell(
+        joinRemotePath(host, directory, orcadAgentBrowserNativeName(host.os, host.arch, libc))
+      )
+    )
+  )
+  if (standalone) {
+    const standaloneBin = joinRemotePath(host, directory, orcadStandaloneExecutable(target))
+    const optionalExecutables = [
+      ...orcadArtifactFilenames(target, [])
+        .filter((artifact) => isOrcadExecutableArtifact(artifact) && !artifact.includes('node-pty'))
+        .map((artifact) =>
+          quotePosixShell(joinRemotePath(host, directory, ...artifact.split('/')))
+        ),
+      ...browsers
+    ]
+    return (
+      `chmod 755 ${quotePosixShell(standaloneBin)} && ` +
+      `for executable in ${optionalExecutables.join(' ')}; do ` +
+      'if [ -f "$executable" ]; then chmod 755 "$executable" || exit $?; fi; done'
+    )
+  }
+  const required = orcadArtifactFilenames(target, [])
+    .filter(isOrcadExecutableArtifact)
+    .map((artifact) => joinRemotePath(host, directory, ...artifact.split('/')))
+  // Restore executable modes lost by SFTP; absent optional browser binaries remain supported.
+  return (
+    `chmod 755 ${required.map(quotePosixShell).join(' ')} && ` +
+    `for executable in ${[...browsers].join(' ')}; do ` +
+    'if [ -f "$executable" ]; then chmod 755 "$executable" || exit $?; fi; done'
+  )
 }

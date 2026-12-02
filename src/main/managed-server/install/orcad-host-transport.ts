@@ -22,6 +22,7 @@ export function isLocalOrcadHostTarget(target: OrcadHostTarget): target is Local
 }
 
 export type OrcadHostTransport = RemoteInstallTransport & {
+  readonly cleanupTransport?: OrcadHostTransport
   getTarget(): OrcadHostTarget
   /** Absent on SSH, which detaches with nohup. */
   readonly orcadLaunchDetach?: OrcadLaunchDetach
