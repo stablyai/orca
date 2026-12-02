@@ -1,11 +1,52 @@
 import { describe, expect, it } from 'vitest'
+import remarkParse from 'remark-parse'
+import { unified } from 'unified'
+import { visit } from 'unist-util-visit'
+import { linkGitHubReferences } from '../../../github/markdown/github-reference-links'
+import { chatMarkdownRemarkPlugins } from '../../../markdown/chat-markdown-pipeline'
+import { scanNativeChatFindMatches } from '../../find/native-chat-find-match-count'
+import { nativeChatFindText } from '../../find/native-chat-find-text'
 import {
   githubReferenceQuery,
   githubReferenceToken,
+  remarkLiteralGitHubReferences,
   splitGitHubReferenceTokens
 } from './native-chat-github-reference'
 
 describe('explicit GitHub references', () => {
+  it('preserves the full literal token when the same URL is also linked in prose', () => {
+    const url = 'https://github.com/acme/app/issues/7'
+    const token = '[Issue #7](https://github.com/acme/app/issues/7)'
+    const source = [
+      `See ${token}, <code>${token}</code>.`,
+      `Example \`print\n${token}`,
+      `| Literal | Issue |\n| --- | --- |\n| \`example ${token} | ${token} |`
+    ].join('\n\n')
+    const parser = unified()
+      .use(remarkParse)
+      .use(chatMarkdownRemarkPlugins)
+      .use(remarkLiteralGitHubReferences)
+    const tree = parser.runSync(parser.parse(source), source)
+    linkGitHubReferences(tree, { owner: 'acme', repo: 'app' })
+
+    const urls: string[] = []
+    const text: string[] = []
+    visit(tree, 'link', (node) => {
+      urls.push(node.url)
+    })
+    visit(tree, 'text', (node) => {
+      text.push(node.value)
+    })
+    expect(urls).toEqual([url, url])
+    expect(text.filter((value) => value === token || value === 'Issue #7')).toEqual([
+      'Issue #7',
+      token,
+      token,
+      token,
+      'Issue #7'
+    ])
+    expect(scanNativeChatFindMatches(nativeChatFindText(source), token).count).toBe(3)
+  })
   it('round trips canonical issue and PR identities without turning prose into references', () => {
     const text =
       'Compare [Issue #7](https://github.com/acme/app/issues/7) and [PR #7](https://git.acme.test/team/app/pull/7), not row #7.'

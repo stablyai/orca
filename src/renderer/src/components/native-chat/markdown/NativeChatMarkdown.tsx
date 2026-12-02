@@ -1,4 +1,7 @@
-import { githubReferenceLabel } from '../../../../../shared/native-chat/input/composer/native-chat-github-reference'
+import {
+  githubReferenceLabel,
+  remarkLiteralGitHubReferences
+} from '../../../../../shared/native-chat/input/composer/native-chat-github-reference'
 import { NativeChatGitHubReferenceChip } from '../links/NativeChatGitHubReferenceChip'
 import {
   Children,
@@ -221,7 +224,11 @@ function createNativeChatImageExtension(
   )
   return {
     ...base,
-    remarkPlugins: [...base.remarkPlugins, remarkNativeChatListItemNumbers],
+    remarkPlugins: [
+      ...base.remarkPlugins,
+      remarkNativeChatListItemNumbers,
+      remarkLiteralGitHubReferences
+    ],
     sanitizeAttributes: { ...base.sanitizeAttributes, li: ['value'] },
     components: {
       ...NATIVE_CHAT_TEXT_BLOCK_COMPONENTS,

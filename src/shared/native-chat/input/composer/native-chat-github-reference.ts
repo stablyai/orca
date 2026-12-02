@@ -1,11 +1,17 @@
-import type { Nodes } from 'mdast'
+import type { Nodes, Root } from 'mdast'
 import remarkParse from 'remark-parse'
-import { unified } from 'unified'
+import { unified, type Plugin } from 'unified'
+import { SKIP, visit } from 'unist-util-visit'
 import { parseGitHubIssueOrPRLink } from '../../../github/repositories/links'
+import { commentMarkdownParsePlugins } from '../../../comment-markdown-parse-plugins'
+import { doubleTildeStrikethrough } from '../../../markdown/comment-markdown-remark-plugins'
 
 export const GITHUB_REFERENCE_NODE = 'nativeChatGitHubReference'
 
-const markdown = unified().use(remarkParse)
+const markdown = unified()
+  .use(remarkParse)
+  .use(commentMarkdownParsePlugins)
+  .use([doubleTildeStrikethrough])
 const referenceStart = /\[(?:Issue|PR) #/
 
 type GitHubReference = { token: string; url: string }
@@ -23,13 +29,13 @@ export function githubReferenceToken(url: string): string {
 /** Skip these spans for picker triggers. Only links in prose can restore a chip. */
 function visitNonProse(
   source: string,
-  visit: (start: number, end: number, linkUrl?: string) => void
+  visit: (start: number, end: number, inLiteral: boolean, linkUrl?: string) => void
 ): void {
   const bom = Number(source.startsWith('\uFEFF'))
   let pendingBacktick = false
   let codeTagDepth = 0
   function walk(node: Nodes): void {
-    if (node.type === 'paragraph' || node.type === 'heading') {
+    if (node.type === 'paragraph' || node.type === 'heading' || node.type === 'tableCell') {
       pendingBacktick = false
       codeTagDepth = 0
     }
@@ -58,16 +64,19 @@ function visitNonProse(
         codeTagDepth = Math.max(0, codeTagDepth - 1)
       }
     }
-    visit(start, end, node.type === 'link' && !inLiteral ? node.url : undefined)
+    visit(start, end, inLiteral, node.type === 'link' ? node.url : undefined)
   }
   walk(markdown.parse(source))
 }
 
-export function githubReferencesByOffset(source: string): ReadonlyMap<number, GitHubReference> {
+export function githubReferencesByOffset(
+  source: string,
+  context: 'prose' | 'literal' = 'prose'
+): ReadonlyMap<number, GitHubReference> {
   const references = new Map<number, GitHubReference>()
   if (referenceStart.test(source)) {
-    visitNonProse(source, (start, end, url) => {
-      if (url) {
+    visitNonProse(source, (start, end, inLiteral, url) => {
+      if (url && inLiteral === (context === 'literal')) {
         const token = source.slice(start, end)
         if (referenceStart.test(token) && githubReferenceToken(url) === token) {
           references.set(start, { token, url })
@@ -76,6 +85,32 @@ export function githubReferencesByOffset(source: string): ReadonlyMap<number, Gi
     })
   }
   return references
+}
+
+export const remarkLiteralGitHubReferences: Plugin<[], Root> = () => (tree, file) => {
+  const source = String(file)
+  if (!referenceStart.test(source) || !/`|<code\b/i.test(source)) {
+    return
+  }
+  const literals = githubReferencesByOffset(source, 'literal')
+  if (!literals.size) {
+    return
+  }
+  const bom = Number(source.startsWith('\uFEFF'))
+  visit(tree, 'link', (node, index, parent) => {
+    const start = node.position?.start.offset
+    const reference = start === undefined ? undefined : literals.get(start + bom)
+    if (parent && index !== undefined && reference && node.url === reference.url) {
+      // Mark the text as already handled so bare #number linkification leaves the token intact.
+      parent.children[index] = {
+        type: 'text',
+        value: reference.token,
+        position: node.position,
+        data: {}
+      }
+    }
+    return SKIP
+  })
 }
 
 export function splitGitHubReferenceTokens(
