@@ -11,6 +11,10 @@ export type CreateWarningToastBodyProps = {
   onToggle: () => void
 }
 
+function stopSwipe(event: React.PointerEvent): void {
+  event.stopPropagation()
+}
+
 /** Controlled, so re-issuing the toast by id redraws it in place and keeps the toggle's focus. */
 export function CreateWarningToastBody({
   toastId,
@@ -32,16 +36,18 @@ export function CreateWarningToastBody({
           defaultValue_one: 'Show {{count}} more'
         })
   return (
-    <div className="flex w-full min-w-0 flex-col gap-1">
+    // Sonner starts a swipe-to-dismiss on pointer down; selecting text or dragging the list's
+    // scrollbar must not dismiss the toast. The list is inside, so this one stop covers it.
+    <div className="flex w-full min-w-0 flex-col gap-1" onPointerDown={stopSwipe}>
       {cause ? (
         <p className="min-w-0 break-words text-sm leading-5 text-popover-foreground/80">{cause}</p>
       ) : null}
       {toggle ? (
         <Button
           type="button"
-          variant="link"
-          size="inlineText"
-          className="min-h-6 self-start"
+          variant="ghost-muted-disclosure"
+          size="xs"
+          className="-ml-2 self-start"
           aria-expanded={expanded}
           aria-controls={expanded ? listId : undefined}
           onClick={onToggle}
@@ -54,15 +60,14 @@ export function CreateWarningToastBody({
         <ul
           id={listId}
           tabIndex={0}
-          className="scrollbar-sleek mt-1 flex max-h-48 flex-col gap-1 overflow-y-auto rounded-sm text-xs text-popover-foreground/80 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+          className="scrollbar-sleek -mx-1.5 mt-1 flex max-h-48 flex-col gap-1.5 overflow-y-auto rounded-sm px-1.5 py-1 text-xs text-popover-foreground/80 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
         >
           {extras.map((extra, index) => (
             // oxlint-disable-next-line react-doctor/no-array-index-as-key -- a toast's extras are fixed and never reorder.
             <li key={index} className="min-w-0 [overflow-wrap:anywhere]">
               {extra.title ? (
-                <>
-                  <span className="font-medium text-popover-foreground">{extra.title}</span>{' '}
-                </>
+                // Its own line, so no locale needs punctuation between title and text.
+                <span className="block font-medium text-popover-foreground">{extra.title}</span>
               ) : null}
               {extra.text}
             </li>

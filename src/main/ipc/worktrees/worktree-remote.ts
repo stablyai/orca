@@ -1,7 +1,9 @@
-import { terminalStartFailureWarning } from '../../../shared/terminal/pty/lifecycle/terminal-start-failure-cause'
+import {
+  appendWorktreeCreateWarning,
+  appendWorktreeTerminalFailure
+} from './worktree-create-terminal-warning'
 import {
   NO_CREATE_WARNING,
-  appendCreateWarning,
   appendCreateWarningNote,
   combineCreateWarnings,
   createWarningFields,
@@ -254,10 +256,6 @@ type StagedStartupResult = {
   createWarning?: CreateWarning
 }
 
-function appendWorktreeCreateWarning(current: string | undefined, next: string): string {
-  return current ? `${current} Also ${next[0]?.toLowerCase() ?? ''}${next.slice(1)}` : next
-}
-
 function getSetupRunnerCommandPlatformForLaunch(
   setup: CreateWorktreeResult['setup'],
   fallbackPlatform: 'windows' | 'posix'
@@ -507,18 +505,13 @@ async function spawnLocalStartupAndSetupTerminals(args: {
       surface: terminal.surface
     }
   } catch (error) {
-    const { legacyMessage, item } = terminalStartFailureWarning(error, {
-      terminal: 'startup',
-      worktreePath: worktree.path,
-      ...(isTuiAgent(createdWithAgent) ? { agent: createdWithAgent } : {})
-    })
-    createWarning = appendCreateWarning(
+    createWarning = appendWorktreeTerminalFailure(
       createWarning,
-      `Failed to create the startup terminal for ${worktree.path}: ${legacyMessage}`,
-      item,
-      appendWorktreeCreateWarning
+      'startup',
+      worktree.path,
+      error,
+      isTuiAgent(createdWithAgent) ? createdWithAgent : undefined
     )
-    console.warn(`[worktree-create] ${createWarning.warning}`)
     return { didSpawnSetup: false, createWarning }
   }
 
@@ -549,17 +542,7 @@ async function spawnLocalStartupAndSetupTerminals(args: {
       )
       didSpawnSetup = true
     } catch (error) {
-      const { legacyMessage, item } = terminalStartFailureWarning(error, {
-        terminal: 'setup',
-        worktreePath: worktree.path
-      })
-      createWarning = appendCreateWarning(
-        createWarning,
-        `failed to create the setup terminal for ${worktree.path}: ${legacyMessage}`,
-        item,
-        appendWorktreeCreateWarning
-      )
-      console.warn(`[worktree-create] ${createWarning.warning}`)
+      createWarning = appendWorktreeTerminalFailure(createWarning, 'setup', worktree.path, error)
     }
   }
 

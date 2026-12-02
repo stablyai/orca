@@ -21,6 +21,7 @@ import {
   resolveRuntimeSetupDecision
 } from './runtime-local-worktree-setup'
 import { blockedWslDistroForPath } from '../../../wsl/filesystem/wsl-unc-access-gate'
+import { sanitizeCreateWarningDetail } from '../../../../shared/terminal/pty/lifecycle/terminal-start-failure-cause'
 import {
   NO_CREATE_WARNING,
   createWarningFields,
@@ -34,6 +35,8 @@ export type RuntimeFolderWorktreeSetupDeps = {
 }
 
 type PreparedFolderSetup = Awaited<ReturnType<typeof prepareRuntimeLocalWorktreeSetup>>
+/** Why setup did not run: the legacy sentence, and a safe summary to show when it differs. */
+type FolderSetupSkipped = { warning: string; note?: string }
 
 /**
  * Only the host whose catalog holds the folder may read its orca.yaml or write runners there.
@@ -48,7 +51,7 @@ export async function prepareFolderWorktreeSetup(args: {
   settings: ReturnType<RuntimeStore['getSettings']>
   runtimeTarget: () => { wslDistro?: string } | undefined
   shouldUseSetupRunner: boolean
-}): Promise<PreparedFolderSetup | { warning: string } | undefined> {
+}): Promise<PreparedFolderSetup | FolderSetupSkipped | undefined> {
   const { repo, worktree, request } = args
   // A skipped setup needs no file access, so metadata-only creates stay metadata-only.
   if (!isRepoOnCatalogHost(repo) || resolveRuntimeSetupDecision(request) === 'skip') {
@@ -71,24 +74,31 @@ export async function prepareFolderWorktreeSetup(args: {
   } catch (error) {
     console.error(`[hooks] setup preparation failed for ${worktree.path}:`, error)
     const message = error instanceof Error ? error.message : String(error)
-    return { warning: `Setup did not run for this folder workspace: ${message}` }
+    const detail = sanitizeCreateWarningDetail(message, worktree.path)
+    return {
+      warning: `Setup did not run for this folder workspace: ${message}`,
+      // Clients show this instead: the raw error may name host paths and arguments.
+      note: detail
+        ? `Setup did not run for this folder workspace: ${detail}`
+        : 'Setup did not run for this folder workspace.'
+    }
   }
 }
 
 export function isPreparedFolderSetup(
-  value: PreparedFolderSetup | { warning: string } | undefined
+  value: PreparedFolderSetup | FolderSetupSkipped | undefined
 ): value is PreparedFolderSetup {
   return value !== undefined && 'effectiveDecision' in value
 }
 
 /** The setup step's notes, typed, whether it prepared setup or only explained why not. */
 export function folderSetupCreateWarning(
-  value: PreparedFolderSetup | { warning: string } | undefined
+  value: PreparedFolderSetup | FolderSetupSkipped | undefined
 ): CreateWarning {
   if (isPreparedFolderSetup(value)) {
     return value.createWarning
   }
-  return value ? createWarningNote(value.warning) : NO_CREATE_WARNING
+  return value ? createWarningNote(value.warning, value.note) : NO_CREATE_WARNING
 }
 
 /** Folder workspaces start setup and agents exactly as worktrees do, Setup-before-agent order included. */
