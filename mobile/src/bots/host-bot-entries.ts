@@ -2,6 +2,7 @@ import {
   botPreviewFacts,
   botStatusNeedsAttention
 } from '../../../src/shared/bots/bot-collapsed-preview'
+import { hostBotAsleep } from './host-bot-asleep'
 import type { Translate } from '../i18n/mobile-i18n'
 import { accessRequestPerson } from '../../../src/shared/bots/bot-access-request'
 import { getBotSidebarEntries } from '../../../src/shared/bots/bot-sidebar-entries'
@@ -137,7 +138,7 @@ export function drawHostBotEntries(
   inputs: HostBotSectionInputs,
   lineageOf: ReturnType<typeof lazyHostBotLineage>,
   hosts: BotHostNames
-): { drawn: DrawnBotEntry[]; listed: Set<string>; total: number; shownTotal: number } {
+): { drawn: DrawnBotEntry[]; listed: Set<string>; total: number } {
   const shown = inputs.drawRow
   const { hostId } = listing
   const hostOf = (row: Worktree) => resolveWorktreeHostId(row, inputs.repoHostIdByRepoId)
@@ -189,6 +190,7 @@ export function drawHostBotEntries(
           // A group's dot comes from its members' sessions, which its home row's status misses.
           live: dot === 'working' || dot === 'permission',
           activity: {
+            asleep: false,
             needsYou: botStatusNeedsAttention(getWorktreeDotStatus(home.row)),
             activityAt: Math.max(activityAt([home.row]), entry.group.latest?.at ?? 0)
           }
@@ -336,12 +338,12 @@ export function drawHostBotEntries(
         ...(offline ? { status: 'inactive' as const, attention: false, unread: false } : {})
       },
       activity: {
+        asleep: hostBotAsleep(preview, botFacts.line, offline, [drawnHome, ...lines]),
         needsYou: preview.attention === true,
         // Other people's work never moves it up the list.
         activityAt: activityAt([home.row, ...statusWorkers])
       }
     })
   }
-  const shownTotal = entries.filter((entry) => entry.kind !== 'bot' || !entry.bot.paused).length
-  return { drawn, listed, total: entries.length, shownTotal }
+  return { drawn, listed, total: entries.length }
 }
