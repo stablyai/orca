@@ -1,4 +1,5 @@
 import { execFileSync, spawn } from 'node:child_process'
+import { join } from 'node:path'
 import { runKeyedSerializedOperation } from '../../shared/concurrency/keyed-serialized-operations'
 import { windowsSystem32Binary } from '@orca/process-host/windows-system-binary'
 import { assertWslDistroAllowed } from '@orca/process-host/wsl-distro-allowlist'
@@ -12,6 +13,7 @@ import type { RateLimitService } from '../rate-limits/service/rate-limit-service
 import { admitSelfInitiatedTreeKill } from '../pty/process-retirement/own-chromium-tree-kill-guard'
 import type { CodexAccountSelectionTarget } from '../../shared/agent-accounts/codex/codex-selection-lane'
 import { CodexAccountIdentity } from './credentials/codex-account-identity'
+import { readLoginAuthSnapshot } from './login/codex-login-auth-snapshot'
 import { CodexConfigMirror } from './managed-homes/codex-config-mirror'
 import { runCodexLoginSession, type CodexLoginChild } from './login/codex-login-session'
 import { CodexManagedHomePath } from './managed-homes/codex-managed-home-path'
@@ -118,6 +120,10 @@ export class CodexAccountService {
       readIdentityFromHostHome: (path, accountId) =>
         this.identity.readFromTrustedHome(
           this.managedHomePaths.assertHostOwnership(path, accountId)
+        ),
+      readHostAuth: (path, id) =>
+        readLoginAuthSnapshot(
+          join(this.managedHomePaths.assertHostOwnership(path, id), 'auth.json')
         ),
       removeManagedHome: this.managedHomes.safeRemove.bind(this.managedHomes),
       discardResetAttempts: (accountId) => this.resetCredits.discardForRemovedAccount(accountId)

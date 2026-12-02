@@ -16,7 +16,6 @@ import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/e
 
 const automaticAccountSwitchChanged = hostWindowEvent('orca:automatic-account-switch-changed')
 export const onAutomaticAccountSwitchChanged = automaticAccountSwitchChanged.on
-
 export type RuntimeClientEventSubscription = {
   unsubscribe: () => void
 }

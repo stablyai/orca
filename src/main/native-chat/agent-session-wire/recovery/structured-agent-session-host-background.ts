@@ -17,22 +17,16 @@ import type { OrderedAccountProvider } from '../../../../shared/agent-accounts/p
 import type { UsageLimitContinueDeps } from './structured-agent-session-usage-limit-continue-deps'
 
 export type UsageLimitSweepDeps = UsageLimitContinueDeps & {
-  beginAccountSwitch?: (active: () => boolean) =>
-    | {
-        collect: (id: string, cut: HostUsageLimitCut) => void
-        apply: () => Promise<void>
-      }
-    | undefined
+  beginAccountSwitch?: ReturnType<typeof beginAccountSwitch>
 }
-
 function beginAccountSwitch(
   context: StructuredAgentSessionMutationContext,
-  readCut: (id: string) => Promise<HostUsageLimitCut | null>
-): NonNullable<UsageLimitSweepDeps['beginAccountSwitch']> {
-  const { store, usageLimitAutoContinue: auto, logger } = context.deps
+  readLoadedCut: (id: string) => Promise<HostUsageLimitCut | null>
+) {
+  const { store, usageLimitAutoContinue: auto, logger, journalDatabase } = context.deps
   const warn = (error: unknown) =>
     logger.warn('automatic account switch failed', { scope: 'usage-limit-continue', error })
-  return (active) => {
+  return (active: () => boolean) => {
     if (!auto?.automaticSwitchAfter || !auto.switchAccountAfterLimit) {
       return
     }
@@ -53,9 +47,10 @@ function beginAccountSwitch(
       store.getRecord(id) === record &&
       isUsageLimitChatOpen(store, id) &&
       !cancelsCut(record.usageLimitContinueCancel, cut) &&
-      !auto.isWorkspaceAsleep(record.location.workspaceId)
+      !auto.isWorkspaceAsleep(record.location.workspaceId, store.hostId)
     return {
-      collect: (id, { turnEndedAt, ...cut }) => {
+      collect: (id: string, cut: HostUsageLimitCut) => {
+        const { turnEndedAt } = cut
         const record = store.getRecord(id)
         if (
           cut.chain !== 0 ||
@@ -85,7 +80,9 @@ function beginAccountSwitch(
             isCurrent,
             commitAtCut: (trigger, run) =>
               context.serialize(trigger.id, async () => {
-                const read = await readCut(trigger.id)
+                const read = await (context.sessions.has(trigger.id)
+                  ? readLoadedCut(trigger.id)
+                  : readSavedUsageLimitCut(journalDatabase, trigger.id))
                 return read?.turnItemId === trigger.cut.turnItemId &&
                   read.fence === trigger.cut.fence &&
                   isCurrent(trigger)
@@ -112,11 +109,7 @@ export function start(
     serialize: context.serialize,
     send: (params) => host.send({ callerKey: 'trusted-local:usage-limit-continue' }, params),
     publish: delivery.publishStatus,
-    beginAccountSwitch: beginAccountSwitch(context, (id) =>
-      context.sessions.has(id)
-        ? delivery.readUsageLimitCut(id)
-        : readSavedUsageLimitCut(context.deps.journalDatabase, id)
-    ),
+    beginAccountSwitch: beginAccountSwitch(context, delivery.readUsageLimitCut),
     now: context.now
   })
   limit.start()

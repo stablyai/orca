@@ -1,5 +1,10 @@
 {
   "keys": [
+    "accounts.automaticSwitch.acceptRisk",
+    "accounts.automaticSwitch.dialogTitle",
+    "accounts.automaticSwitch.risk",
+    "accounts.automaticSwitch.saveFailed",
+    "accounts.automaticSwitch.title",
     "accounts.managedData.add",
     "accounts.managedData.cancel",
     "accounts.managedData.copied",

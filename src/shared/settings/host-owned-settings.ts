@@ -1,7 +1,8 @@
 import * as z from 'zod'
 import type { GlobalSettings } from './global-settings-types'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
-import { AutomaticAccountSwitchingSchema } from './automatic-account-switching'
+import type { OrderedAccountProvider } from '../agent-accounts/provider-account-order'
+import type { AccountOrderAdvance } from '../agent-accounts/next-account-in-order'
 import {
   ProviderAccountOrderSchema,
   ProviderAccountOrderUpdateSchema
@@ -12,6 +13,41 @@ import {
   DEFAULT_TERMINAL_THEME_LIGHT,
   TERMINAL_THEME_NAME_MAX_LENGTH
 } from '../terminal-themes/terminal-theme-defaults'
+
+export const AutomaticAccountSwitchingSchema = lazyZodSchema(() => {
+  const acceptance = z.strictObject({ acceptedAt: z.number().int().positive() }).nullish()
+  return z.strictObject({ claude: acceptance, codex: acceptance })
+})
+
+export type AutomaticAccountSwitching = z.output<typeof AutomaticAccountSwitchingSchema>
+export type AutomaticAccountSwitchHistory = Partial<
+  Record<
+    OrderedAccountProvider,
+    { through: number; advances: (AccountOrderAdvance & { exhaustedAt: number })[] }
+  >
+>
+export type AutomaticAccountSwitchSettings = {
+  automaticAccountSwitching?: AutomaticAccountSwitching
+  automaticAccountSwitchHistory?: AutomaticAccountSwitchHistory
+}
+export const automaticAccountSwitchHistoryWrites = new WeakSet<object>()
+export function automaticAccountSwitchAcceptedAt(
+  settings: AutomaticAccountSwitching | undefined,
+  provider: OrderedAccountProvider
+): number | undefined {
+  const timestamp = settings?.[provider]?.acceptedAt
+  return timestamp && timestamp > 0 && Number.isSafeInteger(timestamp) ? timestamp : undefined
+}
+
+export function automaticAccountSwitchAfter(
+  settings: AutomaticAccountSwitchSettings,
+  provider: OrderedAccountProvider
+): number {
+  const acceptedAt = automaticAccountSwitchAcceptedAt(settings.automaticAccountSwitching, provider)
+  return acceptedAt === undefined
+    ? Infinity
+    : Math.max(acceptedAt - 1, settings.automaticAccountSwitchHistory?.[provider]?.through ?? 0)
+}
 
 /** Settings a host reads for its own work, so Settings edits them on the host its picker names. */
 const HostOwnedSettingsSchema = z.object({

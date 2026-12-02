@@ -3,6 +3,7 @@ import type { ChatAccountRecovery } from '../../../../shared/agent-accounts/next
 import type { AccountRecoveryRead } from '../../../providers/accounts/next-account-resolution'
 import type { AutomaticAccountSwitchRequest } from '../../../providers/accounts/automatic-account-switch'
 import type { OrderedAccountProvider } from '../../../../shared/agent-accounts/provider-account-order'
+import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { WorkerDockPresence } from '../../../../shared/agent-session/background-tasks/agent-session-background-task-wire'
 import type {
   AgentModelCatalogSource,
@@ -211,7 +212,7 @@ export type StructuredAgentSessionHostDeps = {
   usageLimitAutoContinue?: {
     isEnabled: () => boolean
     subscribe: (changed: () => void) => () => void
-    isWorkspaceAsleep: (workspaceId: string) => boolean
+    isWorkspaceAsleep: (workspaceId: string, hostId?: ExecutionHostId) => boolean
     readAccountRecovery?: (input: AccountRecoveryRead) => Promise<ChatAccountRecovery | undefined>
     automaticSwitchAfter?: (provider: OrderedAccountProvider) => number
     switchAccountAfterLimit?: (input: AutomaticAccountSwitchRequest) => Promise<void>

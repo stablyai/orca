@@ -10,7 +10,7 @@ import {
   isLegacyAgentSessionAccountHome,
   type AgentSessionAccountHome
 } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
-import { automaticAccountSwitchAfter } from '../../../shared/settings/automatic-account-switching'
+import { automaticAccountSwitchAfter } from '../../../shared/settings/host-owned-settings'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 import { getClaudeProfileRouter } from '../../claude-accounts/profiles/routing/claude-profile-installed-router'
@@ -30,16 +30,14 @@ export type AutomaticAccountSwitchCut = {
   cut: HostUsageLimitCut & { turnEndedAt: number }
   home: AgentSessionAccountHome
 }
-
 export type AutomaticAccountSwitchRequest = {
   provider: OrderedAccountProvider
   cuts: readonly AutomaticAccountSwitchCut[]
   isCurrent: (cut: AutomaticAccountSwitchCut) => boolean
   commitAtCut: (cut: AutomaticAccountSwitchCut, run: () => Promise<void>) => Promise<void>
 }
-
 type Deps = {
-  settings: NonNullable<RuntimeStore['getSettings']>
+  settings: RuntimeStore['getSettings']
   saveHistory: (history: GlobalSettings['automaticAccountSwitchHistory']) => void
   rateLimits: Pick<RateLimitService, 'usageReading' | 'cachedAccountUsage'>
   launchEnv: () => NodeJS.ProcessEnv
@@ -57,9 +55,7 @@ type Deps = {
   ) => Promise<{ activeAccountId: string | null } | undefined> | undefined
   now: () => number
 }
-
 const superseded = new Error('Automatic account switch superseded')
-
 export async function switchAccountAfterLimit(
   { provider, cuts, isCurrent, commitAtCut }: AutomaticAccountSwitchRequest,
   deps: Deps
@@ -74,9 +70,7 @@ export async function switchAccountAfterLimit(
     !deps.canPrepare() ||
     !reading ||
     slot?.runtime !== 'host' ||
-    !Number.isFinite(reading.updatedAt) ||
-    reading.updatedAt > now ||
-    now - reading.updatedAt > STALE_THRESHOLD_MS ||
+    !(reading.updatedAt >= now - STALE_THRESHOLD_MS && reading.updatedAt <= now) ||
     subscriptionSpentUntil(reading, undefined, now) === undefined
   ) {
     return
@@ -111,7 +105,12 @@ export async function switchAccountAfterLimit(
     active && router && !('managedHomePath' in active)
       ? (await claudeRecoveryLogin(router, launchEnv)(active)).covered
       : false
-  const activeSlot = { accountId: covered ? null : id, runtime: 'host' as const, wslDistro: null }
+  const slotFor = (accountId: string | null) => ({
+    accountId,
+    runtime: 'host' as const,
+    wslDistro: null
+  })
+  const activeSlot = slotFor(covered ? null : id)
   const current = () =>
     deps.settings() === settings &&
     isCurrent(trigger) &&
@@ -141,19 +140,14 @@ export async function switchAccountAfterLimit(
       return
     }
     const transcriptPath = await deps.transcript(record, launchEnv, assertCurrent)
+    affectedChats.push({ record, transcriptPath })
     if (!transcriptPath) {
       break
     }
-    affectedChats.push({ record, transcriptPath })
   }
   if (!preparing()) {
     return
   }
-  const slotFor = (accountId: string | null) => ({
-    accountId,
-    runtime: 'host' as const,
-    wslDistro: null
-  })
   const rosterIds = new Set(accounts.map((account) => account.id))
   const holds = settings.automaticAccountSwitchHistory?.[provider]
   const advances = (holds?.advances ?? []).filter((hold) => {
@@ -176,20 +170,17 @@ export async function switchAccountAfterLimit(
       rateLimitShowsRoom(latest)
     )
   })
-  const choice =
-    affectedChats.length !== affected.length
-      ? { kind: 'blocked' as const }
-      : await resolveNextAccountForHost(
-          {
-            provider,
-            launchEnv,
-            activeAccount: { id, home: launch.path, coveredBySystemDefault: covered },
-            affectedChats,
-            advances,
-            assertCurrent
-          },
-          { settings: deps.settings, rateLimits: deps.rateLimits, now }
-        )
+  const choice = await resolveNextAccountForHost(
+    {
+      provider,
+      launchEnv,
+      activeAccount: { id, home: launch.path, coveredBySystemDefault: covered },
+      affectedChats,
+      advances,
+      assertCurrent
+    },
+    { settings: deps.settings, rateLimits: deps.rateLimits, now }
+  )
   if (!choice || !preparing()) {
     return
   }
@@ -212,8 +203,7 @@ export async function switchAccountAfterLimit(
       remember()
       return
     }
-    const destinationId = choice.destinationQuotaId === null ? null : choice.id
-    const destinationSlot = slotFor(destinationId)
+    const destinationSlot = slotFor(choice.destinationQuotaId === null ? null : choice.id)
     const destination = getObservedAccountUsage(observations, destinationSlot)
     let attempted = false
     try {

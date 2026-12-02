@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
 import { getDefaultSettings } from '../../../../../shared/orca-profiles/constants'
-import { automaticAccountSwitchAfter } from '../../../../../shared/settings/automatic-account-switching'
+import { automaticAccountSwitchAfter } from '../../../../../shared/settings/host-owned-settings'
 import { indexAccountUsageObservations } from '../../../../../shared/agent-usage/rate-limits/account-usage-observations'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { ClaudeProfileRouter } from '../../../../claude-accounts/profiles/routing/claude-profile-router'
@@ -62,7 +62,7 @@ it('requires recorded acceptance and spends a settled limit event only once', as
     { accountId: 'next', rateLimits: reading('next', 20) }
   ])
   const switches: string[] = []
-  let accountQueueIdle = false
+  let accountQueueIdle = true
   let transcriptReads = 0
   let rig: Awaited<ReturnType<typeof createQueuedMessageTestRig>> | undefined
   try {
@@ -133,8 +133,11 @@ it('requires recorded acceptance and spends a settled limit event only once', as
     await host.usageLimitContinue.tick()
     settings = { ...settings, automaticAccountSwitching: { claude: { acceptedAt: 0 } } }
     await host.usageLimitContinue.tick()
+    settings = { ...settings, automaticAccountSwitching: { claude: { acceptedAt: NOW + 1 } } }
+    await host.usageLimitContinue.tick()
     expect(switches).toEqual([])
 
+    accountQueueIdle = false
     settings = { ...settings, automaticAccountSwitching: { claude: { acceptedAt: NOW - 1 } } }
     await host.usageLimitContinue.tick()
     expect(transcriptReads).toBe(0)

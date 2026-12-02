@@ -16,7 +16,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { onAutomaticAccountSwitchChanged } from '@/runtime/rpc/subscriptions/runtime-client-events'
 import { toRuntimeExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import type { OrderedAccountProvider } from '../../../../../../shared/agent-accounts/provider-account-order'
-import { automaticAccountSwitchAcceptedAt } from '../../../../../../shared/settings/automatic-account-switching'
+import { automaticAccountSwitchAcceptedAt } from '../../../../../../shared/settings/host-owned-settings'
 import { readHostOwnedSetting } from '../../../../../../shared/settings/host-owned-settings'
 import { useServerSettingValue, type HostSettingsReply } from '../../host-scope/use-host-setting'
 import { SettingsSwitchRow } from '../../form-controls/SettingsFormControls'
@@ -24,7 +24,6 @@ import type { AccountsPaneSectionModel } from '../accounts-pane-types'
 
 const readSetting = (settings: HostSettingsReply) =>
   readHostOwnedSetting(settings, 'automaticAccountSwitching')
-
 export function AutomaticAccountSwitchingSetting({
   provider,
   model
@@ -96,7 +95,7 @@ export function AutomaticAccountSwitchingSetting({
               )}
             </DialogDescription>
           </DialogHeader>
-          <Label className="flex items-center gap-2">
+          <Label variant="dialog">
             <Checkbox
               checked={accepted === true}
               onCheckedChange={(checked) => setAccepted(checked === true)}

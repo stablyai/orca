@@ -19,7 +19,6 @@ import type {
   CodexManagedAccount
 } from '../../../shared/agent-accounts/managed-account-types'
 import { getObservedAccountUsage } from '../../../shared/agent-usage/rate-limits/account-usage-observations'
-import { hasIncludedUsageReading } from '../../../shared/settings/automatic-account-switching'
 import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
 import { agentSessionAccountHomePath } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { normalizeRuntimePathForComparison } from '../../../shared/file-access/cross-platform-path'
@@ -186,7 +185,9 @@ async function readAccountCandidates(input: {
       current ??= { id: account.id, label, spentUntil }
       continue
     }
-    if (assertCurrent && !hasIncludedUsageReading(reading)) {
+    const included = reading?.session ?? reading?.weekly ?? reading?.monthly
+    const paid = reading?.extraUsage?.enabled
+    if (assertCurrent && (reading?.status !== 'ok' || paid || !included)) {
       continue
     }
     const failure = reading?.usageMetadata?.failureKind
@@ -297,14 +298,12 @@ export async function resolveNextAccountForHost(
   if (deps.settings() !== settings || freshAccountReading(latest, usageId, deps.now) !== reading) {
     return undefined
   }
-  const label = current?.label
-  const result = nextAccountInOrder({ accounts, current: { id, label, spentUntil }, holds })
+  const exhausted = { id, label: current?.label, spentUntil }
+  const result = nextAccountInOrder({ accounts, current: exhausted, holds })
   // The switch owner records this only when it applies the selected account.
-  return result.kind === 'account'
-    ? {
-        ...result,
-        advance: { accountId: usageId, spentUntil },
-        destinationQuotaId: accounts.find((account) => account.id === result.id)?.quotaId
-      }
-    : result
+  if (result.kind === 'account') {
+    const destinationQuotaId = accounts.find((account) => account.id === result.id)?.quotaId
+    return { ...result, advance: { accountId: usageId, spentUntil }, destinationQuotaId }
+  }
+  return result
 }
