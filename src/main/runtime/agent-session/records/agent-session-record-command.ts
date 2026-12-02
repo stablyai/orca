@@ -1,5 +1,8 @@
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
-import type { AgentSessionAccountOverride } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-override'
+import {
+  sameAgentSessionAccountOverride,
+  type AgentSessionAccountOverride
+} from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-override'
 import type { AgentSessionOptionsReplacement } from '../../../../shared/agent-session/options/protocol/agent-session-options-replacement'
 import { withAcquiredAgentSessionAccount } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-acquired-account'
 import {
@@ -135,14 +138,10 @@ export function applyAgentSessionRecordCommand(
       next = pinAgentSessionRecordLaunchDirectory(record, command.launchDirectory, command.now)
       break
     case 'account-override': {
-      const previous = record.accountOverride
       const account = command.account
-      const unchanged =
-        previous === account ||
-        (previous === undefined && account === null) ||
-        (previous?.kind === 'system' && account?.kind === 'system') ||
-        (previous?.kind === 'managed' && account?.kind === 'managed' && previous.id === account.id)
-      next = unchanged ? record : { ...record, accountOverride: account, updatedAt: command.now }
+      next = sameAgentSessionAccountOverride(record.accountOverride, account)
+        ? record
+        : { ...record, accountOverride: account, updatedAt: command.now }
       break
     }
     case 'options':

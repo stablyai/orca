@@ -60,15 +60,16 @@ async function openScopedChat() {
         childRecord({ id: 'task-a', kind: 'command', state: 'done', settledAt: NOW + 1 })
       ]
     },
-    selectB: () =>
+    selectAccount: (id: string) =>
       host.serialize(SESSION, async () => {
         await store.updateRecord(SESSION, {
           kind: 'account-override',
-          account: { kind: 'managed', id: 'b' },
+          account: { kind: 'managed', id },
           now: NOW
         })
-        selected = 'b'
+        selected = id
       }),
+    rename: () => store.setConversationName(SESSION, 'Renamed'),
     beforeAdmission: (run: () => Promise<void>) => {
       beforeAdmission = run
     }
@@ -79,7 +80,7 @@ it('keeps the old child when it gains owed work during an account-driven stop', 
   const chat = await openScopedChat()
   const old = chat.child()
   chat.beforeAdmission(async () => {
-    await chat.selectB()
+    await chat.selectAccount('b')
     const flush = chat.runtimeState.flushEventSink.bind(chat.runtimeState)
     vi.spyOn(chat.runtimeState, 'flushEventSink').mockImplementationOnce(async (...args) => {
       const flushed = await flush(...args)
@@ -92,4 +93,16 @@ it('keeps the old child when it gains owed work during an account-driven stop', 
   expect(chat.child()).toBe(old)
   expect(chat.child()?.close).toBeUndefined()
   expect(chat.writes).toEqual(['/fixture/a'])
+})
+
+it('delivers queued input on the same child after its saved account choice is reloaded', async () => {
+  const chat = await openScopedChat()
+  await chat.selectAccount('a')
+  const old = chat.child()
+  chat.beforeAdmission(async () => {
+    await chat.rename()
+  })
+  expect(await chat.send('keep the same account').result).toMatchObject({ ok: true })
+  await eventually(() => expect(chat.writes).toEqual(['/fixture/a', '/fixture/a']))
+  expect(chat.child()).toBe(old)
 })

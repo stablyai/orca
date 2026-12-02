@@ -10,7 +10,10 @@ import type {
   CodexChatAccountSelection
 } from '../../../../../shared/agent-accounts/codex/codex-chat-account'
 import type { CodexRateLimitAccountsState } from '../../../../../shared/agent-accounts/managed-account-types'
-import type { AgentSessionAccountOverride } from '../../../../../shared/agent-session/lifecycle/accounts/agent-session-account-override'
+import {
+  sameAgentSessionAccountOverride,
+  type AgentSessionAccountOverride
+} from '../../../../../shared/agent-session/lifecycle/accounts/agent-session-account-override'
 import { agentSessionAccountHomePath } from '../../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { getManagedAccountInlineLabel } from '../../../../../shared/agent-accounts/managed-account-display-names'
 import { normalizeRuntimePathForComparison } from '../../../../../shared/file-access/cross-platform-path'
@@ -103,6 +106,31 @@ export const CODEX_CHAT_ACCOUNT_METHODS = [
           : account === 'system'
             ? { kind: 'system' }
             : { kind: 'managed', id: account }
+      const to = accountLabel(roster, accountId(roster, override))
+      const head = record.providerHandleChain.at(-1)?.handle.nativeId
+      const stillCurrent = () => {
+        const current = store.getRecord(sessionId)
+        return (
+          current !== null &&
+          current.provider === record.provider &&
+          clearedInto(current) === null &&
+          current.accountOverride === record.accountOverride &&
+          current.launchedAccount === record.launchedAccount &&
+          current.providerHandleChain.at(-1)?.handle.nativeId === head &&
+          ctx.runtime.requireStore().getSettings() === settings
+        )
+      }
+      if (sameAgentSessionAccountOverride(record.accountOverride, override)) {
+        if (!stillCurrent()) {
+          throw new Error('The chat or its accounts changed. Try switching again.')
+        }
+        return {
+          sessionId,
+          accountLabel: to,
+          followsHost: override === null,
+          alreadySelected: true
+        }
+      }
       if (override?.kind === 'managed') {
         await ctx.runtime.assertCodexChatAccountSignedIn(override.id)
       }
@@ -111,7 +139,6 @@ export const CODEX_CHAT_ACCOUNT_METHODS = [
         accountOverride: override
       })
       const destinationPath = agentSessionAccountHomePath(destination)
-      const head = record.providerHandleChain.at(-1)?.handle.nativeId
       const sourcePath = agentSessionAccountHomePath(
         record.launchedAccount?.accountHome ?? record.accountHome
       )
@@ -144,15 +171,7 @@ export const CODEX_CHAT_ACCOUNT_METHODS = [
           sessionId,
           { kind: 'account-override', account: override, now: Date.now() },
           () => {
-            const current = store.getRecord(sessionId)
-            if (
-              !current ||
-              clearedInto(current) !== null ||
-              current.accountOverride !== record.accountOverride ||
-              current.launchedAccount !== record.launchedAccount ||
-              current.providerHandleChain.at(-1)?.handle.nativeId !== head ||
-              ctx.runtime.requireStore().getSettings() !== settings
-            ) {
+            if (!stillCurrent()) {
               throw new Error('The chat or its accounts changed. Try switching again.')
             }
           }
@@ -166,7 +185,7 @@ export const CODEX_CHAT_ACCOUNT_METHODS = [
           normalizeRuntimePathForComparison(entry.managedHomePath) ===
           normalizeRuntimePathForComparison(currentPath ?? '')
       )
-      if (!isDeepStrictEqual(record.accountOverride ?? null, result.accountOverride ?? null)) {
+      if (!sameAgentSessionAccountOverride(record.accountOverride, result.accountOverride)) {
         void host
           .releaseOffAccount(sessionId, () => {
             const current = store.getRecord(sessionId)
@@ -187,7 +206,7 @@ export const CODEX_CHAT_ACCOUNT_METHODS = [
       }
       return {
         sessionId,
-        accountLabel: accountLabel(roster, accountId(roster, override)),
+        accountLabel: to,
         followsHost: override === null,
         ...(typeof resetsAt === 'number' && resetsAt > Date.now() ? { resetsAt } : {}),
         ...(result.lastTurn?.state === 'open' && result.lease.claimStatus === 'live'

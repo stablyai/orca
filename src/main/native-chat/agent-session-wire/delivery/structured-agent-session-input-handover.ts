@@ -3,6 +3,7 @@ import { StructuredAgentSessionInputNotAdmitted } from './structured-agent-sessi
 import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
 import type { AgentJournalSubmission } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import { agentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
+import { sameAgentSessionAccountOverride } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-override'
 import { continuingStructuredAgentSessionInput } from './structured-agent-session-handing-over'
 import type { StructuredAgentSessionDeliveryLoopDeps } from './structured-agent-session-delivery-loop-deps'
 import { awaitToolsRefresh } from './structured-agent-session-delivery-loop-deps'
@@ -92,7 +93,7 @@ export async function beginStructuredAgentSessionInputHandover(
         () => binding,
         validate,
         toolsRefresh,
-        () => readAccount() !== accountOverride
+        () => !sameAgentSessionAccountOverride(readAccount(), accountOverride)
       ),
       continueInput: async (signal, rebind, reason = 'auto') => {
         const failed = (

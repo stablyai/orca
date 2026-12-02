@@ -12,6 +12,7 @@ export type CodexChatAccountSelection = {
   sessionId: string
   accountLabel: string
   followsHost: boolean
+  alreadySelected?: boolean
   resetsAt?: number
   runningAccountLabel?: string
 }
