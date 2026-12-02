@@ -420,4 +420,114 @@ describe('lifecycle reconciliation', () => {
       expect(rereadLogs.some((line) => line.includes('Heartbeat rejected'))).toBe(true)
     }
   })
+
+  it('takes the task id from the named dispatch when worker_done omits taskId', () => {
+    db = new OrchestrationDb(':memory:')
+    const task = db.createTask({ runId: 'run_legacy_local', spec: 'work' })
+    const dispatch = createRootDispatch(db, task.id, 'term_worker', `tab_w:${LEAF_A}`)
+    const message = db.insertMessage({
+      runId: 'run_legacy_local',
+      from: 'term_worker',
+      to: 'term_coordinator',
+      subject: 'Done',
+      type: 'worker_done',
+      payload: JSON.stringify({ dispatchId: dispatch.id, outcome: 'succeeded' }),
+      senderPaneKey: `tab_w:${LEAF_A}`
+    })
+
+    expect(reconcileLifecycleMessage(db, message)).toEqual({
+      action: 'completed',
+      taskId: task.id,
+      dispatchId: dispatch.id
+    })
+    expect(db.getTask(task.id)?.status).toBe('completed')
+  })
+
+  it('takes the task id from a remote dispatch when worker_done omits taskId', () => {
+    db = new OrchestrationDb(':memory:')
+    const run = db.createRun({
+      objective: 'remote',
+      coordinatorHandle: null,
+      coordinatorPaneKey: null
+    })
+    const task = db.createTask({ runId: run.id, spec: 'remote work' })
+    const dispatchId = 'ctx_remote_done_1'
+    db.db
+      .prepare(
+        `INSERT INTO remote_dispatches
+           (dispatch_id, conversation_id, run_id, environment_id, task_id, status)
+         VALUES (?, 'conv-remote', ?, 'env-remote', ?, 'dispatched')`
+      )
+      .run(dispatchId, run.id, task.id)
+    const message = db.insertMessage({
+      runId: run.id,
+      from: 'term_worker',
+      to: 'term_coordinator',
+      subject: 'Done',
+      type: 'worker_done',
+      payload: JSON.stringify({ dispatchId, outcome: 'succeeded' })
+    })
+
+    expect(reconcileLifecycleMessage(db, message)).toEqual({ action: 'ignored' })
+  })
+
+  it('names --task-id and --dispatch-id when the sender has one active dispatch and omits both ids', () => {
+    db = new OrchestrationDb(':memory:')
+    const task = db.createTask({ runId: 'run_legacy_local', spec: 'work' })
+    const dispatch = createRootDispatch(db, task.id, 'term_worker', `tab_w:${LEAF_A}`)
+    const message = db.insertMessage({
+      runId: 'run_legacy_local',
+      from: 'term_worker',
+      to: 'term_coordinator',
+      subject: 'Done',
+      type: 'worker_done',
+      payload: JSON.stringify({ outcome: 'succeeded' }),
+      senderPaneKey: `tab_w:${LEAF_A}`
+    })
+
+    expect(reconcileLifecycleMessage(db, message)).toEqual({
+      action: 'rejected',
+      code: 'missing_task_id',
+      reason: `worker_done requires --task-id and --dispatch-id. This sender has one active dispatch: --task-id ${task.id} --dispatch-id ${dispatch.id}.`
+    })
+  })
+
+  it('names the same flags when worker_done has a task id but no dispatch id', () => {
+    db = new OrchestrationDb(':memory:')
+    const task = db.createTask({ runId: 'run_legacy_local', spec: 'work' })
+    const dispatch = createRootDispatch(db, task.id, 'term_worker', `tab_w:${LEAF_A}`)
+    const message = db.insertMessage({
+      runId: 'run_legacy_local',
+      from: 'term_worker',
+      to: 'term_coordinator',
+      subject: 'Done',
+      type: 'worker_done',
+      payload: JSON.stringify({ taskId: task.id, outcome: 'succeeded' }),
+      senderPaneKey: `tab_w:${LEAF_A}`
+    })
+
+    expect(reconcileLifecycleMessage(db, message)).toEqual({
+      action: 'rejected',
+      code: 'missing_dispatch_id',
+      reason: `worker_done requires --task-id and --dispatch-id. This sender has one active dispatch: --task-id ${task.id} --dispatch-id ${dispatch.id}.`
+    })
+  })
+
+  it('rejects an unknown dispatch id when worker_done omits taskId', () => {
+    db = new OrchestrationDb(':memory:')
+    const message = db.insertMessage({
+      runId: 'run_legacy_local',
+      from: 'term_worker',
+      to: 'term_coordinator',
+      subject: 'Done',
+      type: 'worker_done',
+      payload: JSON.stringify({ dispatchId: 'ctx_missing', outcome: 'succeeded' })
+    })
+
+    expect(reconcileLifecycleMessage(db, message)).toEqual({
+      action: 'rejected',
+      code: 'unknown_dispatch',
+      reason: 'worker_done references unknown dispatch ctx_missing.'
+    })
+  })
 })
