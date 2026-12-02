@@ -255,6 +255,7 @@ export function updateAutomationRun(
     ...((current.launchedAt ?? result.launchedAt) !== undefined
       ? { launchedAt: current.launchedAt ?? result.launchedAt }
       : {}),
+    ...(result.session ? { session: result.session } : {}),
     // Later updates (completion) keep the dispatch's note.
     ...(result.setupSkippedReason === 'setup-changed'
       ? {

@@ -190,7 +190,7 @@ function describeBlockedAgent(blockedReason: string): AutomationRunFailure {
     : { error: `Automation agent is blocked: ${blockedReason}.` }
 }
 
-async function readTerminalSnapshot(
+export async function readTerminalSnapshot(
   runtime: AutomationRunTerminalHost,
   handle: string
 ): Promise<AutomationRunOutputSnapshot | null> {

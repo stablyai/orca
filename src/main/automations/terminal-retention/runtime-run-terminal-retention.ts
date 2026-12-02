@@ -4,6 +4,8 @@ import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { AutomationService } from '../automation-service'
 import { createRunTerminalRetention, type RunTerminalRetention } from './run-terminal-retention'
 import { runPaneKeepsRunPty, runTabWasFocused } from './run-terminal-workspace-session'
+import { observeRunSession, recordRunSession } from './runtime-run-session-state'
+import { readTerminalSnapshot } from '../observation/runtime-terminal-run-observer'
 
 export type RunOwnHandleRuntime = Pick<
   OrcaRuntimeService,
@@ -30,6 +32,37 @@ export function createRuntimeRunTerminalRetention(
 ): RunTerminalRetention {
   return createRunTerminalRetention({
     listRuns: () => store.listAutomationRuns(),
+    findAutomation: (automationId) =>
+      store.listAutomations().find((automation) => automation.id === automationId),
+    closeDefaults: () => {
+      const settings = store.getSettings()
+      return {
+        idleMinutes: settings.automationRunIdleCloseMinutes,
+        waitingMinutes: settings.automationRunWaitingCloseMinutes
+      }
+    },
+    observeRunSession: (run) => observeRunSession(runtime, run),
+    viewedNow: (run) =>
+      Boolean(run.terminalPtyId && runtime.hasRawTerminalViewSubscriber(run.terminalPtyId)),
+    closeRunTab: async (run) => {
+      const handle = runOwnHandle(runtime, run)
+      if (!handle) {
+        return false
+      }
+      // The run history keeps the last screen once the terminal is gone.
+      const outputSnapshot = run.outputSnapshot ?? (await readTerminalSnapshot(runtime, handle))
+      if (outputSnapshot && !run.outputSnapshot) {
+        await service.markDispatchResult({
+          runId: run.id,
+          status: run.status,
+          ...(run.dispatchedAt ? { dispatchedAt: run.dispatchedAt } : {}),
+          outputSnapshot
+        })
+      }
+      await runtime.closeTerminalTab(handle)
+      return true
+    },
+    recordRunSession: (run, session, closed) => recordRunSession(service, run, session, closed),
     terminalClientUse: (run) => {
       if (runTabWasFocused(runtime, run)) {
         return 'used'
