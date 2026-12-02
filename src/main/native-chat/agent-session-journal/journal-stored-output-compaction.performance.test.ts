@@ -504,10 +504,11 @@ describe('stored-output v2 compaction slice cost contract', () => {
             null
           )
         })
+        db.pragma('wal_checkpoint(TRUNCATE)')
         const writerSliceWalFrames: number[] = []
         const measureWriterSlice = <T>(write: () => T): T => {
-          db.pragma('wal_checkpoint(TRUNCATE)')
           const result = write()
+          // Each PASSIVE checkpoint leaves the next measurement scoped to one writer slice.
           writerSliceWalFrames.push(Number(db.prepare('PRAGMA wal_checkpoint(PASSIVE)').get()!.log))
           return result
         }
