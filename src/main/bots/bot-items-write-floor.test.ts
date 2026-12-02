@@ -17,9 +17,9 @@ const NEWER_OWED_TRIGGER = `CREATE TRIGGER trg_active_item_links_event_owed
   AFTER INSERT ON item_events WHEN NEW.mail = 'owed' AND 0 BEGIN SELECT 1; END`
 const ADDITIVE: SqliteMigration = {
   raisesWriteFloor: false,
-  sql: `ALTER TABLE items ADD COLUMN acts_for_accounts TEXT;
-    CREATE TRIGGER trg_items_acts_default AFTER INSERT ON items WHEN NEW.acts_for_accounts IS NULL
-    BEGIN UPDATE items SET acts_for_accounts = '[]' WHERE uid = NEW.uid; END;
+  sql: `ALTER TABLE items ADD COLUMN future_note TEXT;
+    CREATE TRIGGER trg_items_future_default AFTER INSERT ON items WHEN NEW.future_note IS NULL
+    BEGIN UPDATE items SET future_note = '[]' WHERE uid = NEW.uid; END;
     DROP TRIGGER trg_active_item_links_event_owed;
     ${NEWER_OWED_TRIGGER};`
 }
@@ -105,7 +105,7 @@ describe('items write floor', () => {
     }
     const newer = memoryFileOf(BOT_ITEMS_MIGRATIONS)
     migrateSqliteSchema(newer, [...BOT_ITEMS_MIGRATIONS, NO_OP_STEP])
-    expect(newer.pragma('user_version', { simple: true })).toBe(5)
+    expect(newer.pragma('user_version', { simple: true })).toBe(BOT_ITEMS_MIGRATIONS.length + 1)
     expect(floorOf(newer)).toBe(4)
     newer.close()
   })
@@ -126,17 +126,17 @@ describe('items write floor', () => {
       owedTrigger: db
         .prepare("SELECT sql FROM sqlite_master WHERE name = 'trg_active_item_links_event_owed'")
         .get()?.sql,
-      items: db.prepare('SELECT uid, acts_for_accounts AS acts FROM items ORDER BY number').all(),
+      items: db.prepare('SELECT uid, future_note AS note FROM items ORDER BY number').all(),
       version: db.pragma('user_version', { simple: true })
     }))
     expect(rows).toEqual({
       owedTrigger: NEWER_OWED_TRIGGER,
       // The newer build's trigger fired on the older build's insert.
       items: [
-        { uid: kept, acts: null },
-        { uid, acts: '[]' }
+        { uid: kept, note: null },
+        { uid, note: '[]' }
       ],
-      version: 5
+      version: BOT_ITEMS_MIGRATIONS.length + 1
     })
     const reopened = BotItemsStore.open(path)
     expect(reopened.get(uid)).toMatchObject({ title: 'Written by the older build' })
@@ -146,10 +146,28 @@ describe('items write floor', () => {
     reopened.dispose()
   })
 
+  it("keeps this build's file writable for the build before shared agents, whose new rows read as the owner's", () => {
+    const { path } = itemsFile()
+    // Before shared agents, the build knew the first four steps and wrote rows without accounts.
+    readFile(path, (db) => {
+      expect(migrateSqliteSchema(db, BOT_ITEMS_MIGRATIONS.slice(0, 4))).toBe('newer')
+      db.prepare(
+        `INSERT INTO items (uid, number, owner_bot_id, chat_id, source, title, status, version,
+          last_event_id, last_activity_at, created_at, updated_at)
+          VALUES ('older-row', 99, 'bot', 'home', '{"kind":"home","title":null}', 'Older', 'working',
+          0, 0, 1, 1, 1)`
+      ).run()
+    })
+    const store = BotItemsStore.open(path)
+    expect(store.readOnly).toBe(false)
+    expect(store.get('older-row')).toMatchObject({ title: 'Older', actsForAccounts: null })
+    store.dispose()
+  })
+
   it('stays read-only on a file one floor-raising step ahead, and says why in words', () => {
     const { path, uid } = itemsFile()
     migrateAs(path, [...BOT_ITEMS_MIGRATIONS, ADDITIVE, RAISING])
-    expect(readFile(path, floorOf)).toBe(6)
+    expect(readFile(path, floorOf)).toBe(BOT_ITEMS_MIGRATIONS.length + 2)
 
     const store = BotItemsStore.open(path)
     expect(store.readOnly).toBe(true)
@@ -188,7 +206,7 @@ describe('items write floor', () => {
       halfDone: db
         .prepare("SELECT 1 FROM pragma_table_info('items') WHERE name = 'half_done'")
         .get()
-    }).toEqual({ version: 5, floor: 4, halfDone: undefined })
+    }).toEqual({ version: BOT_ITEMS_MIGRATIONS.length + 1, floor: 4, halfDone: undefined })
     db.close()
   })
 })
