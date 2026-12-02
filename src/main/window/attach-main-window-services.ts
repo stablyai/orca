@@ -89,7 +89,12 @@ export async function attachMainWindowServices(
     onWorktreeLifecycle: options?.onWorktreeLifecycle
   })
   // Repo/settings mutations resync watchers through this window context.
-  setWorktreeBaseDirectoryWatcherSyncContext(store, mainWindow)
+  setWorktreeBaseDirectoryWatcherSyncContext(store, mainWindow, (paths) => {
+    void import('../ipc/filesystem/watchers/filesystem-watcher-local-subscription').then(
+      ({ rewatchLocalRootAfterRemount }) =>
+        Promise.all([...paths].map(rewatchLocalRootAfterRemount))
+    )
+  })
   scheduleWorktreeBaseDirectoryWatcherSync(store, mainWindow)
   // Folder projects have no watcher target; poll for external git init so they upgrade without restart (#11477).
   startLazyFolderRepoGitUpgradeWatch(store, mainWindow)
