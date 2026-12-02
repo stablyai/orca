@@ -1,4 +1,5 @@
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
+import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import type {
   GitStatusEntry,
   GitStatusResult
@@ -112,6 +113,7 @@ function lineageFixture(
     pendingStatusPaths?: string[]
     localFilesByPath?: Record<string, string[]>
     pendingLocalFilePaths?: string[]
+    unsupportedLocalFilePaths?: string[]
     deleteState?: WorktreeDeleteState
     width?: number
     heightClassName?: string
@@ -125,6 +127,7 @@ function lineageFixture(
   const uncached = new Set(options.uncachedWorktreeIds ?? [])
   const pendingStatus = new Set(options.pendingStatusPaths ?? [])
   const pendingLocal = new Set(options.pendingLocalFilePaths ?? [])
+  const unsupportedLocal = new Set(options.unsupportedLocalFilePaths ?? [])
   const identities = toWorktreeDeleteIdentities(all)
   const lineageEntries = Object.fromEntries(
     children.map((child) => {
@@ -191,6 +194,16 @@ function lineageFixture(
       }): Promise<WorktreeAtRiskLocalFiles> => {
         if (pendingLocal.has(worktreePath)) {
           return new Promise<WorktreeAtRiskLocalFiles>(() => {})
+        }
+        if (unsupportedLocal.has(worktreePath)) {
+          throw new RuntimeRpcCallError({
+            id: 'fixture-rpc',
+            ok: false,
+            error: {
+              code: 'method_not_found',
+              message: 'git.atRiskLocalFiles unsupported'
+            }
+          })
         }
         const paths = options.localFilesByPath?.[worktreePath] ?? []
         return { count: paths.length, paths, samplePaths: paths.slice(0, 3), complete: true }
@@ -302,7 +315,29 @@ export const longNamesNarrow = lineageFixture({
     [longChildOne.path]: childLocalFiles,
     [longChildTwo.path]: childLocalFiles
   },
-  width: 520,
+  width: 440,
+  heightClassName: 'h-[540px]'
+})
+
+export const positiveSubtotalWithUnsupportedSibling = lineageFixture({
+  dirtyByWorktreeId: { [childOne.id]: dirtyEntries },
+  unsupportedLocalFilePaths: [childTwo.path],
+  localFilesByPath: {
+    [parentWorktree.path]: parentLocalFiles,
+    [childOne.path]: childLocalFiles
+  },
+  heightClassName: 'h-[520px]'
+})
+
+export const positiveSubtotalWithPendingSibling = lineageFixture({
+  uncachedWorktreeIds: [childTwo.id],
+  dirtyByWorktreeId: { [childOne.id]: dirtyEntries },
+  pendingStatusPaths: [childTwo.path],
+  pendingLocalFilePaths: [childTwo.path],
+  localFilesByPath: {
+    [parentWorktree.path]: parentLocalFiles,
+    [childOne.path]: childLocalFiles
+  },
   heightClassName: 'h-[520px]'
 })
 

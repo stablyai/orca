@@ -7627,12 +7627,12 @@
           "removeBatchGit_other": "Löscht {{count}} Worktrees und ihre Branches (nicht gemergte Branches bleiben erhalten).",
           "removeWithChildrenFolder_one": "Entfernt diesen Workspace und {{count}} Unter-Workspace aus Orca. Ordner auf der Festplatte bleiben erhalten.",
           "removeWithChildrenFolder_other": "Entfernt diesen Workspace und {{count}} Unter-Workspaces aus Orca. Ordner auf der Festplatte bleiben erhalten.",
-          "removeWithChildrenMixed_one": "Entfernt diesen Workspace und {{count}} Unter-Workspace aus Orca. Git-Worktrees werden von der Festplatte gelöscht.",
-          "removeWithChildrenMixed_other": "Entfernt diesen Workspace und {{count}} Unter-Workspaces aus Orca. Git-Worktrees werden von der Festplatte gelöscht.",
-          "removeWithChildrenGit_one": "Löscht diesen Workspace und {{count}} Unter-Workspace von der Festplatte.",
-          "removeWithChildrenGit_other": "Löscht diesen Workspace und {{count}} Unter-Workspaces von der Festplatte.",
+          "removeWithChildrenMixed_one": "Entfernt diesen Arbeitsbereich und {{count}} untergeordneten Arbeitsbereich aus Orca. Git-Worktrees und zusammengeführte Branches werden gelöscht.",
+          "removeWithChildrenMixed_other": "Entfernt diesen Arbeitsbereich und {{count}} untergeordnete Arbeitsbereiche aus Orca. Git-Worktrees und zusammengeführte Branches werden gelöscht.",
+          "removeWithChildrenGit_one": "Löscht diesen Arbeitsbereich und {{count}} untergeordneten Arbeitsbereich sowie zusammengeführte Branches.",
+          "removeWithChildrenGit_other": "Löscht diesen Arbeitsbereich und {{count}} untergeordnete Arbeitsbereiche sowie zusammengeführte Branches.",
           "removeSingleFolderFromOrca": "Entfernt ihn aus Orca. Der Ordner auf der Festplatte bleibt erhalten.",
-          "deleteSingleWorktreeAndBranch": "Löscht diesen Workspace von der Festplatte."
+          "deleteSingleWorktreeAndBranch": "Löscht diesen Arbeitsbereich und seinen Branch, falls zusammengeführt."
         },
         "DeleteWorktreeDirtyChangeHint": {
           "showLoadedPaths": "Geladene Pfade anzeigen",
@@ -25994,7 +25994,7 @@
       "forceReason": {
         "runningAgentSession": "Konnte nicht gelöscht werden, da noch eine Agent-Sitzung läuft.",
         "unstoppedPty": "Konnte nicht gelöscht werden, da noch ein Terminalprozess läuft.",
-        "submodules": "Git konnte es nicht löschen, da es Submodule enthält. Beim erzwungenen Löschen werden sie ebenfalls entfernt.",
+        "submodules": "Enthält Submodule. Erzwungenes Löschen entfernt dauerhaft deren nicht gepushte Commits, Branches und Stashes.",
         "orphanDirectory": "Workspace-Ordner verbleibt ohne Git-Registrierung auf der Festplatte.",
         "missingRegistration": "Worktree ist nicht mehr bei Git registriert."
       },

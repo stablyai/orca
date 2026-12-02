@@ -970,10 +970,10 @@
           "removeBatchMixed_other": "Remove <target>{{count}} workspaces</target> from Orca. Git worktrees will also be removed from git and disk; folder workspaces will only remove the Orca workspace entry.",
           "removeWithChildrenFolder_one": "Removes this workspace and {{count}} child from Orca. Folders on disk are kept.",
           "removeWithChildrenFolder_other": "Removes this workspace and {{count}} children from Orca. Folders on disk are kept.",
-          "removeWithChildrenGit_one": "Deletes this workspace and {{count}} child from disk.",
-          "removeWithChildrenGit_other": "Deletes this workspace and {{count}} children from disk.",
-          "removeWithChildrenMixed_one": "Removes this workspace and {{count}} child from Orca. Git worktrees are deleted from disk.",
-          "removeWithChildrenMixed_other": "Removes this workspace and {{count}} children from Orca. Git worktrees are deleted from disk."
+          "removeWithChildrenGit_one": "Deletes this workspace and {{count}} child, plus merged branches.",
+          "removeWithChildrenGit_other": "Deletes this workspace and {{count}} children, plus merged branches.",
+          "removeWithChildrenMixed_one": "Removes this workspace and {{count}} child from Orca. Git worktrees and merged branches are deleted.",
+          "removeWithChildrenMixed_other": "Removes this workspace and {{count}} children from Orca. Git worktrees and merged branches are deleted."
         },
         "DeleteWorktreeDirtyChangeHint": {
           "changesLost_one": "{{count}} uncommitted change will be lost",

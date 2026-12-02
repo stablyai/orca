@@ -23,6 +23,7 @@ export type WorktreeReviewRow = {
   identity: string
   isParent: boolean
   isDirectChild: boolean
+  isFolder: boolean
   kept: boolean
   changeCount: number | undefined
   checkState: DeleteWorktreeChangeCheckState | undefined
@@ -126,14 +127,18 @@ export function DeleteWorktreeLineageRow({
   const localOnlyFiles = row.ignored?.status === 'complete' ? row.ignored.files : undefined
   const localOnlyCount = localOnlyFiles?.count ?? 0
   const hasUnsaved = !row.kept && row.unsaved.length > 0
-  const hasUnavailableGit = !row.kept && row.checkState === 'unavailable'
+  const hasUnavailableGit = !row.kept && !row.isFolder && row.checkState === 'unavailable'
   const hasLocalOnlyFailure =
     !row.kept &&
+    !row.isFolder &&
     ((localOnlyFiles !== undefined && !localOnlyFiles.complete) ||
       row.ignored?.status === 'unsupported')
   const hasNotChecked = hasUnavailableGit || hasLocalOnlyFailure
   const isChecking =
-    !row.kept && (row.checkState === 'checking' || row.ignored?.status === 'checking')
+    !row.kept &&
+    !row.isFolder &&
+    (row.checkState === 'checking' || row.ignored?.status === 'checking')
+  const gitCheckComplete = !row.kept && !row.isFolder && row.checkState === 'complete'
 
   const statusSegments: WorktreeStatusSegment[] = []
   if (row.kept) {
@@ -181,7 +186,9 @@ export function DeleteWorktreeLineageRow({
   const statusAnnouncement =
     statusSegments.length > 0
       ? `${row.worktree.displayName}: ${statusSegments.map((s) => s.text).join(' · ')}`
-      : ''
+      : gitCheckComplete
+        ? `${row.worktree.displayName}: ${t('components.workspace.delete.changes.none', 'No uncommitted changes')}`
+        : ''
   const hasFileList =
     (row.preview?.files.length ?? 0) > 0 || row.unsaved.length > 0 || localOnlyCount > 0
   const hasUncountedDirtyOnly = row.changeCount === 0 && (row.preview?.files.length ?? 0) === 0
@@ -196,26 +203,25 @@ export function DeleteWorktreeLineageRow({
         aria-expanded={isExpanded}
         aria-controls={drawerId}
         onClick={onToggle}
-        className="group flex h-9 w-full min-w-0 cursor-pointer items-center gap-2 text-left text-[13px] outline-none transition-colors hover:bg-muted/40 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+        className="group flex min-h-9 w-full min-w-0 cursor-pointer items-center gap-2 py-1.5 text-left text-[13px] outline-none transition-colors hover:bg-muted/40 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
       >
         <span aria-hidden="true" className="flex size-4 shrink-0 items-center justify-center">
           <Icon className="size-4 text-muted-foreground" />
         </span>
-        <span
-          className={cn(
-            'min-w-0 flex-1 truncate font-medium',
-            row.kept ? 'text-muted-foreground' : 'text-foreground'
-          )}
-          title={row.worktree.displayName}
-        >
-          {row.worktree.displayName}
+        <span className="flex min-w-0 flex-1 flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
+          <span
+            className={cn(
+              'min-w-0 truncate font-medium',
+              row.kept ? 'text-muted-foreground' : 'text-foreground'
+            )}
+            title={row.worktree.displayName}
+          >
+            {row.worktree.displayName}
+          </span>
+          {statusSegments.length > 0 ? (
+            <StatusSegmentList segments={statusSegments} wrap className="text-xs" />
+          ) : null}
         </span>
-        {statusSegments.length > 0 ? (
-          <StatusSegmentList
-            segments={statusSegments}
-            className="max-w-[60%] shrink text-right text-xs"
-          />
-        ) : null}
         <ChevronRight
           aria-hidden="true"
           className={cn(
@@ -287,9 +293,15 @@ export function DeleteWorktreeLineageRow({
                 !hasUnavailableGit &&
                 !(localOnlyFiles && !localOnlyFiles.complete) &&
                 row.ignored?.status !== 'unsupported' ? (
-                  <p className="text-muted-foreground">
-                    {t('components.workspace.delete.changes.none', 'No uncommitted changes')}
-                  </p>
+                  isChecking ? (
+                    <p className="text-muted-foreground">
+                      {t('components.workspace.delete.changes.checking', 'Checking for changes…')}
+                    </p>
+                  ) : gitCheckComplete ? (
+                    <p className="text-muted-foreground">
+                      {t('components.workspace.delete.changes.none', 'No uncommitted changes')}
+                    </p>
+                  ) : null
                 ) : null}
               </>
             )}

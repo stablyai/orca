@@ -6816,12 +6816,12 @@
           "removeBatchGit_other": "워크트리 {{count}}개와 해당 브랜치를 삭제합니다(병합되지 않은 브랜치는 유지됩니다).",
           "removeWithChildrenFolder_one": "이 워크스페이스와 하위 {{count}}개를 Orca에서 제거합니다. 디스크의 폴더는 유지됩니다.",
           "removeWithChildrenFolder_other": "이 워크스페이스와 하위 {{count}}개를 Orca에서 제거합니다. 디스크의 폴더는 유지됩니다.",
-          "removeWithChildrenMixed_one": "이 워크스페이스와 하위 {{count}}개를 Orca에서 제거합니다. Git 워크트리는 디스크에서 삭제됩니다.",
-          "removeWithChildrenMixed_other": "이 워크스페이스와 하위 {{count}}개를 Orca에서 제거합니다. Git 워크트리는 디스크에서 삭제됩니다.",
-          "removeWithChildrenGit_one": "이 워크스페이스와 하위 {{count}}개를 디스크에서 삭제합니다.",
-          "removeWithChildrenGit_other": "이 워크스페이스와 하위 {{count}}개를 디스크에서 삭제합니다.",
+          "removeWithChildrenMixed_one": "이 작업 공간과 하위 {{count}}개를 Orca에서 제거합니다. Git 워크트리와 병합된 브랜치는 삭제됩니다.",
+          "removeWithChildrenMixed_other": "이 작업 공간과 하위 {{count}}개를 Orca에서 제거합니다. Git 워크트리와 병합된 브랜치는 삭제됩니다.",
+          "removeWithChildrenGit_one": "이 작업 공간과 하위 {{count}}개, 그리고 병합된 브랜치를 삭제합니다.",
+          "removeWithChildrenGit_other": "이 작업 공간과 하위 {{count}}개, 그리고 병합된 브랜치를 삭제합니다.",
           "removeSingleFolderFromOrca": "Orca에서 제거합니다. 디스크의 폴더는 유지됩니다.",
-          "deleteSingleWorktreeAndBranch": "이 워크스페이스를 디스크에서 삭제합니다."
+          "deleteSingleWorktreeAndBranch": "이 작업 공간과 병합된 브랜치를 삭제합니다."
         },
         "DeleteWorktreeDirtyChangeHint": {
           "showLoadedPaths": "불러온 경로 표시",
@@ -25953,7 +25953,7 @@
       "forceReason": {
         "runningAgentSession": "에이전트 세션이 아직 실행 중이어서 삭제할 수 없습니다.",
         "unstoppedPty": "터미널 프로세스가 아직 실행 중이어서 삭제할 수 없습니다.",
-        "submodules": "서브모듈이 포함되어 있어 Git에서 삭제할 수 없습니다. 강제 삭제하면 함께 제거됩니다.",
+        "submodules": "서브모듈이 포함되어 있습니다. 강제 삭제하면 푸시되지 않은 커밋, 브랜치 및 스태시가 영구적으로 제거됩니다.",
         "orphanDirectory": "Git 등록 없이 워크스페이스 폴더가 디스크에 남아 있습니다.",
         "missingRegistration": "워크트리가 더 이상 Git에 등록되어 있지 않습니다."
       },

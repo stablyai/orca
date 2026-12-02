@@ -264,7 +264,15 @@ export function DeleteWorktreeChangesSummary({
               : ''
         }`}
       >
-        {text}
+        {uncommittedText && warningParts.length > 0 ? (
+          <>
+            <span>{uncommittedText}</span>
+            <span className="font-normal text-muted-foreground"> · </span>
+            <span className="font-medium text-status-warning-text">{warningParts.join(' · ')}</span>
+          </>
+        ) : (
+          text
+        )}
       </span>
       {note ? (
         // A zero flex basis gives the note only leftover room, so the main sentence stays whole.

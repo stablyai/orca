@@ -32,7 +32,7 @@ function getForceDeleteSummary(
     case 'submodules':
       return t(
         'worktree.delete.forceReason.submodules',
-        "Git couldn't delete it because it contains submodules. Force delete will remove them too."
+        'Contains submodules. Force delete permanently removes their unpushed commits, branches, and stashes.'
       )
     case 'orphan-directory':
       return t(
@@ -70,10 +70,14 @@ export function DeleteWorktreeError({
   const showDetails =
     canForceDelete || summary !== message || message.includes('\n') || message.length > 64
 
+  const wrapAlert = resolvedReason === 'submodules'
+
   return (
     <div className="min-w-0 space-y-1.5 pb-2">
       <DialogError title={summary}>
-        <span className="block min-w-0 truncate">{summary}</span>
+        <span className={wrapAlert ? 'block min-w-0 break-words' : 'block min-w-0 truncate'}>
+          {summary}
+        </span>
       </DialogError>
       {showDetails ? (
         <DialogDisclosure

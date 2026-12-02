@@ -7627,12 +7627,12 @@
           "removeBatchGit_other": "{{count}} worktree ve branch’lerini siler (merge edilmemiş branch’ler korunur).",
           "removeWithChildrenFolder_one": "Bu çalışma alanını ve {{count}} alt çalışma alanını Orca’dan kaldırır. Diskteki klasörler korunur.",
           "removeWithChildrenFolder_other": "Bu çalışma alanını ve {{count}} alt çalışma alanını Orca’dan kaldırır. Diskteki klasörler korunur.",
-          "removeWithChildrenMixed_one": "Bu çalışma alanını ve {{count}} alt çalışma alanını Orca’dan kaldırır. Git worktree’leri diskten silinir.",
-          "removeWithChildrenMixed_other": "Bu çalışma alanını ve {{count}} alt çalışma alanını Orca’dan kaldırır. Git worktree’leri diskten silinir.",
-          "removeWithChildrenGit_one": "Bu çalışma alanını ve {{count}} alt çalışma alanını diskten siler.",
-          "removeWithChildrenGit_other": "Bu çalışma alanını ve {{count}} alt çalışma alanını diskten siler.",
+          "removeWithChildrenMixed_one": "Bu çalışma alanını ve {{count}} alt öğeyi Orca'dan kaldırır. Git worktree'leri ve birleştirilmiş dallar silinir.",
+          "removeWithChildrenMixed_other": "Bu çalışma alanını ve {{count}} alt öğeyi Orca'dan kaldırır. Git worktree'leri ve birleştirilmiş dallar silinir.",
+          "removeWithChildrenGit_one": "Bu çalışma alanını, {{count}} alt öğeyi ve birleştirilmiş dalları siler.",
+          "removeWithChildrenGit_other": "Bu çalışma alanını, {{count}} alt öğeyi ve birleştirilmiş dalları siler.",
           "removeSingleFolderFromOrca": "Orca'dan kaldırır. Diskteki klasör korunur.",
-          "deleteSingleWorktreeAndBranch": "Bu çalışma alanını diskten siler."
+          "deleteSingleWorktreeAndBranch": "Bu çalışma alanını ve birleştirildiyse dalını siler."
         },
         "DeleteWorktreeDirtyChangeHint": {
           "showLoadedPaths": "Yüklenen yolları göster",
@@ -25994,7 +25994,7 @@
       "forceReason": {
         "runningAgentSession": "Bir ajan oturumu hâlâ çalıştığı için silinemedi.",
         "unstoppedPty": "Bir terminal işlemi hâlâ çalıştığı için silinemedi.",
-        "submodules": "Alt modüller içerdiği için Git bunu silemedi. Zorla silme işlemi bunları da kaldıracaktır.",
+        "submodules": "Alt modüller içeriyor. Zorla silme işlemi gönderilmemiş commit, dal ve stash'lerini kalıcı olarak kaldırır.",
         "orphanDirectory": "Çalışma alanı klasörü Git kaydı olmadan diskte kalıyor.",
         "missingRegistration": "Worktree artık Git’te kayıtlı değil."
       },

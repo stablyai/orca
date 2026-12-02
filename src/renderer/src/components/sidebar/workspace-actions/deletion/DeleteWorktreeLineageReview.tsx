@@ -4,9 +4,11 @@ import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
+import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import type { useDeleteWorktreeDirtyChanges } from './use-delete-worktree-dirty-changes'
 import type { DeleteWorktreeLocalFilesState } from './use-delete-worktree-at-risk-local-files'
+import { isFolderWorkspaceDelete } from './delete-worktree-dialog-copy'
 import {
   DeleteWorktreeLineageRow,
   StatusSegmentList,
@@ -19,6 +21,7 @@ export function DeleteWorktreeLineageReview({
   parent,
   descendants,
   directChildIdentities,
+  repoMap,
   dirtyChanges,
   atRiskLocalFilesByIdentity,
   unsavedFiles,
@@ -27,6 +30,7 @@ export function DeleteWorktreeLineageReview({
   parent: Worktree
   descendants: readonly Worktree[]
   directChildIdentities: ReadonlySet<string>
+  repoMap: ReadonlyMap<string, Repo>
   dirtyChanges: ReturnType<typeof useDeleteWorktreeDirtyChanges>
   atRiskLocalFilesByIdentity: ReadonlyMap<string, DeleteWorktreeLocalFilesState>
   unsavedFiles: readonly OpenFile[]
@@ -41,11 +45,13 @@ export function DeleteWorktreeLineageReview({
     const changeKey = worktree.hostId ? identity : worktree.id
     const isParent = worktree === parent
     const kept = !isParent && (keepChildren || worktree.isMainWorktree)
+    const isFolder = isFolderWorkspaceDelete(repoMap, worktree)
     return {
       worktree,
       identity,
       isParent,
       isDirectChild: directChildIdentities.has(identity),
+      isFolder,
       kept,
       changeCount: dirtyChanges.counts.get(changeKey),
       checkState: dirtyChanges.checkStates.get(changeKey),
@@ -58,6 +64,7 @@ export function DeleteWorktreeLineageReview({
   const activeRows = rows.filter((row) => !row.kept)
   let totalUncommitted = 0
   let hasUncountedDirty = false
+  let gitCoverageIncomplete = false
   let totalUnsaved = 0
   let totalLocalOnly = 0
   let localOnlyIncomplete = false
@@ -65,6 +72,10 @@ export function DeleteWorktreeLineageReview({
   let isChecking = false
 
   for (const row of activeRows) {
+    totalUnsaved += row.unsaved.length
+    if (row.isFolder) {
+      continue
+    }
     if (row.changeCount !== undefined) {
       if (row.changeCount > 0) {
         totalUncommitted += row.changeCount
@@ -72,27 +83,34 @@ export function DeleteWorktreeLineageReview({
         hasUncountedDirty = true
       }
     }
-    totalUnsaved += row.unsaved.length
+    const gitUnavailable = row.checkState === 'unavailable'
+    const gitPending = row.checkState === 'checking'
+    if (gitUnavailable || gitPending) {
+      gitCoverageIncomplete = true
+    }
     const localFiles = row.ignored?.status === 'complete' ? row.ignored.files : undefined
     if (localFiles) {
       totalLocalOnly += localFiles.count
-      if (!localFiles.complete) {
-        localOnlyIncomplete = true
-      }
     }
-    const rowNotChecked =
-      row.checkState === 'unavailable' ||
-      row.ignored?.status === 'unsupported' ||
-      (localFiles !== undefined && !localFiles.complete)
-    if (rowNotChecked) {
+    const localOnlyUnavailable =
+      row.ignored?.status === 'unsupported' || (localFiles !== undefined && !localFiles.complete)
+    const localOnlyPending = row.ignored?.status === 'checking'
+    if (localOnlyUnavailable || localOnlyPending) {
+      localOnlyIncomplete = true
+    }
+    if (gitUnavailable || localOnlyUnavailable) {
       notCheckedCount += 1
     }
-    if (row.checkState === 'checking' || row.ignored?.status === 'checking') {
+    if (gitPending || localOnlyPending) {
       isChecking = true
     }
   }
 
-  const uncommittedText = formatUncommittedShort(totalUncommitted, hasUncountedDirty, t)
+  const uncommittedText = formatUncommittedShort(
+    totalUncommitted,
+    hasUncountedDirty || (totalUncommitted > 0 && gitCoverageIncomplete),
+    t
+  )
   const hasEstablishedUncommitted = uncommittedText !== null
 
   // Latch auto-open on established uncommitted risk so async status updates never collapse focus.

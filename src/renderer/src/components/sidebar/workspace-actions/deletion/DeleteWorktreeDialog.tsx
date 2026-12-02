@@ -342,6 +342,7 @@ const DeleteWorktreeDialog = React.memo(function DeleteWorktreeDialog() {
             parent={worktree}
             descendants={lineageDelete.descendants}
             directChildIdentities={directChildIdentities}
+            repoMap={repoMap}
             dirtyChanges={dirtyChanges}
             atRiskLocalFilesByIdentity={atRiskLocalFilesByIdentity}
             unsavedFiles={unsavedFiles}

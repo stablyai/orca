@@ -14184,14 +14184,14 @@
           "removeWithChildrenFolder_one": "Remove este workspace e {{count}} filho do Orca. As pastas no disco são mantidas.",
           "removeWithChildrenFolder_other": "Remove este workspace e {{count}} filhos do Orca. As pastas no disco são mantidas.",
           "removeWithChildrenFolder_many": "Remover <target/> e <descendants>{{count}} espaços de trabalho filhos</descendants> do Orca. As pastas dos projetos no disco não serão excluídas.",
-          "removeWithChildrenMixed_one": "Remove este workspace e {{count}} filho do Orca. Worktrees Git são excluídas do disco.",
-          "removeWithChildrenMixed_other": "Remove este workspace e {{count}} filhos do Orca. Worktrees Git são excluídas do disco.",
-          "removeWithChildrenMixed_many": "Remover <target/> e <descendants>{{count}} espaços de trabalho filhos</descendants> do Orca. Os worktrees Git também serão removidos do git e do disco; nos espaços de trabalho de pasta, apenas a entrada no Orca será removida.",
-          "removeWithChildrenGit_one": "Exclui este workspace e {{count}} filho do disco.",
-          "removeWithChildrenGit_other": "Exclui este workspace e {{count}} filhos do disco.",
-          "removeWithChildrenGit_many": "Remover <target/> e <descendants>{{count}} espaços de trabalho filhos</descendants> do git e excluir suas pastas de espaço de trabalho.",
+          "removeWithChildrenMixed_one": "Remove este espaço de trabalho e {{count}} filho do Orca. Worktrees Git e branches mescladas são excluídos.",
+          "removeWithChildrenMixed_other": "Remove este espaço de trabalho e {{count}} filhos do Orca. Worktrees Git e branches mescladas são excluídos.",
+          "removeWithChildrenMixed_many": "Remove este espaço de trabalho e {{count}} filhos do Orca. Worktrees Git e branches mescladas são excluídos.",
+          "removeWithChildrenGit_one": "Exclui este espaço de trabalho e {{count}} filho, além das branches mescladas.",
+          "removeWithChildrenGit_other": "Exclui este espaço de trabalho e {{count}} filhos, além das branches mescladas.",
+          "removeWithChildrenGit_many": "Exclui este espaço de trabalho e {{count}} filhos, além das branches mescladas.",
           "removeSingleFolderFromOrca": "Remove-o do Orca. A pasta no disco é mantida.",
-          "deleteSingleWorktreeAndBranch": "Exclui este workspace do disco."
+          "deleteSingleWorktreeAndBranch": "Exclui este espaço de trabalho e sua branch se mesclada."
         },
         "ImportedWorktreesVisibilityLine": {
           "b7a87dc32f": "Mostrar worktree",
@@ -26435,7 +26435,7 @@
       "forceReason": {
         "runningAgentSession": "Não foi possível excluir porque uma sessão de agente ainda está em execução.",
         "unstoppedPty": "Não foi possível excluir porque um processo de terminal ainda está em execução.",
-        "submodules": "O Git não pôde excluí-lo porque ele contém submódulos. A exclusão forçada também os removerá.",
+        "submodules": "Contém submódulos. A exclusão forçada remove permanentemente seus commits não enviados, branches e stashes.",
         "orphanDirectory": "A pasta do workspace permanece no disco sem registro no Git.",
         "missingRegistration": "A worktree não está mais registrada no Git."
       },

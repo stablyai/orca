@@ -7493,13 +7493,13 @@
           "removeBatchMixed_other": "從 Orca 移除 <target>{{count}} 個工作區</target>。Git 工作樹也會從 git 和磁碟中移除；資料夾工作區只會移除 Orca 中的工作區項目。",
           "removeBatchGit_other": "刪除 {{count}} 個工作樹及其分支（未合併的分支會保留）。",
           "removeWithChildrenFolder_other": "從 Orca 中移除此工作區和 {{count}} 個子工作區，保留磁碟資料夾。",
-          "removeWithChildrenMixed_other": "從 Orca 中移除此工作區和 {{count}} 個子工作區，Git 工作樹將從磁碟刪除。",
-          "removeWithChildrenGit_other": "從磁碟中刪除此工作區和 {{count}} 個子工作區。",
+          "removeWithChildrenMixed_other": "從 Orca 中移除此工作區和 {{count}} 個子工作區。Git 工作樹與已合併的分支將被刪除。",
+          "removeWithChildrenGit_other": "刪除此工作區、{{count}} 個子工作區以及已合併的分支。",
           "removeSingleFolderFromOrca": "將其從 Orca 中移除。磁碟上的資料夾會保留。",
-          "deleteSingleWorktreeAndBranch": "從磁碟中刪除此工作區。",
-          "removeWithChildrenGit_one": "從磁碟中刪除此工作區和 {{count}} 個子工作區。",
+          "deleteSingleWorktreeAndBranch": "刪除此工作區及其已合併的分支。",
+          "removeWithChildrenGit_one": "刪除此工作區、{{count}} 個子工作區以及已合併的分支。",
           "removeWithChildrenFolder_one": "從 Orca 中移除此工作區和 {{count}} 個子工作區，保留磁碟資料夾。",
-          "removeWithChildrenMixed_one": "從 Orca 中移除此工作區和 {{count}} 個子工作區，Git 工作樹將從磁碟刪除。"
+          "removeWithChildrenMixed_one": "從 Orca 中移除此工作區和 {{count}} 個子工作區。Git 工作樹與已合併的分支將被刪除。"
         },
         "DeleteWorktreeDirtyChangeHint": {
           "showLoadedPaths": "顯示已載入的路徑",
@@ -25650,7 +25650,7 @@
       "forceReason": {
         "runningAgentSession": "仍有代理工作階段正在執行，無法刪除。",
         "unstoppedPty": "仍有終端機程序正在執行，無法刪除。",
-        "submodules": "由於包含子模組，Git 無法將其刪除。強制刪除也會將它們一併移除。",
+        "submodules": "包含子模組。強制刪除將永久移除其中未推送的提交、分支和貯藏。",
         "orphanDirectory": "工作區資料夾仍留在磁碟上，但未在 Git 中註冊。",
         "missingRegistration": "工作樹已不再註冊於 Git。"
       },

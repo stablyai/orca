@@ -7808,12 +7808,12 @@
           "removeBatchGit_other": "Deletes {{count}} worktrees and their branches (kept if unmerged).",
           "removeWithChildrenFolder_one": "Removes this workspace and {{count}} child from Orca. Folders on disk are kept.",
           "removeWithChildrenFolder_other": "Removes this workspace and {{count}} children from Orca. Folders on disk are kept.",
-          "removeWithChildrenMixed_one": "Removes this workspace and {{count}} child from Orca. Git worktrees are deleted from disk.",
-          "removeWithChildrenMixed_other": "Removes this workspace and {{count}} children from Orca. Git worktrees are deleted from disk.",
-          "removeWithChildrenGit_one": "Deletes this workspace and {{count}} child from disk.",
-          "removeWithChildrenGit_other": "Deletes this workspace and {{count}} children from disk.",
+          "removeWithChildrenMixed_one": "Removes this workspace and {{count}} child from Orca. Git worktrees and merged branches are deleted.",
+          "removeWithChildrenMixed_other": "Removes this workspace and {{count}} children from Orca. Git worktrees and merged branches are deleted.",
+          "removeWithChildrenGit_one": "Deletes this workspace and {{count}} child, plus merged branches.",
+          "removeWithChildrenGit_other": "Deletes this workspace and {{count}} children, plus merged branches.",
           "removeSingleFolderFromOrca": "Removes it from Orca. The folder on disk is kept.",
-          "deleteSingleWorktreeAndBranch": "Deletes this workspace from disk."
+          "deleteSingleWorktreeAndBranch": "Deletes this workspace and its branch if merged."
         },
         "DeleteWorktreeDirtyChangeHint": {
           "showLoadedPaths": "Show loaded paths",
@@ -26329,7 +26329,7 @@
       "forceReason": {
         "runningAgentSession": "Couldn't delete because an agent session is still running.",
         "unstoppedPty": "Couldn't delete because a terminal process is still running.",
-        "submodules": "Git couldn't delete it because it contains submodules. Force delete will remove them too.",
+        "submodules": "Contains submodules. Force delete permanently removes their unpushed commits, branches, and stashes.",
         "orphanDirectory": "Workspace folder remains on disk without Git registration.",
         "missingRegistration": "Worktree is no longer registered with Git."
       },

@@ -19,17 +19,15 @@ export function DeleteWorktreeDialogDescription({
   targetName: string | undefined
 }): React.JSX.Element {
   return (
-    <DialogDescription title={description.replace(/<[^>]+>/g, '')}>
-      <span className="block min-w-0 truncate">
-        <Trans
-          i18n={i18n}
-          defaults={description}
-          components={{
-            target: <span className={targetClassName}>{targetName}</span>,
-            descendants: <span className="font-medium text-foreground" />
-          }}
-        />
-      </span>
+    <DialogDescription>
+      <Trans
+        i18n={i18n}
+        defaults={description}
+        components={{
+          target: <span className={targetClassName}>{targetName}</span>,
+          descendants: <span className="font-medium text-foreground" />
+        }}
+      />
     </DialogDescription>
   )
 }

@@ -7913,10 +7913,10 @@
           "removeBatchGit_other": "Удаляет {{count}} рабочего дерева и его ветки (неслитые ветки сохраняются).",
           "removeWithChildrenFolder_one": "Убирает это рабочее пространство и {{count}} дочернее из Orca. Папки на диске сохраняются.",
           "removeWithChildrenFolder_other": "Убирает это рабочее пространство и {{count}} дочерних из Orca. Папки на диске сохраняются.",
-          "removeWithChildrenMixed_one": "Убирает это рабочее пространство и {{count}} дочернее из Orca. Git worktree удаляются с диска.",
-          "removeWithChildrenMixed_other": "Убирает это рабочее пространство и {{count}} дочерних из Orca. Git worktree удаляются с диска.",
-          "removeWithChildrenGit_one": "Удаляет это рабочее пространство и {{count}} дочернее с диска.",
-          "removeWithChildrenGit_other": "Удаляет это рабочее пространство и {{count}} дочерних с диска.",
+          "removeWithChildrenMixed_one": "Убирает это рабочее пространство и {{count}} дочернее из Orca. Git worktree и слитые ветки удаляются.",
+          "removeWithChildrenMixed_other": "Убирает это рабочее пространство и {{count}} дочерних из Orca. Git worktree и слитые ветки удаляются.",
+          "removeWithChildrenGit_one": "Удаляет это рабочее пространство, {{count}} дочернее и слитые ветки.",
+          "removeWithChildrenGit_other": "Удаляет это рабочее пространство, {{count}} дочерних и слитые ветки.",
           "removeBatchFolder_few": "Удалить <target>{{count}} рабочих пространства</target> из Orca. Папки проектов на диске не будут удалены.",
           "removeBatchFolder_many": "Удалить <target>{{count}} рабочих пространств</target> из Orca. Папки проектов на диске не будут удалены.",
           "removeBatchMixed_few": "Удалить <target>{{count}} рабочих пространства</target> из Orca. Рабочие деревья Git также будут удалены из git и с диска; для рабочих пространств на основе папок будет удалена только запись в Orca.",
@@ -7925,12 +7925,12 @@
           "removeBatchGit_many": "Удаляет {{count}} рабочих деревьев и их ветки (неслитые ветки сохраняются).",
           "removeWithChildrenFolder_few": "Удалить <target/> и <descendants>{{count}} дочерних рабочих пространства</descendants> из Orca. Папки проектов на диске не будут удалены.",
           "removeWithChildrenFolder_many": "Удалить <target/> и <descendants>{{count}} дочерних рабочих пространств</descendants> из Orca. Папки проектов на диске не будут удалены.",
-          "removeWithChildrenMixed_few": "Удалить <target/> и <descendants>{{count}} дочерних рабочих пространства</descendants> из Orca. Рабочие деревья Git также будут удалены из git и с диска; для рабочих пространств на основе папок будет удалена только запись в Orca.",
-          "removeWithChildrenMixed_many": "Удалить <target/> и <descendants>{{count}} дочерних рабочих пространств</descendants> из Orca. Рабочие деревья Git также будут удалены из git и с диска; для рабочих пространств на основе папок будет удалена только запись в Orca.",
-          "removeWithChildrenGit_few": "Удалить <target/> и <descendants>{{count}} дочерних рабочих пространства</descendants> из git и удалить их папки рабочих пространств.",
-          "removeWithChildrenGit_many": "Удалить <target/> и <descendants>{{count}} дочерних рабочих пространств</descendants> из git и удалить их папки рабочих пространств.",
+          "removeWithChildrenMixed_few": "Убирает это рабочее пространство и {{count}} дочерних из Orca. Git worktree и слитые ветки удаляются.",
+          "removeWithChildrenMixed_many": "Убирает это рабочее пространство и {{count}} дочерних из Orca. Git worktree и слитые ветки удаляются.",
+          "removeWithChildrenGit_few": "Удаляет это рабочее пространство, {{count}} дочерних и слитые ветки.",
+          "removeWithChildrenGit_many": "Удаляет это рабочее пространство, {{count}} дочерних и слитые ветки.",
           "removeSingleFolderFromOrca": "Удаляет его из Orca. Папка на диске сохраняется.",
-          "deleteSingleWorktreeAndBranch": "Удаляет это рабочее пространство с диска."
+          "deleteSingleWorktreeAndBranch": "Удаляет это рабочее пространство и его ветку, если она слита."
         },
         "DeleteWorktreeDirtyChangeHint": {
           "showLoadedPaths": "Показать загруженные пути",
@@ -26876,7 +26876,7 @@
       "forceReason": {
         "runningAgentSession": "Не удалось удалить: сеанс агента всё ещё выполняется.",
         "unstoppedPty": "Не удалось удалить: процесс терминала всё ещё выполняется.",
-        "submodules": "Git не смог удалить его, так как он содержит подмодули. Принудительное удаление также удалит их.",
+        "submodules": "Содержит подмодули. Принудительное удаление навсегда удалит их неотправленные коммиты, ветки и stash.",
         "orphanDirectory": "Папка осталась на диске без регистрации в Git.",
         "missingRegistration": "Worktree больше не зарегистрирован в Git."
       },

@@ -7368,14 +7368,14 @@
           "removeWithChildrenFolder_one": "Retire cet espace de travail et {{count}} enfant d’Orca. Les dossiers sur le disque sont conservés.",
           "removeWithChildrenFolder_other": "Retire cet espace de travail et {{count}} enfants d’Orca. Les dossiers sur le disque sont conservés.",
           "removeWithChildrenFolder_many": "Retirer <target/> et <descendants>{{count}} espaces de travail enfants</descendants> d'Orca. Les dossiers des projets sur le disque ne seront pas supprimés.",
-          "removeWithChildrenMixed_one": "Retire cet espace de travail et {{count}} enfant d’Orca. Les worktrees Git sont supprimés du disque.",
-          "removeWithChildrenMixed_other": "Retire cet espace de travail et {{count}} enfants d’Orca. Les worktrees Git sont supprimés du disque.",
-          "removeWithChildrenMixed_many": "Retirer <target/> et <descendants>{{count}} espaces de travail enfants</descendants> d'Orca. Les worktrees Git seront aussi supprimés de git et du disque ; pour les espaces de travail de dossier, seule l'entrée dans Orca sera retirée.",
-          "removeWithChildrenGit_one": "Supprime cet espace de travail et {{count}} enfant du disque.",
-          "removeWithChildrenGit_other": "Supprime cet espace de travail et {{count}} enfants du disque.",
-          "removeWithChildrenGit_many": "Retirer <target/> et <descendants>{{count}} espaces de travail enfants</descendants> de git et supprimer leurs dossiers d'espace de travail.",
+          "removeWithChildrenMixed_one": "Retire cet espace de travail et {{count}} enfant d'Orca. Les worktrees Git et les branches fusionnées sont supprimés.",
+          "removeWithChildrenMixed_other": "Retire cet espace de travail et {{count}} enfants d'Orca. Les worktrees Git et les branches fusionnées sont supprimés.",
+          "removeWithChildrenMixed_many": "Retire cet espace de travail et {{count}} enfants d'Orca. Les worktrees Git et les branches fusionnées sont supprimés.",
+          "removeWithChildrenGit_one": "Supprime cet espace de travail et {{count}} enfant, ainsi que les branches fusionnées.",
+          "removeWithChildrenGit_other": "Supprime cet espace de travail et {{count}} enfants, ainsi que les branches fusionnées.",
+          "removeWithChildrenGit_many": "Supprime cet espace de travail et {{count}} enfants, ainsi que les branches fusionnées.",
           "removeSingleFolderFromOrca": "Le retire d'Orca. Le dossier sur le disque est conservé.",
-          "deleteSingleWorktreeAndBranch": "Supprime cet espace de travail du disque."
+          "deleteSingleWorktreeAndBranch": "Supprime cet espace de travail et sa branche si elle est fusionnée."
         },
         "DeleteWorktreeDirtyChangeHint": {
           "showLoadedPaths": "Afficher les chemins chargés",
@@ -26474,7 +26474,7 @@
       "forceReason": {
         "runningAgentSession": "Suppression impossible car une session d’agent est encore en cours.",
         "unstoppedPty": "Suppression impossible car un processus de terminal est encore actif.",
-        "submodules": "Git n'a pas pu le supprimer car il contient des sous-modules. La suppression forcée les supprimera également.",
+        "submodules": "Contient des sous-modules. La suppression forcée efface définitivement leurs commits non poussés, branches et stashes.",
         "orphanDirectory": "Le dossier reste sur le disque sans enregistrement Git.",
         "missingRegistration": "Le worktree n’est plus enregistré dans Git."
       },
