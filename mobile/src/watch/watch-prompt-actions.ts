@@ -1,6 +1,7 @@
 import * as Notifications from 'expo-notifications'
 import { Platform } from 'react-native'
 import { translate } from '../i18n/mobile-i18n'
+import { resolveHostIdForFingerprint } from '../notifications/payload-identity/push-host-fingerprint'
 
 export const WATCH_PROMPT_CATEGORY = 'orca.prompt'
 
@@ -25,6 +26,9 @@ export type WatchPromptResponseInput = {
 export type WatchPromptAction =
   | { type: 'respond'; hostId: string; promptId: string; optionId: string }
   | { type: 'reply'; hostId: string; sessionKey: string; text: string }
+
+/** A paired computer, as the host catalog stores it. Pushes name it by key fingerprint. */
+export type WatchPairedHost = { readonly id: string; readonly publicKeyB64: string }
 
 type PromptOption = { optionId: string; role: 'approve' | 'approve-always' | 'deny' | 'other' }
 
@@ -80,12 +84,21 @@ export function isWatchPromptResponse(input: WatchPromptResponseInput): boolean 
   )
 }
 
-export function readWatchPromptAction(input: WatchPromptResponseInput): WatchPromptAction | null {
+export function watchPromptFingerprint(input: WatchPromptResponseInput): string | null {
+  return text(payload(input.notification.request.content.data).hostFingerprint)
+}
+
+export function readWatchPromptAction(
+  input: WatchPromptResponseInput,
+  hosts: readonly WatchPairedHost[]
+): WatchPromptAction | null {
   if (!isWatchPromptResponse(input)) {
     return null
   }
   const data = payload(input.notification.request.content.data)
-  const hostId = text(data.hostId)
+  const fingerprint = watchPromptFingerprint(input)
+  // The gateway authenticates the computer by key fingerprint, never by a raw hostId on the payload.
+  const hostId = fingerprint ? resolveHostIdForFingerprint(fingerprint, hosts) : null
   const prompt = record(data.prompt)
   const promptId = text(prompt?.promptId)
   const options = optionsOf(input.notification.request.content.data)
@@ -114,12 +127,13 @@ export function readWatchPromptAction(input: WatchPromptResponseInput): WatchPro
 }
 
 export function watchPromptNotificationCommand(
-  input: WatchPromptResponseInput
+  input: WatchPromptResponseInput,
+  hosts: readonly WatchPairedHost[]
 ):
   | { v: 1; id: string; type: 'respond'; hostId: string; promptId: string; optionId: string }
   | { v: 1; id: string; type: 'send'; sessionKey: string; text: string }
   | null {
-  const action = readWatchPromptAction(input)
+  const action = readWatchPromptAction(input, hosts)
   if (!action) {
     return null
   }
