@@ -1,4 +1,3 @@
-/* eslint-disable max-lines -- delivery pass variants share the same mailbox state machine. */
 /** Chats get each pass's mail as one card, so a burst takes one turn; terminals keep the PTY pointer lane. */
 
 import { StructuredMailPasses } from './structured-mail-passes'
@@ -22,6 +21,8 @@ import { StructuredMailOverdue } from '../structured-mail/structured-mail-overdu
 import { StructuredMailSettledState } from '../structured-mail/structured-mail-settled-state'
 import * as mailCustody from '../structured-mail/structured-mail-custody'
 import { settleStructuredMailSends } from '../structured-mail/structured-mail-settlement'
+// prettier-ignore
+import { redriveRestoredMail, type RestoredMailDeliveryOptions } from './structured-mailbox-pointer-restored-delivery'
 
 export type StructuredPointerTarget = {
   sessionId: string
@@ -48,7 +49,7 @@ export class OrchestrationStructuredMailboxPointerDelivery<
   private readonly burst = new StructuredMailBurstWait({
     idle: (sessionId) => this.deps.host.idle?.(sessionId) ?? Promise.resolve(false),
     redrive: (handle, runningAgentOnly) =>
-      this.deliverForHandle(handle, undefined, undefined, { runningAgentOnly })
+      redriveRestoredMail(this.deliverForHandle.bind(this), handle, runningAgentOnly)
   })
   readonly retryEscalation = retryStructuredEscalation({
     getAdmission: () => this.admission,
@@ -76,7 +77,7 @@ export class OrchestrationStructuredMailboxPointerDelivery<
     mailboxHandle: string,
     reservedTypes?: ReadonlySet<string>,
     onSettled?: () => void,
-    options?: { runningAgentOnly?: boolean }
+    options?: RestoredMailDeliveryOptions
   ): boolean {
     const target = this.deps.resolveStructuredTarget(mailboxHandle)
     // Earlier sends are settled even when no chat owns the mailbox now; only an owner is sent to.
@@ -122,11 +123,8 @@ export class OrchestrationStructuredMailboxPointerDelivery<
 
   /** Whether a status callback is news to this session's mail; see StructuredMailSettledState. */
   statusChanged(sessionId: string, status: string | null): boolean {
-    return this.settledState.statusChanged(
-      sessionId,
-      status,
-      this.deps.host.currentFence(sessionId)
-    )
+    // prettier-ignore
+    return this.settledState.statusChanged(sessionId, status, this.deps.host.currentFence(sessionId))
   }
 
   /** Prune only this recorded session; settlement removes resolver identity and transient nulls also affect siblings. */
@@ -174,13 +172,8 @@ export class OrchestrationStructuredMailboxPointerDelivery<
   private deliver(handle: string, reserved?: ReadonlySet<string>, runningAgentOnly = false) {
     // A send or settle that threw leaves its reservation without a definite answer: the next pass
     // asks about it, under its own id, before choosing newer mail.
-    return this.passes.run(
-      handle,
-      reserved,
-      (types) => this.pass(handle, types, runningAgentOnly),
-      () => this.forgetSettled(handle),
-      runningAgentOnly
-    )
+    // prettier-ignore
+    return this.passes.run(handle, reserved, (types) => this.pass(handle, types, runningAgentOnly), () => this.forgetSettled(handle), runningAgentOnly)
   }
 
   /** No send of the mailbox is left in any chat: nothing about them is kept. */
@@ -189,11 +182,8 @@ export class OrchestrationStructuredMailboxPointerDelivery<
     this.overdue.forget(mailboxHandle)
   }
 
-  private async pass(
-    handle: string,
-    reserved?: ReadonlySet<string>,
-    runningAgentOnly = false
-  ): Promise<void> {
+  // prettier-ignore
+  private async pass(handle: string, reserved?: ReadonlySet<string>, runningAgentOnly = false): Promise<void> {
     const mailboxHandle = handle
     const reservedTypes = reserved
     const senderSnapshot = this.deps.senderSnapshotReader?.() ?? this.deps.senderSnapshot
