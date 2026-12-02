@@ -16,6 +16,9 @@ import { isAppImageStableLauncherReady } from './appimage/appimage-stable-launch
 import { CliPathRegistration } from './command-paths/cli-path-registration'
 import { removeLinuxBareOrcaDispatcher } from './launchers/linux-bare-orca-dispatcher'
 
+// Orca fork: stock Orca keeps the global `orca` command; this app's terminals reach its own CLI through PATH.
+const FORK_LEAVES_GLOBAL_CLI_TO_STOCK: boolean = true
+
 export class CliInstaller extends CliPathRegistration {
   isAppImageRegistrationOwnedBySibling(status: CliInstallStatus): boolean {
     if (
@@ -32,7 +35,7 @@ export class CliInstaller extends CliPathRegistration {
 
   async getStatus(): Promise<CliInstallStatus> {
     const defaultSpec = this.resolveInstallSpec()
-    if (!defaultSpec) {
+    if (!defaultSpec || FORK_LEAVES_GLOBAL_CLI_TO_STOCK) {
       return {
         platform: this.platform,
         commandName: this.commandName,
@@ -45,7 +48,9 @@ export class CliInstaller extends CliPathRegistration {
         state: 'unsupported',
         currentTarget: null,
         unsupportedReason: 'platform_not_supported',
-        detail: 'CLI registration is not implemented on this platform.'
+        detail: defaultSpec
+          ? 'Gent leaves the orca command to stock Orca. Terminals in Gent already use its own CLI.'
+          : 'CLI registration is not implemented on this platform.'
       }
     }
 

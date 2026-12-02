@@ -148,6 +148,7 @@ export function useTerminalPaneLayoutPersistence(controller: TerminalPaneStartup
     initialLayoutRef,
     clearedScrollbackLeafIdsRef,
     paneTransportsRef,
+    panePtyBindingsRef: controller.panePtyBindingsRef,
     persistLayoutSnapshot
   })
 

@@ -349,6 +349,7 @@
     "mime-types": "3.0.2",
     "monaco-editor": "^0.55.1",
     "node-gyp": "12.4.0",
+    "open-bot-avatar": "0.5.2",
     "oxc-transform-react": "~0.152.0",
     "oxfmt": "^0.79.0",
     "oxlint": "^1.94.0",

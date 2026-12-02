@@ -3,6 +3,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { TOGGLE_TERMINAL_PANE_EXPAND_EVENT } from '@/constants/terminal'
 import { ActivityTitlebarControls } from '../../components/activity/ActivityTitlebarControls'
+import { GentBotsTitlebar } from '../../components/gent-bots/GentBotsTitlebar'
 import { useAppStore } from '../../store/index'
 import { RightSidebarToggle } from './RightSidebarToggle'
 import { selectActiveTerminalChromeState } from './active-terminal-chrome-selector'
@@ -27,6 +28,8 @@ export function TitlebarMainStrip({ layout }: { layout: AppChromeLayout }): Reac
     <>
       {layout.activeView === 'activity' ? (
         <ActivityTitlebarControls />
+      ) : layout.activeView === 'bots' ? (
+        <GentBotsTitlebar />
       ) : layout.creationLayoutActive ? null : (
         <div
           id="titlebar-tabs"

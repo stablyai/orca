@@ -14,7 +14,7 @@ import {
   botFoldLiveStatus,
   type BotWorkspaceLiveCounts
 } from '../../../../shared/bots/bot-sidebar-workspaces'
-import { BotAvatar } from './BotAvatar'
+import { GentSidebarBotFace } from '../gent-bots/GentSidebarBotFace'
 import { FOLD_TOGGLE_CLASS } from './BotChatRowControls'
 import { botRowLineAge, BotRowLineView } from './BotRowActivityLine'
 import { BotRowMenuFooter, BotRowMenuItems } from './BotRowContextMenu'
@@ -80,7 +80,14 @@ export function BotRow({
   }
   return (
     <BotSidebarRow
-      avatar={<BotAvatar bot={bot} className="size-8 rounded-md text-sm" />}
+      avatar={
+        <GentSidebarBotFace
+          bot={bot}
+          workspaceId={workspaceId}
+          unread={isUnread}
+          className="size-8 rounded-md text-sm"
+        />
+      }
       name={bot.name}
       workspaceId={workspaceId}
       hostId={bot.hostId}

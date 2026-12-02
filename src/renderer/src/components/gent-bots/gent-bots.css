@@ -1,0 +1,978 @@
+/* Gent Bots screen skin: Grok Bot's dark look (with OpenBot's list structure), re-created from
+   screenshots, no code copied. Light theme falls back to Orca's own tokens; Gent is used in dark. */
+
+.gent-bots,
+.gent-bots-titlebar,
+.native-chat-appearance[data-gent-bot-chat] {
+  --gent-list: var(--background);
+  --gent-canvas: var(--background);
+  --gent-surface: var(--accent);
+  --gent-active: var(--accent);
+  --gent-hover: color-mix(in srgb, var(--foreground) 6%, transparent);
+  --gent-border: var(--border);
+  --gent-text: var(--foreground);
+  --gent-text-2: var(--foreground);
+  --gent-muted: var(--muted-foreground);
+  --gent-dim: var(--muted-foreground);
+  --gent-accent: #007cf7;
+  --gent-ease: cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+.dark .gent-bots,
+.dark .gent-bots-titlebar,
+.dark .native-chat-appearance[data-gent-bot-chat] {
+  --gent-list: #0e0e0e;
+  --gent-canvas: #121212;
+  --gent-surface: #1f1f1f;
+  --gent-active: #282828;
+  --gent-hover: rgb(255 255 255 / 0.05);
+  --gent-border: rgb(255 255 255 / 0.06);
+  --gent-text: #f5f5f5;
+  --gent-text-2: #dcdcdc;
+  --gent-muted: #969696;
+  --gent-dim: #6a6a6a;
+}
+
+/* ---------- Frame ---------- */
+
+.gent-bots {
+  container: gent-bots / inline-size;
+  display: flex;
+  flex: 1 1 0%;
+  min-width: 0;
+  min-height: 0;
+  background: var(--gent-canvas);
+  color: var(--gent-text);
+  border-top: 1px solid var(--gent-border);
+  border-left: 1px solid var(--gent-border);
+  border-top-left-radius: 12px;
+  overflow: hidden;
+}
+
+/* ---------- Shared controls ---------- */
+
+.gent-bots-round-button {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 999px;
+  background: var(--gent-surface);
+  color: var(--gent-text-2);
+  transition:
+    background-color 120ms var(--gent-ease),
+    color 120ms var(--gent-ease),
+    scale 120ms var(--gent-ease);
+}
+
+.gent-bots-round-button:hover {
+  background: var(--gent-active);
+  color: var(--gent-text);
+}
+
+.gent-bots-round-button:active {
+  scale: 0.96;
+}
+
+.gent-bots-round-button:focus-visible,
+.gent-bot-row:focus-visible,
+.gent-bot-lead:focus-visible,
+.gent-bots-tab:focus-visible,
+.gent-bots-pill-button:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+
+.gent-bots-pill-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 14px 0 10px;
+  border-radius: 999px;
+  background: var(--gent-text);
+  color: var(--gent-canvas);
+  font-size: 14px;
+  font-weight: 500;
+}
+
+/* ---------- Header (titlebar strip) ---------- */
+
+.gent-bots-titlebar {
+  position: relative;
+  display: flex;
+  flex: 1 1 0%;
+  align-self: stretch;
+  align-items: center;
+  min-width: 0;
+  padding-right: 8px;
+}
+
+.gent-bots-titlebar-lead {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  padding-left: 4px;
+}
+
+.gent-bots-titlebar-button {
+  position: relative;
+  z-index: 1;
+  width: 28px;
+  height: 28px;
+  background: transparent;
+  color: var(--gent-muted);
+}
+
+.gent-bots-titlebar-center {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 44px;
+  pointer-events: none;
+}
+
+.gent-chat-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  height: 30px;
+  padding: 0 14px 0 4px;
+  border-radius: 999px;
+  background: var(--gent-surface);
+  color: var(--gent-text);
+  font-size: 14px;
+  font-weight: 500;
+  white-space: nowrap;
+  pointer-events: auto;
+}
+
+.gent-chat-title-avatar {
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  font-size: 11px;
+}
+
+.gent-chat-title-name {
+  flex-shrink: 0;
+}
+
+.gent-chat-title-role {
+  overflow: hidden;
+  color: var(--gent-text-2);
+  font-weight: 400;
+  text-overflow: ellipsis;
+}
+
+.gent-chat-title-role::before {
+  content: '·';
+  margin-right: 0.4em;
+}
+
+/* ---------- List ---------- */
+
+.gent-bots-list {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  width: 280px;
+  min-height: 0;
+  background: var(--gent-list);
+}
+
+.gent-bots-list-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 52px;
+  padding: 0 12px;
+}
+
+.gent-bots-search {
+  display: flex;
+  flex: 1 1 0%;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  height: 34px;
+  padding: 0 12px;
+  border-radius: 999px;
+  background: var(--gent-surface);
+  color: var(--gent-muted);
+  cursor: text;
+}
+
+.gent-bots-search input {
+  flex: 1 1 0%;
+  min-width: 0;
+  background: transparent;
+  color: var(--gent-text);
+  font-size: 14px;
+  line-height: 18px;
+  outline: none;
+}
+
+.gent-bots-search input::placeholder {
+  color: var(--gent-muted);
+}
+
+.gent-bots-search input::-webkit-search-cancel-button {
+  display: none;
+}
+
+.gent-bots-tabs {
+  display: flex;
+  flex: 1 1 0%;
+  gap: 2px;
+  min-width: 0;
+}
+
+.gent-bots-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 11px;
+  border-radius: 999px;
+  color: var(--gent-muted);
+  font-size: 14px;
+  font-weight: 500;
+  transition:
+    background-color 160ms var(--gent-ease),
+    color 160ms var(--gent-ease);
+}
+
+.gent-bots-tab:hover {
+  color: var(--gent-text);
+}
+
+.gent-bots-tab[aria-selected='true'] {
+  background: var(--gent-surface);
+  color: var(--gent-text);
+}
+
+.gent-bots-tab-count {
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--gent-accent);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 18px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.gent-bots-list-scroll {
+  display: flex;
+  flex: 1 1 0%;
+  flex-direction: column;
+  gap: 2px;
+  min-height: 0;
+  padding: 2px 8px 12px;
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+
+.gent-bots-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px 8px;
+  color: var(--gent-muted);
+  font-size: 14px;
+  line-height: 20px;
+}
+
+/* ---------- Bot rows ---------- */
+
+.gent-bot-row,
+.gent-bot-lead {
+  --gent-row-bg: var(--gent-list);
+  position: relative;
+  flex-shrink: 0;
+  border-radius: 12px;
+  text-align: left;
+  transition:
+    background-color 120ms var(--gent-ease),
+    scale 160ms var(--gent-ease);
+}
+
+.gent-bot-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 60px;
+  padding: 8px 10px;
+}
+
+.gent-bot-row:hover,
+.gent-bot-lead:hover {
+  background: var(--gent-hover);
+}
+
+.gent-bot-row:active,
+.gent-bot-lead:active {
+  scale: 0.99;
+}
+
+.gent-bot-row[data-selected],
+.gent-bot-lead[data-selected] {
+  --gent-row-bg: var(--gent-surface);
+  background: var(--gent-surface);
+}
+
+.gent-bot-row[data-dimmed],
+.gent-bot-lead[data-dimmed] {
+  opacity: 0.6;
+}
+
+.gent-bot-face {
+  position: relative;
+  flex-shrink: 0;
+}
+
+.gent-bot-avatar {
+  width: 42px;
+  height: 42px;
+  border-radius: 999px;
+  font-size: 17px;
+}
+
+.gent-bot-copy {
+  display: flex;
+  flex: 1 1 0%;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.gent-bot-heading {
+  overflow: hidden;
+  color: var(--gent-text);
+  font-size: 15px;
+  line-height: 20px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.gent-bot-name {
+  font-weight: 500;
+}
+
+.gent-bot-role {
+  font-weight: 400;
+}
+
+.gent-bot-preview {
+  overflow: hidden;
+  color: var(--gent-muted);
+  font-size: 14px;
+  line-height: 19px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.gent-bot-row[data-unread] .gent-bot-name,
+.gent-bot-lead[data-unread] .gent-bot-lead-name {
+  font-weight: 600;
+}
+
+.gent-bot-row[data-unread] .gent-bot-preview {
+  color: var(--gent-text-2);
+}
+
+.gent-bot-unread {
+  flex-shrink: 0;
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--gent-accent);
+}
+
+/* Orca's status badge sits on the face's corner; keep it, moved in for the round face. */
+.gent-bot-face [data-worktree-card-status-slot] {
+  right: 3px;
+  bottom: 3px;
+}
+
+.gent-bot-working {
+  position: absolute;
+  right: -6px;
+  bottom: -3px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  width: 26px;
+  height: 14px;
+  border-radius: 999px;
+  background: var(--gent-active);
+  box-shadow: 0 0 0 2px var(--gent-row-bg);
+}
+
+.gent-bot-working i {
+  width: 4px;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--gent-text-2);
+  animation: gent-bot-hop 960ms cubic-bezier(0.5, 0, 0.5, 1) infinite;
+}
+
+.gent-bot-working i:nth-child(2) {
+  animation-delay: 130ms;
+}
+
+.gent-bot-working i:nth-child(3) {
+  animation-delay: 260ms;
+}
+
+@keyframes gent-bot-hop {
+  0%,
+  60%,
+  100% {
+    transform: translateY(0);
+  }
+  30% {
+    transform: translateY(-2px) scale(1.1, 0.9);
+  }
+}
+
+/* ---------- Lead bot: a big face with its name, pinned on top ---------- */
+
+.gent-bot-lead {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  margin-bottom: 6px;
+  padding: 10px 12px 8px;
+}
+
+.gent-bot-lead .gent-bot-avatar {
+  width: 68px;
+  height: 68px;
+  font-size: 26px;
+}
+
+.gent-bot-lead .gent-bot-working {
+  right: -4px;
+  bottom: 0;
+}
+
+.gent-bot-lead-name {
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--gent-text);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 18px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.gent-bot-lead .gent-bot-unread {
+  position: absolute;
+  top: 12px;
+  left: calc(50% + 30px);
+}
+
+/* ---------- Chat ---------- */
+
+.gent-bots-chat {
+  position: relative;
+  display: flex;
+  flex: 1 1 0%;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+/* A bot's chat, on this screen or in a workspace tab (gent-bot-chat-skin.ts marks its root). The chat sets
+   its own palette and type size on this element, so the skin overrides them here; the type size is inline
+   (the chat's own setting), hence the !important. */
+.native-chat-appearance[data-gent-bot-chat] {
+  --gent-bot-color: attr(data-gent-bot-color type(<color>), #b3dbf4);
+  --gent-composer-placeholder: attr(data-gent-composer-placeholder);
+  /* Same hue as the bot's face, deep enough for white text. */
+  --gent-bubble: oklch(from var(--gent-bot-color) 0.56 clamp(0.08, calc(c * 3), 0.2) h);
+  --chat-canvas: var(--gent-canvas);
+  --chat-pane: var(--gent-canvas);
+  --chat-messaging-assistant-surface: var(--gent-surface);
+  --chat-messaging-user-surface: var(--gent-bubble);
+  --chat-composer-surface: var(--gent-surface);
+  --chat-composer-border: transparent;
+  --chat-font-size: 15px !important;
+  --chat-line-height: 22px !important;
+}
+
+/* Split and hand-off are workspace-pane actions; the screen's header stands in for this bar. */
+.gent-bots-chat .pane-title-bar {
+  display: none;
+}
+
+.gent-bots-chat-empty {
+  display: flex;
+  flex: 1 1 0%;
+  align-items: center;
+  justify-content: center;
+  color: var(--gent-muted);
+  font-size: 14px;
+}
+
+[data-gent-bot-chat] .bg-chat-messaging-user-surface,
+[data-gent-bot-chat] .bg-chat-messaging-assistant-surface {
+  border-radius: 18px;
+  padding: 8px 13px;
+}
+
+[data-gent-bot-chat] .bg-chat-messaging-user-surface {
+  --chat-foreground-strong: #fff;
+  --chat-foreground: rgb(255 255 255 / 0.9);
+  --chat-foreground-faint: rgb(255 255 255 / 0.62);
+  --chat-link: #fff;
+  --chat-inline-code-surface: rgb(255 255 255 / 0.14);
+  --chat-inline-code-border: transparent;
+  color: #fff;
+}
+
+/* Composer: Grok Bot's one-line pill. Orca's toolbar groups flow into the card's own row, the
+   attach controls before the text and the model, mic and send after it. */
+[data-gent-bot-chat] .native-chat-composer-card {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  column-gap: 4px;
+  padding: 5px;
+  border-color: transparent;
+  border-radius: 24px;
+  background: var(--gent-surface);
+  box-shadow: none;
+}
+
+[data-gent-bot-chat] .native-chat-composer-card > * {
+  flex: 1 1 100%;
+}
+
+[data-gent-bot-chat] .native-chat-composer-card > :has([class*='group/toolbar']),
+[data-gent-bot-chat] .native-chat-composer-card [class*='group/toolbar'] {
+  display: contents;
+}
+
+[data-gent-bot-chat] .native-chat-composer-card [class*='group/toolbar'] > :first-child {
+  order: 1;
+  flex: none;
+  height: 32px;
+}
+
+[data-gent-bot-chat] .native-chat-composer-card > :has([data-native-chat-prompt-editor]) {
+  order: 2;
+  flex: 1 1 0%;
+  min-width: 120px;
+  align-self: center;
+}
+
+[data-gent-bot-chat] .native-chat-composer-card [class*='group/toolbar'] > :last-child {
+  order: 3;
+  flex: none;
+  height: 32px;
+  margin-left: 0;
+}
+
+[data-gent-bot-chat] [data-native-chat-prompt-editor] {
+  min-height: 0;
+  padding: 5px 6px;
+  font-size: 15px;
+  line-height: 22px;
+}
+
+[data-gent-bot-chat] .native-chat-composer-card button[aria-label='Attach file'],
+[data-gent-bot-chat] .native-chat-composer-card button[aria-label='Start dictation'] {
+  border-radius: 999px;
+}
+
+[data-gent-bot-chat] .native-chat-composer-card button[aria-label='Start dictation'] {
+  background: var(--gent-active);
+  color: var(--gent-text-2);
+}
+
+[data-gent-bot-chat] .native-chat-composer-card button[aria-label='Send'] {
+  border-radius: 999px;
+  background: var(--gent-bubble);
+  color: #fff;
+}
+
+[data-gent-bot-chat] .native-chat-composer-card button[aria-label='Send']:disabled {
+  opacity: 0.5;
+}
+
+[data-gent-bot-chat] [data-placeholder-text^='Ask anything'] p.is-editor-empty:only-child::before {
+  content: var(--gent-composer-placeholder, attr(data-placeholder));
+}
+
+/* ---------- Narrow: faces only ---------- */
+
+@container gent-bots (width < 760px) {
+  .gent-bots-list {
+    width: 88px;
+  }
+
+  .gent-bots-list-top,
+  .gent-bot-copy,
+  .gent-bot-lead-name,
+  .gent-bot-unread {
+    display: none;
+  }
+
+  .gent-bots-list-scroll {
+    align-items: center;
+    padding-top: 10px;
+  }
+
+  .gent-bot-row,
+  .gent-bot-lead {
+    justify-content: center;
+    width: 62px;
+    margin: 0;
+    padding: 8px;
+  }
+
+  .gent-bot-lead .gent-bot-avatar {
+    width: 46px;
+    height: 46px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gent-bot-working i {
+    animation: none;
+  }
+
+  .gent-bot-row,
+  .gent-bot-lead,
+  .gent-bots-round-button {
+    transition: none;
+  }
+}
+
+/* ---------- Working line ---------- */
+/* OpenBot's live line, re-created from its look: the bot's face and what it is doing in plain words.
+   It shows after 750 ms (no flash on quick replies) and steps aside while the reply arrives. The
+   live turn's clock bar gives way to it; the settled "Worked for…" bar stays. Outside the Gent
+   screen (a bot chat in a tab) it takes Orca's chat colours. */
+
+[data-native-chat-transcript-column]:has(> .gent-working) [data-native-chat-turn-status='active'] {
+  display: none;
+}
+
+.gent-working {
+  display: grid;
+  grid-template-rows: 1fr;
+  opacity: 1;
+  transition:
+    grid-template-rows 240ms ease-out,
+    opacity 200ms ease-out;
+  animation: gent-working-slot-in 240ms ease-out 750ms backwards;
+}
+
+.gent-working[data-shown='false'] {
+  grid-template-rows: 0fr;
+  opacity: 0;
+}
+
+.gent-working-row {
+  display: flex;
+  min-height: 0;
+  align-items: center;
+  gap: 10px;
+  overflow: hidden;
+  animation: gent-working-content-in 240ms ease-out 750ms backwards;
+}
+
+.gent-working-avatar {
+  display: inline-flex;
+  flex: none;
+  animation: gent-working-avatar-in 420ms cubic-bezier(0.34, 1.45, 0.64, 1) 750ms backwards;
+}
+
+.gent-working-face {
+  display: inline-flex;
+  animation: gent-working-breathe 2.4s ease-in-out 1.2s infinite;
+}
+
+.gent-working-text {
+  display: flex;
+  min-width: 0;
+  align-items: baseline;
+  gap: 6px;
+  color: var(--gent-muted, var(--chat-foreground-faint));
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.gent-working-phrase {
+  display: grid;
+  min-width: 0;
+}
+
+.gent-working-phrase > * {
+  grid-area: 1 / 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.gent-working-phrase-in {
+  animation: gent-working-phrase-in 240ms ease-out backwards;
+}
+
+.gent-working-phrase-out {
+  animation: gent-working-phrase-out 200ms ease-in forwards;
+}
+
+.gent-working-time {
+  flex: none;
+  color: var(--gent-dim, var(--chat-foreground-faint));
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+@keyframes gent-working-slot-in {
+  from {
+    grid-template-rows: 0fr;
+    opacity: 0;
+  }
+}
+
+@keyframes gent-working-content-in {
+  from {
+    filter: blur(2px);
+    transform: translateY(4px);
+  }
+}
+
+@keyframes gent-working-avatar-in {
+  from {
+    transform: translateY(6px) scale(0.5);
+  }
+}
+
+@keyframes gent-working-breathe {
+  50% {
+    transform: scale(1.06);
+  }
+}
+
+@keyframes gent-working-phrase-in {
+  from {
+    opacity: 0;
+    filter: blur(2px);
+    transform: translateY(4px);
+  }
+}
+
+@keyframes gent-working-phrase-out {
+  to {
+    opacity: 0;
+    filter: blur(2px);
+    transform: translateY(-4px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gent-working,
+  .gent-working-row,
+  .gent-working-avatar,
+  .gent-working-face,
+  .gent-working-phrase-in {
+    animation: none;
+    transition: none;
+  }
+
+  .gent-working-phrase-out {
+    display: none;
+  }
+}
+
+/* Shape faces (open-bot-avatar): the shape fills its square and draws its own state. */
+.gent-shape {
+  position: relative;
+  display: block;
+  flex: none;
+}
+
+.gent-shape-picker {
+  display: grid;
+  gap: 16px;
+}
+
+.gent-shape-stage {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  padding: 16px 0 4px;
+}
+
+.gent-shape-preview {
+  width: 112px;
+  height: 112px;
+}
+
+.gent-shape-states {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px;
+}
+
+.gent-shape-state {
+  padding: 3px 10px;
+  border-radius: 999px;
+  color: var(--muted-foreground);
+  font-size: 12px;
+}
+
+.gent-shape-state:hover {
+  color: var(--foreground);
+}
+
+.gent-shape-state[aria-pressed='true'] {
+  background: var(--accent);
+  color: var(--foreground);
+}
+
+.gent-shape-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(52px, 1fr));
+  gap: 4px;
+}
+
+.gent-shape-option {
+  display: grid;
+  aspect-ratio: 1;
+  place-items: center;
+  border-radius: 10px;
+  padding: 6px;
+}
+
+.gent-shape-option:hover {
+  background: var(--accent);
+}
+
+.gent-shape-option[aria-checked='true'] {
+  background: var(--accent);
+  box-shadow: inset 0 0 0 1.5px var(--ring);
+}
+
+.gent-shape-option img {
+  width: 100%;
+  height: 100%;
+}
+
+.gent-shape-colors {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.gent-shape-color {
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.12);
+}
+
+.gent-shape-color[aria-checked='true'] {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+/* A face is a shape, not a round photo: the folded Bots bar's ring around it reads as a stray circle. */
+button:has(> .gent-face, > .gent-shape) {
+  --tw-ring-color: transparent !important;
+}
+
+/* ---------- Picture popover: live face or picture ---------- */
+
+.gent-picture-choice {
+  display: grid;
+  gap: 12px;
+}
+
+.gent-picture-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 8px;
+  background: var(--muted);
+}
+
+.gent-picture-tabs > button {
+  padding: 4px 8px;
+  border-radius: 6px;
+  color: var(--muted-foreground);
+  font-size: 12px;
+}
+
+.gent-picture-tabs > button:hover {
+  color: var(--foreground);
+}
+
+.gent-picture-tabs > button[aria-selected='true'] {
+  background: var(--background);
+  color: var(--foreground);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.2);
+}
+
+.gent-picture-face {
+  display: grid;
+  justify-items: stretch;
+  gap: 10px;
+}
+
+.gent-picture-preview {
+  justify-self: center;
+  width: 72px;
+  height: 72px;
+}
+
+.gent-shape-grid-compact {
+  grid-template-columns: repeat(auto-fill, minmax(38px, 1fr));
+  gap: 2px;
+}
+
+.gent-shape-grid-compact .gent-shape-option {
+  border-radius: 8px;
+  padding: 5px;
+}
+
+.gent-shape-colors-compact {
+  justify-content: center;
+  gap: 6px;
+}
+
+.gent-shape-colors-compact .gent-shape-color {
+  width: 18px;
+  height: 18px;
+}
+
+.gent-picture-note {
+  margin: 0;
+  color: var(--muted-foreground);
+  font-size: 12px;
+  text-align: center;
+}

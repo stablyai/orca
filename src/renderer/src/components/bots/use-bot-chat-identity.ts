@@ -3,6 +3,7 @@ import { isListedBotHost } from '@/lib/bot-hosts'
 import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { useBotAvatarLook } from './bot-avatar-image'
+import { useGentBotLook, type GentBotShape } from '../gent-bots/gent-bot-faces'
 import type { BotOutfitArt } from './bot-mascot-look'
 import { botFallback } from '../../../../shared/bots/bot-avatar-fallback'
 import { useNativeChatTabOwnerWorktreeId } from '../native-chat/pane/ownership/use-native-chat-tab-owner'
@@ -21,6 +22,7 @@ export type BotChatIdentity = {
   /** The outfit's art, drawn over `src`. */
   outfit?: BotOutfitArt | null
   fallback: string
+  gentShape?: GentBotShape | null
 }
 
 // Reads nothing: no upload to load.
@@ -60,14 +62,17 @@ export function useBotChatOwner(
 ) {
   const ownerWorktreeId = useNativeChatTabOwnerWorktreeId(props.tabId)
   const turnBot = useBotChatIdentity(ownerWorktreeId, props.sessionId, props.target)
-  const { src, outfit } = useBotAvatarLook(turnBot ?? NO_BOT_AVATAR)
+  const { src, outfit, gentShape } = useGentBotLook(
+    turnBot,
+    useBotAvatarLook(turnBot ?? NO_BOT_AVATAR)
+  )
   // Keyed on what it shows, not the Bot object: a re-read bot is a new object, and a new identity here
   // would re-render every mounted row of the chat.
   const name = turnBot?.name ?? null
   const fallback = turnBot ? botFallback(turnBot) : null
   const identity = useMemo<BotChatIdentity | null>(
-    () => (name !== null && fallback !== null ? { name, src, outfit, fallback } : null),
-    [name, src, outfit, fallback]
+    () => (name !== null && fallback !== null ? { name, src, outfit, fallback, gentShape } : null),
+    [name, src, outfit, fallback, gentShape]
   )
   return { ownerWorktreeId, turnBot: identity, bot: turnBot }
 }

@@ -27,6 +27,7 @@ import {
 } from './floating-terminal-trigger-position'
 import { useFloatingTerminalTriggerKeepClearRects } from './floating-terminal-trigger-keep-clear'
 import { useTranslate } from '@/i18n/use-translate'
+import { cn } from '@/lib/class-names'
 
 const FLOATING_TERMINAL_TRIGGER_DRAG_THRESHOLD = 4
 
@@ -101,6 +102,12 @@ export function FloatingTerminalToggleButton({
   } | null>(null)
   const stagedPositionRef = useRef<FloatingTerminalTriggerPosition | null>(null)
   const suppressClickRef = useRef(false)
+  const [pointerOver, setPointerOver] = useState(false)
+  const [keyboardFocus, setKeyboardFocus] = useState(false)
+  // Gent: while parked, only the icon's outline shows, faint (or bright when there is new activity). It becomes
+  // a button again while the panel is open, while dragged, when focused from the keyboard, or while the pointer is
+  // over the button itself (not merely near it, so the status bar below does not light it up).
+  const quiet = !open && !dragging && !pointerOver && !keyboardFocus
 
   const previewPosition = useCallback((nextPosition: FloatingTerminalTriggerPosition): void => {
     const clamped = clampFloatingTerminalTriggerPosition(nextPosition)
@@ -218,8 +225,14 @@ export function FloatingTerminalToggleButton({
             variant="outline"
             size="icon"
             // Use shadow in light mode and a lighter fill/ring in dark mode so the parked launcher keeps contrast.
-            className="relative cursor-grab rounded-lg border-transparent text-foreground bg-card shadow-[0_4px_12px_rgb(0_0_0_/_0.22),0_0_0_1px_color-mix(in_srgb,var(--foreground)_12%,transparent)] hover:-translate-y-0.5 hover:bg-accent active:translate-y-0 active:cursor-grabbing dark:bg-accent dark:shadow-[0_6px_16px_rgb(0_0_0_/_0.55),0_0_0_1px_rgb(255_255_255_/_0.22)] dark:hover:bg-[color-mix(in_srgb,var(--accent)_82%,white)]"
+            className={cn(
+              'peer relative cursor-grab rounded-lg border-transparent text-foreground transition-[color,background-color,box-shadow,translate] duration-200 active:cursor-grabbing',
+              quiet
+                ? 'bg-transparent shadow-none hover:border-transparent hover:bg-transparent dark:border-transparent dark:bg-transparent dark:hover:bg-transparent'
+                : 'bg-card shadow-[0_4px_12px_rgb(0_0_0_/_0.22),0_0_0_1px_color-mix(in_srgb,var(--foreground)_12%,transparent)] hover:-translate-y-0.5 hover:bg-accent active:translate-y-0 dark:bg-accent dark:shadow-[0_6px_16px_rgb(0_0_0_/_0.55),0_0_0_1px_rgb(255_255_255_/_0.22)] dark:hover:bg-[color-mix(in_srgb,var(--accent)_82%,white)]'
+            )}
             data-floating-terminal-toggle
+            data-gent-quiet={quiet ? '' : undefined}
             aria-label={
               open
                 ? t(
@@ -241,19 +254,33 @@ export function FloatingTerminalToggleButton({
             onPointerMove={handlePointerMove}
             onPointerUp={handlePointerEnd}
             onPointerCancel={handlePointerEnd}
+            // Why: touch never hovers, so a tap should not leave the button showing.
+            onPointerEnter={(event) => setPointerOver(event.pointerType !== 'touch')}
+            onPointerLeave={() => setPointerOver(false)}
+            onFocus={(event) => setKeyboardFocus(event.currentTarget.matches(':focus-visible'))}
+            onBlur={() => setKeyboardFocus(false)}
             onClick={handleClick}
           >
-            <PanelsTopLeft className="size-4" />
-            {showAttentionDot ? (
-              // Match unread attention color; match the ring to the button fill so the dot stays legible in both themes.
-              <span
-                aria-hidden
-                data-floating-terminal-attention
-                className="pointer-events-none absolute right-1 top-1 size-2 rounded-full bg-amber-500 ring-2 ring-card dark:ring-accent"
-              />
-            ) : null}
+            <PanelsTopLeft
+              className={cn(
+                'size-4 transition-opacity duration-200',
+                quiet && !showAttentionDot && 'opacity-15'
+              )}
+            />
           </Button>
         </TooltipTrigger>
+        {showAttentionDot ? (
+          // Match unread attention color; match the ring to the button fill so the dot stays legible in both themes.
+          // Gent: a sibling of the button, so it never fades with the button. It touches the icon's top-right corner.
+          <span
+            aria-hidden
+            data-floating-terminal-attention
+            className={cn(
+              'pointer-events-none absolute right-[5px] top-[5px] size-2 rounded-full bg-amber-500 transition-[translate] peer-hover:-translate-y-0.5 peer-active:translate-y-0',
+              !quiet && 'ring-2 ring-card dark:ring-accent'
+            )}
+          />
+        ) : null}
         <TooltipContent side="left" sideOffset={6}>
           {withShortcutHint(
             open

@@ -374,7 +374,7 @@
   line-height: var(--orca-pane-title-height);
 }
 
-.pane-title-text:focus-visible {
+.pane-title-text:focus-visible:not([data-quiet-focus]) {
   outline: 1px solid var(--ring);
   outline-offset: 1px;
 }
@@ -526,7 +526,7 @@
   color: var(--orca-pane-title-placeholder, rgb(255 255 255 / 0.38));
 }
 
-.pane-title-input:focus-visible {
+.pane-title-input:focus-visible:not([data-quiet-focus]) {
   border-color: var(--ring);
 }
 

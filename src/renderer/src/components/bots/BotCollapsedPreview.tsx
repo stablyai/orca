@@ -25,7 +25,8 @@ import { extractPinnedVirtualRange } from '@/lib/list-interaction/pinned-virtual
 import { structuredAgentSessionOwnerForTab } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
 import { useAppStore } from '@/store'
 import { selectFrontTab } from '@/store/slices/tabs/active-tab-selection'
-import { BotAvatar } from './BotAvatar'
+import { GentSidebarBotFace } from '../gent-bots/GentSidebarBotFace'
+import { gentFoldedBarShows, gentFoldedBarStartsAtLabel } from '../gent-bots/gent-folded-bots-bar'
 import { BotHoverDetails, useBotRowDetails } from './BotHoverDetails'
 import { openBotHomePanelFromSidebar } from './BotRow'
 import { BotRowContextMenuContent } from './BotRowContextMenu'
@@ -129,11 +130,13 @@ export function BotCollapsedPreview({
   const [focusedFace, setFocusedFace] = useState<{ key: string; keyboard: boolean } | null>(null)
   const focusedKey = focusedFace?.key ?? null
   const { ordered, indexByKey, attentionCount } = useMemo(() => {
-    const ordered = rankBotsForPreview(facts).map((fact) => ({
-      fact,
-      key: botSidebarEntryKey(fact.bot),
-      signal: botPreviewSignal(fact)
-    }))
+    const ordered = rankBotsForPreview(facts)
+      .map((fact) => ({
+        fact,
+        key: botSidebarEntryKey(fact.bot),
+        signal: botPreviewSignal(fact)
+      }))
+      .filter(({ signal }) => gentFoldedBarShows(signal))
     const indexByKey = new Map(ordered.map(({ key }, index) => [key, index]))
     const firstWithoutAttention = ordered.findIndex(({ signal }) => signal !== 'attention')
     return {
@@ -224,7 +227,7 @@ export function BotCollapsedPreview({
       ref={previewRef}
       className={cn(
         'pointer-events-none isolate flex min-w-0 flex-1 items-center pr-1 pl-0.5',
-        overflow ? 'justify-start' : 'justify-center'
+        overflow || gentFoldedBarStartsAtLabel() ? 'justify-start' : 'justify-center'
       )}
       data-bot-preview=""
     >
@@ -301,7 +304,13 @@ export function BotCollapsedPreview({
                           onClick={() => openChat(fact.bot)}
                           onContextMenu={() => setOpenCardKey(null)}
                         >
-                          <BotAvatar bot={fact.bot} className="size-5 rounded-full text-2xs" />
+                          <GentSidebarBotFace
+                            bot={fact.bot}
+                            workspaceId={folderWorkspaceKey(fact.bot.folderWorkspaceId)}
+                            unread={fact.unread}
+                            hoverRow="button"
+                            className="size-5 rounded-full text-2xs"
+                          />
                           {index >= firstFull && index < endFull ? (
                             <BotPreviewPip signal={signal} />
                           ) : null}

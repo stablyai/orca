@@ -18,6 +18,7 @@ import type { UpdateStatusLine, UpdateStatusRowModel } from './update-status-row
 import { UpdateStatusDetails } from './UpdateStatusDetails'
 import { detailsText } from './update-status-details-text'
 import { runUpdateCheck } from './run-update-check'
+import { parseForkVersion } from './fork-version'
 import { hasTranslatedUpdaterMessage } from '@/app-shell/updates/updater-message-copy'
 
 // Intl formatter caches key on option identity, so this must be a module constant.
@@ -134,6 +135,7 @@ export function UpdateStatusRow({
   const copy = lineCopy(model.line, t, intlLocale)
   const details = detailsText(model, status, t)
   const showDetails = detailsOpen && details !== null
+  const forkVersion = parseForkVersion(appVersion)
   const version = splitVersion(appVersion)
   const hasAction =
     model.secondaryCheck || (model.action.kind !== 'none' && model.action.kind !== 'progress')
@@ -151,18 +153,30 @@ export function UpdateStatusRow({
           aria-hidden
           className="col-start-1 row-start-1 row-end-3 size-7 rounded-md"
         />
-        <div
-          title={version.suffix ? (appVersion ?? undefined) : undefined}
-          className={cn(
-            'col-start-2 row-start-1 flex min-w-0 text-sm font-medium',
-            !hasAction && 'col-end-4'
-          )}
-        >
-          <span className="shrink-0">
-            {t('settings.general.about.version', 'Orca {{version}}', { version: version.semver })}
-          </span>
-          {version.suffix ? <span className="min-w-0 truncate">{version.suffix}</span> : null}
-        </div>
+        {forkVersion ? (
+          <div
+            title={forkVersion.raw}
+            className={cn('col-start-2 row-start-1 min-w-0', !hasAction && 'col-end-4')}
+          >
+            <div className="truncate text-sm font-medium">{`Gent ${forkVersion.gentVersion}`}</div>
+            <div className="truncate text-settings-detail text-muted-foreground">
+              {`Based on Orca ${forkVersion.orcaVersion}`}
+            </div>
+          </div>
+        ) : (
+          <div
+            title={version.suffix ? (appVersion ?? undefined) : undefined}
+            className={cn(
+              'col-start-2 row-start-1 flex min-w-0 text-sm font-medium',
+              !hasAction && 'col-end-4'
+            )}
+          >
+            <span className="shrink-0">
+              {t('settings.general.about.version', 'Orca {{version}}', { version: version.semver })}
+            </span>
+            {version.suffix ? <span className="min-w-0 truncate">{version.suffix}</span> : null}
+          </div>
+        )}
         <div
           className={cn(
             'col-start-2 row-start-2 min-w-0 self-start',

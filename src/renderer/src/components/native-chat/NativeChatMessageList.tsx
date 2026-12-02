@@ -6,7 +6,6 @@ import { NativeChatTranscriptColumn } from './NativeChatTranscriptColumn'
 import { NativeChatNewRowsAnnouncement } from './viewport/new-rows/NativeChatNewRowsMarker'
 import { useNativeChatNewRowsMarker } from './viewport/new-rows/native-chat-new-rows-marker'
 import { useNativeChatRowTypography } from './viewport/virtualization/use-native-chat-row-typography'
-import { useNativeChatShownRows } from './conversation/slots/use-native-chat-shown-rows'
 import { useCallback, useMemo, useRef } from 'react'
 import { useAppStore } from '@/store'
 import { nativeChatShowsTurnDiffSummary } from '../../../../shared/native-chat/settings/native-chat-appearance-settings'
@@ -20,7 +19,7 @@ import { useNativeChatTranscriptThinking } from './conversation/turns/use-native
 import { NativeChatAwaitingInputRow } from './prompts/NativeChatAwaitingInputRow'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
 import type { NativeChatTurnActivity } from '../../../../shared/native-chat/transcript/turns/native-chat-turn-activity'
-import { NativeChatTurnActivityLine } from './messages/reasoning/NativeChatTurnActivityLine'
+import { GentTranscriptLiveLine, useGentShownRows } from '../gent-bots/gent-bot-chat-transcript'
 import {
   NativeChatTranscriptItems,
   NativeChatWaitingTranscriptItems
@@ -177,7 +176,8 @@ export function NativeChatMessageList({
   const loadedMessageIds = useMemo(() => new Set(saved.map(({ id }) => id)), [saved])
   const taskListPredecessors = useNativeChatTaskListPredecessors(messages)
   const { liveTurnKey } = turnRows
-  const { messages: rows, turnKeys, structureMessages } = useNativeChatShownRows(turnRows)
+  const shown = useGentShownRows(turnRows, working, turnBot)
+  const { messages: rows, turnKeys, structureMessages, gentLive } = shown
   const latestTurnKey = turnKeys.findLast((key) => key !== undefined)
   const showTurnDiffs = useAppStore((state) => nativeChatShowsTurnDiffSummary(state.settings))
   const turns = scope.conversationTurns
@@ -410,7 +410,7 @@ export function NativeChatMessageList({
                   newRowsMarker={newRows.marker}
                 />
                 {liveLine ? (
-                  <NativeChatTurnActivityLine line={liveLine} context={rowContext} />
+                  <GentTranscriptLiveLine line={liveLine} context={rowContext} work={gentLive} />
                 ) : tailRow === 'awaiting-input' ? (
                   <NativeChatAwaitingInputRow subject={null} pending />
                 ) : null}

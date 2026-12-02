@@ -396,7 +396,7 @@
   color: var(--foreground);
 }
 
-.markdown-annotation-add:focus-visible {
+.markdown-annotation-add:focus-visible:not([data-quiet-focus]) {
   outline: 2px solid var(--ring);
   outline-offset: 1px;
   opacity: 1;

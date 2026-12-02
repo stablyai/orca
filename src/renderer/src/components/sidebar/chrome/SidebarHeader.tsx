@@ -12,6 +12,7 @@ import { Bell } from 'lucide-react'
 import { cn } from '@/lib/class-names'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { useLatchedOpen } from '@/app-shell/root-surfaces/use-latched-open'
+import { keepPaneFocusPressProps } from '@/lib/overlay-interaction/focus-keeping-press'
 
 const LazyAgentsSidebarIntroPopoverContent = lazyWithRetry(
   () =>
@@ -133,6 +134,9 @@ const SidebarHeader = React.memo(function SidebarHeader({
                         aria-label={activityLabel}
                         aria-pressed={agentsViewActive}
                         aria-describedby={activityBadgeId}
+                        // Gent: a click leaves focus in the terminal, editor or chat it was in, so
+                        // typing carries on there and the bell takes no focus ring.
+                        {...keepPaneFocusPressProps}
                         onClick={() => setSidebarBody?.(agentsViewActive ? 'workspaces' : 'agents')}
                       >
                         <Bell className="size-3.5" />

@@ -35,6 +35,39 @@
 @custom-variant can-hover (@media (hover: hover));
 /* Set by use-reduce-visual-effects for the setting or OS reduced transparency. */
 @custom-variant reduce-effects (&:where(:root[data-reduce-effects] *));
+/* Gent: focus rings only when keyboard navigation moved focus. Elements focused by a click or by
+   Orca itself carry data-quiet-focus (lib/overlay-interaction/keyboard-focus-rings.ts). Redefining
+   the built-in variant keeps its place in Tailwind's variant order. */
+@custom-variant focus-visible (&:focus-visible:not([data-quiet-focus]));
+
+@layer base {
+  /* Chromium's own focus outline, on elements that set none of their own. */
+  [data-quiet-focus]:focus-visible {
+    outline-style: none;
+  }
+}
+
+/* Gent: rings written with focus: or focus-within: instead of focus-visible:. Unlayered, so these
+   beat the ring utilities; the tinted border goes back to the field's own border colour. */
+[data-quiet-focus][class*='focus:ring']:focus,
+[class*='focus-within:ring']:has([data-quiet-focus]:focus) {
+  --tw-ring-shadow: 0 0 #0000;
+  --tw-ring-offset-shadow: 0 0 #0000;
+}
+
+:is(
+  [data-quiet-focus][class*='focus:border-ring']:focus,
+  [class*='focus-within:border-ring']:has([data-quiet-focus]:focus)
+)[class~='border-input'] {
+  border-color: var(--input);
+}
+
+:is(
+  [data-quiet-focus][class*='focus:border-ring']:focus,
+  [class*='focus-within:border-ring']:has([data-quiet-focus]:focus)
+)[class~='border-border'] {
+  border-color: var(--border);
+}
 
 .theme-transition-disabled *,
 .theme-transition-disabled *::before,
@@ -883,7 +916,9 @@ body[data-modal-overlay-open] [data-toasts-raised] [data-sonner-toaster] {
   background: color-mix(in oklab, var(--secondary) 80%, transparent);
 }
 
-[data-sonner-toaster] [data-sonner-toast][data-styled='true'] [data-button]:focus-visible {
+[data-sonner-toaster]
+  [data-sonner-toast][data-styled='true']
+  [data-button]:focus-visible:not([data-quiet-focus]) {
   box-shadow: 0 0 0 3px color-mix(in oklab, var(--ring) 50%, transparent);
 }
 
@@ -1108,7 +1143,7 @@ body[data-modal-overlay-open]
     }
   }
 
-  &:focus-visible {
+  &:focus-visible:not([data-quiet-focus]) {
     outline: 2px solid var(--ring);
     outline-offset: 2px;
     --tw-ring-shadow: 0 0 #0000;
@@ -2270,7 +2305,7 @@ html.native-shell .app-layout {
 .jump-palette-command [data-slot='command-item'][data-selected='true'],
 .jump-palette-command [role='option'][data-selected='true'],
 .ai-vault-session-row[data-selected='true'],
-.plugin-list-row:has([data-plugin-row-name]:focus-visible) {
+.plugin-list-row:has([data-plugin-row-name]:focus-visible:not([data-quiet-focus])) {
   /* Why: flat --accent (#f5f5f5) on the palette surface (#fff) is nearly invisible
      in light mode — the keyboard cursor has to read as a solid selected row.
      Mix foreground into background and draw an inset ring; expose the surface
@@ -2287,7 +2322,7 @@ html.native-shell .app-layout {
 .dark .jump-palette-command [data-slot='command-item'][data-selected='true'],
 .dark .jump-palette-command [role='option'][data-selected='true'],
 .dark .ai-vault-session-row[data-selected='true'],
-.dark .plugin-list-row:has([data-plugin-row-name]:focus-visible) {
+.dark .plugin-list-row:has([data-plugin-row-name]:focus-visible:not([data-quiet-focus])) {
   /* Why accent, not the light-mode mix: --accent (#404040) already reads clearly on
      dark surfaces; a low-%% foreground mix was a visible step down from the old row. */
   --jump-palette-selection-surface: var(--accent);
@@ -2768,7 +2803,7 @@ html.native-shell .app-layout {
   box-shadow: 0 0 0 1px color-mix(in srgb, var(--ai-action-accent) 34%, transparent);
 }
 
-.worktree-agent-send-target-button:focus-visible {
+.worktree-agent-send-target-button:focus-visible:not([data-quiet-focus]) {
   outline: none;
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--ring) 50%, transparent);
 }
@@ -4520,7 +4555,7 @@ body[data-tab-create-menu-open] [data-contextual-tour-overlay='workspace-agent-s
   box-shadow: 0 1px 4px color-mix(in srgb, var(--foreground) 16%, transparent);
 }
 
-.orca-diff-comment-add-btn:focus-visible {
+.orca-diff-comment-add-btn:focus-visible:not([data-quiet-focus]) {
   outline: 2px solid var(--primary);
   outline-offset: 1px;
 }

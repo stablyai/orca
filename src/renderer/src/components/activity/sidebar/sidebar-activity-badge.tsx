@@ -14,7 +14,7 @@ export function useSidebarActivitySummary(counts: SidebarActivityCounts): string
   return null
 }
 
-/** The bell's dot; the count lives in the tooltip and in this screen-reader text. */
+/** Gent: the bell stays plain, with no dot; the count lives in the tooltip and in this screen-reader text. */
 export function SidebarActivityBadge({
   summary
 }: {
@@ -23,14 +23,5 @@ export function SidebarActivityBadge({
   if (!summary) {
     return null
   }
-  return (
-    <>
-      <span className="sr-only">{summary}</span>
-      <span
-        aria-hidden
-        // Ringed in the header's color so it reads as cut out of the bell.
-        className="pointer-events-none absolute top-1 right-1 size-1.5 rounded-full bg-activity-bell-dot ring-2 ring-worktree-sidebar"
-      />
-    </>
-  )
+  return <span className="sr-only">{summary}</span>
 }

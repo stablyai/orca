@@ -28,6 +28,7 @@ import { folderWorkspaceKey } from '../../../../shared/workspace/identity/worksp
 import { botErrorMessage } from './bot-presentation'
 import { openBotSettings } from './bot-settings-open'
 import { useDeleteBot } from './use-delete-bot'
+import { GentChangeFaceMenuItem } from '../gent-bots/GentFacePickerMount'
 
 export function BotSidebarRowMenuContent({
   workspaceId,
@@ -81,6 +82,7 @@ export function BotRowMenuItems({
   }
   return (
     <>
+      <GentChangeFaceMenuItem bot={bot} />
       <ContextMenuItem onSelect={() => openBotSettings(bot.id)}>
         <Settings className="size-3.5" />
         {t('bots.row.settings', 'Bot settings…')}

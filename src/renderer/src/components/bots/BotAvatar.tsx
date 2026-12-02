@@ -2,6 +2,7 @@ import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { cn } from '@/lib/class-names'
 import type { Bot } from '../../../../shared/bot-types'
 import { useBotAvatarLook } from './bot-avatar-image'
+import { useGentBotLook } from '../gent-bots/gent-bot-faces'
 import type { BotOnHost } from '@/lib/bot-hosts'
 import { botFallback } from '../../../../shared/bots/bot-avatar-fallback'
 import { parseBotAvatar } from '../../../../shared/bot-avatar'
@@ -24,13 +25,13 @@ export function BotAvatar({
   className?: string
   style?: React.CSSProperties
 }): React.JSX.Element {
-  const look = useBotAvatarLook(bot, size)
+  const look = useGentBotLook(bot, useBotAvatarLook(bot, size))
   return (
     <BotAvatarTile
       src={look.src}
       outfit={look.outfit}
       fallback={botFallback(bot)}
-      className={className}
+      className={cn(className, look.gentShape && 'gent-face')}
       style={style}
       generating={useBotPictureGenerating(bot)}
     />

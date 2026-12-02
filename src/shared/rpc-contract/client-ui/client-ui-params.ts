@@ -110,7 +110,8 @@ export const TopLevelViewSchema = lazyZodSchema(() =>
       // Bot templates was a view before it became a dialog; an older peer can still send it.
       'botTemplates',
       'artifacts',
-      'mobile'
+      'mobile',
+      'bots'
     ])
     .transform((view) => (view === 'botTemplates' ? 'terminal' : view))
 )

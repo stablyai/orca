@@ -10,6 +10,7 @@ import '@/lib/agent-session/resume/sleeping-agent-pane-ownership'
 import { releaseRendererPtyVisibilityClaim } from '../pty-transport/delivery/pty-renderer-delivery-claims'
 import { isRemoteRuntimePtyId } from '../../../../../shared/remote-runtime/remote-runtime-pty-id'
 import type { ConnectPanePtySession } from './connect-pane-pty-session'
+import type { RemoteProgramRedrawOptions } from './geometry/remote-program-redraw'
 import { wakeHibernatedPaneIfArmed } from './lifecycle/hibernated-pane-wake'
 import { syncRemoteOutputCadence } from './output/remote-output-cadence'
 
@@ -34,6 +35,8 @@ export type PanePtyBinding = IDisposable & {
   reconcileIfSessionMissing: (hasPty: HasPty, livenessRequestedAt?: number) => void
   /** Fresh-spawned, never-typed PTYs qualify for newborn failure diagnostics; read at unmount so parked owners retain a value without holding the session. */
   isUntouchedFreshSpawnPty: (ptyId: string) => boolean
+  /** Gent: borrow one row (or column) from a remote PTY so its program gets SIGWINCH and redraws (no-op before connect). */
+  requestProgramRedraw: (reason: string, options?: RemoteProgramRedrawOptions) => void
 }
 
 const SHIFT_ENTER_RECONFIRM_IDLE_MS = 350
@@ -141,6 +144,9 @@ export function createPanePtyBinding(session: ConnectPanePtySession): PanePtyBin
     reconcileIfSessionMissing: session.reconcileIfSessionMissing,
     isUntouchedFreshSpawnPty: (ptyId) =>
       session.spawnedFreshPtyId === ptyId && !Number.isFinite(session.lastTerminalInputAt),
+    requestProgramRedraw(reason, options) {
+      session.requestRemoteProgramRedraw?.(reason, options)
+    },
     dispose() {
       session.disposed = true
       session.deps.releaseResumeInPlace?.()

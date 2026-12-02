@@ -19,6 +19,7 @@ import {
   type NativeChatSubagentView
 } from '../native-chat/subagents/native-chat-open-subagent'
 import { useBotAvatarLook } from './bot-avatar-image'
+import { useGentBotLook } from '../gent-bots/gent-bot-faces'
 import { botFallback } from '../../../../shared/bots/bot-avatar-fallback'
 import {
   type BotGroupTurn as Turn,
@@ -83,7 +84,7 @@ export const BotGroupTurn = memo(function BotGroupTurn({
     }),
     [hostId, turn.botId, turn.botName, turn.avatar, turn.avatarColor, turn.avatarOutfit]
   )
-  const { src, outfit } = useBotAvatarLook(bot)
+  const { src, outfit } = useGentBotLook(bot, useBotAvatarLook(bot))
   const submissions = session?.submissions ?? noItems
   const readTurn = session?.groupTurnItems
   const items = useMemo(

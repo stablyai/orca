@@ -1,5 +1,6 @@
 import { isRemoteRuntimePtyId } from '../../../../../../shared/remote-runtime/remote-runtime-pty-id'
 import {
+  TERMINAL_VIEWPORT_MIN_COLS,
   TERMINAL_VIEWPORT_MIN_ROWS,
   clampTerminalViewport
 } from '../../../../../../shared/terminal/viewport/terminal-viewport'
@@ -8,11 +9,23 @@ import { recordTerminalFreezeBreadcrumb } from '../../render-health/diagnostics/
 import { redactPtyIdForDiagnostics } from '../../../../../../shared/terminal/pty/diagnostics/pty-delivery-diagnostics'
 
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
+import { veilProgramRedraw, type ProgramRedrawVeil } from './program-redraw-veil'
 
 // Wait after host-confirmed short grid before restoring height so Node TUIs observe two distinct SIGWINCH sizes.
 export const REMOTE_PROGRAM_REDRAW_RESTORE_MS = 250
 // Why: hosts that predate desktop fit answers never confirm; put the row back anyway.
 export const REMOTE_PROGRAM_REDRAW_ACK_TIMEOUT_MS = 2_000
+
+/**
+ * Gent: which side of the grid to borrow. TUIs that pad their frame to the screen height (Pi) draw one
+ * line short during a rows nudge, so their input box jumps up a row until the restore; a cols nudge
+ * keeps it on the same rows at the cost of rewrapping scrollback, which is harmless right after a clear.
+ */
+export type RemoteProgramRedrawOptions = {
+  axis?: 'rows' | 'cols'
+  /** Gent: hide the pane's cells until the full-size redraw lands, so the borrowed-size frame never shows. */
+  veil?: boolean
+}
 
 /** When no host image exists, nudge idle differential TUIs to repaint instead of retaining a stale frame or the loss banner until manual resize (#26887). */
 export function bindRemoteProgramRedraw(session: ConnectPanePtySession): void {
@@ -20,7 +33,10 @@ export function bindRemoteProgramRedraw(session: ConnectPanePtySession): void {
 
   session.remoteProgramRedrawPtyId = null
 
-  session.requestRemoteProgramRedraw = function (reason: string): void {
+  session.requestRemoteProgramRedraw = function (
+    reason: string,
+    options?: RemoteProgramRedrawOptions
+  ): void {
     const ptyId = session.transport.getPtyId()
     if (session.remoteProgramRedrawRestore !== null && session.remoteProgramRedrawPtyId !== ptyId) {
       // Why: a nudge for a swapped-out PTY must not hold off the new one's redraw.
@@ -43,10 +59,22 @@ export function bindRemoteProgramRedraw(session: ConnectPanePtySession): void {
       return
     }
     // Nudge rows to avoid scrollback rewrap; use clamped host height so minimum-size panes request two distinct grids.
-    const hostRows = clampTerminalViewport(cols, rows).rows
-    const nudgeRows = hostRows > TERMINAL_VIEWPORT_MIN_ROWS ? hostRows - 1 : hostRows + 1
+    const host = clampTerminalViewport(cols, rows)
+    const nudgeCols = options?.axis === 'cols'
+    const nudge = nudgeCols
+      ? {
+          cols: host.cols > TERMINAL_VIEWPORT_MIN_COLS ? host.cols - 1 : host.cols + 1,
+          rows
+        }
+      : {
+          cols,
+          rows: host.rows > TERMINAL_VIEWPORT_MIN_ROWS ? host.rows - 1 : host.rows + 1
+        }
     let restoreTimer: ReturnType<typeof setTimeout> | null = null
+    let veil: ProgramRedrawVeil | null = null
     const finish = (): void => {
+      veil?.lift(false)
+      veil = null
       unsubscribe()
       clearTimeout(ackTimer)
       if (restoreTimer !== null) {
@@ -55,14 +83,20 @@ export function bindRemoteProgramRedraw(session: ConnectPanePtySession): void {
       session.remoteProgramRedrawRestore = null
     }
     const restore = (): void => {
+      const restoreVeil = veil
+      veil = null
       finish()
       // Restore the borrowed row even after hiding unless another viewer took ownership meanwhile.
       if (session.transport.getPtyId() !== ptyId || session.shouldSuppressDesktopPtyResize()) {
+        restoreVeil?.lift(false)
         return
       }
-      session.transport.resize(session.pane.terminal.cols, session.pane.terminal.rows, {
-        claim: true
-      })
+      const restored = session.transport.resize(
+        session.pane.terminal.cols,
+        session.pane.terminal.rows,
+        { claim: true }
+      )
+      restoreVeil?.lift(restored !== false)
     }
     const scheduleRestore = (): void => {
       if (restoreTimer === null) {
@@ -77,14 +111,17 @@ export function bindRemoteProgramRedraw(session: ConnectPanePtySession): void {
       if (event.mode !== 'desktop-fit') {
         // Another viewer took the size after this claim; its layout repaints the program.
         finish()
-      } else if (event.rows === nudgeRows) {
+      } else if (nudgeCols ? event.cols === nudge.cols : event.rows === nudge.rows) {
         scheduleRestore()
       }
     })
     const ackTimer = setTimeout(scheduleRestore, REMOTE_PROGRAM_REDRAW_ACK_TIMEOUT_MS)
     session.remoteProgramRedrawRestore = restore
     session.remoteProgramRedrawPtyId = ptyId
-    if (!session.transport.resize(cols, nudgeRows, { claim: true })) {
+    if (options?.veil) {
+      veil = veilProgramRedraw(session.pane.terminal)
+    }
+    if (!session.transport.resize(nudge.cols, nudge.rows, { claim: true })) {
       finish()
       return
     }
@@ -94,7 +131,8 @@ export function bindRemoteProgramRedraw(session: ConnectPanePtySession): void {
     }
     recordTerminalFreezeBreadcrumb('remote-program-redraw', {
       id: redactPtyIdForDiagnostics(ptyId),
-      reason
+      reason,
+      axis: nudgeCols ? 'cols' : 'rows'
     })
   }
 

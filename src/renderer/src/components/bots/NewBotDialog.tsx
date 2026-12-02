@@ -28,6 +28,7 @@ import { NewBotDialogFooter } from './NewBotDialogFooter'
 import { BotImportNudge } from './BotImportNudge'
 import { openCreatedBot } from './bot-create-open'
 import { NewBotPictureButton } from './NewBotPictureButton'
+import { applyGentNewBotFace } from '../gent-bots/gent-new-bot-face'
 import { useNewBotHostLooks, useNewBotPicture } from './use-new-bot-picture'
 import { followedByPicture, useNewBotDialogPicture } from './use-new-bot-generate-face'
 import { useNewBotAgentMenu } from './use-bot-agent-choices'
@@ -261,6 +262,7 @@ export function NewBotDialog({
     // Closes once the bot exists, as a new workspace's composer does; its page opens next and shows
     // its agent starting.
     createdBot.current = true
+    applyGentNewBotFace(bot)
     close(bot)
     void openCreatedBot(bot).then((opened) => {
       if (opened || takingOver) {

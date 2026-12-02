@@ -3,8 +3,17 @@ import { parseRemoteRuntimePtyId } from '../../../../../shared/remote-runtime/re
 import { isWebRuntimeSessionActive } from '../../web-session-tabs-sync/identity/web-runtime-session-environment'
 
 // Clear host buffer or snapshot replay undoes local terminal.clear().
-export function clearWebRuntimeTerminalBuffer(ptyId: string | null | undefined): boolean {
-  return callWebRuntimeTerminalAction(ptyId, 'terminal.clearBuffer', 'clear terminal buffer')
+// onSettled runs once the host answers (or fails), so follow-up work lands after the host's clear.
+export function clearWebRuntimeTerminalBuffer(
+  ptyId: string | null | undefined,
+  onSettled?: () => void
+): boolean {
+  return callWebRuntimeTerminalAction(
+    ptyId,
+    'terminal.clearBuffer',
+    'clear terminal buffer',
+    onSettled
+  )
 }
 
 // Reset host modes or its next snapshot rearms them.
@@ -19,7 +28,8 @@ export function resetWebRuntimeTerminalInputModes(ptyId: string | null | undefin
 function callWebRuntimeTerminalAction(
   ptyId: string | null | undefined,
   method: 'terminal.clearBuffer' | 'terminal.resetInputModes',
-  action: string
+  action: string,
+  onSettled?: () => void
 ): boolean {
   if (!ptyId) {
     return false
@@ -44,6 +54,9 @@ function callWebRuntimeTerminalAction(
         `[web-runtime-session] failed to ${action}:`,
         error instanceof Error ? error.message : String(error)
       )
+    })
+    .finally(() => {
+      onSettled?.()
     })
   return true
 }

@@ -143,6 +143,7 @@ export type UiViewHistory =
   | 'plugins'
   | 'artifacts'
   | 'mobile'
+  | 'bots'
 
 export type DiffNotesSendMenuOpenRequest = {
   worktreeId: string

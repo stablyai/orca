@@ -24,7 +24,11 @@ export type RailNavigationStore = {
   setState: (partial: Pick<AppState, 'worktreeNavHistoryIndex'>) => void
 }
 
-const CLOSE_PAGE: Record<Exclude<UISlice['activeView'], 'terminal'>, keyof PageCloseActions> = {
+// Gent's Bots screen has no store close action; the fallback below leaves it for the terminal.
+const CLOSE_PAGE: Record<
+  Exclude<UISlice['activeView'], 'terminal' | 'bots'>,
+  keyof PageCloseActions
+> = {
   tasks: 'closeTaskPage',
   automations: 'closeAutomationsPage',
   artifacts: 'closeArtifactsPage',
@@ -60,6 +64,9 @@ export function returnToTerminalView(store: RailNavigationStore): void {
   }
   while (view !== 'terminal' && !closed.has(view)) {
     closed.add(view)
+    if (view === 'bots') {
+      break
+    }
     getState()[CLOSE_PAGE[view]]()
     view = getState().activeView
   }

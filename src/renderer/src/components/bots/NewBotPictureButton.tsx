@@ -14,6 +14,7 @@ import { BOT_PICTURE_DROP_OUTLINE, BotPicturePicker } from './BotPicturePicker'
 import { useBotAvatarIntakeHost, type BotAvatarIntake } from './use-bot-avatar-intake'
 import type { NewBotPicture } from './use-new-bot-picture'
 import type { GenerateFace } from './AvatarGenerateFace'
+import { GentNewBotPictureChoice, GentNewBotTile } from '../gent-bots/GentPictureChoice'
 
 /** The unified form dialog's padding (`p-5`). */
 const DIALOG_PADDING_PX = 20
@@ -92,12 +93,14 @@ export function NewBotPictureButton({
               aria-describedby={showReading ? readingId : undefined}
               className="group/picture relative size-16 shrink-0 cursor-pointer rounded-[18px] outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:cursor-default"
             >
-              <BotAvatarTile
-                src={picture.src}
-                outfit={picture.outfitArt}
-                fallback=""
-                className="size-16 rounded-[inherit] shadow-[0_0_0_3px_var(--dialog-surface)] transition-[filter] group-hover/picture:brightness-95"
-              />
+              <GentNewBotTile className="size-16">
+                <BotAvatarTile
+                  src={picture.src}
+                  outfit={picture.outfitArt}
+                  fallback=""
+                  className="size-16 rounded-[inherit] shadow-[0_0_0_3px_var(--dialog-surface)] transition-[filter] group-hover/picture:brightness-95"
+                />
+              </GentNewBotTile>
               {line.kind === 'drop' ? (
                 <span className="absolute inset-0 overflow-hidden rounded-[inherit] [&>span]:rounded-[inherit] [&>span]:text-[10px]">
                   <BotPictureVeil />
@@ -135,20 +138,22 @@ export function NewBotPictureButton({
                 'scrollbar-sleek min-h-0 overflow-x-hidden overflow-y-auto overscroll-contain px-3 pt-2 pb-1.5'
               )}
             >
-              <BotPicturePicker
-                value={picture.value}
-                custom={picture.custom}
-                onChange={picture.onChange}
-                onUpload={picture.onUpload}
-                color={picture.color}
-                onColorChange={picture.onColorChange}
-                outfit={picture.outfit}
-                onOutfitChange={picture.onOutfitChange}
-                descriptionDraft={picture.descriptionDraft}
-                uploadLink
-                intake={intake}
-                generate={generate}
-              />
+              <GentNewBotPictureChoice>
+                <BotPicturePicker
+                  value={picture.value}
+                  custom={picture.custom}
+                  onChange={picture.onChange}
+                  onUpload={picture.onUpload}
+                  color={picture.color}
+                  onColorChange={picture.onColorChange}
+                  outfit={picture.outfit}
+                  onOutfitChange={picture.onOutfitChange}
+                  descriptionDraft={picture.descriptionDraft}
+                  uploadLink
+                  intake={intake}
+                  generate={generate}
+                />
+              </GentNewBotPictureChoice>
             </div>
           </PopoverContent>
         </Popover>

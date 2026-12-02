@@ -20,6 +20,7 @@ import { BOT_PICTURE_DROP_OUTLINE, BotPicturePicker, pictureTakesLook } from './
 import { useGenerateFace } from './AvatarGenerateFace'
 import { useBotPictureGenerating } from './avatar-generation-requests'
 import { failedForToast } from './avatar-generation-request-apply'
+import { GentBotPictureChoice } from '../gent-bots/GentPictureChoice'
 
 export function BotPictureButton({
   bot,
@@ -124,20 +125,22 @@ export function BotPictureButton({
             'scrollbar-sleek min-h-0 overflow-x-hidden overflow-y-auto overscroll-contain p-3'
           )}
         >
-          <BotPicturePicker
-            value={picture.value}
-            custom={picture.custom}
-            onChange={picture.pick}
-            onUpload={picture.upload}
-            onUndo={picture.undo}
-            color={picture.color}
-            onColorChange={colors ? picture.pickColor : undefined}
-            outfit={picture.outfit}
-            onOutfitChange={outfits ? picture.pickOutfit : undefined}
-            footer={slackNote}
-            generate={face}
-            onIntakeStart={picture.beginIntake}
-          />
+          <GentBotPictureChoice bot={bot}>
+            <BotPicturePicker
+              value={picture.value}
+              custom={picture.custom}
+              onChange={picture.pick}
+              onUpload={picture.upload}
+              onUndo={picture.undo}
+              color={picture.color}
+              onColorChange={colors ? picture.pickColor : undefined}
+              outfit={picture.outfit}
+              onOutfitChange={outfits ? picture.pickOutfit : undefined}
+              footer={slackNote}
+              generate={face}
+              onIntakeStart={picture.beginIntake}
+            />
+          </GentBotPictureChoice>
         </div>
       </PopoverContent>
     </Popover>
