@@ -16,6 +16,7 @@ import { readWorkerPresence } from '../../db/worker-presence/worker-presence-sto
 import { redactFailure } from './worker-turn-stop-wording'
 import { presenceReportId, type WorkerTurnStopReportDeps } from './worker-turn-stop-report'
 import { prepareChatWorkerUsageLimit } from './chat-worker-usage-limit-read'
+import { usageLimitNoteMailbox } from './chat-worker-usage-limit-note'
 import { parsePayload } from './chat-worker-usage-limit-stall-report'
 import { dispatchReportMailbox } from '../reports/dispatch-report-mailbox'
 import { BACKGROUND_WAKE_SENDER } from '../../../../../shared/orchestration/mailbox/background-wake-sender'
@@ -224,8 +225,8 @@ export async function escalateChatWorkerError(
       }
       const quiet =
         limit?.continues &&
-        limit.continuesAt === undefined &&
-        lastReportWasUsageLimit(db, current, from)
+        lastReportWasUsageLimit(db, current, from) &&
+        (limit.continuesAt === undefined || !usageLimitNoteMailbox(db, current))
       observeWorker(
         db,
         { kind: 'local', dispatch: current },

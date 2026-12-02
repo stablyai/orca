@@ -3,8 +3,23 @@ import { getRuntimeDesktopSurface } from '../../../construction/runtime-desktop-
 import { updateDispatchProgressNoteInTransaction } from '../../db/dispatch-context/dispatch-progress'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import type { DispatchContextRow } from '../../db/orchestration-records'
-import { dispatchReportMailbox } from '../reports/dispatch-report-mailbox'
+import { activeCreatorDispatch } from '../reports/dispatch-report-mailbox'
 import type { WorkerReportMail } from './worker-turn-stop-report'
+
+/** Only this host can wake the coordinator if its scheduled continue stalls. */
+export function usageLimitNoteMailbox(
+  db: OrchestrationDb,
+  dispatch: DispatchContextRow
+): string | undefined {
+  if (db.getPeerRun(dispatch.run_id) || db.getFederatedDispatch(dispatch.id)) {
+    return undefined
+  }
+  const creator = activeCreatorDispatch(db, dispatch)
+  if (creator) {
+    return db.getFederatedDispatch(creator.id) ? undefined : `dispatch:${creator.id}`
+  }
+  return `run:${dispatch.run_id}`
+}
 
 export function recordUsageLimitNote(
   db: OrchestrationDb,
@@ -13,6 +28,10 @@ export function recordUsageLimitNote(
   { id, subject, payload }: WorkerReportMail,
   continuesAt: number
 ): boolean {
+  const to = usageLimitNoteMailbox(db, dispatch)
+  if (!to) {
+    return false
+  }
   if (db.getMessageById(id)) {
     return true
   }
@@ -31,7 +50,7 @@ export function recordUsageLimitNote(
   db.insertMessage({
     id,
     from,
-    to: dispatchReportMailbox(db, dispatch),
+    to,
     subject,
     body: note,
     type: 'status',

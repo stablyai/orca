@@ -3,6 +3,7 @@ import { activeProviderContext } from '../../../../../shared/agent-session/conve
 import { agentSessionFailureFact } from '../../../../../shared/agent-session/failures/agent-session-failure'
 import { agentSessionFailureWords } from '../../../../../shared/agent-session/failures/agent-session-failure-words'
 import { testOrcaSessionId } from '../../../../../shared/agent-session/identity/orca-session-address-test-fixture'
+import type { RemoteOwnedPeerRun } from '../../../../../shared/orchestration/remote-owned-wire'
 import { OPENCODE_ACP_DIALECT } from '../../../../acp/acp-dialects/opencode-dialect'
 import { AcpStructuredLane } from '../../../../acp/journal/acp-structured-lane'
 import { deferred } from '../../../../acp/process/testing/acp-scripted-agent.test-support'
@@ -21,6 +22,9 @@ import {
 } from '../../../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
 import { projectWorkerFleet } from '../../../rpc/methods/orchestration/worker/fleet/worker-list-projection'
 import { OrchestrationDb } from '../../db/orchestration-db'
+import { importRemoteOwnedItem } from '../../db/remote-owned/remote-owned-import'
+import { recordRemoteStart, reserveRemotePlacement } from '../../db/remote-owned/remote-placements'
+import { openRemoteRunLink, remoteServerPin } from '../../db/remote-owned/remote-run-links'
 import {
   mintStructuredWorkerHandle,
   mintStructuredWorkerPaneKey,
@@ -63,16 +67,24 @@ afterEach(async () => {
 async function startWorker({
   unavailableErrorRead = false,
   autoContinue = { enabled: false },
-  pending = false
+  pending = false,
+  peerRun
+}: {
+  unavailableErrorRead?: boolean
+  autoContinue?: { enabled: boolean }
+  pending?: boolean
+  peerRun?: RemoteOwnedPeerRun
 } = {}) {
   const database = new OrchestrationDb(':memory:')
   db = database
-  const run = database.createRun({
-    objective: 'collect a report',
-    coordinatorHandle: 'term_coordinator',
-    coordinatorPaneKey: 'tab_coordinator:11111111-1111-4111-8111-111111111111'
-  })
-  const task = database.createTask({ spec: 'inspect a file', runId: run.id })
+  const runId = peerRun
+    ? database.admitPeerRun({ peerFingerprint: 'fp_home', peerRun }).run_id
+    : database.createRun({
+        objective: 'collect a report',
+        coordinatorHandle: 'term_coordinator',
+        coordinatorPaneKey: 'tab_coordinator:11111111-1111-4111-8111-111111111111'
+      }).id
+  const task = database.createTask({ spec: 'inspect a file', runId })
   const { dispatch } = database.createStartingWorkerDispatch({
     creator: { kind: 'system' },
     maxDepth: 10,
@@ -268,7 +280,7 @@ async function startWorker({
     await new Promise<void>((resolve) => setImmediate(resolve))
     await Promise.all(reports)
     return database
-      .getRunMailboxHistory(run.id, 20, ['escalation', 'status'])
+      .getRunMailboxHistory(runId, 20, ['escalation', 'status'])
       .toReversed()
       .map(({ payload }) => JSON.parse(payload ?? 'null'))
   }
@@ -327,7 +339,7 @@ async function startWorker({
     armedStalls,
     pendingTimers,
     wakes,
-    unread: () => database.getUnreadRunMailbox(run.id),
+    unread: () => database.getUnreadRunMailbox(runId),
     setAutoContinue,
     prepareCancelContinue,
     tickAt
@@ -454,6 +466,71 @@ it('leaves a task note without a wake while Orca can continue, and wakes for a l
   expect(reports[2]).toMatchObject({ failureKind: 'usageLimitReached', resetsAt })
   expect(reports[2]).not.toHaveProperty('orcaContinues')
   expect(worker.wakes).toEqual(['escalation'])
+})
+
+it('wakes a paired worker’s home coordinator once for a scheduled usage limit', async () => {
+  const home = new OrchestrationDb(':memory:')
+  try {
+    const { id: homeRunId } = home.createRun({
+      objective: 'collect a report',
+      coordinatorHandle: 'term_coordinator',
+      coordinatorPaneKey: null
+    })
+    const server = {
+      environmentId: 'env_worker',
+      name: 'Worker host',
+      peerFingerprint: 'fp_worker',
+      homePeerFingerprint: 'fp_home',
+      pairingRevision: 1
+    }
+    const link = openRemoteRunLink(home, homeRunId, server)
+    const conversationId = link.conversation_id
+    const worker = await startWorker({
+      autoContinue: { enabled: true },
+      peerRun: { runId: homeRunId, conversationId, label: 'Home' }
+    })
+    reserveRemotePlacement(home, {
+      link,
+      taskId: worker.task.id,
+      requestKey: 'start',
+      create: { spec: worker.task.spec },
+      creator: { kind: 'system' }
+    })
+    recordRemoteStart(home, {
+      conversationId,
+      taskId: worker.task.id,
+      dispatchId: worker.dispatch.id,
+      peerRunId: worker.dispatch.run_id,
+      requestKey: 'start'
+    })
+
+    await worker.finishAtUsageLimit()
+    expect(await worker.readReports()).toMatchObject([
+      { failureKind: 'usageLimitReached', continuesAt: new Date(NOW + 60_000).toISOString() }
+    ])
+    observeChatWorkerWorking(SESSION, worker.deps)
+    await worker.finishAtUsageLimit('continued')
+    expect(await worker.readReports()).toHaveLength(1)
+    expect(worker.database.getDispatchContextById(worker.dispatch.id)?.progress_note).toBeNull()
+
+    const pending = worker.database.listPendingFederationRelay(conversationId, 'to_home')
+    const importMail = () =>
+      pending
+        .map((item) =>
+          importRemoteOwnedItem(home, remoteServerPin(server), {
+            conversationId,
+            sequence: item.sequence,
+            messageId: item.message_id,
+            kind: item.kind,
+            payload: item.payload
+          })
+        )
+        .filter(Boolean)
+    expect(importMail()).toEqual([{ to: `run:${homeRunId}`, type: 'escalation' }])
+    expect(importMail()).toEqual([])
+  } finally {
+    home.close()
+  }
 })
 
 it('records a passive note when the first turn hits its limit before the Dispatch is ready', async () => {
