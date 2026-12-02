@@ -34,12 +34,18 @@ import type { OrchestrationDb } from '../../orchestration/db/orchestration-db'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { hostAntigravityChatCanSwitchAccount } from '../../../antigravity/antigravity-chat-can-switch-account'
+import type { Bot } from '../../../../shared/bot-types'
 import {
   createBotProviderSessionResolver,
-  createOrchestrationWorkerLineageLookup
+  createOrchestrationWorkerLineageLookup,
+  type BotProviderSessionResolver
 } from '../../../bots/bot-provider-session-binding'
 import { structuredWorkerIdentities } from '../../orchestration/terminal-authority/structured-sessions/structured-worker-identity'
-import { createHostBotProviderServices } from '../../../bots/bot-provider-store'
+import {
+  createHostBotProviderServices,
+  type BotProviderStore
+} from '../../../bots/bot-provider-store'
+import type { BotProviderCredentialStore } from '../../../bots/bot-provider-credentials'
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { StructuredAgentSessionStatusSink } from '../../../native-chat/agent-session-wire/observations/structured-agent-session-status-ownership'
 
@@ -127,6 +133,36 @@ export type RuntimeStructuredAgentSessionHostBootstrapContext = {
   redriveRestoredStructuredMail: () => void
 }
 
+export function createRuntimeBotProviderSessionResolver(deps: {
+  getBots: () => readonly Bot[]
+  getExistingOrchestrationDb: () => OrchestrationDb | null
+  getSessionWorkspaceId?: (sessionId: string) => string | null
+  providerStore?: BotProviderStore
+  credentialStore?: BotProviderCredentialStore
+  isolatedConfigRoot?: string
+}): BotProviderSessionResolver {
+  const services =
+    deps.providerStore && deps.credentialStore
+      ? { providers: deps.providerStore, credentials: deps.credentialStore }
+      : createHostBotProviderServices()
+  return createBotProviderSessionResolver({
+    getBots: deps.getBots,
+    providerStore: services.providers,
+    credentialStore: services.credentials,
+    ...(deps.isolatedConfigRoot ? { isolatedConfigRoot: deps.isolatedConfigRoot } : {}),
+    workerLineage: createOrchestrationWorkerLineageLookup({
+      getOrchestrationDb: () => deps.getExistingOrchestrationDb(),
+      getSessionWorkspaceId:
+        deps.getSessionWorkspaceId ??
+        ((sessionId) =>
+          getStructuredAgentSessionHost()?.deps.store.getConversation(sessionId)?.location
+            .workspaceId ?? null),
+      isKnownWorkerSession: (sessionId) =>
+        structuredWorkerIdentities.getBySessionId(sessionId) !== null
+    })
+  })
+}
+
 export async function ensureRuntimeStructuredAgentSessionHost(
   context: RuntimeStructuredAgentSessionHostBootstrapContext,
   request?: StructuredAgentSessionHostRequest
@@ -165,22 +201,10 @@ export async function ensureRuntimeStructuredAgentSessionHost(
       logger,
       ...context.structuredAgentCatalogDependencies(),
       ...context.botStructuredSessionHostDeps(() => context.requireStore()),
-      resolveBotProviderLaunch: (() => {
-        const services = createHostBotProviderServices()
-        return createBotProviderSessionResolver({
-          getBots: () => context.requireStore().getBots?.() ?? [],
-          providerStore: services.providers,
-          credentialStore: services.credentials,
-          workerLineage: createOrchestrationWorkerLineageLookup({
-            getOrchestrationDb: () => context.getExistingOrchestrationDb(),
-            getSessionWorkspaceId: (sessionId) =>
-              getStructuredAgentSessionHost()?.deps.store.getConversation(sessionId)?.location
-                .workspaceId ?? null,
-            isKnownWorkerSession: (sessionId) =>
-              structuredWorkerIdentities.getBySessionId(sessionId) !== undefined
-          })
-        })
-      })(),
+      resolveBotProviderLaunch: createRuntimeBotProviderSessionResolver({
+        getBots: () => context.requireStore().getBots?.() ?? [],
+        getExistingOrchestrationDb: () => context.getExistingOrchestrationDb()
+      }),
       claudeCliFlags: claudeCliFlagSupport,
       usageLimitAutoContinue: context.usageLimitAutoContinueHostDeps(),
       idleSweep: { idleMs: () => nativeChatIdleStopMs(context.requireStore().getSettings()) },

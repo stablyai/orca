@@ -69,6 +69,12 @@ This change introduces per-Bot independent Provider binding (`execution.authMode
 - `src/main/bots/bot-start-options.ts`: Applies provider model precedence for Bot sessions and refuses starting unbound shared/imported provider bots (`provider_binding_required`).
 - `src/shared/bots/bot-package.ts`, `src/main/bots/sharing/bot-package-export.ts`, `src/main/bots/sharing/bot-share-create.ts`, `src/main/bots/bot-package-apply.ts`, `src/main/runtime/rpc/methods/bots-create.ts`: Excludes all secrets/provider refs from exports, propagates `providerBindingRequired` through `planBotFromPackage` → `sharedSetup` → `createBotFromShare`, initializes imported provider bots in `execution: { authMode: 'provider_binding_required' }`, skips automatic kickoff, and blocks execution with UI banners until credentials are bound on the execution device.
 - `src/shared/rpc-contract/bot-provider-params.ts`, `bots-lifecycle-params.ts`, `bots-params.ts`, `rpc-params-catalog.generated.ts`, `src/main/runtime/rpc/methods/bots-providers.ts`, `bot-rpc-methods.ts`, `bots.ts`: Owner-only RPC CRUD, credential rotation/deletion (bumping `configVersion`, never echoing plaintext), connection test, `ownerOnly`-protected `agent`/`execution` updates, and preserving `execution` on agent changes instead of silently reverting to `host_default`.
+- `src/main/runtime/rpc/methods/orchestration/worker/start/placement/explicit-worker-terminal-validation.ts`: Enforces identical Bot provider isolation checks on both chat and non-chat PTY `--terminal` worker dispatch paths (blocking provider Bots from dispatching to pre-existing host-authenticated PTYs or chats) and fails closed whenever coordinator Bot lineage or workspace cannot be resolved while provider Bots exist (N1).
+- `src/main/claude/structured/launch/claude-structured-launch-home.ts`, `claude-structured-launch-resolution.ts`: Checks whether the target provider-isolated `CLAUDE_CONFIG_DIR` actually contains the transcript before passing `--resume`; starts fresh with `--session-id` when binding or switching to a provider whose isolated directory has no transcript, without ever copying host transcripts (N2).
+- `src/main/runtime/agent-session/installation/runtime-structured-agent-session-bootstrap.ts`: Fixed `isKnownWorkerSession` predicate (`structuredWorkerIdentities.getBySessionId(sessionId) !== null`) so unrelated ordinary sessions still launch normally when `OrchestrationDb` is unavailable while known structured workers fail closed (N3, M8).
+- `src/shared/bots/bot-provider-errors.ts`, `src/main/claude/structured/journal/claude-message-journaling.ts`, `claude-structured-journal-translation.ts`, `src/main/claude/relay/claude-kept-agent-connection.ts`: Redacts assistant error frames even when no HTTP status can be inferred (N4a), passes active provider secrets to `claudeStreamJsonExitError` on kept relay connections (N4b), fails closed with `[REDACTED:max-depth]` at depth 16 in `redactProviderSecretsDeep` (N4c), skips rewriting entirely when `secrets` is empty for ordinary sessions, and adds word boundaries to key regexes so hyphenated words like `task-runner-configuration` are never altered (N5).
+- `src/main/claude/conversation-naming/claude-naming-invocation.ts`: Passes `--strict-mcp-config` in both `claudeNamingInvocation` and `claudeNamingLaunchInputs` in provider mode while keeping `host_default` unchanged (N6).
+- `src/shared/bots/bot-provider-types.ts`: Preserves sanitized `rawExecution` (retaining `providerId` / `modelOverride` / non-secret fields while stripping secret-like keys and key patterns) on `provider_invalid` records so users can inspect and repair broken configs across save/reload round-trips (N7).
 - `src/renderer/src/lib/bot-providers.ts`, `src/renderer/src/components/settings/bots/BotProviderSettingsSection.tsx`, `BotProviderAuthModeGroup.tsx`, `BotProviderBindingBanner.tsx`, `BotProviderCreateForm.tsx`, `BotProviderSelectedDetails.tsx`, `BotGeneralSettings.tsx`, `BotSettingsRoot.tsx`, `src/renderer/src/i18n/locales/en.json`: Bot Settings UI for switching between Host Default and Independent Provider, displaying accurate protection badges (never showing `Stored securely` when `credentialProtection === 'none'`), prompting credential binding for imported provider bots, managing providers & credentials (password input, zero plaintext echo), testing connections, and viewing categorized errors.
 
 ---
@@ -86,25 +92,30 @@ This change introduces per-Bot independent Provider binding (`execution.authMode
 
 ### Automated Checks Executed
 
-1. **Dedicated Unit & Integration Suites (8 files, 27/27 tests passed)**:
+1. **Dedicated Unit & Integration Suites (13 files, 68/68 tests passed)**:
    ```bash
-   npx --yes pnpm@12.18.0 test \
+   pnpm exec vitest run --config config/vitest.config.ts \
      src/shared/bots/bot-provider-types.test.ts \
      src/shared/bots/bot-provider-errors.test.ts \
      src/main/bots/bot-provider-credentials.test.ts \
      src/main/bots/bot-provider-resolver.test.ts \
      src/main/bots/bot-provider-connection-test.test.ts \
      src/main/bots/bot-provider-launch-integration.test.ts \
+     src/main/bots/bot-provider-session-binding.test.ts \
      src/main/claude/structured/launch/claude-structured-launch-bot-provider.test.ts \
+     src/main/claude/structured/launch/claude-structured-launch-bot-provider-resume-naming.test.ts \
+     src/main/claude/structured/journal/claude-bot-provider-runtime-errors.test.ts \
+     src/main/claude/relay/claude-relay-bot-provider.test.ts \
      src/main/runtime/rpc/methods/bots-providers.test.ts \
+     src/renderer/src/lib/bot-providers.test.ts \
      --maxWorkers=2
    ```
-   - Result: `Test Files 8 passed (8)`, `Tests 27 passed (27)` (zero real paid API calls; uses local mock HTTP servers, mock `SecretStore`, real `@anthropic-ai/claude-agent-sdk` + `openClaudeStreamJsonConnection` child-env `CLAUDE_CODE_ENTRYPOINT` assertions, and `buildClaudeChildProcessEnv` / `claudeNamingLaunchInputs` regression coverage).
+   - Result: `Test Files 13 passed (13)`, `Tests 68 passed (68)` (zero real paid API calls; uses local mock HTTP servers, mock `SecretStore`, real `OrchestrationDb` SQLite lineage, real `structuredWorkerIdentities` registry, real filesystem transcript probes, real `@anthropic-ai/claude-agent-sdk` + `openClaudeStreamJsonConnection` / `openKeptClaudeAgentConnection` assertions, and `buildClaudeChildProcessEnv` / `claudeNamingInvocation` / `claudeNamingLaunchInputs` regression coverage).
 2. **Full Repository Gate (`pnpm check:changed`)**:
    ```bash
-   npx --yes pnpm@12.18.0 check:changed
+   pnpm check:changed
    ```
-   - Result: **`✓ 42 check(s) passed in 68.1s`** across all 40 changed files — including `changed-code quality` (0 findings), `format`, `oxlint`, `typecheck` (`tsconfig.node`, `tsconfig.tc.web`, `tsconfig.cli`, `tsconfig.tc.bot-evals`), `unit tests` (affected transitive suites), `rpc params catalog`, `localization coverage`, `localization catalogs`, `localization extraction`, `react-compiler-compat-ratchet`, `dead design-system classes`, `import boundaries`, and all main/renderer ratchets.
+   - Result: **`✓ 42 check(s) passed`** across all changed files — including `changed-code quality` (0 findings), `format`, `oxlint`, `typecheck` (`tsconfig.node`, `tsconfig.tc.web`, `tsconfig.cli`, `tsconfig.tc.bot-evals`), `unit tests` (affected transitive suites), `rpc params catalog`, `localization coverage`, `localization catalogs`, `localization extraction`, `react-compiler-compat-ratchet`, `dead design-system classes`, `import boundaries`, and all main/renderer ratchets.
 
 ### Acceptance Matrix Coverage (Section 11)
 
@@ -138,6 +149,10 @@ This change introduces per-Bot independent Provider binding (`execution.authMode
 9. **Remote Execution (`hostId`)**: Paired servers receive provider RPCs via `callBotRpc` normalized to the target server's canonical `'local'` execution host ID so saved credentials match launch lookups. Current Orca `BotSchema` restricts v1 bots to `hostId: 'local'`; schema, credential sealing, and resolver enforce per-host credential isolation (`remote_credential_missing` / `host_offline`) without cross-device secret transport for future SSH/WSL bot hosting.
 10. **Additional Engines**: First phase targets `adapter: 'claude'` (`protocol: 'anthropic-messages'`). Non-Claude adapters (Codex, ACP, Pi) pass through the unified `composeStructuredLaunch` provider gate and fail closed with `incompatible_provider_adapter` when bound to an incompatible provider. Extending to Codex / OpenAI-compatible gateways remains follow-up work.
 11. **UI Screenshots**: Electron CDP rendered UI screenshots were not captured in this headless implementation pass; visual polish and interactive verification in desktop light/dark mode should be run before upstream PR submission.
+12. **Truncated or Masked Upstream Key Fragments**: `redactProviderSecrets` scrubs exact injected keys and full word-bounded secret patterns, but does not attempt to match arbitrary truncated or masked key substrings (for example `sk-ant-...ab12`) echoed back by an upstream server, to avoid corrupting unrelated user text.
+13. **Legacy `runtime:*` Credentials Require Re-Entry (R3)**: Any credentials stored under legacy `runtime:*` sealing/ref layouts prior to binding `(providerId, credentialRef, executionHostId)` to OS-keychain / host-key envelopes are not migrated silently and must be re-entered in Bot Settings.
+14. **Manual Model Switching in Provider Mode (Intentional Trade-Off)**: When a Bot runs in `authMode: 'provider'`, `claudeStructuredSpawnOptions` enforces `bot.execution.modelOverride` → `provider.defaultModel` precedence over saved/manual chat model selections so provider-backed Bots cannot silently drift onto host-configured models.
+15. **Cold In-Memory Worker Identity Edge Case After Restart**: `structuredWorkerIdentities` is held in memory and rehydrated from `OrchestrationDb`. In the narrow edge case immediately after a process restart where `OrchestrationDb` is simultaneously unavailable and a worker session has never written an isolated `accountHome` yet, that cold worker cannot be distinguished from an unrelated ordinary session until `OrchestrationDb` recovers.
 
 ---
 

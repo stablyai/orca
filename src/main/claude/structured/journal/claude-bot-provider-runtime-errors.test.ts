@@ -192,4 +192,82 @@ describe('Claude Bot provider runtime error classification (M-A10)', () => {
     expect(serialized).not.toContain(anthropicKey)
     expect(serialized).toContain('[REDACTED]')
   })
+
+  it('redacts assistant error frames whose api_error or error tag yields no HTTP status in provider mode (N4a)', () => {
+    const { sink, appended } = createMemorySink()
+    const customInjectedKey = 'gw_live_n4a_secret_token_777888'
+    const anthropicKey = 'sk-ant-api03-N4ALEAKEDASSISTANT9999'
+    const translator = createClaudeJournalTranslator({
+      sink,
+      botProviderId: () => 'prov-n4a',
+      botProviderSecrets: () => [customInjectedKey]
+    })
+
+    translator.handle({
+      type: 'message',
+      sessionId: 'sess-n4a',
+      observedAt: 1000,
+      startsTurn: true,
+      message: {
+        type: 'assistant',
+        session_id: 'claude-n4a',
+        uuid: 'u-n4a-1',
+        api_error: 'gateway_unknown_error',
+        message: {
+          role: 'assistant',
+          content: [
+            {
+              type: 'text',
+              text: `Gateway rejected key ${customInjectedKey} and ${anthropicKey} for task-runner-configuration`
+            }
+          ]
+        }
+      }
+    })
+
+    translator.handle({
+      type: 'message',
+      sessionId: 'sess-n4a',
+      observedAt: 2000,
+      message: {
+        type: 'assistant',
+        session_id: 'claude-n4a',
+        uuid: 'u-n4a-2',
+        error: 'provider_unspecified_failure',
+        message: {
+          role: 'assistant',
+          content: [{ type: 'text', text: `Upstream echoed ${customInjectedKey}` }]
+        }
+      }
+    })
+
+    expect(appended.length).toBeGreaterThanOrEqual(2)
+    const serialized = JSON.stringify(appended)
+    expect(serialized).not.toContain(customInjectedKey)
+    expect(serialized).not.toContain(anthropicKey)
+    expect(serialized).toContain('[REDACTED]')
+    expect(serialized).toContain('task-runner-configuration')
+  })
+
+  it('keeps ordinary non-provider session journal text and fallback frames completely unchanged including sk- substrings (N5)', () => {
+    const { sink, appended } = createMemorySink()
+    const translator = createClaudeJournalTranslator({ sink })
+
+    const ordinarySample =
+      'Discussing task-runner-configuration and example key sk-ant-api03-ORDINARYDOC123456'
+    translator.handle({
+      type: 'provider-frame',
+      sessionId: 'sess-ordinary-n5',
+      kind: 'message:custom:ordinary_note',
+      payload: {
+        message: ordinarySample
+      }
+    })
+
+    expect(appended.length).toBeGreaterThan(0)
+    const serialized = JSON.stringify(appended)
+    expect(serialized).toContain('task-runner-configuration')
+    expect(serialized).toContain('sk-ant-api03-ORDINARYDOC123456')
+    expect(serialized).not.toContain('[REDACTED]')
+  })
 })

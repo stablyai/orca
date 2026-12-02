@@ -1,3 +1,11 @@
+import {
+  redactProviderSecrets,
+  redactProviderSecretsDeep,
+  type RedactProviderSecretsOptions
+} from './bot-provider-redaction'
+
+export { redactProviderSecrets, redactProviderSecretsDeep, type RedactProviderSecretsOptions }
+
 export const BOT_PROVIDER_ERROR_CODES = [
   'missing_provider_config',
   'incompatible_provider_adapter',
@@ -18,61 +26,6 @@ export const BOT_PROVIDER_ERROR_CODES = [
 ] as const
 
 export type BotProviderErrorCode = (typeof BOT_PROVIDER_ERROR_CODES)[number]
-
-const SECRET_PATTERNS: readonly RegExp[] = [
-  /sk-ant-[A-Za-z0-9_-]{8,}/g,
-  /sk-(?:proj-|live-|test-)?[A-Za-z0-9_-]{12,}/g,
-  /(x-api-key\s*[:=]\s*)([^\s"',;]+)/gi,
-  /(authorization\s*[:=]\s*bearer\s+)([^\s"',;]+)/gi,
-  /(bearer\s+)([A-Za-z0-9._-]{16,})/gi
-]
-
-export function redactProviderSecrets(text: string, secrets: readonly string[] = []): string {
-  let result = text
-  for (const secret of secrets) {
-    const trimmed = secret.trim()
-    if (trimmed.length > 0) {
-      result = result.split(trimmed).join('[REDACTED]')
-    }
-  }
-  for (const pattern of SECRET_PATTERNS) {
-    result = result.replace(pattern, (...args: unknown[]) => {
-      const full = typeof args[0] === 'string' ? args[0] : ''
-      const prefix = typeof args[1] === 'string' && args.length > 3 ? args[1] : ''
-      return prefix ? `${prefix}[REDACTED]` : full.length > 0 ? '[REDACTED]' : ''
-    })
-  }
-  return result
-}
-
-const MAX_REDACTION_DEPTH = 16
-
-/** Recursively redacts provider secrets and known API-key patterns from structured frame payloads. */
-export function redactProviderSecretsDeep<T>(value: T, secrets: readonly string[] = []): T {
-  const seen = new WeakSet<object>()
-  const visit = (node: unknown, depth: number): unknown => {
-    if (typeof node === 'string') {
-      return redactProviderSecrets(node, secrets)
-    }
-    if (typeof node !== 'object' || node === null || depth >= MAX_REDACTION_DEPTH) {
-      return node
-    }
-    if (seen.has(node)) {
-      return '[Circular]'
-    }
-    seen.add(node)
-    if (Array.isArray(node)) {
-      return node.map((item) => visit(item, depth + 1))
-    }
-    const out: Record<string, unknown> = {}
-    for (const [key, entry] of Object.entries(node)) {
-      out[key] = visit(entry, depth + 1)
-    }
-    return out
-  }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: structure-preserving recursive string redaction returns the same runtime shape as input T.
-  return visit(value, 0) as T
-}
 
 export type BotProviderErrorDetails = {
   statusCode?: number
@@ -95,7 +48,9 @@ export class BotProviderError extends Error {
   readonly referencedByBotIds?: readonly string[]
 
   constructor(code: BotProviderErrorCode, message: string, details: BotProviderErrorDetails = {}) {
-    super(redactProviderSecrets(message, details.secrets), { cause: details.cause })
+    super(redactProviderSecrets(message, details.secrets, { redactPatternsWithoutSecrets: true }), {
+      cause: details.cause
+    })
     this.name = 'BotProviderError'
     this.code = code
     this.statusCode = details.statusCode
@@ -214,7 +169,9 @@ export function classifyProviderHttpFailure(input: {
   ])
   const upstream = extractUpstreamError(input.body)
   const rawSummary = upstream.message ?? `HTTP ${input.status}`
-  const summary = redactProviderSecrets(rawSummary, input.secrets)
+  const summary = redactProviderSecrets(rawSummary, input.secrets, {
+    redactPatternsWithoutSecrets: true
+  })
   const type = upstream.type ?? ''
 
   if (input.status === 401 || input.status === 403 || AUTH_ERROR_PATTERN.test(type)) {

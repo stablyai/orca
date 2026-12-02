@@ -99,6 +99,67 @@ describe('bot-provider-types (A01, A06, A11)', () => {
     }
   })
 
+  it('preserves sanitized rawExecution (keeping providerId/modelOverride without secrets) on provider_invalid across round-trips (N7)', () => {
+    const baseBot = {
+      id: 'bot-n7-1',
+      name: 'Repairable Bot',
+      hostId: 'local' as const,
+      folder: 'repairable-bot',
+      folderWorkspaceId: 'fw-n7',
+      agent: 'claude' as const,
+      avatar: null,
+      paused: false,
+      notifications: { needsPermission: true, taskComplete: true, couldNotFinish: true },
+      members: [],
+      slack: null,
+      createdAt: 1700000000000,
+      updatedAt: 1700000000000
+    }
+
+    const withBadModel = normalizePersistedBots([
+      {
+        ...baseBot,
+        execution: {
+          authMode: 'provider',
+          providerId: 'prov-team-alpha',
+          modelOverride: 'claude-bad\nmodel'
+        }
+      }
+    ])[0]!
+    expect(withBadModel.execution?.authMode).toBe('provider_invalid')
+    if (withBadModel.execution?.authMode !== 'provider_invalid') {
+      throw new Error('Expected provider_invalid')
+    }
+    expect(withBadModel.execution.rawExecution).toEqual({
+      authMode: 'provider',
+      providerId: 'prov-team-alpha',
+      modelOverride: 'claude-bad\nmodel'
+    })
+    expect(normalizeBotExecutionConfig(withBadModel.execution)).toEqual(withBadModel.execution)
+    const reloaded = normalizePersistedBots(JSON.parse(JSON.stringify([withBadModel])))[0]!
+    expect(reloaded.execution).toEqual(withBadModel.execution)
+
+    // Accidental secret-like fields or embedded key patterns must never be retained in rawExecution
+    const withAccidentalSecret = normalizePersistedBots([
+      {
+        ...baseBot,
+        execution: {
+          authMode: 'provider',
+          providerId: 'prov-team-beta',
+          apiKey: 'sk-ant-api03-SHOULDNOTPERSIST1234',
+          secret: 'super-secret-value',
+          extraNote: 'uses sk-ant-api03-INLINEKEY99999999'
+        }
+      }
+    ])[0]!
+    expect(withAccidentalSecret.execution?.authMode).toBe('provider_invalid')
+    const serialized = JSON.stringify(withAccidentalSecret.execution)
+    expect(serialized).toContain('prov-team-beta')
+    expect(serialized).not.toContain('SHOULDNOTPERSIST')
+    expect(serialized).not.toContain('super-secret-value')
+    expect(serialized).not.toContain('INLINEKEY99999999')
+  })
+
   it('rejects raw apiKey fields on ProviderConfigSchema so secrets never live in config (A09)', () => {
     const result = ProviderConfigSchema.safeParse({
       id: 'prov-1',

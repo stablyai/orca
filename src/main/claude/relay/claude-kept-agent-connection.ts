@@ -17,6 +17,7 @@ import {
   createClaudeUserMessageQueue
 } from '../sdk-transport/claude-agent-sdk-user-message-queue'
 import { claudeStreamJsonExitError } from '../sdk-transport/claude-stream-json-exit-error'
+import { claudeLaunchProviderSecrets } from '../structured/launch/claude-bot-provider-launch'
 import { withLostProviderOutcome } from '../../provider-process/provider-process-exit-status'
 import { withObservedProviderExit } from '../../native-chat/agent-session-wire/startup/structured-agent-session-failure-text'
 import { createClaudeControlSurface } from '../sdk-transport/claude-agent-sdk-control-requests'
@@ -246,7 +247,12 @@ export async function openKeptClaudeAgentConnection(
     readingBarrier = null
     responder.dispose()
     terminalError = withLostProviderOutcome(
-      claudeStreamJsonExitError(managed.stderrTail(), managed.exitStatus),
+      claudeStreamJsonExitError(
+        managed.stderrTail(),
+        managed.exitStatus,
+        undefined,
+        claudeLaunchProviderSecrets(launch)
+      ),
       child
     )
     keptQuery.close()

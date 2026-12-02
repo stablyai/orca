@@ -1,5 +1,6 @@
 import * as z from 'zod'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
+import { redactProviderSecrets } from './bot-provider-errors'
 import type { BotAgent } from './bot-record-schemas'
 
 export const BOT_PROVIDER_ADAPTERS = ['claude'] as const
@@ -141,11 +142,59 @@ export const BotExecutionConfigSchema = lazyZodSchema(() =>
       .strict()
   ])
 )
+const SENSITIVE_EXECUTION_KEY_PATTERN = /api[-_]?key|secret|token|password|authorization/i
+const MAX_RAW_EXECUTION_DEPTH = 4
+const MAX_RAW_EXECUTION_STRING_LENGTH = 500
+
+function sanitizeRawExecution(input: unknown, depth = 0): unknown {
+  if (input === null || input === undefined) {
+    return input
+  }
+  if (typeof input === 'string') {
+    return redactProviderSecrets(input, [], { redactPatternsWithoutSecrets: true }).slice(
+      0,
+      MAX_RAW_EXECUTION_STRING_LENGTH
+    )
+  }
+  if (typeof input === 'number' || typeof input === 'boolean') {
+    return input
+  }
+  if (depth >= MAX_RAW_EXECUTION_DEPTH) {
+    return '[REDACTED:max-depth]'
+  }
+  if (Array.isArray(input)) {
+    return input.slice(0, 32).map((item) => sanitizeRawExecution(item, depth + 1))
+  }
+  if (typeof input === 'object') {
+    if (
+      depth === 0 &&
+      'authMode' in input &&
+      Object.getOwnPropertyDescriptor(input, 'authMode')?.value === 'provider_invalid' &&
+      'rawExecution' in input
+    ) {
+      return sanitizeRawExecution(
+        Object.getOwnPropertyDescriptor(input, 'rawExecution')?.value,
+        depth + 1
+      )
+    }
+    const out: Record<string, unknown> = {}
+    for (const [key, value] of Object.entries(input)) {
+      if (SENSITIVE_EXECUTION_KEY_PATTERN.test(key)) {
+        continue
+      }
+      out[key] = sanitizeRawExecution(value, depth + 1)
+    }
+    return out
+  }
+  return undefined
+}
+
 const BotExecutionInvalidSchema = lazyZodSchema(() =>
   z
     .object({
       authMode: z.literal('provider_invalid'),
-      reason: z.string().min(1).max(500).optional()
+      reason: z.string().min(1).max(500).optional(),
+      rawExecution: z.unknown().optional()
     })
     .strict()
 )
@@ -158,9 +207,11 @@ const PersistedBotExecutionUnionSchema = lazyZodSchema(() =>
 export const PersistedBotExecutionConfigSchema = lazyZodSchema(() =>
   PersistedBotExecutionUnionSchema.optional().catch((context) => {
     const firstIssue = context.issues[0]?.message ?? 'Malformed provider execution configuration'
+    const rawExecution = sanitizeRawExecution(context.input)
     return {
       authMode: 'provider_invalid' as const,
-      reason: firstIssue.slice(0, 500)
+      reason: firstIssue.slice(0, 500),
+      ...(rawExecution !== undefined ? { rawExecution } : {})
     }
   })
 )
@@ -201,7 +252,8 @@ export function normalizeBotExecutionConfig(
   if (execution.authMode === 'provider_invalid') {
     return {
       authMode: 'provider_invalid',
-      ...(execution.reason ? { reason: execution.reason } : {})
+      ...(execution.reason ? { reason: execution.reason } : {}),
+      ...(execution.rawExecution !== undefined ? { rawExecution: execution.rawExecution } : {})
     }
   }
   if (execution.authMode === 'provider') {

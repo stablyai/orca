@@ -14,12 +14,22 @@ import { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 import {
   mintStructuredWorkerHandle,
   mintStructuredWorkerPaneKey,
+  structuredWorkerIdentities,
   structuredWorkerProcessIncarnation
 } from '../runtime/orchestration/terminal-authority/structured-sessions/structured-worker-identity'
+import { createRuntimeBotProviderSessionResolver } from '../runtime/agent-session/installation/runtime-structured-agent-session-bootstrap'
+import { assertExplicitWorkerUsable } from '../runtime/rpc/methods/orchestration/worker/start/placement/explicit-worker-terminal-validation'
+import { setStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import type { StructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-host'
+import type { OrcaRuntimeService } from '../runtime/orca-runtime'
+import type { OrchestrationError } from '../runtime/orchestration/orchestration-error'
 import { createClaudeStructuredLaunchResolver } from '../runtime/agent-session/launch/structured-agent-launch-composition.test-support'
 import type { AgentSessionRecord } from '../../shared/agent-session/lifecycle/agent-session-record'
 import { agentSessionAccountHome } from '../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
-import { isOrcaSessionId } from '../../shared/agent-session/identity/orca-session-address'
+import {
+  formatOrcaSessionAddress,
+  isOrcaSessionId
+} from '../../shared/agent-session/identity/orca-session-address'
 import { CLAUDE_STRUCTURED_AGENT } from '../claude/structured/claude-structured-agent-definition'
 import { BotProviderCredentialStore } from './bot-provider-credentials'
 import { BotProviderStore } from './bot-provider-store'
@@ -600,5 +610,236 @@ describe('Bot provider worker lineage with real OrchestrationDb SQL (H1)', () =>
       location: { executionHostId: 'local', workspaceId: folderWorkspaceKey('fw-h1-prov') }
     })
     expect(directPlan?.envToInject.ANTHROPIC_API_KEY).toBe(fakeKey)
+  })
+
+  it('uses real structuredWorkerIdentities registry with !== null so unrelated ordinary sessions start when OrchestrationDb is unavailable (N3)', async () => {
+    const knownWorkerSessionId = '66666666-6666-4666-8666-666666666666'
+    const ordinarySessionId = '77777777-7777-4777-8777-777777777777'
+    const knownHandle = mintStructuredWorkerHandle()
+
+    structuredWorkerIdentities.clear()
+    try {
+      structuredWorkerIdentities.register({
+        handle: knownHandle,
+        sessionId: knownWorkerSessionId,
+        agent: 'claude',
+        paneKey: mintStructuredWorkerPaneKey(knownWorkerSessionId),
+        processIncarnation: structuredWorkerProcessIncarnation(knownWorkerSessionId),
+        worktreeId: 'repo::/tmp/n3-worker-wt',
+        hostScope: { kind: 'local', hostId: 'local' }
+      })
+
+      const runtimeResolver = createRuntimeBotProviderSessionResolver({
+        getBots: () => [providerBot],
+        getExistingOrchestrationDb: () => null,
+        getSessionWorkspaceId: () => null,
+        providerStore: providers,
+        credentialStore: credentials,
+        isolatedConfigRoot: join(tempRoot, 'profiles')
+      })
+
+      // Unrelated ordinary session is NOT in structuredWorkerIdentities -> getBySessionId returns null -> must start normally
+      expect(
+        await runtimeResolver({
+          sessionId: ordinarySessionId,
+          provider: 'claude',
+          location: { executionHostId: 'local', workspaceId: 'repo::/tmp/ordinary-n3' }
+        })
+      ).toBeNull()
+
+      // Registered structured worker IS in structuredWorkerIdentities -> must fail closed when DB is unavailable
+      await expect(
+        runtimeResolver({
+          sessionId: knownWorkerSessionId,
+          provider: 'claude',
+          location: { executionHostId: 'local', workspaceId: 'repo::/tmp/n3-worker-wt' }
+        })
+      ).rejects.toThrowError(BotProviderError)
+    } finally {
+      structuredWorkerIdentities.clear()
+    }
+  })
+
+  it('blocks provider Bot and unresolved-lineage coordinators from dispatching to pre-existing host-authenticated PTYs while preserving host_default and ordinary PTY dispatch (N1)', async () => {
+    const botHomeSessionId = '88888888-8888-4888-8888-888888888888'
+    const botWorkerSessionId = '99999999-9999-4999-8999-999999999999'
+    const unresolvedSessionId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
+    const hostBotSessionId = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'
+    const ordinarySessionId = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc'
+    if (
+      !isOrcaSessionId(botHomeSessionId) ||
+      !isOrcaSessionId(botWorkerSessionId) ||
+      !isOrcaSessionId(unresolvedSessionId) ||
+      !isOrcaSessionId(hostBotSessionId) ||
+      !isOrcaSessionId(ordinarySessionId)
+    ) {
+      throw new Error('Expected valid OrcaSessionIds')
+    }
+
+    const hostBot = makeBot({
+      id: 'bot-n1-host',
+      name: 'Host Default Bot',
+      folderWorkspaceId: 'fw-n1-host',
+      execution: { authMode: 'host_default' }
+    })
+
+    insertDispatchRow(db, {
+      id: 'disp-n1-bot-worker',
+      taskId: 'task-n1-bot-worker',
+      assigneeSessionId: botWorkerSessionId,
+      creatorSessionId: botHomeSessionId
+    })
+    insertDispatchRow(db, {
+      id: 'disp-n1-broken-lineage',
+      taskId: 'task-n1-broken-lineage',
+      assigneeSessionId: unresolvedSessionId,
+      creatorDispatchId: 'disp-missing-parent-n1'
+    })
+
+    const conversations = new Map<string, { location: { workspaceId: string } }>([
+      [botHomeSessionId, { location: { workspaceId: folderWorkspaceKey('fw-h1-prov') } }],
+      [botWorkerSessionId, { location: { workspaceId: 'repo::/tmp/n1-wt' } }],
+      [unresolvedSessionId, { location: { workspaceId: 'repo::/tmp/n1-wt' } }],
+      [hostBotSessionId, { location: { workspaceId: folderWorkspaceKey('fw-n1-host') } }],
+      [ordinarySessionId, { location: { workspaceId: 'repo::/tmp/n1-wt' } }]
+    ])
+
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal host store for conversation workspace lookup.
+    setStructuredAgentSessionHost({
+      deps: {
+        store: {
+          getConversation: (id: string) => conversations.get(id) ?? null
+        }
+      }
+    } as unknown as StructuredAgentSessionHost)
+
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal runtime surface exercised by assertExplicitWorkerUsable.
+    const runtime = {
+      bots: { list: () => [providerBot, hostBot] },
+      showTerminal: async (selector: string) => {
+        if (selector === 'term_host_pty') {
+          return { handle: 'term_host_pty', worktreeId: 'repo::/tmp/n1-wt' }
+        }
+        if (selector === 'term_ordinary_caller') {
+          return { handle: 'term_ordinary_caller', worktreeId: 'repo::/tmp/n1-wt' }
+        }
+        throw new Error(`Unexpected terminal selector: ${selector}`)
+      },
+      getTerminalPaneKey: (selector: string) => `pane:${selector}`,
+      isTerminalRunningAgent: async () => true
+    } as unknown as OrcaRuntimeService
+
+    const ptyTarget = {
+      address: 'term_host_pty',
+      terminalHandle: 'term_host_pty',
+      paneKey: 'pane:term_host_pty',
+      orcaSessionId: null
+    } as const
+
+    try {
+      // 1. Provider Bot home coordinator -> pre-existing host PTY must be rejected
+      await expect(
+        assertExplicitWorkerUsable({
+          runtime,
+          db,
+          terminal: ptyTarget,
+          from: formatOrcaSessionAddress(botHomeSessionId),
+          coordinator: {
+            address: formatOrcaSessionAddress(botHomeSessionId),
+            terminalHandle: null,
+            paneKey: null,
+            orcaSessionId: botHomeSessionId
+          },
+          resolvedWorktreeId: 'repo::/tmp/n1-wt'
+        })
+      ).rejects.toMatchObject({ code: 'agent_unconfigured' } satisfies Partial<OrchestrationError>)
+
+      // 2. Provider Bot spawned worker -> pre-existing host PTY must be rejected
+      await expect(
+        assertExplicitWorkerUsable({
+          runtime,
+          db,
+          terminal: ptyTarget,
+          from: formatOrcaSessionAddress(botWorkerSessionId),
+          coordinator: {
+            address: formatOrcaSessionAddress(botWorkerSessionId),
+            terminalHandle: null,
+            paneKey: null,
+            orcaSessionId: botWorkerSessionId
+          },
+          resolvedWorktreeId: 'repo::/tmp/n1-wt'
+        })
+      ).rejects.toMatchObject({ code: 'agent_unconfigured' } satisfies Partial<OrchestrationError>)
+
+      // 3. Coordinator with broken/unresolved worker lineage -> must fail closed (not fail-open)
+      await expect(
+        assertExplicitWorkerUsable({
+          runtime,
+          db,
+          terminal: ptyTarget,
+          from: formatOrcaSessionAddress(unresolvedSessionId),
+          coordinator: {
+            address: formatOrcaSessionAddress(unresolvedSessionId),
+            terminalHandle: null,
+            paneKey: null,
+            orcaSessionId: unresolvedSessionId
+          },
+          resolvedWorktreeId: 'repo::/tmp/n1-wt'
+        })
+      ).rejects.toMatchObject({ code: 'agent_unconfigured' } satisfies Partial<OrchestrationError>)
+
+      // 4. host_default Bot -> pre-existing PTY continues to work normally
+      await expect(
+        assertExplicitWorkerUsable({
+          runtime,
+          db,
+          terminal: ptyTarget,
+          from: formatOrcaSessionAddress(hostBotSessionId),
+          coordinator: {
+            address: formatOrcaSessionAddress(hostBotSessionId),
+            terminalHandle: null,
+            paneKey: null,
+            orcaSessionId: hostBotSessionId
+          },
+          resolvedWorktreeId: 'repo::/tmp/n1-wt'
+        })
+      ).resolves.toBeUndefined()
+
+      // 5. Ordinary non-bot structured chat -> pre-existing PTY continues to work normally
+      await expect(
+        assertExplicitWorkerUsable({
+          runtime,
+          db,
+          terminal: ptyTarget,
+          from: formatOrcaSessionAddress(ordinarySessionId),
+          coordinator: {
+            address: formatOrcaSessionAddress(ordinarySessionId),
+            terminalHandle: null,
+            paneKey: null,
+            orcaSessionId: ordinarySessionId
+          },
+          resolvedWorktreeId: 'repo::/tmp/n1-wt'
+        })
+      ).resolves.toBeUndefined()
+
+      // 6. Ordinary PTY coordinator -> pre-existing PTY continues to work normally
+      await expect(
+        assertExplicitWorkerUsable({
+          runtime,
+          db,
+          terminal: ptyTarget,
+          from: 'term_ordinary_caller',
+          coordinator: {
+            address: 'term_ordinary_caller',
+            terminalHandle: 'term_ordinary_caller',
+            paneKey: 'pane:term_ordinary_caller',
+            orcaSessionId: null
+          },
+          resolvedWorktreeId: 'repo::/tmp/n1-wt'
+        })
+      ).resolves.toBeUndefined()
+    } finally {
+      setStructuredAgentSessionHost(null)
+    }
   })
 })

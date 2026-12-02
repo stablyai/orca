@@ -47,13 +47,13 @@ import {
 import { noteClaudeMcpConfigRefused } from '../../../mcp-servers/mcp-agent-problems'
 import { resolveClaudeLaunchFlags } from './claude-structured-launch-flags'
 import { withNativeChatVisualsEnv } from '../../../native-chat/conversation-files/native-chat-visuals-delivery'
-import { claudeLaunchResumesTranscript } from './claude-structured-launch-home'
+import {
+  claudeLaunchResumesTranscript,
+  claudeRewindForkLaunchOptions
+} from './claude-structured-launch-home'
 import type { StructuredAgentLaunchPartResolver } from '../../../runtime/agent-session/launch/structured-agent-launch-composition'
 import { claudeSessionIdForOrcaSession } from '../lifecycle/claude-structured-session-id'
-import {
-  pendingAgentSessionRewindFork,
-  type AgentSessionRewindFork
-} from '../../../../shared/agent-session/lifecycle/rewind/agent-session-rewind'
+import { pendingAgentSessionRewindFork } from '../../../../shared/agent-session/lifecycle/rewind/agent-session-rewind'
 import type {
   ClaudeStructuredInvocation,
   ClaudeStructuredLaunch,
@@ -207,7 +207,8 @@ export function claudeStructuredLaunchPart(
         claudeConfigDir,
         recordHome: accountHome.path,
         cwd,
-        hasTranscript: deps.hasTranscript
+        hasTranscript: deps.hasTranscript,
+        ...(providerPlan ? { requireTranscriptInTargetHome: true } : {})
       }))
     // Fixed homes can be checked before the final account-routing recheck.
     const resumedWithoutRouter = router
@@ -245,17 +246,16 @@ export function claudeStructuredLaunchPart(
       preparedAccount
     const chromeArgs = await claudeInChromeDefaultArgs(launchEnv, [...prefixArgs, ...launchArgs])
     const resumesTranscript = resumedWithoutRouter ?? (await resumes(launchHome))
-    if (fork?.throughEntryId && !resumesTranscript) {
-      await claudeLaunchResumesTranscript({
-        router,
-        leafUuid: fork.throughEntryId,
-        providerSessionId: fork.sourceSessionId,
-        claudeConfigDir: launchHome,
-        recordHome: effectiveRecordHome,
-        cwd,
-        hasTranscript: deps.hasTranscript
-      })
-    }
+    const rewindForkOptions = await claudeRewindForkLaunchOptions({
+      fork,
+      resumesTranscript,
+      router,
+      claudeConfigDir: launchHome,
+      recordHome: effectiveRecordHome,
+      cwd,
+      hasTranscript: deps.hasTranscript,
+      ...(providerPlan ? { requireTranscriptInTargetHome: true } : {})
+    })
     const offered = refused.mcpConfig ? tools.beside(tools.hostNames).tools : tools
     const delivered = await deliverHostMcpServers(record.sessionId, 'Claude Code', offered, () =>
       claudeOwnServerNames(launchEnv.CLAUDE_CONFIG_DIR?.trim() || null, cwd)
@@ -285,7 +285,7 @@ export function claudeStructuredLaunchPart(
           },
           ...(resumesTranscript
             ? { resume: providerSessionId }
-            : { sessionId: providerSessionId, ...(fork ? claudeRewindForkOptions(fork) : {}) })
+            : { sessionId: providerSessionId, ...rewindForkOptions })
         },
         claudeConfigDir: launchHome,
         providerSessionId,
@@ -308,13 +308,4 @@ export function claudeStructuredLaunchPart(
       cliRuntimeCommand: command
     }
   }
-}
-
-/** Until Claude writes the rewind's session, each launch forks it from the kept conversation. */
-function claudeRewindForkOptions(
-  fork: AgentSessionRewindFork
-): Pick<ClaudeStructuredSdkOptions, 'resume' | 'resumeSessionAt' | 'forkSession'> {
-  return fork.throughEntryId
-    ? { resume: fork.sourceSessionId, resumeSessionAt: fork.throughEntryId, forkSession: true }
-    : {}
 }

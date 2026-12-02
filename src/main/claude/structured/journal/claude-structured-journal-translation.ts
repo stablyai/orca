@@ -143,7 +143,8 @@ export function createClaudeJournalTranslator(
       deps.botProviderSecrets
     ),
     usageLimits: new ClaudeUsageLimits(),
-    threadGoal: new ClaudeThreadGoal(() => deps.sink.journalSnapshot?.()?.threadGoal)
+    threadGoal: new ClaudeThreadGoal(() => deps.sink.journalSnapshot?.()?.threadGoal),
+    botProviderSecrets: deps.botProviderSecrets
   }
   const resultContext: ClaudeResultJournalContext = {
     ...messageContext,

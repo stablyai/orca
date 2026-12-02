@@ -87,6 +87,7 @@ export function claudeNamingInvocation(
           )
         )
         extraArgs['setting-sources'] = CLAUDE_PROVIDER_ISOLATED_SETTING_SOURCES.join(',')
+        extraArgs['strict-mcp-config'] = null
         return {
           command: resolved.command,
           cwd,
@@ -145,6 +146,7 @@ export function claudeNamingLaunchInputs(
     delete extraArgs.settings
     delete extraArgs['mcp-config']
     extraArgs['setting-sources'] = CLAUDE_PROVIDER_ISOLATED_SETTING_SOURCES.join(',')
+    extraArgs['strict-mcp-config'] = null
   }
   return {
     command: launch.pathToClaudeCodeExecutable,

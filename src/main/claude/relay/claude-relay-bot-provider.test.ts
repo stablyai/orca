@@ -1,3 +1,4 @@
+import { PassThrough } from 'node:stream'
 import { describe, expect, it, vi } from 'vitest'
 import type { RelayedProviderChild } from '../../provider-relay/relayed-provider-child'
 import {
@@ -89,5 +90,88 @@ describe('Claude relay keep note and reattach isolation for Bot providers (M3)',
     )
     expect(reattached).toBeNull()
     expect(closeWriter).toHaveBeenCalledTimes(1)
+  })
+
+  it('redacts provider API key from kept relay connection exit stderr via claudeStreamJsonExitError (N4b)', async () => {
+    const fakeKey = 'gw_live_kept_relay_secret_123456'
+    const anthropicKey = 'sk-ant-api03-KEPTEXITSECRET9999'
+    const keepV1 = claudeRelayKeepFor([], 'tools-n4b', {
+      authMode: 'provider',
+      providerId: 'prov-n4b',
+      configVersion: 1
+    })
+    const stdout = Object.assign(new PassThrough(), {
+      relayRecords: {
+        claim: vi.fn(),
+        taken: vi.fn()
+      }
+    })
+    const stdin = new PassThrough()
+    const exitListeners: (() => void)[] = []
+
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal kept child surface needed to drive onEnd exit handling.
+    const child = {
+      pid: 4242,
+      handedOff: false,
+      stdin,
+      stdout,
+      initializeLine: null,
+      kept: { drop: vi.fn() },
+      attachResult: { kept: [], launchNote: keepV1.note },
+      dropHeldOutput: vi.fn(),
+      releaseOutput: vi.fn()
+    } as unknown as RelayedProviderChild
+
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal managed handle exposing stderrTail and onExit.
+    const relayed = {
+      child,
+      managed: {
+        rootVerdict: 'live',
+        exitStatus: { code: 1, signal: null },
+        stderrTail: () =>
+          `API failed for task-runner-configuration with ${fakeKey} and ${anthropicKey}`,
+        onExit: (cb: () => void) => {
+          exitListeners.push(cb)
+        },
+        closeWriter: vi.fn(async () => ({ root: 'exited' as const, tree: 'exited' as const }))
+      },
+      reattached: true
+    } as unknown as RelayedProviderProcess
+
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal launch with provider binding and injected key.
+    const launch = {
+      pathToClaudeCodeExecutable: '/usr/local/bin/claude',
+      cwd: '/tmp/bot-n4b',
+      options: {},
+      env: { ANTHROPIC_API_KEY: fakeKey },
+      botProviderBinding: {
+        authMode: 'provider',
+        providerId: 'prov-n4b',
+        configVersion: 1
+      }
+    } as unknown as ClaudeStreamJsonLaunch
+
+    const connection = await openKeptClaudeAgentConnection(
+      'chat-n4b',
+      launch,
+      {},
+      undefined,
+      async () => relayed
+    )
+    expect(connection).not.toBeNull()
+
+    stdout.end()
+    for (const listener of exitListeners) {
+      listener()
+    }
+    const exitError = await connection!.exited
+    if (!exitError) {
+      throw new Error('Expected kept relay connection exit error')
+    }
+
+    expect(exitError.message).not.toContain(fakeKey)
+    expect(exitError.message).not.toContain(anthropicKey)
+    expect(exitError.message).toContain('[REDACTED]')
+    expect(exitError.message).toContain('task-runner-configuration')
   })
 })

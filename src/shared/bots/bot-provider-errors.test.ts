@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest'
 import {
   BotProviderError,
   classifyProviderHttpFailure,
-  redactProviderSecrets
+  redactProviderSecrets,
+  redactProviderSecretsDeep
 } from './bot-provider-errors'
 
 describe('bot-provider-errors (A09, A10)', () => {
@@ -100,5 +101,44 @@ describe('bot-provider-errors (A09, A10)', () => {
     })
     expect(err.message).not.toContain(fakeKey)
     expect(err.requestId).toBe('req_123')
+  })
+
+  it('fails closed with a redaction placeholder when redactProviderSecretsDeep reaches max depth (N4c)', () => {
+    const fakeKey = 'gw_live_deep_secret_value_999888777'
+    let deep: Record<string, unknown> = { secret: `hidden ${fakeKey}` }
+    for (let i = 0; i < 20; i += 1) {
+      deep = { level: deep }
+    }
+
+    const scrubbed = redactProviderSecretsDeep(deep, [fakeKey])
+    const serialized = JSON.stringify(scrubbed)
+    expect(serialized).not.toContain(fakeKey)
+    expect(serialized).toContain('[REDACTED:max-depth]')
+  })
+
+  it('leaves text and deep values untouched when secrets is empty and enforces word boundaries on secret patterns (N5)', () => {
+    const ordinaryText =
+      'Running task-runner-configuration with example sk-ant-api03-USERDOCEXAMPLE12345 and Bearer abcdef0123456789xyz'
+    expect(redactProviderSecrets(ordinaryText)).toBe(ordinaryText)
+    expect(redactProviderSecrets(ordinaryText, [])).toBe(ordinaryText)
+    expect(redactProviderSecrets(ordinaryText, ['   '])).toBe(ordinaryText)
+
+    let deepOrdinary: Record<string, unknown> = {
+      note: 'task-runner-configuration sk-ant-api03-USERDOCEXAMPLE12345'
+    }
+    for (let i = 0; i < 20; i += 1) {
+      deepOrdinary = { nested: deepOrdinary }
+    }
+    expect(redactProviderSecretsDeep(deepOrdinary, [])).toBe(deepOrdinary)
+
+    // Even in provider mode with active secrets, word boundaries must protect normal hyphenated words
+    const fakeKey = 'gw_provider_key_active_123456'
+    const mixedText = `task-runner-configuration flask-sqlalchemy-extension foo-sk-12345678901234 rejected ${fakeKey} and sk-live-secret123456789`
+    const scrubbed = redactProviderSecrets(mixedText, [fakeKey])
+    expect(scrubbed).toContain('task-runner-configuration')
+    expect(scrubbed).toContain('flask-sqlalchemy-extension')
+    expect(scrubbed).toContain('foo-sk-12345678901234')
+    expect(scrubbed).not.toContain(fakeKey)
+    expect(scrubbed).not.toContain('sk-live-secret123456789')
   })
 })
