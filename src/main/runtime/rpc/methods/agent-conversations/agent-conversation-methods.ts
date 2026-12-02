@@ -1,5 +1,6 @@
 import { defineMethod } from '../../core'
 import {
+  AgentContextParams,
   AgentListParams,
   AgentReadParams,
   AgentSendParams,
@@ -7,6 +8,7 @@ import {
   AgentWaitParams
 } from '../../../../../shared/rpc-contract/agent-conversation-params'
 import type {
+  AgentContextResult,
   AgentListResult,
   AgentReadResult,
   AgentSendResult,
@@ -19,13 +21,14 @@ import {
 } from '../../../agent-conversations/agent-conversation-list'
 import { resolveAgentConversation } from '../../../agent-conversations/agent-conversation-address'
 import { readAgentConversation } from '../../../agent-conversations/agent-conversation-read'
+import { readAgentConversationContext } from '../../../agent-conversations/agent-conversation-context'
 import { sendToAgentConversation } from '../../../agent-conversations/agent-conversation-send'
 import { waitForAgentSend } from '../../../agent-conversations/agent-conversation-wait'
 
 // Listing reads every workspace's open agents, so no workspace page may hide one.
 const AGENT_LIST_WORKTREE_LIMIT = 10_000
 
-/** `orca agent list/show/read/send/wait`: agents by their Orca session ID. Only `send` writes: one
+/** `orca agent list/show/read/context/send/wait`: agents by their Orca session ID. Only `send` writes: one
  *  message into a chat, kept under its request ID; the rest never send to, start or wake an agent. */
 export const AGENT_CONVERSATION_METHODS = [
   defineMethod({
@@ -57,6 +60,13 @@ export const AGENT_CONVERSATION_METHODS = [
     params: AgentReadParams,
     handler: async (params, ctx): Promise<AgentReadResult> =>
       readAgentConversation(ctx, await resolveAgentConversation(ctx.runtime, params.id), params)
+  }),
+  defineMethod({
+    name: 'agent.context',
+    permission: 'workspace',
+    params: AgentContextParams,
+    handler: async (params, ctx): Promise<AgentContextResult> =>
+      readAgentConversationContext(ctx, await resolveAgentConversation(ctx.runtime, params.id))
   }),
   defineMethod({
     name: 'agent.send',

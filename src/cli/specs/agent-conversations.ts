@@ -47,6 +47,23 @@ export const AGENT_CONVERSATION_COMMAND_SPECS: CommandSpec[] = [
     ]
   },
   {
+    path: ['agent', 'context'],
+    summary: "Show how full a chat's context window is, by its Orca session ID",
+    usage: 'orca agent context [<id>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'id'],
+    positionalArgs: ['id'],
+    notes: [
+      'Without <id>, reads the chat that runs the command, from ORCA_AGENT_SESSION_ID.',
+      "contextTokens is what the model read on the chat's newest measured request (input plus cache reads and writes), as its history recorded it; reading never starts or wakes the chat.",
+      "windowTokens and percentage are null when the chat does not know its window. source is `report` for the agent's own context answer, `estimate` for the newest reply's usage.",
+      'Only chats record context usage: a terminal agent is refused, and a chat with no reply since it started, compacted, cleared or switched models is refused with agent_no_context.'
+    ],
+    examples: [
+      'orca agent context --json',
+      'orca agent context orca_session_id:3540ecf3-47c3-4876-b825-81bf5d6b3595 --json'
+    ]
+  },
+  {
     path: ['agent', 'send'],
     summary: 'Send a message to a chat agent, by its Orca session ID',
     usage: 'orca agent send <id> <text> [--now] [--retry-request <id>] [--json]',
