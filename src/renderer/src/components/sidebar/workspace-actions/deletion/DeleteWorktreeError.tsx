@@ -47,6 +47,11 @@ function getForceDeleteSummary(
   }
 }
 
+function getConciseErrorLine(message: string): string {
+  const firstLine = message.split('\n')[0]?.trim() || message
+  return firstLine
+}
+
 export function DeleteWorktreeError({
   message,
   canForceDelete,
@@ -61,12 +66,14 @@ export function DeleteWorktreeError({
     ? (classifyWorktreeForceDeleteReason(message) ?? forceDeleteReason ?? null)
     : null
   const reasonSummary = getForceDeleteSummary(resolvedReason, t)
-  const showDetails = reasonSummary !== null && reasonSummary !== message
+  const summary = reasonSummary ?? getConciseErrorLine(message)
+  const showDetails =
+    canForceDelete || summary !== message || message.includes('\n') || message.length > 64
 
   return (
-    <div className="min-w-0 space-y-1.5">
-      <DialogError>
-        <span className="whitespace-pre-wrap break-words">{reasonSummary ?? message}</span>
+    <div className="min-w-0 space-y-1.5 pb-2">
+      <DialogError title={summary}>
+        <span className="block min-w-0 truncate">{summary}</span>
       </DialogError>
       {showDetails ? (
         <DialogDisclosure
@@ -74,7 +81,7 @@ export function DeleteWorktreeError({
           variant="code"
           status="muted"
         >
-          <p className="whitespace-pre-wrap break-all">{message}</p>
+          <p className="whitespace-pre-wrap break-words">{message}</p>
         </DialogDisclosure>
       ) : null}
     </div>

@@ -196,16 +196,16 @@ export function DeleteWorktreeLineageRow({
         aria-expanded={isExpanded}
         aria-controls={drawerId}
         onClick={onToggle}
-        className={cn(
-          'group flex h-9 w-full min-w-0 cursor-pointer items-center gap-2 text-left text-[13px] outline-none transition-colors hover:bg-muted/40 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
-          row.kept && 'opacity-55'
-        )}
+        className="group flex h-9 w-full min-w-0 cursor-pointer items-center gap-2 text-left text-[13px] outline-none transition-colors hover:bg-muted/40 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
       >
         <span aria-hidden="true" className="flex size-4 shrink-0 items-center justify-center">
           <Icon className="size-4 text-muted-foreground" />
         </span>
         <span
-          className="min-w-0 flex-1 truncate font-medium text-foreground"
+          className={cn(
+            'min-w-0 flex-1 truncate font-medium',
+            row.kept ? 'text-muted-foreground' : 'text-foreground'
+          )}
           title={row.worktree.displayName}
         >
           {row.worktree.displayName}

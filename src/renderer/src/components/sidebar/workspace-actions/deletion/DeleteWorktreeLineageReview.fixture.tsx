@@ -255,16 +255,21 @@ export const runningAgentFailure = lineageFixture({
   heightClassName: 'h-[480px]'
 })
 
-export const detachFailureLongMessage = lineageFixture({
-  deleteState: {
-    isDeleting: false,
-    error:
-      'Could not detach child workspace fix-terminal-scroll-sync before deleting feature-sidebar-nav: lineage metadata could not be saved because another window updated the workspace tree. Close other Orca windows or retry.',
-    canForceDelete: false,
-    forceDeleteReason: null
+export const detachFailureLongMessage = lineageFixture(
+  {
+    deleteState: {
+      isDeleting: false,
+      error:
+        "Couldn't keep fix-terminal-scroll-sync. Another window changed workspaces.\nLineage metadata could not be saved because the workspace tree changed while detaching child workspaces. Close other Orca windows or retry.",
+      canForceDelete: false,
+      forceDeleteReason: null
+    },
+    heightClassName: 'h-[500px]'
   },
-  heightClassName: 'h-[500px]'
-})
+  () => {
+    document.querySelector<HTMLButtonElement>('button[role="checkbox"]')?.click()
+  }
+)
 
 export const keepChildrenWithGrandchild = lineageFixture(
   {
