@@ -118,9 +118,15 @@ export function NativeChatModelCombobox({
           }
         }}
       >
-        <span className="min-w-0 flex-1 truncate py-0.5">
-          {label}
-          {detail ? <span className="ml-2 text-xs text-muted-foreground">{detail}</span> : null}
+        <span className="flex min-w-0 flex-1 items-baseline gap-2 py-0.5">
+          <span className="min-w-0 truncate">{label}</span>
+          {/* The provider never truncates, so long shared names stay told apart. */}
+          {detail ? (
+            <span className="max-w-[45%] shrink-0 truncate text-xs text-muted-foreground">
+              {' '}
+              {detail}
+            </span>
+          ) : null}
         </span>
         {/* Reserve the check slot so selecting a model cannot rewrap its label. */}
         <span className="ml-auto flex size-3.5 shrink-0 items-center justify-center">

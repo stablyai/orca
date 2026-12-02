@@ -6,8 +6,8 @@ import {
 } from './native-chat-model-search'
 
 const choices = [
-  { value: 'anthropic/claude-sonnet-5-5', label: 'Claude Sonnet 5.5', description: 'anthropic' },
-  { value: 'openrouter/claude-sonnet-5-5', label: 'Claude Sonnet 5.5', description: 'openrouter' },
+  { value: 'a/claude-sonnet-5-5', label: 'Claude Sonnet 5.5', description: 'Anthropic' },
+  { value: 'or/claude-sonnet-5-5', label: 'Claude Sonnet 5.5', description: 'OpenRouter' },
   { value: 'bedrock/claude-sonnet-5-5', label: 'Claude Sonnet 5.5' },
   { value: 'gpt-6.2-sol', label: 'GPT-6.2-Sol', description: 'OpenAI' }
 ]
@@ -16,8 +16,8 @@ describe('nativeChatModelDuplicateNameDetails', () => {
   it('names the provider only on rows that share a name', () => {
     const details = nativeChatModelDuplicateNameDetails(choices, (choice) => choice.label)
     expect([...details]).toEqual([
-      ['anthropic/claude-sonnet-5-5', 'anthropic'],
-      ['openrouter/claude-sonnet-5-5', 'openrouter'],
+      ['a/claude-sonnet-5-5', 'Anthropic'],
+      ['or/claude-sonnet-5-5', 'OpenRouter'],
       ['bedrock/claude-sonnet-5-5', 'bedrock/claude-sonnet-5-5']
     ])
   })
@@ -31,7 +31,7 @@ describe('nativeChatModelDuplicateNameDetails', () => {
     const matches = nativeChatModelSearchMatcher('openrouter')!
     expect(
       choices.filter((choice) => matches(index.get(choice.value) ?? '')).map((c) => c.value)
-    ).toEqual(['openrouter/claude-sonnet-5-5'])
+    ).toEqual(['or/claude-sonnet-5-5'])
     const sol = nativeChatModelSearchMatcher('sol OpenAI')!
     expect(choices.filter((choice) => sol(index.get(choice.value) ?? ''))).toEqual([])
   })
