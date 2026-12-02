@@ -1,0 +1,52 @@
+// Activity's marks on one bot item in Needs you, in the bot's own event-id space so no device clock is involved.
+// `seen`: newest event you read; `cleared`: events at or before it are hidden; `unread`: the event you re-marked unread.
+export type BotItemActivityMark = { seen?: number; cleared?: number; unread?: number }
+
+// Marks are pruned to items still in Needs you on every read; this only bounds bots that are never read again.
+export const BOT_ITEM_ACTIVITY_MARKS_MAX = 2000
+
+export function botItemActivityMarkKey(hostId: string, botId: string, uid: string): string {
+  return `${hostId}\u0000${botId}\u0000${uid}`
+}
+
+/** The `hostId\0botId\0` prefix every mark of one bot starts with. */
+export function botItemActivityMarkPrefix(hostId: string, botId: string): string {
+  return `${hostId}\u0000${botId}\u0000`
+}
+
+const MARK_FIELDS = ['seen', 'cleared', 'unread'] as const
+
+function normalizeMark(value: unknown): BotItemActivityMark | null {
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) {
+    return null
+  }
+  // Untrusted until each field is checked below; none of them exists on Object.prototype.
+  const record: Readonly<Partial<Record<(typeof MARK_FIELDS)[number], unknown>>> = value
+  const mark: BotItemActivityMark = {}
+  for (const field of MARK_FIELDS) {
+    const at = record[field]
+    if (typeof at === 'number' && Number.isSafeInteger(at) && at > 0) {
+      mark[field] = at
+    }
+  }
+  return Object.keys(mark).length > 0 ? mark : null
+}
+
+export function normalizeBotItemActivityMarks(value: unknown): Record<string, BotItemActivityMark> {
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) {
+    return {}
+  }
+  const out: Record<string, BotItemActivityMark> = {}
+  let count = 0
+  for (const [key, raw] of Object.entries(value)) {
+    if (count >= BOT_ITEM_ACTIVITY_MARKS_MAX) {
+      break
+    }
+    const mark = key.split('\u0000').length === 3 ? normalizeMark(raw) : null
+    if (mark) {
+      out[key] = mark
+      count += 1
+    }
+  }
+  return out
+}
