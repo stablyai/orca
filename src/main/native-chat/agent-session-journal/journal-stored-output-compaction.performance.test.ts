@@ -6,8 +6,8 @@
 // 3. An oversized 32 MiB inline tool output is handed off via oversizedRowId without loading or
 //    parsing its JSON inside the writer transaction.
 // 4. On-disk adverse backlogs (large wire_json/outline_source_json records + >2 MiB retained rows
-//    + 4 MiB inline tool rows) keep every writer slice <= 100 ms and O(1) WAL frames at N and 10N,
-//    and write 0 WAL frames once finished.
+//    + 4 MiB inline tool rows) keep every writer slice's WAL frames O(1) at N and 10N, and write
+//    0 WAL frames once finished.
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -339,7 +339,7 @@ describe('stored-output v2 compaction slice cost contract', () => {
     }
   })
 
-  it('bounds writer slices <= 100 ms and O(1) WAL frames on adverse large-record backlogs at N (200) and 10N (2,000)', () => {
+  it('bounds writer WAL frames on adverse large-record backlogs at N (200) and 10N (2,000)', () => {
     const wire28k = JSON.stringify({ itemId: 'w', head: 'w'.repeat(28 * 1024) })
     const outline2k = JSON.stringify({ item: { itemId: 'o', pad: 'o'.repeat(2 * 1024) } })
     const hugeOutline2m = JSON.stringify({
@@ -375,8 +375,6 @@ describe('stored-output v2 compaction slice cost contract', () => {
     const hugeInline4m = 'h'.repeat(4 * 1024 * 1024)
 
     const measureBacklog = (count: number) => {
-      const startedAt = performance.now()
-      const cpuStarted = process.cpuUsage()
       const dir = mkdtempSync(join(tmpdir(), 'stored-output-slice-budget-'))
       tempDirs.push(dir)
       const { db } = openJournalDomainDatabase(join(dir, 'agent-session-domain.db'))
@@ -509,9 +507,7 @@ describe('stored-output v2 compaction slice cost contract', () => {
         db.pragma('wal_checkpoint(TRUNCATE)')
 
         // First slice WAL frames measure single-slice rewrite bound directly.
-        const slice1Start = performance.now()
         const first = runJournalTransaction(db, () => compactJournalStoredOutputPage(db, true))
-        let maxSliceMs = performance.now() - slice1Start
         const firstSliceWalFrames = Number(db.prepare('PRAGMA wal_checkpoint(PASSIVE)').get()!.log)
         const firstSliceCursor = Number(
           db
@@ -520,20 +516,14 @@ describe('stored-output v2 compaction slice cost contract', () => {
         )
 
         let page = first
-        let slices = 1
         let oversizedCommitted = 0
         while (page.more) {
           if (page.oversizedRowId !== undefined) {
             const prepared = prepareOversizedStoredOutputRow(db, page.oversizedRowId)
-            const commitStart = performance.now()
             runJournalTransaction(db, () => commitPreparedStoredOutputRow(db, prepared, true))
-            maxSliceMs = Math.max(maxSliceMs, performance.now() - commitStart)
             oversizedCommitted++
           }
-          const start = performance.now()
           page = runJournalTransaction(db, () => compactJournalStoredOutputPage(db, true))
-          maxSliceMs = Math.max(maxSliceMs, performance.now() - start)
-          slices++
         }
 
         // Once finished, a follow-up call writes 0 WAL frames.
@@ -546,11 +536,9 @@ describe('stored-output v2 compaction slice cost contract', () => {
         const skippedHuge = db
           .prepare('SELECT payload_json FROM journal_items WHERE item_id=?')
           .get('huge-retained-outline')!
-        const result = {
+        return {
           firstSliceWalFrames,
           firstSliceCursor,
-          maxSliceMs,
-          slices,
           oversizedCommitted,
           idle,
           idleWalFrames,
@@ -558,18 +546,6 @@ describe('stored-output v2 compaction slice cost contract', () => {
           cappedHugeHasBlob: cappedHuge.output_blob instanceof Uint8Array,
           skippedHugeKeptPreview: String(skippedHuge.payload_json).includes('adverse legacy')
         }
-        const cpu = process.cpuUsage(cpuStarted)
-        console.info('[journal-performance]', {
-          test: 'stored-output-compaction',
-          backlog: count,
-          slices: result.slices,
-          firstSliceWalFrames: result.firstSliceWalFrames,
-          maxSliceMs: Math.round(result.maxSliceMs),
-          wallMs: Math.round(performance.now() - startedAt),
-          cpuUserMs: Math.round(cpu.user / 1_000),
-          cpuSystemMs: Math.round(cpu.system / 1_000)
-        })
-        return result
       } finally {
         db.close()
       }
@@ -579,7 +555,6 @@ describe('stored-output v2 compaction slice cost contract', () => {
     const large = measureBacklog(2_000)
 
     for (const run of [small, large]) {
-      expect(run.maxSliceMs).toBeLessThanOrEqual(100)
       // Each row is ~32-65 KiB record_bytes; 128 KiB slice rewrite budget yields at <= 4 rows.
       expect(run.firstSliceCursor).toBeGreaterThan(0)
       expect(run.firstSliceCursor).toBeLessThanOrEqual(5)

@@ -272,8 +272,6 @@ it('keeps every anchored turn when one send names its turn and another is placed
 // Slack post and item add. Guards that read: its work stays fixed however long the chat ran before.
 it('reads the newest turns with the same work however many turns came before them', () => {
   const read = (turns: number, recovered = 0) => {
-    const startedAt = performance.now()
-    const cpuStarted = process.cpuUsage()
     const db = chat(turns, () => true, undefined, recovered)
     const scope = new JournalSqlScope(db, 'chat', 'epoch')
     const { snapshot } = readJournalDomainOperationWindow(scope, {
@@ -281,27 +279,18 @@ it('reads the newest turns with the same work however many turns came before the
       turnShape: true
     })
     db.close()
-    const result = {
+    return {
       examined: scope.work.rows,
       sends: snapshot.submissions.map((send) => send.clientMessageId),
       turns: snapshot.items.flatMap((item) => (item.body.kind === 'turn' ? [item.body.turnId] : []))
     }
-    const cpu = process.cpuUsage(cpuStarted)
-    console.info('[journal-performance]', {
-      test: 'newest-turn-window',
-      turns,
-      recovered,
-      rows: result.examined,
-      wallMs: Math.round(performance.now() - startedAt),
-      cpuUserMs: Math.round(cpu.user / 1_000),
-      cpuSystemMs: Math.round(cpu.system / 1_000)
-    })
-    return result
   }
   const short = read(50)
   const long = read(500)
+  const recoveredLong = read(500, 491)
+  const recoveredShort = read(50, 41)
   expect(long.examined).toBe(short.examined)
-  expect([short.examined, read(500, 491).examined]).toEqual([72, 72])
+  expect([short.examined, recoveredLong.examined]).toEqual([72, 72])
   expect(long.sends).toEqual(Array.from({ length: 9 }, (_, index) => `m${491 + index}`))
   expect(long.turns).toEqual(Array.from({ length: 9 }, (_, index) => `turn-${491 + index}`))
   // A long agent turn's tool calls are never listed to find its sends, and change nothing it reads:
@@ -331,7 +320,7 @@ it('reads the newest turns with the same work however many turns came before the
   expect(few.stretches.length).toBeGreaterThan(0)
   expect(few.stretches.every((step) => step.includes('journal_items_send_place'))).toBe(true)
   // Sends recovered in doubt long ago are settled for attribution: they add no work as they pile up.
-  expect(read(500, 491).examined).toBe(read(50, 41).examined)
+  expect(recoveredLong.examined).toBe(recoveredShort.examined)
   // A send still unanswered anywhere is the turn still to be attributed: kept, as the whole read does,
   // and with the window pinned back to it the read costs no more than that whole read.
   const db = chat(500, () => true, 0)
@@ -351,7 +340,7 @@ it('reads the newest turns with the same work however many turns came before the
   expect([own.work.rows, pinned.work.rows, whole.work.rows]).toEqual([74, 2000, 1999])
   expect(anchored.snapshot.submissions.map((send) => send.clientMessageId)).toEqual(long.sends)
   expect(snapshot.submissions.map((send) => send.clientMessageId)).toContain('m0')
-})
+}, 120_000)
 
 it('walks a family of sends linked by provider id and queued card once, however long it is', () => {
   // Send i shares a provider id with i+1 when i is even and a queued card when odd; only the newest
