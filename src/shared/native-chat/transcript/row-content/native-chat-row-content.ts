@@ -7,7 +7,6 @@ import {
 } from '../../input/task-lists/native-chat-background-task-row'
 import { isWordlessProviderFrameBlock } from '../notices/native-chat-provider-frame-summary'
 import { isNativeChatProviderTurnStartBlock } from '../turns/native-chat-provider-turn-start'
-import { isAgentSessionReplyBoundaryBlock } from '../../../agent-session/journal/agent-session-reply-boundary'
 import {
   isReplacedSubagentGroupTwin,
   subagentGroupBlocks
@@ -30,10 +29,7 @@ function readMarkdown(this: { prose: NativeChatBlock[] }): string {
 function derive(blocks: readonly NativeChatBlock[]) {
   const split = splitNativeChatBlocks(
     blocks.filter(
-      (block) =>
-        !isWordlessProviderFrameBlock(block) &&
-        !isNativeChatProviderTurnStartBlock(block) &&
-        !isAgentSessionReplyBoundaryBlock(block)
+      (block) => !isWordlessProviderFrameBlock(block) && !isNativeChatProviderTurnStartBlock(block)
     )
   )
   const groups = subagentGroupBlocks(split.prose)

@@ -2,7 +2,6 @@ import { isKnownHarnessInjectedUserTurnText } from '../../../agent-session/journ
 import { isTextBlock, type NativeChatMessage } from '../../native-chat-types'
 import { isNativeChatOrcaCard } from '../../native-chat-orca-card'
 import { isNativeChatProviderTurnStart } from '../turns/native-chat-provider-turn-start'
-import { isAgentSessionReplyBoundary } from '../../../agent-session/journal/agent-session-reply-boundary'
 
 function messageText(message: NativeChatMessage): string {
   return message.blocks
@@ -14,11 +13,7 @@ function messageText(message: NativeChatMessage): string {
 
 /** Harness-injected user/system turns are transport machinery, not conversation. */
 export function isNoiseMessage(message: NativeChatMessage): boolean {
-  if (
-    isNativeChatOrcaCard(message) ||
-    isNativeChatProviderTurnStart(message) ||
-    isAgentSessionReplyBoundary(message)
-  ) {
+  if (isNativeChatOrcaCard(message) || isNativeChatProviderTurnStart(message)) {
     return false
   }
   if (message.role !== 'user' && message.role !== 'system') {

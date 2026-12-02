@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { AGENT_SESSION_REPLY_BOUNDARY_PRESENTATION } from '../../../agent-session/journal/agent-session-reply-boundary'
 import type { NativeChatBlock, NativeChatMessage } from '../../native-chat-types'
 import { foldToolMessages } from '../../tools/native-chat-tool-fold'
 import { NATIVE_CHAT_ADVISOR_PRESENTATION } from '../notices/native-chat-notice'
+import { isWordlessProviderFrameBlock } from '../notices/native-chat-provider-frame-summary'
 import { nativeChatTurnFold, nativeChatTurnFoldRow } from './native-chat-turn-fold'
 
 function foldedRows(turn: readonly [NativeChatMessage['role'], NativeChatBlock[]][]): number[] {
@@ -33,8 +33,12 @@ const advisor = (note: string): NativeChatBlock => ({
 
 const replyBoundary: NativeChatBlock = {
   type: 'text',
-  text: '',
-  presentation: AGENT_SESSION_REPLY_BOUNDARY_PRESENTATION
+  text: 'orca · reply-boundary',
+  providerFrame: {
+    provider: 'orca',
+    kind: 'reply-boundary',
+    payload: { head: '', byteLength: 0, digest: '', truncated: false }
+  }
 }
 
 const subagentGroup: NativeChatBlock = {
@@ -79,6 +83,9 @@ describe('nativeChatTurnFold', () => {
       timestamp: null,
       source: 'transcript'
     }))
+
+    // Clients that predate the boundary hide it as they do any wordless provider frame.
+    expect(isWordlessProviderFrameBlock(replyBoundary)).toBe(true)
 
     // Tool folding must not absorb the wakeup's tool call (m6) into the earlier reply (m3).
     const afterToolFold = foldToolMessages(raw)

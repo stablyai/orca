@@ -1,7 +1,11 @@
 // Detect in-turn wakeups after a visible reply for ACP dialects where `usage_update` closes each
 // model step before its requested tool calls run (agy acp).
 
-import { AGENT_SESSION_REPLY_BOUNDARY_PRESENTATION } from '../../../shared/agent-session/journal/agent-session-reply-boundary'
+import {
+  AGENT_SESSION_REPLY_BOUNDARY_FRAME,
+  AGENT_SESSION_REPLY_BOUNDARY_TEXT
+} from '../../../shared/agent-session/journal/agent-session-reply-boundary'
+import { journalPayload } from '../../native-chat/agent-session-journal/item-lifecycle/journal-payload-bounds'
 import type {
   ProviderTimelineEvent,
   ProviderTimelineJoin
@@ -51,8 +55,8 @@ export class AcpTurnStepBoundaries {
         item: messages.boundaryKey(turn, boundary),
         body: {
           kind: 'status',
-          text: '',
-          presentation: AGENT_SESSION_REPLY_BOUNDARY_PRESENTATION
+          text: AGENT_SESSION_REPLY_BOUNDARY_TEXT,
+          providerFrame: { ...AGENT_SESSION_REPLY_BOUNDARY_FRAME, payload: journalPayload('') }
         },
         join
       }
@@ -70,51 +74,40 @@ export class AcpTurnStepBoundaries {
       state = { phase: 'idle', boundaries: 0 }
       this.turns.set(turn, state)
     }
-    switch (update.sessionUpdate) {
-      case 'agent_message_chunk': {
-        if (update.content.type !== 'text') {
-          return null
-        }
-        const hasText = update.content.text.trim().length > 0
-        if (state.phase === 'reply-ended') {
-          state.boundaries += 1
-          state.phase = hasText ? 'replying' : 'idle'
-          return state.boundaries
-        }
-        if (hasText) {
-          state.phase = 'replying'
-        }
-        return null
-      }
-      case 'usage_update': {
-        if (state.phase === 'replying') {
-          state.phase = 'reply-ended'
-          return null
-        }
-        if (state.phase === 'reply-ended') {
-          // A second step's usage_update arrived with no tool_call after the first: tool-only wakeup.
-          state.boundaries += 1
-          state.phase = 'idle'
-          return state.boundaries
-        }
-        return null
-      }
-      case 'agent_thought_chunk': {
-        if (state.phase === 'reply-ended') {
-          state.boundaries += 1
-          state.phase = 'idle'
-          return state.boundaries
-        }
-        return null
-      }
-      case 'tool_call': {
-        // Tool calls directly after usage_update belong to that same step (pre-tool narration).
-        state.phase = 'idle'
-        return null
-      }
-      default:
-        return null
+    const ended = state.phase === 'reply-ended'
+    if (update.sessionUpdate === 'tool_call') {
+      // Tool calls directly after usage_update belong to that same step (pre-tool narration).
+      state.phase = 'idle'
+      return null
     }
+    if (update.sessionUpdate === 'usage_update') {
+      if (state.phase === 'replying') {
+        state.phase = 'reply-ended'
+        return null
+      }
+      // A second step's usage_update with no tool_call after the first: tool-only wakeup.
+      return ended ? this.bound(state, 'idle') : null
+    }
+    if (update.sessionUpdate === 'agent_thought_chunk') {
+      return ended ? this.bound(state, 'idle') : null
+    }
+    if (update.sessionUpdate !== 'agent_message_chunk' || update.content.type !== 'text') {
+      return null
+    }
+    const hasText = update.content.text.trim().length > 0
+    if (ended) {
+      return this.bound(state, hasText ? 'replying' : 'idle')
+    }
+    if (hasText) {
+      state.phase = 'replying'
+    }
+    return null
+  }
+
+  private bound(state: StepState, phase: StepState['phase']): number {
+    state.boundaries += 1
+    state.phase = phase
+    return state.boundaries
   }
 
   end(turn: string): void {
