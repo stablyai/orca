@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Plus } from 'lucide-react'
 import { toast } from 'sonner'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
   SettingsInsetGroup,
@@ -28,6 +27,7 @@ import type { BotUpdateParams } from '../../../../../shared/rpc-contract/bots-pa
 import { BotProviderAuthModeGroup } from './BotProviderAuthModeGroup'
 import { BotProviderBindingBanner } from './BotProviderBindingBanner'
 import { BotProviderCreateForm, type NewBotProviderDraft } from './BotProviderCreateForm'
+import { BotProviderSavedList } from './BotProviderSavedList'
 import { BotProviderSelectedDetails } from './BotProviderSelectedDetails'
 
 type Update = (updates: BotUpdateParams['updates']) => Promise<Bot | null>
@@ -103,6 +103,7 @@ export function BotProviderSettingsSection({
   const t = useTranslate()
   const execution = normalizeBotExecutionConfig(bot.execution)
   const isBindingRequired = execution.authMode === 'provider_binding_required'
+  const isInvalidConfig = execution.authMode === 'provider_invalid'
   const isBoundProvider = execution.authMode === 'provider'
   const supportsClaudeProvider = isBotAgentCompatibleWithProvider(bot.agent, 'claude')
 
@@ -114,7 +115,7 @@ export function BotProviderSettingsSection({
   const [testResult, setTestResult] = useState<BotProviderConnectionTestOutcome | null>(null)
   const [busy, setBusy] = useState(false)
 
-  const isProviderMode = isBoundProvider || isBindingRequired || pickingProvider
+  const isProviderMode = isBoundProvider || isBindingRequired || isInvalidConfig || pickingProvider
   const boundProviderId = isBoundProvider ? execution.providerId : undefined
   const modelOverride =
     execution.authMode === 'provider' || execution.authMode === 'provider_binding_required'
@@ -138,18 +139,21 @@ export function BotProviderSettingsSection({
 
   if (!supportsClaudeProvider) {
     return (
-      <BotProviderAuthModeGroup
-        supportsClaudeProvider={false}
-        hasIncompatibleBinding={isBoundProvider || isBindingRequired}
-        isProviderMode={false}
-        busy={busy}
-        onSelectHostDefault={() =>
-          void runWithBusy(setBusy, async () => {
-            await update({ execution: null })
-          })
-        }
-        onSelectIndependentProvider={() => {}}
-      />
+      <div className="flex flex-col gap-3">
+        {isInvalidConfig ? <BotProviderBindingBanner bot={bot} /> : null}
+        <BotProviderAuthModeGroup
+          supportsClaudeProvider={false}
+          hasIncompatibleBinding={isBoundProvider || isBindingRequired || isInvalidConfig}
+          isProviderMode={false}
+          busy={busy}
+          onSelectHostDefault={() =>
+            void runWithBusy(setBusy, async () => {
+              await update({ execution: null })
+            })
+          }
+          onSelectIndependentProvider={() => {}}
+        />
+      </div>
     )
   }
 
@@ -203,6 +207,26 @@ export function BotProviderSettingsSection({
     })
   }
 
+  const handleDeleteProvider = async (target: ProviderConfigPublicView): Promise<void> => {
+    const referencedBy = target.referencedByBots ?? []
+    if (referencedBy.length > 0) {
+      const botNames = referencedBy.map((entry) => entry.name).join(', ')
+      toast.error(
+        t(
+          'settings.bots.provider.cannotDeleteReferenced',
+          'Cannot delete "{{provider}}" while used by: {{bots}}. Unbind those bots first.',
+          { provider: target.displayName, bots: botNames }
+        )
+      )
+      return
+    }
+    await runWithBusy(setBusy, async () => {
+      await deleteBotProvider(bot, target.id)
+      await reloadProviders()
+      toast.success(t('settings.bots.provider.deleted', 'Provider deleted'))
+    })
+  }
+
   return (
     <div className="flex flex-col gap-3">
       <BotProviderAuthModeGroup
@@ -240,11 +264,27 @@ export function BotProviderSettingsSection({
         }}
       />
 
-      {isBindingRequired ||
+      {isInvalidConfig ||
+      isBindingRequired ||
       ((bot.sharedFrom || bot.importedFrom) &&
         isProviderMode &&
         !selectedProvider?.hasCredential) ? (
         <BotProviderBindingBanner bot={bot} />
+      ) : null}
+
+      {!isProviderMode && providers.length > 0 ? (
+        <SettingsInsetGroup
+          title={t('settings.bots.provider.savedProviders', 'Saved providers on this device')}
+        >
+          <div className="px-3 py-2.5">
+            <BotProviderSavedList
+              providers={providers}
+              selectable={false}
+              busy={busy}
+              onDelete={(item) => void handleDeleteProvider(item)}
+            />
+          </div>
+        </SettingsInsetGroup>
       ) : null}
 
       {isProviderMode ? (
@@ -280,36 +320,25 @@ export function BotProviderSettingsSection({
             </div>
 
             {providers.length > 0 ? (
-              <div className="flex flex-wrap gap-1.5">
-                {providers.map((item) => (
-                  <Button
-                    key={item.id}
-                    type="button"
-                    variant={item.id === boundProviderId ? 'default' : 'outline'}
-                    size="sm"
-                    disabled={busy}
-                    onClick={() =>
-                      void runWithBusy(setBusy, async () => {
-                        setPickingProvider(false)
-                        await update({
-                          execution: {
-                            authMode: 'provider',
-                            providerId: item.id,
-                            ...(modelOverride ? { modelOverride } : {})
-                          }
-                        })
-                      })
-                    }
-                  >
-                    {item.displayName}
-                    {!item.hasCredential ? (
-                      <Badge variant="warning" className="ml-1">
-                        {t('settings.bots.provider.noKey', 'No key')}
-                      </Badge>
-                    ) : null}
-                  </Button>
-                ))}
-              </div>
+              <BotProviderSavedList
+                providers={providers}
+                boundProviderId={boundProviderId}
+                selectable
+                busy={busy}
+                onSelect={(item) =>
+                  void runWithBusy(setBusy, async () => {
+                    setPickingProvider(false)
+                    await update({
+                      execution: {
+                        authMode: 'provider',
+                        providerId: item.id,
+                        ...(modelOverride ? { modelOverride } : {})
+                      }
+                    })
+                  })
+                }
+                onDelete={(item) => void handleDeleteProvider(item)}
+              />
             ) : (
               <p className="text-xs text-muted-foreground">
                 {t(
@@ -343,13 +372,7 @@ export function BotProviderSettingsSection({
                     toast.success(t('settings.bots.provider.keyRemoved', 'API key removed'))
                   })
                 }}
-                onDeleteProvider={async () => {
-                  await runWithBusy(setBusy, async () => {
-                    await deleteBotProvider(bot, selectedProvider.id)
-                    await reloadProviders()
-                    toast.success(t('settings.bots.provider.deleted', 'Provider deleted'))
-                  })
-                }}
+                onDeleteProvider={() => handleDeleteProvider(selectedProvider)}
                 onUpdateBaseUrl={async (baseUrl) => {
                   await runWithBusy(setBusy, async () => {
                     await updateBotProvider(bot, {

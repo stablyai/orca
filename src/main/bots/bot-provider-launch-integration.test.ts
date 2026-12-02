@@ -23,6 +23,14 @@ import { botPackageFor } from './sharing/bot-package-export'
 import { createBotFromShare } from './sharing/bot-share-create'
 import type { BotRecipientContent } from './sharing/bot-share-recipient'
 import { botStartOptions } from './bot-start-options'
+import {
+  composeStructuredLaunch,
+  structuredAgentLaunchSources
+} from '../runtime/agent-session/launch/structured-agent-launch-composition'
+import { CODEX_STRUCTURED_AGENT } from '../codex/structured/launch/codex-structured-agent-definition'
+import type { AgentSessionRecord } from '../../shared/agent-session/lifecycle/agent-session-record'
+import { agentSessionAccountHome } from '../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import type { StructuredAgentAdapterContext } from '../runtime/agent-session/installation/structured-agent-runtime-registration-types'
 
 function createMockSecretStore(): SecretStore {
   return {
@@ -333,5 +341,148 @@ describe('Bot provider session binding, Worker inheritance & export safety (A01,
         location: { executionHostId: 'local', workspaceId: folderWorkspaceKey('fw-imported-h4') }
       })
     ).rejects.toThrowError(BotProviderError)
+  })
+
+  it('rejects non-Claude adapters (e.g. Codex) via composeStructuredLaunch when bot or parent bot is bound to a Claude provider (R2)', async () => {
+    const prov = await providers.create({
+      displayName: 'Claude Only Provider',
+      adapter: 'claude',
+      protocol: 'anthropic-messages'
+    })
+    await credentials.save({
+      providerId: prov.id,
+      credentialRef: prov.credentialRef,
+      apiKey: 'sk-ant-mock-r2-key'
+    })
+
+    const switchedBot = makeBot({
+      id: 'bot-r2-switched',
+      folderWorkspaceId: 'fw-r2-switched',
+      agent: 'codex',
+      execution: { authMode: 'provider', providerId: prov.id }
+    })
+    const claudeBot = makeBot({
+      id: 'bot-r2-claude',
+      folderWorkspaceId: 'fw-r2-claude',
+      agent: 'claude',
+      execution: { authMode: 'provider', providerId: prov.id }
+    })
+
+    const workerLookup: WorkerBotLineageLookup = {
+      resolveWorkerLineage: (sessionId) =>
+        sessionId === 'sess-codex-worker'
+          ? { status: 'resolved', creatorSessionId: 'sess-claude-bot-home' }
+          : { status: 'not_worker' },
+      getSessionWorkspaceId: (sessionId) =>
+        sessionId === 'sess-claude-bot-home' ? folderWorkspaceKey('fw-r2-claude') : null
+    }
+
+    const resolveBotProviderLaunch = createBotProviderSessionResolver({
+      getBots: () => [switchedBot, claudeBot],
+      providerStore: providers,
+      credentialStore: credentials,
+      isolatedConfigRoot: join(tempRoot, 'profiles'),
+      workerLineage: workerLookup
+    })
+
+    const records = new Map<string, AgentSessionRecord>()
+    const makeCodexRecord = (sessionId: string, workspaceId: string): AgentSessionRecord =>
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal Codex session record fields checked by composeStructuredLaunch.
+      ({
+        schemaVersion: 2,
+        sessionId,
+        provider: 'codex',
+        providerHandleChain: [],
+        location: {
+          executionHostId: 'local',
+          wslDistro: null,
+          workspaceId,
+          workspaceKind: 'folder'
+        },
+        accountHome: agentSessionAccountHome(CODEX_STRUCTURED_AGENT, join(tempRoot, 'codex-home'))
+      }) as unknown as AgentSessionRecord
+
+    records.set(
+      'sess-codex-switched',
+      makeCodexRecord('sess-codex-switched', folderWorkspaceKey('fw-r2-switched'))
+    )
+    records.set('sess-codex-worker', makeCodexRecord('sess-codex-worker', 'repo::/tmp/wt-codex'))
+    records.set('sess-codex-normal', makeCodexRecord('sess-codex-normal', 'repo::/tmp/wt-normal'))
+
+    const context = {
+      deps: {
+        resolveWorkspacePath: async () => tempRoot,
+        resolveBotProviderLaunch
+      },
+      store: {
+        selectWritableRecord: (id: string) =>
+          records.has(id)
+            ? { kind: 'writable' as const, record: records.get(id)! }
+            : { kind: 'missing' as const },
+        requireWritableRecord: (id: string) => records.get(id)!,
+        pinLaunchDirectory: async () => {}
+      },
+      environment: {
+        resolveBaseEnvironment: async () => ({ PATH: '/usr/bin' }),
+        resolveAgentEnvironment: async () => ({ PATH: '/usr/bin' }),
+        refreshAfterMissingProgram: async () => {}
+      }
+    }
+    const sources = structuredAgentLaunchSources(
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture supplies the subset of adapter context consumed by structuredAgentLaunchSources.
+      context as unknown as Pick<StructuredAgentAdapterContext, 'deps' | 'store' | 'environment'>
+    )
+
+    const part = vi.fn(async () => ({
+      launch: { command: 'codex' },
+      env: { PATH: '/usr/bin' },
+      inheritedEnvToDelete: []
+    }))
+    const resolveLaunch = composeStructuredLaunch(CODEX_STRUCTURED_AGENT, sources, part)
+
+    // 1. Direct Bot switched to Codex with Claude provider binding must fail closed with incompatible_provider_adapter
+    await expect(
+      resolveLaunch({
+        identity: {
+          sessionId: 'sess-codex-switched',
+          hostId: 'local',
+          agent: 'codex',
+          workspaceId: folderWorkspaceKey('fw-r2-switched'),
+          providerHandle: null
+        },
+        spawnToken: 'tok-1'
+      })
+    ).rejects.toMatchObject({ code: 'incompatible_provider_adapter' })
+    expect(part).not.toHaveBeenCalled()
+
+    // 2. Non-Claude (Codex) Worker spawned by a Claude provider-bound Bot must also fail closed
+    await expect(
+      resolveLaunch({
+        identity: {
+          sessionId: 'sess-codex-worker',
+          hostId: 'local',
+          agent: 'codex',
+          workspaceId: 'repo::/tmp/wt-codex',
+          providerHandle: null
+        },
+        spawnToken: 'tok-2'
+      })
+    ).rejects.toMatchObject({ code: 'incompatible_provider_adapter' })
+    expect(part).not.toHaveBeenCalled()
+
+    // 3. Ordinary Codex session unaffected
+    await expect(
+      resolveLaunch({
+        identity: {
+          sessionId: 'sess-codex-normal',
+          hostId: 'local',
+          agent: 'codex',
+          workspaceId: 'repo::/tmp/wt-normal',
+          providerHandle: null
+        },
+        spawnToken: 'tok-3'
+      })
+    ).resolves.toMatchObject({ command: 'codex' })
+    expect(part).toHaveBeenCalledTimes(1)
   })
 })

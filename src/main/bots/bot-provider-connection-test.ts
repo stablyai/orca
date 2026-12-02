@@ -48,6 +48,10 @@ export type TestBotProviderConnectionInput = {
   timeoutMs?: number
 }
 
+function isJsonRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
 function buildMessagesEndpoint(normalizedBaseUrl: string): string {
   return normalizedBaseUrl.endsWith('/v1')
     ? `${normalizedBaseUrl}/messages`
@@ -178,15 +182,37 @@ export async function testBotProviderConnection(
 
     try {
       const parsed: unknown = JSON.parse(bodyText)
-      if (typeof parsed !== 'object' || parsed === null) {
-        throw new Error('Non-object JSON response')
+      if (!isJsonRecord(parsed)) {
+        throw new Error('Response body is not a JSON object')
       }
-    } catch {
+      if (parsed.type === 'error' || parsed.error !== undefined) {
+        const errMessage =
+          isJsonRecord(parsed.error) && typeof parsed.error.message === 'string'
+            ? `: ${parsed.error.message}`
+            : ''
+        throw new Error(`Endpoint returned an error object with HTTP 200${errMessage}`)
+      }
+      if (
+        parsed.type !== 'message' ||
+        typeof parsed.id !== 'string' ||
+        parsed.id.trim().length === 0 ||
+        !Array.isArray(parsed.content) ||
+        (parsed.role !== undefined && parsed.role !== 'assistant')
+      ) {
+        throw new Error(
+          'Response body is missing required Anthropic Messages fields (type="message", non-empty id, content array)'
+        )
+      }
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : 'Invalid Anthropic Messages JSON'
       return {
         ok: false,
         providerId: provider.id,
         code: 'protocol_error',
-        message: 'Endpoint returned HTTP 200 but body was not valid Anthropic Messages JSON.',
+        message: redactProviderSecrets(
+          `Endpoint returned HTTP 200 but body was not a valid Anthropic Messages response (${reason}).`,
+          [apiKey]
+        ),
         statusCode: response.status,
         requestId,
         retryable: false

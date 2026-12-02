@@ -1,10 +1,23 @@
 import { callBotRpc, type BotOnHost } from './bot-hosts'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  parseRoutableExecutionHostId,
+  type ExecutionHostId
+} from '../../../shared/execution-host/execution-host'
 import type {
   BotProviderAdapter,
   BotProviderProtocol,
   ProviderConfigPublicView
 } from '../../../shared/bots/bot-provider-types'
 import type { BotProviderErrorCode } from '../../../shared/bots/bot-provider-errors'
+
+/** Paired servers receive RPCs directly via callBotRpc, where their own local execution host ID is 'local'. */
+function providerRpcExecutionHostId(bot: BotOnHost): ExecutionHostId {
+  const parsed = parseRoutableExecutionHostId(bot.hostId)
+  return parsed?.kind === 'local' || parsed?.kind === 'runtime'
+    ? LOCAL_EXECUTION_HOST_ID
+    : bot.hostId
+}
 
 export type BotProviderConnectionTestOutcome =
   | {
@@ -30,7 +43,7 @@ export async function listBotProviders(bot: BotOnHost): Promise<ProviderConfigPu
   const result = await callBotRpc<{ providers: ProviderConfigPublicView[] }>(
     bot,
     'bots.providers.list',
-    { executionHostId: bot.hostId }
+    { executionHostId: providerRpcExecutionHostId(bot) }
   )
   return result.providers
 }
@@ -51,7 +64,7 @@ export async function createBotProvider(
     'bots.providers.create',
     {
       ...input,
-      executionHostId: bot.hostId
+      executionHostId: providerRpcExecutionHostId(bot)
     }
   )
   return result.provider
@@ -71,7 +84,7 @@ export async function updateBotProvider(
     'bots.providers.update',
     {
       ...input,
-      executionHostId: bot.hostId
+      executionHostId: providerRpcExecutionHostId(bot)
     }
   )
   return result.provider
@@ -80,7 +93,7 @@ export async function updateBotProvider(
 export async function deleteBotProvider(bot: BotOnHost, providerId: string): Promise<void> {
   await callBotRpc<{ deleted: boolean }>(bot, 'bots.providers.delete', {
     providerId,
-    executionHostId: bot.hostId
+    executionHostId: providerRpcExecutionHostId(bot)
   })
 }
 
@@ -95,7 +108,7 @@ export async function setBotProviderCredential(
     {
       providerId,
       apiKey,
-      executionHostId: bot.hostId
+      executionHostId: providerRpcExecutionHostId(bot)
     }
   )
   return result.provider
@@ -110,7 +123,7 @@ export async function deleteBotProviderCredential(
     'bots.providers.deleteCredential',
     {
       providerId,
-      executionHostId: bot.hostId
+      executionHostId: providerRpcExecutionHostId(bot)
     }
   )
   return result.provider
@@ -123,6 +136,6 @@ export async function testBotProvider(
   return callBotRpc<BotProviderConnectionTestOutcome>(bot, 'bots.providers.testConnection', {
     providerId: input.providerId,
     ...(input.modelOverride ? { modelOverride: input.modelOverride } : {}),
-    executionHostId: bot.hostId
+    executionHostId: providerRpcExecutionHostId(bot)
   })
 }

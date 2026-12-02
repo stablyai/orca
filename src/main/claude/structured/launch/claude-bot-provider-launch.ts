@@ -1,13 +1,21 @@
 import type { ClaudeAccountRecipe } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-acquired-account'
-import { withoutClaudeChatEntrypoint } from '../../../../shared/agent-launch/startup/claude-chat-entrypoint'
+import { BotProviderError } from '../../../../shared/bots/bot-provider-errors'
 import {
+  claudeChatEntrypointEnv,
+  withoutClaudeChatEntrypoint
+} from '../../../../shared/agent-launch/startup/claude-chat-entrypoint'
+import { buildClaudeChildProcessEnv } from '../../child-process/claude-child-process-environment'
+import { withoutRejectedClaudeApiKey } from '../../configuration/claude-rejected-api-key'
+import { claudeConfigDirEnvPatch, withoutInheritedClaudeConfigDir } from './claude-config-dir-pin'
+import {
+  CLAUDE_PROVIDER_CONFLICTING_ENV_PREFIXES,
   applyBotProviderLaunchEnv,
   ensureBotProviderIsolatedConfigDir,
   type BotProviderLaunchPlan
 } from '../../../bots/bot-provider-launch-env'
+import type { ClaudeRelayBotProviderBinding } from '../../relay/claude-relay-kept-mode'
 import type { ClaudeProfileRouter } from '../../../claude-accounts/profiles/routing/claude-profile-router'
 import type { ClaudeStreamJsonLaunch } from '../../claude-stream-json-connection'
-import { claudeConfigDirEnvPatch } from './claude-config-dir-pin'
 import { prepareClaudeLaunchAccount, withClaudeLaunchAccountPin } from './claude-launch-account'
 import type { ClaudeStructuredLaunch } from './claude-structured-launch-types'
 
@@ -78,6 +86,58 @@ export async function prepareClaudeAccountWithProvider(
     launchEnv,
     inheritedEnvToDelete
   }
+}
+
+export function resolveClaudeBotProviderBinding(
+  providerPlan: BotProviderLaunchPlan | null
+): ClaudeRelayBotProviderBinding {
+  if (!providerPlan) {
+    return { authMode: 'host_default' }
+  }
+  const { resolvedProviderId, configVersion, executionHostId } = providerPlan.context
+  if (
+    !resolvedProviderId ||
+    configVersion === null ||
+    !Number.isInteger(configVersion) ||
+    configVersion <= 0
+  ) {
+    throw new BotProviderError(
+      'missing_provider_config',
+      'Provider launch plan is missing a valid providerId or configVersion; refusing to fall back to host_default binding.',
+      { ...(resolvedProviderId ? { providerId: resolvedProviderId } : {}), executionHostId }
+    )
+  }
+  return { authMode: 'provider', providerId: resolvedProviderId, configVersion }
+}
+
+export function claudeLaunchProviderEnvPrefixes(
+  binding: ClaudeRelayBotProviderBinding | undefined
+): readonly string[] | undefined {
+  return binding?.authMode === 'provider' ? CLAUDE_PROVIDER_CONFLICTING_ENV_PREFIXES : undefined
+}
+
+export async function resolveClaudeStreamJsonChildEnv(
+  launch: Pick<
+    ClaudeStreamJsonLaunch,
+    'env' | 'envToDelete' | 'botProviderBinding' | 'omitClaudeEntrypoint'
+  >
+): Promise<Record<string, string>> {
+  const env = await withoutRejectedClaudeApiKey(
+    buildClaudeChildProcessEnv(launch.env, {
+      inheritedEnv: withoutInheritedClaudeConfigDir(process.env),
+      envToDelete: launch.envToDelete,
+      envPrefixesToDelete: claudeLaunchProviderEnvPrefixes(launch.botProviderBinding)
+    })
+  )
+  return claudeChatEntrypointEnv(env, process.platform, launch.omitClaudeEntrypoint)
+}
+
+export function claudeLaunchProviderSecrets(
+  launch: Pick<ClaudeStreamJsonLaunch, 'botProviderBinding' | 'env'>
+): readonly string[] {
+  const apiKey =
+    launch.botProviderBinding?.authMode === 'provider' ? launch.env?.ANTHROPIC_API_KEY : undefined
+  return apiKey ? [apiKey] : []
 }
 
 export function toClaudeStreamJsonLaunch(

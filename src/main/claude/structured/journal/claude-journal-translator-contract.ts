@@ -36,6 +36,8 @@ export type ClaudeJournalTranslatorDeps = {
   model?: () => string | undefined
   /** Independent Bot provider ID when running in provider mode; undefined for host_default / ordinary sessions. */
   botProviderId?: () => string | undefined
+  /** Active provider secrets injected for this session so raw frames and error rows never leak them. */
+  botProviderSecrets?: () => readonly string[]
   goalBackgroundWork?: () => ClaudeGoalBackgroundWork
   /** The agent was handed to the terminal host at quit: its open tasks aren't settled. */
   handedOff?: () => boolean

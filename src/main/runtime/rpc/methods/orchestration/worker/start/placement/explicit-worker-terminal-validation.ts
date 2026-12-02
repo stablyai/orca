@@ -15,6 +15,13 @@ import {
   chatAssigneeOf,
   refuseChatSelfAssignment
 } from '../../../chat-assignee-admission'
+import { createBotLookupIndex } from '../../../../../../../../shared/bots/bot-lookup-index'
+import { botRequiresProviderBinding } from '../../../../../../../../shared/bots/bot-provider-types'
+import {
+  createOrchestrationWorkerLineageLookup,
+  isBotProviderIsolatedRecord
+} from '../../../../../../../bots/bot-provider-session-binding'
+import { getStructuredAgentSessionHost } from '../../../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 
 /** Before any effects, refuse coordinator self-assignment, foreign-workspace panes and terminals without agents. */
 export async function assertExplicitWorkerTerminalUsable(args: {
@@ -103,7 +110,8 @@ export async function assertExplicitWorkerUsable(args: {
 
 /** The same refusals for a chat named by its Orca session ID: itself, unreachable, another worktree. */
 async function assertExplicitWorkerChatUsable(args: {
-  runtime: Pick<OrcaRuntimeService, 'ensureStructuredAgentSessionHost'>
+  runtime: Pick<OrcaRuntimeService, 'ensureStructuredAgentSessionHost'> &
+    Partial<Pick<OrcaRuntimeService, 'bots'>>
   db: OrchestrationDb
   chat: OrcaSessionId
   coordinator: OrchestrationCallerIdentity | null
@@ -120,5 +128,40 @@ async function assertExplicitWorkerChatUsable(args: {
       'terminal_worktree_mismatch',
       `${formatOrcaSessionAddress(args.chat)} does not belong to worktree ${args.resolvedWorktreeId}.`
     )
+  }
+  const coordinatorSessionId = args.coordinator?.orcaSessionId
+  const bots = args.runtime.bots?.list() ?? []
+  if (coordinatorSessionId && bots.some((bot) => botRequiresProviderBinding(bot.execution))) {
+    const store = getStructuredAgentSessionHost()?.deps.store
+    const lookup = createBotLookupIndex(() => bots)
+    const getWorkspaceId = (id: string): string | null =>
+      store?.getConversation(id)?.location.workspaceId ?? null
+    let coordinatorBot =
+      lookup.byHome(getWorkspaceId(coordinatorSessionId) ?? '') ??
+      bots.find((entry) => entry.chatSessionId === coordinatorSessionId) ??
+      null
+    if (!coordinatorBot) {
+      const lineage = createOrchestrationWorkerLineageLookup({
+        getOrchestrationDb: () => args.db,
+        getSessionWorkspaceId: getWorkspaceId
+      }).resolveWorkerLineage(coordinatorSessionId)
+      if (lineage.status === 'resolved') {
+        const rootWorkspace = getWorkspaceId(lineage.creatorSessionId)
+        coordinatorBot =
+          (rootWorkspace ? lookup.byHome(rootWorkspace) : null) ??
+          bots.find((entry) => entry.chatSessionId === lineage.creatorSessionId) ??
+          null
+      }
+    }
+    if (coordinatorBot && botRequiresProviderBinding(coordinatorBot.execution)) {
+      const targetBot = lookup.byHome(session.location.workspaceId)
+      const sameBotHome = targetBot?.id === coordinatorBot.id
+      if (!sameBotHome && !isBotProviderIsolatedRecord(session)) {
+        throw new OrchestrationError(
+          'agent_unconfigured',
+          `Cannot dispatch work from provider-isolated bot "${coordinatorBot.name}" to pre-existing host-authenticated session ${formatOrcaSessionAddress(args.chat)}. Omit --terminal to create a dedicated isolated worker session.`
+        )
+      }
+    }
   }
 }

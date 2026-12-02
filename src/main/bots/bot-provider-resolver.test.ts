@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -10,8 +10,9 @@ import {
 import type { Bot } from '../../shared/bot-types'
 import { BotProviderError } from '../../shared/bots/bot-provider-errors'
 import { BotProviderCredentialStore } from './bot-provider-credentials'
-import { BotProviderStore } from './bot-provider-store'
+import { BotProviderStore, botProvidersFilePath } from './bot-provider-store'
 import { resolveBotExecutionContext } from './bot-provider-resolver'
+import { resolveBotStartOptions } from './bot-start-options'
 import {
   applyBotProviderLaunchEnv,
   ensureBotProviderIsolatedConfigDir
@@ -459,5 +460,156 @@ describe('BotProviderStore, Resolver & Launch Env Isolation (A01, A04, A06, A07,
       isolatedConfigRoot: isolatedRoot
     })
     expect(officialRun.context.baseUrl).toBe('https://api.anthropic.com')
+  })
+
+  it('fails closed and leaves bot-providers.json untouched on invalid JSON, wrong version, or invalid record schema (R4)', async () => {
+    const storePath = botProvidersFilePath(tempRoot)
+    const cases = [
+      '{ not valid json',
+      JSON.stringify({ version: 2, providers: [] }),
+      JSON.stringify({
+        version: 1,
+        providers: [
+          {
+            id: 'prov-good',
+            displayName: 'Good Provider',
+            adapter: 'claude',
+            protocol: 'anthropic-messages',
+            credentialRef: 'cred_good',
+            configVersion: 1,
+            createdAt: 1700000000000,
+            updatedAt: 1700000000000
+          },
+          {
+            id: 'prov-broken',
+            displayName: 'Broken Provider',
+            adapter: 'claude',
+            protocol: 'anthropic-messages'
+            // missing credentialRef & timestamps
+          }
+        ]
+      })
+    ]
+
+    for (const raw of cases) {
+      writeFileSync(storePath, raw, 'utf8')
+      await expect(providerStore.list()).rejects.toThrowError(BotProviderError)
+      await expect(
+        providerStore.create({
+          displayName: 'Should Not Overwrite',
+          adapter: 'claude',
+          protocol: 'anthropic-messages'
+        })
+      ).rejects.toThrowError(BotProviderError)
+      expect(readFileSync(storePath, 'utf8')).toBe(raw)
+    }
+  })
+
+  it('refuses to launch or start a bot marked with invalid execution config without falling back to host_default (R5)', async () => {
+    const invalidBot = makeBot({
+      id: 'bot-invalid-exec',
+      name: 'Needs Repair Bot',
+      execution: {
+        authMode: 'provider_invalid',
+        reason: 'Malformed persisted execution config'
+      }
+    })
+
+    await expect(
+      resolveBotExecutionContext({
+        bot: invalidBot,
+        runId: 'run-r5-invalid',
+        executionHostId: 'local',
+        providerStore,
+        credentialStore,
+        isolatedConfigRoot: isolatedRoot
+      })
+    ).rejects.toMatchObject({ code: 'missing_provider_config' })
+
+    await expect(resolveBotStartOptions(() => ({}), invalidBot, false)).rejects.toMatchObject({
+      code: 'missing_provider_config'
+    })
+  })
+
+  it('strips CLAUDE_CODE_USE_*, CLAUDE_CODE_SKIP_*, ANTHROPIC_* prefixes and host AWS/GCP cloud credentials on POSIX and Windows while keeping enterprise HTTPS_PROXY (M5)', async () => {
+    const prov = await providerStore.create({
+      displayName: 'M5 Prefix Provider',
+      adapter: 'claude',
+      protocol: 'anthropic-messages'
+    })
+    const fakeKey = 'sk-ant-mock-m5-prefix-key'
+    await credentialStore.save({
+      providerId: prov.id,
+      credentialRef: prov.credentialRef,
+      executionHostId: 'local',
+      apiKey: fakeKey
+    })
+    const resolved = await resolveBotExecutionContext({
+      bot: makeBot({ execution: { authMode: 'provider', providerId: prov.id } }),
+      runId: 'run-m5',
+      executionHostId: 'local',
+      providerStore,
+      credentialStore,
+      isolatedConfigRoot: isolatedRoot
+    })
+
+    const posixEnv = applyBotProviderLaunchEnv(
+      {
+        PATH: '/usr/bin',
+        HTTPS_PROXY: 'https://corp-proxy.internal:8443',
+        HTTP_PROXY: 'http://corp-proxy.internal:8080',
+        NO_PROXY: 'localhost,127.0.0.1',
+        CLAUDE_CODE_USE_FUTURE_BACKEND: '1',
+        CLAUDE_CODE_SKIP_FUTURE_AUTH: '1',
+        ANTHROPIC_FUTURE_TOKEN: 'future-leak',
+        ANTHROPIC_CUSTOM_HEADERS: 'x-corp: value',
+        AWS_ACCESS_KEY_ID: 'AKIATESTHOST',
+        AWS_SECRET_ACCESS_KEY: 'secret-host-aws',
+        AWS_SESSION_TOKEN: 'session-host-aws',
+        AWS_PROFILE: 'corp-admin',
+        GOOGLE_APPLICATION_CREDENTIALS: '/etc/gcp/adc.json'
+      },
+      resolved.launchPlan!,
+      { platform: 'darwin' }
+    )
+    expect(posixEnv.CLAUDE_CODE_USE_FUTURE_BACKEND).toBeUndefined()
+    expect(posixEnv.CLAUDE_CODE_SKIP_FUTURE_AUTH).toBeUndefined()
+    expect(posixEnv.ANTHROPIC_FUTURE_TOKEN).toBeUndefined()
+    expect(posixEnv.ANTHROPIC_CUSTOM_HEADERS).toBeUndefined()
+    expect(posixEnv.AWS_ACCESS_KEY_ID).toBeUndefined()
+    expect(posixEnv.AWS_SECRET_ACCESS_KEY).toBeUndefined()
+    expect(posixEnv.AWS_SESSION_TOKEN).toBeUndefined()
+    expect(posixEnv.AWS_PROFILE).toBeUndefined()
+    expect(posixEnv.GOOGLE_APPLICATION_CREDENTIALS).toBeUndefined()
+    expect(posixEnv.ANTHROPIC_API_KEY).toBe(fakeKey)
+    expect(posixEnv.ANTHROPIC_BASE_URL).toBe('https://api.anthropic.com')
+    expect(posixEnv.HTTPS_PROXY).toBe('https://corp-proxy.internal:8443')
+    expect(posixEnv.HTTP_PROXY).toBe('http://corp-proxy.internal:8080')
+    expect(posixEnv.NO_PROXY).toBe('localhost,127.0.0.1')
+
+    const winEnv = applyBotProviderLaunchEnv(
+      {
+        Path: 'C:\\Windows\\System32',
+        Claude_Code_Use_Future_Backend: '1',
+        claude_code_skip_future_auth: '1',
+        Anthropic_Future_Token: 'win-future-leak',
+        Aws_Access_Key_Id: 'AKIAWINHOST',
+        aws_secret_access_key: 'win-secret',
+        Aws_Session_Token: 'win-session',
+        aws_profile: 'win-profile',
+        Google_Application_Credentials: 'C:\\gcp\\adc.json'
+      },
+      resolved.launchPlan!,
+      { platform: 'win32' }
+    )
+    expect(winEnv.Claude_Code_Use_Future_Backend).toBeUndefined()
+    expect(winEnv.claude_code_skip_future_auth).toBeUndefined()
+    expect(winEnv.Anthropic_Future_Token).toBeUndefined()
+    expect(winEnv.Aws_Access_Key_Id).toBeUndefined()
+    expect(winEnv.aws_secret_access_key).toBeUndefined()
+    expect(winEnv.Aws_Session_Token).toBeUndefined()
+    expect(winEnv.aws_profile).toBeUndefined()
+    expect(winEnv.Google_Application_Credentials).toBeUndefined()
+    expect(winEnv.ANTHROPIC_API_KEY).toBe(fakeKey)
   })
 })

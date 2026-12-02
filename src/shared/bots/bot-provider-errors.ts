@@ -45,6 +45,35 @@ export function redactProviderSecrets(text: string, secrets: readonly string[] =
   return result
 }
 
+const MAX_REDACTION_DEPTH = 16
+
+/** Recursively redacts provider secrets and known API-key patterns from structured frame payloads. */
+export function redactProviderSecretsDeep<T>(value: T, secrets: readonly string[] = []): T {
+  const seen = new WeakSet<object>()
+  const visit = (node: unknown, depth: number): unknown => {
+    if (typeof node === 'string') {
+      return redactProviderSecrets(node, secrets)
+    }
+    if (typeof node !== 'object' || node === null || depth >= MAX_REDACTION_DEPTH) {
+      return node
+    }
+    if (seen.has(node)) {
+      return '[Circular]'
+    }
+    seen.add(node)
+    if (Array.isArray(node)) {
+      return node.map((item) => visit(item, depth + 1))
+    }
+    const out: Record<string, unknown> = {}
+    for (const [key, entry] of Object.entries(node)) {
+      out[key] = visit(entry, depth + 1)
+    }
+    return out
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: structure-preserving recursive string redaction returns the same runtime shape as input T.
+  return visit(value, 0) as T
+}
+
 export type BotProviderErrorDetails = {
   statusCode?: number
   requestId?: string | null

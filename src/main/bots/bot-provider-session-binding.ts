@@ -17,7 +17,7 @@ import type { BotProviderStore } from './bot-provider-store'
 
 export type WorkerLineageResolution =
   | { status: 'not_worker' }
-  | { status: 'resolved'; creatorSessionId: string }
+  | { status: 'resolved'; creatorSessionId: string; externalAssignee?: boolean }
   | { status: 'unresolved'; reason: string; cause?: unknown }
 
 export type WorkerBotLineageLookup = {
@@ -25,6 +25,8 @@ export type WorkerBotLineageLookup = {
   resolveWorkerLineage: (sessionId: string) => WorkerLineageResolution
   /** Reads the workspaceId for a given session ID from the session record store. */
   getSessionWorkspaceId: (sessionId: string) => string | null
+  /** Optional signal identifying sessions registered as orchestration workers when OrchestrationDb is unavailable. */
+  isKnownWorkerSession?: (sessionId: string) => boolean
 }
 
 export type SessionRecordForProvider = {
@@ -34,6 +36,7 @@ export type SessionRecordForProvider = {
   accountHome?: AgentSessionRecord['accountHome'] | { path?: string }
   launchedAccount?: AgentSessionRecord['launchedAccount']
   acquiredAccount?: AgentSessionRecord['acquiredAccount']
+  providerHandleChain?: AgentSessionRecord['providerHandleChain']
 }
 
 export type BotProviderSessionResolver = (
@@ -59,6 +62,13 @@ function readNestedHomePath(value: unknown): string | null {
   }
   if ('path' in value && typeof value.path === 'string') {
     return value.path
+  }
+  if (
+    'accountHome' in value &&
+    typeof value.accountHome === 'object' &&
+    value.accountHome !== null
+  ) {
+    return readNestedHomePath(value.accountHome)
   }
   if ('recipe' in value && typeof value.recipe === 'object' && value.recipe !== null) {
     return readNestedHomePath(value.recipe)
@@ -90,6 +100,8 @@ export function createOrchestrationWorkerLineageLookup(deps: {
   getSessionWorkspaceId: (sessionId: string) => string | null
   /** Optional signal that no orchestration DB file exists on disk yet (so no worker dispatches exist). */
   hasOrchestrationDbFile?: () => boolean
+  /** Optional signal identifying sessions known to be orchestration workers when DB is unavailable. */
+  isKnownWorkerSession?: (sessionId: string) => boolean
 }): WorkerBotLineageLookup {
   return {
     resolveWorkerLineage: (sessionId) => {
@@ -117,7 +129,13 @@ export function createOrchestrationWorkerLineageLookup(deps: {
         if (!initialDispatch) {
           return { status: 'not_worker' }
         }
-        return walkDispatchToRootCreatorSession(db, initialDispatch, sessionId)
+        const walked = walkDispatchToRootCreatorSession(db, initialDispatch, sessionId)
+        if (walked.status !== 'resolved') {
+          return walked
+        }
+        const resource = db.getWorkerTerminalResourceByOwner(initialDispatch.id)
+        const externalAssignee = resource?.ownership_state === 'external'
+        return externalAssignee ? { ...walked, externalAssignee: true } : walked
       } catch (cause) {
         return {
           status: 'unresolved',
@@ -126,7 +144,8 @@ export function createOrchestrationWorkerLineageLookup(deps: {
         }
       }
     },
-    getSessionWorkspaceId: deps.getSessionWorkspaceId
+    getSessionWorkspaceId: deps.getSessionWorkspaceId,
+    ...(deps.isKnownWorkerSession ? { isKnownWorkerSession: deps.isKnownWorkerSession } : {})
   }
 }
 
@@ -214,16 +233,23 @@ export function createBotProviderSessionResolver(deps: {
 
     let bot = lookup.byHome(record.location.workspaceId)
     let inheritedFromBotId: string | undefined
+    let externalWorkerAssignee = false
 
     if (!bot && deps.workerLineage && (hasProviderBot || previouslyIsolated)) {
       const lineage = deps.workerLineage.resolveWorkerLineage(record.sessionId)
       if (lineage.status === 'unresolved') {
+        const knownWorkerCheck = deps.workerLineage.isKnownWorkerSession
+        // When OrchestrationDb is unavailable, fail closed for provider-isolated or known worker sessions while letting unrelated ordinary chats start.
+        if (knownWorkerCheck && !previouslyIsolated && !knownWorkerCheck(record.sessionId)) {
+          return null
+        }
         throw new BotProviderError('missing_provider_config', lineage.reason, {
           executionHostId: record.location.executionHostId,
           cause: lineage.cause
         })
       }
       if (lineage.status === 'resolved') {
+        externalWorkerAssignee = lineage.externalAssignee === true
         const creatorWorkspaceId = deps.workerLineage.getSessionWorkspaceId(
           lineage.creatorSessionId
         )
@@ -259,8 +285,30 @@ export function createBotProviderSessionResolver(deps: {
       return null
     }
 
+    // Never silently switch a pre-existing host-authenticated ordinary session onto a Bot's independent API key.
+    if (inheritedFromBotId && !previouslyIsolated) {
+      const hasPriorHostAuth =
+        Boolean(record.launchedAccount) ||
+        Boolean(record.acquiredAccount) ||
+        (Array.isArray(record.providerHandleChain) && record.providerHandleChain.length > 0)
+      if (hasPriorHostAuth || externalWorkerAssignee) {
+        throw new BotProviderError(
+          'incompatible_provider_adapter',
+          `Refusing to switch pre-existing host-authenticated session "${record.sessionId}" onto Bot "${bot.id}"'s independent API provider. Dispatch a dedicated worker session instead.`,
+          { executionHostId: record.location.executionHostId }
+        )
+      }
+    }
+
     const parsedAgent = BotAgentReadSchema.safeParse(record.provider)
-    const effectiveAgent = parsedAgent.success ? parsedAgent.data : bot.agent
+    if (!parsedAgent.success) {
+      throw new BotProviderError(
+        'incompatible_provider_adapter',
+        `Session agent "${record.provider}" is incompatible with independent Bot provider execution.`,
+        { executionHostId: record.location.executionHostId }
+      )
+    }
+    const effectiveAgent = parsedAgent.data
     const resolved = await resolveBotExecutionContext({
       bot: { ...bot, agent: effectiveAgent },
       runId: `run_${record.sessionId}_${randomUUID().slice(0, 8)}`,

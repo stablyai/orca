@@ -237,6 +237,7 @@ export type ClaudeAcquisitionAttempt = {
     | 'configuredProgram'
     | 'prefixArgs'
     | 'botProviderBinding'
+    | 'env'
   >
 }
 

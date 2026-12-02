@@ -66,7 +66,13 @@ export async function acquireClaudeSession({
     String(input.fence),
     delivery,
     () => (liveSession && sessions.get(sessionId) === liveSession ? liveSession : null),
-    (message) => startup.accept(claudeStartupResultError(message))
+    (message) => {
+      const apiKey =
+        attempt.launch?.botProviderBinding?.authMode === 'provider'
+          ? attempt.launch.env?.ANTHROPIC_API_KEY
+          : undefined
+      return startup.accept(claudeStartupResultError(message, apiKey ? [apiKey] : []))
+    }
   )
   const contextActivity = translator?.contextActivity ?? 0
   const recordTurnEnd = claudeTurnResumePointWriter(sessionId, sessions, deps)

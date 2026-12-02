@@ -18,7 +18,7 @@ function cloneProcessEnv(source: NodeJS.ProcessEnv): Record<string, string> {
   return env
 }
 
-function stripEnvKeys(
+export function stripEnvKeys(
   env: Record<string, string>,
   keys: readonly string[],
   platform: NodeJS.Platform
@@ -34,11 +34,28 @@ function stripEnvKeys(
   return env
 }
 
+export function stripEnvPrefixes(
+  env: Record<string, string>,
+  prefixes: readonly string[],
+  platform: NodeJS.Platform
+): Record<string, string> {
+  const normalizedPrefixes =
+    platform === 'win32' ? prefixes.map((prefix) => prefix.toUpperCase()) : prefixes
+  for (const envKey of Object.keys(env)) {
+    const candidate = platform === 'win32' ? envKey.toUpperCase() : envKey
+    if (normalizedPrefixes.some((prefix) => candidate.startsWith(prefix))) {
+      delete env[envKey]
+    }
+  }
+  return env
+}
+
 export function buildClaudeChildProcessEnv(
   configuredEnv: Record<string, string> = {},
   options: {
     inheritedEnv?: NodeJS.ProcessEnv
     envToDelete?: readonly string[]
+    envPrefixesToDelete?: readonly string[]
     platform?: NodeJS.Platform
   } = {}
 ): Record<string, string> {
@@ -76,6 +93,9 @@ export function buildClaudeChildProcessEnv(
     )
   }
   stripInheritedAgentSessionEnv(env, { platform })
+  if (options.envPrefixesToDelete && options.envPrefixesToDelete.length > 0) {
+    stripEnvPrefixes(env, options.envPrefixesToDelete, platform)
+  }
   const configured = { ...env, ...configuredEnv }
   if (options.envToDelete && options.envToDelete.length > 0) {
     stripEnvKeys(configured, options.envToDelete, platform)

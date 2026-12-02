@@ -18,6 +18,8 @@ import { buildClaudeChildProcessEnv } from '../../child-process/claude-child-pro
 import { openClaudeStreamJsonConnection } from '../../claude-stream-json-connection'
 import { claudeNamingLaunchInputs } from '../../conversation-naming/claude-naming-invocation'
 import { claudeConfigDirEnvPatch, withoutInheritedClaudeConfigDir } from './claude-config-dir-pin'
+import { claudeStructuredSpawnOptions } from './claude-structured-spawn-options'
+import { BotProviderError } from '../../../../shared/bots/bot-provider-errors'
 import { createClaudeStructuredLaunchResolver } from '../../../runtime/agent-session/launch/structured-agent-launch-composition.test-support'
 
 function createMockSecretStore(): SecretStore {
@@ -576,5 +578,294 @@ describe('claudeStructuredLaunchPart with Bot independent provider (A01, A04, A0
     expect(winChildEnv.anthropic_foundry_api_key).toBeUndefined()
     expect(winChildEnv.Claude_Code_Api_Key_Helper).toBeUndefined()
     expect(winChildEnv.ANTHROPIC_API_KEY).toBe('sk-ant-fake-h6-h7-key')
+  })
+
+  it('prevents Worker host model seed and bot.launch.model from overriding Bot modelOverride or Provider defaultModel (M1)', async () => {
+    const prov = await providers.create({
+      displayName: 'M1 Provider',
+      adapter: 'claude',
+      protocol: 'anthropic-messages',
+      defaultModel: 'claude-haiku-4-5'
+    })
+    await credentials.save({
+      providerId: prov.id,
+      credentialRef: prov.credentialRef,
+      apiKey: 'sk-ant-fake-m1-key'
+    })
+
+    const botDefaultModel: Bot = {
+      ...makeBot('bot-m1-default', 'fw-m1-default', { authMode: 'provider', providerId: prov.id }),
+      launch: { model: 'host-bot-launch-model' }
+    }
+    const botOverrideModel: Bot = {
+      ...makeBot('bot-m1-override', 'fw-m1-override', {
+        authMode: 'provider',
+        providerId: prov.id,
+        modelOverride: 'claude-sonnet-4-5'
+      }),
+      launch: { model: 'host-bot-launch-model' }
+    }
+
+    const records = new Map<string, AgentSessionRecord>([
+      ['sess-worker-m1-default', makeRecord('sess-worker-m1-default', 'repo::/tmp/wt-m1-1')],
+      ['sess-worker-m1-override', makeRecord('sess-worker-m1-override', 'repo::/tmp/wt-m1-2')]
+    ])
+
+    const resolveBotProviderLaunch = createBotProviderSessionResolver({
+      getBots: () => [botDefaultModel, botOverrideModel],
+      providerStore: providers,
+      credentialStore: credentials,
+      isolatedConfigRoot: join(tempRoot, 'isolated-homes'),
+      workerLineage: {
+        resolveWorkerLineage: (sessionId) =>
+          sessionId === 'sess-worker-m1-default'
+            ? { status: 'resolved', creatorSessionId: 'creator-m1-default' }
+            : sessionId === 'sess-worker-m1-override'
+              ? { status: 'resolved', creatorSessionId: 'creator-m1-override' }
+              : { status: 'not_worker' },
+        getSessionWorkspaceId: (sessionId) =>
+          sessionId === 'creator-m1-default'
+            ? folderWorkspaceKey('fw-m1-default')
+            : sessionId === 'creator-m1-override'
+              ? folderWorkspaceKey('fw-m1-override')
+              : null
+      }
+    })
+
+    const resolver = createClaudeStructuredLaunchResolver({
+      store: {
+        getRecord: (id) => records.get(id) ?? null,
+        pinLaunchDirectory: async (id) => records.get(id)!
+      },
+      resolveWorkspacePath: async () => tempRoot,
+      resolveCommand: () => ({ command: '/usr/local/bin/claude', prefixArgs: [] }),
+      resolveLaunchArgs: () => ['--model', 'host-cli-arg-model'],
+      resolveAuthPolicy: () => ({ account: 'system' }),
+      resolveInheritedEnv: async () => ({ PATH: '/usr/bin:/bin', HOME: '/Users/example' }),
+      resolveBotProviderLaunch
+    })
+
+    const defaultLaunch = await resolver({
+      identity: makeIdentity('sess-worker-m1-default', 'repo::/tmp/wt-m1-1'),
+      spawnToken: null
+    })
+    const defaultSpawn = claudeStructuredSpawnOptions({
+      launch: defaultLaunch,
+      saved: { model: 'host-worker-seed-model' },
+      effortFlag: 'unknown',
+      flagSettingsControl: 'unknown'
+    })
+    expect(defaultSpawn.sdkOptions.model).toBe('claude-haiku-4-5')
+
+    const overrideLaunch = await resolver({
+      identity: makeIdentity('sess-worker-m1-override', 'repo::/tmp/wt-m1-2'),
+      spawnToken: null
+    })
+    const overrideSpawn = claudeStructuredSpawnOptions({
+      launch: overrideLaunch,
+      saved: { model: 'host-worker-seed-model' },
+      effortFlag: 'unknown',
+      flagSettingsControl: 'unknown'
+    })
+    expect(overrideSpawn.sdkOptions.model).toBe('claude-sonnet-4-5')
+  })
+
+  it('enables --strict-mcp-config and strips configured --mcp-config in provider mode to block project .mcp.json (M6)', async () => {
+    const prov = await providers.create({
+      displayName: 'M6 Strict MCP Provider',
+      adapter: 'claude',
+      protocol: 'anthropic-messages'
+    })
+    await credentials.save({
+      providerId: prov.id,
+      credentialRef: prov.credentialRef,
+      apiKey: 'sk-ant-fake-m6-key'
+    })
+    const providerBot = makeBot('bot-m6', 'fw-m6', { authMode: 'provider', providerId: prov.id })
+    const records = new Map<string, AgentSessionRecord>([
+      ['sess-bot-m6', makeRecord('sess-bot-m6', folderWorkspaceKey('fw-m6'))],
+      ['sess-normal-m6', makeRecord('sess-normal-m6', 'repo::/tmp/normal-m6')]
+    ])
+
+    const resolveBotProviderLaunch = createBotProviderSessionResolver({
+      getBots: () => [providerBot],
+      providerStore: providers,
+      credentialStore: credentials,
+      isolatedConfigRoot: join(tempRoot, 'isolated-homes')
+    })
+
+    const resolver = createClaudeStructuredLaunchResolver({
+      store: {
+        getRecord: (id) => records.get(id) ?? null,
+        pinLaunchDirectory: async (id) => records.get(id)!
+      },
+      resolveWorkspacePath: async () => tempRoot,
+      resolveCommand: () => ({ command: '/usr/local/bin/claude', prefixArgs: [] }),
+      resolveLaunchArgs: () => ['--mcp-config', '/tmp/host-project.mcp.json'],
+      resolveAuthPolicy: () => ({ account: 'system' }),
+      resolveInheritedEnv: async () => ({ PATH: '/usr/bin:/bin', HOME: '/Users/example' }),
+      resolveBotProviderLaunch
+    })
+
+    const providerLaunch = await resolver({
+      identity: makeIdentity('sess-bot-m6', folderWorkspaceKey('fw-m6')),
+      spawnToken: null
+    })
+    const normalLaunch = await resolver({
+      identity: makeIdentity('sess-normal-m6', 'repo::/tmp/normal-m6'),
+      spawnToken: null
+    })
+
+    expect(providerLaunch.options.strictMcpConfig).toBe(true)
+    expect(providerLaunch.options.extraArgs?.['mcp-config']).toBeUndefined()
+    expect(normalLaunch.options.strictMcpConfig).toBeUndefined()
+
+    let capturedArgs: readonly string[] | undefined
+    const child = createFakePipedChild(65433)
+    child.kill.mockImplementation(() => false)
+    const conn = await openClaudeStreamJsonConnection(
+      {
+        pathToClaudeCodeExecutable: providerLaunch.pathToClaudeCodeExecutable,
+        prefixArgs: providerLaunch.prefixArgs,
+        options: providerLaunch.options,
+        cwd: providerLaunch.cwd,
+        env: providerLaunch.env,
+        envToDelete: providerLaunch.envToDelete,
+        omitClaudeEntrypoint: providerLaunch.omitClaudeEntrypoint
+      },
+      {},
+      (spec) => {
+        capturedArgs = spec.args
+        return child
+      }
+    )
+    child.emit('exit', 0, null)
+    child.emit('close', 0, null)
+    child.stdout.end()
+    child.stderr.end()
+    await conn.close()
+    expect(capturedArgs).toContain('--strict-mcp-config')
+    expect(capturedArgs).not.toContain('/tmp/host-project.mcp.json')
+  })
+
+  it('throws instead of falling back to host_default binding when providerPlan configVersion is null (M9)', async () => {
+    const record = makeRecord('sess-m9', folderWorkspaceKey('fw-m9'))
+    const resolver = createClaudeStructuredLaunchResolver({
+      store: {
+        getRecord: () => record,
+        pinLaunchDirectory: async () => record
+      },
+      resolveWorkspacePath: async () => tempRoot,
+      resolveCommand: () => ({ command: '/usr/local/bin/claude', prefixArgs: [] }),
+      resolveLaunchArgs: () => [],
+      resolveAuthPolicy: () => ({ account: 'system' }),
+      resolveInheritedEnv: async () => ({ PATH: '/usr/bin:/bin', HOME: '/Users/example' }),
+      resolveBotProviderLaunch: async () => ({
+        context: Object.freeze({
+          botId: 'bot-m9',
+          runId: 'run-m9',
+          executionHostId: 'local',
+          authMode: 'provider',
+          resolvedProviderId: 'prov-m9',
+          adapter: 'claude',
+          protocol: 'anthropic-messages',
+          baseUrl: 'https://api.anthropic.com',
+          effectiveModel: null,
+          configVersion: null,
+          credentialRef: 'cred-m9'
+        }),
+        isolatedConfigDir: join(tempRoot, 'isolated-m9'),
+        effectiveModel: null,
+        envToDelete: [],
+        envToInject: {
+          ANTHROPIC_API_KEY: 'sk-ant-fake-m9',
+          ANTHROPIC_BASE_URL: 'https://api.anthropic.com',
+          CLAUDE_CONFIG_DIR: join(tempRoot, 'isolated-m9')
+        }
+      })
+    })
+
+    await expect(
+      resolver({
+        identity: makeIdentity('sess-m9', folderWorkspaceKey('fw-m9')),
+        spawnToken: null
+      })
+    ).rejects.toThrowError(BotProviderError)
+  })
+
+  it('strips envToDelete and provider prefixes case-insensitively on Windows and pins user-only settings in claudeNamingLaunchInputs (M4, M5)', async () => {
+    const prov = await providers.create({
+      displayName: 'M4 Naming Provider',
+      adapter: 'claude',
+      protocol: 'anthropic-messages'
+    })
+    const fakeKey = 'sk-ant-fake-m4-naming-key'
+    await credentials.save({
+      providerId: prov.id,
+      credentialRef: prov.credentialRef,
+      apiKey: fakeKey
+    })
+    const providerBot = makeBot('bot-m4', 'fw-m4', { authMode: 'provider', providerId: prov.id })
+    const records = new Map<string, AgentSessionRecord>([
+      ['sess-bot-m4', makeRecord('sess-bot-m4', folderWorkspaceKey('fw-m4'))],
+      ['sess-normal-m4', makeRecord('sess-normal-m4', 'repo::/tmp/normal-m4')]
+    ])
+
+    const resolveBotProviderLaunch = createBotProviderSessionResolver({
+      getBots: () => [providerBot],
+      providerStore: providers,
+      credentialStore: credentials,
+      isolatedConfigRoot: join(tempRoot, 'isolated-homes')
+    })
+
+    const resolver = createClaudeStructuredLaunchResolver({
+      store: {
+        getRecord: (id) => records.get(id) ?? null,
+        pinLaunchDirectory: async (id) => records.get(id)!
+      },
+      resolveWorkspacePath: async () => tempRoot,
+      resolveCommand: () => ({ command: '/usr/local/bin/claude', prefixArgs: [] }),
+      resolveLaunchArgs: () => ['--settings', '/tmp/project-settings.json'],
+      resolveAuthPolicy: () => ({ account: 'system' }),
+      resolveInheritedEnv: async () => ({ PATH: '/usr/bin:/bin', HOME: '/Users/example' }),
+      resolveBotProviderLaunch
+    })
+
+    const providerLaunch = await resolver({
+      identity: makeIdentity('sess-bot-m4', folderWorkspaceKey('fw-m4')),
+      spawnToken: null
+    })
+    const normalLaunch = await resolver({
+      identity: makeIdentity('sess-normal-m4', 'repo::/tmp/normal-m4'),
+      spawnToken: null
+    })
+
+    const winInheritedEnv: NodeJS.ProcessEnv = {
+      Path: 'C:\\Windows\\System32',
+      Claude_Code_Oauth_Token: 'win-oauth-leak',
+      Claude_Code_Use_Future_Cloud: '1',
+      claude_code_skip_future_check: '1',
+      Anthropic_Future_Header: 'win-future-header',
+      Aws_Access_Key_Id: 'AKIAWINNAMING',
+      Google_Application_Credentials: 'C:\\adc.json'
+    }
+
+    const namingInputs = claudeNamingLaunchInputs(providerLaunch, {
+      inheritedEnv: winInheritedEnv,
+      platform: 'win32'
+    })
+    expect(namingInputs.env.Claude_Code_Oauth_Token).toBeUndefined()
+    expect(namingInputs.env.Claude_Code_Use_Future_Cloud).toBeUndefined()
+    expect(namingInputs.env.claude_code_skip_future_check).toBeUndefined()
+    expect(namingInputs.env.Anthropic_Future_Header).toBeUndefined()
+    expect(namingInputs.env.Aws_Access_Key_Id).toBeUndefined()
+    expect(namingInputs.env.Google_Application_Credentials).toBeUndefined()
+    expect(namingInputs.env.ANTHROPIC_API_KEY).toBe(fakeKey)
+    expect(namingInputs.env.ANTHROPIC_BASE_URL).toBe('https://api.anthropic.com')
+    expect(namingInputs.extraArgs['setting-sources']).toBe('user')
+    expect(namingInputs.extraArgs.settings).toBeUndefined()
+
+    const normalNaming = claudeNamingLaunchInputs(normalLaunch)
+    expect(normalNaming.extraArgs['setting-sources']).toBeUndefined()
   })
 })

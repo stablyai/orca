@@ -75,6 +75,14 @@ export async function resolveBotExecutionContext(
     return { context, launchPlan: null }
   }
 
+  if (execution.authMode === 'provider_invalid') {
+    throw new BotProviderError(
+      'missing_provider_config',
+      `This bot's independent provider configuration is invalid and must be repaired in Bot Settings before running${execution.reason ? ` (${execution.reason})` : ''}.`,
+      { executionHostId }
+    )
+  }
+
   if (execution.authMode === 'provider_binding_required') {
     throw new BotProviderError(
       'missing_provider_config',
@@ -164,9 +172,8 @@ export async function resolveBotExecutionContext(
     )
   }
 
-  // Precedence: explicit Bot model override -> Bot launch model -> Provider default model.
-  const effectiveModel =
-    execution.modelOverride ?? input.bot.launch?.model ?? provider.defaultModel ?? null
+  // Precedence in provider mode: explicit Bot model override -> Provider default model.
+  const effectiveModel = execution.modelOverride ?? provider.defaultModel ?? null
 
   const isolatedConfigRoot = input.isolatedConfigRoot ?? defaultBotProviderIsolatedConfigRoot()
   const isolatedConfigDir = join(

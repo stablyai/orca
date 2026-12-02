@@ -40,6 +40,7 @@ import {
   CLAUDE_INFORMATIONAL_FRAME_KIND,
   claudeInformationalRowBody
 } from '../journal/claude-informational-row'
+import { redactProviderSecretsDeep } from '../../../../shared/bots/bot-provider-errors'
 
 export function claudeProviderFrameKind(message: Record<string, unknown>): string {
   const type = claudeText(message.type) ?? 'unknown'
@@ -125,7 +126,9 @@ export function createClaudeProviderFrameFallback(
   sink: StructuredAgentSessionEventSink,
   acquisitionId: string,
   /** The frame's turn — the open one once `beforeAppend` ran — or the conversation. */
-  turnScope: () => AgentJournalTurnScope
+  turnScope: () => AgentJournalTurnScope,
+  /** Active provider secrets to redact from every raw fallback payload before journaling. */
+  secrets?: () => readonly string[]
 ): {
   /** Override visible wording; a status body also supplies tone and failure facts. */
   append: (
@@ -152,8 +155,14 @@ export function createClaudeProviderFrameFallback(
   let sequence = 0
   const retryRun = createClaudeApiRetryRuns()
   return {
-    append: (kind, payload, display, beforeAppend, options, stamp, stopReading) => {
+    append: (kind, rawPayload, rawDisplay, beforeAppend, options, stamp, stopReading) => {
       sequence += 1
+      const activeSecrets = secrets?.() ?? []
+      const payload = redactProviderSecretsDeep(rawPayload, activeSecrets)
+      const display =
+        rawDisplay !== undefined && rawDisplay !== null
+          ? redactProviderSecretsDeep(rawDisplay, activeSecrets)
+          : rawDisplay
       const retrying = kind === CLAUDE_API_RETRY_FRAME_KIND ? claudeRecord(payload) : null
       if (retrying) {
         beforeAppend?.()

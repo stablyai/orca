@@ -2,6 +2,7 @@ import { claudeBotSessionOptions } from './claude-bot-session-options'
 import { withSessionMcpToolsEnv } from '../../../mcp-servers/session-mcp-tools'
 import {
   prepareClaudeAccountWithProvider,
+  resolveClaudeBotProviderBinding,
   resolveClaudeProbeEnvWithProvider
 } from './claude-bot-provider-launch'
 import {
@@ -106,8 +107,16 @@ export function claudeStructuredLaunchPart(
   return async (basis, identity) => {
     const { record } = basis
     // Resolve independent Bot provider first: incomplete provider config or unresolved lineage fails closed before host auth runs.
-    const providerPlan = (await deps.resolveBotProviderLaunch?.(record)) ?? null
-    if (!providerPlan && !deps.resolveBotProviderLaunch && isBotProviderIsolatedRecord(record)) {
+    const providerPlan =
+      basis.botProviderPlan !== undefined
+        ? basis.botProviderPlan
+        : ((await deps.resolveBotProviderLaunch?.(record)) ?? null)
+    if (
+      !providerPlan &&
+      basis.botProviderPlan === undefined &&
+      !deps.resolveBotProviderLaunch &&
+      isBotProviderIsolatedRecord(record)
+    ) {
       throw new BotProviderError(
         'missing_provider_config',
         `Session "${record.sessionId}" is bound to an isolated Bot provider profile, but no provider resolver is installed; refusing to fall back to host default authentication.`,
@@ -181,7 +190,8 @@ export function claudeStructuredLaunchPart(
       ...(providerPlan
         ? {
             settingSources: CLAUDE_PROVIDER_ISOLATED_SETTING_SOURCES,
-            stripSettingsArg: true
+            stripSettingsArg: true,
+            isolateProviderArgs: true
           }
         : {})
     })
@@ -250,6 +260,7 @@ export function claudeStructuredLaunchPart(
     const delivered = await deliverHostMcpServers(record.sessionId, 'Claude Code', offered, () =>
       claudeOwnServerNames(launchEnv.CLAUDE_CONFIG_DIR?.trim() || null, cwd)
     )
+    const botProviderBinding = resolveClaudeBotProviderBinding(providerPlan)
     const env = withSessionMcpToolsEnv(effectiveBaseEnv, delivered)
     return {
       launch: {
@@ -262,6 +273,7 @@ export function claudeStructuredLaunchPart(
           ...permission,
           ...discovery,
           ...(await claudeBotSessionOptions(basis, linked.projects, delivered, refused)),
+          ...(providerPlan ? { strictMcpConfig: true } : {}),
           ...(providerPlan?.effectiveModel ? { model: providerPlan.effectiveModel } : {}),
           ...(promptSuggestions ? { promptSuggestions } : {}),
           extraArgs: {
@@ -284,14 +296,7 @@ export function claudeStructuredLaunchPart(
         continuesChain,
         ...(delivered.appBound ? { appBoundGrants: true as const } : {}),
         ...(providerPlan ? { omitClaudeEntrypoint: true as const } : {}),
-        botProviderBinding:
-          providerPlan?.context.resolvedProviderId && providerPlan.context.configVersion !== null
-            ? {
-                authMode: 'provider',
-                providerId: providerPlan.context.resolvedProviderId,
-                configVersion: providerPlan.context.configVersion
-              }
-            : { authMode: 'host_default' },
+        botProviderBinding,
         ...(sources.configuredProgram ? { configuredProgram: sources.configuredProgram } : {}),
         ...(fork && head && !continuesChain
           ? { forkedFromKey: agentSessionProviderHandleKey(head) }

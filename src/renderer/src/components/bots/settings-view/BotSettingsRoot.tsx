@@ -347,7 +347,8 @@ export function BotSettingsRoot({
           </div>
         </div>
       </div>
-      {bot.execution?.authMode === 'provider_binding_required' ? (
+      {bot.execution?.authMode === 'provider_binding_required' ||
+      bot.execution?.authMode === 'provider_invalid' ? (
         <BotProviderBindingBanner bot={bot} onOpenSettings={() => open('agent')} />
       ) : null}
       <SettingsInsetGroup title={t('settings.bots.agent', 'Agent')}>

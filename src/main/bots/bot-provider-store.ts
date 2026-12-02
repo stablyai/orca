@@ -85,24 +85,41 @@ export class BotProviderStore {
       }
       throw error
     }
+    let json: unknown
     try {
-      const parsed = ProviderStoreFileSchema.safeParse(JSON.parse(raw))
-      return parsed.success ? parsed.data.providers : []
-    } catch {
-      return []
+      json = JSON.parse(raw)
+    } catch (cause) {
+      throw new BotProviderError(
+        'missing_provider_config',
+        `Provider store file "${this.filePath()}" is corrupted (invalid JSON) and was left untouched. Repair or remove it before modifying providers.`,
+        { cause }
+      )
     }
+    const parsed = ProviderStoreFileSchema.safeParse(json)
+    if (!parsed.success) {
+      throw new BotProviderError(
+        'missing_provider_config',
+        `Provider store file "${this.filePath()}" has an invalid schema or unsupported version and was left untouched. Repair or remove it before modifying providers.`,
+        { cause: parsed.error }
+      )
+    }
+    return parsed.data.providers
   }
 
   async listPublic(
-    executionHostId: string = LOCAL_EXECUTION_HOST_ID
+    executionHostId: string = LOCAL_EXECUTION_HOST_ID,
+    bots?: readonly (Pick<Bot, 'id' | 'execution'> & Partial<Pick<Bot, 'name'>>)[]
   ): Promise<ProviderConfigPublicView[]> {
     const providers = await this.list()
-    return Promise.all(providers.map((provider) => this.toPublicView(provider, executionHostId)))
+    return Promise.all(
+      providers.map((provider) => this.toPublicView(provider, executionHostId, bots))
+    )
   }
 
   async toPublicView(
     provider: ProviderConfig,
-    executionHostId: string = LOCAL_EXECUTION_HOST_ID
+    executionHostId: string = LOCAL_EXECUTION_HOST_ID,
+    bots?: readonly (Pick<Bot, 'id' | 'execution'> & Partial<Pick<Bot, 'name'>>)[]
   ): Promise<ProviderConfigPublicView> {
     const lookup = {
       providerId: provider.id,
@@ -113,13 +130,22 @@ export class BotProviderStore {
     const hasCredential =
       credentialProtection === 'os-keychain' || credentialProtection === 'host-key'
     const effectiveBaseUrl = providerEffectiveBaseUrl(provider)
+    const referencedByBots = bots
+      ? bots
+          .filter((bot) => {
+            const exec = normalizeBotExecutionConfig(bot.execution)
+            return exec.authMode === 'provider' && exec.providerId === provider.id
+          })
+          .map((bot) => ({ id: bot.id, name: bot.name ?? bot.id }))
+      : undefined
     return {
       ...provider,
       hasCredential,
       credentialProtection,
       needsReverification:
         effectiveBaseUrl !== ANTHROPIC_DEFAULT_BASE_URL &&
-        provider.verifiedBaseUrl !== effectiveBaseUrl
+        provider.verifiedBaseUrl !== effectiveBaseUrl,
+      ...(referencedByBots !== undefined ? { referencedByBots } : {})
     }
   }
 
@@ -167,79 +193,10 @@ export class BotProviderStore {
     return created
   }
 
-  async update(providerId: string, patch: UpdateBotProviderInput): Promise<ProviderConfig> {
-    return runKeyedSerializedOperation(pendingStoreWritesByPath, this.filePath(), async () => {
-      const providers = await this.list()
-      const index = providers.findIndex((entry) => entry.id === providerId)
-      if (index === -1) {
-        throw new BotProviderError(
-          'missing_provider_config',
-          `Provider "${providerId}" not found.`,
-          {
-            providerId
-          }
-        )
-      }
-      const existing = providers[index]!
-      const nextBaseUrl =
-        patch.baseUrl === undefined
-          ? existing.baseUrl
-          : patch.baseUrl === null || patch.baseUrl.trim() === ''
-            ? undefined
-            : validateOptionalBaseUrl(patch.baseUrl)
-      const baseUrlChanged = nextBaseUrl !== existing.baseUrl
-      const nextDefaultModel =
-        patch.defaultModel === undefined
-          ? existing.defaultModel
-          : patch.defaultModel === null || patch.defaultModel.trim() === ''
-            ? undefined
-            : patch.defaultModel.trim()
-
-      const updated = ProviderConfigSchema.parse({
-        ...existing,
-        displayName:
-          patch.displayName !== undefined ? patch.displayName.trim() : existing.displayName,
-        ...(nextBaseUrl ? { baseUrl: nextBaseUrl } : { baseUrl: undefined }),
-        ...(nextDefaultModel ? { defaultModel: nextDefaultModel } : { defaultModel: undefined }),
-        // Changing the endpoint invalidates previous verification until re-tested.
-        verifiedBaseUrl: baseUrlChanged ? undefined : existing.verifiedBaseUrl,
-        configVersion: existing.configVersion + 1,
-        updatedAt: Date.now()
-      })
-      const next = [...providers]
-      next[index] = updated
-      await this.persist(next)
-      return updated
-    })
-  }
-
-  async markVerified(providerId: string, verifiedBaseUrl: string): Promise<ProviderConfig> {
-    return runKeyedSerializedOperation(pendingStoreWritesByPath, this.filePath(), async () => {
-      const providers = await this.list()
-      const index = providers.findIndex((entry) => entry.id === providerId)
-      if (index === -1) {
-        throw new BotProviderError(
-          'missing_provider_config',
-          `Provider "${providerId}" not found.`,
-          {
-            providerId
-          }
-        )
-      }
-      const existing = providers[index]!
-      const updated = ProviderConfigSchema.parse({
-        ...existing,
-        verifiedBaseUrl,
-        updatedAt: Date.now()
-      })
-      const next = [...providers]
-      next[index] = updated
-      await this.persist(next)
-      return updated
-    })
-  }
-
-  async bumpConfigVersion(providerId: string): Promise<ProviderConfig> {
+  private async mutateProvider(
+    providerId: string,
+    transform: (existing: ProviderConfig) => ProviderConfig
+  ): Promise<ProviderConfig> {
     return runKeyedSerializedOperation(pendingStoreWritesByPath, this.filePath(), async () => {
       const providers = await this.list()
       const index = providers.findIndex((entry) => entry.id === providerId)
@@ -250,12 +207,7 @@ export class BotProviderStore {
           { providerId }
         )
       }
-      const existing = providers[index]!
-      const updated = ProviderConfigSchema.parse({
-        ...existing,
-        configVersion: existing.configVersion + 1,
-        updatedAt: Date.now()
-      })
+      const updated = ProviderConfigSchema.parse(transform(providers[index]!))
       const next = [...providers]
       next[index] = updated
       await this.persist(next)
@@ -263,9 +215,56 @@ export class BotProviderStore {
     })
   }
 
+  async update(providerId: string, patch: UpdateBotProviderInput): Promise<ProviderConfig> {
+    return this.mutateProvider(providerId, (existing) => {
+      const nextBaseUrl =
+        patch.baseUrl === undefined
+          ? existing.baseUrl
+          : patch.baseUrl === null || patch.baseUrl.trim() === ''
+            ? undefined
+            : validateOptionalBaseUrl(patch.baseUrl)
+      const nextDefaultModel =
+        patch.defaultModel === undefined
+          ? existing.defaultModel
+          : patch.defaultModel === null || patch.defaultModel.trim() === ''
+            ? undefined
+            : patch.defaultModel.trim()
+      return {
+        ...existing,
+        displayName:
+          patch.displayName !== undefined ? patch.displayName.trim() : existing.displayName,
+        ...(nextBaseUrl ? { baseUrl: nextBaseUrl } : { baseUrl: undefined }),
+        ...(nextDefaultModel ? { defaultModel: nextDefaultModel } : { defaultModel: undefined }),
+        // Changing the endpoint invalidates previous verification until re-tested.
+        verifiedBaseUrl: nextBaseUrl !== existing.baseUrl ? undefined : existing.verifiedBaseUrl,
+        configVersion: existing.configVersion + 1,
+        updatedAt: Date.now()
+      }
+    })
+  }
+
+  async markVerified(providerId: string, verifiedBaseUrl: string): Promise<ProviderConfig> {
+    return this.mutateProvider(providerId, (existing) => ({
+      ...existing,
+      verifiedBaseUrl,
+      updatedAt: Date.now()
+    }))
+  }
+
+  async bumpConfigVersion(providerId: string): Promise<ProviderConfig> {
+    return this.mutateProvider(providerId, (existing) => ({
+      ...existing,
+      configVersion: existing.configVersion + 1,
+      updatedAt: Date.now()
+    }))
+  }
+
   async delete(
     providerId: string,
-    options: { bots?: readonly Pick<Bot, 'id' | 'execution'>[]; executionHostId?: string } = {}
+    options: {
+      bots?: readonly (Pick<Bot, 'id' | 'execution'> & Partial<Pick<Bot, 'name'>>)[]
+      executionHostId?: string
+    } = {}
   ): Promise<void> {
     const deletedTarget = await runKeyedSerializedOperation(
       pendingStoreWritesByPath,
@@ -276,16 +275,16 @@ export class BotProviderStore {
         if (!target) {
           return null
         }
-        const referencingBotIds = (options.bots ?? [])
-          .filter((bot) => {
-            const exec = normalizeBotExecutionConfig(bot.execution)
-            return exec.authMode === 'provider' && exec.providerId === providerId
-          })
-          .map((bot) => bot.id)
+        const referencingBots = (options.bots ?? []).filter((bot) => {
+          const exec = normalizeBotExecutionConfig(bot.execution)
+          return exec.authMode === 'provider' && exec.providerId === providerId
+        })
+        const referencingBotIds = referencingBots.map((bot) => bot.id)
         if (referencingBotIds.length > 0) {
+          const referencingLabels = referencingBots.map((bot) => bot.name?.trim() || bot.id)
           throw new BotProviderError(
             'provider_in_use',
-            `Cannot delete provider "${target.displayName}" while referenced by ${referencingBotIds.length} bot(s). Unbind those bots first.`,
+            `Cannot delete provider "${target.displayName}" while referenced by ${referencingBotIds.length} bot(s) (${referencingLabels.join(', ')}). Unbind those bots first.`,
             { providerId, referencedByBotIds: referencingBotIds }
           )
         }

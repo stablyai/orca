@@ -145,4 +145,51 @@ describe('Claude Bot provider runtime error classification (M-A10)', () => {
     expect(texts.some((t) => t.includes('[auth_failed]'))).toBe(false)
     expect(texts.length).toBeGreaterThan(0)
   })
+
+  it('redacts injected provider key and sk-ant-* patterns from journal providerFrame.payload and all fallback rows (R1)', () => {
+    const { sink, appended } = createMemorySink()
+    const customInjectedKey = 'gw_live_custom_provider_secret_987654321'
+    const anthropicKey = 'sk-ant-api03-RAWFRAMELEAKTEST99999999'
+    const translator = createClaudeJournalTranslator({
+      sink,
+      botProviderId: () => 'prov-r1',
+      botProviderSecrets: () => [customInjectedKey]
+    })
+
+    // Result-only failure frame (no prior assistant failure row -> goes to providerFallback.append)
+    translator.handle({
+      type: 'message',
+      sessionId: 'sess-r1',
+      observedAt: 1000,
+      message: {
+        type: 'result',
+        subtype: 'error_during_execution',
+        is_error: true,
+        session_id: 'claude-r1',
+        user_message_uuid: 'turn-r1-1',
+        api_error_status: 401,
+        result: `API Error: 401 {"type":"error","error":{"type":"authentication_error","message":"invalid key ${customInjectedKey} and ${anthropicKey}"}}`,
+        errors: [`Rejected ${customInjectedKey} / ${anthropicKey}`]
+      }
+    })
+
+    // Unmodeled/unknown fallback frame containing secrets
+    translator.handle({
+      type: 'message',
+      sessionId: 'sess-r1',
+      observedAt: 2000,
+      message: {
+        type: 'system',
+        subtype: 'custom_provider_warning',
+        session_id: 'claude-r1',
+        message: `Proxy rejected ${customInjectedKey} (${anthropicKey})`
+      }
+    })
+
+    expect(appended.length).toBeGreaterThan(0)
+    const serialized = JSON.stringify(appended)
+    expect(serialized).not.toContain(customInjectedKey)
+    expect(serialized).not.toContain(anthropicKey)
+    expect(serialized).toContain('[REDACTED]')
+  })
 })

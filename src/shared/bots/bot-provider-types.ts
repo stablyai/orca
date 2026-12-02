@@ -8,7 +8,12 @@ export type BotProviderAdapter = (typeof BOT_PROVIDER_ADAPTERS)[number]
 export const BOT_PROVIDER_PROTOCOLS = ['anthropic-messages'] as const
 export type BotProviderProtocol = (typeof BOT_PROVIDER_PROTOCOLS)[number]
 
-export const BOT_AUTH_MODES = ['host_default', 'provider', 'provider_binding_required'] as const
+export const BOT_AUTH_MODES = [
+  'host_default',
+  'provider',
+  'provider_binding_required',
+  'provider_invalid'
+] as const
 export type BotAuthMode = (typeof BOT_AUTH_MODES)[number]
 
 export const ANTHROPIC_DEFAULT_BASE_URL = 'https://api.anthropic.com'
@@ -101,11 +106,17 @@ export type ProviderConfig = z.infer<typeof ProviderConfigSchema>
 
 export type CredentialProtectionState = 'os-keychain' | 'host-key' | 'none' | 'missing'
 
+export type ProviderReferencedBot = {
+  id: string
+  name: string
+}
+
 /** Safe metadata returned to renderer/RPC clients; never includes secret values. */
 export type ProviderConfigPublicView = ProviderConfig & {
   hasCredential: boolean
   credentialProtection: CredentialProtectionState
   needsReverification: boolean
+  referencedByBots?: readonly ProviderReferencedBot[]
 }
 
 export const BotExecutionConfigSchema = lazyZodSchema(() =>
@@ -130,7 +141,31 @@ export const BotExecutionConfigSchema = lazyZodSchema(() =>
       .strict()
   ])
 )
-export type BotExecutionConfig = z.infer<typeof BotExecutionConfigSchema>
+const BotExecutionInvalidSchema = lazyZodSchema(() =>
+  z
+    .object({
+      authMode: z.literal('provider_invalid'),
+      reason: z.string().min(1).max(500).optional()
+    })
+    .strict()
+)
+
+const PersistedBotExecutionUnionSchema = lazyZodSchema(() =>
+  z.union([BotExecutionConfigSchema, BotExecutionInvalidSchema])
+)
+
+/** Persisted bot execution schema: keeps malformed records intact as provider_invalid instead of dropping the bot or falling back to host_default. */
+export const PersistedBotExecutionConfigSchema = lazyZodSchema(() =>
+  PersistedBotExecutionUnionSchema.optional().catch((context) => {
+    const firstIssue = context.issues[0]?.message ?? 'Malformed provider execution configuration'
+    return {
+      authMode: 'provider_invalid' as const,
+      reason: firstIssue.slice(0, 500)
+    }
+  })
+)
+
+export type BotExecutionConfig = z.infer<typeof PersistedBotExecutionUnionSchema>
 
 /** Immutable per-run snapshot of resolved Bot execution provenance. */
 export type BotExecutionContext = Readonly<{
@@ -161,6 +196,12 @@ export function normalizeBotExecutionConfig(
     return {
       authMode: 'provider_binding_required',
       ...(execution.modelOverride ? { modelOverride: execution.modelOverride } : {})
+    }
+  }
+  if (execution.authMode === 'provider_invalid') {
+    return {
+      authMode: 'provider_invalid',
+      ...(execution.reason ? { reason: execution.reason } : {})
     }
   }
   if (execution.authMode === 'provider') {
@@ -198,7 +239,11 @@ export function isBotAgentCompatibleWithProvider(
 export function botRequiresProviderBinding(
   execution: BotExecutionConfig | undefined | null
 ): boolean {
-  return execution?.authMode === 'provider' || execution?.authMode === 'provider_binding_required'
+  return (
+    execution?.authMode === 'provider' ||
+    execution?.authMode === 'provider_binding_required' ||
+    execution?.authMode === 'provider_invalid'
+  )
 }
 
 export function providerEffectiveBaseUrl(provider: Pick<ProviderConfig, 'baseUrl'>): string {

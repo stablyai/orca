@@ -27,13 +27,24 @@ export function claudeDiscoveryOptions(input: {
   settingSources?: readonly (typeof CLAUDE_DEFAULT_SETTING_SOURCES)[number][]
   /** Drops --settings from configured user args so external settings files cannot override provider credentials. */
   stripSettingsArg?: boolean
+  /** Drops --mcp-config and --model from configured user args in isolated Bot provider mode. */
+  isolateProviderArgs?: boolean
 }): ClaudeDiscoveryOptions {
   const configured = claudeStructuredLaunchArgs(input.configuredArgs)
-  const extraArgs = input.stripSettingsArg
-    ? Object.fromEntries(
-        Object.entries(configured.extraArgs).filter(([flag]) => flag !== 'settings')
-      )
-    : configured.extraArgs
+  const blockedFlags = new Set<string>()
+  if (input.stripSettingsArg || input.isolateProviderArgs) {
+    blockedFlags.add('settings')
+  }
+  if (input.isolateProviderArgs) {
+    blockedFlags.add('mcp-config')
+    blockedFlags.add('model')
+  }
+  const extraArgs =
+    blockedFlags.size > 0
+      ? Object.fromEntries(
+          Object.entries(configured.extraArgs).filter(([flag]) => !blockedFlags.has(flag))
+        )
+      : configured.extraArgs
   return {
     additionalDirectories: [
       ...configured.additionalDirectories,

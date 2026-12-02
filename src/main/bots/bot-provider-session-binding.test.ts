@@ -11,6 +11,16 @@ import {
   type SecretStore
 } from '../../shared/secure-storage/secret-store'
 import { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
+import {
+  mintStructuredWorkerHandle,
+  mintStructuredWorkerPaneKey,
+  structuredWorkerProcessIncarnation
+} from '../runtime/orchestration/terminal-authority/structured-sessions/structured-worker-identity'
+import { createClaudeStructuredLaunchResolver } from '../runtime/agent-session/launch/structured-agent-launch-composition.test-support'
+import type { AgentSessionRecord } from '../../shared/agent-session/lifecycle/agent-session-record'
+import { agentSessionAccountHome } from '../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import { isOrcaSessionId } from '../../shared/agent-session/identity/orca-session-address'
+import { CLAUDE_STRUCTURED_AGENT } from '../claude/structured/claude-structured-agent-definition'
 import { BotProviderCredentialStore } from './bot-provider-credentials'
 import { BotProviderStore } from './bot-provider-store'
 import {
@@ -367,5 +377,228 @@ describe('Bot provider worker lineage with real OrchestrationDb SQL (H1)', () =>
         location: { executionHostId: 'local', workspaceId: 'repo::/tmp/normal' }
       })
     ).toBeNull()
+  })
+
+  it('refuses switching a pre-existing host-authenticated ordinary session onto a Bot provider key when targeted by a dispatch (M7)', async () => {
+    const botHomeSessionId = '11111111-1111-4111-8111-111111111111'
+    if (!isOrcaSessionId(botHomeSessionId)) {
+      throw new Error('Expected valid OrcaSessionId')
+    }
+    const existingHostSessionId = '22222222-2222-4222-8222-222222222222'
+    const existingExternalSessionId = '33333333-3333-4333-8333-333333333333'
+
+    const startedHost = db.createStartingWorkerDispatch({
+      taskRunId: 'run_legacy_local',
+      taskSpec: 'reuse existing host chat with launchedAccount',
+      startOptions: {},
+      creator: { kind: 'session', orcaSessionId: botHomeSessionId },
+      maxDepth: 3
+    })
+    db.prepareStartingWorkerAuthority({
+      dispatchId: startedHost.dispatch.id,
+      handle: `orca_session_id:${existingHostSessionId}`,
+      paneKey: null,
+      processIncarnation: null,
+      worktreeId: 'repo::/tmp/ordinary-wt',
+      effects: [],
+      setupState: 'not_applicable',
+      terminalOwnership: 'external'
+    })
+
+    const startedExternal = db.createStartingWorkerDispatch({
+      taskRunId: 'run_legacy_local',
+      taskSpec: 'reuse external chat without launchedAccount field',
+      startOptions: {},
+      creator: { kind: 'session', orcaSessionId: botHomeSessionId },
+      maxDepth: 3
+    })
+    db.prepareStartingWorkerAuthority({
+      dispatchId: startedExternal.dispatch.id,
+      handle: `orca_session_id:${existingExternalSessionId}`,
+      paneKey: null,
+      processIncarnation: null,
+      worktreeId: 'repo::/tmp/ordinary-wt-2',
+      effects: [],
+      setupState: 'not_applicable',
+      terminalOwnership: 'external'
+    })
+
+    const resolver = createBotProviderSessionResolver({
+      getBots: () => [providerBot],
+      providerStore: providers,
+      credentialStore: credentials,
+      isolatedConfigRoot: join(tempRoot, 'profiles'),
+      workerLineage: createOrchestrationWorkerLineageLookup({
+        getOrchestrationDb: () => db,
+        getSessionWorkspaceId: (id) =>
+          id === botHomeSessionId ? folderWorkspaceKey('fw-h1-prov') : null
+      })
+    })
+
+    // Case 1: Pre-existing host-authenticated ordinary session (non-isolated launchedAccount)
+    await expect(
+      resolver({
+        sessionId: existingHostSessionId,
+        provider: 'claude',
+        location: { executionHostId: 'local', workspaceId: 'repo::/tmp/ordinary-wt' },
+        launchedAccount: {
+          fence: 1,
+          accountHome: agentSessionAccountHome(CLAUDE_STRUCTURED_AGENT, '/Users/example/.claude')
+        }
+      })
+    ).rejects.toThrowError(BotProviderError)
+
+    // Case 2: External existing chat (ownership_state='external', never provider-isolated)
+    await expect(
+      resolver({
+        sessionId: existingExternalSessionId,
+        provider: 'claude',
+        location: { executionHostId: 'local', workspaceId: 'repo::/tmp/ordinary-wt-2' }
+      })
+    ).rejects.toThrowError(BotProviderError)
+  })
+
+  it('writes assignee_orca_session_id in prepareStartingWorkerAuthority before worker first launch and delivers provider plan end-to-end (M7)', async () => {
+    const botHomeSessionId = '44444444-4444-4444-8444-444444444444'
+    if (!isOrcaSessionId(botHomeSessionId)) {
+      throw new Error('Expected valid OrcaSessionId')
+    }
+    const workerSessionId = '55555555-5555-4555-8555-555555555555'
+    const workerHandle = mintStructuredWorkerHandle()
+
+    // Exact production sequence in local-worker-start.ts:
+    // 1. createStartingWorkerDispatch
+    const started = db.createStartingWorkerDispatch({
+      taskRunId: 'run_legacy_local',
+      taskSpec: 'run provider-backed worker task',
+      startOptions: {},
+      creator: { kind: 'session', orcaSessionId: botHomeSessionId },
+      maxDepth: 3
+    })
+    // 2. prepareStartingWorkerAuthority (runs in bindTerminal() before sendStructuredWorkerPreamble spawns Claude)
+    db.prepareStartingWorkerAuthority({
+      dispatchId: started.dispatch.id,
+      handle: workerHandle,
+      paneKey: mintStructuredWorkerPaneKey(workerSessionId),
+      processIncarnation: structuredWorkerProcessIncarnation(workerSessionId),
+      worktreeId: 'repo::/tmp/wt-real-worker',
+      effects: [],
+      setupState: 'not_applicable',
+      terminalOwnership: 'created'
+    })
+
+    // Verify assignee_orca_session_id is durably written before launch
+    expect(db.getDispatchContextById(started.dispatch.id)?.assignee_orca_session_id).toBe(
+      workerSessionId
+    )
+
+    const resolveBotProviderLaunch = createBotProviderSessionResolver({
+      getBots: () => [providerBot],
+      providerStore: providers,
+      credentialStore: credentials,
+      isolatedConfigRoot: join(tempRoot, 'profiles'),
+      workerLineage: createOrchestrationWorkerLineageLookup({
+        getOrchestrationDb: () => db,
+        getSessionWorkspaceId: (id) =>
+          id === botHomeSessionId ? folderWorkspaceKey('fw-h1-prov') : null
+      })
+    })
+
+    // 3. First launch of fresh worker session record (atRest: true -> no prior launchedAccount/handles)
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal AgentSessionRecord fields consumed by claudeStructuredLaunchPart.
+    const workerRecord = {
+      schemaVersion: 2,
+      sessionId: workerSessionId,
+      provider: 'claude',
+      providerHandleChain: [],
+      location: {
+        executionHostId: 'local',
+        wslDistro: null,
+        workspaceId: 'repo::/tmp/wt-real-worker',
+        workspaceKind: 'git-worktree'
+      },
+      accountHome: agentSessionAccountHome(CLAUDE_STRUCTURED_AGENT, join(tempRoot, 'host-claude'))
+    } as unknown as AgentSessionRecord
+
+    const launchResolver = createClaudeStructuredLaunchResolver({
+      store: {
+        getRecord: () => workerRecord,
+        pinLaunchDirectory: async () => workerRecord
+      },
+      resolveWorkspacePath: async () => tempRoot,
+      resolveCommand: () => ({ command: '/usr/local/bin/claude', prefixArgs: [] }),
+      resolveLaunchArgs: () => [],
+      resolveAuthPolicy: () => ({ account: 'system' }),
+      resolveInheritedEnv: async () => ({ PATH: '/usr/bin:/bin', HOME: '/Users/example' }),
+      resolveBotProviderLaunch
+    })
+
+    const launch = await launchResolver({
+      identity: {
+        sessionId: workerSessionId,
+        hostId: 'local',
+        agent: 'claude',
+        workspaceId: 'repo::/tmp/wt-real-worker',
+        providerHandle: null
+      },
+      spawnToken: null
+    })
+    expect(launch.env.ANTHROPIC_API_KEY).toBe(fakeKey)
+    expect(launch.botProviderBinding?.authMode).toBe('provider')
+    expect(launch.options.strictMcpConfig).toBe(true)
+  })
+
+  it('keeps unrelated ordinary sessions running when OrchestrationDb is unavailable while failing closed for provider-related and known worker sessions (M8)', async () => {
+    const knownWorkerIds = new Set(['sess-known-worker-m8'])
+
+    const unavailableDbResolver = createBotProviderSessionResolver({
+      getBots: () => [providerBot],
+      providerStore: providers,
+      credentialStore: credentials,
+      isolatedConfigRoot: join(tempRoot, 'profiles'),
+      workerLineage: createOrchestrationWorkerLineageLookup({
+        getOrchestrationDb: () => {
+          throw new Error('SQLITE_BUSY: orchestration db unavailable')
+        },
+        getSessionWorkspaceId: () => null,
+        isKnownWorkerSession: (id) => knownWorkerIds.has(id)
+      })
+    })
+
+    // 1. Unrelated ordinary user session starts normally even when OrchestrationDb throws
+    expect(
+      await unavailableDbResolver({
+        sessionId: 'sess-unrelated-ordinary-m8',
+        provider: 'claude',
+        location: { executionHostId: 'local', workspaceId: 'repo::/tmp/unrelated-repo' }
+      })
+    ).toBeNull()
+
+    // 2. Known structured worker session fails closed when OrchestrationDb is unavailable
+    await expect(
+      unavailableDbResolver({
+        sessionId: 'sess-known-worker-m8',
+        provider: 'claude',
+        location: { executionHostId: 'local', workspaceId: 'repo::/tmp/worker-wt' }
+      })
+    ).rejects.toThrowError(BotProviderError)
+
+    // 3. Previously provider-isolated session fails closed when OrchestrationDb is unavailable
+    await expect(
+      unavailableDbResolver({
+        sessionId: 'sess-previously-isolated-m8',
+        provider: 'claude',
+        location: { executionHostId: 'local', workspaceId: 'repo::/tmp/worker-wt-2' },
+        accountHome: { path: join(tempRoot, 'bot-provider-profiles', 'bot-h1-prov', 'prov-1') }
+      })
+    ).rejects.toThrowError(BotProviderError)
+
+    // 4. Direct provider Bot home session still resolves normally without needing OrchestrationDb
+    const directPlan = await unavailableDbResolver({
+      sessionId: 'sess-direct-bot-m8',
+      provider: 'claude',
+      location: { executionHostId: 'local', workspaceId: folderWorkspaceKey('fw-h1-prov') }
+    })
+    expect(directPlan?.envToInject.ANTHROPIC_API_KEY).toBe(fakeKey)
   })
 })

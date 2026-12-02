@@ -98,7 +98,8 @@ function extractBodyAndRequestId(
 /** Classifies runtime Claude API errors in independent Bot provider mode via classifyProviderHttpFailure, preserving request ID. */
 export function classifyClaudeBotProviderRuntimeFailure(
   message: Record<string, unknown>,
-  providerId: string
+  providerId: string,
+  secrets: readonly string[] = []
 ): { kind: 'status'; tone: 'error'; text: string } | null {
   const rawText = extractRawFailureText(message)
   const status = inferHttpStatus(message, rawText)
@@ -110,7 +111,8 @@ export function classifyClaudeBotProviderRuntimeFailure(
     status,
     body,
     headers: requestId ? { 'request-id': requestId } : undefined,
-    providerId
+    providerId,
+    secrets
   })
   const suffix = classified.requestId ? ` (request_id: ${classified.requestId})` : ''
   return {

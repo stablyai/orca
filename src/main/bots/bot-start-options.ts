@@ -23,9 +23,10 @@ export function botStartOptions(
   const execution = normalizeBotExecutionConfig(bot.execution)
   if (execution.authMode === 'provider') {
     const providerDefaultModel = providerOptions?.providerDefaultModel ?? null
-    const providerModel = execution.modelOverride ?? own?.model ?? providerDefaultModel ?? undefined
+    const providerModel = execution.modelOverride ?? providerDefaultModel ?? undefined
+    const { model: _hostModel, ...restOwn } = own ?? {}
     return {
-      ...own,
+      ...restOwn,
       ...(providerModel ? { model: providerModel } : {})
     }
   }
@@ -45,6 +46,13 @@ export async function resolveBotStartOptions(
   background: boolean
 ): Promise<Record<string, string>> {
   const execution = normalizeBotExecutionConfig(bot.execution)
+  if (execution.authMode === 'provider_invalid') {
+    throw new BotProviderError(
+      'missing_provider_config',
+      `Bot "${bot.name ?? 'bot'}" has an invalid provider configuration and must be repaired in Bot Settings before running${execution.reason ? ` (${execution.reason})` : ''}.`,
+      { executionHostId: bot.hostId }
+    )
+  }
   if (execution.authMode === 'provider_binding_required') {
     throw new BotProviderError(
       'missing_provider_config',

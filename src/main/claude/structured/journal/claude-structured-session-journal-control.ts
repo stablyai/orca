@@ -37,6 +37,13 @@ export function createClaudeSessionJournalTranslator(
           attempt.launch?.botProviderBinding?.authMode === 'provider'
             ? attempt.launch.botProviderBinding.providerId
             : undefined,
+        botProviderSecrets: () => {
+          const apiKey =
+            attempt.launch?.botProviderBinding?.authMode === 'provider'
+              ? attempt.launch.env?.ANTHROPIC_API_KEY
+              : undefined
+          return apiKey ? [apiKey] : []
+        },
         model: () => {
           const session = currentSession()
           return (

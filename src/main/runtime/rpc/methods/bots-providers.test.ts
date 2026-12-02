@@ -9,7 +9,12 @@ import {
   setSecretStore,
   type SecretStore
 } from '../../../../shared/secure-storage/secret-store'
-import { useBotProviderStorageRoot } from '../../../bots/bot-provider-store'
+import {
+  createHostBotProviderServices,
+  useBotProviderStorageRoot
+} from '../../../bots/bot-provider-store'
+import { createBotProviderSessionResolver } from '../../../bots/bot-provider-session-binding'
+import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { LOCAL_CLI_RPC_CALLER } from '../callers/rpc-caller-identity'
 import { BOT_METHODS } from './bots'
 import { BOT_PROVIDER_METHODS } from './bots-providers'
@@ -163,5 +168,126 @@ describe('bots.providers.* RPC methods & BotUpdate execution migration (A09, A11
     ).rejects.toThrow(/owner/i)
     expect(stored.agent).toBe('claude')
     expect(stored.execution).toEqual({ authMode: 'provider', providerId: 'prov-locked-1' })
+  })
+
+  it('reads credentials saved on a paired server during local launch even if client sends a runtime:* routing hostId (R3)', async () => {
+    const bots: Bot[] = []
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture supplies only the RpcContext fields accessed by BOT_PROVIDER_METHODS.
+    const pairedOwnerContext = {
+      caller: undefined,
+      pairedDeviceId: 'paired-device-1',
+      runtime: {
+        bots: {
+          list: () => bots
+        }
+      }
+    } as unknown as RpcContext
+
+    const [listMethod, createMethod] = BOT_PROVIDER_METHODS
+    const secret = 'sk-ant-mock-paired-server-key-r3'
+    const created = await createMethod.handler(
+      {
+        displayName: 'Paired Server Org',
+        adapter: 'claude',
+        protocol: 'anthropic-messages',
+        apiKey: secret,
+        executionHostId: 'runtime:env-paired-1'
+      },
+      pairedOwnerContext
+    )
+    expect(created.provider.hasCredential).toBe(true)
+
+    const listed = await listMethod.handler({}, pairedOwnerContext)
+    expect(listed.providers[0]?.hasCredential).toBe(true)
+
+    const bot = makeBot({
+      id: 'bot-paired-r3',
+      folderWorkspaceId: 'fw-paired-r3',
+      execution: { authMode: 'provider', providerId: created.provider.id }
+    })
+    bots.push(bot)
+
+    const { providers, credentials } = createHostBotProviderServices()
+    const resolver = createBotProviderSessionResolver({
+      getBots: () => bots,
+      providerStore: providers,
+      credentialStore: credentials
+    })
+
+    // On the paired server itself, sessions run with location.executionHostId === 'local'
+    const launchPlan = await resolver({
+      sessionId: 'sess-paired-launch-r3',
+      provider: 'claude',
+      location: {
+        executionHostId: 'local',
+        workspaceId: folderWorkspaceKey('fw-paired-r3')
+      }
+    })
+    expect(launchPlan).not.toBeNull()
+    expect(launchPlan!.envToInject.ANTHROPIC_API_KEY).toBe(secret)
+  })
+
+  it('reports referencing bot names in listPublic and provider_in_use errors, and deletes unreferenced providers cleanly (M3)', async () => {
+    const bots: Bot[] = []
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture supplies only the RpcContext fields accessed by BOT_PROVIDER_METHODS.
+    const ownerContext = {
+      caller: undefined,
+      runtime: {
+        bots: {
+          list: () => bots
+        }
+      }
+    } as unknown as RpcContext
+
+    const [listMethod, createMethod, _updateMethod, deleteMethod] = BOT_PROVIDER_METHODS
+    const usedProv = await createMethod.handler(
+      {
+        displayName: 'Shared Team Provider',
+        adapter: 'claude',
+        protocol: 'anthropic-messages',
+        apiKey: 'sk-ant-mock-m3-used'
+      },
+      ownerContext
+    )
+    const unusedProv = await createMethod.handler(
+      {
+        displayName: 'Unused Provider',
+        adapter: 'claude',
+        protocol: 'anthropic-messages',
+        apiKey: 'sk-ant-mock-m3-unused'
+      },
+      ownerContext
+    )
+
+    bots.push(
+      makeBot({
+        id: 'bot-m3-a',
+        name: 'Triage Bot',
+        execution: { authMode: 'provider', providerId: usedProv.provider.id }
+      }),
+      makeBot({
+        id: 'bot-m3-b',
+        name: 'Release Bot',
+        execution: { authMode: 'provider', providerId: usedProv.provider.id }
+      })
+    )
+
+    const listed = await listMethod.handler({}, ownerContext)
+    const usedView = listed.providers.find((entry) => entry.id === usedProv.provider.id)
+    const unusedView = listed.providers.find((entry) => entry.id === unusedProv.provider.id)
+    expect(usedView?.referencedByBots).toEqual([
+      { id: 'bot-m3-a', name: 'Triage Bot' },
+      { id: 'bot-m3-b', name: 'Release Bot' }
+    ])
+    expect(unusedView?.referencedByBots).toEqual([])
+
+    // Deleting referenced provider must fail and name which bots reference it
+    await expect(
+      deleteMethod.handler({ providerId: usedProv.provider.id }, ownerContext)
+    ).rejects.toThrow(/Triage Bot.*Release Bot/)
+
+    // Deleting unreferenced provider succeeds immediately
+    const deleted = await deleteMethod.handler({ providerId: unusedProv.provider.id }, ownerContext)
+    expect(deleted.deleted).toBe(true)
   })
 })

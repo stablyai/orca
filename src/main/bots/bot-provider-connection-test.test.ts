@@ -260,4 +260,53 @@ describe('testBotProviderConnection with mock provider server (A04, A06, A09, A1
       }
     }
   })
+
+  it('rejects HTTP 200 non-Messages JSON ({}, array, 200 error object, missing id/content) without calling markVerified (M2)', async () => {
+    const secret = 'sk-ant-mock-m2-secret-9999'
+    const invalidBodies = [
+      '{}',
+      '[]',
+      JSON.stringify({
+        type: 'error',
+        error: { type: 'authentication_error', message: `invalid key ${secret}` }
+      }),
+      JSON.stringify({ type: 'message', id: '', content: [] }),
+      JSON.stringify({ type: 'message', id: 'msg_1', content: 'not-an-array' }),
+      JSON.stringify({ ok: true })
+    ]
+
+    for (const rawBody of invalidBodies) {
+      const server = await startMockServer((_req, res) => {
+        res.writeHead(200, { 'content-type': 'application/json', 'request-id': 'req_m2_invalid' })
+        res.end(rawBody)
+      })
+      try {
+        const prov = await providers.create({
+          displayName: 'M2 Invalid 200 Server',
+          adapter: 'claude',
+          protocol: 'anthropic-messages',
+          baseUrl: server.url
+        })
+        await credentials.save({
+          providerId: prov.id,
+          credentialRef: prov.credentialRef,
+          apiKey: secret
+        })
+
+        const result = await testBotProviderConnection({
+          providerId: prov.id,
+          providers,
+          credentials
+        })
+        expect(result.ok).toBe(false)
+        if (!result.ok) {
+          expect(result.code).toBe('protocol_error')
+          expect(JSON.stringify(result)).not.toContain(secret)
+        }
+        expect((await providers.get(prov.id))?.verifiedBaseUrl).toBeUndefined()
+      } finally {
+        await server.close()
+      }
+    }
+  })
 })

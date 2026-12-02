@@ -1,12 +1,12 @@
-import { claudeChatEntrypointEnv } from '../../shared/agent-launch/startup/claude-chat-entrypoint'
 import { claudeStartupAnswerObservation } from './child-process/claude-startup-answer-observation'
 import type { ProviderProcessSpawner } from '../provider-process/provider-process-spawn'
 import type * as ClaudeAgentSdk from '@anthropic-ai/claude-agent-sdk'
 import type { CanUseTool, OnUserDialog, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk'
 import { spawnProcess } from '@orca/process-host'
-import { buildClaudeChildProcessEnv } from './child-process/claude-child-process-environment'
-import { withoutInheritedClaudeConfigDir } from './structured/launch/claude-config-dir-pin'
-import { withoutRejectedClaudeApiKey } from './configuration/claude-rejected-api-key'
+import {
+  claudeLaunchProviderSecrets,
+  resolveClaudeStreamJsonChildEnv
+} from './structured/launch/claude-bot-provider-launch'
 import {
   createClaudeControlSurface,
   type ClaudeControlSurface
@@ -109,19 +109,14 @@ export async function openClaudeStreamJsonConnection(
   const startup = claudeStartupAnswerObservation(handlers.onStdout)
   const spawner = createClaudeCodeProcessSpawn(spawnImpl, process.platform, launch, startup.feed)
   // Always supply scrubbed env to prevent ambient auth leaks; only launch.env may pin CLAUDE_CONFIG_DIR.
-  const env = await withoutRejectedClaudeApiKey(
-    buildClaudeChildProcessEnv(launch.env, {
-      inheritedEnv: withoutInheritedClaudeConfigDir(process.env),
-      envToDelete: launch.envToDelete
-    })
-  )
+  const env = await resolveClaudeStreamJsonChildEnv(launch)
   const inbox = createClaudeUserMessageQueue()
   const session = (queryImpl ?? query)({
     prompt: inbox.messages,
     options: {
       ...launch.options,
       cwd: launch.cwd,
-      env: claudeChatEntrypointEnv(env, process.platform, launch.omitClaudeEntrypoint),
+      env,
       pathToClaudeCodeExecutable: launch.pathToClaudeCodeExecutable,
       spawnClaudeCodeProcess: spawner.spawn,
       ...(handlers.canUseTool ? { canUseTool: handlers.canUseTool } : {}),
@@ -178,7 +173,12 @@ export async function openClaudeStreamJsonConnection(
   const handleUnexpectedEnd = (cause?: Error, settled = false): void => {
     resumeReading()
     if (!terminalError) {
-      const error = claudeStreamJsonExitError(managed.stderrTail(), managed.exitStatus, cause)
+      const error = claudeStreamJsonExitError(
+        managed.stderrTail(),
+        managed.exitStatus,
+        cause,
+        claudeLaunchProviderSecrets(launch)
+      )
       terminalError = withProviderSpawnAbsence(error, managed.spawnAbsence)
     }
     withLostProviderOutcome(terminalError, child)

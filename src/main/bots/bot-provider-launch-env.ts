@@ -98,7 +98,20 @@ export const CLAUDE_PROVIDER_CONFLICTING_ENV_VARS = [
   'ANTHROPIC_VERTEX_PROJECT_ID',
   'ANTHROPIC_SMALL_FAST_MODEL_AWS_REGION',
   'AWS_ENDPOINT_URL_BEDROCK',
-  'AWS_ENDPOINT_URL_BEDROCK_RUNTIME'
+  'AWS_ENDPOINT_URL_BEDROCK_RUNTIME',
+  // Host cloud credentials (prevent ambient AWS/GCP auth leakage into isolated provider bots)
+  'AWS_ACCESS_KEY_ID',
+  'AWS_SECRET_ACCESS_KEY',
+  'AWS_SESSION_TOKEN',
+  'AWS_PROFILE',
+  'GOOGLE_APPLICATION_CREDENTIALS'
+] as const
+
+/** Env var prefixes stripped in isolated provider mode (except keys explicitly injected by the launch plan). */
+export const CLAUDE_PROVIDER_CONFLICTING_ENV_PREFIXES = [
+  'CLAUDE_CODE_USE_',
+  'CLAUDE_CODE_SKIP_',
+  'ANTHROPIC_'
 ] as const
 
 export const BOT_PROVIDER_ID_ENV = 'ORCA_BOT_PROVIDER_ID'
@@ -112,13 +125,6 @@ export type BotProviderLaunchPlan = Readonly<{
   envToDelete: readonly string[]
   envToInject: Readonly<Record<string, string>>
 }>
-
-function isAuthLikeCustomHeaders(value: string | undefined): boolean {
-  if (!value) {
-    return false
-  }
-  return /authorization|x-api-key|api-key|bearer/i.test(value)
-}
 
 /** Ensures the per-bot isolated Claude config directory exists off the event loop. */
 export async function ensureBotProviderIsolatedConfigDir(isolatedConfigDir: string): Promise<void> {
@@ -136,20 +142,18 @@ export function applyBotProviderLaunchEnv(
   const stripKeys = new Set(
     plan.envToDelete.map((key) => (platform === 'win32' ? key.toUpperCase() : key))
   )
+  const stripPrefixes = CLAUDE_PROVIDER_CONFLICTING_ENV_PREFIXES.map((prefix) =>
+    platform === 'win32' ? prefix.toUpperCase() : prefix
+  )
 
   for (const [key, value] of Object.entries(baseEnv)) {
     if (value === undefined) {
       continue
     }
     const normalized = platform === 'win32' ? key.toUpperCase() : key
-    if (stripKeys.has(normalized)) {
-      continue
-    }
     if (
-      (platform === 'win32'
-        ? normalized === 'ANTHROPIC_CUSTOM_HEADERS'
-        : key === 'ANTHROPIC_CUSTOM_HEADERS') &&
-      isAuthLikeCustomHeaders(value)
+      stripKeys.has(normalized) ||
+      stripPrefixes.some((prefix) => normalized.startsWith(prefix))
     ) {
       continue
     }

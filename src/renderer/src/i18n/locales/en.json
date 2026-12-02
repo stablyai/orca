@@ -1984,7 +1984,14 @@
         "baseUrlSaved": "Endpoint updated; re-test connection to verify.",
         "modelSaved": "Model override saved",
         "modelOverrideWithDefault": "Model override (default: {{model}})",
-        "httpStatus": "HTTP {{status}}"
+        "httpStatus": "HTTP {{status}}",
+        "invalidConfigNoticeWithReason": "This bot’s provider configuration is invalid ({{reason}}) and cannot run until repaired. Select a valid provider or switch to host default authentication.",
+        "invalidConfigNotice": "This bot’s provider configuration is invalid and cannot run until repaired. Select a valid provider or switch to host default authentication.",
+        "repairConfigAction": "Repair configuration",
+        "usedByBots": "Used by: {{bots}}",
+        "deleteProviderNamed": "Delete {{name}}",
+        "cannotDeleteReferenced": "Cannot delete \"{{provider}}\" while used by: {{bots}}. Unbind those bots first.",
+        "savedProviders": "Saved providers on this device"
       }
     },
     "windowMaterial": {

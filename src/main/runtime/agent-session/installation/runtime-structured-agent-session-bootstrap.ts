@@ -38,6 +38,7 @@ import {
   createBotProviderSessionResolver,
   createOrchestrationWorkerLineageLookup
 } from '../../../bots/bot-provider-session-binding'
+import { structuredWorkerIdentities } from '../../orchestration/terminal-authority/structured-sessions/structured-worker-identity'
 import { createHostBotProviderServices } from '../../../bots/bot-provider-store'
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { StructuredAgentSessionStatusSink } from '../../../native-chat/agent-session-wire/observations/structured-agent-session-status-ownership'
@@ -171,10 +172,12 @@ export async function ensureRuntimeStructuredAgentSessionHost(
           providerStore: services.providers,
           credentialStore: services.credentials,
           workerLineage: createOrchestrationWorkerLineageLookup({
-            getOrchestrationDb: () => context.getOrchestrationDb(),
+            getOrchestrationDb: () => context.getExistingOrchestrationDb(),
             getSessionWorkspaceId: (sessionId) =>
               getStructuredAgentSessionHost()?.deps.store.getConversation(sessionId)?.location
-                .workspaceId ?? null
+                .workspaceId ?? null,
+            isKnownWorkerSession: (sessionId) =>
+              structuredWorkerIdentities.getBySessionId(sessionId) !== undefined
           })
         })
       })(),
