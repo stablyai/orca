@@ -29,8 +29,44 @@
   ],
   "rules": [
     {
+      "id": "stacked_invalid_footer",
+      "why": "Holds when a native busy/picker footer (`esc to cancel`, `↑/↓`, `enter select/confirm`, `tab complete`) or another `? for shortcuts` row sits in the 1 to 3 rows below `? for shortcuts`, so `endsWithinBottom: 4` only accepts custom status rows.",
+      "priority": 510,
+      "when": {
+        "region": "screen",
+        "rows": [
+          { "regex": "^\\? for shortcuts", "ignoreCase": true },
+          { "optional": { "none": [{ "regex": "^\\? for shortcuts", "ignoreCase": true }] } },
+          { "optional": { "none": [{ "regex": "^\\? for shortcuts", "ignoreCase": true }] } },
+          {
+            "any": [
+              { "regex": "^(?:esc to cancel|\\? for shortcuts)(?:$|\\s)" },
+              { "regex": "↑/↓|enter\\s+(?:select|confirm)|tab\\s+complete", "ignoreCase": true }
+            ]
+          }
+        ],
+        "endsWithinBottom": 3
+      },
+      "answer": { "state": "hold" }
+    },
+    {
+      "id": "stacked_newer_composer_below_hint",
+      "why": "Holds when a newer composer box (`─` then `>...`) starts directly below an earlier `? for shortcuts` hint row, so `endsWithinBottom: 4` cannot match the stale composer above it.",
+      "priority": 510,
+      "when": {
+        "region": "screen",
+        "rows": [
+          { "regex": "^\\? for shortcuts", "ignoreCase": true },
+          { "regex": "^─{8,}$" },
+          { "regex": "^>(?:$|\\s)" }
+        ],
+        "endsWithinBottom": 2
+      },
+      "answer": { "state": "hold" }
+    },
+    {
       "id": "composer_ready",
-      "why": "The bottom four rows at an idle composer, without a dismissible announcement card directly above it. The hint row decides: the caret stays painted through a turn and behind the /model picker, but the hint reads `esc to cancel` mid-turn and in the palette, and the picker covers it. The caret row may carry the edit mode (`> Accept-edits mode: ...`), but never other text: menus prefix their highlighted row with `> ` too. Quiet because a submit repaints the composer for a moment mid-turn.",
+      "why": "An idle composer over `? for shortcuts`, with 0 to 3 stacked custom statusLine rows (`stack_with_default: true`) below it via `endsWithinBottom: 4` and no dismissible announcement card above it. The hint row decides: the caret stays painted through a turn and behind the /model picker, but the hint reads `esc to cancel` mid-turn and in the palette, and the picker covers it. Quiet because a submit repaints the composer for a moment mid-turn.",
       "priority": 500,
       "when": {
         "region": "screen",
@@ -47,13 +83,14 @@
           { "regex": "^>$|^>\\s+[a-z][a-z-]*\\s+mode:\\s", "ignoreCase": true },
           { "regex": "^─{8,}$" },
           { "regex": "^\\? for shortcuts", "ignoreCase": true }
-        ]
+        ],
+        "endsWithinBottom": 4
       },
       "answer": { "state": "idle", "strength": "strong", "requiresQuiet": true }
     },
     {
       "id": "composer_ready_background_tasks",
-      "why": "agy 1.4 lists running background tasks (`● [14:12:56] sleep 900 running`) under the composer, closed by another rule above the hint row, so the composer is no longer in the bottom four rows. The hint row still decides as in composer_ready: a turn's own foreground command is listed the same way, but the hint then reads `esc to cancel`. One task row is required so the rule cannot collapse onto composer_ready's rows; more than six tasks reads as not shown.",
+      "why": "agy 1.4 lists running background tasks (`● [14:12:56] sleep 900 running`) under the composer, closed by another rule above `? for shortcuts` (plus 0 to 3 stacked custom statusLine rows via `endsWithinBottom: 4`). The hint row still decides as in composer_ready: a turn's own foreground command shows `esc to cancel`. One task row is required so the rule cannot collapse onto composer_ready's rows; more than six tasks reads as not shown.",
       "priority": 490,
       "when": {
         "region": "screen",
@@ -77,7 +114,8 @@
           { "regex": "^●\\s+\\[\\d{1,2}:\\d{2}:\\d{2}\\]\\s+\\S" },
           { "regex": "^─{8,}$" },
           { "regex": "^\\? for shortcuts", "ignoreCase": true }
-        ]
+        ],
+        "endsWithinBottom": 4
       },
       "answer": { "state": "idle", "strength": "strong", "requiresQuiet": true }
     },
@@ -105,7 +143,7 @@
               "none": [
                 { "regex": "──" },
                 { "regex": "esc to cancel|for shortcuts", "ignoreCase": true },
-                { "regex": "^(?:[a-z][a-z-]* · )?[^·]+ · (?:low|medium|high)$" }
+                { "regex": "^(?:[a-z][a-z-]* · )?[^·]+ · (?:low|medium|high|xhigh|max)$" }
               ]
             }
           },
@@ -114,7 +152,7 @@
               "none": [
                 { "regex": "──" },
                 { "regex": "esc to cancel|for shortcuts", "ignoreCase": true },
-                { "regex": "^(?:[a-z][a-z-]* · )?[^·]+ · (?:low|medium|high)$" }
+                { "regex": "^(?:[a-z][a-z-]* · )?[^·]+ · (?:low|medium|high|xhigh|max)$" }
               ]
             }
           },
@@ -122,7 +160,7 @@
             "none": [
               { "regex": "──" },
               { "regex": "esc to cancel|for shortcuts", "ignoreCase": true },
-              { "regex": "^(?:[a-z][a-z-]* · )?[^·]+ · (?:low|medium|high)$" }
+              { "regex": "^(?:[a-z][a-z-]* · )?[^·]+ · (?:low|medium|high|xhigh|max)$" }
             ]
           }
         ]
