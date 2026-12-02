@@ -7,10 +7,11 @@
 // has ':', which no relay host id can) and the call reads only its SQLite (SELECT 1), as the
 // object health canary does. 200 {ok:true}, or 503 on failure or after REGION_PROBE_TIMEOUT_MS
 // (the desktop then treats the region as unreachable: no hint, never a wrong one). Bounded per
-// source per colo by PREAUTH_LIMITER (429, its own 'probe:' key).
+// source per colo by PREAUTH_LIMITER (429, its own 'probe:' key). Metric region_probe per answer.
 import type { RelayRegion } from '../../../packages/relay-contract/src/relay-regions'
 import { DIRECTOR_PROBE_PREFIXES, REGION_LOCATION_HINT, directorConfig } from './director-config'
 import type { Env } from './env'
+import { metric, requestPlace } from './metrics'
 import { admitPreAuth } from './preauth'
 
 // Under the desktop's own probe timeout (1.5 s), so a slow object reads as unreachable there too.
@@ -54,6 +55,8 @@ async function regionObjectAnswers(env: Env, region: RelayRegion): Promise<boole
 export async function regionProbeHealth(env: Env, request: Request, region: RelayRegion): Promise<Response> {
   if (request.method !== 'GET') { return new Response(null, { status: 405 }) }
   if (!(await admitPreAuth(env, request, 'probe'))) { return new Response(null, { status: 429 }) }
+  const startedAt = Date.now()
   const ok = await regionObjectAnswers(env, region)
+  metric(env, 'region_probe', Date.now() - startedAt, `${REGION_LOCATION_HINT[region]}:${ok ? 'ok' : 'fail'}`, [], '', requestPlace(request))
   return Response.json({ ok }, { status: ok ? 200 : 503, headers: { 'cache-control': 'no-store' } })
 }
