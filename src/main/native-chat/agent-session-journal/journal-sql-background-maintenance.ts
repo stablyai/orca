@@ -7,6 +7,7 @@ import type { JournalPagedMaintenanceKind, JournalSqlMaintenance } from './journ
 import { JournalSavedChatConversion } from './journal-saved-chat-conversion'
 import { DeletedChatsDiscardPass } from '../../telemetry/deleted-chats-telemetry'
 import { JournalStoredOutputPass } from './journal-stored-output-pass'
+import { JournalDerivedJsonCleanupPass } from './journal-derived-json-cleanup-pass'
 
 const MINUTE = 60_000
 const COMPACTION_INTERVAL = 6 * 60 * MINUTE
@@ -21,6 +22,7 @@ export class JournalSqlBackgroundMaintenance {
   private reclaim = 0
   /** Resumed when compressed writes turn back on. */
   readonly storedOutput = new JournalStoredOutputPass()
+  private readonly derivedJsonCleanup = new JournalDerivedJsonCleanupPass()
   private retiredAfter: string | null = null
   private retiredThrough: string | null = null
   private resume = false
@@ -30,8 +32,8 @@ export class JournalSqlBackgroundMaintenance {
   private timer: NodeJS.Timeout | undefined
 
   constructor(
-    private readonly writer: Pick<JournalSqlOwner, 'maintain'>,
-    private readonly readers: Pick<JournalSqlReaderPool, 'database'>,
+    readonly writer: Pick<JournalSqlOwner, 'maintain'>,
+    readonly readers: Pick<JournalSqlReaderPool, 'database'>,
     private readonly conversions: JournalBackgroundConversions,
     private readonly activity: JournalSqlActivity,
     private readonly onError: (error: unknown, sessionId?: string) => void,
@@ -164,23 +166,16 @@ export class JournalSqlBackgroundMaintenance {
           }
         }
         await this.pages({ kind: 'page-reclaim' }, this.reclaim)
-        await this.storedOutput.tick((page, limit) => this.pages(page, limit))
+        await this.storedOutput.tick(this)
+        await this.derivedJsonCleanup.tick((page, limit) => this.pages(page, limit))
       } catch (error) {
         this.report(error)
       }
     }
     if (this.sweep && !this.stopped.signal.aborted) {
       this.sweep = false
-      try {
-        await this.retiredPages()
-      } catch (error) {
-        this.report(error)
-      }
-      try {
-        await this.forgottenChats()
-      } catch (error) {
-        this.report(error)
-      }
+      await this.retiredPages().catch((error) => this.report(error))
+      await this.forgottenChats().catch((error) => this.report(error))
     }
   }
 
@@ -246,7 +241,7 @@ export class JournalSqlBackgroundMaintenance {
     }
   }
 
-  private async pages(
+  async pages(
     operation: Extract<JournalSqlMaintenance, { kind: JournalPagedMaintenanceKind }>,
     limit = Infinity,
     onPage?: (page: { more: unknown }) => void
@@ -270,8 +265,8 @@ export class JournalSqlBackgroundMaintenance {
         this.reclaim = result.more ? Math.max(0, this.reclaim - 1) : 0
       }
       await this.rest(started)
-      if (!result.more) {
-        return false
+      if (!result.more || ('oversizedRowId' in result && result.oversizedRowId !== undefined)) {
+        return Boolean(result.more)
       }
     }
     return true

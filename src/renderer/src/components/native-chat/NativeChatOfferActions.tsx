@@ -4,9 +4,11 @@ import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { updateBot, useCardBot } from '@/lib/bot-catalog'
-import { callBotRpc } from '@/lib/bot-hosts'
+import { callBotRpc, type BotOnHost } from '@/lib/bot-hosts'
 import { BOTS_OFFER_ANSWER_RUNTIME_CAPABILITY } from '../../../../shared/bot-runtime-capabilities'
 import { BOTS_DISABLED_CODE } from '../../../../shared/bots-switch'
+import { RUNTIME_IDLE_STOPPED_ERROR_CODE } from '../../../../shared/remote-runtime/orcad-lifecycle/orcad-idle-stop-signal'
+import { RUNTIME_RPC_QUEUE_OVERLOAD_CODE } from '../../../../shared/remote-runtime/rpc/runtime-rpc-call-queue'
 import {
   answerBotOffer,
   answerBotOfferAgain,
@@ -31,11 +33,47 @@ const REFUSED_BEFORE_SEND = new Set([
   'runtime_environment_changed'
 ])
 
+// The transport refuses these undispatched: a host fenced by its idle stop (after its one resend, if the user woke
+// it), or a full call queue. Desktop answers them as a failure with this code; web throws an error carrying it.
+const NEVER_DISPATCHED = new Set([RUNTIME_IDLE_STOPPED_ERROR_CODE, RUNTIME_RPC_QUEUE_OVERLOAD_CODE])
+
+// Card answers whose call failed before it left this window, such as a paired host's compatibility check.
+const failedBeforeSend = new WeakSet<object>()
+
 function mayHaveReachedHost(error: unknown): boolean {
-  if (error instanceof RuntimeConnectionChangedBeforeSendError) {
+  if (typeof error !== 'object' || error === null) {
+    return true
+  }
+  if (error instanceof RuntimeConnectionChangedBeforeSendError || failedBeforeSend.has(error)) {
     return false
   }
-  return !(error instanceof RuntimeRpcCallError && REFUSED_BEFORE_SEND.has(error.code))
+  if (error instanceof RuntimeRpcCallError && REFUSED_BEFORE_SEND.has(error.code)) {
+    return false
+  }
+  return !('code' in error && typeof error.code === 'string' && NEVER_DISPATCHED.has(error.code))
+}
+
+/** Tells the bot's host a card answer by `method`; resolves its `sent`. A failure before the call left this
+ *  window never reached the host, so it gives the card back. */
+export async function callOfferAnswer(
+  bot: BotOnHost,
+  method: string,
+  params: unknown
+): Promise<boolean> {
+  let sending = false
+  try {
+    const answered = await callBotRpc<{ sent: boolean }>(bot, method, params, {
+      beforeSend: () => {
+        sending = true
+      }
+    })
+    return answered.sent
+  } catch (error) {
+    if (!sending && typeof error === 'object' && error !== null) {
+      failedBeforeSend.add(error)
+    }
+    throw error
+  }
 }
 
 export type NativeChatOffer = {
@@ -103,14 +141,7 @@ export function useNativeChatOffer(botId: string, cardId: string): NativeChatOff
   const asCardAnswer = !!sessionId && botHostTakes(ref, BOTS_OFFER_ANSWER_RUNTIME_CAPABILITY)
   const told = (text: string) =>
     asCardAnswer
-      ? async (): Promise<boolean> =>
-          (
-            await callBotRpc<{ sent: boolean }>(ref, 'bots.offer.answer', {
-              botId,
-              sessionId,
-              text
-            })
-          ).sent
+      ? () => callOfferAnswer(ref, 'bots.offer.answer', { botId, sessionId, text })
       : typed(text)
   const dismissed = asCardAnswer
     ? told(BOT_OFFER_DISMISS_ANSWER)

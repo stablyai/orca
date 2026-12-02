@@ -10,7 +10,6 @@ import {
 import { warmUpWebShell } from '../../modules/orca-mobile-web-shell/src/index'
 import {
   countAgentsNeedingYouByHost,
-  selectActiveAgents,
   selectAgentsNeedingYou,
   type AgentListInput
 } from '../agents/agent-list-rows'
@@ -44,10 +43,11 @@ import { homeStatsQuery } from '../stats/home-stats-summary-read'
 import { totalHomeStats, type HomeStatsRow } from '../stats/home-stats-total'
 import { useHomeBots } from './bots/use-home-bots'
 import { projectHomeHostConnections } from './home-host-connection-projection'
-import { restoreHomeQueries } from './home-query-restore'
+import { useHomeStoredCountsRestore } from './use-home-stored-counts-restore'
 import { homeWorktreeRead } from './home-worktree-read'
 import { useHomeUnreachableHosts } from './use-home-unreachable-hosts'
 import { useMobileHomeHostConnections } from './use-mobile-home-host-connections'
+import { useHomeActiveAgents } from './use-home-active-agents'
 
 export type MobileHomeData = ReturnType<typeof useMobileHomeData>
 
@@ -88,20 +88,11 @@ export function useMobileHomeData() {
     [hostLastConnected]
   )
 
-  // Once the first desktop list is up: counts show only after a desktop connects, so the rows never wait
-  // for the store, and its keychain read doesn't compete with the list's. Before the queries below, whose
-  // observers then join this batched read instead of each reading its own row.
-  const storeRestoredRef = useRef(false)
-  useEffect(() => {
-    if (storeRestoredRef.current || hostCatalog.length === 0) {
-      return
-    }
-    storeRestoredRef.current = true
-    void restoreHomeQueries(
-      queryClient,
-      hostCatalog.map((host) => host.id)
-    )
-  }, [hostCatalog, queryClient])
+  const storedCountsSettled = useHomeStoredCountsRestore(
+    queryClient,
+    hostCatalog,
+    hostCatalogLoaded
+  )
 
   const countsQueries = useMemo(
     () => homeHosts.map((host) => homeQueryOptions(homeWorktreeCountsQuery, host)),
@@ -260,7 +251,6 @@ export function useMobileHomeData() {
     [sortedHosts, hostStates, worktreeInfo, now, pendingActivity]
   )
   const agentsNeedingYou = useMemo(() => selectAgentsNeedingYou(agentList), [agentList])
-  const activeAgents = useMemo(() => selectActiveAgents(agentList), [agentList])
   const needsYouByHost = useMemo(
     () => countAgentsNeedingYouByHost(agentsNeedingYou),
     [agentsNeedingYou]
@@ -282,6 +272,12 @@ export function useMobileHomeData() {
   const hostsConnecting = hosts.some(
     (host) => hostStates[host.id] !== 'connected' && !unreachableHosts.has(host.id)
   )
+  const { activeAgents, activeRowsExpected } = useHomeActiveAgents(
+    agentList,
+    autoConnectHostIds,
+    hostAttempts,
+    unreachableHosts
+  )
   const { bots, botsByHost } = useHomeBots({
     homeHosts,
     hosts: sortedHosts,
@@ -297,6 +293,7 @@ export function useMobileHomeData() {
     accountsByHost,
     applyAgentActivity: agentActivity.apply,
     activeAgents,
+    activeRowsExpected,
     bots,
     botsByHost,
     agentList,
@@ -304,6 +301,12 @@ export function useMobileHomeData() {
     connectedHosts,
     hostCatalog,
     hostCatalogLoaded,
+    // Feed's lists draw once every computer's counts are known (stored or live) or the store settles.
+    homeListsReady:
+      hostCatalogLoaded &&
+      (hostCatalog.length === 0 ||
+        storedCountsSettled ||
+        sortedHosts.every((host) => worktreeInfo[host.id] !== undefined)),
     hostConnections,
     hostsConnecting,
     needsYouByHost,

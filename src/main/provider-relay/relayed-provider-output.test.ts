@@ -4,6 +4,7 @@ import { RelayedProviderOutput } from './relayed-provider-output'
 import { cutHeldOutput } from './relayed-provider-held-output'
 import { jsonProperty } from '../../shared/json-stream/json-value-property'
 import { createProviderRecordReader } from '../provider-process/provider-record-reader'
+import { DaemonProtocolError } from '../daemon/protocol/daemon-errors'
 
 function rig(passWhileHeld?: (line: string) => boolean) {
   const stdout = new Readable({ read() {} })
@@ -43,6 +44,199 @@ function rig(passWhileHeld?: (line: string) => boolean) {
 const settle = () => new Promise((resolve) => setImmediate(resolve))
 
 describe('relayed provider output', () => {
+  it('keeps one journal barrier across attachment changes and settles canceled callers', async () => {
+    const started = Promise.withResolvers<void>()
+    const journal = Promise.withResolvers<boolean>()
+    const durable = vi
+      .fn(async () => true)
+      .mockImplementationOnce(() => {
+        started.resolve()
+        return journal.promise
+      })
+    const acks: number[] = []
+    const output = new RelayedProviderOutput({
+      stdout: new Readable({ read() {} }),
+      durable,
+      ack: async (seq) => acks.push(seq)
+    })
+    output.line('relayData', 1, 'first attachment')
+    const canceled = [output.settle(true, 1)]
+    await started.promise
+    for (let seq = 2; seq <= 24; seq++) {
+      output.restartAt(0)
+      output.line('relayData', seq, 'replayed')
+      canceled.push(output.settle(true, seq))
+      await settle()
+      await settle()
+    }
+    output.restartAt(0)
+    expect(durable).toHaveBeenCalledTimes(1)
+    expect(acks).toEqual([])
+    await Promise.all(canceled)
+
+    output.line('relayData', 25, 'latest attachment')
+    const current = output.settle(true, 25)
+    journal.resolve(true)
+    await current
+    expect(durable).toHaveBeenCalledTimes(2)
+    expect(acks).toEqual([25])
+  })
+
+  it('leaves an open item whole after the first ask starts its kept span', async () => {
+    const acks: [number, number | undefined][] = []
+    const output = new RelayedProviderOutput({
+      stdout: new Readable({ read() {} }),
+      ackFloor: { observe: () => {}, floor: () => 1 },
+      ack: async (seq, keepFrom) => {
+        acks.push([seq, keepFrom])
+        return { ackedThrough: keepFrom === undefined ? seq : keepFrom - 1 }
+      }
+    })
+    output.line('relayData', 1, 'item start')
+    await output.settle(true, 1)
+    output.line('relayData', 2, 'item update')
+    await output.settle()
+    expect(acks).toEqual([
+      [1, 1],
+      [2, 1]
+    ])
+    await output.settle(true, 2)
+    expect(acks).toEqual([
+      [1, 1],
+      [2, 1],
+      [2, undefined]
+    ])
+  })
+
+  it.each(['release', 'drain'])(
+    'uses the saved forced ack to release kept output on %s after six asks',
+    async (wake) => {
+      let scheduled: (() => void) | undefined
+      let maySave = false
+      const sent: [number, number | undefined][] = []
+      const output = new RelayedProviderOutput({
+        stdout: new Readable({ read() {} }),
+        passWhileHeld: () => false,
+        durable: async (force) => force && maySave,
+        ack: async (seq, keepFrom) => {
+          sent.push([seq, keepFrom])
+          return { ackedThrough: keepFrom === undefined ? seq : keepFrom - 1 }
+        },
+        scheduleAck: (run) => {
+          scheduled = run
+          return () => {
+            scheduled = undefined
+          }
+        }
+      })
+      if (wake === 'drain') {
+        output.recordTaking.claim()
+      }
+      output.line('relayData', 1, 'line')
+      for (let ask = 0; ask < 6; ask++) {
+        await output.settle(true, 1)
+      }
+      expect(sent).toEqual([[1, 1]])
+      maySave = true
+      await output.release()
+      scheduled?.()
+      await settle()
+      await settle()
+      if (wake === 'drain') {
+        expect(sent).toEqual([[1, 1]])
+        output.recordTaking.taken()
+        scheduled?.()
+        await settle()
+        await settle()
+      }
+      expect(sent).toEqual([
+        [1, 1],
+        [1, undefined]
+      ])
+      expect(output.ackedThrough(1)).toBe(true)
+      output.stop()
+    }
+  )
+
+  it.each(['restart', 'stop'])('ignores a late ack reply and cut after %s', async (end) => {
+    const sent = Promise.withResolvers<void>()
+    const reply = Promise.withResolvers<unknown>()
+    const released = vi.fn()
+    const scheduleAck = vi.fn(() => () => {})
+    const output = new RelayedProviderOutput({
+      stdout: new Readable({ read() {} }),
+      ackFloor: { observe: () => {}, floor: () => 1, released },
+      ack: () => {
+        sent.resolve()
+        return reply.promise
+      },
+      scheduleAck
+    })
+    output.line('relayData', 1, 'one')
+    const pending = output.settle(true, 1)
+    await sent.promise
+    if (end === 'restart') {
+      output.restartAt(0)
+    } else {
+      output.stop()
+    }
+    reply.resolve({ ackedThrough: 1, truncatedThrough: 1 })
+    await pending
+    expect(output.ackedThrough(1)).toBe(false)
+    expect(released).not.toHaveBeenCalled()
+    expect(scheduleAck).toHaveBeenCalledTimes(1)
+  })
+
+  it.each(['journal failed', 'relay refused'])('stops ack work after %s', async (failure) => {
+    const durable = vi.fn(async () => {
+      if (failure === 'journal failed') {
+        throw new Error('journal failed')
+      }
+      return true
+    })
+    const ack = vi.fn(async () => {
+      throw new DaemonProtocolError('Relay not attached to this client')
+    })
+    const output = new RelayedProviderOutput({ stdout: new Readable({ read() {} }), durable, ack })
+    output.line('relayData', 1, 'one')
+    await output.settle(true, 1)
+    for (let seq = 2; seq < 7; seq++) {
+      output.line('relayData', seq, 'more')
+      await output.settle(true, seq)
+    }
+    expect(durable).toHaveBeenCalledTimes(1)
+    expect(ack).toHaveBeenCalledTimes(failure === 'relay refused' ? 1 : 0)
+  })
+
+  it.each(['restart', 'stop'])(
+    'drops a stalled durability result and its waiting ack after %s',
+    async (end) => {
+      const { output, acks, durable, releaseDurable } = rig()
+      const entered = Promise.withResolvers<void>()
+      const save = Promise.withResolvers<boolean>()
+      durable.mockImplementationOnce(() => {
+        entered.resolve()
+        return save.promise
+      })
+      output.line('relayData', 1, 'one')
+      const first = output.settle(true, 1)
+      await entered.promise
+      const waiting = output.settle(true, 2)
+      if (end === 'restart') {
+        output.restartAt(0)
+        output.line('relayData', 1, 'replayed')
+      } else {
+        output.stop()
+      }
+      save.resolve(true)
+      await releaseDurable()
+      await Promise.all([first, waiting])
+      expect(acks).toEqual([])
+      expect(durable).toHaveBeenCalledTimes(1)
+      output.stop()
+    }
+  )
+
   it('an app killed mid-replay resumes from its last ack with no gap and no repeat of held requests', async () => {
     const first = rig()
     first.output.restartAt(0)
@@ -403,8 +597,8 @@ describe('relayed provider output', () => {
       stdout: new Readable({ read() {} }),
       durable: async () => false,
       ackFloor: { observe: () => {}, floor: () => 2 },
-      ack: async (...args) => {
-        acks.push(args)
+      ack: async (seq, keepFrom, flags) => {
+        acks.push([seq, keepFrom, flags])
       }
     })
     output.restartAt(0)
@@ -483,5 +677,30 @@ describe('relayed provider output', () => {
       chars: 4,
       through: 3
     })
+  })
+
+  it('keeps unread pushed records when a forced ack covers later held output', async () => {
+    const acks: unknown[][] = []
+    const stdout = new Readable({ read() {} })
+    const output = new RelayedProviderOutput({
+      stdout,
+      durable: async () => true,
+      passWhileHeld: () => false,
+      ack: async (seq, keepFrom, flags) => {
+        acks.push([seq, keepFrom, flags])
+      }
+    })
+    output.recordTaking.claim()
+    output.restartAt(0)
+    output.line('relayData', 1, 'a'.repeat(40_000))
+    output.line('relayData', 2, 'b'.repeat(40_000))
+    output.line('relayData', 3, 'held-3')
+    const releasing = output.release()
+    // First release slice pushed 1 and 2 (> 64 KiB) while 3 stays held; reader took only 1.
+    output.recordTaking.taken()
+    await output.settle(true, 3)
+    expect(acks[0]).toEqual([3, 2, { held: true }])
+    output.stop()
+    await releasing
   })
 })

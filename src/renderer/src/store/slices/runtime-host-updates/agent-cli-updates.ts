@@ -60,6 +60,8 @@ export type AgentCliUpdatesSlice = {
   checkAgentCliUpdatesOnOpen: (target: RuntimeClientTarget) => Promise<void>
   /** Drops the answers of paired hosts that were removed or re-paired; a disconnected host keeps its own. */
   forgetAgentCliUpdateHosts: (environmentIds: readonly string[]) => void
+  /** Clears cached CLI update state when background agent CLI update checks are turned off. */
+  clearAgentCliUpdates: () => void
   /** Resolves true once the host reports the CLI current. */
   runAgentCliUpdate: (target: RuntimeClientTarget, agent: AgentCliUpdateAgent) => Promise<boolean>
 }
@@ -137,6 +139,9 @@ export const createAgentCliUpdatesSlice: StateCreator<AppState, [], [], AgentCli
     }).catch(lose)
   }
   const checkPastInterval = (target: RuntimeClientTarget, interval: number): Promise<void> => {
+    if (get().settings?.checkAgentCliUpdates === false) {
+      return Promise.resolve()
+    }
     const key = agentCliUpdateHostKey(target)
     const last = checkedAt.get(key)
     if (!hostAnswers(target)) {
@@ -221,6 +226,13 @@ export const createAgentCliUpdatesSlice: StateCreator<AppState, [], [], AgentCli
         environmentIds.forEach((id) => next.delete(id))
         return next.size === state.agentCliUpdates.size ? state : { agentCliUpdates: next }
       })
+    },
+
+    clearAgentCliUpdates: () => {
+      checkedAt.clear()
+      checks.clear()
+      rechecking.clear()
+      set((state) => (state.agentCliUpdates.size === 0 ? state : { agentCliUpdates: new Map() }))
     },
 
     recheckAgentCliUpdates: (target) => {

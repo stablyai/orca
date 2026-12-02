@@ -1,16 +1,14 @@
 import { RateLimitServiceFetchTargets } from './service-fetch-targets'
 import { withoutResetWindows } from './service-result-policy'
-import type { SettledProviderResult } from './service-sibling-provider-result'
-import {
-  fetchCommandCodeRateLimits,
-  unconfiguredCommandCodeUsage
-} from '../providers/command-code/command-code-usage-api'
 import {
   LIVE_CLAUDE_INGEST_DEDUPE_MS,
   MIN_REFETCH_MS,
   normalizeClaudeConfigDir,
-  type ActiveRateLimitProvider
+  type ActiveRateLimitProvider,
+  type GatedUsageProvider,
+  type ProviderUsagePolicy
 } from './service-types'
+import { providerDisabledUsageSnapshot } from './disabled-usage-snapshot'
 import type { ClaudeRuntimeAuthPreparation } from '../../claude-accounts/runtime-auth/runtime-auth-types'
 import type { ClaudeStatusLineRateLimits } from '../../../shared/agent-usage/rate-limits/claude-statusline-rate-limits'
 import type { NormalizedClaudeAccountSelectionTarget } from '../../claude-accounts/selection/runtime-selection'
@@ -39,8 +37,51 @@ export abstract class RateLimitServiceFetchPolicy extends RateLimitServiceFetchT
     return this.claudeOAuthUsageEnabledResolver?.() ?? true
   }
 
+  protected getProviderUsagePolicy(provider: GatedUsageProvider): ProviderUsagePolicy {
+    return this.providerUsageGate.getPolicy(provider, this.usageViewers > 0)
+  }
+
+  protected isProviderUsageEnabled(provider: GatedUsageProvider): boolean {
+    return this.providerUsageGate.isEnabled(provider, this.usageViewers > 0)
+  }
+
+  invalidateCommandCodeCredentialState(): void {
+    this.providerUsageGate.clearSuspendedReading('command-code')
+    this.commandCodeFetchGeneration += 1
+    // Clear before an old-key fetch can return.
+    this.updateState({
+      ...this.state,
+      commandCode: this.isProviderUsageEnabled('command-code')
+        ? this.withFetchingStatus(null, 'command-code')
+        : providerDisabledUsageSnapshot('command-code')
+    })
+  }
+
+  protected isProviderActiveForPolling(provider: ActiveRateLimitProvider): boolean {
+    return this.providerUsageGate.isActiveForPolling(provider, this.usageViewers > 0)
+  }
+
+  protected providerUsageAbortSignal(provider: GatedUsageProvider): AbortSignal {
+    return this.providerUsageGate.signal(provider)
+  }
+
+  protected providerUsageFetchSignal(
+    provider: GatedUsageProvider,
+    cycleSignal: AbortSignal
+  ): AbortSignal {
+    return this.providerUsageGate.fetchSignal(provider, cycleSignal)
+  }
+
+  protected abortProviderUsage(provider: GatedUsageProvider): void {
+    this.providerUsageGate.abort(provider)
+  }
+
   protected claudeUsageFetchSignal(signal: AbortSignal): AbortSignal {
-    return AbortSignal.any([signal, this.claudeUsageAbortController.signal])
+    return AbortSignal.any([
+      signal,
+      this.claudeUsageAbortController.signal,
+      this.providerUsageAbortSignal('claude')
+    ])
   }
 
   protected claudeUsageWithoutOAuth(): ProviderRateLimits {
@@ -48,61 +89,10 @@ export abstract class RateLimitServiceFetchPolicy extends RateLimitServiceFetchT
     return live?.session || live?.weekly ? live : claudeOAuthUsageDisabledResult()
   }
 
-  protected getMiniMaxCredentialError(message: string): ProviderRateLimits {
-    return {
-      provider: 'minimax',
-      session: null,
-      weekly: null,
-      updatedAt: Date.now(),
-      error: message,
-      status: 'error',
-      usageMetadata: { failureKind: 'keychain-unavailable', source: 'web' }
-    }
-  }
-
-  protected getCommandCodeCredentialError(message: string): ProviderRateLimits {
-    return {
-      provider: 'command-code',
-      session: null,
-      weekly: null,
-      monthly: null,
-      updatedAt: Date.now(),
-      error: message,
-      status: 'error',
-      usageMetadata: { failureKind: 'keychain-unavailable', source: 'web' }
-    }
-  }
-
-  protected startCommandCodeFetch(
-    keyResult: { apiKey: string | null; error: string | null },
-    signal: AbortSignal
-  ): Promise<SettledProviderResult> {
-    return (
-      keyResult.error
-        ? Promise.resolve(this.getCommandCodeCredentialError(keyResult.error))
-        : keyResult.apiKey
-          ? fetchCommandCodeRateLimits({ apiKey: keyResult.apiKey, signal })
-          : Promise.resolve(unconfiguredCommandCodeUsage())
-    ).then(
-      (value) => ({ status: 'fulfilled', value }) as const,
-      (reason) => ({ status: 'rejected', reason }) as const
-    )
-  }
-
-  protected getZcodePlanCredentialError(message: string): ProviderRateLimits {
-    return {
-      provider: 'zcode',
-      session: null,
-      weekly: null,
-      monthly: null,
-      updatedAt: Date.now(),
-      error: message,
-      status: 'error',
-      usageMetadata: { failureKind: 'keychain-unavailable', source: 'web' }
-    }
-  }
-
   protected claudeStateAtCycleStart(limits: ProviderRateLimits | null): ProviderRateLimits {
+    if (!this.isProviderUsageEnabled('claude')) {
+      return limits?.updatedAt ? limits : providerDisabledUsageSnapshot('claude')
+    }
     return this.isClaudeOAuthUsageEnabled()
       ? this.withFetchingStatus(limits, 'claude')
       : this.claudeUsageWithoutOAuth()
@@ -122,12 +112,12 @@ export abstract class RateLimitServiceFetchPolicy extends RateLimitServiceFetchT
     )
   }
 
-  // Claude's Retry-After binds automated checks; user refreshes may pass.
+  // Claude's Retry-After and Antigravity's interactive sign-in hold bind automated checks; user refreshes may pass.
   protected shouldSkipAutomatedFetch(
     provider: ActiveRateLimitProvider,
     limits: ProviderRateLimits | null
   ): boolean {
-    return provider === 'claude' && this.isRetryAfterActive(limits)
+    return (provider === 'claude' || provider === 'antigravity') && this.isRetryAfterActive(limits)
   }
 
   protected resolveClaudeFetchApply(
@@ -169,7 +159,8 @@ export abstract class RateLimitServiceFetchPolicy extends RateLimitServiceFetchT
           readUserClaudeConfigDir(process.env)
       ),
       home: authPreparation?.configDir,
-      provenance: authPreparation?.provenance ?? 'system'
+      provenance: authPreparation?.provenance ?? 'system',
+      readingAccount: authPreparation?.readingAccount
     }
     if (
       snapshot.configDir !== this.lastClaudeAuthSnapshot?.configDir ||
@@ -197,7 +188,10 @@ export abstract class RateLimitServiceFetchPolicy extends RateLimitServiceFetchT
       })
       return
     }
-    const previous = this.state.claude
+    const previous =
+      this.state.claude === providerDisabledUsageSnapshot('claude')
+        ? this.providerUsageGate.peekSuspendedReading('claude')
+        : this.state.claude
     const now = Date.now()
     const configDir = snapshot.configDir
     // Pair paneKey with sessionId so a conversation resumed in two panes cannot interleave into a fake reset.
@@ -268,6 +262,8 @@ export abstract class RateLimitServiceFetchPolicy extends RateLimitServiceFetchT
       return
     }
     const priorLive = this.liveClaudeUsage ? withoutResetWindows(this.liveClaudeUsage, now) : null
+    const readingAccount =
+      snapshot.readingAccount ?? (sameLogin ? inherited.usageMetadata?.readingAccount : undefined)
     this.liveClaudeUsage = {
       provider: 'claude',
       session: freshSession ?? priorLive?.session ?? null,
@@ -278,7 +274,8 @@ export abstract class RateLimitServiceFetchPolicy extends RateLimitServiceFetchT
       usageMetadata: {
         source: 'live-session',
         lastSuccessfulSource: 'live-session',
-        authProvenance: snapshot.provenance
+        authProvenance: snapshot.provenance,
+        ...(snapshot.readingAccount ? { readingAccount: snapshot.readingAccount } : {})
       }
     }
     this.rememberUsageReadingAccount(
@@ -303,9 +300,9 @@ export abstract class RateLimitServiceFetchPolicy extends RateLimitServiceFetchT
         provider: 'claude',
         session,
         weekly,
-        // Statusline lacks Fable scope and credits; retain the latest OAuth values.
-        fableWeekly: inherited?.fableWeekly ?? null,
-        extraUsage: inherited?.extraUsage ?? null,
+        // Statusline lacks Fable scope and credits; retain the latest OAuth values for this same login.
+        fableWeekly: sameLogin ? (inherited.fableWeekly ?? null) : null,
+        extraUsage: sameLogin ? (inherited.extraUsage ?? null) : null,
         ...(sameLogin && inherited.planType ? { planType: inherited.planType } : {}),
         updatedAt: Date.now(),
         error: null,
@@ -316,9 +313,7 @@ export abstract class RateLimitServiceFetchPolicy extends RateLimitServiceFetchT
           credentialSource: previous?.usageMetadata?.credentialSource,
           retryAtMs: previous?.usageMetadata?.retryAtMs,
           authProvenance: snapshot.provenance,
-          ...(sameLogin && inherited.usageMetadata?.readingAccount
-            ? { readingAccount: inherited.usageMetadata.readingAccount }
-            : {})
+          ...(readingAccount ? { readingAccount } : {})
         }
       }
     })

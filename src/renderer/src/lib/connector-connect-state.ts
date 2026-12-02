@@ -7,8 +7,8 @@ import { signedInOrcaAccount } from './signed-in-orca-account'
 import { refreshBotGitHub } from './bot-github-state'
 import { refreshBotLinear } from './bot-linear-state'
 import { connectorTripCalls } from './bot-connector-host-calls'
-import { openBotHostPage } from './bot-host-page'
-import { CONNECT_NOT_ROUTED } from '@/components/bots/bot-host-copy'
+import { botHostHasPageBot, openBotHostPage } from './bot-host-page'
+import { CONNECT_NO_BOT, CONNECT_NOT_ROUTED } from '@/components/bots/bot-host-copy'
 import type { BotRef } from './bot-hosts'
 import type { HttpLinkDestination } from './browser/navigation/http-link-routing'
 import {
@@ -173,7 +173,9 @@ export async function startConnectorConnect(
   })
   if (opened === 'unrouted') {
     void calls.cancel()
-    await settle(hostId, source, request, { ok: false, error: CONNECT_NOT_ROUTED })
+    // The host's last bot may have gone mid-trip: then no reconnect helps, a bot does.
+    const error = botHostHasPageBot(hostId) ? CONNECT_NOT_ROUTED : CONNECT_NO_BOT
+    await settle(hostId, source, request, { ok: false, error })
     return
   }
   options.onOpened?.(opened)

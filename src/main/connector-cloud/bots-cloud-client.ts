@@ -10,6 +10,7 @@ import {
   ConnectorBotSlackStateResponse,
   ConnectorSlackGrantResponse,
   BOT_SLACK_SIGN_IN_OFF,
+  slackCloudFailure,
   type BotSlackResult,
   type ConnectorBotAvatarRequest,
   type ConnectorBotSlackPostAsRequest
@@ -53,15 +54,7 @@ const teamQuery = (teamId: string | undefined, separator: '?' | '&'): string =>
   teamId === undefined ? '' : `${separator}team=${encodeURIComponent(teamId)}`
 
 function answer<T>(result: ConnectorResult<T>): BotSlackResult<T> {
-  if (result.ok) {
-    return result
-  }
-  const error =
-    result.error ??
-    (result.status === null
-      ? BOT_SLACK_DESKTOP_ERRORS.unreachable
-      : BOT_SLACK_DESKTOP_ERRORS.failed)
-  return { ok: false, error }
+  return result.ok ? result : slackCloudFailure(result)
 }
 
 /** A bare 404 is a cloud without that source's routes; a 404 with a code is that code. */

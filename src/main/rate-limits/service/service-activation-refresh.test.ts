@@ -39,6 +39,9 @@ vi.mock('../providers/grok/grok-fetcher', () => ({ fetchGrokRateLimits: unavaila
 vi.mock('../providers/grok/grok-auth', () => ({
   readGrokAuthSession: () => ({ status: 'missing' })
 }))
+vi.mock('../providers/antigravity/antigravity-usage-fetcher', () => ({
+  fetchAntigravityRateLimits: unavailable('antigravity')
+}))
 vi.mock('../providers/cursor/cursor-fetcher', () => ({
   fetchCursorRateLimits: unavailable('cursor')
 }))
