@@ -99,20 +99,14 @@ export function WslAgentSkillSetupPanel({
   const skillRemove = useBundledSkillRemove({
     title,
     skillNames: skillNames ?? [],
-    enabled: Boolean(
-      showRemoveWhenInstalled && installed && skillNames?.length && setupCommandFailedCode === null
-    ),
+    enabled: Boolean(showRemoveWhenInstalled && installed && skillNames?.length),
     discoveryTarget: wslDiscoveryTarget,
     removeDescription,
     onRemoved: recheckAfterRemove
   })
   const removing = skillRemove.removing
   const showRemove =
-    showRemoveWhenInstalled &&
-    installed &&
-    Boolean(skillNames?.length) &&
-    skillRemove.supported &&
-    setupCommandFailedCode === null
+    showRemoveWhenInstalled && installed && Boolean(skillNames?.length) && skillRemove.supported
 
   const openSetupTerminal = (): void => {
     if (terminalOpening || setupAttemptRunning || removing) {

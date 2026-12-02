@@ -2,10 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirmation-dialog-context'
 import { skillDeleteNothingToDoLabel } from '@/components/skills/deletion/skill-delete-copy'
-import { skillBackupHost } from '@/components/skills/freshness/skill-backup-location'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { translate } from '@/i18n/i18n'
-import { ORCA_CLI_SKILL_NAME } from '@/lib/skills/installation/agent-feature-skill-names'
 import type { BundledSkillTarget } from '@/lib/skills/runtime/bundled-skill-target'
 import {
   deleteSkillsOnRuntimeTarget,
@@ -18,6 +16,7 @@ import type { SkillDeleteResult } from '../../../../../shared/skills/deletion/sk
 import type { SkillDiscoveryTarget } from '../../../../../shared/skills/discovery/skills'
 import {
   discoverInstalledAgentSkills,
+  getRuntimeScopedSkillDiscoveryKey,
   notifyInstalledAgentSkillsChanged
 } from '../discovery/installed-agent-skill-discovery'
 import {
@@ -28,7 +27,8 @@ import { useActiveProjectSkillRuntime } from '../runtime/useActiveProjectSkillRu
 import {
   blockedOnlyRemoveResult,
   buildBundledSkillDeleteRequest,
-  buildBundledSkillRemoveConfirmationDescription
+  buildBundledSkillRemoveConfirmationOptions,
+  filterActionableDeleteRequest
 } from './bundled-skill-remove-plan'
 
 export type BundledSkillRemove = {
@@ -47,6 +47,14 @@ export type UseBundledSkillRemoveOptions = {
   discoveryTarget?: SkillDiscoveryTarget
   removeDescription?: string
   onRemoved?: () => void
+}
+
+async function runWithFinalizer<T>(work: () => Promise<T>, onFinally: () => void): Promise<T> {
+  try {
+    return await work()
+  } finally {
+    onFinally()
+  }
 }
 
 export function useBundledSkillRemove({
@@ -89,11 +97,25 @@ export function useBundledSkillRemove({
     () => (candidateNamesKey ? candidateNamesKey.split('\n') : []),
     [candidateNamesKey]
   )
+  const scopeKey = useMemo(
+    () =>
+      runtimeTarget && candidateNames.length > 0
+        ? getRuntimeScopedSkillDiscoveryKey(
+            runtimeTarget,
+            discoveryTarget,
+            candidateNames,
+            GLOBAL_AGENT_SKILL_SOURCE_KINDS
+          )
+        : null,
+    [candidateNames, discoveryTarget, runtimeTarget]
+  )
 
   const [supported, setSupported] = useState(false)
-  const [removing, setRemoving] = useState(false)
-  const [result, setResult] = useState<SkillDeleteResult | null>(null)
-  const runningRef = useRef(false)
+  const [removingScopes, setRemovingScopes] = useState<ReadonlySet<string>>(() => new Set())
+  const [resultsByScope, setResultsByScope] = useState<ReadonlyMap<string, SkillDeleteResult>>(
+    () => new Map()
+  )
+  const runningScopesRef = useRef(new Set<string>())
 
   useEffect(() => {
     if (!enabled || !runtimeTarget || candidateNames.length === 0) {
@@ -117,121 +139,135 @@ export function useBundledSkillRemove({
     }
   }, [candidateNames.length, enabled, mountedRef, runtimeTarget])
 
-  const dismissResult = useCallback(() => {
-    setResult(null)
+  const setScopeResult = useCallback((key: string, next: SkillDeleteResult | null) => {
+    setResultsByScope((current) => {
+      const updated = new Map(current)
+      if (next) {
+        updated.set(key, next)
+      } else {
+        updated.delete(key)
+      }
+      return updated
+    })
   }, [])
 
-  const remove = useCallback(async (): Promise<boolean> => {
-    if (runningRef.current || !runtimeTarget || candidateNames.length === 0) {
-      return false
+  const dismissResult = useCallback(() => {
+    if (scopeKey) {
+      setScopeResult(scopeKey, null)
     }
-    runningRef.current = true
-    setRemoving(true)
-    setResult(null)
-    try {
-      // Force-scan right before preview so updatedAt matches disk and avoids false stale blocks.
-      const discovery = await discoverInstalledAgentSkills(
-        true,
-        discoveryTarget,
-        runtimeTarget,
-        candidateNames,
-        GLOBAL_AGENT_SKILL_SOURCE_KINDS
-      )
-      const matched = findInstalledAgentSkillsNamed(discovery.skills, candidateNames, {
-        sourceKinds: GLOBAL_AGENT_SKILL_SOURCE_KINDS,
-        sources: discovery.sources
-      })
-      if (matched.length === 0) {
-        notifyInstalledAgentSkillsChanged()
-        onRemoved?.()
-        toast.message(
-          translate(
-            'auto.components.settings.AgentSkillSetupPanel.removeAlreadyGone',
-            'This skill is already removed.'
-          )
-        )
-        return false
-      }
-      const request = buildBundledSkillDeleteRequest(matched, discoveryTarget)
-      const plan = await previewSkillDeletionOnRuntimeTarget(runtimeTarget, request)
-      const actionable = plan.skills.filter((skill) => !skill.blocked)
-      if (actionable.length === 0) {
-        if (mountedRef.current) {
-          setResult(blockedOnlyRemoveResult(plan))
-        }
-        toast.error(skillDeleteNothingToDoLabel(plan.skills.length))
-        return false
-      }
-      const backupHost =
-        runtimeTarget.kind === 'environment' ? skillBackupHost(resolvedTarget) : null
-      const hostLabel = backupHost?.kind === 'remote' ? backupHost.name : null
-      const removesOrcaCli =
-        candidateNames.includes(ORCA_CLI_SKILL_NAME) ||
-        actionable.some((skill) => skill.name.trim().toLowerCase() === ORCA_CLI_SKILL_NAME)
-      const sharedNotice =
-        removeDescription ??
-        (removesOrcaCli
-          ? translate(
-              'auto.components.settings.AgentSkillSetupPanel.removeOrcaCliSharedNotice',
-              'Removing orca-cli also removes agent instructions for Orca workspaces, terminals, embedded browser, and mobile emulators.'
-            )
-          : null)
+  }, [scopeKey, setScopeResult])
 
-      const confirmed = await confirm({
-        title: translate(
-          'auto.components.settings.AgentSkillSetupPanel.removeConfirmTitle',
-          'Remove {{title}}?',
-          { title }
-        ),
-        description: buildBundledSkillRemoveConfirmationDescription({
-          plan,
-          hostLabel,
-          sharedNotice
-        }),
-        confirmLabel: translate(
-          'auto.components.settings.AgentSkillSetupPanel.removeLabel',
-          'Remove'
-        ),
-        confirmVariant: 'destructive',
-        surface: 'security'
-      })
-      if (!confirmed) {
-        return false
-      }
-      const outcome = await deleteSkillsOnRuntimeTarget(runtimeTarget, request)
-      const deletedCount = outcome.skills.filter((skill) => skill.status === 'deleted').length
-      const hasIncomplete = outcome.skills.some((skill) => skill.status !== 'deleted')
-      if (mountedRef.current) {
-        setResult(hasIncomplete ? outcome : null)
-      }
-      if (deletedCount > 0) {
-        toast.success(
-          translate(
-            'auto.components.settings.AgentSkillSetupPanel.removedToast',
-            'Removed {{title}}.',
-            { title }
-          )
-        )
-      }
-      notifyInstalledAgentSkillsChanged()
-      onRemoved?.()
-      return deletedCount > 0
-    } catch (error) {
-      toast.error(
-        error instanceof Error
-          ? error.message
-          : translate(
-              'auto.components.settings.AgentSkillSetupPanel.removeFailed',
-              'Could not remove skill.'
-            )
-      )
+  const remove = useCallback(async (): Promise<boolean> => {
+    if (!scopeKey || !runtimeTarget || candidateNames.length === 0) {
       return false
-    } finally {
-      runningRef.current = false
-      if (mountedRef.current) {
-        setRemoving(false)
-      }
     }
+    if (runningScopesRef.current.has(scopeKey)) {
+      return false
+    }
+    runningScopesRef.current.add(scopeKey)
+    setRemovingScopes((current) => new Set(current).add(scopeKey))
+    setScopeResult(scopeKey, null)
+    return runWithFinalizer(
+      async () => {
+        let deleteStarted = false
+        try {
+          // Force-scan right before preview so updatedAt matches disk and avoids false stale blocks.
+          const discovery = await discoverInstalledAgentSkills(
+            true,
+            discoveryTarget,
+            runtimeTarget,
+            candidateNames,
+            GLOBAL_AGENT_SKILL_SOURCE_KINDS
+          )
+          const matched = findInstalledAgentSkillsNamed(discovery.skills, candidateNames, {
+            sourceKinds: GLOBAL_AGENT_SKILL_SOURCE_KINDS,
+            sources: discovery.sources
+          })
+          if (matched.length === 0) {
+            notifyInstalledAgentSkillsChanged()
+            onRemoved?.()
+            toast.message(
+              translate(
+                'auto.components.settings.AgentSkillSetupPanel.removeAlreadyGone',
+                'This skill is already removed.'
+              )
+            )
+            return false
+          }
+          const request = buildBundledSkillDeleteRequest(matched, discoveryTarget)
+          const plan = await previewSkillDeletionOnRuntimeTarget(runtimeTarget, request)
+          if (!plan.skills.some((skill) => !skill.blocked)) {
+            if (mountedRef.current) {
+              setScopeResult(scopeKey, blockedOnlyRemoveResult(plan))
+            }
+            toast.error(skillDeleteNothingToDoLabel(plan.skills.length))
+            return false
+          }
+          const confirmed = await confirm(
+            buildBundledSkillRemoveConfirmationOptions({
+              title,
+              plan,
+              candidateNames,
+              runtimeTarget,
+              resolvedTarget,
+              removeDescription
+            })
+          )
+          if (!confirmed) {
+            return false
+          }
+          deleteStarted = true
+          const outcome = await deleteSkillsOnRuntimeTarget(
+            runtimeTarget,
+            filterActionableDeleteRequest(request, plan)
+          )
+          const deletedCount = outcome.skills.filter((skill) => skill.status === 'deleted').length
+          const hasIncomplete = outcome.skills.some((skill) => skill.status !== 'deleted')
+          if (mountedRef.current) {
+            setScopeResult(scopeKey, hasIncomplete ? outcome : null)
+          }
+          if (deletedCount > 0) {
+            toast.success(
+              translate(
+                'auto.components.settings.AgentSkillSetupPanel.removedToast',
+                'Removed {{title}}.',
+                { title }
+              )
+            )
+          }
+          notifyInstalledAgentSkillsChanged()
+          onRemoved?.()
+          return deletedCount > 0
+        } catch (error) {
+          toast.error(
+            error instanceof Error
+              ? error.message
+              : translate(
+                  'auto.components.settings.AgentSkillSetupPanel.removeFailed',
+                  'Could not remove skill.'
+                )
+          )
+          if (deleteStarted) {
+            notifyInstalledAgentSkillsChanged()
+            onRemoved?.()
+          }
+          return false
+        }
+      },
+      () => {
+        runningScopesRef.current.delete(scopeKey)
+        if (mountedRef.current) {
+          setRemovingScopes((current) => {
+            if (!current.has(scopeKey)) {
+              return current
+            }
+            const next = new Set(current)
+            next.delete(scopeKey)
+            return next
+          })
+        }
+      }
+    )
   }, [
     candidateNames,
     confirm,
@@ -241,13 +277,15 @@ export function useBundledSkillRemove({
     removeDescription,
     resolvedTarget,
     runtimeTarget,
+    scopeKey,
+    setScopeResult,
     title
   ])
 
   return {
     supported,
-    removing,
-    result,
+    removing: Boolean(scopeKey && removingScopes.has(scopeKey)),
+    result: (scopeKey && resultsByScope.get(scopeKey)) || null,
     dismissResult,
     remove
   }
