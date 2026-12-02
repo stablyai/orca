@@ -128,6 +128,10 @@ export type AcpKeptLaunch = 'running' | 'only'
 export type AcpLaunchSpec = AcpToolFreeStore & {
   agent: TuiAgent
   command: string
+  /** A desktop installation provides the executable and its matching ACP entry together. */
+  bundledProgram?(
+    env: Readonly<Record<string, string>>
+  ): Promise<{ command: string; prefixArgs: string[] }>
   /** The terminal agent's Command setting may name a different program than this chat server. */
   ignoreAgentCommandSetting?: true
   /** `model` is the chat's saved model, passed only to specs that launch with it; `additionalDirs`

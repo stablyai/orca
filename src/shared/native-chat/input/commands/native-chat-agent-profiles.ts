@@ -138,6 +138,8 @@ const NATIVE_CHAT_AGENT_PROFILES: Record<NativeChatAgent, NativeChatAgentProfile
     skillPrefix: '/',
     skillSourceOwner: 'droid'
   },
+  // Qwen lists its skills as commands once a session runs; Orca knows none of its skill folders.
+  qwenwork: null,
   // Qwen Code reports skills once a session starts, so resting chats rely on the scan.
   'qwen-code': {
     skillPrefix: '/',
