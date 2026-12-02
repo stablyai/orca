@@ -217,7 +217,7 @@ export function MobileBotItemPage({
               onMomentumScrollEnd={jump.tail.endMomentum}
               scrollEventThrottle={32}
             >
-              <View style={styles.head}>
+              <View style={[styles.head, !item.description && styles.titleOnly]}>
                 <Text style={styles.title}>{item.title}</Text>
                 {item.description ? <MobileBotItemDescription text={item.description} /> : null}
               </View>
@@ -377,13 +377,10 @@ const stylesSheet = themedStyleSheet((colors) => ({
   scroll: { flex: 1 },
   content: { gap: spacing.sm, paddingBottom: spacing.lg },
   // Two edges: the groups' at the page inset, every text line at the rows' text. 16 below the header and,
-  // with the content gap, 16 above the first group.
-  head: {
-    paddingHorizontal: LIST_ROW_PADDING,
-    paddingTop: spacing.lg,
-    paddingBottom: spacing.sm,
-    gap: spacing.xs
-  },
+  // with the content gap, 16 above the first group; a description brings its own bottom pad (or its Show
+  // more row, whose height is that space).
+  head: { paddingHorizontal: LIST_ROW_PADDING, paddingTop: spacing.lg, gap: spacing.xs },
+  titleOnly: { paddingBottom: spacing.sm },
   title: { ...type.detailTitle, color: colors.textPrimary },
   note: {
     paddingHorizontal: LIST_ROW_PADDING,
