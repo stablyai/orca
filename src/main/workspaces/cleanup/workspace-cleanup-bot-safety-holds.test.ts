@@ -646,6 +646,7 @@ describe('bot worktree auto-cleanup mandatory safety invariants', () => {
             lastActivityAt: OLD_ACTIVITY,
             git: { clean: true, upstreamAhead: 0, upstreamBehind: 0, checkedAt: NOW }
           },
+          hasDedicatedBotProvenance: true,
           paneAgentStates: new Map(),
           removing: false,
           identity: 'local|repo-1::/tmp/wt-1',
