@@ -3,6 +3,9 @@ import { MODAL_DISMISSED_KEY } from '@/store/slices/ui/modal-slot-dismissal'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { NestedRepoScanResult } from '../../../../../../shared/project/groups/project-group-types'
 import { enclosingGitRootOfChildFolder } from '../../../../../../shared/project/groups/nested-repo-child-folder'
+import { isGitRepoKind } from '../../../../../../shared/repository/repo-kind'
+import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import { worktreeRefreshOptions } from '../host-selection/add-repo-runtime-owner'
 
 const FOLDER_ADD_KEY = 'onFolderAdd'
 
@@ -31,13 +34,15 @@ export function needsFolderConfirmation(
 }
 
 /**
- * Opens "Open as Folder" for a local path; a child folder of a repository also offers the repository. Resolves to the folder its confirm adds, or null when
- * the dialog is cancelled or another modal replaces it.
+ * Opens "Open as Folder" for a path; a child folder of a repository also offers the repository.
+ * Resolves to the folder or repository its confirm adds, or null when the dialog is cancelled or
+ * another modal replaces it.
  */
 export function confirmNonGitFolderAdd(
   openModal: AppState['openModal'],
   folderPath: string,
-  scan?: ScanForConfirmation | null
+  scan?: ScanForConfirmation | null,
+  runtimeEnvironmentId?: string | null
 ): Promise<Repo | null> {
   const enclosingGitRoot = scan ? enclosingGitRootOfChildFolder(scan) : null
   return new Promise<Repo | null>((resolve) => {
@@ -45,11 +50,38 @@ export function confirmNonGitFolderAdd(
     openModal('confirm-non-git-folder', {
       folderPath,
       ...(enclosingGitRoot ? { enclosingGitRoot } : {}),
+      ...(runtimeEnvironmentId ? { runtimeEnvironmentId } : {}),
       [FOLDER_ADD_KEY]: onFolderAdd,
       // A resolve adopted from the confirm's add wins; closing after confirm leaves it pending.
       [MODAL_DISMISSED_KEY]: () => resolve(null)
     })
   })
+}
+
+/**
+ * Pauses a single add on the folder confirmation. "Open Repository" there adds the repository that
+ * encloses the picked folder, so that add is finished as a direct Git add is (onboarding and the
+ * default-checkout handoff), unless a newer add has started.
+ */
+export function pauseForFolderConfirmation(
+  openModal: AppState['openModal'],
+  folderPath: string,
+  scan: ScanForConfirmation | null | undefined,
+  args: {
+    runtimeEnvironmentId?: string | null
+    isCurrentAdd: () => boolean
+    completeGitRepoAdd: (repoId: string, executionHostId?: ExecutionHostId) => Promise<void>
+  }
+): { status: 'paused'; projectAdded: Promise<{ repo: Repo } | null> } {
+  const added = confirmNonGitFolderAdd(openModal, folderPath, scan, args.runtimeEnvironmentId)
+  const projectAdded = added.then(async (repo) => {
+    if (repo && isGitRepoKind(repo) && args.isCurrentAdd()) {
+      const { executionHostId } = worktreeRefreshOptions(args.runtimeEnvironmentId ?? null)
+      await args.completeGitRepoAdd(repo.id, executionHostId)
+    }
+    return repo ? { repo } : null
+  })
+  return { status: 'paused', projectAdded }
 }
 
 function isFolderAddListener(value: unknown): value is FolderAddListener {

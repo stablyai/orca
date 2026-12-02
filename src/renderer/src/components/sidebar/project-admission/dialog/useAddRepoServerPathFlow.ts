@@ -26,6 +26,7 @@ import { addRepoBusyLabels } from './add-repo-busy-labels'
 import { runWithFinally } from '@/lib/run-with-finally'
 import { useAppStore } from '@/store/index'
 import { enclosingGitRootOfChildFolder } from '../../../../../../shared/project/groups/nested-repo-child-folder'
+import { pauseForFolderConfirmation } from './non-git-folder-confirmation'
 
 type ShowNestedRepoReview = (args: {
   scan: NestedRepoScanResult
@@ -192,13 +193,12 @@ export function useAddRepoServerPathFlow({
             if (enclosingGitRoot) {
               // Why: Git registration would resolve a child folder to its repository root (#9314).
               closeModal()
-              useAppStore.getState().openModal('confirm-non-git-folder', {
-                folderPath: path,
-                enclosingGitRoot,
-                ...(activeRuntimeEnvironmentId
-                  ? { runtimeEnvironmentId: activeRuntimeEnvironmentId }
-                  : {})
-              })
+              void pauseForFolderConfirmation(useAppStore.getState().openModal, path, scan, {
+                runtimeEnvironmentId: activeRuntimeEnvironmentId,
+                isCurrentAdd: () => gen === serverAddGenRef.current,
+                completeGitRepoAdd: (repoId, hostId) =>
+                  onGitRepoReady(repoId, 'runtime_server_path', hostId)
+              }).projectAdded
               return
             }
           }

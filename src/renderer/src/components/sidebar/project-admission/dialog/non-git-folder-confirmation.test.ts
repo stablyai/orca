@@ -1,0 +1,60 @@
+import { describe, expect, it, vi } from 'vitest'
+import type { Repo } from '../../../../../../shared/repository/repo-types'
+import { pauseForFolderConfirmation, reportNonGitFolderAdd } from './non-git-folder-confirmation'
+
+function repo(kind: Repo['kind']): Repo {
+  return {
+    id: `repo-${kind}`,
+    path: '/work/repo',
+    displayName: 'repo',
+    badgeColor: '#000',
+    addedAt: 0,
+    kind
+  }
+}
+
+const childFolderScan = {
+  selectedPath: '/work/repo/packages/web',
+  selectedPathKind: 'git_repo' as const,
+  gitRootPath: '/work/repo'
+}
+
+function confirmWith(added: Repo | null, isCurrentAdd = true) {
+  let modalData: Record<string, unknown> = {}
+  const openModal = vi.fn((_modal: string, data?: Record<string, unknown>) => {
+    modalData = data ?? {}
+  })
+  const completeGitRepoAdd = vi.fn(async () => {})
+  const paused = pauseForFolderConfirmation(
+    openModal as never,
+    childFolderScan.selectedPath,
+    childFolderScan,
+    { runtimeEnvironmentId: null, isCurrentAdd: () => isCurrentAdd, completeGitRepoAdd }
+  )
+  reportNonGitFolderAdd(modalData, Promise.resolve(added))
+  return { paused, completeGitRepoAdd, modalData }
+}
+
+describe('pauseForFolderConfirmation', () => {
+  it('finishes the add when Open Repository adds the enclosing repository', async () => {
+    const { paused, completeGitRepoAdd, modalData } = confirmWith(repo('git'))
+
+    expect(modalData.enclosingGitRoot).toBe('/work/repo')
+    await expect(paused.projectAdded).resolves.toEqual({ repo: repo('git') })
+    expect(completeGitRepoAdd).toHaveBeenCalledWith('repo-git', 'local')
+  })
+
+  it('leaves a folder add to the dialog', async () => {
+    const { paused, completeGitRepoAdd } = confirmWith(repo('folder'))
+
+    await expect(paused.projectAdded).resolves.toEqual({ repo: repo('folder') })
+    expect(completeGitRepoAdd).not.toHaveBeenCalled()
+  })
+
+  it('does not finish a repository add that a newer add replaced', async () => {
+    const { paused, completeGitRepoAdd } = confirmWith(repo('git'), false)
+
+    await paused.projectAdded
+    expect(completeGitRepoAdd).not.toHaveBeenCalled()
+  })
+})
