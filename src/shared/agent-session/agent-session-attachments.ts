@@ -151,7 +151,8 @@ export type AgentSessionAttachmentPathUploadResult = {
   /** Input order; `path` is where the server stored the file. */
   uploaded: { sourcePath: string; path: string }[]
   skipped: { sourcePath: string; reason: ImportSkipReason }[]
-  failed: { sourcePath: string; reason: string }[]
+  /** `kind: 'unreadable'` (browser clients only): this side could not read the file's bytes; `reason` is then empty. */
+  failed: { sourcePath: string; reason: string; kind?: 'unreadable' }[]
 }
 
 /** Save clipboard images into the runtimeEnvironmentId server's chat store rather than its temp directory. */

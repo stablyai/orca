@@ -26,7 +26,8 @@ import { dispatchNativeChatStructuredComposerText } from './native-chat-structur
 import type { NativeChatComposerSendIntent } from './native-chat-composer-send-intent'
 import type { NativeChatStructuredComposerTransport } from './native-chat-structured-composer-transport'
 import type { NativeChatComposerImageAttachment } from '../../attachments/chips/native-chat-image-attachment'
-import { nativeChatAttachImagesAgainReason } from '../../attachments/chips/native-chat-image-reattach'
+import { nativeChatComposerSendRefusal } from '../../attachments/intake/native-chat-attachment-notices'
+import { browserAttachmentTokensIn } from '@/lib/files/drop/browser-attachment-files'
 import { nativeChatNoticeFromError } from '../controls/native-chat-composer-notice'
 import { agentSessionWriteNoticeText } from '../../messages/notices/agent-session-write-notice-text'
 import { translate } from '@/i18n/i18n'
@@ -102,19 +103,10 @@ export function useNativeChatStructuredComposerSend({
       ) {
         return false
       }
-      // A command picked while images await re-attaching would send them without a file.
-      const attachAgain = nativeChatAttachImagesAgainReason(attachments)
-      if (attachAgain) {
-        structuredTransport.onError(attachAgain)
-        return false
-      }
-      if (attachments.length > 0 && hostCommand) {
-        structuredTransport.onError(
-          translate(
-            'components.native-chat.composer.commandAttachmentsUnsupported',
-            'Remove attachments before using a chat-session command.'
-          )
-        )
+      // Images awaiting re-attachment, or a command carrying any attachment, would leave without a file.
+      const refusal = nativeChatComposerSendRefusal({ hostCommand, text, attachments })
+      if (refusal) {
+        structuredTransport.onError(refusal)
         return false
       }
       // A conversation command reveals at the press, not after its round trip; options move nothing.
@@ -147,10 +139,15 @@ export function useNativeChatStructuredComposerSend({
           }
         }
       )
+      // A restored or adopted draft can hold tokens with nothing staged; those still go through prepare.
+      const carriesTokens = (): boolean => {
+        const tokens = browserAttachmentTokensIn({ text, attachments })
+        return tokens.images.length > 0 || tokens.references.length > 0
+      }
       const stagedInput =
         !hostCommand &&
         !structuredTransport.attachmentStagingScope &&
-        hasNativeChatStagedFiles(draftScopeKey)
+        (hasNativeChatStagedFiles(draftScopeKey) || carriesTokens())
           ? captureNativeChatStagedInput(draftScopeKey, { text, attachments })
           : undefined
       let transferred = false
@@ -201,7 +198,9 @@ export function useNativeChatStructuredComposerSend({
         )
       }
       const prepareAttachments: StructuredAgentSessionAttachmentPreparation | undefined =
-        stagedInput ? (input) => stagedInput.prepare(input, structuredTransport) : undefined
+        stagedInput
+          ? (input, active) => stagedInput.prepare(input, structuredTransport, active)
+          : undefined
       return dispatchNativeChatStructuredComposerText(
         structuredTransport,
         text,

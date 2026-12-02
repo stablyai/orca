@@ -9,9 +9,11 @@ import {
   beginSend,
   handBack,
   handBackRefused,
+  handBackIfBrowserTokens,
   retainUnconfirmed,
   runtimes,
   settleRecorded,
+  type StructuredAgentSessionSendOutcome,
   type StructuredAgentSessionSent
 } from './structured-agent-session-send-runtime'
 
@@ -51,6 +53,13 @@ export function dispatchStructuredAgentSessionSend(
   entry: StructuredAgentSessionPendingSend,
   target: RuntimeClientTarget
 ): StructuredAgentSessionSent {
+  // Whoever skipped preparing it, a browser token in the body is never sent.
+  if (handBackIfBrowserTokens(entry)) {
+    return {
+      clientMessageId: entry.clientMessageId,
+      outcome: Promise.resolve<StructuredAgentSessionSendOutcome>('returned')
+    }
+  }
   const sent = beginSend(entry, target)
   void attempt(entry)
   return sent

@@ -11,6 +11,7 @@ import {
 } from '../../../../../../../shared/agent-session/requests/structured-agent-session-send-settlement'
 import type { RuntimeClientTarget } from '../../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { dispatchStructuredAgentSessionSend } from './structured-agent-session-send-dispatch'
+import { settleStructuredAgentSessionPreparationFailure } from './structured-agent-session-preparation-failure'
 import { resetStructuredAgentSessionReadOwnersForTests } from '../read/structured-agent-session-read-owner-registry'
 import {
   forgetStructuredAgentSessionFence,
@@ -33,7 +34,9 @@ import {
   beginSend,
   finish,
   handBack,
+  handBackIfBrowserTokens,
   handBackRefused,
+  handBackUnreadable,
   retainUnconfirmed,
   runtimes,
   settleRecorded,
@@ -62,7 +65,7 @@ export function sendStructuredAgentSessionMessage(
           reservation.send(input.target)
         }
       },
-      (error) => reservation.fail(error instanceof Error ? error.message : String(error))
+      (error) => settleStructuredAgentSessionPreparationFailure(reservation, error)
     )
     return reservation
   }
@@ -76,7 +79,8 @@ export function sendStructuredAgentSessionMessage(
 
 export type StructuredAgentSessionReservedSend = {
   clientMessageId: string
-  fail: (notice: string) => void
+  /** With `unreadable`, those browser attachments come back marked and one notice names them instead. */
+  fail: (notice: string, unreadable?: ReadonlySet<string>) => void
   outcome: Promise<StructuredAgentSessionSendOutcome>
   /** Older creates wait for acquisition; their send budget still begins at send. */
   legacy: () => void
@@ -148,12 +152,16 @@ export function reserveStructuredAgentSessionSend(
   })
   return {
     clientMessageId: entry.clientMessageId,
-    fail: (notice) => {
+    fail: (notice, unreadable) => {
       const current = held()
       if (current) {
         clearTimeout(deadline)
-        handBack(current, null)
-        publishStructuredAgentSessionSends(entry.sessionId, { notice })
+        if (unreadable) {
+          handBackUnreadable(current, unreadable)
+        } else {
+          handBack(current, null)
+          publishStructuredAgentSessionSends(entry.sessionId, { notice })
+        }
         settleReservation('returned')
       }
     },
@@ -193,6 +201,11 @@ export function reserveStructuredAgentSessionSend(
       const remaining = STRUCTURED_AGENT_SESSION_SEND_BUDGET_MS - (Date.now() - current.queuedAt)
       if (remaining <= 0) {
         handBack(current, ['unreachable', ...agentSessionWriteNotDoneParts('composer-send')])
+        settleReservation('returned')
+        return null
+      }
+      // A first message never carries a browser token, whoever prepared it.
+      if (handBackIfBrowserTokens(current)) {
         settleReservation('returned')
         return null
       }

@@ -1,6 +1,6 @@
 import { NativeChatComposerDraftNotSavedIcon } from '../../drafts/NativeChatComposerDraftNotSavedIcon'
 import { NativeChatRoomContext } from '../../native-chat-room-context'
-import { memo, useContext } from 'react'
+import { memo, useContext, useState } from 'react'
 import { ArrowUp, CornerDownRight, ListEnd, Save, Square } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -22,6 +22,7 @@ import type { NativeChatHarnessSwitchControl } from '../../session/options/struc
 import { NativeChatComposerPermissionPicker } from '../../session/options/controls/NativeChatPermissionModePicker'
 import { NativeChatComposerGoalChip } from './NativeChatComposerGoalChip'
 import { NativeChatComposerPrimaryButton } from './NativeChatComposerPrimaryButton'
+import { useNativeChatSendFocusReturn } from './use-native-chat-send-focus-return'
 import { NativeChatAttachButton } from './NativeChatAttachButton'
 import { NativeChatDictationButton } from './NativeChatDictationButton'
 import { NativeChatContextUsageRing } from '../../usage/NativeChatContextUsageRing'
@@ -61,6 +62,8 @@ export type NativeChatComposerActionsProps = {
   sessionOptionsPickerRequest?: NativeChatOptionPickerRequest | null
   harnessSwitch?: NativeChatHarnessSwitchControl | null
   focusComposer?: () => void
+  /** Where focus goes when Send held it and comes back held: the draft, caret at the end. */
+  focusComposerAtEnd?: () => void
   /** Present while the composer is in goal mode; the chip calls it to leave. */
   onExitGoalMode?: () => void
   /** Absent until the session has reported or the transcript can estimate. */
@@ -100,6 +103,7 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
   onExitGoalMode,
   contextUsage,
   focusComposer,
+  focusComposerAtEnd,
   agent,
   launchPrompt = false
 }: NativeChatComposerActionsProps): React.JSX.Element {
@@ -113,6 +117,18 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
   })
   // Like Enter, a typed draft sends while the agent works; Esc still stops.
   const stops = isWorking && !hasDraft
+  const sendReason = stops ? null : (sendBlockedReason ?? null)
+  const {
+    ref: sendRef,
+    pressed: sendPressed,
+    blurred: sendBlurred
+  } = useNativeChatSendFocusReturn({
+    // Stop in Send's place means the send went through: nothing to return focus for.
+    disabled: sendDisabled && !stops,
+    held: sendDisabled && sendReason !== null,
+    hasDraft,
+    focusDraftEnd: focusComposerAtEnd
+  })
   const handleCriticalAction = (event: React.MouseEvent<HTMLButtonElement>): void => {
     // Ignore a double-click’s second press after Send becomes Stop so it cannot cancel the newly started turn.
     if (event.detail > 1) {
@@ -121,10 +137,11 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
     if (stops) {
       onStop?.()
     } else {
+      // Keyboard activation clicks with detail 0; a mouse click drops any claim instead of arming one.
+      sendPressed(event.currentTarget, event.detail === 0)
       onSend()
     }
   }
-  const sendReason = stops ? null : (sendBlockedReason ?? null)
   const sendHint =
     sendReason ??
     (!stops && alternateSend
@@ -136,6 +153,12 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
             shortcut: getScreenSubmitShortcutLabel()
           })
       : null)
+  // Open belongs to the hint it opened for: any change of hint (to none and back included) closes it, so a
+  // hover that ended while it was closed or hintless never reopens it (a closed Radix tooltip skips that close).
+  const [hintTip, setHintTip] = useState({ hint: sendHint, open: false })
+  if (hintTip.hint !== sendHint) {
+    setHintTip({ hint: sendHint, open: false })
+  }
   const steerPreviewLabel =
     steerPreview === 'queue'
       ? t('components.native-chat.composer.previewQueue', 'Queue')
@@ -171,6 +194,9 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
           : (sendReason ?? t('components.native-chat.composer.send', 'Send'))
       }
       disabled={sendDisabled || (stops && isStopping)}
+      ref={sendRef}
+      // Leaving Send before it disabled (a press refused without sending) drops a keyboard claim.
+      onBlur={sendBlurred}
       onClick={handleCriticalAction}
       variant={stops ? 'secondary' : 'default'}
     >
@@ -306,18 +332,22 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
               <CornerDownRight className="size-4" />
             )}
           </NativeChatComposerPrimaryButton>
-        ) : sendHint ? (
-          <Tooltip>
+        ) : (
+          // One parent with or without a hint: Send must not remount when its hold reason appears.
+          <Tooltip
+            open={sendHint !== null && hintTip.hint === sendHint && hintTip.open}
+            onOpenChange={(open) => setHintTip({ hint: sendHint, open: open && sendHint !== null })}
+          >
             <TooltipTrigger asChild>
               {/* A disabled button gets no pointer events, so the wrapper carries the hover. */}
               <span className="inline-flex">{sendButton}</span>
             </TooltipTrigger>
-            <TooltipContent side="top" sideOffset={4}>
-              {sendHint}
-            </TooltipContent>
+            {sendHint ? (
+              <TooltipContent side="top" sideOffset={4}>
+                {sendHint}
+              </TooltipContent>
+            ) : null}
           </Tooltip>
-        ) : (
-          sendButton
         )
       }
     />

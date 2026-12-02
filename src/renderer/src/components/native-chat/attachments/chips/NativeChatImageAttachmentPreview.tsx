@@ -113,8 +113,8 @@ function NativeChatUnavailableImageChip({
         "This pasted image couldn't be brought back with this draft. Remove it, and paste it again if you still need it."
       )
     : t(
-        'components.native-chat.composer.imageNotBroughtBack',
-        "{{name}} couldn't be brought back with this draft. Attach it again or remove it.",
+        'components.native-chat.composer.imageUnavailableAttachAgain',
+        '{{name}} is unavailable. Remove or attach it again.',
         { name: label }
       )
   const hint = pasted

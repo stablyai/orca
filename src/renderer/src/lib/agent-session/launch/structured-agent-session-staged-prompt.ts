@@ -29,7 +29,12 @@ export type StructuredLaunchPromptOptions = {
   onPromptDelivered?: () => void
   promptAttachments?: StructuredAgentSessionSendInput['attachments']
   promptSkills?: StructuredAgentSessionSendInput['skills']
-  preparePrompt?: (sessionId: string, target: RuntimeClientTarget) => Promise<LaunchMessage>
+  /** `active` turns false once the prompt is discarded or its send slot let go. */
+  preparePrompt?: (
+    sessionId: string,
+    target: RuntimeClientTarget,
+    active?: () => boolean
+  ) => Promise<LaunchMessage>
 }
 
 /** Share one staged-text send across launch callers; reserve the chat send slot at click so typed messages cannot overtake it before create. */
@@ -205,24 +210,39 @@ export function hasStagedStructuredLaunchPrompt(sessionId: string): boolean {
 }
 
 /** Return launch text to the composer unless the sender retains it. Report draft-write failure in chat without blocking the caller; true means adopted. */
-export function handBackStagedLaunchPrompt(prompt: StagedStructuredLaunchPrompt): boolean {
-  if (prompt.callerKeepsText) {
-    return false
+export function handBackStagedLaunchPrompt(
+  prompt: StagedStructuredLaunchPrompt,
+  /** Browser attachments this renderer could not read: their chips come back marked. */
+  unreadablePaths?: ReadonlySet<string>,
+  /** Why it came back. One notice says it, and also that the text wasn't saved when it couldn't be. */
+  notice?: string
+): boolean {
+  let returned = false
+  let saved = true
+  if (!prompt.callerKeepsText) {
+    try {
+      returned = handBackStructuredAgentSessionMessage(
+        prompt.sessionId,
+        `launch-${prompt.sessionId}`,
+        structuredAgentSessionSendBody(prompt.text, prompt.attachments ?? [], prompt.skills),
+        undefined,
+        undefined,
+        unreadablePaths
+      )
+      // As the send runtime: false is back in memory but not journaled, so not saved.
+      saved = returned
+    } catch (error) {
+      console.error(
+        '[native-chat-send] a launch message could not be put back in the composer',
+        error
+      )
+      saved = false
+    }
   }
-  try {
-    return handBackStructuredAgentSessionMessage(
-      prompt.sessionId,
-      `launch-${prompt.sessionId}`,
-      structuredAgentSessionSendBody(prompt.text, prompt.attachments ?? [], prompt.skills)
-    )
-  } catch (error) {
-    console.error(
-      '[native-chat-send] a launch message could not be put back in the composer',
-      error
-    )
-    publishStructuredAgentSessionSends(prompt.sessionId, {
-      notice: agentSessionWriteNoticeText(['messageNotSaved'])
-    })
-    return false
+  const notSaved = saved ? '' : agentSessionWriteNoticeText(['messageNotSaved'])
+  const text = [notice, notSaved].filter(Boolean).join(' ')
+  if (text) {
+    publishStructuredAgentSessionSends(prompt.sessionId, { notice: text })
   }
+  return returned
 }

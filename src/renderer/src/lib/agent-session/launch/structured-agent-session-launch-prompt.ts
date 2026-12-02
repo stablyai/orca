@@ -3,7 +3,6 @@ import { StructuredAgentSessionCreateRefusalError } from './structured-agent-ses
 import { agentSessionThrownFailure } from '../../../../../shared/agent-session/failures/agent-session-write-failure'
 import { sendStructuredAgentSessionMessage } from '@/components/native-chat/session/structured/delivery/structured-agent-session-message-sender'
 import { noteStructuredAgentSessionFence } from '@/components/native-chat/session/structured/delivery/structured-agent-session-send-attempt'
-import { publishStructuredAgentSessionSends } from '@/components/native-chat/session/structured/delivery/structured-agent-session-pending-sends'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import {
   unstageStructuredLaunchPrompt,
@@ -13,6 +12,24 @@ import {
   type StructuredLaunchPromptOptions
 } from './structured-agent-session-staged-prompt'
 import type { StructuredPromptDeliveryResult } from './structured-agent-session-launch-callers'
+import {
+  NativeChatSendAttemptSuperseded,
+  NativeChatUnreadableStagedFiles
+} from '@/components/native-chat/drafts/native-chat-staged-browser-tokens'
+import { nativeChatUnreadableAttachmentsNotice } from '@/components/native-chat/attachments/intake/native-chat-attachment-notices'
+import { browserAttachmentTokensIn } from '@/lib/files/drop/browser-attachment-files'
+
+/** Name the unreadable files by where they sat in the launch message: chips or references. */
+function unreadableLaunchNotice(
+  prompt: StagedStructuredLaunchPrompt,
+  unreadable: ReadonlySet<string>
+): string {
+  const tokens = browserAttachmentTokensIn({ text: prompt.text, attachments: prompt.attachments })
+  return nativeChatUnreadableAttachmentsNotice({
+    images: tokens.images.filter((token) => unreadable.has(token)),
+    references: tokens.references.filter((token) => unreadable.has(token))
+  })
+}
 
 function promptDeliveryResult(outcome: StagedDelivery): StructuredPromptDeliveryResult {
   return {
@@ -31,7 +48,11 @@ function sendStagedPrompt(
     noteStructuredAgentSessionFence(prompt.sessionId, receipt.fence)
     if (prompt.prepare) {
       try {
-        const input = await prompt.prepare(prompt.sessionId, target)
+        const input = await prompt.prepare(
+          prompt.sessionId,
+          target,
+          () => !prompt.discarded && (prompt.slot?.active() ?? true)
+        )
         if (prompt.discarded) {
           return { delivered: false, inComposer: false }
         }
@@ -60,11 +81,23 @@ function sendStagedPrompt(
             ...(outcome === 'unconfirmed' ? { unconfirmed: true as const } : {})
           }
         }
+        if (error instanceof NativeChatSendAttemptSuperseded) {
+          // Its draft was removed while preparing: nothing goes out, nothing comes back.
+          unstageStructuredLaunchPrompt(prompt)
+          return { delivered: false, inComposer: false }
+        }
         unstageStructuredLaunchPrompt(prompt)
-        const inComposer = handBackStagedLaunchPrompt(prompt)
-        publishStructuredAgentSessionSends(prompt.sessionId, {
-          notice: error instanceof Error ? error.message : String(error)
-        })
+        const unreadable =
+          error instanceof NativeChatUnreadableStagedFiles ? error.tokens : undefined
+        const inComposer = handBackStagedLaunchPrompt(
+          prompt,
+          unreadable,
+          unreadable
+            ? unreadableLaunchNotice(prompt, unreadable)
+            : error instanceof Error
+              ? error.message
+              : String(error)
+        )
         return { delivered: false, inComposer, failureNotified: true }
       }
     }

@@ -24,7 +24,9 @@ export function returnMessageToComposer(
   imageConnectionIds?: readonly (string | null)[],
   /** Uploads the host no longer stores: their chips come back asking to be attached again. */
   expiredUploadIds?: ReadonlySet<string>,
-  skills?: AgentJournalMessageItem['skills']
+  skills?: AgentJournalMessageItem['skills'],
+  /** Browser attachments this renderer could not read: their chips come back asking to be attached again. */
+  unreadablePaths?: ReadonlySet<string>
 ): boolean {
   // Its `[Image #k]` markers become chips for its k-th image, by the ids its images get below.
   const imageIds = blocks.flatMap((block, index) =>
@@ -42,7 +44,7 @@ export function returnMessageToComposer(
     }
     const id = `${attachmentIdPrefix}-${index}`
     const uploadId = agentSessionAttachmentUploadIdOfPath(block.path)
-    return uploadId && expiredUploadIds?.has(uploadId)
+    return (uploadId && expiredUploadIds?.has(uploadId)) || unreadablePaths?.has(block.path)
       ? [unavailableNativeChatComposerDraftImage({ id, path: block.path })]
       : [{ id, path: block.path, ...(connectionId ? { connectionId } : {}) }]
   })
@@ -69,7 +71,8 @@ export function handBackStructuredAgentSessionMessage(
   clientMessageId: string,
   body: AgentJournalMessageItem,
   imageConnectionIds?: readonly (string | null)[],
-  expiredUploadIds?: ReadonlySet<string>
+  expiredUploadIds?: ReadonlySet<string>,
+  unreadablePaths?: ReadonlySet<string>
 ): boolean {
   return returnMessageToComposer(
     structuredAgentSessionDraftScopeKey(sessionId),
@@ -77,6 +80,7 @@ export function handBackStructuredAgentSessionMessage(
     body.blocks,
     imageConnectionIds,
     expiredUploadIds,
-    body.skills
+    body.skills,
+    unreadablePaths
   )
 }
