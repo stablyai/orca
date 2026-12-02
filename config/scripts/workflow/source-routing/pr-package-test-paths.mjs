@@ -278,7 +278,9 @@ const WINDOWS_BOUNDARY_PREFIXES = [
   'src/shared/file-write/windows-',
   'src/shared/orca-profiles/',
   'src/shared/secure-storage/',
-  'src/shared/shell/launch/powershell-native-argument'
+  'src/shared/shell/launch/agents/codex-shell-function',
+  'src/shared/shell/launch/powershell-native-argument',
+  'src/shared/shell/wsl/wsl-env'
 ]
 
 export function isWindowsBoundaryPath(file) {
