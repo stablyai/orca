@@ -1,6 +1,5 @@
 import { randomUUID } from 'node:crypto'
 import {
-  linkSync,
   lstatSync,
   mkdirSync,
   readFileSync,
@@ -10,7 +9,7 @@ import {
   writeFileSync
 } from 'node:fs'
 import { dirname, join } from 'node:path'
-import '../../../filesystem/atomic-file-publication'
+import { publishFileWithoutOverwrite } from '../../../filesystem/atomic-file-publication'
 import { resolvesIntoWslShare } from '../../../wsl/filesystem/wsl-share-path-resolution'
 import { renameFileWithWindowsRetry } from '../../../../shared/file-write/windows-retry-file-operations'
 import { stageRollingFileBackup } from '../../../filesystem/rolling-file-backup'
@@ -89,13 +88,12 @@ export function writeTomlConfigAtomically(
     if (computedFrom === null) {
       // Publish a fresh config without replacing a file created after the check.
       try {
-        linkSync(temporaryPath, writePath)
+        if (!publishFileWithoutOverwrite(temporaryPath, writePath, { repairWindowsAcl: false })) {
+          return false
+        }
         observeFilePublication(writePath, contents)
         return true
       } catch (error) {
-        if ((error as NodeJS.ErrnoException).code === 'EEXIST') {
-          return false
-        }
         if (!isHardLinkUnsupported(error) && !isPermissionError(error)) {
           throw error
         }
