@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import type { SFTPWrapper } from 'ssh2'
+import { renameFileWithWindowsRetry } from '../../shared/file-write/windows-retry-file-operations'
 
 import type { AgentHookInstallStatus } from '../../shared/agent-hook-listener/configuration/agent-hook-types'
 import {
@@ -35,7 +36,8 @@ function writeTextFileAtomic(filePath: string, content: string): void {
   const tmpPath = join(dir, `.${Date.now()}-${randomUUID()}.tmp`)
   try {
     writeFileSync(tmpPath, content, 'utf-8')
-    renameSync(tmpPath, filePath)
+    // The shared config writers retry the publish; a scanner's momentary lock on the plugin must not fail the install.
+    renameFileWithWindowsRetry(tmpPath, filePath)
   } finally {
     if (existsSync(tmpPath)) {
       try {
