@@ -346,7 +346,8 @@ describe('orchestration.send --interrupt (chat workers)', () => {
       )
     ).rejects.toMatchObject({
       code: 'terminal_interrupt_refused',
-      message: 'Orca could not verify the worker terminal. Worker not interrupted; the message was not sent.'
+      message:
+        'Orca could not verify the worker terminal. Worker not interrupted; the message was not sent.'
     })
 
     expect(db.getAllMessagesForHandle(`dispatch:${dispatch.id}`)).toHaveLength(0)

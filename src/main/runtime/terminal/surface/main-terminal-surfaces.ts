@@ -14,12 +14,9 @@ import { withMainTabOrder } from '../../session-tabs/layout/main-session-tab-ord
 import { headlessMobileSnapshotContentUnchanged } from '../../session-tabs/publication/mobile-session-snapshot-equality'
 import {
   composeMainTerminalSurfaces,
-  terminalHoldsPane,
   TerminalSurfaceIndex,
   type MainTerminalSurfaces
 } from './terminal-surface-index'
-
-type LiveTerminalBinding = { ptyId: string; worktreeId: string; incarnationId: string | null }
 
 class MainSurfacePublisher {
   private readonly index: TerminalSurfaceIndex
@@ -106,17 +103,6 @@ class MainSurfacePublisher {
     const surfaces = this.index.surfaces()
     const terminal = this.host.registered(ptyId)
     return findMainTerminalPane(ptyId, surfaces.leaves, surfaces.paneFacts, terminal)
-  }
-
-  holdsTerminalAtPane(terminal: LiveTerminalBinding, paneKey: string): boolean {
-    const pane = parsePaneKey(paneKey)
-    const facts = pane && this.index.surfaces().paneFacts.get(`${pane.tabId}::${pane.leafId}`)
-    return !!(
-      facts?.worktreeId &&
-      !facts.sleeping &&
-      facts.binding.slice(0, facts.binding.lastIndexOf('#')) === terminal.ptyId &&
-      terminalHoldsPane(terminal, { worktreeId: facts.worktreeId }, facts)
-    )
   }
 
   capturePaneLookup(): (

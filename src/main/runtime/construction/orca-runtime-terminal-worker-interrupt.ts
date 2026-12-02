@@ -2,7 +2,10 @@ import { recognizeAgentProcess } from '../../../shared/agent-status/process/agen
 import { withTimeout } from '../../../shared/concurrency/promise-timeout-fallback'
 import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../../shared/sidebar-list/feed/sidebar-inputs-switch'
 import { isTerminalForegroundObservation } from '../../../shared/terminal/pty/lifecycle/terminal-foreground-observation'
+import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../shared/workspace-layout/layout-owner-switch'
+import { parsePaneKey } from '../../../shared/workspace-layout/stable-pane-id'
 import type { DispatchContextRow } from '../orchestration/db/orchestration-records'
+import { isEquivalentPaneKey } from '../orchestration/db/pane-key-match'
 import { OrchestrationError } from '../orchestration/orchestration-error'
 import { matchesProcessIncarnation } from '../orchestration/terminal-authority/release/worker-terminal-process-liveness'
 import { OrcaRuntimeWithSidebarTemporal } from '../sidebar-inputs/orca-runtime-sidebar-temporal'
@@ -29,10 +32,37 @@ type InterruptRequest = {
   revalidateSender?: () => string
 }
 
+type TerminalInterrupt = {
+  dispatchId: string
+  incarnationId: string
+  workingSequence: number | undefined
+  senders: Set<InterruptRequest>
+  result: Promise<boolean>
+}
+
+function assertInterruptSender(request: InterruptRequest): void {
+  if (request.signal?.aborted) {
+    throw new OrchestrationError('request_aborted', 'The interrupt send was cancelled.')
+  }
+  request.revalidateSender?.()
+}
+
+function hasInterruptSender(senders: Set<InterruptRequest>): boolean {
+  for (const request of senders) {
+    try {
+      assertInterruptSender(request)
+      return true
+    } catch {
+      // Another pending sender can still authorize the same interrupt.
+    }
+  }
+  return false
+}
+
 export abstract class OrcaRuntimeWithTerminalWorkerInterrupt extends OrcaRuntimeSidebarBase {
   private readonly terminalInterruptsInFlight = new WeakMap<
     RuntimePtyWorktreeRecord,
-    { dispatchId: string; result: Promise<boolean> }
+    TerminalInterrupt
   >()
 
   /** Wait before admitting mail: normal mail delivery may steer the current turn. */
@@ -64,37 +94,59 @@ export abstract class OrcaRuntimeWithTerminalWorkerInterrupt extends OrcaRuntime
       this.ptysById.get(ptyId) === pty &&
       pty.connected &&
       pty.incarnationId === incarnationId &&
-      this.terminalHoldsKnownPane(pty, paneKey) &&
+      this.workerTerminalHoldsPane(pty, paneKey) &&
       db.getActiveDispatchForIdentity(handle, paneKey)?.id === dispatch.id &&
       db.isDispatchProcessCurrent({ dispatchId: dispatch.id, paneKey, processIncarnation })
     if (!ownsPane()) {
       throw interruptRefused('The pane no longer belongs to this worker.')
     }
-    request.revalidateSender?.()
-    const inFlight = this.terminalInterruptsInFlight.get(pty)
-    if (inFlight?.dispatchId === dispatch.id) {
-      return inFlight.result
+    assertInterruptSender(request)
+    const workingSequence = this.agentPromptLifecycleByPtyId.get(ptyId)?.workingSequence
+    let operation = this.terminalInterruptsInFlight.get(pty)
+    if (
+      operation?.dispatchId !== dispatch.id ||
+      operation.incarnationId !== incarnationId ||
+      operation.workingSequence !== workingSequence
+    ) {
+      const currentRun = db.getCurrentRunForPane(paneKey)?.id
+      const senders = new Set([request])
+      const result = this.stopWorkerTerminalTurn(pty, handle, incarnationId, () => {
+        if (!ownsPane() || db.getCurrentRunForPane(paneKey)?.id !== currentRun) {
+          throw interruptRefused('The worker terminal changed before the interrupt.')
+        }
+        if (!hasInterruptSender(senders)) {
+          throw interruptRefused('No sender still has authority to interrupt this worker.')
+        }
+      })
+      operation = { dispatchId: dispatch.id, incarnationId, workingSequence, senders, result }
+      this.terminalInterruptsInFlight.set(pty, operation)
+    } else {
+      operation.senders.add(request)
     }
-    const currentRun = db.getCurrentRunForPane(paneKey)?.id
-    const result = this.stopWorkerTerminalTurn(pty, handle, incarnationId, () => {
-      request.revalidateSender?.()
-      if (
-        request.signal?.aborted ||
-        !ownsPane() ||
-        db.getCurrentRunForPane(paneKey)?.id !== currentRun
-      ) {
-        throw interruptRefused('The worker terminal changed before the interrupt.')
-      }
-    })
-    const operation = { dispatchId: dispatch.id, result }
-    this.terminalInterruptsInFlight.set(pty, operation)
     try {
-      return await result
+      const confirmed = await operation.result
+      assertInterruptSender(request)
+      return confirmed
     } finally {
+      operation.senders.delete(request)
       if (this.terminalInterruptsInFlight.get(pty) === operation) {
         this.terminalInterruptsInFlight.delete(pty)
       }
     }
+  }
+
+  private workerTerminalHoldsPane(pty: RuntimePtyWorktreeRecord, paneKey: string): boolean {
+    if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
+      return !!pty.paneKey && isEquivalentPaneKey(pty.paneKey, paneKey)
+    }
+    const leafId = parsePaneKey(paneKey)?.leafId
+    // A leaf keeps its identity when it moves to another tab.
+    const leaf = leafId ? this.mainLayoutWorkspace(pty.worktreeId)?.leaves?.[leafId] : undefined
+    return (
+      leaf?.ptyId === pty.ptyId &&
+      !leaf.sleeping &&
+      (leaf.incarnationId === undefined || leaf.incarnationId === pty.incarnationId)
+    )
   }
 
   private async stopWorkerTerminalTurn(
@@ -109,6 +161,8 @@ export abstract class OrcaRuntimeWithTerminalWorkerInterrupt extends OrcaRuntime
     if (agent !== 'claude' && agent !== 'codex') {
       throw interruptRefused('Terminal interrupt supports Claude and Codex workers.')
     }
+    const workingSequence = () => this.agentPromptLifecycleByPtyId.get(ptyId)?.workingSequence
+    const initialWorkingSequence = workingSequence()
     const startedAt = pty.lastAgentStatusWorkingStartedAtEpochMs
     const confirmForeground = async () => {
       const inspect = controller?.supportsForegroundObservation?.(ptyId)
@@ -145,6 +199,7 @@ export abstract class OrcaRuntimeWithTerminalWorkerInterrupt extends OrcaRuntime
           }
           if (
             turn !== 'working' ||
+            workingSequence() !== initialWorkingSequence ||
             pty.lastAgentStatusWorkingStartedAtEpochMs !== startedAt
           ) {
             idle = turn === 'ready-strong'

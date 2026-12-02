@@ -1,5 +1,4 @@
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
-import { isEquivalentPaneKey } from '../../orchestration/db/pane-key-match'
 import { visibleGraphChangedWorktrees } from '../../session-graph/visible-graph-changed-worktrees'
 import type { RuntimeSessionTabsInventoryPublication as SessionTabsInventoryPublicationMethods } from './session-tabs-inventory-publication'
 import type { OrcaRuntimeWithScheduleMobileSessionTabsChanged as ScheduleMobileSessionTabsChangedMethods } from '../publication/session-tabs-change-publication'
@@ -19,10 +18,7 @@ import type {
   RuntimeSyncedTab,
   RuntimeSyncWindowGraph
 } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import type {
-  RuntimeLeafRecord,
-  RuntimePtyWorktreeRecord
-} from '../../terminal/records/runtime-terminal-state-records'
+import type { RuntimeLeafRecord } from '../../terminal/records/runtime-terminal-state-records'
 import type { PtyControllerInventory } from '../../terminal/lifecycle/runtime-pty-controller-contract'
 import type { PaneStartStatuses } from '../../terminal/surface/pane-start-statuses'
 import {
@@ -47,15 +43,6 @@ export abstract class OrcaRuntimeWithCollectMobileVisibleGraphChangedWorktrees e
   // Main's index answers with or without a window's graph: each layout write is a new partition.
   protected paneOfPty(pty: PtyPaneSource | null | undefined): PtyPane {
     return paneOfPty(pty, (ptyId) => this.mainSurfaces().findPaneForPty(ptyId))
-  }
-
-  protected terminalHoldsKnownPane(
-    pty: RuntimePtyWorktreeRecord,
-    assigneePaneKey: string
-  ): boolean {
-    return ORCA_LAYOUT_OWNER_IS_MAIN
-      ? this.mainSurfaces().holdsTerminalAtPane(pty, assigneePaneKey)
-      : !!pty.paneKey && isEquivalentPaneKey(pty.paneKey, assigneePaneKey)
   }
 
   protected captureTerminalPaneReader(): PtyPaneOf {
