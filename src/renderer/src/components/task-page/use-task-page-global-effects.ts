@@ -2,6 +2,14 @@ import type { TaskPageJiraSummaryGenerationModel } from './jira/creation/use-tas
 import { useEffect } from 'react'
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
 import { hasVisibleOverlay } from '@/lib/overlay-interaction/visible-overlay'
+import {
+  selectProviderPreflightRefreshTargets,
+  claimProviderPreflightForcedRefreshes
+} from './task-page-preflight-recheck'
+import { isWslPreflightContextKey } from '@/runtime/hosts/preflight/local-preflight-context-key'
+
+// A forced check is expensive; remember when each target ran so reopening cannot repeat it.
+const forcedProviderPreflightAttempts = new Map<string, number>()
 
 function isTextEntryTarget(target: HTMLElement): boolean {
   return (
@@ -28,11 +36,18 @@ export function useTaskPageGlobalEffects(model: TaskPageJiraSummaryGenerationMod
     taskSource,
     activeModal,
     linearStatusContextKey,
+    preflightStatus,
     preflightStatusChecked,
     preflightStatusContextKey,
+    preflightStatusError,
+    preflightDescribesDesktop,
+    runtimePreflightStatusByHostId,
+    refreshRuntimePreflightHosts,
     checkLinearConnection,
     refreshPreflightStatus,
     expectedPreflightContextKey,
+    selectedReposKey,
+    taskSourceRepoContexts,
     jiraStatusContextKey,
     checkJiraConnection,
     providerRuntimeContextKey,
@@ -115,6 +130,30 @@ export function useTaskPageGlobalEffects(model: TaskPageJiraSummaryGenerationMod
     if (!preflightStatusCurrent || !preflightStatusChecked) {
       void refreshPreflightStatus()
     }
+    const refreshContext = `${expectedPreflightContextKey}|${selectedReposKey}|${taskSource}`
+    const targets = selectProviderPreflightRefreshTargets({
+      taskSource,
+      contexts: taskSourceRepoContexts,
+      preflightStatus,
+      preflightStatusChecked,
+      preflightStatusCurrent,
+      preflightDescribesDesktop,
+      desktopPreflightFailed: preflightStatusError !== null,
+      runtimePreflightStatusByHostId
+    })
+    // Keep each attempt while its host is temporarily unchecked; otherwise the force repeats forever.
+    const forced = claimProviderPreflightForcedRefreshes({
+      targets,
+      attempts: forcedProviderPreflightAttempts,
+      attemptScope: refreshContext,
+      desktopIsWsl: isWslPreflightContextKey(expectedPreflightContextKey)
+    })
+    if (forced.desktop) {
+      void refreshPreflightStatus({ force: true })
+    }
+    if (forced.runtimeHostIds.length > 0) {
+      void refreshRuntimePreflightHosts(forced.runtimeHostIds)
+    }
     if (!linearStatusReady) {
       void checkLinearConnection()
     }
@@ -129,11 +168,19 @@ export function useTaskPageGlobalEffects(model: TaskPageJiraSummaryGenerationMod
     jiraStatusReady,
     linearStatusContextKey,
     linearStatusReady,
+    preflightDescribesDesktop,
+    preflightStatus,
     providerRuntimeContextKey,
     preflightStatusContextKey,
     preflightStatusChecked,
     preflightStatusCurrent,
-    refreshPreflightStatus
+    preflightStatusError,
+    refreshPreflightStatus,
+    refreshRuntimePreflightHosts,
+    runtimePreflightStatusByHostId,
+    selectedReposKey,
+    taskSource,
+    taskSourceRepoContexts
   ])
 
   const nextModel = model as typeof model & {
