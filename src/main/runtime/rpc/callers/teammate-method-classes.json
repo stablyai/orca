@@ -545,8 +545,10 @@
     "worktree.ps"
   ],
   "own": [
+    "agentActivity.clear",
     "agentActivity.mark",
     "agentActivity.marks",
+    "agentActivity.setRead",
     "agentSessionAttachment.uploadAbort",
     "agentSessionAttachment.uploadAppend",
     "agentSessionAttachment.uploadCommit",
@@ -667,9 +669,7 @@
     "accounts.zcodePlanSaveApiKey",
     "agent.read",
     "agent.show",
-    "agentActivity.clear",
     "agentActivity.orchestration",
-    "agentActivity.setRead",
     "agentCliUpdate.check",
     "agentCliUpdate.run",
     "agentCliUpdate.subscribe",
@@ -1348,8 +1348,10 @@
       ]
     },
     "none": [
+      "agentActivity.clear",
       "agentActivity.mark",
       "agentActivity.marks",
+      "agentActivity.setRead",
       "agent.launch",
       "agent.launchReplay",
       "agent.list",

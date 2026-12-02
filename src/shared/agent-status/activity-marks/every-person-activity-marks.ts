@@ -33,6 +33,10 @@ export function rewriteEveryPersonsActivityMarks(
   const slots = ui.teammateActivityMarks
   let nextSlots: typeof slots
   for (const [accountId, slot] of Object.entries(slots ?? {})) {
+    // A hand-edited or malformed slot is left as it is rather than failing the profile's load.
+    if (!slot || typeof slot !== 'object') {
+      continue
+    }
     const rewritten = rewrite(slot)
     if (!sameMarks(slot, rewritten)) {
       nextSlots = { ...(nextSlots ?? slots), [accountId]: rewritten }

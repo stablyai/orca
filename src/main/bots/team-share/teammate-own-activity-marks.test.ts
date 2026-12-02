@@ -43,6 +43,36 @@ it('takes a teammate’s Activity read as their own, leaving the owner’s marks
   expect(marksChanged(ownerDesk)).toBe(0)
 })
 
+it('takes a teammate’s phone read and clear as their own, never through the owner’s window', async () => {
+  const r = await rig()
+  const ownerFields = () =>
+    JSON.stringify({
+      read: r.profile.getUI().acknowledgedAgentsByPaneKey ?? {},
+      cleared: r.profile.getUI().activityClearedAtByPaneKey ?? {},
+      unread: r.profile.getUI().manuallyUnreadTurnsByPaneKey ?? {}
+    })
+  const before = ownerFields()
+  const viaWindow = vi.spyOn(r.runtime, 'applyAgentPaneActivity')
+
+  await r.call('mate-phone', 'agentActivity.setRead', {
+    paneKeys: [PANE],
+    read: true,
+    upToTimestamp: 1000
+  })
+  await r.call('mate-phone', 'agentActivity.clear', { paneKeys: [PANE] })
+
+  const mine = r.profile.getUI().teammateActivityMarks?.[TEAMMATE.accountId]
+  expect(mine?.acknowledgedAgentsByPaneKey).toEqual({ [PANE]: 1000 })
+  expect(mine?.activityClearedAtByPaneKey?.[PANE]).toBeGreaterThan(0)
+  expect(ownerFields()).toBe(before)
+  expect(viaWindow).not.toHaveBeenCalled()
+  // A manual unread needs the window's turn record, as the owner's windowless unread does.
+  expect(
+    (await r.send('mate-phone', 'agentActivity.setRead', { paneKeys: [PANE], read: false })).ok
+  ).toBe(false)
+  expect(ownerFields()).toBe(before)
+})
+
 it('keeps a teammate’s item mark on their own slot, the owner’s item marks untouched', async () => {
   const r = await rig()
   const bot = () => r.profile.getBots().find((entry) => entry.id === TEAMMATE.botId)!

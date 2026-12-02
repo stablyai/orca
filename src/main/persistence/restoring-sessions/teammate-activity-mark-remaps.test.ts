@@ -88,3 +88,16 @@ it('moves a teammateâ€™s saved chat tab marks to the chat as it moves the ownerâ
   expect(ui.acknowledgedAgentsByPaneKey).toEqual({ [conversation]: 200 })
   expectTeammateFollowedOwner(ui, tabKey)
 })
+
+it('leaves a malformed teammate slot as it is instead of failing the remap', () => {
+  const leaf = randomUUID()
+  const ui = withMarks(getDefaultPersistedState(tmpdir()).ui, 'tab-a:1')
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a hand-edited profile's null slot, which the type rules out.
+  const broken = {
+    ...ui,
+    teammateActivityMarks: { ...ui.teammateActivityMarks, gone: null }
+  } as never
+  const remapped = remapActivityMarkPaneKeys(broken, new Map([['tab-a', new Map([['1', leaf]])]]))
+  expect(remapped?.teammateActivityMarks?.gone).toBeNull()
+  expectTeammateFollowedOwner(remapped, 'tab-a:1')
+})
