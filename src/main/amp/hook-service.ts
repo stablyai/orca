@@ -1,14 +1,14 @@
 import { randomUUID } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, unlinkSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import type { SFTPWrapper } from 'ssh2'
-import { renameFileWithWindowsRetryAsync } from '../../shared/file-write/windows-retry-file-operations'
 
 import type { AgentHookInstallStatus } from '../../shared/agent-hook-listener/configuration/agent-hook-types'
 import {
   readTextFileRemote,
   writeTextFileRemoteAtomic
 } from '../agent-hooks/installation/remote/hook-text-files-remote'
+import { writeFileDurableIfCurrent } from '../filesystem/durable-file-write'
 import {
   AMP_PLUGIN_FILE,
   AMP_PLUGIN_MARKER,
@@ -25,7 +25,7 @@ import {
 async function writeTextFileAtomic(
   filePath: string,
   content: string,
-  isCurrent?: () => boolean
+  isCurrent: () => boolean = () => true
 ): Promise<void> {
   const dir = dirname(filePath)
   mkdirSync(dir, { recursive: true })
@@ -37,18 +37,12 @@ async function writeTextFileAtomic(
     } catch {}
   }
 
-  const tmpPath = join(dir, `.${Date.now()}-${randomUUID()}.tmp`)
-  try {
-    writeFileSync(tmpPath, content, 'utf-8')
-    // A scanner's momentary Windows lock on the plugin must not fail the install or block the main thread.
-    await renameFileWithWindowsRetryAsync(tmpPath, filePath, isCurrent)
-  } finally {
-    if (existsSync(tmpPath)) {
-      try {
-        unlinkSync(tmpPath)
-      } catch {}
-    }
-  }
+  await writeFileDurableIfCurrent(
+    join(dir, `.${Date.now()}-${randomUUID()}.tmp`),
+    filePath,
+    content,
+    isCurrent
+  )
 }
 
 export class AmpHookService {
