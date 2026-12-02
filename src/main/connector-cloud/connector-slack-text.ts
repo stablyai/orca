@@ -1,6 +1,7 @@
 // What a bot's host sends toward Slack, with local paths reduced to file names (slack-local-paths.ts).
 // Files, ids and every other field stay as they are; other sources get the text untouched.
 import type { ConnectorActionArgs } from '../../shared/connector-action-contract'
+import type { SlackCard, SlackCardBlock } from '../../shared/connector-slack-card'
 import type { ConnectorReview } from '../../shared/connector-review-contract'
 import { isRefOf, slackChannelIdOf } from '../../shared/connector-place-names'
 import { redactLocalPaths } from '../../shared/connectors/slack-local-paths'
@@ -20,7 +21,65 @@ export function slackReview(review: ConnectorReview): ConnectorReview {
   }
 }
 
-/** A Slack action's words: its text, title and list items. */
+function slackCardBlock(block: SlackCardBlock): SlackCardBlock {
+  switch (block.type) {
+    case 'text':
+      return { ...block, text: redactLocalPaths(block.text) }
+    case 'fields':
+      return {
+        ...block,
+        fields: block.fields.map((field) => ({
+          label: redactLocalPaths(field.label),
+          value: redactLocalPaths(field.value)
+        }))
+      }
+    case 'table':
+      return {
+        ...block,
+        caption: redactLocalPaths(block.caption),
+        columns: block.columns.map((column) => redactLocalPaths(column)),
+        rows: block.rows.map((row) =>
+          row.map((cell) => (typeof cell === 'string' ? redactLocalPaths(cell) : cell))
+        )
+      }
+    case 'chart':
+      return {
+        ...block,
+        title: redactLocalPaths(block.title),
+        chart:
+          block.chart.kind === 'pie'
+            ? block.chart
+            : {
+                ...block.chart,
+                ...(block.chart.xLabel === undefined
+                  ? {}
+                  : { xLabel: redactLocalPaths(block.chart.xLabel) }),
+                ...(block.chart.yLabel === undefined
+                  ? {}
+                  : { yLabel: redactLocalPaths(block.chart.yLabel) })
+              }
+      }
+    case 'image':
+      return { ...block, alt: redactLocalPaths(block.alt) }
+    case 'divider':
+      return block
+    case 'links':
+      return {
+        ...block,
+        links: block.links.map((link) => ({ ...link, label: redactLocalPaths(link.label) }))
+      }
+  }
+}
+
+function slackCard(card: SlackCard): SlackCard {
+  return {
+    title: redactLocalPaths(card.title),
+    ...(card.subtitle === undefined ? {} : { subtitle: redactLocalPaths(card.subtitle) }),
+    blocks: card.blocks.map(slackCardBlock)
+  }
+}
+
+/** A Slack action's words: its text, title, list items, choices and card display strings. */
 export function slackActionArgs(args: ConnectorActionArgs): ConnectorActionArgs {
   return {
     ...args,
@@ -31,7 +90,8 @@ export function slackActionArgs(args: ConnectorActionArgs): ConnectorActionArgs 
       : { items: args.items.map((item) => redactLocalPaths(item)) }),
     ...(args.choices === undefined
       ? {}
-      : { choices: args.choices.map((choice) => redactLocalPaths(choice)) })
+      : { choices: args.choices.map((choice) => redactLocalPaths(choice)) }),
+    ...(args.card === undefined ? {} : { card: slackCard(args.card) })
   }
 }
 
