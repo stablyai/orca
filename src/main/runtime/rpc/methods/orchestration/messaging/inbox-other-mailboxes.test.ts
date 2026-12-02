@@ -33,6 +33,17 @@ describe('orchestration.inbox --terminal names the Run and Dispatch mailboxes ho
       otherMailboxes: [`run:${activeRunId}`]
     })
     await expect(
+      harness.call('orchestration.inbox', { terminal: 'term_coord', run: activeRunId }, ctx)
+    ).resolves.toEqual({ messages: [], count: 0, otherMailboxes: [`run:${activeRunId}`] })
+    const otherRun = db.createRun({
+      objective: 'Other',
+      coordinatorHandle: 'term_other',
+      coordinatorPaneKey: 'tab_other:cccccccc-cccc-4ccc-8ccc-cccccccccccc'
+    })
+    await expect(
+      harness.call('orchestration.inbox', { terminal: 'term_coord', run: otherRun.id }, ctx)
+    ).resolves.toEqual({ messages: [], count: 0 })
+    await expect(
       harness.call('orchestration.inbox', { terminal: 'term_nobody' }, ctx)
     ).resolves.toEqual({ messages: [], count: 0 })
   })
