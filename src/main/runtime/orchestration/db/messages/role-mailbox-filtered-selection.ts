@@ -7,6 +7,19 @@ export type AudienceDeliverySelection = {
   hasMore: boolean
 }
 
+export function filterUnreadMailboxMessageIds(
+  db: OrchestrationDb,
+  ids: readonly string[]
+): Set<string> {
+  if (ids.length === 0) {
+    return new Set()
+  }
+  const rows = db.db
+    .prepare(`SELECT id FROM messages WHERE id IN (${ids.map(() => '?').join(',')}) AND read = 0`)
+    .all(...ids) as { id: string }[]
+  return new Set(rows.map((row) => row.id))
+}
+
 export function loadMailboxMessagesByIds(
   db: OrchestrationDb,
   ids: readonly string[]

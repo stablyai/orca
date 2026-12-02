@@ -7,12 +7,18 @@ export type CachedAudienceEntry = {
   type: MessageType
 }
 
+export type AudienceBucket = {
+  entries: Map<string, CachedAudienceEntry>
+  byType: Map<MessageType, Map<string, CachedAudienceEntry>>
+  maxSequence: number
+}
+
 export type RunMailboxAudienceCache = {
   generationKey: string
   scannedThroughSequence: number
   typedScannedThrough: Map<MessageType, number>
-  conversation: Map<string, CachedAudienceEntry>
-  orca: Map<string, CachedAudienceEntry>
+  conversation: AudienceBucket
+  orca: AudienceBucket
   pendingRoutedIds: Set<string>
 }
 
@@ -21,13 +27,17 @@ const MAX_CACHED_MAILBOXES_PER_DB = 64
 
 const cachesByDb = new WeakMap<OrchestrationDb, Map<string, RunMailboxAudienceCache>>()
 
+function createEmptyBucket(): AudienceBucket {
+  return { entries: new Map(), byType: new Map(), maxSequence: -1 }
+}
+
 function createEmptyCache(generationKey: string): RunMailboxAudienceCache {
   return {
     generationKey,
     scannedThroughSequence: -1,
     typedScannedThrough: new Map(),
-    conversation: new Map(),
-    orca: new Map(),
+    conversation: createEmptyBucket(),
+    orca: createEmptyBucket(),
     pendingRoutedIds: new Set()
   }
 }
@@ -87,9 +97,27 @@ export function resetRunMailboxAudienceCache(db: OrchestrationDb, mailboxHandle:
   }
   cache.scannedThroughSequence = -1
   cache.typedScannedThrough.clear()
-  cache.conversation.clear()
-  cache.orca.clear()
+  cache.conversation = createEmptyBucket()
+  cache.orca = createEmptyBucket()
   cache.pendingRoutedIds.clear()
+}
+
+export function deleteAudienceCacheEntry(bucket: AudienceBucket, id: string): void {
+  const existing = bucket.entries.get(id)
+  if (!existing) {
+    return
+  }
+  bucket.entries.delete(id)
+  const typed = bucket.byType.get(existing.type)
+  if (typed) {
+    typed.delete(id)
+    if (typed.size === 0) {
+      bucket.byType.delete(existing.type)
+    }
+  }
+  if (bucket.entries.size === 0) {
+    bucket.maxSequence = -1
+  }
 }
 
 /** Evict consumed message IDs immediately on mark-read so caches never retain read history. */
@@ -106,32 +134,92 @@ export function pruneReadMessagesFromAudienceCache(
   }
   for (const cache of byMailbox.values()) {
     for (const id of ids) {
-      cache.conversation.delete(id)
-      cache.orca.delete(id)
+      deleteAudienceCacheEntry(cache.conversation, id)
+      deleteAudienceCacheEntry(cache.orca, id)
       cache.pendingRoutedIds.delete(id)
     }
   }
 }
 
-/** Insert an entry into an audience bucket while preserving ascending sequence order. */
-export function insertAudienceCacheEntry(
-  bucket: Map<string, CachedAudienceEntry>,
-  entry: CachedAudienceEntry
+function appendToBucket(bucket: AudienceBucket, entry: CachedAudienceEntry): void {
+  bucket.entries.set(entry.id, entry)
+  let typed = bucket.byType.get(entry.type)
+  if (!typed) {
+    typed = new Map()
+    bucket.byType.set(entry.type, typed)
+  }
+  typed.set(entry.id, entry)
+  if (entry.sequence > bucket.maxSequence) {
+    bucket.maxSequence = entry.sequence
+  }
+}
+
+/** Insert entries into an audience bucket in O(1) per ascending append; batch-sort only on out-of-order inserts. */
+export function insertAudienceCacheEntries(
+  bucket: AudienceBucket,
+  incoming: readonly CachedAudienceEntry[]
 ): void {
-  if (bucket.has(entry.id)) {
+  const unseen = incoming.filter((entry) => !bucket.entries.has(entry.id))
+  if (unseen.length === 0) {
     return
   }
-  let lastSequence = -1
-  for (const existing of bucket.values()) {
-    lastSequence = existing.sequence
+  let inOrder = true
+  let prev = bucket.maxSequence
+  for (const entry of unseen) {
+    if (entry.sequence < prev) {
+      inOrder = false
+      break
+    }
+    prev = entry.sequence
   }
-  if (bucket.size === 0 || entry.sequence >= lastSequence) {
-    bucket.set(entry.id, entry)
+  if (inOrder) {
+    for (const entry of unseen) {
+      appendToBucket(bucket, entry)
+    }
     return
   }
-  const sorted = [...bucket.values(), entry].toSorted((a, b) => a.sequence - b.sequence)
-  bucket.clear()
+  const sorted = [...bucket.entries.values(), ...unseen].toSorted((a, b) => a.sequence - b.sequence)
+  bucket.entries.clear()
+  bucket.byType.clear()
+  bucket.maxSequence = -1
   for (const item of sorted) {
-    bucket.set(item.id, item)
+    appendToBucket(bucket, item)
+  }
+}
+
+export function* iterateTypedAudienceBucket(
+  bucket: AudienceBucket,
+  filterTypes: readonly MessageType[]
+): Iterable<CachedAudienceEntry> {
+  const unique = [...new Set(filterTypes)]
+  if (unique.length === 1) {
+    const typed = bucket.byType.get(unique[0]!)
+    if (typed) {
+      yield* typed.values()
+    }
+    return
+  }
+  const iterators = unique
+    .map((type) => bucket.byType.get(type)?.values())
+    .filter((iter): iter is MapIterator<CachedAudienceEntry> => iter !== undefined)
+    .map((iter) => ({ iter, next: iter.next() }))
+  for (;;) {
+    let bestIndex = -1
+    let bestSeq = Number.POSITIVE_INFINITY
+    for (let i = 0; i < iterators.length; i++) {
+      const state = iterators[i]!
+      if (!state.next.done && state.next.value.sequence < bestSeq) {
+        bestSeq = state.next.value.sequence
+        bestIndex = i
+      }
+    }
+    if (bestIndex === -1) {
+      return
+    }
+    const chosen = iterators[bestIndex]!
+    if (!chosen.next.done) {
+      yield chosen.next.value
+    }
+    chosen.next = chosen.iter.next()
   }
 }

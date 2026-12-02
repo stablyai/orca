@@ -3,13 +3,17 @@ import type { OrchestrationDb } from '../../../../orchestration/db/orchestration
 import type { MessageRow, MessageType } from '../../../../orchestration/db/orchestration-records'
 import { ORCHESTRATION_DELIVERY_BATCH_LIMIT } from '../../../../orchestration/db/messages/mailbox-routing-page'
 import {
+  filterUnreadMailboxMessageIds,
   loadMailboxMessagesByIds,
   type AudienceDeliverySelection
 } from '../../../../orchestration/db/messages/role-mailbox-filtered-selection'
 import {
+  deleteAudienceCacheEntry,
   getRunMailboxAudienceCache,
-  insertAudienceCacheEntry,
-  type CachedAudienceEntry
+  insertAudienceCacheEntries,
+  iterateTypedAudienceBucket,
+  type CachedAudienceEntry,
+  type RunMailboxAudienceCache
 } from '../../../../orchestration/db/messages/run-mailbox-audience-cache'
 import {
   structuredMailBatchSource,
@@ -121,17 +125,18 @@ export function resolveRunMailboxAudienceReader(args: {
   }
   const sessionId = args.sessionId
   const mailboxHandle = `run:${args.runId}`
+  const generationKey = `${sessionId}:${args.consumerGeneration}`
   const provenanceCache: StructuredMailProvenanceCache = new Map()
   const senderSnapshot = args.runtime.orchestrationSenderNames.snapshotReader()
   const wantConversation = audience === 'conversation'
-  const cache = getRunMailboxAudienceCache(
-    args.db,
-    mailboxHandle,
-    `${sessionId}:${args.consumerGeneration}`
-  )
+  // Always reacquire from the registry so a waiter woken after LRU eviction never uses a detached cache.
+  const getCache = (): RunMailboxAudienceCache =>
+    getRunMailboxAudienceCache(args.db, mailboxHandle, generationKey)
 
-  const recordRows = (rows: readonly AudienceMetaRow[]): void => {
-    const unseen = rows.filter((row) => !cache.conversation.has(row.id) && !cache.orca.has(row.id))
+  const recordRows = (cache: RunMailboxAudienceCache, rows: readonly AudienceMetaRow[]): void => {
+    const unseen = rows.filter(
+      (row) => !cache.conversation.entries.has(row.id) && !cache.orca.entries.has(row.id)
+    )
     if (unseen.length === 0) {
       return
     }
@@ -143,13 +148,17 @@ export function resolveRunMailboxAudienceReader(args: {
       provenanceCache,
       messages: unseen
     })
+    const convEntries: CachedAudienceEntry[] = []
+    const orcaEntries: CachedAudienceEntry[] = []
     for (const row of unseen) {
       const entry: CachedAudienceEntry = { id: row.id, sequence: row.sequence, type: row.type }
-      insertAudienceCacheEntry(classified.get(row.id) ? cache.conversation : cache.orca, entry)
+      ;(classified.get(row.id) ? convEntries : orcaEntries).push(entry)
     }
+    insertAudienceCacheEntries(cache.conversation, convEntries)
+    insertAudienceCacheEntries(cache.orca, orcaEntries)
   }
 
-  const drainPendingRouted = (): void => {
+  const drainPendingRouted = (cache: RunMailboxAudienceCache): void => {
     if (cache.pendingRoutedIds.size === 0) {
       return
     }
@@ -166,12 +175,12 @@ export function resolveRunMailboxAudienceReader(args: {
            ORDER BY sequence ASC`
         )
         .all(args.runId, mailboxHandle, ...slice) as AudienceMetaRow[]
-      recordRows(rows)
+      recordRows(cache, rows)
     }
   }
 
-  const advance = (): void => {
-    drainPendingRouted()
+  const advance = (cache: RunMailboxAudienceCache): void => {
+    drainPendingRouted(cache)
     const pageStmt = args.db.db.prepare(
       `SELECT ${AUDIENCE_META_COLUMNS} FROM messages
        WHERE run_id = ? AND to_handle = ? AND read = 0
@@ -190,24 +199,15 @@ export function resolveRunMailboxAudienceReader(args: {
         break
       }
       cache.scannedThroughSequence = page.at(-1)!.sequence
-      recordRows(page)
+      recordRows(cache, page)
       if (page.length < ORCHESTRATION_DELIVERY_BATCH_LIMIT) {
         break
       }
     }
   }
 
-  const verifyUnreadIds = (ids: readonly string[]): Set<string> => {
-    if (ids.length === 0) {
-      return new Set()
-    }
-    const rows = args.db.db
-      .prepare(`SELECT id FROM messages WHERE id IN (${ids.map(() => '?').join(',')}) AND read = 0`)
-      .all(...ids) as { id: string }[]
-    return new Set(rows.map((row) => row.id))
-  }
-
   const collectFromBucket = (
+    cache: RunMailboxAudienceCache,
     limit: number,
     options?: { wakeTypes?: MessageType[]; filterTypes?: MessageType[] }
   ): AudienceDeliverySelection => {
@@ -215,7 +215,6 @@ export function resolveRunMailboxAudienceReader(args: {
     const selected: string[] = []
     let hasMore = false
     const wakeTypeSet = options?.wakeTypes?.length ? new Set(options.wakeTypes) : undefined
-    const filterTypeSet = options?.filterTypes?.length ? new Set(options.filterTypes) : undefined
     let wakeTypeMatched = !wakeTypeSet
     const pending: CachedAudienceEntry[] = []
     const flush = (): boolean => {
@@ -223,10 +222,13 @@ export function resolveRunMailboxAudienceReader(args: {
         return false
       }
       const batch = pending.splice(0)
-      const unread = verifyUnreadIds(batch.map((entry) => entry.id))
+      const unread = filterUnreadMailboxMessageIds(
+        args.db,
+        batch.map((entry) => entry.id)
+      )
       for (const entry of batch) {
         if (!unread.has(entry.id)) {
-          bucket.delete(entry.id)
+          deleteAudienceCacheEntry(bucket, entry.id)
           continue
         }
         if (wakeTypeSet?.has(entry.type)) {
@@ -240,10 +242,10 @@ export function resolveRunMailboxAudienceReader(args: {
       }
       return hasMore && wakeTypeMatched
     }
-    for (const entry of bucket.values()) {
-      if (filterTypeSet && !filterTypeSet.has(entry.type)) {
-        continue
-      }
+    const source = options?.filterTypes?.length
+      ? iterateTypedAudienceBucket(bucket, options.filterTypes)
+      : bucket.entries.values()
+    for (const entry of source) {
       pending.push(entry)
       if (pending.length >= ORCHESTRATION_DELIVERY_BATCH_LIMIT && flush()) {
         break
@@ -259,16 +261,17 @@ export function resolveRunMailboxAudienceReader(args: {
     limit: number,
     wakeTypes?: MessageType[]
   ): AudienceDeliverySelection => {
-    advance()
-    return collectFromBucket(limit, { wakeTypes })
+    const cache = getCache()
+    advance(cache)
+    return collectFromBucket(cache, limit, { wakeTypes })
   }
 
   const readPeek = (limit: number, typeFilter?: MessageType[]): MessageRow[] => {
     if (!typeFilter?.length) {
       return loadMailboxMessagesByIds(args.db, selectDeliveryIds(limit).messageIds)
     }
-    drainPendingRouted()
-    // Preserve `idx_messages_unread_current_run_type` and advance per-type cursors so repeated peeks never rescan.
+    const cache = getCache()
+    drainPendingRouted(cache)
     const stmt = args.db.db.prepare(
       `SELECT ${AUDIENCE_META_COLUMNS} FROM messages INDEXED BY idx_messages_unread_current_run_type
        WHERE run_id = ? AND to_handle = ? AND read = 0
@@ -292,7 +295,7 @@ export function resolveRunMailboxAudienceReader(args: {
         }
         cursor = page.at(-1)!.sequence
         cache.typedScannedThrough.set(type, cursor)
-        recordRows(page)
+        recordRows(cache, page)
         if (page.length < ORCHESTRATION_DELIVERY_BATCH_LIMIT) {
           break
         }
@@ -300,7 +303,7 @@ export function resolveRunMailboxAudienceReader(args: {
     }
     return loadMailboxMessagesByIds(
       args.db,
-      collectFromBucket(limit, { filterTypes: typeFilter }).messageIds
+      collectFromBucket(cache, limit, { filterTypes: typeFilter }).messageIds
     )
   }
 
