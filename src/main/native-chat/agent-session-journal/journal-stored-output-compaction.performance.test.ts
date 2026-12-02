@@ -12,7 +12,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type * as Zlib from 'node:zlib'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import Database from '../../sqlite/sync-database'
 import type { AgentJournalRenderItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import { AGENT_SESSION_ITEM_WIRE_VERSION } from '../agent-session-wire/publication/history/agent-session-item-presentation-contract'
@@ -43,6 +43,14 @@ vi.mock('node:zlib', async (load) => {
 
 const TARGET = { sessionId: 'chat-perf', epoch: 'epoch-1' }
 const tempDirs: string[] = []
+
+// Freeze performance.now() so the cooperative slice cutoff cannot skew the WAL bound on busy runners.
+beforeAll(() => {
+  vi.useFakeTimers({ toFake: ['performance'] })
+})
+afterAll(() => {
+  vi.useRealTimers()
+})
 
 function seedStoredRows(count: number, withLegacyPreview: boolean): Database.Database {
   const db = new Database(':memory:')
