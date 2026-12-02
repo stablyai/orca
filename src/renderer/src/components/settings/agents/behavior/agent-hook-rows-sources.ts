@@ -2,7 +2,8 @@ import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from 
 import { useAppStore } from '@/store/index'
 import {
   readHostDetectedAgents,
-  readThisComputerDetectedAgents
+  readThisComputerDetectedAgents,
+  readWslDetectedAgents
 } from '@/components/agent-hook-consent/agent-hook-consent-inventory'
 import {
   isAgentHookDecisionInFlight,
@@ -28,6 +29,8 @@ export type AgentHookRowsSource = {
   agents: readonly AgentHookTarget[] | null
   /** Agents whose config the statuses can see; an approved agent outside it gets hooks on its next start. */
   onDisk: readonly TuiAgent[] | null
+  /** Local agents whose WSL settings the desktop cannot remove. */
+  wslAgents?: ReadonlySet<TuiAgent>
   consent: AgentHookConsent | undefined
   /** Null until the first read lands; an unknown status never offers an action. */
   statuses: AgentHookInstallStatus[] | null
@@ -53,6 +56,9 @@ async function decideOnThisComputer(
   agent: AgentHookTarget,
   decision: AgentHookDecision
 ): Promise<string | null> {
+  if (decision === 'declined' && readWslDetectedAgents(useAppStore.getState()).has(agent)) {
+    return null
+  }
   try {
     return installFailure(
       await trackAgentHookDecision([agent], () =>
@@ -141,6 +147,7 @@ export function useLocalAgentHookRows(): AgentHookRowsSource {
   return {
     agents,
     onDisk: readHostDetectedAgents(inventory),
+    wslAgents: readWslDetectedAgents(inventory),
     consent,
     statuses,
     refresh,
