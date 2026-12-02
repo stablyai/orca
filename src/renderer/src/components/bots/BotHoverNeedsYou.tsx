@@ -87,7 +87,7 @@ export function BotHoverNeedsYou({
   if (total === 0) {
     return null
   }
-  const shownNeeds = visibleWithOverflow(now.needs, SHOWN)
+  const shownNeeds = visibleWithOverflow(now.ownNeeds, SHOWN)
   const asks = shownNeeds.visible.map((need) => askOf(need, bot, t))
   const moreAsks = shownNeeds.hiddenCount
   return (

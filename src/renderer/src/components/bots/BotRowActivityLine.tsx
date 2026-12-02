@@ -4,7 +4,6 @@ import { botTarget } from '@/lib/bot-hosts'
 import { buildWorktreeAgentRows } from '@/components/sidebar/workspace-card/activity/worktree-agent-rows'
 import { selectLiveAgentStatusEntriesForWorktree } from '@/components/sidebar/workspace-card/activity/worktree-agent-row-selectors'
 import { useNow } from '@/lib/window-activity/use-now'
-import { useWorktreeActivityStatus } from '@/components/sidebar/workspace-card/activity/use-worktree-activity-status'
 import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
 import type { BotHostDown } from '@/lib/bot-host-views'
 import {
@@ -29,8 +28,9 @@ import { CONNECTOR_SOURCE_ICONS } from '../native-chat/NativeChatConnectorAskerT
 import { selectBotRowLine, type BotRowLine, type BotRowPlace } from './bot-row-activity-line'
 import { botRowLineText, botRowReplyingAt } from '../../../../shared/bots/bot-row-line'
 import { countLiveBotWorkspaces } from '../../../../shared/bots/bot-sidebar-workspaces'
-import { useBotWorkerWorkspaces, useLiveWorkspaceStatuses } from './use-bot-worker-statuses'
-import { useBotOwnChats } from '@/lib/bot-own-chats'
+import { useBotStatusWorkerWorkspaces, useLiveWorkspaceStatuses } from './use-bot-worker-statuses'
+import { useBotOthersWorkScope, useBotOwnChats } from '@/lib/bot-own-work'
+import { useBotHomeStatus } from './use-bot-home-status'
 import {
   botRowLimit,
   usageLimitStopText,
@@ -77,10 +77,15 @@ export function useBotRowLine(
       ? NO_ENTRIES
       : selectLiveAgentStatusEntriesForWorktree(state, folderWorkspaceKey(home.id))
   )
+  // Other people's chats and workers in the Home are theirs, not this reader's work.
+  const others = useBotOthersWorkScope(bot)
   const entries = useMemo(() => {
     const own = new Set(ownEntries.map((entry) => entry.paneKey))
-    return [...ownEntries, ...homeEntries.filter((entry) => !own.has(entry.paneKey))]
-  }, [ownEntries, homeEntries])
+    return [
+      ...ownEntries,
+      ...homeEntries.filter((entry) => !own.has(entry.paneKey) && !others.hasPane(entry.paneKey))
+    ]
+  }, [ownEntries, homeEntries, others])
   const sessionIds = useMemo(
     () =>
       bot.paused
@@ -91,10 +96,10 @@ export function useBotRowLine(
   const startingSessionIds = useStructuredAgentSessionsStarting(sessionIds, botTarget(bot))
   const waits = useBotWaits(bot)
   const pairedServerAsk = useBotPairedServerAsk(bot)
-  const { childWorktrees } = useBotWorkerWorkspaces(home)
+  const statusWorkers = useBotStatusWorkerWorkspaces(bot, home)
   const workerIds = useMemo(
-    () => (bot.paused ? [] : childWorktrees.map((worktree) => worktree.id)),
-    [bot.paused, childWorktrees]
+    () => (bot.paused ? [] : statusWorkers.map((worktree) => worktree.id)),
+    [bot.paused, statusWorkers]
   )
   const workerStatuses = useLiveWorkspaceStatuses(workerIds)
   const stopWorkspaces = useMemo(
@@ -106,7 +111,7 @@ export function useBotRowLine(
   const now = useNow(60_000)
   const rows = useMemo(() => buildWorktreeAgentRows({ tabs: [], entries, now }), [entries, now])
   // Its home's own status also reads terminal pane titles, which `rows` (built without tabs) misses.
-  const homeStatus = useWorktreeActivityStatus(folderWorkspaceKey(home.id))
+  const homeStatus = useBotHomeStatus(bot, folderWorkspaceKey(home.id))
   // The panel, tab badge or toggle's count when one is mounted for the bot; else the rows' own asks
   // plus the items its host's list counted. Neither starts a read.
   const published = usePublishedBotNeedsYou(bot)

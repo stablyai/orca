@@ -5,7 +5,7 @@ import {
   BotChatTreeRead
 } from '../../../../shared/rpc-contract/bots-params'
 import { readSharedBotChatTree, runtimeBotChatTreeHost } from '../../../bots/bot-chat-tree-host'
-import { readBotOwnChatPanes } from '../../../bots/bot-own-chat-panes'
+import { readBotOwnWork } from '../../../bots/bot-own-chat-panes'
 import { runtimeBotChatSearchHost, searchBotChats } from '../../../bots/bot-chat-search-host'
 import { defineMethod } from '../core'
 import { botShareScopeOf, withBotChatPeople } from '../../../bots/team-share/bot-share-chats'
@@ -64,11 +64,11 @@ export const BOT_CHAT_TREE_METHODS = [
       }
       const host = runtimeBotChatTreeHost(context.runtime)
       const share = botShareScopedView(context)?.['bots.chats.own']
-      return {
-        chats: share
-          ? await readBotOwnChatPanes(host, share.botIds, share.owns, share.home)
-          : await readBotOwnChatPanes(host, params.botIds)
-      }
+      // Only the reader's own chats, and every piece of others' work, so status counts only theirs.
+      return readBotOwnWork(host, share?.botIds ?? params.botIds, {
+        reader: share?.reader ?? 'owner',
+        sources: context.runtime
+      })
     }
   }),
   defineMethod({

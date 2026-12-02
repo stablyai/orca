@@ -34,7 +34,7 @@ export function readBotConversationActsFor(
 }
 
 /** Many roots' records in one database read; one without a record is absent. */
-function readBotConversationActsForMany(
+export function readBotConversationActsForMany(
   sources: BotConversationActsForSources,
   roots: readonly string[]
 ): Map<string, BotConversationActsFor> {

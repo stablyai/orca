@@ -3,7 +3,8 @@ import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrom
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import StatusIndicator from '@/components/sidebar/workspace-card/surface/StatusIndicator'
-import { useWorktreeActivityStatus } from '@/components/sidebar/workspace-card/activity/use-worktree-activity-status'
+import { useBotHomeStatus } from './use-bot-home-status'
+import { useBotOthersWorkScope } from '@/lib/bot-own-work'
 import { useWorktreeAgentRows } from '@/components/sidebar/workspace-card/activity/useWorktreeAgentRows'
 import { useTranslate } from '@/i18n/use-translate'
 import { useBotHostDown } from '@/lib/bot-host-views'
@@ -33,7 +34,7 @@ import { useSharedBotHostOf } from '@/runtime/hosts/shared-bot-hosts/shared-bot-
 /** Shared row facts. The collapsed preview reads them only while the card is open. */
 export function useBotRowDetails(bot: Bot, home: FolderWorkspace) {
   const workspaceId = folderWorkspaceKey(home.id)
-  const activity = foldBotStatus(useWorktreeActivityStatus(workspaceId), bot.paused)
+  const activity = foldBotStatus(useBotHomeStatus(bot, workspaceId), bot.paused)
   // A paired server's prompt waits in its Home chat: the row's dot says it needs the owner.
   const status = useBotPairedServerAsk(bot) && !bot.paused ? 'permission' : activity
   const hostLabel = useBotHostLabel(bot.hostId)
@@ -58,7 +59,10 @@ export function BotHoverDetails({
   const { workspaceId, status, hostLabel, down, description, line, now } = details
   const t = useTranslate()
   const shareLine = useBotShareLine(bot)
-  const current = useWorktreeAgentRows(workspaceId).find((row) => row.state === 'working')
+  const others = useBotOthersWorkScope(bot)
+  const current = useWorktreeAgentRows(workspaceId).find(
+    (row) => row.state === 'working' && !others.hasPane(row.paneKey)
+  )
   const action = current
     ? formatAgentToolPreview(current.entry, current.state) || getAgentRowPrimaryText(current.entry)
     : ''

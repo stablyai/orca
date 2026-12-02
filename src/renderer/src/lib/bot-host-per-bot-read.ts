@@ -16,6 +16,8 @@ type ByBot<T> = Readonly<Record<string, T>>
 export type BotHostPerBotRead<T> = {
   /** The bot's value; undefined when none, or from a host without the method. */
   useValue: (bot: BotRef | null) => T | undefined
+  /** Every host's values, by host then bot id. */
+  useAll: () => ReadonlyMap<ExecutionHostId, ByBot<T>>
   /** Reads the host's values again now. */
   read: (hostId: ExecutionHostId) => Promise<void>
 }
@@ -157,6 +159,7 @@ export function createBotHostPerBotRead<T, Answer>(args: {
       const all = useSyncExternalStore(subscribe, snapshot, snapshot)
       return bot ? all.get(bot.hostId)?.[bot.id] : undefined
     },
+    useAll: () => useSyncExternalStore(subscribe, snapshot, snapshot),
     read
   }
 }

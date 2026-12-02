@@ -33,7 +33,7 @@ import { BotShareFlow } from './sharing/BotShareFlow'
 import { BotTeamShareDialogHost } from './team-share/BotTeamShareDialogHost'
 import { useBotPanelSharing } from './team-share/use-bot-panel-sharing'
 import { formatWaitTime } from './bot-wait-copy'
-import { useBotWorkerWorkspaces } from './use-bot-worker-statuses'
+import { useBotStatusWorkerWorkspaces } from './use-bot-worker-statuses'
 import { useBotUsageLimitStops } from './use-bot-usage-limit-stops'
 import { UsageLimitStopMark } from './BotUsageLimitMark'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
@@ -135,10 +135,10 @@ const NOTHING_RUNS: BotQuietFacts = { running: null, next: null }
 /** The picture's corner while nothing waits or runs: the stopped mark when a chat, worker or run is
  *  held at its usage limit, else Idle, so a stopped bot never reads as fine. */
 function QuietMark({ bot, home }: { bot: Bot; home: FolderWorkspace }): React.JSX.Element {
-  const { childWorktrees } = useBotWorkerWorkspaces(home)
+  const statusWorkers = useBotStatusWorkerWorkspaces(bot, home)
   const workspaces = useMemo(
-    () => [folderWorkspaceKey(home.id), ...childWorktrees.map((worktree) => worktree.id)],
-    [home.id, childWorktrees]
+    () => [folderWorkspaceKey(home.id), ...statusWorkers.map((worktree) => worktree.id)],
+    [home.id, statusWorkers]
   )
   const [stop] = useBotUsageLimitStops(bot, workspaces)
   return stop ? (

@@ -63,3 +63,41 @@ export function collectAgentWorkspaceSet(
 export function agentHasWorkspace(set: AgentWorkspaceSet, id: string | null | undefined): boolean {
   return id ? set.keys.has(workspaceKeyOfRow(id)) : false
 }
+
+/** A worker workspace of an agent, with the Task its lineage names (the Run that created it). */
+export type AgentWorkerWorkspace = { key: WorkspaceKey; taskId?: string }
+
+/** Each named agent's worker workspaces (its set less its Home), from one walk of the host's rows. */
+export function collectAgentWorkerWorkspaces(
+  store: RuntimeStore | null,
+  worktrees: readonly Worktree[],
+  botIds: readonly string[]
+): Map<string, AgentWorkerWorkspace[]> {
+  const named = new Set(botIds)
+  const botByHome = new Map(
+    (store?.getBots?.() ?? []).flatMap((bot) =>
+      named.has(bot.id) ? [[folderWorkspaceKey(bot.folderWorkspaceId), bot.id] as const] : []
+    )
+  )
+  const byBot = new Map<string, AgentWorkerWorkspace[]>()
+  if (botByHome.size === 0) {
+    return byBot
+  }
+  const homeOf = botHomeLookup(store, worktrees)
+  const lineage = store?.getAllWorkspaceLineage?.() ?? {}
+  const rows = [
+    ...worktrees.map((row) => [worktreeWorkspaceKey(row.id), row] as const),
+    ...(store?.getFolderWorkspaces?.() ?? []).map(
+      (folder) => [folderWorkspaceKey(folder.id), folderWorkspaceToWorktree(folder)] as const
+    )
+  ]
+  for (const [key, row] of rows) {
+    const home = homeOf(key, row)
+    const botId = home && home !== key ? botByHome.get(home) : undefined
+    if (botId) {
+      const taskId = lineage[key]?.taskId
+      byBot.set(botId, [...(byBot.get(botId) ?? []), { key, ...(taskId ? { taskId } : {}) }])
+    }
+  }
+  return byBot
+}
