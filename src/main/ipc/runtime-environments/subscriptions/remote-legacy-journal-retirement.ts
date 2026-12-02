@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
-import { isTelemetryEnabled, onTelemetryOptIn, track } from '../../../telemetry/client'
+import { isTelemetryEnabled, onTelemetryAvailable, track } from '../../../telemetry/client'
+import { hasTelemetrySessionBudget } from '../../../telemetry/burst-cap'
 import { legacyJournalRetirementSchema } from '../../../../shared/telemetry/schemas/telemetry-legacy-journal-retirement-schema'
 import type { LegacyJournalRetirementClaimParams } from '../../../../shared/remote-runtime/protocol/legacy-journal-retirement-relay'
 import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
@@ -9,8 +10,12 @@ const claimSchema = lazyZodSchema(() => z.strictObject({ receipt: z.uuid(), even
 let consumer: string | undefined
 const decisions = new Map<string, boolean>()
 
+export function canAcceptSessionTelemetry(): boolean {
+  return hasTelemetrySessionBudget() && isTelemetryEnabled()
+}
+
 function acceptClaim(event: unknown, canCapture: () => boolean): boolean {
-  if (!canCapture() || !isTelemetryEnabled()) {
+  if (!canCapture() || !canAcceptSessionTelemetry()) {
     return false
   }
   const parsed = legacyJournalRetirementSchema.safeParse(event)
@@ -46,6 +51,7 @@ export function observeRemoteLegacyJournalRetirement(
   let stopWaiting: (() => void) | undefined
   let closed = false
   let claiming = false
+  let reportedUnavailable: string | undefined
   let latestRuntimeId: string | undefined
   let pendingRuntimeId: string | undefined
   const current = (): boolean => !closed && isCurrent()
@@ -54,23 +60,38 @@ export function observeRemoteLegacyJournalRetirement(
     stopWaiting = undefined
   }
   const tryClaim = async (): Promise<void> => {
-    if (claiming || !current() || !pendingRuntimeId || !isTelemetryEnabled()) {
+    if (claiming || !current() || !pendingRuntimeId) {
       return
     }
     const runtimeId = pendingRuntimeId
+    const notAccepting = !canAcceptSessionTelemetry()
+    if (notAccepting && reportedUnavailable === runtimeId) {
+      return
+    }
     const consumerId = (consumer ??= randomUUID())
+    reportedUnavailable = notAccepting ? runtimeId : undefined
     pendingRuntimeId = undefined
     claiming = true
     let retry = false
     try {
-      const claim = claimSchema.safeParse(await request(runtimeId, { consumer: consumerId }))
-      if (claim.success) {
-        const accepted = recordClaimDecision(runtimeId, claim.data, current)
-        await request(runtimeId, {
-          consumer: consumerId,
-          result: { receipt: claim.data.receipt, accepted }
-        })
-        retry = !accepted
+      if (notAccepting) {
+        await request(runtimeId, { consumer: consumerId, notAccepting: true })
+        retry = true
+      } else {
+        const claim = claimSchema.safeParse(await request(runtimeId, { consumer: consumerId }))
+        if (claim.success) {
+          const accepted = recordClaimDecision(runtimeId, claim.data, current)
+          const unavailable = !accepted && !canAcceptSessionTelemetry()
+          if (unavailable) {
+            reportedUnavailable = runtimeId
+          }
+          await request(runtimeId, {
+            consumer: consumerId,
+            notAccepting: unavailable ? true : undefined,
+            result: { receipt: claim.data.receipt, accepted }
+          })
+          retry = !accepted
+        }
       }
     } catch {
       // A guard rejection or lost reply can be retried on opt-in or reconnect.
@@ -81,6 +102,9 @@ export function observeRemoteLegacyJournalRetirement(
         void tryClaim()
       } else if (retry) {
         pendingRuntimeId = runtimeId
+        if (!notAccepting && !canAcceptSessionTelemetry()) {
+          void tryClaim()
+        }
       } else {
         stop()
       }
@@ -92,7 +116,7 @@ export function observeRemoteLegacyJournalRetirement(
         return
       }
       pendingRuntimeId = latestRuntimeId = runtimeId
-      stopWaiting ??= onTelemetryOptIn(() => {
+      stopWaiting ??= onTelemetryAvailable(() => {
         pendingRuntimeId ??= latestRuntimeId
         void tryClaim()
       })

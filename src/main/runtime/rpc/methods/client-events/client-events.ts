@@ -132,9 +132,11 @@ export const CLIENT_EVENT_METHODS = [
             nativeChatCiResultLines: settings.nativeChatCiResultLines
           }
         })
-        if (legacyJournalRetirementDevice(ctx)) {
-          unsubscribeRetirement = getLegacyJournalRetirementRelay()?.subscribe(() =>
-            emit({ type: LEGACY_JOURNAL_RETIREMENT_AVAILABLE })
+        const retirementDevice = legacyJournalRetirementDevice(ctx)
+        if (retirementDevice) {
+          unsubscribeRetirement = getLegacyJournalRetirementRelay()?.subscribe(
+            retirementDevice,
+            () => emit({ type: LEGACY_JOURNAL_RETIREMENT_AVAILABLE })
           )
         }
       })
@@ -144,7 +146,7 @@ export const CLIENT_EVENT_METHODS = [
     name: 'runtime.clientEvents.claimLegacyJournalRetirement',
     permission: 'workspace',
     params: ClaimLegacyJournalRetirementParams,
-    handler: async ({ consumer, result }, ctx) => {
+    handler: async ({ consumer, notAccepting, result }, ctx) => {
       const device = legacyJournalRetirementDevice(ctx)
       const relay = getLegacyJournalRetirementRelay()
       if (!device || !relay) {
@@ -152,10 +154,14 @@ export const CLIENT_EVENT_METHODS = [
       }
       const owner = `${device}:${consumer}`
       if (result) {
-        await relay.settle(owner, result)
+        await relay.settle(owner, result, notAccepting ? device : undefined)
         return null
       }
-      return relay.claim(owner)
+      if (notAccepting) {
+        relay.backOff(device)
+        return null
+      }
+      return relay.claim(device, owner)
     }
   }),
   defineMethod({

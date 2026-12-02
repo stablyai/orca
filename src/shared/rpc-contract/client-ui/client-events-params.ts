@@ -20,6 +20,7 @@ export const ClientEventsUnsubscribeParams = lazyZodSchema(() =>
 export const ClaimLegacyJournalRetirementParams = lazyZodSchema(() =>
   z.strictObject({
     consumer: z.uuid(),
+    notAccepting: z.literal(true).optional(),
     result: z.strictObject({ receipt: z.uuid(), accepted: z.boolean() }).optional()
   })
 )

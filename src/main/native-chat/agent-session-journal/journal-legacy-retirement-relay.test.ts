@@ -84,6 +84,7 @@ it('relays a headless outcome through paired client events only with consent, on
   })
   const stops: (() => void)[] = []
   let claims = 0
+  let declines = 0
   let available = 0
   let rejectBeforeSend = true
   function pairDesktop(deviceId: string) {
@@ -95,7 +96,9 @@ it('relays a headless outcome through paired client events only with consent, on
     }
     const observer = observeRemoteLegacyJournalRetirement(
       async (_runtimeId, params) => {
-        if (!params.result) {
+        if (params.notAccepting) {
+          declines++
+        } else if (!params.result) {
           claims++
           if (rejectBeforeSend) {
             rejectBeforeSend = false
@@ -161,11 +164,15 @@ it('relays a headless outcome through paired client events only with consent, on
     await reporter.report({ outcome: 'absent' })
     expect(available).toBe(2)
     expect(claims).toBe(0)
+    expect(declines).toBe(2)
     expect(retirementEvents()).toEqual([])
     expect(saved).toBeNull()
 
     await persistBannerAcknowledgeWithoutEmitting()
-    expect(claims).toBe(1)
+    await vi.waitFor(() => {
+      expect(claims).toBe(1)
+      expect(declines).toBe(3)
+    })
     expect(retirementEvents()).toEqual([])
     expect(saved).toBeNull()
 
@@ -188,6 +195,34 @@ it('relays a headless outcome through paired client events only with consent, on
     pairDesktop('after-restart')
     expect(available).toBe(2)
     expect(retirementEvents()).toHaveLength(1)
+
+    const clock = vi.spyOn(performance, 'now').mockReturnValue(0)
+    try {
+      stopRelay()
+      stopRelay = installLegacyJournalRetirementRelay()
+      const leasedRelay = getLegacyJournalRetirementRelay()!
+      const disconnect = leasedRelay.subscribe('vanished', () => {})
+      const leased = new LegacyJournalRetirementReporter(writer, '1.2.4', () => false)
+      await leased.report({ outcome: 'proving' })
+      const abandoned = leasedRelay.claim('vanished', 'vanished')!
+      disconnect()
+      const before = claims
+      pairDesktop('replacement')
+      await vi.waitFor(() => expect(claims).toBeGreaterThan(before))
+      clock.mockReturnValue(599_999)
+      await leased.resendUnsent()
+      expect(leasedRelay.claim('replacement', 'replacement')).toBeNull()
+      clock.mockReturnValue(600_000)
+      await leased.resendUnsent()
+      await vi.waitFor(() => {
+        expect(retirementEvents()).toHaveLength(2)
+        expect(writer.maintain).toHaveBeenCalledTimes(2)
+      })
+      await leasedRelay.settle('vanished', { receipt: abandoned.receipt, accepted: true })
+      expect(writer.maintain).toHaveBeenCalledTimes(2)
+    } finally {
+      clock.mockRestore()
+    }
   } finally {
     for (const stop of stops) {
       stop()
@@ -217,29 +252,29 @@ it('retains a lost reply for the claiming desktop and retries a failed write aft
   const reporter = new LegacyJournalRetirementReporter(writer, '1.2.3', () => false)
   try {
     await reporter.report({ outcome: 'proving' })
-    const lostReply = relay.claim('desktop-one')!
+    const lostReply = relay.claim('desktop-one', 'desktop-one')!
     expect(lostReply.event.outcome).toBe('proving')
     expect(writer.maintain).not.toHaveBeenCalled()
     await reporter.report({ outcome: 'absent' })
-    expect(relay.claim('desktop-two')).toBeNull()
-    expect(relay.claim('desktop-one')).toEqual(lostReply)
+    expect(relay.claim('desktop-two', 'desktop-two')).toBeNull()
+    expect(relay.claim('desktop-one', 'desktop-one')).toEqual(lostReply)
 
     await reporter.report({ outcome: 'proving' })
     relay.settle('desktop-two', { receipt: lostReply.receipt, accepted: true })
     expect(writer.maintain).not.toHaveBeenCalled()
     relay.settle('desktop-one', { receipt: lostReply.receipt, accepted: false })
-    const reoffered = relay.claim('desktop-two')!
+    const reoffered = relay.claim('desktop-two', 'desktop-two')!
     expect(reoffered.event.outcome).toBe('proving')
     expect(reoffered.receipt).not.toBe(lostReply.receipt)
     await reporter.report({ outcome: 'absent' })
     await relay.settle('desktop-two', { receipt: reoffered.receipt, accepted: true })
     expect(writer.maintain).toHaveBeenCalledTimes(1)
     expect(saved).toBeUndefined()
-    expect(relay.claim('desktop-one')).toBeNull()
+    expect(relay.claim('desktop-one', 'desktop-one')).toBeNull()
 
     await reporter.report({ outcome: 'proving' })
     await vi.waitFor(() => expect(saved).toContain('proving'))
-    expect(relay.claim('desktop-two')).toBeNull()
+    expect(relay.claim('desktop-two', 'desktop-two')).toBeNull()
     expect(writer.maintain).toHaveBeenCalledTimes(2)
   } finally {
     stop()

@@ -24,6 +24,10 @@ let perSessionWarned = false
 let consentMutationCount = 0
 let consentMutationWarned = false
 
+export function hasTelemetrySessionBudget(): boolean {
+  return perSessionCount < PER_SESSION_CEILING
+}
+
 function capacityFor(name: string): number {
   return name === 'agent_error' ? PER_EVENT_AGENT_ERROR_CAPACITY : PER_EVENT_DEFAULT_CAPACITY
 }
@@ -66,7 +70,7 @@ export function consumeBurstToken(name: EventName): boolean {
     bucket.tokens -= 1
     return true
   }
-  if (perSessionCount >= PER_SESSION_CEILING) {
+  if (!hasTelemetrySessionBudget()) {
     if (!perSessionWarned) {
       perSessionWarned = true
       console.warn(

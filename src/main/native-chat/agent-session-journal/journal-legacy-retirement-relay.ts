@@ -5,6 +5,7 @@ import {
   type LegacyJournalRetirementOffer
 } from './journal-legacy-retirement-outcome'
 
+const CLAIM_LEASE_MS = 10 * 60_000
 let relay: LegacyJournalRetirementRelay | undefined
 
 export function installLegacyJournalRetirementRelay(): () => void {
@@ -29,6 +30,7 @@ export function getLegacyJournalRetirementRelay(): LegacyJournalRetirementRelay 
 type Claim = {
   owner: string
   receipt: string
+  expiresAt: number
   report: LegacyJournalRetirementOffer
   accepted: boolean
   writing?: Promise<void>
@@ -38,7 +40,8 @@ class LegacyJournalRetirementRelay {
   private pending: LegacyJournalRetirementOffer | undefined
   private claimed: Claim | undefined
   private retryPending = false
-  private readonly listeners = new Set<() => void>()
+  private readonly listeners = new Map<string, Set<() => void>>()
+  private readonly unavailable = new Set<string>()
 
   offer(report: LegacyJournalRetirementOffer): () => void {
     const changed = this.pending?.signature !== report.signature
@@ -53,7 +56,7 @@ class LegacyJournalRetirementRelay {
     }
   }
 
-  subscribe(notify: () => void): () => void {
+  subscribe(device: string, notify: () => void): () => void {
     const listener = (): void => {
       try {
         notify()
@@ -61,16 +64,43 @@ class LegacyJournalRetirementRelay {
         // A closing stream must not interrupt maintenance or another desktop's notification.
       }
     }
-    this.listeners.add(listener)
-    if (this.pending || (this.claimed && !this.claimed.accepted)) {
+    const listeners = this.listeners.get(device) ?? new Set()
+    this.listeners.set(device, listeners)
+    listeners.add(listener)
+    if (
+      !this.unavailable.has(device) &&
+      (this.pending || (this.claimed && !this.claimed.accepted))
+    ) {
       listener()
     }
-    return () => this.listeners.delete(listener)
+    return () => {
+      if (listeners.delete(listener) && listeners.size === 0) {
+        this.listeners.delete(device)
+        this.unavailable.delete(device)
+      }
+    }
   }
 
-  claim(owner: string): { receipt: string; event: LegacyJournalRetirementEvent } | null {
+  backOff(device: string): void {
+    if (this.listeners.has(device)) {
+      this.unavailable.add(device)
+    }
+  }
+
+  claim(
+    device: string,
+    owner: string
+  ): { receipt: string; event: LegacyJournalRetirementEvent } | null {
+    this.unavailable.delete(device)
+    this.expireClaim()
     if (!this.claimed && this.pending) {
-      this.claimed = { owner, receipt: randomUUID(), report: this.pending, accepted: false }
+      this.claimed = {
+        owner,
+        receipt: randomUUID(),
+        expiresAt: performance.now() + CLAIM_LEASE_MS,
+        report: this.pending,
+        accepted: false
+      }
     }
     const claim = this.claimed
     return claim?.owner === owner && !claim.accepted
@@ -80,8 +110,10 @@ class LegacyJournalRetirementRelay {
 
   settle(
     owner: string,
-    { receipt, accepted }: { receipt: string; accepted: boolean }
+    { receipt, accepted }: { receipt: string; accepted: boolean },
+    unavailableDevice?: string
   ): Promise<void> | void {
+    this.refreshClaimLease()
     const claim = this.claimed
     if (claim?.owner !== owner || claim.receipt !== receipt || claim.accepted) {
       return
@@ -94,6 +126,9 @@ class LegacyJournalRetirementRelay {
       return this.save(claim)
     }
     this.claimed = undefined
+    if (unavailableDevice !== undefined) {
+      this.backOff(unavailableDevice)
+    }
     // Retry a refusal on maintenance or reconnect, so a busy client cannot cause a send loop.
     if (this.pending?.signature === claim.report.signature) {
       this.retryPending = true
@@ -103,17 +138,37 @@ class LegacyJournalRetirementRelay {
   }
 
   refresh(): void {
+    this.refreshClaimLease()
     if (this.claimed?.accepted) {
-      this.save(this.claimed)
+      void this.save(this.claimed)
     } else if (this.retryPending) {
       this.publish()
     }
   }
 
+  refreshClaimLease(): void {
+    if (this.expireClaim()) {
+      this.publish()
+    }
+  }
+
+  private expireClaim(): boolean {
+    const claim = this.claimed
+    if (!claim || claim.accepted || claim.expiresAt > performance.now()) {
+      return false
+    }
+    this.claimed = undefined
+    return true
+  }
+
   private publish(): void {
     this.retryPending = false
     if (!this.claimed?.accepted && (this.pending || this.claimed)) {
-      this.listeners.forEach((listener) => listener())
+      for (const [device, listeners] of this.listeners) {
+        if (!this.unavailable.has(device)) {
+          listeners.forEach((listener) => listener())
+        }
+      }
     }
   }
 

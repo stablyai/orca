@@ -4,5 +4,6 @@ export const CLAIM_LEGACY_JOURNAL_RETIREMENT = 'runtime.clientEvents.claimLegacy
 
 export type LegacyJournalRetirementClaimParams = {
   consumer: string
+  notAccepting?: true
   result?: { receipt: string; accepted: boolean }
 }
