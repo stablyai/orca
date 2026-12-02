@@ -178,7 +178,9 @@ function SessionOptionPopover(props: {
   const modelName =
     knownModel || pendingSwitch
       ? pillAccessibleName(modelTitle, baseTooltipLabel, t)
-      : baseTooltipLabel
+      : shownAgentLabel
+        ? pillAccessibleName(modelLabel, shownAgentLabel, t)
+        : baseTooltipLabel
   const optionsTitle = nativeChatOptionsPillTitle(options, say)
   const modelReason = nativeChatSessionOptionDisabledReason(model.disabledReason, say)
   const optionsReason =
