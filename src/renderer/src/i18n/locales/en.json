@@ -7808,12 +7808,12 @@
           "removeBatchGit_other": "Deletes {{count}} worktrees and their branches (kept if unmerged).",
           "removeWithChildrenFolder_one": "Removes this workspace and {{count}} child from Orca. Folders on disk are kept.",
           "removeWithChildrenFolder_other": "Removes this workspace and {{count}} children from Orca. Folders on disk are kept.",
-          "removeWithChildrenMixed_one": "Removes this workspace and {{count}} child from Orca. Git worktrees and merged branches are deleted.",
-          "removeWithChildrenMixed_other": "Removes this workspace and {{count}} children from Orca. Git worktrees and merged branches are deleted.",
-          "removeWithChildrenGit_one": "Deletes this workspace and {{count}} child, plus merged branches.",
-          "removeWithChildrenGit_other": "Deletes this workspace and {{count}} children, plus merged branches.",
+          "removeWithChildrenMixed_one": "Removes this workspace and {{count}} child from Orca. Git worktrees and merged branches are deleted from disk; folder workspaces stay on disk.",
+          "removeWithChildrenMixed_other": "Removes this workspace and {{count}} children from Orca. Git worktrees and merged branches are deleted from disk; folder workspaces stay on disk.",
+          "removeWithChildrenGit_one": "Deletes this workspace and {{count}} child from disk. Merged branches are deleted too.",
+          "removeWithChildrenGit_other": "Deletes this workspace and {{count}} children from disk. Merged branches are deleted too.",
           "removeSingleFolderFromOrca": "Removes it from Orca. The folder on disk is kept.",
-          "deleteSingleWorktreeAndBranch": "Deletes this workspace and its branch if merged."
+          "deleteSingleWorktreeAndBranch": "Deletes this workspace from disk. Merged branches are deleted too."
         },
         "DeleteWorktreeDirtyChangeHint": {
           "showLoadedPaths": "Show loaded paths",
@@ -26329,7 +26329,7 @@
       "forceReason": {
         "runningAgentSession": "Couldn't delete because an agent session is still running.",
         "unstoppedPty": "Couldn't delete because a terminal process is still running.",
-        "submodules": "Contains submodules. Force delete permanently removes their unpushed commits, branches, and stashes.",
+        "submodules": "Contains submodules. Force delete permanently removes their unpushed commits, local branches, and stashes.",
         "orphanDirectory": "Workspace folder remains on disk without Git registration.",
         "missingRegistration": "Worktree is no longer registered with Git."
       },
@@ -26338,7 +26338,9 @@
       "notCheckedShort": "Not checked",
       "notCheckedCount_one": "{{count}} not checked",
       "notCheckedCount_other": "{{count}} not checked",
-      "notCheckedCount": "{{count}} not checked"
+      "notCheckedCount": "{{count}} not checked",
+      "lockedWithReason": "Locked by Git ({{reason}}). Run git worktree unlock <worktree-path>, then retry.",
+      "lockedNoReason": "Locked by Git. Run git worktree unlock <worktree-path>, then retry."
     }
   },
   "projectBoard": {

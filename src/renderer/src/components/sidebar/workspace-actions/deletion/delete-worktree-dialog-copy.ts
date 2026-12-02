@@ -101,7 +101,7 @@ export function getDeleteWorktreeDialogCopy(
           )
         : t(
             'auto.components.sidebar.DeleteWorktreeDialog.deleteSingleWorktreeAndBranch',
-            'Deletes this workspace and its branch if merged.'
+            'Deletes this workspace from disk. Merged branches are deleted too.'
           ),
     mainWorktreeBlocker: args.isFolderWorkspaceDelete
       ? t(
@@ -139,20 +139,21 @@ export function getDeleteWorktreeLineageDialogDescription(
   if (scope === 'mixed') {
     return t(
       'auto.components.sidebar.DeleteWorktreeDialog.removeWithChildrenMixed',
-      'Removes this workspace and {{count}} children from Orca. Git worktrees and merged branches are deleted.',
+      'Removes this workspace and {{count}} children from Orca. Git worktrees and merged branches are deleted from disk; folder workspaces stay on disk.',
       {
         count,
         defaultValue_one:
-          'Removes this workspace and {{count}} child from Orca. Git worktrees and merged branches are deleted.'
+          'Removes this workspace and {{count}} child from Orca. Git worktrees and merged branches are deleted from disk; folder workspaces stay on disk.'
       }
     )
   }
   return t(
     'auto.components.sidebar.DeleteWorktreeDialog.removeWithChildrenGit',
-    'Deletes this workspace and {{count}} children, plus merged branches.',
+    'Deletes this workspace and {{count}} children from disk. Merged branches are deleted too.',
     {
       count,
-      defaultValue_one: 'Deletes this workspace and {{count}} child, plus merged branches.'
+      defaultValue_one:
+        'Deletes this workspace and {{count}} child from disk. Merged branches are deleted too.'
     }
   )
 }

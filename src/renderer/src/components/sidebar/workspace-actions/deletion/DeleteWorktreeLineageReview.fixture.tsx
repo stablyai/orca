@@ -5,7 +5,10 @@ import type {
   GitStatusResult
 } from '../../../../../../shared/git/status/git-status-types'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
-import { RUNNING_AGENT_SESSION_REMOVAL_PREFIX } from '../../../../../../shared/worktree/removal/removal'
+import {
+  LOCKED_WORKTREE_REMOVAL_PREFIX,
+  RUNNING_AGENT_SESSION_REMOVAL_PREFIX
+} from '../../../../../../shared/worktree/removal/removal'
 import type { WorktreeAtRiskLocalFiles } from '../../../../../../shared/worktree/removal/at-risk-local-files'
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import type { WorktreeDeleteState } from '@/store/slices/worktrees/teardown/worktree-delete-state-types'
@@ -273,7 +276,7 @@ export const detachFailureLongMessage = lineageFixture(
     deleteState: {
       isDeleting: false,
       error:
-        "Couldn't keep fix-terminal-scroll-sync. Another window changed workspaces.\nLineage metadata could not be saved because the workspace tree changed while detaching child workspaces. Close other Orca windows or retry.",
+        "Could not detach all child workspaces. The parent was not deleted. Couldn't keep fix-terminal-scroll-sync: another window changed workspaces.",
       canForceDelete: false,
       forceDeleteReason: null
     },
@@ -283,6 +286,16 @@ export const detachFailureLongMessage = lineageFixture(
     document.querySelector<HTMLButtonElement>('button[role="checkbox"]')?.click()
   }
 )
+
+export const gitLockFailure = lineageFixture({
+  deleteState: {
+    isDeleting: false,
+    error: `${LOCKED_WORKTREE_REMOVAL_PREFIX} Lock reason: active release build. Run git worktree unlock <worktree-path> from its repository, then retry deletion.`,
+    canForceDelete: false,
+    forceDeleteReason: null
+  },
+  heightClassName: 'h-[500px]'
+})
 
 export const keepChildrenWithGrandchild = lineageFixture(
   {

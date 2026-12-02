@@ -6726,13 +6726,13 @@
           "removeBatchMixed_other": "Orca から<target>{{count}} 個のワークスペース</target>を削除します。Git ワークツリーは git とディスクからも削除されます。フォルダーワークスペースは Orca の登録のみ削除されます。",
           "removeBatchGit_other": "{{count}} 個のワークツリーとそのブランチを削除します（未マージのブランチは保持されます）。",
           "removeWithChildrenFolder_other": "このワークスペースと {{count}} 件の子ワークスペースを Orca から削除します。ディスク上のフォルダは保持されます。",
-          "removeWithChildrenMixed_other": "このワークスペースと {{count}} 個の子ワークスペースを Orca から削除します。Git ワークツリーとマージ済みブランチは削除されます。",
-          "removeWithChildrenGit_other": "このワークスペースと {{count}} 個の子ワークスペース、およびマージ済みブランチを削除します。",
+          "removeWithChildrenMixed_other": "このワークスペースと {{count}} 個の子ワークスペースを Orca から削除します。Git ワークツリーとマージ済みブランチはディスクから削除され、フォルダワークスペースはディスクに残ります。",
+          "removeWithChildrenGit_other": "このワークスペースと {{count}} 個の子ワークスペースをディスクから削除します。マージ済みブランチも削除されます。",
           "removeSingleFolderFromOrca": "Orca から削除します。ディスク上のフォルダーは保持されます。",
-          "deleteSingleWorktreeAndBranch": "このワークスペースと、マージ済みのブランチを削除します。",
-          "removeWithChildrenGit_one": "このワークスペースと {{count}} 個の子ワークスペース、およびマージ済みブランチを削除します。",
+          "deleteSingleWorktreeAndBranch": "このワークスペースをディスクから削除します。マージ済みブランチも削除されます。",
+          "removeWithChildrenGit_one": "このワークスペースと {{count}} 個の子ワークスペースをディスクから削除します。マージ済みブランチも削除されます。",
           "removeWithChildrenFolder_one": "このワークスペースと {{count}} 件の子ワークスペースを Orca から削除します。ディスク上のフォルダは保持されます。",
-          "removeWithChildrenMixed_one": "このワークスペースと {{count}} 個の子ワークスペースを Orca から削除します。Git ワークツリーとマージ済みブランチは削除されます。"
+          "removeWithChildrenMixed_one": "このワークスペースと {{count}} 個の子ワークスペースを Orca から削除します。Git ワークツリーとマージ済みブランチはディスクから削除され、フォルダワークスペースはディスクに残ります。"
         },
         "DeleteWorktreeDirtyChangeHint": {
           "showLoadedPaths": "読み込まれたパスを表示",
@@ -25623,7 +25623,7 @@
       "forceReason": {
         "runningAgentSession": "Agent セッションが実行中のため削除できませんでした。",
         "unstoppedPty": "ターミナルプロセスが実行中のため削除できませんでした。",
-        "submodules": "サブモジュールが含まれています。強制削除すると未プッシュのコミット、ブランチ、スタッシュが完全に削除されます。",
+        "submodules": "サブモジュールが含まれています。強制削除すると未プッシュのコミット、ローカルブランチ、スタッシュが完全に削除されます。",
         "orphanDirectory": "Git 登録のないフォルダがディスク上に残っています。",
         "missingRegistration": "ワークツリーは Git に登録されていません。"
       },
@@ -25631,7 +25631,9 @@
       "grandchildPreservedShort": "親ワークスペース配下に保持されます。",
       "notCheckedShort": "未確認",
       "notCheckedCount_one": "未確認 {{count}}",
-      "notCheckedCount_other": "未確認 {{count}}"
+      "notCheckedCount_other": "未確認 {{count}}",
+      "lockedWithReason": "Git によりロックされています ({{reason}})。git worktree unlock <worktree-path> を実行して再試行してください。",
+      "lockedNoReason": "Git によりロックされています。git worktree unlock <worktree-path> を実行して再試行してください。"
     }
   },
   "mediaPreview": {

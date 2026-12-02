@@ -5,7 +5,7 @@ import { useAppStore } from '@/store'
 import { useAllWorktrees } from '@/store/slices/worktrees/listing/use-worktree-catalog'
 import './delete-worktree-flow'
 import { runWorktreeDeletesInParallel } from './worktree-delete-execution'
-import { getWorktreeDeleteErrorToShow } from './worktree-delete-error-display'
+import { resolveWorktreeDeleteDialogError } from './worktree-delete-error-display'
 import { getWorkspaceDeleteLineage } from './workspace-delete-lineage'
 import { DeleteWorktreeKeepChildren } from './DeleteWorktreeKeepChildren'
 import { DeleteWorktreeLineageReview } from './DeleteWorktreeLineageReview'
@@ -178,11 +178,15 @@ const DeleteWorktreeDialog = React.memo(function DeleteWorktreeDialog() {
     [deleteTargets]
   )
   const unsavedFiles = useRemovalUnsavedFiles(unsavedTargets, isOpen)
-  const deleteError = !isBatchDelete ? getWorktreeDeleteErrorToShow(worktree, deleteState, t) : null
-  const showingHostListedError = Boolean(worktree?.removalError && !deleteState?.isDeleting)
   const canForceDelete = !isBatchDelete && (deleteState?.canForceDelete ?? false)
-  const forceDeleteReason =
-    !isBatchDelete && !showingHostListedError ? (deleteState?.forceDeleteReason ?? null) : null
+  const dialogError = resolveWorktreeDeleteDialogError({
+    isMainWorktree,
+    isBatchDelete,
+    detachError,
+    worktree,
+    deleteState,
+    t
+  })
   const gitStatusByWorktreeIdentity = useDeleteWorktreeStatusHydration({
     isOpen,
     deleteTargets,
@@ -308,14 +312,7 @@ const DeleteWorktreeDialog = React.memo(function DeleteWorktreeDialog() {
     },
     t
   )
-  const errorToShow = isMainWorktree ? null : (detachError ?? deleteError)
-  const error = errorToShow ? (
-    <DeleteWorktreeError
-      message={errorToShow}
-      canForceDelete={canForceDelete && !detachError}
-      forceDeleteReason={detachError ? null : forceDeleteReason}
-    />
-  ) : null
+  const error = dialogError ? <DeleteWorktreeError {...dialogError} /> : null
 
   return (
     <Dialog open={isOpen} onOpenChange={handleOpenChange}>

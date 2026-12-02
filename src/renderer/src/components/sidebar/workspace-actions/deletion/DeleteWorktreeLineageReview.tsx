@@ -164,7 +164,8 @@ export function DeleteWorktreeLineageReview({
       tone: 'muted'
     })
   }
-  if (summarySegments.length === 1) {
+  const hasAnyGitWorkspace = activeRows.some((row) => !row.isFolder)
+  if (summarySegments.length === 1 && hasAnyGitWorkspace) {
     summarySegments.push({
       text: t('components.workspace.delete.changes.noneLower', 'no uncommitted changes'),
       tone: 'muted'

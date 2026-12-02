@@ -7627,12 +7627,12 @@
           "removeBatchGit_other": "{{count}} worktree ve branch’lerini siler (merge edilmemiş branch’ler korunur).",
           "removeWithChildrenFolder_one": "Bu çalışma alanını ve {{count}} alt çalışma alanını Orca’dan kaldırır. Diskteki klasörler korunur.",
           "removeWithChildrenFolder_other": "Bu çalışma alanını ve {{count}} alt çalışma alanını Orca’dan kaldırır. Diskteki klasörler korunur.",
-          "removeWithChildrenMixed_one": "Bu çalışma alanını ve {{count}} alt öğeyi Orca'dan kaldırır. Git worktree'leri ve birleştirilmiş dallar silinir.",
-          "removeWithChildrenMixed_other": "Bu çalışma alanını ve {{count}} alt öğeyi Orca'dan kaldırır. Git worktree'leri ve birleştirilmiş dallar silinir.",
-          "removeWithChildrenGit_one": "Bu çalışma alanını, {{count}} alt öğeyi ve birleştirilmiş dalları siler.",
-          "removeWithChildrenGit_other": "Bu çalışma alanını, {{count}} alt öğeyi ve birleştirilmiş dalları siler.",
+          "removeWithChildrenMixed_one": "Bu çalışma alanını ve {{count}} alt öğeyi Orca'dan kaldırır. Git worktree'leri ve birleştirilmiş dallar diskten silinir; klasör çalışma alanları diskte kalır.",
+          "removeWithChildrenMixed_other": "Bu çalışma alanını ve {{count}} alt öğeyi Orca'dan kaldırır. Git worktree'leri ve birleştirilmiş dallar diskten silinir; klasör çalışma alanları diskte kalır.",
+          "removeWithChildrenGit_one": "Bu çalışma alanını ve {{count}} alt öğeyi diskten siler. Birleştirilmiş dallar da silinir.",
+          "removeWithChildrenGit_other": "Bu çalışma alanını ve {{count}} alt öğeyi diskten siler. Birleştirilmiş dallar da silinir.",
           "removeSingleFolderFromOrca": "Orca'dan kaldırır. Diskteki klasör korunur.",
-          "deleteSingleWorktreeAndBranch": "Bu çalışma alanını ve birleştirildiyse dalını siler."
+          "deleteSingleWorktreeAndBranch": "Bu çalışma alanını diskten siler. Birleştirilmiş dallar da silinir."
         },
         "DeleteWorktreeDirtyChangeHint": {
           "showLoadedPaths": "Yüklenen yolları göster",
@@ -25994,7 +25994,7 @@
       "forceReason": {
         "runningAgentSession": "Bir ajan oturumu hâlâ çalıştığı için silinemedi.",
         "unstoppedPty": "Bir terminal işlemi hâlâ çalıştığı için silinemedi.",
-        "submodules": "Alt modüller içeriyor. Zorla silme işlemi gönderilmemiş commit, dal ve stash'lerini kalıcı olarak kaldırır.",
+        "submodules": "Alt modüller içeriyor. Zorla silme işlemi gönderilmemiş commit, yerel dal ve stash'lerini kalıcı olarak kaldırır.",
         "orphanDirectory": "Çalışma alanı klasörü Git kaydı olmadan diskte kalıyor.",
         "missingRegistration": "Worktree artık Git’te kayıtlı değil."
       },
@@ -26002,7 +26002,9 @@
       "grandchildPreservedShort": "Üst çalışma alanının altında iç içe kalacak.",
       "notCheckedShort": "Kontrol edilmedi",
       "notCheckedCount_one": "{{count}} kontrol edilmedi",
-      "notCheckedCount_other": "{{count}} kontrol edilmedi"
+      "notCheckedCount_other": "{{count}} kontrol edilmedi",
+      "lockedWithReason": "Git tarafından kilitli ({{reason}}). git worktree unlock <worktree-path> komutunu çalıştırıp yeniden deneyin.",
+      "lockedNoReason": "Git tarafından kilitli. git worktree unlock <worktree-path> komutunu çalıştırıp yeniden deneyin."
     }
   },
   "projectBoard": {

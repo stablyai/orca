@@ -6980,15 +6980,15 @@
           "removeBatchGit_many": "Elimina {{count}} worktrees y sus ramas (las ramas no fusionadas se conservan).",
           "removeWithChildrenFolder_one": "Quita este espacio de trabajo y {{count}} secundario de Orca. Las carpetas en disco se conservan.",
           "removeWithChildrenFolder_other": "Quita este espacio de trabajo y {{count}} secundarios de Orca. Las carpetas en disco se conservan.",
-          "removeWithChildrenFolder_many": "Eliminar <target/> y <descendants>{{count}} espacios de trabajo secundarios</descendants> de Orca. Las carpetas de los proyectos en disco no se borrarán.",
-          "removeWithChildrenMixed_one": "Quita este espacio de trabajo y {{count}} hijo de Orca. Se eliminan los worktrees de Git y las ramas fusionadas.",
-          "removeWithChildrenMixed_other": "Quita este espacio de trabajo y {{count}} hijos de Orca. Se eliminan los worktrees de Git y las ramas fusionadas.",
-          "removeWithChildrenMixed_many": "Quita este espacio de trabajo y {{count}} hijos de Orca. Se eliminan los worktrees de Git y las ramas fusionadas.",
-          "removeWithChildrenGit_one": "Elimina este espacio de trabajo y {{count}} hijo, además de las ramas fusionadas.",
-          "removeWithChildrenGit_other": "Elimina este espacio de trabajo y {{count}} hijos, además de las ramas fusionadas.",
-          "removeWithChildrenGit_many": "Elimina este espacio de trabajo y {{count}} hijos, además de las ramas fusionadas.",
+          "removeWithChildrenFolder_many": "Quita este espacio de trabajo y {{count}} hijos de Orca. Las carpetas en el disco se conservan.",
+          "removeWithChildrenMixed_one": "Quita este espacio de trabajo y {{count}} hijo de Orca. Los worktrees de Git y las ramas fusionadas se eliminan del disco; los espacios de trabajo de carpeta permanecen en el disco.",
+          "removeWithChildrenMixed_other": "Quita este espacio de trabajo y {{count}} hijos de Orca. Los worktrees de Git y las ramas fusionadas se eliminan del disco; los espacios de trabajo de carpeta permanecen en el disco.",
+          "removeWithChildrenMixed_many": "Quita este espacio de trabajo y {{count}} hijos de Orca. Los worktrees de Git y las ramas fusionadas se eliminan del disco; los espacios de trabajo de carpeta permanecen en el disco.",
+          "removeWithChildrenGit_one": "Elimina este espacio de trabajo y {{count}} hijo del disco. Las ramas fusionadas también se eliminan.",
+          "removeWithChildrenGit_other": "Elimina este espacio de trabajo y {{count}} hijos del disco. Las ramas fusionadas también se eliminan.",
+          "removeWithChildrenGit_many": "Elimina este espacio de trabajo y {{count}} hijos del disco. Las ramas fusionadas también se eliminan.",
           "removeSingleFolderFromOrca": "Lo quita de Orca. La carpeta en el disco se conserva.",
-          "deleteSingleWorktreeAndBranch": "Elimina este espacio de trabajo y su rama si está fusionada."
+          "deleteSingleWorktreeAndBranch": "Elimina este espacio de trabajo del disco. Las ramas fusionadas también se eliminan."
         },
         "DeleteWorktreeDirtyChangeHint": {
           "showLoadedPaths": "Mostrar rutas cargadas",
@@ -26484,7 +26484,7 @@
       "forceReason": {
         "runningAgentSession": "No se pudo eliminar porque aún hay una sesión de agente en ejecución.",
         "unstoppedPty": "No se pudo eliminar porque aún hay un proceso de terminal en ejecución.",
-        "submodules": "Contiene submódulos. La eliminación forzada borra permanentemente sus commits sin enviar, ramas y stashes.",
+        "submodules": "Contiene submódulos. La eliminación forzada borra permanentemente sus commits sin enviar, ramas locales y stashes.",
         "orphanDirectory": "La carpeta del espacio de trabajo permanece en disco sin registro de Git.",
         "missingRegistration": "El worktree ya no está registrado en Git."
       },
@@ -26493,7 +26493,9 @@
       "notCheckedShort": "Sin comprobar",
       "notCheckedCount_one": "{{count}} sin comprobar",
       "notCheckedCount_other": "{{count}} sin comprobar",
-      "notCheckedCount_many": "{{count}} sin comprobar"
+      "notCheckedCount_many": "{{count}} sin comprobar",
+      "lockedWithReason": "Bloqueado por Git ({{reason}}). Ejecuta git worktree unlock <worktree-path> y vuelve a intentarlo.",
+      "lockedNoReason": "Bloqueado por Git. Ejecuta git worktree unlock <worktree-path> y vuelve a intentarlo."
     }
   },
   "mediaPreview": {

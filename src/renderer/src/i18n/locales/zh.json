@@ -6728,13 +6728,13 @@
           "removeBatchMixed_other": "从 Orca 移除<target>{{count}} 个工作区</target>。Git 工作树也会从 git 和磁盘中移除；文件夹工作区只会移除 Orca 中的工作区条目",
           "removeBatchGit_other": "删除 {{count}} 个工作树及其分支（未合并的分支会保留）",
           "removeWithChildrenFolder_other": "从 Orca 中移除此工作区和 {{count}} 个子工作区，保留磁盘文件夹。",
-          "removeWithChildrenMixed_other": "从 Orca 中移除此工作区和 {{count}} 个子工作区。Git 工作树和已合并的分支将被删除。",
-          "removeWithChildrenGit_other": "删除此工作区、{{count}} 个子工作区以及已合并的分支。",
+          "removeWithChildrenMixed_other": "从 Orca 中移除此工作区和 {{count}} 个子工作区。Git 工作树和已合并的分支将从磁盘删除；文件夹工作区保留在磁盘上。",
+          "removeWithChildrenGit_other": "从磁盘删除此工作区和 {{count}} 个子工作区。已合并的分支也会一并删除。",
           "removeSingleFolderFromOrca": "将其从 Orca 中移除。磁盘上的文件夹会保留",
-          "deleteSingleWorktreeAndBranch": "删除此工作区及其已合并的分支。",
-          "removeWithChildrenGit_one": "删除此工作区、{{count}} 个子工作区以及已合并的分支。",
+          "deleteSingleWorktreeAndBranch": "从磁盘删除此工作区。已合并的分支也会一并删除。",
+          "removeWithChildrenGit_one": "从磁盘删除此工作区和 {{count}} 个子工作区。已合并的分支也会一并删除。",
           "removeWithChildrenFolder_one": "从 Orca 中移除此工作区和 {{count}} 个子工作区，保留磁盘文件夹。",
-          "removeWithChildrenMixed_one": "从 Orca 中移除此工作区和 {{count}} 个子工作区。Git 工作树和已合并的分支将被删除。"
+          "removeWithChildrenMixed_one": "从 Orca 中移除此工作区和 {{count}} 个子工作区。Git 工作树和已合并的分支将从磁盘删除；文件夹工作区保留在磁盘上。"
         },
         "DeleteWorktreeDirtyChangeHint": {
           "showLoadedPaths": "显示已加载的路径",
@@ -25660,7 +25660,7 @@
       "forceReason": {
         "runningAgentSession": "仍有代理会话在运行，无法删除。",
         "unstoppedPty": "仍有终端进程在运行，无法删除。",
-        "submodules": "包含子模块。强制删除将永久移除其中未推送的提交、分支和贮藏。",
+        "submodules": "包含子模块。强制删除将永久移除其中未推送的提交、本地分支和贮藏。",
         "orphanDirectory": "工作区文件夹仍留在磁盘上，但未在 Git 中注册。",
         "missingRegistration": "工作树已不再注册于 Git。"
       },
@@ -25668,7 +25668,9 @@
       "grandchildPreservedShort": "将保留在其父工作区下。",
       "notCheckedShort": "未检查",
       "notCheckedCount_one": "{{count}} 未检查",
-      "notCheckedCount_other": "{{count}} 未检查"
+      "notCheckedCount_other": "{{count}} 未检查",
+      "lockedWithReason": "已被 Git 锁定（{{reason}}）。请运行 git worktree unlock <worktree-path> 后重试。",
+      "lockedNoReason": "已被 Git 锁定。请运行 git worktree unlock <worktree-path> 后重试。"
     }
   },
   "mediaPreview": {

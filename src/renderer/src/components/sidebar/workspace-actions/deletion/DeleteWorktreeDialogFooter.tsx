@@ -98,7 +98,9 @@ export function DeleteWorktreeDialogFooter({
   const footer = (
     <DialogFooter
       className={
-        hasStart ? 'mt-0 justify-between [&>[data-slot=dialog-footer-actions]]:ml-0' : 'mt-0'
+        hasStart
+          ? 'mt-0 justify-between [&>[data-slot=dialog-footer-actions]]:ml-0 [&>[data-slot=dialog-footer-actions]]:justify-start'
+          : 'mt-0'
       }
       start={
         hasStart ? (

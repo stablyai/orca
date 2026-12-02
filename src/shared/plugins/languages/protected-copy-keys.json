@@ -1898,6 +1898,8 @@
     "worktree.delete.grandchildPreservedShort",
     "worktree.delete.keepChildren",
     "worktree.delete.keptShort",
+    "worktree.delete.lockedNoReason",
+    "worktree.delete.lockedWithReason",
     "worktree.delete.loss.allLocalOnly",
     "worktree.delete.loss.both",
     "worktree.delete.loss.changes",

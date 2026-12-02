@@ -3,8 +3,13 @@ import { DialogDisclosure, DialogError } from '@/components/ui/dialog-parts'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import {
   classifyWorktreeForceDeleteReason,
+  getLockedWorktreeRemovalReason,
+  isLockedWorktreeRemovalError,
+  isSubmoduleWorktreeRemovalRefusal,
   type WorktreeForceDeleteReason
 } from '../../../../../../shared/worktree/removal/removal'
+
+const DETACH_FAILED_EN_PREFIX = 'Could not detach all child workspaces. The parent was not deleted.'
 
 function getForceDeleteSummary(
   reason: WorktreeForceDeleteReason | null,
@@ -32,7 +37,7 @@ function getForceDeleteSummary(
     case 'submodules':
       return t(
         'worktree.delete.forceReason.submodules',
-        'Contains submodules. Force delete permanently removes their unpushed commits, branches, and stashes.'
+        'Contains submodules. Force delete permanently removes their unpushed commits, local branches, and stashes.'
       )
     case 'orphan-directory':
       return t(
@@ -47,37 +52,72 @@ function getForceDeleteSummary(
   }
 }
 
-function getConciseErrorLine(message: string): string {
-  const firstLine = message.split('\n')[0]?.trim() || message
-  return firstLine
+function stripDetachPrefix(message: string, t: Translate): string | null {
+  const translatedPrefix = t(
+    'worktree.delete.detachFailed',
+    `${DETACH_FAILED_EN_PREFIX} {{error}}`,
+    {
+      error: ''
+    }
+  ).trim()
+  for (const prefix of [translatedPrefix, DETACH_FAILED_EN_PREFIX]) {
+    if (prefix && message.startsWith(prefix)) {
+      const cause = message.slice(prefix.length).trim()
+      return cause || null
+    }
+  }
+  return null
+}
+
+function getLockedSummary(rawError: string, t: Translate): string | null {
+  if (!isLockedWorktreeRemovalError(rawError)) {
+    return null
+  }
+  const lockReason = getLockedWorktreeRemovalReason(rawError)
+  return lockReason
+    ? t(
+        'worktree.delete.lockedWithReason',
+        'Locked by Git ({{reason}}). Run git worktree unlock <worktree-path>, then retry.',
+        { reason: lockReason }
+      )
+    : t(
+        'worktree.delete.lockedNoReason',
+        'Locked by Git. Run git worktree unlock <worktree-path>, then retry.'
+      )
 }
 
 export function DeleteWorktreeError({
   message,
+  rawMessage,
   canForceDelete,
   forceDeleteReason
 }: {
   message: string
+  /** Unformatted/untranslated host or git error used for classification before display copy rewrites it. */
+  rawMessage?: string | null
   canForceDelete: boolean
   forceDeleteReason?: WorktreeForceDeleteReason | null
 }): React.JSX.Element {
   const t = useTranslate()
-  const resolvedReason = canForceDelete
-    ? (classifyWorktreeForceDeleteReason(message) ?? forceDeleteReason ?? null)
-    : null
+  const authoritativeError = rawMessage ?? message
+  const isSubmodule =
+    isSubmoduleWorktreeRemovalRefusal(authoritativeError) || forceDeleteReason === 'submodules'
+  const resolvedReason = isSubmodule
+    ? 'submodules'
+    : canForceDelete
+      ? (classifyWorktreeForceDeleteReason(authoritativeError) ?? forceDeleteReason ?? null)
+      : null
   const reasonSummary = getForceDeleteSummary(resolvedReason, t)
-  const summary = reasonSummary ?? getConciseErrorLine(message)
-  const showDetails =
-    canForceDelete || summary !== message || message.includes('\n') || message.length > 64
-
-  const wrapAlert = resolvedReason === 'submodules'
+  const lockedSummary = reasonSummary ? null : getLockedSummary(authoritativeError, t)
+  const detachCause = reasonSummary || lockedSummary ? null : stripDetachPrefix(message, t)
+  const summary = reasonSummary ?? lockedSummary ?? detachCause ?? message
+  const detailsText = authoritativeError
+  const showDetails = summary !== detailsText
 
   return (
     <div className="min-w-0 space-y-1.5 pb-2">
-      <DialogError title={summary}>
-        <span className={wrapAlert ? 'block min-w-0 break-words' : 'block min-w-0 truncate'}>
-          {summary}
-        </span>
+      <DialogError>
+        <span className="block min-w-0 whitespace-pre-wrap break-words">{summary}</span>
       </DialogError>
       {showDetails ? (
         <DialogDisclosure
@@ -85,7 +125,7 @@ export function DeleteWorktreeError({
           variant="code"
           status="muted"
         >
-          <p className="whitespace-pre-wrap break-words">{message}</p>
+          <p className="whitespace-pre-wrap break-words">{detailsText}</p>
         </DialogDisclosure>
       ) : null}
     </div>
