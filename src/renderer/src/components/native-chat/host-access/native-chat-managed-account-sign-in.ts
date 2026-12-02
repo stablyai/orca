@@ -33,7 +33,8 @@ export function useManagedAccountSignIn(
     }
     void SIGN_IN_TO_ACCOUNT[provider](accountId)
       .then((signedIn) => {
-        if (signedIn) {
+        // Why Claude only: Codex chats don't count failure rows, so a later failure couldn't clear it.
+        if (signedIn && provider === 'claude') {
           setSignedInFor({ accountId, failure, rows: failureRows })
         }
       })

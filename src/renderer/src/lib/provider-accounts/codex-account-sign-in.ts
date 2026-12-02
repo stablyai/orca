@@ -12,6 +12,9 @@ export async function signInToCodexAccount(accountId: string): Promise<boolean> 
     await window.api.codexAccounts.reauthenticate({ accountId })
     // Why: the account rows other surfaces read come from settings, which the sign-in rewrote.
     await useAppStore.getState().fetchSettings()
+    toast.success(
+      translate('auto.components.status.bar.StatusBar.codexSignInSuccess', 'Signed in to Codex')
+    )
     return true
   } catch (error) {
     if (!isCodexAccountCancellation(error)) {

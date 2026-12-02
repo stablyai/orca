@@ -184,11 +184,12 @@ function signInOverrideHead(options: {
     ? structuredAgentCommandPlan(options.commandOverride, platform)
     : null
   const head = plan ? [plan.program, ...plan.prefixArgs] : null
-  // Why: cmd and PowerShell don't expand `~` as chat does, and Windows PowerShell drops native args' quotes and empties.
+  const posix = shell !== 'cmd' && shell !== 'powershell'
+  // Why: shells expand only a POSIX `~/` as chat does, and Windows PowerShell drops native args' quotes and empties.
   const typeable = head?.every(
     (word) =>
-      (shell !== 'cmd' && shell !== 'powershell') ||
-      (!word.startsWith('~') && (shell === 'cmd' || (word !== '' && !word.includes('"'))))
+      (!word.startsWith('~') || (posix && word.startsWith('~/'))) &&
+      (shell !== 'powershell' || (word !== '' && !word.includes('"')))
   )
   return typeable ? head : null
 }
@@ -207,8 +208,16 @@ function isSafeSignInWord(word: string, shell: AgentStartupShell | null | undefi
   return (shell === 'powershell' || !word.includes('/')) && (shell === 'cmd' || word !== '--')
 }
 
-function quoteSignInWord(word: string, shell: AgentStartupShell): string {
-  if (isSafeSignInWord(word, shell)) {
+// Shell syntax words a POSIX shell won't run as the program, e.g. zsh's `time`.
+const POSIX_RESERVED_WORDS = new Set(
+  'time if then else elif fi case esac for while until do done function select coproc in'.split(' ')
+)
+
+function quoteSignInWord(word: string, shell: AgentStartupShell, program = false): string {
+  if (
+    isSafeSignInWord(word, shell) &&
+    !(program && shell === 'posix' && POSIX_RESERVED_WORDS.has(word))
+  ) {
     return word
   }
   // Why: a quoted `~` is literal, so keep it bare for the shell to expand to home.
@@ -224,7 +233,9 @@ function renderSignInArgv(
   if (shell === null) {
     return argv.every((word) => isSafeSignInWord(word, shell)) ? argv.join(' ') : null
   }
-  const line = argv.map((word) => quoteSignInWord(word, shell ?? 'posix')).join(' ')
+  const line = argv
+    .map((word, index) => quoteSignInWord(word, shell ?? 'posix', index === 0))
+    .join(' ')
   // PowerShell runs a quoted program only through the call operator.
   return shell === 'powershell' && line.startsWith("'") ? `& ${line}` : line
 }

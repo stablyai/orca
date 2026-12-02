@@ -10,19 +10,12 @@ import {
 } from '../pane/ownership/native-chat-view-memory'
 import { useManagedAccountSignIn } from './native-chat-managed-account-sign-in'
 
-const login = vi.hoisted(() => ({
-  finish: (_signedIn: boolean): void => {},
-  start: (provider: string) =>
-    new Promise<boolean>((resolve) => {
-      login.finish = (signedIn) => resolve(signedIn && provider === login.expected)
-    }),
-  expected: ''
-}))
+const login = vi.hoisted(() => ({ finish: (_signedIn: boolean): void => {} }))
 vi.mock('@/lib/provider-accounts/claude-account-sign-in', () => ({
-  signInToClaudeAccount: () => login.start('claude')
-}))
-vi.mock('@/lib/provider-accounts/codex-account-sign-in', () => ({
-  signInToCodexAccount: () => login.start('codex')
+  signInToClaudeAccount: () =>
+    new Promise<boolean>((resolve) => {
+      login.finish = resolve
+    })
 }))
 
 const TAB = { tabId: 'tab-1', worktreeId: 'wt-1', conversation: 'claude:s1' }
@@ -43,25 +36,21 @@ afterEach(() => {
   releaseNativeChatViewTabs([TAB.tabId])
 })
 
-it.each(['claude', 'codex'] as const)(
-  'a %s account sign-in that finishes while its chat is switched away shows signed in on return',
-  async (provider) => {
-    login.expected = provider
-    const failure = { kind: 'signedOut' }
-    const first = renderHook(() => useManagedAccountSignIn(provider, 'account-1', failure, 1), {
-      wrapper: inTab
-    })
-    act(() => first.result.current?.signIn())
-    first.unmount()
-    await act(async () => {
-      login.finish(true)
-      await Promise.resolve()
-      await Promise.resolve()
-    })
-    const back = renderHook(() => useManagedAccountSignIn(provider, 'account-1', failure, 1), {
-      wrapper: inTab
-    })
-    expect(back.result.current?.signedIn).toBe(true)
-    expect(back.result.current?.signingIn).toBe(false)
-  }
-)
+it('a Claude sign-in that finishes while its chat is switched away shows signed in on return', async () => {
+  const failure = { kind: 'signedOut' }
+  const first = renderHook(() => useManagedAccountSignIn('claude', 'account-1', failure, 1), {
+    wrapper: inTab
+  })
+  act(() => first.result.current?.signIn())
+  first.unmount()
+  await act(async () => {
+    login.finish(true)
+    await Promise.resolve()
+    await Promise.resolve()
+  })
+  const back = renderHook(() => useManagedAccountSignIn('claude', 'account-1', failure, 1), {
+    wrapper: inTab
+  })
+  expect(back.result.current?.signedIn).toBe(true)
+  expect(back.result.current?.signingIn).toBe(false)
+})
