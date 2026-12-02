@@ -2899,7 +2899,11 @@
     "groupProjects_other": "Grupo · {{count}} proyectos",
     "groupSetupSkipped": "La configuración no se ejecutó porque la de este grupo aún no está aprobada en ese equipo.",
     "groupProjects_many": "Grupo · {{count}} proyectos",
-    "groupCreateUnconfirmed": "El equipo no indicó qué espacio de trabajo creó. Revisa tus espacios de trabajo antes de crear otro."
+    "groupCreateUnconfirmed": "El equipo no indicó qué espacio de trabajo creó. Revisa tus espacios de trabajo antes de crear otro.",
+    "kind": {
+      "worktree": "Worktree",
+      "chat": "Chat"
+    }
   },
   "notifications": {
     "desktopChannel": {
@@ -8474,15 +8478,15 @@
     }
   },
   "chats": {
-    "delete": {
-      "title": "¿Eliminar este chat?",
-      "descriptionHost": "Se elimina permanentemente de {{host}}. Esta acción no se puede deshacer.",
-      "action": "Eliminar",
-      "failed": "No se pudo eliminar el chat",
-      "groupRoom": "El chat de una sala de grupo no se puede eliminar",
-      "home": "El Home Chat de un agente gestionado no se puede eliminar",
-      "workerOwed": "Una orquestación aún espera a este chat"
-    }
+    "remove": "Quitar chat",
+    "newProjectDate": "Nuevo proyecto-{{date}}",
+    "createdNotOpened": "Chat creado. Ábrelo desde Chats.",
+    "createFailed": "No se pudo crear el chat",
+    "create": "Crear chat",
+    "title": "Chats",
+    "noteFailed": "No se pudo guardar la nota",
+    "agentFailed": "No se pudo iniciar el agente. Revisa el chat antes de iniciar otro.",
+    "updateHost": "Actualiza Orca en el equipo seleccionado para crear un espacio de trabajo de chat."
   },
   "mcpServers": {
     "category": {

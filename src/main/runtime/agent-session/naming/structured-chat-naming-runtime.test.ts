@@ -23,6 +23,7 @@ describe('Antigravity chat naming consent', () => {
         resolveNamingEnvironment: async () => ({}),
         getAgentEnvResolvers: () => undefined,
         workerTaskTitle: () => null,
+        refreshProjectCatalog: () => {},
         retitleOpenTab: () => {}
       },
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: naming only warns

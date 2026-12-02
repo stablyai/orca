@@ -23,6 +23,7 @@ import {
 import { runAsWslUserAct, wslDistroForPath } from '../../wsl/filesystem/wsl-unc-access-gate'
 import type { RepoCreateFailure } from '../../../shared/repository/creation/repo-create-failure-copy'
 import { getDefaultCreateProjectParent } from './default-create-project-parent'
+import { createChatWorkspace } from './chat-workspace-create'
 
 type RuntimeRepositoryRegistrationDependencies = {
   getStore: () => RuntimeStore | null
@@ -161,7 +162,8 @@ export class RuntimeRepositoryRegistrationController {
   async create(
     parentPath: string,
     name: string,
-    kind: 'git' | 'folder' = 'git'
+    kind: 'git' | 'folder' = 'git',
+    chatWorkspace?: Repo['chatWorkspace']
   ): Promise<
     { repo: Repo } | (RepoCreateFailure & { windowsDriveRefusal?: WslHostWindowsDriveRefusal })
   > {
@@ -242,10 +244,6 @@ export class RuntimeRepositoryRegistrationController {
       }
     }
     targetPathKeys = await getSavedProjectPathKeys(targetPath)
-    const raceWinner = findLocalAtTarget()
-    if (raceWinner) {
-      return { repo: raceWinner }
-    }
     // Register Git's checkout path so the new project stays its own selected checkout.
     const repoPath =
       repoKind === 'git'
@@ -264,10 +262,15 @@ export class RuntimeRepositoryRegistrationController {
       kind: repoKind,
       executionHostId: LOCAL_EXECUTION_HOST_ID
     })
+    const concurrentWinner = findLocalAtTarget()
+    if (concurrentWinner) {
+      return { repo: concurrentWinner }
+    }
     const repo: Repo = {
       id: randomUUID(),
       path: repoPath,
-      displayName: trimmedName,
+      displayName: chatWorkspace?.initialName ?? trimmedName,
+      ...(chatWorkspace ? { chatWorkspace } : {}),
       badgeColor: DEFAULT_REPO_BADGE_COLOR,
       ...detected,
       addedAt: Date.now(),
@@ -280,6 +283,9 @@ export class RuntimeRepositoryRegistrationController {
     this.invalidate(repo.id)
     return { repo: store.getRepo(repo.id) ?? repo }
   }
+
+  createChatWorkspace = async (name: string, displayName: string) =>
+    createChatWorkspace(this, this.requireStore(), name, displayName)
 
   /** Read on this host so a paired client suggests this host's Workspace Directory, not its own. */
   defaultCreateParent(): string {

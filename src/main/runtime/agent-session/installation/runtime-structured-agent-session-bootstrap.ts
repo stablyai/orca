@@ -83,6 +83,7 @@ export type RuntimeStructuredAgentSessionHostBootstrapContext = {
   readWorkerDockSource: (
     source: string
   ) => ReturnType<NonNullable<StructuredHostDeps['readWorkerDockPresence']>>
+  refreshProjectCatalog: (repoId: string) => void
   refreshStructuredConversationTabTitle: NonNullable<NamingRuntime['retitleOpenTab']>
   structuredAgentCatalogDependencies: () => ReturnType<
     OrcaRuntimeService['structuredAgentCatalogDependencies']
@@ -145,6 +146,7 @@ export async function ensureRuntimeStructuredAgentSessionHost(
             ),
           workerTaskTitle: (record) =>
             structuredWorkerOpenTaskTitle(context.getOrchestrationDbIfAvailable(), record),
+          refreshProjectCatalog: context.refreshProjectCatalog,
           retitleOpenTab: (workspaceId, sessionId) =>
             context.refreshStructuredConversationTabTitle(workspaceId, sessionId)
         },

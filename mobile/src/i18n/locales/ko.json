@@ -2837,7 +2837,11 @@
     "groupProjects_one": "그룹 · 프로젝트 {{count}}개",
     "groupProjects_other": "그룹 · 프로젝트 {{count}}개",
     "groupSetupSkipped": "이 그룹의 설정이 해당 컴퓨터에서 아직 승인되지 않아 설정이 실행되지 않았습니다.",
-    "groupCreateUnconfirmed": "컴퓨터가 어떤 워크스페이스를 만들었는지 알려 주지 않았습니다. 다른 워크스페이스를 만들기 전에 확인하세요."
+    "groupCreateUnconfirmed": "컴퓨터가 어떤 워크스페이스를 만들었는지 알려 주지 않았습니다. 다른 워크스페이스를 만들기 전에 확인하세요.",
+    "kind": {
+      "worktree": "워크트리",
+      "chat": "채팅"
+    }
   },
   "notifications": {
     "desktopChannel": {
@@ -8716,15 +8720,15 @@
     }
   },
   "chats": {
-    "delete": {
-      "title": "이 채팅을 삭제할까요?",
-      "descriptionHost": "{{host}}에서 영구적으로 삭제됩니다. 이 작업은 되돌릴 수 없습니다.",
-      "action": "삭제",
-      "failed": "채팅을 삭제하지 못했습니다",
-      "groupRoom": "그룹 룸의 채팅은 삭제할 수 없습니다",
-      "home": "관리형 에이전트의 홈 채팅은 삭제할 수 없습니다",
-      "workerOwed": "오케스트레이션이 아직 이 채팅을 기다리고 있습니다"
-    }
+    "remove": "채팅 제거",
+    "newProjectDate": "새 프로젝트-{{date}}",
+    "createdNotOpened": "채팅이 생성되었습니다. 채팅에서 여세요.",
+    "createFailed": "채팅을 생성할 수 없습니다",
+    "create": "채팅 생성",
+    "title": "채팅",
+    "noteFailed": "메모를 저장할 수 없습니다",
+    "agentFailed": "에이전트를 시작할 수 없습니다. 다시 시작하기 전에 채팅을 확인하세요.",
+    "updateHost": "채팅 작업 공간을 만들려면 선택한 호스트의 Orca를 업데이트하세요."
   },
   "mcpServers": {
     "category": {
