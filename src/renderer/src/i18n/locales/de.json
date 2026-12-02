@@ -28743,7 +28743,7 @@
         "unsnoozed": "· Zurückstellung aufgehoben",
         "snoozeEnded": "Zurückstellung vorzeitig beendet",
         "waitingOn": "Wartet auf",
-        "setWait": "hat Warten {{name}} gesetzt",
+        "setWait": "· Wartebedingung festgelegt: {{name}}",
         "waitWokeOn": "Warten {{name}} wurde geweckt: {{event}}",
         "waitWoke": "Warten {{name}} wurde geweckt",
         "waitWokeAtDeadline": "Warten {{name}} wurde zur Frist geweckt",

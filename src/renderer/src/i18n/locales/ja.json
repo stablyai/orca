@@ -28647,7 +28647,7 @@
         "unsnoozed": "がこの項目のスヌーズを解除しました",
         "snoozeEnded": "スヌーズが早めに終了しました",
         "waitingOn": "待機対象",
-        "setWait": "待機 {{name}} を設定しました",
+        "setWait": "が待機 {{name}} を設定しました",
         "waitWokeOn": "待機 {{name}} が起動しました: {{event}}",
         "waitWoke": "待機 {{name}} が起動しました",
         "waitWokeAtDeadline": "待機 {{name}} が期限に起動しました",

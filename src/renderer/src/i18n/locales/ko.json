@@ -29327,7 +29327,7 @@
         "unsnoozed": "· 다시 알림 해제함",
         "snoozeEnded": "다시 알림이 일찍 종료됨",
         "waitingOn": "기다리는 대상",
-        "setWait": "대기 {{name}}을(를) 설정함",
+        "setWait": "· 대기 설정: {{name}}",
         "waitWokeOn": "대기 {{name}}이(가) 깨어남: {{event}}",
         "waitWoke": "대기 {{name}}이(가) 깨어남",
         "waitWokeAtDeadline": "대기 {{name}}이(가) 마감 시각에 깨어남",
