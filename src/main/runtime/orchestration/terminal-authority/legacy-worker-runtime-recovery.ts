@@ -11,6 +11,7 @@ import {
   structuredAgentSessionLaunchContinuationDeps
 } from '../../agent-session/lifecycle/structured-agent-session-launch-continuation'
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { restoreChatWorkerTurnRecoveries } from '../workers/turn-stops/chat-worker-turn-failure-recovery'
 import {
   reportDismissedCutWorkers,
   reportWorkerStopsAcrossRestart
@@ -136,6 +137,11 @@ export abstract class LegacyWorkerRuntimeRecovery extends RuntimeWorkspaceSessio
       const db = this.getExistingOrchestrationDb()
       if (!db) {
         return
+      }
+      if (host) {
+        void restoreChatWorkerTurnRecoveries(host).catch((error: unknown) =>
+          console.warn('[orchestration] restoring failed chat worker turns', error)
+        )
       }
       await reportWorkerStopsAcrossRestart({
         db,

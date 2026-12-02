@@ -5,6 +5,14 @@ import type { JournalRequestOutcome } from '../../agent-session-journal/journal-
 import type { StructuredAgentSessionHostSession } from '../host/structured-agent-session-host-types'
 import type { StructuredAgentSessionAdapter } from '../providers/structured-agent-session-adapter'
 import type { AgentSessionFailureWordsContext } from '../../../../shared/agent-session/failures/agent-session-failure-words'
+import type {
+  JournalWorkerTurnRecovery,
+  JournalWorkerTurnRecoveryWrite
+} from '../../agent-session-journal/journal-worker-turn-recovery'
+import {
+  recoveredWorkerTurnFailures,
+  workerTurnAuthority
+} from './structured-agent-session-worker-turns'
 
 export type StructuredAgentSessionRequestFailure = {
   sessionId: string
@@ -14,9 +22,12 @@ export type StructuredAgentSessionRequestFailure = {
   outcome: 'failure' | 'interruption'
   /** Ordered with this session's journal writes; the callback runs only while this turn is current. */
   turn?: {
+    epoch: string
     superseded: AbortSignal
     runIfCurrent: (run: () => void) => Promise<void>
+    writeRecovery: (operation: JournalWorkerTurnRecoveryWrite) => Promise<boolean>
   }
+  recovery?: JournalWorkerTurnRecovery
   capturePendingOutput?: () => (() => boolean) | undefined
   death?: NonNullable<StructuredAgentSessionHostSession['lastEndedChild']> &
     AgentSessionFailureWordsContext
@@ -93,6 +104,13 @@ export class StructuredAgentSessionRequestFailures {
         ended: this.deps.sessions.get(sessionId)?.lastEndedChild
       }
       this.sources.set(sessionId, source)
+      const owner = source
+      recoveredWorkerTurnFailures(
+        journal,
+        owner,
+        () => this.current(sessionId, owner),
+        this.deps.onFailure
+      )
     }
     if (!commit) {
       return
@@ -242,7 +260,7 @@ export class StructuredAgentSessionRequestFailures {
     const death = outcome === 'interruption' && ended ? { ...ended } : undefined
     const turn =
       request.kind === 'turn' && outcome === 'failure'
-        ? this.turnAuthority(sessionId, source, request.id)
+        ? workerTurnAuthority(source, request.id, () => this.current(sessionId, source))
         : undefined
     let words:
       | AgentSessionFailureWordsContext
@@ -284,29 +302,5 @@ export class StructuredAgentSessionRequestFailures {
           return this.current(sessionId, source) ? snapshot : null
         })
     })
-  }
-
-  private turnAuthority(
-    sessionId: string,
-    source: Source,
-    id: string
-  ): NonNullable<StructuredAgentSessionRequestFailure['turn']> {
-    const superseded =
-      source.latestTurn !== undefined && source.latestTurn !== id
-        ? AbortSignal.abort()
-        : (source.turnLifetime ??= new AbortController()).signal
-    return {
-      superseded,
-      runIfCurrent: async (run) => {
-        if (superseded.aborted || !this.current(sessionId, source)) {
-          return
-        }
-        await source.journal.readInOrder(() => {
-          if (!superseded.aborted && this.current(sessionId, source)) {
-            run()
-          }
-        })
-      }
-    }
   }
 }

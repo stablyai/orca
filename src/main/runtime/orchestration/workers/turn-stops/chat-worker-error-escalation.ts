@@ -16,11 +16,13 @@ import { readWorkerPresence } from '../../db/worker-presence/worker-presence-sto
 import { redactFailure } from './worker-turn-stop-wording'
 import {
   presenceReportId,
+  workerTurnStopDispatchId,
   type WorkerRequestError,
   type WorkerTurnStopDispatch,
   type WorkerTurnStopReportDeps
 } from './worker-turn-stop-report'
 import { endsWorkerAttempt } from './worker-turn-failure-settlement'
+import { PROVIDER_TURN_FAILURE_KIND } from '../../db/dispatch-context/dispatch-worker-result'
 import { settleCurrentChatWorkerTurn } from './chat-worker-turn-failure-recovery'
 import {
   REQUEST_FENCE,
@@ -140,25 +142,44 @@ export async function escalateChatWorkerError(
   const failedRun = restart?.settledRun(request.sessionId) ?? null
   try {
     const db = deps.getDb()
-    const targets = db ? chatWorkerDispatches(request.sessionId, db) : []
+    const recovery = request.recovery
+    const targets =
+      db && recovery?.target !== 'remote'
+        ? chatWorkerDispatches(request.sessionId, db).filter(
+            ({ dispatch }) => !recovery || dispatch.id === recovery.dispatchId
+          )
+        : []
     const remote =
-      db && targets.length === 0 ? chatWorkerRemoteAttachment(request.sessionId, db) : null
-    if (!db || (targets.length === 0 && !remote)) {
+      db && targets.length === 0 && recovery?.target !== 'local'
+        ? chatWorkerRemoteAttachment(request.sessionId, db)
+        : null
+    if (!db) {
+      return
+    }
+    if (
+      (targets.length === 0 && !remote) ||
+      (recovery && remote && workerTurnStopDispatchId(remote.target) !== recovery.dispatchId)
+    ) {
+      if (recovery) {
+        await request.turn?.writeRecovery({ remove: recovery.id })
+      }
       return
     }
     // What the worker did next is the newer fact: a retry it started meanwhile is not stopped.
     const seen = targets.map(({ dispatch }) => readWorkerPresence(db, dispatch.id)?.generation)
-    const error = await readChatRequestError(request).catch((error: unknown) => {
-      if (error instanceof AgentSessionJournalError && error.code === 'journal_closed') {
-        return null
-      }
-      if (!request.death?.rootGone) {
-        throw error
-      }
-      // Committed journal details can be unavailable even though the host proved this exit.
-      return unrecordedChatRequestError(request)
-    })
-    if (!error || isSenderOwnRejection(error)) {
+    const error = recovery
+      ? { kind: PROVIDER_TURN_FAILURE_KIND, text: recovery.text, detail: recovery.detail }
+      : await readChatRequestError(request).catch((error: unknown) => {
+          if (error instanceof AgentSessionJournalError && error.code === 'journal_closed') {
+            return null
+          }
+          if (!request.death?.rootGone) {
+            throw error
+          }
+          // Committed journal details can be unavailable even though the host proved this exit.
+          return unrecordedChatRequestError(request)
+        })
+    if (!error || (!recovery && isSenderOwnRejection(error))) {
       return
     }
     const { kind } = error
@@ -195,6 +216,10 @@ export async function escalateChatWorkerError(
       request.kind === 'turn' && request.outcome === 'failure' && endsWorkerAttempt(requestError)
         ? { turnKey: `${request.sessionId}:${request.id}`, requestError }
         : null
+    if (recovery && !turnFailure) {
+      await request.turn?.writeRecovery({ remove: recovery.id })
+      return
+    }
     if (remote) {
       if (turnFailure) {
         await reportRemoteChatWorkerError(db, request, remote, turnFailure, deps)

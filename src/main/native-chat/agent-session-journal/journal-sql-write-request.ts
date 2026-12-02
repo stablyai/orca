@@ -79,7 +79,7 @@ export async function applyJournalSqlWriteRequest(
   }
 }
 
-/** A durable retirement save or a fork install raises the whole transaction's sync level. */
+/** A durable retirement save, fork install, or unsettled worker report raises the sync level. */
 export function journalSqlWriteDurability(
   requests: readonly JournalSqlWriteRequest[]
 ): 'normal' | 'full' | 'retirement' {
@@ -94,7 +94,12 @@ export function journalSqlWriteDurability(
     return 'retirement'
   }
   return requests.some(
-    (request) => request.command.type === 'write' && request.command.command.forkInstall
+    ({ command }) =>
+      (command.type === 'write' && command.command.forkInstall) ||
+      (command.type === 'effects' &&
+        command.effects.some(
+          (effect) => effect.kind === 'worker-turn-recovery' && 'save' in effect.operation
+        ))
   )
     ? 'full'
     : 'normal'

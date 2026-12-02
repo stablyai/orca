@@ -8,6 +8,13 @@ import { deferred } from '../../../../acp/process/testing/acp-scripted-agent.tes
 import { observeChatWorkerWorking } from './chat-worker-turn-stops'
 import { readWorkerPresence } from '../../db/worker-presence/worker-presence-store'
 import { SESSION, startWorker } from './chat-worker-exit-reporting.test-fixture'
+import { setStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import {
+  cancelChatWorkerTurnRecovery,
+  restoreChatWorkerTurnRecoveries
+} from './chat-worker-turn-failure-recovery'
+import { workerTurnRecoveryPage } from '../../../../native-chat/agent-session-wire/observations/structured-agent-session-worker-turns'
+import { journalDomainDatabasePath } from '../../../../native-chat/agent-session-journal/database/journal-host-database'
 
 it.each([false, true])('settles an unrecoverable provider failure (paired: %s)', async (paired) => {
   const worker = await startWorker({ paired })
@@ -73,6 +80,70 @@ it.each([false, true])(
       expect(reports).toMatchObject([{ failureKind: 'providerUnavailable' }])
       expect(worker.database.getDispatchContextById(worker.dispatch.id)?.status).toBe('dispatched')
     }
+  }
+)
+
+it.each([
+  { paired: false, superseded: false },
+  { paired: true, superseded: false },
+  { paired: false, superseded: true }
+])(
+  'recovers the saved Dispatch after journal reopen (paired: $paired, superseded: $superseded)',
+  async ({ paired, superseded }) => {
+    const worker = await startWorker({ paired })
+    const firstWrite = deferred<void>()
+    const exec = worker.database.db.exec.bind(worker.database.db)
+    const locked = () => {
+      firstWrite.resolve(undefined)
+      throw new Error('database is locked')
+    }
+    const writes = paired
+      ? vi.spyOn(worker.database, 'enqueueFederationRelay').mockImplementation(locked)
+      : vi.spyOn(worker.database.db, 'exec').mockImplementation((sql) => {
+          if (sql === 'BEGIN IMMEDIATE') {
+            locked()
+          }
+          return exec(sql)
+        })
+    await worker.finishOnFailure(agentSessionFailureFact('providerResponseFailed'))
+    await firstWrite.promise
+    if (superseded) {
+      await worker.startNextTurn('newer')
+    }
+    cancelChatWorkerTurnRecovery(worker.database)
+    await worker.reports[0]
+    const previousHost = worker.current.host
+    await worker.current.quitRestartHostProcess(true)
+    const host = worker.current.host
+    expect(host).not.toBe(previousHost)
+    expect(host.deps.journalDatabase).not.toBe(previousHost.deps.journalDatabase)
+    setStructuredAgentSessionHost(host)
+    const debt = await workerTurnRecoveryPage(host.deps.journalDatabase, '')
+    expect(debt.map(({ dispatchId }) => dispatchId)).toEqual(superseded ? [] : [worker.dispatch.id])
+    const older = new Database(journalDomainDatabasePath(worker.current.root), { readonly: true })
+    try {
+      expect(older.pragma('user_version', { simple: true })).toBe(2)
+      expect(
+        older
+          .prepare('SELECT session_id FROM agent_session_records WHERE session_id = ?')
+          .get(SESSION)
+      ).toEqual({ session_id: SESSION })
+    } finally {
+      older.close()
+    }
+    writes.mockRestore()
+    await restoreChatWorkerTurnRecoveries(host)
+    const mail = await worker.readReports()
+    if (paired) {
+      expect(worker.relayed()).toMatchObject([{ kind: 'worker_done' }])
+    } else if (superseded) {
+      expect(mail).toEqual([])
+      expect(worker.database.getDispatchContextById(worker.dispatch.id)?.status).toBe('dispatched')
+    } else {
+      expect(mail).toMatchObject([{ dispatchId: worker.dispatch.id, outcome: 'failed' }])
+      expect(worker.database.getDispatchContextById(worker.dispatch.id)?.status).toBe('failed')
+    }
+    expect(await workerTurnRecoveryPage(host.deps.journalDatabase, '')).toEqual([])
   }
 )
 

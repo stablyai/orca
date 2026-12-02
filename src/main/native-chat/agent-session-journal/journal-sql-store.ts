@@ -39,6 +39,7 @@ import type {
   JournalDomainHistoryWork
 } from './journal-domain-history-page'
 import type { JournalDomainEditLeaseOutcome } from './journal-domain-edit-leases'
+import { retainOpenedWorkerTurnRecoveries } from './journal-worker-turn-recovery'
 
 /** Every writer command a live handle sends; the open command belongs to the database. */
 export type JournalSqlStoreOperation = Exclude<JournalWriterOperation, { kind: 'open' }>
@@ -74,7 +75,7 @@ export class SqlAgentSessionJournal extends SqlJournalAppends {
   readonly stateDirectory: string
 
   private constructor(
-    private readonly database: JournalSqlDatabase,
+    readonly database: JournalSqlDatabase,
     readonly identity: AgentSessionJournalIdentity,
     private target: JournalWriterTarget,
     private readonly now: () => number,
@@ -114,26 +115,19 @@ export class SqlAgentSessionJournal extends SqlJournalAppends {
       'database' | 'identity' | 'now' | 'recover' | 'keptWriter' | 'onRecoveryFailure'
     >
   ): Promise<SqlAgentSessionJournal> {
-    const now = options.now ?? Date.now
-    const { target, commit } = await options.database.openSession(
-      options.identity,
+    const { database, identity, now = Date.now } = options
+    const { target, commit } = await database.openSession(
+      identity,
       now(),
       options.keptWriter ? 'keptWriter' : options.recover
     )
-    const journal = new SqlAgentSessionJournal(
-      options.database,
-      options.identity,
-      target,
-      now,
-      commit
-    )
+    const journal = new SqlAgentSessionJournal(database, identity, target, now, commit)
     for (const failure of commit.openRecovery?.failures ?? []) {
       options.onRecoveryFailure?.(failure)
     }
-    return journal
+    return retainOpenedWorkerTurnRecoveries(journal, commit.openRecovery?.workerTurns)
   }
 
-  /** The immutable physical position this handle opened at; never the reopen floor. */
   openingCursor = (): AgentJournalCursor => ({ ...this.openedThrough })
   /** Fallback reopen boundary until this handle's mark commits; usually null. */
   reopenFloor = (): AgentJournalCursor | null => this.reopenMarks.floor()
