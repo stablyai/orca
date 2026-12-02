@@ -1,4 +1,5 @@
 import { useAppStore } from '@/store'
+import { StrictDescendantPathIndex } from '@/lib/workspace/paths/strict-descendant-path-index'
 import { getWorktreeOnHostFromState } from '@/store/workspaces/selection/worktree-on-host-selector'
 import {
   isPathInsideOrEqual,
@@ -102,7 +103,7 @@ export async function runWorktreeDeletesInParallel(
     groupResults = await Promise.all(
       Array.from(groups.values()).map(async (group) => {
         const deletedInGroup: WorktreeRemovalTarget[] = []
-        const failedInGroup: (typeof group)[number][] = []
+        const failedInGroup = new StrictDescendantPathIndex<(typeof group)[number]>()
         const started: [(typeof group)[number], Promise<void>][] = []
         // Local hosts own per-repo cleanup locks and delete limits; SSH and older paired hosts
         // still need same-repo serialization here to avoid racing ref locks (#2259).
@@ -130,7 +131,7 @@ export async function runWorktreeDeletesInParallel(
               listChanged = true
               return
             }
-            if (failedInGroup.some((failed) => isStrictDescendantPath(target.path, failed.path))) {
+            if (failedInGroup.hasBlockingDescendants(target.path)) {
               clearWorktreeDeleteTargetState(target)
               return
             }
@@ -151,7 +152,7 @@ export async function runWorktreeDeletesInParallel(
               deletedInGroup.push(toWorktreeRemovalTarget(target))
             } else {
               // A failed child makes deleting its ancestor unsafe because the child lives below it.
-              failedInGroup.push(target)
+              failedInGroup.add(target)
             }
           })
           started.push([target, settled])
