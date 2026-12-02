@@ -127,7 +127,7 @@ function getLinkRoutingSignInTitle(t: Translate = translate): string {
 function getLinkRoutingSignInDescription(t: Translate = translate): string {
   return t(
     'settings.browser.linkRoutingSignIn.description',
-    "Open account, integration, and connector sign-in links in Orca's built-in browser instead of your system browser."
+    "Open account, connector, and terminal CLI sign-in URLs ($BROWSER and open/xdg-open) in Orca's built-in browser instead of your system browser. New terminal tabs pick up $BROWSER changes."
   )
 }
 

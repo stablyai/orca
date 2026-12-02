@@ -1237,7 +1237,7 @@
       },
       "linkRoutingSignIn": {
         "title": "Open sign-in pages in Orca browser",
-        "description": "Open account, integration, and connector sign-in links in Orca's built-in browser instead of your system browser."
+        "description": "Open account, connector, and terminal CLI sign-in URLs ($BROWSER and open/xdg-open) in Orca's built-in browser instead of your system browser. New terminal tabs pick up $BROWSER changes."
       },
       "search": {
         "linkRoutingSignIn": {
