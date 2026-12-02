@@ -310,18 +310,22 @@ export abstract class OrcaRuntimeWithOnPtyExit extends RuntimeTerminalWorkerMode
         paneKey: closedPane?.paneKey ?? this.paneOfPty(pty).paneKey
       })
     }
-    for (const surface of preservesAbnormalSshSurface ? [] : exitedSurfaces) {
-      this.failActiveDispatchOnExit(surface.handle, surface.paneKey, exitCause, lastOutput, {
-        paneRespawning: options.paneRespawning === true && pty?.connectionId == null
-      })
-    }
-    // A restart, sleep or recovery in place keeps a coordinator's Runs; any other end retires them.
-    if (
+    // A sleep, a restart in place or a lost host keeps the pane; only a real end loses a kept-open worker's terminal.
+    const terminalLost =
       !preservesAbnormalSshSurface &&
       !preservesIntentionallyStoppedSurface &&
       options.hostLost !== true &&
       options.paneRespawning !== true
-    ) {
+    for (const surface of preservesAbnormalSshSurface ? [] : exitedSurfaces) {
+      this.failActiveDispatchOnExit(surface.handle, surface.paneKey, exitCause, lastOutput, {
+        paneRespawning: options.paneRespawning === true && pty?.connectionId == null
+      })
+      if (terminalLost) {
+        this.noticeKeptOpenWorkerTerminalExit(surface.handle, surface.paneKey, exitCause)
+      }
+    }
+    // A restart, sleep or recovery in place keeps a coordinator's Runs; any other end retires them.
+    if (terminalLost) {
       // The panes read before retirement too: a pane with no issued handle, or one main's close
       // already dropped, leaves no exited surface.
       const exitedPanes = new Set([...exitPaneKeys, ...exitedSurfaces.map((s) => s.paneKey)])

@@ -221,13 +221,16 @@ export abstract class OrcaRuntimeWithPreservedBranchCleanup extends RuntimeAgent
     hasRequestedReleases: () =>
       (this.getExistingOrchestrationDb()?.listWorkerTerminalReleaseBacklog(1).length ?? 0) > 0,
     reconcileRequestedReleases: async () => {
-      const [{ reconcileRequestedWorkerTerminalReleases }, { sweepStoppedWorkerTerminals }] =
+      const [{ reconcileRequestedWorkerTerminalReleases }, { sweepStoppedWorkerTerminals }, kept] =
         await Promise.all([
           import('../orchestration/terminal-authority/release/worker-terminal-release-reconciliation'),
-          import('../orchestration/terminal-authority/release/stopped-worker-terminal-release')
+          import('../orchestration/terminal-authority/release/stopped-worker-terminal-release'),
+          import('../orchestration/terminal-authority/release/kept-open-worker-terminal-loss-sweep')
         ])
       await reconcileRequestedWorkerTerminalReleases(this)
-      await sweepStoppedWorkerTerminals(this, () => this.legacyWorkerRecovery.isStopped())
+      const stopped = () => this.legacyWorkerRecovery.isStopped()
+      await sweepStoppedWorkerTerminals(this, stopped)
+      await kept.noticeLostKeptOpenWorkerTerminals(this, stopped)
     },
     reconcile: (options) => this.reconcileLegacyWorkerTerminals(options),
     updateRetry: (plan, deferredDispatchIds, options) =>

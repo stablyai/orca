@@ -15,6 +15,7 @@ import type { WorkerGone } from '../../orchestration/workers/turn-stops/worker-p
 import { retireCoordinatorPaneRuns } from '../../orchestration/db/runs/retired-coordinator-runs'
 import type { TerminalSurfaceCloseTarget } from '../../../../shared/workspace-layout/terminal-surfaces/terminal-surface-close-target'
 import { collectLeafIds } from '../../../../shared/workspace-layout/terminal-topology/terminal-pane-layout-tree'
+import { noticeKeptOpenWorkerTerminalLost } from '../../orchestration/workers/reports/kept-open-worker-terminal-loss'
 
 /** A worker's terminal ending or losing its agent, told to the Dispatch it runs. */
 export abstract class RuntimePtyExitWorkerObservation extends RuntimePtyExitSurfaceReads {
@@ -49,6 +50,39 @@ export abstract class RuntimePtyExitWorkerObservation extends RuntimePtyExitSurf
       return
     }
     fail()
+  }
+
+  /** A settled worker's kept-open terminal or agent ended with nobody releasing it: its coordinator hears how to reopen it. */
+  protected noticeKeptOpenWorkerTerminalExit(
+    handle: string,
+    paneKey: string | null,
+    cause: TerminalExitCause | 'agent_exited'
+  ): void {
+    const db = this._orchestrationDb
+    if (!db) {
+      return
+    }
+    try {
+      const processIncarnation = this.getTerminalProcessIncarnation(handle)
+      const resource = processIncarnation
+        ? db.getWorkerTerminalResourceByProcessIncarnation(processIncarnation)
+        : db.getWorkerTerminalResourceByHandle(handle)
+      if (!resource || (paneKey && resource.pane_key && resource.pane_key !== paneKey)) {
+        return
+      }
+      noticeKeptOpenWorkerTerminalLost(
+        db,
+        resource,
+        cause === 'agent_exited'
+          ? 'its agent exited and left only a shell in its terminal'
+          : isDeliberateTerminalExit(cause)
+            ? 'its terminal was closed in Orca'
+            : `its terminal ended (${describeTerminalExitCause(cause)})`,
+        (mailbox, type) => this.notifyMessageArrived(mailbox, type)
+      )
+    } catch (error) {
+      console.warn('[orchestration] could not tell a kept-open worker terminal ended', error)
+    }
   }
 
   /** A coordinator terminal that ended with nothing left in its pane: its Runs have no reader. */
@@ -166,6 +200,9 @@ export abstract class RuntimePtyExitWorkerObservation extends RuntimePtyExitSurf
       gone: { reason: 'exited', cause: 'its agent exited; its terminal is still open' },
       startDecides: true
     })
+    if (handle) {
+      this.noticeKeptOpenWorkerTerminalExit(handle, paneKey, 'agent_exited')
+    }
   }
 
   /** A foreground read taken while the agent was still quitting restored the status its cleared
