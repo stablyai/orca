@@ -67,10 +67,8 @@ class LegacyJournalRetirementRelay {
     const listeners = this.listeners.get(device) ?? new Set()
     this.listeners.set(device, listeners)
     listeners.add(listener)
-    if (
-      !this.unavailable.has(device) &&
-      (this.pending || (this.claimed && !this.claimed.accepted))
-    ) {
+    // A replacement stream can attach before the old stream's cleanup releases backoff.
+    if (this.pending || (this.claimed && !this.claimed.accepted)) {
       listener()
     }
     return () => {

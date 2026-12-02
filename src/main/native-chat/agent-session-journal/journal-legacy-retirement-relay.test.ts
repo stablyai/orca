@@ -252,7 +252,14 @@ it('retains a lost reply for the claiming desktop and retries a failed write aft
   const reporter = new LegacyJournalRetirementReporter(writer, '1.2.3', () => false)
   try {
     await reporter.report({ outcome: 'proving' })
+    const disconnect = relay.subscribe('desktop-one', () => {})
+    relay.backOff('desktop-one')
+    const replacementNotice = vi.fn()
+    const closeReplacement = relay.subscribe('desktop-one', replacementNotice)
+    disconnect()
+    expect(replacementNotice).toHaveBeenCalledTimes(1)
     const lostReply = relay.claim('desktop-one', 'desktop-one')!
+    closeReplacement()
     expect(lostReply.event.outcome).toBe('proving')
     expect(writer.maintain).not.toHaveBeenCalled()
     await reporter.report({ outcome: 'absent' })
