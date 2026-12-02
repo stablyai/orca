@@ -1,5 +1,12 @@
 import { useEffect, useRef, type ReactNode } from 'react'
-import { Pressable, StyleSheet, View, type HostInstance } from 'react-native'
+import {
+  Platform,
+  Pressable,
+  StyleSheet,
+  View,
+  type HostInstance,
+  type ViewStyle
+} from 'react-native'
 import { GestureDetector } from 'react-native-gesture-handler'
 import Animated, { useAnimatedStyle } from 'react-native-reanimated'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
@@ -18,6 +25,11 @@ const PANEL_DRIFT = 32
 const VEIL_OPACITY = 0.1
 // Under Reduce Motion the card stays put and this scrim dims the strip of it still showing.
 const REDUCED_SCRIM_OPACITY = 0.3
+
+// RN Web passes CSS willChange through to the DOM; ViewStyle doesn't name it.
+type WebLayerStyle = ViewStyle & { willChange?: string }
+const webLayer = (willChange: string): WebLayerStyle =>
+  Platform.OS === 'web' ? { willChange } : {}
 
 /**
  * The session as a card over the sidebar: opening slides it left and shrinks it until only its
@@ -39,40 +51,51 @@ export function MobileSessionSidebarStage({
   const t = useMobileTranslation()
   const { progress, width, reducedMotion: reduced, docked, shown, open } = sidebar
   const moves = !docked && !reduced
-  const cardStyle = useAnimatedStyle(() => {
-    const p = progress.value
-    if (!moves || p <= 0) {
-      return { transform: [], borderRadius: 0 }
-    }
-    const w = width.value
-    const scale = 1 - CARD_SHRINK * Math.min(p, 1)
-    const right = w - (w - SIDEBAR_PEEK) * p
-    return {
-      transform: [{ translateX: right - (w / 2) * (1 + scale) }, { scale }],
-      borderRadius: CARD_RADIUS
-    }
-  }, [progress, width, moves])
-  const shadowStyle = useAnimatedStyle(() => {
-    const p = progress.value
-    const w = width.value
-    const scale = 1 - CARD_SHRINK * Math.min(p, 1)
-    const right = w - (w - SIDEBAR_PEEK) * p
-    return {
-      opacity: Math.min(p, 1),
-      transform: [{ translateX: right - (w / 2) * (1 + scale) }, { scale }]
-    }
-  }, [progress, width])
+  const cardStyle = useAnimatedStyle(
+    () => {
+      if (!moves || !shown) {
+        return { transform: [] }
+      }
+      const p = progress.value
+      if (p <= 0) {
+        return { transform: [{ translateX: 0 }, { scale: 1 }] }
+      }
+      const w = width.value
+      const scale = 1 - CARD_SHRINK * Math.min(p, 1)
+      const right = w - (w - SIDEBAR_PEEK) * p
+      return {
+        transform: [{ translateX: right - (w / 2) * (1 + scale) }, { scale }]
+      }
+    },
+    moves && shown ? [progress, width, moves, shown] : [moves, shown]
+  )
+  const shadowStyle = useAnimatedStyle(
+    () => {
+      const p = progress.value
+      const w = width.value
+      const scale = 1 - CARD_SHRINK * Math.min(p, 1)
+      const right = w - (w - SIDEBAR_PEEK) * p
+      return {
+        opacity: Math.min(p, 1),
+        transform: [{ translateX: right - (w / 2) * (1 + scale) }, { scale }]
+      }
+    },
+    moves && shown ? [progress, width] : []
+  )
   const veilStyle = useAnimatedStyle(
     () => ({ opacity: VEIL_OPACITY * Math.min(progress.value, 1) }),
-    [progress]
+    moves && shown ? [progress] : []
   )
-  const panelStyle = useAnimatedStyle(() => {
-    const p = Math.min(progress.value, 1)
-    return reduced ? { opacity: p } : { transform: [{ translateX: (1 - p) * PANEL_DRIFT }] }
-  }, [progress, reduced])
+  const panelStyle = useAnimatedStyle(
+    () => {
+      const p = Math.min(progress.value, 1)
+      return reduced ? { opacity: p } : { transform: [{ translateX: (1 - p) * PANEL_DRIFT }] }
+    },
+    !docked && shown ? [progress, reduced] : [reduced]
+  )
   const scrimStyle = useAnimatedStyle(
     () => ({ opacity: REDUCED_SCRIM_OPACITY * Math.min(progress.value, 1) }),
-    [progress]
+    reduced && !docked && shown ? [progress] : []
   )
 
   const aside = open && !docked
@@ -156,9 +179,20 @@ const stylesSheet = themedStyleSheet((colors, scheme) => {
     card: { flex: 1, backgroundColor: colors.bgBase },
     cardContent: { flex: 1 },
     cover: { position: 'absolute', top: 0, bottom: 0, left: 0, width: SIDEBAR_PEEK },
-    cardAside: { overflow: 'hidden' },
-    panel: { position: 'absolute', top: 0, right: 0, bottom: 0, left: SIDEBAR_PEEK },
-    panelOver: { backgroundColor: ground },
+    cardAside: {
+      overflow: 'hidden',
+      borderRadius: CARD_RADIUS,
+      ...webLayer('transform')
+    },
+    panel: {
+      position: 'absolute',
+      top: 0,
+      right: 0,
+      bottom: 0,
+      left: SIDEBAR_PEEK,
+      ...webLayer('transform')
+    },
+    panelOver: { backgroundColor: ground, ...webLayer('opacity') },
     docked: {
       width: SIDEBAR_DOCKED_WIDTH,
       backgroundColor: ground,
@@ -180,7 +214,8 @@ const stylesSheet = themedStyleSheet((colors, scheme) => {
       shadowOffset: { width: 0, height: dark ? 18 : 14 },
       // A faint rim so a black card parts from a near-black ground.
       borderWidth: StyleSheet.hairlineWidth,
-      borderColor: dark ? 'rgba(255, 255, 255, 0.09)' : 'rgba(0, 0, 0, 0.06)'
+      borderColor: dark ? 'rgba(255, 255, 255, 0.09)' : 'rgba(0, 0, 0, 0.06)',
+      ...webLayer('transform, opacity')
     },
     veil: {
       position: 'absolute',
@@ -188,7 +223,8 @@ const stylesSheet = themedStyleSheet((colors, scheme) => {
       right: 0,
       bottom: 0,
       left: 0,
-      backgroundColor: '#000000'
+      backgroundColor: '#000000',
+      ...webLayer('opacity')
     },
     scrim: {
       position: 'absolute',
