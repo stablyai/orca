@@ -9,6 +9,7 @@ import {
 import { eraseRpcMethods, isStreamingMethod } from '../../../rpc/core'
 import { ORCHESTRATION_SEND_METHODS } from '../../../rpc/methods/orchestration/messaging/send-methods'
 import { ORCHESTRATION_CHECK_METHODS } from '../../../rpc/methods/orchestration/messaging/check-methods'
+import type { AgentStatusIpcPayload } from '../../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import { createRootDispatch, reattachDispatchConsumer } from '../../db/root-dispatch-test-fixture'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import {
@@ -70,9 +71,13 @@ async function startRuntime(
   agent: Agent,
   db: OrchestrationDb,
   settle?: (data: string) => WriteSettlement | Promise<WriteSettlement>,
-  foregroundObservation = true
+  foregroundObservation = true,
+  hookRows: AgentStatusIpcPayload[] = []
 ) {
-  const { runtime } = await createRuntime(db, { launchAgent: agent })
+  const { runtime } = await createRuntime(db, {
+    launchAgent: agent,
+    getPublicAgentStatusSnapshotForPane: () => hookRows
+  })
   const writes: { ptyId: string; data: string }[] = []
   const listProcesses = vi.fn(async () => [])
   runtime.setPtyController({
@@ -127,11 +132,18 @@ async function setUp(
     settle?: (data: string) => WriteSettlement | Promise<WriteSettlement>
     staleDispatchProcess?: boolean
     foregroundObservation?: boolean
+    hookRows?: AgentStatusIpcPayload[]
   } = {}
 ) {
   vi.useFakeTimers()
   const db = createDatabase('orca-turn-stop-')
-  const started = await startRuntime(agent, db, options.settle, options.foregroundObservation)
+  const started = await startRuntime(
+    agent,
+    db,
+    options.settle,
+    options.foregroundObservation,
+    options.hookRows
+  )
   const run = db.createRun({
     objective: 'Interrupt a terminal worker',
     coordinatorHandle: COORDINATOR,
@@ -162,6 +174,30 @@ function pruneRecord(runtime: Runtime, ptyId: string): void {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: drives the runtime's own protected pruning step on its own record.
   const internals = runtime as unknown as { dropDisconnectedPtyRecord(id: string): void }
   internals.dropDisconnectedPtyRecord(ptyId)
+}
+
+/** The connection verdict an owner inventory gives a terminal it no longer reaches. */
+function disconnectRecord(runtime: Runtime, ptyId: string): void {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: drives the runtime's own protected connection setter on its own record.
+  const internals = runtime as unknown as {
+    ptysById: Map<string, unknown>
+    setPtyConnected(pty: unknown, connected: boolean): void
+  }
+  internals.setPtyConnected(internals.ptysById.get(ptyId), false)
+}
+
+/** The Codex hook's report that its main agent began a turn at `startedAt`. */
+function workingHookRow(startedAt: number): AgentStatusIpcPayload {
+  return {
+    paneKey: PANE_KEY,
+    terminalHandle: TERMINAL_HANDLE,
+    connectionId: null,
+    agentType: 'codex',
+    state: 'working',
+    prompt: '',
+    receivedAt: startedAt,
+    stateStartedAt: startedAt
+  }
 }
 
 /** Mailboxes waiting on a later redrive in the pointer delivery's own state. */
@@ -230,12 +266,8 @@ posix('send --interrupt to a terminal worker mid-turn', () => {
     const { db, send, typed } = await setUp('claude')
     try {
       await send(true)
-      await vi.advanceTimersByTimeAsync(500)
-      // The hold owns the retry: no ordinary recheck reads the mailbox while it stands.
-      const mailboxReads = vi.spyOn(db, 'getPendingMailboxPointerMessages')
-      await vi.advanceTimersByTimeAsync(9_000)
+      await vi.advanceTimersByTimeAsync(9_500)
       expect(typed()).toEqual([ESC])
-      expect(mailboxReads).not.toHaveBeenCalled()
 
       await vi.advanceTimersByTimeAsync(2_000)
       expect(pointers(typed())).toBe(1)
@@ -419,4 +451,107 @@ posix('send --interrupt to a terminal worker mid-turn', () => {
       }
     }
   )
+
+  it('retries the mail through a later owner when the held terminal disconnects before it is pruned', async () => {
+    const rig = await setUp('codex')
+    try {
+      await registerSecondPane(rig.runtime)
+      await rig.title(SECOND_PTY_ID, 'idle')
+      await rig.send(true)
+      await vi.advanceTimersByTimeAsync(1_000)
+      expect(rig.typed()).toEqual([ESC])
+
+      // The disconnect ends the hold while no terminal owns the Dispatch's mail.
+      disconnectRecord(rig.runtime, PTY_ID)
+      await vi.advanceTimersByTimeAsync(1_000)
+      reattachDispatchConsumer(rig.db, {
+        dispatchId: rig.dispatch.id,
+        paneKey: SECOND_PANE_KEY,
+        processIncarnation: 'mailbox-second-process'
+      })
+      sqliteFor(rig.db)
+        .prepare('UPDATE dispatch_contexts SET assignee_handle = ? WHERE id = ?')
+        .run(SECOND_TERMINAL_HANDLE, rig.dispatch.id)
+      pruneRecord(rig.runtime, PTY_ID)
+      await vi.advanceTimersByTimeAsync(5_000)
+      expect(pointers(rig.typed(PTY_ID))).toBe(0)
+      expect(pointers(rig.typed(SECOND_PTY_ID))).toBe(1)
+    } finally {
+      rig.db.close()
+    }
+  })
+
+  it("parks nothing behind the hold, and a second Run's refused mail reaches the ready terminal it rebinds to with no new edge", async () => {
+    const rig = await setUp('codex')
+    try {
+      await registerSecondPane(rig.runtime)
+      await rig.title(SECOND_PTY_ID, 'idle')
+      const second = rig.db.createRun({
+        objective: 'Second Run',
+        coordinatorHandle: TERMINAL_HANDLE,
+        coordinatorPaneKey: PANE_KEY
+      })
+      rig.db.createRun({
+        objective: 'Current Run',
+        coordinatorHandle: TERMINAL_HANDLE,
+        coordinatorPaneKey: PANE_KEY
+      })
+      await rig.send(true)
+      await vi.advanceTimersByTimeAsync(500)
+      expect(rig.typed()).toEqual([ESC])
+
+      rig.db.insertMessage({
+        runId: second.id,
+        from: 'term_second_worker',
+        to: `run:${second.id}`,
+        subject: 'Second status',
+        type: 'status'
+      })
+      rig.runtime.notifyMessageArrived(`run:${second.id}`, 'status')
+      await vi.advanceTimersByTimeAsync(1_000)
+      expect(pointers(rig.typed())).toBe(0)
+      // The hold only delays typing, as Agent Sleep's refusal does: no retry state is left behind it.
+      expect(parkedMailboxes(rig.runtime)).toBe(0)
+      rig.db.bindRun({
+        runId: second.id,
+        coordinatorHandle: SECOND_TERMINAL_HANDLE,
+        coordinatorPaneKey: SECOND_PANE_KEY
+      })
+      await vi.advanceTimersByTimeAsync(5_000)
+      expect(pointers(rig.typed(SECOND_PTY_ID))).toBe(1)
+    } finally {
+      rig.db.close()
+    }
+  })
+
+  it('presses no Stop when a hook-only turn replaces the one it was armed in during the foreground read', async () => {
+    const hookRows: AgentStatusIpcPayload[] = []
+    const rig = await setUp('codex', { hookRows })
+    let finishRead = () => {}
+    const read = rig.runtime.readLaunchedAgentForeground.bind(rig.runtime)
+    // Only the Stop's own read waits; ordinary delivery's later probes answer at once.
+    vi.spyOn(rig.runtime, 'readLaunchedAgentForeground').mockImplementationOnce(
+      (...args) =>
+        new Promise((resolve) => {
+          finishRead = () => resolve(read(...args))
+        })
+    )
+    try {
+      await rig.send(true)
+      await vi.advanceTimersByTimeAsync(100)
+      // The hook reports a turn the title never showed: same title, clock and input.
+      hookRows.push(workingHookRow(Date.now()))
+      finishRead()
+      await vi.advanceTimersByTimeAsync(3_000)
+      expect(stops(rig.typed())).toBe(0)
+
+      hookRows.splice(0)
+      await rig.title(PTY_ID, 'idle')
+      await vi.advanceTimersByTimeAsync(2_000)
+      expect(stops(rig.typed())).toBe(0)
+      expect(pointers(rig.typed())).toBe(1)
+    } finally {
+      rig.db.close()
+    }
+  })
 })

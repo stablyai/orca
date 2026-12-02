@@ -27,8 +27,9 @@ export type PointerDeliveryDependencies<TWaiter extends OrchestrationMessageWait
   wakeSleepingRecipient?: (mailbox: string, reservedTypes?: ReadonlySet<string>) => void
   getDb: () => OrchestrationDb | null
   getTerminal: (ptyId: string) => OrchestrationMailboxTerminal | null
-  /** Whether the terminal may take the pointer plus Enter now: at rest, or mid-turn (input queues). */
-  isAgentSettledForDelivery: (ptyId: string) => boolean
+  /** Whether the terminal may take the pointer plus Enter now: at rest, or mid-turn (input queues);
+   *  `stopping` while Orca's Stop holds its typing, a delay that parks nothing. */
+  isAgentSettledForDelivery: (ptyId: string) => boolean | 'stopping'
   isPtyAwaitingUserInput: (ptyId: string) => boolean
   getMessageWaiters: (mailboxHandle: string) => ReadonlySet<TWaiter> | undefined
   getCliCommand: (terminalHandle: string) => OrchestrationCliCommand

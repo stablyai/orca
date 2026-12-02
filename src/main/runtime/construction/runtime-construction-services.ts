@@ -262,7 +262,7 @@ export abstract class RuntimeConstructionServices extends RuntimeAgentStatusRead
   abstract getTerminalProcessIncarnation(handle: string, context?: IdentityRead): string | null
   protected abstract controllerKnowsPtyIsLive(ptyId: string): boolean
   protected abstract isLeafPtyProvenAbsent(ptyId: string): Promise<boolean>
-  protected abstract checkDeliverySettledAndArmRecheck(ptyId: string): boolean
+  protected abstract checkDeliverySettledAndArmRecheck(ptyId: string): boolean | 'stopping'
   protected abstract retireTerminalTurnStop(ptyId: string): void
   protected abstract isPtyAwaitingUserInput(ptyId: string): boolean
   abstract getTerminalOrchestrationCliTarget(handle: string): OrchestrationCliTarget

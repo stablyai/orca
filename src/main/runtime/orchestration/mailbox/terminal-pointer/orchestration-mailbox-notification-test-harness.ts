@@ -119,6 +119,7 @@ export async function createRuntime(
     headless?: boolean
     getAgentStatusSnapshot?: () => AgentStatusIpcPayload[]
     getAgentStatusSnapshotForPane?: (paneKey: string) => AgentStatusIpcPayload[]
+    getPublicAgentStatusSnapshotForPane?: (paneKey: string) => AgentStatusIpcPayload[]
     checkHookAgentPresence?: (paneKey: string) => Promise<'live' | 'unverifiable' | 'exited' | null>
     launchAgent?: TuiAgent | null
     foregroundProcess?: string
@@ -130,6 +131,7 @@ export async function createRuntime(
     {
       getAgentStatusSnapshot: options.getAgentStatusSnapshot,
       getAgentStatusSnapshotForPane: options.getAgentStatusSnapshotForPane,
+      getPublicAgentStatusSnapshotForPane: options.getPublicAgentStatusSnapshotForPane,
       checkHookAgentPresence: options.checkHookAgentPresence,
       attestAgentHookCompatibilityAuthority: ({ paneKey }) =>
         paneKey === PANE_KEY || paneKey.startsWith(`${SECOND_TAB_ID}:`)

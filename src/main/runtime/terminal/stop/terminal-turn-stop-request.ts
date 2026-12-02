@@ -26,13 +26,8 @@ type ArmedTurnStop = {
 export abstract class OrcaRuntimeWithTerminalTurnStops extends OrcaRuntimeWithResolveExitWaiters {
   protected readonly terminalTurnStops = new TerminalTurnStops({
     observeTurn: (target) => this.observeTerminalTurn(target),
-    // The mailbox too, through its current owner: the held PTY may be gone, and a delivery parked
-    // behind the hold must not outlive it.
-    redeliver: (target) => {
-      this.deliverPendingMessagesForPty(target.ptyId)
-      this.orchestrationMailboxPointerDelivery.redrive(target.mailbox, true)
-    },
-    repoint: (mailbox) => this.orchestrationMailboxPointerDelivery.redrive(mailbox, true)
+    redeliver: (target) => this.redeliverAfterTurnStop(target),
+    repoint: (mailbox) => this.mailPointerRepointScheduler.schedule(mailbox)
   })
 
   /** Run after the mail commits, in the same stack. The hold is armed before the nudge, so the
@@ -55,6 +50,21 @@ export abstract class OrcaRuntimeWithTerminalTurnStops extends OrcaRuntimeWithRe
     } catch {
       return null
     }
+  }
+
+  /** The ordinary pass for the PTY, as a refusal's recheck runs it; only a PTY already gone sends
+   *  the mailbox through its current owner. Nothing parked behind the hold, so nothing is taken. */
+  private redeliverAfterTurnStop(target: TerminalTurnStopTarget): boolean {
+    const pty = this.ptysById.get(target.ptyId)
+    if (!pty) {
+      this.deliverPendingMessagesForHandle(target.mailbox)
+      return true
+    }
+    if (!pty.connected) {
+      return false
+    }
+    this.deliverPendingMessagesForPty(target.ptyId)
+    return true
   }
 
   /** The PTY exited or was pruned: its hold ends and its mail is retried through the current owner. */
@@ -224,6 +234,8 @@ export abstract class OrcaRuntimeWithTerminalTurnStops extends OrcaRuntimeWithRe
       !current ||
       current.ptyId !== target.ptyId ||
       current.processIncarnation !== target.processIncarnation ||
+      // A hook turn that appeared or changed during the read may be a newer turn.
+      current.hookStartedAt !== target.hookStartedAt ||
       !lease.holds() ||
       !this.ownsTurnStopMailbox(current) ||
       !this.mayPressTerminalTurnStop(target.ptyId)

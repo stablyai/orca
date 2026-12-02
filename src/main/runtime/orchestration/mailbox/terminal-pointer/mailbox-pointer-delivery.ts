@@ -72,7 +72,13 @@ export class OrchestrationMailboxPointerDelivery<TWaiter extends OrchestrationMe
     }
     const { ptyId } = terminal
     // Gate live, settled input at this shared commit point; refusal parks for recheck instead of dropping mail.
-    if (!isMailboxTerminalTakingInput(terminal) || !this.deps.isAgentSettledForDelivery(ptyId)) {
+    const settled =
+      isMailboxTerminalTakingInput(terminal) && this.deps.isAgentSettledForDelivery(ptyId)
+    // A Stop's hold only delays typing: the recheck the gate armed retries, so nothing parks behind it.
+    if (settled === 'stopping') {
+      return
+    }
+    if (!settled) {
       this.parkRedelivery(mailboxHandle, options.reservedTypes)
       return
     }
@@ -260,9 +266,7 @@ export class OrchestrationMailboxPointerDelivery<TWaiter extends OrchestrationMe
     }
   }
 
-  /** Queue the mailbox's ordinary delivery through whoever owns it then, taking any parked retry;
-   *  without `force`, only a parked mailbox is redriven. */
-  redrive(mailboxHandle: string, force = false): void {
+  private redrive(mailboxHandle: string, force = false): void {
     const parkedTypes = this.state.takeRedelivery(mailboxHandle, force)
     if (parkedTypes === undefined) {
       return

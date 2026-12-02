@@ -31,9 +31,9 @@ type TurnStop = TerminalTurnStopTarget & {
 type TerminalTurnStopsDependencies = {
   /** The running turn's identity from keyed facts; null once the agent is not working in it. */
   observeTurn: (target: TerminalTurnStopTarget) => string | null
-  /** Ordinary delivery once the hold ends. */
-  redeliver: (target: TerminalTurnStopTarget) => void
-  /** Ordinary retry of the mailbox through whoever owns it then. */
+  /** Ordinary delivery once the hold ends; false when the PTY is disconnected and can take nothing. */
+  redeliver: (target: TerminalTurnStopTarget) => boolean
+  /** Ordinary retry of the mailbox, later, through whoever owns it then. */
   repoint: (mailbox: string) => void
   now?: () => number
 }
@@ -44,6 +44,8 @@ export class TerminalTurnStops {
   private readonly stopsByPtyId = new Map<string, TurnStop>()
   /** Outlives the hold, so a turn is stopped at most once however many interrupts arrive. */
   private readonly stoppedTurnByPtyId = new Map<string, string>()
+  /** A hold that ended while its PTY was disconnected: that PTY's retirement retries the mail. */
+  private readonly owedMailboxByPtyId = new Map<string, string>()
   private readonly now: () => number
 
   constructor(private readonly deps: TerminalTurnStopsDependencies) {
@@ -60,6 +62,7 @@ export class TerminalTurnStops {
     if (this.isSpent(target.ptyId, turn)) {
       return null
     }
+    this.owedMailboxByPtyId.delete(target.ptyId)
     this.stoppedTurnByPtyId.delete(target.ptyId)
     this.stoppedTurnByPtyId.set(target.ptyId, turn)
     const oldest = this.stoppedTurnByPtyId.keys().next().value
@@ -84,9 +87,13 @@ export class TerminalTurnStops {
   /** The PTY exited or was pruned: drop its hold first, then retry its mail through the current owner. */
   retire(ptyId: string): void {
     const stop = this.stopsByPtyId.get(ptyId)
+    const mailbox = stop?.mailbox ?? this.owedMailboxByPtyId.get(ptyId)
+    this.owedMailboxByPtyId.delete(ptyId)
     if (stop) {
       this.forget(stop)
-      this.deps.repoint(stop.mailbox)
+    }
+    if (mailbox) {
+      this.deps.repoint(mailbox)
     }
   }
 
@@ -123,9 +130,11 @@ export class TerminalTurnStops {
     }
     this.forget(stop)
     try {
-      this.deps.redeliver(stop)
+      if (!this.deps.redeliver(stop)) {
+        this.owedMailboxByPtyId.set(stop.ptyId, stop.mailbox)
+      }
     } catch {
-      // Durable mail remains available to explicit check or the terminal's next input edge.
+      this.deps.repoint(stop.mailbox)
     }
   }
 

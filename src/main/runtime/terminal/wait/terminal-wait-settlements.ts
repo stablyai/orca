@@ -89,24 +89,21 @@ export abstract class OrcaRuntimeWithResolveExitWaiters extends OrcaRuntimeWithB
     if (
       terminal &&
       isMailboxTerminalTakingInput(terminal) &&
-      this.checkDeliverySettledAndArmRecheck(ptyId)
+      this.checkDeliverySettledAndArmRecheck(ptyId) === true
     ) {
       this.orchestrationMailboxNotifications.deliverForTerminal(terminal)
     }
   }
 
   /** Edge-driven delivery needs a one-shot recheck when quiet evidence may later settle; otherwise hookless agents can strand queued mail without another title/graph/message edge. */
-  protected checkDeliverySettledAndArmRecheck(ptyId: string): boolean {
+  protected checkDeliverySettledAndArmRecheck(ptyId: string): boolean | 'stopping' {
     const refusal = this.deliveryRefusal(ptyId)
     if (refusal === null) {
       this.clearDeliveryRecheck(ptyId)
       return true
     }
-    // A Stop's hold redelivers when it ends; a recheck meanwhile would only refuse again.
-    if (refusal === 'no-terminal' || refusal.kind !== 'stopping') {
-      this.armDeliveryRecheck(ptyId)
-    }
-    return false
+    this.armDeliveryRecheck(ptyId)
+    return refusal !== 'no-terminal' && refusal.kind === 'stopping' ? 'stopping' : false
   }
 
   protected clearDeliveryRecheck(ptyId: string): void {
@@ -193,16 +190,16 @@ export abstract class OrcaRuntimeWithResolveExitWaiters extends OrcaRuntimeWithB
       : this.ordinaryDeliveryRefusal(ptyId)
   }
 
-  /** The gate a Stop key must pass: the ordinary one, plus the blocked-tail reading ordinary mail
+  /** The gate a Stop key must pass: the ordinary one, plus the blocked-tail reason ordinary mail
    *  skips, since Esc would answer a prompt. */
   protected refusesTurnStop(ptyId: string): boolean {
     const pty = this.ptysById.get(ptyId)
     return (
       !pty ||
       this.ordinaryDeliveryRefusal(ptyId) !== null ||
-      evaluateTuiIdle(
-        ptyTuiIdleEvidence(this.tuiIdleEvidenceSource, pty, () => readTerminalWaitText(pty))
-      ).kind === 'blocked'
+      ptyTuiIdleEvidence(this.tuiIdleEvidenceSource, pty, () =>
+        readTerminalWaitText(pty)
+      ).readTailBlockedReason() !== null
     )
   }
 
