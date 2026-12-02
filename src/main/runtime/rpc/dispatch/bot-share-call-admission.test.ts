@@ -809,6 +809,7 @@ describe('the share guard', () => {
         'bots.chats.search',
         'bots.items.owner.comment',
         'bots.items.owner.list',
+        'bots.items.owner.mark',
         'bots.items.owner.opened',
         'bots.items.owner.show',
         'bots.items.owner.snooze',

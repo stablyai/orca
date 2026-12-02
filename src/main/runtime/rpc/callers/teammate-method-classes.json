@@ -94,6 +94,7 @@
     "bots.googleSetup.write",
     "bots.items.owner.comment",
     "bots.items.owner.list",
+    "bots.items.owner.mark",
     "bots.items.owner.opened",
     "bots.items.owner.show",
     "bots.items.owner.snooze",
@@ -544,6 +545,8 @@
     "worktree.ps"
   ],
   "own": [
+    "agentActivity.mark",
+    "agentActivity.marks",
     "agentSessionAttachment.uploadAbort",
     "agentSessionAttachment.uploadAppend",
     "agentSessionAttachment.uploadCommit",
@@ -599,7 +602,6 @@
   ],
   "refused": [
     "bots.composio.removeKey",
-    "bots.items.owner.mark",
     "bots.github.unlink",
     "bots.linear.unlink",
     "bots.slack.forgetGrant",
@@ -666,8 +668,6 @@
     "agent.read",
     "agent.show",
     "agentActivity.clear",
-    "agentActivity.mark",
-    "agentActivity.marks",
     "agentActivity.orchestration",
     "agentActivity.setRead",
     "agentCliUpdate.check",
@@ -1348,6 +1348,8 @@
       ]
     },
     "none": [
+      "agentActivity.mark",
+      "agentActivity.marks",
       "agent.launch",
       "agent.launchReplay",
       "agent.list",
@@ -1451,6 +1453,7 @@
       "bots.googleSetup.write",
       "bots.items.owner.comment",
       "bots.items.owner.list",
+      "bots.items.owner.mark",
       "bots.items.owner.opened",
       "bots.items.owner.show",
       "bots.items.owner.snooze",
@@ -1950,6 +1953,7 @@
     "bots.googleSetup.write",
     "bots.items.owner.comment",
     "bots.items.owner.list",
+    "bots.items.owner.mark",
     "bots.items.owner.opened",
     "bots.items.owner.show",
     "bots.items.owner.snooze",

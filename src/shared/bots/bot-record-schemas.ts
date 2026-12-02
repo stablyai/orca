@@ -12,7 +12,11 @@ import { BotOfferAnswerSchema } from './bot-offer-answers'
 import { BotCancelledWaitSchema } from './bot-cancelled-waits'
 import { BotAvatarColorSchema } from './bot-avatar-color'
 import { BotStoredOutfitSchema } from './bot-avatar-outfit'
-import { BotSharePeopleFields, BotSharesSchema } from './bot-team-shares'
+import {
+  BotSharePeopleFields,
+  BotSharesSchema,
+  botItemActivityMarksSchema
+} from './bot-team-shares'
 import { BOT_AGENT_SUCCESSORS, BOT_RETIRED_AGENTS, isBotRetiredAgent } from './bot-retired-agents'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 
@@ -213,19 +217,7 @@ export const BotSchema = lazyZodSchema(() =>
     ...BotSharePeopleFields,
     /** Activity's read / clear / unread marks on its Needs you items, by item uid, shared by every device
      *  its owner uses. Older hosts drop it. */
-    itemActivityMarks: z
-      .record(
-        z.string().min(1),
-        z
-          .object({
-            seen: z.number().int().positive().optional(),
-            cleared: z.number().int().positive().optional(),
-            unread: z.number().int().positive().optional()
-          })
-          .strict()
-      )
-      .optional()
-      .catch(undefined),
+    itemActivityMarks: botItemActivityMarksSchema().optional().catch(undefined),
     /** Set at create: the Chat runs first-run setup until SOUL.md is written. Older bots never have it. */
     firstRun: z.literal(true).optional(),
     /** New bots its owner created from this bot's bot-create cards, by card, so each card stays Created

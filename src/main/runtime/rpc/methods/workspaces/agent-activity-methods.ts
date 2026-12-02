@@ -14,6 +14,8 @@ import {
   type AgentActivityMarksResult
 } from '../../../../../shared/rpc-contract/agent-activity/agent-activity-marks-params'
 import { activityMarkRegistryForStore } from '../../../client/activity-marks/activity-mark-registry'
+import { teammateActivityMarkRegistry } from '../../../client/activity-marks/teammate-activity-marks'
+import type { RpcCallerScope } from '../../callers/rpc-caller-scope'
 import type {
   ActivityMarkPatch,
   ActivityMarks
@@ -23,6 +25,22 @@ import type { AgentPaneActivityChange } from '../../../../../shared/agent-status
 
 function requireActivityMarks(runtime: { requireStore: () => RuntimeStore }) {
   const registry = activityMarkRegistryForStore(runtime.requireStore())
+  if (!registry) {
+    throw new Error('runtime_unavailable')
+  }
+  return registry
+}
+
+/** The caller's own marks: a teammate's are theirs alone, never the owner's (teammate-rules.ts rule 6). */
+function callerActivityMarks(context: {
+  runtime: { requireStore: () => RuntimeStore }
+  callerScope?: RpcCallerScope
+}) {
+  const scope = context.callerScope
+  if (scope?.kind !== 'bot-share') {
+    return requireActivityMarks(context.runtime)
+  }
+  const registry = teammateActivityMarkRegistry(context.runtime.requireStore(), scope.accountId)
   if (!registry) {
     throw new Error('runtime_unavailable')
   }
@@ -140,15 +158,15 @@ export const AGENT_ACTIVITY_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     params: AgentActivityMarkParams,
-    handler: (params, { runtime }) => requireActivityMarks(runtime).apply(params.patch)
+    handler: (params, context) => callerActivityMarks(context).apply(params.patch)
   }),
   defineMethod({
     name: AGENT_ACTIVITY_MARKS_METHOD,
     permission: 'workspace',
     share: 'not-shared',
     params: AgentActivityMarksParams,
-    handler: (params, { runtime }): AgentActivityMarksResult =>
-      requireActivityMarks(runtime).readSince(params.epoch, params.sinceRevision)
+    handler: (params, context): AgentActivityMarksResult =>
+      callerActivityMarks(context).readSince(params.epoch, params.sinceRevision)
   }),
   // Paired desktops nest this host's workers by these; their own graph reply knows only their own Dispatches.
   defineMethod({

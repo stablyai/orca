@@ -3,6 +3,7 @@
 import { botItemEventId } from '../../../../shared/bots/bot-items'
 import { botSharePersonName } from '../../../../shared/bots/bot-home-of'
 import type { Bot } from '../../../../shared/bot-types'
+import type { BotItemActivityMark } from '../../../../shared/bots/bot-item-activity-marks'
 import { BotItemError } from '../../../bots/bot-item-error'
 import { BOT_ITEM_OWNER_VIEWER } from '../../../bots/bot-item-author'
 import type { BotItemOwnerActor } from '../../../bots/bot-items-input'
@@ -83,4 +84,22 @@ export async function markItemsSeen(
       : { itemsSeen: Math.max(bot.itemsSeen ?? 0, latest) }
   )
   return botItemEventId(itemsSeenOf(context, updated))
+}
+
+/** The caller's own Activity marks on the bot's items: the owner's, or the teammate's. */
+export function itemMarksOf(context: RpcContext, bot: Bot): Record<string, BotItemActivityMark> {
+  const share = actingTeammateOf(context)
+  return (share ? bot.itemActivityMarksBy?.[share.accountId] : bot.itemActivityMarks) ?? {}
+}
+
+/** The bot change that saves `marks` as the caller's own, leaving everyone else's as they are. */
+export function withItemMarks(
+  context: RpcContext,
+  bot: Bot,
+  marks: Record<string, BotItemActivityMark>
+): Partial<Bot> {
+  const share = actingTeammateOf(context)
+  return share
+    ? { itemActivityMarksBy: { ...bot.itemActivityMarksBy, [share.accountId]: marks } }
+    : { itemActivityMarks: marks }
 }

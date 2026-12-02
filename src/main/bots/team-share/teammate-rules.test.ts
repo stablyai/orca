@@ -113,7 +113,6 @@ describe('the workspace tier’s method table', () => {
     expect(dropped).toEqual(
       [
         'activateWorktree',
-        'activityMarksChanged',
         'agentCliUpdateFinished',
         'automationsChanged',
         'browserProfilesChanged',

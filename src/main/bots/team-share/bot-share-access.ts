@@ -86,6 +86,8 @@ export function botShareListedBots(
       createdAt: bot.createdAt,
       updatedAt: bot.updatedAt,
       notifications: { needsPermission: false, taskComplete: false, couldNotFinish: false },
+      // Their own item marks, never the owner's; an empty map says this host keeps them.
+      itemActivityMarks: bot.itemActivityMarksBy?.[scope.accountId] ?? {},
       ...botShareConnectorFields(bot),
       // Their own Home; on their view of the owner's workspace, his.
       chatSessionId: botHome(bot, scope.viewsOwnerList ? 'owner' : { accountId: scope.accountId }),

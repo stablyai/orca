@@ -16,7 +16,12 @@ export const chatWorkspaceOf = (sessionId: string): string | undefined =>
   getStructuredAgentSessionHost()?.deps?.store.getConversation(sessionId)?.location.workspaceId
 
 /** The set as of this event, and as it was before the read this event caused. */
-export type TeammateEventSets = { now: AgentWorkspaceSet; before: AgentWorkspaceSet; botId: string }
+export type TeammateEventSets = {
+  now: AgentWorkspaceSet
+  before: AgentWorkspaceSet
+  botId: string
+  accountId: string
+}
 
 type EventOf<T extends RuntimeClientEvent['type']> = Extract<RuntimeClientEvent, { type: T }>
 type Decision<T extends RuntimeClientEvent['type']> =
@@ -77,10 +82,12 @@ export const TEAMMATE_CLIENT_EVENT_DECISIONS: { [T in RuntimeClientEvent['type']
   workspaceMetadataSet: byWorkspace((event) => event.worktreeId),
   orchestrationSessionWorkersChanged: byWorkspace((event) => chatWorkspaceOf(event.sessionId)),
   botsChanged: (event, { botId }) => botsChangedFor(event, botId),
+  // Their own Activity marks moved; the owner's and other teammates' are not theirs.
+  activityMarksChanged: (event, { accountId }) =>
+    event.accountId === accountId ? { type: 'activityMarksChanged' } : null,
   // The host's own: its navigation, settings, SSH, Relay, automations, CLI updates, MCP servers,
   // browser profiles, cleanup runs, peer mail, sidebar feed, notifications and chat drafts.
   activateWorktree: 'drop',
-  activityMarksChanged: 'drop',
   sshStateChanged: 'drop',
   relayHostsChanged: 'drop',
   relayHostRowsChanged: 'drop',
