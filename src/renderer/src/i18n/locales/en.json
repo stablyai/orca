@@ -2470,6 +2470,88 @@
         "configureServerUrlPrompt": "and enter your Gitea server URL below (or set",
         "configureServerUrlPromptSuffix": ") for private repositories."
       }
+    },
+    "deleteAccount": {
+      "groupTitle": "Orca account",
+      "error": {
+        "rateLimitedTitle": "Too many requests",
+        "expiredTitle": "Your session expired",
+        "previewTitle": "Couldn’t check your account",
+        "previewDetail": "Try again, or email <mail>help@stably.ai</mail>.",
+        "rateLimitedDetail": "Wait a minute and try again.",
+        "expiredDetail": "Sign in again to delete your account.",
+        "startRateLimitedDetail": "Nothing was changed. Wait a minute and try again.",
+        "afterFreezeTitle": "Deletion started, but something went wrong",
+        "afterFreezeDetail": "Your account is locked. We’ve been notified and will finish it. Questions: <mail>help@stably.ai</mail>.",
+        "startTitle": "Couldn’t start the deletion",
+        "startDetail": "Nothing was changed. Try again, or email <mail>help@stably.ai</mail>."
+      },
+      "toast": {
+        "title": "Deleting your Orca account",
+        "description": "You’re signed out. We’ve emailed {{email}}. It finishes within a couple of hours."
+      },
+      "dialogTitle": "Delete your Orca account?",
+      "dialogDescription": "This permanently deletes <email>{{email}}</email>. You can’t undo it.",
+      "teamBlockedDescription": "Self-serve deletion is for accounts that aren’t in a team.",
+      "dialogDescriptionNoEmail": "This permanently deletes your Orca account. You can’t undo it.",
+      "confirmEmailLabel": "Type <email>{{email}}</email> to confirm",
+      "close": "Close",
+      "cancel": "Cancel",
+      "checkAgain": "Check again",
+      "tryAgain": "Try again",
+      "confirmButton": "Delete account",
+      "checking": "Checking what’s tied to your account…",
+      "blocker": {
+        "manualTitle": "We can’t delete this account automatically",
+        "manualDetail": "Email <mail>help@stably.ai</mail> and we’ll help you delete it.",
+        "emailSupport": "Email help@",
+        "ownerTitle": "You own {{name}}",
+        "memberTitle": "You’re in {{name}}",
+        "ownerDetail": "Make someone else the owner and ask them to remove you, or delete the team.",
+        "memberDetail": "Ask an admin at {{name}} to remove you from the team, then delete your account.",
+        "openTeam": "Open team"
+      },
+      "summary": {
+        "deletedHeading": "Deleted",
+        "signInTitle": "Your Orca sign-in",
+        "signInDetail": "Signed out on every device",
+        "artifactsTitle_one": "1 shared artifact",
+        "artifactsTitle_other": "{{count}} shared artifacts",
+        "artifactsDetail_one": "Its link stops working",
+        "artifactsDetail_other": "Their links stop working",
+        "skillsTitle_one": "1 personal Skill or bot",
+        "skillsTitle_other": "{{count}} personal Skills and bots",
+        "skillsDetail": "Shared links stop working",
+        "botConnectionsTitle": "Bot cloud connections",
+        "botConnectionsDetail": "Slack, Linear, GitHub and webhooks",
+        "relayTitle": "Orca Mobile pairing",
+        "relayDetail": "Your phone disconnects",
+        "cloudSettingsTitle": "Orca Cloud logins and settings",
+        "cloudSettingsDetail": "Stored logins and personal cloud secrets",
+        "staysHeading": "Stays",
+        "localFilesTitle": "Projects, files and settings",
+        "localFilesDetail": "On this computer",
+        "localBotsTitle": "Your bots",
+        "localBotsDetail": "They keep running here, without cloud connections",
+        "localAgentsTitle": "Agent logins on this computer",
+        "localAgentsDetail": "Claude, Codex and others"
+      },
+      "title": "Delete Orca account",
+      "description": "Deletes your Orca cloud account and its data. Uninstall removes the app from this computer.",
+      "triggerButton": "Delete account…",
+      "keywords": {
+        "deleteAccount": "delete account",
+        "removeAccount": "remove account",
+        "erase": "erase",
+        "closeAccount": "close account",
+        "gdpr": "GDPR"
+      },
+      "nativeConfirm": {
+        "confirm": "Delete account",
+        "cancel": "Cancel",
+        "message": "Delete Orca account {{email}}?",
+        "detail": "This permanently deletes your Orca cloud account and signs you out on every device. You can’t undo this."
+      }
     }
   },
   "menu": {

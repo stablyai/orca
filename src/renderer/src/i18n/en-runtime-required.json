@@ -3770,6 +3770,26 @@
         "neverHeading_other": "Never saved for {{count}} sites"
       }
     },
+    "deleteAccount": {
+      "blocker": {
+        "manualDetail": "Email <mail>help@stably.ai</mail> and we’ll help you delete it."
+      },
+      "confirmEmailLabel": "Type <email>{{email}}</email> to confirm",
+      "dialogDescription": "This permanently deletes <email>{{email}}</email>. You can’t undo it.",
+      "error": {
+        "afterFreezeDetail": "Your account is locked. We’ve been notified and will finish it. Questions: <mail>help@stably.ai</mail>.",
+        "previewDetail": "Try again, or email <mail>help@stably.ai</mail>.",
+        "startDetail": "Nothing was changed. Try again, or email <mail>help@stably.ai</mail>."
+      },
+      "summary": {
+        "artifactsDetail_one": "Its link stops working",
+        "artifactsDetail_other": "Their links stop working",
+        "artifactsTitle_one": "1 shared artifact",
+        "artifactsTitle_other": "{{count}} shared artifacts",
+        "skillsTitle_one": "1 personal Skill or bot",
+        "skillsTitle_other": "{{count}} personal Skills and bots"
+      }
+    },
     "diagnostics": {
       "errors": {
         "creatingDisabled": "creating review files is disabled",

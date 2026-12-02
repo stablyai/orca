@@ -2,10 +2,22 @@ import { shell, type WebContents } from 'electron'
 import { normalizeExternalBrowserUrl } from '../../../shared/browser/navigation/browser-url'
 import { isRendererDocumentNavigation } from './renderer-document-navigation'
 
+function normalizePrivilegedExternalUrl(rawUrl: string): string | null {
+  try {
+    const parsed = new URL(rawUrl)
+    if (parsed.protocol === 'mailto:' && !/[\r\n]/.test(rawUrl)) {
+      return parsed.toString()
+    }
+  } catch {
+    // Fall through to HTTP(S) normalization.
+  }
+  return normalizeExternalBrowserUrl(rawUrl)
+}
+
 /** Keep remote documents from inheriting an Orca window's privileged preload. */
 export function installPrivilegedWindowNavigationPolicy(contents: WebContents): void {
   contents.setWindowOpenHandler(({ url }) => {
-    const externalUrl = normalizeExternalBrowserUrl(url)
+    const externalUrl = normalizePrivilegedExternalUrl(url)
     if (externalUrl) {
       void shell.openExternal(externalUrl)
     }
@@ -17,7 +29,7 @@ export function installPrivilegedWindowNavigationPolicy(contents: WebContents): 
     if (isRendererDocumentNavigation(contents.getURL(), url)) {
       return
     }
-    const externalUrl = normalizeExternalBrowserUrl(url)
+    const externalUrl = normalizePrivilegedExternalUrl(url)
     if (externalUrl) {
       void shell.openExternal(externalUrl)
     }

@@ -8,7 +8,7 @@ export const ORCA_CLOUD_CONSOLE_CAPABILITY = 'billing'
 const ORCA_CLOUD_CONSOLE_SECTIONS = ['home'] as const
 export type OrcaCloudConsoleSection = (typeof ORCA_CLOUD_CONSOLE_SECTIONS)[number]
 
-export type OrcaCloudConsoleOpenArgs = { section: OrcaCloudConsoleSection }
+export type OrcaCloudConsoleOpenArgs = { section: OrcaCloudConsoleSection; orgId?: string }
 
 export type OrcaCloudConsoleOpenResult =
   /** `ticketError`: a signed-in desktop's ticket failed or pointed off the allowed origins. */
