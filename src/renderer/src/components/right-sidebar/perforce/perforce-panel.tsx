@@ -96,8 +96,10 @@ export function PerforcePanel({
   }
 
   const openedTargets = (clicked: PerforceEntry): PerforceEntry[] => {
+    // Why the rendered keys: a collapsed changelist's selected files are hidden and must not ride along.
+    const shown = new Set(orderedKeys.filter((key) => selected.has(key)))
     const picked = (status?.entries ?? []).filter(
-      (entry) => entry.group === 'opened' && selected.has(rowKey(entry))
+      (entry) => entry.group === 'opened' && shown.has(rowKey(entry))
     )
     return picked.some((entry) => entry.path === clicked.path) ? picked : [clicked]
   }
