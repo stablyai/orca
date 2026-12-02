@@ -38,7 +38,7 @@ export function pickRestartCatchUpRuns(
 
 /**
  * Launch the held row when it is still within Grace and no occurrence is due; leave it to the due
- * pass when that pass will pick this same occurrence; strand it otherwise.
+ * pass when that pass will pick this same occurrence now; strand it otherwise.
  */
 export function restartCatchUpDecision(input: {
   automation: Automation | undefined
@@ -68,10 +68,13 @@ export function restartCatchUpDecision(input: {
   ) {
     return 'strand'
   }
-  // A newer occurrence came, even one still in its spread: the same one reuses this row, a newer
-  // one replaces it, so the held row never runs right before it.
+  // A newer occurrence came, even one still in its spread: it replaces this row, so the held row
+  // never runs right before it. The same occurrence is the due pass's once its spread has passed.
   if (automation.nextRunAt <= input.now) {
-    return input.latestOccurrence === run.scheduledFor ? 'due' : 'strand'
+    if (input.latestOccurrence !== run.scheduledFor) {
+      return 'strand'
+    }
+    return automation.nextRunAt + input.heldSpreadMs <= input.now ? 'due' : 'launch'
   }
   return 'launch'
 }

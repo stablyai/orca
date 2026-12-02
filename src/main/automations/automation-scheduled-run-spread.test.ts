@@ -113,6 +113,34 @@ describe('restart inside a newer occurrence spread', () => {
   })
 })
 
+describe('restart inside the held occurrence own spread', () => {
+  const held = (scheduledFor: number) =>
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the decision reads only status and scheduledFor
+    ({ status: 'pending', scheduledFor }) satisfies Partial<AutomationRun> as AutomationRun
+  const decide = (now: number, heldSpreadMs: number) =>
+    restartCatchUpDecision({
+      automation: hourly(HOUR_START),
+      run: held(HOUR_START),
+      now,
+      wakeGateDelayMs: 0,
+      latestOccurrence: HOUR_START,
+      heldSpreadMs
+    })
+
+  it('launches the held run while its offset is still running', () => {
+    const spread = hourlySpread(LATE_SPREAD_ID)
+    expect(spread).toBeGreaterThan(60_000)
+    expect(decide(HOUR_START + 30_000, spread)).toBe('launch')
+    expect(decide(HOUR_START + 60_000, spread)).toBe('launch')
+  })
+
+  it('leaves the held run to the due pass once its offset has passed', () => {
+    const spread = hourlySpread(LATE_SPREAD_ID)
+    expect(decide(HOUR_START + spread, spread)).toBe('due')
+    expect(decide(HOUR_START + 30_000, 0)).toBe('due')
+  })
+})
+
 describe('WSL host wake during a run spread', () => {
   it('waits for the next occurrence once the ready host owns the due one', () => {
     const readyAt = HOUR_START + 30_000
