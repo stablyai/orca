@@ -169,6 +169,7 @@ export abstract class OrcaRuntimeWithChatAgentWatchdog extends OrcaRuntimeWithRe
     this.chatAgentWatchdogInstance = watchdog
     this.chatAgentWatchdogLoaded = loadChatAgentWatchdogRecords(userDataPath).then((saved) => {
       watchdog.restore(saved)
+      history.markRecordsRestored()
       this.kickChatAgentHeartbeat()
     })
     return watchdog
