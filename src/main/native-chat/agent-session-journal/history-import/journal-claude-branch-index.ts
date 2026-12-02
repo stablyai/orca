@@ -1,5 +1,5 @@
 import {
-  applyClaudeCompactionRelinks,
+  createClaudeCompactionParents,
   type ClaudeCompactionRelink
 } from './journal-claude-compaction-relinks'
 
@@ -79,9 +79,9 @@ export function createClaudeBranchIndex() {
     relink(
       anchor: string,
       kept: string[] | { head: string; tail: string | null },
-      hasLogicalParent: boolean
+      logicalBoundary: string | null
     ) {
-      const boundary = { anchor: id(anchor), hasLogicalParent }
+      const boundary = { anchor: id(anchor), logicalBoundary: id(logicalBoundary) }
       relinks.push(
         Array.isArray(kept)
           ? { ...boundary, uuids: kept.map(id) }
@@ -117,43 +117,29 @@ function selectBranch(
 ): number[] {
   const rows = data.length / STRIDE
   const node = (row: number) => data[row * STRIDE + 3]
-  const parentId = (row: number) => data[row * STRIDE + 4]
+  const recordedParentId = (row: number) => data[row * STRIDE + 4]
   const historyParentId = (row: number, parent: number) =>
     parent >= 0 ? parent : (logicalParents.get(row) ?? -1)
   const message = (row: number) => data[row * STRIDE + 5]
   const flags = (row: number) => data[row * STRIDE + 6]
   // rowOf holds row + 1; 0 means the id names no row.
   const rowFor = (id: number) => (id < 0 ? -1 : rowOf[id] - 1)
-  const parentRow = (row: number) => rowFor(parentId(row))
   const live = (row: number) => rowFor(node(row)) === row
   // Marks over ids, so whole-file passes allocate no per-row objects.
   const marks = () => new Uint8Array(rowOf.length)
 
-  const historyParents = relinks.some((relink) => relink.hasLogicalParent)
-    ? new Map<number, number>()
-    : undefined
-  const historicalParentId = (row: number) => historyParents?.get(row) ?? parentId(row)
-  if (historyParents) {
-    // Older boundaries can depend on relinks to reach any part of their preserved history.
-    const legacyRelinks = relinks.filter((relink) => !relink.hasLogicalParent)
-    applyClaudeCompactionRelinks(
-      legacyRelinks,
-      rows,
-      rowFor,
-      node,
-      live,
-      historicalParentId,
-      (row, parent) => {
-        historyParents.set(row, parent)
-      }
-    )
-  }
-  applyClaudeCompactionRelinks(relinks, rows, rowFor, node, live, parentId, (row, parent) => {
-    if (historyParents && !historyParents.has(row)) {
-      historyParents.set(row, parentId(row))
-    }
-    data[row * STRIDE + 4] = parent
-  })
+  const hasLogicalRelinks = relinks.some((relink) => relink.logicalBoundary >= 0)
+  const retainedTails = hasLogicalRelinks ? new Map<number, number>() : undefined
+  const parentId = createClaudeCompactionParents(relinks, rowFor, recordedParentId, retainedTails)
+  const parentRow = (row: number) => rowFor(parentId(row))
+  // Older boundaries can depend on relinks to reach any part of their preserved history.
+  const historicalParentId = hasLogicalRelinks
+    ? createClaudeCompactionParents(
+        relinks.filter((relink) => relink.logicalBoundary < 0),
+        rowFor,
+        recordedParentId
+      )
+    : parentId
 
   // A boundary with recorded ancestry also anchors a branch before its next turn arrives.
   const anchorsBranch = (row: number) =>
@@ -186,8 +172,17 @@ function selectBranch(
   // Display trailing rows (a command reply, a queued prompt) up to the leaf too.
   let leaf = -1
   for (let row = rows - 1; row >= 0 && anchor < 0; row--) {
-    anchor = ordinary(row) && !ordinaryParents[node(row)] ? nearestAnchor(row) : -1
-    leaf = anchor < 0 ? -1 : row
+    if (!ordinary(row)) {
+      continue
+    }
+    // A compaction can resume an older leaf before Claude writes the next turn.
+    const boundary = parentId(row) < 0 && logicalParents.has(row)
+    const tail = boundary ? retainedTails?.get(row) : undefined
+    const candidate = tail !== undefined && ordinary(tail) ? tail : row
+    if (boundary || !ordinaryParents[node(row)]) {
+      anchor = nearestAnchor(candidate)
+      leaf = anchor < 0 ? -1 : candidate
+    }
   }
   // Fall back to the newest anchor any leaf reaches, preferring main ones.
   if (anchor < 0) {
@@ -212,7 +207,10 @@ function selectBranch(
   const resumedLength = chain.length
   let child = chain[resumedLength - 1] ?? -1
   const ancestor = child >= 0 && parentId(child) < 0 ? (logicalParents.get(child) ?? -1) : -1
+  const tail = retainedTails?.get(child)
+  const rewound = tail !== undefined && !onChain[tail]
   let overlaps = false
+  let historyStart = resumedLength
   for (let next = ancestor; next >= 0;) {
     const row = rowFor(next)
     if (row < 0 && firstOversizedOffset < data[child * STRIDE]) {
@@ -221,7 +219,12 @@ function selectBranch(
     if (row < 0 || onChain[row] === 2) {
       throw new Error('The saved Claude conversation has incomplete compaction history.')
     }
-    overlaps ||= onChain[row] === 1
+    if (!overlaps && onChain[row] === 1) {
+      overlaps = true
+      if (rewound) {
+        historyStart = chain.length
+      }
+    }
     chain.push(row)
     onChain[row] = 2
     child = row
@@ -236,8 +239,8 @@ function selectBranch(
         chain[write++] = row
       }
     }
-    chain.copyWithin(write, resumedLength)
-    chain.length -= resumedLength - write
+    chain.copyWithin(write, historyStart)
+    chain.length -= historyStart - write
   }
   chain.reverse()
 

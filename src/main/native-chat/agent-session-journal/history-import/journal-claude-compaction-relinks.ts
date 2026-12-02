@@ -1,57 +1,67 @@
-export type ClaudeCompactionRelink = { anchor: number; hasLogicalParent: boolean } & (
+export type ClaudeCompactionRelink = { anchor: number; logicalBoundary: number } & (
   | { uuids: number[] }
   | { head: number; tail: number }
 )
 
-export function applyClaudeCompactionRelinks(
+export function createClaudeCompactionParents(
   relinks: ClaudeCompactionRelink[],
-  rows: number,
   rowFor: (id: number) => number,
-  node: (row: number) => number,
-  live: (row: number) => boolean,
-  parentId: (row: number) => number,
-  writeParent: (row: number, parent: number) => void
-): void {
+  recordedParentId: (row: number) => number,
+  retainedTails?: Map<number, number>
+): (row: number) => number {
   if (relinks.length === 0) {
-    return
+    return recordedParentId
   }
-  const childrenOf = new Map(relinks.map((relink) => [relink.anchor, new Set<number>()]))
-  for (let row = 0; row < rows; row++) {
-    if (live(row)) {
-      childrenOf.get(parentId(row))?.add(row)
+
+  const explicitParents = new Map<number, number>()
+  const redirectedParents = new Map<number, number>()
+  const parentAfter = (id: number) => redirectedParents.get(id) ?? id
+  const assign = (id: number, parent: number) => {
+    const row = rowFor(id)
+    if (!explicitParents.has(row)) {
+      explicitParents.set(row, parentAfter(parent))
     }
   }
-  const setParent = (row: number, parent: number) => {
-    childrenOf.get(parentId(row))?.delete(row)
-    writeParent(row, parent)
-    childrenOf.get(parent)?.add(row)
-  }
-  for (const relink of relinks) {
-    let last = relink.anchor
-    let keep: number
+
+  // Compose later redirects first so each anchor can move all of its children in one step.
+  for (let at = relinks.length - 1; at >= 0; at--) {
+    const relink = relinks[at]
+    const { anchor } = relink
+    let tail: number
     if ('uuids' in relink) {
-      if (relink.uuids.length === 0 || relink.uuids.some((id) => rowFor(id) < 0)) {
+      const { uuids } = relink
+      const last = uuids.at(-1)
+      if (last === undefined || uuids.some((id) => rowFor(id) < 0)) {
         continue
       }
-      for (const id of relink.uuids) {
-        setParent(rowFor(id), last)
-        last = id
+      tail = last
+      const head = uuids[0]
+      for (let keep = uuids.length - 1; keep >= 0; keep--) {
+        const id = uuids[keep]
+        const parent = keep === 0 ? anchor : uuids[keep - 1]
+        // The first preserved row is the only child exempt from this relink's redirect.
+        assign(id, id !== head && parent === anchor ? tail : parent)
       }
-      keep = relink.uuids[0]
     } else {
-      // A segment whose ends were not indexed would splice the chain to a missing row.
       if (rowFor(relink.head) < 0 || rowFor(relink.tail) < 0) {
         continue
       }
-      setParent(rowFor(relink.head), relink.anchor)
-      last = relink.tail
-      keep = relink.head
+      tail = relink.tail
+      assign(relink.head, anchor)
     }
-    // Snapshot: reparenting edits this set.
-    for (const child of Array.from(childrenOf.get(relink.anchor)!)) {
-      if (node(child) !== keep) {
-        setParent(child, last)
+    redirectedParents.set(anchor, parentAfter(tail))
+    if (retainedTails && relink.logicalBoundary >= 0) {
+      const boundary = rowFor(relink.logicalBoundary)
+      const summary = rowFor(anchor)
+      if (
+        summary >= 0 &&
+        recordedParentId(summary) === relink.logicalBoundary &&
+        !retainedTails.has(boundary)
+      ) {
+        retainedTails.set(boundary, rowFor(tail))
       }
     }
   }
+
+  return (row) => explicitParents.get(row) ?? parentAfter(recordedParentId(row))
 }

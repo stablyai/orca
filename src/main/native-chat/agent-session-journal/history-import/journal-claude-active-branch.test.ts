@@ -264,6 +264,55 @@ describe('readClaudeActiveBranch', () => {
     expect(await branch(filePath)).toEqual(['first', 'keep', 'middle', 'tip', 'recent'])
   })
 
+  describe.each([
+    {
+      format: 'preservedMessages',
+      compactMetadata: { preservedMessages: { anchorUuid: 'summary', uuids: ['keep', 'tip'] } }
+    },
+    {
+      format: 'preservedSegment',
+      compactMetadata: {
+        preservedSegment: { anchorUuid: 'summary', headUuid: 'keep', tailUuid: 'tip' }
+      }
+    }
+  ])('compaction with $format', ({ compactMetadata }) => {
+    it('selects a newly compacted rewind even before the next turn arrives', async () => {
+      const filePath = transcript([
+        user('first', null),
+        user('keep', 'first'),
+        user('tip', 'keep'),
+        user('abandoned', 'first'),
+        user('old-tip', 'abandoned'),
+        compact('boundary', 'tip', { parentUuid: null, compactMetadata }),
+        user('summary', 'boundary', 'summary', { isCompactSummary: true })
+      ])
+      expect(await branch(filePath)).toEqual(['first', 'keep', 'tip'])
+    })
+
+    it('restores only the active ancestry when a turn rewinds into the preserved segment', async () => {
+      const rows = [
+        user('first', null),
+        user('keep', 'first'),
+        user('tip', 'keep'),
+        user('compressed', 'tip'),
+        compact('boundary', 'compressed', { parentUuid: null, compactMetadata }),
+        user('summary', 'boundary', 'summary', { isCompactSummary: true })
+      ]
+      expect(await branch(transcript([...rows, user('replacement', 'keep')]))).toEqual([
+        'first',
+        'keep',
+        'replacement'
+      ])
+      expect(await branch(transcript([...rows, user('recent', 'summary')]))).toEqual([
+        'first',
+        'keep',
+        'tip',
+        'compressed',
+        'recent'
+      ])
+    })
+  })
+
   it('rejects a broken final compaction before a new turn can identify the branch', async () => {
     const filePath = transcript([
       user('earlier-branch', null),

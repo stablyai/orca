@@ -152,14 +152,15 @@ export async function readClaudeActiveBranch(
       const kept = asRecord(record.compactMetadata)
       const messages = asRecord(kept?.preservedMessages)
       const segment = asRecord(kept?.preservedSegment)
+      const logicalBoundary = logicalParent === null ? null : record.uuid
       if (typeof messages?.anchorUuid === 'string' && Array.isArray(messages.uuids)) {
-        branch?.relink(messages.anchorUuid, messages.uuids.map(String), logicalParent !== null)
+        branch?.relink(messages.anchorUuid, messages.uuids.map(String), logicalBoundary)
       } else if (typeof segment?.anchorUuid === 'string') {
         const tail = extractString(segment.tailUuid)
         branch?.relink(
           segment.anchorUuid,
           { head: String(segment.headUuid), tail },
-          logicalParent !== null
+          logicalBoundary
         )
       }
     }
