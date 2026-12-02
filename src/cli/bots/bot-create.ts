@@ -44,8 +44,14 @@ async function worktreesOf(client: RuntimeClient, selectors: string[]): Promise<
     return []
   }
   // Listed rows cover paired servers too; anything else is resolved here.
-  const rows = (await readWorktreePsAcrossServers(client, { limit: WORKTREE_PS_SINCE_READ_LIMIT }))
-    .result.worktrees
+  const rows = (
+    await readWorktreePsAcrossServers(
+      client,
+      { limit: WORKTREE_PS_SINCE_READ_LIMIT },
+      undefined,
+      false
+    )
+  ).result.worktrees
   const found: HandedWorkspace[] = []
   for (const selector of selectors) {
     const row = rowFor(rows, selector)

@@ -28,7 +28,11 @@ import { botOthersWorkScope, type BotOthersWork } from '../../../../src/shared/b
 import { isOthersAsk } from './phone-ask-owner'
 import type { PhoneBotItems } from './use-phone-bot-items'
 import { chatSessionId, useChatPrompts, type PhoneChatPrompt } from './use-phone-chat-prompts'
-import { afterNeedsYouAnswers, useNeedsYouUnanswered } from './needs-you-held-answers'
+import {
+  afterNeedsYouAnswers,
+  useNeedsYouUnanswered,
+  type NeedsYouWorkerTarget
+} from './needs-you-held-answers'
 
 export type PhoneAsk = {
   key: string
@@ -209,6 +213,11 @@ function openAsk(ask: PhoneAsk, openers: PhoneAskOpeners): void {
  *  time or question, so it shows again. */
 export const needsYouAskKey = (ask: PhoneAsk): string => `${ask.key}@${ask.at ?? ''}`
 
+export const needsYouAskWorker = (ask: PhoneAsk): NeedsYouWorkerTarget | null =>
+  ask.open && 'worker' in ask.open && ask.open.worker.dispatchId
+    ? { coordinator: ask.open.coordinator, dispatchId: ask.open.worker.dispatchId }
+    : null
+
 export const needsYouItemKey = (item: BotItem): string =>
   `item:${item.uid}@${item.question?.eventId ?? ''}`
 
@@ -264,8 +273,8 @@ export function usePhoneNeedsYouAsks({
       pairedAsks
     )
   }, [chats, workers, items, chatPrompt, connectors, accessRequests, pairedAsks])
-  // Answered here: gone from the list and its count until the reads move on.
-  const asks = useNeedsYouUnanswered(all, needsYouAskKey)
+  // Answered here: gone from the list and its count until the reads move on or a newer approval opens.
+  const asks = useNeedsYouUnanswered(all, needsYouAskKey, needsYouAskWorker)
   const scope = useMemo(() => botOthersWorkScope(others), [others])
   const own = asks.filter((ask) => !isOthersAsk(ask, scope)).length
   return { asks, count: botNeedsYouCount(own, itemCount) }

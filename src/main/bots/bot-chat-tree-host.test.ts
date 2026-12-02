@@ -21,7 +21,8 @@ import '../runtime/orchestration/db/messages/mailbox-routing-page'
 import '../runtime/orchestration/db/dispatch-row-writer'
 import '../runtime/orchestration/db/attempt-outcome-projection'
 import { makeTestBot } from './bot.test-fixture'
-import { readBotChatTree, type BotChatTreeHost } from './bot-chat-tree-host'
+import { searchBotChats } from './bot-chat-search-host'
+import { readBotChatTree, readBotChatTreeParts, type BotChatTreeHost } from './bot-chat-tree-host'
 import { createBotChatTreeIndex } from './bot-chat-tree-index'
 
 const CHAT = testOrcaSessionId('parent-chat')
@@ -37,12 +38,17 @@ afterEach(() => {
   }
 })
 
-/** A settled Dispatch the chat started, whose worker ran in its own chat in `worktreeId`. */
-function chatWorker(orchestration: OrchestrationDb, worker: typeof KEPT, worktreeId: string) {
+/** A settled Dispatch `creator` started, whose worker ran in its own chat in `worktreeId`. */
+function chatWorker(
+  orchestration: OrchestrationDb,
+  worker: typeof KEPT,
+  worktreeId: string,
+  { creator = CHAT, spec = worker }: { creator?: typeof CHAT; spec?: string } = {}
+): string {
   const dispatch = orchestration.createDispatchContext({
-    taskId: orchestration.createTask({ runId: 'run_legacy_local', spec: worker }).id,
+    taskId: orchestration.createTask({ runId: 'run_legacy_local', spec }).id,
     assigneeHandle: formatOrcaSessionAddress(worker),
-    creator: { kind: 'session', orcaSessionId: CHAT },
+    creator: { kind: 'session', orcaSessionId: creator },
     maxDepth: Number.MAX_SAFE_INTEGER
   })
   orchestration.db
@@ -51,6 +57,7 @@ function chatWorker(orchestration: OrchestrationDb, worker: typeof KEPT, worktre
     )
     .run(dispatch.id, worktreeId)
   orchestration.failDispatch(dispatch.id, 'stopped')
+  return dispatch.id
 }
 
 const parentChatLink: ExternalConversationLink = {
@@ -185,4 +192,115 @@ it("tells the bot when its chat's tab moves to or from the background, and not o
   expect(changed).toHaveBeenCalledTimes(2)
   expect(changed).toHaveBeenLastCalledWith({ botIds: [bot.id], kinds: ['chats'] })
   index.dispose()
+})
+
+it('matches deduplicated home worker chats by chat title, preview, and transcript without duplicating shown chats', async () => {
+  dir = mkdtempSync(join(tmpdir(), 'orca-bot-chat-search-'))
+  const orchestration = new OrchestrationDb(join(dir, 'orchestration.db'))
+  db = orchestration
+  const bot = makeTestBot()
+  const home = folderWorkspaceKey(bot.folderWorkspaceId)
+  const parentWorker = testOrcaSessionId('parent-worker')
+  const grandchildWorker = testOrcaSessionId('grandchild-worker')
+
+  const olderLeafDispatchId = chatWorker(orchestration, KEPT, home, { spec: 'Earlier audit pass' })
+  orchestration.db
+    .prepare("UPDATE dispatch_contexts SET completed_at = '2026-01-01 00:00:00' WHERE id = ?")
+    .run(olderLeafDispatchId)
+  const leafDispatchId = chatWorker(orchestration, KEPT, home, { spec: 'Audit login flow' })
+  chatWorker(orchestration, DELETED, home, { spec: 'Deleted task' })
+  chatWorker(orchestration, parentWorker, home, { spec: 'Parent worker task' })
+  const grandchildDispatchId = chatWorker(orchestration, grandchildWorker, home, {
+    creator: parentWorker,
+    spec: 'Grandchild task'
+  })
+
+  const makeRecord = (
+    sessionId: typeof CHAT,
+    conversationName: string,
+    reply: string,
+    at: number
+  ): AgentSessionConversationView => {
+    const base = agentSessionRecordFixture(agentSessionLeaseFixture({ sessionId }))
+    return agentSessionConversationView({
+      ...base,
+      conversationName,
+      lastTurn: { prompt: 'Run', reply, at, state: 'settled' },
+      location: { ...base.location, workspaceId: home }
+    })
+  }
+  const records = new Map<string, AgentSessionConversationView>(
+    [
+      makeRecord(CHAT, 'Sprint planning', 'Starting workers', 100),
+      makeRecord(KEPT, 'OAuth refresh fix', 'Found PKCE verifier mismatch', 200),
+      makeRecord(parentWorker, 'Parent worker chat', 'Delegating sub-check', 300),
+      makeRecord(grandchildWorker, 'Grandchild chat title', 'Sub-check done', 400)
+    ].map((record) => [record.sessionId, record])
+  )
+
+  const treeHost: BotChatTreeHost = {
+    bots: () => [bot],
+    externalConversations: () => [],
+    chatTabs: async () => [],
+    statusRows: () => [],
+    automations: () => [],
+    automationRuns: () => new Map(),
+    recordedWorkers: async () => [],
+    sessionRecords: async () => ({
+      getRecord: (id) => records.get(id) ?? null,
+      listRecords: () => [...records.values()]
+    }),
+    db: () => orchestration,
+    dispatchWorkers: async () => [],
+    backgroundRuns: { botOfLook: () => null, botOfTidyUp: () => null },
+    chatDeleted: (sessionId) => sessionId === DELETED
+  }
+
+  const parts = await readBotChatTreeParts(treeHost, { botId: bot.id })
+  // Leaf worker chats are deduplicated from the tree; a worker chat with its own worker stays shown.
+  expect(parts.tree.chats.map((chat) => chat.chatId)).toEqual(
+    expect.arrayContaining([CHAT, parentWorker])
+  )
+  expect(parts.tree.chats.map((chat) => chat.chatId)).not.toContain(KEPT)
+  expect(parts.tree.chats.map((chat) => chat.chatId)).not.toContain(grandchildWorker)
+
+  const searchWith = (query: string, contentHits: readonly string[] = []) =>
+    searchBotChats(
+      {
+        bots: treeHost.bots,
+        treeParts: async () => parts,
+        contentMatches: async () => contentHits,
+        dispatchWorkers: treeHost.dispatchWorkers
+      },
+      { botId: bot.id, query }
+    )
+
+  // Worker-chat-specific title (distinct from task title) matches its worker row under the parent chat.
+  const byTitle = await searchWith('OAuth refresh')
+  expect(byTitle.matches).toEqual([{ chatId: CHAT, workerKeys: [`worker:${leafDispatchId}`] }])
+  expect(byTitle.chats[0]?.finished.map((worker) => worker.key)).toEqual([
+    `worker:${leafDispatchId}`
+  ])
+
+  // Worker-chat preview matches even when the transcript index returns nothing.
+  const byPreview = await searchWith('PKCE verifier')
+  expect(byPreview.matches).toEqual([{ chatId: CHAT, workerKeys: [`worker:${leafDispatchId}`] }])
+
+  // Worker-chat transcript match resolves to its worker row under the parent chat.
+  const byTranscript = await searchWith('nonce-rotation-token', [KEPT])
+  expect(byTranscript.matches).toEqual([{ chatId: CHAT, workerKeys: [`worker:${leafDispatchId}`] }])
+
+  // Nested hidden worker chat matches under the worker chat that started it.
+  const byNestedTranscript = await searchWith('grandchild-token', [grandchildWorker])
+  expect(byNestedTranscript.matches).toEqual([
+    { chatId: parentWorker, workerKeys: [`worker:${grandchildDispatchId}`] }
+  ])
+
+  // A deleted worker chat never leaks back into search results.
+  const deletedHit = await searchWith('deleted-token', [DELETED])
+  expect(deletedHit.matches).toEqual([])
+
+  // A worker chat that stays shown in the tree matches once as a chat row, not twice as a worker row.
+  const shownWorkerHit = await searchWith('Parent worker chat', [parentWorker])
+  expect(shownWorkerHit.matches).toEqual([{ chatId: parentWorker, workerKeys: null }])
 })

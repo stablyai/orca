@@ -70,7 +70,7 @@ function isInsideWord(text: string, start: number, token: string): boolean {
 // Table cells and list items opt in to attribute-free `<br>` tokens, the only way they hold a line break.
 export function renderInline(text: string, allowLineBreaks = false, linkBareUrls = true): string {
   const pattern =
-    /(!\[[^\]]*\]\([^)]+\)|`+|~~[^~]+~~|\*\*[^*]+\*\*|__[^_]+__|\*[^*\n]+\*|_[^_\n]+_|\[[^\]]+\]\([^)]+\)|https?:\/\/[^\s<]+|<[bB][rR][ \t]*\/?>)/g
+    /(!\[[^\]]*\]\([^)]+\)|`+|~~[^~]+~~|\*\*[^*]+\*\*|__[^_]+__|\*[^*\n]+\*|_[^_\n]+_|\[[^\]]+\]\([^)]+\)|https?:\/\/[^\s<>]+|<[bB][rR][ \t]*\/?>)/g
   let codeSpans: MarkdownCodeSpanScanner | undefined
   let output = ''
   let lastIndex = 0
@@ -119,6 +119,8 @@ export function renderInline(text: string, allowLineBreaks = false, linkBareUrls
       output += `<s>${renderInline(token.slice(2, -2), allowLineBreaks, linkBareUrls)}</s>`
     } else if (token.startsWith('**') || token.startsWith('__')) {
       output += `<strong>${renderInline(token.slice(2, -2), allowLineBreaks, linkBareUrls)}</strong>`
+    } else if (image || link) {
+      output += escapeHtml(token)
     } else {
       output += `<em>${renderInline(token.slice(1, -1), allowLineBreaks, linkBareUrls)}</em>`
     }

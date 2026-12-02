@@ -14,6 +14,12 @@ import {
   isTeammateViewOwner,
   teammateViewHostId
 } from '../../../../../shared/workspace/identity/teammate-view-owner-name'
+import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
+import {
+  agentHomeHostId,
+  agentHomeOwnerHostId,
+  type AgentHomeRow
+} from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import {
   normalizeWorkspaceSessionKeyToWorkspaceId,
   type WorkspaceKey
@@ -27,6 +33,7 @@ export type TeammateViewFocusState = {
   activeWorktreeId?: string | null
   activeTabIdByWorktree?: Readonly<Record<string, string | null | undefined>>
   teammateViewReturnTarget?: TeammateViewReturnTarget | null
+  folderWorkspaces?: readonly AgentHomeRow[]
 }
 
 /** Routing where a viewed teammate workspace's entries go to the view's own host. */
@@ -75,11 +82,20 @@ export function withTeammateViewGlobalsRouted<T extends Partial<WorkspaceSession
     const target = state.teammateViewReturnTarget
     const home = view ? homeOfPersonWorkspace(view) : null
     const worktreeId = view ? (target?.worktreeId ?? home) : state.activeWorktreeId
+    const homeContext = { rows: selectFolderWorkspaces(state) }
+    // Back to the Home itself saves it on its live share's host, as activation would land it.
+    const homeHostId = !home
+      ? LOCAL_EXECUTION_HOST_ID
+      : target?.worktreeId === home
+        ? (agentHomeHostId(home, { ...homeContext, current: target.executionHostId }) ??
+          target.executionHostId)
+        : agentHomeOwnerHostId(home, homeContext)
     const own: Partial<Record<(typeof SESSION_FOCUS_FIELDS)[number], unknown>> = {
       ...(view && {
         activeWorktreeId: worktreeId,
         activeWorkspaceKey: target ? target.workspaceKey : home,
-        activeWorkspaceExecutionHostId: target ? target.executionHostId : LOCAL_EXECUTION_HOST_ID,
+        activeWorkspaceExecutionHostId:
+          target && target.worktreeId !== home ? target.executionHostId : homeHostId,
         activeRepoId: target?.activeRepoId ?? null
       }),
       activeTabId: (worktreeId && state.activeTabIdByWorktree?.[worktreeId]) ?? null
