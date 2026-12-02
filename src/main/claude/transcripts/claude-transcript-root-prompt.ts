@@ -38,5 +38,7 @@ export function matchesClaudeRunningPrompt(
     sessionId: providerSessionId,
     uuid: row.uuid
   })
-  return (items.saved(key) ?? items.localPrompt(row.uuid))?.itemId === userItemId
+  return (
+    key === userItemId || (items.saved(key) ?? items.localPrompt(row.uuid))?.itemId === userItemId
+  )
 }
