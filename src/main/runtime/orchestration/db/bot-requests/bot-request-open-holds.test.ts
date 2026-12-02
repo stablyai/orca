@@ -143,6 +143,14 @@ it('lazily prunes downgrade-settled open_from_session and open_handoff_to_bot ma
   }
   db.db.exec('COMMIT')
 
+  // Also verify orphan open_handoff_to_bot markers (messages deleted by a v52 resetMessages) prune cleanly.
+  db.db
+    .prepare(
+      `INSERT INTO bot_requests (message_id, root_key, from_bot_id, to_bot_id, purpose, depth, record, taken_by, open_handoff_to_bot)
+       VALUES ('msg_orphan_reset', 'msg_orphan_reset', 'helper', 'child', 'handoff', 1, '{}', 'session:child', 'child')`
+    )
+    .run()
+
   expect(db.latestOpenOutgoingLocalBotRequestSequence('chat')).toBeNull()
   expect(db.listOpenReadBotHandoffs('child', 'session:child')).toEqual([])
   expect(

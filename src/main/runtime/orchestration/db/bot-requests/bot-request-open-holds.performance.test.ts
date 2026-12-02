@@ -189,7 +189,11 @@ it('does zero unrelated message reads during targeted chat teardown', async () =
 it('runs unread-reply and session-dispatch checks once per reconcile batch and isolates requestForSession', async () => {
   const session = testOrcaSessionId('00000000-0000-4000-8000-00000000b47c')
   const parents = Array.from({ length: 40 }, (_, i) => {
-    const id = admit(`unheld_${i}`, { to: `orca_session_id:${session}` })
+    const id = admit(`unheld_${i}`, {
+      purpose: i < 20 ? 'handoff' : 'question',
+      openFromSession: i < 20 ? 'upstream-chat' : null,
+      to: `orca_session_id:${session}`
+    })
     db.markAsRead([id], { kind: 'session', sessionId: session })
     return id
   })
@@ -229,7 +233,11 @@ it('runs unread-reply and session-dispatch checks once per reconcile batch and i
     const unreadStatusScans = prepareSpy.mock.calls.filter(([sql]) =>
       String(sql).includes('idx_messages_unread_current_inbox_type')
     )
+    const dispatchScans = prepareSpy.mock.calls.filter(([sql]) =>
+      String(sql).includes('idx_dispatch_creator_orca_session_id')
+    )
     expect(unreadStatusScans).toHaveLength(1)
+    expect(dispatchScans).toHaveLength(1)
     expect(parents.every((id) => db.getBotRequestOutcome(id) === 'unanswered')).toBe(true)
 
     prepareSpy.mockClear()

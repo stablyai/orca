@@ -234,7 +234,6 @@ export function reconcileQuestionBatch(
       if (
         busy(db, facts, taker) ||
         linkedWorking(db, facts, messageId) ||
-        (isHandoff && hasActiveSessionDispatch(db, taker)) ||
         (currentOpenSeq !== null && sequence !== null && sequence < currentOpenSeq)
       ) {
         return null

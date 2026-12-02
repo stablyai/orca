@@ -127,22 +127,22 @@ export function listOpenReadBotHandoffs(
   const byTaker = takenBy !== undefined
   const whereTaker = byTaker ? ' AND r.taken_by = ?2' : ''
   const args = byTaker ? [toBotId, takenBy] : [toBotId]
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: selects BotRequestRow columns plus optional settled flag.
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: selects BotRequestRow columns plus optional message/settled probes.
   const rows = this.db
     .prepare(
-      `SELECT r.*, o.message_id AS _settled
+      `SELECT r.*, m.id AS _msg_id, o.message_id AS _settled
          FROM bot_requests r INDEXED BY idx_bot_requests_open_handoff_to_bot
-         CROSS JOIN messages m ON m.id = r.message_id
+         LEFT JOIN messages m ON m.id = r.message_id
          LEFT JOIN bot_request_outcomes o ON o.message_id = r.message_id
         WHERE r.open_handoff_to_bot = ?1${whereTaker}
-          AND m.read = 1`
+          AND (m.id IS NULL OR m.read = 1)`
     )
-    .all(...args) as (BotRequestRow & { _settled: string | null })[]
-  let sawSettled = false
+    .all(...args) as (BotRequestRow & { _msg_id: string | null; _settled: string | null })[]
+  let sawStale = false
   const open: { request: BotRequestRow; message: MessageRow }[] = []
-  for (const { _settled, ...request } of rows) {
-    if (_settled !== null) {
-      sawSettled = true
+  for (const { _msg_id, _settled, ...request } of rows) {
+    if (_settled !== null || _msg_id === null) {
+      sawStale = true
       continue
     }
     const message = this.getMessageById(request.message_id)
@@ -150,13 +150,16 @@ export function listOpenReadBotHandoffs(
       open.push({ request, message })
     }
   }
-  if (sawSettled) {
+  if (sawStale) {
     this.db
       .prepare(
         `UPDATE bot_requests INDEXED BY idx_bot_requests_open_handoff_to_bot
             SET open_handoff_to_bot = NULL
           WHERE open_handoff_to_bot = ?1${byTaker ? ' AND taken_by = ?2' : ''}
-            AND EXISTS (SELECT 1 FROM bot_request_outcomes o WHERE o.message_id = bot_requests.message_id)`
+            AND (
+              EXISTS (SELECT 1 FROM bot_request_outcomes o WHERE o.message_id = bot_requests.message_id)
+              OR NOT EXISTS (SELECT 1 FROM messages m WHERE m.id = bot_requests.message_id)
+            )`
       )
       .run(...args)
   }
