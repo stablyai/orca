@@ -219,16 +219,22 @@ const OPENED = defineMethod({
   handler: async (params, context) => {
     botItemOwnerActor(context)
     const { runtime } = context
+    const requested =
+      params.seenEventId !== undefined ? parseBotItemEventId(params.seenEventId) : null
+    if (params.seenEventId !== undefined && requested === null) {
+      throw new BotItemError('invalid_argument', 'seenEventId takes an event id such as e41.')
+    }
     const latest = await runtime.botItems.store().latestEventId(params.botId)
+    const target = requested !== null ? Math.min(requested, latest) : latest
     const saved = runtime.bots.list().find((bot) => bot.id === params.botId)?.itemsSeen ?? 0
     // One cursor per bot in its settings, so the desktop and a paired phone agree.
     const seen =
-      latest > saved
+      target > saved
         ? ((
             await runtime.bots.update(params.botId, (bot) => ({
-              itemsSeen: Math.max(bot.itemsSeen ?? 0, latest)
+              itemsSeen: Math.max(bot.itemsSeen ?? 0, target)
             }))
-          ).itemsSeen ?? latest)
+          ).itemsSeen ?? target)
         : saved
     return { seenEventId: botItemEventId(seen) }
   }

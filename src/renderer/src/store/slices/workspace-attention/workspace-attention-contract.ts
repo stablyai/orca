@@ -2,13 +2,19 @@ import type { StateCreator } from 'zustand'
 import type { StoredAgentAttentionUnread } from '@/attention/agent-attention-contract'
 import type { AgentAttentionUnreadWrite } from '@/attention/agent-attention-policy'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import type { NotificationWorkspaceOwner } from '../../../../../shared/notifications/notification-source'
 import type { HostScopedWorktreeKey } from '../../../../../shared/worktree/host-qualified-identity'
 import type { AppState } from '../../types'
 
 export type WorkspaceAttentionSet = Parameters<StateCreator<AppState>>[0]
 export type WorkspaceAttentionGet = Parameters<StateCreator<AppState>>[1]
 
-export type OnScreenAttentionTarget = { worktreeId: string | null; tabId: string }
+/** sessionId: the chat a structured tab shows, whose markers sit under its conversation address. */
+export type OnScreenAttentionTarget = {
+  worktreeId: string | null
+  tabId: string
+  sessionId?: string
+}
 
 /** What a visible, focused window shows: its workspaces (main and floating) and their tabs. */
 export type OnScreenAttention = {
@@ -20,6 +26,7 @@ export type TerminalPaneAttentionTarget = {
   worktreeId: string
   tabId: string
   paneKey: string
+  workspaceOwner?: NotificationWorkspaceOwner
 }
 
 /** The unread records and every transition on them; in-`set()` ones live in `subject-attention-transitions.ts`. */

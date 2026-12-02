@@ -9,6 +9,7 @@ import {
 import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
 import {
   botAgentChoices,
+  botAgentsNotRunnable,
   newBotAgent,
   readyBotDefaultAgent
 } from '../../../../shared/bots/bot-agent-choices'
@@ -68,6 +69,9 @@ export async function hostBotAgentChoices(runtime: OrcaRuntimeService) {
     if (published?.state === 'refused' && published.reason === 'windows') {
       return 'windows'
     }
+    if (published?.state === 'refused' && published.reason === 'too-old') {
+      return 'too-old'
+    }
     return !published || published.state === 'refused' ? 'not-on-host' : 'yes'
   }
   const chatAgents = [
@@ -93,7 +97,10 @@ export async function hostBotAgentChoices(runtime: OrcaRuntimeService) {
   const agents = botAgentChoices(model)
   return {
     agents,
-    defaultAgent: newBotAgent(agents, readyBotDefaultAgent(model, settings.defaultTuiAgent))
+    defaultAgent: newBotAgent(agents, readyBotDefaultAgent(model, settings.defaultTuiAgent)),
+    // Why each bot agent a card asks for can't run here as it is now, for that card; one New bot
+    // only offers to install first counts as not installed. Older hosts omit it.
+    unavailable: botAgentsNotRunnable(model)
   }
 }
 

@@ -349,6 +349,16 @@ describe('protected Antigravity account snapshots', () => {
     await restarted.prepareForLaunch({ mayPrompt: false })
     expect(h.backend.read).not.toHaveBeenCalled()
 
+    // A cache an older build wrote says nothing of expiry: listed unread until read, yet a launch
+    // still settles from it without reading.
+    const { verifiedLogin, ...older } = await store.read()
+    const { expiryRead: _expiryRead, ...olderLogin } = verifiedLogin!
+    await store.write({ ...older, verifiedLogin: olderLogin })
+    expect(await restarted.listAccounts()).toMatchObject({ ...unread, selectedAccountId: id })
+    await restarted.prepareForLaunch({ mayPrompt: false })
+    expect(h.backend.read).not.toHaveBeenCalled()
+    await store.write({ ...older, verifiedLogin })
+
     // agy rewrote its login: which account it holds is unknown until Orca reads it again.
     h.setNative(refreshedWithoutIdToken(2))
     expect(await restarted.listAccounts()).toMatchObject({ ...unread, selectedAccountId: id })
@@ -412,6 +422,81 @@ describe('protected Antigravity account snapshots', () => {
     expect(h.getNative()).toBe(credential('b'))
   })
 
+  it('keeps a login Google will not name when signing in over it, through a restart and a later named token', async () => {
+    const h = harness(refreshedWithoutIdToken(1))
+    await expect(h.service.addCurrentAccount()).rejects.toThrow('Google did not confirm')
+    expect(h.getVault().accounts).toEqual([])
+    await h.service.addCurrentAccount({ keepUnidentified: true })
+    const path = join(dir, 'vault')
+    const store = createEncryptedAntigravityAccountStore(path)
+    await store.write(h.getVault())
+    expect(await store.read()).toMatchObject({
+      accounts: [{ email: null, subject: null, credentials: refreshedWithoutIdToken(1) }]
+    })
+    h.setNative(credential('b', 2))
+    const restarted = new AntigravityAccountService(store, h.backend, Date.now, h.lookupIdentity)
+    const id = (await store.read()).accounts[0].id
+    await restarted.selectAccount(id)
+    expect(h.getNative()).toBe(refreshedWithoutIdToken(1))
+    // agy's next token for that grant names it; the vault takes the name and still reads.
+    h.setNative(credential('a', 1))
+    await restarted.listAccounts()
+    expect(await store.read()).toMatchObject({
+      accounts: [{ id, subject: 'a', credentials: credential('a', 1) }]
+    })
+  })
+
+  it('merges a login saved before Google named it into the saved account Google later names it as', async () => {
+    const h = harness(refreshedWithoutIdToken(1))
+    const unnamed = (await h.service.addCurrentAccount({ keepUnidentified: true })).activeAccountId!
+    h.setNative(credential('a', 2))
+    const named = (await h.service.addCurrentAccount()).activeAccountId!
+    await h.service.selectAccount(unnamed)
+    // agy refreshes the first grant and its token now names the same account.
+    h.setNative(credential('a', 1))
+    expect(await h.service.listAccounts()).toMatchObject({
+      activeAccountId: named,
+      selectedAccountId: named
+    })
+    expect(h.getVault().accounts).toMatchObject([
+      { id: named, subject: 'a', credentials: credential('a', 1) }
+    ])
+    await h.service.prepareForLaunch()
+    expect(h.getNative()).toBe(credential('a', 1))
+  })
+
+  it('lists a keychain login saved without a name as its saved account after a restart', async () => {
+    const h = harness(refreshedWithoutIdToken(1), { keychain: true })
+    const store = createEncryptedAntigravityAccountStore(join(dir, 'vault'))
+    const open = () => new AntigravityAccountService(store, h.backend, Date.now, h.lookupIdentity)
+    const service = open()
+    await service.readCurrentAccount()
+    expect(await service.listAccounts()).toMatchObject({
+      activeAccountId: null,
+      currentAccount: { subject: null, identityKnown: false }
+    })
+    const id = (await service.addCurrentAccount({ keepUnidentified: true })).activeAccountId!
+    expect(id).toBeTruthy()
+    expect(await open().listAccounts()).toMatchObject({ activeAccountId: id })
+  })
+
+  it('moves the selection to a login signed in over the selected one, so launches keep it', async () => {
+    const h = harness(credential('a'))
+    const { accounts } = await h.service.addCurrentAccount()
+    await h.service.selectAccount(accounts[0].id)
+    h.setNative(credential('b', 2))
+    // Another save can reach the new login first; the sign-in's own save still moves the selection.
+    await h.service.addCurrentAccount()
+    const saved = await h.service.addCurrentAccount({ replacing: accounts[0].id })
+    const b = saved.accounts.find((account) => account.subject === 'b')
+    expect(saved.selectedAccountId).toBe(b?.id)
+    // An account selected apart from the one signed in over keeps its selection.
+    h.setNative(credential('c', 3))
+    expect(
+      (await h.service.addCurrentAccount({ replacing: accounts[0].id })).selectedAccountId
+    ).toBe(b?.id)
+  })
+
   it.skipIf(process.platform === 'win32')(
     'refuses a broadly readable persisted snapshot',
     async () => {
@@ -424,4 +509,23 @@ describe('protected Antigravity account snapshots', () => {
       await expect(store.read()).rejects.toThrow('preserved')
     }
   )
+})
+
+it("reports a switch as soon as agy's login is written, even when the check after it fails", async () => {
+  const h = harness(credential('b'))
+  await h.service.addCurrentAccount()
+  h.setNative(credential('a'))
+  const accounts = (await h.service.addCurrentAccount()).accounts
+  const b = accounts.find((account) => account.subject === 'b')!.id
+  const write = h.backend.write
+  h.backend.write = vi.fn(async (contents, expected) => {
+    const written = await write(contents, expected)
+    h.backend.read = vi.fn(async () => {
+      throw new Error('keyring unavailable')
+    })
+    return written
+  })
+  const switched = vi.fn()
+  await expect(h.service.selectAccount(b, switched)).rejects.toThrow()
+  expect(switched).toHaveBeenCalledTimes(1)
 })

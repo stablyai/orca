@@ -5,6 +5,11 @@ import {
   agentBrowserDependencyBinaryPath,
   orcadAgentBrowserNativeName
 } from '../../../shared/remote-runtime/orcad-distribution/orcad-agent-browser-name'
+import {
+  currentWorkerEntryLayout,
+  resolveDevCheckoutRoot,
+  resolveEntryScriptDir
+} from '../../worker-threads/worker-thread-entry-path'
 
 /** A slot carries only its own target's driver, so trying both libc names needs no libc probe. */
 function hostLibcs(): ('glibc' | 'musl')[] {
@@ -12,12 +17,14 @@ function hostLibcs(): ('glibc' | 'musl')[] {
 }
 
 export function resolveOrcadAgentBrowserBinary(): string | null {
+  const checkoutRoot = resolveDevCheckoutRoot(currentWorkerEntryLayout(__dirname))
+  // A relative or Electron argv[1] is not an entry script; fall back to this bundle, never process.cwd().
+  const entryDir = resolveEntryScriptDir() ?? dirname(__filename)
   const candidates = hostLibcs().flatMap((libc) => [
-    join(
-      dirname(process.argv[1] ?? __filename),
-      orcadAgentBrowserNativeName(platform(), arch(), libc)
-    ),
-    join(process.cwd(), ...agentBrowserDependencyBinaryPath(platform(), arch(), libc))
+    join(entryDir, orcadAgentBrowserNativeName(platform(), arch(), libc)),
+    ...(checkoutRoot
+      ? [join(checkoutRoot, ...agentBrowserDependencyBinaryPath(platform(), arch(), libc))]
+      : [])
   ])
   for (const candidate of candidates) {
     if (!existsSync(candidate)) {

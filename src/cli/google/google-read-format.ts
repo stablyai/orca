@@ -117,7 +117,7 @@ export function formatGmailSearch(view: GmailSearchView, query: string): string 
   )
   const zone = Intl.DateTimeFormat().resolvedOptions().timeZone
   return [
-    `${view.threads.length} threads for ${view.account}${about}, times in ${zone}; \`orca gmail read <ref>\` opens one.`,
+    `${view.threads.length} thread${view.threads.length === 1 ? '' : 's'} for ${view.account}${about}, times in ${zone}; \`orca gmail read <ref>\` opens one.`,
     cappedUntrusted(
       'senders, subjects and snippets as the mail has them',
       lines.join('\n'),

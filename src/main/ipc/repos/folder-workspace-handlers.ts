@@ -8,10 +8,14 @@ import {
   FolderWorkspaceCreateArgs,
   FolderWorkspacePathStatusArgs,
   FolderWorkspaceDeleteArgs,
+  FolderWorkspaceGetArgs,
   FolderWorkspaceUpdateArgs,
   parseProjectGroupIpcArgs
 } from './repo-ipc-arg-schemas'
-import { visibleFolderWorkspaces } from '../../persistence/migrating-orcad-catalog/source/catalog/orcad-source-visibility'
+import {
+  visibleFolderWorkspace,
+  visibleFolderWorkspaces
+} from '../../persistence/migrating-orcad-catalog/source/catalog/orcad-source-visibility'
 import {
   isLocalWslMoveRow,
   shouldDropWslMoveProjectUpdate
@@ -20,9 +24,19 @@ import {
 export function registerFolderWorkspaceHandlers(
   mainWindow: BrowserWindow,
   store: Store,
-  runtime: Pick<OrcaRuntimeService, 'deleteFolderWorkspace' | 'createFolderWorkspace'>
+  runtime: Pick<OrcaRuntimeService, 'deleteFolderWorkspace' | 'createFolderWorkspace'> &
+    Partial<Pick<OrcaRuntimeService, 'getExistingOrchestrationDb'>>
 ): void {
   ipcMain.handle('folderWorkspaces:list', (): FolderWorkspace[] => visibleFolderWorkspaces(store))
+
+  ipcMain.handle('folderWorkspaces:get', (_event, rawArgs: unknown): FolderWorkspace | null => {
+    const args = parseProjectGroupIpcArgs(
+      FolderWorkspaceGetArgs,
+      rawArgs,
+      'invalid_folder_workspace_get_args'
+    )
+    return visibleFolderWorkspace(store, args.folderWorkspaceId)
+  })
 
   ipcMain.handle('folderWorkspaces:getPathStatus', async (_event, rawArgs: unknown) => {
     const args = parseProjectGroupIpcArgs(
@@ -103,6 +117,8 @@ export function registerFolderWorkspaceHandlers(
       'invalid_folder_workspace_delete_args'
     )
     // Runtime owns teardown of PTYs, browsers and sessions, plus success notifications.
+    const { assertNotBotGroupHomeFolderWorkspace } = await import('../../bots/bot-group-runtime')
+    assertNotBotGroupHomeFolderWorkspace(runtime, args.folderWorkspaceId)
     return (await runtime.deleteFolderWorkspace(args.folderWorkspaceId, args)).deleted
   })
 }

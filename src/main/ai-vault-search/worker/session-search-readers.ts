@@ -3,6 +3,8 @@ import type { SessionSearchHostScope } from '../session-search-service'
 import { SessionSearchWorkerClient } from './session-search-worker-client'
 import type { SearchWorkerCommand, SearchWorkerResponse } from './session-search-worker-protocol'
 
+const READER_IDLE_TEARDOWN_MS = 60_000
+
 /** Two fixed slots count retiring native readers against capacity until their exit. */
 export class SessionSearchReaders {
   private readonly slots = Array.from(
@@ -12,7 +14,7 @@ export class SessionSearchReaders {
       opened: number
       opening: Promise<void> | null
     } => ({
-      client: new SessionSearchWorkerClient(),
+      client: new SessionSearchWorkerClient(undefined, undefined, false, READER_IDLE_TEARDOWN_MS),
       opened: -1,
       opening: null
     })
@@ -25,16 +27,49 @@ export class SessionSearchReaders {
   query(request: AiVaultSearchRequest, scope?: SessionSearchHostScope, signal?: AbortSignal) {
     return this.execute({ op: 'query', request, scope }, signal)
   }
+  private pickSlot() {
+    return (
+      this.slots.find((s) => !s.client.retiring && !s.client.busy) ??
+      this.slots.find((s) => !s.client.retiring)
+    )
+  }
   private execute(
     command: SearchWorkerCommand,
     signal?: AbortSignal
   ): Promise<SearchWorkerResponse> {
-    const slot =
-      this.slots.find((s) => !s.client.retiring && !s.client.busy) ??
-      this.slots.find((s) => !s.client.retiring)
-    if (this.closed || signal?.aborted || !slot) {
+    if (this.closed || signal?.aborted) {
       return Promise.reject(new Error('Could not search sessions'))
     }
+    const slot = this.pickSlot()
+    if (!slot) {
+      const idleRetiring = this.slots.filter((s) => s.client.retiredFromIdle)
+      if (idleRetiring.length === 0) {
+        return Promise.reject(new Error('Could not search sessions'))
+      }
+      return this.executeAfterIdleRetirement(command, signal, idleRetiring)
+    }
+    return this.executeOnSlot(slot, command, signal)
+  }
+  private async executeAfterIdleRetirement(
+    command: SearchWorkerCommand,
+    signal: AbortSignal | undefined,
+    idleRetiring: (typeof this.slots)[number][]
+  ): Promise<SearchWorkerResponse> {
+    await Promise.race(idleRetiring.map((s) => s.client.retired()))
+    if (this.closed || signal?.aborted) {
+      throw new Error('Could not search sessions')
+    }
+    const slot = this.pickSlot()
+    if (!slot) {
+      throw new Error('Could not search sessions')
+    }
+    return this.executeOnSlot(slot, command, signal)
+  }
+  private executeOnSlot(
+    slot: (typeof this.slots)[number],
+    command: SearchWorkerCommand,
+    signal?: AbortSignal
+  ): Promise<SearchWorkerResponse> {
     return new Promise((resolve, reject) => {
       let finished = false
       const finish = (error?: unknown, value?: SearchWorkerResponse) => {

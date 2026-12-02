@@ -26,6 +26,7 @@ import type {
 import { resolveWorktreeHostId } from '../worktree/row-presentation/worktree-host-context-labels'
 import type { MobileLineageStores } from '../worktree/agent-lineage/mobile-workspace-lineage'
 import { botStatusLine, mobileBotAvatarSource } from './host-bot-row-facts'
+import type { WorktreeStatus } from '../../../src/shared/worktree/row-display/worktree-status-rollup'
 import {
   botPurposeSnippet,
   matchBotSearchText,
@@ -74,10 +75,17 @@ export type DrawnBotEntry = {
   items: WorkspaceListItem[]
   preview?: NonNullable<Section['botPreview']>[number]
   activity: BotSidebarEntryActivity
+  /** Its agents or any workspace it lists are working or asking now, so a capped list keeps it. */
+  live: boolean
 }
 
 /** A host's name and down word by id, for worker lines on another computer than their bot's. */
 export type BotHostNames = ReadonlyMap<ExecutionHostId, { label: string; offline?: string }>
+
+/** Work a capped list never hides: running, or a needs-you dot (asking, failed, unconfirmed). */
+function isLiveStatus(status: WorktreeStatus): boolean {
+  return status === 'working' || status === 'monitoring' || botStatusNeedsAttention(status)
+}
 
 /** About what a row's line shows of a purpose before it cuts. */
 const PURPOSE_SHOWN = 32
@@ -173,9 +181,12 @@ export function drawHostBotEntries(
         agentByPaneKey
       })
       if (!query || matchBotSearchText(entry.group.name, inputs.search)) {
+        const dot = groupRow.view.botGroupFacts?.dot
         drawn.push({
           entry,
           items: [groupRow],
+          // A group's dot comes from its members' sessions, which its home row's status misses.
+          live: dot === 'working' || dot === 'permission',
           activity: {
             needsYou: botStatusNeedsAttention(getWorktreeDotStatus(home.row)),
             activityAt: Math.max(activityAt([home.row]), entry.group.latest?.at ?? 0)
@@ -303,6 +314,12 @@ export function drawHostBotEntries(
     drawn.push({
       entry,
       items: [botRow, ...(listsUnder ? shownLines : [])],
+      // Every listed workspace counts, nested ones too: Hide bot workspaces lists them under this bot alone.
+      live:
+        !offline &&
+        [home.row, ...allLines.map((line) => line.row)].some((row) =>
+          isLiveStatus(getWorktreeDotStatus(row))
+        ),
       preview: {
         ...preview,
         // What its row's Needs you count reads, which the folded header adds up; a down host's is

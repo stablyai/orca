@@ -1,6 +1,7 @@
 import { awaitProviderChildSpawn, directOwnerUnreaped, type ProviderChild } from './provider-child'
 import { DirectProviderChild } from './direct-provider-child'
 import { registerAgentProcess } from '../memory/agent-process-registry'
+import { noteRuntimeReleaseUser } from '../node-runtime/managed-runtime-release-users'
 import { spawnProviderProcess, type ProviderProcessSpawner } from './provider-process-spawn'
 import { RetryableProcessExitProof } from '@orca/process-host/retryable-process-exit-proof'
 import type { ProviderProcessLaunch } from './provider-process-launch'
@@ -198,6 +199,8 @@ export function spawnManagedProviderProcess(
   })
   // Hosted launches publish their pid only once the agent host starts them.
   void awaitProviderChildSpawn(child).then(() => {
+    // A chat running Orca's copy holds that release until it exits.
+    void noteRuntimeReleaseUser([spec.command, ...spec.args], child.pid)
     if (child.pid !== undefined && !agentMemoryRetired && !child.numericIdentityRetired) {
       // A directly spawned owner keeps its pid until reaped, so its tree (what it still holds after the
       // CLI exits) counts until then. Otherwise, once the leader exits or its outcome is lost, its pid

@@ -10,15 +10,14 @@ import {
   structuredWorkerSessionIdOf
 } from '../workers/lifecycle/session-worker-liveness'
 import { chatAssigneeSessionId } from '../workers/lifecycle/chat-assignee'
-import {
-  structuredAgentSessionPaneKey,
-  structuredAgentSessionTabId
-} from '../../../../shared/agent-session/view/structured-agent-session-projection'
+import { chatPaneKey } from '../../../../shared/agent-session/view/structured-agent-session-projection'
 import { mintFleetAgentStatusEvidence } from '../../../../shared/orchestration/fleet/orchestration-fleet-agent-status-evidence'
 import type { WorkerDockEntry } from '../../../../shared/orchestration/dock/worker-dock'
 import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
+import { agentBackgroundWait } from '../../../../shared/agent-status/lifecycle/agent-background-wait'
+import { sessionWorkerActivityBadge } from '../../../../shared/orchestration/workers/worker-activity-badge'
 
-type WorkerDockActivity = {
+export type WorkerDockActivity = {
   episode: string
   state: WorkerDockEntry['state']
   changedAt: number
@@ -26,15 +25,18 @@ type WorkerDockActivity = {
 type WorkerDockActivityStore = {
   revision: number
   bySource: Map<string, Map<string, WorkerDockActivity>>
+  /** Other chats' candidate workers by reading chat, then owning chat: each chat whose Other chats
+   *  rows count them keeps its own, so two chats reading the same owner never evict each other. */
+  elsewhere: Map<string, Map<string, Map<string, WorkerDockActivity>>>
 }
 
 // Agent status already lives in memory, so the running/idle look it derives does too: no DB write per status change.
 const stores = new WeakMap<OrchestrationDb, WorkerDockActivityStore>()
 
-function activityStore(db: OrchestrationDb): WorkerDockActivityStore {
+export function activityStore(db: OrchestrationDb): WorkerDockActivityStore {
   let store = stores.get(db)
   if (!store) {
-    store = { revision: 0, bySource: new Map() }
+    store = { revision: 0, bySource: new Map(), elsewhere: new Map() }
     stores.set(db, store)
   }
   return store
@@ -53,7 +55,7 @@ export function workerDockActivityRevision(db: OrchestrationDb): number {
   return stores.get(db)?.revision ?? 0
 }
 
-type ActivityRuntime = Pick<
+export type ActivityRuntime = Pick<
   OrcaRuntimeService,
   | 'readAgentStatusOfPanes'
   | 'readObservedAgentStatusPaneIdentityFn'
@@ -76,14 +78,20 @@ function statusFresh(status: AgentStatusIpcPayload, now: number): boolean {
   )
 }
 
-function paneStatuses(runtime: ActivityRuntime, pane: string): AgentStatusIpcPayload[] {
+export function paneStatuses(runtime: ActivityRuntime, pane: string): AgentStatusIpcPayload[] {
   return runtime.readAgentStatusOfPanes([pane]).filter((row) => row.paneKey === pane)
 }
 
 /** What one pane's status adds to the dock's look; a heartbeat leaves it the same. */
-function paneSignature(rows: readonly AgentStatusIpcPayload[], now: number): string {
+export function paneSignature(rows: readonly AgentStatusIpcPayload[], now: number): string {
   return JSON.stringify(
-    rows.map((row) => [row.state, row.stateStartedAt, row.structuredHost, statusFresh(row, now)])
+    rows.map((row) => [
+      row.state,
+      row.stateStartedAt,
+      row.structuredHost,
+      statusFresh(row, now),
+      Boolean(agentBackgroundWait(row))
+    ])
   )
 }
 
@@ -125,33 +133,21 @@ export function workerDockActivitySource(
   }
 }
 
-/** The host normalizes each represented status episode once; replay and heartbeats keep its time. */
-export function refreshWorkerDockActivity(
+/** A ready worker's dispatch row: id, assignee_pane_key, assignee_handle, process_incarnation. */
+type ActivityCandidate = Readonly<Record<string, unknown>>
+
+/** One pass over some ready workers: each worker's look from its pane's status, the earliest time a
+ *  fresh status goes stale, and the panes worth watching. Reads pane statuses; a ready worker whose
+ *  assignee is a chat may also read that chat's durable worker session rows (indexed lookups). */
+export function deriveActivity(
   db: OrchestrationDb,
-  party: string,
   runtime: ActivityRuntime,
-  panes?: Set<string>
-): number | null {
-  const source = workerDockSession(party)
-  const now = Date.now()
+  candidates: readonly ActivityCandidate[],
+  previous: ReadonlyMap<string, WorkerDockActivity> | undefined,
+  panes: Set<string> | undefined,
+  now: number
+): { next: Map<string, WorkerDockActivity>; changed: boolean; expiresAt: number | null } {
   let expiresAt: number | null = null
-  const candidates = db.db
-    .prepare(
-      `SELECT d.id, d.assignee_pane_key, d.assignee_handle, d.process_incarnation
-    FROM worker_dock_facts f INDEXED BY worker_dock_source_state
-    JOIN dispatch_contexts d ON d.id = f.dispatch_id WHERE f.source = ? AND f.state = 'ready'`
-    )
-    .all(source)
-  panes?.clear()
-  for (const row of candidates) {
-    if (typeof row.assignee_pane_key === 'string') {
-      panes?.add(row.assignee_pane_key)
-    }
-  }
-  if (!candidates.length) {
-    stores.get(db)?.bySource.delete(source)
-    return null
-  }
   // Only the panes these workers run in are read, never every pane's status.
   const byPane = new Map<string, AgentStatusIpcPayload | undefined>()
   const statusOf = (pane: string) => {
@@ -168,9 +164,7 @@ export function refreshWorkerDockActivity(
       ? mintFleetAgentStatusEvidence(status, { kind: 'unresolved', reason: 'pane_not_bound' })
       : undefined
   })
-  const store = activityStore(db)
-  const previous = store.bySource.get(source)
-  // Only the source's ready workers are kept, so a settled or deleted worker's entry goes with it.
+  // Only the given ready workers are kept, so a settled or deleted worker's entry goes with it.
   const next = new Map<string, WorkerDockActivity>()
   let changed = previous !== undefined && previous.size !== candidates.length
   for (const row of candidates) {
@@ -189,7 +183,7 @@ export function refreshWorkerDockActivity(
       chatAssigneeSessionId(subject.agentTerminalHandle) ??
       structuredWorkerSessionIdOf(subject, null)
     if (known) {
-      panes?.add(structuredAgentSessionPaneKey(structuredAgentSessionTabId(known), known))
+      panes?.add(chatPaneKey(known))
     }
     const pane =
       session?.status === 'live' && session.activity
@@ -212,20 +206,26 @@ export function refreshWorkerDockActivity(
     if (fresh && status.structuredHost !== 'owned') {
       const deadline =
         (status.evidenceObservedAt ?? status.receivedAt) + AGENT_STATUS_STALE_AFTER_MS
-      if (deadline > now) {
+      // Fresh at its deadline too: arm a check for just after it.
+      if (deadline >= now) {
         expiresAt = Math.min(expiresAt ?? deadline, deadline)
       }
     }
     // A session the host proved exited (e.g. Orca quit mid-turn) stopped; it is not unavailable.
+    const badge = fresh
+      ? sessionWorkerActivityBadge({
+          state: 'working',
+          activity: status.state,
+          backgroundWait: agentBackgroundWait(status) ?? undefined
+        })
+      : null
     const state = !fresh
       ? session?.status === 'exited'
         ? 'unexpected'
         : 'unavailable'
-      : status.state === 'working'
+      : badge === 'working'
         ? 'running'
-        : status.state === 'done'
-          ? 'idle'
-          : 'coordinator'
+        : (badge ?? 'coordinator')
     const episode = fresh
       ? JSON.stringify([row.process_incarnation, status.stateStartedAt, state])
       : state
@@ -237,6 +237,50 @@ export function refreshWorkerDockActivity(
       changed = true
     }
   }
+  return { next, changed, expiresAt }
+}
+
+export function collectAssigneePanes(
+  candidates: readonly ActivityCandidate[],
+  panes?: Set<string>
+) {
+  panes?.clear()
+  for (const row of candidates) {
+    if (typeof row.assignee_pane_key === 'string') {
+      panes?.add(row.assignee_pane_key)
+    }
+  }
+}
+
+/** The host normalizes each represented status episode once; replay and heartbeats keep its time. */
+export function refreshWorkerDockActivity(
+  db: OrchestrationDb,
+  party: string,
+  runtime: ActivityRuntime,
+  panes?: Set<string>
+): number | null {
+  const source = workerDockSession(party)
+  const candidates = db.db
+    .prepare(
+      `SELECT d.id, d.assignee_pane_key, d.assignee_handle, d.process_incarnation
+    FROM worker_dock_facts f INDEXED BY worker_dock_source_state
+    JOIN dispatch_contexts d ON d.id = f.dispatch_id WHERE f.source = ? AND f.state = 'ready'`
+    )
+    .all(source)
+  collectAssigneePanes(candidates, panes)
+  if (!candidates.length) {
+    stores.get(db)?.bySource.delete(source)
+    return null
+  }
+  const store = activityStore(db)
+  const { next, changed, expiresAt } = deriveActivity(
+    db,
+    runtime,
+    candidates,
+    store.bySource.get(source),
+    panes,
+    Date.now()
+  )
   store.bySource.set(source, next)
   if (changed) {
     store.revision += 1

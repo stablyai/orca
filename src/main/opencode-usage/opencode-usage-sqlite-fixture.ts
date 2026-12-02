@@ -37,7 +37,7 @@ const LEGACY_SESSION_TABLE = `
   );
 `
 
-const V2_SESSION_TABLE = `
+export const V2_SESSION_TABLE = `
   CREATE TABLE session_v2 (
     id TEXT PRIMARY KEY, project_id TEXT NOT NULL, workspace_id TEXT, parent_id TEXT,
     fork_session_id TEXT, fork_boundary TEXT, slug TEXT NOT NULL, directory TEXT NOT NULL,

@@ -177,8 +177,8 @@ export function managedServerOutcomeLabel(
   const code = result.code ?? ''
   if (code === 'orcad_stop_active_environment') {
     return t(
-      'auto.components.settings.managedServers.outcome.defaultServer',
-      'Not done: this server is the default host for new projects. Choose another one under New projects open on before stopping it.'
+      'auto.components.settings.managedServers.outcome.defaultServerRowMenu',
+      'Not done: this server is the default host for new projects. Change the default from a server’s ⋯ menu before stopping it.'
     )
   }
   // Checked before verdicts: Stop reports a held host as unverifiable.

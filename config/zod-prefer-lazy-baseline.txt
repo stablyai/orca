@@ -17,7 +17,7 @@
 1 src/shared/attachment-text/attachment-text-source.ts
 2 src/shared/bots/bot-chat-tree-schema.ts
 1 src/shared/bots/bot-proposal.ts
-5 src/shared/plugins/artifacts/plugin-theme-artifact.ts
+1 src/shared/plugins/artifacts/plugin-theme-artifact.ts
 1 src/shared/plugins/capabilities/plugin-capabilities.ts
 1 src/shared/plugins/catalog/plugin-catalog-release.ts
 8 src/shared/plugins/catalog/plugin-detail-fields.ts

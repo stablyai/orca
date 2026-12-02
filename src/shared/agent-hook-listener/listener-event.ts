@@ -110,4 +110,8 @@ export type AntigravityChildWork = {
   openSubagents?: Set<string>
   /** When a subagent last sent a fully idle Stop after the parent's latest event; agy may then end with no parent Stop. */
   helpersIdleAt?: number
+  /** Parent turn called swarm_wait without error; the Stop it triggers parks the turn rather than finishing it. */
+  swarmWaitParked?: boolean
+  /** Child conversations whose current turn called swarm_wait without error; their parking Stop does not open helpersIdleAt. */
+  swarmWaitParkedChildren?: Set<string>
 }
