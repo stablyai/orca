@@ -5,7 +5,11 @@ import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { botRefKey } from '@/lib/bot-hosts'
 import { useNow } from '@/lib/window-activity/use-now'
 import type { Bot } from '../../../../shared/bot-types'
-import { botGroupSessionIds, type BotGroup } from '../../../../shared/bots/bot-group'
+import {
+  botGroupMemberSessionIds,
+  botGroupSessionIds,
+  type BotGroup
+} from '../../../../shared/bots/bot-group'
 import { BOT_ITEM_GROUP_IDS, type BotItemFilter } from '../../../../shared/bots/bot-item-groups'
 import type { BotItem } from '../../../../shared/bots/bot-items'
 import { BotGroupPanelHeader } from './BotGroupPanelHeader'
@@ -40,18 +44,19 @@ export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.El
   const t = useTranslate()
   const [heldKey, setHeldKey] = useState<string | null>(null)
   const members = useBotGroupMembers(group, heldKey)
+  const groupChatIds = useMemo(() => botGroupSessionIds([group, ...(group.threads ?? [])]), [group])
   const [botIds, setBotIds] = useState<readonly string[] | null>(null)
   const [needsYouOnly, setNeedsYouOnly] = useState(false)
   const filter: BotItemFilter = useMemo(() => {
     // A member that left drops out of the filter.
     const shown = botIds?.filter((id) => members.some((bot) => bot.id === id)) ?? []
     return {
-      chatIds: null,
+      chatIds: groupChatIds,
       botIds: shown.length > 0 ? shown : null,
       needsYou: needsYouOnly
     }
-  }, [botIds, members, needsYouOnly])
-  const cleared: BotItemFilter = { chatIds: null, botIds: null, needsYou: false }
+  }, [groupChatIds, botIds, members, needsYouOnly])
+  const cleared: BotItemFilter = { chatIds: groupChatIds, botIds: null, needsYou: false }
   const [returnTo, setReturnTo] = useState<string | null>(null)
   const setFilter = (next: BotItemFilter): void => {
     setReturnTo(null)
@@ -59,7 +64,8 @@ export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.El
     setNeedsYouOnly(next.needsYou)
   }
   const clock = useNow(60_000)
-  const merged = useBotGroupItems(members, filter, clock)
+  const memberChatIds = useMemo(() => (bot: Bot) => botGroupMemberSessionIds(group, bot), [group])
+  const merged = useBotGroupItems(members, filter, clock, memberChatIds)
   const facePictures = useBotGroupFacePictures()
   useEffect(() => facePictures.retain(members), [facePictures, members])
   const walk = useBotItemWalk(merged.list, `group:${group.id}`)

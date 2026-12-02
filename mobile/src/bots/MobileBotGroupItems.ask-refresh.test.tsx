@@ -150,7 +150,10 @@ const group = {
   members: [{ botId: 'bot-a', sessionId: 'room' }],
   replyMode: { kind: 'mentions' }
 }
-const planned = makeTestBotItem(1, { status: 'planned' })
+const planned = makeTestBotItem(1, {
+  status: 'planned',
+  chat: { kind: 'chat', id: 'room', title: 'Example group' }
+})
 let askNotice = 0
 const reads = () => ({ rooms: 0, all: 0, bots: {}, asks: { all: askNotice, bots: {} } })
 const props = () => ({
@@ -240,7 +243,7 @@ it('withholds the drawer empty claim until the ask refresh succeeds, and Retry r
       response(
         tree([
           {
-            chatId: 'example-chat',
+            chatId: 'room',
             title: 'Example question',
             origin: 'side',
             live: 'needs-you',
@@ -294,7 +297,17 @@ it.each([false, true])(
             BotItemsOwnerList.pick({ botId: true }).safeParse(entry.args[1]).data?.botId === id
         )!
       matching('bots.items.owner.list').resolve(
-        response({ items: [planned], counts: {}, seenEventId: 'e10' })
+        response({
+          items: [
+            makeTestBotItem(id === 'bot-b' ? 2 : 1, {
+              status: 'planned',
+              owner: { botId: id, name: id === 'bot-b' ? 'Example second' : 'Example agent' },
+              chat: { kind: 'chat', id: id === 'bot-b' ? 'room-b' : 'room', title: 'Example group' }
+            })
+          ],
+          counts: {},
+          seenEventId: 'e10'
+        })
       )
       matching('bots.chatTree').resolve(response(tree(chats)))
     }
@@ -344,7 +357,7 @@ it.each([false, true])(
     await act(async () => {
       resolveMember('bot-a', [
         {
-          chatId: 'example-chat',
+          chatId: 'room',
           title: 'Example question',
           origin: 'side',
           live: 'needs-you',
@@ -381,7 +394,7 @@ it('hides a group ask answered under the key its row answers with', async () => 
       response(
         tree([
           {
-            chatId: 'example-chat',
+            chatId: 'room',
             title: 'Example question',
             origin: 'side',
             live: 'needs-you',
@@ -411,4 +424,62 @@ it('hides a group ask answered under the key its row answers with', async () => 
     expect(held.undo()).toBe(true)
   })
   expect(text()).toContain('Example question')
+})
+
+it('excludes items and asks from another group where the same bot is also working', async () => {
+  const otherGroupItem = makeTestBotItem(2, {
+    status: 'working',
+    title: 'Other group task',
+    chat: { kind: 'chat', id: 'other-group-room', title: 'Other group' }
+  })
+  await act(async () => {
+    renderer = create(createElement(MobileBotGroupItems, props()))
+  })
+  await act(async () => {
+    request('bots.groups.list').resolve(response({ groups: [group] }))
+  })
+  await flush()
+  const itemsReq = request('bots.items.owner.list')
+  expect(itemsReq.args[1]).toMatchObject({ botId: 'bot-a', chatId: 'room' })
+  await act(async () => {
+    itemsReq.resolve(response({ items: [planned, otherGroupItem], counts: {}, seenEventId: 'e10' }))
+    request('bots.chatTree').resolve(
+      response(
+        tree([
+          {
+            chatId: 'other-group-room',
+            title: 'Other group question',
+            origin: 'side',
+            live: 'needs-you',
+            lastActiveAt: 1,
+            unread: false,
+            closed: false,
+            running: [],
+            runningTotal: 0,
+            finished: [],
+            finishedTotal: 0,
+            failedTotal: 0
+          },
+          {
+            chatId: 'room',
+            title: 'This group question',
+            origin: 'side',
+            live: 'needs-you',
+            lastActiveAt: 1,
+            unread: false,
+            closed: false,
+            running: [],
+            runningTotal: 0,
+            finished: [],
+            finishedTotal: 0,
+            failedTotal: 0
+          }
+        ])
+      )
+    )
+  })
+  await flush()
+  expect(text()).toContain('This group question')
+  expect(text()).not.toContain('Other group question')
+  expect(text()).not.toContain('Other group task')
 })

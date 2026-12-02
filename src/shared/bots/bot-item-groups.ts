@@ -2,6 +2,7 @@
 // Closed. Rows changed since the owner last opened the tab come first, then the latest change; Snoozed,
 // soonest back first.
 import type { BotItemsStale } from '../bot-types'
+import type { BotNeed } from './bot-now'
 import { shownRowCount } from '../list-overflow'
 import {
   BOT_ITEM_DEFAULT_STALE_DAYS,
@@ -124,6 +125,52 @@ export function botItemsByDispatch(items: readonly BotItem[]): Map<string, BotIt
     }
   }
   return byDispatch
+}
+
+/** The chat an ask belongs to, as the filter names chats: its own, or for a worker its item's chat,
+ *  else Home Chat's when Home Chat started it. Null for a sign-in or access request. */
+export function botNeedChat(
+  need: BotNeed<unknown, unknown>,
+  homeChatId: string | null,
+  itemOf: (dispatchId: string) => Pick<BotItem, 'chat'> | null
+): string | null {
+  switch (need.kind) {
+    case 'chat':
+      return homeChatId
+    case 'side-chat':
+      return need.sessionId
+    case 'session': {
+      const { row } = need
+      if (row.kind !== 'worker') {
+        return row.sessionId
+      }
+      const item = row.dispatchId ? itemOf(row.dispatchId) : null
+      return item?.chat.id ?? (row.origin.kind === 'chat' ? homeChatId : null)
+    }
+    case 'connector':
+    case 'access':
+      return null
+    // Answered for the bot as a whole, so it lists under its Home Chat.
+    case 'paired-ask':
+      return homeChatId
+  }
+}
+
+/** One bot's asks a filter shows beside its items: a chat's own ask and its workers' asks. A sign-in or
+ *  an access request is no chat's (`chatOf` null), so only a list of every chat has it. */
+export function filterBotNeeds<N>(
+  needs: readonly N[],
+  filter: BotItemFilter,
+  chatOf: (need: N) => string | null
+): readonly N[] {
+  const { chatIds } = filter
+  if (chatIds === null) {
+    return needs
+  }
+  return needs.filter((need) => {
+    const chat = chatOf(need)
+    return chat !== null && chatIds.includes(chat)
+  })
 }
 
 export function groupBotItems(

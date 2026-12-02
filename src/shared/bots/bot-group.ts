@@ -89,10 +89,31 @@ export function findBotGroupRoomOfSession(
 
 /** Every session that is or was a member of these rooms: the chats a group's items come from. */
 export function botGroupSessionIds(
-  rooms: readonly Pick<BotGroup, 'members' | 'formerSessionIds'>[]
+  rooms: readonly (Pick<BotGroup, 'members' | 'formerSessionIds'> &
+    Partial<Pick<BotGroup, 'remoteMembers'>>)[]
 ): string[] {
   return rooms.flatMap((room) => [
     ...room.members.map((member) => member.sessionId),
+    ...(room.formerSessionIds ?? []),
+    ...(room.remoteMembers ?? []).map((member) => member.chatSessionId)
+  ])
+}
+
+/** The chats in a group that can hold items for one member bot: its own room/thread sessions plus
+ *  former room sessions (which do not record their member), or its paired remote Home Chat. */
+export function botGroupMemberSessionIds(
+  group: Pick<BotGroup, 'hostId' | 'members' | 'formerSessionIds' | 'threads' | 'remoteMembers'>,
+  bot: { id: string; hostId?: string }
+): string[] {
+  if (bot.hostId !== undefined && bot.hostId !== group.hostId) {
+    return (group.remoteMembers ?? [])
+      .filter(
+        (member) => member.botId === bot.id && `runtime:${member.environmentId}` === bot.hostId
+      )
+      .map((member) => member.chatSessionId)
+  }
+  return [group, ...(group.threads ?? [])].flatMap((room) => [
+    ...room.members.filter((member) => member.botId === bot.id).map((member) => member.sessionId),
     ...(room.formerSessionIds ?? [])
   ])
 }
