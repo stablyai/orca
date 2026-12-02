@@ -23,6 +23,10 @@ import {
 import { wrapWindowsDirectCmdHookCommand } from '../../agent-hooks/installation/commands/windows-direct-cmd-hook-command'
 import { buildWindowsNativeHookGuard } from '../../agent-hooks/installation/commands/windows-native-hook-guard-command'
 import { hookDefaultConfigDir } from './hook-default-config-dir'
+import type {
+  ClaudeCompatibleConfigDirName,
+  ClaudeCompatibleHookScriptBaseName
+} from './claude-compatible-hook-names'
 import { withPlannedAsync, type ClaudeManagedHookPlan } from './claude-managed-hook-events'
 import {
   claudeManagedHookForms,
@@ -30,14 +34,8 @@ import {
 } from './claude-async-permission-request'
 
 export type ClaudeCompatibleHookSettings = {
-  configDirName: '.claude' | '.openclaude' | '.qoder' | '.qoder-cn' | '.qwen' | '.codebuddy'
-  scriptBaseName:
-    | 'claude-hook'
-    | 'openclaude-hook'
-    | 'qoder-hook'
-    | 'qoder-cn-hook'
-    | 'qwen-code-hook'
-    | 'codebuddy-hook'
+  configDirName: ClaudeCompatibleConfigDirName
+  scriptBaseName: ClaudeCompatibleHookScriptBaseName
   usesWindowsCompatLauncher: boolean
   windowsHookShell?: 'powershell'
 }

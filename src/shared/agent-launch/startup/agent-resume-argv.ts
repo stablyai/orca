@@ -84,6 +84,9 @@ export function getAgentResumeArgv(
       return providerSession.key === 'session_id' ? ['jcode', '--resume', id] : null
     case 'kiro':
       return providerSession.key === 'session_id' ? ['kiro-cli', '--resume-id', id] : null
+    // killi resolves the id among the sessions of the folder it starts in.
+    case 'killi':
+      return providerSession.key === 'session_id' ? ['killi', '--resume', id] : null
     case 'hermes':
       return providerSession.key === 'session_id'
         ? ['hermes', ...hermesStateDbProfileArgs(providerSession.transcriptPath), '--resume', id]

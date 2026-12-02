@@ -48,7 +48,7 @@ function readCompatibleState(
 }
 
 export function normalizeCompatibleLifecycleEvent(
-  source: 'qoder' | 'qoder-cn' | 'codebuddy',
+  source: 'qoder' | 'qoder-cn' | 'codebuddy' | 'killi',
   state: HookListenerState,
   eventName: unknown,
   promptText: string,
@@ -58,8 +58,8 @@ export function normalizeCompatibleLifecycleEvent(
   if (shouldIgnoreCompactContinuationUserPromptSubmit(eventName, promptText)) {
     return null
   }
-  // CodeBuddy emits SessionStart after UserPromptSubmit, so it cannot settle a turn.
-  if (source === 'codebuddy' && eventName === 'SessionStart') {
+  // CodeBuddy and killi emit SessionStart after UserPromptSubmit, so it cannot settle a turn.
+  if ((source === 'codebuddy' || source === 'killi') && eventName === 'SessionStart') {
     return null
   }
   // CodeBuddy also fires PermissionRequest before auto-review allows; real prompts send Notification.
