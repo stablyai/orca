@@ -8,7 +8,7 @@ import {
   NativeChatViewTabContext,
   releaseNativeChatViewTabs
 } from '../pane/ownership/native-chat-view-memory'
-import { useManagedClaudeSignIn } from './native-chat-managed-claude-sign-in'
+import { useManagedAccountSignIn } from './native-chat-managed-account-sign-in'
 
 const login = vi.hoisted(() => ({ finish: (_signedIn: boolean): void => {} }))
 vi.mock('@/lib/provider-accounts/claude-account-sign-in', () => ({
@@ -38,7 +38,7 @@ afterEach(() => {
 
 it('a Claude sign-in that finishes while its chat is switched away shows signed in on return', async () => {
   const failure = { kind: 'signedOut' }
-  const first = renderHook(() => useManagedClaudeSignIn('account-1', failure, 1), {
+  const first = renderHook(() => useManagedAccountSignIn('claude', 'account-1', failure, 1), {
     wrapper: inTab
   })
   act(() => first.result.current?.signIn())
@@ -48,7 +48,7 @@ it('a Claude sign-in that finishes while its chat is switched away shows signed 
     await Promise.resolve()
     await Promise.resolve()
   })
-  const back = renderHook(() => useManagedClaudeSignIn('account-1', failure, 1), {
+  const back = renderHook(() => useManagedAccountSignIn('claude', 'account-1', failure, 1), {
     wrapper: inTab
   })
   expect(back.result.current?.signedIn).toBe(true)

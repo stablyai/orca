@@ -124,6 +124,12 @@ function signInDescription(
       'Signs agy in with Google in your browser'
     )
   }
+  if (!signIn.loginCommand && entry?.agent === 'codex') {
+    return t(
+      'components.native-chat.signInNotice.signsInCodexAccount',
+      'Signs in this Codex account'
+    )
+  }
   if (!signIn.loginCommand) {
     return t(
       'components.native-chat.signInNotice.signsInClaudeAccount',

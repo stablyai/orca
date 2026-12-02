@@ -22927,6 +22927,7 @@
         "opensAntigravitySettings": "Öffnet Einstellungen → Konten → Antigravity",
         "signIn": "Anmelden",
         "signsInClaudeAccount": "Meldet dieses Claude-Konto an",
+        "signsInCodexAccount": "Meldet dieses Codex-Konto an",
         "runsCommand": "Führt {{command}} in einem Terminal aus",
         "thenSlashCommand": "Anmelden und dann {{slashCommand}} eingeben.",
         "signsInAgy": "Meldet agy im Browser mit Google an"

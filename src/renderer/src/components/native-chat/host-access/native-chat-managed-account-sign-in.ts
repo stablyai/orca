@@ -1,5 +1,6 @@
 import { useCallback, useMemo } from 'react'
 import { signInToClaudeAccount } from '@/lib/provider-accounts/claude-account-sign-in'
+import { signInToCodexAccount } from '@/lib/provider-accounts/codex-account-sign-in'
 import { useNativeChatViewState } from '../pane/ownership/native-chat-view-memory'
 import {
   beginClaudeAccountSignIn,
@@ -8,8 +9,11 @@ import {
 } from './claude-account-sign-in-pending'
 import type { NativeChatSignIn } from './native-chat-host-setup'
 
+const SIGN_IN_TO_ACCOUNT = { claude: signInToClaudeAccount, codex: signInToCodexAccount }
+
 /** Offer selected-account sign-in until successful, then report signed in until the failure or failure-row count changes. */
-export function useManagedClaudeSignIn(
+export function useManagedAccountSignIn(
+  provider: keyof typeof SIGN_IN_TO_ACCOUNT,
   accountId: string | null,
   failure: unknown,
   failureRows: number
@@ -27,14 +31,15 @@ export function useManagedClaudeSignIn(
     if (!accountId || !beginClaudeAccountSignIn(accountId)) {
       return
     }
-    void signInToClaudeAccount(accountId)
+    void SIGN_IN_TO_ACCOUNT[provider](accountId)
       .then((signedIn) => {
-        if (signedIn) {
+        // Why Claude only: Codex chats don't count failure rows, so a later failure couldn't clear it.
+        if (signedIn && provider === 'claude') {
           setSignedInFor({ accountId, failure, rows: failureRows })
         }
       })
       .finally(() => endClaudeAccountSignIn(accountId))
-  }, [accountId, failure, failureRows, setSignedInFor])
+  }, [provider, accountId, failure, failureRows, setSignedInFor])
   const signedInSinceFailure =
     signedInFor !== null &&
     signedInFor.accountId === accountId &&
