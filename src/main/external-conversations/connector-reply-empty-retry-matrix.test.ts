@@ -10,13 +10,21 @@ import { journalItemHasSideEffects } from '../../shared/agent-session/requests/t
 import { ANTIGRAVITY_ACP_DIALECT } from '../acp/acp-dialects/antigravity-dialect'
 import { AcpItemOwnership } from '../acp/timeline/acp-item-ownership'
 import { AcpToolTimeline } from '../acp/timeline/acp-tool-timeline'
-import { getMainProcessLifecycleIdentity } from '../crash-reporting/process-exits/main-process-lifecycle-identity'
+import {
+  getMainProcessLifecycleIdentity,
+  nextMainProcessPosition
+} from '../crash-reporting/process-exits/main-process-lifecycle-identity'
 import { readJournalDomainSubmissionAttempt } from '../native-chat/agent-session-journal/journal-domain-submission-records'
 import { codexImageItemBody } from '../codex/structured/items/codex-image-item-translation'
+import { claudeTurnLifecycleItem } from '../claude/structured/turns/claude-turn-lifecycle-item'
+import { journalItemRevisionValue } from '../native-chat/agent-session-journal/projection/journal-item-fold'
+import { ConnectorPostAttempts } from './connector-post-attempts'
+import { conversationReplyFill } from './external-conversation-reply-fill'
 
-import type { EmptyRetrySend } from './external-conversation-reply-empty-retry'
+import { emptyTurnRetry, type EmptyRetrySend } from './external-conversation-reply-empty-retry'
 
 import { retryAskerOf } from './external-conversation-turn-ends'
+import { turnActionWindowOf } from './external-conversation-turn-opener'
 
 import {
   NOW,
@@ -66,6 +74,7 @@ describe('an empty turn is asked once more, from its live end only', () => {
     outcome: 'success' as const,
     toolsRan,
     turnStartedAt: NOW,
+    actionWindow: { start: 1, end: 2 },
     live: true as const
   })
   const liveEnd = (p: ReturnType<typeof start>, key: string, opener: string, toolsRan: boolean) =>
@@ -186,8 +195,13 @@ describe('an empty turn is asked once more, from its live end only', () => {
   it('at boot, a chat that posted into its thread keeps its earlier words out of the answer', async () => {
     const p = start({ bot: true, retry: { posted: true, send: send('accepted') } })
     admit(p.db, 'm1', asked('d1'))
-    const said = p.turn('item:t1', 'm1', 'completed', 'Here it is.')
-    p.show([p.message('m1'), ...said.slice(0, 1), tool('item:t1', 60), ...said.slice(1)])
+    const [said, terminal] = p.turn('item:t1', 'm1', 'completed', 'Here it is.')
+    if (terminal?.body.kind !== 'turn') {
+      throw new Error('Expected a turn end')
+    }
+    terminal.body.actionStart = nextMainProcessPosition()
+    terminal.body.actionEnd = nextMainProcessPosition()
+    p.show([p.message('m1'), said!, tool('item:t1', 60), terminal])
     await p.recovery.boot()
     expect(asks).toHaveLength(0)
     expect(p.outcomes().d1?.outcome).toBe('no_answer')
@@ -290,12 +304,17 @@ describe('an empty turn is asked once more, from its live end only', () => {
       'The report.\nNO_REPLY',
       'NO_REPLY'
     ])
+    if (terminal?.body.kind !== 'turn') {
+      throw new Error('Expected a turn end')
+    }
+    terminal.body.actionStart = { launchId, sequence: 1 }
+    terminal.body.actionEnd = { launchId, sequence: 2 }
     const items = [
       before.message('m1'),
       { ...answer!, sequence: 50 },
       { ...tool(key, 60), body: event.body },
       { ...marker!, sequence: 70 },
-      { ...terminal!, sequence: 80 }
+      { ...terminal, sequence: 80 }
     ]
     let p = before
     if (mode.startsWith('restart') || mode === 'journal reopened in the same process') {
@@ -324,5 +343,61 @@ describe('an empty turn is asked once more, from its live end only', () => {
           : { outcome: 'answered', prose: 'The report.', head: 'd1' }
       }
     ])
+  })
+
+  it('keeps the turn quiet after a Slack action recorded during wall-clock rollback', async () => {
+    const p = start({ bot: true })
+    admit(p.db, 'm1', asked('d1'))
+    const attempts = new ConnectorPostAttempts()
+    const retry = emptyTurnRetry({
+      journal: () => p.journal,
+      postedSince: (...args) => attempts.since(...args),
+      historyCovers: (at) => attempts.historyCovers(at),
+      send: send('refused'),
+      settled: () => {}
+    })
+    const fill = conversationReplyFill(
+      () => p.journal,
+      () => {},
+      undefined,
+      undefined,
+      retry
+    )
+
+    vi.setSystemTime(1000)
+    const turnStartedAt = Date.now()
+    const turn = {
+      sessionId: 'chat-1',
+      turnId: 't1',
+      startedAt: turnStartedAt,
+      userItemId: agentJournalSubmissionKey('m1')
+    }
+    const started = {
+      itemId: 'item:t1',
+      revision: 1,
+      sequence: 60,
+      observedAt: Date.now(),
+      body: claudeTurnLifecycleItem(turn).body
+    }
+    vi.setSystemTime(999)
+    attempts.attempted('chat-1', undefined, stampOf('d1').conversation.externalId)
+    vi.setSystemTime(1100)
+    const ended = journalItemRevisionValue(started, {
+      ...started,
+      revision: 2,
+      body: claudeTurnLifecycleItem(turn, { state: 'completed', completedAt: Date.now() }).body
+    })
+    const actionWindow = turnActionWindowOf(ended.body.kind === 'turn' ? ended.body : null)
+    await fill({
+      ...solo,
+      ...end('m1', 'item:t1', true),
+      turnStartedAt,
+      ...(actionWindow ? { actionWindow } : {}),
+      prose: 'NO_REPLY',
+      earlierProse: 'NO_REPLY',
+      beforeTeardownProse: 'The report.'
+    })
+
+    expect(p.outcomes()).toEqual({ d1: { outcome: 'quiet', head: 'd1' } })
   })
 })

@@ -16,3 +16,16 @@ const mainProcessLifecycleIdentity: MainProcessLifecycleIdentity = Object.freeze
 export function getMainProcessLifecycleIdentity(): MainProcessLifecycleIdentity {
   return mainProcessLifecycleIdentity
 }
+
+let sequence = 0
+
+export function nextMainProcessSequence(): number {
+  return ++sequence
+}
+
+export function nextMainProcessPosition(): { launchId: string; sequence: number } {
+  return {
+    launchId: mainProcessLifecycleIdentity.mainProcessLaunchId,
+    sequence: nextMainProcessSequence()
+  }
+}

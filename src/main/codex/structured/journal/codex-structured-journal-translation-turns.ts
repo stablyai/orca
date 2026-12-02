@@ -3,6 +3,7 @@ import {
   type AgentJournalAnsweredTurnIdentity,
   type AgentJournalTurnJoin,
   type AgentJournalTurnItem,
+  type AgentJournalTurnLifecycle,
   type AgentJournalTurnLifecycleState
 } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentJournalItemIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
@@ -147,6 +148,8 @@ export function publishCodexTurnLifecycle(input: {
   requestedAt?: number
   completedAt?: number
   durationMs?: number
+  actionStart?: AgentJournalTurnLifecycle['actionStart']
+  actionEnd?: AgentJournalTurnLifecycle['actionEnd']
   /** A kept agent's replay: a start never reopens a turn the journal already holds ended. */
   neverReopen?: true
 }): StructuredAgentSessionSinkAdmission {
@@ -157,6 +160,8 @@ export function publishCodexTurnLifecycle(input: {
   const body = codexTurnLifecycleBody({
     turnId: input.turnId,
     state: input.state,
+    ...(input.actionStart ? { actionStart: input.actionStart } : {}),
+    ...(input.actionEnd ? { actionEnd: input.actionEnd } : {}),
     ...(input.outcome !== undefined ? { outcome: input.outcome } : {}),
     userItemId: input.userItemId ?? codexTurnUserItemId(input.threadId, input.turnId),
     ...(input.startedAt !== undefined ? { startedAt: input.startedAt } : {}),

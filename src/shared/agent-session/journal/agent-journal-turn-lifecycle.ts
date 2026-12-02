@@ -9,6 +9,8 @@ export const AGENT_JOURNAL_TURN_LIFECYCLE_STATES = [
 ] as const
 export type AgentJournalTurnLifecycleState = (typeof AGENT_JOURNAL_TURN_LIFECYCLE_STATES)[number]
 
+export type AgentJournalTurnPosition = { launchId: string; sequence: number }
+
 export type AgentJournalTurnLifecycle = {
   turnId: string
   state: AgentJournalTurnLifecycleState
@@ -25,6 +27,9 @@ export type AgentJournalTurnLifecycle = {
    *  remains the provider turn-open instant and is never rewritten. */
   requestedAt?: number
   completedAt?: number
+  /** Host positions for matching connector actions, comparable only within one process launch. */
+  actionStart?: AgentJournalTurnPosition
+  actionEnd?: AgentJournalTurnPosition
   /** The provider's own measured turn duration, preferred over the host interval. */
   durationMs?: number
   /** What the provider said about its context window during or after this turn.

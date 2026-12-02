@@ -19,7 +19,9 @@ import {
   endedChatTurnRow,
   latestTurnOpener,
   openerAdmittedInThisLaunch,
-  readEndedChatTurnOpener
+  readEndedChatTurnOpener,
+  turnActionWindowOf,
+  type TurnActionWindow
 } from './external-conversation-turn-opener'
 import { journalTurnAnsweredMessages } from '../../shared/agent-session/journal/journal-turn-answered-messages'
 import { typedOnAnotherDevice } from '../bots/bot-typed-in-orca'
@@ -44,6 +46,7 @@ export type EndedChatTurn = {
   turnBotProse?: string
   turnBeforeTeardownProse?: string
   turnToolsRan?: boolean
+  actionWindow?: TurnActionWindow
   /** The turn answered a message besides its opener (a steer, a joined bot request): no one asker. */
   turnAnsweredOthers?: boolean
   /** A paired device Orca can't place as the owner typed a message the turn answered (its opener,
@@ -139,6 +142,7 @@ function outboxTurn(
   | 'turnBotProse'
   | 'turnBeforeTeardownProse'
   | 'turnToolsRan'
+  | 'actionWindow'
   | 'turnAnsweredOthers'
   | 'typedByAnother'
 > {
@@ -152,9 +156,12 @@ function outboxTurn(
     turnItemId
   )
   const answered = journalTurnAnsweredMessages({ items, submissions }, opener, turnItemId)
+  const record = readAgentJournalTurn(row.body)
+  const actionWindow = turnActionWindowOf(record)
   return {
     turnItemId,
-    ...(readAgentJournalTurn(row.body)?.steered ? { steered: true as const } : {}),
+    ...(record?.steered ? { steered: true as const } : {}),
+    ...(actionWindow ? { actionWindow } : {}),
     stamps: connectorReplyStampsOf(opener, answered),
     turnProse: prose,
     turnBotProse: botProse,

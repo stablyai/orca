@@ -1,7 +1,8 @@
 import { orchestrationMailNotice } from '../../shared/agent-session/journal/agent-session-message-source'
 import type {
   AgentJournalRenderItem,
-  AgentJournalSnapshot
+  AgentJournalSnapshot,
+  AgentJournalTurnLifecycle
 } from '../../shared/agent-session/journal/agent-session-journal-types'
 import { agentJournalSubmissionKey } from '../../shared/agent-session/journal/agent-session-journal-item-key'
 import {
@@ -71,6 +72,20 @@ export function openerAdmittedInThisLaunch(
     ({ clientMessageId }) => agentJournalSubmissionKey(clientMessageId) === opener.itemId
   )
   return submission?.admissionLaunchId === getMainProcessLifecycleIdentity().mainProcessLaunchId
+}
+
+export type TurnActionWindow = { start: number; end: number }
+
+export function turnActionWindowOf(
+  turn: AgentJournalTurnLifecycle | null
+): TurnActionWindow | undefined {
+  const launchId = getMainProcessLifecycleIdentity().mainProcessLaunchId
+  const start = turn?.actionStart
+  const end = turn?.actionEnd
+  if (start?.launchId === launchId && end?.launchId === launchId && start.sequence < end.sequence) {
+    return { start: start.sequence, end: end.sequence }
+  }
+  return undefined
 }
 
 /** Mail a turn opens as its conversation's own ask, as Orca proved when it delivered it: reports to

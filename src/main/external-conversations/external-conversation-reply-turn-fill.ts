@@ -16,7 +16,8 @@ import type { ReplyRecoveryChat } from './external-conversation-reply-recovery'
 import { turnVerdictOf } from './external-conversation-reply-evidence'
 import {
   openerAdmittedInThisLaunch,
-  readEndedChatTurnOpener
+  readEndedChatTurnOpener,
+  turnActionWindowOf
 } from './external-conversation-turn-opener'
 
 /** Fills the rows a turn with a verdict answered; returns those one without a verdict claims
@@ -52,6 +53,7 @@ export async function fillRecoveredTurn(
   }
   if (stamps.length > 0) {
     const reply = turnReplyOf(snapshot.items, turn.itemId, deps.isBot(sessionId))
+    const actionWindow = turnActionWindowOf(record)
     if (
       reply.bot &&
       reply.beforeTeardownProse &&
@@ -66,8 +68,7 @@ export async function fillRecoveredTurn(
       ...(opener ? { openerItemId: opener.itemId } : {}),
       outcome,
       ...(record?.steered ? { steered: true as const } : {}),
-      ...(record?.startedAt ? { postsSince: record.startedAt } : {}),
-      ...(record?.completedAt ? { postsUntil: record.completedAt } : {}),
+      ...(actionWindow ? { actionWindow } : {}),
       ...reply,
       links: [],
       ...(outcome === 'failure'

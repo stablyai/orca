@@ -64,11 +64,32 @@ export function journalItemRevisionValue(
   return {
     ...revised,
     ...(namesAgentJournalProducer(next) ? {} : agentJournalLinkageFields(existing)),
-    body: submitted ? existing.body : next.body,
+    body: submitted ? existing.body : retainTurnActionPositions(existing.body, next.body),
     sequence: existing.sequence,
     ...(existing.sequenceIndex !== undefined ? { sequenceIndex: existing.sequenceIndex } : {}),
     observedAt: existing.observedAt,
     turnScope: existing.turnScope ?? next.turnScope
+  }
+}
+
+function retainTurnActionPositions(
+  existing: AgentJournalItemBody,
+  next: AgentJournalItemBody
+): AgentJournalItemBody {
+  if (existing.kind !== 'turn' || next.kind !== 'turn') {
+    return next
+  }
+  // A replay or a context revision cannot move a turn's original action boundaries.
+  const start = existing.actionStart
+  const end = existing.actionEnd ?? (existing.state === 'running' ? next.actionEnd : undefined)
+  if (next.actionStart === start && next.actionEnd === end) {
+    return next
+  }
+  const { actionStart: _start, actionEnd: _end, ...body } = next
+  return {
+    ...body,
+    ...(start ? { actionStart: start } : {}),
+    ...(end ? { actionEnd: end } : {})
   }
 }
 

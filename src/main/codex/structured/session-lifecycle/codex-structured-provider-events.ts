@@ -2,7 +2,11 @@ import type { CodexAppServerServerRequest } from '../../app-server/codex-app-ser
 import { disposeCodexServerRequest } from '../prompts/codex-server-request-disposition'
 import type { CodexJournalTranslationAdmission } from '../journal/codex-structured-journal-contracts'
 import * as codexRewind from '../threads/codex-structured-rewind'
-import type { CodexSession, CodexStructuredSessionEvent } from './codex-structured-session-state'
+import type {
+  CodexNotificationReceipt,
+  CodexSession,
+  CodexStructuredSessionEvent
+} from './codex-structured-session-state'
 import { readCodexThreadId } from '../../app-server/codex-structured-thread-facts'
 
 type EmitCodexEvent = (
@@ -15,22 +19,13 @@ export function translateCodexNotification(input: {
   session: CodexSession
   method: string
   params: unknown
-  observedAt?: number
-  dispatchSequenceAtReceipt?: number
+  receipt?: CodexNotificationReceipt
   emit: EmitCodexEvent
 }): CodexJournalTranslationAdmission {
-  const { sessionId, session, method, params, observedAt, dispatchSequenceAtReceipt } = input
+  const { sessionId, session, method, params, receipt } = input
   codexRewind.observeCodexRewindActivity(session, method, params)
   session.turnOpenWaits.observe(session.threadId, method, params)
-  return deliverCodexNotification(
-    sessionId,
-    session,
-    method,
-    params,
-    input.emit,
-    observedAt,
-    dispatchSequenceAtReceipt
-  )
+  return deliverCodexNotification(sessionId, session, method, params, input.emit, receipt)
 }
 
 export function deliverCodexNotification(
@@ -39,8 +34,7 @@ export function deliverCodexNotification(
   method: string,
   params: unknown,
   emit: EmitCodexEvent,
-  observedAt?: number,
-  dispatchSequenceAtReceipt?: number
+  receipt?: CodexNotificationReceipt
 ): CodexJournalTranslationAdmission {
   if (!session) {
     return { accepted: true }
@@ -53,8 +47,7 @@ export function deliverCodexNotification(
     threadId,
     method,
     params,
-    ...(observedAt !== undefined ? { observedAt } : {}),
-    ...(dispatchSequenceAtReceipt !== undefined ? { dispatchSequenceAtReceipt } : {})
+    ...receipt
   })
 }
 

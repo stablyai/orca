@@ -54,14 +54,13 @@ export class CodexStructuredSessionAdapter implements SessionAdapter {
     this.atRestCommands = deps.atRestCommands
     this.notificationRetries = createCodexStructuredNotificationRetry({
       sessionFor: (sessionId) => this.sessions.get(sessionId),
-      translate: (sessionId, session, method, params, observedAt, dispatchSequenceAtReceipt) =>
+      translate: (sessionId, session, method, params, receipt) =>
         ev.translateCodexNotification({
           sessionId,
           session,
           method,
           params,
-          observedAt,
-          dispatchSequenceAtReceipt,
+          receipt,
           emit: (current, event) => this.emit(current, event)
         })
     })

@@ -1,3 +1,4 @@
+import { nextMainProcessPosition } from '../../../crash-reporting/process-exits/main-process-lifecycle-identity'
 import { readRecord } from '../../app-server/codex-item-field-readers'
 import type { CodexAppServerConnectionHandlers } from '../../app-server/codex-app-server-connection-types'
 import type { CodexAcquisitionWindow } from './codex-structured-acquisition-window'
@@ -28,6 +29,18 @@ export function codexAcquisitionNotificationHandler(input: {
     const observedAt = CODEX_RECEIPT_TIMED_METHODS.has(method) ? input.now() : undefined
     const dispatchSequenceAtReceipt =
       method === 'turn/started' ? input.dispatchEchoes.latestSequence() : undefined
+    const actionPosition =
+      method === 'turn/started' || method === 'turn/completed'
+        ? nextMainProcessPosition()
+        : undefined
+    const receipt =
+      observedAt === undefined
+        ? undefined
+        : {
+            observedAt,
+            ...(dispatchSequenceAtReceipt === undefined ? {} : { dispatchSequenceAtReceipt }),
+            ...(actionPosition ? { actionPosition } : {})
+          }
     // Stamp status on receipt so buffering cannot reorder it relative to replies.
     const threadId = readCodexThreadId(params)
     if (method === 'thread/status/changed' && threadId && threadId === input.primaryThreadId()) {
@@ -45,14 +58,7 @@ export function codexAcquisitionNotificationHandler(input: {
     input.deliver(
       input.acquisition,
       input.sessionId,
-      () =>
-        input.notificationRetries.handle(
-          input.sessionId,
-          method,
-          params,
-          observedAt,
-          dispatchSequenceAtReceipt
-        ),
+      () => input.notificationRetries.handle(input.sessionId, method, params, receipt),
       Buffer.byteLength(JSON.stringify(params ?? null), 'utf8')
     )
   }

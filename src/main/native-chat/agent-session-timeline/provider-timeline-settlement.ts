@@ -30,6 +30,7 @@ export type ProviderTimelineTurnEnd =
       state: 'completed' | 'interrupted'
       /** Unknown end times remain absent. */
       completedAt?: number
+      actionEnd?: AgentJournalTurnLifecycle['actionEnd']
       outcome?: AgentJournalTurnLifecycle['outcome']
       steered?: true
       durationMs?: number
@@ -41,11 +42,12 @@ export function endedProviderTimelineTurn(
   running: AgentJournalTurnLifecycle,
   end: ProviderTimelineTurnEnd
 ): AgentJournalTurnLifecycle {
-  const { turnId, userItemId, startedAt, requestedAt } = running
+  const { turnId, userItemId, startedAt, requestedAt, actionStart } = running
   const opened = {
     ...(userItemId !== undefined ? { userItemId } : {}),
     ...(startedAt !== undefined ? { startedAt } : {}),
-    ...(requestedAt !== undefined ? { requestedAt } : {})
+    ...(requestedAt !== undefined ? { requestedAt } : {}),
+    ...(actionStart ? { actionStart } : {})
   }
   if (end.state === 'unverifiable') {
     return { turnId, state: 'unverifiable', ...opened }
@@ -57,6 +59,7 @@ export function endedProviderTimelineTurn(
     ...(end.steered ? { steered: true as const } : {}),
     ...opened,
     ...(end.completedAt !== undefined ? { completedAt: end.completedAt } : {}),
+    ...(end.actionEnd ? { actionEnd: end.actionEnd } : {}),
     ...(end.durationMs !== undefined ? { durationMs: end.durationMs } : {})
   }
 }

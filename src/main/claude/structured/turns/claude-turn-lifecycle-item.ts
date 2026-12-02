@@ -5,6 +5,7 @@ import { agentJournalItemKey } from '../../../../shared/agent-session/journal/ag
 import { agentJournalTurnBody } from '../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
 import type { StructuredAgentSessionAppendOptions } from '../../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-event-sink'
 import { claudeResultOutcome } from './claude-result-outcome'
+import { nextMainProcessPosition } from '../../../crash-reporting/process-exits/main-process-lifecycle-identity'
 import type { ClaudeCommandTurn } from './claude-command-turn'
 
 export type ClaudeCurrentTurn = {
@@ -89,10 +90,18 @@ export function claudeTurnLifecycleItem(
             startedAt,
             ...requested,
             completedAt: end.completedAt,
+            actionEnd: nextMainProcessPosition(),
             userItemId,
             ...(end.durationMs === undefined ? {} : { durationMs: end.durationMs })
           }
-        : { turnId, state: 'running', startedAt, ...requested, userItemId }
+        : {
+            turnId,
+            state: 'running',
+            startedAt,
+            ...requested,
+            userItemId,
+            actionStart: nextMainProcessPosition()
+          }
     ),
     // Use the turn start timestamp so append latency does not inflate timing.
     options: end ? {} : { observedAt: startedAt },

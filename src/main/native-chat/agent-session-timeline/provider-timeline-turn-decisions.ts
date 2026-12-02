@@ -4,6 +4,7 @@ import {
 } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { agentJournalTurnBody } from '../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
+import { nextMainProcessPosition } from '../../crash-reporting/process-exits/main-process-lifecycle-identity'
 import { agentJournalTurnRowReservedBytes } from './agent-journal-turn-row-revision'
 import { providerTimelineRequest } from './provider-timeline-context'
 import type {
@@ -49,6 +50,7 @@ export function decideTurnOpen(
     state: 'running',
     userItemId: pending?.userItemId ?? turn.itemId,
     startedAt: event.at,
+    actionStart: event.actionPosition ?? nextMainProcessPosition(),
     ...(pending ? { requestedAt: pending.requestedAt } : {})
   }
   const opened: ProviderTimelineOpenTurn = { ...turn, running }
@@ -131,6 +133,7 @@ export function decideTurnEnd(
   const end: ProviderTimelineTurnEnd = {
     state: event.state,
     completedAt: event.at,
+    actionEnd: event.actionPosition ?? nextMainProcessPosition(),
     ...(event.outcome !== undefined ? { outcome: event.outcome } : {}),
     ...(event.steered ? { steered: true as const } : {}),
     ...(event.durationMs !== undefined ? { durationMs: event.durationMs } : {})

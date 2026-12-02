@@ -5,6 +5,7 @@ import {
   createProviderTimelineAssembler,
   type ProviderTimelineAssembler
 } from '../../native-chat/agent-session-timeline/provider-timeline-assembler'
+import { stampAcpTurnBoundary } from '../timeline/acp-prompt-turns'
 import type { ProviderTimelineEvent } from '../../native-chat/agent-session-timeline/provider-timeline-event'
 import { acpPromptTurnId } from '../timeline/acp-prompt-turns'
 import {
@@ -142,7 +143,9 @@ export class AcpStructuredLane {
     if (this.failed || this.disposed) {
       return
     }
-    this.backlog.push(...events)
+    for (const event of events) {
+      this.backlog.push(stampAcpTurnBoundary(event))
+    }
     const evidence = this.translator.subagents.drainEvidence()
     if (evidence.length > 0) {
       this.backlog.push({ type: 'subagent.work', evidence })

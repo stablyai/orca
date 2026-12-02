@@ -1,3 +1,5 @@
+import type { TurnActionWindow } from './external-conversation-turn-opener'
+
 import type { AgentJournalTurnOutcome } from '../../shared/agent-status/lifecycle/agent-turn-outcome'
 import {
   JOURNAL_CONNECTOR_REPLY_PROSE_BYTES,
@@ -44,10 +46,8 @@ export type EndedTurnReplies = {
   tookMs?: number
   /** The turn's turn-started `at` as its conversation knows it; absent after a restart. */
   turnStartedAt?: number
-  /** When the turn began by this app's clock, for its own post attempts when turnStartedAt is unknown. */
-  postsSince?: number
-  /** When the turn ended by this app's clock: a post after it is a later turn's. */
-  postsUntil?: number
+  /** The turn's own connector actions are ordered between these process-local boundaries. */
+  actionWindow?: TurnActionWindow
   /** The live turn end's, never boot recovery's: only it may retry an empty turn. */
   live?: true
   /** How a retry of the turn is asked (retryAskerOf): absent when the turn gets none. */

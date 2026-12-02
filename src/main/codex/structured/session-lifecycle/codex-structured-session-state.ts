@@ -33,6 +33,8 @@ import type { AgentChatPermissionChoice } from '../../../../shared/agent-launch/
 import type { CodexSandboxPolicy } from '../launch/codex-structured-sandbox-policy'
 import type { StructuredAgentSessionEventSink } from '../../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-event-sink'
 
+import type { AgentJournalTurnPosition } from '../../../../shared/agent-session/journal/agent-journal-turn-lifecycle'
+
 export type CodexStructuredLaunch = CodexBotLaunchOptions & {
   prefixArgs?: readonly string[]
   command: string
@@ -69,18 +71,22 @@ export const CODEX_RECEIPT_TIMED_METHODS: ReadonlySet<string> = new Set([
   'error'
 ])
 
+export type CodexNotificationReceipt = {
+  /** Original host receipt time for CODEX_RECEIPT_TIMED_METHODS boundaries. */
+  observedAt?: number
+  /** Highest dispatch sequence armed when this turn-start was first received. */
+  dispatchSequenceAtReceipt?: number
+  actionPosition?: AgentJournalTurnPosition
+}
+
 export type CodexStructuredSessionEvent =
-  | {
+  | ({
       type: 'notification'
       sessionId: string
       threadId: string
       method: string
       params: unknown
-      /** Original host receipt time for CODEX_RECEIPT_TIMED_METHODS boundaries. */
-      observedAt?: number
-      /** Highest dispatch sequence armed when this turn-start was first received. */
-      dispatchSequenceAtReceipt?: number
-    }
+    } & CodexNotificationReceipt)
   | { type: 'server-request'; sessionId: string; threadId: string; method: string; params: unknown }
   | { type: 'provider-frame'; sessionId: string; threadId: string; kind: string; payload: unknown }
   | {

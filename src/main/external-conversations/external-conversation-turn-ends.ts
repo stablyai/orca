@@ -159,7 +159,7 @@ export async function endRepliedTurn(
       ? { beforeTeardownProse: turn.turnBeforeTeardownProse }
       : {}),
     toolsRan: turn.turnToolsRan === true,
-    postsUntil: end.ended.at,
+    ...(turn.actionWindow ? { actionWindow: turn.actionWindow } : {}),
     // A leave line owed at this end would post before a retry's answer: no retry then.
     ...(end.leave.owed ? {} : { live: true as const }),
     ...(turn.turnAnsweredOthers ? {} : retryAskerOf(turn.opener?.body, turn.stamps)),

@@ -12,6 +12,7 @@ import { AgentSessionContextUsageSchema } from '../conversation-context/agent-se
 import { AgentJournalThreadGoalStateSchema } from './agent-session-journal-thread-goal-schema'
 import { AgentSessionFailureFactSchema } from '../failures/agent-session-failure-fact-schema'
 import { knownTags, openDiscriminatedUnion } from './agent-session-journal-open-union'
+import { TurnLifecycleFields } from './agent-session-journal-turn-schema'
 import { SubagentEntry } from './agent-session-journal-subagent-schema'
 import { AgentJournalApprovalSubjectSchema } from './agent-session-journal-approval-subject-schema'
 import type {
@@ -165,19 +166,6 @@ const MessageBody = z.object({
   completedAt: z.number().finite().optional()
 })
 const MessageMetadata = MessageBody.omit({ blocks: true })
-
-/** A turn's lifecycle, as the turn item and the legacy status row both carry it. */
-const TurnLifecycleFields = {
-  turnId: z.string(),
-  state: z.string().min(1),
-  // Keep newer verdicts readable; readAgentJournalTurnOutcome maps unplaceable ones to unknown.
-  outcome: z.string().min(1).optional(),
-  userItemId: z.string().min(1).optional(),
-  startedAt: z.number().finite().positive().optional(),
-  requestedAt: z.number().finite().positive().optional(),
-  completedAt: z.number().finite().positive().optional(),
-  durationMs: z.number().finite().nonnegative().optional()
-}
 
 const KnownItemBody = z.discriminatedUnion('kind', [
   MessageBody,

@@ -12,6 +12,7 @@ import type {
   AgentJournalQuestionItem
 } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentJournalTurnScope } from '../../../shared/agent-session/journal/agent-session-journal-turn-scope'
+import type { AgentJournalTurnPosition } from '../../../shared/agent-session/journal/agent-journal-turn-lifecycle'
 import type { AgentJournalTurnOutcome } from '../../../shared/agent-status/lifecycle/agent-turn-outcome'
 import type { StructuredAgentSessionTurnVerdict } from '../agent-session-wire/termination/structured-agent-session-stale-turn-verdict'
 
@@ -56,12 +57,13 @@ export type ProviderTimelineEvent =
       join?: ProviderTimelineJoin
     }
   /** Mint a turn ID only when the provider supplies none. */
-  | { type: 'turn.open'; turn?: string; at: number }
+  | { type: 'turn.open'; turn?: string; at: number; actionPosition?: AgentJournalTurnPosition }
   /** Settle residual work even for ended turns; preserve their verdict and newer turns’ text/activity. */
   | {
       type: 'turn.end'
       turn?: string
       at: number
+      actionPosition?: AgentJournalTurnPosition
       state: 'completed' | 'interrupted'
       /** Absent provider verdict remains unknown. */
       outcome?: AgentJournalTurnOutcome

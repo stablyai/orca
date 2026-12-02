@@ -1,3 +1,4 @@
+import { nextMainProcessPosition } from '../../crash-reporting/process-exits/main-process-lifecycle-identity'
 import type { ProviderTimelineEvent } from '../../native-chat/agent-session-timeline/provider-timeline-event'
 import {
   absorbAcpCompactionFrame,
@@ -207,4 +208,11 @@ export function acpTurnEnd(
           : {}),
     ...(durationMs === undefined ? {} : { durationMs })
   }
+}
+
+/** Preserve the boundary at receipt even if the journal lane is backpressured. */
+export function stampAcpTurnBoundary(event: ProviderTimelineEvent): ProviderTimelineEvent {
+  return event.type === 'turn.open' || event.type === 'turn.end'
+    ? { ...event, actionPosition: event.actionPosition ?? nextMainProcessPosition() }
+    : event
 }

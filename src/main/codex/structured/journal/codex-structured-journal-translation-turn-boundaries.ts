@@ -1,3 +1,4 @@
+import { nextMainProcessPosition } from '../../../crash-reporting/process-exits/main-process-lifecycle-identity'
 import type { AgentJournalTurnLifecycle } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentJournalTurnOutcome } from '../../../../shared/agent-status/lifecycle/agent-turn-outcome'
 import {
@@ -43,18 +44,14 @@ import {
 } from './codex-journal-command-turn'
 import { readRecord, readString } from '../../app-server/codex-item-field-readers'
 import { recordCodexCommandTurnClaim } from '../turns/codex-command-turn-claim'
+import type { CodexStructuredSessionEvent } from '../session-lifecycle/codex-structured-session-state'
 
-type TurnBoundaryEvent = {
-  sessionId: string
-  threadId: string
-  params: unknown
-  observedAt?: number
-  dispatchSequenceAtReceipt?: number
-}
+type TurnBoundaryEvent = Extract<CodexStructuredSessionEvent, { type: 'notification' }>
 
 type TurnTerminal = {
   state: 'completed' | 'interrupted'
   completedAt: number
+  actionEnd?: AgentJournalTurnLifecycle['actionEnd']
   /** Absent or null when the provider supplied no verdict. */
   outcome?: AgentJournalTurnOutcome | null
   durationMs?: number | null
@@ -117,6 +114,7 @@ export class CodexJournalTurnBoundaries {
           turnId,
           state: 'running',
           startedAt,
+          actionStart: event.actionPosition ?? nextMainProcessPosition(),
           ...(this.kept.seeded ? { neverReopen: true as const } : {}),
           ...(opener ? { userItemId: opener.userItemId, requestedAt: opener.requestedAt } : {})
         })
@@ -219,6 +217,7 @@ export class CodexJournalTurnBoundaries {
             state: codexTurnLifecycleState(status),
             outcome: codexTurnOutcome(status),
             completedAt,
+            actionEnd: event.actionPosition ?? nextMainProcessPosition(),
             durationMs: readCodexTurnDurationMs(event.params)
           })
         : null
@@ -281,6 +280,7 @@ export class CodexJournalTurnBoundaries {
       ...(startedAt !== undefined ? { startedAt } : {}),
       ...(requestOrigin !== undefined ? { requestedAt: requestOrigin.requestedAt } : {}),
       completedAt: terminal.completedAt,
+      ...(terminal.actionEnd ? { actionEnd: terminal.actionEnd } : {}),
       ...(terminal.durationMs != null ? { durationMs: terminal.durationMs } : {})
     }
   }

@@ -36,10 +36,7 @@ export type EmptyRetrySend = (
   turnItemId: string
 ) => Promise<'accepted' | 'refused' | 'unknown'>
 
-type PostWindow = Pick<
-  EndedTurnReplies,
-  'sessionId' | 'turnStartedAt' | 'postsSince' | 'postsUntil'
->
+type PostWindow = Pick<EndedTurnReplies, 'sessionId' | 'actionWindow'>
 
 export type EmptyTurnRetry = {
   /** Holds an empty turn's rows for its one retry and sends it; false fills them as they are. */
@@ -47,7 +44,7 @@ export type EmptyTurnRetry = {
   /** The chat tried a post of its own during the live turn: its earlier words aren't its answer.
    *  `conversation`: only posts into that thread (its external id) count; else any. */
   posted: (turn: PostWindow, conversation?: string) => boolean
-  /** Whether an admitted turn falls within the tracker's retained time window. */
+  /** Whether an admitted turn falls within the tracker's retained action history. */
   hasPostHistory: (turn: PostWindow) => boolean
   /** A row held for a retry not yet sent: recovery leaves it. */
   sending: (row: Pick<JournalConnectorReplyRow, 'account' | 'deliveryId'>) => boolean
@@ -58,31 +55,22 @@ const keyOf = (row: Pick<JournalConnectorReplyRow, 'account' | 'deliveryId'>) =>
 
 export function emptyTurnRetry(deps: {
   journal: () => ConnectorReplyCutJournal | null
-  /** Whether the chat tried to post into Slack itself since `at` (ConnectorPostAttempts). */
-  postedSince: (sessionId: string, at: number, until: number, conversation?: string) => boolean
-  historyCovers?: (at: number) => boolean
+  /** Whether the chat tried to post into Slack itself between the turn's sequence bounds. */
+  postedSince: (sessionId: string, start: number, end: number, conversation?: string) => boolean
+  historyCovers?: (start: number) => boolean
   send: EmptyRetrySend
   /** The ask is settled: recovery reads the rows again (a refused ask closes them as no answer). */
   settled: (sessionId: string) => void
 }): EmptyTurnRetry {
   const sending = new Set<string>()
-  // With no known start, no post can be pinned to this turn: an earlier turn's never counts.
-  const posted = (turn: PostWindow, conversation?: string) => {
-    const from = turn.turnStartedAt ?? turn.postsSince
-    const until = turn.postsUntil ?? Number.POSITIVE_INFINITY
-    return from !== undefined && deps.postedSince(turn.sessionId, from, until, conversation)
-  }
+  const posted = ({ sessionId, actionWindow }: PostWindow, conversation?: string) =>
+    actionWindow !== undefined &&
+    deps.postedSince(sessionId, actionWindow.start, actionWindow.end, conversation)
 
   return {
     posted,
-    hasPostHistory: (turn) => {
-      const from = turn.turnStartedAt ?? turn.postsSince
-      return (
-        from !== undefined &&
-        (turn.postsUntil ?? from) >= from &&
-        deps.historyCovers?.(from) !== false
-      )
-    },
+    hasPostHistory: ({ actionWindow }) =>
+      actionWindow !== undefined && deps.historyCovers?.(actionWindow.start) !== false,
     sending: (row) => sending.has(keyOf(row)),
     hold: async (turn, own) => {
       const store = deps.journal()
@@ -96,7 +84,8 @@ export function emptyTurnRetry(deps: {
         // An older build's row keeps its own quiet rule, which only the live fill applies.
         own.some((row) => row.quietRule === undefined) ||
         connectorReplyTurnOutcome(turn).outcome !== 'no_answer' ||
-        turn.turnStartedAt === undefined
+        turn.turnStartedAt === undefined ||
+        !turn.actionWindow
       ) {
         return false
       }
@@ -262,9 +251,9 @@ export function liveEmptyTurnRetry(
   let settle: (sessionId: string) => void = () => {}
   const retry = emptyTurnRetry({
     journal,
-    postedSince: (sessionId, at, until, conversation) =>
-      connectorPostAttempts.since(chatPaneKey(sessionId), at, until, conversation),
-    historyCovers: (at) => connectorPostAttempts.historyCovers(at),
+    postedSince: (sessionId, start, end, conversation) =>
+      connectorPostAttempts.since(chatPaneKey(sessionId), start, end, conversation),
+    historyCovers: (start) => connectorPostAttempts.historyCovers(start),
     send: emptyRetrySend(chat, signal),
     settled: (sessionId) => {
       if (!signal.aborted) {

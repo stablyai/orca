@@ -35,6 +35,7 @@ describe('reply fill post-attempt lookups', () => {
       bot: true,
       links: [],
       turnStartedAt: NOW,
+      actionWindow: { start: 1, end: 2 },
       prose: example.prose,
       earlierProse: example.prose,
       ...(example.beforeTeardownProse ? { beforeTeardownProse: example.beforeTeardownProse } : {})
