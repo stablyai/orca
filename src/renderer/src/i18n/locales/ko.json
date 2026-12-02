@@ -917,7 +917,7 @@
         "bot": "{{chat}}에서 잊음",
         "undo": "실행 취소",
         "tidyUp": "정리 · 실행 취소하면 MEMORY.md 변경 사항을 모두 되돌립니다",
-        "tidied": "{{count}}줄 정리",
+        "tidied_other": "{{count}}줄 정리",
         "today": "오늘",
         "yesterday": "어제",
         "secret": "{{author}} · 실행 취소할 수 없음: 비밀 정보 포함",
@@ -1054,7 +1054,7 @@
         "firstLook": "첫 둘러보기: {{time}}",
         "notArmed": "첫 둘러보기는 첫 대화 후 몇 시간 뒤에 진행됩니다.",
         "took": "{{value}}분 소요",
-        "suggestions": "제안 {{value}}개",
+        "suggestions_other": "제안 {{count}}개",
         "title": "둘러보기",
         "onDescription": "연결된 앱과 프로젝트를 읽고 다음 단계를 제안합니다. 읽기 전용이므로 게시하거나 파일을 변경할 수 없습니다.",
         "every": "빈도",
@@ -2433,7 +2433,7 @@
             "tooMany": "최대 {{maxCount}}개의 이미지를 첨부할 수 있습니다.",
             "dimensionsTooLarge": "{{fileName}}의 크기가 너무 커서 안전하게 미리 볼 수 없습니다.",
             "invalidImage": "{{fileName}}은(는) 유효한 지원 이미지가 아닙니다.",
-            "additionalErrors": "이미지 {{count}}개를 추가로 첨부하지 못했습니다.",
+            "additionalErrors_other": "그 밖에 이미지 {{count}}개를 첨부하지 못했습니다.",
             "totalTooLarge": "{{fileName}}을(를) 포함하면 첨부 파일 합계가 {{maxSize}}를 초과합니다.",
             "compressed": "{{fileName}}을(를) 첨부 파일 한도에 맞추기 위해 {{originalSize}}에서 {{size}}(으)로 압축했습니다."
           }
@@ -26462,13 +26462,15 @@
     "killFailed": "터미널을 종료할 수 없습니다. 마지막으로 관찰된 세션이 유지됩니다.",
     "owner": {
       "orca": "Orca",
+      "browser": "브라우저",
       "agents": "에이전트",
       "otherTerminals": "기타 터미널",
-      "privateBytes": "Orca, 에이전트, 터미널이 확보한 메모리"
+      "privateBytes": "Orca, 브라우저, 에이전트, 터미널이 확보한 메모리"
     },
     "chatRow": {
       "tooltip": "{{agent}} 채팅(하위 프로세스 포함)"
     },
+    "browserProcesses": "브라우저 탭",
     "sharedAgentProcesses": "공유 에이전트 프로세스"
   },
   "workspaceSpace": {
@@ -31446,7 +31448,7 @@
       "failed": "채팅을 삭제하지 못했습니다",
       "undone": "이 작업은 되돌릴 수 없습니다.",
       "title": "이 채팅을 삭제할까요?",
-      "descriptionHost": "{{host}}에서 영구적으로 삭제됩니다. 이 작업은 되돌릴 수 없습니다.",
+      "descriptionHost": "{{host}}에서 이 채팅을 삭제합니다. 이 작업은 되돌릴 수 없습니다.",
       "action": "삭제",
       "groupRoom": "그룹 룸의 채팅은 삭제할 수 없습니다",
       "workerOwed": "오케스트레이션이 아직 이 채팅을 기다리고 있습니다",

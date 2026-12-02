@@ -957,7 +957,9 @@
         "bot": "Olvidar, desde {{chat}}",
         "undo": "Deshacer",
         "tidyUp": "Limpieza · Deshacer restaura todos sus cambios en MEMORY.md",
-        "tidied": "Ordenó {{count}} líneas",
+        "tidied_one": "Ordenó {{count}} línea",
+        "tidied_many": "Ordenó {{count}} líneas",
+        "tidied_other": "Ordenó {{count}} líneas",
         "today": "Hoy",
         "yesterday": "Ayer",
         "secret": "{{author}} · No se puede deshacer: contenía un secreto",
@@ -1106,7 +1108,9 @@
         "firstLook": "Primera revisión: {{time}}",
         "notArmed": "La primera revisión llega unas horas después de tu primera conversación.",
         "took": "tardó {{value}} min",
-        "suggestions": "sugerencias: {{value}}",
+        "suggestions_one": "{{count}} sugerencia",
+        "suggestions_many": "{{count}} sugerencias",
+        "suggestions_other": "{{count}} sugerencias",
         "title": "Revisión",
         "onDescription": "Lee las apps y los proyectos conectados para sugerir próximos pasos. Solo lectura; no puede publicar ni cambiar archivos.",
         "every": "Frecuencia",
@@ -2469,7 +2473,9 @@
             "tooMany": "Puede adjuntar hasta {{maxCount}} imágenes.",
             "dimensionsTooLarge": "{{fileName}} tiene dimensiones demasiado grandes para obtener una vista previa segura.",
             "invalidImage": "{{fileName}} no es una imagen compatible válida.",
-            "additionalErrors": "No se pudieron adjuntar {{count}} imágenes adicionales.",
+            "additionalErrors_one": "No se pudo adjuntar {{count}} imagen adicional.",
+            "additionalErrors_many": "No se pudieron adjuntar {{count}} imágenes adicionales.",
+            "additionalErrors_other": "No se pudieron adjuntar {{count}} imágenes adicionales.",
             "totalTooLarge": "{{fileName}} superaría el total de {{maxSize}} de archivos adjuntos.",
             "compressed": "{{fileName}} se comprimió de {{originalSize}} a {{size}} para ajustarse al límite de archivos adjuntos."
           }
@@ -12220,7 +12226,7 @@
               "powerline": "línea eléctrica",
               "statusline": "línea de estado",
               "dim": "oscuro",
-              "colors": "bandera",
+              "colors": "colores",
               "26ffe2edb6": "Contraste de color"
             },
             "3de504994c": "Shell y argumentos que se usan en los nuevos paneles de terminal interactivos locales",
@@ -26330,13 +26336,15 @@
     "killFailed": "No se pudo finalizar el terminal. Se conservan las sesiones observadas por última vez.",
     "owner": {
       "orca": "Orca",
+      "browser": "Navegador",
       "agents": "Agentes",
       "otherTerminals": "Otros terminales",
-      "privateBytes": "Memoria comprometida por Orca, los agentes y los terminales"
+      "privateBytes": "Memoria comprometida por Orca, el navegador, los agentes y los terminales"
     },
     "chatRow": {
       "tooltip": "Chat de {{agent}}, incluidos los procesos que se ejecutan en él"
     },
+    "browserProcesses": "Pestañas del navegador",
     "sharedAgentProcesses": "Procesos de agentes compartidos"
   },
   "csv": {
@@ -31579,7 +31587,7 @@
       "failed": "No se pudo eliminar el chat",
       "undone": "Esta acción no se puede deshacer.",
       "title": "¿Eliminar este chat?",
-      "descriptionHost": "Se elimina permanentemente de {{host}}. Esta acción no se puede deshacer.",
+      "descriptionHost": "Se elimina este chat de {{host}}. Esta acción no se puede deshacer.",
       "action": "Eliminar",
       "groupRoom": "El chat de una sala de grupo no se puede eliminar",
       "workerOwed": "Una orquestación aún espera a este chat",

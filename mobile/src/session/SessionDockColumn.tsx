@@ -22,6 +22,7 @@ export function SessionDockColumn({
   hostId,
   worktreeId,
   name,
+  itemsOpen,
   availableWidth,
   onRequestClose
 }: Props) {
@@ -44,6 +45,7 @@ export function SessionDockColumn({
           hostId={hostId}
           worktreeId={worktreeId}
           name={name}
+          itemsOpen={itemsOpen}
           onRequestClose={onRequestClose}
         />
       </Suspense>

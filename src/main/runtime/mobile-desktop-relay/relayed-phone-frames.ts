@@ -92,12 +92,19 @@ export function withRelayedLaunchChatDefault(
   })
 }
 
-const GENERATION_METHODS_READING_AI_SETTINGS = new Set([
-  'git.generateCommitMessage',
-  'git.generatePullRequestFields'
+const GENERATION_OPERATIONS_BY_METHOD = new Map<string, 'commitMessage' | 'pullRequest'>([
+  ['git.generateCommitMessage', 'commitMessage'],
+  ['git.generatePullRequestFields', 'pullRequest']
 ])
 
+export function relayedSourceControlGenerationOperation(
+  method: string
+): 'commitMessage' | 'pullRequest' | undefined {
+  return GENERATION_OPERATIONS_BY_METHOD.get(method)
+}
+
 // Desktop's own Source Control sends its settings to a server, so the phone through it gets the same agent.
+// Antigravity frames stamped here are capability-checked before MobileDesktopRelay forwards them.
 // Model discovery is left alone: the phone uses it for chats, which launch with the server's commands.
 export function withRelayedSourceControlAiSettings(
   frame: string,
@@ -105,7 +112,7 @@ export function withRelayedSourceControlAiSettings(
   environmentId: string,
   desktopSettings: () => CommitMessageGenerationSettings
 ): string {
-  if (!GENERATION_METHODS_READING_AI_SETTINGS.has(method)) {
+  if (!GENERATION_OPERATIONS_BY_METHOD.has(method)) {
     return frame
   }
   const parsed: unknown = JSON.parse(frame)
