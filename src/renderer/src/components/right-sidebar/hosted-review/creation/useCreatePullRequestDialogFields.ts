@@ -232,6 +232,7 @@ export function useCreatePullRequestDialogFields({
     draft,
     worktreeId,
     worktreePath,
+    repo,
     target,
     eligibility,
     resolvedPrDefaults,

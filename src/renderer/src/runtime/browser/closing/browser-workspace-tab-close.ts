@@ -1,6 +1,7 @@
 import type { AppState } from '@/store/types'
 import { clearBrowserAddressBarEditSession } from '@/components/browser-pane/assemble-chrome/address-bar/browser-address-bar-edit-session'
 import { clearBrowserPageDeferredNavigation } from '@/components/browser-pane/navigate/browser-page-deferred-navigation'
+import { clearRemoteBrowserPendingInitialOpen } from '@/components/browser-pane/stream-remote/remote-browser-initial-open'
 import { destroyWorkspaceWebviews } from '@/store/slices/browser/cleanup/browser-webview-cleanup'
 import { useAppStore } from '@/store/index'
 import {
@@ -45,6 +46,7 @@ export function closeBrowserWorkspaceTabOnHosts({
   for (const page of state.browserPagesByWorkspace[workspaceId] ?? []) {
     clearBrowserAddressBarEditSession(page.id)
     clearBrowserPageDeferredNavigation(page.id)
+    clearRemoteBrowserPendingInitialOpen(page.id)
   }
   // Capture owners before teardown drops their handles or the durable close intent loses its targets.
   const pending = collectPendingClientHostedBrowserCloses(state, {

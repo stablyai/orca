@@ -26,8 +26,10 @@ const KINDS: Record<string, string> = {
 
 const kind = (mimeType: string) => KINDS[mimeType] ?? mimeType.replace(/^application\/(vnd\.)?/, '')
 
-const size = (bytes: number) =>
-  bytes >= 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(1)} MB` : `${Math.ceil(bytes / 1024)} KB`
+const size = (bytes: number) => {
+  const kilobytes = Math.ceil(bytes / 1024)
+  return kilobytes < 1024 ? `${kilobytes} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`
+}
 
 function fileLine(file: DriveFileSummary): string {
   return [
@@ -109,15 +111,18 @@ function commentBlock(comment: DocsComment, index: number): string {
 
 export function formatDocsRead(view: DocsReadView): string {
   const hidden = view.part && view.part.from > 0 ? 0 : view.openComments - view.comments.length
+  const atLeast = view.moreComments ? '+' : ''
   const commentLines =
     view.part && view.part.from > 0
       ? []
-      : view.openComments === 0
+      : view.openComments === 0 && !view.moreComments
         ? ['[Orca: no open comments]']
         : [
-            `[Orca: ${view.openComments} open comment${view.openComments === 1 ? '' : 's'}]`,
+            `[Orca: ${view.openComments}${atLeast} open comment${view.openComments === 1 && !atLeast ? '' : 's'}]`,
             ...view.comments.map(commentBlock),
-            ...(hidden > 0 ? [`[Orca: ${hidden} more not shown; they are in the doc]`] : [])
+            ...(hidden > 0
+              ? [`[Orca: ${hidden}${atLeast} more not shown; they are in the doc]`]
+              : [])
           ]
   return [
     capToolOutput(

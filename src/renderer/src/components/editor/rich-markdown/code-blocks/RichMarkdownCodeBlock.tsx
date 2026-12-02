@@ -1,20 +1,87 @@
-import React, { useCallback, useRef, useState } from 'react'
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore
+} from 'react'
 import { flushSync } from 'react-dom'
 import { useTranslation } from 'react-i18next'
+import type { Editor } from '@tiptap/core'
 import { NodeViewContent, NodeViewWrapper } from '@tiptap/react'
 import type { NodeViewProps } from '@tiptap/react'
 import { Copy, Check } from 'lucide-react'
 import MermaidBlock from '../../diagrams/MermaidBlock'
 import { useMermaidDiagramExpand } from '../../diagrams/use-mermaid-diagram-expand'
+import { DocumentMarkdownImageCarousel } from '../../document-images/MarkdownImageCarousel'
+import { resolveDocumentCarouselSrc } from '../../document-images/markdown-image-carousel-export'
 import { useDocumentDarkTheme } from '@/hooks/theme/use-document-dark-theme'
 import { useTranslate } from '@/i18n/use-translate'
+import { toCodeClipboardText } from '@/lib/clipboard/clipboard-line-endings'
+import { recomputeOn } from '@/lib/recompute-on'
+import {
+  isMarkdownCarouselLanguage,
+  parseMarkdownImageCarousel
+} from '../../../../../../shared/markdown/markdown-carousel'
+import {
+  getRichMarkdownImageResolverContextVersion,
+  readRichMarkdownImageResolverContext,
+  subscribeRichMarkdownImageResolverContext
+} from '../images/rich-markdown-image-context'
 import {
   getCodeBlockLanguageLabel,
   getCodeBlockLanguages,
   isKnownCodeBlockLanguage
 } from './rich-markdown-code-block-languages'
 
+const CAROUSEL_EDIT_DEBOUNCE_MS = 250
+
+function RichMarkdownCarouselPreview({
+  editor,
+  source
+}: {
+  editor: Editor
+  source: string
+}): React.JSX.Element | null {
+  const [debouncedSource, setDebouncedSource] = useState(source)
+  useEffect(() => {
+    if (source === debouncedSource) {
+      return
+    }
+    // Debounce live edits so typing a path does not fire per-keystroke local/SSH image reads.
+    const timer = window.setTimeout(() => setDebouncedSource(source), CAROUSEL_EDIT_DEBOUNCE_MS)
+    return () => window.clearTimeout(timer)
+  }, [debouncedSource, source])
+
+  const images = useMemo(
+    () => (debouncedSource ? parseMarkdownImageCarousel(debouncedSource) : null),
+    [debouncedSource]
+  )
+  const subscribe = useCallback(
+    (listener: () => void) => subscribeRichMarkdownImageResolverContext(editor, listener),
+    [editor]
+  )
+  const version = useSyncExternalStore(subscribe, () =>
+    getRichMarkdownImageResolverContextVersion(editor)
+  )
+  const imageContext = recomputeOn([version], () => readRichMarkdownImageResolverContext(editor))
+  if (
+    !images ||
+    (!imageContext.filePath &&
+      !images.every((image) => resolveDocumentCarouselSrc(image.src, imageContext) !== null))
+  ) {
+    return null
+  }
+  return (
+    <div contentEditable={false} className="carousel-preview">
+      <DocumentMarkdownImageCarousel images={images} imageContext={imageContext} className="my-0" />
+    </div>
+  )
+}
+
 export function RichMarkdownCodeBlock({
+  editor,
   node,
   updateAttributes
 }: NodeViewProps): React.JSX.Element {
@@ -31,6 +98,7 @@ export function RichMarkdownCodeBlock({
   const expandMermaidDiagram = useMermaidDiagramExpand()
 
   const isMermaid = language === 'mermaid'
+  const isCarousel = isMarkdownCarouselLanguage(language)
 
   const clearCopiedResetTimer = useCallback((): void => {
     if (copiedResetTimerRef.current !== null) {
@@ -67,9 +135,8 @@ export function RichMarkdownCodeBlock({
   const handleCopy = useCallback(
     (e: React.MouseEvent) => {
       e.stopPropagation()
-      const text = node.textContent
       void window.api.ui
-        .writeClipboardText(text)
+        .writeClipboardText(toCodeClipboardText(node.textContent))
         .then(() => {
           if (!isMountedRef.current) {
             return
@@ -136,7 +203,7 @@ export function RichMarkdownCodeBlock({
         )}
       </button>
       <NodeViewContent<'pre'> as="pre" />
-      {/* Keep Mermaid source editable; the diagram below is read-only output. */}
+      {/* Keep Mermaid and carousel source editable; the rendered view below is read-only output. */}
       {isMermaid && node.textContent.trim() && (
         <div contentEditable={false} className="mermaid-preview">
           <MermaidBlock
@@ -146,6 +213,7 @@ export function RichMarkdownCodeBlock({
           />
         </div>
       )}
+      {isCarousel && <RichMarkdownCarouselPreview editor={editor} source={node.textContent} />}
     </NodeViewWrapper>
   )
 }

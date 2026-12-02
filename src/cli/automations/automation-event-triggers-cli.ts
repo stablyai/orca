@@ -1,15 +1,14 @@
-// The CLI side of bot automations' event triggers: --on, --trigger none, and trigger-options.
+// The CLI side of bot automations' event triggers: --on, the event-only create schedule, and trigger-options.
 import {
   EVENT_ONLY_SCHEDULE,
   type AutomationEventTrigger
 } from '../../shared/automation-event-triggers'
+import { offeredEvents, parseAutomationEventTrigger } from './automation-event-trigger-spec'
 import {
   formatAutomationTriggerOptions,
-  offeredEvents,
   offeredEventSources,
-  parseAutomationEventSource,
-  parseAutomationEventTrigger
-} from './automation-event-trigger-spec'
+  parseAutomationEventSource
+} from './automation-trigger-options'
 import type { CommandHandler } from '../dispatch/dispatch'
 import { printResult } from '../output/command-result-output'
 import { getOptionalStringFlag, getRepeatedStringFlag } from '../arguments/flags'
@@ -20,6 +19,7 @@ import { callBots, findBot, type BotsListResult } from '../bots/bot'
 import { botEventSources, wontFireNote } from '../../shared/bot-event-sources'
 import type { AutomationListPayload } from './automation-format'
 import type { AutomationOnce } from '../../shared/automation-once'
+import { orcaCloudNeedsSignIn } from '../../shared/bots/host-orca-sign-in'
 
 type Flags = Map<string, string | boolean>
 
@@ -70,24 +70,12 @@ export function getCreateScheduleFlag(
 ): { rrule: string; dtstart: number } {
   // A wait's only time is its --by.
   const startsWithoutSchedule = Boolean(on?.length) || once?.by !== undefined
-  const schedule = getScheduleFlag(flags, !startsWithoutSchedule)
+  const schedule = getScheduleFlag(flags)
   if (schedule) {
     return schedule
   }
   if (!startsWithoutSchedule) {
     throw new RuntimeClientError('invalid_argument', 'Missing required --trigger')
-  }
-  return { ...EVENT_ONLY_SCHEDULE }
-}
-
-/** `--trigger none` on edit leaves only the automation's events to start it. */
-export function getEditScheduleFlag(flags: Flags): { rrule: string; dtstart: number } | undefined {
-  const raw = getOptionalStringFlag(flags, 'trigger') ?? getOptionalStringFlag(flags, 'schedule')
-  if (raw !== 'none') {
-    return getScheduleFlag(flags, false)
-  }
-  if (flags.has('time') || flags.has('day')) {
-    throw new RuntimeClientError('invalid_argument', '--time and --day need a schedule')
   }
   return { ...EVENT_ONLY_SCHEDULE }
 }
@@ -103,7 +91,7 @@ export async function withWontFire<Listed extends { result: AutomationListPayloa
   if (withRules.length === 0) {
     return listed
   }
-  const { bots, webhooks, connectorStatus } = await callBots<BotsListResult>(
+  const { bots, webhooks, connectorStatus, signInServer } = await callBots<BotsListResult>(
     client,
     'bots.list'
   ).then(
@@ -115,7 +103,15 @@ export async function withWontFire<Listed extends { result: AutomationListPayloa
     const bot = bots.find((entry) => entry.id === target?.botId)
     const note =
       bot &&
-      wontFireNote({ ...bot, webhooks, cloudSignedOut: connectorStatus === 'signed-out' }, on ?? [])
+      wontFireNote(
+        {
+          ...bot,
+          webhooks,
+          cloudSignedOut: orcaCloudNeedsSignIn(connectorStatus),
+          ...(signInServer !== undefined ? { signInServer } : {})
+        },
+        on ?? []
+      )
     return note ? [[id, note] as const] : []
   })
   return notes.length > 0

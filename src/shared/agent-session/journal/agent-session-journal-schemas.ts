@@ -13,6 +13,7 @@ import { AgentJournalThreadGoalStateSchema } from './agent-session-journal-threa
 import { AgentSessionFailureFactSchema } from '../failures/agent-session-failure-fact-schema'
 import { knownTags, openDiscriminatedUnion } from './agent-session-journal-open-union'
 import { SubagentEntry } from './agent-session-journal-subagent-schema'
+import { AgentJournalHarnessSwitchSchema } from './agent-session-harness-switch-schema'
 import { AgentJournalApprovalSubjectSchema } from './agent-session-journal-approval-subject-schema'
 import type {
   AgentJournalItemBody,
@@ -26,7 +27,8 @@ const ToolMetadata = {
   mcpIdentity: z.object({ server: z.string(), tool: z.string() }).optional(),
   exitCode: z.number().int().optional(),
   durationMs: z.number().nonnegative().optional(),
-  webSearchResults: z.array(z.object({ title: z.string(), url: z.string() })).optional()
+  webSearchResults: z.array(z.object({ title: z.string(), url: z.string() })).optional(),
+  outputImagePaths: z.array(z.string()).optional()
 }
 
 /** Provider IDs are opaque; reject all-whitespace values without rewriting valid IDs. */
@@ -117,7 +119,8 @@ const Question = z.object({
   multiSelect: z.boolean(),
   options: z.array(PromptOption),
   freeTextQuestionId: z.string().optional(),
-  freeTextInput: FreeTextInput.optional()
+  freeTextInput: FreeTextInput.optional(),
+  skippable: z.literal(true).optional()
 })
 
 const Resolution = z.object({
@@ -255,11 +258,13 @@ const KnownItemBody = z.discriminatedUnion('kind', [
         sourceForked: z.literal(true).optional(),
         sourceMissing: z.literal(true).optional()
       })
-      .optional()
+      .optional(),
+    harnessSwitch: AgentJournalHarnessSwitchSchema.optional()
   }),
   z.object({
     kind: z.literal('turn'),
     ...TurnLifecycleFields,
+    steered: z.literal(true).optional(),
     contextUsage: AgentSessionContextUsageSchema.optional(),
     providerTurnId: z.string().min(1).optional()
   }),

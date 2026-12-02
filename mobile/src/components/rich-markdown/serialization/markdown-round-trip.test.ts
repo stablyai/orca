@@ -43,8 +43,8 @@ describe('the editor document, from markdown and back', () => {
     const markdown = [
       '- Parent',
       '  1. Ordered child',
-      '    - [x] Done task',
-      '    - [ ] Open task',
+      '     - [x] Done task',
+      '     - [ ] Open task',
       '- Sibling'
     ].join('\n')
 
@@ -56,6 +56,25 @@ describe('the editor document, from markdown and back', () => {
     expect(html).toContain('<ul data-type="taskList">')
     expect(html).toContain('<li><p>Sibling</p></li></ul>')
     expect(currentMarkdown(scope)).toBe(markdown)
+  })
+
+  it('keeps a list saved two spaces under a numbered item nested and moves it to the content column', () => {
+    const { scope } = surface(['10. Ten', '  - Detail', '11. Eleven'].join('\n'))
+
+    expect(currentMarkdown(scope)).toBe(['10. Ten', '    - Detail', '11. Eleven'].join('\n'))
+  })
+
+  it('round-trips a code block inside a child of a numbered item', () => {
+    const markdown = ['1. A', '   - B', '     ```', '     x', '     ```', '2. C'].join('\n')
+
+    expect(currentMarkdown(surface(markdown).scope)).toBe(markdown)
+  })
+
+  it('keeps a quoted list saved two spaces under a numbered item as a list', () => {
+    const { scope, editor } = surface(['> 1. A', '>   - B', '> 2. C'].join('\n'))
+
+    expect(editor.querySelector('blockquote > ol > li > ul')?.textContent).toBe('B')
+    expect(currentMarkdown(scope)).toBe(['> 1. A', '>    - B', '> 2. C'].join('\n'))
   })
 
   it('serializes a numbered list the engine nested inside a paragraph', () => {
@@ -87,6 +106,87 @@ describe('the editor document, from markdown and back', () => {
     expect(html).not.toContain('&amp;amp;')
   })
 
+  it('leaves underscores inside a word alone instead of reading them as emphasis', () => {
+    const markdown =
+      'Set MAX_RETRY_COUNT in my_env_file.txt (파일_이름_규칙, नमस्ते_दुनिया_, x__y__z, __a__b, _foo_bar_)'
+    const { scope, html } = surface(markdown)
+
+    expect(currentMarkdown(scope)).toBe(markdown)
+    expect(html).toBe(`<p>${markdown}</p>`)
+    // A rejected underscore run stays text as a whole; its inner `_` must not open emphasis (`word_*(x)*_` on save).
+    for (const [source, rendered] of [
+      ['word__(x)__', 'word__(x)__'],
+      ['__(x)__word', '__(x)__word'],
+      ['word_(x)_', 'word_(x)_'],
+      ['word__*x*__', 'word__<em>x</em>__']
+    ]) {
+      const edge = surface(source)
+      expect(edge.html, source).toBe(`<p>${rendered}</p>`)
+      expect(currentMarkdown(edge.scope), source).toBe(source)
+    }
+    // The control: underscores around a word still mark it.
+    expect(surface('_one_ and __two__ and __init__.py').html).toBe(
+      '<p><em>one</em> and <strong>two</strong> and <strong>init</strong>.py</p>'
+    )
+    // An underscore beside another one, not a word character, still marks (as CommonMark reads `__x_`).
+    expect(surface('__x_ and _y__').html).toBe('<p>_<em>x</em> and <em>y</em>_</p>')
+  })
+
+  it('keeps underscores with a space inside their edge as text', () => {
+    for (const markdown of [
+      'Name: ___ Date: ___',
+      '_ a_ and _b _',
+      'x _ y_',
+      '- [ ] sign here: __ / __'
+    ]) {
+      const { scope, html } = surface(markdown)
+      expect(html, markdown).not.toMatch(/<(em|strong)>/)
+      expect(currentMarkdown(scope), markdown).toBe(markdown)
+    }
+    const { scope, html } = surface('_ a _b_ and __c d__')
+    expect(html).toBe('<p>_ a <em>b</em> and <strong>c d</strong></p>')
+    expect(currentMarkdown(scope)).toBe('_ a *b* and **c d**')
+  })
+
+  it('reads a fence whose info string has spaces as one code block and saves it unchanged', () => {
+    const markdown = [
+      'Before',
+      '',
+      '```js title="app.js"',
+      'const __name__ = 1',
+      '```',
+      '',
+      'After'
+    ]
+    const { scope, html } = surface(markdown.join('\n'))
+
+    expect(html).toBe(
+      '<p>Before</p>\n<pre data-language="js title=&quot;app.js&quot;"><code>const __name__ = 1</code></pre>\n<p>After</p>'
+    )
+    expect(currentMarkdown(scope)).toBe(markdown.join('\n'))
+  })
+
+  it('reads a rule with spaces between its marks as a rule, ending a list above it', () => {
+    const { scope, html } = surface(['- one', '* * *', '_ _ _', '- - item'].join('\n'))
+
+    expect(html).toBe('<ul><li><p>one</p></li></ul>\n<hr>\n<hr>\n<ul><li><p>- item</p></li></ul>')
+    expect(currentMarkdown(scope)).toBe(['- one', '---', '---', '- - item'].join('\n\n'))
+  })
+
+  // Nested `- - -` stays the item it was before, so a desktop note holding one saves unchanged.
+  it('keeps a bullet typed as dashes a bullet rather than saving it as a rule', () => {
+    const typed = surface('')
+    typed.editor.innerHTML =
+      '<ul><li><p>Plan</p><ul><li><p>- -</p></li><li><p>b</p></li></ul></li>' +
+      '<li><p>--</p></li><li><p>- -</p></li><li><p>\\--</p></li></ul>'
+    const saved = currentMarkdown(typed.scope)
+
+    expect(saved).toBe(['- Plan', '  - - -', '  - b', '- \\--', '- \\- -', '- \\\\--'].join('\n'))
+    const reopened = surface(saved)
+    expect(reopened.html).toBe(typed.editor.innerHTML)
+    expect(currentMarkdown(reopened.scope)).toBe(saved)
+  })
+
   it('preserves explicit ordered-list numbering through the round trip', () => {
     const markdown = ['3. Third step', '4. Fourth step'].join('\n')
     const { scope, html } = surface(markdown)
@@ -102,7 +202,7 @@ describe('the editor document, from markdown and back', () => {
     const editor = document.getElementById('editor')!
     editor.innerHTML = '<ol start="8"><li><p>Pasted step</p></li><li><p>Inserted step</p></li></ol>'
 
-    expect(listMarkdown(editor.firstElementChild!, 0)).toBe(
+    expect(listMarkdown(editor.firstElementChild!)).toBe(
       ['8. Pasted step', '9. Inserted step'].join('\n')
     )
   })
@@ -132,8 +232,108 @@ describe('the editor document, from markdown and back', () => {
     const markdown = ['| a \\| b | c\\\\d |', '| --- | --- |', '| 1 \\| 2 | 3 |'].join('\n')
     const { scope, html } = surface(markdown)
 
-    expect(html).toContain('<th>a | b</th><th>c\\d</th>')
+    expect(html).toContain('<th>a | b</th><th>c\\\\d</th>')
     expect(html).toContain('<td>1 | 2</td><td>3</td>')
     expect(currentMarkdown(scope)).toBe(markdown)
+  })
+
+  it('saves the backslashes of a table cell as they were written', () => {
+    const markdown = [
+      '| Option | Default |',
+      '| --- | --- |',
+      '| `--exe-path` | `%LOCALAPPDATA%\\Programs\\Orca` |',
+      '| digits | `\\d+` or \\d |',
+      '| escaped | snake\\_case and C:\\\\dir |'
+    ].join('\n')
+    const { scope, editor } = surface(markdown)
+
+    expect(Array.from(editor.querySelectorAll('td code'), (code) => code.textContent)).toEqual([
+      '--exe-path',
+      '%LOCALAPPDATA%\\Programs\\Orca',
+      '\\d+'
+    ])
+    expect(currentMarkdown(scope)).toBe(markdown)
+  })
+
+  it('still tells a typed backslash before a pipe from the pipe it would hide', () => {
+    const { scope, editor } = surface(['| a |', '| --- |', '| b |'].join('\n'))
+    editor.querySelector('td')!.textContent = 'x\\|y and z\\'
+    const saved = currentMarkdown(scope)
+
+    expect(saved).toBe(['| a |', '| --- |', '| x\\\\\\|y and z\\ |'].join('\n'))
+    expect(surface(saved).editor.querySelector('td')?.textContent).toBe('x\\|y and z\\')
+  })
+
+  it('writes a bare URL back as it was read, not as a link to itself', () => {
+    const markdown = [
+      'See https://example.com/docs for more.',
+      '[docs]: https://example.com/docs',
+      '[setup](https://example.com/setup) and [https://example.com](https://example.com)'
+    ].join('\n\n')
+    const { scope, editor, html } = surface(markdown)
+
+    expect(html).toContain('>https://example.com/docs</a> for more.')
+    expect(currentMarkdown(scope)).toBe(markdown)
+
+    // Fixing a typo inside the URL edits the link's text, not its href; the typed text is what saves.
+    editor.querySelector('a')!.textContent = 'https://example.com/guide'
+    expect(currentMarkdown(scope).split('\n\n')[0]).toBe('See https://example.com/guide for more.')
+
+    // Relabeling it keeps the URL as a link.
+    editor.querySelector('a')!.textContent = 'the docs'
+    expect(currentMarkdown(scope).split('\n\n')[0]).toBe(
+      'See [the docs](https://example.com/docs) for more.'
+    )
+
+    // Marking part of the URL keeps the link, so the marks never become part of its address.
+    editor.querySelector('a')!.innerHTML = 'https://example.com/<b>docs</b>'
+    expect(currentMarkdown(scope).split('\n\n')[0]).toBe(
+      'See [https://example.com/**docs**](https://example.com/docs) for more.'
+    )
+  })
+
+  it('keeps a javascript: link or image as the text it was written as', () => {
+    const markdown =
+      'Drag [Reader mode](javascript:void(0)) or ![pixel](javascript:alert(1)) beside [docs](https://example.com)'
+    const { scope, html } = surface(markdown)
+
+    expect(html).toBe(
+      '<p>Drag [Reader mode](javascript:void(0)) or ![pixel](javascript:alert(1)) beside <a href="https://example.com">docs</a></p>'
+    )
+    expect(currentMarkdown(scope)).toBe(markdown)
+  })
+
+  it('ends a URL written in angle brackets before the closing bracket', () => {
+    const markdown = 'Docs: <https://example.com/guide?a=1#top>.'
+    const { scope, editor } = surface(markdown)
+
+    const link = editor.querySelector('a')
+    expect(link?.getAttribute('href')).toBe('https://example.com/guide?a=1#top')
+    expect(link?.textContent).toBe('https://example.com/guide?a=1#top')
+    expect(currentMarkdown(scope)).toBe(markdown)
+  })
+
+  it("writes a quote's blank lines as a bare marker and reads them back nested", () => {
+    const quote = ['> First paragraph', '>', '> Second paragraph'].join('\n')
+    const quoted = surface(quote)
+    expect(quoted.html).toBe(
+      '<blockquote><p>First paragraph</p>\n<p>Second paragraph</p></blockquote>'
+    )
+    expect(currentMarkdown(quoted.scope)).toBe(quote)
+
+    const quotedCode = ['> ```js', '> const a = 1', '>', '> const b = 2', '> ```'].join('\n')
+    expect(currentMarkdown(surface(quotedCode).scope)).toBe(quotedCode)
+
+    const nested = ['> > First paragraph', '> >', '> > Second paragraph'].join('\n')
+    const nestedHtml =
+      '<blockquote><blockquote><p>First paragraph</p>\n<p>Second paragraph</p></blockquote></blockquote>'
+    const read = surface(nested)
+    expect(read.html).toBe(nestedHtml)
+    expect(currentMarkdown(read.scope)).toBe(nested)
+
+    // Notes saved before carry a trailing space on the blank line; they still read nested and save clean.
+    const saved = surface(['> > First paragraph', '> > ', '> > Second paragraph'].join('\n'))
+    expect(saved.html).toBe(nestedHtml)
+    expect(currentMarkdown(saved.scope)).toBe(nested)
   })
 })

@@ -9,10 +9,23 @@ import {
 import { readFirstString } from './interactive-tool'
 import type { HookListenerState } from './listener-state'
 import type { AgentHookEventPayload } from './listener-event'
+import {
+  isDroidWorkerSession,
+  openDroidRootTurn,
+  rememberDroidWorkerSession
+} from './providers/droid/droid-worker-sessions'
 import { isGrokSubagentEvent } from './providers/grok/grok-tool-fields'
 import { isHermesRootSessionEvent, withHermesPaneSessionId } from './providers/hermes/hermes-events'
 import { readString } from './tool-input-preview'
 import { readFirstTranscriptRecord } from './transcript-reader'
+import {
+  antigravityTranscriptReadsPrefetched,
+  classifyAndCacheAntigravityTranscriptOrigin,
+  prefetchedAntigravityTranscriptOrigin,
+  type AntigravityTranscriptOrigin
+} from './providers/antigravity/antigravity-transcript-prefetch-scope'
+
+export type { AntigravityTranscriptOrigin }
 
 export function hasSeparateHookSessionAdmission(
   source: string | undefined
@@ -27,8 +40,32 @@ export function readPaneSessionContext(
   eventName: unknown
 ) {
   const { paneKey, hookPayloadRecord } = envelope
+  const antigravityTranscriptPath =
+    source === 'antigravity'
+      ? readPathFromKeys(hookPayloadRecord, ['transcriptPath', 'transcript_path'])
+      : undefined
+  const cachedAntigravityOrigin = antigravityTranscriptPath
+    ? state.antigravityTranscriptCache.origins.get(antigravityTranscriptPath)
+    : undefined
+  const antigravityTranscriptOrigin: AntigravityTranscriptOrigin = !antigravityTranscriptPath
+    ? 'unknown'
+    : (cachedAntigravityOrigin ??
+      (antigravityTranscriptReadsPrefetched()
+        ? (prefetchedAntigravityTranscriptOrigin(antigravityTranscriptPath) ?? 'unknown')
+        : classifyAndCacheAntigravityTranscriptOrigin(
+            state,
+            antigravityTranscriptPath,
+            readFirstTranscriptRecord(antigravityTranscriptPath)
+          )))
   return {
-    providerSession: readPaneProviderSession(state, source, paneKey, hookPayloadRecord, eventName),
+    providerSession: readPaneProviderSession(
+      state,
+      source,
+      paneKey,
+      hookPayloadRecord,
+      eventName,
+      antigravityTranscriptOrigin
+    ),
     statusAdmissionSession: hasSeparateHookSessionAdmission(source)
       ? extractAgentProviderSession(
           source,
@@ -36,7 +73,8 @@ export function readPaneSessionContext(
             ? withHermesPaneSessionId(state, paneKey, hookPayloadRecord)
             : hookPayloadRecord
         )?.id
-      : undefined
+      : undefined,
+    antigravityTranscriptOrigin
   }
 }
 
@@ -46,7 +84,8 @@ function readPaneProviderSession(
   source: AgentHookSource,
   paneKey: string,
   hookPayload: Record<string, unknown>,
-  eventName: unknown
+  eventName: unknown,
+  antigravityTranscriptOrigin: AntigravityTranscriptOrigin = 'unknown'
 ): AgentProviderSessionMetadata | null {
   if (
     source === 'copilot' &&
@@ -77,24 +116,22 @@ function readPaneProviderSession(
   if (source === 'droid') {
     const previous = state.lastStatusByPaneKey.get(paneKey)
     const owner = previous?.payload.agentType === 'droid' ? previous.providerSession : undefined
-    if (owner?.id !== providerSession.id && isDroidSubSession(hookPayload)) {
+    if (
+      owner?.id !== providerSession.id &&
+      (isDroidWorkerSession(state, paneKey, providerSession.id) || isDroidSubSession(hookPayload))
+    ) {
       // Sub-droids inherit the pane, so a worker's hook keeps the orchestrator's session.
+      if (owner) {
+        rememberDroidWorkerSession(state, paneKey, providerSession.id)
+      }
       return owner ?? null
     }
-  }
-  if (source === 'antigravity') {
-    const transcriptPath = readPathFromKeys(hookPayload, ['transcriptPath', 'transcript_path'])
-    const origin = transcriptPath ? readFirstTranscriptRecord(transcriptPath) : undefined
-    if (
-      typeof origin !== 'object' ||
-      origin === null ||
-      !('source' in origin) ||
-      origin.source !== 'USER_EXPLICIT' ||
-      !('type' in origin) ||
-      origin.type !== 'USER_INPUT'
-    ) {
-      return null
+    if (eventName === 'UserPromptSubmit') {
+      openDroidRootTurn(state, paneKey)
     }
+  }
+  if (source === 'antigravity' && antigravityTranscriptOrigin !== 'root') {
+    return null
   }
   const continued = continuedProviderSession(
     state,

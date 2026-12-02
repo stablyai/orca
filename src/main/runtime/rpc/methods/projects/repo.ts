@@ -1,3 +1,4 @@
+import { REPO_CLONE_CANCEL_METHODS } from './repo-clone-cancel-methods'
 import { defineMethod } from '../../core'
 import { getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { isRepoHidden } from '../../../../../shared/project/catalog/hidden-projects'
@@ -48,7 +49,9 @@ export const REPO_METHODS = [
       const reply = {
         repos: context.runtime
           .listVisibleRepos()
-          .map((repo) => projectRepoVisibilityForClient(repo, context))
+          .map((repo) => projectRepoVisibilityForClient(repo, context)),
+        // Image icons' ids for sidebarInputs.repoIcons: a phone draws no https image itself.
+        repoIconIds: context.runtime.repoIconDataUrls.idsByRepo()
       }
       return resolveReplySnapshot(reply, params.afterSnapshotId)
     }
@@ -144,6 +147,7 @@ export const REPO_METHODS = [
       )
     })
   }),
+  ...REPO_CLONE_CANCEL_METHODS,
   defineMethod({
     name: 'repo.checkCloneTarget',
     permission: 'workspace',

@@ -17,33 +17,34 @@ import type { NativeLocalWorktreeMetadataScanExpectation } from '../../../persis
 import {
   bumpLocalWorktreeScanGeneration,
   getLocalWorktreeScanGeneration,
-  isLocalWorktreeScanGenerationCurrent,
-  resetLocalWorktreeScanGenerationsForTests
+  isLocalWorktreeScanGenerationCurrent
 } from '../../../workspaces/catalog/local-worktree-scan-generation'
 import { pruneLineageForMissingRepoWorktrees } from '../../../workspaces/catalog/worktree-lineage-pruning'
-import {
-  __resetLocalWorktreeMetadataPruneGateForTests,
-  requireLocalWorktreeMetadataPrune
-} from '../../../workspaces/catalog/local-worktree-metadata-prune-gate'
+import { requireLocalWorktreeMetadataPrune } from '../../../workspaces/catalog/local-worktree-metadata-prune-gate'
 import { pruneMetadataMissingFromAuthoritativeLocalScan } from './authoritative-local-worktree-metadata-pruning'
 import {
   assertWslUncPathRunning,
   wslDistroForPath
 } from '../../../wsl/filesystem/wsl-unc-access-gate'
 import {
-  _resetWorktreeCatalogOwnerForTests,
   invalidateWorktreeCatalogForRepo,
   isCurrentWorktreeCatalogObservation,
+  peekWorktreeCatalog,
   readWorktreeCatalog
 } from '../../../workspaces/catalog/repo-worktree-catalog-owner'
-import { resolveWorktreeScanRuntime } from '../../../runtime/workspaces/catalog/runtime-worktree-scan-cache'
+import {
+  adaptiveWorktreeScanTtlMs,
+  MAX_ADAPTIVE_DESKTOP_SCAN_TTL_MS,
+  resolveWorktreeScanRuntime
+} from '../../../runtime/workspaces/catalog/runtime-worktree-scan-cache'
+import { createLocalAdminFingerprintVerifier } from '../../../runtime/workspaces/catalog/repo-worktree-admin-fingerprint'
 import {
   claimWorktreeCatalogHygiene,
   needsWorktreeCatalogHygieneClaim,
   worktreeCatalogHygienePlan
 } from './worktree-catalog-observation-hygiene'
 
-// The sidebar accepts an observation up to this old; fresher demand refreshes the shared owner.
+// The sidebar accepts an observation this long after its scan finished; fresher demand refreshes the shared owner.
 export const DETECTED_WORKTREE_SCAN_CACHE_TTL_MS = 5_000
 
 export type DetectedWorktreeSideEffectToken = Readonly<{
@@ -78,12 +79,6 @@ export function invalidateDetectedWorktreeScanCache(repoId: string): void {
   invalidateWorktreeCatalogForRepo(repoId)
 }
 
-export function __resetDetectedWorktreeScanCacheForTests(): void {
-  _resetWorktreeCatalogOwnerForTests()
-  resetLocalWorktreeScanGenerationsForTests()
-  __resetLocalWorktreeMetadataPruneGateForTests()
-}
-
 export async function listDetectedGitWorktrees(
   store: Store,
   repo: Repo
@@ -116,12 +111,24 @@ export async function listDetectedGitWorktrees(
       }
     }
   }
+  // WSL execution cannot be described by local admin reads; elsewhere unchanged repos skip `git worktree list`.
+  const verifier = localWorktreeGitOptions.wslDistro
+    ? undefined
+    : createLocalAdminFingerprintVerifier(repo)
+  const known = peekWorktreeCatalog(repo, runtimeKey)
+  // Preserve last known observation metrics across invalidations so giant repos keep their adaptive TTL.
+  const maxAgeMs = adaptiveWorktreeScanTtlMs(
+    DETECTED_WORKTREE_SCAN_CACHE_TTL_MS,
+    known?.observation,
+    MAX_ADAPTIVE_DESKTOP_SCAN_TTL_MS
+  )
   const { observation, superseded } = await readWorktreeCatalog(
     repo,
     runtimeKey,
     {
       kind: 'desktop',
-      maxAgeMs: DETECTED_WORKTREE_SCAN_CACHE_TTL_MS,
+      maxAgeMs,
+      ...(verifier ? { verifier } : {}),
       needsHygieneClaim: needsWorktreeCatalogHygieneClaim(repo)
     },
     {
