@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
-import { afterEach, expect, it } from 'vitest'
+import { act, cleanup, fireEvent, render, within } from '@testing-library/react'
+import { afterEach, beforeAll, expect, it } from 'vitest'
 import { ConfirmationDialogContext } from '@/components/dismiss/confirmation/confirmation-dialog-context'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { useAppStore } from '@/store'
@@ -14,9 +14,15 @@ import {
   clearWorktreeAgentExpansionStateForTests,
   seedWorktreeAgentExpansionStateForTests
 } from '../activity/worktree-card-agents-expansion-state'
+import {
+  findWorktreeMenu,
+  preloadWorktreeContextMenuPopup
+} from '../../workspace-actions/context-menu/worktree-context-menu-popup.test-support'
 import WorktreeCard from './WorktreeCard'
 
 const declineConfirmation = async (): Promise<boolean> => false
+
+beforeAll(preloadWorktreeContextMenuPopup, 30_000)
 
 afterEach(() => {
   cleanup()
@@ -84,7 +90,7 @@ it.each(['compact', 'full'] as const)(
     const agentRowChild = container.querySelector('.agent-disclosure-row span')
     expect(agentRowChild).not.toBeNull()
     fireEvent.contextMenu(agentRowChild!)
-    const rowMenu = within(await screen.findByRole('menu'))
+    const rowMenu = within(await findWorktreeMenu())
     expect(
       rowMenu.queryByRole('menuitem', { name: /^(Delet|Remove (Workspace|Project))/ })
     ).toBeNull()
@@ -94,7 +100,7 @@ it.each(['compact', 'full'] as const)(
     const title = container.querySelector('[data-worktree-title-inline-rename]')
     expect(title).not.toBeNull()
     fireEvent.contextMenu(title!)
-    const headerMenu = within(await screen.findByRole('menu'))
+    const headerMenu = within(await findWorktreeMenu())
     const deleteItem = headerMenu.getByRole('menuitem', { name: /^Delete/ })
     expect(deleteItem.querySelector('[data-slot="dropdown-menu-shortcut"]')?.textContent).toMatch(
       /^(⌘⇧⌫|Ctrl\+⇧\+Backspace)$/

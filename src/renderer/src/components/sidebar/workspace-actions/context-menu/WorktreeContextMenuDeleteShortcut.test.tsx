@@ -10,6 +10,10 @@ import { TEST_REPO } from '@/store/repos/repo.test-fixture'
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 import DeleteWorktreeDialog from '../deletion/DeleteWorktreeDialog'
 import WorktreeContextMenu from './WorktreeContextMenu'
+import {
+  findWorktreeMenu,
+  preloadWorktreeContextMenuPopup
+} from './worktree-context-menu-popup.test-support'
 
 const declineConfirmation = async (): Promise<boolean> => false
 const isMac = navigator.userAgent.includes('Mac')
@@ -17,12 +21,7 @@ const deleteChord = isMac
   ? { key: 'Backspace', code: 'Backspace', metaKey: true, shiftKey: true }
   : { key: 'Backspace', code: 'Backspace', ctrlKey: true, shiftKey: true }
 
-// Why: WorktreeContextMenuView renders the popup through React.lazy + Suspense. The first
-// open pays a cold module import plus React's 300ms Suspense reveal throttle, which overran
-// findByRole's 1s default on loaded CI runners. Warm the module once, outside any assertion.
-beforeAll(async () => {
-  await import('./WorktreeContextMenuPopup')
-}, 30_000)
+beforeAll(preloadWorktreeContextMenuPopup, 30_000)
 
 afterEach(() => {
   cleanup()
@@ -35,11 +34,6 @@ function renderMenu(ui: React.ReactElement): void {
       <TooltipProvider>{ui}</TooltipProvider>
     </ConfirmationDialogContext.Provider>
   )
-}
-
-function findMenu(): Promise<HTMLElement> {
-  // Why: the first open still waits on the lazy boundary's reveal; give it a load-tolerant budget.
-  return screen.findByRole('menu', undefined, { timeout: 5_000 })
 }
 
 async function flushDeferredDelete(): Promise<void> {
@@ -78,7 +72,7 @@ describe('WorktreeContextMenu delete shortcut', () => {
     )
 
     fireEvent.contextMenu(screen.getByText('Target Workspace'))
-    const menu = await findMenu()
+    const menu = await findWorktreeMenu()
     fireEvent.keyDown(menu, deleteChord)
     await waitFor(() => expect(screen.queryByRole('menu')).toBeNull())
     await flushDeferredDelete()
@@ -111,7 +105,7 @@ describe('WorktreeContextMenu delete shortcut', () => {
     )
 
     fireEvent.contextMenu(screen.getByText('Main Checkout'))
-    fireEvent.keyDown(await findMenu(), deleteChord)
+    fireEvent.keyDown(await findWorktreeMenu(), deleteChord)
     await flushDeferredDelete()
 
     expect(screen.getByRole('menu')).toBeTruthy()
@@ -137,7 +131,7 @@ describe('WorktreeContextMenu delete shortcut', () => {
     )
 
     fireEvent.contextMenu(screen.getByText('Custom Keybinding'))
-    const menu = await findMenu()
+    const menu = await findWorktreeMenu()
 
     fireEvent.keyDown(menu, deleteChord)
     await flushDeferredDelete()
@@ -181,7 +175,7 @@ describe('WorktreeContextMenu delete shortcut', () => {
     )
 
     fireEvent.contextMenu(screen.getByText('IME Guard'))
-    const menu = await findMenu()
+    const menu = await findWorktreeMenu()
     fireEvent.keyDown(menu, { ...deleteChord, keyCode: 229 })
     fireEvent.keyDown(menu, { ...deleteChord, repeat: true })
     await flushDeferredDelete()
@@ -219,7 +213,7 @@ describe('WorktreeContextMenu delete shortcut', () => {
     )
 
     fireEvent.contextMenu(screen.getByText('Guarded Workspace'))
-    const pendingMenu = await findMenu()
+    const pendingMenu = await findWorktreeMenu()
     fireEvent.keyDown(pendingMenu, deleteChord)
     await flushDeferredDelete()
     expect(useAppStore.getState().activeModal).toBe('none')
@@ -230,7 +224,7 @@ describe('WorktreeContextMenu delete shortcut', () => {
       useAppStore.setState({ deleteStateByWorktreeId: {} })
     })
     fireEvent.contextMenu(screen.getByText('Agent Row'))
-    fireEvent.keyDown(await findMenu(), deleteChord)
+    fireEvent.keyDown(await findWorktreeMenu(), deleteChord)
     await flushDeferredDelete()
     expect(useAppStore.getState().activeModal).toBe('none')
   })
@@ -263,7 +257,7 @@ describe('WorktreeContextMenu delete shortcut', () => {
     )
 
     fireEvent.contextMenu(screen.getByText('Main Checkout'))
-    const menu = await findMenu()
+    const menu = await findWorktreeMenu()
     const deleteItem = screen.getByRole('menuitem', { name: /^Delete 1 Workspace/ })
     expect(deleteItem.querySelector('[data-slot="dropdown-menu-shortcut"]')?.textContent).toMatch(
       /^(⌘⇧⌫|Ctrl\+⇧\+Backspace)$/
@@ -313,7 +307,7 @@ describe('WorktreeContextMenu delete shortcut', () => {
     )
 
     fireEvent.contextMenu(screen.getByText('Notes Folder'))
-    fireEvent.keyDown(await findMenu(), deleteChord)
+    fireEvent.keyDown(await findWorktreeMenu(), deleteChord)
     await waitFor(() => expect(screen.queryByRole('menu')).toBeNull())
     await flushDeferredDelete()
 
