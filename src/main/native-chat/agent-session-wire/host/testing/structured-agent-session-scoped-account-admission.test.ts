@@ -1,5 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { admitCodexTurnPermission } from '../../../../codex/structured/turns/codex-structured-turn-permission'
+import { agentSessionAccountHomePath } from '../../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { AgentChildWorkView } from '../../../../../shared/agent-status/child-work/agent-status-child-work-view'
 import { childRecord } from '../../recovery/testing/structured-agent-session-restart-resume.test-fixture'
 import {
@@ -31,14 +32,14 @@ async function openScopedChat() {
   const { host, store } = current
   const { conversationDelivery, runtimeState, sessions } = host.collaboratorsForTests()
   const child = () => sessions.get(SESSION)!.child
-  const writes: string[] = []
+  const writes: (string | null)[] = []
   let beforeAdmission: (() => Promise<void>) | undefined
   current.dispatch.mockImplementation(async ({ admitFreshInput }) => {
     const before = beforeAdmission
     beforeAdmission = undefined
     await before?.()
     await admitCodexTurnPermission({ connection: { request: vi.fn() } }, admitFreshInput, () => {
-      writes.push(child()!.accountHome!.path!)
+      writes.push(agentSessionAccountHomePath(child()?.accountHome ?? null))
       return { kind: 'sent', response: Promise.resolve() }
     })
     return { state: 'admitted' }
@@ -80,9 +81,10 @@ it('keeps the old child when it gains owed work during an account-driven stop', 
   chat.beforeAdmission(async () => {
     await chat.selectB()
     const flush = chat.runtimeState.flushEventSink.bind(chat.runtimeState)
-    vi.spyOn(chat.runtimeState, 'flushEventSink').mockImplementationOnce(async (id) => {
-      await flush(id)
+    vi.spyOn(chat.runtimeState, 'flushEventSink').mockImplementationOnce(async (...args) => {
+      const flushed = await flush(...args)
       chat.oweWake()
+      return flushed
     })
   })
   expect(await chat.send('use the selected account').result).toMatchObject({ ok: true })
