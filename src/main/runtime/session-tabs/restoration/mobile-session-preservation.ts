@@ -6,6 +6,7 @@ import {
 } from '../layout/mobile-session-tab-selection'
 import type { OrcaRuntimeWithStoredMobileSnapshotHasStalePreservedTab as StoredMobileSnapshotHasStalePreservedTabMethods } from './mobile-session-publication-preservation'
 import { OrcaRuntimeWithSyncMobileSessionTabs } from './mobile-session-reconciliation'
+import { resolveLocalStructuredSessionSnapshotKey } from './mobile-session-structured-alias-merge'
 import type { RuntimeMobileSessionTabsSnapshot } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { RuntimeMobileSessionTerminalTab } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 import {
@@ -24,6 +25,14 @@ import {
 } from '../../session-lifecycle/projection/mobile-session-browser-group-projection'
 
 export abstract class OrcaRuntimeWithMergePreservedHeadlessMobileSessionTabs extends OrcaRuntimeWithSyncMobileSessionTabs {
+  resolveLocalStructuredSessionSnapshotWorktreeId(worktreeId: string): string {
+    return resolveLocalStructuredSessionSnapshotKey(
+      this.mobileSessionTabsByWorktree,
+      (id) => this.workspaceSessions.tryGetHostId(id),
+      worktreeId
+    )
+  }
+
   protected abstract collectPreservedHeadlessMobileSessionTabs(
     ...args: Parameters<
       StoredMobileSnapshotHasStalePreservedTabMethods['collectPreservedHeadlessMobileSessionTabs']

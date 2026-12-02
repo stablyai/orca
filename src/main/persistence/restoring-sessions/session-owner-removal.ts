@@ -4,12 +4,8 @@ import {
   type WorkspaceSessionPartitionId
 } from '../../../shared/workspace-session/teammate-homes-session-partition'
 import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
-import {
-  LOCAL_EXECUTION_HOST_ID,
-  parseExecutionHostId,
-  type ExecutionHostId
-} from '../../../shared/execution-host/execution-host'
-import '../../../shared/workspace-session/workspace-session-partition-owner'
+import { workspaceSessionPartitionIdsForHost } from '../../../shared/workspace-session/workspace-session-partition-owner'
+export { workspaceSessionPartitionIdsForHost }
 import {
   getWorktreeIdFromHostIdentity,
   isWorktreeHostIdentity
@@ -90,16 +86,6 @@ export function deleteScannedSessionFieldsForOwners(
   next.activeWorktreeIdsOnShutdown = next.activeWorktreeIdsOnShutdown?.filter(
     (worktreeId) => !isRemovedOwner(worktreeId)
   )
-}
-
-// Unresolved remote ownership can spill renderer rows into local as well as the host partition.
-export function workspaceSessionPartitionIdsForHost(
-  hostId: string | null | undefined
-): ExecutionHostId[] {
-  const parsed = parseExecutionHostId(hostId)
-  return parsed && parsed.id !== LOCAL_EXECUTION_HOST_ID
-    ? [LOCAL_EXECUTION_HOST_ID, parsed.id]
-    : [LOCAL_EXECUTION_HOST_ID]
 }
 
 /** The partitions a workspace's saved session may be in: a teammate's own workspace is in the

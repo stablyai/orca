@@ -24,6 +24,7 @@ export type OrcaTabQueryContext = {
   windowTypeById: ReadonlyMap<number, string>
 }
 
+const WINDOW_ID_NONE = -1
 const WINDOW_ID_CURRENT = -2
 
 function windowMatches(
@@ -52,7 +53,7 @@ export function matchesOrcaTabQuery(
   if (!windowMatches(query.lastFocusedWindow, tab.windowId, context.lastFocusedWindowId)) {
     return false
   }
-  if (query.windowId !== undefined) {
+  if (query.windowId !== undefined && query.windowId !== WINDOW_ID_NONE) {
     const wanted = query.windowId === WINDOW_ID_CURRENT ? context.callerWindowId : query.windowId
     if (tab.windowId !== wanted) {
       return false

@@ -8,12 +8,17 @@ import {
 } from '../../../../shared/bots/bot-items'
 import {
   BotItemsOwnerList,
+  BotItemsOwnerMark,
   BotItemsOwnerOpened,
   BotItemsOwnerShow,
   BotItemsOwnerSnooze,
   BotItemsOwnerStatus
 } from '../../../../shared/rpc-contract/bots-items-params'
 import { BotItemError } from '../../../bots/bot-item-error'
+import {
+  mergeBotItemActivityMarks,
+  sameBotItemActivityMarks
+} from '../../../../shared/bots/bot-item-activity-marks'
 import { defineMethod } from '../core'
 import { BOT_ITEM_OWNER_COMMENT_METHOD } from './bots-items-owner-comment'
 import { SHARE_BY_BOT } from '../../../../shared/bots/bot-share-rpc-methods'
@@ -235,11 +240,35 @@ const OPENED = defineMethod({
   }
 })
 
+// Activity's read / clear / unread per item, kept on the bot so the desktop, a paired desktop and the phone agree.
+const MARK = defineMethod({
+  name: 'bots.items.owner.mark',
+  permission: 'workspace',
+  share: 'not-shared',
+  params: BotItemsOwnerMark,
+  handler: async (params, context) => {
+    ownerActor(context)
+    const bot = await context.runtime.bots.update(params.botId, (current) => {
+      const marks = mergeBotItemActivityMarks(
+        current.itemActivityMarks,
+        params.marks,
+        current.itemsSeen ?? 0
+      )
+      // Nothing changed: no bot write, and no bot notice making every client re-read the list.
+      return sameBotItemActivityMarks(current.itemActivityMarks ?? {}, marks)
+        ? null
+        : { itemActivityMarks: marks }
+    })
+    return { marks: bot.itemActivityMarks ?? {} }
+  }
+})
+
 export const BOT_ITEMS_OWNER_METHODS = [
   LIST,
   SHOW,
   BOT_ITEM_OWNER_COMMENT_METHOD,
   STATUS,
   SNOOZE,
-  OPENED
+  OPENED,
+  MARK
 ]

@@ -8838,6 +8838,8 @@
     "cloningName": "正在克隆 {{name}}",
     "cloneRepository": "克隆仓库",
     "clone": "克隆",
+    "cancelClone": "取消克隆",
+    "cancelCloneUnconfirmed": "无法确认是否已取消。克隆可能仍在继续。",
     "cloningElapsed": "正在克隆… {{elapsed}}",
     "repositoryUrl": "仓库 URL",
     "name": "名称",

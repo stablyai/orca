@@ -10,10 +10,10 @@ import { workflowWaitRecipe } from '../../shared/automation-workflow-wait-recipe
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import { type BotHomeFilesystem, localBotHomeFilesystem } from './bot-home'
 import { botBackgroundCompletionStartsTurn } from './bot-background-completion-wakeup'
+import { ORCA_CLI_SHELL_LAUNCHER } from '../../shared/cli/orca-cli-display-command'
 
-// A login shell can put another install's `orca` first on PATH; ORCA_CLI_COMMAND names this session's.
-// Windows shells don't expand this form.
-export const BOT_ORCA_CLI = process.platform === 'win32' ? 'orca' : '"${ORCA_CLI_COMMAND:-orca}"'
+// Windows shells don't expand the launcher's form.
+export const BOT_ORCA_CLI = process.platform === 'win32' ? 'orca' : ORCA_CLI_SHELL_LAUNCHER
 
 // Which command does which job, ahead of SOUL.md and MEMORY.md so a remembered listing never outranks it.
 // Workflow only: the soul owns style.

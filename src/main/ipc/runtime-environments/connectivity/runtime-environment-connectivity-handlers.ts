@@ -58,6 +58,8 @@ import {
   assertWslHostReachable,
   isGatedOffWslHost
 } from '../../../wsl/host-lifecycle/wsl-host-gate'
+import { getActiveTeamCapabilities } from '../../../orca-profiles/cloud-auth/active-team-capabilities'
+import type { RemoteServerPolicySettingsReader } from '../../../updater/releases/remote-server-release-policy'
 
 export function registerRuntimeEnvironmentConnectivityHandlers({
   store,
@@ -161,10 +163,11 @@ export function registerRuntimeEnvironmentConnectivityHandlers({
 
 export function registerRuntimeEnvironmentPassiveHandlers(
   getUserDataPath: () => string,
-  recordAnswer?: RecordRuntimeEnvironmentAnswer
+  recordAnswer?: RecordRuntimeEnvironmentAnswer,
+  settingsReader?: RemoteServerPolicySettingsReader
 ): void {
   registerPassiveStatusHandler(getUserDataPath)
-  registerPassiveCallHandler(getUserDataPath, recordAnswer)
+  registerPassiveCallHandler(getUserDataPath, recordAnswer, settingsReader)
 }
 
 function registerPassiveStatusHandler(getUserDataPath: () => string): void {
@@ -192,16 +195,27 @@ function registerPassiveStatusHandler(getUserDataPath: () => string): void {
         { observeOnly: args.observeOnly, force: args.force }
       )
       observeWslOrcadHostResponse(environment.id, 'status.get', response)
-      return isRuntimeEnvironmentManuallyDisconnected(environment.id)
-        ? manuallyDisconnectedResponse(environment)
-        : response
+      if (isRuntimeEnvironmentManuallyDisconnected(environment.id)) {
+        return manuallyDisconnectedResponse(environment)
+      }
+      if (
+        response.ok &&
+        response.result.remoteUpdateSupport?.automatic &&
+        getActiveTeamCapabilities()?.teamPolicy !== undefined
+      ) {
+        const { gateStatusResponseWithClientPolicy } =
+          await import('../../../updater/releases/remote-server-release-policy')
+        return gateStatusResponseWithClientPolicy(response)
+      }
+      return response
     }
   )
 }
 
 function registerPassiveCallHandler(
   getUserDataPath: () => string,
-  recordAnswer?: RecordRuntimeEnvironmentAnswer
+  recordAnswer?: RecordRuntimeEnvironmentAnswer,
+  settingsReader?: RemoteServerPolicySettingsReader
 ): void {
   ipcMain.handle(
     'runtimeEnvironments:call',
@@ -210,7 +224,12 @@ function registerPassiveCallHandler(
         ? answerTeammateViewCall(args, isHostWindowDocument(event))
         : // A shared agent's share answers first, before its host is resolved (an ended one isn't).
           answerSharedHostFirst(args.selector, args.method, args.params, (method, params) =>
-            callFromWindow(getUserDataPath, recordAnswer, { ...args, method, params })
+            callFromWindow(
+              getUserDataPath,
+              recordAnswer,
+              { ...args, method, params },
+              settingsReader
+            )
           )
   )
 }

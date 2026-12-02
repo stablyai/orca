@@ -3,6 +3,7 @@ import {
   filesystemPathToFileUri,
   fileUriToFilesystemPath
 } from '../../../../../../shared/file-links/file-uri-path'
+import { parseLineHashFragment } from '../../../../../../shared/file-links/file-link-location'
 import {
   isWindowsAbsolutePathLike,
   relativePathInsideRoot
@@ -72,22 +73,6 @@ function extractTrailingLineCol(path: string): { path: string; line?: number; co
   }
 }
 
-// Leave non-line fragments such as heading anchors available to normal link handling.
-function extractHashLineCol(hash: string): { line?: number; column?: number } {
-  if (!hash) {
-    return {}
-  }
-  const trimmed = hash.startsWith('#') ? hash.slice(1) : hash
-  const match = /^L(\d+)(?:C(\d+))?$/i.exec(trimmed)
-  if (!match) {
-    return {}
-  }
-  return {
-    line: Number(match[1]),
-    column: match[2] ? Number(match[2]) : undefined
-  }
-}
-
 function resolveRelativeToSource(rawHref: string, sourceFilePath: string): URL | null {
   try {
     if (isWindowsAbsolutePathLike(rawHref)) {
@@ -134,9 +119,10 @@ export function resolveMarkdownLinkTarget(
     return null
   }
 
-  const hashParsed = extractHashLineCol(resolved.hash)
-  let line = hashParsed.line
-  let column = hashParsed.column
+  // Leave non-line fragments such as heading anchors available to normal link handling.
+  const hashParsed = parseLineHashFragment(resolved.hash)
+  let line = hashParsed?.line
+  let column = hashParsed?.column ?? undefined
 
   let pathForClassification = rawAbsolutePath
   if (line === undefined) {

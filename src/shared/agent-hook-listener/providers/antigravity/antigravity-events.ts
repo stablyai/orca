@@ -9,8 +9,13 @@ import type { AntigravityTranscriptOrigin } from '../../pane-provider-session'
 import { resolvePrompt, resolveToolState } from '../../prompt-fields'
 import { extractToolFields, isNewTurnEvent } from '../../provider-event-routing'
 import { readLastUserPromptFromTranscript } from '../../transcript-lines'
+import {
+  antigravityTranscriptReadsPrefetched,
+  prefetchedAntigravityUserPrompt
+} from './antigravity-transcript-prefetch-scope'
 import { readAntigravityToolCall } from './antigravity-tool-fields'
 import {
+  isAntigravityChildConversationHook,
   isAntigravityStopCanceled,
   isAntigravityStopFailed,
   isAntigravityStopStillBusy,
@@ -20,47 +25,6 @@ import {
 
 export function isAntigravityFeedbackTool(toolName: string | undefined): boolean {
   return toolName === 'ask_question' || toolName === 'ask_permission'
-}
-
-function isAntigravityChildConversationHook(
-  hookPayload: Record<string, unknown>,
-  conversationId: string | undefined,
-  knownRootId: string | undefined,
-  existingWork: AntigravityChildWork | undefined,
-  transcriptOrigin: AntigravityTranscriptOrigin
-): boolean {
-  const parentConversationId = readFirstString(hookPayload, [
-    'parentConversationId',
-    'parent_conversation_id'
-  ])
-  if (parentConversationId && parentConversationId !== conversationId) {
-    return true
-  }
-  const rootConversationId = readFirstString(hookPayload, [
-    'rootConversationId',
-    'root_conversation_id'
-  ])
-  if (rootConversationId && conversationId && rootConversationId !== conversationId) {
-    return true
-  }
-  if (conversationId && existingWork?.openSubagents?.has(conversationId)) {
-    return true
-  }
-  if (knownRootId && conversationId && conversationId === knownRootId) {
-    return false
-  }
-  if (transcriptOrigin === 'child') {
-    return true
-  }
-  if (transcriptOrigin === 'root') {
-    return false
-  }
-  return Boolean(
-    knownRootId &&
-    conversationId &&
-    conversationId !== knownRootId &&
-    !readFirstString(hookPayload, ['lastUserInput'])
-  )
 }
 
 /** agy sends a backgrounded run_command's PostToolUse only when the command ends; daemons are never expected to. */
@@ -269,7 +233,14 @@ export function normalizeAntigravityEvent(
   // Cache prompts per turn instead of rescanning large transcripts per hook.
   const cachedPrompt = resetsTurn ? undefined : state.lastPromptByPaneKey.get(paneKey)
   const effectivePrompt =
-    promptText || cachedPrompt || readLastUserPromptFromTranscript(transcriptPath) || ''
+    promptText ||
+    cachedPrompt ||
+    (transcriptPath
+      ? antigravityTranscriptReadsPrefetched()
+        ? prefetchedAntigravityUserPrompt(transcriptPath)?.prompt
+        : readLastUserPromptFromTranscript(transcriptPath)
+      : undefined) ||
+    ''
   const snapshot = resolveToolState(
     state,
     paneKey,
