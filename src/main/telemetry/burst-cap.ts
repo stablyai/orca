@@ -58,7 +58,7 @@ export function reserveBurstToken(name: 'legacy_journal_retirement'): (() => voi
   if (full && !reservations) {
     return true
   }
-  const now = Date.now()
+  const now = performance.now()
   const bucket = getOrCreateBucket(name, now)
   if (full || bucket.tokens < 1) {
     // Give waiting hosts separate token slots so a refill doesn't wake the whole fleet.
@@ -90,7 +90,7 @@ export function consumeBurstToken(name: EventName): boolean {
   if (!Object.hasOwn(eventSchemas, name)) {
     return false
   }
-  const now = Date.now()
+  const now = performance.now()
   const bucket = getOrCreateBucket(name, now)
   if (bucket.tokens < 1) {
     if (!bucket.warned) {

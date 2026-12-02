@@ -51,6 +51,7 @@ export function observeRemoteLegacyJournalRetirement(
   let stopWaiting: (() => void) | undefined
   let closed = false
   let claiming = false
+  let refusalRetry: ReturnType<typeof setTimeout> | undefined
   let paused: { runtimeId: string; until: number } | undefined
   let latestRuntimeId: string | undefined
   let pendingRuntimeId: string | undefined
@@ -59,23 +60,23 @@ export function observeRemoteLegacyJournalRetirement(
     stopWaiting?.()
     stopWaiting = undefined
   }
-  const tryClaim = async (): Promise<void> => {
+  const tryClaim = async (allowRefusalRetry = true): Promise<void> => {
     if (claiming || !current() || !pendingRuntimeId) {
       return
     }
     const runtimeId = pendingRuntimeId
     if (
       paused?.runtimeId === runtimeId &&
-      (paused.until === Infinity ? !canAcceptSessionTelemetry() : Date.now() < paused.until)
+      (paused.until === Infinity ? !canAcceptSessionTelemetry() : performance.now() < paused.until)
     ) {
       return
     }
+    clearTimeout(refusalRetry)
+    refusalRetry = undefined
     const admission = isTelemetryEnabled() ? reserveBurstToken('legacy_journal_retirement') : true
     const consumerId = (consumer ??= randomUUID())
-    paused =
-      typeof admission === 'function'
-        ? undefined
-        : { runtimeId, until: admission === true ? Infinity : Date.now() + admission }
+    const until = typeof admission === 'number' ? performance.now() + admission : Infinity
+    paused = typeof admission === 'function' ? undefined : { runtimeId, until }
     pendingRuntimeId = undefined
     claiming = true
     let retry = false
@@ -102,8 +103,19 @@ export function observeRemoteLegacyJournalRetirement(
         }
       }
     } catch {
-      // A guard rejection or lost reply can be retried on opt-in or reconnect.
+      // A lost timed refusal may leave the host unaware it needs to wake us.
       retry = true
+      if (typeof admission === 'number' && allowRefusalRetry && current()) {
+        refusalRetry = setTimeout(
+          () => {
+            refusalRetry = undefined
+            paused = undefined
+            void tryClaim(false)
+          },
+          Math.max(1, Math.ceil(until - performance.now()))
+        )
+        refusalRetry.unref()
+      }
     } finally {
       if (typeof admission === 'function') {
         admission()
@@ -135,6 +147,7 @@ export function observeRemoteLegacyJournalRetirement(
     },
     close: () => {
       closed = true
+      clearTimeout(refusalRetry)
       stop()
     }
   }
