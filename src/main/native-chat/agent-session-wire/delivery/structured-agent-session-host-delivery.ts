@@ -115,14 +115,12 @@ export function createStructuredAgentSessionConversationDelivery(input: {
   const toolsRefreshDue = launchToolsRefreshDue(launchTools, owesWork, (id, outdated, owes) =>
     deps.adapter.keptLaunchOutgrown?.(id, outdated, owes)
   )
-  const retireOutgrownChild = createStructuredAgentSessionOutgrownRetirement({
+  const retirement = createStructuredAgentSessionOutgrownRetirement({
     deps,
     sessions,
     retainedWork,
     readStopping: input.clientDelivery.readStopping,
-    // Retire at rest; the next start refreshes login and permission mode.
-    stopOutgrownAgent: (sessionId, onlyIf) =>
-      input.stopAgent(sessionId, { cause: 'evict', resting: true, ...(onlyIf ? { onlyIf } : {}) })
+    stopAgent: input.stopAgent
   })
   const loop = new StructuredAgentSessionDeliveryLoop({
     activityChanged: (id) => sessions.get(id)?.workChanged?.(),
@@ -133,7 +131,7 @@ export function createStructuredAgentSessionConversationDelivery(input: {
     trackStart: input.trackStart,
     startProviderChild: input.startProviderChild,
     stopPermissionTransitionChild: (sessionId) => input.stopAgent(sessionId, { cause: 'evict' }),
-    retireOutgrownChild,
+    ...retirement,
     immediatePermission: (sessionId) => {
       const record = deps.store.getRecord(sessionId)
       return record ? structuredAgentSessionImmediatePermission(deps, record) : null
@@ -294,7 +292,7 @@ export function createStructuredAgentSessionConversationDelivery(input: {
         sessions,
         serialize: input.serialize,
         delivering: (id) => loop.isRunning(id),
-        retire: retireOutgrownChild
+        retire: retirement.retireOutgrownChild
       }),
     dispose: () => {
       loop.dispose()

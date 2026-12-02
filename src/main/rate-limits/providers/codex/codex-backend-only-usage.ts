@@ -119,6 +119,8 @@ export async function readCodexBackendOnlyUsage(
   if (expiresAtMs !== null && expiresAtMs <= Date.now()) {
     return waitingForCodex()
   }
-  const result = await requestCodexBackendUsage(request, codexBackendAuthHeaders(tokens), signal)
+  const result = await requestCodexBackendUsage(request, codexBackendAuthHeaders(tokens), signal, {
+    preserveRetryAfter: true
+  })
   return result?.usageMetadata?.failureKind === 'stale-token' ? waitingForCodex() : result
 }

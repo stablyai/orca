@@ -126,6 +126,7 @@ describe('v47-v48 bot dispatch migrations', () => {
     const path = dbPath()
     const taskId = seedWithDispatch(path)
     const raw = new Database(path)
+    raw.exec('DROP TRIGGER trg_peer_run_dispatch_progress')
     for (const column of ['progress_note', 'progress_updated_at'] as const) {
       raw.exec(`ALTER TABLE dispatch_contexts DROP COLUMN ${column}`)
     }

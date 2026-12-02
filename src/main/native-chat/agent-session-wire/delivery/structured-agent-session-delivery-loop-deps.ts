@@ -44,6 +44,7 @@ export type StructuredAgentSessionDeliveryLoopDeps = {
   ) => Promise<void>
   immediatePermission?: (sessionId: string) => AgentChatPermissionChoice | null
   stopPermissionTransitionChild?: (sessionId: string) => Promise<void>
+  stopAccountTransitionChild?: (sessionId: string, continuingId: string) => Promise<boolean>
   retainedWork?: (sessionId: string, continuingId: string) => Promise<boolean>
   /** `due`: this chat's tools changed since its child launched and it owes no work (see
    *  `launchToolsRefreshDue`), so the input needs a child that has them; `pending`: it does, but

@@ -2,11 +2,13 @@
 
 import type { AgentJournalSubmission } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { StructuredAgentSessionClientDelivery } from '../publication/subscribers/structured-agent-session-client-delivery'
+import type { StructuredAgentSessionStopEnding } from '../termination/structured-agent-session-host-stop-event'
 import type {
   StructuredAgentSessionHostDeps,
   StructuredAgentSessionHostSession
 } from '../host/structured-agent-session-host-types'
 import {
+  prepareAccountChildRetirement,
   retireOutgrownStructuredAgentSessionChild,
   structuredAgentSessionChildOwesWork
 } from '../recovery/structured-agent-session-outgrown-child'
@@ -19,6 +21,7 @@ import {
   structuredAgentSessionLaunchPermission,
   structuredAgentSessionInputCompilerPermission
 } from '../options/structured-agent-session-launch-permission'
+import type { StructuredAgentSessionDeliveryLoopDeps } from './structured-agent-session-delivery-loop-deps'
 
 type RetirementDeps = Parameters<typeof retireOutgrownStructuredAgentSessionChild>[2]
 
@@ -63,12 +66,19 @@ export function createStructuredAgentSessionOutgrownRetirement(input: {
   sessions: ReadonlyMap<string, StructuredAgentSessionHostSession>
   retainedWork: (sessionId: string, continuingId?: string) => RetirementDeps['work']
   readStopping: StructuredAgentSessionClientDelivery['readStopping']
-  stopOutgrownAgent: (sessionId: string, onlyIf?: () => boolean) => Promise<void>
-}): StructuredAgentSessionOutgrownRetirement {
+  stopAgent: (sessionId: string, ending: StructuredAgentSessionStopEnding) => Promise<void>
+}): Pick<StructuredAgentSessionDeliveryLoopDeps, 'stopAccountTransitionChild'> & {
+  retireOutgrownChild: StructuredAgentSessionOutgrownRetirement
+} {
   const { deps, sessions } = input
   const { launchTools } = deps
   const workHost = { store: deps.store, sessions }
-  return async (sessionId, continuingId, next, committed) => {
+  const retireOutgrownChild: StructuredAgentSessionOutgrownRetirement = async (
+    sessionId,
+    continuingId,
+    next,
+    committed
+  ) => {
     // Defer retirement while personal Stop holds handover; its next step decides.
     const session = (await input.readStopping(sessionId)) ? undefined : sessions.get(sessionId)
     await retireOutgrownStructuredAgentSessionChild(sessionId, session, {
@@ -95,7 +105,7 @@ export function createStructuredAgentSessionOutgrownRetirement(input: {
             mode !== session?.child?.permissionMode),
       stopAgent: (sessionId, onlyIf) => {
         deps.store.requireWritableRecord(sessionId)
-        return input.stopOutgrownAgent(sessionId, onlyIf)
+        return input.stopAgent(sessionId, { cause: 'evict', resting: true, onlyIf })
       },
       launchAccountHome: async () => {
         const record = deps.store.getRecord(sessionId)
@@ -131,6 +141,21 @@ export function createStructuredAgentSessionOutgrownRetirement(input: {
           }
         : {})
     })
+  }
+  return {
+    retireOutgrownChild,
+    stopAccountTransitionChild: async (sessionId, id) => {
+      const session = sessions.get(sessionId)
+      if (!session) {
+        return false
+      }
+      const onlyIf = await prepareAccountChildRetirement(session, input.retainedWork(sessionId, id))
+      if (!onlyIf) {
+        return false
+      }
+      await input.stopAgent(sessionId, { cause: 'evict', onlyIf })
+      return session.child === null
+    }
   }
 }
 

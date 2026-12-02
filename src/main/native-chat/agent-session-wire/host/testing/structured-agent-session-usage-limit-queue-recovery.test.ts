@@ -1,4 +1,5 @@
-import { afterEach, expect, it } from 'vitest'
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { afterEach, expect, it, vi } from 'vitest'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { agentJournalSubmissionKey } from '../../../../../shared/agent-session/journal/agent-session-journal-item-key'
@@ -6,6 +7,9 @@ import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../../shared/agent-session/
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { NATIVE_CHAT_USAGE_LIMIT_MAX_OVERDUE_MS } from '../../../../../shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
 import { usageLimitAccountSources } from '../../../../runtime/agent-session/installation/usage-limit-account-usage'
+import { CODEX_CHAT_ACCOUNT_METHODS } from '../../../../runtime/rpc/methods/accounts/codex-chat-accounts'
+import { eraseRpcMethods, type RpcContext } from '../../../../runtime/rpc/core'
+import { setStructuredAgentSessionHost } from '../structured-agent-session-registry'
 import {
   HOST_TEST_NOW as NOW,
   HOST_TEST_SESSION as SESSION,
@@ -25,7 +29,20 @@ import { requestedAgentSessionAccount } from '../../../../../shared/agent-sessio
 
 const RESET = NOW + 60_000
 let rig: QueuedMessageTestRig | undefined
-afterEach(async () => rig?.dispose())
+let accountFixture: string | undefined
+afterEach(async () => {
+  setStructuredAgentSessionHost(null)
+  await rig?.dispose()
+  vi.unstubAllEnvs()
+  if (accountFixture) {
+    await rm(accountFixture, { recursive: true, force: true })
+    accountFixture = undefined
+  }
+})
+
+const selectChatAccount = eraseRpcMethods(CODEX_CHAT_ACCOUNT_METHODS).find(
+  ({ name }) => name === 'accounts.selectForChat'
+)!
 
 function reading(usedPercent: number, updatedAt: number): ProviderRateLimits {
   return {
@@ -38,10 +55,16 @@ function reading(usedPercent: number, updatedAt: number): ProviderRateLimits {
   }
 }
 
-it('uses the scoped destination’s quota while the host selection stays on the spent account', async () => {
+it('resumes a live usage-held chat once on the scoped destination after its spent quota clears', async () => {
+  accountFixture = await mkdtemp(join(tmpdir(), 'orca-scoped-codex-'))
+  vi.stubEnv('ORCA_USER_DATA_PATH', accountFixture)
   let clock = NOW
-  const from = { variable: 'CODEX_HOME' as const, path: join(tmpdir(), 'codex-chat-a') }
-  const to = { variable: 'CODEX_HOME' as const, path: join(tmpdir(), 'codex-chat-b') }
+  const from = { variable: 'CODEX_HOME' as const, path: join(accountFixture, 'a') }
+  const to = { variable: 'CODEX_HOME' as const, path: join(accountFixture, 'b') }
+  const rollouts = join(from.path, 'sessions', '2026', '12', '01')
+  await mkdir(rollouts, { recursive: true })
+  await writeFile(join(rollouts, `rollout-2026-12-01T10-00-00-${THREAD}.jsonl`), '{}\n')
+  await mkdir(to.path)
   const destinationReset = RESET + 60_000
   const spentReading: ProviderRateLimits = {
     ...reading(100, NOW),
@@ -92,7 +115,7 @@ it('uses the scoped destination’s quota while the host selection stays on the 
       ...sources
     }
   })
-  const { host, store } = rig
+  const { host, store, submission } = rig
   host.deps.launchAccountHome = async (record) =>
     requestedAgentSessionAccount(record)?.kind === 'managed' ? to : from
   await eventually(() =>
@@ -100,18 +123,39 @@ it('uses the scoped destination’s quota while the host selection stays on the 
   )
   await store.setSessionTabVisibility(SESSION, true)
   const { journal } = await host.conversation(SESSION)
-  await appendUsageLimitedTurn(journal, {
-    fence: store.getRecord(SESSION)!.lease.runtimeFence,
-    resetsAt: RESET
-  })
-  await host.serialize(SESSION, () =>
-    host.collaboratorsForTests().lifetime.stopAgent(SESSION, { cause: 'evict', resting: true })
+  const original = store.getRecord(SESSION)!.launchedAccount!
+  const child = () => host.collaboratorsForTests().sessions.get(SESSION)?.child
+  const originalChild = child()
+  expect(original.accountHome).toEqual(from)
+  setStructuredAgentSessionHost(host)
+  const context: RpcContext = {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the local RPC needs only the account and settings reads supplied by this fixture.
+    runtime: {
+      requireStore: () => ({ getSettings: () => settings }),
+      readCodexChatAccountRoster: async () => ({
+        accounts: settings.codexManagedAccounts,
+        activeAccountId: 'a'
+      }),
+      assertCodexChatAccountSignedIn: async () => {},
+      resolveStructuredAgentLaunchAccountHome: host.deps.launchAccountHome
+    } as unknown as RpcContext['runtime']
+  }
+  const select = (account: string) =>
+    selectChatAccount.handler({ sessionId: SESSION, account }, context)
+  await journal.appendItem(
+    { provider: 'orca', clientMessageId: 'usage-limited' },
+    { kind: 'turn', turnId: 'usage-limited', state: 'running' },
+    { fence: original.fence, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
   )
-  await store.updateRecord(SESSION, {
-    kind: 'account-override',
-    account: { kind: 'managed', id: 'b' },
-    now: NOW
-  })
+  await eventually(() => expect(store.getRecord(SESSION)?.lastTurn?.state).toBe('open'))
+  await expect(select('b')).resolves.toMatchObject({ followsHost: false })
+  await host.serialize(SESSION, async () => {})
+  expect(child()).toBe(originalChild)
+  await expect(select('default')).resolves.toMatchObject({ followsHost: true })
+  await appendUsageLimitedTurn(journal, { fence: original.fence, resetsAt: NOW + 600_000 })
+  await eventually(() => expect(store.getRecord(SESSION)?.lastTurn?.state).toBe('settled'))
+  await expect(select('b')).resolves.toMatchObject({ followsHost: false })
+  await eventually(() => expect(child()).toBeNull())
   launchHome = to
   const continued = async () =>
     (await journal.reads.pendingSubmissions()).filter(({ origin }) => origin === 'host')
@@ -136,6 +180,19 @@ it('uses the scoped destination’s quota while the host selection stays on the 
   expect(await continued()).toEqual([])
   clock += 60_000
   destinationReading = { ...spentReading, ...reading(0, clock) }
+  await host.usageLimitContinue.tick()
+  const sent = await continued()
+  expect(sent).toHaveLength(1)
+  await eventually(() =>
+    expect(store.getRecord(SESSION)?.launchedAccount).toEqual({
+      fence: original.fence + 2,
+      accountHome: to
+    })
+  )
+  await eventually(async () =>
+    expect((await submission(sent[0]!.clientMessageId))?.handedOverAt).toBeDefined()
+  )
+  clock += 20_000
   await host.usageLimitContinue.tick()
   expect(await continued()).toHaveLength(1)
 })

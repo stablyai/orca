@@ -62,6 +62,20 @@ describe('backend-only Codex usage (unselected System default)', () => {
     expect(spawn).not.toHaveBeenCalled()
   })
 
+  it('retains the backend retry deadline on a throttled usage read', async () => {
+    httpFetch.mockResolvedValue(
+      new Response('', { status: 429, headers: { 'Retry-After': '600' } })
+    )
+    const result = await fetchCodexRateLimits({
+      codexHomePath: homeWithAuth(chatgptAuth(NOW_SECONDS + 3600)),
+      backendUsageOnly: true
+    })
+    expect(result).toMatchObject({
+      status: 'error',
+      usageMetadata: { failureKind: 'rate-limited', retryAtMs: (NOW_SECONDS + 600) * 1000 }
+    })
+  })
+
   it.each([
     ['an expired access token', chatgptAuth(NOW_SECONDS - 60), 0],
     ['a rejected access token', chatgptAuth(NOW_SECONDS + 3600), 1]

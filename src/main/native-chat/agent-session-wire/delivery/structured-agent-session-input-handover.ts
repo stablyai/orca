@@ -170,15 +170,15 @@ export async function beginStructuredAgentSessionInputHandover(
               if (!acquire) {
                 return null
               }
-              if (
-                reason === 'account' &&
-                (await deps.retainedWork?.(sessionId, next.clientMessageId))
-              ) {
-                throw new Error('This chat is still finishing work on its previous account.')
+              if (reason === 'account') {
+                if (!(await deps.stopAccountTransitionChild?.(sessionId, next.clientMessageId))) {
+                  throw new Error('This chat is still finishing work on its previous account.')
+                }
+              } else {
+                await (deps.stopPermissionTransitionChild
+                  ? deps.stopPermissionTransitionChild(sessionId)
+                  : deps.retireOutgrownChild(sessionId, next.clientMessageId))
               }
-              await (deps.stopPermissionTransitionChild
-                ? deps.stopPermissionTransitionChild(sessionId)
-                : deps.retireOutgrownChild(sessionId, next.clientMessageId))
               signal?.throwIfAborted()
               const ended = session.lastEndedChild
               if (

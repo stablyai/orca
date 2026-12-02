@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util'
 import { defineMethod, type RpcContext } from '../../core'
 import { requireInstalledStructuredHost } from '../structured-sessions/creation/structured-agent-session-gate'
 import {
@@ -256,6 +257,25 @@ export const CODEX_CHAT_ACCOUNT_METHODS = [
           normalizeRuntimePathForComparison(entry.managedHomePath) ===
           normalizeRuntimePathForComparison(currentPath ?? '')
       )
+      if (!isDeepStrictEqual(record.accountOverride ?? null, result.accountOverride ?? null)) {
+        void host
+          .releaseOffAccount(sessionId, () => {
+            const current = store.getRecord(sessionId)
+            return (
+              current !== null &&
+              clearedInto(current) === null &&
+              isDeepStrictEqual(current.accountOverride, result.accountOverride) &&
+              ctx.runtime.requireStore().getSettings() === settings
+            )
+          })
+          .catch((error: unknown) => {
+            host.deps.logger.warn('releasing the chat’s previous account failed', {
+              scope: 'chat-account-switch',
+              sessionId,
+              error
+            })
+          })
+      }
       return {
         sessionId,
         accountLabel: to,
