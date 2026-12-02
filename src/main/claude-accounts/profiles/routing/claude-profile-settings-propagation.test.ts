@@ -59,8 +59,7 @@ function setUp(
   options: {
     activeId?: string | null
     ids?: string[]
-    sessions?: Pick<ReturnType<typeof inProcessSettingsSessions>, 'open' | 'opened' | 'synced'>
-    refreshWaitMs?: number
+    sessions?: ReturnType<typeof inProcessSettingsSessions>
   } = {}
 ) {
   const ids = options.ids ?? ['a', 'b']
@@ -96,7 +95,7 @@ function setUp(
       return { outcome: 'prepared', surfaces: {}, warnings: [] }
     },
     openSettingsSession: sessions.open,
-    refreshWaitMs: options.refreshWaitMs ?? 5_000
+    refreshWaitMs: 5_000
   })
   const editBase = (value: unknown) =>
     writeFileSync(join(userHome, '.claude', 'settings.json'), JSON.stringify(value))
@@ -342,15 +341,6 @@ it.skipIf(process.platform === 'win32')(
   }
 )
 
-it('launches within the refresh bound while a settings read is stuck', async () => {
-  const gate = deferred()
-  const sessions = inProcessSettingsSessions({ beforeRead: () => gate.promise })
-  const { router, editBase } = setUp({ ids: ['a'], activeId: 'a', sessions, refreshWaitMs: 50 })
-  editBase({ theme: 'custom:orca' })
-  await router.prepareLaunch()
-  gate.resolve()
-})
-
 it('lets a waiting save through while launches keep coming', async () => {
   const profile = (id: string) =>
     describeClaudeProfile(root, id, { executionHostId: 'local', runtime: 'host' })
@@ -392,31 +382,6 @@ it('lets a waiting save through while launches keep coming', async () => {
   await session.run()
   expect(order.indexOf('saved')).toBeGreaterThanOrEqual(0)
   expect(order.indexOf('saved')).toBeLessThan(4)
-})
-
-it('syncs an identical save again after a pass that did not finish', async () => {
-  const real = inProcessSettingsSessions()
-  let failNext = false
-  const sessions = {
-    ...real,
-    open: async (data: Parameters<typeof real.open>[0]) => {
-      if (failNext) {
-        failNext = false
-        throw new Error('ERR_WORKER_INIT_FAILED')
-      }
-      return real.open(data)
-    }
-  }
-  const { router, homes, editBase, accountSettings } = setUp({ ids: ['a'], sessions })
-  editBase({ model: 'one' })
-  router.settings.start()
-  await expect.poll(() => existsSync(join(homes[0], 'settings.json'))).toBe(true)
-  failNext = true
-  editBase({ model: 'two' })
-  await expect.poll(() => failNext).toBe(false)
-  editBase({ model: 'two' })
-  await expect.poll(() => accountSettings(homes[0]), { timeout: 5_000 }).toEqual({ model: 'two' })
-  router.settings.dispose()
 })
 
 it('admits no work after quit', async () => {

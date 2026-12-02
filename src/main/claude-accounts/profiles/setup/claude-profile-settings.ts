@@ -154,10 +154,10 @@ export function syncClaudeProfileSettings(
   let outcome: ClaudeProfileSurfaceOutcome = 'unchanged'
   if (!unchanged) {
     // Never wider than either file: the account copy can hold its own keys, the System one its own.
-    // Group and other bits never wider than either file; the owner can always read and write.
     const sourceMode = source.mode === undefined ? 0o600 : source.mode & 0o777
-    const mode = ((existing ? existing.mode & 0o777 : 0o600) & sourceMode) | 0o600
-    writeFileAtomically(target, `${JSON.stringify(settings, null, 2)}\n`, { mode })
+    writeFileAtomically(target, `${JSON.stringify(settings, null, 2)}\n`, {
+      mode: existing ? existing.mode & 0o777 & sourceMode : 0o600 & sourceMode
+    })
     outcome = 'synced'
   }
   if (JSON.stringify(digests) !== JSON.stringify(last)) {

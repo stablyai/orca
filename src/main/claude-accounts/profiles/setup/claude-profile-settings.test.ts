@@ -178,30 +178,6 @@ it('never replaces an unparsable account copy in the background', () => {
   expect(readFileSync(target, 'utf8')).toBe('{"model":')
 })
 
-it('repairs hooks in a valid account copy while the System file does not parse', async () => {
-  const profile = preparedProfile()
-  writeFileSync(join(profile.home, 'settings.json'), '{"model":"own"}')
-  writeFileSync(join(base, 'settings.json'), '{"model":')
-  await syncClaudeProfileAccountSettings(
-    { dataRoot: root, userHome, userConfigDir: undefined, hooks: true, claudeVersion: undefined },
-    profile,
-    { input: readClaudeProfileObject(join(base, 'settings.json')) },
-    (configDir) => writeHooksJson(join(configDir, 'settings.json'), { model: 'own', hooks: {} })
-  )
-  expect(read(join(profile.home, 'settings.json'))).toEqual({ model: 'own', hooks: {} })
-})
-
-it.skipIf(process.platform === 'win32')(
-  'keeps an account copy writable after a read-only System file',
-  () => {
-    const profile = preparedProfile()
-    const target = join(profile.home, 'settings.json')
-    writeFileSync(join(base, 'settings.json'), '{"model":"one"}', { mode: 0o444 })
-    sync(profile.home)
-    expect(statSync(target).mode & 0o777).toBe(0o600)
-  }
-)
-
 it.skipIf(process.platform === 'win32')('never widens an account copy past the System file', () => {
   const profile = preparedProfile()
   const target = join(profile.home, 'settings.json')
@@ -233,16 +209,11 @@ it('does not share settings backups or a differently cased settings.json', async
     writeFileSync(join(base, name), '{"env":{"ANTHROPIC_API_KEY":"old"}}')
   }
   writeFileSync(join(base, 'keybindings.json'), '{}')
-  mkdirSync(join(base, 'credentials-migration'))
   // On a case-insensitive disk this is the System default's settings.json itself.
   if (!existsSync(join(base, 'Settings.JSON'))) {
     writeFileSync(join(base, 'Settings.JSON'), '{"model":"other"}')
   }
   await provisionClaudeProfile({ profileHome: profile.home, userHome, syncSettings: false })
-  expect(readdirSync(profile.home).sort()).toEqual([
-    'credentials-migration',
-    'keybindings.json',
-    'settings.json'
-  ])
+  expect(readdirSync(profile.home).sort()).toEqual(['keybindings.json', 'settings.json'])
   expect(read(join(profile.home, 'settings.json'))).toEqual({ model: 'account' })
 })

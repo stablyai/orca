@@ -105,9 +105,9 @@ function isClaudeSettingsBackup(lower: string): boolean {
   if (lower === 'settings.local.json') {
     return false
   }
-  // A dot: files like `settings.bak` or `credentials.json`, not folders like `credentials-migration`.
   return (
-    (lower.includes('.') && (lower.startsWith('settings') || lower.includes('credential'))) ||
+    lower.startsWith('settings') ||
+    lower.includes('credential') ||
     (lower.includes('.json') &&
       /(^|[.\-_ ])(bak|backup|orig|old|corrupt|copy)([.\-_ \d]|$)/.test(lower))
   )

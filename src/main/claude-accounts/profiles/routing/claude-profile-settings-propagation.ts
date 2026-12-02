@@ -89,13 +89,10 @@ export class ClaudeProfileSettingsPropagation {
       })
   }
 
-  /**
-   * Every host account, selected or not, so idle accounts and System default stay current.
-   * Resolves false when an account was not synced.
-   */
-  async syncAll(): Promise<boolean> {
+  /** Every host account, selected or not, so idle accounts and System default stay current. */
+  async syncAll(): Promise<void> {
     if (this.disposed) {
-      return false
+      return
     }
     const profiles: ClaudeProfileDescriptor[] = []
     for (const id of this.deps.accountIds()) {
@@ -108,8 +105,9 @@ export class ClaudeProfileSettingsPropagation {
       }
     }
     // No accounts: no worker, no command lookup.
-    const results = await Promise.all(profiles.map((profile) => this.request(profile, false)))
-    return results.every((result) => result !== null)
+    if (profiles.length > 0) {
+      await Promise.all(profiles.map((profile) => this.request(profile, false)))
+    }
   }
 
   /** Settings for one account, read after this call; `priority` puts it ahead of a full pass. */
@@ -188,10 +186,7 @@ export class ClaudeProfileSettingsPropagation {
     }
     const queued = this.outgoing.get(id)
     this.outgoing.set(id, { profile, priority: priority || queued?.priority === true })
-    // One background waiter per account, moved to the newest request, so saves cannot pile up.
-    const promise = priority
-      ? this.waiters.add(id, this.nextSeq)
-      : this.waiters.addBackground(id, this.nextSeq)
+    const promise = this.waiters.add(id, this.nextSeq)
     if (!this.flushScheduled) {
       this.flushScheduled = true
       // Requests made in the same turn share one message.

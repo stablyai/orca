@@ -87,9 +87,8 @@ export async function syncClaudeProfileAccountSettings(
     syncClaudeProfileSettings(source, target, record, { background })
   )
   const settings = report.surfaces['settings.json']
-  // Hooks after the copy so entries it replaced are put back, even when the System file is bad;
-  // never through a linked file.
-  if (installHooks && settings !== 'user-owned') {
+  // Hooks after the copy so entries it replaced are put back; never through a linked file.
+  if (installHooks && settings !== 'failed' && settings !== 'user-owned') {
     await runClaudeProfileSurface(report, 'hooks', () => {
       if (lstatIfPresent(target)?.isSymbolicLink()) {
         return 'user-owned'
