@@ -89,6 +89,8 @@ export function createClaudeAccountRefusalStore(deps?: {
         entries.delete(k!.mapKey)
         return false
       }
+      entries.delete(k!.mapKey)
+      entries.set(k!.mapKey, entry)
       return entry.state === 'refused'
     },
     getRefusedConfigDirsForHost: (hostKey: string) => {

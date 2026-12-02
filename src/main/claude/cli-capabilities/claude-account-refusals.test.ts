@@ -51,12 +51,15 @@ describe('claude account plugin refusals', () => {
     now += 60_000
     expect(store.isAccountPluginRefused('local', 'C:\\Users\\Dev\\Expiring')).toBe(false)
 
-    for (let i = 0; i < 70; i++) {
+    for (let i = 0; i < 64; i++) {
       store.recordAccountPluginRefusal('wsl:ubuntu', `/home/dev/.claude-${i}`)
     }
+    expect(store.isAccountPluginRefused('wsl:ubuntu', '/home/dev/.claude-0')).toBe(true)
+    store.recordAccountPluginRefusal('wsl:ubuntu', '/home/dev/.claude-64')
     expect(store.getRefusedConfigDirsForHost('wsl:ubuntu')).toHaveLength(64)
-    expect(store.isAccountPluginRefused('wsl:ubuntu', '/home/dev/.claude-0')).toBe(false)
-    expect(store.isAccountPluginRefused('wsl:ubuntu', '/home/dev/.claude-69')).toBe(true)
+    expect(store.isAccountPluginRefused('wsl:ubuntu', '/home/dev/.claude-0')).toBe(true)
+    expect(store.isAccountPluginRefused('wsl:ubuntu', '/home/dev/.claude-1')).toBe(false)
+    expect(store.isAccountPluginRefused('wsl:ubuntu', '/home/dev/.claude-64')).toBe(true)
   })
 
   it('feeds the passive refusal store from native-chat observeExit', () => {
@@ -100,9 +103,21 @@ describe('claude account plugin refusals', () => {
     )
     expect(bareShellEnv.CLAUDE_CODE_PLUGIN_DIRS).toBeUndefined()
 
+    for (const cmd of ['cd /tmp && claude', 'CLAUDE_CONFIG_DIR=/home/dev/.claude-work claude']) {
+      const prefixedEnv: Record<string, string> = {
+        CLAUDE_CODE_PLUGIN_DIRS: 'C:\\Users\\dev\\win-plugin'
+      }
+      applyWslClaudeAgentViewEnv(
+        prefixedEnv,
+        { pluginDir: '/home/dev/.orca/agent-view', configDir: '/home/dev/.claude' },
+        { wslDistro: distro, launchCommand: cmd }
+      )
+      expect(prefixedEnv.CLAUDE_CODE_PLUGIN_DIRS).toBe('/home/dev/.orca/agent-view')
+    }
+
     const allowedEnv: Record<string, string> = {
       CLAUDE_CONFIG_DIR: '/home/dev/.claude-personal',
-      CLAUDE_CODE_PLUGIN_DIRS: '/home/dev/user-plugin'
+      CLAUDE_CODE_PLUGIN_DIRS: '~/user-plugin:/home/dev/keep-plugin'
     }
     applyWslClaudeAgentViewEnv(
       allowedEnv,
@@ -110,7 +125,7 @@ describe('claude account plugin refusals', () => {
       { wslDistro: distro, launchAgent: 'claude' }
     )
     expect(allowedEnv.CLAUDE_CODE_PLUGIN_DIRS).toBe(
-      '/home/dev/user-plugin:/home/dev/.orca/agent-view'
+      '~/user-plugin:/home/dev/keep-plugin:/home/dev/.orca/agent-view'
     )
     expect(allowedEnv.ORCA_CLAUDE_AGENT_VIEW_PLUGIN_DIR).toBe('/home/dev/.orca/agent-view')
 

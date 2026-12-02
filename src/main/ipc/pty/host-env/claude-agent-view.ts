@@ -1,6 +1,8 @@
 import { delimiter } from 'node:path'
 import { CLAUDE_REFUSED_CONFIG_DIRS_ENV } from '../../../../shared/agent-hook-listener/providers/claude/claude-hook-plugin'
-import { getAgentLaunchExecutableName } from '../../../../shared/agent-launch/startup/agent-command-line-intent'
+import { isWindowsAbsolutePathLike } from '../../../../shared/file-access/cross-platform-path'
+import { findClaudeExecutableIndex } from '../../../../shared/agent-launch/startup/agent-resume-launch-command'
+import { tokenizeStartupCommand } from '../../../../shared/agent-launch/startup/tui-agent-startup-shell'
 import { isTuiAgentEnabled } from '../../../../shared/agent-launch/catalog/tui-agent-selection'
 import { getClaudeAgentViewService } from '../../../claude/agent-view/agent-view-service'
 import {
@@ -97,18 +99,30 @@ export function applyWslClaudeAgentViewEnv(
   opts: Pick<BuildPtyHostEnvOptions, 'wslDistro' | 'launchAgent' | 'launchCommand'>,
   launchCommandHint = opts.launchCommand
 ): void {
-  env.ORCA_CLAUDE_AGENT_VIEW_PLUGIN_DIR = claude.pluginDir
-  env.ORCA_CLAUDE_CONFIG_DIR = claude.configDir
+  const parsed =
+    opts.launchAgent === undefined && launchCommandHint
+      ? tokenizeStartupCommand(launchCommandHint, 'posix')
+      : null
   const launchesClaude =
     opts.launchAgent === 'claude' ||
-    (opts.launchAgent === undefined && getAgentLaunchExecutableName(launchCommandHint) === 'claude')
+    (parsed?.ok === true && findClaudeExecutableIndex(parsed.tokens, 'posix') >= 0)
   if (!launchesClaude) {
     return
   }
+  env.ORCA_CLAUDE_AGENT_VIEW_PLUGIN_DIR = claude.pluginDir
+  env.ORCA_CLAUDE_CONFIG_DIR = claude.configDir
   const hostKey = resolveClaudeRefusalHostKey({ isWsl: true, wslDistro: opts.wslDistro })
   if (isAccountPluginRefused(hostKey, env.CLAUDE_CONFIG_DIR?.trim() || claude.configDir)) {
     return
   }
-  // Never merge Windows host process.env.CLAUDE_CODE_PLUGIN_DIRS into a WSL guest pane.
-  env.CLAUDE_CODE_PLUGIN_DIRS = mergePluginDir(env.CLAUDE_CODE_PLUGIN_DIRS, claude.pluginDir, ':')
+  // Never merge Windows host paths into a WSL guest pane; keep guest POSIX and ~-relative entries.
+  const rawDirs = env.CLAUDE_CODE_PLUGIN_DIRS
+  const guestDirs =
+    rawDirs && !isWindowsAbsolutePathLike(rawDirs)
+      ? rawDirs
+          .split(':')
+          .filter((entry) => entry && !isWindowsAbsolutePathLike(entry))
+          .join(':')
+      : undefined
+  env.CLAUDE_CODE_PLUGIN_DIRS = mergePluginDir(guestDirs, claude.pluginDir, ':')
 }
