@@ -5,6 +5,7 @@ import * as z from 'zod'
 import type { Bot } from '../../shared/bot-types'
 import { BotProviderError } from '../../shared/bots/bot-provider-errors'
 import {
+  ANTHROPIC_DEFAULT_BASE_URL,
   ProviderConfigSchema,
   isAdapterProtocolCompatible,
   normalizeBotExecutionConfig,
@@ -116,7 +117,9 @@ export class BotProviderStore {
       ...provider,
       hasCredential,
       credentialProtection,
-      needsReverification: provider.verifiedBaseUrl !== effectiveBaseUrl
+      needsReverification:
+        effectiveBaseUrl !== ANTHROPIC_DEFAULT_BASE_URL &&
+        provider.verifiedBaseUrl !== effectiveBaseUrl
     }
   }
 

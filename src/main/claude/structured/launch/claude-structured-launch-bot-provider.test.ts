@@ -112,6 +112,7 @@ describe('claudeStructuredLaunchPart with Bot independent provider (A01, A04, A0
       baseUrl: 'http://127.0.0.1:4399',
       defaultModel: 'claude-haiku-4-5'
     })
+    await providers.markVerified(provB.id, 'http://127.0.0.1:4399')
     const keyA = 'sk-ant-mock-launch-a-111'
     const keyB = 'sk-ant-mock-launch-b-222'
     await credentials.save({

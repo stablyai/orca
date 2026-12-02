@@ -2,6 +2,7 @@ import { join } from 'node:path'
 import type { Bot } from '../../shared/bot-types'
 import { BotProviderError } from '../../shared/bots/bot-provider-errors'
 import {
+  ANTHROPIC_DEFAULT_BASE_URL,
   isAdapterProtocolCompatible,
   isBotAgentCompatibleWithProvider,
   normalizeBotExecutionConfig,
@@ -130,6 +131,16 @@ export async function resolveBotExecutionContext(
       providerId: provider.id,
       executionHostId
     })
+  }
+  if (
+    urlCheck.normalizedUrl !== ANTHROPIC_DEFAULT_BASE_URL &&
+    provider.verifiedBaseUrl !== urlCheck.normalizedUrl
+  ) {
+    throw new BotProviderError(
+      'unverified_base_url',
+      `Custom provider endpoint "${urlCheck.normalizedUrl}" has not passed a connection test since it was configured or changed. Run Test connection in Bot Settings before launching.`,
+      { providerId: provider.id, executionHostId }
+    )
   }
 
   const apiKey = await input.credentialStore.read({

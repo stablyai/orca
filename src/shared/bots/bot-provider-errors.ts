@@ -7,6 +7,7 @@ export const BOT_PROVIDER_ERROR_CODES = [
   'credential_storage_unavailable',
   'provider_in_use',
   'invalid_base_url',
+  'unverified_base_url',
   'redirect_blocked',
   'auth_failed',
   'quota_exceeded',

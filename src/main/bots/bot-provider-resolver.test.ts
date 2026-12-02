@@ -100,6 +100,7 @@ describe('BotProviderStore, Resolver & Launch Env Isolation (A01, A04, A06, A07,
       baseUrl: 'http://127.0.0.1:4312',
       defaultModel: 'claude-haiku-4-5'
     })
+    await providerStore.markVerified(provB.id, 'http://127.0.0.1:4312')
 
     const keyA = 'sk-ant-mock-bot-a-key-11111'
     const keyB = 'sk-ant-mock-bot-b-key-22222'
@@ -357,5 +358,86 @@ describe('BotProviderStore, Resolver & Launch Env Isolation (A01, A04, A06, A07,
     // Once no bot references it, delete succeeds
     await providerStore.delete(prov.id, { bots: [] })
     expect(await providerStore.get(prov.id)).toBeNull()
+  })
+
+  it('rejects launching unverified custom baseUrl endpoints while exempting the default official Anthropic endpoint (H5)', async () => {
+    const customProv = await providerStore.create({
+      displayName: 'Unverified Proxy',
+      adapter: 'claude',
+      protocol: 'anthropic-messages',
+      baseUrl: 'https://proxy.example.com/v1'
+    })
+    await credentialStore.save({
+      providerId: customProv.id,
+      credentialRef: customProv.credentialRef,
+      executionHostId: 'local',
+      apiKey: 'sk-ant-mock-custom-endpoint-key'
+    })
+    const customBot = makeBot({
+      id: 'bot-h5-custom',
+      execution: { authMode: 'provider', providerId: customProv.id }
+    })
+
+    // Unverified custom baseUrl must fail closed before launching Claude CLI
+    await expect(
+      resolveBotExecutionContext({
+        bot: customBot,
+        runId: 'run-h5-unverified',
+        executionHostId: 'local',
+        providerStore,
+        credentialStore,
+        isolatedConfigRoot: isolatedRoot
+      })
+    ).rejects.toMatchObject({ code: 'unverified_base_url' })
+
+    // After connection test marks verifiedBaseUrl matching normalized URL, launch succeeds
+    await providerStore.markVerified(customProv.id, 'https://proxy.example.com/v1')
+    const verifiedRun = await resolveBotExecutionContext({
+      bot: customBot,
+      runId: 'run-h5-verified',
+      executionHostId: 'local',
+      providerStore,
+      credentialStore,
+      isolatedConfigRoot: isolatedRoot
+    })
+    expect(verifiedRun.context.baseUrl).toBe('https://proxy.example.com/v1')
+
+    // Changing baseUrl invalidates verification and blocks launch again
+    await providerStore.update(customProv.id, { baseUrl: 'https://other-proxy.example.com' })
+    await expect(
+      resolveBotExecutionContext({
+        bot: customBot,
+        runId: 'run-h5-changed',
+        executionHostId: 'local',
+        providerStore,
+        credentialStore,
+        isolatedConfigRoot: isolatedRoot
+      })
+    ).rejects.toMatchObject({ code: 'unverified_base_url' })
+
+    // Default official endpoint (omitted or https://api.anthropic.com) is exempt without verifiedBaseUrl
+    const officialProv = await providerStore.create({
+      displayName: 'Official Default',
+      adapter: 'claude',
+      protocol: 'anthropic-messages'
+    })
+    await credentialStore.save({
+      providerId: officialProv.id,
+      credentialRef: officialProv.credentialRef,
+      executionHostId: 'local',
+      apiKey: 'sk-ant-mock-official-key'
+    })
+    const officialRun = await resolveBotExecutionContext({
+      bot: makeBot({
+        id: 'bot-h5-official',
+        execution: { authMode: 'provider', providerId: officialProv.id }
+      }),
+      runId: 'run-h5-official',
+      executionHostId: 'local',
+      providerStore,
+      credentialStore,
+      isolatedConfigRoot: isolatedRoot
+    })
+    expect(officialRun.context.baseUrl).toBe('https://api.anthropic.com')
   })
 })

@@ -21,6 +21,7 @@ function errorCodeLabel(code: BotProviderErrorCode): string {
     rate_limited: 'Rate limited',
     model_unavailable: 'Model unavailable',
     invalid_base_url: 'Invalid Base URL',
+    unverified_base_url: 'Endpoint unverified',
     redirect_blocked: 'Redirect blocked',
     network_error: 'Network error',
     protocol_error: 'Protocol error',
