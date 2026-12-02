@@ -1,6 +1,9 @@
 // Keeps provider history operations on the owning host and outside the Orca chat transaction.
 import type { ProviderHistoryChange } from '../../../shared/agent-session/chat-deletion/orca-chat-delete'
 import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
+import { dirname } from 'node:path'
+import { resolveClaudeCommandAsync } from '../../codex-cli/command'
+import { claudeHistoryWriterAbsent } from './claude-history-writer-status'
 import { claudeProjectsRootDirs } from '../../ai-vault/discovery/session-scanner-roots'
 import { deleteAiVaultSessionForRemoteClient } from '../../ai-vault/deletion/host-session-delete'
 import {
@@ -92,7 +95,7 @@ export async function availableHistoryActions(
   try {
     if (!eligible.includes('archive')) {
       for (const id of ids) {
-        if ((await claudeHistoryFiles(id)).length === 0) {
+        if ((await claudeHistoryFiles(id)).size === 0) {
           return []
         }
       }
@@ -108,19 +111,33 @@ export async function availableHistoryActions(
   }
 }
 
-async function claudeHistoryFiles(id: string): Promise<string[]> {
-  const paths = await Promise.all(
-    claudeProjectsRootDirs({}).map((root) =>
-      resolveSessionFilePath('claude', id, { claudeProjectsDir: root, strictErrors: true })
-    )
+async function claudeHistoryFiles(id: string): Promise<Map<string, string[]>> {
+  const candidates = await Promise.all(
+    claudeProjectsRootDirs({}).map(async (root) => ({
+      filePath: await resolveSessionFilePath('claude', id, {
+        claudeProjectsDir: root,
+        strictErrors: true
+      }),
+      configHome: dirname(root)
+    }))
   )
-  return [...new Set(paths.filter((path): path is string => path !== null))]
+  const files = new Map<string, string[]>()
+  for (const { filePath, configHome } of candidates) {
+    if (filePath !== null) {
+      files.set(filePath, [...(files.get(filePath) ?? []), configHome])
+    }
+  }
+  return files
 }
 
 async function deleteClaudeHistory(ids: readonly string[], stillExclusive: () => boolean) {
+  const program = await resolveClaudeCommandAsync()
   for (const id of ids) {
-    for (const filePath of await claudeHistoryFiles(id)) {
+    const files = await claudeHistoryFiles(id)
+    const configHomes = [...new Set([...files.values()].flat())]
+    for (const filePath of files.keys()) {
       if (
+        !(await claudeHistoryWriterAbsent(program, configHomes, filePath, id)) ||
         !stillExclusive() ||
         (
           await deleteAiVaultSessionForRemoteClient({

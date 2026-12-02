@@ -172,6 +172,8 @@ export async function applyCodexChatHistoryAction(
           ) {
             return false
           }
+          // The command can change the rollout even if verification fails.
+          touched.push(indexed.filePath)
           const result = await runProcess({
             program,
             args: action === 'delete' ? ['delete', id, '--force'] : ['archive', id],
@@ -186,7 +188,6 @@ export async function applyCodexChatHistoryAction(
           ) {
             return false
           }
-          touched.push(indexed.filePath)
         } finally {
           release()
         }

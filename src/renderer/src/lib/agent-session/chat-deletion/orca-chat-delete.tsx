@@ -238,7 +238,17 @@ export function useDeleteOrcaChat(): (target: OrcaChatDeleteTarget) => Promise<b
           }
           toast.error(orcaChatDeleteRefusalText(translate, result.reason))
         } catch {
-          toast.error(translate('chats.delete.failed', "Couldn't delete the chat"))
+          // The host can commit the deletion before the response is lost.
+          toast.error(
+            translate('chats.delete.unconfirmed', "Couldn't confirm whether the chat was deleted"),
+            {
+              duration: Infinity,
+              action: {
+                label: translate('common.retry', 'Retry'),
+                onClick: () => void runDelete()
+              }
+            }
+          )
         }
         return false
       }

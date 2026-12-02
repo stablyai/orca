@@ -31943,6 +31943,7 @@
     "delete": {
       "updateHost": "Update {{host}} to delete chats",
       "failed": "Couldn't delete the chat",
+      "unconfirmed": "Couldn't confirm whether the chat was deleted",
       "undone": "This can't be undone.",
       "title": "Delete this chat?",
       "descriptionHost": "Removes this chat from {{host}}. This can't be undone.",
