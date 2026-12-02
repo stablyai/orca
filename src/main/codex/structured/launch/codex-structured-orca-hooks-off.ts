@@ -1,5 +1,5 @@
 import { createManagedCommandMatcher } from '../../../agent-hooks/installation/commands/managed-hook-command-matching'
-import { readHooksJson } from '../../../agent-hooks/installation/configuration/hooks-json-read'
+import { readHooksJsonWithRawAsync } from '../../../agent-hooks/installation/configuration/hooks-json-read'
 import { escapeTomlBasicString } from '../../configuration/toml/config-toml-syntax'
 import {
   createCodexHookTrustEntry,
@@ -14,10 +14,10 @@ import { computeCodexTrustKey } from '../../trust/identity/codex-trust-identity'
  * forms the installer keeps, for this launch. One inline table because Codex splits `-c` keys
  * on every dot, including the one in hooks.json.
  */
-export function codexOrcaHooksOffArgs(codexHomePath: string): string[] {
-  const home = getInPlaceCodexHookHome(codexHomePath)
+export async function codexOrcaHooksOffArgs(codexHomePath: string): Promise<string[]> {
+  const home = await getInPlaceCodexHookHome(codexHomePath)
   const isOrcaCommand = createManagedCommandMatcher(getCodexManagedScriptFileName())
-  const hooks = readHooksJson(home.hooksJsonPath)?.hooks ?? {}
+  const hooks = (await readHooksJsonWithRawAsync(home.hooksJsonPath)).config?.hooks ?? {}
   // hooks.json is user-editable; skip malformed groups and handlers as Codex does.
   const entries = Object.entries(hooks).flatMap(([eventName, groups]) =>
     (Array.isArray(groups) ? groups : []).flatMap((group, groupIndex) =>

@@ -3,10 +3,8 @@ import type {
   AgentHookTarget
 } from '../../../shared/agent-hook-listener/configuration/agent-hook-types'
 import { MANAGED_AGENT_HOOK_TARGETS } from '../../../shared/agent-hook-listener/configuration/managed-agent-hook-targets'
-import {
-  readAgentHookStatusesOffMain,
-  readCodexHookStatusOffMain
-} from '../../codex/trust/project-trust/codex-project-trust-worker-client'
+import { readAgentHookStatusesOffMain } from '../../codex/trust/project-trust/codex-project-trust-worker-client'
+import { readCurrentCodexHookStatus } from '../../codex/hooks/reconciliation/codex-hook-status'
 
 function unreadable(agent: AgentHookTarget, error: unknown): AgentHookInstallStatus {
   return {
@@ -19,9 +17,7 @@ function unreadable(agent: AgentHookTarget, error: unknown): AgentHookInstallSta
 }
 
 /**
- * The asked agents' statuses (all when omitted), every config parsed on a worker; Codex's read is
- * prepared on main first. When the worker can't answer, those agents read as errors, or the
- * whole read rejects with `rejectUnknown`.
+ * The requested agents' statuses. A failed read surfaces as an error or rejects with `rejectUnknown`.
  */
 export async function readManagedAgentHookStatusesOffMain(
   agents: readonly AgentHookTarget[] = MANAGED_AGENT_HOOK_TARGETS.map((target) => target.agent),
@@ -30,7 +26,7 @@ export async function readManagedAgentHookStatusesOffMain(
   const others = agents.filter((agent) => agent !== 'codex')
   const [codex, rest] = await Promise.all([
     agents.includes('codex')
-      ? readCodexHookStatusOffMain().then(
+      ? readCurrentCodexHookStatus().then(
           (status) => [status],
           (error: unknown) => {
             if (options.rejectUnknown) {

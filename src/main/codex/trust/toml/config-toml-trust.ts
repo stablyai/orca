@@ -10,8 +10,6 @@ import { findAllHookTrustBlocks } from './config-toml-hook-trust-blocks'
 import {
   getTrustKeyWriteVariants,
   moveHookTrustContent,
-  readHookTrustBlockTexts,
-  restoreHookTrustBlockContent,
   upsertHookTrustContent as upsertHookTrustEntriesInContent,
   removeHookTrustContent as removeHookTrustEntriesFromContent
 } from './config-toml-hook-trust-edit'
@@ -147,26 +145,6 @@ export function assertLoadableHookTrustConfig(
   }
 }
 
-export function readHookTrustBlocks(
-  configPath: string,
-  keys: readonly string[]
-): Map<string, string[]> {
-  const content = existsSync(configPath) ? readTomlFile(configPath) : ''
-  return new Map(keys.map((key) => [key, readHookTrustBlockTexts(content, key)]))
-}
-
-export function restoreHookTrustBlocks(
-  configPath: string,
-  restores: readonly { key: string; blocks: readonly string[] }[]
-): void {
-  if (restores.length === 0) {
-    return
-  }
-  editLoadableHookTrustConfig(configPath, 'skip', (existing) =>
-    restoreHookTrustBlockContent(existing, restores)
-  )
-}
-
 export function moveHookTrustEntries(
   configPath: string,
   moves: readonly { oldKey: string; newKey: string }[]
@@ -209,7 +187,10 @@ export function readHookTrustSnapshot(configPath: string): {
   entries: () => Map<string, CodexHookTrustState>
   spellings: () => (key: string) => boolean
 } {
-  const content = existsSync(configPath) ? readTomlFile(configPath) : ''
+  return parseHookTrustSnapshot(existsSync(configPath) ? readTomlFile(configPath) : '')
+}
+
+export function parseHookTrustSnapshot(content: string) {
   return {
     entries: () =>
       content ? readHookTrustEntriesFromContent(content) : new CodexHookTrustEntryMap(),

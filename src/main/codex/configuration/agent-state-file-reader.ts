@@ -1,4 +1,7 @@
-import { readNodeFileSyncWithinLimit } from '../../../shared/file-content/node-bounded-file-reader'
+import {
+  readNodeFileSyncWithinLimit,
+  readNodeFileWithinLimit
+} from '../../../shared/file-content/node-bounded-file-reader'
 import { assertJsonTextStructureWithinLimits } from '../../../shared/json-stream/json-text-structure-limit'
 import { observeFileContent, observeFileReadError } from '../../filesystem/file-content-observation'
 
@@ -18,7 +21,25 @@ export function readAgentStateFileSync(filePath: string): string {
 }
 
 export function readAgentStateJsonFileSync(filePath: string): unknown {
-  const content = readAgentStateFileSync(filePath)
+  return parseAgentStateJson(readAgentStateFileSync(filePath))
+}
+
+export async function readAgentStateFile(filePath: string): Promise<string> {
+  try {
+    const { buffer } = await readNodeFileWithinLimit(filePath, MAX_AGENT_STATE_FILE_BYTES)
+    observeFileContent(filePath, buffer)
+    return buffer.toString('utf8')
+  } catch (error) {
+    observeFileReadError(filePath, error)
+    throw error
+  }
+}
+
+export async function readAgentStateJsonFile(filePath: string): Promise<unknown> {
+  return parseAgentStateJson(await readAgentStateFile(filePath))
+}
+
+function parseAgentStateJson(content: string): unknown {
   assertJsonTextStructureWithinLimits(content, {
     structuralTokens: MAX_AGENT_STATE_JSON_STRUCTURAL_TOKENS,
     nestingDepth: MAX_AGENT_STATE_JSON_NESTING_DEPTH

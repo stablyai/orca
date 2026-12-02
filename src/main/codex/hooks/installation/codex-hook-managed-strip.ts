@@ -1,12 +1,12 @@
-import { existsSync } from 'node:fs'
+import { writeHooksJsonAsync } from '../../../agent-hooks/installation/configuration/hooks-json-write-async'
 import {
   createManagedCommandMatcher,
   removeManagedCommands
 } from '../../../agent-hooks/installation/commands/managed-hook-command-matching'
-import { readHooksJson } from '../../../agent-hooks/installation/configuration/hooks-json-read'
+import { readHooksJsonWithRawAsync } from '../../../agent-hooks/installation/configuration/hooks-json-read'
 import type { CodexHookHashes } from '../../trust/hooks/codex-hook-trust-derivation'
 import { removeRuntimeManagedHookTrustEntries } from '../../trust/hooks/codex-hook-trust-cleanup'
-import { getConfigPath, writeCodexHooksJson } from '../definitions/codex-hook-definition'
+import { getConfigPath } from '../definitions/codex-hook-definition'
 import { getCodexManagedScriptFileName } from '../definitions/codex-hook-identity'
 import type { CodexHookPassEffects } from './codex-hook-install-effects'
 
@@ -15,13 +15,12 @@ import type { CodexHookPassEffects } from './codex-hook-install-effects'
  * Needs no system source, so it still works when ~/.codex/hooks.json is unreadable.
  * Returns false when the home's hooks.json cannot be parsed.
  */
-export function stripCodexManagedHooksFromHome(
+export async function stripCodexManagedHooksFromHome(
   runtimeHomePath: string,
   codexHashes: readonly CodexHookHashes[]
-): boolean {
+): Promise<boolean> {
   const configPath = getConfigPath(runtimeHomePath)
-  const configExists = existsSync(configPath)
-  const config = readHooksJson(configPath)
+  const { raw, config } = await readHooksJsonWithRawAsync(configPath)
   if (!config) {
     return false
   }
@@ -39,20 +38,20 @@ export function stripCodexManagedHooksFromHome(
       nextHooks[eventName] = cleaned
     }
   }
-  if (configExists) {
+  if (raw !== null) {
     // Strip top-level plugin metadata that makes Codex reject hooks.json.
-    writeCodexHooksJson(configPath, nextHooks)
+    await writeHooksJsonAsync(configPath, { hooks: nextHooks }, { expectedRaw: raw })
   }
-  removeRuntimeManagedHookTrustEntries(configPath, codexHashes, runtimeHomePath)
+  await removeRuntimeManagedHookTrustEntries(configPath, codexHashes, runtimeHomePath)
   return true
 }
 
 /** The strip as a pass result, for Off landing during a launch's install. */
-export function stripCodexManagedHookEffects(
+export async function stripCodexManagedHookEffects(
   runtimeHomePath: string,
   codexHashes: readonly CodexHookHashes[]
-): CodexHookPassEffects {
-  return stripCodexManagedHooksFromHome(runtimeHomePath, codexHashes)
+): Promise<CodexHookPassEffects> {
+  return (await stripCodexManagedHooksFromHome(runtimeHomePath, codexHashes))
     ? { kind: 'written', complete: true }
     : {
         kind: 'status',

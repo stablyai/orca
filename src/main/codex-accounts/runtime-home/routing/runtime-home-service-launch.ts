@@ -37,11 +37,11 @@ export abstract class CodexRuntimeHomeLaunch extends CodexRuntimeHomeRouting {
   }
 
   /** Prepare the launch home without waiting for background history bridging. */
-  prepareForCodexLaunch(
+  async prepareForCodexLaunch(
     target?: CodexAccountSelectionTarget,
     launchEnv?: NodeJS.ProcessEnv,
     options?: CodexHomeLaunchOptions
-  ): string | null {
+  ): Promise<string | null> {
     if (target?.runtime === 'wsl') {
       const wslTarget = this.resolveWslDefaultTarget(target)
       const homePath = this.getWslCodexHomePathForSelection(wslTarget)
@@ -53,7 +53,7 @@ export abstract class CodexRuntimeHomeLaunch extends CodexRuntimeHomeRouting {
     }
     const selfContainedAccount = this.getSelfContainedManagedHostAccount()
     if (selfContainedAccount) {
-      const perAccountHome = this.prepareSelfContainedManagedHomeForLaunch(
+      const perAccountHome = await this.prepareSelfContainedManagedHomeForLaunch(
         selfContainedAccount,
         options?.unavailableManagedHomePath,
         options?.deferConfigSync
@@ -65,7 +65,7 @@ export abstract class CodexRuntimeHomeLaunch extends CodexRuntimeHomeRouting {
     if (this.isHostSystemDefaultRealHomeSelected(launchEnv)) {
       // Null leaves CODEX_HOME uninjected; refresh the retired mirror only for retained panes.
       this.copyMirrorLoginIntoEmptySystemHome()
-      this.reconcileLegacySharedHomeForRetainedPanes()
+      await this.reconcileLegacySharedHomeForRetainedPanes()
       return null
     }
     this.invalidateBackfillAfterManagedSystemDefaultLaunch(launchEnv)
@@ -77,7 +77,7 @@ export abstract class CodexRuntimeHomeLaunch extends CodexRuntimeHomeRouting {
         systemHomePath: getSystemCodexHomePath()
       })
     } else {
-      syncSystemConfigIntoManagedCodexHome()
+      await syncSystemConfigIntoManagedCodexHome()
     }
     // Keep large history scans off the launch path.
     if (

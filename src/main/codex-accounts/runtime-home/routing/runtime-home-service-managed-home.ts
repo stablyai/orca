@@ -101,11 +101,11 @@ export abstract class CodexRuntimeHomeManagedHome extends CodexRuntimeHomeSync {
     return homes
   }
 
-  protected prepareSelfContainedManagedHomeForLaunch(
+  protected async prepareSelfContainedManagedHomeForLaunch(
     account: CodexManagedAccount,
     unavailableManagedHomePath?: string,
     deferConfigSync?: CodexHomeLaunchOptions['deferConfigSync']
-  ): string | null {
+  ): Promise<string | null> {
     const resolved = this.resolveSelfContainedManagedHome(account)
     if (resolved.kind === 'indeterminate') {
       // Refuse launch without switching accounts behind a UI that still shows this selection.
@@ -141,7 +141,7 @@ export abstract class CodexRuntimeHomeManagedHome extends CodexRuntimeHomeSync {
     if (deferConfigSync) {
       deferConfigSync(mirrorHomes)
     } else {
-      syncSystemConfigIntoManagedCodexHome(mirrorHomes)
+      await syncSystemConfigIntoManagedCodexHome(mirrorHomes)
     }
     return perAccountHome
   }

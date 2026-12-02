@@ -1,4 +1,6 @@
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { readFile } from 'node:fs/promises'
+import { writeTextAtomicallyAsync } from '../../../filesystem/atomic-text-write-async'
+import { runExclusivelyForCodexTrustConfig } from '../toml/codex-trust-config-mutation-queue'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
 import { dirname, join } from 'node:path'
 import { resolveOrcaManagedCodexHomePath } from '../../configuration/homes/codex-home-paths'
@@ -35,11 +37,11 @@ export function getCodexTrustGrantLedgerPath(): string {
 }
 
 /** Return null on read errors so writes cannot erase other homes' unreadable grants. */
-function readLedgerFileOrNull(ledgerPath: string): CodexTrustGrantLedgerFile | null {
+async function readLedgerFileOrNull(ledgerPath: string): Promise<CodexTrustGrantLedgerFile | null> {
   const empty: CodexTrustGrantLedgerFile = { version: 1, homes: {} }
   let rawLedger: string
   try {
-    rawLedger = readFileSync(ledgerPath, 'utf-8')
+    rawLedger = await readFile(ledgerPath, 'utf8')
   } catch (error) {
     return isDefinitiveAbsence(error) ? empty : null
   }
@@ -64,23 +66,19 @@ function readLedgerFileOrNull(ledgerPath: string): CodexTrustGrantLedgerFile | n
   }
 }
 
-function readLedgerFile(ledgerPath: string): CodexTrustGrantLedgerFile {
-  return readLedgerFileOrNull(ledgerPath) ?? { version: 1, homes: {} }
-}
-
-function persistLedgerFile(ledgerPath: string, file: CodexTrustGrantLedgerFile): void {
-  mkdirSync(dirname(ledgerPath), { recursive: true, mode: 0o700 })
-  writeFileSync(ledgerPath, `${JSON.stringify(file, null, 2)}\n`, {
-    encoding: 'utf-8',
+function persistLedgerFile(ledgerPath: string, file: CodexTrustGrantLedgerFile): Promise<void> {
+  return writeTextAtomicallyAsync(ledgerPath, `${JSON.stringify(file, null, 2)}\n`, {
+    backup: false,
     mode: 0o600
   })
 }
 
-export function readCodexTrustGrantLedgerHome(
+export async function readCodexTrustGrantLedgerHome(
   runtimeHomePath: string,
   ledgerPath = getCodexTrustGrantLedgerPath()
-): CodexTrustGrantLedgerHome | null {
-  const home = readLedgerFile(ledgerPath).homes[getCodexTrustGrantHomeKey(runtimeHomePath)]
+): Promise<CodexTrustGrantLedgerHome | null> {
+  const ledger = await readLedgerFileOrNull(ledgerPath)
+  const home = ledger?.homes[getCodexTrustGrantHomeKey(runtimeHomePath)]
   if (!home || typeof home !== 'object' || Array.isArray(home)) {
     return null
   }
@@ -94,26 +92,28 @@ export function writeCodexTrustGrantLedgerHome(
   runtimeHomePath: string,
   home: CodexTrustGrantLedgerHome,
   ledgerPath = getCodexTrustGrantLedgerPath()
-): void {
-  const file = readLedgerFileOrNull(ledgerPath)
-  if (!file) {
-    return
-  }
-  file.homes[getCodexTrustGrantHomeKey(runtimeHomePath)] = home
-  persistLedgerFile(ledgerPath, file)
+): Promise<void> {
+  return runExclusivelyForCodexTrustConfig(ledgerPath, async () => {
+    const file = await readLedgerFileOrNull(ledgerPath)
+    if (file) {
+      file.homes[getCodexTrustGrantHomeKey(runtimeHomePath)] = home
+      await persistLedgerFile(ledgerPath, file)
+    }
+  })
 }
 
 export function removeCodexTrustGrantLedgerHome(
   runtimeHomePath: string,
   ledgerPath = getCodexTrustGrantLedgerPath()
-): void {
-  const file = readLedgerFile(ledgerPath)
-  const homeKey = getCodexTrustGrantHomeKey(runtimeHomePath)
-  if (!(homeKey in file.homes)) {
-    return
-  }
-  delete file.homes[homeKey]
-  persistLedgerFile(ledgerPath, file)
+): Promise<void> {
+  return runExclusivelyForCodexTrustConfig(ledgerPath, async () => {
+    const file = await readLedgerFileOrNull(ledgerPath)
+    const homeKey = getCodexTrustGrantHomeKey(runtimeHomePath)
+    if (file && homeKey in file.homes) {
+      delete file.homes[homeKey]
+      await persistLedgerFile(ledgerPath, file)
+    }
+  })
 }
 
 export function binaryStampsMatch(

@@ -2,11 +2,12 @@ import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesy
 import { JsonTextStructureCapacityError } from '../../../../shared/json-stream/json-text-structure-limit'
 import { NodeFileReadTooLargeError } from '../../../../shared/file-content/node-bounded-file-reader'
 import { join } from 'node:path'
-import { readAgentStateFileSync, readAgentStateJsonFileSync } from '../agent-state-file-reader'
 import {
-  writeFileAtomically,
-  writeFileAtomicallyIfUnchanged
-} from '../../../filesystem/atomic-file-publication'
+  readAgentStateFile,
+  readAgentStateJsonFile,
+  readAgentStateJsonFileSync
+} from '../agent-state-file-reader'
+import { writeTextAtomicallyAsync } from '../../../filesystem/atomic-text-write-async'
 import type { CodexRegistrationPromotion } from './config-plugin-registration-promotion'
 
 /**
@@ -84,11 +85,37 @@ export function observeCodexSettingsBaseline(
   runtimeHomePath: string
 ): CodexSettingsBaselineObservation {
   const baselinePath = getCodexSettingsBaselinePath(runtimeHomePath)
-  const baseline = readParsedCodexSettingsBaseline(baselinePath)
-  if (baseline === 'unreadable') {
-    return { kind: 'indeterminate' }
+  return observeBaseline(() => readAgentStateJsonFileSync(baselinePath))
+}
+
+export async function observeCodexSettingsBaselineAsync(
+  runtimeHomePath: string
+): Promise<CodexSettingsBaselineObservation> {
+  try {
+    return decodedBaseline(
+      decodeBaseline(await readAgentStateJsonFile(getCodexSettingsBaselinePath(runtimeHomePath)))
+    )
+  } catch (error) {
+    return failedBaselineRead(error)
   }
+}
+
+function observeBaseline(read: () => unknown): CodexSettingsBaselineObservation {
+  try {
+    return decodedBaseline(decodeBaseline(read()))
+  } catch (error) {
+    return failedBaselineRead(error)
+  }
+}
+
+function decodedBaseline(baseline: CodexSettingsBaseline | null): CodexSettingsBaselineObservation {
   return baseline ? { kind: 'present', baseline } : { kind: 'absent' }
+}
+
+function failedBaselineRead(error: unknown): CodexSettingsBaselineObservation {
+  return isDefinitiveAbsence(error) || isRebuildableBaselineError(error)
+    ? { kind: 'absent' }
+    : { kind: 'indeterminate' }
 }
 
 /** Absent and unreadable both collapse to `null`; use the observation to tell them apart. */
@@ -97,45 +124,38 @@ export function readCodexSettingsBaseline(runtimeHomePath: string): CodexSetting
   return observation.kind === 'present' ? observation.baseline : null
 }
 
-function readParsedCodexSettingsBaseline(
-  baselinePath: string
-): CodexSettingsBaseline | null | 'unreadable' {
-  try {
-    const parsed: unknown = readAgentStateJsonFileSync(baselinePath)
-    if (!isStoredSettingsBaseline(parsed)) {
-      return null
+function decodeBaseline(parsed: unknown): CodexSettingsBaseline | null {
+  if (!isStoredSettingsBaseline(parsed)) {
+    return null
+  }
+  const settings = new Map(
+    Object.entries(parsed.settings).filter((entry): entry is [string, string | null] => {
+      return typeof entry[1] === 'string' || entry[1] === null
+    })
+  )
+  const conflicts = new Map<string, CodexSettingsConflict>()
+  for (const [key, conflict] of Object.entries(parsed.conflicts ?? {})) {
+    if (
+      conflict &&
+      (typeof conflict.runtime === 'string' || conflict.runtime === null) &&
+      (typeof conflict.system === 'string' || conflict.system === null)
+    ) {
+      conflicts.set(key, conflict)
     }
-    const settings = new Map(
-      Object.entries(parsed.settings).filter((entry): entry is [string, string | null] => {
-        return typeof entry[1] === 'string' || entry[1] === null
-      })
-    )
-    const conflicts = new Map<string, CodexSettingsConflict>()
-    for (const [key, conflict] of Object.entries(parsed.conflicts ?? {})) {
-      if (
-        conflict &&
-        (typeof conflict.runtime === 'string' || conflict.runtime === null) &&
-        (typeof conflict.system === 'string' || conflict.system === null)
-      ) {
-        conflicts.set(key, conflict)
-      }
-    }
-    return {
-      settings,
-      conflicts,
-      registrations: readStoredRegistrations(parsed.registrations),
-      mcpServers: readStoredMcpServers(parsed.mcpServers),
-      // Older mirrors owned the whole MCP root; retain that removal policy for one pass.
-      mcpServerRoot: parsed.mcpServers === undefined || parsed.mcpServerRoot === true,
-      // Version 3 came with registration tracking.
-      tracksRegistrations: parsed.version === 3,
-      nativeSource: parsed.nativeSource === true,
-      ...(parsed.guestCarryForward !== undefined && {
-        guestCarryForward: readStoredGuestCarryForward(parsed.guestCarryForward)
-      })
-    }
-  } catch (error) {
-    return isDefinitiveAbsence(error) || isRebuildableBaselineError(error) ? null : 'unreadable'
+  }
+  return {
+    settings,
+    conflicts,
+    registrations: readStoredRegistrations(parsed.registrations),
+    mcpServers: readStoredMcpServers(parsed.mcpServers),
+    // Older mirrors owned the whole MCP root; retain that removal policy for one pass.
+    mcpServerRoot: parsed.mcpServers === undefined || parsed.mcpServerRoot === true,
+    // Version 3 came with registration tracking.
+    tracksRegistrations: parsed.version === 3,
+    nativeSource: parsed.nativeSource === true,
+    ...(parsed.guestCarryForward !== undefined && {
+      guestCarryForward: readStoredGuestCarryForward(parsed.guestCarryForward)
+    })
   }
 }
 
@@ -212,10 +232,10 @@ function isRebuildableBaselineError(error: unknown): boolean {
   )
 }
 
-export function writeCodexSettingsBaseline(
+export async function writeCodexSettingsBaseline(
   runtimeHomePath: string,
   baseline: CodexSettingsBaseline
-): void {
+): Promise<void> {
   const file: StoredSettingsBaseline = {
     version: 3,
     settings: Object.fromEntries(baseline.settings),
@@ -237,13 +257,16 @@ export function writeCodexSettingsBaseline(
   }
   const baselinePath = getCodexSettingsBaselinePath(runtimeHomePath)
   const serialized = `${JSON.stringify(file, null, 2)}\n`
-  let existing: string | null = null
+  let existing: string | null | undefined = null
   try {
-    existing = readAgentStateFileSync(baselinePath)
+    existing = await readAgentStateFile(baselinePath)
   } catch (error) {
     // Preserve state that could not be read; only absent or invalid state can be replaced.
     if (!isDefinitiveAbsence(error) && !isRebuildableBaselineError(error)) {
       throw error
+    }
+    if (isRebuildableBaselineError(error)) {
+      existing = undefined
     }
   }
   // Avoid disk metadata churn during repeated launch preparation.
@@ -251,23 +274,29 @@ export function writeCodexSettingsBaseline(
     return
   }
   // Atomic: a cut-off write must leave the previous file whole.
-  writeFileAtomically(baselinePath, serialized, { mode: 0o600 })
+  await writeTextAtomicallyAsync(baselinePath, serialized, {
+    expectedRaw: existing,
+    backup: false,
+    mode: 0o600
+  })
 }
 
 /**
  * Drop the native-source mark a clean pass trusted once a later check finds otherwise. Skipped
  * unless the baseline still carries that mark, so a newer pass's record always wins.
  */
-export function retireCodexNativeSourceMark(runtimeHomePath: string): void {
+export async function retireCodexNativeSourceMark(runtimeHomePath: string): Promise<void> {
   const baselinePath = getCodexSettingsBaselinePath(runtimeHomePath)
-  const existing = readAgentStateFileSync(baselinePath)
+  const existing = await readAgentStateFile(baselinePath)
   const parsed: unknown = JSON.parse(existing)
   if (!isStoredSettingsBaseline(parsed) || parsed.nativeSource !== true) {
     return
   }
   const { nativeSource: _retired, ...next } = parsed
   // Its content comes from this read, so a baseline another thread saved since must win.
-  writeFileAtomicallyIfUnchanged(baselinePath, existing, `${JSON.stringify(next, null, 2)}\n`, {
+  await writeTextAtomicallyAsync(baselinePath, `${JSON.stringify(next, null, 2)}\n`, {
+    expectedRaw: existing,
+    backup: false,
     mode: 0o600
   })
 }

@@ -50,7 +50,12 @@ export function runWithConcurrentFileEditGuard<T>(
   }
   const guard: Guard = { files, conflict: null, readDigest }
   const value = guards.run(guard, run)
-  return { value, conflict: guard.conflict }
+  return {
+    value,
+    get conflict() {
+      return guard.conflict
+    }
+  }
 }
 
 /** Called for every observed read; a guarded file must still hold what this pass last saw. */

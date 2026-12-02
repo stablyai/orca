@@ -39,11 +39,11 @@ export type CodexHookPassEffects =
   | { kind: 'status'; status: AgentHookInstallStatus; cleanupFirst?: boolean }
   | { kind: 'written'; complete: boolean }
 
-/** An install pass's file effects, up to legacy cleanup; synchronous so it runs on the Codex trust worker. */
-export function writeCodexHookInstallEffects(
+/** An install pass's file effects, up to legacy cleanup; runs on the Codex trust worker. */
+export async function writeCodexHookInstallEffects(
   runtimeHomePath: string,
   hashes: CodexHookHashes
-): CodexHookPassEffects {
+): Promise<CodexHookPassEffects> {
   const configPath = getConfigPath(runtimeHomePath)
   const scriptPath = getManagedScriptPath()
   // Save in-Orca approvals before rewriting their runtime positions or cleaning stale trust.
@@ -154,15 +154,15 @@ export function writeCodexHookInstallEffects(
   try {
     // Config mirroring and approvals need the home before hooks.json creates it.
     mkdirSync(runtimeHomePath, { recursive: true })
-    const mirrored = syncSystemConfigIntoManagedCodexHome({
+    const mirrored = await syncSystemConfigIntoManagedCodexHome({
       runtimeHomePath,
       systemHomePath: getSystemCodexHomePath()
     })
     complete = mirrored && complete
-    writeCodexHookApprovalsBeforeEntries(
+    await writeCodexHookApprovalsBeforeEntries(
       tomlPath,
       managedTrustEntries,
-      () => writeCodexHooksJson(configPath, nextHooks),
+      async () => writeCodexHooksJson(configPath, nextHooks),
       configPath
     )
   } catch (error) {

@@ -4,17 +4,19 @@ import {
   createManagedCommandMatcher,
   removeManagedCommands
 } from '../../../agent-hooks/installation/commands/managed-hook-command-matching'
-import { writeManagedScript } from '../../../agent-hooks/installation/scripts/managed-hook-script-write'
+import { restoreManagedScript } from '../../../agent-hooks/installation/scripts/managed-hook-script-refresh'
 import type { HookDefinition } from '../../../agent-hooks/installation/configuration/hook-config-schema'
-import { readHooksJson } from '../../../agent-hooks/installation/configuration/hooks-json-read'
-import { upsertHookTrustEntries, type CodexTrustEntry } from '../../trust/toml/config-toml-trust'
+import { readHooksJsonWithRawAsync } from '../../../agent-hooks/installation/configuration/hooks-json-read'
+import type { CodexTrustEntry } from '../../trust/toml/config-toml-trust'
+import { editCodexHookTrust } from '../../trust/toml/config-toml-hook-trust-async'
+import { upsertHookTrustContent } from '../../trust/toml/config-toml-hook-trust-edit'
+import { writeHooksJsonAsync } from '../../../agent-hooks/installation/configuration/hooks-json-write-async'
 import '../../trust/identity/codex-trust-identity'
 import {
   CODEX_EVENTS,
   CODEX_EVENT_LABEL,
   buildCodexManagedHook,
-  wrapReadablePosixHookCommand,
-  writeCodexHooksJson
+  wrapReadablePosixHookCommand
 } from '../definitions/codex-hook-definition'
 import { grantManagedCodexHookTrust } from '../../trust/grants/codex-hook-trust-grant'
 
@@ -33,11 +35,14 @@ import type {
   CodexWslRuntimeHookInstallPlan,
   WslCanonicalPathSettlement
 } from './codex-wsl-hook-install-plan'
-import { blockedWslDistroForPath } from '../../../wsl/filesystem/wsl-unc-access-gate'
+import {
+  assertWslUncPathRunning,
+  blockedWslDistroForPath
+} from '../../../wsl/filesystem/wsl-unc-access-gate'
 
-/** True when touching the distro's `\\wsl.localhost` files now would start it (E9); a user act passes. */
+/** True when touching the distro's `\\wsl.localhost` files now would start it (E9). */
 export async function isWslHookDistroBlocked(distro: string): Promise<boolean> {
-  return (await blockedWslDistroForPath('', distro)) !== null
+  return (await blockedWslDistroForPath('', distro, { allowUserAct: false })) !== null
 }
 
 /** A WSL home whose install was skipped because its distro is stopped; the relay installs later. */
@@ -70,7 +75,7 @@ async function installManagedHooksIntoWslRuntimeExclusively(
   if (await isWslHookDistroBlocked(plan.wslDistro)) {
     return null
   }
-  const config = readHooksJson(plan.configPath)
+  const { config, raw } = await readHooksJsonWithRawAsync(plan.configPath)
   if (!config) {
     return {
       agent: 'codex',
@@ -116,14 +121,17 @@ async function installManagedHooksIntoWslRuntimeExclusively(
   }
 
   config.hooks = nextHooks
-  writeManagedScript(plan.scriptPath, getManagedScript('posix'))
-  writeCodexHooksJson(plan.configPath, nextHooks)
+  await assertWslUncPathRunning(plan.configPath, plan.wslDistro, { allowUserAct: false })
+  await restoreManagedScript(plan.scriptPath, getManagedScript('posix'))
+  await assertWslUncPathRunning(plan.configPath, plan.wslDistro, { allowUserAct: false })
+  await writeHooksJsonAsync(plan.configPath, { hooks: nextHooks }, { expectedRaw: raw })
   try {
     const runtimeHomePath = pathWin32.dirname(plan.tomlPath)
     // Save the old ledger before re-grant replaces proof of stale canonical-path key ownership.
-    const previousLedgerHome = readCodexTrustGrantLedgerHomeForReconciliation(runtimeHomePath)
+    const previousLedgerHome = await readCodexTrustGrantLedgerHomeForReconciliation(runtimeHomePath)
+    await assertWslUncPathRunning(plan.tomlPath, plan.wslDistro, { allowUserAct: false })
     // Clean before RPC: host writes after verification can invalidate Codex's grant.
-    removeStaleWslRuntimeManagedHookTrustEntries(
+    await removeStaleWslRuntimeManagedHookTrustEntries(
       plan.tomlPath,
       trustEntries,
       previousLedgerHome ? [previousLedgerHome] : []
@@ -154,7 +162,9 @@ async function installManagedHooksIntoWslRuntimeExclusively(
     }
     if (grant.lane === 'fallback') {
       // Upsert only Orca's entries to preserve user approvals not rebuilt here.
-      upsertHookTrustEntries(plan.tomlPath, trustEntries)
+      await editCodexHookTrust(plan.tomlPath, 'seed', (content) =>
+        upsertHookTrustContent(content, trustEntries)
+      )
     }
   } catch (error) {
     return {
@@ -177,8 +187,19 @@ async function installManagedHooksIntoWslRuntimeExclusively(
 
 export function refreshWslRuntimeUserHooks(
   plan: CodexWslRuntimeHookInstallPlan
-): AgentHookInstallStatus {
-  const config = readHooksJson(plan.configPath)
+): Promise<AgentHookInstallStatus> {
+  return runExclusivelyForCodexTrustConfig(plan.tomlPath, async () => {
+    if (await isWslHookDistroBlocked(plan.wslDistro)) {
+      return skippedWslHookInstallStatus(pathWin32.dirname(plan.tomlPath))
+    }
+    return refreshWslRuntimeUserHooksExclusively(plan)
+  })
+}
+
+async function refreshWslRuntimeUserHooksExclusively(
+  plan: CodexWslRuntimeHookInstallPlan
+): Promise<AgentHookInstallStatus> {
+  const { config, raw } = await readHooksJsonWithRawAsync(plan.configPath)
   if (!config) {
     return {
       agent: 'codex',
@@ -202,11 +223,13 @@ export function refreshWslRuntimeUserHooks(
       nextHooks[eventName] = cleaned
     }
   }
-  writeCodexHooksJson(plan.configPath, nextHooks)
-  removeWslRuntimeManagedHookTrustEntries(plan)
+  await writeHooksJsonAsync(plan.configPath, { hooks: nextHooks }, { expectedRaw: raw })
+  await assertWslUncPathRunning(plan.tomlPath, plan.wslDistro, { allowUserAct: false })
+  await removeWslRuntimeManagedHookTrustEntries(plan)
   try {
     // Mount roots may have changed; cleanup must include earlier source paths.
-    removeStaleWslRuntimeManagedHookTrustEntries(plan.tomlPath, [])
+    await assertWslUncPathRunning(plan.tomlPath, plan.wslDistro, { allowUserAct: false })
+    await removeStaleWslRuntimeManagedHookTrustEntries(plan.tomlPath, [])
   } catch (error) {
     console.warn('[codex-hook-service] failed to clean stale WSL trust entries', error)
   }

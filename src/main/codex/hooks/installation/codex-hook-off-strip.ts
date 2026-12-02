@@ -5,13 +5,13 @@ import { stripCodexManagedHookEffects } from './codex-hook-managed-strip'
 import { writeCodexRuntimeUserHookRefreshEffects } from './codex-hook-refresh-effects'
 
 /** Off mid-flight: rebuild first so user approvals leave the slots Orca's group shifted, then strip. */
-export function writeCodexOffStripEffects(
+export async function writeCodexOffStripEffects(
   runtimeHomePath: string,
   codexHashes: readonly CodexHookHashes[]
-): CodexHookPassEffects {
+): Promise<CodexHookPassEffects> {
   try {
     // An unreadable system hooks.json leaves the runtime hooks as they are; the strip still runs.
-    writeCodexRuntimeUserHookRefreshEffects(runtimeHomePath)
+    await writeCodexRuntimeUserHookRefreshEffects(runtimeHomePath)
   } catch (error) {
     if (error instanceof ConcurrentFileEditError) {
       throw error

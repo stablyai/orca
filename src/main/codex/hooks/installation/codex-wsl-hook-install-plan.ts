@@ -2,7 +2,7 @@ import { runProcess } from '@orca/process-host'
 import { posix as pathPosix, win32 as pathWin32 } from 'node:path'
 import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
 import { wslExeProcessSpec, wslExeStdout } from '../../../wsl/execution/wsl-exe-process'
-import { blockedWslDistroForExec } from '../../../wsl/discovery/wsl-background-exec-gate'
+import { blockedWslDistroForPath } from '../../../wsl/filesystem/wsl-unc-access-gate'
 
 export type CodexWslRuntimeHookTarget = {
   runtime?: 'host' | 'wsl'
@@ -144,9 +144,9 @@ function scheduleWslLinuxPathCanonicalization(
   )
 }
 
-// A background probe must not start a stopped distro (E9); a user act for it passes the gate.
+// Hook maintenance runs only in a distro that is already running.
 async function runCanonicalizeExec(distro: string, args: string[]): Promise<string> {
-  const blocked = await blockedWslDistroForExec(distro)
+  const blocked = await blockedWslDistroForPath('', distro, { allowUserAct: false })
   if (blocked) {
     // Settles as unavailable, which keeps the last known-good identity.
     throw new Error(`WSL distro ${distro} is ${blocked.state}; not probing its Codex home`)

@@ -1,3 +1,4 @@
+import { assertWslUncPathRunning } from '../../../wsl/filesystem/wsl-unc-access-gate'
 import { isCodexAppServerUnsupportedError } from '../../app-server/codex-app-server-session'
 import {
   runCodexHookTrustGrantSession,
@@ -24,6 +25,7 @@ import {
 import type { CodexTrustEntry } from '../toml/config-toml-trust'
 import {
   resolveCodexTrustGrantHost,
+  isWslCodexBackfillIdle,
   type ResolvedCodexTrustGrantHost
 } from './codex-trust-grant-host'
 import {
@@ -32,7 +34,6 @@ import {
   type CodexManagedTrustGrantPlan,
   type ExpectedManagedEntry
 } from './codex-managed-trust-grant-plan'
-import { readCodexStateDbBackfillPendingState } from '../../history/index/codex-state-db'
 import {
   clearCodexTrustGrantCooldown,
   countCodexTrustGrantCooldowns,
@@ -105,10 +106,10 @@ type GrantAttempt = {
   startedAtMs: number
 }
 
-function completeGrant(
+async function completeGrant(
   attempt: GrantAttempt,
   result: CodexHookTrustGrantSessionResult
-): CodexManagedTrustGrantOutcome {
+): Promise<CodexManagedTrustGrantOutcome> {
   const { plan, expected, hostKey } = attempt
   const rejectGrant = (
     detail: unknown,
@@ -145,7 +146,7 @@ function completeGrant(
   }
   clearCodexTrustGrantCooldown(hostKey)
   try {
-    writeCodexTrustGrantLedgerHome(plan.runtimeHomePath, {
+    await writeCodexTrustGrantLedgerHome(plan.runtimeHomePath, {
       binary: attempt.currentStamp,
       entries: ledgerRecord
     })
@@ -171,7 +172,7 @@ async function runGrantAttempt(
   expected: ExpectedManagedEntry[],
   resolvedHost: ResolvedCodexTrustGrantHost,
   hostKey: CodexAppServerHostKey,
-  beforeSession: (() => void) | undefined
+  beforeSession: (() => void | Promise<void>) | undefined
 ): Promise<CodexManagedTrustGrantOutcome> {
   // Callers settle Orca's own hash-bound keys; restoring config would undo concurrent user saves.
   const attempt: GrantAttempt = {
@@ -186,7 +187,9 @@ async function runGrantAttempt(
     return await codexAppServerCapabilityCache.runWithFallback(
       hostKey,
       async () => {
-        beforeSession?.()
+        await assertWslUncPathRunning(plan.tomlPath, plan.host.distro, { allowUserAct: false })
+        await beforeSession?.()
+        await assertWslUncPathRunning(plan.tomlPath, plan.host.distro, { allowUserAct: false })
         return completeGrant(
           attempt,
           await runSession(
@@ -226,7 +229,7 @@ async function runGrantAttempt(
  */
 export async function grantManagedCodexHookTrust(
   plan: CodexManagedTrustGrantPlan,
-  beforeSession?: () => void
+  beforeSession?: () => void | Promise<void>
 ): Promise<CodexManagedTrustGrantOutcome> {
   try {
     if (process.env[DISABLE_ENV_FLAG] === '1') {
@@ -237,21 +240,21 @@ export async function grantManagedCodexHookTrust(
     }
     const expected = buildExpectedEntries(plan)
     const resolvedHost = await resolveCodexTrustGrantHost(plan.host)
-    const ledgerEntries = findLedgerGrant(plan, expected, resolvedHost.binaryStamp)
+    await assertWslUncPathRunning(plan.tomlPath, plan.host.distro, { allowUserAct: false })
+    const ledgerEntries = await findLedgerGrant(plan, expected, resolvedHost.binaryStamp)
     if (ledgerEntries !== null) {
       diagnostics.ledgerHits += 1
       return { lane: 'rpc', entries: ledgerEntries }
     }
-    if (readCodexStateDbBackfillPendingState(plan.runtimeHomePath) !== 'not-pending') {
-      // Avoid refreshing abandoned backfill leases; unreadable indexes may also be mid-backfill.
-      return fallback(plan, 'retry-cached')
-    }
-
     const hostKey = getCodexAppServerHostKey(plan.host)
     if (!codexAppServerCapabilityCache.shouldTry(hostKey)) {
       return fallback(plan, 'unsupported-cached')
     }
     if (isCodexTrustGrantCoolingDown(hostKey)) {
+      return fallback(plan, 'retry-cached')
+    }
+    if (!(await isWslCodexBackfillIdle(plan.host))) {
+      // Avoid refreshing abandoned backfill leases; unreadable indexes may also be mid-backfill.
       return fallback(plan, 'retry-cached')
     }
     // Codex writes its own records; holding a config lane here would block launches behind cold startup.

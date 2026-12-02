@@ -122,12 +122,12 @@ export abstract class CodexRuntimeHomeRouting extends CodexRuntimeHomeManagedHom
     )
   }
 
-  reconcileLegacySharedHomeForRetainedPanes(): void {
+  async reconcileLegacySharedHomeForRetainedPanes(): Promise<void> {
     if (!this.isHostSystemDefaultRealHomeSelected() || !hasRecordedLegacySharedCodexPane()) {
       return
     }
     this.syncLegacySharedSystemDefaultAuthForRetainedPanes()
-    syncLegacySharedCodexConfigForRetainedPanes()
+    await syncLegacySharedCodexConfigForRetainedPanes()
   }
 
   // A null system baseline allows one mirror-login import; recording the baseline ends eligibility.
@@ -241,10 +241,10 @@ export abstract class CodexRuntimeHomeRouting extends CodexRuntimeHomeManagedHom
   }
 
   // A skipped poll needs a distinct result: null routes the fetcher to system default (#STA-4422).
-  prepareForRateLimitFetch(
+  async prepareForRateLimitFetch(
     target?: CodexAccountSelectionTarget,
     pinnedWslDistro?: string
-  ): CodexRateLimitHomeResolution {
+  ): Promise<CodexRateLimitHomeResolution> {
     if (target?.runtime === 'wsl') {
       return this.getPreparedWslRateLimitHome(target, pinnedWslDistro)
     }
@@ -276,7 +276,7 @@ export abstract class CodexRuntimeHomeRouting extends CodexRuntimeHomeManagedHom
         readingAccount: { accountId: null, runtime: 'host', wslDistro: null }
       }
     }
-    this.syncMirrorForReadOnlyAppServer()
+    await this.syncMirrorForReadOnlyAppServer()
     const codexHomePath = this.getRuntimeHomePath()
     // With no host account selected, the sync just gave the mirror System default's login.
     return normalizeCodexRuntimeSelection(this.store.getSettings()).host === null
@@ -304,13 +304,13 @@ export abstract class CodexRuntimeHomeRouting extends CodexRuntimeHomeManagedHom
     syncSystemCodexResourcesIntoManagedHome()
     // Launch preparation already mirrored these exact files; repeating it costs a full TOML merge.
     if (!(await codexHookService.isConfigPreparationCurrent(mirrorHome))) {
-      syncSystemConfigIntoManagedCodexHome()
+      await syncSystemConfigIntoManagedCodexHome()
     }
   }
 
-  private syncMirrorForReadOnlyAppServer(launchEnv?: NodeJS.ProcessEnv): void {
+  private async syncMirrorForReadOnlyAppServer(launchEnv?: NodeJS.ProcessEnv): Promise<void> {
     this.syncForCurrentSelection(undefined, launchEnv)
     syncSystemCodexResourcesIntoManagedHome()
-    syncSystemConfigIntoManagedCodexHome()
+    await syncSystemConfigIntoManagedCodexHome()
   }
 }

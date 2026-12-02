@@ -18,9 +18,9 @@ import {
 } from '../../trust/hooks/hook-trust-promotion'
 
 /** A user-hook refresh pass's file effects, up to legacy cleanup; runs on the Codex trust worker. */
-export function writeCodexRuntimeUserHookRefreshEffects(
+export async function writeCodexRuntimeUserHookRefreshEffects(
   runtimeHomePath: string
-): CodexHookPassEffects {
+): Promise<CodexHookPassEffects> {
   const configPath = getConfigPath(runtimeHomePath)
   // Save in-Orca approvals before rewriting the runtime positions they are keyed against.
   let complete = promoteCodexRuntimeHookApprovalsToSystem(runtimeHomePath)
@@ -61,7 +61,7 @@ export function writeCodexRuntimeUserHookRefreshEffects(
     const tomlPath = getCodexConfigTomlPath(runtimeHomePath)
     // The enabled state goes in the first write so an interrupted pass never leaves a disable enabled.
     const trustEntries = hookPlan.trustEntries.map(({ entry, enabled }) => ({ ...entry, enabled }))
-    const mirrored = syncSystemConfigIntoManagedCodexHome({
+    const mirrored = await syncSystemConfigIntoManagedCodexHome({
       runtimeHomePath,
       systemHomePath: getSystemCodexHomePath()
     })

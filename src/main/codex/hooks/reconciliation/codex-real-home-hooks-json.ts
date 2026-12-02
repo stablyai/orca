@@ -1,21 +1,19 @@
-import { mkdirSync } from 'node:fs'
-import {
-  observedExistsSync as existsSync,
-  readObservedFileSync as readFileSync
-} from '../../../filesystem/file-content-observation'
+import { randomUUID } from 'node:crypto'
+import { link, lstat, mkdir, rm, writeFile } from 'node:fs/promises'
+import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
+import { writeHooksJsonAsync } from '../../../agent-hooks/installation/configuration/hooks-json-write-async'
+import { ConcurrentFileEditError } from '../../../filesystem/concurrent-file-edit-guard'
 import { join } from 'node:path'
 import type { AgentHookInstallStatus } from '../../../../shared/agent-hook-listener/configuration/agent-hook-types'
-import { writeFileAtomically } from '../../../filesystem/atomic-file-publication'
 import type { HooksConfig } from '../../../agent-hooks/installation/configuration/hook-config-schema'
-import { resolveHooksJsonWritePath } from '../../../agent-hooks/installation/configuration/hook-config-write-path'
 import {
   isPlainObject,
-  readHooksJsonWithRaw
+  readHooksJsonWithRawAsync
 } from '../../../agent-hooks/installation/configuration/hooks-json-read'
 import { getSystemCodexHomePath } from '../../configuration/homes/codex-home-paths'
 import '../../trust/toml/config-toml-trust'
 import {
-  getExplicitHomeCodexHookSourcePath as getCodexExplicitHomeHookSourcePath,
+  getExplicitHomeCodexHookSourcePathAsync,
   normalizeCodexTrustSourcePath as normalizeCodexHookSourcePath
 } from '../../trust/identity/codex-trust-identity'
 
@@ -23,13 +21,12 @@ export function getRealHomeHooksJsonPath(): string {
   return join(getSystemCodexHomePath(), 'hooks.json')
 }
 
-/** Approve spelled and resolved paths because symlinked homes can use either key. */
-export function getRealHomeHookKeySourcePaths(
-  hooksJsonPath: string = getRealHomeHooksJsonPath()
-): [string, ...string[]] {
+export async function getRealHomeHookKeySourcePathsAsync(
+  hooksJsonPath: string
+): Promise<[string, ...string[]]> {
   const spelled = normalizeCodexHookSourcePath(hooksJsonPath)
-  const resolved = getCodexExplicitHomeHookSourcePath(hooksJsonPath)
-  return resolved === spelled ? [spelled] : [spelled, resolved]
+  const resolved = await getExplicitHomeCodexHookSourcePathAsync(hooksJsonPath)
+  return spelled === resolved ? [spelled] : [spelled, resolved]
 }
 
 // Keep the pristine backup separate from writeHooksJson's rolling hooks.json.bak.
@@ -44,12 +41,12 @@ export class HooksJsonChangedError extends Error {
   }
 }
 
-export function readRealHomeHooksFileProblem(): Pick<
+export async function readRealHomeHooksFileProblem(): Promise<Pick<
   AgentHookInstallStatus,
   'detail' | 'failureKind'
-> | null {
+> | null> {
   const hooksJsonPath = getRealHomeHooksJsonPath()
-  const { raw, config, failureKind } = readHooksJsonWithRaw(hooksJsonPath)
+  const { raw, config, failureKind } = await readHooksJsonWithRawAsync(hooksJsonPath)
   if (raw === null && !failureKind) {
     return null
   }
@@ -71,30 +68,50 @@ export function isAddableHooksFile(config: HooksConfig | null): config is HooksC
   )
 }
 
-export function assertHooksJsonGeneration(
-  hooksJsonPath: string,
-  hooksWritePath: string,
-  expectedRaw: string | null
-): void {
-  const currentRaw = existsSync(hooksJsonPath) ? readFileSync(hooksJsonPath, 'utf-8') : null
-  if (currentRaw !== expectedRaw || resolveHooksJsonWritePath(hooksJsonPath) !== hooksWritePath) {
-    throw new HooksJsonChangedError()
+export async function writeRealHomeHooksJson(
+  hooksPath: string,
+  config: HooksConfig,
+  expectedRaw: string | null,
+  expectedWritePath: string
+): Promise<void> {
+  try {
+    await writeHooksJsonAsync(hooksPath, config, { expectedRaw, expectedWritePath })
+  } catch (error) {
+    if (error instanceof ConcurrentFileEditError) {
+      throw new HooksJsonChangedError()
+    }
+    throw error
   }
 }
 
-export function backupRealHomeHooksJsonOnce(
+export async function backupRealHomeHooksJsonOnce(
   userDataPath: string,
   previousRaw: string | null
-): void {
+): Promise<void> {
   if (previousRaw === null) {
     return
   }
   const backupDir = getRealHomeHookStateDir(userDataPath)
-  const backupPath = join(backupDir, 'hooks.json.pre-orca')
-  if (existsSync(backupPath)) {
+  const backup = join(backupDir, 'hooks.json.pre-orca')
+  try {
+    await lstat(backup)
     return
+  } catch (error) {
+    if (!isDefinitiveAbsence(error)) {
+      throw error
+    }
   }
-  // Backup failure must prevent real-home mutation and retain the managed lane.
-  mkdirSync(backupDir, { recursive: true })
-  writeFileAtomically(backupPath, previousRaw, { mode: 0o600 })
+  await mkdir(backupDir, { recursive: true })
+  const staged = join(backupDir, `${randomUUID()}.tmp`)
+  try {
+    await writeFile(staged, previousRaw, { flag: 'wx', mode: 0o600 })
+    // Publish whole bytes without replacing another process's pristine copy.
+    await link(staged, backup)
+  } catch (error) {
+    if (!(error instanceof Error && 'code' in error && error.code === 'EEXIST')) {
+      throw error
+    }
+  } finally {
+    await rm(staged, { force: true }).catch(() => undefined)
+  }
 }

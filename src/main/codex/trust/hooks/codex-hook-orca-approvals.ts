@@ -2,31 +2,24 @@ import {
   MANAGED_HOOK_TIMEOUT_SECONDS,
   type HooksConfig
 } from '../../../agent-hooks/installation/configuration/hook-config-schema'
-import { readHooksJson } from '../../../agent-hooks/installation/configuration/hooks-json-read'
-import {
-  readHookTrustEntries,
-  type CodexEventLabel,
-  type CodexHookTrustState
-} from '../toml/config-toml-trust'
+import { readHooksJsonWithRawAsync } from '../../../agent-hooks/installation/configuration/hooks-json-read'
+import type { CodexEventLabel, CodexHookTrustState } from '../toml/config-toml-trust'
 import {
   computeCodexTrustKey as computeTrustKey,
-  getExplicitHomeCodexHookSourcePath as getCodexExplicitHomeHookSourcePath
+  getExplicitHomeCodexHookSourcePathAsync
 } from '../identity/codex-trust-identity'
 import {
   CODEX_EVENTS,
   CODEX_EVENT_LABEL,
   computeOrcaCodexHookHashes,
   getCodexConfigTomlPath,
-  getConfigPath,
-  getSystemCodexConfigTomlPath
+  getConfigPath
 } from '../../hooks/definitions/codex-hook-definition'
+import { readCodexHookTrustSnapshot } from '../toml/config-toml-hook-trust-async'
 import { readEveryKnownCodexHookHashes } from './codex-hook-hash-lookup'
 import { getSystemCodexHomePath } from '../../configuration/homes/codex-home-paths'
 import { readLedgerOrcaHashes } from '../grants/codex-managed-trust-reconciliation'
-import {
-  getRealHomeHookKeySourcePaths,
-  getRealHomeHooksJsonPath
-} from '../../hooks/reconciliation/codex-real-home-hooks-json'
+import { getRealHomeHookKeySourcePathsAsync } from '../../hooks/reconciliation/codex-real-home-hooks-json'
 import type { CodexHookHashes } from './codex-hook-trust-derivation'
 
 export type CodexHookHome = {
@@ -36,34 +29,29 @@ export type CodexHookHome = {
   keySourcePaths: readonly [string, ...string[]]
 }
 
-export function getManagedCodexHookHome(runtimeHomePath: string): CodexHookHome {
+export async function getManagedCodexHookHome(runtimeHomePath: string): Promise<CodexHookHome> {
   const hooksJsonPath = getConfigPath(runtimeHomePath)
   return {
     homePath: runtimeHomePath,
     hooksJsonPath,
     tomlPath: getCodexConfigTomlPath(runtimeHomePath),
-    keySourcePaths: [getCodexExplicitHomeHookSourcePath(hooksJsonPath)]
+    keySourcePaths: [await getExplicitHomeCodexHookSourcePathAsync(hooksJsonPath)]
   }
 }
 
 /** In-place homes keep user hooks and approvals in their original slots. */
-export function getInPlaceCodexHookHome(homePath: string): CodexHookHome {
+export async function getInPlaceCodexHookHome(homePath: string): Promise<CodexHookHome> {
   const hooksJsonPath = getConfigPath(homePath)
   return {
     homePath,
     hooksJsonPath,
     tomlPath: getCodexConfigTomlPath(homePath),
-    keySourcePaths: getRealHomeHookKeySourcePaths(hooksJsonPath)
+    keySourcePaths: await getRealHomeHookKeySourcePathsAsync(hooksJsonPath)
   }
 }
 
-export function getRealHomeCodexHookHome(): CodexHookHome {
-  return {
-    homePath: getSystemCodexHomePath(),
-    hooksJsonPath: getRealHomeHooksJsonPath(),
-    tomlPath: getSystemCodexConfigTomlPath(),
-    keySourcePaths: getRealHomeHookKeySourcePaths()
-  }
+export function getRealHomeCodexHookHome(): Promise<CodexHookHome> {
+  return getInPlaceCodexHookHome(getSystemCodexHomePath())
 }
 
 type CodexEventName = (typeof CODEX_EVENTS)[number]
@@ -108,15 +96,15 @@ export function approvalsAtOrcaEntries(
 }
 
 // Positional keys may hold removed user hooks' approvals; only recognize known Orca hashes.
-export function readKnownOrcaHashes(
+export async function readKnownOrcaHashes(
   home: CodexHookHome,
   command: string,
-  everyKnown: CodexHookHashes[] = readEveryKnownCodexHookHashes()
-): CodexHookHashes[] {
+  everyKnown?: CodexHookHashes[]
+): Promise<CodexHookHashes[]> {
   return [
     computeOrcaCodexHookHashes(command),
-    ...everyKnown,
-    ...readLedgerOrcaHashes(home.homePath, command, MANAGED_HOOK_TIMEOUT_SECONDS)
+    ...(everyKnown ?? (await readEveryKnownCodexHookHashes())),
+    ...(await readLedgerOrcaHashes(home.homePath, command, MANAGED_HOOK_TIMEOUT_SECONDS))
   ]
 }
 
@@ -132,19 +120,22 @@ export function isKnownOrcaHash(
 }
 
 /** Until Codex answers, prefer existing known approvals over local hashes. */
-export function readStopgapOrcaHashes(home: CodexHookHome, command: string): CodexHookHashes {
+export async function readStopgapOrcaHashes(
+  home: CodexHookHome,
+  command: string
+): Promise<CodexHookHashes> {
   let trustStates: ReadonlyMap<string, CodexHookTrustState>
   try {
-    trustStates = readHookTrustEntries(home.tomlPath)
+    trustStates = (await readCodexHookTrustSnapshot(home.tomlPath)).entries()
   } catch {
     trustStates = new Map()
   }
   return findStopgapOrcaHashes({
     trustStates,
-    hooks: readHooksJson(home.hooksJsonPath)?.hooks,
+    hooks: (await readHooksJsonWithRawAsync(home.hooksJsonPath)).config?.hooks,
     keySourcePaths: home.keySourcePaths,
     command,
-    knownOrcaHashes: readKnownOrcaHashes(home, command)
+    knownOrcaHashes: await readKnownOrcaHashes(home, command)
   })
 }
 

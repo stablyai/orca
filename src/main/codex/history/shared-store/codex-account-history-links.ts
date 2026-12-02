@@ -64,6 +64,7 @@ export type CodexAccountHistoryShareArgs = {
   storeHome: string
   /** Where Codex keeps the store's databases, written into the home's config; null writes none. */
   sqliteHome: string | null
+  writeSqliteHome?: typeof writeSharedSqliteHome
   /** Rollouts the store's index still has to learn, one empty file each, shared by every account. */
   indexPendingDir: string
   platform: NodeJS.Platform
@@ -194,7 +195,7 @@ export async function shareCodexAccountHistory(
   if (!(await isCodexAccountHistoryLinked(args.accountHome, args.storeHome))) {
     return 'private'
   }
-  await writeSharedSqliteHome(args.accountHome, args.sqliteHome)
+  await (args.writeSqliteHome ?? writeSharedSqliteHome)(args.accountHome, args.sqliteHome)
   const result = failed ? 'incomplete' : 'shared'
   await recordSharedPass(args, result)
   return result
@@ -208,6 +209,7 @@ export async function shareCodexAccountHistory(
 export async function unshareCodexAccountHistory(args: {
   accountHome: string
   storeHome: string
+  writeSqliteHome?: typeof writeSharedSqliteHome
   onWarning: (error: unknown) => void
 }): Promise<boolean> {
   let unlinked = false
@@ -234,7 +236,7 @@ export async function unshareCodexAccountHistory(args: {
       args.onWarning(error)
     }
   }
-  await writeSharedSqliteHome(args.accountHome, null)
+  await (args.writeSqliteHome ?? writeSharedSqliteHome)(args.accountHome, null)
   const pending = join(args.accountHome, UNSHARE_PENDING)
   if (!unlinked && !(await lstatIfPresent(pending))) {
     return complete

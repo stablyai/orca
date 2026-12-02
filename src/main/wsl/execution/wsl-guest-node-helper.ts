@@ -58,6 +58,8 @@ export async function runWslGuestNodeHelper(args: {
   helperArgs: readonly string[]
   timeoutMs: number
   maxOutputBytes?: number
+  /** Optional overall deadline, including runtime and helper resolution. */
+  signal?: AbortSignal
   /** Throws once the distro stopped; `wsl -d` would boot it again. */
   requireRunning?: () => Promise<void>
 }): Promise<string> {
@@ -68,7 +70,7 @@ export async function runWslGuestNodeHelper(args: {
   const requireRunning = args.requireRunning ?? (async () => {})
   const run = async (spec: WslSpec, timeoutMs?: number) => {
     await requireRunning()
-    return runGuest(args.distro, spec, timeoutMs)
+    return runGuest(args.distro, { ...spec, signal: args.signal }, timeoutMs)
   }
   const key = args.distro.toLowerCase()
   const runHelper = async (node: string, guestHelper: string): Promise<string> => {
@@ -78,7 +80,8 @@ export async function runWslGuestNodeHelper(args: {
       {
         program: '/usr/bin/env',
         args: ['-u', 'NODE_OPTIONS', node, guestHelper, ...args.helperArgs],
-        loginPath: 'none'
+        loginPath: 'none',
+        signal: args.signal
       },
       args.timeoutMs,
       args.maxOutputBytes
@@ -104,7 +107,7 @@ export async function runWslGuestNodeHelper(args: {
   const node = await ensureWslPinnedRuntime(
     run,
     join(getAppEnvironment().getPath('userData'), 'orcad-artifacts'),
-    AbortSignal.timeout(180_000)
+    args.signal ?? AbortSignal.timeout(180_000)
   )
   const guestHelper = await run({
     program: 'wslpath',

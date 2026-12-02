@@ -16,14 +16,18 @@ export async function reconcileCodexAccountHomeHook(
   isEnabled: () => boolean,
   launchesCodex: boolean
 ): Promise<void> {
-  const home = getInPlaceCodexHookHome(homePath)
+  const home = await getInPlaceCodexHookHome(homePath)
   if (!isEnabled()) {
-    await removeRealHomeCodexHookForOptOut(readEveryKnownCodexHookHashes(), home)
+    await removeRealHomeCodexHookForOptOut(
+      await readEveryKnownCodexHookHashes(),
+      home,
+      () => !isEnabled()
+    )
     return
   }
   const answer =
     (await resolveCodexHookAnswerForLaunch(launchesCodex ? CODEX_HOOK_LAUNCH_WAIT_MS : 0)) ??
-    readKnownCodexHookAnswer()
+    (await readKnownCodexHookAnswer())
   if (answer?.kind === 'refused' || (answer?.kind === 'pending' && answer.codexMissing)) {
     return
   }

@@ -66,11 +66,13 @@ vi.mock(
     return {
       ...(await importOriginal<object>()),
       readAgentHookStatusesOffMain: async (agents: AgentHookTarget[]) =>
-        readAgentHookStatusesHere(agents),
-      readCodexHookStatusOffMain: async () => readAgentHookStatusesHere(['codex'])[0]
+        readAgentHookStatusesHere(agents)
     }
   }
 )
+vi.mock('../../codex/hooks/reconciliation/codex-hook-status', () => ({
+  readCurrentCodexHookStatus: async () => status('codex', calls.present.has('codex'))
+}))
 vi.mock('./local-agent-cli-presence', () => ({
   detectLocalManagedAgentCliPresence: async (targets: { agent: string }[]) =>
     Object.fromEntries(targets.map((t) => [t.agent, { state: 'found' }]))

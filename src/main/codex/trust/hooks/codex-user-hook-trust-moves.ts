@@ -3,7 +3,9 @@ import type {
   HookDefinition
 } from '../../../agent-hooks/installation/configuration/hook-config-schema'
 import { createCodexHookTrustEntry } from '../../hooks/definitions/codex-hook-identity'
-import { moveHookTrustEntries, type CodexTrustEntry } from '../toml/config-toml-trust'
+import type { CodexTrustEntry } from '../toml/config-toml-trust'
+import { editCodexHookTrust } from '../toml/config-toml-hook-trust-async'
+import { moveHookTrustContent } from '../toml/config-toml-hook-trust-edit'
 import { computeCodexTrustKey as computeTrustKey } from '../identity/codex-trust-identity'
 
 type HooksByEvent = Record<string, HookDefinition[]>
@@ -67,20 +69,24 @@ export function getMovedCodexUserHookTrust(
   return moves
 }
 
-export function mutateRealHomeHooksPreservingUserTrust(args: {
+export async function mutateRealHomeHooksPreservingUserTrust(args: {
   /** Include spelled and resolved paths for symlinked homes. */
   sourcePaths: readonly string[]
   tomlPath: string
   beforeHooks: HooksByEvent
   afterHooks: HooksByEvent
-  writeHooks: () => void
-}): void {
+  writeHooks: () => Promise<void>
+}): Promise<void> {
   const moves = args.sourcePaths.flatMap((sourcePath) =>
     getMovedCodexUserHookTrust(sourcePath, args.beforeHooks, args.afterHooks)
   )
-  args.writeHooks()
+  await args.writeHooks()
   try {
-    moveHookTrustEntries(args.tomlPath, moves)
+    if (moves.length > 0) {
+      await editCodexHookTrust(args.tomlPath, 'skip', (content) =>
+        moveHookTrustContent(content, moves)
+      )
+    }
   } catch (error) {
     // Keep the requested hooks write; Codex can ask the user to reapprove moved hooks.
     console.warn('[codex-user-hook-trust] could not move shifted user hook trust:', error)

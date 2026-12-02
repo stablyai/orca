@@ -1,3 +1,6 @@
+import { assertWslUncPathRunning } from '../../../wsl/filesystem/wsl-unc-access-gate'
+import { runWslGuestNodeHelper } from '../../../wsl/execution/wsl-guest-node-helper'
+import { WSL_CODEX_ACCOUNT_HISTORY_HELPER_FILENAME } from '../../../../shared/remote-runtime/orcad-distribution/remote-bundle-artifacts'
 import { runProcess } from '@orca/process-host'
 import { windowsSystem32Binary } from '@orca/process-host/windows-system-binary'
 import {
@@ -20,6 +23,20 @@ const WSL_GRANT_TIMEOUT_MS = 30_000
 /** Only WSL runs a grant session; native homes approve with the hash Codex lists. */
 export type CodexTrustGrantHost = { kind: 'wsl'; distro: string; linuxRuntimeHome: string }
 
+export async function isWslCodexBackfillIdle(host: CodexTrustGrantHost): Promise<boolean> {
+  // SQLite uses the distro's filesystem locks, which the Windows UNC view cannot provide.
+  const state = await runWslGuestNodeHelper({
+    distro: host.distro,
+    helperFilename: WSL_CODEX_ACCOUNT_HISTORY_HELPER_FILENAME,
+    helperLabel: 'Codex account history',
+    helperArgs: ['backfill-state', host.linuxRuntimeHome],
+    timeoutMs: WSL_CODEX_AVAILABILITY_TIMEOUT_MS,
+    signal: AbortSignal.timeout(WSL_CODEX_AVAILABILITY_TIMEOUT_MS),
+    requireRunning: () => assertWslUncPathRunning('', host.distro, { allowUserAct: false })
+  })
+  return state === 'not-pending'
+}
+
 type CodexTrustGrantRequestInput = {
   runtimeHomePath: string
   managedCommand: string
@@ -34,6 +51,7 @@ export type ResolvedCodexTrustGrantHost = {
 export async function resolveCodexTrustGrantHost(
   host: CodexTrustGrantHost
 ): Promise<ResolvedCodexTrustGrantHost> {
+  await assertWslUncPathRunning('', host.distro, { allowUserAct: false })
   return {
     binaryStamp: await buildWslCodexBinaryStamp(host.distro),
     buildRequest: (input) => ({
@@ -80,10 +98,10 @@ async function buildWslCodexBinaryStamp(
   }
 }
 
-export function readCodexTrustGrantLedgerHomeMatchingStamp(
+export async function readCodexTrustGrantLedgerHomeMatchingStamp(
   runtimeHomePath: string,
   currentStamp: CodexTrustGrantBinaryStamp | null
-): CodexTrustGrantLedgerHome | null {
-  const home = readCodexTrustGrantLedgerHome(runtimeHomePath)
+): Promise<CodexTrustGrantLedgerHome | null> {
+  const home = await readCodexTrustGrantLedgerHome(runtimeHomePath)
   return home && binaryStampsMatch(home.binary, currentStamp) ? home : null
 }

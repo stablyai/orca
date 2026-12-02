@@ -1,5 +1,6 @@
 import { join } from 'node:path'
-import { writeFileAtomicallyIfUnchanged } from '../../../filesystem/atomic-file-publication'
+import { writeTextAtomicallyAsync } from '../../../filesystem/atomic-text-write-async'
+import { ConcurrentFileEditError } from '../../../filesystem/concurrent-file-edit-guard'
 import {
   writeCodexSettingsBaseline,
   type CodexGuestCarryForward,
@@ -13,21 +14,27 @@ const CODEX_GUEST_CARRY_FORWARD_MARKER = '# orca: tab edit kept from before the 
  * then point the baseline at the distro value each one overrode, so the engine promotes them (or a
  * newer tab edit) and a distro edit to the key still wins. A save racing the strip waits a pass.
  */
-export function migrateGuestCarryForward(
+export async function migrateGuestCarryForward(
   runtimeHomePath: string,
   runtimeConfig: string,
   baseline: CodexSettingsBaseline,
   carry: CodexGuestCarryForward
-): void {
+): Promise<void> {
   const stripped = stripCarryForwardMarkers(runtimeConfig)
   // Stripped first: a baseline without the field over marked lines would promote the marks.
-  if (
-    stripped !== runtimeConfig &&
-    !writeFileAtomicallyIfUnchanged(join(runtimeHomePath, 'config.toml'), runtimeConfig, stripped, {
-      mode: 0o600
-    })
-  ) {
-    return
+  if (stripped !== runtimeConfig) {
+    try {
+      await writeTextAtomicallyAsync(join(runtimeHomePath, 'config.toml'), stripped, {
+        expectedRaw: runtimeConfig,
+        backup: false,
+        mode: 0o600
+      })
+    } catch (error) {
+      if (error instanceof ConcurrentFileEditError) {
+        return
+      }
+      throw error
+    }
   }
   const settings = new Map(baseline.settings)
   for (const [key, { system }] of carry.settings) {
@@ -48,7 +55,7 @@ export function migrateGuestCarryForward(
       registrations.set(promotion.key, fields)
     }
   }
-  writeCodexSettingsBaseline(runtimeHomePath, {
+  await writeCodexSettingsBaseline(runtimeHomePath, {
     ...baseline,
     settings,
     registrations,

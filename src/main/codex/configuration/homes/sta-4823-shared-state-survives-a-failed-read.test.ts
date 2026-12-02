@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as NodeFs from 'node:fs'
+import type * as NodeFsPromises from 'node:fs/promises'
 import type * as NodeOs from 'node:os'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -99,6 +100,21 @@ vi.mock('node:fs', async (importOriginal) => {
   return { ...patched, default: patched }
 })
 
+vi.mock('node:fs/promises', async (importOriginal) => {
+  const actual = await importOriginal<typeof NodeFsPromises>()
+  return {
+    ...actual,
+    open: async (...args: Parameters<typeof actual.open>) => {
+      denials.check(args[0], 'open', true)
+      return actual.open(...args)
+    },
+    readFile: async (...args: Parameters<typeof actual.readFile>) => {
+      denials.check(args[0], 'read', true)
+      return actual.readFile(...args)
+    }
+  }
+})
+
 const { getPathMock, homedirMock } = vi.hoisted(() => ({
   getPathMock: vi.fn<(name: string) => string>(),
   homedirMock: vi.fn<() => string>()
@@ -187,7 +203,7 @@ describe('STA-4823 D29 — an unreadable config.toml must not become a trust-onl
     }
   ] satisfies readonly CodexTrustEntry[]
 
-  it('refuses hook and project trust writes when the existing config is unreadable', () => {
+  it('refuses hook and project trust writes when the existing config is unreadable', async () => {
     const configPath = join(runtimeHomePath, 'config.toml')
     realFs.writeFileSync(configPath, USER_CONFIG, 'utf-8')
     denials.denyExistence(configPath)
@@ -203,9 +219,9 @@ describe('STA-4823 D29 — an unreadable config.toml must not become a trust-onl
 describe('STA-4823 D30 — an unreadable trust-grant ledger must not be rewritten from empty', () => {
   const OTHER_HOME = '/some/other/managed/home'
 
-  function seedLedgerWithAnotherHome(): string {
+  async function seedLedgerWithAnotherHome(): Promise<string> {
     const ledgerPath = getCodexTrustGrantLedgerPath()
-    writeCodexTrustGrantLedgerHome(
+    await writeCodexTrustGrantLedgerHome(
       OTHER_HOME,
       { binary: null, entries: { 'a:b': { signature: 'sig-other', trustedHash: 'sha256:other' } } },
       ledgerPath
@@ -213,12 +229,12 @@ describe('STA-4823 D30 — an unreadable trust-grant ledger must not be rewritte
     return ledgerPath
   }
 
-  it('skips the write instead of dropping every other home', () => {
-    const ledgerPath = seedLedgerWithAnotherHome()
+  it('skips the write instead of dropping every other home', async () => {
+    const ledgerPath = await seedLedgerWithAnotherHome()
     const before = realFs.readFileSync(ledgerPath, 'utf-8')
     denials.denyReads(ledgerPath)
 
-    writeCodexTrustGrantLedgerHome(
+    await writeCodexTrustGrantLedgerHome(
       runtimeHomePath,
       { binary: null, entries: { 'c:d': { signature: 'sig-mine', trustedHash: 'sha256:mine' } } },
       ledgerPath
@@ -238,41 +254,41 @@ describe('STA-4823 D26 — an unreadable settings baseline must stall the mirror
     return realFs.readFileSync(baselinePath(), 'utf-8')
   }
 
-  it('preserves the pending runtime edit until the baseline can be read', () => {
+  it('preserves the pending runtime edit until the baseline can be read', async () => {
     const before = seedBaseline()
     const runtimeConfigPath = join(runtimeHomePath, 'config.toml')
     realFs.writeFileSync(runtimeConfigPath, 'model = "edited-in-codex"\n', 'utf-8')
     realFs.writeFileSync(join(systemHome(), 'config.toml'), 'model = "old-model"\n', 'utf-8')
     denials.denyReads(baselinePath())
 
-    syncSystemConfigIntoManagedCodexHome({ runtimeHomePath, systemHomePath: systemHome() })
+    await syncSystemConfigIntoManagedCodexHome({ runtimeHomePath, systemHomePath: systemHome() })
 
     expect(realFs.readFileSync(runtimeConfigPath, 'utf-8')).toContain('edited-in-codex')
     expect(realFs.readFileSync(baselinePath(), 'utf-8')).toBe(before)
   })
 
-  it('does not replace a baseline after an indeterminate existence probe', () => {
+  it('does not replace a baseline after an indeterminate existence probe', async () => {
     const before = seedBaseline()
     realFs.writeFileSync(join(runtimeHomePath, 'config.toml'), 'model = "edited"\n', 'utf-8')
     denials.denyExistence(baselinePath())
 
-    snapshotCodexRuntimeSettingsBaseline(runtimeHomePath)
+    await snapshotCodexRuntimeSettingsBaseline(runtimeHomePath)
 
     expect(realFs.readFileSync(baselinePath(), 'utf-8')).toBe(before)
   })
 
-  it('rebuilds an oversized baseline previously produced from a bounded runtime config', () => {
+  it('rebuilds an oversized baseline previously produced from a bounded runtime config', async () => {
     const escapedValue = '\\'.repeat(MAX_AGENT_STATE_FILE_BYTES / 2 + 64)
     const oversizedRuntimeConfig = `model = "${escapedValue}"\n`
     expect(Buffer.byteLength(oversizedRuntimeConfig)).toBeLessThan(MAX_AGENT_STATE_FILE_BYTES)
     realFs.writeFileSync(join(runtimeHomePath, 'config.toml'), oversizedRuntimeConfig, 'utf-8')
 
-    snapshotCodexRuntimeSettingsBaseline(runtimeHomePath)
+    await snapshotCodexRuntimeSettingsBaseline(runtimeHomePath)
     expect(realFs.statSync(baselinePath()).size).toBeGreaterThan(MAX_AGENT_STATE_FILE_BYTES)
     expect(observeCodexSettingsBaseline(runtimeHomePath)).toEqual({ kind: 'absent' })
 
     realFs.writeFileSync(join(runtimeHomePath, 'config.toml'), 'model = "recovered"\n', 'utf-8')
-    snapshotCodexRuntimeSettingsBaseline(runtimeHomePath)
+    await snapshotCodexRuntimeSettingsBaseline(runtimeHomePath)
 
     expect(realFs.statSync(baselinePath()).size).toBeLessThan(MAX_AGENT_STATE_FILE_BYTES)
     expect(JSON.parse(realFs.readFileSync(baselinePath(), 'utf-8'))).toMatchObject({

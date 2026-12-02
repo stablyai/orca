@@ -36,13 +36,13 @@ export function createCodexRuntimeHomeLaunchPreparation(deps: {
       settle: (result) => {
         configResult ??= result
       },
-      run: () => {
+      run: async () => {
         if (!mirrorHomes) {
           return true
         }
         if (!configResult) {
           try {
-            configResult = { value: syncSystemConfigIntoManagedCodexHome(mirrorHomes) }
+            configResult = { value: await syncSystemConfigIntoManagedCodexHome(mirrorHomes) }
           } catch (error) {
             configResult = { error }
           }
@@ -119,7 +119,7 @@ export function createCodexRuntimeHomeLaunchPreparation(deps: {
         )
       }
       if (!configComplete) {
-        configPreparation.run()
+        await configPreparation.run()
       }
       if (runtimeHomePath !== null && target?.runtime !== 'wsl') {
         await grantCodexSandboxReadOnManagedHome(runtimeHomePath)
@@ -127,7 +127,7 @@ export function createCodexRuntimeHomeLaunchPreparation(deps: {
       return runtimeHomePath
     } finally {
       if (!configComplete) {
-        configPreparation.run()
+        await configPreparation.run()
       }
     }
   }

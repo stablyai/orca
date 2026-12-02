@@ -19,10 +19,10 @@ export function startCodexNativeSourceCheck(runtimeHomePath: string, systemTomlP
   }
   pendingChecks.add(runtimeHomePath)
   void classifyHostSource(systemTomlPath)
-    .then((outcome) => {
+    .then(async (outcome) => {
       pendingChecks.delete(runtimeHomePath)
       if (outcome !== 'native') {
-        retireCodexNativeSourceMark(runtimeHomePath)
+        await retireCodexNativeSourceMark(runtimeHomePath)
       }
     })
     .catch((error: unknown) => {

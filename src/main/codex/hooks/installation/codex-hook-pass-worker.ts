@@ -68,24 +68,24 @@ function guardedPaths(request: CodexHookPassWorkerRequest): string[] {
   ]
 }
 
-function runOnce(request: CodexHookPassWorkerRequest): CodexHookPassWorkerResult {
+async function runOnce(request: CodexHookPassWorkerRequest): Promise<CodexHookPassWorkerResult> {
   let config: CodexHookPassWorkerResult['config']
   if (request.configMirror) {
     try {
-      config = { value: syncSystemConfigIntoManagedCodexHome(request.configMirror) }
+      config = { value: await syncSystemConfigIntoManagedCodexHome(request.configMirror) }
     } catch (error) {
       // Config errors fail the launch, as when main mirrored before the pass.
       return { config: { error: toTransportedError(error) } }
     }
   }
   try {
-    return { config, effects: writeEffects(request) }
+    return { config, effects: await writeEffects(request) }
   } catch (error) {
     return { config, effectsError: toTransportedError(error) }
   }
 }
 
-function writeEffects(request: CodexHookPassWorkerRequest): CodexHookPassEffects {
+async function writeEffects(request: CodexHookPassWorkerRequest): Promise<CodexHookPassEffects> {
   switch (request.mode) {
     case 'install':
       return writeCodexHookInstallEffects(request.runtimeHomePath, request.hashes)
@@ -99,13 +99,13 @@ function writeEffects(request: CodexHookPassWorkerRequest): CodexHookPassEffects
 }
 
 /** Redoes the whole pass when another writer changed a file it was editing; never publishes over it. */
-function runGuarded(request: CodexHookPassWorkerRequest): CodexHookPassWorkerResult {
+async function runGuarded(request: CodexHookPassWorkerRequest): Promise<CodexHookPassWorkerResult> {
   const paths = guardedPaths(request)
   let conflict: string | null = null
   let last: CodexHookPassWorkerResult = {}
   for (let attempt = 0; attempt < PASS_ATTEMPTS; attempt++) {
     const guarded = withHookPassEditGuard(paths, () => runOnce(request))
-    last = guarded.value
+    last = await guarded.value
     conflict = guarded.conflict
     if (conflict === null) {
       return last

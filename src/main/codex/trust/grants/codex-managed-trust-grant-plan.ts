@@ -4,14 +4,11 @@ import {
 } from './codex-trust-grant-host'
 import type { CodexTrustGrantBinaryStamp } from './codex-trust-grant-ledger'
 import { getCodexHookTrustSignature } from '../../hooks/definitions/codex-hook-identity'
-import {
-  readHookTrustEntries,
-  removeHookTrustEntries,
-  type CodexTrustEntry
-} from '../toml/config-toml-trust'
+import type { CodexTrustEntry } from '../toml/config-toml-trust'
+import { readCodexHookTrustSnapshot } from '../toml/config-toml-hook-trust-async'
+import { removeSelfComputedMatchingTrustEntries } from '../hooks/codex-hook-trust-cleanup'
 import {
   computeCodexTrustKey as computeTrustKey,
-  computeCodexTrustedHash as computeTrustedHash,
   normalizeCodexHookTrustLookupKey as normalizeHookTrustKeyForLookup
 } from '../identity/codex-trust-identity'
 
@@ -41,32 +38,25 @@ export function buildExpectedEntries(plan: CodexManagedTrustGrantPlan): Expected
 
 // Clear conflicting Windows separator aliases before canonical RPC writes.
 // Managed homes restore fallback trust on failure; never clear matching ~/.codex records here.
-export function removeSelfComputedTrustBeforeGrant(plan: CodexManagedTrustGrantPlan): void {
-  const trustStates = readHookTrustEntries(plan.tomlPath)
-  const ownedKeys = plan.managedEntries
-    .map((entry) => {
-      const key = computeTrustKey(entry)
-      return trustStates.get(key)?.trustedHash === computeTrustedHash(entry) ? key : null
-    })
-    .filter((key): key is string => key !== null)
-  if (ownedKeys.length > 0) {
-    removeHookTrustEntries(plan.tomlPath, ownedKeys)
-  }
+export function removeSelfComputedTrustBeforeGrant(
+  plan: CodexManagedTrustGrantPlan
+): Promise<void> {
+  return removeSelfComputedMatchingTrustEntries(plan.tomlPath, plan.managedEntries)
 }
 
 /** Reuse grants only while the binary, hook identity and current config match. */
-export function findLedgerGrant(
+export async function findLedgerGrant(
   plan: CodexManagedTrustGrantPlan,
   expected: ExpectedManagedEntry[],
   currentStamp: CodexTrustGrantBinaryStamp | null
-): CodexTrustEntry[] | null {
-  const home = readCodexTrustGrantLedgerHomeMatchingStamp(plan.runtimeHomePath, currentStamp)
+): Promise<CodexTrustEntry[] | null> {
+  const home = await readCodexTrustGrantLedgerHomeMatchingStamp(plan.runtimeHomePath, currentStamp)
   if (!home) {
     return null
   }
-  let trustStates: ReturnType<typeof readHookTrustEntries>
+  let trustStates: ReturnType<Awaited<ReturnType<typeof readCodexHookTrustSnapshot>>['entries']>
   try {
-    trustStates = readHookTrustEntries(plan.tomlPath)
+    trustStates = (await readCodexHookTrustSnapshot(plan.tomlPath)).entries()
   } catch {
     return null
   }

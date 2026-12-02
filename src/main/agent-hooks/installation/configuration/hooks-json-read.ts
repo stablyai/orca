@@ -1,4 +1,9 @@
-import { readObservedFileSync as readFileSync } from '../../../filesystem/file-content-observation'
+import { readFile } from 'node:fs/promises'
+import {
+  observeFileContent,
+  observeFileReadError,
+  readObservedFileSync as readFileSync
+} from '../../../filesystem/file-content-observation'
 
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
 import type { AgentHookInstallFailureKind } from '../../../../shared/agent-hook-listener/configuration/agent-hook-types'
@@ -40,12 +45,27 @@ export function readHooksJsonWithRaw(configPath: string): HooksJsonSnapshot {
     const raw = readFileSync(configPath, 'utf-8')
     return { raw, ...parseHooksJson(raw) }
   } catch (error) {
-    if (isDefinitiveAbsence(error)) {
-      return { raw: null, config: {} }
-    }
-    const failureKind = getHookConfigReadFailureKind(error)
-    return { raw: null, config: null, ...(failureKind && { failureKind }) }
+    return failedHookRead(error)
   }
+}
+
+export async function readHooksJsonWithRawAsync(configPath: string): Promise<HooksJsonSnapshot> {
+  try {
+    const raw = await readFile(configPath, 'utf8')
+    observeFileContent(configPath, raw)
+    return { raw, ...parseHooksJson(raw) }
+  } catch (error) {
+    observeFileReadError(configPath, error)
+    return failedHookRead(error)
+  }
+}
+
+function failedHookRead(error: unknown): HooksJsonSnapshot {
+  if (isDefinitiveAbsence(error)) {
+    return { raw: null, config: {} }
+  }
+  const failureKind = getHookConfigReadFailureKind(error)
+  return { raw: null, config: null, ...(failureKind && { failureKind }) }
 }
 
 export function readHooksJson(configPath: string): HooksConfig | null {

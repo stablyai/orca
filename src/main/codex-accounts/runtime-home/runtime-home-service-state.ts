@@ -39,7 +39,7 @@ export abstract class CodexRuntimeHomeState {
     target?: CodexAccountSelectionTarget,
     launchEnv?: NodeJS.ProcessEnv,
     options?: CodexHomeLaunchOptions
-  ): string | null
+  ): Promise<string | null>
   abstract prepareForCodexLaunchAsync(
     target?: CodexAccountSelectionTarget,
     launchEnv?: NodeJS.ProcessEnv,
@@ -62,7 +62,7 @@ export abstract class CodexRuntimeHomeState {
   protected abstract prepareSelfContainedManagedHomeForLaunch(
     account: CodexManagedAccount,
     unavailableManagedHomePath?: string
-  ): string | null
+  ): Promise<string | null>
   protected abstract syncSelfContainedManagedSelection(account: CodexManagedAccount): void
   protected abstract resolveSelfContainedManagedHome(
     account: CodexManagedAccount
@@ -90,7 +90,7 @@ export abstract class CodexRuntimeHomeState {
   ): { kind: 'ready'; homePath: string } | { kind: 'skip' }
   abstract getRetainedHostCodexHookHomePaths(ptyIds: readonly string[]): string[]
   abstract isHostSystemDefaultRealHomeSelected(launchEnv?: NodeJS.ProcessEnv): boolean
-  abstract reconcileLegacySharedHomeForRetainedPanes(): void
+  abstract reconcileLegacySharedHomeForRetainedPanes(): Promise<void>
   abstract syncActiveWslSelectionsBeforeRestart(): Promise<void>
 
   protected abstract getWslSystemCodexHomePath(
@@ -105,7 +105,7 @@ export abstract class CodexRuntimeHomeState {
   abstract prepareForRateLimitFetch(
     target?: CodexAccountSelectionTarget,
     pinnedWslDistro?: string
-  ): CodexRateLimitHomeResolution
+  ): Promise<CodexRateLimitHomeResolution>
   abstract syncForCurrentSelection(
     target?: CodexAccountSelectionTarget,
     launchEnv?: NodeJS.ProcessEnv

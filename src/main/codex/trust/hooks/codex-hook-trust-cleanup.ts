@@ -1,3 +1,6 @@
+import { editCodexHookTrust } from '../toml/config-toml-hook-trust-async'
+import { removeHookTrustContent } from '../toml/config-toml-hook-trust-edit'
+import { readHookTrustContent } from '../toml/config-toml-hook-trust-read'
 import { win32 as pathWin32 } from 'node:path'
 import {
   MANAGED_HOOK_TIMEOUT_SECONDS,
@@ -25,7 +28,7 @@ import {
   wrapReadablePosixHookCommand
 } from '../../hooks/definitions/codex-hook-definition'
 import { buildCodexHookCommand as getManagedCommand } from '../../hooks/definitions/codex-hook-command-form'
-import { getOrcaManagedCodexHomePath } from '../../configuration/homes/codex-home-paths'
+import { resolveOrcaManagedCodexHomePath } from '../../configuration/homes/codex-home-paths'
 import {
   removeCodexManagedHookTrustEntries,
   removeStaleWslCodexManagedHookTrustEntries
@@ -63,24 +66,21 @@ export function collectManagedTrustEntries(
   return entries
 }
 
-export function removeSelfComputedMatchingTrustEntries(
+export async function removeSelfComputedMatchingTrustEntries(
   configPath: string,
   entries: readonly CodexTrustEntry[]
-): void {
+): Promise<void> {
   if (entries.length === 0) {
     return
   }
-
-  const existingEntries = readHookTrustEntries(configPath)
-  const ownedKeys = entries
-    .map((entry) => {
+  await editCodexHookTrust(configPath, 'skip', (content) => {
+    const existing = readHookTrustContent(content)
+    const ownedKeys = entries.flatMap((entry) => {
       const key = computeTrustKey(entry)
-      return existingEntries.get(key)?.trustedHash === computeTrustedHash(entry) ? key : null
+      return existing.get(key)?.trustedHash === computeTrustedHash(entry) ? [key] : []
     })
-    .filter((key): key is string => key !== null)
-  if (ownedKeys.length > 0) {
-    removeHookTrustEntries(configPath, ownedKeys)
-  }
+    return removeHookTrustContent(content, ownedKeys)
+  })
 }
 
 export function removeStaleRuntimeHookTrustEntries(
@@ -113,13 +113,13 @@ export function removeStaleRuntimeHookTrustEntries(
   }
 }
 
-export function removeSystemManagedHookTrustEntries(
+export async function removeSystemManagedHookTrustEntries(
   systemHomePath: string,
   sourcePaths: readonly [string, ...string[]],
   codexHashes: readonly CodexHookHashes[],
   tomlPath: string = getSystemCodexConfigTomlPath()
-): void {
-  removeCodexManagedHookTrustEntries({
+): Promise<void> {
+  await removeCodexManagedHookTrustEntries({
     codexHashes,
     tomlPath,
     runtimeHomePath: systemHomePath,
@@ -130,13 +130,13 @@ export function removeSystemManagedHookTrustEntries(
   })
 }
 
-export function removeRuntimeManagedHookTrustEntries(
+export async function removeRuntimeManagedHookTrustEntries(
   configPath: string,
   codexHashes: readonly CodexHookHashes[],
-  runtimeHomePath: string = getOrcaManagedCodexHomePath()
-): void {
+  runtimeHomePath: string = resolveOrcaManagedCodexHomePath()
+): Promise<void> {
   try {
-    removeCodexManagedHookTrustEntries({
+    await removeCodexManagedHookTrustEntries({
       codexHashes,
       // A per-account home keeps its own trust and ledger; never touch the default home's.
       tomlPath: getCodexConfigTomlPath(runtimeHomePath),
@@ -153,11 +153,11 @@ export function removeRuntimeManagedHookTrustEntries(
   }
 }
 
-export function removeWslRuntimeManagedHookTrustEntries(
+export async function removeWslRuntimeManagedHookTrustEntries(
   plan: CodexWslRuntimeHookInstallPlan
-): void {
+): Promise<void> {
   try {
-    removeCodexManagedHookTrustEntries({
+    await removeCodexManagedHookTrustEntries({
       tomlPath: plan.tomlPath,
       runtimeHomePath: pathWin32.dirname(plan.tomlPath),
       sourcePaths: [plan.trustConfigPath],
@@ -171,12 +171,12 @@ export function removeWslRuntimeManagedHookTrustEntries(
   }
 }
 
-export function removeStaleWslRuntimeManagedHookTrustEntries(
+export async function removeStaleWslRuntimeManagedHookTrustEntries(
   tomlPath: string,
   desiredEntries: readonly CodexTrustEntry[],
   priorLedgerHomes: readonly CodexTrustGrantLedgerHome[] = []
-): void {
-  removeStaleWslCodexManagedHookTrustEntries({
+): Promise<void> {
+  await removeStaleWslCodexManagedHookTrustEntries({
     tomlPath,
     runtimeHomePath: pathWin32.dirname(tomlPath),
     desiredEntries,

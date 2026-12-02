@@ -65,10 +65,10 @@ export function wslDistroForPath(path: string, wslDistro?: string | null): strin
 export async function blockedWslDistroForPath(
   path: string,
   wslDistro?: string | null,
-  options: { leaseMs?: number } = {}
+  options: { leaseMs?: number; allowUserAct?: boolean } = {}
 ): Promise<BlockedWslDistro | null> {
   const distro = wslDistroForPath(path, wslDistro)
-  if (!distro || isWslUserActFor(distro)) {
+  if (!distro || (options.allowUserAct !== false && isWslUserActFor(distro))) {
     return null
   }
   const state = await readWslDistroRunningState(distro, {
@@ -109,9 +109,10 @@ export function noteWslDistroWokenForPath(path: string, wslDistro?: string | nul
 /** Throws when a background touch of `path` (or its Git) would boot a distro, or WSL can't say it won't. */
 export async function assertWslUncPathRunning(
   path: string,
-  wslDistro?: string | null
+  wslDistro?: string | null,
+  options?: Parameters<typeof blockedWslDistroForPath>[2]
 ): Promise<void> {
-  const blocked = await blockedWslDistroForPath(path, wslDistro)
+  const blocked = await blockedWslDistroForPath(path, wslDistro, options)
   if (blocked?.state === 'stopped') {
     throw new WslDistroStoppedError(blocked.distro)
   }

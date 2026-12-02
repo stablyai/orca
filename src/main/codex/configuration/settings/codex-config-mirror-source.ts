@@ -1,4 +1,4 @@
-import { realpathSync } from 'node:fs'
+import { realpath } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import {
   observeResolvedFilePath,
@@ -17,21 +17,22 @@ import type { CodexConfigMirrorHomes } from './codex-config-mirror-merge'
 // How ~/.codex/config.toml is prepared before the managed mirror merges it.
 
 // Resolved once per pass so the merge itself stays pure string work.
-export function resolveCodexConfigMirrorHomes(homes: {
+export async function resolveCodexConfigMirrorHomes(homes: {
   systemHomePath: string
   runtimeHomePath: string
-}): CodexConfigMirrorHomes {
-  return {
-    system: resolveCodexHomeRealPath(dirname(join(homes.systemHomePath, 'config.toml'))),
-    runtime: resolveCodexHomeRealPath(homes.runtimeHomePath)
-  }
+}): Promise<CodexConfigMirrorHomes> {
+  const [system, runtime] = await Promise.all([
+    resolveCodexHomeRealPath(dirname(join(homes.systemHomePath, 'config.toml'))),
+    resolveCodexHomeRealPath(homes.runtimeHomePath)
+  ])
+  return { system, runtime }
 }
 
-function resolveCodexHomeRealPath(path: string): ResolvedCodexHome {
+async function resolveCodexHomeRealPath(path: string): Promise<ResolvedCodexHome> {
   try {
     return {
       path,
-      realPath: observeResolvedFilePath('marketplace-home', path, realpathSync.native(path))
+      realPath: observeResolvedFilePath('marketplace-home', path, await realpath(path))
     }
   } catch (error) {
     observeResolvedFilePathError('marketplace-home', path, error)

@@ -1,3 +1,4 @@
+import { realpath } from 'node:fs/promises'
 import { createHash } from 'node:crypto'
 import { realpathSync } from 'node:fs'
 import { basename, dirname, join, posix as pathPosix, win32 as pathWin32 } from 'node:path'
@@ -87,6 +88,28 @@ export function getExplicitHomeCodexHookSourcePath(sourcePath: string): string {
       resolveThroughExistingAncestor(dirname(sourcePath))
     )
   )
+}
+
+export async function getExplicitHomeCodexHookSourcePathAsync(sourcePath: string): Promise<string> {
+  if (process.platform !== 'win32' && isUnambiguousWindowsPath(sourcePath)) {
+    return normalizeCodexTrustSourcePath(sourcePath)
+  }
+  const path = dirname(sourcePath)
+  let current = path
+  const missing: string[] = []
+  for (;;) {
+    try {
+      const resolved = join(await realpath(current), ...missing.toReversed())
+      return getResolvedHomeCodexHookSourcePath(sourcePath, () => resolved)
+    } catch {
+      const parent = dirname(current)
+      if (parent === current) {
+        return getResolvedHomeCodexHookSourcePath(sourcePath, () => path)
+      }
+      missing.push(basename(current))
+      current = parent
+    }
+  }
 }
 
 /** A home directory as spelled and with symlinks resolved, read once before a pure merge. */

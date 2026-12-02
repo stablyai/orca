@@ -1,3 +1,4 @@
+import { realpath } from 'node:fs/promises'
 import { realpathSync } from 'node:fs'
 import {
   observeResolvedFilePath,
@@ -23,7 +24,7 @@ const DAEMON_OVERRIDE_RAW = `false ${CODEX_DAEMON_OVERRIDE_MARKER}`
 export function codexDaemonSocketPath(homePath: string, platform = process.platform): string {
   const wsl = parseWslUncPath(homePath)
   if (wsl) {
-    return [wsl.linuxPath.replace(/\/+$/, ''), ...DAEMON_SOCKET_SEGMENTS].join('/')
+    return wslSocketPath(wsl.linuxPath)
   }
   // Codex canonicalizes CODEX_HOME, so short symlink aliases still use the long real path.
   // Its AbsolutePathBuf strips the Windows extended-path prefix before measuring.
@@ -35,8 +36,25 @@ export function codexDaemonSocketPath(homePath: string, platform = process.platf
     // Unresolvable homes are measured as spelled.
   }
   canonical = observeResolvedFilePath('daemon-home', homePath, canonical)
+  return nativeSocketPath(canonical, platform)
+}
+
+async function resolveDaemonHome(homePath: string): Promise<string> {
+  try {
+    return observeResolvedFilePath('daemon-home', homePath, await realpath(homePath))
+  } catch (error) {
+    observeResolvedFilePathError('daemon-home', homePath, error)
+    return observeResolvedFilePath('daemon-home', homePath, homePath)
+  }
+}
+
+function nativeSocketPath(canonical: string, platform: NodeJS.Platform): string {
   const separator = platform === 'win32' ? '\\' : '/'
   return [canonical.replace(/[\\/]+$/, ''), ...DAEMON_SOCKET_SEGMENTS].join(separator)
+}
+
+function wslSocketPath(linuxPath: string): string {
+  return [linuxPath.replace(/\/+$/, ''), ...DAEMON_SOCKET_SEGMENTS].join('/')
 }
 
 export function codexDaemonSocketPathExceedsLimit(
@@ -46,6 +64,15 @@ export function codexDaemonSocketPathExceedsLimit(
   // WSL uses Linux limits; native Windows uds_windows also has a 108-byte sun_path.
   const os = platform === 'darwin' && !parseWslUncPath(homePath) ? 'darwin' : 'linux'
   return !unixSocketPathFits(codexDaemonSocketPath(homePath, platform), os)
+}
+
+export async function codexDaemonSocketPathExceedsLimitAsync(homePath: string): Promise<boolean> {
+  const wsl = parseWslUncPath(homePath)
+  if (wsl) {
+    return !unixSocketPathFits(wslSocketPath(wsl.linuxPath), 'linux')
+  }
+  const socketPath = nativeSocketPath(await resolveDaemonHome(homePath), process.platform)
+  return !unixSocketPathFits(socketPath, process.platform === 'darwin' ? 'darwin' : 'linux')
 }
 
 const unguardableHomesWarned = new Set<string>()

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as NodeFs from 'node:fs'
+import type * as NodeFsPromises from 'node:fs/promises'
 import type * as CodexSettingsPromotion from '../../configuration/settings/config-settings-promotion'
 import type * as NodeOs from 'node:os'
 import { tmpdir } from 'node:os'
@@ -73,6 +74,25 @@ vi.mock('node:fs', async (importOriginal) => {
   return { ...patched, default: patched }
 })
 
+vi.mock('node:fs/promises', async (importOriginal) => {
+  const actual = await importOriginal<typeof NodeFsPromises>()
+  return {
+    ...actual,
+    open: async (...args: Parameters<typeof actual.open>) => {
+      if (denials.has(args[0])) {
+        denials.fail(String(args[0]), 'open')
+      }
+      return actual.open(...args)
+    },
+    readFile: async (...args: Parameters<typeof actual.readFile>) => {
+      if (denials.has(args[0])) {
+        denials.fail(String(args[0]), 'read')
+      }
+      return actual.readFile(...args)
+    }
+  }
+})
+
 const { getPathMock, homedirMock } = vi.hoisted(() => ({
   getPathMock: vi.fn<(name: string) => string>(),
   homedirMock: vi.fn<() => string>()
@@ -140,12 +160,12 @@ describe('STA-4737 the config mirror must not overwrite a runtime config it coul
   const RUNTIME_CONFIG = 'model = "user-picked"\n\n[mcp_servers.local]\ncommand = "run-me"\n'
 
   // Without a baseline, promotion skips the read, leaving the mirror responsible for refusal.
-  it('leaves a denied runtime config exactly as it found it', () => {
+  it('leaves a denied runtime config exactly as it found it', async () => {
     realFs.writeFileSync(systemConfigPath(), SYSTEM_CONFIG, 'utf-8')
     realFs.writeFileSync(runtimeConfigPath(), RUNTIME_CONFIG, 'utf-8')
     denials.deny(runtimeConfigPath())
 
-    syncSystemConfigIntoManagedCodexHome()
+    await syncSystemConfigIntoManagedCodexHome()
 
     expect(realFs.readFileSync(runtimeConfigPath(), 'utf-8')).toBe(RUNTIME_CONFIG)
   })
@@ -170,7 +190,7 @@ describe('STA-4737 the config mirror must not overwrite a runtime config it coul
     try {
       const mirror = await import('../../configuration/settings/codex-config-mirror')
       denials.deny(runtimeConfigPath())
-      mirror.syncSystemConfigIntoManagedCodexHome()
+      await mirror.syncSystemConfigIntoManagedCodexHome()
       expect(realFs.readFileSync(runtimeConfigPath(), 'utf-8')).toBe(RUNTIME_CONFIG)
     } finally {
       vi.doUnmock('../../configuration/settings/config-settings-promotion')
@@ -178,40 +198,40 @@ describe('STA-4737 the config mirror must not overwrite a runtime config it coul
     }
   })
 
-  it('refuses the retained-pane mirror when its runtime config is denied', () => {
+  it('refuses the retained-pane mirror when its runtime config is denied', async () => {
     realFs.writeFileSync(systemConfigPath(), SYSTEM_CONFIG, 'utf-8')
     realFs.writeFileSync(runtimeConfigPath(), RUNTIME_CONFIG, 'utf-8')
     denials.deny(runtimeConfigPath())
 
-    expect(() =>
+    await expect(
       syncSystemConfigIntoLegacySharedCodexHome({
         runtimeHomePath: runtimeHome(),
         systemHomePath: systemHome()
       })
-    ).toThrow('EPERM')
+    ).rejects.toThrow('EPERM')
     expect(realFs.readFileSync(runtimeConfigPath(), 'utf-8')).toBe(RUNTIME_CONFIG)
   })
 })
 
 describe('STA-4737 promotion must not rebuild a system config it could not read', () => {
-  function seedPromotableRuntimeChange(): void {
+  async function seedPromotableRuntimeChange(): Promise<void> {
     realFs.writeFileSync(systemConfigPath(), 'model = "old-model"\n', 'utf-8')
     realFs.writeFileSync(runtimeConfigPath(), 'model = "old-model"\n', 'utf-8')
-    snapshotCodexRuntimeSettingsBaseline(runtimeHome())
+    await snapshotCodexRuntimeSettingsBaseline(runtimeHome())
     realFs.writeFileSync(runtimeConfigPath(), 'model = "new-model"\n', 'utf-8')
   }
 
-  it('leaves a denied system config exactly as it found it', () => {
-    seedPromotableRuntimeChange()
+  it('leaves a denied system config exactly as it found it', async () => {
+    await seedPromotableRuntimeChange()
     const before = realFs.readFileSync(systemConfigPath(), 'utf-8')
     denials.deny(systemConfigPath())
 
-    expect(
+    await expect(
       promoteCodexRuntimeSettingsToSystem({
         runtimeHomePath: runtimeHome(),
         systemHomePath: systemHome()
       })
-    ).toBeNull()
+    ).resolves.toBeNull()
 
     expect(realFs.readFileSync(systemConfigPath(), 'utf-8')).toBe(before)
   })

@@ -1,3 +1,6 @@
+import { toWindowsWslPath } from '../../../../shared/file-access/wsl-paths'
+import { join } from 'node:path'
+import { runExclusivelyForCodexTrustConfig } from '../../trust/toml/codex-trust-config-mutation-queue'
 import { WSL_CODEX_ACCOUNT_HISTORY_HELPER_FILENAME } from '../../../../shared/remote-runtime/orcad-distribution/remote-bundle-artifacts'
 import { runWslGuestNodeHelper } from '../../../wsl/execution/wsl-guest-node-helper'
 import { runWslProcess } from '../../../wsl/execution/wsl-runner'
@@ -44,24 +47,48 @@ const HELPER_TIMEOUT_MS = 10 * 60_000
 const HELPER_MAX_OUTPUT_BYTES = 64 * 1024 * 1024
 const CLEAR_TIMEOUT_MS = 30_000
 
-type HelperOutput = { result: string; pendingDir: string; pending: string[] }
+type HelperOutput = {
+  result: string
+  pendingDir: string
+  pending: string[]
+  editSqliteHome: boolean
+}
 
-/** Links (or unlinks) the home inside its distro; the guest helper also owns its sqlite_home. */
+/** Link in the guest and serialize the brief sqlite_home edit with the host's config writers. */
 async function linkInGuest(
   target: WslCodexAccountHistoryTarget,
   dependencies: WslAccountHistoryDependencies
 ): Promise<HelperOutput | null> {
   // Every wsl.exe step re-checks: the user may stop the distro mid-pass, and a step would boot it.
-  const stdout = await dependencies.runHelper({
+  const helper = {
     distro: target.distro,
     helperFilename: WSL_CODEX_ACCOUNT_HISTORY_HELPER_FILENAME,
     helperLabel: 'Codex account history',
-    helperArgs: [target.shared ? 'share' : 'unshare', target.accountHome, target.storeHome],
-    timeoutMs: HELPER_TIMEOUT_MS,
-    maxOutputBytes: HELPER_MAX_OUTPUT_BYTES,
     requireRunning: () => dependencies.requireRunning(target.distro)
+  }
+  const stdout = await dependencies.runHelper({
+    ...helper,
+    helperArgs: [
+      target.shared ? 'share' : 'unshare',
+      target.accountHome,
+      target.storeHome,
+      'host-config'
+    ],
+    timeoutMs: HELPER_TIMEOUT_MS,
+    maxOutputBytes: HELPER_MAX_OUTPUT_BYTES
   })
-  return parseHelperOutput(stdout)
+  const output = parseHelperOutput(stdout)
+  if (output?.editSqliteHome) {
+    const configPath = join(toWindowsWslPath(target.accountHome, target.distro), 'config.toml')
+    await runExclusivelyForCodexTrustConfig(configPath, () =>
+      dependencies.runHelper({
+        ...helper,
+        helperArgs: ['sqlite-home', target.accountHome, target.shared ? target.storeHome : ''],
+        timeoutMs: CLEAR_TIMEOUT_MS
+      })
+    )
+  }
+  return output
 }
 
 /** Marker lines precede the summary; a missing summary means the list may be clipped. */
@@ -88,6 +115,7 @@ function parseHelperOutput(stdout: string): HelperOutput | null {
   return {
     result: 'result' in summary && typeof summary.result === 'string' ? summary.result : '',
     pendingDir: summary.pendingDir,
+    editSqliteHome: 'sqliteHome' in summary,
     pending: lines.slice(0, -1).filter((line) => line.startsWith('rollout-'))
   }
 }

@@ -1,15 +1,16 @@
-import {
-  readHookTrustEntries,
-  removeHookTrustEntries,
-  type CodexEventLabel,
-  type CodexHookTrustState,
-  type CodexTrustEntry
+import { editCodexHookTrust } from '../toml/config-toml-hook-trust-async'
+import { readHookTrustContent } from '../toml/config-toml-hook-trust-read'
+import { removeHookTrustContent } from '../toml/config-toml-hook-trust-edit'
+import type {
+  CodexEventLabel,
+  CodexHookTrustState,
+  CodexTrustEntry
 } from '../toml/config-toml-trust'
 import {
   codexTrustSourcePathsEqual as codexHookSourcePathsEqual,
   computeCodexTrustKey as computeTrustKey,
   computeCodexTrustedHash as computeTrustedHash,
-  getExplicitHomeCodexHookSourcePath as getCodexExplicitHomeHookSourcePath,
+  getExplicitHomeCodexHookSourcePathAsync,
   normalizeCodexHookTrustLookupKey as normalizeHookTrustKeyForLookup,
   normalizeCodexTrustSourcePath as normalizeCodexHookSourcePath,
   parseCodexTrustKey as parseTrustKey
@@ -23,11 +24,11 @@ import {
 } from './codex-trust-grant-ledger'
 import type { CodexHookHashes } from '../hooks/codex-hook-trust-derivation'
 
-export function readCodexTrustGrantLedgerHomeForReconciliation(
+export async function readCodexTrustGrantLedgerHomeForReconciliation(
   runtimeHomePath: string
-): CodexTrustGrantLedgerHome | null {
+): Promise<CodexTrustGrantLedgerHome | null> {
   try {
-    return readCodexTrustGrantLedgerHome(runtimeHomePath)
+    return await readCodexTrustGrantLedgerHome(runtimeHomePath)
   } catch {
     return null
   }
@@ -59,12 +60,12 @@ function addLedgerRecognizedHashes(
 }
 
 /** Read Codex's recorded hashes only for matching Orca hook signatures. */
-export function readLedgerOrcaHashes(
+export async function readLedgerOrcaHashes(
   runtimeHomePath: string,
   command: string,
   timeoutSec: number
-): CodexHookHashes[] {
-  const ledgerHome = readCodexTrustGrantLedgerHomeForReconciliation(runtimeHomePath)
+): Promise<CodexHookHashes[]> {
+  const ledgerHome = await readCodexTrustGrantLedgerHomeForReconciliation(runtimeHomePath)
   return Object.keys(ledgerHome?.entries ?? {}).flatMap((key) => {
     const parts = parseTrustKey(key)
     if (!parts) {
@@ -96,13 +97,11 @@ type CodexManagedHookTrustOwnershipOptions = {
 
 function getCodexManagedHookTrustEntryKeys(
   existingEntries: ReadonlyMap<string, CodexHookTrustState>,
-  options: CodexManagedHookTrustOwnershipOptions
+  options: CodexManagedHookTrustOwnershipOptions,
+  ledgerHome: CodexTrustGrantLedgerHome | null,
+  expectedSourcePath: string
 ): string[] {
-  const ledgerHome = readCodexTrustGrantLedgerHomeForReconciliation(options.runtimeHomePath)
-  const [sourcePath, ...aliases] = options.sourcePaths
-  const expectedSourcePath = options.sourceUsesExplicitCodexHome
-    ? getCodexExplicitHomeHookSourcePath(sourcePath)
-    : normalizeCodexHookSourcePath(sourcePath)
+  const [, ...aliases] = options.sourcePaths
   const aliasSourcePaths = aliases.map(normalizeCodexHookSourcePath)
   const ownedKeys: string[] = []
   for (const [key, state] of existingEntries) {
@@ -152,21 +151,30 @@ function getCodexManagedHookTrustEntryKeys(
   return ownedKeys
 }
 
-export function removeCodexManagedHookTrustEntries(
+export async function removeCodexManagedHookTrustEntries(
   options: CodexManagedHookTrustOwnershipOptions & { tomlPath: string }
-): void {
-  const ownedKeys = getCodexManagedHookTrustEntryKeys(
-    readHookTrustEntries(options.tomlPath),
-    options
+): Promise<void> {
+  const ledgerHome = await readCodexTrustGrantLedgerHomeForReconciliation(options.runtimeHomePath)
+  const [sourcePath] = options.sourcePaths
+  const expectedSourcePath = options.sourceUsesExplicitCodexHome
+    ? await getExplicitHomeCodexHookSourcePathAsync(sourcePath)
+    : normalizeCodexHookSourcePath(sourcePath)
+  await editCodexHookTrust(options.tomlPath, 'skip', (content) =>
+    removeHookTrustContent(
+      content,
+      getCodexManagedHookTrustEntryKeys(
+        readHookTrustContent(content),
+        options,
+        ledgerHome,
+        expectedSourcePath
+      )
+    )
   )
-  if (ownedKeys.length > 0) {
-    removeHookTrustEntries(options.tomlPath, ownedKeys)
-  }
   // Keep ownership proof until trust removal succeeds, allowing safe retries.
-  removeCodexTrustGrantLedgerHome(options.runtimeHomePath)
+  await removeCodexTrustGrantLedgerHome(options.runtimeHomePath)
 }
 
-export function removeStaleWslCodexManagedHookTrustEntries(options: {
+export async function removeStaleWslCodexManagedHookTrustEntries(options: {
   tomlPath: string
   runtimeHomePath: string
   desiredEntries: readonly CodexTrustEntry[]
@@ -174,48 +182,48 @@ export function removeStaleWslCodexManagedHookTrustEntries(options: {
   timeoutSec: number
   buildManagedCommand: (linuxRuntimeHome: string) => string
   priorLedgerHomes?: readonly CodexTrustGrantLedgerHome[]
-}): void {
+}): Promise<void> {
   const desiredKeys = new Set(
     options.desiredEntries.map((entry) => normalizeHookTrustKeyForLookup(computeTrustKey(entry)))
   )
   const ledgerHomes = [
-    readCodexTrustGrantLedgerHomeForReconciliation(options.runtimeHomePath),
+    await readCodexTrustGrantLedgerHomeForReconciliation(options.runtimeHomePath),
     ...(options.priorLedgerHomes ?? [])
   ]
-  const ownedKeys: string[] = []
-  for (const [key, state] of readHookTrustEntries(options.tomlPath)) {
-    if (desiredKeys.has(normalizeHookTrustKeyForLookup(key))) {
-      continue
+  await editCodexHookTrust(options.tomlPath, 'skip', (content) => {
+    const ownedKeys: string[] = []
+    for (const [key, state] of readHookTrustContent(content)) {
+      if (desiredKeys.has(normalizeHookTrustKeyForLookup(key))) {
+        continue
+      }
+      const parts = parseTrustKey(key)
+      if (!parts || !options.managedEventLabels.has(parts.eventLabel)) {
+        continue
+      }
+      // Only guest-side WSL trust is owned here; preserve user Windows/remote hooks.
+      if (!parts.sourcePath.startsWith('/') || !parts.sourcePath.endsWith('/hooks.json')) {
+        continue
+      }
+      const linuxRuntimeHome = parts.sourcePath.slice(0, -'/hooks.json'.length)
+      const command = options.buildManagedCommand(linuxRuntimeHome)
+      const expectedEntry: CodexTrustEntry = {
+        sourcePath: parts.sourcePath,
+        eventLabel: parts.eventLabel,
+        groupIndex: parts.groupIndex,
+        handlerIndex: parts.handlerIndex,
+        command,
+        timeoutSec: options.timeoutSec,
+        statusMessage: getCodexManagedHookStatusMessage(command)
+      }
+      const recognizedHashes = new Set([
+        computeTrustedHash(expectedEntry),
+        computeTrustedHash({ ...expectedEntry, timeoutSec: undefined })
+      ])
+      addLedgerRecognizedHashes(recognizedHashes, ledgerHomes, key, expectedEntry)
+      if (state.trustedHash && recognizedHashes.has(state.trustedHash)) {
+        ownedKeys.push(key)
+      }
     }
-    const parts = parseTrustKey(key)
-    if (!parts || !options.managedEventLabels.has(parts.eventLabel)) {
-      continue
-    }
-    // Only guest-side WSL trust is owned here; preserve user Windows/remote hooks.
-    if (!parts.sourcePath.startsWith('/') || !parts.sourcePath.endsWith('/hooks.json')) {
-      continue
-    }
-    const linuxRuntimeHome = parts.sourcePath.slice(0, -'/hooks.json'.length)
-    const command = options.buildManagedCommand(linuxRuntimeHome)
-    const expectedEntry: CodexTrustEntry = {
-      sourcePath: parts.sourcePath,
-      eventLabel: parts.eventLabel,
-      groupIndex: parts.groupIndex,
-      handlerIndex: parts.handlerIndex,
-      command,
-      timeoutSec: options.timeoutSec,
-      statusMessage: getCodexManagedHookStatusMessage(command)
-    }
-    const recognizedHashes = new Set([
-      computeTrustedHash(expectedEntry),
-      computeTrustedHash({ ...expectedEntry, timeoutSec: undefined })
-    ])
-    addLedgerRecognizedHashes(recognizedHashes, ledgerHomes, key, expectedEntry)
-    if (state.trustedHash && recognizedHashes.has(state.trustedHash)) {
-      ownedKeys.push(key)
-    }
-  }
-  if (ownedKeys.length > 0) {
-    removeHookTrustEntries(options.tomlPath, ownedKeys)
-  }
+    return removeHookTrustContent(content, ownedKeys)
+  })
 }

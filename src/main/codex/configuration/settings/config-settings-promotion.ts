@@ -1,22 +1,21 @@
-import { mkdirSync } from 'node:fs'
+import { mkdir } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
-import { observeAgentStateFile } from '../codex-path-observation'
-import { resolvePromotionWriteTarget } from './config-settings-promotion-write-target'
+import { observeAgentStateFileAsync } from '../codex-path-observation'
+import { resolvePromotionWriteTargetAsync } from './config-settings-promotion-write-target'
 import { ConcurrentFileEditError } from '../../../filesystem/concurrent-file-edit-guard'
-import { writeTomlConfigAtomically } from '../toml/config-toml-atomic-write'
-import { resolvesIntoWslShare } from '../../../wsl/filesystem/wsl-share-path-resolution'
-import { getOrcaManagedCodexHomePath, getSystemCodexHomePath } from '../homes/codex-home-paths'
+import { writeTextAtomicallyAsync } from '../../../filesystem/atomic-text-write-async'
+import { resolvesIntoWslShareAsync } from '../../../wsl/filesystem/wsl-share-path-resolution'
+import { resolveOrcaManagedCodexHomePath, getSystemCodexHomePath } from '../homes/codex-home-paths'
 import { upsertPromotedSettingsInContent } from './codex-config-settings-upsert'
 import {
   PROMOTED_STRUCTURED_KEYS,
-  readPromotedSettingValues,
   readPromotedSettingValuesFromContent
 } from '../toml/config-toml-promoted-setting-values'
-import { recoverInterruptedGuardedFileOperation } from '../../../filesystem/atomic-file-publication'
+import { recoverGuardedFileAsync } from '../../../filesystem/recover-guarded-file-async'
 import {
   getCodexSettingsBaselinePath,
   isGuestCarryForwardEmpty,
-  observeCodexSettingsBaseline,
+  observeCodexSettingsBaselineAsync,
   writeCodexSettingsBaseline,
   type CodexSettingsConflict
 } from './config-settings-baseline'
@@ -47,14 +46,14 @@ export type CodexSettingsBaselineSnapshotOptions = {
 }
 
 /** Snapshot only after a successful mirror so pending runtime changes remain promotable. */
-export function snapshotCodexRuntimeSettingsBaseline(
-  runtimeHomePath = getOrcaManagedCodexHomePath(),
+export async function snapshotCodexRuntimeSettingsBaseline(
+  runtimeHomePath = resolveOrcaManagedCodexHomePath(),
   options: CodexSettingsBaselineSnapshotOptions = {}
-): boolean {
+): Promise<boolean> {
   try {
     const runtimeTomlPath = join(runtimeHomePath, 'config.toml')
     // An empty baseline lets the first Codex write be detected and promoted.
-    const observation = observeAgentStateFile(runtimeTomlPath)
+    const observation = await observeAgentStateFileAsync(runtimeTomlPath)
     if (observation.kind === 'indeterminate') {
       throw observation.error
     }
@@ -69,7 +68,7 @@ export function snapshotCodexRuntimeSettingsBaseline(
         settings.set(key, value?.raw ?? null)
       }
     }
-    writeCodexSettingsBaseline(runtimeHomePath, {
+    await writeCodexSettingsBaseline(runtimeHomePath, {
       settings,
       conflicts,
       registrations: options.mirroredRegistrations
@@ -109,19 +108,19 @@ export type CodexSettingsPromotionPlan = {
 
 function getHostPromotionHomes(): CodexSettingsPromotionHomes {
   return {
-    runtimeHomePath: getOrcaManagedCodexHomePath(),
+    runtimeHomePath: resolveOrcaManagedCodexHomePath(),
     systemHomePath: getSystemCodexHomePath()
   }
 }
 
 /** Promote runtime edits before the mirror overwrites them; the WSL helper supplies distro homes. */
-export function promoteCodexRuntimeSettingsToSystem(
+export async function promoteCodexRuntimeSettingsToSystem(
   homes?: CodexSettingsPromotionHomes
-): CodexSettingsPromotionPlan | null {
+): Promise<CodexSettingsPromotionPlan | null> {
   const promotionHomes = homes ?? getHostPromotionHomes()
   try {
     for (let attempt = 0; attempt < PUBLISH_ATTEMPTS; attempt++) {
-      const plan = promoteCodexRuntimeSettingsToSystemUnsafe(promotionHomes)
+      const plan = await promoteCodexRuntimeSettingsToSystemUnsafe(promotionHomes)
       if (plan) {
         return plan
       }
@@ -137,42 +136,42 @@ export function promoteCodexRuntimeSettingsToSystem(
 const PUBLISH_ATTEMPTS = 3
 
 /** Null when the user saved the source config after Orca read it; the caller redoes the pass. */
-function promoteCodexRuntimeSettingsToSystemUnsafe(
+async function promoteCodexRuntimeSettingsToSystemUnsafe(
   homes: CodexSettingsPromotionHomes
-): CodexSettingsPromotionPlan | null {
+): Promise<CodexSettingsPromotionPlan | null> {
   const { runtimeHomePath, systemHomePath } = homes
   const runtimeTomlPath = join(runtimeHomePath, 'config.toml')
   const systemTomlPath = join(systemHomePath, 'config.toml')
   if (resolve(runtimeTomlPath) === resolve(systemTomlPath)) {
     return emptyPromotionPlan()
   }
-  const runtimeTomlObservation = observeAgentStateFile(runtimeTomlPath)
+  const runtimeTomlObservation = await observeAgentStateFileAsync(runtimeTomlPath)
   if (runtimeTomlObservation.kind === 'indeterminate') {
     // Throw to stall the mirror rather than overwrite unreadable runtime changes.
     throw runtimeTomlObservation.error
   }
   // Scalars need a baseline to distinguish stale copies from new Codex edits.
-  let baselineObservation = observeCodexSettingsBaseline(runtimeHomePath)
+  let baselineObservation = await observeCodexSettingsBaselineAsync(runtimeHomePath)
   if (baselineObservation.kind === 'absent') {
     // Retiring the native mark swaps the baseline aside; a quit mid-swap must not read as no baseline.
-    recoverInterruptedGuardedFileOperation(getCodexSettingsBaselinePath(runtimeHomePath))
-    baselineObservation = observeCodexSettingsBaseline(runtimeHomePath)
+    await recoverGuardedFileAsync(getCodexSettingsBaselinePath(runtimeHomePath))
+    baselineObservation = await observeCodexSettingsBaselineAsync(runtimeHomePath)
   }
   const knownNative =
     baselineObservation.kind === 'present' &&
     baselineObservation.baseline.nativeSource === true &&
     !isCodexNativeSourceCheckPending(runtimeHomePath)
   // A host ~/.codex linked into a distro is that distro's file; resolved only when this pass can need it.
-  const resolveHostSource = (): HostSource => {
+  const resolveHostSource = async (): Promise<HostSource> => {
     try {
-      const target = resolvePromotionWriteTarget(systemTomlPath)
-      return { writeTarget: target, guest: resolvesIntoWslShare(target.path) }
+      const target = await resolvePromotionWriteTargetAsync(systemTomlPath)
+      return { writeTarget: target, guest: await resolvesIntoWslShareAsync(target.path) }
     } catch (error) {
       return { writeTarget: { error }, guest: false }
     }
   }
   // Without a trusted mark, resolve first so a guest source skips the native promotion reads.
-  const hostSource = knownNative ? null : resolveHostSource()
+  const hostSource = knownNative ? null : await resolveHostSource()
   if (hostSource?.guest) {
     throw new CodexConfigLinkedIntoWslError(systemTomlPath)
   }
@@ -188,7 +187,7 @@ function promoteCodexRuntimeSettingsToSystemUnsafe(
   const baseline = baselineObservation.kind === 'present' ? baselineObservation.baseline : null
   if (baseline?.guestCarryForward && !isGuestCarryForwardEmpty(baseline.guestCarryForward)) {
     // Redo the pass on the files this just rewrote; the next one finds nothing left to carry.
-    migrateGuestCarryForward(
+    await migrateGuestCarryForward(
       runtimeHomePath,
       runtimeTomlObservation.value,
       baseline,
@@ -203,14 +202,14 @@ function promoteCodexRuntimeSettingsToSystemUnsafe(
   const runtimeValuesToPreserve = new Map<string, string | null>()
   let systemConfig = ''
   if (baseline) {
-    const systemObservation = observeAgentStateFile(systemTomlPath)
+    const systemObservation = await observeAgentStateFileAsync(systemTomlPath)
     if (systemObservation.kind === 'indeterminate') {
       throw systemObservation.error
     }
     systemConfig = systemObservation.kind === 'present' ? systemObservation.value : ''
     collectPromotionChanges({
       baseline,
-      runtimeValues: readPromotedSettingValues(runtimeTomlPath),
+      runtimeValues: readPromotedSettingValuesFromContent(runtimeTomlObservation.value),
       systemValues: readPromotedSettingValuesFromContent(systemConfig),
       updates,
       conflicts,
@@ -234,7 +233,7 @@ function promoteCodexRuntimeSettingsToSystemUnsafe(
   if (clean && knownNative) {
     return { ...pending, nativeSource: true, confirmNativeSource: systemTomlPath }
   }
-  const { writeTarget, guest } = hostSource ?? resolveHostSource()
+  const { writeTarget, guest } = hostSource ?? (await resolveHostSource())
   if (guest) {
     throw new CodexConfigLinkedIntoWslError(systemTomlPath)
   }
@@ -251,11 +250,11 @@ function promoteCodexRuntimeSettingsToSystemUnsafe(
     return plan
   }
   // A new home may later hold auth.json, so create it owner-only.
-  mkdirSync(systemHomePath, { recursive: true, mode: 0o700 })
+  await mkdir(systemHomePath, { recursive: true, mode: 0o700 })
   // Dangling dotfile links may target a parent directory that does not exist yet.
-  mkdirSync(dirname(writeTarget.path), { recursive: true, mode: 0o700 })
+  await mkdir(dirname(writeTarget.path), { recursive: true, mode: 0o700 })
   // Read the target before reconstructing it; registration promotion can run without a baseline.
-  const writeTargetObservation = observeAgentStateFile(writeTarget.path)
+  const writeTargetObservation = await observeAgentStateFileAsync(writeTarget.path)
   if (writeTargetObservation.kind === 'indeterminate') {
     throw writeTargetObservation.error
   }
@@ -282,13 +281,22 @@ function promoteCodexRuntimeSettingsToSystemUnsafe(
   // Promotion never rotated the user's config.toml.bak; keep it that way.
   // Defense in depth: never publish over \\wsl$, even if ~/.codex became a link into a distro
   // after the check above; the retry then finds the link and pauses the sync.
-  if (
-    !writeTomlConfigAtomically(writeTarget.path, nextContent, computedFrom, {
+  try {
+    await writeTextAtomicallyAsync(writeTarget.path, nextContent, {
       backup: false,
-      refuseWslTarget: true
+      expectedRaw: computedFrom,
+      beforePublish: async (path) => {
+        const current = await resolvePromotionWriteTargetAsync(systemTomlPath)
+        if (current.path !== writeTarget.path || (await resolvesIntoWslShareAsync(path))) {
+          throw new ConcurrentFileEditError(systemTomlPath)
+        }
+      }
     })
-  ) {
-    return null
+  } catch (error) {
+    if (error instanceof ConcurrentFileEditError) {
+      return null
+    }
+    throw error
   }
   return plan
 }

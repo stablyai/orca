@@ -1,3 +1,4 @@
+import { MessageChannel } from 'node:worker_threads'
 import { join } from 'node:path'
 import type { CommandHandler } from '../dispatch/dispatch'
 import { printResult } from '../output/command-result-output'
@@ -216,6 +217,18 @@ function formatAgentHookCommandResult(result: AgentHookCommandResult): string {
     .join('\n')
 }
 
+async function withAgentHookCommandLifetime<T>(run: () => Promise<T>): Promise<T> {
+  // Managed hook cleanup can await an unreferenced worker after the runtime connection closes.
+  const { port1, port2 } = new MessageChannel()
+  port1.ref()
+  try {
+    return await run()
+  } finally {
+    port1.close()
+    port2.close()
+  }
+}
+
 async function setAgentHooksEnabled(
   client: RuntimeClient,
   enabled: boolean
@@ -227,8 +240,12 @@ async function setAgentHooksEnabled(
   const settingsPath = offlineUpdate?.settingsPath ?? (await getSettingsPath())
   const statuses = updatedRuntime
     ? enabled
-      ? withUnapprovedReasons(getManagedAgentHookStatuses(), updatedRuntime, NOT_APPROVED_DETAIL)
-      : getManagedAgentHookStatuses()
+      ? withUnapprovedReasons(
+          await getManagedAgentHookStatuses(),
+          updatedRuntime,
+          NOT_APPROVED_DETAIL
+        )
+      : await getManagedAgentHookStatuses()
     : await applyAgentStatusHooksEnabled(enabled, offlineUpdate?.settings)
   return {
     enabled,
@@ -269,20 +286,20 @@ export const AGENT_HOOK_HANDLERS: Record<string, CommandHandler> = {
       enabled: runtimeEnabled ?? (await readHookSettingsFromDisk()).agentStatusHooksEnabled,
       settingsPath: await getSettingsPath(),
       appliedBy: runtimeEnabled === null ? 'offline' : 'runtime',
-      statuses: getManagedAgentHookStatuses()
+      statuses: await getManagedAgentHookStatuses()
     }
     printResult(localSuccess(result), json, formatAgentHookCommandResult)
   },
   'agent hooks off': async ({ client, json, flags }) => {
     rejectRemoteHookSelection(flags)
     ensureCliAppEnvironment()
-    const result = await setAgentHooksEnabled(client, false)
+    const result = await withAgentHookCommandLifetime(() => setAgentHooksEnabled(client, false))
     printResult(localSuccess(result), json, formatAgentHookCommandResult)
   },
   'agent hooks on': async ({ client, json, flags }) => {
     rejectRemoteHookSelection(flags)
     ensureCliAppEnvironment()
-    const result = await setAgentHooksEnabled(client, true)
+    const result = await withAgentHookCommandLifetime(() => setAgentHooksEnabled(client, true))
     printResult(localSuccess(result), json, formatAgentHookCommandResult)
   }
 }

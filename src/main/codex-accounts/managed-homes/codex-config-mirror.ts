@@ -9,10 +9,8 @@ import {
   toLinuxPath,
   toWindowsWslPath
 } from '../../../shared/file-access/wsl-paths'
-import {
-  ensureCodexDaemonSocketGuard,
-  syncSystemConfigIntoManagedCodexHome
-} from '../../codex/configuration/settings/codex-config-mirror'
+import { ensureCodexDaemonSocketGuard } from '../../codex/configuration/settings/codex-runtime-config-write'
+import { syncSystemConfigIntoManagedCodexHome } from '../../codex/configuration/settings/codex-config-mirror'
 import { readCodexTopLevelModelProvider } from '../../codex/structured/launch/codex-model-provider-config'
 import type { Store } from '../../persistence/loading-store/store'
 import type { CodexManagedAccount } from '../../../shared/agent-accounts/managed-account-types'
@@ -258,13 +256,9 @@ function wslSystemCodexHome(linuxManagedHome: string): string | null {
 /** Runs `apply` now on a plain value, or once the promise settles. */
 function thenWith(
   value: string | Promise<string>,
-  apply: (resolved: string) => unknown
-): Promise<void> | undefined {
-  if (typeof value === 'string') {
-    apply(value)
-    return undefined
-  }
-  return value.then((resolved) => {
-    apply(resolved)
-  })
+  apply: (resolved: string) => Promise<unknown>
+): Promise<void> {
+  return Promise.resolve(value)
+    .then(apply)
+    .then(() => undefined)
 }

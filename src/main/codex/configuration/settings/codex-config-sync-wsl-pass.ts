@@ -15,7 +15,9 @@ import {
 } from './codex-config-sync-wsl-protocol'
 
 /** `sync --system-home <dir> --runtime-home <dir>... --protocol 1`, run inside the distro. */
-export function runCodexConfigSyncWslPass(argv: readonly string[]): CodexConfigSyncWslOutput {
+export async function runCodexConfigSyncWslPass(
+  argv: readonly string[]
+): Promise<CodexConfigSyncWslOutput> {
   const [mode, ...rest] = argv
   if (mode !== 'sync') {
     throw new Error(`Unknown Codex config sync mode: ${mode}`)
@@ -42,13 +44,17 @@ export function runCodexConfigSyncWslPass(argv: readonly string[]): CodexConfigS
   for (const path of [systemHome, ...runtimeHomes]) {
     assertAllowedPath(path, roots)
   }
-  return {
-    protocol: CODEX_CONFIG_SYNC_WSL_PROTOCOL,
-    homes: runtimeHomes.map((runtimeHome) => syncHome(runtimeHome, systemHome))
+  const homes: CodexConfigSyncWslHomeResult[] = []
+  for (const runtimeHome of runtimeHomes) {
+    homes.push(await syncHome(runtimeHome, systemHome))
   }
+  return { protocol: CODEX_CONFIG_SYNC_WSL_PROTOCOL, homes }
 }
 
-function syncHome(runtimeHome: string, systemHome: string): CodexConfigSyncWslHomeResult {
+async function syncHome(
+  runtimeHome: string,
+  systemHome: string
+): Promise<CodexConfigSyncWslHomeResult> {
   const homes = { runtimeHomePath: runtimeHome, systemHomePath: systemHome }
   const warnings: string[] = []
   const warn = console.warn
@@ -62,7 +68,7 @@ function syncHome(runtimeHome: string, systemHome: string): CodexConfigSyncWslHo
     })
     return {
       runtimeHome,
-      complete: syncGuarded(homes),
+      complete: await syncGuarded(homes),
       status: getCodexConfigSyncStatus(homes),
       error: null,
       warnings
@@ -81,7 +87,10 @@ function syncHome(runtimeHome: string, systemHome: string): CodexConfigSyncWslHo
 }
 
 // A Codex save landing mid-pass must not be mirrored over; redo the pass instead, as hook passes do.
-function syncGuarded(homes: { runtimeHomePath: string; systemHomePath: string }): boolean {
+async function syncGuarded(homes: {
+  runtimeHomePath: string
+  systemHomePath: string
+}): Promise<boolean> {
   const paths = [
     join(homes.runtimeHomePath, 'config.toml'),
     join(homes.systemHomePath, 'config.toml'),
@@ -94,8 +103,9 @@ function syncGuarded(homes: { runtimeHomePath: string; systemHomePath: string })
       // The mirror rejects these files past the state-file limit, so hashing more is wasted.
       { maxBytes: MAX_AGENT_STATE_FILE_BYTES }
     )
+    const result = await guarded.value
     if (guarded.conflict === null) {
-      return guarded.value
+      return result
     }
   }
   console.warn('[codex-config] Codex kept changing its config during the sync; retrying next pass')

@@ -7,8 +7,8 @@ import {
   installNodeRuntimeFromHostArchiveCommand,
   nodeRuntimeStoreDir,
   posixNodeRuntimeExecutable,
-  probeRemoteNodeRuntimeCommand
-} from '../../managed-server/install/orcad-remote-node-runtime'
+  probePosixNodeRuntimeCommand
+} from '../../managed-server/install/orcad-posix-node-runtime-commands'
 import {
   REMOTE_NODE_RUNTIME_READY,
   assertRemoteNodeRuntimePromoted
@@ -52,7 +52,7 @@ export async function ensureWslPinnedRuntime(
   const runtimeDir = nodeRuntimeStoreDir(host, `${home}/.cache/orca`, target)
   const executable = posixNodeRuntimeExecutable(host, runtimeDir)
   const probe = await run({
-    script: probeRemoteNodeRuntimeCommand(host, runtimeDir, target),
+    script: probePosixNodeRuntimeCommand(host, runtimeDir, target),
     loginPath: 'none'
   })
   if (probe === REMOTE_NODE_RUNTIME_READY) {

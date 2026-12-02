@@ -1,10 +1,15 @@
 import { join } from 'node:path'
-import { observeAgentStateFile } from '../codex-path-observation'
+import {
+  observeAgentStateFile,
+  observeAgentStateFileAsync,
+  type CodexPathObservation
+} from '../codex-path-observation'
 import { isOnlyCodexDaemonOverride } from '../shared-server/codex-daemon-socket-path-guard'
-import { getOrcaManagedCodexHomePath, getSystemCodexHomePath } from '../homes/codex-home-paths'
+import { resolveOrcaManagedCodexHomePath, getSystemCodexHomePath } from '../homes/codex-home-paths'
 import {
   getCodexSettingsBaselinePath,
-  observeCodexSettingsBaseline
+  observeCodexSettingsBaseline,
+  observeCodexSettingsBaselineAsync
 } from './config-settings-baseline'
 import type { CodexSettingsPromotionHomes } from './config-settings-promotion'
 import type {
@@ -15,14 +20,46 @@ import type {
 /** Diagnose settings withheld by a stalled mirror from the current file observations. */
 export function getCodexConfigSyncStatus(
   homes: CodexSettingsPromotionHomes = {
-    runtimeHomePath: getOrcaManagedCodexHomePath(),
+    runtimeHomePath: resolveOrcaManagedCodexHomePath(),
     systemHomePath: getSystemCodexHomePath()
   }
 ): CodexConfigSyncStatus {
   const systemConfigPath = join(homes.systemHomePath, 'config.toml')
   const runtimeConfigPath = join(homes.runtimeHomePath, 'config.toml')
-  // Read content so an unreadable runtime cannot be reported as synced.
-  const runtimeConfigObservation = observeAgentStateFile(runtimeConfigPath)
+  return (
+    statusForRuntime(
+      observeAgentStateFile(runtimeConfigPath),
+      systemConfigPath,
+      runtimeConfigPath
+    ) ??
+    (observeCodexSettingsBaseline(homes.runtimeHomePath).kind === 'indeterminate'
+      ? baselineUnavailable(homes.runtimeHomePath, systemConfigPath)
+      : statusForSource(observeAgentStateFile(systemConfigPath), systemConfigPath))
+  )
+}
+
+export async function getCodexConfigSyncStatusAsync(
+  homes: CodexSettingsPromotionHomes
+): Promise<CodexConfigSyncStatus> {
+  const systemConfigPath = join(homes.systemHomePath, 'config.toml')
+  const runtimeConfigPath = join(homes.runtimeHomePath, 'config.toml')
+  return (
+    statusForRuntime(
+      await observeAgentStateFileAsync(runtimeConfigPath),
+      systemConfigPath,
+      runtimeConfigPath
+    ) ??
+    ((await observeCodexSettingsBaselineAsync(homes.runtimeHomePath)).kind === 'indeterminate'
+      ? baselineUnavailable(homes.runtimeHomePath, systemConfigPath)
+      : statusForSource(await observeAgentStateFileAsync(systemConfigPath), systemConfigPath))
+  )
+}
+
+function statusForRuntime(
+  runtimeConfigObservation: CodexPathObservation<string>,
+  systemConfigPath: string,
+  runtimeConfigPath: string
+): CodexConfigSyncStatus | null {
   // An absent or daemon-only runtime withholds no user settings.
   if (
     runtimeConfigObservation.kind === 'absent' ||
@@ -39,16 +76,25 @@ export function getCodexConfigSyncStatus(
       managedStatePath: runtimeConfigPath
     }
   }
-  const baselineObservation = observeCodexSettingsBaseline(homes.runtimeHomePath)
-  if (baselineObservation.kind === 'indeterminate') {
-    return {
-      state: 'stalled',
-      reason: 'managed-home-unavailable',
-      systemConfigPath,
-      managedStatePath: getCodexSettingsBaselinePath(homes.runtimeHomePath)
-    }
+  return null
+}
+
+function baselineUnavailable(
+  runtimeHomePath: string,
+  systemConfigPath: string
+): CodexConfigSyncStatus {
+  return {
+    state: 'stalled',
+    reason: 'managed-home-unavailable',
+    systemConfigPath,
+    managedStatePath: getCodexSettingsBaselinePath(runtimeHomePath)
   }
-  const systemConfigObservation = observeAgentStateFile(systemConfigPath)
+}
+
+function statusForSource(
+  systemConfigObservation: CodexPathObservation<string>,
+  systemConfigPath: string
+): CodexConfigSyncStatus {
   if (systemConfigObservation.kind === 'absent') {
     return { state: 'stalled', reason: 'missing-source', systemConfigPath }
   }

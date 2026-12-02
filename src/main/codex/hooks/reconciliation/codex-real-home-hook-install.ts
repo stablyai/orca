@@ -1,18 +1,23 @@
 import { createManagedCommandMatcher } from '../../../agent-hooks/installation/commands/managed-hook-command-matching'
 import type { HookDefinition } from '../../../agent-hooks/installation/configuration/hook-config-schema'
-import { writeHooksJson } from '../../../agent-hooks/installation/configuration/hooks-json-write'
-import { writeManagedScript } from '../../../agent-hooks/installation/scripts/managed-hook-script-write'
-import { readHooksJsonWithRaw } from '../../../agent-hooks/installation/configuration/hooks-json-read'
-import { resolveHooksJsonWritePath } from '../../../agent-hooks/installation/configuration/hook-config-write-path'
+import { restoreManagedScript } from '../../../agent-hooks/installation/scripts/managed-hook-script-refresh'
+import { readHooksJsonWithRawAsync } from '../../../agent-hooks/installation/configuration/hooks-json-read'
+import { resolveTextWritePath } from '../../../filesystem/atomic-text-write-async'
+import {
+  editCodexHookTrust,
+  readCodexHookTrustSnapshot
+} from '../../trust/toml/config-toml-hook-trust-async'
+import { removeHookTrustContent } from '../../trust/toml/config-toml-hook-trust-edit'
+import { readHookTrustContent } from '../../trust/toml/config-toml-hook-trust-read'
 import {
   getHookConfigFailure,
   type HookConfigFailure
 } from '../../../agent-hooks/installation/configuration/hook-config-failure'
 import {
-  assertHooksJsonGeneration,
   backupRealHomeHooksJsonOnce,
   HooksJsonChangedError,
-  isAddableHooksFile
+  isAddableHooksFile,
+  writeRealHomeHooksJson
 } from './codex-real-home-hooks-json'
 import { getCodexManagedScriptFileName } from '../definitions/codex-hook-identity'
 import { removeSystemManagedHookTrustEntries } from '../../trust/hooks/codex-hook-trust-cleanup'
@@ -38,14 +43,10 @@ import {
 } from './codex-real-home-hook-entry-plan'
 import type { CodexHookHashes } from '../../trust/hooks/codex-hook-trust-derivation'
 import {
-  findMissingCodexHookApprovals,
+  missingCodexHookApprovals,
   writeCodexHookApprovalsBeforeEntries
 } from '../../trust/hooks/codex-hook-approval-first-write'
-import {
-  readHookTrustEntries,
-  removeHookTrustEntries,
-  type CodexHookTrustState
-} from '../../trust/toml/config-toml-trust'
+import type { CodexHookTrustState } from '../../trust/toml/config-toml-trust'
 import {
   codexTrustSourcePathsEqual as codexHookSourcePathsEqual,
   computeCodexTrustKey as computeTrustKey,
@@ -67,10 +68,12 @@ type SettlePlan = Extract<RealHomeCodexHookEntryPlan, { kind: 'settle' }>
 const MAX_PASSES = 4
 
 /** Approve before writing entries; roll back approvals if the entry write fails. */
-export function reconcileRealHomeCodexHookEntries(
+export async function reconcileRealHomeCodexHookEntries(
   args: ReconcileArgs
 ): Promise<HookConfigFailure | undefined> {
-  return reconcileCodexHookEntriesInHome(getRealHomeCodexHookHome(), args, { pristineBackup: true })
+  return reconcileCodexHookEntriesInHome(await getRealHomeCodexHookHome(), args, {
+    pristineBackup: true
+  })
 }
 
 export async function reconcileCodexHookEntriesInHome(
@@ -87,7 +90,14 @@ export async function reconcileCodexHookEntriesInHome(
         }
         conflict = false
         try {
-          if (reconcilePass(home, args, options.pristineBackup) === 'settled') {
+          if ((await reconcilePass(home, args, options.pristineBackup)) === 'settled') {
+            if (!args.isEnabled()) {
+              await removeRealHomeCodexHookForOptOut(
+                args.hashes ? [args.hashes] : [],
+                home,
+                () => !args.isEnabled()
+              )
+            }
             return
           }
         } catch (error) {
@@ -114,15 +124,15 @@ export async function reconcileCodexHookEntriesInHome(
 }
 
 // Settlement also covers homes that cannot accept Orca's entry.
-function reconcilePass(
+async function reconcilePass(
   home: CodexHookHome,
   args: ReconcileArgs,
   pristineBackup: boolean
-): 'settled' | 'pruned' {
+): Promise<'settled' | 'pruned'> {
   const { hooksJsonPath, tomlPath, keySourcePaths: sourcePaths } = home
-  const hooksWritePath = resolveHooksJsonWritePath(hooksJsonPath)
+  const hooksWritePath = await resolveTextWritePath(hooksJsonPath)
   // Guard the exact bytes parsed so a concurrent save cannot be overwritten.
-  const { raw: previousRaw, config } = readHooksJsonWithRaw(hooksJsonPath)
+  const { raw: previousRaw, config } = await readHooksJsonWithRawAsync(hooksJsonPath)
   if (!isAddableHooksFile(config)) {
     return 'settled'
   }
@@ -140,16 +150,20 @@ function reconcilePass(
     isOrcaCommand: createManagedCommandMatcher(getCodexManagedScriptFileName()),
     convertOlderForms: args.convertOlderForms
   })
-  const writeHooks = (nextHooks: Record<string, HookDefinition[]>): void => {
+  const writeHooks = async (nextHooks: Record<string, HookDefinition[]>): Promise<void> => {
     if (pristineBackup) {
-      backupRealHomeHooksJsonOnce(getOrcaUserDataPath(), previousRaw)
+      await backupRealHomeHooksJsonOnce(getOrcaUserDataPath(), previousRaw)
     }
-    assertHooksJsonGeneration(hooksJsonPath, hooksWritePath, previousRaw)
-    writeHooksJson(hooksWritePath, { ...config, hooks: nextHooks }, { preserveMode: true })
+    await writeRealHomeHooksJson(
+      hooksJsonPath,
+      { ...config, hooks: nextHooks },
+      previousRaw,
+      hooksWritePath
+    )
   }
   if (plan.kind === 'prune') {
     // Move shifted user approvals before writing Orca approvals into their former slots.
-    mutateRealHomeHooksPreservingUserTrust({
+    await mutateRealHomeHooksPreservingUserTrust({
       sourcePaths,
       tomlPath,
       beforeHooks: hooks,
@@ -159,8 +173,9 @@ function reconcilePass(
     return 'pruned'
   }
 
-  const trustStates = readHookTrustEntries(tomlPath)
-  const knownOrcaHashes = readKnownOrcaHashes(home, material.command)
+  const trust = await readCodexHookTrustSnapshot(tomlPath)
+  const trustStates = trust.entries()
+  const knownOrcaHashes = await readKnownOrcaHashes(home, material.command)
   // Preserve installed approvals while waiting for Codex to report hashes.
   const hashes =
     args.hashes ??
@@ -185,26 +200,28 @@ function reconcilePass(
   const changed = plan.changedLabels.size > 0
   if (
     !changed &&
-    findMissingCodexHookApprovals(approvals, tomlPath).length === 0 &&
+    missingCodexHookApprovals(approvals, trust).length === 0 &&
     findStale(trustStates).length === 0
   ) {
     return 'settled'
   }
 
-  writeManagedScript(material.scriptPath, material.script)
-  writeCodexHookApprovalsBeforeEntries(
+  await restoreManagedScript(material.scriptPath, material.script)
+  await writeCodexHookApprovalsBeforeEntries(
     tomlPath,
     approvals,
-    () => {
+    async () => {
       if (changed) {
-        writeHooks(plan.hooks)
+        await writeHooks(plan.hooks)
       }
     },
     hooksJsonPath
   )
   try {
     // Re-read because approval writes and moves can reuse formerly stale keys.
-    removeHookTrustEntries(tomlPath, findStale(readHookTrustEntries(tomlPath)))
+    await editCodexHookTrust(tomlPath, 'skip', (content) =>
+      removeHookTrustContent(content, findStale(readHookTrustContent(content)))
+    )
   } catch (error) {
     // The installed entry remains valid; leftover approvals match no hook.
     console.warn('[codex-real-home-hooks] could not drop stale Orca approvals:', error)
@@ -244,15 +261,20 @@ function findStaleOrcaApprovals(
 /** Opt-out must move shifted user approvals when removing Orca entries. */
 export async function removeRealHomeCodexHookForOptOut(
   codexHashes: readonly CodexHookHashes[],
-  home: CodexHookHome = getRealHomeCodexHookHome()
+  selectedHome?: CodexHookHome,
+  shouldRemove: () => boolean = () => true
 ): Promise<'removed' | 'unavailable'> {
   try {
+    const home = selectedHome ?? (await getRealHomeCodexHookHome())
     return await runExclusivelyForCodexTrustConfig(home.tomlPath, async () => {
-      const lane = sweepRealHomeCodexHook(home)
+      if (!shouldRemove()) {
+        return 'unavailable'
+      }
+      const lane = await sweepRealHomeCodexHook(home)
       // Unreadable hooks may still need their approvals and ownership ledger; retry cleanup later.
       if (lane === 'removed') {
         // Codex hashes prove ownership even when the hook entry is already gone.
-        removeSystemManagedHookTrustEntries(
+        await removeSystemManagedHookTrustEntries(
           home.homePath,
           home.keySourcePaths,
           codexHashes,

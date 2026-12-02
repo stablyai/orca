@@ -26,7 +26,7 @@ import type { CodexSettingsPromotionHomes } from '../../configuration/settings/c
 
 export type CodexLaunchConfigPreparation = {
   /** Mirrors now, once; later calls return the first result or rethrow its error. */
-  run: () => boolean
+  run: () => Promise<boolean>
   complete: () => void
   /** The owed mirror as data for the Codex trust worker, or null once it has run. */
   pendingMirror: () => CodexSettingsPromotionHomes | null
@@ -89,7 +89,7 @@ export class CodexHookLaunchPreparation {
       if (reuseKey) {
         this.completedLaunchPrep.delete(reuseKey)
       }
-      configPreparation.run()
+      await configPreparation.run()
       return dedupeInFlightRun(
         this.launchPrepInFlight,
         launchPrepKey(launchesCodex ? 'codex-launch' : 'install', runtimeHomePath),
@@ -108,7 +108,7 @@ export class CodexHookLaunchPreparation {
       // Recheck in the queue so an Off that landed during hash lookup wins.
       let enabled = isHooksEnabled()
       const run = async (onComplete?: () => void): Promise<AgentHookInstallStatus> => {
-        const getStatus = (homePath: string): AgentHookInstallStatus =>
+        const getStatus = (homePath: string): Promise<AgentHookInstallStatus> =>
           readCodexHookHomeStatus(homePath, answer)
         if (!enabled || answer.kind === 'refused') {
           return refreshCodexRuntimeUserHooksExclusively(
@@ -122,8 +122,8 @@ export class CodexHookLaunchPreparation {
         const hashes =
           answer.kind === 'hashes'
             ? answer.hashes
-            : readStopgapOrcaHashes(
-                getManagedCodexHookHome(runtimeHomePath),
+            : await readStopgapOrcaHashes(
+                await getManagedCodexHookHome(runtimeHomePath),
                 getManagedCommand(getManagedScriptPath())
               )
         const status = await installCodexHooksExclusively(
@@ -142,7 +142,7 @@ export class CodexHookLaunchPreparation {
           await runCodexHookPassEffectsOffMain({
             mode: 'strip',
             runtimeHomePath,
-            codexHashes: readEveryKnownCodexHookHashes()
+            codexHashes: await readEveryKnownCodexHookHashes()
           }),
           getStatus
         )
@@ -158,9 +158,9 @@ export class CodexHookLaunchPreparation {
         reuseKey,
         runtimeHomePath,
         JSON.stringify([enabled, answer]),
-        () => {
+        async () => {
+          answer = (await readKnownCodexHookAnswer()) ?? CODEX_ANSWER_AWAITED
           enabled = isHooksEnabled()
-          answer = readKnownCodexHookAnswer() ?? CODEX_ANSWER_AWAITED
           return answer.kind === 'hashes' ? JSON.stringify([enabled, answer]) : null
         },
         run
@@ -194,20 +194,20 @@ export class CodexHookLaunchPreparation {
 
   async refreshRuntimeUserHooksForLaunchPrep(
     runtimeHomePath: string,
-    getStatus: (home: string) => AgentHookInstallStatus,
+    getStatus: (home: string) => Promise<AgentHookInstallStatus>,
     configPreparation?: CodexLaunchConfigPreparation
   ): Promise<AgentHookInstallStatus> {
     const homePath = runtimeHomePath
     const key = `${launchPrepKey('refresh', homePath)}${configPreparation ? '\0config' : ''}`
-    if (configPreparation && readKnownCodexHookAnswer()?.kind !== 'hashes') {
+    if (configPreparation && (await readKnownCodexHookAnswer())?.kind !== 'hashes') {
       this.completedLaunchPrep.delete(key)
-      configPreparation.run()
+      await configPreparation.run()
       const status = await this.refreshRuntimeUserHooksForLaunchPrep(homePath, getStatus)
       configPreparation.complete()
       return status
     }
     const run = (): Promise<AgentHookInstallStatus> =>
-      runExclusivelyForRuntimeAndSystemTrustConfig(homePath, () => {
+      runExclusivelyForRuntimeAndSystemTrustConfig(homePath, async () => {
         const refresh = (onComplete?: () => void): Promise<AgentHookInstallStatus> =>
           refreshCodexRuntimeUserHooksExclusively(
             homePath,
@@ -215,7 +215,7 @@ export class CodexHookLaunchPreparation {
             onComplete,
             configPreparation
           )
-        const answer = readKnownCodexHookAnswer()
+        const answer = await readKnownCodexHookAnswer()
         if (answer?.kind !== 'hashes') {
           this.completedLaunchPrep.delete(key)
           return refresh()
@@ -225,7 +225,7 @@ export class CodexHookLaunchPreparation {
           key,
           homePath,
           answerKey,
-          () => JSON.stringify(readKnownCodexHookAnswer()),
+          async () => JSON.stringify(await readKnownCodexHookAnswer()),
           refresh
         )
       })
@@ -240,11 +240,11 @@ export class CodexHookLaunchPreparation {
     key: string,
     homePath: string,
     context: string,
-    readContext: () => string | null,
+    readContext: () => Promise<string | null>,
     run: (onComplete?: () => void) => Promise<AgentHookInstallStatus>
   ): Promise<AgentHookInstallStatus> {
     const before = await readCodexLaunchPreparationInputs(homePath)
-    if (readContext() !== context) {
+    if ((await readContext()) !== context) {
       this.completedLaunchPrep.delete(key)
       return run()
     }
@@ -271,7 +271,7 @@ export class CodexHookLaunchPreparation {
           isStillValid() &&
           (await readCodexLaunchPreparationInputs(homePath, isStillValid))?.digest ===
             before.digest &&
-          readContext() === context
+          (await readContext()) === context
         return { status, stable }
       }
     )

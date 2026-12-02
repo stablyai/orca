@@ -181,7 +181,7 @@ export function startTerminalRuntimeStartupServices(): WindowsDesktopStartupServ
         }
       }
       // Retained shells may invoke Codex as soon as the startup gate opens.
-      state.core.codexRuntimeHome?.reconcileLegacySharedHomeForRetainedPanes()
+      await state.core.codexRuntimeHome?.reconcileLegacySharedHomeForRetainedPanes()
       logStartupMilestone('startup-service-done', { service: 'daemon-pty-provider' })
     },
     // Restored PTYs need live ORCA_AGENT_HOOK_* endpoint state before reconnecting.

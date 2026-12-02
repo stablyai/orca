@@ -9,15 +9,15 @@ type LegacySharedCodexConfigPaths = {
   systemCodexHome: string
 }
 
-export function syncLegacySharedCodexConfigForRetainedPanes(
+export async function syncLegacySharedCodexConfigForRetainedPanes(
   paths?: LegacySharedCodexConfigPaths
-): void {
+): Promise<void> {
   try {
     const resolvedPaths = paths ?? {
       sharedRuntimeHome: getOrcaManagedCodexHomePath(),
       systemCodexHome: getSystemCodexHomePath()
     }
-    syncSystemConfigIntoLegacySharedCodexHome({
+    await syncSystemConfigIntoLegacySharedCodexHome({
       runtimeHomePath: resolvedPaths.sharedRuntimeHome,
       systemHomePath: resolvedPaths.systemCodexHome
     })

@@ -34,7 +34,7 @@ export async function runCodexHookPassEffectsOffMain(
     configPreparation?.settle(result.config)
   }
   // Settled above, so this only returns the mirror's result or rethrows its error.
-  const configComplete = configPreparation?.run() ?? true
+  const configComplete = (await configPreparation?.run()) ?? true
   if (result.effectsError) {
     throw result.effectsError
   }
@@ -87,7 +87,7 @@ async function recoverAfterWorkerFailure(
       configPreparation?.settle(recovered.config)
     }
     // Settled above, so this only returns the mirror's result or rethrows its error.
-    configPreparation?.run()
+    await configPreparation?.run()
     if (request.mode !== 'strip') {
       return unavailable
     }
@@ -102,7 +102,7 @@ async function recoverAfterWorkerFailure(
     return stripCodexManagedHookEffects(request.runtimeHomePath, request.codexHashes)
   }
   // Why: Codex still needs its mirrored config; the hook pass itself is never rerun on main.
-  configPreparation?.run()
+  await configPreparation?.run()
   return unavailable
 }
 
@@ -110,7 +110,7 @@ async function recoverAfterWorkerFailure(
 export async function finishCodexHookPass(
   runtimeHomePath: string,
   effects: CodexHookPassEffects,
-  getStatus: (runtimeHomePath: string) => AgentHookInstallStatus,
+  getStatus: (runtimeHomePath: string) => Promise<AgentHookInstallStatus>,
   onComplete?: () => void
 ): Promise<AgentHookInstallStatus> {
   if (effects.kind === 'status') {
@@ -120,7 +120,7 @@ export async function finishCodexHookPass(
     return effects.status
   }
   const cleaned = await cleanupLegacyManagedHookRepresentations()
-  const status = getStatus(runtimeHomePath)
+  const status = await getStatus(runtimeHomePath)
   if (effects.complete && cleaned && status.state !== 'error') {
     onComplete?.()
   }
