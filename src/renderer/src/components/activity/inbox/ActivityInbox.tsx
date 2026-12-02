@@ -187,11 +187,12 @@ export default function ActivityInbox({
 
   // Keep the host cursor and the marks in step with what the bots' lists hold now.
   useEffect(() => {
-    recomputeOn([seenVersion], () => {
+    // allBots: deleting an uncounted bot leaves the counted set unchanged.
+    recomputeOn([seenVersion, allBots], () => {
       advanceBotItemCursors(itemsByBot, countedBotsByKey.values(), itemMarks)
-      pruneBotItemMarks(itemsByBot, countedBotsByKey, itemMarks)
+      pruneBotItemMarks(itemsByBot, countedBotsByKey, itemMarks, botsEnabled)
     })
-  }, [itemsByBot, countedBotsByKey, itemMarks, seenVersion])
+  }, [itemsByBot, countedBotsByKey, itemMarks, seenVersion, botsEnabled, allBots])
 
   const unreadsOnly = readFilter === 'unread'
   // Rows read while Unreads is on stay, dimmed, until you flip it or leave Activity: none jumps away mid-read.
@@ -380,6 +381,7 @@ export default function ActivityInbox({
                 scrollElement={scrollElement}
                 estimateRowHeightPx={ROW_HEIGHT_ESTIMATE_PX}
                 activeRowKey={popoverItemKey ?? keyboard.focusedKey ?? undefined}
+                revealActiveRowOnKeyChangeOnly
               />
             </div>
           </ActivityInboxRowHandlersContext.Provider>

@@ -11,6 +11,7 @@ import type { ActivityInboxEntry } from './activity-inbox-entries'
 import type { BotItemsNeedingYou } from './ActivityInboxBotRows'
 import {
   botItemMarkKey,
+  botItemMarkKeysByBot,
   botItemOthersLast,
   isBotItemCleared,
   isBotItemUnread,
@@ -20,6 +21,7 @@ import {
   unreadBotItemMarkPatch,
   type BotItemActivityMarks
 } from './activity-inbox-bot-item-marks'
+import { isBotDroppedByLiveHost } from './activity-inbox'
 
 export type ItemEntry = Extract<ActivityInboxEntry, { kind: 'item' }>
 export type BotItemsByBot = ReadonlyMap<string, BotItemsNeedingYou>
@@ -124,17 +126,30 @@ export function markBotItemEntriesUnread(entries: readonly ItemEntry[]): void {
   }
 }
 
-/** Deletes marks of items that left a bot's Needs you, for every bot whose list has been read. */
+/**
+ * Prunes departed items' marks and superseded manual unread overrides from each bot's read list, and every mark
+ * of a bot its live host no longer lists (the inbox reads no list for it). One pass over the marks.
+ */
 export function pruneBotItemMarks(
   itemsByBot: BotItemsByBot,
   countedBotsByKey: ReadonlyMap<string, Bot>,
-  marks: BotItemActivityMarks
+  marks: BotItemActivityMarks,
+  botsEnabled: boolean
 ): void {
-  const patch: Record<string, null> = {}
-  for (const [botKey, { items }] of itemsByBot) {
+  const patch: Record<string, BotItemActivityMark | null> = {}
+  const keysByBot = botItemMarkKeysByBot(marks)
+  for (const [botKey, keys] of keysByBot) {
     const bot = countedBotsByKey.get(botKey)
+    const items = bot && itemsByBot.get(botKey)?.items
     if (bot && items) {
-      Object.assign(patch, pruneBotItemMarksPatch(marks, bot, items))
+      Object.assign(patch, pruneBotItemMarksPatch(marks, bot, items, keys))
+    } else if (botsEnabled && !bot) {
+      const [hostId, botId] = botKey.split('\u0000')
+      if (isBotDroppedByLiveHost(hostId, botId)) {
+        for (const key of keys) {
+          patch[key] = null
+        }
+      }
     }
   }
   if (Object.keys(patch).length > 0) {

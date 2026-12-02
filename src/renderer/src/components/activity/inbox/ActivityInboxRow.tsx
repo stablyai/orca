@@ -46,9 +46,9 @@ export function ActivityInboxRow({
   context: React.ReactNode
   /** A short tag by the time, for a row that stays until you act on it, unlike the read-or-clear rest. */
   badge?: string
-  /** News draws unread (dot, bold) or read (dimmed); to-dos pass nothing and always draw at full weight. */
+  /** News draws unread (bold) or read (dimmed); to-dos pass nothing and always draw at full weight. */
   readState?: 'unread' | 'read'
-  /** Present on rows that can be picked for a bulk action; the checkbox takes the avatar's place on hover. */
+  /** Present on rows that can be picked for a bulk action; the checkbox takes the avatar's place while picking. */
   pick?: ActivityInboxRowPick
   /** Hover actions (read/unread, clear); they cover the time while shown. */
   actions?: React.ReactNode
@@ -82,18 +82,12 @@ export function ActivityInboxRow({
         data-worktree-card-selected={pick?.picked ? 'true' : undefined}
         className="relative flex w-full flex-col gap-1 rounded-lg border border-transparent px-1.5 py-1.5 text-left outline-none worktree-sidebar-card-hover focus-visible:ring-2 focus-visible:ring-ring/50"
       >
-        {readState === 'unread' ? (
-          <span
-            aria-hidden
-            className="pointer-events-none absolute top-[13px] left-0 size-1.5 rounded-full bg-unread"
-          />
-        ) : null}
         <span className="flex min-w-0 items-start gap-1.5">
           <span
             className={cn(
               'mt-0.5 inline-flex size-4 shrink-0 items-center justify-center',
               read && 'opacity-60',
-              pick && 'group-hover/inbox-row:invisible group-data-[picking=true]/inbox:invisible',
+              pick && 'group-data-[picking=true]/inbox:invisible',
               pick?.picked && 'invisible'
             )}
           >
@@ -144,8 +138,7 @@ export function ActivityInboxRow({
         <span
           className={cn(
             'absolute top-2 left-1.5 inline-flex size-4 items-center justify-center',
-            !pick.picked &&
-              'invisible group-hover/inbox-row:visible group-data-[picking=true]/inbox:visible'
+            !pick.picked && 'invisible group-data-[picking=true]/inbox:visible'
           )}
         >
           <Checkbox

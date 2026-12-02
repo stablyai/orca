@@ -20,7 +20,8 @@ function normalizeMark(value: unknown): BotItemActivityMark | null {
   if (value === null || typeof value !== 'object' || Array.isArray(value)) {
     return null
   }
-  const record: Record<string, unknown> = Object.fromEntries(Object.entries(value))
+  // Untrusted until each field is checked below; none of them exists on Object.prototype.
+  const record: Readonly<Partial<Record<(typeof MARK_FIELDS)[number], unknown>>> = value
   const mark: BotItemActivityMark = {}
   for (const field of MARK_FIELDS) {
     const at = record[field]

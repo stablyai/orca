@@ -10,6 +10,7 @@ import { isBotWorkspaceId, selectBotWorkspaceIdsKey } from './activity-inbox-bot
 import {
   hasActivityInboxAgentAttention,
   hasActivityInboxBotAttention,
+  readActivityInboxBotKeys,
   subscribeToBotsAndSeen
 } from './activity-inbox'
 import { useLiveAccessRequests } from './use-live-access-requests'
@@ -44,6 +45,24 @@ const createAgentAttentionSelector = () =>
       )
   )
 
+// Unrelated store writes keep the marks map, so they never rescan it.
+function createMarkedUnreadSelector() {
+  let lastMarks: AppState['botItemActivityMarks'] | null = null
+  let lastKeys: string | null = null
+  let last = false
+  return (marks: AppState['botItemActivityMarks'], countedBotKeys: string): boolean => {
+    if (marks !== lastMarks || countedBotKeys !== lastKeys) {
+      lastMarks = marks
+      lastKeys = countedBotKeys
+      last = hasBotItemMarkedUnread(
+        marks,
+        new Set(countedBotKeys ? countedBotKeys.split('\u0001') : [])
+      )
+    }
+    return last
+  }
+}
+
 export type ActivityInboxAttention = {
   /** An agent waits on you, or has an outcome you haven't read. */
   agents: boolean
@@ -77,8 +96,15 @@ export function useActivityInboxAttention(): ActivityInboxAttention {
   const botTasks = useSyncExternalStore(subscribeToBotsAndSeen, () =>
     hasActivityInboxBotAttention(botsEnabled)
   )
-  // An item you re-marked unread is news again, though the bot's seen cursor has passed it.
-  const markedUnread = useAppStore((state) => hasBotItemMarkedUnread(state.botItemActivityMarks))
+  // An item you re-marked unread is news again, though the bot's seen cursor has passed it; only for a bot
+  // the inbox lists, as botTasks counts, since marks are pruned only while the inbox is open.
+  const [selectMarkedUnread] = useState(createMarkedUnreadSelector)
+  const countedBotKeys = useSyncExternalStore(subscribeToBotChanges, () =>
+    readActivityInboxBotKeys(botsEnabled)
+  )
+  const markedUnread = useAppStore((state) =>
+    selectMarkedUnread(state.botItemActivityMarks, countedBotKeys)
+  )
   // A request is a to-do: it lights the dot until it is decided or expires.
   const access = useLiveAccessRequests().length > 0
   return { agents, bots: botsEnabled && (botTasks || markedUnread || access) }

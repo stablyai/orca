@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import type { BotItem } from '../../../../../shared/bots/bot-items'
 import {
+  botItemMarkKeysByBot,
   clearBotItemMarkPatch,
+  hasBotItemMarkedUnread,
   isBotItemCleared,
   isBotItemUnread,
   pruneBotItemMarksPatch,
@@ -45,8 +47,37 @@ describe('bot item activity marks', () => {
       'local\u0000b1\u0000gone': { seen: 1 },
       'local\u0000b2\u0000other': { seen: 1 }
     }
-    expect(pruneBotItemMarksPatch(marks, bot, [{ uid: 'live' }])).toEqual({
+    expect(pruneBotItemMarksPatch(marks, bot, [item('live', 1)])).toEqual({
       'local\u0000b1\u0000gone': null
+    })
+    // The one-pass grouping hands each bot exactly its own keys.
+    const b1Keys = botItemMarkKeysByBot(marks).get('local\u0000b1')
+    expect(b1Keys).toEqual(['local\u0000b1\u0000live', 'local\u0000b1\u0000gone'])
+    expect(pruneBotItemMarksPatch(marks, bot, [item('live', 1)], b1Keys)).toEqual({
+      'local\u0000b1\u0000gone': null
+    })
+  })
+
+  it('expires manual unread overrides on newer events while preserving other marks', () => {
+    const key = 'local\u0000b1\u0000i1'
+    const marks = { [key]: { seen: 5, cleared: 3, unread: 5 } }
+    const at5 = item('i1', 5)
+    expect(pruneBotItemMarksPatch(marks, bot, [at5])).toBeNull()
+    expect(isBotItemUnread(at5, 7, marks[key])).toBe(true)
+
+    const at7 = item('i1', 7)
+    expect(isBotItemUnread(at7, 7, marks[key])).toBe(false)
+    const patch = pruneBotItemMarksPatch(marks, bot, [at7])
+    expect(patch).toEqual({ [key]: { seen: 5, cleared: 3 } })
+    const pruned = patch?.[key] ?? undefined
+    const counted = new Set(['local\u0000b1'])
+    expect(hasBotItemMarkedUnread(pruned ? { [key]: pruned } : {}, counted)).toBe(false)
+    // An unread mark lights the dot only for a bot the inbox lists.
+    expect(hasBotItemMarkedUnread(marks, counted)).toBe(true)
+    expect(hasBotItemMarkedUnread(marks, new Set(['local\u0000b2']))).toBe(false)
+    expect(isBotItemUnread(at7, 5, pruned)).toBe(true)
+    expect(pruneBotItemMarksPatch({ [key]: { unread: 5 } }, bot, [at7])).toEqual({
+      [key]: null
     })
   })
 })

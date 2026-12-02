@@ -5,12 +5,16 @@ import type { AgentStatusEntry } from '../../../../../shared/agent-status/contra
 import type { Bot } from '../../../../../shared/bot-types'
 import { migrationUnsupportedToAgentStatusEntry } from '../../../../../shared/agent-status/presentation/migration-unsupported-agent-entry'
 import {
+  readBotHostIds,
+  readBotHostListed,
   readBotHostState,
   readBotItemsNeedingOwner,
   readBotNeedsYouOthersLast,
   readBots,
+  readHostBots,
   subscribeToBotChanges
 } from '@/lib/bot-catalog-snapshot'
+import { botRefKey } from '@/lib/bot-hosts'
 import type { HostAccessRequest } from '@/lib/bot-access-requests'
 import { readBotItemsSeen, subscribeBotItemsSeen } from '@/lib/bot-items-seen'
 import {
@@ -194,6 +198,27 @@ export function readActivityInboxBots(botsEnabled: boolean): ActivityInboxBot[] 
     }
   }
   return result
+}
+
+/** The counted bots' `botRefKey`s as one primitive, so a store selector can key on it. */
+export function readActivityInboxBotKeys(botsEnabled: boolean): string {
+  return readActivityInboxBots(botsEnabled)
+    .map(({ bot }) => botRefKey(bot))
+    .join('\u0001')
+}
+
+/**
+ * Whether the bot's live host has read its list and no longer lists the bot. Not a paused bot, a bot with no
+ * Needs you count (snoozed and stale items aren't counted), nor an offline or unlisted host's: those come back.
+ * Nor any bot of an empty list, which a host without its store answers.
+ */
+export function isBotDroppedByLiveHost(hostId: string, botId: string): boolean {
+  const host = readBotHostIds().find((id) => id === hostId)
+  if (host === undefined || readBotHostState(host) !== 'live' || !readBotHostListed(host)) {
+    return false
+  }
+  const bots = readHostBots(host)
+  return bots.length > 0 && !bots.some((bot) => bot.id === botId)
 }
 
 /**

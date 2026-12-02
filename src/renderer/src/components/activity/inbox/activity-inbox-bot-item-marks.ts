@@ -10,7 +10,7 @@ import {
 
 export type BotItemActivityMarks = Readonly<Record<string, BotItemActivityMark>>
 
-export const botItemOthersLast = (item: BotItem): number =>
+export const botItemOthersLast = (item: Pick<BotItem, 'othersLastEventId'>): number =>
   parseBotItemEventId(item.othersLastEventId) ?? 0
 
 export function botItemMarkKey(bot: BotRef, item: Pick<BotItem, 'uid'>): string {
@@ -77,29 +77,63 @@ export function clearBotItemMarkPatch(
   return { ...rest, cleared: Math.max(rest.cleared ?? 0, botItemOthersLast(item)) }
 }
 
-/** Whether any item is re-marked unread; marks live only while their item is in Needs you. */
-export function hasBotItemMarkedUnread(marks: BotItemActivityMarks): boolean {
+// A mark key is `hostId\0botId\0uid`; its bot is the `botRefKey` before the last separator.
+const markBotKey = (key: string): string => key.slice(0, key.lastIndexOf('\u0000'))
+
+/** Whether an item of a counted bot (by `botRefKey`) is re-marked unread, as the dot's bot signal counts. */
+export function hasBotItemMarkedUnread(
+  marks: BotItemActivityMarks,
+  countedBotKeys: ReadonlySet<string>
+): boolean {
+  if (countedBotKeys.size === 0) {
+    return false
+  }
   for (const key in marks) {
-    if (marks[key].unread !== undefined) {
+    if (marks[key].unread !== undefined && countedBotKeys.has(markBotKey(key))) {
       return true
     }
   }
   return false
 }
 
-/** Deletes the bot's marks for items that left Needs you, so marks live only as long as their rows can. */
+/** Every mark key grouped by its bot's `botRefKey`, in one pass, so each bot's prune reads only its own. */
+export function botItemMarkKeysByBot(marks: BotItemActivityMarks): Map<string, string[]> {
+  const byBot = new Map<string, string[]>()
+  for (const key in marks) {
+    const botKey = markBotKey(key)
+    const keys = byBot.get(botKey)
+    if (keys) {
+      keys.push(key)
+    } else {
+      byBot.set(botKey, [key])
+    }
+  }
+  return byBot
+}
+
+/** Drops marks for items that left Needs you, and manual unread overrides superseded by newer events. */
 export function pruneBotItemMarksPatch(
   marks: BotItemActivityMarks,
   bot: BotRef,
-  liveItems: readonly Pick<BotItem, 'uid'>[]
-): Record<string, null> | null {
+  liveItems: readonly Pick<BotItem, 'uid' | 'othersLastEventId'>[],
+  /** This bot's mark keys, from `botItemMarkKeysByBot`; found by scanning every mark when omitted. */
+  botKeys?: readonly string[]
+): Record<string, BotItemActivityMark | null> | null {
   const prefix = botItemActivityMarkPrefix(bot.hostId, bot.id)
-  const live = new Set(liveItems.map((item) => botItemMarkKey(bot, item)))
-  let patch: Record<string, null> | null = null
-  for (const key of Object.keys(marks)) {
-    if (key.startsWith(prefix) && !live.has(key)) {
+  const live = new Map(
+    liveItems.map((item) => [botItemMarkKey(bot, item), botItemOthersLast(item)])
+  )
+  let patch: Record<string, BotItemActivityMark | null> | null = null
+  for (const key of botKeys ?? Object.keys(marks).filter((key) => key.startsWith(prefix))) {
+    const othersLast = live.get(key)
+    const mark = marks[key]
+    if (othersLast === undefined) {
       patch ??= {}
       patch[key] = null
+    } else if (mark.unread !== undefined && othersLast > mark.unread) {
+      const { unread: _unread, ...rest } = mark
+      patch ??= {}
+      patch[key] = Object.keys(rest).length > 0 ? rest : null
     }
   }
   return patch

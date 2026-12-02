@@ -56,11 +56,17 @@ export function useActivityInboxKeyboard({
   }, [])
 
   const onFocus = useCallback((event: React.FocusEvent<HTMLElement>) => {
-    const row = event.target instanceof Element ? event.target.closest(`[${ROW_ATTRIBUTE}]`) : null
-    const key = row?.getAttribute(ROW_ATTRIBUTE)
-    if (key) {
-      setFocusedKey(key)
+    const target = event.target
+    const key =
+      target instanceof Element
+        ? target.closest(`[${ROW_ATTRIBUTE}]`)?.getAttribute(ROW_ATTRIBUTE)
+        : null
+    if (!key) {
+      return
     }
+    // A new active row scrolls into view, which on mouse-down would move a clipped row out from under the click.
+    const keyboardFocus = target instanceof Element && target.matches(':focus-visible')
+    setFocusedKey((current) => (keyboardFocus || current === key ? key : null))
   }, [])
 
   const onKeyDown = useCallback(
