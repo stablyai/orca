@@ -396,4 +396,164 @@ describe('orchestration.check audience isolation on bound external conversations
     expect(db.getMessageById(answerMsg.id)?.read).toBe(1)
     expect(db.getMessageById(privatePeerMsg.id)?.read).toBe(0)
   })
+
+  it('recovers when a cross-audience outstanding delivery sits ahead of matching mail', async () => {
+    const { db, ctx, run, mailbox, addRunMessage, pointerOpenerFor } = setupBoundEnv()
+    const orcaMsg = addRunMessage('orca', 0)
+    // Simulate an aborted Orca-turn check that left an outstanding delivery containing only orcaMsg.
+    const stale = db.getOrCreateMailboxDelivery({
+      runId: run.id,
+      mailboxHandle: mailbox,
+      consumerGeneration: run.consumer_generation
+    })
+    expect(stale?.messages.map((m) => m.id)).toEqual([orcaMsg.id])
+
+    const connectorMsg = addRunMessage('connector', 1)
+    activeOpener = pointerOpenerFor(connectorMsg, 'item-card-connector')
+
+    const extCheck = (await harness.call(
+      'orchestration.check',
+      { run: run.id, terminal: SESSION_HANDLE },
+      ctx
+    )) as { messages: { id: string }[]; count: number }
+
+    expect(extCheck.messages.map((m) => m.id)).toEqual([connectorMsg.id])
+    expect(db.getMessageById(connectorMsg.id)?.read).toBe(1)
+    expect(db.getMessageById(orcaMsg.id)?.read).toBe(0)
+    expect(db.getDeliveryRaw(stale!.delivery.id)?.status).toBe('fenced')
+
+    // Orca turn still receives orcaMsg afterward.
+    activeOpener = pointerOpenerFor(orcaMsg, 'item-card-orca')
+    const orcaCheck = (await harness.call(
+      'orchestration.check',
+      { run: run.id, terminal: SESSION_HANDLE },
+      ctx
+    )) as { messages: { id: string }[]; count: number }
+    expect(orcaCheck.messages.map((m) => m.id)).toEqual([orcaMsg.id])
+    expect(db.getMessageById(orcaMsg.id)?.read).toBe(1)
+  })
+
+  it('continues check --wait past opposite-audience arrivals until matching mail arrives', async () => {
+    const { db, runtime, ctx, run, mailbox, addRunMessage } = setupBoundEnv()
+    activeOpener = makeOpenerItem(
+      {
+        kind: 'message',
+        role: 'user',
+        blocks: [{ type: 'text', text: 'Slack question' }],
+        connectorConversation: { source: 'slack', externalId: 'T1:C1:1700000000.000001' }
+      },
+      'item-slack-wait'
+    )
+
+    const waitPromise = harness.call(
+      'orchestration.check',
+      { run: run.id, terminal: SESSION_HANDLE, wait: true, timeoutMs: 2_000 },
+      ctx
+    ) as Promise<{ messages: { id: string }[]; count: number; timedOut: boolean }>
+
+    // First arrival is opposite-audience (orca); must not terminate --wait early.
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    const orcaMsg = addRunMessage('orca', 0)
+    runtime.notifyMessageArrived(mailbox, orcaMsg.type)
+
+    // Second arrival matches the external turn.
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    const connectorMsg = addRunMessage('connector', 1)
+    runtime.notifyMessageArrived(mailbox, connectorMsg.type)
+
+    const result = await waitPromise
+    expect(result.timedOut).toBe(false)
+    expect(result.messages.map((m) => m.id)).toEqual([connectorMsg.id])
+    expect(db.getMessageById(connectorMsg.id)?.read).toBe(1)
+    expect(db.getMessageById(orcaMsg.id)?.read).toBe(0)
+  })
+
+  it('avoids rescanning excluded opposite-audience backlog on repeated unchanged checks', async () => {
+    const { db, ctx, run, addRunMessage } = setupBoundEnv()
+    for (let i = 0; i < 120; i++) {
+      addRunMessage('orca', i)
+    }
+    activeOpener = makeOpenerItem(
+      {
+        kind: 'message',
+        role: 'user',
+        blocks: [{ type: 'text', text: 'Slack question' }],
+        connectorConversation: { source: 'slack', externalId: 'T1:C1:1700000000.000001' }
+      },
+      'item-slack-cache'
+    )
+
+    // Cold check advances the high-water cursor past all 120 excluded rows.
+    const first = (await harness.call(
+      'orchestration.check',
+      { run: run.id, terminal: SESSION_HANDLE },
+      ctx
+    )) as { count: number }
+    expect(first.count).toBe(0)
+
+    // Second unchanged check must not re-query message_sender_dispatch or copy message bodies.
+    const prepareSpy = vi.spyOn(db.db, 'prepare')
+    const second = (await harness.call(
+      'orchestration.check',
+      { run: run.id, terminal: SESSION_HANDLE },
+      ctx
+    )) as { count: number }
+    expect(second.count).toBe(0)
+    const sqls = prepareSpy.mock.calls.map(([sql]) => String(sql))
+    expect(sqls.some((sql) => sql.includes('message_sender_dispatch'))).toBe(false)
+    expect(sqls.some((sql) => sql.includes('SELECT * FROM messages'))).toBe(false)
+  })
+
+  it('preserves idx_messages_unread_current_run_type on bound typed peeks', async () => {
+    const { db, ctx, run, mailbox } = setupBoundEnv()
+    const task = db.createTask({ runId: run.id, spec: 'typed peek' })
+    const dispatch = db.createDispatchContext({
+      taskId: task.id,
+      assigneeHandle: 'term_worker_q',
+      creator: { kind: 'terminal', handle: SESSION_HANDLE, turnSource: 'connector' },
+      maxDepth: Number.MAX_SAFE_INTEGER
+    })
+    for (let i = 0; i < 60; i++) {
+      db.insertMessage({
+        runId: run.id,
+        from: 'term_worker_q',
+        to: mailbox,
+        subject: `status ${i}`,
+        body: 'noise',
+        type: 'status',
+        senderDispatchId: dispatch.id
+      })
+    }
+    const questionMsg = db.insertMessage({
+      runId: run.id,
+      from: 'term_worker_q',
+      to: mailbox,
+      subject: 'need input',
+      body: 'question body',
+      type: 'question',
+      senderDispatchId: dispatch.id
+    })
+    activeOpener = makeOpenerItem(
+      {
+        kind: 'message',
+        role: 'user',
+        blocks: [{ type: 'text', text: 'Slack question' }],
+        connectorConversation: { source: 'slack', externalId: 'T1:C1:1700000000.000001' }
+      },
+      'item-slack-peek'
+    )
+
+    const prepareSpy = vi.spyOn(db.db, 'prepare')
+    const peeked = (await harness.call(
+      'orchestration.check',
+      { run: run.id, terminal: SESSION_HANDLE, peek: true, types: 'question' },
+      ctx
+    )) as { messages: { id: string }[]; count: number }
+
+    expect(peeked.messages.map((m) => m.id)).toEqual([questionMsg.id])
+    const sqls = prepareSpy.mock.calls.map(([sql]) => String(sql))
+    expect(
+      sqls.some((sql) => sql.includes('INDEXED BY idx_messages_unread_current_run_type'))
+    ).toBe(true)
+  })
 })

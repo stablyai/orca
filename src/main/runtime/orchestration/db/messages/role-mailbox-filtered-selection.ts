@@ -1,56 +1,9 @@
-import type { MessageRow, MessageType } from '../orchestration-records'
+import type { MessageType } from '../orchestration-records'
 import type { OrchestrationDb } from '../orchestration-db'
-import { ORCHESTRATION_DELIVERY_BATCH_LIMIT } from './mailbox-routing-page'
 
-/** Page through unread Run/role mailbox rows in sequence order, keeping only audience-matching rows. */
-export function selectFilteredMailboxMessageIds(
-  db: OrchestrationDb,
-  params: {
-    runId: string
-    mailboxHandle: string
-    limit: number
-    wakeTypes?: MessageType[]
-    filterMessages: (messages: readonly MessageRow[]) => MessageRow[]
-  }
-): string[] {
-  const selected: MessageRow[] = []
-  let afterSequence = -1
-  let wakeTypeMatched = !params.wakeTypes?.length
-  const wakeTypeSet = params.wakeTypes?.length ? new Set(params.wakeTypes) : undefined
-  const pageStmt = db.db.prepare(
-    `SELECT * FROM messages
-     WHERE run_id = ? AND to_handle = ? AND read = 0
-       AND delivery_contract = 'current_delivery'
-       AND sequence > ?
-     ORDER BY sequence ASC LIMIT ?`
-  )
-  for (;;) {
-    const page = pageStmt.all(
-      params.runId,
-      params.mailboxHandle,
-      afterSequence,
-      ORCHESTRATION_DELIVERY_BATCH_LIMIT
-    ) as MessageRow[]
-    if (page.length === 0) {
-      break
-    }
-    afterSequence = page.at(-1)!.sequence
-    for (const message of params.filterMessages(page)) {
-      if (wakeTypeSet?.has(message.type)) {
-        wakeTypeMatched = true
-      }
-      if (selected.length < params.limit) {
-        selected.push(message)
-      }
-    }
-    if (selected.length >= params.limit && wakeTypeMatched) {
-      break
-    }
-    if (page.length < ORCHESTRATION_DELIVERY_BATCH_LIMIT) {
-      break
-    }
-  }
-  return wakeTypeMatched ? selected.map((message) => message.id) : []
+export type AudienceDeliverySelection = {
+  messageIds: string[]
+  hasMore: boolean
 }
 
 export function selectUnfilteredMailboxMessageIds(

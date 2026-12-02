@@ -115,8 +115,12 @@ export async function checkDirectMailbox(args: {
       )
     }
     const next = await readAndReturn()
-    // A wake for other mail at this address does not answer a check for one Run id's mail.
-    if (next.count > 0 || waitResult === 'timed_out' || args.runId === undefined) {
+    // A wake for other mail at this address does not answer a check for one Run id's or audience's mail.
+    if (
+      next.count > 0 ||
+      waitResult === 'timed_out' ||
+      (args.runId === undefined && !audienceFilter)
+    ) {
       return next
     }
   }
