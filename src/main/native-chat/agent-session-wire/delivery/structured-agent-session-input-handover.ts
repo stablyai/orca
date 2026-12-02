@@ -92,14 +92,7 @@ export async function beginStructuredAgentSessionInputHandover(
         () => binding,
         validate,
         toolsRefresh,
-        () => readAccount() !== accountOverride,
-        () => {
-          const record = deps.record(sessionId)
-          if (record?.accountOverride !== accountOverride) {
-            return true
-          }
-          return record?.accountOverride ? deps.scopedAccountMismatch?.(record, binding) : undefined
-        }
+        () => readAccount() !== accountOverride
       ),
       continueInput: async (signal, rebind, reason = 'auto') => {
         const failed = (

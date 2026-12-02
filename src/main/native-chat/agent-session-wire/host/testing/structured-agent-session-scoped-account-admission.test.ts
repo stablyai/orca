@@ -74,17 +74,6 @@ async function openScopedChat() {
   }
 }
 
-it('never writes fresh input to the previous Codex account when the saved choice predates handover', async () => {
-  const chat = await openScopedChat()
-  const old = chat.child()
-  chat.oweWake()
-  await chat.selectB()
-  expect(await chat.send('use the selected account').result).toMatchObject({ ok: true })
-  await chat.idle()
-  expect(chat.child()).toBe(old)
-  expect(chat.writes).toEqual(['/fixture/a'])
-})
-
 it('keeps the old child when it gains owed work during an account-driven stop', async () => {
   const chat = await openScopedChat()
   const old = chat.child()

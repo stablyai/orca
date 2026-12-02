@@ -14,7 +14,6 @@ import type { CodexSettingsPromotionHomes } from '../settings/config-settings-pr
 import { syncSystemConfigIntoManagedCodexHome } from '../settings/codex-config-mirror'
 import type { AgentSessionAccountOverride } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-override'
 import { prepareCodexChatAccountOffMain } from '../../trust/project-trust/codex-project-trust-worker-client'
-import { getSystemCodexHomePath } from './codex-home-paths'
 
 export function createCodexRuntimeHomeLaunchPreparation(deps: {
   getRuntimeHome: () => Pick<
@@ -77,7 +76,6 @@ export function createCodexRuntimeHomeLaunchPreparation(deps: {
         : await runtimeHome.prepareForCodexLaunchAsync(target, launchEnv, options)
       if (chatAccount?.kind === 'managed' && runtimeHomePath) {
         await prepareCodexChatAccountOffMain(runtimeHomePath)
-        mirrorHomes = { runtimeHomePath, systemHomePath: getSystemCodexHomePath() }
       }
       const launchesCodex = launchContext?.launchesCodex === true
       if (runtimeHomePath === null && target?.runtime !== 'wsl') {

@@ -1,7 +1,6 @@
 // Replace a chat's agent the chat outgrew: before a send's handover, or after an account switch.
 
 import type { AgentJournalSubmission } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { StructuredAgentSessionClientDelivery } from '../publication/subscribers/structured-agent-session-client-delivery'
 import type { StructuredAgentSessionStopEnding } from '../termination/structured-agent-session-host-stop-event'
 import type {
@@ -9,7 +8,6 @@ import type {
   StructuredAgentSessionHostSession
 } from '../host/structured-agent-session-host-types'
 import {
-  launchedUnderOtherAccount,
   prepareAccountChildRetirement,
   retireOutgrownStructuredAgentSessionChild,
   structuredAgentSessionChildOwesWork
@@ -69,18 +67,12 @@ export function createStructuredAgentSessionOutgrownRetirement(input: {
   retainedWork: (sessionId: string, continuingId?: string) => RetirementDeps['work']
   readStopping: StructuredAgentSessionClientDelivery['readStopping']
   stopAgent: (sessionId: string, ending: StructuredAgentSessionStopEnding) => Promise<void>
-}): Pick<
-  StructuredAgentSessionDeliveryLoopDeps,
-  'stopAccountTransitionChild' | 'scopedAccountMismatch'
-> & {
+}): Pick<StructuredAgentSessionDeliveryLoopDeps, 'stopAccountTransitionChild'> & {
   retireOutgrownChild: StructuredAgentSessionOutgrownRetirement
 } {
   const { deps, sessions } = input
   const { launchTools } = deps
   const workHost = { store: deps.store, sessions }
-  const readLaunchHome = async (record: AgentSessionRecord) =>
-    (await deps.launchAccountHome?.(record, 'identity')) ?? null
-  const readLaunchKey = (sessionId: string) => deps.adapter.launchAccountKey?.(sessionId) ?? null
   const retireOutgrownChild: StructuredAgentSessionOutgrownRetirement = async (
     sessionId,
     continuingId,
@@ -117,9 +109,9 @@ export function createStructuredAgentSessionOutgrownRetirement(input: {
       },
       launchAccountHome: async () => {
         const record = deps.store.getRecord(sessionId)
-        return record ? readLaunchHome(record) : null
+        return record ? ((await deps.launchAccountHome?.(record, 'identity')) ?? null) : null
       },
-      launchAccountKey: () => readLaunchKey(sessionId),
+      launchAccountKey: () => deps.adapter.launchAccountKey?.(sessionId) ?? null,
       requireLaunchAccount: deps.store.getRecord(sessionId)?.accountOverride != null,
       launchToolsChanged: async () => {
         const kept = await deps.adapter.keptLaunchOutgrown?.(
@@ -163,14 +155,7 @@ export function createStructuredAgentSessionOutgrownRetirement(input: {
       }
       await input.stopAgent(sessionId, { cause: 'evict', onlyIf })
       return session.child === null
-    },
-    scopedAccountMismatch: (record, child) =>
-      launchedUnderOtherAccount(
-        child,
-        () => readLaunchHome(record),
-        () => readLaunchKey(record.sessionId),
-        true
-      )
+    }
   }
 }
 
