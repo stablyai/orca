@@ -11,10 +11,7 @@ import {
   validateOrcadManagedStopRequest
 } from './orcad-managed-stop-request'
 import { claimOrcadManagedStopDecision } from './orcad-managed-stop-decision'
-import {
-  cancelOrcadManagedStop,
-  withdrawOrcadManagedStopRequest
-} from './orcad-managed-stop-cancellation'
+import { cancelOrcadManagedStop } from './orcad-managed-stop-cancellation'
 import {
   holdOrcadTerminalAdmissionUntilExit,
   ownsOrcadStopAdmissionFence
@@ -139,14 +136,12 @@ export function installOrcadStopRequestListeners(
           const decision = claimOrcadManagedStopDecision(request, 'dispatched', () =>
             ownsOrcadStopAdmissionFence(request)
           )
-          if (decision === null) {
-            cancelOrcadManagedStop(request)
+          if (decision !== 'dispatched') {
+            cancelOrcadManagedStop(request, decision)
+            if (decision === 'canceled') {
+              throw new Error('orcad_managed_stop_canceled')
+            }
             return null
-          }
-          if (decision === 'canceled') {
-            // Withdraw canceled requests so later transactions can publish their own.
-            withdrawOrcadManagedStopRequest(request)
-            throw new Error('orcad_managed_stop_canceled')
           }
           if (request.admissionDeadline !== undefined) {
             holdOrcadTerminalAdmissionUntilExit()

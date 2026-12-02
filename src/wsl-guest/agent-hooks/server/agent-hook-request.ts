@@ -114,6 +114,7 @@ export async function handleRelayHookRequest(
       options.env,
       {
         deferCompactOwnershipToClient: true,
+        deferRowRestatementToClient: true,
         admitOpenCodeTui: (identity) => {
           const admission = admitRelayOpenCodeTui(options, identity)
           admittedOpenCodeTuiOwner = admission === true

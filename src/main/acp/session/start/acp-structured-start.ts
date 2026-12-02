@@ -38,6 +38,7 @@ export async function startAcpStructuredSession(
   const sessionId = input.identity.sessionId
   const generation = deps.mintGeneration?.() ?? randomUUID()
   children.endings.admit(sessionId, generation)
+  let releaseSpawnWindow: (() => void) | undefined
   try {
     // The selection is read before the spawn; the key is the login preparation left, else the
     // selection as the child spawns.
@@ -49,7 +50,8 @@ export async function startAcpStructuredSession(
       deps: deps,
       generation,
       abandoned: () => attempt.signal.aborted,
-      track: (connection, launch) => {
+      track: (connection, launch, releaseWindow) => {
+        releaseSpawnWindow = releaseWindow
         const { launchAccount: account } = launch.spec
         const prepared = launch.preparedAccount
         // A launch on another home or store, which no saved account names, records none.
@@ -116,6 +118,9 @@ export async function startAcpStructuredSession(
     const exitedOnItsOwn =
       connection?.exited === true && !attempt.signal.aborted && !connection.lostBeforeExit
     const cleaned = connection && (await connection.close().catch(() => false))
+    if (!connection || cleaned) {
+      releaseSpawnWindow?.()
+    }
     // Read after cleanup, which may be what observes the refusal; it outranks generic errors.
     const refused = connection?.lostBeforeExit
     const cause = refused ? acpRefusedStart(refused) : error
