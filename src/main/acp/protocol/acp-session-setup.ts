@@ -6,6 +6,7 @@ import {
 import type { z } from 'zod'
 import type { AntigravityChatAuthConfig } from '../../../shared/agent-accounts/antigravity/antigravity-chat-auth-config'
 import {
+  ACP_RESOURCE_NOT_FOUND,
   AcpAgentError,
   AcpAuthRequiredError,
   AcpRpcError,
@@ -116,8 +117,6 @@ async function authenticateAcpSession(
   }
 }
 
-const ACP_RESOURCE_NOT_FOUND = -32002
-
 function canFallBackToSessionLoad(error: unknown): boolean {
   return (
     error instanceof AcpAgentError &&
@@ -179,7 +178,14 @@ export async function setupAcpSession(
         }
       } catch (error) {
         if (load && canFallBackToSessionLoad(error)) {
-          return loadSession()
+          try {
+            return await loadSession()
+          } catch (loadError) {
+            if (loadError instanceof Error && loadError.cause === undefined) {
+              loadError.cause = error
+            }
+            throw loadError
+          }
         }
         throw error
       }

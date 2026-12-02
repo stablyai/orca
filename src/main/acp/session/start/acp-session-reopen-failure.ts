@@ -17,6 +17,7 @@ import {
 import type { ProviderTimelineEvent } from '../../../native-chat/agent-session-timeline/provider-timeline-event'
 import { createLegacyProviderTimelineIdentityScheme } from '../../../native-chat/agent-session-timeline/provider-timeline-identity'
 import {
+  ACP_RESOURCE_NOT_FOUND,
   AcpAgentError,
   AcpAuthRequiredError,
   AcpRpcError,
@@ -31,7 +32,6 @@ import { providerRequestTimeoutOf } from '../../../provider-process/provider-req
 import { retryAcpRequest } from '../../protocol/acp-request-retry'
 import { withAcpStartupDiagnostic } from './acp-startup-diagnostic'
 
-const ACP_RESOURCE_NOT_FOUND = -32002
 // Without a `cwd`, OpenCode 2.x lists every folder's sessions.
 const sessionListPage = lazyZodSchema(() =>
   z.object({
@@ -270,8 +270,14 @@ export function acpSessionNotRestoredRow(
   lostKey: string,
   providerSessionId: string,
   agentName: string,
-  reason: string
+  reason: string,
+  carriesHistory = false
 ): ProviderTimelineEvent[] {
+  const kind = acpIsBackendReplacementReason(reason)
+    ? 'sessionBackendChanged'
+    : carriesHistory
+      ? 'sessionRestoredWithHistory'
+      : 'sessionNotRestored'
   return [
     {
       type: 'item.update',
@@ -280,12 +286,7 @@ export function acpSessionNotRestoredRow(
       body: {
         kind: 'status',
         tone: 'warning',
-        ...agentSessionFailureWords(
-          agentSessionFailureFact(
-            acpIsBackendReplacementReason(reason) ? 'sessionBackendChanged' : 'sessionNotRestored'
-          ),
-          { surface: 'row', agentName }
-        )
+        ...agentSessionFailureWords(agentSessionFailureFact(kind), { surface: 'row', agentName })
       },
       join: { thread: providerSessionId }
     }

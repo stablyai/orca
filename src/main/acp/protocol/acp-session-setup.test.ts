@@ -82,23 +82,69 @@ it('falls back to session/load when session/resume fails with a non-404 agent er
   expect(calls).toEqual(['session/resume', 'session/load'])
 })
 
-it('does not fall back to session/load on resource-not-found, temporary, or auth errors from session/resume', async () => {
-  for (const error of [
-    new AcpAgentError(-32002, 'Conversation not found'),
-    new AcpAgentError(-32603, 'session_busy'),
-    new AcpAuthRequiredError('Sign in required')
-  ]) {
-    const calls: string[] = []
-    await expect(
-      setupAcpSession(
-        { ...INITIALIZED, authMethods: [] },
-        { cwd: '/workspace', mcpServers: [], sessionId: 'conv-1', resumePreference: 'resume' },
-        async (method) => {
-          calls.push(method)
-          throw error
+it.each([
+  ['resource-not-found', new AcpAgentError(-32002, 'Conversation not found')],
+  ['temporary', new AcpAgentError(-32603, 'session_busy')],
+  ['auth', new AcpAuthRequiredError('Sign in required')]
+])('does not fall back to session/load on %s error from session/resume', async (_label, error) => {
+  const calls: string[] = []
+  await expect(
+    setupAcpSession(
+      { ...INITIALIZED, authMethods: [] },
+      { cwd: '/workspace', mcpServers: [], sessionId: 'conv-1', resumePreference: 'resume' },
+      async (method) => {
+        calls.push(method)
+        throw error
+      }
+    )
+  ).rejects.toThrow(error.message)
+  expect(calls).toEqual(['session/resume'])
+})
+
+it('preserves the session/resume error as cause when fallback session/load also fails', async () => {
+  const resumeError = new AcpAgentError(-32603, 'Failed to read session conv-1')
+  const loadError = new AcpAgentError(-32603, 'session/load also failed')
+  const thrown = await setupAcpSession(
+    INITIALIZED,
+    { cwd: '/workspace', mcpServers: [], sessionId: 'conv-1', resumePreference: 'resume' },
+    async (method) => {
+      throw method === 'session/resume' ? resumeError : loadError
+    }
+  ).catch((error: unknown) => error)
+  expect(thrown).toBe(loadError)
+  expect(thrown instanceof Error ? thrown.cause : undefined).toBe(resumeError)
+})
+
+it('propagates received callback rejection and temporary errors from fallback session/load', async () => {
+  const backendChanged = new Error('backend-changed')
+  await expect(
+    setupAcpSession(
+      INITIALIZED,
+      { cwd: '/workspace', mcpServers: [], sessionId: 'conv-1', resumePreference: 'resume' },
+      async (method, _params, schema, received) => {
+        if (method === 'session/resume') {
+          throw new AcpAgentError(-32603, 'Failed to read session conv-1')
         }
-      )
-    ).rejects.toThrow(error.message)
-    expect(calls).toEqual(['session/resume'])
-  }
+        const parsed = schema.parse({})
+        received?.(parsed)
+        return parsed
+      },
+      () => {
+        throw backendChanged
+      }
+    )
+  ).rejects.toBe(backendChanged)
+
+  const busy = new AcpAgentError(-32603, 'session_busy')
+  await expect(
+    setupAcpSession(
+      INITIALIZED,
+      { cwd: '/workspace', mcpServers: [], sessionId: 'conv-1', resumePreference: 'resume' },
+      async (method) => {
+        throw method === 'session/resume'
+          ? new AcpAgentError(-32603, 'Failed to read session conv-1')
+          : busy
+      }
+    )
+  ).rejects.toBe(busy)
 })

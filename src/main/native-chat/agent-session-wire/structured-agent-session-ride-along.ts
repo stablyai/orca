@@ -80,6 +80,8 @@ export function structuredAgentSessionRideAlong(
         linkId: string
         beforeFence: number
         wslDistro: string | null
+        reason?: string
+        replacedAt?: number
       }
     | undefined
   let replacementPreparedLinkId: string | undefined
@@ -97,7 +99,10 @@ export function structuredAgentSessionRideAlong(
         replacementTarget = {
           linkId: link.linkId,
           beforeFence: link.mintedAtFence,
-          wslDistro: record.location.wslDistro
+          wslDistro: record.location.wslDistro,
+          ...(link.replaces
+            ? { reason: link.replaces.reason, replacedAt: link.replaces.replacedAt }
+            : {})
         }
       } else {
         replacementTarget = undefined
@@ -133,6 +138,8 @@ export function structuredAgentSessionRideAlong(
           linkId: target.linkId,
           beforeFence: target.beforeFence,
           submissionId: submission.clientMessageId,
+          ...(target.reason !== undefined ? { reason: target.reason } : {}),
+          ...(target.replacedAt !== undefined ? { replacedAt: target.replacedAt } : {}),
           signal
         },
         ctx.catchUpFailures
@@ -199,8 +206,10 @@ function sendDeliversReplacementCatchUp(
     return false
   }
   return (
-    (body.role === 'user' && body.from !== undefined) ||
-    agentSessionSendDeliversStoppedHistory(submission, body)
+    body.role === 'user' &&
+    (body.from !== undefined ||
+      submission.origin === 'host' ||
+      agentSessionSendDeliversStoppedHistory(submission, body))
   )
 }
 

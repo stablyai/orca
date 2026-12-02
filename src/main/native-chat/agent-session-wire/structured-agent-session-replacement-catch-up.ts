@@ -60,6 +60,8 @@ export async function readReplacementCatchUp(
     linkId: string
     beforeFence: number
     submissionId: string
+    reason?: string
+    replacedAt?: number
     signal?: AbortSignal
   },
   failedAttempts: BoundedMap<string, number> = inMemoryFailedAttempts
@@ -89,6 +91,28 @@ export async function readReplacementCatchUp(
       if (!previous || !refusedBeforeWrite(previous)) {
         failedAttempts.delete(key)
         return null
+      }
+    }
+    // Skip pre-upgrade restore-failed replacements that have already exchanged turns.
+    if (input.reason === 'restore-failed' && input.replacedAt !== undefined) {
+      const newest = await journal.reads.newestTurn()
+      if (input.signal?.aborted) {
+        return null
+      }
+      if (newest) {
+        const turnFence = newest.userItemId
+          ? await journal.reads.itemFence(newest.userItemId)
+          : undefined
+        if (input.signal?.aborted) {
+          return null
+        }
+        if (
+          (turnFence !== undefined && turnFence >= input.beforeFence) ||
+          (newest.startedAt !== undefined && newest.startedAt >= input.replacedAt)
+        ) {
+          failedAttempts.delete(key)
+          return null
+        }
       }
     }
     const context = await journal.reads.continuationContext(
