@@ -4,7 +4,6 @@ import { resolveClaudeCommandAsync } from '../../../codex-cli/command'
 import type { ClaudeProfileDescriptor } from '../claude-profile-paths'
 import { openClaudeProfileSettingsSessionInWorker } from '../setup/claude-profile-setup-worker'
 import type { ClaudeProfileRouterSettings } from './claude-profile-router'
-import type { ClaudeProfileAccountSetups } from './claude-profile-account-setups'
 import { ClaudeProfileSettingsPropagation } from './claude-profile-settings-propagation'
 import type { ClaudeProfileSettingsResult } from './claude-profile-settings-waiters'
 
@@ -47,22 +46,5 @@ export function createClaudeProfileSettingsPropagation(
 export function logSettingsResult(result: ClaudeProfileSettingsResult): void {
   if (!result || result.warnings.length > 0) {
     console.warn('[claude-profile] Account settings sync was incomplete:', result)
-  }
-}
-
-/** Runs `remove` once the account's setup and settings writes have stopped. */
-export async function removeClaudeAccountWhileSettingsStopped(
-  settings: ClaudeProfileSettingsPropagation,
-  setups: Pick<ClaudeProfileAccountSetups, 'inFlight'>,
-  accountId: string,
-  remove: () => Promise<void>
-): Promise<void> {
-  const stopped = settings.beginRemoval(accountId)
-  try {
-    await setups.inFlight(accountId)?.catch(() => {})
-    await stopped
-    await remove()
-  } finally {
-    settings.endRemoval(accountId)
   }
 }

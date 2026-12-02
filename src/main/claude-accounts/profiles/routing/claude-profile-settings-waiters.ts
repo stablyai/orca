@@ -70,16 +70,9 @@ export class ClaudeProfileSettingsWaiters {
     }
   }
 
-  /** `keep`: accounts left waiting because they were requeued for a later read. */
-  settleAll(
-    throughSeq: number,
-    result: ClaudeProfileSettingsResult,
-    keep: (accountId: string) => boolean = () => false
-  ): void {
+  settleAll(throughSeq: number, result: ClaudeProfileSettingsResult): void {
     for (const accountId of this.byAccount.keys()) {
-      if (!keep(accountId)) {
-        this.settle(accountId, throughSeq, result)
-      }
+      this.settle(accountId, throughSeq, result)
     }
   }
 }

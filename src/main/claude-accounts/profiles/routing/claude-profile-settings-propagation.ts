@@ -12,9 +12,6 @@ import { ClaudeSettingsSourceWatch } from './claude-settings-source-watch'
 import {
   armClaudeProfileSettingsSessionStall,
   closeClaudeProfileSettingsSession,
-  noteClaudeProfileSettingsAnswered,
-  requeueYieldedClaudeProfileSettings,
-  yieldClaudeProfileSettingsTurnIfWaited,
   type ClaudeProfileSettingsSessionState
 } from './claude-profile-settings-session-state'
 import {
@@ -40,7 +37,6 @@ export type ClaudeProfileSettingsPropagationDeps = {
     data: ClaudeProfileSettingsSessionData
   ) => Promise<ClaudeProfileSettingsSessionHandle>
   stallMs?: number
-  yieldMs?: number
 }
 
 /**
@@ -169,9 +165,8 @@ export class ClaudeProfileSettingsPropagation {
       return { kind: 'skip', result: this.request(profile, true) }
     }
     const declined = Promise.withResolvers<void>()
-    // False once the worker has exited while queued: its request is dropped, never granted.
-    const held = await holdClaudeAccountSettingsWrites(Promise.race([finished, declined.promise]))
-    if (!held || this.disposed || this.removing.has(id)) {
+    await holdClaudeAccountSettingsWrites(Promise.race([finished, declined.promise]))
+    if (this.disposed || this.removing.has(id)) {
       declined.resolve()
       return { kind: 'skip', result: Promise.resolve(null) }
     }
@@ -180,6 +175,22 @@ export class ClaudeProfileSettingsPropagation {
 
   endRemoval(accountId: string): void {
     this.removing.delete(accountId)
+  }
+
+  /** Runs `remove` once setup and settings writes for the account have stopped. */
+  async whileRemoving(
+    accountId: string,
+    setup: Promise<unknown> | undefined,
+    remove: () => Promise<void>
+  ): Promise<void> {
+    const stopped = this.beginRemoval(accountId)
+    try {
+      await setup?.catch(() => {})
+      await stopped
+      await remove()
+    } finally {
+      this.endRemoval(accountId)
+    }
   }
 
   /** At quit: no new work, watchers closed, and the worker stops after its current account. */
@@ -235,9 +246,8 @@ export class ClaudeProfileSettingsPropagation {
         .filter((entry) => entry.priority === priority)
         .map((entry) => entry.profile)
       if (profiles.length > 0) {
-        const seq = (session.lastSent = this.nextSeq++)
-        session.handle.post({ type: 'sync', seq, profiles, priority })
-        profiles.forEach((p) => session.unanswered.set(p.accountId, { profile: p, priority, seq }))
+        session.lastSent = this.nextSeq++
+        session.handle.post({ type: 'sync', seq: session.lastSent, profiles, priority })
       }
     }
     // Only progress extends the deadline; new requests do not.
@@ -267,8 +277,8 @@ export class ClaudeProfileSettingsPropagation {
           }
           this.outgoing.clear()
         }
-        // Requests the ended session received and never answered, unless requeued after a hand-over.
-        this.waiters.settleAll(this.nextSeq - 1, null, (accountId) => this.outgoing.has(accountId))
+        // Requests the ended session received and never answered.
+        this.waiters.settleAll(this.nextSeq - 1, null)
         if (this.outgoing.size > 0) {
           this.ensureSession()
         }
@@ -293,10 +303,7 @@ export class ClaudeProfileSettingsPropagation {
         handle: await this.deps.openSession(data),
         closing: false,
         lastSent: 0,
-        drops: new Map(),
-        openedAt: Date.now(),
-        unanswered: new Map(),
-        yielded: false
+        drops: new Map()
       }
       markOpened()
       this.session = session
@@ -308,12 +315,6 @@ export class ClaudeProfileSettingsPropagation {
       // The turn ends only when the worker has exited, even after a stall.
       await session.handle.exited
       clearTimeout(session.stall)
-      // Handed over: the next session takes these after the waiting writer.
-      requeueYieldedClaudeProfileSettings(
-        session,
-        this.outgoing,
-        (id) => this.disposed || this.removing.has(id)
-      )
       // Removals still waiting for a drop acknowledgement: nothing can write now.
       for (const resolve of [...session.drops.values()].flat()) {
         resolve()
@@ -325,8 +326,6 @@ export class ClaudeProfileSettingsPropagation {
     if (message.type === 'account') {
       armClaudeProfileSettingsSessionStall(session, this.deps.stallMs)
       this.waiters.settle(message.accountId, message.seq, message.report)
-      noteClaudeProfileSettingsAnswered(session, message.accountId, message.seq)
-      yieldClaudeProfileSettingsTurnIfWaited(session, this.deps.yieldMs)
       return
     }
     if (message.type === 'dropped') {
