@@ -2,6 +2,7 @@
 // Compile a standalone Bun `orcad` binary backed by Rust `orca-terminal-host` and `orca-sidecar`
 // so remote hosts need zero Node.js runtime or N-API (`node-pty` / `@parcel/watcher`) compatibility.
 import { spawn, spawnSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import {
   chmodSync,
   copyFileSync,
@@ -32,8 +33,13 @@ import {
   ORCAD_CLI_ENTRY_FILENAME,
   ORCAD_CLI_PACKAGE_FILENAME,
   ORCAD_EMOJI_SHORTCODE_DATASET,
+  ORCAD_VERSION,
+  ORCAD_VERSION_FILENAME,
+  ORCAD_WINDOWS_CLI_LAUNCHER_FILENAME,
   orcadRipgrepArtifact
 } from '../../../../src/shared/remote-runtime/orcad-distribution/orcad-artifacts.ts'
+import { stageOrcadWindowsProcessTree } from './orcad-windows-process-tree.mjs'
+import { stageOrcadWindowsSecurity } from './orcad-windows-security.mjs'
 
 const ROOT = join(import.meta.dirname, '../../..', '..')
 const argv = process.argv.slice(2)
@@ -158,6 +164,46 @@ writeFileSync(
   cliPackagePath,
   `${JSON.stringify({ type: 'commonjs', private: true, version: cliVersion })}\n`
 )
+const artifactHash = createHash('sha256')
+for (const filename of [
+  `orcad${exeSuffix}`,
+  `bin/orca-terminal-host${exeSuffix}`,
+  `bin/orca-sidecar${exeSuffix}`
+]) {
+  const fullPath = join(outDir, filename)
+  if (existsSync(fullPath)) {
+    artifactHash.update(readFileSync(fullPath))
+  }
+}
+writeFileSync(
+  join(outDir, ORCAD_VERSION_FILENAME),
+  `${ORCAD_VERSION}+${artifactHash.digest('hex').slice(0, 12)}\n`
+)
+
+// 3b. On Windows targets, stage N-API addons (`windows-process-tree.node`, `windows-security.node`) and `bin/orca.exe`.
+if (isWindowsTarget) {
+  for (const [label, stage] of [
+    ['windows-process-tree', () => stageOrcadWindowsProcessTree(ROOT, outDir, buildTargetKey)],
+    ['windows-security', () => stageOrcadWindowsSecurity(ROOT, outDir, buildTargetKey)]
+  ]) {
+    try {
+      stage()
+    } catch (error) {
+      if (process.platform === 'win32') {
+        throw error
+      }
+      console.warn(
+        `[build-orcad-bun] Skipping ${String(label)} addon during non-Windows cross-compile: ${error instanceof Error ? error.message : String(error)}`
+      )
+    }
+  }
+  const winCliSrc = join(ROOT, 'native', 'windows-cli-launcher', '.build', targetArch, 'orca.exe')
+  if (existsSync(winCliSrc)) {
+    const winCliDest = join(outDir, ...ORCAD_WINDOWS_CLI_LAUNCHER_FILENAME.split('/'))
+    mkdirSync(dirname(winCliDest), { recursive: true })
+    copyFileSync(winCliSrc, winCliDest)
+  }
+}
 
 // 4. Stage static runtime assets (emoji shortcodes, ripgrep, native-chat visuals).
 const emojiDest = join(outDir, ORCAD_EMOJI_SHORTCODE_DATASET)
