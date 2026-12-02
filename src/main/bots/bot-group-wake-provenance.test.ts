@@ -2,7 +2,12 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
-import { botGroupTurnOperation, indexBotGroupJournal } from '../../shared/bots/bot-group'
+import {
+  botGroupTurnOperation,
+  indexBotGroupJournal,
+  withBotGroupTurnAnswer,
+  type BotGroupTurn
+} from '../../shared/bots/bot-group'
 import type { AgentJournalMessageItem } from '../../shared/agent-session/journal/agent-session-journal-types'
 import {
   agentJournalItemKey,
@@ -21,7 +26,9 @@ import { completedGroupReplies } from './bot-group-completed-replies'
 import { noteBotGroupMemberReply } from './bot-group-latest'
 import { mailTurnRan } from './bot-group-mail-root'
 import { removeBotFromGroups } from './bot-group-membership'
+import { saveGroupPeerAnswer } from './bot-group-peer-answer'
 import { runtimeBotGroups } from './bot-group-runtime'
+import { BotGroupStore } from './bot-group-store'
 
 const journals = createTrackedJournalOpener()
 let directory: string
@@ -42,19 +49,39 @@ afterEach(async () => {
 it('settles only the opener’s room reply when two item wakes join it, then settles the next wake’s own turn', async () => {
   const sessionId = 'bot-group-member-scout'
   const member = { botId: 'scout', sessionId }
-  const journal = await journals.open({
-    stateDirectory: directory,
-    identity: {
-      sessionId,
-      workspaceId: 'workspace',
-      hostId: 'local',
-      agent: 'codex',
-      providerHandle: codexProviderHandle('thread')
-    }
-  })
+  const atlas = {
+    operationId: 'atlas-original',
+    botId: 'atlas',
+    botName: 'Atlas',
+    avatar: null,
+    agent: 'codex',
+    sessionId: 'bot-group-member-atlas'
+  } satisfies BotGroupTurn
+  const openJournal = () =>
+    journals.open({
+      stateDirectory: directory,
+      identity: {
+        sessionId,
+        workspaceId: 'workspace',
+        hostId: 'local',
+        agent: 'codex',
+        providerHandle: codexProviderHandle('thread')
+      }
+    })
+  let journal = await openJournal()
+  const handoffRead = Promise.withResolvers<void>()
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the room reads the installed journal and publishes revocation here.
   setStructuredAgentSessionHost({
-    journalReads: async () => journal.reads,
+    journalReads: async (id: string) =>
+      id === atlas.sessionId
+        ? {
+            operationWindow: async () => ({ snapshot: { items: [], submissions: [] } }),
+            operationSent: async () => {
+              handoffRead.resolve()
+              return true
+            }
+          }
+        : journal.reads,
     publishBackgroundTasks: () => {}
   } as never)
   const turnOf = (id: string) => codexTurnLifecycleIdentity(sessionId, id)
@@ -112,7 +139,7 @@ it('settles only the opener’s room reply when two item wakes join it, then set
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: room settlement only requires the stores, host and bot list here.
   const roomRuntime = {
     getOrchestrationDb: () => db,
-    bots: { list: () => [] },
+    bots: { list: () => [{ id: 'atlas', name: 'Atlas', avatar: null, agent: 'codex' }] },
     ensureStructuredAgentSessionHost: async () => {},
     notifyBotGroupsChanged: () => {}
   } as never
@@ -125,7 +152,7 @@ it('settles only the opener’s room reply when two item wakes join it, then set
     folder: '/work/release',
     folderWorkspaceId: 'folder:release',
     createdAt: 0,
-    members: [member],
+    members: [member, { botId: atlas.botId, sessionId: atlas.sessionId }],
     replyMode: { kind: 'all' }
   })
   const post = (operationId: string, itemMail = false) =>
@@ -136,7 +163,10 @@ it('settles only the opener’s room reply when two item wakes join it, then set
       author: itemMail ? { kind: 'bot', id: 'scout', name: 'Scout' } : { kind: 'owner' },
       text: itemMail ? 'Scout read its item updates' : 'Review the release notes',
       ...(itemMail ? { fromItems: true } : {}),
-      turns: [{ ...member, operationId, botName: 'Scout', agent: 'codex', avatar: null }]
+      turns: [
+        { ...member, operationId, botName: 'Scout', agent: 'codex', avatar: null },
+        ...(operationId === 'wake-1' ? [atlas] : [])
+      ]
     })
   const finish = async (turnId: string, operationId: string, text: string) => {
     const turnItemId = agentJournalItemKey(turnOf(turnId))
@@ -160,6 +190,7 @@ it('settles only the opener’s room reply when two item wakes join it, then set
     post(wake, true)
     await send(wake, 'turn-a', 'turn-a')
   }
+  saveGroupPeerAnswer(groups, 'wake-1', 'Use build 42.')
   const running = await windowFor(['wake-2', 'wake-1', 'opener'])
   const live = indexBotGroupJournal(running)
   expect(live('opener').items.map(({ itemId }) => itemId)).toContain(firstTurn)
@@ -189,16 +220,33 @@ it('settles only the opener’s room reply when two item wakes join it, then set
     )
   })('wake-2')
   expect(older.items.some(({ itemId }) => itemId === firstTurn)).toBe(true)
-  expect(await replies()).toEqual(new Map())
+  expect(await replies()).toEqual(new Map([['wake-1', 'Use build 42.']]))
   expect(mailTurnRan(saved('wake-1'))).toBe(false)
 
-  await finish('turn-a', 'opener', 'Release notes checked.')
-  expect(await replies()).toEqual(new Map([['opener', 'Release notes checked.']]))
-  expect(saved('opener')).toMatchObject({ reply: 'Release notes checked.', handedOff: [] })
+  await finish('turn-a', 'opener', '@Atlas Release notes checked.')
+  await handoffRead.promise
+  expect(await replies()).toEqual(
+    new Map([
+      ['opener', '@Atlas Release notes checked.'],
+      ['wake-1', 'Use build 42.']
+    ])
+  )
+  expect(saved('opener')).toMatchObject({
+    reply: '@Atlas Release notes checked.',
+    handedOff: ['atlas']
+  })
+  expect(groups.store.message('handoff:opener:atlas')?.turns[0]?.botId).toBe('atlas')
   expect(saved('wake-1')).toMatchObject({ reply: null })
   expect(saved('wake-2')).toMatchObject({ reply: null })
   expect(saved('wake-1')?.handedOff).toBeUndefined()
   expect(saved('wake-2')?.handedOff).toBeUndefined()
+
+  await journal.close()
+  journal = await openJournal()
+  expect(indexBotGroupJournal(await windowFor(['wake-1']))('wake-1')).toEqual({
+    items: [],
+    joined: { ended: true }
+  })
 
   post('fresh-wake', true)
   await send('fresh-wake', 'turn-b', 'turn-a')
@@ -209,14 +257,31 @@ it('settles only the opener’s room reply when two item wakes join it, then set
   await finish('turn-b', 'fresh-wake', 'Follow-up checked.')
   expect(await replies()).toEqual(
     new Map([
-      ['opener', 'Release notes checked.'],
+      ['opener', '@Atlas Release notes checked.'],
+      ['wake-1', 'Use build 42.'],
       ['fresh-wake', 'Follow-up checked.']
     ])
   )
   expect(saved('fresh-wake')).toMatchObject({ reply: 'Follow-up checked.', handedOff: [] })
 
   await removeBotFromGroups(groups, member.botId)
-  expect(saved('wake-1')).toMatchObject({ revoked: true, frozenItems: [], joinedTurn: true })
+  const frozen = groups.store.message('wake-1')!
+  expect(frozen.turns[0]).toMatchObject({
+    revoked: true,
+    frozenItems: [],
+    joinedTurn: true,
+    answer: 'Use build 42.'
+  })
   expect(saved('wake-2')).toMatchObject({ revoked: true, frozenItems: [], joinedTurn: true })
   expect(saved('fresh-wake')?.frozenItems?.some(({ itemId }) => itemId === secondTurn)).toBe(true)
+
+  // A rollback writer knows the frozen rows and durable answer, and strips the unknown join flag.
+  const { joinedTurn: _joined, ...legacyWake } = frozen.turns[0]!
+  const retiredAtlas = { ...atlas, revoked: true as const, frozenItems: [] }
+  groups.store.update({ ...frozen, turns: [retiredAtlas, legacyWake] })
+  const rewritten = new BotGroupStore(db.db).message(frozen.id)!
+  expect(rewritten.turns).toEqual([retiredAtlas, frozen.turns[0]])
+  expect(withBotGroupTurnAnswer([], rewritten.turns[1]!)).toMatchObject([
+    { role: 'assistant', blocks: [{ type: 'text', text: 'Use build 42.' }] }
+  ])
 })

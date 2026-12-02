@@ -24,6 +24,37 @@ function keepFieldTrigger(table: string, field: string): string {
     END;`
 }
 
+// A rollback can rewrite the whole turn array. Restore the marker only on the same frozen operation.
+const MISSING_FROZEN_JOIN = `
+  incoming.type = 'object'
+  AND json_type(incoming.value, '$.joinedTurn') IS NULL
+  AND json_type(incoming.value, '$.revoked') = 'true'
+  AND json_type(incoming.value, '$.frozenItems') = 'array'
+  AND json_array_length(incoming.value, '$.frozenItems') = 0
+  AND EXISTS (
+    SELECT 1 FROM json_each(OLD.record, '$.turns') saved
+    WHERE saved.type = 'object'
+      AND saved.value ->> '$.operationId' = incoming.value ->> '$.operationId'
+      AND json_type(saved.value, '$.joinedTurn') = 'true'
+  )`
+
+const KEEP_FROZEN_JOINS = `
+  CREATE TRIGGER IF NOT EXISTS bot_group_messages_keep_frozen_joins
+  AFTER UPDATE OF record ON bot_group_messages
+  WHEN instr(OLD.record, '"joinedTurn"') > 0 AND EXISTS (
+    SELECT 1 FROM json_each(NEW.record, '$.turns') incoming WHERE ${MISSING_FROZEN_JOIN}
+  )
+  BEGIN
+    UPDATE bot_group_messages SET record = json_set(record, '$.turns', json((
+      SELECT json_group_array(json(turn)) FROM (
+        SELECT CASE WHEN ${MISSING_FROZEN_JOIN}
+          THEN json_set(incoming.value, '$.joinedTurn', json('true'))
+          ELSE NEW.record -> incoming.fullkey END AS turn
+        FROM json_each(NEW.record, '$.turns') incoming ORDER BY incoming.key
+      )
+    ))) WHERE rowid = NEW.rowid;
+  END;`
+
 /** `put` stores no remote members as an empty list; it reads as none. */
 export function withoutClearedRoster(group: BotGroup): BotGroup {
   if (group.remoteMembers?.length !== 0) {
@@ -99,5 +130,6 @@ export function createBotGroupTables(db: Database): boolean {
   for (const [table, field] of KEPT_FIELDS) {
     db.exec(keepFieldTrigger(table, field))
   }
+  db.exec(KEEP_FROZEN_JOINS)
   return indexRemoteAsks(db)
 }

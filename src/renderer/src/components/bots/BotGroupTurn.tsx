@@ -61,14 +61,23 @@ type BotGroupTurnProps = {
 
 export const BotGroupTurn = memo(function BotGroupTurn(props: BotGroupTurnProps) {
   const { turn, session } = props
-  if (turn.joinedTurn) {
+  const { operationId, workerDispatchIds, frozenItems } = turn
+  const readTurn = turn.joinedTurn || frozenItems ? undefined : session?.groupTurnItems
+  const journalTurn = useMemo(
+    () => readTurn?.(operationId, workerDispatchIds),
+    [readTurn, operationId, workerDispatchIds]
+  )
+  const joined = Boolean(turn.joinedTurn || journalTurn?.joined)
+  if (joined && !turn.answer?.trim()) {
     return null
   }
-  const journalTurn = turn.frozenItems
-    ? undefined
-    : session?.groupTurnItems(turn.operationId, turn.workerDispatchIds)
-  return journalTurn?.joined ? null : (
-    <BotGroupTurnBody {...props} items={turn.frozenItems ?? journalTurn?.items ?? noItems} />
+  return (
+    <BotGroupTurnBody
+      {...props}
+      session={joined ? undefined : session}
+      joined={joined}
+      items={joined ? noItems : (frozenItems ?? journalTurn?.items ?? noItems)}
+    />
   )
 })
 
@@ -84,8 +93,10 @@ function BotGroupTurnBody({
   roomRows,
   tabId,
   isVisible,
-  items
-}: BotGroupTurnProps & Pick<BotGroupJournalTurn, 'items'>): React.JSX.Element {
+  items,
+  joined
+}: BotGroupTurnProps &
+  Pick<BotGroupJournalTurn, 'items'> & { joined: boolean }): React.JSX.Element {
   const t = useTranslate()
   useUiLanguageRevision()
   const [expanded, setExpanded] = useState(false)
@@ -104,8 +115,13 @@ function BotGroupTurnBody({
   const submissions = session?.submissions ?? noItems
   const canonical = items.find((item) => item.body.kind === 'turn')
   const lifecycle = canonical?.body.kind === 'turn' ? canonical.body : null
-  const submission = submissions.find(
-    (item) => item.clientMessageId === turn.operationId || item.queuedMessageId === turn.operationId
+  const submission = useMemo(
+    () =>
+      submissions.find(
+        (item) =>
+          item.clientMessageId === turn.operationId || item.queuedMessageId === turn.operationId
+      ),
+    [submissions, turn.operationId]
   )
   const queued = session?.queuedMessages.holds(turn.operationId)
   const working = !turn.revoked && lifecycle?.state === 'running'
@@ -261,46 +277,49 @@ function BotGroupTurnBody({
       {/* File links open on the member's host; room links go to the room. */}
       <NativeChatLinkProviders links={{ onLinkClick, openFile }}>
         <section
-          data-group-turn={turn.operationId}
+          data-group-turn={joined ? undefined : turn.operationId}
+          data-group-answer={joined ? turn.operationId : undefined}
           data-group-bot={turn.botId}
           className="space-y-4"
           onKeyDown={(event) => closeNativeChatSubagentOnEscape(event, subagentKey)}
         >
-          <NativeChatWorkingStatus
-            bot={{ name: turn.botName, src, outfit, fallback: botFallback(bot), showName: true }}
-            {...status}
-            pendingLabel={pendingLabel}
-            workedSeconds={membershipEnded || waiting || rejection ? 0 : status.workedSeconds}
-            expanded={expanded}
-            onToggleExpanded={lifecycle ? () => setExpanded(!expanded) : undefined}
-            actions={
-              <>
-                {!turn.revoked && !rejection && (working || waiting) ? (
+          {!joined && (
+            <NativeChatWorkingStatus
+              bot={{ name: turn.botName, src, outfit, fallback: botFallback(bot), showName: true }}
+              {...status}
+              pendingLabel={pendingLabel}
+              workedSeconds={membershipEnded || waiting || rejection ? 0 : status.workedSeconds}
+              expanded={expanded}
+              onToggleExpanded={lifecycle ? () => setExpanded(!expanded) : undefined}
+              actions={
+                <>
+                  {!turn.revoked && !rejection && (working || waiting) ? (
+                    <Button
+                      variant="ghost"
+                      size="icon-xs"
+                      aria-label={t('bots.groups.stopValue', 'Stop {{value0}}', {
+                        value0: turn.botName
+                      })}
+                      onClick={() => onStop(turn.botId)}
+                    >
+                      <Square className="size-3" />
+                    </Button>
+                  ) : null}
                   <Button
                     variant="ghost"
                     size="icon-xs"
-                    aria-label={t('bots.groups.stopValue', 'Stop {{value0}}', {
+                    aria-label={t('bots.groups.replyToValue', 'Reply to {{value0}}', {
                       value0: turn.botName
                     })}
-                    onClick={() => onStop(turn.botId)}
+                    onClick={() => onReply(turn.botId)}
                   >
-                    <Square className="size-3" />
+                    <Reply className="size-3.5" />
                   </Button>
-                ) : null}
-                <Button
-                  variant="ghost"
-                  size="icon-xs"
-                  aria-label={t('bots.groups.replyToValue', 'Reply to {{value0}}', {
-                    value0: turn.botName
-                  })}
-                  onClick={() => onReply(turn.botId)}
-                >
-                  <Reply className="size-3.5" />
-                </Button>
-              </>
-            }
-          />
-          {rejection ? (
+                </>
+              }
+            />
+          )}
+          {!joined && rejection ? (
             <p role="alert" className="text-sm text-chat-warning [overflow-wrap:anywhere]">
               {rejection}
             </p>

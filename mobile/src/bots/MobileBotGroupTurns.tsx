@@ -129,14 +129,23 @@ type MobileBotGroupTurnProps = {
 
 export function MobileBotGroupTurn(props: MobileBotGroupTurnProps) {
   const { turn, session } = props
-  if (turn.joinedTurn) {
+  const { operationId, workerDispatchIds, frozenItems } = turn
+  const readTurn = turn.joinedTurn || frozenItems ? undefined : session?.groupTurnItems
+  const journalTurn = useMemo(
+    () => readTurn?.(operationId, workerDispatchIds),
+    [readTurn, operationId, workerDispatchIds]
+  )
+  const joined = Boolean(turn.joinedTurn || journalTurn?.joined)
+  if (joined && !turn.answer?.trim()) {
     return null
   }
-  const journalTurn = turn.frozenItems
-    ? undefined
-    : session?.groupTurnItems(turn.operationId, turn.workerDispatchIds)
-  return journalTurn?.joined ? null : (
-    <MobileBotGroupTurnBody {...props} items={turn.frozenItems ?? journalTurn?.items ?? noItems} />
+  return (
+    <MobileBotGroupTurnBody
+      {...props}
+      session={joined ? undefined : session}
+      joined={joined}
+      items={joined ? noItems : (frozenItems ?? journalTurn?.items ?? noItems)}
+    />
   )
 }
 
@@ -147,8 +156,9 @@ function MobileBotGroupTurnBody({
   onReply,
   client,
   folderId,
-  items
-}: MobileBotGroupTurnProps & Pick<BotGroupJournalTurn, 'items'>) {
+  items,
+  joined
+}: MobileBotGroupTurnProps & Pick<BotGroupJournalTurn, 'items'> & { joined: boolean }) {
   const styles = useThemedStyles(groupStylesSheet)
   const messageStyles = useThemedStyles(stylesSheet)
   const colors = useMobileColors()
@@ -236,50 +246,52 @@ function MobileBotGroupTurnBody({
         <MobileNativeChatItemSourceContext.Provider value={itemSource}>
           <MobileNativeChatBotIdentityContext.Provider value={identity}>
             <View style={styles.turn}>
-              <MobileNativeChatTurnStatus
-                pendingLabel={
-                  turn.revoked && clock?.state !== 'completed'
-                    ? t('bots.groups.memberRemoved', 'Member removed')
-                    : !clock
-                      ? queued
-                        ? t('chat.queuedMessages.queuedState', 'Queued')
-                        : turn.error
-                          ? t('bots.groups.notStarted', 'Not started')
-                          : t('bots.groups.starting', 'Starting…')
+              {!joined && (
+                <MobileNativeChatTurnStatus
+                  pendingLabel={
+                    turn.revoked && clock?.state !== 'completed'
+                      ? t('bots.groups.memberRemoved', 'Member removed')
+                      : !clock
+                        ? queued
+                          ? t('chat.queuedMessages.queuedState', 'Queued')
+                          : turn.error
+                            ? t('bots.groups.notStarted', 'Not started')
+                            : t('bots.groups.starting', 'Starting…')
+                        : undefined
+                  }
+                  startedAt={clock?.startedAt ?? null}
+                  workedSeconds={clock && working ? null : (clock?.durationMs ?? 0) / 1000}
+                  verdict={clock?.outcome}
+                  expanded={expanded}
+                  onToggleExpanded={
+                    fold.foldableTurnKeys.has(turn.operationId)
+                      ? () => setExpanded(!expanded)
                       : undefined
-                }
-                startedAt={clock?.startedAt ?? null}
-                workedSeconds={clock && working ? null : (clock?.durationMs ?? 0) / 1000}
-                verdict={clock?.outcome}
-                expanded={expanded}
-                onToggleExpanded={
-                  fold.foldableTurnKeys.has(turn.operationId)
-                    ? () => setExpanded(!expanded)
-                    : undefined
-                }
-                trailing={
-                  !turn.revoked && !turn.error && (working || !clock) ? (
-                    // The chat's Stop glyph, in the time line's 24pt box.
-                    <Pressable
-                      accessibilityRole="button"
-                      accessibilityLabel={t('bots.groups.stopValue', 'Stop {{value0}}', {
-                        value0: turn.botName
-                      })}
-                      hitSlop={10}
-                      onPress={onStop}
-                      style={({ pressed }) => [styles.metaButton, pressed && styles.metaPressed]}
-                    >
-                      <Square
-                        size={13}
-                        color={colors.textSecondary}
-                        fill={colors.textSecondary}
-                        strokeWidth={2.4}
-                      />
-                    </Pressable>
-                  ) : undefined
-                }
-              />
-              {turn.error ? (
+                  }
+                  trailing={
+                    !turn.revoked && !turn.error && (working || !clock) ? (
+                      // The chat's Stop glyph, in the time line's 24pt box.
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel={t('bots.groups.stopValue', 'Stop {{value0}}', {
+                          value0: turn.botName
+                        })}
+                        hitSlop={10}
+                        onPress={onStop}
+                        style={({ pressed }) => [styles.metaButton, pressed && styles.metaPressed]}
+                      >
+                        <Square
+                          size={13}
+                          color={colors.textSecondary}
+                          fill={colors.textSecondary}
+                          strokeWidth={2.4}
+                        />
+                      </Pressable>
+                    ) : undefined
+                  }
+                />
+              )}
+              {!joined && turn.error ? (
                 <Text style={[styles.notice, styles.turnNotice]}>
                   {botCodedText(turn.error, turn.failure, t)}
                 </Text>
@@ -293,7 +305,7 @@ function MobileBotGroupTurnBody({
                   withoutMeta
                 />
               ))}
-              {!working && (settled || turn.error || shown.length > 0) ? (
+              {!joined && !working && (settled || turn.error || shown.length > 0) ? (
                 <View
                   style={[
                     messageStyles.meta,
