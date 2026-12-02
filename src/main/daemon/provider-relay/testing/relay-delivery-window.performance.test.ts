@@ -5,10 +5,13 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PassThrough } from 'node:stream'
+import { setFlagsFromString } from 'node:v8'
+import { runInNewContext } from 'node:vm'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ManagedProviderProcess } from '../../../provider-process/managed-provider-process'
 import { RELAY_FLOW_INITIAL_CREDIT_BYTES } from '../../protocol/daemon-provider-relay-protocol'
 import { ProviderRelay } from '../provider-relay'
+import { ProviderRelaySpool } from '../provider-relay-spool'
 import { relayRecordCreditBytes } from '../relay-delivery-window'
 import { jsonObject } from '../../../../shared/json-stream/json-value-property'
 
@@ -69,6 +72,30 @@ function captureStream() {
 }
 
 const flushMicrotasks = (): Promise<void> => new Promise((resolve) => setImmediate(resolve))
+
+function resolveForceGc(): () => void {
+  const bunObj = jsonObject(Reflect.get(globalThis, 'Bun'))
+  const bunGc = bunObj?.gc
+  if (typeof bunGc === 'function') {
+    return () => {
+      bunGc(true)
+    }
+  }
+  const globalGc: unknown = Reflect.get(globalThis, 'gc')
+  if (typeof globalGc === 'function') {
+    return () => {
+      globalGc()
+    }
+  }
+  setFlagsFromString('--expose-gc')
+  const v8Gc: unknown = runInNewContext('gc')
+  if (typeof v8Gc === 'function') {
+    return () => {
+      v8Gc()
+    }
+  }
+  throw new Error('GC trigger unavailable')
+}
 
 async function runMultiWindowBacklog(dir: string, recordCount: number) {
   const { managed, stdout } = fakeManaged()
@@ -255,5 +282,83 @@ describe('relay delivery window performance contracts', () => {
     expect(large.totalSentFrames / small.totalSentFrames).toBeLessThan(15)
     // Each record is sent at most ~2.5x even when disconnecting after acking only half of every window.
     expect(large.totalSentFrames).toBeLessThanOrEqual(500)
+  })
+
+  it('keeps legacy spool replay sent[] bookkeeping collectible after completion at N and 10N while attached', async () => {
+    const forceGc = resolveForceGc()
+
+    const runLegacyAttachAndTrackSent = async (
+      spool: ProviderRelaySpool,
+      recordCount: number
+    ): Promise<{ last: number; sentRef: WeakRef<unknown[]> }> => {
+      const sentRefs: WeakRef<unknown[]>[] = []
+      const originalFilter = Array.prototype.filter
+      Array.prototype.filter = function capturedFilter(...args: Parameters<typeof originalFilter>) {
+        if (sentRefs.length === 0 && Array.isArray(this) && this.length === recordCount) {
+          sentRefs.push(new WeakRef(this))
+        }
+        return originalFilter.apply(this, args)
+      }
+      try {
+        const last = await spool.attach(0)
+        expect(sentRefs.length).toBe(1)
+        return { last, sentRef: sentRefs[0] }
+      } finally {
+        Array.prototype.filter = originalFilter
+        // Clear any polymorphic IC cache slot on Array.prototype.filter before GC.
+        ;[0].filter(() => true)
+      }
+    }
+
+    const gcOnCleanStack = (): Promise<void> =>
+      new Promise((resolve) => {
+        setTimeout(() => {
+          forceGc()
+          resolve()
+        }, 0)
+      })
+
+    const verifyLegacyCollection = async (recordCount: number): Promise<void> => {
+      const owners = 5
+      const spools: ProviderRelaySpool[] = []
+      const refs: WeakRef<unknown[]>[] = []
+      try {
+        for (let owner = 0; owner < owners; owner++) {
+          let delivered = 0
+          const spool = new ProviderRelaySpool({
+            path: join(dir, `legacy-gc-${recordCount}-${owner}.ndjson`),
+            deliver: () => {
+              delivered++
+            },
+            onPressureChanged: () => {}
+          })
+          spools.push(spool)
+          for (let seq = 1; seq <= recordCount; seq++) {
+            spool.append(`row-${seq}`)
+          }
+          const { last, sentRef } = await runLegacyAttachAndTrackSent(spool, recordCount)
+          expect(last).toBe(recordCount)
+          expect(delivered).toBe(recordCount)
+          spool.ack(recordCount)
+          refs.push(sentRef)
+        }
+        // Run GC from top-level timer ticks while all 5 legacy attachments stay live.
+        // A cancelWait -> sent[] leak retains 0/5; non-retaining replay collects them before detach.
+        let collected = 0
+        for (let i = 0; i < 12; i++) {
+          await gcOnCleanStack()
+          collected = refs.filter((ref) => ref.deref() === undefined).length
+          if (collected === owners) {
+            break
+          }
+        }
+        expect(collected).toBeGreaterThanOrEqual(owners - 1)
+      } finally {
+        await Promise.all(spools.map((spool) => spool.dispose()))
+      }
+    }
+
+    await verifyLegacyCollection(1_000)
+    await verifyLegacyCollection(10_000)
   })
 })

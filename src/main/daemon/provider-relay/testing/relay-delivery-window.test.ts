@@ -23,9 +23,6 @@ import {
 } from '../../transport/framing/daemon-stream-binary-framing'
 import { ProviderRelay } from '../provider-relay'
 import { ProviderRelaySpool } from '../provider-relay-spool'
-import { SpoolFile } from '../provider-relay-spool-file'
-import { SpoolReaderSlot } from '../provider-relay-spool-reader-slot'
-import { waitAndReplaySpoolFile } from '../provider-relay-spool-replay'
 import { RelayDeliveryWindow, relayRecordCreditBytes } from '../relay-delivery-window'
 import { jsonObject, jsonProperty } from '../../../../shared/json-stream/json-value-property'
 
@@ -817,31 +814,7 @@ describe('relay delivery window and flow-controlled daemon protocol', () => {
     expect(approvalCap.events.some((e) => e.event === 'relayPending')).toBe(false)
     expect(reassembledLines(approvalCap.events)[0]?.line).toBe('')
 
-    // 5. waitAndReplaySpoolFile clears its cancel hook on completion so replay closures are not retained.
-    const replayPath = join(dir, 'replay-clear.ndjson')
-    const spoolFile = new SpoolFile(replayPath, {
-      acked: () => 0,
-      restore: () => {},
-      pendingChanged: () => {}
-    })
-    spoolFile.write({ seq: 1, line: 'hello', bytes: 5 })
-    const cancels: ((() => void) | null)[] = []
-    const highest = await waitAndReplaySpoolFile({
-      path: replayPath,
-      fromSeq: 0,
-      acked: () => 0,
-      file: spoolFile,
-      reader: new SpoolReaderSlot(),
-      current: () => true,
-      setCancel: (cancel) => cancels.push(cancel),
-      deliver: () => {},
-      onLost: () => {}
-    })
-    expect(highest).toBe(1)
-    expect(cancels.at(-1)).toBeNull()
-    await spoolFile.dispose()
-
-    // 6. A throwing socket.write during flow pump detaches cleanly instead of rejecting unhandled.
+    // 5. A throwing socket.write during flow pump detaches cleanly instead of rejecting unhandled.
     const errRun = createRelay('r-err')
     errRun.stdout.write('boom\n')
     await vi.waitFor(() => expect(errRun.relay.info().nextSeq).toBe(2))

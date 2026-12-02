@@ -13,54 +13,29 @@ type SpoolReplay = {
   after: number
   /** False once the attach this replay serves was superseded or the spool disposed. */
   current: () => boolean
-  /** Returning false (sync or async) stops the iterator cleanly as stale. */
-  deliver: (record: ProviderRelayRecord) => unknown
+  deliver: (record: ProviderRelayRecord) => void
   drained?: () => Promise<void>
-  /** Registers a cancellation hook that destroys the open ReadStream immediately. */
-  onCancel?: (cancel: () => void) => void
 }
 
 /** 'stale' means the attach was superseded; 'failed' means the file could not be read through. */
 export type SpoolReplayOutcome = 'done' | 'stale' | 'failed'
 
-function isPromiseLike(value: unknown): value is PromiseLike<unknown> {
-  return (
-    value !== null &&
-    (typeof value === 'object' || typeof value === 'function') &&
-    'then' in value &&
-    typeof value.then === 'function'
-  )
-}
-
-/** Streams a detached spool in chunks, yielding to the client's drain and per-record flow credit. */
+/** Streams a detached spool in chunks, yielding to the client's drain. */
 export async function replaySpoolFile(replay: SpoolReplay): Promise<SpoolReplayOutcome> {
-  const replayLine = (line: string): boolean | Promise<boolean> => {
+  const replayLine = (line: string): void => {
     // A superseded attach sends nothing more, not even rows already read.
     if (line.length === 0 || !replay.current()) {
-      return replay.current()
+      return
     }
     const record = parseSpoolRow(line)
-    if (!record || record.seq <= replay.after) {
-      return true
+    if (record && record.seq > replay.after) {
+      replay.deliver(record)
     }
-    const result = replay.deliver(record)
-    return isPromiseLike(result)
-      ? Promise.resolve(result).then((ok) => ok !== false)
-      : result !== false
   }
   // utf8 decoding keeps a character split across chunks whole.
   const stream = createReadStream(replay.path, {
     encoding: 'utf8',
     highWaterMark: REPLAY_READ_CHUNK_BYTES
-  })
-  let isClosed = false
-  stream.once('close', () => {
-    isClosed = true
-  })
-  replay.onCancel?.(() => {
-    if (!stream.destroyed) {
-      stream.destroy()
-    }
   })
   // A record longer than a chunk collects its parts and is joined once, not re-scanned per chunk.
   let parts: string[] = []
@@ -77,18 +52,12 @@ export async function replaySpoolFile(replay: SpoolReplay): Promise<SpoolReplayO
       }
       // The record that ends here is joined alone; it was written, so it fits in one string.
       const newline = chunk.indexOf('\n')
-      const first = replayLine(partial + parts.join('') + chunk.slice(0, newline))
-      if (isPromiseLike(first) ? !(await first) : !first) {
-        return 'stale'
-      }
+      replayLine(partial + parts.join('') + chunk.slice(0, newline))
       parts = []
       const lines = chunk.slice(newline + 1).split('\n')
       partial = lines.pop() ?? ''
       for (const line of lines) {
-        const next = replayLine(line)
-        if (isPromiseLike(next) ? !(await next) : !next) {
-          return 'stale'
-        }
+        replayLine(line)
       }
       // A stale reader never waits on the replacement client's socket.
       if (!replay.current()) {
@@ -105,7 +74,7 @@ export async function replaySpoolFile(replay: SpoolReplay): Promise<SpoolReplayO
     return replay.current() ? 'failed' : 'stale'
   } finally {
     // Settles only once the fd is closed, so the next reader never opens beside this one.
-    if (!isClosed && !stream.closed) {
+    if (!stream.closed) {
       const closed = new Promise<void>((resolve) => stream.once('close', () => resolve()))
       stream.destroy()
       await closed
@@ -136,25 +105,11 @@ export async function replaySpoolFileRecords(
     deliver: (record) => {
       // Only rising seqs the index still lists are sent, so a duplicate or stray row can't stand in for a missing one.
       if (record.seq <= highest || !replay.index.has(record.seq)) {
-        return true
-      }
-      const res = replay.deliver(record)
-      if (isPromiseLike(res)) {
-        return Promise.resolve(res).then((ok) => {
-          if (ok === false) {
-            return false
-          }
-          highest = record.seq
-          sent.push(record.seq)
-          return true
-        })
-      }
-      if (res === false) {
-        return false
+        return
       }
       highest = record.seq
       sent.push(record.seq)
-      return true
+      replay.deliver(record)
     }
   })
   if (outcome === 'stale') {
@@ -210,80 +165,7 @@ export async function replayMemoryTail(replay: MemoryTailReplay): Promise<number
   }
 }
 
-export type SpoolFileWaitReplay = {
-  path: string
-  fromSeq: number
-  acked: () => number
-  file: Pick<SpoolFile, 'index' | 'waitForWrites'>
-  reader: SpoolReaderSlot
-  current: () => boolean
-  setCancel: (cancel: (() => void) | null) => void
-  deliver: (record: ProviderRelayRecord) => unknown
-  drained?: () => Promise<void>
-  onLost: (fileLast: number) => void
-}
-
-/** Waits for pending writes and any prior reader, then replays the spool file once. */
-export async function waitAndReplaySpoolFile(replay: SpoolFileWaitReplay): Promise<number | null> {
-  let cancelStep = (): void => {}
-  const superseded = new Promise<void>((resolve) => {
-    replay.setCancel(() => {
-      cancelStep()
-      resolve()
-    })
-  })
-  try {
-    if (replay.file.index.lastSeq > Math.max(replay.fromSeq, replay.acked())) {
-      const wait = replay.file.waitForWrites()
-      cancelStep = wait.cancel
-      await wait.done
-      while (
-        replay.reader.reading &&
-        replay.current() &&
-        replay.file.index.lastSeq > Math.max(replay.fromSeq, replay.acked())
-      ) {
-        const waiting = replay.reader.waitForReader()
-        cancelStep = waiting.cancel
-        await waiting.done
-      }
-      if (!replay.current()) {
-        return null
-      }
-    }
-    const after = Math.max(replay.fromSeq, replay.acked())
-    const fileLast = replay.file.index.lastSeq
-    const file: Awaited<ReturnType<typeof replaySpoolFileRecords>> =
-      fileLast > after
-        ? await Promise.race([
-            replay.reader.track(
-              replaySpoolFileRecords({
-                path: replay.path,
-                after,
-                index: replay.file.index,
-                current: replay.current,
-                deliver: replay.deliver,
-                drained: replay.drained,
-                onCancel: (cancel) => {
-                  cancelStep = cancel
-                }
-              })
-            ),
-            superseded.then(() => ({ outcome: 'stale' as const, highest: after }))
-          ])
-        : { outcome: 'done', highest: after }
-    if (file.outcome === 'lost' && replay.current()) {
-      replay.onLost(fileLast)
-    } else if (file.outcome !== 'done' || !replay.current()) {
-      return null
-    }
-    return file.highest
-  } finally {
-    cancelStep = () => {}
-    replay.setCancel(null)
-  }
-}
-
-/** Replays a legacy attach (spool file then memory tail) and returns the last replayed seq. */
+/** Replays a legacy attach (spool file then memory tail) using origin/main wait/replay semantics. */
 export async function runSpoolLegacyAttach(replay: {
   path: string
   fromSeq: number
@@ -293,20 +175,69 @@ export async function runSpoolLegacyAttach(replay: {
   memory: { readonly records: readonly HeldRecord[]; readonly head: number }
   reader: SpoolReaderSlot
   current: () => boolean
-  setCancel: (cancel: (() => void) | null) => void
+  setCancel: (cancel: () => void) => void
   deliver: (record: ProviderRelayRecord) => void
   drained?: () => Promise<void>
   onLost: (fileLast: number) => void
   onCaughtUp: () => void
 }): Promise<number> {
-  const fileAfter = await waitAndReplaySpoolFile(replay)
-  if (fileAfter === null || !replay.current()) {
+  let cancelStep = (): void => {}
+  const superseded = new Promise<void>((resolve) => {
+    replay.setCancel(() => {
+      cancelStep()
+      resolve()
+    })
+  })
+  // Writes are waited for only when the file holds records this replay reads.
+  if (replay.file.index.lastSeq > Math.max(replay.fromSeq, replay.acked())) {
+    const wait = replay.file.waitForWrites()
+    cancelStep = wait.cancel
+    await wait.done
+    // A stale reader stalled on the disk is waited out rather than joined by another.
+    while (
+      replay.reader.reading &&
+      replay.current() &&
+      replay.file.index.lastSeq > Math.max(replay.fromSeq, replay.acked())
+    ) {
+      const waiting = replay.reader.waitForReader()
+      cancelStep = waiting.cancel
+      await waiting.done
+    }
+    // A superseded attach reads nothing, so a stalled write can't make each one reread the file.
+    if (!replay.current()) {
+      return replay.nextSeq() - 1
+    }
+  }
+  let after = Math.max(replay.fromSeq, replay.acked())
+  // The highest seq the file should hold whole; a write that failed partway was taken out of it.
+  const fileLast = replay.file.index.lastSeq
+  const file: Awaited<ReturnType<typeof replaySpoolFileRecords>> =
+    fileLast > after
+      ? // A read stalled on the disk sends nothing more once superseded, and the call returns.
+        await Promise.race([
+          replay.reader.track(
+            replaySpoolFileRecords({
+              path: replay.path,
+              after,
+              index: replay.file.index,
+              current: replay.current,
+              deliver: replay.deliver,
+              drained: replay.drained
+            })
+          ),
+          superseded.then(() => ({ outcome: 'stale' as const, highest: after }))
+        ])
+      : { outcome: 'done', highest: after }
+  if (file.outcome === 'lost' && replay.current()) {
+    replay.onLost(fileLast)
+  } else if (file.outcome !== 'done' || !replay.current()) {
     return replay.nextSeq() - 1
   }
+  after = file.highest
   const tail = await replayMemoryTail({
     memory: () => replay.memory.records,
     head: replay.memory.head,
-    after: fileAfter,
+    after,
     current: replay.current,
     deliver: replay.deliver,
     drained: replay.drained,
