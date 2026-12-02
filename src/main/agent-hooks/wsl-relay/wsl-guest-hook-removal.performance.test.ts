@@ -4,8 +4,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { setImmediate } from 'node:timers/promises'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { AgentHookTarget } from '../../../shared/agent-hook-listener/configuration/agent-hook-types'
 import type { CodexManagedAccount } from '../../../shared/agent-accounts/managed-account-types'
 import { toWindowsWslPath } from '../../../shared/file-access/wsl-paths'
+import { WSL_AGENT_HOOK_REMOVAL_HELPER_FILENAME } from '../../../shared/remote-runtime/orcad-distribution/remote-bundle-artifacts'
 import type { WslSpec } from '../../wsl/execution/wsl-runner'
 import { removeRunningWslGuestHooks } from './wsl-guest-hook-removal'
 import { trackWslGuestHookWriter } from './wsl-guest-hook-writers'
@@ -16,20 +18,16 @@ const boundary = vi.hoisted(() => ({
   wsl: vi.fn<
     (spec: WslSpec) => Promise<{ code: number | null; stdout: string; timedOut: boolean }>
   >(),
-  remove: vi.fn(),
-  runGuest: vi.fn()
+  remove: vi.fn()
 }))
 
 vi.mock('../../wsl/discovery/wsl-background-distro-gate', () => ({
   readConfirmedRunningWslDistros: boundary.running,
   readWslDistroRunningState: boundary.freshState
 }))
-vi.mock('../../wsl/discovery/wsl-background-exec-gate', () => ({
-  blockedWslDistroForExec: async () => null
-}))
 vi.mock('../../wsl/execution/wsl-runner', () => ({ runWslProcess: boundary.wsl }))
-vi.mock('../../wsl/execution/wsl-guest-node-helper', () => ({
-  runWslGuestNodeHelper: boundary.runGuest
+vi.mock('../../wsl/execution/relay-bundle-paths', () => ({
+  relayBundleCandidates: () => [root]
 }))
 vi.mock('../../codex/trust/project-trust/codex-project-trust-worker-client', () => ({
   runCodexHookRemovalOnTrustWorker: boundary.remove
@@ -42,7 +40,6 @@ beforeEach(() => {
   vi.resetAllMocks()
   boundary.running.mockResolvedValue({ status: 'confirmed', distros: [] })
   boundary.freshState.mockResolvedValue('running')
-  boundary.runGuest.mockResolvedValue('[]')
   boundary.remove.mockResolvedValue({ status: 'removed' })
   Object.defineProperty(process, 'platform', { configurable: true, value: 'win32' })
 })
@@ -109,20 +106,24 @@ describe('WSL Remove operation counts', () => {
     expect(boundary.remove).toHaveBeenCalledTimes(size + 2 * count)
   })
 
-  it('refuses to launch in a distro that stopped after discovery', async () => {
-    boundary.running.mockResolvedValue({ status: 'confirmed', distros: ['stopping'] })
-    boundary.freshState.mockResolvedValue('stopped')
-    const launched = vi.fn()
-    boundary.wsl.mockImplementation(async (spec) => {
-      await spec.beforeSpawn?.()
-      launched()
-      return { code: 0, stdout: '', timedOut: false }
-    })
+  it.each<AgentHookTarget>(['codex', 'cursor'])(
+    'refuses the %s helper when a distro stops before spawn',
+    async (agent) => {
+      boundary.running.mockResolvedValue({ status: 'confirmed', distros: ['stopping'] })
+      writeFileSync(join(root, WSL_AGENT_HOOK_REMOVAL_HELPER_FILENAME), '')
+      const launched = vi.fn()
+      boundary.wsl.mockImplementation(async (spec) => {
+        boundary.freshState.mockResolvedValue('stopped')
+        await spec.beforeSpawn?.()
+        launched()
+        return { code: 0, stdout: '', timedOut: false }
+      })
 
-    expect(await removeRunningWslGuestHooks(['codex'], [])).toEqual(new Set(['codex']))
-    expect(launched).not.toHaveBeenCalled()
-    expect(boundary.remove).not.toHaveBeenCalled()
-  })
+      expect(await removeRunningWslGuestHooks([agent], [])).toEqual(new Set([agent]))
+      expect(launched).not.toHaveBeenCalled()
+      expect(boundary.remove).not.toHaveBeenCalled()
+    }
+  )
 
   it('finishes Remove while an unrelated writer stays suspended, and waits on that writer for its agent', async () => {
     const held = Promise.withResolvers<void>()

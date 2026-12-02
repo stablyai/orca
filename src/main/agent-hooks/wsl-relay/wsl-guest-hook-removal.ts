@@ -12,8 +12,6 @@ import {
   readConfirmedRunningWslDistros,
   readWslDistroRunningState
 } from '../../wsl/discovery/wsl-background-distro-gate'
-import { blockedWslDistroForExec } from '../../wsl/discovery/wsl-background-exec-gate'
-import { outsideWslUserAct } from '../../wsl/discovery/wsl-user-act-scope'
 import { runWslGuestNodeHelper } from '../../wsl/execution/wsl-guest-node-helper'
 import { waitForWslGuestHookWriters } from './wsl-guest-hook-writers'
 
@@ -93,8 +91,9 @@ export async function removeRunningWslGuestHooks(
   const codexHomes = agents.includes('codex') ? groupSavedWslHomes(accounts) : null
   for (const distro of running.distros) {
     const requireRunning = async (): Promise<void> => {
-      if (await outsideWslUserAct(() => blockedWslDistroForExec(distro))) {
-        throw new Error(`The WSL distro ${distro} stopped before hook removal completed.`)
+      const state = await readWslDistroRunningState(distro, { startedAfter: performance.now() })
+      if (state !== 'running') {
+        throw new Error(`WSL distro ${distro} is no longer confirmed running.`)
       }
     }
     if (codexHomes) {
@@ -102,14 +101,7 @@ export async function removeRunningWslGuestHooks(
         await removeCodexHooksInDistro(
           distro,
           codexHomes.get(distro.toLowerCase()) ?? [],
-          async () => {
-            const state = await readWslDistroRunningState(distro, {
-              startedAfter: performance.now()
-            })
-            if (state !== 'running') {
-              throw new Error(`WSL distro ${distro} is no longer confirmed running.`)
-            }
-          }
+          requireRunning
         )
       } catch (error) {
         failed.add('codex')

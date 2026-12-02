@@ -68,15 +68,10 @@ export async function runWslGuestNodeHelper(args: {
   if (!helper) {
     throw new Error(`The bundled WSL ${args.helperLabel} helper is missing. Reinstall Orca.`)
   }
-  const requireRunning = args.requireRunning ?? (async () => {})
-  const run = async (spec: WslSpec, timeoutMs?: number) => {
-    await requireRunning()
-    return runGuest(args.distro, spec, timeoutMs)
-  }
+  const run = (spec: WslSpec, timeoutMs?: number, maxOutputBytes?: number) =>
+    runGuest(args.distro, { ...spec, beforeSpawn: args.requireRunning }, timeoutMs, maxOutputBytes)
   if (args.useExistingRuntime) {
-    await requireRunning()
-    return runGuest(
-      args.distro,
+    return run(
       {
         script: [
           'unset NODE_OPTIONS',
@@ -93,10 +88,8 @@ export async function runWslGuestNodeHelper(args: {
     )
   }
   const key = args.distro.toLowerCase()
-  const runHelper = async (node: string, guestHelper: string): Promise<string> => {
-    await requireRunning()
-    return runGuest(
-      args.distro,
+  const runHelper = (node: string, guestHelper: string): Promise<string> =>
+    run(
       {
         program: '/usr/bin/env',
         args: ['-u', 'NODE_OPTIONS', node, guestHelper, ...args.helperArgs],
@@ -105,7 +98,6 @@ export async function runWslGuestNodeHelper(args: {
       args.timeoutMs,
       args.maxOutputBytes
     )
-  }
   const cached = resolvedGuests.get(key)
   const cachedHelper = cached?.helpers.get(helper)
   if (cached && cachedHelper) {

@@ -32,12 +32,12 @@ export type CodexTrustGrantLedgerHome = {
 
 type CodexTrustGrantLedgerFile = {
   version: 1
-  homes: Record<string, CodexTrustGrantLedgerHome>
+  homes: Record<string, CodexTrustGrantLedgerHome & { generation?: string }>
 }
 
 type LedgerCleanup = {
   ledgerPath: string
-  homes: Readonly<Record<string, CodexTrustGrantLedgerHome>>
+  homes: Readonly<CodexTrustGrantLedgerFile['homes']>
   removed: Set<string>
 }
 
@@ -133,7 +133,7 @@ function validateLedgerHome(
   if (!home.entries || typeof home.entries !== 'object' || Array.isArray(home.entries)) {
     return null
   }
-  return home
+  return { binary: home.binary, entries: home.entries }
 }
 
 export async function writeCodexTrustGrantLedgerHome(
@@ -147,7 +147,8 @@ export async function writeCodexTrustGrantLedgerHome(
       return
     }
     const file = parseLedgerFile(raw)
-    file.homes[getCodexTrustGrantHomeKey(runtimeHomePath)] = home
+    // An identical re-grant during Remove must survive it.
+    file.homes[getCodexTrustGrantHomeKey(runtimeHomePath)] = { ...home, generation: randomUUID() }
     await persistLedgerFile(ledgerPath, file)
   })
 }

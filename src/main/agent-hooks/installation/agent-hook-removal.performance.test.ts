@@ -18,7 +18,7 @@ let userData: string
 const io = vi.hoisted<{
   ledgerPath: string
   publications: number
-  firstRead?: () => Promise<void>
+  afterHomeRemoval?: (homePath: string) => Promise<void>
 }>(() => ({
   ledgerPath: '',
   publications: 0
@@ -27,24 +27,26 @@ const io = vi.hoisted<{
 vi.mock('../../../shared/app-lifecycle/app-environment', () => ({
   getAppEnvironment: () => ({ getPath: () => userData, isPackaged: () => false })
 }))
-vi.mock('../../codex/trust/project-trust/codex-project-trust-worker-spawn', async () => ({
-  spawnCodexProjectTrustWorker: (
-    await import('../../codex/trust/project-trust/codex-project-trust-worker.test-fixture')
-  ).codexProjectTrustTestWorker.factory
-}))
+vi.mock('../../codex/trust/project-trust/codex-project-trust-worker-spawn', async () => {
+  const { inProcessWorker } = await import('../../worker-threads/in-process-worker.test-fixture')
+  const { handleCodexProjectTrustRequest } =
+    await import('../../codex/trust/project-trust/codex-project-trust-worker-entry')
+  return {
+    spawnCodexProjectTrustWorker: inProcessWorker<
+      Parameters<typeof handleCodexProjectTrustRequest>[0]
+    >(async (request) => {
+      const result = await handleCodexProjectTrustRequest(request)
+      if (request.kind === 'hookRemoval' && request.removal.mode === 'removeSavedHome') {
+        await io.afterHomeRemoval?.(request.removal.ownership.candidatePath)
+      }
+      return result
+    }).factory
+  }
+})
 vi.mock('node:fs/promises', async (load) => {
   const real = await load<typeof NodeFsPromises>()
   return {
     ...real,
-    async readFile(...args: Parameters<typeof real.readFile>) {
-      const result = await real.readFile(...args)
-      if (args[0] === io.ledgerPath && io.firstRead) {
-        const afterRead = io.firstRead
-        io.firstRead = undefined
-        await afterRead()
-      }
-      return result
-    },
     async rename(source: string, target: string) {
       await real.rename(source, target)
       if (target === io.ledgerPath) {
@@ -67,7 +69,7 @@ beforeEach(() => {
   vi.stubEnv('ORCA_USER_DATA_PATH', userData)
   io.ledgerPath = getCodexTrustGrantLedgerPath()
   io.publications = 0
-  io.firstRead = undefined
+  io.afterHomeRemoval = undefined
 })
 
 afterEach(() => {
@@ -78,9 +80,10 @@ afterEach(() => {
 
 describe('Codex Remove ledger cost', () => {
   it.each([
-    [10, false],
-    [100, false],
-    [100, true]
+    [10, 'none'],
+    [100, 'none'],
+    [100, 'unrelated'],
+    [100, 'same home']
   ])('bounds ledger I/O for %i homes (concurrent grant: %s)', async (size, concurrentGrant) => {
     const savedAccounts = Array.from({ length: size }, (_, index) => {
       const id = `account-${index}`
@@ -116,10 +119,20 @@ describe('Codex Remove ledger cost', () => {
       },
       { shouldHydrateShellPath: false }
     )
+    const regrantedHome = savedAccounts[0].managedHomePath
+    if (concurrentGrant === 'same home') {
+      // Seed a current-format row before measuring an identical re-grant.
+      await writeCodexTrustGrantLedgerHome(regrantedHome, homeGrant)
+      io.publications = 0
+    }
     const parse = vi.spyOn(JSON, 'parse')
-    // Inject a real concurrent mutation after the initial bytes have been read.
-    if (concurrentGrant) {
-      io.firstRead = () => writeCodexTrustGrantLedgerHome(concurrent, homeGrant)
+    if (concurrentGrant !== 'none') {
+      io.afterHomeRemoval = async (homePath) => {
+        if (homePath === regrantedHome) {
+          const target = concurrentGrant === 'same home' ? regrantedHome : concurrent
+          await writeCodexTrustGrantLedgerHome(target, homeGrant)
+        }
+      }
     }
     const result = await service.decide(['codex'], 'declined')
     const parsedLedgers = parse.mock.calls.filter(
@@ -128,15 +141,16 @@ describe('Codex Remove ledger cost', () => {
     parse.mockRestore()
 
     expect(result[0]?.state).not.toBe('error')
-    // A concurrent grant adds its own parse/write and one parse of the changed generation.
-    expect(parsedLedgers.length).toBe(concurrentGrant ? 3 : 1)
-    expect(io.publications).toBe(concurrentGrant ? 2 : 1)
     for (const { managedHomePath } of savedAccounts) {
-      expect(readCodexTrustGrantLedgerHome(managedHomePath)).toBeNull()
+      const keep = concurrentGrant === 'same home' && managedHomePath === regrantedHome
+      expect(readCodexTrustGrantLedgerHome(managedHomePath)).toEqual(keep ? homeGrant : null)
     }
     expect(readCodexTrustGrantLedgerHome(unrelated)).toEqual(homeGrant)
-    if (concurrentGrant) {
+    if (concurrentGrant === 'unrelated') {
       expect(readCodexTrustGrantLedgerHome(concurrent)).toEqual(homeGrant)
     }
+    // A concurrent grant adds its own parse/write and one parse of the changed generation.
+    expect(parsedLedgers.length).toBe(concurrentGrant === 'none' ? 1 : 3)
+    expect(io.publications).toBe(concurrentGrant === 'none' ? 1 : 2)
   })
 })
