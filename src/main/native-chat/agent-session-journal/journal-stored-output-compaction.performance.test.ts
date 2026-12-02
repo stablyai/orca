@@ -375,6 +375,8 @@ describe('stored-output v2 compaction slice cost contract', () => {
     const hugeInline4m = 'h'.repeat(4 * 1024 * 1024)
 
     const measureBacklog = (count: number) => {
+      const startedAt = performance.now()
+      const cpuStarted = process.cpuUsage()
       const dir = mkdtempSync(join(tmpdir(), 'stored-output-slice-budget-'))
       tempDirs.push(dir)
       const { db } = openJournalDomainDatabase(join(dir, 'agent-session-domain.db'))
@@ -544,7 +546,7 @@ describe('stored-output v2 compaction slice cost contract', () => {
         const skippedHuge = db
           .prepare('SELECT payload_json FROM journal_items WHERE item_id=?')
           .get('huge-retained-outline')!
-        return {
+        const result = {
           firstSliceWalFrames,
           firstSliceCursor,
           maxSliceMs,
@@ -556,6 +558,18 @@ describe('stored-output v2 compaction slice cost contract', () => {
           cappedHugeHasBlob: cappedHuge.output_blob instanceof Uint8Array,
           skippedHugeKeptPreview: String(skippedHuge.payload_json).includes('adverse legacy')
         }
+        const cpu = process.cpuUsage(cpuStarted)
+        console.info('[journal-performance]', {
+          test: 'stored-output-compaction',
+          backlog: count,
+          slices: result.slices,
+          firstSliceWalFrames: result.firstSliceWalFrames,
+          maxSliceMs: Math.round(result.maxSliceMs),
+          wallMs: Math.round(performance.now() - startedAt),
+          cpuUserMs: Math.round(cpu.user / 1_000),
+          cpuSystemMs: Math.round(cpu.system / 1_000)
+        })
+        return result
       } finally {
         db.close()
       }

@@ -272,6 +272,8 @@ it('keeps every anchored turn when one send names its turn and another is placed
 // Slack post and item add. Guards that read: its work stays fixed however long the chat ran before.
 it('reads the newest turns with the same work however many turns came before them', () => {
   const read = (turns: number, recovered = 0) => {
+    const startedAt = performance.now()
+    const cpuStarted = process.cpuUsage()
     const db = chat(turns, () => true, undefined, recovered)
     const scope = new JournalSqlScope(db, 'chat', 'epoch')
     const { snapshot } = readJournalDomainOperationWindow(scope, {
@@ -279,11 +281,22 @@ it('reads the newest turns with the same work however many turns came before the
       turnShape: true
     })
     db.close()
-    return {
+    const result = {
       examined: scope.work.rows,
       sends: snapshot.submissions.map((send) => send.clientMessageId),
       turns: snapshot.items.flatMap((item) => (item.body.kind === 'turn' ? [item.body.turnId] : []))
     }
+    const cpu = process.cpuUsage(cpuStarted)
+    console.info('[journal-performance]', {
+      test: 'newest-turn-window',
+      turns,
+      recovered,
+      rows: result.examined,
+      wallMs: Math.round(performance.now() - startedAt),
+      cpuUserMs: Math.round(cpu.user / 1_000),
+      cpuSystemMs: Math.round(cpu.system / 1_000)
+    })
+    return result
   }
   const short = read(50)
   const long = read(500)
