@@ -52,6 +52,9 @@ export function hydrateContinuationRows(
   const continued: JournalContinuedPayload[] = []
   let budgeted = false
   let truncated = false
+  if (budget && prior > 0 && budget.remainingBytes <= 2) {
+    return { items, continued, budgeted: true, truncated: true }
+  }
   for (const row of rows) {
     options?.onRow?.(row)
     if (options?.scanBudget) {
@@ -101,6 +104,11 @@ export function hydrateContinuationRows(
       ordinal: Number(row.ordinal)
     })
     items.push(item)
+    if (budget && budget.remainingBytes <= 2) {
+      budgeted = true
+      truncated = true
+      break
+    }
   }
   return { items, continued, budgeted, truncated }
 }

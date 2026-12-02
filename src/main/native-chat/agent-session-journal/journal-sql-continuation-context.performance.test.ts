@@ -115,6 +115,38 @@ function seedCompressedOutputs(
   return db
 }
 
+function insertSmallToolTail(db: Database.Database, startSeq: number, count: number): void {
+  const insertTool = db.prepare(`INSERT INTO journal_items(
+    session_id, epoch, item_id, revision, sequence, sequence_index, ordinal,
+    kind, lifecycle_state, hidden, context_clear, owner_fence, payload_json
+  ) VALUES(?, ?, ?, 1, ?, 0, ?, 'tool-call', 'completed', 0, 0, 1, ?)`)
+  for (let i = 0; i < count; i++) {
+    const seq = startSeq + i
+    const itemId = `tool-${i}`
+    insertTool.run(
+      TARGET.sessionId,
+      TARGET.epoch,
+      itemId,
+      seq,
+      seq,
+      JSON.stringify({
+        itemId,
+        revision: 1,
+        sequence: seq,
+        observedAt: seq,
+        body: {
+          kind: 'tool-call',
+          name: 'shell',
+          callId: itemId,
+          input: { command: `step-${i}` },
+          state: 'completed',
+          output: { head: 'ok', byteLength: 2, digest: `d-${i}`, truncated: false }
+        }
+      })
+    )
+  }
+}
+
 afterEach(() => {
   metrics.calls = 0
   metrics.decompressedBytes = 0
@@ -384,35 +416,7 @@ describe('continuation context bounded stored-blob hydration performance contrac
               ownerFence: 1
             })
           }
-          const insertTool = db.prepare(`INSERT INTO journal_items(
-            session_id, epoch, item_id, revision, sequence, sequence_index, ordinal,
-            kind, lifecycle_state, hidden, context_clear, owner_fence, payload_json
-          ) VALUES(?, ?, ?, 1, ?, 0, ?, 'tool-call', 'completed', 0, 0, 1, ?)`)
-          for (let i = 0; i < tailCount; i++) {
-            const seq = 2 + proseCount + i
-            const itemId = `tool-${i}`
-            insertTool.run(
-              TARGET.sessionId,
-              TARGET.epoch,
-              itemId,
-              seq,
-              seq,
-              JSON.stringify({
-                itemId,
-                revision: 1,
-                sequence: seq,
-                observedAt: seq,
-                body: {
-                  kind: 'tool-call',
-                  name: 'shell',
-                  callId: itemId,
-                  input: { command: `step-${i}` },
-                  state: 'completed',
-                  output: { head: 'ok', byteLength: 2, digest: `d-${i}`, truncated: false }
-                }
-              })
-            )
-          }
+          insertSmallToolTail(db, 2 + proseCount, tailCount)
         })
 
         let fallbackPayloadBytes = 0
@@ -504,35 +508,7 @@ describe('continuation context bounded stored-blob hydration performance contrac
               ownerFence: 1
             })
           }
-          const insertTool = db.prepare(`INSERT INTO journal_items(
-            session_id, epoch, item_id, revision, sequence, sequence_index, ordinal,
-            kind, lifecycle_state, hidden, context_clear, owner_fence, payload_json
-          ) VALUES(?, ?, ?, 1, ?, 0, ?, 'tool-call', 'completed', 0, 0, 1, ?)`)
-          for (let i = 0; i < tailCount; i++) {
-            const seq = 2 + proseCount + i
-            const itemId = `tool-${i}`
-            insertTool.run(
-              TARGET.sessionId,
-              TARGET.epoch,
-              itemId,
-              seq,
-              seq,
-              JSON.stringify({
-                itemId,
-                revision: 1,
-                sequence: seq,
-                observedAt: seq,
-                body: {
-                  kind: 'tool-call',
-                  name: 'shell',
-                  callId: itemId,
-                  input: { command: `step-${i}` },
-                  state: 'completed',
-                  output: { head: 'ok', byteLength: 2, digest: `d-${i}`, truncated: false }
-                }
-              })
-            )
-          }
+          insertSmallToolTail(db, 2 + proseCount, tailCount)
         })
 
         let jsonArrayLengthCalls = 0
@@ -593,5 +569,203 @@ describe('continuation context bounded stored-blob hydration performance contrac
       }
     }
     expect(observedLengthCalls[1]).toBe(observedLengthCalls[0])
+  })
+
+  it('skips remaining fallback payload loads once prioritized messages exhaust maxReplyBytes', () => {
+    const db = new Database(':memory:')
+    try {
+      migrateJournalDomainSchema(db)
+      const tailCount = 300
+      db.prepare(`INSERT INTO journal_chat_state(session_id,workspace_id,epoch,last_sequence,highest_fence)
+        VALUES(?,?,?,?,1)`).run(TARGET.sessionId, 'workspace-perf', TARGET.epoch, 3 + tailCount)
+      const maxReplyBytes = 120 * 1024
+      const userPrompt: AgentJournalRenderItem = {
+        itemId: 'submission:m-origin',
+        revision: 1,
+        sequence: 1,
+        observedAt: 1,
+        body: {
+          kind: 'message',
+          role: 'user',
+          blocks: [{ type: 'text', text: 'u'.repeat(58 * 1024) }]
+        }
+      }
+      const discardedAssistant: AgentJournalRenderItem = {
+        itemId: 'assistant-discarded-huge',
+        revision: 1,
+        sequence: 2,
+        observedAt: 2,
+        body: {
+          kind: 'message',
+          role: 'assistant',
+          blocks: [{ type: 'text', text: 'd'.repeat(2 * 1024 * 1024) }]
+        }
+      }
+      const newestAssistant: AgentJournalRenderItem = {
+        itemId: 'assistant-newest',
+        revision: 1,
+        sequence: 3,
+        observedAt: 3,
+        body: {
+          kind: 'message',
+          role: 'assistant',
+          blocks: [{ type: 'text', text: 'a'.repeat(58 * 1024) }]
+        }
+      }
+      // Pad newestAssistant (staying <= 64 KiB so SQL does not clip it) to fill maxReplyBytes exactly.
+      const baseBytes =
+        Buffer.byteLength(JSON.stringify(userPrompt), 'utf8') +
+        Buffer.byteLength(JSON.stringify(newestAssistant), 'utf8') +
+        3
+      const pad = maxReplyBytes - baseBytes
+      if (
+        pad > 0 &&
+        newestAssistant.body.kind === 'message' &&
+        newestAssistant.body.blocks[0]?.type === 'text'
+      ) {
+        newestAssistant.body.blocks[0].text += 'p'.repeat(pad)
+      }
+      runJournalTransaction(db, () => {
+        writeJournalDomainCurrentItem(db, TARGET, {
+          item: userPrompt,
+          hidden: false,
+          ownerFence: 1
+        })
+        writeJournalDomainCurrentItem(db, TARGET, {
+          item: discardedAssistant,
+          hidden: false,
+          ownerFence: 1
+        })
+        writeJournalDomainCurrentItem(db, TARGET, {
+          item: newestAssistant,
+          hidden: false,
+          ownerFence: 1
+        })
+        insertSmallToolTail(db, 4, tailCount)
+      })
+
+      let discardedParses = 0
+      const realParse = JSON.parse
+      vi.spyOn(JSON, 'parse').mockImplementation((text, reviver) => {
+        if (typeof text === 'string' && text.includes('assistant-discarded-huge')) {
+          discardedParses++
+        }
+        return realParse(text, reviver)
+      })
+
+      const result = readJournalDomainContinuation(db, TARGET, {
+        kind: 'continuation-context',
+        boundary: {
+          beforeFence: 2,
+          excludeSubmission: 'current',
+          maxReplyBytes,
+          excludeStatus: true,
+          maxScanRows: 256
+        }
+      })
+      expect(result.kind).toBe('continuation-context')
+      if (result.kind !== 'continuation-context') {
+        return
+      }
+      expect(discardedParses).toBe(0)
+      expect(result.context.items.map((item) => item.itemId)).toEqual([
+        'submission:m-origin',
+        'assistant-newest'
+      ])
+      expect(Buffer.byteLength(JSON.stringify(result.context.items), 'utf8')).toBeLessThanOrEqual(
+        maxReplyBytes
+      )
+    } finally {
+      vi.restoreAllMocks()
+      db.close()
+    }
+  })
+
+  it('strips multi-MiB inline image blocks in SQLite during handoff fallback so parsed bytes stay O(prose)', () => {
+    const observedBytes: number[] = []
+    for (const imageBytes of [2 * 1024 * 1024, 10 * 1024 * 1024]) {
+      const db = new Database(':memory:')
+      try {
+        migrateJournalDomainSchema(db)
+        const tailCount = 300
+        db.prepare(`INSERT INTO journal_chat_state(session_id,workspace_id,epoch,last_sequence,highest_fence)
+          VALUES(?,?,?,?,1)`).run(TARGET.sessionId, 'workspace-perf', TARGET.epoch, 2 + tailCount)
+        runJournalTransaction(db, () => {
+          writeJournalDomainCurrentItem(db, TARGET, {
+            item: {
+              itemId: 'submission:m-origin',
+              revision: 1,
+              sequence: 1,
+              observedAt: 1,
+              body: {
+                kind: 'message',
+                role: 'user',
+                blocks: [{ type: 'text', text: 'Inspect the screenshot and summarize.' }]
+              }
+            },
+            hidden: false,
+            ownerFence: 1
+          })
+          writeJournalDomainCurrentItem(db, TARGET, {
+            item: {
+              itemId: 'assistant-with-image',
+              revision: 1,
+              sequence: 2,
+              observedAt: 2,
+              body: {
+                kind: 'message',
+                role: 'assistant',
+                blocks: [
+                  { type: 'text', text: 'Summary: the layout overflow is in sidebar.tsx.' },
+                  { type: 'image-ref', url: `data:image/png;base64,${'A'.repeat(imageBytes)}` }
+                ]
+              }
+            },
+            hidden: false,
+            ownerFence: 1
+          })
+          insertSmallToolTail(db, 3, tailCount)
+        })
+
+        let parsedAssistantBytes = 0
+        const realParse = JSON.parse
+        vi.spyOn(JSON, 'parse').mockImplementation((text, reviver) => {
+          if (typeof text === 'string' && text.includes('assistant-with-image')) {
+            parsedAssistantBytes += Buffer.byteLength(text, 'utf8')
+          }
+          return realParse(text, reviver)
+        })
+
+        const result = readJournalDomainContinuation(db, TARGET, {
+          kind: 'continuation-context',
+          boundary: {
+            beforeFence: 2,
+            excludeSubmission: 'current',
+            maxReplyBytes: 128 * 1024,
+            excludeStatus: true,
+            maxScanRows: 256
+          }
+        })
+        expect(result.kind).toBe('continuation-context')
+        if (result.kind !== 'continuation-context') {
+          return
+        }
+        const assistant = result.context.items.find(
+          (item) => item.itemId === 'assistant-with-image'
+        )
+        expect(assistant?.body.kind).toBe('message')
+        if (assistant?.body.kind === 'message') {
+          expect(assistant.body.blocks).toEqual([
+            { type: 'text', text: 'Summary: the layout overflow is in sidebar.tsx.' }
+          ])
+        }
+        expect(parsedAssistantBytes).toBeLessThan(4 * 1024)
+        observedBytes.push(parsedAssistantBytes)
+      } finally {
+        vi.restoreAllMocks()
+        db.close()
+      }
+    }
+    expect(observedBytes[1]).toBe(observedBytes[0])
   })
 })

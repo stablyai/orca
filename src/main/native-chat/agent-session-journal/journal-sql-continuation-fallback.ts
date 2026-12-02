@@ -4,9 +4,9 @@ import type { AgentJournalRenderItem } from '../../../shared/agent-session/journ
 import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 import type { JournalContinuationBoundary, JournalContinuedPayload } from './journal-reads'
 import {
-  EXPORT_BOUNDED_PAYLOAD,
+  EXPORT_HANDOFF_PAYLOAD,
   EXPORT_PAYLOAD,
-  ITEM_CLIPPED_SQL,
+  ITEM_HANDOFF_CLIPPED_SQL,
   fitOversizedItemToBudget
 } from './journal-sql-continuation-payload'
 import { EXPORT_STORED_BLOB } from './journal-stored-output-continuation'
@@ -90,8 +90,8 @@ function* iterateFallbackCandidateRows(
   bounded: boolean
 ): Iterable<SqliteRow> {
   const loadRow =
-    db.prepare(`SELECT ${bounded ? EXPORT_BOUNDED_PAYLOAD : EXPORT_PAYLOAD} AS payload_json,
-    ${bounded ? ITEM_CLIPPED_SQL : '0'} AS clipped,
+    db.prepare(`SELECT ${bounded ? EXPORT_HANDOFF_PAYLOAD : EXPORT_PAYLOAD} AS payload_json,
+    ${bounded ? ITEM_HANDOFF_CLIPPED_SQL : '0'} AS clipped,
     ${EXPORT_STORED_BLOB} AS output_blob, item_owner_json, kind, message_role, sequence, sequence_index, ordinal
     FROM journal_items WHERE session_id=? AND epoch=? AND item_id=?`)
   for (const candidate of candidates) {
@@ -192,6 +192,9 @@ export function mergeIndexedConversationFallback(
         if (!hydrated) {
           continue
         }
+        const savedTail = keptTailConversation.map((entry) => ({ ...entry }))
+        const savedUsedBytes = usedBytes
+        const savedFallbackFirst = fallbackEntries[0] ? { ...fallbackEntries[0] } : undefined
         const framingBytes = () =>
           keptTailConversation.length + fallbackEntries.length === 0 ? 2 : 1
         // Reclaim older retained conversation messages so a single-role tail cannot starve the missing role.
@@ -233,6 +236,14 @@ export function mergeIndexedConversationFallback(
         ) {
           fallbackEntries.push(hydrated)
           usedBytes += needed
+        } else {
+          // Roll back speculative eviction/trimming if the candidate still could not be admitted.
+          keptTailConversation.length = 0
+          keptTailConversation.push(...savedTail)
+          usedBytes = savedUsedBytes
+          if (savedFallbackFirst && fallbackEntries[0]) {
+            fallbackEntries[0] = savedFallbackFirst
+          }
         }
       }
     }
@@ -242,14 +253,20 @@ export function mergeIndexedConversationFallback(
     boundary.maxReplyBytes !== undefined
       ? { remainingBytes: Math.max(0, boundary.maxReplyBytes - usedBytes) }
       : undefined
-  hydrateContinuationRows(
-    db,
-    [target.sessionId, target.epoch],
-    iterateFallbackCandidateRows(db, target, remaining, bounded),
-    fallbackBudget,
-    keptTailConversation.length + fallbackEntries.length,
-    { onItem: (entry) => fallbackEntries.push(entry) }
-  )
+  const retainedCount = keptTailConversation.length + fallbackEntries.length
+  if (
+    remaining.length > 0 &&
+    (!fallbackBudget || fallbackBudget.remainingBytes > 2 || retainedCount === 0)
+  ) {
+    hydrateContinuationRows(
+      db,
+      [target.sessionId, target.epoch],
+      iterateFallbackCandidateRows(db, target, remaining, bounded),
+      fallbackBudget,
+      retainedCount,
+      { onItem: (entry) => fallbackEntries.push(entry) }
+    )
+  }
   const keptOther: HydratedContinuationEntry[] = []
   if (fallbackBudget) {
     let remainingForOther = Math.max(0, fallbackBudget.remainingBytes)

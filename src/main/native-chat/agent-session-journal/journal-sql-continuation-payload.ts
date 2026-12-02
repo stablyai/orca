@@ -23,61 +23,86 @@ const CLIP_TOOL_INPUT = `WHEN json_extract(p,'$.body.kind')='tool-call'
     CAST(substr(CAST(json_extract(p,'$.body.input') AS BLOB),1,${EXCERPT_BYTES}) AS TEXT)||char(10)||'…'||char(10)||
       CAST(substr(CAST(json_extract(p,'$.body.input') AS BLOB),-${EXCERPT_BYTES}) AS TEXT))`
 
-const MAX_BOUNDED_MESSAGE_BLOCKS = 4
 const BOUNDED_MESSAGE_EDGE_BLOCKS = 2
 const BOUNDED_MESSAGE_BLOCK_BYTES = EXCERPT_BYTES * 2
 
-const CLIP_MESSAGE_BLOCKS = `WHEN block_count IS NOT NULL
-    AND (block_count>${MAX_BOUNDED_MESSAGE_BLOCKS}
-      OR EXISTS(SELECT 1 FROM json_each(p,'$.body.blocks')
-        WHERE json_type(value,'$.text')='text' AND octet_length(json_extract(value,'$.text'))>${BOUNDED_MESSAGE_BLOCK_BYTES}))
+const CLIP_MESSAGE_BLOCKS = `WHEN json_extract(p,'$.body.kind')='message'
+    AND json_type(p,'$.body.blocks')='array'
+    AND EXISTS(SELECT 1 FROM json_each(p,'$.body.blocks')
+      WHERE json_type(value,'$.text')='text' AND octet_length(json_extract(value,'$.text'))>${CONTINUED_TEXT_BYTES})
   THEN (SELECT json_set(p,'$.body.blocks',coalesce(json_group_array(json(block)),json('[]')))
     FROM (SELECT CASE
-      WHEN json_type(value,'$.text')='text' AND octet_length(json_extract(value,'$.text'))>${BOUNDED_MESSAGE_BLOCK_BYTES}
+      WHEN json_type(value,'$.text')='text' AND octet_length(json_extract(value,'$.text'))>${CONTINUED_TEXT_BYTES}
       THEN json_set(value,'$.text',
         CAST(substr(CAST(json_extract(value,'$.text') AS BLOB),1,${EXCERPT_BYTES}) AS TEXT)||char(10)||'…'||char(10)||
           CAST(substr(CAST(json_extract(value,'$.text') AS BLOB),-${EXCERPT_BYTES}) AS TEXT))
       ELSE json(value)
     END AS block
     FROM json_each(p,'$.body.blocks')
-    WHERE CAST(key AS INTEGER)<${BOUNDED_MESSAGE_EDGE_BLOCKS}
-      OR CAST(key AS INTEGER)>=block_count-${BOUNDED_MESSAGE_EDGE_BLOCKS}
     ORDER BY CAST(key AS INTEGER)))`
+
+// Handoff only consumes prose text blocks; filter non-text blobs (e.g. inline data URLs) in SQLite
+// and keep up to 4 edge text blocks in a single linear pass over json_each.
+const CLIP_HANDOFF_MESSAGE_BLOCKS = `WHEN json_extract(p,'$.body.kind')='message'
+    AND json_type(p,'$.body.blocks')='array'
+  THEN (SELECT json_set(p,'$.body.blocks',coalesce(json_group_array(json(block)),json('[]')))
+    FROM (SELECT block
+      FROM (SELECT
+        CAST(key AS INTEGER) AS idx,
+        CASE
+          WHEN octet_length(json_extract(value,'$.text'))>${BOUNDED_MESSAGE_BLOCK_BYTES}
+          THEN json_set(value,'$.text',
+            CAST(substr(CAST(json_extract(value,'$.text') AS BLOB),1,${EXCERPT_BYTES}) AS TEXT)||char(10)||'…'||char(10)||
+              CAST(substr(CAST(json_extract(value,'$.text') AS BLOB),-${EXCERPT_BYTES}) AS TEXT))
+          ELSE json(value)
+        END AS block,
+        row_number() OVER (ORDER BY CAST(key AS INTEGER)) AS rn,
+        count(*) OVER () AS cnt
+      FROM json_each(p,'$.body.blocks')
+      WHERE json_extract(value,'$.type')='text'
+        AND json_type(value,'$.text')='text')
+      WHERE rn<=${BOUNDED_MESSAGE_EDGE_BLOCKS} OR rn>cnt-${BOUNDED_MESSAGE_EDGE_BLOCKS}
+      ORDER BY idx))`
 
 /**
  * Built in SQLite, so neither the reader nor main holds a large text: a continued field keeps only
  * its start and end as an excerpt for the short hand-off summary, and is marked continued. The
- * subquery isn't flattened, so each text and block count is extracted once.
+ * subquery isn't flattened, so each text is extracted once.
  */
-const exportPayloadSql = (clipBoundedFields: boolean): string =>
+const exportPayloadSql = (mode: 'full' | 'bounded' | 'handoff'): string =>
   `CASE WHEN octet_length(payload_json)<=${CONTINUED_ROW_BYTES} THEN payload_json
   ELSE ${
-    clipBoundedFields
-      ? `(SELECT CASE ${CLIP_TOOL_INPUT} ${CLIP_MESSAGE_BLOCKS} ELSE p END
-          FROM (SELECT p,
-            CASE WHEN json_extract(p,'$.body.kind')='message' AND json_type(p,'$.body.blocks')='array'
-              THEN json_array_length(p,'$.body.blocks') END AS block_count
-            FROM (SELECT CASE ${EXPORT_CONTINUED_BRANCHES} ELSE p END AS p
-              FROM (SELECT payload_json AS p,
-                json_extract(payload_json,'$.body.output.head') AS output,
-                json_extract(payload_json,'$.body.patch.head') AS patch LIMIT 1) LIMIT 1) LIMIT 1))`
-      : `(SELECT CASE ${EXPORT_CONTINUED_BRANCHES} ELSE p END
+    mode === 'full'
+      ? `(SELECT CASE ${EXPORT_CONTINUED_BRANCHES} ELSE p END
           FROM (SELECT payload_json AS p,
             json_extract(payload_json,'$.body.output.head') AS output,
             json_extract(payload_json,'$.body.patch.head') AS patch LIMIT 1))`
+      : `(SELECT CASE ${CLIP_TOOL_INPUT} ${mode === 'handoff' ? CLIP_HANDOFF_MESSAGE_BLOCKS : CLIP_MESSAGE_BLOCKS} ELSE p END
+          FROM (SELECT CASE ${EXPORT_CONTINUED_BRANCHES} ELSE p END AS p
+            FROM (SELECT payload_json AS p,
+              json_extract(payload_json,'$.body.output.head') AS output,
+              json_extract(payload_json,'$.body.patch.head') AS patch LIMIT 1) LIMIT 1))`
   } END`
 
-export const EXPORT_PAYLOAD = exportPayloadSql(false)
-export const EXPORT_BOUNDED_PAYLOAD = exportPayloadSql(true)
+export const EXPORT_PAYLOAD = exportPayloadSql('full')
+export const EXPORT_BOUNDED_PAYLOAD = exportPayloadSql('bounded')
+export const EXPORT_HANDOFF_PAYLOAD = exportPayloadSql('handoff')
 export const ITEM_CLIPPED_SQL = `CASE WHEN octet_length(payload_json)>${CONTINUED_ROW_BYTES}
   AND (
     (json_extract(payload_json,'$.body.kind')='tool-call'
       AND octet_length(json_extract(payload_json,'$.body.input'))>${CONTINUED_TEXT_BYTES})
     OR (json_extract(payload_json,'$.body.kind')='message'
       AND json_type(payload_json,'$.body.blocks')='array'
-      AND (json_array_length(payload_json,'$.body.blocks')>${MAX_BOUNDED_MESSAGE_BLOCKS}
-        OR EXISTS(SELECT 1 FROM json_each(payload_json,'$.body.blocks')
-          WHERE json_type(value,'$.text')='text' AND octet_length(json_extract(value,'$.text'))>${BOUNDED_MESSAGE_BLOCK_BYTES})))
+      AND EXISTS(SELECT 1 FROM json_each(payload_json,'$.body.blocks')
+        WHERE json_type(value,'$.text')='text' AND octet_length(json_extract(value,'$.text'))>${CONTINUED_TEXT_BYTES}))
+  )
+  THEN 1 ELSE 0 END`
+export const ITEM_HANDOFF_CLIPPED_SQL = `CASE WHEN octet_length(payload_json)>${CONTINUED_ROW_BYTES}
+  AND (
+    (json_extract(payload_json,'$.body.kind')='tool-call'
+      AND octet_length(json_extract(payload_json,'$.body.input'))>${CONTINUED_TEXT_BYTES})
+    OR (json_extract(payload_json,'$.body.kind')='message'
+      AND json_type(payload_json,'$.body.blocks')='array')
   )
   THEN 1 ELSE 0 END`
 
@@ -86,7 +111,7 @@ function excerptText(text: string, allowance: number): string {
   if (buf.length <= allowance) {
     return text
   }
-  const half = Math.max(64, Math.floor(allowance / 2))
+  const half = Math.max(8, Math.floor(allowance / 2))
   return `${buf.subarray(0, half).toString('utf8')}\n…\n${buf.subarray(-half).toString('utf8')}`
 }
 
@@ -186,8 +211,24 @@ function fitOversizedMessageToBudget(item: AgentJournalRenderItem, maxBytes: num
     }
     changed = true
     if (kept.length === 0 && 'text' in block && typeof block.text === 'string') {
-      const allowance = Math.max(256, maxBytes - used - 64)
-      kept.push({ ...block, text: excerptText(block.text, allowance) })
+      const targetBlockBytes = Math.max(0, maxBytes - used - 1)
+      let allowance = Math.max(16, targetBlockBytes - 64)
+      let candidate = { ...block, text: excerptText(block.text, allowance) }
+      let candidateBytes = Buffer.byteLength(JSON.stringify(candidate), 'utf8')
+      // Account for JSON escape expansion (e.g. NUL or control chars expanding up to 6x in JSON).
+      while (candidateBytes > targetBlockBytes && allowance > 16) {
+        const scaled = Math.floor((allowance * Math.max(1, targetBlockBytes - 32)) / candidateBytes)
+        const nextAllowance = Math.max(16, Math.min(allowance - 1, scaled))
+        if (nextAllowance >= allowance) {
+          break
+        }
+        allowance = nextAllowance
+        candidate = { ...block, text: excerptText(block.text, allowance) }
+        candidateBytes = Buffer.byteLength(JSON.stringify(candidate), 'utf8')
+      }
+      if (candidateBytes <= targetBlockBytes) {
+        kept.push(candidate)
+      }
     }
     break
   }

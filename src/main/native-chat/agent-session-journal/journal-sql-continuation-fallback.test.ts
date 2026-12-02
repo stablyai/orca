@@ -425,3 +425,145 @@ it('charges hydrated journal_text_tail bytes against maxReplyBytes', () => {
     db.close()
   }
 })
+
+it('preserves middle prose surrounded by inline images on handoff and leaves 16 MiB replacement catch-up unclipped', () => {
+  const image20k = `data:image/png;base64,${'I'.repeat(20 * 1024)}`
+  const fiveBlockMessage: AgentJournalRenderItem = {
+    itemId: 'assistant-mixed',
+    revision: 1,
+    sequence: 1,
+    observedAt: 1,
+    body: {
+      kind: 'message',
+      role: 'assistant',
+      blocks: [
+        { type: 'image-ref', url: image20k },
+        { type: 'image-ref', url: image20k },
+        { type: 'text', text: 'CRITICAL FINDING: race in lock acquisition.' },
+        { type: 'image-ref', url: image20k },
+        { type: 'image-ref', url: image20k }
+      ]
+    }
+  }
+  const eightBlockMessage: AgentJournalRenderItem = {
+    itemId: 'assistant-eight',
+    revision: 1,
+    sequence: 2,
+    observedAt: 2,
+    body: {
+      kind: 'message',
+      role: 'assistant',
+      blocks: Array.from({ length: 8 }, (_, i) => ({
+        type: 'text' as const,
+        text: `Block ${i + 1}: ${'p'.repeat(10 * 1024)}`
+      }))
+    }
+  }
+  const db = openDb([fiveBlockMessage, eightBlockMessage])
+  try {
+    // 1. Provider handoff (excludeStatus: true) drops inline image blobs and preserves the middle prose.
+    const handoff = readJournalDomainContinuation(db, target, {
+      kind: 'continuation-context',
+      boundary: {
+        beforeFence: 2,
+        excludeSubmission: 'current',
+        maxReplyBytes: 128 * 1024,
+        excludeStatus: true,
+        maxScanRows: 256
+      }
+    })
+    expect(handoff.kind).toBe('continuation-context')
+    if (handoff.kind === 'continuation-context') {
+      const mixed = handoff.context.items.find((item) => item.itemId === 'assistant-mixed')
+      expect(mixed?.body.kind).toBe('message')
+      if (mixed?.body.kind === 'message') {
+        expect(mixed.body.blocks).toEqual([
+          { type: 'text', text: 'CRITICAL FINDING: race in lock acquisition.' }
+        ])
+      }
+    }
+
+    // 2. Replacement catch-up (excludeStatus omitted, 16 MiB budget) retains all 8 blocks unclipped.
+    const catchup = readJournalDomainContinuation(db, target, {
+      kind: 'continuation-context',
+      boundary: {
+        beforeFence: 2,
+        excludeSubmission: 'current',
+        maxReplyBytes: 16 * 1024 * 1024
+      }
+    })
+    expect(catchup.kind).toBe('continuation-context')
+    if (catchup.kind === 'continuation-context') {
+      expect(catchup.context.truncated).toBe(false)
+      const eight = catchup.context.items.find((item) => item.itemId === 'assistant-eight')
+      expect(eight?.body.kind === 'message' && eight.body.blocks).toHaveLength(8)
+    }
+  } finally {
+    db.close()
+  }
+})
+
+it('budgets JSON escape expansion for NUL-heavy messages and never evicts recent context on failed admission', () => {
+  const maxReplyBytes = 128 * 1024
+  const nulPrompt: AgentJournalRenderItem = {
+    itemId: 'submission:m-nul',
+    revision: 1,
+    sequence: 1,
+    observedAt: 1,
+    body: {
+      kind: 'message',
+      role: 'user',
+      blocks: [{ type: 'text', text: `START-NUL${'\u0000'.repeat(20_000)}END-NUL` }]
+    }
+  }
+  const assistants: AgentJournalRenderItem[] = Array.from({ length: 10 }, (_, i) => ({
+    itemId: `assistant-${i}`,
+    revision: 1,
+    sequence: i + 2,
+    observedAt: i + 2,
+    body: {
+      kind: 'message',
+      role: 'assistant',
+      blocks: [{ type: 'text', text: `Report ${i}: ${'a'.repeat(10_000)}` }]
+    }
+  }))
+  const latestAssistant: AgentJournalRenderItem = {
+    itemId: 'assistant-latest-nul',
+    revision: 1,
+    sequence: 12,
+    observedAt: 12,
+    body: {
+      kind: 'message',
+      role: 'assistant',
+      blocks: [{ type: 'text', text: `LATEST-START${'\u0000'.repeat(13_000)}LATEST-END` }]
+    }
+  }
+  const tools = Array.from({ length: 30 }, (_, i) =>
+    makeTool(`tool-${i + 1}`, i + 13, 'ok', { command: `step ${i + 1}` })
+  )
+  const db = openDb([nulPrompt, ...assistants, latestAssistant, ...tools])
+  try {
+    const result = readJournalDomainContinuation(db, target, {
+      kind: 'continuation-context',
+      boundary: {
+        beforeFence: 2,
+        excludeSubmission: 'current',
+        maxReplyBytes,
+        excludeStatus: true,
+        maxScanRows: 256
+      }
+    })
+    expect(result.kind).toBe('continuation-context')
+    if (result.kind !== 'continuation-context') {
+      return
+    }
+    const ids = result.context.items.map((item) => item.itemId)
+    expect(ids[0]).toBe('submission:m-nul')
+    expect(ids).toContain('assistant-latest-nul')
+    expect(Buffer.byteLength(JSON.stringify(result.context.items), 'utf8')).toBeLessThanOrEqual(
+      maxReplyBytes
+    )
+  } finally {
+    db.close()
+  }
+})

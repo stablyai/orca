@@ -28,8 +28,10 @@ import {
 } from './journal-sql-continuation-submissions'
 import {
   EXPORT_BOUNDED_PAYLOAD,
+  EXPORT_HANDOFF_PAYLOAD,
   EXPORT_PAYLOAD,
-  ITEM_CLIPPED_SQL
+  ITEM_CLIPPED_SQL,
+  ITEM_HANDOFF_CLIPPED_SQL
 } from './journal-sql-continuation-payload'
 import { EXPORT_STORED_BLOB, continuedPayload } from './journal-stored-output-continuation'
 
@@ -217,9 +219,19 @@ function readJournalDomainContinuationItemsPage(
   if (pageLimit === 0) {
     return { items: [], continued: [], truncated: true, next: null }
   }
+  const payloadSql = !budget
+    ? EXPORT_PAYLOAD
+    : boundary?.excludeStatus
+      ? EXPORT_HANDOFF_PAYLOAD
+      : EXPORT_BOUNDED_PAYLOAD
+  const clippedSql = !budget
+    ? '0'
+    : boundary?.excludeStatus
+      ? ITEM_HANDOFF_CLIPPED_SQL
+      : ITEM_CLIPPED_SQL
   const rows = db
-    .prepare(`SELECT ${budget ? EXPORT_BOUNDED_PAYLOAD : EXPORT_PAYLOAD} AS payload_json,
-      ${budget ? ITEM_CLIPPED_SQL : '0'} AS clipped,
+    .prepare(`SELECT ${payloadSql} AS payload_json,
+      ${clippedSql} AS clipped,
       ${EXPORT_STORED_BLOB} AS output_blob, item_owner_json, kind, message_role, sequence, sequence_index, ordinal
     FROM journal_items INDEXED BY journal_items_visible_position
     WHERE session_id=? AND epoch=? AND hidden=0 AND sequence>?
