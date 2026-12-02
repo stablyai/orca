@@ -12,19 +12,26 @@ const AGENT_ID_FLAG_HELP =
 const SKILLS_FORCE_FLAG_HELP =
   '--force                Replace skipped copies where possible, moving each to ~/.agents/.orca-skill-backups first.'
 
+const BOT_ITEM_PRIORITY_HELP = '--priority <level>     urgent, high, normal or low'
+
 const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
   'bot item add': {
     title: BOT_ITEM_TITLE_HELP,
+    priority: BOT_ITEM_PRIORITY_HELP,
     for: '--for bot:<name>       Make the item for another bot'
   },
   'bot item set': {
     title: BOT_ITEM_TITLE_HELP,
+    priority: BOT_ITEM_PRIORITY_HELP,
     comment: '--comment <text>       Add a comment with this change',
     'expected-version': '--expected-version <n> Only write if the item is still at this version'
   },
   'bot item comment': { text: "--text <text>          The comment's text" },
   'bot item link': { ref: '--ref <ref>            A worker, PR, URL or file to link' },
-  'bot item list': { cursor: '--cursor <c>           Cursor printed with the previous page' },
+  'bot item list': {
+    priority: BOT_ITEM_PRIORITY_HELP,
+    cursor: '--cursor <c>           Cursor printed with the previous page'
+  },
   'agent list': {
     state: '--state <state>        Only agents in this state: working, blocked, waiting or done'
   },

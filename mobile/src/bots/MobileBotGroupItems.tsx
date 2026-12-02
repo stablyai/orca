@@ -2,7 +2,11 @@ import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } 
 import { itemChatTarget } from './items/item-chat-target'
 import { ScrollView, View } from 'react-native'
 import { Inbox, ListFilter } from 'lucide-react-native'
-import { BOT_ITEM_GROUP_IDS, type BotItemGroupId } from '../../../src/shared/bots/bot-item-groups'
+import {
+  BOT_ITEM_GROUP_IDS,
+  botItemListSections,
+  type BotItemGroupId
+} from '../../../src/shared/bots/bot-item-groups'
 import type { BotItem } from '../../../src/shared/bots/bot-items'
 import { botItemWalkOf } from '../../../src/shared/bots/bot-item-walk'
 import { BottomDrawer, OptionPager, useOptionPager } from '../components/bottom-drawer/BottomDrawer'
@@ -211,57 +215,60 @@ export function MobileBotGroupItems({
     body = (
       <>
         {allClear ? <MobileBotGroupItemsAllClear members={members} /> : null}
-        {BOT_ITEM_GROUP_IDS.map((id) =>
-          id === 'needs_you' ? (
-            <MobileBotNeedsYouGroup
-              key={id}
-              botName={group?.name ?? ''}
-              asks={asks.map(({ ask }) => ask)}
-              ownerOf={(ask) => {
-                const bot = askBots.get(ask.key)
-                return bot ? { name: bot.name, avatar: mobileBotAvatarSource(bot) } : undefined
-              }}
-              items={groups.needs_you}
-              now={now}
-              disabled={failed}
-              renderItem={(item) => row(item, id)}
-              onOpenAsk={(ask) => {
-                const bot = askBots.get(ask.key)
-                openPhoneAsk(ask, {
-                  chat: (chat) => open.chat(bot, chat.chatId, chat.origin === 'home'),
-                  // Opening an item or closing the drawer meanwhile drops a late lookup.
-                  worker: (worker) =>
-                    open.worker(
-                      worker,
-                      () => showing.current.visible && showing.current.item === null
-                    ),
-                  // The group lists no access requests.
-                  access: () => {}
-                })
-              }}
-              client={client}
-              onSkipFailed={showToast}
-            />
-          ) : (
-            <ItemGroup
-              key={id}
-              id={id}
-              items={groups[id]}
-              total={
-                id === 'closed' ? Math.max(closedTotal, groups.closed.length) : groups[id].length
-              }
-              onMoreClosed={
-                id === 'closed' && !needsYouOnly && moreClosed.length > 0
-                  ? async () => {
-                      await Promise.all(moreClosed.map((more) => more()))
-                    }
-                  : null
-              }
-              isUnseen={isUnseen}
-              renderItem={(item) => row(item, id)}
-              onCancelAll={null}
-            />
-          )
+        {botItemListSections(groups, asks.length > 0).map(
+          ({ id, priority, items: groupedItems, asks: showAsks, asksOnly }) =>
+            id === 'needs_you' ? (
+              <MobileBotNeedsYouGroup
+                key={asksOnly ? 'asks' : `${priority}:${id}`}
+                botName={group?.name ?? ''}
+                priority={priority}
+                asks={showAsks ? asks.map(({ ask }) => ask) : []}
+                ownerOf={(ask) => {
+                  const bot = askBots.get(ask.key)
+                  return bot ? { name: bot.name, avatar: mobileBotAvatarSource(bot) } : undefined
+                }}
+                items={groupedItems}
+                now={now}
+                disabled={failed}
+                renderItem={(item) => row(item, id)}
+                onOpenAsk={(ask) => {
+                  const bot = askBots.get(ask.key)
+                  openPhoneAsk(ask, {
+                    chat: (chat) => open.chat(bot, chat.chatId, chat.origin === 'home'),
+                    // Opening an item or closing the drawer meanwhile drops a late lookup.
+                    worker: (worker) =>
+                      open.worker(
+                        worker,
+                        () => showing.current.visible && showing.current.item === null
+                      ),
+                    // The group lists no access requests.
+                    access: () => {}
+                  })
+                }}
+                client={client}
+                onSkipFailed={showToast}
+              />
+            ) : (
+              <ItemGroup
+                key={asksOnly ? 'asks' : `${priority}:${id}`}
+                id={id}
+                priority={priority}
+                items={groupedItems}
+                total={
+                  id === 'closed' ? Math.max(closedTotal, groupedItems.length) : groupedItems.length
+                }
+                onMoreClosed={
+                  id === 'closed' && !needsYouOnly && moreClosed.length > 0
+                    ? async () => {
+                        await Promise.all(moreClosed.map((more) => more()))
+                      }
+                    : null
+                }
+                isUnseen={isUnseen}
+                renderItem={(item) => row(item, id)}
+                onCancelAll={null}
+              />
+            )
         )}
       </>
     )

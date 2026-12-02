@@ -10,10 +10,11 @@ import type { Bot } from '../../../../../shared/bot-types'
 import {
   formatBotItemNumber,
   type BotItem,
+  type BotItemPriority,
   type BotItemStatus
 } from '../../../../../shared/bots/bot-items'
 import {
-  BOT_ITEM_GROUP_IDS,
+  botItemListSections,
   BOT_ITEM_GROUP_ROWS,
   botItemGroupNextStep,
   botItemGroupPageStep,
@@ -45,7 +46,12 @@ import { listOwner, type BotItemsListMembers, type ListOwner } from './bot-items
 
 export type { BotItemsListMembers }
 
-const foldId = (id: BotItemGroupId): BotPanelFoldId => `items-${id}`
+const foldId = (
+  id: BotItemGroupId,
+  priority: BotItemPriority,
+  asksOnly?: boolean
+): BotPanelFoldId =>
+  asksOnly ? 'items-asks' : priority === 'normal' ? `items-${id}` : `items-${id}-${priority}`
 
 export type BotItemsListProps = {
   /** Status above the list, whose presence changes every windowed group’s offset. */
@@ -82,7 +88,10 @@ export function BotItemsList(props: BotItemsListProps): React.JSX.Element {
   const t = useTranslate()
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set())
   const [anchor, setAnchor] = useState<string | null>(null)
-  const ordered = useMemo(() => BOT_ITEM_GROUP_IDS.flatMap((id) => groups[id]), [groups])
+  const hasAsks =
+    (props.asks?.needs.length ?? 0) > 0 || (props.asks?.stoppedForSignIn.length ?? 0) > 0
+  const sections = useMemo(() => botItemListSections(groups, hasAsks), [groups, hasAsks])
+  const ordered = useMemo(() => sections.flatMap(({ items }) => items), [sections])
   // Every row's number column fits the widest number, so titles start in one column at #100 too.
   const numberColumn = useMemo(
     (): React.CSSProperties & { '--bot-item-number-chars': number } => ({
@@ -168,18 +177,22 @@ export function BotItemsList(props: BotItemsListProps): React.JSX.Element {
       style={numberColumn}
       onKeyDown={(event) => event.key === 'Escape' && setSelected(new Set())}
     >
-      {BOT_ITEM_GROUP_IDS.map((id) => (
+      {sections.map(({ id, priority, items, asks: showAsks, asksOnly }) => (
         <BotItemGroup
-          key={id}
+          key={foldId(id, priority, asksOnly)}
           id={id}
           {...props}
+          priority={priority}
+          asksOnly={asksOnly}
+          items={items}
+          asks={showAsks ? props.asks : NO_ASKS}
           owner={owner}
           selected={selected}
           onSelect={select}
           onAction={act}
           snoozing={snoozing}
           viewport={viewport}
-          onCancelAll={id === 'stale' ? () => move(groups.stale, 'canceled', staleReason) : null}
+          onCancelAll={id === 'stale' ? () => move(items, 'canceled', staleReason) : null}
           staleReason={staleReason}
         />
       ))}
@@ -208,7 +221,9 @@ function BotItemGroup({
   id,
   allClear,
   owner,
-  groups,
+  items,
+  priority,
+  asksOnly,
   closedTotal,
   onMoreClosed,
   now,
@@ -225,6 +240,9 @@ function BotItemGroup({
   viewport
 }: BotItemsListProps & {
   id: BotItemGroupId
+  items: BotItem[]
+  priority: BotItemPriority
+  asksOnly?: boolean
   viewport: BotItemsViewport
   owner: ListOwner
   selected: ReadonlySet<string>
@@ -235,8 +253,7 @@ function BotItemGroup({
   staleReason: string
 }): React.JSX.Element | null {
   const t = useTranslate()
-  const items = groups[id]
-  const fold = useBotPanelFold(owner.foldKey, foldId(id))
+  const fold = useBotPanelFold(owner.foldKey, foldId(id, priority, asksOnly))
   const foldedByDefault = BOT_ITEM_GROUPS_FOLDED_BY_DEFAULT.has(id)
   const open = foldedByDefault ? !fold.open : fold.open
   const setOpen = (next: boolean): void => fold.onOpenChange(foldedByDefault ? !next : next)
@@ -276,7 +293,7 @@ function BotItemGroup({
   // Needs you counts the rows it lists, asks first; runs a sign-in stopped are context, not counted.
   const count = needsYou ? botNeedsYouCount(asks.needs.length, items.length) : total
   // A group's Needs you also says what its bots need elsewhere, which its count leaves out.
-  if (count === 0) {
+  if (count === 0 && !(asksOnly && asks.stoppedForSignIn.length > 0)) {
     return null
   }
   const row = (item: BotItem, tabbable?: boolean): React.JSX.Element => (
@@ -319,7 +336,7 @@ function BotItemGroup({
   return (
     <section ref={section} className="flex flex-col gap-0.5">
       <BotPanelSectionHeader
-        title={botItemGroupName(id, t)}
+        title={botItemGroupName(id, t, priority)}
         fold={{ open, onOpenChange: setOpen }}
         // Open, the rows count themselves; folded, nothing else says what it hides.
         summary={

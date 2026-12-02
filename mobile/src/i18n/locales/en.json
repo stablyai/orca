@@ -6611,6 +6611,13 @@
         "itemUpdate": "Item update",
         "itemUpdateForBot": "Item update, for {{name}}"
       },
+      "priority": {
+        "group": "{{group}} · {{priority}}",
+        "high": "High",
+        "low": "Low",
+        "normal": "Normal",
+        "urgent": "Urgent"
+      },
       "status": {
         "planned": "Planned",
         "working": "In progress",
@@ -6632,6 +6639,7 @@
       "tab": "Items",
       "field": {
         "doneMeansLower": "done means",
+        "priority": "priority",
         "description": "description",
         "title": "title",
         "status": "Status",

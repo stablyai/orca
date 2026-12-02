@@ -10,7 +10,10 @@ import {
   isBotItemLive,
   type BotItem
 } from '../../../../src/shared/bots/bot-items'
-import { botItemStatusName } from '../../../../src/shared/bots/bot-item-status-name'
+import {
+  botItemPriorityName,
+  botItemStatusName
+} from '../../../../src/shared/bots/bot-item-status-name'
 import { botItemQuestionLine } from '../../../../src/shared/bots/bot-item-ask'
 import { ListRow } from '../../components/list/ListGroup'
 import { intlLocaleFor } from '../../i18n/ui-intl-locale'
@@ -57,6 +60,7 @@ export function MobileBotItemRow({
   const t = useMobileTranslation()
   const intlLocale = intlLocaleFor(useMobileUiLocale())
   const anchor = useRef<HostInstance>(null)
+  const priorityName = botItemPriorityName(item.priority, t)
   const asking = !stale && !snoozed && item.status === 'needs_you'
   // Only Needs you and Waiting have a second line, the bot's question or what it waits on; In
   // progress's spinner is its live signal.
@@ -70,7 +74,7 @@ export function MobileBotItemRow({
     <View ref={anchor} collapsable={false}>
       <ListRow
         title={item.title}
-        titlePrefix={formatBotItemNumber(item.number)}
+        titlePrefix={`${formatBotItemNumber(item.number)} · ${priorityName}`}
         emphasis="content"
         strong={unseen}
         subtitle={owner ? undefined : question}
@@ -112,8 +116,10 @@ export function MobileBotItemRow({
         accessibilityRole={checked === null ? 'button' : 'checkbox'}
         accessibilityLabel={
           checked === null
-            ? `${formatBotItemNumber(item.number)} ${item.title}, ${botItemStatusName(item.status, t)}`
-            : t('bots.items.row.select', 'Select {{title}}', { title: item.title })
+            ? `${formatBotItemNumber(item.number)} ${item.title}, ${botItemStatusName(item.status, t)}, ${priorityName}`
+            : t('bots.items.row.select', 'Select {{title}}', {
+                title: `${item.title}, ${priorityName}`
+              })
         }
         onPress={onPress}
         onLongPress={() => onLongPress(anchor)}

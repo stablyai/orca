@@ -9,8 +9,12 @@ import { CONNECTOR_SOURCE_NAMES } from '../../../../src/shared/connectors/extern
 import { accessRequestPerson } from '../../../../src/shared/bots/bot-access-request'
 import { needsYouFold } from '../../../../src/shared/bots/needs-you-fold'
 import { botNeedsYouCount } from '../../../../src/shared/bots/bot-now'
-import { formatBotItemNumber, type BotItem } from '../../../../src/shared/bots/bot-items'
-import { botItemStatusName } from '../../../../src/shared/bots/bot-item-status-name'
+import {
+  formatBotItemNumber,
+  type BotItem,
+  type BotItemPriority
+} from '../../../../src/shared/bots/bot-items'
+import { botItemGroupName } from '../../../../src/shared/bots/bot-item-status-name'
 import {
   ListGroup,
   ListRow,
@@ -268,6 +272,7 @@ function ConnectorsAskRow({
 
 export function MobileBotNeedsYouGroup({
   botName,
+  priority,
   asks,
   items,
   now,
@@ -279,6 +284,7 @@ export function MobileBotNeedsYouGroup({
   onSkipFailed
 }: {
   botName: string
+  priority?: BotItemPriority
   /** Approvals and questions first; access requests and the connectors' row last. */
   asks: readonly PhoneAsk[]
   /** In a group's list: the member each ask is from, named under its title. */
@@ -313,9 +319,9 @@ export function MobileBotNeedsYouGroup({
   return (
     <>
       <SectionHeader
-        title={botItemStatusName('needs_you', t)}
+        title={botItemGroupName('needs_you', t, priority)}
         count={botNeedsYouCount(asks.length, items.length)}
-        accessibilityLabel={`${botItemStatusName('needs_you', t)} ${botNeedsYouCount(asks.length, items.length)}`}
+        accessibilityLabel={`${botItemGroupName('needs_you', t, priority)} ${botNeedsYouCount(asks.length, items.length)}`}
         expanded={!folded}
         onToggle={() => setFolded(!folded)}
       />

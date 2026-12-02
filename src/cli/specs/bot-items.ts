@@ -17,7 +17,7 @@ export const BOT_ITEM_COMMAND_SPECS: CommandSpec[] = [
     hidden: true,
     summary: 'Track a deliverable or a decision for your owner as an item',
     usage:
-      'orca bot item add --title <text> [--description <markdown>] [--done-means <text>] [--status planned|in-progress] [--link <ref>]... [--for bot:<name>] [--chat <id>] [--json]',
+      'orca bot item add --title <text> [--description <markdown>] [--done-means <text>] [--status planned|in-progress] [--priority urgent|high|normal|low] [--link <ref>]... [--for bot:<name>] [--chat <id>] [--json]',
     allowedFlags: [
       ...WRITE_FLAGS,
       'title',
@@ -26,6 +26,7 @@ export const BOT_ITEM_COMMAND_SPECS: CommandSpec[] = [
       'done-means',
       'done-means-file',
       'status',
+      'priority',
       'link',
       'for',
       'chat'
@@ -41,9 +42,9 @@ export const BOT_ITEM_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['bot', 'item', 'set'],
     hidden: true,
-    summary: "Change an item's title, description, done-means or status",
+    summary: "Change an item's title, description, done-means, status or priority",
     usage:
-      'orca bot item set <id> [--expected-version <n>] [--title <text>] [--description <markdown>] [--done-means <text>] [--status planned|in-progress|waiting|needs-you|done|canceled] [--comment <text> [--file <path>]...] [--ask <question> [--option <label>[ | <detail>]]... [--recommended <n>] [--multi]]... [--note <why>] [--reason <why>] [--json]',
+      'orca bot item set <id> [--expected-version <n>] [--title <text>] [--description <markdown>] [--done-means <text>] [--status planned|in-progress|waiting|needs-you|done|canceled] [--priority urgent|high|normal|low] [--comment <text> [--file <path>]...] [--ask <question> [--option <label>[ | <detail>]]... [--recommended <n>] [--multi]]... [--note <why>] [--reason <why>] [--json]',
     repeatableFlags: ['ask', 'option', 'recommended', 'file'],
     booleanFlags: [...BOT_ITEM_ASK_BOOLEAN_FLAGS],
     allowedFlags: [
@@ -56,6 +57,7 @@ export const BOT_ITEM_COMMAND_SPECS: CommandSpec[] = [
       'done-means',
       'done-means-file',
       'status',
+      'priority',
       'note',
       'note-file',
       'reason',
@@ -128,13 +130,14 @@ export const BOT_ITEM_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['bot', 'item', 'list'],
     hidden: true,
-    summary: "List a bot's items, newest change first",
+    summary: "List a bot's items by priority, status and latest change",
     usage:
-      'orca bot item list [--bot <name>] [--status <s>[,<s>]] [--all] [--chat <id>|--here] [--link <ref>] [--limit <n>] [--cursor <c>] [--json]',
+      'orca bot item list [--bot <name>] [--status <s>[,<s>]] [--priority urgent|high|normal|low] [--all] [--chat <id>|--here] [--link <ref>] [--limit <n>] [--cursor <c>] [--json]',
     allowedFlags: [
       ...GLOBAL_FLAGS,
       'bot',
       'status',
+      'priority',
       'all',
       'chat',
       'here',

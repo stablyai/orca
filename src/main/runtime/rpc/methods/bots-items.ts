@@ -3,12 +3,14 @@
 import {
   BOT_ITEM_LIMITS,
   BOT_ITEM_OPEN_STATUSES,
+  BOT_ITEM_PRIORITIES,
   BOT_ITEM_STATUSES,
   parseBotItemEventId,
   type BotItemStatus
 } from '../../../../shared/bots/bot-items'
 import { BotItemsList, BotItemsShow } from '../../../../shared/rpc-contract/bots-items-params'
 import { BotItemError } from '../../../bots/bot-item-error'
+import type { BotItemListCursor } from '../../../bots/bot-items-reads'
 import { defineMethod } from '../core'
 import { itemsReader, itemsWriter } from './bots-items-caller'
 import { BOT_ITEMS_OWNER_METHODS } from './bots-items-owner-methods'
@@ -20,6 +22,22 @@ import {
   botItemsForClient,
   botItemStatusesForClient
 } from './bots-items-waiting-compat'
+
+function parseListCursor(
+  cursor: string | undefined,
+  byPriority: boolean
+): BotItemListCursor | undefined {
+  const parts = cursor?.split(':')
+  if (!byPriority || parts?.length !== 4) {
+    return parseCursor(cursor)
+  }
+  const priority = BOT_ITEM_PRIORITIES.find((value) => value === parts[0])
+  const status = BOT_ITEM_STATUSES.find((value) => value === parts[1])
+  if (!priority || !status) {
+    throw new BotItemError('invalid_argument', 'That --cursor is not one this list printed.')
+  }
+  return { ...parseCursor(`${parts[2]}:${parts[3]}`)!, priority, status }
+}
 
 const LIST = defineMethod({
   name: 'bots.items.list',
@@ -39,11 +57,14 @@ const LIST = defineMethod({
       ? itemsWriter(params.callerSessionId, context).actor.chatId
       : params.chat?.replace(/^chat:/, '')
     const limit = pageSize(params.limit, BOT_ITEM_LIMITS.listPage, BOT_ITEM_LIMITS.listPageMax)
-    const cursor = parseCursor(params.cursor)
+    const cursor = parseListCursor(params.cursor, params.byPriority === true)
+    const byPriority = params.byPriority === true && (!cursor || cursor.priority !== undefined)
     const link = params.link !== undefined ? parseItemLink(params.link) : undefined
     const page = await runtime.botItems.store().list({
       botId: bot.id,
       statuses,
+      byPriority,
+      ...(params.priority === undefined ? {} : { priority: params.priority }),
       ...(chatId !== undefined ? { chatIds: [chatId] } : {}),
       ...(link ? { link } : {}),
       limit: limit + 1,
@@ -57,7 +78,11 @@ const LIST = defineMethod({
       botName: bot.name,
       items: botItemsForClient(await runtime.botItems.views(rows), context),
       counts: botItemCountsForClient(page.counts, context),
-      ...(more ? { nextCursor: `${last.lastActivityAt}:${last.number}` } : {})
+      ...(more
+        ? {
+            nextCursor: `${byPriority ? `${last.priority}:${last.status}:` : ''}${last.lastActivityAt}:${last.number}`
+          }
+        : {})
     }
   }
 })

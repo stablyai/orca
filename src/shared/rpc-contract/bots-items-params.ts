@@ -3,6 +3,7 @@ import { lazyZodSchema } from '../schema/lazy-zod-schema'
 import {
   BOT_ITEM_COMMENT_FILE_MAX_COUNT,
   BOT_ITEM_LIMITS,
+  BOT_ITEM_PRIORITIES,
   BOT_ITEM_STATUSES
 } from '../bots/bot-items'
 import { BotItemAskSchema } from '../bots/bot-item-ask'
@@ -41,6 +42,7 @@ export const BotItemsAdd = lazyZodSchema(() =>
     description: OptionalString,
     doneMeans: OptionalString,
     status: z.enum(['planned', 'working']).optional(),
+    priority: z.enum(BOT_ITEM_PRIORITIES).optional(),
     links: z.array(z.string()).optional(),
     /** `--for bot:<name>`: the item is made for that bot, through its request mail. */
     forBot: OptionalString,
@@ -59,6 +61,7 @@ export const BotItemsSet = lazyZodSchema(() =>
     description: OptionalPlainString,
     doneMeans: OptionalPlainString,
     status: z.enum(BOT_ITEM_STATUSES).optional(),
+    priority: z.enum(BOT_ITEM_PRIORITIES).optional(),
     note: OptionalString,
     /** With `--status canceled`, which needs it. */
     reason: OptionalString,
@@ -111,6 +114,8 @@ export const BotItemsList = lazyZodSchema(() =>
     callerSessionId: OptionalString,
     botId: OptionalString,
     statuses: z.array(z.enum(BOT_ITEM_STATUSES)).optional(),
+    priority: z.enum(BOT_ITEM_PRIORITIES).optional(),
+    byPriority: OptionalBoolean,
     all: OptionalBoolean,
     chat: OptionalString,
     here: OptionalBoolean,

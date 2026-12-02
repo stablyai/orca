@@ -5,12 +5,15 @@ import type { BotItemsStale } from '../bot-types'
 import { shownRowCount } from '../list-overflow'
 import {
   BOT_ITEM_DEFAULT_STALE_DAYS,
+  BOT_ITEM_PRIORITIES,
+  botItemPriority,
   botItemActivityAt,
   isBotItemSnoozed,
   isBotItemStale,
   botItemNeedsYouStaleAt,
   parseBotItemEventId,
-  type BotItem
+  type BotItem,
+  type BotItemPriority
 } from './bot-items'
 
 /** Rows a group shows before "Show N more". */
@@ -58,6 +61,42 @@ export const BOT_ITEM_GROUPS_FOLDED_BY_DEFAULT: ReadonlySet<BotItemGroupId> = ne
 ])
 
 export type BotItemGroups = Record<BotItemGroupId, BotItem[]>
+
+type BotItemListSection = {
+  id: BotItemGroupId
+  priority: BotItemPriority
+  items: BotItem[]
+  asks: boolean
+  asksOnly?: boolean
+}
+
+export function botItemListSections(groups: BotItemGroups, hasAsks = false): BotItemListSection[] {
+  const sections: BotItemListSection[] = BOT_ITEM_PRIORITIES.flatMap((priority) =>
+    BOT_ITEM_GROUP_IDS.filter((id) => id !== 'closed').map((id) => ({
+      id,
+      priority,
+      asks: false,
+      items: groups[id].filter((item) => botItemPriority(item.priority) === priority)
+    }))
+  ).filter(
+    ({ id, priority, items }) => items.length > 0 || (id === 'needs_you' && priority === 'normal')
+  )
+  if (hasAsks) {
+    const first = sections[0]
+    if (first?.id === 'needs_you' && first.priority === 'normal') {
+      first.asks = true
+    } else {
+      sections.unshift({
+        id: 'needs_you',
+        priority: 'normal',
+        items: [],
+        asks: true,
+        asksOnly: true
+      })
+    }
+  }
+  return [...sections, { id: 'closed', priority: 'normal', items: groups.closed, asks: false }]
+}
 
 /** The tab's filter: chats and bots (null: all), and only what needs the owner. */
 export type BotItemFilter = {
@@ -162,10 +201,18 @@ export function groupBotsItems(
   const unseen = (item: BotItem) => Number(unseenUids.has(item.uid))
   const activity = (item: BotItem) => botItemActivityAt(item, now)
   for (const [id, rows] of Object.entries(groups)) {
-    rows.sort(
+    const withinPriority =
       id === 'snoozed'
-        ? (a, b) => (a.snoozedUntil ?? 0) - (b.snoozedUntil ?? 0) || b.number - a.number
-        : (a, b) => unseen(b) - unseen(a) || activity(b) - activity(a) || b.number - a.number
+        ? (a: BotItem, b: BotItem) =>
+            (a.snoozedUntil ?? 0) - (b.snoozedUntil ?? 0) || b.number - a.number
+        : (a: BotItem, b: BotItem) =>
+            unseen(b) - unseen(a) || activity(b) - activity(a) || b.number - a.number
+    rows.sort(
+      id === 'closed'
+        ? withinPriority
+        : (a, b) =>
+            BOT_ITEM_PRIORITIES.indexOf(botItemPriority(a.priority)) -
+              BOT_ITEM_PRIORITIES.indexOf(botItemPriority(b.priority)) || withinPriority(a, b)
     )
   }
   return groups

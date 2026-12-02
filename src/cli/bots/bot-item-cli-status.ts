@@ -2,6 +2,7 @@
 // `in-progress` (flags) and `in_progress` (--json), so the stored name never reaches them.
 import {
   BOT_ITEM_STATUSES,
+  botItemPriority,
   type BotItem,
   type BotItemEvent,
   type BotItemStatus
@@ -41,7 +42,7 @@ export type BotItemsView = {
 }
 
 function jsonItem(item: BotItem): Record<string, unknown> {
-  return { ...item, status: jsonStatus(item.status) }
+  return { ...item, status: jsonStatus(item.status), priority: botItemPriority(item.priority) }
 }
 
 function jsonEvent(event: BotItemEvent): BotItemEvent {
