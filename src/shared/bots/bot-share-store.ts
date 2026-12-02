@@ -35,7 +35,8 @@ export function readBotShareEntry(entry: unknown): BotShareEntry | null {
     const share = BotShareSchema.safeParse(raw)
     // Known fields as this build reads them, over the share's own: a newer build's fields stay.
     if (share.success && isRecord(raw) && shares.length < BOT_MAX_SHARES) {
-      shares.push({ ...raw, ...share.data } as BotShare)
+      const kept: BotShare = { ...raw, ...share.data }
+      shares.push(kept)
     } else {
       unread.push(raw)
     }
@@ -78,15 +79,12 @@ export function splitBotShares(
 }
 
 /** The agent's record as saved: without the share fields the store holds. */
-export function withoutRecordShareFields(bot: Bot): Bot {
+export function withoutRecordShareFields(bot: Bot & { sharePeopleOrder?: unknown }): Bot {
   if (!BOT_RECORD_SHARE_FIELDS.some((field) => field in bot)) {
     return bot
   }
-  const record: Record<string, unknown> = { ...bot }
-  for (const field of BOT_RECORD_SHARE_FIELDS) {
-    delete record[field]
-  }
-  return record as Bot
+  const { shares: _shares, sharePeopleOrder: _order, ...record } = bot
+  return record
 }
 
 /** Moves share fields an earlier preview saved on agent records into the store, once. A share already
@@ -110,15 +108,14 @@ export function moveRecordSharesToStore(
     if (saved !== undefined && !readBotShareEntry(saved)) {
       continue
     }
-    const current = isRecord(saved) ? saved : { shares: [] }
+    const current = isRecord(saved) ? saved : {}
+    const currentShares: unknown[] = Array.isArray(current.shares) ? current.shares : []
     const recordShares = Array.isArray(raw.shares) ? raw.shares : []
-    const ids = new Set(
-      (current.shares as unknown[]).map((share) => (isRecord(share) ? share.shareId : undefined))
-    )
+    const ids = new Set(currentShares.map((share) => (isRecord(share) ? share.shareId : undefined)))
     const merged: Record<string, unknown> = {
       ...current,
       shares: [
-        ...(current.shares as unknown[]),
+        ...currentShares,
         ...recordShares.filter((share) => !isRecord(share) || !ids.has(share.shareId))
       ]
     }

@@ -3,7 +3,7 @@
 // older builds read and would dial as a paired server. It holds each share's keys, so a save keeps
 // every field and entry this build can't read, as written.
 import { randomUUID } from 'node:crypto'
-import { readFile } from 'node:fs/promises'
+import { readFile, rename } from 'node:fs/promises'
 import { join } from 'node:path'
 import { z } from 'zod'
 import { BotTeamShareOffer } from '../../../shared/bots/bot-team-share-seal'
@@ -12,10 +12,7 @@ import { writeSecureFileAsync } from '../../../shared/secure-storage/secure-file
 import { NODE_PAIRED_E2EE_PRIMITIVES } from '../../../shared/remote-runtime/e2ee/node/paired-e2ee-node-primitives'
 import nacl from 'tweetnacl'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
-import {
-  isMissingFileError,
-  quarantineCorruptRegistry
-} from '../../runtime/rpc/server/pairing/device-registry-corruption'
+import { isMissingFileError } from '../../runtime/rpc/server/pairing/device-registry-corruption'
 
 export const SHARED_BOT_HOSTS_FILENAME = 'shared-bot-hosts.json'
 
@@ -224,7 +221,8 @@ export class SharedBotHostStore {
       // Not JSON: set aside for recovery by hand, so a fresh file can take new shares.
       if (error instanceof SyntaxError) {
         try {
-          setAside = quarantineCorruptRegistry(this.path)
+          await rename(this.path, `${this.path}.corrupt-${Date.now()}`)
+          setAside = true
         } catch (moveError) {
           console.warn(
             '[shared-agents] could not set aside an unreadable shared agents file',
