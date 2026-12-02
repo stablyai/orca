@@ -504,6 +504,7 @@
       "thisWorkspace": "This workspace",
       "undo": "Undo",
       "checks": {
+        "canceled": "Checks canceled",
         "failing": "Checks failing",
         "passing": "Checks passing",
         "pending": "Checks pending"
