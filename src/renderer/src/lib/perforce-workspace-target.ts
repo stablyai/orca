@@ -5,6 +5,7 @@ import { runtimeTargetForRepoOwner } from '@/lib/workspace/ownership/repo-runtim
 import { ipcOrRuntimeTargetForHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import { findRepoForHost, repoMatchesHostIdentity } from '@/store/repos/repo-host-identity'
 import {
+  getRepoSshConnectionId,
   LOCAL_EXECUTION_HOST_ID,
   toRuntimeExecutionHostId,
   toSshExecutionHostId,
@@ -64,7 +65,10 @@ export function perforceTargetForWorktreeRow(
   )
 }
 
-/** The connection of the worktree's own project row, never of a same-id project on another host. */
+/**
+ * The SSH target of the worktree's own project row, never of a same-id project on another host; an
+ * SSH project may name its host only in `executionHostId`.
+ */
 export function usePerforceRepoConnectionId(
   worktree: Pick<Worktree, 'repoId' | 'hostId'> | null | undefined
 ): string | undefined {
@@ -73,7 +77,7 @@ export function usePerforceRepoConnectionId(
     const repo = worktree
       ? s.repos.find((candidate) => repoMatchesHostIdentity(candidate, worktree.repoId, hostId))
       : undefined
-    return repo?.connectionId ?? undefined
+    return (repo && getRepoSshConnectionId(repo)) ?? undefined
   })
 }
 
