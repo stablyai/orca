@@ -23,19 +23,26 @@ const CLIP_TOOL_INPUT = `WHEN json_extract(p,'$.body.kind')='tool-call'
     CAST(substr(CAST(json_extract(p,'$.body.input') AS BLOB),1,${EXCERPT_BYTES}) AS TEXT)||char(10)||'…'||char(10)||
       CAST(substr(CAST(json_extract(p,'$.body.input') AS BLOB),-${EXCERPT_BYTES}) AS TEXT))`
 
+const MAX_BOUNDED_MESSAGE_BLOCKS = 4
+const BOUNDED_MESSAGE_EDGE_BLOCKS = 2
+const BOUNDED_MESSAGE_BLOCK_BYTES = EXCERPT_BYTES * 2
+
 const CLIP_MESSAGE_BLOCKS = `WHEN json_extract(p,'$.body.kind')='message'
     AND json_type(p,'$.body.blocks')='array'
-    AND EXISTS(SELECT 1 FROM json_each(p,'$.body.blocks')
-      WHERE json_type(value,'$.text')='text' AND octet_length(json_extract(value,'$.text'))>${CONTINUED_TEXT_BYTES})
+    AND (json_array_length(p,'$.body.blocks')>${MAX_BOUNDED_MESSAGE_BLOCKS}
+      OR EXISTS(SELECT 1 FROM json_each(p,'$.body.blocks')
+        WHERE json_type(value,'$.text')='text' AND octet_length(json_extract(value,'$.text'))>${BOUNDED_MESSAGE_BLOCK_BYTES}))
   THEN (SELECT json_set(p,'$.body.blocks',coalesce(json_group_array(json(block)),json('[]')))
     FROM (SELECT CASE
-      WHEN json_type(value,'$.text')='text' AND octet_length(json_extract(value,'$.text'))>${CONTINUED_TEXT_BYTES}
+      WHEN json_type(value,'$.text')='text' AND octet_length(json_extract(value,'$.text'))>${BOUNDED_MESSAGE_BLOCK_BYTES}
       THEN json_set(value,'$.text',
         CAST(substr(CAST(json_extract(value,'$.text') AS BLOB),1,${EXCERPT_BYTES}) AS TEXT)||char(10)||'…'||char(10)||
           CAST(substr(CAST(json_extract(value,'$.text') AS BLOB),-${EXCERPT_BYTES}) AS TEXT))
       ELSE json(value)
     END AS block
     FROM json_each(p,'$.body.blocks')
+    WHERE CAST(key AS INTEGER)<${BOUNDED_MESSAGE_EDGE_BLOCKS}
+      OR CAST(key AS INTEGER)>=json_array_length(p,'$.body.blocks')-${BOUNDED_MESSAGE_EDGE_BLOCKS}
     ORDER BY CAST(key AS INTEGER)))`
 
 /**
@@ -66,8 +73,9 @@ export const ITEM_CLIPPED_SQL = `CASE WHEN octet_length(payload_json)>${CONTINUE
       AND octet_length(json_extract(payload_json,'$.body.input'))>${CONTINUED_TEXT_BYTES})
     OR (json_extract(payload_json,'$.body.kind')='message'
       AND json_type(payload_json,'$.body.blocks')='array'
-      AND EXISTS(SELECT 1 FROM json_each(payload_json,'$.body.blocks')
-        WHERE json_type(value,'$.text')='text' AND octet_length(json_extract(value,'$.text'))>${CONTINUED_TEXT_BYTES}))
+      AND (json_array_length(payload_json,'$.body.blocks')>${MAX_BOUNDED_MESSAGE_BLOCKS}
+        OR EXISTS(SELECT 1 FROM json_each(payload_json,'$.body.blocks')
+          WHERE json_type(value,'$.text')='text' AND octet_length(json_extract(value,'$.text'))>${BOUNDED_MESSAGE_BLOCK_BYTES})))
   )
   THEN 1 ELSE 0 END`
 

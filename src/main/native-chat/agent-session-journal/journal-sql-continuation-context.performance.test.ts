@@ -314,6 +314,10 @@ describe('continuation context bounded stored-blob hydration performance contrac
         expect(result.context.items[0]?.itemId).toBe('submission:m-origin')
         expect(result.context.items[1]?.itemId).toBe('assistant-origin')
         expect(result.context.items.at(-1)?.itemId).toBe(`tool-${tailCount - 1}`)
+        expect(result.context.continued.length).toBeGreaterThan(0)
+        for (const part of result.context.continued) {
+          expect(result.context.items[part.index]?.itemId).toBe(part.itemId)
+        }
         expect(metrics.calls).toBe(0)
         expect(metrics.decompressedBytes).toBe(0)
         expect(Buffer.byteLength(JSON.stringify(result.context.items), 'utf8')).toBeLessThanOrEqual(
@@ -326,5 +330,125 @@ describe('continuation context bounded stored-blob hydration performance contrac
     }
     // Selected item count stays O(budget) and does not scale 10x between 1k and 10k tail rows.
     expect(observedItemCounts[1]).toBe(observedItemCounts[0])
+  })
+
+  it('bounds fallback SQL payload materialization to O(budget) across 2 MiB and 20 MiB multi-block assistant history', () => {
+    const observedFallbackBytes: number[] = []
+    for (const blocksPerMessage of [8, 80]) {
+      const db = new Database(':memory:')
+      try {
+        migrateJournalDomainSchema(db)
+        const tailCount = 1_000
+        const proseCount = 16
+        db.prepare(`INSERT INTO journal_chat_state(session_id,workspace_id,epoch,last_sequence,highest_fence)
+          VALUES(?,?,?,?,1)`).run(
+          TARGET.sessionId,
+          'workspace-perf',
+          TARGET.epoch,
+          1 + proseCount + tailCount
+        )
+        const blockText = 'm'.repeat(16 * 1024)
+        runJournalTransaction(db, () => {
+          writeJournalDomainCurrentItem(db, TARGET, {
+            item: {
+              itemId: 'submission:m-origin',
+              revision: 1,
+              sequence: 1,
+              observedAt: 1,
+              body: {
+                kind: 'message',
+                role: 'user',
+                blocks: [{ type: 'text', text: 'Explain the multi-block history bound.' }]
+              }
+            },
+            hidden: false,
+            ownerFence: 1
+          })
+          for (let i = 0; i < proseCount; i++) {
+            writeJournalDomainCurrentItem(db, TARGET, {
+              item: {
+                itemId: `assistant-multi-${i}`,
+                revision: 1,
+                sequence: 2 + i,
+                observedAt: 2 + i,
+                body: {
+                  kind: 'message',
+                  role: 'assistant',
+                  blocks: Array.from({ length: blocksPerMessage }, (_, b) => ({
+                    type: 'text' as const,
+                    text: `p${i}-b${b}:${blockText}`
+                  }))
+                }
+              },
+              hidden: false,
+              ownerFence: 1
+            })
+          }
+          const insertTool = db.prepare(`INSERT INTO journal_items(
+            session_id, epoch, item_id, revision, sequence, sequence_index, ordinal,
+            kind, lifecycle_state, hidden, context_clear, owner_fence, payload_json
+          ) VALUES(?, ?, ?, 1, ?, 0, ?, 'tool-call', 'completed', 0, 0, 1, ?)`)
+          for (let i = 0; i < tailCount; i++) {
+            const seq = 2 + proseCount + i
+            const itemId = `tool-${i}`
+            insertTool.run(
+              TARGET.sessionId,
+              TARGET.epoch,
+              itemId,
+              seq,
+              seq,
+              JSON.stringify({
+                itemId,
+                revision: 1,
+                sequence: seq,
+                observedAt: seq,
+                body: {
+                  kind: 'tool-call',
+                  name: 'shell',
+                  callId: itemId,
+                  input: { command: `step-${i}` },
+                  state: 'completed',
+                  output: { head: 'ok', byteLength: 2, digest: `d-${i}`, truncated: false }
+                }
+              })
+            )
+          }
+        })
+
+        let fallbackPayloadBytes = 0
+        const realParse = JSON.parse
+        vi.spyOn(JSON, 'parse').mockImplementation(((text: string, reviver?: unknown) => {
+          if (typeof text === 'string' && text.includes('assistant-multi-')) {
+            fallbackPayloadBytes += Buffer.byteLength(text, 'utf8')
+          }
+          return realParse(text, reviver as never)
+        }) as typeof JSON.parse)
+
+        const maxReplyBytes = 128 * 1024
+        const result = readJournalDomainContinuation(db, TARGET, {
+          kind: 'continuation-context',
+          boundary: {
+            beforeFence: 2,
+            excludeSubmission: 'current',
+            maxReplyBytes,
+            excludeStatus: true,
+            maxScanRows: 256
+          }
+        })
+        expect(result.kind).toBe('continuation-context')
+        if (result.kind !== 'continuation-context') {
+          return
+        }
+        expect(result.context.items[0]?.itemId).toBe('submission:m-origin')
+        expect(result.context.items.some((item) => item.itemId === 'assistant-multi-15')).toBe(true)
+        // Must stay strictly O(budget) regardless of 2 MiB vs 20 MiB stored assistant history.
+        expect(fallbackPayloadBytes).toBeLessThanOrEqual(256 * 1024)
+        observedFallbackBytes.push(fallbackPayloadBytes)
+      } finally {
+        vi.restoreAllMocks()
+        db.close()
+      }
+    }
+    expect(observedFallbackBytes[1]).toBeLessThanOrEqual(observedFallbackBytes[0]! * 1.1)
   })
 })

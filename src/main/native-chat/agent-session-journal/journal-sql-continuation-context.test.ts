@@ -644,3 +644,57 @@ it('detects imported user-prompt history behind a tool-heavy tail on checkHistor
     db.close()
   }
 })
+
+it('preserves the user prompt when 16 large assistant prose messages precede a tool-heavy tail', () => {
+  const userPrompt: AgentJournalRenderItem = {
+    itemId: 'submission:m-1',
+    revision: 1,
+    sequence: 1,
+    observedAt: 1,
+    body: {
+      kind: 'message',
+      role: 'user',
+      blocks: [{ type: 'text', text: 'Audit the billing retry loop and explain all caps.' }]
+    }
+  }
+  const proseMessages: AgentJournalRenderItem[] = Array.from({ length: 16 }, (_, i) => ({
+    itemId: `assistant-${i + 1}`,
+    revision: 1,
+    sequence: i + 2,
+    observedAt: i + 2,
+    body: {
+      kind: 'message',
+      role: 'assistant',
+      blocks: [{ type: 'text', text: `Report ${i + 1}: ${'a'.repeat(10_000)}` }]
+    }
+  }))
+  const tools = Array.from({ length: 300 }, (_, i) =>
+    makeTool(`tool-${i + 1}`, i + 18, 'ok', { command: `step ${i + 1}` })
+  )
+  const db = openDb([userPrompt, ...proseMessages, ...tools], false)
+  try {
+    const maxReplyBytes = 128 * 1024
+    const result = readJournalDomainContinuation(db, target, {
+      kind: 'continuation-context',
+      boundary: {
+        beforeFence: 2,
+        excludeSubmission: 'current',
+        maxReplyBytes,
+        excludeStatus: true,
+        maxScanRows: 256
+      }
+    })
+    expect(result.kind).toBe('continuation-context')
+    if (result.kind !== 'continuation-context') {
+      return
+    }
+    const ids = result.context.items.map((item) => item.itemId)
+    expect(ids[0]).toBe('submission:m-1')
+    expect(ids).toContain('assistant-16')
+    expect(Buffer.byteLength(JSON.stringify(result.context.items), 'utf8')).toBeLessThanOrEqual(
+      maxReplyBytes
+    )
+  } finally {
+    db.close()
+  }
+})
