@@ -16,6 +16,7 @@ import {
   ANTIGRAVITY_POISONED_MODEL_MESSAGE,
   antigravityExecutorErrorWords,
   isAntigravityPlaceholderModel,
+  isAntigravityUnknownModelIdError,
   isAntigravityUnknownPlaceholderModelError
 } from './antigravity-executor-error'
 import { antigravityQuotaFailure, isAntigravityQuotaNotice } from './antigravity-quota-notice'
@@ -306,6 +307,9 @@ export const ANTIGRAVITY_ACP_DIALECT: AcpDialect = {
     key === 'model' && isAntigravityPlaceholderModel(value)
       ? `Antigravity reported an internal model enum (${value}) instead of a model ID.`
       : undefined,
+  staleModelOptionError: (error, value) =>
+    isAntigravityUnknownModelIdError(acpErrorDataWords(error.data), value) ||
+    isAntigravityUnknownModelIdError(error.message, value),
   // Not marked signed out: agy may already hold a refreshed token for the next prompt. A Google API
   // error leads with Google's sentence, its full line under Details.
   notification: (method, params, at) =>
