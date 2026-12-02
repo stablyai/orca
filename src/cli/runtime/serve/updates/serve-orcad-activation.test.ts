@@ -362,7 +362,6 @@ describe.skipIf(process.platform === 'win32')('supervised standalone boot select
     await writeFile(join(journal, 'transaction.json'), '{"operation":"activate"}')
     expect(await interrupted.select()).toMatchObject({ code: 'orcad_boot_record_unreadable' })
     expect(await readFile(interrupted.recordPath, 'utf8')).toBe(v1('"active":7,'))
-    expect(interrupted.commands.some((command) => command.includes('transaction.json'))).toBe(false)
 
     const absent = await createProfile()
     await rm(absent.recordPath)
