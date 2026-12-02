@@ -66,6 +66,12 @@ function isInsideWord(text: string, start: number, token: string): boolean {
   )
 }
 
+// Like CommonMark, a delimiter with whitespace on its inner side cannot open or close (`Name: ___ Date: ___`).
+function hasInnerEdgeSpace(token: string): boolean {
+  const marker = token.startsWith('__') ? 2 : 1
+  return /\s/.test(token.charAt(marker)) || /\s/.test(token.charAt(token.length - marker - 1))
+}
+
 // Build global exec regex per recursive call: shared lastIndex would leak between nested parses. Escape text between recognized inline forms.
 // Table cells and list items opt in to attribute-free `<br>` tokens, the only way they hold a line break.
 export function renderInline(text: string, allowLineBreaks = false, linkBareUrls = true): string {
@@ -77,7 +83,10 @@ export function renderInline(text: string, allowLineBreaks = false, linkBareUrls
   let match = pattern.exec(text)
   while (match !== null) {
     const token = match[0]
-    if (token.startsWith('_') && isInsideWord(text, match.index, token)) {
+    if (
+      token.startsWith('_') &&
+      (hasInnerEdgeSpace(token) || isInsideWord(text, match.index, token))
+    ) {
       // A rejected `_` token has no other alternative here, so it stays text. Resume after its whole underscore run:
       // a later start inside the run would reuse the rejected delimiter (word__(x)__ read as word_<em>(x)</em>_).
       let next = match.index + 1

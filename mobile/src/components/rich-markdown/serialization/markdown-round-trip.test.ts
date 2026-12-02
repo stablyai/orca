@@ -113,6 +113,22 @@ describe('the editor document, from markdown and back', () => {
     expect(surface('__x_ and _y__').html).toBe('<p>_<em>x</em> and <em>y</em>_</p>')
   })
 
+  it('keeps underscores with a space inside their edge as text', () => {
+    for (const markdown of [
+      'Name: ___ Date: ___',
+      '_ a_ and _b _',
+      'x _ y_',
+      '- [ ] sign here: __ / __'
+    ]) {
+      const { scope, html } = surface(markdown)
+      expect(html, markdown).not.toMatch(/<(em|strong)>/)
+      expect(currentMarkdown(scope), markdown).toBe(markdown)
+    }
+    const { scope, html } = surface('_ a _b_ and __c d__')
+    expect(html).toBe('<p>_ a <em>b</em> and <strong>c d</strong></p>')
+    expect(currentMarkdown(scope)).toBe('_ a *b* and **c d**')
+  })
+
   it('reads a fence whose info string has spaces as one code block and saves it unchanged', () => {
     const markdown = [
       'Before',
