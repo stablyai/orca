@@ -17,6 +17,21 @@ class FakeLogin extends EventEmitter {
   }
 }
 
+it('does not accept a cancelled sign-in that exits 0', async () => {
+  const child = new FakeLogin()
+  child.kill = () => {
+    child.killed = true
+    child.emit('close', 0)
+    return true
+  }
+  const pending = runCursorAgentLogin({
+    openUrl: async () => undefined,
+    spawn: () => child
+  })
+  cancelCursorAgentLogin()
+  await expect(pending).rejects.toThrow('Cursor sign-in did not finish.')
+})
+
 it('releases a sign-in that is still waiting when cancelled', async () => {
   const child = new FakeLogin()
   const pending = runCursorAgentLogin({

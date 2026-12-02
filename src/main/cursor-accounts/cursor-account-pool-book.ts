@@ -20,6 +20,7 @@ import type { CursorAccountPoolDeps } from './cursor-account-pool'
 type Reading = {
   includedExhausted: boolean
   sharedPool: boolean
+  resetAts: number[]
   view: CursorAccountUsageView
 }
 
@@ -77,17 +78,22 @@ export function createCursorAccountBook(
         : null)
     return {
       supported: true,
-      accounts: vault.accounts.map((account) => ({
-        id: account.id,
-        email: account.email,
-        displayName: account.displayName,
-        hasSession: account.session !== null,
-        consuming: account.id === consumingId,
-        usage: readings.get(account.id)?.view ?? null
-      })),
+      accounts: vault.accounts.map((account) => {
+        const reading = readings.get(account.id)
+        return {
+          id: account.id,
+          email: account.email,
+          displayName: account.displayName,
+          hasSession: account.session !== null,
+          consuming: account.id === consumingId,
+          usage: reading
+            ? { ...reading.view, resetsAtMs: soonestResetAt(reading.resetAts, deps.now?.()) }
+            : null
+        }
+      }),
       consumingId,
       soonestResetAtMs: soonestResetAt(
-        vault.accounts.map((account) => readings.get(account.id)?.view.resetsAtMs),
+        vault.accounts.flatMap((account) => readings.get(account.id)?.resetAts ?? []),
         deps.now?.()
       ),
       sharedPool: poolSharesQuota(entries(vault)),
@@ -97,16 +103,28 @@ export function createCursorAccountBook(
 
   const keepReading = (accountId: string, error: string): void => {
     const previous = readings.get(accountId)
+    const resetAts = previous?.resetAts ?? []
     readings.set(accountId, {
       includedExhausted: false,
       sharedPool: previous?.sharedPool === true,
+      resetAts,
       view: {
         buckets: previous?.view.buckets ?? [],
         monthlyPercent: previous?.view.monthlyPercent ?? null,
-        resetsAtMs: previous?.view.resetsAtMs ?? null,
+        resetsAtMs: soonestResetAt(resetAts, deps.now?.()),
         error
       }
     })
+  }
+
+  const includedResetAts = (input: CursorUsageInput): number[] => {
+    const times = [
+      input.monthly?.resetsAt,
+      ...(input.buckets ?? [])
+        .filter((bucket) => bucket.name !== CURSOR_ON_DEMAND_BUCKET_NAME)
+        .map((bucket) => bucket.resetsAt)
+    ]
+    return times.filter((time): time is number => typeof time === 'number' && Number.isFinite(time))
   }
 
   const applyReading = (account: CursorStoredAccount, input: CursorUsageInput): void => {
@@ -117,28 +135,22 @@ export function createCursorAccountBook(
     const sharedPool = input.sharedPool === true
     const includedExhausted = isIncludedQuotaExhausted({ ...input, sharedPool })
     const reported = includedPercents({ ...input, sharedPool })
+    const resetAts = includedResetAts(input)
     if (sharedPool || (input.status === 'ok' && !includedExhausted && reported.length > 0)) {
       account.quotaHeld = false
     }
     readings.set(account.id, {
       includedExhausted,
       sharedPool,
+      resetAts,
       view: {
         buckets: (input.buckets ?? []).map((bucket) => ({
           name: bucket.name,
           usedPercent: bucket.usedPercent
         })),
         monthlyPercent: input.monthly?.usedPercent ?? null,
-        resetsAtMs: soonestResetAt(
-          [
-            input.monthly?.resetsAt,
-            ...(input.buckets ?? [])
-              .filter((bucket) => bucket.name !== CURSOR_ON_DEMAND_BUCKET_NAME)
-              .map((bucket) => bucket.resetsAt)
-          ],
-          deps.now?.()
-        ),
-        error: input.status === 'ok' ? null : (input.error ?? 'Could not read Cursor usage.')
+        resetsAtMs: soonestResetAt(resetAts, deps.now?.()),
+        error: null
       }
     })
   }

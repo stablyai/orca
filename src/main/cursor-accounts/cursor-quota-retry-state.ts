@@ -1,12 +1,17 @@
-const pending = new Set<string>()
+const pending = new Map<string, string>()
 
 export function cursorQuotaRetryPending(sessionId: string): boolean {
   return pending.has(sessionId)
 }
 
-export function setCursorQuotaRetryPending(sessionId: string, waiting: boolean): void {
-  if (waiting) {
-    pending.add(sessionId)
+/** The prompt a resend is still finishing, so that settlement keeps the same retry budget. */
+export function cursorQuotaRetryTurn(sessionId: string): string | null {
+  return pending.get(sessionId) ?? null
+}
+
+export function setCursorQuotaRetryPending(sessionId: string, turnKey: string | null): void {
+  if (turnKey) {
+    pending.set(sessionId, turnKey)
   } else {
     pending.delete(sessionId)
   }

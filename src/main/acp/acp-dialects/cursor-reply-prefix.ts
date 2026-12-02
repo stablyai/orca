@@ -56,6 +56,11 @@ function remember(sessionId: string, text: string, openedAway: boolean): void {
   }
 }
 
+/** A disposed translator no longer classifies this chat's reply. */
+export function forgetCursorReplyPrefix(sessionId: string): void {
+  prefixes.delete(sessionId)
+}
+
 /** A new turn must not inherit the previous reply's opening words. */
 export function beginCursorReply(sessionId: string): void {
   prefixes.delete(sessionId)

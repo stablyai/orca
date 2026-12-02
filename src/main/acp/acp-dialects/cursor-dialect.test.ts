@@ -102,6 +102,23 @@ function quotaChunk(sessionId: string, text: string, replay = false) {
   }
 }
 
+it('drops a reply prefix when its translator is disposed', () => {
+  resetCursorReplyPrefixesForTests()
+  const lane = new AcpTimelineTranslator({
+    sessionId: 'root',
+    dialect: CURSOR_ACP_DIALECT,
+    agentName: 'Cursor'
+  })
+  lane.openPrompt('prompt-1', 1)
+  lane.notification('session/update', quotaChunk('root', 'You have hit your '), 2)
+  lane.dispose()
+  const failure = withCursorReplySession('root', () =>
+    cursorQuotaReplyFailure('session/update', quotaChunk('root', 'usage limit'))
+  )
+  expect(failure).toBeUndefined()
+  resetCursorReplyPrefixesForTests()
+})
+
 it('does not let another session evict a reply that can still be a quota sentence', () => {
   resetCursorReplyPrefixesForTests()
   const chunk = (sessionId: string, text: string) =>

@@ -70,7 +70,7 @@ export class AcpTimelineTranslator {
   }
 
   dispose(): void {
-    this.ownership.dispose()
+    this.ownership.dispose(this.options.sessionId)
     this.subagents.dispose()
   }
 

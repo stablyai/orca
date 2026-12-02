@@ -1,7 +1,7 @@
 import { structuredAgentSessionMessageSendMutation } from '../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import { CURSOR_LOGIN_SELECTION } from './cursor-login-selection'
 import { cursorQuotaRetryBlocks } from './cursor-quota-retry-blocks'
-import { setCursorQuotaRetryPending } from './cursor-quota-retry-state'
+import { cursorQuotaRetryTurn, setCursorQuotaRetryPending } from './cursor-quota-retry-state'
 import { getCursorAccountPool } from './cursor-account-pool-host'
 
 /** One automatic retry of the prompt that just failed its included allowance. */
@@ -12,21 +12,22 @@ export async function noteCursorPromptSettled(input: {
   prompt: readonly unknown[]
 }): Promise<void> {
   const pool = getCursorAccountPool()
+  const turnKey = cursorQuotaRetryTurn(input.sessionId) ?? input.turnKey
   if (!input.limited) {
     await pool.clearRetry(input.sessionId)
-    setCursorQuotaRetryPending(input.sessionId, false)
+    setCursorQuotaRetryPending(input.sessionId, null)
     return
   }
-  const decision = await pool.onQuotaFailure(input.sessionId)
+  const decision = await pool.onQuotaFailure(input.sessionId, turnKey)
   if (!decision.retry || !decision.nextId) {
-    setCursorQuotaRetryPending(input.sessionId, false)
+    setCursorQuotaRetryPending(input.sessionId, null)
     return
   }
-  setCursorQuotaRetryPending(input.sessionId, true)
+  setCursorQuotaRetryPending(input.sessionId, turnKey)
   try {
-    await resend(input.sessionId, input.turnKey, input.prompt, decision.nextId)
+    await resend(input.sessionId, turnKey, input.prompt, decision.nextId)
   } catch {
-    setCursorQuotaRetryPending(input.sessionId, false)
+    setCursorQuotaRetryPending(input.sessionId, null)
     await pool.clearRetry(input.sessionId)
     console.warn('[cursor-accounts] could not retry the Cursor call on the next account')
   }
@@ -52,6 +53,9 @@ async function resend(
     CURSOR_LOGIN_SELECTION,
     () => CURSOR_LOGIN_SELECTION.target() === nextId
   )
+  if (CURSOR_LOGIN_SELECTION.target() !== nextId) {
+    throw new Error('Could not retry the Cursor call.')
+  }
   const fence = host.deps.store.getRecord(sessionId)?.lease.runtimeFence ?? 0
   const message = structuredAgentSessionMessageSendMutation({
     sessionId,

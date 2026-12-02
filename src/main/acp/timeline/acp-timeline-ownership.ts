@@ -1,3 +1,4 @@
+import { forgetCursorReplyPrefix } from '../acp-dialects/cursor-reply-prefix'
 import { AcpItemOwnership } from './acp-item-ownership'
 import { AcpToolTimeline } from './acp-tool-timeline'
 import { AcpTurnMessages } from './acp-turn-messages'
@@ -35,10 +36,13 @@ export class AcpTimelineOwnership {
     return this.items.publication()
   }
 
-  dispose(): void {
+  dispose(sessionId?: string): void {
     this.disposed = true
     this.tools.dispose()
     this.messages.dispose()
     this.items.dispose()
+    if (sessionId) {
+      forgetCursorReplyPrefix(sessionId)
+    }
   }
 }

@@ -125,7 +125,7 @@ export async function runCursorAgentLogin(options: {
         take('stdout', '', true)
         take('stderr', '', true)
       }
-      finish(code === 0 ? undefined : new Error(SIGN_IN_DID_NOT_FINISH))
+      finish(code === 0 && !cancelled ? undefined : new Error(SIGN_IN_DID_NOT_FINISH))
     })
   })
 }

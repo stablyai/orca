@@ -63,6 +63,8 @@ function harness(options: {
   failUsage?: Set<string>
   errorUsage?: Set<string>
   failWrite?: () => boolean
+  failCredential?: boolean
+  now?: () => number
   onLogin?: () => void
   waitForLogin?: () => Promise<void>
   pauseUsage?: () => Promise<void>
@@ -78,8 +80,9 @@ function harness(options: {
       if (options.unreadable) {
         throw new Error('Saved Cursor accounts could not be read.')
       }
-      return vault
+      return structuredClone(vault)
     },
+    now: options.now,
     writeVault: async (next) => {
       if (options.failWrite?.()) {
         throw new Error('Could not update the Cursor accounts.')
@@ -89,6 +92,9 @@ function harness(options: {
     },
     readLogin: async () => current,
     writeLogin: async (snapshot, expected) => {
+      if (options.failCredential) {
+        throw new Error('The Cursor login changed before it could be updated.')
+      }
       if ((current?.accessToken ?? null) !== expected) {
         throw new Error('The Cursor login changed before it could be updated.')
       }
@@ -96,6 +102,9 @@ function harness(options: {
       current = snapshot
     },
     clearLogin: async (expected) => {
+      if (options.failCredential) {
+        throw new Error('The Cursor login changed before it could be updated.')
+      }
       if ((current?.accessToken ?? null) !== expected) {
         throw new Error('The Cursor login changed before it could be updated.')
       }
@@ -434,4 +443,111 @@ it('does not write the keychain while a spawn hold is active', async () => {
   releaseCursorLoginAcrossSpawn('chat-1')
   await pending
   expect(rig.subject()).toBe('user-b')
+})
+
+it('retries a later prompt after the first prompt used its one resend', async () => {
+  const rig = harness({
+    accounts: [
+      account('user-a', 'a@example.com'),
+      account('user-b', 'b@example.com'),
+      account('user-c', 'c@example.com')
+    ]
+  })
+  noteCursorSessionLogin('chat-1', 'user-a')
+  expect((await rig.pool.onQuotaFailure('chat-1', 'turn-1')).retry).toBe(true)
+  expect((await rig.pool.onQuotaFailure('chat-1', 'turn-1')).retry).toBe(false)
+  expect((await rig.pool.onQuotaFailure('chat-1', 'turn-2')).retry).toBe(true)
+})
+
+it('does not persist a quota hold for an account exhausted only by its reading', async () => {
+  const rig = harness({
+    accounts: [
+      account('user-a', 'a@example.com'),
+      account('user-b', 'b@example.com'),
+      account('user-c', 'c@example.com')
+    ],
+    usage: new Map<string, CursorUsageInput>([['user-a', exhausted]])
+  })
+  await rig.pool.list()
+  noteCursorSessionLogin('chat-1', 'user-b')
+  await rig.pool.onQuotaFailure('chat-1')
+  expect(rig.vault().accounts.find((item) => item.id === 'user-a')?.quotaHeld).toBe(false)
+  expect(rig.vault().accounts.find((item) => item.id === 'user-b')?.quotaHeld).toBe(true)
+})
+
+it('keeps a later included reset after an earlier one has passed', async () => {
+  let now = 0
+  const rig = harness({
+    accounts: [account('user-a', 'a@example.com'), account('user-b', 'b@example.com')],
+    now: () => now,
+    usage: new Map<string, CursorUsageInput>([
+      [
+        'user-a',
+        {
+          status: 'ok',
+          buckets: [
+            { name: 'Cursor Models', usedPercent: 10, resetsAt: 10 },
+            { name: 'Other Models', usedPercent: 10, resetsAt: 20 }
+          ]
+        }
+      ],
+      [
+        'user-b',
+        {
+          status: 'ok',
+          buckets: [{ name: 'Cursor Models', usedPercent: 10, resetsAt: 30 }]
+        }
+      ]
+    ])
+  })
+  expect((await rig.pool.list()).soonestResetAtMs).toBe(10)
+  now = 11
+  expect((await rig.pool.reorder(['user-b', 'user-a'])).soonestResetAtMs).toBe(20)
+})
+
+it('does not launch as a login the keychain did not install', async () => {
+  const rig = harness({
+    accounts: [account('user-a', 'a@example.com'), account('user-b', 'b@example.com')],
+    usage: new Map<string, CursorUsageInput>([
+      ['user-a', exhausted],
+      ['user-b', remaining]
+    ]),
+    failCredential: true
+  })
+  expect(await rig.pool.prepareLaunch()).toEqual({ key: 'user-a', target: 'user-a' })
+  expect(rig.subject()).toBe('user-a')
+})
+
+it('keeps the saved session when the login cannot be cleared', async () => {
+  const rig = harness({
+    accounts: [account('user-a', 'a@example.com')],
+    failCredential: true
+  })
+  const state = await rig.pool.logout('user-a')
+  expect(state.error).toBe('The Cursor login changed before it could be updated.')
+  expect(rig.vault().accounts[0]?.session).not.toBeNull()
+  expect(rig.subject()).toBe('user-a')
+})
+
+it('puts a removed account back when the login cannot be changed', async () => {
+  const rig = harness({
+    accounts: [account('user-a', 'a@example.com')],
+    failCredential: true
+  })
+  const state = await rig.pool.remove('user-a')
+  expect(state.accounts.map((item) => item.id)).toEqual(['user-a'])
+  expect(rig.subject()).toBe('user-a')
+})
+
+it('restores the previous login when the new account cannot be saved', async () => {
+  let vaultWrites = 0
+  const rig = harness({
+    accounts: [account('user-a', 'a@example.com')],
+    loginAs: login('user-b', 'b@example.com'),
+    failWrite: () => vaultWrites++ > 0
+  })
+  const state = await rig.pool.add()
+  expect(state.error).toBe('Could not update the Cursor accounts.')
+  expect(rig.subject()).toBe('user-a')
+  expect(rig.vault().accounts.map((item) => item.id)).toEqual(['user-a'])
 })

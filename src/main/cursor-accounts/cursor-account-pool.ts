@@ -43,13 +43,13 @@ export type CursorAccountPool = {
   remove(id: string): Promise<CursorAccountPoolState>
   add(): Promise<CursorAccountPoolState>
   prepareLaunch(): Promise<{ key: string; target: string } | undefined>
-  onQuotaFailure(sessionId: string): Promise<CursorQuotaSwitch>
+  onQuotaFailure(sessionId: string, turnKey?: string): Promise<CursorQuotaSwitch>
   clearRetry(sessionId: string): Promise<void>
 }
 
 export function createCursorAccountPool(deps: CursorAccountPoolDeps): CursorAccountPool {
   const book = createCursorAccountBook(deps)
-  const retried = new Set<string>()
+  const retried = new Map<string, string>()
   let adding: Promise<CursorAccountPoolState> | null = null
   let tail: Promise<void> = Promise.resolve()
   const unsupported = (): CursorAccountPoolState => UNSUPPORTED_CURSOR_ACCOUNT_POOL
@@ -115,12 +115,17 @@ export function createCursorAccountPool(deps: CursorAccountPoolDeps): CursorAcco
         if (!account || (occupying !== id && consuming !== id)) {
           return book.view(vault)
         }
+        const previousSession = account.session
+        const previousHeld = account.quotaHeld
         account.session = null
         account.quotaHeld = false
         await deps.writeVault(vault)
         try {
           await book.install(vault, login, true)
         } catch (error) {
+          account.session = previousSession
+          account.quotaHeld = previousHeld
+          await deps.writeVault(vault)
           return book.view(vault, cursorAccountError(error))
         }
         return book.view(vault)
@@ -129,12 +134,18 @@ export function createCursorAccountPool(deps: CursorAccountPoolDeps): CursorAcco
       when(async () => {
         const vault = await load()
         const login = await deps.readLogin()
+        const index = vault.accounts.findIndex((account) => account.id === id)
+        const removed = index === -1 ? undefined : vault.accounts[index]
         vault.accounts = vault.accounts.filter((account) => account.id !== id)
         book.forget(id)
         await deps.writeVault(vault)
         try {
           await book.install(vault, login, true)
         } catch (error) {
+          if (removed) {
+            vault.accounts.splice(index, 0, removed)
+            await deps.writeVault(vault)
+          }
           return book.view(vault, cursorAccountError(error))
         }
         return book.view(vault)
@@ -157,6 +168,11 @@ export function createCursorAccountPool(deps: CursorAccountPoolDeps): CursorAcco
         ? exclusive(async () => {
             try {
               const state = await book.settle(await load(), await deps.readLogin(), true, null)
+              if (state.error) {
+                const installed = await deps.readLogin()
+                const id = installed ? cursorAccountSubject(installed.accessToken) : null
+                return id ? { key: id, target: id } : undefined
+              }
               return state.consumingId
                 ? { key: state.consumingId, target: state.consumingId }
                 : undefined
@@ -165,28 +181,31 @@ export function createCursorAccountPool(deps: CursorAccountPoolDeps): CursorAcco
             }
           })
         : Promise.resolve(undefined),
-    onQuotaFailure: (sessionId) =>
+    onQuotaFailure: (sessionId, turnKey) =>
       deps.supported
         ? exclusive(async () => {
             try {
               const vault = await load()
               const login = await deps.readLogin()
               book.absorb(vault, login)
+              const turn = turnKey ?? sessionId
+              const failedId = cursorSessionLogin(sessionId)
               const decision = retryAfterQuotaFailure(
                 book.entries(vault),
-                cursorSessionLogin(sessionId),
-                retried.has(sessionId)
+                failedId,
+                retried.get(sessionId) === turn
               )
-              for (const account of vault.accounts) {
-                const next = decision.accounts.find((item) => item.id === account.id)
-                if (next?.includedExhausted) {
-                  account.quotaHeld = true
-                }
+              const failed = vault.accounts.find((account) => account.id === failedId)
+              if (
+                failed &&
+                decision.accounts.some((item) => item.id === failedId && item.includedExhausted)
+              ) {
+                failed.quotaHeld = true
               }
               await deps.writeVault(vault)
               await book.install(vault, login, false)
               if (decision.retry) {
-                retried.add(sessionId)
+                retried.set(sessionId, turn)
                 if (decision.nextId) {
                   noteCursorSessionLogin(sessionId, decision.nextId)
                 }
@@ -256,6 +275,13 @@ export function createCursorAccountPool(deps: CursorAccountPoolDeps): CursorAcco
         }
         return book.view(vault)
       } catch (error) {
+        if (book.loginRevision() === revision) {
+          try {
+            await book.restore(before)
+          } catch (restoreError) {
+            return failed(restoreError)
+          }
+        }
         return failed(error)
       }
     })
