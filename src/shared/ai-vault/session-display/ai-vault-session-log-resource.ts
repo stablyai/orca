@@ -66,6 +66,7 @@ const logFileResolvers = {
   kimi: () => null,
   muse: jsonlLog,
   jcode: jsonLog,
+  coda: jsonLog,
   kiro: (filePath) =>
     kiroV3TranscriptPathForManifest(filePath) || kiroTranscriptPathForMetadata(filePath) || null
 } satisfies Record<AiVaultAgent, LogFileResolver>

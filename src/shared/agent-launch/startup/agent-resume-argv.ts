@@ -82,6 +82,8 @@ export function getAgentResumeArgv(
         : null
     case 'jcode':
       return providerSession.key === 'session_id' ? ['jcode', '--resume', id] : null
+    case 'coda':
+      return providerSession.key === 'session_id' ? ['coda', '--session-id', id] : null
     case 'kiro':
       return providerSession.key === 'session_id' ? ['kiro-cli', '--resume-id', id] : null
     case 'hermes':

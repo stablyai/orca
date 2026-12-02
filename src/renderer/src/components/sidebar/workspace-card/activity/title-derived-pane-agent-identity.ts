@@ -12,6 +12,7 @@ export const TITLE_AGENT_LABEL_TO_TYPE: Record<string, AgentType> = {
   Grok: 'grok',
   Devin: 'devin',
   Jcode: 'jcode',
+  Coda: 'coda',
   Antigravity: 'antigravity',
   OpenCode: 'opencode',
   Aider: 'aider',

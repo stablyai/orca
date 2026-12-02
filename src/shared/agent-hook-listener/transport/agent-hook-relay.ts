@@ -39,6 +39,7 @@ const AGENT_HOOK_SOURCES = [
   'zcode',
   'dsh',
   'jcode',
+  'coda',
   'kiro'
 ] as const
 

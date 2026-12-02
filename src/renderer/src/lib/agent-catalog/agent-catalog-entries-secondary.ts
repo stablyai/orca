@@ -153,6 +153,12 @@ export function secondaryAgentCatalogEntries(): AgentCatalogEntry[] {
       label: translate('auto.lib.agent.catalog.jcode_label', 'Jcode'),
       cmd: 'jcode',
       homepageUrl: 'https://github.com/1jehuang/jcode'
+    },
+    {
+      id: 'coda',
+      label: translate('auto.lib.agent.catalog.coda_label', 'Coda'),
+      cmd: 'coda',
+      homepageUrl: 'https://docs.globant.ai/g-coda'
     }
   ]
 }
