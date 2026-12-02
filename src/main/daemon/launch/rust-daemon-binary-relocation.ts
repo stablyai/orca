@@ -2,7 +2,7 @@ import { createHash, randomBytes } from 'node:crypto'
 import { constants as fsConstants } from 'node:fs'
 import { access, chmod, copyFile, mkdir, readFile, rm } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
-import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
+import { getAppEnvironment, hasAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import { renameWithWindowsRetry } from '../../filesystem/windows-rename-retry'
 import {
   getDaemonHostRootDir,
@@ -17,7 +17,7 @@ export function shouldRelocateRustDaemonBinary(candidate: string): boolean {
     return candidate.startsWith('/tmp/.mount_') || Boolean(process.env.APPIMAGE)
   }
   if (process.platform === 'darwin') {
-    return getAppEnvironment().isPackaged()
+    return hasAppEnvironment() && getAppEnvironment().isPackaged()
   }
   return false
 }
