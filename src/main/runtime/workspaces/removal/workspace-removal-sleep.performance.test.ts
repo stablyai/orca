@@ -76,7 +76,7 @@ function folderRemovalFixture(path: string) {
   runtime.setPtyController({
     write,
     writeWithSettlement: settledWriteStub(write),
-    kill: () => {},
+    kill: () => false,
     listProcesses: async () => []
   })
   const acquireWatcher = vi
