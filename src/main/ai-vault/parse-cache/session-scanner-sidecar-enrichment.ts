@@ -1,3 +1,4 @@
+import { isVibeUnifiedSessionPath } from '../../../shared/ai-vault/session-display/vibe-unified-session-path'
 import { dirname, join } from 'node:path'
 import type { AiVaultSession } from '../../../shared/ai-vault/contracts/ai-vault-types'
 import { buildAiVaultResumeCommand } from '../../../shared/ai-vault/resume/ai-vault-resume-command'
@@ -72,7 +73,8 @@ export function sidecarEnrichesWithoutReparse(candidate: SessionFileCandidate): 
     (candidate.agent === 'devin' &&
       splitOpenCodeSqliteCandidate(candidate.file.path, 'devin') === null) ||
     candidate.agent === 'droid' ||
-    candidate.agent === 'mistral-vibe'
+    // A unified session's sidecar names its transcript, so a change there needs a reparse.
+    (candidate.agent === 'mistral-vibe' && !isVibeUnifiedSessionPath(candidate.file.path))
   )
 }
 

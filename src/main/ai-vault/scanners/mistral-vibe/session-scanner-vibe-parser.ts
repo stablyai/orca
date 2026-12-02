@@ -11,11 +11,7 @@ import {
 import type { AiVaultSession } from '../../../../shared/ai-vault/contracts/ai-vault-types'
 import type { FileWithMtime } from '../../session-scanner-types'
 import type { TranscriptMessageSink } from '../../transcripts/session-transcript-consumers'
-import {
-  createAccumulator,
-  finalizeSession,
-  updateTimelineMs
-} from '../../parsing/session-scanner-accumulator'
+import { createAccumulator, finalizeSession } from '../../parsing/session-scanner-accumulator'
 import { addSessionContent, addSessionText } from '../../parsing/session-scanner-messages'
 import { arrayValue, asRecord } from '../../parsing/session-record-fields'
 import { isMissingTranscriptPathError } from '../../discovery/session-path-absence'
@@ -24,7 +20,7 @@ import { parseJsonObject } from '../../parsing/session-json-object'
 import { AiVaultScanIssueError } from '../../parsing/session-scan-issues'
 import { aiVaultScanIssueText } from '../../../../shared/ai-vault/scanning/ai-vault-scan-issue-copy'
 import { normalizeTitleText } from '../../parsing/session-scanner-text-normalization'
-import { vibeMetaFields } from './session-scanner-vibe-meta'
+import { applyVibeMetaFields, vibeMetaFields } from './session-scanner-vibe-meta'
 
 const VIBE_PREVIEW_SCAN_LIMIT = 4096
 
@@ -100,18 +96,7 @@ export async function parseVibeSessionFile(
     sessionId,
     messages
   })
-  accumulator.title = fields.title
-  accumulator.cwd = fields.cwd
-  accumulator.branch = fields.branch
-  accumulator.model = fields.model
-  accumulator.totalTokens = fields.totalTokens ?? 0
-  // fields' timestamps are already milliseconds; updateTimeline would re-normalize them.
-  if (Number.isFinite(fields.startMs)) {
-    updateTimelineMs(accumulator, fields.startMs)
-  }
-  if (Number.isFinite(fields.endMs)) {
-    updateTimelineMs(accumulator, fields.endMs)
-  }
+  applyVibeMetaFields(accumulator, fields)
 
   const input = openTranscriptReadStream(file.path, { encoding: 'utf-8' }, 'scan', signal)
   const lines = createInterface({ input, crlfDelay: Infinity })

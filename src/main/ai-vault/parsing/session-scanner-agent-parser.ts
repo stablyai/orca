@@ -20,6 +20,8 @@ import { splitOpenCodeSqliteCandidate } from '../../../shared/agent-session/life
 import { parseJcodeSessionFile } from '../scanners/jcode/session-scanner-jcode-parser'
 import { parseKiroSessionFile } from '../scanners/kiro/session-scanner-kiro-parser'
 import { parseVibeSessionFile } from '../scanners/mistral-vibe/session-scanner-vibe-parser'
+import { parseVibeUnifiedSessionFile } from '../scanners/mistral-vibe/session-scanner-vibe-unified-parser'
+import { isVibeUnifiedSessionPath } from '../../../shared/ai-vault/session-display/vibe-unified-session-path'
 import {
   isKiroV3SessionManifestPath,
   parseKiroV3SessionFile
@@ -177,6 +179,8 @@ export async function parseAgentSessionFile(
         ? parseKiroV3SessionFile(candidate.file, platform, messages, onSkippedRecords, signal)
         : parseKiroSessionFile(candidate.file, platform, messages, onSkippedRecords, signal)
     case 'mistral-vibe':
-      return parseVibeSessionFile(candidate.file, platform, messages, signal)
+      return isVibeUnifiedSessionPath(candidate.file.path)
+        ? parseVibeUnifiedSessionFile(candidate.file, platform, messages, signal)
+        : parseVibeSessionFile(candidate.file, platform, messages, signal)
   }
 }

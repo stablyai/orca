@@ -27,6 +27,7 @@ import {
 } from './session-scanner-roots'
 import { isClaudeProjectBucketDirectory } from '../scanners/claude/claude-project-dir-encoding'
 import { SUBAGENT_DIR_NAME } from '../scanners/claude/session-scanner-subagent-transcripts'
+import { isVibeUnifiedSessionPath } from '../../../shared/ai-vault/session-display/vibe-unified-session-path'
 import type { AiVaultScanOptions } from '../session-scanner-types'
 import { ANTIGRAVITY_SESSION_SOURCE } from '../scanners/antigravity/session-scanner-antigravity-sources'
 import {
@@ -53,7 +54,8 @@ const DROID_SESSIONS_DIR = join(homedir(), '.factory', 'sessions')
 const DROID_PROJECTS_DIR = join(homedir(), '.factory', 'projects')
 const CLINE_SESSIONS_DIR =
   process.env.CLINE_SESSION_DATA_DIR?.trim() || join(homedir(), '.cline', 'data', 'sessions')
-// Vibe 3.x stores each session in $VIBE_HOME/logs/session/session_<ts>_<id>/{messages.jsonl,meta.json}.
+// Vibe stores sessions in $VIBE_HOME/logs/session: session_<ts>_<id>/{messages.jsonl,meta.json} in older
+// releases, unified/<id>/{meta.json,CURRENT,...} since.
 const VIBE_SESSIONS_DIR = join(
   resolveAbsoluteDirOverride(process.env.VIBE_HOME, join(homedir(), '.vibe')),
   'logs',
@@ -280,12 +282,20 @@ export const AI_VAULT_AGENT_SOURCES: AiVaultAgentSourceTable = {
         'logs',
         'session'
       ]),
-    extensions: ['.jsonl'],
-    // Skip the active/ locks, plugins/ and unified/ harness directories beside the sessions.
-    directoryPredicate: (name, depth) => depth === 0 && name.startsWith('session_'),
-    filePredicate: (filePath) => basename(filePath) === 'messages.jsonl',
-    // meta.json carries the session id, title, cwd and stats; its mtime tracks freshness.
-    contentDependencyPath: (filePath) => join(dirname(filePath), 'meta.json')
+    extensions: ['.jsonl', '.json'],
+    // Skip the active/ locks and plugins/ beside the sessions, and unified/'s subagent folders.
+    directoryPredicate: (name, depth) =>
+      depth === 0
+        ? name.startsWith('session_') || name === 'unified'
+        : depth === 1 && !name.startsWith('child-'),
+    filePredicate: (filePath) =>
+      isVibeUnifiedSessionPath(filePath) ||
+      (basename(filePath) === 'messages.jsonl' &&
+        basename(dirname(filePath)).startsWith('session_')),
+    // An older session's meta.json carries its id, title and stats; CURRENT moves with each
+    // generation a unified session saves.
+    contentDependencyPath: (filePath) =>
+      join(dirname(filePath), isVibeUnifiedSessionPath(filePath) ? 'CURRENT' : 'meta.json')
   }
 }
 
