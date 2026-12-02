@@ -1,5 +1,6 @@
 import { defineMethod } from '../../core'
 import {
+  AgentCloseParams,
   AgentListParams,
   AgentReadParams,
   AgentSendParams,
@@ -7,12 +8,14 @@ import {
   AgentWaitParams
 } from '../../../../../shared/rpc-contract/agent-conversation-params'
 import type {
+  AgentCloseResult,
   AgentListResult,
   AgentReadResult,
   AgentSendResult,
   AgentShowResult,
   AgentWaitResult
 } from '../../../../../shared/agent-conversations/agent-conversation-contracts'
+import { closeAgentConversation } from '../../../agent-conversations/agent-conversation-close'
 import {
   agentConversationPlaces,
   projectAgentConversationList
@@ -25,8 +28,9 @@ import { waitForAgentSend } from '../../../agent-conversations/agent-conversatio
 // Listing reads every workspace's open agents, so no workspace page may hide one.
 const AGENT_LIST_WORKTREE_LIMIT = 10_000
 
-/** `orca agent list/show/read/send/wait`: agents by their Orca session ID. Only `send` writes: one
- *  message into a chat, kept under its request ID; the rest never send to, start or wake an agent. */
+/** `orca agent list/show/read/send/wait/close`: agents by their Orca session ID. `send` writes one
+ *  message into a chat, kept under its request ID; `close` only closes open tabs; the rest never
+ *  send to, start or wake an agent. */
 export const AGENT_CONVERSATION_METHODS = [
   defineMethod({
     name: 'agent.list',
@@ -69,5 +73,12 @@ export const AGENT_CONVERSATION_METHODS = [
     permission: 'workspace',
     params: AgentWaitParams,
     handler: async (params, ctx): Promise<AgentWaitResult> => waitForAgentSend(ctx, params)
+  }),
+  defineMethod({
+    name: 'agent.close',
+    permission: 'workspace',
+    params: AgentCloseParams,
+    handler: async (params, ctx): Promise<AgentCloseResult> =>
+      closeAgentConversation(ctx, await resolveAgentConversation(ctx.runtime, params.id))
   })
 ]
