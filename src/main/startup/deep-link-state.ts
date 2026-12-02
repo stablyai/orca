@@ -1,12 +1,15 @@
 import {
   formatBotAccessRequestDeepLink,
   formatBotDeepLink,
+  formatTerminalDeepLink,
   parseBotAccessRequestDeepLink,
   parseBotDeepLink,
+  parseTerminalDeepLink,
   type BotAccessRequestDeepLink,
   type BotDeepLink,
   type ConnectorLinkDeepLink,
-  type ConnectorLinkSource
+  type ConnectorLinkSource,
+  type TerminalDeepLink
 } from '../../shared/bot-deep-link'
 import {
   botShareIdFromArguments,
@@ -21,11 +24,16 @@ export type DeepLink =
   | { kind: 'bot'; link: BotDeepLink }
   | { kind: 'connector-link'; link: ConnectorLinkDeepLink }
   | { kind: 'access-request'; link: BotAccessRequestDeepLink }
+  | { kind: 'terminal'; link: TerminalDeepLink }
 
 function deepLinkOf(value: string): DeepLink | null {
   const accessRequest = parseBotAccessRequestDeepLink(value)
   if (accessRequest) {
     return { kind: 'access-request', link: accessRequest }
+  }
+  const terminal = parseTerminalDeepLink(value)
+  if (terminal) {
+    return { kind: 'terminal', link: terminal }
   }
   const bot = parseBotDeepLink(value)
   if (bot) {
@@ -52,6 +60,7 @@ export class DeepLinkState {
   // The latest link of each service, so a GitHub link never replaces a Linear one.
   private readonly pendingConnectorLinks = new Map<ConnectorLinkSource, ConnectorLinkDeepLink>()
   private pendingAccessRequest: BotAccessRequestDeepLink | null = null
+  private pendingTerminalLink: TerminalDeepLink | null = null
 
   constructor(now?: () => number) {
     this.skillShares = new PendingDeepLinkState(([shareId]) => shareId ?? null, now)
@@ -79,6 +88,8 @@ export class DeepLinkState {
         this.pendingBotLink = link.link
       } else if (link.kind === 'access-request') {
         this.pendingAccessRequest = link.link
+      } else if (link.kind === 'terminal') {
+        this.pendingTerminalLink = link.link
       } else {
         this.pendingConnectorLinks.set(link.link.source, link.link)
       }
@@ -111,6 +122,12 @@ export class DeepLinkState {
     return link
   }
 
+  consumeTerminalLink(): TerminalDeepLink | null {
+    const link = this.pendingTerminalLink
+    this.pendingTerminalLink = null
+    return link
+  }
+
   consumeAccessRequest(): BotAccessRequestDeepLink | null {
     const link = this.pendingAccessRequest
     this.pendingAccessRequest = null
@@ -132,12 +149,14 @@ export class DeepLinkState {
     this.pendingConnectorLinks.clear()
     const accessRequest = this.consumeAccessRequest()
     const botShareId = this.consumeBotShare()
+    const terminal = this.consumeTerminalLink()
     return [
       ...(shareId ? [`orca://skills/share/${shareId}`] : []),
       ...(bot ? [formatBotDeepLink(bot)] : []),
       ...connectorLinks.map(formatConnectorLinkDeepLink),
       ...(accessRequest ? [formatBotAccessRequestDeepLink(accessRequest)] : []),
-      ...(botShareId ? [`orca://bots/share/${botShareId}`] : [])
+      ...(botShareId ? [`orca://bots/share/${botShareId}`] : []),
+      ...(terminal ? [formatTerminalDeepLink(terminal)] : [])
     ]
   }
 }
