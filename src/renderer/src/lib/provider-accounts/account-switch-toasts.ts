@@ -133,17 +133,29 @@ export function announceHeldAccountSessions(args: {
   heldCount: number
   busyCount: number
   freshCount: number
+  otherNotMoved?: number
+  review?: () => void
   toastId: string
   onRestartNow: () => void
 }): void {
-  const { copy, nextAccountLabel, restartedCount, heldCount, busyCount, freshCount, toastId } = args
+  const {
+    copy,
+    nextAccountLabel,
+    restartedCount,
+    heldCount,
+    busyCount,
+    freshCount,
+    otherNotMoved = 0,
+    review,
+    toastId
+  } = args
   const title =
     restartedCount > 0
       ? copy.restarting(restartedCount, nextAccountLabel)
       : translate('accounts.claude.switchSessions.title', 'Switched to {{account}}', {
           account: nextAccountLabel
         })
-  const description =
+  const heldNote =
     busyCount > 0 && freshCount > 0
       ? translate(
           'accounts.claude.switchSessions.heldBusyAndFresh',
@@ -171,6 +183,19 @@ export function announceHeldAccountSessions(args: {
               '{{count}} sessions have no saved chat to resume and stayed running.',
               { count: freshCount }
             )
+  const otherNote =
+    otherNotMoved === 0
+      ? undefined
+      : otherNotMoved === 1
+        ? translate('accounts.claude.switchSessions.notMovedOne', "1 other session wasn't moved.")
+        : translate(
+            'accounts.claude.switchSessions.notMovedOther',
+            "{{count}} other sessions weren't moved.",
+            { count: otherNotMoved }
+          )
+  const description = joinSentences(
+    [heldNote, otherNote].filter((note): note is string => Boolean(note))
+  )
   const actionLabel =
     heldCount === 1
       ? translate('accounts.claude.switchSessions.restartNowOne', 'Restart now')
@@ -179,11 +204,21 @@ export function announceHeldAccountSessions(args: {
         })
   toast.success(title, {
     id: toastId,
+    // Keep the action reachable until acted on, dismissed, or replaced by a later switch.
+    duration: Number.POSITIVE_INFINITY,
     description,
     classNames: INLINE_ACTION_CLASS_NAMES,
     action: {
       label: actionLabel,
       onClick: args.onRestartNow
-    }
+    },
+    ...(review && otherNotMoved > 0
+      ? {
+          cancel: {
+            label: translate('accounts.claude.switchSessions.review', 'Review'),
+            onClick: review
+          }
+        }
+      : {})
   })
 }

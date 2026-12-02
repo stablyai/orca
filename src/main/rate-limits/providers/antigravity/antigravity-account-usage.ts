@@ -28,7 +28,7 @@ export type AntigravityAccountUsageRecorder = {
     target: RateLimitRuntimeTarget,
     before: AntigravityUsageLoginToken,
     limits: ProviderRateLimits
-  ): Promise<AntigravityUsageRecordResult>
+  ): Promise<AntigravityUsageRecordResult | null>
   seedCachedUsage(
     target: RateLimitRuntimeTarget,
     accountId: string,
@@ -67,19 +67,22 @@ export function createAntigravityAccountUsageRecorderForService(
   service: AntigravityAccountService
 ): AntigravityAccountUsageRecorder {
   return {
-    readSnapshot: (target) =>
-      service.runPromptFreeUsageOp(
+    readSnapshot: async (target) =>
+      (await service.runPromptFreeUsageOp(
         (deps, persistVerified) => readAntigravityUsageSnapshot(deps, target, persistVerified),
-        true
-      ),
-    finish: (target, before, limits) =>
-      service.runPromptFreeUsageOp((deps) =>
-        recordAntigravityUsageReading(deps, target, before, limits)
-      ),
-    seedCachedUsage: (target, accountId, limits) =>
-      service.runPromptFreeUsageOp((deps) =>
-        seedAntigravityCachedUsage(deps, target, accountId, limits)
-      )
+        'parallel'
+      )) ?? { accounts: [], login: null },
+    finish: async (target, before, limits) =>
+      // Never block usage completion behind an unanswered Keychain prompt; null preserves existing accounts.
+      (await service.runPromptFreeUsageOp(
+        (deps) => recordAntigravityUsageReading(deps, target, before, limits),
+        'skip'
+      )) ?? null,
+    seedCachedUsage: async (target, accountId, limits) =>
+      (await service.runPromptFreeUsageOp(
+        (deps) => seedAntigravityCachedUsage(deps, target, accountId, limits),
+        'skip'
+      )) ?? []
   }
 }
 

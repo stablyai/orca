@@ -95,17 +95,24 @@ export class AntigravityAccountService {
   /** Runs a prompt-free usage read/cache operation inside this service's non-prompting queue. */
   runPromptFreeUsageOp<T>(
     operation: (deps: AntigravityUsageReadDeps, persistVerified: boolean) => Promise<T>,
-    allowParallelDuringPrompt = false
-  ): Promise<T> {
-    const deps: AntigravityUsageReadDeps = {
+    duringPrompt: 'parallel' | 'skip' = 'skip'
+  ): Promise<T | undefined> {
+    if (this.prompting > 0) {
+      if (duringPrompt === 'skip') {
+        return Promise.resolve(undefined)
+      }
+      return operation(this.usageReadDeps(), false)
+    }
+    return this.serialize(() => operation(this.usageReadDeps(), true), false)
+  }
+
+  private usageReadDeps(): AntigravityUsageReadDeps {
+    return {
       store: this.store,
       backend: this.backend,
       logins: this.logins,
       matches: (account, current) => this.matches(account, current)
     }
-    return allowParallelDuringPrompt && this.prompting > 0
-      ? operation(deps, false)
-      : this.serialize(() => operation(deps, true), false)
   }
 
   /** The saved account agy's login holds; only where reading it raises no dialog (Windows). */

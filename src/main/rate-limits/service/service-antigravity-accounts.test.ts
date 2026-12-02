@@ -278,15 +278,65 @@ it('drops an Antigravity reading when the native login switches to another accou
   rateLimits.setAntigravityAccountUsageRecorder(recorderFor(accountService))
 
   try {
-    vi.mocked(fetchAntigravityRateLimits).mockImplementationOnce(async () => {
-      // Simulate an external `agy` login change happening while `agy -p /usage` is running.
-      activeContents = bobCred
-      return antigravityOk(95)
-    })
+    vi.mocked(fetchAntigravityRateLimits)
+      .mockImplementationOnce(async () => {
+        // Simulate an external `agy` login change happening while `agy -p /usage` is running.
+        activeContents = bobCred
+        return antigravityOk(95)
+      })
+      .mockResolvedValueOnce(antigravityOk(33))
     const state = await rateLimits.refreshAntigravity()
-    expect(state.antigravity).toBeNull()
-    expect(state.antigravityAccounts?.every((account) => account.rateLimits === null)).toBe(true)
+    // The stale 95% reading is dropped, Alice stays uncached, and the queued follow-up reads Bob's 33%.
+    expect(state.antigravity?.weekly?.usedPercent).toBe(33)
+    expect(state.antigravity?.usageMetadata?.account).toEqual({
+      id: 'acc-bob',
+      email: 'bob@example.com'
+    })
+    expect(
+      state.antigravityAccounts?.find((account) => account.accountId === 'acc-alice')?.rateLimits
+    ).toBeNull()
+    expect(
+      state.antigravityAccounts?.find((account) => account.accountId === 'acc-bob')?.rateLimits
+        ?.weekly?.usedPercent
+    ).toBe(33)
   } finally {
+    rateLimits.stop()
+  }
+})
+
+it('clears live bars synchronously before cache I/O and never seeds an unattributed reading onto the outgoing account', async () => {
+  const seedGate = Promise.withResolvers<void>()
+  const seedSpy = vi.fn(async () => {
+    await seedGate.promise
+    return []
+  })
+  const rateLimits = new RateLimitService()
+  rateLimits.setAntigravityAccountUsageRecorder({
+    readSnapshot: async () => ({ accounts: [], login: null }),
+    finish: async () => ({ switched: false, account: null, accounts: [] }),
+    seedCachedUsage: seedSpy
+  })
+
+  try {
+    // Unattributed live reading (e.g. unsaved native login) must never overwrite an outgoing account's cache.
+    vi.mocked(fetchAntigravityRateLimits).mockResolvedValueOnce(antigravityOk(91))
+    await rateLimits.refreshAntigravity()
+    expect((await rateLimits.getState()).antigravity?.weekly?.usedPercent).toBe(91)
+
+    vi.mocked(fetchAntigravityRateLimits).mockResolvedValueOnce(antigravityOk(20))
+    const pendingRefresh = rateLimits.refreshForAntigravityAccountChange(HOST, {
+      outgoingAccountId: 'acc-alice',
+      awaitFetch: true
+    })
+    // Active bars are cleared immediately before any async cache/snapshot I/O settles.
+    expect((await rateLimits.getState()).antigravity?.status).toBe('fetching')
+    expect((await rateLimits.getState()).antigravity?.weekly).toBeNull()
+    seedGate.resolve()
+    await pendingRefresh
+    expect(seedSpy).not.toHaveBeenCalled()
+    expect((await rateLimits.getState()).antigravity?.weekly?.usedPercent).toBe(20)
+  } finally {
+    seedGate.resolve()
     rateLimits.stop()
   }
 })

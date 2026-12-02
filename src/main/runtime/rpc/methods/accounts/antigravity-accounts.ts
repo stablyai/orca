@@ -67,18 +67,12 @@ import { ANTIGRAVITY_LOGIN_METHODS } from './antigravity-login-methods'
 import { agyGoogleSignInEnv } from '../../../../antigravity/antigravity-chat-credential'
 
 const stopLiveChats = () => stopStructuredAgentChats('antigravity', 'Antigravity')
-
-// Running chats hold the old key until they start again; unrelated auth methods keep running.
 const restartLiveKeyChats = (runtime: OrcaRuntimeService): Promise<void> =>
   savedChatAuthUsesGeminiApiKey(runtime.requireStore().getSettings().antigravityChatAuth)
-    ? stopLiveChats().catch((error: unknown) =>
-        console.warn('[antigravity] chats kept the previous key:', error)
-      )
+    ? stopLiveChats().catch((e: unknown) => console.warn('[antigravity] chats kept old key:', e))
     : Promise.resolve()
-
 const chatLaunchEnv = (runtime: OrcaRuntimeService) => () =>
   resolveHostStructuredAgentLaunchEnvironment('antigravity', runtime.requireStore().getSettings())
-
 const apiKeyStatus = (runtime: OrcaRuntimeService) =>
   readAntigravityChatApiKeyStatus(chatLaunchEnv(runtime))
 
@@ -127,7 +121,7 @@ const agySignInHost = (runtime: OrcaRuntimeService): AntigravityChatSignInHost =
       await saveCurrentAgyLogin()
     }
     await reconcileAgyLoginWatchAfterInAppSignIn()
-    await refreshAntigravityUsageAfterSignIn(runtime, outgoing)
+    void refreshAntigravityUsageAfterSignIn(runtime, outgoing)
   }
 })
 
@@ -157,7 +151,6 @@ function signInOwner({ caller }: Pick<RpcContext, 'caller'>): string {
 
 type AccountService = Awaited<ReturnType<typeof getAntigravityAccountService>>
 
-/** Runs `operation` on the target's accounts and adds where new chats run. */
 const accountsAnswer =
   (
     operation: (service: AccountService) => ReturnType<AccountService['listAccounts']>,
@@ -166,7 +159,7 @@ const accountsAnswer =
   async (target: Parameters<typeof getAntigravityAccountService>[0], ctx: RpcContext) => {
     const state = await operation(await getAntigravityAccountService(target))
     if (syncUsage) {
-      await syncAntigravityUsageAfterAccountMutation(ctx.runtime, target)
+      void syncAntigravityUsageAfterAccountMutation(ctx.runtime, target)
     }
     return withAntigravityChatBackend(ctx.runtime, target, state)
   }

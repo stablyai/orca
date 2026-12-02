@@ -52,6 +52,26 @@ beforeEach(() => {
 
 it('restarts idle resumable sessions immediately without a modal under default policy', () => {
   withPolicy('ask')
+  const paneKey = makePaneKey('tab-1', LEAF)
+  const currentStatuses = useAppStore.getState().agentStatusByPaneKey
+  useAppStore.setState({
+    agentStatusByPaneKey: currentStatuses.replace([
+      [
+        paneKey,
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: clean done entry satisfies idle verification.
+        {
+          paneKey,
+          agentType: 'antigravity',
+          state: 'done',
+          worktreeId: 'wt-1',
+          tabId: 'tab-1',
+          leafId: LEAF,
+          stateStartedAt: 1,
+          stateHistory: []
+        } as never
+      ]
+    ])
+  })
   vi.mocked(resolveAgentAccountRestartResumeStartup).mockReturnValue({
     command: 'agy --resume abc',
     startupCommandDelivery: 'shell-ready',
@@ -62,7 +82,7 @@ it('restarts idle resumable sessions immediately without a modal under default p
   expect(getAntigravityAccountSwitchPrompt()).toBeNull()
 })
 
-it('holds unresumable or busy sessions with a non-blocking Restart now toast instead of a modal', () => {
+it('holds unmonitored, draft, or busy sessions with a persistent Restart now toast instead of a modal', () => {
   withPolicy('ask')
   const paneKey = makePaneKey('tab-1', LEAF)
   const currentStatuses = useAppStore.getState().agentStatusByPaneKey
@@ -89,13 +109,64 @@ it('holds unresumable or busy sessions with a non-blocking Restart now toast ins
   expect(getAntigravityAccountSwitchPrompt()).toBeNull()
 
   const toastOptions = vi.mocked(toast.success).mock.calls.at(-1)?.[1]
-  expect(toastOptions).toMatchObject({ action: { label: 'Restart now' } })
+  expect(toastOptions).toMatchObject({
+    duration: Number.POSITIVE_INFINITY,
+    action: { label: 'Restart now' }
+  })
   const action = toastOptions?.action
   if (action && typeof action === 'object' && 'onClick' in action) {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: sonner toast test mock passes click handler.
     action.onClick({} as never)
   }
   expect(useAppStore.getState().pendingPaneAccountRestarts).toEqual({ 'pty-1': 'antigravity' })
+})
+
+it('holds a resumable session whose status entry is missing or has an unsent draft', () => {
+  withPolicy('ask')
+  vi.mocked(resolveAgentAccountRestartResumeStartup).mockReturnValue({
+    command: 'agy --resume abc',
+    startupCommandDelivery: 'shell-ready',
+    launchAgent: 'antigravity'
+  })
+  // No status entry in agentStatusByPaneKey -> unmonitored pane must not be silently killed.
+  expect(handleRunningAntigravityTerminalsAfterSwitch(SWITCH)).toBe('handled')
+  expect(useAppStore.getState().pendingPaneAccountRestarts).toEqual({})
+  expect(vi.mocked(toast.success).mock.calls.at(-1)?.[1]).toMatchObject({
+    duration: Number.POSITIVE_INFINITY,
+    action: { label: 'Restart now' }
+  })
+})
+
+it('preserves the Review path when both held sessions and sessions on another account exist', () => {
+  withPolicy('ask')
+  const secondLeaf = '22222222-2222-4222-8222-222222222222'
+  useAppStore.setState({
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: pane lookup reads only ptyIdsByLeafId.
+    terminalLayoutsByTabId: {
+      'tab-1': { ptyIdsByLeafId: { [LEAF]: 'pty-1', [secondLeaf]: 'pty-2' } }
+    } as never,
+    ptyIdsByTabId: { 'tab-1': ['pty-1', 'pty-2'] }
+  })
+  handleRunningAntigravityTerminalsAfterSwitch({
+    ...SWITCH,
+    terminals: [
+      { ptyId: 'pty-1', accountId: 'prev' },
+      { ptyId: 'pty-2', accountId: 'third' }
+    ],
+    accountEmails: { prev: 'old@example.com', next: 'new@example.com', third: 'third@example.com' }
+  })
+  const toastOptions = vi.mocked(toast.success).mock.calls.at(-1)?.[1]
+  expect(toastOptions).toMatchObject({
+    action: { label: 'Restart now' },
+    cancel: { label: 'Review' }
+  })
+  const cancel = toastOptions?.cancel
+  if (cancel && typeof cancel === 'object' && 'onClick' in cancel) {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: sonner toast test mock passes click handler.
+    cancel.onClick({} as never)
+  }
+  expect(getAntigravityAccountSwitchPrompt()?.review).toBe(true)
+  expect(getAntigravityAccountSwitchPrompt()?.sessions.elsewhere).toHaveLength(1)
 })
 
 it('restarts at once for a switch made elsewhere, since nobody here can click a toast', () => {

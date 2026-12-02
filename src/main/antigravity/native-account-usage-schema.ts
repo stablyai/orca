@@ -53,20 +53,35 @@ function isRuntimeTarget(value: unknown): value is RateLimitRuntimeTarget {
   )
 }
 
-function isStoredRateLimits(value: unknown): value is ProviderRateLimits {
-  if (!isRecord(value)) {
-    return false
+function sanitizeStoredRateLimits(value: unknown): ProviderRateLimits | null {
+  if (
+    !isRecord(value) ||
+    value.provider !== 'antigravity' ||
+    value.status !== 'ok' ||
+    typeof value.updatedAt !== 'number' ||
+    !Number.isFinite(value.updatedAt) ||
+    (value.error !== null && typeof value.error !== 'string') ||
+    (value.session !== null && !isWindow(value.session)) ||
+    (value.weekly !== null && !isWindow(value.weekly)) ||
+    (value.buckets !== undefined &&
+      (!Array.isArray(value.buckets) || !value.buckets.every(isBucket)))
+  ) {
+    return null
   }
-  return (
-    value.provider === 'antigravity' &&
-    value.status === 'ok' &&
-    typeof value.updatedAt === 'number' &&
-    Number.isFinite(value.updatedAt) &&
-    (value.error === null || typeof value.error === 'string') &&
-    (value.session === null || isWindow(value.session)) &&
-    (value.weekly === null || isWindow(value.weekly)) &&
-    (value.buckets === undefined || (Array.isArray(value.buckets) && value.buckets.every(isBucket)))
-  )
+  const monthly = value.monthly === null || isWindow(value.monthly) ? value.monthly : undefined
+  const fableWeekly =
+    value.fableWeekly === null || isWindow(value.fableWeekly) ? value.fableWeekly : undefined
+  return {
+    provider: 'antigravity',
+    session: value.session,
+    weekly: value.weekly,
+    ...(fableWeekly !== undefined ? { fableWeekly } : {}),
+    ...(monthly !== undefined ? { monthly } : {}),
+    ...(value.buckets ? { buckets: value.buckets } : {}),
+    updatedAt: value.updatedAt,
+    error: value.error,
+    status: 'ok'
+  }
 }
 
 /** Filters stored vault usage readings so malformed legacy entries never fail vault decryption. */
@@ -78,13 +93,17 @@ export function sanitizeStoredAntigravityUsage(
   }
   const valid: StoredAntigravityUsage[] = []
   for (const entry of value) {
-    if (isRecord(entry) && isRuntimeTarget(entry.target) && isStoredRateLimits(entry.rateLimits)) {
+    if (!isRecord(entry) || !isRuntimeTarget(entry.target)) {
+      continue
+    }
+    const rateLimits = sanitizeStoredRateLimits(entry.rateLimits)
+    if (rateLimits) {
       valid.push({
         target: {
           runtime: entry.target.runtime,
           wslDistro: entry.target.runtime === 'wsl' ? entry.target.wslDistro : null
         },
-        rateLimits: entry.rateLimits
+        rateLimits
       })
     }
   }

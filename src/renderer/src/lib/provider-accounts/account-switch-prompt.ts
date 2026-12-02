@@ -3,6 +3,9 @@
 
 import { useAppStore } from '@/store/index'
 import { makePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
+import { agentTurnEndedUncleanly } from '../../../../shared/agent-status/lifecycle/agent-main-agent-verdict'
+import { lastInputBlocksHibernation } from '../agent-session/hibernation/agent-hibernation-input-guard'
+import { hasUnsettledOrUnknownDispatch } from '../agent-session/hibernation/agent-hibernation-pane-eligibility'
 import type { AccountSwitchCopy } from './account-switch-copy'
 import { announceAccountRestart, announceHeldAccountSessions } from './account-switch-toasts'
 
@@ -77,25 +80,41 @@ export function pickedSwitchSessions(
   return chosen ? listed.filter((session) => chosen.includes(session.ptyId)) : listed
 }
 
-/** Splits outgoing sessions into safe (idle & resumable) vs. held (busy or starting a new chat). */
+/** Splits outgoing sessions into safe (verified idle & resumable) vs. held (busy, unmonitored, draft, or new chat). */
 export function partitionSafeSwitchSessions<
   T extends AccountSwitchSessionCandidate & { reason?: string }
 >(
   agent: AccountSwitchCopy['agent'],
   sessions: readonly T[]
 ): { safe: T[]; held: T[]; busyCount: number; freshCount: number } {
-  const statusMap = useAppStore.getState().agentStatusByPaneKey
+  const store = useAppStore.getState()
   const safe: T[] = []
   const held: T[] = []
   let busyCount = 0
   let freshCount = 0
   for (const session of sessions) {
-    const entry = statusMap.get(makePaneKey(session.tabId, session.leafId))
-    const busy = entry?.agentType === agent && entry.state !== 'done'
     const fresh = Boolean(session.reason)
+    const paneKey = makePaneKey(session.tabId, session.leafId)
+    const entry = store.agentStatusByPaneKey.get(paneKey)
+    const lastInputAt = store.lastTerminalInputAtByPaneKey[paneKey]
+    const hasDraft =
+      entry !== undefined &&
+      typeof lastInputAt === 'number' &&
+      Number.isFinite(lastInputAt) &&
+      lastInputBlocksHibernation(entry, lastInputAt)
+    // Match hibernation safety: only auto-restart panes with confirmed clean idle state and no unsent draft.
+    const verifiedIdle =
+      entry !== undefined &&
+      entry.agentType === agent &&
+      entry.state === 'done' &&
+      !agentTurnEndedUncleanly(entry) &&
+      !entry.subagents?.length &&
+      !hasUnsettledOrUnknownDispatch(entry) &&
+      !hasDraft
+    const busy = !verifiedIdle
     if (busy || fresh) {
       held.push(session)
-      if (busy) {
+      if (busy && !fresh) {
         busyCount += 1
       }
       if (fresh) {
@@ -148,23 +167,29 @@ export function applySmartSwitchSessions<
     heldCount: held.length,
     busyCount,
     freshCount,
+    otherNotMoved: args.otherNotMoved,
+    review: args.review,
     toastId: args.toastId,
     onRestartNow: () => {
       if (!args.isCurrent()) {
         return
       }
-      const ptyIds = currentPtyIds(held)
-      if (ptyIds.length === 0) {
+      const layouts = useAppStore.getState().terminalLayoutsByTabId
+      const surviving = held.flatMap((session) => {
+        const ptyId = layouts[session.tabId]?.ptyIdsByLeafId?.[session.leafId]
+        return ptyId ? [{ ptyId, fresh: Boolean(session.reason) }] : []
+      })
+      if (surviving.length === 0) {
         return
       }
-      args.queueRestarts(ptyIds)
+      args.queueRestarts(surviving.map((session) => session.ptyId))
       announceAccountRestart(
         args.copy,
-        ptyIds.length,
+        surviving.length,
         args.nextAccountLabel,
-        0,
-        undefined,
-        freshCount
+        args.otherNotMoved,
+        args.review,
+        surviving.filter((session) => session.fresh).length
       )
     }
   })

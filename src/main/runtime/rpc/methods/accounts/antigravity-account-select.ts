@@ -53,8 +53,8 @@ export async function selectAntigravityAccount(
       throw error
     })
   const rateLimits = runtime.getUsageRateLimits?.()
-  // Seeds outgoing cache, clears stale active bars immediately, and fetches new account usage in the background.
-  await (
+  // Clears stale active bars synchronously before background cache seed + fetch so terminal handling never waits on Keychain I/O.
+  void (
     switched.previous !== undefined
       ? rateLimits?.refreshForAntigravityAccountChange(target, {
           outgoingAccountId: switched.previous

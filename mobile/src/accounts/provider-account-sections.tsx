@@ -98,9 +98,15 @@ export function ProviderAccountSections({
   const hasAntigravitySection = Boolean(
     accountSwitch.antigravity && accountSwitch.antigravity.accounts.length > 0
   )
-  // Avoid duplicating Antigravity when its saved-accounts section already displays its usage.
+  // Mobile manages only host Antigravity accounts; never show WSL usage under a host row.
+  const isHostAntigravityUsage = snapshot.rateLimits.antigravityTarget.runtime === 'host'
+  const antigravitySectionShowsLive =
+    hasAntigravitySection &&
+    isHostAntigravityUsage &&
+    accountSwitch.antigravity?.activeAccountId !== null
+  // Keep Antigravity in Other agents when live usage is for WSL or no saved account is active.
   const others = getOtherUsageProviders(snapshot).filter(
-    (limits) => !(hasAntigravitySection && limits.provider === 'antigravity')
+    (limits) => !(antigravitySectionShowsLive && limits.provider === 'antigravity')
   )
   return (
     <>
@@ -118,8 +124,10 @@ export function ProviderAccountSections({
         : null}
       <AntigravityAccountSection
         state={accountSwitch.antigravity}
-        liveUsage={snapshot.rateLimits.antigravity ?? null}
-        cachedAccounts={snapshot.rateLimits.antigravityAccounts ?? []}
+        liveUsage={isHostAntigravityUsage ? (snapshot.rateLimits.antigravity ?? null) : null}
+        cachedAccounts={
+          isHostAntigravityUsage ? (snapshot.rateLimits.antigravityAccounts ?? []) : []
+        }
         now={now}
         busyAccountId={busyAccountId}
         switchBlocked={switchBlocked}

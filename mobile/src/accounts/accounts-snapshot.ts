@@ -226,10 +226,11 @@ export const AccountsSnapshotSchema = z
       .object({
         claude: AccountProviderRateLimitsSchema.nullable(),
         codex: AccountProviderRateLimitsSchema.nullable(),
-        antigravity: ProviderRateLimitsSchema.nullable().optional(),
+        antigravity: ProviderRateLimitsSchema.nullable().optional().catch(undefined),
         // Older compatible hosts omit runtime target fields and retain host-only selection semantics.
         claudeTarget: RateLimitRuntimeTargetSchema.default(HostRateLimitRuntimeTarget),
         codexTarget: RateLimitRuntimeTargetSchema.default(HostRateLimitRuntimeTarget),
+        antigravityTarget: RateLimitRuntimeTargetSchema.default(HostRateLimitRuntimeTarget),
         inactiveClaudeAccounts: z.array(InactiveAccountUsageSchema),
         inactiveCodexAccounts: z.array(InactiveAccountUsageSchema),
         antigravityAccounts: z.array(AntigravityAccountUsageSchema).optional().catch(undefined)
