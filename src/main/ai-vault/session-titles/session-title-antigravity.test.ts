@@ -81,6 +81,12 @@ describe('Antigravity session title resolution and persistence', () => {
 
     expect(
       antigravityMetadataCachePathFromTranscriptPath(
+        `/home/a\\b/.gemini/antigravity-cli/brain/${SESSION_ID}/.system_generated/logs/transcript.jsonl`
+      )
+    ).toBe('/home/a\\b/.gemini/antigravity-cli/cache/conversation_metadata.json')
+
+    expect(
+      antigravityMetadataCachePathFromTranscriptPath(
         `C:\\Users\\dev\\.gemini\\antigravity-cli\\brain\\${SESSION_ID}\\.system_generated\\logs\\transcript_full.jsonl`
       )
     ).toBe('C:\\Users\\dev\\.gemini\\antigravity-cli\\cache\\conversation_metadata.json')

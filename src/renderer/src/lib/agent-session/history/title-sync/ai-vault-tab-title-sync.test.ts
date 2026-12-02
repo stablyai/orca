@@ -6,6 +6,18 @@ import type { RuntimeStatuses } from '@/store/slices/runtime-status/views/runtim
 import { startAiVaultTabTitleSync } from './ai-vault-tab-title-sync'
 import { makeState } from './ai-vault-tab-title-test-fixture'
 
+function runtimeStatus(capabilities: string[]): RuntimeStatus {
+  return {
+    runtimeId: 'runtime-1',
+    rendererGraphEpoch: 1,
+    graphStatus: 'ready',
+    authoritativeWindowId: null,
+    liveTabCount: 0,
+    liveLeafCount: 0,
+    capabilities
+  }
+}
+
 describe('AI Vault tab title sync', () => {
   // Older hosts named /clear's transcript with its command caveat, and tabs saved it.
   it('drops a saved harness-markup title even when an older host still returns it', async () => {
@@ -125,7 +137,7 @@ describe('AI Vault tab title sync', () => {
           'server-1',
           {
             checkedAt,
-            status: { capabilities } as RuntimeStatus
+            status: runtimeStatus(capabilities)
           }
         ]
       ])

@@ -139,11 +139,12 @@ export function antigravityMetadataCachePathFromTranscriptPath(filePath: string)
   if (!conversationDir) {
     return null
   }
-  const match = /^(.*)[\\/]brain[\\/][^\\/]+$/.exec(conversationDir)
+  // Reuse the separator beside `brain`: a POSIX directory name may itself contain a backslash.
+  const match = /^(.*)([\\/])brain[\\/][^\\/]+$/.exec(conversationDir)
   if (!match?.[1]) {
     return null
   }
-  const separator = conversationDir.includes('\\') ? '\\' : '/'
+  const separator = match[2]
   return `${match[1]}${separator}cache${separator}conversation_metadata.json`
 }
 
