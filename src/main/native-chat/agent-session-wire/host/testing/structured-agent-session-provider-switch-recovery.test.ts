@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { AGENT_SESSION_HARNESS_SWITCHED_PRESENTATION } from '../../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import {
@@ -29,9 +29,14 @@ function currentFence(current: QueuedMessageTestRig): number {
 async function switchHarness(
   current: QueuedMessageTestRig,
   agent: 'claude' | 'codex',
-  options?: Record<string, string>
+  options?: Record<string, string>,
+  permissionMode?: string
 ) {
-  const fields = { agent, ...(options && Object.keys(options).length > 0 ? { options } : {}) }
+  const fields = {
+    agent,
+    ...(options && Object.keys(options).length > 0 ? { options } : {}),
+    ...(permissionMode ? { permissionMode } : {})
+  }
   return current.host.mutations.switchProvider(QUEUED_RIG_CALLER, {
     envelope: {
       ...current.envelope(fields, 'agentSession.switchProvider', hostTestOperationId()),
@@ -39,7 +44,8 @@ async function switchHarness(
     },
     agent,
     accountHome: agent === 'claude' ? claudeHome : codexHome,
-    ...(options ? { options } : {})
+    ...(options ? { options } : {}),
+    ...(permissionMode ? { permissionMode } : {})
   })
 }
 
@@ -263,5 +269,176 @@ describe('in-chat harness switching recovery & boundary guards', () => {
       'Crash recovery handoff context.'
     )
     expect(current.store.getRecord(SESSION)?.providerHandoff).toBeUndefined()
+  })
+
+  it('steps down full-access to ask across providers without explicit permissionMode, keeps compatible lower modes, and honors explicit permissionMode', async () => {
+    const current = await createQueuedMessageTestRig({ agent: 'claude', restartable: true })
+    rig = current
+
+    await current.store.replaceSessionOptions({
+      sessionId: SESSION,
+      fence: currentFence(current),
+      permissionMode: 'full-access',
+      now: 1_700_000_000_000
+    })
+    expect(current.store.getRecord(SESSION)?.permissionMode).toBe('full-access')
+
+    // Implicit cross-provider switch must step full-access down to ask.
+    expect(await switchHarness(current, 'codex')).toMatchObject({
+      ok: true,
+      value: { agent: 'codex', applied: 'immediate' }
+    })
+    expect(current.store.getRecord(SESSION)?.permissionMode).toBe('ask')
+    const optionsAfterStepDown = await current.host.readOptions(SESSION)
+    expect(optionsAfterStepDown.current.permissionMode).toBe('ask')
+
+    // Explicit per-destination permissionMode is honored when intentionally passed.
+    expect(await switchHarness(current, 'claude', undefined, 'full-access')).toMatchObject({
+      ok: true,
+      value: { agent: 'claude', applied: 'immediate' }
+    })
+    expect(current.store.getRecord(SESSION)?.permissionMode).toBe('full-access')
+
+    // Compatible lower modes (auto, own) remain intact across providers.
+    await current.store.replaceSessionOptions({
+      sessionId: SESSION,
+      fence: currentFence(current),
+      permissionMode: 'auto',
+      now: 1_700_000_000_001
+    })
+    expect(await switchHarness(current, 'codex')).toMatchObject({ ok: true })
+    expect(current.store.getRecord(SESSION)?.permissionMode).toBe('auto')
+
+    await current.store.replaceSessionOptions({
+      sessionId: SESSION,
+      fence: currentFence(current),
+      permissionMode: 'own',
+      now: 1_700_000_000_002
+    })
+    expect(await switchHarness(current, 'claude')).toMatchObject({ ok: true })
+    expect(current.store.getRecord(SESSION)?.permissionMode).toBe('own')
+  })
+
+  it('holds queued turns paused and steps down full-access to ask when a staged switch commits', async () => {
+    const current = await createQueuedMessageTestRig({ agent: 'claude', restartable: true })
+    rig = current
+
+    await current.store.replaceSessionOptions({
+      sessionId: SESSION,
+      fence: currentFence(current),
+      permissionMode: 'full-access',
+      now: 1_700_000_000_000
+    })
+
+    const runningId = await current.workingSend()
+    await eventually(() => expect(current.dispatch.mock.calls.length).toBe(1))
+    const dispatchBefore = current.dispatch.mock.calls.length
+    const queued = current.send('Do not auto-run on Codex under full-access', 'queue-if-active', {
+      fence: currentFence(current)
+    })
+    expect(await queued.result).toMatchObject({ ok: true })
+
+    expect(await switchHarness(current, 'codex')).toMatchObject({
+      ok: true,
+      value: { agent: 'codex', applied: 'pending' }
+    })
+
+    await current.settleAccepted(runningId, 'turn-full-access')
+    await eventually(async () => {
+      expect(current.store.getRecord(SESSION)?.provider).toBe('codex')
+      expect(await current.drafts()).toMatchObject([{ state: 'waiting', paused: true }])
+    })
+
+    // Permission stepped down to ask and queued turn stays paused with text preserved.
+    expect(current.store.getRecord(SESSION)?.permissionMode).toBe('ask')
+    expect(current.dispatch.mock.calls.length).toBe(dispatchBefore)
+    const historyAfterSwitch = await current.host.history({ sessionId: SESSION, direction: 'tail' })
+    expect(historyAfterSwitch.ok).toBe(true)
+    if (historyAfterSwitch.ok) {
+      expect(historyAfterSwitch.page.queuedMessages).toHaveLength(1)
+      expect(historyAfterSwitch.page.queuedMessages?.[0]?.paused).toBe(true)
+      expect(historyAfterSwitch.page.queuedMessages?.[0]?.body.blocks).toEqual([
+        { type: 'text', text: 'Do not auto-run on Codex under full-access' }
+      ])
+    }
+
+    // A brand-new turn sent on the new provider runs immediately and must NOT unpause pre-switch cards.
+    const manualSend = current.send('Check current branch first', undefined, {
+      fence: currentFence(current)
+    })
+    expect(await manualSend.result).toMatchObject({ ok: true })
+    await eventually(() => expect(current.dispatch.mock.calls.length).toBe(dispatchBefore + 1))
+    expect(dispatchedText(current.dispatch.mock.calls[dispatchBefore]!)).toContain(
+      'Check current branch first'
+    )
+    await current.settleAccepted(manualSend.id, 'turn-codex-manual')
+    expect(await current.drafts()).toMatchObject([{ state: 'waiting', paused: true }])
+    expect(current.dispatch.mock.calls.length).toBe(dispatchBefore + 1)
+
+    // Explicit Send on the paused card dispatches it onto Codex.
+    const [heldDraft] = await current.drafts()
+    expect(await current.sendNow(heldDraft!.messageId)).toMatchObject({ ok: true })
+    await eventually(() => expect(current.dispatch.mock.calls.length).toBe(dispatchBefore + 2))
+    expect(dispatchedText(current.dispatch.mock.calls[dispatchBefore + 1]!)).toContain(
+      'Do not auto-run on Codex under full-access'
+    )
+  })
+
+  it('releases a provider_switch hold when deferred Send is clicked during a running turn', async () => {
+    const current = await createQueuedMessageTestRig({ agent: 'claude', restartable: true })
+    rig = current
+
+    const runningId = await current.workingSend()
+    await eventually(() => expect(current.dispatch.mock.calls.length).toBe(1))
+    const dispatchBefore = current.dispatch.mock.calls.length
+    const queued = current.send('Deferred send after provider switch', 'queue-if-active', {
+      fence: currentFence(current)
+    })
+    expect(await queued.result).toMatchObject({ ok: true })
+
+    expect(await switchHarness(current, 'codex')).toMatchObject({
+      ok: true,
+      value: { agent: 'codex', applied: 'pending' }
+    })
+
+    await current.settleAccepted(runningId, 'turn-pre-switch')
+    await eventually(async () => {
+      expect(current.store.getRecord(SESSION)?.provider).toBe('codex')
+      expect(await current.drafts()).toMatchObject([{ state: 'waiting', paused: true }])
+    })
+    const [heldDraft] = await current.drafts()
+
+    // Start a new Codex turn and change model while running so Send must defer via steerWhenReady.
+    const codexTurnId = await current.workingSend()
+    await eventually(() => expect(current.dispatch.mock.calls.length).toBe(dispatchBefore + 1))
+    const steeringSpy = vi.spyOn(current.adapter, 'captureMessageSteeringInputs').mockReturnValue({
+      kind: 'codex',
+      compiler: {
+        active: { model: 'default' },
+        activeInput: { model: 'default' },
+        defaults: { model: 'gpt-5.4-mini' },
+        models: [],
+        listedServiceTiers: []
+      }
+    })
+    try {
+      const deferredSend = await current.sendNow(heldDraft!.messageId)
+      expect(deferredSend).toMatchObject({
+        ok: true,
+        value: { queued: { messageId: heldDraft!.messageId, state: 'waiting' } }
+      })
+      expect(await current.drafts()).toEqual([
+        { messageId: heldDraft!.messageId, state: 'waiting' }
+      ])
+    } finally {
+      steeringSpy.mockRestore()
+    }
+
+    // Once the active Codex turn finishes, the deferred card dispatches without another click.
+    await current.settleAccepted(codexTurnId, 'turn-codex-active')
+    await eventually(() => expect(current.dispatch.mock.calls.length).toBe(dispatchBefore + 2))
+    expect(dispatchedText(current.dispatch.mock.calls[dispatchBefore + 1]!)).toContain(
+      'Deferred send after provider switch'
+    )
   })
 })

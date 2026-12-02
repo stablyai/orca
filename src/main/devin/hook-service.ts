@@ -32,7 +32,6 @@ import {
   mergeHookInstallDetail,
   parseDevinHooksConfigText,
   readConfigFromOrcaOverlapDetail,
-  readDevinHooksConfig,
   readDevinHooksSource,
   serializeDevinHooksConfig
 } from './hook-config-json'
@@ -90,13 +89,14 @@ export class DevinHookService {
   getStatus(): AgentHookInstallStatus {
     const configPath = getDevinConfigPath()
     const scriptPath = getDevinManagedScriptPath()
-    const config = readDevinHooksConfig(configPath)
+    const { config, failureKind } = readDevinHooksSource(configPath)
     if (!config) {
       return {
         agent: 'devin',
         state: 'error',
         configPath,
         managedHooksPresent: false,
+        failureKind,
         detail: 'Could not parse Devin config.json'
       }
     }
@@ -142,26 +142,23 @@ export class DevinHookService {
   install(): AgentHookInstallStatus {
     const configPath = getDevinConfigPath()
     const scriptPath = getDevinManagedScriptPath()
-    const source = readDevinHooksSource(configPath)
-    if (!source) {
+    const { config, raw, failureKind } = readDevinHooksSource(configPath)
+    if (!config) {
       return {
         agent: 'devin',
         state: 'error',
         configPath,
         managedHooksPresent: false,
+        failureKind,
         detail: 'Could not parse Devin config.json'
       }
     }
 
     const command = getDevinManagedCommand(scriptPath)
-    const nextConfig = applyDevinManagedHooks(
-      source.config,
-      command,
-      getDevinManagedScriptFileName()
-    )
+    const nextConfig = applyDevinManagedHooks(config, command, getDevinManagedScriptFileName())
     writeManagedScript(scriptPath, getManagedScript())
     writeHooksJson(configPath, nextConfig, {
-      serialized: serializeDevinHooksConfig(source.text, nextConfig)
+      serialized: serializeDevinHooksConfig(raw, nextConfig)
     })
     return this.getStatus()
   }
@@ -214,23 +211,24 @@ export class DevinHookService {
 
   remove(): AgentHookInstallStatus {
     const configPath = getDevinConfigPath()
-    const source = readDevinHooksSource(configPath)
-    if (!source) {
+    const { config, raw, failureKind } = readDevinHooksSource(configPath)
+    if (!config) {
       return {
         agent: 'devin',
         state: 'error',
         configPath,
         managedHooksPresent: false,
+        failureKind,
         detail: 'Could not parse Devin config.json'
       }
     }
     const { config: nextConfig, changed } = removeDevinManagedHooks(
-      source.config,
+      config,
       getDevinManagedScriptFileName()
     )
     if (changed) {
       writeHooksJson(configPath, nextConfig, {
-        serialized: serializeDevinHooksConfig(source.text, nextConfig)
+        serialized: serializeDevinHooksConfig(raw, nextConfig)
       })
     }
     return this.getStatus()

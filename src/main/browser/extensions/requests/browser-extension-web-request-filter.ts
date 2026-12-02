@@ -1,5 +1,5 @@
 import type { ChromeWebRequestDetails } from './browser-extension-web-request-details'
-import { matchesExtensionMatchPattern } from '../permissions/browser-extension-match-pattern'
+import { matchesExtensionMatchPattern } from '../../../../shared/browser/extensions/browser-extension-match-pattern'
 
 /** Main-side pre-filter against one listener's chrome.webRequest.RequestFilter. */
 export function webRequestFilterMatches(
