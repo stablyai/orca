@@ -57,6 +57,18 @@ export function sharesLiveInStore(store: unknown, botId: string): boolean {
   return store[botId] === undefined || readBotShareEntry(store[botId]) !== null
 }
 
+/** The store without `botId`'s entry; a store of a shape this build can't read is kept as it was. */
+export function removeBotShares(
+  store: BotShareStore | undefined,
+  botId: string
+): BotShareStore | undefined {
+  if (!isRecord(store) || !(botId in store)) {
+    return store
+  }
+  const { [botId]: _removed, ...rest } = store
+  return Object.keys(rest).length > 0 ? rest : undefined
+}
+
 /** The agent with its saved shares; an agent with no entry keeps what its record carries. */
 export function withStoredBotShares(bot: Bot, store: BotShareStore | undefined): Bot {
   const entry = isRecord(store) ? readBotShareEntry(store[bot.id]) : null

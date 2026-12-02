@@ -213,7 +213,7 @@ export function normalizeLoadedProfileState(
       markNeedsSave
     ),
     automationRuns: normalizeLoadedAutomationRuns(parsed, markNeedsSave),
-    ...(botShares ? { botShares } : {}),
+    ...(botShares !== undefined ? { botShares } : {}),
     ...(bots === undefined
       ? {}
       : {

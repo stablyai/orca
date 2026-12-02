@@ -1,6 +1,7 @@
 import type { Bot } from '../../../../shared/bot-types'
 import { splitBotsByOlderBuildSupport } from '../../../../shared/bots/bot-older-build-support'
 import {
+  removeBotShares,
   splitBotShares,
   withStoredBotShares,
   type BotShareStore
@@ -106,7 +107,7 @@ export class BotPersistence {
       ordered = botOrder ? orderBotsBySavedOrder(all, botOrder) : all
     }
     // Records are saved without shares; each agent's come from the share store.
-    if (botShares) {
+    if (botShares !== undefined) {
       ordered = ordered.map((bot) => withStoredBotShares(bot, botShares))
     }
     markImmutableBotSnapshot(ordered)
@@ -132,7 +133,7 @@ export class BotPersistence {
     // The one place shares leave agent records: an older build saves records without fields it
     // doesn't know, and leaves the share store alone.
     const { records, store: botShares } = splitBotShares(bots, state.botShares)
-    if (botShares) {
+    if (botShares !== undefined) {
       state.botShares = botShares
     } else {
       delete state.botShares
@@ -204,9 +205,13 @@ export class BotPersistence {
     }
     revokeAgentSessionPublicationFences([JSON.stringify(['bot', bot.id])])
     const { state } = this[botPersistenceContext].runtime
-    if (state.botShares && !remaining.some((entry) => entry.id === bot.id)) {
-      const { [bot.id]: _removed, ...botShares } = state.botShares
-      state.botShares = botShares
+    if (!remaining.some((entry) => entry.id === bot.id)) {
+      const botShares = removeBotShares(state.botShares, bot.id)
+      if (botShares === undefined) {
+        delete state.botShares
+      } else {
+        state.botShares = botShares
+      }
     }
     this.setBots(remaining)
     scheduleSave(scheduling, BOT_SAVE_DOMAINS)
