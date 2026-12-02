@@ -15,8 +15,15 @@ import type {
   RemoteServerUpdaterSnapshot,
   RemoteServerUpdateSupport
 } from '../../../shared/remote-runtime/host-catalog/remote-server-update'
+import type { OrcadTerminalCensus } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-terminal-census'
 import type { UpdateStatus } from '../../../shared/updater/update-status-types'
 import type { configureRemoteServerUpdater } from '../../runtime/hosts/management/remote-server-updater'
+import type { OrcadShutdownTrigger } from '../host-lifecycle/orcad-lifecycle'
+import type { downloadAndExtractOrcadRelease } from './orcad-release-archive'
+import type {
+  gcStandaloneOrcadSlots,
+  stageAndPreflightOrcadRelease
+} from './orcad-remote-updater-staging'
 import {
   ORCAD_REMOTE_DIRNAME,
   ORCAD_SUPERVISOR_READY_MESSAGE_TYPE,
@@ -33,7 +40,25 @@ import {
   ORCAD_ACTIVATION_TRANSACTION_DIRNAME,
   ORCAD_ACTIVATION_TRANSACTION_FILENAME
 } from '../../managed-server/activation/orcad-activation-transaction'
-import type { LinuxServerArch } from './orcad-release-source'
+import type { LinuxServerArch, resolveOrcadReleaseTarget } from './orcad-release-source'
+
+export type OrcadRemoteUpdaterSetupOptions = {
+  userDataPath: string
+  installRoot: string
+  supervised: boolean
+  managedActivationRoot: boolean
+  appImagePath: boolean
+  getShutdownTrigger: () => OrcadShutdownTrigger | null
+  platform?: NodeJS.Platform
+  arch?: string
+  getAppVersion?: () => string
+  resolveRelease?: typeof resolveOrcadReleaseTarget
+  downloadRelease?: typeof downloadAndExtractOrcadRelease
+  stageRelease?: typeof stageAndPreflightOrcadRelease
+  gcUnpinnedSlots?: typeof gcStandaloneOrcadSlots
+  isSlotComplete?: (remoteDir: string) => Promise<boolean>
+  collectTerminalCensus?: () => Promise<OrcadTerminalCensus>
+}
 
 export function asLinuxServerArch(platform: NodeJS.Platform, arch: string): LinuxServerArch | null {
   if (platform !== 'linux') {

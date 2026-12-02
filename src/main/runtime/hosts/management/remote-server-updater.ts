@@ -59,7 +59,7 @@ export function configureRemoteServerUpdater(
   configured = advertisesCapability
 }
 
-// Why: orcad never wires an updater, so it must not advertise updater.remote-control.v1.
+// Why: hosts without an enabled updater must not advertise updater.remote-control.v1 or updater.pinned-version.v1.
 export function isRemoteServerUpdaterConfigured(): boolean {
   return configured
 }

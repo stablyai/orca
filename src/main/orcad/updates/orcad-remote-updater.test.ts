@@ -1,10 +1,22 @@
+import { existsSync } from 'node:fs'
 import { chmod, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import {
+  REMOTE_SERVER_UPDATE_CAPABILITY,
+  REMOTE_SERVER_UPDATE_PINNED_CAPABILITY
+} from '../../../shared/remote-runtime/host-catalog/remote-server-update'
 import { readRemoteServerInstallFailure } from '../../../shared/remote-runtime/host-updates/remote-server-install-failure-probe'
-import { orcadUpdateNoticePath } from '../../../shared/remote-runtime/serve-supervisor/orcad-supervised-update-handoff'
-import { createOrcadRemoteUpdaterController } from './orcad-remote-updater'
+import {
+  orcadPendingActivationPath,
+  orcadUpdateNoticePath
+} from '../../../shared/remote-runtime/serve-supervisor/orcad-supervised-update-handoff'
+import { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import {
+  configureOrcadRemoteUpdater,
+  createOrcadRemoteUpdaterController
+} from './orcad-remote-updater'
 import {
   assertOrcadTerminalRestartSafe,
   stageAndPreflightOrcadRelease
@@ -455,5 +467,156 @@ describe('createOrcadRemoteUpdaterController capability gating', () => {
       { runtimeId: 'rt-incumbent-restarted' }
     )
     expect(unrelated).toBeNull()
+  })
+
+  it('advertises updater.pinned-version.v1 only when orcad updater is enabled and enforces expectedVersion on install', async () => {
+    const root = await makeTempDir('orca-updater-pinned-')
+    const userDataPath = join(root, 'profile')
+    await mkdir(userDataPath, { recursive: true })
+    const { installRoot } = await createStandaloneTarballFixture(root)
+
+    const runtime = new OrcaRuntimeService(null)
+    const baseOpts = {
+      userDataPath,
+      installRoot,
+      supervised: true,
+      managedActivationRoot: false,
+      appImagePath: false,
+      platform: 'linux' as const,
+      arch: 'x64',
+      getAppVersion: () => '1.4.290',
+      getShutdownTrigger: () => null
+    }
+
+    // Unsupervised orcad advertises neither remote-control nor pinned-version capabilities.
+    try {
+      expect(await configureOrcadRemoteUpdater({ ...baseOpts, supervised: false })).toBe(false)
+      const unsupervisedCaps = runtime.getStatus().capabilities ?? []
+      expect(unsupervisedCaps).not.toContain(REMOTE_SERVER_UPDATE_CAPABILITY)
+      expect(unsupervisedCaps).not.toContain(REMOTE_SERVER_UPDATE_PINNED_CAPABILITY)
+
+      // Supervised standalone orcad advertises both capabilities.
+      expect(await configureOrcadRemoteUpdater(baseOpts)).toBe(true)
+      const supervisedCaps = runtime.getStatus().capabilities ?? []
+      expect(supervisedCaps).toContain(REMOTE_SERVER_UPDATE_CAPABILITY)
+      expect(supervisedCaps).toContain(REMOTE_SERVER_UPDATE_PINNED_CAPABILITY)
+    } finally {
+      await configureOrcadRemoteUpdater({ ...baseOpts, supervised: false })
+    }
+
+    // Pinned check/install behavior: refuse mismatched or swapped staged version with remote_update_version_mismatch.
+    let shutdownCalls = 0
+    const controller = await createOrcadRemoteUpdaterController({
+      ...baseOpts,
+      getShutdownTrigger: () => () => {
+        shutdownCalls += 1
+        return true
+      },
+      resolveRelease: async ({ targetTag }) => {
+        const version = (targetTag ?? 'v1.4.300').replace(/^v/i, '')
+        return {
+          available: true,
+          release: {
+            tag: `v${version}`,
+            version,
+            assetName: 'orca-server-linux-x64.tar.gz',
+            tarballUrl: `https://example.invalid/${version}.tar.gz`,
+            expectedSha256: 'a'.repeat(64)
+          }
+        }
+      },
+      isSlotComplete: async () => true,
+      gcUnpinnedSlots: async () => undefined,
+      collectTerminalCensus: async () => ({
+        liveSessions: 0,
+        startedSinceActivation: 0,
+        daemonProtocolVersion: null,
+        daemonProtocolVersions: [],
+        inProcessSessions: 0
+      }),
+      stageRelease: async ({ release }) => ({
+        fullVersion: `0.1.0+${release.version.replaceAll('.', '')}000000`,
+        appVersion: release.version,
+        buildHash: 'c'.repeat(64),
+        remoteDir: join(userDataPath, '.orca-remote', `orcad-0.1.0+${release.version}`),
+        daemonProtocol: { protocolVersion: 12, previousProtocolVersions: [11] },
+        liveDaemonProtocols: []
+      })
+    })
+
+    const unsupervisedController = await createOrcadRemoteUpdaterController({
+      ...baseOpts,
+      supervised: false
+    })
+    expect(
+      (await unsupervisedController.adapter.getSnapshot('rt-1')).pinnedVersionSupported
+    ).toBeUndefined()
+
+    const firstCheck = await controller.adapter.check('rt-1', { targetTag: 'v1.4.300' })
+    expect(firstCheck.pinnedVersion).toBe('1.4.300')
+    expect(firstCheck.pinnedVersionSupported).toBe(true)
+    await vi.waitFor(async () => {
+      expect((await controller.adapter.getSnapshot('rt-1')).status).toEqual({
+        state: 'available',
+        version: '1.4.300',
+        changelog: null
+      })
+    })
+    await controller.adapter.download('rt-1')
+    await vi.waitFor(async () => {
+      expect((await controller.adapter.getSnapshot('rt-1')).status).toEqual({
+        state: 'downloaded',
+        version: '1.4.300'
+      })
+    })
+
+    // Second client swaps the staged version to 1.4.301 before first client installs 1.4.300.
+    const secondCheck = await controller.adapter.check('rt-1', { targetTag: 'v1.4.301' })
+    expect(secondCheck.pinnedVersion).toBe('1.4.301')
+    await vi.waitFor(async () => {
+      expect((await controller.adapter.getSnapshot('rt-1')).status).toEqual({
+        state: 'available',
+        version: '1.4.301',
+        changelog: null
+      })
+    })
+    await controller.adapter.download('rt-1')
+    await vi.waitFor(async () => {
+      expect((await controller.adapter.getSnapshot('rt-1')).status).toEqual({
+        state: 'downloaded',
+        version: '1.4.301'
+      })
+    })
+
+    await expect(
+      controller.adapter.install('rt-1', { expectedVersion: '1.4.300' })
+    ).rejects.toThrow('remote_update_version_mismatch')
+    await expect(controller.adapter.install('rt-1', { expectedVersion: '   ' })).rejects.toThrow(
+      'remote_update_version_mismatch'
+    )
+    await expect(
+      controller.adapter.install('rt-1', { expectedVersion: 'v1.4.301' })
+    ).rejects.toThrow('remote_update_version_mismatch')
+
+    // Refusal preserves downloaded state, writes no pending activation, and does not shut down.
+    expect((await controller.adapter.getSnapshot('rt-1')).status).toEqual({
+      state: 'downloaded',
+      version: '1.4.301'
+    })
+    expect(existsSync(orcadPendingActivationPath(userDataPath))).toBe(false)
+    expect(shutdownCalls).toBe(0)
+
+    // Matching expectedVersion succeeds and arms shutdown.
+    const accepted = await controller.adapter.install('rt-1', { expectedVersion: '1.4.301' })
+    expect(accepted).toEqual({
+      accepted: true,
+      fromVersion: '1.4.290',
+      targetVersion: '1.4.301',
+      runtimeId: 'rt-1'
+    })
+    expect(existsSync(orcadPendingActivationPath(userDataPath))).toBe(true)
+    await vi.waitFor(() => {
+      expect(shutdownCalls).toBe(1)
+    })
   })
 })
