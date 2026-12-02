@@ -21830,7 +21830,22 @@
         "statusHasUsage": "{{agent}}을(를) 다시 사용할 수 있습니다.",
         "statusCanContinueNow": "{{agent}}이(가) 지금 계속할 수 있습니다.",
         "titleCanContinueNow": "{{agent}}이(가) 지금 계속할 수 있습니다",
-        "turnOnAutoContinue": "초기화 시 자동 계속"
+        "turnOnAutoContinue": "초기화 시 자동 계속",
+        "titleLimitHit": "{{agent}} 한도 도달",
+        "titleIsBack": "{{agent}} 다시 사용 가능",
+        "backAt": "{{time}}에 다시 사용 가능",
+        "backOn": "{{time}}에 다시 사용 가능",
+        "autoAt": "{{time}}에 자동 재개",
+        "autoOn": "{{time}}에 자동 재개",
+        "handOffPreparing": "인계 준비 중…",
+        "dontAutoContinue": "자동으로 계속하지 않기",
+        "accountOutOfQuotaAuto": "{{account}}의 할당량이 소진되어 {{time}}까지 사용 불가 · {{autoTime}}에 자동 재개",
+        "unnamedAccountOutOfQuotaAuto": "이 계정의 할당량이 소진되어 {{time}}까지 사용 불가 · {{autoTime}}에 자동 재개",
+        "statusUnknownAuto": "초기화 시간을 알 수 없습니다. Orca가 {{time}}에 이 채팅을 계속합니다.",
+        "statusHasUsageAutoScheduled": "{{agent}}의 사용 가능량이 복구되었습니다. 자동 재개가 예약되어 있습니다. 취소하려면 ‘추가 작업’을 여세요.",
+        "statusCanContinueNowAutoScheduled": "{{agent}}이(가) 지금 계속할 수 있습니다. 자동 재개가 예약되어 있습니다. 취소하려면 ‘추가 작업’을 여세요.",
+        "statusAccountOutOfQuotaAuto": "{{account}}의 할당량이 소진되어 {{time}}까지 사용할 수 없습니다. Orca가 {{autoTime}}에 이 채팅을 계속합니다.",
+        "statusUnnamedAccountOutOfQuotaAuto": "이 계정의 할당량이 소진되어 {{time}}까지 사용할 수 없습니다. Orca가 {{autoTime}}에 이 채팅을 계속합니다."
       },
       "usageLimitAutoContinue": {
         "cancelFailed": "자동 계속을 취소하지 못했습니다. 다시 시도하세요.",

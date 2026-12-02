@@ -21564,7 +21564,22 @@
         "statusHasUsage": "{{agent}} の使用量が回復しました。",
         "statusCanContinueNow": "{{agent}} は今すぐ続行できます。",
         "titleCanContinueNow": "{{agent}} は今すぐ続行できます",
-        "turnOnAutoContinue": "リセット時に自動続行"
+        "turnOnAutoContinue": "リセット時に自動続行",
+        "titleLimitHit": "{{agent}} が上限に達しました",
+        "titleIsBack": "{{agent}} の利用枠が回復しました",
+        "backAt": "{{time}} に利用可能",
+        "backOn": "{{time}} に利用可能",
+        "autoAt": "{{time}} に自動再開",
+        "autoOn": "{{time}} に自動再開",
+        "handOffPreparing": "引き継ぎを準備中…",
+        "dontAutoContinue": "自動で再開しない",
+        "accountOutOfQuotaAuto": "{{account}} の利用枠は {{time}} までありません · {{autoTime}} に自動再開",
+        "unnamedAccountOutOfQuotaAuto": "そのアカウントの利用枠は {{time}} までありません · {{autoTime}} に自動再開",
+        "statusUnknownAuto": "リセット時刻は不明です。Orca は {{time}} にこのチャットを再開します。",
+        "statusHasUsageAutoScheduled": "{{agent}} の利用枠が回復しました。自動再開が予定されています。取り消すには「その他の操作」を開いてください。",
+        "statusCanContinueNowAutoScheduled": "{{agent}} は今すぐ続行できます。自動再開が予定されています。取り消すには「その他の操作」を開いてください。",
+        "statusAccountOutOfQuotaAuto": "{{account}} の利用枠は {{time}} までありません。Orca は {{autoTime}} にこのチャットを再開します。",
+        "statusUnnamedAccountOutOfQuotaAuto": "そのアカウントの利用枠は {{time}} までありません。Orca は {{autoTime}} にこのチャットを再開します。"
       },
       "usageLimitAutoContinue": {
         "cancelFailed": "自動続行をキャンセルできませんでした。もう一度お試しください。",

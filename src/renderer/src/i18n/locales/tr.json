@@ -23159,7 +23159,22 @@
         "statusHasUsage": "{{agent}} için yeniden kullanım hakkı var.",
         "statusCanContinueNow": "{{agent}} şimdi devam edebilir.",
         "titleCanContinueNow": "{{agent}} şimdi devam edebilir",
-        "turnOnAutoContinue": "Sınır sıfırlandığında otomatik olarak devam et"
+        "turnOnAutoContinue": "Sınır sıfırlandığında otomatik olarak devam et",
+        "titleLimitHit": "{{agent}} kullanım sınırına ulaştı",
+        "titleIsBack": "{{agent}} yeniden kullanılabilir",
+        "backAt": "Yeniden kullanılabilir: {{time}}",
+        "backOn": "Yeniden kullanılabilir: {{time}}",
+        "autoAt": "Otomatik devam: {{time}}",
+        "autoOn": "Otomatik: {{time}}",
+        "handOffPreparing": "Devir hazırlanıyor…",
+        "dontAutoContinue": "Otomatik devamı iptal et",
+        "accountOutOfQuotaAuto": "{{account}} hesabının kotası tükenmiş; {{time}} zamanına kadar kullanılamıyor · Otomatik devam: {{autoTime}}",
+        "unnamedAccountOutOfQuotaAuto": "Bu hesabın kotası tükenmiş; {{time}} zamanına kadar kullanılamıyor · Otomatik devam: {{autoTime}}",
+        "statusUnknownAuto": "Sıfırlama zamanı bilinmiyor. Orca bu sohbete {{time}} itibarıyla devam edecek.",
+        "statusHasUsageAutoScheduled": "{{agent}} için yeniden kullanım hakkı var. Otomatik devam etme planlandı. İptal etmek için “Diğer işlemler” menüsünü açın.",
+        "statusCanContinueNowAutoScheduled": "{{agent}} şimdi devam edebilir. Otomatik devam etme planlandı. İptal etmek için “Diğer işlemler” menüsünü açın.",
+        "statusAccountOutOfQuotaAuto": "{{account}} hesabının kotası tükenmiş; {{time}} zamanına kadar kullanılamıyor. Orca bu sohbete otomatik devam edecek: {{autoTime}}.",
+        "statusUnnamedAccountOutOfQuotaAuto": "Bu hesabın kotası tükenmiş; {{time}} zamanına kadar kullanılamıyor. Orca bu sohbete otomatik devam edecek: {{autoTime}}."
       },
       "mcp": {
         "status": {

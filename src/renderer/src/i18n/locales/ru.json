@@ -23909,7 +23909,22 @@
         "statusHasUsage": "Использование {{agent}} снова доступно.",
         "statusCanContinueNow": "{{agent}} может продолжить работу сейчас.",
         "titleCanContinueNow": "{{agent}} может продолжить работу сейчас",
-        "turnOnAutoContinue": "Автопродолжение после сброса"
+        "turnOnAutoContinue": "Автопродолжение после сброса",
+        "titleLimitHit": "{{agent}} достиг лимита",
+        "titleIsBack": "{{agent}} снова доступен",
+        "backAt": "Снова доступен в {{time}}",
+        "backOn": "Снова доступен: {{time}}",
+        "autoAt": "Авто в {{time}}",
+        "autoOn": "Авто: {{time}}",
+        "handOffPreparing": "Подготовка к передаче…",
+        "dontAutoContinue": "Не продолжать автоматически",
+        "accountOutOfQuotaAuto": "Квота {{account}} исчерпана до {{time}} · Автопродолжение: {{autoTime}}",
+        "unnamedAccountOutOfQuotaAuto": "Квота этого аккаунта исчерпана до {{time}} · Автопродолжение: {{autoTime}}",
+        "statusUnknownAuto": "Время сброса лимита неизвестно. Автопродолжение этого чата в Orca: {{time}}.",
+        "statusHasUsageAutoScheduled": "Для {{agent}} снова доступен лимит использования. Запланировано автоматическое продолжение. Чтобы отменить его, откройте меню «Другие действия».",
+        "statusCanContinueNowAutoScheduled": "{{agent}} может продолжить сейчас. Запланировано автоматическое продолжение. Чтобы отменить его, откройте меню «Другие действия».",
+        "statusAccountOutOfQuotaAuto": "Квота {{account}} исчерпана до {{time}}. Автопродолжение этого чата в Orca: {{autoTime}}.",
+        "statusUnnamedAccountOutOfQuotaAuto": "Квота этого аккаунта исчерпана до {{time}}. Автопродолжение этого чата в Orca: {{autoTime}}."
       },
       "usageLimitAutoContinue": {
         "cancelFailed": "Не удалось отменить автопродолжение. Повторите попытку.",

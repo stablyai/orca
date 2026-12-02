@@ -22068,7 +22068,22 @@
         "statusHasUsage": "{{agent}} vuelve a tener uso disponible.",
         "statusCanContinueNow": "{{agent}} ya puede continuar.",
         "titleCanContinueNow": "{{agent}} ya puede continuar",
-        "turnOnAutoContinue": "Continuar automáticamente al restablecerse"
+        "turnOnAutoContinue": "Continuar automáticamente al restablecerse",
+        "titleLimitHit": "{{agent}} alcanzó el límite",
+        "titleIsBack": "{{agent}} vuelve a estar disponible",
+        "backAt": "Disponible a las {{time}}",
+        "backOn": "Disponible: {{time}}",
+        "autoAt": "Auto a las {{time}}",
+        "autoOn": "Auto: {{time}}",
+        "handOffPreparing": "Preparando la transferencia…",
+        "dontAutoContinue": "No continuar automáticamente",
+        "accountOutOfQuotaAuto": "{{account}} no tiene cuota hasta {{time}} · Continuación automática: {{autoTime}}",
+        "unnamedAccountOutOfQuotaAuto": "Esa cuenta no tiene cuota hasta {{time}} · Continuación automática: {{autoTime}}",
+        "statusUnknownAuto": "Se desconoce la hora de restablecimiento. Continuación automática de este chat por Orca: {{time}}.",
+        "statusHasUsageAutoScheduled": "{{agent}} vuelve a tener cuota de uso. La continuación automática está programada. Abre «Más acciones» para cancelarla.",
+        "statusCanContinueNowAutoScheduled": "{{agent}} puede continuar ahora. La continuación automática está programada. Abre «Más acciones» para cancelarla.",
+        "statusAccountOutOfQuotaAuto": "{{account}} no tiene cuota hasta {{time}}. Continuación automática de este chat por Orca: {{autoTime}}.",
+        "statusUnnamedAccountOutOfQuotaAuto": "Esa cuenta no tiene cuota hasta {{time}}. Continuación automática de este chat por Orca: {{autoTime}}."
       },
       "usageLimitAutoContinue": {
         "cancelFailed": "No se pudo cancelar la continuación automática. Inténtalo de nuevo.",
