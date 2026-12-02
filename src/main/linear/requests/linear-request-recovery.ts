@@ -1,5 +1,7 @@
 import { setTimeout as delay } from 'node:timers/promises'
 import { startSpan, type ActiveSpan } from '../../observability/tracer'
+import { getLinearRequestCaller } from './linear-request-caller'
+import { findLinearRateLimitError } from './linear-rate-limit'
 
 const TRANSIENT_CODES = new Set([
   'ECONNRESET',
@@ -108,6 +110,13 @@ export async function recoverLinearQuery<T>(
 ): Promise<T> {
   const started = performance.now()
   const signal = options.signal
+  const caller =
+    getLinearRequestCaller() ??
+    `app:${
+      typeof query === 'string'
+        ? (/^\s*(?:query|mutation)\s+(\w+)/.exec(query)?.[1] ?? 'linear')
+        : 'linear'
+    }`
   // SDK options can override the generated body/method, so only retry documents we own.
   const operation = () =>
     Object.hasOwn(options, 'body') || Object.hasOwn(options, 'method') || typeof query !== 'string'
@@ -125,10 +134,15 @@ export async function recoverLinearQuery<T>(
     try {
       span = startSpan('linear.request', { kind: 'client' })
     } catch {}
-    const finish = (outcome: 'success' | 'failure' | 'cancelled', codes: string[]): void => {
+    const finish = (
+      outcome: 'success' | 'failure' | 'cancelled',
+      codes: string[],
+      rateLimited = false
+    ): void => {
       try {
         const now = performance.now()
         span?.setAttribute('linear.operation', kind)
+        span?.setAttribute('linear.caller', caller)
         span?.setAttribute('linear.transport', 'native-fetch')
         span?.setAttribute('linear.attempts', attempt)
         span?.setAttribute('linear.attemptMs', Math.max(0, now - attemptStarted))
@@ -139,7 +153,7 @@ export async function recoverLinearQuery<T>(
         } else if (outcome === 'cancelled') {
           span?.interrupt('linear_request_cancelled')
         } else {
-          span?.fail('linear_request_failed')
+          span?.fail(rateLimited ? 'linear_rate_limited' : 'linear_request_failed')
         }
       } catch {}
     }
@@ -155,7 +169,7 @@ export async function recoverLinearQuery<T>(
       }
       const failure = transportFailure(error)
       const cancelled = isCancellation(error)
-      finish(cancelled ? 'cancelled' : 'failure', failure.codes)
+      finish(cancelled ? 'cancelled' : 'failure', failure.codes, !!findLinearRateLimitError(error))
       signal?.throwIfAborted()
       const wait = 100 * attempt
       if (

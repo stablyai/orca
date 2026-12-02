@@ -5,6 +5,7 @@ import {
 import type { LinearIssue } from '../../../shared/linear/issue-types'
 import type { LinearWorkspaceSelection } from '../../../shared/linear/workspace-types'
 import { acquire, release } from '../requests/linear-request-concurrency'
+import { findLinearRateLimitError, type LinearRateLimitError } from '../requests/linear-rate-limit'
 import { clearToken } from '../accounts/linear-token-store'
 import { getClients, isAuthError } from '../accounts/linear-account-client'
 import { getRequiredEntry } from './context/issue-context-resolution'
@@ -64,6 +65,7 @@ async function readIssueWithSignal(
     return null
   }
 
+  let rateLimit: LinearRateLimitError | undefined
   for (const entry of entries) {
     await acquire(signal)
     try {
@@ -87,11 +89,19 @@ async function readIssueWithSignal(
           throw new Error(LINEAR_AUTHENTICATION_ERROR)
         }
       } else {
-        console.warn('[linear] getIssue failed:', error)
+        const throttle = findLinearRateLimitError(error)
+        if (throttle) {
+          rateLimit ??= throttle
+        } else {
+          console.warn('[linear] getIssue failed:', error)
+        }
       }
     } finally {
       release()
     }
+  }
+  if (rateLimit) {
+    throw rateLimit
   }
   return null
 }

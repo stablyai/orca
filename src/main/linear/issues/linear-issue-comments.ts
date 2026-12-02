@@ -92,11 +92,8 @@ export async function addIssueCommentForAgent(
         throw new LinearWriteFailure('failed', 'Failed to create comment')
       }
       options.signal?.throwIfAborted()
-      const comment = await confirmLinearWrite(
-        'Comment was created but could not be retrieved',
-        async () => result.comment
-      )
-      if (!comment?.id) {
+      const commentId = result.commentId
+      if (!commentId) {
         throw new LinearWriteFailure(
           'unconfirmed',
           'Comment was created but could not be retrieved'
@@ -104,7 +101,7 @@ export async function addIssueCommentForAgent(
       }
       const record = await confirmLinearWrite(
         'Comment was created but could not be retrieved',
-        () => readCommentWriteRecord(client, comment.id, options.signal)
+        () => readCommentWriteRecord(client, commentId, options.signal)
       )
       if (!record) {
         throw new LinearWriteFailure(

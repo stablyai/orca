@@ -1,6 +1,7 @@
 import type { LinearClient } from '@linear/sdk'
 import { createLinearClient } from '../requests/linear-sdk'
 import { acquire, release } from '../requests/linear-request-concurrency'
+import { findLinearRateLimitError } from '../requests/linear-rate-limit'
 import { clearToken } from '../accounts/linear-token-store'
 import { isAuthError, type LinearClientForWorkspace } from '../accounts/linear-account-client'
 import type {
@@ -127,6 +128,10 @@ export async function runLinearWrite<T>(
     beforeInvoke?.()
     return await write(client)
   } catch (error) {
+    const rateLimit = findLinearRateLimitError(error)
+    if (rateLimit) {
+      throw rateLimit
+    }
     if (error instanceof LinearWriteFailure) {
       throw error
     }

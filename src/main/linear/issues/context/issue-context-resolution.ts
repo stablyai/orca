@@ -246,7 +246,7 @@ async function readIssueWorkspaces(
   }
 
   if (results.length === 0 && failures[0]) {
-    throw failures[0]
+    throw failures.find(({ code }) => code === 'linear_rate_limited') ?? failures[0]
   }
   return results
 }

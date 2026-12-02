@@ -5,7 +5,12 @@ import type {
   LinearWorkflowState
 } from '../../../shared/linear/workspace-types'
 import { buildLinearTeamUrl } from '../../../shared/linear/links'
+import type { LinearClient } from '@linear/sdk'
 import type { LinearClientForWorkspace } from '../accounts/linear-account-client'
+import {
+  readConnectionPages,
+  type LinearConnection
+} from '../issues/context/linear-connection-pages'
 
 const TEAM_PAGE_SIZE = 100
 
@@ -30,13 +35,17 @@ type TeamMemberNode = {
   avatarUrl?: string | null
 }
 
-type TeamStateNode = {
-  id: string
-  name: string
-  type: string
-  color: string
-  position: number
-}
+const TEAM_STATES_QUERY = `
+  query OrcaLinearTeamStates($id: String!, $first: Int!, $after: String) {
+    team(id: $id) {
+      id
+      states(first: $first, after: $after) {
+        nodes { id name type color position }
+        pageInfo { hasNextPage endCursor }
+      }
+    }
+  }
+`
 
 export async function fetchAllTeamsForWorkspace(
   entry: LinearClientForWorkspace,
@@ -63,25 +72,29 @@ export async function fetchAllTeamsForWorkspace(
 }
 
 export async function fetchAllTeamStates(
-  team: {
-    states: (variables?: { first?: number }) => Promise<LinearConnectionPage<TeamStateNode>>
-  },
+  client: LinearClient,
+  teamId: string,
   signal?: AbortSignal
 ): Promise<LinearWorkflowState[]> {
-  const states = await team.states({ first: TEAM_PAGE_SIZE })
-  while (states.pageInfo.hasNextPage) {
-    signal?.throwIfAborted()
-    await states.fetchNext()
+  const { nodes, hasMore } = await readConnectionPages(
+    Infinity,
+    async (page) => {
+      signal?.throwIfAborted()
+      const result = await client.client.rawRequest<
+        { team?: { states?: LinearConnection<LinearWorkflowState> } | null },
+        Record<string, unknown>
+      >(TEAM_STATES_QUERY, { id: teamId, ...page })
+      if (!result.data?.team) {
+        throw new Error('Linear team was not found.')
+      }
+      return result.data.team.states
+    },
+    { pageSize: TEAM_PAGE_SIZE }
+  )
+  if (hasMore) {
+    throw new Error('Linear did not return a complete list of workflow states.')
   }
-  return states.nodes
-    .map((s) => ({
-      id: s.id,
-      name: s.name,
-      type: s.type,
-      color: s.color,
-      position: s.position
-    }))
-    .sort((a, b) => a.position - b.position)
+  return nodes.sort((a, b) => a.position - b.position)
 }
 
 export async function fetchAllTeamLabels(

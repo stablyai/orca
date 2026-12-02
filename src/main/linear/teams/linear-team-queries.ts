@@ -1,4 +1,4 @@
-import type { Team } from '@linear/sdk'
+import type { LinearClient, Team } from '@linear/sdk'
 import type {
   LinearLabel,
   LinearMember,
@@ -10,6 +10,7 @@ import type {
 import { acquire, release } from '../requests/linear-request-concurrency'
 import { clearToken } from '../accounts/linear-token-store'
 import { getClients, isAuthError } from '../accounts/linear-account-client'
+import { findLinearRateLimitError } from '../requests/linear-rate-limit'
 import {
   fetchAllTeamLabels,
   fetchAllTeamMembers,
@@ -31,6 +32,9 @@ export async function listTeams(
       try {
         return await fetchAllTeamsForWorkspace(entry)
       } catch (error) {
+        if (findLinearRateLimitError(error)) {
+          throw error
+        }
         if (isAuthError(error)) {
           await clearToken(entry.workspace.id)
           if (workspaceId !== 'all') {
@@ -97,7 +101,11 @@ export async function listTeamsForAgent(
           error: {
             workspaceId: entry.workspace.id,
             workspaceName: entry.workspace.organizationName,
-            type: isAuthError(error) ? 'auth' : 'unknown',
+            type: isAuthError(error)
+              ? 'auth'
+              : findLinearRateLimitError(error)
+                ? 'rate_limited'
+                : 'unknown',
             message: error instanceof Error ? error.message : String(error)
           } satisfies LinearWorkspaceError
         }
@@ -115,7 +123,7 @@ export async function listTeamsForAgent(
 async function readTeamResource<T>(
   teamId: string,
   workspaceId: string | null | undefined,
-  fetchAll: (team: Team, signal?: AbortSignal) => Promise<T[]>,
+  fetchAll: (client: LinearClient, teamId: string, signal?: AbortSignal) => Promise<T[]>,
   fallbackWarning?: string,
   signal?: AbortSignal
 ): Promise<T[]> {
@@ -127,15 +135,13 @@ async function readTeamResource<T>(
   await acquire(signal)
   try {
     signal?.throwIfAborted()
-    const team = await entry.client.team(teamId)
-    signal?.throwIfAborted()
-    return await fetchAll(team, signal)
+    return await fetchAll(entry.client, teamId, signal)
   } catch (error) {
     if (isAuthError(error)) {
       await clearToken(entry.workspace.id)
       throw error
     }
-    if (!fallbackWarning) {
+    if (!fallbackWarning || findLinearRateLimitError(error)) {
       throw error
     }
     console.warn(`[linear] ${fallbackWarning} failed:`, error)
@@ -144,6 +150,17 @@ async function readTeamResource<T>(
     release()
   }
 }
+
+function withTeam<T>(fetchAll: (team: Team, signal?: AbortSignal) => Promise<T[]>) {
+  return async (client: LinearClient, teamId: string, signal?: AbortSignal): Promise<T[]> => {
+    const team = await client.team(teamId)
+    signal?.throwIfAborted()
+    return fetchAll(team, signal)
+  }
+}
+
+const fetchTeamLabels = withTeam(fetchAllTeamLabels)
+const fetchTeamMembers = withTeam(fetchAllTeamMembers)
 
 export async function getTeamStates(
   teamId: string,
@@ -164,7 +181,7 @@ export async function getTeamLabels(
   teamId: string,
   workspaceId?: string | null
 ): Promise<LinearLabel[]> {
-  return readTeamResource(teamId, workspaceId, fetchAllTeamLabels, 'getTeamLabels')
+  return readTeamResource(teamId, workspaceId, fetchTeamLabels, 'getTeamLabels')
 }
 
 export async function getTeamLabelsOrThrow(
@@ -172,14 +189,14 @@ export async function getTeamLabelsOrThrow(
   workspaceId?: string | null,
   signal?: AbortSignal
 ): Promise<LinearLabel[]> {
-  return readTeamResource(teamId, workspaceId, fetchAllTeamLabels, undefined, signal)
+  return readTeamResource(teamId, workspaceId, fetchTeamLabels, undefined, signal)
 }
 
 export async function getTeamMembers(
   teamId: string,
   workspaceId?: string | null
 ): Promise<LinearMember[]> {
-  return readTeamResource(teamId, workspaceId, fetchAllTeamMembers, 'getTeamMembers')
+  return readTeamResource(teamId, workspaceId, fetchTeamMembers, 'getTeamMembers')
 }
 
 export async function getTeamMembersOrThrow(
@@ -187,7 +204,7 @@ export async function getTeamMembersOrThrow(
   workspaceId?: string | null,
   signal?: AbortSignal
 ): Promise<LinearMember[]> {
-  return readTeamResource(teamId, workspaceId, fetchAllTeamMembers, undefined, signal)
+  return readTeamResource(teamId, workspaceId, fetchTeamMembers, undefined, signal)
 }
 
 export async function getViewerForWorkspaceOrThrow(

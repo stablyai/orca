@@ -1,0 +1,77 @@
+import type { LinearError } from '@linear/sdk'
+import { BoundedMap } from '../../../shared/collections/bounded-map'
+import { parseRetryAfterHeaderMs } from '../../../shared/network/retry-after-header'
+
+const FALLBACK_BLOCK_MS = 60_000
+const MAX_RESET_TIME = 8.64e15 - 60_000
+const blockedUntil = new BoundedMap<string, number>({ maxEntries: 128 })
+
+export class LinearRateLimitError extends Error {
+  constructor(readonly retryAt: number) {
+    const minute = new Date(Math.ceil(retryAt / 60_000) * 60_000).toISOString().slice(11, 16)
+    super(`Linear rate limit, retry after ${minute} UTC`)
+    this.name = 'LinearRateLimitError'
+  }
+}
+
+export function findLinearRateLimitError(error: unknown): LinearRateLimitError | undefined {
+  if (error instanceof LinearRateLimitError) {
+    return error
+  }
+  // SDK model calls wrap errors from the GraphQL client in a LinearError.
+  if (error instanceof Error && 'raw' in error && error.raw instanceof LinearRateLimitError) {
+    return error.raw
+  }
+  return undefined
+}
+
+export function checkLinearRateLimit(scope: string): void {
+  const retryAt = blockedUntil.get(scope)
+  if (retryAt !== undefined) {
+    if (retryAt > Date.now()) {
+      throw new LinearRateLimitError(retryAt)
+    }
+    blockedUntil.delete(scope)
+  }
+}
+
+const RESET_BUCKETS = ['requests', 'complexity', 'endpoint-requests']
+
+export function recordLinearRateLimit(
+  scope: string,
+  error: LinearError
+): LinearRateLimitError | null {
+  const response = error.raw?.response
+  const rateLimited =
+    error.status === 429 ||
+    error.type === 'Ratelimited' ||
+    /\brate limit exceeded\b/i.test(error.message) ||
+    response?.errors?.some(
+      ({ extensions }) => extensions && 'code' in extensions && extensions.code === 'RATELIMITED'
+    )
+  if (!rateLimited) {
+    return null
+  }
+
+  const now = Date.now()
+  const headers = response?.headers
+  const retryAfter = parseRetryAfterHeaderMs(headers?.get('retry-after'), MAX_RESET_TIME - now, now)
+  const resets = RESET_BUCKETS.flatMap((bucket) => {
+    const remaining = headers?.get(`x-ratelimit-${bucket}-remaining`)
+    const reset = Number(headers?.get(`x-ratelimit-${bucket}-reset`))
+    return (remaining == null || remaining === '0') &&
+      Number.isSafeInteger(reset) &&
+      reset > now &&
+      reset <= MAX_RESET_TIME
+      ? [reset]
+      : []
+  })
+  const retryAt = Math.max(
+    blockedUntil.peek(scope) ?? 0,
+    retryAfter !== null || resets.length > 0
+      ? Math.max(now + (retryAfter ?? 0), ...resets)
+      : now + FALLBACK_BLOCK_MS
+  )
+  blockedUntil.set(scope, retryAt)
+  return new LinearRateLimitError(retryAt)
+}
