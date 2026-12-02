@@ -179,6 +179,10 @@ export class CodexSubagentExecutions {
     return lineage
   }
 
+  get hasWorkingChildren(): boolean {
+    return this.workingOrder.length > 0
+  }
+
   workingChildren(): CodexExecutionChild[] {
     return [...this.workingOrder]
   }

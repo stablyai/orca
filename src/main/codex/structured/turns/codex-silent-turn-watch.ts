@@ -1,8 +1,7 @@
 import { readCodexThreadId, readCodexTurnId } from '../../app-server/codex-structured-thread-facts'
-import type {
-  CodexSession,
-  CodexStructuredSessionAdapterDeps
-} from '../session-lifecycle/codex-structured-session-state'
+import type { StructuredAgentSessionLogger } from '../../../native-chat/agent-session-wire/host/structured-agent-session-logger'
+import type { CodexSession } from '../session-lifecycle/codex-structured-session-state'
+import type { KeptCodexTurn } from '../threads/codex-kept-turn-ordinals'
 import { readRecord } from '../../app-server/codex-item-field-readers'
 import { interruptCodexTurn } from './codex-structured-turn-cancellation'
 
@@ -19,12 +18,16 @@ const NON_PROGRESS_METHODS: ReadonlySet<string> = new Set([
   'skills/changed',
   'remoteControl/status/changed'
 ])
-const TEXT_ITEM_TYPES: ReadonlySet<string> = new Set(['agentMessage', 'reasoning', 'plan'])
+const TEXT_ITEM_TYPES: ReadonlySet<string> = new Set([
+  'userMessage',
+  'agentMessage',
+  'reasoning',
+  'plan'
+])
 
-type CodexSilentTurnWatchDeps = Pick<
-  CodexStructuredSessionAdapterDeps,
-  'silentTurnBudgetMs' | 'silentTurnInterruptTimeoutMs' | 'silentTurnConfirmMs' | 'logger'
->
+function isToolItemType(type: unknown): boolean {
+  return typeof type === 'string' && !TEXT_ITEM_TYPES.has(type)
+}
 
 /** Interrupts the primary turn after a full budget with no progress and nothing it waits on. */
 export class CodexSilentTurnWatch {
@@ -39,12 +42,15 @@ export class CodexSilentTurnWatch {
   constructor(
     private readonly session: CodexSession,
     private readonly isCurrent: () => boolean,
-    private readonly deps: CodexSilentTurnWatchDeps = {}
+    private readonly logger?: StructuredAgentSessionLogger
   ) {}
 
-  observeTurnStarted(turnId: string): void {
+  observeTurnStarted(turnId: string, openToolItemIds: readonly string[] = []): void {
     this.reset()
     this.turnId = turnId
+    for (const id of openToolItemIds) {
+      this.openToolItemIds.add(`item:${id}`)
+    }
     this.syncHolds()
   }
 
@@ -68,10 +74,7 @@ export class CodexSilentTurnWatch {
     const p = readRecord(params)
     if (method === 'item/started' || method === 'item/completed') {
       const item = readRecord(p.item)
-      if (item.type === 'userMessage') {
-        return
-      }
-      if (typeof item.id === 'string' && !TEXT_ITEM_TYPES.has(String(item.type))) {
+      if (typeof item.id === 'string' && isToolItemType(item.type)) {
         this.trackTool(`item:${item.id}`, method === 'item/started')
       }
     } else if (method === 'hook/started' || method === 'hook/completed') {
@@ -83,13 +86,17 @@ export class CodexSilentTurnWatch {
     this.activeSinceCheck = true
   }
 
-  /** Arms the budget once nothing holds the turn; a running timer re-checks holds when it fires. */
+  /** A hold suspends the budget; the turn gets a fresh one once nothing holds it. */
   syncHolds(): void {
-    if (this.disposed || this.turnId === null || this.recovering || this.timer || this.isHeld()) {
+    if (this.disposed || this.turnId === null || this.recovering) {
       return
     }
-    this.activeSinceCheck = false
-    this.arm()
+    if (this.isHeld()) {
+      this.clearTimer()
+    } else if (!this.timer) {
+      this.activeSinceCheck = false
+      this.arm()
+    }
   }
 
   /** Explicit Stop owns the turn's outcome; the watch never escalates past it. */
@@ -130,8 +137,7 @@ export class CodexSilentTurnWatch {
   }
 
   private arm(): void {
-    const budgetMs = this.deps.silentTurnBudgetMs ?? CODEX_SILENT_TURN_BUDGET_MS
-    this.timer = setTimeout(() => void this.tick(), budgetMs)
+    this.timer = setTimeout(() => void this.tick(), CODEX_SILENT_TURN_BUDGET_MS)
     this.timer.unref?.()
   }
 
@@ -166,7 +172,7 @@ export class CodexSilentTurnWatch {
   }
 
   private async recover(targetTurnId: string): Promise<void> {
-    const { session, deps } = this
+    const { session, logger } = this
     this.recovering = true
     const abort = new AbortController()
     this.recoveryAbort = abort
@@ -177,7 +183,7 @@ export class CodexSilentTurnWatch {
       this.turnId === targetTurnId &&
       session.activeTurnIds?.has(targetTurnId) === true &&
       this.isCurrent()
-    deps.logger?.warn('codex turn went silent; interrupting it', {
+    logger?.warn('codex turn went silent; interrupting it', {
       scope: 'codex-silent-turn',
       turnId: targetTurnId
     })
@@ -186,22 +192,22 @@ export class CodexSilentTurnWatch {
         session,
         threadId: session.threadId,
         turnId: targetTurnId,
-        requestTimeoutMs:
-          deps.silentTurnInterruptTimeoutMs ?? CODEX_SILENT_TURN_INTERRUPT_TIMEOUT_MS,
+        requestTimeoutMs: CODEX_SILENT_TURN_INTERRUPT_TIMEOUT_MS,
         fromSilentTurnWatch: true
       })
     } catch (error) {
-      deps.logger?.warn('interrupting a silent codex turn failed', {
+      logger?.warn('interrupting a silent codex turn failed', {
         scope: 'codex-silent-turn',
         turnId: targetTurnId,
         error
       })
     }
-    const deadline = Date.now() + (deps.silentTurnConfirmMs ?? CODEX_SILENT_TURN_CONFIRM_MS)
+    const deadline = Date.now() + CODEX_SILENT_TURN_CONFIRM_MS
     while (stillCurrent() && deadline > Date.now()) {
       await session.turnOpenWaits.wait(targetTurnId, deadline - Date.now(), abort.signal)
     }
-    if (stillCurrent() && !this.isHeld()) {
+    // Interrupted and marked aborted: escalate even if work appeared meanwhile.
+    if (stillCurrent()) {
       void session.forceCloseUnexpected?.(
         new Error('codex turn stopped responding after interrupt timed out')
       )
@@ -213,18 +219,27 @@ export class CodexSilentTurnWatch {
   }
 }
 
-/** A kept turn still running is watched as if it started live; replayed frames then settle it. */
+/** A kept turn still running is watched as if it started live, holding its open tools. */
 export function watchCodexSilentTurns(
   session: CodexSession,
   sessions: ReadonlyMap<string, CodexSession>,
   sessionId: string,
-  deps: CodexSilentTurnWatchDeps
+  keptTurns: readonly KeptCodexTurn[],
+  deps: { logger?: StructuredAgentSessionLogger }
 ): CodexSilentTurnWatch {
   const isCurrent = (): boolean => sessions.get(sessionId) === session && !session.ended
-  const watch = new CodexSilentTurnWatch(session, isCurrent, deps)
-  const keptRunningTurn = [...(session.activeTurnIds ?? [])].at(-1)
-  if (keptRunningTurn) {
-    watch.observeTurnStarted(keptRunningTurn)
+  const watch = new CodexSilentTurnWatch(session, isCurrent, deps.logger)
+  const kept = keptTurns.findLast(
+    (turn) => turn.threadId === session.threadId && session.activeTurnIds?.has(turn.turnId)
+  )
+  if (kept) {
+    const open = kept.items.filter(
+      (item) => isToolItemType(item.type) && item.status === 'inProgress'
+    )
+    watch.observeTurnStarted(
+      kept.turnId,
+      open.map((item) => item.id)
+    )
   }
   return watch
 }

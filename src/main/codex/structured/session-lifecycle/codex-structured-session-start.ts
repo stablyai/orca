@@ -268,7 +268,7 @@ export async function openCodexStructuredSession(
       start.forceCloseUnexpected(sessionId, input.fence, generation, reason),
     ...(start.unbindReadingControl ? { unbindReadingControl: start.unbindReadingControl } : {})
   }
-  session.silentTurnWatch = watchCodexSilentTurns(session, sessions, sessionId, deps)
+  session.silentTurnWatch = watchCodexSilentTurns(session, sessions, sessionId, keptTurns, deps)
   current()
   sessions.set(sessionId, session)
   for (const event of attempt.window.drain()) {

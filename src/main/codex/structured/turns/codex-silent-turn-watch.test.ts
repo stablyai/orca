@@ -1,11 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { CodexSession } from '../session-lifecycle/codex-structured-session-state'
-import { CodexSilentTurnWatch, watchCodexSilentTurns } from './codex-silent-turn-watch'
+import {
+  CODEX_SILENT_TURN_BUDGET_MS as BUDGET,
+  CODEX_SILENT_TURN_CONFIRM_MS as CONFIRM,
+  CodexSilentTurnWatch,
+  watchCodexSilentTurns
+} from './codex-silent-turn-watch'
 import { interruptCodexTurn } from './codex-structured-turn-cancellation'
 import { createCodexTurnOpenWaits } from './codex-structured-turn-open-wait'
 
-const BUDGET = 600_000
-const CONFIRM = 10_000
+type Harness = ReturnType<typeof harness>
 
 function harness(options: { activeTurns?: string[] } = {}) {
   const holds = { prompts: 0, liveWork: false }
@@ -28,12 +32,9 @@ function harness(options: { activeTurns?: string[] } = {}) {
     backgroundTasks: { hasLiveWork: () => holds.liveWork },
     forceCloseUnexpected
   } as unknown as CodexSession
-  const watch = new CodexSilentTurnWatch(session, () => !session.ended, {
-    silentTurnBudgetMs: BUDGET,
-    silentTurnInterruptTimeoutMs: 1_000,
-    silentTurnConfirmMs: CONFIRM
-  })
+  const watch = new CodexSilentTurnWatch(session, () => !session.ended)
   session.silentTurnWatch = watch
+  // Mirrors the adapter: turn bookkeeping first, then the watch, then holds.
   const frame = (method: string, params: Record<string, unknown> = {}): void => {
     const full = { threadId: 'thread', ...params }
     session.turnOpenWaits.observe('thread', method, full)
@@ -48,6 +49,12 @@ function harness(options: { activeTurns?: string[] } = {}) {
   }
   return { session, watch, frame, holds, request, forceCloseUnexpected }
 }
+
+const mcpItem = (h: Harness, open: boolean): void =>
+  h.frame(open ? 'item/started' : 'item/completed', {
+    turnId: 't1',
+    item: { id: 'mcp', type: 'mcpToolCall' }
+  })
 
 describe('CodexSilentTurnWatch', () => {
   beforeEach(() => {
@@ -69,7 +76,7 @@ describe('CodexSilentTurnWatch', () => {
     expect(h.request).toHaveBeenCalledWith(
       'turn/interrupt',
       { threadId: 'thread', turnId: 't1' },
-      { timeoutMs: 1_000 }
+      { timeoutMs: 10_000 }
     )
     expect(h.session.abortedTurnIds?.has('t1')).toBe(true)
     expect(h.forceCloseUnexpected).not.toHaveBeenCalled()
@@ -89,59 +96,58 @@ describe('CodexSilentTurnWatch', () => {
     expect(vi.getTimerCount()).toBe(0)
   })
 
-  it('extends on progress with one timer, regardless of delta volume', async () => {
+  it('progress or a user steer extends the budget once', async () => {
     const h = harness()
     h.frame('turn/started', { turnId: 't1' })
-    for (let i = 0; i < 1_000; i++) {
-      h.frame('item/agentMessage/delta', { turnId: 't1', delta: 'x' })
-    }
-    expect(vi.getTimerCount()).toBe(1)
+    await vi.advanceTimersByTimeAsync(BUDGET - 1_000)
+    h.frame('item/completed', { turnId: 't1', item: { id: 'u', type: 'userMessage' } })
     await vi.advanceTimersByTimeAsync(BUDGET)
     expect(h.request).not.toHaveBeenCalled()
-    expect(vi.getTimerCount()).toBe(1)
     await vi.advanceTimersByTimeAsync(BUDGET)
     expect(h.request).toHaveBeenCalledTimes(1)
   })
 
   it.each([
-    [
-      'tool item',
-      (h: ReturnType<typeof harness>, open: boolean) =>
-        h.frame(open ? 'item/started' : 'item/completed', {
-          turnId: 't1',
-          item: { id: 'cmd', type: 'commandExecution' }
-        })
-    ],
+    ['tool item', mcpItem],
     [
       'hook',
-      (h: ReturnType<typeof harness>, open: boolean) =>
+      (h: Harness, open: boolean) =>
         h.frame(open ? 'hook/started' : 'hook/completed', { turnId: 't1', run: { id: 'h1' } })
     ],
     [
       'prompt',
-      (h: ReturnType<typeof harness>, open: boolean) => {
+      (h: Harness, open: boolean) => {
         h.holds.prompts = open ? 1 : 0
         h.watch.syncHolds()
       }
     ],
     [
       'background work',
-      (h: ReturnType<typeof harness>, open: boolean) => {
+      (h: Harness, open: boolean) => {
         h.holds.liveWork = open
         h.watch.syncHolds()
       }
     ]
-  ])('a held %s suspends the budget and re-arms it when cleared', async (_, hold) => {
+  ])('a %s suspends the budget and clearing it grants a fresh one', async (_, hold) => {
     const h = harness()
     h.frame('turn/started', { turnId: 't1' })
+    await vi.advanceTimersByTimeAsync(1_000)
     hold(h, true)
-    await vi.advanceTimersByTimeAsync(BUDGET * 3)
-    expect(h.request).not.toHaveBeenCalled()
-    expect(vi.getTimerCount()).toBe(0)
+    await vi.advanceTimersByTimeAsync(BUDGET - 2_000)
     hold(h, false)
-    expect(vi.getTimerCount()).toBe(1)
-    await vi.advanceTimersByTimeAsync(BUDGET * 2)
+    await vi.advanceTimersByTimeAsync(BUDGET - 1)
+    expect(h.request).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(1)
     expect(h.request).toHaveBeenCalledTimes(1)
+  })
+
+  it('still escalates when work appears after the interrupt', async () => {
+    const h = harness()
+    h.frame('turn/started', { turnId: 't1' })
+    await vi.advanceTimersByTimeAsync(BUDGET)
+    mcpItem(h, true)
+    await vi.advanceTimersByTimeAsync(CONFIRM)
+    expect(h.forceCloseUnexpected).toHaveBeenCalledTimes(1)
   })
 
   it('explicit Stop cancels the watch and never force-closes', async () => {
@@ -158,19 +164,25 @@ describe('CodexSilentTurnWatch', () => {
     const h = harness()
     h.frame('turn/started', { turnId: 't1' })
     await vi.advanceTimersByTimeAsync(BUDGET)
-    await interruptCodexTurn({ session: h.session, threadId: 'thread', turnId: 't1' })
+    h.watch.cancelForExplicitStop()
     await vi.advanceTimersByTimeAsync(CONFIRM * 2)
     expect(h.forceCloseUnexpected).not.toHaveBeenCalled()
     expect(vi.getTimerCount()).toBe(0)
   })
 
-  it('reattach watches a kept in-progress turn', async () => {
+  it('reattach watches a kept in-progress turn and holds its open tools', async () => {
     const h = harness({ activeTurns: ['kept'] })
     h.watch.dispose()
-    const watch = watchCodexSilentTurns(h.session, new Map([['s', h.session]]), 's', {
-      silentTurnBudgetMs: BUDGET,
-      silentTurnConfirmMs: CONFIRM
-    })
+    const kept = (items: { id: string; type: string; status: string }[]) => [
+      { threadId: 'thread', turnId: 'kept', status: 'inProgress', items }
+    ]
+    const sessions = new Map([['s', h.session]])
+    const mcp = { id: 'mcp', type: 'mcpToolCall', status: 'inProgress' }
+    const held = watchCodexSilentTurns(h.session, sessions, 's', kept([mcp]), {})
+    await vi.advanceTimersByTimeAsync(BUDGET * 2)
+    expect(h.request).not.toHaveBeenCalled()
+    held.dispose()
+    const watch = watchCodexSilentTurns(h.session, sessions, 's', kept([]), {})
     await vi.advanceTimersByTimeAsync(BUDGET)
     expect(h.request).toHaveBeenCalledWith(
       'turn/interrupt',
