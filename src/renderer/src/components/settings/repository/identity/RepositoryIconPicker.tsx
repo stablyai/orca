@@ -54,7 +54,7 @@ export function RepositoryIconPicker({
   updateRepo
 }: {
   repo: Repo
-  updateRepo: (repoId: string, updates: RepoAppearanceUpdate) => Promise<boolean>
+  updateRepo: (repoId: string, updates: RepoAppearanceUpdate) => void | Promise<boolean>
 }): React.JSX.Element {
   const t = useTranslate()
   const actions = useRepositoryIconActions(repo, updateRepo)
@@ -71,7 +71,8 @@ export function RepositoryIconPicker({
           : 'avatar'
   const currentIconLabel = getRepositoryIconLabel(appearance.icon, t)
 
-  const setIcon = (repoIcon: RepoIcon | null) => updateRepo(repo.id, { repoIcon })
+  const setIcon = async (repoIcon: RepoIcon | null): Promise<boolean> =>
+    (await updateRepo(repo.id, { repoIcon })) !== false
   const setBadgeColor = (badgeColor: string) => updateRepo(repo.id, { badgeColor })
 
   return (
