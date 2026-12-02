@@ -101,7 +101,9 @@ export const BOT_ITEM_ACTIVITY_MARKS_PER_BOT = 500
 /** A bot's per-item marks after a device's changes (null deletes); the last write wins, as on every device. */
 export function mergeBotItemActivityMarks(
   current: Readonly<Record<string, BotItemActivityMark>> | undefined,
-  changes: Readonly<Record<string, BotItemActivityMark | null>>
+  changes: Readonly<Record<string, BotItemActivityMark | null>>,
+  /** The bot's own read cursor (`itemsSeen`): a stored `seen` at or below it decides nothing. */
+  cursor = 0
 ): Record<string, BotItemActivityMark> {
   const next: Record<string, BotItemActivityMark> = { ...current }
   for (const [uid, mark] of Object.entries(changes)) {
@@ -111,11 +113,13 @@ export function mergeBotItemActivityMarks(
     if (!normalized) {
       continue
     }
-    // Read is forward-only, as for agent rows: a device with a stale item can't lower it. A mark without
-    // `seen` (pruned once the bot's cursor covers it) drops it; clear and unread take the last write; null deletes.
+    // Read is forward-only, as for agent rows: neither a stale item's lower `seen` nor a write without one (a
+    // clear or unread from a device that never adopted it) can lower it. A `seen` the bot's cursor covers is
+    // dropped by a write without one: that is the device pruning it. Clear and unread take the last write.
+    const kept = Math.max(previous?.seen ?? 0, normalized.seen ?? 0)
     next[uid] =
-      normalized.seen !== undefined && previous?.seen !== undefined
-        ? { ...normalized, seen: Math.max(previous.seen, normalized.seen) }
+      kept > 0 && (normalized.seen !== undefined || kept > cursor)
+        ? { ...normalized, seen: kept }
         : normalized
   }
   const uids = Object.keys(next)

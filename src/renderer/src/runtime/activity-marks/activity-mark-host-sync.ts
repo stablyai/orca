@@ -2,6 +2,7 @@
 // so every device sees the same read / clear / unread. This window sends its per-key changes for those panes to
 // their host and folds the host's changes back in, translating between the host's and this client's pane keys.
 import { useAppStore } from '@/store'
+import { createHostRetryBackoff } from '@/lib/send-retry-scheduling'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import { readCachedRuntimeEnvironmentCapability } from '@/runtime/rpc/compatibility/runtime-compatibility-cache'
@@ -30,7 +31,6 @@ import { getAgentPaneExecutionHost } from '@/store/slices/agent-status/pane-auth
 
 // Auto-acks land in bursts as focus moves; one send per host covers the burst.
 const SEND_DEBOUNCE_MS = 100
-const RETRY_MAX_MS = 60_000
 
 /** What this window last sent or received for each mark, so a received change is never sent back. */
 let synced: ActivityMarks | null = null
@@ -38,7 +38,7 @@ const pendingByHost = new Map<string, ActivityMarkPatch>()
 const inFlightByHost = new Map<string, ActivityMarkPatch>()
 // Per host, so one unreachable host's backoff never delays another's changes.
 const sendTimers = new Map<string, ReturnType<typeof setTimeout>>()
-const retryDelayByHost = new Map<string, number>()
+const retries = createHostRetryBackoff()
 /** Bumped on stop: a send answered after it must not requeue or reschedule anything. */
 let generation = 0
 let onMarksSent: ((environmentId: string) => void) | null = null
@@ -124,11 +124,7 @@ function requeue(environmentId: string, part: ActivityMarkPatch): void {
       }
     }
   }
-  const delayMs = Math.min(
-    RETRY_MAX_MS,
-    Math.max(1_000, (retryDelayByHost.get(environmentId) ?? 0) * 2)
-  )
-  retryDelayByHost.set(environmentId, delayMs)
+  const delayMs = retries.fail(environmentId) - Date.now()
   // A host that is down is retried when it connects again (`flushHeldActivityMarks`), not on a timer.
   if (!isHostDown(environmentId)) {
     schedule(environmentId, delayMs)
@@ -199,7 +195,7 @@ function flushHost(environmentId: string): void {
       )
         .then(() => {
           if (sentIn === generation) {
-            retryDelayByHost.delete(environmentId)
+            retries.succeed(environmentId)
             onMarksSent?.(environmentId)
           }
         })
@@ -328,7 +324,7 @@ export function startActivityMarkHostSync(onSent: (environmentId: string) => voi
     generation += 1
     pendingByHost.clear()
     inFlightByHost.clear()
-    retryDelayByHost.clear()
+    retries.clear()
     sendTimers.forEach((timer) => clearTimeout(timer))
     sendTimers.clear()
   }

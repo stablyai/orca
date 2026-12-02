@@ -5,6 +5,7 @@ import { useAppStore } from '@/store'
 import { callBotRpc } from '@/lib/bot-hosts'
 import { readBotHostState, readBots, subscribeToBotChanges } from '@/lib/bot-catalog-snapshot'
 import { beginBotHostUpdate } from '@/lib/bot-host-refresh'
+import { createDeadlineTimer, createHostRetryBackoff } from '@/lib/send-retry-scheduling'
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import type { Bot } from '../../../shared/bot-types'
 import {
@@ -21,7 +22,6 @@ type Marks = Readonly<Record<string, BotItemActivityMark>>
 type BotOnHost = Pick<Bot, 'id' | 'hostId'>
 
 const SEND_DEBOUNCE_MS = 100
-const RETRY_MAX_MS = 60_000
 const MARK_METHOD = 'bots.items.owner.mark'
 
 /** The marks this window last sent or adopted, so an adopted change is never sent back. */
@@ -31,7 +31,7 @@ const inFlight = new Map<string, number>()
 const sendingBots = new Set<string>()
 /** True while host marks are being adopted, so the store change they cause is not sent back. */
 let adopting = false
-let retryDelayMs = 0
+const retries = createHostRetryBackoff()
 /** Bumped on stop: a send answered after it must not requeue or reschedule anything. */
 let generation = 0
 const pending = new Map<
@@ -40,7 +40,8 @@ const pending = new Map<
 >()
 /** Bot hosts that answered method_not_found; they keep marks on each device as before. */
 const unsupportedHosts = new Set<string>()
-let sendTimer: ReturnType<typeof setTimeout> | null = null
+const sendTimer = createDeadlineTimer(() => flush())
+const scheduleFlush = sendTimer.scheduleBy
 /** Bots adopted once since start: an unseeded bot's local-only marks are sent at most once a run. */
 const adoptedBots = new Set<string>()
 /** Unseeded bots whose local-only marks are on their way; seeded once a send of the bot succeeds. */
@@ -70,7 +71,7 @@ function queue(key: string, mark: BotItemActivityMark | null): void {
     return
   }
   pendingEntry(parts.hostId, parts.botId).marks[parts.uid] = mark
-  sendTimer ??= setTimeout(flush, SEND_DEBOUNCE_MS)
+  scheduleFlush(Date.now() + SEND_DEBOUNCE_MS)
 }
 
 /** A key stays this window's while an edit for it is queued or a send of it is unanswered. */
@@ -103,18 +104,25 @@ function requeue(bot: BotOnHost, marks: Record<string, BotItemActivityMark | nul
       entry.marks[uid] = mark
     }
   }
-  retryDelayMs = Math.min(RETRY_MAX_MS, Math.max(1_000, retryDelayMs * 2))
+  const at = retries.fail(bot.hostId)
   // An offline host is retried when its bots are next read (adoptHostMarks), not on a timer.
-  if (sendTimer === null && readBotHostState(bot.hostId) !== 'offline') {
-    sendTimer = setTimeout(flush, retryDelayMs)
+  if (readBotHostState(bot.hostId) !== 'offline') {
+    scheduleFlush(at)
   }
 }
 
 function flush(): void {
-  sendTimer = null
+  const now = Date.now()
+  let nextRetryAt: number | null = null
   for (const [botKey, { bot, marks }] of pending) {
     // An offline host's marks wait in the queue for its next read.
     if (sendingBots.has(botKey) || readBotHostState(bot.hostId) === 'offline') {
+      continue
+    }
+    // A host backing off waits for its own deadline; other hosts' marks still go now.
+    const retryAt = retries.dueAt(bot.hostId)
+    if (retryAt > now) {
+      nextRetryAt = Math.min(nextRetryAt ?? retryAt, retryAt)
       continue
     }
     pending.delete(botKey)
@@ -138,7 +146,7 @@ function flush(): void {
         callBotRpc(bot, MARK_METHOD, { botId: bot.id, marks: part }, { background: true })
           .then(() => {
             if (sentIn === generation) {
-              retryDelayMs = 0
+              retries.succeed(bot.hostId)
             }
             return true
           })
@@ -170,12 +178,15 @@ function flush(): void {
         }
         keys.forEach(release)
         sendingBots.delete(botKey)
-        if (pending.size > 0 && sendTimer === null) {
-          sendTimer = setTimeout(flush, SEND_DEBOUNCE_MS)
+        if (pending.size > 0) {
+          scheduleFlush(Date.now() + SEND_DEBOUNCE_MS)
         }
       }
       void endUpdate()
     })
+  }
+  if (nextRetryAt !== null) {
+    scheduleFlush(nextRetryAt)
   }
 }
 
@@ -187,8 +198,8 @@ function adoptHostMarks(): void {
     return
   }
   // A retry held while its host was offline goes once the host's bots are read again.
-  if (pending.size > 0 && sendTimer === null) {
-    sendTimer = setTimeout(flush, SEND_DEBOUNCE_MS)
+  if (pending.size > 0) {
+    scheduleFlush(Date.now() + SEND_DEBOUNCE_MS)
   }
   const current = state.botItemActivityMarks
   const seeds = new Set(state.activityMarkSeeds)
@@ -277,7 +288,13 @@ export function startBotItemMarkHostSync(): () => void {
       synced = current
       ready = state.persistedUIReady
       if (ready) {
-        queueMicrotask(adoptHostMarks)
+        // Stopped before the microtask runs: adoption must not queue sends without subscriptions.
+        const scheduledIn = generation
+        queueMicrotask(() => {
+          if (scheduledIn === generation) {
+            adoptHostMarks()
+          }
+        })
       }
       return
     }
@@ -317,10 +334,7 @@ export function startBotItemMarkHostSync(): () => void {
     adoptedBots.clear()
     seedingBots.clear()
     settledBots.clear()
-    retryDelayMs = 0
-    if (sendTimer !== null) {
-      clearTimeout(sendTimer)
-      sendTimer = null
-    }
+    retries.clear()
+    sendTimer.cancel()
   }
 }

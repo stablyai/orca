@@ -253,7 +253,11 @@ const MARK = defineMethod({
   handler: async (params, context) => {
     botItemOwnerActor(context)
     const bot = await context.runtime.bots.update(params.botId, (current) => {
-      const marks = mergeBotItemActivityMarks(current.itemActivityMarks, params.marks)
+      const marks = mergeBotItemActivityMarks(
+        current.itemActivityMarks,
+        params.marks,
+        current.itemsSeen ?? 0
+      )
       // Nothing changed: no bot write, and no bot notice making every client re-read the list.
       return sameBotItemActivityMarks(current.itemActivityMarks ?? {}, marks)
         ? null
