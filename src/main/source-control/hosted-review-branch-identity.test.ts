@@ -1,0 +1,94 @@
+import { execFileSync } from 'node:child_process'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest'
+import { createHostedReview } from './hosted-review-creation'
+
+let repoPath: string
+let submissions: unknown[]
+
+beforeAll(() => {
+  repoPath = mkdtempSync(join(tmpdir(), 'orca-review-refs-'))
+  const git = (...args: string[]): void => {
+    execFileSync('git', args, { cwd: repoPath, stdio: 'pipe' })
+  }
+  git('init', '--initial-branch=Feature')
+  git(
+    '-c',
+    'user.name=Fixture',
+    '-c',
+    'user.email=fixture@example.test',
+    'commit',
+    '--allow-empty',
+    '-m',
+    'Fixture'
+  )
+  git('remote', 'add', 'origin', 'https://codeberg.org/fixture/repo.git')
+  git('update-ref', 'refs/remotes/origin/published-head', 'HEAD')
+  git('update-ref', 'refs/remotes/origin/feature', 'HEAD')
+  git('update-ref', 'refs/remotes/origin/main', 'HEAD')
+  git('update-ref', 'refs/remotes/origin/origin/topic', 'HEAD')
+  git('update-ref', 'refs/remotes/origin/other', 'HEAD')
+  git('update-ref', 'refs/remotes/upstream/Feature', 'HEAD')
+  git('config', 'branch.Feature.remote', 'origin')
+  git('config', 'branch.Feature.merge', 'refs/heads/published-head')
+})
+
+afterAll(() => rmSync(repoPath, { recursive: true, force: true }))
+
+beforeEach(() => {
+  submissions = []
+  vi.stubEnv('ORCA_GITEA_TOKEN', 'fixture-token')
+  vi.stubEnv('ORCA_GITEA_API_BASE_URL', 'https://codeberg.org')
+  vi.stubGlobal('fetch', async (_url: URL, init?: RequestInit) => {
+    if (init?.method !== 'POST') {
+      return Response.json([])
+    }
+    submissions.push(JSON.parse(String(init.body)))
+    return Response.json({
+      number: 17,
+      html_url: 'https://codeberg.org/fixture/repo/pulls/17',
+      title: 'Review refs',
+      state: 'open',
+      head: { ref: 'Feature' }
+    })
+  })
+})
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+  vi.unstubAllEnvs()
+})
+
+function submitReview(base: string): ReturnType<typeof createHostedReview> {
+  return createHostedReview(
+    repoPath,
+    {
+      provider: 'gitea',
+      base,
+      head: 'refs/heads/Feature',
+      title: 'Review refs'
+    },
+    'local'
+  )
+}
+
+it.each([
+  ['feature', 'feature'],
+  ['refs/heads/origin/topic', 'origin/topic'],
+  ['refs/remotes/origin/origin/topic', 'origin/topic'],
+  ['origin/origin/topic', 'origin/topic'],
+  ['origin/main', 'main']
+])('creates a review for base %s with the exact branch name', async (base, expectedBase) => {
+  expect(await submitReview(base)).toMatchObject({ ok: true, number: 17 })
+  expect(submissions).toEqual([expect.objectContaining({ base: expectedBase, head: 'Feature' })])
+})
+
+it.each([
+  ['refs/heads/Feature', 'default_branch'],
+  ['refs/heads/origin/other', 'base_not_on_remote']
+])('rejects %s without submitting a review', async (base, reason) => {
+  expect(await submitReview(base)).toMatchObject({ ok: false, reason })
+  expect(submissions).toEqual([])
+})

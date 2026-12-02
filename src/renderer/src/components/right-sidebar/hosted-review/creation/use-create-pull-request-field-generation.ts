@@ -16,7 +16,6 @@ import type { ResolveSourceControlAiResult } from '../../../../../../shared/sour
 import type { SourceControlAiPrCreationDefaults } from '../../../../../../shared/source-control/ai/settings/source-control-ai-settings-types'
 import type { PullRequestFieldRevisions } from '@/store/slices/hosted-review/generation/pull-request-generation-state'
 import type { PullRequestGenerationOptions } from '@/store/slices/hosted-review/generation/pull-request-generation-auto-submit'
-import { normalizeHostedReviewBaseRef as stripBaseRef } from '../../../../../../shared/source-control/hosted-review/hosted-review-refs'
 import type {
   GenerationSeed,
   PullRequestGenerationOutcome,
@@ -171,7 +170,7 @@ export function useCreatePullRequestFieldGeneration({
         const result = await generateRuntimePullRequestFields(
           requestContext,
           {
-            base: stripBaseRef(base.trim()),
+            base: base.trim(),
             title,
             body,
             draft,

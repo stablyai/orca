@@ -56,6 +56,8 @@ export function CreateHostedReviewBasePicker({
 
   const trimmedQuery = baseQuery.trim()
   const trimmedRepoDefault = repoDefaultBase?.trim() ?? ''
+  const baseLabel = stripBaseRef(base)
+  const repoDefaultLabel = stripBaseRef(trimmedRepoDefault)
   const showResults = editing && baseResults.length > 0
   // Name the default an emptied field will choose so resetting cannot be invisible.
   const showRepoDefaultHint = editing && trimmedQuery.length === 0 && trimmedRepoDefault.length > 0
@@ -126,7 +128,7 @@ export function CreateHostedReviewBasePicker({
     }
     if (event.key === 'Enter') {
       event.preventDefault()
-      commitSearch(baseResults[activeResult] ?? baseQuery)
+      commitSearch(baseResults[activeResult] ?? (trimmedQuery === baseLabel ? base : baseQuery))
       return
     }
     if (event.key === 'Escape') {
@@ -175,8 +177,8 @@ export function CreateHostedReviewBasePicker({
             showResults && activeResult >= 0 ? `${resultsId}-${activeResult}` : undefined
           }
           aria-invalid={baseSameAsBranch || undefined}
-          title={editing ? undefined : base}
-          value={editing ? baseQuery : base}
+          title={editing ? undefined : baseLabel}
+          value={editing ? baseQuery : baseLabel}
           disabled={fieldsLocked}
           onFocus={(event) => {
             // Clear a stale programmatic-blur latch before the next real focus/blur cycle.
@@ -192,8 +194,7 @@ export function CreateHostedReviewBasePicker({
           onKeyDown={handleKeyDown}
           // Name the actual default, which may be trunk rather than main.
           placeholder={
-            trimmedRepoDefault ||
-            t('auto.components.right.sidebar.SourceControl.e64a632456', 'main')
+            repoDefaultLabel || t('auto.components.right.sidebar.SourceControl.e64a632456', 'main')
           }
           className={cn(COMPOSER_FIELD_CLASS, 'pl-2 pr-7')}
         />
@@ -210,7 +211,8 @@ export function CreateHostedReviewBasePicker({
           className="max-h-40 overflow-auto rounded-md border border-input bg-popover p-1 shadow-xs scrollbar-sleek"
         >
           {baseResults.map((ref, index) => {
-            const selected = stripBaseRef(base) === ref
+            const branch = stripBaseRef(ref)
+            const selected = baseLabel === branch
             return (
               <button
                 key={ref}
@@ -229,7 +231,7 @@ export function CreateHostedReviewBasePicker({
                   commitSearch(ref)
                 }}
               >
-                <span className="truncate">{ref}</span>
+                <span className="truncate">{branch}</span>
                 {selected ? <Check className="size-3 shrink-0" aria-hidden="true" /> : null}
               </button>
             )
@@ -242,7 +244,7 @@ export function CreateHostedReviewBasePicker({
           {t(
             'auto.components.right.sidebar.CreateHostedReviewBasePicker.da4d57c9c2',
             'Leave empty to use {{value0}}.',
-            { value0: trimmedRepoDefault }
+            { value0: repoDefaultLabel }
           )}
         </p>
       ) : null}

@@ -32,7 +32,6 @@ import type {
 } from '@/store/slices/hosted-review/generation/pull-request-generation-state'
 import type { PullRequestGenerationOptions } from '@/store/slices/hosted-review/generation/pull-request-generation-auto-submit'
 import type { HostedReviewProvider } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
-import { normalizeHostedReviewBaseRef as stripBaseRef } from '../../../../../../shared/source-control/hosted-review/hosted-review-refs'
 import type { SourceControlStoreActions } from '../listing/use-store-actions'
 import type { SourceControlWorktreeContext } from '../listing/use-worktree-context'
 import type { SourceControlStatusRefresh } from '../sync/use-status-refresh'
@@ -154,7 +153,7 @@ export function useSourceControlPullRequestGeneration({
               connectionId: context.connectionId
             },
             {
-              base: stripBaseRef(seed.base.trim()),
+              base: seed.base.trim(),
               title: seed.title,
               body: seed.body,
               draft: seed.draft,
@@ -185,7 +184,7 @@ export function useSourceControlPullRequestGeneration({
               record,
               requestId,
               result: {
-                base: stripBaseRef(result.fields.base),
+                base: result.fields.base.trim(),
                 title: result.fields.title,
                 body: result.fields.body,
                 draft: result.fields.draft

@@ -80,7 +80,8 @@ export function useSourceControlCreatePrIntentReview({
         eligibilityDefaultBaseRef: eligibility.defaultBaseRef,
         composerBaseRef: prBase
       }).trim()
-      if (!base || stripBaseRef(base).toLowerCase() === stripBaseRef(token.branch).toLowerCase()) {
+      const baseBranch = stripBaseRef(base)
+      if (!baseBranch || baseBranch === normalizeHostedReviewHeadRef(token.branch)) {
         setCreatePrIntentNotice(operationStore, {
           tone: 'destructive',
           message: translate(

@@ -109,7 +109,8 @@ export function useSourceControlHostedReviewCreation({
         repo: activeRepo
       })
       const fields = generated ?? { base: prBase, title: prTitle, body: prBody, draft: prDraft }
-      const base = stripBaseRef(fields.base).trim()
+      const base = fields.base.trim()
+      const baseBranch = stripBaseRef(base)
       const title = fields.title.trim()
 
       if (!title) {
@@ -124,7 +125,7 @@ export function useSourceControlHostedReviewCreation({
         return
       }
 
-      if (!base || stripBaseRef(base).toLowerCase() === stripBaseRef(branchName).toLowerCase()) {
+      if (!baseBranch || baseBranch === normalizeHostedReviewHeadRef(branchName)) {
         setCreatePrIntentNotice(operationStore, {
           tone: 'destructive',
           message: translate(

@@ -1,15 +1,17 @@
 import type { BaseRefSearchResult } from '../../repository/repo-types'
 
+// Match one namespace so the branch name's own prefixes survive.
+const QUALIFIED_BRANCH_PREFIX = /^refs\/(?:heads\/|remotes\/[^/]+\/)/
+
 export function normalizeHostedReviewHeadRef(ref: string): string {
-  return ref
-    .trim()
-    .replace(/^refs\/heads\//, '')
-    .replace(/^refs\/remotes\/[^/]+\//, '')
+  return ref.trim().replace(QUALIFIED_BRANCH_PREFIX, '')
 }
 
 export function normalizeHostedReviewBaseRef(ref: string): string {
-  const normalized = normalizeHostedReviewHeadRef(ref)
-  return normalized.replace(/^(origin|upstream)\//, '')
+  const trimmed = ref.trim()
+  return trimmed.startsWith('refs/')
+    ? normalizeHostedReviewHeadRef(trimmed)
+    : trimmed.replace(/^(?:origin|upstream)\//, '')
 }
 
 /** Exclude only a remote's direct symbolic HEAD, preserving branches like feature/HEAD. */
@@ -36,15 +38,13 @@ export function normalizeCreateReviewBaseSearchResults(
   const branches: string[] = []
   for (const result of results) {
     // APIs need branch names; detailed search resolves remote-qualified refs, including slash-containing remote names.
-    const branch =
-      result.refName.startsWith('refs/') && result.localBranchName
-        ? result.localBranchName.trim()
-        : normalizeHostedReviewBaseRef((result.localBranchName || result.refName).trim())
+    const branch = result.localBranchName.trim() || normalizeHostedReviewBaseRef(result.refName)
     if (!branch || seen.has(branch)) {
       continue
     }
     seen.add(branch)
-    branches.push(branch)
+    // Keep literal names that would otherwise be read as remote shorthand or a namespace.
+    branches.push(normalizeHostedReviewBaseRef(branch) === branch ? branch : `refs/heads/${branch}`)
   }
   return branches
 }

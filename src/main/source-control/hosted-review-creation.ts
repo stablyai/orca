@@ -74,7 +74,7 @@ async function validateCurrentBranchCanCreateReview(
     const eligibility = await getHostedReviewCreationEligibility({
       repoPath,
       branch: requestedHead || currentBranch,
-      base: submittedBase,
+      base: input.base,
       hasUncommittedChanges: dirty,
       hasUpstream: upstreamStatus.hasUpstream,
       ahead: upstreamStatus.ahead,
@@ -203,7 +203,7 @@ export async function getHostedReviewCreationEligibility(
       nextAction: null
     }
   }
-  if (baseBranch && branch.toLowerCase() === baseBranch.toLowerCase()) {
+  if (baseBranch && branch === baseBranch) {
     return { ...baseResult, canCreate: false, blockedReason: 'default_branch', nextAction: null }
   }
   if (args.hasUncommittedChanges) {
