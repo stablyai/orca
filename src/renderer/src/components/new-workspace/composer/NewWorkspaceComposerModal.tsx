@@ -239,6 +239,7 @@ function QuickTabBody({
     await submitQuick(quickAgent, {
       // Blank Terminal is the setup-only create: no agent, and no extra shell beside setup.
       setupOnly: quickAgent === null,
+      cnbReferenceUrl: modalData.cnbReferenceUrl,
       launchChoice: launchSelection.choice,
       onLegacyPreparationFailure: (error) => {
         if (isSubmissionCancelled()) {

@@ -22,6 +22,7 @@ export type ComposerModalData = {
     contextKey?: string
   }
   directSetup?: DirectWorkItemSetupRequest
+  cnbReferenceUrl?: string
   prefilledName?: string
   initialRepoId?: string
   initialEphemeralVmRecipeId?: string
