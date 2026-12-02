@@ -68,20 +68,20 @@ function holdPayload(hold: Hold, outcome?: WorkerApprovalOutcome): WorkerApprova
   return outcome ? closedApproval(open, outcome) : open
 }
 
-function matchesHoldPrompt(
-  hold: Hold,
-  lines: readonly string[] | null
-): AntigravityPermissionPrompt | null {
+function refused(message: string): TerminalWorkerApprovalAnswer {
+  return { ok: false, code: 'approval_refused', message }
+}
+
+function matchesHoldPrompt(hold: Hold, lines: readonly string[] | null) {
   const current = lines && parseAntigravityPermissionPrompt(lines)
   return current?.fingerprint === hold.prompt.fingerprint ? current : null
 }
 
 function mintApprovalId(seed: unknown[]): string {
-  const digest = createHash('sha256')
+  const hash = createHash('sha256')
     .update(JSON.stringify(['antigravity', ...seed]))
     .digest('hex')
-    .slice(0, 16)
-  return `${TERMINAL_APPROVAL_ID_PREFIX}${digest}`
+  return `${TERMINAL_APPROVAL_ID_PREFIX}${hash.slice(0, 16)}`
 }
 
 export class AntigravityTerminalApprovalHolds {
@@ -169,37 +169,40 @@ export class AntigravityTerminalApprovalHolds {
     decision: WorkerApprovalDecision
     message: string
   }): Promise<TerminalWorkerApprovalAnswer> {
+    const { dispatchId, approvalId, decision } = input
     const notOpen: TerminalWorkerApprovalAnswer = {
       ok: false,
       code: 'approval_not_open',
-      message: `This prompt is no longer open: ${input.approvalId} was answered, or left the worker's screen.`
+      message: `This prompt is no longer open: ${approvalId} was answered, or left the worker's screen.`
     }
-    const hold = this.byApprovalId.get(input.approvalId)
-    if (!hold || hold.state !== 'open' || hold.dispatch.id !== input.dispatchId) {
+    const hold = this.byApprovalId.get(approvalId)
+    if (!hold || hold.state !== 'open' || hold.dispatch.id !== dispatchId) {
       return notOpen
     }
     if (!this.stillBound(hold)) {
       this.close(hold, WORKER_ENDED)
       return notOpen
     }
-    const option = hold.prompt[input.decision]
+    const option = hold.prompt[decision]
     if (!option) {
-      const verb = input.decision === 'deny' ? 'refuse' : 'allow'
       return {
         ok: false,
         code: 'approval_option_missing',
-        message: `Approval ${input.approvalId} offers no way to ${verb} just this request. A person must answer it in the worker's terminal.`
+        message: `Approval ${approvalId} offers no way to ${decision === 'deny' ? 'refuse' : 'allow'} just this request. A person must answer it in the worker's terminal.`
       }
     }
     const before = await firstWithin(this.deps.setTimer, () => this.deps.readScreen(hold.paneKey))
     if (hold.state !== 'open' || !this.stillBound(hold)) {
       return notOpen
     }
-    const liveOption = matchesHoldPrompt(hold, before)?.[input.decision]
+    if (!before) {
+      return refused(
+        `Orca could not read the worker's screen to check ${approvalId}, so it sent no answer. Try again.`
+      )
+    }
+    const liveOption = matchesHoldPrompt(hold, before)?.[decision]
     if (!liveOption || liveOption.key !== option.key) {
-      if (before) {
-        this.closeFromScreen(hold, before)
-      }
+      this.closeFromScreen(hold, before)
       return notOpen
     }
     hold.state = 'answering'
@@ -207,8 +210,7 @@ export class AntigravityTerminalApprovalHolds {
     hold.timer = null
     const shown = (): boolean =>
       this.stillBound(hold) &&
-      matchesHoldPrompt(hold, this.deps.readScreen(hold.paneKey))?.[input.decision]?.key ===
-        option.key
+      matchesHoldPrompt(hold, this.deps.readScreen(hold.paneKey))?.[decision]?.key === option.key
     const written = await this.deps.sendKey(hold.handle, option.key, shown).catch(() => false)
     const left = written
       ? await firstWithin(this.deps.setTimer, () => {
@@ -217,10 +219,13 @@ export class AntigravityTerminalApprovalHolds {
         })
       : null
     if (!left || hold.state !== 'answering') {
-      const reason = written
-        ? `The worker's terminal did not take the answer to ${input.approvalId}, so the prompt is still open. Try again.`
-        : `Orca could not send the answer to ${input.approvalId} in the worker's terminal. Try again.`
-      return this.reopenOrClose(hold, notOpen, reason)
+      return this.reopenOrClose(
+        hold,
+        notOpen,
+        written
+          ? `The worker's terminal did not take the answer to ${approvalId}, so the prompt is still open. Try again.`
+          : `Orca could not send the answer to ${approvalId} in the worker's terminal. Try again.`
+      )
     }
     hold.state = 'answered'
     this.release(hold)
@@ -245,7 +250,7 @@ export class AntigravityTerminalApprovalHolds {
       return notOpen
     }
     this.watchDialog(hold)
-    return { ok: false, code: 'approval_refused', message }
+    return refused(message)
   }
 
   private watchDialog(hold: Hold): void {
@@ -290,18 +295,13 @@ export class AntigravityTerminalApprovalHolds {
       return
     }
     hold.reported = false
-    const outcome: WorkerApprovalOutcome = {
+    const approval = holdPayload(hold, {
       by: how?.by ?? 'unknown',
       decision: how?.decision ?? null,
       reason: null,
       reasonDelivered: false
-    }
-    reportWorkerApprovalClosed(
-      hold.db,
-      hold.dispatch,
-      { from: hold.handle, approval: holdPayload(hold, outcome) },
-      this.deps
-    )
+    })
+    reportWorkerApprovalClosed(hold.db, hold.dispatch, { from: hold.handle, approval }, this.deps)
   }
 
   private release(hold: Hold): void {

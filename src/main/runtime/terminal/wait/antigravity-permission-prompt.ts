@@ -168,8 +168,12 @@ function extractContext(
       LEAD_IN_LINE_RE.test(rows[index + 1])
   )
   const ruleIndex = openingIndex !== -1 ? openingIndex : lastRuleIndex
+  const overScanWindow = ruleIndex !== -1 && questionIndex - ruleIndex > MAX_SCAN_LINES
   const bodyStart =
-    ruleIndex !== -1 ? ruleIndex + 1 : Math.max(0, questionIndex - MAX_DETAIL_LINES_WITHOUT_RULE)
+    ruleIndex !== -1 && !overScanWindow
+      ? ruleIndex + 1
+      : Math.max(0, questionIndex - MAX_DETAIL_LINES_WITHOUT_RULE)
+  const clippedStart = (ruleIndex === -1 || overScanWindow) && bodyStart > 0
   const bodyLines = rows.slice(bodyStart, questionIndex)
   let reason: string | null = null
   const detailLines: string[] = []
@@ -185,13 +189,15 @@ function extractContext(
     detailLines.push(line)
   }
   const rawDetail = detailLines.join('\n').trim()
-  const detail =
+  const truncatedChars = rawDetail.length > SUMMARY_DETAIL_MAX_CHARS
+  const boundedDetail =
     rawDetail.length === 0
       ? null
-      : rawDetail.length > SUMMARY_DETAIL_MAX_CHARS
+      : truncatedChars
         ? `${rawDetail.slice(0, SUMMARY_DETAIL_MAX_CHARS)}\u2026`
         : rawDetail
-  const headerCandidate = ruleIndex > 0 ? rows[ruleIndex - 1] : undefined
+  const detail = boundedDetail && clippedStart ? `\u2026\n${boundedDetail}` : boundedDetail
+  const headerCandidate = ruleIndex > 0 && !overScanWindow ? rows[ruleIndex - 1] : undefined
   const tool =
     headerCandidate &&
     headerCandidate.length <= 40 &&
@@ -199,14 +205,15 @@ function extractContext(
     !HORIZONTAL_RULE_RE.test(headerCandidate)
       ? headerCandidate
       : undefined
-  return { ...(tool ? { tool } : {}), detail, reason, startUnsure: openingIndex !== -1 }
+  const startUnsure = openingIndex !== -1 || ruleIndex === -1 || overScanWindow || truncatedChars
+  return { ...(tool ? { tool } : {}), detail, reason, startUnsure }
 }
 
 /** Parses an active Antigravity permission prompt at the bottom of the screen, or null if absent. */
 export function parseAntigravityPermissionPrompt(
   lines: readonly string[]
 ): AntigravityPermissionPrompt | null {
-  const rows = nonBlankTrimmed(lines).slice(-MAX_SCAN_LINES)
+  const rows = nonBlankTrimmed(lines)
   if (rows.length < 4) {
     return null
   }

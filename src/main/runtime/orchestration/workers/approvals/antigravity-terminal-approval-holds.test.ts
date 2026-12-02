@@ -382,4 +382,41 @@ describe('AntigravityTerminalApprovalHolds', () => {
     expect(allowAttempt).toMatchObject({ ok: false, code: 'approval_option_missing' })
     expect(h.sentKeys).toEqual([])
   })
+
+  it('refuses with approval_refused and keeps the hold open when the screen is temporarily unreadable', async () => {
+    const h = setupHarness(COMMAND_PROMPT_A)
+    const holds = new AntigravityTerminalApprovalHolds({
+      notify: () => {},
+      resolveWorker: () => ({ db: h.database, handle: HANDLE, dispatch: h.dispatch }),
+      readAgentType: () => 'antigravity',
+      isPaneWorking: () => false,
+      processIncarnation: () => 'inc-1',
+      readScreen: () => screen,
+      sendKey: async (_handle, key) => {
+        h.sentKeys.push({ handle: HANDLE, key })
+        return true
+      },
+      setTimer: (run, delayMs) => {
+        // Drive firstWithin (100ms) immediately without re-arming the 500ms dialog poll loop.
+        if (delayMs < 500) {
+          queueMicrotask(run)
+        }
+        return { cancel() {} }
+      }
+    })
+    let screen: readonly string[] | null = COMMAND_PROMPT_A
+    const payload = await holds.takeOpenApproval(PANE, h.dispatch.id)
+    expect(payload).not.toBeNull()
+
+    screen = null
+    const result = await holds.answer({
+      dispatchId: h.dispatch.id,
+      approvalId: payload!.approvalId,
+      decision: 'allow',
+      message: 'go'
+    })
+    expect(result).toMatchObject({ ok: false, code: 'approval_refused' })
+    expect(h.sentKeys).toEqual([])
+    expect(holds.isHeld(payload!.approvalId)).toBe(true)
+  })
 })
