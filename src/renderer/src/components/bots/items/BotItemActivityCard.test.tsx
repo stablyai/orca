@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 // Every Activity row kind renders through the one shared card and names who did it first. Layout (the
 // avatar and body columns) is checked in Chromium on the `everyKindNarrow` fixture, not here.
-import { cleanup, render } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, expect, it } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { makeTestBotItem } from '../../../../../shared/bots/bot-item.test-fixture'
@@ -97,4 +97,35 @@ it('renders every row kind as the shared card, its actor named first', () => {
   expect(headings.map((text, index) => text.startsWith(actors[index]!))).not.toContain(false)
   expect(cards.at(-1)?.textContent).toContain('CI on the merge commit')
   expect(cards.map((card) => card.textContent).join('\n')).toContain('Shipped')
+})
+
+it('labels each opened field of a two-field edit above its own before and after', () => {
+  const edit: BotItemEvent = {
+    id: 'e1',
+    kind: 'edited',
+    actor: agent,
+    data: {
+      fields: {
+        title: { from: 'Fix B', to: 'Merge fix B' },
+        doneMeans: { from: 'Merged', to: 'Merged and tagged' }
+      }
+    },
+    at: 1
+  }
+  render(
+    <TooltipProvider>
+      <BotItemActivityList
+        bot={fixtureCos}
+        item={makeTestBotItem(1, { owner: { botId: fixtureCos.id, name: fixtureCos.name } })}
+        events={[edit]}
+      />
+    </TooltipProvider>
+  )
+  for (const toggle of screen.getAllByRole('button', { expanded: false })) {
+    fireEvent.click(toggle)
+  }
+  const blocks = ['title', 'done means'].map(
+    (label) => screen.getByText(label, { exact: true }).parentElement?.textContent
+  )
+  expect(blocks).toEqual(['titleFix BMerge fix B', 'done meansMergedMerged and tagged'])
 })

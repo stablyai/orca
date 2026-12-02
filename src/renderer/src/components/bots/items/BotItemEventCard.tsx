@@ -262,7 +262,15 @@ export function BotItemEventCard({
           {diffs.map(([field, change]) => {
             const diff: { from?: unknown; to?: unknown } =
               typeof change === 'object' && change !== null ? change : {}
-            return <Diff key={field} from={str(diff.from)} to={str(diff.to)} />
+            // Each before and after under its field's name, so several read apart from their headings.
+            return (
+              <div key={field} className="mt-1 first:mt-0">
+                <div className="text-xs text-muted-foreground first-letter:uppercase">
+                  {fieldName(field, t)}
+                </div>
+                <Diff from={str(diff.from)} to={str(diff.to)} />
+              </div>
+            )
           })}
         </div>
       ) : null}
