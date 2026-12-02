@@ -1,11 +1,15 @@
 import { describe, expect, it } from 'vitest'
 import { agentJournalItemKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { createClaudeJournalTranslator } from '../structured/journal/claude-structured-journal-translation'
+import type { ClaudeBackgroundTaskRow } from './claude-background-task-row-lifecycle'
 
 const CALL = 'toolu_background'
 const TASK = 'bm5w1s2mv'
 
-function harness(tool: { name: string; input: Record<string, unknown> }) {
+function harness(
+  tool: { name: string; input: Record<string, unknown> },
+  keptBackgroundTasks: ClaudeBackgroundTaskRow[] = []
+) {
   const states = new Map<string, unknown>()
   const journal = createClaudeJournalTranslator({
     sink: {
@@ -20,6 +24,12 @@ function harness(tool: { name: string; input: Record<string, unknown> }) {
       appendTombstone: () => {},
       publish: () => {}
     }
+  })
+  journal.adoptKept({
+    turn: null,
+    tools: [],
+    subagentLaunches: new Map(),
+    backgroundTasks: keptBackgroundTasks
   })
   let uuid = 0
   const frame = (message: Record<string, unknown>, startsTurn?: true) =>
@@ -82,5 +92,36 @@ describe('Claude background task rows', () => {
       status: 'completed'
     })
     expect([...states.values()]).toEqual(rows)
+  })
+
+  it('settles a Monitor row an earlier app left working when the replay reaches its call', () => {
+    const { states, frame } = harness(
+      { name: 'Monitor', input: { command: 'tail -F build.log' } },
+      [
+        {
+          block: {
+            type: 'background-task',
+            taskId: TASK,
+            kind: 'command',
+            label: 'Watch the build',
+            parentToolUseId: CALL,
+            state: 'working',
+            startedAt: 500
+          },
+          lastSerialized: null,
+          toolUseId: CALL,
+          terminalNotificationReceived: false,
+          generation: 1
+        }
+      ]
+    )
+    frame({
+      type: 'system',
+      subtype: 'task_notification',
+      task_id: TASK,
+      tool_use_id: CALL,
+      status: 'completed'
+    })
+    expect([...states.values()]).toEqual(['done'])
   })
 })

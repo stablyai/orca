@@ -1,7 +1,7 @@
 import { fork, spawn, type ChildProcess } from 'node:child_process'
 import { constants as fsConstants, writeFileSync } from 'node:fs'
 import { access } from 'node:fs/promises'
-import { dirname, join, resolve } from 'node:path'
+import { dirname, join } from 'node:path'
 import { createInterface } from 'node:readline'
 import {
   createWatcherCanaryDirectory,
@@ -14,6 +14,12 @@ import {
 } from './parcel-watcher-child-termination'
 import type { WatcherToHostMessage } from '../parcel-watcher-process-protocol'
 import { trackRustNativeDaemonLaunch } from '../../../../telemetry/rust-native-daemon-telemetry'
+import {
+  currentWorkerEntryLayout,
+  resolveDevCheckoutRoot,
+  resolveEntryScriptDir,
+  type WorkerEntryLayout
+} from '../../../../worker-threads/worker-thread-entry-path'
 
 export type LaunchedWatcherChild = {
   child: ChildProcess
@@ -32,25 +38,27 @@ function isRustSidecarEnabled(): boolean {
   return process.env.ORCA_USE_RUST_WATCHER !== '0'
 }
 
-function rustSidecarCandidates(): string[] {
+export function rustSidecarCandidates(
+  layout: WorkerEntryLayout = currentWorkerEntryLayout(__dirname)
+): string[] {
   const binName = process.platform === 'win32' ? 'orca-sidecar.exe' : 'orca-sidecar'
-  const resourcesPath =
-    'resourcesPath' in process && typeof process.resourcesPath === 'string'
-      ? process.resourcesPath
-      : null
   const execDir = dirname(process.execPath)
-  const scriptArg = process.argv[1]
-  const scriptDir =
-    scriptArg && !scriptArg.startsWith('/$bunfs/') && !/^[A-Za-z]:\\~BUN\\/.test(scriptArg)
-      ? dirname(resolve(scriptArg))
-      : null
+  // Electron's argv[1] is a user argument, not a script: only plain-Node hosts (orcad) get a script dir.
+  const scriptDir = resolveEntryScriptDir()
+  // Never resolve relative to process.cwd(): a cloned repo could plant native/orca-sidecar/... and run at startup.
+  const checkoutRoot = resolveDevCheckoutRoot(layout)
+  const devCandidates = checkoutRoot
+    ? [
+        join(checkoutRoot, 'native/orca-sidecar/.build', process.arch, binName),
+        join(checkoutRoot, 'native/orca-sidecar/target/release', binName)
+      ]
+    : []
   return [
-    ...(resourcesPath ? [join(resourcesPath, 'bin', binName)] : []),
+    ...(layout.resourcesPath ? [join(layout.resourcesPath, 'bin', binName)] : []),
     ...(scriptDir ? [join(scriptDir, 'bin', binName), join(scriptDir, binName)] : []),
     join(execDir, 'bin', binName),
     join(execDir, binName),
-    resolve(process.cwd(), 'native', 'orca-sidecar', '.build', process.arch, binName),
-    resolve(process.cwd(), 'native', 'orca-sidecar', 'target', 'release', binName)
+    ...devCandidates
   ]
 }
 

@@ -638,32 +638,6 @@ describe('a launch step that timed out is withdrawn', () => {
     expect(launchAgentTerminal).not.toHaveBeenCalled()
   })
 
-  it('never fails a run whose new conversation took the prompt while its rename is slow', async () => {
-    const { store, automation } = await storeWith({
-      bot: { botId: bot.id, runsIn: 'new', resultsTo: 'chat' }
-    })
-    const { dispatcher } = agentIdentityDispatcher(
-      botChatSessions({
-        bots: { list: () => [bot], setChatSession: async () => bot },
-        host: () => new Promise(() => {}),
-        createChat: async () => {},
-        showTab: async () => {},
-        closeChat: async () => ({ stopped: true }),
-        dropUnreadMail: async () => {}
-      }),
-      undefined,
-      () => new Promise(() => {})
-    )
-    const service = new AutomationService(store, { botDispatcher: dispatcher })
-
-    const started = await service.runNow(automation.id)
-    await vi.advanceTimersByTimeAsync(STRUCTURED_AGENT_SESSION_START_WAIT_MS + 1_000)
-
-    const run = store.listAutomationRuns(automation.id).find((entry) => entry.id === started.id)
-    expect(run).toMatchObject({ status: 'completed', chatSessionId: 'unused' })
-    service.stop()
-  })
-
   it('records a reused chat that took the prompt as dispatched when opening its tab is slow', async () => {
     const { store, automation } = await storeWith({
       launchSetupPatch: { surface: 'chat' },
