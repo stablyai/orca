@@ -90,6 +90,8 @@ export type DaemonLaunchPolicy = {
   recycleStaleDaemonOnEveryPlatform?: boolean
   /** Force the Node daemon host (used by the lazy provider-relay daemon when primary PTYs run on Rust). */
   disableRustDaemon?: boolean
+  /** Distinct launchd label suffix so auxiliary daemons never collide with the primary label. */
+  macLaunchdLabelSuffix?: string
 }
 
 export function createOutOfProcessLauncher(
@@ -228,6 +230,7 @@ export function createOutOfProcessLauncher(
           pidPath,
           launchNonce,
           macosLoginSessionWatch,
+          macLaunchdLabelSuffix: policy.macLaunchdLabelSuffix,
           ...(spawnAdmission ? { spawnAdmission } : {})
         },
         launchStartedAtMs + MAC_STABLE_LAUNCH_HANDOFF_MS
