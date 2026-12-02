@@ -7,6 +7,7 @@ import {
   readParenthesizedTerminalPathRange,
   toParsedTerminalFileLink,
   trimGluedNonAsciiProse,
+  trimLeadingGluedCjkProse,
   trimTerminalPathBoundaryPunctuation,
   type DetectedTerminalFileLinkRange
 } from './terminal-file-link-detection-ranges'
@@ -81,9 +82,13 @@ function detectLocalPathLinks(lineText: string): {
     }
     // A guess: `docs/v2메모` may be the real name, so the host settles which reading exists.
     const unglued = trimGluedNonAsciiProse(range)
-    const ungluedLink = unglued ? toParsedTerminalFileLink(unglued) : null
-    if (ungluedLink) {
-      spacedPaths.push(ungluedLink)
+    // Prose glued on the left (`见src/a.ts文件`) is cut after the right side; `作业1/` keeps the right-cut reading.
+    const proseCut = trimLeadingGluedCjkProse(unglued ?? range)
+    for (const reading of [unglued, proseCut]) {
+      const readingLink = reading ? toParsedTerminalFileLink(reading) : null
+      if (readingLink) {
+        spacedPaths.push(readingLink)
+      }
     }
     // A closer followed by prose may also be a literal filename; let the host settle that reading.
     if (parenthesizedRange && literalRange && literalRange.endIndex > range.endIndex) {

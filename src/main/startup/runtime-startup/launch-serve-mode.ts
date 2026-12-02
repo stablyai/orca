@@ -7,6 +7,7 @@ import { OffscreenBrowserBackend } from '../../browser/backends/offscreen-browse
 import { memorySaverIdleMs } from '../../browser/backends/offscreen-page-idle-freeing'
 import { browserManager } from '../../browser/guest-lifecycle/manager/browser-manager'
 import { setAgentBrowserUseEnabledResolver } from '../../browser/browser-team-policy'
+import { setGiteaApiBaseUrlResolver } from '../../gitea/auth-config'
 import { startMainProcessRelayService } from '../cloud-startup/main-process-relay-startup'
 import type { ServeOptions } from '../serve-launch/serve-options'
 import { printServeReady } from '../serve-launch/main-process-serve'
@@ -41,6 +42,7 @@ export async function launchServeMode(
   setAgentBrowserUseEnabledResolver(
     () => state.store?.getSettings().agentBrowserUseEnabled !== false
   )
+  setGiteaApiBaseUrlResolver(() => state.store?.getSettings().giteaApiBaseUrl)
   await state.initialProxyApplicationReady
   connectMainProcessConnectorCloud()
   // Give WSL registration brief migration time without letting slow repair hold all RPC readiness.

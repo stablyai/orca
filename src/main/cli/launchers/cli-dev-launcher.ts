@@ -53,12 +53,13 @@ export function buildUnixCliLauncher(
   execPathValue: string,
   cliEntryPath: string,
   userDataPath: string,
-  runtime: 'electron' | 'node' = 'electron'
+  runtime: 'electron' | 'node' | 'bun-compiled' = 'electron'
 ): string {
-  if (runtime === 'node') {
+  if (runtime === 'node' || runtime === 'bun-compiled') {
+    const bunModeLine = runtime === 'bun-compiled' ? '\nexport BUN_BE_BUN=1' : ''
     return `#!/usr/bin/env sh
 set -eu
-export ORCA_USER_DATA_PATH=${quotePosixShellDoubleQuotedApostrophe(userDataPath)}
+export ORCA_USER_DATA_PATH=${quotePosixShellDoubleQuotedApostrophe(userDataPath)}${bunModeLine}
 unset NODE_OPTIONS NODE_REPL_EXTERNAL_MODULE ELECTRON_RUN_AS_NODE
 exec ${quotePosixShellDoubleQuotedApostrophe(execPathValue)} ${quotePosixShellDoubleQuotedApostrophe(cliEntryPath)} "$@"
 `

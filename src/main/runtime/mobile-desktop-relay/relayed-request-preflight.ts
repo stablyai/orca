@@ -52,6 +52,8 @@ export async function runRelayedRequestPreflight(args: {
       verifyRelayedGitHubAuthority(verifyArgs) ??
       verifyRelayedAntigravityGeneration({
         ...verifyArgs,
+        hosts: args.hosts,
+        host,
         capabilityCache: link.antigravityCapabilities,
         signal: pendingGeneration?.abortController.signal,
         connectionSignal: link.abortController.signal
