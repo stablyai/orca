@@ -1,9 +1,7 @@
-// A phone paired on a host that did not record what it was shown may hold a draft for any workspace.
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-
 import { removeTreeSync } from '../../../../../shared/file-write/windows-transient-lock-removal'
 import { DeviceRegistry } from './device-registry'
 import { DEVICE_REGISTRY_FILENAME } from './mobile-pairing-files'
@@ -49,22 +47,16 @@ describe('paired phones with unrecorded exposure', () => {
     expect(new DeviceRegistry(dir).hasPairedClientWithUnrecordedExposure()).toBe(true)
   })
 
-  it('records exposure for a browser paired after the upgrade', () => {
-    const registry = new DeviceRegistry(dir)
-    const browser = registry.addDevice('browser', 'runtime')
-    registry.updateLastSeen(browser.deviceId)
+  it.each(['mobile', 'runtime'] as const)(
+    'records exposure for a %s client paired after the upgrade, across a restart',
+    (scope) => {
+      const registry = new DeviceRegistry(dir)
+      registry.updateLastSeen(registry.addDevice('client', scope).deviceId)
 
-    expect(new DeviceRegistry(dir).hasPairedClientWithUnrecordedExposure()).toBe(false)
-  })
-
-  it('records exposure for a phone paired after the upgrade, across a restart', () => {
-    const registry = new DeviceRegistry(dir)
-    const phone = registry.addDevice('phone', 'mobile')
-    registry.updateLastSeen(phone.deviceId)
-
-    expect(registry.hasPairedClientWithUnrecordedExposure()).toBe(false)
-    expect(new DeviceRegistry(dir).hasPairedClientWithUnrecordedExposure()).toBe(false)
-  })
+      expect(registry.hasPairedClientWithUnrecordedExposure()).toBe(false)
+      expect(new DeviceRegistry(dir).hasPairedClientWithUnrecordedExposure()).toBe(false)
+    }
+  )
 
   it('keeps a pre-upgrade phone unrecorded when it moves to a device key', () => {
     writePreUpgradeRegistry()

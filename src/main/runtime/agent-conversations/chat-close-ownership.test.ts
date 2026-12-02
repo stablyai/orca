@@ -19,16 +19,14 @@ function ownership(resource: Record<string, string>) {
   return chatCloseOwnership(...(args as Parameters<typeof chatCloseOwnership>))
 }
 
-it('retires a worker chat only after its terminal is released and not kept open', () => {
-  const owned = { ownership_state: 'owned', release_state: 'not_requested', retained_reason: '' }
-  expect(ownership(owned)).toBe('kept_open')
-  expect(
-    ownership({ ...owned, release_state: 'retained', retained_reason: 'user_requested' })
-  ).toBe('kept_open')
-  expect(ownership({ ...owned, release_state: 'retained', retained_reason: 'user_kept' })).toBe(
-    'kept_open'
-  )
-  expect(ownership({ ...owned, ownership_state: 'released', release_state: 'released' })).toBe(
-    'worker'
-  )
-})
+it.each([
+  ['owned', 'not_requested', '', 'kept_open'],
+  ['owned', 'retained', 'user_requested', 'kept_open'],
+  ['owned', 'retained', 'user_kept', 'kept_open'],
+  ['released', 'released', '', 'worker']
+])(
+  'classifies a %s worker in release state %s (%s) as %s',
+  (ownership_state, release_state, retained_reason, expected) => {
+    expect(ownership({ ownership_state, release_state, retained_reason })).toBe(expected)
+  }
+)

@@ -1,5 +1,3 @@
-// A phone's first exposure must be on disk before the projection reaches the phone; a crash in the
-// debounce window would otherwise forget that the phone may hold a draft for the workspace.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
@@ -45,17 +43,13 @@ describe('mobile tab selection writes', () => {
     rmSync(testState.dir, { recursive: true, force: true })
   })
 
-  it('leaves a routine selection to the debounced save', () => {
+  it.each([
+    ['leaves a routine selection to the debounced save', false, undefined],
+    ['writes a durable exposure before returning', true, exposure]
+  ])('%s', (_, durable, written) => {
     const store = createStore()
     store.flush()
-    store.setMobileClientTabSelections(exposure)
-    expect(persistedSelections()).toBeUndefined()
-  })
-
-  it('writes a durable exposure before returning', () => {
-    const store = createStore()
-    store.flush()
-    store.setMobileClientTabSelections(exposure, { durable: true })
-    expect(persistedSelections()).toEqual(exposure)
+    store.setMobileClientTabSelections(exposure, { durable })
+    expect(persistedSelections()).toEqual(written)
   })
 })
