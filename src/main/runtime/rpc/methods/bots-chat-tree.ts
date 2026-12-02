@@ -20,6 +20,15 @@ import {
   type BotChatTreeViewer
 } from '../../../bots/bot-chat-tree-viewer'
 import type { RpcContext } from '../core'
+import type { BotChatHostTree } from '../../../../shared/bots/bot-chat-tree-homes'
+import type { BotHomeOf } from '../../../../shared/bots/bot-home-of'
+
+/** Each Home's person by its host chat id, as the host tree routes them. */
+function whoseHomesOf(tree: BotChatHostTree): Map<string, BotHomeOf> {
+  return new Map(
+    tree.chats.flatMap((chat) => (chat.whoseHome ? [[chat.chatId, chat.whoseHome] as const] : []))
+  )
+}
 
 /** Who reads an agent's chats: the owner, or a teammate, who reaches every chat as the owner does
  *  (teammate-rules.ts, rule 1); only Homes and read marks read differently. */
@@ -53,7 +62,7 @@ export const BOT_CHAT_TREE_METHODS = [
           : { ...params, chatId: hostChatId(params.chatId, viewer.person) }
       const tree = await readSharedBotChatTree(runtime, read)
       const view = botChatTreeForViewer(tree, viewer, { page: params.chatId !== undefined })
-      return withBotChatPeople(runtime, bot, view, viewer.person)
+      return withBotChatPeople(runtime, bot, view, viewer.person, whoseHomesOf(tree))
     }
   }),
   // Each bot's own side chats, pane and title, so its row's line says what any of them is doing.
@@ -84,16 +93,23 @@ export const BOT_CHAT_TREE_METHODS = [
       context.runtime.bots.assertEnabled()
       const viewer = chatTreeViewerOf(context)
       const bot = context.runtime.bots.list().find((entry) => entry.id === params.botId)
+      const host = runtimeBotChatSearchHost(context.runtime)
+      // The same tree read the search makes (`recentBotChatTreeParts` keeps it), for its Homes.
+      const homes = await host
+        .treeParts(params.botId)
+        .then((parts) => whoseHomesOf(parts.tree))
+        .catch(() => new Map<string, BotHomeOf>())
       return withBotChatPeople(
         context.runtime,
         bot,
         await searchBotChats(
-          runtimeBotChatSearchHost(context.runtime),
+          host,
           params,
           viewer,
-          botChatsOfPerson(context.runtime, bot, viewer.person, params.person)
+          botChatsOfPerson(context.runtime, bot, viewer.person, params.person, homes)
         ),
-        viewer.person
+        viewer.person,
+        homes
       )
     }
   })

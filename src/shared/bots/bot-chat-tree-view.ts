@@ -10,7 +10,7 @@ import { shownRowCount } from '../list-overflow'
 import { CONNECTOR_SOURCE_NAMES } from '../connectors/external-conversation-link'
 import type { BotChatSearchResult } from './bot-chat-search'
 import { isBotGroupMemberSession } from './bot-group'
-import { botChatPickHas, type BotChatPersonPick } from './bot-chat-people'
+import { botChatOfPick, type BotChatPersonPick } from './bot-chat-people'
 
 /** A chat a search found; `matches` lists only the workers that hit when the chat itself didn't. */
 export type BotChatSearchHit = { chat: BotChatTreeChat; matches: ReadonlySet<string> | null }
@@ -191,10 +191,13 @@ export function botChatListView(
   const searching = query.trim() !== ''
   const picked = pick.kind !== 'everyone'
   if (picked) {
-    chats = chats.filter((chat) => botChatPickHas(pick, chat))
+    chats = chats.flatMap((chat) => botChatOfPick(pick, chat) ?? [])
   }
   const found = searching
-    ? (search?.hits ?? []).filter((hit) => !picked || botChatPickHas(pick, hit.chat))
+    ? (search?.hits ?? []).flatMap((hit) => {
+        const chat = botChatOfPick(pick, hit.chat)
+        return chat ? [chat === hit.chat ? hit : { ...hit, chat }] : []
+      })
     : chats
         .slice(0, shownRowCount(chats.length, first + CHAT_TREE_CAPS.step * steps))
         .map((chat) => ({ chat, matches: null }))

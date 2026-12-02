@@ -13,7 +13,7 @@ import { searchBotChats } from '../bot-chat-search-host'
 import { makeTestBot } from '../bot.test-fixture'
 import { NO_HOME_CHAT_ID } from '../../../shared/bots/bot-chat-tree-model'
 import { OWNER_UNMADE_HOME_ID } from '../bot-chat-tree-viewer'
-import { botPeoplePicker, botPersonPick } from '../../../shared/bots/bot-chat-people'
+import { botChatWhose, botPeoplePicker, botPersonPick } from '../../../shared/bots/bot-chat-people'
 import { botChatListView } from '../../../shared/bots/bot-chat-tree-view'
 
 const SHARES: NonNullable<Bot['shares']> = [
@@ -86,22 +86,21 @@ const chat = (chatId: string): BotChatTreeChat => ({
 describe('whose chat each of the owner’s chats is', () => {
   const ids = ['own', 'alice', 'boSlack', 'both', 'stranger', 'unrecorded']
   const people = (shares: Bot['shares']) =>
-    withBotChatPeople(sources(), { shares }, { chats: ids.map(chat) }).chats.map(
-      (entry) => entry.person
-    )
+    withBotChatPeople(sources(), { shares }, { chats: ids.map(chat) }).chats.map(botChatWhose)
+  const NAMELESS = BOT_TEAMMATE_FALLBACK_NAME
 
-  it('names a teammate by their share’s name alone, never its email, and no one else', () => {
+  it('names a teammate by their share’s name alone; several people, no one; a removed one, still them', () => {
     expect(people(SHARES)).toEqual([
-      undefined,
+      'owner',
       { accountId: 'acc-alice', name: 'Alice Park' },
-      { accountId: 'acc-bo', name: BOT_TEAMMATE_FALLBACK_NAME },
-      undefined,
-      undefined,
-      undefined
+      { accountId: 'acc-bo', name: NAMELESS },
+      'no-one',
+      { accountId: 'acc-gone', name: NAMELESS },
+      'owner'
     ])
   })
 
-  it('names the person of a Home not made yet, and no one whose share was declined', () => {
+  it('names the person of a Home not made yet, a declined share’s too', () => {
     const declined = SHARES.map((share) =>
       share.kind === 'account' && share.accountId === 'acc-alice'
         ? { ...share, declinedAt: 2 }
@@ -111,17 +110,12 @@ describe('whose chat each of the owner’s chats is', () => {
       sources(),
       { shares: declined },
       {
-        chats: [
-          chat('alice'),
-          chat(botHomePlaceholderId('acc-bo')),
-          chat(botHomePlaceholderId('acc-alice'))
-        ]
+        chats: [chat(botHomePlaceholderId('acc-bo')), chat(botHomePlaceholderId('acc-alice'))]
       }
     )
-    expect(read.chats.map((entry) => entry.person)).toEqual([
-      undefined,
-      { accountId: 'acc-bo', name: BOT_TEAMMATE_FALLBACK_NAME },
-      undefined
+    expect(read.chats.map((entry) => botChatWhose(entry))).toEqual([
+      { accountId: 'acc-bo', name: NAMELESS },
+      { accountId: 'acc-alice', name: expect.any(String) }
     ])
   })
 

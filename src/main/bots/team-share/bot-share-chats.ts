@@ -6,13 +6,19 @@ import { OWNER_ACTS_FOR } from '../../../shared/bots/bot-acts-for'
 import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import { tabListTeammate, teammateTabListKey, type TabPerson } from './teammate-rules'
 import type { Bot } from '../../../shared/bot-types'
-import type { BotChatTreeChat } from '../../../shared/bots/bot-chat-tree'
+import type { BotChatTreeChat, BotChatWhose } from '../../../shared/bots/bot-chat-tree'
 import {
+  botChatOfPick,
   botChatPerson,
-  botChatPickHas,
   botChatPickOfParam
 } from '../../../shared/bots/bot-chat-people'
-import { botSharePersonName, type BotHomeOf } from '../../../shared/bots/bot-home-of'
+import {
+  botHomePlaceholderAccount,
+  botSharePersonName,
+  sameBotHome,
+  type BotHomeOf
+} from '../../../shared/bots/bot-home-of'
+import { NO_HOME_CHAT_ID } from '../../../shared/bots/bot-chat-tree-model'
 import { hostChatId } from '../bot-chat-tree-viewer'
 import type {
   BotShareCallerScope,
@@ -23,11 +29,10 @@ import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { botOfSession } from '../bot-session-tabs'
 import { actingShareScopeOf } from './teammate-view-caller'
 import {
-  botHomesOfChats,
   readBotConversationActsFor,
   type BotConversationActsForSources
 } from '../bot-conversation-acts-for'
-import { chatWorkPerson, isWorkOf } from './work-person'
+import { chatWorkPerson, isWorkOf, readWorkPeople, type WorkPerson } from './work-person'
 
 export function botShareScopeOf(
   context: Pick<RpcContext, 'callerScope'>
@@ -200,42 +205,83 @@ export function emptyChatReusableBy(
   }
 }
 
-/** The owner's chats, each a teammate's own naming them, by whose Home it falls under: the one place
- *  the desktop and the phone learn whose a chat is. A chat Orca never recorded stays the owner's.
- *  `read` is as `viewer` reads it (`viewerChatId`). */
+/** Each chat's and worker's person (`readWorkPeople`, the one rule an agent's status reads too): a
+ *  teammate's chat names them, a chat for several people or someone Orca cannot name is `noOne`, and a
+ *  worker whose Run another person started says whose (`whose`). The one place the desktop and the
+ *  phone learn whose a chat is. `read` is as `viewer` reads it (`viewerChatId`); `whoseHomes` holds
+ *  each Home's person by host chat id, as the host tree has them. */
 export function withBotChatPeople<T extends { chats: BotChatTreeChat[] }>(
   sources: BotConversationActsForSources,
   bot: Pick<Bot, 'shares'> | undefined,
   read: T,
-  viewer: BotHomeOf = 'owner'
+  viewer: BotHomeOf = 'owner',
+  whoseHomes: ReadonlyMap<string, BotHomeOf> = new Map()
 ): T {
   if (!bot?.shares?.some((share) => share.kind === 'account')) {
     return read
   }
   const hostIdOf = (chat: BotChatTreeChat) => hostChatId(chat.chatId, viewer)
-  const homes = botHomesOfChats(sources, bot, read.chats.map(hostIdOf))
+  const homeOf = (hostId: string): BotHomeOf | undefined => {
+    const placeholder = botHomePlaceholderAccount(hostId)
+    return (
+      whoseHomes.get(hostId) ??
+      (placeholder !== null
+        ? { accountId: placeholder }
+        : hostId === NO_HOME_CHAT_ID
+          ? 'owner'
+          : undefined)
+    )
+  }
+  const people = readWorkPeople(sources, {
+    chats: read.chats.map((chat) => {
+      const whoseHome = homeOf(hostIdOf(chat))
+      return { chatId: hostIdOf(chat), ...(whoseHome ? { whoseHome } : {}) }
+    }),
+    dispatchIds: read.chats.flatMap((chat) =>
+      [...chat.running, ...chat.finished].flatMap((worker) => worker.dispatchId ?? [])
+    )
+  })
+  const named = (person: WorkPerson): BotChatWhose =>
+    person === 'owner' || person === 'no-one' ? person : botChatPerson(bot, person.accountId)
   return {
     ...read,
     chats: read.chats.map((chat) => {
-      const of = homes.get(hostIdOf(chat))
-      return of && of !== 'owner' ? { ...chat, person: botChatPerson(bot, of.accountId) } : chat
+      const person = people.chats.get(hostIdOf(chat)) ?? 'owner'
+      const workers = (list: BotChatTreeChat['running']) =>
+        list.map((worker) => {
+          const run = worker.dispatchId ? people.dispatches.get(worker.dispatchId) : undefined
+          return run && !sameWorkPerson(run, person) ? { ...worker, whose: named(run) } : worker
+        })
+      const whose = named(person)
+      return {
+        ...chat,
+        ...(typeof whose === 'object' ? { person: whose } : {}),
+        ...(whose === 'no-one' ? { noOne: true as const } : {}),
+        running: workers(chat.running),
+        finished: workers(chat.finished)
+      }
     })
   }
 }
 
-/** A search's narrowing to one person's chats (`person` as `BotChatSearch` takes it; absent, all),
- *  by the same naming the list reads, so the limit counts only theirs. */
+function sameWorkPerson(a: WorkPerson, b: WorkPerson): boolean {
+  return a === 'no-one' || b === 'no-one' ? a === b : sameBotHome(a, b)
+}
+
+/** A search's narrowing to one person's chats and workers (`person` as `BotChatSearch` takes it;
+ *  absent, all), by the same naming the list reads, so the limit counts only theirs. */
 export function botChatsOfPerson(
   sources: BotConversationActsForSources,
   bot: Pick<Bot, 'shares'> | undefined,
   viewer: BotHomeOf,
-  person: string | null | undefined
+  person: string | null | undefined,
+  whoseHomes?: ReadonlyMap<string, BotHomeOf>
 ): (chats: BotChatTreeChat[]) => BotChatTreeChat[] {
   const pick = botChatPickOfParam(person)
   return (chats) =>
     pick.kind === 'everyone'
       ? chats
-      : withBotChatPeople(sources, bot, { chats }, viewer).chats.filter((chat) =>
-          botChatPickHas(pick, chat)
+      : withBotChatPeople(sources, bot, { chats }, viewer, whoseHomes).chats.flatMap(
+          (chat) => botChatOfPick(pick, chat) ?? []
         )
 }

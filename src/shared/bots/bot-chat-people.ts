@@ -1,7 +1,7 @@
 // Whose chat or item each of a shared bot's is on the owner's lists, and the person filters of Chats and Items.
 import type { Bot } from '../bot-types'
 import type { BotItem } from './bot-items'
-import type { BotChatPerson, BotChatTreeChat } from './bot-chat-tree'
+import type { BotChatPerson, BotChatTreeChat, BotChatWhose } from './bot-chat-tree'
 import { botSharePersonName } from './bot-home-of'
 import { botShareUsable } from './bot-team-shares'
 
@@ -24,14 +24,49 @@ export type BotChatPersonPick =
   | { kind: 'owner' }
   | { kind: 'person'; person: BotChatPerson }
 
-export function botChatPickHas(pick: BotChatPersonPick, chat: BotChatTreeChat): boolean {
+/** Whose a chat is, as its host stamped it; a chat from an older host is a teammate's or the owner's. */
+export function botChatWhose(chat: Pick<BotChatTreeChat, 'person' | 'noOne'>): BotChatWhose {
+  return chat.noOne ? 'no-one' : (chat.person ?? 'owner')
+}
+
+function pickHas(pick: BotChatPersonPick, whose: BotChatWhose): boolean {
   switch (pick.kind) {
     case 'everyone':
       return true
     case 'owner':
-      return chat.person === undefined
+      return whose === 'owner'
     case 'person':
-      return chat.person?.accountId === pick.person.accountId
+      return typeof whose === 'object' && whose.accountId === pick.person.accountId
+  }
+}
+
+/** The chat as the pick shows it: only the pick's workers (each by its own Run's starter), under the
+ *  chat when the chat or any of them is the pick's; null when none is. */
+export function botChatOfPick(
+  pick: BotChatPersonPick,
+  chat: BotChatTreeChat
+): BotChatTreeChat | null {
+  if (pick.kind === 'everyone') {
+    return chat
+  }
+  const whose = botChatWhose(chat)
+  const has = (worker: BotChatTreeChat['running'][number]) => pickHas(pick, worker.whose ?? whose)
+  const running = chat.running.filter(has)
+  const finished = chat.finished.filter(has)
+  if (!pickHas(pick, whose) && running.length === 0 && finished.length === 0) {
+    return null
+  }
+  if (running.length === chat.running.length && finished.length === chat.finished.length) {
+    return chat
+  }
+  const failedGone = chat.finished.filter((worker) => !has(worker) && worker.state === 'failed')
+  return {
+    ...chat,
+    running,
+    runningTotal: chat.runningTotal - (chat.running.length - running.length),
+    finished,
+    finishedTotal: chat.finishedTotal - (chat.finished.length - finished.length),
+    failedTotal: chat.failedTotal - failedGone.length
   }
 }
 

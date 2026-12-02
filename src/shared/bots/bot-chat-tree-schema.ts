@@ -65,7 +65,14 @@ const workerSchema = lazyZodSchema(() =>
     dispatchId: salvagedOptional('dispatchId', z.string()),
     hostId: salvagedOptional('hostId', z.string()),
     agent: salvagedOptional('agent', z.string()),
-    summary: salvagedOptional('summary', z.string())
+    summary: salvagedOptional('summary', z.string()),
+    whose: salvagedOptional(
+      'whose',
+      z.union([
+        z.enum(['owner', 'no-one']),
+        z.looseObject({ accountId: z.string(), name: z.string() })
+      ])
+    )
   })
 )
 
@@ -95,6 +102,7 @@ const chatSchema = lazyZodSchema(() =>
     ),
     preview: salvagedOptional('preview', z.string()),
     person: salvagedOptional('person', z.looseObject({ accountId: z.string(), name: z.string() })),
+    noOne: salvagedOptional('noOne', z.literal(true)),
     running: salvagingArray(workerSchema),
     runningTotal: z.number(),
     finished: salvagingArray(workerSchema),
