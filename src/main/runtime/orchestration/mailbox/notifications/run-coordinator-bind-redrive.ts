@@ -128,6 +128,7 @@ export class RunCoordinatorBindRedrive {
 }
 
 function firstPendingRunEscalationId(db: OrchestrationDb, mailbox: string): string | null {
+  // Match idx_messages_native_direct_work exactly so LIMIT 1 stops at the first entry.
   const row = db.db
     .prepare(
       `SELECT id FROM messages INDEXED BY idx_messages_native_direct_work
@@ -136,8 +137,6 @@ function firstPendingRunEscalationId(db: OrchestrationDb, mailbox: string): stri
           AND read = 0
           AND delivered_at IS NULL
           AND delivery_contract <> 'audit_only'
-          AND delivery_contract = 'current_delivery'
-          AND pointer_enter_pending = 0
         LIMIT 1`
     )
     .get(mailbox)
