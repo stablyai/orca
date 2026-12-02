@@ -69,7 +69,11 @@ export abstract class BrowserManagerGuestPopupPolicy extends BrowserManagerNavig
       const externalUrl = normalizeExternalBrowserUrl(url)
       const shownToViewers = this.isListedAsServerPage(guest.id)
       // A paired mobile viewer's tap opens popups hidden on the host and streams them as a tab.
-      const pairedViewerInitiated = shownToViewers || this.isPersonCommandRunning(guest.id)
+      const ownerTabId = this.resolveBrowserTabIdForGuestWebContentsId(guest.id)
+      const pairedViewerInitiated =
+        shownToViewers ||
+        this.isPersonCommandRunning(guest.id) ||
+        (ownerTabId !== null && this.pageInputCredit.hasPendingPairedClient(ownerTabId))
       const openExternal = (targetUrl: string): void => {
         const guestId = guest.id
         openPopupInSystemBrowser(targetUrl, (origin) =>
