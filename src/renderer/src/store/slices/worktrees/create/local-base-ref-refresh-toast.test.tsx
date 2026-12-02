@@ -315,6 +315,7 @@ describe('local base ref refresh toast', () => {
       act(() => vi.advanceTimersByTime(0))
       act(() => fireEvent.click(screen.getByRole('button', { name: 'Sync' })))
       await act(async () => host.answer({ status: 'synced', backupBranch: 'main-backup' }))
+      settle()
       act(() => fireEvent.click(screen.getByRole('button', { name: 'Undo' })))
       await act(async () =>
         host.answer({ status: 'restored', backupBranch: 'main-backup', checkedOutAfter })
@@ -353,6 +354,7 @@ describe('local base ref refresh toast', () => {
       act(() => vi.advanceTimersByTime(0))
       act(() => fireEvent.click(screen.getByRole('button', { name: 'Sync' })))
       await act(async () => host.answer({ status: 'synced', backupBranch: 'main-backup' }))
+      settle()
       act(() => fireEvent.click(screen.getByRole('button', { name: 'Undo' })))
       await act(async () => host.answer({ status: 'restored', backupBranch: 'main-backup' }))
       settle()
