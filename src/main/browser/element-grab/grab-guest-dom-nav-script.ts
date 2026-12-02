@@ -136,10 +136,12 @@ export const GRAB_GUEST_DOM_NAV_SCRIPT = `  var NAV_SKIP_TAGS = { HTML: 1, BODY:
       }
       return;
     }
-    if (key === 'Enter' && !e.altKey && grab.onPick && currentEl && isSelectableNavEl(currentEl)) {
-      e.preventDefault();
-      e.stopImmediatePropagation();
-      grab.onPick({ type: 'click', clientX: lastPointer ? lastPointer.x : 0, clientY: lastPointer ? lastPointer.y : 0, shiftKey: e.shiftKey, metaKey: e.metaKey, ctrlKey: e.ctrlKey, __orcaKeyboardPick: true });
+    if (key === 'Enter' && !e.altKey && currentEl && isSelectableNavEl(currentEl)) {
+      var keyboardPick = { type: 'click', clientX: lastPointer ? lastPointer.x : 0, clientY: lastPointer ? lastPointer.y : 0, shiftKey: e.shiftKey, metaKey: e.metaKey, ctrlKey: e.ctrlKey, __orcaKeyboardPick: true };
+      if (grab.handlePickEvent(keyboardPick)) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+      }
     }
   }
 `

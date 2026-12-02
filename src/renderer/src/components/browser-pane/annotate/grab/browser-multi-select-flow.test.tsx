@@ -206,17 +206,32 @@ describe('multi-element browser selection, clipboard copy/cut, and keyboard guar
     expect(clipboardWrites[0]).toContain('[1] <button> "Start trial"')
     expect(clipboardWrites[0]).toContain('[2] <h1> "Pricing"')
 
-    // Open annotation card from multi-selection and save a single annotation with both peers.
+    // Open annotation card from multi-selection while grab.state is still 'awaiting',
+    // then step Up to parent — both pending anchor and selectedPayloads must update.
     act(() => {
       result.current.grabAnnotations.handleOpenPendingFromSelection()
     })
+    expect(result.current.grab.state).toBe('awaiting')
     expect(result.current.grabAnnotations.pendingAnnotationPayload).toBe(second)
+    act(() => {
+      result.current.grabAnnotations.handleNavigateGrabSelection('up')
+    })
+    await waitFor(() =>
+      expect(result.current.grabAnnotations.pendingAnnotationPayload?.target.selector).toBe(
+        'section.hero'
+      )
+    )
+    expect(result.current.grabAnnotations.selectedPayloads.map((p) => p.target.selector)).toEqual([
+      'button.primary',
+      'section.hero'
+    ])
+
     act(() => {
       result.current.grabAnnotations.handleAddBrowserAnnotation('Align [1] with [2]', 'change')
     })
     expect(addedAnnotations).toHaveLength(1)
     expect(addedAnnotations[0].payload.target.selector).toBe('button.primary')
-    expect(addedAnnotations[0].additionalPayloads?.[0]?.target.selector).toBe('h1.title')
+    expect(addedAnnotations[0].additionalPayloads?.[0]?.target.selector).toBe('section.hero')
     expect(formatBrowserAnnotationsAsMarkdown(addedAnnotations)).toContain(
       '### 1. 2 selected elements'
     )

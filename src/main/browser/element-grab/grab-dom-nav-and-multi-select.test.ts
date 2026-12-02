@@ -150,6 +150,27 @@ describe('guest grab overlay DOM navigation and additive multi-select', () => {
       value: { payload: { target: { textSnippet: 'Second' } } }
     })
 
+    // A third Shift+click landing in the gap BEFORE the next awaitClick starts must not be dropped.
+    const third = document.createElement('button')
+    third.id = 'third'
+    third.textContent = 'Third'
+    document.body.append(third)
+    underPointer = third
+    window.dispatchEvent(
+      trustedEvent(
+        new MouseEvent('click', { clientX: 160, clientY: 10, shiftKey: true, detail: 1 })
+      )
+    )
+    const thirdPick = await requestGrabExecution(guest, '', {
+      selection: true,
+      capturePick: 'held',
+      overlayAction: { action: 'awaitClick' }
+    })
+    expect(thirdPick).toMatchObject({
+      ok: true,
+      value: { __orcaAdditive: true, payload: { target: { textSnippet: 'Third' } } }
+    })
+
     await expect(executeGrabScript(guest, '', { clean: true })).resolves.toBe(true)
   })
 })

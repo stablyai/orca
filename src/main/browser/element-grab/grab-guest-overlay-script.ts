@@ -124,7 +124,7 @@ ${GRAB_GUEST_DOM_NAV_SCRIPT}
     if (!e.isTrusted || (e.type === 'click' && e.detail === 0) || (e.type === 'contextmenu' && e.button === -1)) return;
     e.preventDefault();
     e.stopImmediatePropagation();
-    if ((e.type === 'click' || e.type === 'contextmenu') && grab.onPick) grab.onPick(e);
+    if (e.type === 'click' || e.type === 'contextmenu') grab.handlePickEvent(e);
   }
 
   function stopPointerInput() {
@@ -143,6 +143,10 @@ ${GRAB_GUEST_DOM_NAV_SCRIPT}
 ${GRAB_GUEST_SELECTION_TRACKING_SCRIPT}
   ${GRAB_PICK_CONTROL_SCRIPT}
 
+  var MAX_QUEUED_ADDITIVE_PICKS = 16;
+  var pendingAdditivePicks = [];
+  var hasAdditivePick = false;
+
   // Never published on window: page code cannot swap the picker, its pick or its cleanup.
   var grab = {
     // Orca's palette moved, resized or closed: re-place the label for the hovered element.
@@ -152,15 +156,35 @@ ${GRAB_GUEST_SELECTION_TRACKING_SCRIPT}
     },
     // Release pointer events while preserving the selection outline for the copy menu.
     freezeHighlight: function(selectionId) {
+      pendingAdditivePicks = [];
+      hasAdditivePick = false;
       stopPointerInput();
       host.style.pointerEvents = 'none';
       host.style.cursor = 'default';
       applyFrozenSelection(currentEl, selectionId);
     },
+    // Routes live clicks and queues rapid additive clicks arriving between awaitClick round-trips.
+    handlePickEvent: function(e) {
+      if (grab.onPick) {
+        grab.onPick(e);
+        return true;
+      }
+      if (selectedEl !== null || !hasAdditivePick || e.type !== 'click' || !(e.shiftKey || e.metaKey || e.ctrlKey)) {
+        return false;
+      }
+      if (!e.__orcaKeyboardPick) lastPointer = { x: e.clientX, y: e.clientY };
+      settleHover();
+      if (currentEl && isSelectableNavEl(currentEl) && pendingAdditivePicks.length < MAX_QUEUED_ADDITIVE_PICKS) {
+        pendingAdditivePicks.push(currentEl);
+      }
+      return true;
+    },
     // Set by awaitClick to receive the next pick.
     onPick: null,
     cancelAwait: null,
     cleanup: function() {
+      pendingAdditivePicks = [];
+      hasAdditivePick = false;
       stopPointerInput();
       window.removeEventListener('toggle', raiseOverlay, true);
       window.removeEventListener('fullscreenchange', raiseOverlay, true);
@@ -174,11 +198,41 @@ ${GRAB_GUEST_SELECTION_TRACKING_SCRIPT}
     }
   };
 
+  function resolveElementPick(el, isContext, isAdditive, resolve, reject) {
+    var payload;
+    try {
+      payload = extractPayload(el);
+    } catch (error) {
+      grab.cleanup();
+      reject(error instanceof Error ? error : new Error('Failed to extract element context'));
+      return;
+    }
+    var control = pickControl(el, payload, isContext, isAdditive);
+    if (isAdditive) {
+      hasAdditivePick = true;
+      clearTempAdditiveMark();
+      tempAdditiveMark = { el: el, value: payload.page.capturedAt, prev: el.getAttribute(selectedAttribute) };
+      el.setAttribute(selectedAttribute, payload.page.capturedAt);
+    } else {
+      grab.freezeHighlight(payload.page.capturedAt);
+    }
+    resolve(control);
+  }
+
   var awaitCount = 0;
   // Resolves with the pick's private control, or a cancellation marker.
   function awaitClick() {
     if (grab.cancelAwait) grab.cancelAwait(false);
     return new Promise(function(resolve, reject) {
+      while (pendingAdditivePicks.length > 0) {
+        var queuedEl = pendingAdditivePicks.shift();
+        if (queuedEl && isSelectableNavEl(queuedEl)) {
+          currentEl = queuedEl;
+          updateHighlight(queuedEl);
+          resolveElementPick(queuedEl, false, true, resolve, reject);
+          return;
+        }
+      }
       grab.onPick = function(e) {
         grab.onPick = null;
         grab.cancelAwait = null;
@@ -191,25 +245,9 @@ ${GRAB_GUEST_SELECTION_TRACKING_SCRIPT}
           resolve({ __orcaCancelled: true });
           return;
         }
-        var payload;
-        try {
-          payload = extractPayload(el);
-        } catch (error) {
-          grab.cleanup();
-          reject(error instanceof Error ? error : new Error('Failed to extract element context'));
-          return;
-        }
         var isContext = e.type === 'contextmenu';
         var isAdditive = !isContext && Boolean(e.shiftKey || e.metaKey || e.ctrlKey);
-        var control = pickControl(el, payload, isContext, isAdditive);
-        if (isAdditive) {
-          clearTempAdditiveMark();
-          tempAdditiveMark = { el: el, value: payload.page.capturedAt, prev: el.getAttribute(selectedAttribute) };
-          el.setAttribute(selectedAttribute, payload.page.capturedAt);
-        } else {
-          grab.freezeHighlight(payload.page.capturedAt);
-        }
-        resolve(control);
+        resolveElementPick(el, isContext, isAdditive, resolve, reject);
       };
       grab.cancelAwait = function(removeOverlay) {
         grab.onPick = null;
@@ -250,7 +288,7 @@ ${GRAB_GUEST_SELECTION_TRACKING_SCRIPT}
       }
     }
     if (action === 'navigateDom') {
-      var seedEl = selectedEl || currentEl || (lastPointer ? hitAt(lastPointer.x, lastPointer.y) : null);
+      var seedEl = selectedEl || currentEl || (lastPointer ? hitAt(lastPointer.x, lastPointer.y) : null) || (tempAdditiveMark ? tempAdditiveMark.el : null);
       var stepped = stepDomNav(argument, seedEl);
       if (!stepped) return null;
       updateHighlight(stepped);

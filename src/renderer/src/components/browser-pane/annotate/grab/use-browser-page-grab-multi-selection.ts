@@ -192,17 +192,17 @@ export function useBrowserPageGrabMultiSelection({
           }
           if (grab.state === 'confirming') {
             grab.replacePayload(result.payload)
-            if (pendingAnnotationPayloadRef.current) {
-              const current = selectedPayloadsRef.current
-              const nextList =
-                current.length > 0
-                  ? replaceSelectedPayloadAt(current, current.length - 1, result.payload)
-                  : [result.payload]
-              setSelectedPayloads(nextList)
-              const anchor = nextList.at(-1) ?? result.payload
-              pendingAnnotationPayloadRef.current = anchor
-              setPendingAnnotationPayload(anchor)
-            }
+          }
+          if (pendingAnnotationPayloadRef.current) {
+            const current = selectedPayloadsRef.current
+            const nextList =
+              current.length > 0
+                ? replaceSelectedPayloadAt(current, current.length - 1, result.payload)
+                : [result.payload]
+            setSelectedPayloads(nextList)
+            const anchor = nextList.at(-1) ?? result.payload
+            pendingAnnotationPayloadRef.current = anchor
+            setPendingAnnotationPayload(anchor)
           }
         })
         .catch(() => {})
