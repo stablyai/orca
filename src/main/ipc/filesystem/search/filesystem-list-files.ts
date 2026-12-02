@@ -2,9 +2,7 @@ import {
   FileInventoryBudget,
   FileInventoryCapacityError
 } from '../../../../shared/file-listing/file-inventory-budget'
-import { createFileNameFilterMatcher } from '../../../../shared/file-listing/file-name-filter-tokens'
 import { quickOpenListingPathFilter } from '../../../../shared/quick-open/quick-open-listing-path-filter'
-import { getQuickOpenRgOutputMode } from '../../../../shared/quick-open/quick-open-ripgrep-output-mode'
 import {
   RipgrepFilenameDecoder,
   RipgrepFilenameError
@@ -12,13 +10,11 @@ import {
 import { sep } from 'node:path'
 import type { RuntimeStore as Store } from '../../../runtime/construction/runtime-store-contract'
 import { resolveAuthorizedPath } from '../access/filesystem-auth'
-import { toWindowsWslPath } from '../../../../shared/file-access/wsl-paths'
 import { resolveBundledRipgrepWslRouting } from '../../../ripgrep/bundled-ripgrep-wsl-routing'
 import { getLocalGitOptionsForRegisteredWorktree } from '../../worktrees/local-worktree-runtime-options'
 import {
   buildExcludePathPrefixes,
-  buildRgArgsForQuickOpen,
-  normalizeQuickOpenRgLine
+  buildRgArgsForQuickOpen
 } from '../../../../shared/quick-open/quick-open-filter'
 import {
   limitQuickOpenFilesBySerializedBytes,
@@ -42,6 +38,11 @@ import {
   finishFilesystemListingProcesses,
   type FilesystemListingProcess
 } from './filesystem-listing-process-cleanup'
+import {
+  createListingNameMatcher,
+  readListingFilenameChunk,
+  resolveListingRelativePath
+} from './filesystem-listing-filenames'
 
 export async function listQuickOpenFiles(
   rootPath: string,
@@ -70,9 +71,7 @@ export async function listQuickOpenFiles(
     ])
   ]
   const includePath = quickOpenListingPathFilter(excludePathPrefixes, options.candidatePaths)
-  const nameMatcher = nameFilterTokens?.length
-    ? createFileNameFilterMatcher(nameFilterTokens)
-    : undefined
+  const nameMatcher = createListingNameMatcher(nameFilterTokens)
 
   const inventoryBudget =
     maxResults === undefined && maxSerializedBytes === undefined ? new FileInventoryBudget() : null
@@ -107,26 +106,16 @@ export async function listQuickOpenFiles(
         chunkIsLowercase = false,
         chunkIsComposed = false
       ): boolean => {
-        const translated =
-          wslDistroForOutput && rawLine.startsWith('/')
-            ? toWindowsWslPath(rawLine, wslDistroForOutput)
-            : rawLine
-        const relPath = normalizeQuickOpenRgLine(
-          translated,
-          getQuickOpenRgOutputMode(rawLine, translated, authorizedRootPath)
-        )
+        const relPath = resolveListingRelativePath(rawLine, authorizedRootPath, wslDistroForOutput)
         if (relPath === null) {
           return false
         }
         parseablePathCount++
-        if (!includePath(relPath)) {
+        if (
+          !includePath(relPath) ||
+          nameMatcher?.matches(relPath, chunkIsLowercase, chunkIsComposed) === false
+        ) {
           return false
-        }
-        if (nameMatcher) {
-          const lowerPath = chunkIsLowercase ? relPath : relPath.toLowerCase()
-          if (!nameMatcher.matches(lowerPath, chunkIsComposed ? lowerPath : undefined)) {
-            return false
-          }
         }
         if (files.has(relPath)) {
           return false
@@ -175,25 +164,15 @@ export async function listQuickOpenFiles(
         if (decoded === null) {
           return
         }
-        buf += decoded
-        let start = 0
-        let delimiterIdx = buf.indexOf('\0', start)
-        // A composed chunk proves every NUL-delimited name in it is composed, without normalizing per file.
-        const loweredChunk =
-          nameMatcher?.usesUnicode && delimiterIdx !== -1 ? buf.toLowerCase() : ''
-        const chunkIsLowercase = loweredChunk === buf
-        const chunkIsComposed =
-          loweredChunk !== '' && loweredChunk.normalize('NFC') === loweredChunk
-        while (delimiterIdx !== -1) {
-          if (processLine(buf.substring(start, delimiterIdx), chunkIsLowercase, chunkIsComposed)) {
-            buf = ''
-            finishFilesystemListingProcesses(children)
-            return
-          }
-          start = delimiterIdx + 1
-          delimiterIdx = buf.indexOf('\0', start)
+        const trailing = readListingFilenameChunk(
+          buf + decoded,
+          nameMatcher?.usesUnicode === true,
+          processLine
+        )
+        buf = trailing ?? ''
+        if (trailing === null) {
+          finishFilesystemListingProcesses(children)
         }
-        buf = start < buf.length ? buf.substring(start) : ''
       }
       const handleStderrData = (): void => {
         /* drain */
