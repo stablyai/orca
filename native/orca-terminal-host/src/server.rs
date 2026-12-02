@@ -805,7 +805,12 @@ fn dispatch_rpc(
         ),
         "ptySpawnHealth" => {
             if probe_pty_spawn_health() {
-                (Ok(json!({ "healthy": true })), false)
+                let coverage = if cfg!(windows) {
+                    "handshake"
+                } else {
+                    "pty-spawn"
+                };
+                (Ok(json!({ "healthy": true, "coverage": coverage })), false)
             } else {
                 (Err("PTY spawn health probe failed".into()), false)
             }
@@ -1608,14 +1613,24 @@ fn probe_full_disk_access_status() -> &'static str {
 }
 
 fn probe_pty_spawn_health() -> bool {
-    portable_pty::native_pty_system()
-        .openpty(portable_pty::PtySize {
-            rows: 24,
-            cols: 80,
-            pixel_width: 0,
-            pixel_height: 0,
-        })
-        .is_ok()
+    // On Windows, opening and immediately closing a throwaway ConPTY blocks synchronously in
+    // ClosePseudoConsole while conhost.exe drains and can exceed HEALTH_CHECK_TIMEOUT_MS (3s);
+    // match Node's handshake-only coverage on Windows.
+    #[cfg(windows)]
+    {
+        true
+    }
+    #[cfg(not(windows))]
+    {
+        portable_pty::native_pty_system()
+            .openpty(portable_pty::PtySize {
+                rows: 24,
+                cols: 80,
+                pixel_width: 0,
+                pixel_height: 0,
+            })
+            .is_ok()
+    }
 }
 
 fn spawn_login_session_watcher(state: &Arc<DaemonState>, enabled: bool) {
