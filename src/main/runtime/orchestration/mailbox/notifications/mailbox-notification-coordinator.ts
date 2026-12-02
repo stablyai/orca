@@ -11,6 +11,7 @@ import type {
   RoutedOrchestrationMailbox
 } from '../routing/mailbox-owner'
 import type { OrchestrationMailboxPointerDelivery } from '../terminal-pointer/mailbox-pointer-delivery'
+import type { DeferredReservedTypesByMailbox } from '../terminal-pointer/mailbox-pointer-state'
 import type { OrchestrationMessageWaiter } from '../terminal-pointer/mailbox-pointer-eligibility'
 import {
   hasUnfilteredOrchestrationWaiter,
@@ -62,18 +63,21 @@ export class OrchestrationMailboxNotificationCoordinator<
 
   deliverForTerminal(
     terminal: OrchestrationMailboxTerminal,
-    reservedTypes?: ReadonlySet<string>
+    reservedByMailbox?: DeferredReservedTypesByMailbox
   ): void {
     this.notifyForwarded(this.deps.mailboxOwner.routeForeignDirectMessages(terminal))
     for (const mailboxHandle of this.deps.mailboxOwner.resolveAll(terminal)) {
-      this.deps.pointerDelivery.deliver(terminal, { mailboxHandle, reservedTypes })
+      this.deps.pointerDelivery.deliver(terminal, {
+        mailboxHandle,
+        reservedTypes: reservedByMailbox?.get(mailboxHandle)
+      })
     }
   }
 
   /** Whether delivery has work for this terminal: a pointer reservation to recover, or unread, undelivered mail no waiter or held batch claims. */
   hasDeliverableMail(
     terminal: OrchestrationMailboxTerminal,
-    reservedTypes?: ReadonlySet<string>
+    reservedByMailbox?: DeferredReservedTypesByMailbox
   ): boolean {
     const db = this.deps.getDb()
     return (
@@ -88,7 +92,7 @@ export class OrchestrationMailboxNotificationCoordinator<
               db,
               mailboxHandle,
               waiters,
-              reservedTypes,
+              reservedTypes: reservedByMailbox?.get(mailboxHandle),
               excludeRunOwnedDirect: mailboxHandle === terminal.handle
             }).messages.length > 0)
         )

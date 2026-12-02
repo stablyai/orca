@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import { HeadlessEmulator } from '../../../../daemon/emulation/headless-emulator'
 import { antigravityComposerHoldsDraft } from '../../../../../shared/terminal/input/antigravity-composer'
+import { AntigravityDiscoveryRetries } from '../../../terminal/wait/antigravity-mail-readiness'
 import {
   createBoundRun,
   createDatabase,
@@ -473,4 +474,82 @@ it('preserves reserved mail across delayed rechecks after a draft clears', async
       db.close()
     }
   }
+})
+
+it('scopes delayed reservations to their own mailbox when one terminal coordinates two runs', async () => {
+  vi.useFakeTimers()
+  const db = createDatabase('orca-agy-scoped-reservations-')
+  const { runtime, write } = await createRuntime(db, {
+    launchAgent: 'antigravity',
+    foregroundProcess: 'agy',
+    size: { cols: 80, rows: 24 }
+  })
+  try {
+    await runtime.listTerminals()
+    runtime.onPtyData(PTY_ID, composer('> draft'), 1)
+    await runtime.serializeMainTerminalBuffer(PTY_ID)
+    await vi.advanceTimersByTimeAsync(4_000)
+
+    const runA = createBoundRun(db, 'Run A with reserved question')
+    const runB = createBoundRun(db, 'Run B with unreserved question')
+    const statusA = db.insertMessage({
+      from: 'term_worker_a',
+      to: `run:${runA.id}`,
+      subject: 'Run A status',
+      type: 'status',
+      runId: runA.id,
+      deliveryContract: 'current_delivery'
+    })
+    const reservedQuestionA = db.insertMessage({
+      from: 'term_worker_a',
+      to: `run:${runA.id}`,
+      subject: 'Run A reserved question',
+      type: 'question',
+      runId: runA.id,
+      deliveryContract: 'current_delivery'
+    })
+    const unreservedQuestionB = db.insertMessage({
+      from: 'term_worker_b',
+      to: `run:${runB.id}`,
+      subject: 'Run B unreserved question',
+      type: 'question',
+      runId: runB.id,
+      deliveryContract: 'current_delivery'
+    })
+
+    runtime.deliverPendingMessagesForHandle(`run:${runA.id}`, new Set(['question']))
+    await vi.advanceTimersByTimeAsync(4_000)
+    expect(pointerCount(write)).toBe(0)
+
+    runtime.onPtyData(PTY_ID, composer(), 2)
+    await runtime.serializeMainTerminalBuffer(PTY_ID)
+    await vi.advanceTimersByTimeAsync(10_000)
+
+    expect(db.getMessageById(statusA.id)?.delivered_at).toEqual(expect.any(String))
+    expect(db.getMessageById(unreservedQuestionB.id)?.delivered_at).toEqual(expect.any(String))
+    expect(db.getMessageById(reservedQuestionA.id)).toMatchObject({ read: 0, delivered_at: null })
+  } finally {
+    db.close()
+  }
+})
+
+it('ignores stale discovery completions after a newer attempt replaces them', () => {
+  const retries = new AntigravityDiscoveryRetries()
+  const firstMap = new Map([['run:a', new Set(['question'])]])
+  const secondMap = new Map([['run:b', new Set(['heartbeat'])]])
+
+  const firstToken = retries.begin(PTY_ID, true, firstMap)
+  expect(firstToken).not.toBeNull()
+  retries.reset(PTY_ID)
+  const secondToken = retries.begin(PTY_ID, true, secondMap)
+  expect(secondToken).not.toBeNull()
+  expect(secondToken).not.toBe(firstToken)
+
+  expect(retries.finish(PTY_ID, firstToken!, false)).toEqual({ stale: true })
+  const outcome = retries.finish(PTY_ID, secondToken!, true)
+  expect(outcome).toEqual({
+    stale: false,
+    shouldRetry: false,
+    reservedByMailbox: new Map([['run:b', new Set(['heartbeat'])]])
+  })
 })

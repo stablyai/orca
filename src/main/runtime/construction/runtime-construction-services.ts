@@ -264,7 +264,7 @@ export abstract class RuntimeConstructionServices extends RuntimeAgentStatusRead
   protected abstract isLeafPtyProvenAbsent(ptyId: string): Promise<boolean>
   protected abstract checkDeliverySettledAndArmRecheck(
     ptyId: string,
-    reservedTypes?: ReadonlySet<string>
+    reservedByMailbox?: ReadonlyMap<string, ReadonlySet<string> | undefined>
   ): boolean
   protected abstract isPtyAwaitingUserInput(ptyId: string): boolean
   abstract getTerminalOrchestrationCliTarget(handle: string): OrchestrationCliTarget

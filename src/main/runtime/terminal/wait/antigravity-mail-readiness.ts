@@ -1,5 +1,8 @@
 import type { TerminalAgent } from '../../../../shared/agent-status/identity/terminal-agent'
-import { mergeDeferredReservedTypes } from '../../orchestration/mailbox/terminal-pointer/mailbox-pointer-state'
+import {
+  mergeDeferredReservedTypesByMailbox,
+  type DeferredReservedTypesByMailbox
+} from '../../orchestration/mailbox/terminal-pointer/mailbox-pointer-state'
 import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
 import type { RuledScreen } from './screen-input-veto'
 import { readTerminalWaitText } from './terminal-wait-tail-state'
@@ -8,61 +11,73 @@ import { ptyTuiIdleEvidence, type TuiIdleEvidenceSource } from './tui-idle-evide
 
 const MAX_DISCOVERY_ATTEMPTS = 3
 
-/** Tracks bounded foreground-agent discovery attempts per PTY so transient refresh misses recover
- *  while plain shells never poll indefinitely. */
+/** Tracks bounded foreground-agent discovery attempts per PTY with per-attempt tokens so stale
+ *  completions never clobber newer attempts and plain shells never poll indefinitely. */
 export class AntigravityDiscoveryRetries {
   private readonly attemptsByPtyId = new Map<string, number>()
-  private readonly inFlightByPtyId = new Set<string>()
-  private readonly reservedTypesByPtyId = new Map<string, ReadonlySet<string> | undefined>()
+  private readonly inFlightTokenByPtyId = new Map<string, number>()
+  private readonly reservedByPtyId = new Map<string, DeferredReservedTypesByMailbox | undefined>()
+  private nextToken = 0
 
   reset(ptyId: string): void {
     this.attemptsByPtyId.delete(ptyId)
-    this.inFlightByPtyId.delete(ptyId)
-    this.reservedTypesByPtyId.delete(ptyId)
+    this.inFlightTokenByPtyId.delete(ptyId)
+    this.reservedByPtyId.delete(ptyId)
   }
 
-  /** Begin one discovery attempt; merges reservations even while a read is already in flight. */
-  begin(ptyId: string, freshTrigger: boolean, reservedTypes?: ReadonlySet<string>): boolean {
-    if (this.inFlightByPtyId.has(ptyId)) {
-      this.reservedTypesByPtyId.set(
+  /** Begin one discovery attempt, returning its token; null when in flight or budget spent. */
+  begin(
+    ptyId: string,
+    freshTrigger: boolean,
+    reservedByMailbox?: DeferredReservedTypesByMailbox
+  ): number | null {
+    if (this.inFlightTokenByPtyId.has(ptyId)) {
+      this.reservedByPtyId.set(
         ptyId,
-        mergeDeferredReservedTypes(
-          this.reservedTypesByPtyId.has(ptyId),
-          this.reservedTypesByPtyId.get(ptyId),
-          reservedTypes
-        )
+        mergeDeferredReservedTypesByMailbox(this.reservedByPtyId.get(ptyId), reservedByMailbox)
       )
-      return false
+      return null
     }
     if (freshTrigger) {
       this.attemptsByPtyId.delete(ptyId)
     }
     const attempts = this.attemptsByPtyId.get(ptyId) ?? 0
     if (attempts >= MAX_DISCOVERY_ATTEMPTS) {
-      return false
+      return null
     }
+    const token = ++this.nextToken
     this.attemptsByPtyId.set(ptyId, attempts + 1)
-    this.inFlightByPtyId.add(ptyId)
-    this.reservedTypesByPtyId.set(
+    this.inFlightTokenByPtyId.set(ptyId, token)
+    this.reservedByPtyId.set(
       ptyId,
-      mergeDeferredReservedTypes(false, undefined, reservedTypes)
+      mergeDeferredReservedTypesByMailbox(undefined, reservedByMailbox)
     )
-    return true
+    return token
   }
 
   finish(
     ptyId: string,
+    token: number,
     identified: boolean
-  ): { shouldRetry: boolean; reservedTypes: ReadonlySet<string> | undefined } {
-    this.inFlightByPtyId.delete(ptyId)
-    const reservedTypes = this.reservedTypesByPtyId.get(ptyId)
-    this.reservedTypesByPtyId.delete(ptyId)
+  ):
+    | { stale: true }
+    | {
+        stale: false
+        shouldRetry: boolean
+        reservedByMailbox: DeferredReservedTypesByMailbox | undefined
+      } {
+    if (this.inFlightTokenByPtyId.get(ptyId) !== token) {
+      return { stale: true }
+    }
+    this.inFlightTokenByPtyId.delete(ptyId)
+    const reservedByMailbox = this.reservedByPtyId.get(ptyId)
+    this.reservedByPtyId.delete(ptyId)
     if (identified) {
       this.attemptsByPtyId.delete(ptyId)
-      return { shouldRetry: false, reservedTypes }
+      return { stale: false, shouldRetry: false, reservedByMailbox }
     }
     const attempts = this.attemptsByPtyId.get(ptyId) ?? MAX_DISCOVERY_ATTEMPTS
-    return { shouldRetry: attempts < MAX_DISCOVERY_ATTEMPTS, reservedTypes }
+    return { stale: false, shouldRetry: attempts < MAX_DISCOVERY_ATTEMPTS, reservedByMailbox }
   }
 }
 
@@ -74,11 +89,11 @@ export type AntigravityQuietComposerDeps = {
 
 export type AntigravityMailAdmissionDeps = AntigravityQuietComposerDeps & {
   getPty: (ptyId: string) => RuntimePtyWorktreeRecord | undefined
-  hasDeliverableMail: (ptyId: string, reservedTypes?: ReadonlySet<string>) => boolean
+  hasDeliverableMail: (ptyId: string, reservedByMailbox?: DeferredReservedTypesByMailbox) => boolean
   refreshForegroundAgent: (ptyId: string) => Promise<boolean>
   isAgentSettledForDelivery: (ptyId: string) => boolean
   markLiveIdleWithoutDelivering: (ptyId: string, title: string) => void
-  armDeliveryRecheck: (ptyId: string, reservedTypes?: ReadonlySet<string>) => void
+  armDeliveryRecheck: (ptyId: string, reservedByMailbox?: DeferredReservedTypesByMailbox) => void
   discoveryRetries: AntigravityDiscoveryRetries
 }
 
@@ -117,8 +132,8 @@ export function prepareUnverifiedAntigravityMail(
   deps: AntigravityMailAdmissionDeps,
   options: {
     freshTrigger: boolean
-    reservedTypes?: ReadonlySet<string>
-    onIdentified: (reservedTypes?: ReadonlySet<string>) => void
+    reservedByMailbox?: DeferredReservedTypesByMailbox
+    onIdentified: (reservedByMailbox?: DeferredReservedTypesByMailbox) => void
   }
 ): void {
   const pty = deps.getPty(ptyId)
@@ -129,28 +144,34 @@ export function prepareUnverifiedAntigravityMail(
   if (agent !== 'antigravity' && agent !== null) {
     return
   }
-  if (!deps.hasDeliverableMail(ptyId, options.reservedTypes)) {
+  if (!deps.hasDeliverableMail(ptyId, options.reservedByMailbox)) {
     return
   }
   if (agent === null) {
-    if (!deps.discoveryRetries.begin(ptyId, options.freshTrigger, options.reservedTypes)) {
+    const token = deps.discoveryRetries.begin(
+      ptyId,
+      options.freshTrigger,
+      options.reservedByMailbox
+    )
+    if (token === null) {
       return
     }
     const settle = (changed: boolean): void => {
       const currentAgent = deps.getPaneTerminalAgent(ptyId)
-      const { shouldRetry, reservedTypes } = deps.discoveryRetries.finish(
-        ptyId,
-        currentAgent !== null
-      )
+      const outcome = deps.discoveryRetries.finish(ptyId, token, currentAgent !== null)
+      if (outcome.stale) {
+        return
+      }
+      const { shouldRetry, reservedByMailbox } = outcome
       if (changed && currentAgent === 'antigravity') {
-        options.onIdentified(reservedTypes)
+        options.onIdentified(reservedByMailbox)
       } else if (
         shouldRetry &&
         deps.getPty(ptyId)?.connected &&
         currentAgent === null &&
-        deps.hasDeliverableMail(ptyId, reservedTypes)
+        deps.hasDeliverableMail(ptyId, reservedByMailbox)
       ) {
-        deps.armDeliveryRecheck(ptyId, reservedTypes)
+        deps.armDeliveryRecheck(ptyId, reservedByMailbox)
       }
     }
     void deps
@@ -164,6 +185,6 @@ export function prepareUnverifiedAntigravityMail(
     // agy can omit status titles; its own ready paint must also authorize the notice's Enter.
     deps.markLiveIdleWithoutDelivering(ptyId, pty.lastOscTitle ?? '')
   } else {
-    deps.armDeliveryRecheck(ptyId, options.reservedTypes)
+    deps.armDeliveryRecheck(ptyId, options.reservedByMailbox)
   }
 }

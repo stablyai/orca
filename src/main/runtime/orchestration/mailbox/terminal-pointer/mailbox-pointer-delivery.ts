@@ -74,7 +74,7 @@ export class OrchestrationMailboxPointerDelivery<TWaiter extends OrchestrationMe
     // Gate live, settled input at this shared commit point; refusal parks for recheck instead of dropping mail.
     if (
       !isMailboxTerminalTakingInput(terminal) ||
-      !this.deps.isAgentSettledForDelivery(ptyId, options.reservedTypes)
+      !this.deps.isAgentSettledForDelivery(ptyId, new Map([[mailboxHandle, options.reservedTypes]]))
     ) {
       this.parkRedelivery(mailboxHandle, options.reservedTypes)
       return

@@ -15,7 +15,10 @@ import {
   isStatuslessPty,
   prepareUnverifiedAntigravityMail
 } from './antigravity-mail-readiness'
-import { mergeDeferredReservedTypes } from '../../orchestration/mailbox/terminal-pointer/mailbox-pointer-state'
+import {
+  mergeDeferredReservedTypesByMailbox,
+  type DeferredReservedTypesByMailbox
+} from '../../orchestration/mailbox/terminal-pointer/mailbox-pointer-state'
 import { settlesForMidTurnInput, terminalDeliveryRefusal } from './terminal-delivery-refusal'
 import { ptyTuiIdleEvidence } from './tui-idle-evidence-source'
 import { TUI_IDLE_QUIESCENCE_MS } from './terminal-idle-policy'
@@ -26,6 +29,7 @@ import { tuiAgentDisplayName } from '../../../../shared/agent-launch/catalog/tui
 import { receiptMailboxOwnershipHold } from '../../orchestration/mailbox/delivery-hold/receipt-mailbox-ownership'
 
 const DIALOG_HOLD_RECHECK_MS = 2000
+type Reserved = DeferredReservedTypesByMailbox
 const CORROBORATED_HOLDS: ReadonlySet<MailboxDeliveryHold['kind']> = new Set([
   'prompt',
   'draft',
@@ -34,10 +38,7 @@ const CORROBORATED_HOLDS: ReadonlySet<MailboxDeliveryHold['kind']> = new Set([
 ])
 
 export abstract class OrcaRuntimeWithResolveExitWaiters extends OrcaRuntimeWithBindPtyIncarnationHandle {
-  private readonly deliveryRecheckReservedTypesByPtyId = new Map<
-    string,
-    ReadonlySet<string> | undefined
-  >()
+  private readonly deliveryRecheckReservedByPtyId = new Map<string, Reserved | undefined>()
   private readonly antigravityDiscoveryRetries = new AntigravityDiscoveryRetries()
 
   protected resolvePtyExitWaiters(pty: RuntimePtyWorktreeRecord, ptyId: string): void {
@@ -96,10 +97,14 @@ export abstract class OrcaRuntimeWithResolveExitWaiters extends OrcaRuntimeWithB
     try {
       const terminal = this.orchestrationMailboxDeliveryTarget.resolveTerminal(handle)
       if (terminal) {
+        const mailboxHandle =
+          this.orchestrationMailboxOwner.resolve(terminal, handle, { routeDirectMail: false }) ??
+          handle
+        const reservedByMailbox = new Map([[mailboxHandle, reservedTypes]])
         prepareUnverifiedAntigravityMail(terminal.ptyId, this.antigravityMailAdmissionDeps(), {
           freshTrigger: true,
-          reservedTypes,
-          onIdentified: (merged) => this.deliverPendingMessagesForHandle(handle, merged)
+          reservedByMailbox,
+          onIdentified: (merged) => this.deliverPendingMessagesForPty(terminal.ptyId, merged)
         })
       }
     } catch {
@@ -108,12 +113,12 @@ export abstract class OrcaRuntimeWithResolveExitWaiters extends OrcaRuntimeWithB
     super.deliverPendingMessagesForHandle(handle, reservedTypes)
   }
 
-  protected deliverPendingMessagesForPty(ptyId: string, reservedTypes?: ReadonlySet<string>): void {
-    // A PTY edge (title/exit-disproof) retries parked mail without lifting its parked reservation.
-    const effectiveReserved = reservedTypes ?? this.deliveryRecheckReservedTypesByPtyId.get(ptyId)
+  protected deliverPendingMessagesForPty(ptyId: string, reservedByMailbox?: Reserved): void {
+    // A PTY edge (title/exit-disproof) retries parked mail without lifting its parked reservations.
+    const effectiveReserved = reservedByMailbox ?? this.deliveryRecheckReservedByPtyId.get(ptyId)
     prepareUnverifiedAntigravityMail(ptyId, this.antigravityMailAdmissionDeps(), {
       freshTrigger: false,
-      reservedTypes: effectiveReserved,
+      reservedByMailbox: effectiveReserved,
       onIdentified: (merged) => this.deliverPendingMessagesForPty(ptyId, merged)
     })
     const terminal = this.getOrchestrationMailboxTerminal(ptyId)
@@ -126,11 +131,11 @@ export abstract class OrcaRuntimeWithResolveExitWaiters extends OrcaRuntimeWithB
     }
   }
 
-  private hasDeliverableMailForPty(ptyId: string, reservedTypes?: ReadonlySet<string>): boolean {
+  private hasDeliverableMailForPty(ptyId: string, reservedByMailbox?: Reserved): boolean {
     const terminal = this.getOrchestrationMailboxTerminal(ptyId)
     return (
       !!terminal &&
-      this.orchestrationMailboxNotifications.hasDeliverableMail(terminal, reservedTypes)
+      this.orchestrationMailboxNotifications.hasDeliverableMail(terminal, reservedByMailbox)
     )
   }
 
@@ -140,8 +145,8 @@ export abstract class OrcaRuntimeWithResolveExitWaiters extends OrcaRuntimeWithB
       getPaneTerminalAgent: (ptyId: string) => this.getPaneTerminalAgent(ptyId),
       readCaughtUpRuledScreen: (ptyId: string) => this.readCaughtUpRuledScreen(ptyId),
       tuiIdleEvidenceSource: this.tuiIdleEvidenceSource,
-      hasDeliverableMail: (ptyId: string, reservedTypes?: ReadonlySet<string>) =>
-        this.hasDeliverableMailForPty(ptyId, reservedTypes),
+      hasDeliverableMail: (ptyId: string, reserved?: Reserved) =>
+        this.hasDeliverableMailForPty(ptyId, reserved),
       refreshForegroundAgent: (ptyId: string) => this.ptyForegroundAgent.refresh(ptyId),
       isAgentSettledForDelivery: (ptyId: string) => this.isAgentSettledForDelivery(ptyId),
       markLiveIdleWithoutDelivering: (ptyId: string, title: string) =>
@@ -150,22 +155,19 @@ export abstract class OrcaRuntimeWithResolveExitWaiters extends OrcaRuntimeWithB
           status: 'idle',
           deliverPendingMail: false
         }),
-      armDeliveryRecheck: (ptyId: string, reservedTypes?: ReadonlySet<string>) =>
-        this.armDeliveryRecheck(ptyId, reservedTypes),
+      armDeliveryRecheck: (ptyId: string, reserved?: Reserved) =>
+        this.armDeliveryRecheck(ptyId, reserved),
       discoveryRetries: this.antigravityDiscoveryRetries
     }
   }
 
   /** Edge-driven delivery needs a one-shot recheck when quiet evidence may later settle; otherwise hookless agents can strand queued mail without another title/graph/message edge. */
-  protected checkDeliverySettledAndArmRecheck(
-    ptyId: string,
-    reservedTypes?: ReadonlySet<string>
-  ): boolean {
+  protected checkDeliverySettledAndArmRecheck(ptyId: string, reserved?: Reserved): boolean {
     if (this.isAgentSettledForDelivery(ptyId)) {
       this.clearDeliveryRecheck(ptyId)
       return true
     }
-    this.armDeliveryRecheck(ptyId, reservedTypes)
+    this.armDeliveryRecheck(ptyId, reserved)
     return false
   }
 
@@ -175,29 +177,28 @@ export abstract class OrcaRuntimeWithResolveExitWaiters extends OrcaRuntimeWithB
       clearTimeout(timer)
       this.deliveryRecheckTimersByPtyId.delete(ptyId)
     }
-    this.deliveryRecheckReservedTypesByPtyId.delete(ptyId)
+    this.deliveryRecheckReservedByPtyId.delete(ptyId)
     this.antigravityDiscoveryRetries.reset(ptyId)
   }
 
-  private armDeliveryRecheck(ptyId: string, reservedTypes?: ReadonlySet<string>): void {
+  private armDeliveryRecheck(ptyId: string, reserved?: Reserved): void {
     if (this.deliveryRecheckTimersByPtyId.has(ptyId)) {
-      this.deliveryRecheckReservedTypesByPtyId.set(
+      this.deliveryRecheckReservedByPtyId.set(
         ptyId,
-        mergeDeferredReservedTypes(
-          this.deliveryRecheckReservedTypesByPtyId.has(ptyId),
-          this.deliveryRecheckReservedTypesByPtyId.get(ptyId),
-          reservedTypes
+        mergeDeferredReservedTypesByMailbox(
+          this.deliveryRecheckReservedByPtyId.get(ptyId),
+          reserved
         )
       )
       return
     }
     // Refusal can lift without another edge (hook deadlines, foreground recognition), but only waiting work needs the retry.
-    if (!this.hasDeliverableMailForPty(ptyId, reservedTypes)) {
+    if (!this.hasDeliverableMailForPty(ptyId, reserved)) {
       return
     }
-    this.deliveryRecheckReservedTypesByPtyId.set(
+    this.deliveryRecheckReservedByPtyId.set(
       ptyId,
-      mergeDeferredReservedTypes(false, undefined, reservedTypes)
+      mergeDeferredReservedTypesByMailbox(undefined, reserved)
     )
     // As a tui-idle wait does: a reattached idle agent prints nothing, so ask for the paint that settles it.
     this.requestReattachedRepaint(ptyId)
@@ -212,10 +213,10 @@ export abstract class OrcaRuntimeWithResolveExitWaiters extends OrcaRuntimeWithB
         : quietRemainingMs + 50
     const timer = setTimeout(() => {
       this.deliveryRecheckTimersByPtyId.delete(ptyId)
-      const deferredReservedTypes = this.deliveryRecheckReservedTypesByPtyId.get(ptyId)
-      this.deliveryRecheckReservedTypesByPtyId.delete(ptyId)
+      const deferredReserved = this.deliveryRecheckReservedByPtyId.get(ptyId)
+      this.deliveryRecheckReservedByPtyId.delete(ptyId)
       // Delivery rechecks settlement first; the agent may have become busy again.
-      this.deliverPendingMessagesForPty(ptyId, deferredReservedTypes)
+      this.deliverPendingMessagesForPty(ptyId, deferredReserved)
     }, delay)
     timer.unref?.()
     this.deliveryRecheckTimersByPtyId.set(ptyId, timer)
