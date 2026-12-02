@@ -1,16 +1,22 @@
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { TerminalHostCapError } from '../../../../shared/terminal/pty/lifecycle/terminal-host-cap-refusal'
 import type { RuntimeTerminalCreate } from '../../../../shared/terminal/runtime/runtime-terminal-create-contract'
+import { CREATE_WARNING_MAX_TEXT_CODE_POINTS } from '../../../../shared/worktree/creation/create-warning-details'
 import { readCreateWarningItems } from '../../../../shared/worktree/creation/create-warning-details-schema'
 import type { RuntimeLocalWorktreeTerminalPorts } from '../startup/runtime-local-worktree-terminal-startup'
 import { createRuntimeFolderWorktree } from './runtime-folder-worktree-create'
 
+const SETUP_ERROR = 'Could not read /work/folder/orca.yaml or /home/u/.orca/hooks'
+const setupError = vi.hoisted(() => ({ message: '' }))
 vi.mock('./runtime-local-worktree-setup', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   prepareRuntimeLocalWorktreeSetup: async () => {
-    throw new Error('Could not read /work/folder/orca.yaml or /home/u/.orca/hooks')
+    throw new Error(setupError.message)
   }
 }))
+beforeEach(() => {
+  setupError.message = SETUP_ERROR
+})
 
 function createFolder(
   createTerminal: RuntimeLocalWorktreeTerminalPorts['createTerminal'],
@@ -128,5 +134,36 @@ describe('createRuntimeFolderWorktree', () => {
     // Only the setup note: the started terminal is never reported, and nothing is activated.
     expect(readCreateWarningItems(result)?.map((item) => item.kind)).toEqual(['note'])
     expect(activate).not.toHaveBeenCalled()
+  })
+
+  it('bounds a long sanitized setup note whole, so a later terminal failure stays typed', async () => {
+    setupError.message = `Could not read /home/u/.orca/hooks: ${'denied '.repeat(200)}`
+    const { created } = createFolder(async () => {
+      throw new TerminalHostCapError(256, 256)
+    })
+    const result = await created
+
+    expect(
+      result.warning?.startsWith(
+        `Setup did not run for this folder workspace: ${setupError.message}`
+      )
+    ).toBe(true)
+    const items = readCreateWarningItems(result)
+    const note = items?.[0]
+    const length = note?.kind === 'note' ? Array.from(note.text).length : 0
+    // Cut at the budget; trailing whitespace before the ellipsis may make it a little shorter.
+    expect(length).toBeLessThanOrEqual(CREATE_WARNING_MAX_TEXT_CODE_POINTS)
+    expect(length).toBeGreaterThan(CREATE_WARNING_MAX_TEXT_CODE_POINTS - 8)
+    expect(
+      note?.kind === 'note' &&
+        note.text.startsWith(
+          'Setup did not run for this folder workspace: Could not read …: denied'
+        )
+    ).toBe(true)
+    expect(note?.kind === 'note' && note.text.endsWith('…')).toBe(true)
+    expect(items?.[1]).toMatchObject({
+      kind: 'terminal_start_failed',
+      cause: { kind: 'terminal_host_cap', inUse: 256, limit: 256 }
+    })
   })
 })
