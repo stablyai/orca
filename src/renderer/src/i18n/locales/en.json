@@ -2682,7 +2682,8 @@
             "f03ae7f27b": "Failed to transfer project",
             "signInDidNotFinish": "Sign-in didn’t finish. Try again.",
             "ssoRequired": "Your team requires single sign-on",
-            "ssoRequiredBody": "Sign in again and choose Sign in with SSO."
+            "ssoRequiredBody": "Sign in again and choose Sign in with SSO.",
+            "accountSwitchRefused": "Still signed in to your current account"
           }
         },
         "runtime": {

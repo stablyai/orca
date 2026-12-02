@@ -2,6 +2,7 @@ import type { StateCreator } from 'zustand'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { isSignInNoticeVisible } from '@/lib/orca-cloud/sign-in-notice-visibility'
+import { showAccountSwitchRefusal } from '@/lib/orca-cloud/account-switch-refusal'
 import { ORCA_CLOUD_AUTH_SSO_REQUIRED_ERROR } from '../../../../../shared/orca-profile-reconnect-reason'
 import type {
   ConnectCurrentOrcaProfileResult,
@@ -124,6 +125,9 @@ export const createOrcaProfilesAuthActions: StateCreator<
               'Sign-in didn’t finish. Try again.'
             )
           )
+        } else if (result.status === 'failed' && result.accountSwitchRefused) {
+          // Said even while signed in: the person picked another account and stayed on this one.
+          showAccountSwitchRefusal(result.error)
         } else if (
           result.status === 'failed' &&
           !alreadyConnected &&
