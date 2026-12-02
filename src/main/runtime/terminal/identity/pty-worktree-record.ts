@@ -21,7 +21,7 @@ import {
   mainPaneRecordFacts,
   noteMainPaneRecordChange,
   withoutPaneClaim
-} from '../surface/main-terminal-surfaces-slot'
+} from '../surface/main-terminal-surfaces'
 import {
   recordPtySurfaceClaim,
   SURFACE_CLAIM_WITHOUT_STANDING

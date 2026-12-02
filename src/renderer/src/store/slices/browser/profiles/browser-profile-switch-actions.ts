@@ -2,7 +2,7 @@ import type { BrowserSlice, BrowserSliceGet, BrowserSliceSet } from '../browser-
 
 import { findWorkspace } from '../pages/browser-page-records'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../../shared/workspace-layout/layout-owner-switch'
-import { requireRendererLayoutOwner } from '@/runtime/workspace-layout/renderer-layout-owner-slot'
+import { sendBrowserLayoutCommand } from '../tabs/browser-layout-owner-commands'
 import { reconcileBrowserProfileGuests } from './browser-profile-guest-reconciliation'
 
 export function createBrowserProfileSwitchActions(
@@ -40,7 +40,7 @@ export function createBrowserProfileSwitchActions(
         : null
       if (
         tab &&
-        requireRendererLayoutOwner().sendBrowserLayoutCommand(
+        sendBrowserLayoutCommand(
           get,
           tab.worktreeId,
           {

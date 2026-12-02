@@ -12,7 +12,7 @@ import { resolveTerminalTeardownOwner } from './terminal-teardown-owner'
 import { createTerminalShutdownGuardController } from './terminal-shutdown-guards'
 import { commitTerminalShutdownState } from './terminal-shutdown-state'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
-import { requireRendererLayoutOwner } from '@/runtime/workspace-layout/renderer-layout-owner-slot'
+import { recordPaneSleepThroughLayoutOwner } from './terminal-sleep-layout-owner'
 
 type ExactTerminalStopResult = {
   stoppedPtyIds?: string[]
@@ -180,11 +180,7 @@ export function createTerminalShutdownActions(
       guards.commitHandlerSnapshots()
       // Switch point: main records a sleep's resumes once the terminals stopped (none on removal).
       if (ORCA_LAYOUT_OWNER_IS_MAIN && !hostStop) {
-        requireRendererLayoutOwner().recordPaneSleepThroughLayoutOwner(
-          get(),
-          worktreeId,
-          sleepingAgentSessionRecords
-        )
+        recordPaneSleepThroughLayoutOwner(get(), worktreeId, sleepingAgentSessionRecords)
       }
       commitTerminalShutdownState({
         exitGuardPtyIds,

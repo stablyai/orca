@@ -3,7 +3,7 @@
 import { useAppStore } from '../../../store/index'
 import { afterLayoutFrame } from '../../workspace-layout/frames/layout-frame-position'
 import { discardStagedWebRuntimeBrowserTab } from './web-runtime-browser-tab-staging'
-import { requireRendererLayoutOwner } from '../../workspace-layout/renderer-layout-owner-slot'
+import { serverTabIdOf } from '../../workspace-layout/server/server-layout-frame-ids'
 import {
   resolveWebRuntimeBrowserClientTargetGroupId,
   type WebRuntimeBrowserCreationContext
@@ -23,9 +23,7 @@ export function frameDrawnCreatePlace(context: WebRuntimeBrowserCreationContext)
   return {
     // A group only this desktop made is unknown to the server, which then uses its active group.
     ...(groupId && !args.clientTargetGroupCreated ? { targetGroupId: groupId } : {}),
-    ...(args.clientAfterTabId
-      ? { afterTabId: requireRendererLayoutOwner().serverTabIdOf(args.clientAfterTabId) }
-      : {})
+    ...(args.clientAfterTabId ? { afterTabId: serverTabIdOf(args.clientAfterTabId) } : {})
   }
 }
 

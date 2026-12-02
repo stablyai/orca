@@ -8,7 +8,10 @@ import { isEditorTabContentType, type EditorTabContentType } from './editor-tab-
 import { getOpenFileExecutionHostId } from '@/lib/workspace/ownership/unified-tab-host-ownership'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../../shared/workspace-layout/layout-owner-switch'
 import type { Tab } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
-import { requireRendererLayoutOwner } from '@/runtime/workspace-layout/renderer-layout-owner-slot'
+import {
+  openEditorTabThroughLayoutOwner,
+  sendReusedEditorTabToLayoutOwner
+} from './editor-tab-open-through-layout-owner'
 
 export function openWorkspaceEditorItem(
   state: AppState,
@@ -49,7 +52,7 @@ export function openWorkspaceEditorItem(
     if (existing) {
       // Switch point: an open that rewrote the tab's file record or view reaches main.
       if (ORCA_LAYOUT_OWNER_IS_MAIN) {
-        requireRendererLayoutOwner().sendReusedEditorTabToLayoutOwner(state, existing)
+        sendReusedEditorTabToLayoutOwner(state, existing)
       }
       if (selection !== 'none') {
         // Why: sidebar preview reopens focus the tab without promoting it; explicit activation still promotes previews by default.
@@ -81,7 +84,7 @@ export function openWorkspaceEditorItem(
   }
   // Switch point: main opens the tab under the window's proposed id and its frame draws it.
   if (ORCA_LAYOUT_OWNER_IS_MAIN) {
-    const sent = requireRendererLayoutOwner().openEditorTabThroughLayoutOwner(state, {
+    const sent = openEditorTabThroughLayoutOwner(state, {
       fileId,
       fixedTabId,
       worktreeId,

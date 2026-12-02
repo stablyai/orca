@@ -7,7 +7,7 @@ import { closeRemoteBrowserPageInOwningEnvironment } from '../hosts/browser-remo
 import { releaseDocPreviewGrant } from '@/lib/browser/documents/doc-preview-grants'
 import { isLocalBrowserPageOwner } from '../hosts/browser-host-state'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../../shared/workspace-layout/layout-owner-switch'
-import { requireRendererLayoutOwner } from '@/runtime/workspace-layout/renderer-layout-owner-slot'
+import { sendBrowserLayoutCommand } from '../tabs/browser-layout-owner-commands'
 import type {
   BrowserSlice,
   BrowserSliceGet,
@@ -137,7 +137,7 @@ export function createBrowserPageConversionActions(
         : null
       if (
         sentPlan &&
-        requireRendererLayoutOwner().sendBrowserLayoutCommand(
+        sendBrowserLayoutCommand(
           get,
           sentPlan.workspace.worktreeId,
           {

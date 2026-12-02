@@ -167,9 +167,6 @@ describe('Store', () => {
     mkdirSync(profileBDir, { recursive: true })
 
     vi.resetModules()
-    const { preloadMainLayoutOwnerIfEnabled } =
-      await import('../layout-owner/main-layout-owner-slot')
-    await preloadMainLayoutOwnerIfEnabled()
     const { Store } = await import('./loading-store/store')
     const { initDataPath } = await import('./loading-store/user-data-path')
     initDataPath()
