@@ -33,6 +33,7 @@ import {
   ORCAD_CLI_ENTRY_FILENAME,
   ORCAD_CLI_PACKAGE_FILENAME,
   ORCAD_EMOJI_SHORTCODE_DATASET,
+  ORCAD_SERVER_TARGET_FILENAME,
   ORCAD_VERSION,
   ORCAD_VERSION_FILENAME,
   ORCAD_WINDOWS_CLI_LAUNCHER_FILENAME,
@@ -179,6 +180,11 @@ writeFileSync(
   join(outDir, ORCAD_VERSION_FILENAME),
   `${ORCAD_VERSION}+${artifactHash.digest('hex').slice(0, 12)}\n`
 )
+const serverTarget =
+  targetPlatform === 'linux'
+    ? `${buildTargetKey}-${bunTarget?.includes('musl') ? 'musl' : 'glibc'}`
+    : buildTargetKey
+writeFileSync(join(outDir, ORCAD_SERVER_TARGET_FILENAME), `${serverTarget}\n`)
 
 // 3b. On Windows targets, stage N-API addons (`windows-process-tree.node`, `windows-security.node`) and `bin/orca.exe`.
 if (isWindowsTarget) {
