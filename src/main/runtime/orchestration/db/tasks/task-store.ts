@@ -5,6 +5,7 @@ import { generateId } from '../generated-id'
 import type { TaskRuntimeLineageRow } from '../run-list-page'
 import type { OrchestrationDb } from '../orchestration-db'
 import { transitionLifecycleWithDb } from '../lifecycle-transition'
+import { blockNewTaskBehindFailedDependency } from './failed-dependency-blocking'
 import { selectColumns, TASK_COLUMNS } from '../row-column-lists'
 
 export function createTask(
@@ -82,6 +83,7 @@ export function createTask(
       runId,
       depsJson
     )
+  blockNewTaskBehindFailedDependency(this.db, id, depsJson, transitionLifecycleWithDb)
   return this.db.prepare(`SELECT ${TASK_COLUMN_LIST} FROM tasks WHERE id = ?`).get(id) as TaskRow
 }
 

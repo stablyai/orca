@@ -1135,7 +1135,7 @@
 3 src/main/runtime/orchestration/db/dispatch-context/dispatch-context-store.ts
 3 src/main/runtime/orchestration/db/dispatch-context/task-dispatch-reconciliation.ts # one Task unblock shared by a federated start and a local start seen only late, inside orchestration DB writes that were already synchronous
 10 src/main/runtime/orchestration/db/dispatch-context/worker-report-settlement.ts
-2 src/main/runtime/orchestration/db/lifecycle-transition.ts
+4 src/main/runtime/orchestration/db/lifecycle-transition.ts # syncDependentsWithTaskFailure: runs only inside an existing synchronous Task lifecycle write, when a Task enters or leaves failed (#54581)
 3 src/main/runtime/orchestration/db/lifecycle-write-transaction-runner.ts
 2 src/main/runtime/orchestration/db/maintenance/settled-run-retention.ts
 5 src/main/runtime/orchestration/db/maintenance/settled-run-retirement.ts
@@ -1158,8 +1158,9 @@
 10 src/main/runtime/orchestration/db/schema/orchestration-schema-version-skew.ts
 1 src/main/runtime/orchestration/db/schema/structured-worker-orca-session-backfill.ts
 1 src/main/runtime/orchestration/db/schema/worker-dock-schema.ts # one backfill transaction when the worker dock tables are first installed at database open; later dock facts are written by triggers inside lifecycle statements that were already synchronous
+10 src/main/runtime/orchestration/db/tasks/failed-dependency-blocking.ts # runs only inside an existing synchronous Task lifecycle write, when a Task enters or leaves failed (#54581)
 9 src/main/runtime/orchestration/db/tasks/task-status-transition.ts
-2 src/main/runtime/orchestration/db/tasks/task-store.ts
+5 src/main/runtime/orchestration/db/tasks/task-store.ts # createTask blocks a Task created behind a failed dependency, inside the same synchronous insert call (#54581)
 5 src/main/runtime/orchestration/db/worker-dispatch/worker-dispatch-abandon.ts
 12 src/main/runtime/orchestration/db/worker-dispatch/worker-dispatch-outcome.ts # the same ready transaction lifts the Task block of a start seen only late, inside orchestration DB writes that were already synchronous
 5 src/main/runtime/orchestration/db/worker-dispatch/worker-dispatch-settlement.ts

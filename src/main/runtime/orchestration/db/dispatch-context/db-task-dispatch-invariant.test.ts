@@ -50,7 +50,9 @@ describe('Task/Dispatch invariant transactions', () => {
 
       expect(updated?.status).toBe(status)
       expect(db.getTask(task.id)?.status).toBe(status)
-      expect(db.getTask(dependent.id)?.status).toBe(status === 'completed' ? 'ready' : 'pending')
+      expect(db.getTask(dependent.id)?.status).toBe(
+        { completed: 'ready', failed: 'blocked', blocked: 'pending' }[status]
+      )
     }
   )
 
