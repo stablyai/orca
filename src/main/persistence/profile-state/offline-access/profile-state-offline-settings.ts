@@ -1,6 +1,5 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
-import type { PersistedState } from '../../../../shared/orca-profiles/persisted-state-types'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import { getDefaultPersistedState } from '../../../../shared/orca-profiles/constants'
 import { normalizeDisabledTuiAgents } from '../../../../shared/agent-launch/catalog/tui-agent-selection'
@@ -15,11 +14,17 @@ import {
   readProfileStateDomains,
   readProfileStateDomainsWithRevisionFromDatabase
 } from '../documents/profile-state-domain-reader'
-import { writeProfileStateDomain } from '../documents/profile-state-domain-writes'
+import { writeProfileStateDomains } from '../documents/profile-state-domain-writes'
 import { assertProfileStateCanInitialize } from '../recovery/profile-state-recovery-required'
 import { classifyProfileStateStorage } from '../database/profile-state-storage-classification'
 import { migrateProfileStateToSqlite } from '../startup/profile-state-migration'
 import { ensureProfileStateAuthorityMarker } from '../database/profile-state-authority-marker'
+import {
+  NEW_PROFILE_COHORT_SEEDS,
+  NEW_PROFILE_WORKTREE_CARD_NOTICES,
+  newProfileSeededState,
+  seedTelemetryOnlyProfileJson
+} from '../../loading-store/profile-loading/new-profile-cohort-seeds'
 
 export type ProfileStateOfflineLocation = {
   dataFile: string
@@ -84,23 +89,42 @@ export function updateAgentHookSettingsInProfileState(
       throw domains.error
     }
     const persistedSettings = domains.values.get('settings')
+    const defaults = getDefaultPersistedState(homedir())
     const {
       uiLanguagePortugueseMigrationApplied: _migrationApplied,
       nestedWorkerMaxDepthDefaultedToFour: _depthMigrated,
       nativeChatAutoContinueAfterUsageLimitDefaultedOn: _autoContinueMigrated,
       agentLaunchChoices: _launchChoices,
       artifactSharingEnabled: _artifactSharingEnabled,
+      floatingTerminalEnabled: _floatingTerminalEnabled,
+      floatingTerminalDefaultedForAllUsers: _floatingTerminalDefaulted,
+      // A missing choice must stay missing so the loader keeps an existing profile's Mobile item shown.
+      showMobileButton: _showMobileButton,
       ...settingsDefaults
-    } = getDefaultPersistedState(homedir()).settings
+    } = defaults.settings
+    // Every commit bumps the revision, so revision 0 is a never-written profile; the
+    // expectedRevision fence below rejects a racing first save, whose retry then sees it written.
+    const isNewProfile = domains.revision === 0 && persistedSettings === undefined
+    const cohortSeeds = isNewProfile ? NEW_PROFILE_COHORT_SEEDS : {}
     const settings = {
       ...settingsDefaults,
+      ...cohortSeeds,
       ...(isRecord(persistedSettings) ? persistedSettings : {}),
       agentStatusHooksEnabled: enabled
     }
-    writeProfileStateDomain(opened.db, {
-      domain: 'settings',
-      payload: JSON.stringify(settings),
-      expectedRevision: domains.revision
+    writeProfileStateDomains(opened.db, {
+      expectedRevision: domains.revision,
+      replacements: [
+        { domain: 'settings', payload: JSON.stringify(settings) },
+        ...(isNewProfile
+          ? [
+              {
+                domain: 'ui' as const,
+                payload: JSON.stringify({ ...defaults.ui, ...NEW_PROFILE_WORKTREE_CARD_NOTICES })
+              }
+            ]
+          : [])
+      ]
     })
     return {
       settingsPath: location.databaseFile,
@@ -126,7 +150,10 @@ export function updateAgentHookSettingsFromProfileState(
     const migrated = migrateProfileStateToSqlite({
       ...location,
       expectedLegacyJson: rawJson,
-      serializedState: rawJson ?? JSON.stringify(newOfflineProfileState())
+      serializedState:
+        rawJson === undefined
+          ? JSON.stringify(newProfileSeededState())
+          : seedTelemetryOnlyProfileJson(rawJson)
     })
     migrated.authority.close()
   }
@@ -201,10 +228,4 @@ function readAgentHookSettingsFromSettingsValue(value: unknown): AgentHookSettin
     agentStatusHooksEnabled: settings.agentStatusHooksEnabled !== false,
     disabledTuiAgents: normalizeDisabledTuiAgents(settings.disabledTuiAgents)
   }
-}
-
-/** Seeds what the first load would for a new profile; once saved, a missing key reads as existing. */
-function newOfflineProfileState(): PersistedState {
-  const defaults = getDefaultPersistedState(homedir())
-  return { ...defaults, settings: { ...defaults.settings, nativeChatMarkNewMessages: false } }
 }

@@ -47,6 +47,18 @@ function runBatchedMessageMutation(
   }
 }
 
+export function hasUnreadMessages(this: OrchestrationDb, toHandle: string): boolean {
+  return (
+    this.db
+      .prepare(
+        `SELECT 1 FROM messages
+         WHERE to_handle = ? AND read = 0 AND delivery_contract = 'current_delivery'
+         LIMIT 1`
+      )
+      .get(toHandle) !== undefined
+  )
+}
+
 export function getUnreadMessages(
   this: OrchestrationDb,
   toHandle: string,
@@ -246,15 +258,15 @@ export function getAllMessagesForHandle(
 ): MessageRow[] {
   const typed = types && types.length > 0
   const typeFilter = typed ? `AND type IN (${types.map(() => '?').join(',')})` : ''
-  return exposeMessageListTimestamps(
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SELECT * over messages returns the row shape its schema and MessageRow define, like every row cast in db/.
-    this.db
-      .prepare(
-        `SELECT * FROM messages WHERE to_handle = ? AND (? IS NULL OR run_id = ?) ${typeFilter}
-         ORDER BY sequence DESC LIMIT ?`
-      )
-      .all(toHandle, runId ?? null, runId ?? null, ...(typed ? types : []), limit) as MessageRow[]
-  )
+  const typeArgs = typed ? types : []
+  // Why: splitting runId lets SQLite walk idx_messages_(run_)to_handle_sequence in order without a temp B-tree sort.
+  const hasRunId = runId != null
+  const sql = hasRunId
+    ? `SELECT * FROM messages WHERE run_id = ? AND to_handle = ? ${typeFilter} ORDER BY sequence DESC LIMIT ?`
+    : `SELECT * FROM messages WHERE to_handle = ? ${typeFilter} ORDER BY sequence DESC LIMIT ?`
+  const args = hasRunId ? [runId, toHandle, ...typeArgs, limit] : [toHandle, ...typeArgs, limit]
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SELECT * over messages returns the row shape its schema and MessageRow define, like every row cast in db/.
+  return exposeMessageListTimestamps(this.db.prepare(sql).all(...args) as MessageRow[])
 }
 
 // Resume after the outbound ask and return only replies addressed to this worker.
@@ -281,6 +293,7 @@ export function getThreadMessagesFor(
 }
 
 export type MessageInboxMethods = {
+  hasUnreadMessages: typeof hasUnreadMessages
   getUnreadMessages: typeof getUnreadMessages
   convertLifecycleMessageToRejection: typeof convertLifecycleMessageToRejection
   getUndeliveredUnreadSequence: typeof getUndeliveredUnreadSequence
@@ -300,6 +313,7 @@ export type MessageInboxMethods = {
 
 export function attachMessageInbox(ctor: { prototype: object }): void {
   Object.assign(ctor.prototype, {
+    hasUnreadMessages,
     getUnreadMessages,
     convertLifecycleMessageToRejection,
     getUndeliveredUnreadSequence,

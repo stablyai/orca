@@ -176,7 +176,7 @@ export function bindLiveDataCallback(session: ConnectPanePtySession): void {
       return
     }
     // Keep source order aligned with sibling producers; xterm's async write buffer made the old inversion latent.
-    if (pendingForegroundQuery?.oscColorQueryData) {
+    if (pendingForegroundQuery?.oscColorQueryData && session.shouldAnswerPaneOscColorQueries()) {
       sendTerminalOscColorQueryReplies(
         pendingForegroundQuery.oscColorQueryData,
         session.pane.terminal,

@@ -5,7 +5,7 @@ import {
   type AcpCompaction,
   type AcpCompactionFrame
 } from '../turns/acp-compaction-turn'
-import type { AcpDialect, AcpTurnEnding } from '../acp-dialects/acp-dialect'
+import type { AcpDialect, AcpPromptCancel, AcpTurnEnding } from '../acp-dialects/acp-dialect'
 import { acpPromptFailureEnding } from '../turns/acp-prompt-failure'
 import type { AcpTurnFailures } from './acp-turn-failures'
 import { hookOutcomeRowBody } from '../../../shared/agent-session/journal/agent-session-hook-outcome'
@@ -173,9 +173,9 @@ export class AcpPromptTurns {
 export function acpTurnEndEvents(
   thread: string,
   turn: string,
-  { stopReason, at, durationMs, hookBlock }: AcpTurnEnding
+  { stopReason, at, durationMs, hookBlock, cancel }: AcpTurnEnding
 ): ProviderTimelineEvent[] {
-  const end = acpTurnEnd(turn, hookBlock ? 'end_turn' : stopReason, at, durationMs)
+  const end = acpTurnEnd(turn, hookBlock ? 'end_turn' : stopReason, at, durationMs, cancel)
   const body = hookBlock && hookOutcomeRowBody('blocked', [hookBlock.reason ?? ''])
   return body
     ? [{ type: 'item.update', item: `hook-block:${turn}`, body, join: { thread, turn } }, end]
@@ -186,7 +186,8 @@ export function acpTurnEnd(
   turn: string,
   stopReason: string,
   at: number,
-  durationMs?: number
+  durationMs?: number,
+  cancel?: AcpPromptCancel
 ): ProviderTimelineEvent {
   return {
     type: 'turn.end',
@@ -196,7 +197,11 @@ export function acpTurnEnd(
     ...(stopReason === 'end_turn'
       ? { outcome: 'success' as const }
       : stopReason === 'cancelled'
-        ? { outcome: 'cancellation' as const }
+        ? {
+            outcome: 'cancellation' as const,
+            // Cut short only to take a newer message: the next turn answers, so no stop to report.
+            ...(cancel === 'steer' ? { steered: true as const } : {})
+          }
         : ['refusal', 'max_tokens', 'max_turn_requests', 'error', 'rate_limit'].includes(stopReason)
           ? { outcome: 'failure' as const }
           : {}),

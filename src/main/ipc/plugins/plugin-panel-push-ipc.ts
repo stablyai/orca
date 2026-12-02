@@ -4,7 +4,7 @@ import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import { panelSessionTokenSchema } from '../../../shared/plugins/frames/plugin-frame-bridge'
 import type { PluginService } from '../../plugins/plugin-service'
 import { addFanoutListener } from '../../runtime/events/event-listener-fanout'
-import { rendererPanelOwner } from './plugin-frame-entry-ipc'
+import { rendererPanelOwner } from './plugin-panel-owner-key'
 
 const panelPushArgsSchema = lazyZodSchema(() =>
   z.object({ sessionToken: panelSessionTokenSchema }).strict()
@@ -20,6 +20,7 @@ export const PLUGIN_PANEL_PUSH_CHANNEL = 'plugins:panelPush'
  */
 export function registerPluginPanelPushHandlers(pluginService: PluginService): void {
   const pushes = new Map<string, { stop: () => void; releaseDestroyed: () => void }>()
+  const openGenerations = new Map<string, number>()
   ipcMain.handle('plugins:openPanelPush', async (event, args: unknown): Promise<boolean> => {
     await pluginService.whenReady()
     const parsed = panelPushArgsSchema.safeParse(args)
@@ -32,17 +33,31 @@ export function registerPluginPanelPushHandlers(pluginService: PluginService): v
     }
     const { sessionToken } = parsed.data
     const key = `${sender.id}\0${sessionToken}`
+    const generation = (openGenerations.get(key) ?? 0) + 1
+    openGenerations.set(key, generation)
+    const stop = await pluginService.panelBridge.open(session.caller, session.pluginKey, (push) => {
+      if (!sender.isDestroyed()) {
+        sender.send(PLUGIN_PANEL_PUSH_CHANNEL, { sessionToken, push })
+      }
+    })
+    if (
+      sender.isDestroyed() ||
+      openGenerations.get(key) !== generation ||
+      !pluginService.panels.sessionCaller(rendererPanelOwner(sender.id), sessionToken)
+    ) {
+      stop()
+      return false
+    }
     const existing = pushes.get(key)
     existing?.stop()
     pushes.set(key, {
-      stop: pluginService.panelBridge.open(session.caller, session.pluginKey, (push) => {
-        if (!sender.isDestroyed()) {
-          sender.send(PLUGIN_PANEL_PUSH_CHANNEL, { sessionToken, push })
-        }
-      }),
+      stop,
       releaseDestroyed:
         existing?.releaseDestroyed ??
-        addFanoutListener(sender, 'destroyed', () => pushes.delete(key))
+        addFanoutListener(sender, 'destroyed', () => {
+          openGenerations.delete(key)
+          pushes.delete(key)
+        })
     })
     return true
   })
@@ -50,6 +65,7 @@ export function registerPluginPanelPushHandlers(pluginService: PluginService): v
     const parsed = panelPushArgsSchema.safeParse(args)
     if (parsed.success) {
       const key = `${event.sender.id}\0${parsed.data.sessionToken}`
+      openGenerations.delete(key)
       const push = pushes.get(key)
       pushes.delete(key)
       push?.releaseDestroyed()

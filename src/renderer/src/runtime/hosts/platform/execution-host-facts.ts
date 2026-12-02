@@ -15,6 +15,7 @@ import {
   getConnectionIdFromState
 } from '../../../lib/workspace/ownership/connection-owner-resolution'
 import { getLocalProjectExecutionRuntimeContext } from '../preflight/local-preflight-context'
+import { readLocalGitBashAvailability } from '../capabilities/local-git-bash-availability'
 import { CLIENT_PLATFORM } from '../../../lib/workspace/creation/new-workspace'
 import {
   getExecutionHostIdForWorktree,
@@ -181,7 +182,8 @@ function resolveRemoteHostPlatform(
     kind: 'known',
     platform,
     hostKind: 'runtime',
-    ...(status?.terminalWindowsShell ? { terminalWindowsShell: status.terminalWindowsShell } : {})
+    ...(status?.terminalWindowsShell ? { terminalWindowsShell: status.terminalWindowsShell } : {}),
+    ...(status?.gitBashAvailable !== undefined ? { gitBashAvailable: status.gitBashAvailable } : {})
   }
 }
 
@@ -324,14 +326,16 @@ export function requireExecutionHostPlatform(fact: ExecutionHostPlatformFact): N
 /** `terminalWindowsShell` is this client's setting, so a remote host uses only the shell it reported. */
 export function resolveExecutionHostAgentStartupShell(
   fact: ExecutionHostPlatformFact,
-  terminalWindowsShell: string | null | undefined
+  terminalWindowsShell: string | null | undefined,
+  localGitBashAvailable: boolean | undefined = readLocalGitBashAvailability()
 ): AgentStartupShell | undefined {
   return fact.kind === 'known'
     ? resolveHostAgentStartupShell({
         platform: fact.platform,
         isRemote: fact.hostKind !== 'local',
         hostTerminalWindowsShell:
-          fact.hostKind === 'local' ? terminalWindowsShell : fact.terminalWindowsShell
+          fact.hostKind === 'local' ? terminalWindowsShell : fact.terminalWindowsShell,
+        gitBashAvailable: fact.hostKind === 'local' ? localGitBashAvailable : fact.gitBashAvailable
       })
     : undefined
 }

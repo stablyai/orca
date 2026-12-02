@@ -1,3 +1,4 @@
+import { StringDecoder } from 'node:string_decoder'
 import { generationArgumentText } from '../../../shared/source-control/ai/generation/generation-argument'
 import { textGenerationFailure } from '../../../shared/text-generation/text-generation-failure-copy'
 import { killSourceControlAgentProcess } from './source-control-agent-termination'
@@ -106,6 +107,8 @@ export function runLocalSourceControlPlan(
     const deadline = Date.now() + timeoutMs
     let stdout = ''
     let stderr = ''
+    const stdoutDecoder = new StringDecoder('utf8')
+    const stderrDecoder = new StringDecoder('utf8')
     let stdoutBytes = 0
     let stderrBytes = 0
     let outputLimitExceeded = false
@@ -171,7 +174,7 @@ export function runLocalSourceControlPlan(
         startTermination()
         return
       }
-      stdout += chunk.toString('utf-8')
+      stdout += stdoutDecoder.write(chunk)
     }
     const onStderrData = (chunk: Buffer): void => {
       if (settled) {
@@ -183,7 +186,7 @@ export function runLocalSourceControlPlan(
         startTermination()
         return
       }
-      stderr += chunk.toString('utf-8')
+      stderr += stderrDecoder.write(chunk)
     }
     const onError = (error: Error): void => {
       if (!child.pid) {
@@ -225,6 +228,8 @@ export function runLocalSourceControlPlan(
         finalize({ success: false, ...agentHostFailure(plan.label) })
         return
       }
+      stdout += stdoutDecoder.end()
+      stderr += stderrDecoder.end()
       finalize(
         finalizeFromAgentOutput({
           code,

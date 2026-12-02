@@ -3,7 +3,6 @@ import type { FileHandle } from 'node:fs/promises'
 import type { Store } from '../../persistence/loading-store/store'
 import type { CommitMessageAgentEnvironmentResolvers } from '../../text-generation/execution/commit-message-agent-environment'
 import type { SenderScopedRequestCancellations } from '../renderer-requests/sender-scoped-request-cancellation'
-import { cleanupLocalTransferPath } from './downloads/filesystem-download-promotion'
 
 export type DownloadSession = {
   destinationPath: string
@@ -52,11 +51,14 @@ export function createFilesystemHandlerContext(
     } catch (error) {
       // Why: close can report a lost write (e.g. EIO on network mounts); never promote that file.
       if (!cleanupTemp) {
+        const { cleanupLocalTransferPath } =
+          await import('./downloads/filesystem-download-promotion')
         await cleanupLocalTransferPath(session.tempPath)
         throw error
       }
     }
     if (cleanupTemp) {
+      const { cleanupLocalTransferPath } = await import('./downloads/filesystem-download-promotion')
       await cleanupLocalTransferPath(session.tempPath)
     }
     return session

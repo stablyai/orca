@@ -41,7 +41,8 @@ const terminalReadAnswer = lazyZodSchema(() =>
 )
 const agentLaunchAnswer = lazyZodSchema(() =>
   z.object({
-    outcome: z.object({ kind: z.enum(['structured', 'terminal']), handle: z.string() })
+    outcome: z.object({ kind: z.enum(['structured', 'terminal']), handle: z.string() }),
+    prompt: z.object({ outcome: z.string() }).optional()
   })
 )
 
@@ -158,6 +159,8 @@ export const PLUGIN_WORKSPACE_ACTION_HANDLERS = {
       recordPluginOpenedTerminal(ctx.pluginId, terminalId)
     }
     if (params.prompt) {
+      const logUndelivered = (detail = '') =>
+        ctx.scope.log?.(`agent.launch: the prompt did not reach ${terminalId}${detail}`)
       // Delivery waits for the agent's composer (up to a minute), longer than a host call may take.
       void effect(ctx, 'agent.launch', {
         target: { kind: 'existing', worktree },
@@ -166,11 +169,14 @@ export const PLUGIN_WORKSPACE_ACTION_HANDLERS = {
         prompt: { text: params.prompt, delivery: 'submit' },
         presentation: 'background',
         launchSource: 'plugin'
-      }).catch((error: unknown) => {
-        ctx.scope.log?.(
-          `agent.launch: the prompt did not reach ${terminalId}: ${failureDetail(error)}`
-        )
-      })
+      }).then(
+        (reuse) => {
+          if (agentLaunchAnswer.safeParse(reuse).data?.prompt?.outcome === 'not-delivered') {
+            logUndelivered()
+          }
+        },
+        (error: unknown) => logUndelivered(`: ${failureDetail(error)}`)
+      )
     }
     return { terminalId }
   }),
