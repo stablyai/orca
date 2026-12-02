@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
 import { gitExecFileAsync } from '../../git/command-runner/git-exec-file'
+import type * as GitExecFile from '../../git/command-runner/git-exec-file'
 import type { RuntimeStore } from '../construction/runtime-store-contract'
 import type { Repo } from '../../../shared/repository/repo-types'
 import { RuntimeRepositoryCloneController } from './runtime-repository-clone-controller'
@@ -14,7 +15,14 @@ vi.mock(import('node:fs/promises'), async (importOriginal) => {
   const fs = await importOriginal()
   return { ...fs, rm: vi.fn(fs.rm) }
 })
+vi.mock(import('../../git/command-runner/git-exec-file'), async (importOriginal) => {
+  const mod = await importOriginal()
+  return { ...mod, gitExecFileAsync: vi.fn(mod.gitExecFileAsync) }
+})
 const { rm: realRm } = await vi.importActual<typeof FsPromises>('node:fs/promises')
+const { gitExecFileAsync: realGitExecFileAsync } = await vi.importActual<typeof GitExecFile>(
+  '../../git/command-runner/git-exec-file'
+)
 
 function createCloneController(parent: string) {
   const repos: Repo[] = []
@@ -156,7 +164,75 @@ it('reports a Git failure when cancel arrives during failed clone cleanup', asyn
     expect(await outcome).toMatchObject({ message: expect.stringMatching(/^Clone failed: /) })
   } finally {
     finishCleanup.resolve()
-    vi.mocked(rm).mockReset()
+    vi.mocked(rm).mockImplementation(realRm)
+    await realRm(parent, { recursive: true, force: true })
+  }
+})
+
+it('refuses to delete a pre-existing directory when a cancellable clone races with it', async () => {
+  const parent = await mkdtemp(join(tmpdir(), 'orca-existing-dir-'))
+  const existing = join(parent, 'incoming')
+  const { controller, repos } = createCloneController(parent)
+  try {
+    await mkdir(existing)
+    await writeFile(join(existing, 'keep'), 'pre-existing data')
+    await expect(
+      controller.cloneForDevice('phone', 'clone', join(parent, 'missing.git'), parent, 'incoming')
+    ).rejects.toThrow(/already exists/)
+    await expect(readFile(join(existing, 'keep'), 'utf8')).resolves.toBe('pre-existing data')
+    expect(repos).toEqual([])
+  } finally {
+    await realRm(parent, { recursive: true, force: true })
+  }
+})
+
+it('waits for verified Git termination before cleaning up a cancelled clone', async () => {
+  const parent = await mkdtemp(join(tmpdir(), 'orca-term-wait-'))
+  const target = join(parent, 'incoming')
+  const { controller } = createCloneController(parent)
+  const startedGit = Promise.withResolvers<void>()
+  const childTerminated = Promise.withResolvers<void>()
+  const cleanupStarted = Promise.withResolvers<void>()
+  let terminatedYet = false
+  let cleanedBeforeTermination = false
+  vi.mocked(gitExecFileAsync).mockImplementation(async (_args, options) => {
+    options.observeChildTermination?.(childTerminated.promise, true)
+    startedGit.resolve()
+    await new Promise<void>((resolve) => {
+      options.signal?.addEventListener('abort', () => resolve(), { once: true })
+    })
+    throw Object.assign(new Error('The operation was aborted.'), { name: 'AbortError' })
+  })
+  vi.mocked(rm).mockImplementation(async (path, options) => {
+    if (path === target) {
+      cleanedBeforeTermination = !terminatedYet
+      cleanupStarted.resolve()
+    }
+    return realRm(path, options)
+  })
+  try {
+    const cloneOutcome = controller
+      .cloneForDevice('phone', 'clone', 'https://example.invalid/repo.git', parent, 'incoming')
+      .catch((error: unknown) => error)
+    await startedGit.promise
+
+    const cancel = controller.cancelForDevice('phone', 'clone')
+    // Flush microtasks so an unguarded cleanup would already have fired while termination is pending.
+    await Promise.resolve()
+    await Promise.resolve()
+    await expect(stat(target)).resolves.toBeDefined()
+
+    terminatedYet = true
+    childTerminated.resolve()
+    await cleanupStarted.promise
+    await expect(cancel).resolves.toBe(true)
+    expect(cleanedBeforeTermination).toBe(false)
+    expect(await cloneOutcome).toBeInstanceOf(RepositoryCloneCancelled)
+    await expect(stat(target)).rejects.toMatchObject({ code: 'ENOENT' })
+  } finally {
+    childTerminated.resolve()
+    vi.mocked(gitExecFileAsync).mockImplementation(realGitExecFileAsync)
+    vi.mocked(rm).mockImplementation(realRm)
     await realRm(parent, { recursive: true, force: true })
   }
 })

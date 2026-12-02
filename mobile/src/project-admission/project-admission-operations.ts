@@ -9,6 +9,7 @@ import { readHostDirectory } from '../host-folders/host-directory-read'
 
 // Desktop's budgets for the same calls: an add is a few Git reads, a create runs git init, a clone downloads.
 const ADD_TIMEOUT_MS = 15_000
+const CANCEL_CLONE_TIMEOUT_MS = 30_000
 const CREATE_TIMEOUT_MS = 60_000
 export const CLONE_TIMEOUT_MS = 10 * 60_000
 
@@ -79,7 +80,11 @@ export async function cancelHostProjectClone(
   operationId: string
 ): Promise<boolean> {
   const result = repoCloneCancelRun.interpret(
-    await repoCloneCancelRun.request(client, { operationId }, { timeoutMs: ADD_TIMEOUT_MS })
+    await repoCloneCancelRun.request(
+      client,
+      { operationId },
+      { timeoutMs: CANCEL_CLONE_TIMEOUT_MS }
+    )
   )
   return result.cancelled
 }

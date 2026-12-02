@@ -164,7 +164,11 @@ export async function cleanupClaimedCloneTarget(
     return
   }
 
-  const cleanup = rm(clonePath, { recursive: true, force: true, maxRetries: strict ? 3 : 0 })
+  const cleanup = rm(clonePath, {
+    recursive: true,
+    force: true,
+    ...(strict ? { maxRetries: 8, retryDelay: 150 } : { maxRetries: 0 })
+  })
   await (strict ? cleanup : cleanup.catch(() => {}))
 }
 

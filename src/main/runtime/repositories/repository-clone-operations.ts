@@ -3,6 +3,28 @@ import {
   waitForPromiseWithSignal
 } from '../../../shared/concurrency/abort-signal-reason'
 
+export const CLONE_CANCEL_TERMINATION_WAIT_MS = 10_000
+
+export function waitForCloneChildTermination(
+  terminated: Promise<void>,
+  timeoutMs = CLONE_CANCEL_TERMINATION_WAIT_MS
+): Promise<boolean> {
+  return new Promise<boolean>((resolve) => {
+    const timer = setTimeout(() => resolve(false), timeoutMs)
+    timer.unref?.()
+    void terminated.then(
+      () => {
+        clearTimeout(timer)
+        resolve(true)
+      },
+      () => {
+        clearTimeout(timer)
+        resolve(false)
+      }
+    )
+  })
+}
+
 export class RepositoryCloneCancelled extends Error {}
 
 export type CloneCancellation = {

@@ -88,16 +88,24 @@ export function CloneRepositoryView<Tag>(props: { flow: AddProjectFlow<Tag>; sub
               {t('projectAdmission.cloningElapsed', 'Cloning… {{elapsed}}', { elapsed })}
             </Text>
             {job.canCancel ? (
-              <ListGroup>
+              <ListGroup style={styles.cancelGroup}>
                 <ListRow
                   title={t('projectAdmission.cancelClone', 'Cancel clone')}
                   busy={form.cancelling}
+                  accessory={
+                    form.cancelling ? (
+                      <ActivityIndicator size="small" color={colors.textSecondary} />
+                    ) : undefined
+                  }
                   onPress={() => void form.cancel()}
                 />
               </ListGroup>
             ) : null}
             {form.cancelUnconfirmed ? (
-              <Text style={styles.caption} accessibilityLiveRegion="polite">
+              <Text
+                style={[styles.caption, styles.unconfirmedCaption]}
+                accessibilityLiveRegion="polite"
+              >
                 {t(
                   'projectAdmission.cancelCloneUnconfirmed',
                   'Could not confirm cancellation. The clone may still be running.'
@@ -293,6 +301,8 @@ const stylesSheet = themedStyleSheet((colors) => ({
   group: { marginTop: spacing.lg },
   // New workspace's loading drawer: a 96 pt body with the bar and its caption centred.
   progress: { minHeight: 96, alignItems: 'center', justifyContent: 'center', gap: spacing.sm },
+  cancelGroup: { alignSelf: 'stretch', marginTop: spacing.xs },
+  unconfirmedCaption: { textAlign: 'center' },
   caption: {
     fontSize: typography.metaSize,
     color: colors.textSecondary,

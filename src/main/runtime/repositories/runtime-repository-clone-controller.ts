@@ -20,7 +20,11 @@ import type { RuntimeStore } from '../construction/runtime-store-contract'
 import { runtimeRepoIsRegistrationCandidate } from '../workspaces/catalog/runtime-worktree-selection'
 import { findExtraFolderWorkspaceIds } from '../../workspaces/catalog/folder-workspace-meta-presence'
 
-import { RepositoryCloneOperations, type CloneCancellation } from './repository-clone-operations'
+import {
+  RepositoryCloneOperations,
+  waitForCloneChildTermination,
+  type CloneCancellation
+} from './repository-clone-operations'
 
 type RuntimeRepositoryCloneDependencies = {
   getStore: () => RuntimeStore | null
@@ -172,6 +176,8 @@ export class RuntimeRepositoryCloneController {
     await ensureCloneDestination(trimmedDestination)
     cancellation?.signal.throwIfAborted()
     const claimedTarget = await claimCloneTarget(clonePath)
+    let childTerminated: Promise<void> | null = null
+    let childTerminatedSettled = false
     try {
       cancellation?.signal.throwIfAborted()
       if (cancellation && !claimedTarget.canCleanup) {
@@ -183,7 +189,17 @@ export class RuntimeRepositoryCloneController {
         hostGit: true,
         admissionTier: 'interactive',
         env: promptGuardGitEnv(),
-        ...(cancellation ? { signal: cancellation.signal } : {}),
+        ...(cancellation
+          ? {
+              signal: cancellation.signal,
+              observeChildTermination: (terminated) => {
+                childTerminated = terminated
+                void terminated.then(() => {
+                  childTerminatedSettled = true
+                })
+              }
+            }
+          : {}),
         terminationBarrier: 'wait-for-posix-group'
       })
       cancellation?.signal.throwIfAborted()
@@ -192,6 +208,13 @@ export class RuntimeRepositoryCloneController {
       if (!cancelRequested) {
         // Late cancellation must not turn failed best-effort cleanup into a success.
         cancellation?.seal()
+      }
+      if (cancelRequested && childTerminated !== null && !childTerminatedSettled) {
+        // A Windows barrier can settle before tree exit is proven; never clean up or confirm while Git may still run.
+        if (!(await waitForCloneChildTermination(childTerminated))) {
+          cancellation?.seal()
+          throw new Error('Could not confirm that Git stopped.')
+        }
       }
       await cleanupClaimedCloneTarget(clonePath, claimedTarget, cancelRequested)
       cancellation?.signal.throwIfAborted()

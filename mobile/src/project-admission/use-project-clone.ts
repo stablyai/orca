@@ -74,6 +74,7 @@ export function useProjectClone<Tag>(
       if (activeClone.current === attempt) {
         activeClone.current = null
         setCancellingClone(false)
+        setCloneCancelUnconfirmed(false)
       }
     }
   }
