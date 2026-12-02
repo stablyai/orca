@@ -150,6 +150,7 @@ export async function getHostedReviewCreationEligibility(
     review = await getHostedReviewForBranch({
       repoPath: args.repoPath,
       branch,
+      ...(provider === 'gitea' && baseBranch ? { creationBaseBranch: baseBranch } : {}),
       linkedGitHubPR: args.linkedGitHubPR ?? null,
       fallbackGitHubPR: args.linkedGitHubPR == null ? (args.fallbackGitHubPR ?? null) : null,
       linkedGitLabMR: args.linkedGitLabMR ?? null,
