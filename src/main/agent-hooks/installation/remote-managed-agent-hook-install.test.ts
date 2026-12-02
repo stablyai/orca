@@ -3,11 +3,11 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { setImmediate } from 'node:timers/promises'
 import { afterEach, expect, it, vi } from 'vitest'
-import { orcadServeProcessSpec } from '../../../cli/runtime/serve/startup/serve-orcad-launch'
 import { getDefaultSettings } from '../../../shared/orca-profiles/constants'
 import { RemoteRuntimeSharedControlConnection } from '../../../shared/remote-runtime/control/remote-runtime-shared-control-connection'
 import { pairedRuntimeConnectionFromOffer } from '../../../shared/remote-runtime/pairing/paired-runtime-connection'
 import { parsePairingCode } from '../../../shared/remote-runtime/pairing/pairing'
+import { ORCA_SERVE_DESKTOP_PROFILE_ENV } from '../../../shared/remote-runtime/serve-supervisor/orcad-server-launch-env'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import type { BackendServiceCleanup } from '../../backend/service-composition'
 import { startOrcadManagedAgentHooks } from '../../orcad/host-runtime/orcad-managed-agent-hooks'
@@ -72,13 +72,7 @@ it.each([
     const runtime = new OrcaRuntimeService()
     let server: OrcaRuntimeRpcServer
     if (mode === 'orcad serve') {
-      const spec = orcadServeProcessSpec(
-        { kind: 'orcad', runtime: process.execPath, entry: '', version: '1.4.288' },
-        {},
-        profile,
-        {}
-      )
-      vi.stubEnv('ORCA_SERVE_DESKTOP_PROFILE', spec.env?.ORCA_SERVE_DESKTOP_PROFILE)
+      vi.stubEnv(ORCA_SERVE_DESKTOP_PROFILE_ENV, '1')
       const hooks = startOrcadManagedAgentHooks(
         store,
         () => {},
