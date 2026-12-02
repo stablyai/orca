@@ -138,17 +138,22 @@ export function listUndecidedWorkerRests(db: OrchestrationDb): string[] {
     .flatMap((row) => (typeof row.dispatch_id === 'string' ? [row.dispatch_id] : []))
 }
 
-/** Dispatches in this Run whose worker went away with a report still undecided. */
-export function listUndecidedGoneWorkersForRun(db: OrchestrationDb, runId: string): string[] {
+/** Dispatches in this Run whose worker went away with a report still undecided (bounded per chunk). */
+export function listUndecidedGoneWorkersForRun(
+  db: OrchestrationDb,
+  runId: string,
+  limit = 25
+): string[] {
   return db.db
     .prepare(
       `SELECT dispatch_id
          FROM worker_presence INDEXED BY worker_presence_undecided_gone_run
         WHERE run_id = ?
           AND report IS NOT NULL
-          AND presence = 'gone'`
+          AND presence = 'gone'
+        LIMIT ?`
     )
-    .all(runId)
+    .all(runId, Math.max(1, Math.floor(limit)))
     .flatMap((row) => (typeof row.dispatch_id === 'string' ? [row.dispatch_id] : []))
 }
 

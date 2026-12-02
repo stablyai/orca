@@ -22,6 +22,7 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
   private orchestrationDbMaintenance: OrchestrationDbMaintenance | undefined
   private orchestrationDbConversionAllowed = false
   private orchestrationDbClosedForQuit = false
+  private readonly pendingCoordinatorBindRedrives = new Set<string>()
 
   abstract ensureOrchestrationFederationRelay(
     runId?: string,
@@ -181,6 +182,7 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
     this.orchestrationFederation.resetForDatabaseChange()
     this.mailPointerRepointScheduler.clear()
     this.restoredMailRedrive.stop()
+    this.pendingCoordinatorBindRedrives.clear()
     this._orchestrationDb = db
     this.bindMailHandBack(db)
     this.bindCrewChanges(db)
@@ -209,11 +211,29 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
     db.mailReadWanted = () => this.owesAnySleepingMail()
     db.mailHandBackListener = (handBack) => this.offerHandedBackMail(db, handBack)
     db.runCoordinatorBoundListener = (runId) => {
-      queueMicrotask(() => {
-        if (this._orchestrationDb === db) {
-          this.redriveRunAfterCoordinatorBind(db, runId)
-        }
-      })
+      this.scheduleRunCoordinatorBindRedrive(db, runId)
+    }
+  }
+
+  private scheduleRunCoordinatorBindRedrive(
+    db: OrchestrationDb,
+    runId: string,
+    yieldEventLoop = false
+  ): void {
+    if (this.pendingCoordinatorBindRedrives.has(runId)) {
+      return
+    }
+    this.pendingCoordinatorBindRedrives.add(runId)
+    const run = () => {
+      this.pendingCoordinatorBindRedrives.delete(runId)
+      if (this._orchestrationDb === db) {
+        this.redriveRunAfterCoordinatorBind(db, runId)
+      }
+    }
+    if (yieldEventLoop) {
+      setImmediate(run)
+    } else {
+      queueMicrotask(run)
     }
   }
 
@@ -234,14 +254,21 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
           }
         }
       }
-      for (const dispatchId of listUndecidedGoneWorkersForRun(db, runId)) {
-        reconsiderWorkerRest(db, dispatchId, coalescedDeps)
+      const dispatches = listUndecidedGoneWorkersForRun(db, runId, GONE_REDRIVE_CHUNK_LIMIT)
+      let progressed = false
+      for (const dispatchId of dispatches) {
+        if (reconsiderWorkerRest(db, dispatchId, coalescedDeps)) {
+          progressed = true
+        }
       }
       if (pendingEscalationId && !notified.has(mailbox)) {
         notified.set(mailbox, { type: 'escalation', id: pendingEscalationId })
       }
       for (const [handle, mail] of notified) {
         this.orchestrationMailboxNotifications.notifyWorkerReport(handle, mail.type, mail.id)
+      }
+      if (dispatches.length === GONE_REDRIVE_CHUNK_LIMIT && progressed) {
+        this.scheduleRunCoordinatorBindRedrive(db, runId, true)
       }
     } catch (error) {
       console.warn(
@@ -273,6 +300,8 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
     }
   }
 }
+
+const GONE_REDRIVE_CHUNK_LIMIT = 25
 
 function firstPendingRunEscalationId(db: OrchestrationDb, mailbox: string): string | null {
   const row = db.db
