@@ -57,4 +57,49 @@ describe('failed dependency blocking', () => {
     expect(db.getTask(middle.id)?.status).toBe('ready')
     expect(db.getTask(leaf.id)?.status).toBe('pending')
   })
+
+  it('releases Tasks behind a blocked Task that is completed by hand', () => {
+    const db = createDatabase()
+    const run = 'run_legacy_local'
+    const root = db.createTask({ runId: run, spec: 'settle the API contract' })
+    const middle = db.createTask({ runId: run, spec: 'backend call sites', deps: [root.id] })
+    const leaf = db.createTask({ runId: run, spec: 'UI flow', deps: [middle.id] })
+    db.updateTaskStatus(root.id, 'failed', 'no repo access')
+
+    db.updateTaskStatus(middle.id, 'completed', 'done by hand')
+
+    expect(db.getTask(leaf.id)?.status).toBe('ready')
+  })
+
+  it('handles a Task reached by two paths and keeps its recorded cause failed', () => {
+    const db = createDatabase()
+    const run = 'run_legacy_local'
+    const a = db.createTask({ runId: run, spec: 'contract' })
+    const b = db.createTask({ runId: run, spec: 'schema' })
+    const viaA = db.createTask({ runId: run, spec: 'backend', deps: [a.id] })
+    const diamond = db.createTask({
+      runId: run,
+      spec: 'UI flow',
+      deps: [a.id, viaA.id, b.id, a.id]
+    })
+
+    db.updateTaskStatus(a.id, 'failed', 'no repo access')
+    db.updateTaskStatus(b.id, 'failed', 'no schema')
+
+    expect(db.getTask(viaA.id)?.status).toBe('blocked')
+    expect(db.getTask(diamond.id)?.status).toBe('blocked')
+
+    db.updateTaskStatus(a.id, 'ready')
+
+    expect(db.getTask(viaA.id)?.status).toBe('pending')
+    expect(db.getTask(diamond.id)?.status).toBe('blocked')
+    expect(JSON.parse(db.getTask(diamond.id)?.result ?? 'null')).toMatchObject({
+      dependency: b.id
+    })
+
+    db.updateTaskStatus(b.id, 'ready')
+
+    expect(db.getTask(diamond.id)?.status).toBe('pending')
+    expect(db.getTask(diamond.id)?.result).toBeNull()
+  })
 })

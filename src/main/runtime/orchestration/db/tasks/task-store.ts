@@ -83,7 +83,7 @@ export function createTask(
       runId,
       depsJson
     )
-  blockNewTaskBehindFailedDependency(this.db, id, depsJson, transitionLifecycleWithDb)
+  blockNewTaskBehindFailedDependency(this.db, id, transitionLifecycleWithDb)
   return this.db.prepare(`SELECT ${TASK_COLUMN_LIST} FROM tasks WHERE id = ?`).get(id) as TaskRow
 }
 

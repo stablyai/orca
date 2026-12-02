@@ -74,7 +74,7 @@
 4 src/main/runtime/orchestration/db/runs/run-coordinator-mail-routing.ts
 15 src/main/runtime/orchestration/db/schema/orchestration-schema-version-skew.ts
 15 src/main/runtime/orchestration/db/schema/structured-worker-orca-session-backfill.ts
-2 src/main/runtime/orchestration/db/tasks/failed-dependency-blocking.ts # runs only inside an existing synchronous Task lifecycle write, when a Task enters or leaves failed (#54581)
+2 src/main/runtime/orchestration/db/tasks/failed-dependency-blocking.ts # runs only inside an existing synchronous Task lifecycle write, when a Task enters or leaves failed, or leaves blocked (#54581)
 5 src/main/runtime/orchestration/db/worker-dispatch/worker-dispatch-settlement.ts
 1 src/main/runtime/orchestration/db/worker-status-notice.ts
 4 src/main/runtime/orchestration/workers/lifecycle/context-only-dispatch-release.ts

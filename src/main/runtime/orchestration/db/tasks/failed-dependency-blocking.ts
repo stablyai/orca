@@ -9,9 +9,9 @@ type TaskTransition = (
 
 type DependencyFailedResult = {
   reason: 'dependency_failed'
-  /** The failed Task at the root of the chain, so a coordinator knows what to retry. */
+  /** A failed Task this one waits behind, so a coordinator knows what to retry. */
   dependency: string
-  /** Restored when the dependency recovers. */
+  /** Restored when no dependency is failed any more. */
   previousResult: string | null
 }
 
@@ -61,78 +61,116 @@ function readTasks(db: Database.Database, sql: string, param: string): TaskFacts
   return db.prepare(sql).all(param) as TaskFacts[]
 }
 
-const DEPENDENTS_SQL = `SELECT t.id, t.status, t.deps, t.result
+const TASK_SQL = `SELECT id, status, deps, result FROM tasks WHERE id = ?`
+
+const DEPENDENT_IDS_SQL = `SELECT DISTINCT t.id, t.status, t.deps, t.result
   FROM tasks t, json_each(t.deps) dep
   WHERE dep.value = ?`
 
-const DEPENDENCIES_SQL = `SELECT t.id, t.status, t.deps, t.result
+const DEPENDENCIES_SQL = `SELECT DISTINCT t.id, t.status, t.deps, t.result
   FROM json_each(?) dep
   JOIN tasks t ON t.id = dep.value`
 
-function blockPendingTask(
+// Cascade writes are already covered by the outer sync, so their own transitions skip it.
+const syncing = new WeakSet<Database.Database>()
+
+/** Moves one Task to match its dependencies' failures; reads it fresh, so it is safe to repeat. */
+function syncTaskWithDependencies(
   db: Database.Database,
-  task: Pick<TaskRow, 'id' | 'result'>,
-  rootTaskId: string,
+  taskId: string,
   transition: TaskTransition
 ): void {
-  const blocked: DependencyFailedResult = {
-    reason: 'dependency_failed',
-    dependency: rootTaskId,
-    previousResult: task.result
+  const task = readTasks(db, TASK_SQL, taskId)[0]
+  if (!task || (task.status !== 'pending' && task.status !== 'blocked')) {
+    return
   }
+  const blocked = task.status === 'blocked' ? parseDependencyFailedResult(task.result) : null
+  if (task.status === 'blocked' && !blocked) {
+    return
+  }
+  const deps = readTasks(db, DEPENDENCIES_SQL, task.deps)
+  const root = deps.map(failureRoot).find((id): id is string => id !== null) ?? null
+  if (!blocked) {
+    if (root) {
+      const result: DependencyFailedResult = {
+        reason: 'dependency_failed',
+        dependency: root,
+        previousResult: task.result
+      }
+      transition(db, {
+        entity: 'task',
+        id: task.id,
+        from: 'pending',
+        to: 'blocked',
+        projection: { result: JSON.stringify(result) }
+      })
+    }
+    return
+  }
+  if (root) {
+    if (root !== blocked.dependency) {
+      transition(db, {
+        entity: 'task',
+        id: task.id,
+        from: 'blocked',
+        to: 'blocked',
+        projection: { result: JSON.stringify({ ...blocked, dependency: root }) }
+      })
+    }
+    return
+  }
+  const to: TaskStatus = deps.every((dep) => dep.status === 'completed') ? 'ready' : 'pending'
   transition(db, {
     entity: 'task',
     id: task.id,
-    from: 'pending',
-    to: 'blocked',
-    projection: { result: JSON.stringify(blocked) }
+    from: 'blocked',
+    to,
+    projection: { result: blocked.previousResult }
   })
-  blockPendingDependents(db, task.id, rootTaskId, transition)
 }
 
-function blockPendingDependents(
-  db: Database.Database,
-  taskId: string,
-  rootTaskId: string,
-  transition: TaskTransition
-): void {
-  for (const dependent of readTasks(db, DEPENDENTS_SQL, taskId)) {
-    if (dependent.status === 'pending') {
-      blockPendingTask(db, dependent, rootTaskId, transition)
+/** Every Task downstream of `taskId`, each after all of its own dependencies in that set. */
+function downstreamInDependencyOrder(db: Database.Database, taskId: string): string[] {
+  const deps = new Map<string, string[]>()
+  const queue = [taskId]
+  while (queue.length > 0) {
+    for (const dependent of readTasks(db, DEPENDENT_IDS_SQL, queue.shift() ?? '')) {
+      if (!deps.has(dependent.id)) {
+        deps.set(
+          dependent.id,
+          readTasks(db, DEPENDENCIES_SQL, dependent.deps).map((d) => d.id)
+        )
+        queue.push(dependent.id)
+      }
     }
   }
-}
-
-function releaseBlockedDependents(
-  db: Database.Database,
-  taskId: string,
-  transition: TaskTransition
-): void {
-  for (const dependent of readTasks(db, DEPENDENTS_SQL, taskId)) {
-    const blocked =
-      dependent.status === 'blocked' ? parseDependencyFailedResult(dependent.result) : null
-    if (!blocked) {
-      continue
+  const ordered: string[] = []
+  const placed = new Set<string>()
+  while (ordered.length < deps.size) {
+    const before = ordered.length
+    for (const [id, own] of deps) {
+      if (!placed.has(id) && own.every((dep) => placed.has(dep) || !deps.has(dep))) {
+        ordered.push(id)
+        placed.add(id)
+      }
     }
-    const deps = readTasks(db, DEPENDENCIES_SQL, dependent.deps)
-    if (deps.some((dep) => failureRoot(dep) !== null)) {
-      continue
+    if (ordered.length === before) {
+      // A dependency cycle cannot be ordered; sync what remains as found.
+      for (const id of deps.keys()) {
+        if (!placed.has(id)) {
+          ordered.push(id)
+          placed.add(id)
+        }
+      }
     }
-    const to: TaskStatus = deps.every((dep) => dep.status === 'completed') ? 'ready' : 'pending'
-    transition(db, {
-      entity: 'task',
-      id: dependent.id,
-      from: 'blocked',
-      to,
-      projection: { result: blocked.previousResult }
-    })
-    releaseBlockedDependents(db, dependent.id, transition)
   }
+  return ordered
 }
 
 /**
- * A pending Task can never become ready behind a failed one, so a failure blocks its pending
- * dependents with the cause, and a retried or corrected Task lets them wait on it normally again.
+ * A pending Task can never become ready behind a failed one. When a Task fails, recovers, or
+ * leaves `blocked`, its downstream Tasks are blocked with the cause, given the current cause, or
+ * released to wait on their dependencies normally again.
  */
 export function syncDependentsWithTaskFailure(
   db: Database.Database,
@@ -141,13 +179,19 @@ export function syncDependentsWithTaskFailure(
   to: string,
   transition: TaskTransition
 ): void {
-  if (from === to) {
+  if (from === to || syncing.has(db)) {
     return
   }
-  if (to === 'failed') {
-    blockPendingDependents(db, taskId, taskId, transition)
-  } else if (from === 'failed') {
-    releaseBlockedDependents(db, taskId, transition)
+  if (to !== 'failed' && from !== 'failed' && from !== 'blocked') {
+    return
+  }
+  syncing.add(db)
+  try {
+    for (const id of downstreamInDependencyOrder(db, taskId)) {
+      syncTaskWithDependencies(db, id, transition)
+    }
+  } finally {
+    syncing.delete(db)
   }
 }
 
@@ -155,14 +199,15 @@ export function syncDependentsWithTaskFailure(
 export function blockNewTaskBehindFailedDependency(
   db: Database.Database,
   taskId: string,
-  deps: string,
   transition: TaskTransition
 ): void {
-  for (const dependency of readTasks(db, DEPENDENCIES_SQL, deps)) {
-    const root = failureRoot(dependency)
-    if (root) {
-      blockPendingTask(db, { id: taskId, result: null }, root, transition)
-      return
+  const owner = !syncing.has(db)
+  syncing.add(db)
+  try {
+    syncTaskWithDependencies(db, taskId, transition)
+  } finally {
+    if (owner) {
+      syncing.delete(db)
     }
   }
 }
