@@ -109,15 +109,14 @@ async function readAccountCandidates(input: {
   const roster: readonly (ClaudeManagedAccount | CodexManagedAccount)[] =
     (provider === 'claude' ? settings.claudeManagedAccounts : settings.codexManagedAccounts) ?? []
   let validUntil = now + STALE_THRESHOLD_MS
-  if (!roster.length) return { accounts: [], current: undefined, validUntil }
   const read = (id: string | null) => {
     const observation = freshAccountReading(observations, id, now)
-    if (observation) validUntil = Math.min(validUntil, observation.updatedAt + STALE_THRESHOLD_MS)
+    validUntil = Math.min(validUntil, (observation?.updatedAt ?? now) + STALE_THRESHOLD_MS)
     return observation
   }
   const router = provider === 'claude' ? getClaudeProfileRouter() : undefined
   const readClaudeLogin = router && claudeRecoveryLogin(router, launchEnv)
-  const history = await readRecoveryHistory(provider, chats)
+  const history = roster.length ? await readRecoveryHistory(provider, chats) : 'reachable'
   const hasFable = chats.some(({ record }) =>
     /^(?:claude-)?fable(?:-|$)/i.test(record.options?.model ?? '')
   )
