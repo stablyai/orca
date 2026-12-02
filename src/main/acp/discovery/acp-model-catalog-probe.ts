@@ -126,7 +126,7 @@ export function createAcpModelCatalogProbe(
         if (listing === null) {
           throw new Error(`${spec.agent} at ${command} lists its models only through its chats`)
         }
-        const gate = enterAcpListingGate(spec.launchGate, options.signal)
+        const gate = await enterAcpListingGate(spec.launchGate, options.signal, accountHome)
         let models: AgentSessionModelOption[]
         let attemptedModels: string[] | undefined
         try {
@@ -224,7 +224,7 @@ export function createAcpModelCatalogProbe(
                             demanded: publish.demanded
                           }
                         : undefined,
-                      (sessionId) => started.push(sessionId),
+                      gate.onSession(started),
                       { env, antigravityChatAuth }
                     ),
                   run
@@ -262,6 +262,7 @@ export function createAcpModelCatalogProbe(
                 const initialized = await connection.initialize()
                 assertStructuredAgentResolutionCurrent(operation)
                 observeAcpForkSupport(spec.agent, initialized)
+                gate.sessionStarted()
                 return listing.read(initialized, connection)
               },
               run
@@ -275,6 +276,7 @@ export function createAcpModelCatalogProbe(
         if (models.length === 0) {
           throw new Error(`${spec.agent} listed no models`)
         }
+        spec.onAuthObserved?.(true, { antigravityChatAuth, env, envToDelete })
         const fastModeSupport = models.some((model) => model.supportsFastMode === true)
           ? { supported: true as const }
           : undefined

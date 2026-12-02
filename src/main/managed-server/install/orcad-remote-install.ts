@@ -19,7 +19,7 @@ import {
 import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
 import type { OrcadHostTransport } from './orcad-host-transport'
 import { joinRemotePath, type RemoteHostPlatform } from '../../ssh/remote-host/ssh-remote-platform'
-import { ORCAD_INSTALL_MODEL } from './remote-install-model'
+import { ORCAD_INSTALL_MODEL, ORCAD_STANDALONE_INSTALL_MODEL } from './remote-install-model'
 import { acquireInstallLock, type InstallLockWait } from './remote-install-lock'
 import {
   INSTALL_LOCK_FENCE_EXIT_CODE,
@@ -87,8 +87,9 @@ export async function installOrcadBundle(
         : {})
     })
   }
+  const installModel = isStandaloneSlot ? ORCAD_STANDALONE_INSTALL_MODEL : ORCAD_INSTALL_MODEL
   if (
-    await isRemoteInstallComplete(options.conn, ORCAD_INSTALL_MODEL, remoteDir, options.host, {
+    await isRemoteInstallComplete(options.conn, installModel, remoteDir, options.host, {
       signal: options.signal
     })
   ) {
@@ -139,7 +140,7 @@ export async function installOrcadBundle(
     }
     // A sibling may have completed deployment while this client waited for the lock.
     if (
-      await isRemoteInstallComplete(conn, ORCAD_INSTALL_MODEL, remoteDir, options.host, {
+      await isRemoteInstallComplete(conn, installModel, remoteDir, options.host, {
         signal
       })
     ) {

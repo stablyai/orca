@@ -26,6 +26,7 @@ import {
   savedChatAuthUsesGeminiApiKey
 } from '../../../../antigravity/antigravity-chat-route'
 import { readyAntigravityHostAcpVersion } from '../../../../antigravity/antigravity-host-acp'
+import { reconcileAgyLoginWatchAfterInAppSignIn } from '../../../../antigravity/agy-login-change-watch'
 import { antigravityChatSignIn } from '../../../../antigravity/antigravity-chat-account'
 import { agentModelCatalogStore } from '../../../../native-chat/agent-model-catalog/agent-model-catalog-store'
 import {
@@ -112,7 +113,7 @@ const agySignInHost = (runtime: OrcaRuntimeService): AntigravityChatSignInHost =
     return { command: input.command, env: agyGoogleSignInEnv(input.env, input.envToDelete) }
   },
   beforeSignedIn: () => {
-    forgetAgyLogin(runtime)
+    forgetAgyLogin(runtime, { signedIn: true })
     // A new login with no new selection: idle chats start again on it.
     restartIdleAgyChats({ runtime: 'host' })
   },
@@ -120,6 +121,7 @@ const agySignInHost = (runtime: OrcaRuntimeService): AntigravityChatSignInHost =
     if (intent === 'changeAccount') {
       await saveCurrentAgyLogin()
     }
+    await reconcileAgyLoginWatchAfterInAppSignIn()
   }
 })
 

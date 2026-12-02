@@ -273,21 +273,18 @@
 1 src/main/codex/configuration/homes/codex-stale-pane-accounts.ts
 9 src/main/codex/configuration/homes/codex-windows-sandbox-read-grant.ts
 2 src/main/codex/configuration/settings/codex-config-guest-carry-forward.ts # writeFileAtomicallyIfUnchanged, writeCodexSettingsBaseline: one-time migration of kept values per WSL home, run by the guest helper inside the distro
-1 src/main/codex/configuration/settings/codex-config-mirror-merge.ts
-3 src/main/codex/configuration/settings/codex-config-mirror-source.ts # moved from codex-config-mirror.ts with the system-config preparation helpers; no new calls
-27 src/main/codex/configuration/settings/codex-config-mirror.ts
-2 src/main/codex/configuration/settings/codex-config-path-reference-rewrite.ts
+2 src/main/codex/configuration/settings/codex-config-mirror-source.ts # moved from codex-config-mirror.ts with the system-config preparation helpers; no new calls
+25 src/main/codex/configuration/settings/codex-config-mirror.ts
 1 src/main/codex/configuration/settings/codex-config-runtime-owned-values.ts
 1 src/main/codex/configuration/settings/codex-native-source-check.ts # retireCodexNativeSourceMark, only after the background ~/.codex check finds it now leads into a WSL distro (never on clean passes)
 5 src/main/codex/configuration/settings/config-settings-baseline.ts # same one sync write, now temp file plus rename so a cut-off write keeps the old baseline; +2 retireCodexNativeSourceMark: one baseline read plus a compare-and-swap write, only after a background check finds a trusted native ~/.codex now leads into a WSL distro
-11 src/main/codex/configuration/settings/config-settings-promotion.ts # +1 resolvesIntoWslShare: realpath.native of a drive root only on Windows for a drive-letter target in a write-back or held-back pass (#45247); +1 recoverInterruptedGuardedFileOperation of the baseline, only when it reads absent (fresh home, or a quit while retiring the native mark); +1 migrateGuestCarryForward, which writes only once per WSL home whose baseline still holds kept values from a one-way build (runs inside the distro)
+10 src/main/codex/configuration/settings/config-settings-promotion.ts # +1 resolvesIntoWslShare: realpath.native of a drive root only on Windows for a drive-letter target in a write-back or held-back pass (#45247); +1 recoverInterruptedGuardedFileOperation of the baseline, only when it reads absent (fresh home, or a quit while retiring the native mark); +1 migrateGuestCarryForward, which writes only once per WSL home whose baseline still holds kept values from a one-way build (runs inside the distro)
 1 src/main/codex/configuration/settings/config-sync-stall.ts
 1 src/main/codex/configuration/shared-server/codex-daemon-socket-path-guard.ts
 1 src/main/codex/configuration/shared-server/codex-shared-server-fix.ts
 3 src/main/codex/configuration/shared-server/codex-shared-server-pane.ts
 2 src/main/codex/configuration/shared-server/codex-shared-server-probe.ts
 8 src/main/codex/configuration/toml/config-toml-atomic-write.ts # compare-before-publish re-read of config.toml so a save made after Orca read it is never overwritten (moved here from the worker-only trust transaction); +1 resolvesIntoWslShare only with refuseWslTarget (promotion write-back), realpath.native only for a Windows drive-letter target (#45247)
-4 src/main/codex/configuration/toml/config-toml-runtime-owned-sections.ts
 9 src/main/codex/history/backfill/codex-session-backfill-marker.ts
 6 src/main/codex/history/backfill/codex-session-backfill.ts
 3 src/main/codex/history/backfill/desktop-codex-session-migration.ts
@@ -320,7 +317,7 @@
 2 src/main/codex/hooks/installation/hook-service.ts
 4 src/main/codex/hooks/reconciliation/codex-account-home-hook.ts
 14 src/main/codex/hooks/reconciliation/codex-hook-legacy-cleanup.ts # legacy profile delete re-reads the file right before unlinking so a newer save is never deleted
-4 src/main/codex/hooks/reconciliation/codex-hook-reconcile.ts
+3 src/main/codex/hooks/reconciliation/codex-hook-reconcile.ts
 8 src/main/codex/hooks/reconciliation/codex-hook-status.ts
 12 src/main/codex/hooks/reconciliation/codex-real-home-hook-install.ts
 4 src/main/codex/hooks/reconciliation/codex-real-home-hook-sweep.ts
@@ -341,8 +338,8 @@
 13 src/main/codex/trust/hooks/codex-hook-hash-lookup.ts
 11 src/main/codex/trust/hooks/codex-hook-orca-approvals.ts
 11 src/main/codex/trust/hooks/codex-hook-trust-cleanup.ts
-4 src/main/codex/trust/hooks/codex-hook-trust-derivation.ts
-6 src/main/codex/trust/hooks/codex-hook-trust-memo.ts
+3 src/main/codex/trust/hooks/codex-hook-trust-derivation.ts
+4 src/main/codex/trust/hooks/codex-hook-trust-memo.ts
 1 src/main/codex/trust/hooks/codex-hook-trust-queue.ts
 1 src/main/codex/trust/hooks/codex-user-hook-trust-moves.ts
 15 src/main/codex/trust/hooks/hook-trust-promotion.ts
@@ -515,17 +512,11 @@
 2 src/main/git/worktrees/catalog/worktree-git-path.ts
 1 src/main/git/worktrees/catalog/wsl-worktree-git-path.ts
 3 src/main/git/worktrees/content-paths/worktree-shared-directories.ts
-1 src/main/github/accounts/account-binding-required-host.ts
-1 src/main/github/client/fetch/repo-slug-upstream.ts
 17 src/main/github/pr-watch/pr-head-evaluation.ts
 3 src/main/github/pr-watch/pr-pending-actions.ts
-1 src/main/github/pr-watch/pr-push-remote-resolution.ts
 18 src/main/github/pr-watch/pr-watch-storage.ts
 3 src/main/github/pr-watch/pr-watch-tables.ts
-1 src/main/github/repositories/github-api-repository-remote-probe.ts
-1 src/main/github/repositories/github-enterprise-repository.ts
-1 src/main/github/repositories/github-repository-identity.ts
-5 src/main/github/repositories/github-ssh-host-alias-resolution.ts
+1 src/main/github/repositories/github-ssh-host-alias-resolution.ts
 2 src/main/google/google-drive-read.ts
 1 src/main/google/google-pdf-text-client.ts
 1 src/main/google/google-pdf-text-worker-entry.ts
@@ -1292,15 +1283,13 @@
 1 src/main/ssh/authentication/ssh-identity-file-read.ts
 2 src/main/ssh/authentication/ssh2-credential-fallback.ts
 2 src/main/ssh/config/ssh-config-alias-claim.ts
-4 src/main/ssh/config/ssh-config-host-picker.ts
+3 src/main/ssh/config/ssh-config-host-picker.ts
 6 src/main/ssh/config/ssh-config-include-expander.ts
 2 src/main/ssh/config/ssh-config-parser.ts
-1 src/main/ssh/config/ssh-g-config-resolution.ts
 2 src/main/ssh/connection/channels/ssh-connection-session-channels.ts
 2 src/main/ssh/connection/ssh-connect-config.ts
-8 src/main/ssh/connection/ssh-connection.ts
+6 src/main/ssh/connection/ssh-connection.ts
 1 src/main/ssh/file-transfer/ssh-connection-file-transfers.ts
-1 src/main/ssh/host-keys/ssh2-host-key-verification.ts
 1 src/main/ssh/host-server/managed-server-update-deps.ts
 1 src/main/ssh/port-forwarding/system-ssh-port-forward-provider.ts
 5 src/main/ssh/system-transport/file-transfer/system-ssh-file-binary-transfer.ts
@@ -1318,7 +1307,7 @@
 1 src/main/ssh/system-transport/system-ssh-binary.ts
 4 src/main/ssh/system-transport/system-ssh-command.ts
 3 src/main/ssh/targets/ssh-connection-store.ts
-5 src/main/ssh/targets/ssh-target-route-resolution.ts
+3 src/main/ssh/targets/ssh-target-route-resolution.ts
 1 src/main/startup/agent-accounts/codex-launch-preparation.ts
 1 src/main/startup/agent-accounts/codex-session-resume-launch.ts
 1 src/main/startup/cloud-startup/main-process-connector-startup.ts

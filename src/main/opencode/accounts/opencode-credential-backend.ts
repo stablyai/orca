@@ -1,5 +1,13 @@
 import { runProcess } from '@orca/process-host'
 import { resolveCommandOnLocalPath } from '../../ipc/command-path/command-path-resolver'
+import {
+  installedManagedAgentVersion,
+  launchReleasesPending,
+  managedAgentCli
+} from '../../managed-agent-cli/managed-agent-cli-registry'
+import { resolveInstalledRuntimeReleaseAsync } from '../../node-runtime/managed-runtime-release-async'
+import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
+import { readInstalledManagedAgents } from '../../preflight/managed-agent-detection'
 import { createHash } from 'node:crypto'
 import { stat } from 'node:fs/promises'
 
@@ -23,17 +31,60 @@ export function resetOpenCodeCredentialBackendProbes(): void {
   probes.clear()
 }
 
+/** managedCopy: no CLI on this host's PATH, so Orca's own copy answered. */
+type OpenCodeCredentialBackendDetection = {
+  backend: OpenCodeCredentialBackend
+  managedCopy: boolean
+}
+
 export async function detectOpenCodeCredentialBackend(
   environment: NodeJS.ProcessEnv = process.env,
   cwd = process.cwd()
-): Promise<OpenCodeCredentialBackend | null> {
+): Promise<OpenCodeCredentialBackendDetection | null> {
   // The execution host's default CLI owns this lookup; table presence proves neither backend.
   const program =
     (await resolveCommandOnLocalPath('opencode', { env: environment, cwd })) ??
     (await resolveCommandOnLocalPath('opencode2', { env: environment, cwd }))
-  if (!program) {
-    return null
-  }
+  const backend = program
+    ? await cachedProbe(program, environment, cwd)
+    : await managedOpenCodeBackend()
+  return backend && { backend, managedCopy: !program }
+}
+
+// Orca's copies serve hosts without one; only child launches get them on PATH. Install proved each
+// release answers its folder's version, so nothing runs here.
+async function managedOpenCodeBackend(): Promise<OpenCodeCredentialBackend | null> {
+  // Until launch reclaim records the releases, read the ones it will record instead of waiting.
+  const onDisk = launchReleasesPending() && (await readInstalledManagedAgents())
+  const [openCode, openCode2] = await Promise.all(
+    (['opencode', 'opencode2'] as const).map(async (agent) => {
+      if (!onDisk) {
+        return installedManagedAgentVersion(agent)
+      }
+      if (!onDisk.includes(agent)) {
+        return null
+      }
+      const { runtime } = managedAgentCli(agent)
+      const root = runtime.root(getProfileUserDataPath())
+      const { release } = await resolveInstalledRuntimeReleaseAsync(root, runtime.pin())
+      return release?.version ?? null
+    })
+  )
+  // With both copies installed, which one the user runs is unknown.
+  return openCode && openCode2
+    ? null
+    : backendForMajorVersion((openCode ?? openCode2)?.split('.')[0])
+}
+
+function backendForMajorVersion(major: string | undefined): OpenCodeCredentialBackend | null {
+  return major === '1' ? 'v1' : major === '2' ? 'v2' : null
+}
+
+async function cachedProbe(
+  program: string,
+  environment: NodeJS.ProcessEnv,
+  cwd: string
+): Promise<OpenCodeCredentialBackend | null> {
   try {
     // Run the PATH entry itself: mise/Volta/aqua shims link to a manager that dispatches on argv[0].
     const identity = await stat(program)
@@ -91,7 +142,7 @@ async function probeBackend(
     const version = /^(?:opencode\s+)?v?([12])\.\d+\.\d+(?:[-+][\w.-]+)?$/i.exec(
       result.stdout.trim()
     )
-    return version?.[1] === '1' ? 'v1' : version?.[1] === '2' ? 'v2' : null
+    return backendForMajorVersion(version?.[1])
   } catch {
     return null
   }

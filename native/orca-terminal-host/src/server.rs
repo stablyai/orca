@@ -12,6 +12,7 @@ use crate::protocol::{
     MAX_TERMINAL_COLS, MAX_TERMINAL_ROWS, NOTIFY_PREFIX, PROTOCOL_VERSION,
 };
 use crate::session::{ExitCallback, PtySession, StreamEvent, StreamSink};
+use crate::spawn_admission::{resolve_max_host_terminals, SpawnAdmissionController};
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::io::{self, BufReader, Write};
@@ -29,8 +30,6 @@ const MAX_HISTORY_SEED_TRANSFERS: usize = 32;
 const HISTORY_SEED_TRANSFER_TTL: Duration = Duration::from_secs(300);
 #[cfg(target_os = "macos")]
 const LOGIN_SESSION_WATCH_POLL_INTERVAL_SECS: u64 = 30;
-#[cfg(target_os = "macos")]
-const LOGIN_SESSION_WATCH_CONSECUTIVE_FAILURES: u32 = 3;
 
 struct StreamClient {
     stream_id: u64,
@@ -79,6 +78,7 @@ struct DaemonState {
     sessions: Mutex<HashMap<String, Arc<PtySession>>>,
     /// Serializes session creation and idle retirement so createOrAttach and shutdownIfIdle cannot race.
     spawn_lock: Mutex<SpawnGate>,
+    spawn_admission: SpawnAdmissionController,
     /// Active handover import connections staging/publishing PTYs; blocks shutdownIfIdle until released.
     in_flight_handover_imports: AtomicUsize,
     exited_tombstones: Mutex<VecDeque<ExitedTombstone>>,
@@ -89,6 +89,7 @@ struct DaemonState {
     control_clients: Mutex<HashMap<String, u64>>,
     stream_clients: Mutex<HashMap<String, Arc<StreamClient>>>,
     next_conn_id: AtomicU64,
+    #[cfg_attr(windows, allow(dead_code))]
     pending_listener: Mutex<Option<DaemonListener>>,
     shutdown: AtomicBool,
 }
@@ -258,17 +259,21 @@ impl DaemonState {
 }
 
 pub fn run_server(
-    mut listener: DaemonListener,
+    #[allow(unused_mut)] mut listener: DaemonListener,
     token: String,
     identity: DaemonEndpointIdentity,
     login_session_watch: bool,
+    spawn_admission_enforce: bool,
 ) -> io::Result<()> {
-    listener.set_nonblocking(true)?;
     let state = Arc::new(DaemonState {
         token,
         identity,
         sessions: Mutex::new(HashMap::new()),
         spawn_lock: Mutex::new(SpawnGate { retiring: false }),
+        spawn_admission: SpawnAdmissionController::new(
+            spawn_admission_enforce,
+            resolve_max_host_terminals(),
+        ),
         in_flight_handover_imports: AtomicUsize::new(0),
         exited_tombstones: Mutex::new(VecDeque::new()),
         history_transfers: Mutex::new(HashMap::new()),
@@ -282,25 +287,64 @@ pub fn run_server(
 
     spawn_login_session_watcher(&state, login_session_watch);
 
-    while !state.shutdown.load(Ordering::Acquire) {
-        if let Ok(mut pending) = state.pending_listener.lock() {
-            if let Some(next_listener) = pending.take() {
-                listener = next_listener;
-            }
-        }
-        match listener.wait_readable(100) {
-            Ok(true) => match listener.accept() {
-                Ok(stream) => {
-                    let state_ref = state.clone();
-                    let _ = thread::Builder::new()
-                        .name("orca-daemon-conn".into())
-                        .spawn(move || handle_connection(stream, state_ref));
+    #[cfg(windows)]
+    {
+        // Blocking accept() in a dedicated thread wakes immediately via the Windows kernel and
+        // creates the replacement named-pipe instance with zero sleep gap so back-to-back clients
+        // (probeSocket -> ensureConnected -> preserveDaemon) never hit a transient ENOENT.
+        listener.set_nonblocking(false)?;
+        let accept_state = Arc::clone(&state);
+        let _ = thread::Builder::new()
+            .name("orca-daemon-accept".into())
+            .spawn(move || {
+                while !accept_state.shutdown.load(Ordering::Acquire) {
+                    match listener.accept() {
+                        Ok(stream) => {
+                            let state_ref = Arc::clone(&accept_state);
+                            let _ = thread::Builder::new()
+                                .name("orca-daemon-conn".into())
+                                .spawn(move || handle_connection(stream, state_ref));
+                        }
+                        Err(_) => thread::sleep(Duration::from_millis(10)),
+                    }
                 }
-                Err(err) if err.kind() == io::ErrorKind::WouldBlock => {}
+            });
+        while !state.shutdown.load(Ordering::Acquire) {
+            thread::sleep(Duration::from_millis(25));
+        }
+    }
+
+    #[cfg(not(windows))]
+    {
+        listener.set_nonblocking(true)?;
+        while !state.shutdown.load(Ordering::Acquire) {
+            if let Ok(mut pending) = state.pending_listener.lock() {
+                if let Some(next_listener) = pending.take() {
+                    listener = next_listener;
+                }
+            }
+            loop {
+                match listener.accept() {
+                    Ok(stream) => {
+                        let state_ref = state.clone();
+                        let _ = thread::Builder::new()
+                            .name("orca-daemon-conn".into())
+                            .spawn(move || handle_connection(stream, state_ref));
+                    }
+                    Err(err) if err.kind() == io::ErrorKind::WouldBlock => break,
+                    Err(_) => {
+                        thread::sleep(Duration::from_millis(25));
+                        break;
+                    }
+                }
+            }
+            if state.shutdown.load(Ordering::Acquire) {
+                break;
+            }
+            match listener.wait_readable(100) {
+                Ok(_) => {}
                 Err(_) => thread::sleep(Duration::from_millis(25)),
-            },
-            Ok(false) => {}
-            Err(_) => thread::sleep(Duration::from_millis(25)),
+            }
         }
     }
 
@@ -509,6 +553,7 @@ fn handle_connection(stream: DaemonStream, state: Arc<DaemonState>) {
                 cleanup_control_client(&state, &hello.client_id, conn_id);
                 return;
             }
+            let shared_writer = Arc::new(Mutex::new(writer));
             while let Ok(Some(line)) =
                 read_bounded_line(&mut reader, &mut line_buf, MAX_FRAME_BYTES)
             {
@@ -520,27 +565,80 @@ fn handle_connection(stream: DaemonStream, state: Arc<DaemonState>) {
                     continue;
                 };
                 let is_notify = req.id.starts_with(NOTIFY_PREFIX);
-                let (result, should_shutdown) =
-                    dispatch_rpc(&state, &hello.client_id, conn_id, &req.req_type, &req.payload);
+                if req.req_type == "createOrAttach" {
+                    // Run createOrAttach off the control reader thread so cancelCreateOrAttach
+                    // on the same connection can wake and cancel waiting spawns immediately.
+                    let st = Arc::clone(&state);
+                    let cid = hello.client_id.clone();
+                    let w = Arc::clone(&shared_writer);
+                    let req_id = req.id;
+                    let req_payload = req.payload;
+                    let _ = thread::Builder::new()
+                        .name("orca-create-pty".into())
+                        .spawn(move || {
+                            let (result, _) = dispatch_rpc(
+                                &st,
+                                &cid,
+                                conn_id,
+                                &req_id,
+                                "createOrAttach",
+                                &req_payload,
+                            );
+                            if !is_notify {
+                                if let Ok(mut guard) = w.lock() {
+                                    let _ = match result {
+                                        Ok(payload) => write_ndjson_line(
+                                            &mut *guard,
+                                            &RpcResponseOk {
+                                                id: req_id,
+                                                ok: true,
+                                                payload,
+                                            },
+                                        ),
+                                        Err(error) => write_ndjson_line(
+                                            &mut *guard,
+                                            &RpcResponseErr {
+                                                id: req_id,
+                                                ok: false,
+                                                error,
+                                            },
+                                        ),
+                                    };
+                                }
+                            }
+                        });
+                    continue;
+                }
+                let (result, should_shutdown) = dispatch_rpc(
+                    &state,
+                    &hello.client_id,
+                    conn_id,
+                    &req.id,
+                    &req.req_type,
+                    &req.payload,
+                );
                 if !is_notify {
-                    let write_res = match result {
-                        Ok(payload) => write_ndjson_line(
-                            &mut writer,
-                            &RpcResponseOk {
-                                id: req.id,
-                                ok: true,
-                                payload,
-                            },
-                        ),
-                        Err(error) => write_ndjson_line(
-                            &mut writer,
-                            &RpcResponseErr {
-                                id: req.id,
-                                ok: false,
-                                error,
-                            },
-                        ),
-                    };
+                    let write_res = shared_writer
+                        .lock()
+                        .map_err(|_| io::Error::other("writer lock poisoned"))
+                        .and_then(|mut guard| match result {
+                            Ok(payload) => write_ndjson_line(
+                                &mut *guard,
+                                &RpcResponseOk {
+                                    id: req.id,
+                                    ok: true,
+                                    payload,
+                                },
+                            ),
+                            Err(error) => write_ndjson_line(
+                                &mut *guard,
+                                &RpcResponseErr {
+                                    id: req.id,
+                                    ok: false,
+                                    error,
+                                },
+                            ),
+                        });
                     if write_res.is_err() {
                         if should_shutdown {
                             state.shutdown.store(true, Ordering::Release);
@@ -754,6 +852,7 @@ fn handle_connection(stream: DaemonStream, state: Arc<DaemonState>) {
 }
 
 fn cleanup_control_client(state: &DaemonState, client_id: &str, conn_id: u64) {
+    state.spawn_admission.cancel_connection(conn_id);
     let was_current = if let Ok(mut map) = state.control_clients.lock() {
         if map.get(client_id).copied() == Some(conn_id) {
             map.remove(client_id);
@@ -794,6 +893,7 @@ fn dispatch_rpc(
     state: &Arc<DaemonState>,
     client_id: &str,
     conn_id: u64,
+    request_id: &str,
     req_type: &str,
     payload: &Value,
 ) -> (Result<Value, String>, bool) {
@@ -805,7 +905,12 @@ fn dispatch_rpc(
         ),
         "ptySpawnHealth" => {
             if probe_pty_spawn_health() {
-                (Ok(json!({ "healthy": true })), false)
+                let coverage = if cfg!(windows) {
+                    "handshake"
+                } else {
+                    "pty-spawn"
+                };
+                (Ok(json!({ "healthy": true, "coverage": coverage })), false)
             } else {
                 (Err("PTY spawn health probe failed".into()), false)
             }
@@ -914,6 +1019,90 @@ fn dispatch_rpc(
                 },
                 None => None,
             };
+            let try_attach_existing = |validated_claim: &Option<(String, AgentSessionEnsureRequest)>| -> Option<Value> {
+                if let Some((ref claim_key, _)) = validated_claim {
+                    let existing_owner = state
+                        .agent_session_owners
+                        .lock()
+                        .ok()
+                        .and_then(|owners| owners.get(claim_key).cloned());
+                    if let Some(owner) = existing_owner {
+                        let adopted_session = state
+                            .sessions
+                            .lock()
+                            .ok()
+                            .and_then(|map| map.get(&owner.pty_id).cloned())
+                            .filter(|s| s.is_alive());
+                        if let Some(existing) = adopted_session {
+                            existing.attach_client(client_id, conn_id);
+                            let mut out = existing.create_or_attach_payload(false);
+                            if let Some(obj) = out.as_object_mut() {
+                                obj.insert(
+                                    "agentSessionEnsure".into(),
+                                    agent_session_ensure_result("adopted", &owner),
+                                );
+                            }
+                            return Some(out);
+                        }
+                        if let Ok(mut owners) = state.agent_session_owners.lock() {
+                            owners.remove(claim_key);
+                        }
+                    }
+                }
+                if let Ok(map) = state.sessions.lock() {
+                    if let Some(existing) = map.get(&req.session_id) {
+                        if existing.is_alive() {
+                            existing.attach_client(client_id, conn_id);
+                            let mut out = existing.create_or_attach_payload(false);
+                            if let Some((claim_key, ensure)) = validated_claim.clone() {
+                                let owner = AgentSessionOwnerRecord {
+                                    claim: ensure.claim,
+                                    surface: ensure.surface,
+                                    generation: Uuid::new_v4().to_string(),
+                                    pty_id: existing.session_id.clone(),
+                                    incarnation_id: existing.incarnation_id.clone(),
+                                };
+                                if let Ok(mut owners) = state.agent_session_owners.lock() {
+                                    owners.insert(claim_key, owner.clone());
+                                }
+                                if let Some(obj) = out.as_object_mut() {
+                                    obj.insert(
+                                        "agentSessionEnsure".into(),
+                                        agent_session_ensure_result("adopted", &owner),
+                                    );
+                                }
+                            }
+                            return Some(out);
+                        }
+                    }
+                }
+                None
+            };
+            // Fast path: attaching to an existing live session never consumes spawn admission quota.
+            {
+                let Ok(spawn_gate) = state.spawn_lock.lock() else {
+                    return (Err("spawn lock poisoned".into()), false);
+                };
+                if spawn_gate.retiring {
+                    return (Err("Daemon is retiring".into()), false);
+                }
+                if let Some(out) = try_attach_existing(&validated_claim) {
+                    return (Ok(out), false);
+                }
+                if req.attach_only == Some(true) {
+                    return (Err(format!("Session {} not found", req.session_id)), false);
+                }
+            }
+            let _admission_permit = match state.spawn_admission.admit(
+                &req.session_id,
+                request_id,
+                conn_id,
+                req.cancel_after_ms,
+                || state.live_session_count(),
+            ) {
+                Ok(permit) => permit,
+                Err(err) => return (Err(err), false),
+            };
             // Serialize check + spawn + insert so concurrent createOrAttach for the same sessionId
             // or same agentSessionEnsure claim can never orphan a duplicate PTY.
             let Ok(spawn_gate) = state.spawn_lock.lock() else {
@@ -922,61 +1111,8 @@ fn dispatch_rpc(
             if spawn_gate.retiring {
                 return (Err("Daemon is retiring".into()), false);
             }
-            if let Some((ref claim_key, _)) = validated_claim {
-                let existing_owner = state
-                    .agent_session_owners
-                    .lock()
-                    .ok()
-                    .and_then(|owners| owners.get(claim_key).cloned());
-                if let Some(owner) = existing_owner {
-                    let adopted_session = state
-                        .sessions
-                        .lock()
-                        .ok()
-                        .and_then(|map| map.get(&owner.pty_id).cloned())
-                        .filter(|s| s.is_alive());
-                    if let Some(existing) = adopted_session {
-                        existing.attach_client(client_id, conn_id);
-                        let mut out = existing.create_or_attach_payload(false);
-                        if let Some(obj) = out.as_object_mut() {
-                            obj.insert(
-                                "agentSessionEnsure".into(),
-                                agent_session_ensure_result("adopted", &owner),
-                            );
-                        }
-                        return (Ok(out), false);
-                    }
-                    if let Ok(mut owners) = state.agent_session_owners.lock() {
-                        owners.remove(claim_key);
-                    }
-                }
-            }
-            if let Ok(map) = state.sessions.lock() {
-                if let Some(existing) = map.get(&req.session_id) {
-                    if existing.is_alive() {
-                        existing.attach_client(client_id, conn_id);
-                        let mut out = existing.create_or_attach_payload(false);
-                        if let Some((claim_key, ensure)) = validated_claim {
-                            let owner = AgentSessionOwnerRecord {
-                                claim: ensure.claim,
-                                surface: ensure.surface,
-                                generation: Uuid::new_v4().to_string(),
-                                pty_id: existing.session_id.clone(),
-                                incarnation_id: existing.incarnation_id.clone(),
-                            };
-                            if let Ok(mut owners) = state.agent_session_owners.lock() {
-                                owners.insert(claim_key, owner.clone());
-                            }
-                            if let Some(obj) = out.as_object_mut() {
-                                obj.insert(
-                                    "agentSessionEnsure".into(),
-                                    agent_session_ensure_result("adopted", &owner),
-                                );
-                            }
-                        }
-                        return (Ok(out), false);
-                    }
-                }
+            if let Some(out) = try_attach_existing(&validated_claim) {
+                return (Ok(out), false);
             }
             if req.attach_only == Some(true) {
                 return (Err(format!("Session {} not found", req.session_id)), false);
@@ -1032,7 +1168,13 @@ fn dispatch_rpc(
             }
             (Ok(out), false)
         }
-        "cancelCreateOrAttach" => (Ok(json!({ "canceled": false })), false),
+        "cancelCreateOrAttach" => {
+            let canceled = payload["sessionId"].as_str().is_some_and(|session_id| {
+                let req_id = payload["requestId"].as_str();
+                state.spawn_admission.cancel(session_id, req_id)
+            });
+            (Ok(json!({ "canceled": canceled })), false)
+        }
         "write" => {
             let Ok(session) = get_session(state, payload) else {
                 if let Some(sid) = payload["sessionId"].as_str() {
@@ -1558,20 +1700,13 @@ fn get_session(state: &DaemonState, payload: &Value) -> Result<Arc<PtySession>, 
         .ok_or_else(|| format!("Session {session_id} not found"))
 }
 
-#[cfg(target_os = "macos")]
-fn is_macos_system_resolver_healthy() -> bool {
-    // SAFETY: geteuid and getpwuid are standard POSIX libc calls; we only test the
-    // returned pointer for null without dereferencing or retaining it.
-    unsafe { !libc::getpwuid(libc::geteuid()).is_null() }
-}
-
 fn probe_system_resolver_health() -> &'static str {
     #[cfg(target_os = "macos")]
     {
-        if is_macos_system_resolver_healthy() {
-            "healthy"
-        } else {
-            "unhealthy"
+        match crate::macos_login_watch::check_macos_resolver_status() {
+            crate::macos_login_watch::ResolverStatus::Healthy => "healthy",
+            crate::macos_login_watch::ResolverStatus::Unhealthy => "unhealthy",
+            crate::macos_login_watch::ResolverStatus::TransientError => "unknown",
         }
     }
     #[cfg(not(target_os = "macos"))]
@@ -1608,24 +1743,50 @@ fn probe_full_disk_access_status() -> &'static str {
 }
 
 fn probe_pty_spawn_health() -> bool {
-    portable_pty::native_pty_system()
-        .openpty(portable_pty::PtySize {
-            rows: 24,
-            cols: 80,
-            pixel_width: 0,
-            pixel_height: 0,
-        })
-        .is_ok()
+    // On Windows, opening and immediately closing a throwaway ConPTY blocks synchronously in
+    // ClosePseudoConsole while conhost.exe drains and can exceed HEALTH_CHECK_TIMEOUT_MS (3s);
+    // match Node's handshake-only coverage on Windows.
+    #[cfg(windows)]
+    {
+        true
+    }
+    #[cfg(not(windows))]
+    {
+        portable_pty::native_pty_system()
+            .openpty(portable_pty::PtySize {
+                rows: 24,
+                cols: 80,
+                pixel_width: 0,
+                pixel_height: 0,
+            })
+            .is_ok()
+    }
 }
 
 fn spawn_login_session_watcher(state: &Arc<DaemonState>, enabled: bool) {
     #[cfg(target_os = "macos")]
     if enabled {
+        use crate::macos_login_watch::{
+            check_macos_resolver_status, run_macos_login_pam_probe, LoginSessionWatchMachine,
+            ResolverStatus, WatchDecision,
+        };
         let state = Arc::clone(state);
         let _ = thread::Builder::new()
             .name("orca-login-watch".into())
             .spawn(move || {
-                let mut consecutive_failures: u32 = 0;
+                let mut machine = LoginSessionWatchMachine::with_defaults();
+                let started = Instant::now();
+                let mut last_wall = std::time::SystemTime::now();
+                // Initial startup probe to arm the watcher once a valid GUI login session is proven.
+                if !state.shutdown.load(Ordering::Acquire) {
+                    let outcome = run_macos_login_pam_probe();
+                    let resolver = check_macos_resolver_status();
+                    let _ = machine.observe_probe(
+                        started.elapsed().as_millis() as u64,
+                        outcome,
+                        resolver,
+                    );
+                }
                 while !state.shutdown.load(Ordering::Acquire) {
                     for _ in 0..LOGIN_SESSION_WATCH_POLL_INTERVAL_SECS {
                         if state.shutdown.load(Ordering::Acquire) {
@@ -1633,14 +1794,31 @@ fn spawn_login_session_watcher(state: &Arc<DaemonState>, enabled: bool) {
                         }
                         thread::sleep(Duration::from_secs(1));
                     }
-                    if is_macos_system_resolver_healthy() {
-                        consecutive_failures = 0;
-                    } else {
-                        consecutive_failures = consecutive_failures.saturating_add(1);
-                        if consecutive_failures >= LOGIN_SESSION_WATCH_CONSECUTIVE_FAILURES {
-                            state.shutdown.store(true, Ordering::Release);
-                            return;
-                        }
+                    let now_wall = std::time::SystemTime::now();
+                    let wall_elapsed_ms = now_wall
+                        .duration_since(last_wall)
+                        .map(|d| d.as_millis() as u64)
+                        .unwrap_or(0);
+                    last_wall = now_wall;
+                    let expected_ms = LOGIN_SESSION_WATCH_POLL_INTERVAL_SECS * 1000;
+                    machine.observe_gap(wall_elapsed_ms.saturating_sub(expected_ms));
+
+                    let resolver = check_macos_resolver_status();
+                    if machine.can_short_circuit_on_healthy_resolver()
+                        && resolver != ResolverStatus::Unhealthy
+                    {
+                        continue;
+                    }
+                    let outcome = run_macos_login_pam_probe();
+                    let resolver_after = check_macos_resolver_status();
+                    if machine.observe_probe(
+                        started.elapsed().as_millis() as u64,
+                        outcome,
+                        resolver_after,
+                    ) == WatchDecision::Retire
+                    {
+                        state.shutdown.store(true, Ordering::Release);
+                        return;
                     }
                 }
             });

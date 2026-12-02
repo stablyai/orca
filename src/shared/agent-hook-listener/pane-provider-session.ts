@@ -18,14 +18,20 @@ import { isGrokSubagentEvent } from './providers/grok/grok-tool-fields'
 import { isHermesRootSessionEvent, withHermesPaneSessionId } from './providers/hermes/hermes-events'
 import { readString } from './tool-input-preview'
 import { readFirstTranscriptRecord } from './transcript-reader'
+import {
+  antigravityTranscriptReadsPrefetched,
+  classifyAndCacheAntigravityTranscriptOrigin,
+  prefetchedAntigravityTranscriptOrigin,
+  type AntigravityTranscriptOrigin
+} from './providers/antigravity/antigravity-transcript-prefetch-scope'
+
+export type { AntigravityTranscriptOrigin }
 
 export function hasSeparateHookSessionAdmission(
   source: string | undefined
 ): source is 'hermes' | 'antigravity' {
   return source === 'hermes' || source === 'antigravity'
 }
-
-export type AntigravityTranscriptOrigin = 'root' | 'child' | 'unknown'
 
 export function readPaneSessionContext(
   state: HookListenerState,
@@ -38,23 +44,19 @@ export function readPaneSessionContext(
     source === 'antigravity'
       ? readPathFromKeys(hookPayloadRecord, ['transcriptPath', 'transcript_path'])
       : undefined
-  const antigravityOrigin = antigravityTranscriptPath
-    ? readFirstTranscriptRecord(antigravityTranscriptPath)
+  const cachedAntigravityOrigin = antigravityTranscriptPath
+    ? state.antigravityTranscriptCache.origins.get(antigravityTranscriptPath)
     : undefined
-  const antigravityTranscriptOrigin: AntigravityTranscriptOrigin =
-    typeof antigravityOrigin === 'object' && antigravityOrigin !== null
-      ? 'source' in antigravityOrigin &&
-        'type' in antigravityOrigin &&
-        antigravityOrigin.source === 'USER_EXPLICIT' &&
-        antigravityOrigin.type === 'USER_INPUT'
-        ? 'root'
-        : 'source' in antigravityOrigin &&
-            'type' in antigravityOrigin &&
-            antigravityOrigin.source === 'SYSTEM' &&
-            antigravityOrigin.type === 'SYSTEM_MESSAGE'
-          ? 'child'
-          : 'unknown'
-      : 'unknown'
+  const antigravityTranscriptOrigin: AntigravityTranscriptOrigin = !antigravityTranscriptPath
+    ? 'unknown'
+    : (cachedAntigravityOrigin ??
+      (antigravityTranscriptReadsPrefetched()
+        ? (prefetchedAntigravityTranscriptOrigin(antigravityTranscriptPath) ?? 'unknown')
+        : classifyAndCacheAntigravityTranscriptOrigin(
+            state,
+            antigravityTranscriptPath,
+            readFirstTranscriptRecord(antigravityTranscriptPath)
+          )))
   return {
     providerSession: readPaneProviderSession(
       state,

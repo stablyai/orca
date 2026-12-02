@@ -140,6 +140,8 @@ pub struct CreateOrAttachPayload {
     pub history_seed_transfer_id: Option<String>,
     #[serde(default)]
     pub agent_session_ensure: Option<AgentSessionEnsureRequest>,
+    #[serde(default)]
+    pub cancel_after_ms: Option<u64>,
 }
 
 #[derive(Debug, Clone, Serialize)]

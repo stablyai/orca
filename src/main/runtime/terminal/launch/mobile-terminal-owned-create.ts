@@ -19,6 +19,7 @@ import type { OrcaRuntimeWithBuildPtyTerminalSummary as PtyTerminalSummaryMethod
 import {
   buildHeadlessMobileSessionTabGroups,
   buildMaterializedHeadlessParentLayout,
+  findTerminalParentLayout,
   getHeadlessMobileSessionGroupId
 } from '../surface/mobile-session-layout-projection'
 
@@ -216,7 +217,8 @@ export abstract class OrcaRuntimeWithCreateRuntimeOwnedMobileSessionTerminal ext
     const parentLayout = buildMaterializedHeadlessParentLayout(
       leafId,
       livePty.pty.ptyId,
-      existingSurface?.parentLayout
+      // Why: a pane new to its tab joins its siblings' layout; a fresh one drops their panes from every row.
+      existingSurface?.parentLayout ?? findTerminalParentLayout(existing?.tabs, parentTabId)
     )
     // A terminal restarted for a saved tab keeps the tab's saved name; a row's null stays cleared.
     const customTitle =
