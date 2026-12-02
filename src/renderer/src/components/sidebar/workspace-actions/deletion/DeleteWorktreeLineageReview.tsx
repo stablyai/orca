@@ -237,12 +237,12 @@ export function DeleteWorktreeLineageReview({
         onClick={() => {
           setUserOpenChoice(!listOpen)
         }}
-        className="group flex h-9 w-full min-w-0 cursor-pointer items-center gap-2 text-left text-xs outline-none transition-colors focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+        className="group flex min-h-9 w-full min-w-0 cursor-pointer items-center gap-2 py-2 text-left text-xs outline-none transition-colors focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
       >
         <span aria-hidden="true" className="flex size-4 shrink-0 items-center justify-center">
           <Folder className="size-4 text-muted-foreground" />
         </span>
-        <StatusSegmentList segments={summarySegments} className="flex-1" />
+        <StatusSegmentList segments={summarySegments} wrap className="flex-1" />
         <ChevronRight
           aria-hidden="true"
           className={cn(

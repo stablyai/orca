@@ -69,12 +69,39 @@ function segmentToneClass(tone: WorktreeStatusSegment['tone']): string {
 
 export function StatusSegmentList({
   segments,
+  wrap = false,
   className
 }: {
   segments: readonly WorktreeStatusSegment[]
+  wrap?: boolean
   className?: string
 }): React.JSX.Element {
   const fullText = segments.map((s) => s.text).join(' · ')
+  if (wrap) {
+    return (
+      <span
+        className={cn(
+          'flex min-w-0 flex-wrap items-center gap-x-1 gap-y-0.5 leading-snug',
+          className
+        )}
+        title={fullText}
+      >
+        {segments.map((segment, index) => (
+          <span
+            key={`${segment.tone}-${segment.text}`}
+            className="inline-flex items-center gap-1 whitespace-nowrap"
+          >
+            {index > 0 ? (
+              <span aria-hidden="true" className="text-muted-foreground">
+                ·
+              </span>
+            ) : null}
+            <span className={segmentToneClass(segment.tone)}>{segment.text}</span>
+          </span>
+        ))}
+      </span>
+    )
+  }
   return (
     <span className={cn('min-w-0 truncate whitespace-nowrap', className)} title={fullText}>
       {segments.map((segment, index) => (
