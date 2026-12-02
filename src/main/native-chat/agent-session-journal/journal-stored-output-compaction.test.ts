@@ -604,7 +604,8 @@ it('copies historical tool output exactly into a private fork stage', () => {
         items: [
           {
             identity: { provider: 'codex', threadId: 'source-thread', turnId: 'turn', ordinal: 1 },
-            body: tool.body
+            body: tool.body,
+            ownerFence: 1
           }
         ]
       },
