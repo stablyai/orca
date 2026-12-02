@@ -123,9 +123,11 @@ const member = spawn(
 member.unref()
 `
 
-// Polls on real time: vi.waitFor would advance the fake clock and could run the SIGKILL escalation early.
+// Polls on real time: vi.waitFor and expect.poll advance the fake clock, which could run the SIGKILL escalation early.
 async function untilReal(check: () => boolean): Promise<void> {
+  // ast-grep-ignore: test-no-polling-loop -- vi.waitFor and expect.poll would move the fake clock under test
   for (let poll = 0; poll < 200 && !check(); poll++) {
+    // ast-grep-ignore: test-no-real-time-wait -- the fixture's processes run on real time, not the fake clock
     await sleep(50)
   }
   expect(check()).toBe(true)
