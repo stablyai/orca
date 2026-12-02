@@ -26,6 +26,8 @@ import { resolveStartupShell } from '../../../../../shared/agent-launch/startup/
 import type { AppState } from '@/store/types'
 import type { AccountRestartAgent } from '@/store/terminals/terminal-contracts'
 import type { ProjectExecutionRuntimeResolution } from '../../../../../shared/execution-host/project-execution-runtime'
+import type { AgentStatusState } from '../../../../../shared/agent-status/contracts/agent-status-types'
+import { AGENT_SESSION_RESTART_CONTINUATION_MESSAGE } from '../../../../../shared/agent-session/lifecycle/stopping/agent-session-restart-continuation'
 
 export type AgentAccountRestartStartup = {
   command: string
@@ -91,6 +93,7 @@ export function resolveAgentAccountRestartResumeStartup(
     platform: resumeTarget.platform,
     agentHostPlatform: resumeTarget.agentHostPlatform,
     shell: resumeTarget.shell,
+    prompt: continueBusySessionPrompt(agent, entry?.state, state.settings),
     // Both restart executors spawn in the tab's start folder.
     launchCwd:
       state.tabsByWorktree[args.worktreeId]?.find((tab) => tab.id === args.tabId)?.startupCwd ??
@@ -111,6 +114,18 @@ export function resolveAgentAccountRestartResumeStartup(
     // Main repins launch home only when the spawn names its resumed session; keep that identity with the account move.
     resumeProviderSession: providerSession
   }
+}
+
+function continueBusySessionPrompt(
+  agent: AccountRestartAgent,
+  agentState: AgentStatusState | undefined,
+  settings: AppState['settings']
+): string | undefined {
+  return agent === 'claude' &&
+    agentState === 'working' &&
+    settings?.claudeAccountSwitchContinueBusySessions === true
+    ? AGENT_SESSION_RESTART_CONTINUATION_MESSAGE
+    : undefined
 }
 
 /** Account-switch startup: Codex and Antigravity can relaunch fresh; Claude requires its recorded conversation. */

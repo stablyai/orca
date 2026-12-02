@@ -26175,7 +26175,9 @@
         "reviewBody_other": "{{count}} Claude sessions weren't moved to {{next}}.",
         "body_one": "{{count}} Claude session is still running on {{previous}}. Restarting continues the conversation on {{next}}. Busy sessions stop their current work and restart now.",
         "body_other": "{{count}} Claude sessions are still running on {{previous}}. Restarting continues each conversation on {{next}}. Busy sessions stop their current work and restart now.",
-        "restartCount_one": "Restart {{count}} session"
+        "restartCount_one": "Restart {{count}} session",
+        "continueBusyTitle": "Ask busy sessions to carry on after a restart",
+        "continueBusyDescription": "When an account switch restarts a terminal where Claude was working, Orca asks it to check its last step and carry on."
       },
       "oauthUsage": {
         "title": "Claude usage polling",
