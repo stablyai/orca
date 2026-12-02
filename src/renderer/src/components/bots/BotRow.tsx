@@ -193,8 +193,12 @@ export function BotRow({
 }
 
 /** Opens the bot's home as clicking its sidebar row does; false when its home can't open yet. */
+// Each row open; a missing Home's open still out yields to any later one.
+let rowOpenClick = 0
+
 export function openBotFromSidebar(bot: Bot, onOpened: () => void): boolean {
   endSharedBotPendingOpen()
+  rowOpenClick += 1
   const home = folderWorkspaceKey(bot.folderWorkspaceId)
   const active = useAppStore.getState().activeWorktreeId
   // Clicking the agent's row while viewing a teammate's workspace leaves the view (settling unsaved edits first).
@@ -211,9 +215,20 @@ export function openBotFromSidebar(bot: Bot, onOpened: () => void): boolean {
     onOpened()
     return true
   }
-  // A listed shared agent whose Home row this window lacks: read the host's list, then open.
-  if (sharedBotHostOf(bot.hostId)) {
-    void openBotHomeTab(bot).then((opened) => opened && onOpened())
+  // A listed shared agent whose Home row this window lacks: read the host's list, then open, unless a
+  // later click or the user going elsewhere replaced this one meanwhile.
+  const start = useAppStore.getState()
+  if (sharedBotHostOf(bot.hostId) && !start.getKnownWorktreeById(home, bot.hostId)) {
+    const click = rowOpenClick
+    const current = (): boolean => {
+      const now = useAppStore.getState()
+      return (
+        click === rowOpenClick &&
+        now.activeView === start.activeView &&
+        (now.activeWorktreeId === start.activeWorktreeId || now.activeWorktreeId === home)
+      )
+    }
+    void openBotHomeTab(bot, { current }).then((opened) => opened && onOpened())
     return true
   }
   return false

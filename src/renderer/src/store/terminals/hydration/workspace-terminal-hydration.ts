@@ -1,4 +1,5 @@
 import { markFullResync } from '@/store/record-transitions/keyed-record-transitions'
+import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
 import {
   type WorkspaceKey,
@@ -113,7 +114,12 @@ export function createWorkspaceTerminalHydrationActions(
         // A shared agent's Home restores on its live share's host, healing a save from an ended share.
         const activeWorkspaceExecutionHostId =
           activeWorkspaceKey && activeWorktreeId
-            ? (agentHomeHostId(activeWorktreeId) ?? session.activeWorkspaceExecutionHostId ?? null)
+            ? (agentHomeHostId(activeWorktreeId, {
+                current: session.activeWorkspaceExecutionHostId,
+                rows: selectFolderWorkspaces(s)
+              }) ??
+              session.activeWorkspaceExecutionHostId ??
+              null)
             : null
         // Follow the canonical row that inherited the PTY or restart loses focus on a still-mounted session.
         const restoredActiveTabId = session.activeTabId

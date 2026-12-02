@@ -8,13 +8,15 @@ import type {
 } from '../../../../../shared/bots/shared-bot-hosts'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import {
+  getRepoExecutionHostId,
+  LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId,
   toRuntimeExecutionHostId,
   type ExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
 import { setProjectsHiddenHosts } from '../../../../../shared/project/catalog/hidden-projects'
 import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
-import { readHostBots } from '@/lib/bot-catalog-snapshot'
+import { readBotHostListed, readHostBots } from '@/lib/bot-catalog-snapshot'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 
 const NO_HOSTS: readonly SharedBotHostView[] = []
@@ -156,20 +158,83 @@ export function sharedBotHostIdOf(botId: string): ExecutionHostId | null {
   return shared ? toRuntimeExecutionHostId(shared.environmentId) : null
 }
 
-/** The live share's host a shared agent's Home (`folder:<id>`) runs on, whatever host a caller or an
- *  old save names; null for any other workspace, the owner's own Homes included, which keep theirs. */
-export function agentHomeHostId(worktreeId: string): ExecutionHostId | null {
+/** A folder row as the store or a session write holds it. */
+export type AgentHomeRow = {
+  id: string
+  connectionId?: string | null
+  executionHostId?: string | null
+}
+
+/** What a caller knows of a Home: the host it names (chosen, saved or active), this window's folder
+ *  rows, and the agent a person view names, which stands in until its host's agent list lands. */
+export type AgentHomeContext = {
+  current?: ExecutionHostId | null
+  rows?: readonly AgentHomeRow[]
+  botId?: string
+}
+
+/** The shares whose agent's Home is `folderWorkspaceId`, in the share list's order. */
+function homeShares(folderWorkspaceId: string, botId: string | undefined): SharedBotHostView[] {
+  return views.filter((view) => {
+    const hostId = toRuntimeExecutionHostId(view.environmentId)
+    const bots = readHostBots(hostId)
+    return (
+      bots.some((bot) => bot.folderWorkspaceId === folderWorkspaceId) ||
+      (botId !== undefined && view.botId === botId && !readBotHostListed(hostId))
+    )
+  })
+}
+
+/**
+ * The host a shared agent's Home (`folder:<id>`) should be on instead of `context.current`, or null
+ * when the caller's host stands: any other workspace, the owner's own Homes, a live share serving the
+ * Home already chosen, a row this window holds on this computer or a paired server, or no live share
+ * to move to. Otherwise the first live share serving it, so an ended share or a guessed `local` heals.
+ */
+export function agentHomeHostId(
+  worktreeId: string,
+  context: AgentHomeContext = {}
+): ExecutionHostId | null {
   const scope = parseWorkspaceKey(worktreeId)
   if (scope?.type !== 'folder') {
     return null
   }
-  for (const view of views) {
-    const hostId = toRuntimeExecutionHostId(view.environmentId)
-    if (readHostBots(hostId).some((bot) => bot.folderWorkspaceId === scope.folderWorkspaceId)) {
-      return hostId
+  const shares = homeShares(scope.folderWorkspaceId, context.botId)
+  if (shares.length === 0) {
+    return null
+  }
+  const live = shares.filter((view) => view.link === 'live')
+  const { current } = context
+  if (current) {
+    if (live.some((view) => toRuntimeExecutionHostId(view.environmentId) === current)) {
+      return null
+    }
+    const isShare = views.some((view) => toRuntimeExecutionHostId(view.environmentId) === current)
+    const holdsRow = context.rows?.some(
+      (row) => row.id === scope.folderWorkspaceId && getRepoExecutionHostId(row) === current
+    )
+    if (!isShare && holdsRow) {
+      return null
     }
   }
-  return null
+  return live.length > 0 ? toRuntimeExecutionHostId(live[0].environmentId) : null
+}
+
+/** The host a Home runs on when nothing names one: its live share's, else the row this window holds,
+ *  else this computer, as an owner's own Home is. */
+export function agentHomeOwnerHostId(
+  worktreeId: string,
+  context: Omit<AgentHomeContext, 'current'> = {}
+): ExecutionHostId {
+  const scope = parseWorkspaceKey(worktreeId)
+  const row =
+    scope?.type === 'folder'
+      ? context.rows?.find((candidate) => candidate.id === scope.folderWorkspaceId)
+      : undefined
+  return (
+    agentHomeHostId(worktreeId, context) ??
+    (row ? getRepoExecutionHostId(row) : LOCAL_EXECUTION_HOST_ID)
+  )
 }
 
 /** The one gate on every sharing entry: true only once this account's Orca Cloud answered its shares

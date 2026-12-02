@@ -1,4 +1,5 @@
 import { cancelActiveWorktreeRemoval } from '@/store/workspaces/selection/active-worktree-deselection-intent'
+import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
 import { projectWorktreeTabModelReconciliation } from '../../tabs/tabs-reconciliation'
 import { moveFocusToRendererBeforeFocusedWebviewHidden } from '../../../../components/browser-pane/host-guest/webview-registry'
 import { tabHasLivePty } from '../../../../../../shared/workspace-layout/terminal-surfaces/tab-has-live-pty'
@@ -36,7 +37,12 @@ export function createSetActiveWorktree(
   return (worktreeId, requestedExecutionHostId, options) => {
     // A shared agent's Home is always on its live share's host, whatever host the caller kept.
     const executionHostId =
-      (worktreeId ? agentHomeHostId(worktreeId) : null) ?? requestedExecutionHostId
+      (worktreeId
+        ? agentHomeHostId(worktreeId, {
+            current: requestedExecutionHostId,
+            rows: selectFolderWorkspaces(get())
+          })
+        : null) ?? requestedExecutionHostId
     const stateTransition = options?.stateTransition?.(get())
     const createdTabIds = new Set(options?.createdTabIds)
     // A tab its caller just created is not asleep: its first bind is new work, not a wake.
