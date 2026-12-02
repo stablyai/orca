@@ -15,6 +15,7 @@ import type { WithAnnotatedHostScope } from '../hosts/omitted-host-scope-selecto
 
 /** A paired host enriches `--since`; it must never hold the local listing open. */
 export const WORKTREE_PS_PAIRED_READ_TIMEOUT_MS = 500
+export const WORKTREE_PS_UNBUDGETED_READ_TIMEOUT_MS = 15_000
 
 type PsParams = { limit?: number; includeAgentWait?: true }
 
@@ -25,30 +26,49 @@ type WorktreePsClient = {
   ): Promise<RuntimeRpcSuccess<WithAnnotatedHostScope<RuntimeWorktreePsResult>>>
 }
 
-async function serverRows(
+export type PairedWorktreePsClient = {
+  call(
+    method: 'worktree.ps',
+    params: PsParams,
+    options?: { signal?: AbortSignal }
+  ): Promise<RuntimeRpcSuccess<RuntimeWorktreePsResult>>
+}
+
+export type ServerRowsDependencies = {
+  findEnvironmentId: (environmentId: string) => Promise<string | null>
+  createClient: (timeoutMs: number, environmentId: string) => PairedWorktreePsClient
+}
+
+const serverRowsDependencies: ServerRowsDependencies = {
+  findEnvironmentId: async (environmentId) =>
+    (await listEnvironments(getDefaultUserDataPath())).find(
+      (environment) => environment.id === environmentId
+    )?.id ?? null,
+  createClient: (timeoutMs, environmentId) =>
+    new RuntimeClient(undefined, timeoutMs, null, environmentId)
+}
+
+export async function serverRows(
   hostId: ExecutionHostId,
   params: PsParams,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  dependencies = serverRowsDependencies
 ): Promise<RuntimeWorktreePsResult | null> {
   const host = parseExecutionHostId(hostId)
   if (host?.kind !== 'runtime') {
     return null
   }
-  const known = (await listEnvironments(getDefaultUserDataPath())).find(
-    (environment) => environment.id === host.environmentId
-  )
-  if (!known) {
+  const environmentId = await dependencies.findEnvironmentId(host.environmentId)
+  if (!environmentId || signal?.aborted) {
     return null
   }
-  const server = new RuntimeClient(
-    undefined,
-    signal ? WORKTREE_PS_PAIRED_READ_TIMEOUT_MS : undefined,
-    null,
-    known.id
+  const server = dependencies.createClient(
+    signal ? WORKTREE_PS_PAIRED_READ_TIMEOUT_MS : WORKTREE_PS_UNBUDGETED_READ_TIMEOUT_MS,
+    environmentId
   )
   // An unreachable server stays listed as not covered.
   const reply = await server
-    .call<RuntimeWorktreePsResult>('worktree.ps', params, signal ? { signal } : undefined)
+    .call('worktree.ps', params, signal ? { signal } : undefined)
     .catch(() => null)
   if (!reply) {
     return null
@@ -64,9 +84,15 @@ async function readWithinPairedServerBudget<T>(
   read: (signal: AbortSignal) => Promise<T>
 ): Promise<T | null> {
   const controller = new AbortController()
-  const timeout = setTimeout(() => controller.abort(), WORKTREE_PS_PAIRED_READ_TIMEOUT_MS)
+  let timeout: ReturnType<typeof setTimeout> | undefined
+  const expired = new Promise<null>((resolve) => {
+    timeout = setTimeout(() => {
+      controller.abort()
+      resolve(null)
+    }, WORKTREE_PS_PAIRED_READ_TIMEOUT_MS)
+  })
   try {
-    return await read(controller.signal)
+    return await Promise.race([read(controller.signal), expired])
   } finally {
     clearTimeout(timeout)
   }

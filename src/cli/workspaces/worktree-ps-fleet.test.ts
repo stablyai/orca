@@ -5,7 +5,11 @@ import type { RuntimeWorktreePsResult } from '../../shared/worktree/catalog/runt
 import type { WithAnnotatedHostScope } from '../hosts/omitted-host-scope-selectors'
 import {
   readWorktreePsAcrossServers,
-  WORKTREE_PS_PAIRED_READ_TIMEOUT_MS
+  serverRows,
+  type PairedWorktreePsClient,
+  type ServerRowsDependencies,
+  WORKTREE_PS_PAIRED_READ_TIMEOUT_MS,
+  WORKTREE_PS_UNBUDGETED_READ_TIMEOUT_MS
 } from './worktree-ps-fleet'
 
 type FleetResult = WithAnnotatedHostScope<RuntimeWorktreePsResult>
@@ -28,6 +32,17 @@ function localClient(hostId: ExecutionHostId): WorktreePsClient {
         hostScope: { hostIds: ['local'], omittedHostIds: [hostId] }
       },
       _meta: { runtimeId: 'local' }
+    })
+  }
+}
+
+function pairedClient(): PairedWorktreePsClient {
+  return {
+    call: async () => ({
+      id: 'paired-worktree-ps',
+      ok: true,
+      result: { worktrees: [], totalCount: 0, truncated: false },
+      _meta: { runtimeId: 'paired' }
     })
   }
 }
@@ -90,4 +105,56 @@ it('keeps an explicit paired selector read unbounded through a slow peer', async
   release({ worktrees: [], totalCount: 0, truncated: false })
 
   expect((await pending).result.hostScope?.omittedHostIds).toEqual([])
+})
+
+it('keeps explicit paired reads on the former 15 second client timeout', async () => {
+  let timeoutMs: number | undefined
+  const dependencies: ServerRowsDependencies = {
+    findEnvironmentId: async () => 'environment-1',
+    createClient: (timeout) => {
+      timeoutMs = timeout
+      return pairedClient()
+    }
+  }
+
+  await serverRows('runtime:00000000-0000-4000-8000-000000000002', {}, undefined, dependencies)
+
+  expect(timeoutMs).toBe(WORKTREE_PS_UNBUDGETED_READ_TIMEOUT_MS)
+})
+
+it('covers a slow paired environment lookup with the listing budget', async () => {
+  vi.useFakeTimers()
+  const hostId = 'runtime:00000000-0000-4000-8000-000000000003'
+  let resolveLookup!: (environmentId: string) => void
+  const lookup = new Promise<string>((resolve) => {
+    resolveLookup = resolve
+  })
+  let entered!: () => void
+  const enteredLookup = new Promise<void>((resolve) => {
+    entered = resolve
+  })
+  let clientCreated = false
+  const dependencies: ServerRowsDependencies = {
+    findEnvironmentId: async () => {
+      entered()
+      return await lookup
+    },
+    createClient: () => {
+      clientCreated = true
+      return pairedClient()
+    }
+  }
+  const pending = readWorktreePsAcrossServers(
+    localClient(hostId),
+    {},
+    async (host, params, signal) => await serverRows(host, params, signal, dependencies)
+  )
+
+  await enteredLookup
+  await vi.advanceTimersByTimeAsync(WORKTREE_PS_PAIRED_READ_TIMEOUT_MS)
+
+  expect((await pending).result.hostScope?.omittedHostIds).toEqual([hostId])
+  resolveLookup('environment-1')
+  await Promise.resolve()
+  expect(clientCreated).toBe(false)
 })
