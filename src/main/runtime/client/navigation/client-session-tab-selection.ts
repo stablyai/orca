@@ -2,6 +2,7 @@ import {
   CLIENT_NAVIGATION_PUBLICATION_EPOCH_SUFFIX,
   type RuntimeMobileSessionTabsResult
 } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import { revokeChatCloseFences } from '../../agent-session/agent-session-publication-fence'
 import type { PersistedMobileClientTabSelections } from '../../../../shared/orca-profiles/persisted-state-types'
 import {
   forgetClosedClientSessionTabsByWorktree,
@@ -92,6 +93,10 @@ export class ClientSessionTabSelectionStore {
       closedTabIds: new Set<string>()
     }
     const closed = projectWithoutClosedClientSessionTabs(snapshot, state.closedTabIds)
+    if (!existingState && closed.snapshot.tabs.length > 0) {
+      // A first projection exposes the workspace to this device's composer, so it guards like a pick.
+      this.recordWrite()
+    }
     if (closed.snapshot.tabs.length === 0) {
       if (existingState) {
         statesByWorktree.set(snapshot.worktree, {
@@ -147,6 +152,12 @@ export class ClientSessionTabSelectionStore {
     return tab ? topLevelTabId(tab) : null
   }
 
+  /** A pending chat close loses at its write once a pick lands, not only at its earlier check. */
+  private recordWrite(): void {
+    revokeChatCloseFences()
+    this.writes++
+  }
+
   /** Moves on every selection write, so a select-then-deselect during a pending close is still seen. */
   revision(): number {
     return this.writes
@@ -191,7 +202,7 @@ export class ClientSessionTabSelectionStore {
       closedTabIds: new Set<string>()
     }
     const nextSelection = activateClientSessionTabSelection(snapshot, state.selection, activeTabId)
-    this.writes++
+    this.recordWrite()
     statesByWorktree.set(snapshot.worktree, {
       ...state,
       selection: nextSelection,
@@ -227,7 +238,7 @@ export class ClientSessionTabSelectionStore {
     const states = this.getStatesByWorktree(clientNavigationId)
     const state = states.get(snapshot.worktree)
     if (state) {
-      this.writes++
+      this.recordWrite()
       states.set(snapshot.worktree, {
         ...state,
         revision: state.revision + 1,
@@ -246,7 +257,7 @@ export class ClientSessionTabSelectionStore {
       }
       const closedTabIds = new Set(state.closedTabIds)
       closedTabIds.delete(tabId)
-      this.writes++
+      this.recordWrite()
       statesByWorktree.set(worktreeId, { ...state, revision: state.revision + 1, closedTabIds })
     }
   }

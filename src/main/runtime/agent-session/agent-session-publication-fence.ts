@@ -31,3 +31,19 @@ export function commitAgentSessionPublicationFence(fence: Int32Array | undefined
     throw new Error('bot_link_target_changed')
   }
 }
+
+const CHAT_CLOSE_FENCE_KEY = JSON.stringify(['chat-close'])
+
+/** Held by a chat close from its last guard read until its hide is written. */
+export function holdChatCloseFence(): { fence: Int32Array; release: () => void } {
+  return holdAgentSessionPublicationFence([CHAT_CLOSE_FENCE_KEY])
+}
+
+/** Every write that can protect a chat (a client pick, a desktop focus or pin) revokes pending close writes first. */
+export function revokeChatCloseFences(): void {
+  revokeAgentSessionPublicationFences([CHAT_CLOSE_FENCE_KEY])
+}
+
+export function chatCloseFenceRevoked(fence: Int32Array): boolean {
+  return Atomics.load(fence, 0) === 0
+}

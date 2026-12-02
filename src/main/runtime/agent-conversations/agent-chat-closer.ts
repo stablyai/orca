@@ -1,3 +1,7 @@
+import {
+  chatCloseFenceRevoked,
+  holdChatCloseFence
+} from '../agent-session/agent-session-publication-fence'
 import type { ChatCloseSkipReason } from '../../../shared/agent-conversations/agent-chat-close-result'
 import type { OrcaSessionId } from '../../../shared/agent-session/identity/orca-session-address'
 import { isOrcaSessionId } from '../../../shared/agent-session/identity/orca-session-address'
@@ -214,6 +218,8 @@ export function chatCloser(
       return draft
     }
     const admissions = store?.admittedSendCount(id)
+    // Held before admission reads the guards, so a pick after that read revokes the write itself.
+    const fence = holdChatCloseFence()
     const result = await retireCapturedStructuredSessionSurface(
       host,
       id,
@@ -222,6 +228,7 @@ export function chatCloser(
       candidate.background,
       {
         expected,
+        writerFence: fence.fence,
         // The window's answer comes first: every guard is read after the last await, so a selection that
         // landed while the reply was pending is seen, and nothing can land between that read and the verdict.
         reprotect: async () => {
@@ -253,8 +260,14 @@ export function chatCloser(
           )
         }
       }
-    )
-    return result.committed ? 'closed' : result.error === undefined ? 'changed' : 'close_failed'
+    ).finally(fence.release)
+    // A revoked fence is the writer refusing the hide because a pick, focus or pin won: nothing failed.
+    if (result.committed) {
+      return 'closed'
+    }
+    return result.error === undefined || chatCloseFenceRevoked(fence.fence)
+      ? 'changed'
+      : 'close_failed'
   }
 
   return {

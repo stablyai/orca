@@ -207,7 +207,7 @@ export async function retireCapturedStructuredSessionSurface(
   surface: StructuredSessionSurface | null,
   runtime?: StructuredSessionSurfaceRuntime,
   background = false,
-  guard?: Required<Pick<AgentSessionTabVisibilityOptions, 'expected'>> & {
+  guard?: Required<Pick<AgentSessionTabVisibilityOptions, 'expected' | 'writerFence'>> & {
     admit: () => boolean
     /** A selection can land while the journal write is pending; it then wins and the tab returns. */
     reprotect: () => boolean | Promise<boolean>
@@ -225,7 +225,7 @@ export async function retireCapturedStructuredSessionSurface(
     await host.setSessionTabVisibility(sessionId, false, undefined, {
       deferHiddenNotice: true,
       ...(background ? { background } : {}),
-      ...(guard ? { expected: guard.expected } : {}),
+      ...(guard ? { expected: guard.expected, writerFence: guard.writerFence } : {}),
       check: () => {
         if (!current() || guard?.admit() === false) {
           throw obsolete

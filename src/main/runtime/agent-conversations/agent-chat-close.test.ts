@@ -136,14 +136,44 @@ it('hides the tab at the journal write, then restores it under its own id when a
     vi.spyOn(runtime, 'probeChatCloseDraft').mockImplementation(async () =>
       ++probes >= 2 ? 'draft' : 'clean'
     )
+    const tabId = rig.host.getSessionTabId(sessionId)
+    expect(tabId).toEqual(expect.any(String))
     const visibility = vi.spyOn(rig.host, 'setSessionTabVisibility')
     expect(await closeFinishedAgentChats(ctx, options)).toMatchObject({ candidates: 1, closed: 0 })
     expect(probes).toBe(2)
     // The first call is the journal write that hides it; the second brings it back under the captured id.
-    expect(visibility.mock.calls.map(([, visible, tabId]) => [visible, tabId])).toEqual([
+    expect(visibility.mock.calls.map(([, visible, id]) => [visible, id])).toEqual([
       [false, undefined],
-      [true, expect.any(String)]
+      [true, tabId]
     ])
+    expect(rig.host.isSessionTabVisible(sessionId)).toBe(true)
+  }))
+
+it('drops the journal hide when a phone selects the tab after admission but before the write commits', () =>
+  withSettledBotChat(async ({ rig, ctx, runtime, bot, sessionId }) => {
+    const workspaceId = folderWorkspaceKey(bot.folderWorkspaceId)
+    const tabId = rig.host.getSessionTabId(sessionId)
+    expect(tabId).toEqual(expect.any(String))
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a frame with the chat's own tab in its workspace is all the selection store reads.
+    const frame = { worktree: workspaceId, tabs: [{ id: tabId }], tabGroups: [] } as never
+    const hide = rig.host.setSessionTabVisibility.bind(rig.host)
+    const visibility = vi
+      .spyOn(rig.host, 'setSessionTabVisibility')
+      .mockImplementation((id, visible, tab, opts) =>
+        hide(id, visible, tab, {
+          ...opts,
+          // The writer is held after its admission check; the phone's pick lands before the commit.
+          check: () => {
+            opts?.check?.()
+            if (!visible) {
+              selectionsOf(runtime).activate(frame, 'phone', tabId!)
+            }
+          }
+        })
+      )
+    expect(await closeFinishedAgentChats(ctx, options)).toMatchObject({ candidates: 1, closed: 0 })
+    // No durable hide and no compensating restore: the selection won at the write itself.
+    expect(visibility.mock.calls.map(([, visible]) => visible)).toEqual([false])
     expect(rig.host.isSessionTabVisible(sessionId)).toBe(true)
   }))
 
