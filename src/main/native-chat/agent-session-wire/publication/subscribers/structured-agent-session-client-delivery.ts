@@ -169,8 +169,7 @@ export class StructuredAgentSessionClientDelivery {
   publishConversationName = (sessionId: string): void =>
     this.statusFeed.publishConversationName(sessionId)
 
-  publishRecordNotes = (sessionId: string, withdrawnTurnId?: string): void =>
-    this.statusFeed.publishRecordNotes(sessionId, withdrawnTurnId)
+  publishRecordNotes = (sessionId: string): void => this.statusFeed.publishRecordNotes(sessionId)
 
   publishChildWork = (
     sessionId: string,

@@ -8,6 +8,7 @@ import { canonicalOrcaSessionId } from '../../addressing/session-lineage/canonic
 import type { RunningStructuredSession } from '../../addressing/session-lineage/structured-session-lineage'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import type { WorkerDispatchState } from '../../db/orchestration-records'
+import { exposeUtcTimestamp } from '../../db/utc-timestamp'
 import {
   deriveWorkerTerminalListState,
   type WorkerTerminalResourceRow
@@ -91,6 +92,26 @@ type CustodyRow = Pick<
   WorkerTerminalResourceRow,
   'owner_dispatch_id' | 'terminal_handle' | 'ownership_state' | 'release_state'
 >
+
+/** A past dispatch's release covers only a cut from before that provider stopped. */
+export function structuredWorkerReleasedAfter(
+  db: Pick<OrchestrationDb, 'getWorkerTerminalResourceByProcessIncarnation'> | null,
+  sessionId: string,
+  turnEndedAt: number
+): boolean {
+  if (!db || !isOrcaSessionId(sessionId)) {
+    return false
+  }
+  const resource = db.getWorkerTerminalResourceByProcessIncarnation(
+    structuredWorkerProcessIncarnation(canonicalOrcaSessionId(sessionId))
+  )
+  const releasedAt = exposeUtcTimestamp(resource?.release_completed_at ?? null)
+  return (
+    resource?.release_state === 'released' &&
+    releasedAt !== null &&
+    Date.parse(releasedAt) >= Math.floor(turnEndedAt / 1000) * 1000
+  )
+}
 
 function ownerState(
   db: OrchestrationDb | null | undefined,

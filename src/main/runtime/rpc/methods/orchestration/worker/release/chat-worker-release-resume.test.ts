@@ -24,6 +24,8 @@ import { agentHookServer } from '../../../../../../agent-hooks/server/agent-hook
 import { AGENT_CONVERSATION_METHODS } from '../../../agent-conversations/agent-conversation-methods'
 import { RpcDispatcher } from '../../../../dispatcher'
 import { deleteRetiredRun } from '../../../../../orchestration/db/maintenance/settled-run-retirement'
+import { structuredWorkerReleasedAfter } from '../../../../../orchestration/terminal-authority/structured-sessions/structured-worker-custody'
+import { toSqliteUtcTimestamp } from '../../../../../orchestration/db/utc-timestamp'
 
 const RESET = HOST_TEST_NOW + 60_000
 
@@ -31,6 +33,7 @@ it.each(['manual', 'automatic', 'usage limit'] as const)(
   'keeps the chat and resumes the same conversation after %s release',
   async (release) => {
     const sessionId = createOrcaSessionId(randomUUID)
+    const { runtime, db, activeRunId, call } = createWorkerReleaseFixture()
     let now = HOST_TEST_NOW
     const rig = await createQueuedMessageTestRig({
       sessionId,
@@ -47,12 +50,12 @@ it.each(['manual', 'automatic', 'usage limit'] as const)(
             usageLimitAutoContinue: {
               isEnabled: () => true,
               isWorkspaceAsleep: () => false,
-              subscribe: () => () => {}
+              subscribe: () => () => {},
+              releasedAfterCut: (id, endedAt) => structuredWorkerReleasedAfter(db, id, endedAt)
             }
           }
         : {})
     })
-    const { runtime, db, activeRunId, call } = createWorkerReleaseFixture()
     const scheduler = getWorkerTerminalAutoReleaseScheduler(runtime)
     setStructuredAgentSessionHost(rig.host)
     vi.spyOn(runtime, 'ensureStructuredAgentSessionHost').mockResolvedValue(undefined)
@@ -169,6 +172,13 @@ it.each(['manual', 'automatic', 'usage limit'] as const)(
       })
 
       if (release === 'usage limit') {
+        expect(host.deps.store.getRecord(sessionId)?.usageLimitContinueCancel).toBeUndefined()
+        // SQLite uses its own clock for release receipts. Place that receipt on the rig's clock.
+        db.db
+          .prepare(
+            'UPDATE worker_terminal_resources SET release_completed_at = ? WHERE owner_dispatch_id = ?'
+          )
+          .run(toSqliteUtcTimestamp(HOST_TEST_NOW + 1000), dispatch.id)
         now = RESET + 20_000
         await host.usageLimitContinue.tick()
         expect(host.reads.agentRunning(sessionId)).toBe(false)

@@ -1,4 +1,7 @@
-import type { UsageLimitContinueDeps } from './structured-agent-session-usage-limit-continue-deps'
+import {
+  withdrawReleasedWorkerRetry,
+  type UsageLimitContinueDeps
+} from './structured-agent-session-usage-limit-continue-deps'
 import { AgentSessionPreDispatchError } from '../operations/structured-agent-session-operation-settlement'
 import {
   switchFreeIdentity as attemptIdentity,
@@ -27,8 +30,6 @@ type Cut = HostUsageLimitCut & { resetsAt: number; turnEndedAt: number }
 /** `identity` names the journal's cut, not a reset a switch or room derived: a reading that comes
  *  and goes never clears an unconfirmed send. */
 type Attempt = { identity: string; count: number; at: number; unconfirmed?: boolean }
-
-export { readSavedUsageLimitCut } from './structured-agent-session-usage-limit-chain'
 
 /** Scheduling is derived from the current cut; only a person's cancellation survives restart. */
 export class StructuredAgentSessionUsageLimitContinue {
@@ -314,7 +315,8 @@ export class StructuredAgentSessionUsageLimitContinue {
             !this.eligible(id, current) ||
             (await this.holds.moveBlocked(id, current)) ||
             !this.holds.bindingHolds(id, this.deps.host, binding) ||
-            !this.holds.ready(id, current, this.deps.now())
+            !this.holds.ready(id, current, this.deps.now()) ||
+            (await withdrawReleasedWorkerRetry(this.deps, id, current))
           ) {
             throw new RestartContinuationSupersededError()
           }

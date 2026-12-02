@@ -69,7 +69,7 @@ export async function closeStructuredAgentSessionChild(
   try {
     await host.close(
       sessionId,
-      workerRelease ? 'worker-release' : 'evict',
+      'evict',
       admitClose
         ? (work) => {
             admitted = admitClose(work)
@@ -100,7 +100,7 @@ export async function closeStructuredAgentSessionChild(
       whenStartEnds: settleCancelledStart(host, sessionId, surface, options.runtime)
     }
   }
-  if (!admitted || (workerRelease && closeFailure) || !structuredSessionCloseSettled(sessionId)) {
+  if (!admitted || !structuredSessionCloseSettled(sessionId)) {
     return {
       stopped: false,
       closeAttempted: true,

@@ -2,7 +2,10 @@ import type { StructuredAgentSessionHostDeps as HostDeps } from '../host/structu
 import type { AgentSessionRecordStore } from '../../../runtime/agent-session/records/agent-session-record-store'
 import type { sendStructuredAgentSessionTurn } from '../operations/structured-agent-session-host-mutations'
 import type { UsageLimitCutReads } from './structured-agent-session-usage-limit-cold-cuts'
-import type { MigratedUsageLimitCutRead } from './structured-agent-session-usage-limit-chain'
+import type {
+  HostUsageLimitCut,
+  MigratedUsageLimitCutRead
+} from './structured-agent-session-usage-limit-chain'
 
 export type UsageLimitContinueDeps = UsageLimitCutReads & {
   /** Read-only cold lookup that never promotes legacy conversions; used by background cleanup. */
@@ -32,4 +35,21 @@ export type UsageLimitContinueDeps = UsageLimitCutReads & {
   ) => ReturnType<typeof sendStructuredAgentSessionTurn>
   publish: (id: string) => void
   now: () => number
+}
+
+/** Only called once a retry is due, in the send's admission lane. */
+export async function withdrawReleasedWorkerRetry(
+  deps: UsageLimitContinueDeps,
+  sessionId: string,
+  cut: HostUsageLimitCut & { resetsAt: number; turnEndedAt: number }
+): Promise<boolean> {
+  if (!deps.host.usageLimitAutoContinue?.releasedAfterCut?.(sessionId, cut.turnEndedAt)) {
+    return false
+  }
+  await deps.host.store.cancelUsageLimitContinue(sessionId, {
+    turnItemId: cut.turnItemId,
+    resetsAt: cut.resetFromSwitch ? 0 : cut.resetsAt
+  })
+  deps.publish(sessionId)
+  return true
 }

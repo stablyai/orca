@@ -50,7 +50,6 @@ export type StructuredAgentSessionLifetimeContext = {
   sessions: Map<string, StructuredAgentSessionHostSession>
   now: () => number
   publishStatus?: (sessionId: string) => void
-  publishRecordNotes?: (sessionId: string, withdrawnTurnId: string) => void
   generationEnded?: (sessionId: string) => void
   wakeDelivery?: (sessionId: string) => void
   endExitedChild: (
@@ -159,9 +158,10 @@ export async function stopStructuredAgentSessionAgentUnderSerialize(
   }
 }
 
-export type StructuredAgentSessionCloseCause =
-  | Extract<StructuredAgentSessionStopCause, 'user-close' | 'evict'>
-  | 'worker-release'
+export type StructuredAgentSessionCloseCause = Extract<
+  StructuredAgentSessionStopCause,
+  'user-close' | 'evict'
+>
 
 /** Idle cache eviction also retains waiting cards so unseen closes cannot introduce reopen pauses. */
 export async function structuredAgentSessionConversationClosable(
