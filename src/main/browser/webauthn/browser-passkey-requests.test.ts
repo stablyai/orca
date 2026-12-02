@@ -138,6 +138,19 @@ describe('browser-passkey-requests', () => {
       request: null
     })
 
+    // A removed iframe reports from pagehide with no senderFrame left.
+    emitPending(guest, subFrame, true)
+    ;(subFrame as { detached: boolean }).detached = true
+    ipcEmitter.emit(
+      BROWSER_PASSKEY_REQUEST_PENDING_CHANNEL,
+      { sender: guest, senderFrame: null },
+      false
+    )
+    expect(renderer.send).toHaveBeenLastCalledWith(BROWSER_PASSKEY_REQUEST_CHANGED_CHANNEL, {
+      browserPageId: 'page-1',
+      request: null
+    })
+
     // Guest destroy still clears even after browserManager drops the guest mapping.
     emitPending(guest, mainFrame, true)
     contexts.delete(guest.id)

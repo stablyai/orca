@@ -132,8 +132,12 @@ function syncRendererNoticeForGuest(
   guestId: number,
   explicitContext?: BrowserPasskeyRendererContext | null
 ): void {
-  const context = explicitContext === undefined ? resolveRendererContext(guestId) : explicitContext
   const previousPageId = pageIdByGuestId.get(guestId)
+  // Only guests that asked for a passkey are tracked; their destroy listener drops the entry.
+  if (!previousPageId && !pendingFramesByGuest.has(guestId)) {
+    return
+  }
+  const context = explicitContext === undefined ? resolveRendererContext(guestId) : explicitContext
   if (context) {
     pageIdByGuestId.set(guestId, context.browserPageId)
     if (previousPageId && previousPageId !== context.browserPageId) {
@@ -192,15 +196,21 @@ function framesOf(guest: WebContents): Map<number, WebFrameMain> {
 }
 
 function onPendingChanged(event: IpcMainEvent, pending: unknown): void {
-  const frame = event.senderFrame
-  if (!frame || typeof pending !== 'boolean') {
+  if (typeof pending !== 'boolean') {
     return
   }
-  const frames = pending ? framesOf(event.sender) : pendingFramesByGuest.get(event.sender.id)
+  const frame = event.senderFrame
+  const frames =
+    pending && frame ? framesOf(event.sender) : pendingFramesByGuest.get(event.sender.id)
   if (!frames) {
     return
   }
   pruneRemovedFrames(frames)
+  // A frame reporting while it is torn down has no senderFrame; the prune above dropped it.
+  if (!frame) {
+    syncRendererNoticeForGuest(event.sender.id)
+    return
+  }
   if (pending) {
     frames.set(frame.frameTreeNodeId, frame)
   } else {
