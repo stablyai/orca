@@ -1,4 +1,7 @@
 import type { ManagedProviderProcess } from '../../provider-process/managed-provider-process'
+import type { ProviderChild } from '../../provider-process/provider-child'
+import type { ProviderProcessTree } from '../../provider-process/provider-process-close'
+import type { DescendantTreeVerdict } from '../../pty/process-retirement/pty-descendant-exit-verification'
 import { windowsJobObjectApi } from '../../windows/windows-job-object'
 import { WindowsKillOnCloseJob } from '../../windows/windows-kill-on-close-job'
 import { waitAtMost } from './provider-relay-bounded-wait'
@@ -16,6 +19,8 @@ type HeldJob = {
   exited: Promise<void>
   /** Captured once registered so shutdown still knows a relay's state after `relays.clear()`. */
   relay: RelayView | undefined
+  /** Set if catchUp saw a descendant that could not be put in the job. */
+  treeUnowned?: boolean
 }
 
 /** What these jobs read of the host's relays. */
@@ -113,6 +118,61 @@ export class ProviderRelayWindowsJobs {
     }
   }
 
+  /** Job-backed tree proof: job membership survives root exit and reparenting. */
+  tree(
+    relayId: string,
+    child: Pick<ProviderChild, 'kill'>,
+    exited: () => boolean
+  ): ProviderProcessTree | undefined {
+    const held = this.held.get(relayId)
+    if (!held) {
+      return undefined
+    }
+    let treeVerdict: DescendantTreeVerdict = 'unverifiable'
+    let forcedReapAttempted = false
+    let killDelivered = false
+    return {
+      capture: async () => {},
+      reap: async (): Promise<DescendantTreeVerdict> => {
+        const live = !exited()
+        if (live) {
+          forcedReapAttempted = true
+        }
+        const relay = held.relay ?? this.relays.get(relayId)
+        if (relay?.closeRequested === false) {
+          return treeVerdict
+        }
+        if (this.held.get(relayId) === held) {
+          this.held.delete(relayId)
+        }
+        const terminated = held.job.terminate()
+        if (live) {
+          try {
+            child.kill('SIGKILL')
+          } catch {
+            // Exact-root cleanup cannot retract successful job termination.
+          }
+        }
+        if (terminated) {
+          killDelivered = true
+          if (!held.treeUnowned) {
+            treeVerdict = 'exited'
+          }
+        }
+        return treeVerdict
+      },
+      get treeVerdict() {
+        return treeVerdict
+      },
+      get forcedReapAttempted() {
+        return forcedReapAttempted
+      },
+      get killDelivered() {
+        return killDelivered
+      }
+    }
+  }
+
   private settleExitedJob(relayId: string, held: HeldJob): void {
     if (this.held.get(relayId) !== held) {
       return
@@ -163,6 +223,10 @@ export class ProviderRelayWindowsJobs {
         job.holds(pid) === false
     )
     if (outside.length > 0) {
+      const held = this.held.get(relayId)
+      if (held?.job === job) {
+        held.treeUnowned = true
+      }
       this.refuse()
       log('relay-tree-unowned', { relayId, pids: outside })
     }

@@ -144,11 +144,14 @@ export class ProviderRelayHost {
       agent: typeof agent === 'string' && agent.length <= MAX_CHAT_KEY_CHARS ? agent : null,
       managed,
       // A command the agent moved to its own process group must not outlive a close.
-      tree: reaper(managed.child, {
-        site: 'daemon-provider-relay-close',
-        exited: () => managed.rootVerdict === 'exited',
-        supervised: managed.supervised
-      }),
+      tree:
+        this.windowsJobs.tree(relayId, managed.child, () => managed.rootVerdict === 'exited') ??
+        reaper(managed.child, {
+          site: 'daemon-provider-relay-close',
+          platform: this.platform,
+          exited: () => managed.rootVerdict === 'exited',
+          supervised: managed.supervised
+        }),
       spoolPath: join(directory, `${relayId}.ndjson`),
       log: this.options.log,
       onSettled: () => {

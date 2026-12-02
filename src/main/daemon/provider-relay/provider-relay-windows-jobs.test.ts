@@ -1,19 +1,35 @@
 import { describe, expect, it, vi } from 'vitest'
 
-const state = vi.hoisted(() => ({
-  terminated: 0,
-  released: 0,
-  releaseReturns: true
-}))
+const state = vi.hoisted(
+  (): {
+    terminated: number
+    released: number
+    terminateReturns: boolean
+    releaseReturns: boolean
+    assignReturns: boolean
+    holdsReturns: boolean | null
+    creationTimes: Map<number, number>
+    processTable: { pid: number; ppid: number; name: string; creationTimeMs: number }[]
+  } => ({
+    terminated: 0,
+    released: 0,
+    terminateReturns: true,
+    releaseReturns: true,
+    assignReturns: true,
+    holdsReturns: true,
+    creationTimes: new Map<number, number>(),
+    processTable: []
+  })
+)
 
 vi.mock('../../windows/windows-job-object', () => ({
   windowsJobObjectApi: () => ({
     createKillOnCloseJob: () => ({}),
-    assignProcessToJob: () => true,
-    isProcessInJob: () => true,
+    assignProcessToJob: () => state.assignReturns,
+    isProcessInJob: () => state.holdsReturns,
     terminateJob: () => {
       state.terminated += 1
-      return true
+      return state.terminateReturns
     },
     releaseJob: () => {
       state.released += 1
@@ -22,8 +38,8 @@ vi.mock('../../windows/windows-job-object', () => ({
   })
 }))
 vi.mock('../../windows/windows-process-table', () => ({
-  readWindowsProcessCreationTime: () => null,
-  readWindowsProcessIdentityTableFresh: async () => []
+  readWindowsProcessCreationTime: (pid: number) => state.creationTimes.get(pid) ?? null,
+  readWindowsProcessIdentityTableFresh: async () => state.processTable
 }))
 
 import type { ManagedProviderProcess } from '../../provider-process/managed-provider-process'
@@ -39,7 +55,12 @@ type FakeRelay = {
 function makeHarness(overrides: Partial<FakeRelay> = {}) {
   state.terminated = 0
   state.released = 0
+  state.terminateReturns = true
   state.releaseReturns = true
+  state.assignReturns = true
+  state.holdsReturns = true
+  state.creationTimes.clear()
+  state.processTable = []
   const relay: FakeRelay = {
     live: true,
     attachedClientId: null,
@@ -174,5 +195,68 @@ describe('Windows relay job lifetime', () => {
     expect(await ended).toBe(true)
     await flushMicrotasks()
     expect([state.released, state.terminated]).toEqual([0, 1])
+  })
+
+  it('fails closed on tree reap when terminateJob fails and retries never falsely report exited', async () => {
+    const { relay, relays, jobs, job, managed } = makeHarness({ closeRequested: true })
+    state.terminateReturns = false
+    relays.set('r1', relay)
+    jobs.adopt('r1', job, managed, () => {})
+    const kill = vi.fn(() => true)
+    const tree = jobs.tree('r1', { kill }, () => false)
+    expect(tree).toBeDefined()
+
+    expect(await tree!.reap()).toBe('unverifiable')
+    expect(await tree!.reap()).toBe('unverifiable')
+    expect(tree!.treeVerdict).toBe('unverifiable')
+    expect(tree!.forcedReapAttempted).toBe(true)
+    expect(tree!.killDelivered).toBe(false)
+    expect(kill).toHaveBeenCalledWith('SIGKILL')
+    expect(state.terminated).toBe(1)
+  })
+
+  it('does not terminate the job on reap after a natural exit even if release failed', async () => {
+    const { relay, relays, jobs, job, managed, exited } = makeHarness({ closeRequested: false })
+    state.releaseReturns = false
+    relays.set('r1', relay)
+    jobs.adopt('r1', job, managed, () => {})
+    const kill = vi.fn(() => true)
+    const tree = jobs.tree('r1', { kill }, () => true)
+    expect(tree).toBeDefined()
+
+    relay.live = false
+    exited.resolve()
+    await flushMicrotasks()
+
+    expect(await tree!.reap()).toBe('unverifiable')
+    expect([state.released, state.terminated]).toEqual([1, 0])
+    expect(kill).not.toHaveBeenCalled()
+  })
+
+  it('returns no job tree for an unassigned root and fails closed when catchUp saw an unowned descendant', async () => {
+    const unassigned = makeHarness({ closeRequested: true })
+    unassigned.job.unassigned = true
+    unassigned.relays.set('r1', unassigned.relay)
+    unassigned.jobs.adopt('r1', unassigned.job, unassigned.managed, () => {})
+    expect(unassigned.jobs.tree('r1', { kill: () => true }, () => true)).toBeUndefined()
+
+    const escaped = makeHarness({ closeRequested: true })
+    state.assignReturns = false
+    state.holdsReturns = false
+    state.creationTimes.set(7, 100)
+    state.creationTimes.set(8, 200)
+    state.processTable = [
+      { pid: 7, ppid: 1, name: 'codex.exe', creationTimeMs: 100 },
+      { pid: 8, ppid: 7, name: 'helper.exe', creationTimeMs: 200 }
+    ]
+    escaped.relays.set('r2', escaped.relay)
+    escaped.jobs.adopt('r2', escaped.job, escaped.managed, () => {})
+    const tree = escaped.jobs.tree('r2', { kill: () => true }, () => true)
+    await flushMicrotasks()
+
+    expect(await tree!.reap()).toBe('unverifiable')
+    expect(tree!.treeVerdict).toBe('unverifiable')
+    expect(tree!.killDelivered).toBe(true)
+    expect(state.terminated).toBe(1)
   })
 })
