@@ -29,6 +29,9 @@ import { useIpynbCellExecution } from '../kernel/useIpynbCellExecution'
 import { resolveNotebookExecutionHost } from '../kernel/ipynb-execution-host'
 import { useIpynbScrollRestoration } from './useIpynbScrollRestoration'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
+import { MarkdownPreviewImageContext } from '../../markdown-preview/render-tree/MarkdownPreviewImage'
+import { useDocumentImageRuntimeContext } from '../../markdown-preview/surface/use-document-image-runtime-context'
+import { deriveMarkdownPreviewSourceRoot } from '../../markdown-preview/links/markdown-preview-source-routing'
 
 type IpynbViewerProps = {
   content: string
@@ -58,6 +61,28 @@ export default function IpynbViewer({
     (s) => findFirstIndexedWorktree(selectWorktreesByRepo(s), worktreeId)?.path ?? null
   )
   const executionHost = useAppStore((s) => resolveNotebookExecutionHost(s, worktreeId))
+  const openFile = useAppStore((s) => s.openFiles.find((file) => file.id === fileId))
+  // Markdown cell images resolve against the notebook like a .md preview's do, on the same host.
+  const { runtimeContext: documentRuntimeContext } = useDocumentImageRuntimeContext({
+    filePath,
+    worktreeId,
+    // Why: folder workspaces are not indexed worktrees; derive their root as the .md preview does.
+    worktreeRoot:
+      rootPath ??
+      (worktreeId ? deriveMarkdownPreviewSourceRoot(filePath, openFile?.relativePath) : null),
+    runtimeEnvironmentId: openFile?.runtimeEnvironmentId,
+    externalSshTargetId: openFile?.externalSshTargetId
+  })
+  // Why: with no root, undefined would read a runtime-owned file's images off the client disk.
+  // null reads nothing; https images and attachments bypass the owner check in the cell.
+  const imageRuntimeContext =
+    documentRuntimeContext === undefined && openFile?.runtimeEnvironmentId?.trim()
+      ? null
+      : documentRuntimeContext
+  const imageContext = useMemo(
+    () => ({ imageContext: { filePath, runtimeContext: imageRuntimeContext } }),
+    [filePath, imageRuntimeContext]
+  )
   const [editingCellKey, setEditingCellKey] = useState<string | null>(null)
   const parsed = useMemo(() => {
     try {
@@ -203,64 +228,66 @@ export default function IpynbViewer({
           </IpynbToolbarButton>
         </div>
       </div>
-      <div className="mx-auto flex max-w-[980px] flex-col gap-2 py-5 pr-5 pl-2">
-        {notebook.cells.length === 0 ? (
-          <div className="flex items-center justify-center rounded-md border border-border bg-background p-8 text-sm text-muted-foreground">
-            {t('auto.components.editor.IpynbViewer.d6f37a640b', 'Empty notebook')}
-          </div>
-        ) : (
-          notebook.cells.map((cell, index) => {
-            const cellKey = getIpynbCellKey(cell, index)
-            const source = hasIpynbSourceDraft(sourceDrafts, cellKey)
-              ? (sourceDrafts[cellKey] ?? '')
-              : cell.source
-            return (
-              <section
-                key={cellKey}
-                className="group relative flex gap-2 py-1.5"
-                onKeyDownCapture={(event) => handleCellKeyDownCapture(event, index)}
-              >
-                {/* Mirrors the code surface's border and padding so the count shares the first line's box. */}
-                <div className="flex w-12 shrink-0 justify-center border-y border-transparent py-1">
-                  {cell.kind === 'code' ? (
-                    <IpynbCellRunPrompt
-                      filePath={filePath}
-                      cellKey={cellKey}
-                      executionCount={cell.executionCount}
-                      onRun={() => execution.runCell(index)}
+      <MarkdownPreviewImageContext value={imageContext}>
+        <div className="mx-auto flex max-w-[980px] flex-col gap-2 py-5 pr-5 pl-2">
+          {notebook.cells.length === 0 ? (
+            <div className="flex items-center justify-center rounded-md border border-border bg-background p-8 text-sm text-muted-foreground">
+              {t('auto.components.editor.IpynbViewer.d6f37a640b', 'Empty notebook')}
+            </div>
+          ) : (
+            notebook.cells.map((cell, index) => {
+              const cellKey = getIpynbCellKey(cell, index)
+              const source = hasIpynbSourceDraft(sourceDrafts, cellKey)
+                ? (sourceDrafts[cellKey] ?? '')
+                : cell.source
+              return (
+                <section
+                  key={cellKey}
+                  className="group relative flex gap-2 py-1.5"
+                  onKeyDownCapture={(event) => handleCellKeyDownCapture(event, index)}
+                >
+                  {/* Mirrors the code surface's border and padding so the count shares the first line's box. */}
+                  <div className="flex w-12 shrink-0 justify-center border-y border-transparent py-1">
+                    {cell.kind === 'code' ? (
+                      <IpynbCellRunPrompt
+                        filePath={filePath}
+                        cellKey={cellKey}
+                        executionCount={cell.executionCount}
+                        onRun={() => execution.runCell(index)}
+                      />
+                    ) : null}
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <IpynbCellSource
+                      modelKey={
+                        cell.id === null ? null : JSON.stringify([fileId, scrollCacheKey, cell.id])
+                      }
+                      cell={cell}
+                      source={source}
+                      active={editingCellKey === cellKey}
+                      onActivate={() => setEditingCellKey(cellKey)}
+                      onDeactivate={() =>
+                        setEditingCellKey((current) => (current === cellKey ? null : current))
+                      }
+                      onChange={(nextSource) => updateCellSource(index, nextSource)}
                     />
-                  ) : null}
-                </div>
-                <div className="min-w-0 flex-1">
-                  <IpynbCellSource
-                    modelKey={
-                      cell.id === null ? null : JSON.stringify([fileId, scrollCacheKey, cell.id])
-                    }
-                    cell={cell}
-                    source={source}
-                    active={editingCellKey === cellKey}
-                    onActivate={() => setEditingCellKey(cellKey)}
-                    onDeactivate={() =>
-                      setEditingCellKey((current) => (current === cellKey ? null : current))
-                    }
-                    onChange={(nextSource) => updateCellSource(index, nextSource)}
+                    <IpynbCellRunOutputs filePath={filePath} cellKey={cellKey} cell={cell} />
+                  </div>
+                  <IpynbCellToolbar
+                    kind={cell.kind}
+                    canMoveUp={index > 0}
+                    canMoveDown={index < notebook.cells.length - 1}
+                    onKindChange={(kind) => updateCellKind(index, kind)}
+                    onInsert={(offset, kind) => insertCell(index + offset, kind)}
+                    onMove={(direction) => moveCell(index, direction)}
+                    onDelete={() => deleteCell(index)}
                   />
-                  <IpynbCellRunOutputs filePath={filePath} cellKey={cellKey} cell={cell} />
-                </div>
-                <IpynbCellToolbar
-                  kind={cell.kind}
-                  canMoveUp={index > 0}
-                  canMoveDown={index < notebook.cells.length - 1}
-                  onKindChange={(kind) => updateCellKind(index, kind)}
-                  onInsert={(offset, kind) => insertCell(index + offset, kind)}
-                  onMove={(direction) => moveCell(index, direction)}
-                  onDelete={() => deleteCell(index)}
-                />
-              </section>
-            )
-          })
-        )}
-      </div>
+                </section>
+              )
+            })
+          )}
+        </div>
+      </MarkdownPreviewImageContext>
       <Dialog
         open={execution.pendingRun !== null}
         onOpenChange={(open) => {

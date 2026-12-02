@@ -8,16 +8,24 @@ import { mkdirSync, lstatSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { parentPort, workerData } from 'node:worker_threads'
 import type Database from '../../sqlite/sync-database'
-import { journalDomainDatabasePath } from './database/journal-host-database'
+import { journalDatabasePath, journalDomainDatabasePath } from './database/journal-host-database'
 import {
   initializeJournalDomainDatabase,
   openJournalDomainDatabase
 } from './database/journal-domain-database'
+import {
+  JournalLegacyCustody,
+  observeJournalLegacyCustody
+} from './database/journal-legacy-custody'
 import { JournalCheckpointOwner } from './database/journal-checkpoint-owner'
 import { journalWalWriterRelief } from './database/journal-wal-writer-relief'
 import { JournalSqlBatch } from './journal-sql-batch'
 import { JournalSqlCommand } from './journal-sql-command'
-import type { JournalSqlWriteContext, JournalSqlWriteRequest } from './journal-sql-write-request'
+import {
+  journalSqlLeavesForksAlone,
+  type JournalSqlWriteContext,
+  type JournalSqlWriteRequest
+} from './journal-sql-write-request'
 import { runJournalSqlWorkerWrites } from './journal-sql-worker-writes'
 import { journalSqlFailure } from './journal-sql-failure'
 import type { JournalSqlRequest, JournalSqlResponse } from './journal-sql-protocol'
@@ -60,6 +68,7 @@ let forks: JournalForkStages | undefined
 let checkpoint: JournalCheckpointOwner | undefined
 let checkpointClosing: Promise<void> | undefined
 let destinationMain: string | undefined
+let legacyCustody: JournalLegacyCustody | undefined
 let readOnly = true
 let fault: unknown
 let closing = false
@@ -73,7 +82,13 @@ const gate = { ms: 0 }
 async function open(): Promise<void> {
   try {
     mkdirSync(dirname(workerData.filename), { recursive: true })
-    if (workerData.filename === journalDomainDatabasePath(stateDirectory)) {
+    const sourcePath = journalDatabasePath(stateDirectory)
+    // Guard against losing a source while initialization reads it. The anchor is captured below.
+    const beforeInitialization =
+      workerData.filename === journalDomainDatabasePath(stateDirectory)
+        ? observeJournalLegacyCustody(sourcePath)
+        : undefined
+    if (beforeInitialization) {
       await initializeJournalDomainDatabase(stateDirectory)
     }
     const opened = openJournalDomainDatabase(workerData.filename)
@@ -84,6 +99,9 @@ async function open(): Promise<void> {
       /* Cleanup eligibility never gates opening a chat. */
     }
     readOnly = opened.readOnly
+    if (!readOnly && beforeInitialization) {
+      legacyCustody = new JournalLegacyCustody(sourcePath, beforeInitialization)
+    }
     if (!readOnly) {
       // Keep hot B-tree index pages warm on the single writer; idleShrinkTimer trims via shrink_memory.
       db.pragma('cache_size = -16384')
@@ -109,11 +127,17 @@ async function open(): Promise<void> {
       fatal: true,
       error: journalSqlFailure(error)
     })
+    discardLegacyCustody()
     db?.close()
     port.close()
   }
 }
 void open()
+
+function discardLegacyCustody(): void {
+  legacyCustody?.endPass()
+  legacyCustody = undefined
+}
 
 port.on('message', (request: JournalSqlRequest) => {
   if (request.command.type === 'promote') {
@@ -145,6 +169,7 @@ port.on('message', (request: JournalSqlRequest) => {
   if (request.command.type === 'close') {
     idleShrink.clear()
     closing = true
+    discardLegacyCustody()
     checkpointClosing = checkpoint?.close()
     void checkpointClosing?.catch(() => undefined)
   } else {
@@ -170,7 +195,13 @@ function reply(response: JournalSqlResponse): void {
 /** Bound ready work before opening a transaction, then yield after its acknowledgements. */
 async function drain(): Promise<void> {
   const head = queue.peek()
-  if (head && head.command.type !== 'close' && parking && !checkpoint!.admits(!!head.urgent)) {
+  if (
+    head &&
+    head.command.type !== 'close' &&
+    !journalSqlLeavesForksAlone(head) &&
+    parking &&
+    !checkpoint!.admits(!!head.urgent)
+  ) {
     // Waiting for WAL room must not hold the writer while a send's urgent write queues behind it.
     await parking.park(!!head.urgent)
     scheduleNextDrain()
@@ -192,6 +223,7 @@ async function drain(): Promise<void> {
       executor: commands,
       forks: forks!,
       stateDirectory,
+      legacyCustody,
       destinationCurrent: (operation) =>
         destinationMain === legacyDestinationMain(workerData.filename) &&
         (!operation.destination ||
@@ -204,6 +236,10 @@ async function drain(): Promise<void> {
       fault
     })
     fault = writeResult.fault
+    if (batch.fault) {
+      fault ??= batch.fault
+      discardLegacyCustody()
+    }
     let { responses } = writeResult
     const { rolledBack } = writeResult
     // A whole-transaction failure (a full disk) sends each write back alone, so only its cause fails.
@@ -268,7 +304,6 @@ function scheduleIdleShrink(): void {
     idleShrink.schedule(() => (closing || scheduled || queue.size > 0 ? null : (db ?? null)))
   }
 }
-
 function scheduleNextDrain(): void {
   scheduled = false
   // Requests admitted while this drain awaited its commands start the next drain.

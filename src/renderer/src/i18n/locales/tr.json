@@ -1825,7 +1825,8 @@
         "firstLook": "İlk inceleme: {{time}}",
         "notArmed": "İlk inceleme, ilk konuşmanızdan birkaç saat sonra yapılır.",
         "took": "{{value}} dk sürdü",
-        "suggestions": "{{value}} öneri",
+        "suggestions_one": "{{count}} öneri",
+        "suggestions_other": "{{count}} öneri",
         "onDescription": "Sonraki adımları önermek için bağlı uygulamaları ve projeleri okur. Salt okunur çalışır; gönderi yayımlayamaz veya dosyaları değiştiremez.",
         "every": "Ne sıklıkla",
         "everyDescription": "Her inceleme, kısa bir sohbet gibi {{agent}} planınızı kullanır.",
@@ -1897,7 +1898,8 @@
         "bot": "Unutma işlemi · {{chat}} sohbetinden",
         "undo": "Geri al",
         "tidyUp": "Temizlik · Geri al işlemi, MEMORY.md dosyasında bu temizlikle yapılan tüm değişiklikleri geri alır",
-        "tidied": "{{count}} satır düzenlendi",
+        "tidied_one": "{{count}} satır düzenlendi",
+        "tidied_other": "{{count}} satır düzenlendi",
         "today": "Bugün",
         "yesterday": "Dün",
         "secret": "{{author}} · Gizli bilgi içerdiği için geri alınamaz",
@@ -3188,7 +3190,8 @@
             "totalTooLarge": "{{fileName}}, eklerin toplam boyutunun {{maxSize}} sınırını aşmasına neden olur.",
             "dimensionsTooLarge": "{{fileName}}, güvenli önizleme için boyutları çok büyük.",
             "invalidImage": "{{fileName}} geçerli, desteklenen bir görsel değil.",
-            "additionalErrors": "{{count}} ek görsel eklenemedi.",
+            "additionalErrors_one": "{{count}} ek görsel eklenemedi.",
+            "additionalErrors_other": "{{count}} ek görsel eklenemedi.",
             "compressed": "{{fileName}}, ek boyutu sınırına uyması için {{originalSize}} boyutundan {{size}} boyutuna sıkıştırıldı."
           }
         }
@@ -4184,7 +4187,8 @@
         "runCommandsNow": "Komutları şimdi çalıştır",
         "skipForNow": "Şimdilik atla",
         "skipCommands": "Komutları atla",
-        "connectProject": "{{name}} bağlantısını kur"
+        "connectProject": "{{name}} bağlantısını kur",
+        "manageHosts": "Sunucuları yönet"
       },
       "NewWorkspaceComposerModal": {
         "createWorktree": "Worktree oluştur",
@@ -13549,6 +13553,9 @@
         },
         "RemoteServerUpdateDialog": {
           "versionUnavailable": "Sürüm kullanılamıyor",
+          "offlineHelp": "Orca bu sunucuya ulaşamadı.",
+          "showDetails": "Ayrıntıları göster",
+          "hideDetails": "Ayrıntıları gizle",
           "restartingHelp": "Yeni sürümde yeniden bağlanacak yedek sunucu bekleniyor.",
           "retry": "Yeniden dene",
           "update": "Sunucuyu güncelle",
@@ -17172,7 +17179,8 @@
             "browse": "Projelere göz at",
             "listLabel": "Projeler",
             "noProjects": "Henüz proje yok.",
-            "projectDetail": "Proje"
+            "projectDetail": "Proje",
+            "manageProjects": "Projeleri yönet"
           },
           "RunTargetCombobox": {
             "listLabel": "Çalıştırma hedefleri",
@@ -26551,13 +26559,15 @@
     "killFailed": "Terminal sonlandırılamadı. Son gözlemlenen oturumlar korunur.",
     "owner": {
       "orca": "Orca",
+      "browser": "Tarayıcı",
       "agents": "Ajanlar",
       "otherTerminals": "Diğer terminaller",
-      "privateBytes": "Orca, ajanlar ve terminaller için ayrılmış bellek"
+      "privateBytes": "Orca, tarayıcı, ajanlar ve terminaller için ayrılmış bellek"
     },
     "chatRow": {
       "tooltip": "{{agent}} sohbeti (altında çalışan işlemler dahil)"
     },
+    "browserProcesses": "Tarayıcı sekmeleri",
     "sharedAgentProcesses": "Paylaşılan ajan işlemleri"
   },
   "browserExtensions": {
@@ -31376,7 +31386,7 @@
       "failed": "Sohbet silinemedi",
       "undone": "Bu işlem geri alınamaz.",
       "title": "Bu sohbet silinsin mi?",
-      "descriptionHost": "Sohbet {{host}} üzerinden kalıcı olarak silinir. Bu işlem geri alınamaz.",
+      "descriptionHost": "Bu sohbet {{host}} üzerinden kaldırılır. Bu işlem geri alınamaz.",
       "action": "Sil",
       "groupRoom": "Grup odasının sohbeti silinemez",
       "workerOwed": "Bir orkestrasyon hâlâ bu sohbeti bekliyor",

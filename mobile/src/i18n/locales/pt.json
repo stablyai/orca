@@ -6847,7 +6847,8 @@
         "showMore": "Mostrar mais",
         "placeOf": "{{index}} de {{total}}",
         "previous": "Item anterior",
-        "next": "Próximo item"
+        "next": "Próximo item",
+        "numberLabel": "Item {{number}}"
       },
       "readFailedShort": "Não foi possível carregar os itens.",
       "lastRead": "Mostrando os últimos itens lidos.",
@@ -8517,6 +8518,7 @@
     "headerValue": "Valor",
     "removeHeader": "Remover cabeçalho",
     "headers": "Cabeçalhos",
+    "reenterHeader": "Inserir cabeçalhos novamente",
     "headerEmpty": "Vazio",
     "addHeader": "Adicionar cabeçalho",
     "addButton": "Adicionar",
@@ -8535,6 +8537,7 @@
     "fromPlugins": "De plugins",
     "inYourAgents": "Nos seus agentes",
     "needsSignIn": "Login necessário",
+    "unreadableHttp": "Não foi possível ler os dados de login salvos ou a chave salva. Entre novamente ou reinsira os cabeçalhos abaixo.",
     "signIn": "Entrar",
     "projectsOnly": "Somente {{projects}}",
     "moreFor": "Mais para {{name}}",

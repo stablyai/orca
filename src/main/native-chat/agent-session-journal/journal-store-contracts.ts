@@ -251,6 +251,8 @@ export type JournalStopAcceptanceInput = {
   fence: number
   /** Read the live turn when the event is written. */
   liveTurnId: () => string | null
+  /** The connector's cloud tells a message this Stop takes back with its turn (stop_covered). */
+  coversConnectorFollowUps?: true
 }
 
 export type JournalStopAcceptance = {
