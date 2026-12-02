@@ -6,6 +6,7 @@ import {
   AGENT_TYPE_MAX_LENGTH,
   normalizeOptionalField
 } from './agent-status-field-normalization'
+import { normalizeSubagentTranscriptPath } from '../../agent-session/subagents/pi-family-subagent-transcript'
 
 export type AgentSubagentState = 'working' | 'blocked' | 'waiting' | 'idle' | 'unverifiable'
 
@@ -20,6 +21,8 @@ export type AgentSubagentSnapshot = {
   state: AgentSubagentState
   /** Timestamp (ms) when this subagent was first observed. */
   startedAt: number
+  /** Execution-host `.jsonl` transcript path when reported by the provider extension. */
+  transcriptPath?: string
 }
 
 export const AGENT_SUBAGENT_ID_MAX_LENGTH = 64
@@ -44,6 +47,7 @@ function normalizeSubagentSnapshot(
   if (!knownState && (!allowFutureState || typeof obj.state !== 'string')) {
     return null
   }
+  const transcriptPath = normalizeSubagentTranscriptPath(obj.transcriptPath)
   return {
     id,
     state: knownState ?? 'unverifiable',
@@ -51,7 +55,8 @@ function normalizeSubagentSnapshot(
       typeof obj.startedAt === 'number' && Number.isFinite(obj.startedAt) ? obj.startedAt : 0,
     agentType: normalizeOptionalField(obj.agentType, AGENT_TYPE_MAX_LENGTH),
     model: normalizeOptionalField(obj.model, AGENT_MODEL_MAX_LENGTH),
-    description: normalizeOptionalField(obj.description, AGENT_STATUS_TOOL_INPUT_MAX_LENGTH)
+    description: normalizeOptionalField(obj.description, AGENT_STATUS_TOOL_INPUT_MAX_LENGTH),
+    ...(transcriptPath !== undefined ? { transcriptPath } : {})
   }
 }
 
@@ -101,7 +106,8 @@ export function agentSubagentsEqual(
       x.startedAt !== y.startedAt ||
       x.agentType !== y.agentType ||
       x.model !== y.model ||
-      x.description !== y.description
+      x.description !== y.description ||
+      x.transcriptPath !== y.transcriptPath
     ) {
       return false
     }
