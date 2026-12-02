@@ -37,7 +37,8 @@ export function chatAgentSavedHistoryRestartPrompt(excerpt: string): string {
     'Orca saved the conversation below (its first request and latest turns). Read it, then continue where it left off.',
     '',
     '<previous-conversation>',
-    excerpt,
+    // A turn quoting the closing tag must not end the block early.
+    excerpt.replaceAll('</previous-conversation>', '<\\/previous-conversation>'),
     '</previous-conversation>'
   ].join('\n')
 }

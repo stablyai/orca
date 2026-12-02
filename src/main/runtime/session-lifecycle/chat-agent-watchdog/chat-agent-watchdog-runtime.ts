@@ -2,7 +2,6 @@ import { access } from 'node:fs/promises'
 import { HOST_RESTART_REFUSALS } from '../projection/pane-agent-restart-for-client'
 import { OrcaRuntimeWithRelayHostNotices } from '../../construction/orca-runtime-relay-host-notices'
 import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
-import { makePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import { isResumableTuiAgent } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
 import { isRemoteRuntimePtyId } from '../../../../shared/remote-runtime/remote-runtime-pty-id'
 import { heldLaunchConfig } from '../../terminal/launch/launch-evidence'
@@ -17,6 +16,7 @@ import type {
 } from './chat-agent-watchdog-types'
 import { readKernelOomKillSince } from './chat-agent-oom-probe'
 import { ChatAgentHistoryKeeper } from './chat-agent-history-keeper'
+import { chatTabPaneKey } from './chat-tab-pane-key'
 import { getRuntimeDesktopSurface } from '../../construction/runtime-desktop-surface'
 import type {
   PaneAgentRestartReply,
@@ -89,7 +89,10 @@ export abstract class OrcaRuntimeWithChatAgentWatchdog extends OrcaRuntimeWithRe
     const paneKey = target.terminal
       ? this.chatAgentPaneKeyForHandle(target.terminal)
       : target.paneKey
-    return paneKey ? ((await this.chatAgentHistory?.text(paneKey)) ?? null) : null
+    const state = paneKey ? this.chatAgentWatchdogInstance?.recordOf(paneKey)?.state : null
+    return paneKey && state
+      ? ((await this.chatAgentHistory?.savedText(paneKey, state)) ?? null)
+      : null
   }
 
   /** What a Resume of this chat's agent names when the caller knows no session: the saved one and its recipe. */
@@ -151,7 +154,10 @@ export abstract class OrcaRuntimeWithChatAgentWatchdog extends OrcaRuntimeWithRe
       readOomKill: readKernelOomKillSince,
       restart: (pane, record) => this.restartChatAgentPane(pane, record),
       autoRestartEnabled: () => this.store?.getSettings?.()?.nativeChatAgentAutoRestart !== false,
-      save: (records) => saveChatAgentWatchdogRecords(userDataPath, records),
+      save: (records) => {
+        saveChatAgentWatchdogRecords(userDataPath, records)
+        history.retain(records.keys())
+      },
       publish: (paneKey, state) => history.noteState(paneKey, state),
       now: () => Date.now(),
       schedule: (run, delayMs) => {
@@ -330,13 +336,5 @@ export abstract class OrcaRuntimeWithChatAgentWatchdog extends OrcaRuntimeWithRe
       ...(record.launchConfig ? { launchConfig: record.launchConfig } : {})
     })
     return result.ok ? { ok: true } : { ok: false, reason: HOST_RESTART_REFUSALS[result.reason] }
-  }
-}
-
-function chatTabPaneKey(tabId: string, leafId: string): string | null {
-  try {
-    return makePaneKey(tabId, leafId)
-  } catch {
-    return null
   }
 }
