@@ -76,6 +76,7 @@ export function projectSessionWorker(
     state,
     activity: sessionWorkerActivity(worker, chatSessionId, chatStatusRows),
     ...sessionWorkerBackgroundWait(worker, state, chatSessionId, chatStatusRows),
+    ...(state === 'working' && worker.stage.modelWait ? { modelWait: worker.stage.modelWait } : {}),
     pendingQuestion: hasPendingQuestion(worker),
     liveness: worker.liveness.verdict,
     host: worker.host.kind,

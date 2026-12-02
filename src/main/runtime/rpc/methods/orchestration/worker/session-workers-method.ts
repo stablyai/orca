@@ -183,6 +183,7 @@ export async function projectDispatchFleet(
     limit: rows.length,
     now,
     completeProjection: true,
+    includeModelWait: true,
     observeSession: createSessionWorkerLivenessReader(db, statuses, undefined, {
       parties: read.parties,
       includeResumeGuidance: true

@@ -1,7 +1,8 @@
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, onTestFinished, vi } from 'vitest'
 import type {
   AgentJournalItemBody,
-  AgentJournalRenderItem
+  AgentJournalRenderItem,
+  AgentJournalToolCallItem
 } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { formatOrcaSessionAddress } from '../../../../../shared/agent-session/identity/orca-session-address'
 import { testOrcaSessionId } from '../../../../../shared/agent-session/identity/orca-session-address-test-fixture'
@@ -13,6 +14,7 @@ import '../../db/attempt-outcome-projection'
 import { createRootDispatch } from '../../db/root-dispatch-test-fixture'
 import { ChatWorkerModelWait, type ChatModelWaitJournal } from './chat-worker-model-wait'
 import { readWorkerModelWaitStall, workerModelWaitStallCount } from './worker-model-wait-stalls'
+import { publishSystemResume, publishSystemSuspend } from '../../../../power/system-power-lifecycle'
 
 const SESSION = testOrcaSessionId('3e9a6c21-4b7d-4f58-8a02-6d1c9e4b7f13')
 const MINUTE = 60_000
@@ -33,33 +35,63 @@ function chatWorker() {
     coordinatorPaneKey: 'tab_coordinator:11111111-1111-4111-8111-111111111111'
   })
   const rows = new Map<string, AgentJournalRenderItem>()
-  const feed: { onItems?: (ids: readonly string[] | null) => void } = {}
+  const feed: { onItems?: Parameters<ChatModelWaitJournal['observe']>[1] } = {}
+  let readGate: Promise<void> | undefined
   const journal: ChatModelWaitJournal = {
     observe: (_sessionId, listener) => {
       feed.onItems = listener
       return () => {}
     },
-    item: async (_sessionId, itemId) => rows.get(itemId) ?? null
+    item: async (_sessionId, itemId) => {
+      const row = rows.get(itemId)
+      await readGate
+      return row ?? null
+    }
   }
   let sequence = 0
   const write = async (itemId: string, body: AgentJournalItemBody) => {
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the watch reads only these fields.
     rows.set(itemId, {
       itemId,
       body,
-      revision: 1,
+      revision: (rows.get(itemId)?.revision ?? 0) + 1,
       sequence: ++sequence,
       observedAt: Date.now()
-    } as AgentJournalRenderItem)
+    })
     feed.onItems?.([itemId])
     await vi.advanceTimersByTimeAsync(0)
   }
-  const watch = () =>
-    new ChatWorkerModelWait(
-      { getDb: () => db, notify: () => {}, isWaitingForMail: () => false },
-      journal
-    )
-  return { db, run, write, watch }
+  const remove = (...ids: string[]) => {
+    for (const id of ids) {
+      rows.delete(id)
+    }
+    feed.onItems?.([], new Set(ids))
+  }
+  const holdReads = () => {
+    const gate = Promise.withResolvers<void>()
+    readGate = gate.promise
+    return () => {
+      readGate = undefined
+      gate.resolve()
+    }
+  }
+  const watch = new ChatWorkerModelWait(
+    { getDb: () => db, notify: () => {}, isWaitingForMail: () => false },
+    journal
+  )
+  const dispatchId = openDispatch(db, run.id)
+  onTestFinished(() => {
+    watch.dispose()
+    db.close()
+  })
+  watch.observe(SESSION, 'working')
+  return {
+    dispatchId,
+    write,
+    remove,
+    holdReads,
+    watch,
+    mail: () => db.getUnreadRunMailbox(run.id, 100, ['escalation'])
+  }
 }
 
 function openDispatch(db: OrchestrationDb, runId: string): string {
@@ -67,18 +99,24 @@ function openDispatch(db: OrchestrationDb, runId: string): string {
   return createRootDispatch(db, taskId, formatOrcaSessionAddress(SESSION)).id
 }
 
-const toolCall = (state: 'running' | 'completed'): AgentJournalItemBody => ({
+const toolCall = (state: 'running' | 'completed'): AgentJournalToolCallItem => ({
   kind: 'tool-call',
   name: 'Bash',
   input: { command: 'make' },
   state
 })
 
+const approval: AgentJournalItemBody = {
+  kind: 'approval',
+  title: 'Run command',
+  detail: null,
+  options: [{ id: 'allow', label: 'Allow' }],
+  resolution: { state: 'pending', selectedOptionId: null, resolvedBy: null, resolvedAt: null }
+}
+
 it('shows the stall in worker status only while the silence lasts', async () => {
   const worker = chatWorker()
-  const dispatchId = openDispatch(worker.db, worker.run.id)
-  const watch = worker.watch()
-  watch.observe(SESSION, 'working')
+  const { dispatchId, watch } = worker
   await worker.write('tool-1', toolCall('completed'))
   const since = Date.now()
   await vi.advanceTimersByTimeAsync(9 * MINUTE)
@@ -98,6 +136,85 @@ it('shows the stall in worker status only while the silence lasts', async () => 
   watch.observe(SESSION, 'idle')
   expect(workerModelWaitStallCount()).toBe(beforeSecond)
   expect(readWorkerModelWaitStall(dispatchId)).toBeUndefined()
-  watch.dispose()
-  worker.db.close()
+})
+
+it('reports a quiet root tool once until streamed output starts a fresh stretch', async () => {
+  const worker = chatWorker()
+  await worker.write('tool', toolCall('running'))
+  await vi.advanceTimersByTimeAsync(14 * MINUTE)
+  const lastOutputAt = Date.now()
+  const release = worker.holdReads()
+  await worker.write('tool', {
+    ...toolCall('running'),
+    output: { head: 'building', byteLength: 8, digest: 'digest', truncated: true }
+  })
+  await vi.advanceTimersByTimeAsync(MINUTE)
+  expect(worker.mail()).toHaveLength(0)
+  release()
+  await vi.advanceTimersByTimeAsync(14 * MINUTE - 1)
+  expect(worker.mail()).toHaveLength(0)
+  await vi.advanceTimersByTimeAsync(1)
+  expect(worker.mail()).toHaveLength(1)
+  expect(worker.mail()[0]?.body).toContain('has had no tool output from Bash on task')
+  expect(worker.mail()[0]?.body).toContain('for 15 min. It is still running; nothing was stopped.')
+  const expected = { since: lastOutputAt, kind: 'tool-quiet', toolName: 'Bash' }
+  expect(readWorkerModelWaitStall(worker.dispatchId)).toEqual(expected)
+
+  await worker.write('reply', { kind: 'message', role: 'assistant', blocks: [] })
+  await vi.advanceTimersByTimeAsync(20 * MINUTE)
+  expect(readWorkerModelWaitStall(worker.dispatchId)).toEqual(expected)
+  expect(worker.mail()).toHaveLength(1)
+
+  await worker.write('tool', toolCall('running'))
+  expect(readWorkerModelWaitStall(worker.dispatchId)).toBeUndefined()
+  await vi.advanceTimersByTimeAsync(15 * MINUTE)
+  expect(worker.mail()).toHaveLength(2)
+})
+
+it('releases sleep sampling while a running tool awaits approval and retains sleep evidence', async () => {
+  const worker = chatWorker()
+  await worker.write('tool', toolCall('running'))
+  await vi.advanceTimersByTimeAsync(14 * MINUTE)
+  expect(vi.getTimerCount()).toBe(2)
+  await worker.write('approval', approval)
+  expect(vi.getTimerCount()).toBe(1)
+
+  publishSystemSuspend()
+  vi.setSystemTime(Date.now() + 30 * MINUTE)
+  publishSystemResume()
+  await vi.advanceTimersByTimeAsync(8 * MINUTE)
+  expect(vi.getTimerCount()).toBe(1)
+  expect(worker.mail()).toHaveLength(0)
+
+  await worker.write('approval', {
+    ...approval,
+    resolution: {
+      state: 'resolved',
+      selectedOptionId: 'allow',
+      resolvedBy: null,
+      resolvedAt: Date.now()
+    }
+  })
+  expect(vi.getTimerCount()).toBe(2)
+  await vi.advanceTimersByTimeAsync(15 * MINUTE - 1)
+  expect(worker.mail()).toHaveLength(0)
+  await vi.advanceTimersByTimeAsync(1)
+  expect(worker.mail()).toHaveLength(1)
+  worker.watch.dispose()
+  expect(vi.getTimerCount()).toBe(0)
+})
+
+it('drops deleted tool and approval rows even when their previous revisions arrive late', async () => {
+  const worker = chatWorker()
+  await worker.write('tool', toolCall('running'))
+  await worker.write('approval', approval)
+  const release = worker.holdReads()
+  await worker.write('tool', toolCall('running'))
+  await worker.write('approval', approval)
+  worker.remove('tool', 'approval')
+  release()
+  await vi.advanceTimersByTimeAsync(10 * MINUTE)
+  expect(vi.getTimerCount()).toBe(1)
+  expect(worker.mail()).toHaveLength(1)
+  expect(readWorkerModelWaitStall(worker.dispatchId)).toEqual({ since: Date.now() - 10 * MINUTE })
 })

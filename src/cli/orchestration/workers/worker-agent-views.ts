@@ -240,11 +240,15 @@ function knownActivity(projection: WorkerProjection | null | undefined): string 
   return projection.stage.activity === 'done' ? 'idle' : projection.stage.activity
 }
 
-/** A non-exited working worker whose model has sent nothing past the model-wait limit. */
+/** A non-exited working worker past the model or tool silence limit. */
 export function modelWaitText(projection: WorkerProjection | null | undefined): string | undefined {
   const wait = projection?.liveness.verdict !== 'exited' ? projection?.stage.modelWait : undefined
   if (!wait) {
     return undefined
+  }
+  if (wait.kind === 'tool-quiet') {
+    const name = wait.toolName ? ` from ${wait.toolName}` : ''
+    return `no tool output${name}${sinceIso(wait.since)}`
   }
   const after = wait.toolReturnedAt === undefined ? '' : ' after its last tool call returned'
   return `no model output${sinceIso(wait.since)}${after} (likely stuck waiting on the model provider)`

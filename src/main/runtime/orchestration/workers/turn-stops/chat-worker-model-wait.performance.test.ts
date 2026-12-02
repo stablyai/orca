@@ -1,8 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import type {
-  AgentJournalItemBody,
-  AgentJournalRenderItem
-} from '../../../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalItemBody } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { formatOrcaSessionAddress } from '../../../../../shared/agent-session/identity/orca-session-address'
 import { testOrcaSessionId } from '../../../../../shared/agent-session/identity/orca-session-address-test-fixture'
 import { OrchestrationDb } from '../../db/orchestration-db'
@@ -61,8 +58,9 @@ it('reads a streaming tool row once per read in flight, not once per commit', as
       reads += 1
       // The test answers each read, so commits pile up while one is in flight.
       return new Promise((resolve) => {
-        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the watch reads only these fields.
-        answers.push(() => resolve({ itemId, body } as AgentJournalRenderItem))
+        answers.push(() =>
+          resolve({ itemId, body, revision: reads, observedAt: Date.now(), sequence: reads })
+        )
       })
     }
   }
@@ -77,12 +75,19 @@ it('reads a streaming tool row once per read in flight, not once per commit', as
   await answerReads()
   expect(reads).toBe(2)
 
+  await vi.advanceTimersByTimeAsync(15 * MINUTE)
+  expect(db.getUnreadRunMailbox(run.id, 100, ['escalation'])).toHaveLength(1)
+  const stopReads = vi.spyOn(db, 'isWorkerStopRequested')
+  await vi.advanceTimersByTimeAsync(120 * MINUTE)
+  expect(stopReads).not.toHaveBeenCalled()
+  stopReads.mockRestore()
+
   // The latest revision still lands: the tool's end restarts the stopwatch.
   body = { ...body, state: 'completed' }
   feed.onItems?.(['tool-1'])
   await answerReads()
   await vi.advanceTimersByTimeAsync(10 * MINUTE)
-  expect(db.getUnreadRunMailbox(run.id, 100, ['escalation'])).toHaveLength(1)
+  expect(db.getUnreadRunMailbox(run.id, 100, ['escalation'])).toHaveLength(2)
   watch.dispose()
   db.close()
 })
