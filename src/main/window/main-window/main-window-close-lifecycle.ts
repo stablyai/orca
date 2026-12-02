@@ -1,6 +1,7 @@
 import { ipcMain, Menu, Notification, type BrowserWindow } from 'electron'
 import { QUIT_RENDERER_ACK_TIMEOUT_MS } from '../../../shared/app-lifecycle/shutdown/quit-teardown-deadline'
 import { translateMain } from '../../i18n/main-i18n'
+import { canHideToSystemTray } from '../../tray/system-tray'
 import type { NativeSettingsProjection } from '../../core-desktop/native-settings-projection'
 import { resolveWindowCloseAction } from './window-close-decision'
 import type { CreateMainWindowOptions } from './main-window-contracts'
@@ -100,21 +101,46 @@ export function installMainWindowCloseLifecycle(args: {
     })
   }
 
-  // Windows tray minimization owns close when enabled; callers must skip their normal close path.
+  let linuxTrayClosePending = false
+  let trayCloseGeneration = 0
+  const canMinimizeOnClose = (): boolean =>
+    !mainWindow.isDestroyed() &&
+    !focus.isRendererProcessGone() &&
+    !(mainWindow.webContents.isCrashed?.() ?? false) &&
+    opts?.getIsQuitting?.() !== true &&
+    nativeSettings?.getSettings().minimizeToTrayOnClose === true
+
   const hideToTrayIfEnabled = (): boolean => {
-    const isRendererCrashed = mainWindow.webContents.isCrashed?.() ?? false
-    if (
-      process.platform !== 'win32' ||
-      focus.isRendererProcessGone() ||
-      isRendererCrashed ||
-      opts?.getIsQuitting?.() === true ||
-      nativeSettings?.getSettings().minimizeToTrayOnClose !== true
-    ) {
+    if (!['win32', 'linux'].includes(process.platform) || !canMinimizeOnClose()) {
       return false
     }
+    if (process.platform === 'linux') {
+      if (linuxTrayClosePending) {
+        return true
+      }
+      linuxTrayClosePending = true
+      const generation = trayCloseGeneration
+      void canHideToSystemTray().then((available) => {
+        linuxTrayClosePending = false
+        if (generation !== trayCloseGeneration || !canMinimizeOnClose()) {
+          return
+        }
+        if (available) {
+          hideWindowToTray()
+        } else {
+          mainWindow.minimize()
+        }
+      })
+      return true
+    }
+    hideWindowToTray()
+    return true
+  }
+
+  const hideWindowToTray = (): void => {
     mainWindow.hide()
     // Persist the one-time tray notice so later minimize actions stay quiet.
-    if (nativeSettings.getUI().trayMinimizeNoticeShown !== true) {
+    if (nativeSettings && nativeSettings.getUI().trayMinimizeNoticeShown !== true) {
       try {
         new Notification({
           title: 'Orca',
@@ -131,11 +157,13 @@ export function installMainWindowCloseLifecycle(args: {
         updates: { trayMinimizeNoticeShown: true }
       })
     }
-    return true
   }
 
   mainWindow.on('close', (e) => {
     const userQuitClose = consumeUserQuitWindowClose(mainWindow)
+    if (userQuitClose || windowCloseConfirmed || opts?.getIsQuitting?.()) {
+      trayCloseGeneration++
+    }
     // Alt+F4/programmatic closes need the same tray guard as the custom X.
     if (!windowCloseConfirmed && !userQuitClose && hideToTrayIfEnabled()) {
       e.preventDefault()
@@ -214,6 +242,7 @@ export function installMainWindowCloseLifecycle(args: {
   }
 
   const onConfirmClose = (): void => {
+    trayCloseGeneration++
     setWindowCloseInFlight(rendererWebContents, null)
     clearQuitRendererAckTimer()
     windowCloseConfirmed = true

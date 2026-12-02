@@ -58,7 +58,7 @@ import type { DefaultWorktreeHostSettings } from '../execution-host/default-work
 import type { PairingInterfaceSettings } from '../remote-runtime/pairing/pairing-interface-settings'
 
 type DesktopWindowSettings = {
-  /** Windows-only: close (X) hides to tray instead of quitting; the tray icon is always present regardless. */
+  /** Windows/Linux：关闭时驻留托盘；Linux 无法确认托盘宿主时普通最小化。 */
   minimizeToTrayOnClose?: boolean
   /** macOS: toggles the additive menu-bar entry (Orca survives last-window close); doesn't change Dock behavior. */
   showMenuBarIcon?: boolean
