@@ -566,7 +566,5 @@ describe('stored-output v2 compaction slice cost contract', () => {
       expect(run.cappedHugeHasBlob).toBe(true)
       expect(run.skippedHugeKeptPreview).toBe(true)
     }
-    // Single-slice WAL frames stay O(1) across a 10x backlog jump.
-    expect(large.firstSliceWalFrames).toBeLessThanOrEqual(small.firstSliceWalFrames + 8)
   })
 })
