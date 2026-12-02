@@ -22,6 +22,7 @@ import { getObservedAccountUsage } from '../../../shared/agent-usage/rate-limits
 import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
 import { agentSessionAccountHomePath } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { normalizeRuntimePathForComparison } from '../../../shared/file-access/cross-platform-path'
+import { memoizeStringResult } from '../../../shared/collections/string-result-cache'
 import { parseWslUncPath } from '../../../shared/file-access/wsl-paths'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import { getClaudeProfileRouter } from '../../claude-accounts/profiles/routing/claude-profile-installed-router'
@@ -123,6 +124,7 @@ async function readAccountCandidates(input: {
   }
   const router = provider === 'claude' ? getClaudeProfileRouter() : undefined
   const readClaudeLogin = router && claudeRecoveryLogin(router, launchEnv)
+  const resolveHome = memoizeStringResult(canonicalPath, 2 * roster.length)
   const history = roster.length ? await readRecoveryHistory(provider, chats) : 'reachable'
   const hasFable = chats.some(({ record }) =>
     /^(?:claude-)?fable(?:-|$)/i.test(record.options?.model ?? '')
@@ -156,29 +158,25 @@ async function readAccountCandidates(input: {
       accounts.push({ id: account.id, label, signedIn: true, canOpen: false })
       continue
     }
-    let reading = read(account.id)
-    let quotaId: null | undefined
-    let home: string
-    let checkLogin: (() => Promise<boolean>) | undefined
-    if ('managedAuthPath' in account && readClaudeLogin) {
-      const login = await readClaudeLogin(account)
-      home = login.home
-      checkLogin = login.checkLogin
-      if (login.covered) {
-        quotaId = null
-        reading = read(null)
-      }
-    } else if ('managedHomePath' in account) {
-      home = account.managedHomePath
-      checkLogin = () => hasCodexSubscription(account)
-    } else {
+    const login =
+      'managedHomePath' in account
+        ? {
+            home: account.managedHomePath,
+            checkLogin: () => hasCodexSubscription(account),
+            covered: false
+          }
+        : await readClaudeLogin?.(account)
+    if (!login) {
       continue
     }
+    const { home, checkLogin, covered } = login
+    const quotaId = covered ? null : undefined
+    const reading = read(covered ? null : account.id)
     const spentUntil = subscriptionSpentUntil(reading, modelWindow, now)
     if (
       currentHome !== null &&
       (currentHome === normalizeRuntimePathForComparison(home) ||
-        currentHome === (await canonicalPath(home)))
+        currentHome === (await resolveHome(home)))
     ) {
       current ??= { id: account.id, label, spentUntil }
       continue
@@ -190,7 +188,7 @@ async function readAccountCandidates(input: {
       signedIn &&
       (history === 'reachable' ||
         (typeof history === 'object' &&
-          history.projects === (await canonicalPath(join(home, 'projects')))))
+          history.projects === (await resolveHome(join(home, 'projects')))))
     accounts.push({ id: account.id, label, signedIn, canOpen, spentUntil, quotaId })
     if (
       signedIn &&
