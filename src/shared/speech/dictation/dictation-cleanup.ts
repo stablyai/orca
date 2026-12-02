@@ -7,6 +7,7 @@ import {
 } from '../../source-control/ai/source-control-ai-operation-resolution'
 import type { VoiceSettings } from '../speech-types'
 import type { DictationTextSettings } from './dictation-text-pipeline'
+import type { TextGenerationFailureFields } from '../../text-generation/text-generation-failure-copy'
 
 export const DEFAULT_DICTATION_CORRECTION_WORD = 'scratch that'
 
@@ -21,8 +22,8 @@ const MAX_PROMPT_TERMS = 200
 
 export type DictationCleanupResult =
   | { status: 'cleaned'; text: string; agentLabel: string; model: string; elapsedMs: number }
-  /** `reason` is the agent's English failure, for the log and the microphone test. */
-  | { status: 'failed'; reason: string }
+  /** `reason` is the agent's English failure for the log and older readers; the codes let the microphone test translate it. */
+  | ({ status: 'failed'; reason: string } & Omit<TextGenerationFailureFields, 'error'>)
   | { status: 'timed-out' }
   /** The user skipped it. */
   | { status: 'canceled' }
