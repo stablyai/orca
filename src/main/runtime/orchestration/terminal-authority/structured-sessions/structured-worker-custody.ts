@@ -95,7 +95,7 @@ type CustodyRow = Pick<
 
 /** A past dispatch's release covers only a cut from before that provider stopped. */
 export function structuredWorkerReleasedAfter(
-  db: Pick<OrchestrationDb, 'getWorkerTerminalResourceByProcessIncarnation'> | null,
+  db: OrchestrationDb | null,
   sessionId: string,
   turnEndedAt: number
 ): boolean {

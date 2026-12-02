@@ -4,7 +4,8 @@ import type { sendStructuredAgentSessionTurn } from '../operations/structured-ag
 import type { UsageLimitCutReads } from './structured-agent-session-usage-limit-cold-cuts'
 import type {
   HostUsageLimitCut,
-  MigratedUsageLimitCutRead
+  MigratedUsageLimitCutRead,
+  SwitchReset
 } from './structured-agent-session-usage-limit-chain'
 
 export type UsageLimitContinueDeps = UsageLimitCutReads & {
@@ -41,7 +42,7 @@ export type UsageLimitContinueDeps = UsageLimitCutReads & {
 export async function withdrawReleasedWorkerRetry(
   deps: UsageLimitContinueDeps,
   sessionId: string,
-  cut: HostUsageLimitCut & { resetsAt: number; turnEndedAt: number }
+  cut: HostUsageLimitCut & SwitchReset & { resetsAt: number; turnEndedAt: number }
 ): Promise<boolean> {
   if (!deps.host.usageLimitAutoContinue?.releasedAfterCut?.(sessionId, cut.turnEndedAt)) {
     return false

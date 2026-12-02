@@ -129,7 +129,10 @@ export async function reopenWorkerChat(
   >,
   db: OrchestrationDb,
   handle: string,
-  { externalCustody, releasedAt }: { externalCustody: boolean; releasedAt: number | null }
+  { externalCustody, releasedAt }: { externalCustody: boolean; releasedAt: number | null } = {
+    externalCustody: false,
+    releasedAt: null
+  }
 ): Promise<ReopenedWorker> {
   const identity = resolveStructuredWorkerIdentity(handle, db)
   await runtime.ensureStructuredAgentSessionHost()
