@@ -18,9 +18,9 @@ import { withdrawOpeningDerivedQueue } from './journal-open-queue-withdrawal'
 import { readJournalStoredItem } from './journal-stored-output-rows'
 import {
   readJournalWorkerTurnRecoveries,
-  writeJournalWorkerTurnRecovery,
-  type JournalWorkerTurnRecovery
-} from './journal-worker-turn-recovery'
+  writeJournalWorkerTurnRecovery
+} from './journal-sql-worker-turn-recovery'
+import type { JournalWorkerTurnRecovery } from './journal-worker-turn-recovery'
 
 export type JournalOpenRecoveryResult = {
   failures: {

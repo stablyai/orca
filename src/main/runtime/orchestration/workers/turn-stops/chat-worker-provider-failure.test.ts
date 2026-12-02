@@ -83,19 +83,25 @@ it.each([false, true])(
   }
 )
 
+const diskFull = () =>
+  Object.assign(new Error('database or disk is full'), { code: 'ERR_SQLITE_ERROR', errcode: 13 })
+
 it.each([
-  { paired: false, superseded: false },
-  { paired: true, superseded: false },
-  { paired: false, superseded: true }
+  { fault: 'locked', paired: false, superseded: false },
+  { fault: 'locked', paired: true, superseded: false },
+  { fault: 'locked', paired: false, superseded: true },
+  { fault: 'full', paired: false, superseded: false },
+  { fault: 'full', paired: true, superseded: false },
+  { fault: 'full', paired: false, superseded: true }
 ])(
-  'recovers the saved Dispatch after journal reopen (paired: $paired, superseded: $superseded)',
-  async ({ paired, superseded }) => {
+  'recovers the saved Dispatch after journal reopen ($fault, paired: $paired, superseded: $superseded)',
+  async ({ fault, paired, superseded }) => {
     const worker = await startWorker({ paired })
     const firstWrite = deferred<void>()
     const exec = worker.database.db.exec.bind(worker.database.db)
     const locked = () => {
       firstWrite.resolve(undefined)
-      throw new Error('database is locked')
+      throw fault === 'locked' ? new Error('database is locked') : diskFull()
     }
     const writes = paired
       ? vi.spyOn(worker.database, 'enqueueFederationRelay').mockImplementation(locked)
@@ -197,3 +203,35 @@ it.each([false, true])(
     }
   }
 )
+
+it('drops a disk-full failure cleanly when the journal cannot save it either', async () => {
+  const worker = await startWorker()
+  const journalWrite = deferred<void>()
+  let full = false
+  const settle = vi
+    .spyOn(worker.database, 'settleWorkerReportInTransaction')
+    .mockImplementation(() => {
+      full = true
+      throw diskFull()
+    })
+  const journal = worker.journal.database
+  const serialize = journal.serialize.bind(journal)
+  const journalFull = vi.spyOn(journal, 'serialize').mockImplementation((sessionId, run) => {
+    if (!full) {
+      return serialize(sessionId, run)
+    }
+    journalWrite.resolve(undefined)
+    return Promise.reject(diskFull())
+  })
+  await worker.finishOnFailure(agentSessionFailureFact('providerResponseFailed'))
+  await journalWrite.promise
+  cancelChatWorkerTurnRecovery(worker.database)
+  try {
+    await expect(worker.readReports()).resolves.toEqual([])
+  } finally {
+    journalFull.mockRestore()
+  }
+  expect(settle).toHaveBeenCalledTimes(1)
+  expect(worker.database.getDispatchContextById(worker.dispatch.id)?.status).toBe('dispatched')
+  expect(await workerTurnRecoveryPage(worker.current.host.deps.journalDatabase, '')).toEqual([])
+})

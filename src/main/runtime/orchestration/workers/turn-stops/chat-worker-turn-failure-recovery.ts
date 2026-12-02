@@ -5,7 +5,7 @@ import { workerTurnRecoveryPage } from '../../../../native-chat/agent-session-wi
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import { clearedInto } from '../../addressing/session-lineage/structured-session-lineage'
 import { isHostShuttingDown } from '../../../../startup/quit/host-shutdown-state'
-import { isTransientSqliteContention } from '../../../../sqlite/sqlite-read-failure'
+import { isSqliteStorageFailure } from '../../../../sqlite/sqlite-read-failure'
 import { readStructuredAgentSessionRecord } from '../../terminal-authority/structured-sessions/structured-worker-authority'
 import {
   settleFailedWorkerTurn,
@@ -21,6 +21,10 @@ import {
 
 const RETRY_DELAYS_MS = [250, 500, 1_000, 2_000, 4_000, 8_000, 16_000]
 const MAX_RETRY_DELAY_INDEX = RETRY_DELAYS_MS.length - 1
+
+function isRetryable(result: TurnFailureSettlement | undefined): boolean {
+  return result === 'contended' || result === 'unavailable'
+}
 type Recovery = {
   pending: Set<string>
   lifetime: AbortController
@@ -87,7 +91,11 @@ export async function settleCurrentChatWorkerTurn(
           result = 'contended'
         } else {
           result = settleFailedWorkerTurn(db, current, failure, deps)
-          if (result === 'contended') {
+          if (isRetryable(result)) {
+            // A failing disk is not a lock: probe it at the longest interval.
+            if (result === 'unavailable') {
+              owner.retry = MAX_RETRY_DELAY_INDEX
+            }
             owner.busyUntil = performance.now() + RETRY_DELAYS_MS[owner.retry]
             owner.retry = Math.min(owner.retry + 1, MAX_RETRY_DELAY_INDEX)
           } else {
@@ -95,7 +103,7 @@ export async function settleCurrentChatWorkerTurn(
             owner.retry = 0
           }
         }
-        if (result === 'contended' && !recorded) {
+        if (isRetryable(result) && !recorded) {
           // Admit this before leaving the chat's lane so journal shutdown drains the save.
           saving = turn.writeRecovery({
             save: {
@@ -119,7 +127,7 @@ export async function settleCurrentChatWorkerTurn(
       try {
         recorded = await saving
       } catch (error) {
-        if (!isTransientSqliteContention(error)) {
+        if (!isSqliteStorageFailure(error)) {
           throw error
         }
         return 'contended'
@@ -132,7 +140,7 @@ export async function settleCurrentChatWorkerTurn(
   }
   try {
     let result = await attempt()
-    while (result === 'contended' && !signal.aborted && !isHostShuttingDown()) {
+    while (isRetryable(result) && !signal.aborted && !isHostShuttingDown()) {
       await delay(Math.max(250, Math.ceil(owner.busyUntil - performance.now())), undefined, {
         signal,
         ref: false

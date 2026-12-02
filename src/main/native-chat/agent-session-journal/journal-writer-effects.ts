@@ -31,10 +31,8 @@ import { insertCommandReceiptIfAbsent } from './writing/command-receipt-table'
 import { CommandReceiptExistsError } from './writing/command-receipt-transaction'
 import type { JournalRow } from './durable-rows/journal-row-schema'
 import type { AgentSessionPromptResult } from '../../../shared/agent-session/agent-session-wire'
-import {
-  writeJournalWorkerTurnRecovery,
-  type JournalWorkerTurnRecoveryWrite
-} from './journal-worker-turn-recovery'
+import { writeJournalWorkerTurnRecovery } from './journal-sql-worker-turn-recovery'
+import type { JournalWorkerTurnRecoveryWrite } from './journal-worker-turn-recovery'
 
 export type JournalWriterCoordinate = {
   kind: JournalRow['kind']

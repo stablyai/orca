@@ -35,10 +35,8 @@ import {
   readOwedJournalConnectorReplies
 } from './connector-replies/journal-connector-replies-read'
 import type { JournalConnectorReplyRow } from '../../../shared/agent-session/journal/journal-connector-reply'
-import {
-  readJournalWorkerTurnRecoveries,
-  type JournalWorkerTurnRecoveryRead
-} from './journal-worker-turn-recovery'
+import { readJournalWorkerTurnRecoveries } from './journal-sql-worker-turn-recovery'
+import type { JournalWorkerTurnRecoveryRead } from './journal-worker-turn-recovery'
 
 export type JournalSqlStoredRecords = Omit<LoadedAgentSessionStoreState, 'sessionTabs'> & {
   sessionTabs: [tabId: string, sessionId: string][] | null

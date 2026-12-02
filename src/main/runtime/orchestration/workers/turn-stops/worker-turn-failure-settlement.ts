@@ -1,7 +1,10 @@
 // A worker turn that ended on a provider failure its own retries could not recover: the attempt is over.
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import { OrchestrationError } from '../../orchestration-error'
-import { isTransientSqliteContention } from '../../../../sqlite/sqlite-read-failure'
+import {
+  isSqliteStorageFailure,
+  isTransientSqliteContention
+} from '../../../../sqlite/sqlite-read-failure'
 import { runLifecycleWriteTransaction } from '../../db/lifecycle-write-transaction-runner'
 import {
   encodeTurnFailureResult,
@@ -45,7 +48,8 @@ export function turnFailureReportId(dispatchId: string, turnKey: string): string
 
 class NotSettled extends Error {}
 
-export type TurnFailureSettlement = 'settled' | 'refused' | 'contended' | 'failed'
+/** `unavailable`: the database or its disk failed the write (full, I/O); a later write can succeed. */
+export type TurnFailureSettlement = 'settled' | 'refused' | 'contended' | 'unavailable' | 'failed'
 
 /** Settles the exact attempt as failed and mails its coordinator, through the path a worker's own failed
  *  worker_done takes, in one write. Independent of worker presence, so no later rest can drop it. */
@@ -78,6 +82,9 @@ export function settleFailedWorkerTurn(
       return 'contended'
     }
     console.warn('[orchestration] settling a failed worker turn failed', dispatchId, error)
+    if (isSqliteStorageFailure(error)) {
+      return 'unavailable'
+    }
     // A full relay queue is a refusal; anything else is the database failing the write.
     return error instanceof OrchestrationError ? 'refused' : 'failed'
   }
