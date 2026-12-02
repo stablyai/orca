@@ -182,6 +182,8 @@ async function runLocalLineageRefreshLoop(
     } while (entry.rerunRequested)
   } finally {
     entry.rerunRequested = false
+    // Cleared as the loop exits, so a caller arriving before the leader resumes starts its own read.
+    entry.inFlight = null
   }
 }
 
