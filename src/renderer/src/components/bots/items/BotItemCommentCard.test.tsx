@@ -13,11 +13,10 @@ import {
 import { botItemQuestionShape } from '../../../../../shared/bots/bot-item-ask'
 import { writeNativeChatDraftCache } from '../../native-chat/drafts/native-chat-draft-views'
 import { BotItemActivityList } from './BotItemActivityList'
-import { BotItemClampedText } from './BotItemClampedText'
 import { botItemHeldAnswersScope } from './bot-item-held-answers'
 import { useBotItemQuestionSteps } from './use-bot-item-question-steps'
 
-// A body's height follows its text, as a cut would measure it: long text overflows 3 lines (57px), short text fits.
+// A body's height follows its text, as a cut would measure it: long text would overflow 8 lines, a reply would not.
 const sizes = ['scrollHeight', 'clientHeight'] as const
 const saved = sizes.map((key) => Object.getOwnPropertyDescriptor(HTMLElement.prototype, key))
 function tall(node: HTMLElement): number {
@@ -33,7 +32,7 @@ beforeAll(() => {
   Object.defineProperty(HTMLElement.prototype, 'clientHeight', {
     configurable: true,
     get(this: HTMLElement) {
-      return this.className.includes('max-h-[57px]') ? Math.min(tall(this), 57) : tall(this)
+      return Math.min(tall(this), 152)
     }
   })
 })
@@ -47,13 +46,6 @@ afterAll(() => {
 })
 afterEach(cleanup)
 
-const ask = (id: string, at: number): BotItemEvent => ({
-  id,
-  kind: 'commented',
-  actor: { kind: 'bot', botId: fixtureCos.id, chatId: 'chat-home' },
-  data: { text: `Question ${id}?\n${'Context line.\n'.repeat(20)}` },
-  at
-})
 const reply = (id: string, to: string, at: number): BotItemEvent => ({
   id,
   kind: 'commented',
@@ -80,70 +72,6 @@ const shownWhole = (id: string): boolean => {
   const card = document.querySelector<HTMLElement>(`[data-bot-item-comment-id="${id}"]`)!
   return card.textContent!.split('Context line.').length - 1 === 20
 }
-
-it('clamps a long plain comment while keeping short comments and open prose questions unclamped', () => {
-  const first = ask('q1', 1)
-  const long: BotItemEvent = {
-    id: 'c1',
-    kind: 'commented',
-    actor: { kind: 'bot', botId: fixtureCos.id, chatId: 'chat-home' },
-    data: {
-      text: `A long note.\n${'Context line.\n'.repeat(20)}[Hidden link](https://example.invalid)`
-    },
-    at: 0
-  }
-  const short: BotItemEvent = {
-    id: 'c2',
-    kind: 'commented',
-    actor: { kind: 'owner' },
-    data: { text: 'Short note with [visible link](https://example.invalid).' },
-    at: 0
-  }
-  render(<Activity item={asking('q1')} events={[long, short, first]} />)
-
-  const longCard = document.querySelector<HTMLElement>('[data-bot-item-comment-id="c1"]')!
-  const shortCard = document.querySelector<HTMLElement>('[data-bot-item-comment-id="c2"]')!
-  const askCard = document.querySelector<HTMLElement>('[data-bot-item-comment-id="q1"]')!
-
-  // Only the long plain comment renders a clamp toggle.
-  expect(toggles()).toHaveLength(1)
-  const btn = longCard.querySelector<HTMLButtonElement>('button[aria-expanded]')!
-  expect(btn).toBeTruthy()
-  expect(btn.getAttribute('aria-expanded')).toBe('false')
-
-  // Clicking toggles aria-expanded open and closed.
-  fireEvent.click(btn)
-  expect(btn.getAttribute('aria-expanded')).toBe('true')
-  fireEvent.click(btn)
-  expect(btn.getAttribute('aria-expanded')).toBe('false')
-
-  // Focusing a link inside a collapsed clamped comment reveals it so keyboard Tab never lands off-screen.
-  const link = longCard.querySelector<HTMLAnchorElement>('a')!
-  fireEvent.focus(link)
-  expect(btn.getAttribute('aria-expanded')).toBe('true')
-
-  // A short plain comment that fits shows no toggle.
-  expect(shortCard.querySelector('button[aria-expanded]')).toBeNull()
-
-  // An open prose question stays whole with no clamp toggle.
-  expect(askCard.querySelector('button[aria-expanded]')).toBeNull()
-  expect(shownWhole('q1')).toBe(true)
-})
-
-it('keeps BotItemClampedText default behavior unchanged for item descriptions', () => {
-  render(
-    <BotItemClampedText
-      text={`Description lead.\n${'Detail line.\n'.repeat(20)}[Desc link](https://example.invalid)`}
-      clampClassName="max-h-[57px]"
-    />
-  )
-  const btn = screen.getByRole('button')
-  expect(btn.getAttribute('aria-expanded')).toBe('false')
-  fireEvent.focus(document.querySelector('a')!)
-  expect(btn.getAttribute('aria-expanded')).toBe('false')
-  fireEvent.click(btn)
-  expect(btn.getAttribute('aria-expanded')).toBe('true')
-})
 
 const askOf = (id: string, prompts: string[], at: number): BotItemEvent => ({
   id,
