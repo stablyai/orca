@@ -133,6 +133,20 @@ export function antigravityAcpSessionMetadataPath(historyPath: string, sessionId
   return join(dirname(historyPath), 'conversations', `${sessionId}.meta`)
 }
 
+/** `<home>/cache/conversation_metadata.json` beside `brain/<id>/...`, where agy stores session titles. */
+export function antigravityMetadataCachePathFromTranscriptPath(filePath: string): string | null {
+  const conversationDir = antigravityConversationDirFromTranscriptPath(filePath)
+  if (!conversationDir) {
+    return null
+  }
+  const match = /^(.*)[\\/]brain[\\/][^\\/]+$/.exec(conversationDir)
+  if (!match?.[1]) {
+    return null
+  }
+  const separator = conversationDir.includes('\\') ? '\\' : '/'
+  return `${match[1]}${separator}cache${separator}conversation_metadata.json`
+}
+
 function pathSegments(filePath: string): string[] {
   return filePath.split(/[\\/]+/).filter(Boolean)
 }
