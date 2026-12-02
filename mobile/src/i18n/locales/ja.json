@@ -6637,7 +6637,8 @@
         "showMore": "さらに表示",
         "placeOf": "{{total}} 件中 {{index}} 件目",
         "previous": "前の項目",
-        "next": "次の項目"
+        "next": "次の項目",
+        "numberLabel": "項目 {{number}}"
       },
       "readFailedShort": "項目を読み込めませんでした。",
       "lastRead": "最後に読み込んだ項目を表示しています。",

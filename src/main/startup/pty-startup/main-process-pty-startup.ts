@@ -228,7 +228,10 @@ export function bindTerminalRuntimeStartupServices(
       async () => {
         await state.localPtyProviderStartupReady
         const primary = getProviderProcessHostClient()
-        if (primary?.getDaemonIdentity()?.providerSpawn) {
+        if (!primary) {
+          return null
+        }
+        if (primary.getDaemonIdentity()?.providerSpawn) {
           return primary
         }
         return ensureLazyRelayClient(getDaemonEndpointFacts()?.runtimeDir ?? null)
@@ -247,7 +250,10 @@ export function bindTerminalRuntimeStartupServices(
       current: async () => {
         await state.localPtyProviderStartupReady
         const primary = getProviderRelayHostClient()
-        if (primary?.getDaemonIdentity()?.providerRelay) {
+        if (!primary) {
+          return null
+        }
+        if (primary.getDaemonIdentity()?.providerRelay) {
           return primary
         }
         return ensureLazyRelayClient(getDaemonEndpointFacts()?.runtimeDir ?? null)

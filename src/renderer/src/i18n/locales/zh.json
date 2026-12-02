@@ -3414,7 +3414,8 @@
         "runCommandsNow": "现在运行命令",
         "skipForNow": "暂时跳过",
         "skipCommands": "跳过命令",
-        "connectProject": "连接 {{name}}"
+        "connectProject": "连接 {{name}}",
+        "manageHosts": "管理主机"
       },
       "NewWorkspaceComposerModal": {
         "createWorktree": "创建工作树",
@@ -12691,6 +12692,9 @@
         },
         "RemoteServerUpdateDialog": {
           "versionUnavailable": "版本不可用",
+          "offlineHelp": "Orca 无法连接到此服务器。",
+          "showDetails": "显示详情",
+          "hideDetails": "隐藏详情",
           "restartingHelp": "正在等待替代服务器在新版本上重新连接",
           "retry": "重试",
           "update": "更新服务器",
@@ -16251,7 +16255,8 @@
             "browse": "浏览项目",
             "listLabel": "项目",
             "noProjects": "尚无项目",
-            "projectDetail": "项目"
+            "projectDetail": "项目",
+            "manageProjects": "管理项目"
           },
           "RunTargetCombobox": {
             "listLabel": "运行目标",

@@ -15,7 +15,7 @@ use crate::session::{ExitCallback, PtySession, StreamEvent, StreamSink};
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::io::{self, BufReader, Write};
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{mpsc, Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -79,6 +79,8 @@ struct DaemonState {
     sessions: Mutex<HashMap<String, Arc<PtySession>>>,
     /// Serializes session creation and idle retirement so createOrAttach and shutdownIfIdle cannot race.
     spawn_lock: Mutex<SpawnGate>,
+    /// Active handover import connections staging/publishing PTYs; blocks shutdownIfIdle until released.
+    in_flight_handover_imports: AtomicUsize,
     exited_tombstones: Mutex<VecDeque<ExitedTombstone>>,
     history_transfers: Mutex<HashMap<String, HistorySeedTransfer>>,
     /// Live agent session ownership claims keyed by (agent, identityDigest, worktreeScopeDigest).
@@ -267,6 +269,7 @@ pub fn run_server(
         identity,
         sessions: Mutex::new(HashMap::new()),
         spawn_lock: Mutex::new(SpawnGate { retiring: false }),
+        in_flight_handover_imports: AtomicUsize::new(0),
         exited_tombstones: Mutex::new(VecDeque::new()),
         history_transfers: Mutex::new(HashMap::new()),
         agent_session_owners: Mutex::new(HashMap::new()),
@@ -557,6 +560,42 @@ fn handle_connection(stream: DaemonStream, state: Arc<DaemonState>) {
         }
         #[cfg(unix)]
         "handover" => {
+            // Fence against shutdownIfIdle before replying hello: once admitted, the guard keeps
+            // in_flight_handover_imports > 0 across staging and commit until this handler exits.
+            {
+                let Ok(gate) = state.spawn_lock.lock() else {
+                    return;
+                };
+                if gate.retiring {
+                    let _ = write_ndjson_line(
+                        &mut writer,
+                        &HelloResponse {
+                            msg_type: "hello",
+                            ok: false,
+                            error: Some("Daemon is retiring".into()),
+                            retryable: Some(true),
+                            daemon_identity: None,
+                            stream_framing: None,
+                            visible_projection_snapshots: None,
+                            resize_model: None,
+                        },
+                    );
+                    return;
+                }
+                state
+                    .in_flight_handover_imports
+                    .fetch_add(1, Ordering::AcqRel);
+            }
+            struct HandoverImportGuard(Arc<DaemonState>);
+            impl Drop for HandoverImportGuard {
+                fn drop(&mut self) {
+                    self.0
+                        .in_flight_handover_imports
+                        .fetch_sub(1, Ordering::AcqRel);
+                }
+            }
+            let _import_guard = HandoverImportGuard(state.clone());
+
             let resp = HelloResponse {
                 msg_type: "hello",
                 ok: true,
@@ -590,6 +629,22 @@ fn handle_connection(stream: DaemonStream, state: Arc<DaemonState>) {
                         }
                     }
                     Ok(None) => {
+                        // Hold spawn_lock across commit so shutdownIfIdle cannot retire between
+                        // releasing the import guard and observing the published sessions.
+                        let Ok(spawn_gate) = state.spawn_lock.lock() else {
+                            let _ = write_ndjson_line(
+                                &mut writer,
+                                &json!({ "ok": false, "error": "spawn lock poisoned" }),
+                            );
+                            return;
+                        };
+                        if spawn_gate.retiring {
+                            let _ = write_ndjson_line(
+                                &mut writer,
+                                &json!({ "ok": false, "error": "Daemon is retiring" }),
+                            );
+                            return;
+                        }
                         // (session_id, claim_keys) committed so far; on a later failure the whole
                         // batch rolls back and the sender keeps sole ownership of every PTY.
                         let mut adopted: Vec<(String, Vec<String>)> = Vec::new();
@@ -1423,10 +1478,13 @@ fn dispatch_rpc(
             (Ok(json!({})), true)
         }
         "shutdownIfIdle" => {
-            // Commit retirement while spawn_lock is held so createOrAttach cannot race past it.
+            // Commit retirement while spawn_lock is held so createOrAttach and handover imports
+            // cannot race past it.
             let retiring = match state.spawn_lock.try_lock() {
                 Ok(mut gate) => {
-                    if state.live_session_count() == 0 {
+                    if state.in_flight_handover_imports.load(Ordering::Acquire) == 0
+                        && state.live_session_count() == 0
+                    {
                         gate.retiring = true;
                         true
                     } else {

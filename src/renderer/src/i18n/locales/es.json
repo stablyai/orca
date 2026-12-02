@@ -3490,7 +3490,8 @@
         "runCommandsNow": "Ejecutar comandos ahora",
         "skipForNow": "Omitir por ahora",
         "skipCommands": "Omitir comandos",
-        "connectProject": "Conectar {{name}}"
+        "connectProject": "Conectar {{name}}",
+        "manageHosts": "Gestionar hosts"
       },
       "NewWorkspaceComposerModal": {
         "createWorktree": "Crear worktree",
@@ -12982,6 +12983,9 @@
         },
         "RemoteServerUpdateDialog": {
           "versionUnavailable": "Version unavailable",
+          "offlineHelp": "Orca no pudo conectarse a este servidor.",
+          "showDetails": "Mostrar detalles",
+          "hideDetails": "Ocultar detalles",
           "restartingHelp": "Esperando a que el servidor de reemplazo se vuelva a conectar en la nueva versión.",
           "retry": "Retry",
           "update": "Actualizar servidor",
@@ -16645,7 +16649,8 @@
             "browse": "Browse projects",
             "listLabel": "Projects",
             "noProjects": "No projects yet.",
-            "projectDetail": "Proyecto"
+            "projectDetail": "Proyecto",
+            "manageProjects": "Gestionar proyectos"
           },
           "RunTargetCombobox": {
             "listLabel": "Run targets",
