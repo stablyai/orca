@@ -187,7 +187,7 @@ export function AgentHookConsentOfferCard({
         }
       }}
     >
-      <DialogContent size="confirm" busy={busy} showCloseButton={false}>
+      <DialogContent size="confirm" scrollable busy={busy} showCloseButton={false}>
         {view.kind === 'done' || view.kind === 'failed' ? (
           <AgentHookConsentResult
             result={view}
