@@ -13,6 +13,9 @@ import type { AgentWorkerWorkspace } from '../runtime/workspaces/process-listing
 import type { BotChatTreeHost } from './bot-chat-tree-host'
 import { readBotOwnWork } from './bot-own-chat-panes'
 import { makeTestBot } from './bot.test-fixture'
+import type { BotChatTreeChat } from '../../shared/bots/bot-chat-tree'
+import { botChatOfPick, type BotChatPersonPick } from '../../shared/bots/bot-chat-people'
+import { withBotChatPeople } from './team-share/bot-share-chats'
 
 const BOT = makeTestBot({ id: 'bot-1', folderWorkspaceId: 'home-1' })
 const alice: BotRequestAsker = {
@@ -101,11 +104,12 @@ function read(
   }).then((answer) => answer.othersWork[BOT.id])
 }
 
-it('names each reader the other person’s chats and live work, and the owner his unstamped work', async () => {
+/** Two readers' chats and live Runs, stamped in the database as the host stamps them. */
+function stampedBase() {
   db.recordBotConversationActsFor('chat-alice', { actsFor: [alice] })
   // Several people's chat is no one's: neither reader counts it.
   db.recordBotConversationActsFor('chat-both', { actsFor: [alice, { kind: 'owner' }] })
-  const base = {
+  return {
     chats: [
       chat('home-owner', 'owner'),
       chat('home-alice', ALICE),
@@ -128,6 +132,10 @@ it('names each reader the other person’s chats and live work, and the owner hi
       })
     ]
   }
+}
+
+it('names each reader the other person’s chats and live work, and the owner his unstamped work', async () => {
+  const base = stampedBase()
   const owners = await read('owner', base)
   expect(owners?.chatIds).toEqual(['home-alice', 'chat-alice', 'chat-both'])
   expect(owners?.paneKeys).toContain('pane-home-alice')
@@ -174,4 +182,133 @@ it('classes a workspace with no live Run by the Run that made it, unstamped as t
     { key: 'worktree:repo::/old' },
     { key: 'worktree:repo::/no-task' }
   ])
+})
+
+it('shows each reader, in Chats by default, exactly the chats and live workers their status counts', async () => {
+  const base = stampedBase()
+  const shared = {
+    shares: [
+      {
+        kind: 'account' as const,
+        shareId: 's',
+        accountId: 'acct-alice',
+        email: 'a@x.dev',
+        name: 'Alice',
+        addedAt: 1
+      }
+    ]
+  }
+  // The Chats tree's rows for the same work: each live Run as a worker under its chat.
+  const rows: BotChatTreeChat[] = base.chats.map((entry) => {
+    const running = base.dispatches
+      .filter((dispatch) => dispatch.chatId === entry.chatId)
+      .map((dispatch) => ({
+        key: `worker:${dispatch.id}`,
+        title: dispatch.id,
+        state: 'running' as const,
+        startedAt: 0,
+        dispatchId: dispatch.id
+      }))
+    return {
+      chatId: entry.chatId,
+      title: entry.chatId,
+      origin: entry.origin,
+      live: 'idle',
+      lastActiveAt: 0,
+      unread: false,
+      closed: false,
+      running,
+      runningTotal: running.length,
+      finished: [],
+      finishedTotal: 0,
+      failedTotal: 0
+    }
+  })
+  const work = {
+    homes: new Map(
+      base.chats.flatMap((entry) =>
+        entry.whoseHome ? [[entry.chatId, entry.whoseHome] as const] : []
+      )
+    ),
+    dispatches: new Map(
+      base.chats.map((entry) => [
+        entry.chatId,
+        base.dispatches.flatMap((dispatch) =>
+          dispatch.chatId === entry.chatId ? [dispatch.id] : []
+        )
+      ])
+    )
+  }
+  const sources = {
+    getOrchestrationDb: () => db,
+    listAutomationRuns: () => [],
+    showAutomation: () => {
+      throw new Error('gone')
+    }
+  }
+  const readers: [BotHomeOf, BotChatPersonPick][] = [
+    ['owner', { kind: 'owner' }],
+    [ALICE, { kind: 'person', person: { accountId: 'acct-alice', name: 'Alice' } }]
+  ]
+  for (const [reader, pick] of readers) {
+    const others = await read(reader, base)
+    const stamped = withBotChatPeople(sources, shared, { chats: rows }, reader, work).chats
+    const ownChats = stamped
+      // The chat's own person alone, without its workers'.
+      .filter(
+        (entry) => botChatOfPick(pick, { ...entry, running: [], workPeople: undefined }) !== null
+      )
+      .map((entry) => entry.chatId)
+    const ownWorkers = stamped.flatMap(
+      (entry) => botChatOfPick(pick, entry)?.running.map((worker) => worker.dispatchId) ?? []
+    )
+    expect(ownChats).toEqual(
+      base.chats.map((entry) => entry.chatId).filter((id) => !others?.chatIds.includes(id))
+    )
+    expect(ownWorkers).toEqual(
+      base.dispatches.map((entry) => entry.id).filter((id) => !others?.dispatchIds.includes(id))
+    )
+  }
+})
+
+it('keeps a chat in Mine for a worker of theirs the rows leave out, an older finished one', async () => {
+  const shared = {
+    shares: [
+      {
+        kind: 'account' as const,
+        shareId: 's',
+        accountId: 'acct-alice',
+        email: 'a@x.dev',
+        addedAt: 1
+      }
+    ]
+  }
+  const hers = run('account:acct-alice')
+  // The owner's chat, sent with no finished rows: her Run finished before the two newest shown.
+  const row: BotChatTreeChat = {
+    chatId: 'chat-owner',
+    title: 'chat-owner',
+    origin: 'side',
+    live: 'idle',
+    lastActiveAt: 0,
+    unread: false,
+    closed: false,
+    running: [],
+    runningTotal: 0,
+    finished: [],
+    finishedTotal: 3,
+    failedTotal: 0
+  }
+  const sources = {
+    getOrchestrationDb: () => db,
+    listAutomationRuns: () => [],
+    showAutomation: () => {
+      throw new Error('gone')
+    }
+  }
+  const work = { homes: new Map(), dispatches: new Map([['chat-owner', [hers, run('owner')]]]) }
+  const [stamped] = withBotChatPeople(sources, shared, { chats: [row] }, ALICE, work).chats
+  const pick = { kind: 'person', person: { accountId: 'acct-alice', name: 'Alice' } } as const
+  expect(botChatOfPick(pick, stamped!)?.chatId).toBe('chat-owner')
+  expect(botChatOfPick({ kind: 'owner' }, stamped!)?.chatId).toBe('chat-owner')
 })

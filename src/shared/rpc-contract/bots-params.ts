@@ -42,7 +42,9 @@ export const BotChatSearch = lazyZodSchema(() =>
   z.object({
     botId: requiredString('Missing bot id'),
     query: z.string().min(1).max(200),
-    limit: z.number().int().positive().max(100).optional()
+    limit: z.number().int().positive().max(100).optional(),
+    /** Only this person's chats, before the limit: null the owner's, else a teammate's account. */
+    person: z.string().nullable().optional()
   })
 )
 export type BotChatSearchParams = z.infer<typeof BotChatSearch>

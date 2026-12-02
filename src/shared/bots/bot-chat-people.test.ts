@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import type { BotChatTreeChat } from './bot-chat-tree'
 import {
   botItemPersonMark,
-  botItemsPersonPick,
+  botPersonPick,
   botItemsWhoseOfPick,
   botPeoplePicker,
   botPickedOther
@@ -93,7 +93,7 @@ describe("the Items tab's person pick", () => {
   it("opens the owner's copy on their own items, then the teammates", () => {
     const entries = botPeoplePicker(OWNERS_COPY, 'Jinwoo')
     expect(names(entries)).toEqual(['owner:Jinwoo', 'person:Alice Park', 'person:Bo Chen'])
-    const pick = botItemsPersonPick(entries, null)
+    const pick = botPersonPick(entries, null)
     expect(pick).toEqual({ kind: 'owner' })
     expect(botItemsWhoseOfPick(pick, OWNERS_COPY)).toBe('owner')
     // Everyone is the owner's default list: one read, not a second of the same rows.
@@ -103,7 +103,7 @@ describe("the Items tab's person pick", () => {
   it("opens a teammate's copy on their own items: 'you' is the teammate, then the owner and the rest", () => {
     const entries = botPeoplePicker(ALICES_COPY, null)
     expect(names(entries)).toEqual(['person:Alice Park', 'owner:Jinwoo', 'person:Bo Chen'])
-    const pick = botItemsPersonPick(entries, null)
+    const pick = botPersonPick(entries, null)
     // Her own is her default list: one read, not a second of the same rows.
     expect(botItemsWhoseOfPick(pick, ALICES_COPY)).toBe('default')
     expect(botItemsWhoseOfPick({ kind: 'everyone' }, ALICES_COPY)).toBe('everyone')
@@ -112,16 +112,16 @@ describe("the Items tab's person pick", () => {
 
   it('reads an agent shared with no one as its default list, with no pick', () => {
     expect(botPeoplePicker({}, 'Jinwoo')).toBeNull()
-    expect(botItemsPersonPick(null, { kind: 'owner' })).toEqual({ kind: 'everyone' })
+    expect(botPersonPick(null, { kind: 'owner' })).toEqual({ kind: 'everyone' })
     expect(botItemsWhoseOfPick({ kind: 'everyone' }, {})).toBe('default')
   })
 
   it("keeps a picked person while they share it, then falls back to the viewer's own", () => {
     const entries = botPeoplePicker(ALICES_COPY, null)
     const bo = { kind: 'person', person: { accountId: 'acct-b', name: 'Bo Chen' } } as const
-    expect(botItemsPersonPick(entries, bo)).toEqual(bo)
+    expect(botPersonPick(entries, bo)).toEqual(bo)
     const gone = { kind: 'person', person: { accountId: 'acct-z', name: 'Zed' } } as const
-    expect(botItemsWhoseOfPick(botItemsPersonPick(entries, gone), ALICES_COPY)).toBe('default')
+    expect(botItemsWhoseOfPick(botPersonPick(entries, gone), ALICES_COPY)).toBe('default')
   })
 })
 

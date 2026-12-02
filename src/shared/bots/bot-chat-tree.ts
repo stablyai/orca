@@ -37,10 +37,16 @@ export type BotChatTreeWorker = {
   neverStarted?: true
   /** A terminal-only automation run, opened as a run rather than a pane. */
   run?: { automationId: string; runId: string }
+  /** Whose work it is when not its chat's, by its Run's starter. Absent from older hosts. */
+  whose?: BotChatWhose
 }
 
 /** A teammate the bot is shared with, by Orca account, as their share names them (name, else email). */
 export type BotChatPerson = { accountId: string; name: string }
+
+/** Whose work a chat or worker is: the owner's, one teammate's, or no one's (several people's, or a
+ *  starter Orca cannot name), which shows only under Everyone. */
+export type BotChatWhose = 'owner' | 'no-one' | BotChatPerson
 
 export type BotChatTreeChat = {
   chatId: string
@@ -73,6 +79,11 @@ export type BotChatTreeChat = {
   preview?: string
   /** The teammate it acts for, on the owner's list; absent for the owner's own and unrecorded chats. */
   person?: BotChatPerson
+  /** For several people, or someone Orca cannot name: no one's own. Absent from older hosts. */
+  noOne?: true
+  /** Everyone else with a worker under it, by each Run's starter, finished ones the rows leave out
+   *  included. Absent from older hosts and when there is no one else. */
+  workPeople?: BotChatWhose[]
   /** Needs-you first, then newest; up to the page the host was asked for. */
   running: BotChatTreeWorker[]
   runningTotal: number

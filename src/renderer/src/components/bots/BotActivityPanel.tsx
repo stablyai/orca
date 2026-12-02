@@ -42,12 +42,12 @@ import {
 } from './items/BotItemsFilter'
 import {
   botItemPersonMark,
-  botItemsPersonPick,
+  botPersonPick,
   botItemsWhoseOfPick,
   botPickedOther,
   type BotChatPersonPick
 } from '../../../../shared/bots/bot-chat-people'
-import { useBotItemsPeople } from './BotPersonPickItems'
+import { useBotPeoplePick } from './BotPersonPickItems'
 import { BotItemsSection } from './items/BotItemsSection'
 import { BotItemsReadFailed } from './items/BotItemsReadFailed'
 import { BotItemPane } from './items/BotItemPane'
@@ -158,9 +158,9 @@ function BotActivityTab({
     setFilterState(next)
   }
   // Whose items, per screen: a shared bot opens on the viewer's own, the owner's or a teammate's.
-  const entries = useBotItemsPeople(bot)
+  const entries = useBotPeoplePick(bot)
   const [picked, setPicked] = useState<BotChatPersonPick | null>(null)
-  const pick = botItemsPersonPick(entries, picked)
+  const pick = botPersonPick(entries, picked)
   const personPick: BotItemsPeople | null = entries
     ? {
         entries,
