@@ -30,7 +30,10 @@ function notFound(source: string, input: string): ConnectorRefNotFoundError {
   const repo = source === 'github' ? GITHUB_REPO.exec(input.trim())?.[1] : undefined
   return new ConnectorRefNotFoundError(
     repo
-      ? `${repo} isn't among the repositories the Orca GitHub app can reach; add it with \`orca bot connectors --offer github\`.`
+      ? `${repo} isn't among the repositories the Orca GitHub app can reach. ` +
+          "If the app was already granted access, open the bot's Connectors settings in the Orca desktop app and choose Refresh on its connected GitHub row. Sign in with a GitHub account that can open the repository, then retry. " +
+          "If the app is installed but lacks access, add the repository to the selected repositories under Repository access in the app's GitHub installation settings. For a personal installation, the account owner can do this. For an organization, ask an organization admin. " +
+          "If the app isn't installed for the repository's owner, use `orca bot connectors --offer github`."
       : `Nothing the bot reaches in ${source} matches "${input}". Pass a link, an id or a ref.`
   )
 }

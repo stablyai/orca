@@ -27,7 +27,7 @@ import {
   floatingWorkspaceToWorktree,
   isFloatingWorkspaceId
 } from '../../../../../../shared/workspace/identity/floating-workspace-worktree'
-import { sharedBotHostIdOf } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
+import { agentHomeOwnerHostId } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { findIndexedDetectedWorktrees } from '@/lib/workspace/ownership/worktree-runtime-owner-index'
 import { findFirstIndexedWorktree } from '../../../../lib/workspace/ownership/worktree-runtime-owner-index'
 import {
@@ -115,10 +115,14 @@ export function findKnownWorktreeById(
     if (!person || (executionHostId && executionHostId !== hostId)) {
       return undefined
     }
+    const home = folderWorkspaceKey(person.folderWorkspaceId)
     const homeWorktree = findKnownWorktreeById(
       state,
-      folderWorkspaceKey(person.folderWorkspaceId),
-      sharedBotHostIdOf(person.botId) ?? LOCAL_EXECUTION_HOST_ID
+      home,
+      agentHomeOwnerHostId(home, {
+        rows: selectFolderWorkspaces(state),
+        botId: person.botId
+      })
     )
     if (!homeWorktree) {
       return undefined

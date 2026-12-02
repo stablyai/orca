@@ -5,6 +5,7 @@ import {
   type RuntimeMobileSessionTabsResult
 } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { PersistedMobileClientTabSelections } from '../../../../shared/orca-profiles/persisted-state-types'
+import { worktreeIdsEqual } from '../../../../shared/worktree/id'
 import {
   forgetClosedClientSessionTabsByWorktree,
   projectWithoutClosedClientSessionTabs,
@@ -235,13 +236,17 @@ export class ClientSessionTabSelectionStore {
       if (!sees(clientNavigationId)) {
         continue
       }
-      const state = statesByWorktree.get(worktreeId)
-      if (!state?.closedTabIds.has(tabId)) {
-        continue
+      for (const [key, state] of statesByWorktree) {
+        if (
+          (key !== worktreeId && !worktreeIdsEqual(key, worktreeId)) ||
+          !state.closedTabIds.has(tabId)
+        ) {
+          continue
+        }
+        const closedTabIds = new Set(state.closedTabIds)
+        closedTabIds.delete(tabId)
+        statesByWorktree.set(key, { ...state, revision: state.revision + 1, closedTabIds })
       }
-      const closedTabIds = new Set(state.closedTabIds)
-      closedTabIds.delete(tabId)
-      statesByWorktree.set(worktreeId, { ...state, revision: state.revision + 1, closedTabIds })
     }
   }
 

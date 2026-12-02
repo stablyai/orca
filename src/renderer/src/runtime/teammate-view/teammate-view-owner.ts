@@ -10,6 +10,7 @@
 // Restart: none. Viewing is never persisted; `teammateViewReturnTarget` lives in memory only and
 // session serialization rewrites active selection back to the owner's workspace.
 // The workspace runs on its view environment (teammateViewHostId): the paired paths draw and act on it.
+import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
 import { useSyncExternalStore } from 'react'
 import { useAppStore } from '@/store'
 import { SESSION_TABS_PERSON_LIST_RUNTIME_CAPABILITY } from '../../../../shared/remote-runtime/protocol/session-tabs-runtime-capabilities'
@@ -43,8 +44,8 @@ import {
   subscribeRuntimeCompatibilityStatus
 } from '../rpc/compatibility/runtime-compatibility-cache'
 import { runtimeTargetEnvironmentId } from '../rpc/targets/runtime-client-target'
-import { getResolvedExecutionHostIdForWorktree } from '@/lib/workspace/ownership/resolved-worktree-execution-host'
 import {
+  agentHomeOwnerHostId,
   readTeamSharingOffered,
   subscribeSharedBotHosts
 } from '../hosts/shared-bot-hosts/shared-bot-host-catalog'
@@ -208,7 +209,9 @@ export function endTeammateView(
   // A teammate's Home runs on the agent's host, the owner's here: back there with no return target too.
   const executionHostId =
     worktreeId === activeHome && target?.worktreeId !== activeHome
-      ? (getResolvedExecutionHostIdForWorktree(state, activeHome) ?? LOCAL_EXECUTION_HOST_ID)
+      ? activeHome
+        ? agentHomeOwnerHostId(activeHome, { rows: selectFolderWorkspaces(state) })
+        : LOCAL_EXECUTION_HOST_ID
       : (target?.executionHostId ?? LOCAL_EXECUTION_HOST_ID)
   const matchedTarget = target && target.worktreeId === worktreeId ? target : null
   state.setTeammateViewReturnTarget(null)

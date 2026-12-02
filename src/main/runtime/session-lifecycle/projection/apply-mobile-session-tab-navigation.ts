@@ -21,6 +21,7 @@ import {
   buildHeadlessMobileSessionTabGroups,
   cloneTerminalLayoutSnapshot
 } from '../../terminal/surface/mobile-session-layout-projection'
+import { resolveLocalStructuredSessionSnapshotKey } from '../../session-tabs/restoration/mobile-session-structured-alias-merge'
 
 export abstract class OrcaRuntimeWithApplyMobileSessionTabNavigation extends OrcaRuntimeWithPerformMobileSessionPtyRecordsRefresh {
   protected abstract createMobileSessionTabsDelivery(
@@ -130,7 +131,15 @@ export abstract class OrcaRuntimeWithApplyMobileSessionTabNavigation extends Orc
     surface: { tabId: string; leafId: string } | { sessionId: string },
     clientNavigationId: string
   ): Promise<boolean> {
-    const snapshot = await this.sessionTabListOfClient(worktreeId, clientNavigationId)
+    const resolvedWorktreeId =
+      'sessionId' in surface
+        ? resolveLocalStructuredSessionSnapshotKey(
+            this.mobileSessionTabsByWorktree,
+            (id) => this.workspaceSessions.tryGetHostId(id),
+            worktreeId
+          )
+        : worktreeId
+    const snapshot = await this.sessionTabListOfClient(resolvedWorktreeId, clientNavigationId)
     const tab = snapshot.tabs.find((candidate) =>
       'sessionId' in surface
         ? candidate.type === 'agent-session' && candidate.sessionId === surface.sessionId
@@ -155,7 +164,12 @@ export abstract class OrcaRuntimeWithApplyMobileSessionTabNavigation extends Orc
     sessionId: string,
     clientNavigationId: string
   ): Promise<boolean> {
-    const snapshot = await this.sessionTabListOfClient(worktreeId, clientNavigationId)
+    const resolvedWorktreeId = resolveLocalStructuredSessionSnapshotKey(
+      this.mobileSessionTabsByWorktree,
+      (id) => this.workspaceSessions.tryGetHostId(id),
+      worktreeId
+    )
+    const snapshot = await this.sessionTabListOfClient(resolvedWorktreeId, clientNavigationId)
     const tab = snapshot.tabs.find(
       (candidate) => candidate.type === 'agent-session' && candidate.sessionId === sessionId
     )

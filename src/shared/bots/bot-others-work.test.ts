@@ -1,5 +1,10 @@
 import { expect, it } from 'vitest'
-import { botOthersWorkScope, botStatusWorkers, type BotOthersWork } from './bot-others-work'
+import {
+  botOthersWorkScope,
+  botStatusWorkers,
+  readersWorktreeStatus,
+  type BotOthersWork
+} from './bot-others-work'
 import { botNowForReader } from './bot-now'
 import type { BotWorkerRow } from './bot-activity-model'
 
@@ -77,4 +82,21 @@ it('lists every need but counts only the reader’s own', () => {
   expect(now.ownNeeds.map((need) => need.key)).toEqual(['side-chat:my-chat', 'worker:mine'])
   expect(now.needsYou).toBe(2)
   expect(now.working).toBe(0)
+})
+
+it('ranks the Home from the reader’s own rows, keeping their finished or failed mark', () => {
+  const scope = botOthersWorkScope(others({ paneKeys: ['hers'] }))
+  const row = (paneKey: string, state: 'working' | 'done', interrupted?: boolean) => ({
+    paneKey,
+    state,
+    ...(interrupted ? { interrupted } : {})
+  })
+  // Hers is working; the reader's own finished: the dot says theirs finished, not idle or working.
+  expect(
+    readersWorktreeStatus([row('mine', 'done'), row('hers', 'working')], scope, 'active')
+  ).toBe('done')
+  // Their own terminal title still says working.
+  expect(readersWorktreeStatus([row('hers', 'working')], scope, 'working')).toBe('working')
+  // With none of hers there, the workspace's own status stands.
+  expect(readersWorktreeStatus([row('mine', 'done')], scope, 'active')).toBeNull()
 })

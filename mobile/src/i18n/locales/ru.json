@@ -9207,6 +9207,8 @@
     "cloningName": "Клонирование {{name}}",
     "cloneRepository": "Клонировать репозиторий",
     "clone": "Клонировать",
+    "cancelClone": "Отменить клонирование",
+    "cancelCloneUnconfirmed": "Не удалось подтвердить отмену. Возможно, клонирование продолжается.",
     "cloningElapsed": "Клонирование… {{elapsed}}",
     "repositoryUrl": "URL репозитория",
     "name": "Имя",

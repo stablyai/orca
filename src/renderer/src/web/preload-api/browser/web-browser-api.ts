@@ -36,6 +36,8 @@ export function createBrowserApi(): NonNullable<Partial<PreloadApi>['browser']> 
     publishClientPageMetadata: () => Promise.resolve({ status: 'refused' as const }),
     onGuestLoadFailed: () => noopUnsubscribe,
     onCertificateFailureChanged: () => noopUnsubscribe,
+    onPasskeyRequestChanged: () => noopUnsubscribe,
+    cancelPasskeyRequest: () => Promise.resolve(false),
     proceedCertificate: () => Promise.resolve({ ok: false, reason: 'missing' }),
     onPermissionDenied: () => noopUnsubscribe,
     onPopup: () => noopUnsubscribe,

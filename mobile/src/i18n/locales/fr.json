@@ -8612,6 +8612,8 @@
     "cloningName": "Clonage de {{name}}",
     "cloneRepository": "Cloner le dépôt",
     "clone": "Cloner",
+    "cancelClone": "Annuler le clonage",
+    "cancelCloneUnconfirmed": "Impossible de confirmer l’annulation. Le clonage est peut-être toujours en cours.",
     "cloningElapsed": "Clonage… {{elapsed}}",
     "repositoryUrl": "URL du dépôt",
     "name": "Nom",

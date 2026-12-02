@@ -5,7 +5,13 @@ import type { DiffSource } from '../../../../../../shared/editor/views/editor-ta
 import { toSshExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { areLocalWindowsWslPathAliases } from '../../../../../../shared/file-access/wsl-path-aliases'
 import { getConnectionIdForFileFromState } from '@/lib/workspace/ownership/connection-owner-resolution'
-import { isLocalWindowsDesktopClient } from '@/app-shell/chrome/desktop-window-chrome'
+import {
+  isLocalWindowsDesktopClient,
+  isPairedWebClientWindow
+} from '@/app-shell/chrome/desktop-window-chrome'
+import { isMacUserAgent } from '@/app-shell/platform/user-agent-platform'
+import { getOpenFileExecutionHostId } from '@/lib/workspace/ownership/unified-tab-host-ownership'
+import { composeQuickOpenText } from '../../../../../../shared/quick-open/quick-open-path-search'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../../shared/workspace/identity/floating-workspace-id'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../../shared/workspace-layout/layout-owner-switch'
 
@@ -58,6 +64,37 @@ export function canReuseLocalWslAlias(
     getConnectionIdForFileFromState(state, file.worktreeId, file.filePath) === null &&
     getConnectionIdForFileFromState(state, existing.worktreeId, existing.filePath) === null
   )
+}
+
+export function findLocalMacOpenEditFileAlias(
+  state: AppState,
+  worktreeId: string,
+  filePath: string,
+  options?: { preferExact: boolean }
+): OpenFile | undefined {
+  if (!isMacUserAgent() || isPairedWebClientWindow()) {
+    return undefined
+  }
+  const isLocalEdit = (file: OpenFile) =>
+    file.mode === 'edit' &&
+    isSameEditorOwner(file, worktreeId, null) &&
+    !file.externalSshTargetId &&
+    getOpenFileExecutionHostId(file) === 'local'
+  let match = options?.preferExact
+    ? state.openFiles.find((file) => file.filePath === filePath && isLocalEdit(file))
+    : undefined
+  // Git can report the composed spelling of a name that the directory lists decomposed.
+  if (!match) {
+    const composed = composeQuickOpenText(filePath)
+    match = state.openFiles.find(
+      (file) => isLocalEdit(file) && composeQuickOpenText(file.filePath) === composed
+    )
+  }
+  return match &&
+    getConnectionIdForFileFromState(state, worktreeId, filePath) === null &&
+    getConnectionIdForFileFromState(state, worktreeId, match.filePath) === null
+    ? match
+    : undefined
 }
 
 export function buildOwnedEditorFileId(
@@ -159,27 +196,4 @@ export function resolveEditorFileIdForOwner(
   )
     ? buildOwnedEditorFileId(filePath, worktreeId, runtimeEnvironmentId)
     : filePath
-}
-
-export function getOpenedEditFileIdAfterOpen(
-  state: Pick<EditorSlice, 'openFiles' | 'activeFileIdByWorktree'>,
-  filePath: string,
-  worktreeId: string
-): string {
-  const activeFileId = state.activeFileIdByWorktree[worktreeId]
-  const activeFile = state.openFiles.find(
-    (file) =>
-      file.id === activeFileId &&
-      file.filePath === filePath &&
-      file.worktreeId === worktreeId &&
-      file.mode === 'edit'
-  )
-  if (activeFile) {
-    return activeFile.id
-  }
-  return (
-    state.openFiles.find(
-      (file) => file.filePath === filePath && file.worktreeId === worktreeId && file.mode === 'edit'
-    )?.id ?? filePath
-  )
 }

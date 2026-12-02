@@ -284,7 +284,7 @@ describe('a teammate’s search of the work under their Home not made yet', () =
     const found = await searchBotChats(
       {
         bots: () => [makeTestBot({ id: 'bot-1', ...bot })],
-        treeParts: async () => ({ tree, placed, rootOf: (id) => id }),
+        treeParts: async () => ({ tree, placed, workerChats: [], rootOf: (id) => id }),
         contentMatches: async () => [],
         dispatchWorkers: async () => []
       },

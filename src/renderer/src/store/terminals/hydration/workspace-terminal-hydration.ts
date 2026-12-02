@@ -1,4 +1,5 @@
 import { markFullResync } from '@/store/record-transitions/keyed-record-transitions'
+import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
 import {
   type WorkspaceKey,
@@ -34,6 +35,7 @@ import { retainUnverifiedPtyLossTabIds } from '../pty/terminal-unverified-pty-lo
 import { restoreActiveTabIdByWorktree } from './workspace-terminal-active-tabs'
 import { retainPairedTerminalTabCloseIntentsForCatalog } from '../../../runtime/web-session-tabs-sync/closing/paired-terminal-tab-close-intents'
 import { knownRuntimeHostIds } from '../../../runtime/hosts/known-runtime-host-ids'
+import { agentHomeHostId } from '../../../runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 
 export function createWorkspaceTerminalHydrationActions(
   set: TerminalStoreSet,
@@ -109,9 +111,15 @@ export function createWorkspaceTerminalHydrationActions(
             ? activeWorktreeId
             : worktreeWorkspaceKey(activeWorktreeId)
           : null
+        // A shared agent's Home restores on its live share's host, healing a save from an ended share.
         const activeWorkspaceExecutionHostId =
-          activeWorkspaceKey && session.activeWorkspaceExecutionHostId
-            ? session.activeWorkspaceExecutionHostId
+          activeWorkspaceKey && activeWorktreeId
+            ? (agentHomeHostId(activeWorktreeId, {
+                current: session.activeWorkspaceExecutionHostId,
+                rows: selectFolderWorkspaces(s)
+              }) ??
+              session.activeWorkspaceExecutionHostId ??
+              null)
             : null
         // Follow the canonical row that inherited the PTY or restart loses focus on a still-mounted session.
         const restoredActiveTabId = session.activeTabId

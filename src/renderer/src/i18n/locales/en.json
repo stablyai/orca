@@ -713,6 +713,16 @@
       "hoverReadFailed": "Could not read the hovered element",
       "noHover": "No element hovered",
       "copyFailed": "Couldn't copy"
+    },
+    "passkey": {
+      "notice": {
+        "titleWithHost": "{{host}} is waiting for a passkey",
+        "title": "This page is waiting for a passkey",
+        "macosDetail": "Touch ID and iCloud Keychain aren't available in Orca's browser.",
+        "systemDetail": "System passkeys aren't available in Orca's browser.",
+        "cancel": "Cancel passkey",
+        "openInBrowser": "Open in browser"
+      }
     }
   },
   "editor": {
@@ -13831,6 +13841,8 @@
           "updaterNotStartedHelp": "Remote updates are off: Orca on this server has not started its updater. Restart Orca there and check again, or update it on the server.",
           "headlessServeHelp": "Remote updates are off: this server runs orca serve without an update supervisor, so it cannot restart itself into a new version. Update Orca on the server, then restart its service.",
           "systemPackageHelp": "Remote updates are off: Orca on this server was installed by a system package or another installer that has to update it. Update it the way it was installed, for example with apt or dnf for a .deb or .rpm.",
+          "pinnedUpdateUnsupportedHelp": "Remote updates are off: this server is too old to enforce your team’s update policy. Update Orca on the server manually once to enable automatic updates.",
+          "updatesDisabledByPolicyHelp": "Remote updates are off: your team disabled Orca updates.",
           "devBuildHelp": "Remote updates are off: this server runs a development build. Update it from its source checkout.",
           "legacyHelp": "Remote updates are unavailable for this server. Update Orca on the server host.",
           "managedOverSshRowMenuHelp": "This desktop updates this server over SSH. In Remote Orca Servers, choose Update Orca on this host in its ⋯ menu."
@@ -21353,7 +21365,9 @@
         "requestedVersionUnavailable": "The server updater did not offer the requested Orca version.",
         "updateUnavailable": "The server did not report an available update.",
         "downloadIncomplete": "The server update did not finish downloading.",
-        "reconnectTimeout": "The server did not reconnect on the updated version."
+        "reconnectTimeout": "The server did not reconnect on the updated version.",
+        "policyBlocked": "This server update is not allowed by your current update policy.",
+        "versionMismatch": "The downloaded server update changed before installation. Check again before retrying."
       },
       "webRuntimeSession": {
         "remoteHostDisconnected": "The workspace is not connected to a remote Orca host.",
@@ -23478,7 +23492,10 @@
         "clearAllLabel_other": "Clear all {{count}} failed workers",
         "loadingWorker": "Loading worker…",
         "resultUnavailable": "Worker result unavailable",
+        "subagentResultUnavailable": "Subagent result unavailable",
         "workersRegion": "Workers",
+        "subagentsRegion": "Subagents",
+        "workersAndSubagentsRegion": "Workers and subagents",
         "clearName": "Clear {{name}}",
         "stopUnavailable": "Stop {{name}} · {{title}} unavailable · {{reason}}",
         "stopName": "Stop {{name}} · {{title}}",
@@ -23495,13 +23512,15 @@
         "unavailableState": "Status unavailable",
         "needsYou": "Waiting on you",
         "worker": "Worker",
-        "agent": "Agent",
+        "agent": "Subagent",
         "command": "Command",
         "workflow": "Workflow",
         "monitor": "Monitor",
         "task": "Task",
         "workerCount_one": "{{count}} worker",
         "workerCount_other": "{{count}} workers",
+        "subagentCount_one": "{{count}} subagent",
+        "subagentCount_other": "{{count}} subagents",
         "failedCount": "{{count}} failed",
         "needsYouCount": "{{count}} needs you",
         "newQuestions_one": "{{count}} new worker question waiting on you",
@@ -23525,6 +23544,8 @@
         "commandCount_one": "{{count}} command",
         "commandCount_other": "{{count}} commands",
         "mixedRegion": "Workers and background commands",
+        "subagentsAndCommandsRegion": "Subagents and background commands",
+        "allMixedRegion": "Workers, subagents, and background commands",
         "commandsRegion": "Background commands",
         "stopSubagentsAndCommands": "Stop subagents and commands",
         "workersKeepRunning": "Workers keep running",
@@ -25342,9 +25363,11 @@
     "createReviewFailure": {
       "authRequiredCommand": "{{providerName}} is not authenticated. Next step: run {{command}} in this environment.",
       "authRequiredVariable": "{{providerName}} is not authenticated. Next step: set {{variable}} in this environment.",
+      "authRequiredGitea": "Gitea is not authenticated. Next step: set ORCA_GITEA_TOKEN and your Gitea server URL in Settings > Integrations (or ORCA_GITEA_API_BASE_URL) in this environment.",
       "authRequiredBitbucket": "Bitbucket is not authenticated. Next step: connect Bitbucket in Settings > Integrations, or set ORCA_BITBUCKET_* in this environment.",
       "signInHintCommand": "Run {{command}} in this environment",
       "signInHintVariable": "Set {{variable}} in this environment",
+      "signInHintGitea": "Set ORCA_GITEA_TOKEN and your Gitea server URL in Settings > Integrations",
       "signInHintBitbucket": "Connect Bitbucket in Settings > Integrations",
       "dirty": "commit or discard local changes before creating a {{reviewLabel}}.",
       "detachedHead": "switch to a branch before creating a {{reviewLabel}}.",
@@ -32130,7 +32153,72 @@
     "pickRead": "Read",
     "pickUnread": "Unread",
     "pickedCount": "{{count}} selected",
-    "unreads": "Unreads"
+    "unreads": "Unreads",
+    "rowUnread": "Unread",
+    "rowRead": "Read"
+  },
+  "agentHookConsent": {
+    "safe": {
+      "onlyOrca": "Only active in Orca. {{agent}} outside Orca works exactly as before.",
+      "free": "Free: no tokens or usage.",
+      "asks": "{{agent}} still asks you before acting, just like today.",
+      "turnOff": "Turn off anytime in Settings › Agents.",
+      "writes": "Adds Orca’s hooks to"
+    },
+    "whatHooksDo": "What hooks do",
+    "declineFailed": "Couldn’t save your choice",
+    "declined": {
+      "title": "Didn’t install hooks for {{agent}}",
+      "description": "Install them anytime in Settings › Agents."
+    },
+    "close": "Close",
+    "title": "Orca works best with hooks",
+    "body": {
+      "claude": "Hooks let {{agent}} tell Orca what it’s doing. Without them you lose approval alerts and subagent tracking, and status is less accurate.",
+      "codex": "Hooks let {{agent}} tell Orca what it’s doing. Without them you lose richer notifications and details on what it’s waiting on, and status is less accurate.",
+      "other": "Hooks let {{agent}} tell Orca what it’s doing. Without them you lose richer notifications and workspace details, and status is less accurate."
+    },
+    "allAgents": "Install for all my agents",
+    "showAgents": "Show which agents",
+    "dontAsk": "Don’t ask again",
+    "install": "Install",
+    "installHooks": "Install hooks",
+    "approved": "Hooks approved for {{agent}}",
+    "installedMany": "Hooks installed for {{count}} agents",
+    "installed": "Hooks installed for {{agent}}",
+    "failed": "Couldn’t install hooks for {{agent}}",
+    "error": {
+      "titleSingle": "Couldn’t add hooks to {{agent}}",
+      "titleMany": "Couldn’t add hooks to {{count}} agents",
+      "parseReason": "Its settings file {{path}} has a syntax error, so Orca left it untouched.",
+      "parseReasonNoPath": "Its settings file has a syntax error, so Orca left it untouched.",
+      "writeReason": "Orca can’t write to {{path}}.",
+      "raceReason": "{{path}} changed while Orca was updating it.",
+      "otherReason": "Orca couldn’t update {{path}}.",
+      "parseFix": "Fix the file, then try again.",
+      "writeFix": "Check the file’s permissions, then try again.",
+      "retryFix": "Try again.",
+      "shortParse": "Syntax error in {{path}}",
+      "shortWrite": "Can’t write to {{path}}",
+      "shortRace": "{{path}} changed",
+      "shortOther": "Couldn’t update {{path}}",
+      "settingsFile": "the settings file"
+    },
+    "approvedNext": "Orca adds them where {{agent}} is installed, the next time it starts there.",
+    "installedNext": "They apply the next time each one starts.",
+    "retry": "Try again",
+    "removeFailed": "Couldn’t remove hooks for {{agent}}",
+    "settings": {
+      "checking": "Checking…",
+      "unreadable": "Couldn’t read its settings",
+      "installed": "Installed",
+      "inWsl": "Approved, added inside WSL",
+      "pending": "Added when it next starts",
+      "approved": "Approved, not added yet",
+      "notInstalled": "Not installed",
+      "retry": "Retry",
+      "remove": "Remove"
+    }
   },
   "orchestration": {
     "progressNote": {
