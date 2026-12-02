@@ -4,8 +4,7 @@ import {
   botPanelPage,
   fixtureChat,
   fixtureCos,
-  stubBotPanel,
-  stubSharedBotPanel
+  stubBotPanel
 } from '../../component-fixtures/fixture-bot-panel'
 import type { BotActivity } from '../../../../shared/bots/bot-activity-model'
 import type { BotChatTreeWorker } from '../../../../shared/bots/bot-chat-tree'
@@ -389,11 +388,11 @@ const openPersonFilter = async (frame: HTMLElement): Promise<void> => {
   await new Promise((resolve) => setTimeout(resolve, 200))
 }
 
-const filterOpen = (agent: Parameters<typeof stubSharedBotPanel>[1]) =>
+const filterOpen = (agent: Parameters<typeof stubBotPanel>[1]) =>
   defineFixture({
     width: 420,
     store: chatsTab('working'),
-    setup: stubSharedBotPanel(ACTIVITY, agent, SHARED_CHATS),
+    setup: stubBotPanel(ACTIVITY, agent, SHARED_CHATS),
     render: () => <BotPanelFrame />,
     interact: openPersonFilter
   })
@@ -403,7 +402,7 @@ export const sharedFilterOpen = filterOpen(sharedBot)
 export const sharedPersonPicked = defineFixture({
   width: 420,
   store: chatsTab('working'),
-  setup: stubSharedBotPanel(ACTIVITY, sharedBot, SHARED_CHATS),
+  setup: stubBotPanel(ACTIVITY, sharedBot, SHARED_CHATS),
   render: () => <BotPanelFrame />,
   interact: async (frame) => {
     await openPersonFilter(frame)

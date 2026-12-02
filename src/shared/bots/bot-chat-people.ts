@@ -35,6 +35,19 @@ export function botChatPickHas(pick: BotChatPersonPick, chat: BotChatTreeChat): 
   }
 }
 
+/** A pick as a search asks for it: absent everyone, null the owner's, else a teammate's account. */
+export function botChatPickParam(pick: BotChatPersonPick): string | null | undefined {
+  return pick.kind === 'everyone' ? undefined : pick.kind === 'owner' ? null : pick.person.accountId
+}
+
+export function botChatPickOfParam(person: string | null | undefined): BotChatPersonPick {
+  return person === undefined
+    ? { kind: 'everyone' }
+    : person === null
+      ? { kind: 'owner' }
+      : { kind: 'person', person: { accountId: person, name: '' } }
+}
+
 /** One person the pick offers, the viewer ("you") first; `name` null when the host doesn't know it. */
 export type BotPeopleEntry = { pick: BotChatPersonPick; name: string | null }
 

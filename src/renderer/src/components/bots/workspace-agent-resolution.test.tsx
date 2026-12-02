@@ -651,6 +651,12 @@ describe('workspace-scoped agent resolution', () => {
           <BotChatsPanel />
         </TooltipProvider>
       )
+      // Chats opens on the viewer's own; Maya's show under Everyone.
+      fireEvent.pointerDown(await chatsPanel.findByRole('button', { name: /Filter by person/ }), {
+        button: 0,
+        pointerType: 'mouse'
+      })
+      fireEvent.click(await chatsPanel.findByRole('menuitem', { name: 'Everyone' }))
       const unopenedButton = await chatsPanel.findByRole('button', { name: /Unopened side chat/i })
       const envCountBeforePanel = envCalls.length
       fireEvent.click(unopenedButton)

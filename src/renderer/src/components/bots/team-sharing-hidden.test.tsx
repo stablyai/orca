@@ -85,15 +85,17 @@ function mountChatsAndSharingRow() {
   )
 }
 
-it('shows nothing of sharing before main answers, then all of it once on, and none once switched off', async () => {
+it('shows no sharing controls before main answers, then all of them once on, and none once switched off', async () => {
   const people = renderHook(() => ({
     canView: useCanViewTeammates(bot),
     itemsPeople: useBotPeoplePick(bot)
   }))
   mountChatsAndSharingRow()
-  // At launch, before main has said anything: hidden, though the stored list names Maya.
-  expect(people.result.current).toEqual({ canView: false, itemsPeople: null })
-  expect(screen.queryByRole('button', { name: /Filter by person/ })).toBeNull()
+  // At launch, before main has said anything: no controls, though the stored list names Maya. The
+  // filter follows the agent's own people, so Chats opens on the viewer's own from the start.
+  expect(people.result.current.canView).toBe(false)
+  expect(people.result.current.itemsPeople).not.toBeNull()
+  expect(screen.getByRole('button', { name: /Filter by person/ })).toBeTruthy()
   expect(screen.queryByText('Maya')).toBeNull()
 
   const sharing = await act(async () => offerTeamSharing())

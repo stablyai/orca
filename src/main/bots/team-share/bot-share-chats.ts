@@ -7,7 +7,11 @@ import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace
 import { tabListTeammate, teammateTabListKey, type TabPerson } from './teammate-rules'
 import type { Bot } from '../../../shared/bot-types'
 import type { BotChatTreeChat } from '../../../shared/bots/bot-chat-tree'
-import { botChatPerson } from '../../../shared/bots/bot-chat-people'
+import {
+  botChatPerson,
+  botChatPickHas,
+  botChatPickOfParam
+} from '../../../shared/bots/bot-chat-people'
 import { botSharePersonName, type BotHomeOf } from '../../../shared/bots/bot-home-of'
 import { hostChatId } from '../bot-chat-tree-viewer'
 import type {
@@ -217,4 +221,21 @@ export function withBotChatPeople<T extends { chats: BotChatTreeChat[] }>(
       return of && of !== 'owner' ? { ...chat, person: botChatPerson(bot, of.accountId) } : chat
     })
   }
+}
+
+/** A search's narrowing to one person's chats (`person` as `BotChatSearch` takes it; absent, all),
+ *  by the same naming the list reads, so the limit counts only theirs. */
+export function botChatsOfPerson(
+  sources: BotConversationActsForSources,
+  bot: Pick<Bot, 'shares'> | undefined,
+  viewer: BotHomeOf,
+  person: string | null | undefined
+): (chats: BotChatTreeChat[]) => BotChatTreeChat[] {
+  const pick = botChatPickOfParam(person)
+  return (chats) =>
+    pick.kind === 'everyone'
+      ? chats
+      : withBotChatPeople(sources, bot, { chats }, viewer).chats.filter((chat) =>
+          botChatPickHas(pick, chat)
+        )
 }

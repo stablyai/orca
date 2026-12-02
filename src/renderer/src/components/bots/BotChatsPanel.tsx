@@ -38,15 +38,11 @@ import { BotChatsSkeleton } from './BotChatsSkeleton'
 import { BotChatsPersonFilter } from './BotChatsPersonFilter'
 import { botPersonPickName, useBotPeoplePick } from './BotPersonPickItems'
 import {
+  botChatPickParam,
   botPersonPick,
   sameBotPersonPick,
   type BotChatPersonPick
 } from '../../../../shared/bots/bot-chat-people'
-import {
-  homeOfPersonWorkspace,
-  isPersonWorkspaceKey,
-  parsePersonWorkspaceKey
-} from '../../../../shared/workspace/identity/person-workspace-key'
 
 const useBotChatSearch = createBotChatSearchHook({ useCallback, useEffect, useMemo, useState })
 
@@ -96,25 +92,7 @@ export function BotChatsTab({
   const connecting = useBotHostDown(bot.hostId) === 'connecting'
   // The people the filter offers as this viewer sees them, the viewer first; null when unshared.
   const entries = useBotPeoplePick(bot)
-  const home = folderWorkspaceKey(bot.folderWorkspaceId)
-  // While a teammate's workspace is active for this agent, their chats show too.
-  const viewedAccountId = useAppStore((state) => {
-    const active = state.activeWorktreeId
-    return active && isPersonWorkspaceKey(active) && homeOfPersonWorkspace(active) === home
-      ? (parsePersonWorkspaceKey(active)?.accountId ?? null)
-      : null
-  })
-  const viewedPick = (): BotChatPersonPick | null =>
-    entries?.find(
-      (entry) => entry.pick.kind === 'person' && entry.pick.person.accountId === viewedAccountId
-    )?.pick ?? null
-  const [picked, setPick] = useState<BotChatPersonPick | null>(viewedPick)
-  // Follow the viewed person, not the pick object: a refreshed agent keeps a hand-picked filter.
-  const [followedAccountId, setFollowedAccountId] = useState(viewedAccountId)
-  if (followedAccountId !== viewedAccountId) {
-    setFollowedAccountId(viewedAccountId)
-    setPick(viewedPick())
-  }
+  const [picked, setPick] = useState<BotChatPersonPick | null>(null)
   // The viewer's own chats until another pick; a person no longer shared with falls back to it.
   const pick = botPersonPick(entries, picked)
   const own = entries?.[0] !== undefined && sameBotPersonPick(pick, entries[0].pick)
@@ -151,16 +129,20 @@ export function BotChatsTab({
       return next
     })
   const { hostId, id: botId } = bot
+  // The host narrows to the pick before its limit, so a person's matches aren't crowded out. Its own
+  // pick object: `pick` is handed on below, which keeps the compiler from memoizing `ask`.
+  const person = botChatPickParam(botPersonPick(entries, picked))
   const ask = useCallback<BotChatSearchAsk>(
     (text) =>
       callBotRpc<BotChatSearchResult>({ hostId }, 'bots.chats.search', {
         botId,
-        query: text
+        query: text,
+        ...(person === undefined ? {} : { person })
       }).catch((error: unknown) => {
         console.error('Failed to search bot chats:', error)
         throw error
       }),
-    [hostId, botId]
+    [hostId, botId, person]
   )
   const search = useBotChatSearch(ask, chats, query)
   const { found, older, onlyHome, noMatch, searchFailed, moreMatches, noneFromPick } =

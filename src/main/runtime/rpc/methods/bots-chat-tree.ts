@@ -8,7 +8,11 @@ import { readSharedBotChatTree, runtimeBotChatTreeHost } from '../../../bots/bot
 import { readBotOwnWork } from '../../../bots/bot-own-chat-panes'
 import { runtimeBotChatSearchHost, searchBotChats } from '../../../bots/bot-chat-search-host'
 import { defineMethod } from '../core'
-import { botShareScopeOf, withBotChatPeople } from '../../../bots/team-share/bot-share-chats'
+import {
+  botChatsOfPerson,
+  botShareScopeOf,
+  withBotChatPeople
+} from '../../../bots/team-share/bot-share-chats'
 import { botShareScopedView, hostOwnerName } from '../../../bots/team-share/bot-share-scoped-view'
 import {
   botChatTreeForViewer,
@@ -79,10 +83,16 @@ export const BOT_CHAT_TREE_METHODS = [
     handler: async (params, context) => {
       context.runtime.bots.assertEnabled()
       const viewer = chatTreeViewerOf(context)
+      const bot = context.runtime.bots.list().find((entry) => entry.id === params.botId)
       return withBotChatPeople(
         context.runtime,
-        context.runtime.bots.list().find((bot) => bot.id === params.botId),
-        await searchBotChats(runtimeBotChatSearchHost(context.runtime), params, viewer),
+        bot,
+        await searchBotChats(
+          runtimeBotChatSearchHost(context.runtime),
+          params,
+          viewer,
+          botChatsOfPerson(context.runtime, bot, viewer.person, params.person)
+        ),
         viewer.person
       )
     }

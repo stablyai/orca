@@ -1,5 +1,5 @@
 // The person pick both Chats' and Items' filters open with: everyone, the viewer's own, or another person's.
-import { useTeamSharingOffered } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
+import { useTeamSharingRefused } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { Check, Users } from 'lucide-react'
 import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdown-menu'
 import { useTranslate } from '@/i18n/use-translate'
@@ -12,10 +12,10 @@ import {
 } from '../../../../shared/bots/bot-chat-people'
 import { BotOwnerAvatar } from './bot-connector-people'
 
-/** The owner as the pick names them: "<name> (you)", else "You". */
-export function useBotOwnPersonLabel(bot: Bot): string {
+/** The owner as the pick names them: "<name> (you)", else "You". `read` false skips the sign-in read. */
+export function useBotOwnPersonLabel(bot: Bot, read = true): string {
   const t = useTranslate()
-  const account = useBotHostOrcaAccount(bot.hostId)
+  const account = useBotHostOrcaAccount(bot.hostId, read)
   const ownName =
     account?.state === 'signed-in' ? (account.displayName ?? account.email ?? null) : null
   return ownName
@@ -37,12 +37,13 @@ export function botPersonPickName(
 }
 
 /** The Chats and Items filters' people as their viewer sees them, labelled: "<name> (you)" first. Null for an
- *  agent shared with no one. */
+ *  agent shared with no one. From the agent's own people, so it is known as soon as the agent is. */
 export function useBotPeoplePick(bot: Bot): BotPersonPickLabelled[] | null {
   const t = useTranslate()
-  const ownerLabel = useBotOwnPersonLabel(bot)
-  const offered = useTeamSharingOffered()
-  const entries = offered ? botPeoplePicker(bot, null) : null
+  const refused = useTeamSharingRefused()
+  const entries = refused ? null : botPeoplePicker(bot, null)
+  // Only the owner's own shared copy names its viewer by the host's sign-in.
+  const ownerLabel = useBotOwnPersonLabel(bot, entries !== null && !bot.shareViewer)
   if (!entries) {
     return null
   }
@@ -55,7 +56,10 @@ export function useBotPeoplePick(bot: Bot): BotPersonPickLabelled[] | null {
             ? t('bots.teamShare.you', '{{name}} (you)', { name: entry.name })
             : t('bots.chats.filter.you', 'You')
           : ownerLabel
-        : (entry.name ?? t('bots.items.filter.owner', 'Owner'))
+        : (entry.name ??
+          (entry.pick.kind === 'owner'
+            ? t('bots.items.filter.owner', 'Owner')
+            : t('bots.teamShare.teammate', 'Teammate')))
   }))
 }
 

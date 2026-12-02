@@ -117,15 +117,26 @@ onBotHostCameBack((hostId) => {
   notify()
 })
 
-/** The host's Orca sign-in, read when shown and again when its bots change (a sign-in change re-lists them). */
-export function useBotHostOrcaAccount(hostId: ExecutionHostId): OrcaAccountServerStatus | null {
-  const status = useSyncExternalStore(subscribe, () => hosts.get(hostId)?.status ?? null)
+const noSubscribe = (): (() => void) => () => {}
+
+/** The host's Orca sign-in, read when shown and again when its bots change (a sign-in change re-lists them).
+ *  `read` false: none is read or followed, and it is null. */
+export function useBotHostOrcaAccount(
+  hostId: ExecutionHostId,
+  read = true
+): OrcaAccountServerStatus | null {
+  const status = useSyncExternalStore(read ? subscribe : noSubscribe, () =>
+    read ? (hosts.get(hostId)?.status ?? null) : null
+  )
   useEffect(() => {
+    if (!read) {
+      return
+    }
     void refreshBotHostOrcaAccount(hostId)
     return onBotsChanged(() => void refreshBotHostOrcaAccount(hostId), hostId, {
       kinds: ['settings', 'bot']
     })
-  }, [hostId])
+  }, [hostId, read])
   return status
 }
 

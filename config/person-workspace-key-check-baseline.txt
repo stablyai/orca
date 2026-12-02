@@ -6,7 +6,6 @@
 # This is a RATCHET: counts may only go DOWN, and no new file may check. The workspace is owned
 # by its view environment, so acts take the paired paths. Each row: count, file, trailing # why.
 # Prune after a fix: pnpm check:person-workspace-key-check-ratchet --prune
-3 src/renderer/src/components/bots/BotChatsPanel.tsx # view chrome: the Chats panel filters to the viewed teammate (chat actions are another PR)
 1 src/renderer/src/components/bots/BotHomeChat.tsx # agent action that follows the workspace, out of this PR: no owner Home chat auto-opens in a view
 2 src/renderer/src/components/bots/BotRow.tsx # view chrome: the agent's sidebar row leaves the view
 1 src/renderer/src/components/bots/people/TeammateViewingRow.tsx # view chrome: the viewing banner resolves the viewed teammate's Home workspace
@@ -15,7 +14,7 @@
 2 src/renderer/src/components/tab-group/TabGroupSplitLayout.tsx # view chrome: the viewing row above the tab strips
 2 src/renderer/src/components/tab-group/TabGroupSplitNodeTree.tsx # view chrome: strip corners under the viewing row
 1 src/renderer/src/components/terminal/provider-snapshots/terminal-provider-snapshot-pty-inventory.ts # own-workspaces filter: this window holds none of their terminals
-1 src/renderer/src/lib/agent-session/history/session-names/terminal-session-name-sync.ts # main's addressed tab-map changes: a viewed teammate's tabs are theirs, so their names are not settled here
+1 src/renderer/src/lib/agent-session/history/session-names/terminal-session-name-sync.ts # own-workspaces filter: this window names none of their terminal sessions
 2 src/renderer/src/lib/agent-session/identity/pane-agent-conversations.ts # main's split of the pane index (#54488): its walks skip a viewed teammate's tabs, as ownWorkspaceEntries did
 1 src/renderer/src/lib/agent-session/open/structured-session-restore.ts # device-scoped reveal: a teammate's device requests caller-scoped navigation
 1 src/renderer/src/lib/workspace/ownership/fixed-workspace-operation-route.ts # ownership: the one place a view's workspace resolves to its view environment
@@ -26,6 +25,7 @@
 10 src/renderer/src/runtime/hosts/teammate-views/teammate-view-environment.ts # the view environment's facts (its status and device predicate) for the paired paths
 1 src/renderer/src/runtime/native-chat/host-capabilities/structured-chat-host-permission.ts # device-scoped permission: a teammate's device reads permission verdicts from its share
 1 src/renderer/src/runtime/sync-runtime-graph/graph-state.ts # own-workspaces filter: their workspace is never published as this window's to its phone
+1 src/renderer/src/runtime/sync-runtime-graph/parked-terminal-tab-publication.ts # own-workspaces filter: this window parks none of their terminal tabs
 3 src/renderer/src/runtime/teammate-view/teammate-tab-changes.ts # People panel: which teammates opened a tab since last viewed
 2 src/renderer/src/runtime/teammate-view/teammate-view-lifetime.ts # view lifetime: leave when their list is refused or ends
 3 src/renderer/src/runtime/teammate-view/teammate-view-owner.ts # entering and leaving a view, with its return target
@@ -38,5 +38,3 @@
 2 src/renderer/src/store/slices/worktrees/session/worktree-visit-recency.ts # own-workspaces filter: a view records no visit
 1 src/renderer/src/store/terminals/create-terminal-slice.ts # own-workspaces filter: renaming their terminal records no Session History name
 2 src/renderer/src/store/terminals/hydration/workspace-terminal-hydration.ts # old saves: a saved view key restores the Home's terminals
-1 src/renderer/src/lib/agent-session/history/session-names/terminal-session-name-sync.ts # own-workspaces filter: this window names none of their terminal sessions
-1 src/renderer/src/runtime/sync-runtime-graph/parked-terminal-tab-publication.ts # own-workspaces filter: this window parks none of their terminal tabs

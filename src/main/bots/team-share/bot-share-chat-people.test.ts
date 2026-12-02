@@ -8,7 +8,9 @@ import { BotChatTreeReadSchema } from '../../../shared/bots/bot-chat-tree-schema
 import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import { BOT_TEAMMATE_FALLBACK_NAME, botHomePlaceholderId } from '../../../shared/bots/bot-home-of'
 import { botHomeOfChat, botHomesOfChats } from '../bot-conversation-acts-for'
-import { withBotChatPeople } from './bot-share-chats'
+import { botChatsOfPerson, withBotChatPeople } from './bot-share-chats'
+import { searchBotChats } from '../bot-chat-search-host'
+import { makeTestBot } from '../bot.test-fixture'
 import { NO_HOME_CHAT_ID } from '../../../shared/bots/bot-chat-tree-model'
 import { OWNER_UNMADE_HOME_ID } from '../bot-chat-tree-viewer'
 import { botPeoplePicker, botPersonPick } from '../../../shared/bots/bot-chat-people'
@@ -214,5 +216,35 @@ describe('whose chats the Chats tab opens on', () => {
       byDefault: ['alice'],
       everyone: ids
     })
+  })
+})
+
+describe('a search of one person’s chats', () => {
+  it('finds theirs past more matches of others than the limit holds', async () => {
+    const src = sources()
+    // Thirty of the owner's matches, unrecorded, come before Alice's one.
+    const chats = [...Array.from({ length: 30 }, (_, i) => chat(`fix ${i}`)), chat('alice')]
+    const tree = {
+      chats: chats.map((entry) => ({ ...entry, title: 'fix it' })),
+      workspaceChats: {}
+    }
+    const search = (person?: string | null) =>
+      searchBotChats(
+        {
+          bots: () => [makeTestBot({ id: 'bot-1', shares: SHARES })],
+          treeParts: async () => ({ tree, placed: [], rootOf: (id) => id }),
+          contentMatches: async () => [],
+          dispatchWorkers: async () => []
+        },
+        { botId: 'bot-1', query: 'fix', limit: 30 },
+        { person: { accountId: 'acc-alice' } },
+        botChatsOfPerson(src, { shares: SHARES }, { accountId: 'acc-alice' }, person)
+      )
+    const mine = await search('acc-alice')
+    expect([mine.chats.map((entry) => entry.chatId), mine.more]).toEqual([['alice'], 0])
+    const owners = await search(null)
+    expect([owners.chats.length, owners.more]).toEqual([30, 0])
+    const everyone = await search()
+    expect([everyone.chats.length, everyone.more]).toEqual([30, 1])
   })
 })

@@ -164,6 +164,12 @@ export function useTeamSharingOffered(): boolean {
   return useSyncExternalStore(subscribeSharedBotHosts, readTeamSharingOffered)
 }
 
+/** Whether this account's Orca Cloud said it takes no shares; false while unanswered, and in a paired
+ *  web window, which never asks, so a shared agent's own people still show there. */
+export function useTeamSharingRefused(): boolean {
+  return useSyncExternalStore(subscribeSharedBotHosts, () => sharing === false)
+}
+
 /** The shares offered to this account that wait for its Accept or Decline. */
 export function useSharedBotRequests(): readonly SharedBotRequestView[] {
   return useSyncExternalStore(subscribeSharedBotHosts, () => requests)
