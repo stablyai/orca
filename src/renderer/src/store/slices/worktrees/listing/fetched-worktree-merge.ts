@@ -218,27 +218,34 @@ export function mergeFetchedWorktrees(
       updateWorktreeGitIdentity: s.updateWorktreeGitIdentity
     })
     const worktrees = sanitizeHostedReviewLinksForBranchClears(incoming, currentWorktrees)
+    const currentDetected = s.detectedWorktreesByRepo[args.repoId]
     const mergedDetected = mergeDetectedWorktreesForHost(
-      s.detectedWorktreesByRepo[args.repoId],
+      currentDetected,
       refreshResult,
       args.hostId,
       args,
       matchOptions
     )
-    const detectedChanged = !areDetectedWorktreeResultsEqual(
-      s.detectedWorktreesByRepo[args.repoId],
-      mergedDetected
-    )
+    const detectedChanged = !areDetectedWorktreeResultsEqual(currentDetected, mergedDetected)
     const detectedPatch = detectedChanged
       ? { detectedWorktreesByRepo: { ...s.detectedWorktreesByRepo, [args.repoId]: mergedDetected } }
       : null
     const authorityPatch = appliedWorktreeCatalogAuthorityPatch(s, args.repoId, args.refresh)
+    const versionPatch = appliedWorktreeCatalogVersionPatch(
+      s,
+      args.repoId,
+      args.hostId,
+      refreshResult.catalogVersion
+    )
+    const versionChanged = versionPatch.worktreeCatalogVersionByRepoHost !== undefined
     const keepCurrent = worktrees.length === 0 || useCachedIdentity
     if (!refreshResult.authoritative && keepCurrent && currentWorktrees?.some(matchesRefreshHost)) {
-      return authorityPatch || detectedPatch ? { ...authorityPatch, ...detectedPatch } : s
+      return authorityPatch || detectedPatch || versionChanged
+        ? { ...versionPatch, ...authorityPatch, ...detectedPatch }
+        : s
     }
     const mergedWorktrees = mergeWorktreesForHost(
-      s.worktreesByRepo[args.repoId],
+      currentWorktrees,
       worktrees,
       args.hostId,
       matchOptions
@@ -256,18 +263,12 @@ export function mergeFetchedWorktrees(
     if (args.refresh.result.authoritative) {
       authoritativelySeenIds = args.refresh.result.worktrees.map((worktree) => worktree.id)
     }
-    const worktreesChanged = !catalogRowsEqual(s.worktreesByRepo[args.repoId], mergedWorktrees)
-    const versionPatch = appliedWorktreeCatalogVersionPatch(
-      s,
-      args.repoId,
-      args.hostId,
-      args.refresh.result.catalogVersion
-    )
+    const worktreesChanged = !catalogRowsEqual(currentWorktrees, mergedWorktrees)
     if (
       !worktreesChanged &&
       !detectedChanged &&
       removedIds.length === 0 &&
-      Object.keys(versionPatch).length === 0 &&
+      !versionChanged &&
       !authorityPatch
     ) {
       return s
@@ -281,7 +282,7 @@ export function mergeFetchedWorktrees(
               [args.repoId, mergedWorktrees]
             ]),
             // Why: an order save re-reads as a sortOrder-only change; re-sorting on it would schedule the next save (#27268).
-            ...(worktreesDifferOnlyInSortOrder(s.worktreesByRepo[args.repoId], mergedWorktrees)
+            ...(worktreesDifferOnlyInSortOrder(currentWorktrees, mergedWorktrees)
               ? { sortOrderEpoch: s.sortOrderEpoch + 1 }
               : { sortEpoch: s.sortEpoch + 1 })
           }

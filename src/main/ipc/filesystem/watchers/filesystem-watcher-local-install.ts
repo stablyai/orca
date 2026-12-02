@@ -144,9 +144,20 @@ export async function installLocalWatcher(
         scheduleRetry(cancelToken.listeners)
         return 'capacity'
       }
-      if (!wslPath && error instanceof Error && error.message === WATCHER_ROOT_DELETED) {
-        scheduleRetry(cancelToken.listeners, waitForRoot)
-        return 'capacity'
+      if (!wslPath) {
+        // Native subscribe can fail after the initial stat if the drive unmounts during setup.
+        const rootUnavailable =
+          (error instanceof Error && error.message === WATCHER_ROOT_DELETED) ||
+          (isWatcherProcessFailure(error) &&
+            error.code === 'subscribe_failed' &&
+            (await stat(rootPath).then((s) => !s.isDirectory(), isUnavailablePathError)))
+        if (cancelToken.cancelled) {
+          return 'cancelled'
+        }
+        if (rootUnavailable) {
+          scheduleRetry(cancelToken.listeners, waitForRoot)
+          return 'capacity'
+        }
       }
       if (isWatcherCrashFuseFailure(error)) {
         // WSL has no crash fuse to wait on.

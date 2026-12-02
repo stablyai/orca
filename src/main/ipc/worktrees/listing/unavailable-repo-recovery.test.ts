@@ -26,6 +26,11 @@ import { invalidateDetectedWorktreeScanCache } from './detected-worktree-scan-ca
 import { closeAllWatchers } from '../../filesystem/watchers/filesystem-watcher-shutdown'
 import { registerFilesystemWatcherHandlers } from '../../filesystem/watchers/filesystem-watcher-handlers'
 import { rewatchLocalRootAfterRemount } from '../../filesystem/watchers/filesystem-watcher-local-subscription'
+import { WatcherProcessFailure } from '../../filesystem/watcher-process/parcel-watcher-process-failure'
+
+const { subscribeViaWatcherProcess } = vi.hoisted(() => ({
+  subscribeViaWatcherProcess: vi.fn(async (_path: string) => ({ unsubscribe: async () => {} }))
+}))
 
 vi.mock('electron', async (importOriginal) => ({
   ...(await importOriginal<object>()),
@@ -34,7 +39,7 @@ vi.mock('electron', async (importOriginal) => ({
 
 // Keep real filesystem and Git IO. Stub the native watcher child, which is hosted by Electron.
 vi.mock('../../filesystem/watcher-process/parcel-watcher-process', () => ({
-  subscribeViaWatcherProcess: async () => ({ unsubscribe: async () => {} }),
+  subscribeViaWatcherProcess,
   disposeWatcherProcess: async () => {},
   setSharedWatcherDeliveryStallListener: () => {}
 }))
@@ -52,6 +57,8 @@ it('re-lists the repo and resyncs Files when a missing drive appears', async () 
   const repoPath = join(drive, 'project')
   const linkedPath = join(drive, 'linked')
   const folderPath = join(drive, 'folder')
+  const racePath = join(scratch, 'disappears-during-subscribe')
+  const raceOffline = join(scratch, 'offline-during-subscribe')
   const repo: Repo = {
     id: 'volume-recovery',
     path: repoPath,
@@ -162,12 +169,19 @@ it('re-lists the repo and resyncs Files when a missing drive appears', async () 
     expect(await readdir(repoPath)).toEqual([])
     await expect(readdir(folderPath)).rejects.toMatchObject({ code: 'ENOENT' })
 
+    await mkdir(racePath)
+    subscribeViaWatcherProcess.mockImplementationOnce(async (path) => {
+      await rename(path, raceOffline)
+      throw new WatcherProcessFailure('Native subscribe failed', 'subscription', 'subscribe_failed')
+    })
+    expect(await filesWatch?.(request, { worktreePath: racePath })).toBe('deferred')
+    await rename(raceOffline, racePath)
     await rename(drive, mountDirectory)
     await rename(offline, drive)
     await vi.waitFor(
       () => {
         expect(sender.send).toHaveBeenCalledWith('worktrees:changed', { repoId: repo.id })
-        for (const worktreePath of [repoPath, linkedPath, folderPath]) {
+        for (const worktreePath of [repoPath, linkedPath, folderPath, racePath]) {
           expect(sender.send).toHaveBeenCalledWith('fs:changed', {
             worktreePath,
             events: [{ kind: 'overflow', absolutePath: worktreePath }],
