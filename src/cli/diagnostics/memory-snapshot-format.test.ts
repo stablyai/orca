@@ -46,4 +46,17 @@ describe('formatMemorySnapshot', () => {
     expect(withBrowsers).toContain('browserProcesses: 2.0 GB')
     expect(withBrowsers).toContain('totalMemory: 3.0 GB')
   })
+
+  it('picks the unit and precision after rounding', () => {
+    const output = formatMemorySnapshot(
+      makeSnapshot({
+        totalMemory: 1_073_500_000,
+        browserProcesses: { cpu: 0, memory: 1_048_300 },
+        agentProcesses: { cpu: 0, memory: 10_690_000_000 }
+      })
+    )
+    expect(output).toContain('totalMemory: 1.0 GB')
+    expect(output).toContain('browserProcesses: 1.0 MB')
+    expect(output).toContain('agentProcesses: 10 GB')
+  })
 })
