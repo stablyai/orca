@@ -28,6 +28,9 @@ import {
   type PluginMarketplaceServicesHost
 } from '../../startup/plugin-startup/lazy-plugin-marketplace-services'
 import { bindPluginRpcServices } from '../../startup/plugin-startup/main-process-plugin-rpc'
+import { watchTeamPluginPolicy } from '../../startup/plugin-startup/team-plugin-policy-reconciliation'
+
+const TEAM_POLICY_STARTUP_DELAY_MS = 15_000
 
 /** Plugins on headless `orca serve`: desktop's hooks, events and RPC, minus windows and panels. */
 export function startOrcadPluginHost(input: {
@@ -128,16 +131,24 @@ export function startOrcadPluginHost(input: {
     emitPluginWorktreeLifecycle(service, event)
   )
 
+  // Cached revocations load before discovery, so a revoked resident plugin never starts.
   void killList
     .initialize()
     .catch((error) => console.warn('[plugins] failed to load plugin safety list:', error))
-  syncKillList(pluginSystemEnabled())
-  // Discovery only: workers start on their first hook, event, command or request.
-  void service
-    .initialize()
+    .then(() => service.initialize())
     .catch((error) => console.warn('[plugins] failed to initialize plugin service:', error))
+  syncKillList(pluginSystemEnabled())
+  // No windows to notify of required-plugin failures; `orca plugin list` reads them.
+  const stopTeamPolicy = watchTeamPluginPolicy(
+    service,
+    ensureMarketplaceServices,
+    TEAM_POLICY_STARTUP_DELAY_MS,
+    store,
+    () => {}
+  )
 
   registerCleanup(async () => {
+    stopTeamPolicy()
     stopSettings()
     stopAgentStatus()
     stopWorkspaceContext()

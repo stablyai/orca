@@ -142,7 +142,17 @@ export async function initializeMainProcessPlugins(core: DesktopCore, store: Sto
     pluginService,
     ensureMarketplaceServices,
     PLUGIN_MARKETPLACE_SEED_STARTUP_DELAY_MS,
-    store
+    store,
+    () => {
+      for (const window of BrowserWindow.getAllWindows()) {
+        if (!window.isDestroyed()) {
+          window.webContents.send('plugins:changed', {
+            contentPacksChanged: false,
+            requiredPluginFailuresChanged: true
+          })
+        }
+      }
+    }
   )
   const pluginAutoUpdater = new LazyPluginAutoUpdater({
     core,

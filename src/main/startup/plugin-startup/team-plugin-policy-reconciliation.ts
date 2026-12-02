@@ -4,7 +4,6 @@ import {
   onTeamCapabilitiesInvalidated
 } from '../../orca-profiles/cloud-auth/active-team-capabilities'
 import type { PluginService } from '../../plugins/plugin-service'
-import { BrowserWindow } from 'electron'
 import { recordRequiredPluginFailures } from '../../plugins/catalog/required-plugin-failures'
 import type { Store } from '../../persistence/loading-store/store'
 import { ORCA_CLOUD_TEAM_POLICY_FLAGS as flags } from '../../../shared/orca-profiles/orca-cloud-team-policy'
@@ -14,7 +13,8 @@ export function watchTeamPluginPolicy(
   plugins: PluginService,
   getMarketplaceServices: () => Promise<PluginMarketplaceServicesPair>,
   scheduleDelayMs: number,
-  store: Store
+  store: Store,
+  onRequiredPluginFailuresChanged: () => void
 ): () => void {
   let lastSnapshot: string | undefined
   let disposed = false
@@ -27,14 +27,7 @@ export function watchTeamPluginPolicy(
     failures?: readonly string[]
   ): void => {
     if (recordRequiredPluginFailures(scope, failures)) {
-      for (const window of BrowserWindow.getAllWindows()) {
-        if (!window.isDestroyed()) {
-          window.webContents.send('plugins:changed', {
-            contentPacksChanged: false,
-            requiredPluginFailuresChanged: true
-          })
-        }
-      }
+      onRequiredPluginFailuresChanged()
     }
   }
 
