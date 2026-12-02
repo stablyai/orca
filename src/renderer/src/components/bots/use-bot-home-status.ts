@@ -3,7 +3,11 @@
 import { useAppStore } from '@/store'
 import { useBotOthersWorkScope } from '@/lib/bot-own-work'
 import type { BotRef } from '@/lib/bot-hosts'
-import { useWorktreeActivityStatus } from '@/components/sidebar/workspace-card/activity/use-worktree-activity-status'
+import {
+  selectWorktreeTitleActivityStatus,
+  useWorktreeActivityStatus
+} from '@/components/sidebar/workspace-card/activity/use-worktree-activity-status'
+import { readersWorktreeStatus } from '../../../../shared/bots/bot-others-work'
 import { selectLiveAgentStatusEntriesForWorktree } from '@/components/sidebar/workspace-card/activity/worktree-agent-row-selectors'
 import type { WorktreeStatus } from '../../../../shared/worktree/row-display/worktree-status-rollup'
 
@@ -11,17 +15,13 @@ import type { WorktreeStatus } from '../../../../shared/worktree/row-display/wor
 export function useBotHomeStatus(bot: BotRef, homeWorkspaceId: string): WorktreeStatus {
   const scope = useBotOthersWorkScope(bot)
   const status = useWorktreeActivityStatus(homeWorkspaceId)
-  const scoped = useAppStore((state): WorktreeStatus | null => {
-    const entries = selectLiveAgentStatusEntriesForWorktree(state, homeWorkspaceId)
-    if (!entries.some((entry) => scope.hasPane(entry.paneKey))) {
-      return null
-    }
-    const own = entries.filter((entry) => !scope.hasPane(entry.paneKey))
-    return own.some((entry) => entry.state === 'blocked' || entry.state === 'waiting')
-      ? 'permission'
-      : own.some((entry) => entry.state === 'working')
-        ? 'working'
-        : 'active'
-  })
+  // Ranked as the workspace's own status is, over its terminal titles, from the reader's rows alone.
+  const scoped = useAppStore((state) =>
+    readersWorktreeStatus(
+      selectLiveAgentStatusEntriesForWorktree(state, homeWorkspaceId),
+      scope,
+      selectWorktreeTitleActivityStatus(state, homeWorkspaceId)
+    )
+  )
   return scoped ?? status
 }

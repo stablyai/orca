@@ -3,6 +3,13 @@
 // usage-limit marks and badges on the desktop and the phone. Lists and opening never read this, so
 // both people still see and open all of it.
 import type { BotActivity, BotSessionActivityRow } from './bot-activity-model'
+import type { AgentStatusEntry } from '../agent-status/contracts/agent-status-types'
+import {
+  applyAgentPaneActivityFlags,
+  createAgentPaneActivityFlags,
+  rankWorktreeStatus,
+  type WorktreeStatus
+} from '../worktree/row-display/worktree-status-rollup'
 import { LOCAL_EXECUTION_HOST_ID, type ExecutionHostId } from '../execution-host/execution-host'
 import { workspaceKeyOfRow, type WorkspaceKey } from '../workspace/identity/workspace-scope'
 
@@ -137,4 +144,27 @@ export function scopeBotActivityForStatus<A extends Pick<BotActivity, 'workers' 
     workers: activity.workers.filter(mine),
     inProgress: activity.inProgress.filter(mine)
   }
+}
+
+/** A workspace's status from its reader's own rows alone, ranked as the sidebar ranks a workspace's
+ *  (`rankWorktreeStatus`) over its terminal titles' status; null while none of its rows is someone
+ *  else's, when the workspace's own status already is the reader's. */
+export function readersWorktreeStatus(
+  entries: readonly Pick<
+    AgentStatusEntry,
+    'paneKey' | 'state' | 'workingMode' | 'interrupted' | 'mainAgent'
+  >[],
+  scope: BotOthersWorkScope,
+  titleStatus: WorktreeStatus
+): WorktreeStatus | null {
+  if (!entries.some((entry) => scope.hasPane(entry.paneKey))) {
+    return null
+  }
+  const flags = createAgentPaneActivityFlags()
+  for (const entry of entries) {
+    if (!scope.hasPane(entry.paneKey)) {
+      applyAgentPaneActivityFlags(flags, entry)
+    }
+  }
+  return rankWorktreeStatus(titleStatus, flags)
 }

@@ -6,6 +6,9 @@ import { createFakeRpcClient } from '../mobile-web-shell/test-support/bridge-hos
 import { botsChangeScopeOf } from '../worktree/execution-hosts/host-worktree-refresh'
 import { homeBotOwnWorkQuery } from '../home/bots/home-bot-own-work-query'
 import { mobileBotRowLine } from './mobile-bot-row-line'
+import { isOthersAsk } from './items/phone-ask-owner'
+import { botOthersWorkScope } from '../../../src/shared/bots/bot-others-work'
+import type { BotChatTreeChat } from '../../../src/shared/bots/bot-chat-tree'
 import { hostConnectionEpoch } from '../query/host-status-query'
 import type { HostQueryTarget } from '../query/host-query-key'
 
@@ -64,4 +67,49 @@ it('keeps the last answer on the same connection when a re-read fails', async ()
   })
   client.requests[0]?.reject(new Error('lost'))
   expect(await read).toBe(previous)
+})
+
+it('lists another person’s waiting chat and worker in the panel, but leaves them out of its count', () => {
+  const chat = (chatId: string, running: BotChatTreeChat['running']): BotChatTreeChat => ({
+    chatId,
+    title: chatId,
+    origin: 'side',
+    live: 'needs-you',
+    lastActiveAt: 1,
+    unread: false,
+    closed: false,
+    running,
+    runningTotal: running.length,
+    finished: [],
+    finishedTotal: 0,
+    failedTotal: 0
+  })
+  const worker = (dispatchId: string): BotChatTreeChat['running'][number] => ({
+    key: dispatchId,
+    title: dispatchId,
+    state: 'needs-you',
+    startedAt: 1,
+    dispatchId
+  })
+  // The panel's asks (phoneNeedsYouAsks): each waiting chat, and each of its workers that asks.
+  const mine = chat('mine', [worker('my-run'), worker('her-run')])
+  const hers = chat('hers', [])
+  const asks = [
+    { key: 'chat:mine', open: { chat: mine } },
+    { key: 'worker:my-run', open: { worker: mine.running[0]!, coordinator: 'mine' } },
+    { key: 'worker:her-run', open: { worker: mine.running[1]!, coordinator: 'mine' } },
+    { key: 'chat:hers', open: { chat: hers } }
+  ]
+  expect(asks).toHaveLength(4)
+  const scope = botOthersWorkScope({
+    chatIds: ['hers'],
+    paneKeys: [],
+    dispatchIds: ['her-run'],
+    workspaces: [],
+    automationIds: []
+  })
+  expect(asks.filter((ask) => !isOthersAsk(ask, scope)).map((ask) => ask.key)).toEqual([
+    'chat:mine',
+    'worker:my-run'
+  ])
 })

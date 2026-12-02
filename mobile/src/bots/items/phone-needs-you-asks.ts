@@ -24,6 +24,8 @@ import {
   type PhoneConnectorNeed
 } from '../connectors/phone-connector-needs'
 import type { RouteBot } from '../use-route-bot'
+import { botOthersWorkScope, type BotOthersWork } from '../../../../src/shared/bots/bot-others-work'
+import { isOthersAsk } from './phone-ask-owner'
 import type { PhoneBotItems } from './use-phone-bot-items'
 import { chatSessionId, useChatPrompts, type PhoneChatPrompt } from './use-phone-chat-prompts'
 import { afterNeedsYouAnswers, useNeedsYouUnanswered } from './needs-you-held-answers'
@@ -225,7 +227,8 @@ export function usePhoneNeedsYouAsks({
   access,
   connectors = NO_CONNECTORS,
   pairedAsks = NO_PAIRED_ASKS,
-  itemCount
+  itemCount,
+  others
 }: {
   /** The bot host's client, whose status feed says which chats wait on an approval; null while the
    *  panel is closed, so it reads none. */
@@ -243,6 +246,8 @@ export function usePhoneNeedsYouAsks({
   pairedAsks?: readonly PairedServerAskCard[]
   /** Needs you items that aren't stale, unfiltered. */
   itemCount: number
+  /** Other people's work, which the count leaves out; the list keeps every ask. */
+  others?: BotOthersWork
 }): { asks: readonly PhoneAsk[]; count: number } {
   const chatPrompt = useChatPrompts(client, chats)
   const accessRequests = access?.requests
@@ -261,7 +266,9 @@ export function usePhoneNeedsYouAsks({
   }, [chats, workers, items, chatPrompt, connectors, accessRequests, pairedAsks])
   // Answered here: gone from the list and its count until the reads move on.
   const asks = useNeedsYouUnanswered(all, needsYouAskKey)
-  return { asks, count: botNeedsYouCount(asks.length, itemCount) }
+  const scope = useMemo(() => botOthersWorkScope(others), [others])
+  const own = asks.filter((ask) => !isOthersAsk(ask, scope)).length
+  return { asks, count: botNeedsYouCount(own, itemCount) }
 }
 
 /** The bot panel's asks and Items tab count, with its connectors. */
@@ -278,7 +285,7 @@ export function usePhonePanelNeedsYouAsks({
   client: RpcClient | null
   chats: readonly BotChatTreeChat[] | null
   panel: {
-    routeBot: Pick<RouteBot, 'bot' | 'activity' | 'reads' | 'hostKey'>
+    routeBot: Pick<RouteBot, 'bot' | 'activity' | 'reads' | 'hostKey' | 'othersWork'>
     hostName: string
     online: boolean
     accessRequests: Pick<BotAccessRequests, 'requests'> | null
@@ -290,6 +297,7 @@ export function usePhonePanelNeedsYouAsks({
   now: number
 }): { asks: readonly PhoneAsk[]; count: number } {
   const { routeBot, hostName } = panel
+  const others = routeBot.othersWork
   const read = items.read?.items
   const unanswered = useNeedsYouUnanswered(read ?? NO_ITEMS, needsYouItemKey)
   return usePhoneNeedsYouAsks({
@@ -299,6 +307,7 @@ export function usePhonePanelNeedsYouAsks({
     items: read,
     access: panel.accessRequests,
     connectors: usePhoneConnectorNeeds({ client, hostName, ...routeBot }),
+    ...(others ? { others } : {}),
     pairedAsks: useMobilePairedServerAsks({
       client,
       connected: panel.online,
