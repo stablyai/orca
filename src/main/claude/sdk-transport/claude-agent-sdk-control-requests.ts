@@ -56,6 +56,16 @@ export function isClaudeQueryClosed(error: unknown): boolean {
   return error instanceof Error && error.message === QUERY_CLOSED_MESSAGE
 }
 
+/** Timeouts, closed queries, and tagged transport failures carry no CLI answer. */
+export function claudeLeftUnanswered(error: unknown): boolean {
+  const cause: unknown = error instanceof ClaudeControlRequestError ? error.cause : error
+  return (
+    error instanceof ClaudeControlRequestTimeoutError ||
+    isClaudeQueryClosed(error) ||
+    (cause instanceof Error && 'errorClass' in cause && typeof cause.errorClass === 'string')
+  )
+}
+
 // The SDK implements getSettings but omits it from Query's declaration.
 type ClaudeQuerySettingsReader = { getSettings?: () => Promise<unknown> }
 
@@ -95,7 +105,7 @@ export function runClaudeControl<T>(
   run: () => Promise<T>,
   timeoutMs: number | null = CLAUDE_DEFAULT_REQUEST_TIMEOUT_MS
 ): Promise<T> {
-  let timer: ReturnType<typeof setTimeout> | null = null
+  let timer: ReturnType<typeof setTimeout> | undefined
   const request = Promise.resolve()
     .then(run)
     .catch((error: unknown) => {
@@ -108,8 +118,7 @@ export function runClaudeControl<T>(
         throw error
       }
       // SDK tags only its own transport failures; untagged errors carry Claude's answer for Details.
-      const answered =
-        error instanceof Error && !('errorClass' in error && typeof error.errorClass === 'string')
+      const answered = error instanceof Error && !claudeLeftUnanswered(error)
       throw withProviderDiagnostic(
         new ClaudeControlRequestError(subtype, message, { cause: error }),
         answered ? providerDiagnostic(message, 'log') : undefined
@@ -122,11 +131,7 @@ export function runClaudeControl<T>(
     timer = setTimeout(() => reject(new ClaudeControlRequestTimeoutError(subtype)), timeoutMs)
     timer.unref?.()
   })
-  return Promise.race([request, deadline]).finally(() => {
-    if (timer) {
-      clearTimeout(timer)
-    }
-  })
+  return Promise.race([request, deadline]).finally(() => clearTimeout(timer))
 }
 
 export type ClaudeMcpAuthentication = {

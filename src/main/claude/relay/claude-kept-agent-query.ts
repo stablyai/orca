@@ -17,6 +17,15 @@ type PendingControl = {
 
 const MAX_PENDING_CONTROL_REQUESTS = 256
 
+class ClaudeControlTransportError extends Error {
+  readonly errorClass = 'ClaudeControlTransport'
+
+  constructor(cause: unknown) {
+    super(cause instanceof Error ? cause.message : String(cause), { cause })
+    this.name = 'ClaudeControlTransportError'
+  }
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
@@ -222,15 +231,19 @@ export class ClaudeKeptAgentQuery extends ClaudeKeptAgentControlMethods {
       this.writesInFlight >= MAX_PENDING_CONTROL_REQUESTS
     ) {
       return Promise.reject(
-        Object.assign(new Error('Too many pending Claude control requests'), {
-          errorClass: 'ClaudeControlTransport'
-        })
+        new ClaudeControlTransportError('Too many pending Claude control requests')
       )
     }
     const { subtype } = request
     return new Promise((resolve, reject) => {
       const id = randomBytes(8).toString('hex')
-      const line = JSON.stringify({ request_id: id, type: 'control_request', request })
+      let line: string
+      try {
+        line = JSON.stringify({ request_id: id, type: 'control_request', request })
+      } catch (error) {
+        reject(new ClaudeControlTransportError(error))
+        return
+      }
       const timer = setTimeout(() => {
         this.takePending(id)?.reject(new ClaudeControlRequestTimeoutError(subtype))
       }, timeoutMs)
@@ -239,7 +252,7 @@ export class ClaudeKeptAgentQuery extends ClaudeKeptAgentControlMethods {
 
       const failWrite = (error: unknown): void => {
         this.writesInFlight--
-        this.takePending(id)?.reject(error instanceof Error ? error : new Error(String(error)))
+        this.takePending(id)?.reject(new ClaudeControlTransportError(error))
       }
       this.writesInFlight++
       try {
