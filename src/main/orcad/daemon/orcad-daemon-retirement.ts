@@ -29,10 +29,13 @@ export async function countLiveOrcadDaemonSessions(): Promise<number | null> {
 }
 
 /** Reclaims ended records only when a fresh authoritative check shows nothing left to keep. */
-async function closeFinishedRelaysWhenIdle(): Promise<void> {
+async function closeFinishedRelaysWhenIdle(signal?: AbortSignal): Promise<void> {
+  if (signal?.aborted) {
+    return
+  }
   const { listDaemonGenerations } = await import('../diagnostics/orcad-terminal-census')
   const generations = await listDaemonGenerations()
-  if (!generations) {
+  if (!generations || signal?.aborted) {
     return
   }
   const sessions = generations.reduce((sum, generation) => sum + generation.sessions.length, 0)
@@ -47,7 +50,7 @@ async function closeFinishedRelaysWhenIdle(): Promise<void> {
     return
   }
   const { closeFinishedRelays } = await import('./orcad-finished-relays')
-  await closeFinishedRelays(generations)
+  await closeFinishedRelays(generations, undefined, signal)
 }
 
 type RetirementPorts = {
@@ -55,7 +58,7 @@ type RetirementPorts = {
   releaseFence: typeof releaseDaemonRetirementFence
   countLiveSessions: typeof countLiveOrcadDaemonSessions
   /** Before asking: ended agents' records would otherwise keep the daemon busy for a day. */
-  closeFinished: () => Promise<void>
+  closeFinished: (signal?: AbortSignal) => Promise<void>
   timeoutMs: number
   signal?: AbortSignal
 }
@@ -121,21 +124,32 @@ export async function retireOrcadDaemonIfIdle(
     providerRelayRoute() !== null ||
     getDaemonProvider() !== null
   const attempt = shouldCloseFinished
-    ? raceWithTimeoutOrAbort<'done', 'timed-out'>(
-        closeFinished()
-          .then(() => 'done' as const)
-          .catch(() => 'done' as const),
-        timeoutMs,
-        signal,
-        'timed-out'
-      )
-        .then((step) => {
-          if (step === 'timed-out' || !ownsFence()) {
+    ? (() => {
+        const closeController = new AbortController()
+        const onCallerAbort = (): void => closeController.abort()
+        signal?.addEventListener('abort', onCallerAbort, { once: true })
+        return raceWithTimeoutOrAbort<'done', 'timed-out'>(
+          closeFinished(closeController.signal)
+            .then(() => 'done' as const)
+            .catch(() => 'done' as const),
+          timeoutMs,
+          signal,
+          'timed-out'
+        )
+          .then((step) => {
+            signal?.removeEventListener('abort', onCallerAbort)
+            if (step === 'timed-out' || !ownsFence()) {
+              closeController.abort()
+              return { state: 'unverifiable' as const }
+            }
+            return request()
+          })
+          .catch(() => {
+            signal?.removeEventListener('abort', onCallerAbort)
+            closeController.abort()
             return { state: 'unverifiable' as const }
-          }
-          return request()
-        })
-        .catch(() => ({ state: 'unverifiable' as const }))
+          })
+      })()
     : request().catch(() => ({ state: 'unverifiable' as const }))
   const result = await raceWithTimeoutOrAbort<DaemonIdleRetirementResult, { state: 'timed-out' }>(
     attempt,

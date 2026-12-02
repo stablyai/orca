@@ -110,15 +110,7 @@ export async function collectOrcadTerminalCensus(
   }
 }
 
-export type NewerRelayClientState = 'none' | 'connected' | 'unconnected'
-
-function defaultNewerRelayState(): NewerRelayClientState {
-  const clients = newerDaemonRelayClients()
-  if (clients.length === 0) {
-    return 'none'
-  }
-  return clients.every((client) => client.isConnected()) ? 'connected' : 'unconnected'
-}
+const hasHeldNewerRelayClients = (): boolean => newerDaemonRelayClients().length > 0
 
 const defaultCountOutstandingForIdlePoll = (
   generations: readonly OrcadDaemonGenerationCensus[]
@@ -130,7 +122,7 @@ export async function countLiveOrcadDaemonWork(
   countOutstanding: (
     generations: readonly OrcadDaemonGenerationCensus[]
   ) => Promise<number | null> = defaultCountOutstandingForIdlePoll,
-  newerRelayState: () => NewerRelayClientState = defaultNewerRelayState,
+  hasHeldNewer: () => boolean = hasHeldNewerRelayClients,
   hasRelayRoute: () => boolean = () => providerRelayRoute() !== null
 ): Promise<number | null> {
   const generations = await listGenerations()
@@ -150,19 +142,18 @@ export async function countLiveOrcadDaemonWork(
   if (recorded > 0 && !endedOnlyRecords) {
     return recorded
   }
-  const newer = newerRelayState()
-  // Never cold-connect untouched held newer daemons on steady idle polls; stay conservative (unknown).
-  if (newer === 'unconnected') {
+  // Never add recurring idle polls against held newer daemons; stay conservative (unknown).
+  if (hasHeldNewer()) {
     return null
   }
   // A PTY-only daemon (e.g. Rust terminal host) reports liveRelays=0 while a separate relay daemon
   // on the route may still host chats.
   const mayHaveSeparateRelayDaemon =
     hasRelayRoute() && generations.some((generation) => generation.providerRelay === false)
-  if (recorded === 0 && newer === 'none' && !mayHaveSeparateRelayDaemon) {
+  if (recorded === 0 && !mayHaveSeparateRelayDaemon) {
     return 0
   }
-  // Ended-only records, a connected newer daemon, or a separate relay daemon need one fresh listing.
+  // Ended-only records or a separate relay daemon need one fresh listing.
   const outstanding = await countOutstanding(generations).catch(() => null)
   return outstanding === null ? null : sessions + outstanding
 }

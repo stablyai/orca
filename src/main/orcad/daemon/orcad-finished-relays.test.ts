@@ -131,6 +131,31 @@ describe('orcad finished relays and retirement proof', () => {
       newer: false
     }
     expect(await listRelaysByStart({ getClients: async () => [replaced] })).toBeNull()
+
+    // Cold newer-daemon client whose first connect reaches a replacement incarnation fails closed.
+    let coldConnected = false
+    const coldReplacedNewer: RelayListClient = {
+      protocolVersion: 69,
+      isConnected: () => coldConnected,
+      getDaemonIdentity: () =>
+        coldConnected
+          ? {
+              pid: 9,
+              protocolVersion: 69,
+              launchNonce: 'replaced-B',
+              startedAtMs: 2_000,
+              providerRelay: true
+            }
+          : null,
+      ensureConnectedWithin: async () => {
+        coldConnected = true
+      },
+      list: async () => ({ relays: [], daemonInstance: 'replaced-B', reportsOutputEnded: true }),
+      close: async () => ({ closed: true }),
+      newer: true,
+      expectedInstance: 'held-A'
+    }
+    expect(await listRelaysByStart({ getClients: async () => [coldReplacedNewer] })).toBeNull()
   })
 
   it('reclaims only genuinely finished relays with PR 8 close proof and never drops newer relays', async () => {
@@ -158,6 +183,29 @@ describe('orcad finished relays and retirement proof', () => {
     })
     const reclaimed = await closeFinishedRelays([], async () => [proven])
     expect(reclaimed).toEqual({ closed: 1, unproven: 1, skipped: false })
+
+    // Aborting during reclaim stops admitting queued closes past the in-flight batch.
+    const abortController = new AbortController()
+    let admittedCloses = 0
+    const pendingBatch: (() => void)[] = []
+    const queuedStart = makeStart({
+      relays: Array.from({ length: 24 }, (_, i) => relay({ relayId: `r-q-${i}` })),
+      close: vi.fn(
+        () =>
+          new Promise((resolve) => {
+            admittedCloses++
+            pendingBatch.push(() => resolve({ closed: true }))
+            if (admittedCloses === 8) {
+              abortController.abort()
+              for (const done of pendingBatch.splice(0)) {
+                done()
+              }
+            }
+          })
+      )
+    })
+    await closeFinishedRelays([], async () => [queuedStart], abortController.signal)
+    expect(admittedCloses).toBe(8)
   })
 
   it('reclaims finished relays before rechecking atomic idle retirement and does not call request after closeFinished timeout', async () => {

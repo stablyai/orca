@@ -35,12 +35,12 @@ describe('orcad idle relay census performance contract', () => {
         const count = await countLiveOrcadDaemonWork(
           async () => generations,
           countOutstanding,
-          () => 'none',
+          () => false,
           () => false
         )
         expect(count).toBe(5)
       }
-      // Untouched unconnected newer daemon also performs zero listings across 10x polls.
+      // Held newer daemon performs zero recurring idle listings across 10x polls.
       const zeroGen: OrcadDaemonGenerationCensus[] = [
         { protocolVersion: 67, sessions: [], liveRelays: 0, runningRelays: 0 }
       ]
@@ -48,7 +48,7 @@ describe('orcad idle relay census performance contract', () => {
         const count = await countLiveOrcadDaemonWork(
           async () => zeroGen,
           countOutstanding,
-          () => 'unconnected',
+          () => true,
           () => false
         )
         expect(count).toBeNull()
