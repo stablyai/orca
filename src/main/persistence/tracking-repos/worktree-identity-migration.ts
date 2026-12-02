@@ -5,8 +5,10 @@ import {
 import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
 import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
 import { withCrossStoreChildKey } from '../../../shared/worktree/lineage/cross-store-lineage-records'
-import { workspaceSessionPartitionHostId } from '../../../shared/workspace-session/workspace-session-partition-owner'
-import { workspaceSessionPartitionIdsForHost } from '../restoring-sessions/session-owner-removal'
+import {
+  workspaceSessionPartitionHostId,
+  workspaceSessionPartitionIdsForHost
+} from '../../../shared/workspace-session/workspace-session-partition-owner'
 import { migrateWorkspaceSessionWorktreeIdentity } from './worktree-identity-session-migration'
 import { replaceWorkspaceSessionPartitions } from '../restoring-sessions/workspace-session-partition-replacement'
 import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
