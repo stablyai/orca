@@ -6,21 +6,15 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { useTranslate } from '@/i18n/use-translate'
 import { openCloudBotPage } from './cloud-bot-page-open'
 import { useCloudBotsAccess } from './use-cloud-bots-access'
-import { useCloudBotsQuery } from './use-cloud-bots-query'
+import type { CloudBotsSidebar } from './use-cloud-bots-sidebar'
 
-const NEEDS_YOU_POLL_MS = 60_000
-
-function NeedsYouDot(): React.JSX.Element | null {
-  const needsYou = useCloudBotsQuery('needsYou', {}, NEEDS_YOU_POLL_MS)
-  return needsYou.state === 'ready' && needsYou.value.items.length > 0 ? (
-    <span
-      aria-hidden
-      className="absolute top-0.5 right-0.5 size-1.5 rounded-full bg-status-warning"
-    />
-  ) : null
-}
-
-export function CloudBotsSidebarButton(): React.JSX.Element | null {
+/** The team's cloud bots page, with a dot while anything needs you (read by the section's group). */
+export function CloudBotsSidebarButton({
+  sidebar
+}: {
+  sidebar: CloudBotsSidebar
+}): React.JSX.Element | null {
+  const needsYou = sidebar.state === 'ready' || sidebar.state === 'folded' ? sidebar.needsYou : 0
   const t = useTranslate()
   const access = useCloudBotsAccess()
   if (access === 'off') {
@@ -39,7 +33,12 @@ export function CloudBotsSidebarButton(): React.JSX.Element | null {
           onClick={() => openCloudBotPage({ botId: null, view: 'runs' })}
         >
           <Cloud className="size-3" />
-          <NeedsYouDot />
+          {needsYou > 0 ? (
+            <span
+              aria-hidden
+              className="absolute top-0.5 right-0.5 size-1.5 rounded-full bg-status-warning"
+            />
+          ) : null}
         </Button>
       </TooltipTrigger>
       <TooltipContent side="bottom" sideOffset={6}>

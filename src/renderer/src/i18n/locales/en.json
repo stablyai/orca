@@ -35080,7 +35080,19 @@
     },
     "cancel": "Cancel",
     "sidebar": {
-      "open": "Orca Cloud bots"
+      "open": "Orca Cloud bots",
+      "draft": "Setup not finished",
+      "pausedSetup": "Paused: setup checks",
+      "paused": "Paused",
+      "off": "Turned off",
+      "working": "Working",
+      "idle": "Ready",
+      "needsYouLabel_one": "{{count}} item needs you",
+      "needsYouLabel_other": "{{count}} items need you",
+      "group": "Orca Cloud bots",
+      "title": "Orca Cloud",
+      "loadFailed": "Couldn’t load cloud bots.",
+      "pausedAgentLogin": "Paused: needs an agent login"
     },
     "phase": {
       "queued": "Queued",

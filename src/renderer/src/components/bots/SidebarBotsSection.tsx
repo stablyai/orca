@@ -44,6 +44,7 @@ import { NewBotDialog } from './NewBotDialog'
 import { openBotShareLink } from './sharing/bot-share-receive-open'
 import { BotSidebarOptionsMenu } from './BotSidebarOptionsMenu'
 import { CloudBotsSidebarButton } from '../cloud-bots/CloudBotsSidebarButton'
+import { CloudBotsSidebarGroup, useCloudBotsSidebar } from '../cloud-bots/CloudBotsSidebarGroup'
 import { useBotSidebarArrangement } from './use-bot-sidebar-arrangement'
 import { ImportBotDialog } from './ImportBotDialog'
 import { botErrorMessage } from './bot-presentation'
@@ -115,6 +116,8 @@ export function SidebarBotsSection({
   // Folds even while empty, so the onboarding card can be put away. A fold landing mid-search
   // (another writer) still leaves the results showing until the search ends.
   const collapsed = savedCollapsed && !searchOpen
+  const cloudBots = useCloudBotsSidebar(!collapsed) // Orca Cloud bots under the computer bots
+  const cloudRows = cloudBots.state === 'ready' && cloudBots.rows.length > 0
   // The + menu unmounts with the folded header's controls; a fold it didn't see must not reopen it on unfold.
   if (collapsed && newMenuOpen) {
     setNewMenuOpen(false)
@@ -224,7 +227,7 @@ export function SidebarBotsSection({
                 />
               ) : null}
               {hasEntries ? <BotSidebarOptionsMenu /> : null}
-              <CloudBotsSidebarButton />
+              <CloudBotsSidebarButton sidebar={cloudBots} />
               <DropdownMenu open={newMenuOpen} onOpenChange={setNewMenuOpen}>
                 <Tooltip>
                   <TooltipTrigger asChild>
@@ -326,7 +329,7 @@ export function SidebarBotsSection({
             data-bot-sidebar-list=""
             className={cn(
               'bot-sidebar-scrollbar relative flex min-h-0 flex-col overflow-y-auto overscroll-y-contain [overflow-anchor:none]',
-              entries.length > 0 && 'pb-1 px-1',
+              (entries.length > 0 || cloudRows) && 'pb-1 px-1',
               collapsed && 'hidden'
             )}
           >
@@ -338,7 +341,7 @@ export function SidebarBotsSection({
                 </div>
               )
             ) : entries.length === 0 ? (
-              collapsed ? null : (
+              collapsed || cloudRows || cloudBots.state === 'loading' ? null : (
                 <SidebarBotsEmptyState onNewBot={openNewBot} />
               )
             ) : collapsed ? null : (
@@ -387,6 +390,7 @@ export function SidebarBotsSection({
                 ) : null}
               </>
             )}
+            {collapsed ? null : <CloudBotsSidebarGroup sidebar={cloudBots} />}
           </div>
         </BotsRevealProvider>
       </BotSidebarSearchHost>
