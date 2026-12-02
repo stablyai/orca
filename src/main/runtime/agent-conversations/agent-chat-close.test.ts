@@ -179,6 +179,35 @@ it('drops the journal hide when a phone selects the tab after admission but befo
     expect(rig.store.listVisibleSessionIds()).toContain(sessionId)
   }))
 
+it('drops the journal hide when the desktop window selects the tab before the write commits', () =>
+  withSettledBotChat(async ({ rig, ctx, runtime, bot, sessionId }) => {
+    const workspaceId = folderWorkspaceKey(bot.folderWorkspaceId)
+    const tabId = rig.host.getSessionTabId(sessionId)!
+    const hide = rig.host.setSessionTabVisibility.bind(rig.host)
+    vi.spyOn(rig.host, 'setSessionTabVisibility').mockImplementation((id, visible, tab, opts) =>
+      hide(id, visible, tab, {
+        ...opts,
+        // Held after admission: the window's live graph lands with the tab active, the profile save has not.
+        check: () => {
+          opts?.check?.()
+          if (!visible) {
+            runtime.storeMobileSessionSnapshot(workspaceId, {
+              worktree: workspaceId,
+              publicationEpoch: 'desktop',
+              snapshotVersion: 1,
+              activeTabId: tabId,
+              tabGroups: [],
+              // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the guard facts read only the id, type, session and active flag of a row.
+              tabs: [{ id: tabId, type: 'agent-session', sessionId, isActive: true }] as never
+            } as never)
+          }
+        }
+      })
+    )
+    expect(await closeFinishedAgentChats(ctx, options)).toMatchObject({ candidates: 1, closed: 0 })
+    expect(rig.store.listVisibleSessionIds()).toContain(sessionId)
+  }))
+
 it('keeps the exact tab when a client selection lands while the window’s reply is still held', () =>
   withSettledBotChat(async ({ rig, ctx, runtime, sessionId }) => {
     vi.mocked(runtime.readChatCloseRevision).mockRestore()
