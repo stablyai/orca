@@ -23,7 +23,11 @@ import {
 
 export class ClientSessionTabSelectionStore {
   private statesByClient = new Map<string, Map<string, StoredClientSessionTabSelection>>()
-  private persistListener: ((state: PersistedMobileClientTabSelections) => void) | null = null
+  private persistListener:
+    | ((state: PersistedMobileClientTabSelections, options: { durable: boolean }) => void)
+    | null = null
+  // Without a pairing registry no phone can have been shown anything.
+  private unrecordedExposure: () => boolean = () => false
 
   // Persist across host restart so phones do not snap back to the first tab.
   hydrate(persisted: PersistedMobileClientTabSelections): void {
@@ -43,7 +47,14 @@ export class ClientSessionTabSelectionStore {
     }
   }
 
-  setPersistListener(listener: (state: PersistedMobileClientTabSelections) => void): void {
+  /** A phone paired on an older host was shown workspaces this store never recorded; unknown counts as shown. */
+  setUnrecordedExposureSource(source: () => boolean): void {
+    this.unrecordedExposure = source
+  }
+
+  setPersistListener(
+    listener: (state: PersistedMobileClientTabSelections, options: { durable: boolean }) => void
+  ): void {
     this.persistListener = listener
   }
 
@@ -66,8 +77,8 @@ export class ClientSessionTabSelectionStore {
 
   private writes = 0
 
-  private persistNow(): void {
-    this.persistListener?.(this.serialize())
+  private persistNow(durable = false): void {
+    this.persistListener?.(this.serialize(), { durable })
   }
 
   private getStatesByWorktree(
@@ -139,7 +150,8 @@ export class ClientSessionTabSelectionStore {
         : state.topologyBeforeClose
     })
     if (exposes) {
-      this.persistNow()
+      // Written now, not after the debounce: after a crash the guard must still know it was shown.
+      this.persistNow(true)
     }
     return {
       ...projected.snapshot,
@@ -173,6 +185,9 @@ export class ClientSessionTabSelectionStore {
 
   /** A paired client that was ever shown this workspace, even only its first projection, may hold an unsent draft only its own device can see. */
   hasClientSelection(worktreeId: string): boolean {
+    if (this.unrecordedExposure()) {
+      return true
+    }
     for (const worktrees of this.statesByClient.values()) {
       if (worktrees.has(worktreeId)) {
         return true

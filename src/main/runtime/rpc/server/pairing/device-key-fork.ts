@@ -68,6 +68,8 @@ export function planDeviceKeyFork(
     credentialKind: 'device-key',
     devicePublicKeyB64,
     forkedFrom: legacy.deviceId,
+    // The same installation: drafts it kept under the old row are still unrecorded.
+    ...(legacy.recordsExposure ? { recordsExposure: true as const } : {}),
     ...(options.ephemeral ? { ephemeral: true as const } : {}),
     // Preserve orchestration ownership through migration.
     callerFingerprint: devicePrincipalOf(legacy).callerFingerprint,

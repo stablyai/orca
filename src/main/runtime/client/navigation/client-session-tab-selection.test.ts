@@ -6,6 +6,7 @@ import type {
 import { MobileSessionSnapshotsByWorktree } from '../../session-tabs/publication/mobile-session-snapshots-by-worktree'
 import { projectStructuredSessionTab } from '../../session-tabs/chat/structured-session-tab-publication'
 import { ClientSessionTabSelectionStore } from './client-session-tab-selection'
+import type { PersistedMobileClientTabSelections } from '../../../../shared/orca-profiles/persisted-state-types'
 
 const WORKTREE = 'wt-1'
 const SESSION_ID = 'chat-1'
@@ -80,15 +81,20 @@ describe('closed chat tabs across clients', () => {
   it('keeps a projection-only exposure across a host restart without pinning the phone to a tab', () => {
     const host = hostWithSelections()
     host.publishChat()
-    const saved: unknown[] = []
-    host.selections.setPersistListener((state) => saved.push(state))
+    const saved: {
+      state: PersistedMobileClientTabSelections
+      durable: boolean
+    }[] = []
+    host.selections.setPersistListener((state, { durable }) => saved.push({ state, durable }))
     // The phone only shows the chat it was first given, and may type a draft into it.
     expect(host.shown('phone')).toEqual([CHAT_ID])
-    // Written before the projection is published, so a restart right after still knows.
+    // Written durably as the projection is published, so a crash right after still knows.
+    expect(saved.map(({ durable }) => durable)).toEqual([true])
+    expect(host.shown('phone')).toEqual([CHAT_ID])
     expect(saved).toHaveLength(1)
 
     const restarted = new ClientSessionTabSelectionStore()
-    restarted.hydrate(host.selections.serialize())
+    restarted.hydrate(saved[0].state)
     expect(restarted.hasClientSelection(WORKTREE)).toBe(true)
     // Still an exposure, not a pick: the phone keeps following the host's selection.
     expect(restarted.serialize()).toEqual(host.selections.serialize())

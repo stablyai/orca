@@ -31,6 +31,7 @@ import {
   mobilePairingConnectionModeOf,
   findPrincipalDevice,
   findTokenDevice,
+  hasUnrecordedExposure,
   type AuthenticatedPrincipalBinding,
   lookupDeviceKeyRow,
   type DeviceEntry,
@@ -232,6 +233,12 @@ export class DeviceRegistry extends DeviceRegistrySightings {
       this.adoptExternalEdits({ fresh: true })
     }
     return this.devices
+  }
+
+  /** True while a paired phone may hold a draft for a workspace this host never recorded showing it. */
+  hasPairedPhoneWithUnrecordedExposure(): boolean {
+    this.adoptExternalEdits()
+    return !this.isReadable() || this.registryDoubtful || this.devices.some(hasUnrecordedExposure)
   }
 
   validateToken(token: string): DeviceEntry | null {

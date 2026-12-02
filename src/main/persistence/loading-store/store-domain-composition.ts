@@ -159,7 +159,7 @@ export function createStoreDomains(runtime: StoreRuntimeState): StoreDomains {
   const metadata = new MetadataLineageOperations(runtime, scheduling, sessions)
   const projects = new ProjectCollectionOperations(runtime, repos, scheduling, metadata)
   const automations = new AutomationPersistence(runtime, flushBarriers, preferences)
-  const mobileTabSelections = new MobileTabSelectionPersistence(runtime, scheduling)
+  const mobileTabSelections = new MobileTabSelectionPersistence(runtime, scheduling, flushBarriers)
   const remoteLayoutSnapshots = new RemoteLayoutSnapshotPersistence(runtime, scheduling)
   const sparsePresets = new SparsePresetPersistence(runtime, scheduling)
   const ptyBindings = new PtyBindingPersistenceOperations(runtime, sessions)

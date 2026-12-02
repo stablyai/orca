@@ -24,6 +24,8 @@ export type DeviceEntry = {
   scope: DeviceScope
   pairedAt: number
   lastSeenAt: number
+  // Set on rows minted by a host that records what each phone was shown; absent rows may hold a draft anywhere.
+  recordsExposure?: true
   // Where its latest direct (non-Relay) connection came from; absent until one after this field shipped.
   lastSourceClass?: NetworkSourceClass
   relayBinding?: RelayDeviceBinding
@@ -89,6 +91,11 @@ export type DeviceKeyLookup =
 // Never-scanned QR tokens are not paired devices.
 export function isPairedMobileDevice(device: DeviceEntry): boolean {
   return device.scope === 'mobile' && device.lastSeenAt > 0
+}
+
+// Paired on an older host, which kept no record of the workspaces it showed this phone.
+export function hasUnrecordedExposure(device: DeviceEntry): boolean {
+  return isPairedMobileDevice(device) && device.recordsExposure !== true
 }
 
 // Only unscanned token rows are rotatable pairing offers; keyed rows never are.

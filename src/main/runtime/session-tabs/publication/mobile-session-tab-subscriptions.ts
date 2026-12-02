@@ -148,6 +148,10 @@ export abstract class RuntimeMobileSessionTabSubscriptions extends RuntimeWorksp
     }
   }
 
+  setUnrecordedPhoneExposureSource(source: () => boolean): void {
+    this.clientSessionTabSelections.setUnrecordedExposureSource(source)
+  }
+
   forgetClientNavigationState(clientNavigationId: string): void {
     this.clientSessionTabSelections.forgetClient(clientNavigationId)
     this.clientHostedPageReconciliation.forgetClient(clientNavigationId)
