@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { open, readFile, rm } from 'node:fs/promises'
+import { open, readFile, rm, type FileHandle } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { runProcess } from '@orca/process-host'
 import type { NodeRuntimeTarget } from '../../../shared/node-runtime/node-runtime-pin'
@@ -21,7 +21,12 @@ import type { OrcadHostTransport } from './orcad-host-transport'
 import { remoteNodeRuntimeDir } from './orcad-remote-node-runtime-commands'
 import type { InstallLockOwnerFile } from './remote-install-lock-commands'
 import { INSTALL_LOCK_FENCE_EXIT_CODE } from './remote-install-lock-holder-commands'
-import { localInstallGateFile, lockLocalInstallGate } from './remote-install-local-gate'
+import {
+  LOCAL_INSTALL_GATE_FILENAME,
+  localInstallGateFile,
+  lockLocalInstallDescriptor,
+  lockLocalInstallGate
+} from './remote-install-local-gate'
 import { probeRemoteInstallCompleteCommand } from './remote-install-completeness-command'
 import type { RemoteInstallModel } from './remote-install-model'
 import { uploadRemoteInstallDirectory, writeRemoteInstallFile } from './remote-install-transfers'
@@ -106,6 +111,41 @@ export async function referenceLocalNodeRuntime(options: {
   )
 }
 
+async function lockUploadDescriptor(handle: FileHandle, purpose: string, signal?: AbortSignal) {
+  const locked = await runProcess({
+    program: 'sh',
+    args: ['-c', lockLocalInstallDescriptor(3, 'exit 1', 'exit 1', true)],
+    stdio: ['ignore', 'pipe', 'pipe', handle.fd],
+    launch: () => null,
+    detached: true,
+    terminationBarrier: 'wait-for-posix-group',
+    signal
+  })
+  signal?.throwIfAborted()
+  if (locked.code !== 0) {
+    throw new Error(`Could not lock the ${purpose} on the install filesystem.`)
+  }
+}
+
+async function lockLocalUpload(slot: string, marker: string, signal?: AbortSignal) {
+  const gate = await open(join(dirname(slot), LOCAL_INSTALL_GATE_FILENAME), 'r+')
+  try {
+    // Exclude the sweep until the new marker has a confirmed writer lock.
+    await lockUploadDescriptor(gate, 'local server staging gate', signal)
+    const lease = await open(marker, 'wx+', 0o600)
+    try {
+      await lockUploadDescriptor(lease, 'private local server upload stage', signal)
+      return lease
+    } catch (error) {
+      await rm(marker, { force: true }).catch(() => undefined)
+      await lease.close()
+      throw error
+    }
+  } finally {
+    await gate.close()
+  }
+}
+
 export async function publishLocalOrcadInstall(options: {
   conn: OrcadHostTransport
   host: RemoteHostPlatform
@@ -125,21 +165,9 @@ export async function publishLocalOrcadInstall(options: {
   // Keep private copies beside the slot so replacing a stale slot cannot redirect their writes.
   const stage = join(dirname(slot), ORCAD_LOCAL_UPLOAD_DIR, `.local-upload-${randomUUID()}`)
   const marker = `${stage}.owner`
-  const lease = await open(marker, 'wx+', 0o600)
+  const lease = await lockLocalUpload(slot, marker, signal)
   let unconfirmed = false
   try {
-    // flock locks the inherited open description, which Node retains until all copying settles.
-    const locked = await runProcess({
-      program: 'flock',
-      args: ['-xn', '3'],
-      stdio: ['ignore', 'pipe', 'pipe', lease.fd],
-      launch: () => null,
-      signal
-    })
-    signal?.throwIfAborted()
-    if (locked.code !== 0) {
-      throw new Error('Could not lock the private local server upload stage.')
-    }
     await execCommand(
       conn,
       `[ -f ${quotePosixShell(marker)} ] && mkdir -m 700 -- ${quotePosixShell(stage)}`,

@@ -325,6 +325,9 @@ describe.skipIf(process.platform === 'win32')('local Orca staging', () => {
         })
       ])
       try {
+        const uploads = join(slot, '..', '.local-uploads')
+        const live = (await readdir(uploads)).sort()
+        expect(live).toEqual([expect.stringMatching(/^\.local-upload-/), `${live[0]}.owner`])
         const aged = new Date('2000-01-01T00:00:00Z')
         await utimes(join(slot, RELAY_INSTALL_LOCK_NAME), aged, aged)
         const successor = join(root, 'successor')
@@ -341,6 +344,7 @@ describe.skipIf(process.platform === 'win32')('local Orca staging', () => {
             slot
           )
         ).resolves.toBe('uploaded')
+        expect((await readdir(uploads)).sort()).toEqual(live)
       } finally {
         release()
         await outcome
