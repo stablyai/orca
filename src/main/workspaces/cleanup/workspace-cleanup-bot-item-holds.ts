@@ -1,4 +1,8 @@
 import type { PRInfo } from '../../../shared/github/pull-requests/pull-request-types'
+import {
+  getRepoExecutionHostId,
+  type ExecutionHostId
+} from '../../../shared/execution-host/execution-host'
 import type { Repo } from '../../../shared/repository/repo-types'
 import type { PRCacheView } from '../../../shared/sidebar-list/feed-facts/workspace-review-facts'
 import type { RuntimeWorktreePsSummary } from '../../../shared/worktree/catalog/runtime-worktree-contracts'
@@ -79,7 +83,10 @@ export async function readBotItemsCleanupHolds(args: {
 export function collectWorktreeBotItemsCleanupQuery(args: {
   store: RuntimeStore
   prCache: PRCacheView<PRInfo>
-  worktrees: readonly Pick<RuntimeWorktreePsSummary, 'worktreeId' | 'repoId' | 'branch' | 'path'>[]
+  worktrees: readonly (Pick<
+    RuntimeWorktreePsSummary,
+    'worktreeId' | 'repoId' | 'branch' | 'path' | 'hostId'
+  > & { executionHostId?: ExecutionHostId })[]
   repos: ReadonlyMap<string, Repo>
   orchestrationSnapshot: BotOrchestrationSnapshot
 }) {
@@ -94,7 +101,8 @@ export function collectWorktreeBotItemsCleanupQuery(args: {
     for (const id of orchestrationByWorktreeId?.get(summary.worktreeId)?.dispatchIds ?? []) {
       dispatches.add(id)
     }
-    const meta = store.getWorktreeMeta(summary.worktreeId)
+    const hostId = summary.executionHostId ?? summary.hostId ?? getRepoExecutionHostId(repo)
+    const meta = store.peekWorktreeMetaForHost?.(summary.worktreeId, hostId)
     if (meta?.automationProvenance) {
       automations.add(meta.automationProvenance.automationId)
     }

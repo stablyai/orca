@@ -6,7 +6,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Bot } from '../../../shared/bot-types'
 import type { PRInfo } from '../../../shared/github/pull-requests/pull-request-types'
 import type { Repo } from '../../../shared/repository/repo-types'
+import { getDefaultPersistedState } from '../../../shared/orca-profiles/constants'
 import type { RuntimeWorktreePsSummary } from '../../../shared/worktree/catalog/runtime-worktree-contracts'
+import { composeWorktreeHostIdentity } from '../../../shared/worktree/host-qualified-identity'
+import { canonicalWorktreeIdentity } from '../../../shared/worktree/identity'
+import type { WorktreeMeta } from '../../../shared/worktree/meta-types'
 import {
   folderWorkspaceKey,
   worktreeWorkspaceKey
@@ -35,6 +39,7 @@ import { removeWorkspacesForCleanup } from './workspace-cleanup-removal-step'
 import { collectWorkspaceCleanupWorkspaces } from './workspace-cleanup-run-evidence'
 import { WorkspaceCleanupRunner } from './workspace-cleanup-runner'
 import { readWorkspaceCleanupRunHistory } from './workspace-cleanup-run-history'
+import { peekWorktreeMetaForHost } from '../../persistence/loading-store/worktree-metadata/worktree-identity-metadata'
 
 const NOW = 1_800_000_000_000
 const OLD_ACTIVITY = NOW - WORKSPACE_CLEANUP_RULE_GRACE_MS - 60_000
@@ -175,6 +180,53 @@ function seedSettledBotWorker(db: OrchestrationDb, dispatchId: string, worktreeI
        ) VALUES (?, ?, ?, ?, ?, 'released', 'released', ?)`
     )
     .run(`res-${dispatchId}`, dispatchId, dispatchId, worktreeId, `worker:${dispatchId}`, createdAt)
+}
+
+function metadataWithRemoteLegacyOwner(repo: Repo, worktreeId: string) {
+  const state = getDefaultPersistedState(repo.path)
+  const remote: WorktreeMeta = {
+    hostId: 'ssh:other-host',
+    instanceId: 'remote-instance',
+    displayName: 'Remote worktree',
+    comment: '',
+    linkedIssue: null,
+    linkedPR: null,
+    linkedLinearIssue: null,
+    isArchived: false,
+    isUnread: false,
+    isPinned: false,
+    sortOrder: 0,
+    lastActivityAt: OLD_ACTIVITY
+  }
+  const local: WorktreeMeta = {
+    ...remote,
+    hostId: LOCAL_EXECUTION_HOST_ID,
+    instanceId: 'local-instance',
+    displayName: 'Local automation worktree',
+    automationProvenance: {
+      kind: 'created-by-automation',
+      automationId: 'local-automation',
+      automationRunId: 'local-run',
+      automationNameSnapshot: 'Local automation',
+      automationRunTitleSnapshot: 'Local per-run worktree',
+      executionTargetType: 'local',
+      executionTargetId: LOCAL_EXECUTION_HOST_ID,
+      projectId: repo.id,
+      repoId: repo.id,
+      createdAt: OLD_ACTIVITY
+    }
+  }
+  const localKey = canonicalWorktreeIdentity({
+    worktreeId,
+    executionHostId: LOCAL_EXECUTION_HOST_ID,
+    instanceId: local.instanceId!
+  })
+  state.worktreeMeta[worktreeId] = remote
+  state.worktreeMetaByIdentity = { [localKey]: local }
+  state.worktreeIdentityAliases = {
+    [composeWorktreeHostIdentity(LOCAL_EXECUTION_HOST_ID, worktreeId)]: [localKey]
+  }
+  return state
 }
 
 afterEach(() => {
@@ -364,6 +416,10 @@ describe('dedicated bot worktree qualification and human-only fast path', () => 
     { change: 'pending question while deletion waits for sleep', outcome: 'kept' },
     { change: 'worker attaches to a general candidate while queued', outcome: 'kept' },
     { change: 'item attaches after the final item snapshot', outcome: 'kept' },
+    {
+      change: 'an automation item on a local worktree with a same-ID remote twin',
+      outcome: 'kept'
+    },
     { change: 'cleanup stops while deletion waits for sleep', outcome: 'failed' },
     { change: 'no change', outcome: 'removed' }
   ])('rechecks bot work before removal with $change', async ({ change, outcome }) => {
@@ -373,7 +429,9 @@ describe('dedicated bot worktree qualification and human-only fast path', () => 
     openDbs.push({ close: () => db.close() }, { close: () => items.dispose() })
     const generalCandidate = change === 'worker attaches to a general candidate while queued'
     const lateItem = change === 'item attaches after the final item snapshot'
-    if (!generalCandidate) {
+    const sameIdRemoteTwin =
+      change === 'an automation item on a local worktree with a same-ID remote twin'
+    if (!generalCandidate && !sameIdRemoteTwin) {
       seedSettledBotWorker(db, 'finished', worktreeId)
     }
 
@@ -383,20 +441,27 @@ describe('dedicated bot worktree qualification and human-only fast path', () => 
       path: worktreePath,
       branch: 'refs/heads/bot/task-1'
     })
+    const metadata = sameIdRemoteTwin
+      ? { state: metadataWithRemoteLegacyOwner(repo, worktreeId) }
+      : null
     let duringGitScan: (() => void) | undefined
     const store = partialRuntimeStore({
       getRepos: () => [repo],
-      getWorktreeMetaForHost: (id) => {
+      getWorktreeMeta: (id) => metadata?.state.worktreeMeta[id],
+      peekWorktreeMetaForHost: (id, hostId) =>
+        metadata ? peekWorktreeMetaForHost(metadata, id, hostId) : undefined,
+      getWorktreeMetaForHost: (id, hostId) => {
         if (id === worktreeId) {
           const attach = duringGitScan
           duringGitScan = undefined
           attach?.()
         }
-        return undefined
+        return metadata ? peekWorktreeMetaForHost(metadata, id, hostId) : undefined
       }
     })
     const switchRules = change === 'pending question after switching rules'
-    const useGeneralRule = generalCandidate || change === 'pending question with a general rule'
+    const useGeneralRule =
+      generalCandidate || sameIdRemoteTwin || change === 'pending question with a general rule'
     const now = () => NOW + (switchRules || useGeneralRule ? 2 * 24 * 60 * 60 * 1000 : 0)
     const generalRules = {
       ...getDefaultWorkspaceCleanupRules(),
@@ -417,7 +482,7 @@ describe('dedicated bot worktree qualification and human-only fast path', () => 
                   VALUES ('active', 'ready', ?)`)
         .run(worktreeId)
     }
-    const addItem = (dispatchId: string) =>
+    const addItem = (ref: string, kind: 'dispatch' | 'automation' = 'dispatch') =>
       remote.add(
         {
           ownerBotId: 'bot-1',
@@ -425,7 +490,7 @@ describe('dedicated bot worktree qualification and human-only fast path', () => 
           source: { kind: 'home', title: 'Home' },
           title: 'New work',
           status: 'working',
-          links: [{ kind: 'dispatch', ref: dispatchId }]
+          links: [{ kind, ref }]
         },
         { kind: 'bot', botId: 'bot-1', chatId: 'chat-1' }
       )
@@ -481,6 +546,9 @@ describe('dedicated bot worktree qualification and human-only fast path', () => 
       action: 'delete',
       reason
     })
+    if (sameIdRemoteTwin) {
+      await addItem('local-automation', 'automation')
+    }
 
     const releaseSleep = Promise.withResolvers<void>()
     const stopWhileQueued = change === 'cleanup stops while deletion waits for sleep'
@@ -515,7 +583,7 @@ describe('dedicated bot worktree qualification and human-only fast path', () => 
       } else if (
         change === 'pending question' ||
         switchRules ||
-        (useGeneralRule && !generalCandidate)
+        change === 'pending question with a general rule'
       ) {
         addQuestion()
       }
