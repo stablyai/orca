@@ -207,7 +207,7 @@ describe.skipIf(process.platform === 'win32')('local Orca staging', () => {
         })
       ])
       try {
-        const aged = new Date(Date.now() - 30 * 60 * 1000)
+        const aged = new Date('2000-01-01T00:00:00Z')
         await utimes(join(slot, RELAY_INSTALL_LOCK_NAME), aged, aged)
         const successor = join(root, 'successor')
         await mkdir(successor)
@@ -269,7 +269,7 @@ describe.skipIf(process.platform === 'win32')('local Orca staging', () => {
           await mkdir(dir)
           await writeFile(join(dir, '.verified'), '')
         }
-        const aged = new Date(Date.now() - 60_000)
+        const aged = new Date('2000-01-01T00:00:00Z')
         await utimes(join(installed, '.verified'), aged, aged)
         await utimes(join(unused, '.verified'), aged, aged)
         await gcRemoteNodeRuntimeStore(generic, host, root, { currentPins: [] })
