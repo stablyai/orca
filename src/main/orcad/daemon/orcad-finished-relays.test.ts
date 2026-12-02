@@ -156,6 +156,8 @@ describe('orcad finished relays and retirement proof', () => {
       expectedInstance: 'held-A'
     }
     expect(await listRelaysByStart({ getClients: async () => [coldReplacedNewer] })).toBeNull()
+    // Retrying after connect must STILL reject replacement-B against expectedInstance held-A.
+    expect(await listRelaysByStart({ getClients: async () => [coldReplacedNewer] })).toBeNull()
   })
 
   it('reclaims only genuinely finished relays with PR 8 close proof and never drops newer relays', async () => {
@@ -172,7 +174,7 @@ describe('orcad finished relays and retirement proof', () => {
       relays: [relay({ relayId: 'r-newer' })]
     })
     const withNewer = await closeFinishedRelays([], async () => [current, newer])
-    expect(withNewer).toEqual({ closed: 0, unproven: 0, skipped: true })
+    expect(withNewer).toMatchObject({ closed: 0, unproven: 0, skipped: true, outstandingCount: 1 })
     expect(current.close).not.toHaveBeenCalled()
     expect(newer.close).not.toHaveBeenCalled()
 
@@ -182,7 +184,7 @@ describe('orcad finished relays and retirement proof', () => {
       close: vi.fn().mockResolvedValueOnce({ closed: true }).mockResolvedValueOnce({})
     })
     const reclaimed = await closeFinishedRelays([], async () => [proven])
-    expect(reclaimed).toEqual({ closed: 1, unproven: 1, skipped: false })
+    expect(reclaimed).toMatchObject({ closed: 1, unproven: 1, skipped: false })
 
     // Aborting during reclaim stops admitting queued closes past the in-flight batch.
     const abortController = new AbortController()
@@ -377,7 +379,7 @@ describe('orcad finished relays and retirement proof', () => {
           [{ protocolVersion: 67, daemonInstance: 'real-start-1', liveRelays: 1 }],
           async () => whileDraining
         )
-      ).toEqual({ closed: 0, unproven: 0, skipped: true })
+      ).toMatchObject({ closed: 0, unproven: 0, skipped: true, outstandingCount: 1 })
       expect(host.liveCount).toBe(1)
 
       // Once stdout ends, outputEnded becomes true and reclaim succeeds with `{ closed: true }`.
@@ -393,7 +395,7 @@ describe('orcad finished relays and retirement proof', () => {
         [{ protocolVersion: 67, daemonInstance: 'real-start-1', liveRelays: 1 }],
         async () => afterDrain
       )
-      expect(reclaimed).toEqual({ closed: 1, unproven: 0, skipped: false })
+      expect(reclaimed).toMatchObject({ closed: 1, unproven: 0, skipped: false })
       expect(host.liveCount).toBe(0)
       expect(host.idle()).toBe(true)
     } finally {

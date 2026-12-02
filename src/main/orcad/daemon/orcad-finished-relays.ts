@@ -19,7 +19,12 @@ export type RelayCensusGeneration = {
   liveRelays: number
 }
 
-export type CloseFinishedRelaysResult = { closed: number; unproven: number; skipped: boolean }
+export type CloseFinishedRelaysResult = {
+  closed: number
+  unproven: number
+  skipped: boolean
+  outstandingCount?: number | null
+}
 
 /** PR 8 close proof: older daemons returning `{}` or `{ closed: false }` never count as reclaimed. */
 export const isExplicitRelayCloseProof = (result: unknown): boolean =>
@@ -130,17 +135,24 @@ export async function countOutstandingRelays(
 /** Reclaims finished exited records with same-start stream-end + PR 8 close proof; stops admitting on abort. */
 export async function closeFinishedRelays(
   generations: readonly RelayCensusGeneration[] = [],
-  listStarts: () => Promise<RelayStartListing[] | null> = () =>
-    listRelaysByStart({ knownZeroRelayProtocols: zeroRelayProtocols(generations) }),
+  listStarts: (signal?: AbortSignal) => Promise<RelayStartListing[] | null> = (abortSignal) =>
+    listRelaysByStart({
+      knownZeroRelayProtocols: zeroRelayProtocols(generations),
+      signal: abortSignal
+    }),
   signal?: AbortSignal
 ): Promise<CloseFinishedRelaysResult> {
   if (signal?.aborted) {
-    return { closed: 0, unproven: 0, skipped: true }
+    return { closed: 0, unproven: 0, skipped: true, outstandingCount: null }
   }
-  const starts = await listStarts().catch(() => null)
+  const starts = await listStarts(signal).catch(() => null)
   const outstanding = reconcileOutstandingRelaysByProtocol(generations, starts)
-  if (signal?.aborted || !starts || !outstanding || totalRelays(outstanding) > 0) {
-    return { closed: 0, unproven: 0, skipped: true }
+  if (signal?.aborted || !starts || !outstanding) {
+    return { closed: 0, unproven: 0, skipped: true, outstandingCount: null }
+  }
+  const outstandingCount = totalRelays(outstanding)
+  if (outstandingCount > 0) {
+    return { closed: 0, unproven: 0, skipped: true, outstandingCount }
   }
   const finished = starts
     .filter((s) => !s.newer && s.sameStart && s.reportsOutputEnded)
@@ -150,7 +162,7 @@ export async function closeFinishedRelays(
         .map((info) => ({ start, info }))
     )
   if (finished.length === 0) {
-    return { closed: 0, unproven: 0, skipped: false }
+    return { closed: 0, unproven: 0, skipped: false, outstandingCount: 0 }
   }
   let closed = 0
   let unproven = 0
@@ -165,5 +177,5 @@ export async function closeFinishedRelays(
       unproven++
     }
   })
-  return { closed, unproven, skipped: false }
+  return { closed, unproven, skipped: false, outstandingCount: 0 }
 }

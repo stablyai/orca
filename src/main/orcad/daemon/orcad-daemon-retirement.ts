@@ -8,6 +8,7 @@ import {
 import type { DaemonIdleRetirementResult } from '../../daemon/providers/adapter/daemon-pty-runtime-state'
 import type { OrcadDaemonRetirementVerdict } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-stop-request'
 import { ORCAD_DAEMON_RETIREMENT_TIMEOUT_MS } from '../host-lifecycle/managed-stop/orcad-stop-deadlines'
+import { heldNewerDaemonGenerations } from '../../daemon/providers/routing/daemon-newer-protocol-hold'
 import { providerRelayRoute } from '../../provider-relay/provider-relay-route'
 
 export type OrcadDaemonRetirement = {
@@ -28,29 +29,45 @@ export async function countLiveOrcadDaemonSessions(): Promise<number | null> {
   }
 }
 
+type CloseFinishedOutcome = 'ready' | 'busy' | 'unverifiable'
+
 /** Reclaims ended records only when a fresh authoritative check shows nothing left to keep. */
-async function closeFinishedRelaysWhenIdle(signal?: AbortSignal): Promise<void> {
+async function closeFinishedRelaysWhenIdle(signal?: AbortSignal): Promise<CloseFinishedOutcome> {
   if (signal?.aborted) {
-    return
+    return 'unverifiable'
   }
   const { listDaemonGenerations } = await import('../diagnostics/orcad-terminal-census')
   const generations = await listDaemonGenerations()
   if (!generations || signal?.aborted) {
-    return
+    return 'unverifiable'
   }
   const sessions = generations.reduce((sum, generation) => sum + generation.sessions.length, 0)
   const recorded = generations.reduce((sum, generation) => sum + generation.liveRelays, 0)
   const endedOnlyRecords = generations.every(
     (generation) => generation.liveRelays === 0 || generation.runningRelays === 0
   )
-  const mayHaveSeparateRelayDaemon =
-    providerRelayRoute() !== null &&
-    generations.some((generation) => generation.providerRelay === false)
-  if (sessions > 0 || (recorded === 0 && !mayHaveSeparateRelayDaemon) || !endedOnlyRecords) {
-    return
+  if (sessions > 0 || (recorded > 0 && !endedOnlyRecords)) {
+    return 'busy'
+  }
+  if (heldNewerDaemonGenerations().protocols.length > 0) {
+    return 'unverifiable'
+  }
+  const mayHaveSeparateRelayDaemon = generations.some(
+    (generation) => generation.providerRelay === false
+  )
+  if (recorded === 0 && !mayHaveSeparateRelayDaemon) {
+    return 'ready'
   }
   const { closeFinishedRelays } = await import('./orcad-finished-relays')
-  await closeFinishedRelays(generations, undefined, signal)
+  const result = await closeFinishedRelays(generations, undefined, signal)
+  if (result.skipped) {
+    return result.outstandingCount !== null &&
+      result.outstandingCount !== undefined &&
+      result.outstandingCount > 0
+      ? 'busy'
+      : 'unverifiable'
+  }
+  return result.unproven > 0 ? 'unverifiable' : 'ready'
 }
 
 type RetirementPorts = {
@@ -58,7 +75,7 @@ type RetirementPorts = {
   releaseFence: typeof releaseDaemonRetirementFence
   countLiveSessions: typeof countLiveOrcadDaemonSessions
   /** Before asking: ended agents' records would otherwise keep the daemon busy for a day. */
-  closeFinished: (signal?: AbortSignal) => Promise<void>
+  closeFinished: (signal?: AbortSignal) => Promise<CloseFinishedOutcome | void>
   timeoutMs: number
   signal?: AbortSignal
 }
@@ -128,19 +145,22 @@ export async function retireOrcadDaemonIfIdle(
         const closeController = new AbortController()
         const onCallerAbort = (): void => closeController.abort()
         signal?.addEventListener('abort', onCallerAbort, { once: true })
-        return raceWithTimeoutOrAbort<'done', 'timed-out'>(
+        return raceWithTimeoutOrAbort<CloseFinishedOutcome, 'timed-out'>(
           closeFinished(closeController.signal)
-            .then(() => 'done' as const)
-            .catch(() => 'done' as const),
+            .then((outcome) => outcome ?? ('ready' as const))
+            .catch(() => 'unverifiable' as const),
           timeoutMs,
           signal,
           'timed-out'
         )
           .then((step) => {
             signal?.removeEventListener('abort', onCallerAbort)
-            if (step === 'timed-out' || !ownsFence()) {
+            if (step === 'timed-out' || step === 'unverifiable' || !ownsFence()) {
               closeController.abort()
               return { state: 'unverifiable' as const }
+            }
+            if (step === 'busy') {
+              return { state: 'busy' as const, liveSessions: null }
             }
             return request()
           })

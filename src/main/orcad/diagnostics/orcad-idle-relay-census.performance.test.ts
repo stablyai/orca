@@ -35,7 +35,6 @@ describe('orcad idle relay census performance contract', () => {
         const count = await countLiveOrcadDaemonWork(
           async () => generations,
           countOutstanding,
-          () => false,
           () => false
         )
         expect(count).toBe(5)
@@ -48,8 +47,7 @@ describe('orcad idle relay census performance contract', () => {
         const count = await countLiveOrcadDaemonWork(
           async () => zeroGen,
           countOutstanding,
-          () => true,
-          () => false
+          () => true
         )
         expect(count).toBeNull()
       }
@@ -136,8 +134,8 @@ describe('orcad idle relay census performance contract', () => {
     expect(large.listCalls).toBe(1)
     expect(small.closeCalls).toBe(20)
     expect(large.closeCalls).toBe(200)
-    expect(small.result).toEqual({ closed: 20, unproven: 0, skipped: false })
-    expect(large.result).toEqual({ closed: 200, unproven: 0, skipped: false })
+    expect(small.result).toMatchObject({ closed: 20, unproven: 0, skipped: false })
+    expect(large.result).toMatchObject({ closed: 200, unproven: 0, skipped: false })
     expect(large.peakInFlight).toBeLessThanOrEqual(8)
   })
 })

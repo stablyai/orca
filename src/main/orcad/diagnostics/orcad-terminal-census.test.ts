@@ -18,7 +18,7 @@ import type { OrcadManagedRuntimeStatus } from '../../../shared/remote-runtime/o
 function session(createdAt: number): SessionInfo {
   return {
     sessionId: `pty-${createdAt}`,
-    state: 'active',
+    state: 'running',
     shellState: 'ready',
     pid: 1000,
     isAlive: true,
@@ -220,7 +220,6 @@ describe('orcad terminal and relay census', () => {
       await countLiveOrcadDaemonWork(
         async () => [{ protocolVersion: 67, sessions: [session(1)], liveRelays: 0 }],
         countOutstanding,
-        () => false,
         () => false
       )
     ).toBe(1)
@@ -228,7 +227,6 @@ describe('orcad terminal and relay census', () => {
       await countLiveOrcadDaemonWork(
         async () => [{ protocolVersion: 67, sessions: [], liveRelays: 2, runningRelays: 1 }],
         countOutstanding,
-        () => false,
         () => false
       )
     ).toBe(2)
@@ -237,7 +235,6 @@ describe('orcad terminal and relay census', () => {
       await countLiveOrcadDaemonWork(
         async () => [{ protocolVersion: 67, sessions: [], liveRelays: 1 }],
         countOutstanding,
-        () => false,
         () => false
       )
     ).toBe(1)
@@ -246,8 +243,7 @@ describe('orcad terminal and relay census', () => {
       await countLiveOrcadDaemonWork(
         async () => [{ protocolVersion: 67, sessions: [], liveRelays: 0, runningRelays: 0 }],
         countOutstanding,
-        () => true,
-        () => false
+        () => true
       )
     ).toBeNull()
     expect(countOutstanding).not.toHaveBeenCalled()
@@ -267,7 +263,6 @@ describe('orcad terminal and relay census', () => {
       await countLiveOrcadDaemonWork(
         async () => endedGen,
         countOutstanding,
-        () => false,
         () => false
       )
     ).toBe(0)
@@ -275,13 +270,12 @@ describe('orcad terminal and relay census', () => {
       await countLiveOrcadDaemonWork(
         async () => endedGen,
         countOutstanding,
-        () => false,
         () => false
       )
     ).toBe(1)
     expect(countOutstanding).toHaveBeenCalledTimes(2)
 
-    // PTY-only Rust daemon with active relay route checks the separate relay daemon instead of short-circuiting to 0.
+    // PTY-only Rust daemon checks the separate relay daemon instead of short-circuiting to 0.
     countOutstanding.mockResolvedValueOnce(1)
     expect(
       await countLiveOrcadDaemonWork(
@@ -295,8 +289,7 @@ describe('orcad terminal and relay census', () => {
           }
         ],
         countOutstanding,
-        () => false,
-        () => true
+        () => false
       )
     ).toBe(1)
   })

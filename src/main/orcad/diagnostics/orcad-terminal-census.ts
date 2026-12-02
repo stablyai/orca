@@ -3,14 +3,13 @@ import {
   getDaemonProvider
 } from '../../daemon/providers/lifecycle/daemon-provider-state'
 import { listEveryDaemonGeneration } from '../../daemon/providers/lifecycle/daemon-provider-routing'
-import { newerDaemonRelayClients } from '../../daemon/providers/routing/daemon-newer-protocol-relay-clients'
+import { heldNewerDaemonGenerations } from '../../daemon/providers/routing/daemon-newer-protocol-hold'
 import type { SessionInfo } from '../../daemon/protocol/daemon-session-info'
 import type { OrcadTerminalCensus } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-terminal-census'
 import {
   countOutstandingRelays,
   outstandingRelaysByProtocol
 } from '../daemon/orcad-finished-relays'
-import { providerRelayRoute } from '../../provider-relay/provider-relay-route'
 
 /** One daemon generation's live terminals and the chat agents it keeps, from one atomic reply. */
 export type OrcadDaemonGenerationCensus = {
@@ -110,7 +109,7 @@ export async function collectOrcadTerminalCensus(
   }
 }
 
-const hasHeldNewerRelayClients = (): boolean => newerDaemonRelayClients().length > 0
+const hasHeldNewerRelayClients = (): boolean => heldNewerDaemonGenerations().protocols.length > 0
 
 const defaultCountOutstandingForIdlePoll = (
   generations: readonly OrcadDaemonGenerationCensus[]
@@ -122,8 +121,7 @@ export async function countLiveOrcadDaemonWork(
   countOutstanding: (
     generations: readonly OrcadDaemonGenerationCensus[]
   ) => Promise<number | null> = defaultCountOutstandingForIdlePoll,
-  hasHeldNewer: () => boolean = hasHeldNewerRelayClients,
-  hasRelayRoute: () => boolean = () => providerRelayRoute() !== null
+  hasHeldNewer: () => boolean = hasHeldNewerRelayClients
 ): Promise<number | null> {
   const generations = await listGenerations()
   if (!generations) {
@@ -147,9 +145,10 @@ export async function countLiveOrcadDaemonWork(
     return null
   }
   // A PTY-only daemon (e.g. Rust terminal host) reports liveRelays=0 while a separate relay daemon
-  // on the route may still host chats.
-  const mayHaveSeparateRelayDaemon =
-    hasRelayRoute() && generations.some((generation) => generation.providerRelay === false)
+  // may still host chats (whether desktop route is installed or a lazy relay socket exists on disk).
+  const mayHaveSeparateRelayDaemon = generations.some(
+    (generation) => generation.providerRelay === false
+  )
   if (recorded === 0 && !mayHaveSeparateRelayDaemon) {
     return 0
   }

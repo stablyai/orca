@@ -1,12 +1,10 @@
-import { access } from 'node:fs/promises'
+import { readdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { mapWithConcurrency } from '../../../shared/concurrency/map-with-concurrency'
 import type {
   ProviderRelayInfo,
   ProviderRelayListResult
 } from '../../daemon/protocol/daemon-provider-relay-protocol'
-import { PROTOCOL_VERSION } from '../../daemon/protocol/daemon-protocol-version'
-import { getDaemonSocketPath } from '../../daemon/launch/daemon-spawner'
 import type { DaemonClient } from '../../daemon/transport/client/daemon-client'
 import {
   getDaemonEndpointFacts,
@@ -22,6 +20,7 @@ import { providerRelayRoute } from '../../provider-relay/provider-relay-route'
 
 const RELAY_LIST_TIMEOUT_MS = 5_000
 const LIST_CONCURRENCY = 8
+const DAEMON_SOCKET_RE = /^daemon-v(\d+)\.sock$/
 
 export type RelayStartListing = {
   close: (relayId: string) => Promise<unknown>
@@ -68,29 +67,36 @@ export function wrapDaemonRelayListClient(client: DaemonClient): RelayListClient
   return wrapped
 }
 
+/** True when `<runtimeDir>/relay` contains any daemon socket whose protocol is not covered by a connected relay client. */
 async function hasUnadoptedLazyRelaySocket(clients: readonly DaemonClient[]): Promise<boolean> {
   const runtimeDir =
     process.platform === 'darwin' || process.platform === 'linux'
       ? getDaemonEndpointFacts()?.runtimeDir
       : undefined
-  if (
-    !runtimeDir ||
-    clients.some(
-      (c) =>
-        c.protocolVersion === PROTOCOL_VERSION &&
-        c.isConnected() &&
-        c.getDaemonIdentity()?.providerRelay === true
-    )
-  ) {
+  if (!runtimeDir) {
     return false
   }
-  return access(getDaemonSocketPath(join(runtimeDir, 'relay'))).then(
-    () => true,
-    () => false
+  const entries = await readdir(join(runtimeDir, 'relay')).catch(() => null)
+  if (!entries || entries.length === 0) {
+    return false
+  }
+  const coveredProtocols = new Set(
+    clients
+      .filter((c) => c.isConnected() && c.getDaemonIdentity()?.providerRelay === true)
+      .map((c) => c.protocolVersion)
   )
+  for (const name of entries) {
+    const match = DAEMON_SOCKET_RE.exec(name)
+    if (match && !coveredProtocols.has(Number(match[1]))) {
+      return true
+    }
+  }
+  return false
 }
 
-async function defaultRelayClients(): Promise<RelayListClient[] | null> {
+let inFlightDefaultClients: Promise<RelayListClient[] | null> | null = null
+
+async function discoverDefaultRelayClients(): Promise<RelayListClient[] | null> {
   const route = providerRelayRoute()
   const base = route
     ? await route.all()
@@ -108,10 +114,24 @@ async function defaultRelayClients(): Promise<RelayListClient[] | null> {
     : combined.map(wrapDaemonRelayListClient)
 }
 
+function defaultRelayClients(): Promise<RelayListClient[] | null> {
+  if (inFlightDefaultClients) {
+    return inFlightDefaultClients
+  }
+  const pending = discoverDefaultRelayClients().finally(() => {
+    if (inFlightDefaultClients === pending) {
+      inFlightDefaultClients = null
+    }
+  })
+  inFlightDefaultClients = pending
+  return pending
+}
+
 const inFlightByClient = new WeakMap<RelayListClient, Promise<RelayStartListing | null>>()
 
 async function listSingleClient(client: RelayListClient): Promise<RelayStartListing | null> {
-  const beforeNonce = client.getDaemonIdentity()?.launchNonce ?? client.expectedInstance ?? null
+  // Always prefer expectedInstance over a connected identity so retries never accept a replacement.
+  const expectedNonce = client.expectedInstance ?? client.getDaemonIdentity()?.launchNonce ?? null
   if (!client.isConnected()) {
     const ok = await client
       .ensureConnectedWithin(RELAY_LIST_TIMEOUT_MS)
@@ -122,7 +142,7 @@ async function listSingleClient(client: RelayListClient): Promise<RelayStartList
     }
   }
   const afterConnect = client.getDaemonIdentity()
-  if (!afterConnect || (beforeNonce !== null && afterConnect.launchNonce !== beforeNonce)) {
+  if (!afterConnect || (expectedNonce !== null && afterConnect.launchNonce !== expectedNonce)) {
     return null
   }
   if (!afterConnect.providerRelay) {
@@ -164,10 +184,14 @@ export async function listRelaysByStart(
     getClients?: () => Promise<RelayListClient[] | null>
     knownZeroRelayProtocols?: ReadonlySet<number>
     connectUnconnectedNewer?: boolean
+    signal?: AbortSignal
   } = {}
 ): Promise<RelayStartListing[] | null> {
+  if (ports.signal?.aborted) {
+    return null
+  }
   const clients = await (ports.getClients ?? defaultRelayClients)().catch(() => null)
-  if (!clients) {
+  if (!clients || ports.signal?.aborted) {
     return null
   }
   const connectUnconnectedNewer = ports.connectUnconnectedNewer ?? true
@@ -178,6 +202,9 @@ export async function listRelaysByStart(
     return []
   }
   const listings = await mapWithConcurrency(targets, LIST_CONCURRENCY, (client) => {
+    if (ports.signal?.aborted) {
+      return Promise.resolve(null)
+    }
     if (client.newer && !client.isConnected() && !connectUnconnectedNewer) {
       return Promise.resolve(null)
     }
