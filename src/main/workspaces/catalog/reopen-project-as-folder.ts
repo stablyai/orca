@@ -1,6 +1,9 @@
 import type { Repo } from '../../../shared/repository/repo-types'
 import { isFolderRepo } from '../../../shared/repository/repo-kind'
-import { getRepoExecutionHostId } from '../../../shared/execution-host/execution-host'
+import {
+  getRepoExecutionHostId,
+  getRepoRoutingConnectionId
+} from '../../../shared/execution-host/execution-host'
 import type { Store } from '../../persistence/loading-store/store'
 import { hasConfirmedNoGitCheckoutAtRoot } from '../../git/repositories/discovery/git-checkout-absence'
 import { runAsWslUserAct, wslDistroForPath } from '../../wsl/filesystem/wsl-unc-access-gate'
@@ -11,7 +14,7 @@ export async function reopenProjectAsFolder(
   store: Pick<Store, 'getRepo' | 'getRepos' | 'updateRepo'>,
   repo: Repo
 ): Promise<Repo> {
-  if (isFolderRepo(repo) || repo.connectionId) {
+  if (isFolderRepo(repo) || getRepoRoutingConnectionId(repo)) {
     return repo
   }
   const { id, path } = repo

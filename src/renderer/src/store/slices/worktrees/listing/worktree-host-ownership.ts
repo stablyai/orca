@@ -1,6 +1,7 @@
 import type { AppState } from '../../../types'
 import type { ProjectHostSetup } from '../../../../../../shared/project/project-types'
 import type { DetectedWorktreeListResult, Worktree } from '../../../../../../shared/worktree/types'
+import { findIndexedRepoOwnerForHost } from '@/lib/workspace/ownership/repo-owner-index'
 import { findRepoForHost } from '../../../repos/repo-host-identity'
 import { reuseEqualCatalogRows } from '../../../../lib/catalog-reconciliation/catalog-row-reconciliation'
 import {
@@ -289,7 +290,7 @@ export function getKnownWorktreeIdsForPurge(
       knownIds.add(id)
     }
   }
-  const repo = findRepoForHost(state.repos, repoId, { hostId })
+  const repo = findIndexedRepoOwnerForHost(state.repos, repoId, hostId)
   return repo && isFolderRepo(repo)
     ? [...knownIds].filter((id) => repoCatalogCoversWorktree(repo, id))
     : [...knownIds]

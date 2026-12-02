@@ -96,7 +96,13 @@ export function createFetchWorktrees(
         connectionId: repoOwner?.connectionId,
         knownWorktreeIds: getKnownWorktreeIdsForPurge(ownerState, repoId, hostId),
         isStaleCatalogPublication: (result) =>
-          isStaleWorktreeCatalogPublication(get(), repoId, hostId, result.catalogVersion, repoKind),
+          isStaleWorktreeCatalogPublication(
+            get(),
+            repoId,
+            hostId,
+            result.catalogVersion,
+            result.repoKind ?? repoKind
+          ),
         ...(options?.forceFresh ? { forceFresh: true } : {})
       })
       if (refresh.status !== 'admitted') {

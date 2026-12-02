@@ -73,7 +73,7 @@ export function createFetchAllWorktrees(
                 repo.id,
                 hostId,
                 result.catalogVersion,
-                repoKind
+                result.repoKind ?? repoKind
               )
           })
           if (refresh.status !== 'admitted') {

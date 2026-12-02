@@ -39,7 +39,7 @@ export async function listDetectedWorktreesForRepo(
     return await callRuntimeRpc<DetectedWorktreeListResult>(
       target,
       'worktree.detectedList',
-      { repo: repoId },
+      { repo: repoId, acceptRepoCatalogKind: true },
       {
         timeoutMs: 15_000,
         reuseRecentCompatibilityFailure: options.reuseRecentCompatibilityFailure
@@ -102,6 +102,7 @@ export function isDetectedWorktreeListResult(value: unknown): value is DetectedW
   return (
     typeof result.repoId === 'string' &&
     typeof result.authoritative === 'boolean' &&
+    (result.repoKind === undefined || result.repoKind === 'git' || result.repoKind === 'folder') &&
     (result.source === 'git' ||
       result.source === 'metadata-fallback' ||
       result.source === 'session-fallback') &&

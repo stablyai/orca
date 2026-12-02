@@ -2,15 +2,20 @@ import { mkdir, mkdtemp, realpath, rename, rm, writeFile } from 'node:fs/promise
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
+import { hostWorktreeTarget } from '../../../shared/worktree/host-qualified-identity'
 import { gitExecFileAsync } from '../../git/command-runner/git-exec-file'
 import { addLocalRepoFromPath } from '../../ipc/repos/local-repo-registration'
+import { listDetectedWorktreesForCapturedRepo } from '../../ipc/worktrees/listing/detected-provider-listing'
 import { Store } from '../../persistence/loading-store/store'
 import { closeTestStores, createSqliteTestStore } from '../../persistence/persistence-test-harness'
+import { dropWorkspacesTheListingInvalidates } from '../../persistence/restoring-sessions/invalid-workspace-layout-purge'
 import { OrcaRuntimeService } from '../orca-runtime'
+import type { RpcRequest } from '../rpc/core'
 import { RpcDispatcher } from '../rpc/dispatcher'
 import { FILE_METHODS } from '../rpc/methods/files/files'
 import { REPO_METHODS } from '../rpc/methods/projects/repo'
 import { TERMINAL_METHODS } from '../rpc/methods/terminal/terminal'
+import { WORKTREE_CATALOG_METHODS } from '../rpc/methods/workspaces/worktree-catalog-methods'
 
 let sandbox: string
 
@@ -39,9 +44,9 @@ it.each(['desktop', 'runtime'])(
     const runtime = new OrcaRuntimeService(store)
     const dispatcher = new RpcDispatcher({
       runtime,
-      methods: [...REPO_METHODS, ...FILE_METHODS, ...TERMINAL_METHODS]
+      methods: [...REPO_METHODS, ...FILE_METHODS, ...TERMINAL_METHODS, ...WORKTREE_CATALOG_METHODS]
     })
-    const call = (method: string, params: object) =>
+    const call = (method: string, params: RpcRequest['params']) =>
       dispatcher.dispatch({ id: 'request', authToken: 'test', method, params })
     const open = async (kind: 'git' | 'folder') => {
       if (entryPoint === 'desktop') {
@@ -61,11 +66,12 @@ it.each(['desktop', 'runtime'])(
     const worktreeId = `${repo.id}::${repo.path}`
     const worktree = `id:${worktreeId}`
     const linkedWorktreeId = `${repo.id}::${join(sandbox, 'linked-checkout')}`
-    store.setWorktreeMeta({ id: worktreeId, hostId: 'local' }, { instanceId: 'existing-workspace' })
-    store.setWorktreeMeta(
-      { id: linkedWorktreeId, hostId: 'local' },
-      { instanceId: 'linked-workspace' }
-    )
+    store.setWorktreeMeta(hostWorktreeTarget({ id: worktreeId, hostId: 'local' }), {
+      instanceId: 'existing-workspace'
+    })
+    store.setWorktreeMeta(hostWorktreeTarget({ id: linkedWorktreeId, hostId: 'local' }), {
+      instanceId: 'linked-workspace'
+    })
 
     const headPath = join(project, '.git', 'HEAD')
     const savedHeadPath = join(sandbox, 'head')
@@ -74,14 +80,40 @@ it.each(['desktop', 'runtime'])(
     await rename(savedHeadPath, headPath)
     await rename(join(project, '.git'), join(child, '.git'))
 
-    expect(await open('folder')).toMatchObject({ id: repo.id, path: repo.path, kind: 'folder' })
+    const folder = await open('folder')
+    expect(folder).toMatchObject({ id: repo.id, path: repo.path, kind: 'folder' })
     expect(store.getWorktreeMeta(worktreeId)?.instanceId).toBe('existing-workspace')
+    const repoSelector = `id:${repo.id}`
+    expect(await call('worktree.detectedList', { repo: repoSelector })).toMatchObject({
+      ok: true,
+      result: { authoritative: false, worktrees: [expect.objectContaining({ id: worktreeId })] }
+    })
     expect(
-      await runtime.teardownMissingManagedWorktreeTerminals(
-        `id:${repo.id}`,
-        [linkedWorktreeId],
-        null
-      )
+      await call('worktree.detectedList', { repo: repoSelector, acceptRepoCatalogKind: true })
+    ).toMatchObject({
+      ok: true,
+      result: {
+        authoritative: true,
+        repoKind: 'folder',
+        worktrees: [expect.objectContaining({ id: worktreeId })]
+      }
+    })
+    const linkedFile = {
+      filePath: join(sandbox, 'linked-checkout', 'notes.txt'),
+      relativePath: 'notes.txt',
+      language: 'plaintext',
+      worktreeId: linkedWorktreeId,
+      dirtyDraftContent: 'Unsaved linked checkout notes'
+    }
+    store.patchWorkspaceSession({ openFilesByWorktree: { [linkedWorktreeId]: [linkedFile] } })
+    const desktopCatalog = await listDetectedWorktreesForCapturedRepo(store, folder, () => true)
+    expect(desktopCatalog).toMatchObject({ repoKind: 'folder', authoritative: true })
+    dropWorkspacesTheListingInvalidates(store, desktopCatalog)
+    expect(store.getWorkspaceSession().openFilesByWorktree?.[linkedWorktreeId]).toEqual([
+      linkedFile
+    ])
+    expect(
+      await runtime.teardownMissingManagedWorktreeTerminals(repoSelector, [linkedWorktreeId], null)
     ).toEqual({
       stoppedWorktreeIds: []
     })

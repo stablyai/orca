@@ -160,9 +160,12 @@ export class RuntimeRepositoryRegistrationController {
     if (kindChanged) {
       invalidateAuthorizedRootsCache()
     }
-    if (repo.executionHostId == null && parseExecutionHostId(executionHostId)?.kind === 'runtime') {
-      const adopted =
-        store.updateRepo(repo, { executionHostId }) ?? ({ ...repo, executionHostId } as Repo)
+    const host = parseExecutionHostId(executionHostId)
+    if (repo.executionHostId == null && host?.kind === 'runtime') {
+      const adopted = store.updateRepo(repo, { executionHostId: host.id }) ?? {
+        ...repo,
+        executionHostId: host.id
+      }
       this.invalidate(repo.id)
       return adopted
     }
