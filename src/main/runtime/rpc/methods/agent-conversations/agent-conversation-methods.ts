@@ -64,12 +64,14 @@ export const AGENT_CONVERSATION_METHODS = [
   defineMethod({
     name: 'agent.send',
     permission: 'workspace',
+    share: 'not-shared',
     params: AgentSendParams,
     handler: async (params, ctx): Promise<AgentSendResult> => sendToAgentConversation(ctx, params)
   }),
   defineMethod({
     name: 'agent.wait',
     permission: 'workspace',
+    share: 'not-shared',
     params: AgentWaitParams,
     handler: async (params, ctx): Promise<AgentWaitResult> => waitForAgentSend(ctx, params)
   })

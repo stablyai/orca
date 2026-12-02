@@ -60,6 +60,7 @@ type TabBarNewTabMenuBodyProps = {
   onOpenFileTab: TabBarStaticCreateMenuActions['onOpenFileTab']
   onOpenEntry: TabBarProps['onOpenEntry']
   bot: Bot | null
+  sharedBot: TabBarNewTabMenuContentProps['sharedBot']
   botGroup: BotGroup | null
 }
 
@@ -233,6 +234,7 @@ export function TabBarNewTabMenuContent({
   activeUnifiedTabId,
   activeClientHostedBrowserRowId,
   bot,
+  sharedBot,
   botGroup
 }: TabBarNewTabMenuContentProps): React.JSX.Element {
   return (
@@ -281,6 +283,7 @@ export function TabBarNewTabMenuContent({
         onOpenFileTab={props.onOpenFileTab}
         onOpenEntry={props.onOpenEntry}
         bot={bot}
+        sharedBot={sharedBot}
         botGroup={botGroup}
       />
     </NewTabMenuContent>

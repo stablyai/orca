@@ -8,7 +8,7 @@ import { NavBarButton } from '../../components/nav-bar/NavBarButton'
 import { PullDownMenu } from '../../components/nav-bar/PullDownMenu'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useRouteHandoff } from '../../navigation/route-handoff'
-import { ChatTextSheet } from '../../session/MobileSessionTextSizeSheet'
+import { ChatTextSheet } from './MobileSharedAgentChatTextSheet'
 
 export function MobileSharedAgentChatMenu() {
   const t = useMobileTranslation()

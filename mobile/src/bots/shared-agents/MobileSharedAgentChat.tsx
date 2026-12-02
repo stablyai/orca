@@ -9,7 +9,7 @@ import { isSharedBotNewChatId } from '../../../../src/shared/bots/shared-bot-hos
 import { TransientToast, useTransientToast } from '../../components/feedback/TransientToast'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useRouteHandoff } from '../../navigation/route-handoff'
-import { MobileNativeChatOverlay } from '../../session/native-chat/MobileNativeChatOverlay'
+import { MobileNativeChatOverlay } from '../../session/native-chat/MobileNativeChatOverlayVisibility'
 import {
   MobileNativeChatDeliveryContext,
   type MobileNativeChatDeliveryNotice

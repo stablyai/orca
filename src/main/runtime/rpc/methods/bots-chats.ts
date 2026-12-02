@@ -98,6 +98,7 @@ function botNamed(runtime: OrcaRuntimeService, selector: string): Bot {
 const BOT_CHATS_OPEN_METHOD = defineMethod({
   name: 'bots.chats.open',
   permission: 'workspace',
+  share: 'not-shared',
   params: BotChatOpen,
   handler: async (params, context) => {
     const { runtime } = context

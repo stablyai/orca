@@ -40,6 +40,7 @@ export const STRUCTURED_AGENT_SESSION_SEND_RECORDED_METHODS = [
   defineMethod({
     name: 'agentSession.earlierOperations',
     permission: 'workspace',
+    share: 'not-shared',
     params: EarlierOperationsParams,
     handler: async (params, ctx): Promise<{ earliestSequence: number | null }> => {
       const host = await requireInstalledStructuredHost(ctx, params.sessionId)

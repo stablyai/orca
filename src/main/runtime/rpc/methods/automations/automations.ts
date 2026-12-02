@@ -181,6 +181,7 @@ export const AUTOMATION_METHODS = [
   defineMethod({
     name: 'automation.cancelRun',
     permission: 'workspace',
+    share: 'not-shared',
     params: AutomationRunCancel,
     handler: async (params, context) => ({
       run: await context.runtime.cancelAutomationRun(

@@ -53,6 +53,7 @@ export const STRUCTURED_AGENT_SESSION_PROMPT_RESPONSE_METHODS = [
   defineMethod({
     name: 'agentSession.switchProvider',
     permission: 'workspace',
+    share: 'not-shared',
     params: SwitchProviderParams,
     handler: async (params, ctx) => {
       const host = requireSessionHost(ctx, params.envelope.sessionId)
