@@ -51,12 +51,12 @@ it('names the prompts a Pi rewind removes, so Pi can check its branch ends with 
   expect(cutAt('second')).toEqual({
     floor: 0,
     providerItemId: agentJournalSubmissionKey('second'),
-    beforeMessage: { sessionId: FILE, prompts: ['second', 'third\ntwo lines'] }
+    beforeMessage: { sessionId: FILE, prompts: ['second', 'third\ntwo lines'], keptPrompts: [] }
   })
   expect(cutAt('compact')).toBeNull()
 })
 
-it('leaves out a late prompt the chat keeps with an earlier turn, so Pi and the chat cut alike', () => {
+it('lists a late prompt the chat keeps with an earlier turn apart, so Pi never drops it', () => {
   const f = messageFixture()
   const rows: [string, AgentJournalItemBody, string][] = [
     [agentJournalSubmissionKey('first'), prompt('first'), 'turn-a'],
@@ -81,6 +81,6 @@ it('leaves out a late prompt the chat keeps with an earlier turn, so Pi and the 
   )
 
   expect(planned?.cut).toMatchObject({
-    beforeMessage: { sessionId: FILE, prompts: ['second', 'third'] }
+    beforeMessage: { sessionId: FILE, prompts: ['second', 'third'], keptPrompts: ['steer'] }
   })
 })

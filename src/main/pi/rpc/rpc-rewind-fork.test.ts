@@ -33,14 +33,17 @@ const ENTRIES = [
   answer('a3', 'u3')
 ]
 
-function piChild(options: { forks?: boolean; forkReply?: unknown } = {}) {
+function piChild(
+  options: { forks?: boolean; forkReply?: unknown; entries?: readonly object[] } = {}
+) {
   let sessionFile = SOURCE
   const request = vi.fn(async (command: string, _params?: Record<string, unknown>) => {
     if (command === 'get_state') {
       return { sessionFile, isStreaming: false, isCompacting: false }
     }
     if (command === 'get_entries') {
-      return { entries: ENTRIES, leafId: 'a3' }
+      const entries = options.entries ?? ENTRIES
+      return { entries, leafId: (entries.at(-1) as { id: string }).id }
     }
     if (command === 'fork') {
       sessionFile = options.forks === false ? SOURCE : FORK
@@ -55,7 +58,11 @@ describe('Pi rewind fork', () => {
   it("forks with Pi's own fork at the first removed prompt of the active branch", async () => {
     const child = piChild()
     await expect(
-      forkPiRpcSessionForRewind(child, { sessionId: SOURCE, prompts: ['second', 'third'] })
+      forkPiRpcSessionForRewind(child, {
+        sessionId: SOURCE,
+        prompts: ['second', 'third'],
+        keptPrompts: []
+      })
     ).resolves.toEqual({
       ok: true,
       fork: {
@@ -79,7 +86,8 @@ describe('Pi rewind fork', () => {
     const child = piChild()
     const forked = await forkPiRpcSessionForRewind(child, {
       sessionId: SOURCE,
-      prompts: ['first', 'second', 'third']
+      prompts: ['first', 'second', 'third'],
+      keptPrompts: []
     })
     expect(forked).toEqual({
       ok: true,
@@ -97,16 +105,48 @@ describe('Pi rewind fork', () => {
     for (const prompts of [['first', 'third'], ['zero', 'first', 'second', 'third'], []]) {
       const child = piChild()
       await expect(
-        forkPiRpcSessionForRewind(child, { sessionId: SOURCE, prompts })
+        forkPiRpcSessionForRewind(child, { sessionId: SOURCE, prompts, keptPrompts: [] })
       ).resolves.toEqual({ ok: false, reason: 'proof-mismatch' })
       expect(child.connection.request).not.toHaveBeenCalledWith('fork', expect.anything())
     }
   })
 
+  it('refuses when a prompt Pi would drop could be a late prompt the chat keeps', async () => {
+    // The chat keeps the second 'repeat' with the first turn and removes the earlier one, so a
+    // fork found by text alone would land on the kept prompt.
+    const entries = [
+      ...ENTRIES.slice(0, 3),
+      user('u2', 'a1', 'repeat'),
+      answer('a2', 'u2'),
+      user('late', 'a2', 'repeat'),
+      answer('a3', 'late')
+    ]
+    const child = piChild({ entries })
+    await expect(
+      forkPiRpcSessionForRewind(child, {
+        sessionId: SOURCE,
+        prompts: ['repeat'],
+        keptPrompts: ['repeat']
+      })
+    ).resolves.toEqual({ ok: false, reason: 'proof-mismatch' })
+    expect(child.connection.request).not.toHaveBeenCalledWith('fork', expect.anything())
+
+    // A kept prompt Pi holds before the fork point is not dropped, so the fork goes ahead.
+    const kept = piChild()
+    await expect(
+      forkPiRpcSessionForRewind(kept, {
+        sessionId: SOURCE,
+        prompts: ['second', 'third'],
+        keptPrompts: ['first']
+      })
+    ).resolves.toMatchObject({ ok: true })
+    expect(kept.connection.request).toHaveBeenCalledWith('fork', { entryId: 'u2' })
+  })
+
   it('stops a Pi that did not report its fork, so the next start resumes the recorded chat', async () => {
     const child = piChild({ forks: false })
     await expect(
-      forkPiRpcSessionForRewind(child, { sessionId: SOURCE, prompts: ['third'] })
+      forkPiRpcSessionForRewind(child, { sessionId: SOURCE, prompts: ['third'], keptPrompts: [] })
     ).rejects.toThrow('did not report its rewind fork')
     expect(child.close).toHaveBeenCalledOnce()
   })
@@ -115,7 +155,7 @@ describe('Pi rewind fork', () => {
     const child = piChild({ forkReply: { text: 'second' } })
     child.close.mockRejectedValueOnce(new Error('Pi writer killed'))
     await expect(
-      forkPiRpcSessionForRewind(child, { sessionId: SOURCE, prompts: ['third'] })
+      forkPiRpcSessionForRewind(child, { sessionId: SOURCE, prompts: ['third'], keptPrompts: [] })
     ).rejects.toThrow('cancelled')
     expect(child.close).toHaveBeenCalledOnce()
   })

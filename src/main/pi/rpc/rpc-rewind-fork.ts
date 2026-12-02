@@ -46,10 +46,17 @@ type PiRewindFork =
   | { ok: true; fork: AgentSessionRewindFork }
   | { ok: false; reason: AgentSessionRewindReason }
 
+type PiRewindTarget = {
+  sessionId: string
+  prompts: readonly string[]
+  /** Late prompts the chat keeps from the target on; Pi must not drop one by forking. */
+  keptPrompts: readonly string[]
+}
+
 /** The branch entry Pi forks before, once Pi's branch ends with exactly the prompts the chat removes. */
 async function readPiRewindTarget(
   connection: Pick<PiRpcConnection, 'request'>,
-  target: { sessionId: string; prompts: readonly string[] }
+  target: PiRewindTarget
 ): Promise<
   | { ok: true; entry: PiSessionEntry; keepsAnswer: boolean }
   | { ok: false; reason: AgentSessionRewindReason }
@@ -74,7 +81,10 @@ async function readPiRewindTarget(
   if (
     !entry ||
     removed.length !== target.prompts.length ||
-    !removed.every(({ text }, index) => text === target.prompts[index])
+    !removed.every(({ text }, index) => text === target.prompts[index]) ||
+    // Text alone cannot tell a removed prompt from a kept one that repeats it, so any branch entry
+    // Pi would drop that could be a kept prompt refuses the rewind.
+    removed.some(({ text }) => target.keptPrompts.includes(text))
   ) {
     return { ok: false, reason: 'proof-mismatch' }
   }
@@ -99,7 +109,7 @@ async function closeOnUnrecordedFork(
 /** Rewind with Pi's own `fork`, which leaves the running Pi on a new session file. */
 export async function forkPiRpcSessionForRewind(
   session: { connection: Pick<PiRpcConnection, 'request'>; close(): Promise<unknown> },
-  target: { sessionId: string; prompts: readonly string[] }
+  target: PiRewindTarget
 ): Promise<PiRewindFork> {
   const { connection } = session
   // Nothing has changed yet, so a failed read refuses cleanly.

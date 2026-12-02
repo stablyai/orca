@@ -23,8 +23,11 @@ export type JournalRewindCut = {
 } & (
   | { beforeTurnId: string; keptTurnId: string | null }
   | {
-      /** Pi keys live prompts by Orca's ID, so its cut lists the prompts it removes, from the target on. */
-      beforeMessage: { sessionId: string; uuid: string } | { sessionId: string; prompts: string[] }
+      /** Pi keys live prompts by Orca's ID, so its cut lists the prompts it removes, from the target on,
+       *  and the late prompts the chat keeps there. */
+      beforeMessage:
+        | { sessionId: string; uuid: string }
+        | { sessionId: string; prompts: string[]; keptPrompts: string[] }
     }
 )
 
@@ -75,7 +78,7 @@ export function planJournalDomainRewindCut(scope: JournalSqlScope, target: Journ
     const cut: JournalRewindCut = {
       floor,
       providerItemId,
-      beforeMessage: { sessionId: target.nativeId, prompts }
+      beforeMessage: { sessionId: target.nativeId, ...prompts }
     }
     return { cut, membership }
   }
@@ -162,33 +165,42 @@ export function planJournalDomainRewindCut(scope: JournalSqlScope, target: Journ
   return { cut, membership }
 }
 
-/** The prompt texts the chat removes from the target on; null unless the target is itself one of them.
- *  A late prompt the chat keeps with an earlier turn is left out, so Pi's branch check refuses a
- *  fork that would drop it on Pi's side only. */
+/** The prompt texts the chat removes from the target on, and the late prompts it keeps there with an
+ *  earlier turn; null unless the target is the first removed prompt. Pi refuses a fork whose removed
+ *  prompts could be one of the kept ones, so it never drops a prompt the chat keeps. */
 function piRewindPrompts(
   scope: JournalSqlScope,
   membership: JournalRewindMembership,
   itemId: string
-): string[] | null {
+): { prompts: string[]; keptPrompts: string[] } | null {
   const rows = scope.db
     .prepare(`${rewindRetainedTurns(membership.claude)}
-    SELECT item.item_id,item.payload_json FROM rewind_context context
+    SELECT item.item_id,item.payload_json,
+      EXISTS(SELECT 1 FROM rewind_kept_turns WHERE member=(${rewindMember(membership.claude)})) AS kept
+    FROM rewind_context context
     CROSS JOIN journal_items item ${JOURNAL_REWIND_JOINS}
     WHERE item.session_id=context.session_id AND item.epoch=context.epoch AND item.hidden=0
       AND item.sequence>context.floor AND ${JOURNAL_REWIND_POSITION}>=${JOURNAL_REWIND_BOUNDARY}
       AND item.kind='message' AND item.message_role='user'
       AND (send.dispatch_state IS NULL OR (send.dispatch_state<>'rejected' AND send.queued=0))
-      AND NOT EXISTS(SELECT 1 FROM rewind_kept_turns WHERE member=(${rewindMember(membership.claude)}))
     ORDER BY item.sequence,item.sequence_index,item.ordinal`)
     .all(...rewindContextBindings(scope, membership))
   const prompts = rows.flatMap((row) => {
     const text = piPromptText(
       scope.decode<AgentJournalRenderItem>(scope.examined(row).payload_json)
     )
-    return text === null ? [] : [{ itemId: String(row.item_id), text }]
+    return text === null
+      ? []
+      : [{ itemId: String(row.item_id), text, kept: Number(row.kept) === 1 }]
   })
+  const removed = prompts.filter(({ kept }) => !kept)
   // Pi forks only at a prompt it received, never at a command or subagent row.
-  return prompts[0]?.itemId === itemId ? prompts.map(({ text }) => text) : null
+  return removed[0]?.itemId === itemId
+    ? {
+        prompts: removed.map(({ text }) => text),
+        keptPrompts: prompts.flatMap(({ kept, text }) => (kept ? [text] : []))
+      }
+    : null
 }
 
 /** The prompt text Pi stored for a main-chat user message, joined as the prompt was sent. */
