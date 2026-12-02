@@ -24,7 +24,15 @@ import {
   type GoogleSetupActor,
   type GoogleSetupChange
 } from '../../../google/google-setup-runs'
-import { callerSetupHome, requireSetupCaller, setupChatOf, tellSetupHome } from './bots-setup-home'
+import {
+  callerSetupHome,
+  joinRunningGoogleSetup,
+  OUTSIDE_AGENT_CHAT,
+  requireSetupCaller,
+  requireSetupHome,
+  setupChatOf,
+  tellSetupHome
+} from './bots-setup-home'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import { googleSetupKeyRefusedLine } from '../../../google/google-setup-key-download'
 import { noWindowAnswersGoogleCards } from '../../../google/google-card-reach'
@@ -101,11 +109,9 @@ async function startedIn(
   }
   const home = callerSetupHome(context, botId, params.callerSessionId)
   if (!home) {
-    throw new InvalidArgumentError("Run this from the agent's chat.")
+    throw new InvalidArgumentError(OUTSIDE_AGENT_CHAT)
   }
-  if (googleSetupRuns().get(botId)?.state === 'running') {
-    googleSetupRuns().stampHome(botId, home)
-  }
+  joinRunningGoogleSetup(botId, home)
   return { ...change, home }
 }
 
@@ -117,6 +123,8 @@ export async function answerGoogleSetupCard(
   card: GoogleSetupCard,
   values: string[]
 ): Promise<GoogleSetupRun> {
+  // A run an older build started has no Home: refused before the answer changes it.
+  await requireSetupHome('google', botId)
   const { prev, run } = applied(botId, actor, { action: 'answer', card, values })
   const written = writeGoogleSetupCards(chatOf(runtime, botId), prev, run)
   // The services card now asks the owner; their answer to it wakes the bot, so it can't start early.
@@ -150,6 +158,7 @@ export async function recordGoogleSetupKeyMissed(
   botId: string,
   reason: string
 ): Promise<void> {
+  await requireSetupHome('google', botId)
   const { prev, run } = applied(botId, 'owner', { action: 'key-missed', reason })
   writeGoogleSetupCards(chatOf(runtime, botId), prev, run)
   await tellSetupHome(runtime, 'google', botId, googleSetupKeyRefusedLine(reason))
@@ -279,11 +288,7 @@ export const GOOGLE_SETUP_METHODS = [
       const { actor } = whose({ botId }, context)
       const current = googleSetupRuns().get(botId)
       const home = callerSetupHome(context, botId)!
-      if (current?.state === 'running') {
-        await requireSetupCaller(context, 'google', botId)
-        // One an older build started has no Home yet: it takes this start's.
-        googleSetupRuns().stampHome(botId, home)
-      }
+      joinRunningGoogleSetup(botId, home)
       // Pressing it again goes back to the setup already running, rather than starting over.
       if (current?.state === 'running' && (!newApp || current.newApp)) {
         return { run: googleSetupRuns().get(botId) ?? current }

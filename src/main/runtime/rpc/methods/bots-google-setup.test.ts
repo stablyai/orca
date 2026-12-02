@@ -477,6 +477,22 @@ describe('a teammate’s Google setup', () => {
     callerScope: { kind: 'bot-share', botId: BOT.id, accountId: 'acct-mate', workspaceTier: true }
   } as unknown as RpcContext
 
+  it('never takes over or changes the owner’s running setup with a start of their own', async () => {
+    await start.handler({ botId: BOT.id, from: 'add-connector' }, context)
+    const owners = runs.get(BOT.id)
+    state.homes = []
+    for (const change of [
+      { action: 'start' as const },
+      { action: 'start' as const, newApp: true as const }
+    ]) {
+      await expect(write.handler({ botId: BOT.id, change }, teammate)).rejects.toThrow(
+        SETUP_HOME_NOT_YOURS
+      )
+    }
+    expect(runs.get(BOT.id)).toEqual(owners)
+    expect(state.homes).toEqual([])
+  })
+
   it('runs in their own Home Chat, never the owner’s, and the owner’s in his', async () => {
     await start.handler({ botId: BOT.id, from: 'add-connector' }, teammate)
     expect(runs.get(BOT.id)?.home).toEqual({ accountId: 'acct-mate' })

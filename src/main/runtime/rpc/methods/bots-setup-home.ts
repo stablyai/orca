@@ -21,6 +21,7 @@ export type SetupKind = 'google' | 'composio'
 
 export const SETUP_HOME_UNKNOWN =
   'Orca doesn’t know whose chat this setup is in. Start it again from Connectors.'
+export const OUTSIDE_AGENT_CHAT = "Run this from the agent's chat."
 export const SETUP_HOME_NOT_YOURS =
   'This agent’s setup is running in someone else’s Home. Start it again once it’s done.'
 
@@ -47,6 +48,16 @@ export function setupChatOf(
   return (bot && home && botHome(bot, home)) ?? undefined
 }
 
+/** The setup's Home; refused when it isn't known, before anything changes. */
+export async function requireSetupHome(kind: SetupKind, botId: string): Promise<BotHomeOf> {
+  await setupHomesRead(kind)
+  const home = setupHomeOf(kind, botId)
+  if (!home) {
+    throw new InvalidArgumentError(SETUP_HOME_UNKNOWN)
+  }
+  return home
+}
+
 /** A turn for the agent in the setup's Home; refused when the Home isn't known. */
 export async function tellSetupHome(
   runtime: OrcaRuntimeService,
@@ -54,11 +65,7 @@ export async function tellSetupHome(
   botId: string,
   line: string
 ): Promise<{ sessionId: string }> {
-  await setupHomesRead(kind)
-  const home = setupHomeOf(kind, botId)
-  if (!home) {
-    throw new InvalidArgumentError(SETUP_HOME_UNKNOWN)
-  }
+  const home = await requireSetupHome(kind, botId)
   return runtimeBotChats(runtime).sendToChat(botId, home, line, 'card-answer')
 }
 
@@ -93,9 +100,23 @@ export async function startComposioSetupHome(
   callerSessionId?: string
 ): Promise<void> {
   const home = callerSetupHome(context, botId, callerSessionId)
-  if (home) {
-    await composioSetupHomes().set(botId, home)
+  if (!home) {
+    throw new InvalidArgumentError(OUTSIDE_AGENT_CHAT)
   }
+  await composioSetupHomes().set(botId, home)
+}
+
+/** A start on a running Google setup: only from its Home, so it never takes over someone else's.
+ *  One an older build started has no Home yet, and takes this start's. */
+export function joinRunningGoogleSetup(botId: string, home: BotHomeOf): void {
+  const running = googleSetupRuns().get(botId)
+  if (running?.state !== 'running') {
+    return
+  }
+  if (running.home && !sameBotHome(running.home, home)) {
+    throw new InvalidArgumentError(SETUP_HOME_NOT_YOURS)
+  }
+  googleSetupRuns().stampHome(botId, home)
 }
 
 /** A person's button on a running setup (none without `botId`): only in its Home, so its cards
