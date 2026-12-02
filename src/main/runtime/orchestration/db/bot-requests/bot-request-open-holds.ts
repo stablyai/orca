@@ -69,15 +69,20 @@ export function outgoingLocalBotRequestHold(
   db: OrchestrationDb,
   sessionId: string,
   minAfterSequence: number,
-  maxAfterSequence = minAfterSequence
+  maxAfterSequence = minAfterSequence,
+  unreadMailboxes?: readonly string[]
 ): { holdSeq: number | null; openSeq: number | null; unreadHeld: boolean } {
   const openSeq = db.latestOpenOutgoingLocalBotRequestSequence(sessionId)
   if (openSeq !== null && openSeq > maxAfterSequence) {
     return { holdSeq: openSeq, openSeq, unreadHeld: false }
   }
   const root = createChatOrcaSessionIdResolver()(sessionId)
-  const handles = sessionMailboxHandles(db, sessionId, root)
-  const placeholders = handles.map(() => '?').join(',')
+  const senderHandles = sessionMailboxHandles(db, sessionId, root)
+  const targetMailboxes = unreadMailboxes ?? senderHandles
+  if (targetMailboxes.length === 0) {
+    return { holdSeq: openSeq, openSeq, unreadHeld: false }
+  }
+  const placeholders = senderHandles.map(() => '?').join(',')
   const floor = openSeq !== null ? Math.max(minAfterSequence, openSeq) : minAfterSequence
   // Each unread status resolves the answered request by PK (payload requestId, else thread_id).
   const stmt = db.db.prepare(
@@ -104,9 +109,11 @@ export function outgoingLocalBotRequestHold(
   )
   let best = openSeq
   let unreadHeld = false
-  for (const handle of handles) {
+  for (const handle of targetMailboxes) {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: MAX(req.sequence) is INTEGER|NULL.
-    const row = stmt.get(handle, floor, ...handles, floor) as { seq: number | null } | undefined
+    const row = stmt.get(handle, floor, ...senderHandles, floor) as
+      | { seq: number | null }
+      | undefined
     if (typeof row?.seq === 'number' && (best === null || row.seq > best)) {
       best = row.seq
       unreadHeld = true

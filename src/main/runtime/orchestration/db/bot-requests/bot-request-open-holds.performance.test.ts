@@ -185,3 +185,59 @@ it('does zero unrelated message reads during targeted chat teardown', async () =
   expect(getMsgSpy).toHaveBeenCalledTimes(0)
   getMsgSpy.mockRestore()
 })
+
+it('runs unread-reply and session-dispatch checks once per reconcile batch and isolates requestForSession', async () => {
+  const session = testOrcaSessionId('00000000-0000-4000-8000-00000000b47c')
+  const parents = Array.from({ length: 40 }, (_, i) => {
+    const id = admit(`unheld_${i}`, { to: `orca_session_id:${session}` })
+    db.markAsRead([id], { kind: 'session', sessionId: session })
+    return id
+  })
+  const heldOther = admit('held other', { to: 'orca_session_id:other-held' })
+  db.markAsRead([heldOther], { kind: 'session', sessionId: 'other-held' })
+  admit('other child', {
+    fromBotId: 'helper',
+    toBotId: 'child',
+    from: 'orca_session_id:other-held',
+    to: 'orca_session_id:child-chat',
+    openFromSession: 'other-held',
+    answersRequest: heldOther
+  })
+  const reconciler = new QuestionReconciler(db, {
+    reads: {
+      liveSession: (root) => root,
+      chatRunning: async () => false,
+      chatReceiving: (mailbox) => (mailbox === `orca_session_id:${session}` ? session : null),
+      chatHandingOver: () => false,
+      terminal: () => null,
+      terminalHandingOver: () => false
+    },
+    notices: (taker, ids) => agentQuestionNotices(runtime(), taker, ids),
+    sessionParty: (sessionId) => `session:${sessionId}`,
+    terminalParty: () => null
+  })
+  const quiesce = async () => {
+    for (let i = 0; i < 4; i++) {
+      await new Promise((resolve) => setImmediate(resolve))
+      await reconciler.settled()
+    }
+  }
+  const prepareSpy = vi.spyOn(db.db, 'prepare')
+  const stop = reconciler.start()
+  try {
+    await quiesce()
+    const unreadStatusScans = prepareSpy.mock.calls.filter(([sql]) =>
+      String(sql).includes('idx_messages_unread_current_inbox_type')
+    )
+    expect(unreadStatusScans).toHaveLength(1)
+    expect(parents.every((id) => db.getBotRequestOutcome(id) === 'unanswered')).toBe(true)
+
+    prepareSpy.mockClear()
+    reconciler.requestForSession('unrelated-deleted-chat')
+    await quiesce()
+    expect(prepareSpy.mock.calls).toHaveLength(0)
+  } finally {
+    prepareSpy.mockRestore()
+    stop()
+  }
+})

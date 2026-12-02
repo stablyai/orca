@@ -3,7 +3,6 @@
 // start changing, a chat's status observed or closed, a terminal agent's phase, and the database
 // opening. No timers: each edge decides with fresh facts, one decision per taker at a time.
 import type { OrchestrationDb } from '../../db/orchestration-db'
-import { sessionMailboxHandles } from '../../db/bot-requests/bot-request-open-holds'
 import { listenForQuestionEdges, type QuestionEdge } from '../../db/messages/question-edges'
 import {
   awaitingTakers,
@@ -68,6 +67,15 @@ export class QuestionReconciler {
         this.childHolds.delete(taker)
         this.request(taker)
       }
+    }
+  }
+
+  /** Invalidates and re-decides only one deleted or retired chat's taker without disturbing others. */
+  requestForSession(sessionId: string): void {
+    const taker = this.deps.sessionParty(sessionId)
+    this.childHolds.delete(taker)
+    if (this.awaiting.has(taker)) {
+      this.request(taker)
     }
   }
 
@@ -161,14 +169,7 @@ export class QuestionReconciler {
         return
       case 'bot-request-settled': {
         const taker = `session:${edge.sessionId}`
-        const { wake, watchMailboxes } = this.childHolds.onChildSettled(
-          edge.sessionId,
-          edge.sequence
-        )
-        if (watchMailboxes) {
-          this.watchSessionMailboxes(taker)
-        }
-        if (wake) {
+        if (this.childHolds.onChildSettled(edge.sessionId, edge.sequence)) {
           this.changed(`party:${taker}`)
           if (this.awaiting.has(taker)) {
             this.request(taker)
@@ -180,21 +181,15 @@ export class QuestionReconciler {
 
   private mailboxChanged(mailbox: string): void {
     this.changed(`mailbox:${mailbox}`)
-    this.watched.get(mailbox)?.forEach((taker) => {
-      if (this.childHolds.get(taker)?.unreadHeld) {
-        this.childHolds.delete(taker)
-      }
-      this.request(taker)
-    })
+    this.watched.get(mailbox)?.forEach((taker) => this.request(taker))
   }
 
   private partyChanged(party: string, running: boolean): void {
     this.changed(`${running ? 'running' : 'party'}:${party}`)
-    const skipSelf = this.childHolds.onPartyObserved(party, running)
     if (running) {
       return
     }
-    if (this.awaiting.has(party) && !skipSelf) {
+    if (this.awaiting.has(party) && !this.childHolds.skipsStoppedObservation(party)) {
       this.request(party)
     }
     this.linked.get(party)?.forEach((taker) => this.request(taker))
@@ -207,14 +202,6 @@ export class QuestionReconciler {
       )
       .all(...ids)
       .flatMap(({ to_handle }) => (typeof to_handle === 'string' ? [to_handle] : []))
-  }
-
-  private watchSessionMailboxes(taker: string): void {
-    if (taker.startsWith('session:')) {
-      sessionMailboxHandles(this.db, taker.slice('session:'.length)).forEach((m) =>
-        this.add(this.watched, m, taker)
-      )
-    }
   }
 
   private forget(taker: string): void {
@@ -318,9 +305,6 @@ export class QuestionReconciler {
     this.awaiting.add(taker)
     if (cache) {
       this.childHolds.restore(taker, cache, nextPending)
-      if (cache.unreadHeld) {
-        this.watchSessionMailboxes(taker)
-      }
     }
     if (nextPending.length > 0 && facts) {
       for (const party of parties) {

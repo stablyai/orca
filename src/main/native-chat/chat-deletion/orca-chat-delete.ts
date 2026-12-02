@@ -262,7 +262,9 @@ export async function deleteOrcaChat(
       )
     }
   } else {
-    runtime.questionReconciler?.decideAll()
+    for (const record of chat.records) {
+      runtime.questionReconciler?.requestForSession(record.sessionId)
+    }
   }
   return { outcome: 'deleted' }
 }

@@ -36,7 +36,6 @@ const QUESTION_TABLE: Record<QuestionKind, string> = {
   bot: 'bot_requests'
 }
 const QUESTION_KINDS: readonly QuestionKind[] = ['worker-ask', 'remote-ask', 'bot']
-const ACTIVE_DISPATCH = new Set(['pending', 'dispatched'])
 
 /** Writes the notice and the question's outcome, inside the decision's transaction. 'unverified'
  *  leaves the question awaiting: its asker can't be resolved yet, so a later edge tries again.
@@ -92,9 +91,18 @@ function hasActiveSessionDispatch(db: OrchestrationDb, taker: string): boolean {
   if (!taker.startsWith('session:')) {
     return false
   }
-  return db
-    .listDispatchIdsCreatedBySession(taker.slice('session:'.length), 50)
-    .some((id) => ACTIVE_DISPATCH.has(db.getDispatchContextById(id)?.status ?? ''))
+  return (
+    db.db
+      .prepare(
+        `SELECT 1 FROM (
+           SELECT status FROM dispatch_contexts INDEXED BY idx_dispatch_creator_orca_session_id
+            WHERE creator_orca_session_id = ?
+            ORDER BY rowid DESC
+            LIMIT 50
+         ) WHERE status IN ('pending', 'dispatched') LIMIT 1`
+      )
+      .get(taker.slice('session:'.length)) !== undefined
+  )
 }
 
 function sequenceBounds(entries: readonly AwaitingQuestionEntry[]): [number, number] | null {
@@ -192,15 +200,24 @@ export function reconcileQuestionBatch(
   }
   const sessionId = taker.startsWith('session:') ? taker.slice('session:'.length) : null
   const bounds = sessionId ? sequenceBounds(candidates) : null
+  const liveMailboxes = facts.mailboxes(taker)
+  // Unread child replies only hold when the chat still attaches to its mailboxes (never after delete).
   const outerHoldSeq =
     sessionId && bounds
-      ? outgoingLocalBotRequestHold(db, sessionId, bounds[0], bounds[1]).holdSeq
+      ? liveMailboxes.length > 0
+        ? outgoingLocalBotRequestHold(db, sessionId, bounds[0], bounds[1], liveMailboxes).holdSeq
+        : db.latestOpenOutgoingLocalBotRequestSequence(sessionId)
       : null
+  const outerSessionDispatch =
+    candidates.some((entry) => entry.isHandoff) && hasActiveSessionDispatch(db, taker)
   const told: QuestionNotice[] = []
   const remaining: AwaitingQuestionEntry[] = []
   for (const entry of candidates) {
     const { messageId, kind, sequence, isHandoff } = entry
-    if (outerHoldSeq !== null && sequence !== null && sequence < outerHoldSeq) {
+    if (
+      (isHandoff && outerSessionDispatch) ||
+      (outerHoldSeq !== null && sequence !== null && sequence < outerHoldSeq)
+    ) {
       remaining.push(entry)
       continue
     }
@@ -209,15 +226,16 @@ export function reconcileQuestionBatch(
     const notice = runLifecycleWriteTransaction(db.db, 'agent_question_notice', () => {
       // Decided again inside the write, so a commit that raced the reads above is seen; a worker
       // ask told just before can have woken the worker started for this one.
-      const currentHoldSeq =
+      // Per-candidate check uses only the O(log N) open-child index; unread replies were checked once above.
+      const currentOpenSeq =
         sessionId && sequence !== null
-          ? outgoingLocalBotRequestHold(db, sessionId, sequence).holdSeq
+          ? db.latestOpenOutgoingLocalBotRequestSequence(sessionId)
           : null
       if (
         busy(db, facts, taker) ||
         linkedWorking(db, facts, messageId) ||
         (isHandoff && hasActiveSessionDispatch(db, taker)) ||
-        (currentHoldSeq !== null && sequence !== null && sequence < currentHoldSeq)
+        (currentOpenSeq !== null && sequence !== null && sequence < currentOpenSeq)
       ) {
         return null
       }

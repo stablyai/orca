@@ -92,12 +92,15 @@ function admit(
   return res.message.id
 }
 
-function makeReconciler(running: (sessionId: string) => boolean = () => false) {
+function makeReconciler(
+  running: (sessionId: string) => boolean = () => false,
+  chatReceiving: (mailbox: string) => string | null = () => null
+) {
   const reconciler = new QuestionReconciler(db, {
     reads: {
       liveSession: (root) => root,
       chatRunning: async (sessionId) => running(sessionId),
-      chatReceiving: () => null,
+      chatReceiving,
       chatHandingOver: () => false,
       terminal: () => null,
       terminalHandingOver: () => false
@@ -151,7 +154,7 @@ it('lazily prunes downgrade-settled open_from_session and open_handoff_to_bot ma
   ).toEqual({ count: 0 })
 })
 
-it('holds parent questions while a child reply has delivered_at set but remains unread, then settles when read', async () => {
+it('holds parent questions on an unread reply only while the chat still attaches, never after deletion', async () => {
   const parent = admit('ask parent')
   db.markAsRead([parent], { kind: 'session', sessionId: 'chat' })
   const child = admit('child ask', {
@@ -162,7 +165,11 @@ it('holds parent questions while a child reply has delivered_at set but remains 
     openFromSession: 'chat',
     answersRequest: parent
   })
-  const { reconciler, quiesce } = makeReconciler()
+  let alive = true
+  const { reconciler, quiesce } = makeReconciler(
+    () => false,
+    (mailbox) => (alive && mailbox === 'orca_session_id:chat' ? 'chat' : null)
+  )
   const stop = reconciler.start()
   try {
     await quiesce()
@@ -185,6 +192,73 @@ it('holds parent questions while a child reply has delivered_at set but remains 
     db.markAsRead([reply.id], { kind: 'session', sessionId: 'chat' })
     await quiesce()
     expect(db.getBotRequestOutcome(parent)).toBe('unanswered')
+
+    // Deleting a chat with a leftover unread child reply must not strand its parent question.
+    const parent2 = admit('ask parent 2')
+    db.markAsRead([parent2], { kind: 'session', sessionId: 'chat' })
+    const child2 = admit('child ask 2', {
+      fromBotId: 'helper',
+      toBotId: 'child',
+      from: 'orca_session_id:chat',
+      to: 'orca_session_id:child-chat',
+      openFromSession: 'chat',
+      answersRequest: parent2
+    })
+    db.recordBotAnswer(child2)
+    const reply2 = db.insertMessage({
+      from: 'orca_session_id:child-chat',
+      to: 'orca_session_id:chat',
+      subject: 'Re: child ask 2',
+      body: 'answer',
+      threadId: child2,
+      payload: JSON.stringify({ requestId: child2, botAnswer: { answers: 'your question' } })
+    })
+    db.db.prepare("UPDATE messages SET delivered_at = datetime('now') WHERE id = ?").run(reply2.id)
+    alive = false
+    db.clearOpenBotRequestsFromSession('chat')
+    reconciler.requestForSession('chat')
+    await quiesce()
+    expect(db.getBotRequestOutcome(parent2)).toBe('unanswered')
+  } finally {
+    stop()
+  }
+})
+
+it('settles a newer pendingUnheld parent when its newer child settles while an older child stays open', async () => {
+  let isRunning = true
+  const p1 = admit('older p1')
+  db.markAsRead([p1], { kind: 'session', sessionId: 'chat' })
+  admit('older c1', {
+    fromBotId: 'helper',
+    toBotId: 'child',
+    from: 'orca_session_id:chat',
+    to: 'orca_session_id:child-chat',
+    openFromSession: 'chat',
+    answersRequest: p1
+  })
+  const p2 = admit('newer p2')
+  db.markAsRead([p2], { kind: 'session', sessionId: 'chat' })
+  const { reconciler, quiesce } = makeReconciler(() => isRunning)
+  const stop = reconciler.start()
+  try {
+    await quiesce()
+    const c2 = admit('newer c2', {
+      fromBotId: 'helper',
+      toBotId: 'child',
+      from: 'orca_session_id:chat',
+      to: 'orca_session_id:child-chat',
+      openFromSession: 'chat',
+      answersRequest: p2
+    })
+    isRunning = false
+    reconciler.chatObserved('chat', false)
+    await quiesce()
+    expect(db.getBotRequestOutcome(p2)).toBeNull()
+
+    db.recordBotAnswer(c2)
+    await quiesce()
+    expect(db.getBotRequestOutcome(p2)).toBe('unanswered')
+    expect(db.getBotRequestOutcome(p1)).toBeNull()
   } finally {
     stop()
   }
