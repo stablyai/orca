@@ -119,6 +119,8 @@ export function renderInline(text: string, allowLineBreaks = false, linkBareUrls
       output += `<s>${renderInline(token.slice(2, -2), allowLineBreaks, linkBareUrls)}</s>`
     } else if (token.startsWith('**') || token.startsWith('__')) {
       output += `<strong>${renderInline(token.slice(2, -2), allowLineBreaks, linkBareUrls)}</strong>`
+    } else if (image || link) {
+      output += escapeHtml(token)
     } else {
       output += `<em>${renderInline(token.slice(1, -1), allowLineBreaks, linkBareUrls)}</em>`
     }
