@@ -6,12 +6,13 @@ export function watchCursorQuotaRetry(
   agent: string,
   sessionId: string,
   send: { clientMessageId: string; prompt: readonly unknown[] },
-  failures: { usageLimited(turn: string): boolean }
+  failures: { usageLimited(turn: string): boolean },
+  failed = false
 ): void {
   if (agent !== 'cursor' || process.env.VITEST === 'true') {
     return
   }
-  const limited = failures.usageLimited(acpPromptTurnId(send.clientMessageId))
+  const limited = !failed && failures.usageLimited(acpPromptTurnId(send.clientMessageId))
   if (!limited && !cursorQuotaRetryPending(sessionId)) {
     return
   }

@@ -17,18 +17,6 @@ const QUOTA_OPENINGS = [
   'usage limit exceeded',
   'rate limit exceeded'
 ]
-let activeReplySession: string | null = null
-
-/** The translator's own session, which is not the id inside the agent's payload. */
-export function withCursorReplySession<T>(sessionId: string | null, run: () => T): T {
-  const previous = activeReplySession
-  activeReplySession = sessionId
-  try {
-    return run()
-  } finally {
-    activeReplySession = previous
-  }
-}
 
 function openingSettled(text: string): boolean {
   const trimmed = text.trimStart().toLowerCase()
@@ -83,16 +71,12 @@ function replayed(params: unknown): boolean {
  * The prefix is the reply so far, so a later chunk that only starts the sentence does not match.
  */
 export function cursorQuotaReplyFailure(
+  sessionId: string,
   method: string,
   params: unknown
 ): AcpDialectNotification | undefined {
-  const sessionId = activeReplySession
   const payloadSession = record(params)?.sessionId
-  if (
-    sessionId === null ||
-    replayed(params) ||
-    (typeof payloadSession === 'string' && payloadSession !== sessionId)
-  ) {
+  if (replayed(params) || (typeof payloadSession === 'string' && payloadSession !== sessionId)) {
     return undefined
   }
   const chunk = acpReplyChunkText(method, params)
@@ -119,5 +103,4 @@ export function cursorQuotaReplyFailure(
 
 export function resetCursorReplyPrefixesForTests(): void {
   prefixes.clear()
-  activeReplySession = null
 }

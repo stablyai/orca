@@ -139,6 +139,9 @@ function harness(options: {
     vault: () => vault,
     token: () => current?.accessToken ?? null,
     subject: () => (current ? cursorLoginSubject(current.accessToken) : null),
+    setLogin: (next: CursorLoginSnapshot | null) => {
+      current = next
+    },
     writes: () => writes,
     loginWrites: () => loginWrites
   }
@@ -505,7 +508,7 @@ it('keeps a later included reset after an earlier one has passed', async () => {
   expect((await rig.pool.reorder(['user-b', 'user-a'])).soonestResetAtMs).toBe(20)
 })
 
-it('does not launch as a login the keychain did not install', async () => {
+it('does not launch as or display a login the keychain did not install', async () => {
   const rig = harness({
     accounts: [account('user-a', 'a@example.com'), account('user-b', 'b@example.com')],
     usage: new Map<string, CursorUsageInput>([
@@ -514,6 +517,11 @@ it('does not launch as a login the keychain did not install', async () => {
     ]),
     failCredential: true
   })
+  const listed = await rig.pool.list()
+  expect(listed.error).toBe('The Cursor login changed before it could be updated.')
+  expect(listed.consumingId).toBe('user-a')
+  expect(listed.accounts.find((item) => item.id === 'user-a')?.consuming).toBe(true)
+  expect(listed.accounts.find((item) => item.id === 'user-b')?.consuming).toBe(false)
   expect(await rig.pool.prepareLaunch()).toEqual({ key: 'user-a', target: 'user-a' })
   expect(rig.subject()).toBe('user-a')
 })
@@ -550,4 +558,28 @@ it('restores the previous login when the new account cannot be saved', async () 
   expect(state.error).toBe('Could not update the Cursor accounts.')
   expect(rig.subject()).toBe('user-a')
   expect(rig.vault().accounts.map((item) => item.id)).toEqual(['user-a'])
+})
+
+it('preserves a newly signed-in login when remove runs before add finishes', async () => {
+  let entered!: () => void
+  let release!: () => void
+  const enteredLogin = new Promise<void>((resolve) => {
+    entered = resolve
+  })
+  const waitForLogin = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  const rig = harness({
+    accounts: [account('user-a', 'a@example.com'), account('user-b', 'b@example.com')],
+    onLogin: () => entered(),
+    waitForLogin: () => waitForLogin
+  })
+  const adding = rig.pool.add()
+  await enteredLogin
+  // Keychain receives the new sign-in before the login subprocess exits.
+  rig.setLogin(login('user-c', 'c@example.com'))
+  await rig.pool.remove('user-a')
+  release()
+  const state = await adding
+  expect(state.accounts.map((item) => item.id)).toEqual(['user-b', 'user-c'])
 })

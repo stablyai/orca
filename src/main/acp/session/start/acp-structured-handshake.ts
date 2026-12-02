@@ -293,8 +293,8 @@ export async function initializeAcpStructuredSession(
     cancelGraceMs: deps.stopGraceMs,
     onCancelTimeout: input.onCancelTimeout,
     modelRefusal: (error) => acpNoModelSelected(spec.dialect, options, error),
-    onPromptSettled: (send) =>
-      watchCursorQuotaRetry(spec.agent, sessionId, send, reading.translator.failures)
+    onPromptSettled: (send, failed) =>
+      watchCursorQuotaRetry(spec.agent, sessionId, send, reading.translator.failures, failed)
   })
   if (deferredPermission !== undefined) {
     deferAcpPermissionMode(child, deferredPermission, acpDeferredPermissionHooks(child, deps))

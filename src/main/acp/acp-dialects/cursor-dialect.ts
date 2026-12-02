@@ -233,9 +233,8 @@ export const CURSOR_ACP_DIALECT: AcpDialect = {
   settleRequest,
   detachedReplies: Object.fromEntries(REPORTS.map((method) => [method, {}])),
   normalizeToolUpdate,
-  notification: (method, params) =>
-    acpReplyNoticeFailure(method, params, BILLING_NOTICE) ??
-    cursorQuotaReplyFailure(method, params),
+  notification: (method, params) => acpReplyNoticeFailure(method, params, BILLING_NOTICE),
+  replyFailure: cursorQuotaReplyFailure,
   skillDescription: ({ description }) => {
     const untagged = description.replace(SKILL_SCOPE_TAG, '')
     return untagged === description ? null : untagged

@@ -68,14 +68,20 @@ export function createCursorAccountBook(
       }
     })
 
-  const view = (vault: CursorStoredVault, error: string | null = null): CursorAccountPoolState => {
+  const view = (
+    vault: CursorStoredVault,
+    error: string | null = null,
+    installedId?: string | null
+  ): CursorAccountPoolState => {
     const selected = selectConsumingAccount(entries(vault))
     const consumingId =
-      selected ??
-      (keptWhenExhausted !== null &&
-      vault.accounts.some((account) => account.id === keptWhenExhausted && account.session)
-        ? keptWhenExhausted
-        : null)
+      installedId !== undefined
+        ? installedId
+        : (selected ??
+          (keptWhenExhausted !== null &&
+          vault.accounts.some((account) => account.id === keptWhenExhausted && account.session)
+            ? keptWhenExhausted
+            : null))
     return {
       supported: true,
       accounts: vault.accounts.map((account) => {
@@ -216,7 +222,6 @@ export function createCursorAccountBook(
         : loginId !== null && saved.some((account) => account.id === loginId)
           ? loginId
           : (saved[0]?.id ?? null))
-    keptWhenExhausted = selected === null ? kept : null
     if (loginId !== kept) {
       // A task that passed the gate at entry can still arrive here after a launch holds.
       await cursorLoginSpawnGate()
@@ -232,6 +237,7 @@ export function createCursorAccountBook(
         }
       }
     }
+    keptWhenExhausted = selected === null ? kept : null
     noteCursorLoginSelection(
       kept,
       new Map(vault.accounts.map((account) => [account.id, account.email])),
@@ -240,9 +246,20 @@ export function createCursorAccountBook(
     deps.onState?.(view(vault))
   }
 
+  const viewInstalled = async (
+    vault: CursorStoredVault,
+    fallback: CursorLoginSnapshot | null,
+    error: unknown
+  ): Promise<CursorAccountPoolState> => {
+    const current = await deps.readLogin().catch(() => fallback)
+    const installedId = current ? cursorAccountSubject(current.accessToken) : null
+    return view(vault, cursorAccountError(error), installedId)
+  }
+
   return {
     entries,
     view,
+    viewInstalled,
     loginRevision: () => loginRevision,
     absorb,
     install,
@@ -265,7 +282,7 @@ export function createCursorAccountBook(
       try {
         await install(vault, login, notify)
       } catch (error) {
-        return view(vault, cursorAccountError(error))
+        return viewInstalled(vault, login, error)
       }
       return view(vault)
     },

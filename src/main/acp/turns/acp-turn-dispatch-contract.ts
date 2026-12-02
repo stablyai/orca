@@ -42,6 +42,6 @@ export type AcpStructuredTurnsDeps = {
   onCancelTimeout?: (reason: string) => void
   /** The agent had no model for the prompt, which it may word like a sign-in failure. */
   modelRefusal?: (error: AcpAgentError) => SubmissionRejectionFact | undefined
-  /** A prompt the agent accepted, including one it closed because included allowance ran out. */
-  onPromptSettled?: (send: AcpTurnSend) => void
+  /** A prompt finished (accepted or failed), so Cursor quota-retry state can advance or clear. */
+  onPromptSettled?: (send: AcpTurnSend, failed?: boolean) => void
 }

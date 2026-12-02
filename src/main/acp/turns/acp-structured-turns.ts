@@ -208,6 +208,7 @@ export class AcpStructuredTurns {
       this.agentFailed(active, cause)
     } else if (active) {
       this.steers.unknown(active.clientMessageId, reason)
+      this.deps.onPromptSettled?.(active, true)
     }
     this.active = null
     this.notifyIdle()
@@ -261,9 +262,7 @@ export class AcpStructuredTurns {
         )
         this.accept(send.clientMessageId)
         this.finishAndRetireIfLost(send, lost)
-        if (!cancel) {
-          this.deps.onPromptSettled?.(send)
-        }
+        this.deps.onPromptSettled?.(send, cancel !== undefined)
       },
       (error: unknown) => {
         if (this.active !== send || error instanceof AcpConnectionClosedError) {
@@ -281,6 +280,7 @@ export class AcpStructuredTurns {
           )
           this.accept(send.clientMessageId)
           this.finish(send)
+          this.deps.onPromptSettled?.(send, true)
           return
         }
         this.agentFailed(send, error)
@@ -300,6 +300,7 @@ export class AcpStructuredTurns {
       }
     }
     this.finishAndRetireIfLost(send, lane.translator.sessionLost(error) ? error : undefined)
+    this.deps.onPromptSettled?.(send, true)
   }
 
   private finishAndRetireIfLost(send: Send, sessionLoss: Error | undefined): void {

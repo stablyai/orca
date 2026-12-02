@@ -126,7 +126,7 @@ export function createCursorAccountPool(deps: CursorAccountPoolDeps): CursorAcco
           account.session = previousSession
           account.quotaHeld = previousHeld
           await deps.writeVault(vault)
-          return book.view(vault, cursorAccountError(error))
+          return book.viewInstalled(vault, login, error)
         }
         return book.view(vault)
       }),
@@ -134,6 +134,10 @@ export function createCursorAccountPool(deps: CursorAccountPoolDeps): CursorAcco
       when(async () => {
         const vault = await load()
         const login = await deps.readLogin()
+        const loginId = login ? cursorAccountSubject(login.accessToken) : null
+        if (loginId !== id) {
+          book.absorb(vault, login)
+        }
         const index = vault.accounts.findIndex((account) => account.id === id)
         const removed = index === -1 ? undefined : vault.accounts[index]
         vault.accounts = vault.accounts.filter((account) => account.id !== id)
@@ -146,7 +150,7 @@ export function createCursorAccountPool(deps: CursorAccountPoolDeps): CursorAcco
             vault.accounts.splice(index, 0, removed)
             await deps.writeVault(vault)
           }
-          return book.view(vault, cursorAccountError(error))
+          return book.viewInstalled(vault, login, error)
         }
         return book.view(vault)
       }),
@@ -271,7 +275,7 @@ export function createCursorAccountPool(deps: CursorAccountPoolDeps): CursorAcco
         try {
           await book.install(vault, after, true)
         } catch (error) {
-          return book.view(vault, cursorAccountError(error))
+          return await book.viewInstalled(vault, after, error)
         }
         return book.view(vault)
       } catch (error) {

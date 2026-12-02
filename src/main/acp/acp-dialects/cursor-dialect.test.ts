@@ -1,11 +1,7 @@
 import { expect, it } from 'vitest'
 import { AcpTimelineTranslator } from '../timeline/acp-timeline-translator'
 import { CURSOR_ACP_DIALECT } from './cursor-dialect'
-import {
-  cursorQuotaReplyFailure,
-  resetCursorReplyPrefixesForTests,
-  withCursorReplySession
-} from './cursor-reply-prefix'
+import { cursorQuotaReplyFailure, resetCursorReplyPrefixesForTests } from './cursor-reply-prefix'
 
 // cursor-agent's ACP server sends a billing refusal as a reply chunk, then ends the prompt normally.
 function endingOf(text: string) {
@@ -112,8 +108,10 @@ it('drops a reply prefix when its translator is disposed', () => {
   lane.openPrompt('prompt-1', 1)
   lane.notification('session/update', quotaChunk('root', 'You have hit your '), 2)
   lane.dispose()
-  const failure = withCursorReplySession('root', () =>
-    cursorQuotaReplyFailure('session/update', quotaChunk('root', 'usage limit'))
+  const failure = cursorQuotaReplyFailure(
+    'root',
+    'session/update',
+    quotaChunk('root', 'usage limit')
   )
   expect(failure).toBeUndefined()
   resetCursorReplyPrefixesForTests()
@@ -122,9 +120,7 @@ it('drops a reply prefix when its translator is disposed', () => {
 it('does not let another session evict a reply that can still be a quota sentence', () => {
   resetCursorReplyPrefixesForTests()
   const chunk = (sessionId: string, text: string) =>
-    withCursorReplySession(sessionId, () =>
-      cursorQuotaReplyFailure('session/update', quotaChunk(sessionId, text))
-    )
+    cursorQuotaReplyFailure(sessionId, 'session/update', quotaChunk(sessionId, text))
   expect(chunk('live', 'You have hit your ')).toBeUndefined()
   for (let index = 0; index < 70; index += 1) {
     chunk(`other-${index}`, 'x')
@@ -137,14 +133,34 @@ it('does not let another session evict a reply that can still be a quota sentenc
 it('does not treat a later chunk as the opening after the reply already diverged', () => {
   resetCursorReplyPrefixesForTests()
   const chunk = (sessionId: string, text: string) =>
-    withCursorReplySession(sessionId, () =>
-      cursorQuotaReplyFailure('session/update', quotaChunk(sessionId, text))
-    )
+    cursorQuotaReplyFailure(sessionId, 'session/update', quotaChunk(sessionId, text))
   expect(chunk('live', 'The notes say ')).toBeUndefined()
   for (let index = 0; index < 70; index += 1) {
     chunk(`other-${index}`, 'x')
   }
   expect(chunk('live', 'You have hit your usage limit')).toBeUndefined()
+  resetCursorReplyPrefixesForTests()
+})
+
+it('ignores late chunks from a settled prompt when classifying the next reply', () => {
+  resetCursorReplyPrefixesForTests()
+  const lane = new AcpTimelineTranslator({
+    sessionId: 'root',
+    dialect: CURSOR_ACP_DIALECT,
+    agentName: 'Cursor'
+  })
+  lane.openPrompt('prompt-1', 1)
+  lane.notification('session/update', quotaChunk('root', 'Normal answer'), 2)
+  lane.promptResult('prompt-1', { stopReason: 'end_turn' }, 3)
+  // Late chunk arriving after prompt-1 settled must not seed prompt-2's prefix.
+  lane.notification('session/update', quotaChunk('root', 'Stray trailing chunk'), 4)
+  lane.openPrompt('prompt-2', 5)
+  const events = [
+    ...lane.notification('session/update', quotaChunk('root', 'You have hit your usage limit'), 6),
+    ...lane.promptResult('prompt-2', { stopReason: 'end_turn' }, 7)
+  ]
+  const ending = events.find((event) => event.type === 'turn.end')
+  expect(ending?.type === 'turn.end' ? ending.outcome : undefined).toBe('failure')
   resetCursorReplyPrefixesForTests()
 })
 

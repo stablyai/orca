@@ -53,6 +53,7 @@ async function resend(
     CURSOR_LOGIN_SELECTION,
     () => CURSOR_LOGIN_SELECTION.target() === nextId
   )
+  const blocks = await cursorQuotaRetryBlocks(prompt)
   if (CURSOR_LOGIN_SELECTION.target() !== nextId) {
     throw new Error('Could not retry the Cursor call.')
   }
@@ -62,7 +63,7 @@ async function resend(
     clientOperationId: `cursor-quota-retry:${turnKey}`,
     expectedRuntimeFence: fence,
     delivery: 'queue-if-active',
-    body: { kind: 'message', role: 'user', blocks: await cursorQuotaRetryBlocks(prompt) }
+    body: { kind: 'message', role: 'user', blocks }
   })
   const sent = await host.send(
     { callerKey: 'cursor-account-pool' },
