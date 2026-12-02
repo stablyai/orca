@@ -3,11 +3,14 @@ import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { runProcess } from '@orca/process-host'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import type { AgentHookEventPayload } from '../../shared/agent-hook-listener/listener-event'
 import { ClaudePermissionHookHolds } from '../agent-hooks/server/claude-permission-hook-hold'
 import { respondWithClaudeProfileMemoryPermission } from '../agent-hooks/tool-events/agent-tool-plugin-hooks'
+import { wrapPosixClaudeDecisionPost } from './hooks/claude-hook-decision-script'
 import {
+  CLAUDE_MEMORY_PERMISSION_ALLOW,
   CLAUDE_MEMORY_PERMISSION_DECISION,
   claudeProfileMemoryPermissionAllow,
   type ClaudeMemoryPermissionRoots
@@ -159,6 +162,37 @@ describe('claudeProfileMemoryPermissionAllow', () => {
     expect(res.writeHead).toHaveBeenCalledWith(200, { 'content-type': 'application/json' })
     expect(JSON.parse(String(res.end.mock.calls[0]?.[0]))).toEqual(ALLOW)
   })
+
+  it.skipIf(process.platform === 'win32')(
+    'passes immediate memory allows and held permission replies for the memory decision header',
+    async () => {
+      const runReply = async (reply: string): Promise<string> => {
+        const script = [
+          `orca_hook_decides=${CLAUDE_MEMORY_PERMISSION_DECISION}`,
+          'orca_hook_answer=',
+          'orca_hook_reply=',
+          ...wrapPosixClaudeDecisionPost(['printf "%s" "$ORCA_TEST_REPLY"', '']),
+          'printf "%s" "${orca_hook_answer-}"'
+        ].join('\n')
+        const result = await runProcess({
+          program: '/bin/sh',
+          args: ['-c', script],
+          env: { PATH: '/usr/bin:/bin', ORCA_TEST_REPLY: reply },
+          timeoutMs: 5_000
+        })
+        return result.stdout
+      }
+
+      const denied = JSON.stringify({
+        hookSpecificOutput: {
+          hookEventName: 'PermissionRequest',
+          decision: { behavior: 'deny', message: 'Denied by the coordinator.' }
+        }
+      })
+      expect(await runReply(CLAUDE_MEMORY_PERMISSION_ALLOW)).toBe(CLAUDE_MEMORY_PERMISSION_ALLOW)
+      expect(await runReply(denied)).toBe(denied)
+    }
+  )
 
   it('keeps the normal permission hold for a rejected memory-looking path', async () => {
     const file = join(FIXTURES, 'outside', 'projects', '-repo', 'memory', 'note.md')

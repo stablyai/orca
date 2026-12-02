@@ -1,9 +1,6 @@
 import { CLAUDE_PRE_TOOL_USE_DECISION } from '../../agent-hooks/tool-events/agent-tool-plugin-hooks'
 import { CLAUDE_PERMISSION_REQUEST_DECISION } from '../../agent-hooks/server/claude-permission-hook-hold'
-import {
-  CLAUDE_MEMORY_PERMISSION_ALLOW,
-  CLAUDE_MEMORY_PERMISSION_DECISION
-} from '../claude-profile-memory-permission'
+import { CLAUDE_MEMORY_PERMISSION_DECISION } from '../claude-profile-memory-permission'
 
 /** How long the POSIX script's PreToolUse curl waits for Orca's answer. */
 export const CLAUDE_PRE_TOOL_USE_ANSWER_WAIT_SECONDS = 8
@@ -87,7 +84,7 @@ export function wrapPosixClaudeDecisionPost(postLines: readonly string[]): strin
     'case "$orca_hook_decides:$orca_hook_reply" in',
     `  ${CLAUDE_PRE_TOOL_USE_DECISION}:'{"hookSpecificOutput":{"hookEventName":"PreToolUse"'*'}}') orca_hook_answer=$orca_hook_reply ;;`,
     `  ${CLAUDE_PERMISSION_REQUEST_DECISION}:'{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":{"behavior":"'*'}}}') orca_hook_answer=$orca_hook_reply ;;`,
-    `  ${CLAUDE_MEMORY_PERMISSION_DECISION}:'${CLAUDE_MEMORY_PERMISSION_ALLOW}') orca_hook_answer=$orca_hook_reply ;;`,
+    `  ${CLAUDE_MEMORY_PERMISSION_DECISION}:'{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":{"behavior":"'*'}}}') orca_hook_answer=$orca_hook_reply ;;`,
     'esac'
   ]
 }
