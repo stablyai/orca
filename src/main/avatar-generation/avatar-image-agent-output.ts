@@ -2,6 +2,13 @@
 import type { AvatarGenerationFailure } from '../../shared/avatar-generation/avatar-generation-contract'
 
 const SAFE_ID = /^[A-Za-z0-9-]+$/
+const ANTIGRAVITY_CONVERSATION_ID =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+const MAX_CONVERSATION_IDS = 32
+
+export function isAntigravityConversationId(value: string): boolean {
+  return ANTIGRAVITY_CONVERSATION_ID.test(value)
+}
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -37,31 +44,44 @@ export function codexThreadId(stdout: string): string | null {
   return null
 }
 
-function collectConversationIds(value: unknown, into: string[]): void {
-  if (Array.isArray(value)) {
-    value.forEach((entry) => collectConversationIds(entry, into))
+function pushAntigravityId(value: unknown, into: string[], seen: Set<string>): void {
+  if (typeof value !== 'string' || into.length >= MAX_CONVERSATION_IDS) {
     return
   }
-  if (!isRecord(value)) {
+  if (!isAntigravityConversationId(value)) {
     return
   }
-  for (const [key, entry] of Object.entries(value)) {
-    if (key === 'conversation_id' && typeof entry === 'string') {
-      if (SAFE_ID.test(entry) && !into.includes(entry)) {
-        into.push(entry)
-      }
-    } else {
-      collectConversationIds(entry, into)
-    }
+  const key = value.toLowerCase()
+  if (!seen.has(key)) {
+    seen.add(key)
+    into.push(value)
   }
 }
 
-/** agy's stream-json conversation ids, its own first: each names a folder under its home. */
+/** agy's stream-json conversation ids, its own first: reads only typed event envelope fields, never arbitrary tool payloads. */
 export function antigravityConversationIds(stdout: string): string[] {
-  const ids: string[] = []
-  // Only ids that pass SAFE_ID become path segments.
-  jsonLines(stdout).forEach((record) => collectConversationIds(record, ids))
-  return ids
+  const mainIds: string[] = []
+  const subagentIds: string[] = []
+  const seen = new Set<string>()
+  for (const record of jsonLines(stdout)) {
+    if (typeof record.event !== 'string' || record.event.length === 0) {
+      continue
+    }
+    pushAntigravityId(record.conversation_id, mainIds, seen)
+    if (isRecord(record.result)) {
+      pushAntigravityId(record.result.conversation_id, mainIds, seen)
+    }
+    if (isRecord(record.subagent)) {
+      pushAntigravityId(record.subagent.conversation_id, subagentIds, seen)
+    }
+    if (isRecord(record.step)) {
+      pushAntigravityId(record.step.conversation_id, subagentIds, seen)
+      if (isRecord(record.step.subagent)) {
+        pushAntigravityId(record.step.subagent.conversation_id, subagentIds, seen)
+      }
+    }
+  }
+  return [...mainIds, ...subagentIds].slice(0, MAX_CONVERSATION_IDS)
 }
 
 function grokToolPath(text: string): string | null {
