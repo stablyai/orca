@@ -9,6 +9,8 @@ import { createTestStore, seedStore } from '../../../testing/app-store-test-fixt
 import { TEST_REPO } from '../../../repos/repo.test-fixture'
 import { mergeFetchedWorktrees } from './fetched-worktree-merge'
 import { caseOnlyMainWorktreeIdentityRenames } from './case-only-main-worktree-identity-migration'
+import { preserveConcurrentDisplayName } from './worktree-listing-concurrent-preservation'
+import type { FencedWorktreeMergeArgs } from './worktree-slice-types'
 
 const repoId = TEST_REPO.id
 
@@ -85,6 +87,88 @@ describe('case-only main worktree identity migration', () => {
     })
     expect(store.getState().activeWorktreeId).toBe('repo1::/projects/orca')
     expect(store.getState().ptyIdsByTabId).toEqual({ 'terminal-tab': ['pty-1'] })
+  })
+
+  it('maps a stale request snapshot after another concurrent listing already migrated the identity', () => {
+    const requestStarted: Worktree = {
+      ...worktree('/Projects/Orca'),
+      hostId: LOCAL_EXECUTION_HOST_ID,
+      branch: 'main',
+      displayName: 'Orca',
+      head: 'head-1',
+      manualOrder: 1
+    }
+    const refreshed = {
+      ...worktree('/projects/orca'),
+      branch: 'main',
+      displayName: 'Orca',
+      head: 'head-1',
+      manualOrder: 1
+    }
+    const args: FencedWorktreeMergeArgs = {
+      repoId,
+      hostId: LOCAL_EXECUTION_HOST_ID,
+      ownerWasMissingAtStart: false,
+      requestStartedWorktrees: [requestStarted],
+      refresh: {
+        status: 'admitted' as const,
+        executionHostId: LOCAL_EXECUTION_HOST_ID,
+        result: {
+          repoId,
+          authoritative: true,
+          source: 'git' as const,
+          worktrees: [refreshed]
+        }
+      }
+    }
+    const store = createTestStore()
+    seedStore(store, { worktreesByRepo: { [repoId]: [requestStarted] } })
+
+    expect(mergeFetchedWorktrees(store.setState, store.getState, args)).toBe('applied')
+
+    const migrated = store.getState().worktreesByRepo[repoId] ?? []
+    store.setState({
+      worktreesByRepo: {
+        [repoId]: migrated.map((row) =>
+          row.id === refreshed.id
+            ? {
+                ...row,
+                branch: 'feature',
+                displayName: 'Pinned after first merge',
+                head: 'head-2',
+                manualOrder: 7
+              }
+            : row
+        )
+      }
+    })
+
+    expect(mergeFetchedWorktrees(store.setState, store.getState, args)).toBe('applied')
+    expect(store.getState().worktreesByRepo[repoId]?.[0]).toMatchObject({
+      id: refreshed.id,
+      path: refreshed.path,
+      branch: 'feature',
+      displayName: 'Pinned after first merge',
+      head: 'head-2',
+      manualOrder: 7
+    })
+  })
+
+  it('keeps a fixed display name while its pending write still uses the old identity', () => {
+    const previous = { ...worktree('/Projects/Orca'), displayName: 'Pinned' }
+    const current = { ...worktree('/projects/orca'), displayName: 'Pinned' }
+    const incoming = { ...worktree('/projects/orca'), displayName: 'Orca' }
+    const mappedRequestStarted = { ...previous, id: current.id, path: current.path }
+    const preserved = preserveConcurrentDisplayName(
+      [incoming],
+      [mappedRequestStarted],
+      [current],
+      () => true,
+      [{ oldWorktreeId: previous.id, newWorktreeId: current.id }],
+      (worktreeId) => worktreeId === previous.id
+    )
+
+    expect(preserved[0]?.displayName).toBe('Pinned')
   })
 
   it('preserves edits made after a listing started and keeps a same-id host twin on its own identity', () => {

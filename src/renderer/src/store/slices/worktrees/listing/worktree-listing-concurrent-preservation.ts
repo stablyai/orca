@@ -41,7 +41,9 @@ export function preserveConcurrentDisplayName<T extends Worktree>(
   incoming: readonly T[],
   requestStarted: readonly Worktree[] | undefined,
   current: readonly Worktree[] | undefined,
-  matchesRefreshHost: (worktree: Worktree) => boolean
+  matchesRefreshHost: (worktree: Worktree) => boolean,
+  identityRenames: readonly { oldWorktreeId: string; newWorktreeId: string }[] = [],
+  isPersistencePending: typeof isDisplayNamePersistencePending = isDisplayNamePersistencePending
 ): T[] {
   if (!requestStarted || !current) {
     return [...incoming]
@@ -49,13 +51,20 @@ export function preserveConcurrentDisplayName<T extends Worktree>(
   const startedById = indexHostWorktreesById(requestStarted, matchesRefreshHost)
   const currentById =
     requestStarted === current ? startedById : indexHostWorktreesById(current, matchesRefreshHost)
+  const oldIdByNewId = new Map(
+    identityRenames.map((rename) => [rename.newWorktreeId, rename.oldWorktreeId])
+  )
   return incoming.map((worktree) => {
     const started = startedById.get(worktree.id)
     const latest = currentById.get(worktree.id)
     if (!started || !latest) {
       return worktree
     }
-    if (isDisplayNamePersistencePending(worktree.id, latest.hostId)) {
+    const oldIdentityId = oldIdByNewId.get(worktree.id)
+    if (
+      isPersistencePending(worktree.id, latest.hostId) ||
+      (oldIdentityId !== undefined && isPersistencePending(oldIdentityId, latest.hostId))
+    ) {
       return {
         ...worktree,
         displayName: latest.displayName,

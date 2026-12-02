@@ -5,6 +5,7 @@ import { appliedWorktreeCatalogAuthorityPatch } from './worktree-catalog-absence
 import type { AppState } from '../../../types'
 import type { WorktreeSlice } from '../worktree-slice-contract'
 import type { Worktree } from '../../../../../../shared/worktree/types'
+import { selectWorktreesByRepo } from '../../../workspaces/catalog/workspace-record-fields'
 import { routeListingBranchSwitchesThroughGitIdentity } from './worktree-listing-branch-switch'
 import {
   areDetectedWorktreeResultsEqual,
@@ -13,6 +14,7 @@ import {
 import { catalogRowsEqual } from '../../../../lib/catalog-reconciliation/catalog-row-reconciliation'
 import { mergeDetectedWorktreesForHost } from './detected-worktree-host-merge'
 import {
+  caseOnlyMainWorktreeIdentityRenames,
   migrateCaseOnlyMainWorktreeIdentityBeforePurge,
   remapCaseOnlyIdentityWorktrees
 } from './case-only-main-worktree-identity-migration'
@@ -92,14 +94,26 @@ export function mergeFetchedWorktrees(
     const matchOptions = worktreeHostMatchOptions(s, args.repoId, args.hostId)
     const matchesRefreshHost = (worktree: Worktree) =>
       worktreeMatchesHost(worktree, args.hostId, matchOptions)
+    // Another in-flight listing may already have migrated this request's start snapshot.
+    // Re-derive that same-host rename from the snapshot and current rows so later merges keep
+    // protecting edits made after the request started.
+    const requestStartedRenames = caseOnlyMainWorktreeIdentityRenames(
+      args.requestStartedWorktrees,
+      selectWorktreesByRepo(s)?.[args.repoId],
+      matchesRefreshHost
+    )
+    const identityRenamesByOldId = new Map(
+      [...identityRenames, ...requestStartedRenames].map((rename) => [rename.oldWorktreeId, rename])
+    )
+    const effectiveIdentityRenames = [...identityRenamesByOldId.values()]
     const requestStartedWorktrees = remapCaseOnlyIdentityWorktrees(
       args.requestStartedWorktrees,
-      identityRenames,
+      effectiveIdentityRenames,
       matchesRefreshHost
     )
     const currentWorktrees = remapCaseOnlyIdentityWorktrees(
       s.worktreesByRepo[args.repoId],
-      identityRenames,
+      effectiveIdentityRenames,
       matchesRefreshHost
     )
     const refreshResult = {
@@ -113,7 +127,8 @@ export function mergeFetchedWorktrees(
         ),
         requestStartedWorktrees,
         currentWorktrees,
-        matchesRefreshHost
+        matchesRefreshHost,
+        effectiveIdentityRenames
       )
     }
     let incoming = toVisibleWorktrees(refreshResult, args.hostId, args.setup)
