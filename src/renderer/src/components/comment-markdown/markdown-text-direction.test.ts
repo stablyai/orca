@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { cleanup, render } from '@testing-library/react'
+import { cleanup, render, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { Element } from 'hast'
 import { createElement, type ComponentProps, type ReactNode } from 'react'
@@ -217,6 +217,33 @@ describe('markdown-text-direction', () => {
     const [after] = topItems(view.container)
     expect(isolates(after)).toEqual(['rtl: مرحبا بالعالم في هذا التطبيق الجديد'])
     expect(after.querySelector('[data-word]')).toBe(word)
+  })
+
+  it('keeps prose after display math in the same run before and after the typesetter loads', async () => {
+    const trailing = 'هو الناتج النهائي للمعادلة.'
+    const fence = ['```math', 'x + y = z', '```'].map((line) => `  ${line}`).join('\n')
+    const view = render(
+      createElement(CommentMarkdown, {
+        content: list(`${AR}\n${fence}\n  ${trailing}`),
+        math: true
+      })
+    )
+    const runOf = (li: HTMLLIElement) =>
+      [...li.children].find(
+        (child) => child.tagName === 'SPAN' && child.textContent?.endsWith(trailing)
+      )
+    const [before] = topItems(view.container)
+    expect(before.querySelector('.katex')).toBeNull()
+    const run = runOf(before)
+    expect(run).toBeDefined()
+
+    // The typesetter is a lazy import; a busy worker can take over a second to load it.
+    await waitFor(() => expect(view.container.querySelector('.katex')).not.toBeNull(), {
+      timeout: 10_000
+    })
+    const [after] = topItems(view.container)
+    expect(isolates(after)).toEqual([`rtl: ${AR}`, `rtl: ${trailing}`])
+    expect(runOf(after)).toBe(run)
   })
 
   const renderItem = (item: Element, children: ReactNode[]): HTMLLIElement => {

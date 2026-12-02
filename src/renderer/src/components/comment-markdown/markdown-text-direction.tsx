@@ -197,6 +197,7 @@ function endsInlineRun(child: Element): boolean {
     BLOCK_TAGS.has(child.tagName) ||
     child.tagName === 'input' ||
     child.tagName === 'br' ||
+    child.properties.dataMathDisplay !== undefined ||
     (Array.isArray(className) && className.includes('block'))
   )
 }
