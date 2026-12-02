@@ -227,4 +227,15 @@ describe('lookAroundToolDecision', () => {
     const answer = lookAroundToolDecision('WebFetch', { url: 'https://example.com' })
     expect(answer.decision === 'deny' && answer.reason).toContain('the WebFetch tool')
   })
+
+  it('refuses global server selector flags on orca commands', () => {
+    for (const command of [
+      'orca bot list --pairing-code orca://pair?token=secret',
+      'orca bot suggest --title x --pairing-code=orca://pair?token=secret',
+      'orca worktree ps --environment other-server',
+      'orca bot list --environment=local'
+    ]) {
+      expect(lookAroundToolDecision('Bash', { command }).decision, command).toBe('deny')
+    }
+  })
 })

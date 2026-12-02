@@ -94,6 +94,18 @@ export function ManagedSignInGate({
     }
   }, [authStatus, fetchAuthStatus])
 
+  if (authStatus === null && window.api.orcaProfiles?.initialManagedDevice === true) {
+    return (
+      <SecuritySurface>
+        <div
+          aria-busy="true"
+          data-testid="managed-signin-gate-loading"
+          className={`${contained ? 'absolute' : 'fixed'} inset-0 z-[120] bg-background`}
+        />
+      </SecuritySurface>
+    )
+  }
+
   if (!isManagedAuthBlocked(authStatus) || !authStatus?.managedGate) {
     return null
   }

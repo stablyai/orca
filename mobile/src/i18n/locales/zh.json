@@ -7034,7 +7034,8 @@
         "showMore": "展开",
         "placeOf": "第 {{index}} 项，共 {{total}} 项",
         "previous": "上一个事项",
-        "next": "下一个事项"
+        "next": "下一个事项",
+        "numberLabel": "事项 {{number}}"
       },
       "readFailedShort": "无法加载事项",
       "lastRead": "显示的是上次读取的事项",
@@ -8729,6 +8730,7 @@
     "headerValue": "值",
     "removeHeader": "移除请求头",
     "headers": "请求头",
+    "reenterHeader": "重新输入请求头",
     "headerEmpty": "空",
     "addHeader": "添加请求头",
     "addButton": "添加",
@@ -8747,6 +8749,7 @@
     "fromPlugins": "来自插件",
     "inYourAgents": "来自你的智能体",
     "needsSignIn": "需要登录",
+    "unreadableHttp": "无法读取已保存的登录信息或密钥。请重新登录，或在下方重新输入请求头。",
     "signIn": "登录",
     "projectsOnly": "仅限 {{projects}}",
     "moreFor": "{{name}} 的更多操作",
