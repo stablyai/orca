@@ -1,9 +1,26 @@
-import type { MessageType } from '../orchestration-records'
+import type { MessageRow, MessageType } from '../orchestration-records'
 import type { OrchestrationDb } from '../orchestration-db'
+import { exposeMessageListTimestamps } from '../utc-timestamp'
 
 export type AudienceDeliverySelection = {
   messageIds: string[]
   hasMore: boolean
+}
+
+export function loadMailboxMessagesByIds(
+  db: OrchestrationDb,
+  ids: readonly string[]
+): MessageRow[] {
+  if (ids.length === 0) {
+    return []
+  }
+  const rows = db.db
+    .prepare(`SELECT * FROM messages WHERE id IN (${ids.map(() => '?').join(',')})`)
+    .all(...ids) as MessageRow[]
+  const byId = new Map(rows.map((row) => [row.id, row]))
+  return exposeMessageListTimestamps(
+    ids.map((id) => byId.get(id)).filter((row): row is MessageRow => row !== undefined)
+  )
 }
 
 export function selectUnfilteredMailboxMessageIds(

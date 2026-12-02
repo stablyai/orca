@@ -26,10 +26,8 @@ import type { CheckMailReconciliation } from './check-mail-reconciliation'
 import { withTakenRunCheckNext } from '../receipt-next'
 import { FEDERATION_RELAY_WAIT_REARM_MS } from '../../../../orchestration/federation/relay/federation-relay-scheduler'
 import { currentRunCoordinatorOrcaSessionId } from '../../../../orchestration/db/runs/run-coordinator-orca-session'
-import {
-  invalidateRunMailboxAudienceCache,
-  resolveRunMailboxAudienceReader
-} from './check-mail-audience'
+import { resolveRunMailboxAudienceReader } from './check-mail-audience'
+import { ORCHESTRATION_MESSAGE_WAIT_DEFAULT_TIMEOUT_MS } from '../../../../../../shared/orchestration/mailbox/orchestration-message-wait-timeout'
 
 type CheckParamsInput = z.infer<typeof CheckParams>
 
@@ -72,15 +70,7 @@ export async function checkRunMailbox(
   ): Promise<void> => {
     const throughSequence = db.getLatestUnreadDirectMessageSequenceForRun(runId, directHandle)
     if (throughSequence !== undefined) {
-      let routedAny = false
-      await routeAllMailboxPages(() => {
-        const page = routePage(throughSequence)
-        routedAny ||= page.routedCount > 0
-        return page
-      }, signal)
-      if (routedAny) {
-        invalidateRunMailboxAudienceCache(db, runId)
-      }
+      await routeAllMailboxPages(() => routePage(throughSequence), signal)
     }
   }
   const run = resolveRunScope(runtime, {
@@ -240,7 +230,7 @@ export async function checkRunMailbox(
     }
   }
 
-  const deadline = params.timeoutMs == null ? undefined : Date.now() + params.timeoutMs
+  const deadline = Date.now() + (params.timeoutMs ?? ORCHESTRATION_MESSAGE_WAIT_DEFAULT_TIMEOUT_MS)
   const rearmRelays = setInterval(() => {
     try {
       runtime.ensureOrchestrationFederationRelay(run.id, { keepAwake: true })

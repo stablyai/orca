@@ -556,4 +556,86 @@ describe('orchestration.check audience isolation on bound external conversations
       sqls.some((sql) => sql.includes('INDEXED BY idx_messages_unread_current_run_type'))
     ).toBe(true)
   })
+
+  it('sees older routed mail without rescanning excluded backlog and avoids repeated typed-peek scans', async () => {
+    const { db, ctx, run, addRunMessage } = setupBoundEnv()
+    const task = db.createTask({ runId: run.id, spec: 'older direct mail' })
+    const dispatch = db.createDispatchContext({
+      taskId: task.id,
+      assigneeHandle: 'term_worker_older',
+      creator: { kind: 'terminal', handle: SESSION_HANDLE, turnSource: 'connector' },
+      maxDepth: Number.MAX_SAFE_INTEGER
+    })
+    const olderDirect = db.insertMessage({
+      runId: run.id,
+      from: 'term_worker_older',
+      to: 'term_older_alias',
+      subject: 'older routed connector report',
+      body: 'older connector body',
+      type: 'question',
+      senderDispatchId: dispatch.id
+    })
+    for (let i = 0; i < 60; i++) {
+      const t = db.createTask({ runId: run.id, spec: `orca q ${i}` })
+      const d = db.createDispatchContext({
+        taskId: t.id,
+        assigneeHandle: `term_orca_q_${i}`,
+        creator: { kind: 'terminal', handle: SESSION_HANDLE },
+        maxDepth: Number.MAX_SAFE_INTEGER
+      })
+      db.insertMessage({
+        runId: run.id,
+        from: `term_orca_q_${i}`,
+        to: `run:${run.id}`,
+        subject: `orca q ${i}`,
+        body: 'private',
+        type: 'question',
+        senderDispatchId: d.id
+      })
+    }
+    const newerConnector = addRunMessage('connector', 99)
+    activeOpener = makeOpenerItem(
+      {
+        kind: 'message',
+        role: 'user',
+        blocks: [{ type: 'text', text: 'Slack question' }],
+        connectorConversation: { source: 'slack', externalId: 'T1:C1:1700000000.000001' }
+      },
+      'item-slack-routed'
+    )
+
+    const firstPeek = (await harness.call(
+      'orchestration.check',
+      { run: run.id, terminal: SESSION_HANDLE, peek: true, types: 'question' },
+      ctx
+    )) as { count: number }
+    expect(firstPeek.count).toBe(0)
+
+    const peekSpy = vi.spyOn(db.db, 'prepare')
+    const secondPeek = (await harness.call(
+      'orchestration.check',
+      { run: run.id, terminal: SESSION_HANDLE, peek: true, types: 'question' },
+      ctx
+    )) as { count: number }
+    expect(secondPeek.count).toBe(0)
+    expect(
+      peekSpy.mock.calls.some(([sql]) => String(sql).includes('message_sender_dispatch'))
+    ).toBe(false)
+    peekSpy.mockRestore()
+
+    const firstCheck = (await harness.call(
+      'orchestration.check',
+      { run: run.id, terminal: SESSION_HANDLE },
+      ctx
+    )) as { messages: { id: string }[] }
+    expect(firstCheck.messages.map((m) => m.id)).toEqual([newerConnector.id])
+
+    db.routeUnreadDirectMessagesToRunMailbox(run.id, 'term_older_alias')
+    const secondCheck = (await harness.call(
+      'orchestration.check',
+      { run: run.id, terminal: SESSION_HANDLE },
+      ctx
+    )) as { messages: { id: string }[] }
+    expect(secondCheck.messages.map((m) => m.id)).toEqual([olderDirect.id])
+  })
 })

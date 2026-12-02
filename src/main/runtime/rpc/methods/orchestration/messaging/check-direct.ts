@@ -11,6 +11,7 @@ import { ORCHESTRATION_LEGACY_RUN_ID } from '../../../../../../shared/orchestrat
 import type { CheckParams } from '../../../../../../shared/rpc-contract/orchestration/orchestration-params'
 import type { z } from 'zod'
 import { createCheckMailAudienceFilter, resolveCheckMailAudience } from './check-mail-audience'
+import { ORCHESTRATION_MESSAGE_WAIT_DEFAULT_TIMEOUT_MS } from '../../../../../../shared/orchestration/mailbox/orchestration-message-wait-timeout'
 
 type CheckParamsInput = z.infer<typeof CheckParams>
 
@@ -97,7 +98,7 @@ export async function checkDirectMailbox(args: {
   if (result.count > 0 || !params.wait) {
     return result
   }
-  const deadline = params.timeoutMs == null ? undefined : Date.now() + params.timeoutMs
+  const deadline = Date.now() + (params.timeoutMs ?? ORCHESTRATION_MESSAGE_WAIT_DEFAULT_TIMEOUT_MS)
   for (;;) {
     // Abort on socket close to release the long-poll slot immediately (design doc §3.1).
     const waitResult = await runtime.waitForMessage(handle, {
