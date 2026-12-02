@@ -280,7 +280,11 @@ export function syncLocalBrowserWebRtcPolicyForGuest(guest: WebContents): void {
     getOrCreateSessionEntry(guestSession).guests.set(guest, guestState)
     const detachNavigation = attachGuestNavigationTracking(guest, guestState, {
       onRequireGuestReverify: () => requestGuestReverification(guestSession, guest),
-      onRequireFence: () => fenceTrackedGuest(guest, guestState)
+      onRequireFence: () => {
+        guestState.probeGeneration += 1
+        guestState.reverifyRequested = false
+        fenceTrackedGuest(guest, guestState)
+      }
     })
     guest.once('destroyed', () => {
       detachNavigation()

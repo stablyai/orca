@@ -1,12 +1,43 @@
-import type { WebContents } from 'electron'
+import { webFrameMain, type WebContents } from 'electron'
 import {
-  clearPendingSubframe,
   MAX_PENDING_SUBFRAME_URLS,
   normalizeHttpProbeUrl,
-  normalizeSubframeProbeUrl,
-  probeUrlsMatch,
+  pruneDeadPendingSubframes,
+  resolveSubframeProbeUrl,
   type TrackedGuestState
 } from './local-browser-webrtc-probe-targets'
+
+function probeUrlsMatch(a: string, b: string): boolean {
+  if (a === b) {
+    return true
+  }
+  const normalizedA = normalizeHttpProbeUrl(a)
+  return normalizedA !== null && normalizedA === normalizeHttpProbeUrl(b)
+}
+
+function clearPendingSubframe(
+  guest: WebContents,
+  state: TrackedGuestState,
+  frameProcessId: number,
+  frameRoutingId: number
+): {
+  clearedUrl: string | null | undefined
+  hadPending: boolean
+  prunedDead: boolean
+  committedOrigin: string | undefined
+} {
+  const committedFrame = webFrameMain?.fromId?.(frameProcessId, frameRoutingId)
+  const nodeId = committedFrame?.frameTreeNodeId
+  let clearedUrl: string | null | undefined
+  let hadPending = false
+  if (typeof nodeId === 'number' && state.pendingSubframeUrls.has(nodeId)) {
+    clearedUrl = state.pendingSubframeUrls.get(nodeId)
+    hadPending = true
+    state.pendingSubframeUrls.delete(nodeId)
+  }
+  const prunedDead = pruneDeadPendingSubframes(guest, state)
+  return { clearedUrl, hadPending, prunedDead, committedOrigin: committedFrame?.origin }
+}
 
 export function attachGuestNavigationTracking(
   guest: WebContents,
@@ -26,35 +57,34 @@ export function attachGuestNavigationTracking(
       state.pendingMainFrameUrl = details.url || null
       state.pendingSubframeUrls.clear()
       state.subframeOverflow = false
+      state.opaqueSubframeFenced = false
       state.lastVerifiedMainUrl = null
+      state.lastProbedMainUrl = null
       state.lastVerifiedUrls = null
       callbacks.onRequireGuestReverify()
       return
     }
-    const normalizedSubframe = normalizeSubframeProbeUrl(details.url)
+    const resolvedSubframe = resolveSubframeProbeUrl(details.url, details.frame?.origin)
     const nodeId = details.frame?.frameTreeNodeId
-    if (!normalizedSubframe) {
-      if (typeof nodeId === 'number' && state.pendingSubframeUrls.delete(nodeId)) {
-        if (state.pendingSubframeUrls.size === 0) {
-          state.subframeOverflow = false
-        }
-        if (state.appliedPolicy !== 'default') {
-          callbacks.onRequireGuestReverify()
-        }
-      }
-      return
-    }
     if (typeof nodeId === 'number') {
       if (
         state.pendingSubframeUrls.has(nodeId) ||
         state.pendingSubframeUrls.size < MAX_PENDING_SUBFRAME_URLS
       ) {
-        state.pendingSubframeUrls.set(nodeId, normalizedSubframe)
+        state.pendingSubframeUrls.set(nodeId, resolvedSubframe)
       } else {
         state.subframeOverflow = true
       }
+    } else if (!resolvedSubframe) {
+      // Unidentifiable non-http(s)/opaque subframe start: stay fenced until load completes.
+      state.subframeOverflow = true
     }
     state.lastVerifiedUrls = null
+    if (!resolvedSubframe) {
+      state.opaqueSubframeFenced = true
+      callbacks.onRequireFence()
+      return
+    }
     callbacks.onRequireGuestReverify()
   }
 
@@ -62,14 +92,50 @@ export function attachGuestNavigationTracking(
     state.pendingMainFrameUrl = null
     state.pendingSubframeUrls.clear()
     state.subframeOverflow = false
+    state.opaqueSubframeFenced = false
     const committed = normalizeHttpProbeUrl(url || guest.getURL())
     if (!committed) {
       state.lastVerifiedMainUrl = null
+      state.lastProbedMainUrl = null
       state.lastVerifiedUrls = null
       callbacks.onRequireFence()
       return
     }
     if (committed !== state.lastVerifiedMainUrl || state.appliedPolicy !== 'default') {
+      callbacks.onRequireGuestReverify()
+    }
+  }
+
+  const onDidNavigateInPage = (
+    _event: Electron.Event,
+    url: string,
+    isMainFrame: boolean,
+    frameProcessId: number,
+    frameRoutingId: number
+  ): void => {
+    if (isMainFrame) {
+      const normalized = normalizeHttpProbeUrl(url || guest.getURL())
+      if (!normalized) {
+        state.lastVerifiedMainUrl = null
+        state.lastProbedMainUrl = null
+        state.lastVerifiedUrls = null
+        callbacks.onRequireFence()
+        return
+      }
+      if (normalized !== state.lastVerifiedMainUrl && normalized !== state.lastProbedMainUrl) {
+        state.lastProbedMainUrl = normalized
+        callbacks.onRequireGuestReverify()
+      }
+      return
+    }
+    const frameOrigin = webFrameMain?.fromId?.(frameProcessId, frameRoutingId)?.origin
+    const resolved = resolveSubframeProbeUrl(url, frameOrigin)
+    if (!resolved) {
+      state.lastVerifiedUrls = null
+      callbacks.onRequireGuestReverify()
+      return
+    }
+    if (!state.lastVerifiedUrls?.has(resolved)) {
       callbacks.onRequireGuestReverify()
     }
   }
@@ -86,20 +152,25 @@ export function attachGuestNavigationTracking(
     if (isMainFrame) {
       return
     }
-    const { clearedUrl, prunedDead } = clearPendingSubframe(
+    const { clearedUrl, hadPending, prunedDead, committedOrigin } = clearPendingSubframe(
       guest,
       state,
       frameProcessId,
       frameRoutingId
     )
-    const normalized = normalizeSubframeProbeUrl(url)
-    if (normalized && !state.lastVerifiedUrls?.has(normalized) && clearedUrl !== normalized) {
+    const resolved = resolveSubframeProbeUrl(url, committedOrigin)
+    if (!resolved) {
+      state.lastVerifiedUrls = null
+      callbacks.onRequireGuestReverify()
+      return
+    }
+    if (!state.lastVerifiedUrls?.has(resolved) && clearedUrl !== resolved) {
       callbacks.onRequireGuestReverify()
       return
     }
     if (
       state.appliedPolicy !== 'default' &&
-      (prunedDead || (clearedUrl !== undefined && clearedUrl !== normalized))
+      (prunedDead || (hadPending && clearedUrl !== resolved))
     ) {
       callbacks.onRequireGuestReverify()
     }
@@ -124,13 +195,34 @@ export function attachGuestNavigationTracking(
       }
       return
     }
-    const { clearedUrl, prunedDead } = clearPendingSubframe(
+    const { hadPending, prunedDead } = clearPendingSubframe(
       guest,
       state,
       frameProcessId,
       frameRoutingId
     )
-    if ((clearedUrl !== undefined || prunedDead) && state.appliedPolicy !== 'default') {
+    if ((hadPending || prunedDead) && state.appliedPolicy !== 'default') {
+      callbacks.onRequireGuestReverify()
+    }
+  }
+
+  const onDidStopLoading = (): void => {
+    if (guest.isLoading?.()) {
+      return
+    }
+    const hadPendingState =
+      state.pendingMainFrameUrl !== null ||
+      state.pendingSubframeUrls.size > 0 ||
+      state.subframeOverflow ||
+      state.opaqueSubframeFenced
+    if (!hadPendingState) {
+      return
+    }
+    state.pendingMainFrameUrl = null
+    state.pendingSubframeUrls.clear()
+    state.subframeOverflow = false
+    state.opaqueSubframeFenced = false
+    if (state.appliedPolicy !== 'default') {
       callbacks.onRequireGuestReverify()
     }
   }
@@ -138,16 +230,20 @@ export function attachGuestNavigationTracking(
   guest.on('did-start-navigation', onNavigationStartOrRedirect)
   guest.on('did-redirect-navigation', onNavigationStartOrRedirect)
   guest.on('did-navigate', onDidNavigate)
+  guest.on('did-navigate-in-page', onDidNavigateInPage)
   guest.on('did-frame-navigate', onDidFrameNavigate)
   guest.on('did-fail-load', onNavigationFail)
   guest.on('did-fail-provisional-load', onNavigationFail)
+  guest.on('did-stop-loading', onDidStopLoading)
 
   return () => {
     guest.off('did-start-navigation', onNavigationStartOrRedirect)
     guest.off('did-redirect-navigation', onNavigationStartOrRedirect)
     guest.off('did-navigate', onDidNavigate)
+    guest.off('did-navigate-in-page', onDidNavigateInPage)
     guest.off('did-frame-navigate', onDidFrameNavigate)
     guest.off('did-fail-load', onNavigationFail)
     guest.off('did-fail-provisional-load', onNavigationFail)
+    guest.off('did-stop-loading', onDidStopLoading)
   }
 }

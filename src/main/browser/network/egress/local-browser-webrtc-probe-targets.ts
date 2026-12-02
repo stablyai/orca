@@ -1,4 +1,4 @@
-import { webFrameMain, type Session, type WebContents } from 'electron'
+import type { Session, WebContents } from 'electron'
 import { PROXY_PROBE_URL } from '../../../network/proxy-policy-resolution'
 
 export type LocalBrowserWebRtcPolicy = 'default' | 'disable_non_proxied_udp'
@@ -6,9 +6,12 @@ export type LocalBrowserWebRtcPolicy = 'default' | 'disable_non_proxied_udp'
 export type TrackedGuestState = {
   appliedPolicy: LocalBrowserWebRtcPolicy | null
   pendingMainFrameUrl: string | null
-  pendingSubframeUrls: Map<number, string>
+  /** Value is normalized http(s) probe URL, or null when a pending subframe target is disallowed/opaque. */
+  pendingSubframeUrls: Map<number, string | null>
   subframeOverflow: boolean
+  opaqueSubframeFenced: boolean
   lastVerifiedMainUrl: string | null
+  lastProbedMainUrl: string | null
   lastVerifiedUrls: ReadonlySet<string> | null
   probeGeneration: number
   probing: boolean
@@ -78,7 +81,9 @@ export function createTrackedGuestState(): TrackedGuestState {
     pendingMainFrameUrl: null,
     pendingSubframeUrls: new Map(),
     subframeOverflow: false,
+    opaqueSubframeFenced: false,
     lastVerifiedMainUrl: null,
+    lastProbedMainUrl: null,
     lastVerifiedUrls: null,
     probeGeneration: 0,
     probing: false,
@@ -108,23 +113,32 @@ export function normalizeHttpProbeUrl(rawUrl: string | undefined | null): string
   }
 }
 
-export function normalizeSubframeProbeUrl(rawUrl: string | undefined | null): string | null {
+function isInheritedAboutUrl(rawUrl: string | undefined | null): boolean {
+  if (!rawUrl) {
+    return true
+  }
+  const base = rawUrl.split(/[?#]/, 1)[0]
+  return base === 'about:blank' || base === 'about:srcdoc'
+}
+
+export function resolveSubframeProbeUrl(
+  rawUrl: string | undefined | null,
+  frameOrigin?: string | null
+): string | null {
   const direct = normalizeHttpProbeUrl(rawUrl)
   if (direct) {
     return direct
   }
-  if (!rawUrl || !rawUrl.startsWith('blob:')) {
-    return null
+  if (rawUrl && rawUrl.startsWith('blob:')) {
+    if (frameOrigin !== undefined && frameOrigin !== null && !normalizeHttpProbeUrl(frameOrigin)) {
+      return null
+    }
+    return normalizeHttpProbeUrl(rawUrl.slice('blob:'.length))
   }
-  return normalizeHttpProbeUrl(rawUrl.slice('blob:'.length))
-}
-
-export function probeUrlsMatch(a: string, b: string): boolean {
-  if (a === b) {
-    return true
+  if (isInheritedAboutUrl(rawUrl)) {
+    return normalizeHttpProbeUrl(frameOrigin)
   }
-  const normalizedA = normalizeHttpProbeUrl(a)
-  return normalizedA !== null && normalizedA === normalizeHttpProbeUrl(b)
+  return null
 }
 
 export function pruneDeadPendingSubframes(guest: WebContents, state: TrackedGuestState): boolean {
@@ -153,29 +167,7 @@ export function pruneDeadPendingSubframes(guest: WebContents, state: TrackedGues
       removed = true
     }
   }
-  if (state.pendingSubframeUrls.size === 0) {
-    state.subframeOverflow = false
-  }
   return removed
-}
-
-export function clearPendingSubframe(
-  guest: WebContents,
-  state: TrackedGuestState,
-  frameProcessId: number,
-  frameRoutingId: number
-): { clearedUrl: string | undefined; prunedDead: boolean } {
-  const nodeId = webFrameMain?.fromId?.(frameProcessId, frameRoutingId)?.frameTreeNodeId
-  let clearedUrl: string | undefined
-  if (typeof nodeId === 'number') {
-    clearedUrl = state.pendingSubframeUrls.get(nodeId)
-    state.pendingSubframeUrls.delete(nodeId)
-  }
-  const prunedDead = pruneDeadPendingSubframes(guest, state)
-  if (state.pendingSubframeUrls.size === 0) {
-    state.subframeOverflow = false
-  }
-  return { clearedUrl, prunedDead }
 }
 
 export function collectGuestProbeTarget(
@@ -189,16 +181,19 @@ export function collectGuestProbeTarget(
   if (state.subframeOverflow) {
     return null
   }
+  state.opaqueSubframeFenced = false
   const urls = new Set<string>()
   const mainUrl = normalizeHttpProbeUrl(state.pendingMainFrameUrl ?? guest.getURL())
   if (!mainUrl) {
+    state.lastProbedMainUrl = null
     return null
   }
+  state.lastProbedMainUrl = mainUrl
   urls.add(mainUrl)
   if (state.pendingMainFrameUrl !== null) {
     // Keep the still-committed document covered until commit so a proxied page cannot leak during unload.
     const committedRaw = guest.getURL()
-    if (committedRaw && committedRaw !== 'about:blank') {
+    if (!isInheritedAboutUrl(committedRaw)) {
       const committedUrl = normalizeHttpProbeUrl(committedRaw)
       if (!committedUrl) {
         return null
@@ -207,6 +202,10 @@ export function collectGuestProbeTarget(
     }
   }
   for (const pendingSubframeUrl of state.pendingSubframeUrls.values()) {
+    if (!pendingSubframeUrl) {
+      state.opaqueSubframeFenced = true
+      return null
+    }
     urls.add(pendingSubframeUrl)
   }
   try {
@@ -218,7 +217,7 @@ export function collectGuestProbeTarget(
           continue
         }
         if (frame === mainFrame) {
-          if (frame.url && frame.url !== 'about:blank') {
+          if (!isInheritedAboutUrl(frame.url)) {
             const frameMainUrl = normalizeHttpProbeUrl(frame.url)
             if (frameMainUrl) {
               urls.add(frameMainUrl)
@@ -228,10 +227,12 @@ export function collectGuestProbeTarget(
           }
           continue
         }
-        const subframeUrl = normalizeSubframeProbeUrl(frame.url)
-        if (subframeUrl) {
-          urls.add(subframeUrl)
+        const subframeUrl = resolveSubframeProbeUrl(frame.url, frame.origin)
+        if (!subframeUrl) {
+          state.opaqueSubframeFenced = true
+          return null
         }
+        urls.add(subframeUrl)
         if (urls.size > MAX_SUBTREE_FRAME_URLS) {
           return null
         }

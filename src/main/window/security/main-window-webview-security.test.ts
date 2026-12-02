@@ -51,7 +51,7 @@ vi.mock('electron', async () => {
   const ipcMain = new Emitter()
   const nativeTheme = new Emitter()
   const mockPowerMonitor = new Emitter()
-  const mockFramesById = new Map<string, { frameTreeNodeId: number }>()
+  const mockFramesById = new Map<string, { frameTreeNodeId: number; origin?: string }>()
   return {
     app: mockApp,
     ipcMain,
@@ -86,11 +86,13 @@ class FakeWebContents extends EventEmitter {
   readonly mainFrame: {
     frameTreeNodeId: number
     url: string
+    origin?: string
     name: string
     isDestroyed: () => boolean
     framesInSubtree?: {
       frameTreeNodeId: number
       url: string
+      origin?: string
       isDestroyed: () => boolean
     }[]
   } = {
@@ -100,6 +102,7 @@ class FakeWebContents extends EventEmitter {
     isDestroyed: () => false
   }
   private destroyed = false
+  private loading = false
   private policy: WebRtcPolicy
   private currentUrl: string
   hostWebContents: Electron.WebContents | null = null
@@ -118,6 +121,10 @@ class FakeWebContents extends EventEmitter {
   getType = (): string => (this.hostWebContents ? 'webview' : 'window')
   isDestroyed = (): boolean => this.destroyed
   isCrashed = (): boolean => false
+  isLoading = (): boolean => this.loading
+  setLoading = (loading: boolean): void => {
+    this.loading = loading
+  }
   getURL = (): string => this.currentUrl
   setCurrentUrl = (url: string): void => {
     this.currentUrl = url
@@ -138,6 +145,14 @@ class FakeWebContents extends EventEmitter {
     this.policy = policy
   }
   getWebRTCIPHandlingPolicy = (): WebRtcPolicy => this.policy
+}
+
+type MockFramesById = Map<string, { frameTreeNodeId: number; origin?: string }>
+
+function getMockFramesById(): MockFramesById {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: electron mock above attaches __framesById to webFrameMain for frame-swap lookup tests.
+  const mockFrames = webFrameMain as unknown as { __framesById: MockFramesById }
+  return mockFrames.__framesById
 }
 
 function getFakeSession(partition: string): FakeSession {
@@ -497,10 +512,7 @@ describe('main window webview WebRTC IP handling policy boundary', () => {
     expect(proxiedTab.getWebRTCIPHandlingPolicy()).toBe('disable_non_proxied_udp')
 
     // Simulate OOPIF swap: committed frame gets new processId/routingId but keeps frameTreeNodeId 7.
-    const framesById =
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: electron mock above attaches __framesById to webFrameMain for frame-swap lookup tests.
-      (webFrameMain as unknown as { __framesById: Map<string, { frameTreeNodeId: number }> })
-        .__framesById
+    const framesById = getMockFramesById()
     framesById.set('2:99', { frameTreeNodeId: 7 })
     cleanups.push(() => framesById.delete('2:99'))
     proxiedTab.emit(
@@ -663,5 +675,168 @@ describe('main window webview WebRTC IP handling policy boundary', () => {
     await Promise.resolve()
     expect(openTab.getWebRTCIPHandlingPolicy()).toBe('disable_non_proxied_udp')
     expect(secondTab.getWebRTCIPHandlingPolicy()).toBe('disable_non_proxied_udp')
+  })
+
+  it('re-probes HTTP same-document path changes while skipping unchanged HTTPS/fragment pushState', async () => {
+    const localSession = getFakeSession(ORCA_BROWSER_PARTITION)
+    localSession.resolveProxyMock.mockImplementation(async (url: string) => {
+      if (url === 'http://app.local/proxied?x=1') {
+        return 'PROXY path-pac.example:8080'
+      }
+      return 'DIRECT'
+    })
+    await applyProxySettingsToSession(localSession, {}, { env: {} })
+
+    const host = createWindowWithWebviewSecurity()
+    cleanups.push(() => host.dispose())
+
+    const httpTab = host.attachGuest(ORCA_BROWSER_PARTITION, 'http://app.local/direct')
+    const httpsTab = host.attachGuest(ORCA_BROWSER_PARTITION, 'https://direct.example.com/a')
+    cleanups.push(
+      () => httpTab.close(),
+      () => httpsTab.close()
+    )
+    await vi.waitFor(() => {
+      expect(httpTab.getWebRTCIPHandlingPolicy()).toBe('default')
+      expect(httpsTab.getWebRTCIPHandlingPolicy()).toBe('default')
+    })
+
+    // HTTPS same-origin pushState and HTTP fragment-only change do not trigger re-probing.
+    localSession.resolveProxyMock.mockClear()
+    httpsTab.setCurrentUrl('https://direct.example.com/b?q=1')
+    httpsTab.emit('did-navigate-in-page', {}, 'https://direct.example.com/b?q=1', true, 1, 1)
+    httpTab.setCurrentUrl('http://app.local/direct#section')
+    httpTab.emit('did-navigate-in-page', {}, 'http://app.local/direct#section', true, 1, 1)
+    expect(localSession.resolveProxyMock).not.toHaveBeenCalled()
+    expect(httpTab.getWebRTCIPHandlingPolicy()).toBe('default')
+    expect(httpsTab.getWebRTCIPHandlingPolicy()).toBe('default')
+
+    // HTTP same-document path/query change triggers re-probe and fences the proxied path.
+    httpTab.setCurrentUrl('http://app.local/proxied?x=1')
+    httpTab.emit('did-navigate-in-page', {}, 'http://app.local/proxied?x=1', true, 1, 1)
+    expect(httpTab.getWebRTCIPHandlingPolicy()).toBe('disable_non_proxied_udp')
+    await vi.waitFor(() => {
+      expect(localSession.resolveProxyMock).toHaveBeenCalledWith('http://app.local/proxied?x=1')
+    })
+    await Promise.resolve()
+    expect(httpTab.getWebRTCIPHandlingPolicy()).toBe('disable_non_proxied_udp')
+
+    // Repeated fragment/replaceState on an already-fenced URL does not re-probe continuously.
+    localSession.resolveProxyMock.mockClear()
+    httpTab.setCurrentUrl('http://app.local/proxied?x=1#scroll')
+    httpTab.emit('did-navigate-in-page', {}, 'http://app.local/proxied?x=1#scroll', true, 1, 1)
+    expect(localSession.resolveProxyMock).not.toHaveBeenCalled()
+  })
+
+  it('fences data: and opaque about:blank child frames while preserving same-origin about:blank iframes', async () => {
+    const localSession = getFakeSession(ORCA_BROWSER_PARTITION)
+    await applyProxySettingsToSession(localSession, {}, { env: {} })
+
+    const host = createWindowWithWebviewSecurity()
+    cleanups.push(() => host.dispose())
+
+    const tab = host.attachGuest(ORCA_BROWSER_PARTITION, 'https://direct.example.com/call')
+    cleanups.push(() => tab.close())
+
+    // Same-origin about:blank (including fragment/query) inherits verified https origin.
+    tab.mainFrame.framesInSubtree = [
+      tab.mainFrame,
+      {
+        frameTreeNodeId: 10,
+        url: 'about:blank#helper',
+        origin: 'https://direct.example.com',
+        isDestroyed: () => false
+      }
+    ]
+    await vi.waitFor(() => expect(tab.getWebRTCIPHandlingPolicy()).toBe('default'))
+
+    // Sandboxed opaque about:blank child frame must fail closed.
+    tab.mainFrame.framesInSubtree = [
+      tab.mainFrame,
+      {
+        frameTreeNodeId: 11,
+        url: 'about:blank',
+        origin: 'null',
+        isDestroyed: () => false
+      }
+    ]
+    reverifyLocalBrowserWebRtcPolicies()
+    await vi.waitFor(() => expect(tab.getWebRTCIPHandlingPolicy()).toBe('disable_non_proxied_udp'))
+
+    // Restoring to clean main frame recovers default; starting a data: subframe fences immediately.
+    tab.mainFrame.framesInSubtree = [tab.mainFrame]
+    reverifyLocalBrowserWebRtcPolicies()
+    await vi.waitFor(() => expect(tab.getWebRTCIPHandlingPolicy()).toBe('default'))
+
+    tab.emit('did-start-navigation', {
+      isMainFrame: false,
+      isSameDocument: false,
+      url: 'data:text/html,<script>new RTCPeerConnection()</script>',
+      frame: { frameTreeNodeId: 12, origin: 'null', processId: 1, routingId: 50 }
+    })
+    expect(tab.getWebRTCIPHandlingPolicy()).toBe('disable_non_proxied_udp')
+  })
+
+  it('holds subframe overflow fence until did-stop-loading and reconciles non-committing navigations', async () => {
+    const localSession = getFakeSession(ORCA_BROWSER_PARTITION)
+    localSession.resolveProxyMock.mockImplementation(async (url: string) =>
+      url.startsWith('https://proxied.example.com/') ? 'PROXY corp.example:8080' : 'DIRECT'
+    )
+    await applyProxySettingsToSession(localSession, {}, { env: {} })
+
+    const host = createWindowWithWebviewSecurity()
+    cleanups.push(() => host.dispose())
+
+    const tab = host.attachGuest(ORCA_BROWSER_PARTITION, 'https://direct.example.com/app')
+    cleanups.push(() => tab.close())
+    await vi.waitFor(() => expect(tab.getWebRTCIPHandlingPolicy()).toBe('default'))
+
+    // 1. Trigger >32 distinct pending subframes; clearing the first 32 while the 33rd is still loading stays fenced.
+    const framesById = getMockFramesById()
+    tab.setLoading(true)
+    for (let i = 1; i <= 33; i++) {
+      tab.emit('did-start-navigation', {
+        isMainFrame: false,
+        isSameDocument: false,
+        url: `https://sub-${i}.example.com/`,
+        frame: { frameTreeNodeId: 100 + i, processId: 1, routingId: 100 + i }
+      })
+    }
+    expect(tab.getWebRTCIPHandlingPolicy()).toBe('disable_non_proxied_udp')
+
+    for (let i = 1; i <= 32; i++) {
+      framesById.set(`1:${100 + i}`, { frameTreeNodeId: 100 + i })
+      cleanups.push(() => framesById.delete(`1:${100 + i}`))
+      tab.emit(
+        'did-frame-navigate',
+        {},
+        `https://sub-${i}.example.com/`,
+        200,
+        'OK',
+        false,
+        1,
+        100 + i
+      )
+    }
+    // 33rd untracked subframe is still loading; must remain fenced even though tracked map drained.
+    tab.emit('did-stop-loading')
+    expect(tab.getWebRTCIPHandlingPolicy()).toBe('disable_non_proxied_udp')
+
+    // Once all loads finish, did-stop-loading clears overflow and re-verifies the live frame tree.
+    tab.setLoading(false)
+    tab.emit('did-stop-loading')
+    await vi.waitFor(() => expect(tab.getWebRTCIPHandlingPolicy()).toBe('default'))
+
+    // 2. Non-committing navigation (e.g. HTTP 204 / download) to a proxied URL fences, then recovers on did-stop-loading.
+    tab.setLoading(true)
+    tab.emit('did-start-navigation', {
+      isMainFrame: true,
+      isSameDocument: false,
+      url: 'https://proxied.example.com/download'
+    })
+    expect(tab.getWebRTCIPHandlingPolicy()).toBe('disable_non_proxied_udp')
+    tab.setLoading(false)
+    tab.emit('did-stop-loading')
+    await vi.waitFor(() => expect(tab.getWebRTCIPHandlingPolicy()).toBe('default'))
   })
 })
