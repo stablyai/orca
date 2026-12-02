@@ -52,6 +52,8 @@ export type PublicKnownRuntimeEnvironment = Omit<KnownRuntimeEnvironment, 'endpo
   endpoints: PublicRuntimeAccessEndpoint[]
   /** Digest of the host's persisted E2EE public key, which its pairing handshake proves. */
   hostKeyFingerprint?: string
+  /** Same host public key, hashed in the format used to pin orchestration placements. */
+  orchestrationPeerFingerprint?: string
 }
 
 /** `serverStop` only for a host whose owning service stops a server (a WSL host, E11). */

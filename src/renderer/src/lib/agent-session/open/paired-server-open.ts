@@ -6,14 +6,38 @@ import type { StructuredSessionOpenResult } from '../../../../../shared/agent-se
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { StructuredSessionOpenFeedback } from './activate-ai-vault-structured-session'
 
-/** The paired server this computer's host says runs the party; a paired host's answer names its own pairings. */
+type TerminalOpen = Extract<StructuredSessionOpenResult, { kind: 'terminal' }>
+
+/** A terminal reached via a redirect carries the desktop's pairing, separate from any host's reply. */
+export type DesktopStructuredSessionOpenResult =
+  | Exclude<StructuredSessionOpenResult, TerminalOpen>
+  | (TerminalOpen & { pairedEnvironmentId?: string })
+
+/** Use this desktop's pairing catalog: another host's environment IDs belong to that host. */
 export function pairedServerToAsk(
   result: StructuredSessionOpenResult,
   owner: RuntimeClientTarget
 ): string | undefined {
-  return owner.kind === 'local' && result.kind === 'failed' && result.failure.reason === 'unknown'
-    ? result.failure.pairedServer
-    : undefined
+  if (
+    result.kind !== 'failed' ||
+    result.failure.reason !== 'unknown' ||
+    !result.failure.beforeEffects
+  ) {
+    return undefined
+  }
+  const { pairedServer, pairedServerFingerprint } = result.failure
+  if (owner.kind === 'local') {
+    return pairedServer
+  }
+  if (!pairedServer || !pairedServerFingerprint) {
+    return undefined
+  }
+  const matches = useAppStore
+    .getState()
+    .runtimeEnvironments.filter(
+      (environment) => environment.orchestrationPeerFingerprint === pairedServerFingerprint
+    )
+  return matches.length === 1 && matches[0].id !== owner.environmentId ? matches[0].id : undefined
 }
 
 /** The server's name while this desktop is paired with it; null once it is not. Before the list
@@ -93,7 +117,7 @@ export async function openOnPairedServer(
     host: RuntimeClientTarget,
     feedback: StructuredSessionOpenFeedback
   ) => Promise<StructuredSessionOpenResult>
-): Promise<StructuredSessionOpenResult> {
+): Promise<DesktopStructuredSessionOpenResult> {
   const server = pairedServerName(environmentId)
   const failed = { kind: 'failed', failure: { reason: 'unknown', beforeEffects: true } } as const
   if (!server) {
@@ -114,7 +138,7 @@ export async function openOnPairedServer(
       toast.error(pairedServerOpenText.elsewhere(server, agent))
       return failed
     }
-    return { ...opened, environmentId }
+    return { ...opened, pairedEnvironmentId: environmentId }
   } catch {
     // The call there failed before any answer, so nothing has said so yet.
     toast.error(pairedServerOpenText.unreachable(server, agent))
@@ -122,16 +146,27 @@ export async function openOnPairedServer(
   }
 }
 
-/** A terminal this computer's host placed on a paired server, gone there, is named so; nothing here
- *  is looked up for it. */
+/** Only a local reply or a redirect resolved by this desktop can name its pairing. */
+export function terminalEnvironmentId(
+  host: RuntimeClientTarget,
+  result: { environmentId?: string; pairedEnvironmentId?: string }
+): string | null {
+  return (
+    result.pairedEnvironmentId ??
+    (host.kind === 'environment' ? host.environmentId : (result.environmentId ?? null))
+  )
+}
+
+/** A terminal on a different paired server, gone there, is named so. */
 export function pairedServerTerminalFeedback<T extends { gone?: () => void }>(
   feedback: T,
   host: RuntimeClientTarget,
-  result: { environmentId?: string },
+  result: { environmentId?: string; pairedEnvironmentId?: string },
   agent: string | undefined
 ): T {
-  const server =
-    host.kind === 'local' && result.environmentId ? pairedServerName(result.environmentId) : null
+  const environmentId =
+    result.pairedEnvironmentId ?? (host.kind === 'local' ? result.environmentId : undefined)
+  const server = environmentId ? pairedServerName(environmentId) : null
   return server
     ? { ...feedback, gone: () => toast.error(pairedServerOpenText.gone(server, agent)) }
     : feedback

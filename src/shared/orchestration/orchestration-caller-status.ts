@@ -38,4 +38,6 @@ export type OrchestrationPartyLocationResult = {
   /** With a null location: the paired server (environment ID) this host started the party on,
    *  which alone knows where it runs now. */
   pairedServer?: string
+  /** Fingerprint of the worker host's public key recorded when the Run was placed there. */
+  pairedServerFingerprint?: string
 }

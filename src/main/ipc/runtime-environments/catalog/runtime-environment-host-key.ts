@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto'
+import { fingerprintOrchestrationPeer } from '../../../runtime/orchestration/federation/environment-transport'
 import {
   getPreferredPairedRuntimeConnection,
   redactRuntimeEnvironment,
@@ -18,6 +19,11 @@ export function publicRuntimeEnvironmentWithHostKey(
   const publicKey = getPreferredPairedRuntimeConnection(environment).hostPublicKeyB64
   return {
     ...redactRuntimeEnvironment(environment),
-    ...(publicKey ? { hostKeyFingerprint: runtimeHostKeyFingerprint(publicKey) } : {})
+    ...(publicKey
+      ? {
+          hostKeyFingerprint: runtimeHostKeyFingerprint(publicKey),
+          orchestrationPeerFingerprint: fingerprintOrchestrationPeer(publicKey)
+        }
+      : {})
   }
 }
