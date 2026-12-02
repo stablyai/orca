@@ -1,7 +1,8 @@
 import { useCallback, useSyncExternalStore } from 'react'
 
-// Per local chat, the client message ids the provider confirmed it holds while their rows are
-// still sending. Memory only: a lost receipt keeps "Sending…" until the echo.
+// Per local chat, the client message ids the provider confirmed it holds. Memory only: a lost or
+// evicted receipt keeps "Sending…" until the echo. Claude has at most 64 sends in flight.
+const MAX_RECEIPTS_PER_SESSION = 64
 const NONE: ReadonlySet<string> = new Set()
 const bySession = new Map<string, ReadonlySet<string>>()
 const listeners = new Map<string, Set<() => void>>()
@@ -18,20 +19,7 @@ export function noteStructuredAgentSessionProviderReceived(
   if (held.has(clientMessageId)) {
     return
   }
-  bySession.set(sessionId, new Set([...held, clientMessageId]))
-  notify(sessionId)
-}
-
-/** Lets go of receipts whose rows stopped sending (echoed or failed). */
-export function pruneStructuredAgentSessionProviderReceipts(
-  sessionId: string,
-  stillSending: (clientMessageId: string) => boolean
-): void {
-  const held = bySession.get(sessionId)
-  if (!held || [...held].every(stillSending)) {
-    return
-  }
-  bySession.set(sessionId, new Set([...held].filter(stillSending)))
+  bySession.set(sessionId, new Set([...held, clientMessageId].slice(-MAX_RECEIPTS_PER_SESSION)))
   notify(sessionId)
 }
 
