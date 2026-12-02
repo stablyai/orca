@@ -12,6 +12,7 @@ import * as handback from './cloud-bots-handback-wire'
 import * as slack from './cloud-bots-slack-wire'
 import * as errors from './cloud-bots-errors'
 import * as runWire from './cloud-bots-run-wire'
+import * as schedule from './cloud-bots-schedule-wire'
 import * as conversation from './cloud-bots-conversation-wire'
 import * as policy from './cloud-bots-policy-wire'
 import * as wire from './cloud-bots-wire'
@@ -31,6 +32,7 @@ const modules = {
   slack,
   conversation,
   runWire,
+  schedule,
   errors,
   delegation
 }

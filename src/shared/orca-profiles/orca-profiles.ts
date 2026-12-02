@@ -184,6 +184,8 @@ export type ConnectCurrentOrcaProfileResult =
       status: 'failed'
       auth: OrcaProfileAuthStatus
       error: string
+      /** The account wasn't changed: links made under the current one (a bot's connectors) hold it. */
+      accountSwitchRefused?: true
     }
 
 export type CreateCloudLinkedOrcaProfileResult =

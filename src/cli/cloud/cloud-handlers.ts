@@ -8,6 +8,7 @@ import {
 } from '../arguments/flags'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { CloudApiClient } from './cloud-api-client'
+import { createCloudBotsHandlers } from './cloud-bots'
 import {
   describeCloudToken,
   normalizeCloudApiUrl,
@@ -267,7 +268,8 @@ export function createCloudHandlers(
       const result = await api.request<{ projects: CloudProject[] }>('GET', '/v1/projects')
       printCloudResult(result, json, formatCloudProjects)
     },
-    ...createCloudRoutineHandlers(getDeps)
+    ...createCloudRoutineHandlers(getDeps),
+    ...createCloudBotsHandlers(getDeps)
   }
 }
 
