@@ -6,7 +6,6 @@ import {
   type RemoteHostPlatform
 } from '../../ssh/remote-host/ssh-remote-platform'
 import * as exitedOwnerSteal from './remote-install-lock-exited-owner'
-import { LOCAL_INSTALL_OWNER_PREFIX, localInstallGateStatement } from './remote-install-local-gate'
 import {
   posixCurrentBootIdentityAssignment,
   posixReadBootIdentity,
@@ -42,7 +41,6 @@ export function tryCreateInstallLockCommand(
 ): string {
   if (!isWindowsRemoteHost(host)) {
     return [
-      localInstallGateStatement(host, lockDir, 'echo BUSY; exit 0'),
       `if mkdir ${quotePosixShell(lockDir)} 2>/dev/null; then`,
       posixCurrentBootIdentityAssignment(host, 'current_boot_id'),
       posixWriteBootIdentity(lockDir, 'current_boot_id'),
@@ -140,16 +138,11 @@ function posixStealInstallLockCommand(
   const escapedLockDir = quotePosixShell(lockDir)
   const holder = posixHolderStealParts(lockDir, owner, exitedHolder)
   const escapedStealLockPrefix = quotePosixShell(`${lockDir}.steal`)
-  const localOwnership = owner?.token.startsWith(LOCAL_INSTALL_OWNER_PREFIX)
-    ? `if [ "$rebooted" != 1 ]; then case "$(cat ${quotePosixShell(`${lockDir}/${owner.fileName}`)} 2>/dev/null)" in ${LOCAL_INSTALL_OWNER_PREFIX}*) ;; *) echo BUSY; exit 0;; esac; fi;`
-    : ''
   return [
-    localInstallGateStatement(host, lockDir, 'echo BUSY; exit 0'),
     posixCurrentBootIdentityAssignment(host, 'current_boot_id'),
     `${posixReadBootIdentity(lockDir, 'recorded_boot_id')}`,
     'rebooted=0;',
     'if [ -n "$recorded_boot_id" ] && [ -n "$current_boot_id" ] && [ "$recorded_boot_id" != "$current_boot_id" ]; then rebooted=1; fi;',
-    localOwnership,
     `${posixLockIdentityAssignment(lockDir, 'lock_key')} && mtime=\${lock_key%%:*} && now=$(date +%s) && age=$((now - mtime)) || age=0;`,
     exitedOwnerSteal.posixCheck(lockDir, exitedOwner, 'age', 'exited'),
     ...(holder.check ? [holder.check] : []),
@@ -259,7 +252,7 @@ function windowsStealInstallLockCommand(
   )
 }
 
-export function posixLockAgeSecondsAssignment(lockDir: string): string {
+function posixLockAgeSecondsAssignment(lockDir: string): string {
   return `${posixLockMtimeSecondsAssignment(lockDir, 'mtime')} && now=$(date +%s) && age=$((now - mtime))`
 }
 

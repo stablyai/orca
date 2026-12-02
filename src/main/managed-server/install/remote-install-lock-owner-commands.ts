@@ -6,7 +6,6 @@ import {
   type RemoteHostPlatform
 } from '../../ssh/remote-host/ssh-remote-platform'
 import type { InstallLockOwnerFile } from './remote-install-lock-commands'
-import { localInstallGateStatement } from './remote-install-local-gate'
 
 /** Remove the lock only while its owner file still names `owner`; a successor's lock is left. An
  * owner that cannot be read fails the command, so the caller keeps its token as proof. */
@@ -21,7 +20,6 @@ export function removeOwnedInstallLockCommand(
     const ownerPath = quotePosixShell(`${lockDir.replace(/\/+$/u, '')}/${owner.fileName}`)
     // "Absent" only where the directory holding it can be searched; an unsearchable path fails.
     return [
-      localInstallGateStatement(host, lockDir, 'exit 1', '', true),
       `if [ -x ${parent} ] && [ ! -e ${lock} ] && [ ! -L ${lock} ]; then :;`,
       `elif [ ! -r ${lock} ] || [ ! -x ${lock} ]; then false;`,
       `elif [ ! -e ${ownerPath} ] && [ ! -L ${ownerPath} ]; then :;`,
