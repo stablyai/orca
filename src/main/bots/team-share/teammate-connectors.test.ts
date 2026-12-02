@@ -16,8 +16,12 @@ import { botShareCallerScopeOf } from '../../runtime/rpc/server/pairing/device-p
 import type { BotShareDevice } from '../../runtime/rpc/server/pairing/bot-share-device-store'
 import type * as BotToolsHost from '../bot-tools-host'
 import type * as BotToolsFile from '../bot-tools-file'
+import { botShareMethodNames } from '../../runtime/rpc/methods/rpc-method-share'
+import { teammateMethodClass } from './teammate-rules'
 import { makeTestBot } from '../bot.test-fixture'
 import { ownerWindowProbe } from './owner-window-probe.test-support'
+import { installGoogleConnect } from '../../google/google-connect-slot'
+import type { GoogleConnect } from '../../google/google-connect'
 
 vi.mock('../bot-tools-host', async (importOriginal) => ({
   ...(await importOriginal<typeof BotToolsHost>()),
@@ -98,7 +102,12 @@ afterEach(() => {
 async function call(scope: RpcCallerScope, method: string, params: unknown): Promise<unknown> {
   const response = await dispatcher.dispatch(
     { id: 'r', authToken: '', method, params },
-    { callerScope: scope, pairedDeviceId: 'share-device', clientKind: 'runtime' }
+    {
+      callerScope: scope,
+      pairedDeviceId: 'share-device',
+      clientKind: 'runtime',
+      caller: { kind: 'paired-device', deviceId: 'share-device' }
+    }
   )
   if (!response.ok) {
     throw new Error(`${method}: ${response.error.message}`)
@@ -180,4 +189,101 @@ it('never hands a teammate the link owner’s account, a sign-in link or a tool�
   expect(seen).not.toContain('owner-user')
   expect(seen).not.toContain('connect.composio.dev')
   expect(seen).not.toContain('mcp.vercel.com')
+})
+
+/** One teammate act, watched from the owner's side: his window, desktop and phones get nothing. */
+async function ownerUntouchedBy(act: () => Promise<unknown>): Promise<void> {
+  const probe = ownerWindowProbe(runtime, fake({}), 'folder:home-shared')
+  try {
+    await act()
+    expect(probe.relays.filter((relay) => relay.name !== 'sleepingMailChanged')).toEqual([])
+  } finally {
+    probe.close()
+  }
+}
+
+it('lets a teammate change the shared agent’s connectors as its owner does, and no other agent’s', async () => {
+  const disconnect = vi.spyOn(composioBotsOf(runtime), 'disconnect').mockResolvedValue(undefined)
+  await ownerUntouchedBy(() =>
+    call(TEAMMATE, 'bots.composio.disconnect', { botId: AGENT.id, accountId: 'c1' })
+  )
+  expect(disconnect).toHaveBeenCalledWith(AGENT.id, 'c1')
+  await expect(
+    call(TEAMMATE, 'bots.composio.disconnect', { botId: 'owners-other-agent', accountId: 'c1' })
+  ).rejects.toThrow()
+  expect(disconnect).toHaveBeenCalledTimes(1)
+})
+
+it('opens a teammate’s sign-in page on their own computer, never on the owner’s', async () => {
+  const startSignIn = vi.fn(async () => ({
+    flowId: 'f1',
+    authorizeUrl: 'https://accounts.google.com/o'
+  }))
+  installGoogleConnect(fake<GoogleConnect>({ startSignIn }))
+  try {
+    await ownerUntouchedBy(() => call(TEAMMATE, 'google.signIn.start', {}))
+    expect(startSignIn).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.objectContaining({ openBrowser: false })
+    )
+  } finally {
+    installGoogleConnect(null)
+  }
+})
+
+it('shares the agent’s own connector methods by its id alone, and none of the calls its chats make', () => {
+  const connectors = /^(bots\.(composio|googleSetup|slack|tools)|google|webhooks)\./
+  expect(
+    botShareMethodNames()
+      .filter((name) => connectors.test(name))
+      .sort()
+  ).toEqual([
+    'bots.composio.add',
+    'bots.composio.app',
+    'bots.composio.apps',
+    'bots.composio.cancelConnect',
+    'bots.composio.connect',
+    'bots.composio.connections',
+    'bots.composio.declineKey',
+    'bots.composio.disconnect',
+    'bots.composio.eventsByHand',
+    'bots.composio.eventsStatus',
+    'bots.composio.remove',
+    'bots.composio.setUpEvents',
+    'bots.composio.startSetup',
+    'bots.composio.status',
+    'bots.googleSetup.answer',
+    'bots.googleSetup.importHostKey',
+    'bots.googleSetup.start',
+    'bots.slack.adoptApp',
+    'bots.slack.forgetGrant',
+    'bots.slack.handOff',
+    'bots.slack.members',
+    'bots.slack.remove',
+    'bots.slack.setPostAs',
+    'bots.slack.setUpApp',
+    'bots.slack.state',
+    'bots.tools.add',
+    'bots.tools.cancelProblems',
+    'bots.tools.connect',
+    'bots.tools.context',
+    'bots.tools.details',
+    'bots.tools.finishSignIn',
+    'bots.tools.list',
+    'bots.tools.problems',
+    'bots.tools.remove',
+    'bots.tools.setHostMcpServers',
+    'bots.tools.signIn.start',
+    'bots.tools.signInStatus',
+    'bots.tools.update',
+    'google.bot.connected',
+    'google.bot.set',
+    'google.default.set',
+    'google.status',
+    'webhooks.list'
+  ])
+  // An agent's own Google and webhook calls stay its own.
+  for (const method of ['google.gmail.send', 'google.drive.read', 'webhooks.call']) {
+    expect(teammateMethodClass(method)).toBe('refused')
+  }
 })

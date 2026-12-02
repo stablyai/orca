@@ -32,7 +32,7 @@ import type { OrcadPeerDesktopsResult } from '../../../shared/remote-runtime/orc
 import type { RpcBinarySender } from './transports/rpc-binary-sender'
 import type { RpcCallerScope } from './callers/rpc-caller-scope'
 import type { RpcMethodPermission } from './callers/rpc-method-permission'
-import type { RpcMethodShare } from '../../../shared/bots/bot-share-rpc-methods'
+import { SHARE_BY_BOT, type RpcMethodShare } from '../../../shared/bots/bot-share-rpc-methods'
 import type { OrcadFeatureRequirement } from './startup/orcad-readiness'
 import {
   runsOrchestrationAccessCheck,
@@ -260,6 +260,11 @@ export type RpcTypedMethod<TName extends string, TSchema extends ZodType | null,
 /** Both decisions at once for a method a share may not call: its caller permission, and no share. */
 export function notShared<P extends RpcMethodPermission>(permission: P) {
   return { permission, share: 'not-shared' } as const
+}
+
+/** Both decisions for a method a teammate may call on the shared agent alone: the bot it names must be it. */
+export function sharedByBot<P extends RpcMethodPermission>(permission: P) {
+  return { permission, share: SHARE_BY_BOT } as const
 }
 
 export function defineMethod<TName extends string, TSchema extends ZodType | null, TResult>(

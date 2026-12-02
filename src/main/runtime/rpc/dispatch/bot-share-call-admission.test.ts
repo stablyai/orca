@@ -716,7 +716,7 @@ describe('the share guard', () => {
     ])
   })
 
-  it('gives a teammate the shared bot’s roster line without where it is linked or its SOUL.md', async () => {
+  it('gives a teammate the shared bot’s roster line with where it is linked, without its SOUL.md', async () => {
     const response = await call('bots.roster', {})
     expect(response.ok && response.result).toEqual({
       bots: [
@@ -726,7 +726,7 @@ describe('the share guard', () => {
           agent: 'codex',
           paused: false,
           specialty: null,
-          linked: []
+          linked: ['Slack workspace T-SECRET']
         }
       ]
     })
@@ -761,7 +761,13 @@ describe('the share guard', () => {
 
   // The whole share surface, read off each method's own decision: a change here is a security review.
   it('shares exactly these methods, each scoped one with its view', () => {
-    expect(botShareMethodNames().sort()).toEqual(
+    // The shared agent's connectors are teammate-connectors.test.ts's.
+    const connectors = /^(bots\.(composio|googleSetup|slack|tools)|google|webhooks)\./
+    expect(
+      botShareMethodNames()
+        .filter((name) => !connectors.test(name))
+        .sort()
+    ).toEqual(
       [
         'agentSession.cancel',
         'agentSession.currentRequests',
@@ -815,11 +821,8 @@ describe('the share guard', () => {
         'pairing.provisionRelay',
         'status.get',
         'bots.activity',
-        'bots.composio.status',
         'bots.github.state',
         'bots.linear.state',
-        'bots.slack.state',
-        'bots.tools.list',
         'files.list',
         'files.read',
         'files.readChunk',
@@ -828,7 +831,7 @@ describe('the share guard', () => {
         'files.searchPaths',
         'files.stat',
         'files.watch',
-        'google.status'
+        'bots.update'
       ].sort()
     )
     const scoped = ALL_RPC_METHODS.filter(

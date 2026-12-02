@@ -1,3 +1,4 @@
+import { SHARE_BY_BOT } from '../../../../shared/bots/bot-share-rpc-methods'
 // google.*: this host's Google client, the accounts signed in on it, and which bots may use them.
 // Tokens stay on this host; clients see emails and per-service states only.
 import { SHARE_SCOPED } from '../../../../shared/bots/bot-share-rpc-methods'
@@ -205,7 +206,7 @@ export const GOOGLE_METHODS = [
   defineMethod({
     name: 'google.default.set',
     permission: 'workspace',
-    share: 'not-shared',
+    share: SHARE_BY_BOT,
     params: GoogleDefaultSetParams,
     // A bot with Google on may switch the default when its owner asks; it only picks among connected accounts.
     handler: async ({ botToken, account }, ctx) => {
@@ -221,7 +222,7 @@ export const GOOGLE_METHODS = [
   defineMethod({
     name: 'google.bot.set',
     permission: 'workspace',
-    share: 'not-shared',
+    share: SHARE_BY_BOT,
     params: GoogleBotAccessSetParams,
     handler: async (
       { botToken, botId, on, accounts, allAccounts, basedOn, confirmedAskers },
@@ -262,7 +263,7 @@ export const GOOGLE_METHODS = [
   defineMethod({
     name: 'google.bot.connected',
     permission: 'workspace',
-    share: 'not-shared',
+    share: SHARE_BY_BOT,
     params: GoogleBotConnectedParams,
     handler: async ({ botToken, botId, account, sessionId }, ctx) => {
       refuseFromBot(botToken, ctx)

@@ -1,7 +1,7 @@
 import { botShareScopedView } from '../../../bots/team-share/bot-share-scoped-view'
-import { SHARE_BY_BOT } from '../../../../shared/bots/bot-share-rpc-methods'
 // `bots.composio.*`: a bot's Composio apps. Orca reads the app list and the bot's sign-ins with the
-// owner's key on the bot's host; the key itself is set only from the owner's Orca.
+// owner's key on the bot's host; the key itself is set only from a person's Orca (the owner's or a
+// teammate's on a shared bot), never by a bot.
 import { randomUUID } from 'node:crypto'
 import { composioSetupCardBody } from '../../../../shared/composio/composio-setup-card'
 import { composioAppName } from '../../../../shared/composio/composio-curated-apps'
@@ -31,7 +31,13 @@ import { ComposioSetup } from '../../../composio/composio-setup'
 import { ComposioEvents } from '../../../composio/composio-events'
 import { createComposioIngress, webhooksOf } from './bots-composio-ingress'
 import type { OrcaRuntimeService } from '../../orca-runtime'
-import { InvalidArgumentError, notShared, defineMethod, type RpcContext } from '../core'
+import {
+  InvalidArgumentError,
+  notShared,
+  defineMethod,
+  sharedByBot,
+  type RpcContext
+} from '../core'
 import { ownerOnly } from './bots-caller-gates'
 import { botToolsHome } from './bots-tools'
 
@@ -147,8 +153,7 @@ export function setupBot(
 export const BOT_COMPOSIO_METHODS = [
   defineMethod({
     name: 'bots.composio.status',
-    permission: 'workspace',
-    share: SHARE_BY_BOT,
+    ...sharedByBot('workspace'),
     params: ComposioBot,
     handler: async ({ botId }, context) => {
       const status = await composio(context, botId).status(botId)
@@ -209,21 +214,20 @@ export const BOT_COMPOSIO_METHODS = [
   }),
   defineMethod({
     name: 'bots.composio.apps',
-    ...notShared('workspace'),
+    ...sharedByBot('workspace'),
     params: ComposioApps,
     handler: ({ botId, search, cursor }, context) =>
       composio(context, botId).apps({ search, cursor })
   }),
   defineMethod({
     name: 'bots.composio.app',
-    ...notShared('workspace'),
+    ...sharedByBot('workspace'),
     params: ComposioApp,
     handler: ({ botId, app }, context) => composio(context, botId).app(app)
   }),
   defineMethod({
     name: 'bots.composio.connections',
-    permission: 'workspace',
-    share: SHARE_BY_BOT,
+    ...sharedByBot('workspace'),
     params: ComposioBot,
     handler: async ({ botId }, context) => {
       const connections = await composio(context, botId).connections(botId)
@@ -232,14 +236,14 @@ export const BOT_COMPOSIO_METHODS = [
   }),
   defineMethod({
     name: 'bots.composio.connect',
-    ...notShared('workspace'),
+    ...sharedByBot('workspace'),
     params: ComposioConnect,
     handler: ({ botId, app, card }, context) =>
       composio(context, botId).connect(botId, app, card ?? null)
   }),
   defineMethod({
     name: 'bots.composio.cancelConnect',
-    ...notShared('workspace'),
+    ...sharedByBot('workspace'),
     params: ComposioApp,
     handler: ({ botId, app }, context) => {
       composio(context, botId).cancelConnect(botId, app)
@@ -248,7 +252,7 @@ export const BOT_COMPOSIO_METHODS = [
   }),
   defineMethod({
     name: 'bots.composio.disconnect',
-    ...notShared('workspace'),
+    ...sharedByBot('workspace'),
     params: ComposioDisconnect,
     handler: async ({ botId, accountId }, context) => {
       await composio(context, botId).disconnect(botId, accountId)
@@ -257,7 +261,7 @@ export const BOT_COMPOSIO_METHODS = [
   }),
   defineMethod({
     name: 'bots.composio.add',
-    ...notShared('workspace'),
+    ...sharedByBot('workspace'),
     params: ComposioBot,
     handler: async ({ botId }, context) => {
       await composio(context, botId).ensureTool(botId)
@@ -266,7 +270,7 @@ export const BOT_COMPOSIO_METHODS = [
   }),
   defineMethod({
     name: 'bots.composio.remove',
-    ...notShared('workspace'),
+    ...sharedByBot('workspace'),
     params: ComposioBot,
     handler: async ({ botId }, context) => {
       await composio(context, botId).removeFromBot(botId)
@@ -275,7 +279,7 @@ export const BOT_COMPOSIO_METHODS = [
   }),
   defineMethod({
     name: 'bots.composio.startSetup',
-    ...notShared('workspace'),
+    ...sharedByBot('workspace'),
     params: ComposioStartSetup,
     handler: async ({ botId, from, app }, context) => {
       ownerOnly(context, 'Your owner starts Composio setup from Orca.')
@@ -300,7 +304,7 @@ export const BOT_COMPOSIO_METHODS = [
   }),
   defineMethod({
     name: 'bots.composio.declineKey',
-    ...notShared('workspace'),
+    ...sharedByBot('workspace'),
     params: ComposioKeyDeclined,
     handler: async ({ botId }, context) => {
       ownerOnly(context, 'Only your owner answers setup cards, in Orca.')

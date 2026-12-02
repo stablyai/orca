@@ -170,7 +170,8 @@ export const BOT_METHODS = [
   ...BOT_MEMORY_METHODS,
   defineMethod({
     name: 'bots.update',
-    ...notShared('workspace'),
+    permission: 'workspace',
+    share: SHARE_BY_BOT,
     params: BotUpdate,
     handler: updateBot
   }),

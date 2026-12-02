@@ -1,3 +1,4 @@
+import { SHARE_BY_BOT } from '../../../../shared/bots/bot-share-rpc-methods'
 import {
   WebhookCallShow,
   WebhookCalls,
@@ -31,7 +32,7 @@ export const WEBHOOK_METHODS = [
   defineMethod({
     name: 'webhooks.list',
     permission: 'workspace',
-    share: 'not-shared',
+    share: SHARE_BY_BOT,
     params: WebhooksList,
     handler: async ({ botId }, { runtime }) => ({ hooks: await webhooks(runtime).list(botId) })
   }),

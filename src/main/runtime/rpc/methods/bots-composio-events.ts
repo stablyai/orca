@@ -1,3 +1,4 @@
+import { SHARE_BY_BOT } from '../../../../shared/bots/bot-share-rpc-methods'
 // `bots.composio.events*`: the card that sends a Composio trigger's events to one of the bot's
 // webhooks. The bot asks for it; only the owner's click sets it up.
 import {
@@ -52,7 +53,7 @@ export const BOT_COMPOSIO_EVENTS_METHODS = [
   defineMethod({
     name: 'bots.composio.eventsStatus',
     permission: 'workspace',
-    share: 'not-shared',
+    share: SHARE_BY_BOT,
     params: ComposioEventsStatus,
     handler: ({ botId, hookId, trigger }, context) => {
       composio(context, botId)
@@ -62,7 +63,7 @@ export const BOT_COMPOSIO_EVENTS_METHODS = [
   defineMethod({
     name: 'bots.composio.setUpEvents',
     permission: 'workspace',
-    share: 'not-shared',
+    share: SHARE_BY_BOT,
     params: ComposioEventsSetUp,
     handler: async ({ botId, hookId, trigger, config, replace, byHand }, context) => {
       ownerOnly(context, 'Only your owner answers setup cards, in Orca.')
@@ -86,7 +87,7 @@ export const BOT_COMPOSIO_EVENTS_METHODS = [
   defineMethod({
     name: 'bots.composio.eventsByHand',
     permission: 'workspace',
-    share: 'not-shared',
+    share: SHARE_BY_BOT,
     params: ComposioEventsByHand,
     handler: async ({ botId, hookId }, context) => {
       ownerOnly(context, 'Only your owner answers setup cards, in Orca.')
