@@ -2,6 +2,7 @@
 import { access } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { AgentMcpConfigDialect } from '../../../shared/mcp/agent-mcp-config-entry'
+import { antigravityOrcaHomeFolder } from '../../antigravity/antigravity-agy-orca-home'
 import { resolveClaudeGlobalConfigFile } from '../../claude/configuration/claude-folder-trust-file'
 import { readUserClaudeConfigDir } from '../../claude-accounts/profiles/claude-profile-paths'
 import { hasCustomCodexHomeOverride } from '../../codex/configuration/homes/codex-real-home-path'
@@ -105,8 +106,12 @@ async function userFiles(agent: McpConfigAgent, context: AgentMcpConfigContext):
     case 'amp':
       return [join(xdgConfigHome(context), 'amp', 'settings.json')]
     case 'antigravity': {
-      // Only a chat launch's GEMINI_HOME counts: Orca sets it with `--gemini-dir`; agy ignores it.
-      const chatHome = context.forLaunch ? envDir(env, 'GEMINI_HOME') : undefined
+      // Only an Orca-owned chat home (`--gemini-dir`) relocates the file; agy ignores GEMINI_HOME.
+      const geminiHome = context.forLaunch ? envDir(env, 'GEMINI_HOME') : undefined
+      const chatHome =
+        geminiHome && antigravityOrcaHomeFolder({ variable: 'GEMINI_HOME', path: geminiHome })
+          ? geminiHome
+          : undefined
       return [join(chatHome ?? join(homeDir, '.gemini'), 'config', 'mcp_config.json')]
     }
   }

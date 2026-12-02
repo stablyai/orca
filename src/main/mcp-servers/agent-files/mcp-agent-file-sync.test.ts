@@ -12,6 +12,8 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { parse } from 'jsonc-parser'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { agentMcpConfigLocations } from '../agent-configs/agent-mcp-config-locations'
+import { agentMcpConfigServersIn } from '../agent-configs/agent-mcp-config-read'
 import { agentOwnMcpServerNames } from '../agent-own-mcp-server-names'
 import { setMcpAgentFileAllowed } from '../mcp-host-list'
 import { addMcpServers } from '../mcp-host-list-add'
@@ -153,12 +155,15 @@ describe("Orca's servers in agents' own MCP files", () => {
   })
 
   // agy leaves an empty file behind, which must read as no servers rather than as unparseable.
-  // Terminal agy ignores GEMINI_HOME; a chat Orca runs with `--gemini-dir` reads that home's file.
-  it('fills Antigravity’s empty MCP file and empties it again on withdrawal', async () => {
+  // Terminal agy ignores GEMINI_HOME; only an Orca-owned `--gemini-dir` chat home relocates the file.
+  it('fills Antigravity’s empty MCP file and removes it again on withdrawal', async () => {
     const { homeDir, folder } = await setUp()
     const path = join(homeDir, '.gemini', 'config', 'mcp_config.json')
     mkdirSync(dirname(path), { recursive: true })
     writeFileSync(path, '')
+    expect(
+      agentMcpConfigServersIn({ agent: 'antigravity', path, format: 'json', scope: 'user' }, '')
+    ).toEqual([])
     const chatHome = join(homeDir, 'antigravity-agy-chat')
     const chatFile = '{ "mcpServers": { "mine": { "command": "my-mcp" } } }\n'
     mkdirSync(join(chatHome, 'config'), { recursive: true })
@@ -174,6 +179,14 @@ describe("Orca's servers in agents' own MCP files", () => {
     expect(
       await agentOwnMcpServerNames('antigravity', { GEMINI_HOME: chatHome }, join(homeDir, 'repo'))
     ).toEqual(['mine'])
+    expect(
+      await agentMcpConfigLocations('antigravity', {
+        homeDir,
+        env: { GEMINI_HOME: join(homeDir, 'custom-gemini') },
+        platform: 'darwin',
+        forLaunch: true
+      })
+    ).toEqual([{ agent: 'antigravity', path, format: 'json', scope: 'user' }])
     const agy = JSON.parse(read(path))
     const [name] = serverKeys(agy, 'postgres')
     expect(agy.mcpServers[name!]).toEqual({
@@ -184,7 +197,7 @@ describe("Orca's servers in agents' own MCP files", () => {
 
     await setMcpAgentFileAllowed('antigravity', false, folder)
     await syncMcpAgentFiles(app)
-    expect(read(path)).toBe('')
+    expect(existsSync(path)).toBe(false)
   })
 
   it('renames entries an earlier Orca wrote under the plain server name on the next sync', async () => {
