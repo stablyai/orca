@@ -88,17 +88,21 @@ class SyncDatabase {
     const DatabaseSync = loadDatabaseSync()
     const openDb = (readOnly: boolean | undefined): DatabaseSync =>
       new DatabaseSync(path, { readOnly, timeout: options.timeout })
+    this.db = openDb(options.readonly)
     if ('bun' in process.versions && options.readonly === true) {
-      // Bun's node:sqlite rejects SQLITE_OPEN_READONLY on WAL databases whose -shm file is absent
-      // (SQLITE_CANTOPEN). Open read-write when permitted and enforce PRAGMA query_only = ON.
+      // Bun's node:sqlite fails the first read-only read of a WAL database whose -shm file is
+      // absent. Only then open read-write under query_only, which also rejects TEMP tables.
       try {
-        this.db = openDb(false)
-        this.applyPragma('query_only = ON')
+        this.applyPragma('schema_version')
       } catch {
-        this.db = openDb(true)
+        this.db.close()
+        try {
+          this.db = openDb(false)
+          this.applyPragma('query_only = ON')
+        } catch {
+          this.db = openDb(true)
+        }
       }
-    } else {
-      this.db = openDb(options.readonly)
     }
   }
 
