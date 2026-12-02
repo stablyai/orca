@@ -49,6 +49,12 @@ describe('probeNativeChatCloseDraft', () => {
     expect(probeNativeChatCloseDraft(SESSION, ['tab-9'])).toBe('clean')
   })
 
+  it('treats a deleted pane draft whose write is still pending as unavailable', () => {
+    load.read = true
+    dirtyScopes.add('tab-1:leaf-1')
+    expect(probeNativeChatCloseDraft(SESSION, ['tab-1'])).toBe('unavailable')
+  })
+
   it('treats an edit not yet written as unavailable', () => {
     load.read = true
     dirtyScopes.add(scope)

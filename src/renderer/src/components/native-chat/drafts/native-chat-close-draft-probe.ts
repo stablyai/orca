@@ -1,5 +1,12 @@
 import type { ChatDraftVerdict } from '../../../../../shared/agent-conversations/agent-chat-draft-probe'
-import { load, records, refusedScopes, hasLocalChange } from './native-chat-composer-draft-memory'
+import {
+  dirtyScopes,
+  hasLocalChange,
+  load,
+  records,
+  refusedScopes,
+  unconfirmed
+} from './native-chat-composer-draft-memory'
 import {
   nativeChatDraftScopeTabId,
   structuredAgentSessionDraftScopeKey,
@@ -13,7 +20,8 @@ export function probeNativeChatCloseDraft(
 ): ChatDraftVerdict {
   const own = structuredAgentSessionDraftScopeKey(sessionId)
   const tabs = new Set(tabIds)
-  const scopes = [own, ...[...records.keys()].filter((scope) => scope !== own)].filter((scope) => {
+  const pending = [...records.keys(), ...dirtyScopes, ...unconfirmed.keys(), ...refusedScopes]
+  const scopes = [...new Set([own, ...pending])].filter((scope) => {
     const session = structuredAgentSessionIdOfDraftScope(scope)
     return session !== null ? session === sessionId : tabs.has(nativeChatDraftScopeTabId(scope))
   })
