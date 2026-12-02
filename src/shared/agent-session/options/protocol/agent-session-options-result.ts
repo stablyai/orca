@@ -25,7 +25,7 @@ export type AgentSessionOptionsResult = {
   /** Picking another of this host's saved Antigravity accounts moves this usage-limited chat to it.
    *  Separate from canSwitchAccount, which older phones offer for any agent. */
   canSwitchAntigravityAccount?: boolean
-  accountRecovery?: NextAccountInOrder & { turnItemId: string }
+  accountRecovery?: NextAccountInOrder & { turnItemId: string; validUntil: number }
   accountUsage?: true
   /** Fresh host observation; absent means an older host or unknown conversation. */
   sessionNeverStarted?: boolean

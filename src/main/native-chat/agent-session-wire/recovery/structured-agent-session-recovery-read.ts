@@ -5,6 +5,8 @@ import {
 import { withoutInheritedClaudeConfigDir } from '../../../claude/structured/launch/claude-config-dir-pin'
 import type { StructuredAgentSessionHostDeps } from '../host/structured-agent-session-host-types'
 import type { AgentSessionJournalReads } from '../../agent-session-journal/journal-reads'
+import type { NextAccountInOrder } from '../../../../shared/agent-accounts/next-account-in-order'
+import { STALE_THRESHOLD_MS } from '../../../rate-limits/service/service-types'
 
 type RecoverySession = {
   journal: {
@@ -20,7 +22,12 @@ type RecoveryDeps = Pick<
 > & {
   store: Pick<StructuredAgentSessionHostDeps['store'], 'getRecord'>
 }
-const contexts = new WeakMap<RecoverySession, RecoveryContextCache>()
+type AccountFlight = {
+  key: string
+  abort: AbortController
+  result: Promise<NextAccountInOrder | undefined>
+}
+const contexts = new WeakMap<RecoverySession, RecoveryContextCache & { account?: AccountFlight }>()
 
 async function recoveryIdentity(session: RecoverySession, deps: RecoveryDeps, sessionId: string) {
   // Before the rows: a write between them moves the cursor, so a stale key never matches.
@@ -37,6 +44,7 @@ async function recoveryIdentity(session: RecoverySession, deps: RecoveryDeps, se
           record.provider,
           record.providerHandleChain,
           record.accountHome,
+          record.launchedAccount,
           record.launchDirectory,
           record.options?.model,
           record.location.wslDistro,
@@ -56,6 +64,7 @@ export async function readStructuredSessionRecovery(
     const deps = context.deps
     const identity = await recoveryIdentity(session, deps, sessionId)
     if (!identity) {
+      contexts.get(session)?.account?.abort.abort()
       contexts.delete(session)
       return { canSwitchAccount: false }
     }
@@ -65,6 +74,10 @@ export async function readStructuredSessionRecovery(
       contexts.set(session, cache)
     }
     const { cut, record, key } = identity
+    if (cache.account && cache.account.key !== key) {
+      cache.account.abort.abort()
+      cache.account = undefined
+    }
     const overlay = await deps.resolveLaunchEnv?.(record.provider)
     const launchEnv = {
       ...(record.provider === 'claude'
@@ -83,19 +96,37 @@ export async function readStructuredSessionRecovery(
         return false
       })
     ])
-    const accountRecovery = await deps.usageLimitAutoContinue
-      ?.readAccountRecovery?.({
+    const readAccounts = deps.usageLimitAutoContinue?.readAccountRecovery
+    if (readAccounts && !cache.account) {
+      const abort = new AbortController()
+      const result = readAccounts({
         record,
         cut,
         launchEnv,
-        transcriptPath: options.transcriptPath
+        transcriptPath: options.transcriptPath,
+        signal: abort.signal
+      }).catch(() => undefined)
+      const flight = { key, abort, result }
+      const shared = cache
+      shared.account = flight
+      void result.then(() => {
+        if (shared.account === flight) {
+          shared.account = undefined
+        }
       })
-      .catch(() => undefined)
+    }
+    const accountRecovery = cache.account?.key === key ? await cache.account.result : undefined
     const result = {
       ...options,
       ...(canSwitchAntigravityAccount ? { canSwitchAntigravityAccount } : {}),
       ...(accountRecovery
-        ? { accountRecovery: { ...accountRecovery, turnItemId: cut.turnItemId } }
+        ? {
+            accountRecovery: {
+              ...accountRecovery,
+              turnItemId: cut.turnItemId,
+              validUntil: Date.now() + STALE_THRESHOLD_MS
+            }
+          }
         : {})
     }
     const current = await context.conversation(sessionId)

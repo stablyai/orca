@@ -114,10 +114,8 @@ export function NativeChatUsageLimitCard({
       ? (auto ?? AUTO_CONTINUE_OFF)
       : null
   const phase: UsageLimitPhase = manualAt === undefined ? 'unknown' : passed ? 'ready' : 'waiting'
-  const accountRecovery = actions?.accountRecovery
-  const limitedAccount =
-    view.usageLimitLimitedAccount ??
-    (accountRecovery?.kind === 'none' ? accountRecovery.currentLabel : undefined)
+  const accountRecovery =
+    actions?.accountRecovery?.kind === 'account' ? undefined : actions?.accountRecovery
   const accountBackAt =
     validResetAt(
       accountRecovery?.kind === 'all-spent'
@@ -126,13 +124,25 @@ export function NativeChatUsageLimitCard({
           ? accountRecovery.nextSpent.resetsAt
           : null
     ) ?? undefined
-  const accountResetPassed = useUsageLimitContinueClock(
-    phase !== 'ready' && !scheduled && accountBackAt !== manualAt ? accountBackAt : undefined
+  const accountWaitEndsAt = Math.min(
+    accountBackAt ?? Infinity,
+    accountRecovery?.validUntil ?? Infinity
   )
+  const accountResetPassed = useUsageLimitContinueClock(
+    phase !== 'ready' && !scheduled && Number.isFinite(accountWaitEndsAt)
+      ? accountWaitEndsAt
+      : undefined
+  )
+  const limitedAccount =
+    view.usageLimitLimitedAccount ??
+    (!accountResetPassed && accountRecovery?.kind === 'none'
+      ? accountRecovery.currentLabel
+      : undefined)
   // Only a waiting card, or an unknown reset with a schedule, shows a day-relative time.
   useUsageLimitLocalDay(
     phase === 'waiting' ||
-      (phase === 'unknown' && (scheduled !== null || accountBackAt !== undefined))
+      (phase === 'unknown' &&
+        (scheduled !== null || (!accountResetPassed && accountBackAt !== undefined)))
   )
   const autoToday = scheduled ? isUsageLimitResetToday(scheduled.resetsAt) : true
   const manualToday = manualAt === undefined ? true : isUsageLimitResetToday(manualAt)

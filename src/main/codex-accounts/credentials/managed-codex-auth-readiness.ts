@@ -127,6 +127,25 @@ export function hasStoredCodexCredential(authPath: string): boolean {
   return readStoredCodexCredentialState(authPath) === 'present'
 }
 
+export function hasStoredCodexSubscription(contents: string): boolean {
+  try {
+    const auth = JSON.parse(contents) as StoredCodexAuth | null
+    return Boolean(
+      auth &&
+      (auth.auth_mode === 'chatgpt' ||
+        auth.auth_mode === 'chatgptAuthTokens' ||
+        (auth.auth_mode == null &&
+          !auth.OPENAI_API_KEY &&
+          !auth.personal_access_token &&
+          !auth.bedrock_api_key &&
+          !auth.agent_identity)) &&
+      hasChatGptCredential(auth.tokens)
+    )
+  } catch {
+    return false
+  }
+}
+
 function hasCredentialForDeclaredMode(auth: StoredCodexAuth): boolean {
   if (!isNonEmptyString(auth.auth_mode)) {
     return false

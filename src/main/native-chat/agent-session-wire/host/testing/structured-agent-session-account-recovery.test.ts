@@ -8,7 +8,10 @@ import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-
 import { ClaudeProfileRouter } from '../../../../claude-accounts/profiles/routing/claude-profile-router'
 import { installClaudeProfileRouter } from '../../../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import { claudeStateFile } from '../../../../claude-accounts/sign-in/claude-account-folder'
-import { resolveNextAccount } from '../../../../providers/accounts/next-account-resolution'
+import {
+  resolveNextAccount,
+  resolveNextAccountForHost
+} from '../../../../providers/accounts/next-account-resolution'
 import {
   HOST_TEST_NOW as NOW,
   HOST_TEST_SESSION as SESSION,
@@ -41,7 +44,19 @@ it('reads the first reachable signed-in subscription in saved order from a chat 
   })
   const home = router.accountHome('current')
   const projects = join(home, 'projects')
+  const transcriptPath = join(projects, 'fixture', `${THREAD}.jsonl`)
   const readings = new Map<string, ProviderRateLimits>()
+  const deps = {
+    settings: () => settings,
+    rateLimits: {
+      cachedAccountUsage: () =>
+        indexAccountUsageObservations(
+          null,
+          [...readings].map(([accountId, rateLimits]) => ({ accountId, rateLimits }))
+        )
+    },
+    now: NOW
+  }
   const reading = (
     accountId: string,
     usedPercent: number,
@@ -79,12 +94,16 @@ it('reads the first reachable signed-in subscription in saved order from a chat 
           claudeStateFile(account, root),
           JSON.stringify({ oauthAccount: { emailAddress: `${id}@example.test` } })
         )
+        await writeFile(
+          join(account, '.credentials.json'),
+          JSON.stringify({ claudeAiOauth: { accessToken: 'fixture-only' } })
+        )
       }
       await (id === 'current' || id === 'blocked'
         ? mkdir(join(account, 'projects', 'fixture'), { recursive: true })
         : symlink(projects, join(account, 'projects'), 'junction'))
     }
-    await writeFile(join(projects, 'fixture', `${THREAD}.jsonl`), '{}\n')
+    await writeFile(transcriptPath, '{}\n')
     installClaudeProfileRouter(router)
     readings.set('spent', reading('spent', 100, NOW + HOUR))
     readings.set('room', reading('room', 40, NOW + 3 * HOUR))
@@ -96,18 +115,7 @@ it('reads the first reachable signed-in subscription in saved order from a chat 
         isEnabled: () => false,
         isWorkspaceAsleep: () => false,
         subscribe: () => () => {},
-        readAccountRecovery: (input) =>
-          resolveNextAccount(input, {
-            settings: () => settings,
-            rateLimits: {
-              cachedAccountUsage: () =>
-                indexAccountUsageObservations(
-                  null,
-                  [...readings].map(([accountId, rateLimits]) => ({ accountId, rateLimits }))
-                )
-            },
-            now: NOW
-          })
+        readAccountRecovery: (input) => resolveNextAccount(input, deps)
       }
     })
     const { host, store } = rig
@@ -123,6 +131,42 @@ it('reads the first reachable signed-in subscription in saved order from a chat 
       id: 'room',
       nextSpent: { id: 'spent', resetsAt: NOW + HOUR }
     })
+    const record = store.getRecord(SESSION)!
+    const chat = { record, cut: { resetsAt: NOW + 2 * HOUR }, transcriptPath, launchEnv: {} }
+    const machine = {
+      provider: 'claude' as const,
+      launchEnv: {},
+      affectedChats: [chat],
+      advances: [],
+      activeAccount: { id: 'current', home }
+    }
+    expect(await resolveNextAccountForHost(machine, deps)).toEqual({ kind: 'not-exhausted' })
+    readings.set('current', reading('current', 100, NOW + 2 * HOUR))
+    const advance = { accountId: 'current', spentUntil: NOW + 2 * HOUR }
+    expect(await resolveNextAccountForHost(machine, deps)).toMatchObject({
+      kind: 'account',
+      id: 'room',
+      advance
+    })
+    expect(await resolveNextAccountForHost({ ...machine, advances: [advance] }, deps)).toEqual({
+      kind: 'already-advanced'
+    })
+    expect(
+      await resolveNextAccountForHost(
+        { ...machine, affectedChats: [chat, { ...chat, transcriptPath: undefined }] },
+        deps
+      )
+    ).toEqual({ kind: 'blocked' })
+    const roomIsActive = {
+      ...machine,
+      activeAccount: { id: 'room', home: router.accountHome('room') }
+    }
+    readings.set('room', reading('room', 100, NOW + 3 * HOUR))
+    readings.delete('current')
+    expect(
+      await resolveNextAccountForHost({ ...roomIsActive, advances: [advance] }, deps)
+    ).toMatchObject({ kind: 'account', id: 'unknown' })
+    readings.set('room', reading('room', 40, NOW + 3 * HOUR))
     settings.providerAccountOrder = { claude: ['unknown', ...ids] }
     expect((await host.readOptions(SESSION)).accountRecovery).toMatchObject({
       kind: 'account',
@@ -131,6 +175,9 @@ it('reads the first reachable signed-in subscription in saved order from a chat 
 
     readings.set('room', reading('room', 100, NOW + 3 * HOUR))
     readings.set('unknown', reading('unknown', 100, NOW + 4 * HOUR))
+    expect(
+      await resolveNextAccountForHost({ ...roomIsActive, advances: [advance] }, deps)
+    ).toMatchObject({ kind: 'all-spent', firstBack: NOW + HOUR })
     expect((await host.readOptions(SESSION)).accountRecovery).toMatchObject({
       kind: 'all-spent',
       firstBack: NOW + HOUR,

@@ -3,7 +3,7 @@ import type { NextAccountInOrder } from '../../../../../shared/agent-accounts/ne
 
 export type UsageLimitActions = {
   account: ReactNode
-  accountRecovery?: NextAccountInOrder
+  accountRecovery?: NextAccountInOrder & { validUntil?: number }
   handOff?: () => void
   disabled: boolean
   /** Hand off is gathering the chat's context. */
