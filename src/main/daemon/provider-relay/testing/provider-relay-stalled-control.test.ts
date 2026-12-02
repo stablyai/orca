@@ -67,7 +67,7 @@ function daemonFixture() {
       stderrTail: opts?.stderrTail ?? (() => ''),
       close: async () => {
         await opts?.onClose?.(stdout, emitExit)
-        return { root: 'exited', tree: null }
+        return { root: 'exited', tree: 'exited' }
       }
     } as unknown as ManagedProviderProcess
     const relay = new ProviderRelay({
