@@ -22,6 +22,7 @@ import {
 } from './launched-agent-exit-watch'
 import { showsHoldAnchor } from '../../agent-state-rules/agent-state-text-anchors'
 import { detectTerminalWaitBlockedReason } from './terminal-wait-detection'
+import { detectAntigravityAnnouncementBlockedReason } from './antigravity-readiness-screen'
 import {
   waitForLaunchTuiIdle,
   type AntigravityAnnouncementDismissRuntime
@@ -131,7 +132,8 @@ export function readFreshComposerHold(
 ): 'dialog' | 'starting' | null {
   if (
     detectTerminalWaitBlockedReason(waitText) !== null ||
-    (screenLines !== null && detectTerminalWaitBlockedReason(screenLines.join('\n')) !== null)
+    (screenLines !== null && detectTerminalWaitBlockedReason(screenLines.join('\n')) !== null) ||
+    detectAntigravityAnnouncementBlockedReason(screenLines, waitText) !== null
   ) {
     return 'dialog'
   }
