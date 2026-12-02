@@ -44,7 +44,7 @@ it('returns the local listing and tears down a paired server that never answers'
       return response?.ok ? response.result : null
     })
 
-    expect(performance.now() - startedAt).toBeLessThan(3_000)
+    expect(performance.now() - startedAt).toBeLessThan(1_000)
     expect(result.result.hostScope?.omittedHostIds).toEqual([hostId])
   } finally {
     for (const socket of server.clients) {
