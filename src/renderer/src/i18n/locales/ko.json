@@ -29316,7 +29316,7 @@
         "notSent": "보내지 않음.",
         "retry": "다시 시도",
         "discard": "버리기",
-        "reopened": "· 이 항목을 다시 열었음",
+        "reopenedTo": "· 이 항목을 다시 열어 이동함 →",
         "workerFailed": "워커 중지됨:",
         "workerFinished": "워커 완료:",
         "anotherAgent": "다른 에이전트",

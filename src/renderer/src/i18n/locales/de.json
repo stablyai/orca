@@ -28732,7 +28732,7 @@
         "notSent": "Nicht gesendet.",
         "retry": "Erneut versuchen",
         "discard": "Verwerfen",
-        "reopened": "· Wieder geöffnet",
+        "reopenedTo": "· Wieder geöffnet, Status",
         "workerFailed": "Worker gestoppt:",
         "workerFinished": "Worker beendet:",
         "anotherAgent": "Ein anderer Agent",

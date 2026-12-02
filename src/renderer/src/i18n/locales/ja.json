@@ -28636,7 +28636,7 @@
         "notSent": "送信されていません。",
         "retry": "再試行",
         "discard": "破棄",
-        "reopened": "がこれを再オープンしました",
+        "reopenedTo": "がこれを再オープンし、ステータスを次に変更しました:",
         "workerFailed": "ワーカーが停止しました:",
         "workerFinished": "ワーカーが完了しました:",
         "anotherAgent": "別の Agent",

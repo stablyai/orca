@@ -1,5 +1,6 @@
-// An item's Activity on a rail: every row is the same card, comments and events alike (worker started
-// and finished from the worker's record, edits, links and status changes), named by who did it.
+// An item's Activity on a rail: every row is the same card (BotItemActivityCard). A comment's header names
+// its author; an event's header is its sentence, which starts with its actor (worker started and finished
+// from the worker's record, edits, links and status changes).
 import { useCallback, useRef, useState } from 'react'
 import { ChevronRight } from 'lucide-react'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
@@ -22,7 +23,11 @@ import { BotItemCommentCard } from './BotItemCommentCard'
 import { BotItemWaitCard } from './BotItemWaitCard'
 import { revealBotItemComment } from './bot-item-comment-reveal'
 import type { BotItemQuickReplyActions } from './use-bot-item-question-steps'
-import { BotItemActivityCard, BotItemActorAvatar } from './BotItemActivityCard'
+import {
+  BotItemActivityCard,
+  BotItemActorAvatar,
+  BotItemOwnFaceProvider
+} from './BotItemActivityCard'
 import { BotItemStatusIcon } from './BotItemStatusIcon'
 import { BotItemLinkedRefs } from './BotItemLinkedRefs'
 import { ItemWaitEndedLine, ItemWaitSetLine } from './ItemWaitLines'
@@ -63,23 +68,29 @@ function Diff({ from, to }: { from: string; to: string }): React.JSX.Element {
 }
 
 /** "changed done means ›": the before and after open on click. */
-function FieldChange({ field, change }: { field: string; change: unknown }): React.JSX.Element {
+function FieldChange({
+  by,
+  field,
+  change
+}: {
+  by: React.ReactNode
+  field: string
+  change: unknown
+}): React.JSX.Element {
   const t = useTranslate()
   const [open, setOpen] = useState(false)
   const diff: { from?: unknown; to?: unknown } =
     typeof change === 'object' && change !== null ? change : {}
   return (
     <span className="block">
+      {by}{' '}
       <button
         type="button"
         aria-expanded={open}
         className="inline-flex items-center gap-0.5 hover:text-foreground"
         onClick={() => setOpen(!open)}
       >
-        {/* A button is no block, so the body's capital letter is set on its words here. */}
-        <span className="inline-block first-letter:uppercase">
-          {t('bots.items.activity.changed', 'changed {{field}}', { field: fieldName(field, t) })}
-        </span>
+        {t('bots.items.activity.changed', 'changed {{field}}', { field: fieldName(field, t) })}
         <ChevronRight className={open ? 'size-3 rotate-90' : 'size-3'} />
       </button>
       {open ? <Diff from={str(diff.from)} to={str(diff.to)} /> : null}
@@ -87,8 +98,17 @@ function FieldChange({ field, change }: { field: string; change: unknown }): Rea
   )
 }
 
-function EventBody({ bot, event }: { bot: Bot; event: BotItemEvent }): React.JSX.Element | null {
+function EventBody({
+  bot,
+  event,
+  item
+}: {
+  bot: Bot
+  event: BotItemEvent
+  item: BotItem
+}): React.JSX.Element | null {
   const t = useTranslate()
+  const by = <b className={ACTOR}>{botItemActorName(event, item, t)}</b>
   const { data } = event
   switch (event.kind) {
     case 'commented':
@@ -98,7 +118,7 @@ function EventBody({ bot, event }: { bot: Bot; event: BotItemEvent }): React.JSX
       return (
         <>
           {Object.entries(fields).map(([field, change]) => (
-            <FieldChange key={field} field={field} change={change} />
+            <FieldChange key={field} by={by} field={field} change={change} />
           ))}
         </>
       )
@@ -108,21 +128,27 @@ function EventBody({ bot, event }: { bot: Bot; event: BotItemEvent }): React.JSX
       const closed = (value: unknown) => value === 'done' || value === 'canceled'
       const reopened = closed(data.from) && !closed(data.to)
       const status = BOT_ITEM_STATUSES.find((entry) => entry === data.to)
+      // The destination's glyph: before its name, or after a close's words, which name it.
+      const glyph = (className: string) =>
+        status ? (
+          <BotItemStatusIcon status={status} className={`${className} inline-block align-[-1px]`} />
+        ) : null
       return (
         <>
+          {by}{' '}
           {data.to === 'done'
             ? t('bots.items.activity.closed', 'marked this done')
             : data.to === 'canceled'
               ? t('bots.items.activity.canceled', 'canceled this')
               : reopened
-                ? t('bots.items.activity.reopened', 'reopened this')
+                ? t('bots.items.activity.reopenedTo', 'reopened this to')
                 : t('bots.items.activity.moved', 'moved this to')}
-          {closed(data.to) || reopened ? null : (
+          {closed(data.to) ? (
+            glyph('ml-1')
+          ) : (
             <>
               {' '}
-              {status ? (
-                <BotItemStatusIcon status={status} className="mr-1 inline-block align-[-1px]" />
-              ) : null}
+              {glyph('mr-1')}
               <b className={ACTOR}>{statusWord(data.to, t)}</b>
             </>
           )}
@@ -133,6 +159,7 @@ function EventBody({ bot, event }: { bot: Bot; event: BotItemEvent }): React.JSX
     case 'made':
       return (
         <>
+          {by}{' '}
           {data.status === 'needs_you'
             ? t('bots.items.activity.madeNeedsYou', 'added this item as Needs you')
             : t('bots.items.activity.made', 'added this item')}
@@ -141,7 +168,7 @@ function EventBody({ bot, event }: { bot: Bot; event: BotItemEvent }): React.JSX
     case 'linked': {
       const waits = linkedWaitsOnly(data)
       if (waits) {
-        return <ItemWaitSetLine automations={waits} />
+        return <ItemWaitSetLine by={by} automations={waits} />
       }
       const words = Array.isArray(data.links) ? data.links.map(String) : []
       // The sentence is translated around its refs, which render with their own break points.
@@ -150,7 +177,7 @@ function EventBody({ bot, event }: { bot: Bot; event: BotItemEvent }): React.JSX
       }).split(LINKS_SLOT)
       return (
         <>
-          {before}
+          {by} {before}
           <BotItemLinkedRefs links={words} />
           {after}
         </>
@@ -159,6 +186,7 @@ function EventBody({ bot, event }: { bot: Bot; event: BotItemEvent }): React.JSX
     case 'snoozed':
       return (
         <>
+          {by}{' '}
           {typeof data.until === 'number'
             ? t('bots.items.activity.snoozed', 'snoozed this until {{when}}', {
                 when: formatBotItemSnoozeTime(data.until, event.at)
@@ -176,7 +204,9 @@ function EventBody({ bot, event }: { bot: Bot; event: BotItemEvent }): React.JSX
       return data.early ? (
         <>{t('bots.items.activity.snoozeEnded', 'Back from snooze early')}</>
       ) : (
-        <>{t('bots.items.activity.unsnoozed', 'unsnoozed this')}</>
+        <>
+          {by} {t('bots.items.activity.unsnoozed', 'unsnoozed this')}
+        </>
       )
   }
 }
@@ -227,6 +257,7 @@ export function BotItemActivityList({
   const t = useTranslate()
   const entries = botItemActivity(item, events)
   const waitKey = botItemWaitEntryKey(item, entries)
+  const waitEntry = waitKey === null ? undefined : entries.find((entry) => entry.key === waitKey)
   const liveAskId = botItemLiveAskKey(entries)
   const list = useRef<HTMLDivElement | null>(null)
   // A reply's quote leads to its question, focused so Tab goes on from there.
@@ -236,7 +267,7 @@ export function BotItemActivityList({
   )
   // The rail runs through the cards' avatar column; each card sits on the panel fill over it.
   return (
-    <>
+    <BotItemOwnFaceProvider bot={bot}>
       <div
         ref={list}
         // Comments and events quote into the item's comment box, as replies do into chat's composer.
@@ -267,37 +298,48 @@ export function BotItemActivityList({
           if (entry.key === waitKey) {
             return null
           }
-          const name = entry.kind === 'worker' ? bot.name : botItemActorName(entry.event, item, t)
+          if (entry.kind === 'worker') {
+            // A worker is the agent's: its card names the agent, the worker's line is the body.
+            return (
+              <BotItemActivityCard
+                key={entry.key}
+                avatar={
+                  <BotItemActorAvatar
+                    bot={bot}
+                    actor={{ kind: 'bot', botId: bot.id }}
+                    name={bot.name}
+                  />
+                }
+                name={bot.name}
+                at={entry.at}
+                quiet
+              >
+                <div className="text-[13px] leading-[19px] text-muted-foreground [overflow-wrap:anywhere]">
+                  <WorkerBody entry={entry} />
+                </div>
+              </BotItemActivityCard>
+            )
+          }
+          const name = botItemActorName(entry.event, item, t)
           return (
             <BotItemActivityCard
               key={entry.key}
-              // A worker is the agent's: its card names the agent.
-              avatar={
-                <BotItemActorAvatar
-                  bot={bot}
-                  actor={
-                    entry.kind === 'worker' ? { kind: 'bot', botId: bot.id } : entry.event.actor
-                  }
-                  name={name}
-                />
-              }
+              avatar={<BotItemActorAvatar bot={bot} actor={entry.event.actor} name={name} />}
               name={name}
+              heading={<EventBody bot={bot} event={entry.event} item={item} />}
               at={entry.at}
               quiet
-            >
-              {/* Any long word (a path, a URL, a linked ref) wraps, so the page never scrolls sideways. */}
-              <div className="text-[13px] leading-[19px] text-muted-foreground [overflow-wrap:anywhere] first-letter:uppercase">
-                {entry.kind === 'worker' ? (
-                  <WorkerBody entry={entry} />
-                ) : (
-                  <EventBody bot={bot} event={entry.event} />
-                )}
-              </div>
-            </BotItemActivityCard>
+            />
           )
         })}
         {item.status === 'waiting' && item.wait ? (
-          <BotItemWaitCard text={item.wait.text} at={item.wait.at} />
+          <BotItemWaitCard
+            bot={bot}
+            item={item}
+            event={waitEntry?.kind === 'event' ? waitEntry.event : undefined}
+            text={item.wait.text}
+            at={item.wait.at}
+          />
         ) : null}
         {/* Last, as sent: never placed by this machine's clock among the host's events. */}
         {pending?.shown.map((sending) => {
@@ -343,6 +385,6 @@ export function BotItemActivityList({
           {t('bots.items.activity.noComments', 'No comments yet.')}
         </p>
       )}
-    </>
+    </BotItemOwnFaceProvider>
   )
 }

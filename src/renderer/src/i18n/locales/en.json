@@ -31092,7 +31092,7 @@
         "notSent": "Not sent.",
         "retry": "Retry",
         "discard": "Discard",
-        "reopened": "reopened this",
+        "reopenedTo": "reopened this to",
         "workerFailed": "Worker stopped:",
         "workerFinished": "Worker finished:",
         "anotherAgent": "Another agent",

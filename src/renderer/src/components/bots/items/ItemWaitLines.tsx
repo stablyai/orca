@@ -30,13 +30,19 @@ function Named({ text, label }: { text: string; label: string }): React.JSX.Elem
 }
 
 export function ItemWaitSetLine({
+  by,
   automations
 }: {
+  by: React.ReactNode
   automations: readonly ItemWaitFacts[]
 }): React.JSX.Element {
   const t = useTranslate()
   const label = automations.map((facts) => automationWaitLabel(facts, t, 'activity')).join(', ')
-  return <Named text={itemWaitSetText(NAME_SLOT, t)} label={label} />
+  return (
+    <>
+      {by} <Named text={itemWaitSetText(NAME_SLOT, t)} label={label} />
+    </>
+  )
 }
 
 export function ItemWaitEndedLine({
