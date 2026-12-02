@@ -51,51 +51,42 @@ export function MobileSessionSidebarStage({
   const t = useMobileTranslation()
   const { progress, width, reducedMotion: reduced, docked, shown, open } = sidebar
   const moves = !docked && !reduced
-  const cardStyle = useAnimatedStyle(
-    () => {
-      if (!moves || !shown) {
-        return { transform: [] }
-      }
-      const p = progress.value
-      if (p <= 0) {
-        return { transform: [{ translateX: 0 }, { scale: 1 }] }
-      }
-      const w = width.value
-      const scale = 1 - CARD_SHRINK * Math.min(p, 1)
-      const right = w - (w - SIDEBAR_PEEK) * p
-      return {
-        transform: [{ translateX: right - (w / 2) * (1 + scale) }, { scale }]
-      }
-    },
-    moves && shown ? [progress, width, moves, shown] : [moves, shown]
-  )
-  const shadowStyle = useAnimatedStyle(
-    () => {
-      const p = progress.value
-      const w = width.value
-      const scale = 1 - CARD_SHRINK * Math.min(p, 1)
-      const right = w - (w - SIDEBAR_PEEK) * p
-      return {
-        opacity: Math.min(p, 1),
-        transform: [{ translateX: right - (w / 2) * (1 + scale) }, { scale }]
-      }
-    },
-    moves && shown ? [progress, width] : []
-  )
+  const cardStyle = useAnimatedStyle(() => {
+    if (!moves || !shown) {
+      return { transform: [] }
+    }
+    const p = progress.value
+    if (p <= 0) {
+      return { transform: [{ translateX: 0 }, { scale: 1 }] }
+    }
+    const w = width.value
+    const scale = 1 - CARD_SHRINK * Math.min(p, 1)
+    const right = w - (w - SIDEBAR_PEEK) * p
+    return {
+      transform: [{ translateX: right - (w / 2) * (1 + scale) }, { scale }]
+    }
+  }, [progress, width, moves, shown])
+  const shadowStyle = useAnimatedStyle(() => {
+    const p = progress.value
+    const w = width.value
+    const scale = 1 - CARD_SHRINK * Math.min(p, 1)
+    const right = w - (w - SIDEBAR_PEEK) * p
+    return {
+      opacity: Math.min(p, 1),
+      transform: [{ translateX: right - (w / 2) * (1 + scale) }, { scale }]
+    }
+  }, [progress, width])
   const veilStyle = useAnimatedStyle(
     () => ({ opacity: VEIL_OPACITY * Math.min(progress.value, 1) }),
-    moves && shown ? [progress] : []
+    [progress]
   )
-  const panelStyle = useAnimatedStyle(
-    () => {
-      const p = Math.min(progress.value, 1)
-      return reduced ? { opacity: p } : { transform: [{ translateX: (1 - p) * PANEL_DRIFT }] }
-    },
-    !docked && shown ? [progress, reduced] : [reduced]
-  )
+  const panelStyle = useAnimatedStyle(() => {
+    const p = Math.min(progress.value, 1)
+    return reduced ? { opacity: p } : { transform: [{ translateX: (1 - p) * PANEL_DRIFT }] }
+  }, [progress, reduced])
   const scrimStyle = useAnimatedStyle(
     () => ({ opacity: REDUCED_SCRIM_OPACITY * Math.min(progress.value, 1) }),
-    reduced && !docked && shown ? [progress] : []
+    [progress]
   )
 
   const aside = open && !docked
