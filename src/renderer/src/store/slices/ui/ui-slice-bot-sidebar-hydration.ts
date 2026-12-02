@@ -6,6 +6,7 @@ import type { BotItemActivityMark } from '../../../../../shared/bots/bot-item-ac
 import { hydrateBotItemActivityMarks } from './bot-item-activity-marks-write'
 import type { UISlice } from './ui-slice-contract'
 import { hydrateAgentReadState } from './ui-slice-hydration-values'
+import { withActivityMarkSeeds } from '../../../../../shared/agent-status/activity-marks/activity-mark-seeds'
 
 // Why re-exported: hydration actions import both on one line, keeping that file within max-lines.
 export { hydrateOneShotNoticesSeen, sanitizeTaskResumeState } from './ui-slice-hydration-values'
@@ -35,7 +36,13 @@ export function hydrateBotSidebarState(
 /** Agents' read state with the bots sidebar's, so hydration stays one spread. */
 export function hydrateReadAndBotState(
   ui: PersistedUIState,
-  localMarks: Record<string, BotItemActivityMark>
+  localMarks: Record<string, BotItemActivityMark>,
+  localSeeds: readonly string[]
 ) {
-  return { ...hydrateAgentReadState(ui), ...hydrateBotSidebarState(ui, localMarks) }
+  return {
+    ...hydrateAgentReadState(ui),
+    ...hydrateBotSidebarState(ui, localMarks),
+    // Seeds only grow: a broadcast from before this window's last seed write must not take it back.
+    activityMarkSeeds: withActivityMarkSeeds(localSeeds, ui.activityMarkSeeds)
+  }
 }

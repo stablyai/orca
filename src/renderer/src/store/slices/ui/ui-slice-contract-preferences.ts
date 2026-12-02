@@ -75,6 +75,9 @@ export type UISlicePreferences = {
   botItemActivityMarks: Record<string, BotItemActivityMark>
   /** Null deletes a mark; the rest replace theirs whole. */
   applyBotItemActivityMarks: (patch: Record<string, BotItemActivityMark | null>) => void
+  /** What this device has sent its own marks to once (`activityMarkSeedKey`); only ever grows. */
+  activityMarkSeeds: readonly string[]
+  addActivityMarkSeed: (key: string) => void
   hideDetachedHeadWorkspaces: boolean
   setHideDetachedHeadWorkspaces: (v: boolean) => void
   hideWorkspacesFromOtherDevices: boolean

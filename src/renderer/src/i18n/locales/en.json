@@ -31997,7 +31997,9 @@
     "pickRead": "Read",
     "pickUnread": "Unread",
     "pickedCount": "{{count}} selected",
-    "unreads": "Unreads"
+    "unreads": "Unreads",
+    "rowUnread": "Unread",
+    "rowRead": "Read"
   },
   "statusBar": {
     "attention": {
