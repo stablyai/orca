@@ -154,8 +154,10 @@ export type PersistedUIState = {
   _kimiStatusBarDefaultAdded?: boolean
   /** One-shot migration flag for adding the default-on MiniMax status item. */
   _minimaxStatusBarDefaultAdded?: boolean
-  /** One-shot migration flag for adding the default-on Antigravity status item. */
+  /** Legacy flag from before PR #50137 removed the item; kept for older builds sharing the profile. */
   _antigravityStatusBarDefaultAdded?: boolean
+  /** One-shot migration flag for restoring the default-on Antigravity status item after PR #50137 removed it. */
+  _antigravityStatusBarDefaultRestored?: boolean
   /** One-shot migration flag for adding the default-on Grok status item. */
   _grokStatusBarDefaultAdded?: boolean
   /** One-shot migration flag for adding the default-on Cursor status item. */
@@ -216,7 +218,7 @@ export type PersistedUIState = {
   usagePercentageDisplayChangeNoticeDismissed?: boolean
   /** One-time Compact notice; load decides eligibility before filling missing preferences. */
   statusBarCompactChangeNoticeDismissed?: boolean
-  /** User dismissed the Alpha notice at the top of Settings > Plugins. */
+  /** Retired Alpha banner dismissal; kept because a paired client from an older build may still send it. */
   pluginsAlphaNoticeDismissed?: boolean
   /** User-hidden empty-state usage CTA; permanently hides the "Connect AI accounts" prompt even if providers are later disconnected. */
   usageEmptyStateDismissed?: boolean

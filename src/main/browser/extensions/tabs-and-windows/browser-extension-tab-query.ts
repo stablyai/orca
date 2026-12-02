@@ -1,5 +1,5 @@
 /// <reference types="chrome" />
-import { matchesExtensionMatchPattern } from '../permissions/browser-extension-match-pattern'
+import { matchesExtensionMatchPattern } from '../../../../shared/browser/extensions/browser-extension-match-pattern'
 
 /** Query keys Orca answers; the preload strips them before Electron's native query runs. */
 export type OrcaTabQuery = {

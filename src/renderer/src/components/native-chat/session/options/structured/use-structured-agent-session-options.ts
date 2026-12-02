@@ -29,8 +29,10 @@ export function useStructuredAgentSessionOptions(args: StructuredAgentSessionOpt
   const target = useMemo(() => runtimeTargetForOwnerEnvironment(environmentId), [environmentId])
   const capturePresentation = args.capturePresentation
   const providerStarting = args.providerStarting ?? false
-  const newLaunch = launch?.kind === 'new'
-  const launchSeedOptions = launch?.seedOptions
+  const matchingLaunch =
+    args.launch && (!args.launch.agent || args.launch.agent === agent) ? args.launch : undefined
+  const newLaunch = matchingLaunch?.kind === 'new'
+  const launchSeedOptions = matchingLaunch?.seedOptions
   const optionCatalog = useMemo(() => structuredAgentSessionSeedCatalog(agent), [agent])
   const {
     optionView,
@@ -166,7 +168,9 @@ export function useStructuredAgentSessionOptions(args: StructuredAgentSessionOpt
   const cliUpdateModels = cliUpdate?.update?.models
   const cliUpdateAgent = cliUpdateModels?.length ? cliUpdate?.update?.agent : undefined
   const cliUpdateRunnable = cliUpdate?.update?.runnable === true
-  const cliUpdatePhase = cliUpdate?.run?.phase ?? 'idle'
+  const cliUpdateRunPhase = cliUpdate?.run?.phase ?? 'idle'
+  // Waiting for an update slot reads as updating here.
+  const cliUpdatePhase = cliUpdateRunPhase === 'queued' ? 'running' : cliUpdateRunPhase
   const startCliUpdate = cliUpdate?.start
   const openCliUpdateFailure = cliUpdate?.openFailure
   const optionSurface = useMemo<SessionOptionsSurface>(

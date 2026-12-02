@@ -1,5 +1,6 @@
 import { useRef, useState, type RefObject } from 'react'
-import type { AntigravityAccountAction } from './AntigravityTerminalAccountRows'
+import type { AntigravityAccountAction } from './AntigravityAgyAccountRows'
+import { documentShown } from './use-agy-login-change'
 
 type PerformAccountAction = (
   action: AntigravityAccountAction,
@@ -49,7 +50,10 @@ function runAccountAction(
       void runAccountAction(state, click.action, click.accountId)
     } else if (state.rereadQueued.current && state.mounted.current) {
       state.rereadQueued.current = false
-      void runAccountAction(state, 'List', undefined, true)
+      // A hidden window reads again once shown, from its reopened login stream.
+      if (documentShown()) {
+        void runAccountAction(state, 'List', undefined, true)
+      }
     }
   })
 }

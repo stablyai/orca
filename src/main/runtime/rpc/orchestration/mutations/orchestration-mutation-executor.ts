@@ -2,18 +2,29 @@ import {
   isDurableMutation,
   isTerminalPromptMutation
 } from '../../../../../shared/orchestration/orchestration-rpc-contract'
+import {
+  beginAtomicWorkerReceipt,
+  openMutationReceiptAccess
+} from './orchestration-mutation-admission'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import type { OrchestrationEntryCaller } from '../../../orchestration/addressing/orchestration-caller-identity'
 import { OrchestrationError } from '../../../orchestration/orchestration-error'
+import {
+  isReplayOnlyRequest,
+  retryNotReplayable
+} from '../../../orchestration/db/mutation-receipts/replay-only-request'
 import type { RpcRequest } from '../../core'
+import { isTerminalSendRefusedBeforeWake } from '../../methods/terminal/terminal-send-pre-wake-refusal'
 import {
   attachMutationReceipt,
+  CHECKPOINT_RESUMED_METHODS,
   EFFECT_FREE_WORKER_DONE_CHECKPOINT,
   getPendingWorkerStartRecovery,
   hashCanonical,
   isResumablePendingWorkerDone,
   markReplayedPromptIncarnationReplaced,
   readPromptBasePayloadHash,
+  readPendingCheckpoint,
   readPromptBindingPayloadHash,
   replayStableCallerParams,
   shouldObserveCompletedMutation
@@ -27,9 +38,13 @@ export type DurableMutationInvocation = {
     payloadHash: string
   }
   recordReceipt: (receipt: unknown) => void
+  /** Saves what the effect will use on the pending row, before the effect, so recovery reuses it. */
+  checkpointReceipt: (checkpoint: unknown) => void
   markWorkerDoneEffectFree: () => void
   markEffectPossible: () => void
   replayedReceipt?: unknown
+  /** A restart's pending row's checkpoint: the effect resumes with it rather than minting anew. */
+  pendingCheckpoint?: unknown
 }
 
 /** Mutations whose pending receipt a restart re-enters, so a stop or cancel still finishes rather
@@ -60,19 +75,39 @@ export class OrchestrationMutationExecutor {
     caller?: OrchestrationEntryCaller
   ): Promise<unknown> {
     const requestId = request.orchestrationRequestId
+    // A retry after a possibly delivered timeout must replay or join; absence may mean eviction.
+    const requireExisting = isReplayOnlyRequest(request)
     if (!requestId || !isDurableMutation(request.method, params)) {
+      if (requireExisting) {
+        throw retryNotReplayable(requestId, 'route_keeps_no_receipt')
+      }
       return await invoke()
     }
-    const callerFingerprint =
-      callerFingerprintOverride ?? this.getLocalAuthenticatedCallerFingerprint()
+    const { db, callerFingerprint } = await openMutationReceiptAccess(
+      this.runtime,
+      request.method,
+      params,
+      requestId,
+      requireExisting,
+      callerFingerprintOverride
+    )
     const stableParams = replayStableCallerParams(this.runtime, params, caller, request.method)
     const basePayloadHash = hashCanonical({ method: request.method, params: stableParams })
     const key = `${callerFingerprint}:${requestId}`
-    const db = this.runtime.getOrchestrationDb()
     const isPromptMutation = isTerminalPromptMutation(request.method, params)
     const existingPromptReceipt = isPromptMutation
       ? db.getMutationReceipt(callerFingerprint, requestId)
       : undefined
+    const refusedBeforeWake =
+      isPromptMutation && !existingPromptReceipt && (await isTerminalSendRefusedBeforeWake(params))
+    // Input the handler always refuses keeps no receipt, so nothing binds to (or wakes) a slept agent; a replay gets the same refusal.
+    if (refusedBeforeWake) {
+      return await invoke()
+    }
+    if (isPromptMutation && !existingPromptReceipt) {
+      // A slept agent resumes in place first, so the prompt binds to its woken process.
+      await this.runtime.wakeSleptAgentHandle((params as { terminal: string }).terminal, {})
+    }
     if (
       existingPromptReceipt &&
       (existingPromptReceipt.method !== request.method ||
@@ -118,26 +153,21 @@ export class OrchestrationMutationExecutor {
     const begun = existingPromptReceipt
       ? { disposition: existingPromptReceipt.state, row: existingPromptReceipt }
       : atomicWorkerAcceptance
-        ? (() => {
-            const row = db.getMutationReceipt(callerFingerprint, requestId)
-            if (!row) {
-              return { disposition: 'started' as const }
-            }
-            if (row.method !== request.method || row.payload_hash !== payloadHash) {
-              throw new OrchestrationError(
-                'request_mismatch',
-                `Mutation request ${requestId} was already used with different input.`
-              )
-            }
-            return { disposition: row.state, row }
-          })()
-        : db.beginMutationReceipt(identity)
+        ? beginAtomicWorkerReceipt(db, identity, requireExisting)
+        : db.beginMutationReceipt(identity, { requireExisting })
     const resumedPendingWorkerDone =
       begun.disposition === 'pending' &&
       isResumablePendingWorkerDone(request.method, params, begun.row.receipt)
+    // A checkpointed send re-enters under the chat's own operation ID, which the chat dedupes.
+    const pendingCheckpoint =
+      begun.disposition === 'pending' && CHECKPOINT_RESUMED_METHODS.has(request.method)
+        ? readPendingCheckpoint(begun.row.receipt)
+        : undefined
     const resumedPendingMutation =
       begun.disposition === 'pending' &&
-      (RESUMABLE_PENDING_METHODS.has(request.method) || resumedPendingWorkerDone)
+      (RESUMABLE_PENDING_METHODS.has(request.method) ||
+        resumedPendingWorkerDone ||
+        pendingCheckpoint !== undefined)
 
     if (begun.disposition === 'completed') {
       const active = this.inFlight.get(key)
@@ -164,6 +194,7 @@ export class OrchestrationMutationExecutor {
               receipt: JSON.stringify(attachMutationReceipt(result, requestId, true))
             })
           },
+          checkpointReceipt: () => undefined,
           markWorkerDoneEffectFree: () => undefined,
           markEffectPossible: () => undefined,
           replayedReceipt: receipt
@@ -212,19 +243,27 @@ export class OrchestrationMutationExecutor {
       }
     }
 
+    let recordedResult: { value: unknown; receipted: unknown } | undefined
     const recordReceipt = (result: unknown): void => {
+      const receipted = attachMutationReceipt(result, requestId, resumedPendingMutation)
       db.completeMutationReceipt({
         ...identity,
-        receipt: JSON.stringify(attachMutationReceipt(result, requestId, resumedPendingMutation))
+        receipt: JSON.stringify(receipted)
       })
+      recordedResult = { value: result, receipted }
       // Keep completed receipts when post-commit notification fails; retries replay the durable effect.
       effectPossible = true
     }
-    let effectPossible = false
+    // A resumed checkpoint may already have been applied before the restart.
+    let effectPossible = pendingCheckpoint !== undefined
     const active = Promise.resolve().then(() =>
       invoke({
         identity,
         recordReceipt,
+        checkpointReceipt: (checkpoint) => {
+          db.checkpointPendingMutationReceipt({ ...identity, receipt: JSON.stringify(checkpoint) })
+        },
+        ...(pendingCheckpoint !== undefined ? { pendingCheckpoint } : {}),
         markWorkerDoneEffectFree: () => {
           db.checkpointPendingMutationReceipt({
             ...identity,
@@ -239,12 +278,16 @@ export class OrchestrationMutationExecutor {
     this.inFlight.set(key, { method: request.method, payloadHash, promise: active })
     try {
       const result = await active
+      if (recordedResult && Object.is(recordedResult.value, result)) {
+        return recordedResult.receipted
+      }
       const receipted = attachMutationReceipt(result, requestId, resumedPendingMutation)
       db.completeMutationReceipt({ ...identity, receipt: JSON.stringify(receipted) })
       return receipted
     } catch (error) {
       if (
-        (!isPromptMutation || !effectPossible) &&
+        (!(isPromptMutation || CHECKPOINT_RESUMED_METHODS.has(request.method)) ||
+          !effectPossible) &&
         !(error instanceof OrchestrationError && error.code === 'operation_unknown')
       ) {
         db.discardPendingMutationReceipt(callerFingerprint, requestId)

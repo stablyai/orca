@@ -16,10 +16,8 @@ import {
   terminateLaunchedDaemonChild
 } from './daemon-launched-child'
 import { getDaemonEntryPath, probeDaemonSocket as probeSocket } from './daemon-launch-paths'
-import {
-  materializeRelocatedDaemonHost,
-  pruneDaemonHostStaging
-} from '../executable-host/windows/daemon-host-relocation'
+import { materializeRelocatedDaemonHost } from '../executable-host/windows/daemon-host-relocation'
+import { pruneDaemonHostStaging } from '../executable-host/windows/daemon-host-prune'
 import {
   appImageDaemonIdentityPath,
   resolveAppImageDaemonLaunch
@@ -42,6 +40,8 @@ import { ensureDaemonSocketDir } from '../endpoint/publication/daemon-socket-end
 import { inspectDaemonHostImage } from '../executable-host/linux/daemon-host-image'
 import { noteSeveredDaemon } from '../providers/lifecycle/daemon-host-image-state'
 import { readDaemonPidRecord } from '../endpoint/identity/daemon-endpoint-incarnation'
+import { resolveRustDaemonBinary, tryLaunchRustDaemon } from './rust-daemon-launch'
+import { tryLiveHandoverToRustDaemon } from './rust-daemon-handover'
 
 // Carry the adapter's cause into launch reporting even if the outgoing daemon self-retires first.
 let attributedReplaceReason: DaemonReplaceReason | null = null
@@ -86,16 +86,19 @@ export type DaemonLaunchPolicy = {
   macosLoginSessionWatch?: boolean
   startupTimeoutMs?: number
   spawnAdmission?: 'observe' | 'enforce'
-  /** Replace a stale-version daemon once it drains on every platform, not only macOS. */
   recycleStaleDaemonOnEveryPlatform?: boolean
+  disableRustDaemon?: boolean
+  macLaunchdLabelSuffix?: string
+  entryFileName?: 'daemon-entry.js' | 'daemon-relay-entry.js'
 }
 
 export function createOutOfProcessLauncher(
   runtimeDir: string,
-  { macosLoginSessionWatch = false, startupTimeoutMs, spawnAdmission }: DaemonLaunchPolicy = {}
+  policy: DaemonLaunchPolicy = {}
 ): DaemonLauncher {
+  const { macosLoginSessionWatch = false, startupTimeoutMs, spawnAdmission } = policy
   return async (socketPath, tokenPath, suppliedPidPath, suppliedLaunchNonce) => {
-    const entryPath = getDaemonEntryPath()
+    const entryPath = getDaemonEntryPath(policy.entryFileName)
     // Adoption and preflight share one absolute recovery budget.
     const launchStartedAtMs = Date.now()
     const recoveryDeadlineMs = launchStartedAtMs + DAEMON_RECOVERY_BUDGET_MS
@@ -146,12 +149,42 @@ export function createOutOfProcessLauncher(
         resolveAppImageGenerationDaemonLaunch({ entryPath, appVersion: environment.getVersion() })
       let generation = resolveGeneration()
       const extractedGeneration = generation && 'launch' in generation ? generation.launch : null
+      const rustBinPath = policy.disableRustDaemon ? null : await resolveRustDaemonBinary()
+      const userDataPath = environment.getPath('userData')
+      const rustParams = {
+        entryPath: rustBinPath ?? entryPath,
+        userDataPath,
+        socketPath,
+        tokenPath,
+        pidPath,
+        launchNonce,
+        macosLoginSessionWatch,
+        ...(spawnAdmission ? { spawnAdmission } : {})
+      }
+      if (rustBinPath && process.platform !== 'win32') {
+        const handedOver = await tryLiveHandoverToRustDaemon(
+          rustParams,
+          rustBinPath,
+          releaseAdoptionClient
+        )
+        if (handedOver) {
+          adoptionClient = handedOver.client
+          return await preserveDaemon().catch(async (error) => {
+            if (!handedOver.ownsTransferredSessions) {
+              await handedOver.shutdown?.()
+            }
+            throw error
+          })
+        }
+      }
       const preservedHandle = await prepareDaemonReplacement({
         runtimeDir,
         socketPath,
         tokenPath,
-        // Match the identity recorded by surviving AppImage daemons.
+        // Match the identity recorded by surviving AppImage daemons, or the Rust host binary when
+        // opted in so an idle Node daemon automatically migrates to orca-terminal-host.
         entryPath:
+          rustBinPath ??
           extractedGeneration?.identityPath ??
           (appImage ? appImageDaemonIdentityPath(appImage) : entryPath),
         recoveryDeadlineMs,
@@ -174,18 +207,24 @@ export function createOutOfProcessLauncher(
         generation = resolveGeneration()
       }
       const launchGeneration = generation && 'launch' in generation ? generation.launch : null
-      const userDataPath = environment.getPath('userData')
+      const rustLaunched = rustBinPath ? await tryLaunchRustDaemon(rustParams, rustBinPath) : null
+      if (rustLaunched) {
+        releaseAdoptionClient()
+        adoptionClient = rustLaunched.client
+        try {
+          return await preserveDaemon()
+        } catch (error) {
+          await rustLaunched.shutdown?.()
+          throw error
+        }
+      }
       const macHandle = await launchMacDaemonFromStableBundle(
         {
+          ...rustParams,
           entryPath,
-          userDataPath,
           runtimeDir,
-          socketPath,
-          tokenPath,
-          pidPath,
-          launchNonce,
-          macosLoginSessionWatch,
-          ...(spawnAdmission ? { spawnAdmission } : {})
+          macLaunchdLabelSuffix: policy.macLaunchdLabelSuffix,
+          entryFileName: policy.entryFileName
         },
         launchStartedAtMs + MAC_STABLE_LAUNCH_HANDOFF_MS
       )
@@ -193,8 +232,9 @@ export function createOutOfProcessLauncher(
         return macHandle
       }
       // Lazily stage the Windows host outside the NSIS updater's kill zone; null falls back to the installed host.
-      const relocatedHost = materializeRelocatedDaemonHost()
-      pruneDaemonHostStaging()
+      const relocatedHost = await materializeRelocatedDaemonHost()
+      // Deleting an abandoned copy must not delay this launch.
+      void pruneDaemonHostStaging()
       const forkEntryPath = relocatedHost ? relocatedHost.entryPath : entryPath
       if (generation && 'fallback' in generation) {
         console.warn(

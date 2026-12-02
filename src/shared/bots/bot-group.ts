@@ -1,6 +1,3 @@
-import * as z from 'zod'
-import { AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT } from '../agent-session/agent-session-attachments'
-import { BotNameSchema } from '../bot-types'
 import { agentJournalSubmissionKey } from '../agent-session/journal/agent-session-journal-item-key'
 import type {
   AgentJournalRenderItem,
@@ -9,13 +6,19 @@ import type {
 import { structuredAgentTurnAnchors } from '../native-chat/transcript/turns/native-chat-turn-membership'
 import { remoteMemberKey } from './bot-group-mentions'
 import { remoteAnswerLines, remoteMemberAsked } from './bot-group-remote-context'
-import {
-  BotGroupRemoteBotsSchema as RemoteBots,
-  BotGroupReplyMode,
-  type BotGroup,
-  type BotGroupMember,
-  type BotGroupMessage
-} from './bot-group-schema'
+import type { BotGroup, BotGroupMember, BotGroupMessage } from './bot-group-schema'
+
+export {
+  BotGroupCreate,
+  BotGroupRead,
+  BotGroupUpdate,
+  BotGroupReorder,
+  BotGroupSend,
+  BotGroupStop,
+  BotGroupNewThread,
+  BotGroupRenameThread,
+  BotGroupDelete
+} from './bot-group-command-schemas'
 
 export {
   BotGroupReplyMode,
@@ -109,42 +112,6 @@ export function isBotGroupMemberSession(sessionId: string | null | undefined): s
 /** A remote member's id in mentions and reply audiences: bot ids are unique only per computer. */
 export const botGroupRemoteKey = remoteMemberKey
 
-const GroupId = z.object({ groupId: z.string().min(1) })
-/** A room in the group: one of its threads, or the original room when absent. */
-const Room = GroupId.extend({ threadId: z.string().min(1).optional() })
-const Revision = GroupId.extend({ revision: z.number().int().positive() })
-export const BotGroupCreate = z.object({
-  name: BotNameSchema,
-  botIds: z.array(z.string().min(1)).min(1).max(32),
-  remoteBots: RemoteBots.optional()
-})
-export const BotGroupRead = Room.extend({
-  beforeSequence: z.number().int().positive().optional()
-})
-export const BotGroupUpdate = Revision.extend({
-  name: BotNameSchema.optional(),
-  botIds: z.array(z.string().min(1)).min(1).max(32).optional(),
-  /** The whole remote roster when present; absent keeps it. */
-  remoteBots: RemoteBots.optional(),
-  replyMode: BotGroupReplyMode.optional()
-})
-export const BotGroupReorder = GroupId.extend({ sidebarOrder: z.number().int().nonnegative() })
-export const BotGroupSend = Revision.extend({
-  threadId: Room.shape.threadId,
-  messageId: z.string().uuid(),
-  text: z.string().trim().max(100_000),
-  images: z
-    .array(z.string().min(1).max(4096))
-    .max(AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT, 'Group messages take up to 20 images.')
-    .optional()
-}).refine(
-  (value) => value.text.length > 0 || (value.images?.length ?? 0) > 0,
-  'Message text or image is required.'
-)
-export const BotGroupStop = Room.extend({ botId: z.string().min(1).optional() })
-export const BotGroupNewThread = GroupId.extend({})
-export const BotGroupDelete = GroupId
-
 type GroupJournal = {
   items: readonly AgentJournalRenderItem[]
   submissions: AgentJournalSnapshot['submissions']
@@ -161,13 +128,14 @@ function submissionOf(snapshot: GroupJournal, operationId: string) {
 
 /** Native chat's own turn attribution, read per group operation: the operation's turn rows plus
  *  the workers it started. */
-export function indexBotGroupJournal(snapshot: GroupJournal) {
-  const openedBy = new Map(
-    [...structuredAgentTurnAnchors(snapshot.items, snapshot.submissions)].map(([turn, anchor]) => [
-      anchor,
-      turn
-    ])
+export function indexBotGroupJournal(
+  snapshot: GroupJournal,
+  turnAnchors: ReadonlyMap<string, string> = structuredAgentTurnAnchors(
+    snapshot.items,
+    snapshot.submissions
   )
+) {
+  const openedBy = new Map([...turnAnchors].map(([turn, anchor]) => [anchor, turn]))
   const items = new Map(snapshot.items.map((item) => [item.itemId, item]))
   const byTurn = new Map<string, AgentJournalRenderItem[]>()
   const workers = new Map<string, AgentJournalRenderItem>()
@@ -229,14 +197,18 @@ export function botGroupOperationAdmitted(snapshot: GroupJournal, operationId: s
 
 export function createBotGroupJournalIndexer() {
   const retained = new Map<string, AgentJournalRenderItem[]>()
-  return (snapshot: GroupJournal, operationIds: readonly string[]) => {
+  return (
+    snapshot: GroupJournal,
+    operationIds: readonly string[],
+    turnAnchors?: ReadonlyMap<string, string>
+  ) => {
     const allowed = new Set(operationIds)
     for (const id of retained.keys()) {
       if (!allowed.has(id)) {
         retained.delete(id)
       }
     }
-    const read = indexBotGroupJournal(snapshot)
+    const read = indexBotGroupJournal(snapshot, turnAnchors)
     return (operationId: string, workers: readonly string[] = []) => {
       const next = read(operationId, workers)
       const previous = retained.get(operationId)

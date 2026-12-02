@@ -4,7 +4,7 @@ import type {
   NestedRepoCandidate,
   NestedRepoScanResult
 } from '../../shared/project/groups/project-group-types'
-import { isGitRepoAsync } from '../git/repositories/discovery/repo-detection'
+import { inspectGitRepoAccessAsync } from '../git/repositories/discovery/repo-detection'
 import { gitExecFileAsync } from '../git/command-runner/git-exec-file'
 import { awaitWindowsHostGitEnvironmentReady } from '../git/command-runner/host-routing/windows-host-git-environment'
 import { parseWslUncPath } from '../../shared/file-access/wsl-paths'
@@ -135,7 +135,7 @@ export async function scanNestedRepos(args: {
     isSelectedPathGitRepo: async (path: string) =>
       (await mayNeedGitDiscovery(path, args.signal)) &&
       !args.signal?.aborted &&
-      ((await isGitRepoAsync(path)) || (await hasGitMarker(path))),
+      ((await inspectGitRepoAccessAsync(path)).isRepo || (await hasGitMarker(path))),
     resolveGitRoot: (path: string) =>
       gitExecFileAsync(['rev-parse', '--show-toplevel'], { cwd: path }).then(
         ({ stdout }) => stdout.trim() || null,

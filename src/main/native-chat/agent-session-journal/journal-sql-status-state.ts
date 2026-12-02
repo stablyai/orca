@@ -91,9 +91,12 @@ export function readJournalSqlStatusState(
     ? normalizeOptionalField(describeToolInput(block.input), AGENT_STATUS_TOOL_INPUT_MAX_LENGTH)
     : undefined
   const request = status === 'idle' ? requests.latestRequest : null
+  // Status words only an interrupted request by its cause; a finished one needs no cut read.
   const turnOutcome = nativeChatStatusRequestOutcome(
     request,
-    request ? readJournalSqlOrcaStopCut(state, floor) : null
+    request?.turnState === 'interrupted' && request.outcome === null
+      ? readJournalSqlOrcaStopCut(state, floor)
+      : null
   )
   const latestTurn =
     status === 'working'
@@ -110,7 +113,7 @@ export function readJournalSqlStatusState(
   const turnFailure =
     turnOutcome === 'failure' ? readJournalSqlTurnFailure(state, floor, request) : undefined
   const openAsyncQuestion = readJournalSqlOpenAsyncQuestion(state, floor)
-  const awaited = status === 'attention' ? structuredAgentSessionAwaitedPrompt(actionable[0]) : {}
+  const awaited = status === 'attention' ? structuredAgentSessionAwaitedPrompt(actionable) : {}
   return {
     latestRequest: requests.latestRequest,
     ...(turnFailure ? { turnFailure } : {}),

@@ -1,4 +1,5 @@
 import { forkProcess } from '@orca/process-host/fork-process'
+import { isBunCompiledExecutable } from '../../shared/runtime/bun-compiled-executable'
 import { getSttWorkerPath } from './stt-worker-paths'
 import {
   logSttWorkerStderr,
@@ -15,7 +16,11 @@ export function spawnSttForkedProcess(options: { cpuOnly: boolean }): SttWorkerP
     serialization: 'advanced',
     execArgv: [],
     stdio: ['ignore', 'ignore', 'pipe', 'ipc'],
-    env: { ...sttWorkerEnv(options), ELECTRON_RUN_AS_NODE: '1' }
+    env: {
+      ...sttWorkerEnv(options),
+      ELECTRON_RUN_AS_NODE: '1',
+      ...(isBunCompiledExecutable() ? { BUN_BE_BUN: '1' } : {})
+    }
   })
   const kill = (): void => {
     child.kill('SIGKILL')
