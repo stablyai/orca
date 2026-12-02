@@ -9,9 +9,9 @@ import {
   GitHubApiError,
   listPullFiles,
   main,
-  readErrorBody,
   updatePullRequest
 } from '../../../../.github/scripts/pr-test-loc-summary.mjs'
+import { enqueue, steppedStream } from './pr-test-loc-stepped-stream.mjs'
 import {
   mergeLocBlock,
   renderLocBlock,
@@ -67,7 +67,13 @@ function fakeClockBudget(windowMs, { oversleepMs = 0, ...options } = {}) {
       now += ms + oversleepMs
     }
   })
-  return { budget, sleeps }
+  return {
+    budget,
+    sleeps,
+    advance: (ms) => {
+      now += ms
+    }
+  }
 }
 
 // Settles only when the request's own abort signal fires; a missing signal fails fast instead of hanging.
@@ -77,7 +83,11 @@ function hangUntilAborted(init) {
       reject(new Error('retry request had no abort signal'))
       return
     }
-    init.signal.addEventListener('abort', () => reject(init.signal.reason))
+    const safety = setTimeout(() => reject(new Error('retry was not aborted in time')), 2_000)
+    init.signal.addEventListener('abort', () => {
+      clearTimeout(safety)
+      reject(init.signal.reason)
+    })
   })
 }
 
@@ -224,66 +234,43 @@ describe('GitHub throttle classification', () => {
     }
   })
 
-  it('cancels and releases error-body streams at the timeout and the byte cap', async () => {
-    const observed = (source) => {
-      const stats = { pulledBytes: 0, cancelled: false }
-      const stream = new ReadableStream(
-        {
-          pull(controller) {
-            return source(controller, stats)
-          },
-          cancel() {
-            stats.cancelled = true
-            return source.cancelResult
-          }
-        },
-        { highWaterMark: 0 }
+  it('does not classify a complete JSON prefix whose EOF arrives after the read deadline', async () => {
+    const rateLimitJson = '{"message":"API rate limit exceeded for installation."}'
+    for (const [advanceMs, expected] of [
+      [0, { rateLimited: true, bodyUnreadable: false }],
+      [10_000, { rateLimited: false, bodyUnreadable: true }]
+    ]) {
+      const clock = fakeClockBudget(0)
+      const body = steppedStream([
+        enqueue(rateLimitJson),
+        (controller) => {
+          clock.advance(advanceMs)
+          controller.close()
+        }
+      ])
+      const { fetchImpl } = scripted([() => body.response])
+      const error = await listPullFiles({ ...repoArgs, fetchImpl, budget: clock.budget }).catch(
+        (caught) => caught
       )
-      return { stats, stream, response: new Response(stream, { status: 403 }) }
-    }
-    // Far larger than the cap but finite, so a missing cap fails the assertions instead of hanging.
-    const endless = (controller, stats) => {
-      if (stats.pulledBytes >= 1024 * 1024) {
-        controller.close()
-        return
+      expect(error).toBeInstanceOf(GitHubApiError)
+      expect(error).toMatchObject(expected)
+      if (advanceMs > 0) {
+        expect(error.message).toContain('error body read timed out')
       }
-      stats.pulledBytes += 4096
-      controller.enqueue(new Uint8Array(4096).fill(0x61))
     }
-    const silent = () => new Promise(() => {})
+  })
 
-    const capped = observed(endless)
-    const cappedRead = await readErrorBody(capped.response, 5_000, 16 * 1024)
-    expect(cappedRead.state).toBe('truncated')
-    expect(Buffer.byteLength(cappedRead.text)).toBe(16 * 1024)
-    expect(capped.stats.pulledBytes).toBeLessThanOrEqual(16 * 1024 + 2 * 4096)
-    expect(capped.stats.cancelled).toBe(true)
-    expect(capped.stream.locked).toBe(false)
-
-    const stalled = observed(silent)
-    const stalledRead = await readErrorBody(stalled.response, 20)
-    expect(stalledRead.state).toBe('timed-out')
-    expect(stalled.stats.cancelled).toBe(true)
-    expect(stalled.stream.locked).toBe(false)
-
-    const neverCancels = Object.assign(silent, { cancelResult: new Promise(() => {}) })
-    const stuck = observed(neverCancels)
+  it('bounds a started retry by the remaining window, not the full window', async () => {
+    const { budget } = fakeClockBudget(3_000, { attemptReserveMs: 50, oversleepMs: 2_900 })
+    const { fetchImpl, calls } = scripted([
+      { status: 429, headers: { 'retry-after': '0' } },
+      hangUntilAborted
+    ])
     const started = performance.now()
-    await expect(readErrorBody(stuck.response, 20)).resolves.toMatchObject({ state: 'timed-out' })
-    expect(performance.now() - started).toBeLessThan(3_000)
-    expect(stuck.stats.cancelled).toBe(true)
-
-    // Always-ready empty chunks resolve as microtasks; only the per-chunk deadline check stops them in time.
-    const busy = observed((controller, stats) => {
-      stats.reads = (stats.reads ?? 0) + 1
-      if (stats.reads > 200_000) {
-        controller.close()
-        return
-      }
-      controller.enqueue(new Uint8Array(0))
-    })
-    await expect(readErrorBody(busy.response, 20)).resolves.toMatchObject({ state: 'timed-out' })
-    expect(busy.stats.cancelled).toBe(true)
+    const error = await listPullFiles({ ...repoArgs, fetchImpl, budget }).catch((caught) => caught)
+    expect(performance.now() - started).toBeLessThan(1_500)
+    expect(calls[1].signal?.aborted).toBe(true)
+    expect(error.message).toContain('shared retry window')
   })
 
   it('does not treat a rate-limit message in a truncated body as a throttle', async () => {

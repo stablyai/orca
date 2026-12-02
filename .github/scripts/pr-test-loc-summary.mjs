@@ -76,6 +76,7 @@ export function createRetryBudget({
   const deadline = nowImpl() + windowMs
   const remaining = () => Math.max(0, deadline - nowImpl())
   return {
+    now: nowImpl,
     wallNow: wallNowImpl,
     sleep: sleepImpl,
     remaining,
@@ -115,46 +116,51 @@ function settleWithin(promise, milliseconds, timeoutValue) {
 const READ_TIMED_OUT = Symbol('read timed out')
 
 // Own the reader so a slow or huge error body is capped, cancelled and released instead of buffered.
+// Bytes are copied into one bounded buffer; upstream chunks are never retained.
 // state: 'complete' | 'truncated' | 'timed-out' | 'failed'.
-export async function readErrorBody(response, timeoutMs, maxBytes = MAX_ERROR_BODY_BYTES) {
+export async function readErrorBody(
+  response,
+  timeoutMs,
+  { maxBytes = MAX_ERROR_BODY_BYTES, now = () => performance.now() } = {}
+) {
   const reader = response.body?.getReader()
   if (reader == null) {
     return { text: '', state: 'complete' }
   }
-  const deadline = performance.now() + timeoutMs
-  const chunks = []
+  const deadline = now() + timeoutMs
+  const storage = new Uint8Array(maxBytes)
   let bytes = 0
   let state = 'complete'
   try {
     for (;;) {
       // Checked every chunk too: a stream that always has data ready would otherwise starve the timer.
-      if (performance.now() >= deadline) {
+      if (now() >= deadline) {
         state = 'timed-out'
         break
       }
       const read = reader.read()
       read.catch(() => {})
-      const result = await settleWithin(
-        read,
-        Math.max(0, deadline - performance.now()),
-        READ_TIMED_OUT
-      )
-      if (result === READ_TIMED_OUT) {
+      const result = await settleWithin(read, Math.max(0, deadline - now()), READ_TIMED_OUT)
+      // A read that settles after the deadline counts as late, whether it carries bytes or EOF.
+      if (result === READ_TIMED_OUT || now() >= deadline) {
         state = 'timed-out'
         break
       }
       if (result.done) {
         break
       }
+      const chunk = result.value
+      if (chunk.byteLength === 0) {
+        continue
+      }
       const room = maxBytes - bytes
-      if (result.value.byteLength > room) {
-        chunks.push(result.value.subarray(0, room))
+      storage.set(chunk.subarray(0, Math.min(room, chunk.byteLength)), bytes)
+      if (chunk.byteLength > room) {
         bytes = maxBytes
         state = 'truncated'
         break
       }
-      chunks.push(result.value)
-      bytes += result.value.byteLength
+      bytes += chunk.byteLength
     }
   } catch {
     state = 'failed'
@@ -169,8 +175,7 @@ export async function readErrorBody(response, timeoutMs, maxBytes = MAX_ERROR_BO
   try {
     reader.releaseLock()
   } catch {}
-  const text = new TextDecoder().decode(Buffer.concat(chunks, bytes))
-  return { text, state }
+  return { text: new TextDecoder().decode(storage.subarray(0, bytes)), state }
 }
 
 const BODY_STATE_NOTES = {
@@ -193,9 +198,9 @@ function parseGitHubMessage({ text, state }) {
 }
 
 // https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api#exceeding-the-rate-limit
-async function describeFailure(response, { wallNowMs, readTimeoutMs }) {
+async function describeFailure(response, { wallNowMs, readTimeoutMs, now }) {
   const header = (name) => response.headers.get(name)
-  const body = await readErrorBody(response, readTimeoutMs)
+  const body = await readErrorBody(response, readTimeoutMs, { now })
   const githubMessage = parseGitHubMessage(body)
   const retryAfterSeconds = parseSeconds(header('retry-after'))
   const resetSeconds = parseSeconds(header('x-ratelimit-reset'))
@@ -281,6 +286,7 @@ async function requestGitHub(url, init, { action, fetchImpl, budget, mutation = 
       return response
     }
     const failure = await describeFailure(response, {
+      now: budget.now,
       wallNowMs: budget.wallNow(),
       readTimeoutMs: isRetry
         ? Math.min(budget.diagnosticReadMs, budget.remaining())

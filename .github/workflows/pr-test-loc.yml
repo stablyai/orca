@@ -67,7 +67,12 @@ jobs:
             fi
             length=$(header "$http" content-length)
             if [ "$gh_exit" -eq 0 ] && [ "$status" = 200 ]; then
-              body "$http" >"$RUNNER_TEMP/${script}" || true
+              # A failed copy can leave a plausible partial module, and a lengthless 200 has no size to catch it.
+              if ! body "$http" >"$RUNNER_TEMP/${script}"; then
+                rm -f "$RUNNER_TEMP/${script}"
+                echo "::error title=PR test LoC bootstrap failed::loading ${script} from ${TRUSTED_REF}: could not extract the payload"
+                exit 1
+              fi
               size=$(wc -c <"$RUNNER_TEMP/${script}" | tr -d ' ')
               if [ "$size" -gt 0 ] && { [ -z "$length" ] || [ "$length" = "$size" ]; }; then
                 continue

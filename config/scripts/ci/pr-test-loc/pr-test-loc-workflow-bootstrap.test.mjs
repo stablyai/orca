@@ -64,6 +64,18 @@ const trustedPayload = (script) =>
     trustedSource(script)
   )
 
+const lengthlessPayload = (script) =>
+  transcript(200, { 'X-Ratelimit-Remaining': '900' }, trustedSource(script))
+
+// Wraps the real tail: for the chosen slot it writes a plausible partial copy, then fails.
+const FAILING_TAIL = `#!/usr/bin/env bash
+case "\${!#}" in
+  *"/$STUB_TAIL_FAIL_FOR.http") "$REAL_TAIL" "$@" | head -c 64; exit 1 ;;
+esac
+exec "$REAL_TAIL" "$@"
+`
+const REAL_TAIL = spawnSync('bash', ['-c', 'command -v tail'], { encoding: 'utf8' }).stdout.trim()
+
 const ghFailed = (http, stderr = 'gh: request failed\n') => ({ http, stderr })
 
 // Each green case carries exactly one independent throttle signal.
@@ -114,7 +126,7 @@ const RED = {
   }
 }
 
-function runBootstrap(failures = {}) {
+function runBootstrap(failures = {}, { failTailFor } = {}) {
   const dir = realpathSync(mkdtempSync(join(tmpdir(), 'pr-test-loc-bootstrap-')))
   tempDirs.push(dir)
   const stubDir = join(dir, 'gh')
@@ -125,6 +137,10 @@ function runBootstrap(failures = {}) {
   }
   writeFileSync(join(binDir, 'gh'), STUB_GH)
   chmodSync(join(binDir, 'gh'), 0o755)
+  if (failTailFor != null) {
+    writeFileSync(join(binDir, 'tail'), FAILING_TAIL)
+    chmodSync(join(binDir, 'tail'), 0o755)
+  }
   writeFileSync(join(dir, 'stub-fetch.mjs'), STUB_FETCH)
   writeFileSync(join(dir, 'step.sh'), step.run)
   writeFileSync(join(dir, 'summary.md'), '')
@@ -151,7 +167,9 @@ function runBootstrap(failures = {}) {
         RUNNER_TEMP: runnerTemp,
         GITHUB_STEP_SUMMARY: join(dir, 'summary.md'),
         NODE_OPTIONS: `--import ${pathToFileURL(join(dir, 'stub-fetch.mjs')).href}`,
-        STUB_GH_DIR: stubDir
+        STUB_GH_DIR: stubDir,
+        STUB_TAIL_FAIL_FOR: failTailFor ?? '',
+        REAL_TAIL
       }
     }
   )
@@ -169,6 +187,36 @@ describe.skipIf(process.platform === 'win32')('pr-test-loc workflow bootstrap', 
     }
     expect(result.stdout).toContain('Updated LoC header on PR #7.')
   })
+
+  it('accepts complete lengthless 200 payloads byte-for-byte', () => {
+    const result = runBootstrap(
+      Object.fromEntries(SCRIPTS.map((script) => [script, { http: lengthlessPayload(script) }]))
+    )
+    expect(result.status).toBe(0)
+    for (const script of SCRIPTS) {
+      expect(readFileSync(join(result.runnerTemp, script), 'utf8')).toBe(trustedSource(script))
+    }
+    expect(result.stdout).toContain('Updated LoC header on PR #7.')
+  })
+
+  it.each(SCRIPTS)(
+    'loading %s: a failed lengthless copy stays red and leaves no partial module',
+    (script) => {
+      const result = runBootstrap(
+        { [script]: { http: lengthlessPayload(script) } },
+        { failTailFor: script }
+      )
+      expect(result.status).toBe(1)
+      expect(result.stdout).toMatch(
+        new RegExp(
+          `^::error title=PR test LoC bootstrap failed::loading ${script} from main: could not extract the payload`,
+          'm'
+        )
+      )
+      expect(result.stdout).not.toContain('Updated LoC header')
+      expect(existsSync(join(result.runnerTemp, script))).toBe(false)
+    }
+  )
 
   // One test per stage and case: each spawns bash (and sometimes node), so a combined loop outruns the per-test timeout.
   const perStage = (cases) =>
