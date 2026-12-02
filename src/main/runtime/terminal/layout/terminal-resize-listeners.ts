@@ -1,6 +1,7 @@
 import { sessionIdFromStructuredWorkerIncarnation } from '../../orchestration/terminal-authority/structured-sessions/structured-worker-identity'
 import '../../rpc/methods/orchestration/structured-workers/orchestration-structured-worker-lifecycle'
 import { observeStructuredWorker } from '../../orchestration/terminal-authority/structured-sessions/structured-worker-authority'
+import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { OrcaRuntimeWithApplyMobileDisplayMode } from './terminal-display-mode'
 import { addListenerToMap } from './terminal-listener-map'
 import { notifyRuntimeListeners } from '../../events/runtime-listener-delivery'
@@ -76,6 +77,8 @@ export abstract class OrcaRuntimeWithSubscribeToTerminalResize extends OrcaRunti
     const structuredSessionId = sessionIdFromStructuredWorkerIncarnation(processIncarnation)
     if (structuredSessionId) {
       // Structured sessions have no PTY; consult durable records through /clear successors. The in-memory registry vanishes at settlement, so absence there proves no exit.
+      // A restart leaves leases unreconciled until a chat attaches; probe their recorded pids first, or a worker whose child died with the host never proves its exit.
+      await getStructuredAgentSessionHost()?.reconcileRestartLeases()
       return observeStructuredWorker({ sessionId: structuredSessionId }).status
     }
     const hostScope = parseWorkerTerminalHostScope(serializedHostScope)
