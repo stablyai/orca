@@ -208,10 +208,11 @@ export function useFileExplorerHandlers({
   setSelectedPath,
   scrollRef
 }: UseFileExplorerHandlersParams): UseFileExplorerHandlersReturn {
-  const currentOpen = useRef<{ path: string; fileId?: string; keep: boolean } | null>(null)
+  type RowOpen = { path: string; fileId?: string; keep: boolean }
+  const currentOpen = useRef<RowOpen | null>(null)
   const handleClick = useCallback(
     (node: TreeNode) => {
-      const request = { path: node.path, fileId: undefined as string | undefined, keep: false }
+      const request: RowOpen = { path: node.path, keep: false }
       currentOpen.current = request
       void activateFileExplorerNode({
         node,

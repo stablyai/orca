@@ -33,6 +33,7 @@ export async function openUncommittedEntry(
   ) {
     let openPath = filePath
     let openOptions = options
+    let runtimeEnvironmentId = options.runtimeEnvironmentId
     const isLocal = (current: AppState) =>
       getFileExplorerOperationOwnerFromState(current, worktreeId, options.executionHostId).kind ===
       'local'
@@ -45,22 +46,22 @@ export async function openUncommittedEntry(
       typeof navigator !== 'undefined' &&
       navigator.userAgent.includes('Mac') &&
       !isPairedWebClientWindow() &&
-      (options.runtimeEnvironmentId === null ||
-        (options.runtimeEnvironmentId === undefined &&
-          !state.settings?.activeRuntimeEnvironmentId)) &&
-      isLocal(state) &&
-      !isOpen(state)
+      runtimeEnvironmentId == null &&
+      isLocal(state)
     ) {
-      const resolvePlacement = captureDeferredEditorOpen(state, worktreeId, options)
-      const relativePath = await resolveListedGitFilePath(window.api.fs, worktreePath, entry.path)
-      const latest = getState()
-      const placement = resolvePlacement(latest)
-      if (!placement || !stillWanted() || !isLocal(latest)) {
-        return
-      }
-      openOptions = placement
-      if (!isOpen(latest)) {
-        openPath = joinPath(worktreePath, relativePath)
+      runtimeEnvironmentId = null
+      if (!isOpen(state)) {
+        const resolvePlacement = captureDeferredEditorOpen(state, worktreeId, options)
+        const relativePath = await resolveListedGitFilePath(window.api.fs, worktreePath, entry.path)
+        const latest = getState()
+        const placement = resolvePlacement(latest)
+        if (!placement || !stillWanted() || !isLocal(latest)) {
+          return
+        }
+        openOptions = placement
+        if (!isOpen(latest)) {
+          openPath = joinPath(worktreePath, relativePath)
+        }
       }
     }
     state.openFile(
@@ -70,7 +71,7 @@ export async function openUncommittedEntry(
         worktreeId,
         language,
         mode: 'edit',
-        runtimeEnvironmentId: options.runtimeEnvironmentId
+        runtimeEnvironmentId
       },
       openOptions
     )

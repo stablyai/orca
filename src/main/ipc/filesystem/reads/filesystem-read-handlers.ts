@@ -13,6 +13,7 @@ import { statWithoutArchiveLock } from '../../../filesystem/asar-transparent-fs'
 import type { DirEntry } from '../../../../shared/file-listing/directory-entry'
 import type { MarkdownDocument } from '../../../../shared/file-listing/file-document'
 import { sortDirEntries } from '../../../../shared/file-listing/file-name-sort'
+import { resolveListedUnicodeRelativePath } from '../../../filesystem/local-file-io/listed-unicode-path'
 import { SshHostNotServedError } from '../../../providers/ssh-host-not-served-error'
 import { resolveRegisteredWorktreePath } from '../../worktrees/removal/registered-worktree-roots-cache'
 import type { LocalFileAccess } from '../../../../shared/file-access/local-file-access'
@@ -196,8 +197,14 @@ export function registerFilesystemReadHandlers(
         connectionId?: string
         access?: LocalFileAccess
         wakeWslDistro?: boolean
+        unicodeSpellingRoot?: string
       }
-    ): Promise<{ size: number; isDirectory: boolean; mtime: number }> => {
+    ): Promise<{
+      size: number
+      isDirectory: boolean
+      mtime: number
+      listedUnicodePath?: string
+    }> => {
       if (args.connectionId) {
         throw new SshHostNotServedError(args.connectionId)
       }
@@ -206,7 +213,24 @@ export function registerFilesystemReadHandlers(
         async () => {
           const filePath = await resolveLocalFileRequestPath(args.filePath, args.access, store)
           const stats = await statWithoutArchiveLock(windowsFsPath(filePath))
-          return { size: stats.size, isDirectory: stats.isDirectory(), mtime: stats.mtimeMs }
+          const listedUnicodePath =
+            process.platform === 'darwin' &&
+            args.access === undefined &&
+            typeof args.unicodeSpellingRoot === 'string' &&
+            stats.isFile()
+              ? await resolveListedUnicodeRelativePath(
+                  args.unicodeSpellingRoot,
+                  args.filePath,
+                  filePath,
+                  (root) => resolveLocalListRequestPath(root, undefined, store)
+                ).catch(() => undefined)
+              : undefined
+          return {
+            size: stats.size,
+            isDirectory: stats.isDirectory(),
+            mtime: stats.mtimeMs,
+            ...(listedUnicodePath ? { listedUnicodePath } : {})
+          }
         },
         { wake: args.wakeWslDistro === true }
       )
