@@ -9,20 +9,11 @@ export type AccountDeletionTeamBlocker = {
 
 export type AccountDeletionBlockerReason = 'team' | 'catch_all'
 
-export type AccountDeletionDeletesSummary = {
-  sharedArtifacts: number
-  personalSkillsAndBots: number
-  botCloudConnections: boolean
-  relayPairings: boolean
-  cloudLoginsAndSettings: boolean
-}
-
 export type AccountDeletionPreview = {
   email: string
   blocked: boolean
   blockerReason: AccountDeletionBlockerReason | null
   teams: AccountDeletionTeamBlocker[]
-  deletes: AccountDeletionDeletesSummary
 }
 
 export type AccountDeletionPreviewResult =

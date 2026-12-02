@@ -16,7 +16,7 @@ export function DeleteAccountSection(): React.JSX.Element {
           <p className="text-xs text-muted-foreground">
             {t(
               'settings.deleteAccount.description',
-              'Deletes your Orca cloud account and its data. Uninstall removes the app from this computer.'
+              'Permanently deletes your Orca account and its cloud data.'
             )}
           </p>
         </div>

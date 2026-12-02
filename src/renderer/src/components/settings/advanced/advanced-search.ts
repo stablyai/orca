@@ -82,7 +82,7 @@ export const getAdvancedSearchEntry = createLocalizedCatalog(
         title: translate('settings.deleteAccount.title', 'Delete Orca account'),
         description: translate(
           'settings.deleteAccount.description',
-          'Deletes your Orca cloud account and its data. Uninstall removes the app from this computer.'
+          'Permanently deletes your Orca account and its cloud data.'
         ),
         keywords: [
           ...translateSearchKeyword(

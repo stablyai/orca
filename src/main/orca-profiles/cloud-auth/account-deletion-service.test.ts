@@ -101,14 +101,7 @@ describe('account-deletion-service', () => {
         email: 'jane@example.com',
         blocked: true,
         blockerReason: 'team',
-        teams: [{ name: 'Acme', role: 'owner' }],
-        deletes: {
-          sharedArtifacts: 0,
-          personalSkillsAndBots: 0,
-          botCloudConnections: false,
-          relayPairings: false,
-          cloudLoginsAndSettings: false
-        }
+        teams: [{ name: 'Acme', role: 'owner' }]
       }
     })
 

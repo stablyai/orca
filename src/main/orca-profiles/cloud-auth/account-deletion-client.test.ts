@@ -47,14 +47,7 @@ describe('account-deletion-client', () => {
       email: 'jane@example.com',
       blocked: false,
       blockerReason: null,
-      teams: [],
-      deletes: {
-        sharedArtifacts: 12,
-        personalSkillsAndBots: 4,
-        botCloudConnections: true,
-        relayPairings: true,
-        cloudLoginsAndSettings: true
-      }
+      teams: []
     })
   })
 
@@ -88,14 +81,7 @@ describe('account-deletion-client', () => {
       teams: [
         { name: 'Acme', role: 'member' },
         { name: null, role: 'owner' }
-      ],
-      deletes: {
-        sharedArtifacts: 0,
-        personalSkillsAndBots: 0,
-        botCloudConnections: false,
-        relayPairings: false,
-        cloudLoginsAndSettings: false
-      }
+      ]
     })
   })
 
@@ -104,8 +90,7 @@ describe('account-deletion-client', () => {
       email: 'jane@example.com',
       blocked: false,
       blockerReason: null,
-      teams: [{ name: 'Acme', role: 'admin' }],
-      deletes: {}
+      teams: [{ name: 'Acme', role: 'admin' }]
     })
     expect(teamBlocked.blocked).toBe(true)
     expect(teamBlocked.blockerReason).toBe('team')
@@ -115,8 +100,7 @@ describe('account-deletion-client', () => {
       email: 'jane@example.com',
       blocked: true,
       blockerReason: 'unexpected_future_code',
-      teams: [],
-      deletes: {}
+      teams: []
     })
     expect(unknownBlocker.blocked).toBe(true)
     expect(unknownBlocker.blockerReason).toBe('catch_all')

@@ -3772,21 +3772,13 @@
     },
     "deleteAccount": {
       "confirmEmailLabel": "Type <email>{{email}}</email> to confirm",
-      "dialogDescription": "This permanently deletes <email>{{email}}</email>. You can’t undo it.",
+      "dialogDescription": "This permanently deletes your Orca account (<email>{{email}}</email>) and its cloud data. You can’t undo it.",
       "error": {
-        "afterFreezeDetail": "We’ve been notified. Check your email, or email <mail>help@stably.ai</mail> with questions.",
-        "alreadyFrozenDetail": "We can’t start a new deletion right now. Email <mail>help@stably.ai</mail> for help.",
+        "afterFreezeDetail": "We’ve been notified. Check your email or contact <mail>help@stably.ai</mail>.",
+        "alreadyFrozenDetail": "Email <mail>help@stably.ai</mail> for help.",
         "previewDetail": "Try again, or email <mail>help@stably.ai</mail>.",
         "startDetail": "Nothing was changed. Try again, or email <mail>help@stably.ai</mail>.",
-        "unknownOutcomeDetail": "The connection dropped before Orca got an answer. Check your email or check your account status before trying again. Questions: <mail>help@stably.ai</mail>."
-      },
-      "summary": {
-        "artifactsDetail_one": "Its link stops working",
-        "artifactsDetail_other": "Their links stop working",
-        "artifactsTitle_one": "1 shared artifact",
-        "artifactsTitle_other": "{{count}} shared artifacts",
-        "skillsTitle_one": "1 personal Skill or bot",
-        "skillsTitle_other": "{{count}} personal Skills and bots"
+        "unknownOutcomeDetail": "Check your email or check again before retrying. Questions: <mail>help@stably.ai</mail>."
       }
     },
     "diagnostics": {

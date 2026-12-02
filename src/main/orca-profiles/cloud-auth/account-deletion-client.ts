@@ -1,6 +1,5 @@
 import type {
   AccountDeletionBlockerReason,
-  AccountDeletionDeletesSummary,
   AccountDeletionPreview,
   AccountDeletionTeamBlocker
 } from '../../../shared/orca-profiles/account-deletion'
@@ -48,13 +47,6 @@ function assertNonEmptyString(value: unknown, field: string): string {
   return trimmed
 }
 
-function normalizeCount(value: unknown): number {
-  if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) {
-    return 0
-  }
-  return Math.floor(value)
-}
-
 function normalizeBlockerReason(
   value: unknown,
   blocked: boolean
@@ -82,17 +74,6 @@ function normalizeTeamBlocker(value: unknown): AccountDeletionTeamBlocker | null
   }
 }
 
-function normalizeDeletesSummary(value: unknown): AccountDeletionDeletesSummary {
-  const record = isPlainRecord(value) ? value : {}
-  return {
-    sharedArtifacts: normalizeCount(record.sharedArtifacts),
-    personalSkillsAndBots: normalizeCount(record.personalSkillsAndBots),
-    botCloudConnections: record.botCloudConnections === true,
-    relayPairings: record.relayPairings === true,
-    cloudLoginsAndSettings: record.cloudLoginsAndSettings === true
-  }
-}
-
 export function normalizeAccountDeletionPreview(value: unknown): AccountDeletionPreview {
   if (!isPlainRecord(value)) {
     throw new Error('invalid_account_deletion_preview')
@@ -114,8 +95,7 @@ export function normalizeAccountDeletionPreview(value: unknown): AccountDeletion
     email,
     blocked,
     blockerReason,
-    teams,
-    deletes: normalizeDeletesSummary(value.deletes)
+    teams
   }
 }
 

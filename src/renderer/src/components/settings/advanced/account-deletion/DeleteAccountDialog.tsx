@@ -4,6 +4,7 @@ import { Loader2 } from 'lucide-react'
 import { Trans } from 'react-i18next'
 import { toast } from 'sonner'
 import type { AccountDeletionPreview } from '../../../../../../shared/orca-profiles/account-deletion'
+import { openCloudConsoleHome } from '@/components/settings/accounts/orca/OrcaConsoleRow'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -17,12 +18,10 @@ import { Input } from '@/components/ui/input'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { i18n } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
-import { openCloudConsoleHome } from '@/components/settings/accounts/orca/OrcaConsoleRow'
 import { useAppStore } from '@/store/index'
 import {
   AccountDeletionBlockersBox,
-  AccountDeletionCheckingBox,
-  AccountDeletionSummaryBox
+  AccountDeletionCheckingBox
 } from './DeleteAccountDialogContent'
 import {
   AccountDeletionPreviewErrorNotice,
@@ -45,7 +44,7 @@ function emailsMatch(typed: string, accountEmail: string): boolean {
 
 function previewAnnouncementText(phase: PreviewPhase, t: Translate): string {
   if (phase.kind === 'loading') {
-    return t('settings.deleteAccount.checking', 'Checking what’s tied to your account…')
+    return t('settings.deleteAccount.checking', 'Checking your account…')
   }
   if (phase.kind === 'blocked') {
     return phase.preview.teams.length > 0
@@ -54,14 +53,14 @@ function previewAnnouncementText(phase: PreviewPhase, t: Translate): string {
           'Self-serve deletion is for accounts that aren’t in a team.'
         )
       : t(
-          'settings.deleteAccount.blocker.manualTitle',
-          'We can’t delete this account automatically'
+          'settings.deleteAccount.catchAllBlockedDescription',
+          'We can’t delete this account automatically.'
         )
   }
   if (phase.kind === 'ready') {
     return t(
       'settings.deleteAccount.readyAnnouncement',
-      'Account check finished. Review what will be deleted and type your email to confirm.'
+      'Account check finished. Type your email to confirm.'
     )
   }
   return ''
@@ -189,12 +188,12 @@ function DeleteAccountDialogSession({ onClose }: { onClose: () => void }): React
           description: signedOut
             ? t(
                 'settings.deleteAccount.toast.description',
-                'You’re signed out. We’ve emailed {{email}}. It finishes within a couple of hours.',
+                'You’re signed out. We emailed {{email}}.',
                 { email: confirmedEmail }
               )
             : t(
                 'settings.deleteAccount.toast.descriptionSignOutFailed',
-                'We’ve emailed {{email}}. It finishes within a couple of hours. Sign out manually to clear this device.',
+                'We emailed {{email}}. Sign out manually to clear this device.',
                 { email: confirmedEmail }
               )
         })
@@ -210,12 +209,12 @@ function DeleteAccountDialogSession({ onClose }: { onClose: () => void }): React
           toast.error(
             t(
               'settings.deleteAccount.error.afterFreezeTitle',
-              'Deletion started, but something went wrong'
+              'Deletion started, but hit a problem'
             ),
             {
               description: t(
                 'settings.deleteAccount.error.afterFreezeToast',
-                'We’ve been notified. Check your email, or email help@stably.ai with questions.'
+                'We’ve been notified. Check your email or contact help@stably.ai.'
               )
             }
           )
@@ -256,7 +255,7 @@ function DeleteAccountDialogSession({ onClose }: { onClose: () => void }): React
 
   return (
     <Dialog open onOpenChange={(nextOpen) => (!nextOpen ? requestClose() : undefined)}>
-      <DialogContent surface="security" scrollable busy={submitting} className="sm:max-w-[520px]">
+      <DialogContent surface="security" scrollable busy={submitting} className="sm:max-w-[460px]">
         <div role="status" aria-live="polite" aria-atomic="true" className="sr-only">
           {statusAnnouncement}
         </div>
@@ -273,20 +272,20 @@ function DeleteAccountDialogSession({ onClose }: { onClose: () => void }): React
             ) : isCatchAllBlocked ? (
               t(
                 'settings.deleteAccount.catchAllBlockedDescription',
-                'This account needs support to delete.'
+                'We can’t delete this account automatically.'
               )
             ) : displayEmail ? (
               <Trans
                 i18n={i18n}
                 i18nKey="settings.deleteAccount.dialogDescription"
-                defaults="This permanently deletes <email>{{email}}</email>. You can’t undo it."
+                defaults="This permanently deletes your Orca account (<email>{{email}}</email>) and its cloud data. You can’t undo it."
                 values={{ email: displayEmail }}
                 components={{ email: <span className="font-medium text-foreground" /> }}
               />
             ) : (
               t(
                 'settings.deleteAccount.dialogDescriptionNoEmail',
-                'This permanently deletes your Orca account. You can’t undo it.'
+                'This permanently deletes your Orca account and its cloud data. You can’t undo it.'
               )
             )}
           </DialogDescription>
@@ -307,13 +306,18 @@ function DeleteAccountDialogSession({ onClose }: { onClose: () => void }): React
         {phase.kind === 'ready' ? (
           <form
             id="orca-delete-account-form"
-            className="space-y-4"
+            className="space-y-3.5"
             onSubmit={(event) => {
               event.preventDefault()
               void handleConfirmDelete()
             }}
           >
-            <AccountDeletionSummaryBox deletes={phase.preview.deletes} />
+            <p className="text-xs text-muted-foreground">
+              {t(
+                'settings.deleteAccount.localDataStays',
+                'Projects and files on this computer stay.'
+              )}
+            </p>
             <div className="space-y-2">
               <label
                 htmlFor={emailInputId}
@@ -358,18 +362,20 @@ function DeleteAccountDialogSession({ onClose }: { onClose: () => void }): React
               {t('settings.deleteAccount.tryAgain', 'Try again')}
             </Button>
           ) : null}
-          <Button
-            type={phase.kind === 'ready' ? 'submit' : 'button'}
-            form={phase.kind === 'ready' ? 'orca-delete-account-form' : undefined}
-            variant="destructive"
-            disabled={!canDelete}
-            aria-busy={submitting || undefined}
-          >
-            {submitting ? (
-              <Loader2 aria-hidden="true" className="animate-spin motion-reduce:animate-none" />
-            ) : null}
-            {t('settings.deleteAccount.confirmButton', 'Delete account')}
-          </Button>
+          {phase.kind === 'ready' ? (
+            <Button
+              type="submit"
+              form="orca-delete-account-form"
+              variant="destructive"
+              disabled={!canDelete}
+              aria-busy={submitting || undefined}
+            >
+              {submitting ? (
+                <Loader2 aria-hidden="true" className="animate-spin motion-reduce:animate-none" />
+              ) : null}
+              {t('settings.deleteAccount.confirmButton', 'Delete account')}
+            </Button>
+          ) : null}
         </DialogFooter>
       </DialogContent>
     </Dialog>

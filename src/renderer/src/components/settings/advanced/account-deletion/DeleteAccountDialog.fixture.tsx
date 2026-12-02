@@ -37,14 +37,7 @@ const READY_PREVIEW: AccountDeletionPreviewResult = {
     email: EMAIL,
     blocked: false,
     blockerReason: null,
-    teams: [],
-    deletes: {
-      sharedArtifacts: 12,
-      personalSkillsAndBots: 4,
-      botCloudConnections: true,
-      relayPairings: true,
-      cloudLoginsAndSettings: true
-    }
+    teams: []
   }
 }
 
@@ -152,14 +145,7 @@ export const teamBlockerMember = defineFixture({
         email: EMAIL,
         blocked: true,
         blockerReason: 'team',
-        teams: [{ name: 'Acme', role: 'member' }],
-        deletes: {
-          sharedArtifacts: 0,
-          personalSkillsAndBots: 0,
-          botCloudConnections: false,
-          relayPairings: false,
-          cloudLoginsAndSettings: false
-        }
+        teams: [{ name: 'Acme', role: 'member' }]
       }
     }))
   },
@@ -176,14 +162,7 @@ export const teamBlockerOwner = defineFixture({
         email: EMAIL,
         blocked: true,
         blockerReason: 'team',
-        teams: [{ name: 'Acme', role: 'owner' }],
-        deletes: {
-          sharedArtifacts: 0,
-          personalSkillsAndBots: 0,
-          botCloudConnections: false,
-          relayPairings: false,
-          cloudLoginsAndSettings: false
-        }
+        teams: [{ name: 'Acme', role: 'owner' }]
       }
     }))
   },
@@ -200,14 +179,7 @@ export const manualReviewBlocker = defineFixture({
         email: EMAIL,
         blocked: true,
         blockerReason: 'catch_all',
-        teams: [],
-        deletes: {
-          sharedArtifacts: 0,
-          personalSkillsAndBots: 0,
-          botCloudConnections: false,
-          relayPairings: false,
-          cloudLoginsAndSettings: false
-        }
+        teams: []
       }
     }))
   },

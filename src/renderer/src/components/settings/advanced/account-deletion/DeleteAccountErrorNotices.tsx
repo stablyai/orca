@@ -57,7 +57,7 @@ export function AccountDeletionPreviewErrorNotice({
     reason === 'rate-limited'
       ? t('settings.deleteAccount.error.rateLimitedTitle', 'Too many requests')
       : reason === 'reconnect-required'
-        ? t('settings.deleteAccount.error.expiredTitle', 'Your session expired')
+        ? t('settings.deleteAccount.error.expiredTitle', 'Session expired')
         : t('settings.deleteAccount.error.previewTitle', 'Couldn’t check your account')
   const detail =
     reason === 'rate-limited' ? (
@@ -65,7 +65,7 @@ export function AccountDeletionPreviewErrorNotice({
     ) : reason === 'reconnect-required' ? (
       t(
         'settings.deleteAccount.error.expiredDetail',
-        'Sign in again to check your account status. If you already started a deletion, check your email.'
+        'Sign in again to check your account. If you started a deletion, check your email.'
       )
     ) : (
       <Trans
@@ -98,15 +98,12 @@ export function AccountDeletionSubmitFailureNotice({
   if (failure === 'already-frozen') {
     return (
       <AccountDeletionErrorNotice
-        title={t(
-          'settings.deleteAccount.error.alreadyFrozenTitle',
-          'This account is already locked'
-        )}
+        title={t('settings.deleteAccount.error.alreadyFrozenTitle', 'Account already locked')}
         detail={
           <Trans
             i18n={i18n}
             i18nKey="settings.deleteAccount.error.alreadyFrozenDetail"
-            defaults="We can’t start a new deletion right now. Email <mail>help@stably.ai</mail> for help."
+            defaults="Email <mail>help@stably.ai</mail> for help."
             components={{ mail: <SupportEmailLink /> }}
           />
         }
@@ -118,13 +115,13 @@ export function AccountDeletionSubmitFailureNotice({
       <AccountDeletionErrorNotice
         title={t(
           'settings.deleteAccount.error.afterFreezeTitle',
-          'Deletion started, but something went wrong'
+          'Deletion started, but hit a problem'
         )}
         detail={
           <Trans
             i18n={i18n}
             i18nKey="settings.deleteAccount.error.afterFreezeDetail"
-            defaults="We’ve been notified. Check your email, or email <mail>help@stably.ai</mail> with questions."
+            defaults="We’ve been notified. Check your email or contact <mail>help@stably.ai</mail>."
             components={{ mail: <SupportEmailLink /> }}
           />
         }
@@ -134,15 +131,12 @@ export function AccountDeletionSubmitFailureNotice({
   if (failure === 'unknown-outcome') {
     return (
       <AccountDeletionErrorNotice
-        title={t(
-          'settings.deleteAccount.error.unknownOutcomeTitle',
-          'Couldn’t confirm whether deletion started'
-        )}
+        title={t('settings.deleteAccount.error.unknownOutcomeTitle', 'Couldn’t confirm deletion')}
         detail={
           <Trans
             i18n={i18n}
             i18nKey="settings.deleteAccount.error.unknownOutcomeDetail"
-            defaults="The connection dropped before Orca got an answer. Check your email or check your account status before trying again. Questions: <mail>help@stably.ai</mail>."
+            defaults="Check your email or check again before retrying. Questions: <mail>help@stably.ai</mail>."
             components={{ mail: <SupportEmailLink /> }}
           />
         }
@@ -151,7 +145,7 @@ export function AccountDeletionSubmitFailureNotice({
   }
   return (
     <AccountDeletionErrorNotice
-      title={t('settings.deleteAccount.error.startTitle', 'Couldn’t start the deletion')}
+      title={t('settings.deleteAccount.error.startTitle', 'Couldn’t start deletion')}
       detail={
         <Trans
           i18n={i18n}
