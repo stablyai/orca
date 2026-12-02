@@ -15325,9 +15325,7 @@
           "use": "Use"
         },
         "PluginsAlphaNotice": {
-          "label": "Alpha:",
-          "body": "The plugin interface may change. Expect nuances.",
-          "dismiss": "Dismiss Alpha notice"
+          "body": "The plugin interface may change. Expect nuances."
         },
         "PluginStatus": {
           "needsReview": "Needs review",

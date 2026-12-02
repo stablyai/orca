@@ -15183,9 +15183,7 @@
           "devUnverified": "Dev · nicht verifiziert"
         },
         "PluginsAlphaNotice": {
-          "label": "Alpha:",
-          "body": "Die Plugin-Schnittstelle kann sich ändern. Rechne mit Feinheiten.",
-          "dismiss": "Alpha-Hinweis schließen"
+          "body": "Die Plugin-Schnittstelle kann sich ändern. Rechne mit Feinheiten."
         },
         "PluginStatus": {
           "needsReview": "Muss geprüft werden",

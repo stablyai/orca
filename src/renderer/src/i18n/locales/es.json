@@ -14459,9 +14459,7 @@
           "use": "Usar"
         },
         "PluginsAlphaNotice": {
-          "label": "Alpha:",
-          "body": "La interfaz de plugins puede cambiar. Espera matices.",
-          "dismiss": "Descartar aviso Alpha"
+          "body": "La interfaz de plugins puede cambiar. Espera matices."
         },
         "PluginStatus": {
           "needsReview": "Requiere revisión",
