@@ -199,7 +199,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
     paddingHorizontal: spacing.sm,
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: colors.borderSubtle,
-    backgroundColor: colors.bgPanel
+    backgroundColor: colors.chatCanvas
   },
   target: {
     height: KEY_ROW_HEIGHT,

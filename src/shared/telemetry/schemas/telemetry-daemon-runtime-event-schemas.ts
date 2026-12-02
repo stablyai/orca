@@ -170,6 +170,7 @@ export const rustNativeDaemonLaunchSchema = lazyZodSchema(() =>
         'disabled_env',
         'binary_missing',
         'windows_relocation_failed',
+        'relocation_failed',
         'spawn_error',
         'startup_timeout',
         'handover_failed',

@@ -1,6 +1,10 @@
 import { connectedRelayClient } from './provider-relay-connected-client'
+import { traceProviderRelayLaunchFallback } from './provider-relay-capability-fallback'
 import { settleUnansweredSpawn, spawnSettlingUnanswered } from './provider-relay-unanswered-spawn'
-export { dropListedProviderRelay } from './provider-relay-chat-drop'
+export {
+  dropListedProviderRelay,
+  stopListedDedicatedProviderRelay
+} from './provider-relay-chat-drop'
 import { noteRuntimeReleaseUser } from '../node-runtime/managed-runtime-release-users'
 export {
   keptProviderRelaySpawnToken,
@@ -82,7 +86,7 @@ import type { ManagedProviderProcess } from '../provider-process/managed-provide
 import type { ProviderProcessLaunch } from '../provider-process/provider-process-launch'
 import { providerRelayChannel, type ProviderRelayChannel } from './provider-relay-channel'
 import { RelayedProviderChild } from './relayed-provider-child'
-import { daemonReadsFolder, providerRelaySpawnSpec } from './provider-relay-spawn-request'
+import { daemonMayRelayIn, providerRelaySpawnSpec } from './provider-relay-spawn-request'
 import { ProviderRelayCarriedWork } from './provider-relay-carried-work'
 import { relayedManagedProcess } from './relayed-managed-process'
 import { isNewerDaemonRelayClient } from '../daemon/providers/routing/daemon-newer-protocol-relay-clients'
@@ -276,7 +280,7 @@ async function launchRelayed(
 ): Promise<RelayedProviderProcess | null> {
   const installed = providerRelayRoute()
   if (!installed) {
-    return null
+    return traceProviderRelayLaunchFallback('no relay route')
   }
   const { chatKey, markers, keep } = relay
   // Only the last run's own daemon start (or proof) says whether a second agent may start.
@@ -306,12 +310,11 @@ async function launchRelayed(
   // An agent given one daemon start's tool front never runs under another start.
   await refuseMovedProviderRelayFront(chatKey, front, client?.getDaemonIdentity()?.launchNonce)
   const spec = client ? providerRelaySpawnSpec(launch, client, installed.appVersion, relay) : null
-  if (
-    !client ||
-    !spec ||
-    !(await daemonReadsFolder(client, spec.cwd, relay.servesManyFolders === true))
-  ) {
-    return null
+  if (!client || !spec) {
+    return traceProviderRelayLaunchFallback(client ? 'no relay spec' : 'no daemon client')
+  }
+  if (!(await daemonMayRelayIn(client, spec.cwd, relay.servesManyFolders === true))) {
+    return traceProviderRelayLaunchFallback('daemon may not relay in this folder')
   }
   const channel = providerRelayChannel(client)
   await relay.beforeSpawn?.()
@@ -319,7 +322,8 @@ async function launchRelayed(
     channel.spawn(spec, chatKey, policyFor(markers), markers.agent, keep, front?.kept)
   )
   if (!('relayId' in spawned)) {
-    return null
+    const why = 'refused' in spawned ? spawned.refused : spawned.spawnError.code
+    return traceProviderRelayLaunchFallback('relay spawn refused', why)
   }
   await refuseMovedProviderRelayFront(relay.chatKey, front, spawned.daemonInstance, () =>
     channel.close(spawned.relayId)

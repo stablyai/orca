@@ -22,7 +22,12 @@ import {
   telemetryWithOptIn
 } from './consent'
 import * as postHogStart from './posthog-client-start'
-import { buildCommonProps, createPostHogClient } from './posthog-transport'
+import {
+  buildCommonProps,
+  createPostHogClient,
+  isPostHogSdkLoaded,
+  loadPostHogSdk
+} from './posthog-transport'
 import { captureOptOutBeforeSdkOptOut } from './opt-out-capture'
 import { flushPickerAccepts, rollUpPickerAccept } from './picker-accept-rollup'
 import { saveDashboardActiveDay, trackedDashboardActiveDays } from './agent-dashboard-active-days'
@@ -104,11 +109,24 @@ export function initTelemetry(store: Store, scheduleStart: postHogStart.StartSch
   }
 
   posthog = null
-  postHogStart.deferStart(WRITE_KEY, store, scheduleStart, ensurePostHogClient)
+  postHogStart.deferStart(WRITE_KEY, store, scheduleStart, () => void startPostHogClient())
+}
+
+/** Load the SDK chunk, then claim the deferred start; captures stay held while it loads. */
+async function startPostHogClient(): Promise<PostHog | null> {
+  if (!posthog && postHogStart.isStartDeferred()) {
+    await loadPostHogSdk().catch((err: unknown) => {
+      // Terminal for the session: stop holding captures that could never drain.
+      postHogStart.resetStart()
+      console.warn('[telemetry] PostHog SDK failed to load:', err)
+    })
+  }
+  return ensurePostHogClient()
 }
 
 function ensurePostHogClient(): PostHog | null {
-  const start = posthog ? null : postHogStart.takeStart()
+  // Without the SDK, keep the start deferred so held captures survive until it loads.
+  const start = posthog || !isPostHogSdkLoaded() ? null : postHogStart.takeStart()
   if (!start || !storeRef) {
     return posthog
   }
@@ -253,7 +271,7 @@ function enqueueCapture(name: events.EventName, props: CaptureProperties): void 
   if (posthog) {
     posthog.capture(message)
   } else {
-    postHogStart.holdCapture(message, ensurePostHogClient)
+    postHogStart.holdCapture(message, startPostHogClient)
   }
 }
 
@@ -262,7 +280,7 @@ export async function setOptIn(via: OptInVia, optedIn: boolean): Promise<void> {
     return
   }
   // Start before consent changes: opt-out must flush held events and enqueue its own event first.
-  ensurePostHogClient()
+  await startPostHogClient()
   const settings = storeRef.getSettings()
   // Deep-merge opt-in without clobbering installation identity or cohort.
   storeRef.updateSettings(
@@ -323,7 +341,7 @@ export function trackAppOpenedOnce(): void {
 export async function shutdownTelemetry(): Promise<void> {
   // Fence before flushing so late IPC cannot enqueue.
   shuttingDown = true
-  const instance = postHogStart.hasSendableHeldCaptures() ? ensurePostHogClient() : posthog
+  const instance = postHogStart.hasSendableHeldCaptures() ? await startPostHogClient() : posthog
   postHogStart.resetStart()
   if (!instance) {
     return

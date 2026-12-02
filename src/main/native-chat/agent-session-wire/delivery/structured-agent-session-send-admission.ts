@@ -1,5 +1,6 @@
 import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentSessionSendResult } from '../../../../shared/agent-session/agent-session-wire'
+import type { StructuredAgentId } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import {
   USER_MESSAGE_SOURCE,
   AGENT_MESSAGE_SOURCE
@@ -20,16 +21,19 @@ import {
 import { captureStructuredExecutionOptions } from '../options/structured-agent-session-execution-options'
 
 export type StructuredSendAdmissionParams = {
-  envelope: { clientOperationId: string }
+  envelope: { clientOperationId: string; expectedRuntimeFence?: number | null }
   body: AgentJournalMessageItem
   delivery?: 'queue-if-active'
   queuedImageCards?: boolean
   options?: Readonly<Record<string, string>>
   selection?: Readonly<Record<string, string>>
+  optionsAgent?: StructuredAgentId
   userSend?: true
   personsMessage?: true
   usageLimitContinuationOfTurnItemId?: string
+  usageLimitContinuation?: { turnItemId: string; resetsAt: number; resetFromSwitch: true }
   expectedContinuationLaunch?: JournalContinuationLaunch
+  expectedEpoch?: string
   /** Asked inside the admission write, right before it commits; a throw refuses the send as itself. */
   admitting?: () => void
 }
@@ -65,7 +69,22 @@ export async function admitStructuredAgentSessionSend(
   params: StructuredSendAdmissionParams,
   queueOnly = false
 ): Promise<TurnOutcome<AgentSessionSendResult> | null> {
-  const captured = captureStructuredExecutionOptions(ctx, params.options, params.selection)
+  const record = context.deps.store.getRecord?.(ctx.sessionId)
+  const pendingSwitch = record?.pendingProviderSwitch
+  const staleOptionsAgent = Boolean(
+    params.optionsAgent && record && params.optionsAgent !== record.provider
+  )
+  const staleSwitchFence = Boolean(
+    record?.providerSwitchedAtFence !== undefined &&
+    params.envelope.expectedRuntimeFence !== undefined &&
+    params.envelope.expectedRuntimeFence !== null &&
+    params.envelope.expectedRuntimeFence < record.providerSwitchedAtFence
+  )
+  // Never bake the outgoing harness's model/effort onto a send composed for a previous or pending harness.
+  const captured =
+    pendingSwitch || staleOptionsAgent || staleSwitchFence
+      ? { options: undefined }
+      : captureStructuredExecutionOptions(ctx, params.options, params.selection)
   if ('refusal' in captured) {
     return { ok: false as const, refusal: captured.refusal }
   }
@@ -87,19 +106,24 @@ export async function admitStructuredAgentSessionSend(
           fence: ctx.fence,
           handoverRecorded: true,
           origin: params.userSend ? 'client' : 'host',
+          ...(params.usageLimitContinuation
+            ? { usageLimitContinuation: params.usageLimitContinuation }
+            : {}),
           ...(source ? { source } : {}),
           options: captured.options
         },
         fromPerson,
         fromAgent: !fromPerson && params.body.from !== undefined,
-        deliveryMode: params.delivery === 'queue-if-active' ? 'queue' : 'steer',
+        // Never steer a message meant for a newly selected harness into the old harness's running turn.
+        deliveryMode: pendingSwitch || params.delivery === 'queue-if-active' ? 'queue' : 'steer',
         ...(queueOnly ? { queueOnly: true } : {}),
         ...(params.usageLimitContinuationOfTurnItemId !== undefined
           ? { continuationOfTurnItemId: params.usageLimitContinuationOfTurnItemId }
           : {}),
         ...(params.expectedContinuationLaunch
           ? { expectedContinuationLaunch: params.expectedContinuationLaunch }
-          : {})
+          : {}),
+        ...(params.expectedEpoch !== undefined ? { expectedEpoch: params.expectedEpoch } : {})
       },
       () => {
         try {

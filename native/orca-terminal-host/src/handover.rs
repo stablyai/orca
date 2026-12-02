@@ -6,10 +6,22 @@ use std::io;
 #[cfg_attr(not(unix), allow(dead_code))]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct HandoverAgentOwner {
+    pub claim: Value,
+    pub surface: Value,
+    pub generation: String,
+    pub pty_id: String,
+}
+
+#[cfg_attr(not(unix), allow(dead_code))]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct HandoverSessionMeta {
     pub session_id: String,
     pub incarnation_id: String,
     pub pid: Option<u32>,
+    #[serde(default)]
+    pub pid_start_identity: Option<u64>,
     pub cols: u16,
     pub rows: u16,
     pub created_at: u64,
@@ -26,7 +38,13 @@ pub struct HandoverSessionMeta {
     #[serde(default)]
     pub scrollback_ansi: String,
     #[serde(default)]
+    pub rehydrate_sequences: String,
+    #[serde(default)]
+    pub utf8_carry: Vec<u8>,
+    #[serde(default)]
     pub output_sequence: u64,
+    #[serde(default)]
+    pub agent_owners: Vec<HandoverAgentOwner>,
 }
 
 #[cfg(unix)]
@@ -43,16 +61,27 @@ mod unix_handover {
     struct CmsgBuf([u8; 64]);
 
     #[derive(Debug, Clone)]
-    pub struct AdoptedChildKiller(pub Option<u32>);
+    pub struct AdoptedChildKiller {
+        pub pid: Option<u32>,
+        pub start_identity: Option<u64>,
+    }
 
     impl ChildKiller for AdoptedChildKiller {
         fn kill(&mut self) -> io::Result<()> {
-            if let Some(pid) = self.0.filter(|&p| p > 0 && p <= i32::MAX as u32) {
-                // SAFETY: pid belongs to the adopted PTY session.
-                unsafe {
-                    libc::kill(-(pid as libc::pid_t), libc::SIGKILL);
-                    libc::kill(pid as libc::pid_t, libc::SIGKILL);
-                }
+            let Some(pid) = self.pid.filter(|&p| p > 0 && p <= i32::MAX as u32) else {
+                return Ok(());
+            };
+            let Some(expected_start) = self.start_identity else {
+                return Ok(());
+            };
+            // Verify kernel start-time identity before signaling so a recycled PID is never killed.
+            if crate::process_inspect::process_start_identity(pid) != Some(expected_start) {
+                return Ok(());
+            }
+            // SAFETY: pid and start_identity were verified to match the adopted PTY root process.
+            unsafe {
+                libc::kill(-(pid as libc::pid_t), libc::SIGKILL);
+                libc::kill(pid as libc::pid_t, libc::SIGKILL);
             }
             Ok(())
         }

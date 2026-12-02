@@ -296,6 +296,11 @@ export const type = {
   body: { fontSize: 15, lineHeight: 22, fontWeight: '400' },
   chatBody: { fontSize: 16, lineHeight: 23, fontWeight: '400' },
   chatMeta: { fontSize: 12, lineHeight: 16, fontWeight: '400' },
+  /** Chat Markdown headings; `##` is detailTitle. */
+  chatHeading1: { fontSize: 20, lineHeight: 26, fontWeight: '600', letterSpacing: -0.2 },
+  chatHeading3: { fontSize: 16, lineHeight: 22, fontWeight: '600' },
+  /** Who spoke, on a turn's header line; the status beside it is chatMeta. */
+  chatAuthor: { fontSize: 13, lineHeight: 18, fontWeight: '600' },
   footnote: { fontSize: 13, lineHeight: 18, fontWeight: '400' },
   badge: { fontSize: 11, lineHeight: 13, fontWeight: '600', letterSpacing: 0.1 },
   tabLabel: { fontSize: 11, lineHeight: 13, fontWeight: '500' },
