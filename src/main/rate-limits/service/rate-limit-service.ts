@@ -2,6 +2,7 @@ import type { BrowserWindow } from 'electron'
 import { hasMiniMaxSessionCookie } from '../../minimax/minimax-cookie-store'
 import { hasMiniMaxApiKey } from '../../minimax/minimax-api-key-store'
 import { hasZcodePlanApiKey } from '../../zcode/zcode-plan-api-key-store'
+import { hasDeepSeekApiKey } from '../../deepseek/deepseek-api-key-store'
 import { RateLimitServiceTargetUsageRead } from './service-target-usage-read'
 import {
   type CodexAccountSelectionTarget,
@@ -14,11 +15,11 @@ import {
   type ClaudeAuthPreparationResolver,
   type OpenCodeGoRateLimitConfig,
   type MiniMaxRateLimitConfig,
-  type AntigravityUsageEnabledResolver,
   type ClaudeOAuthUsageEnabledResolver,
   type MuseUsageEnabledResolver,
   type ProviderUsagePolicyResolver,
   type ZcodePlanRateLimitConfig,
+  type DeepSeekRateLimitConfig,
   type InactiveCodexAccountInfo
 } from './service-types'
 import { providerDisabledUsageSnapshot } from './disabled-usage-snapshot'
@@ -88,6 +89,17 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
     this.zcodePlanConfigResolver = resolver
   }
 
+  setDeepSeekConfigResolver(
+    resolver: () => DeepSeekRateLimitConfig | Promise<DeepSeekRateLimitConfig>
+  ): void {
+    this.deepSeekConfigResolver = resolver
+  }
+
+  async refreshDeepSeek(): Promise<RateLimitState> {
+    await this.fetchDeepSeekOnly({ force: true })
+    return this.getState()
+  }
+
   setClaudeOAuthUsageEnabledResolver(resolver: ClaudeOAuthUsageEnabledResolver): void {
     this.claudeOAuthUsageEnabledResolver = resolver
   }
@@ -127,6 +139,9 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
     const { nextState, stateChanged, reEnabled, configuredOnlyChanged } =
       this.providerUsageGate.reconcileState(this.state, this.usageViewers > 0, (provider) => {
         this.activeFailureStreakByProvider[provider] = 0
+        if (provider === 'antigravity') {
+          this.antigravityFetchQueued = null
+        }
       })
 
     if (stateChanged) {
@@ -150,10 +165,6 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
     return reEnabled
   }
 
-  setAntigravityUsageEnabledResolver(resolver: AntigravityUsageEnabledResolver): void {
-    this.antigravityUsageEnabledResolver = resolver
-  }
-
   setAntigravityFetchTarget(target: LocalAccountRuntimeTarget): void {
     const changed =
       localAccountRuntimeTargetKey(this.antigravityFetchTarget) !==
@@ -164,19 +175,17 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
     }
     this.abortAntigravityUsageFetch()
     this.antigravityFetchGeneration += 1
+    this.antigravitySnapshotGeneration += 1
+    this.antigravityAccounts = []
     this.activeFailureStreakByProvider.antigravity = 0
-    if (this.state.antigravity !== null) {
-      this.updateState({ ...this.state, antigravity: null })
+    this.providerUsageGate.clearSuspendedReading('antigravity')
+    const nextAntigravity = this.isProviderUsageEnabled('antigravity')
+      ? null
+      : providerDisabledUsageSnapshot('antigravity')
+    if (this.state.antigravity !== nextAntigravity) {
+      this.updateState({ ...this.state, antigravity: nextAntigravity })
     }
-  }
-
-  discardAntigravityUsage(): void {
-    this.abortAntigravityUsageFetch()
-    this.antigravityFetchGeneration += 1
-    this.activeFailureStreakByProvider.antigravity = 0
-    if (this.state.antigravity !== null) {
-      this.updateState({ ...this.state, antigravity: null })
-    }
+    void this.syncAntigravityAccountsSnapshot().catch(() => {})
   }
 
   setNetworkProxySettingsResolver(resolver: () => NetworkProxySettings): void {
@@ -281,8 +290,17 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
   }
 
   async getState(): Promise<RateLimitState> {
-    const [minimaxCookieConfigured, minimaxApiKeyConfigured, zcodePlanApiKeyConfigured] =
-      await Promise.all([hasMiniMaxSessionCookie(), hasMiniMaxApiKey(), hasZcodePlanApiKey()])
+    const [
+      minimaxCookieConfigured,
+      minimaxApiKeyConfigured,
+      zcodePlanApiKeyConfigured,
+      deepseekApiKeyConfigured
+    ] = await Promise.all([
+      hasMiniMaxSessionCookie(),
+      hasMiniMaxApiKey(),
+      hasZcodePlanApiKey(),
+      hasDeepSeekApiKey()
+    ])
     this.pruneInactiveClaudeState()
     this.pruneInactiveCodexState()
     return {
@@ -291,11 +309,14 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
       minimaxCookieConfigured,
       minimaxApiKeyConfigured,
       zcodePlanApiKeyConfigured,
+      deepseekApiKeyConfigured,
       opencodeGoApiKeyConfigured: this.openCodeGoApiKeyConfigured,
       grokAuthConfigured: this.grokAuthConfigured,
       cursorAuthConfigured: this.cursorAuthConfigured,
+      copilotAuthConfigured: this.copilotAuthConfigured,
       claudeTarget: this.claudeFetchTarget,
       codexTarget: this.codexFetchTarget,
+      antigravityTarget: this.antigravityFetchTarget,
       inactiveClaudeAccounts: this.buildInactiveArray(
         this.inactiveClaudeCache,
         this.inactiveClaudeFetching
@@ -304,7 +325,7 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
         this.inactiveCodexCache,
         this.inactiveCodexFetching
       ),
-      antigravityAccounts: []
+      antigravityAccounts: this.antigravityAccounts
     }
   }
 }

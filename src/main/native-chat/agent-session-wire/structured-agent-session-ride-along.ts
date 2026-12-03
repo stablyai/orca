@@ -76,11 +76,7 @@ export function structuredAgentSessionRideAlong(
   let context: string | null = null
   let held: string | null | undefined
   let replacementTarget:
-    | {
-        linkId: string
-        beforeFence: number
-        wslDistro: string | null
-      }
+    | { linkId: string; beforeFence: number; wslDistro: string | null }
     | undefined
   let replacementPreparedLinkId: string | undefined
   let catchUp: Awaited<ReturnType<typeof readReplacementCatchUp>> = null
@@ -199,8 +195,10 @@ function sendDeliversReplacementCatchUp(
     return false
   }
   return (
-    (body.role === 'user' && body.from !== undefined) ||
-    agentSessionSendDeliversStoppedHistory(submission, body)
+    body.role === 'user' &&
+    (body.from !== undefined ||
+      submission.origin === 'host' ||
+      agentSessionSendDeliversStoppedHistory(submission, body))
   )
 }
 

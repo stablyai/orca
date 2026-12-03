@@ -118,6 +118,7 @@ export type PtyApi = {
     resumeProviderSession?: TerminalLaunchResult['resumeProviderSession']
     /** Host verdict on the shell-ready marker; absent when the execution host predates the field. */
     shellReadyArmed?: boolean
+    effectiveShellOverride?: string
   }>
   write: (id: string, data: string, inputKind: TerminalInputKind) => void
   /** Genuine xterm input admitted by a local or remote transport; carries no terminal bytes. */
@@ -129,6 +130,12 @@ export type PtyApi = {
     inputKind: TerminalInputKind,
     options?: { requireWriteSettlement?: true; requireStartupDialog?: string }
   ) => Promise<boolean>
+  evaluateDraftHook?: (
+    id: string,
+    data: string,
+    inputKind: TerminalInputKind,
+    enter: boolean
+  ) => Promise<{ allowed: true; text: string; enter: boolean } | { allowed: false }>
   onWriteUnavailable?: (callback: (payload: { id: string }) => void) => () => void
   resize: (id: string, cols: number, rows: number) => void
   claimViewport: (id: string, cols: number, rows: number) => void

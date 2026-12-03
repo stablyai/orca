@@ -50,6 +50,12 @@ vi.mock('../providers/zcode/zcode-usage-fetcher', () => ({
 vi.mock('../providers/muse/muse-usage-fetcher', () => ({
   fetchMuseRateLimits: unavailable('muse')
 }))
+vi.mock('../providers/copilot/copilot-fetcher', () => ({
+  fetchCopilotRateLimits: async () => ({
+    configured: false,
+    rateLimits: await unavailable('copilot')()
+  })
+}))
 vi.mock('../../minimax/minimax-cookie-store', () => ({
   hasMiniMaxSessionCookie: async () => false
 }))
@@ -111,7 +117,6 @@ function claudeOk(usedPercent: number): ProviderRateLimits {
 
 it('does not block Claude account OAuth refresh or manual refresh behind a slow Antigravity probe', async () => {
   const service = new RateLimitService()
-  service.setAntigravityUsageEnabledResolver(() => true)
   const slowAgy = Promise.withResolvers<ProviderRateLimits>()
   const agyStarted = Promise.withResolvers<void>()
   let claudePercent = 20
@@ -151,7 +156,6 @@ it('does not block Claude account OAuth refresh or manual refresh behind a slow 
 
 it('evicts stale Windows host quota rows on target change and never merges them across provenances', async () => {
   const service = new RateLimitService()
-  service.setAntigravityUsageEnabledResolver(() => true)
   service.setAntigravityFetchTarget({ runtime: 'host', wslDistro: null })
 
   try {

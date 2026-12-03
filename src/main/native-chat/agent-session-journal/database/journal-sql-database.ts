@@ -56,7 +56,8 @@ export class JournalSqlDatabase {
           })
         }
       },
-      () => assertJournalChatReadable(this.readOnly)
+      () => assertJournalChatReadable(this.readOnly),
+      (sessionId, signal) => this.maintenance.completePromptEligibility(sessionId, signal)
     )
     this.conversions = new JournalSqlConversions(writer, this.readers, this.activity.waitForIdle)
     this.maintenance = createJournalSqlMaintenance(
@@ -195,9 +196,12 @@ export class JournalSqlDatabase {
     return result.receipt
   }
 
-  async sessionEpoch(sessionId: string): Promise<string | null> {
+  async sessionEpoch(
+    sessionId: string,
+    options?: { signal?: AbortSignal }
+  ): Promise<string | null> {
     this.assertOpen()
-    const result = await this.readers.database({ kind: 'epoch', sessionId })
+    const result = await this.readers.database({ kind: 'epoch', sessionId }, options)
     if (result.kind !== 'epoch') {
       throw new Error('journal reader returned no epoch')
     }
