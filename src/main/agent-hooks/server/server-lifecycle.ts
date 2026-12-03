@@ -234,7 +234,7 @@ export abstract class AgentHookServerLifecycle extends AgentHookServerClaudeStat
     await (this.heldIngress ? undefined : openIngress())
   }
 
-  /** Opens the listener, endpoint file and replay polls a `holdIngress` start left closed. */
+  /** Opens the listener, endpoint file and replay polls a `holdIngress` start left closed. Only once that `start` has resolved. */
   async openHeldIngress(): Promise<void> {
     const open = this.heldIngress
     this.heldIngress = null

@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process'
 import { existsSync } from 'node:fs'
-import { readFile, rm, writeFile } from 'node:fs/promises'
+import { chmod, readFile, realpath, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import type { OrcadCandidateProcess } from '../../../../main/managed-server/activation/orcad-foreground-candidate-process'
@@ -19,7 +19,9 @@ import {
   writeOrcadActivationRecord,
   writeOrcadActivationTransaction
 } from '../../../../main/managed-server/orcad-serve-update-runtime'
+import { acquireProfileStateRuntimeAdmission } from '../../../../main/persistence/profile-state/access/profile-state-access'
 import {
+  reserveSupervisedProfileState,
   supervisedOrcadRecoveryOptions,
   supervisedOrcadSlotOptions
 } from './serve-orcad-recovery-options'
@@ -217,6 +219,37 @@ describe.skipIf(process.platform === 'win32')(
       )
       expect(existsSync(profile.paths.fence)).toBe(false)
     })
+
+    // Root ignores directory permissions, which is how this test makes the release fail.
+    it.skipIf(process.getuid?.() === 0)(
+      'keeps a profile reservation it cannot remove, without throwing, and removes it at the next release',
+      async () => {
+        const profile = await createCandidateProfile()
+        const admitted = (): boolean => {
+          try {
+            acquireProfileStateRuntimeAdmission(profile.userDataPath).release()
+            return true
+          } catch {
+            return false
+          }
+        }
+        const reservation = reserveSupervisedProfileState(profile.userDataPath)
+        const owners = join(
+          await realpath(profile.userDataPath),
+          '.profile-state-access',
+          'maintenance'
+        )
+        await chmod(owners, 0o500)
+        try {
+          reservation.release()
+          expect(admitted()).toBe(false)
+        } finally {
+          await chmod(owners, 0o700)
+        }
+        reservation.release()
+        expect(admitted()).toBe(true)
+      }
+    )
 
     it('stops a committed candidate that never heard its commit, then boots the committed slot', async () => {
       const profile = await createCandidateProfile()

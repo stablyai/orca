@@ -1,6 +1,7 @@
 /** The host options a supervisor uses for its own profile, and how it undoes an uncommitted cutover. */
 import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
+import { errorMessage } from '../../../../shared/errors/error-message'
 import type { OrcadCandidateProcess } from '../../../../main/managed-server/activation/orcad-foreground-candidate-process'
 import type { OrcadIncumbentRecoveryOptions } from '../../../../main/managed-server/activation/orcad-incumbent-recovery'
 import type { OrcadSlotOptions } from '../../../../main/managed-server/activation/orcad-recovery-slot'
@@ -70,9 +71,16 @@ export function reserveSupervisedProfileState(userDataPath: string): {
   releaseOnceOwnedBy(candidate: OrcadCandidateProcess): void
 } {
   let maintenance: { release(): void } | null = acquireProfileStateMaintenance(userDataPath)
+  // Never throws: a reservation that cannot be removed stays held, keeps every server out, and is retried by the next release.
   const release = (): void => {
-    maintenance?.release()
-    maintenance = null
+    try {
+      maintenance?.release()
+      maintenance = null
+    } catch (error) {
+      process.stderr.write(
+        `[serve] The profile reservation could not be released yet: ${errorMessage(error)}\n`
+      )
+    }
   }
   const releaseOnceOwnedBy = async (candidate: OrcadCandidateProcess): Promise<void> => {
     while (maintenance && !(await orcadCandidateWasLastOwner(userDataPath, candidate))) {

@@ -161,6 +161,10 @@ export abstract class AgentHookServerStatusHookLifecycle extends AgentHookServer
   protected heldIngress: (() => Promise<void>) | null = null
 
   protected initializeStatusHookOwner(): Promise<void> {
+    // A held load skips the spool, so it is never shared: the open's own load must be the one that drains it.
+    if (this.heldIngress) {
+      return this.loadStatusHookOwner()
+    }
     this.statusHookInitialization ??= this.loadStatusHookOwner().finally(() => {
       this.statusHookInitialization = null
     })

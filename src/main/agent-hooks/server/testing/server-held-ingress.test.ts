@@ -59,8 +59,28 @@ describe('a hook server started with its ingress held', () => {
     await server.readRestoredAgentStatus('tab:queued')
     expect(readFileSync(queued, 'utf8')).toBe(record)
 
+    // An open that coincides with such a read still drains the queue itself.
+    const reading = server.readRestoredAgentStatus('tab:queued')
     await server.openHeldIngress()
+    await reading
     expect(readFileSync(queued)).toHaveLength(0)
+  })
+
+  it('keeps the saved agent status when it is stopped while still held', async () => {
+    const userDataPath = join(root, 'orca')
+    await server.start({ env: 'production', userDataPath })
+    expect((await postHookEvent(server, WORKING)).status).toBe(204)
+    const saved = server.getStatusSnapshot()
+    expect(saved).toHaveLength(1)
+    server.stop()
+
+    server = new AgentHookServer()
+    await server.start({ env: 'production', userDataPath, holdIngress: true })
+    server.stop()
+
+    server = new AgentHookServer()
+    await server.start({ env: 'production', userDataPath })
+    expect(server.getStatusSnapshot()).toMatchObject([{ paneKey: saved[0].paneKey }])
   })
 
   it('never binds after a stop that arrived while it was held', async () => {
