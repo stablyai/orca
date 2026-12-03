@@ -45,7 +45,7 @@ const codexUpdate = (
 
 function picker(
   choices: SessionOptionSelectChoice[],
-  cliUpdate: SessionOptionsCliUpdate,
+  cliUpdate?: SessionOptionsCliUpdate,
   interact?: (frame: HTMLElement) => Promise<void>
 ) {
   return defineFixture({
@@ -82,3 +82,17 @@ export const codexUpdating = picker(codexChoices, codexUpdate('running'))
 export const codexUpdateFailed = picker(codexChoices, codexUpdate('failed'))
 export const codexManualUpdate = picker(codexChoices, codexUpdate('idle', false))
 export const codexTooOldTooltip = picker(codexChoices, codexUpdate('idle'), hoverModelName)
+
+// Pi lists one model name under several providers; grouping names each row's provider.
+const piProviders = ['DeepSeek 账号', 'DeepSeek', 'bailian']
+
+function piChoices(grouped: boolean): SessionOptionSelectChoice[] {
+  return piProviders.map((provider) => ({
+    value: `${provider}/deepseek-v4.1-flash-1017`,
+    label: 'DeepSeek-V4.1-Flash',
+    ...(grouped ? { group: provider } : {})
+  }))
+}
+
+export const piSameModelNames = picker(piChoices(false))
+export const piGroupedByProvider = picker(piChoices(true))

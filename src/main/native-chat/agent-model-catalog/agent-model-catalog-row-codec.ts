@@ -89,6 +89,7 @@ function parseModel(value: unknown): AgentSessionModelOption | null {
         .filter((tier): tier is AgentSessionOptionChoice => tier !== null)
     : undefined
   const description = text(row.description)
+  const group = text(row.group)
   const defaultEffort = text(row.defaultEffort)
   const resolvedModel = text(row.resolvedModel)
   return {
@@ -97,6 +98,7 @@ function parseModel(value: unknown): AgentSessionModelOption | null {
     ...(resolvedModel ? { resolvedModel } : {}),
     ...(row.effortsKnown === false ? { effortsKnown: false as const } : {}),
     ...(description ? { description } : {}),
+    ...(group ? { group } : {}),
     isDefault: row.isDefault === true,
     ...(defaultEffort ? { defaultEffort } : {}),
     efforts: efforts.filter((effort): effort is AgentSessionOptionChoice => effort !== null),

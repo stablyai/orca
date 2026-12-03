@@ -188,6 +188,7 @@ export function agentPickerModelFromCatalogModel(model: CatalogModel): AgentPick
     id: model.id,
     label: model.label,
     description: model.description,
+    group: model.group,
     isDefault: model.isDefault === true,
     efforts: model.options.flatMap((option) =>
       option.id === 'effort' && option.kind.type === 'select' ? option.kind.choices : []

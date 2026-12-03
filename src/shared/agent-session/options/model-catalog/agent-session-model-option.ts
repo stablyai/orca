@@ -6,6 +6,8 @@ export type AgentSessionModelOption = {
   id: string
   label: string
   description?: string
+  /** Provider this model is listed under, where a catalog serves one name from several. Older hosts omit it. */
+  group?: string
   isDefault: boolean
   defaultEffort?: string
   /** Transient display declaration; null is observed unknown, absence supplies no evidence. */

@@ -1,11 +1,12 @@
-import { useRef, useState } from 'react'
+import { Fragment, useRef, useState } from 'react'
 import { ChevronDown, ChevronRight } from 'lucide-react'
 import { Button } from '../../ui/button'
-import { Select, SelectContent, SelectItem } from '../../ui/select'
+import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel } from '../../ui/select'
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuLabel,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
   DropdownMenuTrigger
@@ -17,10 +18,14 @@ import {
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { useLegacyModelsExpanded } from '../use-legacy-models-expanded'
+import {
+  choiceSectionKey,
+  choiceSections
+} from '../../../../../shared/native-chat/input/session-options/native-chat-choice-sections'
 
 const LEGACY_TOGGLE = '__legacy__'
 
-type AgentChoice = { value: string; label: string; legacy?: boolean }
+type AgentChoice = { value: string; label: string; legacy?: boolean; group?: string }
 
 export function AgentChoiceMenu({
   label,
@@ -53,6 +58,9 @@ export function AgentChoiceMenu({
   const folded = (choice: AgentChoice) => Boolean(choice.legacy)
   const mainChoices = choices.filter((choice) => !folded(choice))
   const legacyChoices = choices.filter(folded)
+  // A catalog serving one name from several providers names each row's provider as its heading.
+  const sections = choiceSections(mainChoices)
+  const grouped = sections.length > 1
   const shownLegacy = legacyExpanded ? legacyChoices : []
   const toggleBody = (
     <>
@@ -78,6 +86,8 @@ export function AgentChoiceMenu({
         onSelect={() => onChange(choice.value)}
       >
         <span className="min-w-0 truncate py-0.5">{choice.label}</span>
+        {/* A radio item's name is its own text; the heading beside it is not part of it. */}
+        {grouped && choice.group ? <span className="sr-only">{choice.group}</span> : null}
       </DropdownMenuRadioItem>
     )
     return (
@@ -105,7 +115,16 @@ export function AgentChoiceMenu({
           </DropdownMenuTrigger>
           <DropdownMenuContent align="start" collisionPadding={8} className="w-80">
             <DropdownMenuRadioGroup value={value}>
-              {mainChoices.map(radioItem)}
+              {grouped
+                ? sections.map((section) => (
+                    <Fragment key={choiceSectionKey(section)}>
+                      {section.heading ? (
+                        <DropdownMenuLabel>{section.heading}</DropdownMenuLabel>
+                      ) : null}
+                      {section.choices.map(radioItem)}
+                    </Fragment>
+                  ))
+                : sections[0].choices.map(radioItem)}
               {shownLegacy.map(radioItem)}
               {legacyChoices.length > 0 ? (
                 <DropdownMenuItem
@@ -159,7 +178,14 @@ export function AgentChoiceMenu({
       >
         <SourceControlActionOptionTrigger label={current} disabled={disabled} />
         <SelectContent>
-          {mainChoices.map(selectItem)}
+          {grouped
+            ? sections.map((section) => (
+                <SelectGroup key={choiceSectionKey(section)}>
+                  {section.heading ? <SelectLabel>{section.heading}</SelectLabel> : null}
+                  {section.choices.map(selectItem)}
+                </SelectGroup>
+              ))
+            : sections[0].choices.map(selectItem)}
           {shownLegacy.map(selectItem)}
           {legacyChoices.length > 0 ? (
             <SelectItem value={LEGACY_TOGGLE} aria-expanded={legacyExpanded}>

@@ -88,6 +88,7 @@ export function discoveredModel(
     ...(model.resolvedModel ? { resolvedModel: model.resolvedModel } : {}),
     label: model.label,
     ...(model.description ? { description: model.description } : {}),
+    ...(model.group ? { group: model.group } : {}),
     ...(model.isDefault ? { isDefault: true } : {}),
     ...(model.supportsAutoMode !== undefined ? { supportsAutoMode: model.supportsAutoMode } : {}),
     options: [

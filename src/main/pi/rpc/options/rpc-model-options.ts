@@ -3,7 +3,7 @@ import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
 import { PI_THINKING_LEVELS } from '../../../../shared/agent-session/options/reconciliation/structured-agent-session-effective-effort'
 import type { AgentSessionOptionsResult } from '../../../../shared/agent-session/options/protocol/agent-session-options-result'
 import { isPiModelOptionId } from '../../../../shared/agent-session/options/catalog-providers/agent-session-option-catalog-pi'
-import { piRpcModelSchema } from './rpc-model-schema'
+import { piRpcModelSchema, type PiRpcModel } from './rpc-model-schema'
 
 export type PiRpcRequester = {
   request(
@@ -37,6 +37,11 @@ export function parsePiModelOptionId(value: string): { provider: string; modelId
   return { provider: value.slice(0, slash), modelId: value.slice(slash + 1) }
 }
 
+/** Pi lists one model under several providers, so each row names the provider serving it. */
+export function piModelProviderGroup(model: Pick<PiRpcModel, 'provider'>): string {
+  return model.provider
+}
+
 /** Native inventory projection shared by running chats and the pre-session catalog. */
 export async function readPiRpcModelOptions(
   rpc: PiRpcRequester,
@@ -59,6 +64,7 @@ export async function readPiRpcModelOptions(
     return {
       id,
       label: model.name || id,
+      group: piModelProviderGroup(model),
       isDefault: false,
       efforts
     }

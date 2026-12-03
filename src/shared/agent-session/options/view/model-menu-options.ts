@@ -93,6 +93,7 @@ export function modelMenuOptions(
               id: model.id,
               label: model.label,
               description: model.description,
+              group: model.group,
               isDefault: model.isDefault === true,
               efforts: effort?.type === 'select' ? effort.choices : [],
               ...(effort?.type === 'select' ? { defaultEffort: effort.defaultValue } : {})
