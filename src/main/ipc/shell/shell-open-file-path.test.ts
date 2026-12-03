@@ -1,3 +1,4 @@
+import { normalize } from 'node:path'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { IpcMainInvokeEvent } from 'electron'
 import type { IpcHandleListener, IpcHandleRegistrar } from '../lazy-ipc-handle-group'
@@ -142,6 +143,9 @@ describe('shell:openFilePath (#55219 WSL runtime owner)', () => {
     const opened = await openFilePath(FAKE_IPC_EVENT, '/tmp/local-doc.txt', 'local')
 
     expect(opened).toBe(true)
-    expect(mocks.openPathInDefaultApp).toHaveBeenCalledWith('/tmp/local-doc.txt', undefined)
+    expect(mocks.openPathInDefaultApp).toHaveBeenCalledWith(
+      normalize('/tmp/local-doc.txt'),
+      undefined
+    )
   })
 })
