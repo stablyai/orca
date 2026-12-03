@@ -25432,7 +25432,7 @@
     "worktreeCardsIntroNotice": {
       "dismiss": "Ahora no",
       "switchLabel": "Estilo de tarjeta",
-      "laterToast": "Prueba las nuevas tarjetas cuando quieras en Opciones de espacio de trabajo › Estilo de tarjeta",
+      "laterToast": "Prueba las tarjetas Minimal cuando quieras en Opciones de espacio de trabajo › Estilo de tarjeta",
       "saveFailedToast": "No se pudo guardar el estilo de tarjeta. Inténtalo de nuevo."
     },
     "revealFiltered": {

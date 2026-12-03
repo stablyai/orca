@@ -24420,7 +24420,7 @@
     "worktreeCardsIntroNotice": {
       "dismiss": "나중에",
       "switchLabel": "카드 스타일",
-      "laterToast": "워크스페이스 옵션 › 카드 스타일에서 언제든지 새 카드를 사용해 볼 수 있습니다",
+      "laterToast": "워크스페이스 옵션 › 카드 스타일에서 언제든지 Minimal 카드를 사용해 볼 수 있습니다",
       "saveFailedToast": "카드 스타일을 저장하지 못했습니다. 다시 시도하세요."
     },
     "revealFiltered": {

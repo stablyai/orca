@@ -79,7 +79,7 @@
     "worktreeCardsIntroNotice": {
       "dismiss": "Şimdi değil",
       "switchLabel": "Kart stili",
-      "laterToast": "Yeni kartları istediğiniz zaman deneyin: Çalışma alanı seçenekleri › Kart stili",
+      "laterToast": "Minimal kartları istediğiniz zaman deneyin: Çalışma alanı seçenekleri › Kart stili",
       "saveFailedToast": "Kart stili kaydedilemedi. Tekrar deneyin."
     },
     "revealFiltered": {

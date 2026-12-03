@@ -86,7 +86,7 @@
     "worktreeCardsIntroNotice": {
       "dismiss": "暫不",
       "switchLabel": "卡片樣式",
-      "laterToast": "可隨時在 工作區選項 › 卡片樣式 中試用新卡片",
+      "laterToast": "可隨時在 工作區選項 › 卡片樣式 中試用 Minimal 卡片",
       "saveFailedToast": "無法儲存卡片樣式。請再試一次。"
     },
     "revealFiltered": {

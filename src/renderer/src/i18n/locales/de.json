@@ -86,7 +86,7 @@
     "worktreeCardsIntroNotice": {
       "dismiss": "Nicht jetzt",
       "switchLabel": "Kartenstil",
-      "laterToast": "Die neuen Karten jederzeit ausprobieren unter Arbeitsbereichsoptionen › Kartenstil",
+      "laterToast": "Minimal-Karten jederzeit ausprobieren unter Arbeitsbereichsoptionen › Kartenstil",
       "saveFailedToast": "Kartenstil konnte nicht gespeichert werden. Versuche es erneut."
     },
     "revealFiltered": {

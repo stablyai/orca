@@ -24124,7 +24124,7 @@
     "worktreeCardsIntroNotice": {
       "dismiss": "後で",
       "switchLabel": "カードのスタイル",
-      "laterToast": "ワークスペースのオプション › カードのスタイル からいつでも新しいカードを試せます",
+      "laterToast": "ワークスペースのオプション › カードのスタイル からいつでも Minimal カードを試せます",
       "saveFailedToast": "カードのスタイルを保存できませんでした。もう一度お試しください。"
     },
     "revealFiltered": {

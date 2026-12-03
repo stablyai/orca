@@ -505,7 +505,7 @@
     "worktreeCardsIntroNotice": {
       "dismiss": "Agora não",
       "switchLabel": "Estilo dos cartões",
-      "laterToast": "Experimente os novos cartões quando quiser em Opções do espaço de trabalho › Estilo dos cartões",
+      "laterToast": "Experimente os cartões Minimal quando quiser em Opções do espaço de trabalho › Estilo dos cartões",
       "saveFailedToast": "Não foi possível salvar o estilo dos cartões. Tente novamente."
     },
     "revealFiltered": {

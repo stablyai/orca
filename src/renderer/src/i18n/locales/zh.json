@@ -24139,7 +24139,7 @@
     "worktreeCardsIntroNotice": {
       "dismiss": "暂不",
       "switchLabel": "卡片样式",
-      "laterToast": "可随时在 工作区选项 › 卡片样式 中试用新卡片",
+      "laterToast": "可随时在 工作区选项 › 卡片样式 中试用 Minimal 卡片",
       "saveFailedToast": "无法保存卡片样式。请重试"
     },
     "botsSplit": {

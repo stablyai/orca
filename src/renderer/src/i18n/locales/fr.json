@@ -25020,7 +25020,7 @@
     "worktreeCardsIntroNotice": {
       "dismiss": "Pas maintenant",
       "switchLabel": "Style des cartes",
-      "laterToast": "Essayez les nouvelles cartes à tout moment depuis Options des espaces de travail › Style des cartes",
+      "laterToast": "Essayez les cartes Minimal à tout moment depuis Options des espaces de travail › Style des cartes",
       "saveFailedToast": "Impossible d'enregistrer le style des cartes. Réessayez."
     },
     "revealFiltered": {
