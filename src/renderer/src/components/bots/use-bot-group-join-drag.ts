@@ -33,6 +33,9 @@ type Session = {
   pointerId: number
   startX: number
   startY: number
+  /** The pointer's latest position, so a scroll can measure again where it rests. */
+  pointerX: number
+  pointerY: number
   bot: DraggedBot
   source: HTMLElement
   /** A member's drag draws its own floating copy; a bot in no group's is the reorder drag's. */
@@ -94,19 +97,37 @@ export function useBotGroupJoinDrag({
   })
   useHeaderDragBodyCursor(draggingId !== null)
 
-  const measure = useCallback(
-    (pointerY: number, bot: DraggedBot): BotGroupDrop => {
+  // Measures where the pointer rests now: on each move, on a scroll under a still pointer, and at
+  // release, so a drop joins only the group row that is under the pointer.
+  const track = useCallback(
+    (session: Session): void => {
       const rows = [
         ...(listRef.current?.querySelectorAll<HTMLElement>(`[${BOT_GROUP_DROP_TARGET_ATTR}]`) ?? [])
       ].flatMap((element) => {
         const groupId = element.getAttribute(BOT_GROUP_DROP_TARGET_ATTR) ?? ''
         const target = targetsRef.current.get(groupId)
-        const { top, bottom } = element.getBoundingClientRect()
+        const { left, right, top, bottom } = element.getBoundingClientRect()
         return target
-          ? [{ groupId, hostId: target.group.hostId, memberIds: target.memberIds, top, bottom }]
+          ? [
+              {
+                groupId,
+                hostId: target.group.hostId,
+                memberIds: target.memberIds,
+                left,
+                right,
+                top,
+                bottom
+              }
+            ]
           : []
       })
-      return botGroupDropAt(pointerY, rows, { id: bot.key, hostId: bot.hostId })
+      const next = botGroupDropAt({ x: session.pointerX, y: session.pointerY }, rows, {
+        id: session.bot.key,
+        hostId: session.bot.hostId
+      })
+      session.drop = next
+      heldRef.current = next.kind !== 'between'
+      setDrop((current) => (sameDrop(current, next) ? current : next))
     },
     [listRef]
   )
@@ -152,6 +173,8 @@ export function useBotGroupJoinDrag({
         pointerId: event.pointerId,
         startX: event.clientX,
         startY: event.clientY,
+        pointerX: event.clientX,
+        pointerY: event.clientY,
         bot,
         source: event.currentTarget,
         floating,
@@ -207,14 +230,28 @@ export function useBotGroupJoinDrag({
           pointerY: move.clientY
         })
       }
-      const next = measure(move.clientY, session.bot)
-      session.drop = next
-      heldRef.current = next.kind !== 'between'
-      setDrop((current) => (sameDrop(current, next) ? current : next))
+      session.pointerX = move.clientX
+      session.pointerY = move.clientY
+      track(session)
     }
     const onUp = (up: PointerEvent): void => {
-      if (up.pointerId === sessionRef.current?.pointerId) {
-        end(true)
+      const session = sessionRef.current
+      if (!session || up.pointerId !== session.pointerId) {
+        return
+      }
+      if (session.promoted) {
+        session.pointerX = up.clientX
+        session.pointerY = up.clientY
+        track(session)
+      }
+      end(true)
+    }
+    // Rows move under a still pointer while the list scrolls (wheel or the reorder's autoscroll).
+    const list = listRef.current
+    const onScroll = (): void => {
+      const session = sessionRef.current
+      if (session?.promoted) {
+        track(session)
       }
     }
     const onCancel = (): void => end(false)
@@ -228,14 +265,16 @@ export function useBotGroupJoinDrag({
     window.addEventListener('pointercancel', onCancel)
     window.addEventListener('keydown', onKeyDown)
     window.addEventListener('blur', onCancel)
+    list?.addEventListener('scroll', onScroll, { passive: true })
     return () => {
       window.removeEventListener('pointermove', onMove)
       window.removeEventListener('pointerup', onUp)
       window.removeEventListener('pointercancel', onCancel)
       window.removeEventListener('keydown', onKeyDown)
       window.removeEventListener('blur', onCancel)
+      list?.removeEventListener('scroll', onScroll)
     }
-  }, [armed, end, measure])
+  }, [armed, end, track, listRef])
 
   // A drag torn down mid-flight takes its floating copy with it.
   useEffect(() => () => sessionRef.current?.preview?.preview.remove(), [])
