@@ -25,6 +25,7 @@ export type FakeServer = {
   refused: (number | string)[]
   /** Answers the thread/start held by `holdOpen`. */
   releaseOpen: () => void
+  finishUnload: (threadId: string) => void
   crash: () => void
   /** The server goes unusable without its exit being proven yet. */
   closeTransport: () => void
@@ -40,6 +41,7 @@ export function fakeCodex(
   codex: {
     listUnsupported?: boolean
     unsubscribeFails?: boolean
+    deferUnloads?: boolean
     interruptRefused?: boolean
     windowsJob?: () => CodexSharedServerWindowsJob
   } = {}
@@ -55,6 +57,7 @@ export function fakeCodex(
     const held: (() => void)[] = []
     const loadedThreads = new Set<string>()
     const materializedThreads = new Set<string>()
+    const closingThreads = new Set<string>()
     const server: FakeServer = {
       pid: 5000 + servers.length,
       handlers,
@@ -63,6 +66,10 @@ export function fakeCodex(
       readingPaused: false,
       refused: [],
       releaseOpen: () => {},
+      finishUnload: (threadId) => {
+        closingThreads.delete(threadId)
+        handlers.onNotification?.('thread/closed', { threadId })
+      },
       crash: () => {
         closed = true
         handlers.onClose?.(new Error('codex crashed'))
@@ -116,6 +123,12 @@ export function fakeCodex(
         if (method === 'thread/resume' && params?.gone === true) {
           throw new Error('codex app-server thread/resume failed: no rollout found')
         }
+        if (method === 'thread/resume' && closingThreads.has(threadId)) {
+          throw toCodexAppServerResponseError(method, {
+            code: -32600,
+            message: `thread ${threadId} is closing; retry thread/resume after the thread is closed`
+          })
+        }
         if (method === 'thread/backgroundTerminals/list' && codex.listUnsupported) {
           throw new CodexAppServerUnsupportedError('codex app-server does not support list')
         }
@@ -126,7 +139,17 @@ export function fakeCodex(
           throw new Error('codex app-server thread/unsubscribe failed')
         }
         if (method === 'thread/unsubscribe') {
-          loadedThreads.delete(threadId)
+          const loaded = loadedThreads.delete(threadId)
+          const result = { status: loaded ? 'unsubscribed' : 'notLoaded' }
+          options?.onReply?.(result)
+          if (loaded) {
+            if (codex.deferUnloads) {
+              closingThreads.add(threadId)
+            } else {
+              server.finishUnload(threadId)
+            }
+          }
+          return result
         }
         if (method === 'thread/loaded/list') {
           const result = { data: [...loadedThreads], nextCursor: null }

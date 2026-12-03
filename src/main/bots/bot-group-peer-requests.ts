@@ -200,6 +200,11 @@ export function reserveGroupMailTurn(
   const told = mails.every((mail) => mail.type === 'status')
   const answeredBy =
     asker && first.targetSessionId !== member.sessionId ? botOf(first.targetSessionId) : undefined
+  const mailFollowUp =
+    fromItems ||
+    (asker &&
+      first.targetSessionId === member.sessionId &&
+      mails.every((mail) => mail.type === 'worker_done'))
   groups.store.append({
     id,
     groupId: group.id,
@@ -215,6 +220,7 @@ export function reserveGroupMailTurn(
           : `${bot.name} followed up`,
     createdAt: Date.now(),
     ...(fromItems ? { fromItems: true as const } : {}),
+    ...(mailFollowUp ? { mailFollowUp: true as const } : {}),
     ...(ownRequest === 'reports' ? { fromReports: true as const } : {}),
     ...(ownRequest ? {} : { rootRequestId: first.rootRequestId, rootSequence: first.rootSequence }),
     ...(requester

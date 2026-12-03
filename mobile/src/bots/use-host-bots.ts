@@ -8,7 +8,7 @@ import type { MobileRelayHost } from '../../../src/shared/remote-runtime/relay/m
 import { rpcClientForExecutionHost } from '../worktree/execution-hosts/execution-host-scoped-rpc-client'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import type { ConnectionState } from '../transport/connection/connection-state'
-import { shownHostBotListings, type HostBotListing } from './host-bot-listing'
+import { mergeHostBotListing, shownHostBotListings, type HostBotListing } from './host-bot-listing'
 import { hostBotsKey } from './host-bots-read'
 import {
   ALL_FACTS,
@@ -65,24 +65,7 @@ function startBotListingReads(args: {
         previous.some((entry) => entry.hostId === hostId) ? previous : [...previous, listing]
       )
     } else if (listing) {
-      setListings((previous) => {
-        const last = previous.find((entry) => entry.hostId === hostId)
-        const kept = listing.kind === 'listed' && last && last.kind === 'listed' ? last : null
-        const groups =
-          kept && listing.kind === 'listed' && !listing.groups ? kept.groups : undefined
-        // A read without own work, or whose own-work read failed, keeps the last: a failed refresh
-        // never falls back to counting everyone's work.
-        const keepOwnWork = kept && listing.kind === 'listed' && !listing.ownChats
-        const threadFacts = {
-          ...(kept && !threads && kept.links ? { links: kept.links } : {}),
-          ...(keepOwnWork && kept.ownChats ? { ownChats: kept.ownChats } : {}),
-          ...(keepOwnWork && kept.othersWork ? { othersWork: kept.othersWork } : {})
-        }
-        return [
-          ...previous.filter((entry) => entry.hostId !== hostId),
-          { ...listing, ...threadFacts, ...(groups ? { groups } : {}) }
-        ]
-      })
+      setListings((previous) => mergeHostBotListing(previous, hostId, listing, threads))
     }
     if (listing?.kind === 'listed' && !listing.groups) {
       groupsUnread.add(hostId)

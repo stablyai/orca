@@ -23,6 +23,9 @@ export type OrchestrationEnvironmentCallOptions = {
   prepareGuard?: RuntimeRequestGuard
   contractVerified?: boolean
   expectedEnvironmentPairingRevision?: number
+  /** Probe a server for a read without making it an active status/connection owner. */
+  observeOnly?: true
+  signal?: AbortSignal
   /** Only send if this host already has a ready connection; never wake an idle or disconnected server. */
   readyOnly?: boolean
 }
@@ -32,6 +35,8 @@ export type OrchestrationEnvironmentSendOptions = {
   prepareGuard?: RuntimeRequestGuard
   /** Send only to this host incarnation; any other answers runtime_environment_changed before sending. */
   expectedRuntimeId?: string
+  observeOnly?: true
+  signal?: AbortSignal
   /** Only send if this host already has a ready connection; never wake an idle or disconnected server. */
   readyOnly?: boolean
 }

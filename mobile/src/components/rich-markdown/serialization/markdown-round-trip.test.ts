@@ -148,6 +148,43 @@ describe('the editor document, from markdown and back', () => {
     expect(currentMarkdown(scope)).toBe('_ a *b* and **c d**')
   })
 
+  it('writes the spaces and breaks at the edge of marked text outside its delimiters', () => {
+    // CommonMark leaves `**hello **world` unclosed, so desktop and GitHub would show the asterisks.
+    const { scope, editor } = surface('')
+    for (const [typed, markdown] of [
+      ['<p><b>hello </b>world and<i> more</i></p>', '**hello** world and *more*'],
+      ['<p>a<b> </b>b<s>c<br></s>d</p>', 'a b~~c~~\nd'],
+      ['<ul><li><p><b>do <br></b>it</p></li></ul>', '- **do** <br />it']
+    ]) {
+      editor.innerHTML = typed
+      expect(currentMarkdown(scope), typed).toBe(markdown)
+    }
+  })
+
+  it('keeps asterisks and tildes with a space inside their edge as text', () => {
+    for (const markdown of ['area = 2 * 3 * 4', '**hello **world', '~~ a ~~']) {
+      const { scope, html } = surface(markdown)
+      expect(html, markdown).toBe(`<p>${markdown}</p>`)
+      expect(currentMarkdown(scope), markdown).toBe(markdown)
+    }
+    // Only the rejected delimiter stays text; a later one that hugs its text still marks.
+    const markdown = 'x * a *b* and **c **d** and 2 * `n` * 4'
+    const { scope, html } = surface(markdown)
+    expect(html).toBe(
+      '<p>x * a <em>b</em> and **c <strong>d</strong> and 2 * <code>n</code> * 4</p>'
+    )
+    expect(currentMarkdown(scope)).toBe(markdown)
+    // Only the character just inside a delimiter counts, so text may start or end with `*` or `~`.
+    for (const [marked, html] of [
+      ['**~ 5 min** left', '<p><strong>~ 5 min</strong> left</p>'],
+      ['~~* x~~ and *x ~*', '<p><s>* x</s> and <em>x ~</em></p>']
+    ]) {
+      const read = surface(marked)
+      expect(read.html, marked).toBe(html)
+      expect(currentMarkdown(read.scope), marked).toBe(marked)
+    }
+  })
+
   it('reads a fence whose info string has spaces as one code block and saves it unchanged', () => {
     const markdown = [
       'Before',
@@ -277,6 +314,78 @@ describe('the editor document, from markdown and back', () => {
     // The control, so the guard is not swallowing the readers it falls back from.
     expect(render('# ok')).toBe('<h1>ok</h1>')
     expect(render('- ok')).toBe('<ul><li><p>ok</p></li></ul>')
+  })
+
+  it('keeps a backslash-escaped * or _ as text rather than opening emphasis', () => {
+    const markdown = 'Multiply 5 \\* 3 \\* 2, then \\_hidden\\_ and \\\\*real*'
+    const { scope, html } = surface(markdown)
+
+    expect(html).toBe('<p>Multiply 5 \\* 3 \\* 2, then \\_hidden\\_ and \\\\<em>real</em></p>')
+    expect(currentMarkdown(scope)).toBe(markdown)
+  })
+
+  it('keeps emphasis typed right after a backslash through save and reopen', () => {
+    const typed = surface('')
+    typed.editor.innerHTML =
+      '<p>C:\\<em>foo</em> a\\<strong>b</strong> <em>C:\\Users\\</em> \\\\<em>c</em></p>'
+    const saved = currentMarkdown(typed.scope)
+
+    expect(saved).toBe('C:\\\\*foo* a\\\\**b** *C:\\Users\\* \\\\*c*')
+    const reopened = surface(saved)
+    expect(reopened.html).toBe(
+      '<p>C:\\\\<em>foo</em> a\\\\<strong>b</strong> <em>C:\\Users\\</em> \\\\<em>c</em></p>'
+    )
+    expect(currentMarkdown(reopened.scope)).toBe(saved)
+  })
+
+  it('escapes a backslash that a WebKit span ends before emphasis, but not before a typed *', () => {
+    const span = '<span style="font-family: x;">C:\\</span>'
+    const typed = surface('')
+    typed.editor.innerHTML = `<p>${span}<em>foo</em></p><ul><li>${span}<em>bar</em><br></li></ul><p>C:\\<span>*star</span></p>`
+    const saved = currentMarkdown(typed.scope)
+
+    expect(saved).toBe(['C:\\\\*foo*', '', '- C:\\\\*bar*', '', 'C:\\*star'].join('\n'))
+    const reopened = surface(saved)
+    expect(reopened.editor.querySelectorAll('em')).toHaveLength(2)
+    expect(currentMarkdown(reopened.scope)).toBe(saved)
+  })
+
+  it.each([
+    ['<p>C:\\<span>\\</span><em>foo</em></p>', 'C:\\\\*foo*'],
+    ['<p><span>a\\</span><span>\\</span><em>foo</em></p>', 'a\\\\*foo*'],
+    ['<p>C:\\<span><!-- c --><em>foo</em></span></p>', 'C:\\\\*foo*'],
+    ['<p>C:\\<span><span></span><em>foo</em></span></p>', 'C:\\\\*foo*']
+  ])('keeps the italics after %s is saved and reopened', (html, expected) => {
+    const typed = surface('')
+    typed.editor.innerHTML = html
+    const saved = currentMarkdown(typed.scope)
+
+    expect(saved).toBe(expected)
+    const reopened = surface(saved)
+    expect(reopened.editor.querySelectorAll('em')).toHaveLength(1)
+    expect(currentMarkdown(reopened.scope)).toBe(saved)
+  })
+
+  it('renders an image inside a link as a linked image, like a README badge', () => {
+    const markdown =
+      '[![CI](https://example.com/ci.svg)](https://example.com/actions) [![docs](docs/logo.png)](docs/README.md)'
+    const { scope, editor } = surface(markdown)
+
+    const links = editor.querySelectorAll('a')
+    expect(links).toHaveLength(2)
+    expect(links[0]!.getAttribute('href')).toBe('https://example.com/actions')
+    expect(links[0]!.innerHTML).toBe('<img src="https://example.com/ci.svg" alt="CI">')
+    expect(links[1]!.getAttribute('href')).toBe('docs/README.md')
+    expect(links[1]!.querySelector('img')?.getAttribute('alt')).toBe('docs')
+    expect(currentMarkdown(scope)).toBe(markdown)
+  })
+
+  it('renders link text without reading another link in it, so stacked link openers stay shallow', () => {
+    const scope = createRichMarkdownEditorScope(quietRichMarkdownEditorHost())
+    const html = markdownToHtml(scope, '[![a](b)'.repeat(10_000))
+
+    expect(html.match(/<a /g)).toHaveLength(1)
+    expect(html.match(/<img /g)).toHaveLength(9_999)
   })
 
   it('round-trips a table cell that holds a pipe, and the backslash that hid it', () => {

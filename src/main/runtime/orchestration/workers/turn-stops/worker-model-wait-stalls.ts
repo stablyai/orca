@@ -1,16 +1,13 @@
 import type { FleetModelWait } from '../../../../../shared/orchestration/fleet/orchestration-fleet-projection'
 
-/** Workers whose model went quiet past the model-wait limit, as worker-show and worker-list show
+/** Workers whose model or root tool went quiet past its limit, as worker-show and worker-list show
  *  them. In memory only: after a restart a worker reads as plain working until its watch sees the
  *  silence again. Owners clear their own entry via the returned disposer on activity or teardown;
  *  reads only project the map without side effects. */
 const stalls = new Map<string, FleetModelWait>()
 
 export function recordWorkerModelWaitStall(dispatchId: string, stall: FleetModelWait): () => void {
-  const entry: FleetModelWait =
-    stall.toolReturnedAt === undefined
-      ? { since: stall.since }
-      : { since: stall.since, toolReturnedAt: stall.toolReturnedAt }
+  const entry = { ...stall }
   stalls.set(dispatchId, entry)
   return () => {
     if (stalls.get(dispatchId) === entry) {
@@ -33,7 +30,5 @@ export function readWorkerModelWaitStall(dispatchId: string): FleetModelWait | u
   if (!entry) {
     return undefined
   }
-  return entry.toolReturnedAt === undefined
-    ? { since: entry.since }
-    : { since: entry.since, toolReturnedAt: entry.toolReturnedAt }
+  return { ...entry }
 }

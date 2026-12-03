@@ -31,7 +31,7 @@ export function devicePrincipalOf(device: DeviceEntry): DevicePrincipal {
 // Dev-only rig switch: a paired desktop calls as a teammate with the workspace tier.
 const PAIRED_DEVICE_AS_TEAMMATE_TEST_SWITCH = 'ORCA_TEST_PAIRED_DEVICE_AS_TEAMMATE'
 
-export function callerScopeOf(device: DeviceEntry): RpcCallerScope {
+export function callerScopeOf(device: DeviceEntry, hasUpgradeOrigin = false): RpcCallerScope {
   if (device.scope === 'runtime' && unshippedTestSwitchOn(PAIRED_DEVICE_AS_TEAMMATE_TEST_SWITCH)) {
     return {
       kind: 'bot-share',
@@ -40,11 +40,13 @@ export function callerScopeOf(device: DeviceEntry): RpcCallerScope {
       workspaceTier: true
     }
   }
+  // WebSocket browsers send an Origin on upgrade, and the host marks session-only browser keys.
   return device.scope === 'mobile'
     ? { kind: 'mobile', delegated: device.parentDeviceId !== undefined }
     : {
         kind: 'runtime-paired',
         grants: device.grants ?? [],
+        ...(hasUpgradeOrigin || device.ephemeral ? { browser: true } : {}),
         ...(isTestRelayRuntimeDevice(device) ? { relayCredentialSelf: true as const } : {})
       }
 }

@@ -1,15 +1,15 @@
-import {
-  activateAiVaultStructuredSession,
-  structuredSessionOpenFeedback
-} from '@/lib/agent-session/open/activate-ai-vault-structured-session'
-import { pairedBotChatOpenDeps } from '@/lib/agent-session/open/open-existing-structured-session'
+import { activateAiVaultStructuredSession } from '@/lib/agent-session/open/activate-ai-vault-structured-session'
 import { cancelPendingBotThreadOpen } from '@/lib/agent-session/open/bot-thread-open-lifecycle'
 import { targetBotChatLatest } from '@/lib/agent-session/open/bot-link-item-target'
 import { botTarget, callBotRpc, type BotOnHost, type BotRef } from '@/lib/bot-hosts'
 import { activateAndRevealFolderWorkspaceWithOutcome } from '@/lib/workspace/activation/worktree-activation'
 import { showChatOpenUnavailable } from '@/lib/agent-session/open/chat-open-failure-toast'
 import { translate } from '@/i18n/i18n'
-import { watchBotOpenIntent, type BotOpenIntent } from './bot-open-intent'
+import {
+  cancelPendingChatOpen,
+  watchChatOpenIntent,
+  type ChatOpenIntent
+} from '@/lib/agent-session/open/chat-open-intent'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import {
   LOCAL_EXECUTION_HOST_ID,
@@ -25,6 +25,7 @@ import type { BotChatTreeChat } from '../../../../shared/bots/bot-chat-tree'
 import { openAgentSessionHistoryModal } from '../right-sidebar/ai-vault/panel/agent-session-history-modal'
 import { openBotAutomation } from './bot-automation-open'
 import { openWorkspaceHomeChatRow, resolveWorkspaceAction } from './workspace-agent-target'
+import { isBotGroupMemberSession } from '../../../../shared/bots/bot-group'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 
 /** A bot's home as the catalog stamps it: on the host that listed the bot, not only this computer. */
@@ -49,7 +50,7 @@ function admitHome(bot: BotHome): ReturnType<typeof activateAndRevealFolderWorks
  *  moved to another workspace since asking, so the window stays where they put it. */
 async function admitServerBotHome(
   bot: BotHome,
-  intent: BotOpenIntent
+  intent: ChatOpenIntent
 ): Promise<'opened' | 'refused' | 'notified' | 'stale'> {
   if (intent.moved()) {
     return 'stale'
@@ -77,9 +78,9 @@ async function admitServerBotHome(
 
 /** The user's click on a bot chat. A pending thread link yields to it now, as to any newer
  *  navigation, not once the Home step below has finished. */
-function clickBotOpen(): BotOpenIntent {
+function clickBotOpen(): ChatOpenIntent {
   cancelPendingBotThreadOpen()
-  return watchBotOpenIntent()
+  return watchChatOpenIntent()
 }
 
 /**
@@ -91,9 +92,21 @@ function clickBotOpen(): BotOpenIntent {
 export async function openBotChatTab(
   bot: BotHome,
   sessionId: string,
-  intent: BotOpenIntent = clickBotOpen()
+  intent: ChatOpenIntent = clickBotOpen()
 ): Promise<boolean> {
   const retry = (): Promise<boolean> => openBotChatTab(bot, sessionId)
+  if (isBotGroupMemberSession(sessionId)) {
+    const moved = intent.moved()
+    intent.stop()
+    if (moved) {
+      return false
+    }
+    return activateAiVaultStructuredSession(
+      { structuredSession: { sessionId, workspaceId: folderWorkspaceKey(bot.folderWorkspaceId) } },
+      { retry },
+      botTarget(bot)
+    )
+  }
   // The home switch below is this open's own move; nothing past it is watched.
   const home = await admitServerBotHome(bot, intent).finally(intent.stop)
   if (home !== 'opened') {
@@ -113,18 +126,7 @@ export async function openBotChatTab(
   const workspaceId = folderWorkspaceKey(bot.folderWorkspaceId)
   return activateAiVaultStructuredSession(
     { structuredSession: { sessionId, workspaceId } },
-    {
-      retry,
-      // The Home above was only just selected, so its tab stream can trail the server's reveal.
-      ...(target.kind === 'environment'
-        ? {
-            deps: {
-              ...structuredSessionOpenFeedback,
-              ...pairedBotChatOpenDeps(workspaceId)
-            }
-          }
-        : {})
-    },
+    { retry },
     target
   )
 }
@@ -153,6 +155,9 @@ async function markSeen(bot: BotRef, sessionIds: string[]): Promise<void> {
 
 /** The chat's tab when it is the one on screen, where activating it again would change nothing. */
 function shownChatTab(workspaceId: string, sessionId: string): { id: string } | null {
+  if (isBotGroupMemberSession(sessionId)) {
+    return null
+  }
   const state = useAppStore.getState()
   if (state.activeView !== 'terminal' || state.activeWorktreeId !== workspaceId) {
     return null
@@ -163,9 +168,15 @@ function shownChatTab(workspaceId: string, sessionId: string): { id: string } | 
 
 /** Opens one of the agent's chats as a focused tab in `workspaceId` (defaulting to the agent's Home).
  *  The chat already on screen goes to its newest output, its composer focused with the usual glow. */
-export function openBotSession(bot: Bot, sessionId: string, workspaceId?: string): void {
+export function openBotSession(bot: BotHome & BotRef, sessionId: string): void
+export function openBotSession(bot: Bot, sessionId: string, workspaceId?: string): void
+export function openBotSession(
+  bot: Bot | (BotHome & BotRef),
+  sessionId: string,
+  workspaceId?: string
+): void {
   // Only a viewed teammate's workspace resolves elsewhere; any other open is the agent's own Home.
-  const resolved = workspaceId ? resolveWorkspaceAction(bot, workspaceId) : null
+  const resolved = workspaceId && 'name' in bot ? resolveWorkspaceAction(bot, workspaceId) : null
   const teammate = resolved?.isOwnWorkspace === false ? resolved : null
   const shown = shownChatTab(
     resolved?.workspaceId ?? folderWorkspaceKey(bot.folderWorkspaceId),
@@ -173,6 +184,7 @@ export function openBotSession(bot: Bot, sessionId: string, workspaceId?: string
   )
   if (shown) {
     cancelPendingBotThreadOpen()
+    cancelPendingChatOpen()
     targetBotChatLatest(sessionId)
     requestNativeChatComposerFocus(shown.id, { revealDraft: true })
     return
