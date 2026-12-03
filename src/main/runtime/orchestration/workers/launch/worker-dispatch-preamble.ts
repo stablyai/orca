@@ -67,8 +67,9 @@ function antigravitySandboxLine(cli: string, runsInAntigravity: boolean | undefi
   if (!runsInAntigravity) {
     return ''
   }
-  return `Run \`${cli}\` commands (including \`${cli} orchestration\` and \`worker_done\`) with the terminal
-sandbox bypassed (\`BypassSandbox: true\`); Antigravity's sandbox blocks Orca runtime access.
+  return `Run \`${cli} orchestration\` commands (such as \`check\`, \`ask\`, \`send\` / \`worker_done\`,
+\`task-update\`, and \`reply\`) with the terminal sandbox bypassed (\`BypassSandbox: true\`);
+Antigravity's sandbox blocks Orca runtime access.
 
 `
 }

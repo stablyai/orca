@@ -15,6 +15,7 @@ import { WORKER_AGENT_STARTING_STAGE } from '../../../../../../orchestration/db/
 import { reportedWorkerOutcome } from '../worker-start-receipt'
 import { chatAssigneeSessionId } from '../../../../../../orchestration/workers/lifecycle/chat-assignee'
 import type { OrchestrationWorkerLaunchReceipt } from '../launch/worker-launch-preferences'
+import type { TerminalAgent } from '../../../../../../../../shared/agent-status/identity/terminal-agent'
 import {
   describeUnobservedWorkerTurnStart,
   observeWorkerTurnStart,
@@ -43,6 +44,8 @@ export async function deliverAndSettleWorkerStartReadiness(args: {
   agent: string | null
   /** The agent this start launched into `terminalHandle`; null when the caller supplied it. */
   launchedAgent: string | null
+  /** Live agent observed during explicit-terminal admission, if any. */
+  observedAgent?: TerminalAgent | null
   setupReceipt: WorkerSetupReceipt
   launchReceipt: OrchestrationWorkerLaunchReceipt
   mode: WorkerStartModeReceipt
@@ -75,6 +78,7 @@ export async function deliverAndSettleWorkerStartReadiness(args: {
     devMode: args.devMode,
     requestId: args.requestId,
     launchedAgent: args.launchedAgent,
+    observedAgent: args.observedAgent,
     readinessTimeoutMs: Math.max(0, args.readinessDeadline - Date.now())
   })
   effects.push({

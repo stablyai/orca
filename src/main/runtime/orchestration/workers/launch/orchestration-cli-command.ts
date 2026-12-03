@@ -9,6 +9,7 @@ import {
   hasAppEnvironment
 } from '../../../../../shared/app-lifecycle/app-environment'
 import type { OrchestrationDb } from '../../db/orchestration-db'
+import type { TerminalAgent } from '../../../../../shared/agent-status/identity/terminal-agent'
 import {
   readStructuredAgentSessionRecord,
   resolveStructuredWorkerIdentity,
@@ -58,6 +59,19 @@ export type OrchestrationCliTarget = {
   runsOnNativeWindows: boolean
   /** Present when the target agent is known; absent when unresolved so launch callers can fall back. */
   runsInAntigravity?: boolean
+}
+
+/** Prefer a live agent observed during admission over cached PTY fields, falling back to launch agent. */
+export function resolveDispatchCliTarget(
+  target: OrchestrationCliTarget,
+  observedAgent: TerminalAgent | null | undefined,
+  fallbackAgent?: string | null
+): OrchestrationCliTarget {
+  const runsInAntigravity =
+    observedAgent != null
+      ? observedAgent === 'antigravity'
+      : (target.runsInAntigravity ?? (fallbackAgent ? fallbackAgent === 'antigravity' : undefined))
+  return runsInAntigravity === undefined ? target : { ...target, runsInAntigravity }
 }
 
 const UNRESOLVED_TERMINAL_CLI_TARGET: OrchestrationCliTarget = {
