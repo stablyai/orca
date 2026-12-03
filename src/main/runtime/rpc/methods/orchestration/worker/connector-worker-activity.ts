@@ -1,6 +1,12 @@
 // The bounded read behind a connector conversation's working state: only its workers that may still
 // run, read off the runtime's thread, then projected with the runtime's liveness evidence.
-import type { OrchestrationSessionWorker } from '../../../../../../shared/orchestration-session-workers'
+import {
+  sessionWorkerIsRunning,
+  type OrchestrationSessionWorker
+} from '../../../../../../shared/orchestration-session-workers'
+import { chatPaneKey } from '../../../../../../shared/agent-session/view/structured-agent-session-projection'
+import { parseAppSshPtyId } from '../../../../../../shared/remote-runtime/ssh/ssh-pty-id'
+import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import { prefetchedSessionParties } from '../../../../orchestration/addressing/session-party-reader'
 import type { ConnectorWorkerCandidate } from '../../../../orchestration/db/connector-workers/connector-worker-candidates'
 import {
@@ -24,11 +30,21 @@ import {
 } from './session-workers-method'
 import { sessionWorkerState } from './session-worker-state'
 
-/** What a connector conversation's activity needs of each worker that may still run. */
+/** What a connector conversation's activity and event routing need of each worker that may still run. */
 export type SessionWorkerActivityFacts = Pick<
   OrchestrationSessionWorker,
   'state' | 'activity' | 'pendingQuestion'
->
+> & {
+  host: 'local' | 'remote'
+  remoteHostId?: string | null
+  needsRemotePoll?: boolean
+  paneKey?: string | null
+  ptyId?: string | null
+  chatSessionId?: string | null
+}
+
+export type ConnectorWorkerActivityRuntime = SessionWorkersRuntime &
+  Partial<Pick<OrcaRuntimeService, 'resolveTerminalPane'>>
 
 /**
  * The connector-started workers of each of these chats that may still run, by chat: their database
@@ -36,7 +52,7 @@ export type SessionWorkerActivityFacts = Pick<
  * here, with the runtime's liveness evidence.
  */
 export async function readConnectorWorkerActivity(
-  runtime: SessionWorkersRuntime,
+  runtime: ConnectorWorkerActivityRuntime,
   sessionIds: readonly string[]
 ): Promise<Map<string, SessionWorkerActivityFacts[]>> {
   const bySession = new Map<string, SessionWorkerActivityFacts[]>(
@@ -90,6 +106,20 @@ export async function readConnectorWorkerActivity(
       }
       const worker = await withStructuredLiveness(runtime, db, projected, durable)
       const state = sessionWorkerState(worker, durable)
+      const running = sessionWorkerIsRunning({ state })
+      const chatSessionId = running ? workerChatSessionId(db, worker.dispatchId, durable) : null
+      const paneKey =
+        running && worker.host.kind === 'local'
+          ? chatSessionId
+            ? chatPaneKey(chatSessionId)
+            : durable.paneKey
+          : null
+      const ptyId =
+        running && worker.host.kind === 'local' && !chatSessionId
+          ? resolveWorkerPtyId(runtime, durable)
+          : null
+      const sshTargetId = ptyId ? (parseAppSshPtyId(ptyId)?.connectionId ?? null) : null
+      const remoteHostId = worker.host.kind === 'remote' ? worker.host.id : sshTargetId
       facts.push({
         state,
         // Only a live worker's activity is read, and only its chat's row needs the structured identity.
@@ -98,16 +128,40 @@ export async function readConnectorWorkerActivity(
             ? sessionWorkerActivity(
                 worker,
                 worker.liveness.verdict === 'live' && worker.stage.activity === 'unknown'
-                  ? workerChatSessionId(db, worker.dispatchId, durable)
+                  ? chatSessionId
                   : null,
                 chatStatusRows
               )
             : 'unknown',
-        pendingQuestion: hasPendingQuestion(worker)
+        pendingQuestion: hasPendingQuestion(worker),
+        host: worker.host.kind,
+        ...(remoteHostId ? { remoteHostId } : {}),
+        // Federated remote observations are read-driven; local and relay-exit workers are event-driven.
+        ...(running && worker.host.kind === 'remote' ? { needsRemotePoll: true } : {}),
+        ...(paneKey ? { paneKey } : {}),
+        ...(ptyId ? { ptyId } : {}),
+        ...(chatSessionId ? { chatSessionId } : {})
       })
     }
   }
   return bySession
+}
+
+function resolveWorkerPtyId(
+  runtime: ConnectorWorkerActivityRuntime,
+  durable: FleetDurableWorker
+): string | null {
+  if (durable.paneKey && typeof runtime.resolveTerminalPane === 'function') {
+    try {
+      const resolved = runtime.resolveTerminalPane(durable.paneKey)
+      if (resolved.ptyId) {
+        return resolved.ptyId
+      }
+    } catch {
+      // Closed or unknown pane.
+    }
+  }
+  return null
 }
 
 function workerChatSessionId(

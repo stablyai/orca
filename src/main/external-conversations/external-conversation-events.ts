@@ -21,6 +21,7 @@ import { ChatTurns, conversationWorking } from './external-conversation-chat-tur
 import {
   allLinks,
   findLinkForPane,
+  findLinksForSession,
   type ExternalConversationLinkStore,
   type LinkedConversation
 } from './external-conversation-links'
@@ -131,6 +132,7 @@ export type ConversationEventsDeps = {
   /** The pull requests a bot conversation's work opened, read once per ended turn. */
   workLinks: (link: ExternalConversationLink) => Promise<ConnectorWorkLink[]>
   workerActivities: ConversationWorkersDeps['workerActivities']
+  workerSubscriptions?: Pick<ConversationWorkersDeps, 'subscribeWorkers' | 'subscribePtyExit'>
   /** Whether the cloud routes a bot's prompts by who raised them (prompts.audience). */
   promptsAudience: () => boolean
   /** The ended turn's owner posts to its Slack thread, taken once; null when none posted. */
@@ -167,21 +169,23 @@ export class ConversationEvents {
   private release: (() => void) | null = null
 
   constructor(private readonly deps: ConversationEventsDeps) {
-    this.activity = new ConversationTurnActivity({
+    const shared = {
       ...deps,
-      emit: (event) => this.emit(event),
-      toldTurn: (paneKey) => this.chats.toldTurn(paneKey),
-      linkedFor: (paneKey) => this.linkedFor(paneKey)
+      emit: (event: ConversationEvent) => this.emit(event),
+      linkedFor: this.linkedFor
+    }
+    this.activity = new ConversationTurnActivity({
+      ...shared,
+      toldTurn: (paneKey) => this.chats.toldTurn(paneKey)
     })
     this.chats = new ChatTurns({
-      ...deps,
-      linkedFor: (paneKey) => this.linkedFor(paneKey),
-      emit: (event) => this.emit(event),
+      ...shared,
+      ...deps.workerSubscriptions,
+      linkedForSession: (sessionId) => findLinksForSession(this.deps.store, sessionId),
       keepAdoptedTurn: ({ link, workspace }, adoptedTurn) => {
         try {
           writeLinkFact(deps.store, link, { adoptedTurn }, workspace)
         } catch (error) {
-          // Only a restarted watch reads it back; this one keeps the adoption in memory.
           console.warn('[connector] could not keep an adopted turn on its link', error)
         }
       },
@@ -194,21 +198,18 @@ export class ConversationEvents {
 
   watch(listener: ConversationWatchListener): () => void {
     if (!this.release) {
-      const unsubscribe = this.deps.onAgentPaneChange((change) => {
-        // The turn's start first, then what that turn is doing.
-        ;[this.chats, this.activity].forEach((watcher) => watcher.observe(change.paneKey))
-        this.answered.settle(change.paneKey)
-      })
-      const releaseChats = this.deps.onChatNews((news) => this.chats.news(news))
-      this.release = () => {
-        unsubscribe()
-        releaseChats()
-      }
+      const releases = [
+        this.deps.onAgentPaneChange(({ paneKey }) => {
+          ;[this.chats, this.activity].forEach((watcher) => watcher.observe(paneKey))
+          this.answered.settle(paneKey)
+        }),
+        this.deps.onChatNews((news) => this.chats.news(news)),
+        this.chats.workers.start()
+      ]
+      this.release = () => releases.forEach((release) => release())
     }
     this.listeners.add(listener)
-    // Subscribe before reading the snapshot to avoid losing intervening changes.
     const snapshot = this.snapshot()
-    // Chats closed or unlinked while nothing watched leave no turn dates behind.
     this.chats.dates.retain(new Set(snapshot.conversations.map(({ paneKey }) => paneKey)))
     this.answered.saw(snapshot)
     listener(snapshot)
@@ -234,8 +235,8 @@ export class ConversationEvents {
   /** A link dropped because its chat is gone. */
   unlinked({ workspace, link }: LinkedConversation): void {
     this.shown.forgetConversation(link)
-    this.chats.dates.forget(link.paneKey)
-    this.activity.forget(link.paneKey)
+    ;[this.chats.dates, this.activity].forEach((part) => part.forget(link.paneKey))
+    this.chats.workers.drop(link.paneKey)
     this.emit({ kind: 'unlinked', ...conversationPane(link, workspace.worktreeId) })
   }
 
@@ -262,17 +263,14 @@ export class ConversationEvents {
     this.release?.()
     this.release = null
     this.listeners.clear()
-    this.chats.clear()
-    this.activity.clear()
-    this.answered.clear()
+    ;[this.chats, this.activity, this.answered].forEach((part) => part.clear())
     this.deps.onWatchDisposed?.()
   }
 
   /** Signed out or another account: nothing the last one was told carries over. */
   reset(): void {
     this.dispose()
-    this.chats.reset()
-    this.shown.reset()
+    ;[this.chats, this.shown].forEach((part) => part.reset())
   }
 
   private snapshot(): ConversationSnapshot {
@@ -322,17 +320,15 @@ export class ConversationEvents {
     return linked && replyTargetOf(linked, this.chats.turnOf(paneKey), opener)
   }
 
-  private linkedFor(paneKey: string): LinkedConversation | null {
-    return findLinkForPane(this.deps.store, paneKey)
-  }
+  private readonly linkedFor = (paneKey: string) => findLinkForPane(this.deps.store, paneKey)
 
   /** A turn end told from outside the chats' feed (one the Slack mirror held); false with no watcher. */
   tell(event: Extract<ConversationEvent, { kind: 'turn-ended' }>): boolean {
-    if (this.listeners.size === 0) {
-      return false
+    if (this.listeners.size > 0) {
+      this.emit(event)
+      return true
     }
-    this.emit(event)
-    return true
+    return false
   }
 
   private publishPrompt(
@@ -358,7 +354,6 @@ export class ConversationEvents {
       }
     }
     for (const listener of this.listeners) {
-      // Isolate listener failures so other watchers still receive the event.
       try {
         listener(event)
       } catch (error) {

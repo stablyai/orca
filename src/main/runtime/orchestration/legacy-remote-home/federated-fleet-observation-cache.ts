@@ -21,6 +21,7 @@ type FederatedSnapshots = Awaited<ReturnType<typeof readFederatedFleetSnapshots>
 
 type Entry = {
   at: number
+  environmentId: string | undefined
   observation: FederatedFleetObservation | undefined
   error: Omit<FederatedFleetHostError, 'dispatchIds'> | undefined
   homeAutoReleaseAt: string | undefined
@@ -237,6 +238,7 @@ function remember(
     const before = cache.entries.get(id)
     const next: Entry = {
       at,
+      environmentId: snapshots.hosts.get(id) ?? error?.environmentId,
       observation: snapshots.observations.get(id),
       error: error
         ? { environmentId: error.environmentId, name: error.name, code: error.code }
@@ -257,6 +259,18 @@ function forgetOld(cache: Cache, now: number): void {
   for (const [id, entry] of cache.entries) {
     if (now - entry.at >= FORGET_AFTER_MS) {
       cache.entries.delete(id)
+    }
+  }
+}
+
+/** Forces the next read for a reconnected paired host to refresh cached observations immediately. */
+export function markFederatedFleetEnvironmentStale(
+  db: OrchestrationDb,
+  environmentId: string
+): void {
+  for (const entry of caches.get(db)?.entries.values() ?? []) {
+    if (entry.environmentId === environmentId) {
+      entry.at = 0
     }
   }
 }
