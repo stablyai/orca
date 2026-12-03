@@ -9,7 +9,7 @@ import type { AgentHookFootprint } from './agent-hook-footprint-file'
 import type { LocalAgentHookAccountPaths } from './local-agent-hook-footprint'
 import { orcaRootTraceAtEntry } from './orca-root-trace'
 
-const FOOTPRINT_WAIT_MS = 3_000
+const FOOTPRINT_WAIT_MS = 2_000
 
 type BirthProofStore = {
   profileBornThisLoad: boolean
@@ -88,11 +88,9 @@ export function startAgentHookBirthProof(
 
 /** Saved profiles start their hook setup at once, as before; only a profile created by this launch waits. */
 export function runAfterAgentHookBirthProof(
-  store: BirthProofStore,
-  dataRoot: string,
+  proof: Promise<void> | null,
   startHooks: () => void
 ): void {
-  const proof = startAgentHookBirthProof(store, dataRoot)
   if (proof) {
     void proof.then(startHooks)
   } else {
