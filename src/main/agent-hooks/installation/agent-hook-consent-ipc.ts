@@ -12,10 +12,11 @@ export function registerAgentHookConsentIpc(
   store: ConsentServiceStore,
   options: { shouldHydrateShellPath: boolean }
 ): void {
+  let service: Promise<ConsentService> | null = null
   const load = (): Promise<ConsentService> =>
-    import('./agent-hook-consent-service-instance').then((module) =>
-      module.loadAgentHookConsentService(store, options)
-    )
+    (service ??= import('./agent-hook-consent-service').then((module) =>
+      module.createAgentHookConsentService(store, options)
+    ))
   ipcMain.handle('agent-hook-consent:offer', async (_event, agent: unknown) =>
     (await load()).resolveOffer(typeof agent === 'string' ? agent : '')
   )
