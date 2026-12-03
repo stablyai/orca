@@ -257,7 +257,7 @@ describe('mobile rpc-client socket recovery', () => {
         }
       }
     })
-    const socket = mockSockets[mockSockets.length - 1]!
+    const socket = mockSockets.at(-1)!
     socket.open()
     socket.receive(JSON.stringify({ type: 'e2ee_ready' }))
     socket.receive('encrypted:{"type":"e2ee_authenticated"}')
@@ -265,7 +265,7 @@ describe('mobile rpc-client socket recovery', () => {
     for (let i = 0; i < 12; i++) {
       await vi.advanceTimersToNextTimerAsync()
       if (i < 11) {
-        mockSockets[mockSockets.length - 1]!.drop()
+        mockSockets.at(-1)!.drop()
       }
     }
     expect(client.getState()).toBe('connecting')
@@ -276,7 +276,7 @@ describe('mobile rpc-client socket recovery', () => {
 
     client.notifyForeground('app-resume')
     expect(retryLogs).toEqual([])
-    const freshSocket = mockSockets[mockSockets.length - 1]!
+    const freshSocket = mockSockets.at(-1)!
     freshSocket.open()
     freshSocket.receive(JSON.stringify({ type: 'e2ee_ready' }))
     freshSocket.receive('encrypted:{"type":"e2ee_authenticated"}')
