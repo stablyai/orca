@@ -709,6 +709,7 @@
 3 src/main/managed-server/activation/orcad-exited-own-lock.ts
 5 src/main/managed-server/activation/orcad-held-fence-tokens.ts
 1 src/main/managed-server/activation/orcad-installed-activation.ts
+1 src/main/managed-server/activation/orcad-unchanged-state-rollback.ts # one-shot supervisor boot rollback takes the activation fence through withOrcadActivationLock
 1 src/main/managed-server/install/orcad-local-build-hash.ts
 1 src/main/managed-server/install/orcad-remote-decommission.ts
 6 src/main/managed-server/install/orcad-remote-deploy.ts
