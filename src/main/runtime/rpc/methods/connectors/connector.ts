@@ -19,7 +19,10 @@ import { botTurnFor } from '../../../../bots/bot-turn-for'
 import { sessionCallerOf } from '../../../orchestration/addressing/orchestration-caller-identity'
 import { CONNECTOR_ACT_METHOD } from '../connector-act'
 import { connectorPostAttempts } from '../../../../external-conversations/connector-post-attempts'
-import { connectorAcknowledgement } from '../../../../external-conversations/connector-acknowledgement'
+import {
+  connectorAcknowledgement,
+  observeSlackAction
+} from '../../../../external-conversations/connector-acknowledgement'
 import { CONNECTOR_REACT_METHOD } from '../connector-react'
 import { chatPaneKey } from '../../../../../shared/agent-session/view/structured-agent-session-projection'
 import { CONNECTOR_LEAVE_THREAD_METHOD } from '../connector-leave-thread'
@@ -103,21 +106,31 @@ export const CONNECTOR_METHODS = [
           : {}
       const refused = connectorPostAttempts.attempted(paneKey, replyId, target.key.externalId)
       const refusedAcknowledgement = await acknowledge?.()
-      const sent = await cloud?.reply({
-        replyId,
-        conversation,
-        turnId: target.turnId,
-        text,
-        turnFor,
-        ...(review ? { review } : {}),
-        ...keyed
-      })
+      let observed: ReturnType<typeof observeSlackAction> | undefined
+      const sent = await cloud?.reply(
+        {
+          replyId,
+          conversation,
+          turnId: target.turnId,
+          text,
+          turnFor,
+          ...(review ? { review } : {}),
+          ...keyed
+        },
+        undefined,
+        refusedAcknowledgement
+          ? (transport) => (observed = observeSlackAction(transport)).transport
+          : undefined
+      )
       // Never sent, or refused outright: nothing reached the thread. A lost answer may have posted.
-      if (
+      const certain =
         !sent ||
         (!sent.ok && sent.status !== null && sent.status < 500 && sent.error !== 'post_uncertain')
-      ) {
+      if (certain) {
         refused()
+      }
+      // A stopped client's reply never left; only a request that may have reached Slack keeps it.
+      if (!observed?.uncertain() && (certain || (observed && !observed.attempted()))) {
         await refusedAcknowledgement?.()
       }
       if (!sent) {

@@ -18,7 +18,6 @@ import {
   threadMuteSaves
 } from '../../../connector-cloud/connector-thread-mute-saves'
 import { chatPaneKey } from '../../../external-conversations/external-conversation-chat'
-import { connectorAcknowledgement } from '../../../external-conversations/connector-acknowledgement'
 import { readThreadMute } from '../../../external-conversations/external-conversation-link-writes'
 import { defineMethod } from '../core'
 import { ConnectorActError } from './connector-act'
@@ -79,17 +78,14 @@ export const CONNECTOR_LEAVE_THREAD_METHOD = defineMethod({
     // Answered only once it is on disk: a leave still saving, or one whose save's outcome was
     // unknown, is saved again first.
     if (thread.muted && thread.leaveLine === turnId) {
-      const acknowledge = connectorAcknowledgement(sessionId, target)
       await alreadyLeft(store, key, turnId)
-      await acknowledge?.()
       return { ok: true as const, already: true as const }
     }
     // Replies arriving from now on wait for this leave to save or be refused, so none slips past it
     // while its turn is read or it waits in the thread's queue.
     const release = reserveThreadMuteSave(key)
     try {
-      const acknowledge = connectorAcknowledgement(sessionId, target)
-      await leaveFrom(runtime, sessionId, key, turnId, seam, store, acknowledge)
+      await leaveFrom(runtime, sessionId, key, turnId, seam, store)
     } finally {
       release()
     }
@@ -127,8 +123,7 @@ function leaveFrom(
       work: (signal: AbortSignal) => Promise<unknown>
     ) => Promise<{ outcome: string } | undefined>
   },
-  store: Parameters<typeof threadMuteSaves>[0],
-  acknowledgement: ReturnType<typeof connectorAcknowledgement>
+  store: Parameters<typeof threadMuteSaves>[0]
 ): Promise<void> {
   // Only the turn running now: a report that woke it never borrows the request before it.
   const checking = (async () => {
@@ -149,10 +144,7 @@ function leaveFrom(
       // stopped.
       if ((await checking.catch(() => 'unread')) === null && !signal.aborted) {
         save.saving = threadMuteSaves(store)(key, true, turnId)
-        await save.saving.then(
-          () => acknowledgement?.(),
-          () => undefined
-        )
+        await save.saving.catch(() => undefined)
       }
     })()
     return save.ran
