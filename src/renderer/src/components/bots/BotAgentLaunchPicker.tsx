@@ -6,6 +6,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { Check } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { AgentLaunchPicker } from '@/components/agent/AgentLaunchPicker'
+import { launchModelLabel } from '@/components/agent/agent-launch-model-label'
 import { agentLaunchSetupState } from '@/components/agent/agent-launch-setup-state'
 import { useAgentPickerDraftScope } from '@/components/agent/AgentLaunchSetupButton'
 import { useAgentLaunchPickerInventory } from '@/components/agent/use-agent-launch-picker-inventory'
@@ -87,7 +88,8 @@ function useBotAgentPickerEntries(
   choices: readonly BotAgent[],
   setup: BotAgentSetup,
   carried: AgentChatPermissionMode | undefined,
-  withPermission: boolean
+  withPermission: boolean,
+  background: boolean
 ) {
   const t = useTranslate()
   const projections = useMemo(() => new WeakMap<AgentPickerEntry, Projection>(), [])
@@ -97,9 +99,11 @@ function useBotAgentPickerEntries(
     )
     .map((entry): AgentPickerEntry => {
       const own = entry.agent === setup.agent
+      const launch = own ? setup.launch : undefined
+      const usesOwnOptions = background && !!launch?.model
       // Another agent opens on its own defaults, keeping the bot's permission where it offers it.
       const permissionMode = permissionOn(entry.agent, own ? setup.permissionMode : carried)
-      const signature = JSON.stringify([own && setup.launch, permissionMode, withPermission])
+      const signature = JSON.stringify([launch, permissionMode, withPermission, usesOwnOptions])
       const previous = projections.get(entry)
       if (previous && previous.signature === signature) {
         return previous.entry
@@ -107,6 +111,7 @@ function useBotAgentPickerEntries(
       const projected: AgentPickerEntry = {
         ...entry,
         catalog: keptSetupCatalog(entry.agent, entry.catalog),
+        ...(usesOwnOptions ? { structured: {} } : {}),
         surfaces: ['chat'],
         defaultSurface: 'chat',
         // A bot's chats take no terminal Arguments, so none may set or hide a choice here.
@@ -126,8 +131,8 @@ function useBotAgentPickerEntries(
           agent: entry.agent,
           surface: 'chat',
           choices: {
-            ...(own && setup.launch?.model ? { model: setup.launch.model } : {}),
-            options: own ? { ...setup.launch?.options } : {},
+            ...(launch?.model ? { model: launch.model } : {}),
+            options: { ...launch?.options },
             ...(permissionMode ? { permissionMode } : {})
           }
         }
@@ -165,6 +170,7 @@ export function BotAgentLaunchPicker({
   chatDefault,
   disabled,
   inherit,
+  background,
   keptPermission,
   onChange
 }: {
@@ -184,6 +190,8 @@ export function BotAgentLaunchPicker({
   disabled?: boolean
   /** Offered under the card; while chosen, the field shows it instead of `value`. */
   inherit?: BotAgentLaunchInherit
+  /** Use host Agent defaults for unattended runs. */
+  background?: { resetLabel: string }
   /** A bot from a link: the owner's permission, which another agent opens with in place of the one
    *  shown (the shown one may be this agent's fallback for it). */
   keptPermission?: BotPermissionIntent
@@ -203,14 +211,16 @@ export function BotAgentLaunchPicker({
     worktreeId,
     model,
     menuOpen,
-    catalogAgent ?? value.agent
+    catalogAgent ?? value.agent,
+    background !== undefined
   )
   const { entries, draftForEntry } = useBotAgentPickerEntries(
     observed,
     choices,
     value,
     carried,
-    withPermission
+    withPermission,
+    background !== undefined
   )
   const { model: hintedModel, observeModel } = defaultModelHint ?? {}
   const openEntry = menuOpen ? entries.find((entry) => entry.agent === value.agent) : undefined
@@ -239,9 +249,13 @@ export function BotAgentLaunchPicker({
     },
     [onChange, value.agent, carried]
   )
-  const resetLabel = t('bots.new.useChatDefaults', 'Use chat defaults')
+  const resetLabel = background?.resetLabel ?? t('bots.new.useChatDefaults', 'Use chat defaults')
   const defaults =
-    !chatDefault && !inherit ? botAgentSetupOnDefaults(value, withPermission) : undefined
+    background && inherit?.chosen
+      ? { agent: value.agent }
+      : !chatDefault && (background || !inherit)
+        ? botAgentSetupOnDefaults(value, withPermission)
+        : undefined
   const chatDefaultLabel = t('bots.new.chatDefault', 'Chat default')
   const chatDefaultChosen = Boolean(chatDefault?.chosen)
   const chatDefaultChoice = chatDefault
@@ -268,6 +282,7 @@ export function BotAgentLaunchPicker({
         model={model}
         entries={entries}
         defaultModelLabel={hintedModel?.label}
+        triggerDetail={launchModelLabel(value.agent, value.launch?.model)}
         agent={inherit?.chosen ? (inherit.agent ?? null) : value.agent}
         {...(inherit?.chosen
           ? {
@@ -291,7 +306,7 @@ export function BotAgentLaunchPicker({
             : undefined
         }
       />
-      {showChatDefaultHint && !inherit && !value.launch?.model ? (
+      {showChatDefaultHint && !background && !inherit && !value.launch?.model ? (
         // Without its own model the picker shows the owner's chat default, which the bot didn't choose.
         <p className="text-xs text-muted-foreground">
           {t(

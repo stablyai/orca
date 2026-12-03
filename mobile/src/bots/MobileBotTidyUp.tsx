@@ -4,7 +4,7 @@ import type { ReactNode } from 'react'
 import {
   botTidyUp,
   TIDY_UP_EVERY_CHOICES,
-  type BotTidyUp,
+  type BotTidyUpPatch,
   type BotTidyUpView,
   type TidyUpEvery
 } from '../../../src/shared/bots/bot-tidy-up'
@@ -20,9 +20,10 @@ import { useMobileTranslation, useMobileUiLocale } from '../i18n/use-mobile-tran
 import { useBackClaim } from '../navigation/use-back-claim'
 import { lookedWhen } from './bot-up-next-copy'
 import type { SheetBot } from './bot-sheet-operations'
+import { botAgentLabel } from './mobile-bot-sheet-copy'
 import { SettingsNote, SettingsSection } from '../settings/settings-screen-frame'
 
-export type TidyUpPage = 'every' | 'summary'
+export type TidyUpPage = 'every' | 'summary' | 'agent'
 type Run = NonNullable<BotTidyUpView['last']>
 
 function everyLabel(t: ReturnType<typeof useMobileTranslation>, every: TidyUpEvery): string {
@@ -35,13 +36,15 @@ export function MobileTidyUpSection(props: {
   bot: SheetBot
   view: BotTidyUpView | null
   disabled: boolean
-  save: (change: Partial<BotTidyUp>) => void
+  canSetAgent: boolean
+  save: (change: BotTidyUpPatch) => void
   onOpen: (page: TidyUpPage) => void
   onTidyNow: () => void
 }) {
   const t = useMobileTranslation()
   const intlLocale = intlLocaleFor(useMobileUiLocale())
   const setting = botTidyUp(props.bot)
+  const setup = setting.agentSetup
   const last = props.view?.last ?? null
   return (
     <SettingsSection
@@ -68,6 +71,19 @@ export function MobileTidyUpSection(props: {
               disabled={props.disabled}
               onPress={() => props.onOpen('every')}
             />,
+            props.canSetAgent ? (
+              <DrillRow
+                key="agent"
+                label={t('bots.settings.agentAndModel', 'Agent and model')}
+                value={
+                  setup
+                    ? [botAgentLabel(setup.agent), setup.launch?.model].filter(Boolean).join(' · ')
+                    : t('bots.tidyUp.useBotSettings', 'Use bot settings')
+                }
+                disabled={props.disabled}
+                onPress={() => props.onOpen('agent')}
+              />
+            ) : null,
             <ListRow
               key="last"
               title={t('bots.tidyUp.lastTidied', 'Last tidied')}
@@ -175,11 +191,11 @@ function Summary(props: { run: Run; busy: boolean; onUndo: (rowId: string) => vo
 
 /** How often, or the last run's changes, drilled into from Memory upkeep. */
 export function MobileTidyUpPage(props: {
-  page: TidyUpPage
+  page: Exclude<TidyUpPage, 'agent'>
   bot: SheetBot
   view: BotTidyUpView | null
   busy: boolean
-  save: (change: Partial<BotTidyUp>) => void
+  save: (change: BotTidyUpPatch) => void
   onUndo: (rowId: string) => void
   onBack: () => void
   /** Offline: How often and Undo are off. */

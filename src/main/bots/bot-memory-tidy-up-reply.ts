@@ -1,5 +1,6 @@
 // A tidy-up conversation's start and reply, and the History link for its result.
 import { OWNER_ACTS_FOR } from '../../shared/bots/bot-acts-for'
+import { botOnSetup } from '../../shared/bots/bot-agent-setup'
 import type { Bot } from '../../shared/bot-types'
 import {
   type BackgroundRunWatch,
@@ -32,7 +33,9 @@ export function startTidyUpTurn(
       start: async () => {
         await gate.beforeFirstMessage()
         refuseWhileHostShutsDown()
-        const send = await deps.sessions.startConversation(bot, {
+        const setup = bot.tidyUp?.agentSetup
+        const runBot = setup ? { ...botOnSetup(bot, setup), permissionMode: undefined } : bot
+        const send = await deps.sessions.startConversation(runBot, {
           sessionId,
           text: prompt,
           beforeFirstMessage: gate.beforeFirstMessage,

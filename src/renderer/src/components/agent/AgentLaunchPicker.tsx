@@ -92,7 +92,7 @@ export const AgentLaunchPicker = memo(
     model: NewTabAgentMenuModel
     entries?: AgentPickerEntry[]
     triggerLabel?: string
-    /** Muted after triggerLabel, as the launch summary follows an agent's name. */
+    /** Muted after triggerLabel, or used if the agent's launch summary is unavailable. */
     triggerDetail?: string
     /** In place of the agent's icon, with triggerLabel, for a choice that names no agent: the
      *  label reads muted, as a placeholder. */
@@ -318,7 +318,7 @@ export const AgentLaunchPicker = memo(
               <AgentLaunchPickerTriggerLabel
                 icon={triggerIcon ?? (agent ? <AgentVariantIcon agent={agent} size={14} /> : null)}
                 label={shownLabel}
-                detail={triggerLabel ? triggerDetail : agent ? summary : undefined}
+                detail={triggerLabel ? triggerDetail : agent ? summary || triggerDetail : undefined}
                 muted={Boolean(triggerIcon)}
               />
               <ChevronDown

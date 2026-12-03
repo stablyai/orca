@@ -21,8 +21,7 @@ type EffortOption = CatalogOption & { kind: { type: 'select' } }
 
 export type BotModelChoices = {
   models: AgentPickerModel[]
-  /** The model a new chat starts on: the bot's, else the computer's chat default. Undefined when the
-   *  listing names no default and nothing was picked. */
+  /** The saved model, or the suggested default for a normal chat. */
   modelId: string | undefined
   model: AgentPickerModel | undefined
   effort: { option: EffortOption; value: string } | undefined
@@ -41,7 +40,8 @@ type HostChoices = {
 async function readHostChoices(
   client: RpcClient,
   agent: string,
-  folderWorkspaceId: string
+  folderWorkspaceId: string,
+  background: boolean
 ): Promise<HostChoices> {
   const worktree = `id:${folderWorkspaceKey(folderWorkspaceId)}`
   const read = (waitForListing: boolean) =>
@@ -53,11 +53,13 @@ async function readHostChoices(
     )
   const [first, support] = await Promise.all([
     read(false),
-    callAgentSession<{ seedOptions?: Record<string, string> }>(
-      client,
-      'agentSession.createSupport',
-      { worktree, agent }
-    ).catch(() => undefined)
+    background
+      ? undefined
+      : callAgentSession<{ seedOptions?: Record<string, string> }>(
+          client,
+          'agentSession.createSupport',
+          { worktree, agent }
+        ).catch(() => undefined)
   ])
   // A listing still running answers when it lands, as the desktop's picker waits for it.
   let catalog = first
@@ -71,17 +73,18 @@ async function readHostChoices(
 export function useBotModelChoices(
   client: RpcClient | null,
   online: boolean,
-  bot: { agent: string; folderWorkspaceId: string; launch?: BotLaunch }
+  bot: { agent: string; folderWorkspaceId: string; launch?: BotLaunch },
+  background = false
 ): BotModelChoices | null {
   const { agent, folderWorkspaceId } = bot
   const [answer, setAnswer] = useState<{ key: string; host: HostChoices | null } | null>(null)
-  const key = `${agent}\n${folderWorkspaceId}`
+  const key = `${agent}\n${folderWorkspaceId}\n${background}`
   useEffect(() => {
     if (!client || !online) {
       return
     }
     let live = true
-    void readHostChoices(client, agent, folderWorkspaceId).then(
+    void readHostChoices(client, agent, folderWorkspaceId, background).then(
       (host) => live && setAnswer({ key, host }),
       () =>
         live && setAnswer((held) => (held?.key === key && held.host ? held : { key, host: null }))
@@ -89,7 +92,7 @@ export function useBotModelChoices(
     return () => {
       live = false
     }
-  }, [client, online, agent, folderWorkspaceId, key])
+  }, [client, online, agent, folderWorkspaceId, background, key])
   const host = answer?.key === key ? answer.host : null
   if (!host || !isTuiAgent(agent)) {
     return null
@@ -104,7 +107,8 @@ export function useBotModelChoices(
   // The bot's own picks over the chat defaults, as a new chat of the bot seeds them.
   const listed = agentPickerModels(entry, 'chat')
   const modelId =
-    bot.launch?.model ?? host.seed?.model ?? listed.find((model) => model.isDefault)?.id
+    bot.launch?.model ??
+    (background ? undefined : (host.seed?.model ?? listed.find((model) => model.isDefault)?.id))
   const models = listed.filter((model) => !model.hidden || model.id === modelId)
   const model = modelId ? listedModelDescribing(models, undefined, modelId) : undefined
   const option = agentPickerEntryOptions(entry, modelId, 'chat').find(

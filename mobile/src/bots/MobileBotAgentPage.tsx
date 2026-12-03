@@ -28,7 +28,7 @@ import { useBotModelChoices } from './use-bot-model-choices'
 import { PushLevels } from '../components/bottom-drawer/BottomDrawer'
 
 export function MobileBotAgentPage(props: {
-  bot: SheetBot
+  bot: Pick<SheetBot, 'agent' | 'folderWorkspaceId' | 'launch' | 'name'>
   client: RpcClient | null
   disabled: boolean
   online: boolean
@@ -38,14 +38,15 @@ export function MobileBotAgentPage(props: {
   onSwitch: (agent: BotAgent) => Promise<void>
   /** Saves its model and options; null goes back to the chat defaults. */
   onLaunch: (launch: BotLaunch | null) => void
+  upkeep?: { inherited: boolean; onInherit: () => void }
 }) {
   const colors = useMobileColors()
   const t = useMobileTranslation()
-  const { bot } = props
+  const { bot, upkeep } = props
   const choices = useNewBotAgentChoices(props.client)?.agents ?? null
   const [switching, setSwitching] = useState<BotAgent | null>(null)
   const [picking, setPicking] = useState<'model' | 'effort' | null>(null)
-  const modelChoices = useBotModelChoices(props.client, props.online, bot)
+  const modelChoices = useBotModelChoices(props.client, props.online, bot, upkeep !== undefined)
   useBackClaim(
     picking || switching
       ? () => {
@@ -53,7 +54,12 @@ export function MobileBotAgentPage(props: {
           setSwitching(null)
           return true
         }
-      : null
+      : upkeep
+        ? () => {
+            props.onBack.onPress()
+            return true
+          }
+        : null
   )
   const { model, modelId, effort } = modelChoices ?? {}
   const pick = (optionId: 'model' | 'effort', value: string) => {
@@ -63,7 +69,7 @@ export function MobileBotAgentPage(props: {
     const launch = pickedModel
       ? botLaunchWithPicks(bot.launch, [{ modelId: pickedModel, optionId, value }])
       : botLaunchFromChoices({ options: { ...bot.launch?.options, [optionId]: value } })
-    if (launch && JSON.stringify(launch) !== JSON.stringify(bot.launch)) {
+    if (launch && (upkeep?.inherited || JSON.stringify(launch) !== JSON.stringify(bot.launch))) {
       props.onLaunch(launch)
     }
   }
@@ -152,15 +158,26 @@ export function MobileBotAgentPage(props: {
         />
         {props.banner}
         <SettingsSection title={t('bots.settings.agent', 'Agent')} first radioGroup>
+          {upkeep ? (
+            <CheckRow
+              label={t('bots.tidyUp.useBotSettings', 'Use bot settings')}
+              radio
+              checked={upkeep.inherited}
+              disabled={props.disabled}
+              onPress={upkeep.onInherit}
+            />
+          ) : null}
           {agents.map((agent) => (
             <CheckRow
               key={agent}
               label={botAgentLabel(agent)}
               radio
-              checked={agent === bot.agent}
+              checked={agent === bot.agent && !upkeep?.inherited}
               disabled={props.disabled}
               onPress={() => {
-                if (agent !== bot.agent) {
+                if (upkeep && (upkeep.inherited || agent !== bot.agent)) {
+                  void props.onSwitch(agent)
+                } else if (!upkeep && agent !== bot.agent) {
                   setSwitching(agent)
                 }
               }}
@@ -171,7 +188,7 @@ export function MobileBotAgentPage(props: {
           <SettingsSection
             title={botAgentLabel(bot.agent)}
             footer={
-              bot.launch
+              upkeep || bot.launch
                 ? undefined
                 : t('bots.settings.usingChatDefault', 'Using your chat default.')
             }
@@ -195,11 +212,15 @@ export function MobileBotAgentPage(props: {
             ) : null}
           </SettingsSection>
         ) : null}
-        {bot.launch ? (
+        {bot.launch && !upkeep?.inherited ? (
           <SettingsSection>
             <ListRow
               leading={<RotateCcw size={18} color={colors.textPrimary} />}
-              title={t('bots.settings.useChatDefaults', 'Use chat defaults')}
+              title={
+                upkeep
+                  ? t('bots.tidyUp.useAgentDefaults', 'Use agent defaults')
+                  : t('bots.settings.useChatDefaults', 'Use chat defaults')
+              }
               disabled={props.disabled}
               onPress={() => props.onLaunch(null)}
             />
