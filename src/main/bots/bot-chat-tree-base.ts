@@ -115,6 +115,8 @@ export type BotChatBaseBuild = {
   chats: Map<string, BotChatBaseChat>
   /** The session ids the chats were read from, each the latest of its lineage. */
   sessionOfChat: Map<string, string>
+  /** Chat pane key to session id, shared with placement's `chatOfPaneKey` lookup. */
+  sessionByPaneKey: Map<string, string>
   placement: BotDispatchPlacement
   rootOf: (sessionId: string) => string
   homeRoot: string | null
@@ -308,6 +310,7 @@ export function buildBotChatBase(
     inputsKey: botChatInputsKey(inputs),
     chats,
     sessionOfChat,
+    sessionByPaneKey,
     placement,
     rootOf,
     homeRoot,

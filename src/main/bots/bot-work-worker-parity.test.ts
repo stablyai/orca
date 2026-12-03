@@ -115,7 +115,7 @@ describe('the work record through the bots DB worker', () => {
     expect(viaWorker.chatNote).toBeNull()
     expect(viaWorker.liveWork.text).toContain('dispatch:d-old working: "work d-old" · PR #12')
     expect(viaWorker.liveWork.text).toContain(
-      'dispatch:d-slack working (quiet since 00:00 UTC on Bash)'
+      'dispatch:d-slack working (quiet since 1970-01-01 00:00 UTC on Bash)'
     )
     expect(viaWorker.quietWorker[0]).toContain('working (quiet 18m on Bash)')
     expect(viaWorker.forgotten).toBe(true)

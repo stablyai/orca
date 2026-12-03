@@ -8,9 +8,9 @@ import {
 } from '@/components/contextual-tours/contextual-tour-floating-position'
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 
-// Below this much room right of the sidebar the tiles get unreadable, so the note drops under the first row.
-const MIN_SIDE_WIDTH = 260
-const MAX_WIDTH = 360
+// Below this much room right of the sidebar the note drops under the first row instead of clipping.
+const MIN_SIDE_WIDTH = 240
+const MAX_WIDTH = 316
 // Matches the floating helper's gap and collision padding.
 const SIDE_GAP = 12
 const VIEWPORT_PADDING = 12
@@ -148,7 +148,7 @@ export function WorktreeCardsIntroPanel({
       // Paint-only: native views (docked DevTools) step aside, without making this an Escape owner.
       data-paints-over-native-views=""
       // Why z-[47]: above floating terminal (45) and its toggle (46), below dialogs/sheets (50) and popovers/menus/tooltips.
-      className="fixed z-[47] rounded-xl border border-border bg-popover text-[13px] text-popover-foreground shadow-floating"
+      className="fixed z-[47] rounded-xl border border-(--notice-border) bg-(--notice-surface) text-[13px] text-popover-foreground shadow-notice"
       style={{
         ...(position?.panelPosition ?? { left: 0, top: 0, visibility: 'hidden' }),
         width: layout?.width ?? MAX_WIDTH
@@ -167,9 +167,11 @@ export function WorktreeCardsIntroPanel({
         arrowRef={arrowRef}
         placement={position?.panelPlacement ?? side ?? 'right'}
         style={position?.arrowPosition ?? { visibility: 'hidden' }}
-        className="fill-popover stroke-border"
+        className="fill-(--notice-surface) stroke-(--notice-border)"
       />
-      <div className="scrollbar-sleek max-h-[calc(100vh-24px)] overflow-y-auto p-4">{children}</div>
+      <div className="scrollbar-sleek max-h-[calc(100vh-24px)] overflow-y-auto px-3.5 py-3">
+        {children}
+      </div>
     </section>
   )
 

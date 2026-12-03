@@ -1,7 +1,7 @@
 import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
 import {
   CODEX_HOOK_LAUNCH_WAIT_MS,
-  readKnownCodexHookAnswer,
+  readKnownCodexHookAnswerAsync,
   resolveAppCodexPath,
   resolveCodexHookAnswer,
   startCodexHookHashLookup
@@ -182,7 +182,7 @@ async function findCodexAnswer(realHomeLaunch: boolean): Promise<CodexHookAnswer
     void lookup.then(() => reconcileCodexHooks({ realHomeLaunch }))
   }
   // Reuse Codex's saved answer so a slow startup probe does not disturb existing hooks.
-  return live && live.kind !== 'pending' ? live : readKnownCodexHookAnswer(codexPath)
+  return live && live.kind !== 'pending' ? live : readKnownCodexHookAnswerAsync(codexPath)
 }
 
 export const _internals = {

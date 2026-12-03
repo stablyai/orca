@@ -3728,6 +3728,8 @@
       "you": "Tú",
       "sendAgainHint": "Volver a enviar este mensaje",
       "steerHint": "Enviar sin interrumpir al modelo",
+      "interrupt": "Interrumpir y enviar",
+      "interruptHint": "Detener el turno actual del agente y enviar este mensaje ahora",
       "sendNow": "Enviar ahora"
     },
     "queuedMessageComposer": {

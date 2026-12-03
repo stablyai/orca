@@ -27,6 +27,16 @@ export class LoadedCohortMigrationOperations {
   /** Freezes each rollout's new-or-existing cohort on first load, before a save makes a fresh install look existing. */
   migrateCohortSeeds(state: PersistedState, fileExistedOnLoad: boolean): PersistedState {
     const existingProfile = fileExistedOnLoad && !isTelemetryOnlyProfile(state)
+    if (!fileExistedOnLoad) {
+      this.runtime.loadNeedsSave = true
+      state = {
+        ...state,
+        settings: {
+          ...state.settings,
+          agentHookAdmission: NEW_PROFILE_COHORT_SEEDS.agentHookAdmission
+        }
+      }
+    }
     for (const key of [
       'tabSwitchKeybindingSeed',
       'searchKeybindingSeed',
@@ -50,6 +60,7 @@ export class LoadedCohortMigrationOperations {
     // Not defaults: a writer that spreads defaults into saved settings would turn existing profiles off.
     for (const key of [
       'floatingWorkspaceInSettings',
+      'worktreeCardStyleInSettings',
       'nativeChatMarkNewMessages',
       'nativeChatComposerDetails'
     ] as const) {
@@ -137,10 +148,10 @@ export class LoadedCohortMigrationOperations {
     return { ...state, settings: { ...state.settings, nativeChatResumeWorkOnRestart: false } }
   }
 
-  /** New cards are the default for new profiles; profiles saved before without a choice keep Classic. */
+  /** New profiles start on Experimental v2; existing profiles keep Classic or Experimental v1 until they opt in. */
   seedWorktreeCardStyle(state: PersistedState, savedProfile: unknown): PersistedState {
     if (!isRecord(savedProfile) || isTelemetryOnlyProfile(savedProfile)) {
-      // Why: a new profile starts on the new cards, so there is nothing to try or announce.
+      // Why: a new profile starts on Experimental v2 with no card-style choice, so there is nothing to try or announce.
       this.runtime.loadNeedsSave = true
       return {
         ...state,
@@ -148,11 +159,20 @@ export class LoadedCohortMigrationOperations {
       }
     }
     const saved = isRecord(savedProfile.settings) ? savedProfile.settings : undefined
-    if (typeof saved?.experimentalNewWorktreeCardStyle === 'boolean') {
+    const missingStyle = typeof saved?.experimentalNewWorktreeCardStyle !== 'boolean'
+    const missingV2 = typeof saved?.experimentalWorktreeCardV2 !== 'boolean'
+    if (!missingStyle && !missingV2) {
       return state
     }
     this.runtime.loadNeedsSave = true
-    return { ...state, settings: { ...state.settings, experimentalNewWorktreeCardStyle: false } }
+    return {
+      ...state,
+      settings: {
+        ...state.settings,
+        ...(missingStyle ? { experimentalNewWorktreeCardStyle: false } : {}),
+        ...(missingV2 ? { experimentalWorktreeCardV2: false } : {})
+      }
+    }
   }
 
   /** App rail starts off for new profiles; profiles saved before without a choice also stay off. */

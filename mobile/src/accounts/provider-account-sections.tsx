@@ -1,5 +1,5 @@
 import { View } from 'react-native'
-import type { AccountsSnapshot } from './accounts-snapshot'
+import { ProviderRateLimitsSchema, type AccountsSnapshot } from './accounts-snapshot'
 import { MobileAgentIcon } from '../components/icons/MobileAgentIcon'
 import { ListGroup, ListRow, SectionHeader } from '../components/list/ListGroup'
 import { getProviderDisplayName } from '../../../src/shared/agent-usage/display/usage-provider-windows'
@@ -95,7 +95,28 @@ export function ProviderAccountSections({
       antigravitySwitchFailedTitle(t)
     )
 
-  const others = getOtherUsageProviders(snapshot)
+  const hasAntigravitySection = Boolean(
+    accountSwitch.antigravity && accountSwitch.antigravity.accounts.length > 0
+  )
+  // Mobile manages only host Antigravity accounts; never show WSL usage under a host row.
+  const isHostAntigravityUsage = snapshot.rateLimits.antigravityTarget.runtime === 'host'
+  const parsedAntigravityLive = ProviderRateLimitsSchema.safeParse(
+    snapshot.rateLimits['antigravity']
+  )
+  const antigravityLiveUsage =
+    isHostAntigravityUsage &&
+    parsedAntigravityLive.success &&
+    parsedAntigravityLive.data.provider === 'antigravity'
+      ? parsedAntigravityLive.data
+      : null
+  const antigravitySectionShowsLive =
+    hasAntigravitySection &&
+    isHostAntigravityUsage &&
+    accountSwitch.antigravity?.activeAccountId !== null
+  // Keep Antigravity in Other agents when live usage is for WSL or no saved account is active.
+  const others = getOtherUsageProviders(snapshot).filter(
+    (limits) => !(antigravitySectionShowsLive && limits.provider === 'antigravity')
+  )
   return (
     <>
       {accountSwitch.supported
@@ -112,6 +133,11 @@ export function ProviderAccountSections({
         : null}
       <AntigravityAccountSection
         state={accountSwitch.antigravity}
+        liveUsage={antigravityLiveUsage}
+        cachedAccounts={
+          isHostAntigravityUsage ? (snapshot.rateLimits.antigravityAccounts ?? []) : []
+        }
+        now={now}
         busyAccountId={busyAccountId}
         switchBlocked={switchBlocked}
         onSelect={selectAntigravity}
