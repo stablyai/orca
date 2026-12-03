@@ -55,17 +55,20 @@ describe('browser password agent page guard', () => {
   it('after a fill, every get that can return a field value or markup is refused', () => {
     tab(7)
     markBrowserPasswordAgentFilled(7)
-    for (const what of ['value', 'html', 'attr', 'styles', 'something-new']) {
+    // text too: a page script can copy the filled value into a visible element.
+    for (const what of ['value', 'html', 'attr', 'text', 'styles', 'something-new']) {
       expect(() => assertBrowserPasswordAgentMayGet(7, what)).toThrow(
         expect.objectContaining({ code: BROWSER_PASSWORD_FILLED_PAGE_CODE })
       )
     }
-    for (const what of ['text', 'title', 'url', 'count', 'box']) {
+    for (const what of ['title', 'url', 'count', 'box']) {
       expect(() => assertBrowserPasswordAgentMayGet(7, what)).not.toThrow()
     }
   })
 
   it('after a fill, script and value reads are refused until a new document loads', async () => {
+    // The new document answers that Orca did not fill it.
+    resetBrowserPasswordAgentPageGuardsForTests(async () => false)
     const page = tab(3)
     markBrowserPasswordAgentFilled(3)
     for (const kind of ['eval', 'exec', 'wait-fn'] as const) {
@@ -87,9 +90,21 @@ describe('browser password agent page guard', () => {
 
   it('clearing the fill re-allows reads (preload wrote no password)', () => {
     tab(4)
-    markBrowserPasswordAgentFilled(4)
-    clearBrowserPasswordAgentFilled(4)
+    const fill = markBrowserPasswordAgentFilled(4)
+    clearBrowserPasswordAgentFilled(4, fill)
     expect(() => assertBrowserPasswordAgentMayRead(4, '`get value`')).not.toThrow()
+  })
+
+  it("one fill's no-write answer leaves another fill on the page protected", () => {
+    tab(8)
+    const first = markBrowserPasswordAgentFilled(8)
+    const second = markBrowserPasswordAgentFilled(8)
+    clearBrowserPasswordAgentFilled(8, first)
+    expect(() => assertBrowserPasswordAgentMayRead(8, '`get value`')).toThrow(
+      expect.objectContaining({ code: BROWSER_PASSWORD_FILLED_PAGE_CODE })
+    )
+    clearBrowserPasswordAgentFilled(8, second)
+    expect(() => assertBrowserPasswordAgentMayRead(8, '`get value`')).not.toThrow()
   })
 
   it('keeps tabs apart', () => {
@@ -160,17 +175,58 @@ describe('browser password agent page guard', () => {
       expect(refused(12)).toBe(false)
     })
 
-    it('frees the tab when the document says no, or never answers', async () => {
+    it('frees the tab when the document says no', async () => {
       const page = tab(13)
       markBrowserPasswordAgentFilled(13)
       page.emit('did-navigate')
       asked[0].answer(false)
       await flush()
       expect(refused(13)).toBe(false)
+    })
+
+    it('asks once more when the document does not answer, and stays blocked if it still does not', async () => {
+      const page = tab(17)
+      markBrowserPasswordAgentFilled(17)
       page.emit('did-navigate')
+      asked[0].answer(null)
+      await flush()
+      expect(asked.map((entry) => entry.id)).toEqual([17, 17])
+      expect(refused(17)).toBe(true)
       asked[1].answer(null)
       await flush()
-      expect(refused(13)).toBe(false)
+      expect(asked).toHaveLength(2)
+      expect(() => claimBrowserPasswordAgentScript(17, 'eval')).toThrow(
+        expect.objectContaining({
+          code: BROWSER_PASSWORD_FILLED_PAGE_CODE,
+          message: expect.stringMatching(/did not answer.*loads another page/)
+        })
+      )
+      // The next document that says no frees the tab, so a slow page cannot lock it for good.
+      page.emit('did-navigate')
+      asked[2].answer(false)
+      await flush()
+      expect(refused(17)).toBe(false)
+    })
+
+    it('takes the second answer when the first goes unanswered', async () => {
+      const page = tab(18)
+      markBrowserPasswordAgentFilled(18)
+      page.emit('did-navigate')
+      asked[0].answer(null)
+      await flush()
+      asked[1].answer(true)
+      await flush()
+      expect(() => claimBrowserPasswordAgentScript(18, 'eval')).toThrow(
+        expect.objectContaining({
+          message: expect.stringMatching(/filled a saved password into it/)
+        })
+      )
+      page.emit('did-navigate')
+      asked[2].answer(null)
+      await flush()
+      asked[3].answer(false)
+      await flush()
+      expect(refused(18)).toBe(false)
     })
 
     it('ignores an answer about a document the tab already left', async () => {
@@ -196,10 +252,18 @@ describe('browser password agent page guard', () => {
       expect(refused(15)).toBe(true)
     })
 
-    it('a failed check frees the tab instead of blocking it for good', async () => {
-      resetBrowserPasswordAgentPageGuardsForTests(() => Promise.reject(new Error('gone')))
+    it('a failed check keeps this page blocked, until the tab loads one that says no', async () => {
+      let calls = 0
+      resetBrowserPasswordAgentPageGuardsForTests(() =>
+        ++calls <= 2 ? Promise.reject(new Error('gone')) : Promise.resolve(false)
+      )
       const page = tab(16)
       markBrowserPasswordAgentFilled(16)
+      page.emit('did-navigate')
+      await flush()
+      await flush()
+      expect(calls).toBe(2)
+      expect(refused(16)).toBe(true)
       page.emit('did-navigate')
       await flush()
       expect(refused(16)).toBe(false)
