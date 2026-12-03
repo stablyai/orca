@@ -373,6 +373,7 @@ describe('continuation context bounded stored-blob hydration performance contrac
     }
   })
 
+  // PR #54821: A compressed tool tail could crowd out the latest prompt and reply.
   it('recovers earlier user prompt and assistant prose behind N (1,000) and 10N (10,000) compressed 1 MiB tool-call tail rows with O(1) bounded reads and zero blob decompression', () => {
     const counts = [1_000, 10_000] as const
     const observedItemCounts: number[] = []
@@ -509,6 +510,7 @@ describe('continuation context bounded stored-blob hydration performance contrac
     expect(observedItemCounts[1]).toBe(observedItemCounts[0])
   })
 
+  // PR #54821: The fallback could materialize more message text than handoff could use.
   it('bounds fallback SQL payload materialization to O(budget) across 2 MiB and 20 MiB multi-block assistant history', () => {
     const observedFallbackBytes: number[] = []
     for (const blocksPerMessage of [8, 80]) {
@@ -604,6 +606,7 @@ describe('continuation context bounded stored-blob hydration performance contrac
     expect(observedFallbackBytes[1]).toBeLessThanOrEqual(observedFallbackBytes[0]! * 1.1)
   })
 
+  // PR #54821: Oversized saved blocks could send image bytes and nested keys to JavaScript.
   it('bounds SQL values and JavaScript parsing for N and 10N oversized message blocks', () => {
     const observedBytes: number[] = []
     for (const imageBytes of [2 * 1024 * 1024, 20 * 1024 * 1024]) {
