@@ -42,7 +42,9 @@ export function withBotItemsNeedingYou(
       current.items === value.items &&
       current.open === value.open &&
       current.seen === value.seen &&
-      current.landed === value.landed)
+      current.landed === value.landed &&
+      current.current === value.current &&
+      current.knownUpTo === value.knownUpTo)
   ) {
     return previous
   }
@@ -170,11 +172,11 @@ export function pruneBotItemMarks(
   for (const [botKey, keys] of keysByBot) {
     const bot = countedBotsByKey.get(botKey)
     const state = bot && itemsByBot.get(botKey)
-    // Only a current list decides: a kept or behind one may miss an item another device has marked since.
+    // Only a current list decides: a kept, behind or failed one may miss an item another device has marked since.
     if (bot && state?.open && state.items && state.current) {
       // The older of the visit's cursor and the bot's: a row read only by its mark must not flip mid-visit.
       const seen = state.seen === null ? null : Math.min(state.seen, readBotItemsSeen(bot))
-      const view = { listed: state.items, seen }
+      const view = { listed: state.items, seen, knownUpTo: state.knownUpTo }
       Object.assign(patch, pruneBotItemMarksPatch(marks, bot, state.open, keys, view))
     } else if (botsEnabled && !bot) {
       const [hostId, botId] = botKey.split('\u0000')

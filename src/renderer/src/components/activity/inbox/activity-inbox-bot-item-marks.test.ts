@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { BotItem } from '../../../../../shared/bots/bot-items'
 import { botItemMarkKeysByBot } from '../../../../../shared/bots/bot-item-activity-marks'
 import {
+  botItemsKnownUpTo,
   clearBotItemMarkPatch,
   botsWithItemMarkedUnread,
   isBotItemCleared,
@@ -102,5 +103,34 @@ describe('bot item activity marks', () => {
         seen: 6
       })
     ).toEqual({ 'local\u0000b1\u0000snoozed': { cleared: 5 }, 'local\u0000b1\u0000listed': null })
+  })
+
+  it("keeps an absent item's mark naming an event newer than the list knows, and drops one it covers", () => {
+    // Another device marked `fresh` (at e12) after this list was read (it knows up to e9): the list can't drop it.
+    const marks = {
+      'local\u0000b1\u0000fresh': { unread: 12 },
+      'local\u0000b1\u0000freshSeen': { seen: 12, cleared: 4 },
+      'local\u0000b1\u0000gone': { seen: 9, cleared: 9 }
+    }
+    const live = [item('listed', 3)]
+    const view = { listed: live, seen: 0 }
+    expect(pruneBotItemMarksPatch(marks, bot, live, undefined, { ...view, knownUpTo: 9 })).toEqual({
+      'local\u0000b1\u0000gone': null
+    })
+    // Once a read knows those events, the items' absence decides.
+    expect(pruneBotItemMarksPatch(marks, bot, live, undefined, { ...view, knownUpTo: 12 })).toEqual(
+      {
+        'local\u0000b1\u0000fresh': null,
+        'local\u0000b1\u0000freshSeen': null,
+        'local\u0000b1\u0000gone': null
+      }
+    )
+  })
+
+  it("knows a list up to its cursor and its items' newest events", () => {
+    const at = (lastEventId: string): Pick<BotItem, 'lastEventId'> => ({ lastEventId })
+    expect(botItemsKnownUpTo({ seenEventId: 'e4', items: [at('e7'), at('e2')] })).toBe(7)
+    expect(botItemsKnownUpTo({ seenEventId: 'e9', items: [at('e7')] })).toBe(9)
+    expect(botItemsKnownUpTo({ seenEventId: '', items: [] })).toBe(0)
   })
 })
