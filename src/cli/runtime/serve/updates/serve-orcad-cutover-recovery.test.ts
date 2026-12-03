@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process'
-import { existsSync } from 'node:fs'
+import { chmodSync, existsSync } from 'node:fs'
 import { chmod, readFile, realpath, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
@@ -33,6 +33,7 @@ import {
   createCandidateProfile,
   HOST,
   PROFILE_MEMBER,
+  recordingTransport,
   STRANDED_SERVER,
   type CandidateProfile
 } from './testing/supervised-orcad-profile-fixture'
@@ -241,13 +242,59 @@ describe.skipIf(process.platform === 'win32')(
         )
         await chmod(owners, 0o500)
         try {
-          reservation.release()
+          expect(reservation.release()).toBe(false)
           expect(admitted()).toBe(false)
         } finally {
           await chmod(owners, 0o700)
         }
-        reservation.release()
+        expect(reservation.release()).toBe(true)
         expect(admitted()).toBe(true)
+      }
+    )
+
+    it.skipIf(process.getuid?.() === 0)(
+      'does not report a restore as done while its own reservation still keeps every server out',
+      async () => {
+        const profile = await createCandidateProfile()
+        const stranded = await strandCutover(profile, { changesState: true })
+        const exited = new Promise((resolve) => stranded.once('exit', resolve))
+        stranded.kill('SIGTERM')
+        await exited
+        const owners = join(
+          await realpath(profile.userDataPath),
+          '.profile-state-access',
+          'maintenance'
+        )
+        // The reservation exists only during the restore; from then on it cannot be removed.
+        let locked = false
+        const conn = recordingTransport([], undefined, (command) => {
+          if (!locked && command.includes('state.tar') && existsSync(owners)) {
+            locked = true
+            chmodSync(owners, 0o500)
+          }
+          return undefined
+        })
+        const recover = (): Promise<string> =>
+          recoverInterruptedOrcadActivation(
+            supervisedOrcadRecoveryOptions({ ...profile, conn, host: HOST })
+          ).then(
+            (result) => result.outcome,
+            () => 'threw'
+          )
+        try {
+          expect(await recover()).not.toBe('recovered')
+          expect(locked).toBe(true)
+          expect(existsSync(profile.paths.journal)).toBe(true)
+          expect(existsSync(profile.paths.fence)).toBe(true)
+        } finally {
+          await chmod(owners, 0o700)
+        }
+        expect(await recover()).toBe('recovered')
+        expect(existsSync(profile.paths.fence)).toBe(false)
+        expect(await readFile(join(profile.userDataPath, PROFILE_MEMBER), 'utf8')).toContain(
+          'before-update'
+        )
+        acquireProfileStateRuntimeAdmission(profile.userDataPath).release()
       }
     )
 

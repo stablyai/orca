@@ -52,11 +52,18 @@ export function supervisedOrcadRecoveryOptions(
       stopRecordedOrcadCandidate(candidate, SERVE_CHILD_KILL_AFTER_MS),
     holdExclusiveState: async (run) => {
       const reservation = reserveSupervisedProfileState(options.userDataPath)
+      let result: Awaited<ReturnType<typeof run>>
       try {
-        return await run()
-      } finally {
+        result = await run()
+      } catch (error) {
         reservation.release()
+        throw error
       }
+      // Still reserved, no server can be admitted: that is not a finished recovery, so the journal and fence stay.
+      if (!reservation.release()) {
+        throw new Error('The profile reservation taken for the restore could not be removed.')
+      }
+      return result
     }
   }
 }
@@ -64,22 +71,32 @@ export function supervisedOrcadRecoveryOptions(
 /** How often the supervisor looks for the candidate's lock before it lets other servers in again. */
 const RESERVATION_POLL_MS = 50
 
-/** Admits no server to the profile until released; throws while one is running. */
+/** Reservations whose removal failed, by profile: the next reservation of that profile removes them first. */
+const unremovedReservations = new Map<string, { release(): void }>()
+
+/** Admits no server to the profile until released; throws while one is running or an earlier reservation cannot be removed. */
 export function reserveSupervisedProfileState(userDataPath: string): {
-  release(): void
+  /** False while the reservation could not be removed; it then stays held and the next release or reservation retries. */
+  release(): boolean
   /** Hands the profile to that candidate without a gap: released only once its instance lock names it. */
   releaseOnceOwnedBy(candidate: OrcadCandidateProcess): void
 } {
+  unremovedReservations.get(userDataPath)?.release()
+  unremovedReservations.delete(userDataPath)
   let maintenance: { release(): void } | null = acquireProfileStateMaintenance(userDataPath)
-  // Never throws: a reservation that cannot be removed stays held, keeps every server out, and is retried by the next release.
-  const release = (): void => {
+  // Never throws: a reservation that cannot be removed stays held and keeps every server out.
+  const release = (): boolean => {
     try {
       maintenance?.release()
       maintenance = null
+      unremovedReservations.delete(userDataPath)
+      return true
     } catch (error) {
+      unremovedReservations.set(userDataPath, maintenance!)
       process.stderr.write(
         `[serve] The profile reservation could not be released yet: ${errorMessage(error)}\n`
       )
+      return false
     }
   }
   const releaseOnceOwnedBy = async (candidate: OrcadCandidateProcess): Promise<void> => {
