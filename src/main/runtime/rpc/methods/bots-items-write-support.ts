@@ -1,6 +1,5 @@
 // What every `bots.items.*` write shares: the item a number names, its links as typed refs, and the
 // item it answers with.
-import { access } from 'node:fs/promises'
 import { botOfAddress, parseBotAddress } from '../../../../shared/bot-roster'
 import type { Bot } from '../../../../shared/bot-types'
 import {
@@ -139,31 +138,20 @@ export function parseItemLink(ref: string): BotItemLinkInput {
   return { kind: 'file', ref: scheme === 'file' && body ? body : value }
 }
 
-/** Like `parseItemLink`, but refuses terminal handles and agent session IDs unless a matching file exists. */
-export async function parseWritableItemLink(
-  ref: string,
-  item: number | string
-): Promise<BotItemLinkInput> {
+/** Like `parseItemLink`, but refuses terminal handles and agent session IDs. Explicit `file:` refs
+ *  (which the CLI sends when a matching bare file exists in the caller's folder) are kept. */
+export function parseWritableItemLink(ref: string, item: number | string): BotItemLinkInput {
   const parsed = parseItemLink(ref)
   const value = ref.trim()
   const [scheme = '', ...rest] = value.split(':')
   const explicitFile = scheme === 'file' && rest.join(':').length > 0
   if (parsed.kind === 'file' && !explicitFile) {
     const terminal = terminalWorkerTargetOfRef(value)
-    if (terminal !== null && !(await fileExists(value))) {
+    if (terminal !== null) {
       throw new BotItemError('invalid_argument', terminalItemLinkRefusal(terminal, item))
     }
   }
   return parsed
-}
-
-async function fileExists(path: string): Promise<boolean> {
-  try {
-    await access(path)
-    return true
-  } catch {
-    return false
-  }
 }
 
 /** A list cursor as a list printed it. */

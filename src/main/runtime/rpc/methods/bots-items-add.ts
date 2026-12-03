@@ -36,9 +36,7 @@ export async function addItem(
   const { runtime } = context
   const writer = writerOf(params, context)
   const store = runtime.botItems.store()
-  const typed = await Promise.all(
-    (params.links ?? []).map((ref) => parseWritableItemLink(ref, '<n>'))
-  )
+  const typed = (params.links ?? []).map((ref) => parseWritableItemLink(ref, '<n>'))
   const { startedIn, actsFor } = await turnStart(context, writer)
   const links = uniqueBotItemLinks(startedIn ? withOrigin(typed, startedIn) : typed)
   const target = params.forBot

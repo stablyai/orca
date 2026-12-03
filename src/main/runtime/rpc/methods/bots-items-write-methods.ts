@@ -177,9 +177,7 @@ const LINK = defineMethod({
     const store = context.runtime.botItems.store()
     const item = await resolveItem(store, params.item)
     const db = context.runtime.getOrchestrationDb()
-    const requested = await Promise.all(
-      params.refs.map((ref) => parseWritableItemLink(ref, item.number))
-    )
+    const requested = params.refs.map((ref) => parseWritableItemLink(ref, item.number))
     const startedBy: Record<string, string | null> =
       item.ownerBotId === writer.bot.id
         ? {}
