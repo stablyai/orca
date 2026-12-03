@@ -1,5 +1,4 @@
 import { describe, expect, it, vi } from 'vitest'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import type { SleepingAgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
 import {
   setupLayoutOwnerRuntime,
@@ -12,31 +11,24 @@ vi.mock('../../../../shared/workspace-layout/layout-owner-switch', () => ({
   ORCA_LAYOUT_OWNER_IS_MAIN: false
 }))
 
-type SessionStore = {
-  getWorkspaceSession: () => WorkspaceSessionState
-  setWorkspaceSession: (next: WorkspaceSessionState) => void
-}
-
 /** A headless server with one live shell pane; its provider's stops wait on `releaseStops`. */
 async function headlessServerWithOnePane() {
   const { runtime, store } = setupLayoutOwnerRuntime()
-  const sessions = store as unknown as SessionStore
+  const sessions = store
+  const live = new Set<string>()
   const resolved = { id: WORKTREE_ID, repoId: 'repo-1', path: '/workspace', connectionId: null }
   Object.assign(store, { getAllWorktreeMeta: () => ({}), getWorktreeMeta: () => undefined })
   Object.assign(runtime, {
     resolveWorkspaceSelector: async () => resolved,
     getResolvedWorktreeMap: async () => new Map([[WORKTREE_ID, resolved]]),
-    // The provider inventory: every registered, connected terminal is live.
-    refreshPtyWorktreeRecordsFromController: async () => {
-      const ptys = (runtime as unknown as { ptysById: Map<string, { connected: boolean }> })
-        .ptysById
-      return new Set([...ptys].filter(([, pty]) => pty.connected).map(([id]) => id))
-    }
+    // The provider inventory: every terminal spawned and not yet stopped is live.
+    refreshPtyWorktreeRecordsFromController: async () => new Set(live)
   })
   let minted = 0
   // As spawn-commit-binding.ts does: a new terminal's pane binding is saved with it.
   const spawn = vi.fn(async ({ tabId, leafId }: { tabId?: string; leafId?: string }) => {
     const id = `pty-${++minted}`
+    live.add(id)
     const session = sessions.getWorkspaceSession()
     const layout = tabId ? session.terminalLayoutsByTabId[tabId] : undefined
     if (tabId && leafId && layout) {
@@ -65,6 +57,7 @@ async function headlessServerWithOnePane() {
       if (stops.held) {
         await new Promise<void>((resolve) => (stops.release = resolve))
       }
+      live.delete(ptyId)
       await runtime.onPtyExit(ptyId, 0)
       return true
     }
@@ -101,7 +94,9 @@ describe('opening a pane while its server is putting it to sleep', () => {
       await vi.waitFor(() => expect(server.stops.requested).toBe(1))
       let opened = false
       const open = server.activate(intent).then(() => (opened = true))
-      await new Promise((resolve) => setTimeout(resolve, 20))
+      for (let turn = 0; turn < 20; turn += 1) {
+        await new Promise((resolve) => setTimeout(resolve, 0))
+      }
       expect(opened).toBe(false)
       server.stops.release()
       await sleep

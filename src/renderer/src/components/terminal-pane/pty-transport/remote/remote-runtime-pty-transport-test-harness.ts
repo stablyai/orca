@@ -160,6 +160,17 @@ export function createRemoteRuntimeTransportMocks(
   }
 }
 
+type FakeServerPaneHostState = {
+  slept: boolean
+  handle: string
+  minted: number
+  intents: string[]
+  /** While set, a non-automatic activation (the user's wake) waits at the host. */
+  userActivationGate: Promise<void> | null
+  streams: Map<number, string>
+  inputs: Map<string, string>
+}
+
 /**
  * A paired host owning one pane (host-tab-1::pane:1). Sleeping stops its terminal; only an activation
  * that is not `automatic` wakes it, into the next handle (terminal-2, ...), as the real host does.
@@ -172,15 +183,14 @@ export function installFakeServerPaneHost(
   >,
   getCallbacks: () => MultiplexSubscriptionCallbacks
 ) {
-  const host = {
+  const host: FakeServerPaneHostState = {
     slept: false,
     handle: 'terminal-1',
     minted: 1,
-    intents: [] as string[],
-    // While set, a non-automatic activation (the user's wake) waits at the host.
-    userActivationGate: null as Promise<void> | null,
-    streams: new Map<number, string>(),
-    inputs: new Map<string, string>()
+    intents: [],
+    userActivationGate: null,
+    streams: new Map(),
+    inputs: new Map()
   }
   let version = 1
   const snapshot = (): unknown => ({
@@ -205,7 +215,14 @@ export function installFakeServerPaneHost(
     ]
   })
   mocks.runtimeCall.mockImplementation(async (request: { method: string; params?: unknown }) => {
-    const intent = (request.params as { intent?: string } | undefined)?.intent ?? 'none'
+    const params: unknown = request.params
+    const intent =
+      params &&
+      typeof params === 'object' &&
+      'intent' in params &&
+      typeof params.intent === 'string'
+        ? params.intent
+        : 'none'
     if (request.method === 'session.tabs.activate') {
       host.intents.push(intent)
       if (intent !== 'automatic' && host.userActivationGate) {
