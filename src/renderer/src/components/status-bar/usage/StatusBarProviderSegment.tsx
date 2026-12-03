@@ -149,6 +149,8 @@ function getProviderLetter(provider: ProviderRateLimits['provider']): string {
       return 'U'
     case 'zcode':
       return 'Z'
+    case 'step':
+      return 'T'
     case 'muse':
       return 'S'
     case 'codex':

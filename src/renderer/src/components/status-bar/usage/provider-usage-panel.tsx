@@ -1,3 +1,4 @@
+import stepIconUrl from '../../../../../shared/agent-icons/step.png?url'
 import type {
   ProviderRateLimits,
   RateLimitWindow
@@ -102,6 +103,9 @@ export function ProviderIcon({
   }
   if (provider === 'muse') {
     return <AgentIcon agent="muse" size={size} />
+  }
+  if (provider === 'step') {
+    return <img src={stepIconUrl} width={size} height={size} alt="" aria-hidden />
   }
   if (provider === 'cursor') {
     return <AgentIcon agent="cursor" size={size} />

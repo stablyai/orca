@@ -5417,6 +5417,7 @@
             "staleCodexSessions_other": "Codex 세션 {{count}}개가 아직 이전 계정을 사용하고 있습니다.",
             "windowWeeks": "{{value0}}주",
             "museUsageMenu": "Muse 사용량",
+            "stepUsageMenu": "Step Plan 사용량",
             "antigravityUsageMenu": "Antigravity 사용량"
           },
           "StatusBarUsageEmptyCta": {
