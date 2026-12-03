@@ -1,8 +1,7 @@
 import {
   isRuntimePathAbsolute,
   normalizeRuntimePathForComparison,
-  relativePathInsideRoot,
-  resolveRuntimePath
+  relativePathInsideRoot
 } from '../../shared/file-access/cross-platform-path'
 import {
   LOCAL_EXECUTION_HOST_ID,
@@ -10,11 +9,10 @@ import {
 } from '../../shared/execution-host/execution-host'
 import { basename, dirname, join } from 'node:path'
 import { resolveRealPathSync } from '../../shared/file-access/real-path-sync'
-import { isWslUncPath, parseWslUncPath, toWindowsWslPath } from '../../shared/file-access/wsl-paths'
 import type { HandlerContext } from '../dispatch/dispatch'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { getCallerExecutionHostId } from '../workspace-selection/caller-host-worktree-selection'
-import { resolveFilePath } from './file-open-path'
+import { normalizeFileOpenPath, resolveFilePath, toWorktreeRootPathFlavor } from './file-open-path'
 
 const WORKTREE_LIST_LIMIT = 10_000
 
@@ -66,9 +64,7 @@ async function listContainingFileOpenTarget(
   absolutePath: string
 ): Promise<FileOpenTarget> {
   // Prefix containment treats `..` as a real segment, so collapse dots before the match.
-  const path = isRuntimePathAbsolute(absolutePath)
-    ? resolveRuntimePath(absolutePath, absolutePath)
-    : absolutePath
+  const path = normalizeFileOpenPath(absolutePath, absolutePath)
   const listed = await ctx.client.call<{ worktrees: ListedWorktree[]; truncated?: boolean }>(
     'worktree.list',
     { limit: WORKTREE_LIST_LIMIT }
@@ -149,7 +145,8 @@ function pickContainingWorktree(
     if (!candidate.id || !candidate.path || !isListedOnCallerHost(candidate.hostId, callerHostId)) {
       continue
     }
-    const relativePath = relativePathForCandidate(candidate.path, cwd, path, realFile)
+    const root = normalizeFileOpenPath(candidate.path, candidate.path)
+    const relativePath = relativePathForCandidate(root, cwd, path, realFile)
     if (!relativePath) {
       continue
     }
@@ -158,8 +155,8 @@ function pickContainingWorktree(
     matches.push({
       ...candidate,
       relativePath,
-      rank: normalizeRuntimePathForComparison(candidate.path),
-      realRank: normalizeRuntimePathForComparison(realRoot ?? candidate.path)
+      rank: normalizeRuntimePathForComparison(root),
+      realRank: normalizeRuntimePathForComparison(realRoot ?? root)
     })
   }
   const bestRealLength = Math.max(-1, ...matches.map((match) => match.realRank.length))
@@ -206,19 +203,4 @@ function isListedOnCallerHost(hostId: string | undefined, callerHostId: string):
   }
   // A local absolute path is on this machine. runtime:* can reuse that path string on another filesystem.
   return parseExecutionHostId(rowHostId)?.kind === 'local'
-}
-
-// Only UNC roots need Linux-path translation; backslash filenames have no equivalent Windows spelling.
-function toWorktreeRootPathFlavor(rootPath: string, cwd: string, path: string): string {
-  const distro = process.env.WSL_DISTRO_NAME || parseWslUncPath(cwd)?.distro
-  if (
-    !distro ||
-    !path.startsWith('/') ||
-    path.startsWith('//') ||
-    path.includes('\\') ||
-    !isWslUncPath(rootPath)
-  ) {
-    return path
-  }
-  return toWindowsWslPath(path, distro)
 }

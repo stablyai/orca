@@ -268,23 +268,26 @@ describe('file open absolute paths outside the selected worktree', () => {
     ])
   })
 
-  it('collapses parent segments in an absolute path when the cwd worktree is known', async () => {
-    const call = await run(
-      'file open',
-      ['file', 'open', '/repos/feature/../other/README.md', '--json'],
-      [...catalog, { id: 'repoA::/repos/other', path: '/repos/other' }]
-    )
-    expect(call.mock.calls.filter((entry) => entry[0] === 'files.open')).toEqual([
-      [
-        'files.open',
-        {
-          worktree: 'id:repoA::/repos/other',
-          relativePath: 'README.md',
-          navigation: 'caller'
-        }
-      ]
-    ])
-  })
+  it.each(['/repos/feature/../other/README.md', '/repos/current/../other/README.md'])(
+    'opens the normalized absolute path %s in its containing worktree',
+    async (path) => {
+      const call = await run(
+        'file open',
+        ['file', 'open', path, '--json'],
+        [...catalog, { id: 'repoA::/repos/other', path: '/repos/other' }]
+      )
+      expect(call.mock.calls.filter((entry) => entry[0] === 'files.open')).toEqual([
+        [
+          'files.open',
+          {
+            worktree: 'id:repoA::/repos/other',
+            relativePath: 'README.md',
+            navigation: 'caller'
+          }
+        ]
+      ])
+    }
+  )
 
   it('does not list worktrees when show fails after the cwd workspace resolves', async () => {
     const paths = COMMAND_SPECS.flatMap((spec) => specPaths(spec))
@@ -355,23 +358,35 @@ describe('file open absolute paths outside the selected worktree', () => {
     expect(call.mock.calls.map((entry) => entry[0])).toEqual(['worktree.show', 'worktree.list'])
   })
 
-  it('does not retarget when --worktree was explicit', async () => {
-    const paths = COMMAND_SPECS.flatMap((spec) => specPaths(spec))
-    const argv = ['file', 'open', '/repos/feature/README.md', '--worktree', CURRENT, '--json']
-    const parsed = normalizeCommandPositionals(COMMAND_SPECS, parseArgs(argv, paths, COMMAND_SPECS))
-    const { call, client } = clientFor(catalog)
-    const ctx: HandlerContext = {
-      flags: parsed.flags,
-      client,
-      cwd: '/repos/current',
-      json: true,
-      rawArgs: argv
+  it.each(['/repos/feature/README.md', '/repos/current/../feature/README.md'])(
+    'does not retarget %s when --worktree was explicit',
+    async (path) => {
+      const paths = COMMAND_SPECS.flatMap((spec) => specPaths(spec))
+      const argv = ['file', 'open', path, '--worktree', CURRENT, '--json']
+      const parsed = normalizeCommandPositionals(
+        COMMAND_SPECS,
+        parseArgs(argv, paths, COMMAND_SPECS)
+      )
+      const { call, client } = clientFor(catalog)
+      const ctx: HandlerContext = {
+        flags: parsed.flags,
+        client,
+        cwd: '/repos/current',
+        json: true,
+        rawArgs: argv
+      }
+      await expect(FILE_HANDLERS['file open'](ctx)).rejects.toMatchObject({
+        code: 'invalid_argument',
+        message: 'That absolute path is outside the selected worktree.'
+      })
+      expect(call.mock.calls.map((entry) => entry[0])).toEqual(['worktree.show'])
     }
-    await expect(FILE_HANDLERS['file open'](ctx)).rejects.toMatchObject({
-      code: 'invalid_argument',
-      message: 'That absolute path is outside the selected worktree.'
-    })
-    expect(call.mock.calls.map((entry) => entry[0])).toEqual(['worktree.show'])
+  )
+
+  it('keeps a relative path scoped to the selected worktree even when a sibling could open it', async () => {
+    await expect(
+      run('file diff', ['file', 'diff', '../feature/README.md', '--json'], catalog)
+    ).rejects.toMatchObject({ code: 'invalid_argument' })
   })
 
   it('does not tell a remote client to omit --worktree', async () => {

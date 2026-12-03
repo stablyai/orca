@@ -1,8 +1,10 @@
-import { resolve as resolvePath } from 'node:path'
+import { posix, resolve as resolvePath } from 'node:path'
 import type { RuntimeWorktreeRecord } from '../../shared/worktree/catalog/runtime-worktree-contracts'
 import {
   isRuntimePathAbsolute,
-  relativePathInsideRoot
+  isWindowsAbsolutePathLike,
+  relativePathInsideRoot,
+  resolveRuntimePath
 } from '../../shared/file-access/cross-platform-path'
 import { isWslUncPath, parseWslUncPath, toWindowsWslPath } from '../../shared/file-access/wsl-paths'
 import { resolveRealPathSync } from '../../shared/file-access/real-path-sync'
@@ -12,7 +14,7 @@ import type { HandlerContext } from '../dispatch/dispatch'
 import { RuntimeClientError } from '../runtime/connection/types'
 
 // Only UNC roots need Linux-path translation; backslash filenames have no equivalent Windows spelling.
-function toWorktreeRootPathFlavor(rootPath: string, cwd: string, path: string): string {
+export function toWorktreeRootPathFlavor(rootPath: string, cwd: string, path: string): string {
   // Interop may omit WSL_DISTRO_NAME; the launcher's UNC cwd also identifies the caller's distro.
   const distro = process.env.WSL_DISTRO_NAME || parseWslUncPath(cwd)?.distro
   if (
@@ -25,6 +27,17 @@ function toWorktreeRootPathFlavor(rootPath: string, cwd: string, path: string): 
     return path
   }
   return toWindowsWslPath(path, distro)
+}
+
+// POSIX filenames can contain literal backslashes, including when the CLI runs on Windows.
+export function normalizeFileOpenPath(rootPath: string, path: string): string {
+  if (
+    isWindowsAbsolutePathLike(path) ||
+    (!path.startsWith('/') && isWindowsAbsolutePathLike(rootPath))
+  ) {
+    return resolveRuntimePath(rootPath, path)
+  }
+  return posix.resolve(rootPath, path)
 }
 
 function worktreeRootTargetError(): RuntimeClientError {
@@ -60,29 +73,45 @@ export async function resolveFilePath(
   typedPath: string
 ): Promise<string> {
   const cwdRelative = CWD_RELATIVE_PREFIX.test(typedPath)
-  if (cwdRelative && ctx.client.isRemote) {
-    // The client cwd can't locate server files, so anchor remote paths at the worktree root.
-    const relativePath = typedPath.replace(/^(?:\.[\\/]+)+/, '')
-    if (relativePath === '' || relativePath === '.') {
-      throw worktreeRootTargetError()
-    }
-    return relativePath
+  // A paired client's cwd cannot locate server files. Its ./ paths are relative to the selected root.
+  const path = cwdRelative
+    ? ctx.client.isRemote
+      ? typedPath.replace(/^(?:\.[\\/]+)+/, '')
+      : resolvePath(ctx.cwd, typedPath)
+    : typedPath
+  if (path === '' || path === '.') {
+    throw worktreeRootTargetError()
   }
-  const path = cwdRelative ? resolvePath(ctx.cwd, typedPath) : typedPath
-  if (!isRuntimePathAbsolute(path)) {
+  const absolute = isRuntimePathAbsolute(path)
+  if (!absolute && !/(?:^|[\\/])\.{1,2}(?:[\\/]|$)/.test(path)) {
     return path
   }
-  // Relativize only paths inside the worktree; leave others for the runtime guard.
   const result = await ctx.client.call<{ worktree: RuntimeWorktreeRecord }>('worktree.show', {
     worktree
   })
 
-  const rootPath = result.result.worktree.path
+  const storedRoot = result.result.worktree.path
+  const rootPath = normalizeFileOpenPath(storedRoot, storedRoot)
+  const candidate = normalizeFileOpenPath(
+    rootPath,
+    toWorktreeRootPathFlavor(rootPath, ctx.cwd, path)
+  )
   const relativePath =
-    relativePathInsideRoot(rootPath, toWorktreeRootPathFlavor(rootPath, ctx.cwd, path)) ??
-    (cwdRelative ? relativePathInsideRealRoot(rootPath, ctx.cwd, typedPath) : null)
+    relativePathInsideRoot(rootPath, candidate) ??
+    (cwdRelative && !ctx.client.isRemote
+      ? relativePathInsideRealRoot(rootPath, ctx.cwd, typedPath)
+      : null)
   if (relativePath === '') {
     throw worktreeRootTargetError()
   }
-  return relativePath ?? path
+  if (relativePath === null && !absolute) {
+    throw new RuntimeClientError(
+      'invalid_argument',
+      `That relative path is outside the selected worktree (${rootPath}).`,
+      {
+        nextSteps: ['Pass a file under that root or select its worktree with --worktree.']
+      }
+    )
+  }
+  return relativePath ?? candidate
 }
