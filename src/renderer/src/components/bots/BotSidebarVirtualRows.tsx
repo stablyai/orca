@@ -29,11 +29,14 @@ export function BotSidebarVirtualRows<Entry extends { id: string }>({
   entries,
   draggingId,
   revealId,
+  nestedIds,
   renderEntry
 }: {
   entries: readonly Entry[]
   draggingId: string | null
   revealId: string | undefined
+  /** Rows drawn inside an entry (an open group's members), so a reveal or seek by their id finds it. */
+  nestedIds?: (entry: Entry) => readonly string[]
   renderEntry: (entry: Entry, index: number) => ReactNode
 }): React.JSX.Element {
   const [focusedId, setFocusedId] = useState<string | null>(null)
@@ -44,7 +47,17 @@ export function BotSidebarVirtualRows<Entry extends { id: string }>({
     () => rowsRef.current?.closest<HTMLDivElement>('[data-bot-sidebar-list]') ?? null,
     []
   )
-  const indexById = useMemo(() => new Map(entries.map(({ id }, index) => [id, index])), [entries])
+  const indexById = useMemo(() => {
+    const byId = new Map(entries.map(({ id }, index) => [id, index]))
+    entries.forEach((entry, index) => {
+      for (const id of nestedIds?.(entry) ?? []) {
+        if (!byId.has(id)) {
+          byId.set(id, index)
+        }
+      }
+    })
+    return byId
+  }, [entries, nestedIds])
   const rangeExtractor = useCallback(
     (range: Range) =>
       extractPinnedVirtualRange(

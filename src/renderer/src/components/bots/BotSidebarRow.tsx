@@ -33,6 +33,8 @@ export type BotSidebarRowProps = {
   /** Its chat, worker or run stopped on a usage limit while the row is quiet: the corner's tooltip. */
   stopTip?: UsageLimitStopBadgeTip | null
   isUnread: boolean
+  /** The name's unread emphasis, when it differs from the row's own: a group's folded members. */
+  titleUnread?: boolean
   isActive: boolean
   dimmed?: boolean
   /** Its host is disconnected: Rename and Mark Read/Unread are off, as the caller's items are. */
@@ -97,6 +99,7 @@ export function BotSidebarRow({
   status,
   stopTip = null,
   isUnread,
+  titleUnread = isUnread,
   isActive,
   expanded,
   dimmed = false,
@@ -183,7 +186,7 @@ export function BotSidebarRow({
                   <div className="flex min-w-0 items-center gap-1.5">
                     <WorktreeTitleInlineRename
                       displayName={name}
-                      showUnreadEmphasis={isUnread}
+                      showUnreadEmphasis={titleUnread}
                       dimReadTitle
                       className="text-[13px] leading-5"
                       editingClassName="flex-1"

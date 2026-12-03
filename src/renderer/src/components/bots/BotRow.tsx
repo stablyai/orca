@@ -27,7 +27,7 @@ import {
   type BotWorkspaceLiveCounts
 } from '../../../../shared/bots/bot-sidebar-workspaces'
 import { BotAvatar } from './BotAvatar'
-import { FOLD_TOGGLE_CLASS } from './BotChatRowControls'
+import { ROW_FOLD_STRIP_CLASS } from './BotChatRowControls'
 import { botRowLineAge, BotRowLineView } from './BotRowActivityLine'
 import { BotRowMenuFooter, BotRowMenuItems } from './BotRowContextMenu'
 import { BotSidebarRow } from './BotSidebarRow'
@@ -240,9 +240,9 @@ export function openBotHomePanelFromSidebar(bot: Bot, onOpened: () => void): voi
   }
 }
 
-/** A paired server's bot: a glyph on its second line, the server's name in its tooltip, so the
- *  line keeps its width for what the bot is doing. */
-function BotRowHostIcon({ label }: { label: string }): React.JSX.Element {
+/** A paired server's bot or group: a glyph on its second line, the server's name in its tooltip, so
+ *  the line keeps its width for what the row is doing. */
+export function BotRowHostIcon({ label }: { label: string }): React.JSX.Element {
   const t = useTranslate()
   const tip = t('bots.row.runsOn', 'Runs on {{host}}', { host: label })
   return (
@@ -277,21 +277,10 @@ function BotRowFoldToggle({
     ? t('bots.chats.unfold', 'Unfold {{name}}', { name: botName })
     : t('bots.chats.fold', 'Fold {{name}}', { name: botName })
   return (
-    // The row's whole right edge, top to bottom, so it is easy to hit; a folded summary widens it
-    // leftward.
+    // A folded summary widens the strip leftward.
     <button
       type="button"
-      className={cn(
-        FOLD_TOGGLE_CLASS,
-        // Negative margins cancel the row's padding so the strip spans its full height and right
-        // edge; the row's rounded overflow clips its corners.
-        '-mt-1.25 -mr-1.5 -mb-1.25 min-w-10 gap-0.5 self-stretch rounded-none px-1.5 text-xs tabular-nums',
-        'focus-visible:ring-2 focus-visible:ring-inset',
-        // A narrow row keeps more width for the name and time where a pointer can hover: a compact
-        // strip, still a 24px target, whose size never changes, so hover and focus never move the
-        // row's text. Touch keeps the full strip.
-        'can-hover:pointer-fine:@max-[15rem]/bot-row:min-w-6 can-hover:pointer-fine:@max-[15rem]/bot-row:px-1'
-      )}
+      className={cn(ROW_FOLD_STRIP_CLASS)}
       aria-label={label}
       aria-describedby={mark === 'working' ? statusId : undefined}
       aria-expanded={!folded}

@@ -46,6 +46,12 @@ export function useBotChatPress(
 export const FOLD_TOGGLE_CLASS =
   'flex shrink-0 cursor-pointer items-center justify-center rounded-sm text-muted-foreground outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50'
 
+/** A sidebar row's fold strip (a bot's or a group's): its whole right edge, top to bottom, so it is
+ *  easy to hit. Negative margins cancel the row's padding; the row's rounded overflow clips it.
+ *  A narrow row keeps more width for the name where a pointer can hover: a compact strip, still a
+ *  24px target, whose size never changes, so hover and focus never move the row's text. */
+export const ROW_FOLD_STRIP_CLASS = `${FOLD_TOGGLE_CLASS} -mt-1.25 -mr-1.5 -mb-1.25 min-w-10 gap-0.5 self-stretch rounded-none px-1.5 text-xs tabular-nums focus-visible:ring-2 focus-visible:ring-inset can-hover:pointer-fine:@max-[15rem]/bot-row:min-w-6 can-hover:pointer-fine:@max-[15rem]/bot-row:px-1`
+
 /** Hides what a row's ⋯ replaces, on exactly the hover, focus and open that show the ⋯. The ⋯ and
  *  the hidden text sit in one `group/chat-end`. */
 export const MENU_TAKES_PLACE =

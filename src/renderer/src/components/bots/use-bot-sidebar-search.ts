@@ -47,7 +47,8 @@ function focusIsNowhere(): boolean {
 export function useBotSidebarSearch({
   listRef,
   savedEntries,
-  onOpenBot
+  onOpenBot,
+  unfoldGroupFor
 }: {
   listRef: React.RefObject<HTMLDivElement | null>
   savedEntries: readonly (
@@ -55,6 +56,8 @@ export function useBotSidebarSearch({
     | { kind: 'group'; id: string }
   )[]
   onOpenBot: () => void
+  /** Unfolds the group a picked bot lists under, when it is hidden in a folded one. */
+  unfoldGroupFor: (entryKey: string) => void
 }): BotSidebarSearchState {
   const [open, setOpen] = useState(false)
   const buttonRef = useRef<HTMLButtonElement>(null)
@@ -96,6 +99,7 @@ export function useBotSidebarSearch({
         if (collapsedGroups.has(BOTS_GROUP_KEY)) {
           toggleCollapsedGroup(BOTS_GROUP_KEY)
         }
+        unfoldGroupFor(entryId)
         setOpen(false)
       })
       if (!moveFocus) {
@@ -111,7 +115,7 @@ export function useBotSidebarSearch({
         getList: () => listRef.current
       })
     },
-    [listRef]
+    [listRef, unfoldGroupFor]
   )
 
   const select = useCallback(
