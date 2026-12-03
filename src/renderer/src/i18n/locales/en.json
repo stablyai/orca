@@ -32128,7 +32128,19 @@
     "pickedCount": "{{count}} selected",
     "unreads": "Unreads",
     "rowUnread": "Unread",
-    "rowRead": "Read"
+    "rowRead": "Read",
+    "noMatchingActivity": "No matching activity",
+    "clearFilters": "Clear filters",
+    "statusAll": "All",
+    "statusAttention": "Needs you",
+    "statusDone": "Done",
+    "statusFailed": "Failed",
+    "filterByStatus": "Filter by status",
+    "statusAllFull": "All statuses",
+    "search": "Search activity",
+    "searchPlaceholder": "Filter activity…",
+    "clearSearch": "Clear search",
+    "filterByStatusActive": "Filter: {{status}}"
   },
   "agentHookConsent": {
     "safe": {
