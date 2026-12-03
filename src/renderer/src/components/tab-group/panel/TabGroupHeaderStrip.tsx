@@ -15,6 +15,7 @@ import type { ClientHostedBrowserRow } from '../../../../../shared/browser/clien
 import { useClientHostedBrowserRows } from '@/runtime/browser/client-hosting/client-hosted-browser-row-state'
 import { resolveClientHostedBrowserRowStripGroupId } from '../../tab-bar/browser-tabs/client-hosted-browser-row-strip-placement'
 import { holdTabStripPointerGestureUntilRelease } from '../../tab-bar/strip/tab-strip-pointer-gesture'
+import { isFramedTabGroupWorkspace } from './tab-group-frame'
 
 const EMPTY_GROUPS: readonly TabGroup[] = []
 const EMPTY_CLIENT_HOSTED_ROWS: readonly ClientHostedBrowserRow[] = []
@@ -84,7 +85,11 @@ export function TabGroupHeaderStrip({
   return (
     <div
       className={cn(
-        'flex h-(--workspace-tab-row-height) shrink-0 items-stretch border-b border-strip-border',
+        'flex h-(--workspace-tab-row-height) shrink-0 items-stretch border-b',
+        // A borderless group tile has no edge for a strip line to end on, so its strip sits on the fill.
+        isFramedTabGroupWorkspace(worktreeId, hasSplitGroups)
+          ? 'border-transparent'
+          : 'border-strip-border',
         hasSplitGroups && !isFocused ? 'bg-strip-bg-unfocused-group' : 'bg-tab-bar'
       )}
       data-tab-group-strip-id={groupId}

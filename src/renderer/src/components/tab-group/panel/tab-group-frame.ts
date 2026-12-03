@@ -1,12 +1,12 @@
 import { isFloatingWorkspaceId } from '../../../../../shared/workspace/identity/floating-workspace-worktree'
 
-/** Main-window groups become framed cards only at 2+ groups; the floating panel keeps its own window chrome. */
+/** Main-window groups become borderless rounded tiles only at 2+ groups; the floating panel keeps its own window chrome. */
 export function isFramedTabGroupWorkspace(worktreeId: string, hasSplitGroups: boolean): boolean {
   return hasSplitGroups && !isFloatingWorkspaceId(worktreeId)
 }
 
-/** Overlay hosts sit outside the card's DOM, so they round their own bottom corners to its inner edge. */
-export const FRAMED_GROUP_OVERLAY_CLASS = 'rounded-b-card-frame-inner'
+/** Overlay hosts sit outside the tile's DOM, so they round their own bottom corners to match it. */
+export const FRAMED_GROUP_OVERLAY_CLASS = 'rounded-b-lg'
 
 /** A pane toolbar right under the tab strip takes the strip's tint (and its unfocused-group shade) so the two read as one header. */
 export const STRIP_TINTED_TOOLBAR_CLASS =

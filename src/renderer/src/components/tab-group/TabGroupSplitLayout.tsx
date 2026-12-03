@@ -7,7 +7,7 @@ import { useAppStore } from '../../store/index'
 
 // Strip spacers that reserve window-control room shrink by the card's offset from the window edge.
 const FRAMED_ROOT_STYLE: React.CSSProperties & Record<`--${string}`, string> = {
-  '--group-frame-edge-inset': 'calc(var(--card-gutter) + 1px)'
+  '--group-frame-edge-inset': 'var(--card-gutter)'
 }
 const COLLAPSED_SIDEBAR_HEADER_CAP_STYLE: React.CSSProperties & { WebkitAppRegion: string } = {
   width: 'var(--collapsed-sidebar-header-width)',

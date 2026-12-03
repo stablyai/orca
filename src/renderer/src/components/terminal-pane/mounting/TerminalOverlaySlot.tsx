@@ -23,6 +23,8 @@ type TerminalOverlaySlotProps = {
   hiddenPrewarm?: HiddenTerminalPrewarm | null
   /** Its group is a framed card. */
   framed?: boolean
+  /** Its group is one of several and not the focused one. */
+  unfocusedSplitGroup?: boolean
   activityTerminalPortal: ActivityTerminalPortalTarget | null
   onFocusOwningGroup: ((groupId: string) => void) | undefined
   consumeSuppressedPtyExit: (ptyId: string) => boolean
@@ -42,6 +44,7 @@ export const TerminalOverlaySlot = memo(function TerminalOverlaySlot({
   isActive,
   hiddenPrewarm = null,
   framed = false,
+  unfocusedSplitGroup = false,
   activityTerminalPortal,
   onFocusOwningGroup,
   consumeSuppressedPtyExit,
@@ -110,6 +113,7 @@ export const TerminalOverlaySlot = memo(function TerminalOverlaySlot({
       measureWhileHidden={shouldMeasureHiddenStartup || prewarm !== null}
       fitTerminal
       framed={framed}
+      unfocusedSplitGroup={unfocusedSplitGroup}
       data-terminal-overlay-tab-id={terminalTabId}
       onFocusOwningGroup={onFocusOwningGroup}
     >

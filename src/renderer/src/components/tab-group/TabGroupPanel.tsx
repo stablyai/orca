@@ -123,7 +123,7 @@ export default function TabGroupPanel({
   isVisible: boolean
   isFocused: boolean
   hasSplitGroups: boolean
-  /** A rounded card with a focus-tinted border; set at 2+ main-window groups. */
+  /** A borderless rounded tile on a recessed canvas; set at 2+ main-window groups. */
   framed?: boolean
   tabStrip?: TabGroupPanelTabStrip
   /** Off for scratch workspaces (the floating panel) whose markdown is not a review surface. */
@@ -209,9 +209,7 @@ export default function TabGroupPanel({
       data-unfocused-split-group={hasSplitGroups && !isFocused ? '' : undefined}
       data-split-group={hasSplitGroups ? '' : undefined}
       className={`group/tab-group relative flex flex-col flex-1 min-w-0 min-h-0 overflow-hidden${
-        framed
-          ? ` tab-group-card rounded-lg border ${isFocused ? 'border-card-frame-border-focused' : 'border-card-frame-border'}`
-          : ''
+        framed ? ' tab-group-card rounded-lg' : ''
       }`}
       onPointerDown={focusGroup}
       // Why: keyboard/AT focus can enter a split group without a pointer event.
