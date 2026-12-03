@@ -53,11 +53,12 @@ export function prefetchRuntimeDragOut(
 ): void {
   const api = getDragOutApi()
   const key = nodeKey(context.worktreeId, node.path)
+  // Why: a refresh that cannot start must not leave the previous version ready for a native drag.
+  readyEntryByNode.delete(key)
   if (!api || prefetchingNodes.has(key) || prefetchingNodes.size >= MAX_PREFETCHES_IN_FLIGHT) {
     return
   }
   prefetchingNodes.add(key)
-  readyEntryByNode.delete(key)
   void runPrefetch(api, node, context, key)
     .catch(() => {
       // A failed prefetch only means the drag stays in-app.
