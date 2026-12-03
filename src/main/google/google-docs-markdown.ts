@@ -7,7 +7,9 @@ type Paragraph = { start: number; end: number; heading?: number; list?: 'bullet'
 export type MarkdownText = { text: string; paragraphs: Paragraph[]; spans: Span[] }
 
 const INLINE =
-  /\*\*(.+?)\*\*|(?<![\p{L}\p{M}\p{N}_])__((?:(?!__).)+?)__(?!_*[\p{L}\p{M}\p{N}])|`([^`]+)`|\[([^\]]+)\]\((https?:\/\/(?:(?:[^()\s]|\([^()\s]*\))+|[^)\s]+))\)|\*([^*\s][^*]*?)\*|(?<![\p{L}\p{M}\p{N}_])_([^_\s][^_]*?)_(?!_*[\p{L}\p{M}\p{N}])/gu
+  /\\([!"#$%&'()*+,\-./:;<=>?@[\\\]^_`{|}~])|\*\*((?:\\.|[^\\])+?)\*\*|(?<![\p{L}\p{M}\p{N}_])__((?:\\.|(?!__)[^\\])+?)__(?!_*[\p{L}\p{M}\p{N}])|`([^`]+)`|\[((?:\\.|[^\]\\])+)\]\((https?:\/\/(?:(?:\\[^\s]|[^()\\\s]|\((?:\\[^\s]|[^()\\\s])*\))+|(?:\\[^\s]|[^)\\\s])+))\)|\*((?:\\.|[^*\\\s])(?:\\.|[^*\\])*?)\*|(?<![\p{L}\p{M}\p{N}_])_((?:\\.|[^_\\\s])(?:\\.|[^_\\])*?)_(?!_*[\p{L}\p{M}\p{N}])/gu
+
+const ESCAPED_PUNCTUATION = /\\([!"#$%&'()*+,\-./:;<=>?@[\\\]^_`{|}~])/g
 
 /** One line's inline marks: the text without them, and where each style goes. */
 function inline(line: string, offset: number): { text: string; spans: Span[] } {
@@ -16,10 +18,16 @@ function inline(line: string, offset: number): { text: string; spans: Span[] } {
   let last = 0
   for (const match of line.matchAll(INLINE)) {
     text += line.slice(last, match.index)
-    const [, bold1, bold2, code, linkText, url, italic1, italic2] = match
+    const [, escaped, bold1, bold2, code, linkText, url, italic1, italic2] = match
+    last = match.index + match[0].length
+    if (escaped !== undefined) {
+      text += escaped
+      continue
+    }
     const inner = bold1 ?? bold2 ?? code ?? linkText ?? italic1 ?? italic2 ?? ''
     const start = offset + text.length
-    text += inner
+    // Code spans keep backslashes literally; other inline text uses Markdown escapes.
+    text += code !== undefined ? inner : inner.replace(ESCAPED_PUNCTUATION, '$1')
     const end = offset + text.length
     spans.push(
       bold1 !== undefined || bold2 !== undefined
@@ -27,10 +35,9 @@ function inline(line: string, offset: number): { text: string; spans: Span[] } {
         : code !== undefined
           ? { start, end, code: true }
           : url !== undefined
-            ? { start, end, link: url }
+            ? { start, end, link: url.replace(ESCAPED_PUNCTUATION, '$1') }
             : { start, end, italic: true }
     )
-    last = match.index + match[0].length
   }
   return { text: text + line.slice(last), spans }
 }
