@@ -1287,7 +1287,11 @@
         "gitBlameToggleDescription": "See who last changed the current line and when. Click to open the commit.",
         "antigravityToggleDescription": "Subscription usage for the active workspace.",
         "deepseekToggleDescription": "Prepaid API balance.",
-        "copilotToggleDescription": "AI credits remaining on your Copilot CLI account."
+        "copilotToggleDescription": "AI credits remaining on your Copilot CLI account.",
+        "usageDisplayBarAndMenu": "Status bar and menu",
+        "usageDisplayMenuOnly": "Menu only",
+        "usageDisplayHidden": "Hidden",
+        "usageFormatResetDateTime": "reset date and time"
       },
       "menuBarIcon": {
         "description": "Access Orca and check activity from the macOS menu bar.",

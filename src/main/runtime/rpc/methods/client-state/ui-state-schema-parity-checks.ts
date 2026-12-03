@@ -35,6 +35,8 @@ type MainOwnedUIState =
   | 'usageMachine'
   // Teammates' own Activity marks: written only through agentActivity.mark on the host.
   | 'teammateActivityMarks'
+  // Paired browsers store their own status-bar placement.
+  | 'statusBarMenuOnlyUsage'
 const _uiUpdateParity: AssertNoMissingKeys<
   Omit<PersistedUIState, MainOwnedUIState>,
   z.infer<UiUpdateFieldsSchema>

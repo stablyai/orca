@@ -15,7 +15,7 @@ import { formatPrepaidBalanceSummary } from '../../../../../shared/agent-usage/d
 import { formatCompactResetDuration } from './rate-limit-window-localized-label'
 import { formatPlanLabel } from './usage-roster-formatting'
 
-export type UsageFormatValues = Record<string, string>
+type UsageFormatValues = Record<string, string>
 
 const PLACEHOLDER_RE = /\{([a-zA-Z0-9_.]+)\}/g
 // Why: one level of brackets only — nested optional groups aren't worth the parsing cost for a footer string.
@@ -30,7 +30,10 @@ function substitute(text: string, values: UsageFormatValues): string {
 
 /** Renders `{key}` placeholders; `[...]` groups vanish when any known placeholder inside is empty.
  *  Whitespace is the author's: nothing is collapsed or trimmed, so render it with `whitespace-pre`. */
-export function renderUsageFormatTemplate(template: string, values: UsageFormatValues): string {
+export function renderUsageFormatTemplate(
+  template: string,
+  values: UsageFormatValues
+): string {
   const withGroups = template.replace(OPTIONAL_GROUP_RE, (match, inner: string) => {
     const keys = [...inner.matchAll(PLACEHOLDER_RE)].map((m) => m[1])
     if (keys.length === 0) {
@@ -115,9 +118,18 @@ function resetClock(resetsAt: number, options: UsageFormatValueOptions): string 
 /** Every placeholder the footer template can reference, empty string when the provider lacks it. */
 export function buildUsageFormatValues(
   p: ProviderRateLimits,
-  options: UsageFormatValueOptions
+  options: UsageFormatValueOptions,
+  template = ''
 ): UsageFormatValues {
   const now = options.now ?? Date.now()
+  const dateTime = template.includes('.resetDateTime}')
+    ? new Intl.DateTimeFormat(options.locale, {
+        dateStyle: 'medium',
+        timeStyle: 'short',
+        hourCycle: 'h23',
+        timeZone: options.timeZone
+      })
+    : null
   const values: UsageFormatValues = {
     provider: getProviderDisplayName(p.provider),
     plan: formatPlanLabel(p.planType, p.provider) ?? ''
@@ -130,6 +142,9 @@ export function buildUsageFormatValues(
     values[`${key}.reset`] =
       resetsAt != null ? formatCompactResetDuration(resetsAt - now, options.t) : ''
     values[`${key}.resetAt`] = resetsAt != null ? resetClock(resetsAt, options) : ''
+    if (dateTime) {
+      values[`${key}.resetDateTime`] = resetsAt != null ? dateTime.format(resetsAt) : ''
+    }
   }
   values.buckets = (p.buckets ?? [])
     .map((bucket) => `${bucket.name} ${percent(bucket, options.display)}`)

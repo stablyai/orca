@@ -7,10 +7,7 @@ import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { Button } from '../../ui/button'
 import { Input } from '../../ui/input'
-import {
-  buildUsageFormatValues,
-  renderUsageFormatTemplate
-} from '../../status-bar/usage/usage-format-template'
+import { buildUsageFormatValues, renderUsageFormatTemplate } from '../../status-bar/usage/usage-format-template'
 import { getStatusBarUsageFormatEntry } from './appearance-status-bar-usage-format-search'
 import { SettingsRow } from '../form-controls/SettingsFormControls'
 
@@ -92,6 +89,10 @@ export function StatusBarUsageFormatSetting({
       )
     ],
     [
+      '{5h.resetDateTime} {7d.resetDateTime}',
+      t('settings.appearance.statusBar.usageFormatResetDateTime', 'reset date and time')
+    ],
+    [
       '{buckets}',
       t(
         'auto.components.settings.StatusBarUsageFormatSetting.placeholder.namedUsagePools',
@@ -118,7 +119,7 @@ export function StatusBarUsageFormatSetting({
     }
     return renderUsageFormatTemplate(
       template,
-      buildUsageFormatValues(sampleLimits(now), { display, now, locale, t })
+      buildUsageFormatValues(sampleLimits(now), { display, now, locale, t }, template)
     )
   }, [display, hasTemplate, now, template, locale, t])
 

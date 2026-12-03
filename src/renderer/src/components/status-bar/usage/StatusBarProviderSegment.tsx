@@ -207,7 +207,7 @@ function CustomUsageText({
     <span className="whitespace-pre tabular-nums">
       {renderUsageFormatTemplate(
         template,
-        buildUsageFormatValues(limits, { display, now, locale, t })
+        buildUsageFormatValues(limits, { display, now, locale, t }, template)
       )}
     </span>
   )
