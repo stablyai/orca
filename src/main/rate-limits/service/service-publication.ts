@@ -1,0 +1,129 @@
+import type { RateLimitState } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type { AccountUsageUpdate } from '../../../shared/agent-usage/rate-limits/rate-limit-usage-updates'
+import { AccountUsagePublication } from './account-usage-publication'
+import { RateLimitServiceState } from './service-state'
+
+export type AccountStreamUsage = { rateLimits: RateLimitState; usageRevision: number }
+
+export abstract class RateLimitServicePublication extends RateLimitServiceState {
+  protected stateListeners = new Set<(state: AccountStreamUsage) => void>()
+  protected readonly usagePublication = new AccountUsagePublication()
+  accountUsageDeltasEnabled = () => false
+
+  setAccountUsageDeltasEnabled(read: () => boolean): void {
+    this.accountUsageDeltasEnabled = read
+  }
+
+  private publicationPending = false
+  private publicationInFlight: Promise<void> | null = null
+  protected publicationStopped = false
+
+  onStateChange(listener: (state: AccountStreamUsage) => void): () => void {
+    this.stateListeners.add(listener)
+    return () => {
+      this.stateListeners.delete(listener)
+    }
+  }
+
+  onUsageChange(listener: Parameters<AccountUsagePublication['subscribe']>[0]): () => void {
+    return this.usagePublication.subscribe(listener)
+  }
+
+  protected abstract getStateForAccountStream(): Promise<AccountStreamUsage>
+
+  protected pushToRenderer(): void {
+    if (this.publicationStopped) {
+      return
+    }
+    this.publicationPending = true
+    this.schedulePublication()
+  }
+
+  protected publishAccountUsage(update: AccountUsageUpdate, includeLegacyStream = false): void {
+    if (!this.accountUsageDeltasEnabled()) {
+      if (includeLegacyStream) {
+        this.pushToRenderer()
+      }
+      return
+    }
+    if (this.publicationStopped || (!this.mainWindow && !this.usagePublication.hasListeners)) {
+      return
+    }
+    this.usagePublication.queue(update, includeLegacyStream)
+    this.schedulePublication()
+  }
+
+  protected flushDesktopUsage(): void {
+    if (!this.accountUsageDeltasEnabled()) {
+      this.usagePublication.clearDesktop()
+    } else if (!this.publicationPending) {
+      this.usagePublication.flushDesktop(this.mainWindow)
+    }
+  }
+
+  private schedulePublication(): void {
+    if (!this.publicationInFlight) {
+      this.publicationInFlight = Promise.resolve().then(() => this.publishLatestState())
+      void this.publicationInFlight.catch((error: unknown) =>
+        console.warn('[rate-limits] Failed to publish usage state', error)
+      )
+    }
+  }
+
+  private async publishLatestState(): Promise<void> {
+    try {
+      while (
+        !this.publicationStopped &&
+        (this.publicationPending || this.usagePublication.pending)
+      ) {
+        if (!this.publicationPending) {
+          if (this.accountUsageDeltasEnabled()) {
+            this.usagePublication.publish(this.mainWindow)
+          } else {
+            this.usagePublication.clear()
+            this.publicationPending = true
+          }
+          continue
+        }
+        this.publicationPending = false
+        this.usagePublication.clear()
+        if (!this.stateListeners.size && (!this.mainWindow || this.mainWindow.isDestroyed())) {
+          continue
+        }
+        const claudeGeneration = this.claudeFetchGeneration
+        const codexGeneration = this.codexFetchGeneration
+        const antigravityGeneration = this.antigravityFetchGeneration
+        let state: AccountStreamUsage
+        try {
+          state = await this.getStateForAccountStream()
+        } catch (error) {
+          if (this.publicationPending && !this.publicationStopped) {
+            continue
+          }
+          throw error
+        }
+        // Usage-only updates can progress, but account switches invalidate snapshot attribution.
+        if (
+          this.publicationStopped ||
+          claudeGeneration !== this.claudeFetchGeneration ||
+          codexGeneration !== this.codexFetchGeneration ||
+          antigravityGeneration !== this.antigravityFetchGeneration
+        ) {
+          continue
+        }
+        for (const listener of this.stateListeners) {
+          try {
+            listener(state)
+          } catch {
+            // One failing listener must not interrupt delivery.
+          }
+        }
+        if (this.mainWindow && !this.mainWindow.isDestroyed()) {
+          this.mainWindow.webContents.send('rateLimits:update', state.rateLimits)
+        }
+      }
+    } finally {
+      this.publicationInFlight = null
+    }
+  }
+}

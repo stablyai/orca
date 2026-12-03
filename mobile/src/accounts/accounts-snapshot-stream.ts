@@ -1,7 +1,10 @@
+import * as z from 'zod'
 import { queryOptions, skipToken } from '@tanstack/react-query'
 import {
-  AccountUsageDeltaSchema,
+  AccountIdSchema,
+  AccountProviderRateLimitsSchema,
   AccountsSnapshotSchema,
+  TimestampSchema,
   decodeAccountsSnapshot
 } from './accounts-snapshot'
 import {
@@ -12,6 +15,20 @@ import type { AccountsSnapshot } from './accounts-snapshot'
 import { hostQueryKey, type HostQueryKey } from '../query/host-query-key'
 import type { PersistedHostFamily } from '../query/host-query-persistence'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
+
+const AccountUsageDeltaSchema = z.object({
+  rosterRevision: TimestampSchema,
+  updates: z.array(
+    z
+      .object({
+        provider: z.enum(['claude', 'codex']),
+        accountId: AccountIdSchema.nullable(),
+        rateLimits: AccountProviderRateLimitsSchema,
+        isFetching: z.boolean()
+      })
+      .refine((update) => update.provider === update.rateLimits.provider)
+  )
+})
 
 /** Usage and rate limits are live facts: a stored snapshot keeps the accounts and drops every number. */
 export function withoutAccountUsage(snapshot: AccountsSnapshot | null): AccountsSnapshot | null {

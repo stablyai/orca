@@ -1,8 +1,8 @@
 import * as z from 'zod'
 import { translate } from '../i18n/mobile-i18n'
 
-const TimestampSchema = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER)
-const AccountIdSchema = z.string().min(1)
+export const TimestampSchema = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER)
+export const AccountIdSchema = z.string().min(1)
 
 const RateLimitWindowSchema = z
   .object({
@@ -87,22 +87,8 @@ export const ProviderRateLimitsSchema = z
   .passthrough()
 
 // The slots that carry accounts; their exact identity is checked against the slot below.
-const AccountProviderRateLimitsSchema = ProviderRateLimitsSchema.extend({
+export const AccountProviderRateLimitsSchema = ProviderRateLimitsSchema.extend({
   provider: z.enum(['claude', 'codex'])
-})
-
-export const AccountUsageDeltaSchema = z.object({
-  rosterRevision: TimestampSchema,
-  updates: z.array(
-    z
-      .object({
-        provider: z.enum(['claude', 'codex']),
-        accountId: AccountIdSchema.nullable(),
-        rateLimits: AccountProviderRateLimitsSchema,
-        isFetching: z.boolean()
-      })
-      .refine((update) => update.provider === update.rateLimits.provider)
-  )
 })
 
 const InactiveAccountUsageSchema = z
