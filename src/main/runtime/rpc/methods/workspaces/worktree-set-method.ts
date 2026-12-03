@@ -70,6 +70,7 @@ export const WORKTREE_SET_METHOD = defineMethod({
         params.agentTaskGroups === undefined
           ? undefined
           : normalizeWorkspaceAgentTaskGroups(params.agentTaskGroups),
+      ...(params.agentTaskGroupsUnlessSet === true ? { agentTaskGroupsUnlessSet: true } : {}),
       lineage:
         params.parentWorktree || params.crossStoreParent || params.noParent === true
           ? {

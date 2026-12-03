@@ -30,3 +30,37 @@ describe('task groups written with worktree meta', () => {
     )
   })
 })
+
+describe('a device moving its older groups to the host', () => {
+  const OLDER = { groups: [{ id: 'old', name: 'device copy', createdAt: 1 }], groupIdByTabId: {} }
+  const EDITED = {
+    groups: [{ id: 'new', name: 'saved meanwhile', createdAt: 2 }],
+    groupIdByTabId: {}
+  }
+  const move = { agentTaskGroups: OLDER, agentTaskGroupsUnlessSet: true as const }
+
+  it("keeps another client's edit that landed before the delayed move", () => {
+    // Client A starts its move; client B saves an edit first; A's write lands last.
+    const afterEdit = mergeWorktreeMetaForWrite(undefined, { agentTaskGroups: EDITED })
+    const afterMove = mergeWorktreeMetaForWrite(afterEdit, move)
+    expect(afterMove.agentTaskGroups).toEqual(EDITED)
+    expect(afterMove).not.toHaveProperty('agentTaskGroupsUnlessSet')
+  })
+
+  it('keeps a set another client emptied', () => {
+    const cleared = mergeWorktreeMetaForWrite(undefined, { agentTaskGroups: null })
+    expect(mergeWorktreeMetaForWrite(cleared, move).agentTaskGroups).toEqual({
+      groups: [],
+      groupIdByTabId: {}
+    })
+  })
+
+  it('stores the moved set when the host has none yet', () => {
+    const listed = mergeWorktreeMetaForWrite(undefined, { comment: 'x' })
+    const moved = mergeWorktreeMetaForWrite(listed, { ...move, comment: 'y' })
+    expect(moved.agentTaskGroups).toEqual(OLDER)
+    // Only the group set is conditional; the rest of the write still applies.
+    expect(moved.comment).toBe('y')
+    expect(moved).not.toHaveProperty('agentTaskGroupsUnlessSet')
+  })
+})

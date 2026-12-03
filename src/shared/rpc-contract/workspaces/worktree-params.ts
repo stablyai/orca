@@ -79,6 +79,8 @@ export const WorktreeSet = lazyZodSchema(() =>
     mobileDiffReview: MobileDiffReviewSchema.optional().catch(undefined),
     // The workspace's whole task group set; the host normalizes it, and null clears it.
     agentTaskGroups: z.record(z.string(), z.unknown()).nullable().optional(),
+    /** Keeps any set the host already has; sent with the move of a device's older copy. */
+    agentTaskGroupsUnlessSet: z.literal(true).optional(),
     parentWorktree: OptionalString,
     matchFolderWorkspaces: MatchFolderWorkspaces,
     /** Sent only to hosts advertising worktree.lineage.crossMachine; older hosts strip it. */

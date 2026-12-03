@@ -3,6 +3,7 @@ import type { IpcHandleRegistrar } from '../../lazy-ipc-handle-group'
 import { worktreeLineageRevision } from './worktree-lineage-revision'
 import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
 import type { DiffCommentBaseMutation } from '../../../../shared/file-review/diff-comment-mutation'
+import type { AgentTaskGroupsMoveMutation } from '../../../../shared/agent-task-groups/agent-task-groups'
 import { displayNameUpdatePinsLabel } from '../../../../shared/worktree/metadata/display-name-provenance'
 import { parseExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { stripOrcaProvenanceMetaUpdates } from '../../../workspaces/removal/worktree-removal-safety'
@@ -42,7 +43,7 @@ export function registerWorktreeMetadataHandlers(
       args: {
         worktreeId: string
         executionHostId?: string
-        updates: Partial<WorktreeMeta> & DiffCommentBaseMutation
+        updates: Partial<WorktreeMeta> & DiffCommentBaseMutation & AgentTaskGroupsMoveMutation
       }
     ) => {
       const executionHostId =

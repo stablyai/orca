@@ -8,11 +8,23 @@ import type { UISliceGet, UISliceSet } from './ui-slice-contract'
 
 const HOST = 'local' as const
 
+/** Each offer of this device's groups to the host, held until the test answers it. */
+const offers = vi.hoisted(() => ({
+  sent: [] as unknown[],
+  answer: [] as ((answer: { groups: unknown } | null) => void)[]
+}))
+vi.mock('./agent-task-group-host-offer', () => ({
+  offerAgentTaskGroupsToHost: (_state: unknown, _key: string, groups: unknown) => {
+    offers.sent.push(groups)
+    return new Promise((resolve) => offers.answer.push(resolve))
+  }
+}))
+
 function fakeState(fields: Record<string, unknown>): AppState {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the actions read only the fields given here.
   return fields as unknown as AppState
 }
-const WORKTREE = 'repo-1::/work/courses'
+const WORKTREE = 'repo-1::/work/app'
 
 function harness(options: {
   listed: boolean
@@ -22,10 +34,11 @@ function harness(options: {
   heldRefusals?: (() => void)[]
   /** A refusal leaves the optimistic row until the test runs the late refetch queued here. */
   lateRefetches?: (() => void)[]
-  /** Holds each saved write until the test releases it. */
-  heldSaves?: (() => void)[]
   deviceGroups?: AppState['agentTaskGroupsByWorkspace']
+  /** The workspace's id; each move test needs its own, since a workspace is offered once. */
+  worktree?: string
 }) {
+  const worktree = options.worktree ?? WORKTREE
   const updateWorktreeMeta = vi.fn(
     async (_id: string, updates: Record<string, unknown>, _options?: unknown) => {
       const saves =
@@ -57,17 +70,14 @@ function harness(options: {
       // Mirrors the meta update's optimistic write onto the listed row.
       const row = state.worktreesByRepo['repo-1'][0]
       state.worktreesByRepo = { 'repo-1': [{ ...row, ...updates }] }
-      const held = options.heldSaves
-      if (held) {
-        await new Promise<void>((release) => held.push(release))
-      }
       return { ok: true as const }
     }
   )
   let state = fakeState({
     agentTaskGroupsByWorkspace: options.deviceGroups ?? {},
+    detectedWorktreesByRepo: {},
     worktreesByRepo: options.listed
-      ? { 'repo-1': [{ id: WORKTREE, repoId: 'repo-1', hostId: HOST }] }
+      ? { 'repo-1': [{ id: worktree, repoId: 'repo-1', hostId: HOST }] }
       : {},
     updateWorktreeMeta
   })
@@ -82,7 +92,7 @@ function harness(options: {
   return {
     actions,
     updateWorktreeMeta,
-    groups: () => selectWorkspaceAgentTaskGroups(state, WORKTREE, HOST),
+    groups: () => selectWorkspaceAgentTaskGroups(state, worktree, HOST),
     deviceGroups: () => state.agentTaskGroupsByWorkspace,
     store: { getState: get, setState: set }
   }
@@ -163,30 +173,45 @@ describe('task groups kept with the workspace on its host', () => {
   })
 
   it('sends an edit only after the move of this device groups to the host settles', async () => {
-    const heldSaves: (() => void)[] = []
-    const h = harness({
-      listed: true,
-      hostSaves: true,
-      heldSaves,
-      deviceGroups: {
-        [KEY]: { groups: [{ id: 'm', name: 'moved', createdAt: 0 }], groupIdByTabId: {} }
-      }
-    })
+    const moved = { groups: [{ id: 'm', name: 'moved', createdAt: 0 }], groupIdByTabId: {} }
+    const h = harness({ listed: true, hostSaves: true, deviceGroups: { [KEY]: moved } })
+    offers.answer.length = 0
     moveDeviceAgentTaskGroupsToHosts(h.store)
-    await vi.waitFor(() => expect(heldSaves).toHaveLength(1))
+    expect(offers.answer).toHaveLength(1)
 
     h.actions.createAgentTaskGroup(KEY, 'added', null)
     await new Promise((resolve) => setTimeout(resolve, 0))
-    expect(h.updateWorktreeMeta).toHaveBeenCalledTimes(1)
+    expect(h.updateWorktreeMeta).not.toHaveBeenCalled()
 
-    heldSaves[0]()
-    await vi.waitFor(() => expect(heldSaves).toHaveLength(2))
-    const [, updates] = h.updateWorktreeMeta.mock.calls[1]
+    // The host had no set, so it kept the moved one.
+    offers.answer[0]({ groups: moved })
+    await vi.waitFor(() => expect(h.updateWorktreeMeta).toHaveBeenCalledTimes(1))
+    const [, updates] = h.updateWorktreeMeta.mock.calls[0]
     expect(updates.agentTaskGroups).toMatchObject({
       groups: [{ name: 'moved' }, { name: 'added' }]
     })
-    heldSaves[1]()
     await vi.waitFor(() => expect(names(h.groups())).toEqual(['moved', 'added']))
+    expect(h.deviceGroups()).toEqual({})
+  })
+
+  it("shows the set another device saved when the host keeps it over this device's move", async () => {
+    const older = { groups: [{ id: 'o', name: 'device copy', createdAt: 0 }], groupIdByTabId: {} }
+    const elsewhere = {
+      groups: [{ id: 'e', name: 'saved elsewhere', createdAt: 1 }],
+      groupIdByTabId: {}
+    }
+    const worktree = 'repo-1::/work/other'
+    const key = composeWorktreeHostIdentity(HOST, worktree)
+    const h = harness({ listed: true, hostSaves: true, deviceGroups: { [key]: older }, worktree })
+    offers.answer.length = 0
+    moveDeviceAgentTaskGroupsToHosts(h.store)
+    offers.answer[0]({ groups: elsewhere })
+    await vi.waitFor(() => expect(names(h.groups())).toEqual(['saved elsewhere']))
+    expect(h.deviceGroups()).toEqual({})
+
+    // A later edit here builds on the host's set, not on the older copy.
+    h.actions.createAgentTaskGroup(key, 'added', null)
+    await vi.waitFor(() => expect(names(h.groups())).toEqual(['saved elsewhere', 'added']))
   })
 
   it('keeps groups on this device for a workspace no host lists', () => {

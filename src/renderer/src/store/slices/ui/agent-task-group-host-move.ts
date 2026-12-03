@@ -4,7 +4,8 @@ import {
   getWorktreeIdFromHostIdentity
 } from '../../../../../shared/worktree/host-qualified-identity'
 import { agentTaskGroupHostRow } from './agent-task-group-source'
-import { writeAgentTaskGroupsToHost } from './agent-task-group-host-write'
+import { offerAgentTaskGroupsToHost } from './agent-task-group-host-offer'
+import { buildWorktreeMetaStateUpdate } from '../worktrees/metadata/worktree-meta-state-update'
 
 type GroupStore = {
   getState: () => AppState
@@ -50,21 +51,27 @@ export function moveDeviceAgentTaskGroupsToHosts(store: GroupStore): void {
       })
       continue
     }
-    // Edits made meanwhile wait for this write, so a later edit is never replaced by this older set.
-    const move = writeAgentTaskGroupsToHost(store.getState, workspaceKey, groups)
-      .then((result) => {
-        if (!result.ok) {
+    // Edits made on this device wait for this write. The host keeps a set another device saved
+    // meanwhile, so this older copy never replaces it; the row then shows what the host kept.
+    const move = offerAgentTaskGroupsToHost(store.getState(), workspaceKey, groups)
+      .then((answer) => {
+        if (!answer) {
           // The device copy stays; a later call may offer it again.
           offeredToHost.delete(workspaceKey)
           return
         }
         store.setState((s) => {
+          const shown = buildWorktreeMetaStateUpdate(s, {
+            worktreeId,
+            updates: { agentTaskGroups: answer.groups },
+            executionHostId
+          })
           if (s.agentTaskGroupsByWorkspace[workspaceKey] !== groups) {
-            return s
+            return shown
           }
           const map = { ...s.agentTaskGroupsByWorkspace }
           delete map[workspaceKey]
-          return { agentTaskGroupsByWorkspace: map }
+          return { ...shown, agentTaskGroupsByWorkspace: map }
         })
       })
       .catch(() => {
