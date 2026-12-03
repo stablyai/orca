@@ -70,6 +70,7 @@ export function sendPointToPointMessage(args: {
   } = args
   revalidateLegacyCoordinator?.()
   const messageType = (params.type ?? 'status') as MessageType
+  const coordinatorMutation = messageType === 'escalation' || messageType === 'decision_gate'
   const processIncarnation = isDispatchMutationMessageType(messageType)
     ? resolveProcessIncarnation()
     : undefined
@@ -109,7 +110,6 @@ export function sendPointToPointMessage(args: {
     const addressedSession = parseOrcaSessionAddress(params.to)
     const senderDispatchId =
       dispatch && isDispatchAssignee(dispatch, from, senderPaneKey) ? dispatch.id : undefined
-    const coordinatorMutation = messageType === 'escalation' || messageType === 'decision_gate'
     const refusal = isDispatchMutationMessageType(messageType)
       ? (lifecycleRefusal({
           db,
@@ -223,12 +223,12 @@ export function sendPointToPointMessage(args: {
       runtime.notifyMessageArrived(msg.to_handle, msg.type)
     )
   }
-  // Wake the Run only after worker_done mail, settlement and replay receipt commit atomically.
   if (messageType === 'worker_done') {
     markWorkerDoneMutationEffectFree?.()
   }
+  // Keep Dispatch authority current until actionable mail commits, then wake the Run.
   const committed =
-    messageType === 'worker_done'
+    messageType === 'worker_done' || coordinatorMutation
       ? db.commitWorkerDoneMessageMutation(() => commitMessage(true))
       : commitMessage(false)
   if (params.interrupt) {

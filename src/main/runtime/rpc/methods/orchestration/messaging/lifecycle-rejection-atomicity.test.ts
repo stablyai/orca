@@ -1,4 +1,8 @@
-import { afterEach, expect, it } from 'vitest'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, expect, it, vi } from 'vitest'
+import Database from '../../../../../sqlite/sync-database'
 import { createRootDispatch } from '../../../../orchestration/db/root-dispatch-test-fixture'
 import { reconcileLifecycleMessage } from '../../../../orchestration/workers/lifecycle/lifecycle-reconciliation'
 import { createOrchestrationRpcHarness } from '../rpc-test-harness'
@@ -62,5 +66,60 @@ it.each([
     expect(send()).toMatchObject({ lifecycle: { action: 'rejected' } })
     expect(db.getAllMessagesForHandle(to)).toHaveLength(1)
     expect(db.getUnreadMessages(`dispatch:${worker.id}`)).toHaveLength(1)
+  }
+)
+
+it.each(['decision_gate', 'escalation'] as const)(
+  'holds the write lock from worker verification through admission of %s',
+  async (type) => {
+    const directory = mkdtempSync(join(tmpdir(), 'orca-admission-'))
+    const path = join(directory, 'orchestration.db')
+    const { db, runtime, ctx, activeRunId } = harness.setup(true, null, path)
+    const peer = new Database(path, { timeout: 0 })
+    try {
+      const pane = 'tab_worker:bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'
+      const task = db.createTask({ spec: 'Worker request' })
+      createRootDispatch(db, task.id, 'term_worker', pane, undefined, 'runtime_test:term_worker:1')
+      vi.mocked(runtime.getTerminalPaneKey).mockImplementation((handle) =>
+        handle === 'term_worker' ? pane : null
+      )
+      const probeWriter = () => {
+        try {
+          peer.exec('BEGIN IMMEDIATE; ROLLBACK')
+          return 'available'
+        } catch (error) {
+          expect(String(error)).toMatch(/busy|locked/i)
+          return 'locked'
+        }
+      }
+      const observations: { verification?: string; insertion?: string } = {}
+      const verify = db.isDispatchProcessCurrent.bind(db)
+      db.isDispatchProcessCurrent = (params) => {
+        const current = verify(params)
+        if (current) {
+          observations.verification = probeWriter()
+        }
+        return current
+      }
+      const insert = db.insertMessage.bind(db)
+      db.insertMessage = (message) => {
+        if (message.type === type) {
+          observations.insertion = probeWriter()
+        }
+        return insert(message)
+      }
+      const receipt = await harness.call(
+        'orchestration.send',
+        { type, from: 'term_worker', to: `run:${activeRunId}`, subject: 'Review', body: 'Details' },
+        ctx
+      )
+      expect(receipt).toMatchObject({ message: { type } })
+      expect(observations).toEqual({ verification: 'locked', insertion: 'locked' })
+      expect(probeWriter()).toBe('available')
+    } finally {
+      peer.close()
+      harness.cleanup()
+      rmSync(directory, { recursive: true, force: true })
+    }
   }
 )
