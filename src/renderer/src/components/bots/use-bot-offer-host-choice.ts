@@ -30,7 +30,6 @@ export function useBotOfferHostChoice(
 ) {
   const initial = offer?.initial
   const raw = useBotCreateHost(open, hosts, initial?.hostId ?? offerHostId, initial)
-  // A pairing replaced while the dialog is open can't accept for the computer that was picked.
   const [pinned, setPinned] = useState(initial?.installationId)
   // A destination that connects after Edit opened is picked, unless the owner already picked one.
   const unresolved = raw.host.hostId === UNRESOLVED_OWNER_HOST_ID

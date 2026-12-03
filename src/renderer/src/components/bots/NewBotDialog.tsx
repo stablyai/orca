@@ -45,7 +45,7 @@ import { DEFAULT_BOT_AVATAR_COLOR } from '../../../../shared/bots/bot-avatar-col
 import { botTemplate, type BotTemplateSkill } from '../../../../shared/bots/bot-templates'
 import { botTemplateWord } from '../../../../shared/bots/bot-template-text'
 import { NewBotTemplateParts } from './NewBotTemplateParts'
-import { NewBotLeftBehind, NewBotProposalFields, NewBotTakesOver } from './NewBotProposalFields'
+import { NewBotProposalFields, NewBotTakesOver } from './NewBotProposalFields'
 import { NewBotPurposeField } from './NewBotPurposeField'
 import { BARE_HEADING_CLASS, FIELD_ERROR, keyboardNavMarkerHandlers } from './new-bot-bare-fields'
 import { openBotTemplates } from './templates/bot-templates-open'
@@ -395,7 +395,7 @@ export function NewBotDialog({
                   : undefined
               }
             />
-            <NewBotLeftBehind worktrees={offer.omitted} />
+            <NewBotTakesOver worktrees={offer.omitted} staysBehind />
             {template ? <NewBotTakesOver worktrees={offer.worktrees} /> : null}
             {template ? (
               <NewBotTemplateParts

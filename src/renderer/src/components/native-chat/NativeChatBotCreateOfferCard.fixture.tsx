@@ -186,6 +186,11 @@ function remoteFixture(state: 'ready' | 'offline' | 'created') {
     render: () => <Cards offers={[remoteOffer]} />,
     interact: async (frame) => {
       if (state === 'offline') {
+        // The unreachable host's tooltip, open as on keyboard focus.
+        await new Promise((resolve) => setTimeout(resolve, 300))
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true }))
+        frame.querySelector<HTMLElement>('[tabindex="0"].text-destructive')?.focus()
+        await new Promise((resolve) => setTimeout(resolve, 400))
         return
       }
       const deadline = Date.now() + 2_000

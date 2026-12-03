@@ -36,20 +36,15 @@ import type { BotOfferDialogAcceptance } from './use-bot-offer-host-choice'
 
 type OfferState = ReturnType<typeof botCreateOfferState>
 
-function onlyRoute(routes: readonly BotOfferRoute[], installationId: string) {
-  const matches = routes.filter((route) => route.installationId === installationId)
-  return matches.length === 1 ? matches[0] : undefined
-}
-
 function useBotOfferAcceptance(
   offer: BotCreateOfferRecord,
   sourceHostId: ExecutionHostId,
-  active: boolean,
-  read: string | true | undefined
+  read: string | true | undefined,
+  editing: boolean
 ) {
   type Answer = { key: string; value?: BotOfferSourceState | null; failed?: true }
   const [answer, setAnswer] = useState<Answer>()
-  const routing = active || Boolean(answer?.value)
+  const routing = Boolean(read || editing || answer?.value)
   const environments = useAppStore((state) => (routing ? state.runtimeEnvironments : null))
   const statuses = useRuntimeStatusByEnvironmentId()
   const installationId = useOwnInstallation()
@@ -85,14 +80,15 @@ function useBotOfferAcceptance(
   const state = answer?.key === sourceKey ? answer.value : undefined
   const destinationId =
     state?.reservation.destinationInstallationId ?? offer.proposal.destination?.installationId
+  // Two pairings claiming one installation can't say which is the destination.
+  const matches = routes.filter((route) => destinationId && route.installationId === destinationId)
   return {
     key,
     routes,
     source,
     state,
     failed: answer?.key === sourceKey && answer.failed,
-    // Two pairings claiming one installation can't say which is the destination.
-    destination: destinationId ? onlyRoute(routes, destinationId) : undefined,
+    destination: matches.length === 1 ? matches[0] : undefined,
     save: (value: BotOfferSourceState | null) => {
       changed.current += 1
       setAnswer({ key: sourceKey, value })
@@ -124,12 +120,7 @@ export function useBotOfferCard({
   const marker = proposer.acceptedOffers?.find(({ offerId }) => offerId === offer.offerId)?.botId
   // A deleted marker may be a remote receipt; a named computer's card always reads its receipt.
   const readReceipt = legacyState.kind === 'deleted' ? marker : explicit && true
-  const acceptance = useBotOfferAcceptance(
-    offer,
-    proposer.hostId,
-    Boolean(readReceipt || editing),
-    readReceipt
-  )
+  const acceptance = useBotOfferAcceptance(offer, proposer.hostId, readReceipt, editing)
   const { source, destination, state: remote, key: fromOffer } = acceptance
   const pending = Boolean(remote && !remote.result)
   const targetLabel =
@@ -148,16 +139,14 @@ export function useBotOfferCard({
           })
         : null
   const result = remote?.result
+  const there = bots.filter((bot) => bot.hostId === destination?.hostId)
+  const unaccepted = pending || (explicit && legacyState.kind !== 'created' && !marker)
   const state: OfferState = result
     ? result.state === 'deleted'
       ? { kind: 'deleted' }
       : { kind: 'created', botId: result.botId }
-    : pending || (explicit && legacyState.kind !== 'created' && !marker)
-      ? botCreateOfferState(
-          offer,
-          {},
-          bots.filter((bot) => bot.hostId === destination?.hostId)
-        )
+    : unaccepted
+      ? botCreateOfferState(offer, {}, there)
       : legacyState
   const receiptRef = botOfferReceiptRef(destination, remote)
   const createdRef = result
@@ -183,7 +172,6 @@ export function useBotOfferCard({
       if (!explicit && (!target || target.hostId === proposer.hostId)) {
         return createBot(proposer.hostId, { ...params, fromOffer })
       }
-      // Never a local create in place of the computer the owner picked.
       if (!source || !target || source.blocked || target.blocked) {
         throw botOfferHostError(target?.label ?? explicit?.label ?? proposer.name)
       }
@@ -217,6 +205,9 @@ export function useBotOfferCard({
   const agentHostId = explicit ? destination?.hostId : proposer.hostId
   const agent = offer.proposal.agent ?? (explicit ? proposer.agent : undefined)
   const createTarget = explicit ? destination : undefined
+  const createAgent = offer.proposal.agent ?? proposer.agent
+  const templateHost = createTarget?.hostId ?? proposer.hostId
+  const options = { templatePackages: botHostHas(templateHost, BOTS_TEMPLATES_RUNTIME_CAPABILITY) }
   const toastError = (error: unknown) => toast.error(botErrorMessage(error))
   const dialog: BotOfferDialogAcceptance = {
     sourceHostId: proposer.hostId,
@@ -226,7 +217,6 @@ export function useBotOfferCard({
       label: explicit?.label ?? proposer.name
     },
     routes: acceptance.routes,
-    // Until the receipt is read, Edit can't tell whether the bot already exists there.
     busy: creating || Boolean(remote) || Boolean(explicit && remote === undefined),
     submit
   }
@@ -245,16 +235,7 @@ export function useBotOfferCard({
       agentHostId && !pending && !blockedHint && /^(open|nameTaken)$/.test(state.kind)
         ? (agent ?? null)
         : null,
-    accept: () =>
-      submit(
-        createTarget,
-        proposalCreateParams(offer.proposal, offer.proposal.agent ?? proposer.agent, {
-          templatePackages: botHostHas(
-            createTarget?.hostId ?? proposer.hostId,
-            BOTS_TEMPLATES_RUNTIME_CAPABILITY
-          )
-        })
-      ),
+    accept: () => submit(createTarget, proposalCreateParams(offer.proposal, createAgent, options)),
     createBlocked: Boolean(explicit && (!destination || blockedHint || remote !== null)),
     checkCreation:
       pending || (readReceipt && acceptance.failed && remote === undefined && !blockedHint)

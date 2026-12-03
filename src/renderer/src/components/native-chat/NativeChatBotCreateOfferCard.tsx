@@ -12,6 +12,7 @@ import { BotAvatar, BotAvatarTile } from '../bots/BotAvatar'
 import { BOT_MASCOT_URLS } from '../bots/bot-mascots'
 import { botErrorMessage } from '../bots/bot-presentation'
 import { useBotOfferCard } from '../bots/use-bot-offer-card'
+import { NativeChatBotOfferHost } from './NativeChatBotOfferHost'
 import { isBotMascotId } from '../../../../shared/bot-avatar'
 import { botInitial } from '../../../../shared/bots/bot-avatar-fallback'
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
@@ -327,11 +328,7 @@ function OfferCard({ messageId, ...props }: OfferCardProps): React.JSX.Element {
         }
       >
         {card.hostLabel ? (
-          <p className="mb-1 break-words text-xs text-muted-foreground">
-            {t('components.native-chat.botCreateOffer.computer', 'Computer: {{host}}', {
-              host: card.hostLabel
-            })}
-          </p>
+          <NativeChatBotOfferHost host={card.hostLabel} problem={card.blockedHint} />
         ) : null}
         <button
           ref={toggle}
@@ -352,9 +349,6 @@ function OfferCard({ messageId, ...props }: OfferCardProps): React.JSX.Element {
         </button>
         {agent?.warning ? (
           <p className="mt-1 text-xs text-status-warning-text">{agent.warning}</p>
-        ) : null}
-        {card.blockedHint ? (
-          <p className="mt-1 text-xs text-status-warning-text">{card.blockedHint}</p>
         ) : null}
         <NativeChatExpandable open={open}>
           {open ? <ProposalDetails proposal={proposal} /> : null}

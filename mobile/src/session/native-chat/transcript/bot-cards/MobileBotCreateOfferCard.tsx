@@ -136,7 +136,6 @@ export function MobileBotCreateOfferCard(props: OfferCardProps): React.JSX.Eleme
   )
 }
 
-// Accepting for another computer needs the desktop's connections to both; never a Create here.
 function MobileRemoteBotOfferCard({
   offer: { proposal },
   destination,
@@ -160,12 +159,12 @@ function MobileRemoteBotOfferCard({
           {canAccept
             ? t(
                 'chat.botCards.offer.remoteDesktop',
-                'For {{host}}. Open this chat on desktop to respond.',
+                'Runs on {{host}}. Open this chat on desktop to respond.',
                 { host }
               )
             : t(
                 'chat.botCards.offer.remoteUpdate',
-                'For {{host}}. Update the proposing server and open this chat on desktop.',
+                'Runs on {{host}}. Update the proposing server and open this chat on desktop.',
                 { host }
               )}
         </MobileBotCardMeta>

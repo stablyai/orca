@@ -23090,8 +23090,7 @@
         "agentUnavailable": "Asks for {{agent}} · {{reason}}. Edit to pick an agent.",
         "agentOff": "Off in Agent settings",
         "pairedComputer": "Paired computer",
-        "recover": "Check creation",
-        "computer": "Computer: {{host}}"
+        "recover": "Check creation"
       },
       "usage": {
         "description": "Show usage for this chat’s Codex account",
@@ -28382,7 +28381,7 @@
       "colorSlate": "Slate",
       "colorGraphite": "Graphite",
       "colorInk": "Ink",
-      "computer": "Computer",
+      "computer": "Host",
       "computerAccountHint": "Where the bot runs, signed in to Orca as {{account}}.",
       "useChatDefaults": "Use chat defaults",
       "chatDefault": "Chat default",
@@ -28463,8 +28462,8 @@
       "hostWaking": "Waking…",
       "agentAsked": "{{bot}} asked for {{agent}}.",
       "agentAskedUnavailable": "{{bot}} asked for {{agent}}, which this computer can’t run.",
-      "offerOmittedWorktrees": "These workspaces stay on the proposing computer: {{workspaces}}",
-      "offerUnavailable": "Can’t accept the offer on {{host}}. Check its name, agent and account there."
+      "offerUnavailable": "Can’t accept the offer on {{host}}. Check its name, agent and account there.",
+      "staysBehind": "Stay on the proposing host"
     },
     "section": {
       "scrollLeft": "Scroll left · {{amount}} hidden",
