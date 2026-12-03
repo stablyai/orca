@@ -5,6 +5,7 @@ import {
   Snapshot,
   type BrowserSnapshotOptions
 } from '../../../../shared/rpc-contract/browser/browser-observation-params'
+import { BrowserError } from '../../../browser/browser-error'
 import { agentBrowserSnapshotArgs } from '../../../browser/agent-browser/protocol/agent-browser-snapshot-arguments'
 import type { CdpCommandSender } from '../../../browser/cdp/debugger/cdp-command-sender'
 import {
@@ -15,7 +16,6 @@ import {
 } from '../../../browser/agent-browser/observation/agent-browser-snapshot-dom-fallback'
 import {
   agentBrowserError,
-  agentBrowserEvalCommand,
   parseAgentBrowserTabs,
   type AgentBrowserStep,
   type AgentBrowserTab,
@@ -35,36 +35,14 @@ const AgentBrowserSnapshot = lazyZodSchema(() =>
     snapshot: z.union([z.string(), z.looseObject({ kind: z.string() })]).optional()
   })
 )
-const AgentBrowserDocIdentityEval = lazyZodSchema(() =>
-  z.object({
-    result: z
-      .object({
-        timeOrigin: z.number(),
-        url: z.string()
-      })
-      .nullable()
-  })
-)
 
 type ExternalChromiumSnapshotValue = string | { kind: string; [key: string]: unknown } | undefined
 type MainFrameDoc = { id: string; loaderId: string; url: string }
-type AxDocumentIdentity = { timeOrigin: number; url: string }
 
 const EXTERNAL_DOM_FALLBACK_WORLD_NAME = 'orca-snapshot-dom-fallback'
 const EXTERNAL_DOM_FALLBACK_TIMEOUT_MS = 500
 const EXTERNAL_DOM_FALLBACK_CDP_BUDGET_MS = 2_000
-const READ_MAIN_FRAME_DOC_IDENTITY_COMMAND = agentBrowserEvalCommand(`(() => {
-  try {
-    return window === window.top &&
-      typeof performance?.timeOrigin === 'number' &&
-      Number.isFinite(performance.timeOrigin) &&
-      typeof location?.href === 'string'
-      ? { timeOrigin: performance.timeOrigin, url: location.href }
-      : null
-  } catch {
-    return null
-  }
-})()`)
+const MAX_SNAPSHOT_CAPTURE_ATTEMPTS = 2
 
 export async function captureExternalChromiumSnapshot(args: {
   session: Pick<ExternalChromiumBrowserSession, 'run' | 'runSteps' | 'readTabs'>
@@ -76,41 +54,24 @@ export async function captureExternalChromiumSnapshot(args: {
 }): Promise<unknown> {
   const { session, page, params, describePageFromTabs, beforeUrl, skipDomFallback } = args
   const options = Snapshot.parse(params)
-  const trackDocIdentity = !skipDomFallback && !options.delta
-  // Capture AX snapshot and tab metadata in one batch, bracketed by main-frame document identity
-  // when fallback is eligible so same-URL reloads cannot mix old AX refs with new DOM selectors.
-  const steps = trackDocIdentity
-    ? await session.runSteps(
-        [
-          READ_MAIN_FRAME_DOC_IDENTITY_COMMAND,
-          agentBrowserSnapshotArgs(options),
-          ['tab'],
-          READ_MAIN_FRAME_DOC_IDENTITY_COMMAND
-        ],
-        { bail: false }
-      )
-    : await session.runSteps([agentBrowserSnapshotArgs(options), ['tab']], { bail: true })
-  const [beforeDocStep, snapshotStep, tabStep, afterDocStep] = trackDocIdentity
-    ? steps
-    : [undefined, steps[0], steps[1], undefined]
-  const data = AgentBrowserSnapshot.parse(requireStepResult(snapshotStep))
-  const tabs = parseAgentBrowserTabs(requireStepResult(tabStep))
-  const tabInfo = describePageFromTabs(tabs)
-  const agentTab = tabs.find((candidate) => candidate.tabId === page.agentPageId)
-
-  const beforeDoc = readAxDocumentIdentity(beforeDocStep)
-  const afterDoc = readAxDocumentIdentity(afterDocStep)
-  const axDocIdentity = sameAxDocumentIdentity(beforeDoc, afterDoc) ? beforeDoc : null
+  const captured = await captureStableAxSnapshot(
+    session,
+    page,
+    agentBrowserSnapshotArgs(options),
+    describePageFromTabs
+  )
 
   let probe: unknown = null
+  const urlUnchangedSinceSelect =
+    captured.attempt > 0 || beforeUrl === undefined || beforeUrl === captured.agentTab.url
   const fallbackEligible =
-    trackDocIdentity &&
-    axDocIdentity !== null &&
-    needsDomFallback(data.snapshot, options) &&
-    Boolean(agentTab?.targetId) &&
-    (beforeUrl === undefined || beforeUrl === agentTab?.url)
+    !skipDomFallback &&
+    !options.delta &&
+    needsDomFallback(captured.data.snapshot, options) &&
+    Boolean(captured.agentTab.targetId) &&
+    urlUnchangedSinceSelect
 
-  if (fallbackEligible && agentTab && axDocIdentity) {
+  if (fallbackEligible) {
     try {
       probe = await withExternalChromiumPageCdp(
         session,
@@ -118,38 +79,86 @@ export async function captureExternalChromiumSnapshot(args: {
         page.agentPageId,
         async (send) => {
           const before = readMainFrameDoc(await send('Page.getFrameTree'))
-          if (!before || before.url !== agentTab.url) {
+          if (!before || before.url !== captured.agentTab.url) {
             return null
           }
-          return evaluateIsolatedFallback(send, before, axDocIdentity, options)
+          return evaluateIsolatedFallback(send, before, captured.axStartedAt, options)
         },
-        { tab: agentTab, timeoutMs: EXTERNAL_DOM_FALLBACK_CDP_BUDGET_MS }
+        { tab: captured.agentTab, timeoutMs: EXTERNAL_DOM_FALLBACK_CDP_BUDGET_MS }
       )
     } catch {
       // CDP connection/probe failure degrades cleanly to the captured AX snapshot.
     }
   }
 
-  const { snapshot, domFallback } = applyExternalSnapshotProbe(data.snapshot, probe, options)
-  return externalChromiumSnapshotResult(page, { ...data, snapshot, domFallback }, tabInfo)
+  const { snapshot, domFallback } = applyExternalSnapshotProbe(
+    captured.data.snapshot,
+    probe,
+    options
+  )
+  return externalChromiumSnapshotResult(
+    page,
+    { ...captured.data, snapshot, domFallback },
+    captured.tabInfo
+  )
 }
 
-function readAxDocumentIdentity(step: AgentBrowserStep | undefined): AxDocumentIdentity | null {
-  if (!step?.success) {
-    return null
+async function captureStableAxSnapshot(
+  session: Pick<ExternalChromiumBrowserSession, 'runSteps'>,
+  page: ExternalChromiumPageRecord,
+  snapshotArgs: readonly string[],
+  describePageFromTabs: (tabs: readonly AgentBrowserTab[]) => Record<string, unknown>
+): Promise<{
+  attempt: number
+  axStartedAt: number
+  data: z.infer<typeof AgentBrowserSnapshot>
+  agentTab: AgentBrowserTab
+  tabInfo: Record<string, unknown>
+}> {
+  for (let attempt = 0; attempt < MAX_SNAPSHOT_CAPTURE_ATTEMPTS; attempt += 1) {
+    const axStartedAt = Date.now()
+    // Bracket AX capture with lightweight daemon `tab` reads (no renderer eval) so mid-batch
+    // navigations never pair old AX refs with a newer page's URL/title.
+    const [beforeTabStep, snapshotStep, afterTabStep] = await session.runSteps(
+      [['tab'], snapshotArgs, ['tab']],
+      { bail: true }
+    )
+    const beforeTabs = parseAgentBrowserTabs(requireStepResult(beforeTabStep))
+    const data = AgentBrowserSnapshot.parse(requireStepResult(snapshotStep))
+    const afterTabs = parseAgentBrowserTabs(requireStepResult(afterTabStep))
+    const beforeTab = beforeTabs.find((candidate) => candidate.tabId === page.agentPageId)
+    const afterTab = afterTabs.find((candidate) => candidate.tabId === page.agentPageId)
+    if (!afterTab) {
+      describePageFromTabs(afterTabs)
+      throw new BrowserError('browser_tab_closed', 'Browser tab is no longer available.')
+    }
+    if (sameCapturedTab(beforeTab, afterTab)) {
+      return {
+        attempt,
+        axStartedAt,
+        data,
+        agentTab: afterTab,
+        tabInfo: describePageFromTabs(afterTabs)
+      }
+    }
   }
-  const parsed = AgentBrowserDocIdentityEval.safeParse(step.result)
-  if (!parsed.success || !parsed.data.result || !Number.isFinite(parsed.data.result.timeOrigin)) {
-    return null
-  }
-  return parsed.data.result
+  throw new BrowserError(
+    'browser_error',
+    'Page navigated while capturing snapshot; retry once navigation settles.'
+  )
 }
 
-function sameAxDocumentIdentity(
-  a: AxDocumentIdentity | null,
-  b: AxDocumentIdentity | null
-): a is AxDocumentIdentity {
-  return Boolean(a && b && a.timeOrigin === b.timeOrigin && a.url === b.url)
+function sameCapturedTab(
+  before: AgentBrowserTab | undefined,
+  after: AgentBrowserTab | undefined
+): boolean {
+  return Boolean(
+    before &&
+    after &&
+    before.tabId === after.tabId &&
+    before.targetId === after.targetId &&
+    before.url === after.url
+  )
 }
 
 function requireStepResult(step: AgentBrowserStep | undefined): unknown {
@@ -209,7 +218,8 @@ function sameMainFrameDoc(a: MainFrameDoc | null, b: MainFrameDoc | null): boole
 }
 
 function buildBoundDomFallbackExpression(
-  expectedIdentity: AxDocumentIdentity,
+  axStartedAt: number,
+  expectedUrl: string,
   options: BrowserSnapshotOptions
 ): string {
   const probeExpression = buildSnapshotDomFallbackExpression(options)
@@ -220,8 +230,9 @@ function buildBoundDomFallbackExpression(
         : null
     const url = typeof location?.href === 'string' ? location.href : null
     if (
-      timeOrigin !== ${JSON.stringify(expectedIdentity.timeOrigin)} ||
-      url !== ${JSON.stringify(expectedIdentity.url)}
+      timeOrigin === null ||
+      timeOrigin >= ${JSON.stringify(axStartedAt)} ||
+      url !== ${JSON.stringify(expectedUrl)}
     ) {
       return { matched: false }
     }
@@ -232,7 +243,7 @@ function buildBoundDomFallbackExpression(
 async function evaluateIsolatedFallback(
   send: CdpCommandSender,
   expectedDoc: MainFrameDoc,
-  expectedIdentity: AxDocumentIdentity,
+  axStartedAt: number,
   options: BrowserSnapshotOptions
 ): Promise<unknown> {
   const world = await send('Page.createIsolatedWorld', {
@@ -248,7 +259,7 @@ async function evaluateIsolatedFallback(
     return null
   }
   const evaluated = await send('Runtime.evaluate', {
-    expression: buildBoundDomFallbackExpression(expectedIdentity, options),
+    expression: buildBoundDomFallbackExpression(axStartedAt, expectedDoc.url, options),
     contextId,
     returnByValue: true,
     timeout: EXTERNAL_DOM_FALLBACK_TIMEOUT_MS
@@ -264,8 +275,10 @@ async function evaluateIsolatedFallback(
   if (
     !isRecord(value) ||
     value.matched !== true ||
-    value.timeOrigin !== expectedIdentity.timeOrigin ||
-    value.url !== expectedIdentity.url
+    typeof value.timeOrigin !== 'number' ||
+    !Number.isFinite(value.timeOrigin) ||
+    value.timeOrigin >= axStartedAt ||
+    value.url !== expectedDoc.url
   ) {
     return null
   }
