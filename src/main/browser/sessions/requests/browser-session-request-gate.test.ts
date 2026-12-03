@@ -8,9 +8,10 @@ import type * as GuardModule from '../partition-policies/browser-session-file-pr
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 // Lets a test hold one load's root lookup open while a later load's finishes.
-const rootLookup = vi.hoisted(() => ({
-  hold: null as null | ((url: string) => Promise<void> | null)
-}))
+const rootLookup = vi.hoisted(() => {
+  const state: { hold: null | ((url: string) => Promise<void> | null) } = { hold: null }
+  return state
+})
 vi.mock('../partition-policies/browser-session-file-protocol-guard', async (importOriginal) => {
   const guard = await importOriginal<typeof GuardModule>()
   return {
