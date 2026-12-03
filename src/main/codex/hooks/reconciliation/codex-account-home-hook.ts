@@ -5,7 +5,7 @@ import {
   readKnownCodexHookAnswerAsync,
   resolveCodexHookAnswerForLaunch
 } from '../../trust/hooks/codex-hook-hash-lookup'
-import { getInPlaceCodexHookHome } from '../../trust/hooks/codex-hook-orca-approvals'
+import { getInPlaceCodexHookHomeAsync } from '../../trust/hooks/codex-hook-orca-approvals'
 import {
   reconcileCodexHookEntriesInHome,
   removeRealHomeCodexHookForOptOut
@@ -17,7 +17,7 @@ export async function reconcileCodexAccountHomeHook(
   isEnabled: () => boolean,
   launchesCodex: boolean
 ): Promise<void> {
-  const home = getInPlaceCodexHookHome(homePath)
+  const home = await getInPlaceCodexHookHomeAsync(homePath)
   if (!isEnabled()) {
     await removeRealHomeCodexHookForOptOut(readEveryKnownCodexHookHashes(), home)
     return

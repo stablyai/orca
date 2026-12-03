@@ -37,13 +37,32 @@ export function parseProjectTomlHeaderPath(line: string): string | null {
 
 // Decode quoted segments so equivalent TOML header spellings match.
 function parseTomlTableHeaderLeafKey(line: string, parent: readonly string[]): string | null {
+  let index = 0
+  while (index < line.length && (line.charCodeAt(index) === 32 || line.charCodeAt(index) === 9)) {
+    index += 1
+  }
+  if (line.charCodeAt(index) !== 91 || line.charCodeAt(index + 1) === 91) {
+    return null
+  }
+  index += 1
+  while (index < line.length && (line.charCodeAt(index) === 32 || line.charCodeAt(index) === 9)) {
+    index += 1
+  }
+  const firstSegmentCode = line.charCodeAt(index)
+  if (
+    firstSegmentCode !== parent[0]!.charCodeAt(0) &&
+    firstSegmentCode !== 34 &&
+    firstSegmentCode !== 39
+  ) {
+    return null
+  }
   const header = getTomlTableHeader(line.replace(/\r$/, ''))
   const table = header === null ? null : parseTomlTableHeaderPath(header)
   if (
     !table ||
     table.isArray ||
     table.segments.length !== parent.length + 1 ||
-    parent.some((segment, index) => table.segments[index] !== segment)
+    parent.some((segment, segmentIndex) => table.segments[segmentIndex] !== segment)
   ) {
     return null
   }
@@ -72,7 +91,7 @@ export function findNextTomlTableHeader(text: string): number {
   return -1
 }
 
-function isCompleteTomlTableHeader(line: string): boolean {
+export function isCompleteTomlTableHeader(line: string): boolean {
   const isArrayHeader = line.startsWith('[[')
   if (!line.startsWith('[')) {
     return false

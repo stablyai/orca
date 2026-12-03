@@ -16,6 +16,7 @@ import { getSystemCodexHomePath } from '../../configuration/homes/codex-home-pat
 import '../../trust/toml/config-toml-trust'
 import {
   getExplicitHomeCodexHookSourcePath as getCodexExplicitHomeHookSourcePath,
+  getExplicitHomeCodexHookSourcePathAsync as getCodexExplicitHomeHookSourcePathAsync,
   normalizeCodexTrustSourcePath as normalizeCodexHookSourcePath
 } from '../../trust/identity/codex-trust-identity'
 
@@ -29,6 +30,14 @@ export function getRealHomeHookKeySourcePaths(
 ): [string, ...string[]] {
   const spelled = normalizeCodexHookSourcePath(hooksJsonPath)
   const resolved = getCodexExplicitHomeHookSourcePath(hooksJsonPath)
+  return resolved === spelled ? [spelled] : [spelled, resolved]
+}
+
+export async function getRealHomeHookKeySourcePathsAsync(
+  hooksJsonPath: string = getRealHomeHooksJsonPath()
+): Promise<[string, ...string[]]> {
+  const spelled = normalizeCodexHookSourcePath(hooksJsonPath)
+  const resolved = await getCodexExplicitHomeHookSourcePathAsync(hooksJsonPath)
   return resolved === spelled ? [spelled] : [spelled, resolved]
 }
 

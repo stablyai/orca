@@ -6,7 +6,7 @@ import {
   parseCodexTrustKey,
   usesWindowsCodexPathSeparators
 } from '../identity/codex-trust-identity'
-import { findAllHookTrustBlocks } from './config-toml-hook-trust-blocks'
+import { scanHookTrustBlocks, type HookTrustBlockScan } from './config-toml-hook-trust-blocks'
 import {
   createTomlLineScanState,
   isTomlStructuralLine,
@@ -33,7 +33,17 @@ export class CodexHookTrustEntryMap extends Map<string, CodexHookTrustState> {
 }
 
 export function readHookTrustContent(content: string): Map<string, CodexHookTrustState> {
-  const result = readHookTrustTables(content)
+  return readHookTrustContentFromScan(content, scanHookTrustBlocks(content))
+}
+
+export function readHookTrustContentFromScan(
+  content: string,
+  scan: HookTrustBlockScan
+): Map<string, CodexHookTrustState> {
+  const result = readHookTrustTables(content, scan.blocks)
+  if (!scan.hasInlineOrDottedHooksCandidate) {
+    return result
+  }
   // Dotted-key and inline-table approvals have no hooks.state table header.
   for (const [key, state] of readParsedHookTrust(content)) {
     if (!result.has(key)) {
@@ -71,10 +81,13 @@ function readParsedHookTrust(content: string): [string, CodexHookTrustState][] {
 }
 
 // Orca writes Windows keys in both separator forms; Codex reads and rewrites only the backslash one.
-function readHookTrustTables(content: string): CodexHookTrustEntryMap {
+function readHookTrustTables(
+  content: string,
+  blocks: HookTrustBlockScan['blocks']
+): CodexHookTrustEntryMap {
   const codexSpelling = new HookTrustSpellingStates()
   const otherSpellings = new HookTrustSpellingStates()
-  for (const block of findAllHookTrustBlocks(content)) {
+  for (const block of blocks) {
     const state = readHookTrustBlockState(content.slice(block.contentStart, block.end))
     ;(isCodexWindowsKeySpelling(block.key) ? codexSpelling : otherSpellings).add(block.key, state)
   }

@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 import { realpathSync } from 'node:fs'
+import { realpath } from 'node:fs/promises'
 import { basename, dirname, join, posix as pathPosix, win32 as pathWin32 } from 'node:path'
 import { foldWslUncPathCaseInsensitiveParts } from '../../../../shared/file-access/wsl-paths'
 import type { CodexEventLabel, CodexTrustEntry } from '../toml/config-toml-trust'
@@ -89,6 +90,22 @@ export function getExplicitHomeCodexHookSourcePath(sourcePath: string): string {
   )
 }
 
+export async function getExplicitHomeCodexHookSourcePathAsync(sourcePath: string): Promise<string> {
+  if (process.platform !== 'win32' && isUnambiguousWindowsPath(sourcePath)) {
+    return observeResolvedFilePath(
+      'trust-source',
+      sourcePath,
+      normalizeCodexTrustSourcePath(sourcePath)
+    )
+  }
+  const realHomePath = await resolveThroughExistingAncestorAsync(dirname(sourcePath))
+  return observeResolvedFilePath(
+    'trust-source',
+    sourcePath,
+    normalizeCodexTrustSourcePath(join(realHomePath, basename(sourcePath)))
+  )
+}
+
 /** A home directory as spelled and with symlinks resolved, read once before a pure merge. */
 export type ResolvedCodexHome = { path: string; realPath: string }
 
@@ -110,6 +127,23 @@ function resolveThroughExistingAncestor(path: string): string {
   for (;;) {
     try {
       return join(realpathSync.native(current), ...missing.toReversed())
+    } catch {
+      const parent = dirname(current)
+      if (parent === current) {
+        return path
+      }
+      missing.push(basename(current))
+      current = parent
+    }
+  }
+}
+
+async function resolveThroughExistingAncestorAsync(path: string): Promise<string> {
+  const missing: string[] = []
+  let current = path
+  for (;;) {
+    try {
+      return join(await realpath(current), ...missing.toReversed())
     } catch {
       const parent = dirname(current)
       if (parent === current) {
