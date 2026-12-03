@@ -1,5 +1,4 @@
-// Connects ConversationWorkers to the runtime's existing worker, agent-status, structured-chat,
-// PTY-exit, and remote-host reconnect feeds so local chats run with zero recurring poll timers.
+// Connects ConversationWorkers to existing runtime worker, agent-status, chat, PTY-exit, and reconnect feeds.
 import type { AgentSessionStatusSummary } from '../../shared/agent-session/agent-session-wire'
 import {
   getStructuredAgentSessionHost,
@@ -25,62 +24,56 @@ export function runtimeConversationWorkersHost(
         await import('../runtime/rpc/methods/orchestration/worker/connector-worker-activity')
       return readConnectorWorkerActivity(runtime, sessionIds)
     },
-    subscribe: (handlers: ConversationWorkersEventHandlers) => {
-      const connectedSsh = new Set<string>()
+    subscribe: (h: ConversationWorkersEventHandlers) => {
+      const sshUp = new Map<string, boolean>()
       const seenPane = new Map<string, string>()
       const seenChat = new Map<string, string>()
+      h.setUnwatchListener?.((kind, key) => (kind === 'pane' ? seenPane : seenChat).delete(key))
       const unsubClient = runtime.onClientEvent(
         (event) => {
           if (event.type === 'orchestrationSessionWorkersChanged') {
-            seenPane.clear()
-            seenChat.clear()
-            handlers.onSessionWorkersChanged(event.sessionId)
+            h.onSessionWorkersChanged(event.sessionId)
           } else if (event.type === 'sshStateChanged') {
             const up = event.state.status === 'connected'
-            if (
-              (up && !connectedSsh.has(event.targetId)) ||
-              (!up && connectedSsh.delete(event.targetId))
-            ) {
-              if (up) {
-                connectedSsh.add(event.targetId)
-              }
-              handlers.onRemoteHostReconnected(event.targetId)
+            if (sshUp.get(event.targetId) !== up) {
+              sshUp.set(event.targetId, up)
+              h.onRemoteHostReconnected(event.targetId)
             }
           }
         },
         { consumesTerminalSideEffects: false }
       )
-      const unsubVerified = runtime.onOrchestrationEnvironmentVerified((environmentId) => {
-        forgetFederatedFleetEnvironment(runtime.getOrchestrationDb(), environmentId)
-        handlers.onRemoteHostReconnected(environmentId)
+      const unsubVerified = runtime.onOrchestrationEnvironmentVerified((envId) => {
+        forgetFederatedFleetEnvironment(runtime.getOrchestrationDb(), envId)
+        h.onRemoteHostReconnected(envId)
       })
       const unsubStatus = runtime.subscribeAgentStatusRowChanges((paneKey) => {
-        if (!handlers.isWatchingPane(paneKey)) {
+        if (!h.isWatchingPane(paneKey)) {
           seenPane.delete(paneKey)
-          if (handlers.isReading?.()) {
-            handlers.noteDirtyPane?.(paneKey)
+          if (h.isReading?.()) {
+            h.noteDirtyPane?.(paneKey)
           }
           return
         }
         const next = paneSignature(paneStatuses(runtime, paneKey), Date.now())
         if (seenPane.get(paneKey) !== next) {
           seenPane.set(paneKey, next)
-          handlers.onPaneChanged(paneKey)
+          h.onPaneChanged(paneKey)
         }
       })
       let unsubChat: (() => void) | undefined
-      const checkChat = (session: AgentSessionStatusSummary) => {
-        if (!handlers.isWatchingChatSession(session.sessionId)) {
-          seenChat.delete(session.sessionId)
-          if (handlers.isReading?.()) {
-            handlers.noteDirtyChatSession?.(session.sessionId)
+      const checkChat = (s: AgentSessionStatusSummary) => {
+        if (!h.isWatchingChatSession(s.sessionId)) {
+          seenChat.delete(s.sessionId)
+          if (h.isReading?.()) {
+            h.noteDirtyChatSession?.(s.sessionId)
           }
           return
         }
-        const next = chatSig(session)
-        if (seenChat.get(session.sessionId) !== next) {
-          seenChat.set(session.sessionId, next)
-          handlers.onChatSessionChanged(session.sessionId)
+        const next = chatSig(s)
+        if (seenChat.get(s.sessionId) !== next) {
+          seenChat.set(s.sessionId, next)
+          h.onChatSessionChanged(s.sessionId)
         }
       }
       const bindStructured = () => {
@@ -95,22 +88,23 @@ export function runtimeConversationWorkersHost(
             } else if (event.type === 'removed') {
               for (const id of event.sessionIds) {
                 seenChat.delete(id)
-                if (handlers.isWatchingChatSession(id)) {
-                  handlers.onChatSessionChanged(id)
-                } else if (handlers.isReading?.()) {
-                  handlers.noteDirtyChatSession?.(id)
+                if (h.isWatchingChatSession(id)) {
+                  h.onChatSessionChanged(id)
+                } else if (h.isReading?.()) {
+                  h.noteDirtyChatSession?.(id)
                 }
               }
             }
           }
         })
       }
-      const unsubHostChanged = onStructuredAgentSessionHostChanged(bindStructured)
+      const unsubHost = onStructuredAgentSessionHostChanged(bindStructured)
       bindStructured()
       return () => {
-        ;[unsubClient, unsubVerified, unsubStatus, unsubHostChanged].forEach((fn) => fn())
+        h.setUnwatchListener?.(null)
+        ;[unsubClient, unsubVerified, unsubStatus, unsubHost].forEach((fn) => fn())
         unsubChat?.()
-        ;[connectedSsh, seenPane, seenChat].forEach((c) => c.clear())
+        ;[sshUp, seenPane, seenChat].forEach((c) => c.clear())
       }
     },
     subscribePtyExit: (ptyId, onExit) => runtime.subscribeToPtyExit(ptyId, onExit)

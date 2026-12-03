@@ -132,7 +132,7 @@ export type ConversationEventsDeps = {
   /** The pull requests a bot conversation's work opened, read once per ended turn. */
   workLinks: (link: ExternalConversationLink) => Promise<ConnectorWorkLink[]>
   workerActivities: ConversationWorkersDeps['workerActivities']
-  workerSubscriptions?: Pick<ConversationWorkersDeps, 'subscribeWorkers' | 'subscribePtyExit'>
+  workerSubscriptions?: Pick<ConversationWorkersDeps, 'subscribe' | 'subscribePtyExit'>
   /** Whether the cloud routes a bot's prompts by who raised them (prompts.audience). */
   promptsAudience: () => boolean
   /** The ended turn's owner posts to its Slack thread, taken once; null when none posted. */
@@ -169,19 +169,18 @@ export class ConversationEvents {
   private release: (() => void) | null = null
 
   constructor(private readonly deps: ConversationEventsDeps) {
-    const shared = {
-      ...deps,
-      emit: (event: ConversationEvent) => this.emit(event),
-      linkedFor: this.linkedFor
-    }
     this.activity = new ConversationTurnActivity({
-      ...shared,
-      toldTurn: (paneKey) => this.chats.toldTurn(paneKey)
+      ...deps,
+      emit: (event) => this.emit(event),
+      toldTurn: (paneKey) => this.chats.toldTurn(paneKey),
+      linkedFor: (paneKey) => this.linkedFor(paneKey)
     })
     this.chats = new ChatTurns({
-      ...shared,
+      ...deps,
       ...deps.workerSubscriptions,
+      linkedFor: (paneKey) => this.linkedFor(paneKey),
       linkedForSession: (sessionId) => findLinksForSession(this.deps.store, sessionId),
+      emit: (event) => this.emit(event),
       keepAdoptedTurn: ({ link, workspace }, adoptedTurn) => {
         try {
           writeLinkFact(deps.store, link, { adoptedTurn }, workspace)
@@ -324,11 +323,11 @@ export class ConversationEvents {
 
   /** A turn end told from outside the chats' feed (one the Slack mirror held); false with no watcher. */
   tell(event: Extract<ConversationEvent, { kind: 'turn-ended' }>): boolean {
-    if (this.listeners.size > 0) {
-      this.emit(event)
-      return true
+    if (this.listeners.size === 0) {
+      return false
     }
-    return false
+    this.emit(event)
+    return true
   }
 
   private publishPrompt(

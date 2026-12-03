@@ -555,6 +555,42 @@ describe('ConversationWorkers (event-driven lifecycle, deadlines, and scoped rem
     expect(harness.events.at(-1)).toMatchObject({ kind: 'workers', running: false })
     expect(harness.clock.timers.size).toBe(0)
   })
+
+  it('does not spin a 0ms retry loop when a staleness read returns unread', async () => {
+    const conv = makeLinked('s-unread-stale')
+    const harness = createHarness([conv])
+    harness.workers.start()
+
+    const staleAt = harness.clock.now() + 1_000
+    harness.workersBySession.set('s-unread-stale', [
+      {
+        state: 'working',
+        activity: 'working',
+        pendingQuestion: false,
+        host: 'local',
+        paneKey: 'term:w-unread',
+        statusExpiresAt: staleAt
+      }
+    ])
+    await harness.workers.check(conv.link.paneKey, 'turn-ended')
+    harness.readCalls.length = 0
+
+    // When the staleness timer fires and the read fails ('unread'), it must NOT rearm a 0ms retry loop.
+    harness.setFailReads(true)
+    harness.clock.advance(1_000)
+    await flushMicrotasks()
+    expect(harness.readCalls.length).toBe(1)
+
+    // Advancing 10 seconds should trigger 0 additional reads; only the 15m unverifiable deadline remains.
+    harness.clock.advance(10_000)
+    await flushMicrotasks()
+    expect(harness.readCalls.length).toBe(1)
+    expect(harness.workers.runningOf(conv.link.paneKey)).toBe(true)
+
+    harness.clock.advance(CONVERSATION_WORKERS_MAX_UNVERIFIABLE_MS)
+    await flushMicrotasks()
+    expect(harness.events.at(-1)).toMatchObject({ kind: 'workers', running: false })
+  })
 })
 
 describe('runtimeConversationWorkersHost', () => {
@@ -631,6 +667,26 @@ describe('runtimeConversationWorkersHost', () => {
     currentRow = { ...currentRow, state: 'waiting', stateStartedAt: 2_000 }
     statusRowListener!('term:w1')
     expect(onPaneChanged).toHaveBeenCalledTimes(2)
+
+    // Unrelated durable session notice must NOT clear heartbeat suppression for term:w1.
+    clientListener!({ type: 'orchestrationSessionWorkersChanged', sessionId: 'unrelated-session' })
+    currentRow = { ...currentRow, receivedAt: Date.now() + 1_000 }
+    statusRowListener!('term:w1')
+    expect(onPaneChanged).toHaveBeenCalledTimes(2)
+
+    // First disconnect of a pre-connected SSH target (before any connected event) still notifies.
+    clientListener!({
+      type: 'sshStateChanged',
+      targetId: 'ssh-preconnected',
+      state: {
+        targetId: 'ssh-preconnected',
+        status: 'disconnected',
+        error: null,
+        reconnectAttempt: 0
+      }
+    })
+    expect(onRemoteHostReconnected).toHaveBeenCalledWith('ssh-preconnected')
+    onRemoteHostReconnected.mockClear()
 
     // SSH reconnect fires only on non-connected -> connected edges.
     clientListener!({

@@ -78,5 +78,14 @@ export function installWorkerStatusNotice(
       SELECT ${NOTICE_FUNCTION}(rd.dispatch_id, 'written') FROM main.remote_dispatches rd
       WHERE rd.task_id = NEW.id;
     END;
+    CREATE TEMP TRIGGER IF NOT EXISTS orca_question_insert_notice
+    AFTER INSERT ON main.question_threads
+    BEGIN SELECT ${NOTICE_FUNCTION}(NEW.dispatch_id, 'written'); END;
+    CREATE TEMP TRIGGER IF NOT EXISTS orca_question_update_notice
+    AFTER UPDATE ON main.question_threads
+    BEGIN SELECT ${NOTICE_FUNCTION}(NEW.dispatch_id, 'written'); END;
+    CREATE TEMP TRIGGER IF NOT EXISTS orca_question_delete_notice
+    AFTER DELETE ON main.question_threads
+    BEGIN SELECT ${NOTICE_FUNCTION}(OLD.dispatch_id, 'written'); END;
   `)
 }

@@ -6,9 +6,14 @@ import {
 } from '../../../../../../shared/orchestration-session-workers'
 import { chatPaneKey } from '../../../../../../shared/agent-session/view/structured-agent-session-projection'
 import { AGENT_STATUS_STALE_AFTER_MS } from '../../../../../../shared/agent-status/contracts/agent-status-freshness'
+import { latestLiveAgentStatusRowsByPaneKey } from '../../../../../../shared/agent-status/live-agent-status-rows'
 import { parseAppSshPtyId } from '../../../../../../shared/remote-runtime/ssh/ssh-pty-id'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import { prefetchedSessionParties } from '../../../../orchestration/addressing/session-party-reader'
+import {
+  createLineageRunningSessionResolver,
+  readAgentSessionRecordStore
+} from '../../../../orchestration/addressing/session-lineage/structured-session-lineage'
 import type { ConnectorWorkerCandidate } from '../../../../orchestration/db/connector-workers/connector-worker-candidates'
 import {
   ORCHESTRATION_FLEET_PAGE_MAX,
@@ -46,7 +51,7 @@ export type SessionWorkerActivityFacts = Pick<
 }
 
 export type ConnectorWorkerActivityRuntime = SessionWorkersRuntime &
-  Partial<Pick<OrcaRuntimeService, 'resolveTerminalPane'>>
+  Partial<Pick<OrcaRuntimeService, 'resolveTerminalPane' | 'readAgentStatusOfPanes'>>
 
 /**
  * The connector-started workers of each of these chats that may still run, by chat: their database
@@ -73,7 +78,13 @@ export async function readConnectorWorkerActivity(
     return bySession
   }
   const now = Date.now()
-  const evidence = readDispatchFleetEvidence(runtime)
+  const resolveLineage = createLineageRunningSessionResolver(readAgentSessionRecordStore())
+  const activeChatSession = (dispatchId: string, handle: string | null) => {
+    const base = workerChatSessionId(db, dispatchId, { agentTerminalHandle: handle })
+    const resolved = base ? resolveLineage(base) : null
+    return resolved?.kind === 'here' ? resolved.record.sessionId : base
+  }
+  const evidence = readScopedFleetEvidence(runtime, candidates, activeChatSession)
   const parties = prefetchedSessionParties(db, chatParties)
   const sessionOf = new Map(
     candidates.map((candidate) => [candidate.row.dispatchId, candidate.sessionId])
@@ -111,7 +122,9 @@ export async function readConnectorWorkerActivity(
       const state = sessionWorkerState(worker, durable)
       const running = sessionWorkerIsRunning({ state })
       const isFederated = federatedIds.has(projected.dispatchId)
-      const chatSessionId = running ? workerChatSessionId(db, worker.dispatchId, durable) : null
+      const chatSessionId = running
+        ? activeChatSession(worker.dispatchId, durable.agentTerminalHandle)
+        : null
       const paneKey =
         running && !isFederated
           ? chatSessionId
@@ -120,15 +133,19 @@ export async function readConnectorWorkerActivity(
           : null
       const ptyId =
         running && !isFederated && !chatSessionId ? resolveWorkerPtyId(runtime, durable) : null
-      const sshTargetId = ptyId ? (parseAppSshPtyId(ptyId)?.connectionId ?? null) : null
-      const remoteHostId = worker.host.kind === 'remote' ? worker.host.id : sshTargetId
+      const remoteHostId =
+        worker.host.kind === 'remote'
+          ? worker.host.id
+          : ptyId
+            ? (parseAppSshPtyId(ptyId)?.connectionId ?? null)
+            : null
       const statusExpiresAt =
         running &&
         !isFederated &&
         !chatSessionId &&
         worker.evidence.liveStatus === 'fresh' &&
         worker.evidence.lastObservedAt !== null
-          ? worker.evidence.lastObservedAt + AGENT_STATUS_STALE_AFTER_MS
+          ? worker.evidence.lastObservedAt + AGENT_STATUS_STALE_AFTER_MS + 1
           : null
       facts.push({
         state,
@@ -146,8 +163,8 @@ export async function readConnectorWorkerActivity(
         pendingQuestion: hasPendingQuestion(worker),
         host: worker.host.kind,
         ...(remoteHostId ? { remoteHostId } : {}),
-        // Federated remote observations are read-driven; local and SSH-relay workers are event-driven.
-        ...(running && isFederated ? { needsRemotePoll: true } : {}),
+        // Explicit boolean so non-federated SSH relay workers never default to remote polling.
+        needsRemotePoll: running && isFederated,
         ...(paneKey ? { paneKey } : {}),
         ...(ptyId ? { ptyId } : {}),
         ...(chatSessionId ? { chatSessionId } : {}),
@@ -169,10 +186,33 @@ function resolveWorkerPtyId(
   }
 }
 
+function readScopedFleetEvidence(
+  runtime: ConnectorWorkerActivityRuntime,
+  candidates: readonly ConnectorWorkerCandidate[],
+  activeChatSession: (dispatchId: string, handle: string | null) => string | null
+) {
+  if (typeof runtime.readAgentStatusOfPanes !== 'function') {
+    return readDispatchFleetEvidence(runtime)
+  }
+  const paneKeys = new Set(
+    candidates.flatMap(({ row }) => {
+      const chatId = activeChatSession(row.dispatchId, row.agentTerminalHandle)
+      return [row.paneKey, chatId ? chatPaneKey(chatId) : null].filter((k): k is string =>
+        Boolean(k)
+      )
+    })
+  )
+  const rows = paneKeys.size > 0 ? runtime.readAgentStatusOfPanes([...paneKeys]) : []
+  return {
+    statuses: runtime.getOrchestrationFleetAgentStatusSnapshot(undefined, rows),
+    chatStatusRows: latestLiveAgentStatusRowsByPaneKey(rows)
+  }
+}
+
 function workerChatSessionId(
   db: OrchestrationDb,
   dispatchId: string,
-  durable: FleetDurableWorker
+  durable: Pick<FleetDurableWorker, 'agentTerminalHandle'>
 ): string | null {
   // The listed row already carries the handle the Dispatch lookup would find; its identity is in memory.
   const handle = durable.agentTerminalHandle

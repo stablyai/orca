@@ -266,12 +266,9 @@ function forgetOld(cache: Cache, now: number): void {
 /** Drops cached entries for a reconnected paired host so the next read fetches fresh verdicts. */
 export function forgetFederatedFleetEnvironment(db: OrchestrationDb, environmentId: string): void {
   const entries = caches.get(db)?.entries
-  if (!entries) {
-    return
-  }
-  for (const [id, entry] of entries) {
+  for (const [id, entry] of entries ?? []) {
     if (entry.environmentId === environmentId) {
-      entries.delete(id)
+      entries!.delete(id)
     }
   }
 }
