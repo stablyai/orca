@@ -41,7 +41,8 @@ const CODEX_SYSTEM_RESOURCE_ENTRIES = [
   'profile-v2',
   'themes',
   'prompts',
-  CODEX_BUNDLED_MARKETPLACES_ENTRY
+  CODEX_BUNDLED_MARKETPLACES_ENTRY,
+  CODEX_GLOBAL_INSTRUCTIONS_ENTRY
 ] as const
 
 export function getSystemCodexHomePath(): string {
@@ -95,34 +96,31 @@ export function getOrcaUserDataPath(): string {
 export function syncSystemCodexResourcesIntoManagedHome(managedHomePath?: string): void {
   const targetHome = managedHomePath ?? getOrcaManagedCodexHomePath()
   const systemHomePath = getSystemCodexHomePath()
-  for (const entryName of CODEX_SYSTEM_RESOURCE_ENTRIES) {
-    linkSystemCodexResource(systemHomePath, targetHome, entryName)
-  }
-  const instructionsHome = getCodexGlobalInstructionsHomePath(systemHomePath, targetHome)
-  linkSystemCodexResource(instructionsHome, targetHome, CODEX_GLOBAL_INSTRUCTIONS_ENTRY, {
-    // Copies retain source ownership when CODEX_HOME changes between launches.
-    preferCopy: instructionsHome !== systemHomePath,
-    previousSourcePath:
-      readCopiedResourceSourcePath(targetHome, CODEX_GLOBAL_INSTRUCTIONS_ENTRY) ??
-      join(systemHomePath, CODEX_GLOBAL_INSTRUCTIONS_ENTRY)
-  })
-  syncSystemCodexRulesIntoManagedHome(systemHomePath, targetHome)
-}
-
-/** WSL may omit ORCA_CODEX_HOME, so inherited account homes also need an on-disk ownership check. */
-function getCodexGlobalInstructionsHomePath(systemHomePath: string, targetHome: string): string {
   const configuredHome = resolve(resolveAbsoluteDirOverride(process.env.CODEX_HOME, systemHomePath))
-  if (
-    matchesManagedCodexHomePath(
-      configuredHome,
+  const accountsRoot = join(getOrcaUserDataPath(), 'codex-accounts')
+  // WSL may omit ORCA_CODEX_HOME, so inherited account homes also need an on-disk ownership check.
+  const instructionsHome =
+    !matchesManagedCodexHomePath(configuredHome, targetHome, accountsRoot) &&
+    observe(() => lstatSync(join(configuredHome, '.orca-managed-home'))).kind === 'absent'
+      ? configuredHome
+      : systemHomePath
+  for (const entryName of CODEX_SYSTEM_RESOURCE_ENTRIES) {
+    const isInstructions = entryName === CODEX_GLOBAL_INSTRUCTIONS_ENTRY
+    linkSystemCodexResource(
+      isInstructions ? instructionsHome : systemHomePath,
       targetHome,
-      join(getOrcaUserDataPath(), 'codex-accounts')
+      entryName,
+      isInstructions
+        ? {
+            // Copies keep their source recorded, so a changed CODEX_HOME can retire the old one.
+            preferCopy: instructionsHome !== systemHomePath,
+            ownedSourcePath:
+              readCopiedResourceSourcePath(targetHome, entryName) ?? join(systemHomePath, entryName)
+          }
+        : undefined
     )
-  ) {
-    return systemHomePath
   }
-  const ownershipMarker = observe(() => lstatSync(join(configuredHome, '.orca-managed-home')))
-  return ownershipMarker.kind === 'absent' ? configuredHome : systemHomePath
+  syncSystemCodexRulesIntoManagedHome(systemHomePath, targetHome)
 }
 
 export function syncCodexGlobalInstructionsIntoManagedHome({
@@ -139,15 +137,11 @@ export function syncCodexGlobalInstructionsIntoManagedHome({
   })
 }
 
-/** Refresh or remove only links and copies whose ownership Orca can establish. */
 function linkSystemCodexResource(
   systemHomePath: string,
   managedHomePath: string,
   entryName: string,
-  {
-    preferCopy = false,
-    previousSourcePath
-  }: { preferCopy?: boolean; previousSourcePath?: string } = {}
+  { preferCopy = false, ownedSourcePath }: { preferCopy?: boolean; ownedSourcePath?: string } = {}
 ): void {
   const sourcePath = join(systemHomePath, entryName)
   const targetPath = join(managedHomePath, entryName)
@@ -156,16 +150,21 @@ function linkSystemCodexResource(
   if (sourceObservation.kind === 'indeterminate') {
     return
   }
-  if (previousSourcePath && previousSourcePath !== sourcePath) {
-    removeCopiedResourceIfOwned(targetPath, managedHomePath, entryName, previousSourcePath)
+  const sourceIsUsable =
+    sourceObservation.kind === 'present' &&
+    (entryName !== CODEX_GLOBAL_INSTRUCTIONS_ENTRY || sourceObservation.value.isFile())
+  if (!sourceIsUsable || (ownedSourcePath && ownedSourcePath !== sourcePath)) {
+    removeCopiedResourceIfOwned(
+      targetPath,
+      managedHomePath,
+      entryName,
+      ownedSourcePath ?? sourcePath
+    )
   }
-  if (sourceObservation.kind === 'absent') {
-    removeCopiedResourceIfOwned(targetPath, managedHomePath, entryName, sourcePath)
-    return
-  }
-  if (entryName === CODEX_GLOBAL_INSTRUCTIONS_ENTRY && !sourceObservation.value.isFile()) {
-    removeCopiedResourceIfOwned(targetPath, managedHomePath, entryName, sourcePath)
-    console.warn('[codex-home] Ignoring non-file system Codex resource:', entryName)
+  if (!sourceIsUsable) {
+    if (sourceObservation.kind === 'present') {
+      console.warn('[codex-home] Ignoring non-file system Codex resource:', entryName)
+    }
     return
   }
 
