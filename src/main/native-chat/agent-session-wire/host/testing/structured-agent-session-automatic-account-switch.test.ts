@@ -90,6 +90,7 @@ it('requires recorded acceptance and spends a settled limit event only once', as
       acquiredAccountHome: () => home,
       now: () => NOW + 1,
       usageLimitAutoContinue: {
+        isAccountSwitchingEnabled: () => settings.experimentalAccountSwitching === true,
         isEnabled: () => false,
         isWorkspaceAsleep: () => false,
         subscribe: () => () => {},
@@ -139,6 +140,11 @@ it('requires recorded acceptance and spends a settled limit event only once', as
 
     await host.usageLimitContinue.tick()
     expect(automaticAccountSwitchAfter(settings, 'codex')).toBe(Infinity)
+    settings = { ...settings, automaticAccountSwitching: { acceptedAt: NOW - 1 } }
+    await host.usageLimitContinue.tick()
+    expect(switches).toEqual([])
+    expect(transcriptReads).toBe(0)
+    settings = { ...settings, experimentalAccountSwitching: true }
     settings = { ...settings, automaticAccountSwitching: { acceptedAt: 0 } }
     await host.usageLimitContinue.tick()
     settings = { ...settings, automaticAccountSwitching: { acceptedAt: NOW + 1 } }

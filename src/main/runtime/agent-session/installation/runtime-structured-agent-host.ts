@@ -117,6 +117,7 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
     })
     return {
       isEnabled: () => settings().nativeChatAutoContinueAfterUsageLimit === true,
+      isAccountSwitchingEnabled: () => settings().experimentalAccountSwitching === true,
       subscribe: (changed) => this.requireStore().onSettingsChanged?.(changed) ?? (() => {}),
       isWorkspaceAsleep: (workspaceId, hostId) =>
         hostId === undefined
@@ -124,13 +125,16 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
           : this.terminalSleepStateByHostWorktree.has(hostSleepKey(hostId, workspaceId)),
       automaticSwitchAfter: (provider) => {
         const after = automaticAccountSwitchAfter(settings(), provider)
+        if (after === Infinity) {
+          return after
+        }
         if (provider === 'antigravity') {
           return agyHost && this.accounts.usageRateLimits()?.antigravityAutomaticReading()
             ? after
             : Infinity
         }
         const selection = this.accounts.hostAccountSelection(provider)
-        if (after === Infinity || !selection?.accountMutationIdle()) {
+        if (!selection?.accountMutationIdle()) {
           return Infinity
         }
         const reading = this.accounts.usageRateLimits()?.usageReading(provider)
@@ -143,6 +147,9 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
           : Infinity
       },
       switchAccountAfterLimit: async (input) => {
+        if (settings().experimentalAccountSwitching !== true) {
+          return
+        }
         const { provider } = input
         const rateLimits = this.accounts.usageRateLimits()
         const store = this.requireStore()
@@ -216,7 +223,10 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
         })
       },
       readAccountRecovery: async (input) => {
-        if (input.record.provider !== 'claude' && input.record.provider !== 'codex') {
+        if (
+          this.requireStore().getSettings().experimentalAccountSwitching !== true ||
+          (input.record.provider !== 'claude' && input.record.provider !== 'codex')
+        ) {
           return undefined
         }
         const { resolveNextAccount } =

@@ -1,3 +1,4 @@
+import { normalizeProviderAccountOrder } from '../../shared/agent-accounts/provider-account-order'
 import type { AgentSessionRecord } from '../../shared/agent-session/lifecycle/agent-session-record'
 import type { ProviderRateLimits } from '../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { HostUsageLimitCut } from '../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-chain'
@@ -80,9 +81,12 @@ export async function readStoredAntigravityQuotaEvidence(
   reading: ProviderRateLimits,
   clock: () => number
 ): Promise<AntigravityQuotaEvidence | null> {
+  if (!deps.accountSwitchingEnabled()) {
+    return null
+  }
   const vault = await deps.store.read()
   const selected = vault.accounts.find((account) => account.id === accountId)
-  if (!selected || vault.selectedAccountId !== accountId) {
+  if (!deps.accountSwitchingEnabled() || !selected || vault.selectedAccountId !== accountId) {
     return null
   }
   const { login } = await resolvePromptFreeLogin(deps, vault, false)
@@ -111,6 +115,7 @@ export async function readStoredAntigravityQuotaEvidence(
   }
   const source = checkedQuota(selected)
   if (
+    !deps.accountSwitchingEnabled() ||
     !source ||
     source.remainingFraction !== 0 ||
     source.updatedAt !== reading.updatedAt ||
@@ -124,7 +129,7 @@ export async function readStoredAntigravityQuotaEvidence(
     accountId,
     spentUntil: source.resetsAt,
     validUntil: source.validUntil,
-    candidates: vault.accounts.flatMap((account) => {
+    candidates: normalizeProviderAccountOrder(vault.accounts, vault.accountOrder).flatMap((account) => {
       if (account.id === accountId || (selected.subject && selected.subject === account.subject)) {
         return []
       }

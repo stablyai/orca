@@ -33,8 +33,9 @@ function beginAccountSwitch(
   const { store, usageLimitAutoContinue: auto, logger, journalDatabase } = context.deps
   const warn = (error: unknown) =>
     logger.warn('automatic account switch failed', { scope: 'usage-limit-continue', error })
-  return (active: () => boolean, cancelling: (id: string, cut: HostUsageLimitCut) => boolean) => {
-    if (!auto?.automaticSwitchAfter || !auto.switchAccountAfterLimit) {
+  return (running: () => boolean, cancelling: (id: string, cut: HostUsageLimitCut) => boolean) => {
+    const active = () => running() && auto?.isAccountSwitchingEnabled?.() === true
+    if (!auto?.automaticSwitchAfter || !auto.switchAccountAfterLimit || !active()) {
       return
     }
     const after = {
