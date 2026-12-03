@@ -1,6 +1,16 @@
 # Slack reply cards
 
-Use a card for a status update, comparison, list or set of numbers in the Slack thread that woke you. Use an ordinary text reply for prose and brief answers. Save one JSON object as `card.json` and run `ORCA bot reply --card-file card.json` on its own. Validation reports up to 20 issues at a time. If it prints issues, shorten or downsample the data, keep the planned visuals, and send again. After it posts, give the takeaway in your final message or use `NO_REPLY` if the card answers everything.
+## When to use
+
+Use a card in the Slack thread that woke you only when a visual makes the answer clearer than plain text. A chart can reveal a trend, a structured table can make exact values easier to compare, and a visual comparison can make meaningful differences easier to spot.
+
+## When not to use
+
+Use plain text for routine replies, short status updates, simple lists and brief explanations. Skip the card when the formatting would only decorate an answer that's already clear.
+
+## Sending a card
+
+Save one JSON object as `card.json` and run `ORCA bot reply --card-file card.json` on its own. Validation reports up to 20 issues at a time. If it prints issues, shorten or downsample the data, keep the planned visuals, and send again. After it posts, give the takeaway in your final message or use `NO_REPLY` if the card answers everything.
 
 The card has a `title` (up to 150 characters), an optional `subtitle` (up to 3,000), and an ordered `blocks` array with at least one block. The title, optional subtitle and each entry in `blocks` count toward the 50-block limit. The estimated fallback text can be at most 39,000 characters. Use only the keys below. Strings are trimmed and measured in Unicode code points, and must be non-empty except for table cell strings. Numbers must be finite. Use ordinary Markdown in `subtitle`, `text` and field `value`, just as in text replies.
 
