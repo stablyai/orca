@@ -7,13 +7,12 @@ export const BOT_ACTIVE_WORKSPACE_LINE_LIMIT = 8
 /** The lines shown before "Show N more": the first few, plus the open one wherever it ranks. */
 export function capBotWorkspaceLines<T>(
   workspaces: readonly T[],
-  open: T | undefined,
-  keep?: (workspace: T) => boolean
+  open: T | undefined
 ): { visible: T[]; hiddenCount: number } {
   return visibleWithOverflow(
     workspaces,
     BOT_ACTIVE_WORKSPACE_LINE_LIMIT,
-    (workspace) => workspace === open || keep?.(workspace) === true
+    (workspace) => workspace === open
   )
 }
 

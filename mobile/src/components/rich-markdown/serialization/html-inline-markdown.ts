@@ -38,6 +38,11 @@ function codeMarkdown(code: string): string {
   return `${delimiter}${padding}${code}${padding}${delimiter}`
 }
 
+function titleMarkdown(node: Element): string {
+  const title = node.getAttribute('title')
+  return title === null || /[")\n\\]/.test(title) ? '' : ` "${title}"`
+}
+
 function isInlineCode(node: Node): boolean {
   return (
     node instanceof Element &&
@@ -170,11 +175,11 @@ export function inlineMarkdown(
       node.getAttribute(BARE_URL_LINK_ATTRIBUTE) === href &&
       node.childElementCount === 0 &&
       /^https?:\/\/[^\s<]+$/.test(label)
-    return isBareUrl ? label : `[${label}](${href})`
+    return isBareUrl ? label : `[${label}](${href}${titleMarkdown(node)})`
   }
   if (tag === 'img') {
     const path = node.getAttribute(WORKSPACE_IMAGE_PATH_ATTRIBUTE) ?? node.getAttribute('src')
-    return `![${node.getAttribute('alt') ?? ''}](${path ?? ''})`
+    return `![${node.getAttribute('alt') ?? ''}](${path ?? ''}${titleMarkdown(node)})`
   }
   if (tag === 'label') {
     return ''

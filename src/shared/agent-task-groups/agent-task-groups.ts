@@ -22,6 +22,13 @@ export type WorkspaceAgentTaskGroups = {
   listCollapsed?: true
 }
 
+/**
+ * Mutation-only, never stored. Set on the move of a device's older copy to the host: the host
+ * keeps any set it already has (even an emptied one), so the move never replaces a set another
+ * device saved meanwhile.
+ */
+export type AgentTaskGroupsMoveMutation = { agentTaskGroupsUnlessSet?: true }
+
 /** Keyed by host-qualified workspace identity, so local and remote copies of a workspace stay apart. */
 export type AgentTaskGroupsByWorkspace = Record<string, WorkspaceAgentTaskGroups>
 

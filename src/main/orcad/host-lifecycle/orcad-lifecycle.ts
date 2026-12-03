@@ -18,6 +18,7 @@ import {
   recordOrcadPreviousUnexpectedExit
 } from './orcad-unexpected-exit'
 import { ORCAD_BUNDLED_LAUNCHER_ENV } from '../runtime-launch/orcad-bundled-runtime'
+import { orcadSupervisorOwnsLifetime } from './orcad-supervisor-channel'
 import { resolveOrcadExitCode } from '../serve-startup/orcad-exit-code'
 import { SINGLE_INSTANCE_ALREADY_RUNNING_EXIT_CODE } from '../../../shared/app-lifecycle/launch/single-instance-exit-code'
 import { recordAgentSessionRuntimeEnd } from '../../runtime/agent-session/records/agent-session-runtime-end-record'
@@ -159,7 +160,10 @@ export function installOrcadShutdownSignals(
   if (process.platform !== 'win32') {
     process.on('SIGHUP', () => {})
   }
-  if (bundledLauncherChannel && typeof process.send === 'function') {
+  if (
+    (bundledLauncherChannel || orcadSupervisorOwnsLifetime()) &&
+    typeof process.send === 'function'
+  ) {
     process.once('disconnect', () => shutdown('launcher disconnect'))
     if (!process.connected) {
       shutdown('launcher disconnect')

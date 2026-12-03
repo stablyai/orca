@@ -16,7 +16,7 @@ import type { StructuredAgentSessionCommandRun } from '../../native-chat/agent-s
 import type { AcpChildStops, AcpDialect } from '../acp-dialects/acp-dialect'
 import { AcpTimelineTranslator } from '../timeline/acp-timeline-translator'
 import { isAcpBackgroundTaskChildWorkEvent } from '../timeline/acp-background-task-child-work'
-import { AcpLiveChildWork } from './acp-live-child-work'
+import { AcpLiveChildWork, acpChildWorkEntries } from './acp-live-child-work'
 import type { AgentChildWorkEvidence } from '../../../shared/agent-status/child-work/agent-status-child-work-evidence'
 import {
   neverThrowingStructuredAgentSessionLogger,
@@ -68,7 +68,7 @@ export class AcpStructuredLane {
   readonly agentTurnEnded = (): void => this.deps.onAgentTurnEnded?.()
   private readonly children = new AcpLiveChildWork(
     () => this.deps.childStops?.(),
-    (taskId) => this.translator.isSyntheticBackgroundTask(taskId)
+    (taskId) => this.translator.backgroundTasks.hidesFromChildWork(taskId)
   )
   private failed = false
   private ended = false
@@ -152,11 +152,12 @@ export class AcpStructuredLane {
     if (this.failed || this.disposed) {
       return
     }
-    this.backlog.push(...events)
-    const evidence = this.translator.subagents.drainEvidence()
-    if (evidence.length > 0) {
-      this.backlog.push({ type: 'subagent.work', evidence })
-    }
+    // Before the batch: a turn end published first would read as a wait on a task still in the dock.
+    this.backlog.push(
+      ...acpChildWorkEntries(this.translator.backgroundTasks.drainRemovals()),
+      ...events,
+      ...acpChildWorkEntries(this.translator.subagents.drainEvidence())
+    )
     const publish = this.translator.publication()
     if (publish) {
       this.backlog.push({ type: 'ownership.publish', publish })
