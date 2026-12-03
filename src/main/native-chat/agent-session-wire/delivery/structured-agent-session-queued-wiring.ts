@@ -6,7 +6,10 @@ import type {
 import { structuredAgentSessionConversationFence } from '../host/structured-agent-session-provider-child'
 import { captureHostStructuredAgentSessionWork } from '../observations/structured-agent-session-read-work'
 import { StructuredAgentSessionQueuedMessageDrain } from './structured-agent-session-queued-messages'
-import { commitPendingStructuredAgentSessionProviderSwitch } from '../operations/structured-agent-session-provider-switch'
+import {
+  commitPendingStructuredAgentSessionProviderSwitch,
+  commitQueuedStructuredAgentSessionTarget
+} from '../operations/structured-agent-session-provider-switch'
 import {
   deleteQueuedStructuredAgentMessage,
   resumeStructuredAgentQueue,
@@ -98,6 +101,8 @@ export function wireStructuredAgentSessionQueuedMessages(
     onMessageAdmitted: (message) => context().deps.onMessageAdmitted?.(message),
     commitPendingProviderSwitch: (sessionId) =>
       commitPendingStructuredAgentSessionProviderSwitch(context(), sessionId),
+    commitTargetSelection: (sessionId, target) =>
+      commitQueuedStructuredAgentSessionTarget(context(), sessionId, target),
     logger: deferredStructuredAgentSessionLogger(() => context().deps.logger)
   })
   /** Sessions with a republish waiting in their lane: more wakes before it runs add nothing. */

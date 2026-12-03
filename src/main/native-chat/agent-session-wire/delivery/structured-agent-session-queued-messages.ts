@@ -16,6 +16,7 @@ import { AgentSessionJournalError } from '../../agent-session-journal/writing/jo
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import { QUEUED_MESSAGE_PAUSED_SEND_FAILED } from '../../../../shared/agent-session/requests/agent-session-queued-message-wire'
 import { admitQueuedMessage } from './structured-agent-session-queued-mail'
+import type { StructuredAgentSessionTargetSelection } from '../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 export { maybeQueueStructuredAgentSessionSend } from './structured-agent-session-send-admission'
 
 export type QueuedMessageDrainDeps = {
@@ -36,6 +37,11 @@ export type QueuedMessageDrainDeps = {
   onMessageAdmitted?: StructuredAgentSessionHostDeps['onMessageAdmitted']
   /** Commits a staged harness switch before claiming queued messages so the divider precedes them. */
   commitPendingProviderSwitch?: (sessionId: string) => Promise<boolean>
+  /** Commits the selected target on the card about to be claimed, never on settlement alone. */
+  commitTargetSelection?: (
+    sessionId: string,
+    target: StructuredAgentSessionTargetSelection
+  ) => Promise<boolean>
   logger: StructuredAgentSessionLogger
 }
 
@@ -94,6 +100,13 @@ export class StructuredAgentSessionQueuedMessageDrain {
     if (this.deps.getRecord(sessionId)?.pendingProviderSwitch) {
       const switched = await this.deps.commitPendingProviderSwitch?.(sessionId)
       if (switched || this.deps.getRecord(sessionId)?.pendingProviderSwitch) {
+        return
+      }
+    }
+    const targetCard = await journal.queuedMessages.nextInputCard()
+    if (targetCard?.targetSelection) {
+      if (await this.deps.commitTargetSelection?.(sessionId, targetCard.targetSelection)) {
+        this.schedule(sessionId)
         return
       }
     }

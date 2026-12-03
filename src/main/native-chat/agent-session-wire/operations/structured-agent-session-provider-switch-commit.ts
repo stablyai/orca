@@ -4,6 +4,7 @@ import { isAgentSessionProviderSwitchReleased } from '../../../../shared/agent-s
 import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { StructuredAgentId } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
+import type { StructuredAgentSessionTargetSelection } from '../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import {
   attachParamsForRecord,
   resettleOpenStructuredAgentSessionConversation
@@ -187,6 +188,49 @@ export async function commitProviderSwitchOnRecord(
   }
   context.publishWorkChanged(sessionId)
   return updated
+}
+
+/** A queued message owns its target until this exact dispatch boundary. */
+export async function commitQueuedStructuredAgentSessionTarget(
+  context: ProviderSwitchHostContext,
+  sessionId: string,
+  target: StructuredAgentSessionTargetSelection
+): Promise<boolean> {
+  const record = context.deps.store.getRecord(sessionId)
+  const session = context.sessions.get(sessionId)
+  if (!record || !session || target.agent === record.provider) {
+    return false
+  }
+  if (!isAgentSessionProviderSwitchReleased()) {
+    context.deps.logger.warn('dropping queued target selection while provider switching is disabled', {
+      scope: 'queued-target-selection',
+      sessionId,
+      agent: target.agent
+    })
+    return false
+  }
+  if (!hostSupportsTargetAgent(context.deps, record, target.agent)) {
+    throw new Error(`Could not resolve ${target.agent} for this queued message.`)
+  }
+  if (!context.deps.resolveAgentAccountHome) {
+    throw new Error(`Could not resolve an account for ${target.agent}.`)
+  }
+  let accountHome: AgentSessionAccountHome
+  try {
+    accountHome = await context.deps.resolveAgentAccountHome(target.agent)
+  } catch {
+    throw new Error(`Could not resolve an account for ${target.agent}.`)
+  }
+  if (session.child || (await sessionOwesWorkForProviderSwitch(context, sessionId, session))) {
+    return false
+  }
+  await commitProviderSwitchOnRecord(context, sessionId, session, record, {
+    provider: target.agent,
+    accountHome,
+    ...(target.options ? { options: { ...target.options } } : {}),
+    ...(target.permissionMode ? { permissionMode: target.permissionMode } : {})
+  })
+  return true
 }
 
 /** Applies a staged pendingProviderSwitch once the previous harness's turn has finished. */
