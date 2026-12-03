@@ -304,6 +304,45 @@ describe('the gateway listener', () => {
     expect(fetch).not.toHaveBeenCalled()
   })
 
+  it('refuses a request whose grant ended while its body was still arriving', async () => {
+    const { run, gateway, fetch, counted } = await startRun(['ASK'])
+    const realLive = gateway.grants.live.bind(gateway.grants)
+    let checked: () => void = () => {}
+    const firstCheck = new Promise<void>((resolve) => (checked = resolve))
+    vi.spyOn(gateway.grants, 'live').mockImplementationOnce((token) => {
+      checked()
+      return realLive(token)
+    })
+    const answer = new Promise<Answer>((resolve, reject) => {
+      const req = request(
+        `${run.env.ASK_BASE_URL}/v1`,
+        { method: 'POST', headers: { 'content-length': '4' } },
+        (res) => {
+          const chunks: Buffer[] = []
+          res.on('data', (chunk: Buffer) => chunks.push(chunk))
+          res.on('end', () =>
+            resolve({
+              status: res.statusCode ?? 0,
+              headers: res.headers,
+              body: Buffer.concat(chunks).toString('utf8')
+            })
+          )
+        }
+      )
+      req.on('error', reject)
+      req.write('ab')
+      void firstCheck.then(() => {
+        endApiKeyRun(gateway, run.runId)
+        req.end('cd')
+      })
+    })
+    const ended = await answer
+    expect(ended.status).toBe(401)
+    expect(ended.headers[API_KEY_GATEWAY_STATUS_HEADER]).toBe('grant_ended')
+    expect(fetch).not.toHaveBeenCalled()
+    expect(counted).toEqual([])
+  })
+
   it("counts each request but not the grant, and refuses off the key's methods or past its daily limit without asking", async () => {
     const entries = [entry('ask', { allowedMethods: ['GET'], dailyLimit: 2 })]
     const { run, fetch, audit, decide, counted } = await startRun(

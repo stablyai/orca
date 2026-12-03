@@ -28,6 +28,8 @@ import { ApiKeyGrants } from './api-key-grants'
 export const API_KEY_GATEWAY_STATUS_HEADER = 'x-orca-key-gateway'
 const MAX_IN_FLIGHT_PER_GRANT = 16
 const BODY_DEADLINE_MS = 10_000
+const GRANT_ENDED =
+  'This key grant has ended (its program exited, or it ran out of time). Run the program again with `orca keys run`, or use `orca http --key`.'
 
 class GatewayRefusal extends Error {
   constructor(
@@ -169,11 +171,7 @@ export class ApiKeyGateway {
       }
       const grant = this.grants.live(target.token)
       if (!grant) {
-        throw new GatewayRefusal(
-          401,
-          'grant_ended',
-          'This key grant has ended (its program exited, or it ran out of time). Run the program again with `orca keys run`, or use `orca http --key`.'
-        )
+        throw new GatewayRefusal(401, 'grant_ended', GRANT_ENDED)
       }
       const count = this.inFlight.get(grant.token) ?? 0
       if (count >= MAX_IN_FLIGHT_PER_GRANT) {
@@ -185,6 +183,10 @@ export class ApiKeyGateway {
       const deps = await this.loadDeps()
       if (!deps) {
         throw new GatewayRefusal(503, 'failed', 'Orca could not reach its API keys.')
+      }
+      // Why again: the body can take seconds, and the program may have exited meanwhile.
+      if (!this.grants.live(grant.token)) {
+        throw new GatewayRefusal(401, 'grant_ended', GRANT_ENDED)
       }
       const method = (req.method ?? 'GET').toUpperCase()
       const result = await sendThroughGrant(deps, grant, {
