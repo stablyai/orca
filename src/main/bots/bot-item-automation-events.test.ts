@@ -56,7 +56,8 @@ describe('item rules', () => {
       item,
       write: ask,
       writerChats: ['ops-chat'],
-      runChats: () => []
+      runChats: () => [],
+      chatRoot: (chat) => chat
     })
     expect(starts).toEqual([
       {
@@ -82,8 +83,10 @@ describe('item rules', () => {
       bots,
       item,
       write: ask,
-      writerChats: ['run-chat'],
-      runChats: (id) => (id === 'a-ask' ? ['run-chat'] : [])
+      // The run went to run-2, a /clear successor of run-1; the ask comes from a later run-3.
+      writerChats: ['run-3', 'run-1'],
+      runChats: (id) => (id === 'a-ask' ? ['run-2'] : []),
+      chatRoot: (chat) => (chat.startsWith('run-') ? 'run-1' : chat)
     })
     const byOwner = botItemAutomationStarts({
       automations: rules,
@@ -91,7 +94,8 @@ describe('item rules', () => {
       item,
       write: ask.map((record) => ({ ...record, actor: { kind: 'owner' as const } })),
       writerChats: [],
-      runChats: () => []
+      runChats: () => [],
+      chatRoot: (chat) => chat
     })
     expect([...fromItsRun, ...byOwner]).toEqual([])
   })

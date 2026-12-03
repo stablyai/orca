@@ -51,14 +51,14 @@ function quoted(value: string): string {
 export function formatItemTrigger(trigger: AutomationItemTrigger): string {
   return [
     `item.${trigger.event}`,
-    ...(trigger.bots ? [`bot=${quoted(trigger.bots.join(','))}`] : [])
+    ...(trigger.bots?.length ? [`bot=${quoted(trigger.bots.join(','))}`] : [])
   ].join(' ')
 }
 
 export function describeItemTrigger(trigger: AutomationItemTrigger): string {
   return [
     EVENT_WORDS.item[trigger.event],
-    ...(trigger.bots ? [`of ${trigger.bots.join(', ')}`] : [])
+    ...(trigger.bots?.length ? [`of ${trigger.bots.join(', ')}`] : [])
   ].join(', ')
 }
 

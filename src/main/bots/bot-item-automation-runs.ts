@@ -8,7 +8,11 @@ import type { BotItemEventRecord } from './bot-items-schema'
 export function startBotItemAutomations(
   runtime: Pick<
     OrcaRuntimeService,
-    'bots' | 'listAutomationsForScope' | 'listAutomationRunsByAutomation' | 'runAutomationForEvent'
+    | 'bots'
+    | 'botItems'
+    | 'listAutomationsForScope'
+    | 'listAutomationRunsByAutomation'
+    | 'runAutomationForEvent'
   >,
   item: BotItem,
   write: readonly BotItemEventRecord[],
@@ -29,7 +33,8 @@ export function startBotItemAutomations(
       item,
       write,
       writerChats,
-      runChats: (id) => (runs.get(id) ?? []).flatMap((run) => run.chatSessionId ?? [])
+      runChats: (id) => (runs.get(id) ?? []).flatMap((run) => run.chatSessionId ?? []),
+      chatRoot: (chatId) => runtime.botItems.chatRootOf(chatId)
     })
     for (const { automationId, event } of starts) {
       void runtime
