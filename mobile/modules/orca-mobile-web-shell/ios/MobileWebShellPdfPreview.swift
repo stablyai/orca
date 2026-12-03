@@ -20,6 +20,6 @@ final class MobileWebShellPdfPreview: NSObject, QLPreviewControllerDataSource {
 
 final class PdfPresenterUnavailableException: Exception {
   override var reason: String {
-    "No screen is available to present the PDF"
+    "No screen is available to present the file"
   }
 }

@@ -35,6 +35,20 @@ class OrcaMobileWebShellModule : Module() {
     override fun onLowMemory() = discardSpare()
   }
 
+  private fun presentInViewer(uri: String, mime: String, noViewerCode: String) {
+    val activity = appContext.currentActivity ?: throw Exceptions.MissingActivity()
+    val intent = Intent(Intent.ACTION_VIEW).apply {
+      setDataAndType(Uri.parse(uri), mime)
+      addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    }
+    try {
+      activity.startActivity(intent)
+    } catch (error: ActivityNotFoundException) {
+      // The bridge forwards this code to the page as a refusal it can name.
+      throw CodedException(noViewerCode, "No installed app opens $mime", error)
+    }
+  }
+
   // Callbacks and OnDestroy can run off the main thread, and the pool's WebViews must not.
   private fun discardSpare() {
     main.post { MobileWebShellSparePool.discardAll() }
@@ -94,17 +108,11 @@ class OrcaMobileWebShellModule : Module() {
 
     // Takes a FileProvider content:// URI; the grant lets the chosen viewer read Orca's cache file.
     AsyncFunction("presentPdf") { uri: String ->
-      val activity = appContext.currentActivity ?: throw Exceptions.MissingActivity()
-      val intent = Intent(Intent.ACTION_VIEW).apply {
-        setDataAndType(Uri.parse(uri), "application/pdf")
-        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-      }
-      try {
-        activity.startActivity(intent)
-      } catch (error: ActivityNotFoundException) {
-        // The bridge forwards this code to the page as a refusal it can name.
-        throw CodedException("native_pdf_no_viewer", "No installed app opens PDFs", error)
-      }
+      presentInViewer(uri, "application/pdf", "native_pdf_no_viewer")
+    }
+
+    AsyncFunction("presentDocument") { uri: String, mime: String ->
+      presentInViewer(uri, mime, "native_document_no_viewer")
     }
 
     AsyncFunction("shareImage") { uri: String, mime: String ->

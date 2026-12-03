@@ -2,11 +2,12 @@ import { useCallback, useRef, useState } from 'react'
 import { useFocusEffect } from 'expo-router'
 import { ActivityIndicator, Text, View } from 'react-native'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
-import { usePdfOpener } from '../../platform/pdf-viewing/pdf-opener'
+import { useDocumentOpener } from '../../platform/document-viewing/document-opener'
 import {
-  PdfHostOutdatedError,
-  PdfOpenRefusedError
-} from '../../platform/pdf-viewing/pdf-opener-contract'
+  DocumentHostOutdatedError,
+  DocumentOpenRefusedError,
+  type DocumentKind
+} from '../../platform/document-viewing/document-opener-contract'
 import { HostUpdateNotice } from '../../host-update-notice/HostUpdateNotice'
 import type { MobileFileMedia } from './mobile-file-media'
 import { filePreviewStylesSheet } from '../preview/mobile-file-preview-styles'
@@ -20,12 +21,54 @@ type State =
   | { status: 'idle' }
   | { status: 'failed'; message: string; retryable: boolean; hostOutdated: boolean }
 
-// The shell downloads the PDF and shows it in Quick Look (iOS) or the system viewer (Android).
-export function MobilePdfPreview({ media }: { media: MobileFileMedia }) {
+type Copy = {
+  updateRequired: string
+  needsNewerOrca: string
+  opening: string
+  open: string
+}
+
+function useDocumentCopy(kind: DocumentKind): Copy {
+  const t = useMobileTranslation()
+  return kind === 'pdf'
+    ? {
+        updateRequired: t('files.pdfPreview.updateRequired', 'Update Orca Mobile to open PDFs'),
+        needsNewerOrca: t('files.pdfPreview.needsNewerOrca', 'Opening PDFs needs a newer version.'),
+        opening: t('files.pdfPreview.opening', 'Opening PDF...'),
+        open: t('files.pdfPreview.open', 'Open PDF')
+      }
+    : {
+        updateRequired: t(
+          'files.documentPreview.updateRequired',
+          'Update Orca Mobile to open Office documents'
+        ),
+        needsNewerOrca: t(
+          'files.documentPreview.needsNewerOrca',
+          'Opening Office documents needs a newer version.'
+        ),
+        opening: t('files.documentPreview.opening', 'Opening document...'),
+        open: t('files.documentPreview.open', 'Open document')
+      }
+}
+
+function openFailedCopy(kind: DocumentKind): string {
+  return kind === 'pdf'
+    ? translate('files.pdfPreview.openFailed', 'Unable to open this PDF')
+    : translate('files.documentPreview.openFailed', 'Unable to open this document')
+}
+
+// The shell downloads the file and shows it in Quick Look (iOS) or the system viewer (Android).
+export function MobileDocumentPreview({
+  media,
+  kind
+}: {
+  media: MobileFileMedia
+  kind: DocumentKind
+}) {
   const styles = useThemedStyles(filePreviewStylesSheet)
   const colors = useMobileColors()
-  const t = useMobileTranslation()
-  const opener = usePdfOpener()
+  const copy = useDocumentCopy(kind)
+  const opener = useDocumentOpener(kind)
   const [state, setState] = useState<State>({ status: 'idle' })
   const stopPending = useRef<(() => void) | null>(null)
   // Open only on a tap: this also mounts on hidden screens and after reconnects, where a viewer must not appear.
@@ -53,12 +96,9 @@ export function MobilePdfPreview({ media }: { media: MobileFileMedia }) {
       (error: unknown) =>
         settle({
           status: 'failed',
-          message:
-            error instanceof Error
-              ? error.message
-              : translate('files.pdfPreview.openFailed', 'Unable to open this PDF'),
-          retryable: !(error instanceof PdfOpenRefusedError),
-          hostOutdated: error instanceof PdfHostOutdatedError
+          message: error instanceof Error ? error.message : openFailedCopy(kind),
+          retryable: !(error instanceof DocumentOpenRefusedError),
+          hostOutdated: error instanceof DocumentHostOutdatedError
         })
     )
   }
@@ -67,19 +107,12 @@ export function MobilePdfPreview({ media }: { media: MobileFileMedia }) {
   if (!opener) {
     return (
       <View style={styles.state}>
-        <Text style={styles.stateText}>
-          {t('files.pdfPreview.updateRequired', 'Update Orca Mobile to open PDFs')}
-        </Text>
+        <Text style={styles.stateText}>{copy.updateRequired}</Text>
       </View>
     )
   }
   if (state.status === 'failed' && state.hostOutdated) {
-    return (
-      <HostUpdateNotice
-        variant="screen"
-        feature={t('files.pdfPreview.needsNewerOrca', 'Opening PDFs needs a newer version.')}
-      />
-    )
+    return <HostUpdateNotice variant="screen" feature={copy.needsNewerOrca} />
   }
   if (state.status === 'failed') {
     return <MobileLoadErrorState error={state.message} onRetry={state.retryable ? open : null} />
@@ -88,13 +121,13 @@ export function MobilePdfPreview({ media }: { media: MobileFileMedia }) {
     return (
       <View style={styles.state}>
         <ActivityIndicator color={colors.textSecondary} />
-        <Text style={styles.stateText}>{t('files.pdfPreview.opening', 'Opening PDF...')}</Text>
+        <Text style={styles.stateText}>{copy.opening}</Text>
       </View>
     )
   }
   return (
     <View style={styles.state}>
-      <MobileStateButton label={t('files.pdfPreview.open', 'Open PDF')} onPress={open} />
+      <MobileStateButton label={copy.open} onPress={open} />
     </View>
   )
 }

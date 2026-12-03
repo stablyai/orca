@@ -61,14 +61,12 @@ public class OrcaMobileWebShellModule: Module {
     }
 
     AsyncFunction("presentPdf") { (url: URL) in
-      guard let presenter = self.appContext?.utilities?.currentViewController() else {
-        throw PdfPresenterUnavailableException()
-      }
-      let preview = MobileWebShellPdfPreview(url: url)
-      let controller = QLPreviewController()
-      controller.dataSource = preview
-      self.pdfPreview = preview
-      presenter.present(controller, animated: true)
+      try self.presentQuickLook(url)
+    }.runOnQueue(.main)
+
+    // Quick Look reads the type from the file's extension, so Office files need no MIME type here.
+    AsyncFunction("presentDocument") { (url: URL, _: String) in
+      try self.presentQuickLook(url)
     }.runOnQueue(.main)
 
     AsyncFunction("shareImage") { (url: URL, _: String) in
@@ -110,5 +108,16 @@ public class OrcaMobileWebShellModule: Module {
         view.propsDidUpdate()
       }
     }
+  }
+
+  private func presentQuickLook(_ url: URL) throws {
+    guard let presenter = appContext?.utilities?.currentViewController() else {
+      throw PdfPresenterUnavailableException()
+    }
+    let preview = MobileWebShellPdfPreview(url: url)
+    let controller = QLPreviewController()
+    controller.dataSource = preview
+    pdfPreview = preview
+    presenter.present(controller, animated: true)
   }
 }

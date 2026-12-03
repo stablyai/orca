@@ -55,6 +55,13 @@ export function presentPdf(uri: string): Promise<void> {
   ).presentPdf(uri)
 }
 
+// As presentPdf, for an Office file of type mime. Android rejects with code native_document_no_viewer when no installed app opens it.
+export function presentDocument(uri: string, mime: string): Promise<void> {
+  return requireNativeModule<{ presentDocument: (uri: string, mime: string) => Promise<void> }>(
+    'OrcaMobileWebShell'
+  ).presentDocument(uri, mime)
+}
+
 type ImageModule = {
   shareImage: (uri: string, mime: string) => Promise<void>
   saveImageToPhotos: (uri: string, mime: string) => Promise<void>
