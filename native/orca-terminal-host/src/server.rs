@@ -1708,13 +1708,14 @@ fn agent_session_ensure_result(disposition: &str, owner: &AgentSessionOwnerRecor
 #[cfg(unix)]
 fn unverifiable_foreground_evidence(
     state: &DaemonState,
+    observation_epoch: u64,
     session_id: &str,
     incarnation_id: &str,
     reason: &str,
 ) -> Value {
     json!({
         "authorityGeneration": state.authority_generation,
-        "observationEpoch": state.next_observation_epoch(),
+        "observationEpoch": observation_epoch,
         "capturedAgeMs": 0,
         "ptyId": session_id,
         "ptyIncarnationId": incarnation_id,
@@ -1753,6 +1754,7 @@ fn build_unix_foreground_evidence(
     else {
         return unverifiable_foreground_evidence(
             state,
+            obs.observation_epoch,
             session_id,
             incarnation_id,
             "anchor_missing",
@@ -1762,6 +1764,7 @@ fn build_unix_foreground_evidence(
     else {
         return unverifiable_foreground_evidence(
             state,
+            obs.observation_epoch,
             session_id,
             incarnation_id,
             "fence_incomplete",
@@ -1781,6 +1784,7 @@ fn build_unix_foreground_evidence(
             let Some(fg_start) = obs.foreground_process_start_identity else {
                 return unverifiable_foreground_evidence(
                     state,
+                    obs.observation_epoch,
                     session_id,
                     incarnation_id,
                     "candidate_start_time_missing",
@@ -1800,7 +1804,7 @@ fn build_unix_foreground_evidence(
 
     json!({
         "authorityGeneration": state.authority_generation,
-        "observationEpoch": state.next_observation_epoch(),
+        "observationEpoch": obs.observation_epoch,
         "capturedAgeMs": 0,
         "ptyId": session_id,
         "ptyIncarnationId": incarnation_id,
@@ -1873,7 +1877,30 @@ fn handle_inspect_process(state: &DaemonState, payload: &Value) -> Result<Value,
         };
 
         let incarnation_matches = expected_inc.is_none_or(|exp| exp == session.incarnation_id);
-        let obs = session.observe_unix_process();
+        if !incarnation_matches {
+            let still_current =
+                session.is_alive() && state.is_current_session(session_id, &session);
+            let reason = if still_current {
+                "incarnation_mismatch"
+            } else {
+                "session_changed"
+            };
+            return Ok(json!({
+                "foregroundProcess": Value::Null,
+                "hasChildProcesses": true,
+                "childProcessEvidence": "unverifiable",
+                "foregroundProcessEvidence": unverifiable_foreground_evidence(
+                    state,
+                    state.next_observation_epoch(),
+                    session_id,
+                    &session.incarnation_id,
+                    reason,
+                ),
+                "runningWork": "unverifiable",
+            }));
+        }
+
+        let obs = session.observe_unix_process(|| state.next_observation_epoch());
         let fg = obs.as_ref().and_then(|o| o.foreground_process.clone());
         let non_shell_fg = obs.as_ref().is_some_and(|o| match o.foreground_process.as_deref() {
             Some(name) => !process_inspect::is_known_shell_name(name),
@@ -1890,6 +1917,7 @@ fn handle_inspect_process(state: &DaemonState, payload: &Value) -> Result<Value,
                 "childProcessEvidence": "unverifiable",
                 "foregroundProcessEvidence": unverifiable_foreground_evidence(
                     state,
+                    state.next_observation_epoch(),
                     session_id,
                     &session.incarnation_id,
                     "session_changed",
@@ -1898,22 +1926,13 @@ fn handle_inspect_process(state: &DaemonState, payload: &Value) -> Result<Value,
             }));
         };
 
-        let evidence = if !incarnation_matches {
-            unverifiable_foreground_evidence(
-                state,
-                session_id,
-                &session.incarnation_id,
-                "incarnation_mismatch",
-            )
-        } else {
-            build_unix_foreground_evidence(
-                state,
-                session_id,
-                &session.incarnation_id,
-                &obs,
-                non_shell_fg,
-            )
-        };
+        let evidence = build_unix_foreground_evidence(
+            state,
+            session_id,
+            &session.incarnation_id,
+            &obs,
+            non_shell_fg,
+        );
         let is_live_evidence = evidence["verdict"] == "live";
         let top_foreground = if is_live_evidence {
             if non_shell_fg {
@@ -1925,8 +1944,7 @@ fn handle_inspect_process(state: &DaemonState, payload: &Value) -> Result<Value,
             obs.foreground_process.clone()
         };
         let has_child = obs.has_bg_children || non_shell_fg;
-        let idle_shell_proven = incarnation_matches
-            && is_live_evidence
+        let idle_shell_proven = is_live_evidence
             && !has_child
             && obs
                 .shell_pid
@@ -1942,6 +1960,7 @@ fn handle_inspect_process(state: &DaemonState, payload: &Value) -> Result<Value,
             "runningWork": "unverifiable",
         });
         if !is_live_evidence && !has_child {
+            out["hasChildProcesses"] = json!(true);
             out["childProcessEvidence"] = json!("unverifiable");
         }
         if idle_shell_proven {

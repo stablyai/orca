@@ -1077,6 +1077,12 @@ mod unix_tests {
         );
         let mismatch_resp = read_json_line(&mut r1);
         assert_eq!(mismatch_resp["ok"], true);
+        assert_eq!(mismatch_resp["payload"]["foregroundProcess"], Value::Null);
+        assert_eq!(mismatch_resp["payload"]["hasChildProcesses"], true);
+        assert_eq!(
+            mismatch_resp["payload"]["childProcessEvidence"],
+            "unverifiable"
+        );
         let mismatch_ev = &mismatch_resp["payload"]["foregroundProcessEvidence"];
         assert_eq!(mismatch_ev["authorityGeneration"], auth_gen);
         let epoch2 = mismatch_ev["observationEpoch"].as_u64().unwrap();
@@ -1189,12 +1195,17 @@ mod unix_tests {
             );
             let resp = read_json_line(&mut r1);
             assert_eq!(resp["ok"], true);
-            if resp["payload"]["hasChildProcesses"] == true {
+            if resp["payload"]["hasChildProcesses"] == true
+                && resp["payload"]["foregroundProcessEvidence"]["verdict"] == "live"
+                && resp["payload"]["foregroundProcessEvidence"]["fence"]["foregroundPgid"]
+                    .as_u64()
+                    .is_some_and(|pgid| pgid != shell_pid)
+            {
                 break resp["payload"].clone();
             }
             assert!(
                 Instant::now() < sh_fg_deadline,
-                "timed out waiting for sh -c foreground job to set hasChildProcesses=true: {resp}"
+                "timed out waiting for sh -c foreground job to enter its own foreground group with hasChildProcesses=true: {resp}"
             );
             thread::sleep(Duration::from_millis(30));
         };
@@ -1203,6 +1214,12 @@ mod unix_tests {
         assert_eq!(
             sh_fg_payload["foregroundProcessEvidence"]["verdict"],
             "live"
+        );
+        assert_ne!(
+            sh_fg_payload["foregroundProcessEvidence"]["fence"]["foregroundPgid"]
+                .as_u64()
+                .unwrap(),
+            shell_pid
         );
 
         send_json(

@@ -26,6 +26,7 @@ pub type ExitCallback = Arc<dyn Fn(&str, &str, i32) + Send + Sync>;
 
 #[cfg(unix)]
 pub struct UnixProcessObservation {
+    pub observation_epoch: u64,
     pub shell_pid: Option<u32>,
     pub shell_start_identity: Option<u64>,
     pub tty: Option<String>,
@@ -1310,22 +1311,25 @@ impl PtySession {
     }
 
     #[cfg(unix)]
-    pub fn observe_unix_process(&self) -> Option<UnixProcessObservation> {
+    pub fn observe_unix_process<F: FnOnce() -> u64>(
+        &self,
+        alloc_epoch: F,
+    ) -> Option<UnixProcessObservation> {
         if !self.is_alive() {
             return None;
         }
-        let (tty, foreground_pgrp) = self
-            .master
-            .lock()
-            .ok()
-            .map(|m| {
+        // Allocate the epoch under the master lock alongside tcgetpgrp so overlapping
+        // inspections on the same PTY cannot assign a higher epoch to an older observation.
+        let (observation_epoch, tty, foreground_pgrp) = match self.master.lock() {
+            Ok(m) => {
                 let fd = m.as_ref().and_then(PtyMasterHandle::as_raw_fd);
-                (
-                    process_inspect::tty_name(fd),
-                    process_inspect::foreground_pgrp(fd),
-                )
-            })
-            .unwrap_or((None, None));
+                let tty = process_inspect::tty_name(fd);
+                let pgrp = process_inspect::foreground_pgrp(fd);
+                let epoch = alloc_epoch();
+                (epoch, tty, pgrp)
+            }
+            Err(_) => (alloc_epoch(), None, None),
+        };
         let live_shell_start = self.pid.and_then(process_inspect::process_start_identity);
         // Reject a recycled PID if the live start identity no longer matches the spawned shell.
         let shell_start_identity = match (live_shell_start, self.pid_start_identity) {
@@ -1346,6 +1350,7 @@ impl PtySession {
             });
         let has_bg_children = self.pid.is_some_and(process_inspect::has_child_processes);
         Some(UnixProcessObservation {
+            observation_epoch,
             shell_pid: self.pid,
             shell_start_identity,
             tty,
