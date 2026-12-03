@@ -94,6 +94,9 @@ export async function sendPromptWithGuardedPasteAndEnter(
       if (send.refusedReason === 'approval-unseen') {
         return { status: 'approval-unseen', code: 'terminal-send-approval-unseen' }
       }
+      if (send.refusedReason === 'status-unavailable') {
+        return { status: 'status-unavailable', code: 'status-unavailable' }
+      }
       if (send.refusedReason === 'no-agent') {
         return { status: 'no-agent', code: 'no-agent' }
       }
@@ -156,7 +159,13 @@ export async function sendPromptWithGuardedPasteAndEnter(
     )
     return send.accepted
       ? { status: 'sent' }
-      : { status: 'partial-submit-failed', code: 'submit-send-refused' }
+      : {
+          status: 'partial-submit-failed',
+          code:
+            send.refusedReason === 'status-unavailable'
+              ? 'status-unavailable'
+              : 'submit-send-refused'
+        }
   } catch (error) {
     if (isRuntimeTerminalUnavailable(error) || isRuntimeTerminalNotWritable(error)) {
       return { status: 'partial-submit-failed', code: 'submit-send-error' }

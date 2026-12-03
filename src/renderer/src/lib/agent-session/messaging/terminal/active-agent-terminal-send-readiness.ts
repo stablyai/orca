@@ -33,9 +33,12 @@ export async function getTerminalAgentSendReadiness(
     const { agentStatus } = await callRuntimeRpc<{ agentStatus: RuntimeTerminalAgentStatus }>(
       runtimeTarget,
       'terminal.agentStatus',
-      { terminal: terminalHandle },
+      { terminal: terminalHandle, inspectForegroundOnAbsence: true },
       { timeoutMs: ACTIVE_AGENT_SEND_RPC_TIMEOUT_MS }
     )
+    if (agentStatus.presenceUnavailable) {
+      return { status: 'status-unavailable', supportsGuardedSend: true, code: 'status-unavailable' }
+    }
     if (!agentStatus.isRunningAgent) {
       return { status: 'no-agent', supportsGuardedSend: true }
     }

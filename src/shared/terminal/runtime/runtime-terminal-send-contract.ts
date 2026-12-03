@@ -5,7 +5,7 @@ export type RuntimeTerminalSend = {
   handle: string
   accepted: boolean
   bytesWritten: number
-  refusedReason?: 'no-agent' | 'permission' | 'approval-unseen'
+  refusedReason?: 'no-agent' | 'permission' | 'approval-unseen' | 'status-unavailable'
   prompt?: RuntimeTerminalPromptDelivery
   writeSettlement?: WriteSettlement
 }

@@ -1,4 +1,5 @@
 import { defineMethod } from '../../core'
+import { getTerminalAgentStatusWithEvidence } from '../../terminal/terminal-agent-absence'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 import { remoteFileContentBudget } from '../files/files-remote-content-budget'
 import { remoteRpcResultExceedsContentBudget } from '../../../../../shared/remote-runtime/rpc/remote-rpc-content-budget'
@@ -9,6 +10,7 @@ import {
 } from '../../../../../shared/agent-session/identity/orca-session-address'
 import {
   TerminalAgentId,
+  TerminalAgentStatusParams,
   TerminalHandle,
   TerminalInspectProcess,
   TerminalListParams,
@@ -160,9 +162,11 @@ export const TERMINAL_QUERY_METHODS = [
   defineMethod({
     name: 'terminal.agentStatus',
     permission: 'workspace',
-    params: TerminalHandle,
+    params: TerminalAgentStatusParams,
     handler: async (params, { runtime }) => ({
-      agentStatus: await runtime.getTerminalAgentStatus(params.terminal)
+      agentStatus: params.inspectForegroundOnAbsence
+        ? await getTerminalAgentStatusWithEvidence(runtime, params.terminal)
+        : await runtime.getTerminalAgentStatus(params.terminal)
     })
   }),
   defineMethod({

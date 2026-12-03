@@ -114,7 +114,11 @@ export const TERMINAL_CLAUDE_AGENT_VIEW_METHODS = [
         if (
           error instanceof TerminalInputPausedError ||
           (error instanceof Error &&
-            ['terminal_guard_not_writable', 'terminal_guard_no_agent'].includes(error.message))
+            [
+              'terminal_guard_not_writable',
+              'terminal_guard_no_agent',
+              'terminal_guard_status_unavailable'
+            ].includes(error.message))
         ) {
           return { view: { status: 'unavailable' } }
         }
