@@ -67,8 +67,6 @@ export type WorkspaceLayoutFrameSync = LayoutFrameTerminalQueries & {
   redraw: (keys: Iterable<string>) => void
   /** The frames stopped drawing every workspace: the next draw of each takes the full build. */
   release: () => void
-  /** Monotonic version of the keyed layout cache; increments whenever an applied frame changes entries. */
-  cacheVersion: () => number
 }
 
 export function openWorkspaceLayoutFrameSync(
@@ -146,14 +144,8 @@ export function openWorkspaceLayoutFrameSync(
     const builtKeys = [...fullBuilt, ...workspaceBuilt]
     const builds = { fullBuilt, workspaceBuilt, rebound }
     const patch = layoutFrameFlushPatch(base, cache, builds, holds)
-    const hasPatch = hasPatchKeys(patch)
     // Builds name the keys and rows they changed (chained after the rekeys), as rekeys do.
-    if (hasRekeys || hasPatch) {
-      show(
-        hasRekeys && hasPatch ? { ...rekeyed, ...patch } : hasRekeys ? rekeyed : patch,
-        builtKeys
-      )
-    }
+    show(hasRekeys ? { ...rekeyed, ...patch } : patch, builtKeys)
     if (titleUpdates.length > 0) {
       store.getState().updateTabTitles(titleUpdates)
     }
@@ -212,19 +204,11 @@ export function openWorkspaceLayoutFrameSync(
   }
 
   const receive = (frame: WorkspaceLayoutChangeFrame): void => {
-    const delta = cacheStore.apply(frame)
+    const previous = cacheStore.apply(frame)
     const after = cacheStore.current
     cacheOracle?.verify(after, frame)
-    removed.noteFrame(delta.previous, after, shown)
-    noteWorkspaceLayoutFrame(
-      pending,
-      shown,
-      unshown,
-      delta.previous,
-      after,
-      frame,
-      snapshotReceived
-    )
+    removed.noteFrame(previous, after, shown)
+    noteWorkspaceLayoutFrame(pending, shown, unshown, previous, after, frame, snapshotReceived)
     if (frame.type === 'snapshot') {
       snapshotReceived = true
       live = started
@@ -300,7 +284,6 @@ export function openWorkspaceLayoutFrameSync(
       stopReleaseListener()
       stream.close()
     },
-    cacheVersion: () => cacheStore.version,
     // Only a pane flush draws: the same workspaces it shows.
     holdsTerminalPane: (worktreeId, pane) =>
       source.draws(store.getState())(worktreeId) &&

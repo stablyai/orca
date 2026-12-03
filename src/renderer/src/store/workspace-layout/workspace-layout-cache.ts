@@ -9,17 +9,10 @@ export type WorkspaceLayoutCache = Readonly<Record<string, PublishedWorkspaceLay
 
 export const EMPTY_WORKSPACE_LAYOUT_CACHE: WorkspaceLayoutCache = {}
 
-export type WorkspaceLayoutCacheDelta = {
-  /** Prior entry for each key this frame changed or removed; empty on a no-op frame. */
-  readonly previous: ReadonlyMap<string, PublishedWorkspaceLayout | undefined>
-  /** Whether the cache changed (and bumped its version). */
-  readonly changed: boolean
-}
+/** Prior entry for each key a frame changed or removed; empty on a no-op frame. */
+export type WorkspaceLayoutCachePrevious = ReadonlyMap<string, PublishedWorkspaceLayout | undefined>
 
-const EMPTY_DELTA: WorkspaceLayoutCacheDelta = {
-  previous: new Map(),
-  changed: false
-}
+const EMPTY_PREVIOUS: WorkspaceLayoutCachePrevious = new Map()
 
 function setCacheEntry(
   record: Record<string, PublishedWorkspaceLayout>,
@@ -39,60 +32,45 @@ function setCacheEntry(
 }
 
 /**
- * Mutable keyed layout cache updated in O(changed keys) per frame, paired with a monotonic version
- * for change detection so incremental frames never clone the full ~1,900-workspace map.
- * Invalid records frames throw before committing, leaving entries and version unchanged.
+ * Mutable keyed layout cache updated in O(changed keys) per frame so incremental frames never
+ * clone the full ~1,900-workspace map. Invalid records frames throw before committing.
  */
 export class MutableWorkspaceLayoutCache {
   private entries: Record<string, PublishedWorkspaceLayout> = {}
-  private _size = 0
-  private _version = 0
+  private entryCount = 0
 
+  /** Live mutable view of the cache; read synchronously and do not retain or compare by reference. */
   get current(): WorkspaceLayoutCache {
     return this.entries
-  }
-
-  get size(): number {
-    return this._size
-  }
-
-  get version(): number {
-    return this._version
-  }
-
-  has(key: string): boolean {
-    return Object.hasOwn(this.entries, key)
   }
 
   get(key: string): PublishedWorkspaceLayout | undefined {
     return Object.hasOwn(this.entries, key) ? this.entries[key] : undefined
   }
 
-  apply(frame: WorkspaceLayoutChangeFrame): WorkspaceLayoutCacheDelta {
+  apply(frame: WorkspaceLayoutChangeFrame): WorkspaceLayoutCachePrevious {
     switch (frame.type) {
       case 'workspace': {
         const existed = Object.hasOwn(this.entries, frame.key)
         const prev = existed ? this.entries[frame.key] : undefined
         setCacheEntry(this.entries, frame.key, frame.layout)
         if (!existed) {
-          this._size += 1
+          this.entryCount += 1
         }
-        this._version += 1
-        return { previous: new Map([[frame.key, prev]]), changed: true }
+        return new Map([[frame.key, prev]])
       }
       case 'removed': {
         if (!Object.hasOwn(this.entries, frame.key)) {
-          return EMPTY_DELTA
+          return EMPTY_PREVIOUS
         }
         const prev = this.entries[frame.key]
         delete this.entries[frame.key]
-        this._size -= 1
-        this._version += 1
-        return { previous: new Map([[frame.key, prev]]), changed: true }
+        this.entryCount -= 1
+        return new Map([[frame.key, prev]])
       }
       case 'records': {
         if (frame.workspaces.length === 0) {
-          return EMPTY_DELTA
+          return EMPTY_PREVIOUS
         }
         if (frame.workspaces.length === 1) {
           const change = frame.workspaces[0]!
@@ -103,14 +81,13 @@ export class MutableWorkspaceLayoutCache {
           if (next) {
             setCacheEntry(this.entries, change.key, next)
             if (!existed) {
-              this._size += 1
+              this.entryCount += 1
             }
           } else if (existed) {
             delete this.entries[change.key]
-            this._size -= 1
+            this.entryCount -= 1
           }
-          this._version += 1
-          return { previous: new Map([[change.key, prev]]), changed: true }
+          return new Map([[change.key, prev]])
         }
         const staged = new Map<string, PublishedWorkspaceLayout | undefined>()
         const previous = new Map<string, PublishedWorkspaceLayout | undefined>()
@@ -130,15 +107,14 @@ export class MutableWorkspaceLayoutCache {
           if (layout) {
             setCacheEntry(this.entries, key, layout)
             if (!existed) {
-              this._size += 1
+              this.entryCount += 1
             }
           } else if (existed) {
             delete this.entries[key]
-            this._size -= 1
+            this.entryCount -= 1
           }
         }
-        this._version += 1
-        return { previous, changed: true }
+        return previous
       }
       case 'snapshot': {
         // Keeps each equal entry, so a reconnect with unchanged data re-renders nothing.
@@ -158,8 +134,8 @@ export class MutableWorkspaceLayoutCache {
             previous.set(key, cached)
           }
         }
-        if (!changed && nextSize === this._size) {
-          return EMPTY_DELTA
+        if (!changed && nextSize === this.entryCount) {
+          return EMPTY_PREVIOUS
         }
         for (const key in this.entries) {
           if (Object.hasOwn(this.entries, key) && !Object.hasOwn(next, key)) {
@@ -167,9 +143,8 @@ export class MutableWorkspaceLayoutCache {
           }
         }
         this.entries = next
-        this._size = nextSize
-        this._version += 1
-        return { previous, changed: true }
+        this.entryCount = nextSize
+        return previous
       }
     }
   }

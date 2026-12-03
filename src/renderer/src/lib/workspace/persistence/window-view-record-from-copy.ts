@@ -1,38 +1,27 @@
-// Build WindowViewRecord directly from held frames and saved slice entries, avoiding full Loader reloads.
+// Build WindowViewRecord directly from the window's saved partition copy using the Loader's shared per-workspace readers.
 
-import { layoutFrameWorkspace } from '../../../runtime/workspace-layout/frames/layout-frame-workspaces'
-import type {
-  PublishedPane,
-  PublishedWorkspaceLayout
-} from '../../../../../shared/workspace-layout/published-layout/workspace-layout-published'
 import { editorFileKey } from '../../../../../shared/workspace-layout/editor-tabs/workspace-layout-editor-tab-file'
-import {
-  BROWSER_TAB_LAYOUT_FIELDS,
-  BROWSER_TAB_WORKSPACE_FIELDS,
-  EDITOR_DRAFT_FIELDS,
-  type DesktopLayoutView,
-  type LayoutContentFacts
+import type {
+  DesktopLayoutView,
+  LayoutContentFacts
 } from '../../../../../shared/workspace-layout/persistence/workspace-layout-beside'
-import {
-  childRecord,
-  omitStoredFields,
-  pickStoredFields
-} from '../../../../../shared/workspace-layout/persistence/stored-record-fields'
+import { childRecord } from '../../../../../shared/workspace-layout/persistence/stored-record-fields'
 import { workspaceKeys } from '../../../../../shared/workspace-layout/persistence/workspace-layout-load'
 import { duplicateEditorTabAliases } from '../../../../../shared/workspace-layout/persistence/workspace-layout-load-tabs'
 import { nameBasedUuid } from '../../../../../shared/workspace-layout/persistence/workspace-layout-minted-ids'
+import {
+  readStoredBrowserTabState,
+  readStoredEditorDraft,
+  readStoredGroupViews,
+  readStoredPaneScrollback,
+  readStoredTerminalRowFacts,
+  resolveStoredWorkspaceTabs
+} from '../../../../../shared/workspace-layout/persistence/workspace-layout-stored-views'
 import type { WindowViewRecord } from '../../../../../shared/workspace-layout/persistence/window-view-record'
 import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
-import {
-  readCanonicalPtyOwners,
-  resolveCanonicalPtyClaim
-} from '../../../../../shared/workspace-layout/terminal-topology/legacy-terminal-row-claims'
 import { normalizeTerminalLayoutPtyOwnership } from '../../../../../shared/workspace-layout/terminal-topology/terminal-layout-pty-ownership'
 import { collectLayoutLeafIdsInOrder } from '../../../../../shared/workspace-layout/terminal-topology/terminal-pane-tree'
-import type {
-  TerminalPaneLayoutNode,
-  TerminalTab
-} from '../../../../../shared/workspace-layout/terminal-tab-types'
+import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
 import type { WorkspaceSessionState } from '../../../../../shared/workspace-session/workspace-session-state-types'
 import type { PartitionSaveIndex } from './partition-save-index'
 
@@ -85,34 +74,12 @@ const setOwn = <T>(record: Record<string, T>, key: string, value: T): void => {
 const hasLegacyTombstones = (session: WorkspaceSessionState): boolean =>
   Object.keys(session.terminalSurfaceTombstonesByPaneKey ?? {}).length > 0
 
-/** Check whether a held frame's pane list already matches the layout tree's leaves in order. */
-function frameLeavesMatchRoot(
-  panes: readonly PublishedPane[],
-  root: TerminalPaneLayoutNode | null
-): boolean {
-  let index = 0
-  const walk = (node: TerminalPaneLayoutNode | null): boolean =>
-    !node
-      ? true
-      : node.type === 'leaf'
-        ? index < panes.length && panes[index++]!.leafId === node.leafId
-        : walk(node.first) && walk(node.second)
-  return walk(root) && index === panes.length
-}
-
-const frameTerminalTabPanes = (
-  frame: PublishedWorkspaceLayout | undefined,
-  rowId: string
-): PublishedPane[] | null =>
-  frame?.tabs.find((entry) => entry.kind === 'terminal' && entry.entityId === rowId)?.terminal
-    ?.panes ?? null
-
 /**
- * Build the window's view record for `workspaces` directly from the held frames and window copy.
+ * Build the window's view record for `workspaces` directly from the window's saved partition copy.
  * Returns `null` when cross-workspace ties, duplicate leaves, legacy rows, or legacy tombstones
  * require the full Loader slow path (`windowViewRecordOf`).
  */
-export function buildWindowViewRecordFromFrames(
+export function buildWindowViewRecordFromCopy(
   window: WorkspaceSessionState,
   workspaces: ReadonlySet<string> | null,
   changed: ReadonlySet<string> | null,
@@ -166,31 +133,10 @@ export function buildWindowViewRecordFromFrames(
   const browserTabs: LayoutContentFacts['browserTabs'] = {}
 
   for (const key of covered) {
-    const unifiedEntries = ownEntry(window.unifiedTabs, key) ?? []
-    const aliases =
-      maps.has('groups') || needsTerminalOrTabs ? duplicateEditorTabAliases(unifiedEntries) : null
-
-    if (maps.has('groups')) {
-      const kept = (tabId: string): string => aliases?.get(tabId) ?? tabId
-      for (const group of ownEntry(window.tabGroups, key) ?? []) {
-        const recent =
-          aliases && aliases.size > 0 && group.recentTabIds
-            ? { recentTabIds: group.recentTabIds.map(kept) }
-            : group.recentTabIds
-              ? { recentTabIds: [...group.recentTabIds] }
-              : group
-        const activeTabId = group.activeTabId && kept(group.activeTabId)
-        childRecord(groups, key)[group.id] ??= {
-          activeTabId,
-          ...pickStoredFields(recent, ['recentTabIds'])
-        }
-      }
-    }
-
     if (maps.has('editorDrafts')) {
       for (const file of ownEntry(window.openFilesByWorktree, key) ?? []) {
-        const draft = pickStoredFields(file, EDITOR_DRAFT_FIELDS)
-        if (Object.keys(draft).length > 0) {
+        const draft = readStoredEditorDraft(file)
+        if (draft) {
           childRecord(editorDrafts, key)[editorFileKey(file)] = draft
         }
       }
@@ -198,90 +144,62 @@ export function buildWindowViewRecordFromFrames(
 
     if (maps.has('browserTabs')) {
       for (const tab of ownEntry(window.browserTabsByWorktree, key) ?? []) {
-        childRecord(browserTabs, key)[tab.id] = omitStoredFields(tab, [
-          ...BROWSER_TAB_LAYOUT_FIELDS,
-          ...BROWSER_TAB_WORKSPACE_FIELDS
-        ])
+        childRecord(browserTabs, key)[tab.id] = readStoredBrowserTabState(tab)
       }
     }
 
     if (!needsTerminalOrTabs) {
+      if (maps.has('groups')) {
+        const storedGroups = ownEntry(window.tabGroups, key) ?? []
+        if (storedGroups.length > 0) {
+          const aliases = duplicateEditorTabAliases(ownEntry(window.unifiedTabs, key) ?? [])
+          readStoredGroupViews(storedGroups, aliases, childRecord(groups, key))
+        }
+      }
       continue
     }
+
     if (index.duplicateRowWorkspaces.has(key)) {
       return null
     }
     const rows = ownEntry(window.tabsByWorktree, key) ?? []
-    const rowByEntity = new Map<string, TerminalTab>()
     for (const row of rows) {
       if ((index.rowHomes.get(row.id)?.size ?? 0) !== 1) {
         return null
       }
-      rowByEntity.set(row.id, row)
     }
 
-    const merged = new Set<string>()
-    const tabIds = new Set<string>()
-    const browserEntities = new Set<string>()
+    const resolved = resolveStoredWorkspaceTabs(window, key, rows, { mintId: nameBasedUuid })
+    if (maps.has('groups')) {
+      const storedGroups = ownEntry(window.tabGroups, key) ?? []
+      if (storedGroups.length > 0) {
+        readStoredGroupViews(storedGroups, resolved.aliases, childRecord(groups, key))
+      }
+    }
+
     const keptTerminals: { row: TerminalTab; entry: Tab | undefined }[] = []
-
-    for (const entry of unifiedEntries) {
-      if (tabIds.has(entry.id) || aliases?.has(entry.id)) {
-        continue
+    for (const item of resolved.unified) {
+      if (item.kind === 'terminal') {
+        keptTerminals.push({ row: item.row, entry: item.entry })
+      } else if (maps.has('tabLabels')) {
+        childRecord(tabLabels, key)[item.entry.id] = item.entry.label
       }
-      if (entry.contentType === 'terminal') {
-        const row = rowByEntity.get(entry.entityId)
-        if (!row || merged.has(row.id)) {
-          continue
-        }
-        merged.add(row.id)
-        tabIds.add(entry.id)
-        keptTerminals.push({ row, entry })
-      } else {
-        tabIds.add(entry.id)
-        if (entry.contentType === 'browser') {
-          browserEntities.add(entry.entityId)
-        }
-        if (maps.has('tabLabels')) {
-          childRecord(tabLabels, key)[entry.id] = entry.label
-        }
-      }
-      if (maps.has('lastFocusedAt') && entry.lastFocusedAt !== undefined) {
-        childRecord(lastFocusedAt, key)[entry.id] = entry.lastFocusedAt
+      if (maps.has('lastFocusedAt') && item.entry.lastFocusedAt !== undefined) {
+        childRecord(lastFocusedAt, key)[item.entry.id] = item.entry.lastFocusedAt
       }
     }
-
     if (maps.has('tabLabels')) {
-      for (const record of ownEntry(window.browserTabsByWorktree, key) ?? []) {
-        if (!browserEntities.has(record.id)) {
-          const id = nameBasedUuid(`browser-tab:${record.id}`)
-          browserEntities.add(record.id)
-          tabIds.add(id)
-          childRecord(tabLabels, key)[id] = record.title
-        }
+      for (const { id, record } of resolved.orphanBrowsers) {
+        childRecord(tabLabels, key)[id] = record.title
       }
     }
-
-    if (merged.size < rows.length) {
-      const canonical = readCanonicalPtyOwners(window, key, rows)
-      for (const row of rows) {
-        if (
-          !merged.has(row.id) &&
-          resolveCanonicalPtyClaim(window, row, canonical).kind !== 'subsumed'
-        ) {
-          merged.add(row.id)
-          keptTerminals.push({ row, entry: undefined })
-        }
-      }
+    for (const row of resolved.unmergedTerminals) {
+      keptTerminals.push({ row, entry: undefined })
     }
 
-    const frame = maps.has('scrollback') ? layoutFrameWorkspace(key) : undefined
     for (const { row, entry } of keptTerminals) {
       if (maps.has('terminalRows')) {
-        setOwn(terminalRows, row.id, {
-          title: entry?.label ?? row.title,
-          ...pickStoredFields(row, ['generation'])
-        })
+        setOwn(terminalRows, row.id, readStoredTerminalRowFacts(row, entry))
       }
       if (!needsPanesOrScrollback) {
         continue
@@ -298,19 +216,10 @@ export function buildWindowViewRecordFromFrames(
         })
       }
       if (maps.has('scrollback')) {
-        const framePanes = frameTerminalTabPanes(frame, row.id)
-        const leafIds =
-          framePanes && frameLeavesMatchRoot(framePanes, normalized.root)
-            ? framePanes.map((pane) => pane.leafId)
-            : collectLayoutLeafIdsInOrder(normalized.root)
-        for (const leafId of leafIds) {
-          const buffer = ownEntry(normalized.buffersByLeafId, leafId)
-          const scrollbackRef = ownEntry(normalized.scrollbackRefsByLeafId, leafId)
-          if (buffer !== undefined || scrollbackRef !== undefined) {
-            setOwn(scrollback, leafId, {
-              ...(buffer !== undefined ? { buffer } : {}),
-              ...(scrollbackRef !== undefined ? { scrollbackRef } : {})
-            })
+        for (const leafId of collectLayoutLeafIdsInOrder(normalized.root)) {
+          const entryScrollback = readStoredPaneScrollback(normalized, leafId)
+          if (entryScrollback) {
+            setOwn(scrollback, leafId, entryScrollback)
           }
         }
       }

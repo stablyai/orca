@@ -19,9 +19,6 @@ import {
 } from '../../../../../shared/workspace-layout/persistence/window-view-record'
 import {
   diffJsonValues,
-  formatOracleMismatch,
-  LAYOUT_CACHE_ORACLE_ENV,
-  LayoutCacheOracleError,
   MAX_LAYOUT_CACHE_ORACLE_WORKSPACES
 } from '../../../../../shared/workspace-layout/layout-cache-oracle-diff'
 import type { WorkspaceSessionEntriesPatch } from '../../../../../shared/workspace-session/workspace-session-entries-patch'
@@ -29,8 +26,12 @@ import type {
   WorkspaceSessionPatch,
   WorkspaceSessionState
 } from '../../../../../shared/workspace-session/workspace-session-state-types'
+import {
+  failRendererLayoutCacheOracle,
+  isRendererLayoutCacheOracleEnabled
+} from '../../../runtime/workspace-layout/testing/renderer-open-files-oracle-harness'
 import { PartitionSaveIndex } from './partition-save-index'
-import { buildWindowViewRecordFromFrames } from './window-view-record-from-frames'
+import { buildWindowViewRecordFromCopy } from './window-view-record-from-copy'
 
 /** Whether this partition's saves go without layout fields: main-owned layouts, except a paired server's partition. */
 function mainOwnsLayoutOf(hostId: ExecutionHostId | undefined): boolean {
@@ -53,15 +54,9 @@ function partitionIndexFor(hostId: ExecutionHostId): PartitionSaveIndex {
   return index
 }
 
-function isViewRecordOracleEnabled(): boolean {
-  const mode = import.meta.env?.MODE
-  if (mode !== 'e2e' && mode !== 'test') {
-    return false
-  }
-  if (typeof window !== 'undefined' && window.api?.e2e?.getConfig()?.layoutCacheOracle) {
-    return true
-  }
-  return typeof process !== 'undefined' && process.env?.[LAYOUT_CACHE_ORACLE_ENV] === '1'
+/** Main treats `workspaces` as a key set, so the oracle compares it order-insensitively. */
+function withSortedWorkspaces(record: WindowViewRecord | undefined): WindowViewRecord | undefined {
+  return record ? { ...record, workspaces: [...record.workspaces].sort() } : undefined
 }
 
 /** A remount starts from whole fields again. */
@@ -199,10 +194,10 @@ export function entriesWithMainOwnedView(
   const view =
     workspaces?.size === 0
       ? undefined
-      : (buildWindowViewRecordFromFrames(windowState, workspaces, changed, index) ??
+      : (buildWindowViewRecordFromCopy(windowState, workspaces, changed, index) ??
         windowViewRecordOf(hostId, windowState, workspaces && [...workspaces], changed))
   if (
-    isViewRecordOracleEnabled() &&
+    isRendererLayoutCacheOracleEnabled() &&
     Object.keys(windowState.tabsByWorktree ?? {}).length <= MAX_LAYOUT_CACHE_ORACLE_WORKSPACES
   ) {
     const expectedWorkspaces = viewRecordWorkspacesOf([previous ?? {}, windowState], patch)
@@ -215,15 +210,13 @@ export function entriesWithMainOwnedView(
             expectedWorkspaces && [...expectedWorkspaces],
             changed
           )
-    const diffs = diffJsonValues('windowViewRecord', view, expectedView)
+    const diffs = diffJsonValues(
+      'windowViewRecord',
+      withSortedWorkspaces(view),
+      withSortedWorkspaces(expectedView)
+    )
     if (diffs.length > 0) {
-      const message = formatOracleMismatch(
-        'renderer-window-view-record-parity',
-        `host=${hostId}`,
-        diffs
-      )
-      console.error(message)
-      throw new LayoutCacheOracleError(message)
+      failRendererLayoutCacheOracle('renderer-window-view-record-parity', `host=${hostId}`, diffs)
     }
   }
   return view ? { patch: stripped, view } : { patch: stripped }

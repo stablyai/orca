@@ -50,158 +50,152 @@ const LEAF_B = '22222222-2222-4222-8222-222222222222'
 const LEAF_C = '33333333-3333-4333-8333-333333333333'
 
 describe('MutableWorkspaceLayoutCache full-recompute parity', () => {
-  it('matches pure applyLayoutFrame across snapshot, workspace, records, and removed frames while tracking version accurately', () => {
+  it('matches pure applyLayoutFrame across snapshot, workspace, records, and removed frames', () => {
     const mutable = new MutableWorkspaceLayoutCache()
     let reference: WorkspaceLayoutCache = EMPTY_WORKSPACE_LAYOUT_CACHE
 
-    const steps: { name: string; frame: WorkspaceLayoutChangeFrame; expectVersionBump: boolean }[] =
-      [
-        {
-          name: 'initial snapshot',
-          frame: {
-            type: 'snapshot',
-            epoch: 'e1',
-            seq: 1,
-            workspaces: [
-              { key: KEY_A, layout: makeLayout(KEY_A, 'tab-a', LEAF_A, 'A0') },
-              { key: KEY_B, layout: makeLayout(KEY_B, 'tab-b', LEAF_B, 'B0') }
-            ]
-          },
-          expectVersionBump: true
+    const steps: { name: string; frame: WorkspaceLayoutChangeFrame; expectChanges: boolean }[] = [
+      {
+        name: 'initial snapshot',
+        frame: {
+          type: 'snapshot',
+          epoch: 'e1',
+          seq: 1,
+          workspaces: [
+            { key: KEY_A, layout: makeLayout(KEY_A, 'tab-a', LEAF_A, 'A0') },
+            { key: KEY_B, layout: makeLayout(KEY_B, 'tab-b', LEAF_B, 'B0') }
+          ]
         },
-        {
-          name: 'identical reconnect snapshot keeps entries and version',
-          frame: {
-            type: 'snapshot',
-            epoch: 'e1',
-            seq: 1,
-            workspaces: [
-              { key: KEY_A, layout: makeLayout(KEY_A, 'tab-a', LEAF_A, 'A0') },
-              { key: KEY_B, layout: makeLayout(KEY_B, 'tab-b', LEAF_B, 'B0') }
-            ]
-          },
-          expectVersionBump: false
+        expectChanges: true
+      },
+      {
+        name: 'identical reconnect snapshot keeps entries and produces empty delta',
+        frame: {
+          type: 'snapshot',
+          epoch: 'e1',
+          seq: 1,
+          workspaces: [
+            { key: KEY_A, layout: makeLayout(KEY_A, 'tab-a', LEAF_A, 'A0') },
+            { key: KEY_B, layout: makeLayout(KEY_B, 'tab-b', LEAF_B, 'B0') }
+          ]
         },
-        {
-          name: 'single-workspace records frame updates live title',
-          frame: {
-            type: 'records',
-            epoch: 'e1',
-            seq: 2,
-            workspaces: [
-              {
-                change: 'records',
-                key: KEY_A,
-                paneTrees: {
-                  set: [
-                    {
-                      tabId: 'tab-a',
-                      root: { type: 'leaf', leafId: LEAF_A },
-                      panes: [{ leafId: LEAF_A, liveTitle: 'A1' }]
-                    }
-                  ]
-                }
+        expectChanges: false
+      },
+      {
+        name: 'single-workspace records frame updates live title',
+        frame: {
+          type: 'records',
+          epoch: 'e1',
+          seq: 2,
+          workspaces: [
+            {
+              change: 'records',
+              key: KEY_A,
+              paneTrees: {
+                set: [
+                  {
+                    tabId: 'tab-a',
+                    root: { type: 'leaf', leafId: LEAF_A },
+                    panes: [{ leafId: LEAF_A, liveTitle: 'A1' }]
+                  }
+                ]
               }
-            ]
-          },
-          expectVersionBump: true
+            }
+          ]
         },
-        {
-          name: 'empty records frame is a no-op',
-          frame: {
-            type: 'records',
-            epoch: 'e1',
-            seq: 3,
-            workspaces: []
-          },
-          expectVersionBump: false
+        expectChanges: true
+      },
+      {
+        name: 'empty records frame is a no-op',
+        frame: {
+          type: 'records',
+          epoch: 'e1',
+          seq: 3,
+          workspaces: []
         },
-        {
-          name: 'workspace frame adds a new workspace',
-          frame: {
-            type: 'workspace',
-            key: KEY_C,
-            layout: makeLayout(KEY_C, 'tab-c', LEAF_C, 'C0')
-          },
-          expectVersionBump: true
+        expectChanges: false
+      },
+      {
+        name: 'workspace frame adds a new workspace',
+        frame: {
+          type: 'workspace',
+          key: KEY_C,
+          layout: makeLayout(KEY_C, 'tab-c', LEAF_C, 'C0')
         },
-        {
-          name: 'multi-workspace records frame touches same key twice and removes another',
-          frame: {
-            type: 'records',
-            epoch: 'e1',
-            seq: 4,
-            workspaces: [
-              {
-                change: 'records',
-                key: KEY_A,
-                paneTrees: {
-                  set: [
-                    {
-                      tabId: 'tab-a',
-                      root: { type: 'leaf', leafId: LEAF_A },
-                      panes: [{ leafId: LEAF_A, liveTitle: 'A2' }]
-                    }
-                  ]
-                }
-              },
-              {
-                change: 'records',
-                key: KEY_A,
-                bindings: { set: [{ leafId: LEAF_A, ptyId: 'pty-tab-a-2', ptyGeneration: 2 }] }
-              },
-              {
-                change: 'removed',
-                key: KEY_C
+        expectChanges: true
+      },
+      {
+        name: 'multi-workspace records frame touches same key twice and removes another',
+        frame: {
+          type: 'records',
+          epoch: 'e1',
+          seq: 4,
+          workspaces: [
+            {
+              change: 'records',
+              key: KEY_A,
+              paneTrees: {
+                set: [
+                  {
+                    tabId: 'tab-a',
+                    root: { type: 'leaf', leafId: LEAF_A },
+                    panes: [{ leafId: LEAF_A, liveTitle: 'A2' }]
+                  }
+                ]
               }
-            ]
-          },
-          expectVersionBump: true
+            },
+            {
+              change: 'records',
+              key: KEY_A,
+              bindings: { set: [{ leafId: LEAF_A, ptyId: 'pty-tab-a-2', ptyGeneration: 2 }] }
+            },
+            {
+              change: 'removed',
+              key: KEY_C
+            }
+          ]
         },
-        {
-          name: 'removed frame for absent key is a no-op',
-          frame: {
-            type: 'removed',
-            key: KEY_C
-          },
-          expectVersionBump: false
+        expectChanges: true
+      },
+      {
+        name: 'removed frame for absent key is a no-op',
+        frame: {
+          type: 'removed',
+          key: KEY_C
         },
-        {
-          name: 'removed frame for present key removes it',
-          frame: {
-            type: 'removed',
-            key: KEY_B
-          },
-          expectVersionBump: true
+        expectChanges: false
+      },
+      {
+        name: 'removed frame for present key removes it',
+        frame: {
+          type: 'removed',
+          key: KEY_B
         },
-        {
-          name: 'reconnect snapshot replaces removed/changed keys and reuses unchanged entry identity',
-          frame: {
-            type: 'snapshot',
-            epoch: 'e2',
-            seq: 1,
-            workspaces: [
-              { key: KEY_A, layout: structuredClone(makeLayout(KEY_A, 'tab-a', LEAF_A, 'A2')) },
-              { key: KEY_C, layout: makeLayout(KEY_C, 'tab-c', LEAF_C, 'C1') }
-            ]
-          },
-          expectVersionBump: true
-        }
-      ]
+        expectChanges: true
+      },
+      {
+        name: 'reconnect snapshot replaces removed/changed keys and reuses unchanged entry identity',
+        frame: {
+          type: 'snapshot',
+          epoch: 'e2',
+          seq: 1,
+          workspaces: [
+            { key: KEY_A, layout: structuredClone(makeLayout(KEY_A, 'tab-a', LEAF_A, 'A2')) },
+            { key: KEY_C, layout: makeLayout(KEY_C, 'tab-c', LEAF_C, 'C1') }
+          ]
+        },
+        expectChanges: true
+      }
+    ]
 
     for (const step of steps) {
-      const versionBefore = mutable.version
       const beforeKeys = Object.fromEntries(Object.entries(mutable.current).map(([k, v]) => [k, v]))
-      const delta = mutable.apply(step.frame)
+      const previous = mutable.apply(step.frame)
       reference = applyLayoutFrame(reference, step.frame)
 
       expect(stableJson(mutable.current), step.name).toBe(stableJson(reference))
-      expect(mutable.size, step.name).toBe(Object.keys(reference).length)
-      expect(delta.changed, step.name).toBe(step.expectVersionBump)
-      expect(mutable.version, step.name).toBe(
-        step.expectVersionBump ? versionBefore + 1 : versionBefore
-      )
-      for (const [key, prev] of delta.previous) {
+      expect(previous.size > 0, step.name).toBe(step.expectChanges)
+      for (const [key, prev] of previous) {
         expect(prev, `${step.name} previous[${key}]`).toBe(beforeKeys[key])
       }
     }
@@ -217,11 +211,11 @@ describe('MutableWorkspaceLayoutCache full-recompute parity', () => {
         { key: KEY_C, layout: makeLayout(KEY_C, 'tab-c', LEAF_C, 'C2') }
       ]
     })
-    expect(reconnect.changed).toBe(true)
+    expect(reconnect.size).toBeGreaterThan(0)
     expect(mutable.get(KEY_A)).toBe(unchangedA)
   })
 
-  it('leaves entries, size, and version unchanged when a multi-workspace records frame throws', () => {
+  it('leaves entries unchanged when a multi-workspace records frame throws', () => {
     const mutable = new MutableWorkspaceLayoutCache()
     mutable.apply({
       type: 'snapshot',
@@ -230,8 +224,6 @@ describe('MutableWorkspaceLayoutCache full-recompute parity', () => {
       workspaces: [{ key: KEY_A, layout: makeLayout(KEY_A, 'tab-a', LEAF_A, 'A0') }]
     })
     const snapshotBefore = stableJson(mutable.current)
-    const versionBefore = mutable.version
-    const sizeBefore = mutable.size
 
     expect(() =>
       mutable.apply({
@@ -271,8 +263,6 @@ describe('MutableWorkspaceLayoutCache full-recompute parity', () => {
     ).toThrow()
 
     expect(stableJson(mutable.current)).toBe(snapshotBefore)
-    expect(mutable.version).toBe(versionBefore)
-    expect(mutable.size).toBe(sizeBefore)
   })
 
   it('coheres with openWorkspaceLayoutFrameSync full-recompute check across multi-frame flushes', async () => {
@@ -309,7 +299,6 @@ describe('MutableWorkspaceLayoutCache full-recompute parity', () => {
       const sync = openWorkspaceLayoutFrameSync(store)
       try {
         sync.start()
-        const v0 = sync.cacheVersion()
         onFrame!({
           type: 'snapshot',
           epoch: 'e1',
@@ -320,8 +309,6 @@ describe('MutableWorkspaceLayoutCache full-recompute parity', () => {
           ]
         })
         await Promise.resolve()
-        const v1 = sync.cacheVersion()
-        expect(v1).toBe(v0 + 1)
 
         // Queue several frames in one tick before the microtask flush.
         onFrame!({
@@ -362,7 +349,6 @@ describe('MutableWorkspaceLayoutCache full-recompute parity', () => {
         })
         await Promise.resolve()
 
-        expect(sync.cacheVersion()).toBe(v1 + 2)
         expect(check.failures).toEqual([])
         expect(store.getState().tabsByWorktree[KEY_A]?.[0]?.title).toBe('✳ Claude Code')
         expect(store.getState().terminalLayoutsByTabId['tab-b']?.ptyIdsByLeafId?.[LEAF_B]).toBe(
