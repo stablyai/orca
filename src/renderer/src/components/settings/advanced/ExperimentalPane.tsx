@@ -16,7 +16,10 @@ import {
   SettingsSegmentedControl,
   SettingsSwitchRow
 } from '../form-controls/SettingsFormControls'
-import { LOCAL_SETTINGS_HOST_SCOPE, type SettingsHostScope } from '../host-scope/settings-host-scope'
+import {
+  LOCAL_SETTINGS_HOST_SCOPE,
+  type SettingsHostScope
+} from '../host-scope/settings-host-scope'
 import {
   getHostSettingUpdateFailedMessage,
   useHostSetting,

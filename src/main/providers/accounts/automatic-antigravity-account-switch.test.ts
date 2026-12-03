@@ -159,6 +159,7 @@ async function fixture(
     accounts: [source, destination, third]
   }
   let settings = getDefaultSettings(root)
+  settings.experimentalAccountSwitching = true
   let enabled = true
   let current = true
   let reading = source.usage[0].rateLimits
@@ -191,7 +192,10 @@ async function fixture(
           }
         }
       },
-      () => NOW
+      () => NOW,
+      undefined,
+      undefined,
+      () => settings.experimentalAccountSwitching === true
     )
   let service = reopen()
   const transcriptDir = (id: string) => join(directory, 'brain', id, '.system_generated', 'logs')
@@ -294,6 +298,9 @@ async function fixture(
     settings: () => settings,
     request,
     moves,
+    disableExperiment: () => {
+      settings = { ...settings, experimentalAccountSwitching: false }
+    },
     consent: (acceptedAt: number | undefined) => {
       settings = {
         ...settings,
@@ -462,6 +469,7 @@ it.runIf(exchangeSupported)(
       hostDeps: { agents: agentsRegistry, adapter: router },
       usageLimitAutoContinue: {
         isEnabled: () => false,
+        isAccountSwitchingEnabled: () => accounts.settings().experimentalAccountSwitching === true,
         isWorkspaceAsleep: () => false,
         subscribe: () => () => {},
         automaticSwitchAfter: (provider) =>
@@ -615,7 +623,7 @@ it.runIf(exchangeSupported)(
   }
 )
 
-it.runIf(exchangeSupported).each(['stop', 'consent', 'usage', 'manual'] as const)(
+it.runIf(exchangeSupported).each(['stop', 'consent', 'usage', 'manual', 'experiment'] as const)(
   'rechecks %s after flushing the hold, before publishing the login',
   async (change) => {
     const rig = await fixture()
@@ -635,6 +643,9 @@ it.runIf(exchangeSupported).each(['stop', 'consent', 'usage', 'manual'] as const
             break
           case 'usage':
             rig.disableUsage()
+            break
+          case 'experiment':
+            rig.disableExperiment()
             break
           case 'manual':
             manual = rig.manual()

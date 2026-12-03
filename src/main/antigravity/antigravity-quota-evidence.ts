@@ -129,20 +129,25 @@ export async function readStoredAntigravityQuotaEvidence(
     accountId,
     spentUntil: source.resetsAt,
     validUntil: source.validUntil,
-    candidates: normalizeProviderAccountOrder(vault.accounts, vault.accountOrder).flatMap((account) => {
-      if (account.id === accountId || (selected.subject && selected.subject === account.subject)) {
-        return []
+    candidates: normalizeProviderAccountOrder(vault.accounts, vault.accountOrder).flatMap(
+      (account) => {
+        if (
+          account.id === accountId ||
+          (selected.subject && selected.subject === account.subject)
+        ) {
+          return []
+        }
+        const quota = checkedQuota(account)
+        return quota && quota.remainingFraction > 0 && quota.grant !== source.grant
+          ? [
+              {
+                accountId: account.id,
+                label: account.email ?? 'Google account',
+                validUntil: quota.validUntil
+              }
+            ]
+          : []
       }
-      const quota = checkedQuota(account)
-      return quota && quota.remainingFraction > 0 && quota.grant !== source.grant
-        ? [
-            {
-              accountId: account.id,
-              label: account.email ?? 'Google account',
-              validUntil: quota.validUntil
-            }
-          ]
-        : []
-    })
+    )
   }
 }

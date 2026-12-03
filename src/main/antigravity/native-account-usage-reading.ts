@@ -190,7 +190,9 @@ export async function recordAntigravityUsageReading(
   if (account?.id && limits.status === 'ok') {
     const saved = vault.accounts.find((entry) => entry.id === account.id)
     if (saved) {
-      const quota = deps.accountSwitchingEnabled() ? limits.usageMetadata?.antigravityQuota : undefined
+      const quota = deps.accountSwitchingEnabled()
+        ? limits.usageMetadata?.antigravityQuota
+        : undefined
       const grant = before.oauthGrant
       const trusted =
         quota &&
@@ -234,7 +236,11 @@ export async function seedAntigravityCachedUsage(
     )
     if (
       saved &&
-      !(deps.accountSwitchingEnabled() && recorded?.quotaEvidence && recorded.rateLimits.updatedAt >= limits.updatedAt)
+      !(
+        deps.accountSwitchingEnabled() &&
+        recorded?.quotaEvidence &&
+        recorded.rateLimits.updatedAt >= limits.updatedAt
+      )
     ) {
       saved.usage = withStoredAntigravityReading(saved, target, {
         ...limits,

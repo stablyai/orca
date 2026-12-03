@@ -66,10 +66,12 @@ export async function switchAntigravityAfterLimit(
 ): Promise<AutomaticAccountSwitchResult | undefined> {
   let settings = deps.settings()
   const after = automaticAccountSwitchAfter(settings, 'antigravity')
-  const reading = deps.rateLimits.antigravityAutomaticReading()
   const now = deps.now()
+  if (after >= now) {
+    return undefined
+  }
+  const reading = deps.rateLimits.antigravityAutomaticReading()
   if (
-    after >= now ||
     !reading ||
     unavailable.has(reading) ||
     !savedChatAuthIsPersonal(settings.antigravityChatAuth) ||
@@ -106,6 +108,7 @@ export async function switchAntigravityAfterLimit(
       continue
     }
     const current = () =>
+      settings.experimentalAccountSwitching === true &&
       deps.settings() === settings &&
       deps.rateLimits.antigravityAutomaticReading() === reading &&
       antigravityChatSignIn.get().revision === signIn &&
@@ -114,6 +117,9 @@ export async function switchAntigravityAfterLimit(
       input.agyQuotaLaunch?.(trigger)?.modelId === launch.modelId &&
       antigravityQuotaSource(quota, reading, deps.now()) === source
     const env = await deps.launchEnvironment(settings)
+    if (!current()) {
+      return undefined
+    }
     const homePath = resolveAntigravityHostHome(env, process.platform)
     const store = ANTIGRAVITY_TRANSCRIPT_IMPORT.conversationStore({
       accountHome: home,

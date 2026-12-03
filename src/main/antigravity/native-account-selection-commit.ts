@@ -55,19 +55,24 @@ export async function commitAntigravityAccountSelection(
   let publishing = false
   if (guard) {
     const pending = vault.pendingAutomaticSelection || !current
-    if (pending || !deps.stillIdle() || deps.matches(selected, current)) {
+    if (
+      !deps.accountSwitchingEnabled() ||
+      pending ||
+      !deps.stillIdle() ||
+      deps.matches(selected, current)
+    ) {
       throw new AntigravitySelectionSuperseded()
     }
     deps.parseCredential(selected.credentials)
     const { source, reading } = guard
     const evidence = await readStoredAntigravityQuotaEvidence(deps, source, reading, deps.now)
     const commit = evidence && deps.stillIdle() && (await guard.prepare(evidence))
-    if (!commit) {
+    if (!commit || !deps.accountSwitchingEnabled()) {
       throw new AntigravitySelectionSuperseded()
     }
     await deps.store.write({ ...vault, pendingAutomaticSelection: id })
     beforeWrite = () => {
-      if (!deps.stillIdle()) {
+      if (!deps.accountSwitchingEnabled() || !deps.stillIdle()) {
         throw new AntigravitySelectionSuperseded()
       }
       commit()

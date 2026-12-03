@@ -195,7 +195,8 @@ async function readAntigravityUsage(
     if (hostBlocked) {
       return hostBlocked
     }
-    ownsQuotaCredential = options.accountSwitchingEnabled?.() === true &&
+    ownsQuotaCredential =
+      options.accountSwitchingEnabled?.() === true &&
       ownsAntigravityQuotaCredential(hostRunner.env, hostRunner.homePath, hostRunner.platform)
     run = hostRunner.run
     verifyVersion = hostRunner.verifyVersion

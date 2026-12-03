@@ -93,7 +93,12 @@ export class AntigravityAccountService {
   private async listKeychainLogin(fingerprint: string, persist: boolean) {
     const vault = await this.store.read()
     const login = await this.logins.listed(vault, fingerprint, persist)
-    return antigravityAccountState(this.orderForDisplay(vault), login, Boolean(this.launchRestore), this.now())
+    return antigravityAccountState(
+      this.orderForDisplay(vault),
+      login,
+      Boolean(this.launchRestore),
+      this.now()
+    )
   }
 
   /** Reads only Orca's saved accounts, never agy's login, and waits on no other account work. */
@@ -123,7 +128,10 @@ export class AntigravityAccountService {
 
   private orderForDisplay(vault: AntigravityAccountVault): AntigravityAccountVault {
     return this.accountSwitchingEnabled() && vault.accountOrder
-      ? { ...vault, accounts: [...normalizeProviderAccountOrder(vault.accounts, vault.accountOrder)] }
+      ? {
+          ...vault,
+          accounts: [...normalizeProviderAccountOrder(vault.accounts, vault.accountOrder)]
+        }
       : vault
   }
 
@@ -332,7 +340,12 @@ export class AntigravityAccountService {
 
   private state({ vault, current }: AntigravityAccountLogin): AntigravityAccountState {
     const login = current ? this.logins.view(vault, current) : null
-    return antigravityAccountState(this.orderForDisplay(vault), login, Boolean(this.launchRestore), this.now())
+    return antigravityAccountState(
+      this.orderForDisplay(vault),
+      login,
+      Boolean(this.launchRestore),
+      this.now()
+    )
   }
 
   private serialize<T>(operation: () => Promise<T>, mayPrompt = true): Promise<T> {
