@@ -48,7 +48,7 @@ type CachedSha256 = {
 const MAX_SHA256_CACHE_ENTRIES = 128
 const sha256Cache = new Map<string, CachedSha256>()
 
-async function streamFileSha256(filePath: string): Promise<string> {
+export async function streamFileSha256(filePath: string): Promise<string> {
   const hash = createHash('sha256')
   const stream = createReadStream(filePath)
   for await (const chunk of stream) {
