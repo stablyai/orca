@@ -319,6 +319,7 @@ export class AcpTimelineTranslator {
       return []
     }
     if (this.activeTurn && this.activeTurn !== turn) {
+      this.agentTurns.demote(this.activeTurn, at)
       this.end(this.activeTurn)
     }
     operation.open(turn)

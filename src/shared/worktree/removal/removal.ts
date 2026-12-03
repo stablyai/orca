@@ -27,7 +27,9 @@ export const LOCKED_WORKTREE_REMOVAL_PREFIX = 'Worktree is locked by Git.'
 export const UNSTOPPED_PTY_REMOVAL_PREFIX = 'Failed to physically stop every PTY for worktree:'
 
 // Keep force hints and classifiers together so recommended actions remain visible (#11960).
-export const WORKTREE_TEARDOWN_FORCE_HINT = 'Retry with force delete (--force) to remove it anyway.'
+// Name the non-destructive remedy first: force also skips the uncommitted-changes check (#16526).
+export const WORKTREE_TEARDOWN_FORCE_HINT =
+  "Close this worktree's terminals and agent sessions, then retry. Force delete (--force) removes it anyway and also discards uncommitted and untracked files and unpushed submodule work."
 
 export type WorktreeForceDeleteReason =
   | 'dirty'

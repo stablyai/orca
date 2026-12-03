@@ -12,6 +12,7 @@ import type {
   WorkspaceLayoutModel
 } from '../workspace-layout-model'
 import { withWorkspace } from './workspace-layout-removal'
+import { withRefreshedClientHost } from './workspace-layout-browser-client-host'
 import { placeContentTab, promotePreviewTab } from './workspace-layout-tab-commands'
 
 function contentTab(
@@ -56,10 +57,11 @@ export function openEditorTab(
   }
   if (
     command.groupId &&
-    workspace?.groups.length &&
+    workspace?.groups.some((entry) => entry.tabOrder.length > 0) &&
     !workspace.groups.some((entry) => entry.id === command.groupId)
   ) {
-    // Another group would put the tab where its sender did not.
+    // Another group would put the tab where its sender did not. With only empty split groups left,
+    // the sender drew the workspace before main's frame did: the tab lands in main's first one.
     return refuse('group_not_found')
   }
   const target = withSendersGroup(model, key, command.groupId)
@@ -140,7 +142,9 @@ export function openBrowserTab(
     ? takenBrowserTabIds(model, key, { tabId, browserTabId, pageId })
     : null
   if (taken) {
-    return taken
+    return taken.ok && command.clientHost
+      ? withRefreshedClientHost(taken, key, browserTabId, command.clientHost)
+      : taken
   }
   const tab = contentTab(context, {
     kind: 'browser',
@@ -155,7 +159,8 @@ export function openBrowserTab(
     sessionProfileId: command.profileId ?? null,
     ...(command.sessionPartition ? { sessionPartition: command.sessionPartition } : {}),
     pageIds: [pageId],
-    createdAt: command.browserCreatedAt ?? tab.createdAt
+    createdAt: command.browserCreatedAt ?? tab.createdAt,
+    ...(command.clientHost ? { clientHost: command.clientHost } : {})
   }
   return applied(
     withWorkspace(next, key, {

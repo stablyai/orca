@@ -54,7 +54,10 @@ export function createBrowserHydrationActions(
           validWorktreeIds.add(folderWorkspaceKey(workspace.id))
         }
         addAdditionalValidWorkspaceKeys(validWorktreeIds, options)
-        const restored = projectHydratedBrowserSession(s, session, validWorktreeIds)
+        const restored = projectHydratedBrowserSession(s, session, validWorktreeIds, {
+          // Saved by a server for its paired desktops: switch-off or switch-on, this window never draws them.
+          skipsHostedTabs: true
+        })
         if (restored.remoteBrowserPageHandlesByPageId !== s.remoteBrowserPageHandlesByPageId) {
           markHydratedBrowserPageHandles(restored.remoteBrowserPageHandlesByPageId)
         }

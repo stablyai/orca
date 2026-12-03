@@ -1,9 +1,6 @@
 // RPC readiness cannot prove terminal health; cross the daemon socket boundary for its own self-test.
 import { hashOrcadLauncher } from '../../../shared/remote-runtime/orcad-distribution/orcad-build-identity'
-import {
-  confirmPtyProcessCeiling,
-  type PtyProcessCeilingState
-} from '../../../shared/terminal/pty/native-process/pty-process-ceiling-state'
+import { confirmPtyProcessCeiling } from '../../../shared/terminal/pty/native-process/pty-process-ceiling-state'
 import process from 'node:process'
 import { checkDaemonHealthWithCoverage, type DaemonHealth } from '../../daemon/health/daemon-health'
 import { ptySpawnHealthPlatformCoverage } from '../../daemon/health/daemon-health-identity'
@@ -15,8 +12,13 @@ import {
 import type { OrcadProfileStateAuthoritySelection } from '../profile-state/orcad-profile-state-telemetry'
 import { ORCAD_STOP_REQUESTS_CAPABILITY } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-stop-request'
 import type { OrcadIdleStopRecord } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-idle-exit'
-import type { OrcadUnexpectedExit } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-unexpected-exit'
 import { orcadPreviousUnexpectedExit } from '../host-lifecycle/orcad-unexpected-exit'
+import type {
+  OrcadHealth,
+  TerminalDaemonHealth
+} from '../../../shared/remote-runtime/orcad-distribution/orcad-health-types'
+
+export type { OrcadHealth, TerminalDaemonHealth }
 
 /** Distinguish real PTY spawn coverage from handshake-only platform probes. */
 type PtySelfTestCoverage = 'pty-spawn' | 'handshake'
@@ -26,42 +28,6 @@ type PtySelfTest = {
   coverage: PtySelfTestCoverage
   verdict: DaemonHealth | 'no-daemon'
   durationMs: number
-}
-
-export type TerminalDaemonHealth = {
-  /** Live requires a reply; silence cannot establish absence. */
-  state: 'live' | 'degraded' | 'absent'
-  /** New PTYs survive restart only while daemon-owned. */
-  ownsFreshSessions: boolean
-  pid: number | null
-  /** Live daemon build may predate orcad after an update. */
-  buildVersion: string | null
-  entryPath: string | null
-  protocolVersion: number | null
-  /** Null means unscoped; combined-unit systemctl restart may reap that daemon. */
-  cgroupUnit: string | null
-  /** Older daemons omit process ceilings; newer reports include on/off and a reason. */
-  processCeiling?: PtyProcessCeilingState | null
-  selfTest: PtySelfTest
-}
-
-export type OrcadHealth = {
-  /** Launcher hash understood by older clients; split launchers embed the server digest. */
-  buildHash: string
-  buildVersion: string
-  nodeVersion: string
-  nodeAbi: string
-  platform: NodeJS.Platform
-  arch: string
-  pid: number
-  terminalDaemon: TerminalDaemonHealth
-  profileStateAuthority?: OrcadProfileStateAuthoritySelection
-  /** Absent on old builds that still require SIGTERM stopping. */
-  stopRequests?: typeof ORCAD_STOP_REQUESTS_CAPABILITY
-  /** Managed launches only; older/user-started builds omit prior idle-stop outcomes. */
-  previousIdleStop?: OrcadIdleStopRecord | null
-  /** Older builds omit it; null means the previous run stopped cleanly or its boot is unknown. */
-  previousUnexpectedExit?: OrcadUnexpectedExit | null
 }
 
 /** Hash launcher contents: inherited version strings cannot prove that rollback replaced a build. */
@@ -150,6 +116,7 @@ export async function collectOrcadHealth(
     terminalDaemon: await collectTerminalDaemonHealth(),
     ...(profileStateAuthority ? { profileStateAuthority } : {}),
     stopRequests: ORCAD_STOP_REQUESTS_CAPABILITY,
+    fencedManagedStop: true,
     ...(previousIdleStop !== undefined ? { previousIdleStop } : {}),
     previousUnexpectedExit: orcadPreviousUnexpectedExit()
   }

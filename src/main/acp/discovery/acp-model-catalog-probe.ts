@@ -237,7 +237,7 @@ export function createAcpModelCatalogProbe(
                   { ...launch, prefixArgs },
                   deps.runListing
                 )?.(started, listingProcess)
-                if (folder && listingProcess && listingProcess.lastCloseResult?.root !== 'exited') {
+                if (folder && listingProcess && !gate.hasExited(listingProcess)) {
                   listingProcess.onExit(() => void folder.remove())
                 } else {
                   await folder?.remove()

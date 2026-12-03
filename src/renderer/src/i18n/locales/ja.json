@@ -8721,8 +8721,7 @@
             "title": "カードのスタイル",
             "copy": "サイドバーでのワークスペースカードの見た目を選択します。",
             "ariaLabel": "カードのスタイル",
-            "classic": "クラシック",
-            "experimental": "実験的機能"
+            "classic": "クラシック"
           },
           "appRail": {
             "title": "アプリレール",
@@ -14667,7 +14666,6 @@
             "a6eda33521": "{{value0}} タイトル",
             "02d8c04339": "AI を使用して {{value0}} の詳細を生成する",
             "aee92f8684": "生成",
-            "e868cec4e1": "生成中…",
             "b355e740b2": "{{value0}} の詳細生成を停止する",
             "e1970d327d": "新規 {{value0}}",
             "f4c766f1ca": "この実行用の Agent とコマンドテンプレートを選択します。",
@@ -21469,6 +21467,15 @@
         "timelineTerminal": "ターミナルでセッションのタイムラインを参照",
         "exportTerminal": "ターミナルでセッションをエクスポート"
       },
+      "modelDescriptions": {
+        "grok_4_7": "xAI の最新のフロンティアモデル",
+        "grok_4_6": "xAI の前世代のフロンティアモデル",
+        "grok_4_5": "xAI の以前のフロンティアモデル",
+        "fable": "最も難しく、長時間かかるタスクに最適",
+        "opus": "日常の複雑なタスクに最適",
+        "sonnet": "日常のタスクを効率的に処理",
+        "haiku": "素早い回答に最適"
+      },
       "transcript": {
         "imageFallback": "画像"
       },
@@ -24116,24 +24123,16 @@
       "collapse": "{{title}} を折りたたむ",
       "expand": "{{title}} を展開"
     },
-    "worktreeCardsUpdateNotice": {
-      "newLabel": "新規",
-      "title": "ワークツリーカード",
-      "exampleChildren": "子 1 件",
-      "statusCaption": "タイトルのアイコンで Agent の対応待ちを表示",
-      "childrenCaption": "親が子ワークツリーの状態をまとめて表示",
-      "unreadCaption": "<label>青い点:</label> 未読",
-      "dismiss": "閉じる"
-    },
     "worktreeCardsIntroNotice": {
-      "title": "新しいカードを試す",
+      "title": "新しいカードスタイルを利用できます",
       "dismiss": "後で",
-      "body": "すべてのカードに Agent の状態、未読ドット、子の概要を表示します。",
-      "switchBack": "<path>ワークスペースのオプション › カードのスタイル</path> からいつでも元に戻せます",
+      "body": "サイドバーでライブプレビュー中です。",
       "switchLabel": "カードのスタイル",
       "classic": "クラシック",
+      "current": "現在",
       "new": "新しい",
       "keep": "新しいものを使う",
+      "keepCurrent": "現在のままにする",
       "useClassic": "クラシックを使う",
       "laterToast": "ワークスペースのオプション › カードのスタイル からいつでも新しいカードを試せます",
       "saveFailedToast": "カードのスタイルを保存できませんでした。もう一度お試しください。",
@@ -30000,7 +29999,8 @@
         "off": "オフ",
         "suggested": "提案 · {{when}}",
         "contact": "{{host}} への接続を許可",
-        "files": "{{count}} 個のファイル",
+        "files_one": "{{count}} ファイル",
+        "files_other": "{{count}} ファイル",
         "flagLine": "{{flag}}: {{line}} 行目",
         "byline": "{{who}} · {{date}} · 未確認",
         "someone": "誰か",
@@ -30652,6 +30652,7 @@
     "devinProduct": "Devin CLI",
     "codebuddyProduct": "CodeBuddy Code",
     "antigravityProduct": "Antigravity CLI",
+    "dshProduct": "DeepSeek Harness",
     "commandCopied": "コマンドをコピーしました",
     "commandNotCopied": "コマンドをコピーできませんでした",
     "copyCommand": "コピー",

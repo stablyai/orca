@@ -288,41 +288,9 @@ export class ClaudeHookService {
   remove(): AgentHookInstallStatus {
     removeClaudeHookPlugin(this.options.agent)
     const configPath = getConfigPath(this.options.settings)
-    if (!this.stripManagedHooksAt(configPath)) {
-      return this.unparsableSettings(configPath)
-    }
-    if (this.options.agent === 'claude') {
-      for (const configDir of [
-        undefined,
-        ...listClaudeProfileHomes(getAppEnvironment().getPath('userData'))
-      ]) {
-        const profileConfigPath = getConfigPath(this.options.settings, configDir)
-        // Account profiles get their own copy of the hooks at launch; Remove clears those too.
-        if (configDir !== undefined) {
-          this.stripManagedHooksAt(profileConfigPath)
-        }
-        removeClaudeAgentView(profileConfigPath)
-      }
-      try {
-        // Explicit uninstall resets opt-out memory for a future re-enable.
-        rmSync(getStatusLineInstallMarkerPath(this.options.settings), { force: true })
-      } catch {
-        // Marker cleanup is best-effort.
-      }
-    }
-    return this.getStatus()
-  }
-
-  /** For a Remove that lands while an account's setup still runs. */
-  removeProfileHooks(configDir: string): void {
-    this.stripManagedHooksAt(getConfigPath(this.options.settings, configDir))
-  }
-
-  /** Strips Orca's hooks and status line from one settings file; false when it can't be parsed. */
-  private stripManagedHooksAt(configPath: string): boolean {
     const config = readHooksJson(configPath)
     if (!config) {
-      return false
+      return this.unparsableSettings(configPath)
     }
     const { config: hooksRemoved, changed: hooksChanged } = removeManagedHooks(
       config,
@@ -335,7 +303,21 @@ export class ClaudeHookService {
     if (hooksChanged || statusLineChanged) {
       writeHooksJson(configPath, nextConfig)
     }
-    return true
+    if (this.options.agent === 'claude') {
+      for (const configDir of [
+        undefined,
+        ...listClaudeProfileHomes(getAppEnvironment().getPath('userData'))
+      ]) {
+        removeClaudeAgentView(getConfigPath(this.options.settings, configDir))
+      }
+      try {
+        // Explicit uninstall resets opt-out memory for a future re-enable.
+        rmSync(getStatusLineInstallMarkerPath(this.options.settings), { force: true })
+      } catch {
+        // Marker cleanup is best-effort.
+      }
+    }
+    return this.getStatus()
   }
 }
 
