@@ -26,6 +26,7 @@ import {
 } from './monaco-lsp-documents'
 import { registerLspEditorOpener } from './monaco-lsp-navigation'
 import {
+  beginLspNavigationRequest,
   getLspNavigationModelContext,
   prepareLspNavigationModels
 } from './monaco-lsp-navigation-models'
@@ -68,6 +69,8 @@ export function ensureMonacoLspProviders(monaco: Monaco): void {
             range.endColumn
           )
           return {
+            // Monaco must ask again as the user types when the server sent a partial list.
+            incomplete: !Array.isArray(result) && result?.isIncomplete === true,
             suggestions: completionItems(result).map((item) => ({
               label: item.label,
               kind: completionKind(monaco, item.kind),
@@ -131,6 +134,7 @@ export function ensureMonacoLspProviders(monaco: Monaco): void {
         ) {
           return []
         }
+        const request = beginLspNavigationRequest(context.modelUri)
         const locations = await window.api.lsp.references({
           ...documentIdentityPayload(context),
           position: lspPosition(position),
@@ -144,29 +148,35 @@ export function ensureMonacoLspProviders(monaco: Monaco): void {
               context,
               locations,
               () => !token.isCancellationRequested && findLspModelContext(model) === context,
-              (filePath) => findOpenLspNavigationModel(monaco, context, filePath)
+              (filePath) => findOpenLspNavigationModel(monaco, context, filePath),
+              request
             )
       }
     })
 
     monaco.languages.registerDefinitionProvider(language, {
-      provideDefinition: async (model, position) => {
+      provideDefinition: async (model, position, token) => {
         const context = findLspModelContext(model)
         try {
           if (!context || !(await ensureLatestLspDocumentContent(context))) {
             return []
           }
+          const request = beginLspNavigationRequest(context.modelUri)
           const definitions = await window.api.lsp.definition({
             ...documentIdentityPayload(context),
             position: lspPosition(position)
           })
           markLspServerStarted(context)
+          if (token.isCancellationRequested) {
+            return []
+          }
           return await prepareLspNavigationModels(
             monaco,
             context,
             definitions,
-            () => findLspModelContext(model) === context,
-            (filePath) => findOpenLspNavigationModel(monaco, context, filePath)
+            () => !token.isCancellationRequested && findLspModelContext(model) === context,
+            (filePath) => findOpenLspNavigationModel(monaco, context, filePath),
+            request
           )
         } catch {
           if (context) {
@@ -179,11 +189,15 @@ export function ensureMonacoLspProviders(monaco: Monaco): void {
   }
 }
 
+export function isMonacoLspLanguage(languageId: string): boolean {
+  return SUPPORTED_LSP_LANGUAGES.includes(languageId)
+}
+
 export function registerMonacoLspDocument(
   monaco: Monaco,
   args: LspDocumentContext & { modelUri: string }
 ): () => void {
-  if (!SUPPORTED_LSP_LANGUAGES.includes(args.languageId)) {
+  if (!isMonacoLspLanguage(args.languageId)) {
     return () => {}
   }
   ensureMonacoLspProviders(monaco)
