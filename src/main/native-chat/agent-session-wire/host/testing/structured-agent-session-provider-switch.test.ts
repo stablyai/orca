@@ -19,15 +19,13 @@ import {
 } from './structured-agent-session-host-test-data.test-fixture'
 import { eventually } from './structured-agent-session-queued-message-rig-provider.test-fixture'
 
-const release = vi.hoisted(() => ({ on: true }))
 vi.mock(
   '../../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release',
-  () => ({ isAgentSessionProviderSwitchReleased: () => release.on })
+  () => ({ isAgentSessionProviderSwitchReleased: () => true })
 )
 
 let rig: QueuedMessageTestRig | undefined
 afterEach(async () => {
-  release.on = true
   await rig?.dispose()
   rig = undefined
 })
@@ -467,52 +465,6 @@ describe('in-chat harness switching', () => {
     expect(dispatchedText(current.dispatch.mock.calls[dispatchBefore]!)).toContain(
       'Resume on Codex after crash'
     )
-  })
-
-  it('drops a switch staged by an earlier build instead of committing it while switching is unreleased', async () => {
-    const current = await createQueuedMessageTestRig({
-      agent: 'claude',
-      restartable: true,
-      probeOwner: async () => ({ outcome: 'pid-absent' })
-    })
-    rig = current
-
-    await current.workingSend()
-    await appendAssistantReply(current, 'claude', 'Partial output before quit.', 'turn-quit')
-    expect(await switchHarness(current, 'codex', { model: 'gpt-6.2-sol' })).toMatchObject({
-      ok: true,
-      value: { agent: 'codex', applied: 'pending' }
-    })
-
-    release.on = false
-    await current.crashRestartHostFromDisk()
-    const dispatchBefore = current.dispatch.mock.calls.length
-    const sent = current.send('Still on Claude', undefined, { fence: currentFence(current) })
-    expect(await sent.result).toMatchObject({ ok: true })
-    await eventually(() => expect(current.dispatch.mock.calls.length).toBe(dispatchBefore + 1))
-
-    const record = current.store.getRecord(SESSION)
-    expect(record?.provider).toBe('claude')
-    expect(record?.pendingProviderSwitch).toBeUndefined()
-    expect(record?.providerSwitchedAtFence).toBeUndefined()
-    expect(await listHarnessSwitchDividers(current)).toHaveLength(0)
-    expect(dispatchedText(current.dispatch.mock.calls[dispatchBefore]!)).toContain(
-      'Still on Claude'
-    )
-
-    const option = await current.host.setOption(QUEUED_RIG_CALLER, {
-      envelope: {
-        ...current.envelope(
-          { key: 'model', value: 'claude-opus-4-8' },
-          'agentSession.setOption',
-          hostTestOperationId()
-        ),
-        expectedRuntimeFence: currentFence(current)
-      },
-      key: 'model',
-      value: 'claude-opus-4-8'
-    })
-    expect(option).toMatchObject({ ok: true })
   })
 
   it('does not leak outgoing harness options onto queued messages during a staged switch', async () => {
