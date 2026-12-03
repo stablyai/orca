@@ -8,26 +8,19 @@ import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/h
 import type { LayoutApplyReply } from '../../../../../shared/workspace-layout/workspace-layout-command-types'
 import type { WindowLayoutCommand } from './layout-apply-send'
 
-/** `answer` gets the reply once the frame holding it is in, or null when the call failed; `replied` runs as the reply arrives. */
+/** `answer` gets the reply once the frame holding it is in, or null when the call failed. */
 export function callLayoutApply(
   target: RuntimeClientTarget,
   worktreeId: string,
   command: WindowLayoutCommand,
-  answer: (reply: LayoutApplyReply | null) => void,
-  replied?: () => void,
-  call?: () => Promise<LayoutApplyReply>
+  answer: (reply: LayoutApplyReply | null) => void
 ): void {
-  void (
-    call?.() ??
-    callRuntimeRpc<LayoutApplyReply>(target, 'layout.apply', {
-      command: { ...command, workspace: worktreeId }
-    })
-  )
+  void callRuntimeRpc<LayoutApplyReply>(target, 'layout.apply', {
+    command: { ...command, workspace: worktreeId }
+  })
     .then(
-      (reply) => {
-        replied?.()
-        afterLayoutFrame(reply.frameSeq, () => answer(reply), layoutFramePositionKey(target))
-      },
+      (reply) =>
+        afterLayoutFrame(reply.frameSeq, () => answer(reply), layoutFramePositionKey(target)),
       (error: unknown) => {
         // Thrown writes roll back; indeterminate disk writes may leave minted panes main’s frames draw. Never replay a possibly applied intent.
         console.warn(`[layout-owner] ${command.type} refused: call_failed`, errorMessage(error))

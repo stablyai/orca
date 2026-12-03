@@ -1,4 +1,3 @@
-import { noteRequestWrite } from '../../../persistence/request-write-scope'
 import type { DurableProfileStateMutation } from '../../../persistence/loading-store/store-runtime-state'
 import { profileStateWriterFailureOutcome } from '../../../persistence/profile-state/writer/profile-state-writer-errors'
 import { resolveHostId } from '../../../persistence/loading-store/workspace-sessions/session-host-partitions'
@@ -51,8 +50,6 @@ export function withDurableRuntimeStore<
         () => {},
         () => {}
       )
-      // As the Store's: the request that queued it waits for it.
-      noteRequestWrite(write)
       return write
     },
     /** The Store's binding-only retirement, over the fake's own session accessors. */

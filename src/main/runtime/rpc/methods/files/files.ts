@@ -1,5 +1,4 @@
 import { defineMethod, defineStreamingMethod } from '../../core'
-import { defineLayoutWriteMethod } from '../../layout-write-method'
 import { runFileWatchStream } from './file-watch-stream-lifecycle'
 import { FILE_MUTATION_METHODS } from './files-mutation-methods'
 import { dirListingPageCache } from './files-read-dir-page'
@@ -71,7 +70,7 @@ export const FILE_METHODS = [
         : limitQuickOpenSearchReplyBySerializedBytes(result, maxContentBytes)
     }
   }),
-  defineLayoutWriteMethod({
+  defineMethod({
     name: 'files.open',
     permission: 'workspace',
     params: FileOpenTab,
@@ -83,7 +82,7 @@ export const FILE_METHODS = [
         ...(params.line === undefined ? [] : [{ line: params.line, column: params.column }])
       )
   }),
-  defineLayoutWriteMethod({
+  defineMethod({
     name: 'files.openDiff',
     permission: 'workspace',
     params: FileOpenDiff,
