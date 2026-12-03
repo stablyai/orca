@@ -14,8 +14,9 @@ import { usePairedServerClientHosts } from './use-paired-server-client-mentions'
 const listedHosts = (): string => readBotHostIds().filter(readBotHostListed).join('\n')
 
 /** Each bot a draft names, looked up by id among the bots on the computer the chat's agent runs
- *  on, or on the paired server or paired computer its token names: its current name, picture and whether it is paused;
- *  null for one that computer's list no longer has; undefined until that list is read. */
+ *  on, or on the paired server or paired computer its token names: its current name, picture and
+ *  whether it is paused; null for one that computer's list no longer has; undefined until that
+ *  list is read. */
 export function useBotMentionTargets(
   hostId: ExecutionHostId | null
 ): (id: string, server?: string, client?: string) => NativeChatBotMentionTarget | null | undefined {

@@ -32,6 +32,8 @@ import { refreshBotPurposes, useKnownBotPurposes } from './use-bot-purposes'
 import { useBotMentionTargets } from './use-bot-mention-targets'
 import { BotMentionHostBadge } from './BotMentionHostBadge'
 import { useBotHostLabels } from './use-bot-host-label'
+import { useAppStore } from '@/store'
+import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
 import { botMentionServer } from './bot-mention-server'
 
 /** `@` lists the owner's bots above files, each with what it is for, sent as `[Bot: <name>](bot:<id>)`
@@ -68,6 +70,10 @@ export function useBotChatComposerRoom(
   const hostLabels = useBotHostLabels(
     listed.flatMap((bot) => (bot.hostId === hostId ? [] : [bot.hostId]))
   )
+  // Badges are relative to the chat's computer, so this window's own agents take its name too.
+  const localLabel = useAppStore((state) =>
+    selectExecutionHostDisplayLabel(state, LOCAL_EXECUTION_HOST_ID, { t })
+  )
   // What each is for is read once for every chat, and only when someone opens `@`.
   const purposes = useKnownBotPurposes()
   return useMemo(() => {
@@ -94,8 +100,8 @@ export function useBotChatComposerRoom(
                 host: (
                   <BotMentionHostBadge
                     label={
-                      isOnThisComputer(bot)
-                        ? t('bots.groups.thisComputer', 'This computer')
+                      bot.hostId === LOCAL_EXECUTION_HOST_ID
+                        ? localLabel
                         : hostLabels.get(bot.hostId)
                     }
                     inline
@@ -130,11 +136,10 @@ export function useBotChatComposerRoom(
         'Ask anything, @ to mention bots or files, / for commands'
       )
     }
-  }, [listed, purposes, self, hostId, live, hostLabels, t, clientHosts])
+  }, [listed, purposes, self, hostId, live, hostLabels, localLabel, t, clientHosts])
 }
 
 const isOnPairedServer = (bot: Bot): boolean => botMentionServer(bot.hostId) !== null
-const isOnThisComputer = (bot: Bot): boolean => bot.hostId === LOCAL_EXECUTION_HOST_ID
 
 /** `@` lists the owner's bots, which render as chips, as in a group room. */
 export function BotChatRoom({
