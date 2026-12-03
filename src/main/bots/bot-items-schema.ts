@@ -7,6 +7,11 @@ import {
   type SqliteSchemaAccess
 } from '../sqlite/sqlite-schema-write-floor'
 import { ensureActiveItemLinksTable } from './bot-items-cleanup-holds-read'
+import {
+  ensureItemsAccountsColumn,
+  RESERVED_PREVIEW_STEP,
+  returnPreviewAccountsStep
+} from './bot-items-accounts-column'
 import type {
   BotItemActor,
   BotItemChatKind,
@@ -14,8 +19,8 @@ import type {
   BotItemStatus
 } from '../../shared/bots/bot-items'
 
-/** Each step once, in order; exported so a test can build an older file. */
-export const BOT_ITEMS_MIGRATIONS: readonly SqliteMigration[] = [
+/** Steps 1-4, which v1.4.287 and earlier know; nothing more goes here. */
+const BOT_ITEMS_STEPS_THROUGH_4: readonly SqliteMigration[] = [
   {
     raisesWriteFloor: true,
     sql: `
@@ -146,17 +151,17 @@ export const BOT_ITEMS_MIGRATIONS: readonly SqliteMigration[] = [
   ALTER TABLE item_links_next RENAME TO item_links;
   CREATE INDEX idx_item_links_ref ON item_links(kind, ref);
   `
-  },
-  // Whose item it is: the teammates' Orca accounts (a JSON array) when a chat for them made it;
-  // NULL is the owner's, which every earlier item reads as. An older build's rows leave it NULL, so it
-  // keeps this file writable.
-  {
-    raisesWriteFloor: false,
-    sql: `
-  ALTER TABLE items ADD COLUMN acts_for_accounts TEXT;
-  `
   }
 ]
+
+/** New steps go here, from step 6: step 5 is reserved for a preview's files. */
+const BOT_ITEMS_STEPS_FROM_6: readonly SqliteMigration[] = []
+
+/** Each step once, in order; exported so a test can build an older file. */
+export const BOT_ITEMS_MIGRATIONS: readonly SqliteMigration[] =
+  BOT_ITEMS_STEPS_FROM_6.length === 0
+    ? BOT_ITEMS_STEPS_THROUGH_4
+    : [...BOT_ITEMS_STEPS_THROUGH_4, RESERVED_PREVIEW_STEP, ...BOT_ITEMS_STEPS_FROM_6]
 
 // Indexes only, applied on every open rather than as a step: a step would make this file read-only
 // to the previous release. Cross-bot queries read live items of one status from the index alone.
@@ -255,8 +260,10 @@ const ACTIVE_ITEM_LINKS_TRIGGERS_SQL = `
 /** Runs the steps a file lacks. A newer build's file gets none of this build's open-time DDL: its
  *  schema is that build's, and an older trigger or index would undo it. */
 export function migrateBotItems(db: SyncDatabase): SqliteSchemaAccess {
+  returnPreviewAccountsStep(db, BOT_ITEMS_MIGRATIONS.length)
   const access = migrateSqliteSchema(db, BOT_ITEMS_MIGRATIONS)
   if (access === 'current') {
+    ensureItemsAccountsColumn(db)
     db.exec(BOT_ITEMS_INDEX_SQL)
     ensureActiveItemLinksTable(db, ACTIVE_ITEM_LINKS_TRIGGERS_SQL)
   }
