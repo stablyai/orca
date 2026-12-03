@@ -54,7 +54,12 @@ export function checkAgentLaunchModelPreferences(args: {
   if (args.effort && !args.model) {
     return refuse('invalid_argument', '--effort requires --model.')
   }
-  if (args.fast && args.serviceTier && args.serviceTier !== 'fast') {
+  if (
+    args.fast &&
+    args.serviceTier &&
+    args.serviceTier !== 'priority' &&
+    args.serviceTier !== 'fast'
+  ) {
     return refuse('invalid_argument', '--fast and --service-tier cannot disagree.')
   }
   if (!args.model && !args.fast && !args.serviceTier) {
@@ -113,7 +118,7 @@ export function checkAgentLaunchModelPreferences(args: {
     if (findOption('fastMode')) {
       fastMode = 'true'
     } else if (findOption('serviceTier')) {
-      serviceTier = 'fast'
+      serviceTier = args.serviceTier ?? 'priority'
     } else {
       return refuse('invalid_argument', `Agent ${args.agent} does not support --fast.`)
     }

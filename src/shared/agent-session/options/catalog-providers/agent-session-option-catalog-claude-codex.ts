@@ -226,23 +226,23 @@ export const CODEX_SESSION_OPTION_CATALOG: AgentSessionOptionCatalog = {
     {
       id: 'gpt-5.6-sol',
       label: 'GPT-5.6 Sol',
-      options: [codexEffort('ultra')]
+      options: [codexEffort('ultra'), CODEX_SERVICE_TIER]
     },
     {
       id: 'gpt-5.6-terra',
       label: 'GPT-5.6 Terra',
-      options: [codexEffort('ultra')]
+      options: [codexEffort('ultra'), CODEX_SERVICE_TIER]
     },
     {
       id: 'gpt-5.6-luna',
       label: 'GPT-5.6 Luna',
-      options: [codexEffort('max')]
+      options: [codexEffort('max'), CODEX_SERVICE_TIER]
     },
-    { id: 'gpt-5.5', label: 'GPT-5.5', options: [codexEffort('xhigh')] },
+    { id: 'gpt-5.5', label: 'GPT-5.5', options: [codexEffort('xhigh'), CODEX_SERVICE_TIER] },
     {
       id: 'gpt-5.2-codex',
       label: 'GPT-5.2 Codex',
-      options: [codexEffort('xhigh')]
+      options: [codexEffort('xhigh'), CODEX_SERVICE_TIER]
     }
   ],
   modelApply: {
