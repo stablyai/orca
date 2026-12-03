@@ -8,6 +8,24 @@ const REGISTRY = 'src/main/plugins/contributions/plugin-language-pack-registry.t
 const ENGLISH_CATALOG = resolve('src/renderer/src/i18n/locales/en.json')
 
 type Hook = (...args: string[]) => unknown
+type FlatEntry = readonly [path: string, value: string]
+
+function isCatalog(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function isFlatEntries(value: unknown): value is FlatEntry[] {
+  return (
+    Array.isArray(value) &&
+    value.every(
+      (entry) =>
+        Array.isArray(entry) &&
+        entry.length === 2 &&
+        typeof entry[0] === 'string' &&
+        typeof entry[1] === 'string'
+    )
+  )
+}
 
 function isHook(value: unknown): value is Hook {
   return typeof value === 'function'
@@ -40,8 +58,8 @@ function flattenStrings(catalog: Record<string, unknown>, prefix = ''): [string,
     if (typeof value === 'string') {
       return [[path, value]]
     }
-    if (typeof value === 'object' && value !== null && !Array.isArray(value)) {
-      return flattenStrings(value as Record<string, unknown>, path)
+    if (isCatalog(value)) {
+      return flattenStrings(value, path)
     }
     return []
   })
@@ -91,7 +109,11 @@ describe('main locale subset', () => {
     if (typeof coverageCode !== 'string') {
       throw new Error('language-pack English import produced no catalog')
     }
-    const coverageEntries = parseLoadedCatalog(coverageCode) as [string, string][]
+    const parsedEntries = parseLoadedCatalog(coverageCode)
+    if (!isFlatEntries(parsedEntries)) {
+      throw new Error('language-pack English import did not produce flat path/value entries')
+    }
+    const coverageEntries = parsedEntries
     expect(coverageEntries).toHaveLength(fullCount)
     expect(new Map(coverageEntries)).toEqual(new Map(fullEntries))
   })
