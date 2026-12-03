@@ -629,7 +629,8 @@
         "fileNoValidCookies_many": "Не найдено корректных файлов cookie. Пропущено {{count}} записей из-за отсутствующих или некорректных полей.",
         "macFullDiskAccess": "macOS запретила доступ к файлам cookie {{browser}}. Предоставьте Orca полный доступ к диску в разделе Системные настройки → Конфиденциальность и безопасность → Полный доступ к диску, затем перезапустите Orca.",
         "sshHostDisconnected": "Эта страница больше не подключена через свой SSH-хост. Подключитесь снова и повторите попытку.",
-        "pageChanged": "Эта страница была закрыта или сменила профиль во время импорта. Попробуйте ещё раз."
+        "pageChanged": "Эта страница была закрыта или сменила профиль во время импорта. Попробуйте ещё раз.",
+        "savedChromeProfileUnavailable": "The saved Chrome profile is unavailable. Use Import cookies to choose a profile again."
       },
       "notice": {
         "failed": "Не удалось импортировать файлы cookie: {{reason}}",
@@ -654,7 +655,9 @@
         "lastUsed": "Недавно использованные",
         "noMatches": "Нет совпадений",
         "googleNote": "Сеансы Google не переносятся"
-      }
+      },
+      "refreshChrome": "Refresh from Chrome",
+      "refreshedChrome": "Refreshed {{profile}} from Chrome."
     },
     "passwords": {
       "savePrompt": {
