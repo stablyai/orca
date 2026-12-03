@@ -163,7 +163,8 @@ describe('apiKeyEnvForRun', () => {
     const fake = setup()
     const gateway = gatewayFor(fake.deps)
     const realAdd = gateway.grants.add.bind(gateway.grants)
-    let first: ReturnType<typeof realAdd> = null
+    // Assigned in the mock below; the cast keeps TS from narrowing it to null here.
+    let first = null as ReturnType<typeof realAdd>
     vi.spyOn(gateway.grants, 'add')
       .mockImplementationOnce((fields, leaseMs) => (first = realAdd(fields, leaseMs)))
       .mockReturnValueOnce(null)
