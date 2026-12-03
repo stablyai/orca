@@ -68,6 +68,19 @@ describe('structured agent session message sender', () => {
     })
   })
 
+  it('sends an idle composer target with the message', async () => {
+    const calls = deferredCalls()
+    const message = send('to codex', {
+      targetSelection: { agent: 'codex', options: { model: 'gpt-6.2-sol' } }
+    })
+    await flush()
+    expect(mocks.call.mock.calls[0][2]).toMatchObject({
+      targetSelection: { agent: 'codex', options: { model: 'gpt-6.2-sol' } }
+    })
+    calls[0].resolve(okSubmission(message.clientMessageId, 'accepted'))
+    expect(await message.outcome).toBe('recorded')
+  })
+
   it('keeps an open chat drawing a send until a read covers its acknowledgement', async () => {
     const stop = subscribeToStructuredAgentSessionPendingSends(SESSION, () => {})
     const calls = deferredCalls()
