@@ -137,22 +137,7 @@ const SWITCH_SETTINGS = [
 ] as const
 
 for (const [switchName, owner] of SWITCH_SETTINGS) {
-  // TEMP(oracle-flake): repeat the flaky case in CI; remove before merge.
-  for (const sleptBy of [
-    'the desktop sidebar',
-    'another client',
-    ...(switchName === 'on'
-      ? ([
-          'another client #2',
-          'another client #3',
-          'another client #4',
-          'another client #5',
-          'another client #6',
-          'another client #7',
-          'another client #8'
-        ] as const)
-      : [])
-  ] as const) {
+  for (const sleptBy of ['the desktop sidebar', 'another client'] as const) {
     test(`switch ${switchName}: a server terminal slept by ${sleptBy} wakes when its pane is shown, and answers typed input`, async ({
       testRepoPath
     }, testInfo) => {
