@@ -65,6 +65,7 @@ const HUMAN_VIEWER_BROWSER_RPC_METHODS = new Set<string>([
   'browser.grab.pickedPresent',
   'browser.grab.captureSelection',
   'browser.grab.extractHover',
+  'browser.grab.navigate',
   'browser.grab.viewportBridge',
   'browser.grab.watch',
   'browser.clientHost.attach',

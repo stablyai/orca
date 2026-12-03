@@ -83,24 +83,16 @@
       "collapse": "{{title}} zuklappen",
       "expand": "{{title}} aufklappen"
     },
-    "worktreeCardsUpdateNotice": {
-      "newLabel": "Neu",
-      "title": "Worktree-Karten",
-      "exampleChildren": "1 untergeordneter Arbeitsbereich",
-      "statusCaption": "Der Titel markiert Agenten, die dich brauchen",
-      "childrenCaption": "Übergeordnete fassen untergeordnete Worktrees zusammen",
-      "unreadCaption": "<label>Blauer Punkt:</label> ungelesen",
-      "dismiss": "Ausblenden"
-    },
     "worktreeCardsIntroNotice": {
-      "title": "Probiere die neuen Karten aus",
+      "title": "Neuer Kartenstil verfügbar",
       "dismiss": "Nicht jetzt",
-      "body": "Agentenstatus, Ungelesen-Punkte und Zusammenfassungen untergeordneter Elemente auf jeder Karte.",
-      "switchBack": "Jederzeit zurückwechseln unter <path>Arbeitsbereichsoptionen › Kartenstil</path>",
+      "body": "Live-Vorschau in deiner Seitenleiste.",
       "switchLabel": "Kartenstil",
       "classic": "Klassisch",
+      "current": "Aktuell",
       "new": "Neu",
       "keep": "Neue behalten",
+      "keepCurrent": "Aktuelle behalten",
       "useClassic": "Klassisch verwenden",
       "laterToast": "Die neuen Karten jederzeit ausprobieren unter Arbeitsbereichsoptionen › Kartenstil",
       "saveFailedToast": "Kartenstil konnte nicht gespeichert werden. Versuche es erneut.",
@@ -9630,8 +9622,7 @@
             "title": "Kartenstil",
             "copy": "Lege fest, wie Arbeitsbereichskarten in der Seitenleiste aussehen.",
             "ariaLabel": "Kartenstil",
-            "classic": "Klassisch",
-            "experimental": "Experimentell"
+            "classic": "Klassisch"
           },
           "appRail": {
             "title": "App-Leiste",
@@ -15568,7 +15559,6 @@
             "a6eda33521": "Titel für {{value0}}",
             "02d8c04339": "Details für {{value0}} mit KI generieren",
             "aee92f8684": "Generieren",
-            "e868cec4e1": "Wird generiert…",
             "b355e740b2": "Generierung der Details für {{value0}} stoppen",
             "e1970d327d": "{{value0}} erstellen",
             "f4c766f1ca": "Den Agenten und die Befehlsvorlage für diesen Lauf auswählen.",
@@ -21629,6 +21619,7 @@
         "send": "Senden",
         "planMode": "Planen",
         "alternateSteerHint": "{{shortcut}} zum Steuern",
+        "alternateInterruptHint": "{{shortcut}} zum Unterbrechen & Senden",
         "previewQueue": "Einreihen",
         "previewSteer": "Steuern",
         "previewSteerQueued": "Wartende steuern",
@@ -22288,6 +22279,8 @@
         "steer": "Steuern",
         "send": "Senden",
         "steerHint": "Jetzt senden, während der Agent weiterarbeitet",
+        "interrupt": "Unterbrechen & senden",
+        "interruptHint": "Den aktuellen Durchgang des Agents beenden und diese Nachricht jetzt senden",
         "sendHint": "Diese Nachricht jetzt senden",
         "delete": "Löschen",
         "moveChanged": "Die Warteschlange hat sich vor dem Verschieben geändert. Erneut versuchen, die Nachricht zu ziehen.",
@@ -25788,11 +25781,15 @@
         "strandedOne": "1 Antigravity-Sitzung läuft möglicherweise noch auf {{previous}}. Starte sie manuell neu, um zu wechseln.",
         "strandedOther": "{{count}} Antigravity-Sitzungen laufen möglicherweise noch auf {{previous}}. Starte sie manuell neu, um zu wechseln.",
         "settingTitle": "Bei Kontowechsel, während agy in Terminals läuft",
-        "settingDescription": "Ein Neustart setzt jedes Terminal-Gespräch mit dem neuen Konto fort oder beginnt ein neues, wenn Orca es nicht kennt. Beschäftigte Sitzungen brechen ihre aktuelle Arbeit ab.",
+        "settingDescription": "Inaktive fortsetzbare Sitzungen wechseln automatisch. Aktive Sitzungen oder Sitzungen ohne gespeicherten Chat laufen weiter mit Neustart-Option.",
         "unsavedLogin": "agy (frühere Anmeldung)",
         "freshRestarts_one": "{{count}} beginnt ein neues Gespräch, weil Orca nicht weiß, in welchem sie war.",
         "freshRestarts_other": "{{count}} beginnen neue Gespräche, weil Orca nicht weiß, in welchen sie waren."
-      }
+      },
+      "openSwitcherAria": "Antigravity-Details und Kontowechsler öffnen",
+      "lastReadAgo": "Zuletzt gelesen {{time}}",
+      "notReadYet": "Noch nicht gelesen",
+      "notReadYetHint": "Wird aktualisiert, wenn dieses Konto aktiv ist"
     },
     "claude": {
       "added": "Konto hinzugefügt. Das Konto auswählen, um es beim nächsten Start von Claude zu verwenden.",
@@ -25823,12 +25820,12 @@
         "busy": "In Arbeit",
         "idle": "Inaktiv",
         "settingTitle": "Bei Kontowechsel, während Claude läuft",
-        "settingDescription": "Ein Neustart setzt jedes laufende Gespräch mit dem neuen Konto fort. Beschäftigte Sitzungen brechen ihre aktuelle Arbeit ab.",
+        "settingDescription": "Inaktive Sitzungen werden automatisch mit dem neuen Konto fortgesetzt. Aktive Sitzungen laufen weiter und können bei Bedarf neu gestartet werden.",
         "keyword": {
           "restart": "Neustart",
           "running": "laufend"
         },
-        "settingAsk": "Nachfragen",
+        "settingAsk": "Inaktive Sitzungen neu starten",
         "settingRestart": "Immer neu starten",
         "settingKeep": "Nie neu starten",
         "restartingOne": "1 Claude-Sitzung wird mit {{account}} neu gestartet",
@@ -25860,7 +25857,14 @@
         "hostAskOne": "1 Claude-Sitzung läuft noch auf {{previous}}.",
         "hostAskOther": "{{count}} Claude-Sitzungen laufen noch auf {{previous}}.",
         "hostAskDescription": "Ein Neustart beendet laufende Arbeit.",
-        "hostAskRestart": "Neu starten"
+        "hostAskRestart": "Neu starten",
+        "heldBusyAndFresh": "{{count}} Sitzungen laufen weiter ({{busy}} aktiv, {{fresh}} würden einen neuen Chat starten).",
+        "heldBusyOne": "1 Sitzung ist aktiv und läuft weiter.",
+        "heldBusyOther": "{{count}} Sitzungen sind aktiv und laufen weiter.",
+        "heldFreshOne": "1 Sitzung hat keinen gespeicherten Chat zum Fortsetzen und läuft weiter.",
+        "heldFreshOther": "{{count}} Sitzungen haben keinen gespeicherten Chat zum Fortsetzen und laufen weiter.",
+        "restartNowOne": "Jetzt neu starten",
+        "restartNowOther": "{{count}} neu starten"
       },
       "oauthUsage": {
         "title": "Claude-Nutzungsabfrage",
@@ -28378,11 +28382,9 @@
       "sortName": "Name",
       "sortManualDescription": "Ziehe Bots, um sie anzuordnen. Neue Bots erscheinen oben.",
       "sortSmartDescription": "Bots, die dich brauchen, dann die zuletzt aktiven.",
-      "filters": "Filter",
       "hidePaused": "Pausierte Bots ausblenden",
       "hideSleepingWorkers": "Ruhende Worker ausblenden",
-      "hideSleepingWorkersAria": "Worker-Arbeitsbereiche eines Bots ausblenden, in denen nichts läuft",
-      "allHidden": "Alle Bots sind pausiert und ausgeblendet."
+      "hideSleepingWorkersAria": "Worker-Arbeitsbereiche eines Bots ausblenden, in denen nichts läuft"
     },
     "new": {
       "agentClaude": "Claude Code",
@@ -28732,7 +28734,7 @@
         "notSent": "Nicht gesendet.",
         "retry": "Erneut versuchen",
         "discard": "Verwerfen",
-        "reopened": "· Wieder geöffnet",
+        "reopenedTo": "· Wieder geöffnet, Status",
         "workerFailed": "Worker gestoppt:",
         "workerFinished": "Worker beendet:",
         "anotherAgent": "Ein anderer Agent",
@@ -28743,7 +28745,7 @@
         "unsnoozed": "· Zurückstellung aufgehoben",
         "snoozeEnded": "Zurückstellung vorzeitig beendet",
         "waitingOn": "Wartet auf",
-        "setWait": "hat Warten {{name}} gesetzt",
+        "setWait": "· Wartebedingung festgelegt: {{name}}",
         "waitWokeOn": "Warten {{name}} wurde geweckt: {{event}}",
         "waitWoke": "Warten {{name}} wurde geweckt",
         "waitWokeAtDeadline": "Warten {{name}} wurde zur Frist geweckt",
@@ -30218,7 +30220,8 @@
         "off": "Aus",
         "suggested": "Vorgeschlagen · {{when}}",
         "contact": "Verbindung zu {{host}} erlauben",
-        "files": "Dateien: {{count}}",
+        "files_one": "{{count}} Datei",
+        "files_other": "{{count}} Dateien",
         "flagLine": "{{flag}}, Zeile {{line}}",
         "byline": "{{who}} · {{date}} · Nicht geprüft",
         "someone": "Jemand",
@@ -31051,6 +31054,7 @@
     "devinProduct": "Devin CLI",
     "codebuddyProduct": "CodeBuddy Code",
     "antigravityProduct": "Antigravity CLI",
+    "dshProduct": "DeepSeek Harness",
     "commandCopied": "Befehl kopiert",
     "commandNotCopied": "Befehl konnte nicht kopiert werden",
     "copyCommand": "Kopieren",

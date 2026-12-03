@@ -3624,6 +3624,8 @@
       "you": "나",
       "sendAgainHint": "이 메시지 다시 보내기",
       "steerHint": "모델을 중단하지 않고 보냅니다",
+      "interrupt": "중단하고 보내기",
+      "interruptHint": "에이전트의 현재 턴을 중지하고 이 메시지를 지금 보냅니다",
       "sendNow": "지금 보내기"
     },
     "queuedMessageComposer": {
@@ -8848,6 +8850,8 @@
     "cloningName": "{{name}} 복제 중",
     "cloneRepository": "저장소 복제",
     "clone": "복제",
+    "cancelClone": "복제 취소",
+    "cancelCloneUnconfirmed": "취소를 확인하지 못했습니다. 복제가 계속 진행 중일 수 있습니다.",
     "cloningElapsed": "복제 중… {{elapsed}}",
     "repositoryUrl": "저장소 URL",
     "name": "이름",

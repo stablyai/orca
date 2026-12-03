@@ -18,7 +18,10 @@ import {
   ANTIGRAVITY_ACP_DIALECT,
   ANTIGRAVITY_AGY_ORCA_HOME_DIALECT
 } from '../acp/acp-dialects/antigravity-dialect'
-import type { AgentSessionAccountHome } from '../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import {
+  requireLegacyAgentSessionAccountHome,
+  type AgentSessionAccountHome
+} from '../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import {
   agyOrcaHomeArgs,
   antigravityAgyOrcaAccount,
@@ -38,9 +41,14 @@ import { deliverAntigravityInstructions } from '../acp/launch/acp-instructions'
 import { scrubAgyOrcaHomeEnvironment } from './antigravity-agy-orca-home-environment'
 import { ANTIGRAVITY_LAUNCH_GATE } from './antigravity-chat-account'
 import { AGY_HOST_SELECTION } from './agy-account-selection'
+import { reconcileAgyDirectLoginFromDisk } from './agy-login-store-snapshot'
 import { antigravityBillingAccountId } from './agy-usage-limit-accounts'
 import { restoreSelectedAntigravityAccount } from './native-account-launch'
-import { discardAgyListingSession } from './agy-listing-session-discard'
+import {
+  agentArgTerminatorIndex,
+  removeAgentArgOption
+} from '../../shared/agent-session/options/launch/agent-session-option-agent-args'
+import { agyDiscoveryFolder, agyDiscoveryHomeArgs } from './agy-discovery-home'
 import { antigravityChatNamingHome } from './antigravity-chat-naming-home'
 import { observeAntigravityChildSessions } from './antigravity-child-session-observer'
 import { AGY_CONVERSATION_BACKEND } from './agy-conversation-backend'
@@ -55,6 +63,8 @@ import {
   antigravityOwnPermissionGrantsFullAccess,
   resolveAntigravityUserLaunchArgs
 } from './antigravity-cli-settings'
+import { resolveAntigravityProcessCwd } from './antigravity-process-cwd'
+import { publishAntigravitySessionToolEnv } from './antigravity-session-tool-env'
 
 // Chats and terminals share agy's conversation store when a chat runs the host's `agy acp`. A bare
 // `-c` is not refused: managed chats live elsewhere, so it would block agy for every Chat user.
@@ -91,14 +101,40 @@ function scrubAgyHostEnvironment(
 // A session lists what a chat is offered; `agy models` can return a shorter fallback list. Its
 // session request reads agy's login (a locked Linux keyring raises an unlock prompt), so only an
 // Antigravity picker starts it, never startup or settings warm-up.
-const AGY_SESSION_MODEL_DISCOVERY: AcpSessionModelDiscovery = {
-  kind: 'session',
-  listingNamesConfiguredModel: false,
-  inPrivateFolder: true,
-  listsOnDemand: true,
-  discardSession: discardAgyListingSession,
-  // Its commands and skills differ per folder (`.agents/skills`), unlike its models.
-  listsCommandsInChatFolder: true
+function agySessionModelDiscovery(pinnedHome?: string): AcpSessionModelDiscovery {
+  return {
+    kind: 'session',
+    listingNamesConfiguredModel: false,
+    inPrivateFolder: true,
+    listsOnDemand: true,
+    createSessionFolder: agyDiscoveryFolder,
+    argsInSessionFolder: async (folder, args, env) => {
+      const kept = removeAgentArgOption(
+        'antigravity',
+        args,
+        [
+          '--gemini-dir',
+          '--gemini_dir',
+          '-gemini-dir',
+          '-gemini_dir',
+          '--app-data-dir',
+          '--app_data_dir',
+          '-app-data-dir',
+          '-app_data_dir'
+        ],
+        undefined,
+        'required'
+      )
+      const homeArgs = await agyDiscoveryHomeArgs(
+        folder,
+        pinnedHome ?? join(antigravityUserHome(env), '.gemini')
+      )
+      kept.splice(agentArgTerminatorIndex('antigravity', kept), 0, ...homeArgs)
+      return kept
+    },
+    // Its commands and skills differ per folder (`.agents/skills`), unlike its models.
+    listsCommandsInChatFolder: true
+  }
 }
 
 // agy on its own home uses agy's own Google login by default, and applies a saved API key or
@@ -108,12 +144,13 @@ const ANTIGRAVITY_AGY_LAUNCH_SPEC = {
   command: 'agy',
   ignoreAgentCommandSetting: true,
   args: ({ fullAccess }) => ['acp', ...(fullAccess ? [AGY_SKIP_PERMISSIONS_FLAG] : [])],
-  userLaunchArgs: (tokens, env) =>
-    resolveAntigravityUserLaunchArgs(tokens, antigravityUserHome(env)),
+  userLaunchArgs: (tokens, env, cwd) =>
+    resolveAntigravityUserLaunchArgs(tokens, antigravityUserHome(env), process.platform, cwd),
   ownPermissionGrantsFullAccess: (env) => antigravityOwnPermissionGrantsFullAccess(env),
   // Match terminal and quota launches: a background updater steals focus on Windows (#27390)
   // and can replace agy mid-probe.
   env: { AGY_CLI_DISABLE_AUTO_UPDATE: 'true' },
+  processCwd: ({ cwd, env }) => resolveAntigravityProcessCwd(cwd, env),
   readsAntigravityChatAuth: true,
   scrubEnvironment: (env, inherited, auth) =>
     savedChatAuthOverridesAgyHost(auth)
@@ -139,7 +176,7 @@ const ANTIGRAVITY_AGY_LAUNCH_SPEC = {
     }
   },
   loginCommand: agentSessionSetupFor('antigravity')?.loginCommand ?? [],
-  modelDiscovery: AGY_SESSION_MODEL_DISCOVERY,
+  modelDiscovery: agySessionModelDiscovery(),
   account: {
     pin: { accountHomeVariable: 'GEMINI_HOME' },
     resolve: async ({ launchEnv }) => antigravityHostAccountHome(antigravityUserHome(launchEnv)),
@@ -165,7 +202,12 @@ const ANTIGRAVITY_AGY_LAUNCH_SPEC = {
   ],
   // agy has no full-access mode; its flag skips most checks and Orca answers the rest in full access.
   permissionModeConfig: {
-    values: { ask: 'default', 'accept-edits': 'accept-edits', 'full-access': 'default' },
+    values: {
+      ask: 'default',
+      'accept-edits': 'accept-edits',
+      auto: 'auto',
+      'full-access': 'default'
+    },
     fullAccessAtLaunch: true,
     fullAccessAnswersRequests: true
   },
@@ -175,6 +217,11 @@ const ANTIGRAVITY_AGY_LAUNCH_SPEC = {
   transcriptImport: ANTIGRAVITY_TRANSCRIPT_IMPORT,
   observeChildSessions: observeAntigravityChildSessions,
   sessionHistory: ANTIGRAVITY_SESSION_HISTORY,
+  // Concurrent `agy acp` processes run crash-recovery against each other on the shared store;
+  // strip the process-wide skip-permissions flag so mixed-mode chats share one server while Orca
+  // enforces full-access per lease, and publish per-session tool caller identity on disk.
+  sharedServer: { stripArgs: [AGY_SKIP_PERMISSIONS_FLAG] },
+  sharedToolProcess: { publishSessionEnv: publishAntigravitySessionToolEnv },
   privateTempDirectory: true,
   // `session/load` replays the whole conversation, which the chat already holds.
   resumePreference: 'resume',
@@ -183,7 +230,13 @@ const ANTIGRAVITY_AGY_LAUNCH_SPEC = {
   // Saved accounts swap agy's one login, which Orca's homes share too, so the home can't tell them
   // apart; an Orca home on a key or gcloud runs on no saved account.
   launchAccount: {
-    atLaunch: AGY_HOST_SELECTION.atLaunch,
+    atLaunch: async () => {
+      const selected = await AGY_HOST_SELECTION.atLaunch()
+      if (selected === '') {
+        await reconcileAgyDirectLoginFromDisk()
+      }
+      return selected
+    },
     current: AGY_HOST_SELECTION.current,
     target: AGY_HOST_SELECTION.target,
     spawned: AGY_HOST_SELECTION.spawned,
@@ -221,6 +274,7 @@ function agyOrcaHomeSpec(home: AgentSessionAccountHome): AcpLaunchSpec | null {
   }
   return {
     ...ANTIGRAVITY_AGY_ORCA_HOME_LAUNCH_SPEC,
+    modelDiscovery: agySessionModelDiscovery(requireLegacyAgentSessionAccountHome(home).path),
     account:
       folder === ANTIGRAVITY_AGY_CHAT_HOME_FOLDER
         ? antigravityAgyOrcaAccount

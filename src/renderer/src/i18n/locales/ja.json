@@ -8721,8 +8721,7 @@
             "title": "カードのスタイル",
             "copy": "サイドバーでのワークスペースカードの見た目を選択します。",
             "ariaLabel": "カードのスタイル",
-            "classic": "クラシック",
-            "experimental": "実験的機能"
+            "classic": "クラシック"
           },
           "appRail": {
             "title": "アプリレール",
@@ -14667,7 +14666,6 @@
             "a6eda33521": "{{value0}} タイトル",
             "02d8c04339": "AI を使用して {{value0}} の詳細を生成する",
             "aee92f8684": "生成",
-            "e868cec4e1": "生成中…",
             "b355e740b2": "{{value0}} の詳細生成を停止する",
             "e1970d327d": "新規 {{value0}}",
             "f4c766f1ca": "この実行用の Agent とコマンドテンプレートを選択します。",
@@ -20572,6 +20570,7 @@
         "planMode": "計画",
         "send": "送信",
         "alternateSteerHint": "{{shortcut}} で今すぐ送信",
+        "alternateInterruptHint": "{{shortcut}} で中断して送信",
         "previewQueue": "キューに入れる",
         "previewSteer": "今すぐ送信",
         "previewSteerQueued": "次を今すぐ送信",
@@ -21232,6 +21231,8 @@
         "steer": "今すぐ送信",
         "send": "送信",
         "steerHint": "Agent の作業中に今すぐ送信します",
+        "interrupt": "中断して送信",
+        "interruptHint": "Agent の現在のターンを停止し、このメッセージを今すぐ送信します",
         "sendHint": "このメッセージを今すぐ送信します",
         "delete": "削除",
         "editMessage": "メッセージを編集",
@@ -24122,24 +24123,16 @@
       "collapse": "{{title}} を折りたたむ",
       "expand": "{{title}} を展開"
     },
-    "worktreeCardsUpdateNotice": {
-      "newLabel": "新規",
-      "title": "ワークツリーカード",
-      "exampleChildren": "子 1 件",
-      "statusCaption": "タイトルのアイコンで Agent の対応待ちを表示",
-      "childrenCaption": "親が子ワークツリーの状態をまとめて表示",
-      "unreadCaption": "<label>青い点:</label> 未読",
-      "dismiss": "閉じる"
-    },
     "worktreeCardsIntroNotice": {
-      "title": "新しいカードを試す",
+      "title": "新しいカードスタイルを利用できます",
       "dismiss": "後で",
-      "body": "すべてのカードに Agent の状態、未読ドット、子の概要を表示します。",
-      "switchBack": "<path>ワークスペースのオプション › カードのスタイル</path> からいつでも元に戻せます",
+      "body": "サイドバーでライブプレビュー中です。",
       "switchLabel": "カードのスタイル",
       "classic": "クラシック",
+      "current": "現在",
       "new": "新しい",
       "keep": "新しいものを使う",
+      "keepCurrent": "現在のままにする",
       "useClassic": "クラシックを使う",
       "laterToast": "ワークスペースのオプション › カードのスタイル からいつでも新しいカードを試せます",
       "saveFailedToast": "カードのスタイルを保存できませんでした。もう一度お試しください。",
@@ -25248,10 +25241,14 @@
         "strandedOne": "1 件の Antigravity セッションがまだ {{previous}} で実行中の可能性があります。切り替えるには手動で再起動してください。",
         "strandedOther": "{{count}} 件の Antigravity セッションがまだ {{previous}} で実行中の可能性があります。切り替えるには手動で再起動してください。",
         "settingTitle": "ターミナルで agy を実行中にアカウントを切り替える場合",
-        "settingDescription": "再起動すると、ターミナル内の各会話が切り替え後のアカウントで継続されます。Orca が会話を特定できない場合は、新規会話が始まります。処理中のセッションは現在の作業を中断します。",
+        "settingDescription": "再開可能な待機中セッションは自動で切り替わります。作業中または会話履歴のないセッションは維持され、再起動オプションが表示されます。",
         "unsavedLogin": "agy の以前のログイン",
         "freshRestarts_other": "{{count}} 件は、Orca が元の会話を特定できないため、新規会話を開始します。"
-      }
+      },
+      "openSwitcherAria": "Antigravity の詳細とアカウント切り替えを開く",
+      "lastReadAgo": "最終取得 {{time}}",
+      "notReadYet": "未取得",
+      "notReadYetHint": "このアカウントがアクティブなときに更新されます"
     },
     "claude": {
       "added": "アカウントを追加しました。次に起動する Claude で使用するには、これを選択してください。",
@@ -25278,7 +25275,7 @@
           "restart": "再起動",
           "running": "実行中"
         },
-        "settingAsk": "確認する",
+        "settingAsk": "待機中のセッションを再起動",
         "title": "{{account}} に切り替えました",
         "dontAskAgainHint": "これは、「設定」→「AI プロバイダーアカウント」でオフにできます。",
         "dontAskAgain": "今後は確認しない（自動で再起動する）",
@@ -25286,7 +25283,7 @@
         "restartOne": "セッションを再起動",
         "keep": "そのままにする",
         "session": "Claude セッション",
-        "settingDescription": "再起動すると、ターミナル内の各会話が新しいアカウントで継続されます。処理中のセッションは現在の作業を中断します。",
+        "settingDescription": "待機中のセッションは新しいアカウントで自動的に再開します。実行中のセッションは維持され、再起動オプションが表示されます。",
         "settingTitle": "ターミナルで Claude を実行中にアカウントを切り替える場合",
         "restartingOne": "{{account}} で Claude セッションを 1 件再起動中",
         "restartingOther": "{{account}} で Claude セッションを {{count}} 件再起動中",
@@ -25316,7 +25313,14 @@
         "hostAskOne": "1 件の Claude セッションがまだ {{previous}} で実行中です。",
         "hostAskOther": "{{count}} 件の Claude セッションがまだ {{previous}} で実行中です。",
         "hostAskDescription": "再起動すると進行中の作業は停止します。",
-        "hostAskRestart": "再起動"
+        "hostAskRestart": "再起動",
+        "heldBusyAndFresh": "{{count}} 件のセッションは実行を継続しました（作業中 {{busy}} 件、新規チャット開始 {{fresh}} 件）。",
+        "heldBusyOne": "1 件のセッションは作業中のため継続しました。",
+        "heldBusyOther": "{{count}} 件のセッションは作業中のため継続しました。",
+        "heldFreshOne": "1 件のセッションは再開できる会話がないため継続しました。",
+        "heldFreshOther": "{{count}} 件のセッションは再開できる会話がないため継続しました。",
+        "restartNowOne": "今すぐ再起動",
+        "restartNowOther": "{{count}} 件を再起動"
       },
       "oauthUsage": {
         "title": "Claude の使用量の定期取得",
@@ -28182,11 +28186,9 @@
       "sortName": "名前",
       "sortManualDescription": "ボットをドラッグして並べ替えます。新規ボットは先頭に追加されます。",
       "sortSmartDescription": "対応が必要なボットを先頭に、続いてアクティビティが新しい順に並べます。",
-      "filters": "フィルター",
       "hidePaused": "一時停止中のボットを隠す",
       "hideSleepingWorkers": "スリープ中のワーカーを隠す",
-      "hideSleepingWorkersAria": "ボットのワーカーワークスペースのうち、何も実行していないものを非表示にする",
-      "allHidden": "すべてのボットが一時停止中のため非表示です。"
+      "hideSleepingWorkersAria": "ボットのワーカーワークスペースのうち、何も実行していないものを非表示にする"
     },
     "new": {
       "agentClaude": "Claude Code",
@@ -28636,7 +28638,7 @@
         "notSent": "送信されていません。",
         "retry": "再試行",
         "discard": "破棄",
-        "reopened": "がこれを再オープンしました",
+        "reopenedTo": "がこれを再オープンし、ステータスを次に変更しました:",
         "workerFailed": "ワーカーが停止しました:",
         "workerFinished": "ワーカーが完了しました:",
         "anotherAgent": "別の Agent",
@@ -28647,7 +28649,7 @@
         "unsnoozed": "がこの項目のスヌーズを解除しました",
         "snoozeEnded": "スヌーズが早めに終了しました",
         "waitingOn": "待機対象",
-        "setWait": "待機 {{name}} を設定しました",
+        "setWait": "が待機 {{name}} を設定しました",
         "waitWokeOn": "待機 {{name}} が起動しました: {{event}}",
         "waitWoke": "待機 {{name}} が起動しました",
         "waitWokeAtDeadline": "待機 {{name}} が期限に起動しました",
@@ -29997,7 +29999,8 @@
         "off": "オフ",
         "suggested": "提案 · {{when}}",
         "contact": "{{host}} への接続を許可",
-        "files": "{{count}} 個のファイル",
+        "files_one": "{{count}} ファイル",
+        "files_other": "{{count}} ファイル",
         "flagLine": "{{flag}}: {{line}} 行目",
         "byline": "{{who}} · {{date}} · 未確認",
         "someone": "誰か",
@@ -30649,6 +30652,7 @@
     "devinProduct": "Devin CLI",
     "codebuddyProduct": "CodeBuddy Code",
     "antigravityProduct": "Antigravity CLI",
+    "dshProduct": "DeepSeek Harness",
     "commandCopied": "コマンドをコピーしました",
     "commandNotCopied": "コマンドをコピーできませんでした",
     "copyCommand": "コピー",

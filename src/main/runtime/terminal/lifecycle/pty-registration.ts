@@ -168,11 +168,14 @@ export abstract class OrcaRuntimeWithRegisterPty extends OrcaRuntimeWithDaemonLa
       const { launchToken, launchAgent, launchConfig } = agentLaunchAuthority
       this.terminalIdentity.setPtyLaunchIdentity(pty, launchToken, binding.incarnationId)
       pty.launchAgent = launchAgent
+      pty.foregroundAgent = null
       recordFreshLaunch(pty, { agent: launchAgent, token: launchToken, config: launchConfig })
       this.armDaemonLaunchNote(pty)
     } else if (binding?.freshSpawn && pty.incarnationId === (binding.incarnationId ?? null)) {
       retireLaunch(pty)
+      pty.launchAgent = null
       pty.launchCommandAgent = binding.launchedAgent ?? null
+      pty.foregroundAgent = null
     }
     this.watchLaunchComposer(ptyId, binding?.launchedAgent ?? null)
     const providerReattachLaunchIdentity = binding?.providerReattachLaunchIdentity

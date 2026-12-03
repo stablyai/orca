@@ -502,24 +502,16 @@
       "collapse": "Recolher {{title}}",
       "expand": "Expandir {{title}}"
     },
-    "worktreeCardsUpdateNotice": {
-      "newLabel": "Novo",
-      "title": "Cartões de worktree",
-      "exampleChildren": "1 filha",
-      "statusCaption": "O título sinaliza os agentes que precisam de você",
-      "childrenCaption": "As worktrees pai resumem as worktrees filhas",
-      "unreadCaption": "<label>Ponto azul:</label> não lido",
-      "dismiss": "Descartar"
-    },
     "worktreeCardsIntroNotice": {
-      "title": "Experimente os novos cartões",
+      "title": "Novo estilo de cartão disponível",
       "dismiss": "Agora não",
-      "body": "Status do agente, pontos de não lido e resumos dos filhos em cada cartão.",
-      "switchBack": "Volte quando quiser em <path>Opções do espaço de trabalho › Estilo dos cartões</path>",
+      "body": "Pré-visualização ao vivo na sua barra lateral.",
       "switchLabel": "Estilo dos cartões",
       "classic": "Clássico",
+      "current": "Atual",
       "new": "Novo",
       "keep": "Manter novo",
+      "keepCurrent": "Manter atual",
       "useClassic": "Usar clássico",
       "laterToast": "Experimente os novos cartões quando quiser em Opções do espaço de trabalho › Estilo dos cartões",
       "saveFailedToast": "Não foi possível salvar o estilo dos cartões. Tente novamente.",
@@ -7460,8 +7452,7 @@
             "title": "Estilo dos cartões",
             "copy": "Escolha a aparência dos cartões de espaço de trabalho na barra lateral.",
             "ariaLabel": "Estilo do cartão",
-            "classic": "Clássico",
-            "experimental": "Experimental"
+            "classic": "Clássico"
           },
           "appRail": {
             "title": "Barra de apps",
@@ -11680,7 +11671,6 @@
             "a6eda33521": "Título de {{value0}}",
             "02d8c04339": "Gerar detalhes de {{value0}} com IA",
             "aee92f8684": "Gerar",
-            "e868cec4e1": "Gerando…",
             "b355e740b2": "Parar geração de detalhes de {{value0}}",
             "e1970d327d": "Novo(a) {{value0}}",
             "f4c766f1ca": "Escolha o agente e o modelo de comando para esta execução.",
@@ -22480,6 +22470,7 @@
         "planMode": "Planejar",
         "send": "Enviar",
         "alternateSteerHint": "{{shortcut}} para orientar",
+        "alternateInterruptHint": "{{shortcut}} para interromper e enviar",
         "previewQueue": "Colocar na fila",
         "previewSteer": "Orientar",
         "previewSteerQueued": "Orientar o próximo",
@@ -23409,6 +23400,8 @@
         "steer": "Orientar",
         "send": "Enviar",
         "steerHint": "Enviar agora, enquanto o agente continua trabalhando",
+        "interrupt": "Interromper e enviar",
+        "interruptHint": "Parar o turno atual do agente e enviar esta mensagem agora",
         "sendHint": "Enviar esta mensagem agora",
         "delete": "Excluir",
         "editMessage": "Editar mensagem",
@@ -26221,14 +26214,18 @@
         "strandedOne": "1 sessão do Antigravity pode ainda estar em {{previous}}. Reinicie-a manualmente para trocar.",
         "strandedOther": "{{count}} sessões do Antigravity podem ainda estar em {{previous}}. Reinicie-as manualmente para trocar.",
         "settingTitle": "Ao trocar de conta com o agy em execução em terminais",
-        "settingDescription": "Reiniciar continua cada conversa de terminal na nova conta ou inicia uma nova quando o Orca não sabe qual é. As sessões ocupadas interrompem o que estão fazendo.",
+        "settingDescription": "Sessões inativas retomáveis mudam automaticamente. Sessões ocupadas ou sem chat salvo continuam em execução com opção de reiniciar.",
         "unsavedLogin": "um login anterior do agy",
         "freshRestarts_one": "{{count}} sessão inicia uma nova conversa, porque o Orca não sabe em qual ela estava.",
         "freshRestarts_other": "{{count}} sessões iniciam novas conversas, porque o Orca não sabe em quais elas estavam.",
         "freshRestarts_many": "{{count}} sessões iniciam novas conversas, porque o Orca não sabe em quais elas estavam.",
         "bodyFreshCount_many": "{{count}} delas iniciam novas conversas, porque o Orca não sabe em quais elas estavam.",
         "body_many": "{{count}} sessões do Antigravity ainda estão em execução em {{previous}}. Ao reiniciar, cada conversa continua em {{next}}. As sessões ocupadas interrompem o que estão fazendo e reiniciam agora."
-      }
+      },
+      "openSwitcherAria": "Abrir detalhes do Antigravity e alternador de contas",
+      "lastReadAgo": "Última leitura {{time}}",
+      "notReadYet": "Ainda não lido",
+      "notReadYetHint": "Atualiza quando esta conta está ativa"
     },
     "claude": {
       "added": "Conta adicionada. Selecione-a para usar no próximo Claude que iniciar.",
@@ -26259,12 +26256,12 @@
         "busy": "Trabalhando",
         "idle": "Ociosa",
         "settingTitle": "Ao trocar de conta com o Claude em execução",
-        "settingDescription": "Reiniciar continua cada conversa em execução na nova conta. As sessões ocupadas interrompem o que estão fazendo.",
+        "settingDescription": "Sessões inativas continuam automaticamente na nova conta. Sessões ocupadas permanecem em execução com opção de reiniciar.",
         "keyword": {
           "restart": "reiniciar",
           "running": "em execução"
         },
-        "settingAsk": "Perguntar",
+        "settingAsk": "Reiniciar sessões inativas",
         "settingRestart": "Sempre reiniciar",
         "settingKeep": "Nunca reiniciar",
         "restartingOne": "Reiniciando 1 sessão do Claude em {{account}}",
@@ -26299,7 +26296,14 @@
         "hostAskOne": "1 sessão do Claude ainda está em {{previous}}.",
         "hostAskOther": "{{count}} sessões do Claude ainda estão em {{previous}}.",
         "hostAskDescription": "Reiniciar interrompe o trabalho em andamento.",
-        "hostAskRestart": "Reiniciar"
+        "hostAskRestart": "Reiniciar",
+        "heldBusyAndFresh": "{{count}} sessões continuaram em execução ({{busy}} trabalhando, {{fresh}} iniciariam um novo chat).",
+        "heldBusyOne": "1 sessão está trabalhando e continuou em execução.",
+        "heldBusyOther": "{{count}} sessões estão trabalhando e continuaram em execução.",
+        "heldFreshOne": "1 sessão não tem chat salvo para retomar e continuou em execução.",
+        "heldFreshOther": "{{count}} sessões não têm chat salvo para retomar e continuaram em execução.",
+        "restartNowOne": "Reiniciar agora",
+        "restartNowOther": "Reiniciar {{count}}"
       },
       "oauthUsage": {
         "title": "Consulta de uso do Claude",
@@ -29583,7 +29587,7 @@
         "notSent": "Não enviado.",
         "retry": "Tentar de novo",
         "discard": "Descartar",
-        "reopened": "reabriu isto",
+        "reopenedTo": "reabriu isto em",
         "workerFailed": "Worker parou:",
         "workerFinished": "Worker concluiu:",
         "workerStarted": "Worker iniciou:",
@@ -30718,7 +30722,9 @@
         "off": "Desativado",
         "suggested": "Sugerido · {{when}}",
         "contact": "Permitir contato com {{host}}",
-        "files": "{{count}} arquivos",
+        "files_one": "{{count}} arquivo",
+        "files_many": "{{count}} arquivos",
+        "files_other": "{{count}} arquivos",
         "flagLine": "{{flag}}, linha {{line}}",
         "byline": "{{who}} · {{date}} · Não revisado",
         "someone": "Alguém",
@@ -31603,11 +31609,9 @@
       "sortName": "Nome",
       "sortManualDescription": "Arraste bots para ordenar. Novos bots vão para o topo.",
       "sortSmartDescription": "Bots que precisam de você, depois atividade mais recente.",
-      "filters": "Filtros",
       "hidePaused": "Ocultar bots pausados",
       "hideSleepingWorkers": "Ocultar workers inativos",
-      "hideSleepingWorkersAria": "Ocultar os espaços de trabalho de workers de um bot que não têm nada em execução",
-      "allHidden": "Todos os bots estão pausados e ocultos."
+      "hideSleepingWorkersAria": "Ocultar os espaços de trabalho de workers de um bot que não têm nada em execução"
     },
     "handToBot": {
       "cantMove": "Não é possível mover {{name}} para {{bot}} daqui.",
@@ -31972,6 +31976,7 @@
     "devinProduct": "Devin CLI",
     "codebuddyProduct": "CodeBuddy Code",
     "antigravityProduct": "Antigravity CLI",
+    "dshProduct": "DeepSeek Harness",
     "commandCopied": "Comando copiado",
     "commandNotCopied": "Não foi possível copiar o comando",
     "copyCommand": "Copiar",

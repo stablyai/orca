@@ -3605,6 +3605,8 @@
       "you": "你",
       "sendAgainHint": "再次发送此消息",
       "steerHint": "提交且不中断模型",
+      "interrupt": "中断并发送",
+      "interruptHint": "停止智能体当前这一轮，并立即发送这条消息",
       "sendNow": "立即发送"
     },
     "queuedMessageComposer": {
@@ -8832,6 +8834,8 @@
     "cloningName": "正在克隆 {{name}}",
     "cloneRepository": "克隆仓库",
     "clone": "克隆",
+    "cancelClone": "取消克隆",
+    "cancelCloneUnconfirmed": "无法确认是否已取消。克隆可能仍在继续。",
     "cloningElapsed": "正在克隆… {{elapsed}}",
     "repositoryUrl": "仓库 URL",
     "name": "名称",

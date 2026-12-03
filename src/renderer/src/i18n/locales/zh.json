@@ -8723,8 +8723,7 @@
             "title": "卡片样式",
             "copy": "选择侧边栏中工作区卡片的样式",
             "ariaLabel": "卡片样式",
-            "classic": "经典",
-            "experimental": "实验性"
+            "classic": "经典"
           },
           "appRail": {
             "title": "应用栏",
@@ -14689,7 +14688,6 @@
             "a6eda33521": "{{value0}} 标题",
             "02d8c04339": "使用 AI 生成 {{value0}} 详细信息",
             "aee92f8684": "生成",
-            "e868cec4e1": "生成…",
             "b355e740b2": "停止生成 {{value0}} 详细信息",
             "e1970d327d": "新建 {{value0}}",
             "f4c766f1ca": "为此运行选择代理和提示词模板",
@@ -20471,6 +20469,7 @@
         "planMode": "规划",
         "send": "发送",
         "alternateSteerHint": "{{shortcut}} 立即发送",
+        "alternateInterruptHint": "{{shortcut}} 中断并发送",
         "previewQueue": "加入队列",
         "previewSteer": "立即发送",
         "previewSteerQueued": "立即发送下一条",
@@ -21138,6 +21137,8 @@
         "steer": "立即发送",
         "send": "发送",
         "steerHint": "在智能体工作时立即发送",
+        "interrupt": "中断并发送",
+        "interruptHint": "停止智能体当前这一轮，并立即发送这条消息",
         "sendHint": "立即发送此消息",
         "delete": "删除",
         "moveChanged": "队列在此移动前发生了变化。请重新拖动该消息",
@@ -24138,14 +24139,15 @@
   },
   "sidebar": {
     "worktreeCardsIntroNotice": {
-      "title": "试试新卡片",
+      "title": "有新的卡片样式可用",
       "dismiss": "暂不",
-      "body": "每张卡片都会显示智能体状态、未读圆点和子项摘要",
-      "switchBack": "可随时在<path>工作区选项 › 卡片样式</path>中切换回来",
+      "body": "正在侧边栏中实时预览。",
       "switchLabel": "卡片样式",
       "classic": "经典",
+      "current": "当前",
       "new": "新样式",
       "keep": "保留新样式",
+      "keepCurrent": "保留当前样式",
       "useClassic": "使用经典",
       "laterToast": "可随时在 工作区选项 › 卡片样式 中试用新卡片",
       "saveFailedToast": "无法保存卡片样式。请重试",
@@ -24158,15 +24160,6 @@
     "projectsSection": {
       "collapse": "折叠 {{title}}",
       "expand": "展开 {{title}}"
-    },
-    "worktreeCardsUpdateNotice": {
-      "newLabel": "新功能",
-      "title": "工作树卡片",
-      "exampleChildren": "1 个子项",
-      "statusCaption": "标题会标出需要你的智能体",
-      "childrenCaption": "父工作树会汇总子工作树",
-      "unreadCaption": "<label>蓝点：</label>未读",
-      "dismiss": "关闭"
     },
     "revealFiltered": {
       "title": "显示隐藏的工作区？",
@@ -25270,10 +25263,14 @@
         "strandedOne": "有 1 个 Antigravity 会话可能仍在使用 {{previous}}，请手动重启以切换",
         "strandedOther": "有 {{count}} 个 Antigravity 会话可能仍在使用 {{previous}}，请手动重启以切换",
         "settingTitle": "在终端中运行 agy 时切换账户",
-        "settingDescription": "重启后会使用新账户继续每个终端对话；Orca 不知道对应对话时会开始新的对话。忙碌的会话会停止当前工作",
+        "settingDescription": "可恢复的空闲会话会自动切换。忙碌中或没有保存对话记录的会话会保持运行并提供重启选项。",
         "unsavedLogin": "agy 之前的登录",
         "freshRestarts_other": "{{count}} 个会开始新的对话，因为 Orca 不知道原来对应的是哪个对话"
-      }
+      },
+      "openSwitcherAria": "打开 Antigravity 详情和账号切换器",
+      "lastReadAgo": "上次读取 {{time}}",
+      "notReadYet": "尚未读取",
+      "notReadYetHint": "此账号处于活跃状态时更新"
     },
     "claude": {
       "added": "已添加账户，选择它即可将其用于你下次启动的 Claude",
@@ -25300,7 +25297,7 @@
           "restart": "重启",
           "running": "运行中"
         },
-        "settingAsk": "询问",
+        "settingAsk": "重启空闲会话",
         "dontAskAgain": "不再询问（自动重启）",
         "keep": "保持不变",
         "restartOne": "重启会话",
@@ -25308,7 +25305,7 @@
         "dontAskAgainHint": "可在设置 → AI 服务商账户中关闭此选项",
         "listLabel": "待重启的 Claude 会话",
         "settingTitle": "Claude 在终端中运行期间切换账户时",
-        "settingDescription": "重启后，每个终端对话都会在新账户上继续。忙碌的会话会中断当前工作",
+        "settingDescription": "空闲会话会自动在新账号上恢复。忙碌中的会话会继续运行并提供重启选项。",
         "settingRestart": "总是重启",
         "session": "Claude 会话",
         "restartingOther": "正在 {{account}} 上重启 {{count}} 个 Claude 会话",
@@ -25338,7 +25335,14 @@
         "hostAskOne": "1 个 Claude 会话仍在 {{previous}} 上",
         "hostAskOther": "{{count}} 个 Claude 会话仍在 {{previous}} 上",
         "hostAskDescription": "重启会停止正在进行的工作",
-        "hostAskRestart": "重启"
+        "hostAskRestart": "重启",
+        "heldBusyAndFresh": "{{count}} 个会话保持运行（{{busy}} 个正在工作，{{fresh}} 个将开启新对话）。",
+        "heldBusyOne": "1 个会话正在工作中，已保持运行。",
+        "heldBusyOther": "{{count}} 个会话正在工作中，已保持运行。",
+        "heldFreshOne": "1 个会话没有可恢复的对话记录，已保持运行。",
+        "heldFreshOther": "{{count}} 个会话没有可恢复的对话记录，已保持运行。",
+        "restartNowOne": "立即重启",
+        "restartNowOther": "重启 {{count}} 个"
       },
       "oauthUsage": {
         "title": "Claude 用量轮询",
@@ -28676,7 +28680,7 @@
         "notSent": "未发送",
         "retry": "重试",
         "discard": "放弃",
-        "reopened": "重新打开了此事项",
+        "reopenedTo": "重新打开了此事项，移至",
         "workerFailed": "工作者已停止：",
         "workerFinished": "工作者已完成：",
         "workerStarted": "工作者已启动：",
@@ -29404,7 +29408,7 @@
         "off": "关闭",
         "suggested": "建议 · {{when}}",
         "contact": "允许它访问 {{host}}",
-        "files": "{{count}} 个文件",
+        "files_other": "{{count}} 个文件",
         "flagLine": "{{flag}}，第 {{line}} 行",
         "byline": "{{who}} · {{date}} · 未经审核",
         "someone": "某人",
@@ -29949,11 +29953,9 @@
       "sortName": "名称",
       "sortManualDescription": "拖动 bots 进行排列。新 bots 会放在最上方",
       "sortSmartDescription": "需要你处理的 bots 优先，其次按最近活动排序",
-      "filters": "筛选条件",
       "hidePaused": "隐藏已暂停的 bots",
       "hideSleepingWorkers": "隐藏休眠的工作者",
-      "hideSleepingWorkersAria": "隐藏没有任何内容在运行的 bot 工作者工作区",
-      "allHidden": "所有 bots 均已暂停并隐藏"
+      "hideSleepingWorkersAria": "隐藏没有任何内容在运行的 bot 工作者工作区"
     },
     "lookSteps": {
       "slackThread": "Slack 话题",
@@ -31114,6 +31116,7 @@
     "devinProduct": "Devin CLI",
     "codebuddyProduct": "CodeBuddy Code",
     "antigravityProduct": "Antigravity CLI",
+    "dshProduct": "DeepSeek Harness",
     "commandCopied": "命令已复制",
     "commandNotCopied": "无法复制命令",
     "copyCommand": "复制",

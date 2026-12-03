@@ -10,7 +10,7 @@ const {
   readdirSync,
   writeFileSync
 } = require('node:fs')
-const { join, relative, resolve, sep } = require('node:path')
+const { basename, join, relative, resolve, sep } = require('node:path')
 const {
   ORCAD_TEMPLATE_MANIFEST_FILENAME,
   ORCAD_TEMPLATE_TARGETS_DIR
@@ -36,6 +36,11 @@ const orcadTemplateNodeModulesExtraResource = {
 }
 // Exclude whole tree from automatic codesign (ELF/PE); afterPack signs darwin files and reseals their hashes before app signing.
 const orcadTemplateMacSignIgnore = ['/orcad-template/']
+
+/** Only the orcad server binary gets the app entitlements; template helpers sign with defaults. */
+function orcadTemplateMacEntitlements(binaryPath, appEntitlementsPath) {
+  return basename(binaryPath) === 'orcad' ? appEntitlementsPath : undefined
+}
 
 // Mach-O thin (both byte orders, 32/64-bit) and fat headers.
 const MACH_O_MAGICS = new Set(['feedface', 'feedfacf', 'cefaedfe', 'cffaedfe', 'cafebabe'])
@@ -184,6 +189,7 @@ module.exports = {
   isOrcadTemplateRequired,
   orcadTemplateExtraResource,
   orcadTemplateNodeModulesExtraResource,
+  orcadTemplateMacEntitlements,
   orcadTemplateMacSignIgnore,
   resealOrcadTemplateManifest,
   resealSignedWindowsApp

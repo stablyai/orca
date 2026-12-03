@@ -10,11 +10,8 @@ import {
 } from '../provider-process/provider-process-launch'
 import { AntigravityChatAuthConfigSchema } from '../../shared/agent-accounts/antigravity/antigravity-chat-auth-config'
 import { assertAntigravityChatAuthPublished } from './antigravity-chat-auth-publication'
-import {
-  checkAntigravityHostAcp,
-  checkAntigravityHostAcpCompatible,
-  forgetAntigravityHostAcpChecks
-} from './antigravity-host-acp'
+import { checkAntigravityHostAcp, forgetAntigravityHostAcpChecks } from './antigravity-host-acp'
+import { antigravityUserHome } from './antigravity-chat-user-skills'
 import { agyCredentialPresence } from './agy-credential-presence'
 import { envValue } from './antigravity-chat-credential'
 import { antigravityChatSignIn } from './antigravity-chat-account'
@@ -245,19 +242,21 @@ export async function antigravityAgySignIn(
 }
 
 async function readAgySignIn(input: AcpHostBackendInput): Promise<AntigravityAgySignIn> {
-  const { command, env, envToDelete, homePath } = input
-  if (!isAbsolute(command)) {
+  if (!isAbsolute(input.command)) {
     return 'notInstalled'
   }
   const childEnv = resolveProviderChildEnv(input, process.env)
+  const homePath = antigravityUserHome(childEnv)
+  const probe = { ...input, homePath }
   const presence = await agyCredentialPresence(homePath, { env: childEnv })
   if (presence === 'locked' || (presence === 'absent' && !agyHomeUsesGateway(input, childEnv))) {
-    const compatible = await checkAntigravityHostAcpCompatible(command, env, envToDelete, {
+    const compatible = await checkAntigravityHostAcp(probe, {
+      sessions: false,
       start: input.startsProgram
     })
     return compatible === 'ready' && presence === 'absent' ? 'signedOut' : 'unknown'
   }
-  const answer = await checkAntigravityHostAcp(command, env, envToDelete)
+  const answer = await checkAntigravityHostAcp(probe, { sessions: true })
   return answer === 'ready' ? 'signedIn' : answer === 'signedOut' ? 'signedOut' : 'unknown'
 }
 

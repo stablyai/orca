@@ -12,9 +12,10 @@ import type { WorkspaceCleanupEvaluationInput } from '../../../shared/workspace-
 import { worktreeWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import type { RuntimeWorktreePsSummary } from '../../../shared/worktree/catalog/runtime-worktree-contracts'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
-import type {
-  BotOrchestrationSnapshot,
-  BotOrchestrationWorktreeEvidence
+import {
+  hasBotOrchestrationHold,
+  type BotOrchestrationSnapshot,
+  type BotOrchestrationWorktreeEvidence
 } from './workspace-cleanup-bot-orchestration'
 import {
   collectWorktreePrItemRefs,
@@ -236,7 +237,7 @@ export function evaluateBotWorkspaceEvidence(args: {
   if (automationIndex.recurringTargetWorktreeIds.has(summary.worktreeId)) {
     blockers.push('bot-workspace-shared')
   }
-  if (orch && (orch.hasActiveOrRetainedWorker || orch.hasPendingQuestion || orch.hasUnreadReport)) {
+  if (hasBotOrchestrationHold(orch)) {
     blockers.push('bot-work-active')
   }
 
