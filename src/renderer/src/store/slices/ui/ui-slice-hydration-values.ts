@@ -146,8 +146,8 @@ export function hydrateOneShotNoticesSeen(
   | 'usageEmptyStateDismissed'
   | 'codexTerminalServerIsolationNoticeSeen'
   | 'codexSharedSettingsNoticeSeen'
-  | 'worktreeCardsUpdateNoticeSeen'
   | 'worktreeCardsIntroNoticeSeen'
+  | 'worktreeCardsV2IntroNoticeSeen'
   | 'claudeDiffPanelNoticeSeen'
 > {
   return {
@@ -155,8 +155,8 @@ export function hydrateOneShotNoticesSeen(
     usageEmptyStateDismissed: ui.usageEmptyStateDismissed === true,
     codexTerminalServerIsolationNoticeSeen: ui.codexTerminalServerIsolationNoticeSeen === true,
     codexSharedSettingsNoticeSeen: ui.codexSharedSettingsNoticeSeen === true,
-    worktreeCardsUpdateNoticeSeen: ui.worktreeCardsUpdateNoticeSeen === true,
     worktreeCardsIntroNoticeSeen: ui.worktreeCardsIntroNoticeSeen === true,
+    worktreeCardsV2IntroNoticeSeen: ui.worktreeCardsV2IntroNoticeSeen === true,
     claudeDiffPanelNoticeSeen: ui.claudeDiffPanelNoticeSeen === true
   }
 }
