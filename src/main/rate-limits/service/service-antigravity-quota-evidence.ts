@@ -12,8 +12,15 @@ import {
 } from '../providers/antigravity/antigravity-usage-credential-gate'
 
 export abstract class RateLimitServiceAntigravityQuotaEvidence extends RateLimitServiceFetchPolicy {
+  protected accountSwitchingEnabled = () => false
+
+  setAccountSwitchingEnabled(read: () => boolean): void {
+    this.accountSwitchingEnabled = read
+  }
+
   canReadAntigravityQuotaEvidence(): boolean {
     return (
+      this.accountSwitchingEnabled() &&
       this.antigravityFetchTarget.runtime === 'host' &&
       this.antigravityFetchTarget.wslDistro === null &&
       this.isProviderUsageEnabled('antigravity')

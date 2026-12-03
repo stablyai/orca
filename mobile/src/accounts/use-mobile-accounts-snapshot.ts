@@ -40,13 +40,21 @@ export function useMobileAccountsSnapshot({
   const queryClient = useQueryClient()
   const { data, dataUpdatedAt } = useQuery(accountsSnapshotOptions(hostId))
   const orderSignalled = useHostSettingsChangeSignal(hostId, client)
-  const { data: order, refetch: refreshOrder } = useHostQuery(
+  const {
+    data: savedOrder,
+    dataUpdatedAt: orderReadAt,
+    refetch: refreshOrder
+  } = useHostQuery(
     accountOrderQuery,
     { hostId, client },
     ACCOUNTS_HOST_TARGET,
     NO_ACCOUNT_ORDER_INPUT,
     { enabled: connState === 'connected', staleTime: orderSignalled ? Infinity : undefined }
   )
+  const order =
+    connState === 'connected' && lastConnectedAt !== null && orderReadAt >= lastConnectedAt
+      ? savedOrder
+      : undefined
   // Dated by when its read was sent, so a failure from an earlier connection doesn't outlive it.
   const [failure, setFailure] = useState<{ message: string; at: number } | null>(null)
   const [refreshing, setRefreshing] = useState(false)

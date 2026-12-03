@@ -183,7 +183,10 @@ function readIncludedGeminiQuota(groups: unknown[]): AntigravityQuotaReading | u
 }
 
 /** Null means no valid usage reply, distinct from a successful empty quota payload. */
-export function parseAntigravityUsageEnvelope(value: unknown): AntigravityUsageReading | null {
+export function parseAntigravityUsageEnvelope(
+  value: unknown,
+  includeEvidence = false
+): AntigravityUsageReading | null {
   if (!isRecord(value)) {
     return null
   }
@@ -213,7 +216,7 @@ export function parseAntigravityUsageEnvelope(value: unknown): AntigravityUsageR
     weekly: deriveMostConstrainedWindow(windowsOf(WEEKLY_WINDOW_MINUTES)),
     buckets,
     description: readString(data.description),
-    quota: readIncludedGeminiQuota(data.groups)
+    ...(includeEvidence ? { quota: readIncludedGeminiQuota(data.groups) } : {})
   }
 }
 
@@ -236,8 +239,13 @@ function findInStdoutEnvelopes<T>(stdout: string, read: (value: unknown) => T | 
   return null
 }
 
-export function parseAntigravityUsageStdout(stdout: string): AntigravityUsageReading | null {
-  return findInStdoutEnvelopes(stdout, parseAntigravityUsageEnvelope)
+export function parseAntigravityUsageStdout(
+  stdout: string,
+  includeEvidence = false
+): AntigravityUsageReading | null {
+  return findInStdoutEnvelopes(stdout, (value) =>
+    parseAntigravityUsageEnvelope(value, includeEvidence)
+  )
 }
 
 /** agy's own error text from a `{"status":"ERROR","error":…}` print envelope. */

@@ -109,36 +109,41 @@ afterEach(() => {
 })
 
 it('offers only fresh included quota bound to the cut, vault, native login and target', async () => {
-  const h = harness(credential('alpha', 1))
+  let experiment = true
+  const h = harness(credential('alpha', 1), { accountSwitchingEnabled: () => experiment })
   const alpha = (await h.service.addCurrentAccount()).activeAccountId!
   h.setNative(credential('bravo', 2))
   const bravo = (await h.service.addCurrentAccount()).activeAccountId!
   const rateLimits = new RateLimitService()
+  rateLimits.setAccountSwitchingEnabled(() => experiment)
   rateLimits.setAntigravityAccountUsageRecorder(recorderFor(h.service))
   const resetsAt = START + 86_400_000
   const observe = async (remainingFraction: number) => {
-    const quota = parseAntigravityUsageEnvelope({
-      status: 'SUCCESS',
-      command: {
-        name: 'usage',
-        data: {
-          groups: [
-            {
-              name: 'Gemini models',
-              buckets: [
-                {
-                  id: 'gemini-weekly',
-                  window: 'weekly',
-                  remaining_fraction: remainingFraction,
-                  disabled: false,
-                  reset_time: new Date(resetsAt).toISOString()
-                }
-              ]
-            }
-          ]
+    const quota = parseAntigravityUsageEnvelope(
+      {
+        status: 'SUCCESS',
+        command: {
+          name: 'usage',
+          data: {
+            groups: [
+              {
+                name: 'Gemini models',
+                buckets: [
+                  {
+                    id: 'gemini-weekly',
+                    window: 'weekly',
+                    remaining_fraction: remainingFraction,
+                    disabled: false,
+                    reset_time: new Date(resetsAt).toISOString()
+                  }
+                ]
+              }
+            ]
+          }
         }
-      }
-    })!
+      },
+      true
+    )!
     const reading = antigravityOk(quota.weekly!.usedPercent)
     reading.usageMetadata = {
       ...reading.usageMetadata,
@@ -177,6 +182,16 @@ it('offers only fresh included quota bound to the cut, vault, native login and t
       spentUntil: resetsAt,
       candidates: [{ accountId: bravo }]
     })
+    const before = (await h.service.listAccounts()).accounts.map(({ id }) => id)
+    await h.service.reorderAccounts(before.toReversed())
+    expect((await h.service.listAccounts()).accounts.map(({ id }) => id)).toEqual(
+      before.toReversed()
+    )
+    experiment = false
+    expect(await rateLimits.readAntigravityQuotaEvidence(input)).toBeNull()
+    await expect(h.service.reorderAccounts(before)).rejects.toThrow('experiment is disabled')
+    expect((await h.service.listAccounts()).accounts.map(({ id }) => id)).toEqual(before)
+    experiment = true
     expect(
       await rateLimits.readAntigravityQuotaEvidence({
         ...input,

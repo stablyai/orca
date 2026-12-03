@@ -1,3 +1,4 @@
+import type { ProviderAccountOrder } from '../agent-accounts/provider-account-order'
 import type { WorkspaceChatHistorySettings } from './workspace-chat-history-settings'
 import type { AntigravityChatAuthSettings } from '../agent-accounts/antigravity/antigravity-chat-auth-config'
 import type { EmulatorOpeningSettings } from '../emulator/emulator-opening-preferences'
@@ -99,4 +100,7 @@ export type GlobalSettingsBase = AntigravityChatAuthSettings &
   NewTabMenuSettings &
   UiLanguageSettings &
   ChatDeleteSettings &
-  FloatingWorkspaceRolloutSettings
+  FloatingWorkspaceRolloutSettings & {
+    experimentalAccountSwitching?: boolean
+    providerAccountOrder?: ProviderAccountOrder
+  }

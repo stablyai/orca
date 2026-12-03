@@ -59,6 +59,7 @@ export type AntigravityUsageReadDeps = {
     readWithoutPrompt?(): Promise<AntigravityQuietRead>
   }
   logins: AntigravityLoginReader
+  accountSwitchingEnabled: () => boolean
   parseCredential: (contents: string) => AntigravityNativeCredential
   matches: (account: StoredAntigravityAccount, current: AntigravityNativeCredential) => boolean
 }
@@ -79,7 +80,7 @@ export async function resolvePromptFreeLogin(
       login: {
         kind: 'credential',
         credential,
-        oauthGrant: antigravityOAuthGrant(credential),
+        oauthGrant: deps.accountSwitchingEnabled() ? antigravityOAuthGrant(credential) : undefined,
         key: antigravityCredentialLoginKey(matched, credential),
         accountId: matched?.id ?? null,
         email: credential.identity?.email ?? matched?.email ?? null
@@ -108,7 +109,7 @@ export async function resolvePromptFreeLogin(
       login: {
         kind: 'keychain',
         fingerprint: quiet.fingerprint,
-        oauthGrant: quiet.settled ? known?.oauthGrant : undefined,
+        oauthGrant: deps.accountSwitchingEnabled() && quiet.settled ? known?.oauthGrant : undefined,
         accountId: activeAccountId,
         email: known?.email ?? matched?.email ?? null
       },
@@ -189,7 +190,9 @@ export async function recordAntigravityUsageReading(
   if (account?.id && limits.status === 'ok') {
     const saved = vault.accounts.find((entry) => entry.id === account.id)
     if (saved) {
-      const quota = limits.usageMetadata?.antigravityQuota
+      const quota = deps.accountSwitchingEnabled()
+        ? limits.usageMetadata?.antigravityQuota
+        : undefined
       const grant = before.oauthGrant
       const trusted =
         quota &&
@@ -231,7 +234,14 @@ export async function seedAntigravityCachedUsage(
     const recorded = saved?.usage?.find((entry) =>
       isSameAntigravityUsageTarget(entry.target, target)
     )
-    if (saved && !(recorded?.quotaEvidence && recorded.rateLimits.updatedAt >= limits.updatedAt)) {
+    if (
+      saved &&
+      !(
+        deps.accountSwitchingEnabled() &&
+        recorded?.quotaEvidence &&
+        recorded.rateLimits.updatedAt >= limits.updatedAt
+      )
+    ) {
       saved.usage = withStoredAntigravityReading(saved, target, {
         ...limits,
         usageMetadata: {

@@ -1,9 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import type { AntigravityAccountState } from '../../shared/agent-accounts/antigravity/antigravity-account-types'
-import {
-  isCompleteProviderAccountOrder,
-  normalizeProviderAccountOrder
-} from '../../shared/agent-accounts/provider-account-order'
+import { orderedAntigravityVault, reorderAntigravityVault } from './native-account-order'
 import {
   parseAntigravityNativeCredential,
   type AntigravityNativeCredential
@@ -54,10 +51,14 @@ export class AntigravityAccountService {
     private readonly now: () => number = Date.now,
     private readonly lookupIdentity = fetchGoogleIdentity,
     // Only the host's service restores at launch; absent, launches still refuse a moved login.
-    private readonly launchRestore?: AntigravityLaunchRestore
+    private readonly launchRestore?: AntigravityLaunchRestore,
+    private readonly accountSwitchingEnabled = () => false
   ) {
-    this.logins = new AntigravityLoginReader(backend, store, (account, login) =>
-      this.matches(account, login)
+    this.logins = new AntigravityLoginReader(
+      backend,
+      store,
+      (account, login) => this.matches(account, login),
+      accountSwitchingEnabled
     )
   }
 
@@ -84,29 +85,28 @@ export class AntigravityAccountService {
   private async listKeychainLogin(fingerprint: string, persist: boolean) {
     const vault = await this.store.read()
     const login = await this.logins.listed(vault, fingerprint, persist)
-    return antigravityAccountState(vault, login, Boolean(this.launchRestore), this.now())
+    return antigravityAccountState(
+      orderedAntigravityVault(vault, this.accountSwitchingEnabled()),
+      login,
+      Boolean(this.launchRestore),
+      this.now()
+    )
   }
 
   /** Reads only Orca's saved accounts, never agy's login, and waits on no other account work. */
   async readSelection(): Promise<{ selectedAccountId: string | null; accountIds: string[] }> {
-    const vault = await this.store.read()
+    const vault = orderedAntigravityVault(await this.store.read(), this.accountSwitchingEnabled())
     return {
       selectedAccountId: vault.selectedAccountId,
-      accountIds: vault.accounts.map((account) => account.id)
+      accountIds: vault.accounts.map(({ id }) => id)
     }
   }
 
   reorderAccounts(accountIds: readonly string[]): Promise<void> {
-    return this.serialize(async () => {
-      const vault = await this.store.read()
-      if (!isCompleteProviderAccountOrder(vault.accounts, accountIds)) {
-        throw new Error('Saved Antigravity accounts changed. Refresh before reordering again.')
-      }
-      if (vault.accounts.some(({ id }, index) => id !== accountIds[index])) {
-        vault.accounts = [...normalizeProviderAccountOrder(vault.accounts, accountIds)]
-        await this.store.write(vault)
-      }
-    }, false)
+    return this.serialize(
+      () => reorderAntigravityVault(this.store, accountIds, this.accountSwitchingEnabled),
+      false
+    )
   }
 
   /** Runs a prompt-free usage read/cache operation inside this service's non-prompting queue. */
@@ -128,6 +128,7 @@ export class AntigravityAccountService {
       store: this.store,
       backend: this.backend,
       logins: this.logins,
+      accountSwitchingEnabled: this.accountSwitchingEnabled,
       parseCredential: this.backend.parse ?? parseAntigravityNativeCredential,
       matches: (account, current) => this.matches(account, current)
     }
@@ -319,7 +320,12 @@ export class AntigravityAccountService {
     current: AntigravityNativeCredential | null
   }): AntigravityAccountState {
     const login = current ? this.logins.view(vault, current) : null
-    return antigravityAccountState(vault, login, Boolean(this.launchRestore), this.now())
+    return antigravityAccountState(
+      orderedAntigravityVault(vault, this.accountSwitchingEnabled()),
+      login,
+      Boolean(this.launchRestore),
+      this.now()
+    )
   }
 
   private serialize<T>(operation: () => Promise<T>, mayPrompt = true): Promise<T> {

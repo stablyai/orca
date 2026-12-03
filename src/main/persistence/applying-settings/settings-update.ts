@@ -45,10 +45,7 @@ import {
 } from './terminal-settings-migrations'
 import { chatHistoryDeletionUpdates } from '../../../shared/settings/workspace-chat-history-settings'
 import { applyProviderAccountOrderUpdate } from './provider-account-order-update'
-import {
-  AutomaticAccountSwitchingSchema,
-  automaticAccountSwitchHistoryWrites
-} from '../../../shared/settings/host-owned-settings'
+import { applyAutomaticAccountSwitchSettingsUpdate } from './automatic-account-switch-settings-update'
 
 export type SettingsMutationOperations = {
   state: PersistedState
@@ -64,14 +61,8 @@ export function updateSettings(
   options: { notifyListeners?: boolean; originWebContentsId?: number } = {}
 ): GlobalSettings {
   const sanitizedUpdates = normalizeWorkspaceDirSetting(stripRetiredGlobalSettings(updates))
-  if (!automaticAccountSwitchHistoryWrites.delete(updates)) {
-    delete sanitizedUpdates.automaticAccountSwitchHistory
-  }
   applyProviderAccountOrderUpdate(operations.state.settings, sanitizedUpdates)
-  if (updates.automaticAccountSwitching !== undefined) {
-    const acceptance = AutomaticAccountSwitchingSchema.parse(updates.automaticAccountSwitching)
-    sanitizedUpdates.automaticAccountSwitching = acceptance ? { acceptedAt: Date.now() } : undefined
-  }
+  applyAutomaticAccountSwitchSettingsUpdate(operations.state.settings, updates, sanitizedUpdates)
   if (
     'providerAccountOrder' in updates &&
     sanitizedUpdates.providerAccountOrder === undefined &&
