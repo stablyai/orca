@@ -234,11 +234,14 @@ function getEffectiveWorktreeBasePath(
     return resolveWslRepoWorktreeBasePath(repo.path, basePath)
   }
   // Settings stores a per-host Workspace directory separately from the client default.
-  return getEffectiveHostSetting(
-    settings,
-    getRepoExecutionHostId(repo),
-    'defaultWorktreeLocation',
-    settings.workspaceDir
+  return resolveWslRepoWorktreeBasePath(
+    repo.path,
+    getEffectiveHostSetting(
+      settings,
+      getRepoExecutionHostId(repo),
+      'defaultWorktreeLocation',
+      settings.workspaceDir
+    )
   )
 }
 

@@ -125,6 +125,24 @@ describe('host workspace directory', () => {
     ).toBe('/workspaces')
   })
 
+  it('converts the host override for a WSL repo into that distro UNC path', () => {
+    expect(
+      getWorktreeCreationLayout(
+        {
+          path: '\\\\wsl.localhost\\Ubuntu\\home\\dev\\app',
+          executionHostId: 'runtime:wsl'
+        },
+        {
+          nestWorkspaces: true,
+          workspaceDir: clientDefault,
+          hostSettingOverrides: {
+            'runtime:wsl': { defaultWorktreeLocation: '/workspaces' }
+          }
+        }
+      ).path
+    ).toBe('\\\\wsl.localhost\\Ubuntu\\workspaces')
+  })
+
   it('keeps a repo-specific base ahead of the host override', () => {
     expect(
       getWorktreeCreationLayout(
