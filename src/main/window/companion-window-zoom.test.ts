@@ -3,6 +3,7 @@ import { getDefaultSettings, getDefaultUIState } from '../../shared/orca-profile
 import type { NativeSettingsProjection } from '../core-desktop/native-settings-projection'
 import { createOrFocusDashboardPopout } from './dashboard-popout-window'
 import { createOrFocusWorkspaceSpaceWindow } from './workspace-space-window'
+import { openAppWindow } from './app-window-factory'
 
 vi.mock('electron', async () => {
   const { EventEmitter } = await import('node:events')
@@ -95,4 +96,23 @@ describe('companion window zoom chords', () => {
       expect(window.webContents.getZoomLevel()).toBe(0)
     }
   )
+
+  it('keeps deny-all session permissions and companion zoom off full windows', () => {
+    const full = track(
+      openAppWindow({
+        kind: 'workspace',
+        html: 'index.html',
+        restore: 'none',
+        title: () => 'Orca',
+        size: { width: 800, height: 600, minWidth: 400, minHeight: 300 },
+        nativeSettings
+      })
+    )
+    expect(full.webContents.session.setPermissionRequestHandler).not.toHaveBeenCalled()
+    expect(full.webContents.session.setPermissionCheckHandler).not.toHaveBeenCalled()
+    expect(pressKey(full, '=', 'Equal')).toBe(false)
+
+    const companion = track(createOrFocusDashboardPopout(null))
+    expect(companion.webContents.session.setPermissionCheckHandler).toHaveBeenCalled()
+  })
 })

@@ -27,7 +27,8 @@ class FakeWebContents extends EventEmitter {
   type: ReturnType<WebContents['getType']> = 'window'
   isDestroyed = (): boolean => this.destroyed
   getType = (): ReturnType<WebContents['getType']> => this.type
-  getURL = (): string => 'file:///orca/index.html'
+  url = 'file:///orca/index.html'
+  getURL = (): string => this.url
 }
 
 class FakeWindow extends EventEmitter {
@@ -119,5 +120,16 @@ describe('app window registry', () => {
     // Packaged builds trust nothing once no full window is registered.
     expect(isTrustedMainRendererSender(main.webContents)).toBe(false)
     expect(isTrustedMainRendererSender(dashboard.webContents)).toBe(false)
+  })
+
+  it('never lets the dev-origin fallback trust a registered companion', () => {
+    vi.stubEnv('ELECTRON_RENDERER_URL', 'http://localhost:5173')
+    const dashboard = open('dashboard')
+    dashboard.webContents.url = 'http://localhost:5173/popout.html'
+    const unregistered = new FakeWebContents()
+    unregistered.url = 'http://localhost:5173/index.html'
+
+    expect(isTrustedMainRendererSender(dashboard.webContents)).toBe(false)
+    expect(isTrustedMainRendererSender(unregistered)).toBe(true)
   })
 })

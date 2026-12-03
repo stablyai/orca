@@ -13,6 +13,7 @@ import { sharedPreloadWindowArguments } from './shared-preload-window-arguments'
 import { isMacAppPasteInput } from './editing/mac-app-paste-input'
 import {
   appWindowOfKind,
+  appWindowTrust,
   isSingletonAppWindowKind,
   registerAppWindow,
   type AppWindowKind,
@@ -27,8 +28,8 @@ import type { WindowRect } from './presentation/window-bounds-validation'
 export type OpenAppWindowOptions = {
   kind: AppWindowKind
   html: string
-  // Companion windows get an isolated session so Chromium's per-origin zoom stays local.
-  partition: string
+  // Companion windows get an isolated session so Chromium's per-origin zoom stays local; full windows share the main session.
+  partition?: string
   restore: AppWindowRestore
   title: () => string
   size: { width: number; height: number; minWidth: number; minHeight: number }
@@ -58,6 +59,7 @@ function focusExisting(window: BrowserWindow): BrowserWindow {
 /** Create a registered app window, or focus the live one of a singleton kind. */
 export function openAppWindow(options: OpenAppWindowOptions): BrowserWindow {
   const { kind, nativeSettings, size } = options
+  const companion = appWindowTrust(kind) === 'companion'
   const existing = isSingletonAppWindowKind(kind) ? appWindowOfKind(kind) : null
   if (existing) {
     return focusExisting(existing)
@@ -82,7 +84,7 @@ export function openAppWindow(options: OpenAppWindowOptions): BrowserWindow {
     webPreferences: {
       preload: desktopPreloadPath(),
       sandbox: true,
-      partition: options.partition,
+      ...(options.partition ? { partition: options.partition } : {}),
       // No webviews run here; disable embedding and omit host identity so client-placed pages stay mirrors.
       webviewTag: false,
       additionalArguments: sharedPreloadWindowArguments()
@@ -90,11 +92,13 @@ export function openAppWindow(options: OpenAppWindowOptions): BrowserWindow {
   })
   registerAppWindow(window, { kind, restore: options.restore })
   installPrivilegedWindowNavigationPolicy(window.webContents)
-  // Isolated sessions do not inherit the main session's deny-by-default permission policy.
-  window.webContents.session.setPermissionRequestHandler((_contents, _permission, callback) =>
-    callback(false)
-  )
-  window.webContents.session.setPermissionCheckHandler(() => false)
+  if (companion) {
+    // Isolated sessions do not inherit the main session's deny-by-default permission policy.
+    window.webContents.session.setPermissionRequestHandler((_contents, _permission, callback) =>
+      callback(false)
+    )
+    window.webContents.session.setPermissionCheckHandler(() => false)
+  }
   options.onOpened?.(window)
 
   // Apply persisted app zoom or the window always opens at 100%.
@@ -125,7 +129,10 @@ export function openAppWindow(options: OpenAppWindowOptions): BrowserWindow {
       }
     })
   }
-  installCompanionWindowZoom(window, options.getKeybindings)
+  // Full windows keep the renderer's own shortcut routing for zoom.
+  if (companion) {
+    installCompanionWindowZoom(window, options.getKeybindings)
+  }
 
   window.once('ready-to-show', () => {
     showWindowWithoutStealingFocus(window)

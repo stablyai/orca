@@ -27,6 +27,10 @@ const TRUST_BY_KIND: Record<AppWindowKind, AppWindowTrust> = {
   space: 'companion'
 }
 
+export function appWindowTrust(kind: AppWindowKind): AppWindowTrust {
+  return TRUST_BY_KIND[kind]
+}
+
 // Singletons key by kind so the key stays stable across launches without persistence.
 const SINGLETON_KINDS: ReadonlySet<AppWindowKind> = new Set(['main', 'dashboard', 'space'])
 
@@ -45,7 +49,7 @@ export function registerAppWindow(
   const entry: AppWindowEntry = {
     windowKey: options.windowKey ?? (isSingletonAppWindowKind(kind) ? kind : randomUUID()),
     kind,
-    trust: TRUST_BY_KIND[kind],
+    trust: appWindowTrust(kind),
     restore: options.restore,
     webContentsId: contents.id,
     window

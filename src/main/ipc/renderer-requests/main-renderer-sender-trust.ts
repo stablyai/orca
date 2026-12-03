@@ -8,8 +8,13 @@ export function isTrustedMainRendererSender(sender: MainRendererSender): boolean
   if (sender.isDestroyed() || sender.getType() !== 'window') {
     return false
   }
+  // A registered window is trusted by its kind alone, so the dev fallback can never admit a companion.
+  const entry = windowOfSender(sender)
+  if (entry) {
+    return entry.trust === 'full'
+  }
   if (hasFullTrustWindow()) {
-    return windowOfSender(sender)?.trust === 'full'
+    return false
   }
 
   const rendererUrl = process.env.ELECTRON_RENDERER_URL
