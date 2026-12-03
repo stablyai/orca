@@ -11,7 +11,7 @@ import {
 } from './workspace-layout-load-slice'
 import {
   cachedSessionRefs,
-  noteSlicedSessionPatch,
+  MAX_SLICED_WORKSPACES,
   type SessionRefsIndex
 } from './workspace-layout-session-refs-cache'
 import type {
@@ -19,11 +19,6 @@ import type {
   WorkspaceLayoutLoadContext
 } from './workspace-layout-load-types'
 import type { WorkspaceSessionState } from '../../workspace-session/workspace-session-state-types'
-
-export { noteSlicedSessionPatch }
-
-/** Past this many tied workspaces a whole load is as cheap and simpler to trust. */
-const MAX_SLICED_WORKSPACES = 64
 
 export const tabShareRef = (tabId: string): string => `tab:${tabId}`
 export const groupShareRef = (groupId: string): string => `group:${groupId}`

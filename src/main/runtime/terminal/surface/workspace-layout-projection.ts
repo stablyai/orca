@@ -12,7 +12,10 @@ import {
 } from './projected-layout-partition'
 import { loadWholePartition, reloadWorkspaces } from './workspace-layout-partition-reload'
 import { isMainLayoutCacheOracleEnabled } from './layout-cache-oracle-gate'
-import { verifyPartialPartitionReload } from './partition-reload-oracle'
+import {
+  verifyIncrementalProjectionRoutes,
+  verifyPartialPartitionReload
+} from './partition-reload-oracle'
 
 export { runtimeLayoutLoadContext, type ProjectedLayout }
 
@@ -34,6 +37,7 @@ export class WorkspaceLayoutProjection {
   private partitions = new Map<ExecutionHostId, ProjectedPartition>()
   private stale: StaleWorkspaces = 'all'
   private routedHostIds: readonly ExecutionHostId[] = []
+  private routedListingToken: unknown = undefined
   private routesDirty = true
   private pendingRouteKeys = new Map<ExecutionHostId, Set<string> | 'whole'>()
   /** Keep routing failures separate so they cannot suppress later projection/listener errors. */
@@ -43,6 +47,8 @@ export class WorkspaceLayoutProjection {
     private readonly deps: {
       store: () => ProjectionStore | null
       homeHostId: (key: string) => ExecutionHostId | null
+      /** Opaque token that changes whenever worktree listings change (e.g. twin-repo re-homes). */
+      routeListingToken?: () => unknown
     }
   ) {}
 
@@ -55,6 +61,7 @@ export class WorkspaceLayoutProjection {
     this.partitions.clear()
     this.stale = 'all'
     this.routedHostIds = []
+    this.routedListingToken = undefined
     this.routesDirty = true
     this.pendingRouteKeys.clear()
   }
@@ -125,10 +132,12 @@ export class WorkspaceLayoutProjection {
     this.partitions = partitions
     const pending = this.pendingRouteKeys
     this.pendingRouteKeys = new Map()
+    const listingToken = this.deps.routeListingToken?.()
     const canIncremental =
       ORCA_LAYOUT_OWNER_IS_MAIN &&
       canTrustRouteCache &&
       !this.routesDirty &&
+      listingToken === this.routedListingToken &&
       sameHostIds &&
       hostIds.length === 1 &&
       this.published.size > 0 &&
@@ -151,10 +160,14 @@ export class WorkspaceLayoutProjection {
           }
         }
       }
+      if (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') {
+        verifyIncrementalProjectionRoutes(this.published, () => this.route(partitions))
+      }
       return { published: this.published, changedKeys }
     }
     this.published = this.route(partitions)
     this.routedHostIds = [...hostIds]
+    this.routedListingToken = listingToken
     this.routesDirty = false
     return { published: this.published, changedKeys: null }
   }

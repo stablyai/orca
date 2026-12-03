@@ -15,26 +15,87 @@ import type {
 } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-types'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 
-/** Records how a partial reload derived a partition read from the previous one. */
-export type PartialReloadDelta = {
-  previous: LoadedWorkspaceLayoutRead
-  keys: readonly string[]
-  moved: boolean
+export const MAX_PARTIAL_RELOAD_DELTA_CHAIN = 8
+
+type PartitionDeltaLog = {
+  nextRevision: number
+  entries: { revision: number; keys: readonly string[]; moved: boolean }[]
 }
 
-const partialReloadDeltas = new WeakMap<LoadedWorkspaceLayoutRead, PartialReloadDelta>()
-
-export function partialReloadDeltaOf(
-  loaded: LoadedWorkspaceLayoutRead
-): PartialReloadDelta | undefined {
-  return partialReloadDeltas.get(loaded)
-}
+/** Per-read lineage handle: holds only bounded string-key entries and never retains earlier partition reads. */
+const partitionReadRevisions = new WeakMap<
+  LoadedWorkspaceLayoutRead,
+  { log: PartitionDeltaLog; revision: number }
+>()
 
 export function recordPartialReloadDelta(
   loaded: LoadedWorkspaceLayoutRead,
-  delta: PartialReloadDelta
+  delta: { previous: LoadedWorkspaceLayoutRead; keys: readonly string[]; moved: boolean }
 ): void {
-  partialReloadDeltas.set(loaded, delta)
+  const prevInfo = partitionReadRevisions.get(delta.previous)
+  if (prevInfo && prevInfo.revision === prevInfo.log.nextRevision) {
+    const revision = ++prevInfo.log.nextRevision
+    prevInfo.log.entries.push({ revision, keys: delta.keys, moved: delta.moved })
+    if (prevInfo.log.entries.length > MAX_PARTIAL_RELOAD_DELTA_CHAIN) {
+      prevInfo.log.entries.shift()
+    }
+    partitionReadRevisions.set(loaded, { log: prevInfo.log, revision })
+    return
+  }
+  const log: PartitionDeltaLog = {
+    nextRevision: 1,
+    entries: [{ revision: 1, keys: delta.keys, moved: delta.moved }]
+  }
+  partitionReadRevisions.set(delta.previous, { log, revision: 0 })
+  partitionReadRevisions.set(loaded, { log, revision: 1 })
+}
+
+/** Collect keys partially reloaded between `previous` and `current`; null on move, fork, whole reload, or cap overflow. */
+export function partialReloadKeysBetween(
+  previous: LoadedWorkspaceLayoutRead,
+  current: LoadedWorkspaceLayoutRead
+): Set<string> | null {
+  if (previous === current) {
+    return new Set()
+  }
+  const prevInfo = partitionReadRevisions.get(previous)
+  const currInfo = partitionReadRevisions.get(current)
+  if (
+    !prevInfo ||
+    !currInfo ||
+    prevInfo.log !== currInfo.log ||
+    currInfo.revision <= prevInfo.revision
+  ) {
+    return null
+  }
+  const { entries } = currInfo.log
+  if (
+    entries.length === 0 ||
+    currInfo.revision - prevInfo.revision > MAX_PARTIAL_RELOAD_DELTA_CHAIN ||
+    entries[0]!.revision > prevInfo.revision + 1
+  ) {
+    return null
+  }
+  const keys = new Set<string>()
+  for (const entry of entries) {
+    if (entry.revision <= prevInfo.revision) {
+      continue
+    }
+    if (entry.revision > currInfo.revision) {
+      break
+    }
+    if (entry.moved) {
+      return null
+    }
+    for (const key of entry.keys) {
+      keys.add(key)
+    }
+  }
+  return keys
+}
+
+export function partialReloadDeltaLogSize(loaded: LoadedWorkspaceLayoutRead): number {
+  return partitionReadRevisions.get(loaded)?.log.entries.length ?? 0
 }
 
 export function collectSubsumed(
@@ -111,6 +172,7 @@ export function mergeReloadedPartition(
     }
   }
   const view = {
+    // Borrows the Store's read-only view maps directly; partition readers must not mutate desktopView.
     ...pickStoredFields(session, VIEW_SESSION_FIELDS),
     activeRepoId: session.activeRepoId,
     activeWorktreeId: session.activeWorktreeId,

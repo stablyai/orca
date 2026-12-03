@@ -7,16 +7,19 @@ import { workspaceMembership } from './workspace-layout-load-slice'
 
 export type SessionRefsIndex = ReverseIndexedMap<string, ReadonlySet<string>, string>
 
-const MAX_SLICED_WORKSPACES = 64
+/** Past this many tied workspaces a whole load is as cheap and simpler to trust. */
+export const MAX_SLICED_WORKSPACES = 64
 
 let lastSession: WorkspaceSessionState | null = null
 let lastSessionKeys: string[] | null = null
 let lastSessionRefs: SessionRefsIndex | null = null
 
-const sessionPatchDeltas = new WeakMap<
-  WorkspaceSessionState,
-  { previous: WorkspaceSessionState; keys: readonly string[] }
->()
+/** Single-slot pending patch delta so consecutive command commits never retain a chain of old sessions. */
+let pendingDelta: {
+  previous: WorkspaceSessionState
+  next: WorkspaceSessionState
+  keys: readonly string[]
+} | null = null
 
 /** Record that `next` differs from `previous` only on `keys`, so cached refs update only those keys. */
 export function noteSlicedSessionPatch(
@@ -25,8 +28,12 @@ export function noteSlicedSessionPatch(
   keys: readonly string[]
 ): void {
   if (next !== previous && keys.length > 0) {
-    sessionPatchDeltas.set(next, { previous, keys })
+    pendingDelta = { previous, next, keys }
   }
+}
+
+export function hasPendingSessionPatchDeltaFor(session: WorkspaceSessionState): boolean {
+  return pendingDelta?.next === session
 }
 
 function sameWorkspaceMaps(left: WorkspaceSessionState, right: WorkspaceSessionState): boolean {
@@ -95,8 +102,7 @@ export function cachedSessionRefs(
   if (session === lastSession && lastSessionRefs && lastSessionKeys) {
     return { refs: lastSessionRefs, keys: lastSessionKeys }
   }
-  const delta =
-    lastSession && lastSessionRefs && lastSessionKeys ? sessionPatchDeltas.get(session) : undefined
+  const delta = pendingDelta?.next === session ? pendingDelta : null
   if (
     delta &&
     delta.previous === lastSession &&
@@ -108,6 +114,7 @@ export function cachedSessionRefs(
         workspaceMembership(session, key) === workspaceMembership(delta.previous, key)
     )
   ) {
+    pendingDelta = null
     for (const key of delta.keys) {
       const held = refsOf(session, key)
       if (!held) {
@@ -126,6 +133,7 @@ export function cachedSessionRefs(
   const sameLayoutsMap =
     lastSession !== null && session.terminalLayoutsByTabId === lastSession.terminalLayoutsByTabId
   if (sameMaps && sameLayoutsMap && lastSessionRefs && lastSessionKeys) {
+    pendingDelta = null
     lastSession = session
     return { refs: lastSessionRefs, keys: lastSessionKeys }
   }
@@ -167,6 +175,7 @@ export function cachedSessionRefs(
       }
     }
   }
+  pendingDelta = null
   lastSession = session
   lastSessionKeys = keys
   return { refs, keys }

@@ -40,7 +40,8 @@ export type LayoutOperationCommit = { hostIds: readonly ExecutionHostId[] | null
 export type WorkspaceLayoutReads = Pick<
   WorkspaceLayoutStream,
   'onLayoutOperationCommitted' | 'readPartition'
->
+> &
+  Partial<Pick<WorkspaceLayoutStream, 'invalidateRoutes'>>
 
 type StreamStore = ProjectionStore &
   Pick<
@@ -81,6 +82,7 @@ export class WorkspaceLayoutStream {
       store: () => StreamStore | null
       homeHostId: (key: string) => ExecutionHostId | null
       liveTitle: (ptyId: string) => string | null
+      routeListingToken?: () => unknown
     }
   ) {
     this.projection = new WorkspaceLayoutProjection(deps)
@@ -140,6 +142,11 @@ export class WorkspaceLayoutStream {
       workspaceLayoutPartitionReadObserver()?.(loaded)
     }
     return loaded
+  }
+
+  /** Mark cached workspace-to-host routing dirty after non-catalog changes (terminal registration, listing refresh). */
+  invalidateRoutes(): void {
+    this.projection.invalidateRoutes()
   }
 
   /** `ref` is the terminal whose title changed or the pane key whose start facts did. */

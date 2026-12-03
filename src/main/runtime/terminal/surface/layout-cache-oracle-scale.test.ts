@@ -191,9 +191,15 @@ describe('layout cache oracle at scale (> MAX_LAYOUT_CACHE_ORACLE_WORKSPACES)', 
       }
     }
 
+    let listingToken: object = {}
+    const rehomedOffLocal = new Set<string>()
+    const homeHostId = (wsKey: string): ExecutionHostId | null =>
+      rehomedOffLocal.has(wsKey) ? null : LOCAL_EXECUTION_HOST_ID
+
     const stream = new WorkspaceLayoutStream({
       store: () => store,
-      homeHostId: () => LOCAL_EXECUTION_HOST_ID,
+      homeHostId,
+      routeListingToken: () => listingToken,
       liveTitle: () => null,
       paneStartFact: () => null
     })
@@ -230,7 +236,7 @@ describe('layout cache oracle at scale (> MAX_LAYOUT_CACHE_ORACLE_WORKSPACES)', 
     const index = new TerminalSurfaceIndex({
       reads: () => stream,
       hostIds: () => [LOCAL_EXECUTION_HOST_ID],
-      homeHostId: () => LOCAL_EXECUTION_HOST_ID,
+      homeHostId,
       savedSession: (hostId) => (hostId === LOCAL_EXECUTION_HOST_ID ? session : null),
       generatedTitlesEnabled: () => false,
       onChanged: () => {}
@@ -292,7 +298,9 @@ describe('layout cache oracle at scale (> MAX_LAYOUT_CACHE_ORACLE_WORKSPACES)', 
       // 2. Incremental stream records frames vs fresh publishWorkspaceLayout
       const expectedPublished = new Map<string, PublishedWorkspaceLayout>()
       for (const [wsKey, ws] of Object.entries(fullLoaded.layout.workspaces)) {
-        expectedPublished.set(wsKey, publishWorkspaceLayout(ws, LOCAL_EXECUTION_HOST_ID))
+        if (homeHostId(wsKey) === LOCAL_EXECUTION_HOST_ID) {
+          expectedPublished.set(wsKey, publishWorkspaceLayout(ws, LOCAL_EXECUTION_HOST_ID))
+        }
       }
       expect(
         diffStringSets(`${label}.stream.keys`, clientCache.keys(), expectedPublished.keys())
@@ -314,7 +322,7 @@ describe('layout cache oracle at scale (> MAX_LAYOUT_CACHE_ORACLE_WORKSPACES)', 
           onLayoutOperationCommitted: () => () => {}
         }),
         hostIds: () => [LOCAL_EXECUTION_HOST_ID],
-        homeHostId: () => LOCAL_EXECUTION_HOST_ID,
+        homeHostId,
         savedSession: () => session,
         generatedTitlesEnabled: () => false,
         onChanged: () => {}
@@ -527,6 +535,31 @@ describe('layout cache oracle at scale (> MAX_LAYOUT_CACHE_ORACLE_WORKSPACES)', 
     for (const listener of stateListeners) {
       listener(['repos'])
     }
+
+    // 4d. Listing-driven re-home and terminal-registration route invalidation drop untouched re-homed workspaces
+    rehomedOffLocal.add(key(60))
+    listingToken = {}
+    index.invalidateRouting()
+    await runCommand('rename-after-listing-rehome', {
+      type: 'renameTab',
+      workspace: key(12),
+      tabId: newTabId,
+      kind: 'custom',
+      title: 'After Listing Rehome'
+    })
+    expect(clientCache.has(key(60))).toBe(false)
+
+    rehomedOffLocal.add(key(61))
+    stream.invalidateRoutes()
+    index.invalidateRouting()
+    await runCommand('rename-after-terminal-rehome', {
+      type: 'renameTab',
+      workspace: key(12),
+      tabId: newTabId,
+      kind: 'custom',
+      title: 'After Terminal Rehome'
+    })
+    expect(clientCache.has(key(61))).toBe(false)
 
     // 5. Move tab (split into a new group, then move tab back across groups) and move pane
     await runCommand('split-group', {

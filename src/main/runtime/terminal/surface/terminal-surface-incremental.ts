@@ -17,38 +17,13 @@ import {
   type WorkspaceSurfaceCache,
   type WorkspaceSurfaces
 } from './terminal-surface-workspaces'
-import { partialReloadDeltaOf } from './workspace-layout-partition-merge'
-
-const MAX_DELTA_CHAIN = 8
+import { partialReloadKeysBetween } from './workspace-layout-partition-merge'
 
 type AssembledSurfaces = {
   tabs: RuntimeSyncedTab[]
   leaves: RuntimeSyncedLeaf[]
   worktreeIds: ReadonlySet<string>
   paneFacts: ReadonlyMap<string, MainPaneFacts>
-}
-
-/** Follow partial-reload deltas from `current` back to `previous`; null when a whole reload or move intervened. */
-function collectPartialReloadKeys(
-  previous: LoadedWorkspaceLayoutRead,
-  current: LoadedWorkspaceLayoutRead
-): Set<string> | null {
-  const keys = new Set<string>()
-  let cursor: LoadedWorkspaceLayoutRead = current
-  for (let steps = 0; steps < MAX_DELTA_CHAIN; steps++) {
-    if (cursor === previous) {
-      return keys
-    }
-    const delta = partialReloadDeltaOf(cursor)
-    if (!delta || delta.moved) {
-      return null
-    }
-    for (const key of delta.keys) {
-      keys.add(key)
-    }
-    cursor = delta.previous
-  }
-  return cursor === previous ? keys : null
 }
 
 /** Splice one replaced workspace's share into the assembled surfaces without flattening untouched workspaces. */
@@ -164,7 +139,7 @@ export function applyIncrementalSurfaceUpdate(args: IncrementalSurfaceUpdateArgs
     if (!prev || !next || parseExecutionHostId(hostId)?.kind === 'runtime') {
       return null
     }
-    const keys = collectPartialReloadKeys(prev, next)
+    const keys = partialReloadKeysBetween(prev, next)
     if (!keys) {
       return null
     }
@@ -209,6 +184,7 @@ export function applyIncrementalSurfaceUpdate(args: IncrementalSurfaceUpdateArgs
     oldShare: WorkspaceSurfaces
     newShare: WorkspaceSurfaces
   }[] = []
+  const newTabOwners = new Map<string, string>()
   for (const change of ownedChanges) {
     const newShare = workspaceSurfaces.updateOne(
       change.hostId,
@@ -219,11 +195,15 @@ export function applyIncrementalSurfaceUpdate(args: IncrementalSurfaceUpdateArgs
     )
     if (newShare !== change.oldShare) {
       for (const tab of newShare.tabs) {
-        const owner = tabOwnerByTabId.get(tab.tabId)
-        if (owner !== undefined && owner !== change.key) {
+        const existingOwner = tabOwnerByTabId.get(tab.tabId)
+        if (
+          newTabOwners.has(tab.tabId) ||
+          (existingOwner !== undefined && existingOwner !== change.key)
+        ) {
           workspaceSurfaces.clear()
           return null
         }
+        newTabOwners.set(tab.tabId, change.key)
       }
       replaced.push({
         key: change.key,
