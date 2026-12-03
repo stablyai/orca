@@ -99,9 +99,7 @@ describe('fetchCommandCodeRateLimits', () => {
     const result = await fetchCommandCodeRateLimits({ apiKey: KEY })
     expect(result.status).toBe('error')
     expect(result.usageMetadata?.failureKind).toBe('missing-credentials')
-    expect(result.error).toBe(
-      'Command Code rejected the saved API key (subscriptions returned HTTP 401)'
-    )
+    expect(result.error).toBe('Command Code rejected the API key (subscriptions returned HTTP 401)')
   })
 
   it('returns the credits failure when credits is rate-limited but subscriptions succeeds', async () => {
