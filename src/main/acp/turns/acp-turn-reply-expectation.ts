@@ -1,16 +1,23 @@
 import { orchestrationMailNotice } from '../../../shared/agent-session/journal/agent-session-message-source'
+import { readAutomationRunMessage } from '../../../shared/automations/automation-run-message'
 import type { AgentJournalMessageItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AcpDialect } from '../acp-dialects/acp-dialect'
 import type { PromptRequest } from '../generated/acp-protocol.generated'
 import type { AcpTurnSend } from './acp-turn-dispatch-contract'
 
-/** Status mail, and an automation run no event started, may end with no chat reply (NO_REPLY). A
- *  person's message, a question, a handoff, a Task or an event's run keep the agent's reply check. */
+/** Status mail, and a recurring automation's scheduled run, may end with no chat reply (NO_REPLY).
+ *  A person's message, a question, a handoff, a Task, anything answering a connector thread, a wait,
+ *  a reminder, Run now and an event's run keep the agent's reply check. */
 function expectsReply(body: AgentJournalMessageItem): boolean {
+  if (body.from?.senders.some((sender) => sender.toConversation)) {
+    return true
+  }
   if (orchestrationMailNotice(body.from)?.replyExpected === false) {
     return false
   }
-  return !(body.origin === 'automation-run' && body.automationRun && !body.automationRun.event)
+  const run =
+    body.origin === 'automation-run' ? readAutomationRunMessage(body.automationRun) : undefined
+  return !(run?.trigger === 'scheduled' && !run.event && !run.wait && !run.toConversation)
 }
 
 export function acpTurnSend(
