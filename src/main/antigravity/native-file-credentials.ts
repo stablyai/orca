@@ -55,10 +55,10 @@ export async function antigravityUsesFileStoreAsync(env: NodeJS.ProcessEnv): Pro
 /** agy keeps its login in a file, not a keyring, in a remote or WSL session. */
 export function forcesAntigravityFileStore(
   env: NodeJS.ProcessEnv,
-  platform: NodeJS.Platform = process.platform
+  platform?: NodeJS.Platform
 ): boolean {
   return ['SSH_TTY', 'SSH_CLIENT', 'SSH_CONNECTION', 'WSL_DISTRO_NAME', 'WSL_INTEROP'].some(
-    (name) => Boolean(envValue(env, name, platform))
+    (name) => Boolean(platform ? envValue(env, name, platform) : env[name])
   )
 }
 
