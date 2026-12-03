@@ -45,6 +45,7 @@ import {
 } from './comment-markdown-block-pipeline'
 import {
   linkGitHubReferences,
+  markEscapedGitHubReferences,
   type GitHubRepoReference
 } from '../../../../shared/github/markdown/github-reference-links'
 
@@ -65,12 +66,23 @@ function remarkNativeChatFileLinks(
   return () => (tree) => linkNativeChatFilePaths(tree, exists)
 }
 
+// Runs before the mention, file-link and item passes, which rebuild text nodes without positions.
+// The escape is written into the text, so those passes carry it and the link pass still sees it.
+export function remarkMarkEscapedGitHubReferences(): (
+  tree: Parameters<typeof markEscapedGitHubReferences>[0],
+  file: { value?: unknown }
+) => void {
+  return () => (tree, file) => {
+    if (typeof file.value === 'string') {
+      markEscapedGitHubReferences(tree, file.value)
+    }
+  }
+}
+
 export function remarkGitHubReferences(
   defaultRepo: GitHubRepoReference | null
-): () => (tree: Parameters<typeof linkGitHubReferences>[0], file: { value?: unknown }) => void {
-  // The parse's own source, so an escaped `\#123` stays text instead of becoming a link.
-  return () => (tree, file) =>
-    linkGitHubReferences(tree, defaultRepo, typeof file.value === 'string' ? file.value : undefined)
+): () => (tree: Parameters<typeof linkGitHubReferences>[0]) => void {
+  return () => (tree) => linkGitHubReferences(tree, defaultRepo)
 }
 
 const unknownHtmlRendersAsText = (html: string): boolean =>
@@ -192,6 +204,7 @@ const CommentMarkdown = React.memo(
       [extension, trackCodeFences]
     )
     const activeRemarkPlugins = React.useMemo(() => {
+      const linking = githubRepo || linkQualifiedGitHubReferences
       const htmlPlugins = unknownHtmlAsText ? unknownHtmlAsTextRemarkPlugins : remarkPlugins
       const basePlugins = singleTildeStrikethrough
         ? htmlPlugins
@@ -202,8 +215,13 @@ const CommentMarkdown = React.memo(
       const withMath: RemarkPlugins = math ? [...plugins, remarkChatMath] : plugins
       const withFences = trackCodeFences ? [...withMath, remarkMarkdownClosingFence] : withMath
       const withExtension = extension ? [...withFences, ...extension.remarkPlugins] : withFences
-      return githubRepo || linkQualifiedGitHubReferences
-        ? [...withExtension, remarkGitHubReferences(githubRepo ?? null)]
+      // The escape has to be marked before any pass that rebuilds text without positions.
+      return linking
+        ? [
+            remarkMarkEscapedGitHubReferences(),
+            ...withExtension,
+            remarkGitHubReferences(githubRepo ?? null)
+          ]
         : withExtension
     }, [
       extension,
