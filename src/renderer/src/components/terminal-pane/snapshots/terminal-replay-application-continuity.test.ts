@@ -118,8 +118,8 @@ describe('real TUI shapes survive a replay', () => {
     }
   })
 
-  // SerializeAddon omits ?25h (default visible) and emits ?25l only when hidden; baseline must ground DECTCEM.
-  it('restores cursor visibility when the gap stranded ?25l while preserving intentional ?25l', async () => {
+  // SerializeAddon omits ?25h (default visible) and emits ?25l only when hidden; ground DECTCEM at the final payload head so hidden-cursor TUIs do not flash between preamble and payload.
+  it('restores cursor visibility when the gap stranded ?25l without flashing ?25h on hidden-cursor preambles', async () => {
     const model = createRendererParityTerminal({ cols: 20, rows: 4 })
     const pane = new Terminal({ cols: 20, rows: 4, allowProposedApi: true })
     try {
@@ -130,7 +130,14 @@ describe('real TUI shapes survive a replay', () => {
       expect(pane.modes.showCursor).toBe(true)
 
       await writeToTerminal(model.terminal, '\x1b[?25l')
-      await replayInto(pane, model, false)
+      await writeToTerminal(pane, '\x1b[?25l')
+      const hiddenSnapshot = buildParityMainBufferSnapshot(model, 2)
+      const [preamble, payload] = buildMainModelSnapshotReplayWrites(hiddenSnapshot, {
+        paneOnAlternateScreen: false
+      })
+      await writeToTerminal(pane, preamble)
+      expect(pane.modes.showCursor).toBe(false)
+      await writeToTerminal(pane, payload)
       expect(pane.modes.showCursor).toBe(false)
     } finally {
       model.terminal.dispose()
