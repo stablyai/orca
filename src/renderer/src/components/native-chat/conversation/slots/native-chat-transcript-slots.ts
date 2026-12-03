@@ -183,14 +183,14 @@ export function buildNativeChatTranscript(
       nativeChatRowSpeaksOrActs(row, nativeChatRowRendersProse(row), receipts)
   )
   // Share row rendering facts with fold selection so answer detection agrees with visible prose.
-  const foldRows = messages.map((message, index) =>
-    nativeChatTurnFoldRow(message, turnKeys[index], receipts.get(message.id))
-  )
-  const { foldedRows, foldableTurnKeys } = nativeChatTurnFold({
-    rows: foldRows,
-    settledTurnKeys,
-    expandedTurnKeys
-  })
+  const foldRows =
+    input.turnFold?.rows ??
+    messages.map((message, index) =>
+      nativeChatTurnFoldRow(message, turnKeys[index], receipts.get(message.id))
+    )
+  const { foldedRows, foldableTurnKeys } =
+    input.turnFold?.fold ??
+    nativeChatTurnFold({ rows: foldRows, settledTurnKeys, expandedTurnKeys })
   const bars = nativeChatTurnBarRows(messages, turnKeys)
   const introTurn = nativeChatBotIntroTurn(input, messages)
   // Turn rows can interleave with other prompts; emit one rollup after their last row.
