@@ -34,6 +34,14 @@ function profileIdsWithExtensionEnabled(extensionId: string): string[] {
     )
 }
 
+/** False for an unreadable folder too: the add that follows reports that error in its own words. */
+async function isUnpackedFolderInstalled(path: string): Promise<boolean> {
+  const extensionId = await browserExtensionIdForUnpackedFolder(path).catch(() => null)
+  return getBrowserExtensionInstallStore()
+    .list()
+    .some((record) => record.id === extensionId)
+}
+
 /** Finds the one installed unpacked extension whose canonical source folder is `path`. */
 async function extensionIdForSourceFolder(
   path: string,
@@ -90,11 +98,19 @@ export const desktopBrowserExtensions = {
     profileId = 'default'
   }: BrowserExtensionLoadParams): Promise<BrowserExtensionLoadResult> {
     requireBrowserProfile(profileId)
-    const result = await addUnpackedBrowserExtension(profileId, path)
-    if (!result.ok) {
-      throw new BrowserError('runtime_error', result.error)
+    const wasInstalled = await isUnpackedFolderInstalled(path)
+    const added = await addUnpackedBrowserExtension(profileId, path)
+    if (!added.ok) {
+      throw new BrowserError('runtime_error', added.error)
     }
     const extensionId = await browserExtensionIdForUnpackedFolder(path)
+    // Why: adding an installed folder keeps the running copy; Reload re-copies it from disk.
+    if (wasInstalled) {
+      const reloaded = await reloadUnpackedBrowserExtension(extensionId)
+      if (!reloaded.ok) {
+        throw new BrowserError('runtime_error', reloaded.error)
+      }
+    }
     const installed = getBrowserExtensionInstallStore()
       .list()
       .find((record) => record.id === extensionId)
