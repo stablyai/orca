@@ -5,6 +5,24 @@ const REPAINT_RESTORE_MS = 250
 
 type PtySize = { cols: number; rows: number }
 
+/** The redraw a clear asks the PTY's program for, bound beside the PTY's own resize. */
+export type ScrollbackClearRepaint = {
+  requestRepaint(): void
+}
+
+/** Asks the PTY's program to redraw after a clear, where the clear would otherwise leave it stale. Windows
+ *  PowerShell keeps its own row cache and is redrawn by the clear's Ctrl+L nudge at an empty prompt; every
+ *  other program keeps drawing as if its last frame were still on screen, so a main-screen TUI that diffs
+ *  its frame would leave the cleared rows blank until it happened to rewrite them. */
+export function repaintAfterScrollbackClear(
+  repaint: ScrollbackClearRepaint | undefined,
+  powerShellRepaintSent: boolean
+): void {
+  if (!powerShellRepaintSent) {
+    repaint?.requestRepaint()
+  }
+}
+
 /** Asks the PTY's program to redraw by resizing it one row smaller and back: a same-size resize
  *  sends no SIGWINCH. It lives beside the PTY so the way back survives a lost client, and only the
  *  PTY moves, so the grid attaches read stays real. A real resize meanwhile owns the grid. */

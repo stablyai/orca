@@ -10,7 +10,15 @@ import { agentSuppressesOscColorQueryReplies } from '../../../shared/agent-launc
 import { PtyStartupIngress } from '../../../shared/terminal/pty/ingress/pty-startup-ingress'
 
 /** Couple barrier emissions and snapshot ownership so neither can lag the output plane. */
-export function createSessionOutputPipeline(opts: SessionOptions, isAlive: () => boolean) {
+export function createSessionOutputPipeline(
+  opts: SessionOptions,
+  isAlive: () => boolean,
+  repaintAfterClear?: { requestRepaint(): void }
+): {
+  output: SessionOutputPlane
+  recoveryBarrier: TerminalShellRecoveryBarrier
+  startupIngress: PtyStartupIngress
+} {
   const { subprocess } = opts
   let barrier: TerminalShellRecoveryBarrier | null = null
   const output = new SessionOutputPlane({
@@ -20,7 +28,8 @@ export function createSessionOutputPipeline(opts: SessionOptions, isAlive: () =>
     wslDistro: opts.wslDistro,
     historySeedChunks: opts.historySeedChunks,
     windowsPty: windowsPtyForOwnerBackend(opts.ownerBackend, release()),
-    getTerminalOwner: () => barrier?.getOwner()
+    getTerminalOwner: () => barrier?.getOwner(),
+    repaintAfterClear
   })
   const recoveryBarrier = new TerminalShellRecoveryBarrier({
     confirmShellForeground: async () => (await subprocess.confirmShellForeground?.()) ?? false,
