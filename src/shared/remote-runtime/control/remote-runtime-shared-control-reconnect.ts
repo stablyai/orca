@@ -1,7 +1,14 @@
 import { withReconnectJitter } from '../../network/reconnect-jitter'
 
 const ACTIVE_RECONNECT_DELAYS_MS = [250, 500, 1000, 2000, 4000, 8000, 15_000, 30_000]
-const IDLE_RECONNECT_DELAYS_MS = [...ACTIVE_RECONNECT_DELAYS_MS, 60_000, 120_000, 300_000]
+/** The slow tail an idle connection settles into; remote terminal panes share it after their own fast ladder. */
+export const SHARED_CONTROL_IDLE_ONLY_RECONNECT_DELAYS_MS: readonly number[] = [
+  60_000, 120_000, 300_000
+]
+const IDLE_RECONNECT_DELAYS_MS = [
+  ...ACTIVE_RECONNECT_DELAYS_MS,
+  ...SHARED_CONTROL_IDLE_ONLY_RECONNECT_DELAYS_MS
+]
 
 export class SharedControlReconnectScheduler {
   private timer: ReturnType<typeof setTimeout> | null = null

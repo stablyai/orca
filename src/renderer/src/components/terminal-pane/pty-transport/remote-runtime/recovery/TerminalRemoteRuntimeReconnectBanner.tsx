@@ -18,7 +18,7 @@ import {
 import { useAppStore } from '@/store/index'
 
 type BannerProps = {
-  recovery: Pick<VisiblePtyRecoveryState, 'phase' | 'cause' | 'waiting'>
+  recovery: Pick<VisiblePtyRecoveryState, 'phase' | 'cause' | 'waiting' | 'autoRetry'>
   serverName: string
   onReconnect: () => void
   downSince?: number | null
@@ -133,10 +133,17 @@ export function TerminalRemoteRuntimeReconnectBanner({
           'auto.components.terminal.pane.TerminalRemoteRuntimeReconnectBanner.disconnectedTitle',
           'Remote runtime disconnected'
         )}
-        body={t(
-          'auto.components.terminal.pane.TerminalRemoteRuntimeReconnectBanner.disconnectedBody',
-          'Automatic retries stopped. Reconnect to resume this terminal session.'
-        )}
+        body={
+          recovery.autoRetry
+            ? t(
+                'auto.components.terminal.pane.TerminalRemoteRuntimeReconnectBanner.disconnectedRetryingBody',
+                'Orca keeps checking and resumes this terminal session when the host is back. Reconnect to try now.'
+              )
+            : t(
+                'auto.components.terminal.pane.TerminalRemoteRuntimeReconnectBanner.disconnectedBody',
+                'Automatic retries stopped. Reconnect to resume this terminal session.'
+              )
+        }
         tailscaleHost={tailscaleHost}
         action={reconnectAction(onReconnect, t)}
       />

@@ -5649,6 +5649,7 @@
             "pairingRefusedBody": "Orca 無法透過 SSH 與此主機重新配對。主機上的工作皆未停止。請重新連線以重試。",
             "disconnectedTitle": "遠端執行環境已中斷連線",
             "disconnectedBody": "自動重試已停止。重新連線以恢復此終端機工作階段。",
+            "disconnectedRetryingBody": "Orca 會持續檢查，並在主機恢復後繼續此終端機工作階段。重新連線可立即重試。",
             "reconnectButton": "重新連線",
             "signInTitle": "正在等待 SSH 登入",
             "signInBody": "登入主機後，此終端機會自動繼續執行。",

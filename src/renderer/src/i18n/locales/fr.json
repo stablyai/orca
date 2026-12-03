@@ -5428,6 +5428,7 @@
             "pairingRefusedBody": "Orca n'a pas pu s'associer de nouveau à lui via SSH. Rien n'a été arrêté sur l'hôte. Reconnectez-vous pour réessayer.",
             "disconnectedTitle": "Runtime distant déconnecté",
             "disconnectedBody": "Les tentatives automatiques sont interrompues. Reconnectez-vous pour reprendre cette session de terminal.",
+            "disconnectedRetryingBody": "Orca continue de vérifier et reprendra cette session de terminal au retour de l’hôte. Reconnectez-vous pour essayer maintenant.",
             "reconnectButton": "Reconnecter",
             "signInTitle": "En attente de la connexion SSH",
             "signInBody": "Ce terminal reprend tout seul dès que vous vous connectez à l’hôte.",

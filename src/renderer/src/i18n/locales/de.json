@@ -5723,6 +5723,7 @@
             "pairingRefusedBody": "Orca konnte die Kopplung über SSH nicht erneut herstellen. Auf dem Host wurde nichts gestoppt. Zum erneuten Versuch erneut verbinden.",
             "disconnectedTitle": "Verbindung zur entfernten Laufzeitumgebung getrennt",
             "disconnectedBody": "Automatische Wiederholungsversuche wurden eingestellt. Erneut verbinden, um diese Terminal-Sitzung fortzusetzen.",
+            "disconnectedRetryingBody": "Orca prüft weiter und setzt diese Terminalsitzung fort, sobald der Host wieder erreichbar ist. Jetzt versuchen: Neu verbinden.",
             "reconnectButton": "Erneut verbinden",
             "signInTitle": "Warten auf SSH-Anmeldung",
             "signInBody": "Dieses Terminal wird nach der Anmeldung am Host automatisch fortgesetzt.",

@@ -1,0 +1,170 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { RemoteRuntimePtySlowProbeRecoveryState } from './remote-runtime-pty-slow-probe-recovery-state'
+import {
+  REMOTE_RUNTIME_AUTO_RECOVERY_TIMEOUT_MS,
+  REMOTE_RUNTIME_SLOW_PROBE_BUDGET_MS,
+  REMOTE_RUNTIME_SLOW_RETRY_GIVE_UP_MS
+} from './remote-runtime-pty-recovery-limits'
+
+type Pane = { state: RemoteRuntimePtySlowProbeRecoveryState; probes: number[] }
+
+const panes: Pane[] = []
+let probeable = true
+let onProbe: (pane: Pane, epoch: number) => void = () => {}
+
+function recoveringPane(hostId = 'env-1'): Pane {
+  const pane: Pane = {
+    probes: [],
+    state: new RemoteRuntimePtySlowProbeRecoveryState(undefined, {
+      hostId,
+      canProbe: () => probeable,
+      replay: (epoch) => {
+        pane.probes.push(epoch)
+        onProbe(pane, epoch)
+      }
+    })
+  }
+  pane.state.begin()
+  panes.push(pane)
+  return pane
+}
+
+async function latchedPanes(count: number, hostId = 'env-1'): Promise<Pane[]> {
+  const created = Array.from({ length: count }, () => recoveringPane(hostId))
+  await vi.advanceTimersByTimeAsync(REMOTE_RUNTIME_AUTO_RECOVERY_TIMEOUT_MS)
+  expect(created.every((pane) => pane.state.currentPhase === 'disconnected')).toBe(true)
+  return created
+}
+
+const probeCount = (group: Pane[]): number =>
+  group.reduce((total, pane) => total + pane.probes.length, 0)
+
+describe('remote terminal slow retry after the recovery cutoff', () => {
+  beforeEach(() => {
+    vi.useFakeTimers()
+    vi.spyOn(Math, 'random').mockReturnValue(0)
+    probeable = true
+    onProbe = () => {}
+  })
+  afterEach(() => {
+    for (const pane of panes.splice(0)) {
+      pane.state.dispose()
+    }
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
+    vi.useRealTimers()
+  })
+
+  it('makes one attempt per host per tick on a capped cadence, however many panes are latched', async () => {
+    const otherHost = recoveringPane('env-2')
+    const host = await latchedPanes(25)
+    // One timer per host, none per pane.
+    expect(vi.getTimerCount()).toBe(2)
+
+    const attemptsAt: number[] = []
+    for (const elapsedMs of [60_000, 120_000, 300_000, 300_000, 300_000]) {
+      await vi.advanceTimersByTimeAsync(elapsedMs - 1)
+      const before = probeCount(host)
+      await vi.advanceTimersByTimeAsync(1)
+      attemptsAt.push(probeCount(host) - before)
+    }
+    expect(attemptsAt).toEqual([1, 1, 1, 1, 1])
+    expect(probeCount(host)).toBe(5)
+    // Each tick probes a different pane, so one broken pane cannot hide a reachable host.
+    expect(host.filter((pane) => pane.probes.length === 1)).toHaveLength(5)
+    expect(host.every((pane) => pane.state.hasSlowRetry)).toBe(true)
+    expect(otherHost.probes.length).toBeGreaterThan(0)
+  })
+
+  it('re-latches a failed probe at once instead of running the fast ladder again', async () => {
+    const [pane] = await latchedPanes(1)
+    const fastRetry = vi.fn()
+    onProbe = ({ state }, epoch) => state.schedule(epoch, fastRetry)
+
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(pane.probes).toHaveLength(1)
+    expect(pane.state.currentPhase).toBe('disconnected')
+    await vi.advanceTimersByTimeAsync(119_000)
+    expect(fastRetry).not.toHaveBeenCalled()
+    expect(pane.probes).toHaveLength(1)
+
+    // A probe that never answers is bounded too.
+    onProbe = () => {}
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(pane.state.isProbingAfterDeadline).toBe(true)
+    await vi.advanceTimersByTimeAsync(REMOTE_RUNTIME_SLOW_PROBE_BUDGET_MS)
+    expect(pane.state.currentPhase).toBe('disconnected')
+  })
+
+  it('keeps the slowed cadence when a pane re-latches without an attach', async () => {
+    const [pane] = await latchedPanes(1)
+    await vi.advanceTimersByTimeAsync(60_000 + REMOTE_RUNTIME_SLOW_PROBE_BUDGET_MS)
+    await vi.advanceTimersByTimeAsync(120_000 + REMOTE_RUNTIME_SLOW_PROBE_BUDGET_MS)
+    expect(pane.probes).toHaveLength(2)
+
+    // A handle republish opens a window with begin(); it is not evidence the host is back.
+    pane.state.begin()
+    await vi.advanceTimersByTimeAsync(REMOTE_RUNTIME_AUTO_RECOVERY_TIMEOUT_MS)
+    expect(pane.state.currentPhase).toBe('disconnected')
+    await vi.advanceTimersByTimeAsync(299_000)
+    expect(pane.probes).toHaveLength(2)
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(pane.probes).toHaveLength(3)
+  })
+
+  it('gives every latched pane of a host one attempt once a probe attaches', async () => {
+    const host = await latchedPanes(4)
+    onProbe = (pane) => {
+      if (pane === host[0]) {
+        pane.state.markHealthy()
+      }
+    }
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(host.map((pane) => pane.probes.length)).toEqual([1, 1, 1, 1])
+    expect(host[0].state.currentPhase).toBe('idle')
+  })
+
+  it('makes no attempt in a hidden window, for a pane no retry can fix, or after the give-up bound', async () => {
+    let visibilityListener = (): void => {}
+    const page = {
+      visibilityState: 'hidden',
+      addEventListener: (_type: string, listener: () => void) => {
+        visibilityListener = listener
+      },
+      removeEventListener: () => {}
+    }
+    vi.stubGlobal('document', page)
+    const [hidden] = await latchedPanes(1)
+    await vi.advanceTimersByTimeAsync(60 * 60_000)
+    expect(hidden.probes).toHaveLength(0)
+    expect(vi.getTimerCount()).toBe(0)
+
+    page.visibilityState = 'visible'
+    visibilityListener()
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(hidden.probes).toHaveLength(1)
+    hidden.state.dispose()
+
+    probeable = false
+    const [refused] = await latchedPanes(1, 'env-refused')
+    await vi.advanceTimersByTimeAsync(60 * 60_000)
+    expect(refused.probes).toHaveLength(0)
+    expect(refused.state.hasSlowRetry).toBe(false)
+
+    probeable = true
+    const [abandoned] = await latchedPanes(1, 'env-abandoned')
+    await vi.advanceTimersByTimeAsync(REMOTE_RUNTIME_SLOW_RETRY_GIVE_UP_MS + 10 * 60_000)
+    const attempts = abandoned.probes.length
+    expect(attempts).toBeGreaterThan(0)
+    expect(abandoned.state.hasSlowRetry).toBe(false)
+    await vi.advanceTimersByTimeAsync(60 * 60_000)
+    expect(abandoned.probes).toHaveLength(attempts)
+    expect(vi.getTimerCount()).toBe(0)
+
+    // Wake evidence or Reconnect restarts the budget with a full window.
+    abandoned.state.parkRetryAfterDeadline(() => {})
+    expect(abandoned.state.retryNow()).toBe(true)
+    await vi.advanceTimersByTimeAsync(REMOTE_RUNTIME_AUTO_RECOVERY_TIMEOUT_MS)
+    expect(abandoned.state.hasSlowRetry).toBe(true)
+  })
+})

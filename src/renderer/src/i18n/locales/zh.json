@@ -4913,6 +4913,7 @@
             "pairingRefusedBody": "Orca 无法通过 SSH 重新与其配对，主机上没有任何内容被停止，请重新连接以重试",
             "disconnectedTitle": "远程运行时已断开连接",
             "disconnectedBody": "自动重试已停止，重新连接以恢复此终端会话",
+            "disconnectedRetryingBody": "Orca 会继续检查，并在主机恢复后继续此终端会话。重新连接可立即重试。",
             "reconnectButton": "重新连接",
             "signInTitle": "正在等待 SSH 登录",
             "signInBody": "登录到主机后，此终端会自动继续",

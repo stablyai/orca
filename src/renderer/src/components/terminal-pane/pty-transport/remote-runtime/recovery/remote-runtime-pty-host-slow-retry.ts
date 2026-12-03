@@ -1,0 +1,194 @@
+import { withReconnectJitter } from '../../../../../../../shared/network/reconnect-jitter'
+import { SHARED_CONTROL_IDLE_ONLY_RECONNECT_DELAYS_MS as SLOW_DELAYS_MS } from '../../../../../../../shared/remote-runtime/control/remote-runtime-shared-control-reconnect'
+import { REMOTE_RUNTIME_SLOW_RETRY_GIVE_UP_MS } from './remote-runtime-pty-recovery-limits'
+
+export type HostSlowRetryStatus = 'latched' | 'probing' | 'active' | 'recovered' | 'gone'
+
+/** Ties a pane to its host's slow retry after the cutoff; without it the latch waits for an outside trigger. */
+export type RemoteRuntimePtySlowRetry = {
+  hostId: string
+  /** False for anything a retry cannot fix by itself: a closed terminal, a refusal, a stopped host. */
+  canProbe: () => boolean
+  /** Replays the pane's attach when the latch kept no parked retry. */
+  replay: (epoch: number) => void
+}
+
+export type HostSlowRetryMember = {
+  readonly slowRetryStatus: HostSlowRetryStatus
+  probeAfterDeadline(): boolean
+  slowRetryEnded(): void
+}
+
+type HostSlowRetry = {
+  /** Panes that latched during this outage and have not settled since. */
+  outage: Set<HostSlowRetryMember>
+  latched: Set<HostSlowRetryMember>
+  timer: ReturnType<typeof setTimeout> | null
+  dueAt: number | null
+  attempt: number
+  startedAt: number | null
+  gaveUp: boolean
+}
+
+// Why per host: N latched panes share one outage, so they share one timer and one attempt per tick.
+const hosts = new Map<string, HostSlowRetry>()
+
+function windowHidden(): boolean {
+  return typeof document !== 'undefined' && document.visibilityState === 'hidden'
+}
+
+function stopTimer(host: HostSlowRetry): void {
+  if (host.timer) {
+    clearTimeout(host.timer)
+    host.timer = null
+  }
+}
+
+function onVisibilityChange(): void {
+  for (const host of hosts.values()) {
+    // Why dueAt survives: a window shown again owes the attempt it skipped, not a fresh wait.
+    if (windowHidden()) {
+      stopTimer(host)
+    } else {
+      arm(host)
+    }
+  }
+}
+
+function watchVisibility(watch: boolean): void {
+  if (typeof document === 'undefined') {
+    return
+  }
+  if (watch) {
+    document.addEventListener?.('visibilitychange', onVisibilityChange)
+  } else {
+    document.removeEventListener?.('visibilitychange', onVisibilityChange)
+  }
+}
+
+function arm(host: HostSlowRetry): void {
+  if (host.latched.size === 0 || host.gaveUp) {
+    stopTimer(host)
+    host.dueAt = null
+    return
+  }
+  if (host.timer || windowHidden()) {
+    return
+  }
+  const now = Date.now()
+  host.startedAt ??= now
+  host.dueAt ??=
+    now + withReconnectJitter(SLOW_DELAYS_MS[Math.min(host.attempt, SLOW_DELAYS_MS.length - 1)])
+  const timer = setTimeout(
+    () => {
+      host.timer = null
+      host.dueAt = null
+      tick(host)
+    },
+    Math.max(0, host.dueAt - now)
+  )
+  timer.unref?.()
+  host.timer = timer
+}
+
+function tick(host: HostSlowRetry): void {
+  if (Date.now() - (host.startedAt ?? Date.now()) >= REMOTE_RUNTIME_SLOW_RETRY_GIVE_UP_MS) {
+    host.gaveUp = true
+    for (const member of Array.from(host.latched)) {
+      member.slowRetryEnded()
+    }
+    return
+  }
+  for (const member of Array.from(host.latched)) {
+    // Why re-add: a pane that cannot probe goes to the back, so one stuck pane cannot starve the rest.
+    host.latched.delete(member)
+    if (member.slowRetryStatus !== 'latched') {
+      continue
+    }
+    host.latched.add(member)
+    host.attempt += 1
+    member.probeAfterDeadline()
+    break
+  }
+  arm(host)
+}
+
+function restart(host: HostSlowRetry): void {
+  stopTimer(host)
+  host.dueAt = null
+  host.attempt = 0
+  host.startedAt = null
+  host.gaveUp = false
+}
+
+/** Called on every recovery transition of a pane; keeps at most one timer per host. */
+export function syncRemoteRuntimePtyHostSlowRetry(
+  hostId: string,
+  member: HostSlowRetryMember
+): void {
+  const status = member.slowRetryStatus
+  let host = hosts.get(hostId)
+  if (!host) {
+    if (status !== 'latched') {
+      return
+    }
+    host = {
+      outage: new Set(),
+      latched: new Set(),
+      timer: null,
+      dueAt: null,
+      attempt: 0,
+      startedAt: null,
+      gaveUp: false
+    }
+    if (hosts.size === 0) {
+      watchVisibility(true)
+    }
+    hosts.set(hostId, host)
+  }
+  if (status === 'latched') {
+    host.outage.add(member)
+    host.latched.add(member)
+  } else {
+    host.latched.delete(member)
+  }
+  if (status === 'recovered' || status === 'gone') {
+    const provedHost = host.outage.delete(member) && status === 'recovered'
+    if (provedHost) {
+      // Why only an attach: snapshots and republishes prove nothing, so they never reset the cadence.
+      restart(host)
+      for (const other of Array.from(host.latched)) {
+        other.probeAfterDeadline()
+      }
+    }
+  }
+  if (host.outage.size === 0) {
+    stopTimer(host)
+    if (hosts.get(hostId) === host) {
+      hosts.delete(hostId)
+      if (hosts.size === 0) {
+        watchVisibility(false)
+      }
+    }
+    return
+  }
+  arm(host)
+}
+
+/** Wake evidence and Reconnect restart the cadence and the give-up budget. */
+export function restartRemoteRuntimePtyHostSlowRetry(hostId: string | undefined): void {
+  const host = hostId === undefined ? undefined : hosts.get(hostId)
+  if (host) {
+    restart(host)
+    arm(host)
+  }
+}
+
+/** The latch still has the host's slow retry behind it, so the pane is not waiting on the user. */
+export function hostSlowRetryStands(
+  hostId: string | undefined,
+  status: HostSlowRetryStatus
+): boolean {
+  const host = hostId === undefined ? undefined : hosts.get(hostId)
+  return (status === 'latched' || status === 'probing') && host !== undefined && !host.gaveUp
+}
