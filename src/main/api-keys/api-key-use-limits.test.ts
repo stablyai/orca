@@ -24,6 +24,7 @@ import {
   type ApiKeyAgentDeps
 } from './api-key-agent'
 import { apiKeyEnvForRun } from './api-key-env'
+import { ApiKeyGateway } from './api-key-gateway'
 import { ApiKeyStore } from './api-key-store'
 
 const VALUE = 'sk-limits-test-Qp83Zx-0917'
@@ -258,12 +259,18 @@ describe('API key use limits', () => {
 
     it('counts a keys run as one use, under the same limit', async () => {
       const { deps, decide, usage } = setup({ dailyLimit: 1 })
-      const run = () => apiKeyEnvForRun(deps, bot1, { keys: ['KALODATA_KEY'], program: 'node' })
-      expect(await run()).toMatchObject({ status: 'ok' })
-      expect(decide).not.toHaveBeenCalled()
-      expect(await run()).toMatchObject({ status: 'ok' })
-      expect(decide).toHaveBeenCalledTimes(1)
-      expect(usage()).toEqual({ day: '2026-12-03', count: 2 })
+      const gateway = new ApiKeyGateway(async () => deps)
+      const run = () =>
+        apiKeyEnvForRun(deps, gateway, bot1, { keys: ['KALODATA_KEY'], command: ['node'] })
+      try {
+        expect(await run()).toMatchObject({ status: 'ok' })
+        expect(decide).not.toHaveBeenCalled()
+        expect(await run()).toMatchObject({ status: 'ok' })
+        expect(decide).toHaveBeenCalledTimes(1)
+        expect(usage()).toEqual({ day: '2026-12-03', count: 2 })
+      } finally {
+        gateway.close()
+      }
     })
 
     it("keeps today's count across a reload, and shows it to agents", async () => {

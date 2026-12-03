@@ -1,23 +1,24 @@
 /**
- * `orca keys list`, `orca http --key` and `orca keys run`. The first two never hold a value here.
+ * `orca keys list`, `orca http --key` and `orca keys run`. None of them ever holds a key's value.
  *
  * `keys run` spawns the program in this CLI process, not in Orca: the program must run where the
  * caller runs it (its cwd, PATH, virtualenv, terminal and stdin), and its output must stream as it
- * comes. The values arrive over the local, authenticated runtime socket into this process's memory
- * and go only into the child's environment: never argv, never the printed result, never a file.
+ * comes. Its environment gets each key's placeholder and gateway address; Orca adds the key to the
+ * requests it sends there. This process renews the run's grants while the child runs and ends them
+ * when it exits.
  */
 import { spawnProcess } from '@orca/process-host'
 import { readFile, writeFile } from 'node:fs/promises'
 import type {
   ApiKeyHttpResult,
   ApiKeyListResult,
-  ApiKeyRunEnvResult
+  ApiKeyRunLeaseResult,
+  ApiKeyRunStartResult
 } from '../../shared/api-keys/api-key-call-types'
 import {
   API_KEY_CALL_RPC_TIMEOUT_MS,
   API_KEY_HTTP_MAX_REQUEST_BYTES
 } from '../../shared/api-keys/api-key-call-types'
-import { ApiKeyStreamScrubber } from '../../shared/api-keys/api-key-scrub'
 import { readInjectedBotToken } from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
 import {
@@ -144,34 +145,6 @@ async function withOutputFile(
   }
 }
 
-/** Pipes one child stream to ours with every copy of a key replaced. */
-function pipeScrubbed(
-  from: NodeJS.ReadableStream | null,
-  to: NodeJS.WritableStream,
-  values: readonly string[]
-): Promise<void> {
-  if (!from) {
-    return Promise.resolve()
-  }
-  const scrubber = new ApiKeyStreamScrubber(values)
-  return new Promise((resolve) => {
-    from.on('data', (chunk: Buffer) => {
-      const clean = scrubber.push(chunk)
-      if (clean.length > 0) {
-        to.write(clean)
-      }
-    })
-    from.on('end', () => {
-      const rest = scrubber.finish()
-      if (rest.length > 0) {
-        to.write(rest)
-      }
-      resolve()
-    })
-    from.on('error', () => resolve())
-  })
-}
-
 const SIGNAL_NUMBERS: Record<string, number> = {
   SIGHUP: 1,
   SIGINT: 2,
@@ -180,49 +153,69 @@ const SIGNAL_NUMBERS: Record<string, number> = {
   SIGTERM: 15
 }
 
-/** Runs the command with only these values added; resolves with the exit code to pass through. */
-export async function runWithKeyEnv(
+/** The run's grants: renewed on a timer while the child runs, ended when it exits. */
+export type ApiKeyRunLease = {
+  renewEveryMs: number
+  /** False once main says the run's grants are gone; renewing then stops. */
+  renew: () => Promise<boolean>
+  end: () => Promise<void>
+}
+
+/** Runs the command with the gateway variables added; resolves with the exit code to pass through. */
+export async function runWithGatewayEnv(
   command: readonly string[],
   env: Record<string, string>,
   cwd: string,
-  io: {
-    stdout: NodeJS.WritableStream
-    stderr: NodeJS.WritableStream
-  } = process
+  lease: ApiKeyRunLease
 ): Promise<number> {
-  const values = Object.values(env)
-  // Same file lookup as Orca's other spawns (Windows .cmd shims included); stdin stays the caller's.
+  // Same file lookup as Orca's other spawns (Windows .cmd shims included); all stdio stays the caller's.
   const child = spawnProcess({
     program: command[0],
     args: command.slice(1),
     cwd,
     env: { ...process.env, ...env },
-    stdio: ['inherit', 'pipe', 'pipe']
+    stdio: 'inherit'
   })
   const forward = (signal: NodeJS.Signals) => () => child.kill(signal)
   const onInt = forward('SIGINT')
   const onTerm = forward('SIGTERM')
   process.on('SIGINT', onInt)
   process.on('SIGTERM', onTerm)
+  let renewing: ReturnType<typeof setTimeout> | null = null
+  const scheduleRenew = (): void => {
+    renewing = setTimeout(() => {
+      void lease
+        .renew()
+        // A missed renewal is retried; the lease outlasts a few of them.
+        .catch(() => true)
+        .then((live) => {
+          if (live && renewing !== null) {
+            scheduleRenew()
+          }
+        })
+    }, lease.renewEveryMs)
+  }
+  scheduleRenew()
   try {
-    const piped = Promise.all([
-      pipeScrubbed(child.stdout, io.stdout, values),
-      pipeScrubbed(child.stderr, io.stderr, values)
-    ])
-    const exit = await new Promise<number>((resolve) => {
+    return await new Promise<number>((resolve) => {
       child.on('error', (error: NodeJS.ErrnoException) => {
-        io.stderr.write(`orca keys run: could not start ${command[0]} (${error.code ?? 'error'})\n`)
+        process.stderr.write(
+          `orca keys run: could not start ${command[0]} (${error.code ?? 'error'})\n`
+        )
         resolve(error.code === 'ENOENT' ? 127 : 126)
       })
       child.on('close', (code, signal) => {
         resolve(code ?? (signal ? 128 + (SIGNAL_NUMBERS[signal] ?? 1) : 1))
       })
     })
-    await piped
-    return exit
   } finally {
+    if (renewing !== null) {
+      clearTimeout(renewing)
+      renewing = null
+    }
     process.off('SIGINT', onInt)
     process.off('SIGTERM', onTerm)
+    await lease.end().catch(() => undefined)
   }
 }
 
@@ -277,14 +270,13 @@ export const API_KEY_HANDLERS: Record<string, CommandHandler> = {
         'Put the command after `--`: orca keys run --key NAME -- <command>.'
       )
     }
-    const response = await context.client.call<ApiKeyRunEnvResult>(
-      'apiKeys.runEnv',
-      { keys, program: command[0], ...botTokenParam() },
+    const response = await context.client.call<ApiKeyRunStartResult>(
+      'apiKeys.runStart',
+      { keys, command, ...botTokenParam() },
       { timeoutMs: API_KEY_CALL_RPC_TIMEOUT_MS }
     )
     const result = response.result
     if (result.status !== 'ok') {
-      // Only a refusal is printed; an ok result holds values and goes nowhere but the child's env.
       printResult(
         { ...response, result },
         context.json,
@@ -293,6 +285,15 @@ export const API_KEY_HANDLERS: Record<string, CommandHandler> = {
       process.exitCode = 1
       return
     }
-    process.exitCode = await runWithKeyEnv(command, result.env, context.cwd)
+    const runId = result.runId
+    process.exitCode = await runWithGatewayEnv(command, result.env, context.cwd, {
+      renewEveryMs: result.renewEveryMs,
+      renew: async () =>
+        (await context.client.call<ApiKeyRunLeaseResult>('apiKeys.runRenew', { runId })).result
+          .status === 'ok',
+      end: async () => {
+        await context.client.call<ApiKeyRunLeaseResult>('apiKeys.runEnd', { runId })
+      }
+    })
   }
 }

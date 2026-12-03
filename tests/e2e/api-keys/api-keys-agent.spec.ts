@@ -2,10 +2,11 @@
 // `never` key, `http --key` reaches the API with the key attached and scrubs it from the answer, an
 // off-list host is refused, a method the key does not allow is refused before anyone is asked, a bot
 // allowed without asking is asked again past the key's daily limit, a bot launch gets only the keys
-// that allow that bot, `keys run` hands a script the key and scrubs it from what the script prints,
-// and the made-up keys show up nowhere: not in CLI output, the app's logs, the sealed record file, or
-// any other file.
-import { createServer, type Server } from 'node:http'
+// that allow that bot, `keys run` gives a script a placeholder and a gateway address (never the key)
+// through which its request reaches the API with the key, the address stops working once the script
+// exits, and the made-up keys show up nowhere: not in CLI output, the script's own environment, the
+// app's logs, the sealed record file, or any other file.
+import { createServer, request, type Server } from 'node:http'
 import path from 'node:path'
 import { readFileSync } from 'node:fs'
 import { expect } from '@stablyai/playwright-test'
@@ -36,6 +37,47 @@ const VALUES = {
 const VALUE_BY_NAME: Record<string, string> = { ...VALUES }
 const countValues = (text: string): number =>
   Object.values(VALUES).reduce((total, value) => total + text.split(value).length - 1, 0)
+const placeholderOf = (envName: string) => `orca-placeholder-send-through-${envName}_BASE_URL`
+const GATEWAY_URL = /^http:\/\/127\.0\.0\.1:\d+\/[\w-]{43}\/127\.0\.0\.1:\d+$/
+
+/** A GET through Orca's key gateway with the placeholder in the key's header, as a program sends it. */
+function viaGateway(
+  url: string,
+  placeholder: string
+): Promise<{ status: number; gateway: string | undefined; body: string }> {
+  return new Promise((resolve, reject) => {
+    const req = request(url, { headers: { 'X-Api-Key': placeholder } }, (res) => {
+      const chunks: Buffer[] = []
+      res.on('data', (chunk: Buffer) => chunks.push(chunk))
+      res.on('end', () => {
+        const gateway = res.headers['x-orca-key-gateway']
+        resolve({
+          status: res.statusCode ?? 0,
+          gateway: typeof gateway === 'string' ? gateway : undefined,
+          body: Buffer.concat(chunks).toString('utf8')
+        })
+      })
+    })
+    req.on('error', reject)
+    req.end()
+  })
+}
+
+/**
+ * The `keys run` child: shows its whole environment as the OS reports it (`ps -E`, or /proc on
+ * Linux), so a value anywhere in it would land in the output the test counts, then calls the test
+ * API through its gateway address with the placeholder where the key goes.
+ */
+const KEYS_RUN_SCRIPT = [
+  'const http = require("node:http")',
+  'const seen = process.platform === "linux" ? require("node:fs").readFileSync("/proc/self/environ", "latin1").split("\\0").join("\\n") : require("node:child_process").execFileSync("ps", ["-E", "-ww", "-o", "command=", "-p", String(process.pid)], { encoding: "latin1" })',
+  'console.log("environ " + seen.length + " " + seen)',
+  'console.log("key=" + process.env.WEATHER_KEY)',
+  'console.log("base=" + process.env.WEATHER_KEY_BASE_URL)',
+  'const req = http.request(process.env.WEATHER_KEY_BASE_URL + "/v1/weather?q=Seoul", { headers: { "X-Api-Key": process.env.WEATHER_KEY } }, (res) => { let body = ""; res.on("data", (c) => { body += c }); res.on("end", () => { console.log("answer " + res.statusCode + " " + body); process.exit(3) }) })',
+  'req.on("error", (error) => { console.error("request failed " + error.message); process.exit(4) })',
+  'req.end()'
+].join('\n')
 
 type ApiHit = { path: string; sent: string }
 
@@ -85,7 +127,7 @@ test.use({
   }
 })
 
-test('shared API keys: list, http with the key attached, bot launch env, keys run, and no value anywhere', async ({
+test('shared API keys: list, http with the key attached, bot launch and keys run through the gateway, and no value anywhere', async ({
   electronApp,
   orcaPage,
   seededRepoPath
@@ -221,7 +263,7 @@ test('shared API keys: list, http with the key attached, bot launch env, keys ru
         },
         { name: APPROVAL_ENV, answer }
       )
-    const hitsBefore = api.hits().length
+    const limitHitsBefore = api.hits().length
     const deleted = resultOf(
       await cli([
         'http',
@@ -259,7 +301,7 @@ test('shared API keys: list, http with the key attached, bot launch env, keys ru
     expect((await http('CAP_KEY', `http://${api.host}/cap/4`, asBot(ALLOWED_BOT))).status).toBe(
       'ok'
     )
-    expect(api.hits().slice(hitsBefore)).toEqual([
+    expect(api.hits().slice(limitHitsBefore)).toEqual([
       { path: '/cap/1', sent: 'CAP_KEY' },
       { path: '/cap/2', sent: 'CAP_KEY' },
       { path: '/cap/4', sent: 'CAP_KEY' }
@@ -283,7 +325,8 @@ test('shared API keys: list, http with the key attached, bot launch env, keys ru
     )
 
     // 5. A bot launch's env, through the same path a launch takes: only keys that allow that bot and
-    // may go into env. Only whether each value matches comes back here, never a value.
+    // may be used by programs, each as a placeholder and a gateway address. Only what each variable
+    // holds comes back here (`value` would be the key), plus the gateway address itself.
     await expect
       .poll(() => electronApp.evaluate(() => '__orcaE2eApiKeysBotLaunchEnv' in globalThis))
       .toBe(true)
@@ -301,40 +344,63 @@ test('shared API keys: list, http with the key attached, bot launch env, keys ru
             throw new Error('The API keys e2e hook is not installed.')
           }
           const launched = await hook({ botId: args.botId, agent: args.agent })
+          const values = Object.values(args.values)
           const keyed = (env: Record<string, string>) =>
             Object.fromEntries(
               Object.entries(env)
-                .filter(([name]) => name in args.values)
-                .map(([name, value]) => [name, value === args.values[name] ? 'value' : 'other'])
+                .filter(([name]) => Object.keys(args.values).some((key) => name.startsWith(key)))
+                .map(([name, value]) => [
+                  name,
+                  values.some((secret) => value.includes(secret))
+                    ? 'value'
+                    : value === `orca-placeholder-send-through-${name}_BASE_URL`
+                      ? 'placeholder'
+                      : name.endsWith('_BASE_URL')
+                        ? 'gateway'
+                        : 'other'
+                ])
             )
+          const all = { ...launched.env, ...launched.commandEnv }
           return {
             env: keyed(launched.env),
-            commandEnv: keyed(launched.commandEnv)
+            commandEnv: keyed(launched.commandEnv),
+            anyValue: Object.values(all).some((text) =>
+              values.some((secret) => text.includes(secret))
+            ),
+            gateway: all.BOT_KEY_BASE_URL ?? null
           }
         },
         { botId, agent, values: VALUE_BY_NAME }
       )
-    expect(await launchEnv(ALLOWED_BOT.id, 'claude')).toEqual({
-      env: { BOT_KEY: 'value' },
-      commandEnv: {}
+    const claudeLaunch = await launchEnv(ALLOWED_BOT.id, 'claude')
+    expect(claudeLaunch).toEqual({
+      env: { BOT_KEY: 'placeholder', BOT_KEY_BASE_URL: 'gateway' },
+      commandEnv: {},
+      anyValue: false,
+      gateway: expect.stringMatching(GATEWAY_URL)
     })
-    // Codex saves its own env to disk, so its key goes only to the commands it runs, as its token does.
-    expect(await launchEnv(ALLOWED_BOT.id, 'codex')).toEqual({
+    // Codex saves its own env to disk, so its key's variables go only to the commands it runs.
+    expect(await launchEnv(ALLOWED_BOT.id, 'codex')).toMatchObject({
       env: {},
-      commandEnv: { BOT_KEY: 'value' }
+      commandEnv: { BOT_KEY: 'placeholder', BOT_KEY_BASE_URL: 'gateway' },
+      anyValue: false
     })
     expect(await launchEnv(OTHER_BOT.id, 'claude')).toEqual({
       env: {},
-      commandEnv: {}
+      commandEnv: {},
+      anyValue: false,
+      gateway: null
     })
+    // The bot's address reaches the API with the real key, and the echo comes back scrubbed.
+    const botCall = await viaGateway(
+      `${claudeLaunch.gateway}/bot-gateway`,
+      placeholderOf('BOT_KEY')
+    )
+    expect([botCall.status, botCall.body]).toEqual([200, '{"youSent":"[redacted]"}'])
+    expect(api.hits().at(-1)).toEqual({ path: '/bot-gateway', sent: 'BOT_KEY' })
 
-    // 6. keys run: the script reads the key from env, and every copy it prints comes out scrubbed.
-    const script = [
-      'const v = process.env.WEATHER_KEY || ""',
-      'console.log("length=" + v.length + " value=" + v)',
-      'console.error("stderr " + v)',
-      'process.exit(3)'
-    ].join(';')
+    // 6. keys run: the script's env holds only the placeholder and its gateway address; its request
+    // through the address reaches the API with the real key, and the echo comes back scrubbed.
     const ran = await cli([
       'keys',
       'run',
@@ -343,12 +409,22 @@ test('shared API keys: list, http with the key attached, bot launch env, keys ru
       '--',
       process.execPath,
       '-e',
-      script
+      KEYS_RUN_SCRIPT
     ])
     expect(ran.code).toBe(3)
-    expect(ran.stdout).toBe(`length=${VALUES.WEATHER_KEY.length} value=[redacted]\n`)
-    expect(ran.stderr).toContain('stderr [redacted]')
-    // A key that may not go into env is refused before anything runs.
+    expect(ran.stdout).toMatch(/^environ [1-9]\d+ /)
+    expect(ran.stdout).toContain(`WEATHER_KEY=${placeholderOf('WEATHER_KEY')}`)
+    expect(ran.stdout).toContain(`key=${placeholderOf('WEATHER_KEY')}\n`)
+    expect(ran.stdout).toContain('answer 200 {"youSent":"[redacted]"}')
+    expect(api.hits().at(-1)).toEqual({ path: '/v1/weather?q=Seoul', sent: 'WEATHER_KEY' })
+    const runGateway = /^base=(.+)$/m.exec(ran.stdout)?.[1] ?? ''
+    expect(runGateway).toMatch(GATEWAY_URL)
+    // The script exited, so its address no longer works, and nothing more reaches the API.
+    const hitsBefore = api.hits().length
+    const late = await viaGateway(`${runGateway}/late`, placeholderOf('WEATHER_KEY'))
+    expect([late.status, late.gateway]).toEqual([401, 'grant_ended'])
+    expect(api.hits()).toHaveLength(hitsBefore)
+    // A key kept from programs is refused before anything runs.
     const refused = await cli([
       'keys',
       'run',
@@ -358,11 +434,11 @@ test('shared API keys: list, http with the key attached, bot launch env, keys ru
       '--',
       process.execPath,
       '-e',
-      script
+      KEYS_RUN_SCRIPT
     ])
     expect(refused.code).toBe(1)
     expect(`${refused.stdout}${refused.stderr}`).toContain('env_not_allowed')
-    expect(refused.stdout).not.toContain('length=')
+    expect(refused.stdout).not.toContain('environ ')
 
     // 7. The sealed record: one line per use, readable only through Settings.
     const records = (await orcaPage.evaluate(() => window.api.apiKeys.listAudit({}))) ?? []
@@ -391,14 +467,29 @@ test('shared API keys: list, http with the key attached, bot launch env, keys ru
       keyName: 'BOT_KEY',
       action: 'key-env',
       approval: 'allow-rule',
-      result: 'injected',
+      result: 'granted',
+      launch: 'bot-launch'
+    })
+    expect(lines).toContainEqual({
+      keyName: 'BOT_KEY',
+      action: 'key-http',
+      approval: 'allow-rule',
+      result: '200',
       launch: 'bot-launch'
     })
     expect(lines).toContainEqual({
       keyName: 'WEATHER_KEY',
       action: 'key-env',
       approval: 'dialog',
-      result: 'injected',
+      result: 'granted',
+      launch: 'keys-run',
+      program: path.basename(process.execPath)
+    })
+    expect(lines).toContainEqual({
+      keyName: 'WEATHER_KEY',
+      action: 'key-http',
+      approval: 'dialog',
+      result: '200',
       launch: 'keys-run',
       program: path.basename(process.execPath)
     })
@@ -417,7 +508,8 @@ test('shared API keys: list, http with the key attached, bot launch env, keys ru
     expect(raw).not.toContain('"approval"')
     expect(raw).not.toContain('WEATHER_KEY')
 
-    // 8. No made-up key anywhere outside the sealed key file: CLI output, the app's logs, any file.
+    // 8. No made-up key anywhere outside the sealed key file: CLI output (the script's whole
+    // environment included), the app's logs, any file.
     const agentVisible = transcript.join('\n')
     const logs = mainLog.join('')
     const diskHits = [...filesUnder(userDataDir), ...filesUnder(appHome), ...filesUnder(cliHome)]

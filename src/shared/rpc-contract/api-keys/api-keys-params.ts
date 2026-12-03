@@ -27,13 +27,22 @@ export const ApiKeysHttp = lazyZodSchema(() =>
     .strict()
 )
 
-export const ApiKeysRunEnv = lazyZodSchema(() =>
+export const ApiKeysRunStart = lazyZodSchema(() =>
   z
     .object({
       keys: z.array(keyName()).min(1).max(16),
-      /** The command's program; main records its base name only. */
-      program: z.string().min(1).max(4096),
+      /** The command, shown in full to the person approving; main records the program's base name only. */
+      command: z.array(z.string().max(4096)).min(1).max(256),
       botToken: botToken()
+    })
+    .strict()
+)
+
+/** A `keys run`'s id, which only the CLI that started it holds; never a bot launch's grants. */
+export const ApiKeysRunLease = lazyZodSchema(() =>
+  z
+    .object({
+      runId: z.string().regex(/^[A-Za-z0-9_-]{43}$/)
     })
     .strict()
 )

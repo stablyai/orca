@@ -45,7 +45,7 @@ export class SessionMcpTools {
     readonly env: Readonly<Record<string, string>>,
     /** Added to the environment of the commands the CLI runs, not the CLI's own. */
     readonly commandEnv: Readonly<Record<string, string>>,
-    /** Some server goes through the relay, so the CLI must reach loopback directly. */
+    /** Some server goes through the relay, or a key through the key gateway: the CLI must reach loopback directly. */
     readonly relayed: boolean,
     /** Which of `servers` came from the host's list, which the `/mcp` tray shows as Orca's. */
     readonly hostNames: ReadonlySet<string>,
@@ -161,9 +161,10 @@ export class SessionMcpTools {
   }
 
   /**
-   * With a bot's shared API keys (Settings > API keys) added where its token goes: the CLI's env, or
-   * only its commands' env for Codex, which saves its own env into shell snapshots on disk. Only a
-   * bot launch carries a token, so a launch without one gets no keys.
+   * With a bot's shared API keys (Settings > API keys) added where its token goes: each key's
+   * placeholder and gateway address, never a value. The CLI's env, or only its commands' env for
+   * Codex, which saves its own env into shell snapshots on disk. Only a bot launch carries a token, so
+   * a launch without one gets no keys. The gateway is on loopback, so NO_PROXY must name it.
    */
   withKeyEnv(keyEnv: Readonly<Record<string, string>>): SessionMcpTools {
     if (Object.keys(keyEnv).length === 0) {
@@ -177,7 +178,7 @@ export class SessionMcpTools {
       this.servers,
       commandsOnly ? this.env : { ...keyEnv, ...this.env },
       commandsOnly ? { ...keyEnv, ...this.commandEnv } : this.commandEnv,
-      this.relayed,
+      true,
       this.hostNames,
       this.front
     )

@@ -1,4 +1,4 @@
-/** What `orca keys list`, `orca http --key` and `orca keys run` get back from Orca. */
+/** What `orca keys list`, `orca http --key` and `orca keys run` get back from Orca. Never a value. */
 import type { ApiKeyAgentView } from './api-keys-types'
 
 /** Base64 of this still fits the local CLI's 1 MiB request limit. */
@@ -35,10 +35,17 @@ export type ApiKeyHttpResult =
   | { status: 'ok'; response: ApiKeyHttpResponse }
   | { status: ApiKeyCallFailureStatus; detail: string }
 
-/** `env` maps each key's envName to its value; only the CLI process that ran `keys run` holds it. */
-export type ApiKeyRunEnvResult =
-  | { status: 'ok'; env: Record<string, string> }
+/**
+ * `keys run`'s start. `env` holds, per key, its placeholder and gateway address (never a value) for
+ * the child's environment. The CLI renews `runId` every `renewEveryMs` while the child runs and ends
+ * it when the child exits; a run nobody renews ends by itself.
+ */
+export type ApiKeyRunStartResult =
+  | { status: 'ok'; runId: string; env: Record<string, string>; renewEveryMs: number }
   | { status: ApiKeyCallFailureStatus; detail: string }
+
+/** `ended`: the run's grants are gone (ended, expired, or never made); its requests are refused. */
+export type ApiKeyRunLeaseResult = { status: 'ok' | 'ended' }
 
 export type ApiKeyListResult =
   | { status: 'ok'; keys: ApiKeyAgentView[] }

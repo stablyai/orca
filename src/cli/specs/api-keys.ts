@@ -9,21 +9,21 @@ export const API_KEY_COMMAND_SPECS: CommandSpec[] = [
     usage: 'orca keys list [--json]',
     allowedFlags: [...GLOBAL_FLAGS],
     notes: [
-      'Shows name, service, allowed hosts, how the key is attached and whether it may go into an environment.',
+      'Shows name, service, allowed hosts, how the key is attached and whether programs may use it through `orca keys run`.',
       'Call an API with `orca http --key <name>` instead of asking the user for a key.'
     ],
     examples: ['orca keys list --json']
   },
   {
     path: ['keys', 'run'],
-    summary: 'Run a program with some API keys in its environment only, after the user allows it',
+    summary: 'Run a program that calls an API through Orca with saved keys it never sees',
     usage: 'orca keys run --key <name> [--key <name>]... -- <command> [args...]',
     allowedFlags: [...GLOBAL_FLAGS, 'key'],
     repeatableFlags: ['key'],
     notes: [
-      'Only keys the user allowed into environments. Each key is set under its env var name (see `orca keys list`).',
-      'The program can read and print the key; Orca replaces it with [redacted] in what the program writes to stdout and stderr. Prefer `orca http --key` for single API calls.',
-      "The command's exit code is passed through."
+      'Only keys the user allowed for programs. Per key, <ENV> holds a placeholder and <ENV>_BASE_URL a local Orca address (see `orca keys list` for the env name).',
+      'Point the program at <ENV>_BASE_URL and send the placeholder as the key; Orca puts the real key in and sends the request on to the API.',
+      "The address works until the program exits. The command's exit code is passed through. Prefer `orca http --key` for single API calls."
     ],
     examples: ['orca keys run --key KALODATA_API_KEY -- python3 fetch_report.py']
   },

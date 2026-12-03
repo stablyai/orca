@@ -26,7 +26,7 @@ export function installApiKeysE2eHook(): void {
       { bot: { botId, folder: '/nonexistent-e2e-bot-home' }, agent },
       {}
     )
-    const launched = await withBotLaunchKeyEnv(tools, botId)
+    const launched = await withBotLaunchKeyEnv(tools, { botId, sessionId: `e2e-${botId}-${agent}` })
     return {
       env: withSessionMcpToolsEnv({}, launched),
       commandEnv: { ...launched.commandEnv }
