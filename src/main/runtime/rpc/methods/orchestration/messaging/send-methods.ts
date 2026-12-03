@@ -5,10 +5,9 @@ import {
   dispatchReportMailbox,
   isDispatchReportType
 } from '../../../../orchestration/workers/reports/dispatch-report-mailbox'
-import { orchestrationSkillRecoveryData } from '../../../../../../shared/orchestration/orchestration-rpc-contract'
 import { SendParams } from './send-params'
 import { isDispatchMutationMessageType } from '../../../../../../shared/rpc-contract/orchestration/orchestration-params'
-import { assertSendParamsDeliverable } from './send-params-checks'
+import { assertSendParamsDeliverable, assertSendRecipient } from './send-params-checks'
 import { resolveMessageRun } from '../routing'
 import {
   assertDispatchMailboxDeliverable,
@@ -134,13 +133,7 @@ export const ORCHESTRATION_SEND_METHODS = [
             : undefined
         to = reporting ? dispatchReportMailbox(db, reporting) : `run:${routing.run.id}`
       }
-      if (!to) {
-        throw new OrchestrationError(
-          'run_required',
-          'No recipient or active Dispatch Run could be resolved. No effects were applied.',
-          orchestrationSkillRecoveryData()
-        )
-      }
+      assertSendRecipient(to, routing)
 
       // `--to dispatch:<id> --item <n>`: new work for that item, which only a follow-up can take.
       const { forItem, params: forParams } = splitForItem(to, params)

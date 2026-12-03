@@ -24,3 +24,11 @@ export function isStatusBarItemAvailable(
   }
   return detectedAgentIds.includes(id as TuiAgent)
 }
+
+/** A saved ZCode Coding Plan key establishes usage independently of CLI detection. */
+export function isZcodeStatusBarItemAvailable(
+  detectedAgentIds: TuiAgent[] | null,
+  zcodePlanApiKeyConfigured: boolean | undefined
+): boolean {
+  return zcodePlanApiKeyConfigured === true || isStatusBarItemAvailable('zcode', detectedAgentIds)
+}

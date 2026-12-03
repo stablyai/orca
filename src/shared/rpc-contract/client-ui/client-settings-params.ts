@@ -145,9 +145,11 @@ export const SettingsUpdate = lazyZodSchema(() =>
         .enum(['issues', 'my-issues', 'prs', 'my-prs', 'review', 'all'])
         .optional(),
       experimentalNewWorktreeCardStyle: z.boolean().optional(),
+      experimentalWorktreeCardV2: z.boolean().optional(),
       worktreeCardDetailsRow: z.boolean().optional(),
       /** The host-side switch for bots, so a headless server can turn them on. */
       botsEnabled: z.boolean().optional(),
+      artifactSharingEnabled: z.boolean().optional(),
       agentStatusHooksEnabled: z.boolean().optional(),
       agentHookConsent: z
         .partialRecord(z.enum(AGENT_HOOK_TARGETS), z.enum(['granted', 'declined']))

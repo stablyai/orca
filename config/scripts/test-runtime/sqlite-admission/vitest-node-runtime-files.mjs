@@ -14,6 +14,8 @@ const NODE_RUNTIME_INCLUDE = [
   'src/shared/network/websocket/env-proxy-websocket-agent.test.ts',
   // Exercises the packaged Node transport and a blocked Node fs stream close.
   'src/main/managed-server/install/orcad-local-host-transport.test.ts',
+  'src/main/managed-server/install/orcad-local-install.test.ts',
+  'src/main/managed-server/install/orcad-local-install-reservation.test.ts',
   'src/cli/**/*.test.ts',
   'src/main/persistence/**/*.test.ts',
   'src/main/persistence*.test.ts',

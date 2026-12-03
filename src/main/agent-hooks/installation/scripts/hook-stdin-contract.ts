@@ -148,6 +148,11 @@ export function buildPosixHookSpoolLines(source: string, eventNameVar?: string):
 export const WINDOWS_HOOK_STDIN_READER = '"%SystemRoot%\\System32\\more.com"'
 export const WINDOWS_HOOK_STDIN_DRAIN_COMMAND = `${WINDOWS_HOOK_STDIN_READER} >nul 2>nul`
 
+// Expand the endpoint path on CALL's second pass so percent signs in the path stay literal.
+// Clear any inherited curl config path so a fallback without endpoint.cmd never uses a stale token file.
+export const WINDOWS_HOOK_ENDPOINT_LOAD_COMMAND =
+  'set "ORCA_AGENT_HOOK_CURL_CONFIG="\r\nif defined ORCA_AGENT_HOOK_ENDPOINT if exist "%ORCA_AGENT_HOOK_ENDPOINT%" call "%%ORCA_AGENT_HOOK_ENDPOINT%%" 2>nul'
+
 const WINDOWS_HOOK_ENVIRONMENT_VARS = [
   'ORCA_AGENT_HOOK_PORT',
   'ORCA_AGENT_HOOK_TOKEN',

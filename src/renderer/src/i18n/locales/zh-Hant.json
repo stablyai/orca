@@ -83,24 +83,16 @@
       "collapse": "收合 {{title}}",
       "expand": "展開 {{title}}"
     },
-    "worktreeCardsUpdateNotice": {
-      "newLabel": "新功能",
-      "title": "工作樹卡片",
-      "exampleChildren": "1 個子項目",
-      "statusCaption": "標題會標示需要你處理的代理程式",
-      "childrenCaption": "父項會彙總子工作樹的狀態",
-      "unreadCaption": "<label>藍點：</label>未讀",
-      "dismiss": "關閉"
-    },
     "worktreeCardsIntroNotice": {
-      "title": "試試新卡片",
+      "title": "有新的卡片樣式可用",
       "dismiss": "暫不",
-      "body": "每張卡片都會顯示代理程式狀態、未讀圓點和子項摘要。",
-      "switchBack": "可隨時在<path>工作區選項 › 卡片樣式</path>中切換回來",
+      "body": "正在側邊欄中即時預覽。",
       "switchLabel": "卡片樣式",
       "classic": "經典",
+      "current": "目前",
       "new": "新樣式",
       "keep": "保留新樣式",
+      "keepCurrent": "保留目前樣式",
       "useClassic": "使用經典",
       "laterToast": "可隨時在 工作區選項 › 卡片樣式 中試用新卡片",
       "saveFailedToast": "無法儲存卡片樣式。請再試一次。",
@@ -9469,8 +9461,7 @@
             "title": "卡片樣式",
             "copy": "選擇側邊欄中工作區卡片的外觀。",
             "ariaLabel": "卡片樣式",
-            "classic": "經典",
-            "experimental": "實驗性"
+            "classic": "經典"
           },
           "appRail": {
             "title": "應用程式導覽列",
@@ -12945,9 +12936,6 @@
                   "793a06e899": "重新檢查",
                   "1a9475dace": "瞭解更多",
                   "19fb419c12": "Gitea 憑證已設定但無法通過身分驗證。請檢查權杖、API 基礎 URL 和存放庫權限；如果環境變數已變更，請重新啟動 Orca。",
-                  "709057ad91": "ORCA_GITEA_API_BASE_URL",
-                  "6d5c2a3005": "ORCA_GITEA_TOKEN",
-                  "fcbe0469fd": "公開存放庫會從其 git remote 偵測。設定",
                   "0613928cb3": "此執行環境尚無法提供 Gitea 狀態。",
                   "05863d2599": "透過 Gitea REST API 取得 PR 和提交狀態。",
                   "52f75876be": "已偵測存放庫的 PR 和提交狀態",
@@ -15403,7 +15391,6 @@
             "a6eda33521": "{{value0}} 標題",
             "02d8c04339": "使用 AI 產生 {{value0}} 詳細資訊",
             "aee92f8684": "產生",
-            "e868cec4e1": "產生…",
             "b355e740b2": "停止產生 {{value0}} 詳細資訊",
             "e1970d327d": "新增 {{value0}}",
             "f4c766f1ca": "為此次執行選擇代理程式和命令範本。",
@@ -22198,6 +22185,15 @@
         "renameSessionTerminal": "在終端機中重新命名工作階段",
         "timelineTerminal": "在終端機中瀏覽工作階段時間軸",
         "exportTerminal": "在終端機中匯出工作階段"
+      },
+      "modelDescriptions": {
+        "fable": "能力最強，適合最困難、耗時最長的任務",
+        "grok_4_5": "xAI 較早期的尖端模型",
+        "grok_4_6": "xAI 上一代的尖端模型",
+        "grok_4_7": "xAI 最新的尖端模型",
+        "haiku": "速度最快，適合快速回答",
+        "opus": "最適合處理日常的複雜任務",
+        "sonnet": "高效處理例行任務"
       },
       "transcript": {
         "imageFallback": "圖片"
@@ -29823,7 +29819,8 @@
         "off": "關閉",
         "suggested": "建議 · {{when}}",
         "contact": "允許機器人連線至 {{host}}",
-        "files": "{{count}} 個檔案",
+        "files_one": "{{count}} 個檔案",
+        "files_other": "{{count}} 個檔案",
         "flagLine": "{{flag}}，第 {{line}} 行",
         "byline": "{{who}} · {{date}} · 未經審查",
         "someone": "某人",
@@ -30655,6 +30652,7 @@
     "devinProduct": "Devin CLI",
     "codebuddyProduct": "CodeBuddy Code",
     "antigravityProduct": "Antigravity CLI",
+    "dshProduct": "DeepSeek Harness",
     "commandCopied": "已複製指令",
     "commandNotCopied": "無法複製指令",
     "copyCommand": "複製",

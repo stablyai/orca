@@ -6363,7 +6363,6 @@
       "connect": "{{service}} verbinden"
     },
     "workspaces": {
-      "heading": "Arbeitsbereiche · {{total}}",
       "show": "Arbeitsbereiche von {{name}} anzeigen",
       "hide": "Arbeitsbereiche von {{name}} ausblenden"
     },

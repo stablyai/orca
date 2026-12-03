@@ -10,6 +10,7 @@ import type {
   GmailSearchView
 } from '../../shared/google/google-read-types'
 import { inlineUntrusted, untrustedContent } from '../../shared/quoted-text-fence'
+import { formatFileSize } from '../../shared/text/format-bytes'
 import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
 import { TOOL_OUTPUT_MAX_CHARS, truncationNote } from '../../shared/tool-output-limits'
 
@@ -101,7 +102,7 @@ function cappedUntrusted(label: string, text: string, hint: string): string {
   return `${untrustedContent(label, clipped)}\n${truncationNote(text.length, hint, clipped.length)}`
 }
 
-const accountFlag = (account: string) => ` --account ${account}`
+export const accountFlag = (account: string) => ` --account ${account}`
 
 export function formatGmailSearch(view: GmailSearchView, query: string): string {
   if (view.threads.length === 0) {
@@ -150,7 +151,7 @@ export function formatGmailRead(view: GmailReadView, ref: string): string {
       ...part,
       ...message.attachments.map(
         (file) =>
-          `[Orca: attachment ${file.ref}: ${inlineUntrusted(file.name, 120)}${file.type ? `, ${file.type}` : ''}${file.size === undefined ? '' : `, ${Math.ceil(file.size / 1024)} KB`}; --download ${file.ref} saves it]`
+          `[Orca: attachment ${file.ref}: ${inlineUntrusted(file.name, 120)}${file.type ? `, ${file.type}` : ''}${file.size === undefined ? '' : `, ${formatFileSize(file.size)}`}; --download ${file.ref} saves it]`
       )
     ].join('\n')
   })

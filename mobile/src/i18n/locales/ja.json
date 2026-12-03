@@ -6345,7 +6345,6 @@
       "connect": "{{service}} に接続"
     },
     "workspaces": {
-      "heading": "ワークスペース · {{total}}",
       "show": "{{name}} のワークスペースを表示",
       "hide": "{{name}} のワークスペースを非表示"
     },

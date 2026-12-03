@@ -41,7 +41,7 @@ function normalizedKnownAgentType(agentType: AgentType | null | undefined): Agen
 // OSC 7501 reports OpenCode 2 as `opencode`. The status plugin posts `opencode2`.
 const OPEN_CODE_STATUS_AGENTS = new Set<AgentType>(['opencode', 'opencode2'])
 
-function sameOpenCodeStatusAgent(left: AgentType, right: AgentType): boolean {
+export function sameOpenCodeStatusAgent(left: AgentType, right: AgentType): boolean {
   return OPEN_CODE_STATUS_AGENTS.has(left) && OPEN_CODE_STATUS_AGENTS.has(right)
 }
 

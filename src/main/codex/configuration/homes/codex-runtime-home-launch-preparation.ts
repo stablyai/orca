@@ -1,14 +1,12 @@
+import { pendingAgentHookBirthProof } from '../../../agent-hooks/installation/agent-hook-birth-proof-pending'
 import type { CodexHomeLaunchContext } from '../../../ipc/pty/host-env/types'
 import type { CodexAccountSelectionTarget } from '../../../../shared/agent-accounts/codex/codex-selection-lane'
 import type { CodexRuntimeHomeService } from '../../../codex-accounts/runtime-home-service'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import { codexHookService } from '../../hooks/installation/hook-service'
 import { getDefaultWslDistro } from '../../../wsl/discovery/distro-catalog'
-import {
-  isAgentStatusHooksEnabledForAgent,
-  isAgentStatusHooksSwitchedOnForAgent
-} from '../../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
-import { readAgentHookConsent } from '../../../../shared/agent-hook-listener/configuration/agent-hook-consent'
+// oxfmt-ignore
+import { isAgentStatusHooksEnabledForAgent, isAgentStatusHooksSwitchedOnForAgent } from '../../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 import { reconcileCodexHooksForLaunch } from '../../hooks/reconciliation/codex-hook-reconcile'
 import { grantCodexSandboxReadOnManagedHome } from './codex-windows-sandbox-read-grant'
 import type { CodexLaunchConfigPreparation } from '../../hooks/installation/codex-hook-launch-preparation'
@@ -80,19 +78,18 @@ export function createCodexRuntimeHomeLaunchPreparation(deps: {
               wslDistro: target.wslDistro?.trim() || getDefaultWslDistro()
             }
           : target
+      const birthProof = pendingAgentHookBirthProof()
+      if (birthProof) {
+        // A profile created by this launch has no route yet; never read it as install-by-default or as off.
+        await birthProof
+      }
+      // A WSL guest keeps its own default; only this computer's homes follow the new-profile record.
       const isHooksEnabled = (): boolean =>
-        isAgentStatusHooksEnabledForAgent(deps.getSettings(), 'codex')
+        (hookTarget?.runtime === 'wsl'
+          ? isAgentStatusHooksSwitchedOnForAgent
+          : isAgentStatusHooksEnabledForAgent)(deps.getSettings(), 'codex')
       const hooksEnabled = isHooksEnabled()
-      const settings = deps.getSettings()
-      // Unanswered Codex in WSL: touch nothing (stripping would read the distro over UNC on main, per pane).
-      const unansweredInWsl =
-        hookTarget?.runtime === 'wsl' &&
-        isAgentStatusHooksSwitchedOnForAgent(settings, 'codex') &&
-        readAgentHookConsent(settings, 'codex') === null
       try {
-        if (unansweredInWsl) {
-          return runtimeHomePath
-        }
         // Not a user act here: a passive restore or remount reaches this too (#35813), so a
         // stopped distro skips the install; the hook relay installs once the distro runs.
         const status = await codexHookService.prepareRuntimeHomeForLaunch(

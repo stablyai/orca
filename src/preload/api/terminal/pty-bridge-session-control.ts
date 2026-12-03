@@ -37,6 +37,11 @@ import type {
   RequestKind
 } from '../../../shared/telemetry/schemas/telemetry-property-schemas'
 import type { PreloadApi } from '../../api-types'
+import type { PtyApi } from './pty-api'
+import type {
+  PaneAttachReply,
+  PaneAttachRequest
+} from '../../../shared/terminal/pty/lifecycle/pane-attach-reply'
 import type { TerminalPanePlacement } from '../../../shared/workspace-layout/terminal-topology/terminal-pane-placement'
 import type { AgentPaneLaunchRequest } from '../../../shared/agent-launch/contracts/agent-pane-launch-request'
 
@@ -99,7 +104,12 @@ export const ptySessionControlApi = {
     launchToken?: string
     resumeProviderSession?: TerminalLaunchResult['resumeProviderSession']
     shellReadyArmed?: boolean
+    effectiveShellOverride?: string
   }> => ipcRenderer.invoke('pty:spawn', opts),
+  attachPane: (
+    request: PaneAttachRequest
+  ): Promise<PaneAttachReply<Awaited<ReturnType<PtyApi['spawn']>>>> =>
+    ipcRenderer.invoke('pty:attachPane', request),
   write: (id: string, data: string, inputKind: TerminalInputKind): void => {
     ipcRenderer.send('pty:write', { id, data, inputKind })
   },
@@ -111,6 +121,13 @@ export const ptySessionControlApi = {
     options?: { requireWriteSettlement?: true; requireStartupDialog?: string }
   ): Promise<boolean> =>
     ipcRenderer.invoke('pty:writeAccepted', { id, data, inputKind, ...options }),
+  evaluateDraftHook: (
+    id: string,
+    data: string,
+    inputKind: TerminalInputKind,
+    enter: boolean
+  ): Promise<{ allowed: true; text: string; enter: boolean } | { allowed: false }> =>
+    ipcRenderer.invoke('pty:evaluateDraftHook', { id, data, inputKind, enter }),
   onWriteUnavailable: (callback: (payload: { id: string }) => void): (() => void) => {
     const handler = (_event: Electron.IpcRendererEvent, payload: { id: string }): void =>
       callback(payload)

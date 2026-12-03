@@ -6525,7 +6525,6 @@
       "connect": "Conectar {{service}}"
     },
     "workspaces": {
-      "heading": "Espaços de trabalho · {{total}}",
       "show": "Mostrar os espaços de trabalho de {{name}}",
       "hide": "Ocultar os espaços de trabalho de {{name}}"
     },
