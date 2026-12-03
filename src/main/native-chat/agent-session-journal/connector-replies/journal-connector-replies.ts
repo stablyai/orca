@@ -117,7 +117,8 @@ export function fillJournalConnectorReplies(
   now: number
 ): number {
   const fillWhere = (expect: string) =>
-    db.prepare(`UPDATE journal_connector_replies SET outcome=?,answer_delivery_id=?,
+    db.prepare(`UPDATE journal_connector_replies
+    SET outcome=CASE WHEN ?=1 AND COALESCE(acknowledgements,0)=0 THEN 'no_answer' ELSE ? END,answer_delivery_id=?,
     turn_item_id=?,prose=?,failure_json=?,links_json=?,took_ms=?,turn_started_at=?,
     tools_ran=COALESCE(?,tools_ran),filled_at=? WHERE account=? AND delivery_id=? AND outcome IS NULL AND ${expect}`)
   const open = fillWhere(EXPECT_OPEN)
@@ -134,6 +135,7 @@ export function fillJournalConnectorReplies(
           : [owed, [expect.cutTurnId]]
     filled += Number(
       fill.run(
+        row.acknowledged ? 1 : 0,
         row.outcome,
         row.answerDeliveryId,
         row.turnItemId ?? null,

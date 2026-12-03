@@ -254,7 +254,15 @@ export function conversationReplyFill(
         ...(outcome === 'no_answer' && (turn.toolsRan || row.retryToolsRan)
           ? { toolsRan: true as const }
           : {}),
-        ...(turn.turnStartedAt === undefined ? {} : { turnStartedAt: turn.turnStartedAt })
+        ...(turn.turnStartedAt === undefined ? {} : { turnStartedAt: turn.turnStartedAt }),
+        // A leave stands on its own; an acknowledgement refused before this write does not.
+        ...(outcome === 'quiet' &&
+        row.directedSlack &&
+        row.acknowledged &&
+        turn.left !== true &&
+        leftThread?.(row.conversation, turn) !== true
+          ? { acknowledged: true as const }
+          : {})
       })
     }
     if (await store.fillOutcomes(fills)) {

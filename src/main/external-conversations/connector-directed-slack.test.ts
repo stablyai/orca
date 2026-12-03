@@ -24,7 +24,10 @@ import { connectorReplyTurnStamps } from '../../shared/agent-session/journal/jou
 import { structuredAgentSessionTurnReply } from '../../shared/agent-session/requests/structured-agent-session-turn-reply'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import { updateJournalConnectorAcknowledgement } from '../native-chat/agent-session-journal/connector-replies/journal-connector-acknowledgement'
-import { repointJournalConnectorClaim } from '../native-chat/agent-session-journal/connector-replies/journal-connector-replies'
+import {
+  fillJournalConnectorReplies,
+  repointJournalConnectorClaim
+} from '../native-chat/agent-session-journal/connector-replies/journal-connector-replies'
 import { deliverToChat } from './external-conversation-chat-send'
 import type { ConversationChat } from './external-conversation-chat'
 import type { ExternalConversationSeam } from './external-conversation-seam'
@@ -463,9 +466,14 @@ describe('directed human Slack requests', () => {
     }
   )
 
-  it.each(['stopped', 'lost', 'renewal-refused'] as const)(
+  it.each([
+    ['stopped', 'no_answer', { replies: 1, mints: 1, posts: 0 }],
+    ['lost', 'quiet', { replies: 1, mints: 1, posts: 1 }],
+    ['renewal-refused', 'no_answer', { replies: 1, mints: 3, posts: 2 }],
+    ['renewal-failed', 'no_answer', { replies: 1, mints: 4, posts: 1 }]
+  ] as const)(
     'keeps a reply acknowledgement only if the reply may have reached Slack (%s)',
-    async (action) => {
+    async (action, outcome, calls) => {
       const p = start({ bot: true })
       await ingress(p).send(request('ask', CHANNEL, 'member', { mentioned: true }))
       const opener = p.message('ask')
@@ -473,18 +481,23 @@ describe('directed human Slack requests', () => {
       if (action === 'stopped') {
         stopped.abort()
       }
-      let mints = 0
-      let posts = 0
+      const seen = { replies: 0, mints: 0, posts: 0 }
       const transport = new ConnectorAccountTransport(
         'https://connector.test',
-        async (): Promise<ConnectorResult<ConnectorToken>> =>
-          // After the reply's 401, the renewal's mint fails once before the retry is refused.
-          action === 'renewal-refused' && ++mints === 2
+        async (): Promise<ConnectorResult<ConnectorToken>> => {
+          seen.mints++
+          // After the reply's 401 the renewal fails: once before a refused retry, or every time.
+          return seen.mints > 1 &&
+            (action === 'renewal-failed' || (action === 'renewal-refused' && seen.mints === 2))
             ? { ok: false, status: 500, error: null, retryAfterMs: null }
-            : { ok: true, value: { connectorToken: 'fixture', expiresAt: 4_102_444_800_000 } },
-        async () => {
-          if (action === 'renewal-refused') {
-            return Response.json({ error: 'forbidden' }, { status: ++posts === 1 ? 401 : 403 })
+            : { ok: true, value: { connectorToken: 'fixture', expiresAt: 4_102_444_800_000 } }
+        },
+        async (_input, init) => {
+          // A real fetch on an aborted signal never leaves the machine.
+          init?.signal?.throwIfAborted()
+          seen.posts++
+          if (action === 'renewal-refused' || action === 'renewal-failed') {
+            return Response.json({ error: 'forbidden' }, { status: seen.posts === 1 ? 401 : 403 })
           }
           // The client stops while the post is on the wire: it may have reached Slack.
           stopped.abort()
@@ -530,14 +543,16 @@ describe('directed human Slack requests', () => {
             body: ConnectorReplyBody,
             proceed?: () => boolean,
             observe?: (sent: ConnectorTransport) => ConnectorTransport
-          ) =>
-            postConnectorReply(
+          ) => {
+            seen.replies++
+            return postConnectorReply(
               observe ? observe(transport) : transport,
               body,
               stopped.signal,
               () => 0,
               proceed
             )
+          }
         })
       }
       try {
@@ -562,7 +577,42 @@ describe('directed human Slack requests', () => {
       restarted.show([opener, ...restarted.turn('turn', 'ask', 'completed', 'NO_REPLY')])
       await restarted.recovery.boot()
       expect(restarted.outcomes()).toEqual({
-        ask: { outcome: action === 'lost' ? 'quiet' : 'no_answer', head: 'ask' }
+        ask: { outcome, head: 'ask' }
+      })
+      expect(seen).toEqual(calls)
+    }
+  )
+
+  it.each([false, true])(
+    'keeps the notice owed when an acknowledgement is released before the fill writes (released: %s)',
+    async (released) => {
+      const p = start({ bot: true })
+      await ingress(p).send(request('ask', CHANNEL, 'member', { mentioned: true }))
+      const keys = updateJournalConnectorAcknowledgement(p.db, {
+        ...target,
+        externalId: CHANNEL,
+        turnItemId: 'turn',
+        openerKeys: [{ account: ACCOUNT, deliveryId: 'ask' }]
+      })
+      // The fill read the row acknowledged; a refused send then released it.
+      if (released) {
+        updateJournalConnectorAcknowledgement(p.db, { ...target, refused: keys })
+      }
+      fillJournalConnectorReplies(
+        p.db,
+        [
+          {
+            account: ACCOUNT,
+            deliveryId: 'ask',
+            outcome: 'quiet',
+            answerDeliveryId: 'ask',
+            acknowledged: true
+          }
+        ],
+        NOW
+      )
+      expect(p.outcomes()).toEqual({
+        ask: { outcome: released ? 'no_answer' : 'quiet', head: 'ask' }
       })
     }
   )
