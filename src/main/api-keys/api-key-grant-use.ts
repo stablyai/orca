@@ -110,6 +110,7 @@ export async function sendThroughGrant(
     return refuse(entry, 'invalid_request', 'The path does not make a valid URL on that host.')
   }
   const approval = grant.approval
+  const grantEnded = 'This key grant ended (its program exited, or it ran out of time).'
   return sendWithApiKey(
     deps,
     entry,
@@ -125,13 +126,14 @@ export async function sendThroughGrant(
       approve: async () =>
         request.isLive()
           ? countGrantRequest(deps, entry, approval)
-          : {
-              allowed: false,
-              approval: 'none',
-              status: 'denied',
-              detail:
-                'This key grant ended (its program exited, or it ran out of time) before the request was sent.'
-            },
+          : { allowed: false, approval: 'none', status: 'denied', detail: grantEnded },
+      // Why again: the program can exit, or the key change, while Orca reads the key's value.
+      recheck: (current) =>
+        !request.isLive()
+          ? grantEnded
+          : grantStillAllowed(current, grant)
+            ? null
+            : `The user changed ${entry.name} (Settings > API keys) so this program may no longer use it.`,
       grant: { launch: grant.launch, ...(grant.program ? { program: grant.program } : {}) }
     }
   )
