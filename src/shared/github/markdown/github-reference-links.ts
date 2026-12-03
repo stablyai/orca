@@ -107,7 +107,7 @@ export function markEscapedGitHubReferences(node: MarkdownNode, source: Referenc
     let marked = ''
     let cursor = 0
     let found = false
-    for (let hashIndex = value.indexOf('#'); hashIndex !== -1;) {
+    for (let hashIndex = value.indexOf('#'); hashIndex !== -1; ) {
       const at = map[hashIndex]
       if (at !== undefined && backslashesBefore(source, at) % 2 === 1) {
         // The escape resolves to the `#` itself, so the marker goes right in front of it.
@@ -139,7 +139,7 @@ function isEmbeddedGitHubReference(value: string, index: number): boolean {
   if (index === 0) {
     return false
   }
-  return /[A-Za-z0-9_.\/-]/.test(value[index - 1] ?? '')
+  return /[A-Za-z0-9_./-]/.test(value[index - 1] ?? '')
 }
 
 const stripped = (value: string): string =>
