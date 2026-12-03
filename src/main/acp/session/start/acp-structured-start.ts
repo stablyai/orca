@@ -38,17 +38,20 @@ export async function startAcpStructuredSession(
   const sessionId = input.identity.sessionId
   const generation = deps.mintGeneration?.() ?? randomUUID()
   children.endings.admit(sessionId, generation)
+  let releaseSpawnWindow: (() => void) | undefined
   try {
     // The selection is read before the spawn; the key is the login preparation left, else the
     // selection as the child spawns.
     await deps.spec.launchAccount?.atLaunch()
     let accountKey: string | undefined
+    let launchedAccountId: string | undefined
     const { acquisition, session } = await acquireAcpStructuredSession({
       acquire: input,
       deps: deps,
       generation,
       abandoned: () => attempt.signal.aborted,
-      track: (connection, launch) => {
+      track: (connection, launch, releaseWindow) => {
+        releaseSpawnWindow = releaseWindow
         const { launchAccount: account } = launch.spec
         const prepared = launch.preparedAccount
         // A launch on another home or store, which no saved account names, records none.
@@ -58,6 +61,7 @@ export async function startAcpStructuredSession(
           account?.usedBy?.(launch) === false || foreign
             ? undefined
             : (login?.key ?? account?.current() ?? undefined)
+        launchedAccountId = foreign ? undefined : account?.launchedId?.(launch, accountKey)
         connection.onExit((_exit, requested, lost) => {
           if (!requested) {
             input.events?.observeRootExit?.()
@@ -96,7 +100,11 @@ export async function startAcpStructuredSession(
     } else {
       children.endedBeforeAcquire.delete(sessionId)
     }
-    return accountKey === undefined ? acquisition : { ...acquisition, accountKey }
+    return {
+      ...acquisition,
+      ...(accountKey === undefined ? {} : { accountKey }),
+      ...(launchedAccountId === undefined ? {} : { launchedAccountId })
+    }
   } catch (error) {
     children.endings.retire(sessionId, generation)
     const { connection } = attempt
@@ -110,6 +118,9 @@ export async function startAcpStructuredSession(
     const exitedOnItsOwn =
       connection?.exited === true && !attempt.signal.aborted && !connection.lostBeforeExit
     const cleaned = connection && (await connection.close().catch(() => false))
+    if (!connection || cleaned) {
+      releaseSpawnWindow?.()
+    }
     // Read after cleanup, which may be what observes the refusal; it outranks generic errors.
     const refused = connection?.lostBeforeExit
     const cause = refused ? acpRefusedStart(refused) : error

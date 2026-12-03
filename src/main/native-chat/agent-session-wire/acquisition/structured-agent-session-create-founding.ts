@@ -103,10 +103,12 @@ export async function foundConversation(
   if (!prior && isFloatingWorkspaceId(params.location.workspaceId) && !launchDirectory) {
     throw new Error('floating_agent_session_launch_directory_unavailable')
   }
+  options.assertActive?.()
   const request = reserveRequestFor({
     sessionId,
     params,
     models: prior ? undefined : options.catalogModels,
+    userConversationName: options.userConversationName,
     callerKey,
     fingerprint: params.envelope.payloadFingerprint,
     now: context.now(),
@@ -118,10 +120,11 @@ export async function foundConversation(
       claimKeyId: deps.claimKeyId,
       handoffOperationId: null,
       probe: { outcome: 'pid-absent' },
-      ...(await pinnedAgentSessionLaunchArgs(deps.resolveLaunchArgs, params)),
-      ...(await pinnedAgentSessionLaunchEnv(deps.resolveLaunchEnv, params))
+      ...(await pinnedAgentSessionLaunchArgs(deps.resolveLaunchArgs, params, options.assertActive)),
+      ...(await pinnedAgentSessionLaunchEnv(deps.resolveLaunchEnv, params, options.assertActive))
     }
   })
+  options.assertActive?.()
   const candidate = store.founding.prepare(request)
   if (!hostCanStartRecord(deps, candidate.record)) {
     return {
@@ -164,9 +167,10 @@ export async function foundConversation(
         : refusal
     }
   }
-  if (!replayed) {
-    await params.fork?.revalidate()
+  if (!replayed && params.fork) {
+    await params.fork.revalidate()
   }
+  options.assertActive?.()
   const existing = context.sessions.get(sessionId)
   const opened = existing
     ? { session: existing }
@@ -192,6 +196,7 @@ export async function foundConversation(
     settleOpeningThenRegister(session.journal, replayed ? {} : options, fence, unsaved, keep)
   let installation: Awaited<ReturnType<typeof importAdoptedTranscript>>
   try {
+    options.assertActive?.()
     if (!replayed) {
       installation = await importAdoptedTranscript(
         params,
@@ -204,6 +209,7 @@ export async function foundConversation(
       const first = options.firstMessage
       if (first) {
         await options.beforeFirstMessage?.()
+        options.assertActive?.()
         const send = () =>
           performSend(
             {
@@ -250,6 +256,7 @@ export async function foundConversation(
           return sent
         }
       } else {
+        options.assertActive?.()
         if (params.fork && installation) {
           const preparedFork = installation
           await params.fork.withAdmission(() =>

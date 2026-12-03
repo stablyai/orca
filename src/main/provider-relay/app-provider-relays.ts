@@ -1,5 +1,11 @@
 import { connectedRelayClient } from './provider-relay-connected-client'
-export { dropListedProviderRelay } from './provider-relay-chat-drop'
+import { traceProviderRelayLaunchFallback } from './provider-relay-capability-fallback'
+import { settleUnansweredSpawn, spawnSettlingUnanswered } from './provider-relay-unanswered-spawn'
+export {
+  dropListedProviderRelay,
+  stopListedDedicatedProviderRelay
+} from './provider-relay-chat-drop'
+import { noteRuntimeReleaseUser } from '../node-runtime/managed-runtime-release-users'
 export {
   keptProviderRelaySpawnToken,
   keptRunningProviderRelayPid,
@@ -19,12 +25,10 @@ import {
   keptProviderRelay,
   listKeptProviderRelays,
   providerRelayMayKeep,
-  unsupportedProviderRelayEnded,
   type KeptProviderRelay
 } from './provider-relay-launch-inventory'
 export { type KeptProviderRelay, keptProviderRelay } from './provider-relay-launch-inventory'
 import { providerRelayRoute } from './provider-relay-route'
-import { spendProviderRelayLaunchListing } from './provider-relay-launch-listing'
 import { providerRelayRunGate } from './provider-relay-run-liveness'
 import {
   forgetProviderRelayRunPlacement,
@@ -82,9 +86,13 @@ import type { ManagedProviderProcess } from '../provider-process/managed-provide
 import type { ProviderProcessLaunch } from '../provider-process/provider-process-launch'
 import { providerRelayChannel, type ProviderRelayChannel } from './provider-relay-channel'
 import { RelayedProviderChild } from './relayed-provider-child'
-import { daemonReadsFolder, providerRelaySpawnSpec } from './provider-relay-spawn-request'
+import { daemonMayRelayIn, providerRelaySpawnSpec } from './provider-relay-spawn-request'
 import { ProviderRelayCarriedWork } from './provider-relay-carried-work'
 import { relayedManagedProcess } from './relayed-managed-process'
+import {
+  endUnattachedProviderRelaySpawn,
+  settleUnattachedProviderRelaySpawn
+} from './provider-relay-unattached-spawns'
 import { isNewerDaemonRelayClient } from '../daemon/providers/routing/daemon-newer-protocol-relay-clients'
 import {
   refuseMovedProviderRelayFront,
@@ -232,7 +240,6 @@ async function reattachListed(launch: ProviderRelayLaunch): Promise<RelayedProvi
     newerRefused = !endedSince && isNewerDaemonRelayClient(channel.client)
   }
   // A failed attach asks the run's daemon start again; only its word (or proof) ends the run.
-  spendProviderRelayLaunchListing(launch.chatKey)
   const verdict =
     info.exit === null && !endedSince
       ? await providerRelayRunGate(launch.chatKey, 'unknown')
@@ -262,11 +269,12 @@ export async function launchRelayedProviderProcess(
 ): Promise<RelayedProviderProcess | null> {
   handedBack.delete(relay.chatKey)
   forgetProviderRelayRunPlacement(relay.chatKey)
+  // An agent spawned for this chat whose first attach failed may still run: none starts beside it.
+  await settleUnattachedProviderRelaySpawn(relay.chatKey)
   if (relay.attach) {
     return attachSharedRelay(relay.attach, relay)
   }
-  // This attempt's own pin, by the spawn token its environment carries.
-  const front = launchProviderRelayFrontPin(relay, launch.env)
+  const front = launchProviderRelayFrontPin(relay.chatKey, relay.only)
   // An agent given a front runs under its daemon start or not at all (the next send goes app-bound).
   return refuseUnrelayedFront(relay, front, await launchRelayed(launch, relay, front))
 }
@@ -278,63 +286,66 @@ async function launchRelayed(
 ): Promise<RelayedProviderProcess | null> {
   const installed = providerRelayRoute()
   if (!installed) {
-    return null
+    return traceProviderRelayLaunchFallback('no relay route')
   }
-  // An old agent of this chat that this build can't reattach is still ending: never start beside it.
-  await unsupportedProviderRelayEnded(relay.chatKey)
+  const { chatKey, markers, keep } = relay
   // Only the last run's own daemon start (or proof) says whether a second agent may start.
-  const verdict = await providerRelayRunGate(relay.chatKey, 'gone')
+  const verdict = await providerRelayRunGate(chatKey, 'gone')
   // Kept but not ours to attach (another app holds it) is as unreachable as an unanswered daemon.
-  if (verdict === 'unknown' || (verdict === 'kept' && !keptProviderRelay(relay.chatKey))) {
-    throw new KeptProviderRelayUnreachableError(relay.chatKey)
+  if (verdict === 'unknown' || (verdict === 'kept' && !keptProviderRelay(chatKey))) {
+    throw new KeptProviderRelayUnreachableError(chatKey)
   }
   // A launch reattach whose kept agent ended since ends as gone, so its cut turn gets its offer.
-  if (verdict === 'gone' && providerRelayRebinding(relay.chatKey)) {
-    throw new KeptProviderRelayEndedError(relay.chatKey)
+  if (verdict === 'gone' && providerRelayRebinding(chatKey)) {
+    throw new KeptProviderRelayEndedError(chatKey)
   }
-  if (relay.only === 'spawn' && keptProviderRelay(relay.chatKey)) {
-    throw new KeptProviderRelayUnreachableError(relay.chatKey)
+  if (relay.only === 'spawn' && keptProviderRelay(chatKey)) {
+    throw new KeptProviderRelayUnreachableError(chatKey)
   }
   const kept = relay.only === 'spawn' ? null : await reattachListed(relay)
-  if (kept || relay.only === 'reattach') {
+  if (kept) {
     return kept
   }
-  const client = await connectedRelayClient(await installed.current().catch(() => null))
-  // An agent given one daemon start's tool front never runs under another start.
-  await refuseMovedProviderRelayFront(
-    relay.chatKey,
-    front,
-    client?.getDaemonIdentity()?.launchNonce
-  )
-  const spec = client ? providerRelaySpawnSpec(launch, client, installed.appVersion, relay) : null
-  if (
-    !client ||
-    !spec ||
-    !(await daemonReadsFolder(client, spec.cwd, relay.servesManyFolders === true))
-  ) {
+  const current = async () => connectedRelayClient(await installed.current().catch(() => null))
+  // An earlier spawn of this chat's that went unanswered is settled before anything starts for it.
+  await settleUnansweredSpawn(() => current().then((c) => c && providerRelayChannel(c)), chatKey)
+  if (relay.only === 'reattach') {
     return null
+  }
+  const client = await current()
+  // An agent given one daemon start's tool front never runs under another start.
+  await refuseMovedProviderRelayFront(chatKey, front, client?.getDaemonIdentity()?.launchNonce)
+  const spec = client ? providerRelaySpawnSpec(launch, client, installed.appVersion, relay) : null
+  if (!client || !spec) {
+    return traceProviderRelayLaunchFallback(client ? 'no relay spec' : 'no daemon client')
+  }
+  if (!(await daemonMayRelayIn(client, spec.cwd, relay.servesManyFolders === true))) {
+    return traceProviderRelayLaunchFallback('daemon may not relay in this folder')
   }
   const channel = providerRelayChannel(client)
-  let spawned: Awaited<ReturnType<ProviderRelayChannel['spawn']>>
-  try {
-    const { chatKey, markers, keep } = relay
-    const policy = policyFor(markers)
-    spawned = await channel.spawn(spec, chatKey, policy, markers.agent, keep, front?.kept)
-  } catch {
-    // An unanswered spawn may still have started the agent; the daemon ends it once no one attaches.
-    return null
-  }
+  await relay.beforeSpawn?.()
+  // Read before the spawn: a disconnect clears it, and only it can prove the spawn's daemon gone.
+  const spawnedBy = client.getDaemonIdentity()
+  const spawned = await spawnSettlingUnanswered(channel, chatKey, () =>
+    channel.spawn(spec, chatKey, policyFor(markers), markers.agent, keep, front?.kept)
+  )
   if (!('relayId' in spawned)) {
-    return null
+    const why = 'refused' in spawned ? spawned.refused : spawned.spawnError.code
+    return traceProviderRelayLaunchFallback('relay spawn refused', why)
   }
   await refuseMovedProviderRelayFront(relay.chatKey, front, spawned.daemonInstance, () =>
     channel.close(spawned.relayId)
   )
+  // A daemon kept from an older build doesn't record, so this one does.
+  if (!spawned.releaseUsersRecorded) {
+    void noteRuntimeReleaseUser([spec.command, ...spec.args], spawned.pid)
+  }
   const child = relayedChild(channel, spawned.relayId, spawned.pid, relay)
   try {
     await child.start(0)
   } catch {
-    void channel.close(spawned.relayId).catch(() => {})
+    // Throws while the spawned agent may still run; only one proven gone lets the caller start its own.
+    await endUnattachedProviderRelaySpawn(relay, channel, spawned, spawnedBy)
     return null
   }
   track(relay.chatKey, child, relay.markers)

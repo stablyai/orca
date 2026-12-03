@@ -3,6 +3,7 @@ import type { OrcaRuntimeService } from '../../../orca-runtime'
 import type { AntigravityAccountSelectParams } from '../../../../../shared/rpc-contract/accounts/antigravity-accounts-params'
 import type { AntigravityAccountSelectResult } from '../../../../../shared/agent-accounts/antigravity/antigravity-account-types'
 import { getAntigravityAccountService } from '../../../../antigravity/native-account-host'
+import { antigravityChatSignIn } from '../../../../antigravity/antigravity-chat-account'
 import { antigravitySignInHoldsNativeLogin } from '../../../../antigravity/antigravity-chat-sign-in'
 import { AGY_HOST_SELECTION } from '../../../../antigravity/agy-account-selection'
 import { withAntigravityChatBackend } from './antigravity-chat-backend'
@@ -40,11 +41,26 @@ export async function selectAntigravityAccount(
     })
     .catch((error: unknown) => {
       // agy's login changed even though a check after the write failed: drop what described the old one.
-      if (target.runtime === 'host' && switched.previous !== undefined) {
-        forgetAgyLogin(runtime)
+      if (switched.previous !== undefined) {
+        if (target.runtime === 'host') {
+          forgetAgyLogin(runtime)
+        }
+        void runtime
+          .getUsageRateLimits?.()
+          ?.refreshForAntigravityAccountChange(target, { outgoingAccountId: switched.previous })
+          .catch(() => {})
       }
       throw error
     })
+  const rateLimits = runtime.getUsageRateLimits?.()
+  // Clears stale active bars synchronously before background cache seed + fetch so terminal handling never waits on Keychain I/O.
+  void (
+    switched.previous !== undefined
+      ? rateLimits?.refreshForAntigravityAccountChange(target, {
+          outgoingAccountId: switched.previous
+        })
+      : rateLimits?.syncAntigravityAccountsSnapshot(target)
+  )?.catch(() => {})
   if (target.runtime === 'host') {
     // agy's login now verifiably holds it: chats a failed move held back follow at their next send.
     AGY_HOST_SELECTION.prepared({ key: accountId, target: accountId })
@@ -53,8 +69,13 @@ export async function selectAntigravityAccount(
   if (target.runtime !== 'host' || switched.previous === undefined) {
     return withAntigravityChatBackend(runtime, target, state)
   }
-  // What chats listed belongs to the previous account.
+  // What chats listed belongs to the previous account; bump sign-in revision so open chats refresh.
   forgetAgyLogin(runtime)
+  const currentSignIn = antigravityChatSignIn.get().value
+  antigravityChatSignIn.set({
+    ...currentSignIn,
+    auth: currentSignIn.auth === 'signedOut' ? 'unknown' : currentSignIn.auth
+  })
   const terminals = await runtime.onAntigravityAccountSwitched({
     from: switched.previous,
     to: accountId,

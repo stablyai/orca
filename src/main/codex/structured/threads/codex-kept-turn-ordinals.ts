@@ -11,6 +11,7 @@ import { codexNonMessageIdentity, type CodexThreadItem } from '../items/codex-th
 import { codexChildMessageText } from '../background-work/codex-child-work-translation'
 import type { CodexBackgroundTaskTracker } from '../background-work/codex-background-task-tracker'
 import { CODEX_COLLAB_AGENT_TOOL_CALL_ITEM_TYPE } from '../items/codex-collab-agent-tool-call'
+import type { CodexSubagentExecutions } from '../background-work/codex-subagent-executions'
 
 /** A subagent spawn as the tracker observes it. */
 export type KeptCodexSpawn = { threadId: string; turnId: string; item: CodexThreadItem }
@@ -35,6 +36,8 @@ export type KeptCodexTurn = {
   completedAt?: number | null
   /** Its commands still running, seeded into the translator under these rows. */
   running?: { itemId: string; identity: AgentJournalItemIdentity }[]
+  /** A helper whose saved card already read settled: its end isn't restated (its times stand). */
+  settledBefore?: boolean
 }
 
 /**
@@ -45,17 +48,44 @@ export type KeptCodexTurn = {
 export async function seedKeptCodexCommandOutput(
   translator: Pick<CodexJournalTranslator, 'seedRunningOutput'>,
   journal: { reads: Pick<StructuredAgentSessionHistoryJournal['reads'], 'itemBody'> } | null,
-  turns: readonly KeptCodexTurn[]
+  turns: readonly KeptCodexTurn[],
+  /** Outputs read earlier (before a history import rewrote the rows), by row key. */
+  saved?: ReadonlyMap<string, KeptCommandOutput>
 ): Promise<void> {
   for (const { threadId, running = [] } of journal ? turns : []) {
     for (const { itemId, identity } of running) {
-      const body = await journal!.reads.itemBody(agentJournalItemKey(identity)).catch(() => null)
-      const output = body?.kind === 'tool-call' ? body.output : undefined
+      const key = agentJournalItemKey(identity)
+      const output = saved?.has(key) ? saved.get(key) : await keptCommandOutput(journal!, key)
       if (output) {
         translator.seedRunningOutput(threadId, itemId, output.truncated ? null : output.head)
       }
     }
   }
+}
+
+type KeptCommandOutput = { head: string; truncated?: boolean } | undefined
+
+async function keptCommandOutput(
+  journal: { reads: Pick<StructuredAgentSessionHistoryJournal['reads'], 'itemBody'> },
+  key: string
+): Promise<KeptCommandOutput> {
+  const body = await journal.reads.itemBody(key).catch(() => null)
+  return body?.kind === 'tool-call' ? body.output : undefined
+}
+
+/** Saved output of the turns' running commands, by row key, as the journal holds it now. */
+export async function keptCodexCommandOutputs(
+  journal: { reads: Pick<StructuredAgentSessionHistoryJournal['reads'], 'itemBody'> } | null,
+  turns: readonly KeptCodexTurn[]
+): Promise<Map<string, KeptCommandOutput>> {
+  const outputs = new Map<string, KeptCommandOutput>()
+  for (const { running = [] } of journal ? turns : []) {
+    for (const { identity } of running) {
+      const key = agentJournalItemKey(identity)
+      outputs.set(key, await keptCommandOutput(journal!, key))
+    }
+  }
+  return outputs
 }
 
 /**
@@ -124,7 +154,9 @@ export function restateKeptCodexBackgroundWork(
   turns: readonly KeptCodexTurn[],
   ended: readonly (readonly string[])[] = [],
   open: readonly (readonly string[])[] = [],
-  spawns: readonly KeptCodexSpawn[] = []
+  spawns: readonly KeptCodexSpawn[] = [],
+  /** A helper whose newer run already went live (in the open's window) keeps that one current. */
+  executions?: Pick<CodexSubagentExecutions, 'find'>
 ): void {
   if (turns.length === 0 && open.length === 0 && spawns.length === 0) {
     return
@@ -143,16 +175,21 @@ export function restateKeptCodexBackgroundWork(
   )?.startedAt
   const endedHere = new Set(ended.map(([threadId, itemId]) => `${threadId}\u0000${itemId}`))
   const carriedHere = new Set(open.map(([threadId, itemId]) => `${threadId}\u0000${itemId}`))
-  for (const { threadId, turnId, status, items, completedAt } of turns) {
+  for (const { threadId, turnId, status, items, completedAt, settledBefore } of turns) {
     const turn = { id: turnId, status: status ?? 'inProgress' }
     // A child that finished during the chat's latest turn (while no app was attached, say) is seen
     // working first, so its end settles its row and card as a live end does. One that finished
     // earlier was retired with the turn it ran in and is left so.
+    const current = executions?.find(threadId)?.execution
+    const superseded = current !== null && current !== undefined && current.turnId !== turnId
     const endedChild =
       status !== 'inProgress' &&
       threadId !== tracker.primaryThreadId &&
+      !superseded &&
+      !settledBefore &&
       endedLately(primaryStartedAt, completedAt)
-    if (status === 'inProgress' || endedChild) {
+    // A helper's older run never takes back a card its newer live run already holds.
+    if ((status === 'inProgress' && !superseded) || endedChild) {
       const started = { id: turnId, status: 'inProgress' }
       tracker.observe({ method: 'turn/started', threadId, params: { turn: started } })
     }
@@ -167,10 +204,10 @@ export function restateKeptCodexBackgroundWork(
       }
       const endedDetached = endedHere.has(`${threadId}\u0000${item.id}`)
       const carried = carriedHere.has(`${threadId}\u0000${item.id}`)
-      if (
-        item.type === 'commandExecution' &&
-        (item.status === 'inProgress' || endedDetached || carried)
-      ) {
+      // A command outlives its finished turn, superseded or not (one whose end the window drained
+      // stays ended); a still-running superseded turn's may have ended unseen, so only carried ones.
+      const live = item.status === 'inProgress' && !(superseded && status === 'inProgress')
+      if (item.type === 'commandExecution' && (live || endedDetached || carried)) {
         const running = item.status === 'inProgress' ? item : { ...item, status: 'inProgress' }
         tracker.observe({ method: 'item/started', threadId, params: { turnId, item: running } })
         restated.add(`${threadId}\u0000${item.id}`)
@@ -200,9 +237,9 @@ function endedLately(
 }
 
 /**
- * A shared server's chat rebuilds its own thread from Codex, not its helpers': a helper turn that
- * ended while no app was attached gets its end here, as a kept agent's replay would give it, so its
- * rows and card don't stay running.
+ * A helper the reopen couldn't rebuild from history (past its budget, or its catch-up failed):
+ * a turn of it that ended while no app was attached gets its end from the snapshot here, as a kept
+ * agent's replay would give it, so its rows and card don't stay running.
  */
 export function settleKeptCodexHelperTurns(
   translator: Pick<CodexJournalTranslator, 'handle' | 'flush'>,

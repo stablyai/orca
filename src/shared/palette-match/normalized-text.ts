@@ -11,7 +11,8 @@ export type NormalizedText = {
 const ASCII_FAST_PATH = /^[\t\n\v\f\r -~]*$/
 // Fold tabs/newlines to space using a fixed-width class so the fast path preserves offsets.
 const ASCII_CONTROL_SPACE = /[\t\n\v\f\r]/g
-const COMBINING_MARK = /\p{M}/u
+// Hangul vowel/final jamo are letters, not \p{M}, yet NFC composes them into the preceding syllable.
+const COMBINING_MARK = /[\p{M}\u1160-\u11ff\ud7b0-\ud7ff]/u
 const UNICODE_SPACE = /\s/u
 
 function isCombiningMark(codePoint: number): boolean {

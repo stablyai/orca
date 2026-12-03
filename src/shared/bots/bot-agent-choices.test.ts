@@ -5,6 +5,7 @@ import {
 } from '../agent-launch/picker/agent-launch-picker-rows'
 import {
   botAgentChoices,
+  botAgentsNotRunnable,
   botNewChatAgents,
   newBotAgent,
   readyBotDefaultAgent,
@@ -97,5 +98,27 @@ describe('readyBotDefaultAgent', () => {
     expect(newBotAgent(botAgentChoices(ready), readyBotDefaultAgent(ready, 'codex'))).toBe('codex')
     // Antigravity is listed before Grok, but a new bot without a ready default still gets Grok.
     expect(newBotAgent(['antigravity', 'grok'], undefined)).toBe('grok')
+  })
+})
+
+describe('botAgentsNotRunnable', () => {
+  it('counts an agent New bot would only install first as not installed, for a card that asks for it', () => {
+    const rows = buildNewTabAgentMenuRows({
+      settings: { disabledTuiAgents: ['codex'] },
+      detectedOnHost: ['claude', 'codex'],
+      chatAgents: ['claude', 'codex'],
+      hostChatAnswer: () => 'yes',
+      chatProgram: () => 'available'
+    })
+    const model = settled(
+      [...rows, { kind: 'chat', agent: 'grok', setup: true }],
+      ['claude', 'codex']
+    )
+    // New bot still offers Grok (to install), but a card asking for it can't create it as it is.
+    expect(botAgentChoices(model)).toContain('grok')
+    const missing = botAgentsNotRunnable(model)
+    expect(missing.claude).toBeUndefined()
+    expect(missing.grok).toBe('not-installed')
+    expect(missing.codex).toBe('off')
   })
 })

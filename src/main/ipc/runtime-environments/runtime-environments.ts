@@ -173,7 +173,7 @@ export async function registerRuntimeEnvironmentHandlers(
     invalidateTransport: invalidateRuntimeEnvironmentTransport
   })
   registerRuntimeEnvironmentPortForwardHandlers({ getUserDataPath, store })
-  registerRuntimeEnvironmentPassiveHandlers(getUserDataPath, createHostCatalogRecorder(store))
+  registerRuntimeEnvironmentPassiveHandlers(getUserDataPath, createHostCatalogRecorder(store), store)
   setManagedOrcadPairingRepairedListener(invalidateRuntimeEnvironmentTransport)
   setRefusedPairingHandlers({
     recover: async (environmentId) => {

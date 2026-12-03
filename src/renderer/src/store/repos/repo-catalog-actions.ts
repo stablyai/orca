@@ -20,7 +20,8 @@ import {
 } from './repo-catalog-fencing'
 import {
   claimHostCatalogFence,
-  isHostCatalogFenceCurrent
+  isHostCatalogFenceCurrent,
+  withHostCatalogIdentity
 } from '../host-catalog/host-catalog-fence'
 import {
   fetchRepoCatalogForTarget,
@@ -138,9 +139,15 @@ export function createRepoCatalogActions(
           finalizedHostRepos = prunedRepos.filter(
             (repo) => getRepoExecutionHostId(repo) === result.hostId
           )
+          const repoCatalogByHost = withHostCatalogIdentity(
+            s.repoCatalogByHost,
+            catalog.hostId,
+            fence
+          )
           return {
             ...retireSavedSidebarHostCatalog(s, catalog.hostId, 'repos'),
             repos: prunedRepos,
+            ...(repoCatalogByHost === s.repoCatalogByHost ? {} : { repoCatalogByHost }),
             pendingSshRepoReadoptions: reconciliation.pendingReadoptions,
             ...reconcileFetchedCatalogWorktreeState(
               s,
