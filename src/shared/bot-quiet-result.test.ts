@@ -22,6 +22,7 @@ it.each([
   ['Done. **NO_REPLY**', 'Done.'],
   ['NO_REPLY Checked it.', 'Checked it.'],
   ['NO_REPLY\r\nChecked it.\r\n**NO_REPLY**', 'Checked it.'],
+  ['NO_REPLY\r\n\r\n**NO_REPLY**\r\n  Done.\r\n\r\nNO_REPLY\r\n**NO_REPLY**', '  Done.'],
   ['`NO_REPLY` is broken', '`NO_REPLY` is broken'],
   ['Use NO_REPLY when nothing needs a reply.', 'Use NO_REPLY when nothing needs a reply.'],
   ['Use NO_REPLY', 'Use NO_REPLY'],
@@ -65,4 +66,28 @@ it('keeps text and attachment blocks between standalone markers', () => {
       inActingTurn: false
     })
   ).toEqual({ blocks: [attachment, answer], nothingToReport: false })
+})
+
+it('renders repeated marker-only blocks like one marker block', () => {
+  const marker = { type: 'text', text: 'NO_REPLY' } as const
+  const attachment = { type: 'image-ref', path: '/tmp/report.png' } as const
+  const row = {
+    botAnswer: true,
+    streaming: false,
+    inAutomationTurn: false,
+    inActingTurn: false
+  }
+  expect(quietBotAnswerBlocks([marker, attachment, marker], row)).toEqual({
+    blocks: [attachment],
+    nothingToReport: true
+  })
+  expect(quietBotAnswerBlocks([marker, marker], { ...row, inActingTurn: true })).toEqual({
+    blocks: [],
+    nothingToReport: false
+  })
+  expect(quietBotAnswerBlocks([marker, marker], { ...row, streaming: true })).toEqual({
+    blocks: [],
+    nothingToReport: false
+  })
+  expect(isQuietBotResult('NO_REPLY\nNO_REPLY')).toBe(false)
 })

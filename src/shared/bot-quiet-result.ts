@@ -12,23 +12,35 @@ export function isQuietBotResult(message: string): boolean {
 
 const INLINE_MARKER_START = /^NO_REPLY[ \t]+/
 const INLINE_MARKER_END = /[.!?][ \t]+([`*_]*N\S*)$/
-const LEADING_MARKER_LINE = /^[`*_]*NO_REPLY[`*_.!]*[ \t]*\r?\n(?:[ \t]*\r?\n)*/
+const LEADING_MARKER_LINES = /^(?:[`*_]*NO_REPLY[`*_.!]*[ \t]*\r?\n(?:[ \t]*\r?\n)*)+/
 
 function withoutLeadingMarker(message: string): string {
   const start = message.trimStart()
-  const prefix = LEADING_MARKER_LINE.exec(start) ?? INLINE_MARKER_START.exec(start)
+  const prefix = LEADING_MARKER_LINES.exec(start) ?? INLINE_MARKER_START.exec(start)
   return prefix ? start.slice(prefix[0].length) : message
 }
 
 function withoutTrailingMarker(message: string, matches: (text: string) => boolean): string {
-  const end = message.trimEnd()
-  const lastLineStart = end.lastIndexOf('\n') + 1
-  const lastLine = end.slice(lastLineStart)
-  if (matches(lastLine.trimStart())) {
-    return end.slice(0, lastLineStart).trimEnd()
+  let end = message.trimEnd().length
+  let skippedMarker = false
+  while (end > 0) {
+    const start = message.lastIndexOf('\n', end - 1) + 1
+    const line = message.slice(start, end).trimEnd()
+    const words = line.trimStart()
+    // A partial marker is only possible on the line the model is still writing.
+    const matchesMarker = skippedMarker ? isQuietBotResult : matches
+    if (matchesMarker(words) || (skippedMarker && !words)) {
+      skippedMarker = true
+      end = start - 1
+      continue
+    }
+    const inline = INLINE_MARKER_END.exec(line)
+    if (inline && matchesMarker(inline[1]!)) {
+      return message.slice(0, start + inline.index + 1)
+    }
+    return skippedMarker ? message.slice(0, start + line.length) : message
   }
-  const inline = INLINE_MARKER_END.exec(lastLine)
-  return inline && matches(inline[1]!) ? end.slice(0, lastLineStart + inline.index + 1) : message
+  return skippedMarker ? '' : message
 }
 
 /** Clean mixed replies from older bot contexts after the original reply's silence is decided. */
@@ -125,8 +137,8 @@ export function quietBotAnswerBlocks(
   const first = multiple && hasMarker(blocks[firstText]!) ? blocks.findIndex(hasProse) : firstText
   if (first === -1) {
     return {
-      blocks: row.streaming ? blocks.filter((block) => !hasText(block)) : blocks,
-      nothingToReport: false
+      blocks: blocks.filter((block) => !hasText(block)),
+      nothingToReport: !row.streaming && quietBotSaysNothingToReport(row)
     }
   }
   const last = multiple && hasMarker(blocks[lastText]!) ? blocks.findLastIndex(hasProse) : lastText

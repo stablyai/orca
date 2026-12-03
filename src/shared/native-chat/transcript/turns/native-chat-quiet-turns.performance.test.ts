@@ -1,5 +1,10 @@
 import { expect, it } from 'vitest'
-import type { NativeChatMessage } from '../../native-chat-types'
+import {
+  AGENT_SESSION_REPLY_BOUNDARY_FRAME,
+  AGENT_SESSION_REPLY_BOUNDARY_TEXT
+} from '../../../agent-session/journal/agent-session-reply-boundary'
+import type { NativeChatBlock, NativeChatMessage } from '../../native-chat-types'
+import { nativeChatTurnAnswerRows, nativeChatTurnFoldRow } from '../folding/native-chat-turn-fold'
 import { nativeChatQuietTurns } from './native-chat-quiet-turns'
 
 it.each([100, 1000])(
@@ -77,3 +82,40 @@ it.each([100, 1000])(
     expect(project('Working again', [updated, ...rows.slice(1)]).turns).toEqual(new Set(['0']))
   }
 )
+
+it.each([100, 1000])('bounds marker history at %i invisible reply boundaries', (count) => {
+  const makeRow = (id: string, role: NativeChatMessage['role'], blocks: NativeChatBlock[]) =>
+    nativeChatTurnFoldRow(
+      { id, role, blocks, timestamp: 0, source: 'transcript' },
+      't',
+      undefined,
+      true
+    )
+  const report = makeRow('report', 'assistant', [
+    { type: 'text', text: 'Done.' },
+    { type: 'tool-call', name: 'TaskStop', callId: 'stop', state: 'completed', input: {} }
+  ])
+  const replies = Array.from({ length: count }, (_, index) => [
+    makeRow(`marker-${index}`, 'assistant', [{ type: 'text', text: 'NO_REPLY' }]),
+    makeRow(`boundary-${index}`, 'system', [
+      {
+        type: 'text',
+        text: AGENT_SESSION_REPLY_BOUNDARY_TEXT,
+        providerFrame: {
+          ...AGENT_SESSION_REPLY_BOUNDARY_FRAME,
+          payload: { head: '', byteLength: 0, digest: '', truncated: false }
+        }
+      }
+    ])
+  ]).flat()
+  let reads = 0
+  const rows = [report, ...replies].map((row) => ({
+    ...row,
+    get botReply() {
+      reads++
+      return row.botReply
+    }
+  }))
+  expect(nativeChatTurnAnswerRows(rows).has(0)).toBe(true)
+  expect(reads).toBeLessThanOrEqual(2 * count + 2)
+})

@@ -242,7 +242,7 @@ export function nativeChatTurnAnswerRows(
     if (row.draws && row.role === 'reasoning') {
       lastThought.set(row.turnKey, index)
     } else if (row.draws) {
-      if (previous !== undefined && row.quietMarker) {
+      if (previous !== undefined && row.quietMarker && latest.has(row.turnKey)) {
         beforeMarker.set(index, previous)
       }
       // Back-to-back replies within a turn all stay visible; a reply that work follows folds.
