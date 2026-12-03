@@ -1939,6 +1939,8 @@
       },
       "askNewHomeChat": "Ask before a new Home Chat",
       "askNewHomeChatDescription": "Confirm before New Home Chat replaces the conversation a bot carries.",
+      "allowCliBotCreate": "Allow local CLI to create bots",
+      "allowCliBotCreateDescription": "Lets `orca bot create` in a terminal on this computer create a bot outright, without a card to approve. Off by default: any agent running in a terminal here could then create bots on its own.",
       "tidyUp": {
         "readChats_one": "read {{count}} chat",
         "readChats_other": "read {{count}} chats",

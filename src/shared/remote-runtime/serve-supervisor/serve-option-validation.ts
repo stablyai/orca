@@ -54,7 +54,9 @@ const SERVE_SECURITY_FLAG_NAMES = [
   '--allow-public',
   '--serve-allow-public',
   '--refuse-public',
-  '--serve-refuse-public'
+  '--serve-refuse-public',
+  '--allow-cli-bot-create',
+  '--serve-allow-cli-bot-create'
 ] as const
 
 const SERVE_VALUE_FLAG_NAMES = new Set([

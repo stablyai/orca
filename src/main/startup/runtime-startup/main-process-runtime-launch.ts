@@ -28,6 +28,7 @@ import { mainProcessState as state } from '../main-process-state'
 import { logStartupMilestone } from '../diagnostics/startup-diagnostics'
 import { scheduleAgentLaunchRecordWarmup } from '../agent-accounts/agent-launch-record-warmup'
 import { beginChatJournalStartup, chatJournalHostServing } from './chat-journal-startup'
+import { setServeCliBotCreateAllowed } from '../../bots/bot-cli-create'
 
 type RuntimeService = NonNullable<typeof state.core.runtime>
 
@@ -41,6 +42,8 @@ function installRuntimeRpc(
   runtime: RuntimeService,
   serveOptions: ServeOptions | null
 ): OrcaRuntimeRpcServer {
+  // The operator's flag, read once from argv; no request can set it. A desktop window never passes it.
+  setServeCliBotCreateAllowed(serveOptions?.allowCliBotCreate === true)
   // Migrate pairing credentials from late-resolved userData before switching to the canonical path.
   migrateMobilePairingDataToCanonicalUserDataPath(app.getPath('userData'))
   // Use OS-assigned ports for concurrent E2E Electron instances to avoid EADDRINUSE.

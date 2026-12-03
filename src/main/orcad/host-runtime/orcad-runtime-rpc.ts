@@ -1,6 +1,7 @@
 import { OrcaRuntimeRpcServer } from '../../runtime/rpc/server/runtime-rpc'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { OrcadOptions } from '../serve-startup/orcad-start-contract'
+import { setServeCliBotCreateAllowed } from '../../bots/bot-cli-create'
 import { orcadCandidateUncommitted } from '../host-lifecycle/orcad-supervisor-channel'
 import { resolveOrcadWebClientRoot } from '../serve-startup/orcad-command-arguments'
 import {
@@ -16,6 +17,8 @@ export function createOrcadRuntimeRpcServer(
   onRemoteRuntimeClientReady?: () => void
 ): OrcaRuntimeRpcServer {
   clearDesktopRuntimeFallbackPort(userDataPath)
+  // The operator's flag, read once from argv; no request can set it.
+  setServeCliBotCreateAllowed(options.allowCliBotCreate === true)
   return new OrcaRuntimeRpcServer({
     runtime,
     userDataPath,

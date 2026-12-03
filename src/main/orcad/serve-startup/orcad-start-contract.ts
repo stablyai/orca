@@ -17,6 +17,8 @@ export type OrcadOptions = {
   allowPublic?: boolean
   /** Refuse public addresses even when grandfathered or otherwise accepted. */
   refusePublic?: boolean
+  /** This host's own CLI may create bots outright (`orca bot create` without --offer). Off by default. */
+  allowCliBotCreate?: boolean
   /** Slots have no browser client; orca serve supplies the installed app client. */
   webClientRoot?: string
 }

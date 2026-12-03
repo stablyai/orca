@@ -1,14 +1,16 @@
-// `orca bot create --offer`: shows the owner a card proposing a new bot, which creates nothing until
-// they press Create bot. Creating a bot is the owner's, in Orca.
+// `orca bot create`: `--offer` shows the owner a card proposing a new bot, which creates nothing until
+// they press Create bot. Without it, this machine's own CLI creates the bot outright — but only on a
+// host whose owner opted in (Settings › Bots, or `orca serve --allow-cli-bot-create`); the host decides.
 import * as z from 'zod'
 import { readInjectedAgentSessionId } from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
-import { BOT_AGENTS, isBotAgent, type BotAgent } from '../../shared/bot-types'
+import { BOT_AGENTS, isBotAgent, type Bot, type BotAgent } from '../../shared/bot-types'
 import {
   BOTS_CREATE_OFFER_AGENT_RUNTIME_CAPABILITY,
   BOTS_CREATE_OFFER_DESTINATION_RUNTIME_CAPABILITY
 } from '../../shared/bot-runtime-capabilities'
 import { BOT_TEMPLATES, botTemplate } from '../../shared/bots/bot-templates'
 import type { HandedWorkspace } from '../../shared/bots/bot-made-for-workspaces'
+import { proposalCreateParams } from '../../shared/bots/bot-proposal'
 import type {
   RuntimeWorktreePsSummary,
   RuntimeWorktreeRecord
@@ -22,7 +24,7 @@ import {
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
 import type { RuntimeClient } from '../runtime/client'
-import { callBots } from './bot'
+import { callBots, formatBot } from './bot'
 import { WORKTREE_PS_SINCE_READ_LIMIT } from '../workspaces/worktree-ps-recent'
 import { readWorktreePsAcrossServers } from '../workspaces/worktree-ps-fleet'
 
@@ -122,13 +124,13 @@ function createOffer(
   })
 }
 
-async function offer({ flags, client, json }: Parameters<CommandHandler>[0]): Promise<void> {
-  const callerSessionId = readInjectedAgentSessionId()
-  if (!callerSessionId) {
-    throw new RuntimeClientError('invalid_argument', "Run this from a bot's chat.")
-  }
-  const agent = agentFlag(getOptionalStringFlag(flags, 'agent'))
-  const on = flags.has('on') ? getRequiredStringFlag(flags, 'on') : undefined
+/** The proposal fields `--offer` and a direct create share. `intent` picks the message a missing
+ *  purpose gives, and a direct create refuses `--on`: it only ever creates on this computer. */
+async function proposalFields(
+  flags: Parameters<CommandHandler>[0]['flags'],
+  client: RuntimeClient,
+  intent: 'offer' | 'create'
+) {
   const templateId = getOptionalStringFlag(flags, 'template')
   const template = templateId === undefined ? null : botTemplate(templateId)
   if (templateId !== undefined && !template) {
@@ -141,11 +143,20 @@ async function offer({ flags, client, json }: Parameters<CommandHandler>[0]): Pr
   if (!purpose) {
     throw new RuntimeClientError(
       'invalid_argument',
-      '--offer needs --purpose: what the bot is for, in one sentence.'
+      intent === 'offer'
+        ? '--offer needs --purpose: what the bot is for, in one sentence.'
+        : '--purpose is required: what the bot is for, in one sentence.'
     )
   }
   const field = (name: 'watches' | 'does' | 'reports') =>
     getOptionalStringFlag(flags, name) ?? template?.[name]
+  const on = flags.has('on') ? getRequiredStringFlag(flags, 'on') : undefined
+  if (intent === 'create' && on !== undefined) {
+    throw new RuntimeClientError(
+      'invalid_argument',
+      'A bot can only be created from the Orca on this computer. Run this there, without --on.'
+    )
+  }
   const worktreeSelectors = getRepeatedStringFlag(flags, 'worktree')
   if (on !== undefined && worktreeSelectors.length > 0) {
     throw new RuntimeClientError('invalid_argument', '--on cannot be combined with --worktree.')
@@ -154,16 +165,39 @@ async function offer({ flags, client, json }: Parameters<CommandHandler>[0]): Pr
   const watches = field('watches')
   const does = field('does')
   const reports = field('reports')
+  return {
+    template,
+    purpose,
+    worktrees,
+    on,
+    seed: {
+      purpose,
+      ...(watches ? { watches } : {}),
+      ...(does ? { does } : {}),
+      ...(reports ? { reports } : {})
+    },
+    name: getOptionalStringFlag(flags, 'name') ?? template?.name
+  }
+}
+
+async function offer({ flags, client, json }: Parameters<CommandHandler>[0]): Promise<void> {
+  const callerSessionId = readInjectedAgentSessionId()
+  if (!callerSessionId) {
+    throw new RuntimeClientError('invalid_argument', "Run this from a bot's chat.")
+  }
+  const agent = agentFlag(getOptionalStringFlag(flags, 'agent'))
+  const { template, purpose, worktrees, seed, name, on } = await proposalFields(
+    flags,
+    client,
+    'offer'
+  )
   const result = await createOffer(client, {
     callerSessionId,
-    name:
-      getOptionalStringFlag(flags, 'name') ??
-      template?.name ??
-      getRequiredStringFlag(flags, 'name'),
+    name: name ?? getRequiredStringFlag(flags, 'name'),
     purpose,
-    ...(watches ? { watches } : {}),
-    ...(does ? { does } : {}),
-    ...(reports ? { reports } : {}),
+    ...(seed.watches ? { watches: seed.watches } : {}),
+    ...(seed.does ? { does: seed.does } : {}),
+    ...(seed.reports ? { reports: seed.reports } : {}),
     ...(template ? { templateId: template.id } : {}),
     ...(worktrees.length ? { worktrees } : {}),
     ...(agent ? { agent } : {}),
@@ -172,15 +206,44 @@ async function offer({ flags, client, json }: Parameters<CommandHandler>[0]): Pr
   printResult(result, json, (value) => value.message)
 }
 
+/** Without --offer: create the bot here. Only this machine's own CLI can, and only when the owner opted
+ *  in; the host refuses everything else with the propose-one message, so nothing is decided here. */
+async function create({ flags, client, json }: Parameters<CommandHandler>[0]): Promise<void> {
+  if (client.isRemote) {
+    throw new RuntimeClientError(
+      'invalid_argument',
+      'A bot can only be created from the Orca on this computer. Run this there, without --environment.'
+    )
+  }
+  const { template, purpose, worktrees, seed, name } = await proposalFields(flags, client, 'create')
+  const agent = agentFlag(getOptionalStringFlag(flags, 'agent'))
+  // The same request the New bot dialog and an accepted card send, so the CLI invents no field.
+  const params = proposalCreateParams(
+    {
+      name: name ?? getRequiredStringFlag(flags, 'name'),
+      purpose,
+      ...(seed.watches ? { watches: seed.watches } : {}),
+      ...(seed.does ? { does: seed.does } : {}),
+      ...(seed.reports ? { reports: seed.reports } : {}),
+      ...(template ? { templateId: template.id, mascot: template.mascot } : {})
+    },
+    agent ?? 'claude',
+    { templatePackages: true }
+  )
+  const result = await callBots<{ bot: Bot }>(client, 'bots.create', {
+    ...params,
+    ...(worktrees.length ? { handOff: worktrees } : {})
+  })
+  printResult(result, json, (value) => `Created ${formatBot(value.bot)}`)
+}
+
 export const BOT_CREATE_HANDLERS: Record<string, CommandHandler> = {
   'bot create': async (context) => {
-    // Only the owner creates a bot, in Orca; from the CLI a bot can only propose one.
-    if (!context.flags.has('offer')) {
-      throw new RuntimeClientError(
-        'invalid_argument',
-        'A bot can’t create a bot. Propose one with --offer; your owner creates it from the card.'
-      )
+    // `--offer` proposes one to the owner; without it the host decides whether this CLI may create one.
+    if (context.flags.has('offer')) {
+      await offer(context)
+      return
     }
-    await offer(context)
+    await create(context)
   }
 }
