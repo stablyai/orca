@@ -131,7 +131,7 @@ export class SharedBotHosts {
     this.links.clear()
     // As an ended share's: its host's connections go even where no link was made here.
     for (const entry of this.store.list()) {
-      endSharedBotHostConnections(entry.environmentId)
+      endSharedBotHostConnections(entry.environmentId, entry.botId)
     }
   }
 
@@ -263,9 +263,9 @@ export class SharedBotHosts {
     const closeLink = (shareId: string) => {
       this.links.get(shareId)?.close()
       this.links.delete(shareId)
-      const environmentId = this.store.get(shareId)?.environmentId
-      if (environmentId) {
-        endSharedBotHostConnections(environmentId)
+      const entry = this.store.get(shareId)
+      if (entry) {
+        endSharedBotHostConnections(entry.environmentId, entry.botId)
       }
     }
     applySharedBotMine({ store: this.store, held: this.held, closeLink }, shares, read)

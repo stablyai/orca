@@ -5,6 +5,7 @@ import { getEnvironmentSshStateGeneration } from '@/store/slices/ssh/runtime-env
 import { getRuntimeEnvironmentConnectionGeneration } from '@/store/slices/runtime-status/runtime-status-connection-generation'
 import type { AppState } from '../../../store/types'
 import type { RuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
+import { isTeammateViewOwner } from '../../../../../shared/workspace/identity/teammate-view-owner-name'
 
 export type RuntimeEnvironmentStoreSyncState = Pick<
   AppState,
@@ -55,22 +56,33 @@ function getActiveRuntimeEnvironmentId(state: RuntimeEnvironmentStoreSyncState):
   return state.settings?.activeRuntimeEnvironmentId?.trim() || null
 }
 
+function isSyncableRuntimeEnvironmentId(environmentId: string): boolean {
+  return !isTeammateViewOwner(environmentId)
+}
+
 export function getRuntimeClientEventEnvironmentIds(
   state: RuntimeEnvironmentStoreSyncState
 ): string[] {
   const ids = new Set<string>()
   const activeEnvironmentId = getActiveRuntimeEnvironmentId(state)
-  if (activeEnvironmentId) {
+  if (activeEnvironmentId && isSyncableRuntimeEnvironmentId(activeEnvironmentId)) {
     ids.add(activeEnvironmentId)
   }
   for (const environment of state.runtimeEnvironments ?? []) {
-    if (isRuntimeHostStillInContact(state, environment.id)) {
+    if (
+      isSyncableRuntimeEnvironmentId(environment.id) &&
+      isRuntimeHostStillInContact(state, environment.id)
+    ) {
       ids.add(environment.id)
     }
   }
   // A shared agent's host is in no paired-server row; its status says it is one.
   for (const [environmentId, entry] of state.runtimeStatusByEnvironmentId ?? []) {
-    if (entry.snapshot?.sharedHost && isRuntimeHostStillInContact(state, environmentId)) {
+    if (
+      isSyncableRuntimeEnvironmentId(environmentId) &&
+      entry.snapshot?.sharedHost &&
+      isRuntimeHostStillInContact(state, environmentId)
+    ) {
       ids.add(environmentId)
     }
   }
@@ -92,7 +104,10 @@ export function getReachableRuntimeEnvironmentIds(
 ): string[] {
   const ids: string[] = []
   for (const environmentId of state.runtimeStatusByEnvironmentId?.keys() ?? []) {
-    if (isRuntimeHostStillInContact(state, environmentId)) {
+    if (
+      isSyncableRuntimeEnvironmentId(environmentId) &&
+      isRuntimeHostStillInContact(state, environmentId)
+    ) {
       ids.push(environmentId)
     }
   }

@@ -4,9 +4,12 @@ import { parseWorkspaceSessionSalvaging } from '../../../../shared/workspace-ses
 import { dedupeWorkspaceSessionBrowserWorkspaces } from '../../../../shared/workspace-session/workspace-session-browser-dedupe'
 import { withoutRedundantGlobalFields } from '../../../../shared/workspace-session/workspace-session-host-field-ownership'
 import {
+  isExecutionHostPartition,
   normalizeWorkspaceSessionPartitionId,
   type WorkspaceSessionPartitionId
 } from '../../../../shared/workspace-session/teammate-homes-session-partition'
+import { isTeammateViewHostId } from '../../../../shared/workspace/identity/teammate-view-owner-name'
+import { withoutTeammateWorkspaces } from '../../window-session-write'
 
 export function workspaceSessionSalvageLogDetails(result: {
   droppedCount: number
@@ -35,8 +38,12 @@ export function parseWorkspaceSessionsByHostId(
   const partitions: Partial<Record<WorkspaceSessionPartitionId, WorkspaceSessionState>> = {}
   for (const [key, value] of Object.entries(raw as Record<string, unknown>)) {
     const hostId = normalizeWorkspaceSessionPartitionId(key)
-    // Reject local/invalid aliases so they cannot shadow the canonical local partition.
-    if (!hostId || hostId === LOCAL_EXECUTION_HOST_ID) {
+    // Reject local/invalid aliases so they cannot shadow the canonical local partition, and drop
+    // any leaked teammate-view host partition.
+    if (!hostId || hostId === LOCAL_EXECUTION_HOST_ID || isTeammateViewHostId(hostId)) {
+      if (isTeammateViewHostId(hostId)) {
+        repaired = true
+      }
       continue
     }
     const result = parseWorkspaceSessionSalvaging(value)
@@ -55,7 +62,12 @@ export function parseWorkspaceSessionsByHostId(
       )
       repaired = true
     }
-    const deduped = dedupeWorkspaceSessionBrowserWorkspaces(result.value)
+    // Teammate homes legitimately live in `team:homes`; every execution-host partition strips
+    // leaked teammate-view focus, tabs and person keys.
+    const cleaned = isExecutionHostPartition(hostId)
+      ? withoutTeammateWorkspaces(result.value)
+      : result.value
+    const deduped = dedupeWorkspaceSessionBrowserWorkspaces(cleaned)
     if (deduped !== result.value) {
       repaired = true
     }

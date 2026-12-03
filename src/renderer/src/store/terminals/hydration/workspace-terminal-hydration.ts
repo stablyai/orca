@@ -11,6 +11,7 @@ import {
   homeOfPersonWorkspace,
   isPersonWorkspaceKey
 } from '../../../../../shared/workspace/identity/person-workspace-key'
+import { isTeammateViewHostId } from '../../../../../shared/workspace/identity/teammate-view-owner-name'
 import { buildByIdIndex } from '../../../../../shared/collections/first-row-by-id-index'
 import { addAdditionalValidWorkspaceKeys } from '@/lib/workspace/persistence/workspace-session-hydration-keys'
 import {
@@ -112,13 +113,16 @@ export function createWorkspaceTerminalHydrationActions(
             : worktreeWorkspaceKey(activeWorktreeId)
           : null
         // A shared agent's Home restores on its live share's host, healing a save from an ended share.
+        const savedExecutionHostId = isTeammateViewHostId(session.activeWorkspaceExecutionHostId)
+          ? null
+          : session.activeWorkspaceExecutionHostId
         const activeWorkspaceExecutionHostId =
           activeWorkspaceKey && activeWorktreeId
             ? (agentHomeHostId(activeWorktreeId, {
-                current: session.activeWorkspaceExecutionHostId,
+                current: savedExecutionHostId,
                 rows: selectFolderWorkspaces(s)
               }) ??
-              session.activeWorkspaceExecutionHostId ??
+              savedExecutionHostId ??
               null)
             : null
         // Follow the canonical row that inherited the PTY or restart loses focus on a still-mounted session.

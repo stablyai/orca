@@ -4,6 +4,7 @@ import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/e
 import { useAppStore } from '../../../store'
 import { refreshRemoteAgentOrchestration } from '@/runtime/agent-orchestration/remote-agent-orchestration'
 import { readHostActivityMarks } from '@/runtime/activity-marks/activity-mark-host-reads'
+import { isTeammateViewOwner } from '../../../../../shared/workspace/identity/teammate-view-owner-name'
 import {
   createRuntimeProjectRefreshScheduler,
   refreshRuntimeProjectWorktreesAndLineage,
@@ -14,6 +15,9 @@ import {
 export function createRuntimeProjectCatalogRefreshScheduler(): RuntimeProjectRefreshScheduler {
   return createRuntimeProjectRefreshScheduler({
     refresh: async (environmentId) => {
+      if (isTeammateViewOwner(environmentId)) {
+        return
+      }
       // Why: project events can reveal target CRUD, but known target states already arrive by push.
       void refreshRuntimeEnvironmentSshTargetMetadata(environmentId).catch(() => {})
       // Why: hosts without workspaceViewChanged still refresh their columns here.

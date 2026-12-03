@@ -5,7 +5,10 @@ import {
   homeOfPersonWorkspace,
   isPersonWorkspaceKey
 } from '../../shared/workspace/identity/person-workspace-key'
-import { isTeammateViewOwner } from '../../shared/workspace/identity/teammate-view-owner-name'
+import {
+  isTeammateViewHostId,
+  isTeammateViewOwner
+} from '../../shared/workspace/identity/teammate-view-owner-name'
 import { isTeammateHomesSessionPartition } from '../../shared/workspace-session/teammate-homes-session-partition'
 import { sessionEntryWorkspaceId } from '../../shared/workspace-session/workspace-session-entry-workspace'
 import {
@@ -17,6 +20,11 @@ import {
   buildWorktreeIdByTabId,
   isWorkspaceSessionRecord
 } from '../../shared/workspace-session/workspace-session-host-records'
+import {
+  collectTeammateViewTabIds,
+  hasTeammateViewFocus,
+  stripTeammateViewSessionTabs
+} from '../../shared/workspace-session/strip-teammate-view-session-entries'
 import type { WorkspaceSessionState } from '../../shared/workspace-session/workspace-session-state-types'
 
 const CLOSE_INTENT_FIELDS = [
@@ -26,33 +34,31 @@ const CLOSE_INTENT_FIELDS = [
 
 const OWNERSHIP_BY_FIELD = new Map(Object.entries(WORKSPACE_SESSION_FIELD_OWNERSHIP))
 
-/** The teammates' partition takes no window write: the host alone saves it. */
+/** The teammates' partition and any teammate-view host partition take no window write. */
 export function refusesWindowWrites(hostId: string | null | undefined): boolean {
-  return isTeammateHomesSessionPartition(hostId)
-}
-
-function hasPersonFocus(session: Partial<WorkspaceSessionState> | undefined): boolean {
-  return (
-    isPersonWorkspaceKey(session?.activeWorktreeId) ||
-    isPersonWorkspaceKey(session?.activeWorkspaceKey)
-  )
+  return isTeammateHomesSessionPartition(hostId) || isTeammateViewHostId(hostId)
 }
 
 function isViewTabId(
   tabId: string | null | undefined,
-  worktreeIdByTabId: ReadonlyMap<string, string>
+  worktreeIdByTabId: ReadonlyMap<string, string>,
+  leakedTabIds: ReadonlySet<string>
 ): boolean {
-  return typeof tabId === 'string' && isPersonWorkspaceKey(worktreeIdByTabId.get(tabId))
+  return (
+    typeof tabId === 'string' &&
+    (isPersonWorkspaceKey(worktreeIdByTabId.get(tabId)) || leakedTabIds.has(tabId))
+  )
 }
 
-/** The focus a save that names a view keeps: the stored one, else the view's Home. */
+/** The focus a save that names a view keeps: the stored one, else the view's Home (or null). */
 function ownFocus(
   save: Partial<WorkspaceSessionState>,
   stored: Partial<WorkspaceSessionState> | undefined,
-  worktreeIdByTabId: ReadonlyMap<string, string>
+  worktreeIdByTabId: ReadonlyMap<string, string>,
+  leakedTabIds: ReadonlySet<string>
 ): Pick<WorkspaceSessionState, (typeof SESSION_FOCUS_FIELDS)[number]> {
-  if (stored && !hasPersonFocus(stored)) {
-    const activeTabId = isViewTabId(stored.activeTabId, worktreeIdByTabId)
+  if (stored && !hasTeammateViewFocus(stored)) {
+    const activeTabId = isViewTabId(stored.activeTabId, worktreeIdByTabId, leakedTabIds)
       ? null
       : (stored.activeTabId ?? null)
     return {
@@ -70,8 +76,8 @@ function ownFocus(
     activeRepoId: null,
     activeWorktreeId: home,
     activeWorkspaceKey: home,
-    activeWorkspaceExecutionHostId: LOCAL_EXECUTION_HOST_ID,
-    activeTabId: isViewTabId(homeTabId, worktreeIdByTabId) ? null : homeTabId
+    activeWorkspaceExecutionHostId: home ? LOCAL_EXECUTION_HOST_ID : null,
+    activeTabId: isViewTabId(homeTabId, worktreeIdByTabId, leakedTabIds) ? null : homeTabId
   }
 }
 
@@ -107,8 +113,10 @@ export function withoutTeammateWorkspaces<T extends Partial<WorkspaceSessionStat
       openFilesByWorktree: { ...stored?.openFilesByWorktree, ...save.openFilesByWorktree }
     })
   }
+  const leakedTabIds = collectTeammateViewTabIds(save, stored)
+  const base = stripTeammateViewSessionTabs(save, leakedTabIds)
   const next: Record<string, unknown> = {}
-  for (const [field, value] of Object.entries(save)) {
+  for (const [field, value] of Object.entries(base)) {
     const ownership = OWNERSHIP_BY_FIELD.get(field)
     if (ownership === undefined || ownership === 'global' || ownership === 'hostPrivate') {
       continue
@@ -126,45 +134,47 @@ export function withoutTeammateWorkspaces<T extends Partial<WorkspaceSessionStat
       next[field] = kept
     }
   }
-  if (hasPersonFocus(save)) {
-    const own = ownFocus(save, stored, index.worktreeIdByTabId)
+  if (hasTeammateViewFocus(base)) {
+    const own = ownFocus(base, stored, index.worktreeIdByTabId, leakedTabIds)
     for (const field of SESSION_FOCUS_FIELDS) {
-      if (Object.hasOwn(save, field)) {
+      if (Object.hasOwn(base, field)) {
         next[field] = own[field]
       }
     }
-  } else if (isViewTabId(save.activeTabId, index.worktreeIdByTabId)) {
-    const worktreeId = Object.hasOwn(save, 'activeWorktreeId')
-      ? save.activeWorktreeId
-      : stored && !hasPersonFocus(stored)
+  } else if (isViewTabId(base.activeTabId, index.worktreeIdByTabId, leakedTabIds)) {
+    const worktreeId = Object.hasOwn(base, 'activeWorktreeId')
+      ? base.activeWorktreeId
+      : stored && !hasTeammateViewFocus(stored)
         ? stored.activeWorktreeId
         : null
     const storedFallback =
       stored &&
-      !hasPersonFocus(stored) &&
-      (!Object.hasOwn(save, 'activeWorktreeId') ||
-        save.activeWorktreeId === stored.activeWorktreeId)
+      !hasTeammateViewFocus(stored) &&
+      (!Object.hasOwn(base, 'activeWorktreeId') ||
+        base.activeWorktreeId === stored.activeWorktreeId)
         ? stored.activeTabId
         : null
     const candidate =
       (worktreeId &&
-        (save.activeTabIdByWorktree?.[worktreeId] ??
+        (base.activeTabIdByWorktree?.[worktreeId] ??
           stored?.activeTabIdByWorktree?.[worktreeId])) ??
       storedFallback ??
       null
-    next.activeTabId = isViewTabId(candidate, index.worktreeIdByTabId) ? null : candidate
+    next.activeTabId = isViewTabId(candidate, index.worktreeIdByTabId, leakedTabIds)
+      ? null
+      : candidate
   }
-  const docs = save.workspaceDocHistory
+  const docs = base.workspaceDocHistory
   if (docs?.some((entry) => isPersonWorkspaceKey(entry.docLocation.worktreeId))) {
     next.workspaceDocHistory = docs.filter(
       (entry) => !isPersonWorkspaceKey(entry.docLocation.worktreeId)
     )
   }
   for (const field of CLOSE_INTENT_FIELDS) {
-    const kept = withoutKeys(save[field], isTeammateViewOwner)
-    if (kept !== save[field]) {
+    const kept = withoutKeys(base[field], isTeammateViewOwner)
+    if (kept !== base[field]) {
       next[field] = kept
     }
   }
-  return Object.keys(next).length > 0 ? { ...save, ...next } : save
+  return Object.keys(next).length > 0 ? { ...base, ...next } : base
 }

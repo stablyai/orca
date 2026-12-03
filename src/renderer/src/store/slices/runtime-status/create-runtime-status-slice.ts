@@ -41,6 +41,7 @@ import {
   classifyPeerReplacements,
   replacedRuntimeEnvironmentIds
 } from './runtime-environment-peer-replacement'
+import { isTeammateViewOwner } from '../../../../../shared/workspace/identity/teammate-view-owner-name'
 
 export const createRuntimeStatusSlice: (
   set: RuntimeStatusStoreSetState,
@@ -182,6 +183,9 @@ export const createRuntimeStatusSlice: (
   },
 
   setRuntimeEnvironmentStatus: (environmentId, status, options) => {
+    if (isTeammateViewOwner(environmentId)) {
+      return
+    }
     const previous = get().runtimeStatusByEnvironmentId.get(environmentId)
     if (previous?.snapshot && !status.snapshot) {
       return

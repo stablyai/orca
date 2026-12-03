@@ -1,0 +1,497 @@
+// @vitest-environment happy-dom
+// Switching a teammate's window to the owner's view on a shared host renders the owner's workspace
+// through the teammate-view path while keeping the teammate's Projects list, repo/worktree store,
+// runtime status map, clientEvents subscriptions, activity-mark seeds, and reload state completely
+// free of teammate-view host entries.
+import { act, renderHook } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { useAppStore } from '@/store/index'
+import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
+import { installSharedBotHostCatalog } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
+import { registerRuntimeClientIpcBridge } from '@/hooks/ipc-events/runtime-events/runtime-client-ipc-bridge'
+import {
+  getReachableRuntimeEnvironmentIds,
+  getRuntimeClientEventEnvironmentIds,
+  pickRuntimeEnvironmentSyncState
+} from '@/hooks/ipc-events/runtime-events/runtime-environment-subscription-selection'
+import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
+import { useWebSessionTabsSync } from '@/runtime/web-session-tabs-sync/use-web-session-tabs-sync'
+import { resetWebSessionTabsSyncTestState } from '@/runtime/web-session-tabs-sync/testing/web-session-tabs-sync.test-fixture'
+import { clearRuntimeCompatibilityCache } from '@/runtime/rpc/compatibility/runtime-compatibility-cache'
+import { ensureRuntimeEnvironmentCompatible } from '@/runtime/rpc/compatibility/runtime-compatibility-probe'
+import { endTeammateView, viewTeammateWorkspace } from './teammate-view-owner'
+import { withTeammateViewGlobalsRouted } from '@/lib/workspace/persistence/workspace-session-view-routing'
+import { buildExecutionHostRegistry } from '../../../../shared/execution-host/execution-host-registry'
+import {
+  indexHiddenProjects,
+  isRepoHiddenFromProjects
+} from '../../../../shared/project/catalog/hidden-projects'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
+import { RUNTIME_PROTOCOL_VERSION } from '../../../../shared/remote-runtime/protocol/protocol-version'
+import {
+  BOTS_SHARE_OWNER_VIEW_CAPABILITY,
+  BOTS_SHARE_TEAMMATE_VIEWS_CAPABILITY
+} from '../../../../shared/bot-runtime-capabilities'
+import {
+  OWNER_VIEW_ACCOUNT,
+  personWorkspaceKey
+} from '../../../../shared/workspace/identity/person-workspace-key'
+import {
+  teammateViewHostId,
+  teammateViewOwner
+} from '../../../../shared/workspace/identity/teammate-view-owner-name'
+import { toRemoteRuntimePtyId } from '../../../../shared/remote-runtime/remote-runtime-pty-id'
+import type { Bot } from '../../../../shared/bot-types'
+import type { Repo } from '../../../../shared/repository/repo-types'
+import type { Worktree } from '../../../../shared/worktree/types'
+import type { RuntimeHostStatusSnapshot } from '../../../../shared/remote-runtime/host-status/runtime-host-status'
+import type { RuntimeStatus } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+
+const SHARE_ENV_ID = '359e6958-062e-434e-ac1b-9f7932b2cea4'
+const SHARE_HOST_ID = `runtime:${SHARE_ENV_ID}` as const
+const FOLDER_ID = '555ad402-d19d-41c0-8bd5-f440de57d16b'
+const AGENT_ID = '9fbd989a-06f0-4dd0-a884-7a6671536276'
+const HOME_KEY = `folder:${FOLDER_ID}`
+const OWNER_VIEW_KEY = personWorkspaceKey({
+  folderWorkspaceId: FOLDER_ID,
+  botId: AGENT_ID,
+  accountId: OWNER_VIEW_ACCOUNT
+})
+const OWNER_VIEW_ENV = teammateViewOwner(OWNER_VIEW_KEY)
+const OWNER_VIEW_HOST = teammateViewHostId(OWNER_VIEW_KEY)
+
+const LOCAL_REPO: Repo = {
+  id: '924ca4dc-b59b-4688-874a-84077e405ec3',
+  path: 'C:\\Users\\teammate\\git\\orca',
+  displayName: 'orca',
+  badgeColor: '#3b82f6',
+  addedAt: 1,
+  executionHostId: LOCAL_EXECUTION_HOST_ID
+}
+const LOCAL_WORKTREE: Worktree = {
+  id: `${LOCAL_REPO.id}::C:\\Users\\teammate\\git\\orca`,
+  repoId: LOCAL_REPO.id,
+  path: 'C:\\Users\\teammate\\git\\orca',
+  head: 'abc1234',
+  branch: 'main',
+  isBare: false,
+  isMainWorktree: true,
+  displayName: 'orca',
+  comment: '',
+  linkedIssue: null,
+  linkedLinearIssue: null,
+  linkedPR: null,
+  isArchived: false,
+  isUnread: false,
+  isPinned: false,
+  sortOrder: 0,
+  lastActivityAt: 1,
+  hostId: LOCAL_EXECUTION_HOST_ID
+}
+
+const OWNER_GHOST_REPO: Repo = {
+  id: '32a0226d-9f33-42e8-8b7b-24867dea06d4',
+  path: '/Users/owner/git/orca',
+  displayName: 'orca',
+  badgeColor: '#10b981',
+  addedAt: 1
+}
+const OWNER_GHOST_WORKTREE: Worktree = {
+  id: `${OWNER_GHOST_REPO.id}::/Users/owner/orca/workspaces/orca/pencilfish-1572`,
+  repoId: OWNER_GHOST_REPO.id,
+  path: '/Users/owner/orca/workspaces/orca/pencilfish-1572',
+  head: 'def5678',
+  branch: 'pencilfish-1572',
+  isBare: false,
+  isMainWorktree: false,
+  displayName: 'pencilfish-1572',
+  comment: '',
+  linkedIssue: null,
+  linkedLinearIssue: null,
+  linkedPR: null,
+  isArchived: false,
+  isUnread: false,
+  isPinned: false,
+  sortOrder: 0,
+  lastActivityAt: 2
+}
+
+// oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: view entry reads only these fields.
+const SHARED_AGENT = {
+  id: AGENT_ID,
+  hostId: SHARE_HOST_ID,
+  folderWorkspaceId: FOLDER_ID,
+  shareViewer: { accountId: 'acct-teammate', ownerName: 'Owner', teammates: [] }
+} as unknown as Bot
+
+const HOST_STATUS: RuntimeStatus = {
+  runtimeId: 'owner-runtime-1',
+  rendererGraphEpoch: 1,
+  graphStatus: 'ready',
+  authoritativeWindowId: null,
+  liveTabCount: 1,
+  liveLeafCount: 1,
+  protocolVersion: RUNTIME_PROTOCOL_VERSION,
+  deviceScope: 'runtime',
+  capabilities: [BOTS_SHARE_TEAMMATE_VIEWS_CAPABILITY, BOTS_SHARE_OWNER_VIEW_CAPABILITY]
+}
+
+const SHARE_HOST_SNAPSHOT: RuntimeHostStatusSnapshot = {
+  environmentId: SHARE_ENV_ID,
+  pairingRevision: 0,
+  sequence: 1,
+  sharedHost: true,
+  transport: 'ready',
+  verification: 'verified',
+  status: HOST_STATUS,
+  checkedAt: 100
+}
+
+const ROGUE_VIEW_SNAPSHOT: RuntimeHostStatusSnapshot = {
+  ...SHARE_HOST_SNAPSHOT,
+  environmentId: OWNER_VIEW_ENV,
+  sequence: 2
+}
+
+describe('shared-host teammate view isolation in renderer', () => {
+  const unsubs: (() => void)[] = []
+
+  beforeEach(() => {
+    resetWebSessionTabsSyncTestState()
+    clearRuntimeCompatibilityCache()
+    useAppStore.setState(useAppStore.getInitialState(), true)
+  })
+
+  afterEach(() => {
+    for (const stop of unsubs.splice(0).toReversed()) {
+      stop()
+    }
+    resetWebSessionTabsSyncTestState()
+    clearRuntimeCompatibilityCache()
+    vi.unstubAllGlobals()
+  })
+
+  it('renders the owner workspace without leaking host status, subscriptions, catalog rows, or reload snapshots', async () => {
+    const rpcCalls: { selector: string; method: string }[] = []
+    const subscriptions = new Map<string, { selector: string; method: string }>()
+    const activeSubscriptions: { id: string; selector: string; method: string }[] = []
+    let nextSub = 0
+
+    vi.stubGlobal('api', {
+      ...window.api,
+      sharedBotHosts: {
+        list: vi.fn(async () => ({
+          sharing: true,
+          hosts: [
+            {
+              shareId: 'share-1',
+              environmentId: SHARE_ENV_ID,
+              botId: AGENT_ID,
+              botName: 'Workspace Helper',
+              ownerName: 'Owner',
+              link: 'live',
+              accepting: false,
+              holds: false,
+              held: []
+            }
+          ],
+          requests: []
+        })),
+        onChanged: vi.fn(() => () => {})
+      },
+      runtimeEnvironments: {
+        ...window.api?.runtimeEnvironments,
+        list: vi.fn(async () => []),
+        getStatusSnapshots: vi.fn(async () => [SHARE_HOST_SNAPSHOT]),
+        onCatalogChanged: vi.fn(() => () => {}),
+        bindTeammateView: vi.fn(async () => {}),
+        call: vi.fn(async (args: { selector: string; method: string }) => {
+          rpcCalls.push({ selector: args.selector, method: args.method })
+          if (args.method === 'status.get') {
+            return { ok: true, result: HOST_STATUS, _meta: { runtimeId: HOST_STATUS.runtimeId } }
+          }
+          if (args.method === 'repo.list') {
+            return {
+              ok: true,
+              result: { repos: [OWNER_GHOST_REPO], projects: [], projectHostSetups: [] },
+              _meta: { runtimeId: HOST_STATUS.runtimeId }
+            }
+          }
+          if (args.method === 'worktree.list' || args.method === 'worktree.detectedList') {
+            return {
+              ok: true,
+              result: { worktrees: [OWNER_GHOST_WORKTREE] },
+              _meta: { runtimeId: HOST_STATUS.runtimeId }
+            }
+          }
+          if (args.method === 'folderWorkspace.list') {
+            return {
+              ok: true,
+              result: {
+                folderWorkspaces: [
+                  makeFolderWorkspace({
+                    id: FOLDER_ID,
+                    name: 'Home',
+                    executionHostId: SHARE_HOST_ID
+                  })
+                ]
+              },
+              _meta: { runtimeId: HOST_STATUS.runtimeId }
+            }
+          }
+          if (args.method === 'projectGroup.list') {
+            return {
+              ok: true,
+              result: { groups: [] },
+              _meta: { runtimeId: HOST_STATUS.runtimeId }
+            }
+          }
+          if (args.method === 'session.tabs.listAll') {
+            return {
+              ok: true,
+              result: { snapshots: [] },
+              _meta: { runtimeId: HOST_STATUS.runtimeId }
+            }
+          }
+          if (args.method === 'ui.get') {
+            return {
+              ok: true,
+              result: { ui: { workspaceStatuses: [] } },
+              _meta: { runtimeId: HOST_STATUS.runtimeId }
+            }
+          }
+          return { ok: true, result: {}, _meta: { runtimeId: HOST_STATUS.runtimeId } }
+        }),
+        subscribe: vi.fn(
+          async (
+            args: { selector: string; method: string },
+            callbacks?: { onResponse?: (response: Record<string, unknown>) => void }
+          ) => {
+            const id = `sub-${++nextSub}`
+            subscriptions.set(id, { selector: args.selector, method: args.method })
+            activeSubscriptions.push({ id, selector: args.selector, method: args.method })
+            if (args.method === 'session.tabs.subscribe' && args.selector === OWNER_VIEW_ENV) {
+              queueMicrotask(() => {
+                callbacks?.onResponse?.({
+                  id: 'session.tabs.subscribe',
+                  ok: true,
+                  streaming: true,
+                  _meta: { runtimeId: HOST_STATUS.runtimeId },
+                  result: {
+                    type: 'snapshot',
+                    worktree: OWNER_VIEW_KEY,
+                    publicationEpoch: 'renderer:owner-1',
+                    snapshotVersion: 1,
+                    activeGroupId: 'owner-group-1',
+                    activeTabId: 'owner-tab-1::leaf-1',
+                    activeTabType: 'terminal',
+                    tabGroups: [
+                      {
+                        id: 'owner-group-1',
+                        activeTabId: 'owner-tab-1',
+                        tabOrder: ['owner-tab-1']
+                      }
+                    ],
+                    tabs: [
+                      {
+                        type: 'terminal',
+                        id: 'owner-tab-1::leaf-1',
+                        parentTabId: 'owner-tab-1',
+                        leafId: 'leaf-1',
+                        title: 'Owner Shell',
+                        customTitle: null,
+                        ptyId: 'term_owner-1',
+                        parentLayout: {
+                          root: { type: 'leaf', leafId: 'leaf-1' },
+                          activeLeafId: 'leaf-1',
+                          expandedLeafId: null,
+                          ptyIdsByLeafId: { 'leaf-1': 'term_owner-1' }
+                        },
+                        isActive: true,
+                        status: 'ready',
+                        terminal: 'term_owner-1'
+                      }
+                    ]
+                  }
+                })
+              })
+            }
+            return {
+              unsubscribe: vi.fn(() => {
+                subscriptions.delete(id)
+              }),
+              sendBinary: vi.fn()
+            }
+          }
+        )
+      },
+      ui: {
+        ...window.api?.ui,
+        set: vi.fn(async () => {})
+      }
+    })
+
+    // Seed the teammate's own local repo/worktree and shared agent Home.
+    useAppStore.setState({
+      repos: [LOCAL_REPO],
+      worktreesByRepo: { [LOCAL_REPO.id]: [LOCAL_WORKTREE] },
+      folderWorkspaces: [
+        makeFolderWorkspace({
+          id: FOLDER_ID,
+          name: 'Workspace Home',
+          executionHostId: SHARE_HOST_ID
+        })
+      ],
+      workspaceSessionReady: true
+    })
+    useAppStore.getState().setActiveWorktree(HOME_KEY, SHARE_HOST_ID)
+
+    const stopCatalog = installSharedBotHostCatalog()
+    unsubs.push(stopCatalog)
+    const bridgeUnsubs: (() => void)[] = []
+    const stopBridge = registerRuntimeClientIpcBridge(bridgeUnsubs, {
+      worktreeChangeRefreshQueue: { enqueue: vi.fn(), dispose: vi.fn() },
+      activateNotifiedWorktree: vi.fn(async () => {})
+    })
+    unsubs.push(() => {
+      stopBridge()
+      for (const fn of bridgeUnsubs) {
+        fn()
+      }
+    })
+
+    // Wait for shared host list and capability probe to settle.
+    await ensureRuntimeEnvironmentCompatible(SHARE_ENV_ID)
+    useAppStore.getState().applyRuntimeHostStatusSnapshot(SHARE_HOST_SNAPSHOT)
+
+    const tabsSync = renderHook(() => useWebSessionTabsSync())
+    unsubs.push(() => tabsSync.unmount())
+
+    // Switch to the owner's view.
+    act(() => {
+      viewTeammateWorkspace(SHARED_AGENT, OWNER_VIEW_ACCOUNT, 'people-row')
+    })
+
+    // (c) Teammate view renders the owner's workspace tabs through the teammate-view path.
+    await vi.waitFor(() => {
+      const state = useAppStore.getState()
+      expect(state.activeWorktreeId).toBe(OWNER_VIEW_KEY)
+      expect(state.activeWorkspaceExecutionHostId).toBe(OWNER_VIEW_HOST)
+      expect(state.tabsByWorktree[OWNER_VIEW_KEY]?.map((tab) => tab.title)).toEqual(['Owner Shell'])
+    })
+
+    // (b) No status entry, no clientEvents subscription, and no catalog/activity refresh for teammate-view.
+    expect(readRuntimeStatuses().has(OWNER_VIEW_ENV)).toBe(false)
+    expect(
+      activeSubscriptions.some(
+        (sub) => sub.selector === OWNER_VIEW_ENV && sub.method === 'runtime.clientEvents.subscribe'
+      )
+    ).toBe(false)
+    expect(
+      rpcCalls.filter(
+        (call) =>
+          call.selector === OWNER_VIEW_ENV &&
+          ['repo.list', 'worktree.list', 'worktree.detectedList', 'agentActivity.marks'].includes(
+            call.method
+          )
+      )
+    ).toEqual([])
+
+    // Switch back to the teammate's own workspace.
+    act(() => {
+      endTeammateView(HOME_KEY, 'back')
+    })
+
+    // (b) After switching back, no subscription remains open for the teammate-view id.
+    await vi.waitFor(() => {
+      expect([...subscriptions.values()].some((sub) => sub.selector === OWNER_VIEW_ENV)).toBe(false)
+    })
+
+    // (a) Teammate's Projects list and repo/worktree store contain only their own visible entries.
+    const stateAfterBack = useAppStore.getState()
+    expect(stateAfterBack.activeWorktreeId).toBe(HOME_KEY)
+    expect(stateAfterBack.activeWorkspaceExecutionHostId).toBe(SHARE_HOST_ID)
+    const visibleRepos = stateAfterBack.repos.filter((repo) => !isRepoHiddenFromProjects(repo))
+    expect(visibleRepos.map((repo) => repo.id)).toEqual([LOCAL_REPO.id])
+    expect(stateAfterBack.repos.some((repo) => repo.executionHostId === OWNER_VIEW_HOST)).toBe(
+      false
+    )
+    expect(
+      Object.values(stateAfterBack.worktreesByRepo)
+        .flat()
+        .some((wt) => wt.hostId === OWNER_VIEW_HOST)
+    ).toBe(false)
+    const hidden = indexHiddenProjects(stateAfterBack.repos, LOCAL_EXECUTION_HOST_ID)
+    expect(hidden.isProjectHidden(LOCAL_REPO.id)).toBe(false)
+    const hostRegistry = buildExecutionHostRegistry({
+      repos: stateAfterBack.repos,
+      runtimeEnvironments: stateAfterBack.runtimeEnvironments,
+      runtimeStatusByEnvironmentId: readRuntimeStatuses(),
+      settings: stateAfterBack.settings
+    })
+    expect(
+      hostRegistry.some(
+        (host) => host.id === OWNER_VIEW_HOST || host.label.includes('teammate-view:')
+      )
+    ).toBe(false)
+    expect(stateAfterBack.activityMarkSeeds.some((seed) => seed.includes('teammate-view:'))).toBe(
+      false
+    )
+
+    // (d) Reload / snapshot replay admits no teammate-view snapshot, even if one were sent with sharedHost: true.
+    await act(async () => {
+      await useAppStore.getState().readRuntimeHostStatusSnapshots()
+      useAppStore.getState().applyRuntimeHostStatusSnapshot(ROGUE_VIEW_SNAPSHOT)
+    })
+    expect(readRuntimeStatuses().has(OWNER_VIEW_ENV)).toBe(false)
+    const syncState = pickRuntimeEnvironmentSyncState(useAppStore.getState(), readRuntimeStatuses())
+    expect(getRuntimeClientEventEnvironmentIds(syncState)).not.toContain(OWNER_VIEW_ENV)
+    expect(getReachableRuntimeEnvironmentIds(syncState)).not.toContain(OWNER_VIEW_ENV)
+
+    // Renderer-side session routing never persists a teammate-view executionHostId or remote:teammate-view tab.
+    const leakedPtyId = toRemoteRuntimePtyId(
+      'term_8d59942e-8c2f-4092-8568-0cd59c7caac8',
+      OWNER_VIEW_ENV
+    )
+    const routed = withTeammateViewGlobalsRouted(
+      {
+        activeRepoId: OWNER_GHOST_REPO.id,
+        activeWorktreeId: OWNER_GHOST_WORKTREE.id,
+        activeWorkspaceExecutionHostId: OWNER_VIEW_HOST,
+        activeTabId: 'web-terminal-leaked',
+        tabsByWorktree: {
+          [LOCAL_WORKTREE.id]: [
+            {
+              id: 'local-tab',
+              ptyId: 'pty-local-1',
+              worktreeId: LOCAL_WORKTREE.id,
+              title: 'Local',
+              customTitle: null,
+              color: null,
+              sortOrder: 0,
+              createdAt: 1
+            }
+          ],
+          [OWNER_GHOST_WORKTREE.id]: [
+            {
+              id: 'web-terminal-leaked',
+              ptyId: leakedPtyId,
+              worktreeId: OWNER_GHOST_WORKTREE.id,
+              title: 'Ghost',
+              customTitle: null,
+              color: null,
+              sortOrder: 0,
+              createdAt: 2
+            }
+          ]
+        }
+      },
+      { activeWorktreeId: LOCAL_WORKTREE.id },
+      new Map()
+    )
+    expect(routed.activeWorkspaceExecutionHostId).toBeNull()
+    expect(routed.activeTabId).toBeNull()
+    expect(routed.tabsByWorktree?.[OWNER_GHOST_WORKTREE.id]).toBeUndefined()
+    expect(routed.tabsByWorktree?.[LOCAL_WORKTREE.id]?.map((tab) => tab.id)).toEqual(['local-tab'])
+  })
+})

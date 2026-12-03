@@ -4,6 +4,7 @@ import {
 } from '@/lib/window-activity/window-park-visibility'
 import { TERMINAL_WORKTREE_HOT_RETAIN_LIMIT } from '@/components/terminal-pane/parking/retention/terminal-hidden-view-parking'
 import { lastVerifiedRuntimeStatus } from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
+import { isTeammateViewOwner } from '../../../../../shared/workspace/identity/teammate-view-owner-name'
 import type { AppState } from '../../../store/types'
 import {
   runtimeHostStatusEntry,
@@ -152,6 +153,12 @@ export function createWarmWorktreeSessionSubscriptions(
           ? `${environmentId}\u0000${args.activeWorktreeId}`
           : null
       selectedKey = key
+      // Teammate views are ephemeral: drop their session.tabs stream as soon as the window leaves.
+      for (const [entryKey, entry] of entries) {
+        if (entryKey !== selectedKey && isTeammateViewOwner(entry.environmentId)) {
+          drop(entryKey)
+        }
+      }
       if (!key || !environmentId) {
         return
       }

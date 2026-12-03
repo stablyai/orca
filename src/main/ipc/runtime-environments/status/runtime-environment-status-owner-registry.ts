@@ -9,6 +9,7 @@ import type { RuntimeStatus } from '../../../../shared/remote-runtime/session-gr
 import { runtimeEnvironmentConnectionPairingKey as getPairingKey } from '../connections/runtime-environment-capability-evidence'
 import { createRuntimeEnvironmentStatusOwner } from './runtime-environment-status-owner'
 import { isRuntimeEnvironmentManuallyDisconnected } from '../connectivity/runtime-environment-manual-disconnect'
+import { isTeammateViewOwner } from '../../../../shared/workspace/identity/teammate-view-owner-name'
 import type * as Transports from '../connections/runtime-environment-request-connections'
 
 type RegistryTransports = Pick<
@@ -50,7 +51,13 @@ export function createRuntimeEnvironmentStatusOwnerRegistry({
     selector: string,
     consume: (environment: KnownRuntimeEnvironment, owner: RuntimeHostStatusOwner) => T
   ): Promise<T> {
+    if (isTeammateViewOwner(selector)) {
+      throw new Error(`Teammate view environment cannot own a host status owner: ${selector}`)
+    }
     const environment = await resolveEnvironment(userDataPath, selector)
+    if (isTeammateViewOwner(environment.id)) {
+      throw new Error(`Teammate view environment cannot own a host status owner: ${environment.id}`)
+    }
     const pairedConnection = getPreferredPairedRuntimeConnection(environment)
     const key = `${userDataPath}\0${environment.pairingRevision ?? environment.createdAt}\0${getPairingKey(pairedConnection)}`
     let cached = statusOwners.get(environment.id)
