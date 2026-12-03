@@ -120,7 +120,7 @@ describe('ApiKeyStore', () => {
       1, 2, 3, 4, 5
     ])
     expect(counts.filter((count) => !count.ok)).toEqual(
-      Array(3).fill({ ok: false, reason: 'over-limit', count: 5 })
+      Array.from({ length: 3 }, () => ({ ok: false, reason: 'over-limit', count: 5 }))
     )
     const listed = await newStore().list()
     expect(listed.ok && listed.value[0].usage).toMatchObject({ count: 5 })
