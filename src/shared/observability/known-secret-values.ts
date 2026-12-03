@@ -29,17 +29,58 @@ export function knownSecretValues(): readonly string[] {
   return sorted
 }
 
-export function redactKnownSecretValues(text: string): string {
+type Span = { start: number; end: number; tag: string | null }
+
+/**
+ * Replaces every copy of a known value with `[redacted]`. A `tokens` match (a provider key shape)
+ * that overlaps one is replaced whole under its own tag, so neither the rest of that token nor a
+ * part of the value past the token's end stays visible.
+ */
+export function redactKnownSecretValues(
+  text: string,
+  tokens: readonly { tag: string; re: RegExp }[] = []
+): string {
   if (sorted.length === 0 || typeof text !== 'string' || text.length === 0) {
     return text
   }
-  let out = text
+  const spans: Span[] = []
   for (const value of sorted) {
-    if (out.includes(value)) {
-      out = out.split(value).join('[redacted]')
+    for (let at = text.indexOf(value); at !== -1; at = text.indexOf(value, at + 1)) {
+      spans.push({ start: at, end: at + value.length, tag: null })
     }
   }
-  return out
+  if (spans.length === 0) {
+    return text
+  }
+  const values = spans.length
+  for (const { tag, re } of tokens) {
+    for (const match of text.matchAll(re)) {
+      const start = match.index
+      const end = start + match[0].length
+      if (spans.slice(0, values).some((span) => start < span.end && end > span.start)) {
+        spans.push({ start, end, tag })
+      }
+    }
+  }
+  return replaceSpans(text, spans)
+}
+
+/** Overlapping spans become one; the first tag among them names it. */
+function replaceSpans(text: string, spans: Span[]): string {
+  spans.sort((a, b) => a.start - b.start)
+  let out = ''
+  let at = 0
+  for (let i = 0; i < spans.length;) {
+    const { start } = spans[i]
+    let { end, tag } = spans[i]
+    for (i++; i < spans.length && spans[i].start < end; i++) {
+      end = Math.max(end, spans[i].end)
+      tag ??= spans[i].tag
+    }
+    out += `${text.slice(at, start)}${tag ? `[redacted:${tag}]` : '[redacted]'}`
+    at = end
+  }
+  return out + text.slice(at)
 }
 
 /** Tests only. */

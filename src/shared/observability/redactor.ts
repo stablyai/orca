@@ -93,8 +93,9 @@ export function redactString(input: string): string {
   if (typeof input !== 'string' || input.length === 0) {
     return input
   }
-  // Exact values Orca handed to a program first: no pattern below knows their shape.
-  let out = redactKnownSecretValues(input)
+  // Exact values Orca handed to a program first: no pattern below knows their shape. A provider
+  // token overlapping one goes whole here, or the value's redaction would split it past matching.
+  let out = redactKnownSecretValues(input, PROVIDER_PATTERNS)
 
   // Assignment rewrites can otherwise erase the markers identifying whole credentials.
   // Redaction tags are stable identifiers used by external NDJSON tools.
