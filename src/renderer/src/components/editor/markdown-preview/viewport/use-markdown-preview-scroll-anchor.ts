@@ -1,4 +1,4 @@
-import { useCallback, useLayoutEffect, useRef, useState, type RefObject } from 'react'
+import { useCallback, useLayoutEffect, useMemo, useRef, type RefObject } from 'react'
 import type { Virtualizer } from '@tanstack/react-virtual'
 import {
   useVirtualizedScrollAnchor,
@@ -11,10 +11,14 @@ import {
 } from '@/components/editor/model-lifetime/retention/editor-view-state-cache'
 import type { MarkdownPreviewBlock } from '../document-worker/markdown-preview-document-types'
 
-// Keep the blocks an anchor was recorded against so a remount can still follow it.
+type AnchorDocument = {
+  signatures: readonly string[]
+  indexByKey: ReadonlyMap<string, number>
+}
+
 const anchors = new Map<
   string,
-  { anchor: VirtualizedScrollAnchor; blocks: readonly MarkdownPreviewBlock[] }
+  { anchor: NonNullable<VirtualizedScrollAnchor>; document: AnchorDocument }
 >()
 export const markdownPreviewScrollAnchorKey = (block: MarkdownPreviewBlock): string =>
   block.sourceLine !== null && block.sourceColumn !== undefined
@@ -22,10 +26,11 @@ export const markdownPreviewScrollAnchorKey = (block: MarkdownPreviewBlock): str
     : `index:${block.index}`
 
 function longestIncreasingAnchorPairs(
-  pairs: readonly (readonly [number, number])[]
+  pairs: (readonly [number, number])[]
 ): (readonly [number, number])[] {
-  if (pairs.length === 0) {
-    return []
+  // Insertions and deletions usually preserve the order of all surviving unique blocks.
+  if (pairs.every((pair, i) => i === 0 || pairs[i - 1][1] < pair[1])) {
+    return pairs
   }
   const tailPairIndexes: number[] = []
   const predecessor = Array.from({ length: pairs.length }, () => -1)
@@ -59,13 +64,14 @@ function longestIncreasingAnchorPairs(
 /** Re-point an anchor at its block after a re-parse when its source position moved; source lines shift on edits above. */
 function followMarkdownPreviewAnchor(
   anchor: NonNullable<VirtualizedScrollAnchor>,
-  previous: readonly MarkdownPreviewBlock[],
+  previous: AnchorDocument,
   next: readonly MarkdownPreviewBlock[]
 ): NonNullable<VirtualizedScrollAnchor> {
-  const mappedNextIndex = Array.from<number | null>({ length: previous.length }).fill(null)
+  const { signatures, indexByKey } = previous
+  const mappedNextIndex = Array.from<number | null>({ length: signatures.length }).fill(null)
   // Align bijective 1-to-1 anchors first (Patience LIS) so duplicated runs only align cleanly between verified borders.
   const queue: [number, number, number, number, number][] = [
-    [0, previous.length, 0, next.length, 0]
+    [0, signatures.length, 0, next.length, 0]
   ]
   for (;;) {
     const range = queue.pop()
@@ -80,7 +86,7 @@ function followMarkdownPreviewAnchor(
     if (depth < 8) {
       const prevSeen = new Map<string, number | null>()
       for (let i = pStart; i < pEnd; i += 1) {
-        const signature = previous[i].contentSignature
+        const signature = signatures[i]
         prevSeen.set(signature, prevSeen.has(signature) ? null : i)
       }
       const nextSeen = new Map<string, number | null>()
@@ -90,7 +96,7 @@ function followMarkdownPreviewAnchor(
       }
       const uniquePairs: (readonly [number, number])[] = []
       for (let i = pStart; i < pEnd; i += 1) {
-        const signature = previous[i].contentSignature
+        const signature = signatures[i]
         if (prevSeen.get(signature) === i) {
           const matchedNextIndex = nextSeen.get(signature) ?? null
           if (matchedNextIndex !== null) {
@@ -105,18 +111,22 @@ function followMarkdownPreviewAnchor(
       let nextCursor = nStart
       for (const [prevAnchor, nextAnchor] of anchors) {
         mappedNextIndex[prevAnchor] = nextAnchor
-        queue.push([prevCursor, prevAnchor, nextCursor, nextAnchor, depth + 1])
+        if (prevCursor < prevAnchor && nextCursor < nextAnchor) {
+          queue.push([prevCursor, prevAnchor, nextCursor, nextAnchor, depth + 1])
+        }
         prevCursor = prevAnchor + 1
         nextCursor = nextAnchor + 1
       }
-      queue.push([prevCursor, pEnd, nextCursor, nEnd, depth + 1])
+      if (prevCursor < pEnd && nextCursor < nEnd) {
+        queue.push([prevCursor, pEnd, nextCursor, nEnd, depth + 1])
+      }
       continue
     }
     let prefix = 0
     while (
       pStart + prefix < pEnd &&
       nStart + prefix < nEnd &&
-      previous[pStart + prefix].contentSignature === next[nStart + prefix].contentSignature
+      signatures[pStart + prefix] === next[nStart + prefix].contentSignature
     ) {
       prefix += 1
     }
@@ -124,34 +134,31 @@ function followMarkdownPreviewAnchor(
     while (
       suffix < pEnd - pStart - prefix &&
       suffix < nEnd - nStart - prefix &&
-      previous[pEnd - 1 - suffix].contentSignature === next[nEnd - 1 - suffix].contentSignature
+      signatures[pEnd - 1 - suffix] === next[nEnd - 1 - suffix].contentSignature
     ) {
       suffix += 1
     }
     const ambiguousMiddleSignatures = new Set<string>()
     for (let i = pStart + prefix; i < pEnd - suffix; i += 1) {
-      ambiguousMiddleSignatures.add(previous[i].contentSignature)
+      ambiguousMiddleSignatures.add(signatures[i])
     }
     for (let j = nStart + prefix; j < nEnd - suffix; j += 1) {
       ambiguousMiddleSignatures.add(next[j].contentSignature)
     }
     for (let k = 0; k < prefix; k += 1) {
-      if (!ambiguousMiddleSignatures.has(previous[pStart + k].contentSignature)) {
+      if (!ambiguousMiddleSignatures.has(signatures[pStart + k])) {
         mappedNextIndex[pStart + k] = nStart + k
       }
     }
     for (let k = 0; k < suffix; k += 1) {
-      if (!ambiguousMiddleSignatures.has(previous[pEnd - 1 - k].contentSignature)) {
+      if (!ambiguousMiddleSignatures.has(signatures[pEnd - 1 - k])) {
         mappedNextIndex[pEnd - 1 - k] = nEnd - 1 - k
       }
     }
   }
-  const previousIndexByKey = new Map(
-    previous.map((block, index) => [markdownPreviewScrollAnchorKey(block), index])
-  )
   // Keep the original key when no unambiguous match exists; ambiguous duplicates fall back safely.
   const follow = (key: string): string => {
-    const index = previousIndexByKey.get(key)
+    const index = indexByKey.get(key)
     if (index === undefined) {
       return key
     }
@@ -180,27 +187,32 @@ export function useMarkdownPreviewScrollAnchor({
   scrollMarks: ProgrammaticScrollMarks
   viewportReady: boolean
 }): void {
-  const [initialPosition] = useState(() => ({
-    anchor: anchors.get(scrollCacheKey)?.anchor ?? null,
-    blocks: anchors.get(scrollCacheKey)?.blocks ?? blocks,
-    offset: scrollTopCache.get(scrollCacheKey) ?? 0
-  }))
-  const anchorRef = useRef(initialPosition.anchor)
-  const offsetRef = useRef(initialPosition.offset)
-  const blocksRef = useRef(initialPosition.blocks)
+  const document = useMemo<AnchorDocument>(() => {
+    const indexByKey = new Map<string, number>()
+    const signatures = blocks.map((block, i) => {
+      indexByKey.set(markdownPreviewScrollAnchorKey(block), i)
+      return block.contentSignature
+    })
+    return { signatures, indexByKey }
+  }, [blocks])
+  const saved = anchors.get(scrollCacheKey)
+  const anchorRef = useRef<VirtualizedScrollAnchor>(saved?.anchor ?? null)
+  const offsetRef = useRef(scrollTopCache.get(scrollCacheKey) ?? 0)
+  const documentRef = useRef(saved?.document ?? document)
   const shouldSkipRestore = useCallback(() => !viewportReady, [viewportReady])
   // Declared before the restore below, so a re-parse restores the followed key.
   useLayoutEffect(() => {
-    const previous = blocksRef.current
-    blocksRef.current = blocks
-    if (previous !== blocks && anchorRef.current) {
+    const previous = documentRef.current
+    documentRef.current = document
+    if (previous !== document && anchorRef.current) {
       anchorRef.current = followMarkdownPreviewAnchor(anchorRef.current, previous, blocks)
     }
-  }, [blocks])
+  }, [blocks, document])
   useVirtualizedScrollAnchor({
     anchorRef,
     scrollOffsetRef: offsetRef,
     rows: blocks,
+    rowIndexByKey: document.indexByKey,
     getRowKey: markdownPreviewScrollAnchorKey,
     getItemElementKey: elementKey,
     itemElementSelector: '[data-preview-block-index][data-preview-block-loaded]',
@@ -213,7 +225,24 @@ export function useMarkdownPreviewScrollAnchor({
   })
   useLayoutEffect(
     () => () => {
-      setWithLRU(anchors, scrollCacheKey, { anchor: anchorRef.current, blocks: blocksRef.current })
+      const anchor = anchorRef.current
+      if (!anchor) {
+        anchors.delete(scrollCacheKey)
+        return
+      }
+      // Remount only needs signatures and the indexes of the recorded anchor and its fallbacks.
+      const { signatures, indexByKey } = documentRef.current
+      const savedIndexes = new Map<string, number>()
+      for (const key of [anchor.key, ...(anchor.fallbackKeys ?? [])]) {
+        const i = indexByKey.get(key)
+        if (i !== undefined) {
+          savedIndexes.set(key, i)
+        }
+      }
+      setWithLRU(anchors, scrollCacheKey, {
+        anchor,
+        document: { signatures, indexByKey: savedIndexes }
+      })
     },
     [scrollCacheKey]
   )
