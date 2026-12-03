@@ -9,6 +9,7 @@ import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-clie
 import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
 import { useTranslate } from '@/i18n/use-translate'
 import type { NativeChatDeliveryNotice } from './NativeChatMessageRow'
+import { useClaudeSendReceived } from '../../session/structured/delivery/claude-send-receipts'
 import { NativeChatRewindAction } from '../actions/NativeChatRewindAction'
 import type { NativeChatRewindSurface } from '../actions/use-native-chat-rewind-host'
 import { NativeChatUserMessageBody } from './NativeChatUserMessageBody'
@@ -95,7 +96,9 @@ export function NativeChatUserMessageRow({
   const t = useTranslate()
   // Agent-authored input belongs to the turn but uses a left-aligned sender row instead of the person’s bubble.
   const from = message.from
-  const sending = deliveryNotice?.sending === true
+  // Claude reporting it holds the send ends "Sending…" before the echo; the working line starts then.
+  const received = useClaudeSendReceived(deliveryNotice?.sending === true ? message.id : undefined)
+  const sending = deliveryNotice?.sending === true && !received
   const slackPost = useNativeChatSlackMirrorPost(message.id)
   // A bot request's answer shows on its card, not as a mailbox pointer.
   const folded = useFoldedIntoBotRequest(from)

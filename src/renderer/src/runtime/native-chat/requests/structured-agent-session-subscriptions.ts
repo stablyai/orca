@@ -84,3 +84,22 @@ export function subscribeStructuredAgentSessionTurnCompletions(
     onClose
   )
 }
+
+/** This desktop's own Claude receipts for one chat; nothing is replayed, so a missed one stays missed. */
+export function subscribeClaudeSendReceipts(
+  sessionId: string,
+  onReceipt: (clientMessageId: string) => void
+): Promise<{ unsubscribe: () => void }> {
+  return subscribeStructuredAgentSessionMethod<{ clientMessageId?: unknown }>(
+    { kind: 'local' },
+    'agentSession.subscribeSendReceipts',
+    { sessionId },
+    (event) => {
+      if (typeof event.clientMessageId === 'string') {
+        onReceipt(event.clientMessageId)
+      }
+    },
+    () => {},
+    () => {}
+  )
+}

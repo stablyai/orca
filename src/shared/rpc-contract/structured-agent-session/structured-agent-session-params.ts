@@ -246,6 +246,9 @@ export const SubscribeTurnCompletionsParams = lazyZodSchema(() =>
   z.object({ includePrompts: z.boolean().optional() })
 )
 
+// This desktop's own transcripts only: Claude's receipt for a send, in memory, never replayed.
+export const SubscribeSendReceiptsParams = lazyZodSchema(() => z.object({ sessionId: SessionId }))
+
 export const UnsubscribeParams = lazyZodSchema(() =>
   z
     .object({

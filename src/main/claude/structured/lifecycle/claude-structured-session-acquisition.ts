@@ -3,7 +3,7 @@ import type { AgentSessionAcquisition } from '../../../native-chat/agent-session
 import { claudeChatConnectionOpener } from '../../relay/claude-kept-agent-connection'
 import { claudeLaunchPermissions } from '../permissions/claude-structured-inbound-control'
 import * as replay from '../turns/claude-replay-turn-resolution'
-import { claudeFrameSendFacts } from '../turns/claude-command-lifecycle'
+import { claudeFrameSendFacts, publishClaudeSendReceived } from '../turns/claude-command-lifecycle'
 import { claudeSessionStateEndsTurn } from '../turns/claude-session-state-turn-over'
 import { settleClaudeTurnEndWaiters } from '../turns/claude-request-end-wait'
 import * as proof from '../startup/claude-structured-init-proof'
@@ -121,6 +121,7 @@ export async function acquireClaudeSession({
         settleClaudeTurnEndWaiters(liveSession)
       }
     }
+    publishClaudeSendReceived(sessionId, liveSession, message)
     // Publish the echoed turn before settling its send to avoid transient idle status.
     const settlements: ClaudeLateDispatchOutcome[] = []
     const turnOrigin = liveSession

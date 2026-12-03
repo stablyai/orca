@@ -18,6 +18,7 @@ import { isRootClaudeFrame } from './claude-turn-opening'
 import type { ClaudeLateDispatchSettlement } from './claude-replay-turn-resolution'
 import type { ClaudeStartedSend } from '../claude-structured-dispatch-state'
 import type { ClaudeSession } from '../claude-structured-session-state'
+import { hasClaudeSendReceiptReader, publishClaudeSendReceipt } from './claude-send-receipts'
 
 const UNSTARTED_VERDICT = {
   cancelled: 'cancelled',
@@ -67,6 +68,28 @@ export function observeClaudeCommandLifecycle(
       DISPATCH_DOUBT_PROVIDER_ENDED_UNANSWERED,
       onSettledLate
     )
+  }
+}
+
+/** Tells attached readers the first time Claude reports holding a send (queued or started); runs
+ *  before the frame is observed and outside the ordered journal lane, which it must not wait on. */
+export function publishClaudeSendReceived(
+  sessionId: string,
+  session: ClaudeSession | null,
+  message: Record<string, unknown>
+): void {
+  if (
+    !session ||
+    message.type !== 'command_lifecycle' ||
+    (message.state !== 'queued' && message.state !== 'started') ||
+    !hasClaudeSendReceiptReader(sessionId)
+  ) {
+    return
+  }
+  const commandUuid = readClaudeFrameString(message, 'command_uuid')
+  const waiter = session.dispatchWaiters.find((candidate) => candidate.sentUuid === commandUuid)
+  if (waiter?.clientMessageId && waiter.commandLifecycle === undefined) {
+    publishClaudeSendReceipt(sessionId, waiter.clientMessageId)
   }
 }
 

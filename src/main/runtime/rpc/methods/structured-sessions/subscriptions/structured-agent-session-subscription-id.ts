@@ -32,3 +32,14 @@ export function structuredAgentSessionTurnCompletionSubscriptionId(ctx: RpcConte
 export function structuredAgentSessionAvailabilitySubscriptionId(ctx: RpcContext): string {
   return withFrameId(ctx, `${SUBSCRIPTION_PREFIX}.availability:${ctx.connectionId ?? 'local'}`)
 }
+
+/** One transcript's send receipts; outside the session base so a transcript unsubscribe leaves it. */
+export function structuredAgentSessionSendReceiptSubscriptionId(
+  ctx: RpcContext,
+  sessionId: string
+): string {
+  return withFrameId(
+    ctx,
+    `${SUBSCRIPTION_PREFIX}.send-receipts:${ctx.connectionId ?? 'local'}:${sessionId}`
+  )
+}
