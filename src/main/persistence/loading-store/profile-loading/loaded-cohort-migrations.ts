@@ -138,10 +138,10 @@ export class LoadedCohortMigrationOperations {
     return { ...state, settings: { ...state.settings, nativeChatResumeWorkOnRestart: false } }
   }
 
-  /** New profiles start on Experimental v2; existing profiles keep Classic or Experimental v1 until they opt in. */
+  /** New profiles start on Minimal (v2); existing profiles keep Classic or PR focused (v1) until they opt in. */
   seedWorktreeCardStyle(state: PersistedState, savedProfile: unknown): PersistedState {
     if (!isRecord(savedProfile) || isTelemetryOnlyProfile(savedProfile)) {
-      // Why: a new profile starts on Experimental v2 with no card-style choice, so there is nothing to try or announce.
+      // Why: a new profile starts on Minimal (v2) with no card-style choice, so there is nothing to try or announce.
       this.runtime.loadNeedsSave = true
       return {
         ...state,

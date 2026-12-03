@@ -15,8 +15,7 @@ export async function readWorkers(
   runtime: BotWorkRuntime,
   dispatchIds: readonly string[],
   /** Filled with each read Dispatch's lineage (its newest Dispatch and resource). */
-  lineageOf?: Map<string, WorkerLineage>,
-  { includeModelWait = true }: { includeModelWait?: boolean } = {}
+  lineageOf?: Map<string, WorkerLineage>
 ): Promise<Map<string, BotWorkWorker | null>> {
   const db = runtime.getOrchestrationDb()
   // Batch-resolve every lineage and its Tasks/WorkerDispatches/FederatedDispatches up front to avoid
@@ -46,8 +45,7 @@ export async function readWorkers(
     await import('../runtime/rpc/methods/orchestration/worker/session-workers-method')
   const workerReads = await readDispatchWorkers(runtime, readable, {
     lostTerminalsEnded: true,
-    prefetched,
-    includeModelWait
+    prefetched
   })
   const reads = new Map(workerReads.map((entry) => [entry.dispatchId, entry]))
   const workers = new Map<string, BotWorkWorker | null>()
@@ -75,7 +73,6 @@ export async function readWorkers(
       ...(read?.progressNote
         ? { progressNote: read.progressNote, progressUpdatedAt: read.progressUpdatedAt ?? null }
         : {}),
-      ...(read?.modelWait ? { modelWait: read.modelWait } : {}),
       stopped: durable?.state === 'stopped' || durable?.state === 'abandoned',
       // Only the start itself: a continued worker ran, whatever its newest follow-up did.
       startFailed:

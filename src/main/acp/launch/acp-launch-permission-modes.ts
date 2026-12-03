@@ -7,17 +7,18 @@ import type { SessionConfigOption } from '../generated/acp-protocol.generated'
 import { acpSelectChoices } from '../options/acp-select-choices'
 import { AgentSessionAcquisitionRefusal } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 
-/** Some AGY accounts and hosts omit Auto from their session's mode selector. */
-export function assertAntigravityAutoOffered(
+/** Some accounts or org policies omit Auto from the session's permission selector. */
+export function assertAutoPermissionOffered(
   options: readonly SessionConfigOption[],
   configId: string,
-  requested: string
+  requested: string,
+  agentName: string
 ): void {
   const selector = options.find((option) => option.id === configId)
   const choices = selector?.type === 'select' ? acpSelectChoices(selector) : []
   if (choices.length > 0 && !choices.some((item) => item.value === requested)) {
     throw new AgentSessionAcquisitionRefusal(
-      `Antigravity did not offer ${requested}`,
+      `${agentName} did not offer ${requested}`,
       'autoPermissionUnavailable'
     )
   }
@@ -54,4 +55,23 @@ export function acpLaunchPermission(
 /** Whether Orca answers the agent's permission requests itself under full access. */
 export function acpAnswersRequests(spec: Pick<AcpLaunchSpec, 'permissionModeConfig'>) {
   return !spec.permissionModeConfig || spec.permissionModeConfig.fullAccessAnswersRequests === true
+}
+
+/** Resolves the Ask permission config write for a headless text task, or null when not applicable. */
+export function resolveAcpTextTaskAskWrite(
+  spec: Pick<AcpLaunchSpec, 'permissionModeConfig' | 'dialect'>,
+  configOptions: readonly SessionConfigOption[] | null | undefined
+): { configId: string; value: string } | null {
+  const config = spec.permissionModeConfig
+  if (!config) {
+    return null
+  }
+  const category = spec.dialect.permissionConfig?.category ?? 'mode'
+  const option = configOptions?.find(
+    (entry) => entry.category === category && entry.type === 'select'
+  )
+  return {
+    configId: option?.id ?? spec.dialect.permissionConfig?.defaultId ?? 'mode',
+    value: config.values.ask
+  }
 }

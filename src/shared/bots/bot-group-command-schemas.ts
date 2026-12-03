@@ -21,19 +21,9 @@ export const BotGroupCreate = lazyZodSchema(() =>
   })
 )
 
-const BotGroupReplyRefreshSchema = lazyZodSchema(() =>
-  z.object({
-    afterId: z.number().int().nonnegative(),
-    revision: z.number().int().positive(),
-    throughSequence: z.number().int().positive()
-  })
-)
-export type BotGroupReplyRefresh = z.infer<typeof BotGroupReplyRefreshSchema>
-
 export const BotGroupRead = lazyZodSchema(() =>
   Room.extend({
-    beforeSequence: z.number().int().positive().optional(),
-    replyRefresh: BotGroupReplyRefreshSchema.optional()
+    beforeSequence: z.number().int().positive().optional()
   })
 )
 

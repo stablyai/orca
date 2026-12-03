@@ -31,7 +31,7 @@ import type { NativeChatBlock } from '../../native-chat/native-chat-types'
 import { assistantProse } from './structured-agent-session-assistant-prose'
 import { tookOverPrompt } from '../../native-chat/took-over-notice'
 import { BOT_CREATED_STATUS_LABEL } from '../../bot-created-kickoff'
-import { isQuietBotResult } from '../../bot-quiet-result'
+import { isQuietBotResult, stripQuietBotMarker } from '../../bot-quiet-result'
 
 export type StructuredAgentSessionLatestRequest = {
   kind: 'turn' | 'refused-send'
@@ -251,23 +251,6 @@ export function latestStructuredAgentSessionFailure(
   return undefined
 }
 
-/** Newest root-agent prose written inside one turn; empty when it wrote none, never an earlier turn's. */
-export function structuredAgentSessionTurnAssistantMessage(
-  items: readonly AgentJournalRenderItem[],
-  turnItemId: string
-): string {
-  for (let index = items.length - 1; index >= 0; index -= 1) {
-    const item = items[index]
-    if (item?.turnScope?.kind === 'turn' && item.turnScope.turnItemId === turnItemId) {
-      const prose = rootAssistantProse(item)
-      if (prose.trim()) {
-        return prose
-      }
-    }
-  }
-  return ''
-}
-
 /** Newest root-agent prose in the latest user turn; skip child/tool-only output and clear at the user boundary. */
 export function latestStructuredAgentSessionAssistantMessage(
   items: readonly AgentJournalRenderItem[],
@@ -299,8 +282,11 @@ export function latestStructuredAgentSessionReportedMessage(
   botSession: boolean
 ): string {
   const latest = latestStructuredAgentSessionAssistantMessage(items, bodyOf)
-  if (!botSession || !isQuietBotResult(latest)) {
+  if (!botSession) {
     return latest
+  }
+  if (!isQuietBotResult(latest)) {
+    return stripQuietBotMarker(latest)
   }
   const commandTurns = commandTurnsOf(items, bodyOf)
   for (let index = items.length - 1; index >= 0; index -= 1) {
@@ -310,7 +296,7 @@ export function latestStructuredAgentSessionReportedMessage(
     }
     const prose = rootAssistantProse(item)
     if (prose.trim() && !isQuietBotResult(prose)) {
-      return prose
+      return stripQuietBotMarker(prose)
     }
   }
   return ''
