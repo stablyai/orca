@@ -345,6 +345,7 @@ export abstract class OrcaRuntimeWithRuntimeId extends RuntimeBotConstructionHoo
     getHookTurn: (ptyId, agent) => this.readTuiIdleHookTurnForPty(ptyId, agent),
     readScreenLines: (ptyId) => this.readLiveTerminalScreenLines(ptyId),
     readRuledScreen: (ptyId) => this.readRuledScreen(ptyId),
+    readCaughtUpRuledScreen: (ptyId) => this.readCaughtUpRuledScreen(ptyId),
     getOutputClockAt: (ptyId) => this.readOutputClockAt(ptyId),
     isSettledForDelivery: (ptyId) => this.isAgentSettledForDelivery(ptyId),
     hasEmptyInputComposer: (ptyId) =>

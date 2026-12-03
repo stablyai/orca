@@ -186,7 +186,7 @@ export function formatTerminalSend(result: { send: RuntimeTerminalSend }): strin
   }
   const prompt = result.send.prompt
   if (!prompt) {
-    return `Sent ${result.send.bytesWritten} bytes to ${result.send.handle}.`
+    return `Sent ${result.send.bytesWritten} ${result.send.bytesWritten === 1 ? 'byte' : 'bytes'} to ${result.send.handle}.`
   }
   return [
     `Prompt ${prompt.requestId} on ${result.send.handle}: ${prompt.stages.join(' -> ')}.`,

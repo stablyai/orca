@@ -173,7 +173,8 @@ export async function initializeAcpStructuredSession(
       signal: input.signal,
       now,
       warn: (fields) => deps.logger?.warn(ACP_REOPEN_FAILED, { ...fields, sessionId }),
-      reopenIn
+      reopenIn,
+      catchUpOnRestoreFailure: Boolean(backend)
     })
     if ('reopened' in outcome) {
       ;({ opened: started, frames: replayed, lane: liveLane } = outcome.reopened)
@@ -200,6 +201,8 @@ export async function initializeAcpStructuredSession(
   if (!liveLane) {
     throw new Error('ACP session did not open')
   }
+  // Session open completed (session/new, load, or resume), so MCP startup cache reconciliation is done.
+  child.releaseSpawnWindow?.()
   if (backend && resume?.lossKeys.some(({ reason }) => acpIsBackendReplacementReason(reason))) {
     options.replacedBackend = true
   }
@@ -283,6 +286,7 @@ export async function initializeAcpStructuredSession(
     withdrawRequests: () => prompts.withdrawAll(),
     lane: liveLane,
     agentName,
+    dialect: spec.dialect,
     compactCommand: spec.dialect.compactCommand,
     now,
     settle: onSettled,
@@ -299,6 +303,7 @@ export async function initializeAcpStructuredSession(
   if (takeover && resume) {
     input.poisoned?.clear(resume.sessionId)
   }
+  spec.onAuthObserved?.(true, launch)
   return {
     link,
     reportedOptions: options.observedCurrent(child.permissionModes),

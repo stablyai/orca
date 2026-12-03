@@ -6,6 +6,7 @@ import { createQoderSessionResumeState } from '../scanners/qoder/session-scanner
 import type { AiVaultSession } from '../../../shared/ai-vault/contracts/ai-vault-types'
 import { inSessionParseFileLane } from './session-parse-file-lane'
 import { createAntigravitySessionResumeState } from '../scanners/antigravity/session-scanner-antigravity-parser'
+import { isAntigravityChunkTranscriptPath } from '../scanners/antigravity/session-scanner-antigravity-paths'
 import { createCodexSessionResumeState } from '../scanners/codex/session-scanner-codex-parser'
 import { createDroidSessionResumeState } from '../scanners/droid/session-scanner-droid-parser'
 import { createMessageGraphSessionResumeState } from '../scanners/session-scanner-graph-parsers'
@@ -78,7 +79,9 @@ function resumableStateFactoryFor(
       return (messages) => createMessageGraphSessionResumeState(agent, candidate.file, messages)
     }
     case 'antigravity':
-      return (messages) => createAntigravitySessionResumeState(candidate.file, messages)
+      return isAntigravityChunkTranscriptPath(candidate.file.path)
+        ? null
+        : (messages) => createAntigravitySessionResumeState(candidate.file, messages)
     case 'devin':
     case 'grok':
     case 'hermes':

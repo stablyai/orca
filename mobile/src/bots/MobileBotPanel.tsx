@@ -100,7 +100,7 @@ export function MobileBotPanel(props: {
   const { bot } = props.routeBot
   const [tab, setTab] = useState<PanelTab>('items')
   const pager = useOptionPager<PanelPage>()
-  const { message, showToast } = useTransientToast()
+  const { message, action, showToast } = useTransientToast()
   const automations = useBotPanelAutomations(props, pager, showToast)
   const [sheet, setSheet] = useState<BotItemSheet | null>(null)
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set())
@@ -247,6 +247,8 @@ export function MobileBotPanel(props: {
             chat: props.treeActions.openChat,
             worker: openWorker,
             access: access.review,
+            decline: async (request) =>
+              (await accessRequests?.decide(request, 'declined')) ?? false,
             connector: showSettings
           }}
           client={props.client}
@@ -379,7 +381,7 @@ export function MobileBotPanel(props: {
           page={pageNode && <View style={[styles.inset, styles.screen]}>{pageNode}</View>}
           fill
         />
-        <TransientToast message={message} bottomInset={shownItem ? boxHeight : 0} />
+        <TransientToast message={message} action={action} bottomInset={shownItem ? boxHeight : 0} />
       </View>
       <BottomDrawerModalHost>
         <MobileBotItemSheets

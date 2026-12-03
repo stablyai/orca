@@ -138,11 +138,15 @@ export function projectStructuredSessionTab(
   runtime: Pick<
     OrcaRuntimeService,
     'mobileSessionTabsByWorktree' | 'storeMobileSessionSnapshot' | 'reopenClosedMobileSessionTab'
-  >,
+  > &
+    Partial<Pick<OrcaRuntimeService, 'resolveLocalStructuredSessionSnapshotWorktreeId'>>,
   input: StructuredSessionRawPublicationInput,
   emit: (snapshot: RuntimeMobileSessionTabsSnapshot) => void
 ): void {
-  const existing = runtime.mobileSessionTabsByWorktree.get(input.workspaceId)
+  const snapshotWorktreeId =
+    runtime.resolveLocalStructuredSessionSnapshotWorktreeId?.(input.workspaceId) ??
+    input.workspaceId
+  const existing = runtime.mobileSessionTabsByWorktree.get(snapshotWorktreeId)
   const id =
     input.tabId && isReopenedChatTabId(input.tabId) ? input.tabId : mobileChatTabId(input.sessionId)
   if (existing?.tabs.some((tab) => tab.id === id)) {
@@ -178,7 +182,7 @@ export function projectStructuredSessionTab(
       throw new Error('Chat tab publication was superseded')
     }
     const stored = runtime.storeMobileSessionSnapshot(
-      input.workspaceId,
+      snapshotWorktreeId,
       normalizeMobileSessionTabSelection(snapshot)
     )
     if (input.notify !== false) {
@@ -202,7 +206,7 @@ export function projectStructuredSessionTab(
   const navigation = existing ?? input.savedOrder
   const priorGroups = navigation?.tabGroups ?? [
     {
-      id: getHeadlessMobileSessionGroupId(input.workspaceId),
+      id: getHeadlessMobileSessionGroupId(snapshotWorktreeId),
       activeTabId: navigation?.activeTabId ?? null,
       tabOrder: []
     }
@@ -223,7 +227,7 @@ export function projectStructuredSessionTab(
   const groupId =
     (input.savedOrder ? placement.groupId : (listingGroupId ?? placement.groupId)) ??
     priorGroups[0]?.id ??
-    getHeadlessMobileSessionGroupId(input.workspaceId)
+    getHeadlessMobileSessionGroupId(snapshotWorktreeId)
   const tabGroups = priorGroups.map((group) =>
     group.id === groupId
       ? {
@@ -236,7 +240,7 @@ export function projectStructuredSessionTab(
       : group
   )
   const snapshot: RuntimeMobileSessionTabsSnapshot = {
-    worktree: input.workspaceId,
+    worktree: snapshotWorktreeId,
     publicationEpoch: existing?.publicationEpoch ?? `structured:${Date.now().toString(36)}`,
     snapshotVersion: (existing?.snapshotVersion ?? 0) + 1,
     activeGroupId: input.activate ? groupId : navigation ? navigation.activeGroupId : groupId,
@@ -250,13 +254,13 @@ export function projectStructuredSessionTab(
     throw new Error('Chat tab publication was superseded')
   }
   // A reopened chat returns under its old id; clients that missed its close would otherwise keep hiding it.
-  runtime.reopenClosedMobileSessionTab(input.workspaceId, id)
+  runtime.reopenClosedMobileSessionTab(snapshotWorktreeId, id)
   const selected = input.savedOrder
     ? withMainTabOrder(snapshot, input.savedOrder, input.activate ? tab : undefined)
     : input.activate
       ? selectMobileSessionTab(snapshot, tab)
       : normalizeMobileSessionTabSelection(snapshot)
-  const stored = runtime.storeMobileSessionSnapshot(input.workspaceId, selected)
+  const stored = runtime.storeMobileSessionSnapshot(snapshotWorktreeId, selected)
   if (input.notify !== false) {
     emit(stored)
   }

@@ -58,7 +58,7 @@ export function moveChatReadMarksAtLoad(state: PersistedState): PersistedState {
   for (const field of CHAT_READ_MARK_FIELDS) {
     ui[field] = capPaneKeyTimestampRecord(
       moved[field] ?? readPaneKeyTimestampRecord(ui[field]),
-      field === 'activityClearedAtByPaneKey' ? openChatPaneKeys : undefined
+      openChatPaneKeys
     )
   }
   return { ...state, ui }
