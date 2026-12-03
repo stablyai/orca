@@ -28485,21 +28485,10 @@
     },
     "avatar": {
       "generate": {
-        "closeAnytime": "Feche quando quiser",
-        "failedFor": "Não foi possível gerar uma imagem para {{name}}.",
         "placeholder": "Descreva a aparência do seu bot…",
         "describe": "Descrição da imagem",
         "button": "Gerar",
         "generating": "Gerando…",
-        "cancel": "Cancelar",
-        "cancelRunning": "Cancelar geração",
-        "edit": "Editar descrição",
-        "signedOut": "{{agent}} não está conectado. Entre nele e tente de novo.",
-        "usageLimit": "{{agent}} atingiu o limite de uso. Tente mais tarde.",
-        "noImage": "{{agent}} não gerou uma imagem. Tente reformular a descrição.",
-        "timedOut": "{{agent}} demorou demais. Tente de novo.",
-        "unavailable": "Nenhum agente instalado consegue gerar imagens.",
-        "failed": "{{agent}} não conseguiu gerar uma imagem. Tente de novo.",
         "face": "Gerar uma imagem",
         "agent": "Gerar com {{agent}}"
       },
@@ -29219,10 +29208,8 @@
       "reports": "Relata",
       "takesOver": "Assume",
       "agentsKeepRunning": "Os agentes deles continuam em execução.",
-      "uploadOrPaste": "<upload>Enviar</upload> ou colar",
       "purposeLabel": "Identidade",
       "purposePlaceholder": "Quem é e o que faz",
-      "uploadPasteOrDrop": "ou envie, cole ou arraste a sua",
       "pasteHint": "Cole uma imagem com {{shortcut}}",
       "changePicture": "Trocar imagem",
       "parts": {

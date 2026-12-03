@@ -1,107 +1,106 @@
-// The carousel's Generate face (the prompt icon, the run's progress, then the picture it made) and
-// the description field that takes the swatch row's place under it.
-import React, { useEffect, useRef, useState } from 'react'
-import { ArrowUp, Check, Pencil, Sparkles, X } from 'lucide-react'
+// Generate in the bot picture picker: the one-line description field that takes the colors' place, the
+// lines and Try again / Use under it, and the run's progress or result on the picture slot.
+import React, { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
+import { ArrowUp } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger
-} from '@/components/ui/dropdown-menu'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { AgentIcon } from '@/components/agent/icons/AgentIcon'
-import { AgentIconLabel } from '@/components/agent/agent-combobox-items'
 import { useTranslate } from '@/i18n/use-translate'
-import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
+import { botRefKey } from '@/lib/bot-hosts'
 import { cn } from '@/lib/class-names'
 import { MAX_AVATAR_DESCRIPTION_CHARS } from '../../../../shared/avatar-generation/avatar-generation-contract'
-import { BOT_EDIT_HINT } from './bot-edit-hint'
-import { FieldNoteLine, sameNote, type FieldNote } from './AvatarGenerateFieldNote'
-import { BotPictureRowFold } from './BotPictureRowFold'
+import { AgentMenu } from './AvatarGenerateAgentMenu'
+import {
+  AgentCheckStatus,
+  FieldNoteLine,
+  GeneratorLine,
+  sameNote,
+  type FieldNote,
+  type GeneratorState
+} from './AvatarGenerateFieldNote'
+import { subscribeBotPictureEvents } from './bot-picture-ops'
+import { BotPictureRowFold, ROW_FOLD_MS } from './BotPictureRowFold'
 import { useAvatarGeneration } from './use-avatar-generation'
-import type { GeneratedAvatar, GenerateFaceOptions } from './use-avatar-generation'
+import type { AvatarGenerationOptions, GeneratedAvatar } from './use-avatar-generation'
 
 const TILE = 'size-28 rounded-xl'
-
-/** A picture the Generate slot shows: the one just made, or the user's own picture in use. */
-export type SlotPicture = { src: string; description: string }
 
 export type GenerateFaceDraft = { value: string; onChange: (value: string) => void }
 
 /**
- * The Generate face's state, shared by its tile and the line under the carousel. `applied` is the
- * user's own picture (generated earlier, uploaded, pasted or dropped); it holds the slot unless a
- * newer picture was just made. `onStart` runs as a picture is asked for (once the description passes
- * its checks), so a picture taken earlier and still being read can't replace it.
- *
- * A host above the popover (New bot, Import, a bot's picture button) keeps the face, so a run goes on
- * with the popover closed: `background`. Its other options: see useAvatarGeneration.
+ * Generate's state, kept by the picker's host so its prompt draft survives closing the popover while
+ * closing cancels any run and discards any preview. The picture made waits on the slot until Use.
+ * `onResult` says whether it may still show: false when a picture was taken in since it was asked for.
+ * `onStart` runs as a picture is asked for (once the description passes its checks), so a picture
+ * taken earlier and still being read can't replace it.
  */
 export function useGenerateFace(
-  /** False when a picture taken in since keeps the slot. `apply`: see AvatarRequestHost. */
-  onResult: (result: GeneratedAvatar, apply: boolean) => boolean,
-  applied: SlotPicture | null,
+  onResult: (result: GeneratedAvatar) => boolean,
   onStart?: () => void,
-  options: GenerateFaceOptions & { draft?: GenerateFaceDraft } = {}
+  options: AvatarGenerationOptions & { draft?: GenerateFaceDraft } = {}
 ) {
-  // A picture taken in after the last one made (an upload, an undo) wins the slot back.
+  // Dropped: a picture taken in since, Use, Esc, or starting a new run.
   const [superseded, setSuperseded] = useState(false)
   const generation = useAvatarGeneration(
-    (made, apply) => {
-      setSuperseded(!onResult(made, apply))
+    (made) => {
+      setSuperseded(!onResult(made))
     },
     onStart,
     options
   )
+  const target = options.owner?.()
+  const ownerKey =
+    target?.kind === 'bot' ? botRefKey(target.bot) : (target?.key ?? generation.choiceKey)
+  const onExternalChoice = useEffectEvent(() => {
+    generation.cancel()
+    setSuperseded(true)
+    generation.clearError()
+  })
+  useEffect(
+    () =>
+      subscribeBotPictureEvents((event) => {
+        if (event.kind === 'choice' && event.key === ownerKey) {
+          onExternalChoice()
+        }
+      }),
+    [ownerKey]
+  )
   const made = generation.result && !superseded ? generation.result : null
-  const picture: SlotPicture | null = made
-    ? { src: `data:image/png;base64,${made.png}`, description: made.description }
-    : applied
   const [ownDescription, setOwnDescription] = useState('')
   const description = options.draft?.value ?? ownDescription
   const setDescription = options.draft?.onChange ?? setOwnDescription
-  // Editing reopens the description field under a picture already made.
-  const [editing, setEditing] = useState(false)
-  // Bumped to move focus into the field; `select` also selects its text for retyping.
-  const [focus, setFocus] = useState<{ count: number; select: boolean }>({
-    count: 0,
-    select: false
-  })
-  // The field folds to one line of description while the slot holds a picture.
-  const folded =
-    picture !== null &&
-    !editing &&
-    (generation.run.kind === 'idle' || generation.run.kind === 'saving')
+  // Generate asked for with no signed-in agent: the line saying why takes focus.
+  const [nudge, setNudge] = useState(0)
+  // Bumped to move focus into the field.
+  const [focus, setFocus] = useState(0)
   return {
     ...generation,
-    /** The run goes on with the picker closed. */
-    background: options.background ?? false,
-    /** The picture just made, unless another was taken in since. */
+    ownerKey,
+    /** The picture just made, waiting for Use. */
     made,
-    picture,
-    /** A picture taken in since wins the slot back; safe to call while rendering. */
+    /** Drops the picture made; safe to call while rendering. */
     supersede: () => setSuperseded(true),
+    /** Cancels any active run, drops any waiting preview, and clears any error. */
+    dismiss: () => {
+      generation.cancel()
+      setSuperseded(true)
+      generation.clearError()
+    },
     description,
     setDescription: (next: string) => {
       setDescription(next)
       generation.clearError()
     },
-    editing,
-    setEditing,
-    folded,
+    nudge,
+    /** Generate with no signed-in agent: points at the line that says why instead of doing nothing. */
+    nudgeSetup: () => setNudge((now) => now + 1),
     focus,
-    focusField: (select: boolean) => setFocus((now) => ({ count: now.count + 1, select })),
-    edit: () => {
-      setEditing(true)
-      setFocus((now) => ({ count: now.count + 1, select: true }))
-    },
+    focusField: () => setFocus((now) => now + 1),
+    /** Asks for a picture, dropping the one made before; nothing happens without a ready agent. */
     generate: () => {
-      if (generation.run.kind === 'saving') {
+      if (!generation.agentReady || !description.trim()) {
         return
       }
-      setEditing(false)
+      setSuperseded(true)
       generation.generate(description)
     },
     /** As if just mounted: a run still going is released, and the description cleared. */
@@ -109,223 +108,123 @@ export function useGenerateFace(
       generation.reset()
       setSuperseded(false)
       setDescription('')
-      setEditing(false)
     }
   }
 }
 
 export type GenerateFace = ReturnType<typeof useGenerateFace>
 
-/** The face beside the current one: the picture made, or the Generate entry. */
-export function GenerateFaceThumb({ face }: { face: GenerateFace }): React.JSX.Element {
-  return face.picture ? (
-    <img src={face.picture.src} alt="" className={cn(TILE, 'object-cover')} />
-  ) : (
-    <PromptTile />
-  )
+/** Esc steps one level per press while Generate is open: running -> Stop; preview -> discard (prompt kept);
+ *  typing/stopped/failed -> back to colors; colors -> popover closes natively. */
+export function useGenerateEscape(
+  rootRef: React.RefObject<HTMLElement | null>,
+  open: boolean,
+  face: GenerateFace,
+  onClose: () => void
+): void {
+  const step = useEffectEvent(() => {
+    if (face.run.kind === 'running') {
+      face.cancel()
+      face.focusField()
+    } else if (face.made !== null) {
+      face.supersede()
+      face.focusField()
+    } else {
+      onClose()
+    }
+  })
+  useEffect(() => {
+    if (!open) {
+      return
+    }
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if (event.key !== 'Escape') {
+        return
+      }
+      const root = rootRef.current
+      if (!root || !(event.target instanceof Node) || !root.contains(event.target)) {
+        return
+      }
+      if (event.isComposing || event.keyCode === 229) {
+        event.stopPropagation()
+        return
+      }
+      event.preventDefault()
+      event.stopPropagation()
+      step()
+    }
+    window.addEventListener('keydown', onKeyDown, true)
+    return () => window.removeEventListener('keydown', onKeyDown, true)
+  }, [open, rootRef])
 }
 
-function PromptTile({
-  role,
-  children
-}: {
-  role?: 'status'
-  children?: React.ReactNode
-}): React.JSX.Element {
-  return (
-    <span
-      role={role}
-      className={cn(
-        TILE,
-        'flex flex-col items-center justify-center gap-1.5 border-[1.5px] border-dashed border-foreground/40 bg-muted text-xs text-foreground'
-      )}
-    >
-      {children ?? <Sparkles className="size-7" strokeWidth={1.5} />}
-    </span>
-  )
-}
-
-const HINT_BUTTON = cn(
-  TILE,
-  'group/edit relative block overflow-hidden outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50'
-)
-
-/** The same hover and focus hint as the picture button that opens this picker. */
-function HintOverlay({ children }: { children: React.ReactNode }): React.JSX.Element {
-  return (
-    <span
-      aria-hidden
-      className={cn(
-        'pointer-events-none absolute inset-0 flex items-center justify-center rounded-xl bg-black/55 text-white',
-        BOT_EDIT_HINT
-      )}
-    >
-      {children}
-    </span>
-  )
-}
-
-/**
- * The current face: progress (hover to cancel), the picture made (hover to edit its
- * description), or the prompt icon.
- */
-export function GenerateFaceTile({ face }: { face: GenerateFace }): React.JSX.Element {
+/** On the picture slot while Generate runs (non-interactive; Stop is below the field) or its picture waits for Use. */
+export function GenerateSlotTile({ face }: { face: GenerateFace }): React.JSX.Element | null {
   const t = useTranslate()
-  const { run } = face
-  if (run.kind === 'running') {
-    // Hover or focus swaps the spinner for an X and the word for Cancel, in the same spot.
-    const AT_REST = 'group-hover/edit:hidden group-focus-visible/edit:hidden'
-    const ON_HOVER = 'hidden group-hover/edit:inline group-focus-visible/edit:inline'
+  if (face.run.kind === 'running') {
     return (
-      <button
-        type="button"
-        aria-label={t('bots.avatar.generate.cancelRunning', 'Cancel generating')}
-        onClick={face.cancel}
-        className={HINT_BUTTON}
+      <span
+        role="status"
+        className={cn(
+          TILE,
+          'flex flex-col items-center justify-center gap-1.5 border-[1.5px] border-dashed border-foreground/40 bg-muted text-xs text-foreground'
+        )}
       >
-        <PromptTile role="status">
-          <span className="flex size-6 items-center justify-center">
-            <LoadingSpinner className={cn('size-6', AT_REST)} />
-            <X className={cn('size-6', ON_HOVER)} strokeWidth={1.75} />
-          </span>
-          <span className={AT_REST}>{t('bots.avatar.generate.generating', 'Generating…')}</span>
-          <span className={ON_HOVER}>{t('bots.avatar.generate.cancel', 'Cancel')}</span>
-          {face.background ? (
-            // Closing the picker doesn't stop the run; the picture lands on its own.
-            <span
-              className={cn(
-                '-mt-1 max-w-full px-2 text-center text-[11px] leading-4 text-balance text-muted-foreground',
-                AT_REST
-              )}
-            >
-              {t('bots.avatar.generate.closeAnytime', 'Close anytime')}
-            </span>
-          ) : null}
-        </PromptTile>
-      </button>
+        <span className="flex size-6 items-center justify-center">
+          <LoadingSpinner className="size-6" />
+        </span>
+        <span>{t('bots.avatar.generate.generating', 'Generating…')}</span>
+      </span>
     )
   }
-  if (face.picture) {
-    return (
-      <button
-        type="button"
-        aria-label={t('bots.avatar.generate.edit', 'Edit description')}
-        onClick={face.edit}
-        className={HINT_BUTTON}
-      >
-        <img src={face.picture.src} alt="" className="size-full object-cover" />
-        <HintOverlay>
-          <Pencil className="size-4" />
-        </HintOverlay>
-      </button>
-    )
-  }
-  return <PromptTile />
-}
-
-function AgentMenu({
-  face,
-  disabled
-}: {
-  face: GenerateFace
-  disabled: boolean
-}): React.JSX.Element {
-  const t = useTranslate()
-  const { agent, agents } = face
-  // One agent needs no choice; the progress line still names it.
-  if (!agent || agents.length < 2) {
-    return <span />
-  }
-  const label = getAgentLabel(agent)
-  return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-xs"
-          disabled={disabled}
-          aria-label={t('bots.avatar.generate.agent', 'Generate with {{agent}}', {
-            agent: label
-          })}
-        >
-          <AgentIcon agent={agent} size={14} />
-        </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="min-w-36">
-        {agents.map((entry) => (
-          <DropdownMenuItem
-            key={entry.agent}
-            onSelect={() => {
-              face.selectAgent(entry.agent)
-              face.focusField(false)
-            }}
-          >
-            <Check
-              className={cn(
-                'size-4 shrink-0 text-foreground',
-                entry.agent === agent ? 'opacity-100' : 'opacity-0'
-              )}
-            />
-            <AgentIconLabel
-              icon={<AgentIcon agent={entry.agent} size={14} />}
-              label={getAgentLabel(entry.agent)}
-            />
-          </DropdownMenuItem>
-        ))}
-      </DropdownMenuContent>
-    </DropdownMenu>
-  )
+  return face.made ? (
+    <img
+      src={`data:image/png;base64,${face.made.png}`}
+      alt={face.made.description}
+      className={cn(TILE, 'object-cover')}
+    />
+  ) : null
 }
 
 function DescriptionField({ face }: { face: GenerateFace }): React.JSX.Element {
   const t = useTranslate()
-  const ref = useRef<HTMLTextAreaElement>(null)
-  const { count, select } = face.focus
+  const ref = useRef<HTMLInputElement>(null)
   const running = face.run.kind === 'running'
-  // Esc cancels a run, or folds the field back under the picture.
-  const onEscape = running
-    ? face.cancel
-    : face.editing && face.picture !== null
-      ? () => face.setEditing(false)
-      : null
-  const latestOnEscape = useRef(onEscape)
-  useEffect(() => {
-    latestOnEscape.current = onEscape
-  })
-  const handlesEscape = onEscape !== null
-  useEffect(() => {
-    if (!handlesEscape) {
-      return
-    }
-    // Dialogs and popovers dismiss on a document capture listener, so this runs earlier, on
-    // window, and marks the key handled.
-    const onKeyDown = (event: KeyboardEvent): void => {
-      if (event.key === 'Escape' && event.target === ref.current) {
-        event.preventDefault()
-        latestOnEscape.current?.()
-      }
-    }
-    window.addEventListener('keydown', onKeyDown, true)
-    return () => window.removeEventListener('keydown', onKeyDown, true)
-  }, [handlesEscape])
   useEffect(() => {
     const box = ref.current
-    if (count === 0 || !box) {
+    if (face.focus === 0 || !box) {
       return
     }
     // The field may still be folding open; it takes focus without scrolling the dialog.
     box.focus({ preventScroll: true })
-    if (select) {
-      box.select()
-    } else {
-      box.setSelectionRange(box.value.length, box.value.length)
+    box.setSelectionRange(box.value.length, box.value.length)
+  }, [face.focus])
+  const sendable = face.description.trim().length > 0 && !running
+  const ready = sendable && face.agentReady
+  // No signed-in agent (still checking, none found, or signed out) leaves the field open for a draft;
+  // sending it points at the line that says why.
+  const blocked = sendable && !face.agentReady
+  const send = (): void => {
+    if (ready) {
+      // The button goes while the run does, which would drop its focus and, inside a dialog, let the
+      // dialog take focus and close the picker; the field keeps it (read-only, Esc cancels).
+      ref.current?.focus({ preventScroll: true })
+      face.generate()
+    } else if (blocked) {
+      face.nudgeSetup()
     }
-  }, [count, select])
-  const ready = face.description.trim().length > 0 && !running && face.run.kind !== 'saving'
+  }
+  const multiAgent = face.agent !== null && face.agents.length > 1
   return (
-    <div className="flex flex-col rounded-md border border-input bg-background focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/50 dark:bg-input/30">
-      <textarea
+    <div
+      className={cn(
+        'flex h-8 items-center gap-1 rounded-md border border-input bg-background pr-[3px] focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/50 dark:bg-input/30',
+        // The text starts 10px in, where the lines under the field start.
+        multiAgent ? 'pl-[3px]' : 'pl-2.5'
+      )}
+    >
+      {multiAgent ? <AgentMenu face={face} disabled={running} /> : null}
+      <input
         ref={ref}
         value={face.description}
         // Read-only, not disabled, so focus stays and Esc can cancel.
@@ -335,87 +234,173 @@ function DescriptionField({ face }: { face: GenerateFace }): React.JSX.Element {
         aria-label={t('bots.avatar.generate.describe', 'Picture description')}
         onChange={(event) => face.setDescription(event.currentTarget.value)}
         onKeyDown={(event) => {
-          if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
+          if (event.key === 'Enter' && !event.nativeEvent.isComposing && event.keyCode !== 229) {
             event.preventDefault()
-            if (ready) {
-              face.generate()
-            }
+            send()
           }
         }}
-        // Two lines at rest, growing to six, then scrolling.
-        className="scrollbar-sleek block max-h-[122px] min-h-[46px] w-full resize-none bg-transparent px-2.5 pt-2 text-[13px] leading-[19px] text-foreground outline-none [field-sizing:content] placeholder:text-muted-foreground read-only:text-muted-foreground"
+        className="h-full min-w-0 flex-1 bg-transparent text-[13px] text-foreground outline-none placeholder:text-muted-foreground read-only:text-muted-foreground"
       />
-      {/* The agent glyph and the send button's edge both sit at the text's 10px side inset; the
-          button's bottom matches the text's 8px top inset. */}
-      <div className="flex items-center justify-between pt-1 pr-2.5 pb-2 pl-1.5">
-        <AgentMenu face={face} disabled={running} />
+      {running || face.made ? null : (
         <Button
           type="button"
           size="icon-xs"
-          disabled={!ready}
-          aria-label={t('bots.avatar.generate.button', 'Generate')}
-          onClick={face.generate}
+          disabled={!ready && !blocked}
+          // Looks unavailable, but a press still points at why.
+          aria-disabled={blocked || undefined}
+          aria-label={t('bots.avatar.generate.send', 'Generate picture')}
+          onClick={send}
         >
           <ArrowUp />
         </Button>
-      </div>
+      )}
     </div>
   )
 }
 
 /**
- * What takes the swatch row's place while Generate is the current face: the description field
- * with progress and Cancel or an error under it, folded to one line of description once a
- * picture is made.
+ * What takes the colors' place while Generate is open: the description field, then one line under it
+ * (no agent yet, or why the last run made no picture), or Try again / Use for the picture made.
  */
-export function GenerateField({ face }: { face: GenerateFace }): React.JSX.Element {
+export function GenerateField({
+  face,
+  onUse
+}: {
+  face: GenerateFace
+  onUse: (made: GeneratedAvatar) => void
+}): React.JSX.Element {
   const t = useTranslate()
   const { run } = face
+  const running = run.kind === 'running'
+  // An agent found signed out since (a check, or a run that found its agent gone) shows the sign-in note
+  // with Check again in place of any older error, whose Retry couldn't run.
   const signedOut =
-    run.kind === 'idle' &&
-    face.agents.find((entry) => entry.agent === face.agent)?.status === 'signed-out'
-  const note: FieldNote | null =
-    run.kind === 'error'
+    (run.kind === 'idle' || run.kind === 'error') && face.agent !== null && !face.agentReady
+  const note: FieldNote | null = signedOut
+    ? { failure: 'signed-out', agent: face.agent }
+    : run.kind === 'error'
       ? { failure: run.failure, agent: run.agent ?? face.agent }
-      : signedOut
-        ? { failure: 'signed-out', agent: face.agent }
-        : null
+      : null
+  // Without an agent to run, the line says why: still checking, or none on this computer.
+  const generator: GeneratorState | null =
+    face.agent !== null ? null : face.checking ? 'checking' : 'none'
   // The last note stays while its row folds away, so the row shrinks instead of vanishing.
   const [lastNote, setLastNote] = useState<FieldNote | null>(note)
   if (note && !sameNote(note, lastNote)) {
     setLastNote(note)
   }
   const shownNote = note ?? lastNote
+  const [lastGenerator, setLastGenerator] = useState<GeneratorState | null>(generator)
+  if (generator && generator !== lastGenerator) {
+    setLastGenerator(generator)
+  }
+  const shownGenerator = generator ?? lastGenerator
+  // Once its row has folded shut, the line goes, so a check's spinner doesn't stay mounted in it.
+  const generatorGone = generator === null && lastGenerator !== null
+  useEffect(() => {
+    if (!generatorGone) {
+      return
+    }
+    // Timed from the fold's first frame, not its commit: a renderer that stalls before painting still
+    // plays the fold before the line goes.
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const frame = requestAnimationFrame(() => {
+      timer = setTimeout(() => setLastGenerator(null), ROW_FOLD_MS)
+    })
+    return () => {
+      cancelAnimationFrame(frame)
+      clearTimeout(timer)
+    }
+  }, [generatorGone])
+  // The last action row stays while Stop or Try again / Use fold away.
+  const [lastMade, setLastMade] = useState<GeneratedAvatar | null>(face.made)
+  if (face.made && face.made !== lastMade) {
+    setLastMade(face.made)
+  }
+  const actionRow = running ? 'running' : face.made ? 'made' : null
+  const [lastActionRow, setLastActionRow] = useState<'running' | 'made' | null>(actionRow)
+  if (actionRow && actionRow !== lastActionRow) {
+    setLastActionRow(actionRow)
+  }
+  const shownActionRow = actionRow ?? lastActionRow
+  // Folding makes a row inert, which drops focus from inside it: Check again as a check finds an agent,
+  // Stop as a run stops, or Try again as it starts a run. Inside a dialog its focus trap would then pull
+  // focus out and close the picker, so focus moves to the field before the browser drops it.
+  const rootRef = useRef<HTMLDivElement>(null)
+  const lineShown = generator !== null ? 'generator' : note !== null ? 'note' : actionRow
+  useLayoutEffect(() => {
+    const root = rootRef.current
+    const active = document.activeElement
+    if (!root || !(active instanceof HTMLElement) || !root.contains(active)) {
+      return
+    }
+    if (active.closest('[inert]')) {
+      ;(root.querySelector('input') ?? root).focus({ preventScroll: true })
+    }
+  }, [lineShown])
   return (
-    <>
-      <BotPictureRowFold open={face.folded}>
-        <p className="flex min-h-7 items-center justify-center px-2 py-1">
-          {/* Up to two lines; the full description shows on hover. */}
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <button
+    <div ref={rootRef} tabIndex={-1} className="outline-none">
+      <AgentCheckStatus checking={face.checking} agent={face.agent} ready={face.agentReady} />
+      <DescriptionField face={face} />
+      <BotPictureRowFold open={generator !== null}>
+        {shownGenerator ? (
+          <GeneratorLine state={shownGenerator} nudge={face.nudge} onRecheck={face.recheck} />
+        ) : null}
+      </BotPictureRowFold>
+      <BotPictureRowFold open={note !== null && generator === null}>
+        {shownNote ? (
+          <FieldNoteLine
+            note={shownNote}
+            nudge={face.nudge}
+            checking={face.checking}
+            onRecheck={face.recheck}
+            onRetry={face.generate}
+          />
+        ) : null}
+      </BotPictureRowFold>
+      {/* Stop sits where Try again / Use go; a picture made stays usable whatever a later check finds. */}
+      <BotPictureRowFold open={actionRow !== null}>
+        {/* Ends at the field's right edge; with the actions folded away, it keeps the card's 16px below. */}
+        <div className="flex justify-end gap-1.5 pt-2 pb-2">
+          {shownActionRow === 'running' ? (
+            <Button
+              type="button"
+              variant="outline"
+              size="xs"
+              onClick={() => {
+                face.cancel()
+                face.focusField()
+              }}
+            >
+              {t('bots.avatar.generate.stop', 'Stop')}
+            </Button>
+          ) : (
+            <>
+              <Button
                 type="button"
-                aria-description={t('bots.avatar.generate.edit', 'Edit description')}
-                onClick={face.edit}
-                className="line-clamp-2 max-w-full cursor-text rounded-sm text-center text-xs text-muted-foreground outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50"
+                variant="outline"
+                size="xs"
+                // A blank prompt has nothing to run; Use still takes the picture waiting.
+                disabled={!face.agentReady || !face.description.trim()}
+                onClick={face.generate}
               >
-                {face.picture?.description}
-              </button>
-            </TooltipTrigger>
-            <TooltipContent side="bottom" sideOffset={4} className="max-w-xs">
-              {face.picture?.description}
-            </TooltipContent>
-          </Tooltip>
-        </p>
+                {t('bots.avatar.generate.tryAgain', 'Try again')}
+              </Button>
+              <Button
+                type="button"
+                size="xs"
+                onClick={() => {
+                  if (lastMade) {
+                    onUse(lastMade)
+                  }
+                }}
+              >
+                {t('bots.avatar.generate.use', 'Use')}
+              </Button>
+            </>
+          )}
+        </div>
       </BotPictureRowFold>
-      {/* Inset by the popover's 12px content padding; the carousel's 4px of slack under its tiles
-          plus pt-2 makes the gap above 12px too. */}
-      <BotPictureRowFold open={!face.folded} className="px-3 pt-2 pb-3">
-        <DescriptionField face={face} />
-        <BotPictureRowFold open={note !== null}>
-          {shownNote ? <FieldNoteLine note={shownNote} /> : null}
-        </BotPictureRowFold>
-      </BotPictureRowFold>
-    </>
+    </div>
   )
 }

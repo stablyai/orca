@@ -29,7 +29,7 @@ import { BotImportNudge } from './BotImportNudge'
 import { openCreatedBot } from './bot-create-open'
 import { NewBotPictureButton } from './NewBotPictureButton'
 import { useNewBotHostLooks, useNewBotPicture } from './use-new-bot-picture'
-import { followedByPicture, useNewBotDialogPicture } from './use-new-bot-generate-face'
+import { useNewBotDialogPicture } from './use-new-bot-generate-face'
 import { useNewBotAgentMenu } from './use-bot-agent-choices'
 import { useBotCreateHost } from './bot-create-hosts'
 import {
@@ -212,19 +212,19 @@ export function NewBotDialog({
     }
     createInFlight.current = true
     setCreating(true)
-    const follow = followedByPicture(face, { hostId, name: trimmedName })
+    face.dismiss()
     const made = fromShare ? null : editedProposal(proposal, draft, trimmedName, t)
     let bot: Bot | null
     try {
-      if (fromShare) {
-        const { setup, intent } = agentSetup
-        bot = await follow(
-          createNewBotFromShare(fromShare, hostId, { name: trimmedName, setup, intent }, picture)
-        )
-      } else {
-        const offerHere = hostId === (offerHostId ?? LOCAL_EXECUTION_HOST_ID)
-        bot = await follow(
-          createBot(hostId, {
+      const offerHere = hostId === (offerHostId ?? LOCAL_EXECUTION_HOST_ID)
+      bot = fromShare
+        ? await createNewBotFromShare(
+            fromShare,
+            hostId,
+            { name: trimmedName, setup: agentSetup.setup, intent: agentSetup.intent },
+            picture
+          )
+        : await createBot(hostId, {
             ...(made
               ? proposalCreateParams(
                   offerHere ? made : { ...made, worktrees: undefined },
@@ -243,8 +243,6 @@ export function NewBotDialog({
             avatarOutfit: picture.avatarOutfit,
             ...(takingOver ? { takingOver } : {})
           }).then(picture.saveUpload)
-        )
-      }
     } catch (error) {
       createInFlight.current = false
       setCreating(false)

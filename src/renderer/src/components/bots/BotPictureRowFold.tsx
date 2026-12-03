@@ -1,22 +1,28 @@
 import React from 'react'
 import { cn } from '@/lib/class-names'
 
+/** How long a row takes to fold (its `duration-300`). */
+export const ROW_FOLD_MS = 300
+
 /**
  * A row under the picture carousel that folds its height to zero and fades out when closed.
  * Two folds side by side cross-fade: one shrinks while the other grows, so the total height
  * moves smoothly from one row to the other, at the carousel's own 300 ms.
  */
 export function BotPictureRowFold({
+  id,
   open,
   className,
   children
 }: {
+  id?: string
   open: boolean
   className?: string
   children: React.ReactNode
 }): React.JSX.Element {
   return (
     <div
+      id={id}
       aria-hidden={!open}
       inert={!open}
       className={cn(

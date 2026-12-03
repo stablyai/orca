@@ -203,16 +203,20 @@ const pictureReview = (width: 340 | 480) => ({
 export const picker340 = defineFixture({ ...pictureReview(340), interact: openPicker })
 export const picker480 = defineFixture({ ...pictureReview(480), interact: openPicker })
 
+const openGenerateButton = (): HTMLButtonElement | undefined =>
+  [...document.querySelectorAll<HTMLButtonElement>('button[aria-expanded]')].find(
+    (button) => button.textContent === 'Generate'
+  )
+
 const reopenDraft = async (): Promise<void> => {
   await openPicker()
-  document.querySelector<HTMLButtonElement>('button[aria-label="Previous picture"]')?.click()
+  openGenerateButton()?.click()
   await new Promise((resolve) => setTimeout(resolve, 400))
-  await typeInto('textarea[aria-label="Picture description"]', 'a tiny violet robot gardener')()
-  const popover = document.querySelector<HTMLElement>('[data-slot="popover-content"]')
-  popover?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+  await typeInto('input[aria-label="Picture description"]', 'a tiny violet robot gardener')()
+  await openPicker()
   await new Promise((resolve) => setTimeout(resolve, 300))
   await openPicker()
-  document.querySelector<HTMLButtonElement>('button[aria-label="Previous picture"]')?.click()
+  openGenerateButton()?.click()
   await new Promise((resolve) => setTimeout(resolve, 400))
 }
 

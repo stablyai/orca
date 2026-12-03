@@ -126,17 +126,14 @@ describe('useBotPictureSetting', () => {
     expect(events.at(-2)).toEqual({ kind: 'failed', key: KEY })
   })
 
-  it('opens a ledger op as a picture starts being taken in, a choice from then', () => {
+  it('opens a ledger op while decoding intake without claiming a choice until upload', () => {
     const { result } = renderHook(() => useBotPictureSetting(bot(), vi.fn()))
     let end: () => void = () => {}
     act(() => {
       end = result.current.beginIntake()
     })
-    expect(events).toEqual([{ kind: 'choice', key: KEY }])
+    expect(events).toEqual([])
     end()
-    expect(events).toEqual([
-      { kind: 'choice', key: KEY },
-      { kind: 'idle', key: KEY }
-    ])
+    expect(events).toEqual([{ kind: 'idle', key: KEY }])
   })
 })

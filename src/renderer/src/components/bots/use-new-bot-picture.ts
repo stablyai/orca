@@ -135,11 +135,13 @@ export function useNewBotPicture(
       setValue(next)
     },
     onUpload: (png, after) => {
+      noteBotPictureChoice(choiceKey)
       setDirty(true)
       setUpload({ png, after })
       setValue({ kind: 'custom' })
     },
     placeUpload: (png) => {
+      noteBotPictureChoice(choiceKey)
       setDirty(true)
       setUpload({
         png,
