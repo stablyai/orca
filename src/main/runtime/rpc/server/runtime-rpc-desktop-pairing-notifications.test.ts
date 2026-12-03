@@ -114,6 +114,26 @@ describe('desktop pairing notifications', () => {
 
       // One-click revoke removes access immediately.
       expect(server.revokeRuntimeAccess(offer.deviceId)).toBe(true)
+
+      // Delegated phone rows must not emit primary device-paired notices.
+      const registry = server.getDeviceRegistry()!
+      const parent = registry.addDevice('Parent Desktop', 'runtime')
+      registry.updateLastSeen(parent.deviceId)
+      const [delegated] = registry.upsertDelegatedMobileDevices(parent, [
+        { phoneKey: 'phone-1', name: 'Relayed Phone' }
+      ])
+      expect(registry.updateLastSeenDeferred(delegated!.deviceId)).toBeNull()
+
+      // If first-sighting persistence throws, the next successful sighting still reports pairing.
+      const flaky = registry.addDevice('Flaky Disk Phone', 'mobile')
+      const originalSave = registry['save'].bind(registry)
+      registry['save'] = () => {
+        throw new Error('disk full')
+      }
+      expect(() => registry.updateLastSeenDeferred(flaky.deviceId)).toThrow('disk full')
+      registry['save'] = originalSave
+      expect(registry.updateLastSeenDeferred(flaky.deviceId)?.deviceId).toBe(flaky.deviceId)
+      expect(registry.updateLastSeenDeferred(flaky.deviceId)).toBeNull()
     } finally {
       for (const connection of connections) {
         connection.close()

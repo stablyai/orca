@@ -15,8 +15,12 @@ const REVOKED_TOAST_DURATION_MS = 4_500
 export type DesktopPairingNotificationDeps = {
   openSettingsPage: AppState['openSettingsPage']
   openSettingsTarget: AppState['openSettingsTarget']
-  revokeDevice: (args: { deviceId: string }) => Promise<{ revoked: boolean }>
-  revokeRuntimeAccess: (args: { deviceId: string }) => Promise<{ revoked: boolean }>
+  revokeDevice: (args: {
+    deviceId: string
+  }) => Promise<{ revoked: boolean; alreadyRevoked?: boolean }>
+  revokeRuntimeAccess: (args: {
+    deviceId: string
+  }) => Promise<{ revoked: boolean; alreadyRevoked?: boolean }>
 }
 
 function isAttentionNotice(notification: DesktopPairingNotification): boolean {
@@ -344,7 +348,8 @@ export function showDesktopPairingNotificationToast(
       notification.scope === 'mobile'
         ? await deps.revokeDevice({ deviceId: notification.deviceId })
         : await deps.revokeRuntimeAccess({ deviceId: notification.deviceId })
-    if (result.revoked) {
+    const revokedOrAlreadyGone = result.revoked || result.alreadyRevoked === true
+    if (revokedOrAlreadyGone) {
       toast.custom(
         () => (
           <DesktopPairingNotificationCard
@@ -365,7 +370,7 @@ export function showDesktopPairingNotificationToast(
         }
       )
     }
-    return result.revoked
+    return revokedOrAlreadyGone
   }
 
   toast.custom(

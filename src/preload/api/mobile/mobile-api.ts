@@ -80,9 +80,13 @@ export type MobileApi = {
       olderPairingMethod?: true
     }[]
   }>
-  revokeDevice: (args: { deviceId: string }) => Promise<{ revoked: boolean }>
+  revokeDevice: (args: {
+    deviceId: string
+  }) => Promise<{ revoked: boolean; alreadyRevoked?: boolean }>
   listRuntimeAccessGrants: () => Promise<{ grants: RuntimeAccessGrant[] }>
-  revokeRuntimeAccess: (args: { deviceId: string }) => Promise<{ revoked: boolean }>
+  revokeRuntimeAccess: (args: {
+    deviceId: string
+  }) => Promise<{ revoked: boolean; alreadyRevoked?: boolean }>
   getRelayStatus: () => Promise<MobileRelayStatusDetail>
   onRelayStatusChanged: (callback: (detail: MobileRelayStatusDetail) => void) => () => void
   /** Fires when a paired phone or runtime grant changes so open lists can refetch. */
