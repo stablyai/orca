@@ -19,6 +19,7 @@ import {
   LazyRuntimeGitLabQueryCommands
 } from '../integrations/gitlab/lazy-runtime-gitlab-commands'
 import { recordGitLabProjectRecent } from '../../gitlab/projects/gitlab-project-recents'
+import { RuntimeRepositoryCommitIdentity } from '../repositories/runtime-repository-commit-identity'
 import {
   LazyRuntimeGitHubIssueCommentCommands,
   LazyRuntimeGitHubProjectCommands,
@@ -258,6 +259,12 @@ export abstract class OrcaRuntimeWithRepositoryCommands extends OrcaRuntimeWithF
   protected readonly repositoryIssueCommand = new LazyRuntimeRepositoryIssueCommand({
     resolveRepo: (selector) => this.resolveRepoSelector(selector),
     getLocalGitArgs: (repo) => this.getLocalGitExecutionOptionArgs(repo),
+    getStore: () => this.store
+  })
+
+  readonly repositoryCommitIdentity = new RuntimeRepositoryCommitIdentity({
+    resolveRepo: (selector) => this.resolveRepoSelector(selector),
+    getLocalGitOptions: (repo) => this.getLocalGitExecutionOptionArgs(repo)[0] ?? {},
     getStore: () => this.store
   })
 

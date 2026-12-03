@@ -1,4 +1,7 @@
 import { githubCreationImageUploadAddress } from '@/components/github/github-creation-image-upload-address'
+import { getRepositoryGitCommitIdentitySectionId } from '@/components/settings/repository/repository-settings-targets'
+import { useAppStore } from '@/store'
+import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { CreateHostedReviewComposer } from '../../hosted-review/creation/CreateHostedReviewComposer'
 import { CommitArea } from '../commit/commit-area'
 import type { SourceControlPanelReadyProps } from './panel-props'
@@ -20,6 +23,7 @@ export function SourceControlCommitSurface({
     activeWorktreeId,
     branchName,
     commitError,
+    commitIdentityPreview,
     commitFailureRecoveryPrompt,
     commitMessage,
     createPrIntentNotice,
@@ -140,6 +144,7 @@ export function SourceControlCommitSurface({
       launchPlatform={activeSourceControlLaunchPlatform}
       commitMessage={commitMessage}
       commitError={commitError}
+      commitIdentityPreview={commitIdentityPreview}
       commitFailureRecoveryPrompt={commitFailureRecoveryPrompt}
       pushRecovery={pushRecovery}
       remoteActionError={pushRecovery ? null : (remoteActionError?.message ?? null)}
@@ -174,6 +179,21 @@ export function SourceControlCommitSurface({
       onCancelGenerate={handleCancelGenerate}
       onSaveLaunchActionDefault={saveLaunchActionDefault}
       onOpenSourceControlAiSettings={openSourceControlAiSettings}
+      onOpenCommitIdentitySettings={() => {
+        const { openSettingsTarget, openSettingsPage, setSettingsSearchQuery } =
+          useAppStore.getState()
+        setSettingsSearchQuery('')
+        openSettingsTarget({
+          pane: 'repo',
+          repoId: activeRepo.id,
+          hostId: getRepoExecutionHostId({
+            connectionId: activeRepo.connectionId,
+            executionHostId: activeRepo.executionHostId
+          }),
+          sectionId: getRepositoryGitCommitIdentitySectionId(activeRepo.id)
+        })
+        openSettingsPage()
+      }}
       onFixCommitFailureWithAI={handleFixCommitFailureWithAI}
       onFixPushFailureWithAI={handleFixPushFailureWithAI}
       onPrimaryAction={handlePrimaryClick}

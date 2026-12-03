@@ -13,6 +13,7 @@ import {
 } from '../../../../../../shared/source-control/recovery/source-control-commit-failure'
 import { isCommitMessageFieldDisabled } from '../../../../../../shared/source-control/decisions/source-control-commit-eligibility'
 import { CommitActionMenu } from './commit-action-menu'
+import { CommitIdentityPreview } from './commit-identity-preview'
 import type { CommitAreaProps } from './commit-area-types'
 import { CommitMessageComposer } from './commit-message-composer'
 import { CommitNotices } from './commit-notices'
@@ -68,6 +69,7 @@ export function CommitArea({
   inFlightRemoteOpKind,
   primaryAction,
   dropdownItems,
+  commitIdentityPreview,
   fixCommitFailureRecipe,
   fixPushFailureRecipe,
   onCommitMessageChange,
@@ -75,6 +77,7 @@ export function CommitArea({
   onCancelGenerate,
   onSaveLaunchActionDefault,
   onOpenSourceControlAiSettings,
+  onOpenCommitIdentitySettings,
   onFixCommitFailureWithAI,
   onFixPushFailureWithAI,
   onPrimaryAction,
@@ -231,6 +234,12 @@ export function CommitArea({
           isGenerateDisabled={isGenerateDisabled}
           onGenerate={onGenerate}
           generateTooltip={generateTooltip}
+        />
+      ) : null}
+      {showComposer ? (
+        <CommitIdentityPreview
+          preview={commitIdentityPreview}
+          onOpenSettings={onOpenCommitIdentitySettings}
         />
       ) : null}
       <CommitActionMenu

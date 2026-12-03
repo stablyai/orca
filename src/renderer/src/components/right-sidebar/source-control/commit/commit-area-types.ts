@@ -9,6 +9,7 @@ import type {
   SourceControlLaunchActionId
 } from '../../../../../../shared/source-control/ai/recipes/source-control-ai-actions'
 import type { SourceControlAiWriteTarget } from '../../../../../../shared/source-control/ai/settings/source-control-ai-recipe-save'
+import type { GitCommitIdentityPreview } from '@/runtime/source-control/git/runtime-git-commit-identity'
 
 export type CreatePrIntentNotice = {
   message: string
@@ -45,6 +46,7 @@ export type CommitAreaProps = {
   inFlightRemoteOpKind: RemoteOpKind | null
   primaryAction: PrimaryAction
   dropdownItems: DropdownEntry[]
+  commitIdentityPreview: GitCommitIdentityPreview | null
   fixCommitFailureRecipe?: SourceControlActionRecipe
   fixPushFailureRecipe?: SourceControlActionRecipe
   onCommitMessageChange: (message: string) => void
@@ -56,6 +58,7 @@ export type CommitAreaProps = {
     recipe: SourceControlActionRecipe
   ) => void | Promise<void>
   onOpenSourceControlAiSettings?: () => void
+  onOpenCommitIdentitySettings: () => void
   onFixCommitFailureWithAI: (promptOverride?: string) => Promise<boolean> | boolean
   onFixPushFailureWithAI: (promptOverride?: string) => Promise<boolean> | boolean
   onPrimaryAction: () => void

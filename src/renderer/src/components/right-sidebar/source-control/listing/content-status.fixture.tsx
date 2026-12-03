@@ -52,6 +52,7 @@ function CleanEmptyView({ branchBaseRef }: { branchBaseRef: string | null }) {
         commitFailureRecoveryPrompt={null}
         pushRecovery={null}
         remoteActionError={null}
+        commitIdentityPreview={null}
         isCommitting={false}
         isFixingCommitFailureWithAI={false}
         isFixingPushFailureWithAI={false}
@@ -71,6 +72,7 @@ function CleanEmptyView({ branchBaseRef }: { branchBaseRef: string | null }) {
         onCancelGenerate={() => {}}
         onFixCommitFailureWithAI={() => false}
         onFixPushFailureWithAI={() => false}
+        onOpenCommitIdentitySettings={() => {}}
         onPrimaryAction={() => {}}
         onDropdownAction={() => {}}
       />
