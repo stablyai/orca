@@ -1,5 +1,5 @@
 import { BotFailureError } from '../../../../shared/bots/bot-failure-copy'
-import { BranchSwitchCollisionError } from '../../../git/worktrees/checkout/branch-switch-target'
+import { BRANCH_SWITCH_REFUSED_CODE } from '../../../../shared/git/branch-switch-target'
 import { BotItemError } from '../../../bots/bot-item-error'
 import { BotSessionRefusedError } from '../../../bots/bot-session-refused-error'
 import { AgentConversationRefusal } from '../../agent-conversations/agent-conversation-refusal'
@@ -90,6 +90,8 @@ const STRUCTURED_RUNTIME_PASSTHROUGH_CODES: ReadonlySet<string> = new Set([
   ...RECIPE_VM_REFUSAL_CODES,
   WORKTREE_CREATE_COLLISION_CODE,
   WORKTREE_CREATE_EXACT_NAME_TAKEN_CODE,
+  // A refused switch or a taken branch name: its wording is for the person who asked.
+  BRANCH_SWITCH_REFUSED_CODE,
   AGENT_LAUNCH_SURFACE_UNAVAILABLE_CODE,
   'worktree_id_requires_full_path',
   // A workspace selector's choices ride in data; a plain Error('selector_ambiguous') keeps the bare code.
@@ -205,7 +207,6 @@ export function mapRuntimeError(id: string, meta: RpcEnvelopeMeta, error: unknow
     return errorResponse(id, meta, error.code, message, 'data' in error ? error.data : undefined)
   }
   if (
-    error instanceof BranchSwitchCollisionError ||
     error instanceof TerminalSplitOutcomeError ||
     error instanceof SparsePresetValidationError ||
     error instanceof WslHostWindowsDriveRefusalError ||
