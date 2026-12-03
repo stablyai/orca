@@ -22,7 +22,7 @@ const MIN_EXCERPT_BYTES = MIN_PROSE_BYTES + 16
 const TEXT_WHITESPACE =
   '\t\n\v\f\r \u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000\ufeff'
 
-const BLOCK_VALUES = `SELECT json(tree.value) AS block,
+const BLOCK_VALUES = `SELECT json(tree.value) AS block, tree.value AS binary_block,
     json_extract(tree.value,'$.type') AS type,
     json_extract(tree.value,'$.text') AS prose,
     json_extract(tree.value,'$.url') AS url
@@ -30,7 +30,7 @@ const BLOCK_VALUES = `SELECT json(tree.value) AS block,
   WHERE items.session_id=? AND items.epoch=? AND items.item_id=?
     AND tree.type='object'`
 const INLINE_IMAGE = `type='image-ref' AND lower(substr(ltrim(url),1,5))='data:'`
-const USEFUL_BLOCKS = `SELECT block, type, prose, url, (${INLINE_IMAGE}) AS inline_image
+const USEFUL_BLOCKS = `SELECT block, binary_block, type, prose, url, (${INLINE_IMAGE}) AS inline_image
   FROM (${BLOCK_VALUES})
   WHERE type<>'text' OR trim(prose,?)<>''`
 
@@ -73,8 +73,8 @@ export function readLargeHandoffMessage(
       count(*) FILTER (WHERE type NOT IN ('text','image-ref')) AS evidence,
       sum(octet_length(block)+1) FILTER (WHERE type NOT IN ('text','image-ref')) AS evidence_bytes,
       count(*) FILTER (WHERE type='image-ref') AS images,
-      sum(CASE WHEN inline_image THEN coalesce(octet_length(json_extract(block,'$.alt')),0) +
-        coalesce(octet_length(json_extract(block,'$.path')),0) + 32
+      sum(CASE WHEN inline_image THEN coalesce(octet_length(json_extract(binary_block,'$.alt')),0) +
+        coalesce(octet_length(json_extract(binary_block,'$.path')),0) + 32
         ELSE octet_length(block)+1 END) FILTER (WHERE type='image-ref') AS image_bytes
     FROM (${USEFUL_BLOCKS})`)
     .get(...prefix, id, TEXT_WHITESPACE)
@@ -118,7 +118,7 @@ function* readMessageBlocks(
       AND octet_length(block)<=CASE type WHEN 'image-ref' THEN ? WHEN 'text' THEN ? ELSE ? END
       THEN block END AS intact,
       type, trim(prose,?) AS prose, url, inline_image,
-      json_extract(block,'$.alt') AS alt, json_extract(block,'$.path') AS path
+      json_extract(binary_block,'$.alt') AS alt, json_extract(binary_block,'$.path') AS path
       FROM (${USEFUL_BLOCKS}) LIMIT -1 OFFSET 0)`)
     .iterate(
       blockBudget,

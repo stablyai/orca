@@ -721,4 +721,81 @@ describe('continuation context bounded stored-blob hydration performance contrac
     }
     expect(observedBytes[1]).toBe(observedBytes[0])
   })
+
+  it('extracts inline image metadata without serializing the image block as JSON', () => {
+    const db = new Database(':memory:')
+    const scalar = new Database(':memory:')
+    try {
+      migrateJournalDomainSchema(db)
+      db.prepare(`INSERT INTO journal_chat_state(session_id,workspace_id,epoch,last_sequence,highest_fence)
+        VALUES(?,?,?,?,1)`).run(TARGET.sessionId, 'workspace-perf', TARGET.epoch, 1)
+      runJournalTransaction(db, () =>
+        writeJournalDomainCurrentItem(db, TARGET, {
+          item: {
+            itemId: 'reply',
+            revision: 1,
+            sequence: 1,
+            observedAt: 1,
+            body: {
+              kind: 'message',
+              role: 'assistant',
+              blocks: [
+                {
+                  type: 'image-ref',
+                  url: `data:image/png;base64,${'A'.repeat(20 * ONE_MIB)}`,
+                  alt: 'screenshot'
+                },
+                { type: 'text', text: 'Later prose preserved.' }
+              ]
+            }
+          },
+          hidden: false,
+          ownerFence: 1
+        })
+      )
+      let convertedBytes = 0
+      const convert = scalar.prepare('SELECT json(?) AS value')
+      db.function('count_block_json', (value) => {
+        const json = convert.get(value)?.value
+        if (typeof json !== 'string') {
+          throw new Error('expected JSON text from block conversion')
+        }
+        convertedBytes += Buffer.byteLength(json)
+        return json
+      })
+      const prepare = db.prepare.bind(db)
+      vi.spyOn(db, 'prepare').mockImplementation((sql) =>
+        prepare(sql.replaceAll('json(tree.value)', 'count_block_json(tree.value)'))
+      )
+      const result = readJournalDomainContinuation(db, TARGET, {
+        kind: 'continuation-context',
+        boundary: {
+          beforeFence: 2,
+          excludeSubmission: 'current',
+          excludeStatus: true,
+          maxReplyBytes: 128 * 1024
+        }
+      })
+      expect(result).toMatchObject({
+        context: {
+          items: [
+            {
+              body: {
+                blocks: [
+                  { type: 'image-ref', alt: 'screenshot' },
+                  { type: 'text', text: 'Later prose preserved.' }
+                ]
+              }
+            }
+          ]
+        }
+      })
+      expect(convertedBytes).toBeGreaterThan(0)
+      expect(convertedBytes).toBeLessThanOrEqual(160)
+    } finally {
+      vi.restoreAllMocks()
+      scalar.close()
+      db.close()
+    }
+  })
 })
