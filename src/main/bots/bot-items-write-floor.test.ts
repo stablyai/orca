@@ -80,6 +80,35 @@ describe('items write floor', () => {
     ).uid
   }
 
+  /** v1.4.287's open, copied from the tag: `migrateBotItems` (bot-items-schema.ts) gates writes on
+   *  `user_version <= 4`, and `addItem` (bot-items-edits.ts) names its insert columns. */
+  function openAsV1_4_287(db: SyncDatabase): boolean {
+    const version = Number(db.pragma('user_version', { simple: true }) ?? 0)
+    if (version > 4) {
+      return false
+    }
+    db.prepare(
+      `INSERT INTO items (uid, number, owner_bot_id, chat_id, source, made_by, title, description,
+         done_means, status, version, last_event_id, last_activity_at, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, ?, ?, ?)`
+    ).run(
+      'older-row',
+      99,
+      'bot',
+      'home',
+      '{"kind":"home","title":null}',
+      null,
+      'Older',
+      null,
+      null,
+      'working',
+      1,
+      1,
+      1
+    )
+    return true
+  }
+
   function floorOf(db: SyncDatabase): unknown {
     return db.prepare("SELECT value FROM schema_meta WHERE key = 'write_floor'").get()?.value
   }
@@ -146,44 +175,54 @@ describe('items write floor', () => {
     reopened.dispose()
   })
 
-  it("keeps this build's file writable for the build before shared agents, whose new rows read as the owner's", () => {
-    const { path } = itemsFile()
-    // Before shared agents, the build knew the first four steps and wrote rows without accounts.
-    readFile(path, (db) => {
-      expect(migrateSqliteSchema(db, BOT_ITEMS_MIGRATIONS.slice(0, 4))).toBe('newer')
-      db.prepare(
-        `INSERT INTO items (uid, number, owner_bot_id, chat_id, source, title, status, version,
-          last_event_id, last_activity_at, created_at, updated_at)
-          VALUES ('older-row', 99, 'bot', 'home', '{"kind":"home","title":null}', 'Older', 'working',
-          0, 0, 1, 1, 1)`
-      ).run()
-    })
+  it("keeps this build's file writable for v1.4.287, whose rows read as the owner's", () => {
+    const { path, uid } = itemsFile()
+    readFile(path, (db) => expect(openAsV1_4_287(db)).toBe(true))
     const store = BotItemsStore.open(path)
     expect(store.readOnly).toBe(false)
     expect(store.get('older-row')).toMatchObject({ title: 'Older', actsForAccounts: null })
+    expect(store.get(uid)?.actsForAccounts).toBeNull()
     store.dispose()
   })
 
-  it("records the floor on an earlier preview's file once this build opens it, so the build before can write it", () => {
+  it("opens a preview's version-5 file read-write and returns it to v1.4.287", () => {
     const dir = mkdtempSync(join(tmpdir(), 'orca-items-floor-'))
     dirs.push(dir)
     const path = join(dir, 'bot-items.sqlite')
-    // The preview ran every step of this build's but recorded no floor.
+    // The preview ran the four steps, then added the column as step 5, recording no floor.
     readFile(path, (db) => {
       for (const [step, { sql }] of BOT_ITEMS_MIGRATIONS.entries()) {
         db.exec(sql)
         db.exec(`PRAGMA user_version = ${step + 1}`)
       }
+      db.exec('ALTER TABLE items ADD COLUMN acts_for_accounts TEXT')
+      db.exec('PRAGMA user_version = 5')
     })
-    readFile(path, (db) =>
-      expect(migrateSqliteSchema(db, BOT_ITEMS_MIGRATIONS.slice(0, 4))).toBe('read-only')
-    )
 
-    BotItemsStore.open(path).dispose()
+    const store = BotItemsStore.open(path)
+    expect(store.readOnly).toBe(false)
+    const kim = store.add(
+      {
+        ownerBotId: BOT.botId,
+        chatId: BOT.chatId,
+        source: { kind: 'home', title: null },
+        title: 'For Kim',
+        status: 'working',
+        links: [],
+        actsForAccounts: ['acct-kim']
+      },
+      BOT
+    ).uid
+    store.dispose()
 
-    readFile(path, (db) =>
-      expect(migrateSqliteSchema(db, BOT_ITEMS_MIGRATIONS.slice(0, 4))).toBe('newer')
-    )
+    readFile(path, (db) => {
+      expect(db.pragma('user_version', { simple: true })).toBe(4)
+      expect(openAsV1_4_287(db)).toBe(true)
+    })
+    const reopened = BotItemsStore.open(path)
+    expect(reopened.get(kim)?.actsForAccounts).toEqual(['acct-kim'])
+    expect(reopened.get('older-row')?.actsForAccounts).toBeNull()
+    reopened.dispose()
   })
 
   it('stays read-only on a file one floor-raising step ahead, and says why in words', () => {
