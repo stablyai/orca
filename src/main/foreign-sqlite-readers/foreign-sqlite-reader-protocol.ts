@@ -27,11 +27,18 @@ type OpenCodeGoCredentialRequest = {
   dbPath: string
 }
 
+export type CodexThreadRolloutLookup = {
+  dbPath: string
+  snapshotPath: string
+  threadId: string
+}
+
 export type ForeignSqliteReaderRequest =
   | CursorProfileRequest
   | OpenCodeBinderSessionsRequest
   | OpenCodePromptFailureRequest
   | OpenCodeGoCredentialRequest
+  | (CodexThreadRolloutLookup & { id: number; kind: 'codexThreadRollout' })
 
 export type ForeignSqliteReaderKind = ForeignSqliteReaderRequest['kind']
 

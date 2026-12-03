@@ -1,8 +1,38 @@
-import { mkdir, mkdtemp, rm, utimes, writeFile } from 'node:fs/promises'
+import { build } from 'esbuild'
+import { mkdir, mkdtemp, readFile, realpath, rm, utimes, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { zstdCompressSync } from 'node:zlib'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import SyncDatabase from '../../../sqlite/sync-database'
+import type * as ForeignSqliteEntryPath from '../../../foreign-sqlite-readers/foreign-sqlite-reader-entry-path'
 import { CODEX_CLI_CONVERSATIONS } from './codex-cli-conversations'
+
+const { worker } = vi.hoisted(() => ({ worker: { path: '' } }))
+
+vi.mock(
+  '../../../foreign-sqlite-readers/foreign-sqlite-reader-entry-path',
+  async (importOriginal) => ({
+    ...(await importOriginal<typeof ForeignSqliteEntryPath>()),
+    resolveForeignSqliteReaderEntryPath: () => worker.path
+  })
+)
+
+let workerDir: string
+
+beforeAll(async () => {
+  workerDir = await mkdtemp(join(tmpdir(), 'orca-codex-index-worker-test-'))
+  worker.path = join(workerDir, 'foreign-sqlite-reader-entry.cjs')
+  await build({
+    entryPoints: ['src/main/foreign-sqlite-readers/foreign-sqlite-reader-entry.ts'],
+    outfile: worker.path,
+    bundle: true,
+    platform: 'node',
+    format: 'cjs'
+  })
+})
+
+afterAll(() => rm(workerDir, { recursive: true, force: true }))
 
 const thread = '01a1873b-dd61-7641-926c-60dddd810887'
 const plain = `rollout-2026-10-29T16-06-51-${thread}.jsonl`
@@ -65,5 +95,71 @@ describe('finding a Codex rollout to import', () => {
     const legacy = join(root, 'user-data', 'codex-runtime-home', 'home')
     await rollout(legacy, `${plain}.zst`)
     expect(await found(legacy)).toBeNull()
+  })
+
+  it('imports the indexed continuation and accepts only its verified same-account representations', async () => {
+    const home = join(root, 'home')
+    const old = await rollout(home, plain)
+    const leafName = plain.replace('.jsonl', '_01a1873b-dd61-7641-926c-60dddd810888.jsonl')
+    const compressed = await rollout(home, `${leafName}.zst`)
+    const leaf = compressed.slice(0, -'.zst'.length)
+    const meta = (id: string) =>
+      `${JSON.stringify({ type: 'session_meta', payload: { id, base_instructions: 'x'.repeat(70_000) } })}\n`
+    await writeFile(compressed, zstdCompressSync(meta(thread)))
+
+    const sharedIndex = join(home, 'sqlite')
+    await mkdir(sharedIndex)
+    const config = join(home, 'config.toml')
+    await writeFile(config, 'sqlite_home = "sqlite"\n')
+    const dbPath = join(sharedIndex, 'state_5.sqlite')
+    const db = new SyncDatabase(dbPath)
+    const workspaceCwd = join(root, 'workspace')
+    await mkdir(workspaceCwd)
+    const launchEnv = { CODEX_SQLITE_HOME: '../missing' }
+    const fromHistory = () =>
+      CODEX_CLI_CONVERSATIONS.transcriptImport!.findHistoryTranscript!({
+        providerSessionId: thread,
+        store: join(home, 'sessions'),
+        launchEnv,
+        workspaceCwd,
+        strictErrors: true
+      })
+    try {
+      db.pragma('journal_mode = WAL')
+      db.exec('CREATE TABLE threads (id TEXT PRIMARY KEY, rollout_path TEXT NOT NULL)')
+      db.prepare('INSERT INTO threads VALUES (?, ?)').run(thread, leaf)
+      const externalFiles = [dbPath, `${dbPath}-wal`, `${dbPath}-shm`]
+      const before = await Promise.all(externalFiles.map((path) => readFile(path)))
+      expect(await fromHistory()).toBe(await realpath(compressed))
+      expect(await Promise.all(externalFiles.map((path) => readFile(path)))).toEqual(before)
+      expect(await found(home)).toBe(old)
+
+      await rm(config)
+      launchEnv.CODEX_SQLITE_HOME = '../home/sqlite'
+      expect(await fromHistory()).toBe(await realpath(compressed))
+
+      const moved = join(root, 'user', '.codex')
+      await utimes(compressed, 2_000, 2_000)
+      await rollout(moved, plain, 3_000)
+      expect(await fromHistory()).toBe(await realpath(compressed))
+      const newerTwin = await rollout(moved, leafName, 3_000)
+      expect(await fromHistory()).toBeNull()
+      await rm(newerTwin)
+
+      await writeFile(leaf, meta(thread))
+      db.prepare('UPDATE threads SET rollout_path = ?').run(compressed)
+      expect(await fromHistory()).toBe(await realpath(leaf))
+
+      const foreign = await rollout(join(root, 'other-account'), leafName)
+      await writeFile(foreign, meta(thread))
+      db.prepare('UPDATE threads SET rollout_path = ?').run(foreign)
+      expect(await fromHistory()).toBe(old)
+
+      await writeFile(leaf, meta('other-thread'))
+      db.prepare('UPDATE threads SET rollout_path = ?').run(leaf)
+      expect(await fromHistory()).toBe(old)
+    } finally {
+      db.close()
+    }
   })
 })

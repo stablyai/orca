@@ -8,6 +8,7 @@ import { ForeignSqliteReaderClient } from './foreign-sqlite-reader-client'
 import { resolveForeignSqliteReaderEntryPath } from './foreign-sqlite-reader-entry-path'
 import type { BinderSessionRow, OpenCodeSessionCursor } from './opencode-binder-sessions-result'
 import type { OpenCodeGoStoredCredentialRead } from './opencode-go-credential-result'
+import type { CodexThreadRolloutLookup } from './foreign-sqlite-reader-protocol'
 import type {
   OpenCodePromptFailureQuery,
   OpenCodePromptFailureResult
@@ -26,6 +27,13 @@ let sharedClient: ForeignSqliteReaderClient | null = null
 function getSharedClient(): ForeignSqliteReaderClient {
   sharedClient ??= new ForeignSqliteReaderClient({ workerFactory: defaultWorkerFactory })
   return sharedClient
+}
+
+export function readCodexThreadRollout(
+  query: CodexThreadRolloutLookup,
+  signal?: AbortSignal
+): Promise<string | null> {
+  return getSharedClient().readCodexThreadRollout(query, signal)
 }
 
 const lastCursorProfileByPath = new Map<

@@ -1,11 +1,38 @@
 import { readdirSync } from 'node:fs'
-import { join } from 'node:path'
+import { mkdtemp, readdir, realpath, rm } from 'node:fs/promises'
+import { homedir, tmpdir } from 'node:os'
+import { dirname, isAbsolute, join, normalize, parse, resolve } from 'node:path'
 import SyncDatabase from '../../../sqlite/sync-database'
-import { parseWslUncPath, toWindowsWslPath } from '../../../../shared/file-access/wsl-paths'
-import { readAgentStateFileSync } from '../../configuration/agent-state-file-reader'
+import { isWindowsAbsolutePathLike } from '../../../../shared/file-access/cross-platform-path'
+import {
+  isWslUncPath,
+  parseWslUncPath,
+  toWindowsWslPath
+} from '../../../../shared/file-access/wsl-paths'
+import { readNodeFileWithinLimit } from '../../../../shared/file-content/node-bounded-file-reader'
+import { isDescendantOrEqual } from '../../../filesystem/local-file-io/filesystem-path-containment'
+import {
+  MAX_AGENT_STATE_FILE_BYTES,
+  readAgentStateFileSync
+} from '../../configuration/agent-state-file-reader'
 import { readCodexConfiguredSqliteHome } from '../../configuration/toml/config-toml-shared-sqlite-home'
 
 const STATE_DB_FILE_PATTERN = /^state_(\d+)\.sqlite$/
+
+/** Windows rooted paths and device namespaces do not attest a native filesystem path. */
+export function isNativeCodexHistoryPath(path: string): boolean {
+  if (!isAbsolute(path) || isWslUncPath(path)) {
+    return false
+  }
+  if (process.platform !== 'win32') {
+    return true
+  }
+  const device = /^[\\/]{2}([?.])[\\/]/.exec(path)
+  // Codex canonicalizes its home to an extended drive path on Windows.
+  return device
+    ? device[1] === '?' && /^[a-z]:[\\/]/i.test(path.slice(device[0].length))
+    : isWindowsAbsolutePathLike(path)
+}
 
 export type CodexStateDbBackfillStatus =
   | { kind: 'complete'; stateDbPath: string }
@@ -15,12 +42,14 @@ export type CodexStateDbBackfillStatus =
   | { kind: 'unreadable'; stateDbPath: string; error: string }
 
 export function findNewestCodexStateDbPath(codexHomePath: string): string | null {
-  let entries: string[]
   try {
-    entries = readdirSync(codexHomePath)
+    return newestCodexStateDbPath(codexHomePath, readdirSync(codexHomePath))
   } catch {
     return null
   }
+}
+
+function newestCodexStateDbPath(codexHomePath: string, entries: string[]): string | null {
   let newest: { version: number; name: string } | null = null
   for (const name of entries) {
     const match = STATE_DB_FILE_PATTERN.exec(name)
@@ -44,7 +73,15 @@ function resolveCodexSqliteHome(codexHomePath: string): string {
   } catch {
     // No readable config: Codex uses its defaults too.
   }
-  const configured = readCodexConfiguredSqliteHome(config) ?? process.env.CODEX_SQLITE_HOME?.trim()
+  return codexSqliteHomeFromConfig(codexHomePath, config, process.env)
+}
+
+function codexSqliteHomeFromConfig(
+  codexHomePath: string,
+  config: string,
+  env: NodeJS.ProcessEnv
+): string {
+  const configured = readCodexConfiguredSqliteHome(config) ?? env.CODEX_SQLITE_HOME?.trim()
   if (!configured) {
     return codexHomePath
   }
@@ -90,6 +127,80 @@ export function readCodexStateDbBackfillStatus(codexHomePath: string): CodexStat
       // A close failure cannot change the read-only result already collected.
     }
   }
+}
+
+/** A continuation can keep its logical ID while moving to a differently named rollout. */
+export async function readIndexedCodexThreadRolloutPath(
+  codexHomePath: string,
+  threadId: string,
+  launchEnv: NodeJS.ProcessEnv,
+  workspaceCwd?: string,
+  signal?: AbortSignal
+): Promise<string | null> {
+  const config = await readNodeFileWithinLimit(
+    join(codexHomePath, 'config.toml'),
+    MAX_AGENT_STATE_FILE_BYTES,
+    { regularFileOnly: true, signal }
+  ).then(
+    ({ buffer }) => buffer.toString('utf8'),
+    () => ''
+  )
+  signal?.throwIfAborted()
+  const configured = readCodexConfiguredSqliteHome(config)
+  const setting = configured ?? launchEnv.CODEX_SQLITE_HOME?.trim()
+  const sqliteHome = setting
+    ? resolveNativeSqliteHome(setting, configured ? codexHomePath : workspaceCwd)
+    : codexHomePath
+  if (!sqliteHome || !isNativeCodexHistoryPath(sqliteHome)) {
+    return null
+  }
+  const stateDbPath = newestCodexStateDbPath(sqliteHome, await readdir(sqliteHome))
+  if (!stateDbPath) {
+    return null
+  }
+  const [dbPath, scratchRoot, accountRoot, indexRoot] = await Promise.all([
+    realpath(stateDbPath),
+    realpath(tmpdir()),
+    realpath(codexHomePath),
+    realpath(sqliteHome)
+  ])
+  if (
+    !isNativeCodexHistoryPath(dbPath) ||
+    !isNativeCodexHistoryPath(scratchRoot) ||
+    [accountRoot, indexRoot, dirname(dbPath)].some((root) => isDescendantOrEqual(scratchRoot, root))
+  ) {
+    return null
+  }
+  signal?.throwIfAborted()
+  const { readCodexThreadRollout } =
+    await import('../../../foreign-sqlite-readers/foreign-sqlite-reader-spawn')
+  signal?.throwIfAborted()
+  const snapshotRoot = await mkdtemp(join(scratchRoot, 'orca-codex-index-'))
+  try {
+    const path = await readCodexThreadRollout(
+      { dbPath, snapshotPath: join(snapshotRoot, 'state.sqlite'), threadId },
+      signal
+    )
+    signal?.throwIfAborted()
+    return path
+  } finally {
+    await rm(snapshotRoot, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 })
+  }
+}
+
+function resolveNativeSqliteHome(setting: string, base?: string): string | null {
+  if (setting === '~') {
+    return homedir()
+  }
+  if (setting.startsWith('~/') || (process.platform === 'win32' && setting.startsWith('~\\'))) {
+    return join(homedir(), setting.slice(2))
+  }
+  if (isAbsolute(setting)) {
+    return isNativeCodexHistoryPath(setting) ? normalize(setting) : null
+  }
+  return base && isNativeCodexHistoryPath(base) && !parse(setting).root
+    ? resolve(base, setting)
+    : null
 }
 
 export function countCodexSessionFilesUpTo(sessionsRoot: string, limit: number): number {

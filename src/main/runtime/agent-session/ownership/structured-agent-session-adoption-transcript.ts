@@ -22,14 +22,19 @@ export type StructuredAgentSessionAdoptionInput = {
   conversationName?: string
   resolveTranscriptSource?: () => StructuredAgentCliSourceLocator
   prepareCodexResume?: NativeCodexResumePreparation
+  signal?: AbortSignal
 }
 
 /** The transcript and account home a resume adopts, found the way create finds them. */
 export async function findStructuredAgentSessionAdoptionTranscript(
   input: StructuredAgentSessionAdoptionInput
 ) {
+  input.signal?.throwIfAborted()
   const source = input.resolveTranscriptSource?.()
   const transcriptPath = source?.kind === 'matched' ? source.transcriptPath : undefined
+  const findTranscript =
+    (source?.kind === 'none' ? input.transcriptImport.findHistoryTranscript : undefined) ??
+    input.transcriptImport.findTranscript
   const candidates = await input.transcriptImport.accountHomeCandidates(input)
   // Resolve each account store once so lookup, hook path and re-admission agree despite environment changes.
   const stores = new Map<AgentSessionAccountHome, string | null>()
@@ -66,6 +71,7 @@ export async function findStructuredAgentSessionAdoptionTranscript(
     ...(source?.kind === 'absent' ? { exhaustionReason: 'transcriptUnreadable' as const } : {}),
     candidateAccountHomes: admitted ? [admitted.accountHome] : candidates,
     resolveTranscript: async (args) => {
+      input.signal?.throwIfAborted()
       // A deleted chat's conversation is never adopted again.
       if (
         getStructuredAgentSessionHost()?.deps.store.deletedChats.hasConversation({
@@ -97,12 +103,13 @@ export async function findStructuredAgentSessionAdoptionTranscript(
       if (!store) {
         return null
       }
-      const found = await input.transcriptImport.findTranscript({
+      const found = await findTranscript({
         providerSessionId: args.providerSessionId,
         store,
         launchEnv: args.launchEnv,
         workspaceCwd: args.workspaceCwd,
-        strictErrors: true
+        strictErrors: true,
+        signal: input.signal
       })
       if (!found) {
         return null
@@ -119,5 +126,6 @@ export async function findStructuredAgentSessionAdoptionTranscript(
     launchEnv: input.launchEnv,
     workspaceCwd: input.workspaceCwd
   })
+  input.signal?.throwIfAborted()
   return { adoption, candidates }
 }

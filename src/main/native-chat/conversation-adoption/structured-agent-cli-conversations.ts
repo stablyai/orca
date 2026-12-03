@@ -13,6 +13,15 @@ export type StructuredAgentTranscriptImportSettings = {
   codexManagedAccounts?: readonly { managedHomePath: string }[]
 }
 
+type StructuredAgentTranscriptLookup = (input: {
+  providerSessionId: string
+  store: string
+  launchEnv: NodeJS.ProcessEnv
+  workspaceCwd: string
+  strictErrors?: boolean
+  signal?: AbortSignal
+}) => Promise<string | null>
+
 export type StructuredAgentTranscriptImport = {
   /** Only native files can be read directly by a different agent. */
   readableContext: { kind: 'file' } | { kind: 'container' }
@@ -27,13 +36,8 @@ export type StructuredAgentTranscriptImport = {
     launchEnv: NodeJS.ProcessEnv
   }) => string | null
   admitTranscriptPath: (input: { store: string; transcriptPath: string }) => Promise<string | null>
-  findTranscript: (input: {
-    providerSessionId: string
-    store: string
-    launchEnv: NodeJS.ProcessEnv
-    workspaceCwd: string
-    strictErrors?: boolean
-  }) => Promise<string | null>
+  findTranscript: StructuredAgentTranscriptLookup
+  findHistoryTranscript?: StructuredAgentTranscriptLookup
   /** Pi handles name the transcript path rather than conversation ID. */
   handleNamesTranscript?: true
 }
@@ -54,13 +58,8 @@ export function directoryTranscriptImport(directories: {
     selectedAccountHomePath: string
   }) => string[]
   /** Never derive fallback roots outside this store. */
-  findTranscript: (input: {
-    providerSessionId: string
-    store: string
-    launchEnv: NodeJS.ProcessEnv
-    workspaceCwd: string
-    strictErrors?: boolean
-  }) => Promise<string | null>
+  findTranscript: StructuredAgentTranscriptLookup
+  findHistoryTranscript?: StructuredAgentTranscriptLookup
   handleNamesTranscript?: true
 }): StructuredAgentTranscriptImport {
   return {
@@ -82,7 +81,10 @@ export function directoryTranscriptImport(directories: {
             .filter((path) => path.length > 0)
             .map((path) => ({ variable: selectedAccountHome.variable, path }))
         : [],
-    findTranscript: (input) => directories.findTranscript(input)
+    findTranscript: (input) => directories.findTranscript(input),
+    ...(directories.findHistoryTranscript && {
+      findHistoryTranscript: directories.findHistoryTranscript
+    })
   }
 }
 
