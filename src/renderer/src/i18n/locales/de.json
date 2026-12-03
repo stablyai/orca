@@ -31175,7 +31175,7 @@
   },
   "agentHookConsent": {
     "settings": {
-      "description": "Hooks ermöglichen detaillierte Statusmeldungen und Benachrichtigungen für Agenten-CLIs in Orcas Terminals. Die Chat-Oberfläche von Orca funktioniert ohne diese Hooks. Sie können Hooks unter Einstellungen › Agenten entfernen."
+      "description": "Hooks ermöglichen detaillierte Statusmeldungen und Benachrichtigungen für Agenten-CLIs in Orcas Terminals. Die Chat-Oberfläche von Orca funktioniert ohne diese Hooks. Wo verfügbar, können Sie Hooks unter Einstellungen › Agenten entfernen."
     }
   }
 }

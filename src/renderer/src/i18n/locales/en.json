@@ -32213,7 +32213,7 @@
       "remove": "Remove",
       "hostTitle": "Agent status hooks on {{host}}",
       "hostUnavailable": "Host unavailable",
-      "description": "Hooks enable detailed status updates and notifications for agent CLIs running in Orca’s terminals. Orca’s chat UI works without these hooks. You can remove hooks in Settings › Agents."
+      "description": "Hooks enable detailed status updates and notifications for agent CLIs running in Orca’s terminals. Orca’s chat UI works without these hooks. Where available, you can remove hooks in Settings › Agents."
     }
   },
   "statusBar": {

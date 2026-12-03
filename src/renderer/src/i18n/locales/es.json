@@ -31680,7 +31680,7 @@
   },
   "agentHookConsent": {
     "settings": {
-      "description": "Los hooks permiten recibir actualizaciones de estado detalladas y notificaciones de las CLI de agentes que se ejecutan en los terminales de Orca. El chat de Orca funciona sin estos hooks. Puedes eliminarlos en Ajustes › Agentes."
+      "description": "Los hooks permiten recibir actualizaciones de estado detalladas y notificaciones de las CLI de agentes que se ejecutan en los terminales de Orca. El chat de Orca funciona sin estos hooks. Cuando esté disponible, puedes eliminarlos en Ajustes › Agentes."
     }
   }
 }
