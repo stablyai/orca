@@ -73,7 +73,8 @@ export abstract class RuntimeHeadlessTabProperties extends OrcaRuntimeWithHeadle
       authoritativeWindow &&
       (args.color !== undefined ||
         args.isPinned !== undefined ||
-        (args.viewMode !== undefined && !this.notifier?.setTabViewMode))
+        (args.viewMode !== undefined &&
+          (!this.notifier?.setTabViewMode || args.customTitle !== undefined)))
     if (refused) {
       throw Object.assign(
         new Error(
@@ -89,7 +90,7 @@ export abstract class RuntimeHeadlessTabProperties extends OrcaRuntimeWithHeadle
     const customTitle =
       args.customTitle === undefined ? undefined : args.customTitle?.trim() || null
     if (authoritativeWindow) {
-      // Last, so a refused rename changes nothing; the window republishes the mode to every client.
+      // A view switch comes alone (refused above with a rename); the window republishes it to every client.
       forwardTabViewModeToWindow(this.notifier, { ...args, worktreeId, tabId: hostTabId })
       if (customTitle !== undefined) {
         this.notifier?.renameTerminal(hostTabId, customTitle)
