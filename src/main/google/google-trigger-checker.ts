@@ -5,7 +5,8 @@
 import type { AutomationRunEvent } from '../../shared/automation-event-triggers'
 import type { Automation } from '../../shared/automations/automation-definition'
 import type { Bot } from '../../shared/bot-types'
-import { GoogleToolError, type GoogleApi } from './google-api-client'
+import type { GoogleApi } from './google-api-client'
+import { GoogleTriggerBackoff } from './google-trigger-backoff'
 import type { GoogleDefaultAccount } from './google-credential-store'
 import { calendarChangedSince, upcomingEvents, type UpcomingEvent } from './google-calendar-changes'
 import { gmailChangesSince, gmailHistoryNow, gmailLabelIds } from './google-gmail-changes'
@@ -26,9 +27,6 @@ import { listenerKey, type GoogleTriggerState } from './google-trigger-state'
 // The coming-day list is rebuilt at least this often, so a missed change can't hide a meeting long.
 const SCHEDULE_MAX_AGE_MS = 30 * 60_000
 const SEED_RETRY_MS = 60 * 60_000
-const MAX_BACKOFF_MS = 30 * 60_000
-const RATE_LIMIT_BACKOFF_MS = 60_000
-const ERROR_BACKOFF_MS = 5 * 60_000
 const MAX_REMEMBERED_FIRES = 500
 
 type Timer = ReturnType<typeof setTimeout>
@@ -53,7 +51,7 @@ export type GoogleTriggerCheckerDeps = {
 export class GoogleTriggerChecker {
   private checking = false
   private stopped = false
-  private readonly backoff = new Map<string, { until: number; failures: number }>()
+  private readonly backoff = new GoogleTriggerBackoff()
   private readonly schedules = new Map<string, { builtAt: number; events: UpcomingEvent[] }>()
   private readonly seedFailedAt = new Map<string, number>()
   /** Each pending Calendar timer, with the rule and account it was set for. */
@@ -108,6 +106,9 @@ export class GoogleTriggerChecker {
     // A checker runs only while a rule listens; with none, the next one starts from now.
     for (const account of Object.keys(state.accounts)) {
       if (!accounts.has(account)) {
+        for (const id of Object.keys(state.accounts[account]?.calendars ?? {})) {
+          this.backoff.clearCalendar(account, id)
+        }
         delete state.accounts[account]
       }
     }
@@ -118,9 +119,11 @@ export class GoogleTriggerChecker {
       if (gmail.length === 0) {
         delete state.accounts[account]?.historyId
       } else {
-        await this.guarded(account, 'gmail', now, () => this.checkGmail(account, gmail, state, now))
+        await this.backoff.run(account, 'gmail', now, () =>
+          this.checkGmail(account, gmail, state, now)
+        )
       }
-      await this.guarded(account, 'calendar', now, () =>
+      await this.backoff.run(account, 'calendar', now, () =>
         this.checkCalendar(account, calendar, state, now)
       )
     }
@@ -148,35 +151,6 @@ export class GoogleTriggerChecker {
     for (const key of Object.keys(state.listeners)) {
       if (!listening.has(key)) {
         delete state.listeners[key]
-      }
-    }
-  }
-
-  // A rate limit or an outage pauses that account's service, longer each time, never the others.
-  private async guarded(
-    account: string,
-    service: 'gmail' | 'calendar',
-    now: number,
-    check: () => Promise<void>
-  ): Promise<void> {
-    const key = `${account} ${service}`
-    const paused = this.backoff.get(key)
-    if (paused && now < paused.until) {
-      return
-    }
-    try {
-      await check()
-      this.backoff.delete(key)
-    } catch (error) {
-      const failures = (paused?.failures ?? 0) + 1
-      const limited = error instanceof GoogleToolError && error.status === 429
-      const base = limited ? RATE_LIMIT_BACKOFF_MS : ERROR_BACKOFF_MS
-      this.backoff.set(key, {
-        failures,
-        until: now + Math.min(base * 2 ** (failures - 1), MAX_BACKOFF_MS)
-      })
-      if (failures === 1) {
-        console.warn(`[google] ${service} check for ${account} failed; backing off`, error)
       }
     }
   }
@@ -230,6 +204,7 @@ export class GoogleTriggerChecker {
     for (const id of Object.keys(saved ?? {})) {
       if (!ids.has(id)) {
         delete saved?.[id]
+        this.backoff.clearCalendar(account, id)
       }
     }
     if (ids.size === 0) {
@@ -239,19 +214,29 @@ export class GoogleTriggerChecker {
     const api = await this.deps.api(account)
     const calendars = ((state.accounts[account] ??= {}).calendars ??= {})
     for (const calendarId of ids) {
-      const events = await this.schedule(
-        api,
+      await this.backoff.run(
         account,
-        calendarId,
-        (calendars[calendarId] ??= {}),
-        now
+        'calendar',
+        now,
+        async () => {
+          const events = await this.schedule(
+            api,
+            account,
+            calendarId,
+            (calendars[calendarId] ??= {}),
+            now
+          )
+          const mine = targets.filter(
+            (target) => (target.rule.calendar ?? 'primary') === calendarId
+          )
+          for (const target of mine) {
+            for (const event of events) {
+              await this.fireWhenDue(target, event, now)
+            }
+          }
+        },
+        calendarId
       )
-      const mine = targets.filter((target) => (target.rule.calendar ?? 'primary') === calendarId)
-      for (const target of mine) {
-        for (const event of events) {
-          await this.fireWhenDue(target, event, now)
-        }
-      }
     }
   }
 
