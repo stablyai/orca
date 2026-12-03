@@ -1,5 +1,4 @@
 import { claudeProfileHistoryDirs } from '../claude-accounts/profiles/routing/claude-profile-installed-router'
-import { homedir } from 'node:os'
 import { extname, join } from 'node:path'
 import type { AgentType } from '../../shared/agent-status/contracts/agent-status-types'
 import {
@@ -20,10 +19,9 @@ import {
   preferPlainRolloutTwin,
   rolloutTwinPath
 } from '../codex/history/rollouts/codex-rollout-compressed-twin'
-import {
-  findGrokChatHistoryBySessionId,
-  resolveGrokSessionsDir
-} from '../../shared/agent-hook-listener/providers/grok/grok-session-paths'
+import { findGrokChatHistoryBySessionId } from '../../shared/agent-hook-listener/providers/grok/grok-session-paths'
+import { findGrokAgentHostTranscriptBySessionId } from '../../shared/agent-hook-listener/providers/grok/grok-agent-host-paths'
+import { resolveGrokSessionTiers } from './transcript-discovery/session-file-resolver-grok-tiers'
 import {
   hostAdditionalCodexHomePaths,
   needsWslHostResolution,
@@ -64,10 +62,6 @@ function codexAccountSessionsDirs(): string[] {
 /** Every host Codex home the default lookup searches, without its WSL tier. */
 export function hostCodexSessionsDirs(): string[] {
   return uniqueDirs([...codexSessionsDirs(), ...codexAccountSessionsDirs()])
-}
-
-function grokSessionsDir(): string {
-  return resolveGrokSessionsDir(process.env, homedir())
 }
 
 export type ResolveSessionFileOptions = {
@@ -189,12 +183,13 @@ async function resolveSessionFileById(
     })
   }
   if (transcriptAgent === 'grok') {
-    const override = options.grokSessionsDir
-    return resolveTiered('grok', trimmedId, [override ?? grokSessionsDir()], {
-      wslTier: wslTier && !override,
-      signal,
-      strictErrors: options.strictErrors
-    })
+    const lookupOptions = { signal, strictErrors: options.strictErrors }
+    return resolveGrokSessionTiers(
+      (agent, hostDirs, includeWsl) =>
+        resolveTiered(agent, trimmedId, hostDirs, { ...lookupOptions, wslTier: includeWsl }),
+      options.grokSessionsDir,
+      wslTier
+    )
   }
   if (transcriptAgent === 'omp') {
     const override = options.ompSessionsDir
@@ -285,10 +280,12 @@ async function findHostSessionFile(
   options: HostLookupOptions
 ): Promise<string | null> {
   const { signal, strictErrors } = options
-  if (agent === 'grok' && !strictErrors) {
+  if (agent === 'grok-agent-host' || (agent === 'grok' && !strictErrors)) {
     // Bound main-thread work with direct-layout async lookup rather than a recursive scan.
     signal?.throwIfAborted()
-    const history = await findGrokChatHistoryBySessionId(root, sessionId)
+    const findBySessionId =
+      agent === 'grok' ? findGrokChatHistoryBySessionId : findGrokAgentHostTranscriptBySessionId
+    const history = await findBySessionId(root, sessionId)
     signal?.throwIfAborted()
     return history
   }

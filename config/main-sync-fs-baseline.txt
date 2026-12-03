@@ -189,7 +189,7 @@
 1 src/main/daemon/history/storage/terminal-history-session-files.ts
 1 src/main/daemon/launch/daemon-bundle-staleness.ts
 1 src/main/daemon/launch/daemon-endpoint-adoption.ts
-3 src/main/daemon/launch/daemon-generation-liveness.ts
+1 src/main/daemon/launch/daemon-generation-liveness.ts
 2 src/main/daemon/launch/daemon-launch-paths.ts
 1 src/main/daemon/launch/daemon-legacy-process-liveness.ts
 2 src/main/daemon/launch/daemon-protocol-cleanup.ts
@@ -209,7 +209,7 @@
 1 src/main/daemon/transport/client/daemon-client-token.ts
 2 src/main/daemon/transport/stream/daemon-stream-backlog-probe.ts
 1 src/main/devin/hook-config-json.ts
-3 src/main/dsh/dsh-hook-packages.ts
+2 src/main/dsh/dsh-hook-packages.ts
 3 src/main/dsh/hook-service.ts
 1 src/main/emulator/android/android-sdk-host-discovery.ts
 7 src/main/emulator/android/scrcpy-server-download.ts

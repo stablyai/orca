@@ -227,7 +227,8 @@ export function acpStructuredLaunchPart(
     const { userArgs, kept, fullAccess } = await resolveAcpLaunchUserOverrides(
       invocation,
       basis,
-      deps.resolveLaunchArgs
+      deps.resolveLaunchArgs,
+      cwd
     )
     const inherited = deps.inheritedEnv ?? process.env
     const skill = await loadAcpSkillRoots(spec, deps, {
