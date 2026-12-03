@@ -1,4 +1,8 @@
 {
+  "fileLinks": {
+    "openInDiffViewer": "Open in diff viewer",
+    "openDiffFailed": "Could not open file diff"
+  },
   "agentLaunch": {
     "connectSsh": "Connect to this workspace’s SSH host, then try again.",
     "sshUnavailable": "Terminal launch is unavailable on this SSH host. Open a terminal in the workspace and start the agent there.",

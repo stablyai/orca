@@ -1,6 +1,8 @@
 import { editorPlacementIntent } from '../tabs/editor-placement-intent'
+import { isLiveLinkOpenGroup } from '@/lib/links/placement/link-open-intent'
 import {
   buildEditorActiveResult,
+  prepareEditorLinkTargetGroup,
   resolveEditorOpenTargetGroupId
 } from '../tabs/editor-open-target-group'
 import type { EditorGet, EditorSet } from '../types/editor-set-get'
@@ -33,12 +35,13 @@ export function createOpenHistoryDiff(
       const placementId = options?.placementWorkspaceId ?? worktreeId
       const intent = editorPlacementIntent(get, placementId)
       const isPreview = resolveEditorPreviewIntent(get(), options?.preview)
-      let editorItemTargetGroupId = options?.targetGroupId
+      const placement = prepareEditorLinkTargetGroup(get(), placementId, id, 'diff', options)
+      if (!placement) {
+        return
+      }
+      const { targetGroupId } = placement
       set((s) => {
         intent.register(id)
-        const targetGroupId =
-          resolveEditorOpenTargetGroupId(s, placementId, options?.targetGroupId) ?? undefined
-        editorItemTargetGroupId = targetGroupId
 
         const existing = s.openFiles.find((f) => f.id === id)
         if (existing) {
@@ -97,6 +100,14 @@ export function createOpenHistoryDiff(
           ...buildEditorActiveResult(s, placementId, id)
         }
       })
+      if (
+        options?.linkIntent &&
+        targetGroupId &&
+        !isLiveLinkOpenGroup(get(), placementId, targetGroupId)
+      ) {
+        intent.finish(null)
+        return
+      }
       intent.finish(() =>
         openWorkspaceEditorItem(
           get(),
@@ -105,9 +116,12 @@ export function createOpenHistoryDiff(
           entry.path,
           'diff',
           isPreview,
-          editorItemTargetGroupId
+          targetGroupId
         )
       )
+      if (options?.linkIntent && targetGroupId) {
+        get().focusGroup?.(placementId, targetGroupId)
+      }
     },
 
     openCommitDiff: (worktreeId, worktreePath, entry, compare, language, options) => {
