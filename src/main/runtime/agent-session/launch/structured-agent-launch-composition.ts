@@ -154,7 +154,6 @@ function once<A extends unknown[], T>(read: (...args: A) => T): (...args: A) => 
   return (...args) => (result ??= { value: read(...args) }).value
 }
 
-
 async function composedPart<L>(
   definition: StructuredAgentDefinition,
   sources: StructuredAgentLaunchSources,
