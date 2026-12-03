@@ -135,12 +135,13 @@ export async function createAgentCli(electronApp: ElectronApplication, cwd: stri
     ORCA_APP_EXECUTABLE_NEEDS_APP_ROOT: '1'
   })
   const transcript: string[] = []
-  const cli = (args: string[]): Promise<CliRun> =>
+  // `extraEnv` is what one run adds, e.g. the made-up bot token a bot's run would carry.
+  const cli = (args: string[], extraEnv: NodeJS.ProcessEnv = {}): Promise<CliRun> =>
     new Promise((resolve) => {
       execFile(
         process.execPath,
         [path.join(process.cwd(), 'out', 'cli', 'index.js'), ...args],
-        { cwd, env: cliEnv, maxBuffer: 20 * 1024 * 1024, timeout: 120_000 },
+        { cwd, env: { ...cliEnv, ...extraEnv }, maxBuffer: 20 * 1024 * 1024, timeout: 120_000 },
         (error, stdout, stderr) => {
           transcript.push(`$ orca ${args.join(' ')}\n${stdout}\n${stderr}`)
           let json: unknown = null
