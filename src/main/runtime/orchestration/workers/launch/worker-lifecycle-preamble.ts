@@ -47,7 +47,11 @@ interrupted or unknown. Never reuse a requestId for different content or operati
 Do not invent a new report identity after an uncertain delivery. If this channel has
 closed, the worker was replaced, or Orca restarted, stop: the coordinator must inspect
 the formal receipt and Dispatch. This channel does not restore authority after restart.
-Oversized mail is refused without consuming it; ask the coordinator to shorten it.
+When check returns contentOmitted: true, it is an omission notice, not the original
+message body. The mail is acknowledged and marked read, while Orca retains the
+original body. Use ask to request a shorter replacement from the coordinator,
+citing the original message ID in the notice's id field. Repeating check will not
+retrieve the original body.
 The channel has finite request and time budgets; do not retry indefinitely.
 ${params.unreadMail ? 'There is unread task mail; check it before doing the task.\n' : ''}
 Do only this task. The coordinator receives the accepted report; ordinary text here
