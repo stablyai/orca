@@ -20,7 +20,8 @@ function readPage(
     groupId: group.id,
     threadId,
     beforeSequence,
-    replyRefresh
+    replyRefresh,
+    includeReplies: true
   })
 }
 

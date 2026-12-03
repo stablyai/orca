@@ -126,6 +126,8 @@ export function storedBotGroupReplyOrder(this: OrchestrationDbConnection): numbe
   return Number(row?.reply_order ?? 0)
 }
 
+const ROOM_REPLY_WAKES_LIMIT = 40
+
 /** Wakes from older history whose replies belong on this page or arrived since it was read. */
 export function listBotGroupRoomReplyWakes(
   this: OrchestrationDbConnection,
@@ -145,9 +147,17 @@ export function listBotGroupRoomReplyWakes(
       ? []
       : this.db
           .prepare(
-            `${replyWakes} AND p.after_sequence >= ? AND p.after_sequence < ? AND m.sequence < ?`
+            `${replyWakes} AND p.after_sequence >= ? AND p.after_sequence < ? AND m.sequence < ?
+             ORDER BY p.after_sequence DESC, p.reply_order DESC LIMIT ?`
           )
-          .all(...scope, firstSequence, beforeSequence ?? Number.MAX_SAFE_INTEGER, firstSequence)
+          .all(
+            ...scope,
+            firstSequence,
+            beforeSequence ?? Number.MAX_SAFE_INTEGER,
+            firstSequence,
+            ROOM_REPLY_WAKES_LIMIT
+          )
+          .toReversed()
   if (beforeSequence !== undefined) {
     return { wakes: wakes.map((row) => messageRowFromDb(this, row)) }
   }
@@ -161,13 +171,18 @@ export function listBotGroupRoomReplyWakes(
   const updates =
     joined && refresh.afterId < replyCursor
       ? this.db
-          .prepare(`${replyWakes} AND p.id > ? AND m.sequence < ? AND p.after_sequence < ?`)
+          .prepare(
+            `${replyWakes} AND p.id > ? AND m.sequence < ? AND p.after_sequence < ?
+             ORDER BY p.id DESC LIMIT ?`
+          )
           .all(
             ...scope,
             refresh.afterId,
             firstSequence,
-            refresh.readPage ? firstSequence : Number.MAX_SAFE_INTEGER
+            refresh.readPage ? firstSequence : Number.MAX_SAFE_INTEGER,
+            ROOM_REPLY_WAKES_LIMIT
           )
+          .toReversed()
       : []
   return { wakes: wakes.concat(updates).map((row) => messageRowFromDb(this, row)), replyCursor }
 }

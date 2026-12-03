@@ -33,7 +33,8 @@ export type BotGroupReplyRefresh = z.infer<typeof BotGroupReplyRefreshSchema>
 export const BotGroupRead = lazyZodSchema(() =>
   Room.extend({
     beforeSequence: z.number().int().positive().optional(),
-    replyRefresh: BotGroupReplyRefreshSchema.optional()
+    replyRefresh: BotGroupReplyRefreshSchema.optional(),
+    includeReplies: z.boolean().optional()
   })
 )
 
