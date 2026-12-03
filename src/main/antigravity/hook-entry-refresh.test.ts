@@ -25,6 +25,8 @@ vi.mock('../agent-hooks/installation/configuration/hooks-json-write', async (ori
 })
 
 import { writeHooksJson } from '../agent-hooks/installation/configuration/hooks-json-write'
+import { wrapWindowsHookCommand } from '../agent-hooks/installation/commands/windows-hook-command'
+import { ANTIGRAVITY_EVENTS } from './hook-events'
 import { AntigravityHookService } from './hook-service'
 
 const configPath = (): string => join(home.dir, '.gemini', 'config', 'hooks.json')
@@ -179,4 +181,100 @@ describe('Antigravity startup hook refresh', () => {
       }
     }
   )
+
+  it('uses a 30 s Windows default timeout, upgrades stale 10 s entries, and preserves user-raised timeouts across reinstall and refresh', async () => {
+    const platform = process.platform
+    Object.defineProperty(process, 'platform', { configurable: true, value: 'win32' })
+    try {
+      const service = new AntigravityHookService()
+      service.setWindowsRuntimePathProvider(async () => 'C:\\Orca\\Orca.exe')
+      expect((await service.install()).state).toBe('installed')
+
+      const installed = JSON.parse(readFileSync(configPath(), 'utf8'))
+      const bundle = installed['orca-status']
+      for (const event of ANTIGRAVITY_EVENTS) {
+        const entry =
+          event.schema === 'tool' ? bundle[event.eventName][0].hooks[0] : bundle[event.eventName][0]
+        expect(entry.timeout, event.eventName).toBe(30)
+      }
+
+      // Simulate a user raising managed hook timeouts alongside a user hook with a larger timeout,
+      // plus an invalid managed timeout and a legacy 10 s managed timeout.
+      bundle.PreInvocation[0].timeout = 45
+      bundle.PostInvocation[0].timeout = 10
+      bundle.Stop[0].timeout = -5
+      bundle.PreToolUse[0].hooks.unshift({ type: 'command', command: 'echo user', timeout: 120 })
+      bundle.PreToolUse[0].hooks[1].timeout = 60
+      bundle.PostToolUse[0].hooks[0].timeout = 10
+      writeFileSync(configPath(), `${JSON.stringify(installed, null, 2)}\n`)
+
+      // Refresh upgrades 10 s -> 30 s in place while leaving 45 s / 60 s and user entries alone.
+      await service.refreshManagedScripts()
+      const afterRefresh = JSON.parse(readFileSync(configPath(), 'utf8'))['orca-status']
+      expect(afterRefresh.PreInvocation[0].timeout).toBe(45)
+      expect(afterRefresh.PostInvocation[0].timeout).toBe(30)
+      expect(afterRefresh.PreToolUse[0].hooks[0]).toEqual({
+        type: 'command',
+        command: 'echo user',
+        timeout: 120
+      })
+      expect(afterRefresh.PreToolUse[0].hooks[1].timeout).toBe(60)
+      expect(afterRefresh.PostToolUse[0].hooks[0].timeout).toBe(30)
+
+      // Reinstall preserves raised timeouts, repairs invalid ones, and does not leak user timeouts.
+      expect((await service.install()).state).toBe('installed')
+      const afterReinstall = JSON.parse(readFileSync(configPath(), 'utf8'))['orca-status']
+      expect(afterReinstall.PreInvocation[0].timeout).toBe(45)
+      expect(afterReinstall.PostInvocation[0].timeout).toBe(30)
+      expect(afterReinstall.Stop[0].timeout).toBe(30)
+      expect(afterReinstall.PreToolUse).toEqual([
+        { matcher: '*', hooks: [{ type: 'command', command: 'echo user', timeout: 120 }] },
+        { matcher: '*', hooks: [expect.objectContaining({ timeout: 60 })] }
+      ])
+      expect(afterReinstall.PostToolUse[0].hooks[0].timeout).toBe(30)
+
+      // Stale legacy PowerShell entries (both single-command and split args form) refresh cleanly
+      // in one pass, upgrading timeout 10 -> 30 without overlapping JSON edits.
+      const legacyPs = wrapWindowsHookCommand(
+        'C:\\old\\.orca\\agent-hooks\\antigravity-pre-tool-use.cmd'
+      )
+      const [psExe, ...psArgs] = legacyPs.split(' ')
+      seed(
+        `{"orca-status":{"PreToolUse":[{"matcher":"*","hooks":[{"type":"command","command":${JSON.stringify(legacyPs)},"timeout":10},{"type":"command","command":${JSON.stringify(psExe)},"timeout":10,"args":${JSON.stringify(psArgs)}}]}]}}\n`
+      )
+      await service.refreshManagedScripts()
+      const upgradedHooks = JSON.parse(readFileSync(configPath(), 'utf8'))['orca-status']
+        .PreToolUse[0].hooks
+      expect(upgradedHooks[0].timeout).toBe(30)
+      expect(upgradedHooks[0].command).not.toBe(legacyPs)
+      expect(upgradedHooks[1].timeout).toBe(30)
+      expect(upgradedHooks[1]).not.toHaveProperty('args')
+      expect(upgradedHooks[1].command).toBe(upgradedHooks[0].command)
+    } finally {
+      Object.defineProperty(process, 'platform', { configurable: true, value: platform })
+    }
+  })
+
+  it('keeps 10 s POSIX default while preserving a user-raised timeout across reinstall', async () => {
+    const platform = process.platform
+    Object.defineProperty(process, 'platform', { configurable: true, value: 'darwin' })
+    try {
+      const service = new AntigravityHookService()
+      expect((await service.install()).state).toBe('installed')
+      const installed = JSON.parse(readFileSync(configPath(), 'utf8'))
+      expect(installed['orca-status'].PreInvocation[0].timeout).toBe(10)
+      expect(installed['orca-status'].PreToolUse[0].hooks[0].timeout).toBe(10)
+
+      installed['orca-status'].PreInvocation[0].timeout = 25
+      installed['orca-status'].PreToolUse[0].hooks[0].timeout = 35
+      writeFileSync(configPath(), `${JSON.stringify(installed, null, 2)}\n`)
+
+      expect((await service.install()).state).toBe('installed')
+      const afterReinstall = JSON.parse(readFileSync(configPath(), 'utf8'))['orca-status']
+      expect(afterReinstall.PreInvocation[0].timeout).toBe(25)
+      expect(afterReinstall.PreToolUse[0].hooks[0].timeout).toBe(35)
+    } finally {
+      Object.defineProperty(process, 'platform', { configurable: true, value: platform })
+    }
+  })
 })

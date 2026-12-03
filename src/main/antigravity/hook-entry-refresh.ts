@@ -44,7 +44,8 @@ function removeArgumentProperties(node: Node, edits: Edit[]): void {
 
 export function refreshAntigravityHookEntries(
   raw: string,
-  commandForEvent: (event: AntigravityEvent) => string | undefined
+  commandForEvent: (event: AntigravityEvent) => string | undefined,
+  minTimeoutSeconds?: number
 ): string {
   const bom = raw.charCodeAt(0) === 0xfeff ? '\ufeff' : ''
   const content = bom ? raw.slice(1) : raw
@@ -61,6 +62,24 @@ export function refreshAntigravityHookEntries(
       edits.push({ offset: node.offset, length: node.length, content: JSON.stringify(command) })
     }
   }
+  const raiseTimeout = (node: Node): void => {
+    if (minTimeoutSeconds === undefined) {
+      return
+    }
+    const timeoutNode = findActiveJsonNode(node, ['timeout'])
+    if (
+      timeoutNode &&
+      typeof timeoutNode.value === 'number' &&
+      timeoutNode.value > 0 &&
+      timeoutNode.value < minTimeoutSeconds
+    ) {
+      edits.push({
+        offset: timeoutNode.offset,
+        length: timeoutNode.length,
+        content: String(minTimeoutSeconds)
+      })
+    }
+  }
   for (const event of ANTIGRAVITY_EVENTS) {
     const definitions = findActiveJsonNode(bundle, [event.eventName])
     if (definitions?.type !== 'array') {
@@ -75,10 +94,15 @@ export function refreshAntigravityHookEntries(
       if (!hookDefinitionHasManagedCommand(definition, isManaged)) {
         continue
       }
+      let directManaged = false
       for (const key of ['command', 'bash', 'powershell'] as const) {
         if (isManaged(definition[key])) {
+          directManaged = true
           replace(findActiveJsonNode(node, [key]), command)
         }
+      }
+      if (directManaged) {
+        raiseTimeout(node)
       }
       const hooks = findActiveJsonNode(node, ['hooks'])
       if (hooks?.type !== 'array') {
@@ -91,6 +115,7 @@ export function refreshAntigravityHookEntries(
         }
         replace(findActiveJsonNode(hookNode, ['command']), command)
         removeArgumentProperties(hookNode, edits)
+        raiseTimeout(hookNode)
       }
     }
   }

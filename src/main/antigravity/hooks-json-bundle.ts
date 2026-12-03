@@ -4,10 +4,12 @@ import {
   type HookDefinition,
   type HooksConfig
 } from '../agent-hooks/installation/configuration/hook-config-schema'
+import { isPlainObject } from '../agent-hooks/installation/configuration/hooks-json-read'
 import {
   createManagedCommandMatcher,
   hookDefinitionHasManagedCommand,
-  removeManagedCommands
+  removeManagedCommands,
+  type ManagedCommandPredicate
 } from '../agent-hooks/installation/commands/managed-hook-command-matching'
 import {
   ANTIGRAVITY_EVENTS,
@@ -15,6 +17,21 @@ import {
   ANTIGRAVITY_MANAGED_SCRIPT_FILE_NAMES,
   type AntigravityEvent
 } from './hook-events'
+
+// Matches agy's own 30 s default; Windows AV/EDR and PowerShell startup under load routinely pass 10 s (#55439).
+export const WINDOWS_ANTIGRAVITY_HOOK_TIMEOUT_SECONDS = 30
+
+export function getAntigravityDefaultTimeoutSeconds(
+  platform: NodeJS.Platform = process.platform
+): number {
+  return platform === 'win32'
+    ? WINDOWS_ANTIGRAVITY_HOOK_TIMEOUT_SECONDS
+    : MANAGED_HOOK_TIMEOUT_SECONDS
+}
+
+function isValidTimeoutSeconds(value: unknown): value is number {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value > 0
+}
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -72,19 +89,81 @@ export function bundleHasStaleManagedCommand(
   return false
 }
 
-function buildEventDefinition(event: AntigravityEvent, command: string): HookDefinition {
+function isManagedDirectCommand(
+  definition: Record<string, unknown>,
+  isManagedCommand: ManagedCommandPredicate
+): boolean {
+  return (
+    (typeof definition.command === 'string' && isManagedCommand(definition.command)) ||
+    (typeof definition.bash === 'string' && isManagedCommand(definition.bash)) ||
+    (typeof definition.powershell === 'string' && isManagedCommand(definition.powershell))
+  )
+}
+
+function isHookCommandLike(
+  value: unknown
+): value is Record<string, unknown> & { command: string; args?: string[] } {
+  if (!isPlainObject(value) || typeof value.command !== 'string') {
+    return false
+  }
+  return (
+    value.args === undefined ||
+    (Array.isArray(value.args) && value.args.every((arg) => typeof arg === 'string'))
+  )
+}
+
+function resolveManagedHookTimeout(
+  definitions: readonly unknown[],
+  isManagedCommand: ManagedCommandPredicate,
+  defaultTimeoutSeconds: number
+): number {
+  let timeout = defaultTimeoutSeconds
+  for (const definition of definitions) {
+    if (!isPlainObject(definition)) {
+      continue
+    }
+    if (
+      isManagedDirectCommand(definition, isManagedCommand) &&
+      isValidTimeoutSeconds(definition.timeout)
+    ) {
+      timeout = Math.max(timeout, definition.timeout)
+    }
+    if (!Array.isArray(definition.hooks)) {
+      continue
+    }
+    for (const hook of definition.hooks) {
+      if (
+        isHookCommandLike(hook) &&
+        hookDefinitionHasManagedCommand(
+          { hooks: [{ ...hook, type: 'command' }] },
+          isManagedCommand
+        ) &&
+        isValidTimeoutSeconds(hook.timeout)
+      ) {
+        timeout = Math.max(timeout, hook.timeout)
+      }
+    }
+  }
+  return timeout
+}
+
+function buildEventDefinition(
+  event: AntigravityEvent,
+  command: string,
+  timeout: number
+): HookDefinition {
   if (event.schema === 'tool') {
     return {
       matcher: '*',
-      hooks: [buildManagedCommandHook(command)]
+      hooks: [buildManagedCommandHook(command, timeout)]
     }
   }
-  return { type: 'command', command, timeout: MANAGED_HOOK_TIMEOUT_SECONDS }
+  return { type: 'command', command, timeout }
 }
 
 function removeManagedCommandsFromBundle(
   bundle: Record<string, unknown>,
-  isManagedCommand: (command: string | undefined) => boolean
+  isManagedCommand: ManagedCommandPredicate
 ): Record<string, unknown> {
   const next = { ...bundle }
   for (const [eventName, definitions] of Object.entries(next)) {
@@ -104,16 +183,25 @@ function removeManagedCommandsFromBundle(
 export function buildInstalledConfig(
   config: HooksConfig,
   commandForEvent: (event: AntigravityEvent) => string,
-  isManagedCommand: (command: string | undefined) => boolean
+  isManagedCommand: ManagedCommandPredicate,
+  defaultTimeoutSeconds = MANAGED_HOOK_TIMEOUT_SECONDS
 ): void {
-  const bundle = removeManagedCommandsFromBundle(getBundle(config), isManagedCommand)
+  const existingBundle = getBundle(config)
+  const bundle = removeManagedCommandsFromBundle(existingBundle, isManagedCommand)
 
   for (const event of ANTIGRAVITY_EVENTS) {
+    const previous = existingBundle[event.eventName]
+    const timeout = Array.isArray(previous)
+      ? resolveManagedHookTimeout(previous, isManagedCommand, defaultTimeoutSeconds)
+      : defaultTimeoutSeconds
     const current = Array.isArray(bundle[event.eventName])
       ? (bundle[event.eventName] as HookDefinition[])
       : []
     const cleaned = removeManagedCommands(current, isManagedCommand)
-    bundle[event.eventName] = [...cleaned, buildEventDefinition(event, commandForEvent(event))]
+    bundle[event.eventName] = [
+      ...cleaned,
+      buildEventDefinition(event, commandForEvent(event), timeout)
+    ]
   }
 
   config[ANTIGRAVITY_HOOK_BUNDLE_NAME] = bundle

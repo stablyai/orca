@@ -1,8 +1,4 @@
-import {
-  isSafeUnicodeWindowsBatchHookPath,
-  WINDOWS_CMD_SAFE_PATH,
-  wrapWindowsHookCommand
-} from './windows-hook-command'
+import { WINDOWS_CMD_SAFE_PATH, wrapWindowsHookCommand } from './windows-hook-command'
 
 // UNC paths cannot be started consistently by all Windows hook hosts.
 const WINDOWS_DRIVE_LETTER_PATH = /^[A-Za-z]:\\/
@@ -23,8 +19,8 @@ export function wrapWindowsBatchHookCommand(scriptPath: string): string {
     wrapWindowsHookCommand(
       scriptPath,
       {},
-      // Guarded Unicode .cmd paths skip loading the policy cmdlet (#26382).
-      { useProcessPolicyEnvironment: isSafeUnicodeWindowsBatchHookPath(scriptPath) }
+      // .cmd hooks never execute PowerShell scripts, so skip autoloading Set-ExecutionPolicy (#26382, #55439).
+      { useProcessPolicyEnvironment: /\.cmd$/i.test(scriptPath) }
     )
   )
 }

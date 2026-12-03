@@ -38,6 +38,7 @@ import {
   buildInstalledConfig,
   bundleHasStaleManagedCommand,
   createAntigravityManagedCommandMatcher,
+  getAntigravityDefaultTimeoutSeconds,
   getBundle,
   hasManagedCommand,
   removeInstalledConfig
@@ -126,8 +127,11 @@ export class AntigravityHookService {
         availableEvents.add(event)
       }
     }
-    const serialized = refreshAntigravityHookEntries(raw, (event) =>
-      availableEvents.has(event) ? getManagedCommand(getManagedScriptPath(), event) : undefined
+    const serialized = refreshAntigravityHookEntries(
+      raw,
+      (event) =>
+        availableEvents.has(event) ? getManagedCommand(getManagedScriptPath(), event) : undefined,
+      getAntigravityDefaultTimeoutSeconds()
     )
     if (serialized !== raw) {
       await writeHooksJsonAsync(configPath, {}, { serialized, expectedRaw: raw })
@@ -215,7 +219,8 @@ export class AntigravityHookService {
     buildInstalledConfig(
       config,
       (event) => getManagedCommand(scriptPath, event),
-      createAntigravityManagedCommandMatcher()
+      createAntigravityManagedCommandMatcher(),
+      getAntigravityDefaultTimeoutSeconds()
     )
     if (process.platform === 'win32') {
       writeManagedScript(
