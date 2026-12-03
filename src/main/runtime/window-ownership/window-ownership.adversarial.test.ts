@@ -278,7 +278,13 @@ describe('REVIEW-55819 adversarial: one owner per workspace at every step', () =
     await closing
     h.live.delete(source) // the adapter destroys the window once the close transfer settles
     answer(h.pendingReleases[0])
+    await tick()
+    // R4: closing moved WS_1 back to main, so the re-planned move now quiesces main before commit.
+    expect(h.pendingReleases).toHaveLength(3)
+    expect(h.pendingReleases[2].windowKey).toBe(MAIN_WINDOW_KEY)
+    answer(h.pendingReleases[2], { 'pty-1': 'typed-in-main-after-close' })
     await move
+    expect(h.written).toEqual([{ ptyId: 'pty-1', text: 'typed-in-main-after-close' }])
     expect(h.violations()).toEqual([])
   })
 

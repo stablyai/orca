@@ -5,29 +5,31 @@ import {
   abortOwnershipReleaseHold,
   beginOwnershipReleaseHold,
   clearOwnershipReleaseHoldForPty,
+  clearOwnershipReleaseHoldsForWorkspaces,
+  setOwnershipReleasePostReplyDrain,
   takeOwnershipHeldInput
 } from './pty-ownership-release-hold'
 
-function collectPtyIdsForWorkspaces(workspaceKeys: ReadonlySet<string>): Set<string> {
+function collectPtyWorkspaceMap(workspaceKeys: ReadonlySet<string>): Map<string, string> {
   const state = useAppStore.getState()
-  const ptyIds = new Set<string>()
+  const workspaceByPtyId = new Map<string, string>()
   for (const wsKey of workspaceKeys) {
     const tabs = state.tabsByWorktree[wsKey] ?? []
     for (const tab of tabs) {
       if (tab.ptyId) {
-        ptyIds.add(tab.ptyId)
+        workspaceByPtyId.set(tab.ptyId, wsKey)
       }
       const layout = state.terminalLayoutsByTabId[tab.id]
       if (layout?.ptyIdsByLeafId) {
         for (const ptyId of Object.values(layout.ptyIdsByLeafId)) {
           if (ptyId) {
-            ptyIds.add(ptyId)
+            workspaceByPtyId.set(ptyId, wsKey)
           }
         }
       }
     }
   }
-  return ptyIds
+  return workspaceByPtyId
 }
 
 function flushDirtyEditorDraftsForWorkspaces(workspaceKeys: ReadonlySet<string>): void {
@@ -55,12 +57,16 @@ export function installWindowOwnershipReleaseListener(deps: {
     return () => {}
   }
 
+  setOwnershipReleasePostReplyDrain((transferId, heldInput) => {
+    ownership.replyReleased({ transferId, heldInput })
+  })
+
   const unsubRelease = ownership.onRelease((request) => {
     const workspaceKeys = new Set(
       request.workspaces.map((ws) => (ws.includes('|') ? getWorktreeIdFromHostIdentity(ws) : ws))
     )
-    const ptyIds = collectPtyIdsForWorkspaces(workspaceKeys)
-    beginOwnershipReleaseHold(request.transferId, ptyIds)
+    const workspaceByPtyId = collectPtyWorkspaceMap(workspaceKeys)
+    beginOwnershipReleaseHold(request.transferId, workspaceByPtyId.keys(), workspaceByPtyId)
     flushDirtyEditorDraftsForWorkspaces(workspaceKeys)
 
     void deps
@@ -78,7 +84,7 @@ export function installWindowOwnershipReleaseListener(deps: {
     })
   })
 
-  // Clear any lingering release holds when a move commits, even if pty:detached was skipped (F5).
+  // Clear and drain any lingering release holds when a move commits, even if removed already emptied tabs (R1).
   const unsubMoved = ownership.onMoved?.((notice) => {
     if (notice.fromWindowKey === notice.toWindowKey) {
       return
@@ -86,12 +92,14 @@ export function installWindowOwnershipReleaseListener(deps: {
     const workspaceKeys = new Set(
       notice.workspaces.map((ws) => (ws.includes('|') ? getWorktreeIdFromHostIdentity(ws) : ws))
     )
-    for (const ptyId of collectPtyIdsForWorkspaces(workspaceKeys)) {
-      clearOwnershipReleaseHoldForPty(ptyId)
+    clearOwnershipReleaseHoldsForWorkspaces(workspaceKeys, { drainRemaining: true })
+    for (const ptyId of collectPtyWorkspaceMap(workspaceKeys).keys()) {
+      clearOwnershipReleaseHoldForPty(ptyId, { drainRemaining: true })
     }
   })
 
   return () => {
+    setOwnershipReleasePostReplyDrain(null)
     unsubRelease()
     unsubAborted()
     unsubMoved?.()

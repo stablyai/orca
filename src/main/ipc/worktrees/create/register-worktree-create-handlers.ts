@@ -121,6 +121,8 @@ export function registerWorktreeCreateHandlers(
             ...createdWorktreeLifecycleIdentity(result.worktree)
           })
 
+          // Flush pending new-project placement before reading ownerOf (F8/R3).
+          runtime.windowOwnership.reconcileNewProjectWorkspacesIfDirty()
           const createdWorkspace = runtime.resolveWorkspaceIdentity(
             result.worktree.id,
             result.worktree.hostId ?? getRepoExecutionHostId(repo)
@@ -135,7 +137,11 @@ export function registerWorktreeCreateHandlers(
           }
 
           // Stamp after the create notification bumps generation so the reply names its resulting catalog.
-          return { ...result, catalogVersion: getLocalWorktreeCatalogVersion(repo.id) }
+          return {
+            ...result,
+            catalogVersion: getLocalWorktreeCatalogVersion(repo.id),
+            ownerWindowKey
+          }
         })
       })
     }
@@ -152,7 +158,7 @@ export function registerWorktreeCreateHandlers(
 
   ipc.handle(
     'worktrees:adoptProvisionedRoot',
-    async (_event, rawArgs: AdoptProvisionedRootArgs): Promise<CreateWorktreeResult> => {
+    async (event, rawArgs: AdoptProvisionedRootArgs): Promise<CreateWorktreeResult> => {
       const args = normalizeLinkedWorkItemFields(rawArgs)
       return withWorktreeSpan({ stage: 'create' }, async () => {
         const repo = findExactRepoOwner(store, args.repoId, args.executionHostId)
@@ -192,7 +198,24 @@ export function registerWorktreeCreateHandlers(
           branch: result.worktree.branch,
           ...createdWorktreeLifecycleIdentity(result.worktree)
         })
-        return { ...result, catalogVersion: getLocalWorktreeCatalogVersion(repo.id) }
+        runtime.windowOwnership.reconcileNewProjectWorkspacesIfDirty()
+        const createdWorkspace = runtime.resolveWorkspaceIdentity(
+          result.worktree.id,
+          result.worktree.hostId ?? getRepoExecutionHostId(repo)
+        )
+        const creatorWindowKey = windowOfSender(event.sender)?.windowKey ?? MAIN_WINDOW_KEY
+        const ownerWindowKey = ownerOf(createdWorkspace)
+        if (creatorWindowKey !== ownerWindowKey) {
+          sendToSenderWindow(event.sender, OWNERSHIP_CREATED_ELSEWHERE_CHANNEL, {
+            workspace: createdWorkspace,
+            windowKey: ownerWindowKey
+          })
+        }
+        return {
+          ...result,
+          catalogVersion: getLocalWorktreeCatalogVersion(repo.id),
+          ownerWindowKey
+        }
       })
     }
   )

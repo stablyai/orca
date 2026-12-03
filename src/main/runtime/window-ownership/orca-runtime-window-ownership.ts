@@ -1,5 +1,8 @@
 import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
-import { MAIN_WINDOW_KEY } from '../../../shared/window-ownership/window-claims'
+import {
+  MAIN_WINDOW_KEY,
+  type WorkspaceIdentity
+} from '../../../shared/window-ownership/window-claims'
 import { onOwnershipItemGone } from '../../persistence/window-ownership-item-gone'
 import { OrcaRuntimeWithClosedTabReopen } from '../session-tabs/reopen/closed-tab-reopen-runtime'
 import type { PairedServerRowsProducer } from '../sidebar-inputs/workspace-rows/paired-server-rows-producer'
@@ -70,7 +73,11 @@ export abstract class OrcaRuntimeWithWindowOwnership extends OrcaRuntimeWithClos
     })
   }
 
-  /** Bind only on PTY creation or workspace/connection change, never per output chunk (F6). */
+  /** Read this runtime's own ownership table (N1; overrides OrcaRuntimeWithSidebarTemporal when active). */
+  protected resolveWorkspaceOwner(ws: WorkspaceIdentity): string {
+    return this.windowOwnership.ownerOf(ws)
+  }
+
   protected override onPtyWorkspaceAssigned(pty: RuntimePtyWorktreeRecord): void {
     const ws = this.resolveWorkspaceIdentity(pty.worktreeId, { connectionId: pty.connectionId })
     if (this.windowOwnership.workspaceOfPty(pty.ptyId) !== ws) {

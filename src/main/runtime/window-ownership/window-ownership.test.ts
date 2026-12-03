@@ -566,7 +566,8 @@ describe('WindowOwnershipService invariants (§7.1 file 3)', () => {
     )
     expect(mainEntries.entriesPatch.fields.activeWorktreeId).toBe(WS_1)
     expect(mainEntries.entriesPatch.entries.activeGroupIdByWorktree).toEqual({
-      set: { [WS_1]: 'group-1-next' }
+      set: { [WS_1]: 'group-1-next' },
+      remove: []
     })
     expect(mainEntries.windowViewUpdate).toBeNull()
 

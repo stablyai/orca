@@ -189,7 +189,8 @@ export function installAppLifetimeIpcEvents(): () => void {
         if (parseWorkspaceKey(worktreeId)?.type === 'folder' || !repoId) {
           activateAndRevealWorkspace(worktreeId, {
             ...(executionHostId ? { executionHostId } : {}),
-            ...(providesInitialSurface ? { providesInitialSurface } : {})
+            ...(providesInitialSurface ? { providesInitialSurface } : {}),
+            fromOwnerRouting: true
           })
           return
         }
@@ -207,7 +208,8 @@ export function installAppLifetimeIpcEvents(): () => void {
             },
             {
               allowRuntimeEnvironment,
-              ...(executionHostId ? { executionHostId } : {})
+              ...(executionHostId ? { executionHostId } : {}),
+              fromOwnerRouting: true
             }
           )
           .catch((error) => console.error('Failed to activate CLI-created worktree:', error))

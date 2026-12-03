@@ -42,6 +42,15 @@ export function currentWindowKey(): string {
   return typeof raw === 'string' && raw.length > 0 ? raw : MAIN_WINDOW_KEY
 }
 
+/** True when main assigned a newly created workspace to a different window than this creator (§5.5, F8). */
+export function isCreatedWorkspaceOwnedElsewhere(ownerWindowKey?: string | null): boolean {
+  return (
+    typeof ownerWindowKey === 'string' &&
+    ownerWindowKey.length > 0 &&
+    ownerWindowKey !== currentWindowKey()
+  )
+}
+
 export function getWindowOwnershipSnapshot(): WindowOwnershipSnapshot {
   return currentSnapshot
 }

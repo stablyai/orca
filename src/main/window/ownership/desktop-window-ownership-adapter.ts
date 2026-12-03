@@ -30,7 +30,6 @@ export type DesktopWindowOwnershipAdapterDeps = {
   readonly runtime: OrcaRuntimeService
   readonly nativeSettings: NativeSettingsProjection | null
   readonly isQuitting: () => boolean
-  readonly openMainWindow: () => BrowserWindow | Promise<BrowserWindow>
 }
 
 export type DesktopWindowOwnershipAdapter = {
@@ -53,7 +52,7 @@ function safeBoundsOf(window: BrowserWindow): WindowBoundsRect | null {
 export function installDesktopWindowOwnershipAdapter(
   deps: DesktopWindowOwnershipAdapterDeps
 ): DesktopWindowOwnershipAdapter {
-  const { runtime, nativeSettings, isQuitting, openMainWindow } = deps
+  const { runtime, nativeSettings, isQuitting } = deps
   const bypassCloseKeys = new Set<string>()
   const wiredCloseWindows = new WeakSet<BrowserWindow>()
 
@@ -141,10 +140,12 @@ export function installDesktopWindowOwnershipAdapter(
 
   const ipc = installDesktopWindowOwnershipIpc({
     runtime,
-    openMainWindow,
-    onLateHeldInput: (ptyId, text) => {
+    onLateHeldInput: (ptyId, text, allowedWorkspaces) => {
       const ws = runtime.windowOwnership.workspaceOfPty(ptyId)
-      const ownerKey = ws ? runtime.windowOwnership.ownerOf(ws) : MAIN_WINDOW_KEY
+      if (!ws || !allowedWorkspaces.has(ws)) {
+        return
+      }
+      const ownerKey = runtime.windowOwnership.ownerOf(ws)
       movePtyToOwnerKey(ptyId, ownerKey, text)
     }
   })

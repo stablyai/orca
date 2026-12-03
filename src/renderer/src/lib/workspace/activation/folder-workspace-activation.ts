@@ -66,7 +66,13 @@ export function activateAndRevealFolderWorkspaceWithOutcome(
   }
 
   const previousActive = readPreviousActive(state)
-  if (state.setActiveFolderWorkspace(folderWorkspaceId, opts?.executionHostId) === false) {
+  if (
+    state.setActiveFolderWorkspace(
+      folderWorkspaceId,
+      opts?.executionHostId,
+      opts?.fromOwnerRouting ? { fromOwnerRouting: true } : undefined
+    ) === false
+  ) {
     return { refused: { reason: 'owned-by-other-window', failureNotified: true } }
   }
   if (state.activeView !== 'terminal') {

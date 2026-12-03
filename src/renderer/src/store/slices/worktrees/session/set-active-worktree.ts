@@ -33,7 +33,7 @@ export function createSetActiveWorktree(
   get: WorktreeSliceGet
 ): WorktreeSlice['setActiveWorktree'] {
   return (worktreeId, executionHostId, options) => {
-    if (worktreeId) {
+    if (worktreeId && options?.fromOwnerRouting !== true) {
       const hostId =
         executionHostId ?? findKnownWorktreeById(get(), worktreeId, executionHostId)?.hostId
       if (routeWorkspaceSelectionToOwner(worktreeId, hostId)) {

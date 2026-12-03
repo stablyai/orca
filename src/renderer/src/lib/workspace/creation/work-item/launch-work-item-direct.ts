@@ -4,6 +4,7 @@ import { confirmDirectWorkItemSetup, prepareDirectWorkItemSetup } from './direct
 import type { DirectWorkItemLaunchResult } from './direct-work-item-setup'
 import { useAppStore } from '@/store/index'
 import { activateAndRevealWorktree } from '@/lib/workspace/activation/worktree-activation'
+import { isCreatedWorkspaceOwnedElsewhere } from '@/lib/workspace/ownership/window-ownership-client'
 import {
   directWorkItemFailureReporter,
   gitLabIssueNumber,
@@ -39,7 +40,6 @@ export async function launchWorkItemDirect(
   const { item, repoId, openModalFallback, baseBranch } = args
   const { telemetrySource, launchSource, agentOverride } = args
   args = captureDirectWorkItemLaunchArgs(args)
-  let agentArgs = args.agentArgs
   let creationAccepted = false
   let failureAgent = agentOverride
   const reportFailure = directWorkItemFailureReporter(args.onFailureNotified, () => failureAgent)
@@ -108,11 +108,10 @@ export async function launchWorkItemDirect(
     if (!projectPreflight) {
       return reportFailure(unavailableAgentErrorMessage())
     }
-    const projectContext = projectPreflight.context
     const { prospectiveAgent, unavailable } = await resolveDirectProspectiveAgent(
       store,
       repo,
-      projectContext,
+      projectPreflight.context,
       args
     )
     if (args.signal?.aborted) {
@@ -134,7 +133,7 @@ export async function launchWorkItemDirect(
     const preflightPlan = await planDirectWorkItemLaunch({
       requestId,
       prospectiveAgent,
-      projectContext,
+      projectContext: projectPreflight.context,
       repoId,
       repoOwnerHostId: context.executionHostId,
       draftContent,
@@ -151,7 +150,7 @@ export async function launchWorkItemDirect(
     const agentArgsError = directWorkItemAgentArgsError(
       preflightInputs ? preflightInputs.agentArgs : args.agentArgs,
       context.shell,
-      Boolean(projectContext && preflightPlan?.route === 'structured-native-chat'),
+      Boolean(projectPreflight.context && preflightPlan?.route === 'structured-native-chat'),
       failureAgent
     )
     if (agentArgsError) {
@@ -194,8 +193,10 @@ export async function launchWorkItemDirect(
         ...pickApprovedSetupHashes(confirmedSetup)
       }
     )
-    const worktreeId = result.worktree.id
-    const worktreePath = result.worktree.path
+    const { id: worktreeId, path: worktreePath } = result.worktree
+    if (isCreatedWorkspaceOwnedElsewhere(result.ownerWindowKey)) {
+      return true
+    }
 
     const launchPreparation = await prepareDirectWorkItemAgentLaunch({
       worktreeId,
@@ -233,10 +234,8 @@ export async function launchWorkItemDirect(
       })
       return reportFailure(unavailableAgentErrorMessage())
     }
-    agentArgs = launchPreparation.agentArgs
     const { effectiveAgent, startupPlan, draftLaunchedNatively, startupPlanFailed, plan } =
       launchPreparation
-
     const activationHolder: { value: ReturnType<typeof activateAndRevealWorktree> } = {
       value: false
     }
@@ -260,6 +259,7 @@ export async function launchWorkItemDirect(
       })
       return activationHolder.value !== false
     }
+    const { agentArgs } = launchPreparation
     const structuredResult = routing.beginDirectWorkItemStructuredLaunch({
       plan,
       primaryTabId: null,
