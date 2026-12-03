@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { formatBytes } from './format-bytes'
+import { formatBytes, formatBytesOneDecimal } from './format-bytes'
 
 describe('formatBytes', () => {
   it('carries rounding into the next unit and precision band', () => {
@@ -9,5 +9,16 @@ describe('formatBytes', () => {
     expect(formatBytes(10239)).toBe('10.0 KB')
     expect(formatBytes(1536)).toBe('1.50 KB')
     expect(formatBytes(512)).toBe('512 B')
+  })
+})
+
+describe('formatBytesOneDecimal', () => {
+  it('switches to MB once the printed KB would read 1024.0', () => {
+    expect(formatBytesOneDecimal(1023)).toBe('1023 B')
+    expect(formatBytesOneDecimal(1047553)).toBe('1023.0 KB')
+    expect(formatBytesOneDecimal(1048524)).toBe('1023.9 KB')
+    expect(formatBytesOneDecimal(1048525)).toBe('1.0 MB')
+    expect(formatBytesOneDecimal(1048575)).toBe('1.0 MB')
+    expect(formatBytesOneDecimal(1048576)).toBe('1.0 MB')
   })
 })

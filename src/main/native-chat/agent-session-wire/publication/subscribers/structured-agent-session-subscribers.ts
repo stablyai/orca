@@ -21,6 +21,9 @@ import type { SubscriberDeliveryRetention } from './agent-session-subscriber-del
 import { SubscriberLanes } from './agent-session-subscriber-lane-runners'
 import { trackSubscriberRetention } from './agent-session-subscriber-retention'
 import { AgentSessionPromptSuggestionDelivery } from './agent-session-prompt-suggestion-delivery'
+import { AgentSessionContextUsageDelivery } from './agent-session-context-usage-delivery'
+import { emptyAgentSessionBatch } from './agent-session-empty-batch'
+import type { StructuredAgentSessionEphemeralTarget } from '../../journal-ingress/structured-agent-session-ephemeral-publications'
 
 // Advance subscriber cursors independently, sending resets or reducer-projected batches as needed.
 
@@ -29,6 +32,19 @@ export type { AgentSessionSubscribersHooks } from './agent-session-subscribe-inp
 export class AgentSessionSubscribers {
   private readonly lanes = new SubscriberLanes({
     deliveryPort: () => this.deliveryPort(),
+    emitContextUsage: (subscriber, { contextUsage, hostNow }) =>
+      this.frames.emit(
+        subscriber,
+        {
+          type: 'batch',
+          sessionId: subscriber.sessionId,
+          batch: emptyAgentSessionBatch(subscriber.cursor),
+          fence: subscriber.fence,
+          hostNow,
+          contextUsage
+        },
+        { withholdQueued: true }
+      ),
     now: () => this.now(),
     isActive: (subscriber) => this.isActive(subscriber),
     fail: (subscriber, error) => this.fail(subscriber, error)
@@ -56,6 +72,12 @@ export class AgentSessionSubscribers {
       this.enqueue(subscriber, () => this.frames.emit(subscriber, event())),
     now: () => this.now(),
     onInterestChanged: (id, wanted) => this.hooks.onPromptSuggestionInterest?.(id, wanted)
+  })
+  readonly contextUsage = new AgentSessionContextUsageDelivery({
+    subscribers: (sessionId) => this.subscribers(sessionId),
+    send: (subscriber, contextUsage, hostNow) =>
+      this.lanes.of(subscriber).contextUsage({ contextUsage, hostNow }),
+    now: () => this.now()
   })
 
   private readonly frames = createSubscriberFramePublication({
@@ -124,6 +146,7 @@ export class AgentSessionSubscribers {
       await this.sendLiveTail(subscriber, journal, input.fence)
     })
     this.promptSuggestions.opened(subscriber)
+    this.contextUsage.opened(subscriber)
     const { sessionId, id } = subscriber
     return () => this.close(sessionId, id)
   }
@@ -172,6 +195,34 @@ export class AgentSessionSubscribers {
     }
   }
 
+  /** The bound event sink's ephemeral publishers for one session. */
+  ephemeralTarget = (sessionId: string): StructuredAgentSessionEphemeralTarget => ({
+    publishPromptSuggestion: (suggestion) => this.promptSuggestions.publish(sessionId, suggestion),
+    publishContextUsage: (usage) => this.contextUsage.publish(sessionId, usage),
+    publishProviderReceived: (clientMessageId) => this.providerReceived(sessionId, clientMessageId)
+  })
+
+  /** In-memory only: a reader that misses it keeps "Sending…" until the echo. Sent bare and at
+   *  once, outside the delivery lane, so it reads no queue, restates no state and splits no
+   *  catch-up; the reader drops the frame after noting it. */
+  private providerReceived(sessionId: string, clientMessageId: string): void {
+    for (const subscriber of this.subscribers(sessionId)) {
+      if (!subscriber.receivesProviderReceipts || !this.isActive(subscriber)) {
+        continue
+      }
+      try {
+        subscriber.emit({
+          type: 'batch',
+          sessionId,
+          batch: emptyAgentSessionBatch(subscriber.cursor),
+          providerReceived: clientMessageId
+        })
+      } catch (error) {
+        this.fail(subscriber, error)
+      }
+    }
+  }
+
   /** What a request's frame captures with, outside any subscriber. */
   frameHooks = (sessionId: string, journal: AgentSessionJournal) =>
     this.deliveryPort(sessionId, journal).hooks
@@ -190,6 +241,7 @@ export class AgentSessionSubscribers {
   }
 
   snapshot(sessionId: string, journal: AgentSessionJournal, fence: number): void {
+    this.contextUsage.publish(sessionId, null)
     this.frames.snapshot(sessionId, journal, fence)
   }
 

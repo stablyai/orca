@@ -274,6 +274,12 @@ export function createStructuredMailboxPointerHost(
             operationId: input.operationId,
             expectedRuntimeFence: input.expectedRuntimeFence,
             beforeRun: () => {
+              if (
+                input.runningAgentOnly &&
+                !(host.agentRunning(input.sessionId) && !host.reads.agentStarting(input.sessionId))
+              ) {
+                throw new StructuredMailNoRunningAgentError()
+              }
               if (!input.stillOwed()) {
                 throw new StructuredMailObsoleteError()
               }
@@ -285,6 +291,9 @@ export function createStructuredMailboxPointerHost(
       } catch (error) {
         if (error instanceof StructuredMailObsoleteError) {
           return { kind: 'obsolete' }
+        }
+        if (error instanceof StructuredMailNoRunningAgentError) {
+          return { kind: 'refused' }
         }
         throw error
       }
@@ -303,3 +312,4 @@ export function createStructuredMailboxPointerHost(
 }
 
 class StructuredMailObsoleteError extends Error {}
+class StructuredMailNoRunningAgentError extends Error {}

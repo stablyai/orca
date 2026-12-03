@@ -82,10 +82,11 @@ async function describeToolbarAction(
 ): Promise<BrowserExtensionToolbarAction> {
   const installed = getBrowserExtensionInstallStore().get(extension.id)
   const details = getBrowserExtensionActionState(page.profileId, extension).get(page.contents.id)
+  const name = installed?.name ?? extension.name
   return {
     extensionId: extension.id,
-    name: installed?.name ?? extension.name,
-    title: details.title,
+    name,
+    title: details.title || name,
     iconDataUrl: await resolveActionIconDataUrl(extension.path, details.icon),
     badgeText: details.badgeText,
     badgeBackgroundColor: browserExtensionColorToCss(details.badgeBackgroundColor),

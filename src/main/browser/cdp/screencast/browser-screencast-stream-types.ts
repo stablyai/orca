@@ -50,6 +50,8 @@ export type BrowserScreencastSession = {
   stop: () => void
   done: Promise<void>
   updateViewport: (viewport: BrowserScreencastViewport) => Promise<void>
+  /** True when `viewport` is still the live applied override at the current guest device-metrics epoch. */
+  isViewportApplied?: (viewport: BrowserScreencastViewport) => boolean
   /** Sends every lane a frame captured from now on, tagged with the mark: a still page sends none by itself. */
   emitCleanFrame: (cleanMark: number) => void
   /** The lane opened from the start options. */

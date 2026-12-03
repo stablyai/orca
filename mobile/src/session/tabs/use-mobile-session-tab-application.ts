@@ -40,9 +40,8 @@ import {
   trackPhoneOwnedDraftTabs,
   type DraftTabOwnership
 } from '../native-chat/composer/drafts/mobile-native-chat-draft-tab-ownership'
-import { hostBotsKey } from '../../bots/host-bots-read'
-import { useWorkspaceExecutionHost } from '../../navigation/workspace-execution-host'
-import { mobileAgentSenderStore } from '../native-chat/transcript/agent-messages/mobile-agent-sender-store'
+import { useMobileSessionSenderSync } from './use-mobile-session-sender-sync'
+import { useAuthoritativeBrowserSnapshot } from './authoritative-browser-snapshot-store'
 
 export function useMobileSessionTabApplication(scope: MobileSessionTerminalListModel) {
   const {
@@ -79,17 +78,21 @@ export function useMobileSessionTabApplication(scope: MobileSessionTerminalListM
     setCreating,
     setSplitTerminalHandles
   } = scope
-  const senderHostKey = hostBotsKey(hostId, useWorkspaceExecutionHost())
+  const { applySenderResult, ...senderSync } = useMobileSessionSenderSync(hostId, worktreeId)
+  const { record, ...browserAuthority } = useAuthoritativeBrowserSnapshot(hostId, worktreeId)
   const draftOwnershipRef = useRef<DraftTabOwnership | null>(null)
   const acceptSessionSnapshot = useSessionSnapshotGate()
   const applySessionTabs = useCallback(
-    (result: SessionTabsResult): SessionTabsApplyOutcome<MobileSessionTab> => {
-      // Sender scopes order by their own (epoch, revision); apply on receipt before tab gates can drop the frame.
-      mobileAgentSenderStore.applySessionTabsResult(senderHostKey, result)
-      const diagnostics = terminalDiagnosticsRef.current
+    (
+      result: SessionTabsResult,
+      source?: 'list' | 'stream',
+      listFence?: number
+    ): SessionTabsApplyOutcome<MobileSessionTab> => {
       if (!acceptSessionSnapshot(result, appliedSnapshotMarkerRef.current)) {
+        applySenderResult(result, source === 'list' ? 'superseded-list' : source, listFence)
         return { accepted: false }
       }
+      applySenderResult(result, source, listFence)
       const hostTabs = keepChatsHostCannotRead(result, sessionTabsRef.current)
       const applicationRevision = ++appliedSessionTabsRevisionRef.current
       const now = Date.now()
@@ -164,6 +167,7 @@ export function useMobileSessionTabApplication(scope: MobileSessionTerminalListM
       }
       // Avoid identical snapshot state updates that would tear down and replay subscriptions.
       setSessionTabs((prev) => (mobileSessionTabsEqual(prev, nextTabs) ? prev : nextTabs))
+      record(result, applicationRevision)
       const terminalTabs = getTerminalRecordsFromSessionTabs(nextTabs)
       const mergedTerminalsForActive = mergeTerminalRecordsByCurrentOrder(
         terminalTabs,
@@ -178,11 +182,7 @@ export function useMobileSessionTabApplication(scope: MobileSessionTerminalListM
         terminalTabs.length
       )
       setTerminalsLoaded(true)
-      const outcome = {
-        accepted: true as const,
-        effectiveTabs: nextTabs,
-        applicationRevision
-      }
+      const outcome = { accepted: true as const, effectiveTabs: nextTabs, applicationRevision }
 
       const followsHost = result.navigationIntent === 'follow'
       if (followsHost) {
@@ -265,7 +265,7 @@ export function useMobileSessionTabApplication(scope: MobileSessionTerminalListM
           pendingSelectionRef.current = withoutPendingHandle(pendingSelectionRef.current)
         }
       }
-      diagnostics.tabsApplied(result, nextTabs, active, selectionSource)
+      terminalDiagnosticsRef.current.tabsApplied(result, nextTabs, active, selectionSource)
       if (!resolved.retainSelectedSessionTabId || active !== resolved.activeTab) {
         selectedSessionTabIdRef.current = active?.id ?? null
       }
@@ -293,14 +293,15 @@ export function useMobileSessionTabApplication(scope: MobileSessionTerminalListM
     },
     [
       hostId,
-      senderHostKey,
+      applySenderResult,
+      record,
       worktreeId,
       subscribeToTerminal,
       unsubscribeTerminal,
       setSplitTerminalHandles
     ]
   )
-  return { applySessionTabs }
+  return { applySessionTabs, ...browserAuthority, ...senderSync }
 }
 
 export type MobileSessionTabApplicationModel = MobileSessionTerminalListModel &
