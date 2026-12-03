@@ -7,6 +7,8 @@ import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { createInheritedOrcaIdentityFirstGuardPlugin } from './config/build-plugins/inherited-orca-identity-banner'
 import { createMainCjsEntryShimPlugin } from './config/build-plugins/main-cjs-entry-shim'
+import { createMainChunkBudgetGuardPlugin } from './config/build-plugins/main-chunk-budget-guard'
+import { createMainChunkGrouping } from './config/build-plugins/main-chunk-groups'
 import { createMainEntryPostBanner } from './config/build-plugins/main-entry-post-banner'
 import {
   createSandboxedScriptBundlesPlugin,
@@ -14,6 +16,8 @@ import {
 } from './config/build-plugins/sandboxed-script-bundles'
 import { createMainLocaleSubsetPlugin } from './config/build-plugins/main-locale-subset'
 import { createSucraseUnusedTransformersPlugin } from './config/build-plugins/sucrase-unused-transformers'
+import { createKatexWoff2OnlyPlugin } from './config/build-plugins/katex-woff2-only'
+import { createMinifyLocaleJsonPlugin } from './config/build-plugins/minify-locale-json'
 import { createPdfjsViewerAssetsPlugin } from './config/build-plugins/pdfjs-viewer-assets'
 import { createProcessHostDevRebuildPlugin } from './config/build-plugins/process-host-dev-rebuild'
 import { createViteCacheRetentionPlugin } from './config/build-plugins/vite-cache-retention'
@@ -181,6 +185,7 @@ function createStartupDiagnosticsBanner(chunkName: string): string {
 
 // Dev-only unminified main bundle exposes function names in V8 profiles; releases and pnpm build never read this flag.
 const MAIN_MINIFY: 'oxc' | false = process.env.ORCA_UNMINIFIED_MAIN === '1' ? false : 'oxc'
+const mainChunkGrouping = createMainChunkGrouping()
 
 export const electronViteConfig: UserConfig = {
   main: {
@@ -212,10 +217,13 @@ export const electronViteConfig: UserConfig = {
           charset: 'ascii',
           format: 'cjs',
           entryFileNames: '[name].js',
-          chunkFileNames: 'chunks/[name]-[hash].js',
+          chunkFileNames: mainChunkGrouping.chunkFileNames,
+          codeSplitting: mainChunkGrouping.codeSplitting,
           postBanner: (chunk) => createMainEntryPostBanner(chunk, createStartupDiagnosticsBanner)
         },
         plugins: [
+          mainChunkGrouping.plugin,
+          createMainChunkBudgetGuardPlugin(),
           createPlainNodeEntryGuardPlugin(),
           createInheritedOrcaIdentityFirstGuardPlugin(),
           createMainCjsEntryShimPlugin(),
@@ -270,6 +278,8 @@ export const electronViteConfig: UserConfig = {
     plugins: [
       react(reactPluginOptions()),
       tailwindcss(),
+      createKatexWoff2OnlyPlugin(),
+      createMinifyLocaleJsonPlugin(),
       createPdfjsViewerAssetsPlugin(),
       createViteCacheRetentionPlugin()
     ],

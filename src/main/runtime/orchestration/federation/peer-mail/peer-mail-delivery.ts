@@ -12,6 +12,7 @@ import type {
 } from '../../../../../shared/rpc-contract/orchestration/orchestration-peer-mail-params'
 import { parseOrcaSessionAddress } from '../../../../../shared/agent-session/identity/orca-session-address'
 import { botOfSession } from '../../../../bots/bot-session-tabs'
+import type { BotRequestAsker } from '../../../../../shared/bots/bot-acts-for'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../../../shared/schema/lazy-zod-schema'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
@@ -162,9 +163,11 @@ export async function deliverPeerMail(
     threadId?: string
     replyTo?: string
     chat?: string
+    homeOnceClosed?: true
     item?: string
     attachments?: readonly string[]
     sender: PeerMailSender
+    askers?: readonly BotRequestAsker[]
   }
 ): Promise<z.infer<typeof PeerMailDeliveryHeld>[]> {
   const result = await runtime.callOrchestrationWorkerServer(
@@ -182,9 +185,11 @@ export async function deliverPeerMail(
       ...(message.threadId ? { threadId: message.threadId } : {}),
       ...(message.replyTo ? { replyTo: message.replyTo } : {}),
       ...(message.chat ? { chat: message.chat } : {}),
+      ...(message.homeOnceClosed ? { homeOnceClosed: true } : {}),
       ...(message.item ? { item: message.item } : {}),
       ...(message.attachments?.length ? { attachments: message.attachments } : {}),
-      sender: message.sender
+      sender: message.sender,
+      ...(message.askers ? { askers: message.askers } : {})
     },
     DELIVER_TIMEOUT_MS,
     undefined,
@@ -208,6 +213,28 @@ export function queuePeerMailReply(
     kind: 'peer_mail',
     messageId,
     payload: JSON.stringify(reply)
+  })
+}
+
+/** A word to the opener about a request still open (its chat's agent never started for it):
+ *  plain mail that names no request and no thread, so neither side reads it as an answer or as the
+ *  notice that ends it; an older Orca stores it the same way. */
+export function queuePeerMailNotice(
+  db: OrchestrationDb,
+  conversationId: string,
+  messageId: string,
+  notice: Pick<
+    z.infer<typeof PeerMailRelayPayload>,
+    'senderLabel' | 'fromAddress' | 'subject' | 'body' | 'sender'
+  >
+): void {
+  const payload: z.infer<typeof PeerMailRelayPayload> = { ...notice, threadId: null }
+  db.enqueueFederationRelay({
+    dispatchId: conversationId,
+    direction: 'to_home',
+    kind: 'peer_mail',
+    messageId,
+    payload: JSON.stringify(payload)
   })
 }
 

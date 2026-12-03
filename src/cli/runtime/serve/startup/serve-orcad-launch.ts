@@ -17,7 +17,10 @@ import {
   orcadServeArgs,
   type ServeOrcaAppArgs
 } from '../../../../shared/remote-runtime/serve-supervisor/orcad-serve-argv'
-import { ORCA_SERVE_APPIMAGE_ENV } from '../../../../shared/remote-runtime/serve-supervisor/orcad-server-launch-env'
+import {
+  ORCA_SERVE_APPIMAGE_ENV,
+  ORCA_SERVE_DESKTOP_PROFILE_ENV
+} from '../../../../shared/remote-runtime/serve-supervisor/orcad-server-launch-env'
 import { SPEECH_RECOGNIZER_DIR_ENV } from '../../../../shared/speech/native-recognizer/speech-recognizer-package'
 import { ORCA_SERVE_SUPERVISED_ENV } from '../../../../shared/remote-runtime/serve-supervisor/serve-supervised-terminal-durability'
 
@@ -67,6 +70,41 @@ export async function resolveLocalServeRuntime(
   }
 }
 
+/** A standalone selection has an empty `entry`: the compiled orcad runs its embedded server. */
+export function orcadServeProcessSpec(
+  selection: Extract<ServeRuntimeSelection, { kind: 'orcad' }>,
+  args: ServeOrcaAppArgs,
+  userDataPath: string,
+  baseEnv: NodeJS.ProcessEnv,
+  webClientRoot?: string,
+  speechRecognizerDir?: string,
+  appImagePath?: string
+): ProcessSpec {
+  const env: NodeJS.ProcessEnv = {
+    ...baseEnv,
+    // The desktop's profile: its instance lock makes the two refuse each other.
+    ORCA_USER_DATA: userDataPath,
+    ORCA_VERSION: selection.version,
+    // Always set: a value inherited from an Orca terminal would name another install's copy.
+    [SPEECH_RECOGNIZER_DIR_ENV]: speechRecognizerDir ?? '',
+    [ORCA_SERVE_APPIMAGE_ENV]: appImagePath ?? '',
+    // Shares the desktop's profile, so it must ask like the desktop, never grant on its own.
+    [ORCA_SERVE_DESKTOP_PROFILE_ENV]: '1',
+    // A service manager restarts this server, so it must not run terminals that die with it.
+    [ORCA_SERVE_SUPERVISED_ENV]: args.supervise === true ? '1' : ''
+  }
+  // Inherited from the standalone launcher, it would run the compiled orcad as a plain Bun interpreter.
+  delete env.BUN_BE_BUN
+  return {
+    program: selection.runtime,
+    args: [...(selection.entry ? [selection.entry] : []), ...orcadServeArgs(args, webClientRoot)],
+    detached: args.recipeJson === true,
+    cwd: dirname(selection.entry || selection.runtime),
+    stdio: args.recipeJson === true ? ['ignore', 'pipe', 'inherit'] : 'inherit',
+    env
+  }
+}
+
 /** Electron serve binds every interface (`exposeNetworkByDefault`); orcad does it on request. */
 export function serveWithOrcad(
   selection: Extract<ServeRuntimeSelection, { kind: 'orcad' }>,
@@ -80,24 +118,15 @@ export function serveWithOrcad(
   speechRecognizerDir?: string,
   appImagePath?: string
 ): Promise<number> {
-  const spec: ProcessSpec = {
-    program: selection.runtime,
-    args: [selection.entry, ...orcadServeArgs(args, webClientRoot)],
-    detached: args.recipeJson === true,
-    cwd: dirname(selection.entry),
-    stdio: args.recipeJson === true ? ['ignore', 'pipe', 'inherit'] : 'inherit',
-    env: {
-      ...baseEnv,
-      // The desktop's profile: its instance lock makes the two refuse each other.
-      ORCA_USER_DATA: userDataPath,
-      ORCA_VERSION: selection.version,
-      // Always set: a value inherited from an Orca terminal would name another install's copy.
-      [SPEECH_RECOGNIZER_DIR_ENV]: speechRecognizerDir ?? '',
-      [ORCA_SERVE_APPIMAGE_ENV]: appImagePath ?? '',
-      // A service manager restarts this server, so it must not run terminals that die with it.
-      [ORCA_SERVE_SUPERVISED_ENV]: args.supervise === true ? '1' : ''
-    }
-  }
+  const spec = orcadServeProcessSpec(
+    selection,
+    args,
+    userDataPath,
+    baseEnv,
+    webClientRoot,
+    speechRecognizerDir,
+    appImagePath
+  )
   const spawnChild = shouldRedactSupervisedStdout(args.supervise === true)
     ? redactingSpawn(spawnProcess)
     : spawnProcess

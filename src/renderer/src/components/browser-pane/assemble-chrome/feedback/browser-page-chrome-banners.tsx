@@ -5,6 +5,7 @@ import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { BrowserGuestGrabBanner } from '../../annotate/browser-guest-grab-banner'
 import type { useBrowserGuestAnnotateTools } from '../../annotate/use-browser-guest-annotate-tools'
 import type { BrowserResourceNotice } from '../../navigate/use-browser-page-resource-notices'
+import { BrowserPagePasskeyBanner } from './BrowserPasskeyRequestBanner'
 
 const COUNT_FORMAT: Intl.NumberFormatOptions = {}
 
@@ -60,12 +61,17 @@ export function CookiesImportedBanner({
 }
 
 export function BrowserPageChromeBanners({
+  browserPageId,
+  onOpenExternal,
   resourceNotice,
   setResourceNotice,
   onReloadPage,
   tools,
-  worktreeId
+  worktreeId,
+  showGrabBanner = true
 }: {
+  browserPageId: string
+  onOpenExternal: (() => void) | null
   resourceNotice: BrowserResourceNotice | null
   setResourceNotice: (notice: string | null) => void
   onReloadPage: () => void
@@ -74,10 +80,12 @@ export function BrowserPageChromeBanners({
     'grab' | 'grabAnnotations' | 'annotationSend'
   >
   worktreeId: string
+  showGrabBanner?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   return (
     <>
+      <BrowserPagePasskeyBanner browserPageId={browserPageId} onOpenExternal={onOpenExternal} />
       {resourceNotice?.kind === 'cookies-imported' ? (
         <CookiesImportedBanner
           count={resourceNotice.count}
@@ -97,7 +105,7 @@ export function BrowserPageChromeBanners({
           </button>
         </div>
       ) : null}
-      <BrowserGuestGrabBanner tools={tools} worktreeId={worktreeId} />
+      {showGrabBanner ? <BrowserGuestGrabBanner tools={tools} worktreeId={worktreeId} /> : null}
     </>
   )
 }

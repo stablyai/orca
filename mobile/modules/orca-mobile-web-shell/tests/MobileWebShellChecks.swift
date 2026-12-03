@@ -9,6 +9,7 @@ import Foundation
 //     ios/MobileWebShellLoadState.swift ios/MobileWebShellResponseHeaders.swift \
 //     ios/MobileWebShellBridge.swift ios/MobileWebShellAppliedProps.swift \
 //     ios/MobileWebShellNavigationPolicy.swift ios/MobileWebShellChatVisualFrame.swift \
+//     ios/MobileWebShellKeyboardWarmup.swift \
 //     tests/MobileWebShellChecks.swift && /tmp/mobile-web-shell-checks
 @main struct MobileWebShellChecks {
   static func manifest(
@@ -102,9 +103,57 @@ import Foundation
 
 
 
+  static func checkKeyboardWarmup() {
+    // Happy path: waits while native text input is active, then settles once for 0.3s and reuses readiness.
+    let happy = MobileWebShellKeyboardWarmupState()
+    var happyAttempts = 0
+    precondition(happy.prepare(now: 10.0, hasActiveTextInput: true) {
+      happyAttempts += 1
+      return true
+    } == .waitingForTextInput)
+    precondition(happyAttempts == 0)
+
+    precondition(happy.prepare(now: 10.0, hasActiveTextInput: false) {
+      happyAttempts += 1
+      return true
+    } == .ready(after: 0.3))
+    precondition(happyAttempts == 1)
+
+    if case .ready(let remaining) = happy.prepare(now: 10.1, hasActiveTextInput: false, attemptFocus: {
+      happyAttempts += 1
+      return true
+    }) {
+      precondition(abs(remaining - 0.2) < 0.0001)
+    } else {
+      preconditionFailure("expected remaining settle delay")
+    }
+    precondition(happyAttempts == 1)
+    precondition(happy.prepare(now: 10.5, hasActiveTextInput: false) {
+      happyAttempts += 1
+      return true
+    } == .ready(after: 0))
+    precondition(happyAttempts == 1)
+
+    // Responder refusal path: becomeFirstResponder() == false proceeds with zero delay and never stalls later loads.
+    let refused = MobileWebShellKeyboardWarmupState()
+    var refusedAttempts = 0
+    precondition(refused.prepare(now: 20.0, hasActiveTextInput: false) {
+      refusedAttempts += 1
+      return false
+    } == .ready(after: 0))
+    precondition(refusedAttempts == 1)
+    precondition(refused.prepare(now: 20.1, hasActiveTextInput: false) {
+      refusedAttempts += 1
+      return false
+    } == .ready(after: 0))
+    precondition(refusedAttempts == 1)
+  }
+
+
   static func main() {
     checkGenerationMap()
     checkLoadStateMachine()
+    checkKeyboardWarmup()
     print("mobile web shell checks OK")
   }
 }

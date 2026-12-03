@@ -66,8 +66,12 @@ export type WorktreeRowView = WorktreeHostContextView & {
   botDivider?: true
   /** A bot's chat row in the Bots list, drawn over its bot's home row. */
   botChat?: MobileBotChatRowFacts
-  /** A chat's worker paging row ("Show 8 more workers · Show fewer"), drawn over its bot's home row. */
+  /** The Workspaces heading, drawn over its bot's home row. */
+  botWorkspaceCount?: number
+  /** A bot's chat or workspace paging, drawn over its home row. */
   botChatPaging?: MobileBotChatPagingFacts
+  /** The Bots list's "Show {n} more" row after its first bots, drawn over the first bot's home row. */
+  botsShowMore?: { hidden: number }
   /** A bot worker's workspace under its chat, drawn as one line. */
   botChatLine?: MobileBotChatLineFacts
   /** Drawn faded, as a paused bot and its workspaces are. */

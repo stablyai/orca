@@ -6,7 +6,7 @@ import type { BridgeShellSessionListeners } from './bridge-client-shell-session'
 import type { BridgeShellSession } from './bridge-client-session'
 import type { BridgeHapticsKind } from '../native-capabilities/bridge-haptics-notify'
 import type { BridgeNativeVerb } from '../native-capabilities/bridge-native-verbs'
-import type { PageBackConsumer } from '../page-lifecycle/page-back-consumers'
+import type { PageBackConsumer, PageBackHold } from '../page-lifecycle/page-back-consumers'
 import type { BridgeClearableRouteParam } from '../page-lifecycle/bridge-route-update'
 import type { createBridgeClientTerminalKeys } from './bridge-client-terminal-keys'
 
@@ -42,7 +42,7 @@ export type BridgeRpcClient = RpcClient &
     // Where the page has navigated inside its document, so the shell knows which session it shows.
     notifyPageLocation: (href: string) => void
     // Claim Back until disposal; invoke consumers newest-first with false fallthrough. Return unhandled presses to the shell so a race with sheet closure cannot swallow navigation.
-    claimBack: (consumer: PageBackConsumer) => () => void
+    claimBack: (consumer: PageBackConsumer, hold?: PageBackHold) => () => void
     notifyStorageWrite: (key: string, value: string | null) => boolean
     notifyHaptics: (kind: BridgeHapticsKind) => boolean
     // Never throw from error-boundary reporting. False means no frame left; shell load recovery covers reports that cannot be sent, without retrying this fault.

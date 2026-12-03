@@ -1,3 +1,4 @@
+import { triggerError } from '../../platform/haptics/haptics'
 import { refreshMobileTaskPRChecks } from '../hosted-review/mobile-task-pr-check-refresh'
 import { githubTaskKey, sameGitHubTask, requireGitHubTaskTarget } from './github-task-identity'
 import { useClipboardWriter } from '../../platform/clipboard/clipboard'
@@ -153,6 +154,7 @@ export function useMobileTasksHostedCommentReviewActions<
         if (!isCurrent()) {
           return
         }
+        triggerError()
         setError(err instanceof Error ? err.message : 'Failed to add comment')
       } finally {
         finish()
@@ -168,6 +170,7 @@ export function useMobileTasksHostedCommentReviewActions<
         setCopiedLinkKey(key)
         scheduleMobileTaskCopyFeedbackReset(copiedLinkResetTimerRef, key, setCopiedLinkKey)
       } catch (err) {
+        triggerError()
         setError(err instanceof Error ? err.message : 'Failed to copy link')
       }
     },
@@ -181,6 +184,7 @@ export function useMobileTasksHostedCommentReviewActions<
         setCopiedLinkKey(key)
         scheduleMobileTaskCopyFeedbackReset(copiedLinkResetTimerRef, key, setCopiedLinkKey)
       } catch (err) {
+        triggerError()
         setError(err instanceof Error ? err.message : 'Failed to copy text')
       }
     },
@@ -272,6 +276,7 @@ export function useMobileTasksHostedCommentReviewActions<
         if (!isCurrent()) {
           return
         }
+        triggerError()
         setError(err instanceof Error ? err.message : 'Failed to request reviewers')
       } finally {
         finish()
@@ -280,7 +285,8 @@ export function useMobileTasksHostedCommentReviewActions<
     [claimPublication, client, detailPayload, itemReviewersDraft, tryBeginMutation]
   )
 
-  return Object.assign(model, {
+  return {
+    ...model,
     commentSendNotice,
     addHostedItemComment,
     copyTaskLink,
@@ -288,7 +294,7 @@ export function useMobileTasksHostedCommentReviewActions<
     requestGitHubReviewers,
     refreshGitHubChecks: (item: Extract<TaskItem, { provider: 'github' }>) =>
       refreshMobileTaskPRChecks(model, item)
-  })
+  }
 }
 
 export type HostedCommentReviewActionsModel = HostedMetadataActionsModel &
