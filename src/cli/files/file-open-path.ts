@@ -1,4 +1,4 @@
-import { posix, resolve as resolvePath } from 'node:path'
+import { basename, dirname, join, posix, sep } from 'node:path'
 import type { RuntimeWorktreeRecord } from '../../shared/worktree/catalog/runtime-worktree-contracts'
 import {
   isRuntimePathAbsolute,
@@ -10,6 +10,7 @@ import { isWslUncPath, parseWslUncPath, toWindowsWslPath } from '../../shared/fi
 import { resolveRealPathSync } from '../../shared/file-access/real-path-sync'
 import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-host'
 import { getCallerExecutionHostId } from '../workspace-selection/caller-host-worktree-selection'
+import { isOnCallerFilesystem } from '../workspace-selection/caller-cwd-containment'
 import type { HandlerContext } from '../dispatch/dispatch'
 import { RuntimeClientError } from '../runtime/connection/types'
 
@@ -30,12 +31,21 @@ export function toWorktreeRootPathFlavor(rootPath: string, cwd: string, path: st
 }
 
 // POSIX filenames can contain literal backslashes, including when the CLI runs on Windows.
-export function normalizeFileOpenPath(rootPath: string, path: string): string {
+export function normalizeFileOpenPath(rootPath: string, path: string, local = false): string {
   if (
     isWindowsAbsolutePathLike(path) ||
     (!path.startsWith('/') && isWindowsAbsolutePathLike(rootPath))
   ) {
     return resolveRuntimePath(rootPath, path)
+  }
+  if (local && process.platform !== 'win32' && path.includes('..')) {
+    // POSIX follows symlinks before the next .., even when the requested file does not exist yet.
+    const raw = path.startsWith('/') ? path : `${rootPath}/${path}`
+    const prefix = /^.*\/\.\.(?=\/|$)/s.exec(raw)?.[0]
+    const physical = prefix && resolveRealPathSync(prefix)
+    if (physical) {
+      return posix.join(physical, raw.slice(prefix.length))
+    }
   }
   return posix.resolve(rootPath, path)
 }
@@ -47,21 +57,33 @@ function worktreeRootTargetError(): RuntimeClientError {
   )
 }
 
-// cwd may be the physical spelling while a registered root keeps a symlinked one.
-function relativePathInsideRealRoot(
-  rootPath: string,
-  cwd: string,
-  typedPath: string
-): string | null {
-  // An SSH caller's cwd names a directory on its own host, not this filesystem.
-  if (getCallerExecutionHostId() !== LOCAL_EXECUTION_HOST_ID) {
+export function realPathForComparison(path: string): string | null {
+  const existing = resolveRealPathSync(path)
+  if (existing) {
+    return existing
+  }
+  const realParent = resolveRealPathSync(dirname(path))
+  if (!realParent) {
     return null
   }
-  const realRoot = resolveRealPathSync(rootPath)
-  const realCwd = resolveRealPathSync(cwd)
-  return realRoot && realCwd
-    ? relativePathInsideRoot(realRoot, resolvePath(realCwd, typedPath))
-    : null
+  const name = basename(path)
+  if (!name || name === '.' || name === '..') {
+    return realParent
+  }
+  return join(realParent, name)
+}
+
+function relativePathInsideRealRoot(root: string, path: string): string | null {
+  const realRoot = resolveRealPathSync(root)
+  if (!realRoot) {
+    return null
+  }
+  const direct = relativePathInsideRoot(realRoot, path)
+  if (direct !== null) {
+    return direct
+  }
+  const realFile = realPathForComparison(path)
+  return realFile === null ? null : relativePathInsideRoot(realRoot, realFile)
 }
 
 // `./` and `.\` (PowerShell completion) are cwd-relative; the runtime rejects `.` segments.
@@ -77,7 +99,7 @@ export async function resolveFilePath(
   const path = cwdRelative
     ? ctx.client.isRemote
       ? typedPath.replace(/^(?:\.[\\/]+)+/, '')
-      : resolvePath(ctx.cwd, typedPath)
+      : `${ctx.cwd}${ctx.cwd.endsWith(sep) ? '' : sep}${typedPath}`
     : typedPath
   if (path === '' || path === '.') {
     throw worktreeRootTargetError()
@@ -90,17 +112,20 @@ export async function resolveFilePath(
     worktree
   })
 
+  const local =
+    !ctx.client.isRemote &&
+    getCallerExecutionHostId() === LOCAL_EXECUTION_HOST_ID &&
+    isOnCallerFilesystem(result.result.worktree)
   const storedRoot = result.result.worktree.path
-  const rootPath = normalizeFileOpenPath(storedRoot, storedRoot)
+  const rootPath = normalizeFileOpenPath(storedRoot, storedRoot, local)
   const candidate = normalizeFileOpenPath(
     rootPath,
-    toWorktreeRootPathFlavor(rootPath, ctx.cwd, path)
+    toWorktreeRootPathFlavor(rootPath, ctx.cwd, path),
+    local
   )
   const relativePath =
     relativePathInsideRoot(rootPath, candidate) ??
-    (cwdRelative && !ctx.client.isRemote
-      ? relativePathInsideRealRoot(rootPath, ctx.cwd, typedPath)
-      : null)
+    (local ? relativePathInsideRealRoot(rootPath, candidate) : null)
   if (relativePath === '') {
     throw worktreeRootTargetError()
   }

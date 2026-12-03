@@ -98,7 +98,8 @@ async function run(
   command: 'file open' | 'file diff',
   argv: string[],
   worktrees: ListedWorktree[],
-  truncated = false
+  truncated = false,
+  cwd = '/repos/current'
 ): Promise<ReturnType<typeof vi.fn>> {
   const paths = COMMAND_SPECS.flatMap((spec) => specPaths(spec))
   const parsed = normalizeCommandPositionals(COMMAND_SPECS, parseArgs(argv, paths, COMMAND_SPECS))
@@ -106,7 +107,7 @@ async function run(
   const ctx: HandlerContext = {
     flags: parsed.flags,
     client,
-    cwd: '/repos/current',
+    cwd,
     json: true,
     rawArgs: argv
   }
@@ -551,6 +552,80 @@ describe('file open absolute paths outside the selected worktree', () => {
       ]
     ])
   })
+})
+
+it.skipIf(process.platform === 'win32').each(['absolute', 'cwd-relative', 'outside cwd'] as const)(
+  'opens a POSIX symlink followed by .. in its physical worktree (%s)',
+  async (spelling) => {
+    const base = realpathSync(mkdtempSync(join(tmpdir(), 'orca-file-open-parent-')))
+    try {
+      const current = join(base, 'current')
+      const other = join(base, 'other')
+      mkdirSync(current)
+      mkdirSync(join(other, 'src'), { recursive: true })
+      writeFileSync(join(current, 'README.md'), 'current')
+      writeFileSync(join(other, 'README.md'), 'other')
+      symlinkSync(join(other, 'src'), join(current, 'src-link'))
+      const worktrees = [
+        { id: 'current', path: current },
+        { id: 'other', path: other }
+      ]
+      if (spelling === 'outside cwd') {
+        selectorMocks.resolveCurrentWorktreeSelector.mockRejectedValue(
+          new RuntimeClientError('selector_not_found', 'No workspace contains this directory')
+        )
+      } else {
+        selectorMocks.resolveCurrentWorktreeSelector.mockResolvedValue('id:current')
+      }
+      const path = `${spelling === 'cwd-relative' ? '.' : current}/src-link/../README.md`
+      const opened = await run(
+        'file open',
+        ['file', 'open', path],
+        worktrees,
+        false,
+        spelling === 'outside cwd' ? base : current
+      )
+      expect(opened.mock.calls.find(([method]) => method === 'files.open')?.[1]).toEqual({
+        worktree: 'id:other',
+        relativePath: 'README.md',
+        navigation: 'caller'
+      })
+      await expect(
+        run(
+          'file open',
+          ['file', 'open', path, '--worktree', 'id:current'],
+          worktrees,
+          false,
+          current
+        )
+      ).rejects.toMatchObject({ code: 'invalid_argument' })
+    } finally {
+      rmSync(base, { recursive: true, force: true })
+    }
+  }
+)
+
+it('opens a physical absolute filename through an explicitly selected worktree alias', async () => {
+  const base = realpathSync(mkdtempSync(join(tmpdir(), 'orca-file-open-alias-')))
+  try {
+    const root = join(base, 'repo')
+    const alias = join(base, 'alias')
+    mkdirSync(root)
+    writeFileSync(join(root, 'README.md'), 'repo')
+    symlinkSync(root, alias, 'junction')
+    const opened = await run(
+      'file open',
+      ['file', 'open', join(root, 'README.md'), '--worktree', 'id:selected'],
+      [{ id: 'selected', path: alias }]
+    )
+    expect(opened.mock.calls.find(([method]) => method === 'files.open')?.[1]).toEqual({
+      worktree: 'id:selected',
+      relativePath: 'README.md',
+      navigation: 'caller'
+    })
+  } finally {
+    rmSync(base, { recursive: true, force: true })
+  }
 })
 
 it('opens a ./ path in a sibling worktree registered through a symlink', async () => {

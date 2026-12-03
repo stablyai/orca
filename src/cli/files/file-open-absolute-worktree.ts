@@ -7,12 +7,16 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId
 } from '../../shared/execution-host/execution-host'
-import { basename, dirname, join } from 'node:path'
 import { resolveRealPathSync } from '../../shared/file-access/real-path-sync'
 import type { HandlerContext } from '../dispatch/dispatch'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { getCallerExecutionHostId } from '../workspace-selection/caller-host-worktree-selection'
-import { normalizeFileOpenPath, resolveFilePath, toWorktreeRootPathFlavor } from './file-open-path'
+import {
+  normalizeFileOpenPath,
+  realPathForComparison,
+  resolveFilePath,
+  toWorktreeRootPathFlavor
+} from './file-open-path'
 
 const WORKTREE_LIST_LIMIT = 10_000
 
@@ -63,8 +67,8 @@ async function listContainingFileOpenTarget(
   ctx: HandlerContext,
   absolutePath: string
 ): Promise<FileOpenTarget> {
-  // Prefix containment treats `..` as a real segment, so collapse dots before the match.
-  const path = normalizeFileOpenPath(absolutePath, absolutePath)
+  const local = !ctx.client.isRemote && getCallerExecutionHostId() === LOCAL_EXECUTION_HOST_ID
+  const path = normalizeFileOpenPath(absolutePath, absolutePath, local)
   const listed = await ctx.client.call<{ worktrees: ListedWorktree[]; truncated?: boolean }>(
     'worktree.list',
     { limit: WORKTREE_LIST_LIMIT }
@@ -99,22 +103,6 @@ function outsideSelectedWorktree(isRemote: boolean): RuntimeClientError {
   )
 }
 
-function realPathForComparison(path: string): string | null {
-  const existing = resolveRealPathSync(path)
-  if (existing) {
-    return existing
-  }
-  const realParent = resolveRealPathSync(dirname(path))
-  if (!realParent) {
-    return null
-  }
-  const name = basename(path)
-  if (!name || name === '.' || name === '..') {
-    return realParent
-  }
-  return join(realParent, name)
-}
-
 function relativePathForCandidate(
   rootPath: string,
   cwd: string,
@@ -145,7 +133,11 @@ function pickContainingWorktree(
     if (!candidate.id || !candidate.path || !isListedOnCallerHost(candidate.hostId, callerHostId)) {
       continue
     }
-    const root = normalizeFileOpenPath(candidate.path, candidate.path)
+    const root = normalizeFileOpenPath(
+      candidate.path,
+      candidate.path,
+      callerHostId === LOCAL_EXECUTION_HOST_ID
+    )
     const relativePath = relativePathForCandidate(root, cwd, path, realFile)
     if (!relativePath) {
       continue
