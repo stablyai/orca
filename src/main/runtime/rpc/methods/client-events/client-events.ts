@@ -5,6 +5,7 @@ import {
 import { getPublicSshState } from '../../../hosts/platform-probe/public-ssh-state'
 import { defineMethod, defineStreamingMethod } from '../../core'
 import {
+  ClaimLegacyJournalRetirementParams,
   ClientEventsSubscribeParams,
   ClientEventsUnsubscribeParams
 } from '../../../../../shared/rpc-contract/client-ui/client-events-params'
@@ -18,6 +19,21 @@ import {
 } from '../../../../../shared/agent-session/requests/structured-chat-dispatch-telemetry'
 import { subscribeStructuredChatTelemetry } from '../../../../telemetry/structured-chat-dispatch'
 import { structuredCallerFor } from '../structured-sessions/creation/structured-agent-session-gate'
+import { getLegacyJournalRetirementRelay } from '../../../../native-chat/agent-session-journal/journal-legacy-retirement-relay'
+import {
+  LEGACY_JOURNAL_RETIREMENT_AVAILABLE,
+  LEGACY_JOURNAL_RETIREMENT_CLIENT_CAPABILITY
+} from '../../../../../shared/remote-runtime/protocol/legacy-journal-retirement-relay'
+import type { RpcContext } from '../../core'
+
+function legacyJournalRetirementDevice(ctx: RpcContext): string | undefined {
+  return ctx.clientKind === 'runtime' &&
+    ctx.caller?.kind === 'paired-device' &&
+    !ctx.caller.agent &&
+    ctx.clientCapabilities?.includes(LEGACY_JOURNAL_RETIREMENT_CLIENT_CAPABILITY)
+    ? ctx.caller.deviceId
+    : undefined
+}
 
 let clientEventSubscriptionSeq = 0
 
@@ -77,6 +93,7 @@ export const CLIENT_EVENT_METHODS = [
               })
             : undefined
 
+        let unsubscribeRetirement: (() => void) | undefined
         const seq = ++clientEventSubscriptionSeq
         const subscriptionId = `runtime-client-events-${connectionId ?? 'inproc'}-${seq}`
         runtime.registerSubscriptionCleanup(
@@ -86,6 +103,7 @@ export const CLIENT_EVENT_METHODS = [
             unregisterHostVolunteer?.()
             unregisterCardRenderer?.()
             unsubscribeTelemetry?.()
+            unsubscribeRetirement?.()
             emit({ type: 'end' })
             resolve()
           },
@@ -115,7 +133,36 @@ export const CLIENT_EVENT_METHODS = [
             nativeChatCiResultLines: settings.nativeChatCiResultLines
           }
         })
+        const retirementDevice = legacyJournalRetirementDevice(ctx)
+        if (retirementDevice) {
+          unsubscribeRetirement = getLegacyJournalRetirementRelay()?.subscribe(
+            retirementDevice,
+            () => emit({ type: LEGACY_JOURNAL_RETIREMENT_AVAILABLE })
+          )
+        }
       })
+    }
+  }),
+  defineMethod({
+    name: 'runtime.clientEvents.claimLegacyJournalRetirement',
+    permission: 'workspace',
+    params: ClaimLegacyJournalRetirementParams,
+    handler: async ({ consumer, notAccepting, result }, ctx) => {
+      const device = legacyJournalRetirementDevice(ctx)
+      const relay = getLegacyJournalRetirementRelay()
+      if (!device || !relay) {
+        return null
+      }
+      const owner = `${device}:${consumer}`
+      if (result) {
+        await relay.settle(owner, result, notAccepting ? device : undefined)
+        return null
+      }
+      if (notAccepting) {
+        relay.backOff(device, notAccepting)
+        return null
+      }
+      return relay.claim(device, owner)
     }
   }),
   defineMethod({

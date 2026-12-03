@@ -3,6 +3,7 @@ import { AGENT_MAIL_ANSWER_RULE } from '../../../../../shared/orchestration/mail
 import type { RuntimeAgentPromptWriteOptions } from '../../../terminal/input/agent-prompt-write-options'
 import { ORCA_DISPATCH_PROMPT_LEAD_LINE } from '../../../../../shared/orchestration/workers/orca-dispatch-status-prompt'
 import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../../../shared/agent-session/identity/orca-session-address-prefix'
+import { windowsSandboxCliEscalationRule } from '../../../../../shared/cli/windows-sandbox-cli-escalation'
 
 export type PreambleParams = {
   taskId: string
@@ -56,13 +57,7 @@ function dispatchIdentityLines(params: PreambleParams): string {
 }
 
 function windowsSandboxLine(cli: string, runsOnNativeWindows: boolean | undefined): string {
-  if (!runsOnNativeWindows) {
-    return ''
-  }
-  return `On Windows, if a sandboxed shell reports \`${cli}\` as not recognized or access denied before
-Orca itself runs, the sandbox cannot read Orca's install: re-run that command, and later
-\`${cli}\` commands including worker_done, with escalated permissions.
-`
+  return runsOnNativeWindows ? `${windowsSandboxCliEscalationRule(cli, 'worker_done')}\n` : ''
 }
 
 // Chat mail arrives directly; terminal workers need the check syntax so they never guess `check --from`.

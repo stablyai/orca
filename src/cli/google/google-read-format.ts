@@ -101,7 +101,7 @@ function cappedUntrusted(label: string, text: string, hint: string): string {
   return `${untrustedContent(label, clipped)}\n${truncationNote(text.length, hint, clipped.length)}`
 }
 
-const accountFlag = (account: string) => ` --account ${account}`
+export const accountFlag = (account: string) => ` --account ${account}`
 
 export function formatGmailSearch(view: GmailSearchView, query: string): string {
   if (view.threads.length === 0) {

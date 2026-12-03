@@ -24,7 +24,14 @@ export const orcadProfilePreflightResponseSchema = z.object({
   sqliteVersion: z.string().min(1),
   revision: z.number().int().positive(),
   /** Daemon generations alive under the served data root, when asked; null when unverifiable. */
-  liveDaemonProtocols: z.array(z.number().int().positive()).nullable().optional()
+  liveDaemonProtocols: z.array(z.number().int().positive()).nullable().optional(),
+  /** Candidate daemon protocol facts so older updaters can check live daemon compatibility. */
+  daemonProtocol: z
+    .object({
+      protocolVersion: z.number().int().positive(),
+      previousProtocolVersions: z.array(z.number().int().positive())
+    })
+    .optional()
 })
 
 export type OrcadProfilePreflightResponse = z.infer<typeof orcadProfilePreflightResponseSchema>

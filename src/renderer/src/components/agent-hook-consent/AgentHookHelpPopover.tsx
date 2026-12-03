@@ -42,7 +42,11 @@ export function AgentHookHelpPopover({
     t('agentHookConsent.safe.asks', '{{agent}} still asks you before acting, just like today.', {
       agent: name
     }),
-    t('agentHookConsent.safe.turnOff', 'Turn off anytime in Settings › Agents.')
+    t('agentHookConsent.safe.turnOff', 'Turn off anytime in Settings › Agents.'),
+    t(
+      'agentHookConsent.safe.remove',
+      'Where Remove is available, you can remove hooks anytime in Settings › Agents.'
+    )
   ]
   return (
     <Popover>
