@@ -215,6 +215,8 @@ export class AcpStructuredChildren {
         .then((proven) => {
           if (proven) {
             this.finish(session, session.exitObservedAt ?? this.now())
+          } else if (session.connection.shared) {
+            session.releaseSpawnWindow?.()
           }
           return proven
         })

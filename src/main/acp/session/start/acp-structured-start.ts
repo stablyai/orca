@@ -121,7 +121,8 @@ export async function startAcpStructuredSession(
     const exitedOnItsOwn =
       connection?.exited === true && !attempt.signal.aborted && !connection.lostBeforeExit
     const cleaned = connection && (await connection.close().catch(() => false))
-    if (!connection || cleaned) {
+    // Shared-server retirement guard serializes overlapping roots; never wedge the account spawn window.
+    if (!connection || cleaned || connection.shared) {
       releaseSpawnWindow?.()
     }
     // Read after cleanup, which may be what observes the refusal; it outranks generic errors.

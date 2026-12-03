@@ -69,6 +69,10 @@ export type AcpLaunchAccount = {
     process: { onExit(listener: () => void): void },
     chat: { sessionId: string; key?: string; prepared?: AcpPreparedLogin }
   ): void
+  /** Monotonic revision for out-of-band direct logins when no saved account is selected. */
+  directLoginRevision?(): number
+  /** Notifies when pooled shared servers holding a stale login should retire immediately. */
+  onSharedServersRetire?(listener: (scope: 'direct' | 'all') => void): () => void
 }
 
 /** A chat whose agent the terminal host kept running when its launch resolved; `only`: the launch

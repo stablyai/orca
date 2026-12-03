@@ -1,10 +1,12 @@
 // Tracks retired and stopping shared ACP servers per launch key until real root exit is proven.
 import { AcpConnectionClosedError } from '../transport/acp-errors'
+import type { AcpSharedServerSpec } from './acp-shared-server-key'
 import type { AcpSharedServer } from './acp-shared-server'
 import { awaitWithAbort } from './acp-shared-server-process'
 
 export class AcpSharedServerRetirementGuard {
   private readonly retired = new Set<AcpSharedServer>()
+  private readonly draining = new Set<AcpSharedServer>()
   private readonly failedStops = new Set<AcpSharedServer>()
   private readonly retiredWaiters = new Map<AcpSharedServer, Set<() => void>>()
   private readonly stopping = new Map<AcpSharedServer, Promise<boolean>>()
@@ -15,7 +17,29 @@ export class AcpSharedServerRetirementGuard {
     }
   }
 
+  /** Tracks a retired server with live siblings without blocking new same-key opens. */
+  markDraining(server: AcpSharedServer): void {
+    if (!server.exited) {
+      this.draining.add(server)
+    }
+  }
+
+  isDraining(server: AcpSharedServer): boolean {
+    return this.draining.has(server)
+  }
+
   trackStopping(server: AcpSharedServer, done: Promise<boolean>): void {
+    if (this.draining.has(server)) {
+      void done.then(
+        (exited) => {
+          if (exited || server.exited) {
+            this.draining.delete(server)
+          }
+        },
+        () => undefined
+      )
+      return
+    }
     this.markRetired(server)
     this.failedStops.delete(server)
     const settled = done.catch(() => false)
@@ -36,6 +60,7 @@ export class AcpSharedServerRetirementGuard {
 
   clearExited(server: AcpSharedServer): void {
     this.retired.delete(server)
+    this.draining.delete(server)
     this.failedStops.delete(server)
     this.stopping.delete(server)
     this.wakeWaiters(server)
@@ -49,12 +74,20 @@ export class AcpSharedServerRetirementGuard {
   }
 
   allGuarded(): AcpSharedServer[] {
-    return [...new Set([...this.retired, ...this.stopping.keys()])]
+    return [...new Set([...this.retired, ...this.draining, ...this.stopping.keys()])]
   }
 
   wakeAll(): void {
     for (const server of Array.from(this.retiredWaiters.keys())) {
       this.wakeWaiters(server)
+    }
+  }
+
+  wakeMatching(predicate: (spec: AcpSharedServerSpec) => boolean): void {
+    for (const server of Array.from(this.retiredWaiters.keys())) {
+      if (predicate(server.spec)) {
+        this.wakeWaiters(server)
+      }
     }
   }
 
@@ -121,6 +154,7 @@ export class AcpSharedServerRetirementGuard {
         }
         await this.waitForServerChange(server, isPoolClosed, signal)
         assertOpen()
+        return true
       }
     }
   }

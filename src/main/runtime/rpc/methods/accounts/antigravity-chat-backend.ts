@@ -23,6 +23,7 @@ import {
 import { withTimeout } from '../../../../../shared/concurrency/promise-timeout-fallback'
 import { antigravityUsesFileStoreAsync } from '../../../../antigravity/native-file-credentials'
 import { envSelectsAgyAdcAuth } from '../../../../antigravity/antigravity-chat-credential'
+import { retireAgySharedServers } from '../../../../antigravity/agy-direct-login-revision'
 
 const CHAT_BACKEND_WAIT_MS = 1_500
 const LAUNCH_HOME_WAIT_MS = 1_000
@@ -146,6 +147,9 @@ export function restartIdleAgyChats(target: AntigravityAccountTarget): void {
   }
   // The cached answer vouched for the previous login.
   forgetAntigravityHostAcpChecks()
+  // Retire pooled agy-login shared servers so idle ones stop immediately instead of lingering 60s
+  // and reopened chats never land on an old-login process.
+  retireAgySharedServers('all')
   const host = getStructuredAgentSessionHost()
   if (!host) {
     return
