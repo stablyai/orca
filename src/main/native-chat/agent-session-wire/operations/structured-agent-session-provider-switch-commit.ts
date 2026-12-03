@@ -60,7 +60,8 @@ export function hostSupportsTargetAgent(
 export async function sessionOwesWorkForProviderSwitch(
   context: ProviderSwitchHostContext,
   sessionId: string,
-  session: StructuredAgentSessionHostSession
+  session: StructuredAgentSessionHostSession,
+  options: { includePromptPending?: boolean } = {}
 ): Promise<boolean> {
   if (
     context.startFlights?.get(sessionId) ||
@@ -75,7 +76,7 @@ export async function sessionOwesWorkForProviderSwitch(
   if (
     state.activeTurn !== null ||
     state.owedEnteredSubmissions.length > 0 ||
-    state.commandAdmission.promptPending
+    (options.includePromptPending !== false && state.commandAdmission.promptPending)
   ) {
     return true
   }

@@ -74,11 +74,10 @@ export function structuredAgentSessionSendTurn(
       if (joined) {
         return { kind: 'shared', turn: joined }
       }
-      return planned?.kind === 'turn' ||
-        journal.items.some((item, index) => {
-          const turn = index > sent ? rootTurn(item) : null
-          return turn !== null && turn.state !== 'running'
-        })
+      return journal.items.some((item, index) => {
+        const turn = index > sent ? rootTurn(item) : null
+        return turn !== null && turn.state !== 'running'
+      })
         ? { kind: 'shared' }
         : { kind: 'pending' }
     }

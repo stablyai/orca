@@ -4,7 +4,6 @@ import type { StructuredAgentSessionTargetSelection } from '../../../../shared/a
 import {
   commitProviderSwitchOnRecord,
   hostSupportsTargetAgent,
-  sessionOwesWorkForProviderSwitch,
   type ProviderSwitchHostContext
 } from './structured-agent-session-provider-switch-commit'
 
@@ -42,8 +41,12 @@ export async function commitQueuedStructuredAgentSessionTarget(
   } catch {
     throw new Error(`Could not resolve an account for ${target.agent}.`)
   }
-  if (session.child || (await sessionOwesWorkForProviderSwitch(context, sessionId, session))) {
+  if (context.startFlights?.get(sessionId) || (await context.readStopping(sessionId))) {
     return false
+  }
+  if (session.child) {
+    await context.stopAgent(sessionId, { cause: 'evict', resting: true })
+    return true
   }
   await commitProviderSwitchOnRecord(context, sessionId, session, record, {
     provider: target.agent,
