@@ -49,28 +49,40 @@ const bindAgentRailScroll = (rail: HTMLElement | null) => {
   if (!rail) {
     return
   }
-  const reveal = () => {
+  // Once the user scrolls the rail themselves, layout changes stop pulling it back to an agent.
+  let userScrolled = false
+  const onUserScroll = () => {
+    userScrolled = true
+  }
+  const settle = () => {
     // A keyboard-focused agent wins over the browsed one, so a resize never hides focus.
     const target =
       rail.querySelector<HTMLElement>('[role="tab"]:focus') ??
       rail.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')
-    if (target) {
+    if (target && !userScrolled) {
       revealAgent(rail, target)
     } else {
       markScrollEdges(rail)
     }
   }
   const onScroll = () => markScrollEdges(rail)
+  const userInput = ['wheel', 'touchmove', 'pointerdown'] as const
   rail.addEventListener('scroll', onScroll, { passive: true })
-  const resized = new ResizeObserver(reveal)
+  for (const type of userInput) {
+    rail.addEventListener(type, onUserScroll, { passive: true })
+  }
+  const resized = new ResizeObserver(settle)
   resized.observe(rail)
-  // Agents added or removed while the menu is open change what lies past each edge.
-  const rows = new MutationObserver(onScroll)
+  // Agents added or removed while the menu is open move the browsed agent and what lies past each edge.
+  const rows = new MutationObserver(settle)
   rows.observe(rail, { childList: true })
   return () => {
     resized.disconnect()
     rows.disconnect()
     rail.removeEventListener('scroll', onScroll)
+    for (const type of userInput) {
+      rail.removeEventListener(type, onUserScroll)
+    }
   }
 }
 
