@@ -39,7 +39,7 @@ export class AcpSharedServerLease implements AcpStructuredConnection {
   private closeRequested = false
   private preCloseLost: Error | undefined
   private detachError: Error | undefined
-  private inFlightCreate: leaseCalls.InFlightSessionCreate | null = null
+  private readonly unresolvedCreates = new Set<leaseCalls.InFlightSessionCreate>()
   private sessionClosedProven = false
   private closingPromise: Promise<boolean> | null = null
 
@@ -185,7 +185,7 @@ export class AcpSharedServerLease implements AcpStructuredConnection {
     const run = leaseCalls.closeSharedLease({
       host: this.host,
       closeTimeoutMs: this.closeTimeoutMs,
-      getInFlightCreate: () => this.inFlightCreate,
+      unresolvedCreates: this.unresolvedCreates,
       sessions: this.sessions,
       onProven: () => {
         this.finishExit(error, true, { code: 0, signal: null, processless: false })
@@ -204,8 +204,10 @@ export class AcpSharedServerLease implements AcpStructuredConnection {
   }
 
   handleServerExited(error: Error, exit: NonNullable<Conn['exitStatus']>, expected: boolean): void {
-    this.inFlightCreate?.settle()
-    this.inFlightCreate = null
+    for (const create of this.unresolvedCreates) {
+      create.settle()
+    }
+    this.unresolvedCreates.clear()
     this.detach(error)
     this.sessions.clear()
     this.finishExit(error, this.closeRequested || expected, exit)
@@ -289,15 +291,14 @@ export class AcpSharedServerLease implements AcpStructuredConnection {
       sessions: this.sessions,
       closeOrphanSession: (id) => this.sessions.closeOne(this.host, id, this.closeTimeoutMs),
       onOrphanSettled: () => this.releaseIfOrphanClean(),
-      setCurrent: (entry) => (this.inFlightCreate = entry),
-      isCurrent: (entry) => this.inFlightCreate === entry
+      unresolvedCreates: this.unresolvedCreates
     })
 
   private releaseIfOrphanClean(): void {
     if (
       !this.leaseClosed ||
       this.closingPromise !== null ||
-      this.inFlightCreate !== null ||
+      this.unresolvedCreates.size > 0 ||
       this.sessions.size > 0 ||
       (this.host.closed && !this.host.exited)
     ) {

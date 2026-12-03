@@ -602,7 +602,13 @@ describe('AcpSharedServerPool wire ordering and retirement lifecycle', () => {
     const spawned: ScriptedServer[] = []
     const closedIds: string[] = []
     let heldGenClose: Parameters<Parameters<AcpScriptedAgent['on']>[1]>[0] | null = null
-    let nextCreateMode: 'normal' | 'empty-invalid' | 'steal-malformed' = 'normal'
+    let heldLateEmpty: Parameters<Parameters<AcpScriptedAgent['on']>[1]>[0] | null = null
+    let nextCreateMode:
+      | 'normal'
+      | 'empty-invalid'
+      | 'empty-sid'
+      | 'hold-late-empty'
+      | 'steal-malformed' = 'normal'
     let nextSess = 1
     const heldListReqs: Parameters<Parameters<AcpScriptedAgent['on']>[1]>[0][] = []
 
@@ -620,6 +626,16 @@ describe('AcpSharedServerPool wire ordering and retirement lifecycle', () => {
           if (nextCreateMode === 'empty-invalid') {
             nextCreateMode = 'normal'
             entry.agent.reply(req, {})
+            return
+          }
+          if (nextCreateMode === 'empty-sid') {
+            nextCreateMode = 'normal'
+            entry.agent.reply(req, { sessionId: '' })
+            return
+          }
+          if (nextCreateMode === 'hold-late-empty') {
+            nextCreateMode = 'normal'
+            heldLateEmpty = req
             return
           }
           if (nextCreateMode === 'steal-malformed') {
@@ -695,16 +711,47 @@ describe('AcpSharedServerPool wire ordering and retirement lifecycle', () => {
     expect(await filler.close()).toBe(true)
     await Promise.all(fillCalls)
 
-    // 4. Unrecoverable session/new response ({}) retires root and keeps close() false until root exits.
+    // 3b. Local encode error before wire write clears unresolved create so lease.close() succeeds.
+    const encodeErrLease = await open()
+    const circular: Record<string, unknown> = {}
+    circular.self = circular
+    await expect(
+      encodeErrLease.start({ cwd: home, mcpServers: [], _meta: circular })
+    ).rejects.toThrow(TypeError)
+    expect(await encodeErrLease.close()).toBe(true)
+
+    // 4. Unrecoverable session/new ({} and ""), retry on same lease, and late {} reply all retire root and keep close() false until exit.
     const badCreate = await open()
+    const emptySidLease = await open()
+    const lateEmptyLease = await open()
     nextCreateMode = 'empty-invalid'
     await expect(badCreate.start({ cwd: home, mcpServers: [] })).rejects.toThrow(
       /Invalid ACP response/
     )
+    // A second start() retry succeeding on the same lease must NOT overwrite the earlier unresolved {} create.
+    await badCreate.start({ cwd: home, mcpServers: [] })
     expect(await badCreate.close()).toBe(false)
+
+    nextCreateMode = 'empty-sid'
+    await expect(emptySidLease.start({ cwd: home, mcpServers: [] })).rejects.toThrow(
+      /Invalid ACP response/
+    )
+    expect(await emptySidLease.close()).toBe(false)
+
+    nextCreateMode = 'hold-late-empty'
+    const lateStart = lateEmptyLease.start({ cwd: home, mcpServers: [] }).catch(() => undefined)
+    await vi.waitFor(() => expect(heldLateEmpty).not.toBeNull())
+    lateEmptyLease.handleServerLost(new Error('abandoned'))
+    await lateStart
+    spawned[0]!.agent.reply(heldLateEmpty!, {})
+    await Promise.resolve()
+    expect(await lateEmptyLease.close()).toBe(false)
+
     expect(await owner.close()).toBe(true)
     await vi.waitFor(() => expect(spawned[0]!.process.rootVerdict).toBe('exited'))
     expect(await badCreate.close()).toBe(true)
+    expect(await emptySidLease.close()).toBe(true)
+    expect(await lateEmptyLease.close()).toBe(true)
     await pool.closeAll()
   })
 })

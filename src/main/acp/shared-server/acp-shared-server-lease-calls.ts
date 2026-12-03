@@ -27,8 +27,7 @@ export function createInFlightSessionCreate(input: {
   sessions: AcpLeaseSessionTracker
   closeOrphanSession: (id: string) => Promise<boolean>
   onOrphanSettled: () => void
-  setCurrent: (entry: InFlightSessionCreate | null) => void
-  isCurrent: (entry: InFlightSessionCreate) => boolean
+  unresolvedCreates: Set<InFlightSessionCreate>
 }): {
   onLateReply: (result: unknown, hasResult: boolean) => void
   clear: () => void
@@ -38,28 +37,37 @@ export function createInFlightSessionCreate(input: {
     settle = resolve
   })
   const entry: InFlightSessionCreate = { done, settle }
-  input.setCurrent(entry)
+  input.unresolvedCreates.add(entry)
   const finish = (): void => {
-    if (input.isCurrent(entry)) {
-      input.setCurrent(null)
+    if (input.unresolvedCreates.delete(entry)) {
       settle()
     }
   }
   return {
     clear: finish,
     onLateReply: (result, hasResult) => {
-      const sid = hasResult ? extractSessionIdFromResult(result) : null
-      const owned = sid ? input.sessions.add(sid) : false
-      finish()
-      if (owned && sid && !input.isClosing() && !input.host.closed) {
-        void input.closeOrphanSession(sid).then((closed) => {
-          if (closed) {
-            input.onOrphanSettled()
-          }
-        })
-      } else if (!owned) {
-        input.onOrphanSettled()
+      if (hasResult) {
+        const sid = extractSessionIdFromResult(result)
+        if (!sid) {
+          // Late success with missing/empty sessionId leaves an uncloseable orphan; retire root.
+          input.host.retireForOrphan()
+          return
+        }
+        const owned = input.sessions.add(sid)
+        finish()
+        if (owned && !input.isClosing() && !input.host.closed) {
+          void input.closeOrphanSession(sid).then((closed) => {
+            if (closed) {
+              input.onOrphanSettled()
+            }
+          })
+        } else if (!owned) {
+          input.onOrphanSettled()
+        }
+        return
       }
+      finish()
+      input.onOrphanSettled()
     }
   }
 }
@@ -105,9 +113,22 @@ export function invokeOrderedLeaseCall<T>(input: {
       untrack?.()
       if (create) {
         const sid = extractSessionIdFromResult(value)
-        if (sid) {
-          input.onCreatedSessionId(sid)
+        if (!sid) {
+          // Empty sessionId on session/new is unrecoverable; keep create unresolved and retire root.
+          input.host.retireForOrphan()
+          const invalid = new AcpInvalidResponseError('Invalid ACP response: session/new', value)
+          input.events.deliverSettlement(
+            () => {
+              input.options?.rejected?.(invalid)
+              reject(invalid)
+            },
+            invalid,
+            input.isClosed,
+            input.onOverflow
+          )
+          return
         }
+        input.onCreatedSessionId(sid)
         create.clear()
       }
       input.events.deliverSettlement(
@@ -206,12 +227,14 @@ export function sendTrackedRawLeaseRequest(input: {
 export async function closeSharedLease(input: {
   host: AcpSharedServerHost
   closeTimeoutMs: number
-  getInFlightCreate: () => InFlightSessionCreate | null
+  unresolvedCreates: Set<InFlightSessionCreate>
   sessions: AcpLeaseSessionTracker
   onProven: () => void
 }): Promise<boolean> {
-  const create = input.getInFlightCreate()
-  if (create && !input.host.exited) {
+  for (const create of Array.from(input.unresolvedCreates)) {
+    if (input.host.exited) {
+      break
+    }
     if (input.host.closed) {
       return false
     }
@@ -219,6 +242,9 @@ export async function closeSharedLease(input: {
     if (!settled && !input.host.exited) {
       return false
     }
+  }
+  if (input.unresolvedCreates.size > 0 && !input.host.exited) {
+    return false
   }
   const proven = await input.sessions.closeAll(input.host, input.closeTimeoutMs)
   if (!proven && !input.host.exited) {

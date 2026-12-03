@@ -33,6 +33,9 @@ export class AcpSharedServerSessionRouter {
   }
 
   register(sessionId: string, lease: AcpSharedServerLease): { method: string; params: unknown }[] {
+    if (sessionId.length === 0) {
+      throw new Error('ACP sessionId must be non-empty')
+    }
     const existing = this.sessions.get(sessionId)
     if (existing && existing !== lease) {
       throw new Error(`ACP session ${sessionId} is already bound to another lease`)
@@ -57,6 +60,9 @@ export class AcpSharedServerSessionRouter {
   }
 
   reserveClosing(sessionId: string, lease: AcpSharedServerLease): boolean {
+    if (sessionId.length === 0) {
+      return false
+    }
     const existing = this.sessions.get(sessionId)
     if (existing && existing !== lease) {
       return false
