@@ -133,19 +133,21 @@ describe('task groups kept with the workspace on its host', () => {
     )
   })
 
-  it('does not restore an older refused edit over a newer one', async () => {
+  it('sends a newer edit only once the older refusal settles, and keeps the newer one', async () => {
     const heldRefusals: (() => void)[] = []
     const h = harness({ listed: true, hostSaves: false, showsBeforeRefusing: true, heldRefusals })
     h.actions.createAgentTaskGroup(KEY, 'stage4', null)
     h.actions.createAgentTaskGroup(KEY, 'stage5', null)
-    await vi.waitFor(() => expect(heldRefusals).toHaveLength(2))
+    await vi.waitFor(() => expect(heldRefusals).toHaveLength(1))
+    expect(h.updateWorktreeMeta).toHaveBeenCalledTimes(1)
 
-    heldRefusals[1]()
-    await vi.waitFor(() => expect(h.deviceGroups()[KEY]?.groups).toHaveLength(2))
     heldRefusals[0]()
-    await new Promise((resolve) => setTimeout(resolve, 0))
+    await vi.waitFor(() => expect(heldRefusals).toHaveLength(2))
+    // The older refusal never stands in for the newer edit, which still waits for its own answer.
+    expect(h.deviceGroups()[KEY]).toBeUndefined()
+    heldRefusals[1]()
 
-    expect(h.deviceGroups()[KEY]?.groups.map((group) => group.name)).toEqual(['stage4', 'stage5'])
+    await vi.waitFor(() => expect(names(h.deviceGroups()[KEY])).toEqual(['stage4', 'stage5']))
   })
 
   it('reports a created group only once the host or this device keeps it', async () => {
@@ -213,6 +215,55 @@ describe('task groups kept with the workspace on its host', () => {
     // A later edit here builds on the host's set, not on the older copy.
     h.actions.createAgentTaskGroup(key, 'added', null)
     await vi.waitFor(() => expect(names(h.groups())).toEqual(['saved elsewhere', 'added']))
+  })
+
+  it('answers an edit made alongside a saved one only with its own outcome', async () => {
+    const answers = [true, false]
+    const h = harness({ listed: true, hostSaves: () => answers.shift() ?? false })
+    const saved = h.actions.createAgentTaskGroupWhenSaved(KEY, 'stage4', null)
+    const refused = h.actions.createAgentTaskGroupWhenSaved(KEY, 'stage5', null)
+
+    await expect(saved).resolves.toBe(h.groups()?.groups[0]?.id)
+    // The host keeps groups, so the refused edit is not reported as kept on this device.
+    await expect(refused).resolves.toBeNull()
+    expect(h.deviceGroups()).toEqual({})
+  })
+
+  it('keeps the device copy when the row shows a set the host has not confirmed', async () => {
+    const worktree = 'repo-1::/work/remount'
+    const key = composeWorktreeHostIdentity(HOST, worktree)
+    const refused = {
+      groups: [{ id: 'r', name: 'refused edit', createdAt: 0 }],
+      groupIdByTabId: {}
+    }
+    const h = harness({ listed: true, hostSaves: true, deviceGroups: { [key]: refused }, worktree })
+    // The row still shows the refused edit until the refusal's refetch lands.
+    h.store.setState((s) => ({
+      worktreesByRepo: {
+        'repo-1': [{ ...s.worktreesByRepo['repo-1'][0], agentTaskGroups: refused }]
+      }
+    }))
+    offers.answer.length = 0
+    moveDeviceAgentTaskGroupsToHosts(h.store)
+    expect(h.deviceGroups()[key]).toBe(refused)
+
+    // The host cannot hold groups, so the copy stays and a later call offers it again.
+    offers.answer[0](null)
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(h.deviceGroups()[key]).toBe(refused)
+  })
+
+  it('reports no id for a create refused once the move settles', async () => {
+    const worktree = 'repo-1::/work/deferred'
+    const key = composeWorktreeHostIdentity(HOST, worktree)
+    const moved = { groups: [{ id: 'm', name: 'moved', createdAt: 0 }], groupIdByTabId: {} }
+    const h = harness({ listed: true, hostSaves: true, deviceGroups: { [key]: moved }, worktree })
+    offers.answer.length = 0
+    moveDeviceAgentTaskGroupsToHosts(h.store)
+    // A blank name changes nothing, the same answer a full workspace gives.
+    const created = h.actions.createAgentTaskGroupWhenSaved(key, '   ', null)
+    offers.answer[0]({ groups: moved })
+    await expect(created).resolves.toBeNull()
   })
 
   it('keeps groups on this device for a workspace no host lists', () => {

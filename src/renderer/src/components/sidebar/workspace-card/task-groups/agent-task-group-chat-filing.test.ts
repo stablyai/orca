@@ -9,12 +9,16 @@ const store = vi.hoisted(() => {
   const listeners = new Set<(state: unknown) => void>()
   const noTabs: Record<string, Tab[]> = {}
   const noneAssigned: string[] = []
+  const noMembers: Record<string, string> = {}
   const store = {
     state: {
       unifiedTabsByWorktree: noTabs,
       assigned: noneAssigned,
-      assignTabToAgentTaskGroup: (_workspaceKey: string, tabId: string, _groupId: string) => {
+      /** Each tab's group, as the workspace's task group set records it. */
+      groupIdByTabId: noMembers,
+      assignTabToAgentTaskGroup: (_workspaceKey: string, tabId: string, groupId: string) => {
         store.state.assigned.push(tabId)
+        store.state.groupIdByTabId = { ...store.state.groupIdByTabId, [tabId]: groupId }
       }
     },
     openTab(worktreeId: string, tab: Tab) {
@@ -33,7 +37,7 @@ const store = vi.hoisted(() => {
     },
     reset() {
       listeners.clear()
-      store.state = { ...store.state, unifiedTabsByWorktree: {}, assigned: [] }
+      store.state = { ...store.state, unifiedTabsByWorktree: {}, assigned: [], groupIdByTabId: {} }
     }
   }
   return store
@@ -43,11 +47,13 @@ vi.mock('@/store/index', () => ({
   useAppStore: { getState: () => store.state, subscribe: store.subscribe }
 }))
 vi.mock('@/store/slices/ui/agent-task-group-source', () => ({
-  selectWorkspaceAgentTaskGroups: () => undefined
+  selectWorkspaceAgentTaskGroups: () => ({ groups: [], groupIdByTabId: store.state.groupIdByTabId })
 }))
 vi.mock('./agent-task-group-workspace-key', () => ({ canBrowseTaskGroupFolder: () => true }))
 
 const { fileLaunchInTaskGroup } = await import('./agent-task-group-chat-filing')
+const { structuredAgentSessionTabId } =
+  await import('../../../../../../shared/agent-session/view/structured-agent-session-projection')
 
 const WORKTREE = 'repo::/work/app'
 
@@ -73,13 +79,18 @@ function waitingLaunch(
   }
 }
 
-function file(outcome: AgentTabLaunchOutcome): void {
+function file(outcome: AgentTabLaunchOutcome, groupId = 'g1'): void {
   fileLaunchInTaskGroup({
     outcome,
     worktreeId: WORKTREE,
     workspaceKey: composeWorktreeHostIdentity('local', WORKTREE),
-    groupId: 'g1'
+    groupId
   })
+}
+
+/** The user files a tab under another group while its launch is still settling. */
+function moveByUser(tabId: string, groupId: string): void {
+  store.state.groupIdByTabId = { ...store.state.groupIdByTabId, [tabId]: groupId }
 }
 
 const flush = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0))
@@ -102,8 +113,8 @@ describe('fileLaunchInTaskGroup', () => {
   it('files each of two waiting launches under its own tab when they finish in reverse order', async () => {
     const first = deferred()
     const second = deferred()
-    file(waitingLaunch(first.settlement))
-    file(waitingLaunch(second.settlement))
+    file(waitingLaunch(first.settlement), 'g1')
+    file(waitingLaunch(second.settlement), 'g2')
 
     store.openTab(WORKTREE, { id: 'second-tab', contentType: 'terminal' })
     second.settle({ kind: 'terminal', tabId: 'second-tab' })
@@ -113,6 +124,32 @@ describe('fileLaunchInTaskGroup', () => {
     await flush()
 
     expect(store.state.assigned).toEqual(['second-tab', 'first-tab'])
+    expect(store.state.groupIdByTabId).toEqual({ 'second-tab': 'g2', 'first-tab': 'g1' })
+  })
+
+  it('keeps a launched terminal in the group the user moved it to before its launch settled', async () => {
+    const launch = deferred()
+    file(waitingLaunch(launch.settlement))
+
+    store.openTab(WORKTREE, { id: 'launched', contentType: 'terminal' })
+    moveByUser('launched', 'g2')
+    launch.settle({ kind: 'terminal', tabId: 'launched' })
+    await flush()
+
+    expect(store.state.groupIdByTabId).toEqual({ launched: 'g2' })
+  })
+
+  it('keeps a launched chat in the group the user moved it to before its launch settled', async () => {
+    const launch = deferred()
+    file(waitingLaunch(launch.settlement))
+
+    const chatTab = structuredAgentSessionTabId('s1')
+    store.openTab(WORKTREE, { id: chatTab, contentType: 'agent-session', entityId: 's1' })
+    moveByUser(chatTab, 'g2')
+    launch.settle({ kind: 'structured', sessionId: 's1' })
+    await flush()
+
+    expect(store.state.groupIdByTabId).toEqual({ [chatTab]: 'g2' })
   })
 
   it('files a host-published chat by its session, ignoring an unrelated tab that opened first', async () => {

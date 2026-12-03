@@ -105,11 +105,6 @@
                   "when": "vars.newStyle && !vars.folder && ws.detachedHead",
                   "props": { "hasHoverDetails": "=vars.hoverDetails && !ws.isRenaming" }
                 },
-                {
-                  "el": "TitlePrSlot",
-                  "when": "vars.newStyle && !vars.metaRowTrailing && vars.titlePr"
-                },
-                { "el": "TitleStatus", "when": "vars.newStyle" },
                 { "el": "NotificationsMuted" },
                 {
                   "el": "HostBadge",
@@ -118,7 +113,7 @@
                 },
                 {
                   "el": "Row",
-                  "when": "vars.titleIndicators || vars.lineRepo || vars.inlineAgents",
+                  "when": "vars.titleIndicators || vars.lineRepo || vars.newStyle || vars.inlineAgents",
                   "props": { "push": true, "keep": true, "align": "center", "gap": "sm" },
                   "children": [
                     {
@@ -145,9 +140,16 @@
                     },
                     {
                       "el": "Row",
-                      "when": "vars.inlineAgents && !ws.isRenaming",
+                      "when": "vars.newStyle || vars.inlineAgents",
                       "props": { "keep": true, "align": "center", "gap": "sm", "inset": "end" },
-                      "children": [{ "el": "NewConversation" }]
+                      "children": [
+                        {
+                          "el": "TitlePrSlot",
+                          "when": "vars.newStyle && !vars.metaRowTrailing && vars.titlePr"
+                        },
+                        { "el": "TitleStatus", "when": "vars.newStyle" },
+                        { "el": "NewConversation", "when": "vars.inlineAgents && !ws.isRenaming" }
+                      ]
                     }
                   ]
                 }

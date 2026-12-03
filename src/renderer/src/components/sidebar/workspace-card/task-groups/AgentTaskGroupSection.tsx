@@ -26,6 +26,7 @@ import { launchConversationInAgentTaskGroup } from './agent-task-group-launch'
 import { canBrowseTaskGroupFolder } from './agent-task-group-workspace-key'
 import { taskGroupFolderLabel } from './agent-task-group-folder'
 import { getWorkspacePath } from '@/components/terminal-pane/account-restart/detached/detached-pane-restart-spawn-context'
+import { agentTaskGroupHostRow } from '@/store/slices/ui/agent-task-group-source'
 
 const stopPropagation = (event: React.SyntheticEvent) => event.stopPropagation()
 
@@ -59,9 +60,14 @@ export const AgentTaskGroupSection = React.memo(function AgentTaskGroupSection({
   const moveGroup = useAppStore((s) => s.moveAgentTaskGroup)
   const deleteGroup = useAppStore((s) => s.deleteAgentTaskGroup)
   const openModal = useAppStore((s) => s.openModal)
+  // This copy's host decides the root: another host can list a workspace with the same id.
   const folderLabel = useAppStore((s) =>
     group.folderPath
-      ? taskGroupFolderLabel(getWorkspacePath(s, worktreeId), group.folderPath)
+      ? taskGroupFolderLabel(
+          agentTaskGroupHostRow(s, worktreeId, executionHostId)?.path ??
+            getWorkspacePath(s, worktreeId),
+          group.folderPath
+        )
       : null
   )
 
