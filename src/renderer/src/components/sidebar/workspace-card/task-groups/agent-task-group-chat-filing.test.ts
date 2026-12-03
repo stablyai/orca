@@ -7,10 +7,12 @@ type Tab = { id: string; contentType: string; entityId?: string }
 
 const store = vi.hoisted(() => {
   const listeners = new Set<(state: unknown) => void>()
+  const noTabs: Record<string, Tab[]> = {}
+  const noneAssigned: string[] = []
   const store = {
     state: {
-      unifiedTabsByWorktree: {} as Record<string, Tab[]>,
-      assigned: [] as string[],
+      unifiedTabsByWorktree: noTabs,
+      assigned: noneAssigned,
       assignTabToAgentTaskGroup: (_workspaceKey: string, tabId: string, _groupId: string) => {
         store.state.assigned.push(tabId)
       }
