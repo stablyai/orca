@@ -1,4 +1,8 @@
-import { useLayoutEffect } from 'react'
+import {
+  setScreenReaderModePreference,
+  watchScreenReaderMode
+} from '@/lib/pane-manager/pane-screen-reader-mode'
+import { useEffect, useLayoutEffect } from 'react'
 import { useTerminalPaneHibernationWake } from '../mounting/use-terminal-pane-hibernation-wake'
 import { useTerminalPaneProcessVisibility } from '../viewport/visibility/use-terminal-pane-process-visibility'
 import { useTerminalForegroundAgentSampling } from '../input/focus/use-terminal-foreground-agent-sampling'
@@ -33,6 +37,25 @@ export function useTerminalPaneLifecycle(deps: UseTerminalPaneLifecycleDeps) {
   useTerminalForegroundAgentSampling(deps)
 
   useMountedTerminalAppearance(mountedDeps, systemPrefersDarkRef)
+
+  const { manager } = mount
+  useEffect(() => {
+    if (!manager) {
+      return
+    }
+    return watchScreenReaderMode(
+      () => manager.getPanes().map((pane) => pane.terminal),
+      window.api?.ui
+    )
+  }, [manager])
+  const screenReaderPreference = deps.settings
+    ? (deps.settings.terminalScreenReaderMode ?? 'auto')
+    : null
+  useEffect(() => {
+    if (screenReaderPreference !== null) {
+      setScreenReaderModePreference(screenReaderPreference)
+    }
+  }, [screenReaderPreference])
 
   useTerminalGpuPreference(mountedDeps)
 

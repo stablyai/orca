@@ -75,6 +75,8 @@ export type UiWindowApi = {
   maximize: () => void
   isMaximized: () => Promise<boolean>
   onMaximizeChanged: (callback: (isMaximized: boolean) => void) => () => void
+  isAccessibilitySupportEnabled: () => Promise<boolean>
+  onAccessibilitySupportChanged: (callback: (enabled: boolean) => void) => () => void
   /** Focused, shown and not minimized, from the window itself. */
   isWindowActive: () => Promise<boolean>
   onWindowActiveChanged: (callback: (active: boolean) => void) => () => void

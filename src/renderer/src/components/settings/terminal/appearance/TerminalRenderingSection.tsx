@@ -5,6 +5,7 @@ import {
   SettingsSwitchRow
 } from '../../form-controls/SettingsFormControls'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
+import { TerminalScreenReaderSetting } from './TerminalScreenReaderSetting'
 import { TerminalContrastSetting } from './TerminalContrastSetting'
 import { useTranslate } from '@/i18n/use-translate'
 import { resolveTerminalInlineImagesEnabled } from '../../../../../../shared/terminal/images/terminal-inline-images-settings'
@@ -90,6 +91,8 @@ export function TerminalRenderingSection({
           }
         />
       </SearchableSetting>
+
+      <TerminalScreenReaderSetting settings={settings} updateSettings={updateSettings} />
 
       <TerminalContrastSetting settings={settings} updateSettings={updateSettings} />
 
