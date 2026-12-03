@@ -22,6 +22,11 @@ import {
   ORCA_SERVE_DESKTOP_PROFILE_ENV
 } from '../../../../shared/remote-runtime/serve-supervisor/orcad-server-launch-env'
 import { SPEECH_RECOGNIZER_DIR_ENV } from '../../../../shared/speech/native-recognizer/speech-recognizer-package'
+import {
+  ORCA_SERVE_CANDIDATE_TXN_ENV,
+  ORCA_SERVE_SUPERVISOR_IPC_ENV,
+  ORCAD_SUPERVISOR_IPC_VERSION
+} from '../../../../shared/remote-runtime/serve-supervisor/orcad-supervised-update-handoff'
 import { ORCA_SERVE_SUPERVISED_ENV } from '../../../../shared/remote-runtime/serve-supervisor/serve-supervised-terminal-durability'
 
 /** A first run may download and verify the pinned Node; bound it well past that. */
@@ -70,6 +75,12 @@ export async function resolveLocalServeRuntime(
   }
 }
 
+/** What a supervisor that owns its child over IPC adds to the launch; absent, the launch is unchanged. */
+export type OrcadSupervisorOwnership = {
+  /** Set for an update candidate, which serves nothing until this cutover commits. */
+  candidateTransactionId?: string
+}
+
 /** A standalone selection has an empty `entry`: the compiled orcad runs its embedded server. */
 export function orcadServeProcessSpec(
   selection: Extract<ServeRuntimeSelection, { kind: 'orcad' }>,
@@ -78,7 +89,8 @@ export function orcadServeProcessSpec(
   baseEnv: NodeJS.ProcessEnv,
   webClientRoot?: string,
   speechRecognizerDir?: string,
-  appImagePath?: string
+  appImagePath?: string,
+  supervisor?: OrcadSupervisorOwnership
 ): ProcessSpec {
   const env: NodeJS.ProcessEnv = {
     ...baseEnv,
@@ -91,8 +103,17 @@ export function orcadServeProcessSpec(
     // Shares the desktop's profile, so it must ask like the desktop, never grant on its own.
     [ORCA_SERVE_DESKTOP_PROFILE_ENV]: '1',
     // A service manager restarts this server, so it must not run terminals that die with it.
-    [ORCA_SERVE_SUPERVISED_ENV]: args.supervise === true ? '1' : ''
+    [ORCA_SERVE_SUPERVISED_ENV]: args.supervise === true ? '1' : '',
+    // The child clears both on start, so nothing it launches inherits this supervisor.
+    ...(supervisor
+      ? {
+          [ORCA_SERVE_SUPERVISOR_IPC_ENV]: ORCAD_SUPERVISOR_IPC_VERSION,
+          [ORCA_SERVE_CANDIDATE_TXN_ENV]: supervisor.candidateTransactionId ?? ''
+        }
+      : {})
   }
+  const inherited: ProcessSpec['stdio'] =
+    args.recipeJson === true ? ['ignore', 'pipe', 'inherit'] : 'inherit'
   // Inherited from the standalone launcher, it would run the compiled orcad as a plain Bun interpreter.
   delete env.BUN_BE_BUN
   return {
@@ -100,7 +121,7 @@ export function orcadServeProcessSpec(
     args: [...(selection.entry ? [selection.entry] : []), ...orcadServeArgs(args, webClientRoot)],
     detached: args.recipeJson === true,
     cwd: dirname(selection.entry || selection.runtime),
-    stdio: args.recipeJson === true ? ['ignore', 'pipe', 'inherit'] : 'inherit',
+    stdio: supervisor ? ['inherit', 'inherit', 'inherit', 'ipc'] : inherited,
     env
   }
 }
