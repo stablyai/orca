@@ -7,19 +7,14 @@ import {
 } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { paneSignature, paneStatuses } from '../runtime/orchestration/dock/worker-dock-activity'
-import { markFederatedFleetEnvironmentStale } from '../runtime/orchestration/legacy-remote-home/federated-fleet-observation-cache'
+import { forgetFederatedFleetEnvironment } from '../runtime/orchestration/legacy-remote-home/federated-fleet-observation-cache'
 import type {
   ConversationWorkersEventHandlers,
   ConversationWorkersHost
 } from './external-conversation-workers'
 
-function chatSessionSignature(session: AgentSessionStatusSummary): string {
-  return JSON.stringify([
-    session.status ?? null,
-    Boolean(session.hostExecutionOwned),
-    session.hostExecutionPhase ?? null
-  ])
-}
+const chatSig = (s: AgentSessionStatusSummary) =>
+  JSON.stringify([s.status ?? null, Boolean(s.hostExecutionOwned), s.hostExecutionPhase ?? null])
 
 export function runtimeConversationWorkersHost(
   runtime: OrcaRuntimeService
@@ -31,67 +26,66 @@ export function runtimeConversationWorkersHost(
       return readConnectorWorkerActivity(runtime, sessionIds)
     },
     subscribe: (handlers: ConversationWorkersEventHandlers) => {
-      const connectedSshTargets = new Set<string>()
-      const seenPaneSignatures = new Map<string, string>()
-      const seenChatSignatures = new Map<string, string>()
-
+      const connectedSsh = new Set<string>()
+      const seenPane = new Map<string, string>()
+      const seenChat = new Map<string, string>()
       const unsubClient = runtime.onClientEvent(
         (event) => {
           if (event.type === 'orchestrationSessionWorkersChanged') {
-            // A follow-up dispatch can reuse a worker pane or chat; drop cached phase signatures.
-            seenPaneSignatures.clear()
-            seenChatSignatures.clear()
+            seenPane.clear()
+            seenChat.clear()
             handlers.onSessionWorkersChanged(event.sessionId)
-            return
-          }
-          if (event.type === 'sshStateChanged') {
-            if (event.state.status !== 'connected') {
-              connectedSshTargets.delete(event.targetId)
-              return
-            }
-            if (!connectedSshTargets.has(event.targetId)) {
-              connectedSshTargets.add(event.targetId)
+          } else if (event.type === 'sshStateChanged') {
+            const up = event.state.status === 'connected'
+            if (
+              (up && !connectedSsh.has(event.targetId)) ||
+              (!up && connectedSsh.delete(event.targetId))
+            ) {
+              if (up) {
+                connectedSsh.add(event.targetId)
+              }
               handlers.onRemoteHostReconnected(event.targetId)
             }
           }
         },
         { consumesTerminalSideEffects: false }
       )
-
       const unsubVerified = runtime.onOrchestrationEnvironmentVerified((environmentId) => {
-        markFederatedFleetEnvironmentStale(runtime.getOrchestrationDb(), environmentId)
+        forgetFederatedFleetEnvironment(runtime.getOrchestrationDb(), environmentId)
         handlers.onRemoteHostReconnected(environmentId)
       })
-
-      const unsubAgentStatus = runtime.subscribeAgentStatusRowChanges((paneKey) => {
+      const unsubStatus = runtime.subscribeAgentStatusRowChanges((paneKey) => {
         if (!handlers.isWatchingPane(paneKey)) {
-          seenPaneSignatures.delete(paneKey)
+          seenPane.delete(paneKey)
+          if (handlers.isReading?.()) {
+            handlers.noteDirtyPane?.(paneKey)
+          }
           return
         }
         const next = paneSignature(paneStatuses(runtime, paneKey), Date.now())
-        if (seenPaneSignatures.get(paneKey) === next) {
-          return
+        if (seenPane.get(paneKey) !== next) {
+          seenPane.set(paneKey, next)
+          handlers.onPaneChanged(paneKey)
         }
-        seenPaneSignatures.set(paneKey, next)
-        handlers.onPaneChanged(paneKey)
       })
-
-      let unsubChatStatus: (() => void) | undefined
+      let unsubChat: (() => void) | undefined
       const checkChat = (session: AgentSessionStatusSummary) => {
         if (!handlers.isWatchingChatSession(session.sessionId)) {
-          seenChatSignatures.delete(session.sessionId)
+          seenChat.delete(session.sessionId)
+          if (handlers.isReading?.()) {
+            handlers.noteDirtyChatSession?.(session.sessionId)
+          }
           return
         }
-        const next = chatSessionSignature(session)
-        if (seenChatSignatures.get(session.sessionId) === next) {
-          return
+        const next = chatSig(session)
+        if (seenChat.get(session.sessionId) !== next) {
+          seenChat.set(session.sessionId, next)
+          handlers.onChatSessionChanged(session.sessionId)
         }
-        seenChatSignatures.set(session.sessionId, next)
-        handlers.onChatSessionChanged(session.sessionId)
       }
-      const bindStructuredHost = () => {
-        unsubChatStatus?.()
-        unsubChatStatus = getStructuredAgentSessionHost()?.subscribeStatus({
+      const bindStructured = () => {
+        unsubChat?.()
+        unsubChat = getStructuredAgentSessionHost()?.subscribeStatus({
           id: 'connector-conversation-workers',
           emit: (event) => {
             if (event.type === 'status') {
@@ -99,28 +93,24 @@ export function runtimeConversationWorkersHost(
             } else if (event.type === 'snapshot') {
               event.sessions.forEach(checkChat)
             } else if (event.type === 'removed') {
-              for (const sessionId of event.sessionIds) {
-                seenChatSignatures.delete(sessionId)
-                if (handlers.isWatchingChatSession(sessionId)) {
-                  handlers.onChatSessionChanged(sessionId)
+              for (const id of event.sessionIds) {
+                seenChat.delete(id)
+                if (handlers.isWatchingChatSession(id)) {
+                  handlers.onChatSessionChanged(id)
+                } else if (handlers.isReading?.()) {
+                  handlers.noteDirtyChatSession?.(id)
                 }
               }
             }
           }
         })
       }
-      const unsubStructuredHostChanged = onStructuredAgentSessionHostChanged(bindStructuredHost)
-      bindStructuredHost()
-
+      const unsubHostChanged = onStructuredAgentSessionHostChanged(bindStructured)
+      bindStructured()
       return () => {
-        unsubClient()
-        unsubVerified()
-        unsubAgentStatus()
-        unsubStructuredHostChanged()
-        unsubChatStatus?.()
-        connectedSshTargets.clear()
-        seenPaneSignatures.clear()
-        seenChatSignatures.clear()
+        ;[unsubClient, unsubVerified, unsubStatus, unsubHostChanged].forEach((fn) => fn())
+        unsubChat?.()
+        ;[connectedSsh, seenPane, seenChat].forEach((c) => c.clear())
       }
     },
     subscribePtyExit: (ptyId, onExit) => runtime.subscribeToPtyExit(ptyId, onExit)

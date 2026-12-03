@@ -13,9 +13,10 @@ import {
   type ConversationWorkerWatch,
   type ConversationWorkersEventHandlers
 } from './external-conversation-workers-contract'
-import { ConversationWorkerWatchIndex } from './external-conversation-worker-watches'
+import { ConversationWorkerWatchIndex, watchTouched } from './external-conversation-worker-watches'
 import {
   ConversationWorkerTimers,
+  computeWorkerWindow,
   workerDeadlineExpired
 } from './external-conversation-worker-timers'
 
@@ -78,16 +79,12 @@ export class ConversationWorkers {
   /** Subscribe to host worker lifecycle feeds before the initial reconciliation read. */
   start(): () => void {
     if (!this.releaseSubscription && this.deps.subscribeWorkers) {
-      this.releaseSubscription = this.deps.subscribeWorkers({
-        onSessionWorkersChanged: (sessionId) => this.handleSessionWorkersChanged(sessionId),
-        onPaneChanged: (paneKey) => this.checkAffected(this.watches.panes.get(paneKey), 'event'),
-        onChatSessionChanged: (chatSessionId) =>
-          this.checkAffected(this.watches.chats.get(chatSessionId), 'event'),
-        onRemoteHostReconnected: (hostId) =>
-          this.checkAffected(this.watches.remoteHosts.get(hostId), 'reconnect'),
-        isWatchingPane: (paneKey) => this.watches.panes.has(paneKey),
-        isWatchingChatSession: (chatSessionId) => this.watches.chats.has(chatSessionId)
-      })
+      this.releaseSubscription = this.deps.subscribeWorkers(
+        this.watches.handlers(
+          (sessionId) => this.handleSessionWorkersChanged(sessionId),
+          (panes, reason) => this.checkAffected(panes, reason)
+        )
+      )
     }
     return () => this.stop()
   }
@@ -129,18 +126,15 @@ export class ConversationWorkers {
   }
 
   private handleSessionWorkersChanged(sessionId: string): void {
-    const paneKeys = new Set<string>()
-    for (const linked of this.deps.linkedForSession?.(sessionId) ?? []) {
-      paneKeys.add(linked.link.paneKey)
-    }
+    const paneKeys = new Set(
+      (this.deps.linkedForSession?.(sessionId) ?? []).map((l) => l.link.paneKey)
+    )
     for (const [paneKey, tracked] of this.tracked) {
       if (tracked.sessionId === sessionId) {
         paneKeys.add(paneKey)
       }
     }
-    for (const paneKey of paneKeys) {
-      void this.check(paneKey, 'event')
-    }
+    this.checkAffected(paneKeys, 'event')
   }
 
   private checkAffected(
@@ -180,6 +174,7 @@ export class ConversationWorkers {
         this.forget(paneKey)
       }
     }
+    const dirty = this.watches.beginRead()
     let activities: ReadonlyMap<string, ConversationWorkerAnswer> | null | undefined
     try {
       activities =
@@ -189,11 +184,16 @@ export class ConversationWorkers {
     } catch (error) {
       console.warn('[connector] could not read conversations’ workers', error)
       activities = undefined
+    } finally {
+      this.watches.endRead(dirty)
     }
     for (const [paneKey, entry] of batch) {
-      const conversation = linked.get(paneKey)
+      const current = this.deps.linkedFor(paneKey)
       const newer = this.pending.get(paneKey)
-      if (generation !== this.generation || !conversation) {
+      if (generation !== this.generation || !current || !this.known.has(paneKey)) {
+        if (!current) {
+          this.forget(paneKey)
+        }
         settle(entry)
       } else if (newer) {
         for (const reason of entry.reasons) {
@@ -202,12 +202,13 @@ export class ConversationWorkers {
         newer.settled.push(...entry.settled)
       } else {
         const answer =
-          activities === undefined
-            ? 'unread'
-            : (activities?.get(conversation.link.sessionId) ?? null)
+          activities === undefined ? 'unread' : (activities?.get(current.link.sessionId) ?? null)
         if (answer !== null) {
           const reading = resolveConversationWorkerReading(answer, this.tracked.get(paneKey))
-          this.apply(paneKey, conversation, reading.activity, reading.watch, entry.reasons)
+          this.apply(paneKey, current, reading.activity, reading.watch, entry.reasons)
+          if (watchTouched(this.tracked.get(paneKey)?.watch, dirty)) {
+            void this.check(paneKey, 'event')
+          }
         }
         settle(entry)
       }
@@ -222,47 +223,30 @@ export class ConversationWorkers {
     watch: ConversationWorkerWatch,
     reasons: ReadonlySet<ConversationWorkersRead>
   ): void {
-    const now = this.deps.now()
     const prior = this.tracked.get(paneKey)
-    const restartWindow = reasons.has('turn-ended') || !prior || (!prior.open && !prior.timedOut)
-    const since = restartWindow ? now : prior.since
-    const unverifiableSince =
-      activity === 'unverifiable' ? (restartWindow ? now : (prior?.unverifiableSince ?? now)) : null
-    const expired =
-      activity !== 'none' && workerDeadlineExpired({ open: true, since, unverifiableSince }, now)
-    const open = activity !== 'none' && !expired
-    const running = open && activity !== 'idle'
-    const timedOut = activity === 'none' ? false : expired
+    const state = computeWorkerWindow(activity, prior, reasons.has('turn-ended'), this.deps.now())
     const pane = conversationPane(linked.link, linked.workspace.worktreeId)
-    const nextWatch = open ? watch : EMPTY_WORKER_WATCH
+    const nextWatch = state.open ? watch : EMPTY_WORKER_WATCH
     this.watches.update(paneKey, prior?.watch, nextWatch)
     this.tracked.set(paneKey, {
       pane,
       sessionId: linked.link.sessionId,
-      running,
-      open,
-      timedOut,
-      since,
-      unverifiableSince,
+      ...state,
       watch: nextWatch
     })
     const told = prior ? prior.running : reasons.has('watch') ? undefined : false
-    if (running !== told) {
-      this.deps.emit({ kind: 'workers', ...pane, running })
+    if (state.running !== told) {
+      this.deps.emit({ kind: 'workers', ...pane, running: state.running })
     }
   }
 
-  private forget(paneKey: string): void {
-    this.removeTracked(paneKey, true)
-  }
-
-  /** Drops tracking for a conversation already announced as unlinked without emitting a workers event. */
+  /** Drops tracking for an unlinked conversation without emitting a workers event. */
   drop(paneKey: string): void {
     this.known.delete(paneKey)
-    this.removeTracked(paneKey, false)
+    this.forget(paneKey, false)
   }
 
-  private removeTracked(paneKey: string, emitStop: boolean): void {
+  private forget(paneKey: string, emitStop = true): void {
     const tracked = this.tracked.get(paneKey)
     if (!tracked) {
       return
@@ -301,8 +285,18 @@ export class ConversationWorkers {
       this.tracked.values(),
       this.watches.remotePollPanes.size > 0,
       () => this.expireDeadlines(),
+      () => this.recheckStaleStatuses(),
       () => this.checkAffected(this.watches.remotePollPanes, 'poll')
     )
+  }
+
+  private recheckStaleStatuses(): void {
+    const now = this.deps.now()
+    for (const [paneKey, tracked] of this.tracked) {
+      if (tracked.open && (tracked.watch.statusExpiresAt ?? Infinity) <= now) {
+        void this.check(paneKey, 'event')
+      }
+    }
   }
 
   // Expiry clears connector presence without settling the worker or polling the host.

@@ -5,6 +5,7 @@ import {
   type OrchestrationSessionWorker
 } from '../../../../../../shared/orchestration-session-workers'
 import { chatPaneKey } from '../../../../../../shared/agent-session/view/structured-agent-session-projection'
+import { AGENT_STATUS_STALE_AFTER_MS } from '../../../../../../shared/agent-status/contracts/agent-status-freshness'
 import { parseAppSshPtyId } from '../../../../../../shared/remote-runtime/ssh/ssh-pty-id'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import { prefetchedSessionParties } from '../../../../orchestration/addressing/session-party-reader'
@@ -41,6 +42,7 @@ export type SessionWorkerActivityFacts = Pick<
   paneKey?: string | null
   ptyId?: string | null
   chatSessionId?: string | null
+  statusExpiresAt?: number | null
 }
 
 export type ConnectorWorkerActivityRuntime = SessionWorkersRuntime &
@@ -97,6 +99,7 @@ export async function readConnectorWorkerActivity(
       )
     )
   }
+  const federatedIds = new Set(federated.map((row) => row.dispatch_id))
   for (const { fleet, chatStatusRows } of projections) {
     for (const projected of fleet.workers) {
       const durable = fleet.durable.get(projected.dispatchId)
@@ -107,19 +110,26 @@ export async function readConnectorWorkerActivity(
       const worker = await withStructuredLiveness(runtime, db, projected, durable)
       const state = sessionWorkerState(worker, durable)
       const running = sessionWorkerIsRunning({ state })
+      const isFederated = federatedIds.has(projected.dispatchId)
       const chatSessionId = running ? workerChatSessionId(db, worker.dispatchId, durable) : null
       const paneKey =
-        running && worker.host.kind === 'local'
+        running && !isFederated
           ? chatSessionId
             ? chatPaneKey(chatSessionId)
             : durable.paneKey
           : null
       const ptyId =
-        running && worker.host.kind === 'local' && !chatSessionId
-          ? resolveWorkerPtyId(runtime, durable)
-          : null
+        running && !isFederated && !chatSessionId ? resolveWorkerPtyId(runtime, durable) : null
       const sshTargetId = ptyId ? (parseAppSshPtyId(ptyId)?.connectionId ?? null) : null
       const remoteHostId = worker.host.kind === 'remote' ? worker.host.id : sshTargetId
+      const statusExpiresAt =
+        running &&
+        !isFederated &&
+        !chatSessionId &&
+        worker.evidence.liveStatus === 'fresh' &&
+        worker.evidence.lastObservedAt !== null
+          ? worker.evidence.lastObservedAt + AGENT_STATUS_STALE_AFTER_MS
+          : null
       facts.push({
         state,
         // Only a live worker's activity is read, and only its chat's row needs the structured identity.
@@ -136,11 +146,12 @@ export async function readConnectorWorkerActivity(
         pendingQuestion: hasPendingQuestion(worker),
         host: worker.host.kind,
         ...(remoteHostId ? { remoteHostId } : {}),
-        // Federated remote observations are read-driven; local and relay-exit workers are event-driven.
-        ...(running && worker.host.kind === 'remote' ? { needsRemotePoll: true } : {}),
+        // Federated remote observations are read-driven; local and SSH-relay workers are event-driven.
+        ...(running && isFederated ? { needsRemotePoll: true } : {}),
         ...(paneKey ? { paneKey } : {}),
         ...(ptyId ? { ptyId } : {}),
-        ...(chatSessionId ? { chatSessionId } : {})
+        ...(chatSessionId ? { chatSessionId } : {}),
+        ...(statusExpiresAt !== null ? { statusExpiresAt } : {})
       })
     }
   }
@@ -151,17 +162,11 @@ function resolveWorkerPtyId(
   runtime: ConnectorWorkerActivityRuntime,
   durable: FleetDurableWorker
 ): string | null {
-  if (durable.paneKey && typeof runtime.resolveTerminalPane === 'function') {
-    try {
-      const resolved = runtime.resolveTerminalPane(durable.paneKey)
-      if (resolved.ptyId) {
-        return resolved.ptyId
-      }
-    } catch {
-      // Closed or unknown pane.
-    }
+  try {
+    return (durable.paneKey && runtime.resolveTerminalPane?.(durable.paneKey).ptyId) || null
+  } catch {
+    return null
   }
-  return null
 }
 
 function workerChatSessionId(

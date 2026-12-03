@@ -263,14 +263,15 @@ function forgetOld(cache: Cache, now: number): void {
   }
 }
 
-/** Forces the next read for a reconnected paired host to refresh cached observations immediately. */
-export function markFederatedFleetEnvironmentStale(
-  db: OrchestrationDb,
-  environmentId: string
-): void {
-  for (const entry of caches.get(db)?.entries.values() ?? []) {
+/** Drops cached entries for a reconnected paired host so the next read fetches fresh verdicts. */
+export function forgetFederatedFleetEnvironment(db: OrchestrationDb, environmentId: string): void {
+  const entries = caches.get(db)?.entries
+  if (!entries) {
+    return
+  }
+  for (const [id, entry] of entries) {
     if (entry.environmentId === environmentId) {
-      entry.at = 0
+      entries.delete(id)
     }
   }
 }

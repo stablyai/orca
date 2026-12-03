@@ -94,6 +94,7 @@ function createHarness(links: LinkedConversation[]) {
   const workersBySession = new Map<string, ConversationWorkerFact[]>()
   const readCalls: string[][] = []
   let failReads = false
+  let readGate: (() => Promise<void>) | null = null
   let handlers: ConversationWorkersEventHandlers | null = null
   const subscribeDisposed = vi.fn()
   const ptyListeners = new Map<string, Set<() => void>>()
@@ -103,10 +104,18 @@ function createHarness(links: LinkedConversation[]) {
     workers: {
       read: async (sessionIds: readonly string[]) => {
         readCalls.push([...sessionIds])
+        const snapshot = new Map(
+          sessionIds.map((id) => [id, [...(workersBySession.get(id) ?? [])]])
+        )
+        if (readGate) {
+          const gate = readGate
+          readGate = null
+          await gate()
+        }
         if (failReads) {
           throw new Error('transport_timeout')
         }
-        return new Map(sessionIds.map((id) => [id, workersBySession.get(id) ?? []]))
+        return snapshot
       },
       subscribe: (nextHandlers: ConversationWorkersEventHandlers) => {
         handlers = nextHandlers
@@ -147,12 +156,21 @@ function createHarness(links: LinkedConversation[]) {
     clock,
     workers,
     workersBySession,
+    byPane,
     readCalls,
     events,
     ptyListeners,
     subscribeDisposed,
     setFailReads: (value: boolean) => {
       failReads = value
+    },
+    pauseNextRead: () => {
+      let release!: () => void
+      const wait = new Promise<void>((resolve) => {
+        release = resolve
+      })
+      readGate = () => wait
+      return release
     },
     getHandlers: () => handlers,
     emitPtyExit: (ptyId: string) => {
@@ -430,6 +448,113 @@ describe('ConversationWorkers (event-driven lifecycle, deadlines, and scoped rem
     await flushMicrotasks()
     expect(harness.readCalls).toEqual([])
   })
+
+  it('re-checks when a pane status transitions while an initial read is in flight', async () => {
+    const conv = makeLinked('s-race')
+    const harness = createHarness([conv])
+    harness.workers.start()
+
+    harness.workersBySession.set('s-race', [
+      {
+        state: 'working',
+        activity: 'working',
+        pendingQuestion: false,
+        host: 'local',
+        paneKey: 'term:w-race'
+      }
+    ])
+    const releaseRead = harness.pauseNextRead()
+    const checkPromise = harness.workers.check(conv.link.paneKey, 'turn-ended')
+    await flushMicrotasks()
+
+    // While read is in flight, the worker transitions to waiting before watches register term:w-race.
+    expect(harness.getHandlers()!.isReading?.()).toBe(true)
+    harness.workersBySession.set('s-race', [
+      {
+        state: 'working',
+        activity: 'waiting',
+        pendingQuestion: false,
+        host: 'local',
+        paneKey: 'term:w-race'
+      }
+    ])
+    harness.getHandlers()!.noteDirtyPane?.('term:w-race')
+
+    releaseRead()
+    await checkPromise
+    await flushMicrotasks()
+    expect(harness.events.at(-1)).toMatchObject({ kind: 'workers', running: false })
+  })
+
+  it('does not leak watches or emit workers when drop() runs during an in-flight read', async () => {
+    const conv = makeLinked('s-drop')
+    const harness = createHarness([conv])
+    harness.workers.start()
+
+    harness.workersBySession.set('s-drop', [
+      {
+        state: 'working',
+        activity: 'working',
+        pendingQuestion: false,
+        host: 'local',
+        paneKey: 'term:w-drop',
+        ptyId: 'pty-drop'
+      }
+    ])
+    const releaseRead = harness.pauseNextRead()
+    const checkPromise = harness.workers.check(conv.link.paneKey, 'event')
+    await flushMicrotasks()
+
+    // Chat unlinks while read is in flight.
+    harness.byPane.delete(conv.link.paneKey)
+    harness.workers.drop(conv.link.paneKey)
+
+    releaseRead()
+    await checkPromise
+    await flushMicrotasks()
+    expect(harness.events).toEqual([])
+    expect(harness.ptyListeners.size).toBe(0)
+    expect(harness.clock.timers.size).toBe(0)
+  })
+
+  it('arms a one-shot staleness wake so a silently hung terminal decays to unverifiable and clears at 15m', async () => {
+    const conv = makeLinked('s-stale')
+    const harness = createHarness([conv])
+    harness.workers.start()
+
+    const staleAt = harness.clock.now() + 30 * 60 * 1000
+    harness.workersBySession.set('s-stale', [
+      {
+        state: 'working',
+        activity: 'working',
+        pendingQuestion: false,
+        host: 'local',
+        paneKey: 'term:w-stale',
+        statusExpiresAt: staleAt
+      }
+    ])
+    await harness.workers.check(conv.link.paneKey, 'turn-ended')
+    expect(harness.events.at(-1)).toMatchObject({ kind: 'workers', running: true })
+
+    // When status goes stale at 30m, one-shot staleness wake triggers one read -> unverifiable -> 15m cap.
+    harness.workersBySession.set('s-stale', [
+      {
+        state: 'unverifiable',
+        activity: 'unknown',
+        pendingQuestion: false,
+        host: 'local',
+        paneKey: 'term:w-stale'
+      }
+    ])
+    harness.clock.advance(30 * 60 * 1000)
+    await flushMicrotasks()
+    expect(harness.workers.runningOf(conv.link.paneKey)).toBe(true)
+
+    harness.clock.advance(CONVERSATION_WORKERS_MAX_UNVERIFIABLE_MS)
+    await flushMicrotasks()
+    expect(harness.events.at(-1)).toMatchObject({ kind: 'workers', running: false })
+    expect(harness.clock.timers.size).toBe(0)
+  })
 })
 
 describe('runtimeConversationWorkersHost', () => {
@@ -526,16 +651,18 @@ describe('runtimeConversationWorkersHost', () => {
       targetId: 'ssh-a',
       state: { targetId: 'ssh-a', status: 'disconnected', error: null, reconnectAttempt: 0 }
     })
+    // Disconnect edge notifies so affected SSH workers arm their 15m unverifiable bound.
+    expect(onRemoteHostReconnected).toHaveBeenCalledTimes(2)
     clientListener!({
       type: 'sshStateChanged',
       targetId: 'ssh-a',
       state: { targetId: 'ssh-a', status: 'connected', error: null, reconnectAttempt: 0 }
     })
-    expect(onRemoteHostReconnected).toHaveBeenCalledTimes(2)
+    expect(onRemoteHostReconnected).toHaveBeenCalledTimes(3)
 
     // Paired environment verified triggers reconnect reconciliation.
     verifiedListener!('env-paired-1')
-    expect(onRemoteHostReconnected).toHaveBeenCalledTimes(3)
+    expect(onRemoteHostReconnected).toHaveBeenCalledTimes(4)
     expect(onRemoteHostReconnected).toHaveBeenLastCalledWith('env-paired-1')
 
     // Durable session worker change forwards sessionId.

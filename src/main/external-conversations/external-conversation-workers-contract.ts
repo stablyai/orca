@@ -19,6 +19,7 @@ export type ConversationWorkerFact = Pick<
   paneKey?: string | null
   ptyId?: string | null
   chatSessionId?: string | null
+  statusExpiresAt?: number | null
 }
 
 export type ConversationWorkersEventHandlers = {
@@ -26,14 +27,15 @@ export type ConversationWorkersEventHandlers = {
   onPaneChanged: (paneKey: string) => void
   onChatSessionChanged: (chatSessionId: string) => void
   onRemoteHostReconnected: (hostId: string) => void
+  noteDirtyPane?: (paneKey: string) => void
+  noteDirtyChatSession?: (chatSessionId: string) => void
+  isReading?: () => boolean
   isWatchingPane: (paneKey: string) => boolean
   isWatchingChatSession: (chatSessionId: string) => boolean
 }
 
 export type ConversationWorkersHost = {
-  read: (
-    sessionIds: readonly string[]
-  ) => Promise<ReadonlyMap<string, readonly ConversationWorkerFact[]>>
+  read: (ids: readonly string[]) => Promise<ReadonlyMap<string, readonly ConversationWorkerFact[]>>
   subscribe?: (handlers: ConversationWorkersEventHandlers) => () => void
   subscribePtyExit?: (ptyId: string, onExit: () => void) => () => void
 }
@@ -44,16 +46,12 @@ export type ConversationWorkerWatch = {
   ptyIds: ReadonlySet<string>
   chatSessionIds: ReadonlySet<string>
   remoteHostIds: ReadonlySet<string>
-}
-
-export type ConversationWorkerReading = {
-  activity: ConversationWorkerActivity
-  watch?: ConversationWorkerWatch
+  statusExpiresAt?: number | null
 }
 
 export type ConversationWorkerAnswer =
   | ConversationWorkerActivity
-  | ConversationWorkerReading
+  | { activity: ConversationWorkerActivity; watch?: ConversationWorkerWatch }
   | 'unread'
 
 const EMPTY_SET: ReadonlySet<string> = new Set()
@@ -73,68 +71,65 @@ export async function conversationWorkerActivities(
     return null
   }
   const refused = new Set(
-    links.flatMap((link) =>
-      link.bot && host.bots?.refusal(link.bot.botId) ? [link.sessionId] : []
-    )
+    links.flatMap((l) => (l.bot && host.bots?.refusal(l.bot.botId) ? [l.sessionId] : []))
   )
-  const read = links.flatMap((link) => (refused.has(link.sessionId) ? [] : [link.sessionId]))
+  const read = [...new Set(links.flatMap((l) => (refused.has(l.sessionId) ? [] : [l.sessionId])))]
   let workers: Awaited<ReturnType<ConversationWorkersHost['read']>> | null = new Map()
   if (read.length > 0) {
     try {
-      workers = await host.workers.read([...new Set(read)])
+      workers = await host.workers.read(read)
     } catch (error) {
       console.warn('[connector] could not read conversations’ workers', error)
       workers = null
     }
   }
   return new Map(
-    links.map((link): [string, ConversationWorkerAnswer] => [
-      link.sessionId,
-      refused.has(link.sessionId)
+    links.map((l): [string, ConversationWorkerAnswer] => [
+      l.sessionId,
+      refused.has(l.sessionId)
         ? 'none'
         : workers
-          ? workerReadingOf(workers.get(link.sessionId) ?? [])
+          ? workerReadingOf(workers.get(l.sessionId) ?? [])
           : 'unread'
     ])
   )
 }
 
-export function conversationWorkerHostDeps(host: {
+export const conversationWorkerHostDeps = (host: {
   workers?: ConversationWorkersHost
   bots?: ConversationBots
-}) {
-  return {
-    workerActivities: (links: readonly ExternalConversationLink[]) =>
-      conversationWorkerActivities(host, links),
-    workerSubscriptions: {
-      subscribeWorkers: (handlers: ConversationWorkersEventHandlers) =>
-        host.workers?.subscribe?.(handlers) ?? (() => {}),
-      subscribePtyExit: (ptyId: string, onExit: () => void) =>
-        host.workers?.subscribePtyExit?.(ptyId, onExit) ?? (() => {})
-    }
+}) => ({
+  workerActivities: (links: readonly ExternalConversationLink[]) =>
+    conversationWorkerActivities(host, links),
+  workerSubscriptions: {
+    subscribeWorkers: (h: ConversationWorkersEventHandlers) =>
+      host.workers?.subscribe?.(h) ?? (() => {}),
+    subscribePtyExit: (id: string, fn: () => void) =>
+      host.workers?.subscribePtyExit?.(id, fn) ?? (() => {})
   }
-}
+})
 
-export function resolveConversationWorkerReading(
+export const resolveConversationWorkerReading = (
   answer: ConversationWorkerAnswer,
   prior: { running: boolean; open: boolean; watch: ConversationWorkerWatch } | undefined
-): { activity: ConversationWorkerActivity; watch: ConversationWorkerWatch } {
-  if (answer === 'unread') {
-    return {
-      activity: prior?.running ? 'unverifiable' : prior?.open ? 'idle' : 'none',
-      watch: prior?.watch ?? EMPTY_WORKER_WATCH
-    }
-  }
-  return typeof answer === 'string'
-    ? { activity: answer, watch: EMPTY_WORKER_WATCH }
-    : { activity: answer.activity, watch: answer.watch ?? EMPTY_WORKER_WATCH }
-}
+): { activity: ConversationWorkerActivity; watch: ConversationWorkerWatch } =>
+  answer === 'unread'
+    ? {
+        activity: prior?.running ? 'unverifiable' : prior?.open ? 'idle' : 'none',
+        watch: prior?.watch ?? EMPTY_WORKER_WATCH
+      }
+    : typeof answer === 'string'
+      ? { activity: answer, watch: EMPTY_WORKER_WATCH }
+      : { activity: answer.activity, watch: answer.watch ?? EMPTY_WORKER_WATCH }
 
-function workerReadingOf(workers: readonly ConversationWorkerFact[]): ConversationWorkerReading {
+const strSet = (vals: (string | null | undefined)[]) =>
+  new Set(vals.filter((v): v is string => Boolean(v)))
+
+function workerReadingOf(workers: readonly ConversationWorkerFact[]) {
   const running = workers.filter(sessionWorkerIsRunning)
   const activity: ConversationWorkerActivity = running.some(sessionWorkerIsWorking)
     ? 'working'
-    : running.some((worker) => worker.state === 'unverifiable')
+    : running.some((w) => w.state === 'unverifiable')
       ? 'unverifiable'
       : running.length > 0
         ? 'idle'
@@ -142,30 +137,18 @@ function workerReadingOf(workers: readonly ConversationWorkerFact[]): Conversati
   if (running.length === 0) {
     return { activity, watch: EMPTY_WORKER_WATCH }
   }
-  let needsRemotePoll = false
-  const paneKeys = new Set<string>()
-  const ptyIds = new Set<string>()
-  const chatSessionIds = new Set<string>()
-  const remoteHostIds = new Set<string>()
-  for (const worker of running) {
-    if (worker.needsRemotePoll ?? worker.host === 'remote') {
-      needsRemotePoll = true
-    }
-    if (worker.paneKey) {
-      paneKeys.add(worker.paneKey)
-    }
-    if (worker.ptyId) {
-      ptyIds.add(worker.ptyId)
-    }
-    if (worker.chatSessionId) {
-      chatSessionIds.add(worker.chatSessionId)
-    }
-    if (worker.remoteHostId) {
-      remoteHostIds.add(worker.remoteHostId)
-    }
-  }
+  const expires = running.flatMap((w) =>
+    typeof w.statusExpiresAt === 'number' ? [w.statusExpiresAt] : []
+  )
   return {
     activity,
-    watch: { needsRemotePoll, paneKeys, ptyIds, chatSessionIds, remoteHostIds }
+    watch: {
+      needsRemotePoll: running.some((w) => w.needsRemotePoll ?? w.host === 'remote'),
+      paneKeys: strSet(running.map((w) => w.paneKey)),
+      ptyIds: strSet(running.map((w) => w.ptyId)),
+      chatSessionIds: strSet(running.map((w) => w.chatSessionId)),
+      remoteHostIds: strSet(running.map((w) => w.remoteHostId)),
+      ...(expires.length > 0 ? { statusExpiresAt: Math.min(...expires) } : {})
+    }
   }
 }
