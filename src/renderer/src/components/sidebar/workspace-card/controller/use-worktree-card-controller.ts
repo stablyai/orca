@@ -49,7 +49,8 @@ export function useWorktreeCardController(props: ResolvedWorktreeCardProps) {
     comment: showComment,
     ports: showPorts
   } = foundation.cardDetails
-  const shouldRefreshHostedReview = foundation.newCardStyle ? showStatus : showPR
+  const shouldRefreshHostedReview =
+    foundation.newCardStyle && !foundation.newCardStyleV2 ? showStatus : showPR
   const detailsHoverControl = useWorktreeCardDetailsHoverControl()
   const hoverDetailsOpen = detailsHoverControl.hoverOpen
   const { closeHover } = detailsHoverControl
@@ -169,6 +170,7 @@ export function useWorktreeCardController(props: ResolvedWorktreeCardProps) {
     linkedAzureDevOpsPR: review.linkedAzureDevOpsPR,
     linkedGiteaPR: review.linkedGiteaPR,
     newCardStyle: foundation.newCardStyle,
+    newCardStyleV2: foundation.newCardStyleV2,
     compactCards: foundation.compactCards,
     cardDetails: foundation.cardDetails,
     agentActivityDisplayMode: foundation.agentActivityDisplayMode,

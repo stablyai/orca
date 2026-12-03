@@ -79,6 +79,24 @@ it('auto-approves only unclaimed agy permissions while running in full-access', 
     // Switching the session into plan mode stops auto-approval until it leaves plan mode.
     options.adoptConfigOptions(modeConfig('plan'))
     expect(await onPermission(baseRequest, context)).toEqual(PROMPTED)
+
+    // Approve for me (auto) lets agy review requests; anything agy still asks must reach the user.
+    const autoOptions = new AcpStructuredOptions(spec.dialect)
+    autoOptions.adoptConfigOptions(modeConfig('auto'))
+    const autoChild = {
+      lane: {},
+      spec,
+      options: autoOptions,
+      ...acpLaunchPermission(spec, false, 'auto'),
+      turns: { acceptsRequests: true }
+    }
+    const onAuto = acpStructuredPermissionHandler(
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: handler reads only these fields.
+      () => autoChild as never,
+      spec,
+      prompts
+    )
+    expect(await onAuto(baseRequest, context)).toEqual(PROMPTED)
   }
 
   // An agent reporting its full-access mode cannot escalate an Ask chat into auto-approval.

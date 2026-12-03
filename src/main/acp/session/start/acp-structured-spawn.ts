@@ -10,6 +10,7 @@ import {
   connectAcpWithSpawnAdmission,
   currentAcpLaunchAccount
 } from '../../launch/acp-structured-launch-preparation'
+import { acpProcessCwd } from '../../launch/acp-launch-invocation'
 import {
   acpProcessEnvironment,
   type AcpStructuredLaunch
@@ -17,6 +18,7 @@ import {
 import type { AcpStructuredOptions } from '../../options/acp-structured-options'
 import { launchRelayedAcpAgent, type AcpRelayedProcess } from '../../process/acp-kept-agent'
 import { keptAcpLaunchPermission } from '../../process/acp-kept-launch-permission'
+import { acpSpecRelays } from '../../process/acp-relay-work-markers'
 import type { AcpStructuredConnection } from '../../process/acp-structured-connection'
 import type { AcpStructuredPrompts } from '../../requests/acp-structured-prompts'
 import { withAcpUrlElicitation } from '../../requests/acp-url-elicitation'
@@ -74,11 +76,23 @@ export async function spawnAcpStructuredConnection(input: {
     },
     async (releaseWindow, handoff) => {
       const admit = directProviderSpawnAdmission()
+      const resolveProcessCwd = () =>
+        acpProcessCwd(launch).catch(async (error: unknown) => {
+          await launch.release?.().catch(() => undefined)
+          throw error
+        })
+      // Relay candidates need their cwd for routing. Direct-only launches can wait for admission.
+      const processCwd = admit && !acpSpecRelays(deps.spec) ? undefined : await resolveProcessCwd()
       const preflighted = admit
         ? undefined
         : await acpLaunchConnect(deps, launch, closedBeforeSpawn)
-      const { command, args, cwd } = launch
-      const processLaunch = { command, args, cwd, ...acpProcessEnvironment(launch) }
+      const { command, args } = launch
+      const processLaunch = {
+        command,
+        args,
+        cwd: processCwd ?? launch.cwd,
+        ...acpProcessEnvironment(launch)
+      }
       const shared = acpSharedToolLaunch(launch, { sessionId })
       const relayed = await shared.relay((kept) =>
         launchRelayedAcpAgent(input, kept, processLaunch)
@@ -96,49 +110,54 @@ export async function spawnAcpStructuredConnection(input: {
         const fullAccess = launchPermission.permission === 'full-access'
         const connection = await shared.beforeSpawn(
           connectAcpWithSpawnAdmission(relayed ? undefined : admit, launch.release, async () => {
+            const cwd = processCwd ?? (await resolveProcessCwd())
             const connect = preflighted ?? (await acpLaunchConnect(deps, launch, closedBeforeSpawn))
             // The last wait before the synchronous spawn.
             const spawning = await currentAcpLaunchAccount(launch, closedBeforeSpawn)
-            const connection = shared.connecting(connect)(processLaunch, {
-              ...(relayed ? { relayed } : {}),
-              clientInfo: acpClientInfo(spec),
-              // Only a chat can show a URL request's card, so other connections never advertise it.
-              clientCapabilities: withAcpUrlElicitation(spec.dialect.clientCapabilities),
-              retryBusyPrompts: spec.agent === 'omp',
-              ...(spec.signIn ? { signIn: spec.signIn } : {}),
-              ...acpRunRequests(launch, input.getSession, input.prompts),
-              onExtensionNotification: (method, params) =>
-                whenLane(() => {
-                  relayed?.turns.observeSessionUpdate(params)
-                  if (slot.reattaching) {
-                    slot.history?.keep(method, params)
-                  }
-                  const sent = slot.reattaching ? asReattachHistory(params) : params
-                  slot.lane?.apply(slot.lane.translator.notification(method, sent, now()))
-                }),
-              onDiagnostic: (message) =>
-                deps.logger?.warn('ACP agent protocol diagnostic', {
-                  scope: 'acp-diagnostic',
-                  sessionId,
-                  message
-                }),
-              // Protocol loss may leave the process alive; stdout EOF alone does not trigger this.
-              onClose: (error) => {
-                slot.disposeChildObserver?.()
-                const session = input.getSession()
-                session?.historyCatchUp?.abort()
-                input.onConnectionLost(session, error)
-              },
-              // Read final diagnostics at process exit, which may follow stdout EOF.
-              onExit: () => {
-                slot.disposeChildObserver?.()
-                releaseWindow()
-                sharedTools?.end()
-                const session = input.getSession()
-                session?.historyCatchUp?.abort()
-                input.onExit(session)
+            const connection = shared.connecting(connect)(
+              { ...processLaunch, cwd },
+              {
+                ...(relayed ? { relayed } : {}),
+                clientInfo: acpClientInfo(spec),
+                // Only a chat can show a URL request's card, so other connections never advertise it.
+                clientCapabilities: withAcpUrlElicitation(spec.dialect.clientCapabilities),
+                retryBusyPrompts: spec.agent === 'omp',
+                concurrentPrompts: spec.dialect.promptSteers === true,
+                ...(spec.signIn ? { signIn: spec.signIn } : {}),
+                ...acpRunRequests(launch, input.getSession, input.prompts),
+                onExtensionNotification: (method, params) =>
+                  whenLane(() => {
+                    relayed?.turns.observeSessionUpdate(params)
+                    if (slot.reattaching) {
+                      slot.history?.keep(method, params)
+                    }
+                    const sent = slot.reattaching ? asReattachHistory(params) : params
+                    slot.lane?.apply(slot.lane.translator.notification(method, sent, now()))
+                  }),
+                onDiagnostic: (message) =>
+                  deps.logger?.warn('ACP agent protocol diagnostic', {
+                    scope: 'acp-diagnostic',
+                    sessionId,
+                    message
+                  }),
+                // Protocol loss may leave the process alive; stdout EOF alone does not trigger this.
+                onClose: (error) => {
+                  slot.disposeChildObserver?.()
+                  const session = input.getSession()
+                  session?.historyCatchUp?.abort()
+                  input.onConnectionLost(session, error)
+                },
+                // Read final diagnostics at process exit, which may follow stdout EOF.
+                onExit: () => {
+                  slot.disposeChildObserver?.()
+                  releaseWindow()
+                  sharedTools?.end()
+                  const session = input.getSession()
+                  session?.historyCatchUp?.abort()
+                  input.onExit(session)
+                }
               }
-            })
+            )
             if (!spec.permissionModeConfig) {
               input.options.applied.set('permissionMode', fullAccess ? 'full-access' : 'ask')
             }

@@ -257,3 +257,116 @@ export const answeredOwnerReply = defineFixture({
     </div>
   )
 })
+
+// Every row kind in one Activity, at the narrowest pane, with an edit's before and after open: each is
+// the same card, its body flush with the avatar.
+const everyKindItem = makeTestBotItem(1502, {
+  title: 'Merge fix B and prepare the patch release',
+  owner: { botId: fixtureCos.id, name: 'Release helper' },
+  status: 'waiting',
+  wait: { text: 'Release smoke check on the tag', at: minutes(200) },
+  links: [
+    {
+      kind: 'dispatch',
+      ref: 'ctx_failed',
+      latest: null,
+      title: 'Tag the patch release',
+      state: 'failed',
+      host: null,
+      startedAt: minutes(40),
+      settledAt: minutes(45),
+      report: null,
+      reason: 'Agent process lost; its terminal host or session is gone',
+      pr: null
+    },
+    {
+      kind: 'dispatch',
+      ref: 'ctx_done',
+      latest: null,
+      title: 'Run the release smoke check',
+      state: 'completed',
+      host: null,
+      startedAt: minutes(50),
+      settledAt: minutes(70),
+      report: { subject: 'Smoke check passed on the merge commit', body: null },
+      pr: null
+    }
+  ]
+})
+const everyKindEvents: BotItemEvent[] = [
+  { id: 'k1', kind: 'made', actor: by, data: {}, at: minutes(0) },
+  {
+    id: 'k2',
+    kind: 'edited',
+    actor: by,
+    data: { fields: { doneMeans: { from: 'Fix B merged', to: 'Fix B merged and tagged' } } },
+    at: minutes(1)
+  },
+  { id: 'k3', kind: 'linked', actor: by, data: { links: [PR] }, at: minutes(2) },
+  {
+    id: 'k4',
+    kind: 'linked',
+    actor: by,
+    data: { links: ['automation:w-a'], automations: [watchFacts('w-a')] },
+    at: minutes(3)
+  },
+  {
+    id: 'k5',
+    kind: 'wait_ended',
+    actor: orca,
+    data: { ...watchFacts('w-a'), ending: { kind: 'deadline', at: minutes(10) }, chatId: 'c1' },
+    at: minutes(10)
+  },
+  { id: 'k6', kind: 'snoozed', actor: by, data: { until: minutes(90) }, at: minutes(11) },
+  { id: 'k7', kind: 'unsnoozed', actor: orca, data: { early: true }, at: minutes(12) },
+  { id: 'k8', kind: 'snoozed', actor: { kind: 'owner' }, data: {}, at: minutes(13) },
+  { id: 'k9', kind: 'unsnoozed', actor: { kind: 'owner' }, data: {}, at: minutes(14) },
+  {
+    id: 'k10',
+    kind: 'status',
+    actor: by,
+    data: { from: 'planned', to: 'working', note: noteEvents[2]!.data.note },
+    at: minutes(15)
+  },
+  {
+    id: 'k11',
+    kind: 'commented',
+    actor: by,
+    data: { text: 'Merged fix B into main.' },
+    at: minutes(20)
+  },
+  {
+    id: 'k12',
+    kind: 'commented',
+    actor: { kind: 'owner' },
+    data: { text: 'Hold tagging until the smoke check passes.' },
+    at: minutes(21)
+  },
+  { id: 'k13', kind: 'status', actor: by, data: { from: 'working', to: 'done' }, at: minutes(80) },
+  {
+    id: 'k14',
+    kind: 'status',
+    actor: { kind: 'owner' },
+    data: { from: 'done', to: 'working' },
+    at: minutes(90)
+  },
+  {
+    id: 'k15',
+    kind: 'status',
+    actor: by,
+    data: { from: 'working', to: 'waiting' },
+    at: minutes(200)
+  }
+]
+
+export const everyKindNarrow = defineFixture({
+  width: 340,
+  render: () => (
+    <div className="bg-sidebar px-3.5 py-3">
+      <BotItemActivityList bot={bot} item={everyKindItem} events={everyKindEvents} />
+    </div>
+  ),
+  interact: (frame) => {
+    frame.querySelector<HTMLButtonElement>('button[aria-expanded="false"]')?.click()
+  }
+})

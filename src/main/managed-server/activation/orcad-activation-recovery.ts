@@ -113,6 +113,14 @@ async function reconcileOrcadTransaction(
       }
     }
     // Recovery resumes the incumbent without applying the older snapshot.
+    if (options.skipIncumbentLaunch) {
+      return {
+        outcome: 'recovered',
+        resolution: 'restored-incumbent',
+        activeVersion: transaction.incumbentVersion,
+        readiness: null
+      }
+    }
     return reconcileOrcadDecommission(options, {
       action: 'keep-serving',
       version: transaction.incumbentVersion
@@ -133,16 +141,24 @@ async function reconcileOrcadTransaction(
     if (!activeVersion) {
       throw new Error('The committed activation record has no active version.')
     }
-    const identity = await resolveOrcadSlotIdentity(options, activeVersion)
     return {
       outcome: 'recovered',
       resolution: 'committed',
       activeVersion,
-      readiness: await ensureOrcadSlotServing(options, identity)
+      readiness: options.skipIncumbentLaunch
+        ? null
+        : await ensureOrcadSlotServing(
+            options,
+            await resolveOrcadSlotIdentity(options, activeVersion)
+          )
     }
   }
   let launchFailure: Error | undefined
-  if (transaction.operation === 'activate' && plan.launchedVersion) {
+  if (
+    !options.skipIncumbentLaunch &&
+    transaction.operation === 'activate' &&
+    plan.launchedVersion
+  ) {
     const readiness = await resumeInterruptedOrcadCandidate(options, transaction)
     if (readiness && 'outcome' in readiness) {
       return readiness
@@ -163,7 +179,7 @@ async function reconcileOrcadTransaction(
     launchedVersion: plan.launchedVersion,
     incumbent: plan.activeVersion
       ? await resolveOrcadSlotIdentity(options, plan.activeVersion)
-      : null,
+      : ((await options.fallbackIncumbent?.()) ?? null),
     restoreState: plan.restoreState,
     launchedFromState: plan.launchedFromState
   })

@@ -160,7 +160,22 @@ const AGENT_CLI_UPDATE_DEFINITIONS: Record<AgentCliUpdateAgent, AgentCliUpdateDe
   // `codebuddy update` follows how it was installed (npm, Homebrew or its native installer).
   codebuddy: { latest: () => npm('@tencent-ai/codebuddy-code'), plan: selfUpdate('update') },
   // `agy update` installs the build Google's manifest names, as its own background updater does.
-  antigravity: { latest: () => ({ kind: 'agy' }), plan: selfUpdate('update') }
+  antigravity: { latest: () => ({ kind: 'agy' }), plan: selfUpdate('update') },
+  // Official `dsh` ships via npm or bundled inside the DeepSeek Harness Desktop app.
+  dsh: {
+    latest: () => npm('@deepseek-ai/dsh'),
+    plan: (_installed, realPath) => {
+      const normalized = realPath.replaceAll('\\', '/')
+      const brew = homebrewUpgradeCommand('deepseek-harness', normalized)
+      if (brew) {
+        return { runnable: false, command: brew }
+      }
+      if (/\/DeepSeek Harness(?:\.app\/Contents)?\/Resources\/runtime\/cli\//i.test(normalized)) {
+        return { runnable: false, command: 'https://deepseek-harness.github.io/deepseek-harness/' }
+      }
+      return { runnable: false, command: 'npm install -g @deepseek-ai/dsh@latest' }
+    }
+  }
 }
 
 export function agentCliUpdateDefinition(agent: AgentCliUpdateAgent): AgentCliUpdateDefinition {

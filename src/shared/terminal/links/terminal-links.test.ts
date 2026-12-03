@@ -270,6 +270,23 @@ describe('terminal path helpers', () => {
     expect(guesses.map((link) => link.pathText)).toEqual(['console.log'])
   })
 
+  it.each([
+    ['.', '.'],
+    ['\\)', ')']
+  ])('preserves filename punctuation %s in a Markdown file URI', (suffix, filenameSuffix) => {
+    const destination = `file:///tmp/report.md${suffix}`
+    expect(extractTerminalFileLinks(`[Open report](${destination})`)).toEqual([
+      {
+        pathText: `/tmp/report.md${filenameSuffix}`,
+        line: null,
+        column: null,
+        startIndex: 14,
+        endIndex: 14 + destination.length,
+        displayText: destination
+      }
+    ])
+  })
+
   describe('plain-text file:// URIs', () => {
     it('does not also emit a bare-path link for the URI body', () => {
       const links = extractTerminalFileLinks('file:///Users/dev/orca/report.html')
