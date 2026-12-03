@@ -108,6 +108,7 @@ export function renderTabBarSurface(
       runtime,
       actions: itemActions,
       dropIndicatorByVisibleId,
+      disambiguatedTerminalTitles: itemProjection.disambiguatedTerminalTitles,
       activeClientHostedBrowserRowId,
       segments,
       itemOffset

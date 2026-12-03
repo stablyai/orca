@@ -43,6 +43,7 @@ import {
 
 export default function SortableTab({
   tab,
+  signalTitle,
   agent: tabAgent,
   unifiedTabId,
   groupId,
@@ -97,7 +98,7 @@ export default function SortableTab({
   )
   const { activityStatus, programProgress } = useTerminalTabActivity({
     id: statusTabId,
-    title: tab.title,
+    title: signalTitle ?? tab.title,
     launchAgent: tab.launchAgent
   })
 

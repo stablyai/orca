@@ -13,6 +13,8 @@ type SortableTabModel = Pick<
 
 export type SortableTabProps = {
   tab: SortableTabModel
+  /** Raw live title before folder-name fallback, so agent identity and activity read shell/default resets instead of a folder name. */
+  signalTitle?: string
   /** The tab's agent, resolved by the caller from its own source of truth (pane signals or the chat's provider). */
   agent: TerminalAgent | null
   unifiedTabId: string

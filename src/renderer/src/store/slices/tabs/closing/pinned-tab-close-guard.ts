@@ -1,5 +1,9 @@
 import { useAppStore } from '@/store'
-import { resolveUnifiedTabLabel } from '../../../../../../shared/workspace-layout/tab-groups/tab-title-resolution'
+import {
+  applyPlainShellDisambiguation,
+  disambiguatePlainShellTabTitles,
+  resolveUnifiedTabLabel
+} from '../../../../../../shared/workspace-layout/tab-groups/tab-title-resolution'
 import { readStructuredChatTabName } from '@/runtime/native-chat/naming/structured-chat-tab-name'
 import type { AppState } from '../../../types'
 
@@ -11,9 +15,34 @@ export function resolvePinnedTabLabel(
   const tab = (state.unifiedTabsByWorktree?.[worktreeId] ?? []).find(
     (candidate) => candidate.id === visibleId || candidate.entityId === visibleId
   )
-  return tab?.contentType === 'agent-session'
-    ? readStructuredChatTabName(tab, state)
-    : resolveUnifiedTabLabel(tab, state.settings?.tabAutoGenerateTitle === true)
+  if (tab?.contentType === 'agent-session') {
+    return readStructuredChatTabName(tab, state)
+  }
+  const generatedTitlesEnabled = state.settings?.tabAutoGenerateTitle === true
+  if (tab?.contentType === 'terminal') {
+    const worktreeTerminalTabs = state.tabsByWorktree?.[worktreeId] ?? []
+    const terminalTab = worktreeTerminalTabs.find((candidate) => candidate.id === tab.entityId)
+    if (terminalTab) {
+      const disambiguated = disambiguatePlainShellTabTitles(
+        worktreeTerminalTabs,
+        generatedTitlesEnabled
+      ).get(terminalTab.id)
+      return applyPlainShellDisambiguation(
+        {
+          ...terminalTab,
+          title: tab.label || terminalTab.title,
+          customTitle: tab.customLabel ?? terminalTab.customTitle,
+          quickCommandLabel: tab.quickCommandLabel ?? terminalTab.quickCommandLabel,
+          aiVaultTitle: tab.aiVaultTitle ?? terminalTab.aiVaultTitle,
+          generatedTitle: tab.generatedLabel ?? terminalTab.generatedTitle
+        },
+        generatedTitlesEnabled,
+        disambiguated,
+        tab.label
+      )
+    }
+  }
+  return resolveUnifiedTabLabel(tab, generatedTitlesEnabled)
 }
 
 /** Check unified id/entityId pin state before running-process confirmation. */

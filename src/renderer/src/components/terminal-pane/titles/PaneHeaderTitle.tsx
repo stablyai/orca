@@ -61,20 +61,22 @@ export const PaneHeaderTitle = memo(function PaneHeaderTitle({
           )}
         </span>
       </span>
-      <button
-        type="button"
-        className="pane-title-text"
-        title={title}
-        onClick={() => onStartRename(paneId, title)}
-        aria-label={t(
-          'auto.components.terminal.pane.TerminalPane.cc5a2dc706',
-          'Edit pane title: {{value0}}',
-          { value0: title }
-        )}
-      >
-        {title}
-      </button>
-      {detail ? <span className="pane-title-sub">{detail}</span> : null}
+      <span className="pane-title-labels">
+        <button
+          type="button"
+          className="pane-title-text"
+          title={title}
+          onClick={() => onStartRename(paneId, title)}
+          aria-label={t(
+            'auto.components.terminal.pane.TerminalPane.cc5a2dc706',
+            'Edit pane title: {{value0}}',
+            { value0: title }
+          )}
+        >
+          {title}
+        </button>
+        {detail ? <span className="pane-title-sub">{detail}</span> : null}
+      </span>
     </>
   )
 })

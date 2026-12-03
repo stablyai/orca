@@ -3,7 +3,6 @@ import type { AiVaultSessionTitle } from '../../ai-vault/contracts/ai-vault-sess
 import { aiVaultTitleOfSession } from '../../ai-vault/contracts/ai-vault-session-title'
 import { getRuntimePathBasename } from '../../file-access/cross-platform-path'
 import { clipAtWord, sliceAtCodeUnitLimit } from '../../text/surrogate-safe-text-slice'
-import { isShellProcess, titleShowsNoAgent } from '../process/shell-process-detection'
 import {
   generatedTitleReplacesExisting,
   generatedTitleSourceText
@@ -20,6 +19,13 @@ import {
   GENERATED_TAB_TITLE_SOURCE_SCAN_LIMIT
 } from './agent-tab-title'
 import { formatAgentTypeLabel } from './agent-type-label'
+import {
+  extractFolderTitle,
+  isBareShellTitle,
+  isNonMeaningfulTerminalTitle,
+  resolveMeaningfulShellOscTitle,
+  stripLeadingShellSpinner
+} from './plain-shell-title'
 
 export type PaneHeaderTitleSource =
   | 'rename'
@@ -63,36 +69,10 @@ export type PaneHeaderTitleSources = {
 }
 
 const FALLBACK_TITLE = 'Terminal'
-const DEFAULT_TERMINAL_TITLE_RE = /^terminal(?: \d+)?$/i
 const WINDOWS_SHELL_EXT_RE = /\.(?:exe|cmd|bat|ps1)$/i
-const LEADING_SHELL_SPINNER_RE =
-  /^(?:[\u2733\u2726\u23F2\u25C7\u270B\u25B2\u2800-\u28FF\u25D0-\u25D3]+\s*|\*\s+)/
 const PROMPT_CLAUSE_SPLIT_RE =
   /(?:[.!?;](?:\s|$)|[\u3002\uFF61\uFF01\uFF1F\uFF1B\n\r\u2028\u2029])/u
 const LEADING_CLAUSE_PUNCT_RE = /^[\s.!?;,\u3002\uFF61\uFF01\uFF1F\uFF1B\n\r\u2028\u2029]+/u
-
-function isBareShellTitle(value: string): boolean {
-  const trimmed = value.trim()
-  if (!trimmed) {
-    return false
-  }
-  const withoutLoginDash = trimmed.startsWith('-') ? trimmed.slice(1) : trimmed
-  return (
-    isShellProcess(trimmed) || (withoutLoginDash.length > 0 && isShellProcess(withoutLoginDash))
-  )
-}
-
-function isNonMeaningfulTerminalTitle(value: string, defaultTitle: string | undefined): boolean {
-  const trimmed = value.trim()
-  if (!trimmed) {
-    return true
-  }
-  return (
-    isBareShellTitle(trimmed) ||
-    titleShowsNoAgent(trimmed, defaultTitle) ||
-    DEFAULT_TERMINAL_TITLE_RE.test(trimmed)
-  )
-}
 
 function extractShellDisplayName(value: string): string {
   const unquoted = value.trim().replace(/^["']|["']$/g, '')
@@ -102,11 +82,6 @@ function extractShellDisplayName(value: string): string {
   const base = getRuntimePathBasename(unquoted) || unquoted
   const withoutLoginDash = base.startsWith('-') ? base.slice(1) : base
   return withoutLoginDash.replace(WINDOWS_SHELL_EXT_RE, '').trim()
-}
-
-function extractFolderName(folderPath: string | null | undefined): string {
-  const trimmed = folderPath?.trim()
-  return trimmed ? getRuntimePathBasename(trimmed) : ''
 }
 
 function promptFirstClauseTitle(prompt: string): string | null {
@@ -135,20 +110,6 @@ function resolvePromptTitle(
     : promptFirstClauseTitle(sourceText)
 }
 
-function stripLeadingShellSpinner(oscTitle: string): string {
-  return oscTitle.trim().replace(LEADING_SHELL_SPINNER_RE, '').trim()
-}
-
-function resolveMeaningfulShellOscTitle(
-  strippedOscTitle: string,
-  defaultTitle: string | undefined
-): string | null {
-  if (!strippedOscTitle || isNonMeaningfulTerminalTitle(strippedOscTitle, defaultTitle)) {
-    return null
-  }
-  return strippedOscTitle
-}
-
 function nonRepeatingSubLabel(
   title: string,
   candidates: readonly (string | null | undefined)[]
@@ -172,7 +133,7 @@ export function resolvePaneHeaderTitle(sources: PaneHeaderTitleSources): PaneHea
   const paneOscTitle =
     sources.oscTitle !== undefined ? (sources.oscTitle ?? '') : (status?.terminalTitle ?? '')
   const normalizedShellOscTitle = stripLeadingShellSpinner(paneOscTitle)
-  const folderName = extractFolderName(sources.folderPath)
+  const folderName = extractFolderTitle(sources.folderPath)
   const shellLabel =
     extractShellDisplayName(sources.shellName ?? '') ||
     (isBareShellTitle(normalizedShellOscTitle)
