@@ -13,6 +13,7 @@ const WELL_KNOWN_LABELS: Record<string, string> = {
   copilot: 'GitHub Copilot',
   opencode: 'OpenCode',
   opencode2: 'OpenCode 2',
+  codemaker: 'CodeMaker',
   'mimo-code': 'MiMo Code',
   kilo: 'Kilocode',
   cline: 'Cline',

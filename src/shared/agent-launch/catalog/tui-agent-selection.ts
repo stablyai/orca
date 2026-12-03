@@ -30,6 +30,7 @@ export const TUI_AGENT_AUTO_PICK_ORDER = [
   'copilot',
   'opencode2',
   'opencode',
+  'codemaker',
   'mimo-code',
   'ante',
   'trae',

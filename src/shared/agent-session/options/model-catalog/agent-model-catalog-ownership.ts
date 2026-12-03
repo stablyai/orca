@@ -22,6 +22,7 @@ export function usesModelSpecificAcpEfforts(agent: string): boolean {
   return (
     agent === 'opencode' ||
     agent === 'opencode2' ||
+    agent === 'codemaker' ||
     agent === 'omp' ||
     agent === 'kilo' ||
     agent === 'dsh'

@@ -12,6 +12,7 @@ export const SKILLS_CLI_AGENT_KEY_BY_TUI_AGENT = {
   autohand: 'autohand-code',
   opencode: 'opencode',
   opencode2: 'opencode',
+  codemaker: null,
   'mimo-code': null,
   pi: 'pi',
   omp: null,

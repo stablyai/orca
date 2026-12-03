@@ -85,6 +85,7 @@ export function structuredChatNamingDeps(
           'goose',
           'aug',
           'kilo',
+          'codemaker',
           'mimo-code',
           'droid',
           'qwen-code',

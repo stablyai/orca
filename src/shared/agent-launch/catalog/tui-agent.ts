@@ -7,6 +7,7 @@ export type TuiAgent =
   | 'autohand'
   | 'opencode'
   | 'opencode2' // OpenCode 2 beta
+  | 'codemaker' // CodeMaker (OpenCode 1.x fork)
   | 'mimo-code'
   | 'pi' // Pi (pi.dev)
   | 'omp' // OMP (omp.sh)
