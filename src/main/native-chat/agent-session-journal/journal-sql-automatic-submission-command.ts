@@ -94,6 +94,7 @@ export function applyJournalSqlAutomaticSubmissionCommand(
       messageId: card.messageId,
       fingerprint: card.fingerprint,
       body: card.body
+        ,...(card.targetSelection ? { targetSelection: card.targetSelection } : {})
     })
   }
   const restoreRequestEvents = checkpointJournalRequestEvents(db)

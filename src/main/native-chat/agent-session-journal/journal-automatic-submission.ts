@@ -2,6 +2,7 @@ import type { AgentSessionJournalPosition } from '../../../shared/agent-session/
 import type { AgentMessageSource } from '../../../shared/agent-session/journal/agent-session-message-source'
 import type { AgentJournalMessageItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import type { StructuredMessageSteeringInputs } from '../../../shared/agent-session/options/codex-message-compiler'
+import type { StructuredAgentSessionTargetSelection } from '../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import type { JournalCurrentWorkAuthority } from './journal-observer-read'
 import type { JournalSqlFailure } from './journal-sql-failure'
 
@@ -48,6 +49,7 @@ export type JournalAutomaticSubmissionResult =
       messageId: string
       fingerprint: string
       body: AgentJournalMessageItem
+      targetSelection?: StructuredAgentSessionTargetSelection
     }
   | {
       kind: 'claimed'
