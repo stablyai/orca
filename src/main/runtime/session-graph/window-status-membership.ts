@@ -55,6 +55,9 @@ export function collectWindowGraphWorktrees(
   for (const snapshot of graph.mobileSessionTabs ?? []) {
     worktrees.add(snapshot.worktree)
   }
+  for (const worktreeId of graph.unchangedMobileSessionWorktrees ?? []) {
+    worktrees.add(worktreeId)
+  }
   for (const worktreeId of Object.keys(graph.viewByWorkspace ?? {})) {
     worktrees.add(worktreeId)
   }
@@ -125,12 +128,12 @@ export function collectWindowStatusMembers(host: WindowStatusMembershipHost): {
   const boundTabIds = new Set(
     [...rawBindings.keys()].flatMap((paneKey) => parsePaneKey(paneKey)?.tabId ?? [])
   )
+  // Secondary windows send only changed snapshots/views, so background workspaces they own
+  // keep their fromMap membership until the window itself drops; also refresh any changed ones.
   if (scopedWorktrees) {
-    for (const prevWorktreeId of Array.from(fromMap.keys())) {
-      if (!scopedWorktrees.has(prevWorktreeId)) {
-        fromMap.delete(prevWorktreeId)
-        reconciled.add(prevWorktreeId)
-        retained.delete(prevWorktreeId)
+    for (const worktreeId of changedMobileWorktrees) {
+      if (fromMap.has(worktreeId)) {
+        scopedWorktrees.add(worktreeId)
       }
     }
   }

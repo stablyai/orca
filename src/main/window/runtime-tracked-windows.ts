@@ -34,7 +34,6 @@ export function getRuntimeTrackedWindowSet(runtime: OrcaRuntimeService): Runtime
   }
   const trackedById = new Map<number, TrackedRuntimeWindow>()
   const trackedByWebContents = new WeakMap<object, TrackedRuntimeWindow>()
-  const wiredSecondaryContents = new WeakSet<object>()
   let isActive: () => boolean = () => false
   let onAllClosed: () => void = () => {}
   let unsubscribeRegistry: (() => void) | null = null
@@ -64,8 +63,7 @@ export function getRuntimeTrackedWindowSet(runtime: OrcaRuntimeService): Runtime
     trackedById.set(window.id, tracked)
     trackedByWebContents.set(contents, tracked)
 
-    if (!isMain && !wiredSecondaryContents.has(contents)) {
-      wiredSecondaryContents.add(contents)
+    if (!isMain) {
       registerRendererDocumentNavigation(contents, () => {
         notifications.onMainFrameReloadStarted()
         const fence = runtime.markRendererReloading(window.id)

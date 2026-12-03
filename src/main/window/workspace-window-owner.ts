@@ -10,7 +10,6 @@ import {
   resolvePtyHolderWindow,
   setPtyWindowHolder
 } from '../ipc/pty/delivery/pty-window-holder'
-import { appWindowByKey } from './app-window-registry'
 
 /** Matches AppWindowEntry's window identity and delivery surface without requiring Electron types in tests. */
 export type WorkspaceOwnerWindowEntry = {
@@ -29,25 +28,6 @@ export function setWorkspaceOwnerWindowResolver(
   resolver: WorkspaceOwnerWindowResolver | null
 ): void {
   workspaceOwnerWindowResolverImpl = resolver
-}
-
-/** Maps an O1 windowKey to the numeric BrowserWindow id expected by viewOf/groupFor. */
-export function windowIdForWindowKey(windowKey: string): number | null {
-  return appWindowByKey(windowKey)?.window.id ?? null
-}
-
-export function resolveWorkspaceOwnerWindow(worktreeId: string): PtyRendererDelivery | null {
-  const entry = workspaceOwnerWindowResolverImpl?.(worktreeId) ?? null
-  return entry && isPtyRendererWindowLive(entry.window) ? entry.window : null
-}
-
-/** Numeric owner window id for viewOf/groupFor, or null when no live O1 owner window exists. */
-export function resolveWorkspaceOwnerWindowId(worktreeId: string): number | null {
-  const entry = workspaceOwnerWindowResolverImpl?.(worktreeId) ?? null
-  if (!entry || !isPtyRendererWindowLive(entry.window)) {
-    return null
-  }
-  return windowIdForWindowKey(entry.windowKey)
 }
 
 export type ResolveRevealTargetWindowArgs = {

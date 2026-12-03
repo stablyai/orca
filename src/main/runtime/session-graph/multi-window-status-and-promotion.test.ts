@@ -9,18 +9,22 @@ import { registerBoundPty } from '../terminal/layout/bind-first-pane.test-fixtur
 import { storeOf } from '../terminal/layout/profile-session-store.test-fixture'
 
 const WORKTREE_B = 'repo-1::/workspace-b'
+const WORKTREE_C = 'repo-1::/workspace-c'
 const RENDERER_WS_1 = 'repo-1::/renderer-ws-1'
 const RENDERER_WS_2 = 'repo-1::/renderer-ws-2'
 const TAB_A = '11111111-1111-4111-8111-111111111111'
 const LEAF_A = '22222222-2222-4222-8222-222222222222'
 const TAB_B = '33333333-3333-4333-8333-333333333333'
 const LEAF_B = '44444444-4444-4444-8444-444444444444'
+const TAB_C = '55555555-5555-4555-8555-555555555555'
+const LEAF_C = '66666666-6666-4666-8666-666666666666'
 
 function setupTwoWorkspaces() {
   const fixture = setupLayoutOwnerRuntime()
   const { runtime } = fixture
   registerBoundPty(runtime, 'pty-a', WORKTREE_A, null, { tabId: TAB_A, leafId: LEAF_A })
   registerBoundPty(runtime, 'pty-b', WORKTREE_B, null, { tabId: TAB_B, leafId: LEAF_B })
+  registerBoundPty(runtime, 'pty-c', WORKTREE_C, null, { tabId: TAB_C, leafId: LEAF_C })
   const store = storeOf(runtime)!
   const session = store.getWorkspaceSession!('local')!
   store.setWorkspaceSession!(
@@ -33,6 +37,9 @@ function setupTwoWorkspaces() {
         ],
         [WORKTREE_B]: [
           { id: 'group-b1', worktreeId: WORKTREE_B, activeTabId: TAB_B, tabOrder: [TAB_B] }
+        ],
+        [WORKTREE_C]: [
+          { id: 'group-c1', worktreeId: WORKTREE_C, activeTabId: TAB_C, tabOrder: [TAB_C] }
         ]
       }
     },
@@ -245,6 +252,83 @@ describe.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)(
         publicationEpoch: 'gen-2',
         tabs: [expect.objectContaining({ title: 'Resynced By Window 2' })]
       })
+    })
+
+    it('keeps phone status for a secondary window background workspace omitted from its latest sync until the window closes (F10)', async () => {
+      const { runtime } = setupTwoWorkspaces()
+      runtime.attachWindow(1)
+      runtime.attachWindow(2)
+
+      await runtime.syncWindowGraph(1, {
+        tabs: [],
+        leaves: [],
+        rendererGeneration: 'gen-1',
+        mountedLeaves: [{ tabId: TAB_A, leafId: LEAF_A, paneRuntimeId: 10 }]
+      })
+      // Window 2 owns both WORKTREE_B and WORKTREE_C; start with WORKTREE_B mounted and WORKTREE_C in unchanged scope.
+      await runtime.syncWindowGraph(2, {
+        tabs: [],
+        leaves: [],
+        rendererGeneration: 'gen-2',
+        mountedLeaves: [{ tabId: TAB_B, leafId: LEAF_B, paneRuntimeId: 20 }],
+        unchangedMobileSessionWorktrees: [WORKTREE_C]
+      })
+
+      const paneKeyB = `${TAB_B}:${LEAF_B}`
+      const paneKeyC = `${TAB_C}:${LEAF_C}`
+      expect(
+        runtime.syncRendererAgentStatus(2, {
+          type: 'snapshot',
+          epoch: 'gen-2',
+          seq: 1,
+          rows: [
+            {
+              paneKey: paneKeyB,
+              leafId: LEAF_B,
+              rendererPtyId: 'pty-b',
+              row: makeStatusRow(paneKeyB, 'working', 1_000)
+            },
+            {
+              paneKey: paneKeyC,
+              leafId: LEAF_C,
+              rendererPtyId: 'pty-c',
+              row: makeStatusRow(paneKeyC, 'waiting', 1_000)
+            }
+          ]
+        })
+      ).toEqual({ accepted: true })
+
+      // Window 2 switches to WORKTREE_C and sends a sync naming only WORKTREE_C (WORKTREE_B is backgrounded).
+      await runtime.syncWindowGraph(2, {
+        tabs: [],
+        leaves: [],
+        rendererGeneration: 'gen-2',
+        mountedLeaves: [{ tabId: TAB_C, leafId: LEAF_C, paneRuntimeId: 30 }],
+        viewByWorkspace: { [WORKTREE_C]: { activeGroupId: 'group-c1' } }
+      })
+
+      const phoneB = await runtime.listMobileSessionTabs(`id:${WORKTREE_B}`)
+      const tabB = phoneB.tabs.find((tab) => tab.type === 'terminal' && tab.leafId === LEAF_B)
+      expect(tabB?.type === 'terminal' ? tabB.agentStatus : undefined).toMatchObject({
+        state: 'working',
+        agentType: 'claude'
+      })
+      const phoneC = await runtime.listMobileSessionTabs(`id:${WORKTREE_C}`)
+      const tabC = phoneC.tabs.find((tab) => tab.type === 'terminal' && tab.leafId === LEAF_C)
+      expect(tabC?.type === 'terminal' ? tabC.agentStatus : undefined).toMatchObject({
+        state: 'waiting',
+        agentType: 'claude'
+      })
+
+      // Only closing window 2 evicts WORKTREE_B's status.
+      runtime.markGraphUnavailable(2)
+      const phoneBAfterClose = await runtime.listMobileSessionTabs(`id:${WORKTREE_B}`)
+      const tabBAfterClose = phoneBAfterClose.tabs.find(
+        (tab) => tab.type === 'terminal' && tab.leafId === LEAF_B
+      )
+      expect(
+        tabBAfterClose?.type === 'terminal' ? tabBAfterClose.agentStatus : undefined
+      ).toBeUndefined()
     })
   }
 )

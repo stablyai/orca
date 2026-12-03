@@ -12,11 +12,7 @@ import { partialRuntimeStore } from '../runtime/construction/test-context/runtim
 import { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { registerAppWindow, resetAppWindowRegistryForTests } from './app-window-registry'
 import { registerRuntimeWindowLifecycle } from './runtime-window-lifecycle'
-import {
-  resolveWorkspaceOwnerWindowId,
-  setWorkspaceOwnerWindowResolver,
-  windowIdForWindowKey
-} from './workspace-window-owner'
+import { setWorkspaceOwnerWindowResolver } from './workspace-window-owner'
 
 vi.mock('electron', async () => {
   const { EventEmitter: Emitter } = await import('node:events')
@@ -146,7 +142,7 @@ describe('runtime terminal reveal routing and window lifecycle (M1 F3/F4)', () =
     resetAppWindowRegistryForTests()
   })
 
-  it('treats the installed O1 owner resolver as final: routes to owner, maps windowKey -> id, and fails closed on null', async () => {
+  it('treats the installed O1 owner resolver as final: routes to owner and fails closed on null', async () => {
     const mainWin = makeWindow(1, 101)
     const popoutWin = makeWindow(2, 202)
     const ownerWin = makeWindow(3, 303)
@@ -167,10 +163,6 @@ describe('runtime terminal reveal routing and window lifecycle (M1 F3/F4)', () =
     setWorkspaceOwnerWindowResolver((worktreeId) =>
       worktreeId === 'repo::/ws-c' ? ownerEntry : null
     )
-
-    expect(windowIdForWindowKey('project-owner-key')).toBe(3)
-    expect(resolveWorkspaceOwnerWindowId('repo::/ws-c')).toBe(3)
-    expect(resolveWorkspaceOwnerWindowId('repo::/ws-closed-owner')).toBeNull()
 
     const revealPromise = runtime.activeNotifier!.revealTerminalSession!('repo::/ws-c', {
       ptyId: 'pty-1'

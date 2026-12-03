@@ -1,4 +1,3 @@
-import type { OrcaRuntimeWithRuntimeId } from '../construction/runtime-identity-state'
 import type { AgentStatusEntry } from '../../../shared/agent-status/contracts/agent-status-types'
 import {
   rendererStatusOccupantKey,
@@ -271,10 +270,6 @@ export class RendererStatusReplica {
     return this.active.keys()
   }
 
-  worktreeOfPane(paneKey: string): string | undefined {
-    return this.members.get(paneKey)?.worktreeId
-  }
-
   memberPaneKeysForWorktree(worktreeId: string): Iterable<string> {
     return this.membersByWorktree.get(worktreeId) ?? []
   }
@@ -282,13 +277,4 @@ export class RendererStatusReplica {
   currentEpoch(): string | null {
     return this.epoch
   }
-}
-
-const replicas = new WeakMap<OrcaRuntimeWithRuntimeId, RendererStatusReplica>()
-export function rendererStatusReplica(runtime: OrcaRuntimeWithRuntimeId): RendererStatusReplica {
-  let replica = replicas.get(runtime)
-  if (!replica) {
-    replicas.set(runtime, (replica = new RendererStatusReplica()))
-  }
-  return replica
 }
