@@ -140,7 +140,7 @@ export class RuntimeWorkspaceSessionController {
     if (!preferredHostId) {
       return null
     }
-    if (parseExecutionHostId(preferredHostId)?.kind !== 'runtime') {
+    if (ORCA_LAYOUT_OWNER_IS_MAIN && parseExecutionHostId(preferredHostId)?.kind !== 'runtime') {
       return preferredHostId
     }
     const persistedHostIds = store?.getWorkspaceSessionHostIds?.()

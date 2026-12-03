@@ -38,10 +38,7 @@ export function noteSlicedSessionPatch(
   next: WorkspaceSessionState,
   keys: readonly string[]
 ): void {
-  if (next === previous) {
-    return
-  }
-  if (!ORCA_LAYOUT_OWNER_IS_MAIN && keys.length === 0) {
+  if (!ORCA_LAYOUT_OWNER_IS_MAIN || next === previous) {
     return
   }
   const prevInfo = ORCA_LAYOUT_OWNER_IS_MAIN ? sessionPatchRevisions.get(previous) : undefined

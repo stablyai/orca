@@ -1,3 +1,4 @@
+import { createRequire } from 'node:module'
 import { markdownParserAliases } from './config/build-plugins/markdown-parser-exports'
 import { resolve } from 'node:path'
 import { defineConfig } from 'vite'
@@ -28,7 +29,8 @@ export default defineConfig({
     createViteCacheRetentionPlugin()
   ],
   define: {
-    ORCA_BUILD_COMMIT: JSON.stringify(resolveBuildSourceCommit())
+    ORCA_BUILD_COMMIT: JSON.stringify(resolveBuildSourceCommit()),
+    ...createRequire(import.meta.url)('./config/dark-build-switches.cjs').darkBuildDefines()
   },
   resolve: {
     alias: {

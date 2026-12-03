@@ -202,49 +202,52 @@ describe('row refresh, publisher, and non-main snapshot scoping', () => {
     }
   )
 
-  it('NonMainSnapshotKeyCache updates when non-main keys are added, deleted, overflowed, or cleared under unchanged ownership', () => {
-    const snapshots = new MobileSessionSnapshotsByWorktree()
-    const owned = new Set(['main-1'])
-    const cache = new NonMainSnapshotKeyCache()
-    const snap = (worktree: string, version = 1): RuntimeMobileSessionTabsSnapshot => ({
-      worktree,
-      publicationEpoch: 'gen-1',
-      snapshotVersion: version,
-      activeGroupId: null,
-      activeTabId: null,
-      activeTabType: null,
-      tabs: []
-    })
+  it.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)(
+    'NonMainSnapshotKeyCache updates when non-main keys are added, deleted, overflowed, or cleared under unchanged ownership',
+    () => {
+      const snapshots = new MobileSessionSnapshotsByWorktree()
+      const owned = new Set(['main-1'])
+      const cache = new NonMainSnapshotKeyCache()
+      const snap = (worktree: string, version = 1): RuntimeMobileSessionTabsSnapshot => ({
+        worktree,
+        publicationEpoch: 'gen-1',
+        snapshotVersion: version,
+        activeGroupId: null,
+        activeTabId: null,
+        activeTabType: null,
+        tabs: []
+      })
 
-    snapshots.set('main-1', snap('main-1'))
-    snapshots.set('remote-1', snap('remote-1'))
-    expect([...cache.keysOf(snapshots, owned)]).toEqual(['remote-1'])
+      snapshots.set('main-1', snap('main-1'))
+      snapshots.set('remote-1', snap('remote-1'))
+      expect([...cache.keysOf(snapshots, owned)]).toEqual(['remote-1'])
 
-    // Add a non-main key while `owned` reference stays identical.
-    snapshots.set('remote-2', snap('remote-2'))
-    expect([...cache.keysOf(snapshots, owned)].sort()).toEqual(['remote-1', 'remote-2'])
-    expect(
-      cache.collectUnretained(snapshots, owned, new Set(['remote-1']))?.map(([id]) => id)
-    ).toEqual(['remote-2'])
+      // Add a non-main key while `owned` reference stays identical.
+      snapshots.set('remote-2', snap('remote-2'))
+      expect([...cache.keysOf(snapshots, owned)].sort()).toEqual(['remote-1', 'remote-2'])
+      expect(
+        cache.collectUnretained(snapshots, owned, new Set(['remote-1']))?.map(([id]) => id)
+      ).toEqual(['remote-2'])
 
-    // Delete a non-main key while `owned` stays identical.
-    snapshots.delete('remote-1')
-    expect([...cache.keysOf(snapshots, owned)]).toEqual(['remote-2'])
+      // Delete a non-main key while `owned` stays identical.
+      snapshots.delete('remote-1')
+      expect([...cache.keysOf(snapshots, owned)]).toEqual(['remote-2'])
 
-    // Overflow the 16-batch change journal and verify full-scan fallback still tracks every key.
-    for (let i = 0; i < 20; i++) {
-      snapshots.set(`remote-batch-${i}`, snap(`remote-batch-${i}`))
+      // Overflow the 16-batch change journal and verify full-scan fallback still tracks every key.
+      for (let i = 0; i < 20; i++) {
+        snapshots.set(`remote-batch-${i}`, snap(`remote-batch-${i}`))
+      }
+      const afterOverflow = cache.keysOf(snapshots, owned)
+      expect(afterOverflow.has('remote-2')).toBe(true)
+      expect(afterOverflow.has('remote-batch-19')).toBe(true)
+      expect(afterOverflow.has('main-1')).toBe(false)
+
+      // Clear resets cached non-main keys.
+      snapshots.clear()
+      snapshots.set('remote-after-clear', snap('remote-after-clear'))
+      expect([...cache.keysOf(snapshots, owned)]).toEqual(['remote-after-clear'])
     }
-    const afterOverflow = cache.keysOf(snapshots, owned)
-    expect(afterOverflow.has('remote-2')).toBe(true)
-    expect(afterOverflow.has('remote-batch-19')).toBe(true)
-    expect(afterOverflow.has('main-1')).toBe(false)
-
-    // Clear resets cached non-main keys.
-    snapshots.clear()
-    snapshots.set('remote-after-clear', snap('remote-after-clear'))
-    expect([...cache.keysOf(snapshots, owned)]).toEqual(['remote-after-clear'])
-  })
+  )
 
   it.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)(
     'MainSurfacePublisher synchronously republishes when unbound or forceNext is pending, and forces scheduled republish when rows change',

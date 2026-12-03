@@ -12,7 +12,7 @@ const require = createRequire(import.meta.url)
 const {
   ORCAD_SERVER_ENTRY_FILENAME
 } = require('../../../../src/shared/remote-runtime/orcad-distribution/orcad-artifacts.ts')
-const { turnedOnDarkBuildDefines } = require('../../../dark-build-switches.cjs')
+const { darkBuildDefines } = require('../../../dark-build-switches.cjs')
 
 export const ORCAD_ENTRY_POINT = 'src/main/orcad/main.ts'
 export const ORCAD_LAUNCHER_ENTRY_POINT = 'src/main/orcad/launcher.ts'
@@ -74,8 +74,8 @@ export const ORCAD_COMMONJS_MODULE_OPTIONS = {
   define: {
     'import.meta.url': '__orcadModuleUrl',
     'import.meta.env.MODE': JSON.stringify(ORCAD_BUILD_MODE),
-    // Why only when on: an undeclared switch already reads as off, so other builds keep their bytes.
-    ...turnedOnDarkBuildDefines()
+    // Define every dark switch explicitly so shipped orcad builds fold ORCA_LAYOUT_OWNER_IS_MAIN to false.
+    ...darkBuildDefines()
   },
   logOverride: { 'empty-import-meta': 'error' }
 }

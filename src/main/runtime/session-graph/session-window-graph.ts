@@ -61,7 +61,9 @@ export abstract class OrcaRuntimeWithSyncWindowGraph extends OrcaRuntimeWithSlep
       this.rendererGeneration = null
     }
     const previousActiveScoped = this.activeScopedTitleAuthority
-    this.activeScopedTitleAuthority = scopedTitleAuthority
+    if (ORCA_LAYOUT_OWNER_IS_MAIN) {
+      this.activeScopedTitleAuthority = scopedTitleAuthority
+    }
     let mobileSessionResyncWorktrees: Set<string>
     try {
       graph = ORCA_LAYOUT_OWNER_IS_MAIN ? this.withMainSurfaces(windowId, graph) : graph
