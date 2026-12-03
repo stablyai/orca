@@ -176,9 +176,13 @@ export function buildAgentStartupPlan(args: {
   }
 
   if (config.promptInjectionMode === 'flag-interactive') {
+    const flag = config.interactivePromptFlag ?? '-i'
+    const promptArg = flag.endsWith('=')
+      ? quoteStartupArg(`${flag}${trimmedPrompt}`, shell)
+      : `${flag} ${quotedPrompt}`
     return {
       agent,
-      launchCommand: `${launchCommand} -i ${quotedPrompt}`,
+      launchCommand: `${launchCommand} ${promptArg}`,
       expectedProcess: config.expectedProcess,
       followupPrompt: null,
       launchConfig,

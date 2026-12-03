@@ -46,6 +46,8 @@ const DISPLAY_LABELS = [
     (agent) => [TUI_AGENT_DISPLAY_NAMES[agent].toLowerCase(), agent] as const
   ),
   ['claude code', 'claude'],
+  // glab can take ~10s to exec duo, past the command-start reads; this title prompts a late re-read.
+  ['gitlab duo cli', 'gitlab-duo'],
   ['agent teams', 'claude-agent-teams']
 ] satisfies readonly (readonly [string, TerminalAgent])[]
 
