@@ -180,6 +180,10 @@ export function installPluginDesktopFrameServices(
         throw new PluginHostCallError('unavailable', 'no Orca window is showing')
       }
       await admit(window, pluginId)
+      // admit can wait for an import; the window may have been hidden since.
+      if (!canConfirmInWindow(window)) {
+        throw new PluginHostCallError('unavailable', 'no Orca window is showing')
+      }
       const { filePaths } = await showSingleFlightOpenDialog({ properties: ['openFile'] }, window)
       // The dialog may have stayed open while the plugin was disabled or removed.
       scope.assertActive()
