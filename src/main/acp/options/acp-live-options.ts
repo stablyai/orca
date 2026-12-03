@@ -8,6 +8,7 @@ export async function readAcpLiveOptions(
   session: Parameters<typeof acpSessionAcceptsImages>[0] & {
     options: AcpStructuredOptions
     spec: { dialect: Pick<AcpDialect, 'catalogModels'> }
+    turns?: { readonly steersMail: boolean } | null
   },
   permissionModes?: Readonly<Partial<Record<string, string>>>
 ) {
@@ -19,12 +20,14 @@ export async function readAcpLiveOptions(
     models: acpCatalogModels(session.spec.dialect, session.options)
   })
   const options = { ...read, catalogListing }
+  const steering: 'inject' | 'queue' = session.turns?.steersMail ? 'inject' : 'queue'
   return {
     ...options,
     current: {
       ...options.current,
       reportedPermissionMode: session.options.reportedPermissionMode(permissionModes)
     },
-    acceptsImages
+    acceptsImages,
+    steering
   }
 }

@@ -234,6 +234,8 @@ export const ANTIGRAVITY_ACP_DIALECT: AcpDialect = {
     warnedApproval(method, params),
   // Calls past WaitMsBeforeAsync, subagents and schedules finish after end_turn (#40447).
   reactiveWakeups: true,
+  // agy emits usage_update once per model step; wakeups inside an open prompt start a new step.
+  usageEndsModelStep: true,
   // Older releases end the turn while subagents run; before 1.5.10 results wait for a prompt (#52194).
   outdatedBelow: { version: '1.5.15', notice: 'antigravity-outdated' },
   normalizeToolUpdate,
@@ -286,6 +288,8 @@ export const ANTIGRAVITY_ACP_DIALECT: AcpDialect = {
     reported.filter(({ name }) => name === command.name).length === 1,
   // Logout would clear the account shared by every Antigravity chat on this host.
   withheldCommands: ['logout'],
+  // agy acp yields an active prompt on a concurrent session/prompt without cancelling background work.
+  promptSteers: true,
   // agy's compaction usage_update carries the summarization call's pre-compaction total.
   compactionUsageIsStale: true,
   familyEfforts: antigravityFamilyEfforts,

@@ -1,4 +1,8 @@
-import { activateAiVaultStructuredSession } from '@/lib/agent-session/open/activate-ai-vault-structured-session'
+import {
+  activateAiVaultStructuredSession,
+  structuredSessionOpenFeedback
+} from '@/lib/agent-session/open/activate-ai-vault-structured-session'
+import { pairedBotChatOpenDeps } from '@/lib/agent-session/open/open-existing-structured-session'
 import { cancelPendingBotThreadOpen } from '@/lib/agent-session/open/bot-thread-open-lifecycle'
 import { targetBotChatLatest } from '@/lib/agent-session/open/bot-link-item-target'
 import { botTarget, callBotRpc, type BotOnHost, type BotRef } from '@/lib/bot-hosts'
@@ -96,10 +100,23 @@ export async function openBotChatTab(
   if (intent.linkOpened()) {
     return false
   }
+  const target = botTarget(bot)
+  const workspaceId = folderWorkspaceKey(bot.folderWorkspaceId)
   return activateAiVaultStructuredSession(
-    { structuredSession: { sessionId, workspaceId: folderWorkspaceKey(bot.folderWorkspaceId) } },
-    { retry },
-    botTarget(bot)
+    { structuredSession: { sessionId, workspaceId } },
+    {
+      retry,
+      // The Home above was only just selected, so its tab stream can trail the server's reveal.
+      ...(target.kind === 'environment'
+        ? {
+            deps: {
+              ...structuredSessionOpenFeedback,
+              ...pairedBotChatOpenDeps(workspaceId)
+            }
+          }
+        : {})
+    },
+    target
   )
 }
 

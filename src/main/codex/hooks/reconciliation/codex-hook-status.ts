@@ -55,8 +55,9 @@ export type CodexHookStatusTarget = {
 }
 
 /** The selected home and Codex's answer from main's memory, or the status when the home is unknown. */
-export function prepareCodexHookStatus(): CodexHookStatusTarget | AgentHookInstallStatus {
-  const answer = readKnownCodexHookAnswer()
+export function prepareCodexHookStatus(
+  answer: CodexHookAnswer | null = readKnownCodexHookAnswer()
+): CodexHookStatusTarget | AgentHookInstallStatus {
   const home = resolveCodexHookStatusHome()
   if (home.kind === 'unknown') {
     return {
