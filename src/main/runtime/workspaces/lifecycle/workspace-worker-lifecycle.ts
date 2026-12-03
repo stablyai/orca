@@ -1,12 +1,16 @@
+import type { CoordinatorRuntime } from '../../orchestration/coordinator/coordinator-runtime-contract'
 import { WorktreeTerminalMutationLock } from './worktree-terminal-mutation-lock'
 import { normalizeWorkspaceSessionKeyToWorkspaceId } from '../../../../shared/workspace/identity/workspace-scope'
 import { pendingWorktreeRemovals } from '../../../workspaces/removal/worktree-removal-table'
 import { OrchestrationError } from '../../orchestration/orchestration-error'
 
-const locks = new WeakMap<object, WorktreeTerminalMutationLock>()
-const removing = new WeakMap<object, Set<string>>()
+const locks = new WeakMap<CoordinatorRuntime, WorktreeTerminalMutationLock>()
+const removing = new WeakMap<CoordinatorRuntime, Set<string>>()
 
-export function assertWorkspaceWorkerAdmission(runtime: object, workspaceId?: string): void {
+export function assertWorkspaceWorkerAdmission(
+  runtime: CoordinatorRuntime,
+  workspaceId?: string
+): void {
   const entries = removing.get(runtime)
   if (
     workspaceId
@@ -21,7 +25,10 @@ export function assertWorkspaceWorkerAdmission(runtime: object, workspaceId?: st
   }
 }
 
-export function markWorkspaceWorkerRemoval(runtime: object, workspaceId: string): () => void {
+export function markWorkspaceWorkerRemoval(
+  runtime: CoordinatorRuntime,
+  workspaceId: string
+): () => void {
   assertWorkspaceWorkerAdmission(runtime, workspaceId)
   const entries = removing.get(runtime) ?? new Set<string>()
   removing.set(runtime, entries)
@@ -31,7 +38,7 @@ export function markWorkspaceWorkerRemoval(runtime: object, workspaceId: string)
 
 /** This is separate from PTY mutation permits: placement and deletion both use those internally. */
 export async function withWorkspaceWorkerLifecycle<T>(
-  runtime: object,
+  runtime: CoordinatorRuntime,
   workspace: string | readonly string[] | undefined,
   operation: () => T | Promise<T>
 ): Promise<T> {
