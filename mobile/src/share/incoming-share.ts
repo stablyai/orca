@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react'
 
-// Files are app-cache copies, so they stay readable after the sending app's URI grant ends.
+// Files are moved out of the app group into the app's cache, so clearing the share leaves them readable.
 export type IncomingShareFile = {
   readonly uri: string
   readonly mimeType: string
@@ -26,33 +26,22 @@ export type IncomingSharePayload = {
 }
 
 const SHARE_URL = /^[a-z][a-z0-9+.-]*:\/\/expo-sharing(?:[/?#]|$)/i
-// expo-sharing reports a text/* file stream as shareType 'text' whose value is its URI.
-const STREAM_URI = /^(?:content:\/\/|file:\/)\S+$/i
 const UNKNOWN_MIME = 'application/octet-stream'
 
-// expo-sharing announces a share as <scheme>://expo-sharing (Android intent and iOS share extension alike).
+// The iOS share extension announces a share as <scheme>://expo-sharing.
 export function isIncomingShareUrl(url: string): boolean {
   return SHARE_URL.test(url)
 }
 
 export function isSharedStream(payload: IncomingSharePayload): boolean {
-  const value = payload.value ?? ''
   return (
-    (payload.shareType !== undefined &&
-      payload.shareType !== 'text' &&
-      payload.shareType !== 'url') ||
-    STREAM_URI.test(value)
+    payload.shareType !== undefined && payload.shareType !== 'text' && payload.shareType !== 'url'
   )
 }
 
-// Only streams need resolving (it copies them to cache); for a shared URL it would fetch the page instead.
+// Only files need resolving (it adds their name and size); for a shared URL it would fetch the page instead.
 export function incomingShareNeedsFileCopies(payloads: readonly IncomingSharePayload[]): boolean {
   return payloads.some(isSharedStream)
-}
-
-// Java File.toURI() yields file:/data/...; file readers expect file:///data/...
-function fileUri(uri: string): string {
-  return uri.replace(/^file:\/(?!\/)/i, 'file:///')
 }
 
 function fileName(payload: IncomingSharePayload, uri: string): string {
@@ -82,7 +71,7 @@ export function normalizeIncomingShare(
       continue
     }
     files.push({
-      uri: fileUri(uri),
+      uri,
       mimeType: payload.contentMimeType || payload.mimeType || UNKNOWN_MIME,
       name: fileName(payload, uri),
       size: typeof payload.contentSize === 'number' ? payload.contentSize : null

@@ -60,17 +60,17 @@ const chromeUrl: IncomingSharePayload = {
   shareType: 'url',
   mimeType: 'text/plain'
 }
-const galleryPhoto: IncomingSharePayload = {
-  value: 'content://media/external/images/media/42',
-  shareType: 'image',
-  mimeType: 'image/jpeg'
+const appGroupPdf = 'file:///AppGroup/Library/Caches/expo-sharing/A1/paper.pdf'
+const sharedPdf: IncomingSharePayload = {
+  value: appGroupPdf,
+  shareType: 'file',
+  mimeType: 'application/pdf'
 }
-const galleryPhotoCopy: IncomingSharePayload = {
-  ...galleryPhoto,
-  contentUri: 'file:/data/user/0/com.stably.orca.mobile/cache/PXL_0042.jpg',
-  contentSize: 2048,
-  contentMimeType: 'image/jpeg',
-  originalName: 'PXL_0042.jpg'
+const resolvedPdf: IncomingSharePayload = {
+  ...sharedPdf,
+  contentUri: appGroupPdf,
+  contentSize: 4096,
+  originalName: 'paper.pdf'
 }
 
 afterEach(() => {
@@ -91,35 +91,6 @@ describe('normalizeIncomingShare', () => {
       text: 'https://arxiv.org/abs/2401.01234?v=2#sec\n  This result looks relevant to MyoGen\n',
       files: []
     })
-  })
-
-  it('turns resolved streams into readable cache files', () => {
-    expect(normalizeIncomingShare([galleryPhotoCopy])).toEqual({
-      text: '',
-      files: [
-        {
-          uri: 'file:///data/user/0/com.stably.orca.mobile/cache/PXL_0042.jpg',
-          mimeType: 'image/jpeg',
-          name: 'PXL_0042.jpg',
-          size: 2048
-        }
-      ]
-    })
-  })
-
-  // expo-sharing labels a text/* file stream shareType 'text', with its URI as the value.
-  it('treats a shared Markdown file as a file, not as text', () => {
-    const share = normalizeIncomingShare([
-      {
-        value: 'content://com.android.providers.downloads.documents/document/notes.md',
-        shareType: 'text',
-        mimeType: 'text/markdown'
-      }
-    ])
-    expect(share?.text).toBe('')
-    expect(share?.files.map((file) => [file.name, file.mimeType])).toEqual([
-      ['notes.md', 'text/markdown']
-    ])
   })
 
   it('has nothing to offer for blank text', () => {
@@ -145,25 +116,15 @@ describe('incoming share intake', () => {
     expect(takeIncomingShare()).toBeNull()
   })
 
-  it('keeps the app-cache copy of a shared file, not the sender URI', async () => {
-    native.intent = { raw: [galleryPhoto], resolve: async () => [galleryPhotoCopy] }
-
-    expect(await receiveIncomingShare()).toBe(true)
-    expect(takeIncomingShare()?.files.map((file) => file.uri)).toEqual([
-      'file:///data/user/0/com.stably.orca.mobile/cache/PXL_0042.jpg'
-    ])
-    expect(native.intent).toBeNull()
-  })
-
   it('reads a newer share that arrives while an earlier one is being copied, not clear it', async () => {
     native.intent = {
-      raw: [galleryPhoto],
+      raw: [sharedPdf],
       resolve: async () => {
         native.intent = {
           raw: [chromeUrl],
           resolve: () => Promise.reject(new Error('Failed to resolve shared data'))
         }
-        return [galleryPhotoCopy]
+        return [resolvedPdf]
       }
     }
 
@@ -174,21 +135,8 @@ describe('incoming share intake', () => {
 
   // expo-sharing's clearSharedPayloads may delete the app group files the composer reads later.
   it('moves an iOS shared file out of the app group before clearing the share', async () => {
-    const appGroupPdf = 'file:///AppGroup/Library/Caches/expo-sharing/A1/paper.pdf'
     disk.add(appGroupPdf)
-    native.intent = {
-      raw: [{ value: appGroupPdf, shareType: 'file', mimeType: 'application/pdf' }],
-      resolve: async () => [
-        {
-          value: appGroupPdf,
-          shareType: 'file',
-          mimeType: 'application/pdf',
-          contentUri: appGroupPdf,
-          contentSize: 4096,
-          originalName: 'paper.pdf'
-        }
-      ]
-    }
+    native.intent = { raw: [sharedPdf], resolve: async () => [resolvedPdf] }
 
     expect(await receiveIncomingShare()).toBe(true)
     const [file] = takeIncomingShare()?.files ?? []

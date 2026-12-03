@@ -31,7 +31,7 @@ async function readNativeShare(): Promise<boolean> {
     if (raw.length === 0) {
       return false
     }
-    // Copy streams while the sender's URI grant is live; on failure the raw content:// URIs may still read.
+    // Resolving only adds names and sizes; on failure the raw file URIs still read.
     const payloads = incomingShareNeedsFileCopies(raw)
       ? await getResolvedSharedPayloadsAsync().catch(() => raw)
       : raw
