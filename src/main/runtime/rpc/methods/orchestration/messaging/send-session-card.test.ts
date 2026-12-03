@@ -15,6 +15,7 @@ import {
   QUEUED_RIG_CALLER,
   type QueuedMessageTestRig
 } from '../../../../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
+import { createRootDispatch } from '../../../../orchestration/db/root-dispatch-test-fixture'
 import { RpcDispatcher } from '../../../dispatcher'
 import { ORCHESTRATION_METHODS } from '../orchestration'
 import { createOrchestrationRpcHarness } from '../rpc-test-harness'
@@ -88,23 +89,29 @@ it('keeps one passive sender row per accepted question or handoff across replay 
       }
     }
   ])
+  await expect(
+    send('parser_status', { ...question, subject: 'Parser status', type: 'status' })
+  ).resolves.toMatchObject({ ok: true })
   const run = db.createRun({
     objective: 'Parser review',
     coordinatorHandle: null,
     coordinatorPaneKey: null,
     coordinatorOrcaSessionId: parseOrcaSessionAddress(to)
   })
+  const task = db.createTask({ runId: run.id, spec: 'Finish the parser' })
+  createRootDispatch(db, task.id, from)
   const handoff = {
-    ...question,
-    to: `run:${run.id}`,
+    from,
+    run: run.id,
     subject: 'Finish the parser',
+    body: 'Please finish my changes.',
     type: 'handoff'
   }
   const journalOffline = vi.spyOn(chat.host, 'appendAgentStart').mockResolvedValueOnce(false)
   const handoffReceipt = await send('parser_handoff', handoff)
   expect(handoffReceipt).toMatchObject({
     ok: true,
-    result: { message: { to_handle: handoff.to } }
+    result: { message: { to_handle: `run:${run.id}` } }
   })
   expect(handoffReceipt).not.toHaveProperty('result.__orcaReplayNudge')
   expect((await readTestHostJournal(chat.host, HOST_TEST_SESSION)).items).toHaveLength(1)
@@ -128,9 +135,6 @@ it('keeps one passive sender row per accepted question or handoff across replay 
     })
     expect(replayed).not.toHaveProperty('result.__orcaReplayNudge')
   }
-  await expect(
-    send('parser_status', { ...question, subject: 'Parser status', type: 'status' })
-  ).resolves.toMatchObject({ ok: true })
   expect(db.getInbox(10)).toHaveLength(3)
 
   const after = await readTestHostJournal(chat.host, HOST_TEST_SESSION)

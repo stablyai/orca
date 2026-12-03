@@ -150,7 +150,7 @@ export const ORCHESTRATION_SEND_METHODS = [
 
       const sendWarnings: SendRecipientWarning[] = []
       let messageRunId = routing.run?.id
-      const capture = captureSentSessionRequest(orchestrationCaller, params)
+      const capture = captureSentSessionRequest(orchestrationCaller, to, params)
       const sentSessionRequest = capture && (await capture)
       if (!isGroupAddress(to) && !to.startsWith('run:') && !to.startsWith('dispatch:')) {
         const recipient = resolveBareOrchestrationRecipient({

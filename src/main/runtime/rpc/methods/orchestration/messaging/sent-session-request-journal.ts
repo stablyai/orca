@@ -58,11 +58,11 @@ type SentSessionRequestDraft = {
 
 export function captureSentSessionRequest(
   caller: OrchestrationEntryCaller | undefined,
-  params: { to?: string; type?: string; subject: string }
+  to: string,
+  { type, subject }: { type?: string; subject: string }
 ): Promise<SentSessionRequestDraft | null> | null {
   const session = sessionCallerOf(caller)
-  const { to, type, subject } = params
-  if (!session || !to || isGroupAddress(to) || (type !== 'question' && type !== 'handoff')) {
+  if (!session || isGroupAddress(to) || (type !== 'question' && type !== 'handoff')) {
     return null
   }
   return captureSentSessionRequestDestination(session.sessionId).then((destination) =>
