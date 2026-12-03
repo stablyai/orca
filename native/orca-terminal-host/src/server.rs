@@ -1858,16 +1858,16 @@ fn handle_inspect_process(state: &DaemonState, payload: &Value) -> Result<Value,
         } else {
             obs.foreground_process.clone()
         };
+        let has_child = obs.has_bg_children || non_shell_fg;
         let idle_shell_proven = incarnation_matches
-            && !non_shell_fg
-            && !obs.has_bg_children
+            && !has_child
             && obs
                 .foreground_process
                 .as_deref()
                 .is_some_and(process_inspect::is_known_shell_name);
         let mut out = json!({
             "foregroundProcess": top_foreground,
-            "hasChildProcesses": non_shell_fg,
+            "hasChildProcesses": has_child,
             "foregroundProcessEvidence": evidence,
             "runningWork": "unverifiable",
         });
@@ -1877,7 +1877,61 @@ fn handle_inspect_process(state: &DaemonState, payload: &Value) -> Result<Value,
         Ok(out)
     }
 
-    #[cfg(not(unix))]
+    #[cfg(windows)]
+    {
+        if !incarnation_matches {
+            let still_current =
+                session.is_alive() && state.is_current_session(session_id, &session);
+            let reason = if still_current {
+                "incarnation_mismatch"
+            } else {
+                "session_changed"
+            };
+            return Ok(json!({
+                "foregroundProcess": Value::Null,
+                "hasChildProcesses": true,
+                "childProcessEvidence": "unverifiable",
+                "foregroundProcessEvidence": unverifiable_foreground_evidence(
+                    state,
+                    session_id,
+                    &session.incarnation_id,
+                    reason,
+                ),
+                "runningWork": "unverifiable",
+            }));
+        }
+        let obs = session.observe_windows_process();
+        let still_current = session.is_alive() && state.is_current_session(session_id, &session);
+        let Some(obs) = obs.filter(|_| still_current) else {
+            return Ok(json!({
+                "foregroundProcess": Value::Null,
+                "hasChildProcesses": true,
+                "childProcessEvidence": "unverifiable",
+                "foregroundProcessEvidence": unverifiable_foreground_evidence(
+                    state,
+                    session_id,
+                    &session.incarnation_id,
+                    "session_changed",
+                ),
+                "runningWork": "unverifiable",
+            }));
+        };
+        let has_child = obs.child_verdict != process_inspect::WindowsChildVerdict::NoChildren;
+        Ok(json!({
+            "foregroundProcess": obs.foreground_process,
+            "hasChildProcesses": has_child,
+            "childProcessEvidence": obs.child_verdict.as_str(),
+            "foregroundProcessEvidence": unverifiable_foreground_evidence(
+                state,
+                session_id,
+                &session.incarnation_id,
+                "windows_ssh_foreground_unavailable",
+            ),
+            "runningWork": "unverifiable",
+        }))
+    }
+
+    #[cfg(not(any(unix, windows)))]
     {
         let still_current = session.is_alive() && state.is_current_session(session_id, &session);
         let reason = if !still_current {
@@ -1885,7 +1939,7 @@ fn handle_inspect_process(state: &DaemonState, payload: &Value) -> Result<Value,
         } else if !incarnation_matches {
             "incarnation_mismatch"
         } else {
-            "windows_ssh_foreground_unavailable"
+            "process_table_unreadable"
         };
         Ok(json!({
             "foregroundProcess": Value::Null,

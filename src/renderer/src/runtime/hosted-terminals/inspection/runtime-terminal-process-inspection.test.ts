@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { RUNTIME_PROTOCOL_VERSION } from '../../../../../shared/remote-runtime/protocol/protocol-version'
 import { toRemoteRuntimePtyId } from '../../../../../shared/remote-runtime/remote-runtime-pty-id'
@@ -13,6 +15,10 @@ const TERMINAL_HANDLE = 'term-handle-1'
 const REMOTE_PTY_ID = toRemoteRuntimePtyId(TERMINAL_HANDLE, ENVIRONMENT_ID)
 const AUTHORITY_GENERATION = '8d0d6f2a-6283-4c28-9f16-772b0f21f9a2'
 const INCARNATION_ID = '4c19a21f-54d0-4a83-94d5-8c04d31f9e61'
+const RUST_SERVER_PATH = resolve(
+  __dirname,
+  '../../../../../../native/orca-terminal-host/src/server.rs'
+)
 
 function stubRemoteInspectResponse(processPayload: unknown): void {
   stubRuntimeEnvironmentBridge({
@@ -41,6 +47,29 @@ afterEach(() => {
 })
 
 describe('inspectRuntimeTerminalProcess with Rust-host payloads', () => {
+  it('guards that native/orca-terminal-host inspectProcess emits foregroundProcessEvidence and preserves child-process protection', () => {
+    const serverRs = readFileSync(RUST_SERVER_PATH, 'utf8')
+    const inspectStart = serverRs.indexOf('fn handle_inspect_process(')
+    expect(inspectStart).toBeGreaterThan(-1)
+    const inspectBlock = serverRs.slice(
+      inspectStart,
+      serverRs.indexOf('\nfn get_session(', inspectStart)
+    )
+
+    expect(inspectBlock).toContain('"foregroundProcessEvidence"')
+    expect(inspectBlock).toContain('obs.has_bg_children || non_shell_fg')
+    expect(inspectBlock).toContain('"windows_ssh_foreground_unavailable"')
+    expect(inspectBlock).toContain('"childProcessEvidence"')
+
+    expect(serverRs).toContain('"authorityGeneration"')
+    expect(serverRs).toContain('"observationEpoch"')
+    expect(serverRs).toContain('"capturedAgeMs"')
+    expect(serverRs).toContain('"ptyIncarnationId"')
+    expect(serverRs).toContain('"shellPid"')
+    expect(serverRs).toContain('"shellStartTime"')
+    expect(serverRs).toContain('"foregroundPgid"')
+  })
+
   it('treats an idle Rust-host POSIX payload with foregroundProcessEvidence as idle without prompting', async () => {
     const idleRustPayload = {
       foregroundProcess: null,
@@ -98,7 +127,7 @@ describe('inspectRuntimeTerminalProcess with Rust-host payloads', () => {
     })
   })
 
-  it('keeps prompting when a busy foreground command runs on the Rust host', async () => {
+  it('keeps prompting when a busy foreground command or shell child runs on the Rust host', async () => {
     const busyRustPayload = {
       foregroundProcess: 'sleep',
       hasChildProcesses: true,
@@ -127,15 +156,52 @@ describe('inspectRuntimeTerminalProcess with Rust-host payloads', () => {
     expect(isRemoteForegroundEvidence(busyRustPayload.foregroundProcessEvidence)).toBe(true)
     stubRemoteInspectResponse(busyRustPayload)
 
-    const [probe] = await probePtyRunningWorkWithInspection(
+    const [busyProbe] = await probePtyRunningWorkWithInspection(
       [REMOTE_PTY_ID],
       { timeoutMs: 4_000 },
       (ptyId) => inspectRuntimeTerminalProcess(ptyId, { scanChildProcesses: true })
     )
-    expect(probe).toEqual({
+    expect(busyProbe).toEqual({
       ptyId: REMOTE_PTY_ID,
       verdict: 'live',
       foregroundProcess: 'sleep',
+      timedOut: false,
+      remote: true
+    })
+
+    // Shell-named foreground leader (e.g. `sh -c 'sleep 30; true'`) still has hasChildProcesses: true.
+    const shellChildPayload = {
+      foregroundProcess: null,
+      hasChildProcesses: true,
+      runningWork: 'unverifiable',
+      foregroundProcessEvidence: {
+        authorityGeneration: AUTHORITY_GENERATION,
+        observationEpoch: 3,
+        capturedAgeMs: 0,
+        ptyId: TERMINAL_HANDLE,
+        ptyIncarnationId: INCARNATION_ID,
+        verdict: 'live',
+        processName: null,
+        fence: {
+          platform: 'posix',
+          shellPid: 42103,
+          shellStartTime: '1764740000123456',
+          tty: 'ttys004',
+          foregroundPgid: 43001
+        }
+      }
+    }
+    expect(isRemoteForegroundEvidence(shellChildPayload.foregroundProcessEvidence)).toBe(true)
+    stubRemoteInspectResponse(shellChildPayload)
+
+    const [shellChildProbe] = await probePtyRunningWorkWithInspection(
+      [REMOTE_PTY_ID],
+      { timeoutMs: 4_000 },
+      (ptyId) => inspectRuntimeTerminalProcess(ptyId, { scanChildProcesses: true })
+    )
+    expect(shellChildProbe).toEqual({
+      ptyId: REMOTE_PTY_ID,
+      verdict: 'live',
       timedOut: false,
       remote: true
     })
@@ -163,15 +229,15 @@ describe('inspectRuntimeTerminalProcess with Rust-host payloads', () => {
     })
   })
 
-  it('preserves Windows unverifiable and exited tombstone Rust-host payloads', async () => {
-    const windowsPayload = {
-      foregroundProcess: null,
-      hasChildProcesses: true,
-      childProcessEvidence: 'unverifiable',
+  it('matches Node Windows idle/busy and exited tombstone Rust-host payloads', async () => {
+    const windowsIdlePayload = {
+      foregroundProcess: 'pwsh.exe',
+      hasChildProcesses: false,
+      childProcessEvidence: 'no-children',
       runningWork: 'unverifiable',
       foregroundProcessEvidence: {
         authorityGeneration: AUTHORITY_GENERATION,
-        observationEpoch: 3,
+        observationEpoch: 4,
         capturedAgeMs: 0,
         ptyId: TERMINAL_HANDLE,
         ptyIncarnationId: INCARNATION_ID,
@@ -179,18 +245,48 @@ describe('inspectRuntimeTerminalProcess with Rust-host payloads', () => {
         reason: 'windows_ssh_foreground_unavailable'
       }
     }
-    expect(isRemoteForegroundEvidence(windowsPayload.foregroundProcessEvidence)).toBe(true)
-    stubRemoteInspectResponse(windowsPayload)
+    expect(isRemoteForegroundEvidence(windowsIdlePayload.foregroundProcessEvidence)).toBe(true)
+    stubRemoteInspectResponse(windowsIdlePayload)
 
-    const [windowsProbe] = await probePtyRunningWorkWithInspection(
+    const [windowsIdleProbe] = await probePtyRunningWorkWithInspection(
       [REMOTE_PTY_ID],
       { timeoutMs: 4_000 },
       (ptyId) => inspectRuntimeTerminalProcess(ptyId, { scanChildProcesses: true })
     )
-    expect(windowsProbe).toEqual({
+    expect(windowsIdleProbe).toEqual({
       ptyId: REMOTE_PTY_ID,
-      verdict: 'unverifiable',
-      reason: 'host_child_processes_unobserved',
+      verdict: 'exited',
+      foregroundProcess: 'pwsh.exe',
+      timedOut: false,
+      remote: true
+    })
+
+    const windowsBusyPayload = {
+      foregroundProcess: 'ping.exe',
+      hasChildProcesses: true,
+      childProcessEvidence: 'children',
+      runningWork: 'unverifiable',
+      foregroundProcessEvidence: {
+        authorityGeneration: AUTHORITY_GENERATION,
+        observationEpoch: 5,
+        capturedAgeMs: 0,
+        ptyId: TERMINAL_HANDLE,
+        ptyIncarnationId: INCARNATION_ID,
+        verdict: 'unverifiable',
+        reason: 'windows_ssh_foreground_unavailable'
+      }
+    }
+    stubRemoteInspectResponse(windowsBusyPayload)
+
+    const [windowsBusyProbe] = await probePtyRunningWorkWithInspection(
+      [REMOTE_PTY_ID],
+      { timeoutMs: 4_000 },
+      (ptyId) => inspectRuntimeTerminalProcess(ptyId, { scanChildProcesses: true })
+    )
+    expect(windowsBusyProbe).toEqual({
+      ptyId: REMOTE_PTY_ID,
+      verdict: 'live',
+      foregroundProcess: 'ping.exe',
       timedOut: false,
       remote: true
     })
@@ -200,7 +296,7 @@ describe('inspectRuntimeTerminalProcess with Rust-host payloads', () => {
       hasChildProcesses: false,
       foregroundProcessEvidence: {
         authorityGeneration: AUTHORITY_GENERATION,
-        observationEpoch: 4,
+        observationEpoch: 6,
         capturedAgeMs: 0,
         ptyId: TERMINAL_HANDLE,
         ptyIncarnationId: INCARNATION_ID,

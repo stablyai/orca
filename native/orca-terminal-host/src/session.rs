@@ -271,7 +271,7 @@ pub struct PtySession {
     pub session_id: String,
     pub incarnation_id: String,
     pub pid: Option<u32>,
-    #[cfg(unix)]
+    #[cfg(any(unix, windows))]
     pid_start_identity: Option<u64>,
     pub created_at: u64,
     pub launch_agent: Option<String>,
@@ -446,14 +446,14 @@ impl PtySession {
             .duration_since(UNIX_EPOCH)
             .map(|d| d.as_millis() as u64)
             .unwrap_or(0);
-        #[cfg(unix)]
+        #[cfg(any(unix, windows))]
         let pid_start_identity = pid.and_then(process_inspect::process_start_identity);
         let incarnation_id = Uuid::new_v4().to_string();
         let session = Arc::new(Self {
             session_id: req.session_id.clone(),
             incarnation_id: incarnation_id.clone(),
             pid,
-            #[cfg(unix)]
+            #[cfg(any(unix, windows))]
             pid_start_identity,
             created_at: now_ms,
             launch_agent: req.launch_agent.clone(),
@@ -1354,6 +1354,18 @@ impl PtySession {
             foreground_process_start_identity,
             has_bg_children,
         })
+    }
+
+    #[cfg(windows)]
+    pub fn observe_windows_process(&self) -> Option<process_inspect::WindowsProcessTreeInspection> {
+        if !self.is_alive() {
+            return None;
+        }
+        let pid = self.pid?;
+        Some(process_inspect::inspect_windows_process(
+            pid,
+            self.pid_start_identity,
+        ))
     }
 
     pub fn has_child_processes(&self) -> bool {

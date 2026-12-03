@@ -623,38 +623,26 @@ mod unix_tests {
         );
         assert_eq!(read_json_line(&mut r_ok)["ok"], false);
 
-        // 5. Background job detection (`sleep 5 &`): clears idleShellProven and confirmShellForeground
-        //    while POSIX hasChildProcesses matches Node's nonShellForeground rule (false while shell is in front).
+        // 5. Background job detection (`sleep 5 &`).
         send_json(
             &mut c_ok,
             &json!({ "id": "notify_bg", "type": "write", "payload": { "sessionId": "race", "data": "sleep 5 &\n" } }),
         );
         let bg_deadline = Instant::now() + Duration::from_secs(3);
-        let mut saw_bg_not_idle = false;
+        let mut saw_child = false;
         while Instant::now() < bg_deadline {
             send_json(
                 &mut c_ok,
                 &json!({ "id": "insp", "type": "inspectProcess", "payload": { "sessionId": "race" } }),
             );
             let insp = read_json_line(&mut r_ok);
-            send_json(
-                &mut c_ok,
-                &json!({ "id": "csf", "type": "confirmShellForeground", "payload": { "sessionId": "race" } }),
-            );
-            let csf = read_json_line(&mut r_ok);
-            if insp["payload"].get("idleShellProven").is_none()
-                && insp["payload"]["hasChildProcesses"] == false
-                && csf["payload"]["confirmed"] == false
-            {
-                saw_bg_not_idle = true;
+            if insp["payload"]["hasChildProcesses"] == true {
+                saw_child = true;
                 break;
             }
             thread::sleep(Duration::from_millis(50));
         }
-        assert!(
-            saw_bg_not_idle,
-            "expected sleep 5 & to clear idleShellProven and confirmShellForeground while keeping POSIX hasChildProcesses=false"
-        );
+        assert!(saw_child, "expected sleep 5 & to be detected as child process");
 
         send_json(
             &mut c_ok,
@@ -1153,7 +1141,7 @@ mod unix_tests {
             .unwrap()
             .is_empty());
 
-        // Interrupt `sleep 5` so the shell returns to idle before handover.
+        // Interrupt `sleep 5` so the shell returns to idle.
         send_json(
             &mut c1,
             &json!({ "id": "sigint", "type": "signal", "payload": { "sessionId": "s-evid", "signal": "SIGINT" } }),
@@ -1176,6 +1164,69 @@ mod unix_tests {
             assert!(
                 Instant::now() < return_deadline,
                 "timed out waiting for shell to return to idle: {resp}"
+            );
+            thread::sleep(Duration::from_millis(30));
+        }
+
+        // 3b. A shell-named foreground leader (`sh -c 'sleep 5; true'`) must still report hasChildProcesses: true.
+        send_json(
+            &mut c1,
+            &json!({
+                "id": "notify_sh_fg",
+                "type": "write",
+                "payload": { "sessionId": "s-evid", "data": "sh -c 'sleep 5; true'\n" }
+            }),
+        );
+        let sh_fg_deadline = Instant::now() + Duration::from_secs(3);
+        let sh_fg_payload = loop {
+            send_json(
+                &mut c1,
+                &json!({
+                    "id": "i-sh-fg",
+                    "type": "inspectProcess",
+                    "payload": { "sessionId": "s-evid", "expectedIncarnationId": inc_id }
+                }),
+            );
+            let resp = read_json_line(&mut r1);
+            assert_eq!(resp["ok"], true);
+            if resp["payload"]["hasChildProcesses"] == true {
+                break resp["payload"].clone();
+            }
+            assert!(
+                Instant::now() < sh_fg_deadline,
+                "timed out waiting for sh -c foreground job to set hasChildProcesses=true: {resp}"
+            );
+            thread::sleep(Duration::from_millis(30));
+        };
+        assert_eq!(sh_fg_payload["hasChildProcesses"], true);
+        assert!(sh_fg_payload.get("idleShellProven").is_none());
+        assert_eq!(
+            sh_fg_payload["foregroundProcessEvidence"]["verdict"],
+            "live"
+        );
+
+        send_json(
+            &mut c1,
+            &json!({ "id": "sigint2", "type": "signal", "payload": { "sessionId": "s-evid", "signal": "SIGINT" } }),
+        );
+        assert_eq!(read_json_line(&mut r1)["ok"], true);
+        let return2_deadline = Instant::now() + Duration::from_secs(3);
+        loop {
+            send_json(
+                &mut c1,
+                &json!({
+                    "id": "i-ret2",
+                    "type": "inspectProcess",
+                    "payload": { "sessionId": "s-evid", "expectedIncarnationId": inc_id }
+                }),
+            );
+            let resp = read_json_line(&mut r1);
+            if resp["payload"]["hasChildProcesses"] == false {
+                break;
+            }
+            assert!(
+                Instant::now() < return2_deadline,
+                "timed out waiting for shell to return to idle after sh -c: {resp}"
             );
             thread::sleep(Duration::from_millis(30));
         }
@@ -1455,20 +1506,62 @@ mod windows_tests {
             .as_str()
             .unwrap()
             .to_string();
-        let inspect_ps = format!(
-            "{}\n",
-            json!({ "id": "win-insp", "type": "inspectProcess", "payload": { "sessionId": "w-ps", "expectedIncarnationId": ps_inc } })
-        );
-        ctrl.write_all(inspect_ps.as_bytes()).unwrap();
-        let win_insp = read_line_bytes(&mut ctrl);
-        assert_eq!(win_insp["ok"], true, "Windows inspectProcess failed: {win_insp}");
-        assert_eq!(win_insp["payload"]["hasChildProcesses"], true);
-        assert_eq!(win_insp["payload"]["childProcessEvidence"], "unverifiable");
-        let win_ev = &win_insp["payload"]["foregroundProcessEvidence"];
+        let win_idle_deadline = Instant::now() + Duration::from_secs(5);
+        let win_idle = loop {
+            let inspect_ps = format!(
+                "{}\n",
+                json!({ "id": "win-insp", "type": "inspectProcess", "payload": { "sessionId": "w-ps", "expectedIncarnationId": ps_inc } })
+            );
+            ctrl.write_all(inspect_ps.as_bytes()).unwrap();
+            let resp = read_line_bytes(&mut ctrl);
+            assert_eq!(resp["ok"], true, "Windows inspectProcess failed: {resp}");
+            if resp["payload"]["childProcessEvidence"] == "no-children" {
+                break resp;
+            }
+            assert!(
+                Instant::now() < win_idle_deadline,
+                "timed out waiting for idle Windows PowerShell inspection: {resp}"
+            );
+            thread::sleep(Duration::from_millis(50));
+        };
+        assert_eq!(win_idle["payload"]["hasChildProcesses"], false);
+        assert_eq!(win_idle["payload"]["childProcessEvidence"], "no-children");
+        let win_ev = &win_idle["payload"]["foregroundProcessEvidence"];
         assert_eq!(win_ev["ptyId"], "w-ps");
         assert_eq!(win_ev["ptyIncarnationId"], ps_inc);
         assert_eq!(win_ev["verdict"], "unverifiable");
         assert_eq!(win_ev["reason"], "windows_ssh_foreground_unavailable");
+
+        // Running a real child process in PowerShell flips childProcessEvidence to "children".
+        let write_busy = format!(
+            "{}\n",
+            json!({ "id": "notify_busy", "type": "write", "payload": { "sessionId": "w-ps", "data": "ping.exe -n 10 127.0.0.1\r" } })
+        );
+        ctrl.write_all(write_busy.as_bytes()).unwrap();
+        let win_busy_deadline = Instant::now() + Duration::from_secs(5);
+        let win_busy = loop {
+            let inspect_ps = format!(
+                "{}\n",
+                json!({ "id": "win-insp-busy", "type": "inspectProcess", "payload": { "sessionId": "w-ps", "expectedIncarnationId": ps_inc } })
+            );
+            ctrl.write_all(inspect_ps.as_bytes()).unwrap();
+            let resp = read_line_bytes(&mut ctrl);
+            assert_eq!(resp["ok"], true, "Windows busy inspectProcess failed: {resp}");
+            if resp["payload"]["childProcessEvidence"] == "children" {
+                break resp;
+            }
+            assert!(
+                Instant::now() < win_busy_deadline,
+                "timed out waiting for busy Windows PowerShell inspection: {resp}"
+            );
+            thread::sleep(Duration::from_millis(50));
+        };
+        assert_eq!(win_busy["payload"]["hasChildProcesses"], true);
+        assert!(win_busy["payload"]["foregroundProcess"]
+            .as_str()
+            .unwrap_or("")
+            .to_ascii_lowercase()
+            .contains("ping"));
 
         let sd = format!(
             "{}\n",
