@@ -23,10 +23,11 @@ export function useRightSidebarTabRouting({
   pluginSystemEnabled,
   pluginFetchStatus,
   installedPluginTabKeys,
-  isBotPage
+  leadsWithHomeTab
 }: {
   visibleItems: ActivityBarItem[]
-  isBotPage: boolean
+  /** A bot's page or a group home opens on its Home tab, not on a stored plugin tab. */
+  leadsWithHomeTab: boolean
   activeFolderWorkspaceKey: string | null
   pluginSystemEnabled: boolean
   pluginFetchStatus: PluginPanelsFetchStatus
@@ -59,7 +60,7 @@ export function useRightSidebarTabRouting({
     visibleItems,
     activeFolderWorkspaceKey,
     rememberedFolderTab: requestedFolderTab ?? rememberedFolderTab,
-    leadWithFirstTab: isBotPage
+    leadWithFirstTab: leadsWithHomeTab
   })
 
   useInstalledPluginRouteReconciliation({
