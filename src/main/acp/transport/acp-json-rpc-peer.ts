@@ -223,7 +223,6 @@ export class AcpJsonRpcPeer {
     }
   }
   private readonly onEnd = (): void => this.close()
-
   private endOutput(error: Error): void {
     if (this.terminalError || !this.outputEnd.begin(error)) {
       return
@@ -315,7 +314,7 @@ export class AcpJsonRpcPeer {
     settleAcpReply({
       record,
       frame,
-      pending: this.pending,
+      calls: this.calls,
       rejectPending: (id, error) => this.rejectPending(id, error),
       diagnose: (message) => this.diagnose(message)
     })

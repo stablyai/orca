@@ -7,6 +7,7 @@ import type { AcpSessionCallOptions } from '../protocol/acp-session-call'
 import type { AcpSessionStarted, AcpSessionStartOptions } from '../protocol/acp-session-setup'
 import { AcpConnectionClosedError } from '../transport/acp-errors'
 import type { AcpRequestContext } from '../transport/acp-json-rpc-peer'
+import * as leaseCalls from './acp-shared-server-lease-calls'
 import * as leaseRpc from './acp-shared-server-lease-session-open'
 import {
   AcpLeaseEventDispatcher,
@@ -17,8 +18,7 @@ import {
 import type { AcpSharedServerHost } from './acp-shared-server-types'
 
 type Conn = AcpStructuredConnection
-
-const SESSION_CLOSE_TIMEOUT_MS = 5_000
+const DEFAULT_SESSION_CLOSE_TIMEOUT_MS = 5_000
 
 export class AcpSharedServerLease implements AcpStructuredConnection {
   readonly shared = true as const
@@ -34,12 +34,14 @@ export class AcpSharedServerLease implements AcpStructuredConnection {
   private closeRequested = false
   private preCloseLost: Error | undefined
   private closeSessionId: string | null = null
+  private inFlightCreate: leaseCalls.InFlightSessionCreate | null = null
   private sessionClosedProven = false
   private closingPromise: Promise<boolean> | null = null
 
   constructor(
     private readonly host: AcpSharedServerHost,
-    private readonly options: AcpAgentConnectionOptions
+    private readonly options: AcpAgentConnectionOptions,
+    private readonly closeTimeoutMs = DEFAULT_SESSION_CLOSE_TIMEOUT_MS
   ) {
     this.prompts = new AcpPromptRequest(
       options.retryBusyPrompts === true,
@@ -92,18 +94,8 @@ export class AcpSharedServerLease implements AcpStructuredConnection {
     return this.pending.track(this.host.authenticate(methodId))
   }
 
-  requestSessionFreeExtension: Conn['requestSessionFreeExtension'] = (
-    method,
-    params,
-    timeoutMs = null
-  ) =>
-    leaseRpc.sendLeaseSessionFreeExtension(
-      this.initialize,
-      this.rawRequest,
-      method,
-      params,
-      timeoutMs
-    )
+  requestSessionFreeExtension: Conn['requestSessionFreeExtension'] = (m, p, t = null) =>
+    leaseRpc.sendLeaseSessionFreeExtension(this.initialize, this.rawRequest, m, p, t)
   forkSession: Conn['forkSession'] = (sessionId, cwd) =>
     leaseRpc.sendLeaseFork(this.invoke, sessionId, cwd)
   listSessions: Conn['listSessions'] = (params) => this.invoke('session/list', params, z.unknown())
@@ -142,17 +134,8 @@ export class AcpSharedServerLease implements AcpStructuredConnection {
     return this.starting
   }
 
-  prompt: Conn['prompt'] = (prompt, meta, received, rejected) =>
-    leaseRpc.sendLeasePrompt(
-      this.prompts,
-      this.invoke,
-      this.sessionId(),
-      prompt,
-      meta,
-      received,
-      rejected
-    )
-
+  prompt: Conn['prompt'] = (p, m, r, rej) =>
+    leaseRpc.sendLeasePrompt(this.prompts, this.invoke, this.sessionId(), p, m, r, rej)
   cancel: Conn['cancel'] = (options = {}) =>
     !this.started
       ? Promise.reject(new Error('ACP session has not started'))
@@ -164,33 +147,29 @@ export class AcpSharedServerLease implements AcpStructuredConnection {
             this.started.sessionId,
             options
           )
+  setModel: Conn['setModel'] = (id, m, t = null) =>
+    leaseRpc.sendLeaseSetModel(this.invoke, this.sessionId(), id, m, t)
+  setConfigOption: Conn['setConfigOption'] = (id, v, m, r, t = null) =>
+    leaseRpc.sendLeaseSetConfigOption(this.invoke, this.sessionId(), id, v, m, r, t)
+  requestExtension: Conn['requestExtension'] = (m, p, t = 30_000) => (
+    this.sessionId(),
+    leaseRpc.sendLeaseExtension(this.rawRequest, m, p, t)
+  )
 
-  setModel: Conn['setModel'] = (modelId, meta, timeoutMs = null) =>
-    leaseRpc.sendLeaseSetModel(this.invoke, this.sessionId(), modelId, meta, timeoutMs)
-
-  setConfigOption: Conn['setConfigOption'] = (configId, value, meta, received, timeoutMs = null) =>
-    leaseRpc.sendLeaseSetConfigOption(
-      this.invoke,
-      this.sessionId(),
-      configId,
-      value,
-      meta,
-      received,
-      timeoutMs
-    )
-
-  requestExtension: Conn['requestExtension'] = (method, params, timeoutMs = 30_000) => {
-    this.sessionId()
-    return leaseRpc.sendLeaseExtension(this.rawRequest, method, params, timeoutMs)
-  }
-
-  // Pause only this lease's notification delivery; never stall shared stdout for sibling chats.
+  // Pause only this lease's delivery queue; never stall shared stdout for sibling chats.
   pauseReading = (): void => this.events.pause()
   resumeReading = (): void =>
     this.events.resume(() => this.leaseClosed, this.options, this.diagnose)
 
   deliverNotification = (method: string, params: unknown): void =>
-    this.events.deliverNotification(this.leaseClosed, method, params, this.options, this.diagnose)
+    this.events.deliverNotification(
+      this.leaseClosed,
+      method,
+      params,
+      this.options,
+      this.diagnose,
+      this.handleLeaseOverflow
+    )
 
   handleRequest = (method: string, params: unknown, context: AcpRequestContext): unknown =>
     this.events.handleRequest(
@@ -213,28 +192,25 @@ export class AcpSharedServerLease implements AcpStructuredConnection {
     }
     this.closeSessionId ??= this.started?.sessionId ?? this.events.registeredSessionId
     this.detach(error)
-    const run = (async () => {
-      const proven = await leaseRpc.closeSharedServerLeaseSession(
-        this.host,
-        this.closeSessionId,
-        SESSION_CLOSE_TIMEOUT_MS
-      )
-      if (!proven && !this.host.exited) {
-        return false
+    const run = leaseCalls.closeSharedLease({
+      host: this.host,
+      closeTimeoutMs: this.closeTimeoutMs,
+      getInFlightCreate: () => this.inFlightCreate,
+      getCloseSessionId: () => this.closeSessionId,
+      onProven: () => {
+        this.sessionClosedProven = true
+        this.exitState.finish(
+          error,
+          true,
+          { code: 0, signal: null, processless: false },
+          this.closeRequested,
+          this.lostBeforeExit,
+          this.options.onExit,
+          this.diagnose
+        )
+        this.host.releaseLease(this)
       }
-      this.sessionClosedProven = true
-      this.exitState.finish(
-        error,
-        true,
-        { code: 0, signal: null, processless: false },
-        this.closeRequested,
-        this.lostBeforeExit,
-        this.options.onExit,
-        this.diagnose
-      )
-      this.host.releaseLease(this)
-      return true
-    })()
+    })
     this.closingPromise = run.then((ok) => (ok ? true : ((this.closingPromise = null), false)))
     return this.closingPromise
   }
@@ -248,6 +224,8 @@ export class AcpSharedServerLease implements AcpStructuredConnection {
   }
 
   handleServerExited(error: Error, exit: NonNullable<Conn['exitStatus']>, expected: boolean): void {
+    this.inFlightCreate?.settle()
+    this.inFlightCreate = null
     this.detach(error)
     this.sessionClosedProven = true
     this.exitState.finish(
@@ -261,11 +239,20 @@ export class AcpSharedServerLease implements AcpStructuredConnection {
     )
   }
 
+  private readonly handleLeaseOverflow = (error: Error): void => {
+    if (this.leaseClosed) {
+      return
+    }
+    this.closeSessionId ??= this.started?.sessionId ?? this.events.registeredSessionId
+    this.detach(error)
+    this.options.onClose?.(error)
+  }
+
   private detach(error: Error): void {
     this.leaseClosed = true
     this.events.unbind(this.host, this)
     this.prompts.close(error)
-    this.host.abandonRequests(this.pending.takeRequestIds(), error)
+    this.host.abandonRequests(this.pending.takeRequests(), error)
     this.pending.rejectAll(error)
     this.events.clear()
   }
@@ -277,22 +264,15 @@ export class AcpSharedServerLease implements AcpStructuredConnection {
     return this.started.sessionId
   }
 
-  private readonly rawRequest = (
-    method: string,
-    params: unknown,
-    timeoutMs: number | null
-  ): Promise<unknown> => {
-    if (this.leaseClosed) {
-      return Promise.reject(new AcpConnectionClosedError())
-    }
-    let untrack: (() => void) | undefined
-    const req = this.host
-      .requestRaw(method, params, timeoutMs, (id) => {
-        untrack = this.pending.trackId(id)
-      })
-      .finally(() => untrack?.())
-    return this.pending.track(req)
-  }
+  private readonly rawRequest = (method: string, params: unknown, timeoutMs: number | null) =>
+    leaseCalls.sendTrackedRawLeaseRequest({
+      host: this.host,
+      pending: this.pending,
+      isClosed: () => this.leaseClosed,
+      method,
+      params,
+      timeoutMs
+    })
 
   private readonly invoke = <T>(
     method: string,
@@ -301,26 +281,38 @@ export class AcpSharedServerLease implements AcpStructuredConnection {
     received?: (response: T) => void,
     timeoutMs: number | null = null,
     options?: AcpSessionCallOptions
-  ): Promise<T> => {
-    if (this.leaseClosed) {
-      return Promise.reject(new AcpConnectionClosedError())
-    }
-    let untrack: (() => void) | undefined
-    // Keep session/new tracked only for orphan cleanup if the lease closes mid-create.
-    const onId = (id: number): void => {
-      if (method !== 'session/new') {
-        untrack = this.pending.trackId(id)
-      }
-      options?.onId?.(id)
-    }
-    const req = this.host
-      .invoke(this, method, params, schema, this.options.onAuthAnswered, received, timeoutMs, {
-        ...options,
-        onId
-      })
-      .finally(() => untrack?.())
-    return this.pending.track(req)
-  }
+  ): Promise<T> =>
+    leaseCalls.invokeOrderedLeaseCall({
+      host: this.host,
+      lease: this,
+      pending: this.pending,
+      events: this.events,
+      isClosed: () => this.leaseClosed,
+      onOverflow: this.handleLeaseOverflow,
+      onAuthAnswered: this.options.onAuthAnswered,
+      beginCreate: this.beginCreate,
+      method,
+      params,
+      schema,
+      received,
+      timeoutMs,
+      options
+    })
+
+  private readonly beginCreate = () =>
+    leaseCalls.createInFlightSessionCreate({
+      host: this.host,
+      closeTimeoutMs: this.closeTimeoutMs,
+      isClosing: () => this.closingPromise !== null,
+      setCloseSessionId: (id) => (this.closeSessionId = id),
+      clearCloseSessionIdIf: (id) => {
+        if (this.closeSessionId === id) {
+          this.closeSessionId = null
+        }
+      },
+      setCurrent: (entry) => (this.inFlightCreate = entry),
+      isCurrent: (entry) => this.inFlightCreate === entry
+    })
 
   private readonly diagnose = (message: string): void =>
     diagnoseLease(this.options.onDiagnostic, message)

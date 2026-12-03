@@ -84,7 +84,7 @@ export const publishAntigravitySessionToolEnv: PublishSharedToolProcessSessionEn
         return
       }
       owners.delete(file)
-      // A bot's shell that outlives its chat must still be refused, not run as the owner.
-      await (mustReach ? writeStaged(file, { [BOT_MARK]: '1' }) : rm(file, { force: true }))
+      // Shared Antigravity tools fail closed on ENOENT, so unlinking avoids accumulating closed bot files.
+      await rm(file, { force: true })
     })
 }

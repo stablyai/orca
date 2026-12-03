@@ -72,6 +72,7 @@ export class AcpSharedServer implements AcpSharedServerHost, ProviderAcquisition
       spawnProcess?: SpawnAcpSharedServerProcess
       cleanupTemp?: () => Promise<void>
       handshakeTimeoutMs?: number
+      sessionCloseTimeoutMs?: number
     }
   ) {
     this.managed = startSharedServerProcess(spec.launch, config.spawnProcess)
@@ -128,7 +129,7 @@ export class AcpSharedServer implements AcpSharedServerHost, ProviderAcquisition
   stderrTail = (): string => redactSharedServerStderr(this.managed)
 
   attachLease(options: AcpAgentConnectionOptions): AcpSharedServerLease {
-    const lease = new AcpSharedServerLease(this, options)
+    const lease = new AcpSharedServerLease(this, options, this.config.sessionCloseTimeoutMs)
     this.leases.add(lease)
     return lease
   }
@@ -184,6 +185,7 @@ export class AcpSharedServer implements AcpSharedServerHost, ProviderAcquisition
       .catch((err) => {
         this.authInFlightCount = Math.max(0, this.authInFlightCount - 1)
         this.authPromises.delete(methodId)
+        this.markRetired()
         throw err
       })
     this.authPromises.set(methodId, promise)
@@ -216,9 +218,12 @@ export class AcpSharedServer implements AcpSharedServerHost, ProviderAcquisition
     })
 
   notify = (method: string, params: unknown): Promise<void> => this.peer.notify(method, params)
-  abandonRequests(ids: Iterable<number>, error: Error): void {
-    for (const id of ids) {
-      this.peer.calls.abandon(id, error)
+  abandonRequests(
+    entries: Iterable<{ id: number; onLateReply?: (result: unknown, hasResult: boolean) => void }>,
+    error: Error
+  ): void {
+    for (const entry of entries) {
+      this.peer.calls.abandon(entry.id, error, entry.onLateReply)
     }
   }
   beginSessionCreate = (): void => this.router.beginSessionCreate()

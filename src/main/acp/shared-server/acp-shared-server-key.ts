@@ -3,7 +3,7 @@
 import { createHash } from 'node:crypto'
 import { stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { isAbsolute } from 'node:path'
+import { isAbsolute, resolve } from 'node:path'
 import {
   CALLER_IDENTITY_ENV,
   ORCA_AGENT_SESSION_SPAWN_TOKEN_ENV,
@@ -69,6 +69,32 @@ async function sharedServerCwd(
   return launch.cwd ?? candidate
 }
 
+function resolveRelativeLogFileArgs(args: readonly string[], launchCwd?: string): string[] {
+  if (!launchCwd) {
+    return [...args]
+  }
+  const out: string[] = []
+  for (let i = 0; i < args.length; i += 1) {
+    const arg = args[i]!
+    if (arg === '--log-file' || arg === '-log-file') {
+      out.push(arg)
+      const next = args[i + 1]
+      if (next !== undefined) {
+        out.push(isAbsolute(next) ? next : resolve(launchCwd, next))
+        i += 1
+      }
+      continue
+    }
+    const inline = /^(--?log-file=)(.+)$/.exec(arg)
+    if (inline && !isAbsolute(inline[2]!)) {
+      out.push(`${inline[1]!}${resolve(launchCwd, inline[2]!)}`)
+      continue
+    }
+    out.push(arg)
+  }
+  return out
+}
+
 /** Builds the shared server's launch spec and pool key, stripping all per-chat identity env. */
 export async function acpSharedServerSpec(input: {
   launch: ProviderProcessLaunch
@@ -89,7 +115,8 @@ export async function acpSharedServerSpec(input: {
     sharedServerCwd(launch, input.resolveCwd)
   ])
   const stripped = input.stripArgs?.length ? new Set(input.stripArgs) : null
-  const args = stripped ? launch.args.filter((arg) => !stripped.has(arg)) : [...launch.args]
+  const keptArgs = stripped ? launch.args.filter((arg) => !stripped.has(arg)) : [...launch.args]
+  const args = resolveRelativeLogFileArgs(keptArgs, launch.cwd)
   // Normalize loopback NO_PROXY so relayed-MCP and plain chats share one server key and loopback works for all.
   const env: Record<string, string> = withLoopbackNoProxy(launch.env ?? {})
   for (const key of PER_CHAT_ENV_KEYS) {

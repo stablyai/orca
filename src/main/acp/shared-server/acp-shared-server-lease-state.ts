@@ -1,4 +1,4 @@
-// Per-lease pending call cancellation, exit notification, per-lease read pause, event dispatch, and sessionId binding.
+// Per-lease pending call cancellation, exit notification, FIFO paused queue with byte budget, and sessionId binding.
 import type { ProviderProcessExit } from '../../provider-process/managed-provider-process'
 import type { AcpAgentConnectionOptions } from '../process/acp-agent-connection'
 import {
@@ -11,6 +11,9 @@ import type { AcpRequestContext } from '../transport/acp-json-rpc-peer'
 import type { AcpSharedServerLease } from './acp-shared-server-lease'
 import type { AcpSharedServerHost } from './acp-shared-server-types'
 
+export const MAX_PAUSED_QUEUE_ENTRIES = 2_048
+export const MAX_PAUSED_QUEUE_BYTES = 4 * 1024 * 1024
+
 export function diagnoseLease(
   onDiagnostic: AcpAgentConnectionOptions['onDiagnostic'],
   message: string
@@ -22,20 +25,33 @@ export function diagnoseLease(
   }
 }
 
+function estimatePayloadBytes(value: unknown): number {
+  try {
+    return (JSON.stringify(value)?.length ?? 0) + 64
+  } catch {
+    return 1_024
+  }
+}
+
 export type LeaseExitListener = (
   exit: ProviderProcessExit,
   requested?: boolean,
   lost?: Error
 ) => void
 
+export type TrackedLeaseRequest = {
+  id: number
+  onLateReply?: (result: unknown, hasResult: boolean) => void
+}
+
 export class AcpLeasePendingCalls {
   private readonly rejectors = new Set<(error: Error) => void>()
-  private readonly requestIds = new Set<number>()
+  private readonly requests = new Map<number, TrackedLeaseRequest>()
 
-  trackId(id: number): () => void {
-    this.requestIds.add(id)
+  trackId(id: number, onLateReply?: (result: unknown, hasResult: boolean) => void): () => void {
+    this.requests.set(id, { id, ...(onLateReply ? { onLateReply } : {}) })
     return () => {
-      this.requestIds.delete(id)
+      this.requests.delete(id)
     }
   }
 
@@ -61,10 +77,10 @@ export class AcpLeasePendingCalls {
     })
   }
 
-  takeRequestIds(): number[] {
-    const ids = Array.from(this.requestIds)
-    this.requestIds.clear()
-    return ids
+  takeRequests(): TrackedLeaseRequest[] {
+    const entries = Array.from(this.requests.values())
+    this.requests.clear()
+    return entries
   }
 
   rejectAll(error: Error): void {
@@ -120,9 +136,14 @@ export class AcpLeaseExitState {
   }
 }
 
+type PausedDelivery =
+  | { kind: 'notification'; method: string; params: unknown; bytes: number }
+  | { kind: 'settlement'; run: () => void; bytes: number }
+
 export class AcpLeaseEventDispatcher {
   private readonly listeners = new Set<(event: AcpSessionEvent) => void>()
-  private readonly pausedQueue: { method: string; params: unknown }[] = []
+  private readonly pausedQueue: PausedDelivery[] = []
+  private pausedBytes = 0
   private paused = false
   private reportedUpdateAnomaly = false
   registeredSessionId: string | null = null
@@ -135,6 +156,7 @@ export class AcpLeaseEventDispatcher {
   clear(): void {
     this.paused = false
     this.pausedQueue.length = 0
+    this.pausedBytes = 0
     this.listeners.clear()
   }
 
@@ -150,16 +172,39 @@ export class AcpLeaseEventDispatcher {
     this.paused = false
     while (!this.paused && !isClosed() && this.pausedQueue.length > 0) {
       const next = this.pausedQueue.shift()!
-      this.dispatch(next.method, next.params, options, diagnose)
+      this.pausedBytes = Math.max(0, this.pausedBytes - next.bytes)
+      if (next.kind === 'notification') {
+        this.dispatch(next.method, next.params, options, diagnose)
+      } else {
+        next.run()
+      }
     }
   }
 
+  /** Runs a lease RPC settlement in FIFO order behind any paused notifications for this lease. */
+  deliverSettlement(
+    run: () => void,
+    isClosed: () => boolean,
+    onOverflow: (err: Error) => void
+  ): void {
+    if (isClosed()) {
+      return
+    }
+    if (!this.paused && this.pausedQueue.length === 0) {
+      run()
+      return
+    }
+    this.enqueue({ kind: 'settlement', run, bytes: 64 }, onOverflow)
+  }
+
   bind(host: AcpSharedServerHost, lease: AcpSharedServerLease, sessionId: string): void {
-    if (this.registeredSessionId && this.registeredSessionId !== sessionId) {
-      host.unregisterSession(this.registeredSessionId, lease)
+    const previous = this.registeredSessionId
+    // Register before unbinding any previous id so a conflict leaves existing routes intact.
+    host.registerSession(sessionId, lease)
+    if (previous && previous !== sessionId) {
+      host.unregisterSession(previous, lease)
     }
     this.registeredSessionId = sessionId
-    host.registerSession(sessionId, lease)
   }
 
   unbind(host: AcpSharedServerHost, lease: AcpSharedServerLease): void {
@@ -174,16 +219,32 @@ export class AcpLeaseEventDispatcher {
     method: string,
     params: unknown,
     options: AcpAgentConnectionOptions,
-    diagnose: (message: string) => void
+    diagnose: (message: string) => void,
+    onOverflow: (err: Error) => void
   ): void {
     if (closed) {
       return
     }
-    if (this.paused) {
-      this.pausedQueue.push({ method, params })
+    if (this.paused || this.pausedQueue.length > 0) {
+      this.enqueue(
+        { kind: 'notification', method, params, bytes: estimatePayloadBytes(params) },
+        onOverflow
+      )
       return
     }
     this.dispatch(method, params, options, diagnose)
+  }
+
+  private enqueue(item: PausedDelivery, onOverflow: (err: Error) => void): void {
+    if (
+      this.pausedQueue.length >= MAX_PAUSED_QUEUE_ENTRIES ||
+      this.pausedBytes + item.bytes > MAX_PAUSED_QUEUE_BYTES
+    ) {
+      onOverflow(new Error('ACP shared-server lease paused notification buffer exceeded'))
+      return
+    }
+    this.pausedQueue.push(item)
+    this.pausedBytes += item.bytes
   }
 
   private dispatch(

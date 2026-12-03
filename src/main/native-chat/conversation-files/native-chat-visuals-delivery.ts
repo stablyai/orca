@@ -88,6 +88,11 @@ export function withNativeChatVisualsEnv(
   return visuals ? { ...rest, [NATIVE_CHAT_SCRATCH_DIR_ENV]: visuals.folder } : rest
 }
 
+/** Per-chat scratch folder instruction for shared servers that cannot set ORCA_CHAT_SCRATCH_DIR in process env. */
+export function nativeChatVisualsScratchNote(scratchFolder: string): string {
+  return `Use \`${scratchFolder}\` as this chat's \`ORCA_CHAT_SCRATCH_DIR\` scratch folder (save inline visual HTML files directly there).`
+}
+
 /** Standing instructions that point an agent which cannot load skills at the visuals skill. */
 export function nativeChatVisualsSection(
   skill: NativeChatVisualsSkillLocation,
@@ -98,10 +103,6 @@ export function nativeChatVisualsSection(
     '## Inline visuals',
     '',
     `Orca can show a chart, diagram, table, report or mockup inline in this chat as an HTML page. When a visual would help, read ${file} first and follow it.`,
-    ...(scratchFolder
-      ? [
-          `Use \`${scratchFolder}\` as this chat's \`ORCA_CHAT_SCRATCH_DIR\` scratch folder (save inline visual HTML files directly there).`
-        ]
-      : [])
+    ...(scratchFolder ? [nativeChatVisualsScratchNote(scratchFolder)] : [])
   ].join('\n')
 }

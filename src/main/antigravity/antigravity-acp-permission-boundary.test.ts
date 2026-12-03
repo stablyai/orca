@@ -99,6 +99,9 @@ it('auto-approves only unclaimed agy permissions while running in full-access', 
     expect(await onOwn(baseRequest, context)).toEqual(AUTO)
     ownOptions.adoptConfigOptions(modeConfig('plan'))
     expect(await onOwn(baseRequest, context)).toEqual(PROMPTED)
+    // Unconfirmed/omitted mode config must also fall through to prompts.
+    ownOptions.adoptConfigOptions([])
+    expect(await onOwn(baseRequest, context)).toEqual(PROMPTED)
 
     // Approve for me (auto) lets agy review requests; anything agy still asks must reach the user.
     const autoOptions = new AcpStructuredOptions(spec.dialect)

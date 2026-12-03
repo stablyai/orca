@@ -1,7 +1,7 @@
 import { EventEmitter } from 'node:events'
-import { mkdir, mkdtemp, readFile, rm, utimes, writeFile } from 'node:fs/promises'
+import { access, mkdir, mkdtemp, readFile, rm, utimes, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import { PassThrough } from 'node:stream'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
@@ -18,6 +18,7 @@ import {
   sharedToolProcessCaller
 } from '../../runtime/agent-session/environment/shared-tool-process-callers'
 import { ACP_PROTOCOL_VERSION } from '../generated/acp-protocol.generated'
+import { deliverAntigravityInstructions } from '../launch/acp-instructions'
 import { AcpLaunchGate } from '../launch/acp-launch-gate'
 import { AcpScriptedAgent, deferred } from '../process/testing/acp-scripted-agent.test-support'
 import { acpSharedServerSpec } from './acp-shared-server-key'
@@ -416,12 +417,11 @@ describe('AcpSharedServerPool', () => {
       ORCA_TERMINAL_HANDLE: 'worker_1'
     })
 
-    // Ending the bot session leaves the closed-bot sentinel so orphaned commands fail closed.
+    // Ending the bot session unlinks its record (shared Antigravity CLI fails closed on ENOENT).
     botSession.end()
     workerSession.end()
     await vi.waitFor(async () => {
-      const content = await readFile(join(appDataDir, 'orca-sessions', 'conv-bot-1.json'), 'utf8')
-      expect(JSON.parse(content)).toEqual({ orcaBot: '1' })
+      await expect(access(join(appDataDir, 'orca-sessions', 'conv-bot-1.json'))).rejects.toThrow()
     })
     expect(sharedToolProcessCaller(readToken(botRecord))).toBeNull()
   })
@@ -462,6 +462,31 @@ describe('AcpSharedServerPool', () => {
     expect(second.key).toBe(first.key)
     expect(second.launch.args).toEqual(['acp', '--gemini-dir', geminiDir])
     expect(second.launch.env?.[ORCA_SHARED_TOOL_PROCESS_PROVIDER_ENV]).toBe('antigravity')
+
+    // Relative --log-file paths resolve against the chat's workspace cwd, not the shared server's $HOME.
+    const worktree = join(home, 'wt-1')
+    const logged = await acpSharedServerSpec({
+      launch: {
+        command: 'agy',
+        args: ['acp', '--log-file', './review.log', '--log-file=sub/out.log'],
+        cwd: worktree,
+        env: { HOME: home }
+      },
+      version: '1.5.22'
+    })
+    expect(logged.launch.args).toEqual([
+      'acp',
+      '--log-file',
+      resolve(worktree, './review.log'),
+      `--log-file=${resolve(worktree, 'sub/out.log')}`
+    ])
+    expect(deliverAntigravityInstructions.resumeVisualsMeta?.('/tmp/scratch-1')).toEqual({
+      antigravity: {
+        systemPrompt: {
+          append: expect.stringContaining('/tmp/scratch-1')
+        }
+      }
+    })
   })
 
   it('isolates per-lease pauseReading, rejected resume fallback, refused session/close retry, and solo server retirement', async () => {
@@ -567,5 +592,234 @@ describe('AcpSharedServerPool', () => {
     expect(spawned[0]!.process.rootVerdict).toBe('exited')
     expect(await replacement.close()).toBe(true)
     await pool.closeAll()
+  })
+
+  it('orders paused prompt end_turn after queued updates, isolates paused buffer overflow, and rejects conflicting sessionId binds', async () => {
+    const home = await mkdtemp(join(tmpdir(), 'orca-shared-acp-pause-'))
+    dirs.push(home)
+    const spawned: ScriptedServer[] = []
+    const closedIds: string[] = []
+    let nextSession = 1
+    let pendingPrompt: Parameters<Parameters<AcpScriptedAgent['on']>[1]>[0] | null = null
+
+    const pool = new AcpSharedServerPool({
+      spawnProcess: (launch) => {
+        const entry = createScriptedProcess(launch, 44_000 + spawned.length)
+        entry.agent.on('initialize', (req) =>
+          entry.agent.reply(req, {
+            protocolVersion: ACP_PROTOCOL_VERSION,
+            agentCapabilities: { sessionCapabilities: { resume: {} } }
+          })
+        )
+        entry.agent.on('session/new', (req) =>
+          entry.agent.reply(req, { sessionId: `s-${nextSession++}` })
+        )
+        entry.agent.on('session/resume', (req) => entry.agent.reply(req, {}))
+        entry.agent.on('session/prompt', (req) => {
+          pendingPrompt = req
+        })
+        entry.agent.on('session/close', (req) => {
+          const sid = readSessionId(req.params)
+          if (sid) {
+            closedIds.push(sid)
+          }
+          entry.agent.reply(req, {})
+        })
+        spawned.push(entry)
+        return entry.process
+      }
+    })
+    const open = (onClose?: (err: Error) => void) =>
+      pool.open({
+        agent: 'antigravity',
+        dataDirectory: home,
+        version: '1.5.22',
+        launch: { command: 'agy', args: ['acp'], cwd: home, env: { HOME: home } },
+        options: onClose ? { onClose } : {}
+      })
+
+    const l1 = await open()
+    const l2 = await open()
+    const s1 = await l1.start({ cwd: home, mcpServers: [] })
+    const s2 = await l2.start({ cwd: home, mcpServers: [] })
+
+    // Conflicting bind by a third lease must fail without closing s1 or breaking l1's route.
+    const l3 = await open()
+    await expect(
+      l3.start({ cwd: home, mcpServers: [], sessionId: s1.sessionId, preferResume: true })
+    ).rejects.toThrow(/already bound/)
+    expect(closedIds).not.toContain(s1.sessionId)
+    expect(await l3.close()).toBe(true)
+
+    // Paused l1 must keep session/prompt end_turn strictly after queued session/update chunks.
+    const order: string[] = []
+    l1.subscribe((e) => {
+      if (e.kind === 'known' && e.notification.update.sessionUpdate === 'agent_message_chunk') {
+        order.push('chunk')
+      }
+    })
+    const promptDone = l1
+      .prompt([{ type: 'text', text: 'hi' }], undefined, () => order.push('received-end_turn'))
+      .then(() => order.push('resolved-end_turn'))
+    await vi.waitFor(() => expect(pendingPrompt).not.toBeNull())
+
+    l1.pauseReading()
+    spawned[0]!.agent.notify('session/update', {
+      sessionId: s1.sessionId,
+      update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'hello' } }
+    })
+    spawned[0]!.agent.reply(pendingPrompt!, { stopReason: 'end_turn' })
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(order).toEqual([])
+    l1.resumeReading()
+    await promptDone
+    expect(order).toEqual(['chunk', 'received-end_turn', 'resolved-end_turn'])
+
+    // Overflowing paused buffer on l1 detaches only l1; sibling l2 stays healthy.
+    let l1OverflowErr: Error | undefined
+    const l1Over = await open((err) => {
+      l1OverflowErr = err
+    })
+    const sOver = await l1Over.start({ cwd: home, mcpServers: [] })
+    const l2Chunks: string[] = []
+    l2.subscribe((e) => {
+      if (
+        e.kind === 'known' &&
+        e.notification.update.sessionUpdate === 'agent_message_chunk' &&
+        e.notification.update.content.type === 'text'
+      ) {
+        l2Chunks.push(e.notification.update.content.text)
+      }
+    })
+    l1Over.pauseReading()
+    const big = 'x'.repeat(2_200_000)
+    spawned[0]!.agent.notify('session/update', {
+      sessionId: sOver.sessionId,
+      update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: big } }
+    })
+    spawned[0]!.agent.notify('session/update', {
+      sessionId: sOver.sessionId,
+      update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: big } }
+    })
+    await vi.waitFor(() => expect(l1OverflowErr?.message).toMatch(/paused notification buffer/))
+    spawned[0]!.agent.notify('session/update', {
+      sessionId: s2.sessionId,
+      update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'still-ok' } }
+    })
+    await vi.waitFor(() => expect(l2Chunks).toEqual(['still-ok']))
+
+    await l1.close()
+    await l2.close()
+    await l1Over.close()
+    await pool.closeAll()
+  })
+
+  it('guards retired/stopping servers across closeAll, frees abandoned session/new capacity, and retires on auth failure', async () => {
+    const home = await mkdtemp(join(tmpdir(), 'orca-shared-acp-lifecycle-'))
+    dirs.push(home)
+    const spawned: ScriptedServer[] = []
+    let failAuth = true
+    const heldCreates: Parameters<Parameters<AcpScriptedAgent['on']>[1]>[0][] = []
+
+    let refuseOrphanCloseOnce = true
+    const closedOrphans: string[] = []
+    const pool = new AcpSharedServerPool({
+      sessionCloseTimeoutMs: 10,
+      spawnProcess: (launch) => {
+        const entry = createScriptedProcess(launch, 45_000 + spawned.length)
+        entry.agent.on('initialize', (req) =>
+          entry.agent.reply(req, {
+            protocolVersion: ACP_PROTOCOL_VERSION,
+            authMethods: [{ id: 'api-key', name: 'API Key' }]
+          })
+        )
+        entry.agent.on('authenticate', (req) => {
+          if (failAuth) {
+            failAuth = false
+            entry.agent.fail(req, -32000, 'auth-failed')
+            return
+          }
+          entry.agent.reply(req, {})
+        })
+        entry.agent.on('session/new', (req) => {
+          heldCreates.push(req)
+        })
+        entry.agent.on('session/close', (req) => {
+          const sid = readSessionId(req.params)
+          if (sid) {
+            closedOrphans.push(sid)
+          }
+          if (refuseOrphanCloseOnce && sid === 'late-orphan-0') {
+            refuseOrphanCloseOnce = false
+            entry.agent.fail(req, -32000, 'busy')
+            return
+          }
+          entry.agent.reply(req, {})
+        })
+        spawned.push(entry)
+        return entry.process
+      }
+    })
+    const open = () =>
+      pool.open({
+        agent: 'antigravity',
+        dataDirectory: home,
+        version: '1.5.22',
+        launch: { command: 'agy', args: ['acp'], cwd: home, env: { HOME: home } },
+        options: {}
+      })
+
+    // Authenticate failure retires the server so the next open spawns a fresh server.
+    const lAuth = await open()
+    await expect(lAuth.authenticate('api-key')).rejects.toThrow(/auth-failed/)
+    expect(await lAuth.close()).toBe(true)
+    const lFresh = await open()
+    expect(spawned).toHaveLength(2)
+    expect(spawned[0]!.process.rootVerdict).toBe('exited')
+    await expect(lFresh.authenticate('api-key')).resolves.toEqual({})
+
+    // Abandoning 130 UNREPLIED session/new calls must free maxPendingRequests (128) immediately.
+    const abandonedLeases: Awaited<ReturnType<typeof open>>[] = []
+    for (const target of [65, 130]) {
+      const batch: Awaited<ReturnType<typeof open>>[] = []
+      const starts: Promise<unknown>[] = []
+      for (let i = abandonedLeases.length; i < target; i += 1) {
+        const tempLease = await open()
+        batch.push(tempLease)
+        abandonedLeases.push(tempLease)
+        starts.push(tempLease.start({ cwd: home, mcpServers: [] }).catch(() => undefined))
+      }
+      await vi.waitFor(() => expect(heldCreates.length).toBe(target))
+      const results = await Promise.all(batch.map((lease) => lease.close()))
+      expect(results.every((ok) => ok === false)).toBe(true)
+      await Promise.all(starts)
+    }
+    // Late reply to an abandoned create whose orphan session/close is refused keeps sessionId for retry.
+    spawned[1]!.agent.reply(heldCreates[0]!, { sessionId: 'late-orphan-0' })
+    await vi.waitFor(() => expect(closedOrphans).toContain('late-orphan-0'))
+    expect(await abandonedLeases[0]!.close()).toBe(true)
+
+    // A 131st call still succeeds (proving the 130 abandoned calls did not exhaust capacity).
+    const lLive = await open()
+    const startP = lLive.start({ cwd: home, mcpServers: [] })
+    await vi.waitFor(() => expect(heldCreates.length).toBe(131))
+    spawned[1]!.agent.reply(heldCreates[130]!, { sessionId: 'live-sess' })
+    await startP
+    const stuckClose = deferred<{ root: 'live'; tree: null }>()
+    const realClose = spawned[1]!.process.close
+    spawned[1]!.process.close = () => stuckClose.promise
+    spawned[1]!.process.child.stderr.emit('error', new Error('transport-cut'))
+    expect(spawned[1]!.process.rootVerdict).toBe('live')
+    expect(await lLive.close()).toBe(false)
+    spawned[1]!.process.close = realClose
+    stuckClose.resolve({ root: 'live', tree: null })
+    spawned[1]!.crash(0)
+    expect(await lLive.close()).toBe(true)
+    await lFresh.close()
+
+    // closeAll marks the pool closed so subsequent open() rejects immediately.
+    expect(await pool.closeAll()).toBe(true)
+    await expect(open()).rejects.toThrow(/pool is closed/)
   })
 })

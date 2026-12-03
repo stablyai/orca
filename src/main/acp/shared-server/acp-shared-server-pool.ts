@@ -1,9 +1,6 @@
 // Pools shared ACP servers by deterministic launch key so concurrent chats and workers multiplex
 // onto one server process per account/launch config instead of running crash-recovery on each other.
-import { createHash } from 'node:crypto'
-import { lstat, mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
-import { unixSocketPathFits } from '../../../shared/network/unix-socket-path-limit'
 import type { StructuredAgentSessionLogger } from '../../native-chat/agent-session-wire/host/structured-agent-session-logger'
 import type { ProviderProcessLaunch } from '../../provider-process/provider-process-launch'
 import type { ClientCapabilities, Implementation } from '../generated/acp-protocol.generated'
@@ -14,37 +11,19 @@ import {
   type AcpAgentConnectionOptions
 } from '../process/acp-agent-connection'
 import type { AcpStructuredSessionAdapterDeps } from '../session/acp-structured-session-adapter-deps'
+import { AcpConnectionClosedError } from '../transport/acp-errors'
 import { acpSharedServerSpec } from './acp-shared-server-key'
 import { AcpSharedServer } from './acp-shared-server'
 import type { AcpSharedServerLease } from './acp-shared-server-lease'
+import {
+  closeAdapterWithSharedServers,
+  resolveSharedServerTempRoot
+} from './acp-shared-server-process'
 import type { SpawnAcpSharedServerProcess } from './acp-shared-server-types'
 
-const DEFAULT_IDLE_STOP_MS = 60_000
-const SOCKET_UNDER_RUN_FOLDER = `/run-XXXXXX/${'x'.repeat(56)}`
+export { closeAdapterWithSharedServers }
 
-async function resolveAsyncTempRoot(dataRoot: string): Promise<string> {
-  const uid = process.getuid?.()
-  const os = process.platform === 'darwin' ? 'darwin' : 'linux'
-  if (uid === undefined || unixSocketPathFits(dataRoot + SOCKET_UNDER_RUN_FOLDER, os)) {
-    return dataRoot
-  }
-  const owner = `/tmp/oacp-${uid}`
-  try {
-    await mkdir(owner, { recursive: true, mode: 0o700 })
-    const info = await lstat(owner)
-    if (
-      !info.isDirectory() ||
-      info.isSymbolicLink() ||
-      info.uid !== uid ||
-      (info.mode & 0o077) !== 0
-    ) {
-      return dataRoot
-    }
-    return join(owner, createHash('sha256').update(dataRoot).digest('hex').slice(0, 8))
-  } catch {
-    return dataRoot
-  }
-}
+const DEFAULT_IDLE_STOP_MS = 60_000
 
 export type AcpSharedServerOpenInput = {
   launch: ProviderProcessLaunch
@@ -74,17 +53,21 @@ export class AcpSharedServerPool {
   private readonly servers = new Map<string, AcpSharedServer>()
   private readonly starting = new Map<string, Promise<AcpSharedServer>>()
   private readonly idleTimers = new Map<AcpSharedServer, ReturnType<typeof setTimeout>>()
+  private readonly retired = new Set<AcpSharedServer>()
   private readonly stopping = new Map<AcpSharedServer, Promise<boolean>>()
+  private closed = false
 
   constructor(
     private readonly config: {
       idleStopMs?: number
       handshakeTimeoutMs?: number
+      sessionCloseTimeoutMs?: number
       spawnProcess?: SpawnAcpSharedServerProcess
     } = {}
   ) {}
 
   async open(input: AcpSharedServerOpenInput): Promise<AcpSharedServerLease> {
+    this.assertOpen(input.closedBeforeSpawn)
     const spec = await acpSharedServerSpec({
       launch: input.launch,
       prefixArgs: input.prefixArgs,
@@ -95,36 +78,53 @@ export class AcpSharedServerPool {
       sharedToolProvider: input.sharedToolProvider,
       resolveCwd: input.resolveCwd
     })
-    input.closedBeforeSpawn?.()
-    await this.awaitStoppingForKey(spec.key, input.closedBeforeSpawn)
-    const existing = this.servers.get(spec.key)
-    if (existing && !existing.closed && !existing.retired) {
-      this.cancelIdleStop(existing)
-      return existing.attachLease(input.options)
+    for (;;) {
+      this.assertOpen(input.closedBeforeSpawn)
+      await this.awaitGuardedForKey(spec.key, input.closedBeforeSpawn)
+      this.assertOpen(input.closedBeforeSpawn)
+      // Re-check synchronously after awaits so a concurrent retirement cannot overlap a new spawn.
+      if (this.hasLiveGuardedForKey(spec.key)) {
+        continue
+      }
+      const existing = this.servers.get(spec.key)
+      if (existing && !existing.closed && !existing.retired) {
+        this.cancelIdleStop(existing)
+        return existing.attachLease(input.options)
+      }
+      let start = this.starting.get(spec.key)
+      const joinedExistingStart = start !== undefined
+      if (!start) {
+        start = this.startServer(spec, input).finally(() => {
+          if (this.starting.get(spec.key) === start) {
+            this.starting.delete(spec.key)
+          }
+        })
+        this.starting.set(spec.key, start)
+      }
+      const server = await start
+      try {
+        this.assertOpen(input.closedBeforeSpawn)
+      } catch (error) {
+        this.onServerFreed(server)
+        throw error
+      }
+      if (
+        ((server.closed || server.retired) && joinedExistingStart) ||
+        this.hasLiveGuardedForKey(spec.key)
+      ) {
+        this.onServerFreed(server)
+        continue
+      }
+      this.cancelIdleStop(server)
+      return server.attachLease(input.options)
     }
-    let start = this.starting.get(spec.key)
-    const joinedExistingStart = start !== undefined
-    if (!start) {
-      start = this.startServer(spec, input).finally(() => {
-        if (this.starting.get(spec.key) === start) {
-          this.starting.delete(spec.key)
-        }
-      })
-      this.starting.set(spec.key, start)
-    }
-    const server = await start
-    input.closedBeforeSpawn?.()
-    if ((server.closed || server.retired) && joinedExistingStart) {
-      return this.open(input)
-    }
-    this.cancelIdleStop(server)
-    return server.attachLease(input.options)
   }
 
-  /** Stops all active, idle, and still-stopping shared servers (used on adapter shutdown). */
+  /** Stops all active, idle, retired, and still-stopping shared servers on adapter shutdown. */
   async closeAll(): Promise<boolean> {
+    this.closed = true
     await Promise.allSettled(this.starting.values())
-    const all = new Set([...this.servers.values(), ...this.stopping.keys()])
+    const all = new Set([...this.servers.values(), ...this.retired, ...this.stopping.keys()])
     for (const server of all) {
       this.cancelIdleStop(server)
       this.servers.delete(server.spec.key)
@@ -132,29 +132,66 @@ export class AcpSharedServerPool {
     const results = await Promise.allSettled([...all].map((server) => server.close()))
     for (const server of all) {
       if (server.exited) {
+        this.retired.delete(server)
         this.stopping.delete(server)
       }
     }
     return results.every((result) => result.status === 'fulfilled' && result.value === true)
   }
 
-  private async awaitStoppingForKey(key: string, closedBeforeSpawn?: () => void): Promise<void> {
+  private assertOpen(closedBeforeSpawn?: () => void): void {
+    if (this.closed) {
+      throw new AcpConnectionClosedError('ACP shared server pool is closed')
+    }
+    closedBeforeSpawn?.()
+  }
+
+  private hasLiveGuardedForKey(key: string): boolean {
+    return (
+      [...this.stopping.keys()].some((s) => s.spec.key === key && !s.exited) ||
+      [...this.retired].some((s) => s.spec.key === key && !s.exited)
+    )
+  }
+
+  private async awaitGuardedForKey(key: string, closedBeforeSpawn?: () => void): Promise<void> {
     for (;;) {
-      const pending = [...this.stopping.entries()].filter(([server]) => server.spec.key === key)
-      if (pending.length === 0) {
+      const stoppingForKey = [...this.stopping.entries()].filter(
+        ([server]) => server.spec.key === key && !server.exited
+      )
+      if (stoppingForKey.length > 0) {
+        for (const [server, done] of stoppingForKey) {
+          await done.catch(() => false)
+          this.assertOpen(closedBeforeSpawn)
+          if (!server.exited) {
+            const retried = await server.close().catch(() => false)
+            if (!retried && !server.exited) {
+              throw new Error(
+                `previous shared ACP server for ${server.spec.launch.command} did not exit`
+              )
+            }
+          }
+          this.stopping.delete(server)
+          this.retired.delete(server)
+        }
+        continue
+      }
+      const retiredForKey = [...this.retired].filter(
+        (server) => server.spec.key === key && !server.exited
+      )
+      if (retiredForKey.length === 0) {
         return
       }
-      for (const [server, done] of pending) {
-        await done.catch(() => false)
-        closedBeforeSpawn?.()
+      for (const server of retiredForKey) {
+        await (server.leases.size === 0
+          ? server.close().catch(() => false)
+          : new Promise<void>((resolve) => server.onExit(resolve)))
+        this.assertOpen(closedBeforeSpawn)
         if (!server.exited) {
-          const retried = await server.close().catch(() => false)
-          if (!retried && !server.exited) {
-            throw new Error(
-              `previous shared ACP server for ${server.spec.launch.command} did not exit`
-            )
-          }
+          throw new Error(
+            `previous retired ACP server for ${server.spec.launch.command} did not exit`
+          )
         }
+        this.retired.delete(server)
         this.stopping.delete(server)
       }
     }
@@ -167,7 +204,9 @@ export class AcpSharedServerPool {
     let cleanupTemp: (() => Promise<void>) | undefined
     let serverLaunch = spec.launch
     if (input.privateTempDirectory && !this.config.spawnProcess) {
-      const root = await resolveAsyncTempRoot(join(input.dataDirectory, 'acp-temp', input.agent))
+      const root = await resolveSharedServerTempRoot(
+        join(input.dataDirectory, 'acp-temp', input.agent)
+      )
       const folder = await acpRunFolder(root, input.logger)
       cleanupTemp = folder.remove
       serverLaunch = {
@@ -176,18 +215,19 @@ export class AcpSharedServerPool {
       }
     }
     try {
-      input.closedBeforeSpawn?.()
+      this.assertOpen(input.closedBeforeSpawn)
       const server = new AcpSharedServer(
         { key: spec.key, launch: serverLaunch },
         {
           clientInfo: input.clientInfo,
           clientCapabilities: input.clientCapabilities,
           onFreed: (ended) => this.onServerFreed(ended),
-          onRetired: (retired) => this.remove(retired),
+          onRetired: (retired) => this.onServerRetired(retired),
           onStopping: (stopping, done) => this.trackStopping(stopping, done),
           onDiagnostic: input.options.onDiagnostic,
           spawnProcess: this.config.spawnProcess,
           handshakeTimeoutMs: this.config.handshakeTimeoutMs,
+          sessionCloseTimeoutMs: this.config.sessionCloseTimeoutMs,
           cleanupTemp
         }
       )
@@ -201,16 +241,24 @@ export class AcpSharedServerPool {
     }
   }
 
+  private onServerRetired(server: AcpSharedServer): void {
+    this.remove(server)
+    if (!server.exited) {
+      this.retired.add(server)
+    }
+  }
+
   private onServerFreed(server: AcpSharedServer): void {
     if (server.exited) {
       this.remove(server)
+      this.retired.delete(server)
       this.stopping.delete(server)
       return
     }
     if (server.leases.size > 0) {
       return
     }
-    if (server.retired || server.closed) {
+    if (server.retired || server.closed || this.closed) {
       this.stopServer(server)
       return
     }
@@ -233,13 +281,13 @@ export class AcpSharedServerPool {
   }
 
   private trackStopping(server: AcpSharedServer, done: Promise<boolean>): void {
-    this.remove(server)
+    this.onServerRetired(server)
     const settled = done.catch(() => false)
     this.stopping.set(server, settled)
     void settled.then((exited) => {
-      // Keep failed stops tracked so closeAll() and subsequent opens retry instead of leaking.
       if ((exited || server.exited) && this.stopping.get(server) === settled) {
         this.stopping.delete(server)
+        this.retired.delete(server)
       }
     })
   }
@@ -257,33 +305,6 @@ export class AcpSharedServerPool {
     if (this.servers.get(server.spec.key) === server) {
       this.servers.delete(server.spec.key)
     }
-  }
-}
-
-/** Closes adapter children/tasks first, then shuts down any shared ACP servers cleanly. */
-export async function closeAdapterWithSharedServers(
-  children: {
-    endings: { clear(): void }
-    closeAll(tasks: (Promise<boolean | void> | undefined)[]): Promise<void>
-  },
-  tasks: (Promise<boolean | void> | undefined)[],
-  sharedServers: AcpSharedServerPool | undefined
-): Promise<void> {
-  children.endings.clear()
-  let primaryError: unknown
-  try {
-    await children.closeAll(tasks)
-  } catch (error) {
-    primaryError = error
-  }
-  if (sharedServers) {
-    const stopped = await sharedServers.closeAll()
-    if (!stopped && primaryError === undefined) {
-      primaryError = new Error('a shared ACP server could not be proven stopped')
-    }
-  }
-  if (primaryError !== undefined) {
-    throw primaryError
   }
 }
 

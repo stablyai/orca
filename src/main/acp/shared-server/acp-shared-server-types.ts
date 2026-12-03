@@ -40,7 +40,10 @@ export type AcpSharedServerHost = {
     onId?: (id: number) => void
   ): Promise<unknown>
   notify(method: string, params: unknown): Promise<void>
-  abandonRequests(ids: Iterable<number>, error: Error): void
+  abandonRequests(
+    entries: Iterable<{ id: number; onLateReply?: (result: unknown, hasResult: boolean) => void }>,
+    error: Error
+  ): void
   beginSessionCreate(): void
   endSessionCreate(): void
   registerSession(sessionId: string, lease: AcpSharedServerLease): void

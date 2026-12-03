@@ -38,6 +38,15 @@ export type LeaseInvoker = <T>(
   options?: AcpSessionCallOptions
 ) => Promise<T>
 
+export function extractSessionIdFromResult(result: unknown): string | null {
+  if (typeof result !== 'object' || result === null || !('sessionId' in result)) {
+    return null
+  }
+  return typeof result.sessionId === 'string' && result.sessionId.length > 0
+    ? result.sessionId
+    : null
+}
+
 export async function sendLeaseFork(
   invoke: LeaseInvoker,
   sessionId: string,
@@ -150,18 +159,34 @@ export function sendLeaseSetConfigOption(
   )
 }
 
+/** Proves teardown only on confirmed root exit or a successful `session/close` reply — never on a
+ *  dead transport whose OS process may still be running. */
 export async function closeSharedServerLeaseSession(
   host: AcpSharedServerHost,
   sessionId: string | null,
   timeoutMs: number
 ): Promise<boolean> {
-  if (!sessionId || host.closed) {
+  if (!sessionId || host.exited) {
     return true
+  }
+  if (host.closed) {
+    return false
   }
   return host
     .requestRaw('session/close', { sessionId }, timeoutMs)
     .then(() => true)
     .catch(() => host.exited)
+}
+
+export function awaitBounded(promise: Promise<void>, timeoutMs: number): Promise<boolean> {
+  return new Promise<boolean>((resolve) => {
+    const timer = setTimeout(() => resolve(false), timeoutMs)
+    timer.unref?.()
+    void promise.then(() => {
+      clearTimeout(timer)
+      resolve(true)
+    })
+  })
 }
 
 function closeRejectedOrOrphanSession(host: AcpSharedServerHost, sessionId: string): void {
@@ -194,8 +219,10 @@ export async function openSharedServerLeaseSession(input: {
   }
   const isNew = options.sessionId === undefined
   let accepted = false
+  let bound = false
   if (options.sessionId !== undefined) {
     input.bindSessionId(options.sessionId)
+    bound = true
   } else {
     host.beginSessionCreate()
   }
@@ -222,11 +249,14 @@ export async function openSharedServerLeaseSession(input: {
           closeRejectedOrOrphanSession(host, started.sessionId)
           throw new AcpConnectionClosedError()
         }
+        // If bind conflicts with another lease owning `started.sessionId`, throw without closing it.
         input.bindSessionId(started.sessionId)
+        bound = true
         try {
           input.received?.(started)
         } catch (error) {
           input.unbindSessionId()
+          bound = false
           closeRejectedOrOrphanSession(host, started.sessionId)
           throw error
         }
@@ -236,7 +266,7 @@ export async function openSharedServerLeaseSession(input: {
       }
     )
   } catch (error) {
-    if (!accepted && options.sessionId !== undefined) {
+    if (!accepted && bound) {
       input.unbindSessionId()
     }
     throw error

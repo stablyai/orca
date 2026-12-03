@@ -27,6 +27,7 @@ export function acpStructuredPermissionHandler(
       (child.permission === 'own' &&
         child.launchArgsGrantFullAccess &&
         running === 'own' &&
+        modeValue !== undefined &&
         modeValue !== 'plan')
     // Do not auto-approve questions or permissions outside a confirmed full-access mode.
     if (

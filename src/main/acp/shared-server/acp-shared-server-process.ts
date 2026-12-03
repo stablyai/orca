@@ -1,5 +1,9 @@
 // Process spawn/exit utilities for a shared ACP server: spawn readiness, stderr redaction, and exit error shaping.
+import { createHash } from 'node:crypto'
+import { lstat, mkdir } from 'node:fs/promises'
+import { join } from 'node:path'
 import { spawnProcess } from '@orca/process-host'
+import { unixSocketPathFits } from '../../../shared/network/unix-socket-path-limit'
 import { redactString, redactTextTail } from '../../../shared/observability/redactor'
 import {
   spawnManagedProviderProcess,
@@ -139,4 +143,57 @@ export function authenticateSharedServerPeer(
     undefined,
     timeoutMs
   )
+}
+
+const SOCKET_UNDER_RUN_FOLDER = `/run-XXXXXX/${'x'.repeat(56)}`
+
+export async function resolveSharedServerTempRoot(dataRoot: string): Promise<string> {
+  const uid = process.getuid?.()
+  const os = process.platform === 'darwin' ? 'darwin' : 'linux'
+  if (uid === undefined || unixSocketPathFits(dataRoot + SOCKET_UNDER_RUN_FOLDER, os)) {
+    return dataRoot
+  }
+  const owner = `/tmp/oacp-${uid}`
+  try {
+    await mkdir(owner, { recursive: true, mode: 0o700 })
+    const info = await lstat(owner)
+    if (
+      !info.isDirectory() ||
+      info.isSymbolicLink() ||
+      info.uid !== uid ||
+      (info.mode & 0o077) !== 0
+    ) {
+      return dataRoot
+    }
+    return join(owner, createHash('sha256').update(dataRoot).digest('hex').slice(0, 8))
+  } catch {
+    return dataRoot
+  }
+}
+
+/** Closes adapter children/tasks first, then shuts down any shared ACP servers cleanly. */
+export async function closeAdapterWithSharedServers(
+  children: {
+    endings: { clear(): void }
+    closeAll(tasks: (Promise<boolean | void> | undefined)[]): Promise<void>
+  },
+  tasks: (Promise<boolean | void> | undefined)[],
+  sharedServers: { closeAll(): Promise<boolean> } | undefined
+): Promise<void> {
+  children.endings.clear()
+  let primaryError: unknown
+  try {
+    await children.closeAll(tasks)
+  } catch (error) {
+    primaryError = error
+  }
+  if (sharedServers) {
+    const stopped = await sharedServers.closeAll()
+    if (!stopped && primaryError === undefined) {
+      primaryError = new Error('a shared ACP server could not be proven stopped')
+    }
+  }
+  if (primaryError !== undefined) {
+    throw primaryError
+  }
 }

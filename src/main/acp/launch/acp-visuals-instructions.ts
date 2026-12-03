@@ -13,6 +13,41 @@ export function visualsByInstructions(spec: AcpLaunchSpec): boolean {
   return spec.instructions !== undefined && !spec.instructionsInWorkspace
 }
 
+export type AcpInstructionsLaunchFields = Pick<
+  AcpInstructionsLaunch,
+  | 'sessionMeta'
+  | 'resumeSessionMeta'
+  | 'takesSessionMeta'
+  | 'sessionMetaOptional'
+  | 'aroundSessionOpen'
+  | 'release'
+>
+
+/** Picks the optional launch fields carried from delivered instructions onto AcpStructuredLaunch. */
+export function acpInstructionsLaunchFields(
+  instructions: AcpInstructionsLaunch | null
+): AcpInstructionsLaunchFields {
+  if (!instructions) {
+    return {}
+  }
+  return {
+    ...(instructions.sessionMeta
+      ? {
+          sessionMeta: instructions.sessionMeta,
+          takesSessionMeta: instructions.takesSessionMeta,
+          ...(instructions.resumeSessionMeta
+            ? { resumeSessionMeta: instructions.resumeSessionMeta }
+            : {}),
+          ...(instructions.sessionMetaOptional ? { sessionMetaOptional: true as const } : {})
+        }
+      : {}),
+    ...(instructions.aroundSessionOpen
+      ? { aroundSessionOpen: instructions.aroundSessionOpen }
+      : {}),
+    ...(instructions.release ? { release: instructions.release } : {})
+  }
+}
+
 /** Adds the visuals section for an unloaded skill; visuals never stop a chat that would start without them. */
 export async function acpInstructionsWithVisuals(
   spec: AcpLaunchSpec,
@@ -25,15 +60,22 @@ export async function acpInstructionsWithVisuals(
       unloadedVisuals.skill,
       spec.sharedServer ? unloadedVisuals.folder : undefined
     )
+    const resumeSessionMeta = spec.sharedServer
+      ? spec.instructions?.resumeVisualsMeta?.(unloadedVisuals.folder)
+      : undefined
     try {
       const launch = await acpLaunchInstructions(spec, deps.dataDirectory, {
         ...input,
         text: input.text ? `${input.text}\n\n${section}` : section
       })
-      return {
-        launch: launch && !input.text ? { ...launch, sessionMetaOptional: true } : launch,
-        visuals: true
-      }
+      const withMeta = launch
+        ? {
+            ...launch,
+            ...(!input.text ? { sessionMetaOptional: true as const } : {}),
+            ...(resumeSessionMeta ? { resumeSessionMeta } : {})
+          }
+        : null
+      return { launch: withMeta, visuals: true }
     } catch (error) {
       deps.logger?.warn(
         `${spec.agent} cannot take the visuals instructions; the chat has no visuals`,
