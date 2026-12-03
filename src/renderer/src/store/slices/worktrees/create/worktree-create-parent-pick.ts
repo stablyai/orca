@@ -27,6 +27,8 @@ import {
   selectFolderWorkspaces,
   selectWorktreesByRepo
 } from '../../../workspaces/catalog/workspace-record-fields'
+import { findIndexedProjectGroupOwner } from '@/lib/workspace/ownership/worktree-runtime-owner-index'
+import { getFolderSourceRepos } from '../../../../../../shared/folder-workspaces/folder-workspace-source-repos'
 import { getFolderWorkspaceWorktree } from '../../../../../../shared/folder-workspaces/folder-workspace-worktree'
 import { lineageStoreKeyOfRow } from '../../../../../../shared/worktree/lineage/cross-store-lineage-resolution'
 import type { AppState } from '../../../types'
@@ -82,7 +84,8 @@ export function lostRequestedParent(
 export function resolveWorktreeCreateParent(
   state: AppState,
   requestedParentWorktreeId: string | undefined,
-  executionHostId: ExecutionHostId
+  executionHostId: ExecutionHostId,
+  repoId: string
 ): WorktreeCreateParentPick {
   const isOnCreationHost = (candidate: Worktree): boolean => {
     const repo = resolveReviewRepository(state.repos, candidate)
@@ -147,6 +150,10 @@ export function resolveWorktreeCreateParent(
   ) {
     return { pickedDisplayName, staleBeforeCreate: Boolean(requestedParentWorktreeId) }
   }
+  // Another project's create must not nest under whatever folder happens to be open.
+  if (activeScope?.type === 'folder' && !folderOwnsRepo(state, activeFolder, repoId)) {
+    return { pickedDisplayName, staleBeforeCreate: Boolean(requestedParentWorktreeId) }
+  }
   const activeFolderRow = activeFolder ? getFolderWorkspaceWorktree(activeFolder) : undefined
   const childStore = lineageStoreKeyOfRow({ id: '', hostId: executionHostId })
   const folderStore = activeFolderRow ? lineageStoreKeyOfRow(activeFolderRow) : undefined
@@ -190,6 +197,24 @@ function isActiveHome(
     return isHome({ id: folderWorkspaceId, executionHostId: activeHostId }, owners)
   }
   return owners.some((owner) => owner.folderWorkspaceId === folderWorkspaceId)
+}
+
+/** Whether the repo is one of the folder's source repos; an unloaded folder record owns nothing. */
+function folderOwnsRepo(
+  state: AppState,
+  folder: FolderWorkspace | undefined,
+  repoId: string
+): boolean {
+  const group = folder
+    ? findIndexedProjectGroupOwner(
+        state.projectGroups,
+        folder.projectGroupId,
+        folder.executionHostId ?? undefined
+      )
+    : null
+  return getFolderSourceRepos(state.repos, state.projectGroups, group).some(
+    (repo) => repo.id === repoId
+  )
 }
 
 /** Resolve label only for warnings; missing labels must never fail an already successful create. */
