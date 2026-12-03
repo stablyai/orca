@@ -4,7 +4,8 @@ import { AcpAgentError } from '../transport/acp-errors'
 import { ANTIGRAVITY_ACP_DIALECT } from './antigravity-dialect'
 import {
   ANTIGRAVITY_POISONED_MODEL_MESSAGE,
-  antigravityExecutorErrorWords
+  antigravityExecutorErrorWords,
+  isAntigravityUnknownModelIdError
 } from './antigravity-executor-error'
 
 const KEY_DETAILS =
@@ -314,5 +315,41 @@ describe('Antigravity failed-turn row for a Google API error', () => {
       ANTIGRAVITY_POISONED_MODEL_MESSAGE
     )
     expect(ANTIGRAVITY_ACP_DIALECT.replacesPoisonedSession?.(err)).toBe(true)
+  })
+
+  it('matches refused exact, hyphen, and colon variants without false-matching unrelated prefixes', () => {
+    expect(
+      isAntigravityUnknownModelIdError(
+        'Unknown model ID: magpie/copilot/claude-opus-4-6:low',
+        'magpie/copilot/claude-opus-4-6'
+      )
+    ).toBe(true)
+    expect(
+      isAntigravityUnknownModelIdError(
+        'Invalid params: Unknown model ID: magpie/copilot/claude-opus-4-6:high.',
+        'magpie/copilot/claude-opus-4-6'
+      )
+    ).toBe(true)
+    expect(
+      isAntigravityUnknownModelIdError('Unknown model ID: gemini-4-neon-high', 'gemini-4-neon')
+    ).toBe(true)
+    expect(
+      isAntigravityUnknownModelIdError('Unknown model ID: gemini-4-neon', 'gemini-4-neon')
+    ).toBe(true)
+    expect(
+      isAntigravityUnknownModelIdError('Unknown model ID: gemini-4-neon2', 'gemini-4-neon')
+    ).toBe(false)
+    expect(
+      isAntigravityUnknownModelIdError('Unknown model ID: gemini-4-neon:', 'gemini-4-neon')
+    ).toBe(false)
+    expect(
+      isAntigravityUnknownModelIdError('Unknown model ID: gemini-4-neon-', 'gemini-4-neon')
+    ).toBe(false)
+    expect(
+      isAntigravityUnknownModelIdError(
+        'Unknown model ID: MODEL_PLACEHOLDER_M532',
+        'MODEL_PLACEHOLDER_M532'
+      )
+    ).toBe(false)
   })
 })

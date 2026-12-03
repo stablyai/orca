@@ -3600,6 +3600,8 @@
       "you": "あなた",
       "sendAgainHint": "このメッセージを再送信",
       "steerHint": "モデルを中断せずに送信します",
+      "interrupt": "中断して送信",
+      "interruptHint": "Agent の現在のターンを停止し、このメッセージを今すぐ送信します",
       "sendNow": "今すぐ送信"
     },
     "queuedMessageComposer": {
@@ -8383,6 +8385,8 @@
     "cloningName": "{{name}} をクローン中",
     "cloneRepository": "リポジトリをクローン",
     "clone": "クローン",
+    "cancelClone": "クローンをキャンセル",
+    "cancelCloneUnconfirmed": "キャンセルを確認できませんでした。クローンがまだ進行中の可能性があります。",
     "cloningElapsed": "クローン中… {{elapsed}}",
     "repositoryUrl": "リポジトリ URL",
     "name": "名前",

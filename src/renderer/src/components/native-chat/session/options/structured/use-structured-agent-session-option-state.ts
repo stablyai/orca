@@ -99,6 +99,7 @@ export function useStructuredAgentSessionOptionState(args: {
             reportedThreadGoal: acceptedSupport.result.reportedThreadGoal,
             contextUsage: acceptedSupport.result.contextUsage,
             acceptsImages: acceptedSupport.result.acceptsImages,
+            steering: acceptedSupport.result.steering,
             canSwitchAccount: acceptedSupport.result.canSwitchAccount === true,
             canSwitchAntigravityAccount:
               acceptedSupport.result.canSwitchAntigravityAccount === true,

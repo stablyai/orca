@@ -58,6 +58,7 @@ export async function buildNetworkSshPolicyEnv(
       ),
       env: promptEnv,
       signal: options.signal,
+      workerRoute: 'git',
       onChildTerminated: reportTerminated,
       // A read-only probe holds only admission, which a lost worker returns.
       workerLossEndsLifetime: true

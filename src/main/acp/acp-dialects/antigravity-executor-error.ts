@@ -34,14 +34,21 @@ export function isAntigravityUnknownModelIdError(
   text: string | undefined,
   requestedModel: string
 ): boolean {
-  if (!text || isAntigravityPlaceholderModel(requestedModel)) {
+  if (!text || !requestedModel || isAntigravityPlaceholderModel(requestedModel)) {
     return false
   }
   const matched = UNKNOWN_MODEL_ID_ERROR.exec(text.trim())?.[1]?.replace(/\.$/, '')
+  if (!matched || isAntigravityPlaceholderModel(matched)) {
+    return false
+  }
+  if (matched === requestedModel) {
+    return true
+  }
+  const boundary = matched[requestedModel.length]
   return (
-    matched !== undefined &&
-    !isAntigravityPlaceholderModel(matched) &&
-    (matched === requestedModel || matched.startsWith(`${requestedModel}-`))
+    matched.startsWith(requestedModel) &&
+    matched.length > requestedModel.length + 1 &&
+    (boundary === '-' || boundary === ':')
   )
 }
 

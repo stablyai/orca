@@ -83,13 +83,22 @@ export type AcpLaunchSpec = {
   /** `model` is the chat's saved model, passed only to specs that launch with it. */
   args(input: { fullAccess: boolean; pluginDirs: readonly string[]; model?: string }): string[]
   /** Filters user `agentDefaultArgs` down to flags compatible with this ACP server subcommand. */
-  userLaunchArgs?(tokens: readonly string[], env: Readonly<Record<string, string>>): string[]
+  userLaunchArgs?(
+    tokens: readonly string[],
+    env: Readonly<Record<string, string>>,
+    cwd?: string
+  ): string[]
   /** Whether `permissionMode === 'own'` launches with full-access flags per the agent's own config. */
   ownPermissionGrantsFullAccess?(env: Readonly<Record<string, string>>): Promise<boolean>
   /** The ACP model option cannot name every selection the CLI resolves, so the launch line carries it. */
   launchesWithModel?: true
   /** Applied after the account and user environment. */
   env: Readonly<Record<string, string>>
+  /** Process spawn working directory when the agent process must not start in the session's `cwd`. */
+  processCwd?(input: {
+    cwd: string
+    env: Readonly<Record<string, string | undefined>>
+  }): Promise<string> | string
   /** Scrubs inherited Orca plumbing and returns keys to omit entirely; the chat's saved
    *  Antigravity account type keeps the credentials it reads. */
   scrubEnvironment?(
@@ -218,6 +227,10 @@ export type AcpChildSessionObserver = {
   observeUpdate(update: unknown): void
   /** Begins polling and emission after a deferred attach load completes. */
   start?(): void
+  /** Suspends transcript polling and emission while downstream journal writes are backpressured. */
+  pause?(): void
+  /** Resumes transcript polling and triggers a catch-up pass once backpressure clears. */
+  resume?(): void
   dispose(): void
 }
 

@@ -216,7 +216,7 @@ export function RemoteServerUpdateDialog(): React.JSX.Element {
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogContent
-        className="max-h-[min(720px,calc(100vh-2rem))] sm:max-w-2xl"
+        className="flex max-h-[min(720px,calc(100vh-2rem))] flex-col sm:max-w-2xl"
         onCloseAutoFocus={restoreUpdateDialogFocus}
       >
         <DialogHeader>
