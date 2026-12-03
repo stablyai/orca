@@ -16,9 +16,10 @@ export function readFilteredTomlInlineTable(
   const members: string[] = []
   let comments = ''
   let start = open + 1
+  let valueEnd = start
   let depth = 0
   for (let position = start; position < source.length; position++) {
-    const char = source[position]
+    const char = source.charAt(position)
     if (char === '"' || char === "'") {
       position = endOfTomlQuotedToken(source, position) - 1
     } else if (char === '#') {
@@ -27,9 +28,10 @@ export function readFilteredTomlInlineTable(
         return null
       }
       position = newline
+      continue
     } else if (depth === 0 && (char === ',' || char === '}')) {
       if (omit) {
-        const raw = source.slice(start, position)
+        const raw = source.slice(start, char === '}' ? valueEnd : position)
         const trivia = /^(?:\s|#[^\n]*)*/.exec(raw)?.[0] ?? ''
         const field = filterInlineMember(raw, trivia.length, omit)
         if (field !== null) {
@@ -41,15 +43,22 @@ export function readFilteredTomlInlineTable(
       }
       if (char === '}') {
         return {
-          text: omit ? `{${members.join(',')}${comments}}` : source.slice(open, position + 1),
+          text: omit
+            ? `{${members.join(',')}${comments}${source.slice(valueEnd, position)}}`
+            : source.slice(open, position + 1),
           end: position + 1
         }
       }
       start = position + 1
+      valueEnd = start
+      continue
     } else if (char === '[' || char === '{') {
       depth++
     } else if (char === ']' || char === '}') {
       depth--
+    }
+    if (omit && !/[ \t\r\n]/.test(char)) {
+      valueEnd = position + 1
     }
   }
   return null

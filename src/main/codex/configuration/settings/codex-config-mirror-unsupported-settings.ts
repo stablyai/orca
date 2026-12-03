@@ -17,6 +17,10 @@ function startsWithPath(path: readonly string[], prefix: readonly string[]): boo
   return prefix.length <= path.length && prefix.every((segment, index) => segment === path[index])
 }
 
+function isDesktopOnly(path: readonly string[]): boolean {
+  return DESKTOP_ONLY_PATHS.some((target) => startsWithPath(path, target))
+}
+
 function afterLine(source: string, start: number): number {
   const newline = source.indexOf('\n', start)
   return newline === -1 ? source.length : newline + 1
@@ -26,7 +30,7 @@ export function omitUnsupportedDesktopCodexSettings(config: string): string {
   const bom = config.startsWith('\uFEFF') ? '\uFEFF' : ''
   const kept: string[] = [bom]
   let scanState = createTomlLineScanState()
-  let table: readonly string[] = []
+  let table: readonly string[] | null = []
   let skippingTable = false
   let skippingValue = false
 
@@ -38,13 +42,13 @@ export function omitUnsupportedDesktopCodexSettings(config: string): string {
       skippingValue = false
       const header = getTomlTableHeader(line)
       if (header) {
-        table = parseTomlTableHeaderPath(header)?.segments ?? []
-        skippingTable = DESKTOP_ONLY_PATHS.some((path) => startsWithPath(table, path))
-      } else {
+        table = parseTomlTableHeaderPath(header)?.segments ?? null
+        skippingTable = table !== null && isDesktopOnly(table)
+      } else if (table !== null) {
         const key = parseTomlKeyPath(line)
         if (key && line[key.end] === '=') {
           const full = [...table, ...key.segments]
-          skippingValue = DESKTOP_ONLY_PATHS.some((path) => startsWithPath(full, path))
+          skippingValue = isDesktopOnly(full)
           const open = tomlValueStart(line, key.end)
           if (line[open] === '{') {
             const omitted = DESKTOP_ONLY_PATHS.find((path) => startsWithPath(path, full))
