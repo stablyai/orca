@@ -109,7 +109,7 @@ export const PERSISTED_STATE_DISPOSITIONS = {
   ),
   botsNewerAgents: notApplicableDisposition(62, 'Bots on newer agents; same as bots.'),
   botOrder: notApplicableDisposition(62, 'Bot order; same as bots.'),
-  botOfferJournal: notApplicableDisposition(
+  botOfferDrafts: notApplicableDisposition(
     62,
     'Bot offer reservations and receipts belong to their host.'
   ),

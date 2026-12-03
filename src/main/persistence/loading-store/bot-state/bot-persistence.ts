@@ -8,7 +8,7 @@ import type { StoreRuntimeState } from '../store-runtime-state'
 import type { WriteSchedulingOperations } from '../profile-writing/write-scheduling'
 import { scheduleSave } from '../profile-writing/write-scheduling'
 import { revokeAgentSessionPublicationFences } from '../../../runtime/agent-session/agent-session-publication-fence'
-import type { BotOfferJournal } from '../../../../shared/rpc-contract/bot-remote-offer-params'
+import type { BotOfferRows } from '../../../../shared/rpc-contract/bot-remote-offer-params'
 
 type BotRuntime = Pick<StoreRuntimeState, 'state'>
 
@@ -31,8 +31,6 @@ type CachedBots = {
   newerSnapshot: readonly Bot[]
   orderSnapshot: readonly string[]
   ordered: Bot[]
-  pendingCount: number
-  published?: Bot[]
 }
 
 function snapshotOf<T>(items: readonly T[] | undefined): readonly T[] {
@@ -59,10 +57,6 @@ function sameSnapshot<T>(
   return source.every((entry, index) => entry === snapshot[index])
 }
 
-function pendingBot(bot: Bot | undefined): boolean {
-  return bot?.remoteOfferStage === 'installing'
-}
-
 const botPersistenceContext = Symbol('BotPersistence')
 type BotPersistenceContext = {
   runtime: BotRuntime
@@ -77,25 +71,42 @@ export class BotPersistence {
     this[botPersistenceContext] = { runtime, scheduling, cached: null }
   }
 
-  getBotOfferJournal(): BotOfferJournal {
-    return this[botPersistenceContext].runtime.state.botOfferJournal ?? {}
+  getBotOfferRow<K extends keyof BotOfferRows>(kind: K, key: string): BotOfferRows[K] | undefined {
+    const state: Record<string, unknown> = this[botPersistenceContext].runtime.state
+    return state[`${kind}:${key}`] as BotOfferRows[K] | undefined
   }
 
-  saveBotOfferJournal(journal: BotOfferJournal): void {
+  saveBotOfferRow<K extends keyof BotOfferRows>(kind: K, key: string, row?: BotOfferRows[K]): void {
     const { runtime, scheduling } = this[botPersistenceContext]
-    runtime.state.botOfferJournal = journal
-    scheduleSave(scheduling, ['botOfferJournal'])
+    const domain = `${kind}:${key}`
+    const state: Record<string, unknown> = runtime.state
+    if (row) {
+      state[domain] = row
+    } else {
+      delete state[domain]
+    }
+    scheduleSave(scheduling, [domain])
   }
 
-  getBots(): Bot[] {
-    const all = this.getBotsIncludingPending()
-    const cached = this[botPersistenceContext].cached!
-    return cached.pendingCount === 0
-      ? all
-      : (cached.published ??= markImmutableBotSnapshot(all.filter((bot) => !pendingBot(bot))))
+  saveBotOfferDraft(id: string, bot?: Bot): void {
+    const { runtime, scheduling } = this[botPersistenceContext]
+    const drafts = { ...runtime.state.botOfferDrafts }
+    if (bot) {
+      drafts[id] = bot
+    } else {
+      delete drafts[id]
+    }
+    runtime.state.botOfferDrafts = drafts
+    scheduleSave(scheduling, ['botOfferDrafts'])
   }
 
   getBotsIncludingPending(): Bot[] {
+    const bots = this.getBots()
+    const drafts = this[botPersistenceContext].runtime.state.botOfferDrafts
+    return drafts ? bots.concat(Object.values(drafts)) : bots
+  }
+
+  getBots(): Bot[] {
     const context = this[botPersistenceContext]
     const { state } = context.runtime
     const { bots, botsNewerAgents, botOrder } = state
@@ -132,13 +143,12 @@ export class BotPersistence {
       botsSnapshot: snapshotOf(bots),
       newerSnapshot: snapshotOf(botsNewerAgents),
       orderSnapshot: snapshotOf(botOrder),
-      ordered,
-      pendingCount: ordered.reduce((count, bot) => count + Number(pendingBot(bot)), 0)
+      ordered
     }
     return ordered
   }
 
-  private setBots(bots: Bot[], pendingCount: number): void {
+  private setBots(bots: Bot[]): void {
     const context = this[botPersistenceContext]
     const { state } = context.runtime
     const { readable, newer } = splitBotsByOlderBuildSupport(bots)
@@ -160,8 +170,7 @@ export class BotPersistence {
         botsSnapshot: readable,
         newerSnapshot: newer,
         orderSnapshot: botOrder,
-        ordered,
-        pendingCount
+        ordered
       }
     } else {
       delete state.botsNewerAgents
@@ -176,8 +185,7 @@ export class BotPersistence {
         botsSnapshot: readable,
         newerSnapshot: [],
         orderSnapshot: [],
-        ordered: readable,
-        pendingCount
+        ordered: readable
       }
     }
   }
@@ -185,35 +193,27 @@ export class BotPersistence {
   /** Replaces by id in place, or appends: the cloud's older hello takes the first bots in this order. */
   saveBot(bot: Bot): void {
     revokeAgentSessionPublicationFences([JSON.stringify(['bot', bot.id])])
-    const context = this[botPersistenceContext]
-    const { runtime, scheduling } = context
-    const bots = this.getBotsIncludingPending()
-    const previous = bots.find((entry) => entry.id === bot.id)
+    const { runtime, scheduling } = this[botPersistenceContext]
+    const bots = this.getBots()
     this.setBots(
-      previous ? bots.map((entry) => (entry.id === bot.id ? bot : entry)) : [...bots, bot],
-      context.cached!.pendingCount + Number(pendingBot(bot)) - Number(pendingBot(previous))
+      bots.some((entry) => entry.id === bot.id)
+        ? bots.map((entry) => (entry.id === bot.id ? bot : entry))
+        : [...bots, bot]
     )
     runtime.state.botsPermissionDefaultMigrated = true
     scheduleSave(scheduling, BOT_SAVE_DOMAINS)
   }
 
   removeBot(bot: Pick<Bot, 'id' | 'hostId'>): boolean {
-    const context = this[botPersistenceContext]
-    const bots = this.getBotsIncludingPending()
-    let { pendingCount } = context.cached!
-    const remaining = bots.filter((entry) => {
-      const keep = entry.id !== bot.id || entry.hostId !== bot.hostId
-      if (!keep && pendingBot(entry)) {
-        pendingCount--
-      }
-      return keep
-    })
+    const { scheduling } = this[botPersistenceContext]
+    const bots = this.getBots()
+    const remaining = bots.filter((entry) => entry.id !== bot.id || entry.hostId !== bot.hostId)
     if (remaining.length === bots.length) {
       return false
     }
     revokeAgentSessionPublicationFences([JSON.stringify(['bot', bot.id])])
-    this.setBots(remaining, pendingCount)
-    scheduleSave(context.scheduling, BOT_SAVE_DOMAINS)
+    this.setBots(remaining)
+    scheduleSave(scheduling, BOT_SAVE_DOMAINS)
     return true
   }
 }

@@ -1,5 +1,5 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
-import { existsSync, mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, readdirSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -66,7 +66,7 @@ afterEach(async () => {
   rmSync(root, { recursive: true, force: true })
 })
 
-function host(role: 'source' | 'destination') {
+function host(role: 'source' | 'destination', filesystem = localBotHomeFilesystem) {
   const dir = join(root, role)
   const home = join(dir, 'Bots')
   const store = createSqliteTestStore(Store, { dataFile: join(dir, 'orca-data.json') })
@@ -82,7 +82,7 @@ function host(role: 'source' | 'destination') {
       deleteAutomationsOfBot(store.listAutomations(), botId, (id) => runtime.deleteAutomation(id)),
     botsRoot: () => home,
     slackIconsRoot: () => join(dir, 'bot-slack-icons'),
-    filesystem: localBotHomeFilesystem
+    filesystem
   })
   Object.assign(runtime, { bots })
   const dispatcher = new RpcDispatcher({
@@ -110,9 +110,9 @@ function host(role: 'source' | 'destination') {
   return { bots, store, runtime, rpc, call, home }
 }
 
-async function pairedHosts() {
+async function pairedHosts(filesystem?: typeof localBotHomeFilesystem) {
   const source = host('source')
-  const destination = host('destination')
+  const destination = host('destination', filesystem)
   source.store.saveBot(sourceBot)
   await source.store.flushPendingOrThrowAsync()
   const reserve = async (approved: unknown = create) =>
@@ -133,6 +133,10 @@ describe('paired bot offer acceptance', () => {
     const { source, destination, reserve } = await pairedHosts()
     const [reservation, duplicate] = await Promise.all([reserve(template), reserve(template)])
     expect(duplicate).toEqual(reservation)
+    const savedProposer = readPersistedState(join(dirname(source.home), 'orca-data.json')).bots?.[0]
+    expect(savedProposer?.acceptedOffers).toEqual([
+      { offerId: offer.offerId, botId: reservation.attemptId }
+    ])
     await source.store.freezeWritesAsync()
     const restartedSource = host('source')
     expect(await restartedSource.call('bots.offer.reservation', offer)).toEqual({ reservation })
@@ -189,7 +193,7 @@ describe('paired bot offer acceptance', () => {
     expect(destination.store.getBotsIncludingPending()).toEqual([])
     expect(destination.store.listAutomations()).toEqual([])
     expect(destination.store.getFolderWorkspaces()).toEqual([])
-    expect(existsSync(join(destination.home, 'release-reader'))).toBe(false)
+    expect(readdirSync(destination.home)).toEqual([])
     expect(sendToChat).not.toHaveBeenCalled()
     await expect(source.call('bots.create', { ...create, fromOffer: offer })).rejects.toThrow()
     const abandoned = { reservation, result: { state: 'abandoned' } }
@@ -229,7 +233,31 @@ describe('paired bot offer acceptance', () => {
     expect(sendToChat).not.toHaveBeenCalled()
   })
 
-  it('leaves a refused kickoff pending for lookup to retry', async () => {
+  it('recovers a durable allocation interrupted immediately after creating its directory', async () => {
+    const { destination, reserve } = await pairedHosts({
+      ...localBotHomeFilesystem,
+      reserveDirectory: async (path) => {
+        await localBotHomeFilesystem.reserveDirectory(path)
+        throw new Error('allocation interrupted')
+      }
+    })
+    const reservation = await reserve()
+    const submit = { reservation, create }
+    await expect(destination.call('bots.offer.create', submit)).rejects.toThrow(
+      'allocation interrupted'
+    )
+    expect(readdirSync(destination.home)).toHaveLength(1)
+    await destination.store.freezeWritesAsync()
+    const restarted = host('destination')
+    expect(await restarted.call('bots.offer.create', submit)).toEqual({
+      reservation,
+      result: { state: 'abandoned' }
+    })
+    expect(readdirSync(restarted.home)).toEqual([])
+    expect(restarted.store.getBotsIncludingPending()).toEqual([])
+  })
+
+  it('keeps a refused kickoff pending and retries it only when Bots is enabled', async () => {
     const { destination, reserve } = await pairedHosts()
     const reservation = await reserve()
     sendToChat.mockResolvedValueOnce({
@@ -243,6 +271,14 @@ describe('paired bot offer acceptance', () => {
     const created = await destination.call('bots.offer.create', { reservation, create })
     await refused.promise
     warning.mockRestore()
+    destination.store.updateSettings({ botsEnabled: false })
+    const disabled = Promise.withResolvers<void>()
+    const refusal = vi.spyOn(console, 'warn').mockImplementationOnce(() => disabled.resolve())
+    expect(await destination.call('bots.offer.lookup', reservation)).toEqual(created)
+    await disabled.promise
+    refusal.mockRestore()
+    expect(sendToChat).toHaveBeenCalledTimes(1)
+    destination.store.updateSettings({ botsEnabled: true })
     expect(await destination.call('bots.offer.lookup', reservation)).toEqual(created)
     expect(sendToChat).toHaveBeenCalledTimes(2)
   })

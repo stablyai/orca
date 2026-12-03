@@ -16,9 +16,6 @@ export function botShareCreateDeps(
     createPausedSchedule: async (bot, schedule) => {
       await runtime.createAutomation(
         {
-          ...(remoteOffer
-            ? { creationKey: JSON.stringify(['bot-offer', bot.id, schedule.name]) }
-            : {}),
           name: schedule.name,
           prompt: schedule.prompt,
           agentId: bot.agent,

@@ -6,7 +6,11 @@ import type {
   BotRemoteOfferReservation
 } from '../../shared/rpc-contract/bot-remote-offer-params'
 import type { BotOrigin } from './bot-controller'
-import type { BotOfferStore } from './bot-controller-store'
+import {
+  persistBotStore,
+  type BotAllocationCheckpoint,
+  type BotOfferStore
+} from './bot-controller-store'
 import {
   botOfferDestinationKey,
   readBotOfferDestination,
@@ -18,7 +22,8 @@ type Dependencies = {
   makeBot: (
     store: BotOfferStore,
     create: BotRemoteOfferCreateParams,
-    origin?: BotOrigin
+    origin?: BotOrigin,
+    checkpoint?: BotAllocationCheckpoint
   ) => Promise<Bot>
   deleteBot: (botId: string) => Promise<unknown>
   notify: () => void
@@ -53,27 +58,14 @@ export function botRemoteOfferCreation(deps: Dependencies) {
     runKeyedSerializedOperation(operations, botOfferDestinationKey(reservation), work)
 
   const abandon = async (reservation: BotRemoteOfferReservation) => {
-    const state = await deps.queue((store) => {
-      const current = inspect(store, reservation)
-      if (current.bot && current.entry?.state !== 'created') {
-        writeBotOfferDestination(store, {
-          reservation,
-          state: 'rollingBack',
-          botId: current.bot.id
-        })
-        return { botId: current.bot.id }
-      }
-      const settled = receipt(current)
-      if (settled) {
-        return { settled }
-      }
-      writeBotOfferDestination(store, { reservation, state: 'abandoned' })
-      return { settled: { reservation, result: { state: 'abandoned' } } as const }
-    })
-    if (state.settled) {
-      return state.settled
+    const current = await deps.queue((store) => inspect(store, reservation))
+    const settled = receipt(current)
+    if (settled) {
+      return settled
     }
-    await deps.deleteBot(state.botId)
+    if (current.bot) {
+      await deps.deleteBot(current.bot.id)
+    }
     return deps.queue((store): BotRemoteOfferReceipt => {
       writeBotOfferDestination(store, { reservation, state: 'abandoned' })
       return { reservation, result: { state: 'abandoned' } }
@@ -91,11 +83,7 @@ export function botRemoteOfferCreation(deps: Dependencies) {
     void send(bot)
       .then(() =>
         deps.queue((store) => {
-          writeBotOfferDestination(store, {
-            reservation: entry.reservation,
-            state: 'created',
-            botId: bot.id
-          })
+          writeBotOfferDestination(store, { ...entry, kickoffPending: undefined })
         })
       )
       .catch((error: unknown) => console.warn('[bots] first-run kickoff failed:', error))
@@ -119,29 +107,29 @@ export function botRemoteOfferCreation(deps: Dependencies) {
           resumeKickoff(current, send)
           return settled
         }
-        if (current.entry?.state === 'rollingBack' || (current.entry && !current.bot)) {
+        if (current.entry) {
           return abandon(reservation)
         }
         const { create, origin, install } = prepare(() => abandon(reservation))
-        const bot =
-          current.bot ??
-          (await deps.queue(async (store) => {
-            const made: Bot = {
-              ...(await deps.makeBot(store, create, origin)),
-              paused: true,
-              remoteOfferStage: 'installing'
-            }
-            store.saveBot(made)
-            writeBotOfferDestination(store, { reservation, state: 'installing', botId: made.id })
-            return made
-          }))
+        const bot = await deps.queue(async (store) => {
+          const made = await deps.makeBot(store, create, origin, async (draft) => {
+            writeBotOfferDestination(
+              store,
+              { reservation, state: 'pending', botId: draft.id },
+              draft
+            )
+            await persistBotStore(store)
+          })
+          store.saveBotOfferDraft(made.id, made)
+          return made
+        })
         await install?.(bot)
         const completed = await deps.queue((store) => {
           const { bot: latest } = inspect(store, reservation)
           if (!latest) {
             throw new Error('The bot was removed before the offer finished.')
           }
-          const ready: Bot = { ...latest, paused: false, remoteOfferStage: 'created' }
+          const ready: Bot = { ...latest, remoteOfferKickoff: true }
           const entry = {
             reservation,
             state: 'created',

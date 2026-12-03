@@ -1,4 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto'
+import type { Bot } from '../../shared/bot-types'
+import { withAcceptedOffer } from '../../shared/bots/bot-proposal'
 import { serializeOrcadMigrationValue } from '../../shared/orcad-migration/orcad-migration-manifest'
 import {
   botOfferSourceKey,
@@ -23,7 +25,7 @@ function sameReservation(
 }
 
 export function readBotOfferSource(store: BotOfferStore, offer: BotOfferKey) {
-  return store.getBotOfferJournal().source?.[botOfferSourceKey(offer)] ?? null
+  return store.getBotOfferRow('botOfferSource', botOfferSourceKey(offer)) ?? null
 }
 
 export function reserveBotOffer(
@@ -37,9 +39,6 @@ export function reserveBotOffer(
   if (!proposer) {
     throw new Error('The bot that proposed this bot is gone.')
   }
-  if (proposer.acceptedOffers?.some(({ offerId }) => offerId === offer.offerId)) {
-    throw new Error('A bot was already created from this offer on this computer.')
-  }
   const existing = readBotOfferSource(store, offer)
   if (existing) {
     if (
@@ -51,6 +50,9 @@ export function reserveBotOffer(
     }
     return existing
   }
+  if (proposer.acceptedOffers?.some(({ offerId }) => offerId === offer.offerId)) {
+    throw new Error('A bot was already created from this offer on this computer.')
+  }
   const state = {
     reservation: {
       offer,
@@ -60,11 +62,12 @@ export function reserveBotOffer(
       digest
     }
   }
-  const journal = store.getBotOfferJournal()
-  store.saveBotOfferJournal({
-    ...journal,
-    source: { ...journal.source, [botOfferSourceKey(offer)]: state }
+  // Older hosts only consult acceptedOffers. A missing local bot ID fences the card there.
+  store.saveBot({
+    ...proposer,
+    acceptedOffers: withAcceptedOffer(proposer, offer.offerId, state.reservation.attemptId)
   })
+  store.saveBotOfferRow('botOfferSource', botOfferSourceKey(offer), state)
   return state
 }
 
@@ -80,15 +83,21 @@ export function settleBotOffer(
   if (!current || !sameReservation(current.reservation, reservation)) {
     throw new Error('The destination receipt does not match the current reservation.')
   }
-  const journal = store.getBotOfferJournal()
   const key = botOfferSourceKey(offer)
   if (result.state === 'abandoned') {
     if (current.result) {
       throw new Error('This offer already created a bot.')
     }
-    const source = { ...journal.source }
-    delete source[key]
-    store.saveBotOfferJournal({ ...journal, source })
+    const proposer = store.getBots().find((bot) => bot.id === offer.botId)
+    if (proposer) {
+      store.saveBot({
+        ...proposer,
+        acceptedOffers: proposer.acceptedOffers?.filter(
+          (entry) => entry.offerId !== offer.offerId || entry.botId !== reservation.attemptId
+        )
+      })
+    }
+    store.saveBotOfferRow('botOfferSource', key)
     return null
   }
   if (current.result) {
@@ -100,7 +109,7 @@ export function settleBotOffer(
     }
   }
   const settled = { reservation, result }
-  store.saveBotOfferJournal({ ...journal, source: { ...journal.source, [key]: settled } })
+  store.saveBotOfferRow('botOfferSource', key, settled)
   return settled
 }
 
@@ -116,7 +125,7 @@ export function readBotOfferDestination(
   store: BotOfferStore,
   reservation: BotRemoteOfferReservation
 ) {
-  const current = store.getBotOfferJournal().destination?.[botOfferDestinationKey(reservation)]
+  const current = store.getBotOfferRow('botOfferDestination', botOfferDestinationKey(reservation))
   if (current && !sameReservation(current.reservation, reservation)) {
     throw new Error('The request does not match the saved reservation.')
   }
@@ -125,11 +134,15 @@ export function readBotOfferDestination(
 
 export function writeBotOfferDestination(
   store: BotOfferStore,
-  next: BotOfferDestinationState
+  next: BotOfferDestinationState,
+  draft?: Bot
 ): void {
-  const journal = store.getBotOfferJournal()
-  store.saveBotOfferJournal({
-    ...journal,
-    destination: { ...journal.destination, [botOfferDestinationKey(next.reservation)]: next }
-  })
+  const key = botOfferDestinationKey(next.reservation)
+  const previous = store.getBotOfferRow('botOfferDestination', key)
+  if (draft) {
+    store.saveBotOfferDraft(draft.id, draft)
+  } else if (previous?.state === 'pending' && next.state !== 'pending') {
+    store.saveBotOfferDraft(previous.botId)
+  }
+  store.saveBotOfferRow('botOfferDestination', key, next)
 }

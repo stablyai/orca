@@ -3,6 +3,15 @@ import type { BotHostUpdates } from '../../shared/rpc-contract/bots-params'
 import type { RuntimeStore } from '../runtime/construction/runtime-store-contract'
 
 export type BotEdit = BotHostUpdates | ((bot: Bot) => BotHostUpdates | null)
+export type BotAllocationCheckpoint = (draft: Bot) => Promise<void>
+type OfferStorage = Pick<
+  RuntimeStore,
+  | 'getBotOfferRow'
+  | 'saveBotOfferRow'
+  | 'saveBotOfferDraft'
+  | 'flushPendingOrThrowAsync'
+  | 'getBotsIncludingPending'
+>
 
 export type BotStore = Required<
   Pick<
@@ -16,29 +25,15 @@ export type BotStore = Required<
     | 'updateFolderWorkspace'
   >
 > &
-  Pick<
-    RuntimeStore,
-    | 'flushPendingOrThrowAsync'
-    | 'getBotOfferJournal'
-    | 'saveBotOfferJournal'
-    | 'getBotsIncludingPending'
-  >
+  OfferStorage
 
-export type BotOfferStore = BotStore &
-  Required<
-    Pick<
-      RuntimeStore,
-      | 'getBotOfferJournal'
-      | 'saveBotOfferJournal'
-      | 'flushPendingOrThrowAsync'
-      | 'getBotsIncludingPending'
-    >
-  >
+export type BotOfferStore = BotStore & Required<OfferStorage>
 
 export function requireBotOfferStore(store: BotStore): BotOfferStore {
   if (
-    !store.getBotOfferJournal ||
-    !store.saveBotOfferJournal ||
+    !store.getBotOfferRow ||
+    !store.saveBotOfferRow ||
+    !store.saveBotOfferDraft ||
     !store.flushPendingOrThrowAsync ||
     !store.getBotsIncludingPending
   ) {
@@ -62,7 +57,7 @@ export async function saveBotChatSession(
   const next = { ...bot, chatSessionId, updatedAt: Date.now() }
   store.saveBot(next)
   // Recovery must find the same Home when its kickoff outlived a lost reply or restart.
-  if (bot.remoteOfferStage === 'created' && bot.firstRun) {
+  if (bot.remoteOfferKickoff && bot.firstRun) {
     await persistBotStore(store)
   }
   return next

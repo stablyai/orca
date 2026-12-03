@@ -31,6 +31,7 @@ export async function sendOfferKickoff(runtime: RpcContext['runtime'], bot: Bot)
   if (!bot.firstRun) {
     return
   }
+  runtime.bots.assertEnabled()
   if (bot.chatSessionId && (await kickoffReads(runtime).fingerprints(bot.chatSessionId)).length) {
     return
   }

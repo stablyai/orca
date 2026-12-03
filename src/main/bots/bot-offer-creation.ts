@@ -8,6 +8,7 @@ import { botOfferSourceKey } from '../../shared/rpc-contract/bot-remote-offer-pa
 import {
   persistBotStore,
   requireBotOfferStore,
+  type BotAllocationCheckpoint,
   type BotOfferStore,
   type BotStore
 } from './bot-controller-store'
@@ -21,7 +22,12 @@ type BotOfferCreationDeps = {
   /** Runs `work` in the bots queue with the store. */
   queue: <T>(work: (store: BotStore) => Promise<T>) => Promise<T>
   /** The new bot with its home written, not yet saved; runs inside the queue. */
-  makeBot: (store: BotStore, input: BotCreateParams, origin?: BotOrigin) => Promise<Bot>
+  makeBot: (
+    store: BotStore,
+    input: BotCreateParams,
+    origin?: BotOrigin,
+    checkpoint?: BotAllocationCheckpoint
+  ) => Promise<Bot>
   notify: () => void
   deleteBot: (botId: string) => Promise<unknown>
 }
@@ -36,7 +42,7 @@ export function botOfferCreation(deps: BotOfferCreationDeps) {
     deps.queue(async (store) => {
       const result = await work(requireBotOfferStore(store))
       // A retry may be reading an in-memory write whose first flush threw.
-      await persistBotStore(store)
+      await store.flushPendingOrThrowAsync!({ drainToStableGeneration: false, trackedOnly: true })
       return result
     })
 
@@ -47,7 +53,7 @@ export function botOfferCreation(deps: BotOfferCreationDeps) {
       if (!proposer) {
         throw new Error('bot_not_found')
       }
-      if (store.getBotOfferJournal?.().source?.[botOfferSourceKey(input.fromOffer)]) {
+      if (store.getBotOfferRow?.('botOfferSource', botOfferSourceKey(input.fromOffer))) {
         throw new Error('This offer already has a reservation on another computer.')
       }
       const accepted = proposer.acceptedOffers?.find(

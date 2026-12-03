@@ -61,13 +61,13 @@ export type BotOfferDestinationState = {
   reservation: BotRemoteOfferReservation
 } & (
   | { state: 'abandoned' }
-  | { state: 'installing' | 'rollingBack'; botId: string }
+  | { state: 'pending'; botId: string }
   | { state: 'created'; botId: string; kickoffPending?: true }
 )
 
-export type BotOfferJournal = {
-  source?: Record<string, BotOfferSourceState>
-  destination?: Record<string, BotOfferDestinationState>
+export type BotOfferRows = {
+  botOfferSource: BotOfferSourceState
+  botOfferDestination: BotOfferDestinationState
 }
 
 export function botOfferSourceKey({ botId, offerId }: BotOfferKey): string {
