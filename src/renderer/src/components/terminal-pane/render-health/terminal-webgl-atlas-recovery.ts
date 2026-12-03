@@ -1,32 +1,24 @@
-import { resetAndRefreshAllTerminalWebglAtlases } from '@/lib/pane-manager/pane-manager-registry'
+import type { PaneManager } from '@/lib/pane-manager/pane-manager'
+import type { ManagedPane } from '@/lib/pane-manager/pane-manager-types'
+import { verifyPaneWebglAtlasIntegrity } from '@/lib/pane-manager/terminal-rendering/terminal-webgl-atlas-integrity'
 
-const ATLAS_RECOVERY_DELAYS_MS = [120, 500]
+// Allow time for the PTY round trip and image-chip repaint before spending the single atlas check.
+const IMAGE_PASTE_ATLAS_CHECK_DELAY_MS = 500
 
-function scheduleNextFrame(callback: () => void): void {
-  if (typeof globalThis.requestAnimationFrame === 'function') {
-    globalThis.requestAnimationFrame(callback)
-    return
-  }
-  globalThis.setTimeout(callback, 0)
-}
-
-function resetAtlasesAndRefreshPanes(reason: string): void {
-  try {
-    // Shared atlas reset requires repainting every rebuilt render model.
-    resetAndRefreshAllTerminalWebglAtlases(reason)
-  } catch {
-    // Scheduled recovery may outlive the pane.
-  }
-}
-
-function scheduleAtlasRecoveryBurst(reason: string): void {
-  scheduleNextFrame(() => resetAtlasesAndRefreshPanes(reason))
-  for (const delayMs of ATLAS_RECOVERY_DELAYS_MS) {
-    globalThis.setTimeout(() => resetAtlasesAndRefreshPanes(reason), delayMs)
-  }
-}
-
-export function scheduleImagePasteWebglAtlasRecovery(): void {
-  // Image chips can repaint after paste parsing; cover that short window with bounded immediate atlas recovery.
-  scheduleAtlasRecoveryBurst('image-paste')
+export function scheduleImagePasteWebglAtlasRecovery(
+  manager: PaneManager | null,
+  target: ManagedPane
+): void {
+  manager?.forEachInternalPane((pane) => {
+    if (pane.terminal !== target.terminal) {
+      return false
+    }
+    if (pane.webglAddon) {
+      globalThis.setTimeout(
+        () => verifyPaneWebglAtlasIntegrity(pane, 'image-paste'),
+        IMAGE_PASTE_ATLAS_CHECK_DELAY_MS
+      )
+    }
+    return true
+  })
 }

@@ -25,7 +25,7 @@ import {
  * when one reads blank. This does not detect glyphs cached empty or stale per-renderer GPU textures.
  */
 
-export type AtlasCheckTrigger = 'reveal' | 'attach' | 'atlas-change' | 'deferred'
+export type AtlasCheckTrigger = 'reveal' | 'attach' | 'atlas-change' | 'image-paste' | 'deferred'
 
 export type AtlasIntegrityDeps = {
   now: () => number

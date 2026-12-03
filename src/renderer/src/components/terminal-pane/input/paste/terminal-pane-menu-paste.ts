@@ -84,7 +84,7 @@ export const executeTerminalPaneMenuPasteText = async (
     recordTerminalUserInputForLeaf(context.tabId, pane.leafId)
   }
   if (options?.recoverImagePasteWebglAtlas) {
-    scheduleImagePasteWebglAtlasRecovery()
+    scheduleImagePasteWebglAtlasRecovery(context.managerRef.current, pane)
   }
   return true
 }

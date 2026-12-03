@@ -110,7 +110,7 @@ export function createTerminalPanePasteExecution(
       recordTerminalUserInputForLeaf(tabId, pane.leafId)
     }
     if (options?.recoverImagePasteWebglAtlas) {
-      scheduleImagePasteWebglAtlasRecovery()
+      scheduleImagePasteWebglAtlasRecovery(managerRef.current, pane)
     }
     return true
   }
