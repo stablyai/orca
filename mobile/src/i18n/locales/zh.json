@@ -8029,7 +8029,9 @@
       "groupRemoteUnreachableRetry": "无法连接 {{host}}。{{detail}} 重新发布即可重试",
       "composioKeyCantCreateSessions": "这个 Composio 密钥无法创建会话。它需要 {{permission}}",
       "composioKeyNeedsPermission": "这个 Composio 密钥缺少一项权限。它需要 {{permission}}",
-      "composioKeyMissingPermission": "这个 Composio 密钥缺少 Orca 需要的一项权限"
+      "composioKeyMissingPermission": "这个 Composio 密钥缺少 Orca 需要的一项权限",
+      "handleInvalid": "请使用小写英文字母 a-z 和数字，以单个连字符分隔，最多 64 个字符。",
+      "handleTaken": "此电脑上的另一个机器人已使用提及标识 {{handle}}，请选择其他标识。"
     },
     "pairedServers": {
       "heading": "已配对的服务器",

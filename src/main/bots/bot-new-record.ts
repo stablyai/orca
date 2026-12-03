@@ -5,6 +5,26 @@ import type { Bot } from '../../shared/bot-types'
 import type { BotImportedFrom } from '../../shared/bots/bot-import'
 import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-host'
 import type { BotCreateParams } from '../../shared/rpc-contract/bots-params'
+import { BOT_HANDLE_MAX_LENGTH, botHandle } from '../../shared/bots/bot-handle'
+
+/** Only new records get a default override; folder allocation and explicit edits stay independent. */
+export function withDefaultBotHandle(bot: Bot, bots: readonly Bot[]): Bot {
+  if (bot.handle !== undefined) {
+    return bot
+  }
+  const taken = new Set(bots.filter((other) => other.hostId === bot.hostId).map(botHandle))
+  if (!taken.has(bot.folder)) {
+    return bot
+  }
+  for (let suffix = 2; ; suffix++) {
+    const ending = `-${suffix}`
+    const stem = bot.folder.slice(0, BOT_HANDLE_MAX_LENGTH - ending.length).replace(/-+$/, '')
+    const handle = `${stem}${ending}`
+    if (!taken.has(handle)) {
+      return { ...bot, handle }
+    }
+  }
+}
 
 /** What a new bot keeps of the import it was made by; the reply itself goes in its home. */
 function importedFrom({

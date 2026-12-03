@@ -11,6 +11,18 @@ const BOT_NOTES = ['A bot lives on the computer that runs the command, in ~/.orc
 
 export const BOT_COMMAND_SPECS: CommandSpec[] = [
   {
+    path: ['bot', 'handle'],
+    summary: 'Set or clear the handle used in Linear and GitHub mentions and Linear labels',
+    usage: 'orca bot handle --bot <name-or-id> (--set <handle> | --clear) [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'bot', 'set', 'clear'],
+    booleanFlags: ['clear'],
+    notes: [
+      'Use lowercase ASCII letters and digits, separated by single hyphens, up to 64 characters. Handles must be unique among bots on the same computer.',
+      '--clear restores the original folder name as the handle, unless another bot now uses it. The local folder and bot identity stay the same.',
+      'orca bot list shows the effective connector handle. Update existing mentions and labels after changing it.'
+    ]
+  },
+  {
     path: ['bot', 'create'],
     summary:
       'Propose a new bot to your owner as a card in your chat; it is created only when they accept',

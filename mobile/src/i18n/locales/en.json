@@ -8186,7 +8186,9 @@
       "groupRemoteUnreachableRetry": "Couldn't reach {{host}}. {{detail}} Post again to retry.",
       "composioKeyCantCreateSessions": "This Composio key can’t create sessions. It needs {{permission}}.",
       "composioKeyNeedsPermission": "This Composio key is missing a permission. It needs {{permission}}.",
-      "composioKeyMissingPermission": "This Composio key is missing a permission Orca needs."
+      "composioKeyMissingPermission": "This Composio key is missing a permission Orca needs.",
+      "handleInvalid": "Use lowercase letters a-z and digits, separated by single hyphens, up to 64 characters.",
+      "handleTaken": "Another bot on this computer already uses the handle {{handle}}. Choose another handle."
     },
     "pairedServers": {
       "heading": "Paired servers",

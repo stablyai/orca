@@ -1979,7 +1979,10 @@
       "soulStats": "{{lines}} lines · {{words}} words",
       "soulDoubleClickHint": "Double-click to edit",
       "soulEmpty": "No instructions yet. Double-click or select Edit to write.",
-      "teamDisabled": "Bots are turned off by your team."
+      "teamDisabled": "Bots are turned off by your team.",
+      "handle": "Handle",
+      "handleHelp": "Used in Linear and GitHub mentions and Linear labels. Leave blank to use {{folder}}. Update existing mentions and labels after changing it.",
+      "handleNeedsUpdate": "Update Orca on this bot's computer to edit its handle."
     },
     "windowMaterial": {
       "description": "What shows behind translucent terminals. Requires restart.",
@@ -31711,7 +31714,9 @@
       "groupRemoteUnreachableRetry": "Couldn't reach {{host}}. {{detail}} Post again to retry.",
       "composioKeyCantCreateSessions": "This Composio key can’t create sessions. It needs {{permission}}.",
       "composioKeyNeedsPermission": "This Composio key is missing a permission. It needs {{permission}}.",
-      "composioKeyMissingPermission": "This Composio key is missing a permission Orca needs."
+      "composioKeyMissingPermission": "This Composio key is missing a permission Orca needs.",
+      "handleInvalid": "Use lowercase letters a-z and digits, separated by single hyphens, up to 64 characters.",
+      "handleTaken": "Another bot on this computer already uses the handle {{handle}}. Choose another handle."
     },
     "lookAroundEvery": {
       "every4h": "Every 4 hours, 8 AM to 8 PM",

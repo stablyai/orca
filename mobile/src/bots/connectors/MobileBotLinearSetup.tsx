@@ -1,3 +1,4 @@
+import { botHandle } from '../../../../src/shared/bots/bot-handle'
 // Connect Linear as a page inside the bot's settings: the desktop's BotLinearSetupFlow. Linear's sign-in
 // returns to 127.0.0.1 on the host, so it opens in Orca's browser there (shown here as that tab) and the
 // phone waits; the steps after it (pick, admin install, turn on) are all here.
@@ -167,8 +168,8 @@ export function MobileBotLinearSetup(props: {
   useFollowHost(step.kind === 'needs-admin', refresh)
 
   if (done) {
-    const mention = `@Orca ${bot.folder}`
-    const label = `bot:${bot.folder}`
+    const mention = `@Orca ${botHandle(bot)}`
+    const label = `bot:${botHandle(bot)}`
     return (
       <MobileConnectorTryIt
         connector="linear"

@@ -1,4 +1,5 @@
 import { botTidyUp, patchTidyUp } from '../bots/bot-tidy-up'
+import { parseBotHandle } from '../bots/bot-handle'
 import * as z from 'zod'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 import {
@@ -186,6 +187,7 @@ export function applyBotMemberUpdates(
 export function applyBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
   const {
     permissionMode,
+    handle,
     launch,
     removeMember,
     removeMembers,
@@ -199,6 +201,11 @@ export function applyBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
     ...rest
   } = updates
   const next: Bot = { ...bot, ...rest }
+  if (handle === null) {
+    delete next.handle
+  } else if (handle !== undefined) {
+    next.handle = parseBotHandle(handle)
+  }
   if (
     bot.generatedOverMascot &&
     lookAtRevision !== undefined &&

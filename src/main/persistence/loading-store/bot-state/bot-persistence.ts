@@ -1,4 +1,5 @@
 import { splitBotsByOlderBuildSupport, type Bot } from '../../../../shared/bot-types'
+import { assertBotHandleFree } from '../../../../shared/bots/bot-handle'
 import {
   isImmutableBotSnapshot,
   markImmutableBotSnapshot,
@@ -156,9 +157,10 @@ export class BotPersistence {
 
   /** Replaces by id in place, or appends: the cloud's older hello takes the first bots in this order. */
   saveBot(bot: Bot): void {
+    const bots = this.getBots()
+    assertBotHandleFree(bots, bot)
     revokeAgentSessionPublicationFences([JSON.stringify(['bot', bot.id])])
     const { runtime, scheduling } = this[botPersistenceContext]
-    const bots = this.getBots()
     this.setBots(
       bots.some((entry) => entry.id === bot.id)
         ? bots.map((entry) => (entry.id === bot.id ? bot : entry))

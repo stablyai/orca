@@ -1769,6 +1769,8 @@
       "groupReplierNotMember": "Choose a current room member in Room replies.",
       "groupRequestUnverifiable": "The original queued group request cannot be verified.",
       "groupTurnInactive": "This group request or member is no longer active.",
+      "handleInvalid": "Use lowercase letters a-z and digits, separated by single hyphens, up to 64 characters.",
+      "handleTaken": "Another bot on this computer already uses the handle {{handle}}. Choose another handle.",
       "itemsReadOnly": "This Orca is older than the one that last changed your items. Update Orca to edit them.",
       "lookAsleep": "The last look was missed because this computer was asleep.",
       "lookCouldNotStart": "The last look couldn't start.",

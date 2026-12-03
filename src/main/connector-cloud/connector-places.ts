@@ -1,3 +1,4 @@
+import { botHandle } from '../../shared/bots/bot-handle'
 // A place is the bot home a connector start runs in; its id names the bot with no lookup.
 import { z } from 'zod'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
@@ -165,7 +166,7 @@ export function connectorBots(
       members: memberIds(botMembersFrom(bot.members, 'slack'), maxBotMemberIdLength, maxBotMembers),
       // Bots off reads as every bot paused: the cloud keeps the bot, so a running turn's Stop still arrives.
       paused: bot.paused || !botsEnabled,
-      ...(plain(bot.folder, maxBotHandleLength) ? { handle: bot.folder } : {}),
+      ...(plain(botHandle(bot), maxBotHandleLength) ? { handle: botHandle(bot) } : {}),
       sharedAppWorkspaces: withSlackFirst(slackWorkspaces(bot), [
         ...botLinearWorkspaces(bot)
           .filter((linear) => plain(linear.workspaceId, maxBotIdLength))

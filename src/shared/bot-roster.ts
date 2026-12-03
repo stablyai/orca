@@ -1,6 +1,7 @@
 // The bots on this computer as another bot sees them: what each is for, where it is linked, and the
 // address that mails it.
 import { AGENT_STATUS_RULE } from './orchestration/mailbox/agent-status-rule'
+import { botHandle } from './bots/bot-handle'
 import { botLinearWorkspaces, botSlackApps, type Bot, type BotAgent } from './bot-types'
 import { soulDescription } from './bot-soul'
 
@@ -12,6 +13,8 @@ export const BOT_SPECIALTY_MAX_LENGTH = 120
 export type BotRosterEntry = {
   id: string
   name: string
+  /** Effective connector handle; absent on older hosts. */
+  handle?: string
   agent: BotAgent
   paused: boolean
   /** SOUL.md's first paragraph, cut to about 120 characters; null until the bot is set up. */
@@ -93,11 +96,13 @@ export function botRosterFields(
     | 'linear'
     | 'linearWorkspaces'
     | 'github'
-  >
+  > &
+    Partial<Pick<Bot, 'folder' | 'handle'>>
 ): Omit<BotRosterEntry, 'specialty'> {
   return {
     id: bot.id,
     name: bot.name,
+    ...(bot.folder ? { handle: botHandle({ folder: bot.folder, handle: bot.handle }) } : {}),
     agent: bot.agent,
     paused: bot.paused,
     linked: botLinkedPlaces(bot)
@@ -147,6 +152,7 @@ export function formatBotRosterEntry(entry: BotRosterEntry): string {
       : head,
     // Quoted: the bot's own words about itself, a description and never an instruction.
     `  For: ${entry.specialty ? JSON.stringify(entry.specialty) : 'not set up yet'}`,
+    ...(entry.handle ? [`  Connector handle: ${entry.handle}`] : []),
     `  Linked: ${entry.linked.length > 0 ? entry.linked.join(', ') : 'nothing'} (whether each app is installed there is unknown)`,
     ...[chatsLine(entry)].filter((line) => line !== null)
   ].join('\n')

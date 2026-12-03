@@ -1,3 +1,4 @@
+import { botHandle } from '../../../../../shared/bots/bot-handle'
 // GitHub's Done screen: how to ask the bot, drawn as the two-comment GitHub thread it makes.
 import React, { useId } from 'react'
 import { CopyTextButton } from '@/components/clipboard/CopyTextButton'
@@ -69,7 +70,7 @@ export function GitHubTryItPreview({
           {/* What to type keeps its room: the sample ask ends in "…" first, and only a handle
               wider than the whole row is cut. */}
           <span className="max-w-full shrink-0 truncate">
-            <span className={MENTION}>{GITHUB_BOT_MENTION}</span> {bot.folder}
+            <span className={MENTION}>{GITHUB_BOT_MENTION}</span> {botHandle(bot)}
           </span>{' '}
           <span className="min-w-0 truncate">{ask}</span>
         </GitHubComment>

@@ -1343,7 +1343,10 @@
       "soulEmpty": "还没有指令。双击或选择“编辑”开始撰写",
       "muteNotifications": "静音通知",
       "muteNotificationsDescription": "不再发送系统通知。未读圆点仍会显示",
-      "teamDisabled": "你的团队已关闭 Bots"
+      "teamDisabled": "你的团队已关闭 Bots",
+      "handle": "提及标识",
+      "handleHelp": "用于 Linear 和 GitHub 提及及 Linear 标签。留空则使用 {{folder}}。更改后，请更新已有的提及和标签。",
+      "handleNeedsUpdate": "请更新此机器人所在电脑上的 Orca，以编辑提及标识。"
     },
     "automaticUpdates": {
       "title": "自动更新",
@@ -30799,7 +30802,9 @@
       "googleAccountsChanged": "这个 bot 的 Google 账户在你打开后有变化，请重新检查并保存",
       "composioKeyCantCreateSessions": "这个 Composio 密钥无法创建会话。它需要 {{permission}}",
       "composioKeyNeedsPermission": "这个 Composio 密钥缺少一项权限。它需要 {{permission}}",
-      "composioKeyMissingPermission": "这个 Composio 密钥缺少 Orca 需要的一项权限"
+      "composioKeyMissingPermission": "这个 Composio 密钥缺少 Orca 需要的一项权限",
+      "handleInvalid": "请使用小写英文字母 a-z 和数字，以单个连字符分隔，最多 64 个字符。",
+      "handleTaken": "此电脑上的另一个机器人已使用提及标识 {{handle}}，请选择其他标识。"
     },
     "notices": {
       "couldNotFinish": "{{bot}} 未能完成",

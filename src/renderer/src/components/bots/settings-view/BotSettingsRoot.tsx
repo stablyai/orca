@@ -59,6 +59,7 @@ import { useBotComputerName } from './BotComputerPage'
 import type { BotSettingsPage } from './bot-settings-place'
 import { SettingsControlsOffContext, SettingsInsetGroup, SettingsInsetRow } from './BotSettingsRows'
 import { BotItemsSettingsGroup } from './BotItemsSettingsGroup'
+import { BotHandleSetting } from './BotHandleSetting'
 
 type Update = (updates: BotUpdateParams['updates']) => Promise<Bot | null>
 
@@ -346,6 +347,7 @@ export function BotSettingsRoot({
           </div>
         </div>
       </div>
+      <BotHandleSetting key={bot.id} bot={bot} update={update} />
       <SettingsInsetGroup title={t('settings.bots.agent', 'Agent')}>
         <SettingsInsetRow
           icon={<BotIcon />}
