@@ -2092,7 +2092,17 @@ export function createRemoteRuntimePtyTransport(
       return
     }
     // Why the edge only: one wake per outage; a retry per key would cancel backoff and flap the banner.
-    if (userWakeRequested || userWakeRetrySpent) {
+    if (userWakeRequested) {
+      return
+    }
+    if (userWakeRetrySpent) {
+      // Why: the latch only blocks another backoff skip; a key or reveal still marks the next scheduled retry as user wake.
+      if (recovery.isActive && !recovery.awaitingExternalTrigger) {
+        userWakeRequested = true
+        if (handle && slept) {
+          sleptWakeHandle = handle
+        }
+      }
       return
     }
     userWakeRequested = true

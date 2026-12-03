@@ -696,6 +696,81 @@ describe('typing during remote recovery backoff (STA-22535)', () => {
     expect(retryNow).toHaveBeenCalledTimes(retryCountAfterReconnect + 1)
   })
 
+  it('still wakes a host-slept pane on the next scheduled retry after an earlier wake failed', async () => {
+    vi.useFakeTimers()
+    onTestFinished(() => {
+      vi.useRealTimers()
+    })
+    const fake = installFakeServerPaneHost(
+      { runtimeCall, subscriptionSendBinary, emitSnapshot },
+      () => subscriptionCallbacks
+    )
+    const fakeCall = runtimeCall.getMockImplementation()!
+    let hostDown = false
+    runtimeCall.mockImplementation(async (request: { method: string; params?: unknown }) => {
+      if (
+        hostDown &&
+        (request.method === 'session.tabs.activate' || request.method === 'session.tabs.list')
+      ) {
+        return UNAVAILABLE_RPC
+      }
+      return fakeCall(request)
+    })
+
+    const transport = await createServerPaneTransport()
+    transport.attach({
+      existingPtyId: toRemoteRuntimePtyId('terminal-1', 'env-1'),
+      cols: 80,
+      rows: 24,
+      callbacks: {}
+    })
+    for (let elapsed = 0; elapsed < 5_000 && !transport.isConnected(); elapsed += 50) {
+      await vi.advanceTimersByTimeAsync(50)
+    }
+    expect(transport.isConnected()).toBe(true)
+
+    const { RemoteRuntimePtyRecoveryState } =
+      await import('./recovery/remote-runtime-pty-recovery-state')
+    const retryNow = vi.spyOn(RemoteRuntimePtyRecoveryState.prototype, 'retryNow')
+
+    // Host sleeps the terminal, then becomes unreachable while recovery enters backoff.
+    await fake.sleep()
+    hostDown = true
+    for (
+      let elapsed = 0;
+      elapsed < 20_000 && transport.getRecoveryState?.().phase !== 'backoff';
+      elapsed += 50
+    ) {
+      await vi.advanceTimersByTimeAsync(50)
+    }
+    expect(transport.getRecoveryState?.().phase).toBe('backoff')
+
+    // First key spends the outage backoff-skip latch, and that wake fails back into backoff.
+    transport.sendInput('a', 'driving')
+    await vi.advanceTimersByTimeAsync(10)
+    expect(retryNow).toHaveBeenCalledTimes(1)
+    for (
+      let elapsed = 0;
+      elapsed < 20_000 && transport.getRecoveryState?.().phase !== 'backoff';
+      elapsed += 50
+    ) {
+      await vi.advanceTimersByTimeAsync(50)
+    }
+    expect(transport.getRecoveryState?.().phase).toBe('backoff')
+
+    // Host returns; typing marks the next scheduled retry as a user wake without skipping backoff again.
+    hostDown = false
+    transport.sendInput('b', 'driving')
+    expect(retryNow).toHaveBeenCalledTimes(1)
+    for (let elapsed = 0; elapsed < 10_000 && !transport.isConnected(); elapsed += 50) {
+      await vi.advanceTimersByTimeAsync(50)
+    }
+    expect(transport.isConnected()).toBe(true)
+    expect(fake.host.slept).toBe(false)
+    expect(fake.host.handle).toBe('terminal-2')
+    expect(retryNow).toHaveBeenCalledTimes(1)
+  })
+
   it('delivers held keys once when the same handle recovers after outage backoff (no data loss)', async () => {
     const transport = await connectedPaneWithFakeTimers()
     let failMode = true
