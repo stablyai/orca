@@ -4,7 +4,6 @@ import type { AgentJournalMessageItem } from '../../../../shared/agent-session/j
 import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import {
   answersThroughOutbox,
-  type JournalConnectorAcknowledgement,
   type JournalConnectorReplyCut,
   type JournalConnectorReplyCutRows,
   type JournalConnectorReplyFill,
@@ -33,8 +32,8 @@ export function recordJournalConnectorReplies(
     return
   }
   const insert = db.prepare(`INSERT INTO journal_connector_replies
-    (account,delivery_id,source,external_id,session_id,epoch,message_id,queued,quiet_rule,directed_slack_ref)
-    VALUES(?,?,?,?,?,?,?,?,'trailing',?) ON CONFLICT(account,delivery_id) DO NOTHING`)
+    (account,delivery_id,source,external_id,session_id,epoch,message_id,queued,quiet_rule,directed_slack_ref,ack_message_id)
+    VALUES(?,?,?,?,?,?,?,?,'trailing',?,?) ON CONFLICT(account,delivery_id) DO NOTHING`)
   const directed = new Map(
     stamp.directedSlack?.map(({ deliveryId, messageRef }) => [deliveryId, messageRef ?? ''])
   )
@@ -48,36 +47,10 @@ export function recordJournalConnectorReplies(
       target.epoch,
       messageId,
       Number(queued),
-      directed.get(deliveryId) ?? null
+      directed.get(deliveryId) ?? null,
+      directed.has(deliveryId) ? messageId : null
     )
   }
-}
-
-export function updateJournalConnectorAcknowledgement(
-  db: Database.Database,
-  { keys, sessionId, epoch, messageRef, delta }: JournalConnectorAcknowledgement
-): boolean {
-  const update = db.prepare(`UPDATE journal_connector_replies
-    SET acknowledgements=MAX(0,COALESCE(acknowledgements,0)+?)
-    WHERE account=? AND delivery_id=? AND session_id=? AND epoch=? AND outcome IS NULL
-      AND directed_slack_ref IS NOT NULL AND (? IS NULL OR directed_slack_ref=?)`)
-  let changed = false
-  for (const { account, deliveryId } of keys) {
-    if (
-      update.run(
-        delta,
-        account,
-        deliveryId,
-        sessionId,
-        epoch,
-        messageRef ?? null,
-        messageRef ?? null
-      ).changes
-    ) {
-      changed = true
-    }
-  }
-  return changed
 }
 
 // The state a fill expects its row in (JournalConnectorReplyExpect): open, claimed by a message, or
@@ -130,6 +103,9 @@ export function repointJournalConnectorClaim(
     target.sessionId,
     cardId
   )
+  db.prepare(`UPDATE journal_connector_replies SET ack_message_id=?
+    WHERE session_id=? AND epoch=? AND ack_message_id=? AND outcome IS NULL
+      AND directed_slack_ref IS NOT NULL`).run(messageId, target.sessionId, target.epoch, cardId)
 }
 
 /** The first fill wins (O7): a row already filled keeps its outcome, and a row in another state than

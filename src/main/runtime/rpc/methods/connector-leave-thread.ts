@@ -79,9 +79,9 @@ export const CONNECTOR_LEAVE_THREAD_METHOD = defineMethod({
     // Answered only once it is on disk: a leave still saving, or one whose save's outcome was
     // unknown, is saved again first.
     if (thread.muted && thread.leaveLine === turnId) {
-      const acknowledge = await connectorAcknowledgement(sessionId, target)
+      const acknowledge = connectorAcknowledgement(sessionId, target)
       await alreadyLeft(store, key, turnId)
-      await acknowledge?.(1)
+      await acknowledge?.()
       return { ok: true as const, already: true as const }
     }
     // Replies arriving from now on wait for this leave to save or be refused, so none slips past it
@@ -150,7 +150,7 @@ function leaveFrom(
       if ((await checking.catch(() => 'unread')) === null && !signal.aborted) {
         save.saving = threadMuteSaves(store)(key, true, turnId)
         await save.saving.then(
-          async () => (await acknowledgement)?.(1),
+          () => acknowledgement?.(),
           () => undefined
         )
       }

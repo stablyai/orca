@@ -101,11 +101,21 @@ export class JournalSqlConnectorReplies {
     )
   }
 
-  async acknowledge(acknowledgement: JournalConnectorAcknowledgement): Promise<boolean> {
-    return this.maintain(
-      { kind: 'connector-replies-acknowledge', acknowledgement },
-      acknowledgement.keys.length
+  async acknowledge(
+    acknowledgement: JournalConnectorAcknowledgement
+  ): Promise<JournalConnectorReplyKey[]> {
+    if (this.db.readOnly) {
+      return []
+    }
+    const result = await this.db.serialize(LANE, (writer) =>
+      writer.maintain({ kind: 'connector-replies-acknowledge', acknowledgement })
     )
+    return typeof result === 'object' &&
+      result !== null &&
+      'kind' in result &&
+      result.kind === 'connector-reply-acknowledgements'
+      ? result.keys
+      : []
   }
 
   /** The claiming message never became the continuation: its rows are their cut's again. */

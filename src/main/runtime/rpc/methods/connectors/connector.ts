@@ -68,6 +68,11 @@ export const CONNECTOR_METHODS = [
       if (target.turnId === null) {
         throw new Error('no_current_turn')
       }
+      const cloud = context.runtime.getConnectorCloud()
+      const acknowledge =
+        cloud && 'sessionId' in params
+          ? connectorAcknowledgement(params.sessionId, target)
+          : undefined
       const turnFor =
         'sessionId' in params
           ? await botTurnFor(context.runtime, params.sessionId, {
@@ -75,7 +80,6 @@ export const CONNECTOR_METHODS = [
             })
           : // A terminal pane's reply names no chat whose turn Orca can read.
             'someone_else'
-      const cloud = context.runtime.getConnectorCloud()
       // Slack shows a whole page as an .html file; a caller that asked resends it with the page attached.
       const features = cloud?.cloudFeatures()
       if (
@@ -98,11 +102,7 @@ export const CONNECTOR_METHODS = [
           ? { answerDeliveryId: target.answerDeliveryId }
           : {}
       const refused = connectorPostAttempts.attempted(paneKey, replyId, target.key.externalId)
-      const acknowledge =
-        cloud && 'sessionId' in params
-          ? await connectorAcknowledgement(params.sessionId, target)
-          : undefined
-      const recorded = await acknowledge?.(1)
+      const refusedAcknowledgement = await acknowledge?.()
       const sent = await cloud?.reply({
         replyId,
         conversation,
@@ -118,9 +118,7 @@ export const CONNECTOR_METHODS = [
         (!sent.ok && sent.status !== null && sent.status < 500 && sent.error !== 'post_uncertain')
       ) {
         refused()
-        if (recorded) {
-          await acknowledge?.(-1)
-        }
+        await refusedAcknowledgement?.()
       }
       if (!sent) {
         throw new Error('connector_not_connected')

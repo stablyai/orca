@@ -52,9 +52,9 @@ import {
   recutJournalConnectorReplies,
   holdJournalConnectorRepliesForRetry,
   releaseJournalConnectorClaim,
-  sentJournalConnectorReplies,
-  updateJournalConnectorAcknowledgement
+  sentJournalConnectorReplies
 } from './connector-replies/journal-connector-replies'
+import { updateJournalConnectorAcknowledgement } from './connector-replies/journal-connector-acknowledgement'
 import type {
   JournalConnectorAcknowledgement,
   JournalConnectorReplyCut,
@@ -130,6 +130,7 @@ export type JournalSqlMaintenanceResult =
   | JournalSqlEventTailResult
   | JournalDomainMaintenanceResult
   | JournalDomainImportDiscard
+  | { kind: 'connector-reply-acknowledgements'; keys: JournalConnectorReplyKey[] }
   | ReturnType<typeof discardForgottenJournalChatPage>
   | boolean
   | string
@@ -239,7 +240,10 @@ export function applyJournalSqlMaintenance(
     case 'connector-replies-retry-hold':
       return holdJournalConnectorRepliesForRetry(db, operation.rows) > 0
     case 'connector-replies-acknowledge':
-      return updateJournalConnectorAcknowledgement(db, operation.acknowledgement)
+      return {
+        kind: 'connector-reply-acknowledgements',
+        keys: updateJournalConnectorAcknowledgement(db, operation.acknowledgement)
+      }
     case 'import-page':
       return insertJournalDomainImportPage(db, operation.target, operation.page)
     case 'import-finish':

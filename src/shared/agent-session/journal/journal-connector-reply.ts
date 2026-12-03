@@ -92,13 +92,18 @@ export type JournalConnectorReplyRetryRows = {
 
 /** Update reply evidence for the requests a running turn already took. */
 export type JournalConnectorAcknowledgement = {
-  keys: readonly JournalConnectorReplyKey[]
   sessionId: string
   epoch: string
-  /** A reaction only covers the message it was sent to. */
-  messageRef?: string
-  delta: 1 | -1
-}
+} & (
+  | {
+      externalId: string
+      turnItemId: string
+      openerKeys: readonly JournalConnectorReplyKey[]
+      /** A reaction only covers the message it was sent to. */
+      messageRef?: string
+    }
+  | { refused: readonly JournalConnectorReplyKey[] }
+)
 
 /** Open rows a cut now owes; a failure (a usage-limit cut's, with its reset) is kept for its close. */
 export type JournalConnectorReplyCutRows = {

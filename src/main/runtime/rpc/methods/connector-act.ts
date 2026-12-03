@@ -24,7 +24,10 @@ import { botTurnFor } from '../../../bots/bot-turn-for'
 import { sessionCallerOf } from '../../orchestration/addressing/orchestration-caller-identity'
 import { noteBotRequestPost } from './orchestration/messaging/bot-request-outcome'
 import { connectorPostAttempts } from '../../../external-conversations/connector-post-attempts'
-import { connectorAcknowledgement } from '../../../external-conversations/connector-acknowledgement'
+import {
+  observeSlackAction,
+  slackActionAcknowledgement
+} from '../../../external-conversations/connector-acknowledgement'
 import { orcaSignInServer } from '../../../bots/orca-sign-in-server'
 import {
   hostNotSignedIn,
@@ -124,8 +127,7 @@ export function actFailure(
 export async function actAsBot(
   { sessionId, verb, ref, args }: z.infer<typeof ConnectorAct>,
   context: RpcContext,
-  turn?: BotActingTurn,
-  wakingReactionRef?: string
+  turn?: BotActingTurn
 ) {
   const { runtime } = context
   const bot = runtime.bots.enabled() ? botOfSession(runtime.bots, sessionId) : null
@@ -232,6 +234,9 @@ export async function actAsBot(
   const signal = context.signal ?? new AbortController().signal
   const target = runtime.getExternalConversationSeam()?.replyTarget(chatPaneKey(sessionId))
   const conversation = target ? cloudConversation(target.key) : null
+  const staging = args.upload !== undefined || args.stage === true
+  const scheduled = verb === 'post' && args.postAt !== undefined
+  const acknowledge = slackActionAcknowledgement(sessionId, target, verb, ref, args)
   const place = verb === 'find' && args.search && !ref ? searchedWorkspace(target?.key) : ref
   const actsFor = await botTurnFor(
     runtime,
@@ -262,8 +267,6 @@ export async function actAsBot(
   const toSlack = actionGoesToSlack({ verb, ref, title: args.title, conversation })
   // Only a post into the thread the chat answers is its own answer; one elsewhere is other work,
   // and a staged file or scheduled post hasn't posted yet.
-  const staging = args.upload !== undefined || args.stage === true
-  const scheduled = verb === 'post' && args.postAt !== undefined
   const intoThread =
     !staging &&
     !scheduled &&
@@ -271,13 +274,10 @@ export async function actAsBot(
   const refused = intoThread
     ? connectorPostAttempts.attempted(chatPaneKey(sessionId), args.postId, target?.key.externalId)
     : () => {}
-  const acknowledge =
-    (intoThread && !ref) || (verb === 'react' && wakingReactionRef === ref && ref !== undefined)
-      ? await connectorAcknowledgement(sessionId, target, wakingReactionRef)
-      : undefined
-  const recorded = await acknowledge?.(1)
+  const refusedAcknowledgement = signal.aborted ? undefined : await acknowledge?.()
+  const observed = refusedAcknowledgement ? observeSlackAction(cloud, signal) : undefined
   const answer = await postConnectorAction(
-    cloud,
+    observed?.transport ?? cloud,
     {
       botId: bot.id,
       verb,
@@ -296,9 +296,9 @@ export async function actAsBot(
     : answer.status !== null && answer.status < 500 && answer.error !== 'post_uncertain'
   if (certain) {
     refused()
-    if (recorded) {
-      await acknowledge?.(-1)
-    }
+  }
+  if (!observed?.uncertain() && (certain || (observed && !observed.attempted()))) {
+    await refusedAcknowledgement?.()
   }
   if (!answer.ok) {
     throw actFailure(verb, ref, answer, {
