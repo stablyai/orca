@@ -9,7 +9,7 @@ import { makeTestBot } from '../../../../shared/bots/bot.test-fixture'
 import { BotRemoteOfferReservation } from '../../../../shared/rpc-contract/bot-remote-offer-params'
 import { BotController } from '../../../bots/bot-controller'
 import { deleteAutomationsOfBot } from '../../../bots/bot-automations-removal'
-import { localBotHomeFilesystem } from '../../../bots/bot-home'
+import { type botHomeFolder, localBotHomeFilesystem } from '../../../bots/bot-home'
 import { Store } from '../../../persistence/loading-store/store'
 import {
   closeTestStores,
@@ -36,10 +36,15 @@ const { sendToChat, admitted } = vi.hoisted(() => ({
   } as const
 }))
 const homes = new AsyncLocalStorage<string>()
-vi.mock('../../../bots/bot-home', async (importOriginal) => ({
-  ...(await importOriginal<object>()),
-  botsRootFolder: () => homes.getStore()
-}))
+vi.mock('../../../bots/bot-home', async (importOriginal) => {
+  const original = await importOriginal<{ botHomeFolder: typeof botHomeFolder }>()
+  return {
+    ...original,
+    botsRootFolder: () => homes.getStore(),
+    botHomeFolder: (bot: Parameters<typeof botHomeFolder>[0], root?: string) =>
+      original.botHomeFolder(bot, root ?? homes.getStore())
+  }
+})
 vi.mock('../../../bots/bot-chat-session', () => ({
   runtimeBotChats: () => ({ sendToChat }),
   requireStructuredHost: async () => ({
@@ -74,10 +79,14 @@ function host(role: 'source' | 'destination', filesystem = localBotHomeFilesyste
   const runtime = new OrcaRuntimeService(store)
   const id = role === 'source' ? SOURCE_ID : DESTINATION_ID
   vi.spyOn(runtime, 'readStoreInstallationId').mockResolvedValue(id)
+  const createFolderWorkspace = vi.fn(
+    async (input: Parameters<typeof store.createFolderWorkspace>[0]) =>
+      store.createFolderWorkspace(input)
+  )
   const bots = new BotController({
     getStore: () => store,
     notifyBotsWritten: () => {},
-    createFolderWorkspace: async (input) => store.createFolderWorkspace(input),
+    createFolderWorkspace,
     deleteFolderWorkspace: async (id) => store.removeFolderWorkspace(id),
     deleteBotAutomations: (botId) =>
       deleteAutomationsOfBot(store.listAutomations(), botId, (id) => runtime.deleteAutomation(id)),
@@ -108,7 +117,7 @@ function host(role: 'source' | 'destination', filesystem = localBotHomeFilesyste
     }
     return response.result
   }
-  return { bots, store, runtime, rpc, call, home }
+  return { bots, store, runtime, rpc, call, home, createFolderWorkspace }
 }
 
 async function pairedHosts(filesystem?: typeof localBotHomeFilesystem) {
@@ -128,6 +137,38 @@ async function pairedHosts(filesystem?: typeof localBotHomeFilesystem) {
 }
 
 describe('paired bot offer acceptance', () => {
+  it('keeps the prior Home available after a remote-offer first-run checkpoint fails', async () => {
+    const { bots, store } = host('destination')
+    const bot = makeTestBot({
+      firstRun: true,
+      remoteOfferKickoff: true,
+      chatSessionId: 'saved-home'
+    })
+    store.saveBot(bot)
+    await store.flushPendingOrThrowAsync()
+    vi.spyOn(store, 'flushPendingOrThrowAsync').mockRejectedValueOnce(
+      new Error('checkpoint failed')
+    )
+    await expect(bots.setChatSession(bot.id, 'unsaved-home')).rejects.toThrow('checkpoint failed')
+    expect(bots.list()[0]?.chatSessionId).toBe('saved-home')
+  })
+
+  it('protects the destination workspace before its ID reaches the pending bot draft', async () => {
+    const { destination, reserve } = await pairedHosts()
+    const reservation = await reserve()
+    destination.createFolderWorkspace.mockImplementationOnce(async (input) => {
+      const workspace = destination.store.createFolderWorkspace(input)
+      await expect(destination.runtime.deleteFolderWorkspace(workspace.id, {})).rejects.toThrow(
+        'Cannot delete a bot home folder workspace directly.'
+      )
+      return workspace
+    })
+    await destination.call('bots.offer.create', { reservation, create })
+    expect(destination.store.getFolderWorkspaces().map(({ id }) => id)).toEqual(
+      destination.bots.list().map(({ folderWorkspaceId }) => folderWorkspaceId)
+    )
+  })
+
   it('survives either host restarting and a lost create reply, and settles deletion without reopening', async () => {
     const { source, destination, reserve } = await pairedHosts()
     const [reservation, duplicate] = await Promise.all([reserve(template), reserve(template)])
@@ -180,10 +221,17 @@ describe('paired bot offer acceptance', () => {
     const { source, destination, reserve } = await pairedHosts()
     const reservation = await reserve(template)
     const createSchedule = destination.runtime.createAutomation.bind(destination.runtime)
+    const readWorkspaces = destination.store.getFolderWorkspaces.bind(destination.store)
+    let siblingId: string | undefined
     vi.spyOn(destination.runtime, 'createAutomation').mockImplementationOnce(async (...args) => {
       expect(destination.store.getBots()).toEqual([])
       expect(destination.store.getBotsIncludingPending()).toHaveLength(1)
       await createSchedule(...args)
+      const [workspace] = readWorkspaces()
+      siblingId = destination.store.createFolderWorkspace(workspace).id
+      vi.spyOn(destination.store, 'getFolderWorkspaces').mockImplementation(() =>
+        readWorkspaces().toReversed()
+      )
       throw new Error('schedule failed')
     })
     await expect(
@@ -191,7 +239,7 @@ describe('paired bot offer acceptance', () => {
     ).rejects.toThrow('schedule failed')
     expect(destination.store.getBotsIncludingPending()).toEqual([])
     expect(destination.store.listAutomations()).toEqual([])
-    expect(destination.store.getFolderWorkspaces()).toEqual([])
+    expect(destination.store.getFolderWorkspaces().map(({ id }) => id)).toEqual([siblingId])
     expect(readdirSync(destination.home)).toEqual([])
     expect(sendToChat).not.toHaveBeenCalled()
     await expect(source.call('bots.create', { ...create, fromOffer: offer })).rejects.toThrow()

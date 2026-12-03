@@ -6,27 +6,16 @@ import type {
   BotRemoteOfferReservation
 } from '../../shared/rpc-contract/bot-remote-offer-params'
 import type { BotOrigin } from './bot-controller'
-import {
-  persistBotStore,
-  type BotAllocationCheckpoint,
-  type BotOfferStore
-} from './bot-controller-store'
+import { persistBotStore, type BotOfferStore } from './bot-controller-store'
+import type { BotOfferCreationDeps } from './bot-offer-creation'
 import {
   botOfferDestinationKey,
   readBotOfferDestination,
   writeBotOfferDestination
 } from './bot-remote-offer-journal'
 
-type Dependencies = {
+type Dependencies = Pick<BotOfferCreationDeps, 'makeBot' | 'deleteBot' | 'notify'> & {
   queue: <T>(work: (store: BotOfferStore) => Promise<T> | T) => Promise<T>
-  makeBot: (
-    store: BotOfferStore,
-    create: BotRemoteOfferCreateParams,
-    origin?: BotOrigin,
-    checkpoint?: BotAllocationCheckpoint
-  ) => Promise<Bot>
-  deleteBot: (botId: string) => Promise<unknown>
-  notify: () => void
 }
 
 export function botRemoteOfferCreation(deps: Dependencies) {
@@ -43,15 +32,14 @@ export function botRemoteOfferCreation(deps: Dependencies) {
   }
 
   const receipt = ({ entry, bot }: ReturnType<typeof inspect>): BotRemoteOfferReceipt | null => {
-    if (entry?.state === 'created') {
-      return {
-        reservation: entry.reservation,
-        result: { state: bot ? 'created' : 'deleted', botId: entry.botId }
-      }
+    if (!entry || entry.state === 'pending') {
+      return null
     }
-    return entry?.state === 'abandoned'
-      ? { reservation: entry.reservation, result: { state: 'abandoned' } }
-      : null
+    const result: BotRemoteOfferReceipt['result'] =
+      entry.state === 'created'
+        ? { state: bot ? 'created' : 'deleted', botId: entry.botId }
+        : { state: 'abandoned' }
+    return { reservation: entry.reservation, result }
   }
 
   const withOffer = <T>(reservation: BotRemoteOfferReservation, work: () => Promise<T>) =>

@@ -323,13 +323,12 @@ export class BotController {
       // Before its workspace goes, so its group turns freeze and a room it anchored moves.
       await this.deps.leaveBotGroups?.(botId)
       // Missing after a by-hand removal or an earlier failed delete; either way, go on.
-      const workspace = store
-        .getFolderWorkspaces()
-        .find(
-          (entry) =>
-            entry.id === bot.folderWorkspaceId ||
-            (includePending && entry.folderPath === folderPath)
-        )
+      const workspaces = store.getFolderWorkspaces()
+      const workspace =
+        workspaces.find((entry) => entry.id === bot.folderWorkspaceId) ??
+        (includePending && bot.folderWorkspaceId === bot.id
+          ? workspaces.find((entry) => !entry.connectionId && entry.folderPath === folderPath)
+          : undefined)
       if (workspace) {
         // Stops the workspace's processes, which could otherwise hold the folder open.
         await this.deps.deleteFolderWorkspace(workspace.id)
