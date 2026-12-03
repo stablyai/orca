@@ -143,7 +143,9 @@ export type StructuredAgentSessionCommandHandoverContext = {
 export async function handOverStructuredAgentSessionCommand(
   ctx: StructuredAgentSessionCommandHandoverContext,
   submission: AgentJournalSubmission,
-  body: AgentJournalMessageItem
+  body: AgentJournalMessageItem,
+  /** The command may have run: told once, unless it was refused or its provider rejected it. */
+  ran?: () => void
 ): Promise<void> {
   const { clientMessageId } = submission
   const blocked = await commandBlocked(ctx, body)
@@ -182,11 +184,15 @@ export async function handOverStructuredAgentSessionCommand(
     })
   } catch (error) {
     // Ready-child writes can lose replies after running; never infer non-delivery from throws.
+    ran?.()
     await settleUnsentCommand(ctx, clientMessageId, {
       state: 'unknown',
       reason: error instanceof Error ? error.message : String(error)
     })
     return
+  }
+  if (admission.state !== 'rejected') {
+    ran?.()
   }
   if (admission.state === 'rejected') {
     await settleUnsentCommand(
