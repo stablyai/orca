@@ -71,7 +71,8 @@ it('sends one usage row for one change with 1,000 cached accounts per provider',
       }))
     )
     service.setProviderUsagePolicyResolver(() => 'enabled')
-    service.setAccountUsageDeltasEnabled(() => true)
+    let experiment = true
+    service.setAccountUsageDeltasEnabled(() => experiment)
     service.setInactiveClaudeAccountsResolver(claudeRoster)
     service.setInactiveCodexAccountsResolver(codexRoster)
     service.setClaudeAuthPreparationResolver(async () => ({
@@ -231,6 +232,21 @@ it('sends one usage row for one change with 1,000 cached accounts per provider',
       type: 'snapshot',
       snapshot: { rateLimits: { claude: { session: { usedPercent: 75 } } } }
     })
+    experiment = false
+    paired.mockClear()
+    desktop.mockClear()
+    service.ingestLiveClaudeRateLimits({
+      configDir,
+      fiveHour: { used_percentage: 77, resets_at: resetsAt / 1_000 },
+      sevenDay: null
+    })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(desktop.mock.calls.map(([channel]) => channel)).toEqual(['rateLimits:update'])
+    expect(paired.mock.calls[0]?.[0]).toMatchObject({
+      type: 'snapshot',
+      snapshot: { rateLimits: { claude: { session: { usedPercent: 77 } } } }
+    })
+    expect(paired.mock.calls[0]?.[0]).not.toHaveProperty('rosterRevision')
   } finally {
     abort.abort()
     await Promise.all(streams)

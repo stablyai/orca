@@ -69,9 +69,10 @@ export function subscribeRuntimeAccountChanges(
             if (
               active &&
               revision === change.revision &&
-              read.generations.every(
-                (generation, index) => generation === currentGenerations[index]
-              )
+              (services.rateLimits.accountUsageDeltasEnabled()
+                ? read.generations
+                : change.generations
+              ).every((generation, index) => generation === currentGenerations[index])
             ) {
               const laterUsage = [...change.laterUsage.values()].filter(
                 (update) => update.revision > read.usageRevision
