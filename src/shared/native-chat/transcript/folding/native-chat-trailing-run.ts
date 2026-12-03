@@ -21,7 +21,7 @@ export function nativeChatRowSpeaksOrActs(
   )
 }
 
-export function nativeChatRowRendersProse(message: NativeChatMessage): boolean {
+export function nativeChatRowRendersProse(message: Pick<NativeChatMessage, 'blocks'>): boolean {
   const content = deriveNativeChatRowContent(message.blocks)
   return content.hasText || content.hasImages
 }

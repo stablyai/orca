@@ -3,11 +3,13 @@ import { useNativeChatPaneLifetimeEffect } from '../../../pane/ownership/native-
 import { subscribeRuntimeHostContactRegained } from '@/runtime/hosts/connections/runtime-host-contact-regained'
 import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from 'react'
 import { notifyStructuredAttentionView } from '@/attention/agent-subject-read-actions'
-import { structuredAttentionReadObservation } from '../../attention/structured-attention-read-observation'
+import {
+  selectObservedCodexTurnId,
+  structuredAttentionReadObservation
+} from '../../attention/structured-attention-read-observation'
 import type { RuntimeClientTarget } from '../../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { getStructuredAgentSessionReadOwner } from './structured-agent-session-read-owner'
 import { nativeChatShowsPromptSuggestions } from '../../../../../../../shared/native-chat/settings/native-chat-appearance-settings'
-import { latestStructuredAgentSessionTurn } from '../../../../../../../shared/agent-session/view/structured-agent-session-live-turn'
 import { rowsBesideStreamedText } from '../../../../../../../shared/agent-session/view/structured-agent-session-streamed-text-rows'
 import type { StructuredAgentSessionReadSnapshot } from './structured-agent-session-read-owner-contract'
 
@@ -41,16 +43,13 @@ export function useStructuredAgentSessionRead(args: {
   const isViewed = args.isViewed ?? isVisible
   const environmentId = target.kind === 'environment' ? target.environmentId : null
   const observationKey = structuredAttentionReadObservation(snapshot.state)
-  const codexRows =
-    args.tracksCodexRead && target.kind === 'local' && snapshot.current
-      ? rowsBesideStreamedText(snapshot.state.items)
-      : null
-  const observedCodexTurnId = useMemo(() => {
-    const turn = codexRows && latestStructuredAgentSessionTurn(codexRows)?.turn
-    return turn && (turn.state === 'completed' || turn.state === 'interrupted')
-      ? (turn.providerTurnId ?? turn.turnId)
-      : undefined
-  }, [codexRows])
+  const { items, latestTurn } = snapshot.state
+  const codexRows = latestTurn === undefined ? rowsBesideStreamedText(items) : items
+  const tracksCodexRead = args.tracksCodexRead && target.kind === 'local' && snapshot.current
+  const observedCodexTurnId = useMemo(
+    () => (tracksCodexRead ? selectObservedCodexTurnId(codexRows, latestTurn) : undefined),
+    [codexRows, latestTurn, tracksCodexRead]
+  )
   const lastView = useRef<{
     owner: typeof owner
     observationKey: string
