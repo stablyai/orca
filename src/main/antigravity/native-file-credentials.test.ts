@@ -24,12 +24,14 @@ const STANDALONE = credential('standalone-agy')
 type RecoveryWatch = {
   onTempOpen: ((tempPath: string) => void) | null
   onPrevRename: ((prevPath: string) => void) | null
+  onLink: ((source: string, target: string) => Promise<void> | void) | null
   modes: number[]
 }
 
 const race = vi.hoisted((): RecoveryWatch => ({
   onTempOpen: null,
   onPrevRename: null,
+  onLink: null,
   modes: []
 }))
 
@@ -37,6 +39,15 @@ vi.mock('node:fs/promises', async (importOriginal) => {
   const actual = await importOriginal<typeof NodeFsPromises>()
   return {
     ...actual,
+    link: async (
+      source: Parameters<typeof actual.link>[0],
+      target: Parameters<typeof actual.link>[1]
+    ) => {
+      if (typeof source === 'string' && typeof target === 'string' && race.onLink) {
+        await race.onLink(source, target)
+      }
+      return actual.link(source, target)
+    },
     open: async (
       path: Parameters<typeof actual.open>[0],
       flags: Parameters<typeof actual.open>[1],
@@ -69,6 +80,7 @@ const dirs: string[] = []
 beforeEach(() => {
   race.onTempOpen = null
   race.onPrevRename = null
+  race.onLink = null
   race.modes.splice(0)
 })
 
@@ -279,6 +291,40 @@ describe.skipIf(process.platform === 'win32')('manual Antigravity token-file sel
     expect(statSync(path).mode & 0o777).toBe(0o600)
     expect(recoveryNames(dir)).toEqual([])
     expect(race.modes).toEqual([0o600, 0o600, 0o600])
+  })
+
+  it('does not overwrite a standalone login on filesystems without hard links', async () => {
+    const { dir, path } = tokenFile()
+    const backend = createAntigravityFileCredentialBackend(path)
+    race.onLink = () => {
+      publishStandalone(path)
+      throw Object.assign(new Error('links unsupported'), { code: 'EOPNOTSUPP' })
+    }
+
+    const error = await backend.write(credential('chosen'), null).catch((reason: unknown) => reason)
+
+    expectStandalonePreserved(dir, path, error)
+  })
+
+  it('retains the private recovery file when both publish and restoration fail', async () => {
+    const { dir, path } = tokenFile()
+    const expected = credential('current')
+    writeFileSync(path, expected, { mode: 0o600 })
+    const backend = createAntigravityFileCredentialBackend(path)
+    race.onLink = () => {
+      throw Object.assign(new Error('disk full'), { code: 'ENOSPC' })
+    }
+
+    const error = await backend
+      .write(credential('chosen'), expected)
+      .catch((reason: unknown) => reason)
+
+    expect(error).toEqual(Object.assign(new Error('disk full'), { code: 'ENOSPC' }))
+    const kept = readdirSync(dir)
+    expect(kept).toHaveLength(1)
+    expect(kept[0]?.endsWith('.prev')).toBe(true)
+    expect(readFileSync(join(dir, kept[0]!), 'utf8')).toBe(expected)
+    expect(statSync(join(dir, kept[0]!)).mode & 0o777).toBe(0o600)
   })
 })
 

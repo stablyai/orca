@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto'
 import { existsSync, readFileSync, statSync } from 'node:fs'
 import { link, lstat, mkdir, open, readFile, rename, rm, stat } from 'node:fs/promises'
 import { dirname } from 'node:path'
-import { credentialFileExists, inCredentialFileOrder } from '../credentials/credential-file-io'
+import { inCredentialFileOrder } from '../credentials/credential-file-io'
 import { writeCredentialFileAtomic } from '../credentials/integration-credential-file'
 import { bestEffortFsyncDirectory } from '../../shared/secure-storage/secure-file-async-write'
 import { readPrivateWindowsCredentialFile } from '../../shared/secure-storage/windows-credential-file-io'
@@ -119,6 +119,31 @@ function isUnsupportedHardLinkError(code: string | undefined): boolean {
   )
 }
 
+async function writePrivateExclusive(target: string, payload: string | Buffer): Promise<boolean> {
+  let handle
+  try {
+    handle = await open(target, 'wx', 0o600)
+  } catch (error) {
+    if (errnoCode(error) === 'EEXIST') {
+      return false
+    }
+    throw error
+  }
+  try {
+    await handle.writeFile(payload)
+    await handle.chmod(0o600)
+    await handle.sync()
+    return true
+  } catch (error) {
+    await handle.close().catch(() => {})
+    handle = undefined
+    await rm(target, { force: true })
+    throw error
+  } finally {
+    await handle?.close()
+  }
+}
+
 async function linkCredentialWithoutOverwrite(source: string, target: string): Promise<boolean> {
   try {
     await link(source, target)
@@ -129,11 +154,7 @@ async function linkCredentialWithoutOverwrite(source: string, target: string): P
       return false
     }
     if (isUnsupportedHardLinkError(code)) {
-      if (await credentialFileExists(target)) {
-        return false
-      }
-      await rename(source, target)
-      return true
+      return writePrivateExclusive(target, await readFile(source))
     }
     throw error
   }
@@ -150,15 +171,9 @@ async function publishPosixCredentialFile(
   const nonce = `${process.pid}.${randomBytes(8).toString('hex')}`
   const temp = `${path}.${nonce}.tmp`
   const displaced = expected === null ? null : `${path}.${nonce}.prev`
+  let safeToRemoveDisplaced = true
   try {
-    const handle = await open(temp, 'wx', 0o600)
-    try {
-      await handle.writeFile(contents, 'utf8')
-      await handle.chmod(0o600)
-      await handle.sync()
-    } finally {
-      await handle.close()
-    }
+    await writePrivateExclusive(temp, contents)
     if (displaced === null) {
       if (!(await linkCredentialWithoutOverwrite(temp, path))) {
         throw new Error(CONFLICT)
@@ -168,6 +183,7 @@ async function publishPosixCredentialFile(
     }
     try {
       await rename(path, displaced)
+      safeToRemoveDisplaced = false
     } catch (error) {
       if (errnoCode(error) === 'ENOENT') {
         throw new Error(CONFLICT)
@@ -185,13 +201,20 @@ async function publishPosixCredentialFile(
     // Restore an overlapping standalone agy login without clobbering an even newer publish.
     if (!displacedMatchesExpected) {
       await linkCredentialWithoutOverwrite(displaced, path)
+      safeToRemoveDisplaced = true
       throw new Error(CONFLICT)
     }
     let published = false
     try {
       published = await linkCredentialWithoutOverwrite(temp, path)
+      safeToRemoveDisplaced = true
     } catch (error) {
-      await linkCredentialWithoutOverwrite(displaced, path).catch(() => {})
+      await linkCredentialWithoutOverwrite(displaced, path).then(
+        () => {
+          safeToRemoveDisplaced = true
+        },
+        () => {}
+      )
       throw error
     }
     if (!published) {
@@ -200,7 +223,7 @@ async function publishPosixCredentialFile(
     await bestEffortFsyncDirectory(dir)
   } finally {
     await rm(temp, { force: true })
-    if (displaced !== null) {
+    if (displaced !== null && safeToRemoveDisplaced) {
       await rm(displaced, { force: true })
     }
   }
