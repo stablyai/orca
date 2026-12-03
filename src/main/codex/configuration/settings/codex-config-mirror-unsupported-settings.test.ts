@@ -243,6 +243,38 @@ describe('prepareSystemConfigForRuntimeMirror desktop-only keys', () => {
     )
   })
 
+  it('keeps the comments introducing a retained table after the last omitted value', async () => {
+    const kept = ['model = "keep"']
+    const comments = [
+      '  # Keep the daemon disabled on this host.',
+      '',
+      '\t# This option belongs to the next section.'
+    ]
+    const nextTable = ['', ...comments, '[features]', 'daemon_auto_start = false', '']
+    const skipped = [
+      '[computer_use.windows.always_allowed_app_ids]',
+      'editor = true',
+      '# Introduces another omitted table.',
+      '[computer_use.windows.always_allowed_app_ids.additional]',
+      'description = """',
+      '# This line is part of the omitted string.',
+      '[not_a_table]',
+      '"""',
+      '# Introduces an omitted assignment.',
+      'items = [',
+      '# This line is inside an omitted array.',
+      '"editor",',
+      ']',
+      'app = {',
+      '# This line is inside an omitted inline table.',
+      'enabled = true',
+      '}'
+    ]
+    const input = [...kept, ...skipped, ...nextTable].join('\r\n')
+    expect(mirror(input)).toBe([...kept, ...nextTable].join('\r\n'))
+    expect(await mirrorOnDisk(input)).toContain(comments.join('\r\n'))
+  })
+
   it('keeps Windows CRLF on the lines it retains', () => {
     const input =
       'notify = ["notify-send"]\r\n[sandbox_workspace_write]\r\nnotify = ["desktop-toast"]\r\nwritable_roots = ["/work"]\r\n'

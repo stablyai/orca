@@ -6,6 +6,7 @@ import {
 } from '../toml/config-toml-line-scan'
 import { parseTomlKeyPath, parseTomlTableHeaderPath } from '../toml/config-toml-key-path'
 import { readFilteredTomlInlineTable, tomlValueStart } from '../toml/config-toml-inline-table'
+import { isTomlContentLine } from '../toml/config-toml-syntax'
 
 // Codex Desktop writes these; the CLI Orca launches rejects them and warns on every turn.
 const DESKTOP_ONLY_PATHS = [
@@ -33,6 +34,7 @@ export function omitUnsupportedDesktopCodexSettings(config: string): string {
   let table: readonly string[] | null = []
   let skippingTable = false
   let skippingValue = false
+  let skippedTriviaStart: number | null = null
 
   for (let next = bom.length; next < config.length;) {
     const start = next
@@ -41,9 +43,22 @@ export function omitUnsupportedDesktopCodexSettings(config: string): string {
     if (isTomlStructuralLine(scanState)) {
       skippingValue = false
       const header = getTomlTableHeader(line)
+      if (skippingTable && !header) {
+        skippedTriviaStart = isTomlContentLine(scanState, line)
+          ? null
+          : (skippedTriviaStart ?? start)
+      }
       if (header) {
         table = parseTomlTableHeaderPath(header)?.segments ?? null
         skippingTable = table !== null && isDesktopOnly(table)
+        if (!skippingTable && skippedTriviaStart !== null) {
+          const trivia = config.slice(skippedTriviaStart, start)
+          // A matching blank separator may already precede the omitted table.
+          if (trivia.includes('#') || trivia !== kept.at(-1)) {
+            kept.push(trivia)
+          }
+        }
+        skippedTriviaStart = null
       } else if (table !== null) {
         const key = parseTomlKeyPath(line)
         if (key && line[key.end] === '=') {
@@ -60,7 +75,7 @@ export function omitUnsupportedDesktopCodexSettings(config: string): string {
             if (inline) {
               next = afterLine(config, inline.end)
               if (!skippingTable && !skippingValue) {
-                kept.push(line.slice(0, open), inline.text, config.slice(inline.end, next))
+                kept.push(`${line.slice(0, open)}${inline.text}${config.slice(inline.end, next)}`)
               }
               continue
             }
