@@ -34,6 +34,7 @@ import {
   runWorkspaceLifecycleCommand,
   workspaceLifecycleKey
 } from '../../../runtime/workspaces/lifecycle/workspace-lifecycle-commands'
+import { worktreeIdDeleteSubject } from '../../../runtime/workspaces/lifecycle/workspace-lifecycle-command'
 import { worktreeHostIdentity } from '../../../persistence/worktree-meta-host-identity'
 
 export function registerWorktreeRemovalHandlers(
@@ -164,7 +165,7 @@ export function registerWorktreeRemovalHandlers(
                 key: getWorktreeRemovalOptionsKey(args),
                 force: args.allowUnverifiedPtyStop === true,
                 label: args.worktreeId,
-                subject: args.worktreeId,
+                subject: worktreeIdDeleteSubject(args.worktreeId),
                 // This handler always awaits Git's outcome.
                 waits: true
               }

@@ -202,7 +202,13 @@ describe('recipe delete command', () => {
     'keys the intent it forwards and bypasses a pause only on stop consent (%#)',
     (intent, key, force) => {
       const command = buildRecipeWorkspaceDeleteCommand(NFC_ID, intent, async () => 'x')
-      expect(command.delete).toEqual({ key, force, label: NFC_ID, subject: NFC_ID, waits: true })
+      expect(command.delete).toEqual({
+        key,
+        force,
+        label: NFC_ID,
+        subject: `id:${NFC_ID}`,
+        waits: true
+      })
     }
   )
 
@@ -235,6 +241,33 @@ describe('recipe delete command', () => {
     held.release()
     expect(await first).toBe('removed')
     expect(await same).toBe('removed')
+  })
+
+  it('lets a stop waiver replace a paused plain delete of the same workspace only', async () => {
+    const queue = await pausedQueue()
+    const waiting = rpcDelete(
+      queue,
+      NFC_ID,
+      { waitForBackgroundRemoval: true },
+      async () => 'unforced'
+    )
+    await flush()
+    const stopWaiver = { ...NO_INTENT, allowUnverifiedPtyStop: true }
+    await expect(
+      queue.submit(
+        KEY,
+        buildRecipeWorkspaceDeleteCommand(NFD_ID, stopWaiver, async () => 'other')
+      )
+    ).rejects.toThrow('Worktree deletion already in progress')
+    expect(await settledState(waiting)).toBe('pending')
+
+    const forced = queue.submit(
+      KEY,
+      buildRecipeWorkspaceDeleteCommand(NFC_ID, stopWaiver, async () => 'recipe')
+    )
+    expect(await settledState(forced)).toBe('resolved')
+    await expect(waiting).rejects.toThrow(WORKSPACE_DELETED_ERROR)
+    expect(await forced).toBe('recipe')
   })
 
   it.each([

@@ -30,6 +30,7 @@ import type {
   LifecycleDeleteOptions,
   LifecycleOutcome
 } from './workspace-lifecycle-command'
+import { worktreeIdDeleteSubject } from './workspace-lifecycle-command'
 import type { WorkspaceLifecycleQueue } from './workspace-lifecycle-queue'
 
 type RemovalFlag = 'force' | 'runHooks' | 'allowUnverifiedPtyStop' | 'allowFailedArchiveHook'
@@ -238,7 +239,8 @@ export function buildRecipeWorkspaceDeleteCommand<T>(
       // Only the explicit stop waiver may bypass a paused queue, as on every other delete route.
       force: intent.allowUnverifiedPtyStop,
       label: worktreeId,
-      subject: worktreeId,
+      // Same subject as a plain `id:` delete of this workspace, so a stop waiver can replace it.
+      subject: worktreeIdDeleteSubject(worktreeId),
       // The environment's removal is always awaited to completion before the destroy.
       waits: true
     }
