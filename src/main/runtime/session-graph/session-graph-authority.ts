@@ -33,6 +33,7 @@ import {
   resolveKeyedFolderWorkspace,
   type WorkspaceSelectorOptions
 } from '../workspaces/catalog/workspace-selector-candidates'
+import { isFloatingWorkspaceSelector } from '../../../shared/workspace/identity/floating-workspace-worktree'
 import type { ResolvedWorktree } from '../workspaces/catalog/runtime-worktree-path-identity'
 
 export abstract class OrcaRuntimeWithTransitionGraphReloadToTerminalState extends OrcaRuntimeWithHasTerminalsForWorktree {
@@ -52,6 +53,9 @@ export abstract class OrcaRuntimeWithTransitionGraphReloadToTerminalState extend
   protected hasAuthoritativeWindow(): boolean {
     return this.getAvailableAuthoritativeWindowId() !== null
   }
+
+  protected abstract floatingWorkspaceToResolvedWorktree(path: string): ResolvedWorktree
+  protected abstract resolveFloatingWorkspacePath(): Promise<string>
 
   protected abstract resolveBrowserNetworkExecutionHostForWorktree(
     ...args: Parameters<
@@ -253,7 +257,10 @@ export abstract class OrcaRuntimeWithTransitionGraphReloadToTerminalState extend
     return (await this.resolveWorkspaceSelector(selector)).id
   }
 
-  protected resolveBrowserWorkspace(selector: string): Promise<ResolvedWorktree> {
+  protected async resolveBrowserWorkspace(selector: string): Promise<ResolvedWorktree> {
+    if (isFloatingWorkspaceSelector(selector)) {
+      return this.floatingWorkspaceToResolvedWorktree(await this.resolveFloatingWorkspacePath())
+    }
     return this.resolveWorkspaceSelector(selector, { requireUsableFolderPath: true })
   }
 

@@ -3,6 +3,8 @@ import {
   resolveRemoteCliBrowserScopeSelector
 } from '../../desktop-browser-bridge/remote-cli-browser-scope'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../shared/workspace/identity/floating-workspace-id'
+import { isFloatingWorkspaceSelector } from '../../../../shared/workspace/identity/floating-workspace-worktree'
 import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { getRepoIdFromWorktreeId } from '../../../../shared/worktree/id'
 import { WORKSPACE_SELECTOR_NOT_FOUND } from '../../workspaces/catalog/workspace-selector-candidates'
@@ -17,6 +19,10 @@ export function resolveBrowserHostWorkspaceSelector<T extends { id: string }>(
 ): Promise<T | { id: string }> {
   return (
     resolveRemoteCliBrowserScopeSelector(selector) ??
+    // The catalog never lists Floating Workspace, and a windowless host publishes no page inventory.
+    (isFloatingWorkspaceSelector(selector)
+      ? Promise.resolve({ id: FLOATING_TERMINAL_WORKTREE_ID })
+      : null) ??
     resolve(selector).catch((error: unknown) => {
       const id = selector.startsWith('id:') ? selector.slice(3) : null
       if (

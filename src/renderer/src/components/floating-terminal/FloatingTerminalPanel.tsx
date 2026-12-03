@@ -1,10 +1,18 @@
 import { renderFloatingTerminalPanelSurface } from './FloatingTerminalPanelSurface'
 import type { FloatingTerminalPanelProps } from './state/floating-terminal-panel-types'
 import { useFloatingTerminalPanelController } from './use-floating-terminal-panel-controller'
+import {
+  useBrowserGuestPaintRetention,
+  useWorktreeBrowserPageIds
+} from '../browser-pane/host-guest/retention/browser-guest-paint-retention'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../shared/workspace/identity/floating-workspace-id'
 import { useTranslate } from '../../i18n/use-translate'
 
 export function FloatingTerminalPanel(props: FloatingTerminalPanelProps): React.JSX.Element {
   const t = useTranslate()
   const surface = useFloatingTerminalPanelController(props)
-  return renderFloatingTerminalPanelSurface(surface, t)
+  const needsGuestPaint = useBrowserGuestPaintRetention(
+    useWorktreeBrowserPageIds(FLOATING_TERMINAL_WORKTREE_ID)
+  )
+  return renderFloatingTerminalPanelSurface(surface, t, needsGuestPaint)
 }
