@@ -13,6 +13,7 @@ import {
   isWebRuntimeSessionActive
 } from '../../web-session-tabs-sync/identity/web-runtime-session-environment'
 import { isServerFrameDrawnWorkspace } from '../../web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
+import { mirrorRestoredTerminalAwaitsConfirmation } from '../recovery/panes/mirror-restored-terminal-confirmation'
 
 // Push remote geometry to its host or the next authoritative snapshot reverts it.
 export async function updateWebRuntimePaneLayout(args: {
@@ -32,6 +33,10 @@ export async function updateWebRuntimePaneLayout(args: {
   )
   if (!environmentId || !isWebRuntimeSessionActive(environmentId)) {
     return false
+  }
+  // A mirror-restored tab may already be closed on the host; push only after it is confirmed.
+  if (mirrorRestoredTerminalAwaitsConfirmation(environmentId, args.worktreeId, args.tabId)) {
+    return true
   }
   // Frame-drawn geometry uses layout.apply (sizes, moves, chat pane); only rename still needs this push.
   if (!args.renamedLeafIds?.length && isServerFrameDrawnWorkspace(environmentId, args.worktreeId)) {

@@ -89,6 +89,11 @@ import {
 } from '../../../../runtime/rpc/calls/runtime-rpc-result'
 import { latestTerminalRetirementProof } from '../../../../runtime/hosted-terminals/recovery/surfaces/web-session-terminal-orphan-recovery-surface-index'
 import {
+  confirmMirrorRestoredTerminal,
+  mirrorRestoredPaneAwaitsConfirmation,
+  type MirrorRestoredTerminalAttach
+} from '../../../../runtime/hosted-terminals/recovery/panes/mirror-restored-terminal-confirmation'
+import {
   getRemoteRuntimePtyEnvironmentId,
   getRemoteRuntimeTerminalHandle
 } from '../../../../runtime/hosted-terminals/identity/remote-runtime-pty-owner'
@@ -1292,6 +1297,32 @@ export function createRemoteRuntimePtyTransport(
     }
   }
 
+  function confirmMirrorRestoredHostTab(
+    surfaceTabId: string,
+    owningWorktreeId: string
+  ): Promise<MirrorRestoredTerminalAttach> {
+    const worktree = toRuntimeWorktreeSelector(owningWorktreeId)
+    return confirmMirrorRestoredTerminal({
+      environmentId: currentRuntimeEnvironmentId,
+      worktreeId: owningWorktreeId,
+      tabId: surfaceTabId,
+      hostTabId: toHostSessionTabId(surfaceTabId),
+      leafId: leafId ?? undefined,
+      listHostTabs: async () =>
+        (
+          await listRemoteRuntimeSessionTabsAfterCurrentInFlight({
+            environmentId: currentRuntimeEnvironmentId,
+            worktreeId: owningWorktreeId,
+            load: async () => ({
+              snapshot: await callRuntime<RuntimeMobileSessionTabsResult>('session.tabs.list', {
+                worktree
+              })
+            })
+          })
+        ).snapshot
+    })
+  }
+
   async function attachHostSessionMirror(
     options: { cols?: number; rows?: number; sessionId?: string },
     notifySpawn = true,
@@ -1299,6 +1330,20 @@ export function createRemoteRuntimePtyTransport(
     expectedLifecycleEpoch?: number
   ): Promise<PtyConnectResult | undefined> {
     if (!tabId || !isWebTerminalSurfaceTabId(tabId)) {
+      return undefined
+    }
+    // Only panes restored from the local mirror wait for a host read; every other attach keeps its timing.
+    const mirrorAttach =
+      worktreeId &&
+      mirrorRestoredPaneAwaitsConfirmation(
+        currentRuntimeEnvironmentId,
+        worktreeId,
+        tabId,
+        leafId ?? undefined
+      )
+        ? await confirmMirrorRestoredHostTab(tabId, worktreeId)
+        : 'proceed'
+    if (mirrorAttach === 'tab-gone') {
       return undefined
     }
     const isCurrent = (): boolean =>
@@ -1316,8 +1361,13 @@ export function createRemoteRuntimePtyTransport(
     const sleptBeforeWait = hostSleptPaneTerminal()
     const waitOutcome = { boundedWaitEnded: false }
     // Why overlap: resolvePane is a read keyed only by the pane, so it need not wait an activation round trip.
-    const earlyPaneResolution = resolveHostSessionPane(hostTabId)
-    let hostHandle = await waitForHostSessionHandleWithRecovery(hostTabId, isCurrent, waitOutcome)
+    // A restored leaf the host affirmatively no longer lists ends like any closed remote pane, without naming it.
+    const earlyPaneResolution =
+      mirrorAttach === 'leaf-gone' ? Promise.resolve(null) : resolveHostSessionPane(hostTabId)
+    let hostHandle =
+      mirrorAttach === 'leaf-gone'
+        ? false
+        : await waitForHostSessionHandleWithRecovery(hostTabId, isCurrent, waitOutcome)
     if (hostHandle && typeof hostHandle !== 'string') {
       // A reattach ends the pty the pane already holds; a fresh open learns the ended one first, like a shell that died at once.
       const endedHandle = notifySpawn || !paneHandle ? hostHandle.retiredHandle : paneHandle
