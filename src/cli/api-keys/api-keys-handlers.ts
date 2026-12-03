@@ -8,7 +8,9 @@
  * when it exits.
  */
 import { spawnProcess } from '@orca/process-host'
-import { readFile, writeFile } from 'node:fs/promises'
+import { createReadStream } from 'node:fs'
+import { writeFile } from 'node:fs/promises'
+import { constants as osConstants } from 'node:os'
 import type {
   ApiKeyHttpResult,
   ApiKeyListResult,
@@ -67,10 +69,11 @@ function formatList(result: ApiKeyListResult): string {
     .join('\n')
 }
 
-async function readStdin(): Promise<Buffer> {
+/** The request body from stdin or a file, refused once it passes the cap, before the rest is read. */
+export async function readCappedRequestBody(source: AsyncIterable<unknown>): Promise<Buffer> {
   const chunks: Buffer[] = []
   let size = 0
-  for await (const chunk of process.stdin) {
+  for await (const chunk of source) {
     const bytes = Buffer.isBuffer(chunk) ? chunk : Buffer.from(String(chunk))
     size += bytes.length
     if (size > API_KEY_HTTP_MAX_REQUEST_BYTES) {
@@ -88,13 +91,10 @@ async function requestBody(context: HandlerContext): Promise<string | undefined>
     throw new RuntimeClientError('invalid_argument', 'Pass --data-stdin or --data-file, not both.')
   }
   if (file !== undefined) {
-    const bytes = await readFile(resolveCallerFilePath(file, context.cwd))
-    if (bytes.length > API_KEY_HTTP_MAX_REQUEST_BYTES) {
-      throw new RuntimeClientError('invalid_argument', 'The request body is over 512 KiB.')
-    }
-    return bytes.toString('base64')
+    const stream = createReadStream(resolveCallerFilePath(file, context.cwd))
+    return (await readCappedRequestBody(stream)).toString('base64')
   }
-  return fromStdin ? (await readStdin()).toString('base64') : undefined
+  return fromStdin ? (await readCappedRequestBody(process.stdin)).toString('base64') : undefined
 }
 
 type PrintedHttpResult =
@@ -143,14 +143,6 @@ async function withOutputFile(
       bodyBytes: bytes.length
     }
   }
-}
-
-const SIGNAL_NUMBERS: Record<string, number> = {
-  SIGHUP: 1,
-  SIGINT: 2,
-  SIGQUIT: 3,
-  SIGKILL: 9,
-  SIGTERM: 15
 }
 
 /** The run's grants: renewed on a timer while the child runs, ended when it exits. */
@@ -205,7 +197,8 @@ export async function runWithGatewayEnv(
         resolve(error.code === 'ENOENT' ? 127 : 126)
       })
       child.on('close', (code, signal) => {
-        resolve(code ?? (signal ? 128 + (SIGNAL_NUMBERS[signal] ?? 1) : 1))
+        // A shell reports a program its signal ended as 128 plus the signal's number.
+        resolve(code ?? (signal ? 128 + (osConstants.signals[signal] ?? 1) : 1))
       })
     })
   } finally {

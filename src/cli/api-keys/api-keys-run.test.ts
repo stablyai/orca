@@ -42,6 +42,21 @@ describe('runWithGatewayEnv', () => {
     expect(run.events.at(-1)).toBe('end')
   })
 
+  it.skipIf(process.platform === 'win32')(
+    'returns 128 plus the signal number for a program a signal ended',
+    async () => {
+      const run = lease(10_000)
+      const code = await runWithGatewayEnv(
+        [process.execPath, '-e', 'process.kill(process.pid, "SIGALRM")'],
+        ENV,
+        process.cwd(),
+        run.lease
+      )
+      expect(code).toBe(128 + 14)
+      expect(run.events).toEqual(['end'])
+    }
+  )
+
   it('returns 127 for a program that does not exist, and still ends the lease', async () => {
     const run = lease(10_000)
     const code = await runWithGatewayEnv(
