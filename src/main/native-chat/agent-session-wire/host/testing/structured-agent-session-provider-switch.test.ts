@@ -858,4 +858,47 @@ describe('in-chat harness switching', () => {
     )
     expect(projected.agent).toBe('codex')
   })
+
+  it('recovers earlier user prompt and assistant prose on first harness switch behind a 300-tool-call tail', async () => {
+    const current = await createQueuedMessageTestRig({ agent: 'claude', restartable: true })
+    rig = current
+
+    const firstId = await current.workingSend()
+    await appendAssistantReply(
+      current,
+      'claude',
+      'Billing retry uses exponential backoff.',
+      'turn-1'
+    )
+    for (let i = 0; i < 300; i++) {
+      current.providerEvents().appendItem(
+        { provider: 'claude', sessionId: THREAD, uuid: `tool-tail-${i}` },
+        {
+          kind: 'tool-call',
+          name: 'shell',
+          callId: `call-${i}`,
+          input: { command: `check-${i}` },
+          state: 'completed',
+          output: { head: 'ok', byteLength: 2, digest: `d-${i}`, truncated: false }
+        },
+        { turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+      )
+    }
+    await current.host.flushStreamedEvents(SESSION)
+    await current.settleAccepted(firstId, 'one')
+    await waitForIdleLoop(current)
+
+    expect(await switchHarness(current, 'codex')).toMatchObject({ ok: true })
+    const dispatchBefore = current.dispatch.mock.calls.length
+    const followUp = current.send('Summarize the retry limits', undefined, {
+      fence: currentFence(current)
+    })
+    expect(await followUp.result).toMatchObject({ ok: true })
+    await eventually(() => expect(current.dispatch.mock.calls.length).toBe(dispatchBefore + 1))
+
+    const sentPrompt = dispatchedText(current.dispatch.mock.calls[dispatchBefore]!)
+    expect(sentPrompt).toContain('[user] work on this')
+    expect(sentPrompt).toContain('Billing retry uses exponential backoff.')
+    expect(sentPrompt).toContain('Summarize the retry limits')
+  })
 })
