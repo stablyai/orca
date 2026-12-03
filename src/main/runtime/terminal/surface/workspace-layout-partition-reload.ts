@@ -17,16 +17,14 @@ import {
 import type { WorkspaceLayoutLoadContext } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-types'
 import type { WorkspaceLayout } from '../../../../shared/workspace-layout/workspace-layout-model'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
-import {
-  projectCommittedSliceRecords,
-  type WorkspacePartialSlice
-} from './committed-slice-partition-projection'
+import { projectCommittedSliceRecords } from './committed-slice-partition-projection'
 import {
   buildPendingMerge,
   extractWorkspaceSlice,
   makeDeferredPartitionLoad,
   type PartitionLoad,
-  type PartitionRefs
+  type PartitionRefs,
+  type WorkspacePartialSlice
 } from './deferred-partition-merge'
 
 export type { PartitionLoad }

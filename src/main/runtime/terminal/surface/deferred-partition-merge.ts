@@ -13,7 +13,6 @@ import type { LoadedWorkspaceLayoutRead } from '../../../../shared/workspace-lay
 import { collectLayoutLeafIdsInOrder } from '../../../../shared/workspace-layout/terminal-topology/terminal-pane-tree'
 import type { WorkspaceLayout } from '../../../../shared/workspace-layout/workspace-layout-model'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
-import type { WorkspacePartialSlice } from './committed-slice-partition-projection'
 import {
   collectSubsumed,
   mergePartitionSlice,
@@ -22,6 +21,18 @@ import {
 } from './workspace-layout-partition-merge'
 
 const EMPTY_SUBSUMED: ReadonlyMap<string, string> = new Map()
+
+export type WorkspacePartialSlice = {
+  workspace: WorkspaceLayout
+  groups?: DesktopLayoutView['groups'][string]
+  lastFocusedAt?: DesktopLayoutView['lastFocusedAt'][string]
+  editorDrafts?: DesktopLayoutView['editorDrafts'][string]
+  tabLabels?: LayoutContentFacts['tabLabels'][string]
+  browserTabs?: LayoutContentFacts['browserTabs'][string]
+  panes: ReadonlyMap<string, DesktopLayoutView['panes'][string]>
+  terminalRows: ReadonlyMap<string, LayoutContentFacts['terminalRows'][string]>
+  scrollback: ReadonlyMap<string, LayoutContentFacts['scrollback'][string]>
+}
 
 export type PartitionRefs = {
   byKey: ReverseIndexedMap<string, ReadonlySet<string>, string>

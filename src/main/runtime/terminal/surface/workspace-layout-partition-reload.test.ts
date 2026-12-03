@@ -10,6 +10,10 @@ import {
   admitPaneToSession
 } from '../../../persistence/terminal-topology/pane-admission/terminal-pane-admission'
 import { applyPtyBinding } from '../../../persistence/loading-store/terminal-bindings/pty-binding-session-update'
+import {
+  heldLayoutLoadContext,
+  type PartitionHeldLayout
+} from '../../../persistence/loading-store/workspace-sessions/held-layouts'
 import * as WorkspaceLayoutLoad from '../../../../shared/workspace-layout/persistence/workspace-layout-load'
 import { publishWorkspaceLayout } from '../../../../shared/workspace-layout/published-layout/workspace-layout-published'
 import {
@@ -413,5 +417,65 @@ describe('direct commit projection and deferred partition merge', () => {
     expect(materialized.facts.terminalRows['t2-ephemeral']).toBeUndefined()
     const { tabLabels, terminalRows, scrollback, browserTabs } = expected.facts
     expect(materialized.facts).toMatchObject({ tabLabels, terminalRows, scrollback, browserTabs })
+  })
+
+  it('omits empty editorViews after closing the last held diff/editor tab', () => {
+    let session = fleet()
+    let held: PartitionHeldLayout = {}
+    const loadContext = () => ({ ...nameBasedLoadContext(), ...heldLayoutLoadContext(held) })
+    let current = loadWholePartition(LOCAL_EXECUTION_HOST_ID, session, loadContext())
+
+    const opened = applyCommandToSession(
+      LOCAL_EXECUTION_HOST_ID,
+      session,
+      {
+        type: 'openEditorTab',
+        workspace: key(2),
+        tabId: 'diff-tab-1',
+        fileId: '/fleet/w2/app.ts',
+        contentType: 'diff',
+        view: {
+          view: { mode: 'diff', diffSource: 'unstaged' },
+          file: {
+            filePath: '/fleet/w2/app.ts',
+            relativePath: 'app.ts',
+            language: 'typescript'
+          }
+        }
+      },
+      held
+    )
+    expect(opened.session).not.toBeNull()
+    session = opened.session!
+    held = opened.views ?? held
+    current = reloadWorkspaces(
+      LOCAL_EXECUTION_HOST_ID,
+      current,
+      session,
+      new Set(opened.workspaces ?? []),
+      loadContext()
+    )!.load
+    expect(current.loaded.layout.workspaces[key(2)]!.editorViews).toBeDefined()
+
+    const closed = applyCommandToSession(
+      LOCAL_EXECUTION_HOST_ID,
+      session,
+      { type: 'closeTabs', workspace: key(2), tabIds: ['diff-tab-1'] },
+      held
+    )
+    expect(closed.session).not.toBeNull()
+    session = closed.session!
+    held = closed.views ?? held
+    const reloaded = reloadWorkspaces(
+      LOCAL_EXECUTION_HOST_ID,
+      current,
+      session,
+      new Set(closed.workspaces ?? []),
+      loadContext()
+    )!
+    const expected = loadWholePartition(LOCAL_EXECUTION_HOST_ID, session, loadContext()).loaded
+    expect(reloaded.load.loaded.layout.workspaces[key(2)]!.editorViews).toBeUndefined()
+    expect(reloaded.load.loaded.layout.workspaces).toEqual(expected.layout.workspaces)
+    expect(reloaded.load.loaded.desktopView).toEqual(expected.desktopView)
   })
 })

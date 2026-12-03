@@ -1,7 +1,6 @@
 // Project a clean sliced command commit directly from the session records it just wrote, skipping slice + structuredClone + Loader reload.
 
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import type { ReverseIndexedMap } from '../../../../shared/collections/reverse-indexed-map'
 import { editorFileKey } from '../../../../shared/workspace-layout/editor-tabs/workspace-layout-editor-tab-file'
 import { pickStoredFields } from '../../../../shared/workspace-layout/persistence/stored-record-fields'
 import type {
@@ -36,9 +35,10 @@ import {
 import { pruneGroupLayout } from '../../../../shared/workspace-session/workspace-session-terminal-tab-close'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import { committedSliceFor } from '../../../persistence/terminal-topology/pane-admission/committed-slice-projection'
+import type { PartitionRefs, WorkspacePartialSlice } from './deferred-partition-merge'
 
 function hasExternalSharer(
-  refs: PartitionRefsView,
+  refs: PartitionRefs,
   candidates: Iterable<string>,
   sliceKeySet: ReadonlySet<string>
 ): boolean {
@@ -50,25 +50,6 @@ function hasExternalSharer(
     }
   }
   return false
-}
-
-export type WorkspacePartialSlice = {
-  workspace: WorkspaceLayout
-  groups?: DesktopLayoutView['groups'][string]
-  lastFocusedAt?: DesktopLayoutView['lastFocusedAt'][string]
-  editorDrafts?: DesktopLayoutView['editorDrafts'][string]
-  tabLabels?: LayoutContentFacts['tabLabels'][string]
-  browserTabs?: LayoutContentFacts['browserTabs'][string]
-  panes: ReadonlyMap<string, DesktopLayoutView['panes'][string]>
-  terminalRows: ReadonlyMap<string, LayoutContentFacts['terminalRows'][string]>
-  scrollback: ReadonlyMap<string, LayoutContentFacts['scrollback'][string]>
-}
-
-export type PartitionRefsView = {
-  byKey: ReverseIndexedMap<string, ReadonlySet<string>, string>
-  rank: ReadonlyMap<string, number>
-  membership: ReadonlyMap<string, number>
-  subsumedByKey: ReadonlyMap<string, ReadonlyMap<string, string>>
 }
 
 export type DirectSliceProjection = {
@@ -84,7 +65,7 @@ export type DirectSliceProjection = {
  */
 export function projectCommittedSliceRecords(
   hostId: ExecutionHostId,
-  refs: PartitionRefsView,
+  refs: PartitionRefs,
   session: WorkspaceSessionState,
   written: ReadonlySet<string>,
   context: WorkspaceLayoutLoadContext
@@ -105,16 +86,12 @@ export function projectCommittedSliceRecords(
   const storedByKey = new Map<string, ReadonlySet<string>>()
   for (const key of committed.sliceKeys) {
     const expectedViews = committed.loadedWithViews ? committed.heldViews?.[key]?.views : undefined
-    const expectedEmpty = committed.loadedWithViews
-      ? committed.heldViews?.[key]?.emptyGroups
-      : undefined
     const viewsMismatch = committed.loadedWithViews
-      ? context.editorViewsOf?.(key) !== expectedViews ||
-        context.emptyGroupsOf?.(key) !== expectedEmpty
-      : context.editorViewsOf?.(key) !== undefined ||
-        (context.emptyGroupsOf?.(key)?.length ?? 0) > 0
+      ? context.editorViewsOf?.(key) !== expectedViews
+      : context.editorViewsOf?.(key) !== undefined
     if (
       viewsMismatch ||
+      (context.emptyGroupsOf?.(key)?.length ?? 0) > 0 ||
       !refs.rank.has(key) ||
       refs.subsumedByKey.has(key) ||
       workspaceMembership(session, key) !== refs.membership.get(key)
@@ -269,10 +246,20 @@ export function projectCommittedSliceRecords(
       readStoredGroupViews(storedGroups, new Map(), groups)
     }
     let editorDrafts: DesktopLayoutView['editorDrafts'][string] | undefined
-    for (const file of session.openFilesByWorktree?.[key] ?? []) {
+    const storedOpenFiles = session.openFilesByWorktree?.[key]
+    if (
+      (storedOpenFiles !== undefined) !== (rawWs.editorFiles !== undefined) ||
+      (session.browserTabsByWorktree?.[key] !== undefined) !== (rawWs.browserTabs !== undefined)
+    ) {
+      return null
+    }
+    for (const file of storedOpenFiles ?? []) {
       const draft = readStoredEditorDraft(file)
       if (draft) {
         ;(editorDrafts ??= {})[editorFileKey(file)] = draft
+      }
+      if (file.isPreview !== true && tabs.some((tab) => tab.kind === 'editor' && tab.isPreview)) {
+        return null
       }
     }
     let browserTabs: LayoutContentFacts['browserTabs'][string] | undefined
@@ -280,6 +267,15 @@ export function projectCommittedSliceRecords(
       ;(browserTabs ??= {})[bt.id] = readStoredBrowserTabState(bt)
     }
 
+    const heldViews = context.editorViewsOf?.(key)
+    const editorViews = heldViews
+      ? Object.fromEntries(
+          tabs.flatMap((tab) => {
+            const view = tab.kind === 'terminal' ? undefined : heldViews[tab.id]
+            return view ? [[tab.id, view] as const] : []
+          })
+        )
+      : undefined
     const groupLayout = pruneGroupLayout(
       session.tabGroupLayouts?.[key],
       new Set(rawWs.groups.map((group) => group.id))
@@ -291,7 +287,7 @@ export function projectCommittedSliceRecords(
       ...(groupLayout ? { groupLayout } : {}),
       ...(rawWs.editorFiles ? { editorFiles: rawWs.editorFiles } : {}),
       ...(rawWs.browserTabs ? { browserTabs: rawWs.browserTabs } : {}),
-      ...(rawWs.editorViews ? { editorViews: rawWs.editorViews } : {}),
+      ...(editorViews && Object.keys(editorViews).length > 0 ? { editorViews } : {}),
       ...(Object.keys(nextLeaves).length > 0 ? { leaves: nextLeaves } : {}),
       ...(rawWs.closedTerminalTabs && Object.keys(rawWs.closedTerminalTabs).length > 0
         ? { closedTerminalTabs: rawWs.closedTerminalTabs }
