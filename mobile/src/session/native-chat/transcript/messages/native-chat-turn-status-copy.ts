@@ -40,6 +40,9 @@ export function formatMobileNativeChatActiveTurnLabel(
   t: Translate
 ): string {
   const label = describeNativeChatActiveTurnLabel(input)
+  if (label.source === 'waiting') {
+    return t('chat.turnStatus.waitingFor', 'Waiting for {{agent}}…', { agent: label.agentName })
+  }
   return label.source === 'activity' ? label.text : nativeChatTurnStatusCopy(t)[label.key]
 }
 

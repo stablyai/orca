@@ -84,7 +84,6 @@ export function NativeChatMessageList({
   railOutline = null,
   isVisible = true,
   isWorking,
-  runningTurnId,
   expandSignal,
   workingStartedAt,
   settledTurns,
@@ -120,7 +119,6 @@ export function NativeChatMessageList({
   railOutline?: readonly NativeChatRailOutlineEntry[] | null
   isVisible?: boolean
   isWorking: boolean
-  runningTurnId?: string | null
   /** Toolbar-driven desired open state for every tool run; each flip re-syncs. */
   expandSignal: boolean
   workingStartedAt?: number | null
@@ -184,7 +182,7 @@ export function NativeChatMessageList({
   const turnDiffs = useNativeChatTurnDiffs(showTurnDiffs && !turnBot ? turns : null, rowsInOrder)
   const openedPullRequests = useNativeChatTurnOpenedPullRequests(turns, rowsInOrder)
   const thinking = useNativeChatTranscriptThinking(journalItems, latestTurn, subagentId !== null)
-  // The clock starts once the opening message lands, not while it still says "Sending…".
+  // The clock starts once the host has the opening message.
   const turnWorking =
     working && (liveTurnKey === undefined || deliveryNotices?.get(liveTurnKey)?.sending !== true)
   const turnStatuses = useNativeChatTurnStatus({
@@ -196,12 +194,13 @@ export function NativeChatMessageList({
     thinking
   })
   // Only unshown prompts need a waiting tail row; prompt cards explain their own wait.
-  const tailRow = transcriptTailRow(turnWorking, awaitingInput, {
-    liveTurnKey,
-    runningTurnId,
-    shownRows: structureMessages ?? rows,
+  const { tailRow, waitingFor } = transcriptTailRow(working, awaitingInput, {
+    rows,
     deliveryNotices,
-    stopping
+    inSubagent: subagentId !== null,
+    agent: session.agent,
+    thinking: turnStatuses.active?.thinking === true,
+    activityText: turnActivity?.text
   })
   const lifecycleWorking = subagentId === null && session.transcriptLifecycle?.state === 'working'
   const { measureContent, typography } = useNativeChatRowTypography(contentRef)
@@ -226,7 +225,8 @@ export function NativeChatMessageList({
       tailRow,
       thinking: turnStatuses.active?.thinking === true,
       stopping,
-      activityText: turnActivity?.text
+      activityText: turnActivity?.text,
+      waitingFor
     }
   })
   const { slots: allSlots, liveLine } = transcript

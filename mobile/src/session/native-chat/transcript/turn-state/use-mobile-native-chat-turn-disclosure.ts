@@ -107,7 +107,7 @@ export function useMobileNativeChatTurnDisclosure({
     turnKeys,
     liveTurnKey,
     enabled,
-    // The clock starts once the host has the opening message, as desktop's "Sending…" clears.
+    // The clock starts once the host has the opening message.
     isWorking:
       isWorking && !structuredAgentTurnOpeningSendPending(liveTurnKey, turnJournal?.submissions),
     workingStartedAt,

@@ -3,6 +3,8 @@ import { Pressable, Text, View } from 'react-native'
 import { ChevronRight } from 'lucide-react-native'
 import { nativeChatReasoningDisclosureKey } from '../../../../../../src/shared/native-chat/transcript/row-content/native-chat-reasoning-row'
 import { formatMobileNativeChatActiveTurnLabel } from './native-chat-turn-status-copy'
+import { nativeChatLiveLineWaitingFor } from '../../../../../../src/shared/native-chat/transcript/row-content/native-chat-live-line'
+import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { INLINE_TEXT_SELECTION } from '../../../../platform/text-selection/inline-text-selection'
 import { LoadingSpinner } from '../../../../components/feedback/LoadingSpinner'
@@ -17,10 +19,15 @@ import type { MobileNativeChatLiveLine as LiveLine } from '../turn-state/use-mob
 // Keep the clock in the turn bar; the live line may disclose reasoning whose standalone row is hidden.
 export function MobileNativeChatLiveLine({
   line,
+  waitingOn,
+  shownRows,
   onToggleReasoning,
   fontScale
 }: {
   line: LiveLine
+  /** The chat's agent, named on the line until the turn's first output. */
+  waitingOn: string | null
+  shownRows: readonly Pick<NativeChatMessage, 'role'>[]
   onToggleReasoning: (key: string) => void
   fontScale: number
 }): React.JSX.Element {
@@ -29,7 +36,10 @@ export function MobileNativeChatLiveLine({
   const t = useMobileTranslation()
   const { reasoning, reasoningExpanded } = line
   const open = reasoning !== null && reasoningExpanded
-  const label = formatMobileNativeChatActiveTurnLabel(line, t)
+  const waitingFor = waitingOn
+    ? nativeChatLiveLineWaitingFor(waitingOn, { shownRows, ...line })
+    : null
+  const label = formatMobileNativeChatActiveTurnLabel({ ...line, waitingFor }, t)
   // Android has no inline selection; the finished row's long-press sheet copies the live text too.
   const { openActions } = useContext(MobileNativeChatRowOverlaysContext)
   return (

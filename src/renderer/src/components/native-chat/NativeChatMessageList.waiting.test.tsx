@@ -1,0 +1,113 @@
+// @vitest-environment happy-dom
+
+import { cleanup, render, screen } from '@testing-library/react'
+import { afterEach, expect, it } from 'vitest'
+import { NativeChatMessageList } from './NativeChatMessageList'
+import { TooltipProvider } from '@/components/ui/tooltip'
+import { NativeChatUserMessageRow } from './messages/rows/NativeChatUserMessageRow'
+import type { NativeChatLiveSession } from './session/terminal/read/native-chat-live-session-contract'
+import type { NativeChatMessage } from '../../../../shared/native-chat/native-chat-types'
+import type { NativeChatDeliveryNotice } from './messages/rows/NativeChatMessageRow'
+import type { AgentType } from '../../../../shared/agent-status/contracts/agent-status-types'
+
+afterEach(cleanup)
+
+let clock = 0
+function row(id: string, role: NativeChatMessage['role'], text: string): NativeChatMessage {
+  clock += 1
+  return { id, role, source: 'transcript', timestamp: clock, blocks: [{ type: 'text', text }] }
+}
+
+function list(
+  agent: AgentType,
+  messages: NativeChatMessage[],
+  isWorking: boolean,
+  deliveryNotices?: ReadonlyMap<string, NativeChatDeliveryNotice>
+): React.JSX.Element {
+  const session: NativeChatLiveSession = {
+    messages,
+    agent,
+    sessionId: 's1',
+    status: 'ready',
+    readPhase: 'ready',
+    hasMore: false,
+    loadingEarlier: false,
+    olderHistoryGeneration: 0,
+    loadEarlier: async () => 'applied'
+  }
+  return (
+    <TooltipProvider>
+      <NativeChatMessageList
+        session={session}
+        isWorking={isWorking}
+        expandSignal={false}
+        deliveryNotices={deliveryNotices}
+      />
+    </TooltipProvider>
+  )
+}
+
+const sent = row('ask', 'user', 'Fix the parser.')
+const sending = new Map<string, NativeChatDeliveryNotice>([[sent.id, { sending: true }]])
+
+function activity(): string | null {
+  return document.querySelector('[data-native-chat-turn-activity]')?.textContent ?? null
+}
+
+it.each([
+  ['claude', 'Claude'],
+  ['codex', 'Codex']
+] as const)('waits on %s from Send until its first output', (agent, name) => {
+  // The first frame after Send: the host has not heard of the turn yet.
+  const view = render(list(agent, [sent], false, sending))
+  expect(activity()).toBe(`Waiting for ${name}…`)
+  expect(screen.queryByText('Sending…')).toBeNull()
+
+  view.rerender(list(agent, [sent], true))
+  expect(activity()).toBe(`Waiting for ${name}…`)
+
+  view.rerender(list(agent, [sent, row('reply', 'assistant', 'Looking.')], true))
+  expect(activity()).toBe('Working…')
+})
+
+function userRow(deliveryNotice: NativeChatDeliveryNotice): React.JSX.Element {
+  return (
+    <TooltipProvider>
+      <NativeChatUserMessageRow
+        message={sent}
+        markdown="Fix the parser."
+        prose={[]}
+        rowRef={{ current: null }}
+        onRefolded={() => {}}
+        deliveryNotice={deliveryNotice}
+      />
+    </TooltipProvider>
+  )
+}
+
+it('shows a failed send its error and no spinner, and a send in flight no Sending…', () => {
+  render(list('claude', [sent], false, new Map([[sent.id, { text: "Couldn't send" }]])))
+  expect(activity()).toBeNull()
+  cleanup()
+
+  render(userRow({ text: "Couldn't send" }))
+  expect(screen.getByText("Couldn't send")).toBeTruthy()
+  cleanup()
+
+  render(userRow({ sending: true }))
+  expect(screen.getByText('Fix the parser.')).toBeTruthy()
+  expect(screen.queryByText('Sending…')).toBeNull()
+})
+
+it('waits on the agent for a queued message only once it is dispatched', () => {
+  const working = [sent, row('reply', 'assistant', 'Looking.')]
+  // Queued messages are cards outside the transcript; the running turn keeps its Working.
+  const view = render(list('claude', working, true))
+  expect(activity()).toBe('Working…')
+
+  const queued = row('next', 'user', 'Then the docs.')
+  view.rerender(
+    list('claude', [...working, queued], false, new Map([[queued.id, { sending: true }]]))
+  )
+  expect(activity()).toBe('Waiting for Claude…')
+})

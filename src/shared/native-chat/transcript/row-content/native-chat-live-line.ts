@@ -12,6 +12,8 @@ export type NativeChatLiveLine = {
   /** The person's Stop is ending the turn: the label reads "Stopping…" and discloses no block. */
   stopping: boolean
   activityText: string | null
+  /** The agent the turn still waits on: nothing of its reply has arrived since the person's message. */
+  waitingFor: string | null
   /** The open block the line discloses; its row draws nothing meanwhile. */
   reasoning: NativeChatLiveReasoning | null
 }
@@ -22,6 +24,7 @@ export function nativeChatLiveLine(input: {
   thinking: boolean
   stopping?: boolean
   activityText?: string | null
+  waitingFor?: string | null
   messages: readonly NativeChatMessage[]
   inLiveWorkingTurn: (index: number) => boolean
 }): NativeChatLiveLine | null {
@@ -33,10 +36,26 @@ export function nativeChatLiveLine(input: {
     thinking: input.thinking,
     stopping,
     activityText: input.activityText ?? null,
+    waitingFor: input.waitingFor ?? null,
     // Rows never say "Thinking", so the line discloses only while it is the one that does.
     reasoning:
       input.thinking && !stopping
         ? selectNativeChatLiveReasoning(input.messages, input.inLiveWorkingTurn)
         : null
   }
+}
+
+/** From Send until the turn's first text, reasoning or tool: the newest row is still the person's. */
+export function nativeChatLiveLineWaitingFor(
+  agentName: string,
+  input: {
+    shownRows: readonly Pick<NativeChatMessage, 'role'>[]
+    thinking: boolean
+    activityText?: string | null
+  }
+): string | null {
+  if (input.thinking || input.activityText?.trim()) {
+    return null
+  }
+  return input.shownRows.at(-1)?.role === 'user' ? agentName : null
 }
