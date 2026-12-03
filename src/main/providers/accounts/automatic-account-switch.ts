@@ -64,11 +64,12 @@ export async function switchAccountAfterLimit(
   const settings = deps.settings()
   const now = deps.now()
   const after = automaticAccountSwitchAfter(settings, provider)
+  if (after >= now || !deps.canPrepare()) {
+    return
+  }
   const reading = deps.rateLimits.usageReading(provider)
   const slot = reading?.usageMetadata?.readingAccount
   if (
-    after >= now ||
-    !deps.canPrepare() ||
     !reading ||
     slot?.runtime !== 'host' ||
     !(reading.updatedAt >= now - STALE_THRESHOLD_MS && reading.updatedAt <= now) ||
@@ -88,7 +89,7 @@ export async function switchAccountAfterLimit(
     return
   }
   const launch = await deps.launchHome(pending[0].record)
-  if (!launch || !isLegacyAgentSessionAccountHome(launch)) {
+  if (deps.settings() !== settings || !launch || !isLegacyAgentSessionAccountHome(launch)) {
     return
   }
   const affected = pending.filter(
@@ -99,6 +100,9 @@ export async function switchAccountAfterLimit(
     return
   }
   const scope = await deps.accountUsage(launch)
+  if (deps.settings() !== settings || !isCurrent(trigger)) {
+    return
+  }
   const launchEnv = deps.launchEnv()
   const active = accounts.find((account) => account.id === id)
   const router = claude ? getClaudeProfileRouter() : undefined

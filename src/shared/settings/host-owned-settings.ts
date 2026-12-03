@@ -25,6 +25,7 @@ export type AutomaticAccountSwitchHistory = Partial<
   >
 >
 export type AutomaticAccountSwitchSettings = {
+  experimentalAccountSwitching?: boolean
   automaticAccountSwitching?: AutomaticAccountSwitching
   automaticAccountSwitchHistory?: AutomaticAccountSwitchHistory
 }
@@ -37,6 +38,9 @@ export function automaticAccountSwitchAfter(
   settings: AutomaticAccountSwitchSettings,
   provider: OrderedAccountProvider
 ): number {
+  if (settings.experimentalAccountSwitching !== true) {
+    return Infinity
+  }
   const acceptedAt = automaticAccountSwitchAcceptedAt(settings.automaticAccountSwitching)
   return acceptedAt === undefined
     ? Infinity
