@@ -24,8 +24,9 @@ export type ReferenceSourceText = string
 /**
  * Written into a text value right before the `#` of an escaped reference. Later passes split and
  * rebuild text nodes without positions, so the escape has to travel inside the text itself.
+ * Built from its code point: a literal private-use character is too easy to lose in transit.
  */
-const ESCAPED_HASH = ''
+const ESCAPED_HASH = String.fromCharCode(0xe000)
 
 const GITHUB_REFERENCE_PATTERN = /(?:\b([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+))?#([1-9][0-9]*)\b/g
 
