@@ -1,5 +1,6 @@
 import type { OrcadActivationLockControl } from './orcad-activation-lock'
 import type { OrcadSnapshotVerdict } from './orcad-activation-transaction'
+import type { OrcadCandidateProcess } from './orcad-foreground-candidate-process'
 import { orcadStopFreedTheHost } from '../install/orcad-remote-process-control'
 import { withoutAbortSignal } from '../install/orcad-remote-runtime-control'
 import {
@@ -60,6 +61,7 @@ export async function putTransactionIncumbentBack(
     incumbent: OrcadSlotIdentity | null
     restoreState: OrcadSnapshotVerdict | null
     launchedFromState?: OrcadSnapshotVerdict | null
+    candidateProcess?: OrcadCandidateProcess
   }
 ): Promise<string | null> {
   try {

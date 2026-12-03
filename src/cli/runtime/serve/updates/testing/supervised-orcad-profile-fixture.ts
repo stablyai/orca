@@ -174,11 +174,11 @@ export async function createProfile(
 
 export const CANDIDATE = '0.1.0+cccccccccccc'
 
-/** Holds the profile like a server whose supervisor is gone. */
+/** Holds the profile like a candidate whose supervisor is gone; like one, it leaves its lock behind when stopped. */
 export const STRANDED_SERVER = `
 const fs = require('node:fs'); const lock = process.argv[1];
 fs.writeFileSync(lock, JSON.stringify({ pid: process.pid }));
-process.on('SIGTERM', () => { fs.rmSync(lock); process.exit(0) });
+process.on('SIGTERM', () => process.exit(0));
 setInterval(() => {}, 1000);
 `
 

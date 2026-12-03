@@ -7,6 +7,7 @@ import {
   acquireProfileStateMaintenance,
   initOrcadHeldFenceTokenFile,
   ORCAD_HELD_FENCE_TOKENS_FILE_NAME,
+  orcadCandidateWasLastOwner,
   stopRecordedOrcadCandidate
 } from '../../../../main/managed-server/orcad-serve-update-runtime'
 import type { RemoteHostPlatform } from '../../../../main/ssh/remote-host/ssh-remote-platform'
@@ -32,8 +33,9 @@ export function supervisedOrcadSlotOptions(options: SupervisedProfile): OrcadSlo
 
 /**
  * How a supervisor undoes a cutover. Only an uncommitted one is ever undone, and its candidate took
- * no client request and no agent hook, so the snapshot may replace what it wrote while starting.
- * The replacement holds the profile's maintenance admission: no other server can be admitted during it.
+ * no client request and no agent hook, so the snapshot may replace what it wrote while starting,
+ * but only while that candidate is provably the last owner the profile had; otherwise changed state
+ * keeps the fence. The replacement holds the profile's maintenance admission: no server is admitted during it.
  */
 export function supervisedOrcadRecoveryOptions(
   options: SupervisedProfile
@@ -41,17 +43,27 @@ export function supervisedOrcadRecoveryOptions(
   return {
     ...supervisedOrcadSlotOptions(options),
     skipIncumbentLaunch: true,
-    acceptChangedState: true,
+    changedOnlyByCandidate: (candidate) =>
+      orcadCandidateWasLastOwner(options.userDataPath, candidate),
     stopForegroundCandidate: (candidate) =>
       stopRecordedOrcadCandidate(candidate, SERVE_CHILD_KILL_AFTER_MS),
     holdExclusiveState: async (run) => {
-      const maintenance = acquireProfileStateMaintenance(options.userDataPath)
+      const release = reserveSupervisedProfileState(options.userDataPath)
       try {
         return await run()
       } finally {
-        maintenance.release()
+        release()
       }
     }
+  }
+}
+
+/** Admits no server to the profile until the returned function is called; throws while one is running. */
+export function reserveSupervisedProfileState(userDataPath: string): () => void {
+  let maintenance: { release(): void } | null = acquireProfileStateMaintenance(userDataPath)
+  return () => {
+    maintenance?.release()
+    maintenance = null
   }
 }
 

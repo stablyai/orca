@@ -8,6 +8,7 @@ export { withActivatedVersion } from './activation/orcad-activation-record'
 export { captureOrcadActivationSnapshot } from './activation/orcad-activation-snapshot-capture'
 export {
   readOrcadCandidateProcess,
+  orcadCandidateWasLastOwner,
   stopRecordedOrcadCandidate
 } from './activation/orcad-foreground-candidate-process'
 export { putTransactionIncumbentBack } from './activation/orcad-transaction-incumbent'

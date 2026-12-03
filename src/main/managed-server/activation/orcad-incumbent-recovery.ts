@@ -37,6 +37,8 @@ export type OrcadIncumbentRecoveryOptions = OrcadSlotOptions & {
   fallbackIncumbent?: () => Promise<OrcadSlotIdentity | null>
   /** Stops the journaled foreground candidate, and only that process, before a transaction is reconciled. */
   stopForegroundCandidate?: (candidate: OrcadCandidateProcess) => Promise<OrcadCandidateStop>
+  /** True only while that journaled foreground candidate is the last owner the state had: nothing but its start can have changed it. */
+  changedOnlyByCandidate?: (candidate: OrcadCandidateProcess) => Promise<boolean>
   /** Excludes every other reader and writer of the state while it is checked and replaced. */
   holdExclusiveState?: <T>(run: () => Promise<T>) => Promise<T>
 }
@@ -67,9 +69,11 @@ export async function recoverOrcadIncumbent(
     launchedFromState?: OrcadSnapshotVerdict | null
     /** This run itself proved both slots exited, so no fresh liveness probe is needed. */
     slotsProvenExited?: boolean
+    candidateProcess?: OrcadCandidateProcess
   }
 ): Promise<OrcadIncumbentRecovery> {
-  const hold = options.holdExclusiveState ?? ((run) => run())
+  // With no state to check or replace there is nothing to exclude anyone from.
+  const hold = (input.restoreState && options.holdExclusiveState) || ((run) => run())
   // The ownership probe and the replacement share one hold, so no owner can arrive between them.
   const refusal = await hold(async () => {
     const quiescence =
@@ -91,7 +95,11 @@ export async function recoverOrcadIncumbent(
         } as const
       }
       const decision = input.launchedVersion
-        ? await decideChangedStateRestore(options, input.launchedFromState ?? input.restoreState)
+        ? await decideChangedStateRestore(
+            options,
+            input.launchedFromState ?? input.restoreState,
+            input.candidateProcess
+          )
         : 'restore'
       if (decision !== 'restore' && decision !== 'unchanged') {
         return decision
@@ -119,7 +127,8 @@ export async function recoverOrcadIncumbent(
 
 async function decideChangedStateRestore(
   options: OrcadIncumbentRecoveryOptions,
-  state: OrcadSnapshotVerdict
+  state: OrcadSnapshotVerdict,
+  candidate: OrcadCandidateProcess | undefined
 ): Promise<'unchanged' | 'restore' | Extract<OrcadIncumbentRecovery, { outcome: 'refused' }>> {
   if (state.state === 'captured') {
     const snapshotDir = orcadSnapshotPath(options, state.dirName)
@@ -137,7 +146,11 @@ async function decideChangedStateRestore(
       return 'unchanged'
     }
   }
-  if (options.acceptChangedState) {
+  // An uncommitted foreground candidate served nobody, so what it alone wrote needs no consent to discard.
+  if (
+    options.acceptChangedState ||
+    (candidate && (await options.changedOnlyByCandidate?.(candidate)))
+  ) {
     return 'restore'
   }
   const retained =

@@ -53,6 +53,16 @@ async function strandCutover(
   await vi.waitFor(() => expect(existsSync(profile.paths.lock)).toBe(true))
   const slotOpts = supervisedOrcadSlotOptions({ ...profile, host: HOST })
   const real = (await readOrcadCandidateProcess(stranded.pid!))!
+  await writeFile(
+    profile.paths.lock,
+    JSON.stringify({
+      ...real,
+      identity: 'tester',
+      version: CANDIDATE,
+      acquiredAt: '2026-12-01T00:00:00.000Z',
+      nonce: 'candidate-lock'
+    })
+  )
   await withOrcadActivationLock(
     slotOpts,
     async (lock) => {
@@ -115,9 +125,38 @@ describe.skipIf(process.platform === 'win32')(
         'before-update'
       )
       expect(alive(stranded.pid!)).toBe(false)
-      expect(existsSync(profile.paths.lock)).toBe(false)
       expect(existsSync(profile.paths.fence)).toBe(false)
       expect(await profile.record()).toEqual(before)
+    })
+
+    it('keeps what a later server wrote: once anything else has owned the profile, changed state is never replaced', async () => {
+      // The later owner either stopped cleanly (no lock left) or was itself killed (its own lock left).
+      for (const left of [null, { pid: 2 ** 22 + 7, startedAtMs: 1 }] as const) {
+        const profile = await createCandidateProfile()
+        const stranded = await strandCutover(profile, { changesState: true })
+        const exited = new Promise((resolve) => stranded.once('exit', resolve))
+        stranded.kill('SIGTERM')
+        await exited
+        await rm(profile.paths.lock)
+        await writeFile(join(profile.userDataPath, PROFILE_MEMBER), '{"state":"later-owner"}\n')
+        if (left) {
+          await writeFile(
+            profile.paths.lock,
+            JSON.stringify({
+              ...left,
+              identity: 'tester',
+              version: ACTIVE,
+              acquiredAt: '2026-12-01T00:00:01.000Z',
+              nonce: 'later-owner-lock'
+            })
+          )
+        }
+        expect(await profile.select()).toMatchObject({ kind: 'blocked', retry: false })
+        expect(await readFile(join(profile.userDataPath, PROFILE_MEMBER), 'utf8')).toContain(
+          'later-owner'
+        )
+        expect(existsSync(profile.paths.journal)).toBe(true)
+      }
     })
 
     it('never signals a process that only reuses the journaled pid, and keeps the fence, committed or not', async () => {

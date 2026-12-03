@@ -180,7 +180,9 @@ async function reconcileOrcadTransaction(
       ? await resolveOrcadSlotIdentity(options, plan.activeVersion)
       : ((await options.fallbackIncumbent?.()) ?? null),
     restoreState: plan.restoreState,
-    launchedFromState: plan.launchedFromState
+    launchedFromState: plan.launchedFromState,
+    candidateProcess:
+      transaction.operation === 'activate' ? transaction.candidateProcess : undefined
   })
   return recovery.outcome === 'refused'
     ? { ...recovery, ...(launchFailure ? { launchFailure } : {}) }

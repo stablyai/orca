@@ -1,7 +1,7 @@
-import { existsSync, mkdtempSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { Server } from 'node:net'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AgentHookServer } from '../agent-hook-server'
 import { buildBody, postHookEvent } from './server.test-fixtures'
@@ -43,6 +43,23 @@ describe('a hook server started with its ingress held', () => {
     expect(taken).toHaveBeenCalledWith(
       expect.objectContaining({ payload: expect.objectContaining({ state: 'working' }) })
     )
+  })
+
+  it('leaves hooks queued while no server ran unread until it is opened', async () => {
+    const spool = join(root, 'orca', 'agent-hooks', 'spool')
+    mkdirSync(spool, { recursive: true })
+    const queued = join(spool, 'pane-queued.jsonl')
+    // ast-grep-ignore: test-no-wall-clock -- the spool drops records older than a week by the real clock
+    const record = `${JSON.stringify({ paneKey: 'tab:queued', source: 'codex', receivedAt: Date.now(), payload: { state: 'done' } })}\n`
+    writeFileSync(queued, record)
+
+    await server.start({ env: 'production', userDataPath: join(root, 'orca'), holdIngress: true })
+    expect(dirname(server.endpointFilePath ?? '')).toBe(dirname(spool))
+    // A held server that is then stopped must leave the queue for the build that serves next.
+    expect(readFileSync(queued, 'utf8')).toBe(record)
+
+    await server.openHeldIngress()
+    expect(readFileSync(queued)).toHaveLength(0)
   })
 
   it('never binds after a stop that arrived while it was held', async () => {

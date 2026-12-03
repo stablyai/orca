@@ -55,7 +55,7 @@ export abstract class AgentHookServerLifecycle extends AgentHookServerClaudeStat
     this.token = randomUUID()
     this.endpointFileWritten = false
     this.closeStatusSnapshotWriter()
-    if (this.statusHooksEnabled) {
+    if (this.statusHooksEnabled && !options?.holdIngress) {
       await this.initializeStatusHookOwner()
     }
     if (!isCurrent()) {
@@ -198,8 +198,12 @@ export abstract class AgentHookServerLifecycle extends AgentHookServerClaudeStat
         res.end()
       }
     }
-    // Held, there is no server object yet: work that keys off it cannot start before the open.
+    // Held, neither the server object nor the owner exists before the open: loading the owner drains the offline hook spool.
     const openIngress = async (): Promise<void> => {
+      await (options?.holdIngress && this.statusHooksEnabled && this.initializeStatusHookOwner())
+      if (!isCurrent()) {
+        return
+      }
       // Node ignores handler promises; handleRequest catches request errors internally.
       const server = (this.server = createServer((req, res) => void handleRequest(req, res)))
       try {
@@ -227,9 +231,7 @@ export abstract class AgentHookServerLifecycle extends AgentHookServerClaudeStat
       }
     }
     this.heldIngress = options?.holdIngress ? openIngress : null
-    if (!this.heldIngress) {
-      await openIngress()
-    }
+    await (this.heldIngress ? undefined : openIngress())
   }
 
   private heldIngress: (() => Promise<void>) | null = null

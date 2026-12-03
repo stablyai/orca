@@ -18,7 +18,7 @@ import {
   recordOrcadPreviousUnexpectedExit
 } from './orcad-unexpected-exit'
 import { ORCAD_BUNDLED_LAUNCHER_ENV } from '../runtime-launch/orcad-bundled-runtime'
-import { orcadSupervisorOwnsLifetime } from './orcad-supervisor-channel'
+import { orcadCandidateUncommitted, orcadSupervisorOwnsLifetime } from './orcad-supervisor-channel'
 import { resolveOrcadExitCode } from '../serve-startup/orcad-exit-code'
 import { SINGLE_INSTANCE_ALREADY_RUNNING_EXIT_CODE } from '../../../shared/app-lifecycle/launch/single-instance-exit-code'
 import { recordAgentSessionRuntimeEnd } from '../../runtime/agent-session/records/agent-session-runtime-end-record'
@@ -291,7 +291,8 @@ export async function startOrcadWithHost<T extends object>(
     async (runtimeCleanupSucceeded) => {
       // Failed cleanup retains both ownership fences until process exit.
       const host = new BackendServiceLifetime(() => {
-        if (runtimeCleanupSucceeded && !orcadRunFailed()) {
+        // An uncommitted candidate leaves its lock behind: still naming it, the lock proves no later owner.
+        if (runtimeCleanupSucceeded && !orcadRunFailed() && !orcadCandidateUncommitted()) {
           instanceLock.release()
         }
       })

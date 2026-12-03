@@ -1,5 +1,6 @@
 /** A foreground candidate leaves no slot PID file, so its journal entry names the exact process. Only that process is ever signaled. */
 import { readFile } from 'node:fs/promises'
+import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { parseLinuxStartTicks } from '../../agent-hooks/installation/locking/managed-hook-owner-identity'
 import {
@@ -11,6 +12,8 @@ import {
   START_TIME_TOLERANCE_MS,
   startTimesWithinTolerance
 } from '../../daemon/endpoint/identity/daemon-process-start-time'
+import { ORCAD_LOCK_FILE_NAME } from '../../orcad/instance-lock/orcad-instance-lock'
+import { parseOrcadInstanceLockRecord } from '../../orcad/instance-lock/orcad-instance-lock-record'
 import type { OrcadRecordedIdentity } from '../../orcad/instance-lock/orcad-process-start-time'
 
 export type OrcadCandidateProcess = { pid: number } & Pick<
@@ -60,6 +63,32 @@ export async function readOrcadCandidateProcess(
   )
 }
 
+function sameProcess(
+  now: Omit<OrcadCandidateProcess, 'pid'>,
+  candidate: OrcadCandidateProcess
+): boolean {
+  return candidate.linuxStartTicks
+    ? now.linuxStartTicks === candidate.linuxStartTicks && now.bootId === candidate.bootId
+    : now.startedAtMs !== null &&
+        candidate.startedAtMs !== null &&
+        startTimesWithinTolerance(now.startedAtMs, candidate.startedAtMs, START_TIME_TOLERANCE_MS)
+}
+
+/**
+ * An uncommitted candidate leaves its instance lock behind when it ends, and every later owner
+ * replaces or removes that record. The lock still naming the candidate therefore proves nobody
+ * else has owned the profile since; an absent or different record proves nothing.
+ */
+export async function orcadCandidateWasLastOwner(
+  dataRoot: string,
+  candidate: OrcadCandidateProcess
+): Promise<boolean> {
+  const lock = parseOrcadInstanceLockRecord(
+    await readFile(join(dataRoot, ORCAD_LOCK_FILE_NAME), 'utf8').catch(() => '')
+  )
+  return lock !== null && lock.pid === candidate.pid && sameProcess(lock, candidate)
+}
+
 async function probe(
   candidate: OrcadCandidateProcess
 ): Promise<'gone' | 'same' | 'other' | 'unknown'> {
@@ -72,11 +101,7 @@ async function probe(
   if (!now) {
     return isProcessAlive(candidate.pid) ? 'unknown' : 'gone'
   }
-  const same = candidate.linuxStartTicks
-    ? now.linuxStartTicks === candidate.linuxStartTicks && now.bootId === candidate.bootId
-    : now.startedAtMs !== null &&
-      candidate.startedAtMs !== null &&
-      startTimesWithinTolerance(now.startedAtMs, candidate.startedAtMs, START_TIME_TOLERANCE_MS)
+  const same = sameProcess(now, candidate)
   // A zombie holds no file or lock; only its parent's wait is outstanding.
   return same ? (linux?.zombie ? 'gone' : 'same') : 'other'
 }
