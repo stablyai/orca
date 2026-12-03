@@ -1,5 +1,7 @@
 /** The host options a supervisor uses for its own profile, and how it undoes an uncommitted cutover. */
 import { join } from 'node:path'
+import { setTimeout as delay } from 'node:timers/promises'
+import type { OrcadCandidateProcess } from '../../../../main/managed-server/activation/orcad-foreground-candidate-process'
 import type { OrcadIncumbentRecoveryOptions } from '../../../../main/managed-server/activation/orcad-incumbent-recovery'
 import type { OrcadSlotOptions } from '../../../../main/managed-server/activation/orcad-recovery-slot'
 import type { OrcadHostTransport } from '../../../../main/managed-server/install/orcad-host-transport'
@@ -48,23 +50,37 @@ export function supervisedOrcadRecoveryOptions(
     stopForegroundCandidate: (candidate) =>
       stopRecordedOrcadCandidate(candidate, SERVE_CHILD_KILL_AFTER_MS),
     holdExclusiveState: async (run) => {
-      const release = reserveSupervisedProfileState(options.userDataPath)
+      const reservation = reserveSupervisedProfileState(options.userDataPath)
       try {
         return await run()
       } finally {
-        release()
+        reservation.release()
       }
     }
   }
 }
 
-/** Admits no server to the profile until the returned function is called; throws while one is running. */
-export function reserveSupervisedProfileState(userDataPath: string): () => void {
+/** How often the supervisor looks for the candidate's lock before it lets other servers in again. */
+const RESERVATION_POLL_MS = 50
+
+/** Admits no server to the profile until released; throws while one is running. */
+export function reserveSupervisedProfileState(userDataPath: string): {
+  release(): void
+  /** Hands the profile to that candidate without a gap: released only once its instance lock names it. */
+  releaseOnceOwnedBy(candidate: OrcadCandidateProcess): void
+} {
   let maintenance: { release(): void } | null = acquireProfileStateMaintenance(userDataPath)
-  return () => {
+  const release = (): void => {
     maintenance?.release()
     maintenance = null
   }
+  const releaseOnceOwnedBy = async (candidate: OrcadCandidateProcess): Promise<void> => {
+    while (maintenance && !(await orcadCandidateWasLastOwner(userDataPath, candidate))) {
+      await delay(RESERVATION_POLL_MS)
+    }
+    release()
+  }
+  return { release, releaseOnceOwnedBy: (candidate) => void releaseOnceOwnedBy(candidate) }
 }
 
 /** Lets the next supervisor prove a killed one's fence is ownerless after three missed heartbeats (about three minutes), instead of the 20-minute stale window. */

@@ -55,7 +55,8 @@ describe('a hook server started with its ingress held', () => {
 
     await server.start({ env: 'production', userDataPath: join(root, 'orca'), holdIngress: true })
     expect(dirname(server.endpointFilePath ?? '')).toBe(dirname(spool))
-    // A held server that is then stopped must leave the queue for the build that serves next.
+    // A held server that is then stopped must leave the queue for the build that serves next, whatever reads its state.
+    await server.readRestoredAgentStatus('tab:queued')
     expect(readFileSync(queued, 'utf8')).toBe(record)
 
     await server.openHeldIngress()

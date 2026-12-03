@@ -19,6 +19,7 @@ import {
 } from './orcad-unexpected-exit'
 import { ORCAD_BUNDLED_LAUNCHER_ENV } from '../runtime-launch/orcad-bundled-runtime'
 import { orcadCandidateUncommitted, orcadSupervisorOwnsLifetime } from './orcad-supervisor-channel'
+import { admitOrcadToProfile } from './orcad-candidate-profile-admission'
 import { resolveOrcadExitCode } from '../serve-startup/orcad-exit-code'
 import { SINGLE_INSTANCE_ALREADY_RUNNING_EXIT_CODE } from '../../../shared/app-lifecycle/launch/single-instance-exit-code'
 import { recordAgentSessionRuntimeEnd } from '../../runtime/agent-session/records/agent-session-runtime-end-record'
@@ -30,10 +31,7 @@ import {
 } from './managed-stop/orcad-stop-deadlines'
 import { runBoundedOrcadStopPrepare } from './managed-stop/orcad-bounded-stop-prepare'
 import { holdOrcadTerminalAdmissionUntilExit } from './managed-stop/orcad-stop-terminal-admission'
-import {
-  acquireProfileStateRuntimeAdmission,
-  type ProfileStateRuntimeAdmission
-} from '../../persistence/profile-state/access/profile-state-access'
+import { acquireProfileStateRuntimeAdmission } from '../../persistence/profile-state/access/profile-state-access'
 
 const bundledLauncherChannel = process.env[ORCAD_BUNDLED_LAUNCHER_ENV] === '1'
 delete process.env[ORCAD_BUNDLED_LAUNCHER_ENV]
@@ -277,11 +275,11 @@ export async function startOrcadWithHost<T extends object>(
   }
   const { pid, startedAtMs, nonce } = instanceLock.record
   const instance = { pid, startedAtMs, nonce, lockPath: instanceLock.path }
-  let admission: ProfileStateRuntimeAdmission | undefined
+  let admission: ReturnType<typeof acquireProfileStateRuntimeAdmission> | undefined
   let browserProvider: ReturnType<typeof startOrcadBrowserProvider> | undefined
   return startOrcadWithLifecycle(
     async (registerCleanup) => {
-      admission = acquireProfileStateRuntimeAdmission(userDataPath)
+      admission = await admitOrcadToProfile(() => acquireProfileStateRuntimeAdmission(userDataPath))
       // Browser authorization UI must not block RPC readiness.
       browserProvider = startOrcadBrowserProvider({ userDataPath })
       // Only managed hosts have opted-in desktop bridges; user-started hosts route to paired page hosts.

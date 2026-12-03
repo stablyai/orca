@@ -55,7 +55,8 @@ export abstract class AgentHookServerLifecycle extends AgentHookServerClaudeStat
     this.token = randomUUID()
     this.endpointFileWritten = false
     this.closeStatusSnapshotWriter()
-    if (this.statusHooksEnabled && !options?.holdIngress) {
+    this.heldIngress = options?.holdIngress ? () => openIngress() : null
+    if (this.statusHooksEnabled) {
       await this.initializeStatusHookOwner()
     }
     if (!isCurrent()) {
@@ -198,7 +199,7 @@ export abstract class AgentHookServerLifecycle extends AgentHookServerClaudeStat
         res.end()
       }
     }
-    // Held, neither the server object nor the owner exists before the open: loading the owner drains the offline hook spool.
+    // Held, there is no server object yet, and the owner was loaded without draining the offline hook spool.
     const openIngress = async (): Promise<void> => {
       await (options?.holdIngress && this.statusHooksEnabled && this.initializeStatusHookOwner())
       if (!isCurrent()) {
@@ -230,16 +231,14 @@ export abstract class AgentHookServerLifecycle extends AgentHookServerClaudeStat
         this.startOpenCodeBinderLoop()
       }
     }
-    this.heldIngress = options?.holdIngress ? openIngress : null
     await (this.heldIngress ? undefined : openIngress())
   }
 
-  private heldIngress: (() => Promise<void>) | null = null
-
   /** Opens the listener, endpoint file and replay polls a `holdIngress` start left closed. */
   async openHeldIngress(): Promise<void> {
-    await this.heldIngress?.()
+    const open = this.heldIngress
     this.heldIngress = null
+    await open?.()
   }
 
   private rollbackTransportStart(): void {
