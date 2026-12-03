@@ -26037,6 +26037,10 @@
     }
   },
   "updates": {
+    "manualServe": {
+      "guidance": "Orca 正在以无更新监督程序的服务器模式运行。请在这台电脑上使用原有的安装方式更新。",
+      "status": "手动更新 · {{version}}"
+    },
     "installOnQuit": {
       "title": "更新已准备就绪，可安装",
       "summary": "退出 Orca，安装完成后重新打开",

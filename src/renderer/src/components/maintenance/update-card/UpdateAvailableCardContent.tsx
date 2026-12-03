@@ -1,5 +1,5 @@
 import { X } from 'lucide-react'
-import type { ChangelogData } from '../../../../../shared/updater/update-status-types'
+import type { ChangelogData, UpdateStatus } from '../../../../../shared/updater/update-status-types'
 import { Button } from '../../ui/button'
 import { useAppStore } from '../../../store/index'
 import { useTranslate } from '@/i18n/use-translate'
@@ -9,21 +9,32 @@ function isAnimatedGif(url: string | undefined): boolean {
   return typeof url === 'string' && url.toLowerCase().endsWith('.gif')
 }
 
-/** A package manager owns this install: the release is real but Orca can never apply it here. */
-function ExternallyManagedNote(): React.JSX.Element {
+type ExternalManagement = Extract<UpdateStatus, { state: 'available' }>['externallyManaged']
+
+function ExternallyManagedNote({
+  management
+}: {
+  management: ExternalManagement
+}): React.JSX.Element {
   const t = useTranslate()
   return (
     <p className="text-xs leading-relaxed text-muted-foreground">
-      {t(
-        'auto.components.UpdateCard.7f1a4c9e02',
-        'Your system package manager installed Orca, so update it from there — Orca cannot install this release itself.'
-      )}
+      {management === 'unsupervised-serve'
+        ? t(
+            'updates.manualServe.guidance',
+            'Orca is running as a server without an update supervisor. Update it on this computer using your usual install method.'
+          )
+        : t(
+            'auto.components.UpdateCard.7f1a4c9e02',
+            'Your system package manager installed Orca, so update it from there — Orca cannot install this release itself.'
+          )}
     </p>
   )
 }
 
 export function UpdateAvailableRichContent({
   release,
+  releaseUrl,
   releasesBehind,
   prefersReducedMotion,
   mediaFailed,
@@ -35,6 +46,7 @@ export function UpdateAvailableRichContent({
   externallyManaged = false
 }: {
   release: NonNullable<ChangelogData['release']>
+  releaseUrl?: string
   releasesBehind: number | null
   prefersReducedMotion: boolean
   mediaFailed: boolean
@@ -43,9 +55,11 @@ export function UpdateAvailableRichContent({
   onMediaLoad: () => void
   onUpdate: () => void
   onClose: () => void
-  externallyManaged?: boolean
+  externallyManaged?: ExternalManagement
 }): React.JSX.Element {
   const t = useTranslate()
+  const manualServe = externallyManaged === 'unsupervised-serve'
+  const footerUrl = manualServe ? releaseUrl : release.releaseNotesUrl
   const showMedia =
     release.mediaUrl && !mediaFailed && !(prefersReducedMotion && isAnimatedGif(release.mediaUrl))
   return (
@@ -101,15 +115,19 @@ export function UpdateAvailableRichContent({
           </>
         )}
       </p>
-      <button
-        type="button"
-        className="text-xs text-muted-foreground underline hover:text-foreground self-start"
-        onClick={(event) => openAppHttpLink(release.releaseNotesUrl, { event })}
-      >
-        {t('auto.components.UpdateCard.aad383aecc', 'Release notes')}
-      </button>
+      {footerUrl && (
+        <button
+          type="button"
+          className="text-xs text-muted-foreground underline hover:text-foreground self-start"
+          onClick={(event) => openAppHttpLink(footerUrl, { event })}
+        >
+          {manualServe
+            ? t('auto.components.UpdateCard.47126bcf57', 'Download Manually')
+            : t('auto.components.UpdateCard.aad383aecc', 'Release notes')}
+        </button>
+      )}
       {externallyManaged ? (
-        <ExternallyManagedNote />
+        <ExternallyManagedNote management={externallyManaged} />
       ) : (
         <Button variant="default" size="sm" onClick={onUpdate} className="w-full cursor-pointer">
           {t('auto.components.UpdateCard.ec8fe71cfc', 'Update')}
@@ -130,7 +148,7 @@ export function UpdateAvailableSimpleContent({
   releaseUrl?: string
   onUpdate: () => void
   onClose: () => void
-  externallyManaged?: boolean
+  externallyManaged?: ExternalManagement
 }): React.JSX.Element {
   const t = useTranslate()
   // The one-time tip carries the continuity note until seen; don't repeat it here.
@@ -157,7 +175,7 @@ export function UpdateAvailableSimpleContent({
         })}
       </p>
       {externallyManaged ? (
-        <ExternallyManagedNote />
+        <ExternallyManagedNote management={externallyManaged} />
       ) : (
         reassuranceSeen && (
           <p className="text-xs leading-relaxed text-muted-foreground">
@@ -174,7 +192,9 @@ export function UpdateAvailableSimpleContent({
           className="text-xs text-muted-foreground underline underline-offset-2 hover:text-foreground self-start"
           onClick={(event) => openAppHttpLink(releaseUrl, { event })}
         >
-          {t('auto.components.UpdateCard.44324ef542', 'Release notes')}
+          {externallyManaged === 'unsupervised-serve'
+            ? t('auto.components.UpdateCard.47126bcf57', 'Download Manually')
+            : t('auto.components.UpdateCard.44324ef542', 'Release notes')}
         </button>
       )}
       {!externallyManaged && (

@@ -26742,6 +26742,10 @@
     }
   },
   "updates": {
+    "manualServe": {
+      "guidance": "Orca is running as a server without an update supervisor. Update it on this computer using your usual install method.",
+      "status": "Manual update · {{version}}"
+    },
     "installOnQuit": {
       "title": "Update ready to install",
       "summary": "Quit Orca. Reopen after installation.",

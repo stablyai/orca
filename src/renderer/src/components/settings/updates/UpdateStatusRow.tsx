@@ -131,7 +131,15 @@ export function UpdateStatusRow({
   const t = useTranslate()
   const intlLocale = useIntlLocale()
   const [detailsOpen, setDetailsOpen] = useState(false)
-  const copy = lineCopy(model.line, t, intlLocale)
+  const manualServe =
+    status.state === 'available' && status.externallyManaged === 'unsupervised-serve'
+  const copy: LineCopy | null = manualServe
+    ? {
+        full: t('updates.manualServe.status', 'Manual update · {{version}}', {
+          version: status.version
+        })
+      }
+    : lineCopy(model.line, t, intlLocale)
   const details = detailsText(model, status, t)
   const showDetails = detailsOpen && details !== null
   const version = splitVersion(appVersion)
@@ -204,7 +212,9 @@ export function UpdateStatusRow({
                       onClick={openAppHttpLinkFromAnchor}
                       className="hover:text-foreground hover:underline"
                     >
-                      {t('settings.about.status.notes', 'Notes')}
+                      {manualServe
+                        ? t('auto.components.UpdateCard.47126bcf57', 'Download Manually')
+                        : t('settings.about.status.notes', 'Notes')}
                     </a>
                   </span>
                 ) : null}

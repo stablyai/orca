@@ -57,6 +57,12 @@ export function detailsText(
           )
         : null
     case 'externally-managed':
+      if (status.state === 'available' && status.externallyManaged === 'unsupervised-serve') {
+        return t(
+          'updates.manualServe.guidance',
+          'Orca is running as a server without an update supervisor. Update it on this computer using your usual install method.'
+        )
+      }
       return status.state === 'available'
         ? t(
             'auto.components.settings.GeneralUpdateSettingsSection.externallyManagedVersionAvailable',
