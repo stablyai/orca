@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  describeAutomationEventTrigger,
   formatAutomationEventTrigger,
   offeredEvents,
   parseAutomationEventTrigger
@@ -27,6 +28,15 @@ describe('--on trigger specs', () => {
     const trigger = parseAutomationEventTrigger('slack.message subject=T:C:1 contains="a b"')
     expect(formatAutomationEventTrigger(trigger)).toBe('slack.message contains="a b" subject=T:C:1')
     expect(parseAutomationEventTrigger(formatAutomationEventTrigger(trigger))).toEqual(trigger)
+  })
+
+  it('says "1 minute" for a calendar rule one minute before an event', () => {
+    const describeBefore = (before: number) =>
+      describeAutomationEventTrigger(
+        parseAutomationEventTrigger(`calendar.starting_soon before=${before}`)
+      )
+    expect(describeBefore(1)).toBe('1 minute before an event on the primary calendar starts')
+    expect(describeBefore(15)).toBe('15 minutes before an event on the primary calendar starts')
   })
 
   it('parses and formats webhook filters for a new hook', () => {

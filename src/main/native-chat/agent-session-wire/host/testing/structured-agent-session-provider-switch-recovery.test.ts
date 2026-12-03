@@ -13,8 +13,15 @@ import {
 } from './structured-agent-session-host-test-data.test-fixture'
 import { eventually } from './structured-agent-session-queued-message-rig-provider.test-fixture'
 
+const release = vi.hoisted(() => ({ on: true }))
+vi.mock(
+  '../../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release',
+  () => ({ isAgentSessionProviderSwitchReleased: () => release.on })
+)
+
 let rig: QueuedMessageTestRig | undefined
 afterEach(async () => {
+  release.on = true
   await rig?.dispose()
   rig = undefined
 })
@@ -440,5 +447,61 @@ describe('in-chat harness switching recovery & boundary guards', () => {
     expect(dispatchedText(current.dispatch.mock.calls[dispatchBefore + 1]!)).toContain(
       'Deferred send after provider switch'
     )
+  })
+
+  it('drops a switch staged by an earlier build instead of committing it while switching is unreleased', async () => {
+    const current = await createQueuedMessageTestRig({
+      agent: 'claude',
+      restartable: true,
+      probeOwner: async () => ({ outcome: 'pid-absent' })
+    })
+    rig = current
+
+    await current.workingSend()
+    await appendAssistantReply(current, 'Partial output before quit.', 'turn-quit')
+    expect(await switchHarness(current, 'codex', { model: 'gpt-6.2-sol' })).toMatchObject({
+      ok: true,
+      value: { agent: 'codex', applied: 'pending' }
+    })
+
+    release.on = false
+    await current.crashRestartHostFromDisk()
+    const dispatchBefore = current.dispatch.mock.calls.length
+    const sent = current.send('Still on Claude', undefined, { fence: currentFence(current) })
+    expect(await sent.result).toMatchObject({ ok: true })
+    await eventually(() => expect(current.dispatch.mock.calls.length).toBe(dispatchBefore + 1))
+
+    const record = current.store.getRecord(SESSION)
+    expect(record?.provider).toBe('claude')
+    expect(record?.pendingProviderSwitch).toBeUndefined()
+    expect(record?.providerSwitchedAtFence).toBeUndefined()
+    const page = await current.host.history({ sessionId: SESSION, direction: 'tail' })
+    if (!page.ok) {
+      throw new Error('history refused')
+    }
+    expect(
+      page.page.items.some(
+        (item) =>
+          item.body.kind === 'status' &&
+          item.body.presentation === AGENT_SESSION_HARNESS_SWITCHED_PRESENTATION
+      )
+    ).toBe(false)
+    expect(dispatchedText(current.dispatch.mock.calls[dispatchBefore]!)).toContain(
+      'Still on Claude'
+    )
+
+    const option = await current.host.setOption(QUEUED_RIG_CALLER, {
+      envelope: {
+        ...current.envelope(
+          { key: 'model', value: 'claude-opus-4-8' },
+          'agentSession.setOption',
+          hostTestOperationId()
+        ),
+        expectedRuntimeFence: currentFence(current)
+      },
+      key: 'model',
+      value: 'claude-opus-4-8'
+    })
+    expect(option).toMatchObject({ ok: true })
   })
 })

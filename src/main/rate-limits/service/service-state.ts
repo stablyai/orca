@@ -1,11 +1,13 @@
 import type { BrowserWindow } from 'electron'
 import type { LocalAccountRuntimeTarget } from '../../../shared/agent-accounts/local-account-runtime'
 import type {
+  AntigravityAccountUsage,
   InactiveAccountUsage,
   ProviderRateLimits,
   RateLimitState,
   UsageReadingAccount
 } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type { AntigravityAccountUsageRecorder } from '../providers/antigravity/antigravity-account-usage'
 import {
   type ActiveRateLimitProvider,
   type InactiveCodexAccountInfo,
@@ -17,6 +19,7 @@ import {
   type MiniMaxRateLimitConfig,
   type ClaudeOAuthUsageEnabledResolver,
   type ZcodePlanRateLimitConfig,
+  type DeepSeekRateLimitConfig,
   DEFAULT_POLL_MS
 } from './service-types'
 import { ProviderUsageGate } from './provider-usage-gate'
@@ -37,12 +40,15 @@ export abstract class RateLimitServiceState {
     grok: null,
     antigravity: null,
     cursor: null,
+    copilot: null,
     zcode: null,
-    muse: null
+    muse: null,
+    deepseek: null
   }
   protected grokAuthConfigured = readGrokAuthSession().status === 'ok'
   // Async Keychain/desktop DB probing belongs in fetch cycles, never synchronous construction.
   protected cursorAuthConfigured = false
+  protected copilotAuthConfigured = false
   protected openCodeGoApiKeyConfigured = false
   protected pollInterval: number = DEFAULT_POLL_MS
   protected timer: ReturnType<typeof setInterval> | null = null
@@ -57,8 +63,10 @@ export abstract class RateLimitServiceState {
     grok: 0,
     antigravity: 0,
     cursor: 0,
+    copilot: 0,
     zcode: 0,
-    muse: 0
+    muse: 0,
+    deepseek: 0
   }
   // Failures increase activation backoff; success/unavailable resets it.
   protected activeFailureStreakByProvider: Record<ActiveRateLimitProvider, number> = {
@@ -70,8 +78,10 @@ export abstract class RateLimitServiceState {
     grok: 0,
     antigravity: 0,
     cursor: 0,
+    copilot: 0,
     zcode: 0,
-    muse: 0
+    muse: 0,
+    deepseek: 0
   }
   protected mainWindow: BrowserWindow | null = null
   /** Paired clients streaming usage (accounts.subscribe); headless hosts have no window to watch. */
@@ -83,8 +93,10 @@ export abstract class RateLimitServiceState {
   protected claudeOnlyFetchQueued: false | 'gated' | 'allow-disabled' = false
   protected grokOnlyFetchQueued = false
   protected cursorOnlyFetchQueued = false
+  protected copilotOnlyFetchQueued = false
   protected openCodeGoOnlyFetchQueued = false
   protected zcodeOnlyFetchQueued = false
+  protected deepseekOnlyFetchQueued = false
   protected isAntigravityFetching = false
   protected antigravityFetchQueued: { force: boolean; allowDisabled?: boolean } | null = null
   protected antigravityFetchStartedAt = 0
@@ -117,11 +129,14 @@ export abstract class RateLimitServiceState {
   protected opencodeFetchGeneration = 0
   protected minimaxFetchGeneration = 0
   protected zcodeFetchGeneration = 0
+  protected deepseekFetchGeneration = 0
   protected antigravityFetchGeneration = 0
+  protected antigravitySnapshotGeneration = 0
   protected antigravityUsageAbortController = new AbortController()
   protected lastOpencodeConfigHash = ''
   protected lastMiniMaxConfigHash = ''
   protected lastZcodeConfigHash = ''
+  protected lastDeepSeekConfigHash = ''
   protected codexHomePathResolver: CodexHomePathResolver | null = null
   protected codexFetchTarget: NormalizedCodexAccountSelectionTarget = {
     runtime: 'host',
@@ -142,9 +157,14 @@ export abstract class RateLimitServiceState {
   protected zcodePlanConfigResolver:
     | (() => ZcodePlanRateLimitConfig | Promise<ZcodePlanRateLimitConfig>)
     | null = null
+  protected deepSeekConfigResolver:
+    | (() => DeepSeekRateLimitConfig | Promise<DeepSeekRateLimitConfig>)
+    | null = null
   protected claudeOAuthUsageEnabledResolver: ClaudeOAuthUsageEnabledResolver | null = null
   protected readonly providerUsageGate = new ProviderUsageGate()
   protected antigravityFetchTarget: LocalAccountRuntimeTarget = { runtime: 'host', wslDistro: null }
+  protected antigravityAccountUsageRecorder: AntigravityAccountUsageRecorder | null = null
+  protected antigravityAccounts: AntigravityAccountUsage[] = []
   protected inactiveClaudeAccountsResolver: (() => InactiveClaudeAccount[]) | null = null
   protected inactiveCodexAccountsResolver: (() => InactiveCodexAccountInfo[]) | null = null
   protected networkProxySettingsResolver: (() => NetworkProxySettings) | null = null
@@ -250,6 +270,7 @@ export abstract class RateLimitServiceState {
         }
         const claudeGeneration = this.claudeFetchGeneration
         const codexGeneration = this.codexFetchGeneration
+        const antigravityGeneration = this.antigravityFetchGeneration
         let state: RateLimitState
         try {
           state = await this.getState()
@@ -263,7 +284,8 @@ export abstract class RateLimitServiceState {
         if (
           this.publicationStopped ||
           claudeGeneration !== this.claudeFetchGeneration ||
-          codexGeneration !== this.codexFetchGeneration
+          codexGeneration !== this.codexFetchGeneration ||
+          antigravityGeneration !== this.antigravityFetchGeneration
         ) {
           continue
         }

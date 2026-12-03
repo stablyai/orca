@@ -154,8 +154,11 @@ export function getProviderUsageStatusLabel(
   if (isCodexUsageSignInRequired(p)) {
     return t('accounts.codex.usageSignInLabel', 'Signed out')
   }
-  // MiniMax signals credential expiry in its payload, so generic refresh-failure copy is misleading.
-  if (p.provider === 'minimax' && p.usageMetadata?.failureKind === 'stale-token') {
+  // MiniMax and DeepSeek signal invalid/expired keys; generic refresh-failure copy is misleading.
+  if (
+    (p.provider === 'minimax' || p.provider === 'deepseek') &&
+    p.usageMetadata?.failureKind === 'stale-token'
+  ) {
     return t('auto.components.status.bar.tooltip.minimax.expired.label', 'Sign-in expired')
   }
   // Cursor-agent owns token rotation; signing into its CLI repairs expiry, not another Orca fetch.
@@ -287,6 +290,12 @@ export function getProviderUsageErrorMessage(
   }
   if (isUsageRateLimitError(p)) {
     return formatRateLimitUserFacingError(p.error, t) || p.error
+  }
+  if (p.provider === 'deepseek' && p.usageMetadata?.failureKind === 'stale-token') {
+    return t(
+      'auto.components.status.bar.tooltip.deepseek.expired.apiKey',
+      'DeepSeek API key was rejected. Replace it in Settings.'
+    )
   }
   if (p.provider === 'minimax' && p.usageMetadata?.failureKind === 'stale-token') {
     return p.usageMetadata.credentialSource === 'api-key'

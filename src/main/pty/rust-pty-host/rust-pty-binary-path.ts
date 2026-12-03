@@ -1,0 +1,114 @@
+import { constants as fsConstants } from 'node:fs'
+import { access } from 'node:fs/promises'
+import { dirname, isAbsolute, join, resolve } from 'node:path'
+import { isBunStandaloneRuntime } from '../../../shared/runtime/bun-compiled-executable'
+import {
+  currentWorkerEntryLayout,
+  resolveDevCheckoutRoot,
+  resolveEntryScriptDir,
+  type WorkerEntryLayout
+} from '../../worker-threads/worker-thread-entry-path'
+
+function binaryName(): string {
+  return process.platform === 'win32' ? 'orca-terminal-host.exe' : 'orca-terminal-host'
+}
+
+function platformArchVariants(): string[] {
+  const base = `${process.platform}-${process.arch}`
+  if (process.platform === 'linux') {
+    return [`${base}-glibc`, `${base}-musl`, base]
+  }
+  return [base]
+}
+
+export function rustPtyHostCandidates(
+  layout: WorkerEntryLayout = currentWorkerEntryLayout(__dirname)
+): string[] {
+  const binName = binaryName()
+  const execDir = dirname(process.execPath)
+  const scriptDir = resolveEntryScriptDir()
+  const envBin = process.env.ORCA_TERMINAL_HOST_BIN?.trim()
+  // Never resolve relative to process.cwd(): a cloned repo could plant native/orca-terminal-host/...
+  const checkoutRoot = resolveDevCheckoutRoot(layout)
+  const devCandidates = checkoutRoot
+    ? [
+        ...platformArchVariants().map((variant) =>
+          join(checkoutRoot, 'native/orca-terminal-host/.build', variant, binName)
+        ),
+        join(checkoutRoot, 'native/orca-terminal-host/target/release', binName)
+      ]
+    : []
+
+  const normalizedExecDir = execDir.replaceAll('\\', '/')
+  const normalizedModuleDir = layout.moduleDir.replaceAll('\\', '/')
+  // Never probe relative to /tmp (e.g. AppImage /tmp/.mount_*/orca -> /tmp/Resources/...).
+  const macHelperBundleCandidates =
+    process.platform === 'darwin' && normalizedExecDir.endsWith('/Contents/MacOS')
+      ? [resolve(execDir, '../Resources/daemon/bin', binName)]
+      : []
+  const appImageGenCandidates =
+    process.platform === 'linux' && normalizedExecDir.endsWith('/resources/node-runtime/bin')
+      ? [resolve(execDir, '../../bin', binName)]
+      : []
+  const moduleOutMainDir = normalizedModuleDir.endsWith('/out/main/chunks')
+    ? dirname(layout.moduleDir)
+    : normalizedModuleDir.endsWith('/out/main')
+      ? layout.moduleDir
+      : null
+  const moduleRelativeCandidates = moduleOutMainDir
+    ? [
+        resolve(moduleOutMainDir, '../../bin', binName),
+        resolve(moduleOutMainDir, '../../../bin', binName)
+      ]
+    : []
+
+  const candidates = [
+    ...(envBin && isAbsolute(envBin) ? [envBin] : []),
+    ...(layout.resourcesPath
+      ? [
+          join(layout.resourcesPath, 'daemon', 'bin', binName),
+          join(layout.resourcesPath, 'bin', binName)
+        ]
+      : []),
+    ...macHelperBundleCandidates,
+    ...appImageGenCandidates,
+    ...moduleRelativeCandidates,
+    ...(scriptDir ? [join(scriptDir, 'bin', binName), join(scriptDir, binName)] : []),
+    join(execDir, 'bin', binName),
+    join(execDir, binName),
+    ...devCandidates
+  ]
+
+  return [...new Set(candidates)]
+}
+
+export function isRustPtyHostDisabledByEnv(): boolean {
+  if (isBunStandaloneRuntime()) {
+    return false
+  }
+  return process.env.ORCA_USE_RUST_PTY_HOST === '0'
+}
+
+export async function resolveRustPtyHostBinaryCandidates(
+  layout?: WorkerEntryLayout
+): Promise<string[]> {
+  if (isRustPtyHostDisabledByEnv()) {
+    return []
+  }
+  const mode = process.platform === 'win32' ? fsConstants.F_OK : fsConstants.X_OK
+  const found: string[] = []
+  for (const candidate of rustPtyHostCandidates(layout)) {
+    try {
+      await access(candidate, mode)
+      found.push(candidate)
+    } catch {
+      // Try next candidate.
+    }
+  }
+  return found
+}
+
+export async function resolveRustPtyHostBinary(layout?: WorkerEntryLayout): Promise<string | null> {
+  const candidates = await resolveRustPtyHostBinaryCandidates(layout)
+  return candidates[0] ?? null
+}

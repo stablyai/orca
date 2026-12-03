@@ -50,6 +50,22 @@ const UsageMetadataSchema = z
   })
   .passthrough()
 
+const PrepaidBalanceEntrySchema = z
+  .object({
+    currencyCode: z.string().min(1),
+    total: z.number().finite(),
+    granted: z.number().finite(),
+    toppedUp: z.number().finite()
+  })
+  .passthrough()
+
+const PrepaidAccountBalanceSchema = z
+  .object({
+    available: z.boolean(),
+    entries: z.array(PrepaidBalanceEntrySchema)
+  })
+  .passthrough()
+
 export const ProviderRateLimitsSchema = z
   .object({
     // Any provider the host polls, so a provider added on desktop decodes here too.
@@ -58,6 +74,7 @@ export const ProviderRateLimitsSchema = z
     weekly: RateLimitWindowSchema.nullable(),
     fableWeekly: RateLimitWindowSchema.nullable().optional(),
     monthly: RateLimitWindowSchema.nullable().optional(),
+    prepaidBalance: PrepaidAccountBalanceSchema.nullable().optional().catch(undefined),
     buckets: z
       .array(RateLimitWindowSchema.extend({ name: z.string().min(1) }).passthrough())
       .optional(),
@@ -80,6 +97,16 @@ const InactiveAccountUsageSchema = z
     rateLimits: AccountProviderRateLimitsSchema.nullable(),
     updatedAt: TimestampSchema,
     isFetching: z.boolean()
+  })
+  .passthrough()
+
+const AntigravityAccountUsageSchema = z
+  .object({
+    accountId: AccountIdSchema,
+    email: z.string().nullable(),
+    active: z.boolean(),
+    selected: z.boolean().optional(),
+    rateLimits: ProviderRateLimitsSchema.nullable()
   })
   .passthrough()
 
@@ -219,8 +246,10 @@ export const AccountsSnapshotSchema = z
         // Older compatible hosts omit runtime target fields and retain host-only selection semantics.
         claudeTarget: RateLimitRuntimeTargetSchema.default(HostRateLimitRuntimeTarget),
         codexTarget: RateLimitRuntimeTargetSchema.default(HostRateLimitRuntimeTarget),
+        antigravityTarget: RateLimitRuntimeTargetSchema.default(HostRateLimitRuntimeTarget),
         inactiveClaudeAccounts: z.array(InactiveAccountUsageSchema),
-        inactiveCodexAccounts: z.array(InactiveAccountUsageSchema)
+        inactiveCodexAccounts: z.array(InactiveAccountUsageSchema),
+        antigravityAccounts: z.array(AntigravityAccountUsageSchema).optional().catch(undefined)
       })
       .passthrough()
   })
@@ -264,6 +293,7 @@ export type RateLimitWindow = z.infer<typeof RateLimitWindowSchema>
 export type ProviderRateLimits = z.infer<typeof ProviderRateLimitsSchema>
 export type AccountProviderRateLimits = z.infer<typeof AccountProviderRateLimitsSchema>
 export type InactiveAccountUsage = z.infer<typeof InactiveAccountUsageSchema>
+export type AntigravityAccountUsage = z.infer<typeof AntigravityAccountUsageSchema>
 export type RateLimitRuntimeTarget = z.infer<typeof RateLimitRuntimeTargetSchema>
 export type ClaudeAccountSummary = z.infer<typeof ClaudeAccountSummarySchema>
 export type CodexAccountSummary = z.infer<typeof CodexAccountSummarySchema>

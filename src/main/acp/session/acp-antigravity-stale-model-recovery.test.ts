@@ -119,9 +119,9 @@ async function openAntigravityChat(configure: (agent: AcpScriptedAgent, index: n
     await vi.waitFor(() => expect(frames(), JSON.stringify(target.frames)).toHaveLength(index + 1))
     return frames()[index]!
   }
-  const send = (text: string, model: string) =>
+  const send = (text: string, model: string, effort?: string) =>
     rig.send(text, undefined, {
-      carried: { model },
+      carried: { model, ...(effort ? { effort } : {}) },
       fence: rig.store.getRecord(HOST_TEST_SESSION)!.lease.runtimeFence
     })
   const finishTurn = async (target: AcpScriptedAgent, messageId: string) => {
@@ -267,5 +267,65 @@ describe('Antigravity degraded model list recovery', () => {
     expect(chat.children[0]!.exited).toBe(true)
     expect(chat.children[1]!.exited).toBe(false)
     expect(chat.agents[1]!.frames.some(({ method }) => method === PROMPT)).toBe(false)
+  })
+
+  it('recycles once when a degraded child refuses a colon-suffixed gateway variant', async () => {
+    const COLON_FAMILY = 'magpie/copilot/claude-opus-4-6'
+    const COLON_LOW = `${COLON_FAMILY}:low`
+    const COLON_HIGH = `${COLON_FAMILY}:high`
+    const chat = await openAntigravityChat((agent, index) => {
+      const degraded = index === 1
+      let current = degraded ? HYDROGEN : COLON_LOW
+      const models = [HYDROGEN, COLON_LOW, COLON_HIGH]
+      agent.on('session/new', (frame) =>
+        agent.reply(frame, { sessionId: SESSION, configOptions: configFor(current, models) })
+      )
+      agent.on('session/resume', (frame) =>
+        agent.reply(frame, { configOptions: configFor(current, models) })
+      )
+      agent.on('session/set_config_option', (frame) => {
+        const params = frame.params
+        const nextValue =
+          typeof params === 'object' &&
+          params &&
+          'value' in params &&
+          typeof params.value === 'string'
+            ? params.value
+            : undefined
+        if (degraded && (nextValue === COLON_LOW || nextValue === COLON_HIGH)) {
+          agent.fail(frame, -32602, 'Invalid params', { details: `Unknown model ID: ${nextValue}` })
+          return
+        }
+        if (nextValue) {
+          current = nextValue
+        }
+        agent.reply(frame, { configOptions: configFor(current, models) })
+      })
+    })
+
+    const initial = chat.send('Start on colon variant.', COLON_FAMILY, 'high')
+    expect(await initial.result).toMatchObject({ ok: true })
+    await chat.finishTurn(chat.agents[0]!, initial.id)
+    await chat.rig.host.close(HOST_TEST_SESSION, 'evict')
+
+    const followUp = chat.send('Continue on colon variant.', COLON_FAMILY, 'high')
+    expect(await followUp.result).toMatchObject({ ok: true })
+    await eventually(async () => {
+      expect(await chat.rig.submission(followUp.id)).toMatchObject({
+        dispatchState: 'accepted',
+        options: { model: COLON_FAMILY, effort: 'high' }
+      })
+    })
+
+    expect(chat.agents).toHaveLength(3)
+    expect(chat.children[1]!.exited).toBe(true)
+    const freshAgent = chat.agents[2]!
+    await chat.finishTurn(freshAgent, followUp.id)
+    expect(freshAgent.frames).toContainEqual(
+      expect.objectContaining({
+        method: 'session/set_config_option',
+        params: expect.objectContaining({ configId: 'model', value: COLON_HIGH })
+      })
+    )
   })
 })
