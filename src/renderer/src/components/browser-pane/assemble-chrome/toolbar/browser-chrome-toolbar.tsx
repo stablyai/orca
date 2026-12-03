@@ -173,7 +173,13 @@ export function BrowserChromeToolbar({
           />
         )
       ) : null}
-      <span className="flex shrink-0 items-center">
+      <span
+        className="flex shrink-0 items-center"
+        // Keep the browsing tour's annotate step anchored to ⋯ when the annotate button itself is folded.
+        {...(showTourAnchors && annotateFolded && elementTools
+          ? { 'data-contextual-tour-target': 'browser-annotation-control' }
+          : {})}
+      >
         {extensionActions?.(folded.has('extensions'), overflowTriggerRef)}
         {overflowMenu({
           triggerRef: overflowTriggerRef,

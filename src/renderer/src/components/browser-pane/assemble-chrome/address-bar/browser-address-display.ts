@@ -1,11 +1,15 @@
+import { isEligibleLocalCertificateHost } from '../../../../../../shared/browser/navigation/browser-url'
+
 export type UnfocusedBrowserAddressParts = {
   host: string
   rest: string
 }
 
 /**
- * Format an HTTP(S) URL for an unfocused address bar by hiding the scheme and splitting host from path/query/hash.
- * Returns null for empty values, non-HTTP(S) schemes, credentialed URLs, or drafts with surrounding whitespace.
+ * Format an unfocused address bar URL by hiding `https://` always and `http://` only on loopback hosts
+ * (`localhost`, `127.0.0.0/8`, `[::1]`) so insecure public `http://` pages stay visually distinct.
+ * Returns null for empty values, non-loopback `http://`, other schemes (`file:`, `data:`, `about:`, `chrome:`),
+ * credentialed URLs, or drafts with surrounding whitespace.
  */
 export function splitUnfocusedBrowserAddress(value: string): UnfocusedBrowserAddressParts | null {
   if (!value || value !== value.trim()) {
@@ -20,10 +24,14 @@ export function splitUnfocusedBrowserAddress(value: string): UnfocusedBrowserAdd
   } catch {
     return null
   }
-  if ((parsed.protocol !== 'http:' && parsed.protocol !== 'https:') || !parsed.host) {
+  if (!parsed.host || parsed.username || parsed.password) {
     return null
   }
-  if (parsed.username || parsed.password) {
+  if (parsed.protocol === 'http:') {
+    if (!isEligibleLocalCertificateHost(parsed.hostname)) {
+      return null
+    }
+  } else if (parsed.protocol !== 'https:') {
     return null
   }
   const pathname = parsed.pathname === '/' ? '' : parsed.pathname

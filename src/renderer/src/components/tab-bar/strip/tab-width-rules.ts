@@ -1,10 +1,7 @@
-// Shared pill width bounds; keep the Tailwind arbitrary width classes below in sync.
+// Shared overflow floor; keep min-w-[88px] below and tab-strip-window.ts stride in sync.
 export const TAB_PILL_MIN_WIDTH_PX = 88
-export const TAB_PILL_MAX_WIDTH_PX = 220
-// Pinned Home holds a titled "Home" pill plus optional status (16px) and color (14px) dots above its 114px label-hide threshold.
-export const PINNED_HOME_TAB_WIDTH_PX = 116
 
-// Size pills to their content between min and max; cap intrinsic child widths so long titles shrink evenly on overflow.
+// Size pills to their content between 88px and 220px; cap intrinsic child widths so long titles shrink evenly on overflow.
 export const TAB_CONTAINER_WIDTH_CLASSES =
   'w-max max-w-[220px] min-w-[88px] flex-initial [&>*]:max-w-[220px]'
 
