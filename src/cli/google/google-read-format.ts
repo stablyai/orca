@@ -104,8 +104,16 @@ function cappedUntrusted(label: string, text: string, hint: string): string {
 const accountFlag = (account: string) => ` --account ${account}`
 
 export function formatGmailSearch(view: GmailSearchView, query: string): string {
+  const next = view.nextPageToken
+    ? [
+        `Next page: orca gmail search ${JSON.stringify(query)} --page ${view.nextPageToken}${accountFlag(view.account)}`
+      ]
+    : []
   if (view.threads.length === 0) {
-    return `No mail for ${view.account} matches ${JSON.stringify(query)}.`
+    return [
+      `No mail${next.length > 0 ? ' on this page' : ''} for ${view.account} matches ${JSON.stringify(query)}.`,
+      ...next
+    ].join('\n')
   }
   const about = view.estimate !== undefined ? ` (about ${view.estimate})` : ''
   const lines = view.threads.map((thread) =>
@@ -123,11 +131,7 @@ export function formatGmailSearch(view: GmailSearchView, query: string): string 
       lines.join('\n'),
       'Narrow the search or pass a smaller --limit.'
     ),
-    ...(view.nextPageToken
-      ? [
-          `Next page: orca gmail search ${JSON.stringify(query)} --page ${view.nextPageToken}${accountFlag(view.account)}`
-        ]
-      : [])
+    ...next
   ].join('\n')
 }
 
@@ -171,8 +175,17 @@ export function formatCalendarList(view: CalendarListView): string {
     `Calendar ${view.calendar.id} for ${view.account}, ${window}`,
     untrustedContent('calendar name', inlineUntrusted(view.calendar.name))
   ]
+  const next = view.nextPageToken
+    ? [
+        `Next page: orca calendar list --calendar ${view.calendar.id} --from ${view.from} --to ${view.to} --page ${view.nextPageToken}${accountFlag(view.account)}`
+      ]
+    : []
   if (view.events.length === 0) {
-    return [...head, 'No events in that window.'].join('\n')
+    return [
+      ...head,
+      next.length > 0 ? 'No events on this page.' : 'No events in that window.',
+      ...next
+    ].join('\n')
   }
   return [
     ...head,
@@ -182,11 +195,7 @@ export function formatCalendarList(view: CalendarListView): string {
       'Pick a shorter window with --from/--to.'
     ),
     '`orca calendar get <ref>` shows one in full.',
-    ...(view.nextPageToken
-      ? [
-          `Next page: orca calendar list --calendar ${view.calendar.id} --from ${view.from} --to ${view.to} --page ${view.nextPageToken}${accountFlag(view.account)}`
-        ]
-      : [])
+    ...next
   ].join('\n')
 }
 
