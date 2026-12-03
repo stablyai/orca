@@ -1,13 +1,15 @@
 /**
- * What agents can do with Orca's API keys: see which exist (never a value), have main send one
- * request with a key attached, and get keys into a program's environment. Each use goes through the
- * key's agent access, the rule saved logins use: `never` refuses, `allow` lets the listed verified
- * bots through, anything else waits for a person. Every use leaves one sealed record line.
+ * What agents can do with Orca's API keys: see which exist (never a value), and have main send a
+ * request with a key attached, one at a time or through a grant's gateway address (api-key-env.ts).
+ * Each use goes through the key's agent access, the rule saved logins use: `never` refuses, `allow`
+ * lets the listed verified bots through, anything else waits for a person. Every request leaves one
+ * sealed record line.
  */
 import type {
   ApiKeyAgentView,
   ApiKeyAuditRecord,
-  ApiKeyEntry
+  ApiKeyEntry,
+  ApiKeyEnvLaunch
 } from '../../shared/api-keys/api-keys-types'
 import type { ApiKeyHttpResult, ApiKeyListResult } from '../../shared/api-keys/api-key-call-types'
 import { apiKeyEnvName } from '../../shared/api-keys/api-key-validation'
@@ -36,7 +38,7 @@ export type ApiKeyAgentDeps = {
   now: () => number
   /** E2E builds only: plain http to a loopback test server on a key's list. */
   allowLoopbackHttp: boolean
-  /** Values that went into a process environment, for the scrubbing Orca does on what it logs. */
+  /** Each value main attaches to a request, for the scrubbing Orca does on what it logs. */
   rememberSecret: (value: string) => void
 }
 
@@ -164,24 +166,32 @@ export function findApiKey(
       }
 }
 
-export type ApiKeyHttpInput = Omit<ApiKeyHttpRequest, 'value' | 'entry'> & {
-  key: string
+export type ApiKeyRequestInput = Omit<ApiKeyHttpRequest, 'value' | 'entry'>
+
+export type ApiKeyHttpInput = ApiKeyRequestInput & { key: string }
+
+/** How one request's use of a key is approved, and the grant it came through, if any. */
+export type ApiKeyUse = {
+  /** The key's rule and a person's answer for this request, or a live grant's standing approval. */
+  approve: (host: string | undefined) => Promise<ApiKeyApproval>
+  grant?: { launch: ApiKeyEnvLaunch; program?: string }
 }
 
-/** `orca http --key`: checks, asks when needed, sends from main, and records one line. */
-export async function callApiWithKey(
-  deps: ApiKeyAgentDeps,
-  caller: ApiKeyAgentCaller,
-  input: ApiKeyHttpInput
-): Promise<ApiKeyHttpResult> {
-  const audited = browserPasswordAgentAuditCaller(caller.rpc, caller.agentSessionId, caller.bot)
-  let host: string | undefined
+function hostOf(url: string): string | undefined {
   try {
-    host = new URL(input.url).host || undefined
+    return new URL(url).host || undefined
   } catch {
-    host = undefined
+    return undefined
   }
-  const record = (
+}
+
+function auditKeyHttp(
+  deps: Pick<ApiKeyAgentDeps, 'audit' | 'now'>,
+  audited: BrowserPasswordAgentAuditCaller,
+  input: Pick<ApiKeyRequestInput, 'url' | 'method'> & { keyName: string; use?: ApiKeyUse }
+) {
+  const host = hostOf(input.url)
+  return (
     entry: ApiKeyEntry | null,
     approval: ApiKeyAuditRecord['approval'],
     result: string
@@ -189,41 +199,37 @@ export async function callApiWithKey(
     deps.audit.append({
       at: deps.now(),
       entryId: entry?.id ?? null,
-      keyName: entry?.name ?? input.key.slice(0, 64),
+      keyName: entry?.name ?? input.keyName.slice(0, 64),
       caller: audited,
       action: 'key-http',
       approval,
       ...(host ? { host: host.slice(0, 256) } : {}),
       method: input.method,
+      ...(input.use?.grant ? { launch: input.use.grant.launch } : {}),
+      ...(input.use?.grant?.program ? { program: input.use.grant.program } : {}),
       result
     })
-  if (caller.pairedDeviceId !== undefined) {
-    return { status: 'denied', detail: API_KEY_PAIRED_DETAIL }
-  }
-  const found = findApiKey(deps, input.key)
-  if (!found.ok) {
-    await record(null, 'none', found.status)
-    return { status: found.status, detail: found.detail }
-  }
-  const entry = found.entry
+}
+
+/**
+ * The one path every request with a key takes, from `orca http --key` and from the gateway alike:
+ * the checks, the approval, the value, the send from main, and one audit line.
+ */
+export async function sendWithApiKey(
+  deps: ApiKeyAgentDeps,
+  entry: ApiKeyEntry,
+  audited: BrowserPasswordAgentAuditCaller,
+  input: ApiKeyRequestInput,
+  use: ApiKeyUse
+): Promise<ApiKeyHttpResult> {
+  const record = auditKeyHttp(deps, audited, { ...input, keyName: entry.name, use })
   // Checked before asking: a person is never asked about a call that can't go out.
-  const preflight = await sendApiKeyRequest(deps, {
-    ...input,
-    entry,
-    value: null
-  })
+  const preflight = await sendApiKeyRequest(deps, { ...input, entry, value: null })
   if (preflight) {
     await record(entry, 'none', preflight.status)
     return preflight
   }
-  const approved = await approveApiKeyUse(deps, entry, caller, audited, {
-    title: 'Use an API key?',
-    touchId: `send ${entry.name} with ${input.method} to ${host ?? 'an API'}`,
-    dialogLines: [
-      `Key: ${entry.name} (${entry.service})`,
-      `Request: ${input.method} https://${host ?? ''}`
-    ]
-  })
+  const approved = await use.approve(hostOf(input.url))
   if (!approved.allowed) {
     await record(entry, approved.approval, 'denied')
     return { status: 'denied', detail: `${approved.detail} Nothing was sent.` }
@@ -236,13 +242,11 @@ export async function callApiWithKey(
       detail: `Orca could not read the value of ${entry.name}.`
     }
   }
+  // Main's own logs scrub it, should anything here ever print the request.
+  deps.rememberSecret(value.value)
   let result: ApiKeyHttpResult
   try {
-    result = (await sendApiKeyRequest(deps, {
-      ...input,
-      entry,
-      value: value.value
-    })) ?? {
+    result = (await sendApiKeyRequest(deps, { ...input, entry, value: value.value })) ?? {
       status: 'failed',
       detail: 'The request did not run.'
     }
@@ -257,4 +261,34 @@ export async function callApiWithKey(
     result.status === 'ok' ? String(result.response.status) : result.status
   )
   return result
+}
+
+/** `orca http --key`: checks, asks when needed, sends from main, and records one line. */
+export async function callApiWithKey(
+  deps: ApiKeyAgentDeps,
+  caller: ApiKeyAgentCaller,
+  input: ApiKeyHttpInput
+): Promise<ApiKeyHttpResult> {
+  const audited = browserPasswordAgentAuditCaller(caller.rpc, caller.agentSessionId, caller.bot)
+  if (caller.pairedDeviceId !== undefined) {
+    return { status: 'denied', detail: API_KEY_PAIRED_DETAIL }
+  }
+  const { key, ...request } = input
+  const found = findApiKey(deps, key)
+  if (!found.ok) {
+    await auditKeyHttp(deps, audited, { ...request, keyName: key })(null, 'none', found.status)
+    return { status: found.status, detail: found.detail }
+  }
+  const entry = found.entry
+  return sendWithApiKey(deps, entry, audited, request, {
+    approve: (host) =>
+      approveApiKeyUse(deps, entry, caller, audited, {
+        title: 'Use an API key?',
+        touchId: `send ${entry.name} with ${request.method} to ${host ?? 'an API'}`,
+        dialogLines: [
+          `Key: ${entry.name} (${entry.service})`,
+          `Request: ${request.method} https://${host ?? ''}`
+        ]
+      })
+  })
 }

@@ -1,20 +1,25 @@
 /**
  * A bot launch's tools with the shared API keys that allow that bot (Settings > API keys) added where
- * its token goes. Only keys the user let into env and set to allow this bot: a launch has no one to
- * ask, so `ask` keys stay out. Only a bot launch comes here, so a terminal agent never gets a key. A
- * key store that can't be read launches the bot without keys rather than not at all.
+ * its token goes: for each, a placeholder and a gateway address under a grant that lasts for this
+ * launch of the chat, never the value. Only keys the user let programs use and set to allow this bot:
+ * a launch has no one to ask, so `ask` keys stay out. Only a bot launch comes here, so a terminal
+ * agent never gets a grant. A key store that can't be read launches the bot without keys rather than
+ * not at all.
  */
 import type { SessionMcpTools } from '../mcp-servers/session-mcp-tools'
 import { loadApiKeyAgentDeps } from './api-key-agent-host'
 
-async function botLaunchKeyEnv(botId: string): Promise<Record<string, string>> {
+async function botLaunchKeyEnv(botId: string, sessionId: string): Promise<Record<string, string>> {
   try {
     const deps = await loadApiKeyAgentDeps()
     if (!deps) {
       return {}
     }
-    const { apiKeyEnvForBotLaunch } = await import('./api-key-env')
-    return await apiKeyEnvForBotLaunch(deps, botId)
+    const [{ apiKeyEnvForBotLaunch }, { apiKeyGateway }] = await Promise.all([
+      import('./api-key-env'),
+      import('./api-key-gateway')
+    ])
+    return await apiKeyEnvForBotLaunch(deps, apiKeyGateway(), { botId, sessionId })
   } catch (error) {
     // The error's name only: a message could carry anything.
     console.warn('[bots] shared API keys could not be read for a launch', botId, errorName(error))
@@ -28,7 +33,7 @@ function errorName(error: unknown): string {
 
 export async function withBotLaunchKeyEnv(
   tools: SessionMcpTools,
-  botId: string
+  launch: { botId: string; sessionId: string }
 ): Promise<SessionMcpTools> {
-  return tools.withKeyEnv(await botLaunchKeyEnv(botId))
+  return tools.withKeyEnv(await botLaunchKeyEnv(launch.botId, launch.sessionId))
 }

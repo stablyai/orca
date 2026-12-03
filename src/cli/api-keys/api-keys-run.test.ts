@@ -1,61 +1,56 @@
-import { PassThrough } from 'node:stream'
 import { describe, expect, it } from 'vitest'
-import { runWithKeyEnv } from './api-keys-handlers'
+import { runWithGatewayEnv, type ApiKeyRunLease } from './api-keys-handlers'
 
-const KEY = 'sk-run-test-Q7w9e1r3t5y7'
-
-function capture(): { stream: PassThrough; text: () => string } {
-  const stream = new PassThrough()
-  const chunks: Buffer[] = []
-  stream.on('data', (chunk: Buffer) => chunks.push(chunk))
-  return { stream, text: () => Buffer.concat(chunks).toString() }
+const ENV = {
+  WEATHER_KEY: 'orca-placeholder-send-through-WEATHER_KEY_BASE_URL',
+  WEATHER_KEY_BASE_URL: 'http://127.0.0.1:1/token/api.weather.test'
 }
 
-describe('runWithKeyEnv', () => {
-  it('gives the child the key in env and scrubs every copy it prints, on both streams', async () => {
-    const out = capture()
-    const err = capture()
-    const script = [
-      'const v = process.env.WEATHER_KEY',
-      'process.stdout.write("len=" + v.length + " val=" + v + "\\n")',
-      'process.stderr.write(v.slice(0, 5)); setTimeout(() => process.stderr.write(v.slice(5) + "\\n"), 20)'
-    ].join(';')
-    const code = await runWithKeyEnv(
-      [process.execPath, '-e', script],
-      { WEATHER_KEY: KEY },
-      process.cwd(),
-      {
-        stdout: out.stream,
-        stderr: err.stream
+function lease(renewEveryMs: number): { lease: ApiKeyRunLease; events: string[] } {
+  const events: string[] = []
+  return {
+    events,
+    lease: {
+      renewEveryMs,
+      renew: async () => {
+        events.push('renew')
+        return true
+      },
+      end: async () => {
+        events.push('end')
       }
-    )
-    expect(code).toBe(0)
-    expect(out.text()).toBe(`len=${KEY.length} val=[redacted]\n`)
-    expect(err.text()).toBe('[redacted]\n')
-  })
+    }
+  }
+}
 
-  it("passes the child's exit code through", async () => {
-    const out = capture()
-    const code = await runWithKeyEnv(
-      [process.execPath, '-e', 'process.exit(7)'],
-      { K: KEY },
+describe('runWithGatewayEnv', () => {
+  it('renews the lease while the child runs, ends it once the child exits, and passes its code', async () => {
+    const run = lease(20)
+    const script = [
+      `if (process.env.WEATHER_KEY_BASE_URL !== ${JSON.stringify(ENV.WEATHER_KEY_BASE_URL)}) process.exit(3)`,
+      'setTimeout(() => process.exit(7), 300)'
+    ].join(';')
+    const code = await runWithGatewayEnv(
+      [process.execPath, '-e', script],
+      ENV,
       process.cwd(),
-      {
-        stdout: out.stream,
-        stderr: out.stream
-      }
+      run.lease
     )
     expect(code).toBe(7)
+    expect(run.events).toContain('renew')
+    expect(run.events.filter((event) => event === 'end')).toHaveLength(1)
+    expect(run.events.at(-1)).toBe('end')
   })
 
-  it('returns 127 for a program that does not exist', async () => {
-    const err = capture()
-    const code = await runWithKeyEnv(['orca-no-such-program-xyz'], { K: KEY }, process.cwd(), {
-      stdout: err.stream,
-      stderr: err.stream
-    })
+  it('returns 127 for a program that does not exist, and still ends the lease', async () => {
+    const run = lease(10_000)
+    const code = await runWithGatewayEnv(
+      ['orca-no-such-program-xyz'],
+      ENV,
+      process.cwd(),
+      run.lease
+    )
     expect(code).toBe(127)
-    expect(err.text()).toContain('could not start orca-no-such-program-xyz')
-    expect(err.text()).not.toContain(KEY)
+    expect(run.events).toEqual(['end'])
   })
 })

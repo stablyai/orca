@@ -4,7 +4,8 @@
  * Trust layout: the value and note are sealed on their own, each bound to its kind and entry id; the
  * rest sits in one sealed index. Agents see {@link ApiKeyAgentView} only (never a value, never a
  * `never` key). Settings sees every field, and a value only after a re-authenticated reveal. Main
- * unseals a value at the moment it attaches it to a request or puts it in a launch environment.
+ * unseals a value only at the moment it attaches it to a request it sends; no program's environment
+ * ever holds one (see api-key-gateway-env.ts).
  */
 import type {
   BrowserPasswordAgentAccess,
@@ -29,9 +30,12 @@ export type ApiKeyEntry = {
   /** Exact https hosts, lowercase, optional `:port`, no wildcards. `orca http --key` reaches only these. */
   allowedHosts: string[]
   attach: ApiKeyAttach
-  /** Whether the value may go into a process environment (bot launch, `orca keys run`). Default false. */
+  /**
+   * Whether programs may use it through Orca's local gateway (bot launch, `orca keys run`): their
+   * environment gets a placeholder and a gateway address, never the value. Default false.
+   */
   envAllowed: boolean
-  /** The env var it goes in; absent means {@link name}. */
+  /** The env var the placeholder goes in (the address goes in `<envName>_BASE_URL`); absent means {@link name}. */
   envName?: string
   /** Absent means ask. */
   agentAccess?: ApiKeyAgentAccess
@@ -101,8 +105,10 @@ export type ApiKeyAuditAction = 'key-http' | 'key-env'
 export type ApiKeyEnvLaunch = 'bot-launch' | 'keys-run'
 
 /**
- * One line per `orca http --key` call (`key-http`), and one per key per bot launch or `keys run`
- * (`key-env`). Host and method only: never the path, its query values, a header or the key.
+ * One line per request sent with a key (`key-http`): from `orca http --key`, or through the gateway
+ * under a grant, which then names its `launch` and `program`. One per key per grant a bot launch or
+ * `keys run` makes (`key-env`). Host and method only: never the path, its query values, a header or
+ * the key.
  */
 export type ApiKeyAuditRecord = {
   at: number
@@ -114,10 +120,10 @@ export type ApiKeyAuditRecord = {
   /** key-http only. */
   host?: string
   method?: string
-  /** key-env only. */
+  /** key-env, and key-http sent through that launch's grant. */
   launch?: ApiKeyEnvLaunch
-  /** key-env from `keys run`: the program's base name, never its arguments. */
+  /** From `keys run`: the program's base name, never its arguments. */
   program?: string
-  /** The status the caller got, `injected` for a launch, or `error` when the call threw. */
+  /** The status the caller got, `granted` for a launch's grant, or `error` when the call threw. */
   result: string
 }

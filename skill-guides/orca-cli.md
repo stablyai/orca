@@ -356,7 +356,7 @@ it before publishing.
 
 ## API Keys
 
-When a task needs an API key, do not ask the user to paste it: run `ORCA keys list --json` for the keys they saved in Orca, then call the API with `ORCA http --key <name> <url> --json`, or run a script that reads the key from env with `ORCA keys run --key <name> -- <command>`. You never see the value. Load `references/api-keys.md` before the first call.
+When a task needs an API key, do not ask the user to paste it: run `ORCA keys list --json` for the keys they saved in Orca, then call the API with `ORCA http --key <name> <url> --json`, or run a script that sends its API calls through Orca with `ORCA keys run --key <name> -- <command>`. Neither you nor the script ever sees the value. Load `references/api-keys.md` before the first call.
 
 ## Built-In Browser
 

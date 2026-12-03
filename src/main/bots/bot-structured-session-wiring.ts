@@ -210,7 +210,9 @@ export function botStructuredSessionWiring(deps: {
         launchedTools.delete(record.sessionId)
       }
       const bot = botOfRecord(record)
-      return bot ? withBotLaunchKeyEnv(tools, bot.id) : tools
+      return bot
+        ? withBotLaunchKeyEnv(tools, { botId: bot.id, sessionId: record.sessionId })
+        : tools
     },
     launchTools: {
       changed: async (sessionId) => {

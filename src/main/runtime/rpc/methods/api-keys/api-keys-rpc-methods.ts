@@ -9,7 +9,8 @@ import {
 import {
   ApiKeysHttp,
   ApiKeysList,
-  ApiKeysRunEnv
+  ApiKeysRunLease,
+  ApiKeysRunStart
 } from '../../../../../shared/rpc-contract/api-keys/api-keys-params'
 
 /** The token is checked here and goes no further: only the bot it names reaches the key's rule. */
@@ -26,6 +27,7 @@ function callerOf(
 }
 
 const UNAVAILABLE = { status: 'failed', detail: API_KEYS_UNAVAILABLE_DETAIL } as const
+const ENDED = { status: 'ended' } as const
 
 /** Electron installs the live wiring; a host without a key vault answers every call with UNAVAILABLE. */
 async function agentKeys() {
@@ -33,14 +35,16 @@ async function agentKeys() {
   if (!deps) {
     return null
   }
-  const [agent, env] = await Promise.all([
+  const [agent, env, gateway] = await Promise.all([
     import('../../../../api-keys/api-key-agent'),
-    import('../../../../api-keys/api-key-env')
+    import('../../../../api-keys/api-key-env'),
+    import('../../../../api-keys/api-key-gateway')
   ])
-  return { ...agent, ...env, deps }
+  return { ...agent, ...env, gateway: gateway.apiKeyGateway(), deps }
 }
 
 // Not in the desktop-bridge or client-automation lists: a remote host or server page never gets these.
+// No answer here ever holds a key's value (api-keys-rpc-methods.test.ts runs each one to check).
 export const API_KEYS_METHODS = [
   defineMethod({
     name: 'apiKeys.list',
@@ -75,15 +79,33 @@ export const API_KEYS_METHODS = [
     }
   }),
   defineMethod({
-    name: 'apiKeys.runEnv',
+    name: 'apiKeys.runStart',
     permission: 'workspace',
-    params: ApiKeysRunEnv,
+    params: ApiKeysRunStart,
     handler: async ({ botToken, ...params }, context) => {
       const keys = await agentKeys()
       if (!keys) {
         return UNAVAILABLE
       }
-      return keys.apiKeyEnvForRun(keys.deps, callerOf(botToken, context), params)
+      return keys.apiKeyEnvForRun(keys.deps, keys.gateway, callerOf(botToken, context), params)
+    }
+  }),
+  defineMethod({
+    name: 'apiKeys.runRenew',
+    permission: 'workspace',
+    params: ApiKeysRunLease,
+    handler: async ({ runId }) => {
+      const keys = await agentKeys()
+      return keys ? keys.renewApiKeyRun(keys.gateway, runId) : ENDED
+    }
+  }),
+  defineMethod({
+    name: 'apiKeys.runEnd',
+    permission: 'workspace',
+    params: ApiKeysRunLease,
+    handler: async ({ runId }) => {
+      const keys = await agentKeys()
+      return keys ? keys.endApiKeyRun(keys.gateway, runId) : ENDED
     }
   })
 ]

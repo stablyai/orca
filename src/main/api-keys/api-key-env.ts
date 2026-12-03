@@ -1,11 +1,19 @@
 /**
- * API keys in a program's environment: `orca keys run` for one child the CLI starts, and a bot's
- * run at launch. Values only go to keys that allow env use, and each one is remembered so Orca's own
- * logs and bot tool output scrub it.
+ * API keys for a program: `orca keys run` for one child the CLI starts, and a bot's run at launch. The
+ * program never gets a value: each key it may use becomes a grant in main, and its environment gets
+ * the key's placeholder and the grant's gateway address (api-key-gateway-env.ts). Only keys that
+ * allow env use qualify; the grant is approved once, by the key's rule, when it is made.
  */
 import type { ApiKeyAuditRecord, ApiKeyEntry } from '../../shared/api-keys/api-keys-types'
-import type { ApiKeyRunEnvResult } from '../../shared/api-keys/api-key-call-types'
+import type {
+  ApiKeyRunLeaseResult,
+  ApiKeyRunStartResult
+} from '../../shared/api-keys/api-key-call-types'
 import { apiKeyEnvName } from '../../shared/api-keys/api-key-validation'
+import {
+  apiKeyGatewayUrlEnvName,
+  apiKeyPlaceholder
+} from '../../shared/api-keys/api-key-gateway-env'
 import type { BrowserPasswordAgentAuditCaller } from '../../shared/browser/passwords/browser-password-agent-access'
 import {
   browserPasswordAgentAuditCaller,
@@ -18,6 +26,19 @@ import {
   type ApiKeyAgentCaller,
   type ApiKeyAgentDeps
 } from './api-key-agent'
+import type { ApiKeyGateway } from './api-key-gateway'
+import {
+  API_KEY_GRANT_MAX_MS,
+  API_KEY_RUN_LEASE_MS,
+  API_KEY_RUN_RENEW_EVERY_MS,
+  botSessionGrantOwner,
+  newApiKeyGrantToken,
+  type ApiKeyGrant
+} from './api-key-grants'
+
+export type ApiKeyGatewayPort = Pick<ApiKeyGateway, 'grants' | 'origin'>
+
+const MAX_SHOWN_COMMAND = 600
 
 /** The program's base name only; arguments can carry anything. */
 export function programName(command: string): string {
@@ -25,17 +46,40 @@ export function programName(command: string): string {
   return base.slice(0, 128) || '(unknown)'
 }
 
-/** `orca keys run`: the named keys' values for the CLI to put in one child's environment. */
+/** The command line as the person approving it reads it: shown, never recorded. */
+export function shownCommandLine(command: readonly string[]): string {
+  const line = command
+    .map((arg) => (/^[\w@%+=:,./-]+$/.test(arg) ? arg : `'${arg.replaceAll("'", `'\\''`)}'`))
+    .join(' ')
+  return line.length > MAX_SHOWN_COMMAND ? `${line.slice(0, MAX_SHOWN_COMMAND)}…` : line
+}
+
+/** A key's two variables: its placeholder and its gateway address for the key's first host. */
+function grantEnv(origin: string, grant: ApiKeyGrant, entry: ApiKeyEntry): [string, string][] {
+  const envName = apiKeyEnvName(entry)
+  return [
+    [envName, apiKeyPlaceholder(envName)],
+    [apiKeyGatewayUrlEnvName(envName), `${origin}/${grant.token}/${entry.allowedHosts[0]}`]
+  ]
+}
+
+const variablesOf = (entry: ApiKeyEntry): string[] => [
+  apiKeyEnvName(entry),
+  apiKeyGatewayUrlEnvName(apiKeyEnvName(entry))
+]
+
+/** `orca keys run`: one grant per named key, approved before the program starts. */
 export async function apiKeyEnvForRun(
   deps: ApiKeyAgentDeps,
+  gateway: ApiKeyGatewayPort,
   caller: ApiKeyAgentCaller,
-  input: { keys: string[]; program: string }
-): Promise<ApiKeyRunEnvResult> {
+  input: { keys: string[]; command: string[] }
+): Promise<ApiKeyRunStartResult> {
   if (caller.pairedDeviceId !== undefined) {
     return { status: 'denied', detail: API_KEY_PAIRED_DETAIL }
   }
   const audited = browserPasswordAgentAuditCaller(caller.rpc, caller.agentSessionId, caller.bot)
-  const program = programName(input.program)
+  const program = programName(input.command[0] ?? '')
   const record = (
     entry: ApiKeyEntry | null,
     name: string,
@@ -64,86 +108,118 @@ export async function apiKeyEnvForRun(
       await record(found.entry, name, 'none', 'env_not_allowed')
       return {
         status: 'env_not_allowed',
-        detail: `${name} may not go into a program's environment (Settings > API keys). Use \`orca http --key ${name}\` instead.`
+        detail: `${name} may not be used by a program (Settings > API keys). Use \`orca http --key ${name}\` instead.`
       }
     }
     entries.push(found.entry)
   }
-  const envNames = entries.map(apiKeyEnvName)
-  if (new Set(envNames).size !== envNames.length) {
+  const variables = entries.flatMap(variablesOf)
+  if (new Set(variables).size !== variables.length) {
     return {
       status: 'invalid_request',
       detail: 'Two of these keys use the same environment variable.'
     }
   }
-  const env: Record<string, string> = {}
+  const approvals: ApiKeyAuditRecord['approval'][] = []
   for (const entry of entries) {
     const approved = await approveApiKeyUse(deps, entry, caller, audited, {
-      title: 'Give a program an API key?',
-      touchId: `run ${program} with ${entry.name} in its environment`,
+      title: 'Let a program use an API key?',
+      touchId: `let ${program} use ${entry.name} until it exits`,
       dialogLines: [
         `Key: ${entry.name} (${entry.service})`,
-        `Program: ${program}`,
-        'The program can read and print the key.'
+        `Command: ${shownCommandLine(input.command)}`,
+        `Until the program exits, it can send requests to ${entry.allowedHosts.join(', ')} through Orca, which adds the key. The program never gets the key.`
       ]
     })
     if (!approved.allowed) {
       await record(entry, entry.name, approved.approval, 'denied')
-      return {
-        status: 'denied',
-        detail: `${approved.detail} The program did not run.`
-      }
+      return { status: 'denied', detail: `${approved.detail} The program did not run.` }
     }
-    const value = deps.store.value(entry.id)
-    if (!value.ok) {
-      await record(entry, entry.name, approved.approval, 'no_key')
-      return {
-        status: 'no_key',
-        detail: `Orca could not read the value of ${entry.name}.`
-      }
-    }
-    env[apiKeyEnvName(entry)] = value.value
-    deps.rememberSecret(value.value)
-    deps.store.touch(entry.id)
-    await record(entry, entry.name, approved.approval, 'injected')
+    approvals.push(approved.approval)
   }
-  return { status: 'ok', env }
+  // Made only once every key is approved, so no lease runs out while a person reads a dialog.
+  const runId = newApiKeyGrantToken()
+  const origin = await gateway.origin()
+  const env: Record<string, string> = {}
+  for (const [at, entry] of entries.entries()) {
+    const grant = gateway.grants.add(
+      {
+        owner: runId,
+        entryId: entry.id,
+        keyName: entry.name,
+        caller: audited,
+        approval: approvals[at],
+        launch: 'keys-run',
+        program
+      },
+      API_KEY_RUN_LEASE_MS
+    )
+    if (!grant) {
+      gateway.grants.end(runId)
+      await record(entry, entry.name, approvals[at], 'failed')
+      return { status: 'failed', detail: 'Orca has too many key grants open right now.' }
+    }
+    Object.assign(env, Object.fromEntries(grantEnv(origin, grant, entry)))
+    await record(entry, entry.name, approvals[at], 'granted')
+  }
+  return { status: 'ok', runId, env, renewEveryMs: API_KEY_RUN_RENEW_EVERY_MS }
+}
+
+/** The CLI's lease on its run's grants while the child runs. */
+export function renewApiKeyRun(gateway: ApiKeyGatewayPort, runId: string): ApiKeyRunLeaseResult {
+  return { status: gateway.grants.renew(runId, API_KEY_RUN_LEASE_MS) ? 'ok' : 'ended' }
+}
+
+export function endApiKeyRun(gateway: ApiKeyGatewayPort, runId: string): ApiKeyRunLeaseResult {
+  gateway.grants.end(runId)
+  return { status: 'ended' }
 }
 
 /**
- * The keys a bot's run gets in its environment at launch: only keys that allow env use and list
- * this bot under `allow`. A launch has no one to ask, so `ask` keys stay out. Main started the run
- * for this bot itself, so the bot counts as verified here.
+ * The grants a bot chat's launch gets: only keys that allow env use and list this bot under `allow`.
+ * A launch has no one to ask, so `ask` keys stay out. Main started the run for this bot itself, so the
+ * bot counts as verified here. The chat's grants from its last launch end first.
  */
 export async function apiKeyEnvForBotLaunch(
-  deps: Pick<ApiKeyAgentDeps, 'store' | 'audit' | 'now' | 'rememberSecret'>,
-  botId: string
+  deps: Pick<ApiKeyAgentDeps, 'store' | 'audit' | 'now'>,
+  gateway: ApiKeyGatewayPort,
+  launch: { botId: string; sessionId: string }
 ): Promise<Record<string, string>> {
+  const owner = botSessionGrantOwner(launch.sessionId)
+  gateway.grants.end(owner)
   const list = deps.store.list()
   if (!list.ok) {
     return {}
   }
-  const caller: BrowserPasswordAgentAuditCaller = {
-    kind: 'bot',
-    id: botId,
-    verified: true
+  const caller: BrowserPasswordAgentAuditCaller = { kind: 'bot', id: launch.botId, verified: true }
+  const entries = list.value.filter(
+    (entry) =>
+      entry.envAllowed && decideBrowserPasswordAgentAccess(entry.agentAccess, caller) === 'allow'
+  )
+  if (entries.length === 0) {
+    return {}
   }
+  const origin = await gateway.origin()
   const env: Record<string, string> = {}
-  for (const entry of list.value) {
-    if (
-      !entry.envAllowed ||
-      decideBrowserPasswordAgentAccess(entry.agentAccess, caller) !== 'allow'
-    ) {
+  for (const entry of entries) {
+    if (variablesOf(entry).some((name) => env[name] !== undefined)) {
       continue
     }
-    const name = apiKeyEnvName(entry)
-    const value = env[name] === undefined ? deps.store.value(entry.id) : null
-    if (!value?.ok) {
-      continue
+    const grant = gateway.grants.add(
+      {
+        owner,
+        entryId: entry.id,
+        keyName: entry.name,
+        caller,
+        approval: 'allow-rule',
+        launch: 'bot-launch'
+      },
+      API_KEY_GRANT_MAX_MS
+    )
+    if (!grant) {
+      break
     }
-    env[name] = value.value
-    deps.rememberSecret(value.value)
-    deps.store.touch(entry.id)
+    Object.assign(env, Object.fromEntries(grantEnv(origin, grant, entry)))
     await deps.audit.append({
       at: deps.now(),
       entryId: entry.id,
@@ -152,7 +228,7 @@ export async function apiKeyEnvForBotLaunch(
       action: 'key-env',
       approval: 'allow-rule',
       launch: 'bot-launch',
-      result: 'injected'
+      result: 'granted'
     })
   }
   return env
