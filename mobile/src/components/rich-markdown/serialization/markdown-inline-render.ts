@@ -79,9 +79,10 @@ function hasInnerEdgeSpace(token: string): boolean {
 
 // Build global exec regex per recursive call: shared lastIndex would leak between nested parses. Escape text between recognized inline forms.
 // Table cells and list items opt in to attribute-free `<br>` tokens, the only way they hold a line break.
+// A backslash-escaped `\`, `*` or `_` stays text, so it cannot open emphasis.
 export function renderInline(text: string, allowLineBreaks = false, linkBareUrls = true): string {
   const pattern =
-    /(!\[[^\]]*\]\([^)]+\)|`+|~~[^~]+~~|\*\*[^*]+\*\*|__[^_]+__|\*[^*\n]+\*|_[^_\n]+_|\[[^\]]+\]\([^)]+\)|https?:\/\/[^\s<>]+|<[bB][rR][ \t]*\/?>)/g
+    /(\\[\\*_](?:\\[\\*_])*|!\[[^\]]*\]\([^)]+\)|`+|~~[^~]+~~|\*\*[^*]+\*\*|__[^_]+__|\*[^*\n]+\*|_[^_\n]+_|\[[^\]]+\]\([^)]+\)|https?:\/\/[^\s<>]+|<[bB][rR][ \t]*\/?>)/g
   let codeSpans: MarkdownCodeSpanScanner | undefined
   let output = ''
   let lastIndex = 0
@@ -105,7 +106,9 @@ export function renderInline(text: string, allowLineBreaks = false, linkBareUrls
     output += escapeHtml(text.slice(lastIndex, match.index))
     const image = token.match(/^!\[([^\]]*)\]\(([^)]+)\)$/)
     const link = token.match(/^\[([^\]]+)\]\(([^)]+)\)$/)
-    if (token.startsWith('<')) {
+    if (token.startsWith('\\')) {
+      output += token
+    } else if (token.startsWith('<')) {
       output += allowLineBreaks ? '<br />' : escapeHtml(token)
     } else if (image && isSafeUrl(image[2])) {
       const [src, title] = linkTarget(image[2]!)
