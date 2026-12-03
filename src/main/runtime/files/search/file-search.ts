@@ -30,6 +30,9 @@ const MOBILE_FILE_PATH_SEARCH_CACHE_ENTRIES = 8
 
 const MOBILE_FILE_PATH_SEARCH_CACHE_TTL_MS = 30_000
 
+/** Mobile listings sort up to 20,000 paths per request; a shared collator replaces a locale lookup per comparison (#56123). */
+const compareMobilePaths = new Intl.Collator().compare
+
 type RuntimeFileSearchTarget = {
   worktree: Pick<ResolvedRuntimeFileTarget['worktree'], 'id' | 'path'>
   executionHostId: ResolvedRuntimeFileTarget['executionHostId']
@@ -69,7 +72,7 @@ export class RuntimeFileSearch {
           )
     const entries = files
       .filter((relativePath) => isSafeMobileRelativePath(relativePath))
-      .sort((a, b) => a.localeCompare(b))
+      .sort(compareMobilePaths)
       .slice(0, MOBILE_FILE_LIST_LIMIT)
       .map((relativePath) => ({
         relativePath,
@@ -110,7 +113,7 @@ export class RuntimeFileSearch {
             )
       const safePaths = listed
         .filter((relativePath) => isSafeMobileRelativePath(relativePath))
-        .sort((a, b) => a.localeCompare(b))
+        .sort(compareMobilePaths)
       return {
         paths: safePaths.slice(0, MOBILE_FILE_PATH_SEARCH_CACHE_LIMIT),
         totalCount: safePaths.length,
