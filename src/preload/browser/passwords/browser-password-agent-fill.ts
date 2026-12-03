@@ -38,7 +38,9 @@ const CAPTCHA_SELECTOR = '.g-recaptcha, .h-captcha, .cf-turnstile, [data-sitekey
 const CODE_FIELD_PATTERN =
   /one.?time|otp|totp|2fa|mfa|two.?factor|verification.?code|security.?code|sms.?code|passcode/i
 const CHALLENGE_TEXT_PATTERN =
-  /passkey|security key|verify (?:it'?s|that it'?s) you|new device|unrecognized device|verification code|two.?factor|2-step|enter the code|we sent (?:a|you a) code|captcha|are you a robot|not a robot/i
+  /verify (?:it'?s|that it'?s) you|new device|unrecognized device|verification code|two.?factor|2-step|enter the code|we sent (?:a|you a) code|captcha|are you a robot|not a robot/i
+/** A passkey or security key screen; beside a password field it is only another way to sign in. */
+const PASSKEY_TEXT_PATTERN = /passkey|security key/i
 
 export function isBrowserPasswordAgentFillRequest(
   value: unknown
@@ -75,13 +77,17 @@ export function pickAgentLoginForm(
 
 /** True when the page shows a one-time-code, CAPTCHA, passkey or new-device screen. */
 export function pageShowsLoginChallenge(doc: Document): boolean {
+  let passwordShown = false
   for (const input of Array.from(doc.querySelectorAll('input'))) {
     if (!isRenderedElement(input)) {
       continue
     }
+    // A password field named like a code (a bank's "passcode") is still the password.
+    const isPassword = input.type === 'password'
+    passwordShown ||= isPassword
     const autocomplete = input.getAttribute('autocomplete') ?? ''
     const names = `${input.name} ${input.id} ${input.getAttribute('aria-label') ?? ''}`
-    if (/one-time-code/i.test(autocomplete) || CODE_FIELD_PATTERN.test(names)) {
+    if (/one-time-code/i.test(autocomplete) || (!isPassword && CODE_FIELD_PATTERN.test(names))) {
       return true
     }
   }
@@ -94,7 +100,7 @@ export function pageShowsLoginChallenge(doc: Document): boolean {
     return true
   }
   const text = (doc.body?.innerText ?? '').slice(0, PAGE_TEXT_LIMIT)
-  return CHALLENGE_TEXT_PATTERN.test(text)
+  return CHALLENGE_TEXT_PATTERN.test(text) || (!passwordShown && PASSKEY_TEXT_PATTERN.test(text))
 }
 
 function submitControlOf(form: ScannedPasswordForm): HTMLElement | null {

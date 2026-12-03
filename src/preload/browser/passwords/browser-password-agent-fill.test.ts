@@ -24,7 +24,22 @@ describe('pageShowsLoginChallenge', () => {
   })
 
   it.each([
+    [
+      'a password field named passcode',
+      '<form><input name="user"><input type="password" name="passcode"></form>'
+    ],
+    [
+      'a password form beside a passkey option',
+      '<form><input name="user"><input type="password" name="pass"><button>Sign in</button></form><button>Sign in with a passkey</button>'
+    ]
+  ])('is false for %s', (_label, html) => {
+    document.body.innerHTML = html
+    expect(pageShowsLoginChallenge(document)).toBe(false)
+  })
+
+  it.each([
     ['one-time-code field', '<input autocomplete="one-time-code">'],
+    ['one-time-code password field', '<input type="password" autocomplete="one-time-code">'],
     ['otp field', '<input name="otp">'],
     ['captcha widget', '<div class="cf-turnstile"></div>'],
     ['passkey text', '<p>Use your passkey to continue</p>'],
