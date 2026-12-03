@@ -46,21 +46,38 @@ const REGISTERED_IMAGE_PROPERTY = 'dataOrcaImage'
 type MarkdownNode = {
   type: string
   url?: string
+  identifier?: string
   data?: { hProperties?: Record<string, string> }
   children?: MarkdownNode[]
 }
 
+function visitMarkdown(node: MarkdownNode, visit: (node: MarkdownNode) => void): void {
+  visit(node)
+  node.children?.forEach((child) => visitMarkdown(child, visit))
+}
+
 /** Why a property: Orca's shared URL transform and sanitizer drop any `src` scheme they do not
  *  know, and widening them would reach every Markdown in Orca, not only plugin panels. */
-function markRegisteredImages(node: MarkdownNode): void {
-  for (const child of node.children ?? []) {
-    const sha256 = child.type === 'image' ? pluginRegisteredImageSha(child.url ?? '') : null
-    if (sha256 === null) {
-      markRegisteredImages(child)
-      continue
+function markRegisteredImages(root: MarkdownNode): void {
+  // `![alt][ref]` names its source in a `[ref]: url` definition anywhere in the document.
+  const definitions = new Map<string, string>()
+  visitMarkdown(root, (node) => {
+    if (node.type === 'definition' && node.identifier) {
+      definitions.set(node.identifier.toUpperCase(), node.url ?? '')
     }
-    child.data = { hProperties: { [REGISTERED_IMAGE_PROPERTY]: sha256 } }
-  }
+  })
+  visitMarkdown(root, (node) => {
+    const url =
+      node.type === 'image'
+        ? node.url
+        : node.type === 'imageReference'
+          ? definitions.get(node.identifier?.toUpperCase() ?? '')
+          : undefined
+    const sha256 = pluginRegisteredImageSha(url ?? '')
+    if (sha256 !== null) {
+      node.data = { hProperties: { [REGISTERED_IMAGE_PROPERTY]: sha256 } }
+    }
+  })
 }
 
 /** Only images inside the plugin or registered by its worker; any other source shows its alt text. */
