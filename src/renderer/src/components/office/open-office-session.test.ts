@@ -56,13 +56,18 @@ const { openOfficeSession } = await import('./office-session-view')
 
 const row = (repoId: string, hostId: string) => ({ id: WORKTREE, repoId, hostId })
 
+/** The workspace's open tabs, kept in step with `unifiedTabsByWorktree`. */
+let openTabIds: string[] = []
+const terminalTab = (id: string) => ({ id, contentType: 'terminal' })
+
 function setState(rows: Record<string, ReturnType<typeof row>[]>, tabIds: string[]): void {
+  openTabIds = tabIds
   mocks.state = {
     activeView: 'office',
     activeOfficeId: 'office-1',
     activeWorktreeId: null,
     worktreesByRepo: rows,
-    unifiedTabsByWorktree: { [WORKTREE]: tabIds.map((id) => ({ id, contentType: 'terminal' })) },
+    unifiedTabsByWorktree: { [WORKTREE]: tabIds.map(terminalTab) },
     activeGroupIdByWorktree: { [WORKTREE]: 'group-1' },
     groupsByWorktree: { [WORKTREE]: [{ id: 'group-1', activeTabId: tabIds[0] ?? null }] },
     setActiveView: vi.fn((view: string) => {
@@ -77,10 +82,11 @@ function setState(rows: Record<string, ReturnType<typeof row>[]>, tabIds: string
 function activationThatLosesTheTab(afterWake?: () => void): void {
   mocks.activate.mockImplementation(async () => {
     update({ activeView: 'terminal', activeWorktreeId: WORKTREE })
-    // Closing the terminal moves the front to its neighbor in the same update.
+    // Closing the terminal removes only its tab and moves the front to its neighbor in one update.
+    openTabIds = openTabIds.filter((id) => id !== 'term-tab')
     update({
-      unifiedTabsByWorktree: { [WORKTREE]: [{ id: 'neighbor', contentType: 'terminal' }] },
-      groupsByWorktree: { [WORKTREE]: [{ id: 'group-1', activeTabId: 'neighbor' }] }
+      unifiedTabsByWorktree: { [WORKTREE]: openTabIds.map(terminalTab) },
+      groupsByWorktree: { [WORKTREE]: [{ id: 'group-1', activeTabId: openTabIds[0] ?? null }] }
     })
     afterWake?.()
     return true
@@ -171,8 +177,10 @@ describe('openOfficeSession', () => {
   })
 
   it('leaves a tab picked in the workspace alone when the terminal closes while it wakes', async () => {
-    setState({ 'repo-ssh': [row('repo-ssh', 'ssh:box')] }, ['term-tab', 'other-tab'])
+    setState({ 'repo-ssh': [row('repo-ssh', 'ssh:box')] }, ['term-tab', 'neighbor', 'other-tab'])
     activationThatLosesTheTab(() => {
+      // The picked tab is still open in the workspace; the close landed on its neighbor.
+      expect(openTabIds).toEqual(['neighbor', 'other-tab'])
       update({ groupsByWorktree: { [WORKTREE]: [{ id: 'group-1', activeTabId: 'other-tab' }] } })
     })
     const opened = await openOfficeSession(
