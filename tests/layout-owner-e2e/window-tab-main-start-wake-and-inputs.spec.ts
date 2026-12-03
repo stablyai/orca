@@ -670,22 +670,24 @@ test("main runs ui:createTerminal's startup command, and a project opened from a
       const [firstTab] = await tabIdsOf(page, worktreeId!)
       await expect.poll(() => paneBinding(page, firstTab!), { timeout: 30_000 }).not.toBeNull()
       const marker = path.join(dir, 'first-terminal-cwd.txt')
+      // Append: a retried write must not truncate the file while the last read runs.
+      const firstLine = (): string => readIfExists(marker).split('\n')[0]!.trim()
       await expect
         .poll(
           async () => {
             const ptyId = (await paneBinding(page, firstTab!))?.ptyId
             if (ptyId) {
               await page.evaluate(
-                ({ id, out }) => window.api.pty.write(id, `pwd -P > '${out}'\r`, 'driving'),
+                ({ id, out }) => window.api.pty.write(id, `pwd -P >> '${out}'\r`, 'driving'),
                 { id: ptyId, out: marker }
               )
             }
-            return readIfExists(marker).trim()
+            return firstLine()
           },
           { timeout: 30_000, intervals: [2_000] }
         )
         .not.toBe('')
-      expect(readIfExists(marker).trim()).toBe(realPath(subfolder))
+      expect(firstLine()).toBe(realPath(subfolder))
       expect((await windowSpawnedTabs(app!)).filter((id) => id === firstTab)).toEqual([])
     })
 
