@@ -4211,6 +4211,14 @@ export function createRemoteRuntimePtyTransport(
       return true
     },
 
+    isViewportClaimInFlight(): boolean {
+      return (
+        pendingViewportClaim ||
+        (unconfirmedClaim !== null &&
+          Date.now() - unconfirmedClaim.sentAt < REMOTE_VIEWPORT_CLAIM_CONFIRM_WINDOW_MS)
+      )
+    },
+
     setOutputPaused(paused: boolean): boolean {
       desiredOutputPaused = paused
       if (!connected || !handle) {
