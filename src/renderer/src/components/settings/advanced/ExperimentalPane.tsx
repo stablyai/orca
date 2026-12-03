@@ -16,7 +16,10 @@ import {
   SettingsSegmentedControl,
   SettingsSwitchRow
 } from '../form-controls/SettingsFormControls'
-import { LOCAL_SETTINGS_HOST_SCOPE, type SettingsHostScope } from '../host-scope/settings-host-scope'
+import {
+  LOCAL_SETTINGS_HOST_SCOPE,
+  type SettingsHostScope
+} from '../host-scope/settings-host-scope'
 import {
   getHostSettingUpdateFailedMessage,
   useHostSetting,
@@ -112,7 +115,11 @@ export function ExperimentalPane({
               description={accountSwitchingEntry.description}
               checked={accountSwitching.setting.state === 'ready' && accountSwitching.setting.value}
               disabled={!hostScope.available || accountSwitching.setting.state !== 'ready'}
-              onChange={(enabled) => void accountSwitching.update(enabled)}
+              onChange={() => {
+                if (accountSwitching.setting.state === 'ready') {
+                  void accountSwitching.update(!accountSwitching.setting.value)
+                }
+              }}
             />
           </SearchableSetting>
         ) : null}

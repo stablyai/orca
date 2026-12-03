@@ -108,7 +108,7 @@ export function AccountCard({
   ) : (
     <div className="flex w-full min-w-0 flex-1 flex-col gap-0.5">{body}</div>
   )
-  const body = (
+  const content = (
     <div
       className={cn(
         'flex min-w-0 items-center justify-between gap-2.5 @max-[420px]:flex-col @max-[420px]:items-start',
@@ -147,10 +147,10 @@ export function AccountCard({
       {orderHandle ? (
         <div className="flex w-full min-w-0 items-start gap-1.5">
           {orderHandle}
-          {body}
+          {content}
         </div>
       ) : (
-        body
+        content
       )}
     </div>
   )
