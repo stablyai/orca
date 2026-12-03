@@ -41,4 +41,8 @@ export type PtyStreamEventsApi = {
   onSpawned: (callback: (data: PtySessionLifecycle) => void) => () => void
   /** Main detached this PTY from this window (moved elsewhere); drop cumulative ACK totals. */
   onDetached?: (callback: (data: { id: string }) => void) => () => void
+  /** Held input submitted during a window move was refused (paused, oversized, or provider failure). */
+  onHeldInputRefused?: (
+    callback: (data: { id: string; chars: number; reason: string }) => void
+  ) => () => void
 }

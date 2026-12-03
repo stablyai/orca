@@ -222,7 +222,11 @@ export function installPtyIpc(args: InstallPtyIpcArgs = {}): PtyIpcSession {
     syncPtyBackgroundedDelivery: session.syncPtyBackgroundedDelivery,
     stopReplacedPty: (id) => stopReplacedPanePty(killDeps, id)
   })
-  installPtyWriteIpcHandlers({ ptyWindowHolders: session.ptyWindowHolders, runtime })
+  installPtyWriteIpcHandlers({
+    ptyWindowHolders: session.ptyWindowHolders,
+    pendingHeldInputWriteByPty: session.pendingHeldInputWriteByPty,
+    runtime
+  })
   installPtyResizeVisibilityIpc(session)
   installPtyInspectIpcHandlers({ getLocalPtyProviderStartupPromise })
   installPtyCodexSharedServerIpcHandler({ getLocalPtyProviderStartupPromise })
@@ -304,6 +308,7 @@ export function disposePtyIpc(): void {
   }
   session.retiredRejectedPtyIds.clear()
   session.producerFlowControl.releaseAll()
+  session.pendingHeldInputWriteByPty.clear()
   for (const requestId of session.pendingSerializeRequests.keys()) {
     settleSerializeRequest(session, requestId, null)
   }

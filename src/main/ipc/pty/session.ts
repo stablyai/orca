@@ -104,6 +104,7 @@ export type PtyIpcSession = {
   pendingDataDropWarnedPtys: Set<string>
   producerFlowControl: PtyProducerFlowController
   backgroundedDeliverySyncByPty: Map<string, boolean>
+  pendingHeldInputWriteByPty: Map<string, Promise<void>>
   syntheticKillExitPtyIds: Map<
     string,
     { cleanupTimer: NodeJS.Timeout; incarnationId: string | undefined }
@@ -243,6 +244,7 @@ export function createPtyIpcSession(args: {
       resumeProducer: (id) => tryGetProviderForPty(id)?.resumeProducer?.(id)
     }),
     backgroundedDeliverySyncByPty: new Map(),
+    pendingHeldInputWriteByPty: new Map(),
     syntheticKillExitPtyIds: new Map(),
     retiredRejectedPtyIds: new Map(),
     pendingSerializeRequests: new Map(),

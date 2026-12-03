@@ -1,7 +1,21 @@
 import type { PtyRendererDelivery } from '../session'
 
+export type HeldInputRefusalReason =
+  | 'input_paused'
+  | 'too_large'
+  | 'provider_unavailable'
+  | 'write_refused'
+  | 'write_error'
+
+export type HeldInputRefusedNotice = {
+  id: string
+  chars: number
+  reason: HeldInputRefusalReason
+}
+
 export type MovePtyToWindowOptions = {
   heldInput?: string
+  onHeldInputRefused?: (notice: HeldInputRefusedNotice) => void
 }
 
 export type ActivePtyWindowHolderBridges = {

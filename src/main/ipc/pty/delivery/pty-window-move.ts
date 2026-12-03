@@ -1,4 +1,11 @@
+import { redactPtyIdForDiagnostics } from '../../../../shared/terminal/pty/diagnostics/pty-delivery-diagnostics'
+import {
+  isTerminalInputTooLarge,
+  TERMINAL_INPUT_MAX_BYTES
+} from '../../../../shared/terminal/input/terminal-input'
+import { isTerminalInputPaused } from '../../../runtime/terminal/input/terminal-input-admission'
 import type { PtyIpcSession, PtyRendererDelivery } from '../session'
+import { ptyOwnership } from '../provider/ownership-state'
 import { tryGetProviderForPty } from '../provider/registry'
 import { clearDeliveryResyncProbeForSlot } from './accounting'
 import {
@@ -10,6 +17,8 @@ import { detachPtyHiddenGateStateForWindowMove } from './pty-hidden-delivery-gat
 import {
   isPtyRendererWindowLive,
   isPtyWindowSlotLive,
+  type HeldInputRefusalReason,
+  type HeldInputRefusedNotice,
   type MovePtyToWindowOptions,
   type PtyWindowDeliverySlot
 } from './pty-window-holder'
@@ -29,7 +38,8 @@ export function detachPtyFromSlot(
   session: PtyIpcSession,
   id: string,
   previousSlot: PtyWindowDeliverySlot | null,
-  reason = 'window-move'
+  reason = 'window-move',
+  hasNextSlot = true
 ): number {
   let releasedInFlight = 0
   if (previousSlot) {
@@ -62,8 +72,11 @@ export function detachPtyFromSlot(
   visibleRendererPtys.delete(id)
   rendererVisibilityKnownPtys.delete(id)
   detachPtyHiddenGateStateForWindowMove(id)
-  session.syncPtyBackgroundedDelivery(id, reason)
-  invalidatePendingPtyDrainClassification(session, id, !session.pendingDataFlushActive)
+  // Without a live receiver, skip foreground resync so hidden daemon PTYs stay backgrounded on close.
+  if (hasNextSlot) {
+    session.syncPtyBackgroundedDelivery(id, reason)
+    invalidatePendingPtyDrainClassification(session, id, !session.pendingDataFlushActive)
+  }
   return releasedInFlight
 }
 
@@ -90,9 +103,16 @@ export function setDefaultPtyWindow(
     clearDeliveryResyncProbeForSlot(previousSlot)
     clearDispatcherReadyWatchdogForSlot(previousSlot)
     let releasedTotal = 0
+    const hasNextSlot = nextSlot !== null
     if (affectedPtys) {
       for (const id of affectedPtys) {
-        releasedTotal += detachPtyFromSlot(session, id, previousSlot, 'default-window-change')
+        releasedTotal += detachPtyFromSlot(
+          session,
+          id,
+          previousSlot,
+          'default-window-change',
+          hasNextSlot
+        )
         if (!nextSlot) {
           session.producerFlowControl.release(id)
           session.deletePendingPtyData(id)
@@ -109,6 +129,133 @@ export function setDefaultPtyWindow(
   return nextSlot
 }
 
+function classifyHeldInputRefusal(
+  session: PtyIpcSession,
+  id: string,
+  heldInput: string,
+  error?: unknown
+): HeldInputRefusalReason {
+  if (error !== undefined) {
+    return 'write_error'
+  }
+  if (!ptyOwnership.has(id) || !tryGetProviderForPty(id)) {
+    return 'provider_unavailable'
+  }
+  if (session.runtime && isTerminalInputPaused(session.runtime, id, 'desktop')) {
+    return 'input_paused'
+  }
+  if (heldInput.length > TERMINAL_INPUT_MAX_BYTES || isTerminalInputTooLarge(heldInput)) {
+    return 'too_large'
+  }
+  return 'write_refused'
+}
+
+function reportHeldInputRefused(
+  session: PtyIpcSession,
+  id: string,
+  heldInput: string,
+  previousSlot: PtyWindowDeliverySlot | null,
+  nextSlot: PtyWindowDeliverySlot | null,
+  onHeldInputRefused?: (notice: HeldInputRefusedNotice) => void,
+  error?: unknown
+): void {
+  const reason = classifyHeldInputRefusal(session, id, heldInput, error)
+  const notice: HeldInputRefusedNotice = { id, chars: heldInput.length, reason }
+  console.warn('[pty] held input write refused during window move', {
+    id: redactPtyIdForDiagnostics(id),
+    chars: notice.chars,
+    reason,
+    ...(error !== undefined
+      ? { error: error instanceof Error ? error.message : String(error) }
+      : {})
+  })
+  const notifySlot = isPtyWindowSlotLive(previousSlot)
+    ? previousSlot
+    : isPtyWindowSlotLive(nextSlot)
+      ? nextSlot
+      : null
+  if (notifySlot) {
+    try {
+      notifySlot.webContents.send('pty:heldInputRefused', notice)
+    } catch {
+      // A disposing window cannot receive the refusal notice.
+    }
+  }
+  onHeldInputRefused?.(notice)
+}
+
+function writeHeldInputAfterMove(
+  session: PtyIpcSession,
+  ptyId: string,
+  heldInput: string,
+  previousSlot: PtyWindowDeliverySlot | null,
+  nextSlot: PtyWindowDeliverySlot | null,
+  onHeldInputRefused?: (notice: HeldInputRefusedNotice) => void
+): void {
+  const report = (error?: unknown): void =>
+    reportHeldInputRefused(
+      session,
+      ptyId,
+      heldInput,
+      previousSlot,
+      nextSlot,
+      onHeldInputRefused,
+      error
+    )
+  const runWrite = (): boolean | Promise<boolean> =>
+    session.writePtyInput({ id: ptyId, data: heldInput, inputKind: 'driving' })
+  const trackTail = (tail: Promise<void>): void => {
+    session.pendingHeldInputWriteByPty.set(ptyId, tail)
+    void tail.finally(() => {
+      if (session.pendingHeldInputWriteByPty.get(ptyId) === tail) {
+        session.pendingHeldInputWriteByPty.delete(ptyId)
+      }
+    })
+  }
+
+  // Small held input writes synchronously. Large pastes yield during UTF-8 measurement and 16 KiB
+  // chunking to avoid stalling the main thread; chaining here keeps new-window writes ordered behind them.
+  const priorTail = session.pendingHeldInputWriteByPty.get(ptyId)
+  if (!priorTail) {
+    let result: boolean | Promise<boolean>
+    try {
+      result = runWrite()
+    } catch (error) {
+      report(error)
+      return
+    }
+    if (typeof result === 'boolean') {
+      if (!result) {
+        report()
+      }
+      return
+    }
+    trackTail(
+      result.then(
+        (accepted) => {
+          if (!accepted) {
+            report()
+          }
+        },
+        (error) => report(error)
+      )
+    )
+    return
+  }
+
+  trackTail(
+    priorTail.then(async () => {
+      try {
+        if (!(await runWrite())) {
+          report()
+        }
+      } catch (error) {
+        report(error)
+      }
+    })
+  )
+}
+
 /** Moves a PTY to targetWindow (or main when null) using attach-before-detach ordering. */
 export function movePtyToWindow(
   session: PtyIpcSession,
@@ -116,25 +263,33 @@ export function movePtyToWindow(
   targetWindow: PtyRendererDelivery | null,
   options?: MovePtyToWindowOptions
 ): boolean {
+  let detachedFromSlot: PtyWindowDeliverySlot | null = null
+  let attachedToSlot: PtyWindowDeliverySlot | null = null
   const moved = session.ptyWindowHolders.movePty(
     ptyId,
     targetWindow,
     (id, previousSlot, nextSlot) => {
+      detachedFromSlot = previousSlot
+      attachedToSlot = nextSlot
       if (!nextSlot.dispatcherReady && !nextSlot.dispatcherReadyWatchdogTimer) {
         session.armDispatcherReadyWatchdog(nextSlot)
       }
-      const releasedInFlight = detachPtyFromSlot(session, id, previousSlot, 'window-move')
+      const releasedInFlight = detachPtyFromSlot(session, id, previousSlot, 'window-move', true)
       if (releasedInFlight > 0) {
         notifyCreditReleased(session)
       }
     }
   )
   if (moved && options?.heldInput) {
-    void session.writePtyInput({
-      id: ptyId,
-      data: options.heldInput,
-      inputKind: 'driving'
-    })
+    attachedToSlot ??= session.ptyWindowHolders.resolveLiveSlot(ptyId)
+    writeHeldInputAfterMove(
+      session,
+      ptyId,
+      options.heldInput,
+      detachedFromSlot,
+      attachedToSlot,
+      options.onHeldInputRefused
+    )
   }
   return moved
 }

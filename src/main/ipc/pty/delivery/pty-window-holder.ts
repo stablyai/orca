@@ -292,5 +292,7 @@ export {
   resolvePtyHolderWindow,
   setActivePtyWindowHolderBridges,
   setDefaultPtyHolderWindow,
+  type HeldInputRefusalReason,
+  type HeldInputRefusedNotice,
   type MovePtyToWindowOptions
 } from './pty-window-holder-bridge'
