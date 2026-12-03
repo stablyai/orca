@@ -56,8 +56,7 @@ function renderMenu(workspaceTabs: BotHomeOffers['workspaceTabs']) {
               { shell: 'powershell.exe', label: 'PowerShell' },
               { shell: 'cmd.exe', label: 'Command Prompt' }
             ]}
-            defaultWindowsPowerShellImplementation="auto"
-            pwshAvailable={false}
+            shellLaunchTarget={(shell) => shell}
             queueNewActiveTerminalFocusAfterNewTabMenuClose={() => {}}
           />
         </DropdownMenuContent>
@@ -74,7 +73,7 @@ function renderMenu(workspaceTabs: BotHomeOffers['workspaceTabs']) {
   return { props, ids, click }
 }
 
-it('offers a teammate the owner’s tabs but the emulator, with the default shell as Ctrl+T opens', () => {
+it('offers a teammate the owner’s tabs and the host’s shells, but not the emulator', () => {
   const owner = renderMenu('all')
   expect(owner.ids()).toEqual([
     'terminal',
@@ -89,12 +88,17 @@ it('offers a teammate the owner’s tabs but the emulator, with the default shel
   cleanup()
 
   const teammate = renderMenu('teammate')
-  expect(teammate.ids()).toEqual(['terminal', 'browser', 'markdown', 'open-markdown'])
+  expect(teammate.ids()).toEqual([
+    'terminal',
+    'terminal:cmd.exe',
+    'browser',
+    'markdown',
+    'open-markdown'
+  ])
   teammate.click('markdown')
   expect(teammate.props.onNewFileTab).toHaveBeenCalledTimes(1)
   teammate.click('open-markdown')
   expect(teammate.props.onOpenFileTab).toHaveBeenCalledTimes(1)
-  teammate.click('terminal')
-  expect(teammate.props.onNewTerminalTab).toHaveBeenCalledTimes(1)
-  expect(teammate.props.onNewTerminalWithShell).not.toHaveBeenCalled()
+  teammate.click('terminal:cmd.exe')
+  expect(teammate.props.onNewTerminalWithShell).toHaveBeenCalledWith('cmd.exe')
 })

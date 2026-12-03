@@ -20,7 +20,6 @@ import { renderTabBarItems } from '../model/tab-bar-item-surface'
 import { WindowedTabStrip } from './WindowedTabStrip'
 import type { TabStripSegment } from './tab-strip-window'
 import ClientHostedBrowserTabRows from '../browser-tabs/ClientHostedBrowserTabRows'
-import type { BotNewChatAgent } from '../../../../../shared/bots/bot-agent-choices'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { BotGroup } from '../../../../../shared/bots/bot-group'
 import type { TabBarNewTabMenuContentProps } from '../create-menu/TabBarNewTabMenuContent'
@@ -84,7 +83,7 @@ export function renderTabBarSurface(
     bot: Bot | null
     /** Set for an agent shared with this account, whose home here holds only its chats: the agents
      *  its owner offers, null until read. */
-    sharedBot: { ownerAgents: readonly BotNewChatAgent[] | null } | null
+    sharedBot: TabBarNewTabMenuContentProps['sharedBot']
     /** Set in a group's home, where the menu leads with a new thread. */
     botGroup: BotGroup | null
   },

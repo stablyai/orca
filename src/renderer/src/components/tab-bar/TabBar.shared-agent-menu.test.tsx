@@ -15,11 +15,26 @@ import {
 } from '../../../../shared/execution-host/execution-host'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
+import { getDefaultSettings } from '../../../../shared/orca-profiles/constants'
 import TabBar from './TabBar'
 
 const SHARED_ENVIRONMENT = 'shared-ivy'
 const GROUP_ID = 'home-group'
 let uninstall: (() => void) | null = null
+
+// What the owner's computer answers the menu's reads with; every other host call never answers.
+const host = vi.hoisted((): { shells: string[]; agents: { agent: string }[] } => ({
+  shells: [],
+  agents: [{ agent: 'codex' }]
+}))
+vi.mock('@/runtime/rpc/calls/runtime-rpc-call', () => ({
+  callRuntimeRpc: (_target: unknown, method: string) =>
+    method === 'session.tabs.terminalShellChoices'
+      ? Promise.resolve({ shells: host.shells })
+      : method === 'bots.agentChoices'
+        ? Promise.resolve({ newChatAgents: host.agents })
+        : new Promise(() => {})
+}))
 
 // The bar's other bridge reads never answer, and its listeners never hear anything.
 function bridge(): unknown {
@@ -82,6 +97,8 @@ beforeEach(() => {
   )
 })
 afterEach(() => {
+  host.shells = []
+  useAppStore.setState({ settings: null })
   cleanup()
   uninstall?.()
   uninstall = null
@@ -127,6 +144,7 @@ async function openMenu(hostId: ExecutionHostId) {
     ]
   })
   const onNewTerminalTab = vi.fn()
+  const onNewTerminalWithShell = vi.fn()
   const onNewBrowserTab = vi.fn()
   const onNewFileTab = vi.fn()
   const onOpenFileTab = vi.fn()
@@ -150,6 +168,7 @@ async function openMenu(hostId: ExecutionHostId) {
             onCloseToRight={noop}
             onCloseToLeft={noop}
             onNewTerminalTab={onNewTerminalTab}
+            onNewTerminalWithShell={onNewTerminalWithShell}
             onNewBrowserTab={onNewBrowserTab}
             onNewFileTab={onNewFileTab}
             onOpenFileTab={onOpenFileTab}
@@ -184,7 +203,20 @@ async function openMenu(hostId: ExecutionHostId) {
     }
     fireEvent.click(view.baseElement.querySelector(`[data-create-row-item="${id}"]`)!)
   }
-  return { rowIds, click, onNewTerminalTab, onNewBrowserTab, onNewFileTab, onOpenFileTab }
+  const search = (query: string): void => {
+    fireEvent.change(view.getByRole('combobox'), { target: { value: query } })
+  }
+  return {
+    view,
+    rowIds,
+    click,
+    search,
+    onNewTerminalTab,
+    onNewTerminalWithShell,
+    onNewBrowserTab,
+    onNewFileTab,
+    onOpenFileTab
+  }
 }
 
 it('offers a teammate the owner’s terminal, browser and markdown, run as the owner’s are', async () => {
@@ -203,4 +235,37 @@ it('offers a teammate the owner’s terminal, browser and markdown, run as the o
 it('keeps the owner’s create row as it was', async () => {
   const menu = await openMenu(LOCAL_EXECUTION_HOST_ID)
   expect(menu.rowIds).toEqual(['terminal', 'browser', 'markdown', 'open-markdown'])
+})
+
+it('gives a teammate tab search, offering the owner’s agents rather than this computer’s', async () => {
+  const menu = await openMenu(toRuntimeExecutionHostId(SHARED_ENVIRONMENT))
+  // This computer has not settled its own agents, so only the owner's answer offers Codex.
+  menu.search('Codex')
+  expect(await menu.view.findByRole('option', { name: /New Codex Chat/ })).toBeTruthy()
+  menu.search('Claude')
+  await vi.waitFor(() =>
+    expect(menu.view.queryByRole('option', { name: /New Claude Chat/ })).toBeNull()
+  )
+})
+
+it('offers a teammate a Windows host’s shells, and sends their pick as the host’s category', async () => {
+  host.shells = ['powershell.exe', 'cmd.exe']
+  // This computer prefers PowerShell 7; the host applies its own owner's choice to the category.
+  useAppStore.setState({
+    settings: {
+      ...getDefaultSettings('/home/me'),
+      terminalWindowsPowerShellImplementation: 'pwsh.exe'
+    }
+  })
+  const menu = await openMenu(toRuntimeExecutionHostId(SHARED_ENVIRONMENT))
+  await vi.waitFor(() =>
+    expect(
+      menu.view.baseElement.querySelector('[data-create-row-item="terminal:cmd.exe"]')
+    ).not.toBeNull()
+  )
+  await menu.click('terminal:cmd.exe')
+  expect(menu.onNewTerminalWithShell).toHaveBeenLastCalledWith('cmd.exe')
+  await menu.click('terminal')
+  expect(menu.onNewTerminalWithShell).toHaveBeenLastCalledWith('powershell.exe')
+  expect(menu.onNewTerminalTab).not.toHaveBeenCalled()
 })

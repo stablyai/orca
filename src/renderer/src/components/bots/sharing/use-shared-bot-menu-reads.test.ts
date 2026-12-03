@@ -3,7 +3,7 @@
 import { renderHook, waitFor } from '@testing-library/react'
 import { expect, it, vi } from 'vitest'
 import type { Bot } from '../../../../../shared/bot-types'
-import { useSharedBotOwnerAgents } from './use-shared-bot-owner-agents'
+import { useSharedBotOwnerAgents } from './use-shared-bot-menu-reads'
 
 const mocks = vi.hoisted(() => ({ call: vi.fn() }))
 vi.mock('@/runtime/rpc/calls/runtime-rpc-call', () => ({ callRuntimeRpc: mocks.call }))
