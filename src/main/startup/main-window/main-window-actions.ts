@@ -45,6 +45,7 @@ import { isHoldingForNewerProtocolDaemon } from '../../daemon/providers/routing/
 import { getDaemonProvider } from '../../daemon/providers/lifecycle/daemon-provider-state'
 import type { MainWindowOpenOptions } from '../../window/main-window/main-window-contracts'
 import type { DesktopActivationRequest } from '../serve-launch/serve-desktop-activation'
+import { setAppWindowOpenSettingsHandler } from '../../window/app-window-chrome-ipc'
 import { setSelectWorkspaceMainWindowOpener } from '../../window/ownership/workspace-selection'
 
 // Inject the opener to avoid an actions/lifecycle import cycle.
@@ -53,6 +54,7 @@ export function setMainWindowOpener(
   opener: (options?: MainWindowOpenOptions) => BrowserWindow | Promise<BrowserWindow>
 ): void {
   openWindow = opener
+  setAppWindowOpenSettingsHandler(openSettingsFromSystemMenu)
   setSelectWorkspaceMainWindowOpener({
     canOpen: () =>
       !isWindowRevealBlocked() &&
