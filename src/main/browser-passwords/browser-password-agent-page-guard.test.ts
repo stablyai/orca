@@ -87,9 +87,21 @@ describe('browser password agent page guard', () => {
 
   it('clearing the fill re-allows reads (preload wrote no password)', () => {
     tab(4)
-    markBrowserPasswordAgentFilled(4)
-    clearBrowserPasswordAgentFilled(4)
+    const fill = markBrowserPasswordAgentFilled(4)
+    clearBrowserPasswordAgentFilled(4, fill)
     expect(() => assertBrowserPasswordAgentMayRead(4, '`get value`')).not.toThrow()
+  })
+
+  it("one fill's no-write answer leaves another fill on the page protected", () => {
+    tab(8)
+    const first = markBrowserPasswordAgentFilled(8)
+    const second = markBrowserPasswordAgentFilled(8)
+    clearBrowserPasswordAgentFilled(8, first)
+    expect(() => assertBrowserPasswordAgentMayRead(8, '`get value`')).toThrow(
+      expect.objectContaining({ code: BROWSER_PASSWORD_FILLED_PAGE_CODE })
+    )
+    clearBrowserPasswordAgentFilled(8, second)
+    expect(() => assertBrowserPasswordAgentMayRead(8, '`get value`')).not.toThrow()
   })
 
   it('keeps tabs apart', () => {
