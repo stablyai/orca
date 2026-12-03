@@ -98,3 +98,30 @@ it('opens a code span after an escaped first backtick of a longer run', () => {
     }
   })
 })
+
+it('decodes escaped punctuation throughout the link scheme without losing title support', () => {
+  for (const destination of [
+    String.raw`https\://example.test/a`,
+    String.raw`https:\/\/example.test/a`,
+    String.raw`https\:\/\/example.test/a`
+  ]) {
+    const requests = appendRequests(`[x](${destination})`, 1, false)
+    expect(requests[0]).toEqual({ insertText: { location: { index: 1 }, text: 'x' } })
+    expect(requests).toContainEqual({
+      updateTextStyle: {
+        range: { startIndex: 1, endIndex: 2 },
+        textStyle: { link: { url: 'https://example.test/a' } },
+        fields: 'link'
+      }
+    })
+  }
+  const titled = appendRequests(String.raw`[x](http\:\/\/example.test/a "Preview")`, 1, false)
+  expect(titled[0]).toEqual({ insertText: { location: { index: 1 }, text: 'x' } })
+  expect(titled).toContainEqual({
+    updateTextStyle: {
+      range: { startIndex: 1, endIndex: 2 },
+      textStyle: { link: { url: 'http://example.test/a' } },
+      fields: 'link'
+    }
+  })
+})
