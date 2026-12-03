@@ -1,13 +1,14 @@
 import { EventEmitter } from 'node:events'
-import { mkdtemp, readFile, rm } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rm, utimes, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PassThrough } from 'node:stream'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { adoptSessionToolCaller } from '../../../cli/runtime/session-tool-caller'
 import {
   ORCA_AGENT_SESSION_ID_ENV,
-  ORCA_AGENT_SESSION_SPAWN_TOKEN_ENV
+  ORCA_AGENT_SESSION_SPAWN_TOKEN_ENV,
+  ORCA_AGENT_SESSION_TOOL_TOKEN_ENV,
+  ORCA_SHARED_TOOL_PROCESS_PROVIDER_ENV
 } from '../../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import { publishAntigravitySessionToolEnv } from '../../antigravity/antigravity-session-tool-env'
 import type { ProviderProcessExit } from '../../provider-process/managed-provider-process'
@@ -19,6 +20,7 @@ import {
 import { ACP_PROTOCOL_VERSION } from '../generated/acp-protocol.generated'
 import { AcpLaunchGate } from '../launch/acp-launch-gate'
 import { AcpScriptedAgent, deferred } from '../process/testing/acp-scripted-agent.test-support'
+import { acpSharedServerSpec } from './acp-shared-server-key'
 import { AcpSharedServerPool } from './acp-shared-server-pool'
 import type { AcpSharedServerProcess } from './acp-shared-server-types'
 
@@ -369,7 +371,7 @@ describe('AcpSharedServerPool', () => {
     expect(l2.exited).toBe(true)
   })
 
-  it('publishes and resolves distinct Antigravity tool caller identities per concurrent session', async () => {
+  it('publishes distinct Antigravity session token files and writes a closed-bot sentinel on end', async () => {
     const home = await mkdtemp(join(tmpdir(), 'orca-agy-tool-env-'))
     dirs.push(home)
     const appDataDir = join(home, '.gemini', 'antigravity-cli')
@@ -391,25 +393,28 @@ describe('AcpSharedServerPool', () => {
     await botSession.publishFor({ link: { handle: { nativeId: 'conv-bot-1' } } })
     await workerSession.publishFor({ link: { handle: { nativeId: 'conv-worker-1' } } })
 
-    const botToolEnv: NodeJS.ProcessEnv = {
-      ORCA_STRUCTURED_SESSION: '1',
-      ANTIGRAVITY_APP_DATA_DIR: appDataDir,
-      ANTIGRAVITY_CONVERSATION_ID: 'conv-bot-1'
-    }
-    const workerToolEnv: NodeJS.ProcessEnv = {
-      ORCA_STRUCTURED_SESSION: '1',
-      ANTIGRAVITY_APP_DATA_DIR: appDataDir,
-      ANTIGRAVITY_CONVERSATION_ID: 'conv-worker-1'
-    }
-    const trade = async (token: string) => ({ env: sharedToolProcessCaller(token) })
-    await adoptSessionToolCaller(botToolEnv, trade)
-    await adoptSessionToolCaller(workerToolEnv, trade)
+    const botRecord: unknown = JSON.parse(
+      await readFile(join(appDataDir, 'orca-sessions', 'conv-bot-1.json'), 'utf8')
+    )
+    const workerRecord: unknown = JSON.parse(
+      await readFile(join(appDataDir, 'orca-sessions', 'conv-worker-1.json'), 'utf8')
+    )
+    const readToken = (record: unknown): string =>
+      typeof record === 'object' &&
+      record !== null &&
+      ORCA_AGENT_SESSION_TOOL_TOKEN_ENV in record &&
+      typeof record[ORCA_AGENT_SESSION_TOOL_TOKEN_ENV] === 'string'
+        ? record[ORCA_AGENT_SESSION_TOOL_TOKEN_ENV]
+        : ''
 
-    expect(botToolEnv.ORCA_AGENT_SESSION_ID).toBe('bot-home-chat')
-    expect(botToolEnv.ORCA_BOT_TOOLS_TOKEN).toBe('bot-secret')
-    expect(workerToolEnv.ORCA_AGENT_SESSION_ID).toBe('worker-chat-1')
-    expect(workerToolEnv.ORCA_TERMINAL_HANDLE).toBe('worker_1')
-    expect(workerToolEnv.ORCA_BOT_TOOLS_TOKEN).toBeUndefined()
+    expect(sharedToolProcessCaller(readToken(botRecord))).toEqual({
+      ORCA_AGENT_SESSION_ID: 'bot-home-chat',
+      ORCA_BOT_TOOLS_TOKEN: 'bot-secret'
+    })
+    expect(sharedToolProcessCaller(readToken(workerRecord))).toEqual({
+      ORCA_AGENT_SESSION_ID: 'worker-chat-1',
+      ORCA_TERMINAL_HANDLE: 'worker_1'
+    })
 
     // Ending the bot session leaves the closed-bot sentinel so orphaned commands fail closed.
     botSession.end()
@@ -418,11 +423,149 @@ describe('AcpSharedServerPool', () => {
       const content = await readFile(join(appDataDir, 'orca-sessions', 'conv-bot-1.json'), 'utf8')
       expect(JSON.parse(content)).toEqual({ orcaBot: '1' })
     })
-    const orphanedBotEnv: NodeJS.ProcessEnv = {
-      ORCA_STRUCTURED_SESSION: '1',
-      ANTIGRAVITY_APP_DATA_DIR: appDataDir,
-      ANTIGRAVITY_CONVERSATION_ID: 'conv-bot-1'
+    expect(sharedToolProcessCaller(readToken(botRecord))).toBeNull()
+  })
+
+  it('keeps server keys stable across --gemini-dir mtime updates, stripped permission flags, and NO_PROXY variance', async () => {
+    const home = await mkdtemp(join(tmpdir(), 'orca-shared-key-'))
+    dirs.push(home)
+    const geminiDir = join(home, 'managed-gemini')
+    await mkdir(geminiDir, { recursive: true })
+    const baseLaunch: ProviderProcessLaunch = {
+      command: 'agy',
+      args: ['acp', '--gemini-dir', geminiDir],
+      cwd: home,
+      env: { HOME: home }
     }
-    await expect(adoptSessionToolCaller(orphanedBotEnv, trade)).rejects.toThrow(/ran nothing/)
+
+    const first = await acpSharedServerSpec({
+      launch: baseLaunch,
+      stripArgs: ['--dangerously-skip-permissions'],
+      sharedToolProvider: 'antigravity',
+      version: '1.5.22'
+    })
+    // Simulate GEMINI.md sync changing the directory mtime.
+    await writeFile(join(geminiDir, 'GEMINI.md'), '# updated rules')
+    await utimes(geminiDir, new Date(1_700_000_000_000), new Date(1_700_000_010_000))
+
+    const second = await acpSharedServerSpec({
+      launch: {
+        ...baseLaunch,
+        args: ['acp', '--dangerously-skip-permissions', '--gemini-dir', geminiDir],
+        env: { HOME: home, NO_PROXY: '127.0.0.1,localhost', no_proxy: '127.0.0.1,localhost' }
+      },
+      stripArgs: ['--dangerously-skip-permissions'],
+      sharedToolProvider: 'antigravity',
+      version: '1.5.22'
+    })
+
+    expect(second.key).toBe(first.key)
+    expect(second.launch.args).toEqual(['acp', '--gemini-dir', geminiDir])
+    expect(second.launch.env?.[ORCA_SHARED_TOOL_PROCESS_PROVIDER_ENV]).toBe('antigravity')
+  })
+
+  it('isolates per-lease pauseReading, rejected resume fallback, refused session/close retry, and solo server retirement', async () => {
+    const home = await mkdtemp(join(tmpdir(), 'orca-shared-acp-invariants-'))
+    dirs.push(home)
+    const spawned: ScriptedServer[] = []
+    let closeRejectOnce = true
+    const closedIds: string[] = []
+    let nextSession = 1
+
+    const pool = new AcpSharedServerPool({
+      spawnProcess: (launch) => {
+        const entry = createScriptedProcess(launch, 43_000 + spawned.length)
+        entry.agent.on('initialize', (req) =>
+          entry.agent.reply(req, {
+            protocolVersion: ACP_PROTOCOL_VERSION,
+            agentCapabilities: { sessionCapabilities: { resume: {} } }
+          })
+        )
+        entry.agent.on('session/new', (req) =>
+          entry.agent.reply(req, { sessionId: `sess-${nextSession++}` })
+        )
+        entry.agent.on('session/resume', (req) => entry.agent.reply(req, {}))
+        entry.agent.on('session/close', (req) => {
+          const sid = readSessionId(req.params)
+          if (sid) {
+            closedIds.push(sid)
+          }
+          if (closeRejectOnce && sid === 'sess-1') {
+            closeRejectOnce = false
+            entry.agent.fail(req, -32000, 'busy')
+            return
+          }
+          entry.agent.reply(req, {})
+        })
+        spawned.push(entry)
+        return entry.process
+      }
+    })
+    const open = () =>
+      pool.open({
+        agent: 'antigravity',
+        dataDirectory: home,
+        version: '1.5.22',
+        launch: { command: 'agy', args: ['acp'], cwd: home, env: { HOME: home } },
+        options: {}
+      })
+
+    const lease1 = await open()
+    const lease2 = await open()
+
+    // Rejected resume in `received` must unbind, send session/close, and allow fallback session/new.
+    await expect(
+      lease1.start(
+        { cwd: home, mcpServers: [], sessionId: 'stale-sess', preferResume: true },
+        () => {
+          throw new Error('stale-model-list')
+        }
+      )
+    ).rejects.toThrow('stale-model-list')
+    await vi.waitFor(() => expect(closedIds).toContain('stale-sess'))
+    const started1 = await lease1.start({ cwd: home, mcpServers: [] })
+    expect(started1.sessionId).toBe('sess-1')
+    const started2 = await lease2.start({ cwd: home, mcpServers: [] })
+    expect(started2.sessionId).toBe('sess-2')
+
+    // Pausing lease1 buffers lease1's updates while lease2 continues receiving immediately.
+    const updates1: string[] = []
+    const updates2: string[] = []
+    lease1.subscribe((e) => {
+      if (e.kind === 'known' && e.notification.update.sessionUpdate === 'agent_message_chunk') {
+        updates1.push(e.notification.update.content.type)
+      }
+    })
+    lease2.subscribe((e) => {
+      if (e.kind === 'known' && e.notification.update.sessionUpdate === 'agent_message_chunk') {
+        updates2.push(e.notification.update.content.type)
+      }
+    })
+    lease1.pauseReading()
+    spawned[0]!.agent.notify('session/update', {
+      sessionId: started1.sessionId,
+      update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'a' } }
+    })
+    spawned[0]!.agent.notify('session/update', {
+      sessionId: started2.sessionId,
+      update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'b' } }
+    })
+    await vi.waitFor(() => expect(updates2).toEqual(['text']))
+    expect(updates1).toEqual([])
+    lease1.resumeReading()
+    expect(updates1).toEqual(['text'])
+
+    // Refused session/close returns false and succeeds on retry.
+    expect(await lease1.close()).toBe(false)
+    expect(await lease1.close()).toBe(true)
+
+    // Solo lease retiring a degraded server stops it on close and spawns a fresh replacement.
+    lease2.retireSharedServer?.()
+    expect(await lease2.close()).toBe(true)
+    const replacement = await open()
+    expect(spawned).toHaveLength(2)
+    expect(spawned[0]!.process.rootVerdict).toBe('exited')
+    expect(await replacement.close()).toBe(true)
+    await pool.closeAll()
   })
 })

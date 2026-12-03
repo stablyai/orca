@@ -6,8 +6,10 @@ import { homedir } from 'node:os'
 import { isAbsolute } from 'node:path'
 import {
   CALLER_IDENTITY_ENV,
-  ORCA_AGENT_SESSION_SPAWN_TOKEN_ENV
+  ORCA_AGENT_SESSION_SPAWN_TOKEN_ENV,
+  ORCA_SHARED_TOOL_PROCESS_PROVIDER_ENV
 } from '../../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
+import { withLoopbackNoProxy } from '../../mcp-servers/session-mcp-tools'
 import {
   LEGACY_NATIVE_CHAT_VISUALS_DIR_ENV,
   NATIVE_CHAT_SCRATCH_DIR_ENV
@@ -26,16 +28,18 @@ export type AcpSharedServerSpec = {
   launch: ProviderProcessLaunch
 }
 
+/** Stats only the executable binary (and any absolute prefix-arg scripts), never directories like --gemini-dir. */
 async function binaryGeneration(
   command: string,
-  args: readonly string[],
+  prefixArgs: readonly string[],
   version: string | undefined
 ): Promise<unknown[]> {
-  const paths = [command, ...args].filter((part) => isAbsolute(part))
+  const candidates = [command, ...prefixArgs].filter((part) => isAbsolute(part))
   const mtimes = await Promise.all(
-    paths.map(async (path) => {
+    candidates.map(async (path) => {
       try {
-        return (await stat(path)).mtimeMs
+        const info = await stat(path)
+        return info.isFile() ? info.mtimeMs : null
       } catch {
         return null
       }
@@ -68,9 +72,12 @@ async function sharedServerCwd(
 /** Builds the shared server's launch spec and pool key, stripping all per-chat identity env. */
 export async function acpSharedServerSpec(input: {
   launch: ProviderProcessLaunch
+  prefixArgs?: readonly string[]
+  stripArgs?: readonly string[]
   version?: string
   accountKey?: string
   authSignature?: string
+  sharedToolProvider?: string
   resolveCwd?: (input: {
     cwd: string
     env: Readonly<Record<string, string | undefined>>
@@ -78,12 +85,18 @@ export async function acpSharedServerSpec(input: {
 }): Promise<AcpSharedServerSpec> {
   const { launch } = input
   const [generation, cwd] = await Promise.all([
-    binaryGeneration(launch.command, launch.args, input.version),
+    binaryGeneration(launch.command, input.prefixArgs ?? [], input.version),
     sharedServerCwd(launch, input.resolveCwd)
   ])
-  const env: Record<string, string> = { ...launch.env }
+  const stripped = input.stripArgs?.length ? new Set(input.stripArgs) : null
+  const args = stripped ? launch.args.filter((arg) => !stripped.has(arg)) : [...launch.args]
+  // Normalize loopback NO_PROXY so relayed-MCP and plain chats share one server key and loopback works for all.
+  const env: Record<string, string> = withLoopbackNoProxy(launch.env ?? {})
   for (const key of PER_CHAT_ENV_KEYS) {
     delete env[key]
+  }
+  if (input.sharedToolProvider) {
+    env[ORCA_SHARED_TOOL_PROCESS_PROVIDER_ENV] = input.sharedToolProvider
   }
   const envToDelete = [...new Set([...(launch.envToDelete ?? []), ...PER_CHAT_ENV_KEYS])].sort()
   const sortedEnv = Object.entries(env).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
@@ -92,7 +105,7 @@ export async function acpSharedServerSpec(input: {
       JSON.stringify({
         command: launch.command,
         generation,
-        args: launch.args,
+        args,
         cwd,
         env: sortedEnv,
         envToDelete,
@@ -105,7 +118,7 @@ export async function acpSharedServerSpec(input: {
     key,
     launch: {
       command: launch.command,
-      args: [...launch.args],
+      args,
       cwd,
       env,
       envToDelete

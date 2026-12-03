@@ -33,13 +33,19 @@ export type AcpSharedServerHost = {
     timeoutMs?: number | null,
     options?: AcpSessionCallOptions
   ): Promise<T>
-  requestRaw(method: string, params: unknown, timeoutMs?: number | null): Promise<unknown>
+  requestRaw(
+    method: string,
+    params: unknown,
+    timeoutMs?: number | null,
+    onId?: (id: number) => void
+  ): Promise<unknown>
   notify(method: string, params: unknown): Promise<void>
+  abandonRequests(ids: Iterable<number>, error: Error): void
   beginSessionCreate(): void
   endSessionCreate(): void
   registerSession(sessionId: string, lease: AcpSharedServerLease): void
   unregisterSession(sessionId: string, lease: AcpSharedServerLease): void
-  syncReadingPaused(): void
+  retireIfSolo(lease: AcpSharedServerLease): void
   releaseLease(lease: AcpSharedServerLease): void
 }
 

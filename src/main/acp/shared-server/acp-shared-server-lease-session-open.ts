@@ -21,11 +21,13 @@ import {
   type AcpSessionStarted,
   type AcpSessionStartOptions
 } from '../protocol/acp-session-setup'
+import { AcpConnectionClosedError } from '../transport/acp-errors'
 import type { AcpSharedServerHost } from './acp-shared-server-types'
 
 export type AcpMeta = PromptRequest['_meta']
 const withAcpMeta = (meta: AcpMeta): { _meta?: AcpMeta } => (meta ? { _meta: meta } : {})
 const ForkSessionResponseSchema = lazyZodSchema(() => z.looseObject({ sessionId: SessionIdSchema }))
+const ORPHAN_SESSION_CLOSE_TIMEOUT_MS = 5_000
 
 export type LeaseInvoker = <T>(
   method: string,
@@ -148,9 +150,32 @@ export function sendLeaseSetConfigOption(
   )
 }
 
+export async function closeSharedServerLeaseSession(
+  host: AcpSharedServerHost,
+  sessionId: string | null,
+  timeoutMs: number
+): Promise<boolean> {
+  if (!sessionId || host.closed) {
+    return true
+  }
+  return host
+    .requestRaw('session/close', { sessionId }, timeoutMs)
+    .then(() => true)
+    .catch(() => host.exited)
+}
+
+function closeRejectedOrOrphanSession(host: AcpSharedServerHost, sessionId: string): void {
+  if (!host.closed) {
+    void host
+      .requestRaw('session/close', { sessionId }, ORPHAN_SESSION_CLOSE_TIMEOUT_MS)
+      .catch(() => undefined)
+  }
+}
+
 export async function openSharedServerLeaseSession(input: {
   host: AcpSharedServerHost
   options: AcpSessionStartOptions
+  isClosed: () => boolean
   initialize: () => ReturnType<AcpSharedServerHost['initialize']>
   trackPending: <T>(promise: Promise<T>) => Promise<T>
   call: LeaseInvoker
@@ -160,7 +185,13 @@ export async function openSharedServerLeaseSession(input: {
   received?: (started: AcpSessionStarted) => void
 }): Promise<AcpSessionStarted> {
   const { host, options } = input
+  if (input.isClosed()) {
+    throw new AcpConnectionClosedError()
+  }
   const initialized = await input.initialize()
+  if (input.isClosed()) {
+    throw new AcpConnectionClosedError()
+  }
   const isNew = options.sessionId === undefined
   let accepted = false
   if (options.sessionId !== undefined) {
@@ -187,10 +218,21 @@ export async function openSharedServerLeaseSession(input: {
             )
           : input.call(method, params, schema, onResponse),
       (started) => {
+        if (input.isClosed()) {
+          closeRejectedOrOrphanSession(host, started.sessionId)
+          throw new AcpConnectionClosedError()
+        }
+        input.bindSessionId(started.sessionId)
+        try {
+          input.received?.(started)
+        } catch (error) {
+          input.unbindSessionId()
+          closeRejectedOrOrphanSession(host, started.sessionId)
+          throw error
+        }
+        // Only commit `started` after `received` accepts, so rejected resumes fall back cleanly to session/new.
         accepted = true
         input.onStarted(started)
-        input.bindSessionId(started.sessionId)
-        input.received?.(started)
       }
     )
   } catch (error) {

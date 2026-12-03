@@ -187,7 +187,7 @@ export type AcpLaunchSpec = {
   sessionHistory: StructuredAgentSessionHistory
   /** Multiplexes concurrent chats onto one ACP server process per launch key instead of spawning
    *  overlapping processes against the same conversation store. */
-  sharedServer?: true
+  sharedServer?: true | { readonly stripArgs?: readonly string[] }
   /** Tools run in a process other chats share, which keeps the environment of the chat that
    *  started it, so no chat's process carries caller identity. Each session's tools get theirs from
    *  `publishSessionEnv`; without it, Orca's CLI there refuses to guess one. */

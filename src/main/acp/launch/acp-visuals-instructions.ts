@@ -1,8 +1,10 @@
 // Agents that cannot load Orca's visuals skill learn of it from their standing instructions.
 
 import type { StructuredAgentSessionLogger } from '../../native-chat/agent-session-wire/host/structured-agent-session-logger'
-import { nativeChatVisualsSection } from '../../native-chat/conversation-files/native-chat-visuals-delivery'
-import type { NativeChatVisualsSkillLocation } from '../../native-chat/conversation-files/native-chat-visuals-skill-location'
+import {
+  nativeChatVisualsSection,
+  type NativeChatVisualsLaunch
+} from '../../native-chat/conversation-files/native-chat-visuals-delivery'
 import type { AcpLaunchSpec } from './acp-launch-contract'
 import { acpLaunchInstructions, type AcpInstructionsLaunch } from './acp-instructions'
 
@@ -16,10 +18,13 @@ export async function acpInstructionsWithVisuals(
   spec: AcpLaunchSpec,
   deps: { dataDirectory: string; logger?: StructuredAgentSessionLogger },
   input: Parameters<typeof acpLaunchInstructions>[2],
-  unloadedSkill: NativeChatVisualsSkillLocation | null
+  unloadedVisuals: NativeChatVisualsLaunch | null
 ): Promise<{ launch: AcpInstructionsLaunch | null; visuals: boolean }> {
-  if (unloadedSkill && visualsByInstructions(spec)) {
-    const section = nativeChatVisualsSection(unloadedSkill)
+  if (unloadedVisuals && visualsByInstructions(spec)) {
+    const section = nativeChatVisualsSection(
+      unloadedVisuals.skill,
+      spec.sharedServer ? unloadedVisuals.folder : undefined
+    )
     try {
       const launch = await acpLaunchInstructions(spec, deps.dataDirectory, {
         ...input,

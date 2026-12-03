@@ -218,8 +218,9 @@ const ANTIGRAVITY_AGY_LAUNCH_SPEC = {
   observeChildSessions: observeAntigravityChildSessions,
   sessionHistory: ANTIGRAVITY_SESSION_HISTORY,
   // Concurrent `agy acp` processes run crash-recovery against each other on the shared store;
-  // multiplex chats and workers over one shared server and publish per-session tool caller identity.
-  sharedServer: true,
+  // strip the process-wide skip-permissions flag so mixed-mode chats share one server while Orca
+  // enforces full-access per lease, and publish per-session tool caller identity on disk.
+  sharedServer: { stripArgs: [AGY_SKIP_PERMISSIONS_FLAG] },
   sharedToolProcess: { publishSessionEnv: publishAntigravitySessionToolEnv },
   privateTempDirectory: true,
   // `session/load` replays the whole conversation, which the chat already holds.

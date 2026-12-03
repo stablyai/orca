@@ -100,13 +100,19 @@ export async function spawnAcpStructuredConnection(input: {
           ? undefined
           : await acpLaunchConnect(deps, launch, closedBeforeSpawn)
       const { command, args } = launch
+      // A spec using sharedToolProcess solely for Orca's shared server needs disk tokens only when
+      // a shared server pool is active; dedicated single-process launches keep their sealed env.
+      const toolLaunch =
+        spec.sharedServer && !input.sharedServers
+          ? { ...launch, spec: { ...spec, sharedToolProcess: undefined } }
+          : launch
       const processLaunch = {
         command,
         args,
         cwd: processCwd ?? launch.cwd,
-        ...acpProcessEnvironment(launch)
+        ...acpProcessEnvironment(toolLaunch)
       }
-      const shared = acpSharedToolLaunch(launch, { sessionId })
+      const shared = acpSharedToolLaunch(toolLaunch, { sessionId })
       const relayed = await shared.relay((kept) =>
         launchRelayedAcpAgent(input, kept, processLaunch)
       )
@@ -173,12 +179,17 @@ export async function spawnAcpStructuredConnection(input: {
               const authSignature = spawning.antigravityChatAuth
                 ? JSON.stringify(spawning.antigravityChatAuth)
                 : undefined
+              const stripArgs =
+                typeof spec.sharedServer === 'object' ? spec.sharedServer.stripArgs : undefined
               opened = await input.sharedServers.open({
                 launch: { ...processLaunch, cwd },
+                prefixArgs: spawning.prefixArgs,
+                stripArgs,
                 options: connectionOptions,
                 version: spawning.version,
                 accountKey,
                 authSignature,
+                sharedToolProvider: spec.sharedToolProcess ? spec.agent : undefined,
                 privateTempDirectory: spec.privateTempDirectory,
                 agent: spec.agent,
                 dataDirectory: deps.dataDirectory,

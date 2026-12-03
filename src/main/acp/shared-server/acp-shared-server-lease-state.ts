@@ -1,4 +1,4 @@
-// Per-lease pending call cancellation, exit notification, event dispatch, and sessionId binding.
+// Per-lease pending call cancellation, exit notification, per-lease read pause, event dispatch, and sessionId binding.
 import type { ProviderProcessExit } from '../../provider-process/managed-provider-process'
 import type { AcpAgentConnectionOptions } from '../process/acp-agent-connection'
 import {
@@ -11,6 +11,17 @@ import type { AcpRequestContext } from '../transport/acp-json-rpc-peer'
 import type { AcpSharedServerLease } from './acp-shared-server-lease'
 import type { AcpSharedServerHost } from './acp-shared-server-types'
 
+export function diagnoseLease(
+  onDiagnostic: AcpAgentConnectionOptions['onDiagnostic'],
+  message: string
+): void {
+  try {
+    onDiagnostic?.(message)
+  } catch {
+    /* Diagnostics cannot break delivery. */
+  }
+}
+
 export type LeaseExitListener = (
   exit: ProviderProcessExit,
   requested?: boolean,
@@ -19,6 +30,14 @@ export type LeaseExitListener = (
 
 export class AcpLeasePendingCalls {
   private readonly rejectors = new Set<(error: Error) => void>()
+  private readonly requestIds = new Set<number>()
+
+  trackId(id: number): () => void {
+    this.requestIds.add(id)
+    return () => {
+      this.requestIds.delete(id)
+    }
+  }
 
   track<T>(promise: Promise<T>): Promise<T> {
     return new Promise<T>((resolve, reject) => {
@@ -40,6 +59,12 @@ export class AcpLeasePendingCalls {
         }
       )
     })
+  }
+
+  takeRequestIds(): number[] {
+    const ids = Array.from(this.requestIds)
+    this.requestIds.clear()
+    return ids
   }
 
   rejectAll(error: Error): void {
@@ -97,6 +122,8 @@ export class AcpLeaseExitState {
 
 export class AcpLeaseEventDispatcher {
   private readonly listeners = new Set<(event: AcpSessionEvent) => void>()
+  private readonly pausedQueue: { method: string; params: unknown }[] = []
+  private paused = false
   private reportedUpdateAnomaly = false
   registeredSessionId: string | null = null
 
@@ -106,7 +133,25 @@ export class AcpLeaseEventDispatcher {
   }
 
   clear(): void {
+    this.paused = false
+    this.pausedQueue.length = 0
     this.listeners.clear()
+  }
+
+  pause(): void {
+    this.paused = true
+  }
+
+  resume(
+    isClosed: () => boolean,
+    options: AcpAgentConnectionOptions,
+    diagnose: (message: string) => void
+  ): void {
+    this.paused = false
+    while (!this.paused && !isClosed() && this.pausedQueue.length > 0) {
+      const next = this.pausedQueue.shift()!
+      this.dispatch(next.method, next.params, options, diagnose)
+    }
   }
 
   bind(host: AcpSharedServerHost, lease: AcpSharedServerLease, sessionId: string): void {
@@ -134,6 +179,19 @@ export class AcpLeaseEventDispatcher {
     if (closed) {
       return
     }
+    if (this.paused) {
+      this.pausedQueue.push({ method, params })
+      return
+    }
+    this.dispatch(method, params, options, diagnose)
+  }
+
+  private dispatch(
+    method: string,
+    params: unknown,
+    options: AcpAgentConnectionOptions,
+    diagnose: (message: string) => void
+  ): void {
     dispatchAcpSessionNotification(
       method,
       params,

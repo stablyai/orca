@@ -271,7 +271,7 @@ export function acpStructuredLaunchPart(
         cwd,
         version: launchVersion.version
       },
-      visuals && !skillLoaded ? visuals.skill : null
+      visuals && !skillLoaded ? visuals : null
     )
     const instructions = delivered.launch
     const visualsLoaded = skillLoaded ?? (delivered.visuals ? visuals : null)

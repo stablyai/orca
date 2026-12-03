@@ -3,7 +3,8 @@ import { AcpRpcError } from '../transport/acp-errors'
 import type { AcpRequestContext } from '../transport/acp-json-rpc-peer'
 import type { AcpSharedServerLease } from './acp-shared-server-lease'
 
-const MAX_EARLY_NOTIFICATIONS = 64
+const MAX_EARLY_NOTIFICATIONS_PER_SESSION = 64
+const MAX_EARLY_SESSIONS = 16
 
 function extractSessionId(params: unknown): string | null {
   if (typeof params !== 'object' || params === null || !('sessionId' in params)) {
@@ -16,7 +17,7 @@ function extractSessionId(params: unknown): string | null {
 
 export class AcpSharedServerSessionRouter {
   private readonly sessions = new Map<string, AcpSharedServerLease>()
-  private readonly earlyNotifications: { sessionId: string; method: string; params: unknown }[] = []
+  private readonly earlyBySession = new Map<string, { method: string; params: unknown }[]>()
   private inFlightSessionCreates = 0
 
   beginSessionCreate(): void {
@@ -26,23 +27,19 @@ export class AcpSharedServerSessionRouter {
   endSessionCreate(): void {
     this.inFlightSessionCreates = Math.max(0, this.inFlightSessionCreates - 1)
     if (this.inFlightSessionCreates === 0) {
-      this.earlyNotifications.length = 0
+      this.earlyBySession.clear()
     }
   }
 
   register(sessionId: string, lease: AcpSharedServerLease): void {
     this.sessions.set(sessionId, lease)
-    if (this.earlyNotifications.length === 0) {
+    const buffered = this.earlyBySession.get(sessionId)
+    if (!buffered) {
       return
     }
-    for (let i = 0; i < this.earlyNotifications.length;) {
-      const entry = this.earlyNotifications[i]!
-      if (entry.sessionId === sessionId) {
-        this.earlyNotifications.splice(i, 1)
-        lease.deliverNotification(entry.method, entry.params)
-      } else {
-        i += 1
-      }
+    this.earlyBySession.delete(sessionId)
+    for (const entry of buffered) {
+      lease.deliverNotification(entry.method, entry.params)
     }
   }
 
@@ -63,10 +60,21 @@ export class AcpSharedServerSessionRouter {
       return
     }
     if (this.inFlightSessionCreates > 0) {
-      if (this.earlyNotifications.length >= MAX_EARLY_NOTIFICATIONS) {
-        this.earlyNotifications.shift()
+      let queue = this.earlyBySession.get(sessionId)
+      if (!queue) {
+        if (this.earlyBySession.size >= MAX_EARLY_SESSIONS) {
+          const oldest = this.earlyBySession.keys().next().value
+          if (oldest !== undefined) {
+            this.earlyBySession.delete(oldest)
+          }
+        }
+        queue = []
+        this.earlyBySession.set(sessionId, queue)
       }
-      this.earlyNotifications.push({ sessionId, method, params })
+      if (queue.length >= MAX_EARLY_NOTIFICATIONS_PER_SESSION) {
+        queue.shift()
+      }
+      queue.push({ method, params })
     }
   }
 
@@ -84,7 +92,7 @@ export class AcpSharedServerSessionRouter {
 
   clear(): void {
     this.sessions.clear()
-    this.earlyNotifications.length = 0
+    this.earlyBySession.clear()
     this.inFlightSessionCreates = 0
   }
 }

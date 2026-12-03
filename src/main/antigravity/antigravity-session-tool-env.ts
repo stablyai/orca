@@ -44,6 +44,10 @@ async function writeStaged(file: string, values: Readonly<Record<string, string 
 
 /** Matches the `ANTIGRAVITY_APP_DATA_DIR` that `agy acp` exports into tool shells. */
 export function antigravitySessionAppDataDir(env: Readonly<Record<string, string>>): string {
+  const explicit = env.ANTIGRAVITY_APP_DATA_DIR?.trim()
+  if (explicit) {
+    return explicit
+  }
   const pinned = env.GEMINI_HOME?.trim()
   if (pinned && antigravityOrcaHomeFolder({ variable: 'GEMINI_HOME', path: pinned }) !== null) {
     return join(pinned, ANTIGRAVITY_ACP_HOME)

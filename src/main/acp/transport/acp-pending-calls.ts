@@ -44,6 +44,16 @@ export class AcpPendingCalls {
     })
   }
 
+  abandon(id: number, error: Error): void {
+    const pending = this.pending.get(id)
+    if (!pending) {
+      return
+    }
+    this.pending.delete(id)
+    clearTimeout(pending.timer)
+    pending.reject(error)
+  }
+
   rejectAll(error: Error): void {
     for (const pending of this.pending.values()) {
       clearTimeout(pending.timer)

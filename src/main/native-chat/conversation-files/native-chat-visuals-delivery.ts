@@ -89,11 +89,19 @@ export function withNativeChatVisualsEnv(
 }
 
 /** Standing instructions that point an agent which cannot load skills at the visuals skill. */
-export function nativeChatVisualsSection(skill: NativeChatVisualsSkillLocation): string {
+export function nativeChatVisualsSection(
+  skill: NativeChatVisualsSkillLocation,
+  scratchFolder?: string
+): string {
   const file = join(skill.skillsRoot, NATIVE_CHAT_VISUALS_SKILL_NAME, 'SKILL.md')
   return [
     '## Inline visuals',
     '',
-    `Orca can show a chart, diagram, table, report or mockup inline in this chat as an HTML page. When a visual would help, read ${file} first and follow it.`
+    `Orca can show a chart, diagram, table, report or mockup inline in this chat as an HTML page. When a visual would help, read ${file} first and follow it.`,
+    ...(scratchFolder
+      ? [
+          `Use \`${scratchFolder}\` as this chat's \`ORCA_CHAT_SCRATCH_DIR\` scratch folder (save inline visual HTML files directly there).`
+        ]
+      : [])
   ].join('\n')
 }

@@ -11,7 +11,8 @@ import * as leaseRpc from './acp-shared-server-lease-session-open'
 import {
   AcpLeaseEventDispatcher,
   AcpLeaseExitState,
-  AcpLeasePendingCalls
+  AcpLeasePendingCalls,
+  diagnoseLease
 } from './acp-shared-server-lease-state'
 import type { AcpSharedServerHost } from './acp-shared-server-types'
 
@@ -31,8 +32,10 @@ export class AcpSharedServerLease implements AcpStructuredConnection {
   private started?: AcpSessionStarted
   private leaseClosed = false
   private closeRequested = false
+  private preCloseLost: Error | undefined
+  private closeSessionId: string | null = null
+  private sessionClosedProven = false
   private closingPromise: Promise<boolean> | null = null
-  private paused = false
 
   constructor(
     private readonly host: AcpSharedServerHost,
@@ -44,9 +47,6 @@ export class AcpSharedServerLease implements AcpStructuredConnection {
     )
   }
 
-  get readingPaused() {
-    return this.paused && !this.leaseClosed
-  }
   get closed() {
     return this.leaseClosed || this.host.closed
   }
@@ -66,17 +66,18 @@ export class AcpSharedServerLease implements AcpStructuredConnection {
     return this.exitState.status ?? this.host.exitStatus
   }
   get lastCloseResult() {
-    return this.exitState.exited && this.closeRequested
+    return this.sessionClosedProven && this.closeRequested
       ? { root: 'exited' as const, tree: 'exited' as const }
       : this.host.lastCloseResult
   }
   get lostBeforeExit() {
-    return this.closeRequested ? undefined : this.host.lostBeforeExit
+    return this.closeRequested ? this.preCloseLost : this.host.lostBeforeExit
   }
   stderrTail = () => this.host.stderrTail()
   subscribe: Conn['subscribe'] = (listener) => this.events.subscribe(listener)
   onExit: Conn['onExit'] = (listener) =>
     this.exitState.onExit(listener, this.closeRequested, this.lostBeforeExit)
+  retireSharedServer = (): void => this.host.retireIfSolo(this)
 
   initialize: Conn['initialize'] = () =>
     this.leaseClosed
@@ -123,6 +124,7 @@ export class AcpSharedServerLease implements AcpStructuredConnection {
       .openSharedServerLeaseSession({
         host: this.host,
         options,
+        isClosed: () => this.leaseClosed,
         initialize: this.initialize,
         trackPending: (p) => this.pending.track(p),
         call: this.invoke,
@@ -182,14 +184,10 @@ export class AcpSharedServerLease implements AcpStructuredConnection {
     return leaseRpc.sendLeaseExtension(this.rawRequest, method, params, timeoutMs)
   }
 
-  pauseReading = (): void => {
-    this.paused = true
-    this.host.syncReadingPaused()
-  }
-  resumeReading = (): void => {
-    this.paused = false
-    this.host.syncReadingPaused()
-  }
+  // Pause only this lease's notification delivery; never stall shared stdout for sibling chats.
+  pauseReading = (): void => this.events.pause()
+  resumeReading = (): void =>
+    this.events.resume(() => this.leaseClosed, this.options, this.diagnose)
 
   deliverNotification = (method: string, params: unknown): void =>
     this.events.deliverNotification(this.leaseClosed, method, params, this.options, this.diagnose)
@@ -209,15 +207,22 @@ export class AcpSharedServerLease implements AcpStructuredConnection {
     if (this.closingPromise) {
       return this.closingPromise
     }
-    this.closeRequested = true
-    const sessionId = this.started?.sessionId ?? this.events.registeredSessionId
+    if (!this.closeRequested) {
+      this.preCloseLost = this.host.lostBeforeExit
+      this.closeRequested = true
+    }
+    this.closeSessionId ??= this.started?.sessionId ?? this.events.registeredSessionId
     this.detach(error)
-    this.closingPromise = (async () => {
-      if (sessionId && !this.host.closed) {
-        await this.host
-          .requestRaw('session/close', { sessionId }, SESSION_CLOSE_TIMEOUT_MS)
-          .catch(() => undefined)
+    const run = (async () => {
+      const proven = await leaseRpc.closeSharedServerLeaseSession(
+        this.host,
+        this.closeSessionId,
+        SESSION_CLOSE_TIMEOUT_MS
+      )
+      if (!proven && !this.host.exited) {
+        return false
       }
+      this.sessionClosedProven = true
       this.exitState.finish(
         error,
         true,
@@ -230,6 +235,7 @@ export class AcpSharedServerLease implements AcpStructuredConnection {
       this.host.releaseLease(this)
       return true
     })()
+    this.closingPromise = run.then((ok) => (ok ? true : ((this.closingPromise = null), false)))
     return this.closingPromise
   }
 
@@ -243,6 +249,7 @@ export class AcpSharedServerLease implements AcpStructuredConnection {
 
   handleServerExited(error: Error, exit: NonNullable<Conn['exitStatus']>, expected: boolean): void {
     this.detach(error)
+    this.sessionClosedProven = true
     this.exitState.finish(
       error,
       this.closeRequested || expected,
@@ -256,10 +263,9 @@ export class AcpSharedServerLease implements AcpStructuredConnection {
 
   private detach(error: Error): void {
     this.leaseClosed = true
-    this.paused = false
     this.events.unbind(this.host, this)
-    this.host.syncReadingPaused()
     this.prompts.close(error)
+    this.host.abandonRequests(this.pending.takeRequestIds(), error)
     this.pending.rejectAll(error)
     this.events.clear()
   }
@@ -275,10 +281,18 @@ export class AcpSharedServerLease implements AcpStructuredConnection {
     method: string,
     params: unknown,
     timeoutMs: number | null
-  ): Promise<unknown> =>
-    this.leaseClosed
-      ? Promise.reject(new AcpConnectionClosedError())
-      : this.pending.track(this.host.requestRaw(method, params, timeoutMs))
+  ): Promise<unknown> => {
+    if (this.leaseClosed) {
+      return Promise.reject(new AcpConnectionClosedError())
+    }
+    let untrack: (() => void) | undefined
+    const req = this.host
+      .requestRaw(method, params, timeoutMs, (id) => {
+        untrack = this.pending.trackId(id)
+      })
+      .finally(() => untrack?.())
+    return this.pending.track(req)
+  }
 
   private readonly invoke = <T>(
     method: string,
@@ -287,27 +301,27 @@ export class AcpSharedServerLease implements AcpStructuredConnection {
     received?: (response: T) => void,
     timeoutMs: number | null = null,
     options?: AcpSessionCallOptions
-  ): Promise<T> =>
-    this.leaseClosed
-      ? Promise.reject(new AcpConnectionClosedError())
-      : this.pending.track(
-          this.host.invoke(
-            this,
-            method,
-            params,
-            schema,
-            this.options.onAuthAnswered,
-            received,
-            timeoutMs,
-            options
-          )
-        )
-
-  private readonly diagnose = (message: string): void => {
-    try {
-      this.options.onDiagnostic?.(message)
-    } catch {
-      /* Diagnostics cannot break delivery. */
+  ): Promise<T> => {
+    if (this.leaseClosed) {
+      return Promise.reject(new AcpConnectionClosedError())
     }
+    let untrack: (() => void) | undefined
+    // Keep session/new tracked only for orphan cleanup if the lease closes mid-create.
+    const onId = (id: number): void => {
+      if (method !== 'session/new') {
+        untrack = this.pending.trackId(id)
+      }
+      options?.onId?.(id)
+    }
+    const req = this.host
+      .invoke(this, method, params, schema, this.options.onAuthAnswered, received, timeoutMs, {
+        ...options,
+        onId
+      })
+      .finally(() => untrack?.())
+    return this.pending.track(req)
   }
+
+  private readonly diagnose = (message: string): void =>
+    diagnoseLease(this.options.onDiagnostic, message)
 }
