@@ -58,7 +58,9 @@ export function formatBotChatRead(result: BotChatReadResult, now = Date.now()): 
     ...result.lines.map((line) => {
       const who = line.run ? `${line.author} (automation ${JSON.stringify(line.run)})` : line.author
       const images = line.images?.length ? ` [images: ${line.images.join(', ')}]` : ''
-      return `#${line.sequence} ${ago(line.at, now) ?? ''} ${who}: ${oneLine(line.text)}${images}`
+      // Whitespace only: the room text keeps the RPC's own length bound, not the chat list's clip.
+      const text = line.text.replace(/\s+/g, ' ').trim()
+      return `#${line.sequence} ${ago(line.at, now) ?? ''} ${who}: ${text}${images}`
     })
   ].join('\n')
 }
