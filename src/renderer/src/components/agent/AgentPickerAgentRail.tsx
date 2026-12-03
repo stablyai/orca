@@ -116,7 +116,14 @@ export function returnToAgentRail(event: KeyboardEvent<HTMLElement>) {
   ) {
     event.preventDefault()
     event.stopPropagation()
-    event.currentTarget.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.focus()
+    const selected = event.currentTarget.querySelector<HTMLElement>(
+      '[role="tab"][aria-selected="true"]'
+    )
+    selected?.focus()
+    const rail = selected?.closest<HTMLElement>('[role="tablist"]')
+    if (selected && rail) {
+      revealAgent(rail, selected)
+    }
   }
 }
 
@@ -177,7 +184,8 @@ function AgentPickerAgentList({
         const move = (next: number) => {
           event.preventDefault()
           const target = tabs[(next + tabs.length) % tabs.length]
-          target?.focus({ preventScroll: true })
+          // Plain focus also scrolls the menu around the rail; the reveal then clears the fade.
+          target?.focus()
           if (target) {
             revealAgent(event.currentTarget, target)
           }
