@@ -39,7 +39,7 @@ export async function addSparseWorktree(
     // --no-checkout wrote no files; these materialization steps need Windows long-path support.
     const longPathArgs = windowsLongPathGitArgs(worktreePath)
     const [checkoutWorkersArgs] = await Promise.all([
-      checkoutWorkersGitArgs(worktreePath, options),
+      checkoutWorkersGitArgs(repoPath, options),
       // Why: init is a multi-step config migration that skips itself once begun, so it is never retried.
       gitExecFileAsync(['sparse-checkout', 'init', '--cone'], gitExecOptions(worktreePath, options))
     ])
