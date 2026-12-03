@@ -51,6 +51,7 @@ describe('createEncryptedApiKeyFileStore cross-process invalidation', () => {
   })
 
   afterEach(() => {
+    vi.useRealTimers()
     _resetSecretStoreForTests()
     vi.restoreAllMocks()
     rmSync(homeState.dir, { recursive: true, force: true })
@@ -101,6 +102,10 @@ describe('createEncryptedApiKeyFileStore cross-process invalidation', () => {
   })
 
   it('stops sending forgotten bearer and uses rotated bearer in DeepSeek usage polling, even during Retry-After', async () => {
+    const fixedNowMs = 1_796_300_000_000
+    const retryAfterUntilMs = fixedNowMs + 60_000
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(fixedNowMs)
     const processA = createStoreInstance()
     const processB = createStoreInstance()
     const sentAuthHeaders: string[] = []
@@ -181,7 +186,7 @@ describe('createEncryptedApiKeyFileStore cross-process invalidation', () => {
 
     // Process B forgets the key while Process A has a future Retry-After hold.
     await processB.clear()
-    const afterForget = await runPoll(Date.now() + 60_000)
+    const afterForget = await runPoll(retryAfterUntilMs)
     expect(afterForget.configChanged).toBe(true)
     expect(afterForget.skipped).toBe(false)
     expect(sentAuthHeaders).toEqual(['Bearer sk-old-001'])
@@ -190,14 +195,14 @@ describe('createEncryptedApiKeyFileStore cross-process invalidation', () => {
 
     // Process B saves a rotated key; Process A polls with the new bearer immediately.
     await processB.save('sk-new-002')
-    const afterRotate = await runPoll(Date.now() + 60_000)
+    const afterRotate = await runPoll(retryAfterUntilMs)
     expect(afterRotate.configChanged).toBe(true)
     expect(afterRotate.skipped).toBe(false)
     expect(sentAuthHeaders).toEqual(['Bearer sk-old-001', 'Bearer sk-new-002'])
     expect(pollState.current?.status).toBe('ok')
 
     // Unchanged key under active Retry-After hold still skips network fetch.
-    const held = await runPoll(Date.now() + 60_000)
+    const held = await runPoll(retryAfterUntilMs)
     expect(held.skipped).toBe(true)
     expect(sentAuthHeaders).toEqual(['Bearer sk-old-001', 'Bearer sk-new-002'])
   })
