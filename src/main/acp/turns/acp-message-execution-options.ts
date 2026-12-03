@@ -25,6 +25,7 @@ import {
   withRequiredAcpModel
 } from './acp-model-confirmation'
 export { acpTurnModelGuard, assertAcpConfirmedModel } from './acp-model-confirmation'
+export { acpTurnSend } from './acp-turn-reply-expectation'
 import {
   acpAuthenticationRequired,
   acpPromptErrorDetail,
