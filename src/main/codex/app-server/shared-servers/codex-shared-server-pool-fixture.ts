@@ -23,6 +23,7 @@ export type FakeServer = {
   readingPaused: boolean
   /** Server requests Orca answered with an error. */
   refused: (number | string)[]
+  hasWriter: (threadId: string) => boolean
   /** Answers the thread/start held by `holdOpen`. */
   releaseOpen: () => void
   finishUnload: (threadId: string) => void
@@ -42,6 +43,7 @@ export function fakeCodex(
     listUnsupported?: boolean
     unsubscribeFails?: boolean
     deferUnloads?: boolean
+    rejectOtherWriters?: boolean
     interruptRefused?: boolean
     windowsJob?: () => CodexSharedServerWindowsJob
   } = {}
@@ -65,6 +67,7 @@ export function fakeCodex(
       terminals: new Map(),
       readingPaused: false,
       refused: [],
+      hasWriter: (threadId) => loadedThreads.has(threadId) || closingThreads.has(threadId),
       releaseOpen: () => {},
       finishUnload: (threadId) => {
         closingThreads.delete(threadId)
@@ -127,6 +130,16 @@ export function fakeCodex(
           throw toCodexAppServerResponseError(method, {
             code: -32600,
             message: `thread ${threadId} is closing; retry thread/resume after the thread is closed`
+          })
+        }
+        if (
+          method === 'thread/resume' &&
+          codex.rejectOtherWriters &&
+          servers.some((other) => other !== server && other.hasWriter(threadId))
+        ) {
+          throw toCodexAppServerResponseError(method, {
+            code: -32600,
+            message: `thread ${threadId} already has an active writer`
           })
         }
         if (method === 'thread/backgroundTerminals/list' && codex.listUnsupported) {
@@ -245,6 +258,7 @@ export function fakeCodex(
   // The host sweep finds nothing left of a chat unless a test leaves something running.
   const sweep = { leftovers: false }
   return {
+    connect,
     servers,
     sweep,
     pool: withKnownVersion(
