@@ -1,4 +1,4 @@
-// Perf contract: switch-on action trace (~1,900 workspaces) showed scheduleCodexHookReconcile ->
+// Perf contract (#56053): switch-on action trace (~1,900 workspaces) showed scheduleCodexHookReconcile ->
 // reconcilePass reading and parsing ~/.codex/config.toml on every new terminal (~19-20 ms of main).
 // Guards the settled-home skip and single-snapshot TOML scan so repeat terminals do 0 parses while
 // external edits still trigger repair.
