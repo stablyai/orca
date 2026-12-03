@@ -851,7 +851,9 @@ describe('worker-mail silent-drop delivery guarantees', () => {
       for (const sql of inboxQueries) {
         const plan = origPrepare(`EXPLAIN QUERY PLAN ${sql}`).all()
         const details = plan
-          .map((row) => String(row && typeof row === 'object' ? Reflect.get(row, 'detail') : ''))
+          .map((row) =>
+            row && typeof row === 'object' && 'detail' in row ? String(row.detail) : ''
+          )
           .join(' | ')
         expect(details).toContain('idx_messages_unread_current_inbox_type')
         expect(details).not.toContain('idx_inbox')
