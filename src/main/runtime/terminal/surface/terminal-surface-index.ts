@@ -90,6 +90,7 @@ export class TerminalSurfaceIndex {
       /** The partition that owns a workspace key; null when none does. */
       homeHostId: (key: string) => ExecutionHostId | null
       savedSession?: (hostId: ExecutionHostId) => WorkspaceSessionState | null
+      cacheOwner?: () => Parameters<typeof loadChatTabLayout>[3]
       generatedTitlesEnabled: () => boolean
       /** A layout operation ended, so main's surfaces may have changed. */
       onChanged: () => void
@@ -190,7 +191,12 @@ export class TerminalSurfaceIndex {
 
   /** Saved rows from their owning partition, with or without a window or main surface graph. */
   sessionTabsOf(worktreeId: string): ProjectedSessionTabs | null {
-    return savedSessionTabsOf(worktreeId, (key) => this.homeOf(key), this.deps.savedSession)
+    return savedSessionTabsOf(
+      worktreeId,
+      (key) => this.homeOf(key),
+      this.deps.savedSession,
+      this.deps.cacheOwner?.()
+    )
   }
 
   /** A workspace main owned at the last projection. */
@@ -255,7 +261,8 @@ export class TerminalSurfaceIndex {
 export function savedSessionTabsOf(
   worktreeId: string,
   homeHostId: (key: string) => ExecutionHostId | null,
-  savedSession?: (hostId: ExecutionHostId) => WorkspaceSessionState | null
+  savedSession?: (hostId: ExecutionHostId) => WorkspaceSessionState | null,
+  cacheOwner?: Parameters<typeof loadChatTabLayout>[3]
 ): ProjectedSessionTabs | null {
   let hostId: ExecutionHostId | null
   try {
@@ -267,9 +274,9 @@ export function savedSessionTabsOf(
   if (!hostId || !session) {
     return null
   }
-  const { layout, desktopView, facts } = loadChatTabLayout(hostId, session, worktreeId).loaded
-  const workspace = layout.workspaces[worktreeId]
-  return workspace ? projectSessionTabs(worktreeId, workspace, desktopView, facts, false) : null
+  const { loaded } = loadChatTabLayout(hostId, session, worktreeId, cacheOwner)
+  const ws = loaded.layout.workspaces[worktreeId]
+  return ws ? projectSessionTabs(worktreeId, ws, loaded.desktopView, loaded.facts, false) : null
 }
 
 function projectTerminalSurfaces(
