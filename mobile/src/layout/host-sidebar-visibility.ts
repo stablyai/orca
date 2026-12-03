@@ -32,3 +32,22 @@ export function resolveHostSidebarVisibility({
     canReveal: showSidebar && !visible
   }
 }
+
+export type HostSidebarSettingAvailabilityInput = {
+  isWideLayout: boolean
+  isTabletLayout: boolean
+  isTabletScreen: boolean
+  hasFoldDivision: boolean
+  autoCollapseEnabled: boolean
+}
+
+/** Shows the sidebar auto-collapse toggle only on wide/tablet/foldable devices, or when already enabled so folded cover screens can still turn it off. */
+export function shouldShowHostSidebarAutoCollapseSetting({
+  isWideLayout,
+  isTabletLayout,
+  isTabletScreen,
+  hasFoldDivision,
+  autoCollapseEnabled
+}: HostSidebarSettingAvailabilityInput): boolean {
+  return isWideLayout || isTabletLayout || isTabletScreen || hasFoldDivision || autoCollapseEnabled
+}

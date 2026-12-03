@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { resolveHostSidebarVisibility } from './host-sidebar-visibility'
+import {
+  resolveHostSidebarVisibility,
+  shouldShowHostSidebarAutoCollapseSetting
+} from './host-sidebar-visibility'
 
 describe('resolveHostSidebarVisibility', () => {
   it('allows auto-collapse on first selection from the host placeholder while keeping the placeholder visible', () => {
@@ -101,5 +104,29 @@ describe('resolveHostSidebarVisibility', () => {
       canAutoCollapseOnSelect: false,
       canReveal: false
     })
+  })
+})
+
+describe('shouldShowHostSidebarAutoCollapseSetting', () => {
+  const base = {
+    isWideLayout: false,
+    isTabletLayout: false,
+    isTabletScreen: false,
+    hasFoldDivision: false,
+    autoCollapseEnabled: false
+  }
+
+  it('hides the toggle on regular smartphones', () => {
+    expect(shouldShowHostSidebarAutoCollapseSetting(base)).toBe(false)
+  })
+
+  it('shows the toggle on wide, tablet, foldable, or already-enabled contexts', () => {
+    expect(shouldShowHostSidebarAutoCollapseSetting({ ...base, isWideLayout: true })).toBe(true)
+    expect(shouldShowHostSidebarAutoCollapseSetting({ ...base, isTabletLayout: true })).toBe(true)
+    expect(shouldShowHostSidebarAutoCollapseSetting({ ...base, isTabletScreen: true })).toBe(true)
+    expect(shouldShowHostSidebarAutoCollapseSetting({ ...base, hasFoldDivision: true })).toBe(true)
+    expect(shouldShowHostSidebarAutoCollapseSetting({ ...base, autoCollapseEnabled: true })).toBe(
+      true
+    )
   })
 })

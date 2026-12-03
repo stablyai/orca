@@ -1,10 +1,15 @@
 import { useRouter } from 'expo-router'
+import { Dimensions } from 'react-native'
 import { MobileSwitch } from '../components/controls/MobileSwitch'
 import { ListRow } from '../components/list/ListGroup'
 import {
   setHostSidebarAutoCollapse,
   useHostSidebarAutoCollapse
 } from '../layout/host-sidebar-auto-collapse-preference'
+import { shouldShowHostSidebarAutoCollapseSetting } from '../layout/host-sidebar-visibility'
+import { useReservedRegions } from '../layout/reserved-regions'
+import { useResponsiveLayout } from '../layout/responsive-layout'
+import { getResponsiveLayoutMetrics } from '../layout/responsive-layout-metrics'
 import {
   setMobileAppearancePreference,
   useMobileAppearancePreference,
@@ -43,6 +48,17 @@ export default function AppearanceSettingsScreen() {
   const preference = useMobileAppearancePreference()
   const usageDisplay = useUsagePercentageDisplay()
   const autoCollapseSidebar = useHostSidebarAutoCollapse()
+  const { isWideLayout, isTabletLayout } = useResponsiveLayout()
+  const { hasFoldDivision } = useReservedRegions()
+  const screen = Dimensions.get('screen')
+  const isTabletScreen = getResponsiveLayoutMetrics(screen.width, screen.height).isTabletLayout
+  const showSidebarSetting = shouldShowHostSidebarAutoCollapseSetting({
+    isWideLayout,
+    isTabletLayout,
+    isTabletScreen,
+    hasFoldDivision: hasFoldDivision === true,
+    autoCollapseEnabled: autoCollapseSidebar
+  })
   const autoCollapseSidebarLabel = t(
     'settings.appearance.sidebar.autoCollapseOnSelect',
     'Auto-collapse sidebar on selection'
@@ -92,29 +108,31 @@ export default function AppearanceSettingsScreen() {
         ))}
       </SettingsSection>
 
-      <SettingsSection
-        title={t('settings.appearance.sidebar.heading', 'Sidebar')}
-        footer={t(
-          'settings.appearance.sidebar.description',
-          'Hide the left workspace sidebar after selecting a workspace or agent tab on wide screens. Saved on this device.'
-        )}
-      >
-        <ListRow
-          key="autoCollapseSidebar"
-          title={autoCollapseSidebarLabel}
-          wrapTitle
-          accessory={
-            <MobileSwitch
-              testID="appearance-auto-collapse-sidebar"
-              accessibilityLabel={autoCollapseSidebarLabel}
-              value={autoCollapseSidebar}
-              onValueChange={(enabled) => {
-                void setHostSidebarAutoCollapse(enabled)
-              }}
-            />
-          }
-        />
-      </SettingsSection>
+      {showSidebarSetting ? (
+        <SettingsSection
+          title={t('settings.appearance.sidebar.heading', 'Sidebar')}
+          footer={t(
+            'settings.appearance.sidebar.description',
+            'Hide the left workspace sidebar after selecting a workspace or agent tab on wide screens. Saved on this device.'
+          )}
+        >
+          <ListRow
+            key="autoCollapseSidebar"
+            title={autoCollapseSidebarLabel}
+            wrapTitle
+            accessory={
+              <MobileSwitch
+                testID="appearance-auto-collapse-sidebar"
+                accessibilityLabel={autoCollapseSidebarLabel}
+                value={autoCollapseSidebar}
+                onValueChange={(enabled) => {
+                  void setHostSidebarAutoCollapse(enabled)
+                }}
+              />
+            }
+          />
+        </SettingsSection>
+      ) : null}
 
       <UiLanguageSettingsSection />
     </SettingsScreen>
