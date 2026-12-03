@@ -10,23 +10,26 @@ const OWN_CLICK_TARGETS = 'a[href],button,label,summary,[onclick],[role=button]'
 export const NATIVE_CHAT_VISUAL_OPEN_IMAGE_CSS = `img{cursor:zoom-in}:where(${OWN_CLICK_TARGETS}) img{cursor:inherit}`
 
 /** Runs inside the shell's bootstrap closure, which provides `send`. */
-export const NATIVE_CHAT_VISUAL_OPEN_IMAGE_SCRIPT = `// Bubble phase, so a page that handles its own image clicks can cancel this.
-document.addEventListener('click', function (event) {
+export const NATIVE_CHAT_VISUAL_OPEN_IMAGE_SCRIPT = `document.addEventListener('click', function (event) {
   var image = event.target
-  if (!event.isTrusted || event.defaultPrevented || event.button !== 0) return
+  if (!event.isTrusted || event.button !== 0) return
   if (!image || image.tagName !== 'IMG' || image.closest(${JSON.stringify(OWN_CLICK_TARGETS)})) return
-  var src = image.currentSrc || image.src || ''
-  if (src.slice(0, 11) !== 'data:image/') {
-    // The host cannot load this opaque origin's blob: URLs; a cross-origin image taints the canvas and stays put.
-    try {
-      var canvas = document.createElement('canvas')
-      canvas.width = image.naturalWidth
-      canvas.height = image.naturalHeight
-      canvas.getContext('2d').drawImage(image, 0, 0)
-      src = canvas.toDataURL('image/png')
-    } catch (_) { return }
-  }
-  send({ type: ${JSON.stringify(NATIVE_CHAT_VISUAL_OPEN_IMAGE_TYPE)}, src: src, alt: image.alt || '' })
+  // Wait for every page handler, so one that takes the click for itself can cancel this.
+  setTimeout(function () {
+    if (event.defaultPrevented) return
+    var src = image.currentSrc || image.src || ''
+    if (src.slice(0, 11) !== 'data:image/') {
+      // The host cannot load this opaque origin's blob: URLs; a cross-origin image taints the canvas and stays put.
+      try {
+        var canvas = document.createElement('canvas')
+        canvas.width = image.naturalWidth
+        canvas.height = image.naturalHeight
+        canvas.getContext('2d').drawImage(image, 0, 0)
+        src = canvas.toDataURL('image/png')
+      } catch (_) { return }
+    }
+    send({ type: ${JSON.stringify(NATIVE_CHAT_VISUAL_OPEN_IMAGE_TYPE)}, src: src, alt: image.alt || '' })
+  }, 0)
 })`
 
 /** The image a visual's shell asked to open on `channel`, or null for anything else.
