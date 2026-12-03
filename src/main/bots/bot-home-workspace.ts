@@ -1,18 +1,23 @@
+import { join } from 'node:path'
 import type { Bot } from '../../shared/bot-types'
+import { BOT_IMPORT_REPLY_FILE } from '../../shared/bots/bot-import'
 import { proposalSoul } from '../../shared/bots/bot-proposal'
 import { botTemplate } from '../../shared/bots/bot-templates'
 import { templateBotFolderName } from '../../shared/bots/bot-template-view'
 import type { BotCreateParams } from '../../shared/rpc-contract/bots-params'
 import type { RuntimeStore } from '../runtime/construction/runtime-store-contract'
-import type { BotControllerDependencies } from './bot-controller'
-import type { BotAllocationCheckpoint } from './bot-controller-store'
+import { type commanderBotDefaults, commanderSoul } from './commander-bot'
+import { freeBotName } from './bot-free-name'
+import { newBotRecord } from './bot-new-record'
+import type { BotControllerDependencies, BotOrigin } from './bot-controller'
+import type { BotAllocationCheckpoint, BotStore } from './bot-controller-store'
 import { botHomeFolder, isBotsProjectGroup, writeBotHome } from './bot-home'
 
 type HomeStore = Required<Pick<RuntimeStore, 'getProjectGroups' | 'createProjectGroup'>>
 type HomeRecord = { folder: string; folderWorkspaceId: string }
 type HomeDeps = Pick<BotControllerDependencies, 'botsRoot' | 'filesystem' | 'createFolderWorkspace'>
 
-export async function allocateBotHome(
+async function allocateBotHome(
   deps: HomeDeps,
   store: HomeStore,
   draft: Omit<Bot, 'folder' | 'folderWorkspaceId'>,
@@ -23,10 +28,36 @@ export async function allocateBotHome(
   const slug = templateBotFolderName(name, botTemplate(templateId), input.templateNameShown)
   const folder = checkpoint ? `${slug}-${id}` : slug
   await checkpoint?.({ ...draft, folder, folderWorkspaceId: id })
-  const soul = input.seed ? proposalSoul(name, input.seed) : undefined
+  const soul =
+    draft.systemRole === 'commander'
+      ? commanderSoul
+      : input.seed
+        ? proposalSoul(name, input.seed)
+        : undefined
   const fill = (path: string, folder: string) =>
     writeBotHome(deps.filesystem, path, { ...draft, folder, folderWorkspaceId: '' }, soul)
   return makeBotsHome(deps, store, folder, name, agent, fill, Boolean(checkpoint))
+}
+
+/** The new bot with its home written, not yet saved; run inside the queue. */
+export async function createBotWithHome(
+  deps: HomeDeps,
+  store: BotStore,
+  input: BotCreateParams,
+  origin: BotOrigin | typeof commanderBotDefaults = {},
+  checkpoint?: BotAllocationCheckpoint
+): Promise<Bot> {
+  const name = freeBotName(store.getBotsIncludingPending?.() ?? store.getBots(), input.name)
+  const draft = { ...newBotRecord({ ...input, name }, Date.now()), ...origin }
+  const bot = { ...draft, ...(await allocateBotHome(deps, store, draft, input, checkpoint)) }
+  const reply = input.importFrom?.reply?.trim()
+  if (reply) {
+    // The old bot's own words: read as data by the import, never sent as a turn.
+    const home = botHomeFolder(bot, deps.botsRoot())
+    await deps.filesystem.makeDirectory(join(home, 'import'))
+    await deps.filesystem.writeText(join(home, BOT_IMPORT_REPLY_FILE), `${reply}\n`)
+  }
+  return bot
 }
 
 /** Reserves `<bots root>/<slug>` (else `<slug>-2`...) and makes its folder workspace in the

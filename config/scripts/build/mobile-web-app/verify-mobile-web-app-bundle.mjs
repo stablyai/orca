@@ -51,7 +51,7 @@ export const MOBILE_WEB_APP_HOST_CATALOG_MAX_BYTES = 1024 * 1024
 // manifest-contract.ts); routes are split and the entry is capped below, so no one asset nears 10 MiB.
 // Split by startup cost vs assets loaded on use: the eager budget holds everything the page may load
 // to open (all code, fonts outside the terminal allowance, images the document names); the on-demand
-// budget holds only files outfitSheetsOnDemand proves are fetched when used, and any that the document
+// budget holds the verified lazy Commander script and outfit sheets, and any that the document
 // names count as eager. The phone shell still downloads each on-demand file to disk once per bundle
 // update (shellDownloadedAssets), so this budget also bounds that download.
 // Eager: main's own fence. 11 MiB since reverting #48282 put the diagram engine back in it, at 11,479,156
@@ -136,27 +136,26 @@ export function mobileWebAppBundleBudgetBytes(manifest) {
 // Measure sorted route prefixes with routes.slice(0,n), excluding locale catalogs: distinct importer sets determine chunks, not route count.
 // Re-measure table with measure-mobile-web-app-chunk-sweep.mjs when routes change; it is envelope’s only input, and pins must fail rather than permit arbitrary ceiling bumps.
 export const MOBILE_WEB_APP_BUNDLE_SCRIPT_SWEEP = [
-  ['./_layout.tsx', 6],
-  ['./h/[hostId]/[...page].tsx', 8],
-  ['./h/[hostId]/accounts.tsx', 9],
+  ['./_layout.tsx', 4],
+  ['./h/[hostId]/[...page].tsx', 6],
+  ['./h/[hostId]/accounts.tsx', 8],
   ['./h/[hostId]/agent-history/[worktreeId].tsx', 11],
-  ['./h/[hostId]/automations.tsx', 14],
-  ['./h/[hostId]/edit.tsx', 15],
-  ['./h/[hostId]/files/[worktreeId].tsx', 18],
-  ['./h/[hostId]/files/preview/[worktreeId].tsx', 22],
-  ['./h/[hostId]/group/[groupId].tsx', 30],
-  ['./h/[hostId]/history/[worktreeId].tsx', 31],
-  ['./h/[hostId]/index.tsx', 39],
-  ['./h/[hostId]/items/[worktreeId].tsx', 44],
-  ['./h/[hostId]/mcp.tsx', 45],
-  ['./h/[hostId]/new-workspace.tsx', 51],
-  ['./h/[hostId]/pr/[worktreeId].tsx', 52],
-  ['./h/[hostId]/review/[worktreeId].tsx', 61],
-  ['./h/[hostId]/session/[worktreeId].tsx', 82],
-  ['./h/[hostId]/source-control/[worktreeId].tsx', 84],
-  ['./h/[hostId]/tasks.tsx', 86],
-  // +1 over the measured 89: the shared page-motion chunk once routes import it (owner-approved, PR #52302).
-  ['./h/_layout.tsx', 90]
+  ['./h/[hostId]/automations.tsx', 16],
+  ['./h/[hostId]/edit.tsx', 18],
+  ['./h/[hostId]/files/[worktreeId].tsx', 21],
+  ['./h/[hostId]/files/preview/[worktreeId].tsx', 27],
+  ['./h/[hostId]/group/[groupId].tsx', 35],
+  ['./h/[hostId]/history/[worktreeId].tsx', 36],
+  ['./h/[hostId]/index.tsx', 54],
+  ['./h/[hostId]/items/[worktreeId].tsx', 53],
+  ['./h/[hostId]/mcp.tsx', 55],
+  ['./h/[hostId]/new-workspace.tsx', 58],
+  ['./h/[hostId]/pr/[worktreeId].tsx', 59],
+  ['./h/[hostId]/review/[worktreeId].tsx', 66],
+  ['./h/[hostId]/session/[worktreeId].tsx', 84],
+  ['./h/[hostId]/source-control/[worktreeId].tsx', 86],
+  ['./h/[hostId]/tasks.tsx', 90],
+  ['./h/_layout.tsx', 93]
 ]
 
 const sweptScripts = MOBILE_WEB_APP_BUNDLE_SCRIPT_SWEEP.map(([, scripts]) => scripts)
@@ -323,7 +322,14 @@ export async function verifyMobileWebAppBundle({ bundleDir = defaultBundleDir } 
         `host catalog budget of ${String(MOBILE_WEB_APP_HOST_CATALOG_MAX_BYTES)}`
     )
   }
-  const onDemandBytes = assertOnDemandFits(await outfitSheetsOnDemand(manifest, bundleDir))
+  const onDemand = await outfitSheetsOnDemand(manifest, bundleDir)
+  if (first.commanderChunk) {
+    const html = await readFile(join(bundleDir, MOBILE_WEB_BUNDLE_ENTRYPOINT), 'utf8')
+    if (!html.includes(first.commanderChunk.name)) {
+      onDemand.push(first.commanderChunk)
+    }
+  }
+  const onDemandBytes = assertOnDemandFits(onDemand)
   const eagerBytes = mobileWebAppBundleBudgetBytes(manifest) - first.catalogBytes - onDemandBytes
   if (eagerBytes > MOBILE_WEB_APP_BUNDLE_MAX_EAGER_BYTES) {
     fail(

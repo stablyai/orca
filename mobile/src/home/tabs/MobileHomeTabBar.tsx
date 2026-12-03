@@ -31,6 +31,7 @@ export function MobileHomeTabBar(props: {
   const t = useMobileTranslation()
   const styles = useThemedStyles(stylesSheet)
   const labels: Record<HomeTabId, string> = {
+    commander: t('commander.tab', 'Command'),
     feed: t('home.tabs.feed', 'Feed'),
     bots: t('home.tabs.bots', 'Bots'),
     agents: t('home.tabs.agents', 'Agents'),
@@ -53,6 +54,9 @@ export function MobileHomeTabBar(props: {
           key={tab}
           icon={HOME_TAB_ICONS[tab]}
           label={labels[tab]}
+          accessibilityLabel={
+            tab === 'commander' ? t('commander.title', 'Commander Center') : labels[tab]
+          }
           selected={tab === props.active}
           badge={badges[tab] ?? 0}
           onPress={() => props.onSelect(tab)}
@@ -65,6 +69,7 @@ export function MobileHomeTabBar(props: {
 function TabButton(props: {
   icon: (props: HomeTabIconProps) => React.JSX.Element
   label: string
+  accessibilityLabel: string
   selected: boolean
   badge: number
   onPress: () => void
@@ -76,7 +81,9 @@ function TabButton(props: {
   return (
     <Pressable
       accessibilityRole="tab"
-      accessibilityLabel={props.badge > 0 ? `${props.label}, ${props.badge}` : props.label}
+      accessibilityLabel={
+        props.badge > 0 ? `${props.accessibilityLabel}, ${props.badge}` : props.accessibilityLabel
+      }
       accessibilityState={{ selected: props.selected }}
       onPress={props.onPress}
       // A tab is a button, so it dims while held; it never scales.

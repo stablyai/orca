@@ -1,3 +1,4 @@
+import { useCommanderHandoffArrival } from '../commander/use-commander-handoff-arrival'
 import { MobileSessionSurface } from './MobileSessionSurface'
 import { useMobileSessionController } from './use-mobile-session-controller'
 import { View } from 'react-native'
@@ -11,6 +12,7 @@ export function MobileSessionRouteScreen() {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const controller = useMobileSessionController()
+  useCommanderHandoffArrival(controller)
   // Readiness stays true on refocus so returning from Settings preserves mounted panes.
   if (
     !controller.terminalPreferencesReady ||

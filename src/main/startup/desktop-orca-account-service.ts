@@ -32,6 +32,7 @@ export function createDesktopOrcaAccountService(
       onAfterSignOut: () => {
         mainProcessConnectorCloud()?.signOutFinished()
         redeclarePairedDesktopAccounts()
+        broadcastOrcaProfileAuthStatusChanged()
       }
     }
   })

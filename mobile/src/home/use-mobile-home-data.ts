@@ -238,8 +238,7 @@ export function useMobileHomeData() {
     }
     await Promise.all(allClientsRef.current.map((entry) => refetchHostAgents(entry.hostId, false)))
   }, [refetchHostAgents])
-  const agentActivity = useAgentActivityWrites(allClients, refetchHostAgents)
-  const { pendingActivity } = agentActivity
+  const { apply, pendingActivity } = useAgentActivityWrites(allClients, refetchHostAgents)
   const agentList = useMemo<AgentListInput>(
     () => ({
       hosts: sortedHosts,
@@ -290,8 +289,9 @@ export function useMobileHomeData() {
 
   return {
     ...connections,
+    homeFocused,
     accountsByHost,
-    applyAgentActivity: agentActivity.apply,
+    applyAgentActivity: apply,
     activeAgents,
     activeRowsExpected,
     bots,

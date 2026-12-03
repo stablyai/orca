@@ -1,3 +1,4 @@
+import { commanderTaskSpec } from '../../../../../../../shared/orchestration/workers/commander-task-spec'
 import { createLocalWorkerStartDispatch } from './local-worker-start-dispatch'
 import { resolveLocalWorkerStartLaunch } from './launch/worker-opencode-model-preflight'
 import type { OrcaRuntimeService } from '../../../../../orca-runtime'
@@ -110,7 +111,7 @@ export async function startLocalWorker(args: {
     : undefined
   let resolvedWorktree: { id: string; repoId: string } | undefined =
     await refuseUnmatchedWorkerSelector(targetLabel, () =>
-      resolveExistingWorkerWorkspace(runtime, creationTarget, existingWorktree)
+      resolveExistingWorkerWorkspace(runtime, creationTarget, existingWorktree, params.commander)
     )
   if (terminal) {
     await assertExplicitWorkerUsable({
@@ -261,13 +262,12 @@ export async function startLocalWorker(args: {
       if (workerChat) {
         rebindReusedStructuredWorker(handle, db)
       }
+      const spec = commanderTaskSpec(task.spec, params.commander)
       return deliverAndSettleWorkerStartReadiness({
         runtime,
         db,
         run,
-        task: placement.extraSpec
-          ? { ...task, spec: `${task.spec}\n\n${placement.extraSpec}` }
-          : task,
+        task: { ...task, spec: placement.extraSpec ? `${spec}\n\n${placement.extraSpec}` : spec },
         dispatchId: started.dispatch.id,
         dispatchDepth: started.dispatch.depth,
         structuredSession,

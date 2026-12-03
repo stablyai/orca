@@ -43,6 +43,19 @@ const ORCA_PROFILE_ORG_MEMBER_IPC_CHANNELS = [
   'orcaProfiles:orgMemberRemove'
 ] as const
 
+const COMMANDER_MEMORY_IPC_CHANNELS = [
+  'commanderMemory:recurringAnswers',
+  'commanderMemory:agentRecovery',
+  'commanderMemory:phoneSharing',
+  'commanderMemory:exportAgentGrant',
+  'commanderMemory:list',
+  'commanderMemory:index',
+  'commanderMemory:workerGuidance',
+  'commanderMemory:get',
+  'commanderMemory:save',
+  'commanderMemory:checkpoint'
+] as const
+
 const ORCA_PROFILE_ACCOUNT_DELETION_IPC_CHANNELS = [
   'orcaProfiles:accountDeletionPreview',
   'orcaProfiles:accountDeletionStart'
@@ -80,6 +93,11 @@ export function registerOrcaProfileHandlers(
     const { registerOrcaProfileOrgMemberHandlers } =
       await import('./orca-profile-org-members-handlers')
     registerOrcaProfileOrgMemberHandlers(ipc)
+  })
+
+  registerLazyIpcHandleGroup(COMMANDER_MEMORY_IPC_CHANNELS, async (ipc) => {
+    const { registerCommanderMemoryHandlers } = await import('./commander-memory-handlers')
+    registerCommanderMemoryHandlers(ipc)
   })
 
   registerLazyIpcHandleGroup(ORCA_PROFILE_ACCOUNT_DELETION_IPC_CHANNELS, async (ipc) => {

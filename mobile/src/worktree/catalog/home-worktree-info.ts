@@ -1,10 +1,12 @@
 import type { AgentWorkingMode } from '../../../../src/shared/agent-status/contracts/agent-status-types'
+import type { ExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
 import type { RuntimeWorktreeAgentRow } from '../../../../src/shared/worktree/catalog/runtime-worktree-contracts'
 import type { WorkspaceLineage } from '../../../../src/shared/worktree/lineage-types'
 import type { Worktree } from '../workspace-list/workspace-list-types'
 import type { WorktreeCatalogSnapshot } from './worktree-catalog-snapshot-client'
 
 export type HomeWorktreeSummary = {
+  hostId?: ExecutionHostId
   worktreeId: string
   repo: string
   branch: string
@@ -23,6 +25,7 @@ export type HomeWorktreeSummary = {
 
 /** One agent on a desktop, with the workspace it runs in. */
 export type HomeAgentEntry = Readonly<{
+  hostId?: ExecutionHostId
   worktreeId: string
   workspaceName: string
   repo: string
@@ -30,11 +33,22 @@ export type HomeAgentEntry = Readonly<{
   agent: RuntimeWorktreeAgentRow
   /** Set when the agent is a bot's chat in its home: the row names and pictures the bot. */
   bot?: HomeAgentBot
+  /** Set when the agent runs on a server the desktop relays to, not on the desktop itself. */
+  executionHost?: Readonly<{ id: ExecutionHostId; label: string }>
 }>
 
 export type HomeAgentBot = Readonly<{ id: string; name: string; avatar: string | null }>
 
+export function homeAgentRelayHostId(entry: HomeAgentEntry): ExecutionHostId | undefined {
+  return (
+    entry.executionHost?.id ?? (entry.hostId?.startsWith('runtime:') ? entry.hostId : undefined)
+  )
+}
+
+export type HomeProjectWorktree = Pick<HomeWorktreeSummary, 'worktreeId' | 'repo' | 'hostId'>
+
 export type HostWorktreeInfo = {
+  projects?: readonly HomeProjectWorktree[]
   hostId: string
   totalWorktrees: number
   activeCount: number
@@ -64,6 +78,7 @@ export function homeAgentEntries(
     }
     const bot = botByHomeId.get(worktree.worktreeId)
     return worktree.agents.map((agent) => ({
+      ...(worktree.hostId && { hostId: worktree.hostId }),
       worktreeId: worktree.worktreeId,
       workspaceName: bot?.name || worktree.displayName || worktree.repo,
       repo: worktree.repo,
@@ -78,6 +93,7 @@ export function homeAgentEntries(
 export type HomeWorktreeRead = {
   data:
     | {
+        projects?: readonly HomeProjectWorktree[]
         totalWorktrees: number
         activeCount: number
         agents: readonly HomeAgentEntry[]
@@ -114,6 +130,7 @@ export function homeWorktreeInfo(
   const agents = data.agents.length > 0 ? data.agents : undefined
   return {
     hostId,
+    ...(data.projects && { projects: data.projects }),
     totalWorktrees: data.totalWorktrees,
     activeCount: data.activeCount,
     ...(live ? { agents: data.agents } : agents ? { lastSeenAgents: agents } : {}),

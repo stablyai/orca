@@ -1,3 +1,4 @@
+import { startCommanderRecovery } from '../../commander/commander-recovery-service'
 import {
   desktopWorkspaceSleepPlatform,
   installDesktopWorkspaceVmWaker,
@@ -172,6 +173,7 @@ export function initializeMainProcessRuntime(
       await import('../../runtime/orchestration/federation/paired-server-asks/paired-server-ask-removal')
     return settlePairedServerAsksOnRemoval(runtime, environmentId)
   })
+  deps.registerCleanup(startCommanderRecovery(runtime))
   return runtime
 }
 
