@@ -36,16 +36,22 @@ export function normalizeCodaEvent(
   }
 
   const resetOnNewTurn = isNewTurnEvent('coda', eventName)
-  const snapshot = resolveToolState(
-    state,
-    paneKey,
-    extractToolFields('coda', eventName, hookPayload),
-    { resetOnNewTurn }
-  )
   // Why the error text first: a failed turn's own message beats the reply it never replaced.
   const errorText = hookPayload.status === 'error' ? readString(hookPayload, 'error') : undefined
   // Mark tool errors so stderr does not render as assistant prose in native chat.
   const errorIsToolOutput = errorText !== undefined && eventName === 'PostToolUse'
+  const snapshot = resolveToolState(
+    state,
+    paneKey,
+    {
+      ...extractToolFields('coda', eventName, hookPayload),
+      // The failed turn's error replaces the cached reply so a later SessionEnd cannot restore it.
+      ...(errorText !== undefined
+        ? { lastAssistantMessage: errorText, lastAssistantMessageIsToolOutput: errorIsToolOutput }
+        : {})
+    },
+    { resetOnNewTurn }
+  )
 
   return normalizeAgentStatusPayload({
     state: stateName,

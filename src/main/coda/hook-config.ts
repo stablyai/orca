@@ -1,8 +1,8 @@
 // Coda's hooks are Claude-Code-compatible: each event maps to matcher groups whose `hooks` arrays
 // hold `{command}` handlers. Orca's managed entry is a group with an empty matcher (all invocations)
 // and a single handler, so user groups and user commands survive installs and removals.
-export type CodaHookCommandHandler = { command: string } | string
-export type CodaHookGroup = { hooks: readonly CodaHookCommandHandler[] }
+export type CodaHookCommandHandler = { command: string } & Record<string, unknown> | string
+export type CodaHookGroup = { hooks: readonly CodaHookCommandHandler[] } & Record<string, unknown>
 export type CodaHooksTable = Record<string, readonly CodaHookGroup[]>
 
 export function parseCodaHooksTable(content: string): CodaHooksTable | null {
@@ -56,12 +56,10 @@ export function applyCodaManagedHooks(
       const remaining = group.hooks.filter(
         (handler) => !isOwnedCodaHookCommand(handlerCommand(handler))
       )
-      if (remaining.length < group.hooks.length) {
-        userOwned = true
-      }
       // Drop only groups whose every handler is Orca's; a mixed group keeps its user handlers.
       if (remaining.length > 0) {
-        kept.push({ hooks: remaining })
+        userOwned = true
+        kept.push({ ...group, hooks: remaining })
       }
     }
     if (userOwned) {
@@ -98,12 +96,20 @@ export function removeCodaManagedHooks(content: string): { content: string; chan
     if (groups === null) {
       continue
     }
+    let removedHandler = false
     const filteredGroups = groups
-      .map((group) => ({
-        hooks: group.hooks.filter((handler) => !isOwnedCodaHookCommand(handlerCommand(handler)))
-      }))
-      .filter((group) => group.hooks.length > 0)
-    if (filteredGroups.length !== groups.length) {
+      .map((group) => {
+        const remaining = group.hooks.filter((handler) => {
+          if (isOwnedCodaHookCommand(handlerCommand(handler))) {
+            removedHandler = true
+            return false
+          }
+          return true
+        })
+        return remaining.length > 0 ? { ...group, hooks: remaining } : null
+      })
+      .filter((group) => group !== null)
+    if (removedHandler) {
       next[event] = filteredGroups
       changed = true
     }
@@ -125,12 +131,12 @@ function parseGroups(value: unknown): readonly CodaHookGroup[] | null {
       if (typeof handler === 'string') {
         handlers.push(handler)
       } else if (isRecord(handler) && typeof handler.command === 'string') {
-        handlers.push({ command: handler.command })
+        handlers.push({ ...handler, command: handler.command })
       } else {
         return null
       }
     }
-    groups.push({ hooks: handlers })
+    groups.push({ ...entry, hooks: handlers })
   }
   return groups
 }
@@ -148,7 +154,8 @@ function asRecord(value: unknown): Record<string, unknown> | null {
 }
 
 // Match only the owned script name (any platform suffix), never a substring of the command.
+// The directory boundary before agent-hooks admits absolute paths like /home/alice/.orca/agent-hooks/coda-hook.sh.
 function isOwnedCodaHookCommand(command: string): boolean {
   const normalized = command.replaceAll('\\', '/')
-  return /(?:^|'|"| )agent-hooks\/coda-hook\.(?:cmd|ps1|sh)(?:'|"|$)/.test(normalized)
+  return /(?:^|'|"| |=|\/)agent-hooks\/coda-hook\.(?:cmd|ps1|sh)(?:'|"|$)/.test(normalized)
 }
