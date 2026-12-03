@@ -131,7 +131,7 @@ export const CONNECTOR_METHODS = [
         refused()
       }
       // A stopped client's reply never left; only a request that may have reached Slack keeps it.
-      if (!observed?.uncertain() && (certain || (observed && !observed.attempted()))) {
+      if (!observed?.uncertain() && (certain || (observed && !observed.delivered()))) {
         await refusedAcknowledgement?.()
       }
       if (!sent) {

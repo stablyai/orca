@@ -293,7 +293,7 @@ export async function actAsBot(
   if (certain) {
     refused()
   }
-  if (!observed?.uncertain() && (certain || (observed && !observed.attempted()))) {
+  if (!observed?.uncertain() && (certain || (observed && !observed.delivered()))) {
     await refusedAcknowledgement?.()
   }
   if (!answer.ok) {

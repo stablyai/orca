@@ -11,39 +11,38 @@ import type {
   ConnectorActionVerb
 } from '../../shared/connector-action-contract'
 
-/** A cancelled token wait sent nothing, but a loss after an HTTP attempt may have reached Slack. */
+/** Per HTTP request: a loss, mid-flight abort or 5xx may have reached Slack (uncertain), a 2xx/3xx
+ *  answer was delivered, and a 4xx (a 401 before a failed renewal too) reached nothing. */
 export function observeSlackAction(cloud: ConnectorTransport, signal?: AbortSignal) {
   let current = signal
   let started = false
-  let attempted = false
+  let delivered = false
   let uncertain = false
   const requests: ConnectorCallObserver = {
     requestStarted: () => {
       started = current?.aborted !== true
-      attempted ||= started
     },
-    callStarted: () => {
+    requestSettled: (status) => {
+      if (started && (typeof status !== 'number' || status >= 500)) {
+        uncertain = true
+      } else if (started && typeof status === 'number' && status < 400) {
+        delivered = true
+      }
       started = false
     },
+    callStarted: () => {},
     callSettled: () => {},
-    // A failed token mint is not the refused request before it reaching Slack.
-    noRequest: () => {
-      started = false
-    },
-    requestSettled: () => {}
+    noRequest: () => {}
   }
   const transport: ConnectorTransport = {
     async call(path, body, schema, options) {
       current = signal ?? options?.signal
       const result = await cloud.call(path, body, schema, { ...options, requests })
-      uncertain ||=
-        started &&
-        !result.ok &&
-        (result.status === null || result.status >= 500 || result.error === 'post_uncertain')
+      uncertain ||= !result.ok && result.error === 'post_uncertain'
       return result
     }
   }
-  return { transport, attempted: () => attempted, uncertain: () => uncertain }
+  return { transport, delivered: () => delivered, uncertain: () => uncertain }
 }
 
 /** Only a ref whose destination Orca can already prove is this conversation. */

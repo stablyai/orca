@@ -54,6 +54,8 @@ export type JournalConnectorReplyFill = JournalConnectorReplyKey & {
   turnStartedAt?: number
   /** A turn done without an answer ran a tool call that may have acted, so its line asks to check. */
   toolsRan?: true
+  /** Quiet only because of a saved acknowledgement: one refused since the read owes the notice. */
+  acknowledged?: true
 }
 
 /** An outbox row not yet accepted by the cloud. */
