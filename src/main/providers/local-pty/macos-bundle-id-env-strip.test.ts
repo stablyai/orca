@@ -46,6 +46,7 @@ describe('macOS __CFBundleIdentifier environment stripping (#21768)', () => {
   let previousDisableLoginShell: string | undefined
 
   beforeEach(() => {
+    Object.defineProperty(process, 'platform', { configurable: true, value: 'darwin' })
     previousBundleId = process.env.__CFBundleIdentifier
     previousDisableLoginShell = process.env.ORCA_DISABLE_MACOS_LOGIN_SHELL
     delete process.env.ORCA_DISABLE_MACOS_LOGIN_SHELL
@@ -117,10 +118,27 @@ describe('macOS __CFBundleIdentifier environment stripping (#21768)', () => {
     expect(finalized.__CFBundleIdentifier).toBeUndefined()
   })
 
+  it.each(['linux', 'win32'])('preserves the caller’s bundle identifier on %s', (platform) => {
+    Object.defineProperty(process, 'platform', { configurable: true, value: platform })
+    process.env.__CFBundleIdentifier = 'org.example.inherited'
+    const local = buildInheritedLocalPtyEnvironment(undefined)
+    const daemon = createDaemonPtyEnvironment({
+      sessionId: 'caller-bundle-id',
+      cols: 80,
+      rows: 24,
+      env: { __CFBundleIdentifier: 'org.example.explicit' }
+    })
+    enforceLocalPtySpawnEnvironmentOverrides({ cols: 80, rows: 24 }, local)
+    finalizeDaemonPtyEnvironment(daemon, undefined)
+    expect([local.__CFBundleIdentifier, daemon.__CFBundleIdentifier]).toEqual([
+      'org.example.inherited',
+      'org.example.explicit'
+    ])
+  })
+
   it.skipIf(!hasBash)(
     'unsets __CFBundleIdentifier while preserving SHELL and other vars in TCC trampolines',
     async () => {
-      Object.defineProperty(process, 'platform', { configurable: true, value: 'darwin' })
       const outcome = await prepareMacosTccLoginShell()
       expect(outcome?.ok).toBe(true)
 
