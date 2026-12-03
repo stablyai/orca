@@ -1,7 +1,7 @@
 import { NativeChatComposerDraftNotSavedIcon } from '../../drafts/NativeChatComposerDraftNotSavedIcon'
 import { NativeChatRoomContext } from '../../native-chat-room-context'
 import { memo, useContext } from 'react'
-import { ArrowUp, CornerDownRight, ListEnd, Save, Square } from 'lucide-react'
+import { ArrowUp, CircleStop, CornerDownRight, ListEnd, Save, Square } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
@@ -54,6 +54,8 @@ export type NativeChatComposerActionsProps = {
   onSend: () => void
   /** Cmd/Ctrl is held: Send names, and a click runs, what Cmd/Ctrl+Enter would do. */
   steerPreview?: NativeChatSteerChordPreview | null
+  /** Sending into the running turn cancels it first: mid-turn steer previews read Interrupt & send. */
+  steerInterrupts?: boolean
   onSteerPreview?: () => void
   onStop?: () => void
   sessionOptionsSurface: SessionOptionsSurface | null
@@ -91,6 +93,7 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
   onDictationHoldEnd,
   onSend,
   steerPreview = null,
+  steerInterrupts = false,
   onSteerPreview,
   onStop,
   sessionOptionsSurface,
@@ -129,19 +132,31 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
     sendReason ??
     (!stops && alternateSend
       ? alternateSend === 'steer'
-        ? t('components.native-chat.composer.alternateSteerHint', '{{shortcut}} to steer', {
-            shortcut: getScreenSubmitShortcutLabel()
-          })
+        ? steerInterrupts
+          ? t(
+              'components.native-chat.composer.alternateInterruptHint',
+              '{{shortcut}} to interrupt & send',
+              {
+                shortcut: getScreenSubmitShortcutLabel()
+              }
+            )
+          : t('components.native-chat.composer.alternateSteerHint', '{{shortcut}} to steer', {
+              shortcut: getScreenSubmitShortcutLabel()
+            })
         : t('components.native-chat.composer.alternateQueueHint', '{{shortcut}} to queue', {
             shortcut: getScreenSubmitShortcutLabel()
           })
       : null)
+  const interruptsPreview =
+    steerInterrupts && isWorking && (steerPreview === 'steer' || steerPreview === 'steer-queued')
   const steerPreviewLabel =
     steerPreview === 'queue'
       ? t('components.native-chat.composer.previewQueue', 'Queue')
-      : steerPreview === 'steer'
-        ? t('components.native-chat.composer.previewSteer', 'Steer')
-        : t('components.native-chat.composer.previewSteerQueued', 'Steer queued')
+      : interruptsPreview
+        ? t('components.native-chat.queuedMessages.interrupt', 'Interrupt & send')
+        : steerPreview === 'steer'
+          ? t('components.native-chat.composer.previewSteer', 'Steer')
+          : t('components.native-chat.composer.previewSteerQueued', 'Steer queued')
   const sendButton = editSession ? (
     <Button
       type="button"
@@ -302,6 +317,8 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
           >
             {steerPreview === 'queue' ? (
               <ListEnd className="size-4" />
+            ) : interruptsPreview ? (
+              <CircleStop className="size-4" />
             ) : (
               <CornerDownRight className="size-4" />
             )}

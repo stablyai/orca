@@ -12,6 +12,8 @@ const EXECUTOR_API_ERROR =
 const PLACEHOLDER_MODEL_ENUM = /^MODEL_PLACEHOLDER_[A-Za-z0-9_]+$/
 const UNKNOWN_PLACEHOLDER_MODEL_KEY = /\bunknown model key MODEL_PLACEHOLDER_[A-Za-z0-9_]+\b/
 const UNKNOWN_MODEL_ID_ERROR = /(?:^|:\s*)Unknown model ID:\s*(\S+)$/
+const MISSING_PLAN_MODEL =
+  /^(?:\u26a0 )?failed to construct executor: plan model not specified(?:; you must specify a valid model)?$/
 // agy formats Google RPC / HTTP / executor failures as standalone "<warning sign> ..." chunks
 // before closing the prompt with end_turn. Reject blank-line paragraph breaks so assistant prose
 // starting with a quoted warning is never misclassified as a provider failure.
@@ -30,18 +32,28 @@ export const isAntigravityPlaceholderModel = (value: string): boolean =>
 export const isAntigravityUnknownPlaceholderModelError = (text: string | undefined): boolean =>
   text !== undefined && UNKNOWN_PLACEHOLDER_MODEL_KEY.test(text)
 
+export const isAntigravityMissingPlanModelError = (text: string | undefined): boolean =>
+  text !== undefined && MISSING_PLAN_MODEL.test(text.trim())
+
 export function isAntigravityUnknownModelIdError(
   text: string | undefined,
   requestedModel: string
 ): boolean {
-  if (!text || isAntigravityPlaceholderModel(requestedModel)) {
+  if (!text || !requestedModel || isAntigravityPlaceholderModel(requestedModel)) {
     return false
   }
   const matched = UNKNOWN_MODEL_ID_ERROR.exec(text.trim())?.[1]?.replace(/\.$/, '')
+  if (!matched || isAntigravityPlaceholderModel(matched)) {
+    return false
+  }
+  if (matched === requestedModel) {
+    return true
+  }
+  const boundary = matched[requestedModel.length]
   return (
-    matched !== undefined &&
-    !isAntigravityPlaceholderModel(matched) &&
-    (matched === requestedModel || matched.startsWith(`${requestedModel}-`))
+    matched.startsWith(requestedModel) &&
+    matched.length > requestedModel.length + 1 &&
+    (boundary === '-' || boundary === ':')
   )
 }
 

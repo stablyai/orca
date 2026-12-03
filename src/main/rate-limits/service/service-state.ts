@@ -1,11 +1,13 @@
 import type { BrowserWindow } from 'electron'
 import type { LocalAccountRuntimeTarget } from '../../../shared/agent-accounts/local-account-runtime'
 import type {
+  AntigravityAccountUsage,
   InactiveAccountUsage,
   ProviderRateLimits,
   RateLimitState,
   UsageReadingAccount
 } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type { AntigravityAccountUsageRecorder } from '../providers/antigravity/antigravity-account-usage'
 import {
   type ActiveRateLimitProvider,
   type InactiveCodexAccountInfo,
@@ -121,6 +123,7 @@ export abstract class RateLimitServiceState {
   protected minimaxFetchGeneration = 0
   protected zcodeFetchGeneration = 0
   protected antigravityFetchGeneration = 0
+  protected antigravitySnapshotGeneration = 0
   protected antigravityUsageAbortController = new AbortController()
   protected lastOpencodeConfigHash = ''
   protected lastMiniMaxConfigHash = ''
@@ -148,6 +151,8 @@ export abstract class RateLimitServiceState {
   protected claudeOAuthUsageEnabledResolver: ClaudeOAuthUsageEnabledResolver | null = null
   protected readonly providerUsageGate = new ProviderUsageGate()
   protected antigravityFetchTarget: LocalAccountRuntimeTarget = { runtime: 'host', wslDistro: null }
+  protected antigravityAccountUsageRecorder: AntigravityAccountUsageRecorder | null = null
+  protected antigravityAccounts: AntigravityAccountUsage[] = []
   protected inactiveClaudeAccountsResolver: (() => InactiveClaudeAccount[]) | null = null
   protected inactiveCodexAccountsResolver: (() => InactiveCodexAccountInfo[]) | null = null
   protected networkProxySettingsResolver: (() => NetworkProxySettings) | null = null
@@ -253,6 +258,7 @@ export abstract class RateLimitServiceState {
         }
         const claudeGeneration = this.claudeFetchGeneration
         const codexGeneration = this.codexFetchGeneration
+        const antigravityGeneration = this.antigravityFetchGeneration
         let state: RateLimitState
         try {
           state = await this.getState()
@@ -266,7 +272,8 @@ export abstract class RateLimitServiceState {
         if (
           this.publicationStopped ||
           claudeGeneration !== this.claudeFetchGeneration ||
-          codexGeneration !== this.codexFetchGeneration
+          codexGeneration !== this.codexFetchGeneration ||
+          antigravityGeneration !== this.antigravityFetchGeneration
         ) {
           continue
         }

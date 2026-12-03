@@ -56,7 +56,9 @@ export function formatAddress(entry: string): string {
       `"${text.slice(0, 80)}" isn't an email address. \`orca contacts find <name>\` looks one up.`
     )
   }
-  const name = named?.[1]?.trim().replace(/^"(.*)"$/, '$1')
+  const name = named?.[1]
+    ?.trim()
+    .replace(/^"(.*)"$/, (_quoted, inner: string) => inner.replace(/\\(.)/g, '$1'))
   if (!name) {
     return email
   }
@@ -76,15 +78,38 @@ function base64Lines(data: Buffer): string {
 
 function fileNameParam(name: string): string {
   const clean = oneLine(name).replace(/[\\/]/g, '_')
-  return ASCII.test(clean)
-    ? `filename="${clean.replace(/["\\]/g, '\\$&')}"`
-    : `filename*=UTF-8''${encodeURIComponent(clean)}`
+  if (ASCII.test(clean)) {
+    return `filename="${clean.replace(/["\\]/g, '\\$&')}"`
+  }
+  // encodeURIComponent leaves characters that RFC 2231 excludes from attribute-char.
+  const encoded = encodeURIComponent(clean).replace(
+    /['()*]/g,
+    (char) => `%${char.charCodeAt(0).toString(16).toUpperCase()}`
+  )
+  return `filename*=UTF-8''${encoded}`
 }
 
 function mimeTypeOf(attachment: MimeAttachment): string {
   return (
     attachment.type ?? filePreviewForPath(attachment.name)?.mimeType ?? 'application/octet-stream'
   )
+}
+
+/** Fold at existing whitespace without splitting encoded words, addresses, or message IDs.
+ * A token too long for any line stays where it is: folding before it would not help. */
+function foldHeader(header: string): string {
+  let result = ''
+  let width = 0
+  for (const [part] of header.matchAll(/[ \t]*[^ \t]+|[ \t]+$/g)) {
+    const size = Buffer.byteLength(part)
+    if (width + size > 76 && size <= 76) {
+      result += '\r\n'
+      width = 0
+    }
+    result += part
+    width += size
+  }
+  return result
 }
 
 export function buildMimeMessage(
@@ -99,7 +124,7 @@ export function buildMimeMessage(
     ...(draft.inReplyTo ? [`In-Reply-To: ${oneLine(draft.inReplyTo)}`] : []),
     ...(draft.references ? [`References: ${oneLine(draft.references)}`] : []),
     'MIME-Version: 1.0'
-  ]
+  ].map(foldHeader)
   const text = [
     'Content-Type: text/plain; charset="UTF-8"',
     'Content-Transfer-Encoding: base64',

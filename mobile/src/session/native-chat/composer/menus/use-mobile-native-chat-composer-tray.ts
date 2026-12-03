@@ -27,6 +27,8 @@ export type MobileNativeChatSteerHead = {
   run: (alternateSteers: boolean) => boolean
   /** Lights it while the composer previews sending it. */
   light: (lit: boolean) => void
+  /** Sending mid-turn cancels the running turn first. */
+  interrupts: boolean
 }
 
 export type MobileNativeChatComposerTray = {
@@ -75,7 +77,8 @@ export function useMobileNativeChatComposerTray({
     onResume,
     sessionKey,
     steerHeld,
-    agentWorking
+    agentWorking,
+    steerInterrupts
   } = queued
   const actions = useMobileQueuedCardActions(actionStore, sessionKey)
   return useMemo(
@@ -117,7 +120,8 @@ export function useMobileNativeChatComposerTray({
           onResume,
           steerHeld,
           headLight,
-          agentWorking
+          agentWorking,
+          steerInterrupts
         })
       ),
       composerInputRef,
@@ -137,7 +141,8 @@ export function useMobileNativeChatComposerTray({
           )
           return head !== null && actions.run(head, onSend)
         },
-        light: headLight.set
+        light: headLight.set,
+        interrupts: agentWorking === true && steerInterrupts === true
       }
     }),
     [
@@ -160,7 +165,8 @@ export function useMobileNativeChatComposerTray({
       steerHeld,
       headLight,
       actions,
-      agentWorking
+      agentWorking,
+      steerInterrupts
     ]
   )
 }

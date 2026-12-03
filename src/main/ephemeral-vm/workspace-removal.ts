@@ -18,13 +18,20 @@ import { toRuntimeExecutionHostId } from '../../shared/execution-host/execution-
 export type RecipeWorkspaceRemoveParams = z.infer<typeof WorktreeRemove>
 
 export type RecipeWorkspaceRemoval = Record<string, unknown> & {
-  removed: true
+  removed: boolean
+  replacementCheckoutAtPath?: true
   host: { runtimeId: string; state: RecipeHostRemovalState }
 }
 
 // An accepted background removal answers { removed: false, removing: true }.
 const Removed = lazyZodSchema(() =>
-  z.object({ removed: z.boolean().optional(), removing: z.boolean().optional() }).passthrough()
+  z
+    .object({
+      removed: z.boolean().optional(),
+      removing: z.boolean().optional(),
+      replacementCheckoutAtPath: z.boolean().optional()
+    })
+    .passthrough()
 )
 const Worktrees = lazyZodSchema(() =>
   z
@@ -193,6 +200,14 @@ export async function removeRecipeWorkspace(
     }
     if (response.ok) {
       const removed = Removed.parse(response.result)
+      if (removed.replacementCheckoutAtPath === true) {
+        return {
+          ...removed,
+          removed: false,
+          replacementCheckoutAtPath: true,
+          host: { runtimeId: runtime.id, state: 'kept' }
+        }
+      }
       // An older environment Orca answers on acceptance; wait for the checkout to disappear, since
       // afterwards the phone can no longer find the row to ask again.
       if (

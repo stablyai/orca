@@ -18,6 +18,10 @@ import {
 } from './provider-account-operations'
 import { useThemedStyles } from '../theme/themed-styles'
 import { stylesSheet } from './mobile-accounts-screen-styles'
+import { hasUsageData } from '../../../src/shared/agent-usage/display/usage-provider-windows'
+import type { AntigravityAccountUsage, ProviderRateLimits } from './accounts-snapshot'
+import { ProviderUsageWindows } from './ProviderUsageWindows'
+import { UsageStatusNote } from './usage/UsageStatusNote'
 
 export type ProviderAccountSwitch = {
   /** The host takes a phone's OpenCode, Devin and Antigravity switches. */
@@ -100,11 +104,17 @@ function antigravityRowNotes(state: AntigravityAccountState) {
 
 export function AntigravityAccountSection({
   state,
+  liveUsage,
+  cachedAccounts,
+  now,
   busyAccountId,
   switchBlocked,
   onSelect
 }: {
   state: AntigravityAccountState | null
+  liveUsage: ProviderRateLimits | null
+  cachedAccounts: readonly AntigravityAccountUsage[]
+  now: number
   busyAccountId: string | null
   switchBlocked: boolean
   onSelect: (accountId: string) => void
@@ -116,6 +126,32 @@ export function AntigravityAccountSection({
     return null
   }
   const { launchesUse, changed } = antigravityRowNotes(state)
+  const cachedById = new Map(
+    cachedAccounts.map((account) => [account.accountId, account.rateLimits])
+  )
+  const renderUsageDetail = (active: boolean, accountId: string) => {
+    const limits = active ? liveUsage : (cachedById.get(accountId) ?? null)
+    if (!limits) {
+      return undefined
+    }
+    if (!active && !hasUsageData(limits)) {
+      return undefined
+    }
+    if (
+      active &&
+      !hasUsageData(limits) &&
+      limits.status !== 'error' &&
+      limits.status !== 'fetching'
+    ) {
+      return undefined
+    }
+    return (
+      <>
+        <ProviderUsageWindows limits={limits} now={now} />
+        {active ? <UsageStatusNote limits={limits} /> : null}
+      </>
+    )
+  }
   return (
     <View>
       <SectionHeader
@@ -140,6 +176,7 @@ export function AntigravityAccountSection({
                     ? t('accounts.screen.antigravityLoginNow', "agy's login right now")
                     : undefined
               }
+              detail={renderUsageDetail(active, account.id)}
               accessory={
                 busyAccountId === antigravityBusyId(account.id) ? (
                   <ActivityIndicator size="small" color={colors.textSecondary} />

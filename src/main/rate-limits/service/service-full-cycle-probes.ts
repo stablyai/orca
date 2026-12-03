@@ -2,7 +2,7 @@ import type { ClaudeRuntimeAuthPreparation } from '../../claude-accounts/runtime
 import type { NormalizedClaudeAccountSelectionTarget } from '../../claude-accounts/selection/runtime-selection'
 import type { NormalizedCodexAccountSelectionTarget } from '../../../shared/agent-accounts/codex/codex-selection-lane'
 import type { UsageReadingAccount } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
-import { RateLimitServiceFetchPolicy } from './service-fetch-policy'
+import { RateLimitServiceAntigravityAccounts } from './service-antigravity-accounts'
 import {
   EMPTY_MINIMAX_CONFIG_RESULT,
   EMPTY_OPENCODE_GO_CONFIG,
@@ -35,7 +35,7 @@ export type FullCycleConfigProbe = {
   zcodePlanConfigResult: ZcodePlanResolvedConfig
 }
 
-export abstract class RateLimitServiceFullCycleProbes extends RateLimitServiceFetchPolicy {
+export abstract class RateLimitServiceFullCycleProbes extends RateLimitServiceAntigravityAccounts {
   /** Probes account homes and sibling configs, requeueing when identities moved mid-probe. */
   protected async probeFullCycleConfigs(
     signal: AbortSignal,

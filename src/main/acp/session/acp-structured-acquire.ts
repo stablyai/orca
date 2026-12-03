@@ -223,7 +223,8 @@ export async function acquireAcpStructuredSession(input: {
         lanes: {
           create: makeLane,
           clear: () => slot.clear(),
-          finishLoad: () => slot.finishLoad()
+          finishLoad: () => slot.finishLoad(),
+          setReadingPaused: (paused) => slot.setReadingPaused(paused)
         },
         onSettled: input.onSettled,
         onSessionLost: (error) => input.onConnectionLost(child, error),
