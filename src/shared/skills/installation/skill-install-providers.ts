@@ -165,7 +165,7 @@ export const SKILL_INSTALL_PROVIDERS = Object.freeze([
     id: 'doubao',
     displayName: 'Doubao',
     globalSegments: null,
-    workspaceSegments: null
+    workspaceSegments: ['.doubao', 'skills']
   },
   {
     id: 'pi',
