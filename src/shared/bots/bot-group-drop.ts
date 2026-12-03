@@ -1,18 +1,17 @@
 // Where a dragged bot row lands in the Bots section: between rows (its order), or on a group's row
 // (it joins that group).
 
+/** A box in the pointer's coordinates. */
+export type BotGroupDropRect = { left: number; right: number; top: number; bottom: number }
+
 /** A group's row as the pointer finds it, in the pointer's coordinates. */
-export type BotGroupDropRow = {
+export type BotGroupDropRow = BotGroupDropRect & {
   /** The group's row key. */
   groupId: string
   /** The computer the group's room is on. */
   hostId: string
   /** Its members' row keys, host-qualified. */
   memberIds: readonly string[]
-  left: number
-  right: number
-  top: number
-  bottom: number
 }
 
 export type BotGroupDrop =
@@ -26,18 +25,22 @@ export type BotGroupDrop =
 /** A row's top and bottom quarter stay "between rows", so a drop meant to reorder never joins. */
 export const BOT_GROUP_DROP_EDGE_FRACTION = 0.25
 
+const contains = (box: BotGroupDropRect, pointer: { x: number; y: number }): boolean =>
+  pointer.x >= box.left && pointer.x < box.right && pointer.y >= box.top && pointer.y < box.bottom
+
+/**
+ * `view` is the list's visible box: the virtualizer keeps rows mounted past it, and a pointer
+ * outside it must not reach those unseen rows.
+ */
 export function botGroupDropAt(
   pointer: { x: number; y: number },
+  view: BotGroupDropRect,
   rows: readonly BotGroupDropRow[],
   bot: { id: string; hostId: string }
 ): BotGroupDrop {
-  const row = rows.find(
-    (candidate) =>
-      pointer.x >= candidate.left &&
-      pointer.x < candidate.right &&
-      pointer.y >= candidate.top &&
-      pointer.y < candidate.bottom
-  )
+  const row = contains(view, pointer)
+    ? rows.find((candidate) => contains(candidate, pointer))
+    : undefined
   if (!row) {
     return { kind: 'between' }
   }
