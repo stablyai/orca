@@ -67,7 +67,7 @@ export function buildHeadlessMobileSessionTerminalTabs(
               generatedTitlesEnabled,
               fallbackTitle
             )
-          : paneTitle || fallbackTitle
+          : paneTitle || 'Terminal'
         return [
           {
             type: 'terminal' as const,

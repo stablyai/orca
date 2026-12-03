@@ -272,7 +272,12 @@ export function projectRuntimeMobileSessionTabs(
       snapshot.worktree,
       terminalPty
     )
-    const title = surfaceTitles.title(tab, agentTitle, clientAgentStatus.agentStatus, ownerAgent)
+    const title = surfaceTitles.title(tab, agentTitle, {
+      worktreeId: snapshot.worktree,
+      agentStatus: clientAgentStatus.agentStatus,
+      agentType: ownerAgent,
+      titleEvidence: liveTitleEvidence ?? tab.title
+    })
     const rawTurnCompletedAt =
       hookAgentStatus?.live?.payload.turnCompletedAt ??
       selectRuntimeHookAgentRowForPane(getHookRowsForPane(paneKey)).live?.payload.turnCompletedAt ??

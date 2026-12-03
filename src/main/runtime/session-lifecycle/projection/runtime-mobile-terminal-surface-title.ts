@@ -4,7 +4,11 @@ import type {
   RuntimeMobileSessionSnapshotTab,
   RuntimeMobileSessionTerminalTab
 } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
+import { terminalTitleBlocksExplicitAgentStatus } from '../../workspaces/process-listing/runtime-worktree-status-projection'
+import { splitWorktreeIdForFilesystem } from '../../../../shared/worktree/id'
 import { resolveTerminalTabTitle } from '../../../../shared/workspace-layout/tab-groups/tab-title-resolution'
+
+const PLACEHOLDER_TITLE_RE = /^(?:terminal(?: \d+)?)?$/i
 
 /** Titles the phone's terminal surfaces: a lone pane by the tab's ranking, a split pane by its own inputs. */
 export function createRuntimeMobileTerminalSurfaceTitles(
@@ -28,19 +32,31 @@ export function createRuntimeMobileTerminalSurfaceTitles(
     title: (
       tab: RuntimeMobileSessionTerminalTab,
       liveTitle: string,
-      agentStatus: AgentStatusEntry | null | undefined,
-      agentType: string | null
-    ): string =>
-      isSplitPane(tab)
-        ? // The tab's own names would repeat the focused pane's title on every pane.
-          resolvePaneHeaderTitle({
-            userTitle: tab.parentLayout?.titlesByLeafId?.[tab.leafId],
-            oscTitle: liveTitle,
-            agentStatus: agentStatus ?? null,
-            agentType,
-            folderPath: tab.startupCwd
-          }).title
-        : // Preserve desktop ranking over fresher main titles; window emits generated names only while shown.
-          resolveTerminalTabTitle({ ...tab, title: liveTitle }, true, liveTitle)
+      pane: {
+        worktreeId: string
+        agentStatus: AgentStatusEntry | null | undefined
+        agentType: string | null
+        /** The pane's latest live title, which shows whether a finished agent handed back to the shell. */
+        titleEvidence: string | null
+      }
+    ): string => {
+      if (!isSplitPane(tab)) {
+        // Preserve desktop ranking over fresher main titles; window emits generated names only while shown.
+        return resolveTerminalTabTitle({ ...tab, title: liveTitle }, true, liveTitle)
+      }
+      // An agent that finished back to a shell no longer names the pane; the icon already shows a shell.
+      const agentReleased =
+        (pane.agentStatus?.state ?? 'done') === 'done' &&
+        terminalTitleBlocksExplicitAgentStatus(pane.titleEvidence)
+      // The tab's own names would repeat the focused pane's title on every pane.
+      return resolvePaneHeaderTitle({
+        userTitle: tab.parentLayout?.titlesByLeafId?.[tab.leafId],
+        // A placeholder must not hide the status row's own terminal title.
+        oscTitle: PLACEHOLDER_TITLE_RE.test(liveTitle.trim()) ? undefined : liveTitle,
+        agentStatus: agentReleased ? null : (pane.agentStatus ?? null),
+        agentType: agentReleased ? null : pane.agentType,
+        folderPath: tab.startupCwd ?? splitWorktreeIdForFilesystem(pane.worktreeId)?.worktreePath
+      }).title
+    }
   }
 }
