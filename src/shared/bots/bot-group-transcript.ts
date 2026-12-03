@@ -19,26 +19,35 @@ export function botGroupReplyRefresh(
 ): BotGroupReplyRefresh | undefined {
   const last = data?.messages.at(-1)
   return last?.groupId === groupId && last.threadId === threadId && data?.replyCursor !== undefined
-    ? { afterId: data.replyCursor, throughSequence: last.sequence }
+    ? { afterId: data.replyCursor, throughSequence: last.sequence, revision: data.group.revision }
     : undefined
 }
 
-function mergeReplies(current: BotGroupTranscript, page: BotGroupTranscript) {
+function mergeReplies(
+  current: BotGroupTranscript,
+  { page, loadingEarlier }: Extract<BotGroupTranscriptAction, { kind: 'recent' | 'earlier' }>
+) {
+  // An earlier request already in flight can still bring in the anchor of a newly committed reply.
+  const first = loadingEarlier
+    ? 0
+    : Math.min(current.messages[0]?.sequence ?? Infinity, page.messages[0]?.sequence ?? Infinity)
   if (!page.replies?.length) {
-    return current.replies
+    return current.replies?.some((reply) => reply.order.after < first)
+      ? current.replies.filter((reply) => reply.order.after >= first)
+      : current.replies
   }
   const byOperation = new Map(current.replies?.map((reply) => [reply.turn.operationId, reply]))
   for (const reply of page.replies) {
     byOperation.set(reply.turn.operationId, reply)
   }
-  return [...byOperation.values()]
+  return [...byOperation.values()].filter((reply) => reply.order.after >= first)
 }
 
 export type BotGroupTranscriptAction =
   /** The latest page from a read. */
-  | { kind: 'recent'; page: BotGroupTranscript }
+  | { kind: 'recent'; page: BotGroupTranscript; loadingEarlier?: boolean }
   /** An older page, loaded on request. */
-  | { kind: 'earlier'; page: BotGroupTranscript }
+  | { kind: 'earlier'; page: BotGroupTranscript; loadingEarlier?: boolean }
   | { kind: 'sent'; message: BotGroupMessage }
   | { kind: 'group'; group: BotGroup }
 
@@ -98,7 +107,7 @@ export function reduceBotGroupTranscript(
             ...current,
             group,
             messages: upsert(current.messages, page.messages),
-            replies: mergeReplies(current, page),
+            replies: mergeReplies(current, action),
             replyCursor: page.replyCursor
           }
         : page
@@ -109,7 +118,7 @@ export function reduceBotGroupTranscript(
             ...current,
             hasEarlier: action.page.hasEarlier,
             messages: upsert(current.messages, action.page.messages),
-            replies: mergeReplies(current, action.page)
+            replies: mergeReplies(current, action)
           }
         : current
     case 'group':

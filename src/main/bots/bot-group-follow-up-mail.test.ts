@@ -16,7 +16,7 @@ import { mailRoot } from './bot-group-mail-root'
 import { narrowGroupMailBatch, reserveGroupMailTurn } from './bot-group-peer-requests'
 import { startsBotGroupRequest } from '../../shared/bots/bot-group-schema'
 import { runtimeBotGroups } from './bot-group-runtime'
-import { noteBotGroupMemberReply } from './bot-group-latest'
+import { noteBotGroupMemberReply, resumeBotGroupReplies } from './bot-group-latest'
 
 const { journal } = vi.hoisted(() => ({ journal: vi.fn() }))
 vi.mock('./bot-structured-host', async (load) => ({
@@ -111,11 +111,14 @@ describe("a room worker's follow-up reports", () => {
     { wake: 'worker', gap: 0 },
     { wake: 'worker', gap: 40 },
     { wake: 'items', gap: 40 },
-    { wake: 'worker', gap: 0, late: true }
+    { wake: 'worker', gap: 0, late: true },
+    { wake: 'worker', gap: 0, recover: true }
   ])(
-    'posts a completed $wake reply after the newer owner post (gap=$gap, delayed=$late)',
-    async ({ wake, gap, late }) => {
-      const { groups, first } = room()
+    'posts a completed $wake reply after the newer owner post (gap=$gap, delayed=$late, recover=$recover)',
+    async ({ wake, gap, late, recover }) => {
+      const initial = room()
+      let { groups } = initial
+      const { first } = initial
       const mail = db.insertMessage({
         runId,
         from: wake === 'worker' ? `dispatch:${first}` : BOT_ITEM_MAIL_SENDER,
@@ -226,6 +229,24 @@ describe("a room worker's follow-up reports", () => {
         expect(
           after.findIndex((row) => row.kind === 'turn' && row.turn.operationId === 'op-report')
         ).toBe(after.findIndex((row) => row.kind === 'post' && row.message.id === 'post-2') + 1)
+        const unchanged = groups.read(
+          'room-1',
+          undefined,
+          undefined,
+          botGroupReplyRefresh(current, 'room-1', undefined)
+        )
+        expect(unchanged.replies).toBeUndefined()
+      } else if (recover) {
+        const failedRead = new Error('Journal temporarily unavailable')
+        journal.mockRejectedValueOnce(failedRead).mockRejectedValueOnce(failedRead)
+        await expect(noteBotGroupMemberReply(groups.runtime, SESSION, 'turn')).rejects.toThrow(
+          'Journal temporarily unavailable'
+        )
+        db.close()
+        groups = open().groups
+        journal.mockResolvedValueOnce(window)
+        await resumeBotGroupReplies(groups, () => true)
+        expect(groups.store.pendingReplyIntents(0)).toEqual([])
       } else {
         journal.mockResolvedValueOnce(window)
         await noteBotGroupMemberReply(groups.runtime, SESSION, 'turn')
@@ -257,6 +278,15 @@ describe("a room worker's follow-up reports", () => {
       expect(shownWake?.kind === 'post' && shownWake.message.rootRequestId).toBe(
         wake === 'worker' ? 'post-1' : undefined
       )
+      if (recover) {
+        const posted = reopened.store.operationMessage('op-report')!
+        const clock = vi.spyOn(Date, 'now').mockReturnValue(1)
+        try {
+          expect(reopened.store.reserveReplyOrder()).toBe(posted.postedReply!.reply + 1)
+        } finally {
+          clock.mockRestore()
+        }
+      }
     }
   )
 

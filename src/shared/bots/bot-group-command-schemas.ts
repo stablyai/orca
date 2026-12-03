@@ -24,6 +24,7 @@ export const BotGroupCreate = lazyZodSchema(() =>
 const BotGroupReplyRefreshSchema = lazyZodSchema(() =>
   z.object({
     afterId: z.number().int().nonnegative(),
+    revision: z.number().int().positive(),
     throughSequence: z.number().int().positive()
   })
 )

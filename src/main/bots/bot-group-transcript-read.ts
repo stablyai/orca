@@ -23,7 +23,13 @@ export function readBotGroup(
   const { wakes, replyCursor } =
     first === undefined
       ? { wakes: [], replyCursor: undefined }
-      : groups.store.roomReplyWakes(groupId, threadId, first, beforeSequence, replyRefresh)
+      : groups.store.roomReplyWakes(
+          groupId,
+          threadId,
+          first,
+          beforeSequence,
+          replyRefresh && { ...replyRefresh, readPage: replyRefresh.revision !== group.revision }
+        )
   const replies = wakes.flatMap((wake) => {
     const posted = botGroupPostedReply(wake)
     if (!posted) {

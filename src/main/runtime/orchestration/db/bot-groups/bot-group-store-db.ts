@@ -28,7 +28,7 @@ import {
   updateBotGroupMessage,
   type BotGroupMessagesDbMethods
 } from './bot-group-messages-db'
-import { listBotGroupRoomReplyWakes, postBotGroupReply } from './bot-group-posted-replies-db'
+import { botGroupReplyDbMethods, ensureBotGroupReplyTables } from './bot-group-posted-replies-db'
 
 export type { PendingGroupTurn, UnreadBotGroupRoomMailRow } from './bot-group-messages-db'
 export type BotGroupLatestOrder = { post: number } | BotGroupReplyOrder
@@ -100,21 +100,11 @@ export function ensureBotGroupTables(this: OrchestrationDbConnection): boolean {
     CREATE INDEX IF NOT EXISTS bot_group_messages_room ON bot_group_messages(group_id, sequence);
     CREATE INDEX IF NOT EXISTS bot_group_messages_thread
       ON bot_group_messages(group_id, coalesce(json_extract(record, '$.threadId'), ''), sequence);
-    CREATE TABLE IF NOT EXISTS bot_group_posted_replies (
-      id INTEGER PRIMARY KEY AUTOINCREMENT, operation_id TEXT NOT NULL UNIQUE,
-      message_id TEXT NOT NULL UNIQUE,
-      group_id TEXT NOT NULL, thread_id TEXT NOT NULL, after_sequence INTEGER NOT NULL,
-      reply_order INTEGER NOT NULL);
-    CREATE INDEX IF NOT EXISTS bot_group_posted_replies_room
-      ON bot_group_posted_replies(group_id, thread_id, after_sequence);
-    CREATE INDEX IF NOT EXISTS bot_group_posted_replies_commit
-      ON bot_group_posted_replies(group_id, thread_id, id);
-    CREATE TRIGGER IF NOT EXISTS bot_group_messages_drop_posted_reply AFTER DELETE ON bot_group_messages
-      BEGIN DELETE FROM bot_group_posted_replies WHERE message_id = OLD.id; END;
     CREATE TABLE IF NOT EXISTS bot_group_sidebar (group_id TEXT PRIMARY KEY, sidebar_order INTEGER, latest TEXT);
     CREATE TABLE IF NOT EXISTS bot_group_remote_asks (request_id TEXT PRIMARY KEY, message_id TEXT NOT NULL);
     CREATE INDEX IF NOT EXISTS bot_group_remote_asks_message ON bot_group_remote_asks(message_id);
     CREATE TABLE IF NOT EXISTS bot_group_remote_asks_scanned (id INTEGER PRIMARY KEY CHECK (id = 1), sequence INTEGER NOT NULL);`)
+  ensureBotGroupReplyTables(this)
   for (const [table, field] of KEPT_FIELDS) {
     this.db.exec(keepFieldTrigger(table, field))
   }
@@ -260,21 +250,20 @@ export function deleteBotGroup(this: OrchestrationDbConnection, groupId: string)
   })
 }
 
-export type BotGroupStoreDbMethods = BotGroupMessagesDbMethods & {
-  listBotGroupRoomReplyWakes: typeof listBotGroupRoomReplyWakes
-  postBotGroupReply: typeof postBotGroupReply
-  ensureBotGroupTables: typeof ensureBotGroupTables
-  listBotGroups: typeof listBotGroups
-  listBotGroupListing: typeof listBotGroupListing
-  setBotGroupSidebarOrder: typeof setBotGroupSidebarOrder
-  setBotGroupLatest: typeof setBotGroupLatest
-  listLegacyBotGroups: typeof listLegacyBotGroups
-  getBotGroup: typeof getBotGroup
-  botGroupExists: typeof botGroupExists
-  putBotGroup: typeof putBotGroup
-  runBotGroupTransaction: typeof runBotGroupTransaction
-  deleteBotGroup: typeof deleteBotGroup
-}
+export type BotGroupStoreDbMethods = BotGroupMessagesDbMethods &
+  typeof botGroupReplyDbMethods & {
+    ensureBotGroupTables: typeof ensureBotGroupTables
+    listBotGroups: typeof listBotGroups
+    listBotGroupListing: typeof listBotGroupListing
+    setBotGroupSidebarOrder: typeof setBotGroupSidebarOrder
+    setBotGroupLatest: typeof setBotGroupLatest
+    listLegacyBotGroups: typeof listLegacyBotGroups
+    getBotGroup: typeof getBotGroup
+    botGroupExists: typeof botGroupExists
+    putBotGroup: typeof putBotGroup
+    runBotGroupTransaction: typeof runBotGroupTransaction
+    deleteBotGroup: typeof deleteBotGroup
+  }
 
 export function attachBotGroupStoreDb(ctor: { prototype: object }): void {
   Object.assign(ctor.prototype, {
@@ -291,8 +280,7 @@ export function attachBotGroupStoreDb(ctor: { prototype: object }): void {
     deleteBotGroup,
     listBotGroupMessages,
     listBotGroupRoomMessages,
-    listBotGroupRoomReplyWakes,
-    postBotGroupReply,
+    ...botGroupReplyDbMethods,
     getBotGroupMessage,
     getBotGroupRemoteAskMessage,
     getBotGroupOperationMessage,

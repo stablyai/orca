@@ -106,6 +106,7 @@ export function useMobileBotGroupTranscript(
   setError: (message: string | null) => void
 ) {
   const [room, dispatch] = useReducer(reduceRoomTranscript, { threadId, data: null })
+  const earlierReads = useRef(0)
   const data = room.threadId === threadId ? room.data : null
   const replyRefresh = useEffectEvent((id: string, thread: string | undefined) =>
     botGroupReplyRefresh(data, id, thread)
@@ -178,7 +179,11 @@ export function useMobileBotGroupTranscript(
           if (closed || current !== request) {
             return
           }
-          apply({ kind: 'recent', page: groupRead.interpret(reply) })
+          apply({
+            kind: 'recent',
+            page: groupRead.interpret(reply),
+            loadingEarlier: earlierReads.current > 0
+          })
           if (bots.kind === 'bots') {
             setBots(bots.bots)
             setNeedsYou((last) => (sameCounts(last, bots.needsYou) ? last : bots.needsYou))
@@ -206,6 +211,7 @@ export function useMobileBotGroupTranscript(
     if (!data?.hasEarlier) {
       return
     }
+    earlierReads.current += 1
     try {
       const result = groupRead.interpret(
         await groupRead.request(client, {
@@ -214,9 +220,11 @@ export function useMobileBotGroupTranscript(
           beforeSequence: data.messages[0]?.sequence
         })
       )
-      apply({ kind: 'earlier', page: result })
+      apply({ kind: 'earlier', page: result, loadingEarlier: earlierReads.current > 1 })
     } catch (error) {
       setError(String(error))
+    } finally {
+      earlierReads.current -= 1
     }
   }, [apply, client, groupId, threadId, data, setError])
   const timeline = useMemo(
