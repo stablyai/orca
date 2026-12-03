@@ -176,12 +176,16 @@ export function wireSplice(input: {
       if (isClientSource && dropLeadingClientFrame) {
         const shouldDrop = dropLeadingClientFrame
         dropLeadingClientFrame = undefined
-        if (shouldDrop(data, binary)) return
+        if (shouldDrop(data, binary)) {
+          return
+        }
       }
       if (!isClientSource && dropLeadingHostFrame) {
         const shouldDrop = dropLeadingHostFrame
         dropLeadingHostFrame = undefined
-        if (shouldDrop(data, binary)) return
+        if (shouldDrop(data, binary)) {
+          return
+        }
       }
       const bytes = frameBytes(data)
       if (

@@ -276,6 +276,9 @@ export class SpliceRelay extends DurableObject<Env> {
   }
 
   async isAlive(connId: string): Promise<boolean> {
+    if (this.authInFlight.has(connId)) {
+      return !this.closedDuringAuth.has(connId)
+    }
     if ((await this.state(connId)) === undefined) { return false }
     if (this.socket(connId, 'phone') !== null) { return true }
     await this.forget(connId) // its sockets died in a reset; drop the leftover state

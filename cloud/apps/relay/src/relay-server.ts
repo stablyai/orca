@@ -576,7 +576,9 @@ export function createRelayServer(
   const dataUpgradeHeaders = new WeakMap<IncomingMessage, string[]>()
   dataSockets.on('headers', (headers, request) => {
     const extra = dataUpgradeHeaders.get(request)
-    if (extra) headers.push(...extra)
+    if (extra) {
+      headers.push(...extra)
+    }
   })
   let preAuthConnections = 0
   let totalConnections = 0
@@ -803,12 +805,10 @@ export function createRelayServer(
           if (earlyAuthHeader !== undefined) {
             authenticated(source)
             let redundantAuthPending = true
-            const onPendingMessage = (data: RawData, binary: boolean): void => {
-              if (!redundantAuthPending) return
+            const onPendingMessage = (): void => {
+              // Redundant relay-auth can only arrive as the first frame while auth is in flight.
               redundantAuthPending = false
-              if (!binary && data.toString().startsWith('{"type":"relay-auth"')) {
-                return
-              }
+              webSocket.off('message', onPendingMessage)
             }
             webSocket.on('message', onPendingMessage)
             webSocket.once('close', () => webSocket.off('message', onPendingMessage))
@@ -816,7 +816,9 @@ export function createRelayServer(
               | ((data: RawData, binary: boolean) => boolean)
               | undefined => {
               webSocket.off('message', onPendingMessage)
-              if (!redundantAuthPending) return undefined
+              if (!redundantAuthPending) {
+                return undefined
+              }
               redundantAuthPending = false
               return (data: RawData, binary: boolean) =>
                 !binary && data.toString().startsWith('{"type":"relay-auth"')
@@ -939,7 +941,9 @@ export function createRelayServer(
                 true
               )
               .then((accepted) => {
-                if (accepted) dataUpgrade?.commitHostData()
+                if (accepted) {
+                  dataUpgrade?.commitHostData()
+                }
               })
               .catch((error: unknown) => {
                 console.warn(

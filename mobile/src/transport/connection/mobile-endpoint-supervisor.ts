@@ -33,12 +33,11 @@ import type { MobileEndpointCredentialRotator } from './mobile-endpoint-credenti
 export class MobileEndpointSupervisor {
   private bundle: MobileRelayCredentialBundle | null = null
   private stopped = false
-  private operationInFlight = false
   private operationOwner: SupervisorOperationOwner = 'none'
   private pendingReplace = false
   private pendingHedge: { inboundBefore: number; resumeGeneration: number } | null = null
-  // A forced race queued behind a relay operation; that operation's finally replays it.
   private replaceQueuedBehindRecovery = false
+  private recoveryQueuedBehindOperation = false
   private readonly nudgeRouter: MobileEndpointNudgeRouter
   private relayRotationPending = false
   private lastDemandAt = Number.NEGATIVE_INFINITY
@@ -70,10 +69,17 @@ export class MobileEndpointSupervisor {
         this.logRelay('retry paused until a screen opens this host, app resume, or network change')
     )
     this.relayReconnect.reportRecoveryTo(logical)
-    this.nudgeRouter = createSupervisorNudgeRouter({
+    const shared = {
       logical,
+      dependencies,
       controller: this.relayReconnect,
       isStopped: () => this.stopped,
+      isActive: () => this.isActive(),
+      bundle: () => this.bundle,
+      adoptBundle: (bundle: MobileRelayCredentialBundle) => (this.bundle = bundle)
+    }
+    this.nudgeRouter = createSupervisorNudgeRouter({
+      ...shared,
       isForeground: () => this.backgroundGrace.isForeground(),
       setForeground: (foreground) => this.setForeground(foreground),
       directProbe: () => this.directProbe,
@@ -91,43 +97,28 @@ export class MobileEndpointSupervisor {
       () => void this.recoverRelay(true, true)
     )
     this.sessionEstablisher = createSupervisorSessionEstablisher({
-      logical,
-      controller: this.relayReconnect,
-      dependencies,
+      ...shared,
       hostId,
       relay,
       hysteresis: this.hysteresis,
       leaseRotation: this.leaseRotation,
       directProbe: () => this.directProbe,
-      isActive: () => this.isActive(),
       isForeground: () => this.backgroundGrace.isForeground(),
-      isStopped: () => this.stopped,
-      bundle: () => this.bundle,
-      adoptBundle: (bundle) => (this.bundle = bundle),
       clearRotationPending: () => (this.relayRotationPending = false),
       logRelay: this.logRelay
     })
     this.credentialRotator = createSupervisorCredentialRotator({
-      logical,
-      dependencies,
-      controller: this.relayReconnect,
+      ...shared,
       sessionEstablisher: this.sessionEstablisher,
-      isStopped: () => this.stopped,
-      isActive: () => this.isActive(),
-      bundle: () => this.bundle,
-      adoptBundle: (bundle) => (this.bundle = bundle),
       recoverRelay: () => this.recoverRelay()
     })
     this.directProbe = createSupervisorDirectReturnProbe({
       dependencies,
       hysteresis: this.hysteresis,
       logical,
-      isActive: () => this.isActive(),
-      isOperationInFlight: () => this.operationInFlight,
-      onBeginOperation: () => {
-        this.operationInFlight = true
-        this.operationOwner = 'direct-probe'
-      },
+      isActive: shared.isActive,
+      isOperationInFlight: () => this.operationOwner !== 'none',
+      onBeginOperation: () => (this.operationOwner = 'direct-probe'),
       onDirectMigrated: async () => {
         this.leaseRotation.clear()
         this.relayRotationPending = false
@@ -182,10 +173,15 @@ export class MobileEndpointSupervisor {
   nudge = (reason: ForegroundNudgeReason): void => this.nudgeRouter.nudge(reason)
   setHeld = (held: boolean): void => this.relayReconnect.setHeld(held)
 
+  private clearQueuedWork(): void {
+    this.replaceQueuedBehindRecovery = false
+    this.recoveryQueuedBehindOperation = false
+    this.pendingHedge = null
+  }
+
   setForeground(foreground: boolean): void {
     if (!foreground) {
-      this.replaceQueuedBehindRecovery = false
-      this.pendingHedge = null
+      this.clearQueuedWork()
     }
     this.backgroundGrace.setForeground(foreground)
     if (foreground && this.relayRotationPending) {
@@ -205,8 +201,7 @@ export class MobileEndpointSupervisor {
 
   stop(): void {
     this.stopped = true
-    this.replaceQueuedBehindRecovery = false
-    this.pendingHedge = null
+    this.clearQueuedWork()
     this.directProbe.stop()
     this.unsubscribeState?.()
     this.unsubscribeState = null
@@ -214,13 +209,14 @@ export class MobileEndpointSupervisor {
   }
 
   private finishDirectProbeOperation(): void {
-    this.operationInFlight = false
     this.operationOwner = 'none'
     const hedge = this.pendingHedge
     this.pendingHedge = null
-    const needRecovery =
-      this.pendingReplace || this.relayRotationPending || this.logical.getState() !== 'connected'
-    if (needRecovery) {
+    if (
+      this.pendingReplace ||
+      this.relayRotationPending ||
+      this.logical.getState() !== 'connected'
+    ) {
       void this.recoverRelay(this.relayRotationPending)
     } else if (hedge) {
       void this.hedgeForegroundResume(hedge.inboundBefore, hedge.resumeGeneration)
@@ -231,7 +227,7 @@ export class MobileEndpointSupervisor {
     if (!this.isActive()) {
       return Promise.resolve()
     }
-    if (this.operationInFlight && this.operationOwner === 'direct-probe') {
+    if (this.operationOwner === 'direct-probe') {
       this.pendingHedge = { inboundBefore, resumeGeneration }
       this.directProbe.abort()
       return Promise.resolve()
@@ -242,7 +238,6 @@ export class MobileEndpointSupervisor {
   }
 
   // forceReplacement bypasses live-direct guards; ownsRecovery books cooldown and retires stale sessions on failure.
-  // Lease rotation leaves retry ownership to its timer.
   private async recoverRelay(
     forceReplacement = false,
     ownsRecovery = false,
@@ -251,10 +246,11 @@ export class MobileEndpointSupervisor {
     if (!this.isActive()) {
       return
     }
-    if (this.operationInFlight) {
+    if (this.operationOwner !== 'none') {
       this.pendingReplace ||= forceReplacement && ownsRecovery
       if (this.operationOwner !== 'direct-probe') {
         this.replaceQueuedBehindRecovery ||= forceReplacement && ownsRecovery
+        this.recoveryQueuedBehindOperation ||= !forceReplacement
       } else if (forceReplacement || this.relayReconnect.needsRecovery(this.logical.getState())) {
         this.directProbe.abort()
       }
@@ -263,23 +259,19 @@ export class MobileEndpointSupervisor {
     forceReplacement ||= this.pendingReplace
     ownsRecovery ||= this.pendingReplace
     this.pendingReplace = false
-    // Give connecting/handshaking direct its grace period before unforced relay recovery.
     if (!forceReplacement && !this.relayReconnect.needsRecovery(this.logical.getState())) {
       return
     }
-    // Share cooldown across overlapping resume, revival and lease failures to prevent reconnect churn.
     const deferral = this.relayReconnect.deferral()
     if (deferral) {
-      // Without a dial, no session was disproven; keep intent queued for forced recovery after cooldown.
       this.pendingReplace ||= ownsRecovery
       this.logDeferral(deferral)
       return
     }
-    this.operationInFlight = true
     this.operationOwner = 'relay'
     this.replaceQueuedBehindRecovery = false
+    this.recoveryQueuedBehindOperation = false
     let retryAfterOperation = false
-    // Only an operation that withdrew without dialing replays a queued race; a failed dial books its own retry.
     let withdrewWithoutDial = false
     try {
       const outcome = await executeRelayRecoveryDial({
@@ -301,14 +293,18 @@ export class MobileEndpointSupervisor {
       }
       ;({ retryAfterOperation, withdrewWithoutDial } = outcome)
     } finally {
-      this.operationInFlight = false
       this.operationOwner = 'none'
       if (forceReplacement && this.relayRotationPending && this.isActive()) {
         this.leaseRotation.armRetry(this.relayReconnect.retryDelayMs(5000))
       }
-      const replay = withdrewWithoutDial && this.replaceQueuedBehindRecovery && this.pendingReplace
+      const replayReplace =
+        withdrewWithoutDial && this.replaceQueuedBehindRecovery && this.pendingReplace
+      const replayRecovery =
+        this.recoveryQueuedBehindOperation &&
+        this.relayReconnect.needsRecovery(this.logical.getState())
       this.replaceQueuedBehindRecovery = false
-      if ((retryAfterOperation || replay) && this.isActive()) {
+      this.recoveryQueuedBehindOperation = false
+      if ((retryAfterOperation || replayReplace || replayRecovery) && this.isActive()) {
         this.recoverRelay().catch((error: unknown) =>
           this.logRelay('relay recovery replay failed', String(error).slice(0, 80))
         )

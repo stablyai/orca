@@ -188,7 +188,7 @@ describe('mobile E2EE v2 client session', () => {
           if (!out) {
             throw new Error('bad mac')
           }
-          return out.buffer.slice(out.byteOffset, out.byteOffset + out.byteLength)
+          return out.slice().buffer
         },
         secretboxSeal: (message: ArrayBuffer, nonce: ArrayBuffer, key: ArrayBuffer) => {
           const out = nacl.secretbox(
@@ -196,7 +196,7 @@ describe('mobile E2EE v2 client session', () => {
             new Uint8Array(nonce),
             new Uint8Array(key)
           )
-          return out.buffer.slice(out.byteOffset, out.byteOffset + out.byteLength)
+          return out.slice().buffer
         }
       }
       const stubCodec = {

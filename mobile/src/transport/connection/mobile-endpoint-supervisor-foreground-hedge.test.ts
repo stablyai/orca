@@ -236,4 +236,49 @@ describe('foreground relay hedge and direct probe preemption', () => {
       supervisor.stop()
     }
   })
+
+  it('replays a relay drop that happened during a failed foreground hedge after cooldown', async () => {
+    vi.useFakeTimers()
+    const logical = new TrackedInboundLogicalClient('connected', 'relay')
+    let rejectHedge!: (error: Error) => void
+    logical.migrateTo.mockImplementationOnce(async () => {
+      await new Promise<void>((_, reject) => {
+        rejectHedge = reject
+      })
+    })
+    const openRelay = vi.fn(() => new FakeRelaySession('connected'))
+    const supervisor = new MobileEndpointSupervisor(
+      logical,
+      host.id,
+      relay,
+      dependencies({
+        openRelay,
+        resolveRelay: vi.fn().mockRejectedValueOnce(new Error('director unavailable')),
+        directUnavailable: true
+      })
+    )
+    await supervisor.start()
+    try {
+      supervisor.setForeground(false)
+      await vi.advanceTimersByTimeAsync(5_000)
+      supervisor.setForeground(true)
+      await vi.advanceTimersByTimeAsync(RELAY_FOREGROUND_HEDGE_MS)
+      expect(openRelay).toHaveBeenCalledTimes(1)
+
+      // Retained relay disconnects while the foreground hedge owns the operation.
+      logical.publishState('disconnected')
+      // The speculative hedge then fails without scheduling its own retry.
+      rejectHedge(new Error('transient hedge dial failure'))
+      await vi.advanceTimersByTimeAsync(0)
+      // Cooldown must defer the replay rather than redialing immediately.
+      expect(openRelay).toHaveBeenCalledTimes(1)
+
+      // Once cooldown elapses, the queued ordinary recovery reconnects.
+      await vi.advanceTimersByTimeAsync(5_000)
+      expect(openRelay).toHaveBeenCalledTimes(2)
+      expect(logical.getState()).toBe('connected')
+    } finally {
+      supervisor.stop()
+    }
+  })
 })
