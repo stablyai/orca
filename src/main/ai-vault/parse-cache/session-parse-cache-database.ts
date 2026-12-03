@@ -118,7 +118,7 @@ export class SessionParseCacheDatabase {
   /** Read parse and scope cwds without decoding cached sessions. */
   readScopeCwds(paths: readonly string[]) {
     const parsed = this.run((db) => readScopeCwdRows(db, paths, 'parsed'), undefined, paths.length)
-    const read = this.run((db) => readScopeCwdRows(db, paths, 'read'), undefined)
+    const read = this.run((db) => readScopeCwdRows(db, paths, 'read'), undefined, paths.length)
     const found = parsed ?? new Map<string, SessionScopeCwdLookup>()
     for (const [path, row] of read ?? []) {
       found.set(path, { ...found.get(path), ...row })

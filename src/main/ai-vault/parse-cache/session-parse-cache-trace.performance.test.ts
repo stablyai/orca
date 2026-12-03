@@ -1,7 +1,7 @@
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import { setActiveSink } from '../../observability/tracer'
 import { isRecord } from '../../../shared/agent-status/child-work/agent-status-child-work-value-guards'
 import {
@@ -22,6 +22,7 @@ it.each([5, 50])('reports one SQLite span when a scan reuses %i persisted rows',
   const options = { ...roots, unlimited: true }
   const persistence = { filePath: join(root, 'session-parse-cache.json'), appVersion: 'test' }
   try {
+    vi.useFakeTimers({ toFake: ['Date', 'performance'] })
     for (let index = 0; index < rows; index++) {
       const sessionId = `aaaaaaaa-bbbb-4ccc-8ddd-${String(index).padStart(12, '0')}`
       await writeJsonlFile(join(roots.claudeProjectsDir, 'project', `${sessionId}.jsonl`), [
@@ -61,6 +62,7 @@ it.each([5, 50])('reports one SQLite span when a scan reuses %i persisted rows',
       }
     ])
   } finally {
+    vi.useRealTimers()
     setActiveSink(null)
     resetSessionParseCachePersistenceForTests()
     resetSessionParseCacheForTests()
