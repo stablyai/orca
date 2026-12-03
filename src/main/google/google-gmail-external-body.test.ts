@@ -190,3 +190,45 @@ it('keeps external text when revising, replying and forwarding, and refuses unav
   expect(replaced.saved).toEqual(['Explicit replacement'])
   expect(replaced.requested).toEqual([])
 })
+
+it('defers a separate body when only the next message framing exceeds the page budget', async () => {
+  const text = 'a'.repeat(15_600)
+  const inline = original({
+    mimeType: 'text/plain',
+    body: { data: Buffer.from(text).toString('base64url') }
+  })
+  const body = 'Deferred report'
+  const external = {
+    ...original({ mimeType: 'text/plain', body: { attachmentId: 'body' } }),
+    id: '7890abcdef123456'
+  }
+  const last = {
+    ...original({
+      mimeType: 'text/plain',
+      body: { data: Buffer.from('Last report').toString('base64url') }
+    }),
+    id: 'abcdef1234567890'
+  }
+  const ref = `gmail:thread:${inline.threadId}`
+  const deferred = gmail(inline, body, true, [external, last])
+  const page = await readGmail(deferred.api, { ref })
+  expect(page.messages.map((message) => message.body)).toEqual([text])
+  expect(page.nextOffset).toBe(15_600)
+  expect(deferred.requested.some((url) => url.includes('/attachments/'))).toBe(false)
+
+  const resumed = gmail(inline, body, false, [external, last])
+  const next = await readGmail(resumed.api, { ref, offset: page.nextOffset })
+  expect(next.messages.map((message) => message.body)).toEqual([body, 'Last report'])
+  expect(next.nextOffset).toBeUndefined()
+  expect(resumed.requested.filter((url) => url.includes('/attachments/'))).toHaveLength(1)
+  await expect(readGmail(deferred.api, { ref, offset: page.nextOffset })).rejects.toThrow(
+    'Body unavailable'
+  )
+
+  // Skipping an external body still requires its decoded length to locate a later offset.
+  const skipped = gmail(inline, body, false, [external, last])
+  const tail = await readGmail(skipped.api, { ref, offset: 15_600 + body.length })
+  expect(tail.messages.map((message) => message.body)).toEqual(['Last report'])
+  expect(tail.nextOffset).toBeUndefined()
+  expect(skipped.requested.filter((url) => url.includes('/attachments/'))).toHaveLength(1)
+})

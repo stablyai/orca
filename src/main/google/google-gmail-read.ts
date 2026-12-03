@@ -164,15 +164,7 @@ export async function readGmail(
     if (nextOffset !== undefined) {
       break
     }
-    const body = await gmailBodyText(api, message)
     const before = seen
-    // An empty body still takes one position so a page of attachment-only messages moves the cursor.
-    seen += Math.max(1, body.length)
-    // Bodies an earlier page already showed are skipped.
-    if (start >= seen) {
-      continue
-    }
-    const from = Math.max(0, start - before)
     const who = {
       from: clipHeader(header(message, 'From')),
       to: clipHeader(header(message, 'To')),
@@ -188,9 +180,17 @@ export async function readGmail(
       attachments.length * ATTACHMENT_LINE_CHARS
     const room = TOOL_TEXT_PAGE_CHARS - shown - framing
     if (views.length > 0 && room <= 0) {
-      nextOffset = before + from
+      nextOffset = before
       break
     }
+    const body = await gmailBodyText(api, message)
+    // An empty body still takes one position so a page of attachment-only messages moves the cursor.
+    seen += Math.max(1, body.length)
+    // Bodies an earlier page already showed are skipped.
+    if (start >= seen) {
+      continue
+    }
+    const from = Math.max(0, start - before)
     // The first message on a page always shows some text, so --offset always moves on.
     const text = sliceAtCodeUnitLimit(body.slice(from), Math.max(room, MIN_FIRST_TEXT_CHARS))
     shown += text.length + framing
