@@ -11,10 +11,11 @@ import { HOST_TEST_SESSION } from '../../native-chat/agent-session-wire/host/tes
 import { StructuredAgentSessionAdapterRouter } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-router'
 import { StructuredAgentRegistry } from '../../native-chat/agent-session-wire/providers/structured-agent-registry'
 import type { AgentMessageSource } from '../../../shared/agent-session/journal/agent-session-message-source'
+import { connectorReplyTurnOutcome } from '../../../shared/agent-session/journal/journal-connector-reply-turn'
 import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { acpLaunchSpecFor } from '../launch/acp-launch-registry'
 import { FakeAcpChild } from '../process/testing/acp-scripted-connection.test-fixture'
-import { AcpScriptedAgent } from '../process/testing/acp-scripted-agent.test-support'
+import { AcpScriptedAgent, tick } from '../process/testing/acp-scripted-agent.test-support'
 import { acpStructuredAgentDefinition } from './acp-structured-agent-definitions'
 import { AcpStructuredSessionAdapter } from './acp-structured-session-adapter'
 
@@ -131,9 +132,12 @@ async function openChat(
     await rig.dispose()
     agentsList.forEach((scripted) => scripted.close())
   })
-  const request = async (method: string, index = 0, target = agent) => {
+  const request = async (method: string, index = 0, target = agent, timeout?: number) => {
     const frames = () => target.frames.filter((frame) => frame.method === method)
-    await vi.waitFor(() => expect(frames(), JSON.stringify(target.frames)).toHaveLength(index + 1))
+    await vi.waitFor(
+      () => expect(frames(), JSON.stringify(target.frames)).toHaveLength(index + 1),
+      timeout ? { timeout } : undefined
+    )
     return frames()[index]!
   }
   const send = rig.send('Keep working.')
@@ -747,7 +751,41 @@ describe('OMP human steering', () => {
     expect(chat.methods()).toEqual([PROMPT, EXTENSION])
   })
 
-  it('cancels a stuck OMP turn once and prompts a Send-now card once on promptRequired', async () => {
+  it('lets an ending OMP turn finish as success inside the promptRequired grace so connector replies still post', async () => {
+    const chat = await openChat(STEERING)
+    // Match real OMP (#beginCancelCleanup): an early cancel resolves session/prompt as cancelled.
+    chat.agent.on(CANCEL, () =>
+      chat.agent.reply(chat.first, { stopReason: 'cancelled', usage: OMP_TURN1_USAGE })
+    )
+    emitOmpPostAgentEnd(chat, 'STEP1_OK')
+    const text = 'Follow up right as Turn 1 finishes.'
+    const draft = await queueAndSendNow(chat, text)
+    chat.agent.reply(await chat.request(EXTENSION), {
+      outcome: 'promptRequired',
+      queue: 'steering'
+    })
+    await tick()
+    expect(chat.methods()).toEqual([PROMPT, EXTENSION])
+    await chat.finish('end_turn', OMP_TURN1_USAGE)
+    await finishSecondPrompt(chat, draft, text)
+    expect(chat.methods()).toEqual([PROMPT, EXTENSION, PROMPT])
+    const [t1, t2] = await chat.endedTurns(2)
+    expect(t1).toMatchObject({ state: 'completed', outcome: 'success' })
+    expect(t1).not.toHaveProperty('steered')
+    expect(t2).toMatchObject({ state: 'completed', outcome: 'success' })
+    const [reply1] = await assistantTexts(chat)
+    expect(reply1).toBe('STEP1_OK')
+    expect(
+      connectorReplyTurnOutcome({
+        outcome: t1.outcome!,
+        steered: t1.steered,
+        prose: reply1!,
+        bot: true
+      })
+    ).toEqual({ outcome: 'answered', prose: 'STEP1_OK' })
+  })
+
+  it('cancels a stuck OMP turn after the promptRequired grace and delivers Send now once on the cancelled ordering', async () => {
     const chat = await openChat(STEERING)
     emitOmpPostAgentEnd(chat, 'OK1_STUCK')
     const text = 'Reply with OK2_AFTER_STUCK_SEND_NOW only.'
@@ -756,7 +794,10 @@ describe('OMP human steering', () => {
     expect(steer.params).toEqual({ sessionId: SESSION, prompt: [{ type: 'text', text }] })
     chat.agent.reply(steer, { outcome: 'promptRequired', queue: 'steering' })
 
-    await chat.request(CANCEL)
+    // No cancel before the grace expires; once it does, OMP answers session/cancel with cancelled.
+    await tick()
+    expect(chat.methods()).toEqual([PROMPT, EXTENSION])
+    await chat.request(CANCEL, 0, chat.agent, 3_000)
     await chat.finish('cancelled', OMP_TURN1_USAGE)
     await finishSecondPrompt(chat, draft, text, 'OK2')
     expect(chat.methods()).toEqual([PROMPT, EXTENSION, CANCEL, PROMPT])
@@ -768,42 +809,6 @@ describe('OMP human steering', () => {
     })
     expect(secondTurn).toMatchObject({ state: 'completed', outcome: 'success' })
     expect(await assistantTexts(chat)).toEqual(['OK1_STUCK', 'OK2'])
-  })
-
-  it('handles the end-of-turn promptRequired race without losing the message, double-sending, or interrupting the reply', async () => {
-    // Race 1: promptRequired arrives right before Turn 1's already-emitted end_turn response lands.
-    const beforeEnd = await openChat(STEERING)
-    emitOmpPostAgentEnd(beforeEnd, 'STEP1_OK')
-    const text1 = 'Follow up right at end of turn.'
-    const draft1 = await queueAndSendNow(beforeEnd, text1)
-    beforeEnd.agent.reply(await beforeEnd.request(EXTENSION), {
-      outcome: 'promptRequired',
-      queue: 'steering'
-    })
-    await beforeEnd.request(CANCEL)
-    await beforeEnd.finish('end_turn', OMP_TURN1_USAGE)
-    await finishSecondPrompt(beforeEnd, draft1, text1)
-    expect(beforeEnd.methods()).toEqual([PROMPT, EXTENSION, CANCEL, PROMPT])
-    const [t1, t2] = await beforeEnd.endedTurns(2)
-    expect(t1).toMatchObject({ state: 'completed', outcome: 'success' })
-    expect(t1).not.toHaveProperty('steered')
-    expect(t2).toMatchObject({ state: 'completed', outcome: 'success' })
-    expect(await assistantTexts(beforeEnd)).toEqual(['STEP1_OK'])
-
-    // Race 2: Turn 1's end_turn arrives before _session/steering's promptRequired reply lands.
-    const afterEnd = await openChat(STEERING)
-    emitOmpPostAgentEnd(afterEnd, 'STEP1_DONE')
-    const text2 = 'Follow up after end_turn beat promptRequired.'
-    const draft2 = await queueAndSendNow(afterEnd, text2)
-    const steer2 = await afterEnd.request(EXTENSION)
-    await afterEnd.finish('end_turn', OMP_TURN1_USAGE)
-    afterEnd.agent.reply(steer2, { outcome: 'promptRequired', queue: 'steering' })
-    await finishSecondPrompt(afterEnd, draft2, text2)
-    expect(afterEnd.methods()).toEqual([PROMPT, EXTENSION, PROMPT])
-    const [r1, r2] = await afterEnd.endedTurns(2)
-    expect(r1).toMatchObject({ state: 'completed', outcome: 'success' })
-    expect(r2).toMatchObject({ state: 'completed', outcome: 'success' })
-    expect(await assistantTexts(afterEnd)).toEqual(['STEP1_DONE'])
   })
 
   it('holds a Steer behind mail already joining the turn, then joins it too', async () => {

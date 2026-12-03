@@ -4,6 +4,7 @@ import type { ProviderTimelineEvent } from '../../native-chat/agent-session-time
 import { ANTIGRAVITY_ACP_DIALECT } from '../acp-dialects/antigravity-dialect'
 import { OMP_ACP_DIALECT } from '../acp-dialects/omp-dialect'
 import { AcpStructuredLane } from '../journal/acp-structured-lane'
+import { ACP_PROMPT_REQUIRED_GRACE_MS } from './acp-pending-steers'
 import { AcpStructuredTurns } from './acp-structured-turns'
 
 it('injects mail when journal backpressure releases the already running prompt turn', async () => {
@@ -258,5 +259,74 @@ it('never marks a steer-cancel whose session the agent lost as steered', async (
     expect(ends.at(-1)).not.toHaveProperty('steered')
   } finally {
     lane.dispose()
+  }
+})
+
+it('cancels on promptRequired only after the settle grace and clears the timer on stop or dispose', async () => {
+  vi.useFakeTimers()
+  const open = () => {
+    const lane = new AcpStructuredLane({
+      sink: { tryAppendTransition: () => ({ accepted: true }) },
+      sessionId: 'chat',
+      providerSessionId: 'omp-session',
+      agent: 'omp',
+      agentName: 'OMP',
+      generation: 'generation',
+      dialect: OMP_ACP_DIALECT,
+      logger: createStructuredAgentSessionLogger(),
+      onInputAccepted: (id) => turns.accept(id),
+      onFailed: expect.unreachable
+    })
+    const first = Promise.withResolvers<{ stopReason: 'end_turn' | 'cancelled' }>()
+    const prompt = vi.fn(() => first.promise)
+    const cancel = vi.fn(async () => {})
+    const requestExtension = vi.fn(async () => ({ outcome: 'promptRequired', queue: 'steering' }))
+    const turns = new AcpStructuredTurns({
+      connection: { prompt, cancel, requestExtension },
+      lane,
+      steeringSessionId: 'omp-session',
+      withdrawRequests: () => {},
+      agentName: 'OMP',
+      now: () => 10,
+      settle: () => {},
+      sessionLost: () => expect.unreachable()
+    })
+    turns.dispatch({ clientMessageId: 'turn-1', requestedAt: 1, prompt: [] }, 'cancel')
+    turns.dispatch(
+      { clientMessageId: 'steer-1', requestedAt: 2, prompt: [{ type: 'text', text: 'Next' }] },
+      'steer'
+    )
+    return { lane, first, cancel, requestExtension, turns }
+  }
+  try {
+    // Stuck prompt: no cancel before the grace expires, one cancel when it does.
+    const stuck = open()
+    await Promise.resolve()
+    expect(stuck.requestExtension).toHaveBeenCalledTimes(1)
+    await vi.advanceTimersByTimeAsync(ACP_PROMPT_REQUIRED_GRACE_MS - 1)
+    expect(stuck.cancel).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(1)
+    expect(stuck.cancel).toHaveBeenCalledTimes(1)
+    stuck.first.resolve({ stopReason: 'cancelled' })
+    await Promise.resolve()
+    stuck.lane.dispose()
+
+    // Clearing on stop() and end() leaves no timer to fire later.
+    for (const action of ['stop', 'end'] as const) {
+      const chat = open()
+      await Promise.resolve()
+      expect(chat.requestExtension).toHaveBeenCalledTimes(1)
+      if (action === 'stop') {
+        chat.turns.stop(20)
+      } else {
+        chat.turns.end('disposed')
+      }
+      await vi.advanceTimersByTimeAsync(ACP_PROMPT_REQUIRED_GRACE_MS)
+      expect(chat.cancel).not.toHaveBeenCalled()
+      chat.first.resolve({ stopReason: 'end_turn' })
+      chat.lane.dispose()
+    }
+  } finally {
+    vi.useRealTimers()
   }
 })
