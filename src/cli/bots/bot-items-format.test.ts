@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { BotItem, BotItemEvent } from '../../shared/bots/bot-items'
-import { formatBotItemShow } from './bot-items-format'
+import { botItemJsonView } from './bot-item-cli-status'
+import { formatBotItemSearch, formatBotItemShow } from './bot-items-format'
 
 const item: BotItem = {
   uid: 'i-1',
@@ -80,5 +81,53 @@ describe('formatBotItemShow', () => {
     expect(formatBotItemShow({ item: { ...item, links: links(52) }, events: [] }, 4_000)).toContain(
       '  2 earlier links; --json lists them all'
     )
+  })
+})
+
+describe('formatBotItemSearch', () => {
+  const view = {
+    botId: 'b1',
+    botName: 'Helper',
+    items: [item],
+    matches: [
+      {
+        item: 7,
+        score: 767,
+        events: [{ eventId: 'e3', kind: 'commented', at: 1_000, snippet: '…跑过【审核队】列…' }]
+      }
+    ],
+    nextCursor: 's767:7'
+  }
+
+  it('puts each matched comment under its item, indented, and prints the cursor', () => {
+    const lines = formatBotItemSearch(view, 2_000_000).split('\n')
+    expect(lines[0]).toMatch(/^7 {2}In progress {2}Header polish/)
+    expect(lines[1]).toBe('    e3 commented · …跑过【审核队】列…')
+    expect(lines[2]).toBe('More: --cursor s767:7')
+  })
+
+  it('says so when nothing matched', () => {
+    expect(
+      formatBotItemSearch({ botId: 'b1', botName: 'Helper', items: [], matches: [] }, 2_000_000)
+    ).toBe('Helper has no items matching that.')
+  })
+
+  it('keeps the --json shape of a list: the same items, with the matches beside them', () => {
+    const printed = botItemJsonView(view)
+    expect(Object.keys(printed).sort()).toEqual([
+      'botId',
+      'botName',
+      'items',
+      'matches',
+      'nextCursor'
+    ])
+    expect(printed.items).toEqual([{ ...item, status: 'in_progress' }])
+    expect(printed.matches).toEqual([
+      {
+        item: 7,
+        score: 767,
+        events: [{ eventId: 'e3', kind: 'commented', at: 1_000, snippet: '…跑过【审核队】列…' }]
+      }
+    ])
   })
 })

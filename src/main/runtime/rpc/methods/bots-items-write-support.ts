@@ -13,6 +13,7 @@ import { botNotFound } from '../../../bots/bot-request-policy'
 import { BotItemError } from '../../../bots/bot-item-error'
 import type { BotItemLinkInput, BotItemWriteOutcome } from '../../../bots/bot-items-input'
 import type { BotItemsRemote } from '../../../bots/bot-items-ops'
+import type { ItemSearchCursor } from '../../../bots/bot-items-search'
 import type { BotItemRecord } from '../../../bots/bot-items-schema'
 import { noteBotItemWrite } from '../../../bots/bot-item-chat-notes'
 import { notifyBotItemQuestion } from '../../../bots/bot-item-question-notice'
@@ -147,4 +148,13 @@ export function parseCursor(
 
 export function pageSize(limit: number | undefined, fallback: number, max: number): number {
   return Math.min(Math.max(1, Math.floor(limit ?? fallback)), max)
+}
+
+/** A search cursor as a search printed it: its `s` keeps a list's cursor from being taken for one. */
+export function parseSearchCursor(cursor: string | undefined): ItemSearchCursor | undefined {
+  const match = cursor ? /^s(\d+):(\d+)$/.exec(cursor) : null
+  if (cursor && !match) {
+    throw new BotItemError('invalid_argument', 'That --cursor is not one this search printed.')
+  }
+  return match ? { score: Number(match[1]), number: Number(match[2]) } : undefined
 }

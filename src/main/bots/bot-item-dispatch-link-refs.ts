@@ -23,6 +23,7 @@ const OP_LINK_BEHAVIOR: Record<BotItemsOp, BotItemsDispatchLinkBehavior> = {
   linkedDispatchRefs: 'neutral',
   workingDispatchItemUids: 'neutral',
   list: 'neutral',
+  search: 'neutral',
   needsYou: 'neutral',
   viewRows: 'neutral',
   showRows: 'neutral',
