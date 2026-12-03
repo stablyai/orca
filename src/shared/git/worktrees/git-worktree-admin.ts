@@ -97,14 +97,15 @@ async function readWorktreeAdminDirectories(
 export async function doesLinkedWorktreeAdminMatchPath(
   adminDir: string,
   worktreePath: string,
-  options: GitAdminReadOptions = {}
+  options: GitAdminReadOptions = {},
+  relativeBaseDir: string = adminDir
 ): Promise<boolean> {
   const hostPath = resolveWorktreeHostPath(worktreePath, options)
   if (!hostPath) {
     return false
   }
   const gitdir = await readGitAdminFile(path.join(adminDir, 'gitdir'), options.signal)
-  const target = gitdir && resolveGitMetadataPath(adminDir, gitdir, options)
+  const target = gitdir && resolveGitMetadataPath(relativeBaseDir, gitdir, options)
   const pathLib = hostPathLib(options.platform)
   return (
     !!target &&

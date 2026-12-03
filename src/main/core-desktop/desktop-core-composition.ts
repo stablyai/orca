@@ -21,8 +21,7 @@ import { startCodexHooks } from '../codex/hooks/reconciliation/codex-hook-reconc
 import { hydrateAgentCliShellPath } from '../agent-hooks/installation/local-agent-cli-presence'
 // oxfmt-ignore
 import { isAgentStatusHooksEnabledForAgent, isAgentStatusHooksSwitchedOnForAgent } from '../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
-import { startHostManagedAgentHooks } from '../agent-hooks/installation/managed-agent-hook-startup'
-import { registerAgentHookConsentIpc } from '../agent-hooks/installation/agent-hook-consent-ipc'
+import { reconcileStartupManagedAgentHooks } from '../agent-hooks/installation/managed-agent-hook-startup'
 import { shouldInstallManagedHooks } from '../startup/configure-process'
 import { installFirstWorkRenameHookSubscription } from '../agent-hooks/first-work/first-work-rename-hook-subscription'
 import { installAgentTurnWorktreeActivity } from '../agent-hooks/runtime/agent-turn-worktree-activity'
@@ -265,7 +264,6 @@ export async function composeDesktopCore(
   installFirstWorkRenameHookSubscription(firstWorkRenameDeps(store, runtime))
   installAgentTurnWorktreeActivity()
   await initializeMainProcessPlugins(core, store)
-  registerAgentHookConsentIpc(store, { shouldHydrateShellPath: paths.isPackaged })
   startBrowserAutomation(core, runtime, native, paths.userData)
   let releaseProviderMaintenance: () => void = () => {}
   const providerMaintenanceReady = new Promise<void>((resolve) => {
@@ -307,7 +305,8 @@ export async function composeDesktopCore(
     }
   })
   if (shouldInstallManagedHooks(!paths.isPackaged)) {
-    core.installRemoteManagedAgentHooks = startHostManagedAgentHooks(store, {
+    void reconcileStartupManagedAgentHooks({
+      getSettings: () => store.getSettings(),
       isQuitting: native.isQuitting,
       shouldHydrateShellPath: paths.isPackaged
     })

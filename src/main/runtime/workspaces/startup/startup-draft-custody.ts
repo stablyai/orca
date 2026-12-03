@@ -1,4 +1,6 @@
+import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
+import type { LaunchedAgentForeground } from '../../terminal/wait/launched-agent-foreground'
 import type { RuntimeTerminalWaiterRegistry } from '../../terminal/wait/terminal-waiter-registry'
 import { holdTerminalInputCustody } from '../../terminal/wait/terminal-input-custody'
 import {
@@ -11,13 +13,48 @@ import {
   type WorktreeStartupReadinessHost
 } from './runtime-worktree-startup-readiness'
 
+const HOOK_SUBMIT_FOREGROUND_TIMEOUT_MS = 2_000
+
 export type StartupDraftCustodyHost = {
   readiness: WorktreeStartupReadinessHost
   waiters: RuntimeTerminalWaiterRegistry
   readPty: (ptyId: string) => RuntimePtyWorktreeRecord | undefined
   lifecycleSignal: (ptyId: string) => AbortSignal
   isStopRequested: (ptyId: string) => boolean
+  readForeground?: (ptyId: string, agent: TuiAgent) => Promise<LaunchedAgentForeground>
   assertRewrittenAllowed?: (text: string) => Promise<void>
+}
+
+async function confirmHookSubmitForeground(
+  readForeground: StartupDraftCustodyHost['readForeground'],
+  ptyId: string,
+  agent: TuiAgent,
+  signal: AbortSignal
+): Promise<LaunchedAgentForeground> {
+  if (!readForeground || signal.aborted) {
+    return 'unknown'
+  }
+  let timer: NodeJS.Timeout | undefined
+  let onAbort: (() => void) | undefined
+  try {
+    return await Promise.race([
+      Promise.resolve()
+        .then(() => readForeground(ptyId, agent))
+        .catch((): LaunchedAgentForeground => 'unknown'),
+      new Promise<LaunchedAgentForeground>((resolve) => {
+        onAbort = (): void => resolve('unknown')
+        signal.addEventListener('abort', onAbort, { once: true })
+        timer = setTimeout(() => resolve('unknown'), HOOK_SUBMIT_FOREGROUND_TIMEOUT_MS)
+      })
+    ])
+  } finally {
+    if (timer !== undefined) {
+      clearTimeout(timer)
+    }
+    if (onAbort !== undefined) {
+      signal.removeEventListener('abort', onAbort)
+    }
+  }
 }
 
 /** The draft belongs to the process its handle named at capture: closing the window keeps it, a replacement never gets it. */
@@ -73,6 +110,33 @@ export function pasteStartupDraftInCustody(
       assertOriginal()
       if (host.isStopRequested(target.ptyId)) {
         throw new Error('terminal_not_writable')
+      }
+      if (shouldSubmit) {
+        // Hook-added Enter turns a draft into command execution; require positive agent foreground proof.
+        const foreground = await confirmHookSubmitForeground(
+          host.readForeground,
+          target.ptyId,
+          draft.agent,
+          stop.signal
+        )
+        assertOriginal()
+        if (host.isStopRequested(target.ptyId)) {
+          throw new Error('terminal_not_writable')
+        }
+        if (foreground === 'shell') {
+          console.warn(
+            '[worktree-create] refusing startup draft with hook-added Enter: shell replaced agent',
+            { ptyId: target.ptyId, agent: draft.agent }
+          )
+          return
+        }
+        if (foreground !== 'agent') {
+          console.warn(
+            '[worktree-create] withholding hook-added Enter on startup draft: foreground agent not confirmed',
+            { ptyId: target.ptyId, agent: draft.agent, foreground }
+          )
+          shouldSubmit = false
+        }
       }
       if (finalText.length > 0 || shouldSubmit) {
         const payload =

@@ -3,6 +3,7 @@ import { ORCA_AGENT_HOOKS_DISABLED_ENV } from '../../shared/agent-hook-listener/
 import { buildPosixScrubSafeEnvRestoreLines } from '../../shared/agent-hook-listener/transport/agent-hook-scrub-safe-env'
 import { buildWindowsAgentHookPostCommand } from '../agent-hooks/installation/commands/windows-agent-hook-post-command'
 import {
+  WINDOWS_HOOK_ENDPOINT_LOAD_COMMAND,
   buildPosixHookPayloadCapture,
   buildPosixHookSpoolLines,
   buildWindowsHookEnvironmentGuardLines
@@ -16,27 +17,38 @@ export function buildCommandCodeManagedScript(
   if (target === 'local' && process.platform === 'win32') {
     return [
       '@echo off',
-      'setlocal',
+      'setlocal DisableDelayedExpansion',
       `if "%${ORCA_AGENT_HOOKS_DISABLED_ENV}%"=="1" exit /b 0`,
-      'if "%ORCA_AGENT_HOOK_PORT%"=="" if defined ORCA_AGENT_HOOK_ENDPOINT if exist "%ORCA_AGENT_HOOK_ENDPOINT%" call "%ORCA_AGENT_HOOK_ENDPOINT%" 2>nul',
+      // The pane may still carry a port and token from before Orca restarted.
+      WINDOWS_HOOK_ENDPOINT_LOAD_COMMAND,
       'if "%ORCA_AGENT_HOOK_TOKEN%"=="" if not "%ORCA_AGENT_HOOK_PORT%"=="" call :sourceEndpointByPort',
       ...buildWindowsHookEnvironmentGuardLines(),
       buildWindowsAgentHookPostCommand('command-code'),
       'exit /b 0',
       ':sourceEndpointByPort',
       'if not defined APPDATA exit /b 0',
-      'if exist "%APPDATA%\\orca-dev\\agent-hooks" for /r "%APPDATA%\\orca-dev\\agent-hooks" %%F in (endpoint.cmd) do call :maybeSourceEndpoint "%%~fF"',
-      // Per-worktree `pnpm dev` profiles live one level down; FOR /R cannot take a FOR variable as its root.
-      'if "%ORCA_AGENT_HOOK_TOKEN%"=="" if exist "%APPDATA%\\orca-dev-wt" for /d %%P in ("%APPDATA%\\orca-dev-wt\\*") do call :scanEndpointDir "%%~fP\\agent-hooks"',
-      'if "%ORCA_AGENT_HOOK_TOKEN%"=="" if exist "%APPDATA%\\orca\\agent-hooks" for /r "%APPDATA%\\orca\\agent-hooks" %%F in (endpoint.cmd) do call :maybeSourceEndpoint "%%~fF"',
+      // CALL reparses arguments, so pass paths through variables and read the port without a child cmd.
+      'set "ORCA_COMMAND_CODE_ENDPOINT_DIR=%APPDATA%\\orca-dev\\agent-hooks"',
+      'call :scanEndpointDir',
+      // Per-worktree profiles live one level down; FOR /R needs a literal root.
+      'if not defined ORCA_AGENT_HOOK_TOKEN if exist "%APPDATA%\\orca-dev-wt" for /d %%D in ("%APPDATA%\\orca-dev-wt\\*") do (',
+      '  set "ORCA_COMMAND_CODE_ENDPOINT_DIR=%%~fD\\agent-hooks"',
+      '  call :scanEndpointDir',
+      ')',
+      'set "ORCA_COMMAND_CODE_ENDPOINT_DIR=%APPDATA%\\orca\\agent-hooks"',
+      'call :scanEndpointDir',
       'exit /b 0',
       ':scanEndpointDir',
-      'if not "%ORCA_AGENT_HOOK_TOKEN%"=="" exit /b 0',
-      'if exist "%~1" for /r "%~1" %%F in (endpoint.cmd) do call :maybeSourceEndpoint "%%~fF"',
+      'if defined ORCA_AGENT_HOOK_TOKEN exit /b 0',
+      'if exist "%ORCA_COMMAND_CODE_ENDPOINT_DIR%" for /r "%ORCA_COMMAND_CODE_ENDPOINT_DIR%" %%F in (endpoint.cmd) do if exist "%%~fF" (',
+      '  set "ORCA_COMMAND_CODE_ENDPOINT_FILE=%%~fF"',
+      // A candidate can be locked or disappear between enumeration and FOR /F.
+      '  call :maybeSourceEndpoint 2>nul',
+      ')',
       'exit /b 0',
       ':maybeSourceEndpoint',
-      'if not "%ORCA_AGENT_HOOK_TOKEN%"=="" exit /b 0',
-      'for /f "tokens=2 delims==" %%P in (\'findstr /b /c:"set ORCA_AGENT_HOOK_PORT=" "%~1" 2^>nul\') do if "%%P"=="%ORCA_AGENT_HOOK_PORT%" call "%~1" 2>nul',
+      'if defined ORCA_AGENT_HOOK_TOKEN exit /b 0',
+      'for /f "usebackq tokens=1,* delims==" %%K in ("%ORCA_COMMAND_CODE_ENDPOINT_FILE%") do if "%%K"=="set ORCA_AGENT_HOOK_PORT" if "%%L"=="%ORCA_AGENT_HOOK_PORT%" call "%%ORCA_COMMAND_CODE_ENDPOINT_FILE%%" 2>nul',
       'exit /b 0',
       ''
     ].join('\r\n')

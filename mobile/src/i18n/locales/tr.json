@@ -8614,7 +8614,6 @@
       "longerPurposeNeedsNewerOrca": "Ne için olduğu 200 karakteri aşıyor. Kısaltın ya da daha uzunları için güncelleyin."
     },
     "workspaces": {
-      "heading": "Çalışma alanları · {{total}}",
       "show": "{{name}} için çalışma alanlarını göster",
       "hide": "{{name}} için çalışma alanlarını gizle"
     },
