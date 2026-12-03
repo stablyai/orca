@@ -71,7 +71,7 @@ export function resolveZoomTarget(args: {
     return 'simulator'
   }
   // Why: with focus outside the pane, the chord belongs to Orca's own zoom.
-  if (activeTabType === 'browser') {
+  if (activeTabType === 'browser' || activeTabType === 'hotel') {
     return 'ui'
   }
   if (chatFocused) {

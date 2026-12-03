@@ -8,6 +8,8 @@ import { isWebRuntimeSessionActive } from '../../../runtime/web-session-tabs-syn
 import { openTabBarEntry } from '../../tab-bar/create-entry/tab-create-entry-action'
 import type { TabCreateEntryArgs } from '../../tab-bar/create-entry/tab-create-entry-action'
 import { openMobileEmulatorTab } from '@/lib/simulator/launch/open-mobile-emulator-tab'
+import { openHotelTab } from '@/lib/hotel/hotel-tab'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
 import {
   ensureSimulatorTab,
   getSimulatorTabForWorktree
@@ -63,6 +65,13 @@ export function useTabGroupCreationCommands({
           })
         }
       : undefined,
+    // The floating terminal panel has no workspace surface to host the office.
+    newHotelTab:
+      worktreeId === FLOATING_TERMINAL_WORKTREE_ID
+        ? undefined
+        : () => {
+            openHotelTab(worktreeId, groupId)
+          },
     openEntry: async (args: TabCreateEntryArgs) => {
       await openTabBarEntry(args)
     },

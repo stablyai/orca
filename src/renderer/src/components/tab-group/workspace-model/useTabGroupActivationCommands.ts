@@ -96,9 +96,9 @@ export function useTabGroupActivationCommands({
       }
       focusGroup(worktreeId, groupId)
       activateTab(item.id)
-      if (item.contentType === 'simulator') {
-        setActiveTabType('simulator', worktreeId)
-        // simulator has no editor file entity
+      if (item.contentType === 'simulator' || item.contentType === 'hotel') {
+        // Recordless tabs have no editor file entity.
+        setActiveTabType(item.contentType, worktreeId)
       } else {
         setActiveFile(item.entityId, worktreeId)
         setActiveTabType('editor', worktreeId)

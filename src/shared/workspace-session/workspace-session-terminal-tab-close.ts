@@ -144,7 +144,10 @@ function deriveActiveSurface(
       terminalTabId: terminalFallback,
       browserTabId: browserFallback,
       fileId: activeUnified.entityId,
-      type: activeUnified.contentType === 'simulator' ? 'simulator' : 'editor'
+      type:
+        activeUnified.contentType === 'simulator' || activeUnified.contentType === 'hotel'
+          ? activeUnified.contentType
+          : 'editor'
     }
   }
   if (fileFallback) {

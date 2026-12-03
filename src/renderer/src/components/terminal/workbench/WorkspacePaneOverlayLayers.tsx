@@ -16,6 +16,7 @@ const LazyRetainedBrowserPaneOverlayLayer = lazy(() =>
 const LazyEmulatorPaneOverlayLayer = lazy(
   () => import('../../emulator-pane/EmulatorPaneOverlayLayer')
 )
+const LazyHotelPaneOverlayLayer = lazy(() => import('../../hotel/HotelPaneOverlayLayer'))
 const LazyStructuredAgentSessionPaneOverlayLayer = lazy(
   () => import('../../native-chat/pane/routing/StructuredAgentSessionPaneOverlayLayer')
 )
@@ -66,6 +67,10 @@ export function WorkspacePaneOverlayLayers({
       state.unifiedTabsByWorktree[worktreeId]?.some((tab) => tab.contentType === 'simulator') ??
       false
   )
+  const hasHotelTabs = useAppStore(
+    (state) =>
+      state.unifiedTabsByWorktree[worktreeId]?.some((tab) => tab.contentType === 'hotel') ?? false
+  )
   const hasStructuredOrRoomTabs = useAppStore(
     (state) =>
       state.unifiedTabsByWorktree[worktreeId]?.some(
@@ -100,6 +105,11 @@ export function WorkspacePaneOverlayLayers({
       {mountEmulatorOverlay && hasEmulatorTabs ? (
         <Suspense fallback={null}>
           <LazyEmulatorPaneOverlayLayer worktreeId={worktreeId} isWorktreeActive={isVisible} />
+        </Suspense>
+      ) : null}
+      {hasHotelTabs ? (
+        <Suspense fallback={null}>
+          <LazyHotelPaneOverlayLayer worktreeId={worktreeId} isWorktreeActive={isVisible} />
         </Suspense>
       ) : null}
       {/* Chat retention bounds itself; its reader position lives only in the mounted view. */}

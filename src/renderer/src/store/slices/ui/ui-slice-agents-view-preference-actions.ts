@@ -1,3 +1,4 @@
+import { EMPTY_HOTEL_SEATING } from '../../../../../shared/hotel/hotel-seating-state'
 import type { UISlice, UISliceSet } from './ui-slice-contract'
 import {
   DEFAULT_AGENTS_GROUP_BY,
@@ -38,6 +39,11 @@ export function createAgentsViewPreferenceActions(set: UISliceSet): Partial<UISl
     setAgentsShowChildAgents: (v) => {
       set({ agentsShowChildAgents: v })
       window.api.ui.set({ agentsShowChildAgents: v }).catch(console.error)
+    },
+    hotelSeating: EMPTY_HOTEL_SEATING,
+    setHotelSeating: (hotelSeating) => {
+      set({ hotelSeating })
+      window.api.ui.set({ hotelSeating }).catch(console.error)
     },
     agentsCompactMode: true,
     setAgentsCompactMode: (v) => {

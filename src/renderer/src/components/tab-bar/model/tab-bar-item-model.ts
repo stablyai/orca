@@ -4,10 +4,7 @@ import {
 } from '@/runtime/native-chat/naming/structured-chat-tab-name'
 import type { BrowserWorkspace } from '../../../../../shared/browser/workspaces/browser-workspace-types'
 import type { GitFileStatus } from '../../../../../shared/git/status/git-status-types'
-import type {
-  Tab,
-  WorkspaceVisibleTabType
-} from '../../../../../shared/workspace-layout/tab-groups/tab-types'
+import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
 import { resolveTerminalTabTitle } from '../../../../../shared/workspace-layout/tab-groups/tab-title-resolution'
 import type { OpenFile } from '../../../store/slices/editor/types/open-file'
@@ -46,6 +43,8 @@ export type TabBarItem =
   | { type: 'simulator'; id: string; unifiedTabId: string; isPinned: boolean; data: Tab }
   /** A bot group's room, drawn from its unified tab alone like the simulator. */
   | { type: 'room'; id: string; unifiedTabId: string; isPinned: boolean; data: Tab }
+  /** The office of every observable agent, drawn from its unified tab alone. */
+  | { type: 'hotel'; id: string; unifiedTabId: string; isPinned: boolean; data: Tab }
   | {
       type: 'agent-session'
       id: string
@@ -144,6 +143,7 @@ export function buildOrderedTabItems({
   browserTabIds,
   simulatorTabIds,
   roomTabIds = [],
+  hotelTabIds = [],
   agentSessionTabIds,
   terminalMap,
   editorMap,
@@ -157,6 +157,7 @@ export function buildOrderedTabItems({
   browserTabIds: string[]
   simulatorTabIds: string[]
   roomTabIds?: string[]
+  hotelTabIds?: string[]
   agentSessionTabIds: string[]
   terminalMap: Map<string, TerminalTab & { unifiedTabId?: string }>
   editorMap: Map<string, OpenFile & { tabId?: string }>
@@ -169,7 +170,7 @@ export function buildOrderedTabItems({
     terminalIds,
     editorFileIds,
     browserTabIds,
-    [...simulatorTabIds, ...roomTabIds],
+    [...simulatorTabIds, ...roomTabIds, ...hotelTabIds],
     agentSessionTabIds
   )
   const items: TabBarItem[] = []
@@ -211,7 +212,11 @@ export function buildOrderedTabItems({
       continue
     }
     const recordless = unifiedTabByVisibleId.get(id)
-    if (recordless?.contentType === 'simulator' || recordless?.contentType === 'room') {
+    if (
+      recordless?.contentType === 'simulator' ||
+      recordless?.contentType === 'room' ||
+      recordless?.contentType === 'hotel'
+    ) {
       items.push({
         type: recordless.contentType,
         id,
@@ -247,41 +252,6 @@ export function buildTabDropIndicators(
     indicators.set(edge.visibleTabId, edge.side)
   }
   return indicators
-}
-
-export function findActiveVisibleTabId(
-  items: readonly TabBarItem[],
-  active: {
-    activeTabId: string | null
-    activeFileId?: string | null
-    activeBrowserTabId?: string | null
-    activeSimulatorTabId?: string | null
-    activeTabType?: WorkspaceVisibleTabType
-  }
-): string | null {
-  const activeItem = items.find((item) => {
-    if (item.type === 'terminal') {
-      return (
-        (active.activeTabType === 'terminal' || active.activeTabType === 'simulator') &&
-        item.id === active.activeTabId
-      )
-    }
-    if (item.type === 'browser') {
-      return active.activeTabType === 'browser' && item.id === active.activeBrowserTabId
-    }
-    if (item.type === 'simulator') {
-      return active.activeTabType === 'simulator' && item.id === active.activeSimulatorTabId
-    }
-    if (item.type === 'agent-session' || item.type === 'room') {
-      // Structured-chat callers pass their unified tab ID; the background terminal’s activeTabId cannot identify this item.
-      return active.activeTabType === 'agent-session' && item.id === active.activeTabId
-    }
-    return (
-      (active.activeTabType === 'editor' || active.activeTabType === 'simulator') &&
-      active.activeFileId === item.id
-    )
-  })
-  return activeItem?.id ?? null
 }
 
 export function buildTabStripLayoutKey(

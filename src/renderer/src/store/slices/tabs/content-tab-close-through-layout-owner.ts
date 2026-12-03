@@ -18,7 +18,8 @@ export function closesThroughLayoutOwner(contentType: Tab['contentType']): boole
     isEditorTabContentType(contentType) ||
     contentType === 'browser' ||
     contentType === 'agent-session' ||
-    contentType === 'simulator'
+    contentType === 'simulator' ||
+    contentType === 'hotel'
   )
 }
 

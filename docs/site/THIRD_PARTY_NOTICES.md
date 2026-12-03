@@ -102,3 +102,10 @@ DAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
 FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
 OTHER DEALINGS IN THE FONT SOFTWARE.
 ```
+
+## Pixelify Sans
+
+The Pixelify Sans font file in `src/renderer/src/assets/fonts/` (used only by the Hotel tab) is
+Copyright 2021 The Pixelify Sans Project Authors. It is distributed under the SIL Open Font
+License, Version 1.1. Source: <https://github.com/eifetx/Pixelify-Sans>. The full license text is
+in `src/renderer/src/assets/fonts/PixelifySans-OFL.txt`.

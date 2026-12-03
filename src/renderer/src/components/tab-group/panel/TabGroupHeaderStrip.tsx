@@ -98,7 +98,9 @@ export function TabGroupHeaderStrip({
               activeTabId={
                 activeTab?.contentType === 'terminal'
                   ? activeTab.entityId
-                  : activeTab && toVisibleTabType(activeTab.contentType) === 'agent-session'
+                  : activeTab &&
+                      (toVisibleTabType(activeTab.contentType) === 'agent-session' ||
+                        activeTab.contentType === 'hotel')
                     ? activeTab.id
                     : null
               }
@@ -113,7 +115,8 @@ export function TabGroupHeaderStrip({
                 if (
                   item?.contentType === 'terminal' ||
                   item?.contentType === 'agent-session' ||
-                  item?.contentType === 'room'
+                  item?.contentType === 'room' ||
+                  item?.contentType === 'hotel'
                 ) {
                   commands.closeItem(item.id)
                   return
@@ -142,6 +145,7 @@ export function TabGroupHeaderStrip({
               onNewTerminalWithShell={commands.newTerminalWithShell}
               onNewBrowserTab={commands.newBrowserTab}
               onNewSimulatorTab={commands.newSimulatorTab}
+              onNewHotelTab={commands.newHotelTab}
               onOpenEntry={commands.openEntry}
               onNewFileTab={commands.newFileTab}
               onSetCustomTitle={commands.setTabCustomTitle}

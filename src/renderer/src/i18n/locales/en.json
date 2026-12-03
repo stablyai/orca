@@ -32376,5 +32376,136 @@
     "removal": {
       "replacementCheckoutKept": "A new checkout now uses this folder, so it was kept"
     }
+  },
+  "hotel": {
+    "toolbar": {
+      "label": "Hotel controls"
+    },
+    "title": "Hotel",
+    "count": {
+      "asleep": "{{count}} asleep, hidden",
+      "residents": "{{count}} here"
+    },
+    "counts": {
+      "label": "Residents by state"
+    },
+    "search": {
+      "placeholder": "Find a resident",
+      "label": "Find a resident",
+      "matches": "Matches: {{count}}"
+    },
+    "locate": {
+      "needsYou": "Find who needs you ({{count}})"
+    },
+    "filter": {
+      "project": "Project",
+      "allProjects": "All projects",
+      "bot": "Bot",
+      "allBots": "All bots",
+      "computer": "Computer",
+      "allComputers": "All computers"
+    },
+    "view": {
+      "fit": "Fit everyone",
+      "zoomOut": "Zoom out",
+      "zoomIn": "Zoom in"
+    },
+    "motion": {
+      "reduced": "Motion: reduced",
+      "full": "Motion: on"
+    },
+    "office": {
+      "label": "The Hotel office: {{count}} agents at their desks"
+    },
+    "residents": {
+      "item": "{{name}}, {{state}}"
+    },
+    "keyboard": {
+      "help": "Arrows move between residents, Enter opens details, Shift and arrows pan."
+    },
+    "zone": {
+      "botHomes": "Bots"
+    },
+    "empty": {
+      "title": "The Hotel is quiet",
+      "body": "Agents you run in any workspace, on this computer or a paired one, check in here on their own."
+    },
+    "mail": {
+      "body": "Message text: {{subject}}",
+      "elsewhere": "{{address}} on another server",
+      "unobserved": "{{address}}, not in the Hotel",
+      "storedNote": "Stored in the mailbox. That does not mean it was read or acted on.",
+      "onHost": "{{address}} on {{host}}, not in the Hotel",
+      "latestOf": "Showing the latest {{shown}} of {{count}} seen.",
+      "truncated": "Shortened to the first {{count}} characters."
+    },
+    "card": {
+      "label": "Resident details",
+      "close": "Close details",
+      "bot": "Bot",
+      "provider": "Agent",
+      "project": "Project",
+      "worktree": "Workspace",
+      "computer": "Computer",
+      "parent": "Working for",
+      "parentUnknown": "not in the Hotel",
+      "panes": "Shown in",
+      "paneCount": "{{count}} panes",
+      "mail": "Live mail",
+      "openAway": "Its computer is not answering.",
+      "open": "Open conversation",
+      "task": "Task",
+      "activity": "Now"
+    },
+    "verdict": {
+      "failed": "last turn failed",
+      "interrupted": "last turn interrupted",
+      "unconfirmed": "last turn unconfirmed"
+    },
+    "state": {
+      "working": "Working",
+      "needsYou": "Needs you",
+      "waitingExternal": "Waiting externally",
+      "idle": "Idle",
+      "unknown": "Unknown"
+    },
+    "reason": {
+      "working": "Working on its turn.",
+      "backgroundWork": "Its turn is running work in the background.",
+      "backgroundWait": "Its turn is over; it is waiting on background work it started.",
+      "awaitingInput": "Waiting for your answer or approval.",
+      "blocked": "Stuck until you step in, for example to sign in.",
+      "finishedTurn": "Finished its turn; the session is still open.",
+      "stale": "No recent updates, so its state is unknown.",
+      "disconnected": "Its computer is not answering; this is the last reliable sighting.",
+      "notLive": "Its session is not confirmed running, so its state is unknown.",
+      "unconfirmed": "Restored after a restart and not yet confirmed live.",
+      "titleOnly": "Seen only through its terminal title.",
+      "notObserved": "Not observed."
+    },
+    "host": {
+      "local": "This computer"
+    },
+    "tab": {
+      "open": "Open Hotel",
+      "keywordHotel": "hotel",
+      "keywordAgents": "agents",
+      "keywordOffice": "office"
+    },
+    "exchange": {
+      "label": "Live mail details"
+    },
+    "exchanges": {
+      "item": "Mail from {{from}} to {{to}}, {{count}} seen"
+    },
+    "sources": {
+      "hostLastSeen": "{{host}} is not answering. Showing {{count}} last seen there, state unknown.",
+      "hostNoneSeen": "{{host}} is not answering. Nobody has been seen there yet.",
+      "title": "Not fully observed ({{count}})",
+      "mailConnecting": "Mail on {{hosts}}: connecting, not yet observed.",
+      "mailUnsupported": "Mail on {{hosts}} is not observable: that Orca has no mail stream.",
+      "mailRefused": "{{hosts}} does not share its mail with this window.",
+      "mailUnavailable": "Mail on {{hosts}} cannot be observed right now."
+    }
   }
 }

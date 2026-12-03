@@ -1,3 +1,4 @@
+import type { HotelSeatingState } from '../hotel/hotel-seating-state'
 import type { GitHistoryRefs } from '../git/history/git-history-types'
 import type { BotChatFold } from '../bots/bot-chat-tree'
 import type { BotItemActivityMark } from '../bots/bot-item-activity-marks'
@@ -127,6 +128,8 @@ export type PersistedUIState = {
   activityMarkSeeds?: string[]
   /** Agents-view: include child (orchestration-dispatched) agent threads. Absent means off. */
   agentsShowChildAgents?: boolean
+  /** The Hotel's remembered desks on this device; absent means nobody has sat yet. */
+  hotelSeating?: HotelSeatingState
   /** Agents-view compact thread rows. Absent means on. */
   agentsCompactMode?: boolean
   /** Agents sidebar search field visibility. Absent means on. */

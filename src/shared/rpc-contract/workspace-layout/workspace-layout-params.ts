@@ -133,6 +133,17 @@ function buildWorkspaceLayoutApplySchema() {
     split: NewGroupSplit
   })
 
+  /** The hotel tab under the id the window drew it with, which is also its entity. */
+  const OpenHotelTabCommand = z.object({
+    type: z.literal('openHotelTab'),
+    ...onTab,
+    groupId: z.string().min(1).optional(),
+    afterTabId: z.string().min(1).optional(),
+    index: z.number().int().nonnegative().optional(),
+    createdAt: z.number().int().nonnegative().optional(),
+    split: NewGroupSplit
+  })
+
   /** Move restored editor tabs to the window-resolved owning workspace, preserving proposed IDs (F42). */
   const MoveTabToWorkspaceCommand = z.object({
     type: z.literal('moveTabToWorkspace'),
@@ -204,6 +215,7 @@ function buildWorkspaceLayoutApplySchema() {
       OpenAgentSessionTabCommand,
       PromotePreviewTabCommand,
       OpenSimulatorTabCommand,
+      OpenHotelTabCommand,
       OpenRoomTabCommand,
       MoveTabToWorkspaceCommand,
       RenameEditorFilesCommand,

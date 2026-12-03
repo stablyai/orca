@@ -1,5 +1,5 @@
 import React from 'react'
-import { FilePlus, FileText, Globe, Smartphone, TerminalSquare } from 'lucide-react'
+import { FilePlus, FileText, Globe, Hotel, Smartphone, TerminalSquare } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { MobileEmulatorTabIntroCallout } from '../../emulator-pane/tab-intro/MobileEmulatorTabIntroCallout'
 import { NewTabMenuTipSlot } from '../menu-fit/NewTabMenuTipSlot'
@@ -17,6 +17,7 @@ import { resolveWindowsShellLaunchTarget } from './windows-shell-launch'
 import { TabBarCreateRow } from './TabBarCreateRow'
 import { NEW_TAB_MENU_LAYOUT_SETTING } from '../../../../../shared/new-tab-menu/new-tab-menu-layout'
 import {
+  CREATE_ROW_HOTEL_ID,
   CREATE_ROW_MOBILE_EMULATOR_ID,
   CREATE_ROW_TERMINAL_ID,
   type TabBarCreateRowItem
@@ -31,6 +32,7 @@ export type TabBarStaticCreateMenuActions = Pick<
   | 'onNewTerminalWithShell'
   | 'onNewBrowserTab'
   | 'onNewSimulatorTab'
+  | 'onNewHotelTab'
   | 'onNewFileTab'
   | 'onOpenFileTab'
 >
@@ -71,6 +73,7 @@ export function TabBarStaticCreateMenu({
     onNewTerminalWithShell,
     onNewBrowserTab,
     onNewSimulatorTab,
+    onNewHotelTab,
     onNewFileTab,
     onOpenFileTab
   } = props
@@ -193,6 +196,17 @@ export function TabBarStaticCreateMenu({
             }
           ]
         : []
+  const hotelItems: TabBarCreateRowItem[] =
+    !terminalOnly && onNewHotelTab
+      ? [
+          {
+            id: CREATE_ROW_HOTEL_ID,
+            label: t('hotel.tab.open', 'Open Hotel'),
+            icon: <Hotel className={ICON_CLASS} />,
+            run: onNewHotelTab
+          }
+        ]
+      : []
   const items =
     newTabMenuSurface === 'floating-panel'
       ? [
@@ -207,7 +221,8 @@ export function TabBarStaticCreateMenu({
           ...browserItems,
           ...markdownItems,
           ...openMarkdownItems,
-          ...simulatorItems
+          ...simulatorItems,
+          ...hotelItems
         ]
 
   return (

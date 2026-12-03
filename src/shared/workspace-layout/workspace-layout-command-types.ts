@@ -3,6 +3,7 @@
 import type { DrawnTabPlacement } from './workspace-layout-tab-placement'
 import type { LayoutClientVisibility } from './client-views/workspace-layout-client-visibility'
 import type { LiveTerminalAdoption } from './commands/workspace-layout-terminal-adoption'
+import type { TabPlacement } from './commands/workspace-layout-command-steps'
 import type { SleepingAgentSessionRecord } from '../agent-session/lifecycle/agent-session-resume'
 import type { AgentType } from '../agent-status/contracts/agent-status-types'
 import type { AiVaultSessionTitle } from '../ai-vault/contracts/ai-vault-session-title'
@@ -27,6 +28,16 @@ export type WindowPaneDetach = {
   tabId?: string
   /** The pane's folder, for the shell an unbound pane starts in its new tab. Older mains drop it. */
   startupCwd?: string
+}
+
+/** A tab the window draws and holds itself (emulator, Hotel); main records it under the window's id. */
+// Placement in the group: after `afterTabId`, else at `index`, else at its end.
+type WindowDrawnTabOpen = TabPlacement & {
+  /** The window's id for the tab it drew; also the tab's entity. */
+  tabId: string
+  /** When the window drew the tab, so a later save of it matches main's copy. */
+  createdAt?: number
+  split?: NewGroupSplit
 }
 
 export type LayoutCommand =
@@ -137,7 +148,7 @@ export type LayoutCommand =
       fileId?: string
       contentType: Exclude<
         TabContentType,
-        'terminal' | 'browser' | 'agent-session' | 'simulator' | 'room'
+        'terminal' | 'browser' | 'agent-session' | 'simulator' | 'room' | 'hotel'
       >
       /** Present for edit-mode files, which are restored after restart. */
       file?: LayoutModel.LayoutEditorFile
@@ -154,18 +165,8 @@ export type LayoutCommand =
       split?: NewGroupSplit
     })
   | (On & { type: 'promotePreviewTab'; tabId: string })
-  | (On & {
-      type: 'openSimulatorTab'
-      /** The window's id for the tab it drew; also the tab's entity. */
-      tabId: string
-      groupId?: string
-      /** Placement in the group: after this tab, else at this index, else at its end. */
-      afterTabId?: string
-      index?: number
-      /** When the window drew the tab, so a later save of it matches main's copy. */
-      createdAt?: number
-      split?: NewGroupSplit
-    })
+  | (On & WindowDrawnTabOpen & { type: 'openSimulatorTab' })
+  | (On & WindowDrawnTabOpen & { type: 'openHotelTab' })
   | (On & {
       type: 'moveTabToWorkspace'
       /** The workspace that owns the tabs' file, as the window resolved it; same partition. */

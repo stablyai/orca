@@ -101,6 +101,9 @@ export function renderTabBarItems({
     if (item.type === 'agent-session' || item.type === 'room') {
       return activeTabType === 'agent-session' && item.id === activeTabId
     }
+    if (item.type === 'hotel') {
+      return activeTabType === 'hotel' && item.id === activeTabId
+    }
     return (activeTabType === 'editor' || activeTabType === 'simulator') && activeFileId === item.id
   }
 

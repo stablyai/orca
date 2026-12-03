@@ -7,9 +7,9 @@ import {
   buildOrderedTabItems,
   buildTabDropIndicators,
   buildTabStripLayoutKey,
-  findActiveVisibleTabId,
   type TabBarItem
 } from './tab-bar-item-model'
+import { findActiveVisibleTabId } from './tab-bar-active-item'
 import type { DropIndicator } from '../strip/drop-indicator'
 import type { HoveredTabInsertion } from '../../tab-group/drag/tab-insertion'
 import { sameStringArray } from '@/runtime/web-session-tabs-sync/snapshots/state-equality-core'
@@ -87,6 +87,13 @@ export function useTabBarItemProjection({
         .map((tab) => tab.id),
     [unifiedTabs, resolvedGroupId]
   )
+  const hotelTabIds = useMemo(
+    () =>
+      unifiedTabs
+        .filter((tab) => tab.groupId === resolvedGroupId && tab.contentType === 'hotel')
+        .map((tab) => tab.id),
+    [unifiedTabs, resolvedGroupId]
+  )
   const agentSessionTabIds = useMemo(
     () => agentSessionTabs?.map((tab) => tab.id) ?? [],
     [agentSessionTabs]
@@ -100,6 +107,7 @@ export function useTabBarItemProjection({
         browserTabIds,
         simulatorTabIds,
         roomTabIds,
+        hotelTabIds,
         agentSessionTabIds,
         terminalMap,
         editorMap,
@@ -114,6 +122,7 @@ export function useTabBarItemProjection({
       browserTabIds,
       simulatorTabIds,
       roomTabIds,
+      hotelTabIds,
       agentSessionTabIds,
       terminalMap,
       editorMap,

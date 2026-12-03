@@ -200,6 +200,7 @@ type NewGroupOpen = CommandOf<
   | 'openBrowserTab'
   | 'openAgentSessionTab'
   | 'openSimulatorTab'
+  | 'openHotelTab'
   | 'openRoomTab'
 >
 

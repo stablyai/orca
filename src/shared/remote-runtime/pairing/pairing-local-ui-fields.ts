@@ -34,6 +34,8 @@ export const PAIRING_LOCAL_UI_FIELDS = [
   'botItemActivityMarks',
   'activityMarkSeeds',
   'agentsShowChildAgents',
+  // Hotel desks are this client's own office; older hosts reject the new key.
+  'hotelSeating',
   'agentsCompactMode',
   'agentsShowSearch',
   'agentsReadFilter',

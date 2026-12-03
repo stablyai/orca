@@ -1,3 +1,4 @@
+import { normalizeHotelSeating } from '../../../../../shared/hotel/hotel-seating-state'
 import type { PersistedUIState } from '../../../../../shared/orca-profiles/persisted-ui-state-types'
 import type { AppState } from '../../types'
 import type { ManualRepoOrderEntry } from '../../../../../shared/ui-chrome/ui-chrome-types'
@@ -76,6 +77,7 @@ export function hydrateWorkspaceFilters(
     agentsHideAutomationGeneratedWorkspaces: ui.agentsHideAutomationGeneratedWorkspaces === true,
     agentsHideCliCreatedWorkspaces: ui.agentsHideCliCreatedWorkspaces === true,
     agentsShowChildAgents: ui.agentsShowChildAgents === true,
+    hotelSeating: normalizeHotelSeating(ui.hotelSeating),
     agentsCompactMode: ui.agentsCompactMode !== false,
     agentsShowSearch: ui.agentsShowSearch !== false,
     agentsReadFilter: normalizeThreadReadFilter(ui.agentsReadFilter),

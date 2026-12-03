@@ -57,6 +57,7 @@ import {
   WorkerDockStop,
   WorkerDockSubscribe
 } from '../orchestration/dock/worker-dock'
+import { HotelMailTrafficSubscribeParams } from '../orchestration/hotel/hotel-mail-traffic'
 import {
   WorkerApprovalsSubscribeParams,
   WorkerApprovalsUnsubscribeParams
@@ -2104,6 +2105,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'orchestration.gateList': GateListParams,
   'orchestration.gateResolve': GateResolveParams,
   'orchestration.inbox': InboxParams,
+  'orchestration.mailTrafficSubscribe': HotelMailTrafficSubscribeParams,
   'orchestration.partyLocation': PartyLocationParams,
   'orchestration.partyOpen': PartyLocationParams,
   'orchestration.peerMailAck': PeerMailAckParams,

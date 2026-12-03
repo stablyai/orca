@@ -4,6 +4,7 @@ import { useAppStore } from '../../../store/index'
 import { selectActiveTabForWorktree } from '../../../store/slices/tabs/active-tab-selection'
 import TabBar from '../../tab-bar/TabBar'
 import type { TerminalController } from './use-terminal-controller'
+import { openHotelTab, surfaceHotelTab } from '@/lib/hotel/hotel-tab'
 
 const EMPTY_TERMINAL_TABS: TerminalTab[] = []
 
@@ -58,8 +59,10 @@ export function TerminalTitlebarTabs({
     worktreeClientHostedBrowserRows,
     worktreeFiles
   } = controller
-  const activeSimulatorTabId = useAppStore((state) =>
-    activeTabType === 'simulator' && renderedActiveWorktreeId
+  // A drawn tab (simulator, Hotel) is active by the group's active tab; activeTabId may still name
+  // the terminal a close or restore fell back to.
+  const activeDrawnTabId = useAppStore((state) =>
+    (activeTabType === 'simulator' || activeTabType === 'hotel') && renderedActiveWorktreeId
       ? (selectActiveTabForWorktree(state, renderedActiveWorktreeId)?.id ?? null)
       : null
   )
@@ -68,7 +71,7 @@ export function TerminalTitlebarTabs({
   }
   return createPortal(
     <LiveTerminalTabBar
-      activeTabId={activeTabId}
+      activeTabId={activeTabType === 'hotel' ? activeDrawnTabId : activeTabId}
       worktreeId={renderedActiveWorktreeId}
       onActivate={handleActivateTab}
       onClose={(tabId) => handleCloseTab(tabId, 'user')}
@@ -79,6 +82,9 @@ export function TerminalTitlebarTabs({
       onNewTerminalWithShell={handleNewTab}
       onNewBrowserTab={handleNewBrowserTab}
       onNewSimulatorTab={mobileEmulatorEnabled ? handleNewSimulatorTab : undefined}
+      onNewHotelTab={() => {
+        openHotelTab(renderedActiveWorktreeId)
+      }}
       onOpenEntry={handleOpenEntry}
       onNewFileTab={handleNewFile}
       onSetCustomTitle={setTabCustomTitle}
@@ -90,12 +96,16 @@ export function TerminalTitlebarTabs({
       clientHostedBrowserRows={worktreeClientHostedBrowserRows}
       activeFileId={activeFileId}
       activeBrowserTabId={activeBrowserTabId}
-      activeSimulatorTabId={activeSimulatorTabId}
+      activeSimulatorTabId={activeTabType === 'simulator' ? activeDrawnTabId : null}
       activeTabType={activeTabType}
       onActivateFile={(fileId) => {
         const unifiedTabs =
           useAppStore.getState().unifiedTabsByWorktree[renderedActiveWorktreeId ?? ''] ?? []
         const unifiedTab = unifiedTabs.find((tab) => tab.id === fileId)
+        if (unifiedTab?.contentType === 'hotel' && renderedActiveWorktreeId) {
+          surfaceHotelTab(renderedActiveWorktreeId, fileId)
+          return
+        }
         if (unifiedTab?.contentType === 'simulator') {
           setActiveTab(fileId)
           setActiveTabType('simulator', renderedActiveWorktreeId)
