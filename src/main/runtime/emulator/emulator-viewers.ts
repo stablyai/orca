@@ -1,7 +1,10 @@
 // Who watches each workspace's simulator: a desktop by its paired device, or this host's own window.
 // Everyone in a workspace drives the one simulator; a closing pane stops it only once no one else
-// watches, and a workspace teammate's forward reaches only the ports of a simulator they watch.
+// watches, and a workspace teammate's forward reaches only the ports of a simulator they attached to.
+// A desktop still watches while it holds a connection to the simulator's stream, so a pane that went
+// without a word (its window reloaded or crashed while the desktop stayed connected) stops counting.
 import type { RpcContext } from '../rpc/core'
+import { holdsForwardConnection } from '../rpc/methods/workspace-ports/paired-forward-connections'
 import type { EmulatorSessionInfo } from '../../emulator/emulator-types'
 import type { RuntimeEmulatorAttachParams } from './runtime-emulator-attach'
 import type {
@@ -96,7 +99,7 @@ export class EmulatorViewers {
     if (worktreeId && params.managedOnly && !params.device && !params.emulator) {
       // A closed pane: the simulator keeps streaming to whoever else still watches it.
       this.drop(worktreeId, (_socket, device) => device === viewer.device)
-      if (this.byWorktree.has(worktreeId)) {
+      if (this.stillWatched(worktreeId)) {
         return { ok: true }
       }
     }
@@ -125,6 +128,14 @@ export class EmulatorViewers {
           const info = bridge?.getActiveForWorktree(worktreeId)
           return info ? sessionPorts(info) : []
         })
+    )
+  }
+
+  private stillWatched(worktreeId: string): boolean {
+    const info = this.host.getEmulatorBridge()?.getActiveForWorktree(worktreeId)
+    const ports = info ? sessionPorts(info) : []
+    return [...(this.byWorktree.get(worktreeId)?.values() ?? [])].some(
+      (device) => device === HOST_EMULATOR_VIEWER.device || holdsForwardConnection(device, ports)
     )
   }
 

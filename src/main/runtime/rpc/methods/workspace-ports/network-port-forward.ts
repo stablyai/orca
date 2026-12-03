@@ -14,6 +14,7 @@ import {
   loopbackPortForwardDialHost
 } from '../../../../../shared/workspace/ports/port-forward-loopback-host'
 import { defineStreamingMethod, type RpcContext } from '../../core'
+import { holdForwardConnection } from './paired-forward-connections'
 
 type ConnectTarget = BrowserNetworkTunnelSessionOptions['connect']
 
@@ -100,11 +101,16 @@ export function createNetworkPortForwardMethods(
             }
           }
         }
+        const connect = connectFor(context)
         const windowV2 = clientCapabilities.includes(BROWSER_NETWORK_TUNNEL_WINDOW_V2_CAPABILITY)
         try {
           session = new BrowserNetworkTunnelSession({
             tunnelGeneration,
-            connect: connectFor(context),
+            connect: (target) => {
+              const socket = connect(target)
+              holdForwardConnection(pairedDeviceId, target.port, socket)
+              return socket
+            },
             sendBinary: (bytes) => sendBinary(bytes) !== false,
             flowControl: windowV2
               ? BROWSER_NETWORK_TUNNEL_WINDOW_V2_FLOW_CONTROL

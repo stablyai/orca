@@ -15,6 +15,8 @@ import {
 } from '../../../../shared/execution-host/execution-host'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
+import { status } from '@/components/sidebar/worktree-list/listing/host-status-test-fixtures'
+import { EMULATOR_SHARED_WORKSPACE_STREAM_CAPABILITY } from '../../../../shared/remote-runtime/protocol/emulator-runtime-capabilities'
 import TabBar from './TabBar'
 
 const SHARED_ENVIRONMENT = 'shared-ivy'
@@ -88,7 +90,11 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-async function openMenu(hostId: ExecutionHostId) {
+/** `hostCapabilities`: what the shared workspace's host says it can do. */
+async function openMenu(
+  hostId: ExecutionHostId,
+  hostCapabilities: string[] = [EMULATOR_SHARED_WORKSPACE_STREAM_CAPABILITY]
+) {
   const bot: Bot = stampBotHost(hostId, {
     id: 'ivy',
     name: 'Ivy',
@@ -115,6 +121,12 @@ async function openMenu(hostId: ExecutionHostId) {
   setBotHostListing({ hosts: [{ hostId, state: 'live' }], updateNeeded: [] })
   publishBots([bot], { threadReplies: false, webhooks: undefined }, hostId)
   useAppStore.setState({
+    runtimeStatusByEnvironmentId: new Map([
+      [
+        SHARED_ENVIRONMENT,
+        { status: { ...status('runtime'), capabilities: hostCapabilities }, checkedAt: 1 }
+      ]
+    ]),
     activeWorktreeId: worktreeId,
     activeGroupIdByWorktree: { [worktreeId]: GROUP_ID },
     folderWorkspaces: [
@@ -212,6 +224,11 @@ it('offers a teammate the owner’s terminal, browser, markdown and emulator, ru
   expect(menu.onOpenFileTab).toHaveBeenCalledTimes(1)
   await menu.click('mobile-emulator')
   expect(menu.onNewSimulatorTab).toHaveBeenCalledTimes(1)
+})
+
+it('offers no emulator on a shared workspace whose host cannot stream it to a collaborator', async () => {
+  const menu = await openMenu(toRuntimeExecutionHostId(SHARED_ENVIRONMENT), [])
+  expect(menu.rowIds).toEqual(['terminal', 'browser', 'markdown', 'open-markdown'])
 })
 
 it('keeps the owner’s create row as it was', async () => {

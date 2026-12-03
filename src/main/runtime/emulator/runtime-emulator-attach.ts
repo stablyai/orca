@@ -52,20 +52,26 @@ export class RuntimeEmulatorAttach {
   constructor(
     private readonly host: RuntimeEmulatorCommandHost,
     private readonly requireBridge: () => EmulatorBridge,
+    /** `openTab: false` publishes the session to a pane the window already shows, opening and
+     *  focusing nothing. */
     private readonly notify: (
       worktreeId: string,
       info: EmulatorSessionInfo,
-      focus?: boolean
+      focus?: boolean,
+      openTab?: boolean
     ) => void
   ) {}
 
   /** `showsHostWindow: false`: a caller whose pane is on another person's computer; the host's
-   *  window opens and focuses nothing for it. */
+   *  window opens and focuses nothing for it, though a pane it already shows still gets the session. */
   async attach(
     params: RuntimeEmulatorAttachParams,
     { showsHostWindow = true }: { showsHostWindow?: boolean } = {}
   ): Promise<Result> {
-    const notify = showsHostWindow ? this.notify : () => {}
+    const notify = (worktreeId: string, info: EmulatorSessionInfo, focus?: boolean): void =>
+      showsHostWindow
+        ? this.notify(worktreeId, info, focus)
+        : this.notify(worktreeId, info, false, false)
     const settings = this.host.getSettings()
     if (settings.mobileEmulatorEnabled === false) {
       throw new EmulatorError('emulator_disabled', emulatorFailureText('disabled'))
