@@ -4,6 +4,8 @@ import { join } from 'node:path'
 
 import { sweepStaleAgentHookEndpointTemps } from './agent-hook-endpoint-temp-cleanup'
 
+export const AGENT_HOOK_CURL_CONFIG_FILE_NAME = 'endpoint.curl'
+
 export function getEndpointFileName(): string {
   // Use native sourceable extensions: POSIX .env / Windows .cmd; OpenCode accepts both.
   return process.platform === 'win32' ? 'endpoint.cmd' : 'endpoint.env'
@@ -29,7 +31,6 @@ export function writeEndpointFile(
   finalPath: string,
   fields: EndpointFileFields
 ): boolean {
-  const tmpPath = join(endpointDir, `.endpoint-${process.pid}-${randomUUID()}.tmp`)
   const prefix = process.platform === 'win32' ? 'set ' : ''
   const valuesToWrite: [string, string][] = [
     ['ORCA_AGENT_HOOK_PORT', String(fields.port)],
@@ -52,8 +53,13 @@ export function writeEndpointFile(
       return false
     }
   }
-  const lines = [...valuesToWrite.map(([key, value]) => `${prefix}${key}=${value}`), '']
-  let tmpWritten = false
+  const lines = valuesToWrite.map(([key, value]) => `${prefix}${key}=${value}`)
+  if (process.platform === 'win32') {
+    // Expand relative to endpoint.cmd so paths with spaces or % signs stay literal in cmd.exe.
+    lines.push(`set "ORCA_AGENT_HOOK_CURL_CONFIG=%~dp0${AGENT_HOOK_CURL_CONFIG_FILE_NAME}"`)
+  }
+  lines.push('')
+  const curlConfigPath = join(endpointDir, AGENT_HOOK_CURL_CONFIG_FILE_NAME)
   try {
     // Keep the endpoint directory owner-only to hide this install from other local users.
     mkdirSync(endpointDir, { recursive: true, mode: 0o700 })
@@ -68,19 +74,32 @@ export function writeEndpointFile(
     // Bound crash-orphan sweeps even in tampered directories.
     sweepStaleAgentHookEndpointTemps(endpointDir)
     const separator = process.platform === 'win32' ? '\r\n' : '\n'
-    writeFileSync(tmpPath, lines.join(separator), { mode: 0o600 })
-    tmpWritten = true
-    renameSync(tmpPath, finalPath)
+    // Publish the curl config before the endpoint file so readers seeing the new token find it ready.
+    const filesToPublish: readonly [string, string][] = [
+      [curlConfigPath, `header = "X-Orca-Agent-Hook-Token: ${fields.token}"${separator}`],
+      [finalPath, lines.join(separator)]
+    ]
+    for (const [targetPath, content] of filesToPublish) {
+      const tmpPath = join(endpointDir, `.endpoint-${process.pid}-${randomUUID()}.tmp`)
+      let tmpWritten = false
+      try {
+        writeFileSync(tmpPath, content, { mode: 0o600 })
+        tmpWritten = true
+        renameSync(tmpPath, targetPath)
+      } catch (err) {
+        if (tmpWritten) {
+          try {
+            unlinkSync(tmpPath)
+          } catch {
+            // tmp may already be gone
+          }
+        }
+        throw err
+      }
+    }
     return true
   } catch (err) {
     console.error('[agent-hooks] failed to write endpoint file:', err)
-    if (tmpWritten) {
-      try {
-        unlinkSync(tmpPath)
-      } catch {
-        // tmp may already be gone
-      }
-    }
     return false
   }
 }
