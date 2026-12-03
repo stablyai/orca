@@ -1875,6 +1875,13 @@
         "moveCount_one": "Move {{count}} item to",
         "moveCount_other": "Move {{count}} items to"
       },
+      "priority": {
+        "high": "High",
+        "low": "Low",
+        "medium": "Medium",
+        "none": "No priority",
+        "urgent": "Urgent"
+      },
       "snooze": {
         "inHours_one": "In {{count}} hours",
         "inHours_other": "In {{count}} hours",
