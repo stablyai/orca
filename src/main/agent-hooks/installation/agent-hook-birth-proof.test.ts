@@ -90,13 +90,13 @@ it('treats any entry in an Orca folder as a trace, and a missing or empty folder
   const file = join(root, 'file')
   writeFileSync(file, '')
 
-  expect(readOrcaRootTrace([join(root, 'missing'), empty])).toBe('absent')
-  expect(readOrcaRootTrace([empty, used])).toBe('present')
-  expect(readOrcaRootTrace([join(file, 'child')])).toBe('absent')
+  expect(readOrcaRootTrace([join(root, 'missing'), empty], [], true)).toBe('absent')
+  expect(readOrcaRootTrace([empty, used], [], true)).toBe('present')
+  expect(readOrcaRootTrace([join(file, 'child')], [], true)).toBe('absent')
   // Without listing (Windows), a folder that exists is a trace whatever it holds, so nothing is ever listed.
   expect(readOrcaRootTrace([join(root, 'missing'), join(file, 'child')], [], false)).toBe('absent')
   expect(readOrcaRootTrace([join(root, 'missing'), empty], [], false)).toBe('present')
   // A saved profile is recognized from its own file, without opening any folder.
   expect(readOrcaRootTrace([join(root, 'missing')], [join(used, 'orca-data.json')])).toBe('present')
-  expect(readOrcaRootTrace([empty], [join(empty, 'orca-data.json')])).toBe('absent')
+  expect(readOrcaRootTrace([empty], [join(empty, 'orca-data.json')], true)).toBe('absent')
 })
