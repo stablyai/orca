@@ -1,5 +1,72 @@
-import { describe, expect, it } from 'vitest'
-import { buildPluginWorkerEnv } from './plugin-worker-env'
+import { afterEach, describe, expect, it } from 'vitest'
+import {
+  setAppEnvironment,
+  type AppEnvironment
+} from '../../../../shared/app-lifecycle/app-environment'
+import { buildPluginWorkerEnv, pluginWorkerEnv } from './plugin-worker-env'
+
+const APP_ENV_SLOT = Symbol.for('orca.host.appEnvironment')
+
+function installAppEnvironment(
+  userDataPath: string,
+  options: { isPackaged?: boolean; cliLauncherPath?: string | null } = {}
+): void {
+  const environment: AppEnvironment = {
+    getPath: (name) => (name === 'userData' ? userDataPath : '/tmp'),
+    getAppPath: () => '/tmp',
+    getVersion: () => '0.0.0-test',
+    isPackaged: () => options.isPackaged ?? false,
+    onWillQuit: () => {},
+    exit: () => {},
+    getAppMetrics: () => []
+  }
+  if (options.cliLauncherPath !== undefined) {
+    environment.getCliLauncherPath = () => options.cliLauncherPath ?? null
+  }
+  setAppEnvironment(environment)
+}
+
+describe('pluginWorkerEnv', () => {
+  afterEach(() => {
+    Reflect.deleteProperty(globalThis, APP_ENV_SLOT)
+  })
+
+  it('gives a host profile its own CLI, as terminals and agent children get it', () => {
+    installAppEnvironment('/Users/ada/.config/orca', {
+      isPackaged: true,
+      cliLauncherPath: '/Applications/Orca.app/Contents/Resources/bin/orca'
+    })
+    const env = pluginWorkerEnv()
+    expect(env.ORCA_CLI_COMMAND).toBe('/Applications/Orca.app/Contents/Resources/bin/orca')
+    expect(env.ORCA_CLI_BIN_DIR).toBe('/Applications/Orca.app/Contents/Resources/bin')
+    expect(env.PATH?.split(':')[0]).toBe('/Applications/Orca.app/Contents/Resources/bin')
+    expect(env.ORCA_USER_DATA_PATH).toBe('/Users/ada/.config/orca')
+  })
+
+  it('puts the dev launcher on a dev worker PATH, as a dev terminal gets it', () => {
+    installAppEnvironment('/tmp/profile', { isPackaged: false })
+    const env = pluginWorkerEnv()
+    // Dev sessions name no ORCA_CLI_COMMAND for terminals either; PATH carries `orca-dev`.
+    expect(env.ORCA_CLI_COMMAND).toBeUndefined()
+    expect(env.ORCA_CLI_BIN_DIR).toBe('/tmp/profile/cli/bin')
+    expect(env.PATH?.split(':')[0]).toBe('/tmp/profile/cli/bin')
+  })
+
+  it('names the profile this app runs from over an inherited value', () => {
+    installAppEnvironment('/tmp/profile')
+    const previous = process.env.ORCA_USER_DATA_PATH
+    process.env.ORCA_USER_DATA_PATH = '/tmp/inherited'
+    try {
+      expect(pluginWorkerEnv().ORCA_USER_DATA_PATH).toBe('/tmp/profile')
+    } finally {
+      if (previous === undefined) {
+        delete process.env.ORCA_USER_DATA_PATH
+      } else {
+        process.env.ORCA_USER_DATA_PATH = previous
+      }
+    }
+  })
+})
 
 describe('buildPluginWorkerEnv', () => {
   const sessionEnv = {
