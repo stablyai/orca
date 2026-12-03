@@ -66,7 +66,7 @@ export class ColdRestorePayloadCache {
 
   resolveSpawn(
     sessionId: string,
-    result: Pick<DaemonCreateOrAttachResult, 'historySeedShellPosition' | 'isNew'>,
+    result: Pick<DaemonCreateOrAttachResult, 'historySeedShellPosition' | 'historySeeded' | 'isNew'>,
     awaitingReplacement: boolean
   ): { kind: 'cold'; payload: ColdRestorePayload } | { kind: 'live' } | null {
     const cached = this.get(sessionId)
@@ -77,7 +77,8 @@ export class ColdRestorePayloadCache {
       // A failed sleep can leave a checkpoint for a shell that never stopped.
       if (awaitingReplacement) {
         this.delete(sessionId)
-        return { kind: 'live' }
+        // If the live shell never got the recovered screen, read the disk fallback.
+        return result.historySeeded === false ? null : { kind: 'live' }
       }
       return { kind: 'cold', payload: cached }
     }

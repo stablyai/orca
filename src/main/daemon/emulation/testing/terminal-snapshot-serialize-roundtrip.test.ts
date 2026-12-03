@@ -279,7 +279,7 @@ describe('pending-wrap cursor after replay (STA-16354)', () => {
   })
 })
 
-it('keeps a surviving shell independent of a cold history image prepared before a failed sleep', () => {
+it('selects the matching history source after a failed sleep', () => {
   const cache = new ColdRestorePayloadCache()
   const payload = { cols: 10, rows: 5, cwd: '/fixture', scrollback: 'old prompt\r\nlater output' }
   const originalPosition = '\x1b[2;1H'
@@ -287,6 +287,10 @@ it('keeps a surviving shell independent of a cold history image prepared before 
   expect(
     cache.resolveSpawn('shell', { isNew: false, historySeedShellPosition: originalPosition }, true)
   ).toEqual({ kind: 'live' })
+  expect(cache.get('shell')).toBeUndefined()
+
+  cache.set('shell', payload)
+  expect(cache.resolveSpawn('shell', { isNew: false, historySeeded: false }, true)).toBeNull()
   expect(cache.get('shell')).toBeUndefined()
 
   cache.set('shell', payload)
