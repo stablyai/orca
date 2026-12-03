@@ -166,7 +166,7 @@ describe('agent hook consent', () => {
     expect(new Set(calls.installed)).toEqual(
       new Set(AGENT_HOOK_TARGETS.filter((agent) => agent !== 'codex'))
     )
-    expect(current.agentHookConsent.codex).toBe('declined')
+    expect(current.agentHookConsent?.codex).toBe('declined')
     expect(calls.removed).toEqual([])
   })
 
