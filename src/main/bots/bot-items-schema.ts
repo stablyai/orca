@@ -148,12 +148,24 @@ export const BOT_ITEMS_MIGRATIONS: readonly SqliteMigration[] = [
   CREATE INDEX idx_item_links_ref ON item_links(kind, ref);
   `
   },
-  // Optional 4-level priority; nullable so existing rows stay unset and older builds keep writing.
+  // Optional 4-level priority; plain nullable column avoids an O(N) table scan on upgrade while
+  // triggers validate future writes, and older builds keep writing NULL untouched.
   {
     raisesWriteFloor: false,
     sql: `
-  ALTER TABLE items ADD COLUMN priority TEXT
-    CHECK(priority IS NULL OR priority IN ('urgent','high','medium','low'));
+  ALTER TABLE items ADD COLUMN priority TEXT;
+  CREATE TRIGGER trg_items_priority_insert
+  BEFORE INSERT ON items
+  WHEN NEW.priority IS NOT NULL AND NEW.priority NOT IN ('urgent','high','medium','low')
+  BEGIN
+    SELECT RAISE(ABORT, 'CHECK constraint failed: priority');
+  END;
+  CREATE TRIGGER trg_items_priority_update
+  BEFORE UPDATE OF priority ON items
+  WHEN NEW.priority IS NOT NULL AND NEW.priority NOT IN ('urgent','high','medium','low')
+  BEGIN
+    SELECT RAISE(ABORT, 'CHECK constraint failed: priority');
+  END;
   `
   }
 ]

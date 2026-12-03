@@ -1,11 +1,7 @@
 // Making an item and changing its fields or status. A status move can carry a comment (Needs you
 // must: it is the question); any other status clears that question. A closed item reopens here.
 import { randomUUID } from 'node:crypto'
-import {
-  BOT_ITEM_LIMITS,
-  isOpenBotItemStatus,
-  type BotItemPriority
-} from '../../shared/bots/bot-items'
+import { BOT_ITEM_LIMITS, isOpenBotItemStatus } from '../../shared/bots/bot-items'
 import { BotItemError } from './bot-item-error'
 import {
   assertBotItemAddable,
@@ -92,47 +88,26 @@ export class BotItemsEdits extends BotItemsReads {
   set(
     uid: string,
     changes: BotItemSetInput,
-    actor: BotItemBotActor,
+    actor: BotItemBotActor | BotItemOwnerActor,
     now = Date.now()
   ): BotItemWriteOutcome {
     assertBotItemSetInput(changes)
+    if (actor.kind === 'owner' && !isOwnerPriorityOnlySet(changes)) {
+      throw new BotItemError('invalid_argument', 'Owner set only changes priority.')
+    }
     return this.transaction(() => this.applySet(uid, changes, actor, now))
-  }
-
-  /** Sets or clears priority on the named items for the owner; no bot mail. */
-  ownerPriority(
-    input: { uids: readonly string[]; priority: BotItemPriority | null },
-    actor: BotItemOwnerActor,
-    now = Date.now()
-  ): { items: { uid: string; eventId: number | null }[] } {
-    return this.transaction(() => ({
-      items: input.uids.map((uid) => {
-        const item = this.requireItem(uid)
-        if (item.priority === input.priority) {
-          return { uid, eventId: null }
-        }
-        this.db.prepare('UPDATE items SET priority = ? WHERE uid = ?').run(input.priority, uid)
-        const eventId = this.appendEvent(
-          uid,
-          'edited',
-          actor,
-          { fields: { priority: { from: item.priority, to: input.priority } } },
-          false,
-          now
-        )
-        return { uid, eventId }
-      })
-    }))
   }
 
   private applySet(
     uid: string,
     changes: BotItemSetInput,
-    actor: BotItemBotActor,
+    actor: BotItemBotActor | BotItemOwnerActor,
     now: number
   ): BotItemWriteOutcome {
     const item = this.requireItem(uid)
-    this.requireOwnerWrite(item, actor, changes.status)
+    if (actor.kind === 'bot') {
+      this.requireOwnerWrite(item, actor, changes.status)
+    }
     assertBotItemVersion(item, changes.expectedVersion)
     const waitNote =
       changes.status === 'waiting' ? botItemWaitText(changes.note, WAIT_WORDS) : undefined
@@ -143,7 +118,7 @@ export class BotItemsEdits extends BotItemsReads {
         `Item ${item.number} waits on your owner's answer. It stays Needs you; put the wait in a comment.`
       )
     }
-    const mail = mailsItemChat(item, actor)
+    const mail = actor.kind === 'owner' ? false : mailsItemChat(item, actor)
     const fields: Partial<Record<EditField, { from: string | null; to: string | null }>> = {}
     for (const field of ['title', 'description', 'doneMeans'] as const) {
       const value = changes[field]
@@ -246,6 +221,21 @@ export function assertBotItemVersion(
       `Item ${item.number} changed since you looked. Read it with \`orca bot item show ${item.number}\` and decide whether your update still applies.`
     )
   }
+}
+
+function isOwnerPriorityOnlySet(changes: BotItemSetInput): boolean {
+  return (
+    changes.priority !== undefined &&
+    changes.title === undefined &&
+    changes.description === undefined &&
+    changes.doneMeans === undefined &&
+    changes.status === undefined &&
+    changes.note === undefined &&
+    changes.reason === undefined &&
+    changes.comment === undefined &&
+    changes.ask === undefined &&
+    changes.images === undefined
+  )
 }
 
 /** What `set` refuses from its input alone, before reading the item. */

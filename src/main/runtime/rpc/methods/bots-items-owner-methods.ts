@@ -227,17 +227,22 @@ const PRIORITY = defineMethod({
     const { botItems } = context.runtime
     const store = botItems.store()
     const items = await Promise.all(params.items.map((ref) => resolveItem(store, ref)))
-    const result = await store.ownerPriority(
-      { uids: items.map((item) => item.uid), priority: params.priority },
-      actor
-    )
-    botItems.changed(items)
-    return {
-      items: result.items.map((entry) => ({
-        uid: entry.uid,
-        eventId: entry.eventId === null ? null : botItemEventId(entry.eventId)
-      }))
+    const outcomes: { uid: string; eventId: string | null }[] = []
+    const changedItems: BotItemRecord[] = []
+    for (const item of items) {
+      const outcome = await store.set(item.uid, { priority: params.priority }, actor)
+      outcomes.push({
+        uid: outcome.uid,
+        eventId: outcome.eventId === null ? null : botItemEventId(outcome.eventId)
+      })
+      if (outcome.eventId !== null) {
+        changedItems.push(item)
+      }
     }
+    if (changedItems.length > 0) {
+      botItems.changed(changedItems)
+    }
+    return { items: outcomes }
   }
 })
 

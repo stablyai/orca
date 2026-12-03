@@ -1,9 +1,11 @@
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import SyncDatabase from '../sqlite/sync-database'
 import { migrateSqliteSchema } from '../sqlite/sqlite-schema-write-floor'
+import { BOT_ITEMS_OWNER_METHODS } from '../runtime/rpc/methods/bots-items-owner-methods'
+import type { RpcContext } from '../runtime/rpc/core'
 import type { BotItemBotActor } from './bot-items-input'
 import { BOT_ITEMS_MIGRATIONS } from './bot-items-schema'
 import { BotItemsStore } from './bot-items-store'
@@ -14,12 +16,11 @@ describe('bot items priority', () => {
   const dirs: string[] = []
   afterEach(() => dirs.splice(0).forEach((dir) => rmSync(dir, { recursive: true, force: true })))
 
-  it('migrates a v4 database without breaking existing items or raising the write floor', () => {
+  it('migrates a v4 database without raising the write floor and validates future writes via triggers', () => {
     const dir = mkdtempSync(join(tmpdir(), 'orca-items-priority-'))
     dirs.push(dir)
     const path = join(dir, 'bot-items.sqlite')
 
-    // Build a v4 file (before priority existed) with one existing item.
     const legacyDb = new SyncDatabase(path)
     try {
       expect(migrateSqliteSchema(legacyDb, BOT_ITEMS_MIGRATIONS.slice(0, 4))).toBe('current')
@@ -41,18 +42,13 @@ describe('bot items priority', () => {
       expect(store.readOnly).toBe(false)
       expect(store.get('legacy-1')?.priority).toBeNull()
 
-      const ownerResult = store.ownerPriority(
-        { uids: ['legacy-1'], priority: 'urgent' },
-        { kind: 'owner' },
-        2000
-      )
-      expect(ownerResult.items[0]?.eventId).not.toBeNull()
+      const ownerResult = store.set('legacy-1', { priority: 'urgent' }, { kind: 'owner' }, 2000)
+      expect(ownerResult.eventId).not.toBeNull()
       expect(store.get('legacy-1')?.priority).toBe('urgent')
     } finally {
       store.dispose()
     }
 
-    // Check write floor stayed at 4 (so an older v4 build stays writable) and CHECK rejects bogus values.
     const raw = new SyncDatabase(path)
     try {
       expect(raw.pragma('user_version', { simple: true })).toBe(5)
@@ -62,12 +58,23 @@ describe('bot items priority', () => {
       expect(() =>
         raw.prepare("UPDATE items SET priority = 'critical' WHERE uid = 'legacy-1'").run()
       ).toThrow(/CHECK constraint failed/i)
+      expect(() =>
+        raw
+          .prepare(
+            `INSERT INTO items (uid, number, owner_bot_id, chat_id, source, made_by, title,
+               description, done_means, status, priority, version, last_event_id, last_activity_at,
+               created_at, updated_at)
+             VALUES ('bad-1', 2, 'bot-a', 'chat-home', '{"kind":"home","title":null}', NULL,
+               'Bad priority', NULL, NULL, 'working', 'critical', 1, 1, 1000, 1000, 1000)`
+          )
+          .run()
+      ).toThrow(/CHECK constraint failed/i)
     } finally {
       raw.close()
     }
   })
 
-  it('round-trips add, set, clear, and ownerPriority without queueing noisy bot wake mail', () => {
+  it('round-trips add, set, clear, and owner priority edits without queueing noisy bot wake mail', () => {
     const store = BotItemsStore.open(':memory:')
     try {
       const added = store.add(
@@ -101,20 +108,22 @@ describe('bot items priority', () => {
       expect(cleared.eventId).not.toBeNull()
       expect(store.get(added.uid)?.priority).toBeNull()
 
-      // Owner sets priority from the panel: records edited event, queues ZERO bot mail.
-      const ownerSet = store.ownerPriority(
-        { uids: [added.uid], priority: 'medium' },
-        { kind: 'owner' },
-        1400
-      )
-      expect(ownerSet.items[0]?.eventId).not.toBeNull()
+      // Owner sets priority: records edited event, queues ZERO bot mail, refuses non-priority fields.
+      expect(() =>
+        store.set(added.uid, { title: 'Nope', priority: 'medium' }, { kind: 'owner' }, 1350)
+      ).toThrow(/Owner set only changes priority/)
+
+      const ownerSet = store.set(added.uid, { priority: 'medium' }, { kind: 'owner' }, 1400)
+      expect(ownerSet.eventId).not.toBeNull()
       expect(store.get(added.uid)?.priority).toBe('medium')
       expect(store.owedMail(0).mails).toEqual([])
 
       // Idempotent owner write emits no duplicate event.
-      expect(
-        store.ownerPriority({ uids: [added.uid], priority: 'medium' }, { kind: 'owner' }, 1500)
-      ).toEqual({ items: [{ uid: added.uid, eventId: null }] })
+      expect(store.set(added.uid, { priority: 'medium' }, { kind: 'owner' }, 1500)).toEqual({
+        uid: added.uid,
+        eventId: null,
+        unchanged: true
+      })
 
       const events = store.events(added.uid, 0, 20)
       expect(events.map((event) => [event.kind, event.actor.kind, event.data.fields])).toEqual([
@@ -123,6 +132,78 @@ describe('bot items priority', () => {
         ['edited', 'bot', { priority: { from: 'urgent', to: null } }],
         ['edited', 'owner', { priority: { from: null, to: 'medium' } }]
       ])
+    } finally {
+      store.dispose()
+    }
+  })
+
+  it('publishes only changed items in bots.items.owner.priority and skips unchanged requests', async () => {
+    const store = BotItemsStore.open(':memory:')
+    const priorityMethod = BOT_ITEMS_OWNER_METHODS.find(
+      (method) => method.name === 'bots.items.owner.priority'
+    )!
+    const changed = vi.fn()
+    const context = {
+      runtime: {
+        bots: { assertEnabled: () => {} },
+        botItems: {
+          store: () => ({
+            get: async (uid: string) => store.get(uid),
+            byNumber: async (number: number) => store.byNumber(number),
+            set: async (
+              uid: string,
+              changes: Parameters<BotItemsStore['set']>[1],
+              actor: Parameters<BotItemsStore['set']>[2]
+            ) => store.set(uid, changes, actor)
+          }),
+          changed
+        }
+      }
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: handler reads only bots.assertEnabled and botItems.store/changed.
+    } as unknown as RpcContext
+
+    try {
+      const a = store.add(
+        {
+          ownerBotId: BOT.botId,
+          chatId: BOT.chatId,
+          source: { kind: 'home', title: null },
+          title: 'Already urgent',
+          status: 'working',
+          priority: 'urgent',
+          links: []
+        },
+        BOT,
+        1000
+      )
+      const b = store.add(
+        {
+          ownerBotId: BOT.botId,
+          chatId: BOT.chatId,
+          source: { kind: 'home', title: null },
+          title: 'Needs raising',
+          status: 'working',
+          priority: 'low',
+          links: []
+        },
+        BOT,
+        1000
+      )
+
+      // Unchanged request must publish nothing.
+      const noop = await priorityMethod.handler({ items: [a.uid], priority: 'urgent' }, context)
+      expect(noop).toEqual({ items: [{ uid: a.uid, eventId: null }] })
+      expect(changed).not.toHaveBeenCalled()
+
+      // Mixed batch must publish only the actually changed item.
+      const mixed = await priorityMethod.handler(
+        { items: [a.uid, b.uid], priority: 'urgent' },
+        context
+      )
+      expect(mixed.items[0]).toEqual({ uid: a.uid, eventId: null })
+      expect(mixed.items[1]?.eventId).not.toBeNull()
+      expect(changed).toHaveBeenCalledTimes(1)
+      expect(changed.mock.calls[0]?.[0].map((item: { uid: string }) => item.uid)).toEqual([b.uid])
     } finally {
       store.dispose()
     }

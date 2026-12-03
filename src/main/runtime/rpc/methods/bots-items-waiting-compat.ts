@@ -3,6 +3,7 @@
 // its counts and its moves as In progress, the status it had before Waiting existed.
 import {
   ITEM_WAIT_ENDED_CAPABILITY,
+  BOTS_ITEM_PRIORITY_CAPABILITY,
   BOTS_ITEM_WAITING_CAPABILITY
 } from '../../../../shared/bot-runtime-capabilities'
 import type { BotItem, BotItemEvent, BotItemStatus } from '../../../../shared/bots/bot-items'
@@ -48,11 +49,39 @@ function readsWaitEnded(ctx: WaitingReader): boolean {
   )
 }
 
+/** Whether the client labels `fields.priority` on `edited` events; older clients fall back to "title". */
+function readsPriority(ctx: WaitingReader): boolean {
+  return (
+    ctx.clientKind === undefined ||
+    ctx.clientCapabilities?.includes(BOTS_ITEM_PRIORITY_CAPABILITY) === true
+  )
+}
+
+function withoutPriorityField(event: BotItemEvent): BotItemEvent | null {
+  if (event.kind !== 'edited') {
+    return event
+  }
+  const fields = event.data.fields
+  if (typeof fields !== 'object' || fields === null || !('priority' in fields)) {
+    return event
+  }
+  const rest = Object.fromEntries(Object.entries(fields).filter(([key]) => key !== 'priority'))
+  return Object.keys(rest).length === 0 ? null : { ...event, data: { ...event.data, fields: rest } }
+}
+
 export function botItemEventsForClient(
   all: readonly BotItemEvent[],
   ctx: WaitingReader
 ): BotItemEvent[] {
-  const events = readsWaitEnded(ctx) ? all : all.filter((event) => event.kind !== 'wait_ended')
+  const waitFiltered = readsWaitEnded(ctx)
+    ? all
+    : all.filter((event) => event.kind !== 'wait_ended')
+  const events = readsPriority(ctx)
+    ? waitFiltered
+    : waitFiltered.flatMap((event) => {
+        const cleaned = withoutPriorityField(event)
+        return cleaned ? [cleaned] : []
+      })
   return readsWaiting(ctx)
     ? [...events]
     : events.map((event) =>

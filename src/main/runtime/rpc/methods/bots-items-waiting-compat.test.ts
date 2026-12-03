@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { BOTS_ITEM_WAITING_CAPABILITY } from '../../../../shared/bot-runtime-capabilities'
+import {
+  BOTS_ITEM_PRIORITY_CAPABILITY,
+  BOTS_ITEM_WAITING_CAPABILITY
+} from '../../../../shared/bot-runtime-capabilities'
+import { CLI_CLIENT_CAPABILITIES } from '../../../../cli/runtime/connection/websocket-transport'
 import { makeTestBotItem } from '../../../../shared/bots/bot-item.test-fixture'
 import type { BotItemEvent, BotItemStatus } from '../../../../shared/bots/bot-items'
 import { remoteRuntimeClientCapabilities } from '../../../../shared/remote-runtime/remote-runtime-client-capabilities'
@@ -112,5 +116,61 @@ describe('a wait_ended event for a client that predates it', () => {
     }
     expect(botItemEventsForClient([ended], desktop)).toEqual([ended])
     expect(botItemEventsForClient([ended], phone)).toEqual([ended])
+  })
+})
+
+describe('a priority edit event for a client that predates it', () => {
+  const priorityOnly: BotItemEvent = {
+    id: 'e7',
+    kind: 'edited',
+    actor: { kind: 'owner' },
+    data: { fields: { priority: { from: null, to: 'urgent' } } },
+    at: 1
+  }
+  const mixedEdit: BotItemEvent = {
+    id: 'e8',
+    kind: 'edited',
+    actor: { kind: 'bot', botId: 'bot', chatId: 'home' },
+    data: {
+      fields: {
+        title: { from: 'Old', to: 'New' },
+        priority: { from: 'low', to: 'high' }
+      }
+    },
+    at: 2
+  }
+
+  it('omits priority-only edits and strips priority from mixed edits for older clients, while keeping them for current clients', () => {
+    expect(botItemEventsForClient([priorityOnly, mixedEdit], older)).toEqual([
+      {
+        ...mixedEdit,
+        data: { fields: { title: { from: 'Old', to: 'New' } } }
+      }
+    ])
+    const desktop = {
+      clientKind: 'runtime' as const,
+      clientCapabilities: [...DESKTOP_RENDERER_RUNTIME_CLIENT_CAPABILITIES]
+    }
+    const phone = {
+      clientKind: 'mobile' as const,
+      clientCapabilities: remoteRuntimeClientCapabilities()
+    }
+    const cli = {
+      clientKind: 'runtime' as const,
+      clientCapabilities: [...CLI_CLIENT_CAPABILITIES]
+    }
+    expect(botItemEventsForClient([priorityOnly, mixedEdit], desktop)).toEqual([
+      priorityOnly,
+      mixedEdit
+    ])
+    expect(botItemEventsForClient([priorityOnly, mixedEdit], phone)).toEqual([
+      priorityOnly,
+      mixedEdit
+    ])
+    expect(botItemEventsForClient([priorityOnly, mixedEdit], cli)).toEqual([
+      priorityOnly,
+      mixedEdit
+    ])
+    expect(remoteRuntimeClientCapabilities()).toContain(BOTS_ITEM_PRIORITY_CAPABILITY)
   })
 })
