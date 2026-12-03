@@ -20,8 +20,8 @@ export type BotGroupMention = {
 
 const EVERYONE = '@everyone'
 const MENTION_START = /(^|[^\p{L}\p{N}_.@])@/gu
-const MENTION_END = /^(?:$|[\s,:;!?)，、。：；！？）]|\.(?:\s|$))/u
-const LEADING_GAP = /^[\s,:!?，、：！？]*$/u
+const MENTION_END = /^(?:$|[\s,:;!?)\uFF0C\u3001\u3002\uFF1A\uFF1B\uFF01\uFF1F\uFF09]|\.(?:\s|$))/u
+const LEADING_GAP = /^[\s,:!?\uFF0C\u3001\uFF1A\uFF01\uFF1F]*$/u
 const GLUED_PROSE = /^[\p{Script=Hangul}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Han}]/u
 // A reply addresses `@Name` unless the name runs into more word characters, CJK prose aside.
 const REPLY_MENTION_END = /^(?![\p{L}\p{N}_])/u
