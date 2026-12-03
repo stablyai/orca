@@ -6,6 +6,7 @@ import { useNativeChatComposerKeyDown } from '../editor/use-native-chat-composer
 import {
   NATIVE_CHAT_REPLY_TARGETS_MAX,
   readNativeChatReplyTarget,
+  releaseNativeChatReplyScope,
   resetNativeChatReplyTargetsForTests,
   nativeChatReplyTargetFromSentText,
   cancelNativeChatReplyTarget,
@@ -71,6 +72,16 @@ describe('reply targets', () => {
     })
     expect(mounted.result.current).toBeNull()
     expect(readNativeChatReplyTarget('scope-old')).toBeNull()
+  })
+
+  it('a queued edit’s reply never pushes a chat’s reply out', () => {
+    for (let index = 0; index < NATIVE_CHAT_REPLY_TARGETS_MAX; index += 1) {
+      setNativeChatReplyTarget(`chat-${index}`, reply(`r${index}`))
+    }
+    setNativeChatReplyTarget('queued-edit:card', reply('edit'), { ephemeral: true })
+    expect(readNativeChatReplyTarget('chat-0')?.id).toBe('r0')
+    releaseNativeChatReplyScope('queued-edit:card')
+    expect(readNativeChatReplyTarget('chat-0')?.id).toBe('r0')
   })
 
   it('forgets a reply when its chat draft is deleted', () => {
@@ -167,23 +178,6 @@ describe('reply strip', () => {
     expect(screen.queryByText('Claude')).toBeNull()
     await vi.waitFor(() => expect(screen.getByRole('status').textContent).toBe('Replying to Codex'))
     expect(withNativeChatReplyContext(rest, target, 'Claude')).toBe(sent)
-  })
-
-  it('a reply saved by a build that linked restored replies loads as its quote only: no jump, never unavailable', () => {
-    for (const messageId of ['m-7', 'orca:ambiguous-reply-source']) {
-      cleanup()
-      localStorage.clear()
-      localStorage.setItem(
-        'orca.nativeChat.replyTargets.v1',
-        JSON.stringify([['scope', { id: 'old', messageId, author: 'agent', excerpt: 'Done.' }]])
-      )
-      resetNativeChatReplyTargetsForTests()
-      const view = render(<Chat messages={['m-7']} />)
-      expect(screen.getByText('Done.')).toBeTruthy()
-      expect(screen.queryByRole('button', { name: /Show the original message/ })).toBeNull()
-      expect(screen.queryByText('Message unavailable')).toBeNull()
-      view.unmount()
-    }
   })
 
   it('keeps one reveal listener while the transcript updates, and asks the strip again once per update', () => {
@@ -405,13 +399,6 @@ describe('reply quotes', () => {
       NATIVE_CHAT_REPLY_EXCERPT_MAX
     )
   })
-
-  it('a long excerpt of wide characters survives a reload whole', () => {
-    const excerpt = `${'😀'.repeat(NATIVE_CHAT_REPLY_EXCERPT_MAX - 1)}…`
-    setNativeChatReplyTarget('scope-wide', { ...reply('r'), excerpt })
-    resetNativeChatReplyTargetsForTests()
-    expect(readNativeChatReplyTarget('scope-wide')?.excerpt).toBe(excerpt)
-  })
 })
 
 describe('restored replies', () => {
@@ -444,20 +431,9 @@ describe('restored replies', () => {
     expect(readNativeChatReplyTarget('agent-session:busy')?.id).toBe('open')
   })
 
-  it('a reply remembered from before a reload is still fenced when its workspace is removed', () => {
-    const owner = { workspaceId: 'ws-3', executionHostId: 'local' } as const
-    setNativeChatReplyTarget('agent-session:reloaded', { ...reply('r'), owner })
-    resetNativeChatReplyTargetsForTests()
-    settleNativeChatReplySend('agent-session:reloaded', 'r')
-    const takenAt = nativeChatReplyCustody('agent-session:reloaded')
-    deleteNativeChatComposerDraftsOwnedBy(owner)
-    expect(restoreNativeChatReplyTarget('agent-session:reloaded', reply('r'), takenAt)).toBe(false)
-  })
-
-  it('a reply remembered from before a reload is fenced when its own chat is deleted, and returns otherwise', () => {
+  it('a send in flight is fenced when its own chat is deleted, and returns otherwise', () => {
     setNativeChatReplyTarget('agent-session:gone', reply('g'))
     setNativeChatReplyTarget('agent-session:kept', reply('k'))
-    resetNativeChatReplyTargetsForTests()
     settleNativeChatReplySend('agent-session:gone', 'g')
     settleNativeChatReplySend('agent-session:kept', 'k')
     const goneAt = nativeChatReplyCustody('agent-session:gone')

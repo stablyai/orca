@@ -90,10 +90,9 @@ it('an edit handed back to a box already answering another message keeps its quo
   expect(readNativeChatReplyTarget('agent-session:busy')?.id).toBe('b')
 })
 
-it('a queued edit’s reply is never saved and leaves nothing behind once the edit closes', () => {
+it('a queued edit’s reply leaves nothing behind once the edit closes', () => {
   const edit = createNativeChatQueuedEditDraft(queued(), 'agent-session:main')
   expect(nativeChatReplyCustody(edit.scopeKey)).toBeGreaterThan(0)
-  expect(localStorage.getItem('orca.nativeChat.replyTargets.v2') ?? '').not.toContain(edit.scopeKey)
   discardNativeChatQueuedEdit(edit)
   expect(readNativeChatReplyTarget(edit.scopeKey)).toBeNull()
   expect(nativeChatReplyCustody(edit.scopeKey)).toBe(0)

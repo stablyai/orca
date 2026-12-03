@@ -467,17 +467,14 @@ describe('sent replies keep no record of the message they answered', () => {
   const storedKeys = (): string[] =>
     Array.from({ length: localStorage.length }, (_, index) => localStorage.key(index) ?? '')
 
-  it('an accepted structured send stores only the open replies, and its words come back naming no message', async () => {
+  it('an accepted structured send stores nothing about replies, and its words come back naming no message', async () => {
     setNativeChatReplyTarget(scope, target)
     const { transport, send } = fixture(true)
     await act(async () => {
       await send('Why blue? ')
     })
     const sent = vi.mocked(transport.send).mock.calls[0]![0]
-    expect(storedKeys().filter((key) => key.startsWith('orca.nativeChat.reply'))).toEqual([
-      'orca.nativeChat.replyTargets.v2'
-    ])
-    expect(localStorage.getItem('orca.nativeChat.replyTargets.v2')).not.toContain(target.messageId)
+    expect(storedKeys().filter((key) => key.startsWith('orca.nativeChat.reply'))).toEqual([])
     expect(nativeChatReplyTargetFromSentText(sent).target).toMatchObject({
       messageId: '',
       excerpt: target.excerpt
@@ -516,8 +513,6 @@ describe('sent replies keep no record of the message they answered', () => {
       result.current()
     })
     expect(readNativeChatReplyTarget('pane:unsent')?.messageId).toBe('m-original')
-    expect(storedKeys().filter((key) => key.startsWith('orca.nativeChat.reply'))).toEqual([
-      'orca.nativeChat.replyTargets.v2'
-    ])
+    expect(storedKeys().filter((key) => key.startsWith('orca.nativeChat.reply'))).toEqual([])
   })
 })
