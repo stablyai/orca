@@ -1,14 +1,48 @@
 import type { AppState } from '../../types'
 import type { HostedReviewSlice } from './hosted-review'
 import type {
+  CreateHostedReviewInput,
   CreateHostedReviewResult,
   CreateStackedHostedReviewResult
 } from '../../../../../shared/source-control/hosted-review/hosted-review-contracts'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
+import { runtimeEnvironmentCapabilityProof } from '@/runtime/rpc/compatibility/runtime-capability-proof'
+import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import { hostedReviewBaseNeedsExactRefSupport } from '../../../../../shared/source-control/hosted-review/hosted-review-refs'
+import {
+  HOSTED_REVIEW_EXACT_BASE_RUNTIME_CAPABILITY,
+  HOSTED_REVIEW_EXACT_BASE_UPDATE_REQUIRED_MESSAGE
+} from '../../../../../shared/source-control/runtime/source-control-runtime-capabilities'
 import {
   findHostedReviewRepoByPath,
   hostedReviewRepoOwnerTarget
 } from './hosted-review-cache-state'
+
+async function callHostedReviewCreation<T>(
+  target: Extract<RuntimeClientTarget, { kind: 'environment' }>,
+  method: 'hostedReview.create' | 'hostedReview.createStacked',
+  params: CreateHostedReviewInput & { repo: string; worktree?: string },
+  timeoutMs: number
+): Promise<T | Extract<CreateHostedReviewResult, { ok: false }>> {
+  const proof = hostedReviewBaseNeedsExactRefSupport(params.base)
+    ? await runtimeEnvironmentCapabilityProof(
+        target.environmentId,
+        HOSTED_REVIEW_EXACT_BASE_RUNTIME_CAPABILITY
+      )
+    : undefined
+  if (proof && !proof.supported) {
+    return {
+      ok: false,
+      code: 'validation',
+      error: HOSTED_REVIEW_EXACT_BASE_UPDATE_REQUIRED_MESSAGE
+    }
+  }
+  return callRuntimeRpc<T>(target, method, params, {
+    timeoutMs,
+    expectedEnvironmentPairingRevision: proof?.pairingRevision,
+    expectedEnvironmentRuntimeId: proof?.runtimeId
+  })
+}
 
 export function createHostedReviewCreation(
   get: () => AppState
@@ -29,7 +63,7 @@ export function createHostedReviewCreation(
       } = input
       if (target.kind === 'environment') {
         const { worktreePath, ...runtimeInput } = hostedReviewInput
-        return callRuntimeRpc<CreateHostedReviewResult>(
+        return callHostedReviewCreation<CreateHostedReviewResult>(
           target,
           'hostedReview.create',
           {
@@ -37,7 +71,7 @@ export function createHostedReviewCreation(
             ...(worktreePath ? { worktree: `path:${worktreePath}` } : {}),
             ...runtimeInput
           },
-          { timeoutMs: 60_000 }
+          60_000
         )
       }
       return window.api.hostedReview.create({
@@ -63,7 +97,7 @@ export function createHostedReviewCreation(
       } = input
       if (target.kind === 'environment') {
         const { worktreePath, ...runtimeInput } = hostedReviewInput
-        return callRuntimeRpc<CreateStackedHostedReviewResult>(
+        return callHostedReviewCreation<CreateStackedHostedReviewResult>(
           target,
           'hostedReview.createStacked',
           {
@@ -71,7 +105,7 @@ export function createHostedReviewCreation(
             ...(worktreePath ? { worktree: `path:${worktreePath}` } : {}),
             ...runtimeInput
           },
-          { timeoutMs: 90_000 }
+          90_000
         )
       }
       return window.api.hostedReview.createStacked({

@@ -30,6 +30,9 @@ const buttonVariants = cva(
         // An outline that must read as a control on a card: its border reaches 3:1 in both themes.
         'outline-strong': `${outlineButtonClasses} border-muted-foreground/75 hover:border-muted-foreground dark:border-muted-foreground/60 dark:hover:border-muted-foreground`,
         secondary: 'bg-secondary text-secondary-foreground hover:bg-secondary/80',
+        // A tonal pill in dense app/connector rows: slightly higher contrast and a 1px inset hairline than shared `secondary`.
+        'secondary-pill':
+          'bg-[color-mix(in_srgb,var(--secondary),var(--secondary-foreground)_4.5%)] text-secondary-foreground outline-solid outline-1 -outline-offset-1 outline-black/12 hover:bg-[color-mix(in_srgb,var(--secondary),var(--secondary-foreground)_10.5%)] dark:bg-[color-mix(in_srgb,var(--secondary),var(--secondary-foreground)_6.5%)] dark:outline-white/12 dark:hover:bg-[color-mix(in_srgb,var(--secondary),var(--secondary-foreground)_11.5%)]',
         // A notice's one solid call to action, filled with the theme's accent (its link colour, which
         // each theme sets) and the label derived for it; the built-in accent when no label reads on
         // the theme's. Hover moves 12% toward the neutral opposite of that label (see main.css), so
@@ -97,6 +100,8 @@ const buttonVariants = cva(
         xs: "h-6 gap-1 rounded-md px-2 text-xs has-[>svg]:px-1.5 [&_svg:not([class*='size-'])]:size-3",
         // `xs` at 13px with a 6px radius, for the one action in a 36px browser notice bar.
         'xs-notice': 'h-6 gap-1 rounded-sm px-2.5 text-[13px]',
+        // `sm` at 13px/600, for primary and ghost action buttons inside toast cards.
+        'sm-notice': 'h-8 gap-1.5 rounded-[9px] px-3 text-[13px] font-semibold',
         // `xs` trimmed to its text, for an action inside a 32px status line.
         'xs-compact':
           "h-5 gap-1 rounded-md px-1.5 py-0.5 text-xs [&_svg:not([class*='size-'])]:size-3",
@@ -115,8 +120,6 @@ const buttonVariants = cva(
         'responsive-sm':
           'h-8 gap-1.5 rounded-md px-3 has-[>svg]:px-2.5 @max-xs:gap-1 @max-xs:px-1.5 @max-xs:text-xs @max-xs:has-[>svg]:px-1.5',
         pill: "h-7 gap-1.5 rounded-full px-3 text-xs [&_svg:not([class*='size-'])]:size-3",
-        // A pill's action that sits inside a 24px pill, e.g. "Fit here".
-        'pill-inset': "h-4.5 gap-1 rounded-full px-2 text-xs [&_svg:not([class*='size-'])]:size-3",
         // The shared "Send N notes" button; send-notes-sm is for rows shorter than 36px.
         'send-notes': 'h-7 gap-1.5 rounded-md px-2.5 text-xs font-medium has-[>svg]:px-2.5',
         'send-notes-sm': 'h-6 gap-1.5 rounded-md px-2.5 text-xs font-medium has-[>svg]:px-2.5',

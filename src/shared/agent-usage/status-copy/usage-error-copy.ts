@@ -1,7 +1,10 @@
 import type { ProviderRateLimits, UsageRateLimitMetadata } from '../rate-limits/rate-limit-types'
 import { getProviderDisplayName } from '../display/usage-provider-windows'
 import { describeOwnerNotSetUp, getOwnerNotSetUpLabel } from './owner-not-set-up-copy'
-import { formatRateLimitUserFacingError } from './rate-limit-user-facing-error'
+import {
+  formatRateLimitUserFacingError,
+  getKnownRateLimitErrorKey
+} from './rate-limit-user-facing-error'
 import { isCodexUsageSignInRequired } from '../../agent-accounts/codex/codex-auth-errors'
 import type { UsageCopyTranslate } from './usage-copy-translate'
 import {
@@ -66,6 +69,26 @@ function getDelegatedCliRefreshProvider(
   }
   // Only these providers require a CLI-run credential rotation; Claude reports the same kind in-app.
   return p.provider === 'grok' || p.provider === 'kimi' ? p.provider : null
+}
+
+const KIMI_SESSION_EXPIRED_KEYS: ReadonlySet<string> = new Set([
+  'auto.lib.rateLimits.errors.kimiSessionExpiredLocal',
+  'auto.lib.rateLimits.errors.kimiSessionExpiredWsl',
+  'auto.lib.rateLimits.errors.kimiSessionExpiredWslDefault'
+])
+
+/** Kimi's expired-session copy, which names where to run kimi (this computer or a WSL distro); null for other errors. */
+export function formatKimiSessionExpired(
+  p: UsageStatusCopySource,
+  t: UsageCopyTranslate
+): string | null {
+  if (p.provider !== 'kimi') {
+    return null
+  }
+  const key = getKnownRateLimitErrorKey(p.error)
+  return key && KIMI_SESSION_EXPIRED_KEYS.has(key)
+    ? formatRateLimitUserFacingError(p.error, t)
+    : null
 }
 
 export { isClaudeUsageWaitingForClaude, isCodexUsageWaitingForCodex, isUsageWaitingForCli }
@@ -191,9 +214,12 @@ export function getProviderUsageErrorMessage(
     )
   }
   if (delegatedCliProvider === 'kimi') {
-    return t(
-      'auto.components.status.bar.tooltip.a37e8c15d4',
-      'Run kimi in a terminal on the computer running Orca and wait for it to start, then retry usage.'
+    return (
+      formatKimiSessionExpired(p, t) ??
+      t(
+        'auto.components.status.bar.tooltip.a37e8c15d4',
+        'Run kimi in a terminal on the computer running Orca and wait for it to start, then retry usage.'
+      )
     )
   }
   if (isCodexUsageWaitingForCodex(p)) {

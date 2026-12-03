@@ -1,6 +1,7 @@
 import type { DaemonClient } from '../daemon/transport/client/daemon-client'
+export { traceProviderRelayLaunchFallback as traceRelayFallback } from './provider-relay-capability-fallback'
 
-/** Desktop composition installs this on macOS and Linux; anywhere else chats launch as before. */
+/** Desktop composition installs this; serve mode and remote runtimes launch chats as before. */
 export type ProviderRelayRoute = {
   /** The daemon this app launched or adopted for its own bundle; the only one new chats go to. */
   current: () => Promise<DaemonClient | null>

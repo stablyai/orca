@@ -65,6 +65,7 @@
 1 src/main/runtime/orchestration/db/federation/federated-stub-home-run-backfill.ts
 9 src/main/runtime/orchestration/db/lifecycle-transition.ts
 2 src/main/runtime/orchestration/db/maintenance/orchestration-db-incremental-conversion.ts # legacyLiveBytes: once per clean desktop quit, one page-1 pragma statement on the runtime's own connection (~0.05 ms)
+7 src/main/runtime/orchestration/db/messages/unread-worker-report-dispatches-schema.ts # one-shot schema and trigger installation when orchestration.sqlite opens; later updates run inside existing synchronous message writes
 7 src/main/runtime/orchestration/db/mutation-receipts/mutation-receipt-capacity.ts
 6 src/main/runtime/orchestration/db/orchestration-db.ts
 4 src/main/runtime/orchestration/db/peer-runs/peer-run-queue-sql.ts
@@ -77,5 +78,5 @@
 1 src/main/runtime/orchestration/db/worker-status-notice.ts
 4 src/main/runtime/orchestration/workers/lifecycle/context-only-dispatch-release.ts
 24 src/main/sqlite/row-cache/keyed-json-row-cache.ts
-5 src/main/sqlite/sync-database.ts
+6 src/main/sqlite/sync-database.ts # +1: Bun-only one-shot read on open that creates a missing WAL -shm
 13 src/main/sqlite/versioned-cache-database.ts

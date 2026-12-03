@@ -5,7 +5,7 @@ import {
   type PRWatchReadValues
 } from '../../github/pr-watch/pr-watch-storage'
 import { loadAgentSessionStoreRows } from '../../runtime/agent-session/records/agent-session-record-rows'
-import type { AgentSessionStoreState } from '../../runtime/agent-session/records/agent-session-store-state'
+import type { LoadedAgentSessionStoreState } from '../../runtime/agent-session/records/agent-session-store-state'
 import {
   storedAgentSessionBackground,
   type StoredAgentSessionBackground
@@ -35,8 +35,12 @@ import {
   readOwedJournalConnectorReplies
 } from './connector-replies/journal-connector-replies-read'
 import type { JournalConnectorReplyRow } from '../../../shared/agent-session/journal/journal-connector-reply'
+import {
+  prepareOversizedStoredOutputRow,
+  type JournalStoredOutputPreparedRow
+} from './journal-stored-output-oversized'
 
-export type JournalSqlStoredRecords = Omit<AgentSessionStoreState, 'sessionTabs'> & {
+export type JournalSqlStoredRecords = Omit<LoadedAgentSessionStoreState, 'sessionTabs'> & {
   sessionTabs: [tabId: string, sessionId: string][] | null
   backgroundSessions: StoredAgentSessionBackground | null
 }
@@ -74,6 +78,7 @@ export type JournalSqlDatabaseRead =
       conversation: { source: string; externalId: string }
       turnStartedAt: number
     }
+  | { kind: 'stored-output-prepare-oversized'; rowid: number }
 
 export type JournalSqlDatabaseReadResult =
   | { kind: 'pr-watch'; value: PRWatchReadValues[PRWatchRead['kind']] }
@@ -96,6 +101,7 @@ export type JournalSqlDatabaseReadResult =
   | { kind: 'deleted-chats'; chats: DeletedChat[] }
   | { kind: 'connector-replies'; rows: JournalConnectorReplyRow[] }
   | { kind: 'connector-reply-unsent'; unsent: boolean }
+  | JournalStoredOutputPreparedRow
 
 /** Profile metadata has no chat projection prerequisite; all reads still share one WAL snapshot. */
 export function readJournalSqlDatabase(
@@ -262,6 +268,8 @@ function read(
       return { kind: 'deleted-chats', chats: readDeletedChats(db) }
     case 'message-chats':
       return { kind: 'message-chats', sessionIds: readMessageChats(db, operation.messageId) }
+    case 'stored-output-prepare-oversized':
+      return prepareOversizedStoredOutputRow(db, operation.rowid)
   }
 }
 

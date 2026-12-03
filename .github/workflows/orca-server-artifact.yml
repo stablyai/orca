@@ -16,6 +16,11 @@ on:
   schedule:
     - cron: '45 11 * * *'
   workflow_dispatch:
+    inputs:
+      standalone_bun:
+        description: Build standalone Bun zero-Node server tarball instead of pinned Node
+        type: boolean
+        default: false
   # Releases pass the qualified template this run already built, so the tarball ships its exact bytes.
   workflow_call:
     inputs:
@@ -27,6 +32,10 @@ on:
         description: Name of this run's qualified orcad-template artifact; blank builds the host slot
         type: string
         default: ''
+      standalone_bun:
+        description: Build standalone Bun zero-Node server tarball when building a host slot
+        type: boolean
+        default: false
     outputs:
       packed:
         description: "'true' when both tarballs were packed and passed the smoke"
@@ -89,6 +98,8 @@ jobs:
         if: steps.supported.outputs.supported == 'true' && inputs.template_artifact == ''
       - name: Build this runner's template slot
         if: steps.supported.outputs.supported == 'true' && inputs.template_artifact == ''
+        env:
+          ORCA_ORCAD_STANDALONE_BUN: ${{ inputs.standalone_bun && '1' || '0' }}
         run: pnpm build:orcad-template --targets "$TARGET"
       - name: Pack the tarball
         if: steps.supported.outputs.supported == 'true'
@@ -105,7 +116,7 @@ jobs:
       - name: Start and pair on the runner
         if: steps.supported.outputs.supported == 'true'
         run: node config/scripts/orcad-distribution/server-artifact/smoke-orcad-server-artifact.mjs --archive "out/orca-server/orca-server-linux-${{ matrix.arch }}.tar.gz"
-      # Bare images with no Node, display, GTK or X11: the tarball's own Node runs the smoke.
+      # Bare images with no Node, display, GTK or X11: the tarball's own runtime runs the smoke.
       - name: Start and pair on minimal images
         id: smoke
         if: steps.supported.outputs.supported == 'true'
@@ -118,7 +129,11 @@ jobs:
               "$image" sh -ec '
                 mkdir -p /tmp/runtime
                 tar -xzf /artifacts/orca-server-linux-${{ matrix.arch }}.tar.gz -C /tmp/runtime --strip-components=1
-                /tmp/runtime/runtimes/node-*/bin/node /smoke/smoke-orcad-server-artifact.mjs --archive /artifacts/orca-server-linux-${{ matrix.arch }}.tar.gz
+                if [ -x /tmp/runtime/orcad/orcad ] && [ ! -d /tmp/runtime/runtimes ]; then
+                  BUN_BE_BUN=1 /tmp/runtime/orcad/orcad /smoke/smoke-orcad-server-artifact.mjs --archive /artifacts/orca-server-linux-${{ matrix.arch }}.tar.gz
+                else
+                  /tmp/runtime/runtimes/node-*/bin/node /smoke/smoke-orcad-server-artifact.mjs --archive /artifacts/orca-server-linux-${{ matrix.arch }}.tar.gz
+                fi
               '
             echo '::endgroup::'
           done

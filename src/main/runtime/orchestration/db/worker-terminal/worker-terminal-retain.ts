@@ -1,8 +1,9 @@
 import {
   USER_KEPT_WORKER_TERMINAL_SQL,
-  type WorkerTerminalRetainedReason
+  type WorkerKeepOpenReason
 } from '../../terminal-authority/release/worker-terminal-ownership'
 import type { OrchestrationDb } from '../orchestration-db'
+import { bumpWorkerTerminalReleaseAttempt } from './worker-terminal-release-attempt'
 
 /** Caller owns the transaction; retain must preserve committed release state and its output reference. */
 export function retainTerminalResourceInTransaction(
@@ -10,7 +11,7 @@ export function retainTerminalResourceInTransaction(
   resourceId: string,
   dispatchId: string,
   retainableSql = "release_state IN ('not_requested', 'retained', 'requested')",
-  reason: Extract<WorkerTerminalRetainedReason, 'user_requested' | 'user_kept'> = 'user_requested'
+  reason: WorkerKeepOpenReason = 'user_requested'
 ): boolean {
   const { changes } = database.db
     .prepare(
@@ -21,6 +22,8 @@ export function retainTerminalResourceInTransaction(
     )
     .run(reason, resourceId)
   if (changes > 0) {
+    // A release whose exit proof was awaiting sees this keep-open even when it rewrote the same state.
+    bumpWorkerTerminalReleaseAttempt(database, resourceId)
     // A stopped worker's terminal is closed; the reference taken before stop is its only pointer to output.
     const dropped = database.db
       .prepare(
