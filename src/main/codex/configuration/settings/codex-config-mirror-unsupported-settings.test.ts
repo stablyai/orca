@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { parse as parseToml } from 'smol-toml'
 import { mergeSystemCodexConfigIntoRuntime } from './codex-config-mirror-merge'
 import { prepareSystemConfigForRuntimeMirror } from './codex-config-mirror-source'
 
@@ -14,6 +15,50 @@ function mirror(config: string): string {
 }
 
 describe('prepareSystemConfigForRuntimeMirror desktop-only keys', () => {
+  it('removes desktop settings inside inline parents while preserving the other entries', () => {
+    const input = [
+      'sandbox_workspace_write = { "notify" = ["desktop"], writable_roots = ["/a,b", "/work"] } # roots',
+      'computer_use = { enabled = true, windows = { keep = "},#", always_allowed_app_ids = { "Code.exe" = true } } }',
+      'notify = ["notify-send"]'
+    ].join('\r\n')
+    const output = mirror(input)
+    expect(parseToml(output)).toEqual({
+      sandbox_workspace_write: { writable_roots: ['/a,b', '/work'] },
+      computer_use: { enabled: true, windows: { keep: '},#' } },
+      notify: ['notify-send']
+    })
+    expect(output).toContain('writable_roots = ["/a,b", "/work"] } # roots\r\n')
+    expect(mirror(output)).toBe(output)
+  })
+
+  it('keeps multiline sibling values and quoted dotted keys in an inline parent', () => {
+    const input = [
+      '[computer_use]',
+      'windows = {',
+      '  # keep the user settings verbatim',
+      '  "always_allowed_app_ids.literal" = """',
+      '}, always_allowed_app_ids = fake',
+      '""",',
+      '  always_allowed_app_ids."Code.exe" = true,',
+      '  "display.name" = "My App",',
+      '} # windows'
+    ].join('\r\n')
+    const output = mirror(input)
+    expect(parseToml(output)).toEqual({
+      computer_use: {
+        windows: {
+          'always_allowed_app_ids.literal': '}, always_allowed_app_ids = fake\r\n',
+          'display.name': 'My App'
+        }
+      }
+    })
+    expect(output).toContain(
+      '# keep the user settings verbatim\r\n  "always_allowed_app_ids.literal" = """\r\n'
+    )
+    expect(output).toContain('"display.name" = "My App",\r\n} # windows')
+    expect(mirror(output)).toBe(output)
+  })
+
   it('drops the desktop approval table and nested notify key, and keeps the shared notify setting', () => {
     const input = [
       'model = "gpt-5.4"',

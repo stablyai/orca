@@ -202,7 +202,7 @@ export function parseTomlStringValue(source: string, offset: number): ParsedToml
 }
 
 // Up to two content quotes may sit against the closer, so a run of 3-5 quotes ends the string.
-function getTomlMultilineCloserLength(
+export function getTomlMultilineCloserLength(
   line: string,
   index: number,
   quote: '"' | "'"
@@ -214,7 +214,7 @@ function getTomlMultilineCloserLength(
   return run < 3 ? null : Math.min(run, 5)
 }
 
-function skipTomlBasicString(line: string, startIndex: number): number {
+export function skipTomlBasicString(line: string, startIndex: number): number {
   let index = startIndex
   while (index < line.length) {
     const char = line[index]
@@ -230,7 +230,7 @@ function skipTomlBasicString(line: string, startIndex: number): number {
   return index
 }
 
-function skipTomlLiteralString(line: string, startIndex: number): number {
+export function skipTomlLiteralString(line: string, startIndex: number): number {
   const endIndex = line.indexOf("'", startIndex)
   return endIndex === -1 ? line.length : endIndex + 1
 }

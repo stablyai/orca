@@ -5,102 +5,69 @@ import {
   updateTomlLineScanState
 } from '../toml/config-toml-line-scan'
 import { parseTomlKeyPath, parseTomlTableHeaderPath } from '../toml/config-toml-key-path'
+import { readFilteredTomlInlineTable, tomlValueStart } from '../toml/config-toml-inline-table'
 
 // Codex Desktop writes these; the CLI Orca launches rejects them and warns on every turn.
-const DESKTOP_APPROVAL_TABLE = ['computer_use', 'windows', 'always_allowed_app_ids']
-const DESKTOP_NOTIFY_KEY = ['sandbox_workspace_write', 'notify']
+const DESKTOP_ONLY_PATHS = [
+  ['computer_use', 'windows', 'always_allowed_app_ids'],
+  ['sandbox_workspace_write', 'notify']
+]
+
+function startsWithPath(path: readonly string[], prefix: readonly string[]): boolean {
+  return prefix.length <= path.length && prefix.every((segment, index) => segment === path[index])
+}
+
+function afterLine(source: string, start: number): number {
+  const newline = source.indexOf('\n', start)
+  return newline === -1 ? source.length : newline + 1
+}
 
 export function omitUnsupportedDesktopCodexSettings(config: string): string {
-  const endsWithNewline = config.endsWith('\n')
-  const lines = config.split('\n')
-  if (endsWithNewline) {
-    lines.pop()
-  }
-  const kept: string[] = []
-  let lastKeptIndex = -1
+  const bom = config.startsWith('\uFEFF') ? '\uFEFF' : ''
+  const kept: string[] = [bom]
   let scanState = createTomlLineScanState()
   let table: readonly string[] = []
   let skippingTable = false
   let skippingValue = false
 
-  const keep = (index: number, line: string) => {
-    kept.push(line)
-    lastKeptIndex = index
-  }
-
-  for (let index = 0; index < lines.length; index += 1) {
-    const line = lines[index] ?? ''
-    if (!isTomlStructuralLine(scanState)) {
-      if (!skippingTable && !skippingValue) {
-        keep(index, line)
-      }
-      scanState = updateTomlLineScanState(scanState, line)
-      if (isTomlStructuralLine(scanState)) {
-        skippingValue = false
-      }
-      continue
-    }
-
-    const header = getTomlTableHeader(line)
-    if (header) {
-      const parsed = parseTomlTableHeaderPath(header)
-      table = parsed?.segments ?? []
-      skippingTable = parsed !== null && isOmittedDesktopTable(table)
+  for (let next = bom.length; next < config.length;) {
+    const start = next
+    next = afterLine(config, start)
+    const line = config.slice(start, next)
+    if (isTomlStructuralLine(scanState)) {
       skippingValue = false
-      if (!skippingTable) {
-        keep(index, line)
+      const header = getTomlTableHeader(line)
+      if (header) {
+        table = parseTomlTableHeaderPath(header)?.segments ?? []
+        skippingTable = DESKTOP_ONLY_PATHS.some((path) => startsWithPath(table, path))
+      } else {
+        const key = parseTomlKeyPath(line)
+        if (key && line[key.end] === '=') {
+          const full = [...table, ...key.segments]
+          skippingValue = DESKTOP_ONLY_PATHS.some((path) => startsWithPath(full, path))
+          const open = tomlValueStart(line, key.end)
+          if (line[open] === '{') {
+            const omitted = DESKTOP_ONLY_PATHS.find((path) => startsWithPath(path, full))
+            const inline = readFilteredTomlInlineTable(
+              config,
+              start + open,
+              omitted?.slice(full.length)
+            )
+            if (inline) {
+              next = afterLine(config, inline.end)
+              if (!skippingTable && !skippingValue) {
+                kept.push(line.slice(0, open), inline.text, config.slice(inline.end, next))
+              }
+              continue
+            }
+          }
+        }
       }
-      scanState = updateTomlLineScanState(scanState, line)
-      continue
     }
-
-    if (skippingTable) {
-      scanState = updateTomlLineScanState(scanState, line)
-      continue
+    if (!skippingTable && !skippingValue) {
+      kept.push(line)
     }
-
-    const key = assignmentKeySegments(line)
-    if (key && isOmittedDesktopKey(table, key)) {
-      scanState = updateTomlLineScanState(scanState, line)
-      skippingValue = !isTomlStructuralLine(scanState)
-      continue
-    }
-
-    keep(index, line)
     scanState = updateTomlLineScanState(scanState, line)
   }
-
-  if (lastKeptIndex === -1) {
-    return ''
-  }
-  const body = kept.join('\n')
-  // The LF after a kept line belongs to that line, even when the next section is dropped.
-  return endsWithNewline || lastKeptIndex < lines.length - 1 ? `${body}\n` : body
-}
-
-function isOmittedDesktopTable(segments: readonly string[]): boolean {
-  return (
-    startsWithPath(segments, DESKTOP_APPROVAL_TABLE) || startsWithPath(segments, DESKTOP_NOTIFY_KEY)
-  )
-}
-
-function isOmittedDesktopKey(table: readonly string[], key: readonly string[]): boolean {
-  const full = [...table, ...key]
-  return startsWithPath(full, DESKTOP_APPROVAL_TABLE) || startsWithPath(full, DESKTOP_NOTIFY_KEY)
-}
-
-function assignmentKeySegments(line: string): string[] | null {
-  const parsed = parseTomlKeyPath(line)
-  if (!parsed) {
-    return null
-  }
-  let index = parsed.end
-  while (line[index] === ' ' || line[index] === '\t') {
-    index += 1
-  }
-  return line[index] === '=' ? parsed.segments : null
-}
-
-function startsWithPath(path: readonly string[], prefix: readonly string[]): boolean {
-  return prefix.length <= path.length && prefix.every((segment, index) => segment === path[index])
+  return kept.join('')
 }
