@@ -155,6 +155,16 @@ export function useTabBarCreateMenuController({
       workspaceHasSimulatorTab
     ]
   )
+  // Why: menu models shell categories not executables; preserve the user's chosen PowerShell 7+ over
+  // inbox powershell.exe. The host's own shells go as categories: it applies its owner's choice at spawn.
+  const shellLaunchTarget = (shell: BuiltInWindowsTerminalShell): string =>
+    hostShells
+      ? shell
+      : resolveWindowsShellLaunchTarget(
+          shell,
+          defaultWindowsPowerShellImplementation,
+          windowsTerminalCapabilities.pwshAvailable
+        )
   const handleBaseSelectCreateMenuOption = (option: TabCreateMenuOption): void => {
     switch (option.kind) {
       case 'new-terminal':
@@ -166,13 +176,7 @@ export function useTabBarCreateMenuController({
           break
         }
         queueNewActiveTerminalFocusAfterNewTabMenuClose()
-        onNewTerminalWithShell(
-          resolveWindowsShellLaunchTarget(
-            option.shell,
-            defaultWindowsPowerShellImplementation,
-            windowsTerminalCapabilities.pwshAvailable
-          )
-        )
+        onNewTerminalWithShell(shellLaunchTarget(option.shell))
         break
       case 'new-browser':
         onNewBrowserTab()
@@ -221,6 +225,7 @@ export function useTabBarCreateMenuController({
     setCreateMenuQuery,
     createMenuOptions: pluginCreateMenu.menuOptions,
     windowsShellEntries,
+    shellLaunchTarget,
     handleSelectCreateMenuOption: pluginCreateMenu.onSelectMenuOption,
     launchAgentFromNewTabEntry,
     showStaticCreateMenuItems: !createMenuHasQuery

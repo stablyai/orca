@@ -15,6 +15,7 @@ import {
 } from '../../../../shared/execution-host/execution-host'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
+import { getDefaultSettings } from '../../../../shared/orca-profiles/constants'
 import TabBar from './TabBar'
 
 const SHARED_ENVIRONMENT = 'shared-ivy'
@@ -97,6 +98,7 @@ beforeEach(() => {
 })
 afterEach(() => {
   host.shells = []
+  useAppStore.setState({ settings: null })
   cleanup()
   uninstall?.()
   uninstall = null
@@ -246,8 +248,15 @@ it('gives a teammate tab search, offering the owner’s agents rather than this 
   )
 })
 
-it('offers a teammate a Windows host’s shells, and opens their pick on it', async () => {
+it('offers a teammate a Windows host’s shells, and sends their pick as the host’s category', async () => {
   host.shells = ['powershell.exe', 'cmd.exe']
+  // This computer prefers PowerShell 7; the host applies its own owner's choice to the category.
+  useAppStore.setState({
+    settings: {
+      ...getDefaultSettings('/home/me'),
+      terminalWindowsPowerShellImplementation: 'pwsh.exe'
+    }
+  })
   const menu = await openMenu(toRuntimeExecutionHostId(SHARED_ENVIRONMENT))
   await vi.waitFor(() =>
     expect(
@@ -255,6 +264,8 @@ it('offers a teammate a Windows host’s shells, and opens their pick on it', as
     ).not.toBeNull()
   )
   await menu.click('terminal:cmd.exe')
-  expect(menu.onNewTerminalWithShell).toHaveBeenCalledWith('cmd.exe')
+  expect(menu.onNewTerminalWithShell).toHaveBeenLastCalledWith('cmd.exe')
+  await menu.click('terminal')
+  expect(menu.onNewTerminalWithShell).toHaveBeenLastCalledWith('powershell.exe')
   expect(menu.onNewTerminalTab).not.toHaveBeenCalled()
 })

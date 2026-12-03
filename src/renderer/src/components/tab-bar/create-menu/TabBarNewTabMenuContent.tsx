@@ -140,6 +140,7 @@ const TabBarNewTabMenuBody = React.memo(function TabBarNewTabMenuBody({
     setCreateMenuQuery,
     createMenuOptions,
     windowsShellEntries,
+    shellLaunchTarget,
     handleSelectCreateMenuOption,
     launchAgentFromNewTabEntry,
     showStaticCreateMenuItems
@@ -209,8 +210,7 @@ const TabBarNewTabMenuBody = React.memo(function TabBarNewTabMenuBody({
           workspaceHasSimulatorTab={workspaceHasSimulatorTab}
           showMobileEmulatorIntroCallout={showMobileEmulatorIntroCallout}
           windowsShellEntries={windowsShellEntries}
-          defaultWindowsPowerShellImplementation={defaultWindowsPowerShellImplementation}
-          pwshAvailable={windowsTerminalCapabilities.pwshAvailable}
+          shellLaunchTarget={shellLaunchTarget}
           queueNewActiveTerminalFocusAfterNewTabMenuClose={
             queueNewActiveTerminalFocusAfterNewTabMenuClose
           }

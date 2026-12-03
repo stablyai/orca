@@ -56,8 +56,7 @@ function renderMenu(workspaceTabs: BotHomeOffers['workspaceTabs']) {
               { shell: 'powershell.exe', label: 'PowerShell' },
               { shell: 'cmd.exe', label: 'Command Prompt' }
             ]}
-            defaultWindowsPowerShellImplementation="auto"
-            pwshAvailable={false}
+            shellLaunchTarget={(shell) => shell}
             queueNewActiveTerminalFocusAfterNewTabMenuClose={() => {}}
           />
         </DropdownMenuContent>
