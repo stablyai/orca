@@ -25,14 +25,14 @@ export function responsibleMember(
   const words = ` ${topicWords(prose)} `
   const matching = settings.topics.filter(
     ({ botId, text: topics }) =>
-      members.has(botId) &&
+      available(botId) &&
       topics.split(/[,，]/u).some((topic) => {
         const phrase = topicWords(topic)
         return phrase !== '' && words.includes(` ${phrase} `)
       })
   )
   const [match] = matching
-  if (match && matching.length === 1 && available(match.botId)) {
+  if (match && matching.length === 1) {
     return match.botId
   }
   const fallback = settings.fallbackBotId

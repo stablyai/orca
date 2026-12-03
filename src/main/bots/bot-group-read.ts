@@ -19,7 +19,7 @@ export function readBotGroup(
     group,
     messages: presentPageAnswers(messages).map((message) => ({
       ...message,
-      // Keep peer request lines, with their output confined to the mail exchange.
+      // A mail line keeps its recipient in author when the private turn is stripped.
       turns: message.turns.flatMap(({ reply: _reply, internal, ...turn }) =>
         internal ? [] : [turn]
       )

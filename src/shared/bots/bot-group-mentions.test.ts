@@ -33,6 +33,8 @@ describe('group reply routing', () => {
   })
 
   it('uses one available fallback or requires a mention when a match is unavailable', () => {
+    const releasePaused = bots.map((bot) => ({ ...bot, paused: bot.id === 'release' }))
+    expect(botGroupAudience('Test the release', room, releasePaused).ids).toEqual(['test'])
     const paused = bots.map((bot) => ({ ...bot, paused: bot.id !== 'triage' }))
     expect(botGroupAudience('Is the release ready?', room, paused).ids).toEqual(['triage'])
     const noFallback = { ...room, responsibility: { topics: room.responsibility.topics } }
