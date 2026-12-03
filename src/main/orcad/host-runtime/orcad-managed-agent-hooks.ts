@@ -9,7 +9,7 @@ import {
   isAgentStatusHooksEnabledForAgent,
   isAgentStatusHooksSwitchedOnForAgent
 } from '../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
-import { reconcileStartupManagedAgentHooks } from '../../agent-hooks/installation/managed-agent-hook-startup'
+import { startHostManagedAgentHooks } from '../../agent-hooks/installation/managed-agent-hook-startup'
 import { refreshInstalledOpenCodeStatusPlugins } from '../../opencode/status-hooks/opencode-status-plugin-startup-refresh'
 import type { ProfilePreferences } from '../../persistence/loading-store/profile-preferences/profile-preferences'
 import type { BackendServiceCleanup } from '../../backend/service-composition'
@@ -42,7 +42,7 @@ export function startOrcadManagedAgentHooks(
   store: Pick<ProfilePreferences, 'getSettings' | 'onSettingsChanged' | 'updateSettings'>,
   setStatusHooksEnabled: (enabled: boolean) => void,
   registerCleanup: (cleanup: BackendServiceCleanup) => void
-): { readinessPublished: () => void } {
+): { readinessPublished: () => void; onRemoteRuntimeClientReady?: () => void } {
   const published = Promise.withResolvers<void>()
   let stopping = false
   const agentView = getClaudeAgentViewService()
@@ -67,17 +67,12 @@ export function startOrcadManagedAgentHooks(
     shouldWarmAnswer: () => isAgentStatusHooksSwitchedOnForAgent(getSettings(), 'codex'),
     resolveLaunchHome: () => null
   })
-  void adoptLoginShellAgentHomes().then(() =>
-    reconcileStartupManagedAgentHooks({
-      getSettings,
-      writeConsent: (agentHookConsent) =>
-        store.updateSettings({ agentHookConsent }, { notifyListeners: true }),
-      isQuitting: () => stopping,
-      shouldHydrateShellPath,
-      // Consent is asked on the desktop for this computer; remote and WSL servers install as before.
-      grantUnasked: orcadGrantsUnaskedAgentHooks(process.env)
-    })
-  )
+  const onRemoteRuntimeClientReady = startHostManagedAgentHooks(store, {
+    isQuitting: () => stopping,
+    shouldHydrateShellPath,
+    grantUnasked: orcadGrantsUnaskedAgentHooks(process.env),
+    startAfter: adoptLoginShellAgentHomes()
+  })
   // Grok's, Cursor's and Droid's own MCP files follow this host's list.
   void published.promise.then(() => registerCleanup(startMcpAgentFileSync()))
   try {
@@ -85,5 +80,8 @@ export function startOrcadManagedAgentHooks(
   } catch (error) {
     console.warn('[orcad] could not refresh OpenCode status plugins:', error)
   }
-  return { readinessPublished: () => published.resolve() }
+  return {
+    readinessPublished: () => published.resolve(),
+    onRemoteRuntimeClientReady
+  }
 }

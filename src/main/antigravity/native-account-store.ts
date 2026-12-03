@@ -6,9 +6,17 @@ import { writeCredentialFileAtomic } from '../credentials/integration-credential
 import type { AntigravityAccountSummary } from '../../shared/agent-accounts/antigravity/antigravity-account-types'
 import { parseAntigravityNativeCredential } from './native-credential-codec'
 import { readPrivateWindowsCredentialFile } from '../../shared/secure-storage/windows-credential-file-io'
+import {
+  sanitizeStoredAntigravityUsage,
+  type StoredAntigravityUsage
+} from './native-account-usage-reading'
+
+export type { StoredAntigravityUsage }
 
 export type StoredAntigravityAccount = AntigravityAccountSummary & {
   credentials: string
+  /** Last-known successful quota readings cached per runtime target so inactive rows never swap agy's login. */
+  usage?: StoredAntigravityUsage[]
 }
 /** agy's login as Orca last read it, keyed by the fingerprint its keychain item had then, so a
  *  later listing can name it without reading the secret, which may raise a keychain dialog. */
@@ -146,10 +154,11 @@ export function createEncryptedAntigravityAccountStore(
             }
           }
           return {
-            // Older builds cached quota readings in `usage`; drop them so the next write removes them.
             accounts: value.accounts.map(
-              ({ usage: _usage, ...account }: StoredAntigravityAccount & { usage?: unknown }) =>
-                account
+              ({ usage, ...account }: StoredAntigravityAccount & { usage?: unknown }) => {
+                const validUsage = sanitizeStoredAntigravityUsage(usage)
+                return validUsage ? { ...account, usage: validUsage } : account
+              }
             ),
             selectedAccountId: value.selectedAccountId,
             // A malformed cache only costs a read on request, so it never fails the vault.

@@ -221,7 +221,7 @@ export function createUiPreferenceActions(set: UISliceSet, get: UISliceGet): Par
         .set({ worktreeCardProperties: normalized, _worktreeCardModeDefaulted: false })
         .catch(console.error)
     },
-    showAgentModels: true,
+    showAgentModels: false,
     setShowAgentModels: (show) => {
       set({ showAgentModels: show })
       window.api.ui.set({ showAgentModels: show }).catch(console.error)

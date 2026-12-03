@@ -1,9 +1,28 @@
+import type { StructuredAgentSessionReadingControl } from '../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-event-sink'
 import { AcpLoadHistory } from '../history/acp-history-replay'
 import type { AcpStructuredLane } from '../journal/acp-structured-lane'
 import type { AcpChildSessionObserver } from '../launch/acp-launch-contract'
 import type { AcpStructuredLaunch } from '../launch/acp-structured-launch-resolution'
 
 const MAX_DEFERRED_CHILD_UPDATES = 32
+
+export function createAcpReadingControl(
+  connection: { pauseReading(): void; resumeReading(): void },
+  lane: Pick<AcpStructuredLane, 'retry'>,
+  setReadingPaused?: (paused: boolean) => void
+): StructuredAgentSessionReadingControl {
+  return {
+    pauseReading: () => {
+      connection.pauseReading()
+      setReadingPaused?.(true)
+    },
+    resumeReading: () => {
+      connection.resumeReading()
+      setReadingPaused?.(false)
+      lane.retry()
+    }
+  }
+}
 
 type LaneSlotLaunch = Pick<AcpStructuredLaunch, 'args' | 'env'> & {
   spec: Pick<AcpStructuredLaunch['spec'], 'observeChildSessions' | 'historyCatchUp'>
@@ -15,6 +34,10 @@ export class AcpSessionLaneSlot {
   reattaching = false
   history: AcpLoadHistory | null = null
   private childObserver: AcpChildSessionObserver | null = null
+  private unbindLaneBackpressure: (() => void) | null = null
+  private readingPaused = false
+  private laneBackpressured = false
+  private observerPaused = false
   private readonly deferredChildUpdates: unknown[] = []
   private readonly early: (() => void)[] = []
 
@@ -37,6 +60,14 @@ export class AcpSessionLaneSlot {
     this.lane = input.lane
     this.reattaching = input.attaching
     this.disposeChildObserver()
+    this.laneBackpressured = input.lane.backpressure.isBackpressured
+    this.unbindLaneBackpressure = input.lane.backpressure.onChange((backpressured) => {
+      if (this.lane !== input.lane) {
+        return
+      }
+      this.laneBackpressured = backpressured
+      this.syncChildObserverPause()
+    })
     // Construct immediately so initial cursors seed at attach start; emission waits for finishLoad.
     this.childObserver =
       input.launch.spec.observeChildSessions?.({
@@ -50,6 +81,10 @@ export class AcpSessionLaneSlot {
         now: input.now,
         deferred: input.attaching
       }) ?? null
+    this.observerPaused = this.readingPaused || this.laneBackpressured
+    if (this.observerPaused) {
+      this.childObserver?.pause?.()
+    }
     // What the agent replays is kept for catch-up, never written as it arrives.
     this.history =
       input.attaching && input.launch.spec.historyCatchUp
@@ -59,6 +94,11 @@ export class AcpSessionLaneSlot {
       input.lane.translator.beginLoad()
     }
     this.early.splice(0).forEach((deliver) => deliver())
+  }
+
+  setReadingPaused(paused: boolean): void {
+    this.readingPaused = paused
+    this.syncChildObserverPause()
   }
 
   observeChildUpdate(update: unknown, isReplay = false): void {
@@ -94,14 +134,32 @@ export class AcpSessionLaneSlot {
   }
 
   disposeChildObserver(): void {
+    this.unbindLaneBackpressure?.()
+    this.unbindLaneBackpressure = null
+    this.laneBackpressured = false
+    this.observerPaused = false
     this.deferredChildUpdates.length = 0
     this.childObserver?.dispose()
     this.childObserver = null
   }
 
   dispose(): void {
+    this.readingPaused = false
     this.disposeChildObserver()
     this.lane?.dispose()
     this.early.length = 0
+  }
+
+  private syncChildObserverPause(): void {
+    const paused = this.readingPaused || this.laneBackpressured
+    if (paused === this.observerPaused) {
+      return
+    }
+    this.observerPaused = paused
+    if (paused) {
+      this.childObserver?.pause?.()
+    } else {
+      this.childObserver?.resume?.()
+    }
   }
 }
