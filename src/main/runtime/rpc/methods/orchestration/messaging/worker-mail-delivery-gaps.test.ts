@@ -18,6 +18,7 @@ import { reportFailedWorkerStart } from '../../../../orchestration/workers/turn-
 import {
   bounceUnreadWorkerMail,
   disposeStrandedWorkerMailMonitor,
+  listActiveDispatchesWithUnreadMail,
   STRANDED_WORKER_MAIL_BOUNCE_MS,
   StrandedWorkerMailMonitor
 } from '../../../../orchestration/workers/reports/unread-worker-mail-bounce'
@@ -775,6 +776,84 @@ describe('worker-mail silent-drop delivery guarantees', () => {
       expect(bounces).toHaveLength(1)
       expect(bounces[0]?.body).toContain('Batch 2 fresh mail')
       monitor.dispose()
+    })
+
+    it('uses indexed per-type seeks for recovery and bounce summaries without scanning idx_inbox', () => {
+      const { db, runtime, activeRunId } = harness.setup()
+      const makeWorker = (taskSpec: string) => {
+        const { dispatch } = db.createStartingWorkerDispatch({
+          taskSpec,
+          taskRunId: activeRunId!,
+          creator: { kind: 'terminal', handle: 'term_coord', paneKey: harness.coordinatorPaneKey },
+          maxDepth: 5,
+          startOptions: { agent: 'codex' },
+          runtimeEpoch: runtime.getRuntimeId()
+        })
+        db.markWorkerDispatchReady(dispatch.id)
+        return dispatch
+      }
+      const add = (
+        id: string,
+        subject: string,
+        type: 'status' | 'heartbeat' | 'handoff' | 'question',
+        deliveryContract: 'current_delivery' | 'legacy_direct' | 'audit_only'
+      ) =>
+        db.insertMessage({
+          from: 'term_coord',
+          to: `dispatch:${id}`,
+          subject,
+          body: 'body',
+          type,
+          runId: activeRunId!,
+          deliveryContract
+        })
+
+      const excludedOnly = makeWorker('excluded-only worker')
+      const mixed = makeWorker('mixed-types worker')
+      add(excludedOnly.id, 'Legacy excluded', 'status', 'legacy_direct')
+      add(excludedOnly.id, 'Heartbeat excluded', 'heartbeat', 'current_delivery')
+      add(mixed.id, 'Legacy before eligible', 'status', 'legacy_direct')
+      const oldestEligible = add(mixed.id, 'Oldest handoff', 'handoff', 'current_delivery')
+      add(mixed.id, 'Audit excluded', 'question', 'audit_only')
+      add(mixed.id, 'Latest question', 'question', 'current_delivery')
+
+      const preparedMessagesSql: string[] = []
+      const origPrepare = db.db.prepare.bind(db.db)
+      const prepareSpy = vi.spyOn(db.db, 'prepare').mockImplementation((sql: string) => {
+        if (/\bFROM\s+messages\b/i.test(sql) && !/^EXPLAIN\b/i.test(sql)) {
+          preparedMessagesSql.push(sql)
+        }
+        return origPrepare(sql)
+      })
+
+      expect(listActiveDispatchesWithUnreadMail(db)).toEqual([
+        { dispatchId: mixed.id, messageId: oldestEligible.id }
+      ])
+      expect(
+        bounceUnreadWorkerMail(
+          db,
+          mixed.id,
+          'worker was stopped',
+          (h, t) => runtime.notifyMessageArrived(h, t),
+          'stopped'
+        )
+      ).toBe(true)
+      prepareSpy.mockRestore()
+      const bounce = db
+        .getAllMessagesForHandle(`run:${activeRunId}`)
+        .find((m) => m.subject === 'Mail did not reach the stopped worker')
+      expect(bounce?.body).toContain('2 queued messages (latest: "Latest question")')
+
+      const inboxQueries = preparedMessagesSql.filter((sql) =>
+        /\bWHERE\b[\s\S]*\bto_handle\b/i.test(sql)
+      )
+      expect(inboxQueries.length).toBeGreaterThanOrEqual(3)
+      for (const sql of inboxQueries) {
+        const plan = origPrepare(`EXPLAIN QUERY PLAN ${sql}`).all() as { detail: string }[]
+        const details = plan.map((row) => row.detail).join(' | ')
+        expect(details).toContain('idx_messages_unread_current_inbox_type')
+        expect(details).not.toContain('idx_inbox')
+      }
     })
   })
 })
