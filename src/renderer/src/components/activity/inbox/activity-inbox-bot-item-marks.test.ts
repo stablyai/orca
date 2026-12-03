@@ -119,18 +119,44 @@ describe('bot item activity marks', () => {
     ).toEqual({ 'local\u0000b1\u0000snoozed': { cleared: 5 }, 'local\u0000b1\u0000listed': null })
   })
 
-  it("reads through an unlisted item's unread it drops, without changing the row", () => {
+  it("reads through an unlisted item's unread it drops, as the bot's cursor already read it", () => {
     const snoozed = item('snoozed', 5)
     const listed = item('listed', 6)
     const key = 'local\u0000b1\u0000snoozed'
-    // Re-marked unread once the bot cursor read it at e5; this visit's list predates that cursor.
+    // Re-marked unread at e5 on a read row: the bot's cursor (or the mark's read) had passed e5 by then.
     const marks = { [key]: { unread: 5 } }
+    // A visit whose cursor has caught up: the read-through mark decides nothing, so it goes.
+    expect(
+      pruneBotItemMarksPatch(marks, bot, [snoozed, listed], undefined, {
+        listed: [listed],
+        seen: 5
+      })
+    ).toEqual({ [key]: null })
+    // A visit listed before that cursor (e4): the mark keeps the read the stale cursor misses, so the item
+    // comes back from its snooze read, as it reads under the bot's cursor today. Dropping only the unread
+    // would leave the host its unread, adopted back after every send: the dot would never settle.
     const patch = pruneBotItemMarksPatch(marks, bot, [snoozed, listed], undefined, {
       listed: [listed],
       seen: 4
     })
     expect(patch).toEqual({ [key]: { seen: 5 } })
-    expect(isBotItemUnread(snoozed, 5, patch?.[key] ?? undefined)).toBe(false)
+    expect(isBotItemUnread(snoozed, 4, patch?.[key] ?? undefined)).toBe(false)
+    expect(isBotItemUnread(snoozed, 4, undefined)).toBe(true)
     expect(isBotItemUnread(snoozed, 5, undefined)).toBe(false)
+    expect(mergeBotItemActivityMarks({ snoozed: { unread: 5 } }, { snoozed: { seen: 5 } })).toEqual(
+      {
+        snoozed: { seen: 5 }
+      }
+    )
+  })
+
+  it('clear and unread keep an unread on a newer event than the row they act on', () => {
+    const at7 = item('i1', 7)
+    // Another window read and re-marked e8 unread; this one's list is still at e7.
+    const adopted = { seen: 8, unread: 8 }
+    expect(clearBotItemMarkPatch(adopted, at7)).toEqual({ seen: 8, cleared: 7, unread: 8 })
+    expect(clearBotItemMarkPatch({ seen: 7, unread: 7 }, at7)).toEqual({ seen: 7, cleared: 7 })
+    expect(unreadBotItemMarkPatch(adopted, at7)).toEqual({ seen: 8, unread: 8 })
+    expect(unreadBotItemMarkPatch({ seen: 7 }, at7)).toEqual({ seen: 7, unread: 7 })
   })
 })

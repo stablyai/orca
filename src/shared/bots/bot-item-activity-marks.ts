@@ -76,6 +76,11 @@ function normalizeMark(value: unknown): BotItemActivityMark | null {
   return Object.keys(mark).length > 0 ? mark : null
 }
 
+/** One mark from an untrusted source (a host's reply), or null when it holds none. */
+export function normalizeBotItemActivityMark(value: unknown): BotItemActivityMark | null {
+  return normalizeMark(value)
+}
+
 export function normalizeBotItemActivityMarks(value: unknown): Record<string, BotItemActivityMark> {
   if (value === null || typeof value !== 'object' || Array.isArray(value)) {
     return {}
@@ -142,14 +147,32 @@ function mergeMark(
   if (cleared > 0) {
     merged.cleared = cleared
   }
-  // A device drops a manual unread only by reading or clearing through it (pruning reads through it too), so
-  // one newer than this write's own read and clear is another device's that this one never saw.
-  const covered = Math.max(incoming.seen ?? 0, incoming.cleared ?? 0)
-  const kept = previous?.unread !== undefined && previous.unread > covered ? previous.unread : 0
-  const unread = Math.max(kept, incoming.unread ?? 0)
+  const unread = mergedUnread(previous, incoming)
   // A cleared row is hidden and must not keep the bell lit, whichever device's write came last.
   if (unread > cleared) {
     merged.unread = unread
   }
   return merged
+}
+
+/**
+ * A device keeps every manual unread newer than the event its write is for, so a write never lowers one: an
+ * older unread, or none, is from a list that hadn't seen it. A write without one dropped the stored one only
+ * by reading or clearing through it (pruning reads through it too).
+ */
+function mergedUnread(
+  previous: BotItemActivityMark | undefined,
+  incoming: BotItemActivityMark
+): number {
+  const stored = previous?.unread ?? 0
+  if (incoming.unread !== undefined) {
+    return Math.max(stored, incoming.unread)
+  }
+  // A write moving the clear forward is a Clear, for the event it clears only: its `seen` is inherited, maybe
+  // from a read that came before another device re-marked the item unread.
+  const clearing = (incoming.cleared ?? 0) > (previous?.cleared ?? 0)
+  const covered = clearing
+    ? (incoming.cleared ?? 0)
+    : Math.max(incoming.seen ?? 0, incoming.cleared ?? 0)
+  return stored > covered ? stored : 0
 }

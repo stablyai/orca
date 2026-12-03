@@ -2,11 +2,9 @@
 // paired desktop and the phone agree. This window sends its per-item changes there and adopts the host's
 // marks as each bot list read lands; hosts without the field keep the marks on this device only.
 import { useAppStore } from '@/store'
-import { callBotRpc } from '@/lib/bot-hosts'
 import { readBotHostState, readBots, subscribeToBotChanges } from '@/lib/bot-catalog-snapshot'
 import { beginBotHostUpdate } from '@/lib/bot-host-refresh'
 import { createDeadlineTimer, createHostRetryBackoff } from '@/lib/send-retry-scheduling'
-import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import type { Bot } from '../../../shared/bot-types'
 import {
   BOT_ITEM_ACTIVITY_MARKS_MAX,
@@ -16,13 +14,13 @@ import {
   sameBotItemActivityMark as sameMark,
   type BotItemActivityMark
 } from '../../../shared/bots/bot-item-activity-marks'
+import { answeredMarksPatch, sendBotItemMarks, type BotMarkAnswer } from './bot-item-mark-host-rpc'
 import { activityMarkSeedKey } from '../../../shared/agent-status/activity-marks/activity-mark-seeds'
 
 type Marks = Readonly<Record<string, BotItemActivityMark>>
 type BotOnHost = Pick<Bot, 'id' | 'hostId'>
 
 const SEND_DEBOUNCE_MS = 100
-const MARK_METHOD = 'bots.items.owner.mark'
 
 /** The marks this window last sent or adopted, so an adopted change is never sent back. */
 let synced: Marks | null = null
@@ -137,37 +135,28 @@ function flush(): void {
     const uids = Object.keys(marks)
     const keys = uids.map((uid) => botItemActivityMarkKey(bot.hostId, bot.id, uid))
     keys.forEach((key) => inFlight.set(key, (inFlight.get(key) ?? 0) + 1))
+    const answers: BotMarkAnswer[] = []
     const sends: Promise<boolean>[] = []
     for (let start = 0; start < uids.length; start += BOT_ITEM_ACTIVITY_MARKS_PER_CALL) {
       const part = Object.fromEntries(
         uids.slice(start, start + BOT_ITEM_ACTIVITY_MARKS_PER_CALL).map((uid) => [uid, marks[uid]])
       )
       sends.push(
-        callBotRpc(bot, MARK_METHOD, { botId: bot.id, marks: part }, { background: true })
-          .then(() => {
-            if (sentIn === generation) {
+        sendBotItemMarks(bot, part).then((outcome) => {
+          if (sentIn === generation) {
+            if (outcome.kind === 'answered') {
               retries.succeed(bot.hostId)
-            }
-            return true
-          })
-          .catch((error: unknown) => {
-            if (sentIn !== generation) {
-              return false
-            }
-            if (error instanceof RuntimeRpcCallError && error.code === 'method_not_found') {
+              if (outcome.answer) {
+                answers.push(outcome.answer)
+              }
+            } else if (outcome.kind === 'unsupported') {
               unsupportedHosts.add(bot.hostId)
-            } else if (error instanceof RuntimeRpcCallError) {
-              // The host answered (a deleted bot, a rejected mark): resending can't change that.
-              console.warn('[bots] items: the host refused Activity marks; dropped', error)
-            } else {
-              console.warn(
-                '[bots] items: saving Activity marks on the host failed; retrying',
-                error
-              )
+            } else if (outcome.kind === 'failed') {
               requeue(bot, part)
             }
-            return false
-          })
+          }
+          return outcome.kind === 'answered'
+        })
       )
     }
     void Promise.all(sends).then((results) => {
@@ -178,6 +167,9 @@ function flush(): void {
         }
         keys.forEach(release)
         sendingBots.delete(botKey)
+        // Once a send lands, the host's merge of what it carried (see `answeredMarksPatch`).
+        const current = useAppStore.getState().botItemActivityMarks
+        applyAdopted(answeredMarksPatch(bot, answers, { current, isProtected }))
         if (pending.size > 0) {
           scheduleFlush(Date.now() + SEND_DEBOUNCE_MS)
         }
@@ -187,6 +179,27 @@ function flush(): void {
   }
   if (nextRetryAt !== null) {
     scheduleFlush(nextRetryAt)
+  }
+}
+
+/** Applies host marks to the store without sending them back. */
+function applyAdopted(patch: Record<string, BotItemActivityMark | null>): void {
+  if (Object.keys(patch).length === 0) {
+    return
+  }
+  const before = useAppStore.getState().botItemActivityMarks
+  adopting = true
+  try {
+    useAppStore.getState().applyBotItemActivityMarks(patch)
+  } finally {
+    adopting = false
+  }
+  synced = useAppStore.getState().botItemActivityMarks
+  // Settled against the map as applied: the store's cap may evict, which must not unsettle every bot.
+  for (const entry of settledBots.values()) {
+    if (entry.local === before) {
+      entry.local = synced
+    }
   }
 }
 
@@ -259,22 +272,7 @@ function adoptHostMarks(): void {
       settledBots.set(botKey, { hostMarks, local: current })
     }
   }
-  if (Object.keys(patch).length === 0) {
-    return
-  }
-  adopting = true
-  try {
-    useAppStore.getState().applyBotItemActivityMarks(patch)
-  } finally {
-    adopting = false
-  }
-  synced = useAppStore.getState().botItemActivityMarks
-  // Settled against the map as applied: the store's cap may evict, which must not unsettle every bot.
-  for (const entry of settledBots.values()) {
-    if (entry.local === current) {
-      entry.local = synced
-    }
-  }
+  applyAdopted(patch)
 }
 
 /** Starts syncing bot-item marks with each bot's host; returns the stop. */

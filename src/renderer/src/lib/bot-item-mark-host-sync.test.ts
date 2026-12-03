@@ -92,3 +92,81 @@ it("keeps another device's clear and newer unread when this one reads from a sta
     stop()
   }
 })
+
+it("adopts the host's answer when its merge changes nothing, but not over a newer edit", async () => {
+  vi.useFakeTimers()
+  const key = 'local\u0000noop-bot\u0000item'
+  const hostMarks: Record<string, BotItemActivityMark> = { item: { seen: 5, cleared: 7 } }
+  let host = hostMarks
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the catalog and sync only read these bot fields.
+  const bot = { id: 'noop-bot', hostId: 'local', itemActivityMarks: hostMarks } as Bot
+  publishBots([bot])
+  useAppStore.setState({ botItemActivityMarks: {}, persistedUIReady: true })
+  const answer = { current: Promise.withResolvers<void>() }
+  rpc.mockImplementation(
+    async (_bot, _method, params: { marks: Record<string, BotItemActivityMark | null> }) => {
+      await answer.current.promise
+      host = mergeBotItemActivityMarks(host, params.marks)
+      // An unchanged bot is no write and no notice: the list read after the send publishes nothing new.
+      return { marks: host }
+    }
+  )
+  const stop = startBotItemMarkHostSync()
+  try {
+    expect(useAppStore.getState().botItemActivityMarks).toEqual({ [key]: { seen: 5, cleared: 7 } })
+    // Re-marked unread on the opened row another device cleared through e7: the host declines it.
+    useAppStore.getState().applyBotItemActivityMarks({ [key]: { seen: 5, cleared: 7, unread: 7 } })
+    await vi.advanceTimersByTimeAsync(100)
+    answer.current.resolve()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(host).toEqual({ item: { seen: 5, cleared: 7 } })
+    expect(useAppStore.getState().botItemActivityMarks).toEqual({ [key]: { seen: 5, cleared: 7 } })
+
+    // A newer edit made while a send is out keeps its value when the older send's answer lands.
+    answer.current = Promise.withResolvers<void>()
+    useAppStore.getState().applyBotItemActivityMarks({ [key]: { seen: 9, cleared: 7 } })
+    await vi.advanceTimersByTimeAsync(100)
+    useAppStore.getState().applyBotItemActivityMarks({ [key]: { seen: 10, cleared: 7 } })
+    answer.current.resolve()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(useAppStore.getState().botItemActivityMarks).toEqual({ [key]: { seen: 10, cleared: 7 } })
+    await vi.advanceTimersByTimeAsync(100)
+    expect(host).toEqual({ item: { seen: 10, cleared: 7 } })
+    expect(useAppStore.getState().botItemActivityMarks).toEqual({ [key]: { seen: 10, cleared: 7 } })
+  } finally {
+    stop()
+  }
+})
+
+it('takes the bot list over the answer for a mark the list moved while the send was out', async () => {
+  vi.useFakeTimers()
+  const key = 'local\u0000moved-bot\u0000item'
+  let host: Record<string, BotItemActivityMark> = { item: { seen: 5 } }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the catalog and sync only read these bot fields.
+  const bot = { id: 'moved-bot', hostId: 'local', itemActivityMarks: host } as Bot
+  publishBots([bot])
+  useAppStore.setState({ botItemActivityMarks: {}, persistedUIReady: true })
+  const answer = Promise.withResolvers<void>()
+  rpc.mockImplementation(
+    async (_bot, _method, params: { marks: Record<string, BotItemActivityMark | null> }) => {
+      host = mergeBotItemActivityMarks(host, params.marks)
+      const answered = host
+      await answer.promise
+      return { marks: answered }
+    }
+  )
+  const stop = startBotItemMarkHostSync()
+  try {
+    useAppStore.getState().applyBotItemActivityMarks({ [key]: { seen: 7 } })
+    await vi.advanceTimersByTimeAsync(100)
+    // Another device clears it after this merge; its notice's list read lands before this answer.
+    host = mergeBotItemActivityMarks(host, { item: { seen: 7, cleared: 7 } })
+    publishBots([{ ...bot, itemActivityMarks: host }])
+    expect(useAppStore.getState().botItemActivityMarks).toEqual({ [key]: { seen: 7 } })
+    answer.resolve()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(useAppStore.getState().botItemActivityMarks).toEqual({ [key]: { seen: 7, cleared: 7 } })
+  } finally {
+    stop()
+  }
+})

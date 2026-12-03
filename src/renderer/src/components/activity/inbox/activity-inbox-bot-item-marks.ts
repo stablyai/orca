@@ -68,16 +68,25 @@ export function unreadBotItemMarkPatch(
   item: BotItem
 ): BotItemActivityMark | null {
   const othersLast = botItemOthersLast(item)
-  return othersLast > 0 ? { ...mark, unread: othersLast } : (mark ?? null)
+  // Never lowers an unread on a newer event (another window's): the host keeps the newer one either way.
+  return othersLast > 0
+    ? { ...mark, unread: Math.max(mark?.unread ?? 0, othersLast) }
+    : (mark ?? null)
 }
 
-/** Clearing also drops a manual unread: a hidden row must not keep the bell lit. */
+/**
+ * Clearing also drops a manual unread it clears through: a hidden row must not keep the bell lit. One on a newer
+ * event (another window's, on a list this one hasn't read) stays, as on read: that event brings the row back.
+ */
 export function clearBotItemMarkPatch(
   mark: BotItemActivityMark | undefined,
   item: BotItem
 ): BotItemActivityMark {
-  const { unread: _unread, ...rest } = mark ?? {}
-  return { ...rest, cleared: Math.max(rest.cleared ?? 0, botItemOthersLast(item)) }
+  const { unread, ...rest } = mark ?? {}
+  const cleared = Math.max(rest.cleared ?? 0, botItemOthersLast(item))
+  return unread !== undefined && unread > cleared
+    ? { ...rest, cleared, unread }
+    : { ...rest, cleared }
 }
 
 // A mark key is `hostId\0botId\0uid`; its bot is the `botRefKey` before the last separator.

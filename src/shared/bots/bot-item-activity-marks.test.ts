@@ -55,3 +55,30 @@ it('drops an unread a write reads or clears through, and an unread on a row clea
     unread: 9
   })
 })
+
+it("keeps a newer unread a write's inherited read would cover but the write never aimed at", () => {
+  // Another device read e8 and re-marked it unread; this one adopted the read only, its list still at e7.
+  const stored = { i: { seen: 8, unread: 8 } }
+  // Clearing e7 carries the inherited `seen: 8`; the clear is for e7 alone.
+  expect(mergeBotItemActivityMarks(stored, { i: { seen: 8, cleared: 7 } }).i).toEqual({
+    seen: 8,
+    cleared: 7,
+    unread: 8
+  })
+  // Re-marking e7 unread doesn't lower the unread to e7.
+  expect(mergeBotItemActivityMarks(stored, { i: { seen: 8, unread: 7 } }).i).toEqual({
+    seen: 8,
+    unread: 8
+  })
+  // Clearing through it drops it.
+  expect(mergeBotItemActivityMarks(stored, { i: { seen: 8, cleared: 8 } }).i).toEqual({
+    seen: 8,
+    cleared: 8
+  })
+  // Reading again after re-marking unread, on a row an older clear once hid, drops it: no clear moved.
+  const resurfaced = { i: { seen: 9, cleared: 5, unread: 9 } }
+  expect(mergeBotItemActivityMarks(resurfaced, { i: { seen: 9, cleared: 5 } }).i).toEqual({
+    seen: 9,
+    cleared: 5
+  })
+})
