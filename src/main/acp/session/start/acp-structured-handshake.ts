@@ -152,7 +152,12 @@ export async function initializeAcpStructuredSession(
                 cwd,
                 mcpServers: launch.mcpServers ?? [],
                 sessionId: resume.sessionId,
-                ...acpSessionStartMeta(spec, meta, reopenMeta),
+                ...acpSessionStartMeta(
+                  spec,
+                  meta,
+                  reopenMeta,
+                  sessionMetaRefused ? undefined : launch.resumeSessionMeta
+                ),
                 ...setup
               },
               acceptSession

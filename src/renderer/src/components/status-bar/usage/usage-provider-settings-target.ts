@@ -19,6 +19,8 @@ export function getUsageProviderAccountsSectionId(
       return 'accounts-antigravity'
     case 'cursor':
       return 'accounts-cursor'
+    case 'copilot':
+      return 'accounts-copilot'
     case 'kimi':
     case 'kimchi':
     case 'muse':
@@ -26,6 +28,8 @@ export function getUsageProviderAccountsSectionId(
       return null
     case 'zcode':
       return 'accounts-zcode'
+    case 'deepseek':
+      return 'accounts-deepseek'
   }
 }
 

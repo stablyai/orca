@@ -9,6 +9,7 @@
 1 src/main/acp/launch/acp-read-launch-invocation.ts
 1 src/main/acp/launch/acp-structured-launch-preparation.ts # moved from acp-structured-acquire.ts with the private-temp connect call
 1 src/main/acp/process/acp-agent-connection.ts
+1 src/main/acp/shared-server/acp-shared-server-process.ts # one-shot: spawns one shared ACP server per account/launch key via spawnManagedProviderProcess (sync existsSync runs only on ENOENT spawn failure)
 1 src/main/acp/text-task/acp-text-task.ts
 1 src/main/agent-hooks/first-work/first-work-generation-target.ts
 1 src/main/agent-hooks/installation/bare-shell-plugin-agent-presence.ts
@@ -16,6 +17,7 @@
 7 src/main/agent-hooks/installation/configuration/hooks-json-write.ts
 2 src/main/agent-hooks/installation/local-agent-cli-presence.ts
 1 src/main/agent-hooks/installation/managed-agent-hook-controls.ts
+2 src/main/agent-hooks/installation/orca-root-trace.ts # one-shot at process entry, consent builds only: must read Orca's folders before this process writes into them
 1 src/main/agent-hooks/installation/scripts/managed-hook-script-refresh.ts
 6 src/main/agent-hooks/installation/scripts/managed-hook-script-write.ts
 2 src/main/agent-hooks/observations/windows-hook-root-evidence.ts # one-shot: shared table loader reads the relay addon once (cached); identity snapshots themselves are asynchronous
@@ -59,7 +61,7 @@
 1 src/main/ai-vault/session-handoff-snapshot.ts
 1 src/main/ai-vault/session-titles/session-title-resolver.ts
 4 src/main/amp/hook-service.ts
-8 src/main/antigravity/hook-service.ts
+6 src/main/antigravity/hook-service.ts
 1 src/main/antigravity/native-account-host.ts
 4 src/main/antigravity/native-credential-backend.ts
 1 src/main/antigravity/native-file-credentials.ts
@@ -402,7 +404,7 @@
 1 src/main/daemon/history/storage/terminal-history-session-writer.ts
 1 src/main/daemon/launch/daemon-bundle-staleness.ts
 5 src/main/daemon/launch/daemon-endpoint-adoption.ts
-9 src/main/daemon/launch/daemon-generation-liveness.ts # update-collection only: listLiveDaemonGenerations reuses the identity and endpoint probes, once per daemon generation; the file's own reads became async
+10 src/main/daemon/launch/daemon-generation-liveness.ts # update-collection only: listLiveDaemonGenerations reuses the identity and endpoint probes, once per daemon generation; the file's own reads became async; and the path-alias recheck of a mismatched record
 2 src/main/daemon/launch/daemon-launch-paths.ts
 1 src/main/daemon/launch/daemon-launched-child-spawn.ts
 8 src/main/daemon/launch/daemon-launched-child.ts
@@ -899,8 +901,8 @@
 2 src/main/orcad/profile-state/orcad-host-identity-reset.ts
 3 src/main/orcad/profile-state/orcad-profile-state-startup.ts
 6 src/main/orcad/runtime-launch/orcad-bundled-runtime.ts
-9 src/main/orcad/runtime-launch/orcad-profile-preflight.ts
-1 src/main/orcad/runtime-launch/orcad-startup-qualification.ts
+10 src/main/orcad/runtime-launch/orcad-profile-preflight.ts # disposable preflight child only: a staging preflight records the startup qualification around its full check
+2 src/main/orcad/runtime-launch/orcad-startup-qualification.ts # disposable preflight child only: the key is taken before and after the full check
 3 src/main/orcad/runtime-launch/windows-breakaway-launcher.ts
 6 src/main/orcad/serve-startup/orcad-cli-launcher.ts
 3 src/main/orcad/serve-startup/orcad-command-startup.ts
@@ -1312,7 +1314,7 @@
 1 src/main/startup/agent-accounts/codex-launch-preparation.ts
 1 src/main/startup/agent-accounts/codex-session-resume-launch.ts
 1 src/main/startup/cloud-startup/main-process-connector-startup.ts
-7 src/main/startup/configure-process.ts
+8 src/main/startup/configure-process.ts # +1: one-shot at process entry, consent builds only: must read Orca's folders before this process writes into them
 1 src/main/startup/diagnostics/event-loop-stall-probe.ts
 2 src/main/startup/diagnostics/startup-diagnostics.ts
 3 src/main/startup/gpu-recovery/gpu-fallback-marker.ts
@@ -1325,7 +1327,7 @@
 1 src/main/startup/main-process-ipc-bootstrap.ts
 2 src/main/startup/main-process-observers.ts
 1 src/main/startup/main-process-preflight-failure.ts
-23 src/main/startup/main-process-preflight.ts
+24 src/main/startup/main-process-preflight.ts # +1: one-shot at process entry, consent builds only: must read Orca's folders before this process writes into them
 13 src/main/startup/main-process-ready-foundation.ts
 2 src/main/startup/main-process-ready-runtime.ts
 4 src/main/startup/main-process-ready.ts

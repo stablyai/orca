@@ -125,7 +125,7 @@ mod unix_tests {
             &mut ctrl_w,
             &json!({
                 "type": "hello",
-                "version": 67,
+                "version": 68,
                 "token": token,
                 "clientId": "client-1",
                 "role": "control"
@@ -145,7 +145,7 @@ mod unix_tests {
             &mut stream_s,
             &json!({
                 "type": "hello",
-                "version": 67,
+                "version": 68,
                 "token": token,
                 "clientId": "client-1",
                 "role": "stream",
@@ -548,27 +548,27 @@ mod unix_tests {
         let mut r_bad = BufReader::new(c_bad.try_clone().unwrap());
         send_json(
             &mut c_bad,
-            &json!({ "type": "hello", "version": 67, "token": token, "clientId": "stalled", "role": "control" }),
+            &json!({ "type": "hello", "version": 68, "token": token, "clientId": "stalled", "role": "control" }),
         );
         assert_eq!(read_json_line(&mut r_bad)["ok"], true);
         let mut s_bad = UnixStream::connect(&sock).unwrap();
         send_json(
             &mut s_bad,
-            &json!({ "type": "hello", "version": 67, "token": token, "clientId": "stalled", "role": "stream", "streamFraming": "binary-v1" }),
+            &json!({ "type": "hello", "version": 68, "token": token, "clientId": "stalled", "role": "stream", "streamFraming": "binary-v1" }),
         );
 
         let mut c_ok = UnixStream::connect(&sock).unwrap();
         let mut r_ok = BufReader::new(c_ok.try_clone().unwrap());
         send_json(
             &mut c_ok,
-            &json!({ "type": "hello", "version": 67, "token": token, "clientId": "healthy", "role": "control" }),
+            &json!({ "type": "hello", "version": 68, "token": token, "clientId": "healthy", "role": "control" }),
         );
         assert_eq!(read_json_line(&mut r_ok)["ok"], true);
         let mut s_ok = UnixStream::connect(&sock).unwrap();
         s_ok.set_read_timeout(Some(Duration::from_secs(8))).unwrap();
         send_json(
             &mut s_ok,
-            &json!({ "type": "hello", "version": 67, "token": token, "clientId": "healthy", "role": "stream", "streamFraming": "binary-v1" }),
+            &json!({ "type": "hello", "version": 68, "token": token, "clientId": "healthy", "role": "stream", "streamFraming": "binary-v1" }),
         );
         let mut hbuf = Vec::new();
         loop {
@@ -591,7 +591,7 @@ mod unix_tests {
                 let mut r = BufReader::new(s.try_clone().unwrap());
                 send_json(
                     &mut s,
-                    &json!({ "type": "hello", "version": 67, "token": tok_c, "clientId": format!("r-{idx}"), "role": "control" }),
+                    &json!({ "type": "hello", "version": 68, "token": tok_c, "clientId": format!("r-{idx}"), "role": "control" }),
                 );
                 let _ = read_json_line(&mut r);
                 send_json(
@@ -688,7 +688,7 @@ mod unix_tests {
             let mut r = BufReader::new(s.try_clone().unwrap());
             send_json(
                 &mut s,
-                &json!({ "type": "hello", "version": 67, "token": token, "clientId": cid, "role": "control" }),
+                &json!({ "type": "hello", "version": 68, "token": token, "clientId": cid, "role": "control" }),
             );
             assert_eq!(read_json_line(&mut r)["ok"], true);
             (s, r)
@@ -897,7 +897,7 @@ mod unix_tests {
         let mut r1 = BufReader::new(c1.try_clone().unwrap());
         send_json(
             &mut c1,
-            &json!({ "type": "hello", "version": 67, "token": tok1, "clientId": "m1", "role": "control" }),
+            &json!({ "type": "hello", "version": 68, "token": tok1, "clientId": "m1", "role": "control" }),
         );
         assert_eq!(read_json_line(&mut r1)["ok"], true);
         send_json(
@@ -935,7 +935,7 @@ mod unix_tests {
         let mut r2 = BufReader::new(c2.try_clone().unwrap());
         send_json(
             &mut c2,
-            &json!({ "type": "hello", "version": 67, "token": tok2, "clientId": "m2", "role": "control" }),
+            &json!({ "type": "hello", "version": 68, "token": tok2, "clientId": "m2", "role": "control" }),
         );
         assert_eq!(read_json_line(&mut r2)["ok"], true);
         send_json(
@@ -988,7 +988,7 @@ mod unix_tests {
             let mut r = BufReader::new(s.try_clone().unwrap());
             send_json(
                 &mut s,
-                &json!({ "type": "hello", "version": 67, "token": token, "clientId": cid, "role": "control" }),
+                &json!({ "type": "hello", "version": 68, "token": token, "clientId": cid, "role": "control" }),
             );
             assert_eq!(read_json_line(&mut r)["ok"], true);
             (s, r)
@@ -1434,7 +1434,7 @@ mod windows_tests {
         };
         let hello_c = format!(
             "{}\n",
-            json!({ "type": "hello", "version": 67, "token": token, "clientId": "win-1", "role": "control" })
+            json!({ "type": "hello", "version": 68, "token": token, "clientId": "win-1", "role": "control" })
         );
         ctrl.write_all(hello_c.as_bytes()).unwrap();
         assert_eq!(read_line_bytes(&mut ctrl)["ok"], true);
@@ -1443,7 +1443,7 @@ mod windows_tests {
         let mut stream = Stream::connect(fs_name).expect("connect stream pipe");
         let hello_s = format!(
             "{}\n",
-            json!({ "type": "hello", "version": 67, "token": token, "clientId": "win-1", "role": "stream", "streamFraming": "binary-v1" })
+            json!({ "type": "hello", "version": 68, "token": token, "clientId": "win-1", "role": "stream", "streamFraming": "binary-v1" })
         );
         stream.write_all(hello_s.as_bytes()).unwrap();
         assert_eq!(read_line_bytes(&mut stream)["streamFraming"], "binary-v1");

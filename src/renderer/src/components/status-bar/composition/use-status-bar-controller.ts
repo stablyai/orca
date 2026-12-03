@@ -87,23 +87,35 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
     return null
   }
 
-  const { claude, codex, opencodeGo, kimi, kimchi, minimax, grok, cursor } = rateLimits
+  const {
+    claude,
+    codex,
+    opencodeGo,
+    kimi,
+    kimchi,
+    antigravity,
+    minimax,
+    grok,
+    cursor,
+    copilot,
+    zcode,
+    muse,
+    deepseek
+  } = rateLimits
   // Use owner-specific durable setup flags; viewer credentials cannot establish remote configuration.
   const usageSettings = withConfiguredUsageFlags(remoteOwned ? null : settings, rateLimits)
   const visibleClaude = getVisibleUsageProvider('claude', claude, usageSettings)
   const visibleCodex = getVisibleUsageProvider('codex', codex, usageSettings)
   const visibleKimi = getVisibleUsageProvider('kimi', kimi, usageSettings)
   const visibleKimchi = getVisibleUsageProvider('kimchi', kimchi, usageSettings)
-  const visibleAntigravity = getVisibleUsageProvider(
-    'antigravity',
-    rateLimits.antigravity,
-    usageSettings
-  )
+  const visibleAntigravity = getVisibleUsageProvider('antigravity', antigravity, usageSettings)
   const visibleMiniMax = getVisibleUsageProvider('minimax', minimax, usageSettings)
   const visibleGrok = getVisibleUsageProvider('grok', grok, usageSettings)
   const visibleCursor = getVisibleUsageProvider('cursor', cursor, usageSettings)
-  const visibleZcode = getVisibleUsageProvider('zcode', rateLimits.zcode, usageSettings)
-  const visibleMuse = getVisibleUsageProvider('muse', rateLimits.muse, usageSettings)
+  const visibleCopilot = getVisibleUsageProvider('copilot', copilot, usageSettings)
+  const visibleZcode = getVisibleUsageProvider('zcode', zcode, usageSettings)
+  const visibleMuse = getVisibleUsageProvider('muse', muse, usageSettings)
+  const visibleDeepSeek = getVisibleUsageProvider('deepseek', deepseek, usageSettings)
   const showCliProvider = (
     id: 'claude' | 'codex' | 'antigravity' | 'kimi' | 'grok' | 'muse',
     visible: ProviderRateLimits | null
@@ -122,12 +134,15 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
   const showGrok = showCliProvider('grok', visibleGrok)
   // Cursor IDE sessions can supply usage without cursor-agent on PATH.
   const showCursor = visibleCursor !== null && statusBarItems.includes('cursor')
+  const showCopilot = visibleCopilot !== null && statusBarItems.includes('copilot')
   // A saved ZCode Coding Plan key establishes usage independently of CLI detection.
   const showZcode =
     visibleZcode !== null &&
     statusBarItems.includes('zcode') &&
     (rateLimits.zcodePlanApiKeyConfigured || isStatusBarItemAvailable('zcode', detectedAgentIds))
   const showMuse = showCliProvider('muse', visibleMuse)
+  // DeepSeek balance uses an API key (saved or env) without requiring an installed CLI.
+  const showDeepSeek = visibleDeepSeek !== null && statusBarItems.includes('deepseek')
   // OpenCode Go usage can use web credentials independently of CLI detection.
   const visibleOpencodeGo = getVisibleUsageProvider('opencode-go', opencodeGo, usageSettings)
   const showOpencodeGo = visibleOpencodeGo !== null && statusBarItems.includes('opencode-go')
@@ -149,8 +164,10 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
     { visible: visibleMiniMax, show: showMiniMax },
     { visible: visibleGrok, show: showGrok },
     { visible: visibleCursor, show: showCursor },
+    { visible: visibleCopilot, show: showCopilot },
     { visible: visibleZcode, show: showZcode },
-    { visible: visibleMuse, show: showMuse }
+    { visible: visibleMuse, show: showMuse },
+    { visible: visibleDeepSeek, show: showDeepSeek }
   ])
   const hasVisibleUsageMeters = rosterProviders.length > 0
   const anyVisible = hasVisibleUsageMeters || showResourceUsage
