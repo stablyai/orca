@@ -121,7 +121,11 @@ export class SessionSnapshotOperations {
       const { state } = this[sessionSnapshotOperationsContext].runtime
       next = keepWslMoveFrozenSessionsForStore(next, state.workspaceSession)
     }
-    this.publishSession(next, resolved, written, rewrites)
+    const topologyChanged =
+      Object.hasOwn(patch, 'tabsByWorktree') ||
+      Object.hasOwn(patch, 'tabGroups') ||
+      Object.hasOwn(patch, 'unifiedTabs')
+    this.publishSession(next, resolved, written, rewrites, topologyChanged)
   }
 
   /** Relay ids and their ownership only: no rows change, so topology is untouched, and listeners hear

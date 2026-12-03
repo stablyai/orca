@@ -9,18 +9,20 @@ import {
 } from '../../../../shared/workspace-layout/persistence/workspace-layout-load'
 import {
   loadedShareRefs,
-  sharedLeafOf,
-  sharedRowOf,
   sliceWorkspaceSession,
   storedShareRefs,
   workspaceMembership
 } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-slice'
 import type {
-  LoadedWorkspaceLayout,
   LoadedWorkspaceLayoutRead,
   WorkspaceLayoutLoadContext
 } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-types'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+import {
+  collectSubsumed,
+  mergeReloadedPartition,
+  recordPartialReloadDelta
+} from './workspace-layout-partition-merge'
 
 /** Past this many tied workspaces a whole load is as cheap and simpler to trust. */
 const MAX_RELOADED_WORKSPACES = 64
@@ -118,7 +120,7 @@ export function reloadWorkspaces(
   const worktreeIds = new Set([...tied.values()].map(({ worktreeId }) => worktreeId))
   const part = loadWorkspaceLayoutParts(
     hostId,
-    sliceWorkspaceSession(session, keys, worktreeIds),
+    sliceWorkspaceSession(session, keys, worktreeIds, { forRead: true }),
     // A lone chooser's workspace has no saved record, so it never ties into a slice (a write naming it
     // finds no stored refs and loads whole): the slice places none.
     { ...context, emptyGroupKeys: () => [] },
@@ -141,7 +143,17 @@ export function reloadWorkspaces(
     }
     nextRefs.set(key, all)
   }
-  const loaded = mergeReloaded(previous.loaded, part.loaded, keys, refs.byKey, moved ? rank : null)
+  const allSubsumed = collectSubsumed(subsumedElsewhere, part.subsumedByKey)
+  const loaded = mergeReloadedPartition(
+    previous.loaded,
+    part.loaded,
+    session,
+    keys,
+    refs.byKey,
+    moved ? rank : null,
+    allSubsumed
+  )
+  recordPartialReloadDelta(loaded, { previous: previous.loaded, keys, moved })
   refs.rank = rank
   for (const [key, all] of nextRefs) {
     refs.byKey.set(key, all)
@@ -187,85 +199,4 @@ function tiedWorkspaces(
     }
   }
   return tied
-}
-
-function assignOwn<T>(target: Record<string, T>, source: Record<string, T>): void {
-  for (const [key, value] of Object.entries(source)) {
-    Object.defineProperty(target, key, {
-      value,
-      enumerable: true,
-      configurable: true,
-      writable: true
-    })
-  }
-}
-
-/** Swap the reloaded workspaces' entries into copies; untouched workspaces keep their objects. */
-function mergeReloaded(
-  previous: LoadedWorkspaceLayoutRead,
-  part: LoadedWorkspaceLayout,
-  keys: readonly string[],
-  previousRefs: ReverseIndexedMap<string, ReadonlySet<string>, string>,
-  /** Set when a reloaded workspace may have moved: the workspaces then follow partition order. */
-  rank: ReadonlyMap<string, number> | null
-): LoadedWorkspaceLayoutRead {
-  const workspaces = { ...previous.layout.workspaces }
-  const view = {
-    ...part.desktopView,
-    groups: { ...previous.desktopView.groups },
-    lastFocusedAt: { ...previous.desktopView.lastFocusedAt },
-    panes: { ...previous.desktopView.panes },
-    editorDrafts: { ...previous.desktopView.editorDrafts }
-  }
-  const facts = {
-    ...part.facts,
-    tabLabels: { ...previous.facts.tabLabels },
-    terminalRows: { ...previous.facts.terminalRows },
-    scrollback: { ...previous.facts.scrollback },
-    browserTabs: { ...previous.facts.browserTabs }
-  }
-  const byWorkspace = [
-    view.groups,
-    view.lastFocusedAt,
-    view.editorDrafts,
-    facts.tabLabels,
-    facts.browserTabs
-  ]
-  for (const key of keys) {
-    workspaces[key] = part.layout.workspaces[key]!
-    byWorkspace.forEach((record) => delete record[key])
-    for (const ref of previousRefs.get(key) ?? []) {
-      const row = sharedRowOf(ref)
-      const leaf = sharedLeafOf(ref)
-      if (row !== null) {
-        delete view.panes[row]
-        delete facts.terminalRows[row]
-      } else if (leaf !== null) {
-        delete facts.scrollback[leaf]
-      }
-    }
-  }
-  assignOwn(view.groups, part.desktopView.groups)
-  assignOwn(view.lastFocusedAt, part.desktopView.lastFocusedAt)
-  assignOwn(view.editorDrafts, part.desktopView.editorDrafts)
-  assignOwn(view.panes, part.desktopView.panes)
-  assignOwn(facts.tabLabels, part.facts.tabLabels)
-  assignOwn(facts.browserTabs, part.facts.browserTabs)
-  assignOwn(facts.terminalRows, part.facts.terminalRows)
-  assignOwn(facts.scrollback, part.facts.scrollback)
-  const ordered = rank
-    ? Object.fromEntries(
-        // A lone chooser's workspace has no saved rank: it stays after the saved ones, as a whole load puts it.
-        Object.entries(workspaces).sort(
-          ([left], [right]) =>
-            (rank.get(left) ?? Number.MAX_SAFE_INTEGER) -
-            (rank.get(right) ?? Number.MAX_SAFE_INTEGER)
-        )
-      )
-    : workspaces
-  return {
-    layout: { hostId: previous.layout.hostId, workspaces: ordered },
-    desktopView: view,
-    facts
-  }
 }

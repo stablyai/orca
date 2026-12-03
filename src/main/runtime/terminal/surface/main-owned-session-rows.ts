@@ -19,7 +19,10 @@ export class MainOwnedSessionRows {
   private rowsFrom = new Map<
     string,
     {
-      inputs: readonly unknown[]
+      rowInputs: readonly unknown[]
+      view: unknown
+      fromWindow: boolean | undefined
+      instanceId: string | undefined
       held: RuntimeMobileSessionTabsSnapshot | undefined
       unreported: boolean
       hasBrowserRows: boolean
@@ -27,6 +30,7 @@ export class MainOwnedSessionRows {
   >()
   /** The worktreeIds set last checked for removed workspaces; an identical set means none left. */
   private checkedWorktrees: ReadonlySet<string> | null = null
+  private checkedRevision = -1
 
   constructor(
     private readonly index: TerminalSurfaceIndex,
@@ -45,8 +49,9 @@ export class MainOwnedSessionRows {
       isMainLayoutCacheOracleEnabled()
         ? new Set(this.rowsFrom.keys())
         : null
+    const sameWorktrees = surfaces.worktreeIds === this.checkedWorktrees
     // Forget removed workspaces whenever the owned set was rebuilt (size alone misses replacements).
-    if (surfaces.worktreeIds !== this.checkedWorktrees) {
+    if (!sameWorktrees) {
       for (const gone of this.rowsFrom.keys()) {
         if (!surfaces.worktreeIds.has(gone)) {
           this.rowsFrom.delete(gone)
@@ -56,18 +61,20 @@ export class MainOwnedSessionRows {
       }
       this.checkedWorktrees = surfaces.worktreeIds
     }
+    const incrementalWorktrees =
+      !targetOnly && changedOnly && sameWorktrees
+        ? this.index.changedWorktreesSince(this.checkedRevision)
+        : null
+    if (!targetOnly) {
+      this.checkedRevision = this.index.revisionNow()
+    }
     for (const worktreeId of targetOnly ?? surfaces.worktreeIds) {
       if (!surfaces.worktreeIds.has(worktreeId)) {
         continue
       }
       const report = this.host.viewOf(worktreeId)
       const previous = held.get(worktreeId)
-      const inputs = [
-        ...(this.index.rowInputsOf(worktreeId) ?? []),
-        report?.view,
-        report?.fromWindow,
-        this.host.worktreeInstanceId(worktreeId)
-      ]
+      const instanceId = this.host.worktreeInstanceId(worktreeId)
       const last = this.rowsFrom.get(worktreeId)
       // Live browser guests update title/loading outside layout writes, so never skip workspaces holding browser rows.
       if (
@@ -75,10 +82,19 @@ export class MainOwnedSessionRows {
         last &&
         !last.hasBrowserRows &&
         last.held === previous &&
-        sameInputs(last.inputs, inputs)
+        last.view === report?.view &&
+        last.fromWindow === report?.fromWindow &&
+        last.instanceId === instanceId
       ) {
-        continue
+        if (incrementalWorktrees !== null && !incrementalWorktrees.has(worktreeId)) {
+          continue
+        }
+        const rowInputs = this.index.rowInputsOf(worktreeId) ?? []
+        if (sameInputs(last.rowInputs, rowInputs)) {
+          continue
+        }
       }
+      const rowInputs = this.index.rowInputsOf(worktreeId) ?? []
       const unreported = !report
       // The host's own view keeps the tab it showed; a departed client's pick is not kept.
       const shown = unreported && last?.unreported ? previous : undefined
@@ -92,7 +108,15 @@ export class MainOwnedSessionRows {
       const hasBrowserRows =
         (this.index.lastOwnedProjectionOf(worktreeId)?.workspace.browserTabs?.length ?? 0) > 0 ||
         (nextHeld?.tabs.some((tab) => tab.type === 'browser') ?? false)
-      this.rowsFrom.set(worktreeId, { inputs, held: nextHeld, unreported, hasBrowserRows })
+      this.rowsFrom.set(worktreeId, {
+        rowInputs,
+        view: report?.view,
+        fromWindow: report?.fromWindow,
+        instanceId,
+        held: nextHeld,
+        unreported,
+        hasBrowserRows
+      })
     }
     if (
       (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') &&
