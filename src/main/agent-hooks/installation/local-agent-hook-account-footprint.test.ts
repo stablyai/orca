@@ -8,9 +8,10 @@ import {
   getManagedScriptPath
 } from '../../codex/hooks/definitions/codex-hook-definition'
 import { getRealHomeHookKeySourcePaths } from '../../codex/hooks/reconciliation/codex-real-home-hooks-json'
-import type { LocalAgentHookAccountPaths } from './local-agent-hook-account-footprint'
-import { createLocalAgentHookAdmission } from './local-agent-hook-admission'
-import { readLocalAgentHookFootprint } from './local-agent-hook-footprint'
+import {
+  readLocalAgentHookFootprint,
+  type LocalAgentHookAccountPaths
+} from './local-agent-hook-footprint'
 
 const roots: string[] = []
 
@@ -33,6 +34,9 @@ function fixture(): LocalAgentHookAccountPaths {
   vi.stubEnv('COPILOT_HOME', join(userHome, '.copilot'))
   vi.stubEnv('KIMI_CODE_HOME', join(userHome, '.kimi-code'))
   vi.stubEnv('KIRO_HOME', join(userHome, '.kiro'))
+  vi.stubEnv('DSH_HOME', join(userHome, '.dsh'))
+  vi.stubEnv('JCODE_HOME', join(userHome, '.jcode'))
+  vi.stubEnv('XDG_CONFIG_HOME', join(userHome, '.config'))
   vi.stubEnv('ZCODE_CLI_SETTINGS_FILE', undefined)
   vi.stubEnv('ORCA_USER_DATA_PATH', join(root, 'profile'))
   return {
@@ -50,17 +54,6 @@ function write(path: string, content: string): void {
 }
 
 describe('readLocalAgentHookFootprint', () => {
-  it('keeps a saved profile on the legacy route without consulting broken hook settings', async () => {
-    const paths = fixture()
-    write(join(paths.userHome, '.claude', 'settings.json'), '{')
-    const readAdmission = createLocalAgentHookAdmission(() => ({
-      agentHookAdmission: undefined,
-      codexManagedAccounts: []
-    }))
-
-    await expect(readAdmission()).resolves.toBe('legacy')
-  })
-
   it('counts a retired registration in a retained home even if another config is unreadable', () => {
     const paths = fixture()
     write(join(paths.userHome, '.claude', 'settings.json'), '{')
@@ -119,4 +112,38 @@ describe('readLocalAgentHookFootprint', () => {
     write(join(scripts, 'jcode-hook.sh'), '#!/bin/sh\n')
     expect(readLocalAgentHookFootprint(paths)).toBe('present')
   })
+
+  it.each([
+    [
+      '.gemini/config/hooks.json',
+      '{"orca-status":{"Stop":[{"command":"/bin/sh /old/agent-hooks/antigravity-hook.sh"}]}}',
+      'present'
+    ],
+    [
+      '.factory/hooks/hooks.json',
+      '{"Stop":[{"hooks":[{"type":"command","command":"/bin/sh /old/agent-hooks/droid-hook.sh"}]}]}',
+      'present'
+    ],
+    [
+      '.dsh/cordis.patch.yml',
+      "# >>> orca-managed-dsh-hooks (managed by Orca; do not edit) >>>\n- insert:\n    - id: orca-agent-hooks\n      config:\n        configPath: '/old/.orca/agent-hooks/dsh-hooks.json'\n# <<< orca-managed-dsh-hooks <<<\n",
+      'present'
+    ],
+    [
+      '.config/muse/settings.json',
+      '{"schema_version":1,"managed_hooks_path":"/old/.orca/agent-hooks/muse-hooks.json"}',
+      'present'
+    ],
+    ['.jcode/config.toml', 'hooks.turn_end = "/old/agent-hooks/jcode-hook.sh"\n', 'present'],
+    ['.kiro/hooks/orca-agent-status.json', '{"version":"v1","hooks":[null]}', 'unknown'],
+    ['.zcode/cli/config.json', '{"hooks":{"enabled":true,"events":{"Stop":[null]}}}', 'unknown'],
+    ['.codex/orca-agent-status.config.toml', '# BEGIN ORCA AGENT STATUS HOOKS\n', 'present']
+  ])(
+    'does not admit a clean account when %s contains retained or unresolved evidence',
+    (file, content, expected) => {
+      const paths = fixture()
+      write(join(paths.userHome, file), content)
+      expect(readLocalAgentHookFootprint(paths)).toBe(expected)
+    }
+  )
 })

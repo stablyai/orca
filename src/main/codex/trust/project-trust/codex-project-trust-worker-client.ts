@@ -17,7 +17,7 @@ import type {
 } from '../../../../shared/agent-hook-listener/configuration/agent-hook-types'
 import type { ObservedFileContent } from '../../../filesystem/file-content-observation'
 import type { AgentHookFootprint } from '../../../agent-hooks/installation/agent-hook-footprint-file'
-import type { LocalAgentHookAccountPaths } from '../../../agent-hooks/installation/local-agent-hook-account-footprint'
+import type { LocalAgentHookAccountPaths } from '../../../agent-hooks/installation/local-agent-hook-footprint'
 import type {
   CodexProjectTrustWorkerFailure,
   CodexProjectTrustWorkerRequest,

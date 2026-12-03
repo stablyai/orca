@@ -39,7 +39,7 @@ import type { CodexHookHashes } from '../../trust/hooks/codex-hook-trust-derivat
 import { getRealHomeHookKeySourcePaths } from './codex-real-home-hooks-json'
 import {
   getLegacyCodexProfileTomlPath,
-  stripLegacyManagedProfileBlock
+  findLegacyManagedProfileBlocks
 } from './codex-hook-legacy-cleanup'
 import { isRetiredCodexHookCommand } from './codex-hook-retired-commands'
 
@@ -121,10 +121,11 @@ function readCodexHomeHookFootprint(
     return isLoadableToml(content) ? 'absent' : 'unknown'
   })
   const profile = readAgentHookFootprintFile(getLegacyCodexProfileTomlPath(home), (content) => {
-    if (stripLegacyManagedProfileBlock(content) !== content) {
-      return 'present'
-    }
-    return isLoadableToml(content) ? 'absent' : 'unknown'
+    return findLegacyManagedProfileBlocks(content).length > 0
+      ? 'present'
+      : isLoadableToml(content)
+        ? 'absent'
+        : 'unknown'
   })
   return combineAgentHookFootprints([registration, trust, profile])
 }

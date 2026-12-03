@@ -115,11 +115,15 @@ async function sweepLegacySystemManagedHooks(): Promise<void> {
   }
 }
 
-export function stripLegacyManagedProfileBlock(content: string): string {
-  const regions = findManagedTomlBlocks(content, {
+export function findLegacyManagedProfileBlocks(content: string) {
+  return findManagedTomlBlocks(content, {
     startMarker: LEGACY_ORCA_PROFILE_BLOCK_START,
     endMarker: LEGACY_ORCA_PROFILE_BLOCK_END
   })
+}
+
+export function stripLegacyManagedProfileBlock(content: string): string {
+  const regions = findLegacyManagedProfileBlocks(content)
   // Orphan markers must not hide complete blocks or consume surrounding user text.
   const region = regions.find((candidate) => candidate.terminated) ?? regions[0]
   if (!region) {

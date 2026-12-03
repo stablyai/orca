@@ -1,6 +1,9 @@
 import { join } from 'node:path'
+import { parse as parseToml } from 'smol-toml'
+import { parse as parseYaml } from 'yaml'
 import { getPluginPath, isManagedPlugin } from '../../amp/managed-plugin-install-status'
-import { ANTIGRAVITY_MANAGED_SCRIPT_FILE_NAMES } from '../../antigravity/hook-events'
+import { ANTIGRAVITY_HOOK_BUNDLE_NAME } from '../../antigravity/hook-events'
+import { createAntigravityManagedCommandMatcher } from '../../antigravity/hooks-json-bundle'
 import { getAntigravityHookConfigPath } from '../../antigravity/hook-service'
 import { getCommandCodeHookConfigPath } from '../../command-code/hook-service'
 import { getCopilotHookConfigPath } from '../../copilot/hook-service'
@@ -9,12 +12,11 @@ import { getDroidHookConfigDirectory } from '../../droid/hook-service'
 import { getGrokHookConfigPath } from '../../grok/hook-service'
 import { getKimiHookConfigPath } from '../../kimi/hook-service'
 import { getDevinConfigPath } from '../../devin/hook-settings'
-import { getDshConfigPath, getDshManagedHooksPath } from '../../dsh/hook-settings'
-import { readManagedDshHooksConfigPath } from '../../dsh/dsh-home-patch'
+import { getDshConfigPath } from '../../dsh/hook-settings'
+import { findManagedDshPatchRegion } from '../../dsh/dsh-home-patch'
 import { getHermesHome } from '../../hermes/hermes-default-home'
 import { getPluginDir } from '../../hermes/hermes-home-filesystem'
 import { HERMES_PLUGIN_MARKER } from '../../hermes/hermes-managed-plugin-source'
-import { parseJcodeHooksTable } from '../../jcode/hook-config'
 import { getJcodeConfigPath } from '../../jcode/hook-settings'
 import {
   getKiroAgentsDir,
@@ -28,18 +30,19 @@ import {
   readManagedKiroStandaloneTriggers
 } from '../../kiro/standalone-hook-settings'
 import { readManagedKimiHookEvents } from '../../kimi/kimi-hook-config-toml'
-import { getMuseConfigPath, getMuseManagedHooksPath } from '../../muse/hook-settings'
+import { getMuseConfigPath, MUSE_MANAGED_HOOKS_FILE_NAME } from '../../muse/hook-settings'
 import { parseMuseSettingsText } from '../../muse/hook-config-json'
 import { parseZCodeConfigText } from '../../zcode/hook-config-json'
 import {
   getZCodeAppCliSettingsPath,
   getZCodeConfigPath,
-  getZCodeManagedScriptFileName,
-  readManagedZCodeHookEvents
+  getZCodeManagedScriptFileName
 } from '../../zcode/hook-settings'
 import { createManagedCommandMatcher } from './commands/managed-hook-command-matching'
 import { isLoadableToml } from './configuration/loadable-toml'
 import { decodeHooksJsonc } from './configuration/hooks-jsonc-read'
+import { isPlainObject } from './configuration/hooks-json-read'
+import { isManagedScriptPathValue } from './commands/managed-hook-command-ownership'
 import {
   combineAgentHookFootprints,
   readAgentHookFootprintDirectory,
@@ -64,6 +67,17 @@ function inspectHermesPlugin(home: string): AgentHookFootprint {
       ])
 }
 
+function isWellFormedKiroHookList(hooks: unknown[]): boolean {
+  return hooks.every(
+    (entry) =>
+      isPlainObject(entry) &&
+      typeof entry.trigger === 'string' &&
+      isPlainObject(entry.action) &&
+      typeof entry.action.type === 'string' &&
+      (entry.action.type !== 'command' || typeof entry.action.command === 'string')
+  )
+}
+
 export function readLocalProviderHookFootprint(userHome: string): AgentHookFootprint {
   const home = (...path: string[]) => join(userHome, ...path)
   const inspectEventConfig = (path: string, name: string) =>
@@ -80,19 +94,22 @@ export function readLocalProviderHookFootprint(userHome: string): AgentHookFootp
     yield inspectEventConfig(getDevinConfigPath(), 'devin-hook.sh')
     yield inspectEventConfig(getGrokHookConfigPath(), 'grok-hook.sh')
     yield inspectEventConfig(getCopilotHookConfigPath(), 'copilot-hook.sh')
-    yield readHookJsonFootprint(getAntigravityHookConfigPath(), ({ hooks }) => {
-      const matchers = ANTIGRAVITY_MANAGED_SCRIPT_FILE_NAMES.map(createManagedCommandMatcher)
-      return inspectHookEventRegistrations(hooks, (command) =>
-        matchers.some((match) => match(command))
+    yield readHookJsonFootprint(getAntigravityHookConfigPath(), (config) =>
+      inspectHookEventRegistrations(
+        config[ANTIGRAVITY_HOOK_BUNDLE_NAME],
+        createAntigravityManagedCommandMatcher()
       )
-    })
-    yield inspectEventConfig(join(getDroidHookConfigDirectory(), 'settings.json'), 'droid-hook.sh')
-    yield readAgentHookFootprintFile(join(getDroidHookConfigDirectory(), 'hooks.json'), (text) => {
-      const decoded = decodeHooksJsonc(text, 'Factory hooks.json', null).config
-      return decoded
-        ? inspectHookEventRegistrations(decoded, createManagedCommandMatcher('droid-hook.sh'))
-        : 'unknown'
-    })
+    )
+    const factory = getDroidHookConfigDirectory()
+    yield inspectEventConfig(join(factory, 'settings.json'), 'droid-hook.sh')
+    for (const file of [join(factory, 'hooks.json'), join(factory, 'hooks', 'hooks.json')]) {
+      yield readAgentHookFootprintFile(file, (text) => {
+        const decoded = decodeHooksJsonc(text, 'Factory hooks.json', null).config
+        return decoded
+          ? inspectHookEventRegistrations(decoded, createManagedCommandMatcher('droid-hook.sh'))
+          : 'unknown'
+      })
+    }
     yield readAgentHookFootprintFile(getPluginPath(), (text) =>
       isManagedPlugin(text) ? 'present' : 'absent'
     )
@@ -102,51 +119,81 @@ export function readLocalProviderHookFootprint(userHome: string): AgentHookFootp
       inspectHermesPlugin(profile)
     )
     yield readAgentHookFootprintFile(getJcodeConfigPath(), (text) => {
-      const hooks = parseJcodeHooksTable(text)
-      if (!hooks || !isLoadableToml(text)) {
+      const { hooks } = parseToml(text)
+      if (hooks === undefined) {
+        return 'absent'
+      }
+      if (!isPlainObject(hooks)) {
         return 'unknown'
       }
       const matches = createManagedCommandMatcher('jcode-hook.sh')
-      return Object.values(hooks).flat().some(matches) ? 'present' : 'absent'
+      const commands = Object.values(hooks).flat()
+      return commands.some((command) => typeof command === 'string' && matches(command))
+        ? 'present'
+        : commands.every((command) => typeof command === 'string')
+          ? 'absent'
+          : 'unknown'
     })
     yield readAgentHookFootprintFile(getKimiHookConfigPath(), (text) => {
       const result = readManagedKimiHookEvents(text, createManagedCommandMatcher('kimi-hook.sh'))
       return result.size > 0 ? 'present' : isLoadableToml(text) ? 'absent' : 'unknown'
     })
-    yield readAgentHookFootprintFile(getDshConfigPath(), (text) =>
-      readManagedDshHooksConfigPath(text) === getDshManagedHooksPath() ? 'present' : 'absent'
-    )
+    yield readAgentHookFootprintFile(getDshConfigPath(), (text) => {
+      if (findManagedDshPatchRegion(text)) {
+        return 'present'
+      }
+      const patch: unknown = parseYaml(text)
+      return patch === null || Array.isArray(patch) ? 'absent' : 'unknown'
+    })
     yield readAgentHookFootprintFile(getMuseConfigPath(), (text) => {
       const config = parseMuseSettingsText(text, 'Muse settings.json')
-      return config?.managed_hooks_path === getMuseManagedHooksPath()
+      const pointer = config?.managed_hooks_path
+      if (!config || (pointer !== undefined && typeof pointer !== 'string')) {
+        return 'unknown'
+      }
+      return typeof pointer === 'string' &&
+        isManagedScriptPathValue(pointer, new Set([MUSE_MANAGED_HOOKS_FILE_NAME]))
         ? 'present'
-        : config
-          ? 'absent'
-          : 'unknown'
+        : 'absent'
     })
     for (const path of new Set([getZCodeConfigPath(), getZCodeAppCliSettingsPath()])) {
       yield readAgentHookFootprintFile(path, (text) => {
         const config = parseZCodeConfigText(text, 'ZCode settings')
-        return config === null
+        return !config ||
+          (config.hooks !== undefined &&
+            (!isPlainObject(config.hooks) ||
+              (config.hooks.enabled !== undefined && typeof config.hooks.enabled !== 'boolean')))
           ? 'unknown'
-          : readManagedZCodeHookEvents(config, getZCodeManagedScriptFileName()).size > 0
-            ? 'present'
-            : 'absent'
+          : inspectHookEventRegistrations(
+              config.hooks?.events,
+              createManagedCommandMatcher(getZCodeManagedScriptFileName())
+            )
       })
     }
     const kiroCommand = getKiroManagedCommandMatcher()
-    yield readHookJsonFootprint(getKiroStandaloneHooksFilePath(), (config) =>
-      readManagedKiroStandaloneTriggers(config).size > 0 ? 'present' : 'absent'
-    )
+    yield readHookJsonFootprint(getKiroStandaloneHooksFilePath(), (config) => {
+      if (readManagedKiroStandaloneTriggers(config).size > 0) {
+        return 'present'
+      }
+      return Array.isArray(config.hooks) && isWellFormedKiroHookList(config.hooks)
+        ? 'absent'
+        : 'unknown'
+    })
     yield readAgentHookFootprintDirectory(getKiroAgentsDir(), 64, (name, path) =>
       isKiroAgentConfigFileName(name)
-        ? readHookJsonFootprint(path, (config) =>
-            !isKiroHooksConfigSupported(config)
-              ? 'unknown'
-              : readManagedKiroHookEvents(config, kiroCommand).size > 0
-                ? 'present'
-                : 'absent'
-          )
+        ? readHookJsonFootprint(path, (config) => {
+            if (readManagedKiroHookEvents(config, kiroCommand).size > 0) {
+              return 'present'
+            }
+            if (!isKiroHooksConfigSupported(config)) {
+              return 'unknown'
+            }
+            return Array.isArray(config.hooks)
+              ? isWellFormedKiroHookList(config.hooks)
+                ? 'absent'
+                : 'unknown'
+              : inspectHookEventRegistrations(config.hooks, kiroCommand)
+          })
         : 'absent'
     )
   }

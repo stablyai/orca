@@ -4,7 +4,7 @@ import type {
 } from '../../hooks/installation/codex-hook-pass-worker'
 import type { CodexHookStatusTarget } from '../../hooks/reconciliation/codex-hook-status'
 import type { AgentHookFootprint } from '../../../agent-hooks/installation/agent-hook-footprint-file'
-import type { LocalAgentHookAccountPaths } from '../../../agent-hooks/installation/local-agent-hook-account-footprint'
+import type { LocalAgentHookAccountPaths } from '../../../agent-hooks/installation/local-agent-hook-footprint'
 import type {
   AgentHookInstallStatus,
   AgentHookTarget
