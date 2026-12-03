@@ -258,7 +258,10 @@ export abstract class OrcaRuntimeWithPreservedBranchCleanup extends RuntimeAgent
   protected readonly projectHostSetups = new RuntimeProjectHostSetupController({
     getStore: () => this.store,
     listRepos: () => this.listRepos(),
-    addRepo: (path, kind, hostId) => this.repositoryRegistrations.add(path, kind, hostId),
+    addRepo: (path, kind, hostId) =>
+      this.repositoryRegistrations.add(path, kind, hostId, undefined, {
+        preserveExistingKind: true
+      }),
     cloneRepo: (args) =>
       this.repositoryClones.clone(args.url, args.destination, args.hostId, args.folderName),
     resolveRepositoryMetadata: (repo) => this.repositoryForkBackfill.resolve(repo),
@@ -307,11 +310,9 @@ export abstract class OrcaRuntimeWithPreservedBranchCleanup extends RuntimeAgent
   protected readonly nestedRepoImport = new Lazy.LazyRuntimeNestedRepoImport(
     this.repositoryCatalogDeps
   )
-
   protected readonly repositoryRegistrations = new Lazy.LazyRuntimeRepositoryRegistrationController(
     this.repositoryCatalogDeps
   )
-
   protected readonly repositoryClones = new Lazy.LazyRuntimeRepositoryCloneController(
     this.repositoryCatalogDeps
   )
@@ -343,8 +344,10 @@ export abstract class OrcaRuntimeWithPreservedBranchCleanup extends RuntimeAgent
   protected readonly workspaceSessions = new RuntimeWorkspaceSessionController({
     getStore: () => this.store,
     resolveFolderConnectionId: (workspace) => this.resolveFolderWorkspaceConnectionId(workspace),
-    hasRuntimeOwnedPtyCandidate: (session, worktreeId, tabs) =>
-      this.workspaceSessionWorktreeHasRuntimeOwnedPtyCandidate(session, worktreeId, tabs),
+    hasRuntimeOwnedPtyCandidate: (...args) =>
+      this.workspaceSessionWorktreeHasRuntimeOwnedPtyCandidate(...args),
+    collectRecentExpiredSshLeaseTabIdsByWorktree: () =>
+      this.collectRecentExpiredSshLeaseTabIdsByWorktree(),
     getCachedWorktrees: () => this.resolvedWorktrees.peek()?.worktrees ?? null
   })
 

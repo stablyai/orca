@@ -13,6 +13,7 @@ import type {
   AgentSessionSubscribeEvent
 } from '../../../../shared/agent-session/agent-session-wire'
 import { AGENT_SESSION_INITIAL_HISTORY_LIMIT } from '../../../../shared/agent-session/agent-session-wire'
+import { createBotGroupJournalIndexer } from '../../../../shared/bots/bot-group'
 import { botGroupRoomOrder } from '../../../../shared/bots/bot-group-room-order'
 import * as turnMembership from '../../../../shared/native-chat/transcript/turns/native-chat-turn-membership'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
@@ -548,11 +549,13 @@ describe('bot-group missing-operation gating, rejected ops, and room-order legac
       submittedAt: 10_000,
       resolvedAt: 10_001
     }
+    const journalIndex = createBotGroupJournalIndexer()(
+      { items: [clearItem], submissions: [preClearSub] },
+      ['pre-clear-op']
+    )
     const classified = missingOps.classifyMissingBotGroupOperations(
       ['pre-clear-op'],
-      [clearItem],
-      [preClearSub],
-      new Map(),
+      journalIndex,
       () => false,
       50
     )
