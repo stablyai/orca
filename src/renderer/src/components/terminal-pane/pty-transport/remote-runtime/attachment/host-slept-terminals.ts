@@ -1,5 +1,4 @@
 import type { RuntimeClientEvent } from '../../../../../../../shared/remote-runtime/session-graph/runtime-client-events'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../../../shared/workspace-layout/layout-owner-switch'
 
 // Terminals each paired host put to sleep: the host's proof that the terminal a pane wakes into continues
 // that pane, so keys typed during the wake may follow it. A restart or close never lands here (#10065).
@@ -14,9 +13,6 @@ export function applyHostSleptTerminals(
   environmentId: string,
   event: Extract<RuntimeClientEvent, { type: 'worktreeTerminalSleepState' }>
 ): void {
-  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
-    return
-  }
   for (const handle of event.terminalHandles) {
     const key = keyOf(environmentId, handle)
     if (event.phase === 'committed') {
