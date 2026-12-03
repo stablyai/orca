@@ -95,7 +95,7 @@ export const agentLaunchBeforeHookPayloadSchema = lazyZodSchema(() =>
     command: z.string().min(1).max(TERMINAL_INPUT_MAX_BYTES),
     /** The shell that parses `command` (`posix` also covers WSL and Git Bash); `unknown` for an SSH host, whose shell Orca cannot see. */
     shell: z.enum(['posix', 'powershell', 'cmd', 'unknown']),
-    /** `command` as a program and its arguments, absent when it is a script, holds an expansion, or `shell` is `unknown`; when present, return it changed and Orca quotes it for `shell`; one added when absent is ignored. */
+    /** `command` as a program and its arguments, present only for plain words separated by single spaces when the first word has no `=`, `shell` is known, and there are at most 256 entries; otherwise absent. When present, return it changed and Orca quotes it for `shell`; one added when absent is ignored. */
     argv: z
       .array(z.string().max(TERMINAL_INPUT_MAX_BYTES))
       .min(1)
