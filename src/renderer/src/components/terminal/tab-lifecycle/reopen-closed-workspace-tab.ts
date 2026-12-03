@@ -1,9 +1,18 @@
 import { isViewEntry } from '@/store/slices/ui/workspace-navigation-history'
 import { useAppStore } from '@/store'
 import { activateAndRevealWorkspace } from '@/lib/workspace/activation/worktree-activation'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
 
-export function reopenClosedWorkspaceTab(activeWorktreeId: string | null): void {
+export function reopenClosedWorkspaceTab(
+  activeWorktreeId: string | null,
+  floatingWorkspaceFocused = false
+): void {
   const state = useAppStore.getState()
+  // A focused floating panel owns tab shortcuts; its reopen stack is separate from the workspace behind it.
+  if (floatingWorkspaceFocused) {
+    state.reopenClosedTab(FLOATING_TERMINAL_WORKTREE_ID)
+    return
+  }
   // Closing the last tab lands on welcome without discarding the workspace navigation entry.
   const previous = state.worktreeNavHistory[state.worktreeNavHistoryIndex]
   const worktreeId =
