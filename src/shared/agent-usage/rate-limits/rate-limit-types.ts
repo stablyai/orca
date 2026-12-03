@@ -98,6 +98,8 @@ export type UsageRateLimitMetadata = {
   attemptedAccount?: UsageReadingAccount
   /** Codex: the managed login this auth rejection actually came from. */
   authFailureAccount?: UsageReadingAccount & { accountId: string }
+  /** Antigravity: the active login that produced this reading, when known without prompting. */
+  account?: { id: string | null; email: string | null }
 }
 
 export type ProviderRateLimits = {
@@ -168,6 +170,16 @@ export type InactiveAccountUsage = {
   isFetching: boolean
 }
 
+/** One saved Antigravity account and its last-known cached quota reading on the active runtime target. */
+export type AntigravityAccountUsage = {
+  accountId: string
+  email: string | null
+  active: boolean
+  /** True when Orca selected this account for launches (even if a running agy temporarily wrote another login). */
+  selected?: boolean
+  rateLimits: ProviderRateLimits | null
+}
+
 export type GrokAccountStatus = {
   signedIn: boolean
   email: string | null
@@ -212,10 +224,11 @@ export type RateLimitState = {
   zcodePlanApiKeyConfigured?: boolean
   claudeTarget: RateLimitRuntimeTarget
   codexTarget: RateLimitRuntimeTarget
+  antigravityTarget?: RateLimitRuntimeTarget
   inactiveClaudeAccounts: InactiveAccountUsage[]
   inactiveCodexAccounts: InactiveAccountUsage[]
-  /** Retired with Antigravity usage and always empty; older clients read it unguarded. */
-  antigravityAccounts?: []
+  /** Saved Antigravity accounts for `antigravityTarget` with last-known cached readings. */
+  antigravityAccounts?: AntigravityAccountUsage[]
   /** Used-percent samples of each active provider window since its last reset; absent on older hosts. */
   usageHistory?: UsageHistoryByWindow
 }

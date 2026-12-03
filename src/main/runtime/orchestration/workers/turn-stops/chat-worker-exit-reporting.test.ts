@@ -20,6 +20,8 @@ import {
 } from '../../../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
 import { projectWorkerFleet } from '../../../rpc/methods/orchestration/worker/fleet/worker-list-projection'
 import { OrchestrationDb } from '../../db/orchestration-db'
+import { readWorkerPresence } from '../../db/worker-presence/worker-presence-store'
+import { MailPointerRepointScheduler } from '../../mailbox/notifications/mail-pointer-repoint-scheduler'
 import {
   mintStructuredWorkerHandle,
   mintStructuredWorkerPaneKey,
@@ -48,6 +50,7 @@ let rig: QueuedMessageTestRig | undefined
 let lane: AcpStructuredLane | undefined
 
 afterEach(async () => {
+  vi.useRealTimers()
   lane?.dispose()
   structuredWorkerIdentities.forget(HANDLE)
   setStructuredAgentSessionHost(null)
@@ -91,9 +94,12 @@ async function startWorker({
 
   const clock = { now: NOW }
   const timers: { run: () => unknown; at: number }[] = []
+  const goneReports = new MailPointerRepointScheduler(() => {})
   const deps = {
     getDb: () => database,
     notify: vi.fn(),
+    retryGoneReport: (dispatchId: string, retry: () => Promise<boolean>) =>
+      goneReports.retryGoneReport(dispatchId, retry),
     isWaitingForMail: () => false,
     usageLimitStall: {
       arm: (dispatchId: string) => stalls.arm(dispatchId),
@@ -284,6 +290,7 @@ async function startWorker({
   }
   return {
     deps,
+    goneReports,
     current,
     database,
     task,
@@ -487,34 +494,82 @@ it('sends no stall wake when the worker resumes before the deadline, and keeps n
   expect(await worker.readReports()).toHaveLength(1)
 })
 
-it.each(['exit', 'close'] as const)(
-  'wakes through the existing deadline when the replacement %s report cannot be stored',
-  async (event) => {
-    const worker = await startWorker({ autoContinue: { enabled: true } })
-    await worker.finishAtUsageLimit()
-    expect(await worker.readReports()).toHaveLength(1)
-    const { notify } = worker.deps
-    notify.mockClear()
-    vi.spyOn(worker.database, 'insertMessage').mockImplementationOnce(() => {
-      throw new Error('transient insert error')
-    })
-    const closed = { sessionId: SESSION, fence: worker.exit.fence }
-    if (event === 'exit') {
-      reportChatWorkerProviderDeath({ ...closed, reason: null }, worker.deps)
-    } else {
-      reportChatWorkerClosedByUser(closed, RUNTIME, worker.deps)
-    }
-    const due = NOW + 60_000 + USAGE_LIMIT_STALL_MARGIN_MS
-    expect(await worker.readReports()).toHaveLength(1)
-    expect(notify).not.toHaveBeenCalled()
-    await worker.advanceTo(due)
-    const reports = await worker.readReports()
-    expect(reports).toHaveLength(2)
-    expect(reports[1]).toHaveProperty('stalledSince')
-    expect(notify).toHaveBeenCalledTimes(1)
-    expect(worker.armedStalls()).toBe(0)
+it('wakes through the existing deadline when an idle provider exit report cannot be stored', async () => {
+  const worker = await startWorker({ autoContinue: { enabled: true } })
+  await worker.finishAtUsageLimit()
+  expect(await worker.readReports()).toHaveLength(1)
+  const { notify } = worker.deps
+  notify.mockClear()
+  vi.spyOn(worker.database, 'insertMessage').mockImplementationOnce(() => {
+    throw new Error('transient insert error')
+  })
+  reportChatWorkerProviderDeath(
+    { sessionId: SESSION, fence: worker.exit.fence, reason: null },
+    worker.deps
+  )
+  const due = NOW + 60_000 + USAGE_LIMIT_STALL_MARGIN_MS
+  expect(await worker.readReports()).toHaveLength(1)
+  expect(notify).not.toHaveBeenCalled()
+  await worker.advanceTo(due)
+  const reports = await worker.readReports()
+  expect(reports).toHaveLength(2)
+  expect(reports[1]).toHaveProperty('stalledSince')
+  expect(notify).toHaveBeenCalledTimes(1)
+  expect(worker.armedStalls()).toBe(0)
+})
+
+it('allows a Task retry when a usage-limited chat closes and its exit report rolls back', async () => {
+  const worker = await startWorker({ autoContinue: { enabled: true } })
+  const { database, dispatch, deps, task } = worker
+  await worker.finishAtUsageLimit()
+  expect(await worker.readReports()).toMatchObject([
+    { failureKind: 'usageLimitReached', orcaContinues: true }
+  ])
+  deps.notify.mockClear()
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  database.db.exec(`CREATE TEMP TRIGGER fail_exit_report BEFORE INSERT ON messages
+    BEGIN SELECT RAISE(ROLLBACK, 'transient exit report write failure'); END`)
+  try {
+    await worker.current.host.close(SESSION, 'user-close')
+    await vi.advanceTimersByTimeAsync(60_000)
+  } finally {
+    database.db.exec('DROP TRIGGER fail_exit_report')
   }
-)
+
+  expect(database.getDispatchContextById(dispatch.id)).toMatchObject({
+    status: 'failed',
+    termination_reason: 'operator_close'
+  })
+  expect(database.getWorkerDispatch(dispatch.id)?.state).toBe('failed')
+  expect(database.getTask(task.id)?.status).toBe('ready')
+  expect(readWorkerPresence(database, dispatch.id)).toMatchObject({
+    presence: 'gone',
+    report: expect.any(String)
+  })
+  expect(deps.notify).not.toHaveBeenCalled()
+  expect(worker.armedStalls()).toBe(0)
+  const retry = database.createStartingWorkerDispatch({
+    creator: { kind: 'system' },
+    maxDepth: 10,
+    taskId: task.id,
+    retryOf: dispatch.id,
+    startOptions: {}
+  })
+  expect(retry.dispatch.id).not.toBe(dispatch.id)
+
+  await vi.advanceTimersByTimeAsync(120_000)
+  await worker.advanceTo(NOW + 60_000 + USAGE_LIMIT_STALL_MARGIN_MS)
+  expect(await worker.readReports()).toMatchObject([
+    { failureKind: 'usageLimitReached' },
+    { dispatchId: dispatch.id, stopReason: 'lost' }
+  ])
+  expect(deps.notify).toHaveBeenCalledTimes(1)
+  expect(worker.goneReports.pendingCount).toBe(0)
+  expect(readWorkerPresence(database, dispatch.id)).toMatchObject({
+    presence: 'gone',
+    report: null
+  })
+})
 
 it('re-arms a stall deadline the restart found still pending, and wakes once when it passes', async () => {
   const worker = await startWorker({ autoContinue: { enabled: true } })

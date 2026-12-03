@@ -3,7 +3,7 @@ import { parseWorktreePreparationPathOwnerPid } from '../../../shared/worktree/c
 import type { NativeLocalWorktreeMetadataScanExpectation } from '../../persistence/tracking-repos/missing-local-worktree-metadata-pruning'
 import { canonicalWorktreePath } from '../../git/worktrees/catalog/worktree-path-comparison'
 
-/** One `git worktree list`; a confirmed missing/non-repo stays distinct from a failed run. */
+/** One `git worktree list`; a successful empty catalog stays distinct from a failed run. */
 export type WorktreeCatalogOutcome =
   | { kind: 'rows'; worktrees: GitWorktreeInfo[] }
   | { kind: 'true-empty' }

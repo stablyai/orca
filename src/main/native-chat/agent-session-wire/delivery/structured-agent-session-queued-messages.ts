@@ -92,8 +92,8 @@ export class StructuredAgentSessionQueuedMessageDrain {
       return
     }
     if (this.deps.getRecord(sessionId)?.pendingProviderSwitch) {
-      await this.deps.commitPendingProviderSwitch?.(sessionId)
-      if (this.deps.getRecord(sessionId)?.pendingProviderSwitch) {
+      const switched = await this.deps.commitPendingProviderSwitch?.(sessionId)
+      if (switched || this.deps.getRecord(sessionId)?.pendingProviderSwitch) {
         return
       }
     }

@@ -61,6 +61,8 @@ export type AgentHookEventPayload = {
   statusAdmissionSession?: string
   /** Session identity update with no turn-state transition; refreshes durable resume metadata without a fake status row. */
   providerSessionOnly?: boolean
+  /** A relay had no row for this Pi change, so the client applies it to its own; never stored. */
+  restatesClientRow?: true
   /** True when this event is a relay cache replay rather than a live hook. */
   isReplay?: boolean
   /** Execution host mints this end time; relays forward and result retries restate it. */
@@ -105,6 +107,8 @@ export type ToolSnapshot = {
 /** Work agy runs beside the parent turn; see HookListenerState.antigravityChildWorkByPaneKey. */
 export type AntigravityChildWork = {
   subagentParent?: string
+  /** True when subagentParent came only from a child's parentConversationId without a known root. */
+  subagentParentProvisional?: boolean
   commands?: Set<string>
   /** Subagent conversations whose latest hook was not a fully idle Stop. */
   openSubagents?: Set<string>
