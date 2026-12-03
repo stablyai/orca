@@ -308,7 +308,9 @@ export function renderClaudeAccountsSection(
         {accountRuntime.runtime === 'host' ? (
           <UsageLimitAccountFallbackSetting
             provider="claude"
-            accounts={visibleClaudeAccounts}
+            accounts={visibleClaudeAccounts.filter(
+              (account) => getProviderAccountRuntime(account).runtime === 'host'
+            )}
             settings={settings}
             owner={accountOwner}
             updateSettings={model.updateSettingsOrThrow}

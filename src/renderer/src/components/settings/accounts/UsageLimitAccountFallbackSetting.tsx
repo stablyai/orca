@@ -20,12 +20,14 @@ import {
 type Account = { id: string; email: string; displayName?: string }
 
 async function saveFallback(
-  update: (value: NativeChatAccountFallback) => Promise<void>,
-  value: NativeChatAccountFallback,
+  update: (
+    change: (current: NativeChatAccountFallback) => NativeChatAccountFallback
+  ) => Promise<void>,
+  patch: Partial<NativeChatAccountFallback>,
   settled: () => void
 ): Promise<void> {
   try {
-    await update(value)
+    await update((current) => ({ ...current, ...patch }))
   } finally {
     settled()
   }
@@ -50,7 +52,7 @@ export function UsageLimitAccountFallbackSetting({
   const labelId = useId()
   const [saving, setSaving] = useState(false)
   const hostLabel = useSettingsHostLabel(owner)
-  const { setting, update } = useHostSetting({
+  const { setting, updateFromLatest } = useHostSetting({
     owner,
     settingKey: 'nativeChatUsageLimitAccountFallback',
     localSettings: settings,
@@ -69,7 +71,7 @@ export function UsageLimitAccountFallbackSetting({
       return
     }
     setSaving(true)
-    await saveFallback(update, { ...value, ...patch }, () => setSaving(false))
+    await saveFallback(updateFromLatest, patch, () => setSaving(false))
   }
   const move = (index: number, delta: number) => {
     const next = [...priority]

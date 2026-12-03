@@ -1,3 +1,4 @@
+import { updateLatestHostSetting } from './host-setting-write-queue'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
@@ -36,9 +37,9 @@ const HOST_SETTINGS_TIMEOUT_MS = 15_000
 // Rows of one pane mount together; they share one settings.get per host.
 const inFlightReads = new Map<string, Promise<HostSettings>>()
 
-function readHostSettings(environmentId: string): Promise<HostSettings> {
+function readHostSettings(environmentId: string, fresh = false): Promise<HostSettings> {
   const pending = inFlightReads.get(environmentId)
-  if (pending) {
+  if (pending && !fresh) {
     return pending
   }
   const read = callRuntimeRpc<HostSettings>(
@@ -187,6 +188,9 @@ export function useHostSetting<K extends HostOwnedSettingKey>(args: {
 }): {
   setting: HostSetting<HostOwnedSettings[K]>
   update: (value: HostOwnedSettings[K]) => Promise<void>
+  updateFromLatest: (
+    change: (current: HostOwnedSettings[K]) => HostOwnedSettings[K]
+  ) => Promise<void>
 } {
   const { owner, settingKey, localSettings, updateLocalSettings, updateFailedMessage } = args
   const environmentId = owner.kind === 'environment' ? owner.environmentId : null
@@ -196,21 +200,44 @@ export function useHostSetting<K extends HostOwnedSettingKey>(args: {
   )
   const remote = useServerSettingValue({ environmentId, read, updateFailedMessage })
 
+  const updateLocal = async (value: HostOwnedSettings[K]) => {
+    try {
+      await updateLocalSettings({ [settingKey]: value })
+    } catch (error) {
+      toast.error(updateFailedMessage, { description: errorMessage(error) })
+    }
+  }
   if (!environmentId) {
     return {
       setting: { state: 'ready', value: resolveHostOwnedSetting(localSettings, settingKey) },
-      update: async (value) => {
-        try {
-          await updateLocalSettings({ [settingKey]: value })
-        } catch (error) {
-          toast.error(updateFailedMessage, { description: errorMessage(error) })
-        }
-      }
+      update: updateLocal,
+      updateFromLatest: (change) =>
+        updateLocal(change(resolveHostOwnedSetting(localSettings, settingKey)))
     }
   }
   return {
     setting: remote.setting,
-    update: (value) => remote.update({ [settingKey]: value }, value)
+    update: (value) => remote.update({ [settingKey]: value }, value),
+    updateFromLatest: async (change) => {
+      try {
+        await updateLatestHostSetting({
+          environmentId,
+          settingKey,
+          read: async () => {
+            const reply = await readHostSettings(environmentId, true)
+            const value = read(reply.settings)
+            if (value === undefined) {
+              throw new Error('This host does not support this setting.')
+            }
+            return value
+          },
+          update: change,
+          write: (value) => remote.update({ [settingKey]: value }, value)
+        })
+      } catch (error) {
+        toast.error(updateFailedMessage, { description: errorMessage(error) })
+      }
+    }
   }
 }
 

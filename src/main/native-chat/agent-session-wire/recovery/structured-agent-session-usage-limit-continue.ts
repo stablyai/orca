@@ -122,6 +122,10 @@ export class StructuredAgentSessionUsageLimitContinue {
 
   private noteLimitedCut(id: string, read: HostUsageLimitCut | null): void {
     if (!this.disposed) {
+      const record = this.deps.host.store.getRecord(id)
+      if (record && read) {
+        this.deps.host.usageLimitAutoContinue?.noteAccountUsageLimit?.(record, read)
+      }
       this.limitedProviders.noteCut(id, this.isCutStillBlocked(id, read), this.deps.host.store)
     }
   }
@@ -240,6 +244,7 @@ export class StructuredAgentSessionUsageLimitContinue {
         if (read) {
           await this.holds.attribute(id, this.deps.host, read, this.deps.now())
         }
+        this.noteLimitedCut(id, read)
         const tracked = this.attempts.get(id)
         if (
           read &&

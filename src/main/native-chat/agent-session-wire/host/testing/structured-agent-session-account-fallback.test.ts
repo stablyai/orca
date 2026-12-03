@@ -1,3 +1,5 @@
+import { switchUsageLimitAccount } from '../../recovery/structured-agent-session-usage-limit-account-fallback'
+import { usageLimitCutContinuable } from '../../recovery/structured-agent-session-usage-limit-disposition'
 import { afterEach, expect, it } from 'vitest'
 import {
   createQueuedMessageTestRig,
@@ -90,4 +92,57 @@ it('keeps the conversation and continues exactly once on the replacement account
   expect(current.store.getRecord(SESSION)!.providerHandleChain[0].handle).toEqual(
     original[0].handle
   )
+})
+
+it('does not change accounts when continuation is disabled during the open-work read', async () => {
+  let enabled = true
+  let selected = 'a'
+  rig = await createQueuedMessageTestRig({
+    usageLimitAutoContinue: {
+      isEnabled: () => enabled,
+      isWorkspaceAsleep: () => false,
+      subscribe: () => () => {},
+      prepareAccountFallback: async () => async () => {
+        selected = 'b'
+        return true
+      }
+    }
+  })
+  const current = rig
+  await current.settleAccepted(await current.workingSend(), 'one')
+  await current.store.setSessionTabVisibility(SESSION, true)
+  const { journal } = await current.host.conversation(SESSION)
+  await appendUsageLimitedTurn(journal, {
+    fence: current.store.getRecord(SESSION)!.lease.runtimeFence,
+    resetsAt: NOW + 3_600_000,
+    at: NOW + 1
+  })
+  const cut = (await journal.reads.usageLimitCut())!
+  const readingWork = Promise.withResolvers<void>()
+  const finishWork = Promise.withResolvers<boolean>()
+  const switched = switchUsageLimitAccount({
+    id: SESSION,
+    cut,
+    currentCut: () => journal.reads.usageLimitCut(),
+    continuable: (id, read) => usageLimitCutContinuable(current.host.deps, id, read),
+    deps: {
+      host: current.host.deps,
+      sessions: current.host.collaboratorsForTests().sessions,
+      serialize: current.host.serialize,
+      readLoadedCut: () => journal.reads.usageLimitCut(),
+      readSavedCut: () => journal.reads.usageLimitCut(),
+      send: (params) => current.host.send({ callerKey: 'test-fallback' }, params),
+      publish: () => {},
+      now: () => NOW,
+      agentHasOpenWork: async () => {
+        readingWork.resolve()
+        return finishWork.promise
+      }
+    }
+  })
+  await readingWork.promise
+  enabled = false
+  finishWork.resolve(false)
+  expect(await switched).toBe(false)
+  expect(selected).toBe('a')
 })

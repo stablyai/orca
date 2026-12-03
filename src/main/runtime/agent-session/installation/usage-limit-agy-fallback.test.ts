@@ -15,7 +15,7 @@ it('rotates saved agy accounts with recent quota, rejects a stale manual switch,
   h.setNative(credential('b'))
   const b = (await h.service.addCurrentAccount()).accounts.find((account) => account.id !== a)!.id
   await h.service.selectAccount(a)
-  let clock = Date.now()
+  let clock = 1_800_000_000_000
   const vault = h.getVault()
   for (const account of vault.accounts) {
     account.usage = withStoredAntigravityReading(
@@ -41,8 +41,11 @@ it('rotates saved agy accounts with recent quota, rejects a stale manual switch,
   AGY_HOST_SELECTION.note(vault)
   const settings: Pick<
     GlobalSettings,
-    'antigravityChatAuth' | 'nativeChatUsageLimitAccountFallback'
+    | 'antigravityChatAuth'
+    | 'nativeChatUsageLimitAccountFallback'
+    | 'nativeChatAutoContinueAfterUsageLimit'
   > = {
+    nativeChatAutoContinueAfterUsageLimit: true,
     antigravityChatAuth: { method: 'oauth-personal' },
     nativeChatUsageLimitAccountFallback: {
       codex: [],
@@ -62,7 +65,7 @@ it('rotates saved agy accounts with recent quota, rejects a stale manual switch,
     settings: () => settings,
     now: () => clock,
     usage: () => null,
-    additionalSource: source,
+    additionalSource: source.prepare,
     launchHome: async () => null,
     select: async () => {
       throw new Error('Wrong provider selection path')
@@ -78,22 +81,55 @@ it('rotates saved agy accounts with recent quota, rejects a stale manual switch,
     }
   }
   settings.antigravityChatAuth = { method: 'gemini-api-key' }
-  expect(await source(record, clock)).toBeNull()
+  expect(await source.prepare(record)).toBeNull()
   settings.antigravityChatAuth = { method: 'oauth-personal' }
+  source.noteHit(record, { turnEndedAt: clock, fence: 1 })
   const apply = await fallback.prepare(record, clock)
   expect(apply).not.toBeNull()
   await h.service.selectAccount(b)
   await expect(apply!()).rejects.toThrow('superseded')
   await h.service.selectAccount(a)
   clock += 60_000
+  const staleQuotaApply = await fallback.prepare(record, clock)
+  const changedQuota = h.getVault()
+  const candidate = changedQuota.accounts.find((account) => account.id === b)!
+  const oldUsage = candidate.usage![0].rateLimits
+  candidate.usage = withStoredAntigravityReading(
+    candidate,
+    { runtime: 'host', wslDistro: null },
+    {
+      ...oldUsage,
+      updatedAt: clock,
+      session: { ...oldUsage.session!, usedPercent: 100 }
+    }
+  )
+  await h.store.write(changedQuota)
+  await expect(staleQuotaApply!()).rejects.toThrow('superseded')
+  expect((await h.service.readSelection()).selectedAccountId).toBe(a)
+  candidate.usage = withStoredAntigravityReading(
+    candidate,
+    { runtime: 'host', wslDistro: null },
+    {
+      ...oldUsage,
+      updatedAt: clock
+    }
+  )
+  await h.store.write(changedQuota)
+  clock += 60_000
   const retry = await fallback.prepare(record, clock)
   expect(await retry!()).toBe(true)
   expect((await h.service.readSelection()).selectedAccountId).toBe(b)
   AGY_HOST_SELECTION.note(h.getVault())
-  clock += 60_000
   const hitOnB = { ...record, launchedAccount: { ...record.launchedAccount, accountId: b } }
+  source.noteHit(hitOnB, { turnEndedAt: clock, fence: 1 })
   expect(await fallback.prepare(hitOnB, clock)).toBeNull()
   expect((await h.service.readSelection()).selectedAccountId).toBe(b)
+  await h.service.selectAccount(a)
+  AGY_HOST_SELECTION.note(h.getVault())
+  clock += 60_000
+  source.noteHit(record, { turnEndedAt: clock, fence: 1 })
+  expect(await fallback.prepare(record, clock)).toBeNull()
+  expect((await h.service.readSelection()).selectedAccountId).toBe(a)
   clock += 300_001
   expect(await fallback.prepare(hitOnB, clock)).toBeNull()
   AGY_HOST_SELECTION.note({ accounts: [], selectedAccountId: null })

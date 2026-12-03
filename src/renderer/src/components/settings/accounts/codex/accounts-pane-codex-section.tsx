@@ -267,7 +267,9 @@ export function renderCodexAccountsSection(
         {accountRuntime.runtime === 'host' ? (
           <UsageLimitAccountFallbackSetting
             provider="codex"
-            accounts={visibleCodexAccounts}
+            accounts={visibleCodexAccounts.filter(
+              (account) => getProviderAccountRuntime(account).runtime === 'host'
+            )}
             settings={model.settings}
             owner={accountOwner}
             updateSettings={model.updateSettingsOrThrow}

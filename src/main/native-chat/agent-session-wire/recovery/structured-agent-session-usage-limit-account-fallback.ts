@@ -41,6 +41,9 @@ export async function switchUsageLimitAccount(args: {
       ) {
         return false
       }
+      if (!args.continuable(id, current)) {
+        return false
+      }
       return apply()
     })
   } catch (error) {

@@ -50,22 +50,24 @@ function withSavedAccounts(
 }
 
 export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTuiIdleVisibleReadProbe {
+  private readonly agyFallback = createAgyFallbackSource({
+    settings: () => this.requireStore().getSettings(),
+    rateLimits: () => this.accounts.usageRateLimits(),
+    launchUsesSavedAccounts: async (record) =>
+      (isAntigravityHostAccountHome(record.accountHome) ||
+        isAntigravityAgyOrcaAccountHome(record.accountHome)) &&
+      !envSelectsAgyAdcAuth(
+        await resolveHostStructuredAgentLaunchEnvironment(
+          'antigravity',
+          this.requireStore().getSettings()
+        )
+      )
+  })
+
   private readonly usageLimitAccountFallback = new UsageLimitAccountFallback({
     settings: () => this.requireStore().getSettings(),
     usage: () => this.accounts.usageRateLimits(),
-    additionalSource: createAgyFallbackSource({
-      settings: () => this.requireStore().getSettings(),
-      rateLimits: () => this.accounts.usageRateLimits(),
-      launchUsesSavedAccounts: async (record) =>
-        (isAntigravityHostAccountHome(record.accountHome) ||
-          isAntigravityAgyOrcaAccountHome(record.accountHome)) &&
-        !envSelectsAgyAdcAuth(
-          await resolveHostStructuredAgentLaunchEnvironment(
-            'antigravity',
-            this.requireStore().getSettings()
-          )
-        )
-    }),
+    additionalSource: this.agyFallback.prepare,
     select: async (provider, id) => {
       await (provider === 'codex'
         ? this.accounts.selectCodex(id)
@@ -120,6 +122,7 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
   /** Read the setting live so turning it off stops every pending automatic continuation. */
   protected usageLimitAutoContinueHostDeps(): StructuredAgentSessionHostDeps['usageLimitAutoContinue'] {
     return {
+      noteAccountUsageLimit: this.agyFallback.noteHit,
       prepareAccountFallback: this.usageLimitAccountFallback.prepare,
       isEnabled: () =>
         this.requireStore().getSettings().nativeChatAutoContinueAfterUsageLimit === true,

@@ -175,7 +175,7 @@ export class AntigravityAccountService {
     expected?: {
       selectedAccountId: string | null
       candidateUpdatedAt: number
-      stillAllowed: () => boolean
+      stillAllowed: (candidate: StoredAntigravityAccount) => boolean
     }
   ): Promise<AntigravityAccountState> {
     return this.serialize(async () => {
@@ -188,7 +188,7 @@ export class AntigravityAccountService {
         expected &&
         (vault.selectedAccountId !== expected.selectedAccountId ||
           selected.updatedAt !== expected.candidateUpdatedAt ||
-          !expected.stillAllowed())
+          !expected.stillAllowed(selected))
       ) {
         throw new Error('Antigravity fallback was superseded by an account or setting change.')
       }
