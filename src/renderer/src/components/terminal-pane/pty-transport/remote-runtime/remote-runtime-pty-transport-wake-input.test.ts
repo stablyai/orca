@@ -403,10 +403,16 @@ describe('a server pane against a host that sleeps it', () => {
 
   it('wakes on a key, and keys typed before and during the wake reach the woken terminal once, in order', async () => {
     const transport = await mountedPaneWhoseTerminalSlept()
+    // The open asked as `user` too: only an activation after the sleep is the wake.
+    const askedSinceSleep = fake.host.intents.length
     const release = fake.gateUserActivations()
     type(transport, 'echo A\r')
-    expect(await advanceUntil(() => fake.host.intents.includes('user'))).toBe(true)
+    expect(
+      await advanceUntil(() => fake.host.intents.slice(askedSinceSleep).includes('user'))
+    ).toBe(true)
     type(transport, 'echo B\r')
+    // The wake is held at the host: B was typed while the terminal still slept.
+    expect(fake.host.slept).toBe(true)
     release()
     expect(await advanceUntil(() => showsTerminal(transport, 'terminal-2'))).toBe(true)
     type(transport, 'echo C\r')
@@ -432,6 +438,7 @@ describe('a server pane against a host that sleeps it', () => {
     type(transport, 'echo A\r')
     expect(await advanceUntil(() => fake.host.intents.includes('user'))).toBe(true)
     type(transport, 'echo B\r')
+    expect(fake.host.slept).toBe(true)
     release()
     expect(await advanceUntil(() => showsTerminal(transport, 'terminal-2'))).toBe(true)
     type(transport, 'echo C\r')
