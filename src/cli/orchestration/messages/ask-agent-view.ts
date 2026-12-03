@@ -1,3 +1,7 @@
+import {
+  orchestrationAskOutcome,
+  type OrchestrationAskOutcome
+} from '../../../shared/orchestration/mailbox/orchestration-ask-outcome'
 import { renderCommand } from '../recovery/orchestration-mutation-recovery'
 import { resolveOrchestrationCliExecutable } from '../recovery/orchestration-recovery-command'
 import type { LegacyCompatibilityResult } from '../../../shared/orchestration/mailbox/orchestration-check-output'
@@ -21,11 +25,10 @@ export type AskResult = {
   legacyCompatibility?: LegacyCompatibilityResult
 }
 
-type AskFields = {
+type AskFields = OrchestrationAskOutcome & {
   answer?: string
   messageId: string | null
   threadId?: string
-  pending?: true
   timedOut?: true
   timeoutMs?: number
   cancelled?: true
@@ -64,7 +67,7 @@ export function askView(args: {
         answer: value.answer ?? undefined,
         messageId: value.messageId,
         threadId: value.threadId && value.threadId !== value.messageId ? value.threadId : undefined,
-        pending: value.pending ? true : undefined,
+        ...orchestrationAskOutcome(value),
         timedOut: value.timedOut ? true : undefined,
         timeoutMs: value.timedOut ? waitedMs(value) : undefined,
         cancelled: value.cancelled ? true : undefined,

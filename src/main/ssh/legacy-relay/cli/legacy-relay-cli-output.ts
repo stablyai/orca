@@ -8,6 +8,7 @@ import {
   prepareOrchestrationCheckOutput,
   type OrchestrationCheckOutput
 } from '../../../../shared/orchestration/mailbox/orchestration-check-output'
+import { orchestrationAskOutcome } from '../../../../shared/orchestration/mailbox/orchestration-ask-outcome'
 import type { RpcResponse } from '../../../runtime/rpc/core'
 import { stringFlag } from './legacy-relay-cli-args'
 import type { LegacyRelayCliCall, LegacyRelayCliCaller } from './legacy-relay-cli-caller'
@@ -74,7 +75,11 @@ export function formatLegacyRelayCliResult(
       : finish(`${formatOrchestrationCheckText(prepared, caller.handle)}\n`)
   }
   if (json) {
-    return finish(`${JSON.stringify(response, null, 2)}\n`)
+    const output =
+      call.method === 'orchestration.ask'
+        ? { ...response, result: { ...result, ...orchestrationAskOutcome(result) } }
+        : response
+    return finish(`${JSON.stringify(output, null, 2)}\n`)
   }
   if (call.method === 'orchestration.ask') {
     return finish(...formatAsk(result))

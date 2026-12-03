@@ -12,7 +12,7 @@ import {
   ORCHESTRATION_ASK_MAX_TIMEOUT_MS,
   resolveOrchestrationAskClientTimeoutMs
 } from '../../../shared/orchestration/mailbox/orchestration-ask-timeout'
-import type { LegacyCompatibilityResult } from '../../../shared/orchestration/mailbox/orchestration-check-output'
+import { orchestrationAskOutcome } from '../../../shared/orchestration/mailbox/orchestration-ask-outcome'
 import { callOrchestrationMutation } from '../recovery/mutation-request'
 import { withReceiptNext } from '../receipt-next-text'
 import { askView, type AskResult } from './ask-agent-view'
@@ -63,19 +63,7 @@ export const ORCHESTRATION_QUESTION_HANDLER: Record<string, CommandHandler> = {
       (await runtimeLacksAskAtOnce(client).catch(() => true))
     const toFlag = getOptionalStringFlag(flags, 'to')
     const to = toFlag ? await resolveRecipientReference(client, toFlag) : toFlag
-    const result = await callOrchestrationMutation<{
-      answer: string | null
-      messageId: string | null
-      threadId: string
-      timedOut: boolean
-      timeoutMs?: number
-      cancelled?: boolean
-      connectionLost?: boolean
-      answerMessageId?: string | null
-      pending?: boolean
-      next?: string
-      legacyCompatibility?: LegacyCompatibilityResult
-    }>(
+    const result = await callOrchestrationMutation<AskResult>(
       client,
       flags,
       'orchestration.ask',
@@ -111,7 +99,8 @@ export const ORCHESTRATION_QUESTION_HANDLER: Record<string, CommandHandler> = {
       return
     }
     if (json) {
-      printResult(result, true, () => '')
+      const prepared = { ...result.result, ...orchestrationAskOutcome(result.result) }
+      printResult({ ...result, result: prepared }, true, () => '')
     } else if (result.result.pending) {
       console.log(withReceiptNext(`Question ${result.result.messageId} sent.`, result.result))
     } else if (result.result.legacyCompatibility?.resumeRequired) {
