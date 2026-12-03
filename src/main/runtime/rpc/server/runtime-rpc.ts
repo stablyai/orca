@@ -33,6 +33,15 @@ export class OrcaRuntimeRpcServer extends RuntimeRpcMobilePairing {
     }
   }
 
+  /** Opens a committed update candidate to clients and lets them discover it. */
+  openCommittedAdmission(): void {
+    if (this.candidateFenced) {
+      this.candidateFenced = false
+      this.writeMetadata()
+      this.watchMetadataOwnership()
+    }
+  }
+
   /** Refuses every later message undispatched; 4410 promises nothing unanswered ran, else 1012. */
   fenceForIdleStop(): void {
     this.idleStopFenced = true
