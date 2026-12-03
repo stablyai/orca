@@ -8,14 +8,12 @@ const LOCALES_DIR = resolve('src/renderer/src/i18n/locales')
 const KEY_SOURCE_ROOTS = ['src/main', 'src/shared']
 const SOURCE_EXTENSIONS = new Set(['.ts', '.tsx', '.js', '.jsx', '.mts', '.cts'])
 const PLURAL_SUFFIX_RE = /_(?:zero|one|two|few|many|other)$/
-// Why a separate module: every locales/*.json import in this bundle is cut down to keys
-// main names. Language-pack coverage needs all English paths and values, but can use a
-// flat list instead of evaluating and walking the full nested catalog at startup.
+// Main locale imports are subset; language-pack coverage uses flat English entries to avoid startup traversal.
 const ENGLISH_CATALOG_ENTRIES_ID = '\0orca-english-catalog-entries'
 const ENGLISH_CATALOG_ENTRIES_SUFFIX = 'locales/en.json?entries'
 
 type KeyEvidence = { literals: Set<string>; dynamicPrefixes: Set<string> }
-type Catalog = { [key: string]: string | Catalog }
+type Catalog = Record<string, unknown>
 type CatalogScript = { collectSourceFiles: (root: string, dir: string) => Promise<string[]> }
 type ExtractionScript = {
   collectKeyLiterals: (source: string, evidence: KeyEvidence) => KeyEvidence
@@ -37,6 +35,10 @@ function isLocaleCatalog(id: string): boolean {
   return !relativePath.startsWith('..') && !relativePath.includes(sep) && id.endsWith('.json')
 }
 
+function isCatalog(value: unknown): value is Catalog {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
 function flattenEnglishCatalog(catalog: Catalog): [string, string][] {
   const entries: [string, string][] = []
   const pending: [string, Catalog][] = [['', catalog]]
@@ -46,8 +48,8 @@ function flattenEnglishCatalog(catalog: Catalog): [string, string][] {
       const path = prefix ? `${prefix}.${name}` : name
       if (typeof value === 'string') {
         entries.push([path, value])
-      } else if (typeof value === 'object' && value !== null && !Array.isArray(value)) {
-        pending.push([path, value as Catalog])
+      } else if (isCatalog(value)) {
+        pending.push([path, value])
       }
     }
   }
@@ -70,6 +72,9 @@ function pickNamedEntries(catalog: Catalog, evidence: KeyEvidence, prefix = ''):
       if (isNamed(key, evidence)) {
         picked[name] = value
       }
+      continue
+    }
+    if (!isCatalog(value)) {
       continue
     }
     const child = pickNamedEntries(value, evidence, key)
@@ -171,6 +176,9 @@ export function createMainLocaleSubsetPlugin(): Plugin {
 function catalogKeys(catalog: Catalog, prefix = ''): string[] {
   return Object.entries(catalog).flatMap(([name, value]) => {
     const key = prefix ? `${prefix}.${name}` : name
-    return typeof value === 'string' ? [key] : catalogKeys(value, key)
+    if (typeof value === 'string') {
+      return [key]
+    }
+    return isCatalog(value) ? catalogKeys(value, key) : []
   })
 }

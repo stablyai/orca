@@ -9,7 +9,6 @@ import type { PluginContentVerifier } from '../artifacts/plugin-content-integrit
 type LanguagePackContribution = PluginManifest['contributes']['languagePacks'][number]
 
 type EnglishSource = { translatablePaths: ReadonlySet<string>; lookup: EnglishSourceLookup }
-type EnglishCatalogEntry = readonly [path: string, value: string]
 
 let englishSource: Promise<EnglishSource> | null = null
 
@@ -21,27 +20,28 @@ function loadEnglishSource(): Promise<EnglishSource> {
     const pending = Promise.all([
       import('../../../renderer/src/i18n/locales/en.json?entries'),
       import('../../../shared/plugins/artifacts/plugin-language-pack-artifact')
-    ]).then(([catalog, { isProtectedPluginTranslationPath }]) => {
-      const translatablePaths = new Set<string>()
-      const lookup = new Map<string, string>()
-      for (const [path, value] of catalog.default as EnglishCatalogEntry[]) {
-        lookup.set(path, value)
-        if (value.length > 0 && !isProtectedPluginTranslationPath(path)) {
-          translatablePaths.add(path)
-        }
-      }
-      return {
-        translatablePaths,
-        lookup: (path: string) => {
-          const exact = lookup.get(path)
-          if (exact !== undefined) {
-            return exact
+    ])
+      .then(([catalog, { isProtectedPluginTranslationPath }]) => {
+        const translatablePaths = new Set<string>()
+        const lookup = new Map<string, string>()
+        for (const [path, value] of catalog.default) {
+          lookup.set(path, value)
+          if (value.length > 0 && !isProtectedPluginTranslationPath(path)) {
+            translatablePaths.add(path)
           }
-          const base = path.replace(PLURAL_SUFFIX_RE, '')
-          return base === path ? undefined : (lookup.get(`${base}_other`) ?? lookup.get(base))
         }
-      }
-    })
+        return {
+          translatablePaths,
+          lookup: (path: string) => {
+            const exact = lookup.get(path)
+            if (exact !== undefined) {
+              return exact
+            }
+            const base = path.replace(PLURAL_SUFFIX_RE, '')
+            return base === path ? undefined : (lookup.get(`${base}_other`) ?? lookup.get(base))
+          }
+        }
+      })
       .catch((error: unknown) => {
         if (englishSource === pending) {
           englishSource = null
