@@ -40,7 +40,8 @@ export function buildCommandCodeManagedScript(
       'if defined ORCA_AGENT_HOOK_TOKEN exit /b 0',
       'if exist "%ORCA_COMMAND_CODE_ENDPOINT_DIR%" for /r "%ORCA_COMMAND_CODE_ENDPOINT_DIR%" %%F in (endpoint.cmd) do if exist "%%~fF" (',
       '  set "ORCA_COMMAND_CODE_ENDPOINT_FILE=%%~fF"',
-      '  call :maybeSourceEndpoint',
+      // A candidate can be locked or disappear between enumeration and FOR /F.
+      '  call :maybeSourceEndpoint 2>nul',
       ')',
       'exit /b 0',
       ':maybeSourceEndpoint',
