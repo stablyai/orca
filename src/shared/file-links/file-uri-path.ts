@@ -1,4 +1,23 @@
-export const WINDOWS_DRIVE_PATH_PREFIX = /^\/[A-Za-z]:\//
+import { isWindowsAbsolutePathLike } from '../file-access/cross-platform-path'
+
+const WINDOWS_DRIVE_PATH_PREFIX = /^\/[A-Za-z]:\//
+
+/** URL-style /C:/… names drive C: on any Windows host, including UNC and Git Bash /c/ cwds; `:` cannot be in a Windows file name. */
+export function isWindowsFileLinkHost(cwd: string, worktreePath: string): boolean {
+  return isWindowsAbsolutePathLike(cwd) || isWindowsAbsolutePathLike(worktreePath)
+}
+
+/** Path text as the host reads it: a Windows host opens URL-style /C:/… as C:/…. */
+export function toWindowsHostDrivePath(
+  pathText: string,
+  cwd: string,
+  worktreePath: string
+): string {
+  return WINDOWS_DRIVE_PATH_PREFIX.test(pathText) && isWindowsFileLinkHost(cwd, worktreePath)
+    ? pathText.slice(1)
+    : pathText
+}
+
 const UNC_PATH_PREFIX = /^(?:\\\\|\/\/)([^\\/]+)[\\/]+([^\\/]+)(?:[\\/](.*))?$/
 
 function encodePathSegments(path: string): string {
