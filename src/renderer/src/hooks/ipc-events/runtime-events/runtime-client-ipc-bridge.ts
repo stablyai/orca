@@ -29,6 +29,7 @@ import {
 import type { RuntimeClientEvent } from '../../../../../shared/remote-runtime/session-graph/runtime-client-events'
 import { navigationTargetsClients } from '../../../../../shared/remote-runtime/session-graph/runtime-navigation'
 import {
+  probeUnprobedRuntimeEnvironments,
   readRuntimeStatuses,
   subscribeAppStoreWithStatuses
 } from '@/store/slices/runtime-status/views/runtime-status-owner'
@@ -220,7 +221,8 @@ export function registerRuntimeClientIpcBridge(
   unsubs.push(() => setRuntimeEnvironmentCatalogSource(null))
   // `orca environment add/rm` edits the registry without any renderer request (#25251).
   const stopCatalogChanged = window.api.runtimeEnvironments?.onCatalogChanged?.(() => {
-    void refreshRuntimeEnvironmentCatalog()
+    // A newly added environment has no status, so it is never subscribed until probed.
+    void refreshRuntimeEnvironmentCatalog().then(probeUnprobedRuntimeEnvironments)
   })
   if (stopCatalogChanged) {
     unsubs.push(stopCatalogChanged)

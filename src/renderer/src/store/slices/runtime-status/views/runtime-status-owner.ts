@@ -29,6 +29,17 @@ export function readRuntimeHostStatusEntry(
   return runtimeHostStatusEntry(readRuntimeStatuses(), environmentId)
 }
 
+/** Probes environments that have no status yet, e.g. one added by the CLI while the app is open. */
+export function probeUnprobedRuntimeEnvironments(): void {
+  const { runtimeEnvironments, refreshRuntimeEnvironmentStatus } = useAppStore.getState()
+  const statuses = readRuntimeStatuses()
+  for (const { id } of runtimeEnvironments) {
+    if (!statuses.has(id)) {
+      void refreshRuntimeEnvironmentStatus(id)
+    }
+  }
+}
+
 /** One callback per app store publication with the host statuses on each side of it. */
 export function subscribeAppStoreWithStatuses(
   listener: (
