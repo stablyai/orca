@@ -26,13 +26,13 @@ function filter(query: string) {
 }
 
 describe('skipped name queries', () => {
-  it('T-SKIP-2: a local query too large to list is skipped, not an empty result', () => {
+  it('a local query too large to list is skipped, not an empty result', () => {
     listing.querySkipped = false
     expect(filter('cart').nameQuerySkipped).toBe(false)
     expect(filter('c'.repeat(3000)).nameQuerySkipped).toBe(true)
   })
 
-  it('T-SKIP-1: a remote host that never listed the query reports it skipped', () => {
+  it('a remote host that never listed the query reports it skipped', () => {
     listing.querySkipped = true
     const result = filter('c'.repeat(300))
     expect(result.nameQuerySkipped).toBe(true)

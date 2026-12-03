@@ -71,7 +71,7 @@ const SETTLED = {
 }
 
 describe('text outcome announcements', () => {
-  it('T-ANN-2: counts with plurals, marks cut-short counts, and reads the visible refine text', () => {
+  it('counts with plurals, marks cut-short counts, and reads the visible refine text', () => {
     expect(getCombinedSearchAnnouncement({ ...SETTLED, model: rows(textResult(1)) })?.message).toBe(
       '1 text match'
     )
@@ -95,19 +95,19 @@ describe('text outcome announcements', () => {
     ).toBe('No results')
   })
 
-  it('T-ANN-3: says nothing while typing, pending, or without text intent', () => {
+  it('says nothing while typing, pending, or without text intent', () => {
     const model = rows(textResult(3))
     expect(getCombinedSearchAnnouncement({ ...SETTLED, textPending: true, model })).toBeNull()
     expect(getCombinedSearchAnnouncement({ ...SETTLED, textQueryActive: false, model })).toBeNull()
     expect(getCombinedSearchAnnouncement({ ...SETTLED, settledGeneration: 0, model })).toBeNull()
   })
 
-  it('T-ANN-5: waits for names before choosing between No matches and No results', () => {
+  it('waits for names before choosing between No matches and No results', () => {
     const model = rows(textResult(0), { total: 0, matches: [] })
     expect(getCombinedSearchAnnouncement({ ...SETTLED, namesSettled: false, model })).toBeNull()
   })
 
-  it('T-ANN-6: waits for the deferred rows to arrive', () => {
+  it('waits for the deferred rows to arrive', () => {
     const model = rows(textResult(3))
     expect(getCombinedSearchAnnouncement({ ...SETTLED, deferredLagging: true, model })).toBeNull()
   })
@@ -152,7 +152,7 @@ describe('the live region', () => {
     )
   }
 
-  it('T-ANN-1: announces an equal message again for a newer scan, clearing in between', () => {
+  it('announces an equal message again for a newer scan, clearing in between', () => {
     const { container, rerender } = render(<Announcer announcementKey="1:3 text matches" />)
     frame()
     frame()
@@ -164,7 +164,7 @@ describe('the live region', () => {
     expect(region(container)).toBe('3 text matches')
   })
 
-  it('T-ANN-4: an edit before the second frame cancels the announcement', () => {
+  it('an edit before the second frame cancels the announcement', () => {
     const { container, rerender } = render(<Announcer announcementKey="1:3 text matches" />)
     frame()
     rerender(<Announcer announcementKey={null} />)
@@ -183,7 +183,7 @@ describe('the live region', () => {
 })
 
 describe('keyboard highlight after Search text', () => {
-  it('T-KEY-2: an arrow press with nothing to select clears the text-first highlight', () => {
+  it('an arrow press with nothing to select clears the text-first highlight', () => {
     const pendingModel = createCombinedSearchRows({
       names: { total: 0, matches: [] },
       textResult: null,

@@ -184,7 +184,7 @@ function recordStoredResults(): { seen: (SearchResult | null)[]; stop: () => voi
 }
 
 describe('seeds invalidate scans admitted before them', () => {
-  it('T-SEED-1: a filters seed clears a stale error before its rerun settles', async () => {
+  it('a filters seed clears a stale error before its rerun settles', async () => {
     render(<FieldHost worktreePath={null} />)
     type('cart')
     act(() => field().field.onSearchText())
@@ -195,7 +195,7 @@ describe('seeds invalidate scans admitted before them', () => {
     expect(rowKeys()).not.toContain('error:text')
   })
 
-  it('T-SEED-2: a query seed drops the previous query scan still in flight', async () => {
+  it('a query seed drops the previous query scan still in flight', async () => {
     render(<FieldHost />)
     type('cart')
     act(() => field().field.onSearchText())
@@ -213,7 +213,7 @@ describe('seeds invalidate scans admitted before them', () => {
     expect(rowKeys().some((key) => key.includes('/repo/cart.ts'))).toBe(false)
   })
 
-  it('T-SEED-3: a filters seed drops the scan it replaces', async () => {
+  it('a filters seed drops the scan it replaces', async () => {
     render(<FieldHost />)
     type('cart')
     act(() => field().field.onSearchText())
@@ -229,7 +229,7 @@ describe('seeds invalidate scans admitted before them', () => {
     expect(record.seen).not.toContain(staleA)
   })
 
-  it('T-SEED-4a: an identical query seed drops the identical scan in flight', async () => {
+  it('an identical query seed drops the identical scan in flight', async () => {
     render(<FieldHost />)
     type('cart')
     act(() => field().field.onSearchText())
@@ -251,7 +251,7 @@ describe('seeds invalidate scans admitted before them', () => {
     expect(rowKeys()).toContain('file:/repo/cart.ts')
   })
 
-  it('T-SEED-4b: an identical Find in Folder drops the scan the first one started', async () => {
+  it('an identical Find in Folder drops the scan the first one started', async () => {
     render(<FieldHost />)
     type('cart')
     act(() => useAppStore.getState().showRightSidebarSearch({ includePattern: 'src/**' }))
@@ -270,7 +270,7 @@ describe('seeds invalidate scans admitted before them', () => {
     expect(requests).toHaveLength(2)
   })
 
-  it('T-SEED-4c: a seed after a consume, reusing its id, still drops the older scan', async () => {
+  it('a seed after a consume, reusing its id, still drops the older scan', async () => {
     render(<FieldHost />)
     act(() => useAppStore.getState().showRightSidebarSearch({ query: 'cart' }))
     await advanceSearchTimers()
@@ -289,7 +289,7 @@ describe('seeds invalidate scans admitted before them', () => {
     expect(record.seen).not.toContain(stale)
   })
 
-  it('T-SEED-4d: a debounce armed before a seed never fires into it', async () => {
+  it('a debounce armed before a seed never fires into it', async () => {
     render(<FieldHost />)
     type('cart')
     act(() => field().field.onSearchText())
@@ -312,7 +312,7 @@ describe('seeds invalidate scans admitted before them', () => {
   })
 })
 
-describe('C12-01 paired search deadline', () => {
+describe('paired search deadline', () => {
   const environment = 'env-search-deadline'
 
   function routeTo(environmentId: string): void {
@@ -423,7 +423,7 @@ describe('C12-01 paired search deadline', () => {
 })
 
 describe('skipped searches are never described as misses', () => {
-  it('T-SKIP-1: a name query too large to list shows no No files and no No results', () => {
+  it('a name query too large to list shows no No files and no No results', () => {
     render(<FieldHost names="none" nameQuerySkipped />)
     type('c'.repeat(300))
     expect(rowKeys()).not.toContain('empty:files')
@@ -431,7 +431,7 @@ describe('skipped searches are never described as misses', () => {
     expect(rowKeys()).toContain('search-text')
   })
 
-  it('T-SKIP-3 / C12-01: a text query too long to search suppresses both retry paths', async () => {
+  it('a text query too long to search suppresses both retry paths', async () => {
     render(<FieldHost />)
     type('x'.repeat(9000))
     press('Enter', { ctrlKey: true })
@@ -449,7 +449,7 @@ describe('skipped searches are never described as misses', () => {
     expect(requests).toEqual([])
   })
 
-  it('T-SKIP-3b: Ctrl+Enter still retries a "Not available here" notice', async () => {
+  it('Ctrl+Enter still retries a "Not available here" notice', async () => {
     render(<FieldHost worktreePath={null} />)
     type('cart')
     press('Enter', { ctrlKey: true })
@@ -461,7 +461,7 @@ describe('skipped searches are never described as misses', () => {
 })
 
 describe('text options only apply to requested text', () => {
-  it('T-OPT-1: choosing options before requesting text never scans', async () => {
+  it('choosing options before requesting text never scans', async () => {
     render(<FieldHost />)
     type('cart')
     act(() => field().field.onToggleCaseSensitive())
@@ -472,7 +472,7 @@ describe('text options only apply to requested text', () => {
     expect(requests.map((request) => request.caseSensitive)).toEqual([true])
   })
 
-  it('T-OPT-2: turning off the last option also leaves text hidden', async () => {
+  it('turning off the last option also leaves text hidden', async () => {
     render(<FieldHost />)
     type('cart')
     act(() => field().field.onToggleCaseSensitive())
@@ -484,7 +484,7 @@ describe('text options only apply to requested text', () => {
     expect(rowKeys()).toContain('search-text')
   })
 
-  it('T-OPT-3: with an explicit request, turning off the option reruns instead', async () => {
+  it('with an explicit request, turning off the option reruns instead', async () => {
     render(<FieldHost />)
     type('cart')
     act(() => field().field.onSearchText())
@@ -495,7 +495,7 @@ describe('text options only apply to requested text', () => {
     expect(requests.map((request) => request.caseSensitive)).toEqual([true, false])
   })
 
-  it('T-OPT-4: include edits are text-only and do not submit a search', async () => {
+  it('include edits are text-only and do not submit a search', async () => {
     render(<FieldHost />)
     type('cart')
     act(() => field().filters.onIncludeChange('src/**'))
@@ -508,7 +508,7 @@ describe('text options only apply to requested text', () => {
 })
 
 describe('explicit activation', () => {
-  it('T-DUP-1: activation admits once while its request is pending, and again after it settles', async () => {
+  it('activation admits once while its request is pending, and again after it settles', async () => {
     render(<FieldHost />)
     type('cart')
     act(() => {
@@ -526,7 +526,7 @@ describe('explicit activation', () => {
     expect(requests).toHaveLength(2)
   })
 
-  it('T-DUP-2: Ctrl+Enter during an option rerun does not duplicate it', async () => {
+  it('Ctrl+Enter during an option rerun does not duplicate it', async () => {
     render(<FieldHost />)
     type('cart')
     act(() => field().field.onSearchText())
@@ -557,7 +557,7 @@ describe('keyboard', () => {
     expect(requests.map((request) => request.query)).toEqual(['zebra'])
   })
 
-  it('T-KEY-1: the text-first highlight never revives after editing away and back', async () => {
+  it('the text-first highlight never revives after editing away and back', async () => {
     render(<FieldHost />)
     type('cart')
     press('ArrowDown')
@@ -575,7 +575,7 @@ describe('keyboard', () => {
     expect(activeKey()).toBe('name:src/cart/cart.ts')
   })
 
-  it('T-KEY-3: Ctrl+Enter on a highlighted Search text follows the text results', async () => {
+  it('Ctrl+Enter on a highlighted Search text follows the text results', async () => {
     render(<FieldHost />)
     type('cart')
     press('ArrowDown')
@@ -588,7 +588,7 @@ describe('keyboard', () => {
     expect(activeKey()).toBe('file:/repo/cart.ts')
   })
 
-  it('T-KEY-4: Ctrl+Enter runs text once while a file name is highlighted', async () => {
+  it('Ctrl+Enter runs text once while a file name is highlighted', async () => {
     render(<FieldHost />)
     type('cart')
     expect(activeKey()).toBe('name:src/cart/cart.ts')
@@ -600,7 +600,7 @@ describe('keyboard', () => {
     expect(requests.map((request) => request.query)).toEqual(['cart'])
   })
 
-  it('T-KEY-5: Alt+Enter and Alt+Shift+Enter never run Search text or set intent', async () => {
+  it('Alt+Enter and Alt+Shift+Enter never run Search text or set intent', async () => {
     render(<FieldHost names="none" />)
     type('zebra')
     press('Enter', { altKey: true })
@@ -627,7 +627,7 @@ describe('keyboard', () => {
 })
 
 describe('intent lifetime', () => {
-  it('T-CLR-1: every clear ends the request even with an active text option', async () => {
+  it('every clear ends the request even with an active text option', async () => {
     render(<FieldHost />)
     for (const clear of [
       () => press('Escape'),
@@ -650,7 +650,7 @@ describe('intent lifetime', () => {
     expect(requests).toEqual([])
   })
 
-  it('T-RST-1: a latched draft with current results does not rescan on remount', async () => {
+  it('a latched draft with current results does not rescan on remount', async () => {
     const first = render(<FieldHost />)
     type('cart')
     act(() => field().field.onSearchText())
@@ -663,7 +663,7 @@ describe('intent lifetime', () => {
     expect(rowKeys()).toContain('file:/repo/cart.ts')
   })
 
-  it('T-RST-2: a latched draft whose results belong to another owner rescans once', async () => {
+  it('a latched draft whose results belong to another owner rescans once', async () => {
     const first = render(<FieldHost />)
     type('cart')
     act(() => field().field.onSearchText())
@@ -675,7 +675,7 @@ describe('intent lifetime', () => {
     expect(requests).toHaveLength(2)
   })
 
-  it('T-RST-3: every option write clears stored results at once', async () => {
+  it('every option write clears stored results at once', async () => {
     render(<FieldHost />)
     type('cart')
     act(() => field().field.onSearchText())
@@ -715,7 +715,7 @@ describe('intent lifetime', () => {
     expect(rowKeys()).not.toContain('search-text')
   })
 
-  it('T-OWN-1: an owner change without remount falls back to Search text and scans nothing', async () => {
+  it('an owner change without remount falls back to Search text and scans nothing', async () => {
     render(<FieldHost />)
     type('cart')
     act(() => field().field.onSearchText())

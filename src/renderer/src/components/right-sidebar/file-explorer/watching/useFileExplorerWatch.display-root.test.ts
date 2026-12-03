@@ -105,18 +105,26 @@ const CREATE_DESCENDANT = {
 } satisfies FsChangeEvent
 
 it.each([
-  { finding: 'C10-01', signal: 'deferred creation and overflow', stored: false },
-  { finding: 'C10-01', signal: 'bare overflow', stored: false },
-  { finding: 'C10-01', signal: 'bare overflow', stored: true },
-  { finding: 'C11-01', signal: 'deferred creation and overflow', stored: true },
-  { finding: 'C11-01', signal: 'bare overflow', stored: true },
-  { finding: 'C11-02', signal: 'overflow before the pending read fails', stored: false },
-  { finding: 'C11-02', signal: 'deferred delete, overflow, then descendant create', stored: false },
-  { finding: 'C11-02', signal: 'deferred descendant create, overflow, then delete', stored: false }
+  { signal: 'deferred creation and overflow', stored: false, hasHeldExpansion: false },
+  { signal: 'bare overflow', stored: false, hasHeldExpansion: false },
+  { signal: 'bare overflow', stored: true, hasHeldExpansion: false },
+  { signal: 'deferred creation and overflow', stored: true, hasHeldExpansion: true },
+  { signal: 'bare overflow', stored: true, hasHeldExpansion: true },
+  { signal: 'overflow before the pending read fails', stored: false, hasHeldExpansion: false },
+  {
+    signal: 'deferred delete, overflow, then descendant create',
+    stored: false,
+    hasHeldExpansion: false
+  },
+  {
+    signal: 'deferred descendant create, overflow, then delete',
+    stored: false,
+    hasHeldExpansion: false
+  }
 ])(
-  '$finding retains $signal joined to deletion (stored expansion $stored)',
-  async ({ finding, signal, stored }) => {
-    const heldExpansion = finding === 'C11-01' ? new Set([DISPLAY_ROOT, SIBLING]) : undefined
+  'retains $signal joined to deletion (stored expansion $stored, held expansion $hasHeldExpansion)',
+  async ({ signal, stored, hasHeldExpansion }) => {
+    const heldExpansion = hasHeldExpansion ? new Set([DISPLAY_ROOT, SIBLING]) : undefined
     const remainsAbsent = signal === 'deferred descendant create, overflow, then delete'
     const overflowBeforeError = signal === 'overflow before the pending read fails'
     const callers: string[] = []
@@ -267,7 +275,7 @@ async function cacheMissingDisplayRoot(hook: Awaited<ReturnType<typeof listDispl
 }
 
 it.each(['deferred flush', 'coverage debt', 'descendant creation'] as const)(
-  'C9 recovers the cached display-root error through %s',
+  'recovers the cached display-root error through %s',
   async (recovery) => {
     const setPolicy = (followSymlinkedDirectories: boolean): void =>
       useAppStore.setState({
@@ -315,7 +323,7 @@ it.each([
   { kind: 'initially derived', stored: [SIBLING] },
   { kind: 'stored then derived', stored: [SIBLING, DISPLAY_ROOT] }
 ])(
-  'C9 keeps a queued deletion refresh separate from recovery for a $kind root',
+  'keeps a queued deletion refresh separate from recovery for a $kind root',
   async ({ stored }) => {
     const { hook, worktreeId } = await listDisplayRoot(stored)
     act(() => {
@@ -357,14 +365,12 @@ it.each([
 
 it.each([
   {
-    finding: 'C7-01',
     change: 'sparse ancestor deletion and child creation',
     remove: [DELETE_ANCESTOR],
     oldRootContents: ['e'],
     recreate: CREATE_DISPLAY_ROOT
   },
   {
-    finding: 'C7-01',
     change: 'sparse ancestor replacement and later ancestor rename-to',
     remove: [DELETE_ANCESTOR, CREATE_ANCESTOR],
     oldRootContents: ['p', 'e'],
@@ -376,20 +382,18 @@ it.each([
     }
   },
   {
-    finding: 'C8-01',
     change: 'a standalone overflow after an unreported recreation',
     remove: [DELETE_ANCESTOR],
     oldRootContents: ['e'],
     recreate: null
   }
 ] satisfies {
-  finding: string
   change: string
   remove: FsChangeEvent[]
   oldRootContents: string[]
   recreate: FsChangeEvent | null
 }[])(
-  '$finding recovers a derived display root after $change',
+  'recovers a derived display root after $change',
   async ({ remove, oldRootContents, recreate }) => {
     const { hook, worktreeId } = mountWatchedWorkspace(ROOT, [SIBLING], {
       displayRootPath: DISPLAY_ROOT
@@ -449,9 +453,9 @@ it.each([
 )
 
 it.each([
-  { finding: 'C7-01', recovery: 'ancestor creation', events: [CREATE_ANCESTOR, OVERFLOW] },
-  { finding: 'C8-01', recovery: 'standalone overflow', events: [OVERFLOW] }
-])('$finding recovers an uncached first read with $recovery', async ({ events }) => {
+  { recovery: 'ancestor creation', events: [CREATE_ANCESTOR, OVERFLOW] },
+  { recovery: 'standalone overflow', events: [OVERFLOW] }
+])('recovers an uncached first read with $recovery', async ({ events }) => {
   const { hook, worktreeId } = mountWatchedWorkspace(ROOT, [], { displayRootPath: DISPLAY_ROOT })
   await answer(takeRead(ROOT), ['p'])
   const cache = hook.result.current.dirCache
@@ -489,7 +493,7 @@ it.each([
   expect(hook.result.current.loadingDirPaths.size).toBe(0)
 })
 
-it('C8-02 holds the stale cached child across delete, create and an old file event', async () => {
+it('holds the stale cached child across delete, create and an old file event', async () => {
   const { hook } = mountWatchedWorkspace(ROOT)
   await answer(takeRead(ROOT), ['p'])
   act(() => {
@@ -512,7 +516,7 @@ it('C8-02 holds the stale cached child across delete, create and an old file eve
   expect(hook.result.current.loadingDirPaths.size).toBe(0)
 })
 
-it('C8-02 holds the removed stored expansion until explicit re-expansion', async () => {
+it('holds the removed stored expansion until explicit re-expansion', async () => {
   const heldExpansion = new Set([DISPLAY_ROOT])
   const { hook, worktreeId } = mountWatchedWorkspace(ROOT, [DISPLAY_ROOT], { heldExpansion })
   await answer(takeRead(ROOT), ['p'])
@@ -552,7 +556,7 @@ it('C8-02 holds the removed stored expansion until explicit re-expansion', async
   expect(reads.started).toEqual([ROOT, ROOT, ROOT, DISPLAY_ROOT])
 })
 
-it('C11-02 does not retry an error from the cache snapshot held across a purge', async () => {
+it('does not retry an error from the cache snapshot held across a purge', async () => {
   const { hook } = await listDisplayRoot()
   await cacheMissingDisplayRoot(hook)
   hook.rerender({ ...DISPLAY_OPTIONS, heldCache: hook.result.current.dirCache })
@@ -572,7 +576,7 @@ it('C11-02 does not retry an error from the cache snapshot held across a purge',
   expect(hook.result.current.dirCache[DISPLAY_ROOT]).toBeUndefined()
 })
 
-it('C11-03 retains same-session coverage debt after a joined wave skips the displayed dir', async () => {
+it('retains same-session coverage debt after a joined wave skips the displayed dir', async () => {
   const setPolicy = (followSymlinkedDirectories: boolean): void =>
     useAppStore.setState({
       settings: { ...getDefaultSettings('/home/u'), followSymlinkedDirectories }
@@ -606,7 +610,7 @@ it('C11-03 retains same-session coverage debt after a joined wave skips the disp
   expect(hook.result.current.getLoadSession()).toBe(session)
 })
 
-it('C11-02 preserves a creation after overflow in the same payload without a cache error', async () => {
+it('preserves a creation after overflow in the same payload without a cache error', async () => {
   const { hook } = await listDisplayRoot()
   act(() => {
     deliver([OVERFLOW])
