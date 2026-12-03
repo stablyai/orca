@@ -45,6 +45,7 @@ type LimitedChat = Pick<AccountRecoveryRead, 'record' | 'transcriptPath'>
 type RecoverySettings = Partial<
   Pick<
     GlobalSettings,
+    | 'experimentalAccountSwitching'
     | 'claudeManagedAccounts'
     | 'codexManagedAccounts'
     | 'providerAccountOrder'
@@ -213,6 +214,9 @@ export async function resolveNextAccount(
     return undefined
   }
   const settings = deps.settings()
+  if (settings.experimentalAccountSwitching !== true) {
+    return undefined
+  }
   const hit = usageLimitCutLaunch(record.launchedAccount, cut.fence)
   if (hit.relaunched) {
     return undefined
@@ -261,6 +265,9 @@ export async function resolveNextAccountForHost(
 ): Promise<HostNextAccount | undefined> {
   const { provider, launchEnv, affectedChats, advances, activeAccount } = input
   const settings = deps.settings()
+  if (settings.experimentalAccountSwitching !== true) {
+    return undefined
+  }
   const { id, home } = activeAccount
   const usageId = activeAccount.coveredBySystemDefault ? null : id
   const observations = deps.rateLimits?.cachedAccountUsage(provider)

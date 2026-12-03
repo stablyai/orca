@@ -92,7 +92,10 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
       subscribe: (changed) => this.requireStore().onSettingsChanged?.(changed) ?? (() => {}),
       isWorkspaceAsleep: (workspaceId) => this.isWorktreeTerminalSleepHeld(workspaceId),
       readAccountRecovery: async (input) => {
-        if (input.record.provider !== 'claude' && input.record.provider !== 'codex') {
+        if (
+          this.requireStore().getSettings().experimentalAccountSwitching !== true ||
+          (input.record.provider !== 'claude' && input.record.provider !== 'codex')
+        ) {
           return undefined
         }
         const { resolveNextAccount } =
