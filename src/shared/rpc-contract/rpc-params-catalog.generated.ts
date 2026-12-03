@@ -143,6 +143,7 @@ import {
   AiVaultPrepareSessionResumeParams,
   AiVaultSessionTitlesParams
 } from './ai-vault/ai-vault-params'
+import { ApiKeysHttp, ApiKeysList, ApiKeysRunEnv } from './api-keys/api-keys-params'
 import {
   ArtifactsDeleteParams,
   ListOptions,
@@ -1333,6 +1334,9 @@ export const RPC_PARAMS_BY_METHOD = {
   'aiVault.searchSessions': AiVaultSearchRequestSchema,
   'aiVault.searchStatus': AiVaultSearchStatusRequestSchema,
   'aiVault.setSearchEnabled': AiVaultSetSearchEnabledParamsSchema,
+  'apiKeys.http': ApiKeysHttp,
+  'apiKeys.list': ApiKeysList,
+  'apiKeys.runEnv': ApiKeysRunEnv,
   'artifacts.delete': ArtifactsDeleteParams,
   'artifacts.getPublishedLink': SourceRequest,
   'artifacts.list': ListOptions,

@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { splitTrailingCommand, trailingCommand } from './arguments/trailing-command'
 import './runtime/app-launch/packaged-cli-interpreter'
 import {
   findCommandSpec,
@@ -80,7 +81,9 @@ export async function main(
   }
   // Why: tools that use orca as BROWSER run it with the URL as the only argument (#21956).
   const commandArgv =
-    argv.length === 1 && /^https?:\/\//i.test(argv[0]) ? ['open-url', '--url', argv[0]] : argv
+    argv.length === 1 && /^https?:\/\//i.test(argv[0])
+      ? ['open-url', '--url', argv[0]]
+      : splitTrailingCommand(argv)
   const parsed = normalizeCommandPositionals(
     COMMAND_SPECS,
     parseArgs(commandArgv, COMMAND_PATHS, COMMAND_SPECS)
@@ -114,6 +117,10 @@ export async function main(
   try {
     // Report invalid commands before runtime lookup can mask them with connection errors.
     validateCommandAndFlags(COMMAND_SPECS, parsed)
+    // Only `keys run` takes a command after `--`; anywhere else it would be silently dropped.
+    if (trailingCommand() !== null && parsed.commandPath.join(' ') !== 'keys run') {
+      throw new RuntimeClientError('invalid_argument', '`--` is only used by `orca keys run`.')
+    }
     configureExecutable?.(parsed.commandPath)
     const commandSpec = findCommandSpec(COMMAND_SPECS, parsed.commandPath)
     // A local client only: the token names a session on this host.

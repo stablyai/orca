@@ -161,6 +161,29 @@ export class SessionMcpTools {
   }
 
   /**
+   * With a bot's shared API keys (Settings > API keys) added where its token goes: the CLI's env, or
+   * only its commands' env for Codex, which saves its own env into shell snapshots on disk. Only a
+   * bot launch carries a token, so a launch without one gets no keys.
+   */
+  withKeyEnv(keyEnv: Readonly<Record<string, string>>): SessionMcpTools {
+    if (Object.keys(keyEnv).length === 0) {
+      return this
+    }
+    const commandsOnly = this.commandEnv[BOT_TOOLS_TOKEN_ENV] !== undefined
+    if (!commandsOnly && this.env[BOT_TOOLS_TOKEN_ENV] === undefined) {
+      return this
+    }
+    return new SessionMcpTools(
+      this.servers,
+      commandsOnly ? this.env : { ...keyEnv, ...this.env },
+      commandsOnly ? { ...keyEnv, ...this.commandEnv } : this.commandEnv,
+      this.relayed,
+      this.hostNames,
+      this.front
+    )
+  }
+
+  /**
    * Without the host list's servers named like one of the agent's own (`taken`), which would merge
    * into or shadow it; the agent's own server runs instead. A bot's own servers are kept.
    */

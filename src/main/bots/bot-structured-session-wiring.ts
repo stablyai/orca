@@ -16,6 +16,7 @@ import {
   type SessionLaunchedTools
 } from '../mcp-servers/session-mcp-launch'
 import { sessionHostMcpDelivered } from '../mcp-servers/session-host-mcp-delivery'
+import { withBotLaunchKeyEnv } from '../api-keys/api-key-bot-launch'
 import { createBotTurnContext } from './bot-turn-context'
 import type { TurnEndedVerdict } from '../native-chat/agent-session-wire/structured-agent-session-turn-context'
 import type { BotChatJournal } from './bot-turn-rows'
@@ -208,7 +209,8 @@ export function botStructuredSessionWiring(deps: {
       } else {
         launchedTools.delete(record.sessionId)
       }
-      return tools
+      const bot = botOfRecord(record)
+      return bot ? withBotLaunchKeyEnv(tools, bot.id) : tools
     },
     launchTools: {
       changed: async (sessionId) => {

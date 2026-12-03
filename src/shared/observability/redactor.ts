@@ -1,4 +1,5 @@
 import { redactCredentialAssignments } from './credential-assignment-redaction'
+import { redactKnownSecretValues } from './known-secret-values'
 
 // Apply idempotent redaction at sink write, bundle collection and server ingest.
 // Server mode also strips product-telemetry identity keys.
@@ -92,7 +93,8 @@ export function redactString(input: string): string {
   if (typeof input !== 'string' || input.length === 0) {
     return input
   }
-  let out = input
+  // Exact values Orca handed to a program first: no pattern below knows their shape.
+  let out = redactKnownSecretValues(input)
 
   // Assignment rewrites can otherwise erase the markers identifying whole credentials.
   // Redaction tags are stable identifiers used by external NDJSON tools.
