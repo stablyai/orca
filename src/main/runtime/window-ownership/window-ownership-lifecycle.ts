@@ -20,7 +20,10 @@ import {
   desiredOwners,
   diffWorkspaceOwners
 } from '../../../shared/window-ownership/window-owner-resolution'
-import type { WindowBoundsRect } from '../../../shared/window-ownership/window-ownership-contracts'
+import type {
+  ClaimResult,
+  WindowBoundsRect
+} from '../../../shared/window-ownership/window-ownership-contracts'
 import type { WindowOwnershipPorts } from './window-ownership-ports'
 import type { WindowOwnershipState } from './window-ownership-state'
 import { executeClaimMutationReconcile } from './window-ownership-transfer'
@@ -248,4 +251,43 @@ export async function runMembershipReconcile(params: {
     reason: 'reparent',
     quiesceTimeoutMs
   })
+}
+
+export async function runFocusWindowOrReopenMain(
+  ports: WindowOwnershipPorts,
+  windowKey: string
+): Promise<boolean> {
+  if (ports.windows.isLive(windowKey) && ports.windows.focusWindow(windowKey, 'focus')) {
+    return true
+  }
+  if (windowKey === MAIN_WINDOW_KEY && ports.windows.openMainWindow) {
+    const opened = await Promise.resolve(ports.windows.openMainWindow())
+    if (opened) {
+      ports.windows.focusWindow(MAIN_WINDOW_KEY, 'focus')
+      return true
+    }
+  }
+  return false
+}
+
+export async function runReopenLastClosedWindow(params: {
+  readonly state: WindowOwnershipState
+  readonly claim: (item: WindowClaim, bounds: WindowBoundsRect | null) => Promise<ClaimResult>
+}): Promise<ClaimResult | null> {
+  const { state, claim } = params
+  const record = state.lastClosedWindow
+  state.lastClosedWindow = null
+  if (record) {
+    state.notifyStateChanged()
+  }
+  const primary = record?.claims[0]
+  if (!record || !primary) {
+    return null
+  }
+  const result = await claim(primary, record.bounds)
+  if (!result.ok && result.code === 'busy' && state.lastClosedWindow === null) {
+    state.lastClosedWindow = record
+    state.notifyStateChanged()
+  }
+  return result
 }

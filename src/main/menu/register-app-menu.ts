@@ -8,7 +8,7 @@ import { createAppMenuSelectionItem, resolveNativeEditTarget } from './app-menu-
 import { createAppMenuQuitItems, type AppMenuQuitHandlers } from './app-menu-quit-item'
 import { createAppMenuReloadAndDevToolsItems } from './app-menu-reload-devtools-items'
 import { labeledAppMenuRole } from './labeled-app-menu-role'
-import { createAppWindowMenu } from './app-menu-window'
+import { createAppWindowMenu, type AppWindowMenuState } from './app-menu-window'
 
 export type AppearanceMenuState = {
   showTasksButton: boolean
@@ -39,6 +39,7 @@ type RegisterAppMenuOptions = AppMenuQuitHandlers & {
   onToggleRightSidebar: () => void
   onToggleAppearance: (key: AppearanceMenuKey) => void
   getAppearanceState: () => AppearanceMenuState
+  getWindowMenuState?: () => AppWindowMenuState
   getKeybindings?: () => KeybindingOverrides | undefined
   toggleFocusedPageDevTools?: (focused: Electron.WebContents) => boolean
   // app.name stays stable for Keychain; menus use the per-branch development label.
@@ -275,7 +276,11 @@ function buildAndApplyMenu(options: RegisterAppMenuOptions): void {
     ]
   }
 
-  const windowMenu = createAppWindowMenu(translateMain('menu.window', 'Window'), isMac)
+  const windowMenu = createAppWindowMenu(
+    translateMain('menu.window', 'Window'),
+    isMac,
+    options.getWindowMenuState?.()
+  )
 
   const helpMenu: Electron.MenuItemConstructorOptions = {
     label: translateMain('menu.help', 'Help'),

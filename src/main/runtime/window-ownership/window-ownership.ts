@@ -17,21 +17,29 @@ import type {
   ClaimTarget,
   ClosedWindowRecord,
   WindowBoundsRect,
+  WindowMoveDestinationsResult,
   WindowOwnershipListResult
 } from '../../../shared/window-ownership/window-ownership-contracts'
 import type { PersistedRestoreSource, WindowOwnershipPorts } from './window-ownership-ports'
+import { computeWindowMoveDestinations } from './window-move-destinations'
+import { buildWindowOwnershipList } from './window-ownership-listing'
 import {
   reconcileNewProjectWorkspacesSync,
   runFinishRestore,
+  runFocusWindowOrReopenMain,
   runItemGoneMutation,
   runMembershipReconcile,
   runReleaseWindowClaims,
+  runReopenLastClosedWindow,
   runWindowClosedTransfer
 } from './window-ownership-lifecycle'
 import { runBeginRestore } from './window-ownership-restore'
 import { EMPTY_VIEW, WindowOwnershipState } from './window-ownership-state'
 import { executeWindowClaim } from './window-ownership-transfer'
-import { createNoopWindowOwnershipPorts } from './window-ownership-validation'
+import {
+  createNoopWindowOwnershipPorts,
+  mergeWindowOwnershipPorts
+} from './window-ownership-validation'
 
 export const TARGET_READY_TIMEOUT_MS = 10_000
 export const QUIESCE_RELEASE_TIMEOUT_MS = 1_000
@@ -55,14 +63,7 @@ export class WindowOwnershipService {
     ports: Partial<WindowOwnershipPorts> = {},
     options: WindowOwnershipServiceOptions = {}
   ) {
-    const defaults = createNoopWindowOwnershipPorts()
-    this.ports = {
-      windows: ports.windows ?? defaults.windows,
-      ptys: ports.ptys ?? defaults.ptys,
-      layout: ports.layout ?? defaults.layout,
-      persistence: ports.persistence ?? defaults.persistence,
-      catalog: ports.catalog ?? defaults.catalog
-    }
+    this.ports = mergeWindowOwnershipPorts(createNoopWindowOwnershipPorts(), ports)
     this.targetReadyTimeoutMs = options.targetReadyTimeoutMs ?? TARGET_READY_TIMEOUT_MS
     this.quiesceTimeoutMs = options.quiesceTimeoutMs ?? QUIESCE_RELEASE_TIMEOUT_MS
   }
@@ -72,13 +73,7 @@ export class WindowOwnershipService {
   }
 
   setPorts(ports: Partial<WindowOwnershipPorts>): void {
-    this.ports = {
-      windows: ports.windows ?? this.ports.windows,
-      ptys: ports.ptys ?? this.ports.ptys,
-      layout: ports.layout ?? this.ports.layout,
-      persistence: ports.persistence ?? this.ports.persistence,
-      catalog: ports.catalog ?? this.ports.catalog
-    }
+    this.ports = mergeWindowOwnershipPorts(this.ports, ports)
   }
 
   setOnHasClaimsChanged(listener: ((hasClaims: boolean) => void) | null): void {
@@ -99,13 +94,29 @@ export class WindowOwnershipService {
   }
 
   listWindows(): WindowOwnershipListResult {
-    return this.state.listWindows(this.ports)
+    return buildWindowOwnershipList(this.state, this.ports)
+  }
+
+  listMoveDestinations(item: WindowClaim): WindowMoveDestinationsResult {
+    return computeWindowMoveDestinations(this.state, this.ports, item)
+  }
+
+  describeClaimTitle(claim: WindowClaim): string | null {
+    return this.ports.catalog.describeClaimTitle?.(claim) ?? null
+  }
+
+  onStateChanged(listener: () => void): () => void {
+    return this.state.onStateChanged(listener)
   }
 
   focusWindow(windowKey: string): boolean {
     return (
       this.ports.windows.isLive(windowKey) && this.ports.windows.focusWindow(windowKey, 'focus')
     )
+  }
+
+  focusWindowOrReopenMain(windowKey: string): Promise<boolean> {
+    return runFocusWindowOrReopenMain(this.ports, windowKey)
   }
 
   activeWorkspaceOf(windowKey: string): WindowWorkspaceRef | null {
@@ -129,10 +140,20 @@ export class WindowOwnershipService {
     this.state.updateWindowView(this.ports, windowKey, patch)
   }
 
+  hasLastClosedWindow(): boolean {
+    return this.state.lastClosedWindow !== null
+  }
+
   takeLastClosedWindow(): ClosedWindowRecord | null {
-    const record = this.state.lastClosedWindow
-    this.state.lastClosedWindow = null
-    return record
+    return this.state.takeLastClosedWindow()
+  }
+
+  reopenLastClosedWindow(): Promise<ClaimResult | null> {
+    return runReopenLastClosedWindow({
+      state: this.state,
+      claim: (primary, bounds) =>
+        this.claim(primary, 'new-window', { cause: 'user', select: true, bounds })
+    })
   }
 
   bindPty(ptyId: string, ws: WorkspaceIdentity): void {
@@ -153,14 +174,7 @@ export class WindowOwnershipService {
 
   /** Rebind every bound PTY belonging to `windowKey` once that window opens (F9). */
   syncWindowPtyHolders(windowKey: string): void {
-    for (const [ws, ptyIds] of this.state.ptysByWorkspace) {
-      if (this.ownerOf(ws) !== windowKey) {
-        continue
-      }
-      for (const ptyId of ptyIds) {
-        this.ports.ptys.bindPtyToWindow(ptyId, windowKey)
-      }
-    }
+    this.state.syncWindowPtyHolders(this.ports, windowKey)
   }
 
   beginRestore(loadRecordsPromise: PersistedRestoreSource): Promise<PrunedRestoreClaimsResult> {
@@ -311,11 +325,8 @@ export class WindowOwnershipService {
       return
     }
     this.state.frozenForQuit = false
-    const registered = new Set(this.ports.windows.listRegisteredWindowKeys())
-    for (const windowKey of this.state.claimsByWindow.keys()) {
-      if (!registered.has(windowKey) && !this.ports.windows.isLive(windowKey)) {
-        void this.handleWindowUnregistered(windowKey)
-      }
+    for (const windowKey of this.state.listOrphanedClaimedWindows(this.ports)) {
+      void this.handleWindowUnregistered(windowKey)
     }
   }
 

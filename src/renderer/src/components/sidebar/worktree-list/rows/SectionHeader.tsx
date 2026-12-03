@@ -45,6 +45,7 @@ import {
 } from './repo-header-project-actions'
 import {
   handleRepoHeaderCollapseAffordancePointerDown,
+  handleRepoHeaderContextMenu,
   shouldIgnoreRepoHeaderToggle,
   toggleSectionHeaderCollapse
 } from './header-event-guards'
@@ -293,6 +294,7 @@ export function renderWorktreeSectionHeaderRow(
               toggleHeader(event)
             }
           }}
+          onContextMenu={isRepoHeader ? handleRepoHeaderContextMenu : undefined}
           onKeyDown={(e) => {
             if (shouldIgnoreRepoHeaderToggle(e)) {
               return

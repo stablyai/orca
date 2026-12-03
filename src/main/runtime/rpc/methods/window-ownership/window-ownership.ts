@@ -1,9 +1,13 @@
 import {
   WindowClaimParams,
+  WindowDestinationsParams,
   WindowFocusParams,
   WindowReleaseParams
 } from '../../../../../shared/rpc-contract/window-ownership/window-ownership-params'
-import { parseWindowClaim } from '../../../../../shared/window-ownership/window-claims'
+import {
+  MAIN_WINDOW_KEY,
+  parseWindowClaim
+} from '../../../../../shared/window-ownership/window-claims'
 import { defineMethod, type RpcContext } from '../../core'
 
 function assertLocalCaller(ctx: Pick<RpcContext, 'pairedDeviceId'>): void {
@@ -20,6 +24,23 @@ export const WINDOW_OWNERSHIP_METHODS = [
     handler: async (_params, ctx) => {
       assertLocalCaller(ctx)
       return ctx.runtime.windowOwnership.listWindows()
+    }
+  }),
+  defineMethod({
+    name: 'window.destinations',
+    permission: 'desktop-control',
+    params: WindowDestinationsParams,
+    handler: async (params, ctx) => {
+      assertLocalCaller(ctx)
+      const parsed = parseWindowClaim(params.item)
+      if (!parsed) {
+        return {
+          currentOwnerWindowKey: MAIN_WINDOW_KEY,
+          canOpenInNewWindow: false,
+          destinations: []
+        }
+      }
+      return ctx.runtime.windowOwnership.listMoveDestinations(parsed)
     }
   }),
   defineMethod({
@@ -59,7 +80,9 @@ export const WINDOW_OWNERSHIP_METHODS = [
     params: WindowFocusParams,
     handler: async (params, ctx) => {
       assertLocalCaller(ctx)
-      return { focused: ctx.runtime.windowOwnership.focusWindow(params.windowKey) }
+      return {
+        focused: await ctx.runtime.windowOwnership.focusWindowOrReopenMain(params.windowKey)
+      }
     }
   })
 ] as const

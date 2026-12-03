@@ -298,6 +298,23 @@
       "keywordShow": "show",
       "keywordUnhide": "unhide"
     },
+    "windowMenu": {
+      "openInNewWindow": "Open in New Window",
+      "openProjectInNewWindow": "Open Project in New Window",
+      "moveToWindow": "Move to Window",
+      "showWindow": "Show Window",
+      "newWindow": "New Window",
+      "mainWindow": "Main Window",
+      "moveBackToMainWindow": "Move Back to Main Window",
+      "showHostWindow": "{{host}} (Show Window)",
+      "busy": "Workspace is already moving between windows.",
+      "archived": "Archived workspaces cannot be opened in a new window.",
+      "notFound": "Workspace is no longer available.",
+      "failed": "Could not move workspace to window.",
+      "projectOpenFailed": "Could not open project in a new window.",
+      "moveBackFailed": "Could not move project back to main window.",
+      "thisComputer": "This computer"
+    },
     "cardSlot": {
       "needsYouLabel": "Waiting on you",
       "failedLabel": "Last turn failed",
@@ -2627,7 +2644,12 @@
     "toggleFullScreen": "Toggle Full Screen",
     "undo": "Undo",
     "unhide": "Show All",
-    "zoom": "Zoom"
+    "zoom": "Zoom",
+    "bringAllToFront": "Bring All to Front",
+    "mainWindow": "Main Window",
+    "moveWorkspaceToNewWindow": "Move Workspace to New Window",
+    "moveBackToMainWindow": "Move Back to Main Window",
+    "reopenClosedWindow": "Reopen Closed Window"
   },
   "tray": {
     "openOrca": "Open Orca",

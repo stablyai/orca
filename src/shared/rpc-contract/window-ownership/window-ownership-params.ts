@@ -43,3 +43,9 @@ export const WindowFocusParams = lazyZodSchema(() =>
     windowKey: z.string().min(1)
   })
 )
+
+export const WindowDestinationsParams = lazyZodSchema(() =>
+  z.object({
+    item: buildWindowClaimSchema()
+  })
+)

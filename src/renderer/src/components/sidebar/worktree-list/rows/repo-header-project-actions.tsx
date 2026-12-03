@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next'
-import React, { useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { useRepoSshGate } from '@/lib/workspace/catalog/use-repo-ssh-gate'
 import { Ellipsis, Plus } from 'lucide-react'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
@@ -16,6 +16,7 @@ import type {
 import { REPO_HEADER_ACTION_BUTTON_CLASS } from './repo-header-action-button-class'
 import { getRepoHeaderCreateState } from './repo-header-create-state'
 import {
+  OPEN_REPO_HEADER_MENU_EVENT,
   handleRepoHeaderActionPointerDown,
   stopRepoHeaderKeyboardToggle
 } from './header-event-guards'
@@ -60,17 +61,29 @@ export const RepoHeaderProjectActionsMenu = React.memo(function RepoHeaderProjec
   useTranslation()
   const [open, setOpen] = useState(false)
   const hasOpened = useLatchedOpen(open)
+  const triggerRef = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    const button = triggerRef.current
+    if (!button) {
+      return
+    }
+    const onOpenRequest = (): void => setOpen(true)
+    button.addEventListener(OPEN_REPO_HEADER_MENU_EVENT, onOpenRequest)
+    return () => button.removeEventListener(OPEN_REPO_HEADER_MENU_EVENT, onOpenRequest)
+  }, [])
   return (
     <DropdownMenu modal={false} open={open} onOpenChange={setOpen}>
       <Tooltip>
         <TooltipTrigger asChild>
           <DropdownMenuTrigger asChild>
             <Button
+              ref={triggerRef}
               type="button"
               variant="ghost"
               size="icon-xs"
               className={REPO_HEADER_ACTION_BUTTON_CLASS}
               data-repo-header-action=""
+              data-repo-header-actions-menu-trigger=""
               aria-label={t(
                 'auto.components.sidebar.WorktreeList.609633a9e6',
                 'Project actions for {{value0}}',

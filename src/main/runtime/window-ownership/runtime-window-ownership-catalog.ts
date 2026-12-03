@@ -23,7 +23,6 @@ import {
   buildCrossStoreLineageViewOfRows
 } from '../../../shared/worktree/lineage/cross-store-lineage-resolution'
 import { folderLineageEdgeOf } from '../../../shared/worktree/lineage/folder-lineage-parents'
-import type { PairedServerWorkspaceRow } from '../../../shared/sidebar-list/feed-facts/paired-server-rows'
 import type { WorkspaceLineageEdge } from '../../../shared/worktree/lineage-types'
 import type { Worktree } from '../../../shared/worktree/types'
 import { readAllWorktreeMetaForHost } from '../../persistence/host-qualified-worktree-meta'
@@ -32,6 +31,8 @@ import type { PairedServerRowsProducer } from '../sidebar-inputs/workspace-rows/
 import type { WorkspaceRowsProducer } from '../sidebar-inputs/workspace-rows/workspace-rows-producer'
 import type { ResolvedWorktree } from '../workspaces/catalog/runtime-worktree-path-identity'
 import type { WindowOwnershipCatalogPort } from './window-ownership-ports'
+import { describeWindowClaimTitle } from './window-claim-title'
+import { worktreeFromPairedOwnershipRow } from './paired-server-worktree-row'
 
 export type RuntimeWindowOwnershipCatalogDeps = {
   readonly getStore: () => RuntimeStore | null
@@ -39,34 +40,6 @@ export type RuntimeWindowOwnershipCatalogDeps = {
   readonly getPairedServerRows: () => PairedServerRowsProducer | null
   readonly getCachedResolvedWorktrees: () => readonly ResolvedWorktree[] | undefined
   readonly getOwnInstallationId: () => string | undefined
-}
-
-function worktreeFromPairedRow(hostId: ExecutionHostId, row: PairedServerWorkspaceRow): Worktree {
-  const parsedHost = parseExecutionHostId(hostId)
-  return {
-    id: row.worktreeId,
-    repoId: row.repoId,
-    hostId,
-    ...(parsedHost?.kind === 'runtime'
-      ? { runtimeOwnerEnvironmentId: parsedHost.environmentId }
-      : {}),
-    path: row.path,
-    head: '',
-    branch: row.branch,
-    isBare: false,
-    isMainWorktree: row.isMainWorktree === true,
-    displayName: row.displayName,
-    comment: '',
-    linkedIssue: null,
-    linkedLinearIssue: null,
-    linkedPR: null,
-    isArchived: row.isArchived === true,
-    isUnread: false,
-    isPinned: false,
-    sortOrder: 0,
-    lastActivityAt: 0,
-    ...(row.instanceId ? { instanceId: row.instanceId } : {})
-  }
 }
 
 export function createRuntimeWindowOwnershipCatalog(
@@ -133,7 +106,7 @@ export function createRuntimeWindowOwnershipCatalog(
             continue
           }
           seen.add(identity)
-          rows.push(worktreeFromPairedRow(hostId, row))
+          rows.push(worktreeFromPairedOwnershipRow(hostId, row))
           pairedMetaByIdentity.set(identity, {
             workspaceLineage: row.workspaceLineage,
             crossStoreParent: row.crossStoreParent
@@ -300,6 +273,15 @@ export function createRuntimeWindowOwnershipCatalog(
 
     getMainActiveRepoId() {
       return deps.getStore()?.getWorkspaceSession?.(LOCAL_EXECUTION_HOST_ID)?.activeRepoId ?? null
+    },
+
+    describeClaimTitle(claim) {
+      return describeWindowClaimTitle({
+        claim,
+        store: deps.getStore(),
+        pairedServerRows: deps.getPairedServerRows(),
+        collectRows: () => collectUnfilteredRows().rows
+      })
     },
 
     async waitForInitialRows() {

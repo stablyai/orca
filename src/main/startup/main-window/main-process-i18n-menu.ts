@@ -1,11 +1,22 @@
 import { app, BrowserWindow } from 'electron'
+import { MAIN_WINDOW_KEY } from '../../../shared/window-ownership/window-claims'
 import { setMainUiLanguage } from '../../i18n/main-i18n'
 import {
   registerAppMenu,
   rebuildAppMenu,
   getNextDefaultOnAppearanceSettingValue
 } from '../../menu/register-app-menu'
-import { isFullTrustWindowSender } from '../../window/app-window-registry'
+import { scheduleRebuildAppMenu } from '../../menu/app-menu-rebuild-scheduler'
+import type { AppWindowMenuItemState, AppWindowMenuState } from '../../menu/app-menu-window'
+import { safelyRevealWindow } from '../../window/activation/focus-existing-window'
+import {
+  appWindows,
+  focusedFullWindow,
+  isFullTrustWindowSender,
+  mainWindow,
+  onAppWindowsChanged,
+  type AppWindowEntry
+} from '../../window/app-window-registry'
 import {
   routeMenuZoomToFocusedWindow,
   sendToFocusedFullWindow
@@ -24,6 +35,137 @@ import {
 import { logStartupMilestone } from '../diagnostics/startup-diagnostics'
 import { browserManager } from '../../browser/guest-lifecycle/manager/browser-manager'
 
+let windowMenuRegistryWired = false
+const focusListenersByWebContentsId = new Map<number, () => void>()
+
+function attachWindowMenuFocusListeners(entry: AppWindowEntry): void {
+  if (focusListenersByWebContentsId.has(entry.webContentsId)) {
+    return
+  }
+  const onFocusOrBlur = (): void => {
+    scheduleRebuildAppMenu()
+  }
+  entry.window.on('focus', onFocusOrBlur)
+  entry.window.on('blur', onFocusOrBlur)
+  focusListenersByWebContentsId.set(entry.webContentsId, () => {
+    if (!entry.window.isDestroyed()) {
+      entry.window.off('focus', onFocusOrBlur)
+      entry.window.off('blur', onFocusOrBlur)
+    }
+  })
+}
+
+function wireWindowMenuRegistrySync(): void {
+  if (windowMenuRegistryWired) {
+    return
+  }
+  windowMenuRegistryWired = true
+  for (const entry of appWindows()) {
+    attachWindowMenuFocusListeners(entry)
+  }
+  onAppWindowsChanged((event) => {
+    if (event.type === 'registered') {
+      attachWindowMenuFocusListeners(event.entry)
+    } else {
+      focusListenersByWebContentsId.get(event.entry.webContentsId)?.()
+      focusListenersByWebContentsId.delete(event.entry.webContentsId)
+    }
+    scheduleRebuildAppMenu()
+  })
+}
+
+function buildWindowMenuState(): AppWindowMenuState {
+  const runtime = state.core.runtime
+  const ownership = runtime?.windowOwnership
+  const focusedFull = focusedFullWindow()
+  const activeWorkspace =
+    ownership && focusedFull ? ownership.activeWorkspaceOf(focusedFull.windowKey) : null
+  const activeWorkspaceClaim = activeWorkspace
+    ? {
+        kind: 'workspace' as const,
+        hostId: activeWorkspace.hostId,
+        workspaceKey: activeWorkspace.workspaceKey
+      }
+    : null
+  const canMoveWorkspaceToNewWindow =
+    ownership !== undefined &&
+    activeWorkspaceClaim !== null &&
+    ownership.listMoveDestinations(activeWorkspaceClaim).canOpenInNewWindow
+  const canMoveBackToMainWindow =
+    ownership !== undefined && focusedFull !== null && focusedFull.windowKey !== MAIN_WINDOW_KEY
+  const canReopenClosedWindow = ownership?.hasLastClosedWindow() === true
+
+  const listResult = ownership?.listWindows()
+  const mainEntry = listResult?.windows.find((w) => w.windowKey === MAIN_WINDOW_KEY)
+  const mainWindowFocused =
+    mainEntry !== undefined ? mainEntry.focused : mainWindow()?.isFocused() === true
+
+  const secondaryWindows: AppWindowMenuItemState[] = []
+  if (listResult && ownership) {
+    for (const win of listResult.windows) {
+      if (win.windowKey === MAIN_WINDOW_KEY || !win.live) {
+        continue
+      }
+      secondaryWindows.push({
+        windowKey: win.windowKey,
+        label: win.title,
+        checked: win.focused,
+        onFocus: () => {
+          ownership.focusWindow(win.windowKey)
+        }
+      })
+    }
+  }
+  for (const entry of appWindows()) {
+    if (entry.trust !== 'companion') {
+      continue
+    }
+    secondaryWindows.push({
+      windowKey: entry.windowKey,
+      label: entry.window.getTitle() || entry.kind,
+      checked: entry.window.isFocused(),
+      onFocus: () => {
+        if (!entry.window.isDestroyed()) {
+          safelyRevealWindow(entry.window)
+        }
+      }
+    })
+  }
+
+  return {
+    canMoveWorkspaceToNewWindow,
+    onMoveWorkspaceToNewWindow: () => {
+      if (!ownership || !activeWorkspaceClaim) {
+        return
+      }
+      void ownership.claim(activeWorkspaceClaim, 'new-window', { cause: 'user', select: true })
+    },
+    canMoveBackToMainWindow,
+    onMoveBackToMainWindow: () => {
+      if (!ownership || !focusedFull || focusedFull.windowKey === MAIN_WINDOW_KEY) {
+        return
+      }
+      void ownership.release(focusedFull.windowKey)
+    },
+    canReopenClosedWindow,
+    onReopenClosedWindow: () => {
+      void ownership?.reopenLastClosedWindow()
+    },
+    mainWindowFocused,
+    onFocusMainWindow: () => {
+      if (ownership) {
+        void ownership.focusWindowOrReopenMain(MAIN_WINDOW_KEY)
+        return
+      }
+      const win = mainWindow()
+      if (win && !win.isDestroyed()) {
+        safelyRevealWindow(win)
+      }
+    },
+    secondaryWindows
+  }
+}
+
 export async function initializeMainProcessI18nAndMenu(): Promise<void> {
   const store = state.store
   if (!store) {
@@ -31,6 +173,7 @@ export async function initializeMainProcessI18nAndMenu(): Promise<void> {
   }
   await setMainUiLanguage(store.getSettings().uiLanguage)
   logStartupMilestone('i18n-ready')
+  wireWindowMenuRegistrySync()
   registerAppMenu({
     appMenuLabel: state.devInstanceIdentity?.name ?? app.name,
     ...getAppMenuQuitHandlers(),
@@ -102,6 +245,7 @@ export async function initializeMainProcessI18nAndMenu(): Promise<void> {
         statusBarVisible: ui.statusBarVisible !== false
       }
     },
+    getWindowMenuState: buildWindowMenuState,
     getKeybindings: () => state.core.keybindings?.getOverrides()
   })
 }

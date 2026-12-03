@@ -15,6 +15,7 @@ export function ignoresRemoteSelection(commandPath: readonly string[]): boolean 
     // The bridge reaches the Orca its entry pins; an agent's inherited selection must not reroute it.
     (commandPath[0] === 'mcp' && commandPath[1] !== 'list') ||
     commandPath[0] === 'vm' ||
+    commandPath[0] === 'window' ||
     commandPath[0] === 'agent-context' ||
     commandPath[0] === 'profile' ||
     // Authoring works on local files; the handler refuses explicit remote flags.
