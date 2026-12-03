@@ -5,6 +5,7 @@
 export type RpcMessageContext = {
   signal: AbortSignal
   startKeepalive: () => void
+  sendStreamFrame?: (response: string) => void
 }
 
 export type RpcTransport = {

@@ -23,6 +23,8 @@ export type AgentModelCatalogSuccess = {
   fastModeSupport?: AgentSessionFastModeSupport
   origin: 'live-session' | 'probe'
   complete?: boolean
+  /** Model membership can be complete while configured launch defaults are unknown. */
+  modelListComplete?: true
   configured?: { model?: string; effort?: string }
   /** Launch-injected rows require independent account-catalog membership. */
   launchOnlyModelId?: string
@@ -36,6 +38,7 @@ export type AgentModelCatalogListing = {
   origin: 'live-session' | 'probe'
   at: number
   complete?: boolean
+  modelListComplete?: true
 }
 
 // Keep wire types independent of the store's Node-only persistence.
@@ -184,7 +187,8 @@ export function agentModelCatalogEntryWithSuccess(
     if (source !== 'discovery' || success.models.length === 0) {
       return null
     }
-    if (success.complete !== true && previous?.discovered?.complete === true) {
+    const complete = success.complete === true || success.modelListComplete === true
+    if (!complete && previous?.discovered?.complete === true) {
       return previous
     }
     const choice = configuredCatalogChoice(
@@ -202,6 +206,7 @@ export function agentModelCatalogEntryWithSuccess(
         origin: success.origin,
         at,
         complete: success.complete === true,
+        ...(success.modelListComplete && { modelListComplete: true as const }),
         ...(success.fastModeSupport ? { fastModeSupport: success.fastModeSupport } : {})
       },
       null,
@@ -317,7 +322,8 @@ export function agentModelCatalogListingKey(entry: AgentModelCatalogEntry): stri
       listing.origin,
       serializedAgentModelCatalogListing(listing)?.models,
       listing.fastModeSupport ?? null,
-      listing.complete ?? null
+      listing.complete ?? null,
+      listing.modelListComplete ?? null
     ]
   return JSON.stringify([
     facts(entry.discovered),

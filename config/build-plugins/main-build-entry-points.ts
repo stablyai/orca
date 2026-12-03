@@ -42,6 +42,9 @@ export const MAIN_BUILD_ENTRY_POINTS: Record<string, string> = {
     'src/main/agent-hooks/identity/agent-identity-worker-entry.ts'
   ),
   'bots-db-worker-entry': resolve('src/main/bots/db-worker/bots-db-worker-entry.ts'),
+  'pipeline-store-worker-entry': resolve(
+    'src/main/runtime/pipelines/pipeline-store-worker-entry.ts'
+  ),
   'orchestration-reader-entry': resolve(
     'src/main/runtime/orchestration/db/reader-worker/orchestration-reader-entry.ts'
   ),
@@ -59,6 +62,9 @@ export const MAIN_BUILD_ENTRY_POINTS: Record<string, string> = {
   // Focus-triggered usage probes must not block UI on cold CreateProcessW (#27362).
   'worker-thread-child-process-entry': resolve(
     'src/main/worker-thread-child-process/worker-thread-child-process-entry.ts'
+  ),
+  'windows-job-process-worker-entry': resolve(
+    'src/main/windows/windows-job-process-worker-entry.ts'
   ),
   // Usage scans synchronously walk histories/SQLite; keep them off the main loop.
   'usage-scan-worker-entry': resolve('src/main/usage/scan-worker/usage-scan-worker-entry.ts'),

@@ -138,6 +138,7 @@ export type UiViewHistory =
   | 'tasks'
   | 'activity'
   | 'automations'
+  | 'pipelines'
   | 'space'
   | 'skills'
   | 'plugins'
@@ -231,6 +232,10 @@ export type UISliceCore = {
   automationsPageBotFilterRequest: AutomationListBotFilter | null
   setAutomationsPageBotFilterRequest: (bot: AutomationListBotFilter | null) => void
   closeAutomationsPage: () => void
+  pipelineProjectId: string | null
+  previousViewBeforePipelines: TopLevelView
+  openPipelinesPage: (projectId?: string) => void
+  closePipelinesPage: () => void
   openSpacePage: () => void
   closeSpacePage: () => void
   openSkillsPage: () => void

@@ -14,16 +14,14 @@ import {
   claudeContextWindowFromResult,
   claudeContextWindowHint,
   claudeTokenUsage,
+  recordClaudeTurnTokenAccounting,
   type ClaudeMainThreadModel
 } from './claude-context-usage'
 import type { ClaudeOpenTurn, ClaudeStoppedTurnEnd } from '../structured/turns/claude-open-turn'
 import { claudeRecord, claudeText } from '../structured/journal/claude-structured-item-translation'
 import type { ClaudeTurnEnd } from '../structured/turns/claude-turn-lifecycle-item'
 import { isRootClaudeFrame } from '../structured/turns/claude-turn-opening'
-import {
-  writeAgentJournalTurnRow,
-  type AgentJournalTurnRowTarget
-} from '../../native-chat/agent-session-timeline/agent-journal-turn-row-revision'
+import { writeAgentJournalTurnRow } from '../../native-chat/agent-session-timeline/agent-journal-turn-row-revision'
 import { TurnContextUsageThrottle } from '../../native-chat/agent-session-timeline/turn-context-usage-throttle'
 
 const CONVERSATION_FRAME_TYPES = new Set(['assistant', 'user', 'stream_event'])
@@ -241,6 +239,7 @@ export class ClaudeContextFacts {
       const pending = this.takePendingForTurn(settled)
       const merged = pending || facts ? { ...pending, ...facts } : undefined
       this.turn.settle(end, merged, stopped)
+      recordClaudeTurnTokenAccounting(this.sink, settled, message, end.outcome)
     }
     this.setLiveContextUsage(null)
     this.requestReport(settled)
@@ -310,11 +309,10 @@ export class ClaudeContextFacts {
     if (contextUsage.used) {
       this.usedCounts += 1
     }
-    const target: AgentJournalTurnRowTarget = identity ? { identity } : { newest: true }
     // No later frame may arrive to publish this fact.
     writeAgentJournalTurnRow(
       this.sink,
-      target,
+      identity ? { identity } : { newest: true },
       { contextUsage, ...(windowIfNoneHeld ? { windowIfNoneHeld } : {}) },
       { publish: true }
     )

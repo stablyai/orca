@@ -1,9 +1,5 @@
 import { hasComposerModalUnsavedDraft, type ComposerModalData } from './composer-modal-data'
-import { toast } from 'sonner'
-import {
-  formatWorkspaceCreateError,
-  getWorkspaceCreateErrorToastMessage
-} from '@/lib/workspace/creation/workspace-create-error-format'
+import { composerRecoveryActions } from '../composer-recovery-snapshot'
 import type {
   AgentPickerDraft,
   AgentPickerEntry
@@ -45,13 +41,13 @@ import { useAgentsOfferedForLaunch } from '@/lib/agent-session/launch/inventory/
 import { shouldAllowComposerEnterSubmitTarget } from '@/lib/workspace/creation/new-workspace-enter-guard'
 import { isScreenSubmitShortcut } from '@/lib/keyboard/screen-submit-shortcut'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
-import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { getWorkspaceComposerInitialFocusTarget } from '@/lib/workspace/creation/workspace-composer-initial-focus'
 import '@/components/sidebar/workspace-creation/folder/folder-workspace-source-repos'
 import { getFolderWorkspacePrimaryActionLabel } from '@/components/sidebar/workspace-creation/folder/folder-workspace-source-selection'
 import { useAgentMenuObservation } from '@/components/agent/launch-menu/use-new-tab-agent-menu-rows'
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
+import { useComposerPipeline } from '../use-composer-pipeline'
 
 export default function NewWorkspaceComposerModal(): React.JSX.Element | null {
   const visible = useAppStore((s) => s.activeModal === 'new-workspace-composer')
@@ -131,6 +127,7 @@ function QuickTabBody({
   const settings = useAppStore((s) => s.settings)
   const {
     cardProps,
+    taskSourceContext,
     composerRef,
     onComposerNodeChange,
     nameInputRef,
@@ -204,6 +201,7 @@ function QuickTabBody({
     setQuickAgentOverride(resolvedQuickAgentSelection.quickAgentOverride)
   }
   const quickAgent = resolvedQuickAgentSelection.quickAgent
+  const pipeline = useComposerPipeline(cardProps, modalData, onClose)
   const chipAgentIds =
     offeredAgentIds &&
     new Set([...offeredAgentIds, ...(quickAgent && choicePending(quickAgent) ? [quickAgent] : [])])
@@ -217,7 +215,8 @@ function QuickTabBody({
       : undefined
   const quickAgentSurface = quickAgentPick.agent === quickAgent ? quickAgentPick.surface : undefined
   const launchSelection = observation.selectionFor(quickAgent, quickAgentSurface)
-  const createDisabled = formDisabled || !launchSelection.ready
+  const createDisabled =
+    formDisabled || pipeline.blocked || (!pipeline.selected && !launchSelection.ready)
 
   const handleQuickAgentChange = useCallback(
     (
@@ -236,46 +235,36 @@ function QuickTabBody({
     if (createDisabled) {
       return
     }
-    await submitQuick(quickAgent, {
+    const recovery = {
+      ...quickAgentPick,
+      agent: quickAgent,
+      note: cardProps.note,
+      pipeline: pipeline.selection,
+      workflow: pipeline.workflow,
+      workflowTaskText: pipeline.taskText,
+      workflowInputText: pipeline.inputText,
+      pipelineRuntimeId: pipeline.runtimeId
+    }
+    const recoveryActions = composerRecoveryActions(
+      { ...modalData, taskSourceContext },
+      cardProps,
+      recovery,
+      isSubmissionCancelled
+    )
+    await submitQuick(pipeline.selected ? null : quickAgent, {
+      pipeline: pipeline.selection,
+      workflow: pipeline.workflow,
+      pipelineRuntimeId: pipeline.runtimeId,
       // Blank Terminal is the setup-only create: no agent, and no extra shell beside setup.
       setupOnly: quickAgent === null,
       launchChoice: launchSelection.choice,
-      onLegacyPreparationFailure: (error) => {
-        if (isSubmissionCancelled()) {
-          return
-        }
-        const snapshot = {
-          ...modalData,
-          prefilledName: cardProps.name,
-          initialRepoId: cardProps.repoId,
-          initialBaseBranch: cardProps.baseBranch,
-          initialWorkspaceTarget:
-            cardProps.selectedProjectId && cardProps.selectedRepoExecutionHostId
-              ? {
-                  projectId: cardProps.selectedProjectId,
-                  hostId: cardProps.selectedRepoExecutionHostId,
-                  projectHostSetupId: cardProps.selectedProjectHostSetupId ?? null
-                }
-              : modalData.initialWorkspaceTarget,
-          linkedWorkItem: cardProps.linkedWorkItem,
-          recovery: { ...quickAgentPick, agent: quickAgent, note: cardProps.note }
-        }
-        toast.error(getWorkspaceCreateErrorToastMessage(formatWorkspaceCreateError(error)), {
-          action: {
-            label: translate('auto.lib.composerCreateHandoff.reopen', 'Reopen'),
-            onClick: () => {
-              if (!isSubmissionCancelled() && useAppStore.getState().activeModal === 'none') {
-                useAppStore.getState().openModal('new-workspace-composer', snapshot)
-              }
-            }
-          }
-        })
-      },
-      ...quickWorkspacePickerInputs(
-        pickerDraft,
-        quickAgentPick.entry,
-        launchSelection.choice?.executionHostId
-      )
+      ...recoveryActions,
+      ...(!pipeline.selected &&
+        quickWorkspacePickerInputs(
+          pickerDraft,
+          quickAgentPick.entry,
+          launchSelection.choice?.executionHostId
+        ))
     })
   }, [
     createDisabled,
@@ -286,7 +275,9 @@ function QuickTabBody({
     quickAgentPick,
     isSubmissionCancelled,
     modalData,
-    cardProps
+    taskSourceContext,
+    cardProps,
+    pipeline
   ])
   const {
     addProjectOpen,
@@ -378,6 +369,8 @@ function QuickTabBody({
         }
         onQuickAgentChange={handleQuickAgentChange}
         {...cardProps}
+        pipelineSelected={pipeline.selected}
+        pipelinePicker={pipeline.picker}
         // Chips list offered agents, keeping a pick whose chat is still being learned.
         detectedAgentIds={chipAgentIds}
         createDisabled={createDisabled}
@@ -392,7 +385,8 @@ function QuickTabBody({
               }
             : undefined
         }
-        primaryActionLabel={primaryActionLabel}
+        primaryActionLabel={pipeline.launchLabel ?? primaryActionLabel}
+        primaryActionText={pipeline.launchText}
         onOpenAgentSettings={(invoker) => {
           agentSettingsInvoker.current = invoker
           setAgentSettingsOpen(true)

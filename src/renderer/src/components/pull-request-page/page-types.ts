@@ -27,7 +27,7 @@ export type PullRequestPageProps = {
   sourceContext?: TaskSourceContext | null
   initialTab?: ItemDialogTab
   backLabel?: string
-  onUse: (item: GitHubWorkItem) => void
+  onUse: (item: GitHubWorkItem, description?: string) => void
   onReviewRequestsChange?: (
     itemKey: { id: string; repoId: string },
     reviewRequests: GitHubAssignableUser[]

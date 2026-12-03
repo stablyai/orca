@@ -2,6 +2,11 @@ import { app } from 'electron'
 import { registerAppHandlers } from '../app'
 import { canCreateWslHostService } from '../wsl/wsl-host-service-availability'
 import { registerNonWindowsWslIpcStubs } from '../wsl/non-windows-wsl-ipc-stubs'
+import {
+  registerPipelineRuntimeHandlers,
+  registerWorkflowOwnerHandler,
+  setTrustedPipelineRendererWebContentsId
+} from '../pipeline-owner-ipc'
 import { installProjectRuntimeGitRouter } from '../../workspaces/execution-host/project-runtime-git-router'
 import type { Store } from '../../persistence/loading-store/store'
 import { resolveDesktopAuthorizedPath } from '../filesystem/access/local-file-access-resolution'
@@ -91,12 +96,15 @@ export async function registerCoreHandlers(
   setTrustedBrowserRendererWebContentsId(mainWindowWebContentsId)
   setTrustedClipboardRendererWebContentsId(mainWindowWebContentsId)
   setTrustedUIRendererWebContentsId(mainWindowWebContentsId)
+  setTrustedPipelineRendererWebContentsId(mainWindowWebContentsId)
   setAgentBrowserBridgeRef(runtime.getAgentBrowserBridge())
   const { rendererCheckpoint } = lifecycleOptions
   if (!rendererCheckpoint) {
     throw new Error('Renderer shutdown checkpoint must be composed before core handlers')
   }
   return (registration ??= (async () => {
+    registerPipelineRuntimeHandlers(runtime)
+    registerWorkflowOwnerHandler(runtime, () => runtime.pipelineRuntime.store.templatesV3)
     registerAppHandlers(store, {
       rendererCheckpoint,
       onBeforeRelaunch: lifecycleOptions.onBeforeRelaunch,

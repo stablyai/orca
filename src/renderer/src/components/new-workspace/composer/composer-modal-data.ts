@@ -11,6 +11,10 @@ import type { WorkspaceSource as WorkspaceCreateTelemetrySource } from '../../..
 import type { WorkspaceStatus } from '../../../../../shared/worktree/types'
 import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
 import type { WorkspaceCreationTargetHint } from '@/lib/workspace/creation/project-host-workspace-target'
+import type {
+  PipelineStartSelection,
+  WorkflowWorkspaceStart
+} from '../../../../../shared/pipelines/pipeline-contracts'
 
 export type ComposerModalData = {
   recovery?: {
@@ -20,6 +24,11 @@ export type ComposerModalData = {
     draft?: AgentPickerDraft
     entry?: AgentPickerEntry
     contextKey?: string
+    pipeline?: PipelineStartSelection
+    workflow?: WorkflowWorkspaceStart
+    workflowTaskText?: string
+    workflowInputText?: string
+    pipelineRuntimeId?: string
   }
   directSetup?: DirectWorkItemSetupRequest
   prefilledName?: string
@@ -27,6 +36,7 @@ export type ComposerModalData = {
   initialEphemeralVmRecipeId?: string
   initialProjectGroupId?: string
   linkedWorkItem?: LinkedWorkItemSummary | null
+  taskOrigin?: { url: string; description?: string }
   initialGitHubWorkItem?: GitHubWorkItem | null
   taskSourceContext?: TaskSourceContext | null
   initialWorkspaceTarget?: WorkspaceCreationTargetHint | null

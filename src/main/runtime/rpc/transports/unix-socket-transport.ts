@@ -195,9 +195,25 @@ export class UnixSocketTransport implements RpcTransport {
       }
       replied = true
       cleanupDispatch(false)
-      if (!socket.destroyed && socket.writable) {
+      if (response && !socket.destroyed && socket.writable) {
         socket.write(`${response}\n`)
       }
+    }
+
+    const sendStreamFrame = (response: string): void => {
+      if (socket.destroyed || !socket.writable) {
+        abortDispatch()
+        return
+      }
+      if (
+        socket.writableLength + Buffer.byteLength(response, 'utf8') + 1 >
+        MAX_LOCAL_RUNTIME_RPC_MESSAGE_BYTES
+      ) {
+        socket.destroy()
+        abortDispatch()
+        return
+      }
+      socket.write(`${response}\n`)
     }
 
     const startKeepalive = (): void => {
@@ -219,7 +235,8 @@ export class UnixSocketTransport implements RpcTransport {
 
     this.messageHandler?.(rawMessage, reply, {
       signal: abortController.signal,
-      startKeepalive
+      startKeepalive,
+      sendStreamFrame
     })
   }
 }

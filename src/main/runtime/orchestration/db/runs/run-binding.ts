@@ -6,6 +6,7 @@ import type { OrchestrationDb } from '../orchestration-db'
 import type { OrcaSessionId } from '../../../../../shared/agent-session/identity/orca-session-address'
 import { findCallerWorkerDispatches, workerRunBindingRefusal } from './worker-run-binding'
 import { repointUnreadRunMail } from './run-coordinator-handover'
+import { assertRunHasExternalConsumer } from './pipeline-run-authority'
 import {
   mailboxAddressOf,
   runBoundToCoordinator,
@@ -47,6 +48,7 @@ export function bindRun(
       this.db.exec('ROLLBACK')
       return undefined
     }
+    assertRunHasExternalConsumer(this, run.id)
     const sameBinding = runBoundToCoordinator(run, coordinator)
     const peerRun = this.getPeerRun(params.runId)
     if (peerRun && !sameBinding) {

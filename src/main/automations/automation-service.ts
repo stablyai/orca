@@ -27,8 +27,7 @@ import {
 import { createAutomationRunWriter, type AutomationRunWriter } from './run-history/run-writer'
 import { reportAutomationScheduleDrift } from './dispatch/schedule-drift-report'
 import {
-  canDispatchTo,
-  describeScheduledTickRefusal,
+  describeScheduledLauncherRefusal,
   recordRefusedAutomationRun
 } from './dispatch/dispatch-refusal'
 import type { RunTerminalRetention } from './terminal-retention/run-terminal-retention'
@@ -47,6 +46,10 @@ import {
 } from './automation-trigger-runs'
 import { runDueAutomations } from './automation-due-runs'
 import type { AutomationServiceOptions } from './automation-service-options'
+import {
+  createPipelineScheduleContext,
+  requireManualAutomation
+} from './pipeline-schedule-occurrence'
 
 const DEFAULT_TICK_MS = 60 * 1000
 
@@ -67,6 +70,7 @@ export class AutomationService {
   /** Settled by the first admitted pass: held rows rerun within Grace, stranded owners hear of it. */
   private restartCatchUp: RestartCatchUp | null = null
   private readonly chatDispatcher: Launch.AutomationLauncher | null
+  private readonly pipelineSchedule: ReturnType<typeof createPipelineScheduleContext>
   private readonly automationLanes = new Map<string, Promise<void>>()
   /** Shares this service's lanes and tick; `drain` closes unused completed run terminals. */
   readonly runTerminalRetention: RunTerminalRetention | null
@@ -87,6 +91,7 @@ export class AutomationService {
     this.claudeUsage = opts.claudeUsage ?? null
     this.codexUsage = opts.codexUsage ?? null
     this.allowRemoteHostScheduling = opts.allowRemoteHostScheduling ?? false
+    this.pipelineSchedule = createPipelineScheduleContext(opts.admitScheduledPipeline)
     this.terminalLauncher = opts.terminalLauncher ?? null
     this.botDispatcher = opts.botDispatcher ?? null
     this.onRunRefused = opts.onRunRefused ?? null
@@ -140,10 +145,9 @@ export class AutomationService {
 
   async runNow(automationId: string): Promise<AutomationRun> {
     const generation = this.dispatchGeneration
-    const listed = this.store.listAutomations().find((entry) => entry.id === automationId)
-    if (!listed) {
-      throw new Error('Automation not found.')
-    }
+    const listed = requireManualAutomation(
+      this.store.listAutomations().find((entry) => entry.id === automationId)
+    )
     const automation = captureLegacyRunTarget(this.store, listed, this.allowRemoteHostScheduling)
     const target = this.resolveTarget(automation)
     const event = latestAutomationEvent(this.store, automation)
@@ -267,14 +271,13 @@ export class AutomationService {
       store: this.store,
       runs: this.runs,
       wakeGateDelayMs,
+      ...this.pipelineSchedule(() => !this.stopped && this.dispatchGeneration === generation),
       inLane: (automationId, operation) => this.runInAutomationLane(automationId, operation),
-      describeRefusal: (target) => {
-        const canDispatch = canDispatchTo(
-          { repo: Boolean(this.availableLauncher()), bot: Boolean(this.botDispatcher) },
-          target
-        )
-        return describeScheduledTickRefusal(this.store, { target, canDispatch })
-      },
+      describeRefusal: (target) =>
+        describeScheduledLauncherRefusal(this.store, target, {
+          repo: Boolean(this.availableLauncher()),
+          bot: Boolean(this.botDispatcher)
+        }),
       resolveTarget: (automation) => this.resolveTarget(automation),
       dispatch: (automation, run, target) =>
         this.requestDispatch(automation, run, target, generation),

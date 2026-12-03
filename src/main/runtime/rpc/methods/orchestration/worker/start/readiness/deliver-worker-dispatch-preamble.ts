@@ -1,6 +1,7 @@
 import type { RuntimeTerminalSend } from '../../../../../../../../shared/terminal/runtime/runtime-terminal-send-contract'
 import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
 import type { OrchestrationDb } from '../../../../../../orchestration/db/orchestration-db'
+import { pinPipelineDispatchRequest } from '../../../../../../orchestration/db/runs/pipeline-run-authority'
 import {
   formatOrcaSessionAddress,
   isOrcaSessionId
@@ -39,6 +40,8 @@ export async function deliverWorkerDispatchPreamble(args: {
   runId: string
   taskId: string
   taskSpec: string
+  taskOnly?: boolean
+  decorateTask?: (task: string, cliCommand: string) => string
   coordinatorHandle: string
   devMode: boolean | undefined
   requestId: string
@@ -59,25 +62,42 @@ export async function deliverWorkerDispatchPreamble(args: {
     recheckLiveForeground: !chat && !structuredSession && !args.launchedAgent,
     fallbackAgent: args.launchedAgent ?? args.structuredSession?.identity.agent
   })
-  const preamble = buildDispatchPreamble({
-    // Only depth gates nesting; resolve structured callers' workspace so they can dispatch like PTY workers.
-    canDispatchSubWorkers: args.dispatchDepth < runtime.getNestedWorkerMaxDepth(),
-    taskId: args.taskId,
-    dispatchId: args.dispatchId,
-    taskSpec: args.taskSpec,
-    coordinatorHandle: orcaSessionIdOrHandle(args.coordinatorHandle, args.db),
-    coordinatedFrom: args.db.getPeerRun(args.runId)?.home_label,
-    // Its mailbox stays keyed by the handle; its commands name its Orca session ID, which binds to it.
-    workerHandle:
-      structuredSession && isOrcaSessionId(structuredSession.identity.sessionId)
-        ? formatOrcaSessionAddress(canonicalOrcaSessionId(structuredSession.identity.sessionId))
-        : chat
-          ? formatOrcaSessionAddress(chat)
-          : terminalHandle,
-    devMode: args.devMode,
-    ...cliTarget,
-    unreadMail: args.db.getLatestUnreadMessageSequence(`dispatch:${args.dispatchId}`) !== undefined
-  })
+  const taskSpec = args.decorateTask?.(args.taskSpec, cliTarget.cliCommand) ?? args.taskSpec
+  const preamble = args.taskOnly
+    ? taskSpec
+    : buildDispatchPreamble({
+        // Only depth gates nesting; resolve structured callers' workspace so they can dispatch like PTY workers.
+        canDispatchSubWorkers: args.dispatchDepth < runtime.getNestedWorkerMaxDepth(),
+        taskId: args.taskId,
+        dispatchId: args.dispatchId,
+        taskSpec,
+        coordinatorHandle: orcaSessionIdOrHandle(args.coordinatorHandle, args.db),
+        coordinatedFrom: args.db.getPeerRun(args.runId)?.home_label,
+        // Its mailbox stays keyed by the handle; its commands name its Orca session ID, which binds to it.
+        workerHandle:
+          structuredSession && isOrcaSessionId(structuredSession.identity.sessionId)
+            ? formatOrcaSessionAddress(canonicalOrcaSessionId(structuredSession.identity.sessionId))
+            : chat
+              ? formatOrcaSessionAddress(chat)
+              : terminalHandle,
+        devMode: args.devMode,
+        ...cliTarget,
+        unreadMail:
+          args.db.getLatestUnreadMessageSequence(`dispatch:${args.dispatchId}`) !== undefined
+      })
+  let clientMessageId: string | undefined
+  const correlation = args.taskOnly
+    ? {
+        onSubmitting: (id: string, sessionId: string) => {
+          pinPipelineDispatchRequest(args.db, args.dispatchId, id, sessionId)
+          clientMessageId = id
+        }
+      }
+    : {
+        onSubmitted: (id: string) => {
+          clientMessageId = id
+        }
+      }
   if (chat) {
     const dispatch = args.db.getDispatchContextById(args.dispatchId)
     if (!dispatch) {
@@ -87,8 +107,14 @@ export async function deliverWorkerDispatchPreamble(args: {
       )
     }
     const from = workerTaskSource(args)
-    const delivery = await sendChatTask({ db: args.db, dispatch, from, preamble })
-    return { structuredTurnStart: chatTaskTurnStart(delivery) }
+    const delivery = await sendChatTask({
+      db: args.db,
+      dispatch,
+      from,
+      preamble,
+      ...correlation
+    })
+    return { structuredTurnStart: { ...chatTaskTurnStart(delivery), clientMessageId } }
   }
   if (structuredSession) {
     // A stop that landed after the start's last wait hands the worker back, as the terminal path does.
@@ -100,16 +126,18 @@ export async function deliverWorkerDispatchPreamble(args: {
       sessionId: structuredSession.identity.sessionId,
       dispatchId: args.dispatchId,
       preamble,
+      ...correlation,
       from: workerTaskSource(args),
       ...(args.readinessTimeoutMs === undefined ? {} : { budgetMs: args.readinessTimeoutMs })
     })
     return {
       structuredTurnStart:
         delivery === 'accepted'
-          ? { verdict: 'observed' }
+          ? { verdict: 'observed', clientMessageId }
           : delivery === 'starting'
             ? {
                 verdict: 'unobserved',
+                clientMessageId,
                 agentStarting: true,
                 reason:
                   "The worker's agent hasn't finished starting. Orca holds the task and hands it " +
@@ -117,6 +145,7 @@ export async function deliverWorkerDispatchPreamble(args: {
                   'Orca sends an error report.'
               }
             : {
+                clientMessageId,
                 verdict: 'unobserved',
                 reason:
                   'The dispatch preamble was accepted, but the agent had not started to take it. It ' +

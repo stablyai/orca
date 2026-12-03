@@ -1,26 +1,16 @@
+import type { LocalWorkerStartArgs } from './local-worker-start-args'
 import { createLocalWorkerStartDispatch } from './local-worker-start-dispatch'
 import { resolveLocalWorkerStartLaunch } from './launch/worker-opencode-model-preflight'
-import type { OrcaRuntimeService } from '../../../../../orca-runtime'
-import type { OrchestrationDb } from '../../../../../orchestration/db/orchestration-db'
-import type {
-  DispatchContextRow,
-  RunRow,
-  TaskRow
-} from '../../../../../orchestration/db/orchestration-records'
-import type { OrchestrationEntryCaller } from '../../../../../orchestration/addressing/orchestration-caller-identity'
-import type { OrchestrationPartyIdentity as OrchestrationCallerIdentity } from '../../../../../../../shared/orchestration/mailbox/orchestration-party-identity'
+import * as system from '../system-worker-coordinator'
 import { resolveDispatchCallerWorktreeId } from '../../orchestration-caller-workspace'
 import {
   refuseUnmatchedWorkerSelector,
   workerStartTargetLabel
 } from './worker-start-selector-refusal'
 import { preflightWorkerLaunchMode } from './launch/worker-agent-host-preflight'
-import type { AgentLaunchModeReceipt as WorkerStartModeReceipt } from '../../../../../../../shared/agent-launch/contracts/agent-launch-intent'
 import { EXISTING_WORKTREE_SETUP, placeWorkerAgent } from './placement/worker-start-agent-placement'
 import { resolveExistingWorkerWorkspace } from './placement/folder-worktree-placement'
 import { resolveWorkerWorktreeCreationTarget } from './placement/worker-worktree-creation'
-import type { WorkerStartInput } from './worker-start-input'
-import type { CoordinatorChatPermission } from './worker-chat-permission'
 import {
   persistGatedSetupSpawnFailure,
   persistWorkerReadinessStage
@@ -41,35 +31,19 @@ import { requireWorkerAuthority } from './placement/worker-placement-topology'
 import { joinWorkerStartWarnings } from './launch/worker-launch-preferences'
 import { deliverAndSettleWorkerStartReadiness } from './readiness/worker-start-readiness-settlement'
 import { handOverWhenReady, wakeReusedSleptAgent } from './readiness/placed-worker-readiness'
-import type { WorkerStartMutation } from './worker-start-mutation'
 import {
   prepareWorkerStartCard,
   recordWorkerStartOutcome
 } from '../../../../../orchestration/workers/launch/worker-start-card'
 import { rebindReusedStructuredWorker } from '../../structured-workers/orchestration-structured-worker-session'
-import { placedWorkerParty, type WorkerFollowUp } from '../follow-up/worker-follow-up-placement'
+import { placedWorkerParty } from '../follow-up/worker-follow-up-placement'
 
-export async function startLocalWorker(args: {
-  params: WorkerStartInput
-  runtime: OrcaRuntimeService
-  db: OrchestrationDb
-  /** Called only once effect-free validation passes, so a refused start binds no new Run. */
-  bindRun: () => RunRow
-  taskDeps: string[] | undefined
-  coordinator: OrchestrationCallerIdentity | null
-  callerSession?: OrchestrationEntryCaller
-  existingTask?: TaskRow
-  orchestrationMutation?: WorkerStartMutation
-  /** Settings-driven; the executing host still gets to refuse below. */
-  mode: WorkerStartModeReceipt
-  parentPermission: CoordinatorChatPermission | undefined
-  /** Stamped on the Dispatch so the workers this one starts start as chats too. */
-  chatLineage?: boolean
-  /** Set when a worker starts its own helper; the helper reports to this Dispatch. */
-  helperCreator?: DispatchContextRow
-  followUp?: WorkerFollowUp
-}): Promise<unknown> {
+export async function startLocalWorker(args: LocalWorkerStartArgs): Promise<unknown> {
   const { runtime, db, coordinator, callerSession, orchestrationMutation, followUp } = args
+  const callerWorkspace = () =>
+    args.systemCoordinator
+      ? Promise.resolve(args.systemCoordinator.workspaceId)
+      : resolveDispatchCallerWorktreeId(runtime, args.params.from, callerSession)
   const recordStart = prepareWorkerStartCard(runtime, callerSession)
   // `--terminal` names a party: a chat by its `/clear` root address, as its Dispatch does.
   const terminal = args.params.terminal && resolveDispatchAssigneeParty(args.params.terminal, db)
@@ -88,7 +62,7 @@ export async function startLocalWorker(args: {
     })
   const coordinatorWorktreeId = await refuseUnmatchedWorkerSelector(
     { flag: '--from', value: params.from },
-    () => resolveDispatchCallerWorktreeId(runtime, params.from, callerSession)
+    callerWorkspace
   )
   const existingWorktree =
     requestedWorktree === 'current' ? `id:${coordinatorWorktreeId}` : requestedWorktree
@@ -133,6 +107,8 @@ export async function startLocalWorker(args: {
   })
   let { mode } = preflight
   const { launch, warning: retryLaunchWarning } = preflight
+  system.assertSystemWorkerMode(args.systemCoordinator, mode.mode)
+  system.applySystemWorkerLaunch(args.systemCoordinator, launch)
   if (followUp?.retainedChat) {
     await runtime.ensureStructuredAgentSessionHost()
   }
@@ -198,9 +174,9 @@ export async function startLocalWorker(args: {
       effects,
       onStage,
       followUp:
-        retained && followUp && !terminal ? { ...followUp, reopen: retained.publish } : followUp
+        retained && followUp && !terminal ? { ...followUp, reopen: retained.publish } : followUp,
+      requiredMode: args.systemCoordinator?.requiredMode
     })
-    // New worktrees resolve host support after creation, so the final mode receipt may differ from preflight.
     mode = placed.mode
     resolvedWorktree = placed.worktree
     terminalHandle = placed.terminalHandle
@@ -225,7 +201,6 @@ export async function startLocalWorker(args: {
 
     const launchedAt = Date.now()
     failedStage = 'agent_readiness'
-    // A structured worker's setup gate and its preamble's wait share one deadline: the timeout.
     const timeoutMs = params.timeoutMs ?? 60_000
     const readinessDeadline = Date.now() + timeoutMs
     const readiness = {
@@ -240,7 +215,7 @@ export async function startLocalWorker(args: {
     const warning = joinWorkerStartWarnings(retryLaunchWarning, placement.warning)
     const awaitingReceipt = { runId: run.id, taskId: task.id, launch: placed.launch, mode, warning }
     // A hand-over from the background wait gets a fresh delivery budget; one in time keeps the shared one.
-    const bindTerminal = (): void => {
+    const bindTerminal = async (): Promise<void> => {
       if (retained) {
         return retained.assertStarting(started.dispatch.id)
       }
@@ -255,9 +230,16 @@ export async function startLocalWorker(args: {
         terminalOwnership: external ? 'external' : 'created',
         sleptProcessIncarnation: sleptIncarnation
       })
+      await system.bindSystemWorkerCoordinator(
+        args.systemCoordinator,
+        db,
+        terminalAuthority.paneKey,
+        started.dispatch.id,
+        handle
+      )
     }
     const handOver = async (deliveryDeadline = readinessDeadline): Promise<unknown> => {
-      bindTerminal()
+      await bindTerminal()
       if (workerChat) {
         rebindReusedStructuredWorker(handle, db)
       }
@@ -282,6 +264,8 @@ export async function startLocalWorker(args: {
         mode,
         timeoutMs,
         readinessDeadline: deliveryDeadline,
+        taskOnly: args.systemCoordinator?.pipelineAuthority?.completionMode === 'response',
+        decorateTask: args.systemCoordinator?.decorateTask,
         effects,
         terminalRevealWarning: warning,
         onStage

@@ -1,12 +1,15 @@
-import type { ChildProcess } from 'node:child_process'
-import { launchWithDefaultProcessLauncher, spawnProcess, terminateChild } from './spawn-process'
+import { launchProcessForCapture, terminateChild } from './spawn-process'
 import { createPosixGroupTermination, PROCESS_EXIT_GRACE_MS } from './posix-group-termination'
-import { forceTerminateProcessTree, signalProcessTree } from './process-tree-termination'
+import {
+  forceTerminateProcessTree,
+  readOwnedProcessTreeExitProof,
+  signalProcessTree
+} from './process-tree-termination'
 import { inFlightWindowsTreeKill } from './windows-tree-kill'
 import { createOutputSink } from './bounded-output-sink'
 import { createChildTerminationReporter } from './child-termination-reporter'
 
-import type { LaunchedProcess, ProcessSpec, ProcessResult } from './process-spec'
+import type { ProcessSpec, ProcessResult } from './process-spec'
 import { DEFAULT_PROCESS_TIMEOUT_MS, DEFAULT_MAX_OUTPUT_BYTES } from './process-spec'
 // An unverifiable, silent tree must not leave barrier callers pending forever.
 const BARRIER_UNVERIFIED_EXIT_GRACE_MS = 10_000
@@ -30,16 +33,15 @@ export function runProcess(
       spec.onTreeTerminationVerified,
       terminationReporter.report
     )
-    let child: ChildProcess
-    let launched: LaunchedProcess | null = null
+    let launch
     try {
-      launched = launchWithDefaultProcessLauncher(spec, outputCapture)
-      child = launched?.child ?? spawnProcess(spec)
+      launch = launchProcessForCapture(spec, outputCapture)
     } catch (error) {
       treeTerminationReporter.report()
       return reject(error)
     }
 
+    const { child, launched } = launch
     const stdout = createOutputSink(maxOutputBytes, outputCapture)
     const stderr = createOutputSink(maxOutputBytes, outputCapture)
     let timedOut = false
@@ -73,7 +75,7 @@ export function runProcess(
       clearTimeout(timer)
       clearTimeout(graceTimer)
       clearTimeout(barrierDeadlineTimer)
-      spec.signal?.removeEventListener('abort', onAbort)
+      spec.signal?.removeEventListener('abort', requestStop)
       act()
     }
 
@@ -121,7 +123,10 @@ export function runProcess(
           stderr: spec.captureStderrAsBytes ? '' : stderr.text(),
           ...(spec.captureStderrAsBytes ? { stderrBytes: stderr.buffer() } : {}),
           timedOut,
-          outputTruncated: stdout.truncated() || stderr.truncated()
+          outputTruncated: stdout.truncated() || stderr.truncated(),
+          ...(spec.proveTreeTermination && {
+            treeTerminationProof: readOwnedProcessTreeExitProof(child)
+          })
         })
       )
 
@@ -277,10 +282,9 @@ export function runProcess(
           }, spec.timeoutMs ?? DEFAULT_PROCESS_TIMEOUT_MS)
     timer?.unref?.()
 
-    const onAbort = (): void => requestStop()
-    spec.signal?.addEventListener('abort', onAbort, { once: true })
+    spec.signal?.addEventListener('abort', requestStop, { once: true })
     if (spec.signal?.aborted) {
-      onAbort()
+      requestStop()
     }
 
     child.once('error', (error) => {

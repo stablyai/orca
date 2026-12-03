@@ -251,6 +251,8 @@ export async function sendStructuredWorkerPreamble(args: {
   from: AgentMessageSource
   /** The worker start's readiness budget, which the agent's start counts against. */
   budgetMs?: number
+  onSubmitting?: (operationId: string, sessionId: string) => void
+  onSubmitted?: (clientMessageId: string) => void
 }): Promise<'accepted' | 'pending' | 'starting'> {
   const body: AgentJournalMessageItem = {
     kind: 'message',
@@ -262,6 +264,8 @@ export async function sendStructuredWorkerPreamble(args: {
     throw new Error('The structured worker session has no durable record to dispatch into.')
   }
   const fence = args.host.deps.store.requireWritableRecord(args.sessionId).lease.runtimeFence
+  const operationId = mintAgentSessionOperationId(Date.now())
+  args.onSubmitting?.(operationId, args.sessionId)
   const outcome = await sendAgentTurn({
     kind: 'structured-session',
     host: args.host,
@@ -271,7 +275,7 @@ export async function sendStructuredWorkerPreamble(args: {
     turn: {
       body,
       delivery: 'now',
-      operationId: mintAgentSessionOperationId(Date.now()),
+      operationId,
       expectedRuntimeFence: fence
     }
   })
@@ -279,6 +283,7 @@ export async function sendStructuredWorkerPreamble(args: {
     throw new Error(`The dispatch preamble was refused: ${outcome.refusal.message}`)
   }
   const state = outcome.kind === 'queued' ? 'pending' : preambleDispatchState(outcome.submission)
+  args.onSubmitted?.(outcome.clientMessageId)
   return state === 'pending' && args.host.reads.agentStarting(args.sessionId) ? 'starting' : state
 }
 

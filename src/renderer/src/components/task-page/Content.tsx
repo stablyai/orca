@@ -38,9 +38,9 @@ export function TaskPageContent({
         repoId={dialogWorkItem.repoId}
         sourceContext={dialogSourceContext}
         backLabel={t('auto.components.TaskPage.backToPullRequests', 'Pull requests')}
-        onUse={(item) => {
+        onUse={(item, description) => {
           setDialogWorkItem(null)
-          handleUseWorkItem(item)
+          handleUseWorkItem(item, description)
         }}
         onReviewRequestsChange={handleDialogReviewRequestsChange}
         onClose={closeTaskDetailPage}
@@ -53,9 +53,9 @@ export function TaskPageContent({
         repoId={dialogWorkItem.repoId}
         sourceContext={dialogSourceContext}
         backLabel={t('auto.components.TaskPage.backToGitHubList', 'GitHub list')}
-        onUse={(item) => {
+        onUse={(item, description) => {
           setDialogWorkItem(null)
-          handleUseWorkItem(item)
+          handleUseWorkItem(item, description)
         }}
         onReviewRequestsChange={handleDialogReviewRequestsChange}
         onClose={closeTaskDetailPage}

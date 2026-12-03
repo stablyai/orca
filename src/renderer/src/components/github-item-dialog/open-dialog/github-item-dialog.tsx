@@ -66,34 +66,6 @@ function GitHubItemDialogItem({
     ? getWorktreeAttachmentLabel(issueAttachedWorkspace)
     : null
 
-  const handleOpenOrUseIssueWorkspace = useCallback(
-    (item: GitHubWorkItem): void => {
-      const currentAttached = findGithubIssueWorkspaceAttachment(
-        useAppStore.getState().allWorktrees(),
-        effectiveRepoId,
-        item.number,
-        item.url
-      )
-      if (!currentAttached) {
-        onUse(item)
-        return
-      }
-
-      const result = activateAndRevealWorktree(currentAttached.id, {
-        navigationIntent: 'user-open'
-      })
-      if (result === false) {
-        toast.error(
-          translate(
-            'auto.components.GitHubItemDialog.2ef631437e',
-            'Unable to open the workspace attached to this issue.'
-          )
-        )
-      }
-    },
-    [effectiveRepoId, onUse]
-  )
-
   const {
     targetContext,
     refreshTask,
@@ -129,6 +101,39 @@ function GitHubItemDialogItem({
   })
   const { linkCopied, setLinkCopyButtonRef, handleCopyWorkItemLink } =
     useGitHubItemDialogLinkCopy(workItem)
+
+  const description = details?.body
+  const handleUseWorkItem = useCallback(
+    (item: GitHubWorkItem) => onUse(item, description),
+    [description, onUse]
+  )
+  const handleOpenOrUseIssueWorkspace = useCallback(
+    (item: GitHubWorkItem): void => {
+      const currentAttached = findGithubIssueWorkspaceAttachment(
+        useAppStore.getState().allWorktrees(),
+        effectiveRepoId,
+        item.number,
+        item.url
+      )
+      if (!currentAttached) {
+        handleUseWorkItem(item)
+        return
+      }
+
+      const result = activateAndRevealWorktree(currentAttached.id, {
+        navigationIntent: 'user-open'
+      })
+      if (result === false) {
+        toast.error(
+          translate(
+            'auto.components.GitHubItemDialog.2ef631437e',
+            'Unable to open the workspace attached to this issue.'
+          )
+        )
+      }
+    },
+    [effectiveRepoId, handleUseWorkItem]
+  )
 
   const resolvedWorkItemState = details?.item.state ?? workItemState
   // Why: the opening list row can be stale; the detail payload has authoritative state, so refresh the local edit UI from it.
@@ -192,7 +197,7 @@ function GitHubItemDialogItem({
           handleCopyWorkItemLink={handleCopyWorkItemLink}
           issueAttachedWorkspace={issueAttachedWorkspace}
           handleOpenOrUseIssueWorkspace={handleOpenOrUseIssueWorkspace}
-          onUse={onUse}
+          onUse={handleUseWorkItem}
           localState={localState}
           effectiveRepoId={effectiveRepoId}
           repoPath={repoPath}
@@ -207,7 +212,7 @@ function GitHubItemDialogItem({
           issueAttachedWorkspaceLabel={issueAttachedWorkspaceLabel}
           effectiveRepoId={effectiveRepoId}
           repoPath={repoPath}
-          onUse={onUse}
+          onUse={handleUseWorkItem}
           linkCopied={linkCopied}
           setLinkCopyButtonRef={setLinkCopyButtonRef}
           handleCopyWorkItemLink={handleCopyWorkItemLink}
@@ -227,7 +232,7 @@ function GitHubItemDialogItem({
           onLabelsChange={setLocalLabels}
           onMutated={invalidateCurrentDetailsCache}
           assignees={details?.assignees ?? []}
-          onUse={onUse}
+          onUse={handleUseWorkItem}
           onOpenOrUse={handleOpenOrUseIssueWorkspace}
           attachedWorkspaceLabel={issueAttachedWorkspaceLabel}
         />
@@ -254,7 +259,7 @@ function GitHubItemDialogItem({
             onStateChange={setLocalState}
             onLabelsChange={setLocalLabels}
             onMutated={invalidateCurrentDetailsCache}
-            onUse={onUse}
+            onUse={handleUseWorkItem}
             onOpenOrUse={handleOpenOrUseIssueWorkspace}
             attachedWorkspaceLabel={issueAttachedWorkspaceLabel}
             onCommentAdded={appendOptimisticComment}

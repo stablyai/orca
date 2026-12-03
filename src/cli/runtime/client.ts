@@ -13,7 +13,8 @@ import {
 } from '../../shared/orchestration/orchestration-rpc-contract'
 import type { PairedRuntimeConnection } from '../../shared/remote-runtime/pairing/paired-runtime-connection'
 import { openLocalOrca } from './app-launch/open-local-orca'
-import { getDefaultUserDataPath } from './profile/metadata'
+import { getDefaultUserDataPath, readMetadata } from './profile/metadata'
+import { sendRequest } from './connection/transport'
 import { getCliStatus, getOfflineRuntimeAdmission } from './status/status'
 import type { OfflineRuntimeAdmission } from './status/status'
 import { projectRemoteAppStatus } from '../../shared/remote-runtime/session-graph/cli-app-status-projection'
@@ -23,6 +24,11 @@ import { attachMutationRecovery } from './connection/client-error-recovery'
 import { RuntimeClientError, RuntimeRpcFailureError } from './connection/types'
 import type { OrchestrationContractProbe, RuntimeCallOptions } from './connection/types'
 import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+import {
+  PIPELINE_EVENT_STREAM_METHODS,
+  type PipelineEventSubscribe
+} from '../../shared/pipelines/v2/pipeline-event-stream-contract'
+import type { PipelineEventTransportConsumer } from './connection/pipeline-event-stream-transport'
 import {
   attachDurableMutationRecovery,
   attachLegacyTerminalPromptRecovery,
@@ -39,19 +45,12 @@ import { ORCHESTRATION_CONTRACT_RUNTIME_CAPABILITY } from '../../shared/orchestr
 import { buildRuntimeRequestEnvelope } from './connection/runtime-request-envelope'
 import { RemoteRuntimeCompatGate } from './connection/remote-runtime-compat-gate'
 import { OrchestrationRequestEvidence } from '../orchestration/identity/orchestration-compatibility-envelope'
-import * as requestTimeout from './connection/runtime-request-timeout'
-import {
-  isWorkerStartTimeoutWithinTimerLimit,
-  resolveWorkerStartClientTimeoutMs,
-  resolveWorkerStartReadinessTimeoutMs
-} from '../../shared/orchestration/orchestration-timing-budgets'
-import { MAX_TIMER_DELAY_MS } from '../../shared/concurrency/timer-delay'
+import { resolveMethodTimeoutMs } from './connection/runtime-request-timeout'
 import {
   buildOrchestrationRecoveryCommand,
   resolveOrchestrationCliExecutable
 } from '../orchestration/recovery/orchestration-recovery-command'
 
-const LONG_POLL_CLIENT_GRACE_MS = 10_000
 // The host records the launched agent in the caller's chat; older hosts ignore the evidence.
 
 const loadWebSocketTransport = async () => await import('./connection/websocket-transport.js')
@@ -93,12 +92,39 @@ export class RuntimeClient {
     return this.remoteSelected
   }
 
+  async followPipelineEvents(
+    params: PipelineEventSubscribe,
+    consumer: PipelineEventTransportConsumer
+  ): Promise<void> {
+    const method = PIPELINE_EVENT_STREAM_METHODS.subscribe
+    if (this.remoteSelected) {
+      const transport = await import('./connection/pipeline-event-stream-transport.js')
+      const connection = (await (this.remote ??= this.resolveRemote()))!
+      await transport.followRemotePipelineEvents(
+        this.remoteCompat.currentConnection(connection),
+        params,
+        consumer
+      )
+      return
+    }
+    const metadata = readMetadata(this.userDataPath)
+    const expectedSource = await this.runtimeSourceFence.check(metadata, method)
+    const response = await sendRequest(metadata, method, params, 3000, undefined, expectedSource, {
+      stream: consumer
+    })
+    if (!response.ok) {
+      throw new RuntimeRpcFailureError(response)
+    }
+    consumer.onFrame(response.result)
+  }
+
   async call<TResult>(
     method: string,
     params?: unknown,
     options?: RuntimeCallOptions
   ): Promise<RuntimeRpcSuccess<TResult>> {
-    const effectiveTimeoutMs = options?.timeoutMs ?? this.resolveMethodTimeoutMs(method, params)
+    const effectiveTimeoutMs =
+      options?.timeoutMs ?? resolveMethodTimeoutMs(method, params, this.requestTimeoutMs)
     const orchestrationMutation = isOrchestrationMutation(method, params)
     const terminalPromptMutation = isTerminalPromptMutation(method, params)
     const legacyTerminalPrompt = options?.legacyTerminalPrompt === true && terminalPromptMutation
@@ -190,40 +216,6 @@ export class RuntimeClient {
       throw recover(new RuntimeRpcFailureError(response), metadata.runtimeId ?? null)
     }
     return response
-  }
-
-  // Give server-side waits time to finish before the client transport times out.
-  private resolveMethodTimeoutMs(method: string, params?: unknown): number {
-    if (method === 'orchestration.workerStart') {
-      const requestedValue = requestTimeout.getTimeoutMsParam(params)
-      const requested = typeof requestedValue === 'number' ? requestedValue : Number(requestedValue)
-      if (!isWorkerStartTimeoutWithinTimerLimit(requested)) {
-        throw new RuntimeClientError(
-          'invalid_argument',
-          `--timeout-ms is too large for worker-start transport grace; the derived timeout must be <= ${MAX_TIMER_DELAY_MS}ms.`
-        )
-      }
-      const readiness = resolveWorkerStartReadinessTimeoutMs(requested)
-      return Math.max(resolveWorkerStartClientTimeoutMs(readiness), this.requestTimeoutMs)
-    }
-    // A send to a finished worker starts its follow-up, which waits as worker-start does.
-    if (method === 'orchestration.send') {
-      return Math.max(resolveWorkerStartClientTimeoutMs(), this.requestTimeoutMs)
-    }
-    if (
-      (method === 'orchestration.check' && requestTimeout.isWaitingCheck(params)) ||
-      method === 'terminal.wait'
-    ) {
-      const inner = Number(requestTimeout.getTimeoutMsParam(params))
-      if (Number.isFinite(inner) && inner > 0) {
-        return Math.max(inner + LONG_POLL_CLIENT_GRACE_MS, this.requestTimeoutMs)
-      }
-    }
-    return Math.max(
-      requestTimeout.artifactMethodTimeoutMs(method),
-      requestTimeout.workspaceMutationTimeoutMs(method, params),
-      this.requestTimeoutMs
-    )
   }
 
   async getCliStatus(): Promise<RuntimeRpcSuccess<CliStatusResult>> {

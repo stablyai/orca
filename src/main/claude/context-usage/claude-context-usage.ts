@@ -10,6 +10,12 @@ import type { ClaudeStreamJsonConnection } from '../claude-stream-json-connectio
 import type { ClaudeJournalTranslator } from '../structured/journal/claude-journal-translator-contract'
 import { baseModelId } from '../../../shared/agent-session/options/model-catalog/model-id-label'
 
+import type { AgentJournalItemIdentity } from '../../../shared/agent-session/journal/agent-session-journal-identity'
+import type { AgentJournalTurnOutcome } from '../../../shared/agent-status/lifecycle/agent-turn-outcome'
+import type { StructuredAgentSessionEventSink } from '../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-event-sink'
+import { writeAgentJournalTurnRow } from '../../native-chat/agent-session-timeline/agent-journal-turn-row-revision'
+import { isRootClaudeFrame } from '../structured/turns/claude-turn-opening'
+
 export const CLAUDE_CONTEXT_USAGE_TIMEOUT_MS = 5_000
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -41,6 +47,50 @@ export function claudeTokenUsage(value: unknown): AgentSessionTokenUsage | null 
     usage.cacheReadInputTokens +
     usage.outputTokens
   return total > 0 ? usage : null
+}
+
+export function recordClaudeTurnTokenAccounting(
+  sink: StructuredAgentSessionEventSink,
+  identity: AgentJournalItemIdentity,
+  message: Record<string, unknown>,
+  outcome: AgentJournalTurnOutcome | undefined
+): void {
+  if (
+    outcome !== 'success' ||
+    message.type !== 'result' ||
+    !isRootClaudeFrame(message) ||
+    !isRecord(message.usage)
+  ) {
+    return
+  }
+  const { input_tokens, cache_creation_input_tokens, cache_read_input_tokens, output_tokens } =
+    message.usage
+  const counts = [input_tokens, cache_creation_input_tokens, cache_read_input_tokens, output_tokens]
+  if (
+    !counts.every((value) => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0)
+  ) {
+    return
+  }
+  const usage = claudeTokenUsage(message.usage)
+  if (usage) {
+    writeAgentJournalTurnRow(
+      sink,
+      { identity },
+      {
+        tokenAccounting: {
+          provider: 'claude',
+          tokens: {
+            uncachedInput: usage.inputTokens,
+            cacheReadInput: usage.cacheReadInputTokens,
+            cacheWriteInput: usage.cacheCreationInputTokens,
+            output: usage.outputTokens,
+            reasoningOutputSubset: null
+          }
+        }
+      },
+      { publish: true }
+    )
+  }
 }
 
 function modelId(value: unknown): string | null {

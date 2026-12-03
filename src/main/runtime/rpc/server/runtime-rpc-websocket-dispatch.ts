@@ -9,6 +9,10 @@ import type { WebSocketTransport } from '../transports/websocket/ws-transport'
 import { RuntimeRpcMobileDevices } from './runtime-rpc-mobile-devices'
 import { classifyRuntimeLongPoll } from './runtime-rpc-long-poll'
 import type { RpcBinarySender } from '../transports/rpc-binary-sender'
+import {
+  pipelineSocketAuthorization,
+  socketDeviceReader
+} from './runtime-rpc-pipeline-authorization'
 import { limitRuntimeRpcReplySize } from './runtime-rpc-reply-size-limit'
 import { injectDeviceScope } from './runtime-rpc-device-scope-stamp'
 import {
@@ -162,16 +166,12 @@ export class RuntimeRpcWebSocketDispatch extends RuntimeRpcMobileDevices {
     }
     // E2EE already proves channel identity; request fields cannot substitute credentials.
     const token = boundToken ?? requestToken
-    if (!token && !authenticatedSocket) {
-      reply(JSON.stringify(this.buildError(request.id, 'unauthorized', 'Missing device token')))
-      return
-    }
     // Recheck device/credential revision per request so revocation refuses immediately, before socket close.
-    const device = authenticatedSocket
-      ? this.deviceRegistry?.resolveAuthenticatedPrincipal(authenticatedSocket.device)
-      : this.deviceRegistry?.validateToken(token ?? '')
+    const resolveDevice = socketDeviceReader(this.deviceRegistry, authenticatedSocket, token)
+    const device = resolveDevice()
     if (!device) {
-      reply(JSON.stringify(this.buildError(request.id, 'unauthorized', 'Invalid device token')))
+      const reason = token || authenticatedSocket ? 'Invalid device token' : 'Missing device token'
+      reply(JSON.stringify(this.buildError(request.id, 'unauthorized', reason)))
       return
     }
     const principal = devicePrincipalOf(device)
@@ -241,6 +241,7 @@ export class RuntimeRpcWebSocketDispatch extends RuntimeRpcMobileDevices {
         : boundedReply
 
     const connectionId = ws ? this.mobileSocketWiring?.getConnectionId(ws) : undefined
+    const authorizePipeline = pipelineSocketAuthorization(request.method, resolveDevice, device)
     try {
       await this.dispatcher.dispatchStreaming(request, replyForRequest, {
         // Validated credentials preserve federation ownership without trusting request fields.
@@ -252,6 +253,7 @@ export class RuntimeRpcWebSocketDispatch extends RuntimeRpcMobileDevices {
         // Diet only mobile payloads; retain full web/desktop replies.
         clientKind: device.scope,
         callerScope,
+        assertCurrentAuthorization: authorizePipeline,
         clientCapabilities: caps,
         capabilitySource: authenticatedSocket?.capabilitySource,
         updateClientCapabilities:

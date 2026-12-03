@@ -54,3 +54,13 @@ export type RuntimeAutomationTargetInput = Pick<
   RuntimeAutomationCreateInput,
   'repo' | 'workspace' | 'workspaceMode' | 'runContext'
 >
+
+export function assertAutomationCreateContext(
+  input: Pick<RuntimeAutomationCreateInput, 'runContext' | 'reuseSession'>,
+  target: { repo: Repo | null; workspaceMode: AutomationWorkspaceMode }
+): void {
+  assertAutomationRunContextMatchesTarget(input.runContext, target.repo)
+  if (input.reuseSession && target.workspaceMode !== 'existing') {
+    throw new Error('Session reuse requires an existing workspace target.')
+  }
+}

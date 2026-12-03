@@ -11,6 +11,7 @@ const RIGHT_SIDEBAR_SUPPRESSED_VIEWS = new Set<ActiveView>([
   'tasks',
   'activity',
   'automations',
+  'pipelines',
   'space',
   'skills',
   'artifacts',

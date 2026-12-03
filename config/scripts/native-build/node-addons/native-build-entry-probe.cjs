@@ -33,9 +33,11 @@ function probeNativeBuildDir(moduleName, dir) {
     return
   }
   if (moduleName === '@vscode/windows-process-tree') {
-    assertWindowsProcessTreeCreationTime({
-      module: require(join(dir, 'windows_process_tree.node'))
-    })
+    const native = require(join(dir, 'windows_process_tree.node'))
+    assertWindowsProcessTreeCreationTime({ module: native })
+    if (typeof native.openPipedJobV2 !== 'function') {
+      throw new Error('stale build without the piped job proof export; rebuild it')
+    }
     return
   }
   throw new Error(`no probe for ${moduleName}`)

@@ -5,6 +5,7 @@ export const ORCAD_BUN_RUNTIME_FILENAME = 'bun-runtime'
 export const ORCAD_WINDOWS_BUN_RUNTIME_FILENAME = 'bun-runtime.exe'
 export const ORCAD_BUILD_TARGET_FILENAME = '.build-target'
 export const ORCAD_WINDOWS_PROCESS_TREE_FILENAME = 'windows-process-tree.node'
+export const ORCAD_WINDOWS_JOB_PROCESS_WORKER_FILENAME = 'windows-job-process-worker-entry.js'
 /** native/windows-security: secure-file ACLs without spawning icacls. */
 export const ORCAD_WINDOWS_SECURITY_FILENAME = 'windows-security.node'
 /** native/windows-cli-launcher: cmd.exe and .ps1 shims cannot carry every argv intact. */
@@ -268,6 +269,7 @@ export const ORCAD_ARTIFACTS: readonly OrcadArtifact[] = [
   { filename: 'agent-identity-worker-entry.js' },
   // Bot stores' SQL (items) runs in this worker thread, off the event loop.
   { filename: 'bots-db-worker-entry.js' },
+  { filename: 'pipeline-store-worker-entry.js' },
   // Codex launch trust grants edit configs and the ownership ledger in this worker thread.
   { filename: 'codex-project-trust-worker-entry.js' },
   { filename: 'codex-history-disk-usage-worker-entry.js' },
@@ -361,14 +363,14 @@ export function orcadArtifactFilenames(
   if (isWindowsTarget(target)) {
     filenames.push(
       ORCAD_WINDOWS_PROCESS_TREE_FILENAME,
+      ORCAD_WINDOWS_JOB_PROCESS_WORKER_FILENAME,
       ORCAD_WINDOWS_SECURITY_FILENAME,
       ORCAD_WINDOWS_CLI_LAUNCHER_FILENAME
     )
   } else {
     filenames.push(ORCAD_PROVIDER_EXEC_FILENAME)
   }
-  filenames.push(...mobileWebAssets)
-  return filenames
+  return filenames.concat(mobileWebAssets)
 }
 
 /** Files shared by every template target; the rest live under `targets/<target>/`. */

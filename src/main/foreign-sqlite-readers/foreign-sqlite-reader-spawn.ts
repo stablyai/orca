@@ -1,30 +1,39 @@
-import { existsSync } from 'node:fs'
 import { stat } from 'node:fs/promises'
-import type { Worker } from 'node:worker_threads'
 import { spawnWorkerThread } from '../worker-threads/worker-thread-spawn'
-import { currentWorkerEntryLayout } from '../worker-threads/worker-thread-entry-path'
+import {
+  currentWorkerEntryLayout,
+  resolveWorkerThreadEntryPath
+} from '../worker-threads/worker-thread-entry-path'
 import type { CursorDesktopProfileReadResult } from './cursor-profile-result'
 import { ForeignSqliteReaderClient } from './foreign-sqlite-reader-client'
-import { resolveForeignSqliteReaderEntryPath } from './foreign-sqlite-reader-entry-path'
+import {
+  FOREIGN_SQLITE_READER_ENTRY_FILENAME,
+  locateForeignSqliteReaderEntry
+} from './foreign-sqlite-reader-entry-path'
 import type { BinderSessionRow, OpenCodeSessionCursor } from './opencode-binder-sessions-result'
 import type { OpenCodeGoStoredCredentialRead } from './opencode-go-credential-result'
 import type {
   OpenCodePromptFailureQuery,
   OpenCodePromptFailureResult
 } from './opencode-prompt-failure-result'
+import type { OpenCodeStatelessCredentialQuery } from './opencode-stateless-credential-result'
 
-function defaultWorkerFactory(): Worker {
-  const workerPath = resolveForeignSqliteReaderEntryPath(currentWorkerEntryLayout(__dirname))
-  if (!existsSync(workerPath)) {
-    throw new Error(`Foreign SQLite reader entry not found: ${workerPath}`)
-  }
-  return spawnWorkerThread(workerPath, { name: 'orca-foreign-sqlite-reader' })
+async function openSharedClient() {
+  const layout = currentWorkerEntryLayout(__dirname)
+  const defaultPath = resolveWorkerThreadEntryPath(layout, FOREIGN_SQLITE_READER_ENTRY_FILENAME)
+  const workerPath =
+    layout.isPackaged && layout.resourcesPath
+      ? defaultPath
+      : ((await locateForeignSqliteReaderEntry(layout.moduleDir)) ?? defaultPath)
+  return new ForeignSqliteReaderClient({
+    workerFactory: () => spawnWorkerThread(workerPath, { name: 'orca-foreign-sqlite-reader' })
+  })
 }
 
-let sharedClient: ForeignSqliteReaderClient | null = null
+let sharedClient: Promise<ForeignSqliteReaderClient> | null = null
 
-function getSharedClient(): ForeignSqliteReaderClient {
-  sharedClient ??= new ForeignSqliteReaderClient({ workerFactory: defaultWorkerFactory })
+function getSharedClient() {
+  sharedClient ??= openSharedClient()
   return sharedClient
 }
 
@@ -103,7 +112,7 @@ export async function readCursorDesktopProfile(
       return cached.result
     }
   }
-  const result = await getSharedClient().readCursorProfile(dbPath)
+  const result = await (await getSharedClient()).readCursorProfile(dbPath)
   if (result.status === 'ok' && triplet.token !== null && triplet.settled) {
     lastCursorProfileByPath.set(dbPath, { stamp: triplet.token, result })
   } else {
@@ -113,14 +122,20 @@ export async function readCursorDesktopProfile(
 }
 
 /** OpenCode writes this database during every session, so a stat stamp would rarely skip the worker. */
-export function readOpenCodeGoCredential(dbPath: string): Promise<OpenCodeGoStoredCredentialRead> {
-  return getSharedClient().readOpenCodeGoCredential(dbPath)
+export async function readOpenCodeGoCredential(
+  dbPath: string
+): Promise<OpenCodeGoStoredCredentialRead> {
+  return (await getSharedClient()).readOpenCodeGoCredential(dbPath)
 }
 
-export function readOpenCodePromptFailure(
+export async function readOpenCodePromptFailure(
   query: OpenCodePromptFailureQuery
 ): Promise<OpenCodePromptFailureResult> {
-  return getSharedClient().readOpenCodePromptFailure(query)
+  return (await getSharedClient()).readOpenCodePromptFailure(query)
+}
+
+export async function queryOpenCodeStatelessCredential(query: OpenCodeStatelessCredentialQuery) {
+  return (await getSharedClient()).readOpenCodeStatelessCredential(query)
 }
 
 /** Return oldest-first rows after cursor; unreadable or unavailable readers answer []. */
@@ -138,7 +153,9 @@ export async function readOpenCodeBinderSessions(
   if (stamp !== null && lastEmptyOpenCodeBinderStampByPath.get(dbPath) === stamp) {
     return []
   }
-  const result = await getSharedClient().readOpenCodeBinderSessionsWithStatus(dbPath, cursor)
+  const result = await (
+    await getSharedClient()
+  ).readOpenCodeBinderSessionsWithStatus(dbPath, cursor)
   if (result.ok && result.value.length === 0 && stamp !== null && triplet.settled) {
     lastEmptyOpenCodeBinderStampByPath.set(dbPath, stamp)
   } else {

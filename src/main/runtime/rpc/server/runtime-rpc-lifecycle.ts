@@ -86,7 +86,7 @@ export class RuntimeRpcLifecycle extends RuntimeRpcWebSocketDispatch {
     socketTransport.onMessage((msg, reply, context) => {
       void this.trackClientRequest(() => this.handleMessage(msg, context))
         .then((response) => {
-          reply(JSON.stringify(response))
+          reply(response ? JSON.stringify(response) : '')
         })
         .catch((error) => {
           const message = errorMessage(error)

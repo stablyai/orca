@@ -2,6 +2,7 @@
 
 import type { OpenCodeSessionCursor } from './opencode-binder-sessions-result'
 import type { OpenCodePromptFailureQuery } from './opencode-prompt-failure-result'
+import type { OpenCodeStatelessCredentialQuery } from './opencode-stateless-credential-result'
 
 type CursorProfileRequest = {
   id: number
@@ -31,6 +32,7 @@ export type ForeignSqliteReaderRequest =
   | CursorProfileRequest
   | OpenCodeBinderSessionsRequest
   | OpenCodePromptFailureRequest
+  | (OpenCodeStatelessCredentialQuery & { id: number; kind: 'openCodeStatelessCredential' })
   | OpenCodeGoCredentialRequest
 
 export type ForeignSqliteReaderKind = ForeignSqliteReaderRequest['kind']

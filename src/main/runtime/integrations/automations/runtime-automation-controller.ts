@@ -138,7 +138,7 @@ export class RuntimeAutomationController {
         assertThreadReplies,
         resolveRuntimeAutomationTarget
       },
-      { assertAutomationRunContextMatchesTarget },
+      { assertAutomationCreateContext },
       { botAutomationCreateRules }
     ] = await Promise.all([
       import('./runtime-automation-target'),
@@ -151,12 +151,9 @@ export class RuntimeAutomationController {
       ? botAutomationTarget(bot)
       : await resolveRuntimeAutomationTarget(this.resolvers, input)
     beforeWrite?.()
-    assertAutomationRunContextMatchesTarget(input.runContext, target.repo)
-    if (input.reuseSession && target.workspaceMode !== 'existing') {
-      throw new Error('Session reuse requires an existing workspace target.')
-    }
-    const { on: rules, bot: botTarget } = await botAutomationCreateRules(this, bot, input)
+    assertAutomationCreateContext(input, target)
     const chosen = destination ?? input.destination
+    const { on: rules, bot: botTarget } = await botAutomationCreateRules(this, bot, input)
     return await this.webhooks.save(bot && { botId: bot.id }, rules, async (on, id) => {
       assertAutomationBotAtWrite(store, botTarget)
       const automation = createAutomation(
@@ -173,6 +170,7 @@ export class RuntimeAutomationController {
           ...(botTarget ? { bot: botTarget } : {}),
           ...(on ? { on } : {}),
           ...(input.once ? { once: input.once } : {}),
+          ...(input.pipelineTrigger ? { pipelineTrigger: input.pipelineTrigger } : {}),
           projectId: target.projectId,
           workspaceMode: target.workspaceMode,
           workspaceId: target.workspaceId,

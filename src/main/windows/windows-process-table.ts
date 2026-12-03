@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs'
 import type { WindowsJobObjectApi } from './windows-job-object'
+import type { OpenWindowsPipedJob } from './windows-piped-job-addon'
 import { installSiblingRequire } from '../../shared/runtime/install-sibling-require'
 import {
   createProcessTableSnapshotReader,
@@ -39,7 +40,11 @@ type NativeProcessInfo = {
 /** node-addon-api's default OnError hands the callback an Error (e.g. bad_alloc) instead of rows. */
 type NativeProcessSnapshot = NativeProcessInfo[] | Error | undefined
 
-type WindowsProcessTreeModule = Partial<WindowsJobObjectApi> & {
+type WindowsJobExports = Partial<WindowsJobObjectApi> & {
+  openPipedJobV2?: OpenWindowsPipedJob
+}
+
+type WindowsProcessTreeModule = WindowsJobExports & {
   ProcessDataFlag: {
     None: number
     CommandLine: number
@@ -62,7 +67,7 @@ type NativeRequire = ((specifier: string) => unknown) & {
 let requireNative: NativeRequire = requireFromMain
 
 /** Bare relay addon has no queue; nativeReadGate must serialize it to prevent concurrent native snapshots. The npm wrapper adds its own coalescing queue. */
-type WindowsProcessTreeAddon = {
+type WindowsProcessTreeAddon = WindowsJobExports & {
   getProcessCreationTime?: (pid: number) => number | undefined
   getProcessList: (callback: (processes: NativeProcessSnapshot) => void, flags: number) => void
   supportedProcessDataFlags?: number
@@ -336,4 +341,4 @@ export function readWindowsProcessCreationTime(pid: number): number | null {
 }
 
 /** The loaded addon (npm package or relay addon), for its exports beyond the process table. */
-export const windowsProcessTreeAddon = (): Partial<WindowsJobObjectApi> | null => moduleLoader()
+export const windowsProcessTreeAddon = (): WindowsJobExports | null => moduleLoader()

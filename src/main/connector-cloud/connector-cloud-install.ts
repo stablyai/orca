@@ -27,6 +27,7 @@ import { handleThreadMute, type ThreadMuteDeps } from './connector-thread-mute'
 import { threadMuteSaves, threadMuteSaving } from './connector-thread-mute-saves'
 import { readThreadMute } from '../external-conversations/external-conversation-link-writes'
 import type { ExternalConversationLinkStore } from '../external-conversations/external-conversation-links'
+import { runPipelinePrDelivery } from '../automations/pipeline-pr-admission'
 
 // A slow GitHub read holds the first hello only this long; a later answer still says a new one.
 const FIRST_GITHUB_ANSWER_WAIT_MS = 3_000
@@ -114,6 +115,20 @@ export function createConnectorCloud({
   // Batches held when Orca last quit go out when due.
   prWaker.resume()
   const muteDeps = threadMuteDeps(runtime, store)
+  const rulesForAccount = () => {
+    const account = runtime.getConnectorCloud()?.signedInAccount()
+    return connectorTriggers(
+      store
+        .listAutomations()
+        .filter(
+          ({ pipelineTrigger }) =>
+            !pipelineTrigger ||
+            (pipelineTrigger.source?.kind === 'github-pr' &&
+              pipelineTrigger.source.account === account)
+        ),
+      (hookId) => webhooks.pausing(hookId)
+    )
+  }
   return new ConnectorCloud({
     userDataPath,
     origin: resolveConnectorOrigin(process.env, environment.isPackaged()),
@@ -147,18 +162,27 @@ export function createConnectorCloud({
             : undefined
         ])
       },
-      triggers: () =>
-        connectorTriggers(store.listAutomations(), (hookId) => webhooks.pausing(hookId)),
-      runTrigger: (delivery) =>
-        runTriggerDelivery(
+      triggers: rulesForAccount,
+      runTrigger: async (delivery, deliveryAccount) => {
+        const automations = store.listAutomations()
+        const automation = automations.find((entry) => entry.id === delivery.automationId)
+        if (automation?.pipelineTrigger) {
+          const result = await runPipelinePrDelivery(runtime, automation, delivery, deliveryAccount)
+          if (result.status === 'refused') {
+            throw new Error(`pipeline_trigger_${result.code}`)
+          }
+          return true
+        }
+        return await runTriggerDelivery(
           {
-            automations: store.listAutomations(),
+            automations,
             bots: store.getBots?.() ?? [],
             webhook: (call, event) => webhooks.receive(call, event),
             run: (id, event) => runtime.runAutomationForEvent(id, event)
           },
           delivery
-        ),
+        )
+      },
       turnAutomations: (entries) =>
         turnAutomations(store.listAutomations(), store.getBots?.() ?? [], entries, {
           takes: (id, event) =>
@@ -176,11 +200,7 @@ export function createConnectorCloud({
         webhooks.helloAnswered(answer)
         migratePlaces()
       },
-      wantsConnection: () =>
-        hostNeedsConnector(
-          store.getBots?.() ?? [],
-          connectorTriggers(store.listAutomations(), (hookId) => webhooks.pausing(hookId))
-        ),
+      wantsConnection: () => hostNeedsConnector(store.getBots?.() ?? [], rulesForAccount()),
       onHelloInputsChanged: (listener) => {
         runtime.onBotsWritten(listener)
         runtime.onClientEvent(

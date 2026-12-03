@@ -23,6 +23,8 @@ import { migrateV49 } from './migrate-v49'
 import { migrateV50 } from './migrate-v50'
 import { migrateV51 } from './migrate-v51'
 import { migrateV52 } from './migrate-v52'
+import { PIPELINE_RUN_AUTHORITY_SCHEMA } from '../runs/pipeline-run-authority'
+import { PIPELINE_CANDIDATE_PIN_SCHEMA } from '../dispatch-context/pipeline-candidate-pin'
 import { DROP_REMOVED_WORK_TRIGGERS_SQL } from '../reset/removed-orchestration-work-store'
 
 // CREATE TABLE IF NOT EXISTS won't alter existing tables; migrate atomically before bumping user_version.
@@ -62,7 +64,21 @@ export function migrate(this: OrchestrationDb): void {
     migrateV49.call(this, current)
     migrateV50.call(this, current)
     migrateV51.call(this, current)
-    migrateV52.call(this, current)
+    if (current < 55) {
+      // Earlier pipeline snapshots reached v54 before the upstream progress columns existed.
+      migrateV52.call(this)
+      this.db.exec(PIPELINE_RUN_AUTHORITY_SCHEMA)
+      this.db.exec(PIPELINE_CANDIDATE_PIN_SCHEMA)
+      if (!this.hasColumn('pipeline_run_authorities', 'request_binding')) {
+        this.db.exec('ALTER TABLE pipeline_run_authorities ADD COLUMN request_binding TEXT')
+      }
+      if (!this.hasColumn('pipeline_run_authorities', 'request_session_id')) {
+        this.db.exec('ALTER TABLE pipeline_run_authorities ADD COLUMN request_session_id TEXT')
+      }
+      if (!this.hasColumn('pipeline_run_authorities', 'pipeline_run_id')) {
+        this.db.exec('ALTER TABLE pipeline_run_authorities ADD COLUMN pipeline_run_id TEXT')
+      }
+    }
     this.createMailboxDeliveryIndexesIfPossible()
     // Recreate derived objects after table rebuilds; existing views would prevent RENAME.
     this.db.exec(DERIVED_DELIVERY_SCHEMA_SQL)

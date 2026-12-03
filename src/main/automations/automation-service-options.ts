@@ -5,6 +5,7 @@ import type * as Launch from './launch/automation-launch'
 import type { AutomationRunTerminalObserver } from './observation/run-completion-watcher'
 import type { RunTerminalRetention } from './terminal-retention/run-terminal-retention'
 import type { AutomationService } from './automation-service'
+import type { ScheduledPipelineAdmission } from './pipeline-schedule-occurrence'
 
 export type AutomationServiceOptions = {
   tickMs?: number
@@ -18,6 +19,7 @@ export type AutomationServiceOptions = {
    *  notice per automation, so repeated failures update it instead of stacking. */
   onRunNotLaunched?: (automation: Automation) => void
   chatDispatcher?: Launch.AutomationLauncher
+  admitScheduledPipeline?: ScheduledPipelineAdmission
   terminalObserver?: AutomationRunTerminalObserver
   isHostQuitting?: () => boolean
   onAutomationsChanged?: PublishAutomationsChanged

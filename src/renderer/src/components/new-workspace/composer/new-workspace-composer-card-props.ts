@@ -33,6 +33,8 @@ export const EMPTY_PROJECT_HOST_SETUP_OPTIONS: ProjectHostSetupOption[] = []
 export const EMPTY_EPHEMERAL_VM_RECIPES: EphemeralVmRecipeOption[] = []
 
 export type NewWorkspaceComposerCardProps = {
+  pipelinePicker?: React.ReactNode
+  pipelineSelected?: boolean
   contextualTourSource?: string
   containerClassName?: string
   contentClassName?: string
@@ -73,6 +75,7 @@ export type NewWorkspaceComposerCardProps = {
   allowSmartNameAddProject?: boolean
   smartNameRepoSwitchTarget?: 'project' | 'task-source'
   primaryActionLabel: string
+  primaryActionText?: string
   projectLabel?: string
   projectPlaceholder?: string
   emptyProjectMessage?: string

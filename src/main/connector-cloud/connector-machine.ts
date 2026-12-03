@@ -29,7 +29,10 @@ export type ConnectorMachine = {
   beforeFirstHello?: () => Promise<void>
   triggers: () => ConnectorTrigger[]
   /** Hands a matched event to its bot automation; false once the automation no longer takes it. */
-  runTrigger: (delivery: Extract<ConnectorDelivery, { kind: 'trigger' }>) => Promise<boolean>
+  runTrigger: (
+    delivery: Extract<ConnectorDelivery, { kind: 'trigger' }>,
+    account?: string
+  ) => Promise<boolean>
   /** The automations a bot's start or send also carries, run in that turn; null for none. */
   turnAutomations?: (entries: readonly ConnectorTurnAutomation[]) => TurnAutomations | null
   /** A request a bot thread's mute handles before the agent (accepted, no turn); null when it goes

@@ -2,7 +2,9 @@
 export type WorkerThreadRole =
   | 'orca-agent-identity'
   | 'orca-bots-db'
+  | 'orca-pipeline-store'
   | 'orca-child-process-spawner'
+  | 'orca-windows-job-process'
   | 'orca-claude-profile-setup'
   | 'orca-claude-rewind-transcript'
   | 'orca-codex-account-copies'

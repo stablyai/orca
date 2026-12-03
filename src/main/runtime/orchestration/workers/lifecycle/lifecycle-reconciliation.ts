@@ -289,7 +289,7 @@ function reconcileWorkerDoneMessage(
     completedBy: msg.from_handle,
     filesModified,
     reportPath: typeof payload.reportPath === 'string' ? payload.reportPath : null,
-    completedAt: new Date().toISOString()
+    completedAt: msg.created_at
   })
   const settlement = db.settleWorkerReport({
     taskId,

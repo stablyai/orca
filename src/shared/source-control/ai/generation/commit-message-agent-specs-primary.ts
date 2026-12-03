@@ -41,12 +41,22 @@ export function buildPrimaryCommitMessageAgentSpecs({
       binary: 'claude',
       // Claude -p accepts large prompts on stdin when no positional prompt is supplied.
       promptDelivery: 'stdin',
-      buildArgs: ({ model, thinkingLevel, strictMcp, legacyToolPolicy, toolFree, userArgs }) => [
+      isolatedGeneration: true,
+      buildArgs: ({
+        model,
+        thinkingLevel,
+        strictMcp,
+        legacyToolPolicy,
+        toolFree,
+        isolated,
+        userArgs
+      }) => [
         '-p',
         '--output-format',
         'text',
         '--model',
         model,
+        ...(isolated ? ['--no-session-persistence', '--setting-sources', ''] : []),
         ...claudeTextGenerationToolArgs({ strictMcp, legacyToolPolicy, toolFree }),
         ...(thinkingLevel ? ['--effort', thinkingLevel] : []),
         ...claudeBackgroundArgs(strictMcp, userArgs)
@@ -92,6 +102,7 @@ export function buildPrimaryCommitMessageAgentSpecs({
       binary: 'codex',
       // codex exec reads stdin without prompt argv, avoiding Windows/SSH/POSIX size limits for staged diffs.
       promptDelivery: 'stdin',
+      isolatedGeneration: true,
       buildArgs: ({ model, thinkingLevel }) => [
         'exec',
         // Text generation needs no persisted session or workspace writes; use ephemeral read-only mode.
@@ -222,12 +233,14 @@ export function buildPrimaryCommitMessageAgentSpecs({
       label: 'Pi',
       binary: 'pi',
       promptDelivery: 'stdin',
-      buildArgs: ({ model, thinkingLevel }) => [
+      isolatedGeneration: true,
+      buildArgs: ({ model, thinkingLevel, isolated }) => [
         '--print',
         '--no-session',
         '--no-tools',
         '--no-skills',
         '--no-context-files',
+        ...(isolated ? ['--no-mcp', '--no-extensions'] : []),
         '--mode',
         'text',
         ...(model && model !== 'default' ? ['--model', model] : []),

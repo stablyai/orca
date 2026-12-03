@@ -12,15 +12,23 @@ import { ExecutionHostNotDispatchableError } from '../../../providers/execution-
 import { SshHostNotServedError } from '../../../providers/ssh-host-not-served-error'
 import type { PreparationRearmHolder } from '../../../workspaces/creation/preparation/worktree-create-preparation'
 import { invalidateAuthorizedRootsCacheForRepo } from '../../../ipc/worktrees/removal/registered-worktree-roots-scoped-invalidation'
+import { runtimeStartupTerminalReceipt } from '../startup/runtime-startup-terminal-receipt'
 import type { RuntimeWorkspaceCreateEvents } from '../../../workspaces/creation/workspace-create-telemetry'
 import { assertWslMoveRepoWritable } from '../../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
 import type { WorkspaceCreationHandle } from '../lifecycle/workspace-lifecycle-creations'
-import { workspaceLifecycleKey } from '../lifecycle/workspace-lifecycle-commands'
-import { getRepoExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import { withProjectWorktreeCreate } from '../../../workspaces/creation/worktree-create-in-flight'
+import { runInWorktreeCreateProject } from './runtime-worktree-create-project'
 import { createdWorktreeLifecycleIdentity } from '../lifecycle/worktree-lifecycle-event'
+import type { PipelineRuntime } from '../../pipelines/pipeline-runtime'
+import * as pipelines from '../../pipelines/pipeline-workspace-creation'
+import {
+  createWorkflowWorkspace,
+  type WorkflowCreationLifecycle
+} from '../../pipelines/v3/workflow-workspace-creation'
+import { hostWorktreeTargetForRepo } from '../../../persistence/host-qualified-worktree-meta'
+import { PipelineStart } from '../../../../shared/pipelines/pipeline-contracts'
 
 export abstract class OrcaRuntimeWithCreateManagedWorktree extends OrcaRuntimeWithGroupFolderSetup {
+  abstract readonly pipelineRuntime: PipelineRuntime
   abstract resolveLineageForWorktreeCreate(
     input?: WorktreeLineageInput,
     childRepo?: Repo
@@ -57,20 +65,19 @@ export abstract class OrcaRuntimeWithCreateManagedWorktree extends OrcaRuntimeWi
     )
 
     const repo = await this.resolveRepoSelector(args.repoSelector)
-    return withProjectWorktreeCreate(repo, async () => {
-      const { applyWorkspaceCreatePluginHook } =
-        await import('../../../plugins/hooks/workspace-create-plugin-hook')
-      const request = await applyWorkspaceCreatePluginHook(args, repo)
-      // Listed from here: a create refused before its project resolved has nothing to show.
-      const creation = this.workspaceLifecycle?.openCreate({
-        creationId: request.creationId,
-        repoId: repo.id,
-        keyOf: (worktreeId) => workspaceLifecycleKey(getRepoExecutionHostId(repo), worktreeId)
-      })
-      return this.createInResolvedProject(request, repo, creation, rearm, events).finally(() =>
-        creation?.close()
+    const createInProject = (
+      args: RuntimeManagedWorktreeCreateArgs,
+      workflow?: WorkflowCreationLifecycle
+    ) =>
+      runInWorktreeCreateProject(args, repo, this.workspaceLifecycle, (request, creation) =>
+        this.createInResolvedProject(request, repo, creation, rearm, events, workflow)
       )
-    })
+    const selection = args.pipeline && PipelineStart.parse(args.pipeline)
+    if (selection && 'release' in selection) {
+      return createWorkflowWorkspace(this, args, repo, selection, createInProject)
+    }
+    const pipelineCreation = await pipelines.preparePipelineCreation(this, args, repo)
+    return pipelineCreation.replay ?? createInProject(pipelineCreation.args)
   }
 
   private async createInResolvedProject(
@@ -78,7 +85,8 @@ export abstract class OrcaRuntimeWithCreateManagedWorktree extends OrcaRuntimeWi
     repo: Repo,
     creation: WorkspaceCreationHandle | undefined,
     rearm: PreparationRearmHolder,
-    events: RuntimeWorkspaceCreateEvents
+    events: RuntimeWorkspaceCreateEvents,
+    workflow?: WorkflowCreationLifecycle
   ): Promise<CreateWorktreeResult> {
     const store = this.requireStore()
     const onWorkspaceCreated = (worktreeId: string): void => {
@@ -188,7 +196,8 @@ export abstract class OrcaRuntimeWithCreateManagedWorktree extends OrcaRuntimeWi
         this.getOrStartRemoteTrackingBaseRefresh(path, base, ...options),
       fetchRemote: (path, remote, ...options) =>
         this.fetchRemoteWithCache(path, remote, ...options),
-      onWorktreeMetadataPersisted: (persistedWorktree) => {
+      onWorktreeMetadataPersisted: async (persistedWorktree) => {
+        await workflow?.bind(persistedWorktree)
         onWorkspaceCreated(persistedWorktree.id)
         return this.recordCreatedWorktreeLineage(persistedWorktree, lineageResolution)
       },
@@ -198,6 +207,9 @@ export abstract class OrcaRuntimeWithCreateManagedWorktree extends OrcaRuntimeWi
     const { worktree, worktreePath, includeCopyWarning, created, addResult, metadataResult } =
       localCreate
     const { lineage, workspaceLineage } = metadataResult
+    const pipelineRun = await pipelines.bindCreatedPipeline(this, args, worktree, (pipeline) =>
+      store.setWorktreeMeta(hostWorktreeTargetForRepo(worktree.id, repo), { pipeline })
+    )
 
     const preparedSetup = await prepareRuntimeLocalWorktreeSetup({
       request: args,
@@ -209,7 +221,9 @@ export abstract class OrcaRuntimeWithCreateManagedWorktree extends OrcaRuntimeWi
       warning:
         [includeCopyWarning, addResult.upstreamWarning].filter(Boolean).join(' ') || undefined
     })
-    const { setup, defaultTabs, setupTrustMismatch } = preparedSetup
+    const { setup, setupTrustMismatch } = preparedSetup
+    const defaultTabs =
+      args.pipeline || args.suppressDefaultTabs ? undefined : preparedSetup.defaultTabs
     let { warning } = preparedSetup
 
     this.invalidateResolvedWorktreeCache()
@@ -218,17 +232,7 @@ export abstract class OrcaRuntimeWithCreateManagedWorktree extends OrcaRuntimeWi
     invalidateAuthorizedRootsCacheForRepo(store, repo)
 
     notifyLineageRepos(this.notifyWorktreesChanged.bind(this), repo.id, lineage?.parentWorktreeId)
-    const {
-      warning: terminalWarning,
-      returnedSetup,
-      didSpawnSetup,
-      didSpawnStartup,
-      setupTerminalHandle,
-      startupTerminalHandle,
-      startupTerminalTabId,
-      startupTerminalPaneKey,
-      startupTerminalPtyId
-    } = await startRuntimeLocalWorktreeTerminals({
+    const terminalResult = await startRuntimeLocalWorktreeTerminals({
       request: args,
       repo,
       worktree,
@@ -243,7 +247,21 @@ export abstract class OrcaRuntimeWithCreateManagedWorktree extends OrcaRuntimeWi
       warning,
       ports: this.localWorktreeTerminalPorts(args, activationCallbacks.local, worktree)
     })
+    const {
+      warning: terminalWarning,
+      returnedSetup,
+      didSpawnSetup,
+      setupTerminalHandle
+    } = terminalResult
     warning = terminalWarning
+    if (pipelineRun) {
+      pipelines.settlePipelineCreationSetup(
+        this.pipelineRuntime,
+        pipelineRun.id,
+        preparedSetup,
+        setupTerminalHandle
+      )
+    }
     this.emitWorktreeLifecycle({
       kind: 'created',
       worktreeId: worktree.id,
@@ -251,7 +269,7 @@ export abstract class OrcaRuntimeWithCreateManagedWorktree extends OrcaRuntimeWi
       branch: worktree.branch,
       ...createdWorktreeLifecycleIdentity(worktree)
     })
-    return {
+    const result: CreateWorktreeResult = {
       worktree: {
         ...worktree,
         parentWorktreeId: lineage?.parentWorktreeId ?? null,
@@ -281,19 +299,9 @@ export abstract class OrcaRuntimeWithCreateManagedWorktree extends OrcaRuntimeWi
       ...(addResult.localBaseRefUpdateSuggestion
         ? { localBaseRefUpdateSuggestion: addResult.localBaseRefUpdateSuggestion }
         : {}),
-      ...(didSpawnStartup && startupTerminalHandle
-        ? {
-            startupTerminal: {
-              spawned: true,
-              handle: startupTerminalHandle,
-              ...(startupTerminalTabId ? { tabId: startupTerminalTabId } : {}),
-              ...(startupTerminalPaneKey ? { paneKey: startupTerminalPaneKey } : {}),
-              ...(startupTerminalPtyId ? { ptyId: startupTerminalPtyId } : {}),
-              surface: 'background' as const
-            }
-          }
-        : {})
+      ...runtimeStartupTerminalReceipt(terminalResult)
     }
+    return workflow ? workflow.finish(result) : result
   }
 
   // A window, an agent or a PTY host can show setup in a terminal; otherwise it runs in-process.

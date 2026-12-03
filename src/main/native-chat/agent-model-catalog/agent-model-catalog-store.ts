@@ -299,10 +299,10 @@ export class AgentModelCatalogStore {
     this.partialAttempts.clear()
   }
 
-  verified(entry: AgentModelCatalogEntry): boolean {
+  verified(entry: AgentModelCatalogEntry, listingComplete = entry.discovered?.complete): boolean {
     return (
       !this.isStale(entry) &&
-      (!independentAgentModelCatalog(entry.agent) || entry.discovered?.complete === true) &&
+      (!independentAgentModelCatalog(entry.agent) || listingComplete === true) &&
       !this.hasActiveFailure(entry.fingerprint) &&
       !this.failure(entry.fingerprint)?.unavailable
     )

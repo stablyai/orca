@@ -5,6 +5,25 @@ import { appendAutomationsPageEntry } from './automations-page-history'
 
 export function createUiViewActions(set: UISliceSet, get: UISliceGet): Partial<UISlice> {
   return {
+    pipelineProjectId: null,
+    previousViewBeforePipelines: 'terminal',
+    openPipelinesPage: (projectId) => {
+      const state = get()
+      if (state.activeView !== 'pipelines') {
+        state.recordViewVisit('pipelines')
+      }
+      set({
+        activeView: 'pipelines',
+        pipelineProjectId: projectId ?? state.pipelineProjectId,
+        previousViewBeforePipelines:
+          state.activeView === 'pipelines' ? state.previousViewBeforePipelines : state.activeView
+      })
+    },
+    closePipelinesPage: () =>
+      set((state) => ({
+        activeView: state.previousViewBeforePipelines,
+        worktreeNavHistoryIndex: rewindHistoryIndexPastView(state, 'pipelines')
+      })),
     openActivityPage: () => {
       set((state) => ({
         activeView: 'activity',

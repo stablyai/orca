@@ -82,7 +82,10 @@ export class ConnectorPollClient {
     this.deliveries = new ConnectorDeliveryAcks({
       seam: this.seam,
       host: this.host,
-      machine: options.machine,
+      machine: {
+        ...options.machine,
+        runTrigger: (delivery) => options.machine.runTrigger(delivery, options.events.account)
+      },
       send: (acks, rev) => this.post(CONNECTOR_PATHS.acks, rev, { v: 1, helloRev: rev, acks }),
       helloRev,
       random: this.random,

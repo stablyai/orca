@@ -84,6 +84,17 @@ export async function describeScheduledTickRefusal(
   )
 }
 
+export function describeScheduledLauncherRefusal(
+  store: Store,
+  target: AutomationRunTargetResult,
+  launchers: Parameters<typeof canDispatchTo>[0]
+): Promise<AutomationRunFailure | null> {
+  return describeScheduledTickRefusal(store, {
+    target,
+    canDispatch: canDispatchTo(launchers, target)
+  })
+}
+
 /** Record refused manual attempts so run history agrees with the caller’s typed conflict. */
 export async function recordRefusedAutomationRun(input: {
   store: Store

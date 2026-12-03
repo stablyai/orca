@@ -44,7 +44,8 @@ export function createOpenCodeTextTaskHttp(
   password: string | undefined,
   query: string,
   username = 'opencode',
-  version: 'v1' | 'v2' = 'v1'
+  version: 'v1' | 'v2' = 'v1',
+  redirect?: RequestRedirect
 ) {
   const headers = {
     ...(password
@@ -61,6 +62,7 @@ export function createOpenCodeTextTaskHttp(
     const response = await fetch(openCodeTextTaskUrl(url, `${path}${query}`, version), {
       method,
       headers,
+      redirect,
       signal,
       ...(body === undefined ? {} : { body: JSON.stringify(body) })
     })

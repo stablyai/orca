@@ -7,7 +7,7 @@ export type GitLabItemDialogProps = {
   repoId?: string | null
   sourceContext?: TaskSourceContext | null
   onClose: () => void
-  onCreateWorkspace?: (item: GitLabWorkItem) => void
+  onCreateWorkspace?: (item: GitLabWorkItem, description?: string) => void
 }
 
 export type GitLabDialogRepoSelector = {

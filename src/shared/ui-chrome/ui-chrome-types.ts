@@ -132,6 +132,7 @@ export type TopLevelView =
   | 'tasks'
   | 'activity'
   | 'automations'
+  | 'pipelines'
   | 'space'
   | 'skills'
   | 'plugins'

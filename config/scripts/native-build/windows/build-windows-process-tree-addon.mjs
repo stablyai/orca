@@ -28,6 +28,7 @@ import {
   windowsProcessTreeAddonHasBreakawayLauncher,
   windowsProcessTreeAddonHasWalkCompletion,
   KILL_ON_CLOSE_JOB_EXPORT,
+  PIPED_JOB_EXPORT,
   RELEASE_JOB_EXPORT,
   SPAWN_IN_JOB_EXPORT,
   WINDOWS_PROCESS_TREE_PACKAGE_DIR as INSTALLED_PACKAGE_DIR
@@ -147,7 +148,10 @@ function assertPatchApplied() {
     ['src/addon.cc', `exports.Set("${RELEASE_JOB_EXPORT}"`],
     // They start each agent suspended, outside the daemon's own job, in its own job.
     ['src/addon.cc', `exports.Set("${SPAWN_IN_JOB_EXPORT}"`],
-    ['src/process_job.cc', 'CREATE_BREAKAWAY_FROM_JOB']
+    ['src/process_job.cc', 'CREATE_BREAKAWAY_FROM_JOB'][('binding.gyp', '"src/piped_job.cc"')],
+    ['src/addon.cc', `exports.Set("${PIPED_JOB_EXPORT}"`],
+    ['src/piped_job.cc', 'PROC_THREAD_ATTRIBUTE_JOB_LIST'],
+    ['src/piped_job.cc', 'PROC_THREAD_ATTRIBUTE_PARENT_PROCESS']
   ]
   for (const [relativePath, expected] of requiredLauncherSources) {
     const filePath = join(PACKAGE_DIR, relativePath)
@@ -500,6 +504,11 @@ function main() {
   if (!windowsProcessTreeAddonHasWalkCompletion(built)) {
     throw new Error(
       'The built addon can return a partial process list, so it was built without the walk-completion patch.'
+    )
+  }
+  if (!readFileSync(built).includes(PIPED_JOB_EXPORT)) {
+    throw new Error(
+      `The built addon does not export ${PIPED_JOB_EXPORT}; rebuild the patched source.`
     )
   }
 

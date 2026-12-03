@@ -8,6 +8,7 @@ import { RuntimeRpcBinaryRouting } from './runtime-rpc-binary-routing'
 import { classifyRuntimeLongPoll, type RuntimeLongPollClass } from './runtime-rpc-long-poll'
 import { OWNER_RPC_CALLER_SCOPE, type RpcCallerScope } from '../callers/rpc-caller-scope'
 import { LOCAL_CLI_RPC_CALLER } from '../callers/rpc-caller-identity'
+import { PIPELINE_EVENT_STREAM_METHODS } from '../../../../shared/pipelines/v2/pipeline-event-stream-contract'
 
 // Short calls that stop on disconnect without long-poll keepalives or admission slots.
 const DISCONNECT_FORWARDED_METHODS = new Set([
@@ -21,7 +22,7 @@ export class RuntimeRpcRequestAdmission extends RuntimeRpcBinaryRouting {
   protected async handleMessage(
     rawMessage: string,
     context?: RpcMessageContext
-  ): Promise<RpcResponse> {
+  ): Promise<RpcResponse | undefined> {
     if (this.idleStopFenced || this.candidateFenced) {
       return this.idleStopRefusal(rawMessage)
     }
@@ -35,6 +36,16 @@ export class RuntimeRpcRequestAdmission extends RuntimeRpcBinaryRouting {
       return parsed.error
     }
     const { request, callerScope } = parsed
+
+    if (request.method === PIPELINE_EVENT_STREAM_METHODS.subscribe && context?.sendStreamFrame) {
+      await this.dispatcher.dispatchStreaming(request, context.sendStreamFrame, {
+        signal: context.signal,
+        connectionSignal: context.signal,
+        caller: LOCAL_CLI_RPC_CALLER,
+        callerScope
+      })
+      return
+    }
 
     // Only long polls consume admission slots; short RPCs bypass (design §7).
     const longPoll = classifyRuntimeLongPoll(request)

@@ -9,6 +9,7 @@ import type {
 import type { AutomationEventTrigger } from '../automation-event-triggers'
 import type { AutomationBotTarget } from '../automation-bot-target'
 import type { AutomationOnce } from '../automation-once'
+import type { PipelineAutomationBinding } from '../pipelines/pipeline-trigger-contract'
 
 export type {
   AutomationBotResultsTo,
@@ -71,6 +72,7 @@ export type Automation = {
   /** A wait: runs once, on its first event or at `by`, then is deleted. Its schedule stays
    *  EVENT_ONLY_SCHEDULE, so a host that drops this never runs it on time. */
   once?: AutomationOnce
+  pipelineTrigger?: PipelineAutomationBinding
   /** @deprecated Legacy repo-id compatibility field. New code should persist
    *  runContext and use getAutomationRunRepoId() for fallback reads. Empty for a bot. */
   projectId: string
@@ -119,6 +121,7 @@ export type AutomationCreateInput = {
   bot?: AutomationBotTarget
   on?: AutomationEventTrigger[]
   once?: AutomationOnce
+  pipelineTrigger?: PipelineAutomationBinding
   /** @deprecated Legacy repo-id compatibility field required for older stored
    *  automations and clients. Pair it with runContext for new writes. */
   projectId: string

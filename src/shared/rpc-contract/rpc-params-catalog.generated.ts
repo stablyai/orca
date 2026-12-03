@@ -63,6 +63,13 @@ import {
 } from '../orchestration/orchestration-crew'
 import { PeerRunCancelParams } from '../orchestration/remote-owned-wire'
 import {
+  PipelineEventAck,
+  PipelineEventPageRequest,
+  PipelineEventSelector,
+  PipelineEventSubscribe
+} from '../pipelines/v2/pipeline-event-stream-contract'
+import { OperationScope } from '../pipelines/v3/pipeline-operation-receipts'
+import {
   OrcadDeclareClientParamsSchema,
   OrcadPeerDesktopsParamsSchema
 } from '../remote-runtime/orcad-lifecycle/orcad-peer-desktops-contract'
@@ -804,6 +811,62 @@ import {
   PairedServerAskListParams,
   PairedServerDisallowParams
 } from './paired-server-asks-params'
+import {
+  PipelineConfigureParams,
+  PipelineContextParams,
+  PipelineControlParams,
+  PipelineReceiptParams,
+  PipelineReconcileParams,
+  PipelineRunParams,
+  PipelineSubmitParams
+} from './pipeline-params'
+import {
+  PipelineTriggerBindParams,
+  PipelineTriggerRunParams,
+  PipelineV3TriggerBindParams,
+  PipelineV3TriggerRunParams
+} from './pipeline-trigger-params'
+import {
+  PipelineV2BudgetRequestParams,
+  PipelineV2ContextParams,
+  PipelineV2ControlParams,
+  PipelineV2DecisionRequestParams,
+  PipelineV2DescribeParams,
+  PipelineV2DiscussParams,
+  PipelineV2EventsParams,
+  PipelineV2ListParams,
+  PipelineV2ReceiptParams,
+  PipelineV2RequestReceiptParams,
+  PipelineV2RunParams,
+  PipelineV2TemplateDeleteParams,
+  PipelineV2TemplateDisableRequestParams,
+  PipelineV2TemplateListParams,
+  PipelineV2TemplatePublishRequestParams,
+  PipelineV2TemplateSaveParams,
+  PipelineV2TemplateShowParams,
+  PipelineV2TemplateValidateParams
+} from './pipeline-v2-params'
+import { PipelineV2WorkerSubmitParams } from './pipeline-v2-worker-params'
+import {
+  PipelineOperationDiscoveryParams,
+  PipelineOperationReconcileParams
+} from './pipeline-v3-operation-params'
+import { ParallelRequestEnvelope } from './pipeline-v3-parallel-params'
+import { PipelineV3ResourcePreviewEnvelope } from './pipeline-v3-resource-params'
+import {
+  WorkflowDiscoveryParams,
+  WorkflowDraftListParams,
+  WorkflowDraftLoadParams,
+  WorkflowDraftSaveParams,
+  WorkflowGenerateParams,
+  WorkflowPreviewParams,
+  WorkflowReleaseListParams,
+  WorkflowReleaseReadParams,
+  WorkflowRunParams,
+  WorkflowRunStatusParams,
+  WorkflowWorkspaceRecoveryParams
+} from './pipeline-v3-template-params'
+import { PipelineWebFixtureEnvelope } from './pipeline-v3-web-fixture-params'
 import {
   PluginCatalogAddParams,
   PluginCatalogRemoveParams,
@@ -2161,6 +2224,75 @@ export const RPC_PARAMS_BY_METHOD = {
   'pairing.provisionRelay': PairingProvisionRelayParamsSchema,
   'pairing.registerDeviceKey': RegisterDeviceKeyParamsSchema,
   'pairing.revokeDevice': PairingRevokeDeviceParamsSchema,
+  'pipeline.configure': PipelineConfigureParams,
+  'pipeline.context': PipelineContextParams,
+  'pipeline.describe': null,
+  'pipeline.events.v1.ack': PipelineEventAck,
+  'pipeline.events.v1.describe': null,
+  'pipeline.events.v1.page': PipelineEventPageRequest,
+  'pipeline.events.v1.snapshot': PipelineEventSelector,
+  'pipeline.events.v1.subscribe': PipelineEventSubscribe,
+  'pipeline.list': null,
+  'pipeline.pause': PipelineControlParams,
+  'pipeline.profiles': null,
+  'pipeline.receipt': PipelineReceiptParams,
+  'pipeline.reconcile': PipelineReconcileParams,
+  'pipeline.resume': PipelineControlParams,
+  'pipeline.revalidate': PipelineControlParams,
+  'pipeline.status': PipelineRunParams,
+  'pipeline.submit': PipelineSubmitParams,
+  'pipeline.v2.budget.receipt': PipelineV2RequestReceiptParams,
+  'pipeline.v2.budget.request': PipelineV2BudgetRequestParams,
+  'pipeline.v2.context': PipelineV2ContextParams,
+  'pipeline.v2.decision.receipt': PipelineV2RequestReceiptParams,
+  'pipeline.v2.decision.request': PipelineV2DecisionRequestParams,
+  'pipeline.v2.describe': PipelineV2DescribeParams,
+  'pipeline.v2.discuss': PipelineV2DiscussParams,
+  'pipeline.v2.events': PipelineV2EventsParams,
+  'pipeline.v2.list': PipelineV2ListParams,
+  'pipeline.v2.pause': PipelineV2ControlParams,
+  'pipeline.v2.profiles': PipelineV2ListParams,
+  'pipeline.v2.receipt': PipelineV2ReceiptParams,
+  'pipeline.v2.reconcile': PipelineV2ControlParams,
+  'pipeline.v2.requests': PipelineV2ListParams,
+  'pipeline.v2.resume': PipelineV2ControlParams,
+  'pipeline.v2.retry': PipelineV2ControlParams,
+  'pipeline.v2.revalidate': PipelineV2ControlParams,
+  'pipeline.v2.status': PipelineV2RunParams,
+  'pipeline.v2.submit': PipelineV2WorkerSubmitParams,
+  'pipeline.v2.template.delete': PipelineV2TemplateDeleteParams,
+  'pipeline.v2.template.disableRequest': PipelineV2TemplateDisableRequestParams,
+  'pipeline.v2.template.list': PipelineV2TemplateListParams,
+  'pipeline.v2.template.publishRequest': PipelineV2TemplatePublishRequestParams,
+  'pipeline.v2.template.receipt': PipelineV2RequestReceiptParams,
+  'pipeline.v2.template.save': PipelineV2TemplateSaveParams,
+  'pipeline.v2.template.show': PipelineV2TemplateShowParams,
+  'pipeline.v2.template.validate': PipelineV2TemplateValidateParams,
+  'pipeline.v2.trigger.bind': PipelineTriggerBindParams,
+  'pipeline.v2.trigger.run': PipelineTriggerRunParams,
+  'pipeline.v3.operation.list': PipelineOperationDiscoveryParams,
+  'pipeline.v3.operation.receipt': OperationScope,
+  'pipeline.v3.operation.reconcile': PipelineOperationReconcileParams,
+  'pipeline.v3.parallel.preserve': ParallelRequestEnvelope,
+  'pipeline.v3.parallel.receipt': ParallelRequestEnvelope,
+  'pipeline.v3.parallel.snapshot': ParallelRequestEnvelope,
+  'pipeline.v3.resource.preview': PipelineV3ResourcePreviewEnvelope,
+  'pipeline.v3.run.start': WorkflowRunParams,
+  'pipeline.v3.run.status': WorkflowRunStatusParams,
+  'pipeline.v3.template.discover': WorkflowDiscoveryParams,
+  'pipeline.v3.template.generate': WorkflowGenerateParams,
+  'pipeline.v3.template.listDrafts': WorkflowDraftListParams,
+  'pipeline.v3.template.listReleases': WorkflowReleaseListParams,
+  'pipeline.v3.template.load': WorkflowDraftLoadParams,
+  'pipeline.v3.template.preview': WorkflowPreviewParams,
+  'pipeline.v3.template.release': WorkflowReleaseReadParams,
+  'pipeline.v3.template.save': WorkflowDraftSaveParams,
+  'pipeline.v3.trigger.bind': PipelineV3TriggerBindParams,
+  'pipeline.v3.trigger.run': PipelineV3TriggerRunParams,
+  'pipeline.v3.webFixture.describe': PipelineWebFixtureEnvelope,
+  'pipeline.v3.webFixture.report': PipelineWebFixtureEnvelope,
+  'pipeline.v3.webFixture.run': PipelineWebFixtureEnvelope,
+  'pipeline.v3.workspace.recover': WorkflowWorkspaceRecoveryParams,
   'plugins.catalogAdd': PluginCatalogAddParams,
   'plugins.catalogList': null,
   'plugins.catalogRemove': PluginCatalogRemoveParams,

@@ -33,6 +33,7 @@ export type RpcDispatchStreamingOptions = Pick<
 > & {
   /** What the transport proved the caller may do; absent means this host's owner. */
   callerScope?: RpcCallerScope
+  assertCurrentAuthorization?: RpcContext['assertCurrentAuthorization']
   /** Aborts when the caller's connection closes; only for the dispatcher's own waits, never handlers. */
   connectionSignal?: AbortSignal
   /** In-process callers: runs after admission and feature waits, just before the handler; a throw
@@ -74,6 +75,7 @@ export function rpcContextFromTransport(
     plugin: options?.plugin,
     clientKind: options?.clientKind,
     callerScope: options?.callerScope,
+    assertCurrentAuthorization: options?.assertCurrentAuthorization,
     clientCapabilities: options?.clientCapabilities,
     capabilitySource: options?.capabilitySource,
     updateClientCapabilities: options?.updateClientCapabilities,

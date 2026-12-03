@@ -39,13 +39,18 @@ export function setDefaultProcessLauncher(next: ProcessLauncher | null): void {
   defaultLauncher = next
 }
 
-export function launchWithDefaultProcessLauncher(
+export function launchProcessForCapture(
   spec: ProcessSpec,
   outputCapture: 'head' | 'tail' = 'head'
-): LaunchedProcess | null {
-  return spec.launch
-    ? spec.launch(spec, outputCapture)
-    : (defaultLauncher?.(spec, outputCapture) ?? null)
+): { child: ChildProcess; launched: LaunchedProcess | null } {
+  const launched = spec.proveTreeTermination
+    ? null
+    : spec.launch
+      ? spec.launch(spec, outputCapture)
+      : (defaultLauncher?.(spec, outputCapture) ?? null)
+  const spawnSpec =
+    spec.proveTreeTermination && process.platform !== 'win32' ? { ...spec, detached: true } : spec
+  return { child: launched?.child ?? spawnProcess(spawnSpec), launched }
 }
 
 /** Best-effort root termination; tree termination is handled separately. */

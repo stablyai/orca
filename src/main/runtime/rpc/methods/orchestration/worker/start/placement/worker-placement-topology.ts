@@ -1,9 +1,7 @@
 import type { RuntimeTerminalCreate } from '../../../../../../../../shared/terminal/runtime/runtime-terminal-create-contract'
 import type { AgentLaunchPreferences } from '../../../../../../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
-import {
-  narrowStructuredLaunchSeedOptions,
-  structuredLaunchModelSeedOptions
-} from '../../../../../../../../shared/native-chat/input/session-options/native-chat-session-option-defaults'
+import { structuredLaunchModelSeedOptions } from '../../../../../../../../shared/native-chat/input/session-options/native-chat-session-option-defaults'
+import { structuredWorkerLaunchOptions } from '../launch/structured-worker-launch-options'
 import type { TuiAgent } from '../../../../../../../../shared/agent-launch/catalog/tui-agent'
 import type { CoordinatorChatPermission } from '../worker-chat-permission'
 import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../../../../../../../shared/agent-launch/permissions/agent-chat-permission-mode-option-id'
@@ -111,7 +109,7 @@ export async function createStructuredWorkerSessionForWorktree(args: {
   launchPreferences?: AgentLaunchPreferences
   effects: WorkerEffect[]
 }): Promise<Awaited<ReturnType<typeof createStructuredWorkerSession>>> {
-  const requested = narrowStructuredLaunchSeedOptions(args.launchPreferences)
+  const requested = structuredWorkerLaunchOptions(args.launchPreferences)
   const selection = requested?.model
     ? supportedStructuredSeedOptions(
         args.agent,
@@ -128,13 +126,14 @@ export async function createStructuredWorkerSessionForWorktree(args: {
     parentPermission?.mode === 'own' && parentPermission.agent !== args.agent
       ? undefined
       : parentPermission?.mode
-  const options =
-    support && inheritedMode !== undefined
-      ? {
-          ...selection,
-          [AGENT_CHAT_PERMISSION_MODE_OPTION_ID]: savedChatPermissionMode(support, inheritedMode)
-        }
-      : selection
+  const permissionMode =
+    requested?.[AGENT_CHAT_PERMISSION_MODE_OPTION_ID] ??
+    (support && inheritedMode !== undefined
+      ? savedChatPermissionMode(support, inheritedMode)
+      : undefined)
+  const options = permissionMode
+    ? { ...selection, [AGENT_CHAT_PERMISSION_MODE_OPTION_ID]: permissionMode }
+    : selection
   const created = await createStructuredWorkerSession({
     runtime: args.runtime,
     worktreeId: args.worktreeId,

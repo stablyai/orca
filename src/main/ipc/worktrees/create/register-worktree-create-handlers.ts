@@ -35,6 +35,9 @@ import { assertWslMoveRepoWritable } from '../../../persistence/moving-wsl-proje
 import { applyWorkspaceCreatePluginHook } from '../../../plugins/hooks/workspace-create-plugin-hook'
 import { withProjectWorktreeCreate } from '../../../workspaces/creation/worktree-create-in-flight'
 import { createdWorktreeLifecycleIdentity } from '../../../runtime/workspaces/lifecycle/worktree-lifecycle-event'
+import { PipelineStart } from '../../../../shared/pipelines/pipeline-contracts'
+import { workflowWorkspaceCreateAuthority } from '../../../runtime/rpc/methods/pipelines/pipeline-v3-workflow-launch'
+import { isTrustedMainRendererSender } from '../../renderer-requests/main-renderer-sender-trust'
 
 export function registerWorktreeCreateHandlers(
   context: WorktreeIpcContext,
@@ -44,8 +47,33 @@ export function registerWorktreeCreateHandlers(
 
   ipc.handle(
     'worktrees:create',
-    async (_event, rawArgs: CreateWorktreeArgs): Promise<CreateWorktreeResult> => {
+    async (event, rawArgs: CreateWorktreeArgs): Promise<CreateWorktreeResult> => {
       const args = normalizeLinkedWorkItemFields(rawArgs)
+      if (args.pipeline) {
+        const pipeline = PipelineStart.parse(args.pipeline)
+        if (
+          'release' in pipeline &&
+          !isTrustedMainRendererSender(event.sender, mainWindow.webContents.id)
+        ) {
+          throw new Error('permission_denied')
+        }
+        const result = await runtime.createManagedWorktree({
+          ...args,
+          pipeline,
+          ...('release' in pipeline && {
+            workflowCreateAuthority: workflowWorkspaceCreateAuthority({ runtime })
+          }),
+          repoSelector: `id:${args.repoId}`,
+          activate: !('release' in pipeline),
+          wslUserAct: true,
+          lineage: {
+            parentWorkspace: args.parentWorkspace,
+            crossStoreParent: args.crossStoreParent,
+            parentWorkspaceOrigin: args.parentWorkspace ? 'manual' : undefined
+          }
+        })
+        return { ...result, catalogVersion: getLocalWorktreeCatalogVersion(args.repoId) }
+      }
       // Parent Git spans without recording user branch names or remote URLs.
       return withWorktreeSpan({ stage: 'create' }, async (span) => {
         const repo = store.getRepo(args.repoId)

@@ -32,6 +32,8 @@ export type ProcessSpec = {
   serialization?: NodeSpawnOptions['serialization']
   /** 'wait-for-posix-group' also keeps the runner alive until an interrupted group is quiescent. */
   terminationBarrier?: boolean | 'wait-for-posix-group' | ProcessTerminationBarrier
+  /** Spawn directly in an owned POSIX group and report exact group or Windows tree termination. */
+  proveTreeTermination?: boolean
   /** Normal close or verified termination; native POSIX close after stop alone is insufficient. */
   onChildTerminated?: () => void
   /** Fires only when the whole process tree is proven exited; never fires on root-only fallback after a barrier stop. */
@@ -66,6 +68,11 @@ export type ProcessTerminationBarrier = {
   force: (child: ChildProcess) => Promise<boolean>
 }
 
+export type ProcessTreeTerminationProof =
+  | 'posix_group_gone'
+  | 'windows_tree_stopped'
+  | 'windows_job_empty'
+
 export type ProcessResult = {
   code: number | null
   signal: NodeJS.Signals | null
@@ -75,6 +82,7 @@ export type ProcessResult = {
   stderrBytes?: Buffer
   timedOut: boolean
   outputTruncated?: boolean
+  treeTerminationProof?: ProcessTreeTerminationProof
 }
 
 export const DEFAULT_PROCESS_TIMEOUT_MS = 30_000

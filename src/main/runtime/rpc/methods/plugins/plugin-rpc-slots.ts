@@ -1,3 +1,4 @@
+import { observePluginPipelineProfiles } from '../../../pipelines/pipeline-profile-events'
 import type { Store } from '../../../../persistence/loading-store/store'
 import type { PluginConsentRequest } from '../../../../../shared/plugins/approval/plugin-consent-request'
 import type { PluginService } from '../../../../plugins/plugin-service'
@@ -36,6 +37,7 @@ export function setPluginServiceForRpc(
   writes?: PluginServiceRpcWrites
 ): void {
   pluginServiceForRpc = service
+  observePluginPipelineProfiles(service)
   pluginServiceWritesForRpc = writes ?? null
 }
 

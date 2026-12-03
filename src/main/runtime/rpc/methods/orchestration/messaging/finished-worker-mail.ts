@@ -11,6 +11,8 @@ import {
 } from '../../../../orchestration/workers/lifecycle/worker-done-resend'
 import { isDispatchMutationMessageType } from '../../../../../../shared/rpc-contract/orchestration/orchestration-params'
 import type { MessageRouting } from '../routing'
+import { pipelineDispatchAuthority } from '../../../../orchestration/db/runs/pipeline-run-authority'
+import { pipelineCandidatePin } from '../../../../orchestration/db/dispatch-context/pipeline-candidate-pin'
 
 /** A terminal also proves its process, so a new process in the same pane is not taken for the old worker;
  *  a session caller is already bound to its own identity. */
@@ -68,6 +70,13 @@ export function finishedWorkerSend<P extends { to?: string; type?: string }>(
   }
   if (params.type === 'worker_done') {
     refuseStaleWorkerDone(db, sender, finished)
+    if (pipelineDispatchAuthority(db, finished.id) || pipelineCandidatePin(db, finished.id)) {
+      throw new OrchestrationError(
+        'dispatch_inactive',
+        `Dispatch ${finished.id} already settled. A later report cannot complete this pipeline invocation.`,
+        { effectsApplied: false }
+      )
+    }
   }
   const ownDispatch = !params.to || params.to === `dispatch:${finished.id}`
   return {

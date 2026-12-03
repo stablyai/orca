@@ -13,7 +13,7 @@ import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useTranslate } from '@/i18n/use-translate'
 import { hasBoundedCommentBodyText } from '@/lib/source-control/review/comments/comment-body-submit-state'
 import { isScreenSubmitShortcut } from '@/lib/keyboard/screen-submit-shortcut'
-import type { GitLabWorkItem } from '../../../../shared/gitlab/gitlab-types'
+import type { GitLabItemDialogProps } from './gitlab-item-dialog-types'
 import { normalizeGitLabLabels, StateBadge } from './gitlab-item-dialog-parts'
 import { GitLabConversationTab } from './gitlab-conversation-tab'
 import { GitLabDescriptionTab } from './gitlab-description-tab'
@@ -27,9 +27,9 @@ import type { GitLabReviewActions } from './use-gitlab-review-actions'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 
 type Props = {
-  item: GitLabWorkItem | null
+  item: GitLabItemDialogProps['item']
   onClose: () => void
-  onCreateWorkspace?: (item: GitLabWorkItem) => void
+  onCreateWorkspace?: GitLabItemDialogProps['onCreateWorkspace']
   state: GitLabItemDialogState
   detailsEditing: GitLabDetailsEditing
   pipelineActions: GitLabPipelineActions
@@ -247,7 +247,11 @@ export function GitLabItemDialogView({
                 </Button>
                 <div className="flex items-center gap-2">
                   {onCreateWorkspace ? (
-                    <Button variant="outline" size="sm" onClick={() => onCreateWorkspace(item)}>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => onCreateWorkspace(item, details?.body)}
+                    >
                       {t('auto.components.GitLabItemDialog.131865e231', 'Create workspace')}
                     </Button>
                   ) : null}

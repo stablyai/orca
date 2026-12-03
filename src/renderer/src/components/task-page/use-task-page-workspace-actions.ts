@@ -14,6 +14,7 @@ import {
   getGitLabWorkItemWorkspaceSeed
 } from './task-page-source-context'
 import { getTaskPageRepoSourceContext } from '../../lib/work-items/task-repo-source-context'
+import { getRepoWorkspaceCreationTargetHint } from '@/lib/workspace/creation/project-host-workspace-target'
 type TaskPageWorkspaceActionsInput = Pick<TaskPageSearchActionsModel, 'repos' | 'openModal'>
 
 export function useTaskPageWorkspaceActions<Model extends TaskPageWorkspaceActionsInput>(
@@ -21,7 +22,8 @@ export function useTaskPageWorkspaceActions<Model extends TaskPageWorkspaceActio
 ) {
   const { repos, openModal } = model
   const openComposerForItem = useCallback(
-    (item: GitHubWorkItem): void => {
+    (item: GitHubWorkItem, description?: string): void => {
+      const repo = getWorkItemRepo(repos, item)
       const linkedWorkItem: LinkedWorkItemSummary = {
         provider: 'github',
         type: item.type,
@@ -36,10 +38,14 @@ export function useTaskPageWorkspaceActions<Model extends TaskPageWorkspaceActio
       }
       openModal('new-workspace-composer', {
         linkedWorkItem,
+        taskOrigin: { url: item.url, description },
         initialGitHubWorkItem: item,
-        taskSourceContext: getTaskPageRepoSourceContext(getWorkItemRepo(repos, item), 'github'),
+        taskSourceContext: getTaskPageRepoSourceContext(repo, 'github'),
         prefilledName: getGitHubWorkItemWorkspaceSeed(item),
         initialRepoId: item.repoId,
+        initialWorkspaceTarget: repo
+          ? getRepoWorkspaceCreationTargetHint(repo, useAppStore.getState().projectHostSetups)
+          : undefined,
         enableIssueAutomation: item.type === 'issue',
         telemetrySource: 'sidebar'
       })
@@ -47,9 +53,9 @@ export function useTaskPageWorkspaceActions<Model extends TaskPageWorkspaceActio
     [openModal, repos]
   )
   const handleUseWorkItem = useCallback(
-    (item: GitHubWorkItem): void => {
+    (item: GitHubWorkItem, description?: string): void => {
       useAppStore.getState().recordFeatureInteraction('github-tasks')
-      openComposerForItem(item)
+      openComposerForItem(item, description)
     },
     [openComposerForItem]
   )
@@ -88,7 +94,8 @@ export function useTaskPageWorkspaceActions<Model extends TaskPageWorkspaceActio
     [handleUseWorkItem]
   )
   const openComposerForGitLabItem = useCallback(
-    (item: GitLabWorkItem): void => {
+    (item: GitLabWorkItem, description?: string): void => {
+      const repo = getWorkItemRepo(repos, item)
       const linkedWorkItem: LinkedWorkItemSummary = {
         provider: 'gitlab',
         type: item.type,
@@ -103,22 +110,22 @@ export function useTaskPageWorkspaceActions<Model extends TaskPageWorkspaceActio
       }
       openModal('new-workspace-composer', {
         linkedWorkItem,
-        taskSourceContext: getTaskPageRepoSourceContext(
-          getWorkItemRepo(repos, item),
-          'gitlab',
-          item.projectRef
-        ),
+        taskOrigin: { url: item.url, description },
+        taskSourceContext: getTaskPageRepoSourceContext(repo, 'gitlab', item.projectRef),
         prefilledName: getGitLabWorkItemWorkspaceSeed(item),
         initialRepoId: item.repoId,
+        initialWorkspaceTarget: repo
+          ? getRepoWorkspaceCreationTargetHint(repo, useAppStore.getState().projectHostSetups)
+          : undefined,
         telemetrySource: 'sidebar'
       })
     },
     [openModal, repos]
   )
   const handleUseGitLabItem = useCallback(
-    (item: GitLabWorkItem): void => {
+    (item: GitLabWorkItem, description?: string): void => {
       useAppStore.getState().recordFeatureInteraction('gitlab-tasks')
-      openComposerForGitLabItem(item)
+      openComposerForGitLabItem(item, description)
     },
     [openComposerForGitLabItem]
   )

@@ -12,7 +12,6 @@ import { lazyZodSchema } from '../../../../../../../../shared/schema/lazy-zod-sc
 import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
 import type { AgentMessageSender } from '../../../../../../../../shared/agent-session/journal/agent-session-message-source'
 import { OrchestrationError } from '../../../../../../orchestration/orchestration-error'
-
 export type OrchestrationWorkerLaunchSelection = {
   agent: TuiAgent | null
   model: string | null

@@ -153,7 +153,8 @@ function parseListing(
       : {}),
     origin: row.origin,
     at: row.at,
-    ...(row.complete === true ? { complete: true } : {})
+    ...(row.complete === true ? { complete: true } : {}),
+    ...(row.modelListComplete === true ? { modelListComplete: true } : {})
   }
 }
 

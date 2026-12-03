@@ -10,6 +10,7 @@ type RunCoordinatorParams = {
   coordinatorPaneKey: string | null
   /** The coordinator's bare Orca session id when it is a structured session; see orca-session-address. */
   coordinatorOrcaSessionId?: OrcaSessionId | null
+  owner?: { kind: 'pipeline'; pipelineRunId: string }
 }
 
 export function createRun(this: OrchestrationDb, params: RunCoordinatorParams): RunRow {
@@ -51,6 +52,14 @@ export function insertRunRow(
       coordinator.orcaSessionId
     )
   const address = mailboxAddressOf(coordinator)
+  if (params.owner?.kind === 'pipeline') {
+    if (address !== null || coordinator.paneKey !== null) {
+      throw new Error('A pipeline Run cannot have an external coordinator.')
+    }
+    this.db
+      .prepare('INSERT INTO pipeline_run_authorities (run_id, pipeline_run_id) VALUES (?, ?)')
+      .run(id, params.owner.pipelineRunId)
+  }
   if (address !== null) {
     this.rememberRunCoordinatorHandle(id, address)
   }

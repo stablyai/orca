@@ -38,6 +38,7 @@ export type WorktreeCreationProgressMode = 'stepped' | 'indeterminate'
 
 /** Session-only creation intent, including script checks and compatibility planning retained for Retry. */
 export type WorktreeCreationRequest = {
+  pipeline?: CreateWorktreeArgs['pipeline']
   repoId: string
   /** Execution owner retained after script preparation, including retries. */
   executionHostId?: ExecutionHostId
@@ -163,6 +164,7 @@ export type PendingWorktreeCreation = {
   // Instant folder creates retain the initiating surface; explicit opens and retries reveal progress.
   loaderVisible: boolean
   error?: string
+  workflowLaunchFailure?: 'setup_failed' | 'setup_unknown' | 'start_unconfirmed'
   provisioningLog?: string
   /** VM creates: the provisioned VM's environment checks, run before the workspace is created. */
   environmentCheck?: PendingVmEnvironmentCheck

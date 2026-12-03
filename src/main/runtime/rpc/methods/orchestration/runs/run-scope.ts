@@ -18,6 +18,7 @@ import {
   workerRunBindingRefusal
 } from '../../../../orchestration/db/runs/worker-run-binding'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
+import { assertRunHasExternalConsumer } from '../../../../orchestration/db/runs/pipeline-run-authority'
 
 export type RunScopeParams = {
   runId?: string
@@ -152,6 +153,9 @@ export function resolveRunScope(runtime: OrcaRuntimeService, params: RunScopePar
 
   if (!params.requireCurrentConsumer && explicit) {
     return explicit
+  }
+  if (explicit) {
+    assertRunHasExternalConsumer(db, explicit.id)
   }
   if (!params.callerTerminalHandle) {
     throw new OrchestrationError(
