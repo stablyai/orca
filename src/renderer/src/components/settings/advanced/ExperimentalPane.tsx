@@ -264,9 +264,10 @@ export function ExperimentalPane({
                   'auto.components.settings.ExperimentalPane.sharedCodexServers.toggleLabel',
                   'Toggle shared Codex servers'
                 )}
-                onCheckedChange={() =>
+                onCheckedChange={(checked) =>
                   updateSettings({
-                    experimentalSharedCodexServers: !sharedCodexServersEnabled
+                    experimentalSharedCodexServers: checked,
+                    experimentalSharedCodexServersUserSet: true
                   })
                 }
               />

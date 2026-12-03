@@ -4,11 +4,10 @@ import { createRequire } from 'node:module'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
+type AddonRow = { pid: number; name: string; commandLine?: string }
+
 type Addon = {
-  getProcessList: (
-    callback: (rows: { pid: number; commandLine?: string }[] | undefined) => void,
-    flags: number
-  ) => void
+  getProcessList: (callback: (rows: AddonRow[] | undefined) => void, flags: number) => void
 }
 
 const addonRequire = createRequire(import.meta.url)
@@ -37,12 +36,13 @@ describe.runIf(process.platform === 'win32')('windows-process-tree command line 
     }
   })
 
-  const scan = async (): Promise<Map<number, string>> =>
+  const scanRows = async (): Promise<AddonRow[]> =>
     new Promise((resolveScan) => {
-      addon.getProcessList((rows) => {
-        resolveScan(new Map((rows ?? []).map((row) => [row.pid, row.commandLine ?? ''])))
-      }, 2 /* ProcessDataFlag.CommandLine */)
+      addon.getProcessList((rows) => resolveScan(rows ?? []), 2 /* ProcessDataFlag.CommandLine */)
     })
+
+  const scan = async (): Promise<Map<number, string>> =>
+    new Map((await scanRows()).map((row) => [row.pid, row.commandLine ?? '']))
 
   it('was built from the patched source, not the published prebuild', () => {
     // Import inspection distinguishes patched binaries; successful require and matching output cannot.
@@ -68,6 +68,12 @@ describe.runIf(process.platform === 'win32')('windows-process-tree command line 
     expect(command).toBeDefined()
     expect(command).toContain(marker)
     expect(command!.endsWith('  "') || command!.endsWith('  ')).toBe(true)
+  })
+
+  it('lists lsass without reading its command line', async () => {
+    const lsass = (await scanRows()).filter((row) => row.name.toLowerCase() === 'lsass.exe')
+    expect(lsass).toHaveLength(1)
+    expect(lsass[0].commandLine ?? '').toBe('')
   })
 
   it('reports the querying process and most of the table', async () => {

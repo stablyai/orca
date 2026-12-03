@@ -1,4 +1,3 @@
-import type { BrowserPageAudioMuteArgs } from './browser-tab-audio-api'
 import { browserGuestDiscardApi } from './browser-bridge-guest-discard'
 import type { BrowserGuestMetadata } from '../../../shared/browser/guest-lifecycle/browser-guest-metadata'
 import type { BrowserDevToolsDockBounds } from '../../../shared/browser/devtools/browser-devtools-dock'
@@ -139,7 +138,7 @@ export const browserGuestRegistrationAndDownloadsApi = {
     colorScheme: BrowserSiteColorScheme | null
   }): Promise<BrowserPageSiteDisplay | null> =>
     ipcRenderer.invoke('browser:setPageSiteColorScheme', args),
-  setPageAudioMuted: (args: BrowserPageAudioMuteArgs): Promise<boolean> =>
+  setPageAudioMuted: (args: { browserPageId: string; muted: boolean }): Promise<boolean> =>
     ipcRenderer.invoke('browser:setPageAudioMuted', args),
   reportViewportScrollState: (args: {
     browserPageId: string

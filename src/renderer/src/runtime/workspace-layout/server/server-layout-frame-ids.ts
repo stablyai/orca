@@ -1,13 +1,10 @@
 // Translate server layout IDs into existing mirror IDs without remount; layout.apply uses the inverse rules. Frames lack handles, so bind each (host tab, leaf) from session.tabs.
 
-import { readBrowserClientHostId } from '../../browser/client-hosting/browser-client-host-identity'
-import { withoutOtherDesktopsOwnTabs } from '../frames/other-desktop-browser-tabs'
 import {
   LOCAL_EXECUTION_HOST_ID,
   toRuntimeExecutionHostId,
   type ExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
-import { createServerHandleWaits, type AwaitsServerHandle } from './server-handle-wait'
 import { toRemoteRuntimePtyId } from '../../../../../shared/remote-runtime/remote-runtime-pty-id'
 import type { TabContentType } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import {
@@ -15,15 +12,9 @@ import {
   toHostSessionTabId,
   toWebTerminalSurfaceTabId
 } from '../../../../../shared/workspace-layout/terminal-surface-id'
-import { reownedDiffEditorFileId } from '../../../../../shared/workspace-session/workspace-session-pane-ownership'
-import {
-  desktopEditorEntityId,
-  desktopEditorFile,
-  desktopEditorViewFile,
-  serverEditorEntityId,
-  serverEditorViewFile
-} from './server-layout-editor-ids'
+import { ownedEditorFileId } from '../../../../../shared/workspace-session/workspace-session-pane-ownership'
 import type {
+  PublishedEditorFile,
   PublishedPane,
   PublishedTab,
   PublishedWorkspaceLayout
@@ -67,6 +58,25 @@ function tabIdRule(kind: string): 'terminal' | 'kept' {
   return rule
 }
 
+/** A server editor tab names its file by path or by owned id; the desktop always uses the owned id. */
+function desktopEditorEntityId(
+  entityId: string,
+  layout: PublishedWorkspaceLayout,
+  environmentId: string
+): string {
+  const filePath =
+    layout.editorFiles.find(
+      (candidate) =>
+        ownedEditorFileId(candidate.filePath, layout.worktreeId, candidate.runtimeEnvironmentId) ===
+        entityId
+    )?.filePath ??
+    // Why only the path: every desktop record of a server file is owned by that server, whichever server record a bare path names.
+    (layout.editorFiles.some((candidate) => candidate.filePath === entityId) ? entityId : null)
+  return filePath === null
+    ? entityId
+    : ownedEditorFileId(filePath, layout.worktreeId, environmentId)
+}
+
 /** The handle session.tabs gives a server terminal tab's pane; null while it has none. */
 export type ServerTerminalHandleOf = (hostTabId: string, leafId: string) => string | null
 
@@ -74,25 +84,18 @@ function desktopPane(
   pane: PublishedPane,
   hostTabId: string,
   environmentId: string,
-  handleOf: ServerTerminalHandleOf,
-  awaitsHandle: AwaitsServerHandle
+  handleOf: ServerTerminalHandleOf
 ): PublishedPane {
   const { ptyId, ptyGeneration, ...rest } = pane
-  if (!ptyId) {
-    return rest
-  }
-  const handle = handleOf(hostTabId, pane.leafId)
-  // Why starting: the server's terminal exists, so the pane waits for its handle (holding typed keys) instead of
-  // creating one. The server's own status (a sleeping pane whose terminal died) wins: it says how the pane starts.
-  // The wait is bounded so a terminal that died without a status cannot hold the pane forever.
-  if (handle) {
-    return {
-      ...rest,
-      ptyId: toRemoteRuntimePtyId(handle, environmentId),
-      ...(ptyGeneration !== undefined ? { ptyGeneration } : {})
-    }
-  }
-  return awaitsHandle(hostTabId, pane.leafId) ? { status: 'starting', ...rest } : rest
+  const handle = ptyId ? handleOf(hostTabId, pane.leafId) : null
+  // A bound pane without a handle yet shows as pending, as the mirror's `pending-handle` does.
+  return handle
+    ? {
+        ...rest,
+        ptyId: toRemoteRuntimePtyId(handle, environmentId),
+        ...(ptyGeneration !== undefined ? { ptyGeneration } : {})
+      }
+    : rest
 }
 
 function desktopTab(
@@ -100,8 +103,7 @@ function desktopTab(
   layout: PublishedWorkspaceLayout,
   host: ExecutionHostId,
   environmentId: string,
-  handleOf: ServerTerminalHandleOf,
-  awaitsHandle: AwaitsServerHandle
+  handleOf: ServerTerminalHandleOf
 ): PublishedTab {
   const terminal = tabIdRule(tab.kind) === 'terminal'
   return {
@@ -112,24 +114,14 @@ function desktopTab(
       ? toWebTerminalSurfaceTabId(tab.entityId)
       : tab.kind === 'editor'
         ? desktopEditorEntityId(tab.entityId, layout, environmentId)
-        : tab.kind === 'diff'
-          ? reownedDiffEditorFileId(tab.entityId, layout.worktreeId, environmentId)
-          : tab.entityId,
+        : tab.entityId,
     executionHostId: host,
-    ...(tab.editorView
-      ? {
-          editorView: {
-            ...tab.editorView,
-            file: desktopEditorViewFile(tab.editorView.file, environmentId)
-          }
-        }
-      : {}),
     ...(tab.terminal
       ? {
           terminal: {
             ...tab.terminal,
             panes: tab.terminal.panes.map((pane) =>
-              desktopPane(pane, tab.entityId, environmentId, handleOf, awaitsHandle)
+              desktopPane(pane, tab.entityId, environmentId, handleOf)
             )
           }
         }
@@ -137,12 +129,17 @@ function desktopTab(
   }
 }
 
+function desktopEditorFile(file: PublishedEditorFile, environmentId: string): PublishedEditorFile {
+  // The server's SSH target names a host of the server's, never one of this desktop's.
+  const { externalSshTargetId: _serverTarget, ...rest } = file
+  return { ...rest, runtimeEnvironmentId: environmentId }
+}
+
 /** One workspace of a server's frames under this desktop's ids. */
 export function serverLayoutForDesktop(
   layout: PublishedWorkspaceLayout,
   environmentId: string,
-  handleOf: ServerTerminalHandleOf,
-  awaitsHandle: AwaitsServerHandle = () => true
+  handleOf: ServerTerminalHandleOf
 ): PublishedWorkspaceLayout {
   const host = toRuntimeExecutionHostId(environmentId)
   const terminalEntityByTabId = new Map(
@@ -157,9 +154,7 @@ export function serverLayoutForDesktop(
   return {
     ...layout,
     groups: layout.groups.map((group) => ({ ...group, tabIds: group.tabIds.map(tabId) })),
-    tabs: layout.tabs.map((tab) =>
-      desktopTab(tab, layout, host, environmentId, handleOf, awaitsHandle)
-    ),
+    tabs: layout.tabs.map((tab) => desktopTab(tab, layout, host, environmentId, handleOf)),
     editorFiles: layout.editorFiles.map((file) => desktopEditorFile(file, environmentId)),
     browserTabs: layout.browserTabs
   }
@@ -168,6 +163,24 @@ export function serverLayoutForDesktop(
 /** A desktop tab id as the server knows it. */
 export function serverTabIdOf(desktopTabId: string): string {
   return isWebTerminalSurfaceTabId(desktopTabId) ? toHostSessionTabId(desktopTabId) : desktopTabId
+}
+
+/** A desktop editor file id as the server knows it: its own file, owned by no environment; unchanged
+ *  when no record names it (`desktopEditorEntityId` then hands it back unchanged too). */
+export function serverEditorFileId(
+  fileId: string,
+  worktreeId: string,
+  files: readonly Pick<PublishedEditorFile, 'filePath' | 'runtimeEnvironmentId'>[]
+): string {
+  const file = files.find(
+    (candidate) =>
+      ownedEditorFileId(candidate.filePath, worktreeId, candidate.runtimeEnvironmentId) === fileId
+  )
+  return file ? ownedEditorFileId(file.filePath, worktreeId, undefined) : fileId
+}
+
+function serverEditorEntityId(entityId: string, layout: PublishedWorkspaceLayout): string {
+  return serverEditorFileId(entityId, layout.worktreeId, layout.editorFiles)
 }
 
 /** Inverse desktop-to-server layout mapping; path-named editors return as server-owned file IDs. Clear pane handles: desktop binds them, server never accepts them. */
@@ -183,12 +196,7 @@ export function desktopLayoutForServer(layout: PublishedWorkspaceLayout): Publis
         entityId:
           tab.kind === 'editor'
             ? serverEditorEntityId(tab.entityId, layout)
-            : tab.kind === 'diff'
-              ? reownedDiffEditorFileId(tab.entityId, layout.worktreeId, undefined)
-              : serverTabIdOf(tab.entityId),
-        ...(tab.editorView
-          ? { editorView: { ...tab.editorView, file: serverEditorViewFile(tab.editorView.file) } }
-          : {}),
+            : serverTabIdOf(tab.entityId),
         executionHostId: LOCAL_EXECUTION_HOST_ID,
         ...(tab.terminal
           ? {
@@ -219,44 +227,27 @@ export type ServerLayoutFrameTranslator = {
   desktopTabId: (key: string, serverTabId: string) => string
   /** A workspace as the server publishes it, under the server's ids. */
   serverLayout: (key: string) => PublishedWorkspaceLayout | undefined
-  /** When the earliest handle wait runs out, so the caller can rebind then; null when nothing waits. */
-  handleWaitDeadline: () => number | null
 }
 
 /** Retain server workspace copies and re-diff under desktop IDs; group/tab references depend on records a single delta may omit. */
 export function createServerLayoutFrameTranslator(
   environmentId: string,
-  handleOf: (worktreeId: string) => ServerTerminalHandleOf,
-  now: () => number = Date.now
+  handleOf: (worktreeId: string) => ServerTerminalHandleOf
 ): ServerLayoutFrameTranslator {
   const server = new Map<string, PublishedWorkspaceLayout>()
-  const handleWaits = createServerHandleWaits(now)
-  /** The server's copy without the tabs this desktop never draws, which `desktop` maps one to one. */
-  const shown = new Map<string, PublishedWorkspaceLayout>()
   const desktop = new Map<string, Translated>()
   /** The last server frame's stream identity, which a desktop-made frame repeats. */
   let position = { epoch: '', seq: 0 }
 
   const show = (key: string, layout: PublishedWorkspaceLayout): Translated => {
-    const drawn = withoutOtherDesktopsOwnTabs(layout, readBrowserClientHostId())
-    const wait = handleWaits.begin(key)
-    const translated = serverLayoutForDesktop(
-      drawn,
-      environmentId,
-      handleOf(layout.worktreeId),
-      wait.awaitsHandle
-    )
-    wait.end()
+    const translated = serverLayoutForDesktop(layout, environmentId, handleOf(layout.worktreeId))
     const entry = { layout: translated, index: indexPublishedLayout(translated) }
     server.set(key, layout)
-    shown.set(key, drawn)
     desktop.set(key, entry)
     return entry
   }
   const drop = (key: string): void => {
-    handleWaits.forget(key)
     server.delete(key)
-    shown.delete(key)
     desktop.delete(key)
   }
   const changeTo = (
@@ -285,9 +276,7 @@ export function createServerLayoutFrameTranslator(
     translate: (frame) => {
       switch (frame.type) {
         case 'snapshot':
-          handleWaits.clear()
           server.clear()
-          shown.clear()
           desktop.clear()
           position = { epoch: frame.epoch ?? '', seq: frame.seq ?? 0 }
           return {
@@ -311,14 +300,13 @@ export function createServerLayoutFrameTranslator(
     // Both copies list the same tabs in the same order (serverLayoutForDesktop maps one to one).
     serverTabId: (key, desktopTabId) => {
       const index = desktop.get(key)?.layout.tabs.findIndex((tab) => tab.id === desktopTabId) ?? -1
-      return index < 0 ? null : (shown.get(key)?.tabs[index]?.id ?? null)
+      return index < 0 ? null : (server.get(key)?.tabs[index]?.id ?? null)
     },
     desktopTabId: (key, serverTabId) => {
-      const index = shown.get(key)?.tabs.findIndex((tab) => tab.id === serverTabId) ?? -1
+      const index = server.get(key)?.tabs.findIndex((tab) => tab.id === serverTabId) ?? -1
       return index < 0 ? serverTabId : (desktop.get(key)?.layout.tabs[index]?.id ?? serverTabId)
     },
     serverLayout: (key) => server.get(key),
-    handleWaitDeadline: handleWaits.deadline,
     rebind: (key) => {
       const layout = server.get(key)
       const workspaces = layout ? changeTo(key, layout) : []

@@ -100,7 +100,6 @@ export async function buildRuntimePtySpawnOptions(
     isFreshSessionId: ctx.ownsNewIncarnation,
     // Host requests, including defaults, are intentional; only a live cached grid outranks them.
     requestIsUnmeasured: false,
-    startGridUnmeasured: args.startGridUnmeasured === true,
     cols: args.cols,
     rows: args.rows
   })

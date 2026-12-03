@@ -3,6 +3,15 @@ import type { BotHostUpdates } from '../../shared/rpc-contract/bots-params'
 import type { RuntimeStore } from '../runtime/construction/runtime-store-contract'
 
 export type BotEdit = BotHostUpdates | ((bot: Bot) => BotHostUpdates | null)
+export type BotAllocationCheckpoint = (draft: Bot) => Promise<void>
+type OfferStorage = Pick<
+  RuntimeStore,
+  | 'getBotOfferRow'
+  | 'saveBotOfferRow'
+  | 'saveBotOfferDraft'
+  | 'flushPendingOrThrowAsync'
+  | 'getBotsIncludingPending'
+>
 
 export type BotStore = Required<
   Pick<
@@ -16,12 +25,44 @@ export type BotStore = Required<
     | 'updateFolderWorkspace'
   >
 > &
-  Pick<RuntimeStore, 'flushPendingOrThrowAsync'>
+  OfferStorage
+
+export type BotOfferStore = BotStore & Required<OfferStorage>
+
+export function requireBotOfferStore(store: BotStore): asserts store is BotOfferStore {
+  if (
+    !store.getBotOfferRow ||
+    !store.saveBotOfferRow ||
+    !store.saveBotOfferDraft ||
+    !store.flushPendingOrThrowAsync ||
+    !store.getBotsIncludingPending
+  ) {
+    throw new Error('runtime_unavailable')
+  }
+}
 
 // Its home folder is already made or gone on disk, so the record must not wait out the save debounce: a
 // quit or crash inside it would bring back a deleted bot, or lose a new one's record beside its folder.
 export async function persistBotStore(store: BotStore): Promise<void> {
   await store.flushPendingOrThrowAsync?.({ drainToStableGeneration: false })
+}
+
+export async function saveBotChatSession(
+  store: BotStore,
+  botId: string,
+  chatSessionId: string
+): Promise<Bot> {
+  const bot = requireStoredBot(store, botId)
+  const next = { ...bot, chatSessionId, updatedAt: Date.now() }
+  store.saveBot(next)
+  // Recovery must find the same Home when its kickoff outlived a lost reply or restart.
+  if (bot.remoteOfferKickoff && bot.firstRun) {
+    await persistBotStore(store).catch((error: unknown) => {
+      store.saveBot(bot)
+      throw error
+    })
+  }
+  return next
 }
 
 function isBotStore(store: RuntimeStore | null): store is RuntimeStore & BotStore {
@@ -43,8 +84,9 @@ export function requireBotStore(store: RuntimeStore | null): BotStore {
   return store
 }
 
-export function requireStoredBot(store: BotStore, botId: string): Bot {
-  const bot = store.getBots().find((entry) => entry.id === botId)
+export function requireStoredBot(store: BotStore, botId: string, includePending = false): Bot {
+  const bots = (includePending && store.getBotsIncludingPending?.()) || store.getBots()
+  const bot = bots.find((entry) => entry.id === botId)
   if (!bot) {
     throw new Error('bot_not_found')
   }

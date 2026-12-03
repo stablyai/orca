@@ -6,9 +6,10 @@ import {
   getClientCreationActionPolicy
 } from '@/lib/workspace/creation/surface-policy/client-creation-action-policy'
 import {
-  assertBrowserPageIdUnused,
   buildBrowserPage,
-  buildWorkspaceFromPage
+  buildWorkspaceFromPage,
+  findPage,
+  findWorkspace
 } from '../pages/browser-page-records'
 import { getBrowserSessionProfileHostId } from '../hosts/browser-host-state'
 import { resolveNewBrowserTabProfile } from '../profiles/browser-new-tab-profile'
@@ -38,10 +39,15 @@ export function createBrowserTabActions(
     createBrowserTab: (worktreeId, url, options) => {
       options?.validateLinkPlacement?.(get())
       assertManagedBrowserMaterializationAllowed(get(), options?.browserRuntimeEnvironmentId)
+      const workspaceId = createBrowserUuid()
       const browserPageId = options?.browserPageId
-      // A frame-drawn server names the tab by its page, so the frame that lists it is this tab.
-      const workspaceId = (options?.namedByPage && browserPageId) || createBrowserUuid()
-      assertBrowserPageIdUnused(get(), browserPageId)
+      if (
+        browserPageId &&
+        (findWorkspace(get().browserTabsByWorktree, browserPageId) ||
+          findPage(get().browserPagesByWorkspace, browserPageId))
+      ) {
+        throw new Error(`Browser page ${browserPageId} already exists`)
+      }
       const page = buildBrowserPage(
         workspaceId,
         worktreeId,
@@ -121,7 +127,6 @@ export function createBrowserTabActions(
               ...(options?.validateLinkPlacement
                 ? { validatePlacement: options.validateLinkPlacement }
                 : {}),
-              ...(options?.namedByPage ? { id: workspaceId } : {}),
               entityId: workspaceId,
               label: browserTab.title,
               targetGroupId: options?.targetGroupId,

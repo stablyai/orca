@@ -33,9 +33,9 @@ import { moveTabAcrossPartitions } from './pane-moves/cross-partition-tab-move'
 import { writeRestorable } from './command-application/restorable-write'
 import { raisingBindingGenerations } from './pane-ownership/layout-command-binding-generations'
 import {
-  keepPartitionHeldLayout,
-  partitionHeldLayoutOf
-} from '../loading-store/workspace-sessions/held-layouts'
+  keepPartitionEditorViews,
+  partitionEditorViewsOf
+} from '../loading-store/workspace-sessions/layout-editor-views'
 import { assignWorkspaceSessionPartition } from './pane-ownership/terminal-topology-membership'
 import {
   repairDuplicatePtyPanesMutation,
@@ -62,7 +62,7 @@ type LayoutCommandRuntime = Pick<
   | 'dirtyProfileStateDomains'
   | 'writesFrozen'
   | 'ptyBindingGenerations'
-  | 'heldLayouts'
+  | 'layoutEditorViews'
 >
 
 const layoutCommandPersistenceContext = Symbol('LayoutCommandPersistence')
@@ -182,9 +182,9 @@ export class LayoutCommandPersistence {
         {
           hostId: from,
           session: commit.getSession(from),
-          views: partitionHeldLayoutOf(runtime, from)
+          views: partitionEditorViewsOf(runtime, from)
         },
-        { hostId: to, session: commit.getSession(to), views: partitionHeldLayoutOf(runtime, to) },
+        { hostId: to, session: commit.getSession(to), views: partitionEditorViewsOf(runtime, to) },
         command,
         run?.visibility
       )
@@ -193,8 +193,8 @@ export class LayoutCommandPersistence {
       }
       const viewRestores = moved.views
         ? [
-            keepPartitionHeldLayout(runtime, from, moved.views.from),
-            keepPartitionHeldLayout(runtime, to, moved.views.to)
+            keepPartitionEditorViews(runtime, from, moved.views.from),
+            keepPartitionEditorViews(runtime, to, moved.views.to)
           ]
         : []
       const sessionRestores = (

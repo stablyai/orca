@@ -23,7 +23,7 @@ export type PublishedTabRow = Omit<PublishedTab, 'terminal'> & {
 
 export type PublishedTreePane = Omit<
   PublishedPane,
-  'ptyId' | 'ptyGeneration' | 'status' | 'statusReason' | 'resumeOutcome' | 'launchStatus'
+  'ptyId' | 'ptyGeneration' | 'status' | 'statusReason' | 'resumeOutcome'
 >
 
 export type PublishedPaneTree = Pick<PublishedTerminal, 'root' | 'chatLeafId'> & {
@@ -35,13 +35,7 @@ export type PublishedPaneTree = Pick<PublishedTerminal, 'root' | 'chatLeafId'> &
 /** Separate binding/status/resume outcome from the tree so terminal starts and respawns do not rewrite it. */
 export type PublishedPaneBinding = Pick<
   PublishedPane,
-  | 'leafId'
-  | 'ptyId'
-  | 'ptyGeneration'
-  | 'status'
-  | 'statusReason'
-  | 'resumeOutcome'
-  | 'launchStatus'
+  'leafId' | 'ptyId' | 'ptyGeneration' | 'status' | 'statusReason' | 'resumeOutcome'
 >
 
 type RecordKinds = {
@@ -97,29 +91,25 @@ export function splitPublishedLayout(layout: PublishedWorkspaceLayout): Publishe
       tabId: tab.id,
       root,
       ...(chatLeafId !== undefined ? { chatLeafId } : {}),
-      panes: panes.map(
-        ({ ptyId, ptyGeneration, status, statusReason, resumeOutcome, launchStatus, ...pane }) => {
-          if (
-            ptyId !== undefined ||
-            ptyGeneration !== undefined ||
-            status !== undefined ||
-            statusReason !== undefined ||
-            resumeOutcome !== undefined ||
-            launchStatus !== undefined
-          ) {
-            bindings.push({
-              leafId: pane.leafId,
-              ...(ptyId !== undefined ? { ptyId } : {}),
-              ...(ptyGeneration !== undefined ? { ptyGeneration } : {}),
-              ...(status !== undefined ? { status } : {}),
-              ...(statusReason !== undefined ? { statusReason } : {}),
-              ...(resumeOutcome !== undefined ? { resumeOutcome } : {}),
-              ...(launchStatus !== undefined ? { launchStatus } : {})
-            })
-          }
-          return pane
+      panes: panes.map(({ ptyId, ptyGeneration, status, statusReason, resumeOutcome, ...pane }) => {
+        if (
+          ptyId !== undefined ||
+          ptyGeneration !== undefined ||
+          status !== undefined ||
+          statusReason !== undefined ||
+          resumeOutcome !== undefined
+        ) {
+          bindings.push({
+            leafId: pane.leafId,
+            ...(ptyId !== undefined ? { ptyId } : {}),
+            ...(ptyGeneration !== undefined ? { ptyGeneration } : {}),
+            ...(status !== undefined ? { status } : {}),
+            ...(statusReason !== undefined ? { statusReason } : {}),
+            ...(resumeOutcome !== undefined ? { resumeOutcome } : {})
+          })
         }
-      )
+        return pane
+      })
     })
   }
   return { workspace, tabs: rows, paneTrees, bindings, editorFiles, browserTabs }
