@@ -7,7 +7,10 @@ import { Check } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { AgentLaunchPicker } from '@/components/agent/AgentLaunchPicker'
 import { agentLaunchSetupState } from '@/components/agent/agent-launch-setup-state'
-import { useAgentPickerDraftScope } from '@/components/agent/AgentLaunchSetupButton'
+import {
+  invalidateAgentPickerDrafts,
+  useAgentPickerDraftScope
+} from '@/components/agent/AgentLaunchSetupButton'
 import { useAgentLaunchPickerInventory } from '@/components/agent/use-agent-launch-picker-inventory'
 import type { AgentPickerChoice } from '@/components/agent/agent-picker-search-rows'
 import type { NewTabAgentMenuModel } from '../agent/launch-menu/new-tab-agent-menu-model'
@@ -193,12 +196,18 @@ export function BotAgentLaunchPicker({
   }, [openEntry, observeModel, hintedModel, draftForEntry])
   // A kept setup reseeds the panel's drafts from what the bot now has.
   const scope = useAgentPickerDraftScope(JSON.stringify(value))
-  const onOpenChange = useCallback((open: boolean) => {
-    setMenuOpen(open)
-    if (!open) {
-      setCatalogAgent(undefined)
-    }
-  }, [])
+  const onOpenChange = useCallback(
+    (open: boolean) => {
+      setMenuOpen(open)
+      if (!open) {
+        setCatalogAgent(undefined)
+        if (!commitAgentOnTab) {
+          invalidateAgentPickerDrafts(scope)
+        }
+      }
+    },
+    [commitAgentOnTab, scope]
+  )
   const onPick = useCallback<ComponentProps<typeof AgentLaunchPicker>['onPick']>(
     (agent, draft, _entry, _surface, permissionPicked) => {
       const resolved = resolveBotAgentLaunchPick({
