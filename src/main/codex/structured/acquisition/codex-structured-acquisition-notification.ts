@@ -3,6 +3,7 @@ import type { CodexAppServerConnectionHandlers } from '../../app-server/codex-ap
 import type { CodexAcquisitionWindow } from './codex-structured-acquisition-window'
 import type { CodexDispatchEchoes } from '../turns/codex-structured-dispatch-echo'
 import type { CodexStructuredNotificationRetry } from '../session-lifecycle/codex-structured-notification-retry'
+import type { CodexSession } from '../session-lifecycle/codex-structured-session-state'
 import { CODEX_RECEIPT_TIMED_METHODS } from '../session-lifecycle/codex-structured-session-state'
 import {
   codexThreadIsActive,
@@ -12,7 +13,7 @@ import {
 /** Stamp provider receipt before pre-publication buffering or retry. */
 export function codexAcquisitionNotificationHandler(input: {
   acquisition: CodexAcquisitionWindow
-  liveGeneration?: () => string | undefined
+  live?: { generation: string; session: () => CodexSession | undefined }
   sessionId: string
   dispatchEchoes: CodexDispatchEchoes
   primaryThreadId: () => string | null
@@ -28,7 +29,12 @@ export function codexAcquisitionNotificationHandler(input: {
   return (method, params, replayed) => {
     const observedAt = CODEX_RECEIPT_TIMED_METHODS.has(method) ? input.now() : undefined
     const liveGeneration =
-      !replayed && isLiveCodexReceipt(input.acquisition) ? input.liveGeneration?.() : undefined
+      !replayed &&
+      isLiveCodexReceipt(input.acquisition) &&
+      input.live?.session()?.connection === input.acquisition.connection &&
+      !input.acquisition.isOverflowed
+        ? input.live?.generation
+        : undefined
     const dispatchSequenceAtReceipt =
       method === 'turn/started' ? input.dispatchEchoes.latestSequence() : undefined
     // Stamp status on receipt so buffering cannot reorder it relative to replies.

@@ -94,7 +94,7 @@ function harness() {
     })
     const receive = codexAcquisitionNotificationHandler({
       acquisition,
-      liveGeneration: () => lifecycle.acquisitionGeneration,
+      live: { generation: lifecycle.acquisitionGeneration, session: () => sessions.get(CHAT) },
       sessionId: CHAT,
       dispatchEchoes,
       primaryThreadId: () => THREAD,
