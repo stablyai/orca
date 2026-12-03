@@ -41,14 +41,15 @@ export function resolveAiVaultSessionResumeInChatForWorkspace(args: {
   const targetWorkspaceId = args.resumeState.usesSessionWorktree
     ? args.resumeState.worktreeId
     : (args.resumeState.worktreeId ?? args.activeWorkspaceId)
-  const targetWorkspacePath = targetWorkspaceId
-    ? resolveAiVaultTargetWorkspacePath(args.targetState, targetWorkspaceId)
-    : null
   const state = useAppStore.getState()
   // Like terminal resume, native resume requires the recording host, which also owns capability checks.
   const targetOwner = targetWorkspaceId
     ? resolveStructuredAgentSessionOwner(state, targetWorkspaceId)
     : null
+  const targetWorkspacePath =
+    targetWorkspaceId && targetOwner
+      ? resolveAiVaultTargetWorkspacePath(args.targetState, targetWorkspaceId, targetOwner)
+      : null
   const workspaceMatters = aiVaultSessionResumeInChatWorkspaceMatters(args.session.agent)
   const aliasDependent =
     args.session.agent !== 'pi' &&
