@@ -12,7 +12,7 @@ export function getCoordinatorApprovalsTitle(t: Translate = translate): string {
 export function getCoordinatorApprovalsDescription(t: Translate = translate): string {
   return t(
     'auto.components.settings.OrchestrationPane.coordinatorApprovalsDescription',
-    "A coordinator agent can allow a worker's permission prompt, with a reason. You still see Allow and Deny, and the first answer wins. Applies to workers running on this computer."
+    "A coordinator agent can allow a worker's permission prompt, with a reason. You still see Allow and Deny, and the first answer wins. Applies to workers running on the selected host."
   )
 }
 
