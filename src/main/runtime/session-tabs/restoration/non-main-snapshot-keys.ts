@@ -95,31 +95,49 @@ export function reconcileUnchangedRendererWorktrees(args: {
 /** Caches stored snapshot keys outside main's owned set so steady syncs avoid O(N) Set copies. */
 export class NonMainSnapshotKeyCache {
   private cache: {
+    snapshots: MobileSessionSnapshotsByWorktree
     owned: ReadonlySet<string>
-    keyRev: number
-    keys: ReadonlySet<string>
+    cursor: number
+    keys: Set<string>
   } | null = null
 
   keysOf(
     snapshots: MobileSessionSnapshotsByWorktree,
     owned: ReadonlySet<string>
   ): ReadonlySet<string> {
-    const keyRev = snapshots.keyMembershipRevision
-    if (this.cache && this.cache.owned === owned && this.cache.keyRev === keyRev) {
-      if (
-        (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') &&
-        isMainLayoutCacheOracleEnabled() &&
-        snapshots.size <= MAX_LAYOUT_CACHE_ORACLE_WORKSPACES
-      ) {
-        const expected = new Set<string>()
-        for (const worktreeId of snapshots.keys()) {
-          if (!owned.has(worktreeId)) {
-            expected.add(worktreeId)
+    const cursor = snapshots.changeCursor
+    if (this.cache && this.cache.snapshots === snapshots && this.cache.owned === owned) {
+      let reusable = this.cache.cursor === cursor
+      if (!reusable) {
+        const dirty = snapshots.changedWorktreesSince(this.cache.cursor)
+        if (dirty !== null) {
+          for (const worktreeId of dirty) {
+            if (!owned.has(worktreeId) && snapshots.has(worktreeId)) {
+              this.cache.keys.add(worktreeId)
+            } else {
+              this.cache.keys.delete(worktreeId)
+            }
           }
+          this.cache.cursor = cursor
+          reusable = true
         }
-        verifyNonMainSnapshotKeys(this.cache.keys, expected)
       }
-      return this.cache.keys
+      if (reusable) {
+        if (
+          (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') &&
+          isMainLayoutCacheOracleEnabled() &&
+          snapshots.size <= MAX_LAYOUT_CACHE_ORACLE_WORKSPACES
+        ) {
+          const expected = new Set<string>()
+          for (const worktreeId of snapshots.keys()) {
+            if (!owned.has(worktreeId)) {
+              expected.add(worktreeId)
+            }
+          }
+          verifyNonMainSnapshotKeys(this.cache.keys, expected)
+        }
+        return this.cache.keys
+      }
     }
     const keys = new Set<string>()
     for (const worktreeId of snapshots.keys()) {
@@ -127,7 +145,7 @@ export class NonMainSnapshotKeyCache {
         keys.add(worktreeId)
       }
     }
-    this.cache = { owned, keyRev, keys }
+    this.cache = { snapshots, owned, cursor, keys }
     return keys
   }
 

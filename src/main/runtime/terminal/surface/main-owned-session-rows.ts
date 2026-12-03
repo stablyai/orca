@@ -2,6 +2,7 @@
 // so a write's cost does not grow with the number of workspaces.
 
 import type { RuntimeMobileSessionTabsSnapshot } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import { WORKTREE_METADATA_DOMAINS } from '../../../persistence/profile-save-domains'
 import { withMainRowFacts } from '../../session-tabs/layout/main-session-tab-rows'
 import { mobileSnapshotUnchanged } from '../../session-tabs/publication/mobile-session-snapshot-equality'
 import type { MainTerminalSurfacesHost } from './main-terminal-surfaces-host'
@@ -11,6 +12,78 @@ import { verifyMainOwnedSessionRowsState } from './terminal-surface-oracle'
 
 function sameInputs(left: readonly unknown[], right: readonly unknown[]): boolean {
   return left.length === right.length && left.every((input, index) => input === right[index])
+}
+
+type ExternalRowCursor = { globalToken: string; viewCursor: number; heldCursor: number }
+
+export type ExternalRowChangeDeps = {
+  store: () => {
+    onStateWritten?: (listener: (domains?: readonly string[]) => void) => () => void
+  } | null
+  viewReports: {
+    readonly changeCursor: number
+    changedWorkspacesSince: (cursor: number) => ReadonlySet<string> | null
+  }
+  heldRows: {
+    readonly changeCursor: number
+    changedWorktreesSince: (cursor: number) => ReadonlySet<string> | null
+  }
+  hasHostWindow: () => boolean
+  rendererGeneration: () => string | null
+}
+
+const WORKTREE_METADATA_DOMAIN_SET: ReadonlySet<string> = new Set(WORKTREE_METADATA_DOMAINS)
+
+/** Tracks per-worktree external row input changes (view reports + held rows) and global window/meta invalidations. */
+export function createMainRowExternalChangeReader(
+  deps: ExternalRowChangeDeps
+): (since: unknown) => { cursor: unknown; dirty: ReadonlySet<string> | null } | undefined {
+  let worktreeMetaVersion = 0
+  let watchedStore: unknown = null
+  let stopWatching: (() => void) | null = null
+  return (since: unknown) => {
+    const store = deps.store()
+    if (store && !store.onStateWritten) {
+      return undefined
+    }
+    if (store !== watchedStore) {
+      stopWatching?.()
+      stopWatching =
+        store?.onStateWritten?.((domains) => {
+          if (
+            domains === undefined ||
+            domains.some((domain) => WORKTREE_METADATA_DOMAIN_SET.has(domain))
+          ) {
+            worktreeMetaVersion++
+          }
+        }) ?? null
+      watchedStore = store
+      worktreeMetaVersion++
+    }
+    const globalToken = `${deps.hasHostWindow() ? 1 : 0}:${deps.rendererGeneration() ?? ''}:${worktreeMetaVersion}`
+    const cursor: ExternalRowCursor = {
+      globalToken,
+      viewCursor: deps.viewReports.changeCursor,
+      heldCursor: deps.heldRows.changeCursor
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: opaque cursor created by this reader.
+    const prev = since as ExternalRowCursor | undefined
+    if (!prev || prev.globalToken !== globalToken) {
+      return { cursor, dirty: null }
+    }
+    const viewDirty = deps.viewReports.changedWorkspacesSince(prev.viewCursor)
+    const heldDirty = deps.heldRows.changedWorktreesSince(prev.heldCursor)
+    if (!viewDirty || !heldDirty) {
+      return { cursor, dirty: null }
+    }
+    const dirty =
+      viewDirty.size === 0
+        ? heldDirty
+        : heldDirty.size === 0
+          ? viewDirty
+          : new Set([...viewDirty, ...heldDirty])
+    return { cursor, dirty }
+  }
 }
 
 export class MainOwnedSessionRows {
@@ -31,11 +104,9 @@ export class MainOwnedSessionRows {
   /** The worktreeIds set last checked for removed workspaces; an identical set means none left. */
   private checkedWorktrees: ReadonlySet<string> | null = null
   private checkedRevision = -1
-  private seededAll = false
-  private checkedViewRevision = -1
-  private checkedHasHostWindow: boolean | null = null
-  private checkedMetadataVersion = -1
-  private readonly browserRowWorktrees = new Set<string>()
+  private allSeeded = false
+  private readonly browserWorktrees = new Set<string>()
+  private externalCursor: unknown = undefined
 
   constructor(
     private readonly index: TerminalSurfaceIndex,
@@ -56,13 +127,14 @@ export class MainOwnedSessionRows {
       isMainLayoutCacheOracleEnabled()
         ? new Set(this.rowsFrom.keys())
         : null
+    const external = !targetOnly ? this.host.externalRowChanges?.(this.externalCursor) : undefined
     const sameWorktrees = surfaces.worktreeIds === this.checkedWorktrees
     // Forget removed workspaces whenever the owned set was rebuilt (size alone misses replacements).
     if (!sameWorktrees) {
       for (const gone of this.rowsFrom.keys()) {
         if (!surfaces.worktreeIds.has(gone)) {
           this.rowsFrom.delete(gone)
-          this.browserRowWorktrees.delete(gone)
+          this.browserWorktrees.delete(gone)
           // Its last tab closed, so main holds no layout for it: no closed row may stay listed.
           if (this.write(gone, held.get(gone), emptyRows(gone))) {
             anyChanged = true
@@ -70,45 +142,24 @@ export class MainOwnedSessionRows {
         }
       }
       this.checkedWorktrees = surfaces.worktreeIds
+      this.allSeeded = false
     }
     const incrementalWorktrees =
       !targetOnly && changedOnly && sameWorktrees
         ? this.index.changedWorktreesSince(this.checkedRevision)
         : null
-    let scopedCandidates: Iterable<string> | null = null
     if (!targetOnly) {
       this.checkedRevision = this.index.revisionNow()
-      const state = this.host.rowRefreshState?.() ?? null
-      const dirtyHeld = state?.consumeDirtyHeldRows() ?? 'all'
-      if (
-        changedOnly &&
-        sameWorktrees &&
-        this.seededAll &&
-        incrementalWorktrees !== null &&
-        state !== null &&
-        dirtyHeld !== 'all' &&
-        state.viewRevision === this.checkedViewRevision &&
-        state.hasHostWindow === this.checkedHasHostWindow &&
-        state.metadataVersion === this.checkedMetadataVersion
-      ) {
-        const scoped = new Set<string>(incrementalWorktrees)
-        for (const worktreeId of dirtyHeld) {
-          scoped.add(worktreeId)
-        }
-        for (const worktreeId of this.browserRowWorktrees) {
-          scoped.add(worktreeId)
-        }
-        scopedCandidates = scoped
-      } else {
-        this.seededAll = true
-        if (state) {
-          this.checkedViewRevision = state.viewRevision
-          this.checkedHasHostWindow = state.hasHostWindow
-          this.checkedMetadataVersion = state.metadataVersion
-        }
-      }
     }
-    for (const worktreeId of targetOnly ?? scopedCandidates ?? surfaces.worktreeIds) {
+    const externalDirty = external?.dirty ?? null
+    const candidates: Iterable<string> =
+      targetOnly ??
+      (changedOnly && sameWorktrees && this.allSeeded && incrementalWorktrees && externalDirty
+        ? externalDirty.size === 0 && this.browserWorktrees.size === 0
+          ? incrementalWorktrees
+          : new Set([...incrementalWorktrees, ...externalDirty, ...this.browserWorktrees])
+        : surfaces.worktreeIds)
+    for (const worktreeId of candidates) {
       if (!surfaces.worktreeIds.has(worktreeId)) {
         continue
       }
@@ -156,9 +207,9 @@ export class MainOwnedSessionRows {
         (this.index.lastOwnedProjectionOf(worktreeId)?.workspace.browserTabs?.length ?? 0) > 0 ||
         (nextHeld?.tabs.some((tab) => tab.type === 'browser') ?? false)
       if (hasBrowserRows) {
-        this.browserRowWorktrees.add(worktreeId)
+        this.browserWorktrees.add(worktreeId)
       } else {
-        this.browserRowWorktrees.delete(worktreeId)
+        this.browserWorktrees.delete(worktreeId)
       }
       this.rowsFrom.set(worktreeId, {
         rowInputs,
@@ -169,6 +220,10 @@ export class MainOwnedSessionRows {
         unreported,
         hasBrowserRows
       })
+    }
+    if (!targetOnly) {
+      this.allSeeded = true
+      this.externalCursor = this.host.externalRowChanges?.(undefined)?.cursor
     }
     if (
       (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') &&

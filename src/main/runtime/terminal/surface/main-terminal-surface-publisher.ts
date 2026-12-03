@@ -190,14 +190,11 @@ export class MainSurfacePublisher {
   }
 
   /** A terminal registered: main's panes reflect it now, in the same push, not at a later sync. */
-  terminalRegistered(ptyId: string): void {
-    const registered = this.host.registered(ptyId)
-    const routeChanged = this.index.invalidateRoutingFor(
-      registered?.worktreeId ? [registered.worktreeId] : undefined
-    )
-    if (routeChanged) {
-      this.host.reads()?.invalidateRoutes?.()
-    }
+  terminalRegistered(ptyId: string, worktreeId?: string): void {
+    const scopeWorktree = worktreeId ?? this.host.registered(ptyId)?.worktreeId
+    const scope = scopeWorktree ? [scopeWorktree] : undefined
+    this.index.invalidateRouting(scope)
+    this.host.reads()?.invalidateRoutes?.(scope)
     if (!this.started) {
       return
     }
@@ -238,17 +235,15 @@ export class MainSurfacePublisher {
   /** A pane's terminal came or went: its record changes with no layout change, so reinstall.
    *  `worktreeIds`: the workspaces whose panes bind it; only their rows change (absent: every workspace). */
   terminalChanged(worktreeIds?: Iterable<string>): void {
-    const targets = worktreeIds ? [...worktreeIds] : undefined
-    const routeChanged = this.index.invalidateRoutingFor(targets)
-    if (routeChanged) {
-      this.host.reads()?.invalidateRoutes?.()
-    }
+    const scope = worktreeIds ? [...worktreeIds] : undefined
+    this.index.invalidateRouting(scope)
+    this.host.reads()?.invalidateRoutes?.(scope)
     // A binding main made before its terminal connected reaches the held rows now.
-    if (!targets) {
+    if (!scope) {
       this.schedule({ force: true, refresh: 'all' })
       return
     }
-    for (const worktreeId of targets) {
+    for (const worktreeId of scope) {
       this.refreshAlso.add(worktreeId)
     }
     this.schedule({ force: true })

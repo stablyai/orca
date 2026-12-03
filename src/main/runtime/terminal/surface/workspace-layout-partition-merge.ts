@@ -147,6 +147,18 @@ function patchBesideRecord<T>(
   return next
 }
 
+export type PartitionMergeSlice = {
+  workspaces: Readonly<Record<string, LoadedWorkspaceLayout['layout']['workspaces'][string]>>
+  desktopView: Pick<
+    LoadedWorkspaceLayout['desktopView'],
+    'groups' | 'lastFocusedAt' | 'panes' | 'editorDrafts'
+  >
+  facts: Pick<
+    LoadedWorkspaceLayout['facts'],
+    'tabLabels' | 'terminalRows' | 'scrollback' | 'browserTabs'
+  >
+}
+
 /** Swap the reloaded workspaces' entries into copies; untouched workspaces and untouched beside maps keep their objects. */
 export function mergeReloadedPartition(
   previous: LoadedWorkspaceLayoutRead,
@@ -171,6 +183,29 @@ export function mergeReloadedPartition(
       }
     }
   }
+  return mergePartitionSlice(
+    previous,
+    { workspaces: part.layout.workspaces, desktopView: part.desktopView, facts: part.facts },
+    session,
+    keys,
+    removedRows,
+    removedLeaves,
+    rank,
+    allSubsumed
+  )
+}
+
+/** Merge a coalesced partial slice into `previous`, using pre-collected removed row/leaf ids from `previous`. */
+export function mergePartitionSlice(
+  previous: LoadedWorkspaceLayoutRead,
+  part: PartitionMergeSlice,
+  session: WorkspaceSessionState,
+  keys: readonly string[],
+  removedRows: readonly string[],
+  removedLeaves: readonly string[],
+  rank: ReadonlyMap<string, number> | null,
+  allSubsumed: ReadonlyMap<string, string> | null
+): LoadedWorkspaceLayoutRead {
   const view = {
     // Borrows the Store's read-only view maps directly; partition readers must not mutate desktopView.
     ...pickStoredFields(session, VIEW_SESSION_FIELDS),
@@ -207,7 +242,7 @@ export function mergeReloadedPartition(
   if (keys.length > 0) {
     workspaces = { ...previous.layout.workspaces }
     for (const key of keys) {
-      workspaces[key] = part.layout.workspaces[key]!
+      workspaces[key] = part.workspaces[key]!
     }
   }
   const ordered = rank

@@ -1,4 +1,5 @@
 // Reload only the workspaces a write reported, plus every workspace sharing a Loader ref with them; null whenever the partial result could differ from a whole load.
+// Clean sliced commits project directly from the records just written, and merging large partition maps is deferred until `loaded` is read.
 
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { ReverseIndexedMap } from '../../../../shared/collections/reverse-indexed-map'
@@ -13,44 +14,31 @@ import {
   storedShareRefs,
   workspaceMembership
 } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-slice'
-import type {
-  LoadedWorkspaceLayoutRead,
-  WorkspaceLayoutLoadContext
-} from '../../../../shared/workspace-layout/persistence/workspace-layout-load-types'
+import type { WorkspaceLayoutLoadContext } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-types'
+import type { WorkspaceLayout } from '../../../../shared/workspace-layout/workspace-layout-model'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+import { projectCommittedSliceRecords } from './committed-slice-partition-projection'
 import {
-  collectSubsumed,
-  mergeReloadedPartition,
-  recordPartialReloadDelta
-} from './workspace-layout-partition-merge'
+  buildPendingMerge,
+  extractWorkspaceSlice,
+  makeDeferredPartitionLoad,
+  type PartitionLoad,
+  type PartitionRefs,
+  type WorkspacePartialSlice
+} from './deferred-partition-merge'
+
+export type { PartitionLoad }
 
 /** Past this many tied workspaces a whole load is as cheap and simpler to trust. */
 const MAX_RELOADED_WORKSPACES = 64
 
-/** What a whole load learned about how the partition's workspaces tie together. */
-type PartitionRefs = {
-  byKey: ReverseIndexedMap<string, ReadonlySet<string>, string>
-  /** Partition order as of the last whole load or tied reload, and map membership. */
-  rank: Map<string, number>
-  membership: Map<string, number>
-  subsumedByKey: Map<string, ReadonlyMap<string, string>>
-}
+const hasEntries = (record: Readonly<Record<string, unknown>> | undefined): boolean =>
+  record !== undefined && Object.keys(record).length > 0
 
-export type PartitionLoad = {
-  loaded: LoadedWorkspaceLayoutRead
-  /** Absent when no part of the partition can reload alone. */
-  refs?: PartitionRefs
-}
-
-function hasEntries(record: Readonly<Record<string, unknown>> | undefined): boolean {
-  return record !== undefined && Object.keys(record).length > 0
-}
-
-function hasRowWithoutLayout(session: WorkspaceSessionState): boolean {
-  return Object.values(session.tabsByWorktree ?? {}).some((rows) =>
+const hasRowWithoutLayout = (session: WorkspaceSessionState): boolean =>
+  Object.values(session.tabsByWorktree ?? {}).some((rows) =>
     rows.some((row) => !session.terminalLayoutsByTabId?.[row.id])
   )
-}
 
 export function loadWholePartition(
   hostId: ExecutionHostId,
@@ -92,10 +80,28 @@ export function reloadWorkspaces(
   session: WorkspaceSessionState,
   written: ReadonlySet<string>,
   context: WorkspaceLayoutLoadContext
-): { load: PartitionLoad; keys: readonly string[] } | null {
+): {
+  load: PartitionLoad
+  workspaces: ReadonlyMap<string, WorkspaceLayout>
+  keys: readonly string[]
+} | null {
   const { refs } = previous
   if (!refs || hasEntries(session.terminalSurfaceTombstonesByPaneKey)) {
     return null
+  }
+  const direct = projectCommittedSliceRecords(hostId, refs, session, written, context)
+  if (direct) {
+    const pending = buildPendingMerge(previous, session, direct.slices, refs.byKey, false)
+    for (const [key, all] of direct.nextRefs) {
+      refs.byKey.set(key, all)
+      refs.membership.set(key, workspaceMembership(session, key))
+      refs.subsumedByKey.delete(key)
+    }
+    return {
+      load: makeDeferredPartitionLoad(refs, pending),
+      workspaces: direct.workspaces,
+      keys: direct.keys
+    }
   }
   const tied = tiedWorkspaces(refs, session, written)
   if (!tied) {
@@ -127,6 +133,8 @@ export function reloadWorkspaces(
     subsumedElsewhere
   )
   const nextRefs = new Map<string, ReadonlySet<string>>()
+  const workspacesByKey = new Map<string, WorkspaceLayout>()
+  const slicesByKey = new Map<string, WorkspacePartialSlice>()
   for (const key of keys) {
     const workspace = part.loaded.layout.workspaces[key]
     if (!workspace) {
@@ -142,18 +150,10 @@ export function reloadWorkspaces(
       }
     }
     nextRefs.set(key, all)
+    workspacesByKey.set(key, workspace)
+    slicesByKey.set(key, extractWorkspaceSlice(key, workspace, part.loaded))
   }
-  const allSubsumed = collectSubsumed(subsumedElsewhere, part.subsumedByKey)
-  const loaded = mergeReloadedPartition(
-    previous.loaded,
-    part.loaded,
-    session,
-    keys,
-    refs.byKey,
-    moved ? rank : null,
-    allSubsumed
-  )
-  recordPartialReloadDelta(loaded, { previous: previous.loaded, keys, moved })
+  const pending = buildPendingMerge(previous, session, slicesByKey, refs.byKey, moved)
   refs.rank = rank
   for (const [key, all] of nextRefs) {
     refs.byKey.set(key, all)
@@ -165,7 +165,7 @@ export function reloadWorkspaces(
       refs.subsumedByKey.delete(key)
     }
   }
-  return { load: { loaded, refs }, keys }
+  return { load: makeDeferredPartitionLoad(refs, pending), workspaces: workspacesByKey, keys }
 }
 
 /** The written workspaces closed under shared refs, old and new, with their stored refs; null past the cap or for a workspace whose legacy rows only a whole load resolves. */

@@ -27,6 +27,8 @@ export type MainRowStatusMembersContext = {
 /** Tracks which main-owned workspaces' replica status members are current so steady syncs scan only dirty workspaces. */
 export class MainRowStatusMembersCollector {
   private readonly statusMembersFrom = new Map<string, RuntimeMobileSessionTabsSnapshot>()
+  private snapshots: MobileSessionSnapshotsByWorktree | null = null
+  private heldCursor = -1
   private seeded = false
   private lastOwnership: ReadonlySet<string> | null = null
 
@@ -43,7 +45,13 @@ export class MainRowStatusMembersCollector {
       return
     }
     const { owned, snapshots, tabs, leaves, getLeafKey } = context
-    const dirty = snapshots.consumeStatusMemberDirtyWorktrees()
+    const nextCursor = snapshots.changeCursor
+    const dirty =
+      this.seeded && this.snapshots === snapshots
+        ? snapshots.changedWorktreesSince(this.heldCursor)
+        : null
+    this.snapshots = snapshots
+    this.heldCursor = nextCursor
     if (!owned || owned.size === 0) {
       this.lastOwnership = owned
       return
@@ -53,7 +61,7 @@ export class MainRowStatusMembersCollector {
         ? new Set([...rawBindings.keys()].flatMap((paneKey) => parsePaneKey(paneKey)?.tabId ?? []))
         : null
     let candidates: Iterable<string> | null = null
-    if (this.seeded && dirty !== 'all') {
+    if (this.seeded && dirty !== null) {
       let allBoundWorktreesKnown = true
       const scoped = new Set<string>()
       for (const worktreeId of changedMobileWorktrees) {

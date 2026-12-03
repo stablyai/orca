@@ -8,6 +8,7 @@ import type {
   ScopedTitleAuthorityObserver
 } from './runtime-session-state-types'
 import { randomUUID } from 'node:crypto'
+import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../shared/workspace-layout/layout-owner-switch'
 import { mainBindsUnendedTerminal } from '../terminal/surface/main-pane-verdict'
 import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
 import type { TerminalAgent } from '../../../shared/agent-status/identity/terminal-agent'
@@ -149,6 +150,9 @@ export abstract class OrcaRuntimeWithRuntimeId extends RuntimeBotConstructionHoo
     stored: RuntimeMobileSessionTabsSnapshot
   ): RuntimeMobileSessionTabsSnapshot {
     const bumped = { ...stored, snapshotVersion: stored.snapshotVersion + 1 }
+    if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
+      return this.storeMobileSessionSnapshot(worktreeId, bumped)
+    }
     this.mobileSessionTabsByWorktree.set(worktreeId, bumped)
     return bumped
   }

@@ -48,13 +48,6 @@ export type MainTerminalSurfacesHost = {
   fenceRowsReadOnly?: (rows: RuntimeMobileSessionTabsSnapshot) => RuntimeMobileSessionTabsSnapshot
   /** The client view a workspace's rows follow (view-facts/workspace-view-reports.ts). */
   viewOf: (worktreeId: string) => WorkspaceViewReport | null
-  /** Optional incremental-skip state for `MainOwnedSessionRows.refresh(undefined, true)`. */
-  rowRefreshState?: () => {
-    viewRevision: number
-    hasHostWindow: boolean
-    metadataVersion: number
-    consumeDirtyHeldRows: () => ReadonlySet<string> | 'all'
-  } | null
   /** The epoch main's rows go out under: the host window's generation, else a headless epoch
    *  (headless activation reads that prefix), kept while the publisher stays the same. */
   publicationEpoch: (previous: string | undefined) => string
@@ -68,4 +61,8 @@ export type MainTerminalSurfacesHost = {
     held: RuntimeMobileSessionTabsSnapshot,
     row: RuntimeMobileSessionBrowserTab
   ) => boolean
+  /** External non-layout row changes since `since`; `dirty === null` means refresh all workspaces. */
+  externalRowChanges?: (
+    since: unknown
+  ) => { cursor: unknown; dirty: ReadonlySet<string> | null } | undefined
 }

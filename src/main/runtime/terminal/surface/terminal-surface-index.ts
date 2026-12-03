@@ -110,14 +110,9 @@ export class TerminalSurfaceIndex {
     this.hasStateWatcher = false
   }
 
-  /** Routing may have changed with no write (a terminal registering moves a workspace). */
-  invalidateRouting(): void {
-    this.routesStale = true
-  }
-
   /** Invalidate routing only if host list, listing token, or any affected workspace's home changed. */
-  invalidateRoutingFor(worktreeIds?: Iterable<string>): boolean {
-    if (!this.current || !this.hasStateWatcher || !worktreeIds) {
+  invalidateRouting(worktreeIds?: Iterable<string>): boolean {
+    if (!this.current || !this.hasStateWatcher || !worktreeIds || this.routes.size === 0) {
       this.routesStale = true
       return true
     }

@@ -33,11 +33,15 @@ export function startedMainTerminalSurfaces(runtime: SurfacesOwner): MainSurface
 }
 
 /** A terminal registered: routing may move, so the index re-reads it even before any graph. */
-export function mainTerminalRegistered(runtime: SurfacesOwner, ptyId: string): void {
+export function mainTerminalRegistered(
+  runtime: SurfacesOwner,
+  ptyId: string,
+  worktreeId?: string
+): void {
   if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
     return
   }
-  byRuntime.get(runtime)?.terminalRegistered(ptyId)
+  byRuntime.get(runtime)?.terminalRegistered(ptyId, worktreeId)
 }
 
 /** Main graphs include headless panes; graph membership alone no longer proves the window lists a tab. */

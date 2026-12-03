@@ -77,6 +77,7 @@ export function loadPaneChange(
   ids: PaneCommandIds
 ): {
   loaded: LoadedWorkspaceLayout
+  sliced: boolean
   write?: (after: WorkspaceSessionState) => WorkspaceSessionState | null
 } {
   const { loaded, slice } =
@@ -90,11 +91,13 @@ export function loadPaneChange(
   if ((import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') && slice !== undefined) {
     noteSliceUsedForOracle()
   }
+  const sliced = slice !== undefined
   if (!slice && !ORCA_LAYOUT_OWNER_IS_MAIN) {
-    return { loaded }
+    return { loaded, sliced }
   }
   return {
     loaded,
+    sliced,
     write: (after) => {
       const before = saveWorkspaceLayout(loaded)
       const patched = !slice
