@@ -10,6 +10,7 @@ import {
   type CodexAppServerRequestError
 } from '../../app-server/codex-app-server-request-error'
 import type { CodexAppServerConnection } from '../../app-server/codex-app-server-connection-types'
+import { waitForCodexThreadClosings } from '../../app-server/codex-thread-closings'
 import type { CodexStructuredPermissionPolicy } from '../../../../shared/agent-launch/permissions/codex-permission-policy'
 import { readCodexThreadId } from '../../app-server/codex-structured-thread-facts'
 import {
@@ -120,7 +121,7 @@ export async function openCodexThread(
       threadId: resumeThreadId,
       ...threadSettings
     }
-    const resume = (): Promise<unknown> => {
+    const requestResume = (): Promise<unknown> => {
       throwIfSignalAborted(signal)
       return connection.request(
         'thread/resume',
@@ -128,6 +129,22 @@ export async function openCodexThread(
         { timeoutMs }
       )
     }
+    let retriedClosing = false
+    const resume = (): Promise<unknown> =>
+      requestResume().catch(async (error: unknown) => {
+        if (
+          !retriedClosing &&
+          isCodexAppServerRequestError(error) &&
+          error.method === 'thread/resume' &&
+          error.code === -32600 &&
+          /\bthread\s+(\S+)\s+is closing\b/i.exec(error.message)?.[1] === resumeThreadId
+        ) {
+          retriedClosing = true
+          await waitForCodexThreadClosings(resumeThreadId, signal)
+          return requestResume()
+        }
+        throw error
+      })
     // An archived thread was saved, so it is never replaced by a new one.
     let archived = false
     try {

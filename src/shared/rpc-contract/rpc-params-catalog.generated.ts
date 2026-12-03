@@ -230,6 +230,7 @@ import {
 import {
   BotAccessDecide,
   BotAccessRedeem,
+  BotAgentChoices,
   BotCreate,
   BotCreateOfferRequest,
   BotDelete,
@@ -1427,7 +1428,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'bots.access.list': null,
   'bots.access.redeem': BotAccessRedeem,
   'bots.activity': BotActivityRead,
-  'bots.agentChoices': null,
+  'bots.agentChoices': BotAgentChoices,
   'bots.avatar.read': BotAvatarRead,
   'bots.avatar.slackIcon.upload': BotSlackIconUpload,
   'bots.avatar.slackIcon.wanted': BotSlackIconWanted,

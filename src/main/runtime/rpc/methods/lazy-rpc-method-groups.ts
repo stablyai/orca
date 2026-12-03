@@ -1,3 +1,4 @@
+import { LAZY_PIPELINE_RPC_METHOD_GROUP } from './lazy-pipeline-rpc-method-group'
 import { ORCAD_TERMINAL_CENSUS_METHOD } from '../../../../shared/remote-runtime/orcad-lifecycle/orcad-terminal-census'
 import { ACCOUNT_STREAMING_METHOD_NAMES } from './accounts/account-streaming-method-names'
 import { AUTO_NAME_RPC_METHODS } from '../../../../shared/worktree/branch-auto-rename-attempt'
@@ -11,6 +12,7 @@ import { LAZY_INTEGRATION_RPC_METHOD_GROUPS } from './lazy-integration-rpc-metho
 export const DEFAULT_LAZY_RPC_METHOD_GROUPS: readonly LazyRpcMethodGroup[] = [
   ...LAZY_INTEGRATION_RPC_METHOD_GROUPS,
   ...LAZY_HOST_RPC_METHOD_GROUPS,
+  LAZY_PIPELINE_RPC_METHOD_GROUP,
   prefixRpcMethodGroup(['ssh.'], async () => (await import('./ssh/ssh')).SSH_METHODS),
   prefixRpcMethodGroup(['plugins.'], async () => {
     const [

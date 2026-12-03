@@ -19,7 +19,7 @@ it('keeps pipeline Run generations and unread mail fenced across an additive upg
       'DROP TABLE pipeline_candidate_pins; DROP TABLE pipeline_run_authorities; PRAGMA user_version = 51'
     )
     const upgraded = h.reopenDatabase()
-    expect(upgraded.db.pragma('user_version', { simple: true })).toBe(54)
+    expect(upgraded.db.pragma('user_version', { simple: true })).toBe(55)
     const oldOwner = upgraded.createRun(params)
     upgraded.db.prepare('INSERT INTO pipeline_run_authorities (run_id) VALUES (?)').run(oldOwner.id)
     upgraded.db.exec(
