@@ -5,7 +5,44 @@ import { openAgentSettingsAction } from '@/components/settings/navigation/open-a
 import type { PublicKnownRuntimeEnvironment } from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import type { RuntimeClientEvent } from '../../../../shared/remote-runtime/session-graph/runtime-client-events'
 
+const STORAGE_KEY = 'orca.remote-agent-hook-notices'
+const MAX_REMEMBERED_HOSTS = 1024
 const shown = new Set<string>()
+let historyLoaded = false
+
+function rememberNotice(key: string): boolean {
+  if (!historyLoaded) {
+    historyLoaded = true
+    try {
+      const persisted: unknown = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '[]')
+      if (Array.isArray(persisted)) {
+        for (const recorded of persisted.slice(-MAX_REMEMBERED_HOSTS)) {
+          if (typeof recorded === 'string') {
+            shown.add(recorded)
+          }
+        }
+      }
+    } catch {
+      // Keep deduplication within the window when storage is unavailable.
+    }
+  }
+  if (shown.has(key)) {
+    return false
+  }
+  if (shown.size === MAX_REMEMBERED_HOSTS) {
+    const oldest = shown.values().next().value
+    if (oldest !== undefined) {
+      shown.delete(oldest)
+    }
+  }
+  shown.add(key)
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify([...shown]))
+  } catch {
+    // The in-memory copy still deduplicates reconnects.
+  }
+  return true
+}
 
 export function showRemoteAgentHookInstallToast(
   host: Pick<
@@ -17,18 +54,8 @@ export function showRemoteAgentHookInstallToast(
   if (agents.length === 0) {
     return
   }
-  const key = `orca.remote-agent-hook-notice:${host.hostKeyFingerprint ?? host.id}`
-  if (shown.has(key)) {
+  if (!rememberNotice(host.hostKeyFingerprint ?? host.id)) {
     return
-  }
-  shown.add(key)
-  try {
-    if (localStorage.getItem(key) === '1') {
-      return
-    }
-    localStorage.setItem(key, '1')
-  } catch {
-    // A storage-restricted client can still deduplicate reconnects in this window.
   }
 
   const target = { kind: 'environment', environmentId: host.id } as const
@@ -45,7 +72,8 @@ export function showRemoteAgentHookInstallToast(
       ),
       duration: Number.POSITIVE_INFINITY,
       closeButton: true,
-      action: {
+      action: settingsAction,
+      cancel: {
         label: translate('remoteAgentHookNotice.undo', 'Undo'),
         onClick: () => {
           void Promise.allSettled(
@@ -62,7 +90,10 @@ export function showRemoteAgentHookInstallToast(
               results.some(
                 (result) =>
                   result.status === 'rejected' ||
-                  result.value.statuses.some((status) => status.state === 'error')
+                  result.value.statuses.length === 0 ||
+                  result.value.statuses.some(
+                    (status) => status.state === 'error' || status.managedHooksPresent
+                  )
               )
             ) {
               toast.error(
@@ -74,8 +105,7 @@ export function showRemoteAgentHookInstallToast(
             }
           })
         }
-      },
-      cancel: settingsAction
+      }
     }
   )
 }

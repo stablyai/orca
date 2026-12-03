@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { setImmediate } from 'node:timers/promises'
 import { afterEach, expect, it, vi } from 'vitest'
+import { installFakeAppEnvironment } from '../../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
 import { getDefaultSettings } from '../../../shared/orca-profiles/constants'
 import { RemoteRuntimeSharedControlConnection } from '../../../shared/remote-runtime/control/remote-runtime-shared-control-connection'
 import { pairedRuntimeConnectionFromOffer } from '../../../shared/remote-runtime/pairing/paired-runtime-connection'
@@ -13,6 +14,8 @@ import { MANAGED_AGENT_HOOK_TARGETS } from '../../../shared/agent-hook-listener/
 import type { RuntimeClientEventStreamMessage } from '../../../shared/remote-runtime/session-graph/runtime-client-events'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import type { BackendServiceCleanup } from '../../backend/service-composition'
+import { claudeHookService } from '../../claude/hook-service'
+import { hasPriorManagedHookConfiguration } from '../../claude/hooks/prior-managed-hook-configuration'
 import { startOrcadManagedAgentHooks } from '../../orcad/host-runtime/orcad-managed-agent-hooks'
 import { createOrcadRuntimeRpcServer } from '../../orcad/host-runtime/orcad-runtime-rpc'
 import { partialRuntimeStore } from '../../runtime/construction/test-context/runtime-store-partial-fixture'
@@ -194,6 +197,18 @@ it.each([
     expect(notices[0].agents).toEqual(['claude'])
 
     if (mode === 'desktop') {
+      const stale = await remote.request(
+        'agentHooks.decide',
+        {
+          agent: 'claude',
+          decision: 'declined',
+          undoInstallId: 'b01c09b7-f73c-4b49-93d8-6f1ad25f0d22'
+        },
+        5000
+      )
+      expect(stale).toMatchObject({ ok: true, result: { statuses: [] } })
+      expect(settings.agentHookConsent?.claude).toBe('granted')
+      expect(await readFile(configFile, 'utf8')).toContain('claude-hook')
       const decline = await remote.request(
         'agentHooks.decide',
         { agent: 'claude', decision: 'declined', undoInstallId: notices[0].installId },
@@ -207,3 +222,21 @@ it.each([
     }
   }
 )
+
+it('detects existing Claude account hooks when the default config is empty', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'orca-prior-remote-hooks-'))
+  cleanups.push(() => rm(dir, { recursive: true, force: true }))
+  const home = join(dir, 'home')
+  const userData = join(dir, 'profile')
+  const account = join(userData, 'claude-profiles', 'fixture', 'home')
+  await mkdir(account, { recursive: true })
+  vi.stubEnv('HOME', home)
+  vi.stubEnv('USERPROFILE', home)
+  vi.stubEnv('CLAUDE_CONFIG_DIR', join(home, '.claude'))
+  installFakeAppEnvironment({ getPath: (name) => (name === 'userData' ? userData : home) })
+
+  expect(await hasPriorManagedHookConfiguration('claude')).toBe(false)
+  expect(claudeHookService.install({ configDir: account }).managedHooksPresent).toBe(true)
+  expect(claudeHookService.getStatus().managedHooksPresent).toBe(false)
+  expect(await hasPriorManagedHookConfiguration('claude')).toBe(true)
+})

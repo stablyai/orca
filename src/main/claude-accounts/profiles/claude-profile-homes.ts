@@ -1,6 +1,7 @@
 import { lstatSync, readdirSync } from 'node:fs'
 import { lstat, readdir } from 'node:fs/promises'
 import { join } from 'node:path'
+import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
 
 /** Exclude linked history directories to avoid reading them twice. */
 export function isDirectory(path: string): boolean {
@@ -22,13 +23,22 @@ export function listClaudeProfileHomes(dataRoot: string): string[] {
   return ids.map((id) => join(root, id, 'home')).filter(isDirectory)
 }
 
-export async function listClaudeProfileHomesAsync(dataRoot: string): Promise<string[]> {
+export async function listClaudeProfileHomesAsync(
+  dataRoot: string,
+  options: { rejectUnknown?: boolean } = {}
+): Promise<string[]> {
   const root = join(dataRoot, 'claude-profiles')
-  const ids = await readdir(root).catch(() => [])
+  const skipMissing = (error: unknown): null => {
+    if (options.rejectUnknown && !isDefinitiveAbsence(error)) {
+      throw error
+    }
+    return null
+  }
+  const ids = (await readdir(root).catch(skipMissing)) ?? []
   const homes = await Promise.all(
     ids.map(async (id) => {
       const home = join(root, id, 'home')
-      const info = await lstat(home).catch(() => null)
+      const info = await lstat(home).catch(skipMissing)
       return info?.isDirectory() ? home : null
     })
   )

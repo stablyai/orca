@@ -61,7 +61,10 @@ export function startHostManagedAgentHooks(
 
 export function reconcileStartupManagedAgentHooks(
   host: StartupHookHost,
-  onNewHooks?: (agents: AgentHookTarget[]) => void
+  notice?: {
+    candidates: readonly AgentHookTarget[]
+    installed: (agents: AgentHookTarget[]) => void
+  }
 ): Promise<void> {
   // Before the switch check: a server whose hooks are off today must still install once they're turned on.
   if (host.grantUnasked) {
@@ -83,6 +86,33 @@ export function reconcileStartupManagedAgentHooks(
         return
       }
       adoption.adoptPresentAgentHooks(host, statuses)
+      const absent = new Set<AgentHookTarget>()
+      if (notice) {
+        // A failed or partial pre-install read cannot establish that Undo is safe.
+        const settings = host.getSettings()
+        for (const status of statuses) {
+          if (
+            status.state === 'not_installed' &&
+            !status.managedHooksPresent &&
+            notice.candidates.includes(status.agent) &&
+            isAgentStatusHooksEnabledForAgent(settings, status.agent)
+          ) {
+            absent.add(status.agent)
+          }
+        }
+        if (absent.has('claude') || absent.has('openclaude')) {
+          const { hasPriorManagedHookConfiguration } =
+            await import('../../claude/hooks/prior-managed-hook-configuration')
+          for (const agent of ['claude', 'openclaude'] as const) {
+            if (
+              absent.has(agent) &&
+              (await hasPriorManagedHookConfiguration(agent).catch(() => true))
+            ) {
+              absent.delete(agent)
+            }
+          }
+        }
+      }
       // Repairs only granted agents; undecided ones wait for the user's answer on the card.
       const results = await controls.installManagedAgentHooks(host.getSettings(), {
         shouldHydrateShellPath: host.shouldHydrateShellPath,
@@ -90,14 +120,8 @@ export function reconcileStartupManagedAgentHooks(
         shouldContinue: (agent) =>
           !host.isQuitting() && isAgentStatusHooksEnabledForAgent(host.getSettings(), agent)
       })
-      if (onNewHooks) {
-        // A failed or partial pre-install read cannot establish that Undo is safe.
-        const absent = new Set(
-          statuses
-            .filter((status) => status.state === 'not_installed' && !status.managedHooksPresent)
-            .map((status) => status.agent)
-        )
-        onNewHooks(
+      if (notice) {
+        notice.installed(
           results
             .filter(
               (status) =>
@@ -142,9 +166,10 @@ function createRemoteManagedAgentHookInstaller(
         }
         const finishNotice = beginRemoteAgentHookInstallNotice(unasked)
         let added: AgentHookTarget[] = []
-        await reconcileStartupManagedAgentHooks({ ...host, grantUnasked: true }, (agents) => {
-          added = agents
-        })
+        await reconcileStartupManagedAgentHooks(
+          { ...host, grantUnasked: true },
+          { candidates: unasked, installed: (agents) => (added = agents) }
+        )
         return finishNotice(added)
       })
       .then(publish)
