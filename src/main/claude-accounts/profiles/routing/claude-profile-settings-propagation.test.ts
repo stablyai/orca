@@ -795,6 +795,53 @@ it.each(['missing', 'malformed', 'unreadable'])(
   }
 )
 
+it('installs no more hooks from a running pass once the user removes or declines them', async () => {
+  let hooksEnabled = true
+  const opened: { hooks: boolean; accounts: string[] }[] = []
+  const ids = ['a', 'b', 'c', 'd']
+  const chain = new ClaudeProfileSettingsPropagation({
+    ready: Promise.resolve(),
+    dataRoot: root,
+    userHome: () => join(root, 'personal'),
+    userConfigDir: () => undefined,
+    accountIds: () => ids,
+    describe: (id) =>
+      describeClaudeProfile(root, id, { executionHostId: 'local', runtime: 'host' }),
+    hooksEnabled: () => hooksEnabled,
+    claudeVersion: async () => undefined,
+    openSession: async (data) => {
+      const session: (typeof opened)[number] = { hooks: data.hooks, accounts: [] }
+      opened.push(session)
+      const listeners: ((message: ClaudeProfileSettingsSessionOutput) => void)[] = []
+      const exited = Promise.withResolvers<void>()
+      return {
+        post: (message) => {
+          if (message.type === 'close') {
+            setImmediate(() => exited.resolve())
+            return
+          }
+          session.accounts.push(message.profile.accountId)
+          // The user presses Remove right after the pass sends its first account.
+          hooksEnabled = false
+          const { seq, profile } = message
+          const report = { surfaces: {}, warnings: [] }
+          const reply = { type: 'account' as const, accountId: profile.accountId, seq, report }
+          setImmediate(() => listeners.forEach((listener) => listener(reply)))
+        },
+        onMessage: (listener) => listeners.push(listener),
+        terminate: () => exited.resolve(),
+        exited: exited.promise
+      }
+    }
+  })
+  chains.add(chain)
+  expect(await chain.syncAll()).toBe(true)
+  // Only the account already sent could get hooks; every later one goes to a hooks-off worker.
+  expect(opened[0]).toMatchObject({ hooks: true, accounts: [expect.any(String)] })
+  expect(opened.slice(1).every((session) => !session.hooks)).toBe(true)
+  expect(opened.flatMap((session) => session.accounts).sort()).toEqual(ids)
+})
+
 it('syncs settings when a terminal refreshes its account', async () => {
   const { router, homes, editBase, accountSettings } = setUp({ ids: ['a'], activeId: 'a' })
   editBase({ model: 'one' })

@@ -1,6 +1,10 @@
 import type { ClaudeProfileDescriptor } from '../claude-profile-paths'
-import type { ClaudeProfileSettingsSessionInput } from '../setup/claude-profile-settings-session'
+import type {
+  ClaudeProfileSettingsSessionData,
+  ClaudeProfileSettingsSessionInput
+} from '../setup/claude-profile-settings-session'
 import type { ClaudeProfileSettingsSessionHandle } from '../setup/claude-profile-setup-worker'
+import type { ClaudeProfileSettingsPropagationDeps } from './claude-profile-settings-propagation'
 
 export type DirtyClaudeSettingsAccount = {
   profile: ClaudeProfileDescriptor
@@ -24,6 +28,8 @@ export class ClaudeProfileSettingsWriterSession {
 
   constructor(
     readonly handle: ClaudeProfileSettingsSessionHandle,
+    /** The hooks setting the worker was opened with; it installs hooks only if this was on. */
+    readonly hooks: boolean,
     private readonly stallMs = 60_000
   ) {}
 
@@ -56,6 +62,18 @@ export class ClaudeProfileSettingsWriterSession {
     if (!this.closing) {
       this.clearStall()
     }
+  }
+
+  /**
+   * Hooks removed or declined (or turned on) mid-pass: this worker takes no further account; the
+   * next session opens with the current setting and takes the accounts still queued.
+   */
+  closeIfHooksChanged(hooks: boolean): boolean {
+    if (hooks === this.hooks) {
+      return false
+    }
+    this.close()
+    return true
   }
 
   close(): void {
@@ -100,5 +118,19 @@ export class ClaudeProfileSettingsWriterSession {
   private clearStall(): void {
     clearTimeout(this.stall)
     this.stall = undefined
+  }
+}
+
+/** What one worker session shares, with the hooks setting read as it opens. */
+export async function claudeProfileSettingsSessionData(
+  deps: ClaudeProfileSettingsPropagationDeps
+): Promise<ClaudeProfileSettingsSessionData> {
+  const hooks = deps.hooksEnabled()
+  return {
+    dataRoot: deps.dataRoot,
+    userHome: deps.userHome(),
+    userConfigDir: deps.userConfigDir(),
+    hooks,
+    claudeVersion: hooks ? await deps.claudeVersion().catch(() => undefined) : undefined
   }
 }

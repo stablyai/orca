@@ -10,6 +10,7 @@ import {
 } from './claude-account-settings-writes'
 import { ClaudeSettingsAccountOrder } from './claude-profile-settings-account-order'
 import {
+  claudeProfileSettingsSessionData,
   ClaudeProfileSettingsWriterSession,
   type DirtyClaudeSettingsAccount
 } from './claude-profile-settings-session-state'
@@ -241,6 +242,9 @@ export class ClaudeProfileSettingsPropagation {
   }
 
   private async writeNext(session: ClaudeProfileSettingsWriterSession): Promise<void> {
+    if (session.closeIfHooksChanged(this.deps.hooksEnabled())) {
+      return
+    }
     const backgroundId = this.background.first
     const launchId = session.chooseLaunch(this.launches.first, backgroundId)
     const accountId = launchId ?? backgroundId
@@ -255,19 +259,13 @@ export class ClaudeProfileSettingsPropagation {
 
   private async runSession(): Promise<void> {
     await this.deps.ready
-    const hooks = this.deps.hooksEnabled()
-    const data: ClaudeProfileSettingsSessionData = {
-      dataRoot: this.deps.dataRoot,
-      userHome: this.deps.userHome(),
-      userConfigDir: this.deps.userConfigDir(),
-      hooks,
-      claudeVersion: hooks ? await this.deps.claudeVersion().catch(() => undefined) : undefined
-    }
+    const data = await claudeProfileSettingsSessionData(this.deps)
     if (this.disposed || !this.hasWork()) {
       return
     }
     const session = new ClaudeProfileSettingsWriterSession(
       await this.deps.openSession(data),
+      data.hooks,
       this.deps.stallMs
     )
     this.session = session
