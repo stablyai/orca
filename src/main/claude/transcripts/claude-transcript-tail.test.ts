@@ -148,7 +148,7 @@ it('probes saved root message ids without building tool-result or prompt payload
     uuid: claudeSourceBlockId('msg_1', 0)
   })
   const probed: string[] = []
-  const tail = await readClaudeTranscriptTailFromSavedMessage({
+  const { tail } = await readClaudeTranscriptTailFromSavedMessage({
     filePath,
     providerSessionId: 's',
     includeLeaf: true,
@@ -184,7 +184,7 @@ it('probes saved root message ids without building tool-result or prompt payload
   ])
 
   const capped: string[] = []
-  const cappedTail = await readClaudeTranscriptTailFromSavedMessage({
+  const { tail: cappedTail } = await readClaudeTranscriptTailFromSavedMessage({
     filePath,
     providerSessionId: 's',
     includeLeaf: true,

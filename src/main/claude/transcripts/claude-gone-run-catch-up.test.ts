@@ -25,7 +25,6 @@ import { installClaudeProfileRouter } from '../../claude-accounts/profiles/routi
 import type { ClaudeProfileRouter } from '../../claude-accounts/profiles/routing/claude-profile-router'
 import { catchUpClaudeGoneRun } from './claude-gone-run-catch-up'
 import { catchUpClaudeTranscript } from './claude-transcript-catch-up'
-import * as transcriptRecovery from './claude-transcript-recovery'
 import { createClaudeTranscriptItemReader } from './claude-transcript-item-reader'
 import { ReaderSlot } from '../../native-chat/agent-session-journal/journal-sql-reader-slot'
 import * as readerSpawn from '../../native-chat/agent-session-journal/journal-sql-reader-spawn'
@@ -126,6 +125,9 @@ async function relaunchAfter(
     oversized = false,
     rowsBeforeTail = 0
   } = options
+  if (leafUuid === null) {
+    await installTranscriptRecoveryWorker()
+  }
   const root = await mkdtemp(join(tmpdir(), 'orca-claude-gone-run-'))
   roots.push(root)
   const configDir = join(root, 'claude')
@@ -281,7 +283,7 @@ const finishedFirstTurn = [
   turnEnded('d1', 'a2', 7)
 ]
 
-async function useTranscriptRecoveryWorker() {
+async function installTranscriptRecoveryWorker() {
   // Vitest does not resolve imports inside a separate Node worker's TypeScript entry.
   const root = await mkdtemp(join(tmpdir(), 'orca-claude-transcript-worker-'))
   roots.push(root)
@@ -308,9 +310,6 @@ it.each([
     oversized: true
   }
 ] as const)('completes the original first turn $case', async ({ savedReply, oversized }) => {
-  if (savedReply === 'none') {
-    await useTranscriptRecoveryWorker()
-  }
   const relaunched = await relaunchAfter(finishedFirstTurn, {
     leafUuid: null,
     savedReply,
@@ -330,21 +329,18 @@ it.each([
 })
 
 it('skips whole-transcript recovery when the first turn has no derivable leaf and the file is oversized', async () => {
-  const recover = vi.spyOn(transcriptRecovery, 'recoverClaudeTranscript')
   const relaunched = await relaunchAfter(finishedFirstTurn, {
     leafUuid: null,
     savedReply: 'none',
     oversized: true
   })
 
-  expect(recover).not.toHaveBeenCalled()
   expect(relaunched.warnings).toEqual([expect.stringContaining('transcript-too-large')])
   expect(relaunched.state).toBe('interrupted')
   expect(relaunched.replies).toEqual([])
 })
 
 it('leaves a saved reply outside the transcript tail budget and skips whole-file recovery', async () => {
-  const recover = vi.spyOn(transcriptRecovery, 'recoverClaudeTranscript')
   const relaunched = await relaunchAfter(finishedFirstTurn, {
     leafUuid: null,
     savedReply: 'partial',
@@ -352,7 +348,6 @@ it('leaves a saved reply outside the transcript tail budget and skips whole-file
     rowsBeforeTail: 2
   })
 
-  expect(recover).not.toHaveBeenCalled()
   expect(relaunched.warnings).toEqual([expect.stringContaining('transcript-too-large')])
   expect(relaunched.state).toBe('interrupted')
   expect(relaunched.replies).toEqual([numbers(1, 120)])
@@ -370,7 +365,6 @@ it('completes the first turn when its saved final reply is the only end marker',
 })
 
 it('cannot complete the first turn from a replaced transcript prompt', async () => {
-  await useTranscriptRecoveryWorker()
   const relaunched = await relaunchAfter([{ ...asked, parentUuid: null }, firstPart, lastPart], {
     leafUuid: null,
     savedReply: 'none'

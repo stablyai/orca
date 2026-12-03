@@ -1,8 +1,8 @@
-import { isClaudeConversationEntry } from './claude-conversation-fork-boundary'
 import { open } from 'node:fs/promises'
 import { claudeRecord } from '../structured/journal/claude-structured-item-translation'
 import { CLAUDE_MESSAGE_PROBE_BATCH } from '../../native-chat/agent-session-journal/journal-reads'
 import { visitSavedClaudeMessageProbeKeys } from './claude-saved-message-probe-keys'
+import { mainChain, parentOf, type ClaudeTranscriptTail } from './claude-transcript-chain'
 
 // Read backward to the saved leaf so catch-up costs only the appended stretch, not the whole conversation.
 
@@ -13,13 +13,6 @@ const MAX_SAVED_MESSAGE_PROBES = CLAUDE_TRANSCRIPT_TAIL_MAX_BYTES / 1024
 
 type TranscriptRow = Record<string, unknown>
 type TailFile = { filePath: string; maxBytes?: number; check: () => void }
-
-export type ClaudeTranscriptTail = {
-  /** The main chain from the saved leaf (exclusive) to the newest row, oldest first. */
-  rows: Record<string, unknown>[]
-  // The chain leaves this stretch before the saved leaf, indicating an external rewind or edit.
-  rewound: boolean
-}
 
 /** The rows written after `leafUuid`, or null when its row is not within the budget. */
 export async function readClaudeTranscriptTail(
@@ -76,7 +69,7 @@ export async function readClaudeTranscriptTail(
   return null
 }
 
-/** Find a saved root message with point probes, then reuse the rows already read for its tail. */
+/** On a probe miss, reuse the same read for whole-chain recovery if it fit the tail budget. */
 export async function readClaudeTranscriptTailFromSavedMessage(
   input: TailFile & {
     providerSessionId: string
@@ -84,7 +77,7 @@ export async function readClaudeTranscriptTailFromSavedMessage(
     maxProbes?: number
     readSavedMessageId: (itemIds: readonly string[]) => Promise<string | undefined>
   }
-): Promise<ClaudeTranscriptTail | null> {
+): Promise<{ tail: ClaudeTranscriptTail | null; recoveryRows?: TranscriptRow[] }> {
   const { providerSessionId } = input
   const newestFirst: TranscriptRow[] = []
   type Candidate = { key: string; index: number; through?: { id: string; end: number } }
@@ -93,6 +86,7 @@ export async function readClaudeTranscriptTailFromSavedMessage(
   let groupStart = 0
   let messageId: string | undefined
   let anchor: Candidate | undefined
+  let trailingBytes: Buffer[] = []
 
   const collect = (hasStart: boolean) => {
     const end = newestFirst.length
@@ -136,40 +130,61 @@ export async function readClaudeTranscriptTailFromSavedMessage(
         return true
       }
     }
-    return remaining === 0
+    return false
   }
 
-  const end = await visitClaudeTranscriptTail(input, (row) => {
-    const nextMessageId = claudeRecord(row.message)?.id
-    if (nextMessageId === undefined || nextMessageId !== messageId) {
-      collect(true)
+  const end = await visitClaudeTranscriptTail(
+    input,
+    (row, wholeFileFits) => {
+      if (remaining > 0) {
+        const nextMessageId = claudeRecord(row.message)?.id
+        if (nextMessageId === undefined || nextMessageId !== messageId) {
+          collect(true)
+        }
+        messageId = typeof nextMessageId === 'string' ? nextMessageId : undefined
+      }
+      newestFirst.push(row)
+      if (remaining === 0) {
+        return pending.length ? probe(true).then((hit) => hit || !wholeFileFits) : !wholeFileFits
+      }
+      return pending.length >= CLAUDE_MESSAGE_PROBE_BATCH ? probe(false) : false
+    },
+    (pieces) => {
+      trailingBytes = pieces
     }
-    messageId = typeof nextMessageId === 'string' ? nextMessageId : undefined
-    newestFirst.push(row)
-    if (remaining === 0) {
-      return probe(true)
-    }
-    return pending.length >= CLAUDE_MESSAGE_PROBE_BATCH ? probe(false) : false
-  })
+  )
   if (end !== 'stopped') {
     collect(end === 'start')
     await probe(true)
   }
   if (!anchor) {
-    return null
+    if (end !== 'start') {
+      return { tail: null }
+    }
+    // Whole-file recovery accepts a complete JSON row even without its last newline.
+    const last = parseRow(Buffer.concat(trailingBytes.toReversed()))
+    const rows = newestFirst.toReversed()
+    if (last) {
+      rows.push(last)
+    }
+    return { tail: null, recoveryRows: mainChain(rows, '').rows }
   }
   if (anchor.through) {
-    return throughTail(
-      newestFirst.slice(0, anchor.through.end),
-      anchor.through.id,
+    return {
+      tail: throughTail(
+        newestFirst.slice(0, anchor.through.end),
+        anchor.through.id,
+        input.includeLeaf
+      )
+    }
+  }
+  return {
+    tail: tailAfterRow(
+      newestFirst[anchor.index]!,
+      newestFirst.slice(0, anchor.index),
       input.includeLeaf
     )
   }
-  return tailAfterRow(
-    newestFirst[anchor.index]!,
-    newestFirst.slice(0, anchor.index),
-    input.includeLeaf
-  )
 }
 
 function tailAfterRow(row: TranscriptRow, newestFirst: TranscriptRow[], includeLeaf?: boolean) {
@@ -202,19 +217,24 @@ function throughTail(newestFirst: TranscriptRow[], messageId: string, includeLea
 
 async function visitClaudeTranscriptTail(
   input: TailFile,
-  visit: (row: TranscriptRow) => boolean | Promise<boolean>
+  visit: (row: TranscriptRow, wholeFileFits: boolean) => boolean | Promise<boolean>,
+  onTrailingBytes?: (pieces: Buffer[]) => void
 ): Promise<'start' | 'limit' | 'stopped'> {
   const maxBytes = input.maxBytes ?? CLAUDE_TRANSCRIPT_TAIL_MAX_BYTES
   const handle = await open(input.filePath, 'r')
   try {
     input.check()
     const { size } = await handle.stat()
+    const wholeFileFits = size <= maxBytes
     input.check()
     // Retain split-line chunks newest first while reading backward.
     let pieces: Buffer[] = []
     // A last line without its newline is a write still landing; it is left for the next read.
     let complete = false
     const endLine = (): Record<string, unknown> | null => {
+      if (!complete) {
+        onTrailingBytes?.(pieces)
+      }
       const row = complete ? parseRow(Buffer.concat(pieces.toReversed())) : null
       pieces = []
       complete = true
@@ -239,7 +259,7 @@ async function visitClaudeTranscriptTail(
         pieces.push(chunk.subarray(index + 1, end))
         end = index
         const row = endLine()
-        const stop = row && visit(row)
+        const stop = row && visit(row, wholeFileFits)
         if (typeof stop === 'boolean' ? stop : stop && (await stop)) {
           return 'stopped'
         }
@@ -247,15 +267,10 @@ async function visitClaudeTranscriptTail(
       pieces.push(chunk.subarray(0, end))
     }
     const first = endLine()
-    return first && (await visit(first)) ? 'stopped' : 'start'
+    return first && (await visit(first, wholeFileFits)) ? 'stopped' : 'start'
   } finally {
     await handle.close()
   }
-}
-
-function parentOf(row: Record<string, unknown>): string {
-  const parent = typeof row.parentUuid === 'string' ? row.parentUuid : row.logicalParentUuid
-  return typeof parent === 'string' ? parent : ''
 }
 
 function parseRow(bytes: Buffer): Record<string, unknown> | null {
@@ -268,41 +283,4 @@ function parseRow(bytes: Buffer): Record<string, unknown> | null {
     // A torn or foreign line is not part of the conversation.
     return null
   }
-}
-
-/** Walk parent links back from the newest row; rows on other branches and sidechains drop out. */
-export function mainChain(rows: Record<string, unknown>[], leafUuid: string): ClaudeTranscriptTail {
-  const byUuid = new Map<string, Record<string, unknown>>()
-  let newest: Record<string, unknown> | null = null
-  for (const row of rows) {
-    if (
-      typeof row.uuid === 'string' &&
-      row.isSidechain !== true &&
-      row.parent_tool_use_id == null
-    ) {
-      byUuid.set(row.uuid, row)
-      if (isClaudeConversationEntry(row)) {
-        newest = row
-      }
-    }
-  }
-  const chain: Record<string, unknown>[] = []
-  let rewound = false
-  for (let row = newest; row;) {
-    chain.push(row)
-    // Each row is visited once, so a parent loop in a damaged file ends the walk.
-    byUuid.delete(String(row.uuid))
-    // A compaction boundary starts a fresh chain and names the one it continues.
-    const parent = parentOf(row)
-    if (parent === leafUuid) {
-      break
-    }
-    const next = byUuid.get(parent)
-    if (!next) {
-      rewound = true
-      break
-    }
-    row = next
-  }
-  return { rows: chain.toReversed(), rewound }
 }

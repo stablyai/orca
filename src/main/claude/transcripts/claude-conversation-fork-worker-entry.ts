@@ -1,5 +1,10 @@
 import { once } from 'node:events'
-import { mainChain } from './claude-transcript-tail'
+import { mainChain } from './claude-transcript-chain'
+import { readClaudeTranscriptTailFromSavedMessage } from './claude-transcript-tail'
+import type {
+  ClaudeTranscriptRecoveryMessage,
+  ClaudeTranscriptRecoveryWork
+} from './claude-transcript-recovery'
 import type { SessionStoreEntry } from '@anthropic-ai/claude-agent-sdk'
 import { createReadStream } from 'node:fs'
 import { mkdir } from 'node:fs/promises'
@@ -93,10 +98,9 @@ async function fork(input: ClaudeConversationForkWork) {
     : null
 }
 
-async function recover(filePath: string, maxBytes: number | undefined) {
+async function readRecoveryRows(filePath: string) {
   const rows: Record<string, unknown>[] = []
-  // Read one extra byte to detect growth after the caller's size check.
-  const stream = createReadStream(filePath, { end: maxBytes })
+  const stream = createReadStream(filePath)
   try {
     for await (const line of createInterface({ input: stream, crlfDelay: Infinity })) {
       try {
@@ -116,22 +120,49 @@ async function recover(filePath: string, maxBytes: number | undefined) {
   } finally {
     stream.destroy()
   }
-  if (maxBytes !== undefined && stream.bytesRead > maxBytes) {
-    throw new Error('transcript-too-large')
+  return mainChain(rows, '').rows
+}
+
+async function recoveryRequest(message: ClaudeTranscriptRecoveryMessage) {
+  const response = once(parentPort!, 'message')
+  parentPort?.postMessage(message)
+  const [reply] = await response
+  return reply
+}
+
+async function recover(input: ClaudeTranscriptRecoveryWork) {
+  let rows: Record<string, unknown>[]
+  if (input.savedMessage) {
+    const { tail, recoveryRows } = await readClaudeTranscriptTailFromSavedMessage({
+      ...input.savedMessage,
+      filePath: input.filePath,
+      check: () => {},
+      readSavedMessageId: async (itemIds) => {
+        const id = await recoveryRequest({ itemIds })
+        return typeof id === 'string' ? id : undefined
+      }
+    })
+    if (tail) {
+      parentPort?.postMessage({
+        tailRewound: tail.rewound
+      } satisfies ClaudeTranscriptRecoveryMessage)
+      rows = tail.rows
+    } else if (recoveryRows) {
+      rows = recoveryRows
+    } else {
+      parentPort?.postMessage({ tooLarge: true } satisfies ClaudeTranscriptRecoveryMessage)
+      return null
+    }
+  } else {
+    rows = await readRecoveryRows(input.filePath)
   }
-  const chain = mainChain(rows, '').rows
-  for (let index = 0; index < chain.length; index += 128) {
-    const ack = once(parentPort!, 'message')
-    parentPort?.postMessage({ rows: chain.slice(index, index + 128) })
-    await ack
+  for (let index = 0; index < rows.length; index += 128) {
+    await recoveryRequest({ rows: rows.slice(index, index + 128) })
   }
   return null
 }
 
-;(workerData.kind === 'recover'
-  ? recover(workerData.filePath, workerData.maxBytes)
-  : fork(workerData)
-).then(
+;(workerData.kind === 'recover' ? recover(workerData) : fork(workerData)).then(
   (result) => parentPort?.postMessage({ result }),
   (error) =>
     parentPort?.postMessage({
