@@ -10,6 +10,7 @@ vi.mock('../../telemetry/rust-native-daemon-telemetry', () => ({
 }))
 
 import { resolveRustDaemonBinary, rustDaemonCandidates } from './rust-daemon-launch'
+import { requiresMacSignedTerminalHostBundle } from '../executable-host/macos/macos-daemon-bundle'
 import { rustSidecarCandidates } from '../../ipc/filesystem/watcher-process/child-lifecycle/parcel-watcher-child-launch'
 import {
   resolveDevCheckoutRoot,
@@ -67,8 +68,30 @@ describe('native helper binary candidate resolution', () => {
   })
 })
 
-// Rollout invariant: macOS & Linux default ON (with ORCA_USE_RUST_DAEMON=0 kill switch);
-// Windows stays opt-in (ORCA_USE_RUST_DAEMON=1).
+// #54923 follow-up: only packaged macOS Electron needs the signed `Orca Terminal Host.app`
+// (TCC attribution); the standalone Bun orcad has no .app bundle and no node-pty fallback,
+// so forcing the bundle there would leave remote macOS hosts without any terminal daemon.
+describe('requiresMacSignedTerminalHostBundle', () => {
+  const base: Parameters<typeof requiresMacSignedTerminalHostBundle>[0] = {
+    platform: 'darwin',
+    terminalHostBinOverride: undefined,
+    bunCompiledExecutable: false,
+    packaged: true
+  }
+
+  it('requires the signed bundle only for packaged macOS Electron without an override', () => {
+    expect(requiresMacSignedTerminalHostBundle(base)).toBe(true)
+    expect(requiresMacSignedTerminalHostBundle({ ...base, bunCompiledExecutable: true })).toBe(
+      false
+    )
+    expect(requiresMacSignedTerminalHostBundle({ ...base, packaged: false })).toBe(false)
+    expect(requiresMacSignedTerminalHostBundle({ ...base, platform: 'linux' })).toBe(false)
+    expect(
+      requiresMacSignedTerminalHostBundle({ ...base, terminalHostBinOverride: '/bin/host' })
+    ).toBe(false)
+  })
+})
+
 describe('resolveRustDaemonBinary rollout gate', () => {
   let tempDir: string
   let binPath: string
@@ -88,12 +111,10 @@ describe('resolveRustDaemonBinary rollout gate', () => {
     vi.unstubAllEnvs()
   })
 
-  it('defaults ON on macOS/Linux and opt-in on Windows', async () => {
+  it('defaults to the Node terminal host when node-pty is bundled', async () => {
     vi.stubEnv('ORCA_TERMINAL_HOST_BIN', binPath)
     vi.stubEnv('ORCA_USE_RUST_DAEMON', undefined)
-    await expect(resolveRustDaemonBinary()).resolves.toBe(
-      process.platform === 'win32' ? null : binPath
-    )
+    await expect(resolveRustDaemonBinary()).resolves.toBeNull()
   })
 
   it('honors ORCA_USE_RUST_DAEMON=0 kill switch and ORCA_USE_RUST_DAEMON=1 opt-in', async () => {

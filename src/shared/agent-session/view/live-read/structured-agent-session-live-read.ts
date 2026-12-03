@@ -40,6 +40,8 @@ export function startStructuredAgentSessionLiveRead(args: {
   /** Mark retained content stale until reconnect delivers. */
   onContactLost: () => void
   onHistoryReadInvalidated: () => void
+  /** The provider confirmed it holds this send (local Claude only). */
+  onProviderReceived?: (clientMessageId: string) => void
   hydrate?: (shouldStop: () => boolean) => Promise<void>
   sessionId: string
   subscribe: StructuredAgentSessionLiveSubscribe

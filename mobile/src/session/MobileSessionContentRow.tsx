@@ -1,4 +1,4 @@
-import { useContext, useState } from 'react'
+import { memo, useContext, useState } from 'react'
 import { View, Text, Pressable } from 'react-native'
 import { AlertTriangle, X } from 'lucide-react-native'
 import { SessionDockColumn } from './SessionDockColumn'
@@ -29,7 +29,12 @@ import {
 import { getMobileTerminalTabHostAgentIdentity } from './tabs/mobile-terminal-tab-agent'
 import { MobileSessionDockOverlapContext } from './mobile-session-dock-overlap'
 
-export function MobileSessionContentRow({ controller }: { controller: MobileSessionController }) {
+// Memoized so sidebar shown/open transitions never re-render the live chat or terminal subtree.
+export const MobileSessionContentRow = memo(function MobileSessionContentRow({
+  controller
+}: {
+  controller: MobileSessionController
+}) {
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
@@ -147,7 +152,7 @@ export function MobileSessionContentRow({ controller }: { controller: MobileSess
       )}
     </View>
   )
-}
+})
 
 function CreateWarningDismiss(props: { label: string; onPress: () => void }) {
   const colors = useMobileColors()
