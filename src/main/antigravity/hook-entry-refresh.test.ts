@@ -725,4 +725,93 @@ describe('Antigravity startup hook refresh', () => {
     expect(afterNullOverrideInstall).toHaveLength(1)
     expect(afterNullOverrideInstall[0].timeout).toBe(65)
   })
+
+  it('upgrades bare Windows .cmd entries on install and startup refresh even when ~/.orca/agent-hooks is missing, and removes them cleanly', async () => {
+    const platform = process.platform
+    const previousRoot = process.env.SystemRoot
+    Object.defineProperty(process, 'platform', { configurable: true, value: 'win32' })
+    try {
+      const service = new AntigravityHookService()
+      const runtimeProvider = vi.fn(async () => 'C:\\Orca\\Orca.exe')
+      service.setWindowsRuntimePathProvider(runtimeProvider)
+      const barePreTool = 'C:/Users/alice/.orca/agent-hooks/antigravity-pre-tool-use.cmd'
+      const bareStop = 'C:/Users/alice/.orca/agent-hooks/antigravity-stop.cmd'
+      const foreignStop = 'C:/team/agent-hooks/antigravity-stop.cmd'
+      const legacyReadToEndPreTool = wrapWindowsHookCommand(
+        'C:\\Users\\Jane Doe\\.orca\\agent-hooks\\antigravity-pre-tool-use.cmd'
+      )
+      seed(
+        `${JSON.stringify({
+          'orca-status': {
+            PreToolUse: [
+              {
+                matcher: '*',
+                hooks: [
+                  { type: 'command', command: 'echo user-pre-tool', timeout: 15 },
+                  { type: 'command', command: barePreTool, timeout: 10 },
+                  { type: 'command', command: legacyReadToEndPreTool, timeout: 10 }
+                ]
+              }
+            ],
+            Stop: [
+              { type: 'command', command: foreignStop, timeout: 15 },
+              { type: 'command', command: bareStop, timeout: 10 }
+            ]
+          }
+        })}\n`
+      )
+
+      // Startup refresh repairs orphaned bare and ReadToEnd PowerShell Orca entries even when
+      // ~/.orca/agent-hooks is absent, without resolving the runtime path or touching non-.orca paths.
+      await service.refreshManagedScripts()
+      expect(runtimeProvider).not.toHaveBeenCalled()
+      const afterOrphanRefresh = JSON.parse(readFileSync(configPath(), 'utf8'))['orca-status']
+      expect(afterOrphanRefresh.PreToolUse[0].hooks[0]).toEqual({
+        type: 'command',
+        command: 'echo user-pre-tool',
+        timeout: 15
+      })
+      expect(afterOrphanRefresh.PreToolUse[0].hooks[1].command).not.toBe(barePreTool)
+      expect(afterOrphanRefresh.PreToolUse[0].hooks[1].command).toMatch(
+        /if exist |-EncodedCommand /i
+      )
+      expect(afterOrphanRefresh.PreToolUse[0].hooks[2].command).not.toBe(legacyReadToEndPreTool)
+      expect(afterOrphanRefresh.Stop[0]).toEqual({
+        type: 'command',
+        command: foreignStop,
+        timeout: 15
+      })
+      expect(afterOrphanRefresh.Stop[1].command).not.toBe(bareStop)
+      expect(afterOrphanRefresh.Stop[1].command).toMatch(/if exist |-EncodedCommand /i)
+
+      // Spaced SystemRoot install is idempotent and cleanly removable.
+      process.env.SystemRoot = 'D:\\Custom Windows'
+      expect((await service.install()).state).toBe('installed')
+      expect((await service.install()).state).toBe('installed')
+      const installed = JSON.parse(readFileSync(configPath(), 'utf8'))['orca-status']
+      expect(installed.Stop).toHaveLength(1)
+      expect(service.getStatus()).toMatchObject({ state: 'installed', managedHooksPresent: true })
+      expect(await service.remove()).toMatchObject({
+        state: 'not_installed',
+        managedHooksPresent: false
+      })
+      expect(JSON.parse(readFileSync(configPath(), 'utf8'))).toEqual({
+        'orca-status': {
+          PreToolUse: [
+            {
+              matcher: '*',
+              hooks: [{ type: 'command', command: 'echo user-pre-tool', timeout: 15 }]
+            }
+          ]
+        }
+      })
+    } finally {
+      Object.defineProperty(process, 'platform', { configurable: true, value: platform })
+      if (previousRoot === undefined) {
+        delete process.env.SystemRoot
+      } else {
+        process.env.SystemRoot = previousRoot
+      }
+    }
+  })
 })

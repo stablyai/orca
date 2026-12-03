@@ -76,7 +76,7 @@ function isManagedEntryNode(
   entryNode: Node,
   rawEntry: Record<string, unknown>,
   isManaged: ReturnType<typeof createAntigravityManagedCommandMatcher>
-): { activeProp: Node } | undefined {
+): { activeProp: Node; activeCommand: string } | undefined {
   const activeCommandProp = selectActiveProperty(entryNode, 'command')
   const activeCommandVal = activeCommandProp?.children?.[1]?.value
   if (!activeCommandProp || typeof activeCommandVal !== 'string') {
@@ -105,7 +105,7 @@ function isManagedEntryNode(
     ]
   }
   return hookDefinitionHasManagedCommand(candidate, isManaged)
-    ? { activeProp: activeCommandProp }
+    ? { activeProp: activeCommandProp, activeCommand: activeCommandVal }
     : undefined
 }
 
@@ -180,7 +180,7 @@ function reconcileEntryProperties(
 
 export function refreshAntigravityHookEntries(
   raw: string,
-  commandForEvent: (event: AntigravityEvent) => string | undefined,
+  commandForEvent: (event: AntigravityEvent, existingCommand: string) => string | undefined,
   defaultTimeoutSeconds?: number
 ): string {
   const bom = raw.charCodeAt(0) === 0xfeff ? '\ufeff' : ''
@@ -203,10 +203,6 @@ export function refreshAntigravityHookEntries(
     if (definitions?.type !== 'array') {
       continue
     }
-    const command = commandForEvent(event)
-    if (command === undefined) {
-      continue
-    }
     for (const node of definitions.children ?? []) {
       if (node.type !== 'object') {
         continue
@@ -216,15 +212,22 @@ export function refreshAntigravityHookEntries(
         continue
       }
       const managedDirectMatch = isManagedEntryNode(node, definition, isManaged)
-      const managedDirectCommand = managedDirectMatch
-        ? { activeProp: managedDirectMatch.activeProp, replacement: command }
+      const directReplacement = managedDirectMatch
+        ? commandForEvent(event, managedDirectMatch.activeCommand)
         : undefined
+      const managedDirectCommand =
+        managedDirectMatch && directReplacement !== undefined
+          ? { activeProp: managedDirectMatch.activeProp, replacement: directReplacement }
+          : undefined
       let directManaged = managedDirectCommand !== undefined
       for (const key of ['bash', 'powershell'] as const) {
         const keyValue = definition[key]
         if (typeof keyValue === 'string' && isManaged(keyValue)) {
-          directManaged = true
-          replace(findActiveJsonNode(node, [key]), command)
+          const altReplacement = commandForEvent(event, keyValue)
+          if (altReplacement !== undefined) {
+            directManaged = true
+            replace(findActiveJsonNode(node, [key]), altReplacement)
+          }
         }
       }
       if (directManaged) {
@@ -250,9 +253,16 @@ export function refreshAntigravityHookEntries(
         if (!managedNestedMatch) {
           continue
         }
+        const nestedReplacement = commandForEvent(event, managedNestedMatch.activeCommand)
+        if (nestedReplacement === undefined) {
+          continue
+        }
         reconcileEntryProperties(hookNode, content, edits, {
           removeArgs: true,
-          managedCommand: { activeProp: managedNestedMatch.activeProp, replacement: command },
+          managedCommand: {
+            activeProp: managedNestedMatch.activeProp,
+            replacement: nestedReplacement
+          },
           defaultTimeoutSeconds
         })
       }
