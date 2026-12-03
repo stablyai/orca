@@ -143,22 +143,24 @@ export async function subscribeRuntimeEnvironmentFromPreload(
       releaseSubscription(ipc, dispatcher, subscriptionId)
     }
   }
+  let result: RuntimeEnvironmentSubscriptionStartResult
   try {
-    const result = (await ipc.invoke('runtimeEnvironments:subscribe', {
+    result = (await ipc.invoke('runtimeEnvironments:subscribe', {
       ...args,
       subscriptionId
     })) as RuntimeEnvironmentSubscriptionStartResult
-    if ('error' in result) {
-      releaseCurrentSubscription()
-      callbacks.onStartError?.(result.error)
-      throw new Error(result.error.message)
-    }
-    if (result.subscriptionId !== subscriptionId) {
-      throw new Error('Runtime environment subscription id mismatch')
-    }
   } catch (error) {
     releaseCurrentSubscription()
     throw error
+  }
+  if ('error' in result) {
+    releaseCurrentSubscription()
+    callbacks.onStartError?.(result.error)
+    throw new Error(result.error.message)
+  }
+  if (result.subscriptionId !== subscriptionId) {
+    releaseCurrentSubscription()
+    throw new Error('Runtime environment subscription id mismatch')
   }
 
   return {

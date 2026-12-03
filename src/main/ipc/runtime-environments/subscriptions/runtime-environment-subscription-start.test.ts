@@ -1,3 +1,4 @@
+import { EventEmitter } from 'node:events'
 import { expect, it, vi } from 'vitest'
 import { subscribeRuntimeEnvironmentFromPreload } from '../../../../preload/runtime/runtime-environment-subscriptions'
 import { RemoteRuntimeClientError } from '../../../../shared/remote-runtime/remote-runtime-client-error'
@@ -51,4 +52,41 @@ it('delivers the startup refusal code across IPC even when its message contains 
     code: 'remote_runtime_busy',
     message: 'Please try again in a moment.'
   })
+})
+
+it('delivers events to an immediate retry with the same callbacks while a sibling is subscribed', async () => {
+  const events = new EventEmitter()
+  const ipc = {
+    invoke: vi
+      .fn()
+      .mockResolvedValueOnce({ subscriptionId: 'sibling', requestId: '1' })
+      .mockResolvedValueOnce({ error: { code: 'remote_runtime_busy', message: 'Try again.' } })
+      .mockResolvedValueOnce({ subscriptionId: 'stream', requestId: '2' }),
+    on: events.on.bind(events),
+    removeListener: events.removeListener.bind(events),
+    send: vi.fn()
+  }
+  const request = { selector: 'host', method: 'terminal.multiplex', subscriptionId: 'stream' }
+  await subscribeRuntimeEnvironmentFromPreload(
+    ipc,
+    { ...request, subscriptionId: 'sibling' },
+    { onResponse: vi.fn() }
+  )
+  let retry: ReturnType<typeof subscribeRuntimeEnvironmentFromPreload> | undefined
+  const callbacks = {
+    onResponse: vi.fn(),
+    onStartError: () => {
+      retry = subscribeRuntimeEnvironmentFromPreload(ipc, request, callbacks)
+    }
+  }
+  await expect(subscribeRuntimeEnvironmentFromPreload(ipc, request, callbacks)).rejects.toThrow(
+    'Try again.'
+  )
+  await retry
+  events.emit('runtimeEnvironments:subscriptionEvent', null, {
+    subscriptionId: 'stream',
+    type: 'response',
+    response: { ok: true, result: 'ready' }
+  })
+  expect(callbacks.onResponse).toHaveBeenCalledWith({ ok: true, result: 'ready' })
 })
