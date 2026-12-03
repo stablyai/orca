@@ -35,7 +35,11 @@ import {
   type AmbiguousDeliveryReplay
 } from './replay-on-ambiguous-delivery'
 
+/** The create's error when the workspace's host can't take a branch choice: a code, which the form shows as the update notice. */
+export const BRANCH_CHOICE_NEEDS_NEWER_HOST = 'branch_choice_needs_newer_host'
+
 // Branches and remote PRs outlive worktrees and escape local preflight dedupe; retry host collision errors with numeric suffixes.
+
 export type WorktreeCreateResult =
   | { worktreeId: string; name: string; warning?: string; setupTrustMismatch?: SetupTrustMismatch }
   /** `replayed`: the refusal answered a resend after a lost reply, so the first send may have created it. */
@@ -87,10 +91,7 @@ export async function createWorktreeWithNameRetry(
     if (attempt === 0 && candidateParams.branchIntent) {
       if ((await args.branchIntentSupported) !== true) {
         return {
-          error: translate(
-            'workspace.branchChoice.hostUpdateRequired',
-            'Update Orca on the workspace host to reuse a branch or explicitly create a separate branch.'
-          )
+          error: BRANCH_CHOICE_NEEDS_NEWER_HOST
         }
       }
     }

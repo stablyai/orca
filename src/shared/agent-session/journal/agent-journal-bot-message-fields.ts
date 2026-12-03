@@ -1,4 +1,5 @@
 import type { AutomationTriggeredBy } from '../../bots/bot-acts-for'
+import type { BotItemOwner } from '../../bots/bot-item-owner'
 import type { TookOverNotice } from '../../native-chat/took-over-notice'
 import type { ConnectorMessageAsker } from '../../connector-message-asker'
 import type { AutomationRunMessage } from '../../automations/automation-run-message'
@@ -9,6 +10,19 @@ export type AgentJournalConnectorDelivery = {
   conversation: { source: string; externalId: string }
   deliveryId: string
   carried?: string[]
+}
+
+/** A returned queued message a connector message carries, as Retry addresses it. */
+export type AgentJournalCarriedCard = { messageId: string; fingerprint: string }
+
+/** A continuation's claim on the requests a cut owed (Phase 1): the cut it continues (a turn's or a
+ *  send's id) and the deliveries that cut answered, as their own stamps. Which rows it holds is
+ *  what its admission committed (journal_connector_replies.claim_message_id), never this list. */
+export type AgentJournalConnectorClaim = {
+  cutTurnId: string
+  /** Which cut it is: a restart's, or a usage limit's. */
+  cutKind: 'restart' | 'usage_limit'
+  origin: AgentJournalConnectorDelivery[]
 }
 
 /** What Orca writes on a message it delivers to a bot. */
@@ -30,13 +44,29 @@ export type AgentJournalBotMessageFields = {
    *  a turn it opens stays that conversation's though the chat is later linked elsewhere.
    *  Host-written, never sent to the agent. */
   connectorConversation?: { source: string; externalId: string }
+  /** Every message this one delivered (it and the later ones of its batch) came from a person who
+   *  can ask the bot in its Slack thread: only then may its turn leave the thread. Host-written,
+   *  never sent to the agent. */
+  leaveEligible?: true
   /** The connector delivery this message admits, and the later ones it carries: each gets its
    *  answer or a truthful outcome through the reply outbox. Kept across a queued edit. Host-written,
    *  never sent to the agent. */
   connectorDelivery?: AgentJournalConnectorDelivery
+  /** Queued messages of the same conversation that failed to start and this message carries into its
+   *  turn, by the content they had when read: its admission settles them, or refuses if any changed.
+   *  Host-written, never sent to the agent. */
+  carriedCards?: AgentJournalCarriedCard[]
+  /** Who asked each message carried in, its own carried ones included; null for one Orca can't
+   *  name. The turn acts for the least trusted of them. Host-written, never sent to the agent. */
+  carriedAskers?: (ConnectorMessageAsker | null)[]
+  /** On a continuation Orca sends after a cut: the requests it answers in the cut's place.
+   *  Host-written, never sent to the agent. */
+  connectorClaim?: AgentJournalConnectorClaim
   /** Present on a message Orca sent for a bot's automation run: where what the bot learns in its
    *  turn came from, as its memory says it ("Webhook deploys"). Host-written, like `from`. */
   memorySource?: string
   /** Beside `memorySource`: who did the event that started the run, for the record. Host-written. */
   triggeredBy?: AutomationTriggeredBy
+  /** Owning bot of an item-mail card preserved across a human queued-message edit. Host-written, never sent to the agent. */
+  itemOwner?: BotItemOwner
 }

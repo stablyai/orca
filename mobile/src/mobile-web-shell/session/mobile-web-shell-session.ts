@@ -38,8 +38,10 @@ import {
 import { step } from './mobile-web-shell-session-step'
 import { reducePageDocumentLifecycle } from '../page-document/page-document-lifecycle'
 import {
+  CLEAR_RETRY_FLAGS,
   reduceRetryPressed,
   reduceShellFailed,
+  resolveManifestOpen,
   type RefetchAfterDelete
 } from '../update-recovery/shell-failure-recovery'
 
@@ -72,6 +74,9 @@ export function createMobileWebShellSession(
     requestedBuildId: null,
     requestedCompat: null,
     verdicted: false,
+    pageFaultBuildId: null,
+    verifiedDownloadBuildId: null,
+    ...CLEAR_RETRY_FLAGS,
     flow: 0
   }
 }
@@ -103,40 +108,53 @@ function startFlow(
 
 function onCacheRead(
   session: MobileWebShellSession,
-  generation: CachedGeneration | null
+  generation: CachedGeneration | null,
+  refreshRequested = false
 ): MobileWebShellStep {
   const gates = session.gates
   if (gates === null) {
     return step(session, { cached: generation })
   }
+  const manifestFirst = session.manifestFirst || refreshRequested
+  // Only this read honors Try again / Reconnect's ask-first; keep it armed while read-manifest is in flight so a gate restart still checks first.
+  const patch = { cached: generation, manifestFirst: false }
   const verdict = gateVerdict(gates)
   if (verdict.kind === 'open') {
     // A reachable host judges cache before it shows; bytes outside its window or routes let the manifest decide, as without cache.
     if (
       generation !== null &&
+      !manifestFirst &&
       shellRunsGeneration(generation.compat) &&
       cachedGenerationWall(verdict, gates, generation.compat) === null
     ) {
-      const opened = openByOwnRoutes(session, generation, {
-        unclaimed: CHECKING,
-        patch: { cached: generation }
-      })
+      const opened = openByOwnRoutes(session, generation, { unclaimed: CHECKING, patch })
       if (opened.session.state.kind === 'activating') {
         return opened
       }
     }
-    return step(session, { cached: generation, state: CHECKING }, [{ kind: 'read-manifest' }])
+    return step(session, { cached: generation, manifestFirst, state: CHECKING }, [
+      { kind: 'read-manifest' }
+    ])
   }
   if (generation === null || !shellRunsGeneration(generation.compat)) {
     // Nothing to show yet: offline says so unless the dial is still retrying; dialling and pending wait for the host.
     const settledOffline = verdict.kind === 'offline' && gates.retrying !== true
-    return step(session, { cached: generation, ...(settledOffline ? { state: OFFLINE } : {}) })
+    return step(session, { ...patch, ...(settledOffline ? { state: OFFLINE } : {}) })
+  }
+  // Wait out an active reconnect dial before opening stale cache; settling offline still falls back below.
+  if (
+    manifestFirst &&
+    (verdict.kind === 'dialling' ||
+      verdict.kind === 'pending' ||
+      (verdict.kind === 'offline' && gates.retrying === true))
+  ) {
+    return step(session, { cached: generation, manifestFirst: true })
   }
   // Render before the verdict: the bridge holds every desktop-bound frame until this connection's status opens it.
   // An absent route offline means offline, not evidence the unreachable desktop is outdated.
   return openByOwnRoutes(session, generation, {
     unclaimed: verdict.kind === 'offline' ? OFFLINE : CHECKING,
-    patch: { cached: generation }
+    patch: { ...patch, ...CLEAR_RETRY_FLAGS }
   })
 }
 
@@ -158,7 +176,7 @@ function onManifestRead(
     manifest
   })
   if (verdict.kind === 'blocked') {
-    return step(session, { state: { kind: 'wall', verdict } })
+    return step(session, { ...CLEAR_RETRY_FLAGS, state: { kind: 'wall', verdict } })
   }
   const view = {
     ...routeViewOf(manifest.routes, session.routePathname, session.wide),
@@ -166,40 +184,22 @@ function onManifestRead(
   }
   if (!rendersRoute(view.pageRoutes, session.routePathname)) {
     // Keep route facts so a later layout flip can restart a newly servable screen.
-    const refusal = session.appNamesRoute
-      ? pageRouteRefusalVerdict(manifest.routes, session.routePathname, session.wide)
-      : null
+    // An unlisted catch-all route may be a stale link, but one the host lists and this shell cannot grant means this app is behind.
+    const refusal = pageRouteRefusalVerdict(manifest.routes, session.routePathname, session.wide)
     const state =
-      refusal === null ? ROUTE_UNAVAILABLE : ({ kind: 'wall', verdict: refusal } as const)
-    return step(session, { ...view, state })
+      refusal !== null && (session.appNamesRoute || refusal.reason === 'page-route-grant-missing')
+        ? ({ kind: 'wall', verdict: refusal } as const)
+        : ROUTE_UNAVAILABLE
+    return step(session, { ...view, ...CLEAR_RETRY_FLAGS, state })
   }
-  // Build ids digest assets, so matching ids can open cached bytes unchanged.
-  const cached = session.cached
-  if (cached?.buildId === manifest.buildId) {
-    return openCached(session, cached, { ...view, verdicted: true })
-  }
-  return step(
-    session,
-    {
-      ...view,
-      verdicted: true,
-      requestedBuildId: manifest.buildId,
-      requestedCompat: manifest,
-      state: {
-        kind: 'fetching',
-        completedAssets: 0,
-        totalAssets: manifest.totalAssets,
-        receivedBytes: 0,
-        totalBytes: manifest.totalBytes
-      }
-    },
-    [{ kind: 'download' }]
-  )
+  return resolveManifestOpen(session, manifest, view, openCached)
 }
 
 // Reenter gates after failure: ready may hold unreadable reconnect status, which must not become a bundle-unavailable wall.
 const refetchAfterDelete: RefetchAfterDelete = (session, gates) =>
-  startFlow(session, gates, { retriedOnce: true, cached: null }, [{ kind: 'delete-cache' }])
+  startFlow(session, gates, { retriedOnce: true, cached: null, ...CLEAR_RETRY_FLAGS }, [
+    { kind: 'delete-cache' }
+  ])
 
 function onLayoutChanged(session: MobileWebShellSession, wide: boolean): MobileWebShellStep {
   if (session.state.kind === 'failed' && session.state.reason === 'host-profile-unreadable') {
@@ -209,9 +209,10 @@ function onLayoutChanged(session: MobileWebShellSession, wide: boolean): MobileW
   if (session.gates === null || sameRouteView(view, session)) {
     return step(session, { wide })
   }
-  // Preserve the flow counter so startFlow advances beyond every result still in flight.
+  // Preserve flow so startFlow advances beyond in-flight results, and keep verifiedDownloadBuildId so rotation cannot grant another redownload.
   const fresh = {
     ...createMobileWebShellSession(session.routePathname, wide, session.appNamesRoute),
+    verifiedDownloadBuildId: session.verifiedDownloadBuildId,
     flow: session.flow
   }
   return startFlow(fresh, session.gates)
@@ -236,7 +237,7 @@ export function reduceMobileWebShellSession(
         ? onDocumentGates(session, event.gates, session.state.compat, startFlow)
         : step(session, { gates: event.gates })
     case 'cache-read':
-      return onCacheRead(session, event.generation)
+      return onCacheRead(session, event.generation, event.manifestFirst === true)
     case 'manifest-read':
       return onManifestRead(session, event.manifest)
     case 'fetch-progress':
@@ -262,14 +263,17 @@ export function reduceMobileWebShellSession(
         ? onUpdateFailed(session, event.cause)
         : onDownloadFailed(session, event.cause)
     case 'shell-failed':
-      return reduceShellFailed(session, event.reason, refetchAfterDelete, event.reclaimed === true)
+      return reduceShellFailed(session, event.reason, refetchAfterDelete, {
+        reclaimed: event.reclaimed === true,
+        detail: event.detail
+      })
     case 'remounted':
     case 'document-started':
     case 'document-loaded':
     case 'page-ready-deadline':
     case 'document-load-deadline':
-      return reducePageDocumentLifecycle(session, event, (failed) =>
-        reduceShellFailed(failed, 'document-load-failed', refetchAfterDelete)
+      return reducePageDocumentLifecycle(session, event, (failed, detailKind) =>
+        reduceShellFailed(failed, 'document-load-failed', refetchAfterDelete, { detailKind })
       )
     case 'page-ready':
       return step(
@@ -286,7 +290,8 @@ export function reduceMobileWebShellSession(
           ? {
               ...pageDocumentStatePatch(session, event),
               remountedOnce: false,
-              reclaimedOnce: false
+              reclaimedOnce: false,
+              sameBuildReopened: false
             }
           : {}
       )

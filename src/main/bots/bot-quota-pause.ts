@@ -25,7 +25,10 @@ export function watchBotQuota(
   })
 
   async function apply(): Promise<void> {
-    const accounts = new Map<string, boolean>()
+    const accounts = new Map<
+      string,
+      { reading: NonNullable<ReturnType<typeof rates.usageReading>>; matches: boolean }
+    >()
     for (const bot of runtime.bots.list()) {
       const launch = target(bot)
       const meter = botQuotaMeter(launch)
@@ -40,12 +43,21 @@ export function watchBotQuota(
         continue
       }
       const witness = sources.accountWitness(bot.agent)
-      const key = JSON.stringify([bot.agent, witness, reading.updatedAt])
+      const key = JSON.stringify([bot.agent, launch.model, witness])
       try {
+        const cached = accounts.get(key)
         const matches =
-          accounts.get(key) ??
-          (await botQuotaAccountMatches(runtime, sources, rates, bot.agent, reading))
-        accounts.set(key, matches)
+          cached?.reading === reading
+            ? cached.matches
+            : await botQuotaAccountMatches(
+                runtime,
+                sources,
+                rates,
+                bot.agent,
+                reading,
+                launch.model
+              )
+        accounts.set(key, { reading, matches })
         if (!matches) {
           continue
         }
@@ -55,6 +67,7 @@ export function watchBotQuota(
             !watching ||
             current.paused ||
             current.agent !== bot.agent ||
+            target(current).model !== launch.model ||
             sources.accountWitness(current.agent) !== witness ||
             rates.usageReading(meter) !== reading ||
             !botQuotaIsLow(target(current), reading, Date.now())

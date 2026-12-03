@@ -1,8 +1,12 @@
 import { access, constants as fsConstants, stat } from 'node:fs/promises'
-import { statSync, type Stats } from 'node:fs'
+import type { Stats } from 'node:fs'
 import { homedir } from 'node:os'
 import path from 'node:path'
-import { getExecutableNames } from '../../../shared/shell/command-resolution/node-cli-command-resolution'
+import {
+  getExecutableNames,
+  stripWindowsPathQuotes
+} from '../../../shared/shell/command-resolution/node-cli-command-resolution'
+import { isRunnableWindowsAppExecutionAlias } from '../../../shared/shell/command-resolution/windows-app-execution-alias'
 import { forEachWithConcurrency } from '../../../shared/concurrency/map-with-concurrency'
 import { directoryNameKey } from './command-path-directory'
 import { readDetectionDirectoryViaWorker } from './command-path-directory-worker-client'
@@ -25,16 +29,8 @@ function readEnvCaseInsensitive(env: NodeJS.ProcessEnv, key: string): string | u
     return direct
   }
   const lowerKey = key.toLowerCase()
-  for (const [envKey, value] of Object.entries(env)) {
-    if (envKey.toLowerCase() === lowerKey) {
-      return value
-    }
-  }
-  return undefined
+  return Object.entries(env).find(([envKey]) => envKey.toLowerCase() === lowerKey)?.[1]
 }
-
-// Windows installers often quote PATH entries; cmd strips only double quotes, so match the terminal.
-const stripWindowsPathQuotes = (entry: string): string => entry.replace(/^"(.*)"$/, '$1')
 
 function getWindowsPathSearchExtensions(env: NodeJS.ProcessEnv, command: string): string[] {
   const pathext = readEnvCaseInsensitive(env, 'PATHEXT') ?? '.EXE;.CMD;.BAT;.COM'
@@ -134,31 +130,44 @@ export function beginLocalCommandSelection(
   }
 }
 
+/** Whether a probe selected a binary for this command; no filesystem check. */
+export function hasLocalCommandSelection(command: string): boolean {
+  return localCommandSelections.get(command)?.selected !== undefined
+}
+
+export function isCliSelectionStale(command: string): boolean {
+  const selection = localCommandSelections.get(command)
+  return selection !== undefined && selection.scope !== selectionScope({})
+}
+
 /** Native execution reuses preflight's selection without probing or replaying the operation. */
-export function resolveSelectedLocalCommand(
+export async function resolveSelectedLocalCommand(
   command: string,
   options: ResolveCommandOptions = {}
-): string {
+): Promise<string> {
   const selection = localCommandSelections.get(command)
-  if (!selection?.selected || selection.scope !== selectionScope(options)) {
+  const selected = selection?.selected
+  if (!selected || selection.scope !== selectionScope(options)) {
     return command
   }
   if (
-    selection.selected.cwd &&
+    selected.cwd &&
     path.win32.resolve(options.cwd ?? process.cwd()).toLowerCase() !==
-      path.win32.resolve(selection.selected.cwd).toLowerCase()
+      path.win32.resolve(selected.cwd).toLowerCase()
   ) {
     return command
   }
   try {
-    const stats = statSync(selection.selected.binary)
-    if (commandFileStamp(stats) === selection.selected.stamp) {
-      return selection.selected.binary
+    const stats = await stat(selected.binary)
+    if (commandFileStamp(stats) === selected.stamp) {
+      return selected.binary
     }
   } catch {
     // Missing or replaced binaries require a fresh version probe.
   }
-  delete selection.selected
+  if (selection.selected === selected) {
+    delete selection.selected
+  }
   return command
 }
 
@@ -176,12 +185,11 @@ async function isExecutableFile(candidate: string, isWin: boolean): Promise<bool
     }
     await access(candidate, fsConstants.X_OK)
     return true
-  } catch {
-    return false
+  } catch (error) {
+    return isWin ? isRunnableWindowsAppExecutionAlias(candidate, error) : false
   }
 }
 
-/** Filesystem-only PATH lookup preserving the preflight absolute-path filter; use listLocalCommandPaths for shadowed candidates. */
 export async function isCommandOnLocalPath(
   command: string,
   options: ResolveCommandOptions = {}
@@ -286,20 +294,16 @@ export async function findCommandsOnLocalPath(
 }
 
 /** The absolute path `isCommandOnLocalPath` found, or null. */
-export async function resolveCommandOnLocalPath(
+export const resolveCommandOnLocalPath = async (
   command: string,
   options: ResolveCommandOptions = {}
-): Promise<string | null> {
-  return (await findLocalCommandPaths(command, options, true))[0] ?? null
-}
+): Promise<string | null> => (await findLocalCommandPaths(command, options, true))[0] ?? null
 
 /** Ordered, deduplicated candidates, including executable shims that may fail to run. */
-export async function listLocalCommandPaths(
+export const listLocalCommandPaths = (
   command: string,
   options: ResolveCommandOptions = {}
-): Promise<string[]> {
-  return findLocalCommandPaths(command, options, false)
-}
+): Promise<string[]> => findLocalCommandPaths(command, options, false)
 
 async function findLocalCommandPaths(
   command: string,

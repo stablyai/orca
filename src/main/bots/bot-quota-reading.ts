@@ -13,16 +13,14 @@ export function botQuotaMeter(bot: QuotaBot) {
     case 'claude':
     case 'codex':
     case 'grok':
+    case 'kimi':
     case 'cursor':
     case 'antigravity':
       return bot.agent
     case 'opencode':
     case 'opencode2':
       return bot.model?.startsWith('opencode-go/') ? 'opencodeGo' : null
-    case 'copilot':
-    case 'hermes':
-    case 'omp':
-    case 'pi':
+    default:
       return null
   }
 }

@@ -65,6 +65,11 @@ export function retainListedBotGroupHosts(): void {
   reflatten()
 }
 
+/** An empty list is a known answer; undefined means this host has yet to answer. */
+export function readBotGroupsOnHost(hostId: ExecutionHostId): readonly BotGroup[] | undefined {
+  return byHost.get(hostId)
+}
+
 /** Every listed host's groups. */
 export function readBotGroups(): readonly BotGroup[] {
   return groups

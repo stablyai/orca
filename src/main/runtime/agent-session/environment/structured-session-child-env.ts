@@ -9,6 +9,7 @@ import {
   hasAppEnvironment
 } from '../../../../shared/app-lifecycle/app-environment'
 import {
+  CALLER_IDENTITY_ENV,
   ORCA_AGENT_SESSION_ID_ENV,
   ORCA_AGENT_SESSION_SPAWN_TOKEN_ENV
 } from '../../../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
@@ -18,6 +19,7 @@ import {
 } from '../../../../shared/agent-hook-listener/transport/agent-hook-scrub-safe-env'
 import { ORCA_STRUCTURED_SESSION_ENV } from '../../../../shared/agent-launch/environment/structured-session-marker'
 import { withCliRuntimeOnPath } from '../../../../shared/shell/command-resolution/node-cli-command-resolution'
+import { withCliRuntimeOnPathAsync } from '../../../../shared/shell/command-resolution/node-cli-command-async-resolution'
 import { prependOrcaCliDirToChildPath } from '../../../cli/launchers/orca-cli-child-path'
 import { AGENT_HOOK_RUNTIME_ENV_KEYS } from '../../../ipc/pty/host-env/spawn-env-keys'
 import { REMOTE_RUNTIME_SELECTOR_ENV_KEYS } from '../../../ipc/pty/host-env/inherited-orca-identity-env'
@@ -55,6 +57,28 @@ export function sealStructuredSessionChild(input: {
   // Why: pair before naming the child so this app's CLI dir stays ahead of a runtime dir holding another `orca`.
   const paired = input.cliRuntimeCommand
     ? withCliRuntimeOnPath(input.cliRuntimeCommand, input.env, { platform: process.platform })
+    : input.env
+  const identity = childIdentity(input.sessionId, paired)
+  const named = new Set([...Object.keys(identity.commandEnv), ORCA_AGENT_SESSION_SPAWN_TOKEN_ENV])
+  return {
+    env: { ...identity.env, [ORCA_AGENT_SESSION_SPAWN_TOKEN_ENV]: input.spawnToken },
+    envToDelete: input.inheritedEnvToDelete.filter((key) => !named.has(key)),
+    commandEnv: identity.commandEnv
+  }
+}
+
+/** Async counterpart to sealStructuredSessionChild, keeping runtime PATH pairing off the main thread. */
+export async function sealStructuredSessionChildAsync(input: {
+  sessionId: string
+  spawnToken: string
+  env: Record<string, string>
+  inheritedEnvToDelete: readonly string[]
+  cliRuntimeCommand?: string
+}): Promise<SealedStructuredSessionChild> {
+  const paired = input.cliRuntimeCommand
+    ? await withCliRuntimeOnPathAsync(input.cliRuntimeCommand, input.env, {
+        platform: process.platform
+      })
     : input.env
   const identity = childIdentity(input.sessionId, paired)
   const named = new Set([...Object.keys(identity.commandEnv), ORCA_AGENT_SESSION_SPAWN_TOKEN_ENV])
@@ -109,8 +133,6 @@ function applyThisAppCli(env: Record<string, string>): Record<string, string> {
   return set
 }
 
-const CALLER_IDENTITY_ENV = [ORCA_AGENT_SESSION_ID_ENV, 'ORCA_TERMINAL_HANDLE']
-
 /** A sealed child's environment without its caller identity; the structured marker stays, so
  *  Orca's CLI refuses to guess a caller rather than name another chat. */
 export function withoutCallerIdentity(
@@ -121,4 +143,15 @@ export function withoutCallerIdentity(
     Object.entries(env).filter(([key]) => !CALLER_IDENTITY_ENV.includes(key))
   )
   return { env: kept, envToDelete: [...new Set([...envToDelete, ...CALLER_IDENTITY_ENV])] }
+}
+
+/** A chat's seal with no caller, for a shared tool process that a non-chat spawn may start: it keeps
+ *  this environment for every later chat, so it carries the marker and this app's CLI too. */
+export function sealSharedToolProcessChild(
+  env: Readonly<Record<string, string>>,
+  envToDelete: readonly string[]
+): { env: Record<string, string>; envToDelete: string[] } {
+  const sealed: Record<string, string> = { ...env, [ORCA_STRUCTURED_SESSION_ENV]: '1' }
+  applyThisAppCli(sealed)
+  return withoutCallerIdentity(sealed, [...envToDelete, ...STRUCTURED_CHILD_ENV_TO_DELETE])
 }

@@ -3,14 +3,32 @@
 import type { AgentSessionConversationView } from '../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import type { Bot } from '../../shared/bot-types'
 import type { AgentSessionRecordReader } from '../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
-import { sessionTabClosedCheck } from '../runtime/orchestration/mailbox/routing/structured-session-mail-address'
-import type { BotHomeRecords } from './bot-home-records'
+import {
+  sessionTabPlaceCheck,
+  type SessionTabPlace
+} from '../runtime/orchestration/mailbox/routing/structured-session-mail-address'
+import type { BotHomeRecords, RecordWorkspaceChange } from './bot-home-records'
 import {
   botChatBaseChat,
-  botChatRecordShown,
   type BotChatBaseBuild,
   type BotChatBaseContext
 } from './bot-chat-tree-base'
+
+/** What of a record its chat row shows; a commit that leaves this as it was (a lease renewal, say)
+ *  changes no chat. */
+export function botChatRecordShown(record: AgentSessionConversationView): string {
+  return JSON.stringify([
+    record.location.workspaceId,
+    record.conversationName ?? null,
+    record.conversationNameSource ?? null,
+    record.conversationCommand ?? null,
+    record.lastTurn ?? null,
+    record.provider,
+    record.providerHandleChain.length > 0,
+    // An unturned chat lists by when its record last changed.
+    record.lastTurn ? null : record.updatedAt
+  ])
+}
 
 export type BotChatTreeEntry = {
   build: BotChatBaseBuild
@@ -18,12 +36,15 @@ export type BotChatTreeEntry = {
   stamps: Map<string, object | undefined>
   /** What each home record's chat row shows, so a commit that changes none of it is no change. */
   shown: Map<string, string>
-  /** Each home record's tab closed or not, so a tab commit tells only the bots whose chats it moved. */
-  tabClosed: Map<string, boolean>
+  /** Each home record's tab place, so a tab commit tells only the bots whose chats it moved: the
+   *  sidebar lists only tabbed chats, so a tab sent to the background moves its chat too. */
+  tabPlace: Map<string, SessionTabPlace>
   /** The chat each home record lists as, if any. */
   chatOfRecord: Map<string, string>
   /** Records changed in place since the build. */
   dirtySessions: Set<string>
+  /** Brand-new home records created since the build, pending incremental addition. */
+  addedSessions: Set<string>
   /** Chats joined, left, moved or were cleared: rebuild. */
   full: boolean
   creatorSessions: Set<string>
@@ -46,46 +67,70 @@ export function newBotChatTreeEntry(
       ])
     ),
     shown: new Map(records.map((record) => [record.sessionId, botChatRecordShown(record)])),
-    tabClosed: new Map(),
+    tabPlace: new Map(),
     chatOfRecord: new Map(
       [...build.sessionOfChat].map(([chatId, sessionId]) => [sessionId, chatId])
     ),
     dirtySessions: new Set(),
+    addedSessions: new Set(),
     full: false,
     creatorSessions: new Set(),
     creatorPanes: new Set(),
     worktrees: new Set()
   }
   if (reader) {
-    const closed = sessionTabClosedCheck(reader)
-    records.forEach((record) => entry.tabClosed.set(record.sessionId, closed(record.sessionId)))
+    const place = sessionTabPlaceCheck(reader)
+    records.forEach((record) => entry.tabPlace.set(record.sessionId, place(record.sessionId)))
   }
   indexBotChatTreeCreators(entry)
   return entry
 }
 
-/** A tab commit: the kept bots whose home records' tabs closed or reopened, those records marked to
- *  read again. Every kept bot from no reader. */
-export function botChatTreeTabsMoved(
+/** A tab commit: the kept bots whose home records' tabs closed, went to the background or reopened,
+ *  those records marked to read again. Every kept bot from no reader. */
+function botChatTreeTabsMoved(
   entries: ReadonlyMap<string, BotChatTreeEntry>,
   reader: AgentSessionRecordReader | null
 ): string[] {
   if (!reader) {
     return [...entries.keys()]
   }
-  const closed = sessionTabClosedCheck(reader)
+  const place = sessionTabPlaceCheck(reader)
   return [...entries].flatMap(([botId, entry]) => {
     let moved = false
     for (const sessionId of entry.stamps.keys()) {
-      const now = closed(sessionId)
-      if (entry.tabClosed.get(sessionId) !== now) {
-        entry.tabClosed.set(sessionId, now)
+      const now = place(sessionId)
+      if (entry.tabPlace.get(sessionId) !== now) {
+        entry.tabPlace.set(sessionId, now)
         entry.dirtySessions.add(sessionId)
         moved = true
       }
     }
     return moved ? [botId] : []
   })
+}
+
+/** The kept bots a commit concerns before any home check. A tab commit names no session: only the
+ *  bots whose kept chats' tabs closed, went to the background or reopened hear it. A deleted chat
+ *  that worked for a bot (a worker in its own workspace, say) leaves that bot's list. */
+export function botChatTreeCommitTouched(
+  entries: ReadonlyMap<string, BotChatTreeEntry>,
+  reader: AgentSessionRecordReader | null,
+  changes: readonly RecordWorkspaceChange[],
+  tabsChanged: boolean
+): Set<string> {
+  const touched = new Set(tabsChanged ? botChatTreeTabsMoved(entries, reader) : [])
+  for (const { sessionId, after } of changes) {
+    if (after !== undefined) {
+      continue
+    }
+    for (const [botId, entry] of entries) {
+      if (entry.creatorSessions.has(sessionId)) {
+        touched.add(botId)
+      }
+    }
+  }
+  return touched
 }
 
 /** The sessions, panes and worktrees whose changes are this bot's, from its Dispatches as placed now. */
@@ -104,7 +149,7 @@ export function refreshBotChatTreeSessions(
   reader: AgentSessionRecordReader,
   home: Pick<BotHomeRecords, 'stampOf'>
 ): boolean {
-  let closed: ((sessionId: string) => boolean) | undefined
+  let place: ((sessionId: string) => SessionTabPlace) | undefined
   for (const sessionId of entry.dirtySessions) {
     const record = reader.getRecord(sessionId)
     if (!record) {
@@ -121,7 +166,7 @@ export function refreshBotChatTreeSessions(
     }
     entry.stamps.set(sessionId, home.stampOf(reader, sessionId))
     entry.shown.set(sessionId, botChatRecordShown(record))
-    entry.tabClosed.set(sessionId, (closed ??= sessionTabClosedCheck(reader))(sessionId))
+    entry.tabPlace.set(sessionId, (place ??= sessionTabPlaceCheck(reader))(sessionId))
   }
   entry.dirtySessions.clear()
   return true

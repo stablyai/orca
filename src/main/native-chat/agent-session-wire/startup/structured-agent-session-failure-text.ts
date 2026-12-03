@@ -35,6 +35,7 @@ import { agentCliInstallationFacts } from '../../../../shared/agent-launch/catal
 
 const TYPED_START_REFUSALS = [
   'savedConversationMissing',
+  'claudeBackgroundSessionOwned',
   'notSignedIn',
   'cliMissing',
   'historyTooLarge',
@@ -47,7 +48,10 @@ const TYPED_START_REFUSALS = [
   'claudeAccountSetupFailed',
   'agentCommandNotRunnable',
   'runtimeNotInstalled',
+  'autoPermissionUnavailable',
   'fullAccessAsRoot',
+  'botToolsNeedStatusHooks',
+  'botToolsGatewayOutdated',
   'launchPreparationFailed',
   'conversationOpenInTerminal',
   'conversationOpenElsewhere'

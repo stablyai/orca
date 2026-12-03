@@ -14,6 +14,7 @@ import {
 } from '../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 import { probeClaudeCliVersion } from '../../claude/cli-capabilities/claude-hook-event-versions'
 import { detectLocalManagedAgentCliPresence } from './local-agent-cli-presence'
+import { getHookConfigFailure } from './configuration/hook-config-failure'
 import {
   MANAGED_AGENT_HOOK_ASYNC_REMOVERS,
   MANAGED_AGENT_HOOK_INSTALLERS,
@@ -25,7 +26,10 @@ import {
 } from './managed-agent-hook-registry'
 
 type ManagedHookSettings = Partial<
-  Pick<GlobalSettings, 'agentCmdOverrides' | 'agentStatusHooksEnabled' | 'disabledTuiAgents'>
+  Pick<
+    GlobalSettings,
+    'agentCmdOverrides' | 'agentStatusHooksEnabled' | 'disabledTuiAgents' | 'agentHookConsent'
+  >
 > | null
 
 type InstallOptions = {
@@ -69,7 +73,8 @@ function errorStatus(agent: AgentHookTarget, error: unknown): AgentHookInstallSt
     state: 'error',
     configPath: '',
     managedHooksPresent: false,
-    detail: error instanceof Error ? error.message : String(error)
+    detail: error instanceof Error ? error.message : String(error),
+    ...getHookConfigFailure(error)
   }
 }
 
@@ -156,6 +161,7 @@ export async function installManagedAgentHooks(
     )
   }
 
+  const { shouldContinue } = options
   const results: AgentHookInstallStatus[] = []
   for (const entry of installers) {
     const [agent] = entry
@@ -163,7 +169,7 @@ export async function installManagedAgentHooks(
       results.push(skippedStatus(agent, 'agent_disabled', 'Agent is disabled in Settings.'))
       continue
     }
-    if (options.shouldContinue && !options.shouldContinue(agent)) {
+    if (shouldContinue && !shouldContinue(agent)) {
       results.push(
         skippedStatus(
           agent,
@@ -191,7 +197,8 @@ export async function installManagedAgentHooks(
     results.push(
       await runInstaller(entry, options.onInstallError, {
         ...(options.userInitiated !== undefined ? { userInitiated: options.userInitiated } : {}),
-        ...(cliVersion ? { cliVersion } : {})
+        ...(cliVersion ? { cliVersion } : {}),
+        ...(shouldContinue ? { shouldContinue: () => shouldContinue(agent) } : {})
       })
     )
   }

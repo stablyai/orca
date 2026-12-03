@@ -10,6 +10,7 @@ import {
   translateProjectedSessionTabMove
 } from './session-tab-browser-placement-projection'
 import { projectSessionTabsForClient } from './session-tabs-inventory'
+import { stripAgentSenderAssociations } from './session-tabs-mobile-sender-budget'
 import {
   BotLinkActivateTab,
   MovePaneToNewTab,
@@ -30,10 +31,17 @@ export const SESSION_TAB_MUTATION_METHODS = [
       })
       const tabId = resolveChatTabActivation(inventory.tabs, params.tabId)
       if (clientKind) {
-        const visible = projectSessionTabsForClient(inventory, clientKind, clientCapabilities)
+        const visible = projectSessionTabsForClient(
+          inventory,
+          clientKind,
+          clientCapabilities,
+          runtime
+        )
         assertProjectedSessionTabVisible(visible, tabId)
       }
       const result = await runtime.activateMobileSessionTab(params.worktree, tabId, params.leafId, {
+        // Mobile tab switching never consumes sender metadata; list and subscribe own sender sync.
+        ...(clientKind === 'mobile' ? { includeAgentSenders: false } : {}),
         ...(botLinkTarget
           ? {
               beforeActivate: (target: { sessionId?: string; worktreeId: string }) => {
@@ -47,7 +55,6 @@ export const SESSION_TAB_MUTATION_METHODS = [
               }
             }
           : {}),
-        includeAgentSenders: clientKind !== 'mobile',
         notifyClients: params.notifyClients !== false,
         clientNavigationId: pairedDeviceId,
         ...(params.intent ? { intent: params.intent } : {}),
@@ -57,11 +64,17 @@ export const SESSION_TAB_MUTATION_METHODS = [
           clientKind
         })
       })
-      const projected = projectSessionTabsForMutationClient(result, clientKind, clientCapabilities)
+      const projected = projectSessionTabsForMutationClient(
+        result,
+        clientKind,
+        clientCapabilities,
+        runtime
+      )
       // One reply's answer, outside the projection: the fallback is never part of the tab snapshot.
-      return result.startupCwdFallback
+      const reply = result.startupCwdFallback
         ? { ...projected, startupCwdFallback: result.startupCwdFallback }
         : projected
+      return clientKind === 'mobile' ? stripAgentSenderAssociations(reply) : reply
     }
   }),
   defineMethod({
@@ -74,7 +87,7 @@ export const SESSION_TAB_MUTATION_METHODS = [
         const raw = await runtime.listMobileSessionTabs(params.worktree, pairedDeviceId, {
           includeAgentSenders: false
         })
-        const projected = projectSessionTabsForClient(raw, clientKind, clientCapabilities)
+        const projected = projectSessionTabsForClient(raw, clientKind, clientCapabilities, runtime)
         translated = translateProjectedSessionTabMove(raw, projected, params)
       }
       const base = { tabId: translated.tabId, targetGroupId: translated.targetGroupId }
@@ -202,7 +215,7 @@ async function resolveMovedPanePlacement(
     // The new tab does not exist yet, so its source tab stands in for it; only the index is read.
     const translated = translateProjectedSessionTabMove(
       raw,
-      projectSessionTabsForClient(raw, clientKind, clientCapabilities),
+      projectSessionTabsForClient(raw, clientKind, clientCapabilities, runtime),
       { kind: 'move-to-group', tabId: params.sourceTabId, targetGroupId, index }
     )
     return translated.kind === 'move-to-group' && translated.index !== undefined
@@ -235,7 +248,8 @@ async function assertVisibleMutationTab(
   const visible = projectSessionTabsForClient(
     await runtime.listMobileSessionTabs(worktree, pairedDeviceId, { includeAgentSenders: false }),
     clientKind,
-    clientCapabilities
+    clientCapabilities,
+    runtime
   )
   assertProjectedSessionTabVisible(visible, tabId)
 }

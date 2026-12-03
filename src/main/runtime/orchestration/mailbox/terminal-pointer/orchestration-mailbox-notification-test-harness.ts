@@ -38,7 +38,7 @@ export function createDatabase(prefix: string): OrchestrationDb {
 }
 
 export function sqliteFor(db: OrchestrationDb): Database.Database {
-  return (db as unknown as { db: Database.Database }).db
+  return db.db
 }
 
 /** `rebind` then run-uses it, so the pane keeps only the new Run. */
@@ -85,6 +85,7 @@ class MailboxRuntime extends OrcaRuntimeService {
 export type MailboxNotificationHarness = {
   runtime: MailboxRuntime
   write: ReturnType<typeof vi.fn>
+  requestRepaint: ReturnType<typeof vi.fn>
 }
 
 /** Keep main-owned pane bindings in the fixture's session layout. */
@@ -117,8 +118,11 @@ export async function createRuntime(
     /** A headless serve: no window, only the empty headless graph. */
     headless?: boolean
     getAgentStatusSnapshot?: () => AgentStatusIpcPayload[]
+    getAgentStatusSnapshotForPane?: (paneKey: string) => AgentStatusIpcPayload[]
     checkHookAgentPresence?: (paneKey: string) => Promise<'live' | 'unverifiable' | 'exited' | null>
     launchAgent?: TuiAgent | null
+    foregroundProcess?: string | (() => Promise<string | null>)
+    size?: { cols: number; rows: number }
   } = {}
 ): Promise<MailboxNotificationHarness> {
   const runtime = new MailboxRuntime(
@@ -126,6 +130,7 @@ export async function createRuntime(
     undefined,
     {
       getAgentStatusSnapshot: options.getAgentStatusSnapshot,
+      getAgentStatusSnapshotForPane: options.getAgentStatusSnapshotForPane,
       checkHookAgentPresence: options.checkHookAgentPresence,
       attestAgentHookCompatibilityAuthority: ({ paneKey }) =>
         paneKey === PANE_KEY || paneKey.startsWith(`${SECOND_TAB_ID}:`)
@@ -134,12 +139,20 @@ export async function createRuntime(
     }
   )
   const write = vi.fn(() => true)
+  const requestRepaint = vi.fn(async (_ptyId: string) => true)
+  const size = options.size
+  const foregroundProcess = options.foregroundProcess
   runtime.setOrchestrationDb(db)
   runtime.setPtyController({
     write,
     writeWithSettlement: settledWriteStub(write),
     kill: vi.fn(),
-    getForegroundProcess: async () => null
+    getForegroundProcess:
+      typeof foregroundProcess === 'function'
+        ? foregroundProcess
+        : async () => foregroundProcess ?? null,
+    ...(size ? { getSize: () => size } : {}),
+    requestRepaint
   })
   bindPaneFirst(runtime, { worktreeId: WORKTREE_ID, tabId: TAB_ID, leafId: LEAF_ID, ptyId: PTY_ID })
   runtime.registerPty(
@@ -164,7 +177,7 @@ export async function createRuntime(
   runtime.registerPreAllocatedHandleForPty(PTY_ID, TERMINAL_HANDLE)
   if (options.headless) {
     publishHeadlessRuntimeGraph(runtime)
-    return { runtime, write }
+    return { runtime, write, requestRepaint }
   }
   runtime.attachWindow(1)
   await runtime.syncWindowGraph(1, {
@@ -187,7 +200,7 @@ export async function createRuntime(
       }
     ]
   })
-  return { runtime, write }
+  return { runtime, write, requestRepaint }
 }
 
 export async function registerSecondPane(

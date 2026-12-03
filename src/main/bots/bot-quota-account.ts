@@ -14,10 +14,12 @@ import type { Bot } from '../../shared/bot-types'
 import type { RateLimitService } from '../rate-limits/service/rate-limit-service'
 import type { ProviderRateLimits } from '../../shared/agent-usage/rate-limits/rate-limit-types'
 import { resolveGrokHomeDir } from '../../shared/agent-hook-listener/providers/grok/grok-session-paths'
+import { savedChatAuthUsesAgyLogin } from '../antigravity/antigravity-chat-route'
 import { antigravityHostAccountHome } from '../antigravity/antigravity-host-acp'
 import { openCodeAcpAccountBinding } from '../opencode/accounts/opencode-structured-account-home'
 import { resolveOpenCodeGoApiKey } from '../rate-limits/providers/opencode-go/opencode-go-api-key-source'
 import { quotaReadingMatches } from '../rate-limits/rate-limit-reading-identity'
+import { kimiQuotaReadingMatches } from '../rate-limits/providers/kimi/kimi-fetcher'
 import { readGrokQuotaIdentity } from '../rate-limits/providers/grok/grok-auth'
 import { cursorAccountFingerprint } from '../rate-limits/providers/cursor/cursor-fetcher'
 import { readCursorCliAuthSession } from '../rate-limits/providers/cursor/cursor-auth'
@@ -48,7 +50,8 @@ export async function botQuotaAccountMatches(
   sources: ReturnType<typeof usageLimitAccountSources>,
   rates: Pick<RateLimitService, 'antigravityUsageAccountMatches'>,
   agent: Bot['agent'],
-  reading: ProviderRateLimits
+  reading: ProviderRateLimits,
+  model?: string
 ): Promise<boolean> {
   const settings = runtime.requireStore().getSettings()
   if (agent === 'claude' || agent === 'codex') {
@@ -68,11 +71,16 @@ export async function botQuotaAccountMatches(
   if (agent === 'antigravity') {
     const home = await runtime.resolveStructuredAgentAccountHome(agent, 'catalog')
     return (
+      savedChatAuthUsesAgyLogin(settings.antigravityChatAuth) &&
       agentSessionAccountHomesEqual(home, antigravityHostAccountHome(homedir())) &&
       (await rates.antigravityUsageAccountMatches(reading))
     )
   }
   const env = await resolveHostStructuredAgentLaunchEnvironment(agent, settings)
+  if (agent === 'kimi') {
+    const path = agentSessionAccountHomePath(await runtime.resolveStructuredAgentAccountHome(agent))
+    return !!path && kimiQuotaReadingMatches(path, env, model, reading)
+  }
   if (agent === 'grok') {
     if (
       env.XAI_API_KEY ||
@@ -107,7 +115,13 @@ export async function botQuotaAccountMatches(
       environment,
       backend: agent === 'opencode2' ? 'v2' : undefined
     })
-    return key.status === 'found' && quotaReadingMatches(reading, key.key)
+    return (
+      key.status === 'found' &&
+      quotaReadingMatches(
+        reading,
+        key.tier === 'opencode-console-login' ? JSON.stringify([key.orgId, key.key]) : key.key
+      )
+    )
   }
   return false
 }

@@ -74,6 +74,7 @@ export function shouldRouteSubscriptionBySupport(method: string): boolean {
     method === 'session.tabs.subscribe' ||
     method === 'session.tabs.subscribeAll' ||
     method === 'accounts.subscribe' ||
+    method === 'accounts.antigravityLoginSubscribe' ||
     method === 'notifications.subscribe' ||
     method === 'files.watch' ||
     // Every remote chat holds one; share the control socket rather than open a socket per pane.
@@ -94,6 +95,8 @@ export function executeSupportRoutedCall(args: {
   signal?: AbortSignal
   prepareRequest?: RuntimeRequestPreparation
   prepareGuard?: RuntimeRequestGuard
+  idlePassive?: boolean
+  recordUsage?: false
 }): Promise<RuntimeRpcResponse<unknown>> {
   return routeRuntimeEnvironmentCallBySupport({
     userDataPath: args.userDataPath,
@@ -116,7 +119,8 @@ export function executeSupportRoutedCall(args: {
             args.signal,
             args.prepareRequest,
             args.prepareGuard,
-            args.responseTimeoutMs
+            args.responseTimeoutMs,
+            args.idlePassive
           ),
     unsupported: (route) =>
       args.expectedRuntimeId !== undefined
@@ -134,10 +138,9 @@ export function executeSupportRoutedCall(args: {
             args.responseTimeoutMs
           ),
     markUsed: (environmentId, response) => {
-      if (response.ok) {
-        recordRuntimeEnvironmentUsage(args.userDataPath, environmentId, {
-          runtimeId: response._meta.runtimeId
-        })
+      if (response.ok && args.recordUsage !== false) {
+        const { runtimeId } = response._meta
+        recordRuntimeEnvironmentUsage(args.userDataPath, environmentId, { runtimeId })
       }
     }
   })

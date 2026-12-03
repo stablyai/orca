@@ -8,7 +8,8 @@ import DeleteWorktreeDialog from './components/sidebar/workspace-actions/deletio
 import PreservedBranchBatchReviewModal from './components/sidebar/workspace-actions/deletion/PreservedBranchBatchReviewModal'
 import WorkspaceSpacePage from './components/workspace-space/WorkspaceSpacePage'
 import {
-  isSpaceWindowState,
+  fromSpaceWindowMessage,
+  isSpaceWindowMessage,
   selectSpaceWindowAnalysis
 } from './components/workspace-space/space-window-state'
 import { RecoverableRenderErrorBoundary } from './components/error-boundaries/RecoverableRenderErrorBoundary'
@@ -19,14 +20,11 @@ import { getOrCreateRendererRoot } from './app-shell/startup/react-renderer-root
 import { I18nProvider } from './i18n/I18nProvider'
 import { useAppStore } from './store/index'
 import { installBodyOverlayAttributes } from './lib/overlay-interaction/body-overlay-attributes'
-import { installLoopingAnimationClock } from './lib/window-activity/looping-animation-clock'
 import { useReduceVisualEffects } from './hooks/theme/use-reduce-visual-effects'
 import { registerBackgroundWorkerPausedIpcBridge } from './hooks/ipc-events/native-app/background-worker-paused-ipc-bridge'
 
 const disposeBodyOverlayAttributes = installBodyOverlayAttributes()
 import.meta.hot?.dispose(disposeBodyOverlayAttributes)
-const disposeLoopingAnimationClock = installLoopingAnimationClock()
-import.meta.hot?.dispose(disposeLoopingAnimationClock)
 // Why before settings arrive: the window otherwise paints without a light or dark mode.
 applyDocumentTheme('system', { disableTransitions: false })
 
@@ -39,10 +37,11 @@ function SpaceWindowRoot(): React.JSX.Element {
 
   useEffect(() => {
     const api = window.api.workspaceSpace
-    const offState = api.onWindowState?.((value) => {
-      if (!isSpaceWindowState(value)) {
+    const offState = api.onWindowState?.((message) => {
+      if (!isSpaceWindowMessage(message)) {
         return
       }
+      const value = fromSpaceWindowMessage(message)
       const currentAnalysis = useAppStore.getState().workspaceSpaceAnalysis
       const currentScanning = useAppStore.getState().workspaceSpaceScanning
       const incomingAnalysis = value.workspaceSpaceAnalysis

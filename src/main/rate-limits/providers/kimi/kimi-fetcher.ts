@@ -1,4 +1,6 @@
 import { readFile } from 'node:fs/promises'
+import { parse as parseToml } from 'smol-toml'
+import { identifyQuotaReading, quotaReadingMatches } from '../../rate-limit-reading-identity'
 import { join, win32 as pathWin32 } from 'node:path'
 import { getMainHttpClient } from '../../../network/http-client'
 import type {
@@ -37,7 +39,7 @@ type TextReadResult =
 
 type CredentialsReadResult =
   | Exclude<TextReadResult, { status: 'ok' }>
-  | { status: 'ok'; credentials: KimiCredentials; usageUrl: string }
+  | { status: 'ok'; credentials: KimiCredentials; usageUrl: string; config: string | null }
 
 function parseCredentials(value: unknown): KimiCredentials | null {
   if (typeof value !== 'object' || value === null) {
@@ -91,12 +93,15 @@ function getTextRead(path: string): SharedAuthFilesystemOperation<TextReadResult
   return read
 }
 
-async function readCredentials(kimiHome: string): Promise<CredentialsReadResult> {
+async function readCredentials(
+  kimiHome: string,
+  env: NodeJS.ProcessEnv = process.env
+): Promise<CredentialsReadResult> {
   // Bound both stopped-distro UNC reads so one WSL account cannot stall the poll cycle.
   const signal = AbortSignal.timeout(CREDENTIALS_READ_TIMEOUT_MS)
   try {
     const config = await getTextRead(kimiHomePath(kimiHome, 'config.toml')).wait(signal)
-    const auth = resolveKimiCodeRuntimeAuth(config.status === 'ok' ? config.raw : '')
+    const auth = resolveKimiCodeRuntimeAuth(config.status === 'ok' ? config.raw : '', env)
     const credentialsPath = kimiHomePath(kimiHome, 'credentials', `${auth.tokenName}.json`)
     const file = await getTextRead(credentialsPath).wait(signal)
     if (file.status !== 'ok') {
@@ -104,11 +109,62 @@ async function readCredentials(kimiHome: string): Promise<CredentialsReadResult>
     }
     const credentials = parseCredentials(JSON.parse(file.raw))
     return credentials
-      ? { status: 'ok', credentials, usageUrl: auth.usageUrl }
+      ? {
+          status: 'ok',
+          credentials,
+          usageUrl: auth.usageUrl,
+          config: config.status === 'ok' ? config.raw : null
+        }
       : { status: 'error', error: 'Kimi credentials file is invalid' }
   } catch (err) {
     return { status: 'error', error: readErrorMessage(err) }
   }
+}
+
+export async function kimiQuotaReadingMatches(
+  home: string,
+  env: NodeJS.ProcessEnv,
+  model: string | undefined,
+  reading: ProviderRateLimits
+): Promise<boolean> {
+  if (
+    env.KIMI_API_KEY ||
+    env.KIMI_CODE_API_KEY ||
+    env.KIMI_MODEL_NAME ||
+    env.KIMI_CODE_MODEL ||
+    env.KIMI_CODE_CONFIG_FILE
+  ) {
+    return false
+  }
+  const current = await readCredentials(home, env)
+  if (
+    current.status !== 'ok' ||
+    !current.credentials.access_token ||
+    !isAccessTokenFresh(current.credentials)
+  ) {
+    return false
+  }
+  const config = current.config ? parseToml(current.config) : {}
+  const selected = model ?? config.default_model
+  if (typeof selected !== 'string') {
+    return false
+  }
+  const models = config.models
+  const entry =
+    models && typeof models === 'object' && !Array.isArray(models) && !(models instanceof Date)
+      ? models[selected]
+      : undefined
+  const provider =
+    entry && typeof entry === 'object' && 'provider' in entry ? entry.provider : undefined
+  const managed =
+    provider !== undefined ? provider === 'managed:kimi-code' : selected.startsWith('kimi-code/')
+  return (
+    managed &&
+    quotaReadingMatches(
+      reading,
+      JSON.stringify([current.usageUrl, current.credentials.access_token])
+    )
+  )
 }
 
 function isAccessTokenFresh(creds: KimiCredentials): boolean {
@@ -196,7 +252,10 @@ export async function fetchKimiRateLimits(options?: {
       return result('error', `Kimi usage request failed (HTTP ${res.status})`)
     }
     const data: unknown = await res.json()
-    return mapKimiUsageResponse(typeof data === 'object' && data !== null ? data : {})
+    return identifyQuotaReading(
+      mapKimiUsageResponse(typeof data === 'object' && data !== null ? data : {}),
+      JSON.stringify([readResult.usageUrl, creds.access_token])
+    )
   } catch (err) {
     return result('error', err instanceof Error ? err.message : 'Kimi usage request failed', {
       failureKind: classifyThrownUsageRequestError(err)

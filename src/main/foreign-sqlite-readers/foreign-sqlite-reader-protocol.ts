@@ -21,11 +21,17 @@ type OpenCodePromptFailureRequest = OpenCodePromptFailureQuery & {
   kind: 'openCodePromptFailure'
 }
 
+type OpenCodeGoCredentialRequest = {
+  id: number
+  kind: 'openCodeGoCredential'
+  dbPath: string
+}
+
 export type ForeignSqliteReaderRequest =
-  | { id: number; kind: 'openCodeGoKey'; dbPath: string }
   | CursorProfileRequest
   | OpenCodeBinderSessionsRequest
   | OpenCodePromptFailureRequest
+  | OpenCodeGoCredentialRequest
 
 export type ForeignSqliteReaderKind = ForeignSqliteReaderRequest['kind']
 

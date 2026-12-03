@@ -1,74 +1,52 @@
 import { describe, expect, it } from 'vitest'
 import {
   codexLaunchUsesOpenAiProvider,
-  codexStructuredLaunchArgs
+  codexArgsMcpServerNames
 } from './codex-structured-launch-args'
-import { StructuredAgentArgumentsError } from '../../../native-chat/agent-launch/structured-agent-arguments-error'
 
-describe('codexStructuredLaunchArgs', () => {
-  it('identifies the provider selected by the effective bot launch arguments', () => {
-    expect(codexLaunchUsesOpenAiProvider(['--profile', 'work'])).toBeUndefined()
-    expect(codexLaunchUsesOpenAiProvider(['-cmodel_provider=custom'])).toBe(false)
+it('identifies the provider selected by the effective bot launch arguments', () => {
+  expect(codexLaunchUsesOpenAiProvider(['--profile', 'work'])).toBeUndefined()
+  expect(codexLaunchUsesOpenAiProvider(['-cmodel_provider=custom'])).toBe(false)
+  expect(
+    codexLaunchUsesOpenAiProvider([
+      '-c',
+      'model_provider=custom',
+      '--config=model_provider="openai"'
+    ])
+  ).toBe(true)
+  expect(codexLaunchUsesOpenAiProvider(['--oss'])).toBe(false)
+})
+
+describe('codexArgsMcpServerNames', () => {
+  it('names each server a -c/--config override sets as Codex does, keys raw, and stops at --', () => {
     expect(
-      codexLaunchUsesOpenAiProvider([
+      codexArgsMcpServerNames([
+        '--config=mcp_servers={docs={url="https://docs.example/mcp"},db={command="pg"}}',
+        '-cmcp_servers."my server".url="https://x.example/mcp"',
+        '-c=mcp_servers.short.command="s"',
+        '--config',
+        'model="o3"',
+        '--search',
+        '--',
         '-c',
-        'model_provider=custom',
-        '--config=model_provider="openai"'
+        'mcp_servers.after.command="x"'
       ])
-    ).toBe(true)
-    expect(codexLaunchUsesOpenAiProvider(['--oss'])).toBe(false)
+    ).toEqual(['docs', 'db', '"my server"', 'short'])
   })
 
-  it('drops permission options and config overrides owned by Orca', () => {
+  it('forgets the names a later whole mcp_servers table replaces', () => {
     expect(
-      codexStructuredLaunchArgs([
-        '--dangerously-bypass-approvals-and-sandbox',
-        '-a',
-        'never',
-        '--sandbox=danger-full-access',
-        '--approve-for-me',
+      codexArgsMcpServerNames(['-c', 'mcp_servers.docs.command="x"', '-c', 'mcp_servers={}'])
+    ).toEqual([])
+    expect(
+      codexArgsMcpServerNames([
         '-c',
-        'approval_policy="never"',
-        '--config=sandbox_mode="danger-full-access"',
+        'mcp_servers.docs.command="x"',
         '-c',
-        'sandbox_workspace_write.writable_roots=["/tmp"]',
+        'mcp_servers=none',
         '-c',
-        '"sandbox_workspace_write".writable_roots=["/tmp"]',
-        '-c',
-        '\'approval_policy\'="never"',
-        '-c',
-        'model_reasoning_effort=high'
+        'mcp_servers.db.command="y"'
       ])
-    ).toEqual(['-c', 'model_reasoning_effort=high'])
-  })
-
-  it.each([
-    { tokens: ['a private prompt'], option: 'prompt', problem: 'positionalPrompt' },
-    { tokens: ['app-server'], option: 'prompt', problem: 'positionalPrompt' },
-    {
-      tokens: ['--remote', 'wss://private-host'],
-      option: '--remote',
-      problem: 'unsupportedOption'
-    },
-    { tokens: ['--remote=wss://private-host'], option: '--remote', problem: 'unsupportedOption' },
-    {
-      tokens: ['--remote-auth-token-env', 'PRIVATE_TOKEN'],
-      option: '--remote-auth-token-env',
-      problem: 'unsupportedOption'
-    },
-    { tokens: ['--unknown-flag=secret'], option: '--unknown-flag', problem: 'unsupportedOption' },
-    { tokens: ['--enable'], option: '--enable', problem: 'missingValue' }
-  ] as const)('rejects unsafe or incomplete arguments: %j', ({ tokens, option, problem }) => {
-    const thrown = () => codexStructuredLaunchArgs(tokens)
-    expect(thrown).toThrow(StructuredAgentArgumentsError)
-    try {
-      thrown()
-    } catch (error) {
-      expect(error).toMatchObject({
-        argumentProblem: { agent: 'Codex', option, problem }
-      })
-      expect(JSON.stringify(error)).not.toContain('secret')
-      expect(JSON.stringify(error)).not.toContain('private')
-    }
+    ).toEqual(['db'])
   })
 })

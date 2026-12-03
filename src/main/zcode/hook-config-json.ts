@@ -1,7 +1,10 @@
 import { readFileSync } from 'node:fs'
-import { applyEdits, modify, parse as parseJsonc, type ParseError } from 'jsonc-parser'
+import { basename } from 'node:path'
+import { applyEdits, modify } from 'jsonc-parser'
 import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-absence'
-import { isPlainObject } from '../agent-hooks/installation/configuration/hooks-json-read'
+import { getHookConfigReadFailureKind } from '../agent-hooks/installation/configuration/hook-config-failure'
+import type { HookConfigSnapshot } from '../agent-hooks/installation/configuration/hooks-json-read'
+import { decodeHooksJsonc } from '../agent-hooks/installation/configuration/hooks-jsonc-read'
 import { isZCodeHooksEnabled, readZCodeEventMap, type ZCodeConfig } from './hook-settings'
 
 export type ZCodeConfigSource = {
@@ -10,31 +13,32 @@ export type ZCodeConfigSource = {
 }
 
 export function parseZCodeConfigText(text: string, diagnosticName: string): ZCodeConfig | null {
-  const errors: ParseError[] = []
-  const parsed = parseJsonc(text, errors)
-  if (errors.length > 0) {
-    console.warn(
-      `Could not parse ${diagnosticName}: ${errors.map((e) => `offset ${e.offset} length ${e.length}`).join(', ')}`
-    )
-    return null
-  }
-  if (parsed === undefined) {
-    return {}
-  }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: isPlainObject just proved this is a plain object; ZCodeConfig only adds optional keys over its index signature.
-  return isPlainObject(parsed) ? (parsed as ZCodeConfig) : null
+  return decodeHooksJsonc(text, diagnosticName, {}).config
 }
 
-export function readZCodeConfigSource(configPath: string): ZCodeConfigSource | null {
-  let text: string
-  try {
-    text = readFileSync(configPath, 'utf-8')
-  } catch (error) {
-    // Only definitive absence is a fresh install; unreadable files must never be replaced by stub configs.
-    return isDefinitiveAbsence(error) ? { text: null, config: {} } : null
+/** Null text means the file is absent. */
+export function toZCodeConfigSource(
+  text: string | null,
+  diagnosticName: string
+): ZCodeConfigSource | null {
+  if (text === null) {
+    return { text: null, config: {} }
   }
-  const config = parseZCodeConfigText(text, 'ZCode config.json')
+  const config = parseZCodeConfigText(text, diagnosticName)
   return config === null ? null : { text, config }
+}
+
+export function readZCodeConfigSnapshot(configPath: string): HookConfigSnapshot<ZCodeConfig> {
+  let raw: string
+  try {
+    raw = readFileSync(configPath, 'utf-8')
+  } catch (error) {
+    if (isDefinitiveAbsence(error)) {
+      return { raw: null, config: {} }
+    }
+    return { raw: null, config: null, failureKind: getHookConfigReadFailureKind(error) }
+  }
+  return { raw, ...decodeHooksJsonc(raw, `ZCode ${basename(configPath)}`, {}) }
 }
 
 const JSON_EDIT_FORMATTING = { formattingOptions: { insertSpaces: true, tabSize: 2 } } as const

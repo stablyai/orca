@@ -38,7 +38,7 @@ type TokenizedGrokAuthEntry = GrokAuthEntry & { key: string }
 export type GrokAuthReadResult =
   | { status: 'missing' }
   | { status: 'error'; error: string }
-  | { status: 'ok'; session: GrokAuthSession }
+  | { status: 'ok'; session: GrokAuthSession; cursorIssued?: true }
 
 function getGrokAuthReadError(err: unknown): string {
   if (err instanceof SyntaxError) {
@@ -69,6 +69,8 @@ function parseExpiresAtMs(iso: string | undefined): number | null {
 
 // Prefer default xAI OAuth over stale alternate issuers.
 const PREFERRED_GROK_AUTH_ISSUER = 'https://auth.x.ai'
+// Grok Build 2.0's Cursor-issued sign-in; xAI billing rejects its token with 401 (#54210).
+const CURSOR_GROK_AUTH_KEY = 'cursor::session'
 
 function sessionFromAuthEntry(authEntry: TokenizedGrokAuthEntry): GrokAuthSession {
   return {
@@ -100,7 +102,7 @@ export function readGrokAuthSession(): GrokAuthReadResult {
 export async function readGrokQuotaIdentity(): Promise<string | null> {
   try {
     const auth = parseGrokAuthSession(await readFile(getGrokAuthPath(), 'utf8'))
-    return auth.status === 'ok' ? grokQuotaIdentity(auth.session) : null
+    return auth.status === 'ok' && !auth.cursorIssued ? grokQuotaIdentity(auth.session) : null
   } catch {
     return null
   }
@@ -114,6 +116,7 @@ function parseGrokAuthSession(contents: string): GrokAuthReadResult {
   let preferredKeySeen = false
   let expiredPreferred: GrokAuthSession | null = null
   let fallback: GrokAuthSession | null = null
+  let cursorSession: GrokAuthSession | null = null
   for (const [key, entry] of Object.entries(parsed as Record<string, unknown>)) {
     const isPreferred = isPreferredGrokAuthKey(key)
     preferredKeySeen ||= isPreferred
@@ -122,6 +125,10 @@ function parseGrokAuthSession(contents: string): GrokAuthReadResult {
       continue
     }
     const session = sessionFromAuthEntry(authEntry)
+    if (key === CURSOR_GROK_AUTH_KEY) {
+      cursorSession = session
+      continue
+    }
     if (isPreferred) {
       if (isGrokAccessTokenFresh(session)) {
         return { status: 'ok', session }
@@ -137,6 +144,10 @@ function parseGrokAuthSession(contents: string): GrokAuthReadResult {
   const selectedSession = expiredPreferred ?? (preferredKeySeen ? null : fallback)
   if (selectedSession) {
     return { status: 'ok', session: selectedSession }
+  }
+  // Cursor is the last resort so an expired xAI entry keeps its 'run grok' guidance.
+  if (cursorSession) {
+    return { status: 'ok', session: cursorSession, cursorIssued: true }
   }
   // A tokenless logout is missing auth, not a persistent status-bar error.
   return { status: 'missing' }
