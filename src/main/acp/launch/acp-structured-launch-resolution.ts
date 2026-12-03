@@ -43,8 +43,12 @@ import {
 } from './acp-structured-launch-skill-roots'
 import { linkedSkillsSection } from '../../native-chat/native-chat-skill-roots'
 import { noteManagedServerUse } from '../../node-runtime/managed-runtime-release'
-import type { AcpInstructionsLaunch } from './acp-instructions'
-import { acpInstructionsWithVisuals, visualsByInstructions } from './acp-visuals-instructions'
+import {
+  acpInstructionsLaunchFields,
+  acpInstructionsWithVisuals,
+  visualsByInstructions,
+  type AcpInstructionsLaunchFields
+} from './acp-visuals-instructions'
 import { withAcpToolFreeFolder } from '../session/acp-tool-free-run'
 import { withoutCallerIdentity } from '../../runtime/agent-session/environment/structured-session-child-env'
 
@@ -57,53 +61,48 @@ export function acpProcessEnvironment(
     : { env: launch.env, envToDelete: launch.envToDelete }
 }
 
-export type AcpStructuredLaunch = StructuredAgentCommand & {
-  spec: AcpLaunchSpec
-  antigravityChatAuth?: AntigravityChatAuthConfig
-  args: string[]
-  cwd: string
-  /** Sealed for spawns; recovery reads use the unsealed agent environment. */
-  env: Record<string, string>
-  envToDelete: string[]
-  fullAccess: boolean
-  /** A tool-free run (`StructuredAgentLaunchBasis.toolFree`) and the empty folder it starts in. */
-  toolFree?: { cwd: string }
-  /** See `AcpInstructionsLaunch`. */
-  sessionMeta?: Record<string, unknown>
-  takesSessionMeta?: AcpInstructionsLaunch['takesSessionMeta']
-  sessionMetaOptional?: true
-  aroundSessionOpen?: AcpInstructionsLaunch['aroundSessionOpen']
-  release?: AcpInstructionsLaunch['release']
-  /** The bot's own tools and `spec.ownMcpServers`, opened with each session; absent: none. */
-  mcpServers?: McpServer[]
-  /** Carries grants that end with this app (a bot's tool-relay token), so it can't outlive it. */
-  appBoundGrants?: true
-  /** `mcpServerSetKey` of the servers Orca delivered, not the agent's own (its config's). */
-  toolsKey?: string
-  /** The saved model the launch line carries. */
-  launchModel?: string
-  /** See `AcpLaunchInvocation.kept`; `only` also when the login couldn't be prepared for it. */
-  kept?: AcpKeptLaunch
-  /** Set by the account's preparation (`prepareAcpLaunch`). */
-  preparedAccount?: AcpPreparedAccount
-  /** The launched program's version, when its check or managed release names it. */
-  version?: string
-  /** The home this launch runs on (moved home before first turn, else the record's home). */
-  accountHome?: AgentSessionAccountHome
-  /** The home this launch moved the chat to, which the chat keeps from now on. */
-  launchedAccountHome?: AgentSessionAccountHome
-  resume: {
-    sessionId: string
-    key: string
-    cursor?: string
-    /** True when the chat journal durably recorded this provider session as poisoned. */
-    poisoned?: boolean
-    /** A chat-created session with no exchanged turn may never have been saved. */
-    mayBeUnsaved: () => Promise<boolean>
-    /** The writer decides which lost conversations still need warning rows. */
-    lossKeys: readonly { key: string; reason: string }[]
-  } | null
-}
+export type AcpStructuredLaunch = StructuredAgentCommand &
+  AcpInstructionsLaunchFields & {
+    spec: AcpLaunchSpec
+    antigravityChatAuth?: AntigravityChatAuthConfig
+    args: string[]
+    cwd: string
+    /** Sealed for spawns; recovery reads use the unsealed agent environment. */
+    env: Record<string, string>
+    envToDelete: string[]
+    fullAccess: boolean
+    /** A tool-free run (`StructuredAgentLaunchBasis.toolFree`) and the empty folder it starts in. */
+    toolFree?: { cwd: string }
+    /** The bot's own tools and `spec.ownMcpServers`, opened with each session; absent: none. */
+    mcpServers?: McpServer[]
+    /** Carries grants that end with this app (a bot's tool-relay token), so it can't outlive it. */
+    appBoundGrants?: true
+    /** `mcpServerSetKey` of the servers Orca delivered, not the agent's own (its config's). */
+    toolsKey?: string
+    /** The saved model the launch line carries. */
+    launchModel?: string
+    /** See `AcpLaunchInvocation.kept`; `only` also when the login couldn't be prepared for it. */
+    kept?: AcpKeptLaunch
+    /** Set by the account's preparation (`prepareAcpLaunch`). */
+    preparedAccount?: AcpPreparedAccount
+    /** The launched program's version, when its check or managed release names it. */
+    version?: string
+    /** The home this launch runs on (moved home before first turn, else the record's home). */
+    accountHome?: AgentSessionAccountHome
+    /** The home this launch moved the chat to, which the chat keeps from now on. */
+    launchedAccountHome?: AgentSessionAccountHome
+    resume: {
+      sessionId: string
+      key: string
+      cursor?: string
+      /** True when the chat journal durably recorded this provider session as poisoned. */
+      poisoned?: boolean
+      /** A chat-created session with no exchanged turn may never have been saved. */
+      mayBeUnsaved: () => Promise<boolean>
+      /** The writer decides which lost conversations still need warning rows. */
+      lossKeys: readonly { key: string; reason: string }[]
+    } | null
+  }
 
 export type AcpStructuredLaunchPartDeps = {
   savedSession: SavedProviderTurnReads
@@ -227,7 +226,8 @@ export function acpStructuredLaunchPart(
     const { userArgs, kept, fullAccess } = await resolveAcpLaunchUserOverrides(
       invocation,
       basis,
-      deps.resolveLaunchArgs
+      deps.resolveLaunchArgs,
+      cwd
     )
     const inherited = deps.inheritedEnv ?? process.env
     const skill = await loadAcpSkillRoots(spec, deps, {
@@ -270,7 +270,7 @@ export function acpStructuredLaunchPart(
         cwd,
         version: launchVersion.version
       },
-      visuals && !skillLoaded ? visuals.skill : null
+      visuals && !skillLoaded ? visuals : null
     )
     const instructions = delivered.launch
     const visualsLoaded = skillLoaded ?? (delivered.visuals ? visuals : null)
@@ -296,17 +296,7 @@ export function acpStructuredLaunchPart(
         prefixArgs,
         args: [...prefixArgs, ...args],
         fullAccess,
-        ...(instructions?.sessionMeta
-          ? {
-              sessionMeta: instructions.sessionMeta,
-              takesSessionMeta: instructions.takesSessionMeta,
-              ...(instructions.sessionMetaOptional ? { sessionMetaOptional: true as const } : {})
-            }
-          : {}),
-        ...(instructions?.aroundSessionOpen
-          ? { aroundSessionOpen: instructions.aroundSessionOpen }
-          : {}),
-        ...(instructions?.release ? { release: instructions.release } : {}),
+        ...acpInstructionsLaunchFields(instructions),
         ...(mcpServers.length > 0 ? { mcpServers } : {}),
         ...(toolsKey ? { toolsKey } : {}),
         // A token this app's tool relay issued for this run ends with it, so the agent does too.

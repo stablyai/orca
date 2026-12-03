@@ -106,6 +106,18 @@ export function registerTerminalPresentationIpcBridge(unsubs: (() => void)[]): v
           if (frameDrawnTab) {
             reusedTab = frameDrawnTab
           }
+          const startup = command
+            ? {
+                command,
+                ...(env ? { env } : {}),
+                ...(launchConfig ? { launchConfig } : {}),
+                ...(resumeProviderSession ? { resumeProviderSession } : {}),
+                ...(launchToken ? { launchToken } : {}),
+                ...(launchAgent ? { launchAgent } : {})
+              }
+            : undefined
+          // A new tab with no terminal yet takes its startup with it: its first start reads it at once.
+          const startsWithTab = !reusedTab && !ptyId
           const tab =
             reusedTab ??
             (ptyId
@@ -126,25 +138,18 @@ export function registerTerminalPresentationIpcBridge(unsubs: (() => void)[]): v
                       }
                     : {}),
                   ...(cwd ? { startupCwd: cwd } : {}),
+                  ...(afterTabId ? { afterTabId } : {}),
                   // Why: CLI-spawned PTYs bake the pane key into env; adopt the same tab id so hook-event attribution keeps working.
                   ...(tabId !== undefined ? { id: tabId } : {}),
                   ...(ORCA_LAYOUT_OWNER_IS_MAIN && leafId ? { initialLeafId: leafId } : {})
                 })
-              : store.createTab(
-                  worktreeId,
-                  targetGroupId,
-                  shellOverride,
-                  shouldActivate
-                    ? cwd
-                      ? { startupCwd: cwd }
-                      : undefined
-                    : {
-                        activate: false,
-                        recordInteraction: false,
-                        ...(cwd ? { startupCwd: cwd } : {})
-                      }
-                ))
-          if (afterTabId) {
+              : store.createTab(worktreeId, targetGroupId, shellOverride, {
+                  ...(shouldActivate ? {} : { activate: false, recordInteraction: false }),
+                  ...(cwd ? { startupCwd: cwd } : {}),
+                  ...(afterTabId ? { afterTabId } : {}),
+                  ...(startup ? { pendingStartup: startup } : {})
+                }))
+          if (reusedTab && afterTabId) {
             const unifiedTabs = useAppStore.getState().unifiedTabsByWorktree[worktreeId] ?? []
             const createdUnified = unifiedTabs.find((item) => item.entityId === tab.id)?.id
             const anchorUnified = unifiedTabs.find(
@@ -245,15 +250,8 @@ export function registerTerminalPresentationIpcBridge(unsubs: (() => void)[]): v
               }
             }
           }
-          if (command) {
-            store.queueTabStartupCommand(tab.id, {
-              command,
-              ...(env ? { env } : {}),
-              ...(launchConfig ? { launchConfig } : {}),
-              ...(resumeProviderSession ? { resumeProviderSession } : {}),
-              ...(launchToken ? { launchToken } : {}),
-              ...(launchAgent ? { launchAgent } : {})
-            })
+          if (startup && !startsWithTab) {
+            store.queueTabStartupCommand(tab.id, startup)
           }
           if (ptyId && terminalPresentation === 'background') {
             requestBackgroundTerminalWorktreeMount({ worktreeId, tabIds: [tab.id] })

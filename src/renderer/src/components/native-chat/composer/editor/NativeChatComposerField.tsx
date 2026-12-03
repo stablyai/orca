@@ -16,7 +16,11 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useLatestHandler } from '@/lib/use-latest-handler'
 import type { NativeChatComposerFieldProps } from '../../native-chat-composer-field-props'
 import { imeComposedSegment } from '@/lib/text-input/ime/ime-composed-segment'
-import { acceptNativeChatPromptSuggestion } from './native-chat-prompt-suggestion-accept'
+import {
+  acceptNativeChatPromptSuggestion,
+  insertNativeChatPromptSuggestion
+} from './native-chat-prompt-suggestion-accept'
+import { NativeChatPromptSuggestionBadge } from './NativeChatPromptSuggestionBadge'
 import { useNativeChatDockJoinedCard } from '../../pane/dock/native-chat-dock-joined-card'
 
 function noop(): void {}
@@ -71,6 +75,7 @@ export function NativeChatComposerField({
   onDictationHoldEnd,
   onSend,
   steerPreview = null,
+  steerInterrupts,
   onSteerPreview,
   onStop,
   sessionOptionsSurface,
@@ -115,20 +120,31 @@ export function NativeChatComposerField({
     onDraftChange(value, input)
   })
   const editorSelect = useLatestHandler(onTextareaSelect)
-  // An open picker takes Tab first, so the suggestion only shows and accepts while none is.
+  // An open picker takes Tab first; another mode's hint outranks the suggestion.
   const suggestion = autocomplete.mode === 'none' ? promptSuggestion : undefined
+  const placeholderSuggestion =
+    !launchPrompt && !editSession && !goalMode?.active && placeholderHint == null && !disabled
+      ? suggestion
+      : undefined
   const editorKeyDownCapture = useLatestHandler((event: React.KeyboardEvent<HTMLDivElement>) => {
     if (
       !imeEnterGesture.ownsKeyDown(event) &&
       !acceptNativeChatPromptSuggestion(
         event,
-        suggestion,
+        placeholderSuggestion,
         textareaRef.current,
         imeEnterGesture.isComposing
       )
     ) {
       onKeyDown(event)
     }
+  })
+  const acceptSuggestion = useLatestHandler(() => {
+    insertNativeChatPromptSuggestion(
+      placeholderSuggestion,
+      textareaRef.current,
+      imeEnterGesture.isComposing
+    )
   })
   const editorBlur = useLatestHandler(() => {
     const compositionWasActive = imeEnterGesture.isComposing()
@@ -261,60 +277,68 @@ export function NativeChatComposerField({
                 ))}
               </div>
             ) : null}
-            <NativeChatPromptEditor
-              scopeKey={draftScopeKey}
-              positionTarget={positionTarget}
-              imageRow={imageRow}
-              inputRef={textareaRef}
-              isComposing={imeEnterGesture.isComposing}
-              initialValue={draft}
-              disabled={disabled}
-              sideChat={sideChat}
-              onChange={editorChange}
-              onKeyDownCapture={editorKeyDownCapture}
-              onBlur={editorBlur}
-              onCompositionStart={editorCompositionStart}
-              onCompositionEnd={editorCompositionEnd}
-              onPasteCapture={editorPaste}
-              onSelect={editorSelect}
-              aria-expanded={autocomplete.mode !== 'none'}
-              aria-controls={autocomplete.mode !== 'none' ? pickerListboxId : undefined}
-              aria-activedescendant={
-                optionCount > 0
-                  ? `${pickerListboxId}-option-${Math.min(activeSuggestion, optionCount - 1)}`
-                  : undefined
-              }
-              placeholder={
-                launchPrompt
-                  ? launchPrompt.placeholder
-                  : editSession
-                    ? t('components.native-chat.queuedMessages.editMessage', 'Edit message')
-                    : goalMode?.active
-                      ? t(
-                          'components.native-chat.goal.placeholder',
-                          'Describe your goal, define measurable outcomes for best results'
-                        )
-                      : (placeholderHint ??
-                        suggestion ??
-                        idleHint ??
-                        nativeChatComposerPlaceholder(hasPty, canSend, afterStop, t))
-              }
-              // Let layout handle wrapping and touch targets; scroll after eight lines (a launch prompt: one line growing to six; a queued edit: one line growing to eight) without JavaScript measurement.
-              // An empty launch prompt also grows to fit a wrapping placeholder: a paragraph-wide float that keeps its height, with a zero-width margin box so the caret line stays put.
-              className={cn(
-                'w-full bg-transparent px-2 py-1 text-sm outline-none',
-                launch
-                  ? 'min-h-7 max-h-[calc(6lh+0.5rem)] text-foreground placeholder:text-muted-foreground [&_p.is-editor-empty:only-child]:before:!h-auto [&_p.is-editor-empty:only-child]:before:w-full [&_p.is-editor-empty:only-child]:before:mr-[-100%]'
-                  : 'max-h-[calc(8lh+0.5rem)] text-chat-foreground-strong placeholder:text-chat-foreground-faint [[data-native-chat-dock-fit~=composer]_[data-native-chat-dock]:has([data-native-chat-question-card])_&]:max-h-[calc(3lh+0.5rem)]',
-                !launch &&
-                  (editSession
-                    ? 'min-h-7 pointer-coarse:min-h-11'
-                    : 'min-h-12 pointer-coarse:min-h-14'),
-                'overflow-y-auto scrollbar-sleek',
-                // Why: the editor is a contenteditable, which `:disabled` never matches.
-                '[&[contenteditable=false]]:cursor-not-allowed [&[contenteditable=false]]:opacity-50'
-              )}
-            />
+            <div className="group/suggestion relative">
+              <NativeChatPromptEditor
+                scopeKey={draftScopeKey}
+                positionTarget={positionTarget}
+                imageRow={imageRow}
+                inputRef={textareaRef}
+                isComposing={imeEnterGesture.isComposing}
+                initialValue={draft}
+                disabled={disabled}
+                sideChat={sideChat}
+                onChange={editorChange}
+                onKeyDownCapture={editorKeyDownCapture}
+                onBlur={editorBlur}
+                onCompositionStart={editorCompositionStart}
+                onCompositionEnd={editorCompositionEnd}
+                onPasteCapture={editorPaste}
+                onSelect={editorSelect}
+                aria-expanded={autocomplete.mode !== 'none'}
+                aria-controls={autocomplete.mode !== 'none' ? pickerListboxId : undefined}
+                aria-activedescendant={
+                  optionCount > 0
+                    ? `${pickerListboxId}-option-${Math.min(activeSuggestion, optionCount - 1)}`
+                    : undefined
+                }
+                placeholder={
+                  launchPrompt
+                    ? launchPrompt.placeholder
+                    : editSession
+                      ? t('components.native-chat.queuedMessages.editMessage', 'Edit message')
+                      : goalMode?.active
+                        ? t(
+                            'components.native-chat.goal.placeholder',
+                            'Describe your goal, define measurable outcomes for best results'
+                          )
+                        : (placeholderHint ??
+                          suggestion ??
+                          idleHint ??
+                          nativeChatComposerPlaceholder(hasPty, canSend, afterStop, t))
+                }
+                // Let layout handle wrapping and touch targets; scroll after eight lines (a launch prompt: one line growing to six; a queued edit: one line growing to eight) without JavaScript measurement.
+                // An empty launch prompt also grows to fit a wrapping placeholder: a paragraph-wide float that keeps its height, with a zero-width margin box so the caret line stays put.
+                className={cn(
+                  'w-full bg-transparent px-2 py-1 text-sm outline-none',
+                  launch
+                    ? 'min-h-7 max-h-[calc(6lh+0.5rem)] text-foreground placeholder:text-muted-foreground [&_p.is-editor-empty:only-child]:before:!h-auto [&_p.is-editor-empty:only-child]:before:w-full [&_p.is-editor-empty:only-child]:before:mr-[-100%]'
+                    : 'max-h-[calc(8lh+0.5rem)] text-chat-foreground-strong placeholder:text-chat-foreground-faint [[data-native-chat-dock-fit~=composer]_[data-native-chat-dock]:has([data-native-chat-question-card])_&]:max-h-[calc(3lh+0.5rem)]',
+                  !launch &&
+                    (editSession
+                      ? 'min-h-7 pointer-coarse:min-h-11'
+                      : 'min-h-12 pointer-coarse:min-h-14'),
+                  'overflow-y-auto scrollbar-sleek',
+                  // Why: the editor is a contenteditable, which `:disabled` never matches.
+                  '[&[contenteditable=false]]:cursor-not-allowed [&[contenteditable=false]]:opacity-50'
+                )}
+              />
+              {placeholderSuggestion ? (
+                <NativeChatPromptSuggestionBadge
+                  suggestion={placeholderSuggestion}
+                  onAccept={acceptSuggestion}
+                />
+              ) : null}
+            </div>
             <div
               className={cn(
                 'flex flex-wrap items-center gap-2 pt-0.5',
@@ -345,6 +369,7 @@ export function NativeChatComposerField({
                 onDictationHoldEnd={dictationHoldEnd}
                 onSend={send}
                 steerPreview={steerPreview}
+                steerInterrupts={steerInterrupts}
                 onSteerPreview={runSteerPreview}
                 onStop={onStop ? stop : undefined}
                 sessionOptionsSurface={sessionOptionsSurface}

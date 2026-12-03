@@ -1,4 +1,5 @@
 import { removeWorktree } from '../../../git/worktrees/removal/worktree-removal'
+import { tryRemoveEmptyHostDirectory } from '../../../git/worktrees/removal/prunable-worktree-registration-removal'
 import { usesNativeWindowsRemoval } from '../../../git/worktrees/removal/windows-worktree-removal'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
@@ -20,8 +21,10 @@ import { provesLocalOrphanedWorktree } from '../../../workspaces/removal/local-o
 import {
   captureAcceptedCheckoutGuard,
   proveOrphanedCheckoutGuard,
+  readCheckoutMarkerState,
   type ProvenOrphanCheckoutGuard
 } from '../../../workspaces/removal/worktree-removal-gitdir-identity'
+import { clearFailedWorktreeRemovalRecord } from '../../../workspaces/removal/worktree-removal-table'
 import { cleanupUnusedWorktreePushTargetRemote, notifyWorktreesChanged } from '../worktree-remote'
 import { invalidateAuthorizedRootsCache } from './registered-worktree-roots-cache'
 import type { RemoveWorktreeArgs } from '../ipc-context-schemas'
@@ -61,7 +64,10 @@ export async function removeUnregisteredWorktree(
   }
   const canCleanOrphanedDirectory = orphanGuard !== null
   const native = usesNativeWindowsRemoval(worktreePath, localWorktreeGitOptions)
-  if (canCleanOrphanedDirectory || (native && removedMeta)) {
+  const markerAbsent =
+    !canCleanOrphanedDirectory &&
+    (await readCheckoutMarkerState(worktreePath, localWorktreeGitOptions)).kind === 'absent'
+  if (canCleanOrphanedDirectory || (native && removedMeta && !markerAbsent)) {
     assertWorktreeDoesNotContainRegisteredWorktree(worktreePath, registeredWorktrees)
     if (canCleanOrphanedDirectory && !args.force) {
       throw new Error(ORPHANED_WORKTREE_DIRECTORY_MESSAGE)
@@ -98,6 +104,7 @@ export async function removeUnregisteredWorktree(
     )
     invalidateAuthorizedRootsCache()
     runtime.clearOptimisticReconcileToken(args.worktreeId)
+    clearFailedWorktreeRemovalRecord(args.worktreeId)
     await removeDeletedCheckoutMetadataAndTransientState(
       { store, runtime },
       args.worktreeId,
@@ -128,6 +135,54 @@ export async function removeUnregisteredWorktree(
     )
     invalidateAuthorizedRootsCache()
     runtime.clearOptimisticReconcileToken(args.worktreeId)
+    clearFailedWorktreeRemovalRecord(args.worktreeId)
+    await removeDeletedCheckoutMetadataAndTransientState(
+      { store, runtime },
+      args.worktreeId,
+      removalHostId,
+      args.snapshotPruneBatchId
+    )
+    preservedBranchCleanupByScope.delete(
+      preservedBranchCleanupScopeKey({
+        worktreeId: args.worktreeId,
+        hostId: removalHostId
+      })
+    )
+    notifyWorktreesChanged(mainWindow, repoId)
+    return {}
+  }
+  if (
+    removedMeta &&
+    !isDangerousWorktreeRemovalPath(worktreePath, repo.path, removalHome) &&
+    (await readCheckoutMarkerState(worktreePath, localWorktreeGitOptions)).kind === 'absent'
+  ) {
+    assertWorktreeDoesNotContainRegisteredWorktree(worktreePath, registeredWorktrees)
+    const removalGate = await runtime.acquireFileWatcherRemoval(worktreePath)
+    let removalCompleted = false
+    try {
+      await stopPtysForDestructiveWorktreeRemoval(runtime, args.worktreeId, {
+        allowUnverifiedStop: args.allowUnverifiedPtyStop
+      })
+      await tryRemoveEmptyHostDirectory(worktreePath, localWorktreeGitOptions)
+      if (
+        (await readCheckoutMarkerState(worktreePath, localWorktreeGitOptions)).kind !== 'absent'
+      ) {
+        throw new Error(`Worktree path appeared during deletion: ${worktreePath}. Retry deletion.`)
+      }
+      removalCompleted = true
+    } finally {
+      await removalGate.finish(removalCompleted)
+    }
+    await cleanupUnusedWorktreePushTargetRemote(
+      repo.path,
+      args.worktreeId,
+      removedPushTarget,
+      store,
+      localWorktreeGitOptions
+    )
+    invalidateAuthorizedRootsCache()
+    runtime.clearOptimisticReconcileToken(args.worktreeId)
+    clearFailedWorktreeRemovalRecord(args.worktreeId)
     await removeDeletedCheckoutMetadataAndTransientState(
       { store, runtime },
       args.worktreeId,

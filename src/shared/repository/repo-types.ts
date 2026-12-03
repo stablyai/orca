@@ -61,6 +61,8 @@ export type Repo = {
    *  their own streams. Kept on a folder project so Orca builds without Perforce support still treat
    *  it as a plain folder rather than as Git. */
   vcs?: RepoVcs
+  /** Older clients may still hold workspaces from this registration's Git catalog. */
+  hadGitWorktreeCatalog?: true
   /** Git root proven during folder upgrade; keeps the original checkout locator stable. */
   folderUpgradeGitRootPath?: string
   gitUsername?: string

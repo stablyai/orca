@@ -1,5 +1,6 @@
 // Commit a staged or immediate in-chat harness switch once the outgoing harness owes no work.
 
+import { isAgentSessionProviderSwitchReleased } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
 import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { StructuredAgentId } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
@@ -202,6 +203,18 @@ export async function commitPendingStructuredAgentSessionProviderSwitch(
   if (!record?.pendingProviderSwitch || !session) {
     return false
   }
+  // Unreleased, a switch staged by an earlier build is dropped and the chat stays on its agent.
+  if (
+    !isAgentSessionProviderSwitchReleased() ||
+    !hostSupportsTargetAgent(context.deps, record, record.pendingProviderSwitch.provider)
+  ) {
+    await context.deps.store.updateRecord(sessionId, {
+      kind: 'clear-pending-provider-switch',
+      now: context.now()
+    })
+    context.publishWorkChanged(sessionId)
+    return false
+  }
   // After a crash during a running turn, reconcile the dead live lease and resettle interrupted
   // sends before checking whether work is still owed so the staged switch can commit cleanly.
   if (
@@ -235,14 +248,6 @@ export async function commitPendingStructuredAgentSessionProviderSwitch(
     latest.lease.claimStatus !== 'released' ||
     (await sessionOwesWorkForProviderSwitch(context, sessionId, session))
   ) {
-    return false
-  }
-  if (!hostSupportsTargetAgent(context.deps, latest, pending.provider)) {
-    await context.deps.store.updateRecord(sessionId, {
-      kind: 'clear-pending-provider-switch',
-      now: context.now()
-    })
-    context.publishWorkChanged(sessionId)
     return false
   }
   await commitProviderSwitchOnRecord(context, sessionId, session, latest, {

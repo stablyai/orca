@@ -88,6 +88,19 @@ export abstract class RateLimitServiceFetchQueue extends RateLimitServiceExplici
     )
   }
 
+  protected async fetchCopilotOnly(options?: { force?: boolean }): Promise<void> {
+    if (this.isFetching) {
+      if (options?.force) {
+        this.copilotOnlyFetchQueued = true
+        return this.waitForFetchIdle()
+      }
+      return
+    }
+    return this.runFetchQueue((signal) =>
+      this.runFetchCopilotOnlyCycle(signal, { force: options?.force ?? false })
+    )
+  }
+
   protected async fetchOpenCodeGoOnly(options?: { force?: boolean }): Promise<void> {
     if (this.isFetching) {
       if (options?.force) {
@@ -111,6 +124,19 @@ export abstract class RateLimitServiceFetchQueue extends RateLimitServiceExplici
     }
     return this.runFetchQueue((signal) =>
       this.runFetchZcodeOnlyCycle(signal, { force: options?.force ?? false })
+    )
+  }
+
+  protected async fetchDeepSeekOnly(options?: { force?: boolean }): Promise<void> {
+    if (this.isFetching) {
+      if (options?.force) {
+        this.deepseekOnlyFetchQueued = true
+        return this.waitForFetchIdle()
+      }
+      return
+    }
+    return this.runFetchQueue((signal) =>
+      this.runFetchDeepSeekOnlyCycle(signal, { force: options?.force ?? false })
     )
   }
 
@@ -219,6 +245,10 @@ export abstract class RateLimitServiceFetchQueue extends RateLimitServiceExplici
       this.cursorOnlyFetchQueued = false
       return (signal) => this.runFetchCursorOnlyCycle(signal, { force: true })
     }
+    if (this.copilotOnlyFetchQueued) {
+      this.copilotOnlyFetchQueued = false
+      return (signal) => this.runFetchCopilotOnlyCycle(signal, { force: true })
+    }
     if (this.openCodeGoOnlyFetchQueued) {
       this.openCodeGoOnlyFetchQueued = false
       return (signal) => this.runFetchOpenCodeGoOnlyCycle(signal, { force: true })
@@ -226,6 +256,10 @@ export abstract class RateLimitServiceFetchQueue extends RateLimitServiceExplici
     if (this.zcodeOnlyFetchQueued) {
       this.zcodeOnlyFetchQueued = false
       return (signal) => this.runFetchZcodeOnlyCycle(signal, { force: true })
+    }
+    if (this.deepseekOnlyFetchQueued) {
+      this.deepseekOnlyFetchQueued = false
+      return (signal) => this.runFetchDeepSeekOnlyCycle(signal, { force: true })
     }
     return null
   }

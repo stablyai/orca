@@ -7,9 +7,60 @@ import {
   THIS_COMPUTER,
   workerAgentNotInstalledMessage
 } from '../../../../../../orchestration/workers/launch/worker-agent-computer-words'
+import {
+  joinWorkerStartWarnings,
+  settleWorkerLaunchPreferencesForMode
+} from './worker-launch-preferences'
+import type { AgentLaunchPreferences } from '../../../../../../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
+import type { OrchestrationWorkerLaunchReceipt } from './worker-launch-preferences'
+
+import { chatWorkerMode } from '../../../chat-assignee-admission'
+import { lineageModeForResolvedAgent } from '../worker-chat-lineage'
+import type { WorkerStartInput } from '../worker-start-input'
+import type { OrcaSessionId } from '../../../../../../../../shared/agent-session/identity/orca-session-address'
 import { resolveWorkerStartModeOnHost } from '../../../structured-workers/orchestration-worker-start-mode'
 
 export const WORKER_AGENT_UNAVAILABLE = 'worker_agent_unavailable'
+
+export async function preflightWorkerLaunchMode(
+  args: Omit<Parameters<typeof lineageModeForResolvedAgent>[2], 'agent' | 'params'> & {
+    runtime: OrcaRuntimeService
+    mode: WorkerStartModeReceipt
+    agent: TuiAgent | undefined
+    params: WorkerStartInput
+    resolvedWorktree?: { id: string; repoId: string }
+    creationTarget?: { repoSelector: string }
+    chat: OrcaSessionId | null
+    resolvedLaunch: {
+      launch: {
+        preferences: AgentLaunchPreferences | undefined
+        receipt: OrchestrationWorkerLaunchReceipt
+      }
+      warning?: string
+    }
+  }
+) {
+  const decided = lineageModeForResolvedAgent(args.runtime, args.mode, args)
+  const mode = chatWorkerMode(
+    await preflightWorkerAgentOnHost({
+      runtime: args.runtime,
+      agent: args.agent,
+      resolvedWorktree: args.resolvedWorktree,
+      creationTarget: args.creationTarget,
+      terminal: args.params.terminal,
+      mode: decided
+    }),
+    args.chat
+  )
+  const settled = settleWorkerLaunchPreferencesForMode(
+    args.agent,
+    mode.mode,
+    args.params.inheritedLaunchPreferences,
+    args.resolvedLaunch.launch,
+    args.resolvedLaunch.warning
+  )
+  return { mode, launch: settled.launch, warning: joinWorkerStartWarnings(settled.warning) }
+}
 
 /** A paired server's not-installed refusal, naming the server as this Orca calls it. */
 export function nameRefusingComputer(error: unknown, computer: string): unknown {

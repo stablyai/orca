@@ -1,4 +1,5 @@
 import { ReverseIndexedMap } from '../../../../shared/collections/reverse-indexed-map'
+import { worktreeIdentityKey } from '../../../../shared/worktree/id'
 import type { RuntimeMobileSessionTabsSnapshot } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { projectAgentSessionTabsFields } from '../../../../shared/remote-runtime/session-graph/agent-session-tabs-projection'
 import {
@@ -50,6 +51,8 @@ function collectSnapshotPtyIds(snapshot: RuntimeMobileSessionTabsSnapshot): Set<
   return ptyIds
 }
 
+const EMPTY_WORKTREE_ID_SET: ReadonlySet<string> = new Set()
+
 /** Indexes PTYs inside the map's own writes so PTY title/output fanout never scans the fleet. */
 export class MobileSessionSnapshotsByWorktree extends ReverseIndexedMap<
   string,
@@ -68,11 +71,16 @@ export class MobileSessionSnapshotsByWorktree extends ReverseIndexedMap<
   // Monotonic per-worktree revisions bumped only when stored content changes (never on version-only status bumps).
   private readonly contentRevisions = new Map<string, number>()
   private readonly agentSessionRevisions = new Map<string, number>()
+  private readonly keysByIdentity = new Map<string, Set<string>>()
   private deliveryMarkSequence = 0
   private payingWorktreeId: string | null = null
 
   worktreeIdsForPty(ptyId: string): ReadonlySet<string> {
     return this.keysFor(ptyId)
+  }
+
+  worktreeIdsForIdentity(worktreeId: string): ReadonlySet<string> {
+    return this.keysByIdentity.get(worktreeIdentityKey(worktreeId)) ?? EMPTY_WORKTREE_ID_SET
   }
 
   contentRevision(worktreeId: string, scope?: 'agent-sessions'): number {
@@ -165,6 +173,15 @@ export class MobileSessionSnapshotsByWorktree extends ReverseIndexedMap<
         }
       }
     }
+    if (previous === undefined) {
+      const identity = worktreeIdentityKey(key)
+      let ids = this.keysByIdentity.get(identity)
+      if (!ids) {
+        ids = new Set()
+        this.keysByIdentity.set(identity, ids)
+      }
+      ids.add(key)
+    }
     return super.set(key, value)
   }
 
@@ -173,7 +190,18 @@ export class MobileSessionSnapshotsByWorktree extends ReverseIndexedMap<
     this.deliveryMarks.delete(key)
     this.contentRevisions.delete(key)
     this.agentSessionRevisions.delete(key)
-    return super.delete(key)
+    const deleted = super.delete(key)
+    if (deleted) {
+      const identity = worktreeIdentityKey(key)
+      const ids = this.keysByIdentity.get(identity)
+      if (ids) {
+        ids.delete(key)
+        if (ids.size === 0) {
+          this.keysByIdentity.delete(identity)
+        }
+      }
+    }
+    return deleted
   }
 
   override clear(): void {
@@ -181,6 +209,7 @@ export class MobileSessionSnapshotsByWorktree extends ReverseIndexedMap<
     this.deliveryMarks.clear()
     this.contentRevisions.clear()
     this.agentSessionRevisions.clear()
+    this.keysByIdentity.clear()
     super.clear()
   }
 }

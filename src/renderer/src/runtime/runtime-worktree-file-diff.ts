@@ -8,7 +8,7 @@ import { runPerforceOperation } from './runtime-perforce-client'
 export async function getRuntimeWorktreeFileDiff(
   context: RuntimeGitContext,
   args: { filePath: string; staged: boolean; compareAgainstHead?: boolean; oldPath?: string },
-  options?: { wakeWslDistro?: boolean }
+  options?: Parameters<typeof getRuntimeGitDiff>[2]
 ): Promise<GitDiffResult> {
   const perforce = await perforceTargetForFile(context)
   return perforce

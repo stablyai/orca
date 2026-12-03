@@ -3,6 +3,7 @@ import {
   type AgentChatPermissionChoice,
   type AgentChatPermissionMode
 } from '../../../shared/agent-launch/permissions/agent-chat-permission-mode'
+import { assertAntigravityAutoOffered } from '../launch/acp-launch-permission-modes'
 import {
   ACP_OPTION_WRITE_TIMEOUT_MS,
   type AcpStructuredSessionAdapterDeps
@@ -143,6 +144,9 @@ export async function applyAcpHandshakePermissionMode(input: {
     throw new Error(`${agentName} on this host cannot run in the ${wanted} permission mode`)
   }
   const configId = options.modeConfigId()
+  if (child.spec.agent === 'antigravity' && wanted === 'auto') {
+    assertAntigravityAutoOffered(options.configOptions, configId, requested)
+  }
   const current = (configOptions: typeof options.configOptions) =>
     configOptions.find((option) => option.id === configId)?.currentValue
   // A reopen already enforcing the mode needs no write, which an agent mid-turn can refuse.

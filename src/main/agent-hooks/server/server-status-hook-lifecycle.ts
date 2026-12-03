@@ -157,7 +157,14 @@ export abstract class AgentHookServerStatusHookLifecycle extends AgentHookServer
     }
   }
 
+  /** Opens what a `holdIngress` start left closed; set only while it is held. */
+  protected heldIngress: (() => Promise<void>) | null = null
+
   protected initializeStatusHookOwner(): Promise<void> {
+    // A held load skips the spool, so it is never shared: the open's own load must be the one that drains it.
+    if (this.heldIngress) {
+      return this.loadStatusHookOwner()
+    }
     this.statusHookInitialization ??= this.loadStatusHookOwner().finally(() => {
       this.statusHookInitialization = null
     })
@@ -173,6 +180,10 @@ export abstract class AgentHookServerStatusHookLifecycle extends AgentHookServer
         this.hydrateLastStatusFromDisk()
       }
       this.captureHydratedAuthorityCommitments()
+      // Held, the offline spool stays unread: draining consumes it, and no undo puts it back.
+      if (this.heldIngress) {
+        return
+      }
       // Drain before binding so replay cannot race live hooks.
       if (this.endpointDir) {
         const replayedPaneKeys = new Set<string>()

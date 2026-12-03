@@ -5,6 +5,11 @@ import type { AiVaultSession } from '../../../../../../shared/ai-vault/contracts
 import type { TerminalLayoutSnapshot } from '../../../../../../shared/workspace-layout/terminal-tab-types'
 import { registerMountedTerminalLeafCloser } from '@/components/terminal-pane/layout/close/mounted-terminal-leaf-close-registry'
 
+// It reads tab writes back from the window store; with the switch on they go to main first.
+vi.mock('../../../../../../shared/workspace-layout/layout-owner-switch', () => ({
+  ORCA_LAYOUT_OWNER_IS_MAIN: false
+}))
+
 const {
   closeTerminalTab,
   commitTerminalSurfaceClose,
