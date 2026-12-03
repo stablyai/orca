@@ -47,6 +47,14 @@ type AiVaultReplacement = AiVaultResumeHere & {
   retry: () => Promise<void>
 }
 
+/** Whether the row's conversation can continue in the chat `/resume` was typed in. */
+export function aiVaultSessionContinuesHere<Here extends Pick<AiVaultResumeHere, 'agent'>>(
+  here: Here,
+  session: Pick<AiVaultSession, 'agent'>
+): here is Here & { agent: AiVaultAgent } {
+  return here.agent !== undefined && aiVaultHistoryAgents(here.agent).includes(session.agent)
+}
+
 /** Replace this chat only after the picked chat opens; confirm busy chats first. False means the row cannot replace it. */
 export function resumeAiVaultSessionHere(args: {
   session: AiVaultSession
@@ -88,7 +96,7 @@ export function resumeAiVaultSessionHere(args: {
     args.jump(session)
     return Promise.resolve()
   }
-  if (!here.agent || !aiVaultHistoryAgents(here.agent).includes(session.agent)) {
+  if (!aiVaultSessionContinuesHere(here, session)) {
     return false
   }
   let replace: () => Promise<void>

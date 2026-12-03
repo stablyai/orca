@@ -213,6 +213,11 @@ export function createProviderAccountServices(
       apiKey: (await readZcodePlanApiKey()) ?? ''
     }
   })
+  rateLimits.setDeepSeekConfigResolver(async () => {
+    const { readDeepSeekApiKey } = await import('../../deepseek/deepseek-api-key-store')
+    const resolved = await readDeepSeekApiKey()
+    return { apiKey: resolved.apiKey ?? '', source: resolved.source }
+  })
   rateLimits.setClaudeOAuthUsageEnabledResolver(() => store.getSettings().claudeOAuthUsageEnabled)
   // Cache the two status-bar fields so policy lookups never rebuild full persisted UI maps.
   const initialUI = store.getUI()
