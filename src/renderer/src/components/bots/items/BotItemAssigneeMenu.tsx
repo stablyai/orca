@@ -129,7 +129,7 @@ export function BotItemAssigneeMenu({
           size="xs"
           disabled={pending}
           aria-label={t('bots.items.assignee.pick', 'Assignee: {{name}}', { name: label })}
-          className="-ml-1.5 h-6 max-w-full gap-1.5 px-1.5 font-normal text-foreground"
+          className="-ml-1.5 max-w-full"
         >
           {avatar}
           <span className="min-w-0 truncate">{label}</span>

@@ -321,3 +321,10 @@ export type BotItemMail = {
 export type BotItemReassignTarget =
   | { kind: 'bot'; botId: string; name: string | null; chatId: string; source: BotItemSource }
   | { kind: 'owner' }
+
+export type BotItemReassignOptions = {
+  note?: string
+  expectedVersion?: number
+  botNames?: Record<string, string>
+  botFolders?: Record<string, string>
+}

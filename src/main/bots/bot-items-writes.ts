@@ -21,8 +21,12 @@ import {
   type BotItemWriteOutcome
 } from './bot-items-input'
 import type { ItemWaitEnded, ItemWaitFacts } from '../../shared/automations/item-wait-events'
-import { absolutizeRelativeFileLinks, eventRecordOf } from './bot-items-rows'
-import type { BotItemReassignTarget, BotItemRecord } from './bot-items-schema'
+import { eventRecordOf, relativeFileLinkResolutions } from './bot-items-rows'
+import type {
+  BotItemReassignOptions,
+  BotItemReassignTarget,
+  BotItemRecord
+} from './bot-items-schema'
 
 /** Orca's own wait: every worker on the item stopped on its agent's usage limit. */
 export const BOT_ITEM_USAGE_LIMIT_WAIT = 'usage-limit'
@@ -239,12 +243,7 @@ export class BotItemsWrites extends BotItemsEdits {
     uid: string,
     target: BotItemReassignTarget,
     actor: BotItemBotActor | BotItemOwnerActor,
-    options: {
-      note?: string
-      expectedVersion?: number
-      botNames?: Record<string, string>
-      botFolders?: Record<string, string>
-    } = {},
+    options: BotItemReassignOptions = {},
     now = Date.now()
   ): BotItemWriteOutcome & { previousOwnerBotId?: string } {
     assertBotItemText('note', options.note)
@@ -254,9 +253,10 @@ export class BotItemsWrites extends BotItemsEdits {
       if (actor.kind === 'bot') {
         this.requireOwnerWrite(item, actor)
       } else if (!isOpenBotItemStatus(item.status)) {
+        const closed = item.status === 'done' ? 'done' : 'canceled'
         throw new BotItemError(
           'item_closed',
-          `Item ${item.number} is ${item.status === 'done' ? 'done' : 'canceled'}; reopen it before reassigning.`
+          `Item ${item.number} is ${closed}; reopen it before reassigning.`
         )
       }
       assertBotItemVersion(item, options.expectedVersion)
@@ -284,16 +284,19 @@ export class BotItemsWrites extends BotItemsEdits {
       let wake = false
       if (target.kind === 'owner') {
         this.db.prepare(`UPDATE items SET assignee_kind = 'owner' WHERE uid = ?`).run(uid)
-        this.db
-          .prepare(
-            `UPDATE item_events SET mail = 'sent' WHERE item_uid = ? AND kind = 'reassigned' AND mail = 'owed'`
-          )
-          .run(uid)
+        const clearOwed = `UPDATE item_events SET mail = 'sent' WHERE item_uid = ? AND kind = 'reassigned' AND mail = 'owed'`
+        this.db.prepare(clearOwed).run(uid)
       } else {
         this.endSnooze(uid, actor, now)
         const fromFolder = options.botFolders?.[item.ownerBotId]
         if (target.botId !== item.ownerBotId && fromFolder) {
-          absolutizeRelativeFileLinks(this.db, uid, this.links(uid), fromFolder)
+          const delSql = `DELETE FROM item_links WHERE item_uid = ? AND kind = 'file' AND ref = ?`
+          const insSql = `INSERT OR IGNORE INTO item_links (item_uid, kind, ref, added_event) VALUES (?, 'file', ?, ?)`
+          const [del, ins] = [this.db.prepare(delSql), this.db.prepare(insSql)]
+          for (const r of relativeFileLinkResolutions(this.links(uid), fromFolder)) {
+            del.run(uid, r.oldRef)
+            ins.run(uid, r.nextRef, r.addedEvent)
+          }
         }
         const sql = `UPDATE items SET owner_bot_id = ?, chat_id = ?, source = ?, assignee_kind = NULL WHERE uid = ?`
         this.db.prepare(sql).run(target.botId, target.chatId, JSON.stringify(target.source), uid)

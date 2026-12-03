@@ -1,7 +1,6 @@
 // Item rows as SQLite holds them, read loosely: a field a later build wrote, or one it can't read,
 // falls back instead of throwing.
 import { resolve } from 'node:path'
-import type SyncDatabase from '../sqlite/sync-database'
 import type { SqliteRow } from '../sqlite/sqlite-statement'
 import {
   BOT_ITEM_EVENT_KINDS,
@@ -153,22 +152,16 @@ export function eventViewOf(event: BotItemEventRecord): BotItemEvent {
   }
 }
 
-/** Qualify relative file links against the previous bot's home folder before changing item owner. */
-export function absolutizeRelativeFileLinks(
-  db: SyncDatabase,
-  uid: string,
+/** Compute absolute replacements for relative file links before changing item owner. */
+export function relativeFileLinkResolutions(
   links: readonly BotItemLinkRecord[],
   fromBotFolder: string
-): void {
-  const rel = links.filter(
-    (l) => l.kind === 'file' && !/^(?:[a-zA-Z]:[\\/]|[/\\]|~(?:[\\/]|$))/.test(l.ref)
-  )
-  const del = db.prepare(`DELETE FROM item_links WHERE item_uid = ? AND kind = 'file' AND ref = ?`)
-  const ins = db.prepare(
-    `INSERT OR IGNORE INTO item_links (item_uid, kind, ref, added_event) VALUES (?, 'file', ?, ?)`
-  )
-  for (const link of rel) {
-    del.run(uid, link.ref)
-    ins.run(uid, resolve(fromBotFolder, link.ref), link.addedEvent)
-  }
+): { oldRef: string; nextRef: string; addedEvent: number }[] {
+  return links
+    .filter((l) => l.kind === 'file' && !/^(?:[a-zA-Z]:[\\/]|[/\\]|~(?:[\\/]|$))/.test(l.ref))
+    .map((l) => ({
+      oldRef: l.ref,
+      nextRef: resolve(fromBotFolder, l.ref),
+      addedEvent: l.addedEvent
+    }))
 }
