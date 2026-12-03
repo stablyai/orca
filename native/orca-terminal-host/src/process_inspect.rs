@@ -166,6 +166,54 @@ pub fn process_start_identity(_pid: u32) -> Option<u64> {
 }
 
 #[cfg(unix)]
+fn normalize_tty_name(raw: &str) -> Option<String> {
+    let trimmed = raw.trim();
+    let stripped = trimmed.strip_prefix("/dev/").unwrap_or(trimmed);
+    if stripped.is_empty()
+        || matches!(stripped, "?" | "??" | "-" | "0" | "console")
+        || stripped.len() > 256
+    {
+        return None;
+    }
+    Some(stripped.to_string())
+}
+
+#[cfg(target_os = "macos")]
+pub fn tty_name(master_fd: Option<RawFd>) -> Option<String> {
+    let fd = master_fd?;
+    let mut buf = [0u8; 128];
+    // SAFETY: TIOCPTYGNAME writes a NUL-terminated slave PTY path (at most 128 bytes) into buf.
+    let rc = unsafe { libc::ioctl(fd, libc::TIOCPTYGNAME as libc::c_ulong, buf.as_mut_ptr()) };
+    if rc != 0 {
+        return None;
+    }
+    let nul = buf.iter().position(|&b| b == 0).unwrap_or(buf.len());
+    normalize_tty_name(&String::from_utf8_lossy(&buf[..nul]))
+}
+
+#[cfg(target_os = "linux")]
+pub fn tty_name(master_fd: Option<RawFd>) -> Option<String> {
+    let fd = master_fd?;
+    let mut buf = [0 as libc::c_char; 128];
+    // SAFETY: ptsname_r writes a NUL-terminated slave PTY path into buf up to buf.len() bytes.
+    let rc = unsafe { libc::ptsname_r(fd, buf.as_mut_ptr(), buf.len()) };
+    if rc != 0 {
+        return None;
+    }
+    let bytes: Vec<u8> = buf
+        .iter()
+        .take_while(|&&c| c != 0)
+        .map(|&c| c as u8)
+        .collect();
+    normalize_tty_name(&String::from_utf8_lossy(&bytes))
+}
+
+#[cfg(all(unix, not(any(target_os = "macos", target_os = "linux"))))]
+pub fn tty_name(_master_fd: Option<RawFd>) -> Option<String> {
+    None
+}
+
+#[cfg(unix)]
 pub fn foreground_pgrp(master_fd: Option<RawFd>) -> Option<i32> {
     let fd = master_fd?;
     // SAFETY: fd is a live PTY master descriptor held under the session's master mutex.
@@ -178,11 +226,11 @@ pub fn foreground_pgrp(master_fd: Option<RawFd>) -> Option<i32> {
 }
 
 #[cfg(unix)]
-pub fn foreground_process_name(
-    master_fd: Option<RawFd>,
+pub fn foreground_process_name_from_pgrp(
+    pgrp: Option<i32>,
     shell_pid: Option<u32>,
 ) -> Option<String> {
-    if let Some(pgrp) = foreground_pgrp(master_fd) {
+    if let Some(pgrp) = pgrp {
         if let Some(name) = process_name_for_pid(pgrp as u32) {
             return Some(name);
         }
@@ -211,6 +259,19 @@ mod tests {
         assert!(is_known_shell_name("pwsh.exe"));
         assert!(!is_known_shell_name("claude"));
         assert!(!is_known_shell_name("vim"));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn normalizes_posix_tty_names() {
+        assert_eq!(normalize_tty_name("/dev/ttys004").as_deref(), Some("ttys004"));
+        assert_eq!(normalize_tty_name("/dev/pts/3").as_deref(), Some("pts/3"));
+        assert_eq!(normalize_tty_name("ttys012").as_deref(), Some("ttys012"));
+        assert_eq!(normalize_tty_name(""), None);
+        assert_eq!(normalize_tty_name("?"), None);
+        assert_eq!(normalize_tty_name("??"), None);
+        assert_eq!(normalize_tty_name("-"), None);
+        assert_eq!(normalize_tty_name("console"), None);
     }
 
     #[cfg(any(target_os = "macos", target_os = "linux"))]

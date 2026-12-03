@@ -27,7 +27,7 @@ function workers(count: number, steps = 0, activeLineId: string | null = null) {
     workspaceChats: Object.fromEntries(workspaces.map((line) => [line.id, 'chat'])),
     foldOf: () => 'open',
     stepsOf: () => steps,
-    activeLine: workspaces.find((line) => line.id === activeLineId)
+    activeLineId
   }).chats[0]
   return { lines: view.lines.length, paging: view.paging }
 }
