@@ -72,7 +72,7 @@ export async function replyOverPeerMail(args: {
         replyTo: original.id,
         sender,
         // Refuses a group room's second answer, before the original is marked read.
-        ...botAnswerOf(db, original)
+        botAnswer: botAnswerOf(db, original).botAnswer
       })
       db.inbox.markAsRead([original.id], { kind: 'reply' })
     })
