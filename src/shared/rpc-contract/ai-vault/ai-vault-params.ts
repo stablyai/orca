@@ -1,9 +1,13 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { parseExecutionHostId } from '../../execution-host/execution-host'
+import { AiVaultSessionIndexCheckpointSchema } from '../../ai-vault/contracts/ai-vault-session-index-checkpoint'
 import { AI_VAULT_AGENTS, boundedAiVaultScopeArgs } from '../../ai-vault/contracts/ai-vault-types'
 import { OptionalBoolean } from '../rpc-param-primitives'
-import { AI_VAULT_SESSION_TITLE_REQUEST_MAX_COUNT } from '../../ai-vault/contracts/ai-vault-session-title'
+import {
+  AI_VAULT_SESSION_TITLE_REQUEST_MAX_COUNT,
+  AI_VAULT_TITLE_AGENTS
+} from '../../ai-vault/contracts/ai-vault-session-title'
 
 // Bound discovery input; scopePaths are host-local match prefixes, never traversal paths.
 export const AI_VAULT_SCOPE_PATH_MAX_LENGTH = 4096
@@ -37,14 +41,7 @@ export const AiVaultListSessionsParams = lazyZodSchema(() =>
       includeAntigravityIdeSessions: OptionalBoolean,
       unlimited: OptionalBoolean,
       force: OptionalBoolean,
-      sessionIndex: z
-        .object({
-          project: z.object({ hostId: z.string().min(1), projectId: z.string().min(1) }),
-          hostIndex: z.number().int().nonnegative(),
-          projectIndex: z.number().int().nonnegative(),
-          fingerprint: z.string().min(1).max(128)
-        })
-        .optional(),
+      sessionIndex: AiVaultSessionIndexCheckpointSchema.optional(),
       afterFingerprint: z
         .string()
         .regex(/^[0-9a-f]{64}$/)
@@ -103,7 +100,7 @@ export const AiVaultSessionTitlesParams = lazyZodSchema(() =>
     requests: z
       .array(
         z.object({
-          agent: z.enum(['claude', 'codex']),
+          agent: z.enum(AI_VAULT_TITLE_AGENTS),
           sessionId: z.string().min(1).max(512),
           transcriptPath: z.string().min(1).max(32_768).optional()
         })

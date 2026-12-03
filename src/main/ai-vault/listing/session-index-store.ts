@@ -11,19 +11,30 @@ import { isStoredAiVaultSession } from './session-list-result-validation'
 const schema = `
   CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY, value TEXT NOT NULL);
   INSERT OR IGNORE INTO meta VALUES ('revision', '0');
+  INSERT OR IGNORE INTO meta VALUES ('last_removal', '0');
   CREATE TABLE IF NOT EXISTS views(
-    scope TEXT PRIMARY KEY, revision INTEGER, project_revision INTEGER, digest TEXT, scanned_at TEXT);
+    scope TEXT PRIMARY KEY, revision INTEGER, project_revision INTEGER, digest TEXT, scanned_at TEXT,
+    hidden_row_count INTEGER);
   CREATE TABLE IF NOT EXISTS rows(
     scope TEXT, id TEXT, position INTEGER, digest TEXT, body TEXT, PRIMARY KEY(scope,id));
   CREATE INDEX IF NOT EXISTS ordered_rows ON rows(scope,position);
 `
 const sha = (value: string) => createHash('sha256').update(value).digest('hex')
+const viewHash = (hiddenRowCount: number | null) =>
+  createHash('sha256').update(JSON.stringify(hiddenRowCount)).update('\n')
+
+function storedCount(value: unknown): number {
+  if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0) {
+    throw new Error('Invalid session index count')
+  }
+  return value
+}
 
 /** Owned by the scanner child. A view is an exact query including its roots and depth. */
 export class SessionIndexStore {
   private readonly db: SyncDatabase
   constructor(path: string) {
-    this.db = openVersionedCacheDatabase(path, { version: 1, sql: schema, directoryMode: 0o700 })
+    this.db = openVersionedCacheDatabase(path, { version: 2, sql: schema, directoryMode: 0o700 })
     hardenSqliteDatabaseFiles(path)
   }
 
@@ -44,12 +55,15 @@ export class SessionIndexStore {
   }
 
   generation(): number {
-    return Number(this.db.prepare("SELECT value FROM meta WHERE key='revision'").get()?.value)
+    return storedCount(
+      Number(this.db.prepare("SELECT value FROM meta WHERE key='revision'").get()?.value)
+    )
   }
 
   invalidate(scope?: string): void {
     this.transaction('BEGIN IMMEDIATE', () => {
       this.db.exec("UPDATE meta SET value=value+1 WHERE key='revision'")
+      this.rememberRemoval()
       if (scope === undefined) {
         this.db.exec('DELETE FROM rows; DELETE FROM views')
       } else {
@@ -59,10 +73,18 @@ export class SessionIndexStore {
     })
   }
 
+  private rememberRemoval(): void {
+    this.db.exec(
+      "UPDATE meta SET value=(SELECT value FROM meta WHERE key='revision') WHERE key='last_removal'"
+    )
+  }
+
   read(scope: string): AiVaultListResult | null {
     return this.transaction('BEGIN', () => {
       const view = this.db
-        .prepare('SELECT revision, project_revision, digest, scanned_at FROM views WHERE scope=?')
+        .prepare(
+          'SELECT revision, project_revision, digest, scanned_at, hidden_row_count FROM views WHERE scope=?'
+        )
         .get(scope)
       if (!view) {
         return null
@@ -70,8 +92,12 @@ export class SessionIndexStore {
       if (typeof view.scanned_at !== 'string' || typeof view.digest !== 'string') {
         throw new Error('Unreadable session checkpoint')
       }
+      const hostIndex = storedCount(view.revision)
+      const projectIndex = storedCount(view.project_revision)
+      const hiddenRowCount =
+        view.hidden_row_count === null ? null : storedCount(view.hidden_row_count)
       const sessions: AiVaultSession[] = []
-      const hash = createHash('sha256')
+      const hash = viewHash(hiddenRowCount)
       for (const row of this.db
         .prepare('SELECT body, digest FROM rows WHERE scope=? ORDER BY position')
         .iterate(scope)) {
@@ -95,11 +121,12 @@ export class SessionIndexStore {
       return {
         sessions,
         issues: [],
+        ...(hiddenRowCount !== null ? { hiddenRowCount } : {}),
         scannedAt: view.scanned_at,
         sessionIndex: {
           project: { hostId: 'local', projectId: scope },
-          hostIndex: Number(view.revision),
-          projectIndex: Number(view.project_revision),
+          hostIndex,
+          projectIndex,
           fingerprint: view.digest
         }
       }
@@ -111,13 +138,21 @@ export class SessionIndexStore {
       return result
     }
     return this.transaction('BEGIN IMMEDIATE', () => {
-      if (this.generation() !== generation) {
-        return result
-      }
       const prior = this.db
         .prepare('SELECT revision, project_revision, digest FROM views WHERE scope=?')
         .get(scope)
-      const hash = createHash('sha256')
+      // A removed view has no revision left to reject pre-invalidation or pre-eviction scans.
+      const lastChange = prior
+        ? storedCount(prior.revision)
+        : storedCount(
+            Number(this.db.prepare("SELECT value FROM meta WHERE key='last_removal'").get()?.value)
+          )
+      if (lastChange > generation) {
+        return result
+      }
+      const hiddenRowCount =
+        result.hiddenRowCount === undefined ? null : storedCount(result.hiddenRowCount)
+      const hash = viewHash(hiddenRowCount)
       const retained = this.db
         .prepare('SELECT id, digest, position FROM rows WHERE scope=?')
         .all(scope)
@@ -149,18 +184,25 @@ export class SessionIndexStore {
       }
       const fingerprint = hash.digest('hex')
       const changed = prior?.digest !== fingerprint
-      const hostIndex = changed ? generation + 1 : Number(prior?.revision)
-      const projectIndex = Number(prior?.project_revision ?? 0) + Number(changed)
+      const hostIndex = changed ? this.generation() + 1 : lastChange
+      const projectIndex = (prior ? storedCount(prior.project_revision) : 0) + Number(changed)
       if (changed) {
         this.db.prepare("UPDATE meta SET value=? WHERE key='revision'").run(hostIndex)
       }
       this.db
-        .prepare('INSERT OR REPLACE INTO views VALUES(?,?,?,?,?)')
-        .run(scope, hostIndex, projectIndex, fingerprint, result.scannedAt)
+        .prepare('INSERT OR REPLACE INTO views VALUES(?,?,?,?,?,?)')
+        .run(scope, hostIndex, projectIndex, fingerprint, result.scannedAt, hiddenRowCount)
       // Keep recently scanned views. The provider journal remains the source for evicted scopes.
-      this.db.exec(
-        'DELETE FROM views WHERE scope IN (SELECT scope FROM views ORDER BY scanned_at DESC LIMIT -1 OFFSET 8); DELETE FROM rows WHERE scope NOT IN (SELECT scope FROM views)'
-      )
+      if (
+        this.db
+          .prepare(
+            'DELETE FROM views WHERE scope IN (SELECT scope FROM views ORDER BY scanned_at DESC LIMIT -1 OFFSET 8)'
+          )
+          .run().changes
+      ) {
+        this.db.exec('DELETE FROM rows WHERE scope NOT IN (SELECT scope FROM views)')
+        this.rememberRemoval()
+      }
       return {
         ...result,
         sessionIndex: {

@@ -1,6 +1,6 @@
 import * as z from 'zod'
 import { BotLinkOpenTargetSchema } from '../../bots/bot-link-open-target'
-import { CompactInstructions } from './structured-agent-session-message-params'
+import { AgentSessionOptions, CompactInstructions } from './structured-agent-session-message-params'
 import { TerminalClose } from '../terminal/terminal-unary-params'
 import { Identifier, JournalCursor, SessionId } from './structured-agent-session-identifiers'
 import {
@@ -10,6 +10,7 @@ import {
 import { AGENT_SESSION_THREAD_GOAL_OBJECTIVE_MAX_LENGTH } from '../../agent-session/thread-goals/agent-session-thread-goal-wire'
 import { MutationEnvelope } from './structured-agent-session-mutation-envelope'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
+import { isTextSearchQueryTooLarge } from '../../text-search/text-match-ranges'
 import {
   CreateIntentParams,
   OptionsParams,
@@ -208,7 +209,34 @@ export const HistoryParams = lazyZodSchema(() =>
       sessionId: SessionId,
       direction: z.enum(AGENT_SESSION_HISTORY_DIRECTIONS),
       cursor: JournalCursor.optional(),
-      limit: z.number().int().positive().max(AGENT_SESSION_HISTORY_MAX_LIMIT).optional()
+      limit: z.number().int().positive().max(AGENT_SESSION_HISTORY_MAX_LIMIT).optional(),
+      fromSequence: z.number().int().positive().optional()
+    })
+    .strict()
+    .refine(
+      ({ direction, cursor, fromSequence }) =>
+        fromSequence === undefined ||
+        (direction === 'before' && cursor !== undefined && fromSequence < cursor.sequence),
+      { path: ['fromSequence'], message: 'Lower sequence must precede the before cursor' }
+    )
+)
+
+/** Finds text in a chat's settled stored messages on the host that keeps its journal. */
+export const FindParams = lazyZodSchema(() =>
+  z
+    .object({
+      sessionId: SessionId,
+      query: z
+        .string()
+        .min(1)
+        .refine((query) => !isTextSearchQueryTooLarge(query)),
+      range: z
+        .object({ from: z.number().int().nonnegative(), to: z.number().int().nonnegative() })
+        .strict()
+        .optional(),
+      anchor: z.number().int().nonnegative().optional(),
+      index: z.number().int().nonnegative().optional(),
+      firstOnly: z.literal(true).optional()
     })
     .strict()
 )
@@ -236,6 +264,17 @@ export const RewindParams = lazyZodSchema(() =>
       envelope: MutationEnvelope,
       itemId: Identifier('Invalid item id', 4096),
       expectedEpoch: Identifier('Invalid journal epoch')
+    })
+    .strict()
+)
+
+export const SwitchProviderParams = lazyZodSchema(() =>
+  z
+    .object({
+      envelope: MutationEnvelope,
+      agent: StructuredAgent,
+      options: AgentSessionOptions.optional(),
+      permissionMode: Identifier('Invalid permission mode').optional()
     })
     .strict()
 )

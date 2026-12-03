@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import { AiVaultSessionAccountHomeSchema } from '../../../shared/ai-vault/contracts/ai-vault-session-account-home'
+import { AiVaultSessionIndexCheckpointSchema } from '../../../shared/ai-vault/contracts/ai-vault-session-index-checkpoint'
 import {
   AI_VAULT_AGENTS,
   AI_VAULT_SCOPE_PATHS_MAX_COUNT,
@@ -152,14 +153,7 @@ const aiVaultListResultEnvelopeSchema = lazyZodSchema(() =>
           orderHash: z.string().regex(/^[0-9a-f]{64}$/)
         })
         .optional(),
-      sessionIndex: z
-        .object({
-          project: z.object({ hostId: z.string().min(1), projectId: z.string().min(1) }),
-          hostIndex: z.number().int().nonnegative(),
-          projectIndex: z.number().int().nonnegative(),
-          fingerprint: z.string().min(1).max(128)
-        })
-        .optional()
+      sessionIndex: AiVaultSessionIndexCheckpointSchema.optional()
     })
     .refine(
       (value) =>

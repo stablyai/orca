@@ -2,7 +2,8 @@ import type { AiVaultScanIssueText } from '../scanning/ai-vault-scan-issue-copy'
 import type { TuiAgent } from '../../agent-launch/catalog/tui-agent'
 import type { AgentSessionAccountHome } from '../../agent-session/lifecycle/accounts/agent-session-account-home'
 import type { ExecutionHostId, ExecutionHostScope } from '../../execution-host/execution-host'
-import type { AiVaultSessionIndexCheckpoint, AiVaultSessionDelta } from '../sync/session-index'
+import type { AiVaultSessionIndexCheckpoint } from './ai-vault-session-index-checkpoint'
+import type { AiVaultSessionDelta } from '../sync/session-index'
 
 export const AI_VAULT_AGENTS = [
   'claude',
@@ -28,7 +29,8 @@ export const AI_VAULT_AGENTS = [
   'kimi',
   'muse',
   'jcode',
-  'kiro'
+  'kiro',
+  'dsh'
 ] as const satisfies readonly TuiAgent[]
 
 // RPC clamps scopePaths to this bound because paths only widen discovery; matching producer-side caps are optional.
@@ -90,7 +92,8 @@ export const AI_VAULT_AGENT_LABELS = {
   kimi: 'Kimi',
   muse: 'Muse',
   jcode: 'Jcode',
-  kiro: 'Kiro'
+  kiro: 'Kiro',
+  dsh: 'DeepSeek Harness'
 } as const satisfies Record<AiVaultAgent, string>
 
 export type AiVaultSessionPreviewMessage = {

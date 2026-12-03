@@ -7,6 +7,20 @@ export type AgentJournalCursor = {
   sequence: number
 }
 
+export function isAgentJournalCursor(value: unknown): value is AgentJournalCursor {
+  return (
+    !!value &&
+    typeof value === 'object' &&
+    'epoch' in value &&
+    typeof value.epoch === 'string' &&
+    value.epoch.length > 0 &&
+    'sequence' in value &&
+    typeof value.sequence === 'number' &&
+    Number.isSafeInteger(value.sequence) &&
+    value.sequence >= 0
+  )
+}
+
 /** Persisted/wire handles must retain their shape; attach omits opaque. Derived via agentSessionJournalProviderHandle; opaque covers other transports or pending proof. */
 export type AgentSessionJournalProviderHandle =
   | { kind: 'codex'; threadId: string }

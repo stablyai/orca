@@ -132,7 +132,8 @@ export function useAiVaultSessionRefresh(
       const cachedResult =
         args.reuseLoadedDepth === true ? readCachedAiVaultSessionList(request) : null
       if (cachedResult) {
-        setFailure(null)
+        const hostIssue = cachedResult.issues.find((issue) => issue.kind === 'host')
+        setFailure(hostIssue ? { scopeKey: scanKey, cause: hostIssue.message } : null)
         setTerminalScopeKey(null)
         publicationGateRef.current.publish(cachedResult, (published) => {
           if (mountedRef.current && scanKey === currentScanScopeKey() && associationCurrent()) {
@@ -198,6 +199,7 @@ export function useAiVaultSessionRefresh(
           return
         }
         const failed = result.issues.filter((issue) => issue.kind === 'host')
+        let listed = result
         if (failed.length) {
           const last = await readLastAiVaultSessionList(request)
           if (!requestCurrent()) {
@@ -213,7 +215,7 @@ export function useAiVaultSessionRefresh(
                     !issue.executionHostId || issue.executionHostId === session.executionHostId
                 )
             ) ?? []
-          const retained = {
+          listed = {
             ...result,
             sessions: [...result.sessions, ...missing],
             fingerprint: undefined,
@@ -221,16 +223,11 @@ export function useAiVaultSessionRefresh(
           }
           setFailure({ scopeKey: scanKey, cause: failed[0].message })
           setTerminalScopeKey(scanKey)
-          publicationGateRef.current.publish(retained, (published) => {
-            if (requestCurrent()) {
-              applyListed(published)
-            }
-          })
-          return
+        } else {
+          setFailure(null)
         }
-        setFailure(null)
-        cacheAiVaultSessionList(request, result, { replaceHostEntries: args.force === true })
-        publicationGateRef.current.publish(result, (published) => {
+        cacheAiVaultSessionList(request, listed, { replaceHostEntries: args.force === true })
+        publicationGateRef.current.publish(listed, (published) => {
           if (requestCurrent()) {
             applyListed(published, true)
           }

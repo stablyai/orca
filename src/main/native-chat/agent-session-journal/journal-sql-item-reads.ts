@@ -15,7 +15,10 @@ import type {
   AgentJournalRenderItem
 } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentJournalCursor } from '../../../shared/agent-session/journal/agent-session-journal-identity'
-import type { AgentSessionContextUsage } from '../../../shared/agent-session/conversation-context/agent-session-context-usage'
+import type {
+  AgentSessionContextUsage,
+  AgentSessionContextUsageObservation
+} from '../../../shared/agent-session/conversation-context/agent-session-context-usage'
 import { latestStructuredAgentContextFacts } from '../../../shared/agent-session/conversation-context/structured-agent-session-context-usage'
 import { runningStructuredAgentSessionTurnItemBySequence } from '../../../shared/agent-session/view/structured-agent-session-live-turn'
 import { readAgentJournalTurn } from '../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
@@ -72,7 +75,7 @@ export type JournalSqlItemReadResult =
   | { kind: 'canonical-item-ids'; items: { itemId: string; canonicalItemId: string }[] }
   | { kind: 'context-floor'; floor: AgentJournalCursor | null }
   | { kind: 'running-turn'; running: { item: AgentJournalRenderItem; turnId: string } | null }
-  | { kind: 'context-usage'; usage: AgentSessionContextUsage }
+  | { kind: 'context-usage'; usage: AgentSessionContextUsageObservation }
   | { kind: 'thread-goal-source'; source: JournalThreadGoalSource }
   | { kind: 'claude-snapshot'; snapshot: ClaudeJournalSnapshot }
   | { kind: 'named-turn'; turn: JournalNamedTurn }
@@ -144,6 +147,7 @@ export function readJournalDomainItems(
     case 'restart-cut':
       return { kind: 'restart-cut', cut: readJournalDomainRestartCut(db, target) }
     case 'continuation-context':
+    case 'continuation-excerpts':
     case 'continuation-spill':
       return readJournalDomainContinuation(db, target, operation)
     case 'message-options': {
@@ -183,16 +187,21 @@ export function readJournalDomainItems(
     }
     case 'items-by-kind':
       return { kind: 'items-by-kind', ...readItemsByKind(db, prefix, operation) }
-    case 'context-floor': {
-      const row = db
-        .prepare(`SELECT sequence FROM journal_items INDEXED BY journal_items_context_clear
-        WHERE session_id=? AND epoch=? AND hidden=0 AND context_clear=1 ORDER BY sequence DESC LIMIT 1`)
-        .get(...prefix)
+    case 'context-floor':
+    case 'context-usage': {
+      const observedCursor = journalDomainContextHead(db, target)
+      const sequence = readContextFloor(db, prefix)
+      const floor = sequence === null ? null : { epoch: observedCursor.epoch, sequence }
+      if (operation.kind === 'context-floor') {
+        return { kind: 'context-floor', floor }
+      }
       return {
-        kind: 'context-floor',
-        floor: row
-          ? { epoch: journalDomainContextHead(db, target).epoch, sequence: Number(row.sequence) }
-          : null
+        kind: 'context-usage',
+        usage: {
+          observedCursor,
+          current: readContextUsage(db, prefix),
+          ...(floor && { contextFloor: floor })
+        }
       }
     }
     case 'running-turn': {
@@ -205,8 +214,6 @@ export function readJournalDomainItems(
           : null
       }
     }
-    case 'context-usage':
-      return { kind: 'context-usage', usage: readContextUsage(db, prefix) }
     case 'claude-snapshot':
       return {
         kind: 'claude-snapshot',
@@ -268,6 +275,14 @@ export function newestJournalDomainTurnOrClear(
     }
   }
   return newest
+}
+
+function readContextFloor(db: Database.Database, prefix: Prefix): number | null {
+  const row = db
+    .prepare(`SELECT sequence FROM journal_items INDEXED BY journal_items_context_clear
+    WHERE session_id=? AND epoch=? AND hidden=0 AND context_clear=1 ORDER BY sequence DESC LIMIT 1`)
+    .get(...prefix)
+  return row ? Number(row.sequence) : null
 }
 
 /** Walks back to the newest clear, stopping early once older rows can no longer change either fact. */

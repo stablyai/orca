@@ -23,6 +23,8 @@ vi.mock('node:fs/promises', async (original) => {
 })
 
 import { writeHooksJsonAsync } from './hooks-json-write-async'
+import { getHookConfigFailure } from './hook-config-failure'
+import { readHooksJsonWithRaw } from './hooks-json-read'
 
 let dir: string
 const platform = process.platform
@@ -81,10 +83,42 @@ it('preserves a concurrent save while a Windows publication retry yields', async
       target,
       {},
       { expectedRaw: '{ "orca":"old" }\n', serialized: '{ "orca":"new" }\n' }
-    )
+    ).catch((error: unknown) => {
+      expect(getHookConfigFailure(error)).toEqual({ configPath: target, failureKind: 'race' })
+      throw error
+    })
   ).rejects.toThrow('changed while Orca was updating it')
 
   expect(readFileSync(target, 'utf8')).toBe('{ "user":"newer save" }\n')
+})
+
+it('reports the actual settings path when an atomic publish is denied', async () => {
+  const target = join(dir, 'hooks.json')
+  const original = '{ "user":"original" }\n'
+  writeFileSync(target, original)
+  vi.mocked(fsPromises.rename).mockImplementation(async (from, to) => {
+    if (to === target) {
+      throw Object.assign(new Error('permission denied'), { code: 'EACCES' })
+    }
+    return realFs.rename!(from, to)
+  })
+
+  await expect(
+    writeHooksJsonAsync(target, { user: 'updated' }).catch((error: unknown) => {
+      expect(getHookConfigFailure(error)).toEqual({ configPath: target, failureKind: 'write' })
+      throw error
+    })
+  ).rejects.toMatchObject({ code: 'EACCES' })
+  expect(readFileSync(target, 'utf8')).toBe(original)
+})
+
+it('distinguishes malformed JSON from a valid but unsupported settings shape', () => {
+  const target = join(dir, 'settings.json')
+  writeFileSync(target, '{ "hooks": }')
+  expect(readHooksJsonWithRaw(target)).toMatchObject({ config: null, failureKind: 'parse' })
+
+  writeFileSync(target, '[]')
+  expect(readHooksJsonWithRaw(target)).toEqual({ raw: '[]', config: null })
 })
 
 it('publishes over a read-only existing hooks.json.bak on Windows', async () => {

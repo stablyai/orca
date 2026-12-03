@@ -10,6 +10,8 @@ import {
   recipeVmWakeIntentFor
 } from '../../../shared/remote-runtime/recipe-vm-wake'
 import type { MobileDesktopRelayHost, MobileDesktopRelayHosts } from './mobile-desktop-relay-hosts'
+import type { RelayAntigravityCapabilityCache } from './relay-antigravity-generation'
+import { PendingRelayedGenerationRegistry } from './relay-generation-cancellation'
 import { RelayedPhoneReplies } from './relayed-phone-frames'
 
 export type OpenedRelayLink = {
@@ -31,6 +33,8 @@ export class RelayLink {
   readonly abortController = new AbortController()
   readonly replies: RelayedPhoneReplies
   readonly opened: Promise<OpenedRelayLink>
+  readonly antigravityCapabilities: RelayAntigravityCapabilityCache = {}
+  readonly pendingGenerations = new PendingRelayedGenerationRegistry()
 
   constructor(
     readonly environmentId: string,

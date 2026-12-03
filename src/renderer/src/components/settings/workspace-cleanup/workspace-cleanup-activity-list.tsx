@@ -1,5 +1,5 @@
 import { Fragment, useState } from 'react'
-import { ChevronDown, ChevronRight, TriangleAlert } from 'lucide-react'
+import { ChevronRight, TriangleAlert } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { uiDateTimeFormat } from '@/i18n/ui-intl-formatters'
@@ -99,8 +99,6 @@ function ActivityRun({
     hour: 'numeric',
     minute: '2-digit'
   }).format(run.startedAt)
-  const Chevron = open ? ChevronDown : ChevronRight
-
   return (
     <div data-settings-row="" className="@container py-3">
       <button
@@ -109,10 +107,6 @@ function ActivityRun({
         onClick={onToggle}
         className="flex w-full items-start gap-x-2 text-left"
       >
-        <span className="flex h-5 w-4 shrink-0 items-center justify-center text-muted-foreground">
-          <Chevron className="size-3.5" />
-        </span>
-        {/* The chevron keeps its own column, so wrapped lines start under the date, not under it. */}
         <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-0.5">
           <span className="whitespace-nowrap text-sm font-medium tabular-nums">{when}</span>
           {/* A localized trigger can outgrow the narrowest run, so it wraps under the date. */}
@@ -168,9 +162,15 @@ function ActivityRun({
             )}
           </span>
         </span>
+        <span className="flex h-5 shrink-0 items-center text-muted-foreground">
+          <ChevronRight
+            aria-hidden="true"
+            className={cn('size-3.5 transition-transform', open && 'rotate-90')}
+          />
+        </span>
       </button>
       {open ? (
-        <div className="mt-1 pl-6">
+        <div className="mt-1">
           {run.error ? <ErrorLine message={run.error} /> : null}
           {removed.length > 0 ? (
             <>

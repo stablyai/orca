@@ -3,7 +3,10 @@ import {
   buildPosixClaudeBackgroundJobGuardLines
 } from '../../agent-hooks/installation/scripts/claude-background-job-guard'
 import { posixCurlCommand } from '../../agent-hooks/installation/scripts/hook-post-command'
-import { WINDOWS_HOOK_STDIN_READER } from '../../agent-hooks/installation/scripts/hook-stdin-contract'
+import {
+  WINDOWS_HOOK_ENDPOINT_LOAD_COMMAND,
+  WINDOWS_HOOK_STDIN_READER
+} from '../../agent-hooks/installation/scripts/hook-stdin-contract'
 import {
   CLAUDE_STATUSLINE_MIN_POST_INTERVAL_SECONDS,
   CLAUDE_STATUSLINE_PATHNAME
@@ -27,7 +30,7 @@ export function getManagedStatusLineScript(target: 'local' | 'posix' = 'local'):
   if (target === 'local' && process.platform === 'win32') {
     return [
       '@echo off',
-      'setlocal',
+      'setlocal DisableDelayedExpansion',
       WINDOWS_CLAUDE_BACKGROUND_JOB_GUARD,
       // Endpoint refresh never sets the pane key, so this guard can precede stdin capture.
       'if "%ORCA_PANE_KEY%"=="" exit /b 0',
@@ -55,7 +58,7 @@ export function getManagedStatusLineScript(target: 'local' | 'posix' = 'local'):
       '"%SystemRoot%\\System32\\findstr.exe" /c:\\"rate_limits\\" "%ORCA_STATUSLINE_PAYLOAD_FILE%" >nul 2>nul',
       `if errorlevel 1 goto :${STATUSLINE_CLEANUP_LABEL}`,
       // Refresh stale endpoint coordinates after Orca restarts, falling back to PTY env.
-      'if defined ORCA_AGENT_HOOK_ENDPOINT if exist "%ORCA_AGENT_HOOK_ENDPOINT%" call "%ORCA_AGENT_HOOK_ENDPOINT%" 2>nul',
+      WINDOWS_HOOK_ENDPOINT_LOAD_COMMAND,
       `if "%ORCA_AGENT_HOOK_PORT%"=="" goto :${STATUSLINE_CLEANUP_LABEL}`,
       `if "%ORCA_AGENT_HOOK_TOKEN%"=="" goto :${STATUSLINE_CLEANUP_LABEL}`,
       // Stamp only eligible posts so skipped ticks never postpone the next post.

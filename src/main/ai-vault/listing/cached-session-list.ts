@@ -63,6 +63,14 @@ const cachedLists = new Map<string, CachedAiVaultList>()
 // One per cached list, cleared whenever the list leaves the cache.
 const expiryTimers = new Map<string, NodeJS.Timeout>()
 const refreshScopes = new Map<string, NodeJS.Timeout>()
+
+function reconcileInBackground(args: AiVaultListArgs | undefined) {
+  return listAiVaultSessions(
+    { ...args, force: false, sessionIndex: undefined, afterFingerprint: undefined },
+    { catalog: 'reconcile', background: true }
+  ).catch((error: unknown) => console.warn('[ai-vault] background reconciliation failed', error))
+}
+
 function scheduleReconciliation(key: string, args: AiVaultListArgs | undefined): void {
   const existing = refreshScopes.get(key)
   if (existing) {
@@ -71,14 +79,12 @@ function scheduleReconciliation(key: string, args: AiVaultListArgs | undefined):
     return
   }
   const timer = setTimeout(() => {
-    void listAiVaultSessions(args, { catalog: 'reconcile', background: true })
-      .catch((error: unknown) => console.warn('[ai-vault] background reconciliation failed', error))
-      .finally(() => {
-        if (refreshScopes.get(key) === timer) {
-          refreshScopes.delete(key)
-          scheduleReconciliation(key, args)
-        }
-      })
+    void reconcileInBackground(args).finally(() => {
+      if (refreshScopes.get(key) === timer) {
+        refreshScopes.delete(key)
+        scheduleReconciliation(key, args)
+      }
+    })
   }, AI_VAULT_CACHE_TTL_MS)
   timer.unref()
   refreshScopes.set(key, timer)
@@ -111,12 +117,7 @@ export async function listAiVaultSessions(
   // A full list for the same paths holds every row a scope-only one would, so All -> Project needs no rescan.
   const fullKey = args?.scopeOnly ? aiVaultLocalScanScopeKey({ ...args, scopeOnly: false }) : key
   if (mode && !options.background) {
-    scheduleReconciliation(scanKey, {
-      ...args,
-      force: false,
-      sessionIndex: undefined,
-      afterFingerprint: undefined
-    })
+    scheduleReconciliation(scanKey, args)
   }
   const cachedList =
     mode === 'reconcile' || args?.force === true
@@ -193,6 +194,13 @@ export async function listAiVaultSessions(
             result,
             expiresAt: Date.now() + AI_VAULT_CACHE_TTL_MS
           })
+          if (mode === 'read' && scanned.sessionIndex) {
+            const age = Date.now() - Date.parse(scanned.scannedAt)
+            // A scope can lose its recurring timer to another reader. Serve it now and catch it up.
+            if (!(age >= 0 && age < AI_VAULT_CACHE_TTL_MS)) {
+              void reconcileInBackground(args)
+            }
+          }
         }
       }
       return result

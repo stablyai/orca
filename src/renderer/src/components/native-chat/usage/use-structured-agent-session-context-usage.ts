@@ -1,71 +1,68 @@
-import type { AgentJournalCursor } from '../../../../../shared/agent-session/journal/agent-session-journal-identity'
+import { useEffect, useMemo, useState } from 'react'
+import {
+  isAgentJournalCursor,
+  type AgentJournalCursor
+} from '../../../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { isAdmissibleAgentSessionContextUsage } from '../../../../../shared/agent-session/conversation-context/agent-session-context-usage-schema'
+import type {
+  AgentSessionContextUsage,
+  AgentSessionContextUsageObservation
+} from '../../../../../shared/agent-session/conversation-context/agent-session-context-usage'
 import { useAppStore } from '@/store'
 import {
   journalCacheKey,
   readJournalData,
   saveJournalData
 } from '../session/structured/read/structured-session-journal-cache'
-import { useMemo, useEffect, useState } from 'react'
 import type { AgentJournalRenderItem } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
-import type { AgentSessionOptionsResult } from '../../../../../shared/agent-session/options/protocol/agent-session-options-result'
 import {
   selectStructuredAgentSessionContextUsage,
   type StructuredAgentContextUsage
 } from '../../../../../shared/agent-session/conversation-context/structured-agent-session-context-usage'
 import { rowsBesideStreamedText } from '../../../../../shared/agent-session/view/structured-agent-session-streamed-text-rows'
 
-/** Older hosts send no whole-journal answer, which leaves the loaded window's facts unchanged. */
+type ObservedUsage = AgentSessionContextUsageObservation & { observedCursor: AgentJournalCursor }
+
+function isObservedUsage(value: unknown): value is ObservedUsage {
+  return (
+    !!value &&
+    typeof value === 'object' &&
+    'observedCursor' in value &&
+    isAgentJournalCursor(value.observedCursor) &&
+    'current' in value &&
+    isAdmissibleAgentSessionContextUsage(value.current) &&
+    !!(value.current.used || value.current.window) &&
+    (!('contextFloor' in value) ||
+      (isAgentJournalCursor(value.contextFloor) &&
+        value.contextFloor.epoch === value.observedCursor.epoch &&
+        value.contextFloor.sequence <= value.observedCursor.sequence))
+  )
+}
+
 export function useSessionContextUsage(
-  journalItems: readonly AgentJournalRenderItem[],
-  support: AgentSessionOptionsResult['contextUsage'] | null,
+  source: {
+    journalItems: readonly AgentJournalRenderItem[]
+    liveContextUsage?: AgentSessionContextUsage | null
+  },
+  support: AgentSessionContextUsageObservation | null | undefined,
   cursor: AgentJournalCursor | null,
   { target, sessionId }: { target: RuntimeClientTarget; sessionId: string }
 ): StructuredAgentContextUsage | null {
-  // Usage never reads reply text, so a streaming reply keeps the memo.
-  const rows = rowsBesideStreamedText(journalItems)
-  const answered = support !== undefined
+  const rows = rowsBesideStreamedText(source.journalItems)
   const key = useAppStore((state) => journalCacheKey(state, target, sessionId))
-  const epoch = cursor?.epoch
-  const sequence = cursor?.sequence
-  const [saved, setSaved] = useState<{
-    key: string
-    epoch: string
-    sequence: number
-    support: AgentSessionOptionsResult['contextUsage']
-  } | null>(null)
+  const answered = support !== undefined
+  const [saved, setSaved] = useState<{ key: string; report: ObservedUsage } | null>(null)
   useEffect(() => {
     if (!key || answered) {
       return undefined
     }
     let active = true
     void readJournalData('usage', key)
-      .then((value) => {
-        if (
-          !active ||
-          !value ||
-          typeof value !== 'object' ||
-          !('epoch' in value) ||
-          typeof value.epoch !== 'string' ||
-          !('sequence' in value) ||
-          typeof value.sequence !== 'number' ||
-          !('floor' in value) ||
-          typeof value.floor !== 'number' ||
-          !('current' in value) ||
-          !isAdmissibleAgentSessionContextUsage(value.current)
-        ) {
-          return
+      .then((report) => {
+        if (active && isObservedUsage(report)) {
+          setSaved({ key, report })
         }
-        setSaved({
-          key,
-          epoch: value.epoch,
-          sequence: value.sequence,
-          support: {
-            current: value.current,
-            contextFloor: { epoch: value.epoch, sequence: value.floor }
-          }
-        })
       })
       .catch(() => {})
     return () => {
@@ -73,28 +70,24 @@ export function useSessionContextUsage(
     }
   }, [key, answered])
   useEffect(() => {
-    if (!key || !epoch || sequence === undefined || !answered) {
-      return undefined
+    if (key && isObservedUsage(support)) {
+      void saveJournalData('usage', key, support, support.observedCursor).catch(() => {})
     }
-    // Coalesce a streaming turn's cursor advances, retaining the last accepted whole-journal answer.
-    const timer = setTimeout(() => {
-      const floor = support?.contextFloor
-      void saveJournalData('usage', key, {
-        epoch,
-        sequence,
-        floor: floor?.epoch === epoch ? floor.sequence : 0,
-        current: support?.current ?? {}
-      }).catch(() => {})
-    }, 300)
-    return () => clearTimeout(timer)
-  }, [key, answered, epoch, sequence, support])
+  }, [key, support])
   const restored =
-    saved && saved.key === key && saved.epoch === epoch && saved.sequence === sequence
-      ? saved.support
+    saved &&
+    saved.key === key &&
+    saved.report.observedCursor.epoch === cursor?.epoch &&
+    saved.report.observedCursor.sequence === cursor.sequence
+      ? saved.report
       : undefined
   const facts = answered ? (support ?? undefined) : restored
+  const epoch = cursor?.epoch
+  const wholeJournal =
+    facts?.observedCursor && epoch && facts.observedCursor.epoch !== epoch ? undefined : facts
   return useMemo(
-    () => selectStructuredAgentSessionContextUsage(rows, facts, epoch),
-    [rows, facts, epoch]
+    () =>
+      selectStructuredAgentSessionContextUsage(rows, wholeJournal, epoch, source.liveContextUsage),
+    [rows, wholeJournal, epoch, source.liveContextUsage]
   )
 }

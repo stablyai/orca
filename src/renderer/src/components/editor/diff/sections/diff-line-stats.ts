@@ -45,7 +45,7 @@ function countDiffLinesIntoMultiset(content: string, lineCounts: Map<string, num
 }
 
 function countLinesWithoutAllocation(content: string): number {
-  let lineCount = 1
+  let lineCount = content.endsWith('\n') ? 0 : 1
   for (let index = 0; index < content.length; index += 1) {
     if (content.charCodeAt(index) === 10) {
       lineCount += 1

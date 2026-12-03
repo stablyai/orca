@@ -18,6 +18,7 @@ import type {
   WatcherToHostMessage
 } from './parcel-watcher-process-protocol'
 import { errorMessage } from '../../../../shared/errors/error-message'
+import { WATCHER_ROOT_DELETED } from './parcel-watcher-process-failure'
 
 type WatcherSubscription = {
   unsubscribe: () => Promise<void>
@@ -141,9 +142,7 @@ function main(): void {
                 // Native backends stop deleted roots without reporting an error.
                 void eventDelivery
                   .flush()
-                  .then(() =>
-                    send({ op: 'watch-error', id, message: 'File watcher root was deleted' })
-                  )
+                  .then(() => send({ op: 'watch-error', id, message: WATCHER_ROOT_DELETED }))
               }
             },
             opts as ParcelWatcher.Options

@@ -1,13 +1,7 @@
 import { sha256 } from '../../hashing/sha256'
+import { AiVaultSessionIndexCheckpointSchema } from '../contracts/ai-vault-session-index-checkpoint'
 import type { AiVaultListArgs, AiVaultListResult } from '../contracts/ai-vault-types'
 import { aiVaultLocalScanKey } from '../scanning/ai-vault-local-scan-key'
-
-export type AiVaultSessionIndexCheckpoint = {
-  project: { hostId: string; projectId: string }
-  hostIndex: number
-  projectIndex: number
-  fingerprint: string
-}
 
 /** Each slot names a row in the base, or -1 for the next transmitted row. */
 export type AiVaultSessionDelta = { base: string; order: number[]; orderHash: string }
@@ -17,6 +11,14 @@ function materialize(
   base?: AiVaultListResult
 ): AiVaultListResult | null {
   if (!result || !Array.isArray(result.sessions) || !Array.isArray(result.issues)) {
+    return null
+  }
+  if (
+    (result.sessionIndex !== undefined &&
+      !AiVaultSessionIndexCheckpointSchema.safeParse(result.sessionIndex).success) ||
+    (base?.sessionIndex !== undefined &&
+      !AiVaultSessionIndexCheckpointSchema.safeParse(base.sessionIndex).success)
+  ) {
     return null
   }
   const { sessionDelta, ...body } = result

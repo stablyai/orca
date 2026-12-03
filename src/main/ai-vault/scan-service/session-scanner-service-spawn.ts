@@ -1,6 +1,7 @@
 import { dirname, join } from 'node:path'
-import { mkdir, writeFile, rename, rm } from 'node:fs/promises'
+import { mkdir, writeFile, rm } from 'node:fs/promises'
 import { randomUUID } from 'node:crypto'
+import { renameWithWindowsRetry } from '../../filesystem/windows-rename-retry'
 import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
 import { localAiVaultScanRoots } from '../discovery/ai-vault-scan-roots'
 import type { SessionSearchHostScope } from '../../ai-vault-search/session-search-service'
@@ -68,7 +69,10 @@ export function spawnAiVaultServiceProcess(
   }
   const child = fork(entryPath, [], {
     stdio: ['ignore', 'ignore', 'pipe', 'ipc'],
-    execArgv: [`--max-old-space-size=${aiVaultServiceHeapMb(options.afterOutOfMemory)}`],
+    execArgv:
+      'bun' in process.versions
+        ? []
+        : [`--max-old-space-size=${aiVaultServiceHeapMb(options.afterOutOfMemory)}`],
     env: buildAiVaultServiceEnv(),
     ...(process.platform === 'win32' ? { windowsHide: true } : {})
   })
@@ -191,11 +195,19 @@ export async function invalidateAiVaultServiceCache(paths: string[]): Promise<vo
   try {
     await mkdir(dirname(marker), { recursive: true, mode: 0o700 })
     await writeFile(temporary, revision, { mode: 0o600 })
-    await rename(temporary, marker)
-  } finally {
-    await rm(temporary, { force: true })
-    await sharedClient?.invalidate(paths)
+    await renameWithWindowsRetry(temporary, marker)
+  } catch (error) {
+    console.warn('[ai-vault] session index revision write failed', error)
+    // A cold scanner can still hold the old view on disk. Start it to invalidate SQLite.
+    await Promise.all([
+      getSharedClient().invalidate(paths),
+      rm(temporary, { force: true }).catch((cleanupError: unknown) =>
+        console.warn('[ai-vault] session index revision cleanup failed', cleanupError)
+      )
+    ])
+    return
   }
+  await sharedClient?.invalidate(paths)
 }
 
 export function clearAiVaultServiceRestartCircuit(): void {

@@ -8,6 +8,7 @@ import {
   ORCAD_PROFILE_PREFLIGHT_TIMEOUT_MS,
   parseOrcadProfilePreflight,
   orcadProfilePreflightResponseSchema,
+  type OrcadPreflightRuntimeIdentity,
   type OrcadProfilePreflightResponse
 } from '../../../shared/remote-runtime/orcad-distribution/orcad-profile-preflight'
 import { readOrcadArtifactIdentity } from '../artifact-slots/orcad-artifact-identity'
@@ -17,6 +18,7 @@ import {
   ORCAD_VERSION_FILENAME
 } from '../../../shared/remote-runtime/orcad-distribution/orcad-artifacts'
 import { ORCAD_NODE_RUNTIME_IDENTITY } from '../../../shared/remote-runtime/orcad-distribution/orcad-node-runtime-identity'
+import { isBunCompiledExecutable } from '../../../shared/runtime/bun-compiled-executable'
 import { runProcess } from '@orca/process-host'
 import { preflightOrcadNativeRuntime } from '../native-runtime/orcad-runtime-native-preflight'
 import { orcadCompileCacheEnv } from './orcad-compile-cache'
@@ -81,12 +83,20 @@ export function forgetBundledOrcadStartupQualification(): void {
   pendingQualification = null
 }
 
+function currentOrcadPreflightRuntimeIdentity(): OrcadPreflightRuntimeIdentity {
+  return isBunCompiledExecutable()
+    ? { runtime: 'bun', runtimeVersion: process.versions.bun ?? process.versions.node }
+    : ORCAD_NODE_RUNTIME_IDENTITY
+}
+
 async function runStartupPreflightChild(directory: string, identity: string): Promise<void> {
   const nonce = randomUUID()
   // Keep disposable SQLite ownership and native state out of the serving process.
   const result = await runProcess({
     program: process.execPath,
-    args: [join(directory, ORCAD_SERVER_ENTRY_FILENAME), ORCAD_STARTUP_PREFLIGHT_FLAG, nonce],
+    args: isBunCompiledExecutable()
+      ? [ORCAD_STARTUP_PREFLIGHT_FLAG, nonce]
+      : [join(directory, ORCAD_SERVER_ENTRY_FILENAME), ORCAD_STARTUP_PREFLIGHT_FLAG, nonce],
     // Reuse the serving runtime code cache for this identical bundle.
     env: { ...process.env, ORCA_BACKGROUND_LAUNCH: '1', ...orcadCompileCacheEnv(directory) },
     timeoutMs: ORCAD_PROFILE_PREFLIGHT_TIMEOUT_MS,
@@ -98,7 +108,12 @@ async function runStartupPreflightChild(directory: string, identity: string): Pr
     throw new Failure(`The bundled Orca runtime failed readiness: ${result.stderr}`)
   }
   try {
-    parseOrcadProfilePreflight(result.stdout, nonce, ORCAD_NODE_RUNTIME_IDENTITY, identity)
+    parseOrcadProfilePreflight(
+      result.stdout,
+      nonce,
+      currentOrcadPreflightRuntimeIdentity(),
+      identity
+    )
   } catch (cause) {
     throw new OrcadBundledRuntimeError('The bundled runtime returned invalid readiness identity', {
       cause
@@ -135,22 +150,29 @@ export async function runOrcadProfilePreflight(
   if (isRunningAsBundledOrcadRuntime(directory)) {
     await preflightOrcadNativeRuntime(options)
   }
+  const runtimeIdentity = isBunCompiledExecutable()
+    ? { runtime: 'bun' as const, runtimeVersion: process.versions.bun ?? process.versions.node }
+    : { runtime: 'node' as const, runtimeVersion: process.versions.node }
+  const servedDaemonProbe =
+    options.servedUserDataPath === undefined
+      ? null
+      : await readServedDaemonProbe(options.servedUserDataPath)
   const response: OrcadProfilePreflightResponse = {
     type: 'orca_profile_state_ready',
     nonce: checkedNonce,
-    runtime: 'node',
-    runtimeVersion: process.versions.node,
+    ...runtimeIdentity,
     artifactVersion,
     ...result,
-    ...(options.servedUserDataPath === undefined
-      ? {}
-      : { liveDaemonProtocols: await readServedDaemonProtocols(options.servedUserDataPath) })
+    ...(servedDaemonProbe === null ? {} : servedDaemonProbe)
   }
   console.log(JSON.stringify(response))
 }
 
 /** The served data root, never this probe's own, decides which daemons a restart must reach. */
-async function readServedDaemonProtocols(servedUserDataPath: string): Promise<number[] | null> {
+async function readServedDaemonProbe(servedUserDataPath: string): Promise<{
+  liveDaemonProtocols: number[] | null
+  daemonProtocol?: { protocolVersion: number; previousProtocolVersions: number[] }
+}> {
   // A failed probe leaves the crossing unverifiable; it must not fail the candidate itself.
   try {
     // Import lazily: startup preflight loads this module and needs no daemon code.
@@ -159,12 +181,17 @@ async function readServedDaemonProtocols(servedUserDataPath: string): Promise<nu
       import('../../daemon/endpoint/publication/daemon-runtime-dir'),
       import('../../daemon/protocol/daemon-protocol-version')
     ])
-    return await listLiveDaemonProtocols(daemonRuntimeDirFor(servedUserDataPath), [
-      protocol.PROTOCOL_VERSION,
-      ...protocol.PREVIOUS_DAEMON_PROTOCOL_VERSIONS
-    ])
+    const daemonProtocol = {
+      protocolVersion: protocol.PROTOCOL_VERSION,
+      previousProtocolVersions: [...protocol.PREVIOUS_DAEMON_PROTOCOL_VERSIONS]
+    }
+    const liveDaemonProtocols = await listLiveDaemonProtocols(
+      daemonRuntimeDirFor(servedUserDataPath),
+      [protocol.PROTOCOL_VERSION, ...protocol.PREVIOUS_DAEMON_PROTOCOL_VERSIONS]
+    ).catch(() => null)
+    return { liveDaemonProtocols, daemonProtocol }
   } catch {
-    return null
+    return { liveDaemonProtocols: null }
   }
 }
 

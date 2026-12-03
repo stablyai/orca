@@ -10,7 +10,10 @@ import type { RuntimeClientTarget } from '../../../../../../../shared/remote-run
 import { toRuntimeExecutionHostId } from '../../../../../../../shared/execution-host/execution-host'
 import { chatPaneKey } from '../../../../../../../shared/agent-session/view/structured-agent-session-projection'
 import { chatTabsShowingConversation } from '../../status/structured-agent-session-tabs'
-import type { AgentJournalCursor } from '../../../../../../../shared/agent-session/journal/agent-session-journal-identity'
+import {
+  isAgentJournalCursor,
+  type AgentJournalCursor
+} from '../../../../../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentSessionHistoryPage } from '../../../../../../../shared/agent-session/agent-session-wire'
 import type { StructuredAgentSessionState } from '../../../../../../../shared/agent-session/view/live-read/structured-agent-session-reducer'
 import { trimStructuredAgentSessionHistory } from '../../../../../../../shared/agent-session/view/live-read/structured-agent-session-history-retention'
@@ -170,14 +173,7 @@ export async function readJournalWindow(
     !data ||
     typeof data !== 'object' ||
     !('cursor' in data) ||
-    !data.cursor ||
-    typeof data.cursor !== 'object' ||
-    !('epoch' in data.cursor) ||
-    typeof data.cursor.epoch !== 'string' ||
-    !('sequence' in data.cursor) ||
-    typeof data.cursor.sequence !== 'number' ||
-    !Number.isSafeInteger(data.cursor.sequence) ||
-    data.cursor.sequence < 0 ||
+    !isAgentJournalCursor(data.cursor) ||
     !('items' in data) ||
     !Array.isArray(data.items) ||
     !data.items.every(isAdmissibleAgentJournalRenderItem) ||

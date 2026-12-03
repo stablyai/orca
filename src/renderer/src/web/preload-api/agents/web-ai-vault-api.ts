@@ -39,7 +39,10 @@ import {
   readRuntimeAiVaultDeleteSessionResponse,
   runtimeAiVaultDeleteSessionParams
 } from '../../../../../shared/ai-vault/contracts/ai-vault-runtime-session-delete'
-import { requireActiveEnvironment } from '../../runtime/client/web-runtime-session'
+import {
+  assertActivePairing,
+  requireActiveEnvironment
+} from '../../runtime/client/web-runtime-session'
 import { noopUnsubscribe } from '../web-storage'
 import { translate } from '@/i18n/i18n'
 
@@ -77,8 +80,9 @@ export function createWebAiVaultApi(): NonNullable<Partial<PreloadApi>['aiVault'
       return readIndexedHost(
         JSON.stringify([environment.id, hostPairingRevision]),
         args ?? {},
-        (options) =>
-          callRuntimeResult<AiVaultListResult>('aiVault.listSessions', {
+        async (options) => {
+          assertActivePairing(environment)
+          const result = await callRuntimeResult<AiVaultListResult>('aiVault.listSessions', {
             includeAntigravityIdeSessions: options.includeAntigravityIdeSessions,
             limit: options.limit,
             unlimited: options.unlimited,
@@ -89,6 +93,9 @@ export function createWebAiVaultApi(): NonNullable<Partial<PreloadApi>['aiVault'
             scopeOnly: options.scopeOnly,
             executionHostId
           })
+          assertActivePairing(environment)
+          return result
+        }
       ).then((result) =>
         // Fence later host mutations on these rows to the pairing that listed them.
         result.sessions

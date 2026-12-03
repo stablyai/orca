@@ -5,6 +5,7 @@ import { ensureJournalConnectorRepliesSchema } from '../connector-replies/journa
 import { ensureJournalRetirePending } from './journal-retire-pending'
 import { ensureJournalTextTailTable } from './journal-text-tail-schema'
 import { ensureJournalLookupIndexes } from './journal-submission-window-indexes'
+import { ensureJournalPromptEligibility } from './journal-prompt-eligibility'
 
 export const JOURNAL_DOMAIN_SCHEMA_VERSION = 2
 
@@ -26,13 +27,15 @@ export function migrateJournalDomainSchema(db: Database.Database): void {
   }
   ensureJournalAdditiveColumns(db)
   ensureJournalTextTailTable(db)
-  ensureJournalLookupIndexes(db)
+  ensureJournalLookupIndexes(db, stored < 1)
+  ensureJournalPromptEligibility(db)
   ensureJournalConnectorRepliesSchema(db)
   ensureJournalRetirePending(db, (run) => runJournalTransaction(db, run))
 }
 
 const ADDITIVE_COLUMNS = [
   ['journal_items', 'output_blob', 'BLOB'],
+  ['journal_items', 'wire_blob', 'BLOB'],
   ['journal_items', 'item_owner_json', 'TEXT'],
   ['journal_queue_cards', 'item_owner_json', 'TEXT']
 ] as const
