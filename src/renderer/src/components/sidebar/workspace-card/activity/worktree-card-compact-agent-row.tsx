@@ -175,8 +175,10 @@ export const CompactAgentRow = React.memo(function CompactAgentRow({
     forkNamed && text === primary ? forkMarkedNameText(t, text) : text
   const shownNode = (text: string): React.ReactNode =>
     forkNamed && text === primary ? <ForkMarkedName name={text} /> : text
-  const rowTitle = `${shownText(leadingText)}${trailingText ? ` - ${shownText(trailingText)}` : ''}`
   const model = agent.entry.model?.trim() ?? ''
+  const showModelChip = showModel && model !== ''
+  // The chip hides on narrow rows, so the tooltip keeps the model reachable.
+  const rowTitle = `${shownText(leadingText)}${trailingText ? ` - ${shownText(trailingText)}` : ''}${showModelChip ? ` · ${model}` : ''}`
   const shortTime = getCompactAgentTime(agent, now, intlLocale)
   const cacheTimer = usePromptCacheCountdownForPane(agent.paneKey, cacheTimerActive)
 
@@ -207,18 +209,18 @@ export const CompactAgentRow = React.memo(function CompactAgentRow({
     highlighted && !isUnvisited && 'text-foreground'
   )
 
-  const modelChip =
-    showModel && model ? (
-      <span
-        className={cn(
-          'min-w-0 max-w-24 truncate font-mono text-3xs',
-          highlighted ? 'text-foreground/80' : 'text-muted-foreground'
-        )}
-        title={model}
-      >
-        {model}
-      </span>
-    ) : null
+  // Hidden until the row fits a readable title beside it; a clipped "clau…" says nothing.
+  const modelChip = showModelChip ? (
+    <span
+      className={cn(
+        'hidden min-w-0 max-w-24 truncate font-mono text-3xs @[17rem]:inline',
+        highlighted ? 'text-foreground/80' : 'text-muted-foreground'
+      )}
+      title={model}
+    >
+      {model}
+    </span>
+  ) : null
   const line = (
     <span
       className={cn('min-w-0 flex-1 truncate', modelChip && AGENT_ROW_TITLE_BESIDE_MODEL_CHIP)}
@@ -320,7 +322,7 @@ export const CompactAgentRow = React.memo(function CompactAgentRow({
     <div
       draggable={false}
       className={cn(
-        'compact-agent-row agent-disclosure-row group/compact-agent-row min-w-0 cursor-pointer rounded-sm px-1 text-[11px] leading-none',
+        'compact-agent-row agent-disclosure-row group/compact-agent-row @container min-w-0 cursor-pointer rounded-sm px-1 text-[11px] leading-none',
         'text-muted-foreground worktree-agent-row-hover',
         hasChildDisclosure && 'worktree-agent-lineage-parent-row',
         isLineageChild && 'worktree-agent-lineage-child-row',
