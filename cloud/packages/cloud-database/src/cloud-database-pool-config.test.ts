@@ -4,7 +4,7 @@ import { postgresPoolConfig } from './cloud-database.js'
 const DATABASE_URL = 'postgres://user:pass@127.0.0.1:5432/orca_test'
 
 describe('postgresPoolConfig', () => {
-  it('gives the connector a 10 s connection wait and default pool max of 15', () => {
+  it('gives the connector a 10 s connection wait while keeping default pool max at 10', () => {
     const config = postgresPoolConfig({
       service: 'connector',
       databaseUrl: DATABASE_URL,
@@ -14,7 +14,7 @@ describe('postgresPoolConfig', () => {
     expect(config).toMatchObject({
       connectionString: DATABASE_URL,
       application_name: 'orca-connector',
-      max: 15,
+      max: 10,
       connectionTimeoutMillis: 10_000,
       statement_timeout: 5_000,
       lock_timeout: 1_000,
@@ -40,7 +40,7 @@ describe('postgresPoolConfig', () => {
     expect(readOnlyConfig.connectionString).toBeUndefined()
     expect(readOnlyConfig.options).toContain('default_transaction_read_only=on')
     expect(readOnlyConfig.connectionTimeoutMillis).toBe(10_000)
-    expect(readOnlyConfig.max).toBe(15)
+    expect(readOnlyConfig.max).toBe(10)
   })
 
   it('keeps push and other services at the 2 s wait and their default or configured pools', () => {

@@ -10,8 +10,6 @@ const POSTGRES_LOCK_TIMEOUT_MS = 1_000
 const POSTGRES_CONNECTION_TIMEOUT_MS = 2_000
 // Connector tolerates brief Cloud SQL stalls without dropping requests at the 2 s default.
 const POSTGRES_CONNECTOR_CONNECTION_TIMEOUT_MS = 10_000
-const POSTGRES_DEFAULT_POOL_MAX = 10
-const POSTGRES_CONNECTOR_DEFAULT_POOL_MAX = 15
 const POSTGRES_STATEMENT_TIMEOUT_MS = 5_000
 const POSTGRES_IDLE_TRANSACTION_TIMEOUT_MS = 5_000
 const POSTGRES_TRANSACTION_ATTEMPTS = 3
@@ -435,13 +433,6 @@ function resolvePostgresConnectionTimeoutMs(
   )
 }
 
-function resolvePostgresPoolMax(input: Pick<OpenCloudDatabaseInput, 'service' | 'poolMax'>): number {
-  return (
-    input.poolMax ??
-    (input.service === 'connector' ? POSTGRES_CONNECTOR_DEFAULT_POOL_MAX : POSTGRES_DEFAULT_POOL_MAX)
-  )
-}
-
 export function postgresPoolConfig(
   input: Pick<
     OpenCloudDatabaseInput,
@@ -457,7 +448,7 @@ export function postgresPoolConfig(
   }
   return {
     ...connection,
-    max: resolvePostgresPoolMax(input),
+    max: input.poolMax ?? 10,
     application_name: input.applicationName,
     connectionTimeoutMillis: resolvePostgresConnectionTimeoutMs(input),
     statement_timeout: POSTGRES_STATEMENT_TIMEOUT_MS,
