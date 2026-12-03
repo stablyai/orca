@@ -17,6 +17,7 @@ import { discardStagedMedia, nativeMediaDeviceDeps } from './media-picking/nativ
 import { recomputeOn } from '../hooks/recompute-on'
 import { BRIDGE_DIRECT_PAIRINGS_VERB } from '../mobile-web-shell/bridge/native-capabilities/bridge-direct-pairings-verb'
 import { directPairingInstallationIds } from '../host-descriptors/direct-pairing-installations'
+import { pagePathnameOnHost } from '../session/mobile-session-route'
 
 export type NativeDeviceVerb = Exclude<
   BridgeNativeVerb,
@@ -93,8 +94,8 @@ export function useNativeDeviceVerbs(
     }
     return Object.assign(serve, {
       recordPageLocation: (href: string) => {
-        pagePathname.current = href.split(/[?#]/, 1)[0] || screenPathname
+        pagePathname.current = pagePathnameOnHost(href, hostId)
       }
     })
-  }, [audio, hostId, screenPathname, serveMedia, speech])
+  }, [audio, hostId, serveMedia, speech])
 }
