@@ -2,9 +2,13 @@ import { ipcMain } from 'electron'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../shared/workspace-layout/layout-owner-switch'
 import { logStartupMilestone } from './diagnostics/startup-diagnostics'
 import { mainProcessState as state } from './main-process-state'
+import { parseOpenInMainWindowRequest } from '../../shared/window-ownership/main-window-view-request'
+import { isFullTrustRendererSender } from '../ipc/renderer-requests/main-renderer-sender-trust'
 import { sendToAllFullWindows } from '../window/app-window-routing'
 import {
+  consumePendingOpenMainView,
   consumeQuitAndStopAllSessionsRequest,
+  openAppViewInMainWindow,
   quitAfterRendererStoppedAllSessions
 } from './main-window/main-window-actions'
 import { areHostBotsEnabled } from '../bots/bot-team-policy'
@@ -76,6 +80,22 @@ export function registerMainProcessIpcHandlers(): void {
   })
   // Legacy Settings pull now rides the unified pendingOpenMainView queue.
   ipcMain.handle('ui:consumePendingOpenSettings', () => false)
+  ipcMain.handle('ui:openInMainWindow', async (event, rawRequest: unknown) => {
+    if (!isFullTrustRendererSender(event.sender)) {
+      throw new Error('Unauthorized ui:openInMainWindow sender')
+    }
+    const request = parseOpenInMainWindowRequest(rawRequest)
+    if (!request) {
+      return { ok: false }
+    }
+    return { ok: await openAppViewInMainWindow(request) }
+  })
+  ipcMain.handle('ui:consumePendingOpenMainView', (event) => {
+    if (!isFullTrustRendererSender(event.sender)) {
+      throw new Error('Unauthorized ui:consumePendingOpenMainView sender')
+    }
+    return consumePendingOpenMainView(event.sender.id)
+  })
   ipcMain.handle('ui:consumePendingSkillShare', () => state.deepLinks.consumeSkillShare())
   ipcMain.handle('ui:consumePendingBotLink', async () => {
     // Bots off: the link only brings Orca forward.

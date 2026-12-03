@@ -1,12 +1,7 @@
 import { ipcMain } from 'electron'
 import { MAIN_WINDOW_KEY } from '../../shared/window-ownership/window-claims'
-import { parseOpenInMainWindowRequest } from '../../shared/window-ownership/main-window-view-request'
 import { senderIs, windowOfSender } from '../window/app-window-registry'
 import { resolveSenderWindow, sendToAllFullWindows } from '../window/app-window-routing'
-import {
-  consumePendingOpenMainView,
-  openAppViewInMainWindow
-} from '../startup/main-window/main-window-actions'
 import type { Store } from '../persistence/loading-store/store'
 import type { PersistedUIState } from '../../shared/orca-profiles/persisted-ui-state-types'
 import { isFeatureInteractionId } from '../../shared/feature-education/interactions/feature-interactions'
@@ -48,25 +43,6 @@ export function registerUIHandlers(store: Store): void {
       }
       store.updateUI(args)
     }
-  })
-
-  ipcMain.handle('ui:openInMainWindow', async (event, rawRequest: unknown) => {
-    if (!isFullTrustUIRenderer(event.sender)) {
-      throw new Error('Unauthorized ui:openInMainWindow sender')
-    }
-    const request = parseOpenInMainWindowRequest(rawRequest)
-    if (!request) {
-      return { ok: false }
-    }
-    const ok = await openAppViewInMainWindow(request)
-    return { ok }
-  })
-
-  ipcMain.handle('ui:consumePendingOpenMainView', (event) => {
-    if (!isFullTrustUIRenderer(event.sender)) {
-      throw new Error('Unauthorized ui:consumePendingOpenMainView sender')
-    }
-    return consumePendingOpenMainView(event.sender.id)
   })
 
   // The window's Activity marks go per key, so a paired device's change to another key is never overwritten.
