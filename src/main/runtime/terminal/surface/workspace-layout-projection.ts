@@ -187,7 +187,7 @@ export class WorkspaceLayoutProjection {
       hostId,
       session,
       views: store?.getHeldLayouts?.(hostId),
-      bindingVersion: store?.getPtyBindingGeneration ? store.getPtyBindingGenerationVersion?.() : 0,
+      bindingVersion: store?.getPtyBindingGenerationVersion?.(),
       context: () => runtimeLayoutLoadContext(store, hostId),
       loadFresh: () => this.loadPartition(hostId, false).loaded
     })
