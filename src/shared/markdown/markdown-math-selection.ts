@@ -1,3 +1,5 @@
+import { clampSelectionToSelectableContent } from './markdown-selection-clamp'
+
 /** A selection's text with each `[data-math-source]` formula as its TeX, not KaTeX's duplicated
  *  visual and MathML text; null when the selection holds no formula. Desktop and mobile chat copy it. */
 export function markdownMathSelectionText(selection: Selection, root: Element): string | null {
@@ -46,12 +48,20 @@ export function markdownMathSelectionText(selection: Selection, root: Element): 
 
 /** Puts the selection on the clipboard as {@link markdownMathSelectionText} when it holds a formula. */
 export function copyMarkdownMathSelection(
-  event: { defaultPrevented: boolean; clipboardData: DataTransfer | null; preventDefault(): void },
+  event: {
+    defaultPrevented: boolean
+    clipboardData: Pick<DataTransfer, 'setData'> | null
+    preventDefault(): void
+  },
   root: Element
 ): void {
   const selection = root.ownerDocument.getSelection()
   const text = selection && markdownMathSelectionText(selection, root)
   if (event.defaultPrevented || text === null || text === undefined || !event.clipboardData) {
+    // Chromium emits a blank line per block boundary the range crosses after the last selected character.
+    if (selection && text === null && !event.defaultPrevented) {
+      clampSelectionToSelectableContent(selection, root)
+    }
     return
   }
   event.clipboardData.setData('text/plain', text)
