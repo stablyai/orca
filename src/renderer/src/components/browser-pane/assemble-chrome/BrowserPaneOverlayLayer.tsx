@@ -42,6 +42,8 @@ type BrowserOverlaySlotProps = {
   groupId: string | undefined
   isActive: boolean
   framed: boolean
+  // Why: the overlay sits outside its group's DOM, so it mirrors the group's unfocused mark for the strip-tinted toolbar.
+  unfocusedSplitGroup: boolean
   chromeShortcutScope: BrowserChromeShortcutScope
   // Why: overlay is a sibling of the group layout, so pane focus doesn't bubble to TabGroupPanel; re-sync it here or split-view clicks leave activeGroupIdByWorktree stale.
   onFocusOwningGroup: ((groupId: string) => void) | undefined
@@ -54,6 +56,7 @@ const BrowserOverlaySlot = memo(function BrowserOverlaySlot({
   groupId,
   isActive,
   framed,
+  unfocusedSplitGroup,
   chromeShortcutScope,
   onFocusOwningGroup
 }: BrowserOverlaySlotProps): React.JSX.Element {
@@ -111,6 +114,7 @@ const BrowserOverlaySlot = memo(function BrowserOverlaySlot({
       className={`relative flex min-h-0 flex-1 flex-col overflow-clip${framed ? ` ${FRAMED_GROUP_OVERLAY_CLASS}` : ''}`}
       data-browser-overlay-tab-id={browserTab.id}
       data-framed-group-overlay={framed ? '' : undefined}
+      data-unfocused-split-group={unfocusedSplitGroup ? '' : undefined}
       onPointerDown={handleFocus}
       onFocusCapture={handleFocus}
     >
@@ -234,6 +238,7 @@ const BrowserPaneOverlayLayer = memo(function BrowserPaneOverlayLayer({
             groupId={assignment?.groupId}
             isActive={isActive}
             framed={framed}
+            unfocusedSplitGroup={groups.length > 1 && !inFocusedGroup}
             chromeShortcutScope={chromeShortcutScope}
             onFocusOwningGroup={focusOwningGroup}
           />
@@ -245,6 +250,7 @@ const BrowserPaneOverlayLayer = memo(function BrowserPaneOverlayLayer({
         groups={groups}
         isWorktreeActive={isWorktreeActive}
         framed={framed}
+        focusedGroupId={knownFocusedGroupId}
       />
     </>
   )
@@ -254,12 +260,14 @@ function ClientHostedBrowserRowOverlaySlot({
   worktreeId,
   groups,
   isWorktreeActive,
-  framed
+  framed,
+  focusedGroupId
 }: {
   worktreeId: string
   groups: readonly TabGroup[]
   isWorktreeActive: boolean
   framed: boolean
+  focusedGroupId: string | undefined
 }): React.JSX.Element | null {
   const rows = useClientHostedBrowserRows(worktreeId)
   const selection = useClientHostedBrowserRowSelection()
@@ -295,6 +303,9 @@ function ClientHostedBrowserRowOverlaySlot({
       className={`flex min-h-0 flex-col${framed ? ` overflow-clip ${FRAMED_GROUP_OVERLAY_CLASS}` : ''}`}
       data-client-hosted-browser-host-row-pane={selectedRow.browserPageId}
       data-framed-group-overlay={framed ? '' : undefined}
+      data-unfocused-split-group={
+        groups.length > 1 && liveSelection?.groupId !== focusedGroupId ? '' : undefined
+      }
     >
       <ClientHostedBrowserHostRowPane row={selectedRow} />
     </div>
