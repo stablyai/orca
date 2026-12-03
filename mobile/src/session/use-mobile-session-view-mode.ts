@@ -191,7 +191,19 @@ export function useMobileSessionViewMode(args: {
           }
       const overrides = new Map(currentScope.overrides)
       overrides.set(tabId, nextView)
-      setPendingViews((pending) => new Map(pending).set(tabId, nextView))
+      // A pick the host already shows needs no hold: nothing would clear it.
+      if (hostViewsRef.current.get(tabId) !== nextView) {
+        setPendingViews((pending) => new Map(pending).set(tabId, nextView))
+      } else {
+        setPendingViews((pending) => {
+          if (!pending.has(tabId)) {
+            return pending
+          }
+          const next = new Map(pending)
+          next.delete(tabId)
+          return next
+        })
+      }
       void onViewChosenRef.current?.(tabId, nextView).then((stored) => {
         if (!stored && mountedRef.current) {
           // Only this pick settles; a newer one for the tab stays pending.
