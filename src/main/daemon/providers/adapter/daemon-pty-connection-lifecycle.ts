@@ -65,6 +65,7 @@ export abstract class DaemonPtyConnectionLifecycle extends DaemonPtyEventSubscri
     if (!current) {
       return
     }
+    this.reconcileIdleRetirementForLaunchNonce(current.launchNonce)
     const previous = this.lastAuthenticatedIdentity
     if (previous && sameEndpointIdentity(previous, current)) {
       return

@@ -15,6 +15,7 @@ import { readDaemonWslQuitCwds } from '../wsl/daemon-wsl-sleep-cwd'
 
 export abstract class DaemonPtyEventSubscriptions extends DaemonPtySessionInventory {
   private retiredInstance: string | undefined
+  private releaseRetiredFenceOnSuccessor = false
   private idleRetirement: {
     expectedInstance: string | undefined
     canDispatch: (() => boolean) | undefined
@@ -206,11 +207,21 @@ export abstract class DaemonPtyEventSubscriptions extends DaemonPtySessionInvent
 
   /** Reopens admission an idle-retirement attempt fenced without retiring the daemon. */
   releaseIdleRetirementFence(): void {
-    // An unverifiable attempt may have been accepted, so it stays fenced like a retiring one.
+    if (this.idleRetirementState === 'retiring') {
+      this.releaseRetiredFenceOnSuccessor = true
+      this.reconcileIdleRetirementForLaunchNonce(this.client.getDaemonIdentity()?.launchNonce)
+    } else if (this.idleRetirementState !== 'unverifiable' && !this.idleRetirement) {
+      this.reopenAfterRefusedIdleRetirement()
+    }
+  }
+
+  protected reconcileIdleRetirementForLaunchNonce(launchNonce: string | undefined): void {
     if (
-      this.idleRetirementState !== 'retiring' &&
-      this.idleRetirementState !== 'unverifiable' &&
-      !this.idleRetirement
+      this.releaseRetiredFenceOnSuccessor &&
+      this.retiredInstance !== undefined &&
+      launchNonce !== undefined &&
+      launchNonce !== this.retiredInstance &&
+      !this.disconnectOnlyPromise
     ) {
       this.reopenAfterRefusedIdleRetirement()
     }
@@ -226,6 +237,8 @@ export abstract class DaemonPtyEventSubscriptions extends DaemonPtySessionInvent
 
   private reopenAfterRefusedIdleRetirement(): void {
     this.idleRetirementState = 'open'
+    this.retiredInstance = undefined
+    this.releaseRetiredFenceOnSuccessor = false
     this.idleRetirementAdmissionClosed = false
     this.respawnAdoptionClosed = false
   }

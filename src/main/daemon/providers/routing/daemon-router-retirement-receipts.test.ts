@@ -11,6 +11,7 @@ import type { ListSessionsResult, ShutdownIfIdleResult } from '../../protocol/da
 import { DaemonPtyAdapter } from '../adapter/daemon-pty-adapter'
 import {
   disconnectDaemon,
+  isDaemonTerminalAdmissionClosed,
   replaceDaemonProvider,
   requestIdleDaemonRetirement
 } from '../lifecycle/daemon-provider-state'
@@ -152,6 +153,16 @@ describe.skipIf(process.platform === 'win32')('daemon retirement receipts and re
         scoped
           ? router.requestIdleRetirement(new Map(expected), authority)
           : router.requestIdleRetirement()
+      const connectSuccessor = async () => {
+        await current.idled
+        current.client.disconnect()
+        expect(current.adapter.isIdleRetirementAdmissionClosed()).toBe(true)
+        const successor = await fixture.start()
+        await current.adapter.establishLifecycleLease()
+        expect(current.client.getDaemonIdentity()?.launchNonce).toBe(successor.launchNonce)
+        expect(current.adapter.hasRetiredForIdle()).toBe(false)
+        return successor
+      }
       const first = requestRetirement()
       try {
         await Promise.race([
@@ -176,12 +187,8 @@ describe.skipIf(process.platform === 'win32')('daemon retirement receipts and re
         expect(router.retirement.admissionClosed).toBe(true)
         const matching = requestRetirement()
         if (replacesCurrent) {
-          await current.idled
-          current.client.disconnect()
-          const successor = await fixture.start()
-          await current.adapter.establishLifecycleLease()
-          expect(current.client.getDaemonIdentity()?.launchNonce).toBe(successor.launchNonce)
-          expect(current.adapter.hasRetiredForIdle()).toBe(false)
+          const successor = await connectSuccessor()
+          expect(isDaemonTerminalAdmissionClosed()).toBe(true)
           await expect(successor.spawn('replacement-still-accepting')).resolves.toHaveProperty(
             'relayId'
           )
@@ -209,6 +216,14 @@ describe.skipIf(process.platform === 'win32')('daemon retirement receipts and re
         )
         await expect(first).resolves.toEqual(settlement)
         expect(router.retirement.admissionClosed).toBe(settlement.state === 'retiring')
+        if (owner === 'busy sibling') {
+          expect(current.adapter.hasRetiredForIdle()).toBe(true)
+          expect(isDaemonTerminalAdmissionClosed()).toBe(true)
+          await connectSuccessor()
+        }
+        if (replacesCurrent || owner === 'busy sibling') {
+          expect(isDaemonTerminalAdmissionClosed()).toBe(false)
+        }
       } finally {
         finish.resolve()
         await first.catch(() => {})
