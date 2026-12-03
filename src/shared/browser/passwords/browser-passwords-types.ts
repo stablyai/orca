@@ -26,14 +26,21 @@ export const BROWSER_PASSWORDS_GUEST_CHANNELS = {
   formGone: 'browserPasswords:guest:formGone',
   fieldFocused: 'browserPasswords:guest:fieldFocused',
   fieldBlurred: 'browserPasswords:guest:fieldBlurred',
-  fillResult: 'browserPasswords:guest:fillResult'
+  fillResult: 'browserPasswords:guest:fillResult',
+  /** Answer to an agent login fill (see browser-password-agent-login.ts). */
+  agentFillResult: 'browserPasswords:guest:agentFillResult',
+  agentProbeResult: 'browserPasswords:guest:agentProbeResult'
 } as const
 
 /** Channels main sends to the guest preload. */
 export const BROWSER_PASSWORDS_TO_GUEST_CHANNELS = {
   /** Turns detection on for this document; until then the preload observes nothing. */
   enable: 'browserPasswords:toGuest:enable',
-  fill: 'browserPasswords:toGuest:fill'
+  fill: 'browserPasswords:toGuest:fill',
+  /** An agent login: the preload picks the sign-in form itself, since no field has focus. */
+  agentFill: 'browserPasswords:toGuest:agentFill',
+  /** Asks whether the page now shows a one-time-code, CAPTCHA or passkey screen. */
+  agentProbe: 'browserPasswords:toGuest:agentProbe'
 } as const
 
 export type BrowserPasswordFormKind = 'login' | 'signup' | 'change' | 'username-only'
@@ -70,7 +77,8 @@ export type BrowserPasswordGuestCapture = BrowserPasswordFormSummary & {
   newPassword: string | null
 }
 
-export type BrowserPasswordSubmitSource = 'submit' | 'enter' | 'button'
+/** `agent`: Orca submitted the form for an agent login it filled. */
+export type BrowserPasswordSubmitSource = 'submit' | 'enter' | 'button' | 'agent'
 
 export type BrowserPasswordGuestSubmitted = BrowserPasswordGuestCapture & {
   source: BrowserPasswordSubmitSource

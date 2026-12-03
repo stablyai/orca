@@ -1,0 +1,27 @@
+import type { CommandSpec } from '../discovery/command-spec'
+import { CLI_GLOBAL_FLAGS as GLOBAL_FLAGS } from '../../shared/cli/cli-argument-boundary'
+import { withBrowserPageTarget } from './browser-page-target'
+
+/** `orca browser logins` / `login`: sign a desktop tab in from Orca's own password vault. */
+export const BROWSER_PASSWORD_COMMAND_SPECS: CommandSpec[] = withBrowserPageTarget([
+  {
+    path: ['browser', 'logins'],
+    summary: "List the saved logins Orca's vault has for a desktop browser tab's exact site",
+    usage: 'orca browser logins --page <browserPageId> [--worktree <selector>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'worktree'],
+    notes: ['Shows id, origin, username and last use only, never a password. Desktop tabs only.']
+  },
+  {
+    path: ['browser', 'login'],
+    summary: 'Sign a desktop browser tab in with a saved login, after the user confirms it',
+    usage:
+      'orca browser login --page <browserPageId> [--entry <id> | --username <name>] [--submit] [--worktree <selector>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'entry', 'username', 'submit', 'worktree'],
+    booleanFlags: ['submit'],
+    notes: [
+      'The user confirms every use with Touch ID or an Orca dialog; the password goes from the vault into the page and never to you.',
+      'Status is one of signed_in, filled, ambiguous, no_vault_item, no_login_form, needs_human, denied, failed, page_tainted, timeout. On failed, do not retry.',
+      'After a fill, eval, exec, wait --fn and get value are refused on that page until it loads a new document.'
+    ]
+  }
+])

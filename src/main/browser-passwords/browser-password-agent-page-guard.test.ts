@@ -1,0 +1,85 @@
+import { EventEmitter } from 'node:events'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+const contents = new Map<number, EventEmitter & { isDestroyed: () => boolean }>()
+vi.mock('electron', () => ({
+  webContents: { fromId: (id: number) => contents.get(id) }
+}))
+
+import {
+  BROWSER_PASSWORD_FILLED_PAGE_CODE,
+  assertBrowserPasswordAgentMayRead,
+  browserPasswordAgentTaint,
+  claimBrowserPasswordAgentScript,
+  clearBrowserPasswordAgentFilled,
+  markBrowserPasswordAgentFilled,
+  resetBrowserPasswordAgentPageGuardsForTests
+} from './browser-password-agent-page-guard'
+
+function tab(id: number): EventEmitter {
+  const emitter = Object.assign(new EventEmitter(), { isDestroyed: () => false })
+  contents.set(id, emitter)
+  return emitter
+}
+
+describe('browser password agent page guard', () => {
+  beforeEach(() => {
+    contents.clear()
+    resetBrowserPasswordAgentPageGuardsForTests()
+  })
+
+  it('a fresh tab is clean and readable', () => {
+    tab(1)
+    expect(browserPasswordAgentTaint(1)).toBeNull()
+    expect(() => assertBrowserPasswordAgentMayRead(1, '`get value`')).not.toThrow()
+  })
+
+  it('eval and wait --fn taint the document until it navigates', () => {
+    const page = tab(1)
+    claimBrowserPasswordAgentScript(1, 'eval')
+    expect(browserPasswordAgentTaint(1)).toMatch(/eval/)
+    page.emit('did-navigate')
+    expect(browserPasswordAgentTaint(1)).toBeNull()
+    claimBrowserPasswordAgentScript(1, 'wait-fn')
+    expect(browserPasswordAgentTaint(1)).not.toBeNull()
+  })
+
+  it('exec taints the whole tab across navigations', () => {
+    const page = tab(2)
+    claimBrowserPasswordAgentScript(2, 'exec')
+    page.emit('did-navigate')
+    expect(browserPasswordAgentTaint(2)).toMatch(/exec/)
+  })
+
+  it('after a fill, script and value reads are refused until a new document loads', () => {
+    const page = tab(3)
+    markBrowserPasswordAgentFilled(3)
+    for (const kind of ['eval', 'exec', 'wait-fn'] as const) {
+      expect(() => claimBrowserPasswordAgentScript(3, kind)).toThrow(
+        expect.objectContaining({ code: BROWSER_PASSWORD_FILLED_PAGE_CODE })
+      )
+    }
+    expect(() => assertBrowserPasswordAgentMayRead(3, '`get value`')).toThrow(
+      expect.objectContaining({ code: BROWSER_PASSWORD_FILLED_PAGE_CODE })
+    )
+    // A refused script does not taint: nothing ran.
+    expect(browserPasswordAgentTaint(3)).toBeNull()
+    page.emit('did-navigate')
+    expect(() => assertBrowserPasswordAgentMayRead(3, '`get value`')).not.toThrow()
+    expect(() => claimBrowserPasswordAgentScript(3, 'eval')).not.toThrow()
+  })
+
+  it('clearing the fill re-allows reads (preload wrote no password)', () => {
+    tab(4)
+    markBrowserPasswordAgentFilled(4)
+    clearBrowserPasswordAgentFilled(4)
+    expect(() => assertBrowserPasswordAgentMayRead(4, '`get value`')).not.toThrow()
+  })
+
+  it('keeps tabs apart', () => {
+    tab(5)
+    tab(6)
+    markBrowserPasswordAgentFilled(5)
+    expect(() => claimBrowserPasswordAgentScript(6, 'eval')).not.toThrow()
+  })
+})

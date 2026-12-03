@@ -7,6 +7,11 @@ import type {
   BrowserPasswordGuestCapture,
   BrowserPasswordGuestPageForms
 } from '../../../shared/browser/passwords/browser-passwords-types'
+import {
+  applyBrowserPasswordAgentFill,
+  isBrowserPasswordAgentFillRequest,
+  pageShowsLoginChallenge
+} from './browser-password-agent-fill'
 import { createBrowserPasswordElementTokens } from './browser-password-element-tokens'
 import {
   applyBrowserPasswordFill,
@@ -43,7 +48,10 @@ const OBSERVER_OPTIONS: MutationObserverInit = {
   attributeFilter: ['type', 'style', 'class', 'hidden', 'disabled']
 }
 
-type RunningDetector = { fill: (payload: unknown) => void }
+type RunningDetector = {
+  fill: (payload: unknown) => void
+  agentFill: (payload: unknown) => void
+}
 
 function enableReportsPageForms(payload: unknown): boolean {
   return (
@@ -205,6 +213,24 @@ function startDetector(port: BrowserPasswordGuestPort, reportsPageForms: boolean
     focus.clear()
   }
 
+  const agentFill = (payload: unknown): void => {
+    if (!isBrowserPasswordAgentFillRequest(payload)) {
+      return
+    }
+    muted = true
+    try {
+      const result = applyBrowserPasswordAgentFill(payload, {
+        scanner,
+        recordFilledValue: (input, value) => trackedValues.set(input, value),
+        reportSubmitted: submits.reportAgentSubmit
+      })
+      port.send(PRELOAD_BROWSER_PASSWORDS_GUEST_CHANNELS.agentFillResult, result)
+    } finally {
+      muted = false
+    }
+    focus.clear()
+  }
+
   const onFocusIn = (event: Event): void => {
     const input = event.isTrusted ? inputFromEvent(event) : null
     if (input) {
@@ -225,7 +251,7 @@ function startDetector(port: BrowserPasswordGuestPort, reportsPageForms: boolean
   document.addEventListener('focusout', focus.onFocusOut, true)
   domCheckTimer = setTimeout(runDomCheck, DOM_CHECK_DELAY_MS)
 
-  return { fill }
+  return { fill, agentFill }
 }
 
 /** Until main enables this document, the only things installed are these two listeners. */
@@ -239,4 +265,20 @@ export function installBrowserPasswordDetector(port: BrowserPasswordGuestPort): 
     running ??= startDetector(port, enableReportsPageForms(payload))
   })
   port.on(PRELOAD_BROWSER_PASSWORDS_TO_GUEST_CHANNELS.fill, (payload) => running?.fill(payload))
+  port.on(PRELOAD_BROWSER_PASSWORDS_TO_GUEST_CHANNELS.agentFill, (payload) =>
+    running?.agentFill(payload)
+  )
+  // Why without the detector running: the document a login lands on is probed before main enables it.
+  port.on(PRELOAD_BROWSER_PASSWORDS_TO_GUEST_CHANNELS.agentProbe, (payload) => {
+    const requestId =
+      typeof payload === 'object' && payload !== null && 'requestId' in payload
+        ? payload.requestId
+        : null
+    if (typeof requestId === 'string') {
+      port.send(PRELOAD_BROWSER_PASSWORDS_GUEST_CHANNELS.agentProbeResult, {
+        requestId,
+        challenge: pageShowsLoginChallenge(document)
+      })
+    }
+  })
 }
