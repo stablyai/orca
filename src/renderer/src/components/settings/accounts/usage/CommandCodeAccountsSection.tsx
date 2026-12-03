@@ -140,6 +140,11 @@ export function CommandCodeAccountsSection({
           )
       : null
 
+  const apiKeyDescription = t(
+    'auto.components.settings.AccountsPane.commandCode.apiKey.description',
+    'Save a Command Code API key, or sign in with the Command Code CLI, to see plan usage and credits below.'
+  )
+
   return (
     <SettingsGroup
       id="accounts-command-code"
@@ -150,13 +155,11 @@ export function CommandCodeAccountsSection({
           'auto.components.settings.AccountsPane.commandCode.apiKey.title',
           'Command Code API key'
         )}
-        description={t(
-          'auto.components.settings.AccountsPane.commandCode.apiKey.description',
-          'Save a Command Code API key, or sign in with the Command Code CLI, to see plan usage and credits below.'
-        )}
+        description={apiKeyDescription}
         keywords={['command code', 'commandcode', 'api', 'key', 'usage', 'rate limit', 'credits']}
         className="space-y-2 py-3"
       >
+        {!hasCredential && <p className="text-xs text-muted-foreground">{apiKeyDescription}</p>}
         <UsageApiKeyField
           inputId="command-code-api-key"
           label={t('auto.components.settings.AccountsPane.commandCode.apiKey.label', 'API key')}
