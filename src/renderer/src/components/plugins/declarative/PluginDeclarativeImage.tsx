@@ -14,7 +14,7 @@ export function PluginDeclarativeImage({
   fit = 'contain',
   rounded = false
 }: PluginDeclarativeProps<'Image'>): React.JSX.Element {
-  const { loadImage, treeKey } = useContext(PluginDeclarativeHostServicesContext)
+  const { loadImage, releaseImage, treeKey } = useContext(PluginDeclarativeHostServicesContext)
   const [loaded, setLoaded] = useState<{ src: string; url: string | null } | null>(null)
   // Why only a missing registered image retries: a plugin file cannot appear later, and an image
   // already shown keeps its object URL.
@@ -27,7 +27,8 @@ export function PluginDeclarativeImage({
       return
     }
     let current = true
-    void loadImage(src)
+    const pending = loadImage(src)
+    void pending
       .catch(() => null)
       .then((url) => {
         if (current) {
@@ -36,8 +37,9 @@ export function PluginDeclarativeImage({
       })
     return () => {
       current = false
+      releaseImage?.(src, pending)
     }
-  }, [loadImage, src, retryKey])
+  }, [loadImage, releaseImage, src, retryKey])
   const url = loaded?.src === src ? loaded.url : undefined
   return (
     <span
