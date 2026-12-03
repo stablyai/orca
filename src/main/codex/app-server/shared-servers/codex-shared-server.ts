@@ -22,8 +22,6 @@ import { CodexSharedServerTurns } from './codex-shared-server-turns'
 import { stopSharedServerLeaseWriter } from './codex-shared-server-writer-stop'
 import { CodexSharedServerRouter } from './codex-shared-server-router'
 import { withCodexSharedRequestDeadlines } from './codex-shared-server-request-deadline'
-import { providerRelayHasOtherRunParts } from '../../../provider-relay/provider-relay-placed-records'
-import { providerRelayQuitting } from '../../../provider-relay/app-provider-relays'
 
 const RELEASE_REQUEST_TIMEOUT_MS = 5_000
 const NO_OWNER_ERROR_CODE = -32000
@@ -198,8 +196,8 @@ export class CodexSharedServer implements CodexSharedLeaseHost {
         this.router.openSettled()
         this.onEnded(this)
         // A chat may have left an unproven close while a sibling still used the server.
-        if (!this.closed && this.leases.size > 0 && this.canRetireAfterDeadline(lease)) {
-          void this.physicalConnection?.close().catch(() => {})
+        if (!this.closed && this.leases.size > 0 && this.canRetireAfterDeadline()) {
+          void this.stopIfAlone(lease).catch(() => {})
         }
       }
       for (const threadId of fenced) {
@@ -305,34 +303,19 @@ export class CodexSharedServer implements CodexSharedLeaseHost {
     const others =
       [...this.leases].some((other) => other !== lease) ||
       this.physicalConnection?.relay?.reattached === true
-    if ((others && !this.canRetireAfterDeadline(lease)) || !this.physicalConnection) {
+    if ((others && !this.canRetireAfterDeadline()) || !this.physicalConnection) {
       console.warn(`[codex-shared-server] pid ${this.pid ?? '?'}: chat work outlived cleanup`)
       return
     }
     await this.physicalConnection.close()
   }
 
-  private canRetireAfterDeadline(releasing: CodexSharedServerLease): boolean {
-    if (!this.deadlineMissed || providerRelayQuitting()) {
-      return false
-    }
-    const leases = [...this.leases]
-    if (leases.some((lease) => lease.open || lease.handedOff)) {
-      return false
-    }
-    if (!this.physicalConnection?.relay?.reattached) {
-      return true
-    }
-    // A kept chat may still have work here even if it has not reopened in this app.
-    const relayId = this.relayed?.attach?.info.relayId
-    const closing = new Map(leases.concat(releasing).map((lease) => [lease.sessionId, lease.id]))
+  private canRetireAfterDeadline(): boolean {
+    // Kept work can outlive the app even when none of its chats are open here.
     return (
-      relayId !== undefined &&
-      !providerRelayHasOtherRunParts(
-        relayId,
-        (sessionId, workload) =>
-          this.keep.endedChats.has(sessionId) || closing.get(sessionId) === workload
-      )
+      this.deadlineMissed &&
+      this.physicalConnection?.relay?.reattached !== true &&
+      [...this.leases].every((lease) => !lease.open && !lease.handedOff)
     )
   }
 
