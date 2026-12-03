@@ -17,6 +17,8 @@ export abstract class RateLimitServicePublication extends RateLimitServiceState 
   private publicationPending = false
   private publicationInFlight: Promise<void> | null = null
   protected publicationStopped = false
+  private usageClaudeGeneration = this.claudeFetchGeneration
+  private usageCodexGeneration = this.codexFetchGeneration
 
   onStateChange(listener: (state: AccountStreamUsage) => void): () => void {
     this.stateListeners.add(listener)
@@ -49,15 +51,28 @@ export abstract class RateLimitServicePublication extends RateLimitServiceState 
     if (this.publicationStopped || (!this.mainWindow && !this.usagePublication.hasListeners)) {
       return
     }
+    this.discardStaleUsage()
     this.usagePublication.queue(update, includeLegacyStream)
     this.schedulePublication()
   }
 
   protected flushDesktopUsage(): void {
+    this.discardStaleUsage()
     if (!this.accountUsageDeltasEnabled()) {
       this.usagePublication.clearDesktop()
     } else if (!this.publicationPending) {
       this.usagePublication.flushDesktop(this.mainWindow)
+    }
+  }
+
+  private discardStaleUsage(): void {
+    if (
+      this.usageClaudeGeneration !== this.claudeFetchGeneration ||
+      this.usageCodexGeneration !== this.codexFetchGeneration
+    ) {
+      this.usagePublication.clear()
+      this.usageClaudeGeneration = this.claudeFetchGeneration
+      this.usageCodexGeneration = this.codexFetchGeneration
     }
   }
 
@@ -76,7 +91,11 @@ export abstract class RateLimitServicePublication extends RateLimitServiceState 
         !this.publicationStopped &&
         (this.publicationPending || this.usagePublication.pending)
       ) {
+        this.discardStaleUsage()
         if (!this.publicationPending) {
+          if (!this.usagePublication.pending) {
+            break
+          }
           if (this.accountUsageDeltasEnabled()) {
             this.usagePublication.publish(this.mainWindow)
           } else {
@@ -86,7 +105,6 @@ export abstract class RateLimitServicePublication extends RateLimitServiceState 
           continue
         }
         this.publicationPending = false
-        this.usagePublication.clear()
         if (!this.stateListeners.size && (!this.mainWindow || this.mainWindow.isDestroyed())) {
           continue
         }
@@ -97,8 +115,14 @@ export abstract class RateLimitServicePublication extends RateLimitServiceState 
         try {
           state = await this.getStateForAccountStream()
         } catch (error) {
-          if (this.publicationPending && !this.publicationStopped) {
+          if (
+            !this.publicationStopped &&
+            (this.publicationPending || this.usagePublication.pending)
+          ) {
             continue
+          }
+          if (!this.publicationStopped) {
+            this.flushDesktopUsage()
           }
           throw error
         }
@@ -111,6 +135,7 @@ export abstract class RateLimitServicePublication extends RateLimitServiceState 
         ) {
           continue
         }
+        this.usagePublication.discardCoveredBySnapshot(state.usageRevision)
         for (const listener of this.stateListeners) {
           try {
             listener(state)
