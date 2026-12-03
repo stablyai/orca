@@ -18,7 +18,6 @@ import { useAppStore } from '@/store/index'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import { ClaudeIcon, MiniMaxIcon, OpenAIIcon, OpenCodeGoIcon } from '../accounts/provider-icons'
 import { useTranslate } from '@/i18n/use-translate'
-import { isStatusBarItemAvailable } from './status-bar-agent-gating'
 import type { StatusBarController } from './use-status-bar-controller'
 
 export function StatusBarVisibilityMenu({
@@ -28,7 +27,7 @@ export function StatusBarVisibilityMenu({
 }): React.JSX.Element {
   const t = useTranslate()
   const {
-    detectedAgentIds,
+    isUsageItemAvailable,
     menuOpen,
     menuPoint,
     recordFeatureInteraction,
@@ -52,7 +51,7 @@ export function StatusBarVisibilityMenu({
         />
       </DropdownMenuTrigger>
       <DropdownMenuContent className="min-w-0 w-fit" sideOffset={0} align="start">
-        {isStatusBarItemAvailable('claude', detectedAgentIds) && (
+        {isUsageItemAvailable('claude') && (
           <DropdownMenuCheckboxItem
             checked={statusBarItems.includes('claude')}
             onCheckedChange={() => {
@@ -64,7 +63,7 @@ export function StatusBarVisibilityMenu({
             {t('auto.components.status.bar.StatusBar.3885eb74d8', 'Claude Usage')}
           </DropdownMenuCheckboxItem>
         )}
-        {isStatusBarItemAvailable('codex', detectedAgentIds) && (
+        {isUsageItemAvailable('codex') && (
           <DropdownMenuCheckboxItem
             checked={statusBarItems.includes('codex')}
             onCheckedChange={() => {
@@ -76,7 +75,7 @@ export function StatusBarVisibilityMenu({
             {t('auto.components.status.bar.StatusBar.c0909c686e', 'Codex Usage')}
           </DropdownMenuCheckboxItem>
         )}
-        {isStatusBarItemAvailable('antigravity', detectedAgentIds) && (
+        {isUsageItemAvailable('antigravity') && (
           <DropdownMenuCheckboxItem
             checked={statusBarItems.includes('antigravity')}
             onCheckedChange={() => {
@@ -98,7 +97,7 @@ export function StatusBarVisibilityMenu({
           <OpenCodeGoIcon size={14} />
           {t('auto.components.status.bar.StatusBar.8c86cd77b0', 'OpenCode Go Usage')}
         </DropdownMenuCheckboxItem>
-        {isStatusBarItemAvailable('kimi', detectedAgentIds) && (
+        {isUsageItemAvailable('kimi') && (
           <DropdownMenuCheckboxItem
             checked={statusBarItems.includes('kimi')}
             onCheckedChange={() => {
@@ -120,7 +119,7 @@ export function StatusBarVisibilityMenu({
           <MiniMaxIcon size={14} />
           {t('auto.components.status.bar.StatusBar.3bbf140864', 'MiniMax Usage')}
         </DropdownMenuCheckboxItem>
-        {isStatusBarItemAvailable('grok', detectedAgentIds) && (
+        {isUsageItemAvailable('grok') && (
           <DropdownMenuCheckboxItem
             checked={statusBarItems.includes('grok')}
             onCheckedChange={() => {
@@ -132,7 +131,7 @@ export function StatusBarVisibilityMenu({
             {t('auto.components.status.bar.StatusBar.grokUsageMenu', 'Grok Usage')}
           </DropdownMenuCheckboxItem>
         )}
-        {isStatusBarItemAvailable('zcode', detectedAgentIds) && (
+        {isUsageItemAvailable('zcode') && (
           <DropdownMenuCheckboxItem
             checked={statusBarItems.includes('zcode')}
             onCheckedChange={() => {
@@ -144,7 +143,7 @@ export function StatusBarVisibilityMenu({
             {t('auto.components.status.bar.StatusBar.zcodeUsageMenu', 'ZCode Usage')}
           </DropdownMenuCheckboxItem>
         )}
-        {isStatusBarItemAvailable('muse', detectedAgentIds) && (
+        {isUsageItemAvailable('muse') && (
           <DropdownMenuCheckboxItem
             checked={statusBarItems.includes('muse')}
             onCheckedChange={() => {
