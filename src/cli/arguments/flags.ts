@@ -1,3 +1,7 @@
+import {
+  AGENT_LAUNCH_SURFACES,
+  type AgentLaunchSurface
+} from '../../shared/agent-launch/contracts/agent-launch-surface'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { REPEATED_FLAG_SEPARATOR } from './args'
 import { describeQuoteStrippedJsonFlag } from './quote-stripped-json-flag'
@@ -44,6 +48,20 @@ export function getOptionalMouseButtonFlag(
     'invalid_argument',
     `--${name} must be one of: ${BROWSER_MOUSE_BUTTONS.join(', ')}`
   )
+}
+
+export function readSurfaceFlag(
+  flags: Map<string, string | boolean>
+): AgentLaunchSurface | undefined {
+  if (!flags.has('surface')) {
+    return undefined
+  }
+  const surface = getRequiredStringFlag(flags, 'surface')
+  const known = AGENT_LAUNCH_SURFACES.find((candidate) => candidate === surface)
+  if (!known) {
+    throw new RuntimeClientError('invalid_argument', '--surface must be one of: chat, terminal')
+  }
+  return known
 }
 
 export function getRequiredStringFlag(flags: Map<string, string | boolean>, name: string): string {
