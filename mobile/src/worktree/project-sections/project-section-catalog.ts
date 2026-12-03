@@ -5,7 +5,7 @@ import {
 } from '../../../../src/shared/execution-host/execution-host'
 import type { ProjectGroup } from '../../../../src/shared/project/groups/project-group-types'
 import { filterProjectGroupsForVisibleHosts } from '../../../../src/shared/sidebar-list/hosts/host-filtering'
-import { getLogicalRepoOrderRankById } from '../../../../src/shared/sidebar-list/sections/project-section-order'
+import { getScopedRepoRanks } from '../../../../src/shared/sidebar-list/sections/project-section-order'
 import type { ProjectOrderBy } from '../../../../src/shared/ui-chrome/ui-chrome-types'
 import type { ServedProjectSections } from '../../../../src/shared/sidebar-list/catalog/project-section-catalog-schema'
 import {
@@ -46,9 +46,10 @@ export function buildProjectSectionCatalog(
   })
   // Why: desktops older than #31102 serve no group membership, so their groups would list empty.
   const groupsReadable = served.projectGroups || served.repos.some((repo) => repo.projectGroupId)
+  const visibleHosts = visibleHostIds ? new Set(visibleHostIds) : null
   const projectGroups = filterProjectGroupsForVisibleHosts(
     (groupsReadable && (served.projectGroups ?? hostProjectGroups)) || [],
-    visibleHostIds ? new Set(visibleHostIds) : null,
+    visibleHosts,
     LOCAL_EXECUTION_HOST_ID
   )
   return {
@@ -56,7 +57,7 @@ export function buildProjectSectionCatalog(
     grouping: { projects: served.projects, projectHostSetups: served.setups },
     projectGroups,
     // Why: served repos come in the sidebar's header order, cross-host manual order included.
-    repoOrder: getLogicalRepoOrderRankById(served.repos.map((repo) => repo.id)),
+    repoOrder: getScopedRepoRanks(served, visibleHosts),
     projectOrderBy: projectOrderBy ?? served.projectOrderBy
   }
 }

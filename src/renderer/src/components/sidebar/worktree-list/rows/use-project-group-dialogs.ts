@@ -1,3 +1,4 @@
+import { getIndexedRepoMap } from '@/store/repos/repository-catalog-index'
 import { useCallback, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { useAppStore } from '@/store'
@@ -78,12 +79,10 @@ function reportProjectGroupDeleteFailures(result: {
   }
 }
 
-export function useProjectGroupDialogs(args: {
-  repos: readonly Repo[]
-  repoMap: Map<string, Repo>
-  projectGroups: readonly ProjectGroup[]
-}) {
-  const { repos, repoMap, projectGroups } = args
+export function useProjectGroupDialogs() {
+  const repos = useAppStore((s) => s.repos)
+  const projectGroups = useAppStore((s) => s.projectGroups)
+  const repoMap = getIndexedRepoMap(repos)
   const moveProjectToGroup = useAppStore((s) => s.moveProjectToGroup)
   const createProjectGroup = useAppStore((s) => s.createProjectGroup)
   const updateProjectGroup = useAppStore((s) => s.updateProjectGroup)

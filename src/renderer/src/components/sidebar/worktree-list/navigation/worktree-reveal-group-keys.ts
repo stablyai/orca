@@ -52,7 +52,7 @@ export function getWorktreeRevealCollapsedGroupKeys(args: {
       sortBy: 'smart',
       worktrees: [...(args.visibleWorktrees ?? args.worktrees)],
       repoMap: args.repoMap,
-      prGroupOf: createSidebarPRGroupReader(args.repoMap, args.prCache),
+      prGroupOf: createSidebarPRGroupReader(args.prCache),
       workspaceStatuses: args.workspaceStatuses,
       projectOrderBy: 'manual',
       lineageById: { ...args.worktreeLineageById },

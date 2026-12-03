@@ -1,3 +1,6 @@
+import { useMemo } from 'react'
+import { getScopedRepoRanks } from '../../../../../../shared/sidebar-list/sections/project-section-order'
+import { getVisibleSidebarHostIdSet } from '../../../../../../shared/sidebar-list/hosts/host-filtering'
 import type { SidebarListModel, SidebarListModelArgs } from './sidebar-list-model'
 import { useSidebarExternalWorktreeCards } from './use-external-worktree-cards'
 import { useSidebarHostVisibleScope } from './use-host-visible-scope'
@@ -7,7 +10,16 @@ import { useOrderHeldWhileEngaged } from './use-order-hold'
 import { useVisibleSidebarWorktrees } from './use-visible-worktrees'
 
 export function useWindowSidebarListModel(args: SidebarListModelArgs): SidebarListModel {
-  const { filterState, sortBy, repoMap, repos, defaultHostId } = args
+  const { filterState, sortBy, repoMap, repos, scopedManualOrder, defaultHostId } = args
+  const { visibleWorkspaceHostIds, workspaceHostScope } = filterState
+  const repoOrder = useMemo(
+    () =>
+      getScopedRepoRanks(
+        { repos, scopedManualOrder },
+        getVisibleSidebarHostIdSet(visibleWorkspaceHostIds, workspaceHostScope)
+      ),
+    [repos, scopedManualOrder, visibleWorkspaceHostIds, workspaceHostScope]
+  )
   const sortedIds = useOrderHeldWhileEngaged(
     useSidebarWorktreeSortOrder({ repoMap, sortBy }),
     sortBy
@@ -44,6 +56,7 @@ export function useWindowSidebarListModel(args: SidebarListModelArgs): SidebarLi
     pinnedDisplayPolicy: args.pinnedDisplayPolicy,
     defaultHostId,
     worktrees: visibleWorktrees,
+    repoOrder,
     repos,
     repoMap,
     worktreeMap: args.worktreeMap,

@@ -12,6 +12,7 @@ import { RepoMark } from '@/components/repo/RepoMark'
 import { RepoForkIndicator } from '@/components/repo/repo-fork-indicator'
 
 import '@/store/project-groups/project-group-owner-routing'
+import { isSavedSidebarRow } from '@/store/repos/saved-sidebar-host-catalog'
 import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import {
   getHeaderDragRepo,
@@ -67,19 +68,18 @@ export function renderWorktreeSectionHeaderRow(
 ): React.JSX.Element {
   const { ctx, row, vItem, isActiveStickyHeader } = args
   const { headerDrag } = ctx
+  const displayOnly = isSavedSidebarRow(row.repo ?? row.projectGroup)
   const isRepoHeader = ctx.groupBy === 'repo' && row.repo !== undefined
+  const liveRepo = isRepoHeader && !displayOnly ? row.repo : undefined
   const isProjectGroupHeader = ctx.groupBy === 'repo' && row.projectGroup !== undefined
   const usesRootProjectDrag = Boolean(
-    headerDrag.rootProjectHeaderKeys && (row.projectGroupDepth ?? 0) === 0
+    !displayOnly && headerDrag.rootProjectHeaderKeys && (row.projectGroupDepth ?? 0) === 0
   )
-  const headerRepo = isRepoHeader
-    ? usesRootProjectDrag
-      ? (row.anchorRepo ?? row.repo)
-      : getHeaderDragRepo(row)
-    : undefined
+  const headerRepo =
+    liveRepo && (usesRootProjectDrag ? (row.anchorRepo ?? liveRepo) : getHeaderDragRepo(row))
   const projectIdForHeader = headerRepo?.id
   const projectGroupIdForHeader =
-    isProjectGroupHeader && !row.repo && typeof row.projectGroup?.id === 'string'
+    isProjectGroupHeader && !displayOnly && !row.repo && typeof row.projectGroup?.id === 'string'
       ? row.projectGroup.id
       : undefined
   const projectGroupDragIdForHeader =
@@ -340,7 +340,7 @@ export function renderWorktreeSectionHeaderRow(
                 {hostContext ? <ProjectHeaderHostLabel context={hostContext} /> : null}
                 <RepoForkIndicator upstream={row.repo?.upstream} />
                 <FolderPathStatusIndicator status={projectGroupPathStatus} />
-                {isRepoHeader ? <RepoScanUnavailableIndicator repo={row.repo!} /> : null}
+                {liveRepo ? <RepoScanUnavailableIndicator repo={liveRepo} /> : null}
               </div>
             </div>
           </div>
@@ -386,9 +386,9 @@ export function renderWorktreeSectionHeaderRow(
               />
             ) : null}
 
-            {row.repo && ctx.groupBy === 'repo' ? (
+            {liveRepo ? (
               <RepoHeaderProjectActionsMenu
-                repo={row.repo}
+                repo={liveRepo}
                 hostRepos={row.hostRepos}
                 label={label}
                 projectGroups={ctx.projectGroups}
@@ -396,10 +396,10 @@ export function renderWorktreeSectionHeaderRow(
               />
             ) : null}
 
-            {row.repo && ctx.groupBy === 'repo' ? (
+            {liveRepo ? (
               <RepoHeaderCreateWorkspaceButton
-                key={`${row.repo.executionHostId ?? 'local'}:${row.repo.connectionId ?? ''}`}
-                repo={row.repo}
+                key={`${liveRepo.executionHostId ?? 'local'}:${liveRepo.connectionId ?? ''}`}
+                repo={liveRepo}
                 label={label}
                 pinHost={isSingleHostProjectHeader(row)}
                 onCreateForRepo={ctx.projectActions.onCreateForRepo}

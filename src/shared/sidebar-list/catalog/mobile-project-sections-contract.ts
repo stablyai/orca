@@ -6,7 +6,7 @@ import type {
 } from '../sections/project-section-grouping'
 import type { RepoIcon } from '../../repository/appearance/repo-icon'
 import type { Repo } from '../../repository/repo-types'
-import type { ProjectOrderBy } from '../../ui-chrome/ui-chrome-types'
+import type { ManualRepoOrderEntry, ProjectOrderBy } from '../../ui-chrome/ui-chrome-types'
 
 // Desktop owns the sidebar grouping inputs the phone must match.
 export const MOBILE_PROJECT_SECTIONS_METHOD = 'mobileRelay.projectSections'
@@ -28,6 +28,8 @@ export type MobileProjectSectionRepo = Pick<Repo, 'id' | 'displayName' | 'path' 
 export type MobileProjectSectionCatalog = {
   /** Every repo the sidebar holds, across hosts, in its header order. */
   repos: MobileProjectSectionRepo[]
+  /** Explicit ranks for single-host views whose saved twins follow a live row in the aggregate. */
+  scopedManualOrder?: readonly ManualRepoOrderEntry[]
   projects: ProjectSectionProject[]
   setups: ProjectSectionSetup[]
   projectOrderBy: ProjectOrderBy
@@ -66,10 +68,12 @@ export function buildMobileProjectSectionCatalog(
   repos: readonly Repo[],
   projection: ProjectHostSetupProjection,
   projectOrderBy: ProjectOrderBy,
-  projectGroups?: readonly ProjectGroup[]
+  projectGroups?: readonly ProjectGroup[],
+  scopedManualOrder?: readonly ManualRepoOrderEntry[]
 ): MobileProjectSectionCatalog {
   return {
     repos: repos.map(sectionRepo),
+    ...(scopedManualOrder?.length ? { scopedManualOrder } : {}),
     projects: projection.projects.map(({ id, displayName }) => ({ id, displayName })),
     setups: projection.setups.map((setup) => ({
       id: setup.id,

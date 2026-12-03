@@ -103,7 +103,7 @@ export type PersistedState = {
   /** Paired server’s last display layout, keyed by environment and written only by the snapshot recorder;
    * separate from runtime:<env> partitions that older builds overwrite. */
   remoteLayoutSnapshots?: Record<string, RemoteLayoutSnapshot>
-  /** WSL host's last project list, keyed by environment; display-only until the host answers again. */
+  /** Saved hosts’ last sidebar catalogs, keyed by environment. */
   hostRepoCatalogSnapshots?: Record<string, HostRepoCatalogSnapshot>
   /** Paired servers' port forwards to this computer, keyed by environment; restored when each reconnects. */
   pairedPortForwards?: Record<string, PairedServerSavedPortForwards>
