@@ -53,30 +53,29 @@ function rowsRepairSql(versionKey: string, rowFilter: string): string {
   return `DELETE FROM rows WHERE rowid IN (SELECT rows.rowid FROM (SELECT 1 WHERE NOT EXISTS (SELECT 1 FROM meta WHERE key = '${versionKey}' AND value = '1')) AS pending CROSS JOIN rows WHERE ${rowFilter});
 INSERT OR REPLACE INTO meta(key, value) VALUES ('${versionKey}', '1');\n`
 }
-const ROWS_REPAIR_SQL =
-  // Grok rows (summary.json) cached before the synthetic-turn filter.
-  rowsRepairSql('grok_rows_version', "rows.path GLOB '*[/\\]summary.json'") +
-  // Grok rows whose prompt was cut by an İ before <user_query>.
-  rowsRepairSql('grok_query_unicode_rows_version', "rows.path GLOB '*[/\\]summary.json'") +
-  // Pi rows cached before session_info names became titles.
-  rowsRepairSql('pi_title_rows_version', `instr(rows.session, '"agent":"pi"') > 0`) +
-  // CodeBuddy rows cached before first-prompt titles were normalized.
-  rowsRepairSql(
-    'codebuddy_title_rows_version',
-    "rows.path GLOB '*[/\\].codebuddy[/\\]projects[/\\]*'"
-  ) +
-  // Claude rows titled with harness markup (such as /clear's command caveat) before it stopped naming sessions.
-  rowsRepairSql(
+const ROWS_REPAIR_ENTRIES: readonly [versionKey: string, rowFilter: string][] = [
+  ['grok_rows_version', "rows.path GLOB '*[/\\]summary.json'"],
+  ['grok_query_unicode_rows_version', "rows.path GLOB '*[/\\]summary.json'"],
+  ['pi_title_rows_version', `instr(rows.session, '"agent":"pi"') > 0`],
+  ['codebuddy_title_rows_version', "rows.path GLOB '*[/\\].codebuddy[/\\]projects[/\\]*'"],
+  [
     'claude_harness_title_rows_version',
     `instr(rows.session, '"agent":"claude"') > 0 AND instr(rows.session, '"title":"<') > 0`
-  ) +
-  // Copilot rows whose totals added currentTokens and cache/reasoning subsets to model usage.
-  rowsRepairSql('copilot_usage_rows_version', `instr(rows.session, '"agent":"copilot"') > 0`) +
-  // Legacy OpenCode JSON metadata omits bodies, which live in separate part files.
-  rowsRepairSql(
+  ],
+  ['copilot_usage_rows_version', `instr(rows.session, '"agent":"copilot"') > 0`],
+  [
     'opencode_json_parts_rows_version',
     `instr(rows.session, '"agent":"opencode"') > 0 AND rows.path GLOB '*.json'`
-  )
+  ],
+  ['copilot_synthetic_turn_rows_version', `instr(rows.session, '"agent":"copilot"') > 0`],
+  [
+    'cursor_metadata_title_rows_version',
+    `instr(rows.session, '"agent":"cursor"') > 0 AND instr(rows.session, '"title":"<') > 0`
+  ]
+]
+const ROWS_REPAIR_SQL = ROWS_REPAIR_ENTRIES.map(([key, filter]) => rowsRepairSql(key, filter)).join(
+  ''
+)
 // Rows hold transcript-derived preview text; keep the directory user-only.
 const PRIVATE_DIRECTORY_MODE = 0o700
 // A ~2.3 KB row fills most of a 4 KB page; 8 KB pages fit three.

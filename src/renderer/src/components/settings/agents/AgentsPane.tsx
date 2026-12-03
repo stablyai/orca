@@ -19,6 +19,10 @@ import {
   getAgentStatusHooksDescription,
   getAgentStatusHooksTitle
 } from './behavior/agent-status-hooks-copy'
+import {
+  getAgentCliUpdateCheckDescription,
+  getAgentCliUpdateCheckTitle
+} from './behavior/agent-cli-update-check-copy'
 import { SettingsSwitchRow } from '../form-controls/SettingsFormControls'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { AgentLaunchSettingsSection } from './launch/AgentLaunchSettingsSection'
@@ -30,6 +34,8 @@ import type { SettingsHostScope } from '../host-scope/settings-host-scope'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { useTranslate } from '@/i18n/use-translate'
 import { AgentWorkspaceTrustSetting } from './behavior/AgentWorkspaceTrustSetting'
+import { isAgentHookConsentProfile } from '../../../../../shared/agent-hook-listener/configuration/agent-hook-consent'
+import { AgentHookConsentRows, HostAgentHookConsentRows } from './behavior/AgentHookConsentRows'
 
 type AgentSettingProps = {
   settings: GlobalSettings
@@ -76,6 +82,12 @@ export function AgentsPane({
           <DeleteAgentHistoryWithWorkspaceSetting settings={settings} hostScope={hostScope} />
         ) : null}
       </SettingsGroup>
+      {/* Only a profile that is asked first gets the rows; every other profile keeps this pane as it was. */}
+      {isAgentHookConsentProfile(settings) &&
+      hostScope.target.kind === 'environment' &&
+      hostScope.available ? (
+        <HostAgentHookConsentRows environmentId={hostScope.target.environmentId} />
+      ) : null}
       <SettingsGroup title={translateLocalExecutionHostLabel()}>
         <AgentRuntimeSetting
           settings={settings}
@@ -91,6 +103,7 @@ export function AgentsPane({
           wslCapabilitiesLoading={wslCapabilitiesLoading}
         />
         <AgentStatusHooksSetting settings={settings} updateSettings={updateSettings} />
+        <AgentCliUpdateCheckSetting settings={settings} updateSettings={updateSettings} />
         <SettingsSwitchRow
           label={getClaudeSubagentNavigationTitle(t)}
           description={getClaudeSubagentNavigationDescription(t)}
@@ -129,12 +142,38 @@ function AgentStatusHooksSetting({ settings, updateSettings }: AgentSettingProps
   const t = useTranslate()
   const enabled = settings.agentStatusHooksEnabled !== false
   return (
+    <>
+      <SettingsSwitchRow
+        label={getAgentStatusHooksTitle(t)}
+        description={getAgentStatusHooksDescription(t)}
+        checked={enabled}
+        onChange={() => updateSettings({ agentStatusHooksEnabled: !enabled })}
+        ariaLabel={getAgentStatusHooksTitle(t)}
+      />
+      {/* Install and Remove act on this computer's agent configs, which a paired browser can't reach. */}
+      {isAgentHookConsentProfile(settings) && enabled && !isPairedWebClientWindow() ? (
+        <AgentHookConsentRows />
+      ) : null}
+    </>
+  )
+}
+
+function AgentCliUpdateCheckSetting({ settings, updateSettings }: AgentSettingProps) {
+  const t = useTranslate()
+  const enabled = settings.checkAgentCliUpdates !== false
+  return (
     <SettingsSwitchRow
-      label={getAgentStatusHooksTitle(t)}
-      description={getAgentStatusHooksDescription(t)}
+      label={getAgentCliUpdateCheckTitle(t)}
+      description={getAgentCliUpdateCheckDescription(t)}
       checked={enabled}
-      onChange={() => updateSettings({ agentStatusHooksEnabled: !enabled })}
-      ariaLabel={getAgentStatusHooksTitle(t)}
+      onChange={() => {
+        const next = !enabled
+        if (!next) {
+          useAppStore.getState().clearAgentCliUpdates()
+        }
+        void updateSettings({ checkAgentCliUpdates: next })
+      }}
+      ariaLabel={getAgentCliUpdateCheckTitle(t)}
     />
   )
 }

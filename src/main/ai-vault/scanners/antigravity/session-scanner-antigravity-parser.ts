@@ -1,9 +1,18 @@
+import { basename, dirname, join } from 'node:path'
 import {
   remoteSessionContentLines,
   type RemoteSessionContent
 } from '../../transcripts/remote-session-content-lines'
-import { consumeCompleteJsonlLines } from '../../parsing/session-scanner-jsonl-reader'
-import { MAX_SESSION_TRANSCRIPT_RECORD_BYTES } from '../../transcripts/session-transcript-record-budget'
+import {
+  consumeCompleteJsonlLines,
+  noteTranscriptSourceFailure
+} from '../../parsing/session-scanner-jsonl-reader'
+import {
+  MAX_SESSION_TRANSCRIPT_RECORD_BYTES,
+  type SkippedTranscriptRecord
+} from '../../transcripts/session-transcript-record-budget'
+import { wslGatedReaddir } from '../../../native-chat/transcript-filesystem/wsl-transcript-fs-access'
+import { throwIfAiVaultScanCancelled } from '../../scan-lifecycle/ai-vault-scan-cancellation'
 import type { AiVaultSession } from '../../../../shared/ai-vault/contracts/ai-vault-types'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import {
@@ -13,7 +22,12 @@ import {
   updateTimeline
 } from '../../parsing/session-scanner-accumulator'
 import { addSessionText } from '../../parsing/session-scanner-messages'
-import { antigravityConversationIdFromTranscriptPath } from './session-scanner-antigravity-paths'
+import {
+  antigravityConversationIdFromTranscriptPath,
+  compareAntigravityChunkFileNames,
+  isAntigravityChunkFileName,
+  isAntigravityChunkTranscriptPath
+} from './session-scanner-antigravity-paths'
 import { antigravityHistoryPromptHash } from './antigravity-history-prompt'
 import type {
   FileWithMtime,
@@ -33,18 +47,59 @@ type ParserSessionOptions = {
 export async function parseAntigravitySessionFile(
   file: FileWithMtime,
   platform: NodeJS.Platform = process.platform,
-  messages?: TranscriptMessageSink
+  messages?: TranscriptMessageSink,
+  signal?: AbortSignal,
+  onSkippedRecords?: (records: SkippedTranscriptRecord[]) => void
 ): Promise<AiVaultSession | null> {
   const state = createAntigravitySessionResumeState(file, messages)
-  const read = await consumeCompleteJsonlLines({
-    path: file.path,
-    start: 0,
-    onLine: (line) => state.consumeLine(line)
-  })
-  if (read.trailingPartialLine) {
-    state.consumeLine(read.trailingPartialLine)
+  const chunkPaths = isAntigravityChunkTranscriptPath(file.path)
+    ? await listAntigravityChunkPaths(file.path, signal)
+    : [file.path]
+  const skippedRecords: SkippedTranscriptRecord[] = []
+  for (const chunkPath of chunkPaths) {
+    throwIfAiVaultScanCancelled(signal)
+    const read = await consumeCompleteJsonlLines({
+      path: chunkPath,
+      start: 0,
+      onLine: (line) => state.consumeLine(line),
+      drain: messages?.drain ? () => messages.drain!() : undefined,
+      signal
+    })
+    if (read.skippedRecords.length > 0) {
+      skippedRecords.push(...read.skippedRecords)
+    }
+    if (read.trailingPartialLine) {
+      state.consumeLine(read.trailingPartialLine)
+    }
+  }
+  if (skippedRecords.length > 0) {
+    onSkippedRecords?.(skippedRecords)
   }
   return state.finalize(platform)
+}
+
+async function listAntigravityChunkPaths(
+  anchorPath: string,
+  signal?: AbortSignal
+): Promise<string[]> {
+  const seriesDir = dirname(anchorPath)
+  let entries
+  try {
+    entries = await wslGatedReaddir(seriesDir, 'scan', signal)
+  } catch (error) {
+    throwIfAiVaultScanCancelled(signal)
+    noteTranscriptSourceFailure(error)
+    throw error
+  }
+  const names = entries
+    .filter((entry) => entry.isFile() && isAntigravityChunkFileName(entry.name))
+    .map((entry) => entry.name)
+    .sort(compareAntigravityChunkFileNames)
+  if (!names.includes(basename(anchorPath))) {
+    // Let the subsequent stream open raise the real ENOENT source failure.
+    return [anchorPath]
+  }
+  return names.map((name) => join(seriesDir, name))
 }
 
 export async function parseAntigravitySessionContent(
@@ -68,9 +123,11 @@ export function createAntigravitySessionResumeState(
 ): ResumableSessionParseState {
   const sessionId = antigravityConversationIdFromTranscriptPath(file.path) ?? ''
   // Transcripts lack cwd/model; enrich cwd conservatively from history rather than unstable binary stores.
+  // Transcript-derived titles come from the opening prompt; named titles come from conversation_metadata.json.
   return accumulatorFoldResumeState(
     createAccumulator({ agent: 'antigravity', file, sessionId, messages }),
-    consumeAntigravityRecordLine
+    consumeAntigravityRecordLine,
+    'fallback'
   )
 }
 

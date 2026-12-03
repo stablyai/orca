@@ -29,7 +29,7 @@ export function isGitHubUserAttachmentVideoLink(
   return isGitHubUserAttachmentUrl(href) && isBareAutolink(children, href)
 }
 
-function AttachmentFallbackLink({
+export function AttachmentFallbackLink({
   href,
   children
 }: {

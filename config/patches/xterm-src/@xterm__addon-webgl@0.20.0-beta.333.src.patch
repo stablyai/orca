@@ -78,10 +78,55 @@ index 1e8e5247eacaf55b42d1c93d28dc136a6ca09422..3a7aee9f041e2ed3ccaf0f35b4220e55
      // Draw the viewport
      gl.drawElementsInstanced(gl.TRIANGLE_STRIP, 4, gl.UNSIGNED_BYTE, 0, bufferLength / Constants.INDICES_PER_CELL);
 diff --git a/src/RectangleRenderer.ts b/src/RectangleRenderer.ts
-index eebfda3b3df9b4c8cefcc6a64692053ed5eaeefa..75e34767bd1e12802b72371fddb5fc9028814e11 100644
+index eebfda3b3df9b4c8cefcc6a64692053ed5eaeefa..941287373a07652e440f7a2ded9f871db1bce653 100644
 --- a/src/RectangleRenderer.ts
 +++ b/src/RectangleRenderer.ts
-@@ -226,7 +226,9 @@ export class RectangleRenderer extends Disposable {
+@@ -147,7 +147,14 @@ export class RectangleRenderer extends Disposable {
+     }));
+   }
+ 
+-  public renderBackgrounds(): void {
++  public renderBackgrounds(skipViewportClear = false): void {
++    if (skipViewportClear) {
++      if (this._vertices.count <= 1) {
++        return;
++      }
++      this._renderVertices(this._vertices, 1, this._vertices.count - 1);
++      return;
++    }
+     this._renderVertices(this._vertices);
+   }
+ 
+@@ -155,7 +162,7 @@ export class RectangleRenderer extends Disposable {
+     this._renderVertices(this._verticesCursor);
+   }
+ 
+-  private _renderVertices(vertices: Vertices): void {
++  private _renderVertices(vertices: Vertices, startIndex = 0, count = vertices.count): void {
+     const gl = this._gl;
+ 
+     gl.useProgram(this._program);
+@@ -166,8 +173,17 @@ export class RectangleRenderer extends Disposable {
+ 
+     // Bind attributes buffer and draw
+     gl.bindBuffer(gl.ARRAY_BUFFER, this._attributesBuffer);
+-    gl.bufferData(gl.ARRAY_BUFFER, vertices.attributes, gl.DYNAMIC_DRAW);
+-    gl.drawElementsInstanced(this._gl.TRIANGLE_STRIP, 4, gl.UNSIGNED_BYTE, 0, vertices.count);
++    gl.bufferData(
++      gl.ARRAY_BUFFER,
++      startIndex === 0
++        ? vertices.attributes
++        : vertices.attributes.subarray(
++          startIndex * INDICES_PER_RECTANGLE,
++          (startIndex + count) * INDICES_PER_RECTANGLE
++        ),
++      gl.DYNAMIC_DRAW
++    );
++    gl.drawElementsInstanced(this._gl.TRIANGLE_STRIP, 4, gl.UNSIGNED_BYTE, 0, count);
+   }
+ 
+   public handleResize(): void {
+@@ -226,7 +242,9 @@ export class RectangleRenderer extends Disposable {
          inverse = !!(fg & FgFlags.INVERSE);
          if (bg !== currentBg || (fg !== currentFg && (currentInverse || inverse))) {
            // A rectangle needs to be drawn if going from non-default to another color
@@ -92,7 +137,7 @@ index eebfda3b3df9b4c8cefcc6a64692053ed5eaeefa..75e34767bd1e12802b72371fddb5fc90
              offset = rectangleCount++ * INDICES_PER_RECTANGLE;
              this._updateRectangle(vertices, offset, currentFg, currentBg, currentStartX, x, y);
            }
-@@ -237,7 +239,7 @@ export class RectangleRenderer extends Disposable {
+@@ -237,7 +255,7 @@ export class RectangleRenderer extends Disposable {
          }
        }
        // Finish rectangle if it's still going
@@ -227,7 +272,7 @@ index bfd6fd76cebe8f55dce7bfad5406d4f7cd184320..0bd283ea7b2bb72d5d3f20b6e7e11e7c
    /**
     * Incremented whenever cached glyph texture page mappings may be stale, such as after atlas page
 diff --git a/src/WebglRenderer.ts b/src/WebglRenderer.ts
-index 3c2091466fddc207a1656ff9ecf8e58fc3124c0b..8c3cc72063fe8dd24c09ae6c2587ade5bc0f840f 100644
+index 3c2091466fddc207a1656ff9ecf8e58fc3124c0b..4cb44697bdbc0c43174ed0e575d71d47dac8d70d 100644
 --- a/src/WebglRenderer.ts
 +++ b/src/WebglRenderer.ts
 @@ -327,7 +327,7 @@ export class WebglRenderer extends Disposable implements IRenderer {
@@ -251,13 +296,19 @@ index 3c2091466fddc207a1656ff9ecf8e58fc3124c0b..8c3cc72063fe8dd24c09ae6c2587ade5
        merged = true;
        this._clearModel(true);
        this._updateModel(0, this._terminal.rows - 1);
-@@ -407,6 +410,20 @@ export class WebglRenderer extends Disposable implements IRenderer {
+@@ -407,7 +410,28 @@ export class WebglRenderer extends Disposable implements IRenderer {
      }
  
      // Render
+-    this._rectangleRenderer.value.renderBackgrounds();
 +    // A transparent framebuffer keeps the previous draw, so re-blending translucent
 +    // backgrounds accumulated opacity on every redraw and flickered (Orca #6491).
-+    if (this._terminal.options.allowTransparency) {
++    // Negative-z Kitty images paint onto .xterm-image-layer-bottom behind the WebGL
++    // canvas; clear transparently and skip the full-viewport background rect so they
++    // show above the terminal backdrop while explicit cell backgrounds and text stay
++    // on top (Orca #23871).
++    const hasBottomImageLayer = !!this._core.screenElement?.firstElementChild?.classList.contains('xterm-image-layer-bottom');
++    if (this._terminal.options.allowTransparency || hasBottomImageLayer) {
 +      // Keep the RGB blend but write source alpha as-is; SRC_ALPHA on alpha
 +      // itself would turn the configured opacity `a` into `a²`.
 +      this._gl.blendFuncSeparate(
@@ -268,10 +319,13 @@ index 3c2091466fddc207a1656ff9ecf8e58fc3124c0b..8c3cc72063fe8dd24c09ae6c2587ade5
 +      );
 +      this._gl.clearColor(0, 0, 0, 0);
 +      this._gl.clear(this._gl.COLOR_BUFFER_BIT);
++    } else {
++      this._gl.blendFunc(this._gl.SRC_ALPHA, this._gl.ONE_MINUS_SRC_ALPHA);
 +    }
-     this._rectangleRenderer.value.renderBackgrounds();
++    this._rectangleRenderer.value.renderBackgrounds(hasBottomImageLayer);
      this._glyphRenderer.value.render(this._model);
      if (!this._cursorBlinkStateManager.value || this._cursorBlinkStateManager.value.isCursorVisible) {
+       this._rectangleRenderer.value.renderCursor();
 diff --git a/src/renderLayer/BaseRenderLayer.ts b/src/renderLayer/BaseRenderLayer.ts
 index 5b11615328957b6f5d41a174284c11e061910d91..00f299659106716258ad7b02c2bfdddcc53e91fe 100644
 --- a/src/renderLayer/BaseRenderLayer.ts

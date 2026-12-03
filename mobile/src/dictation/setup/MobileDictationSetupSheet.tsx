@@ -1,21 +1,24 @@
 import { useCallback, useState } from 'react'
+import { HostUpdateNotice } from '../../host-update-notice/HostUpdateNotice'
 import { ActivityIndicator, Pressable, Text, View } from 'react-native'
 import { Check, Download } from 'lucide-react-native'
 import { BottomDrawer } from '../../components/bottom-drawer/BottomDrawer'
 import { MobileSwitch } from '../../components/controls/MobileSwitch'
-import { radii, spacing, typography } from '../../theme/mobile-theme'
+import { SheetHeader } from '../../components/nav-bar/SheetHeader'
+import { radii, spacing, type, typography } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import type { Translate } from '../../i18n/mobile-i18n'
 import { useMobileTranslation, useMobileUiLocale } from '../../i18n/use-mobile-translation'
 import { intlLocaleFor } from '../../i18n/ui-intl-locale'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-import { triggerError, triggerSuccess } from '../../platform/haptics/haptics'
+import { triggerError, triggerSelection } from '../../platform/haptics/haptics'
 import { useDictationSetupPoller } from '../use-dictation-setup-poller'
 import {
   cloudModelNeedsKey,
   dictationModelRowAction,
   downloadDictationModel,
+  DictationHostUpdateError,
   fetchDictationSetup,
   isModelInFlight,
   setDictationConfig,
@@ -33,9 +36,16 @@ type Props = {
   onReady?: () => void
 }
 
-type SetupError = { message: string } | { kind: 'load' | 'download' | 'select' | 'update' }
+type SetupError =
+  | { message: string }
+  | { kind: 'load' | 'download' | 'select' | 'update' }
+  /** The computer, or the server it reaches, needs a newer Orca for voice setup from a phone. */
+  | { kind: 'host-update' }
 
-function setupErrorMessage(error: SetupError, t: Translate): string {
+function setupErrorMessage(
+  error: Exclude<SetupError, { kind: 'host-update' }>,
+  t: Translate
+): string {
   if ('message' in error) {
     return error.message
   }
@@ -93,7 +103,13 @@ export function MobileDictationSetupSheet({ visible, client, onClose, onReady }:
       setError(null)
       return next.models.some(isModelInFlight)
     } catch (err) {
-      setError(err instanceof Error ? { message: err.message } : { kind: 'load' })
+      setError(
+        err instanceof DictationHostUpdateError
+          ? { kind: 'host-update' }
+          : err instanceof Error
+            ? { message: err.message }
+            : { kind: 'load' }
+      )
       return undefined
     }
   }, [client])
@@ -119,6 +135,8 @@ export function MobileDictationSetupSheet({ visible, client, onClose, onReady }:
       if (!client) {
         return
       }
+      // The download starts on the computer now; its end is shown, not buzzed.
+      triggerSelection()
       setBusy(model.id)
       setError(null)
       try {
@@ -139,12 +157,12 @@ export function MobileDictationSetupSheet({ visible, client, onClose, onReady }:
       if (!client) {
         return
       }
+      triggerSelection()
       setBusy(model.id)
       setError(null)
       try {
         const next = await setDictationConfig(client, { enabled: true, modelId: model.id })
         setSetup(next)
-        triggerSuccess()
         onReady?.()
       } catch (err) {
         triggerError()
@@ -175,9 +193,7 @@ export function MobileDictationSetupSheet({ visible, client, onClose, onReady }:
     <BottomDrawer visible={visible} onClose={onClose}>
       {/* BottomDrawer already scrolls above keyboard; nested capped ScrollView clipped lower controls. */}
       <View>
-        <Text style={styles.heading}>
-          {t('components.dictationSetupSheet.title', 'Set up voice dictation')}
-        </Text>
+        <SheetHeader title={t('components.dictationSetupSheet.title', 'Set up voice dictation')} />
         <Text style={styles.subtitle}>
           {t(
             'components.dictationSetupSheet.description',
@@ -285,23 +301,30 @@ export function MobileDictationSetupSheet({ visible, client, onClose, onReady }:
             })}
           </>
         )}
-        {error ? <Text style={styles.error}>{setupErrorMessage(error, t)}</Text> : null}
+        {error && 'kind' in error && error.kind === 'host-update' ? (
+          <HostUpdateNotice
+            variant="row"
+            feature={t(
+              'components.dictationSetupSheet.hostUpdateFeature',
+              'Voice dictation needs a newer version.'
+            )}
+          />
+        ) : error ? (
+          <Text style={styles.error}>{setupErrorMessage(error, t)}</Text>
+        ) : null}
       </View>
     </BottomDrawer>
   )
 }
 
 const stylesSheet = themedStyleSheet((colors) => ({
-  heading: {
-    color: colors.textPrimary,
-    fontSize: typography.bodySize,
-    fontWeight: '700'
-  },
+  // Under the centred title, as an action sheet's message.
   subtitle: {
+    ...type.footnote,
     color: colors.textSecondary,
-    fontSize: typography.metaSize,
-    marginTop: spacing.xs,
-    marginBottom: spacing.md
+    textAlign: 'center',
+    paddingHorizontal: spacing.lg,
+    marginBottom: spacing.lg
   },
   loading: { paddingVertical: spacing.xl, alignItems: 'center' },
   enableRow: {

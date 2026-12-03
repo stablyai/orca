@@ -109,7 +109,8 @@ const orchestration = lazyZodSchema(() =>
           })
         )
         .nullable()
-        .optional()
+        .optional(),
+      itemOwner: z.object({ botId: salvaged, name: salvaged }).nullable().optional()
     }),
     z.object({
       message: z.literal('task'),
@@ -152,6 +153,13 @@ const block = lazyZodSchema(() =>
           sessionId: z.string(),
           sourceForked: z.literal(true).optional(),
           sourceMissing: z.literal(true).optional()
+        })
+        .optional(),
+      harnessSwitch: z
+        .object({
+          fromAgent: z.string(),
+          toAgent: z.string(),
+          toModel: z.string().optional()
         })
         .optional()
     }),
@@ -225,7 +233,8 @@ export const storedMessageBody = lazyZodSchema(() =>
     triggeredBy: z
       .object({ source: z.string(), event: text, actor: text, actorId: text, place: text })
       .optional(),
-    automationRun: storedAutomationRun.optional()
+    automationRun: storedAutomationRun.optional(),
+    itemOwner: z.object({ botId: salvaged, name: salvaged }).nullable().optional()
   })
 )
 

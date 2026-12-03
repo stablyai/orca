@@ -1,3 +1,4 @@
+import type { OnboardingAgentSurfaceCohort } from '../../../../shared/telemetry/telemetry-settings-types'
 import { Store } from '../../loading-store/store'
 import {
   prepareProfileStateStore,
@@ -11,7 +12,9 @@ import {
 
 /** Publish state only after a worker owns its exact bootstrap revision. */
 export async function createLiveProfileStateStore(
-  options: ProfileStateStoreFactoryOptions,
+  options: ProfileStateStoreFactoryOptions & {
+    assignOnboardingAgentSurfaceCohort?: () => OnboardingAgentSurfaceCohort
+  },
   workerOptions: ProfileStateWorkerAuthorityOptions = {}
 ): Promise<ProfileStateStoreFactoryResult> {
   const { initialState: initial, ...prepared } = prepareProfileStateStore(options)
@@ -34,6 +37,10 @@ export async function createLiveProfileStateStore(
         dataFile: options.dataFile,
         storageAuthority: options.storageAuthority,
         initializeHomeWorkspace: options.initializeHomeWorkspace,
+        assignOnboardingAgentSurfaceCohort:
+          prepared.classification === 'neither'
+            ? options.assignOnboardingAgentSurfaceCohort
+            : undefined,
         profileStateAuthority: authority,
         initialAuthorityState: {
           ...initialAuthorityState,
