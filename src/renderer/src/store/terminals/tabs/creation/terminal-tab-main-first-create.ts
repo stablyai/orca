@@ -6,7 +6,10 @@ import { sendLayoutApply } from '@/runtime/workspace-layout/commands/layout-appl
 import { layoutFramesFlowing } from '@/runtime/workspace-layout/frames/layout-frame-position'
 import { layoutFrameTerminalTab } from '@/runtime/workspace-layout/frames/layout-frame-terminal-panes'
 import { framesDrawWorkspace } from '@/runtime/workspace-layout/frames/workspace-layout-frame-drawn-workspaces'
-import { expectCreatedTabSelection } from '@/runtime/workspace-layout/intents/layout-owner-pane-intents'
+import {
+  expectCreatedTabSelection,
+  registerPendingCreatedTab
+} from '@/runtime/workspace-layout/intents/layout-owner-pane-intents'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../../shared/workspace-layout/layout-owner-switch'
 import { makePaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
 import type { TerminalTab } from '../../../../../../shared/workspace-layout/terminal-tab-types'
@@ -83,12 +86,14 @@ export function createTerminalTabInLayoutOwner(
           selection: options.activateSelectionAtSend
         })
       : () => {}
+  const settlePending = registerPendingCreatedTab(workspace, command.tabId)
   let shown = false
   const show = (): void => {
     if (shown) {
       return
     }
     shown = true
+    settlePending('main')
     options.onShown()
   }
   const sent = sendLayoutApply(state, workspace, rest, {
@@ -110,10 +115,12 @@ export function createTerminalTabInLayoutOwner(
       forgetSelection()
       windowStarts()
       options.drawHere()
+      settlePending('local')
     },
     // Explicit refusal wrote nothing; call_failed may have written/started in main, so close it and keep the latch from letting a pane spawn a second terminal.
     refused: (code) => {
       forgetSelection()
+      settlePending('dropped')
       if (code === 'call_failed') {
         if (startsInMain) {
           settlePaneStartOwner(makePaneKey(command.tabId, command.leafId), 'main', code)
@@ -136,6 +143,7 @@ export function createTerminalTabInLayoutOwner(
   })
   if (!sent) {
     forgetSelection()
+    settlePending('dropped')
     windowStarts()
   }
   return sent

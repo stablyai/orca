@@ -5,6 +5,13 @@ import { selectActiveTabForWorktree } from './active-tab-selection'
 import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { AppState } from '../../types'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
+import {
+  clearCreatedTabSelectionsForWorktree,
+  expectCreatedTabSelection,
+  hasPendingCreatedTabSelection,
+  pendingCreatedTab
+} from '@/runtime/workspace-layout/intents/layout-owner-pane-intents'
+import { focusedTabSelectionKey } from './moved-tab-selection'
 import { withPreviewEnded } from './tab-preview-flag'
 import { endsPreviewHere, promotePreviewTabsThroughLayoutOwner } from './preview-tab-promotion'
 import {
@@ -94,6 +101,10 @@ export function createTabsFocusActions(
 
     activateTab: (tabId, opts) => {
       const promoted: Tab[] = []
+      const outcome: {
+        activated: { worktreeId: string; tabId: string } | null
+        pendingActivate: { worktreeId: string; tabId: string; selection: string } | null
+      } = { activated: null, pendingActivate: null }
       set((state) => {
         const scopedWorktreeId = opts?.worktreeId
         let found: ReturnType<typeof findTabAndWorktree>
@@ -107,14 +118,39 @@ export function createTabsFocusActions(
           found = findTabAndWorktree(state.unifiedTabsByWorktree, tabId)
         }
         if (!found) {
+          if (ORCA_LAYOUT_OWNER_IS_MAIN) {
+            const pending = pendingCreatedTab(tabId)
+            if (
+              pending &&
+              (scopedWorktreeId === undefined || pending.worktreeId === scopedWorktreeId) &&
+              !hasPendingCreatedTabSelection(pending.tabId)
+            ) {
+              outcome.pendingActivate = {
+                worktreeId: pending.worktreeId,
+                tabId: pending.tabId,
+                selection: focusedTabSelectionKey(state, pending.worktreeId)
+              }
+            }
+          }
           return state
         }
         const { tab, worktreeId } = found
+        outcome.activated = { worktreeId, tabId: tab.id }
         if (ORCA_LAYOUT_OWNER_IS_MAIN && tab.isPreview && !opts?.preservePreview) {
           promoted.push(tab)
         }
         return tabActivationPatch(state, tab, worktreeId, opts, endsPreviewHere(state, worktreeId))
       })
+      if (ORCA_LAYOUT_OWNER_IS_MAIN) {
+        if (outcome.activated) {
+          clearCreatedTabSelectionsForWorktree(
+            outcome.activated.worktreeId,
+            outcome.activated.tabId
+          )
+        } else if (outcome.pendingActivate) {
+          expectCreatedTabSelection(outcome.pendingActivate)
+        }
+      }
       // Switch point: main makes the activated preview permanent; its frame clears the flag.
       if (ORCA_LAYOUT_OWNER_IS_MAIN && promoted.length > 0) {
         promotePreviewTabsThroughLayoutOwner(get(), set, promoted)

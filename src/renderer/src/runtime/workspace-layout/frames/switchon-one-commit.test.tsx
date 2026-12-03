@@ -396,13 +396,17 @@ describe.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)('switch-on one commit per layout actio
       }
 
       // Compare end state against a local-only draw using the exact same tab id.
+      const actualEndState = normalizedWorkspaceEndState(store)
+      main?.close()
+      main = undefined
+      layoutApplyTestTransport.answerWith('accept')
       const reference = createTestStore()
       seedTwoGroupState(reference)
       reference
         .getState()
         .createTab(WT, undefined, undefined, { id: created.id, drawLocally: true })
       reference.getState().setActiveTab(created.id)
-      expect(normalizedWorkspaceEndState(store)).toEqual(normalizedWorkspaceEndState(reference))
+      expect(actualEndState).toEqual(normalizedWorkspaceEndState(reference))
     })
 
     it('commits once for openNewTerminalTabInActiveWorkspace and split-with-new-terminal', async () => {
@@ -473,6 +477,62 @@ describe.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)('switch-on one commit per layout actio
 
       expect(store.getState().tabsByWorktree[WT]?.some((t) => t.id === created.id)).toBe(true)
       expect(store.getState().activeTabId).toBe('t2')
+      expect(oracle?.failures).toEqual([])
+    })
+
+    it('routes immediate setTabCustomTitle and setTabColor on an in-flight main-first tab', async () => {
+      await bootTwoGroupWorkspace()
+      layoutApplyTestTransport.answerWith('pending')
+
+      const created = store.getState().createTab(WT, undefined, undefined, { activate: false })
+      store.getState().setTabCustomTitle(created.id, 'Go')
+      store.getState().setTabColor(created.id, 'red')
+
+      layoutApplyTestTransport.answerWith('apply')
+      layoutApplyTestTransport.answerPending()
+      await main!.settle()
+      await flushMicrotasks()
+      await main!.settle()
+
+      const unified = store
+        .getState()
+        .unifiedTabsByWorktree[WT]?.find((entry) => entry.id === created.id)
+      expect(unified?.customLabel).toBe('Go')
+      expect(unified?.color).toBe('red')
+      expect(store.getState().activeTabId).toBe('t1')
+      expect(oracle?.failures).toEqual([])
+    })
+
+    it('keeps focus on an already-active tab when activateTab is called right after createTab', async () => {
+      await bootTwoGroupWorkspace()
+      layoutApplyTestTransport.answerWith('pending')
+
+      const created = store.getState().createTab(WT)
+      store.getState().activateTab('t1')
+
+      layoutApplyTestTransport.answerWith('apply')
+      layoutApplyTestTransport.answerPending()
+      await main!.settle()
+
+      expect(store.getState().tabsByWorktree[WT]?.some((t) => t.id === created.id)).toBe(true)
+      expect(store.getState().activeTabId).toBe('t1')
+      expect(store.getState().activeGroupIdByWorktree[WT]).toBe(GROUP_A)
+      expect(oracle?.failures).toEqual([])
+    })
+
+    it('activates an in-flight createTab({ activate: false }) when activateTab is called for it', async () => {
+      await bootTwoGroupWorkspace()
+      layoutApplyTestTransport.answerWith('pending')
+
+      const created = store.getState().createTab(WT, undefined, undefined, { activate: false })
+      store.getState().activateTab(created.id)
+
+      layoutApplyTestTransport.answerWith('apply')
+      layoutApplyTestTransport.answerPending()
+      await main!.settle()
+
+      expect(store.getState().activeTabId).toBe(created.id)
+      expect(store.getState().activeTabIdByWorktree[WT]).toBe(created.id)
       expect(oracle?.failures).toEqual([])
     })
   })
@@ -612,10 +672,14 @@ describe.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)('switch-on one commit per layout actio
       expect(oracle?.failures).toEqual([])
 
       // Compare end state against switch-off (dropUnifiedTab + restoreSourceGroupActiveTabAfterDrop).
+      const actualEndState = normalizedWorkspaceEndState(store)
+      main?.close()
+      main = undefined
+      layoutApplyTestTransport.answerWith('accept')
       const reference = createTestStore()
       seedTwoGroupState(reference)
       reference.getState().dropUnifiedTab('t2', { groupId: GROUP_B, index: 1 })
-      expect(normalizedWorkspaceEndState(store)).toEqual(normalizedWorkspaceEndState(reference))
+      expect(actualEndState).toEqual(normalizedWorkspaceEndState(reference))
     })
 
     it('holds drag-end for same-group reorder and restores hover-preview state in one store write', async () => {
@@ -813,10 +877,14 @@ describe.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)('switch-on one commit per layout actio
       expect(harness.commits).toBe(1)
       expect(oracle?.failures).toEqual([])
 
+      const actualEndState = normalizedWorkspaceEndState(store)
+      main?.close()
+      main = undefined
+      layoutApplyTestTransport.answerWith('accept')
       const reference = createTestStore()
       seedTwoGroupState(reference)
       reference.getState().dropUnifiedTab('t1', { groupId: GROUP_B })
-      expect(normalizedWorkspaceEndState(store)).toEqual(normalizedWorkspaceEndState(reference))
+      expect(actualEndState).toEqual(normalizedWorkspaceEndState(reference))
     })
   })
 })

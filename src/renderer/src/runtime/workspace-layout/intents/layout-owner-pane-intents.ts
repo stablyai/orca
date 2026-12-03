@@ -152,10 +152,67 @@ export function pendingCreatedTabSelections(): readonly CreatedTabSelection[] {
   return [...createdTabSelections.values()]
 }
 
+export function hasPendingCreatedTabSelection(tabId: string): boolean {
+  return createdTabSelections.has(tabId)
+}
+
 export function dropCreatedTabSelection(intent: CreatedTabSelection): void {
   if (createdTabSelections.get(intent.tabId) === intent) {
     createdTabSelections.delete(intent.tabId)
   }
+}
+
+/** Explicit activation in a workspace supersedes any pending created-tab selection for another tab. */
+export function clearCreatedTabSelectionsForWorktree(
+  worktreeId: string,
+  exceptTabId?: string
+): void {
+  for (const [tabId, intent] of createdTabSelections) {
+    if (intent.worktreeId === worktreeId && tabId !== exceptTabId) {
+      createdTabSelections.delete(tabId)
+    }
+  }
+}
+
+export type PendingCreatedTabOutcome = 'main' | 'local' | 'dropped'
+
+/** A main-first terminal tab create still in flight so immediate follow-up mutations can route to it. */
+export type PendingCreatedTab = {
+  worktreeId: string
+  tabId: string
+  settled: Promise<PendingCreatedTabOutcome>
+}
+
+const pendingCreatedTabs = new Map<string, PendingCreatedTab>()
+
+export function registerPendingCreatedTab(
+  worktreeId: string,
+  tabId: string
+): (outcome: PendingCreatedTabOutcome) => void {
+  let resolve!: (outcome: PendingCreatedTabOutcome) => void
+  const settled = new Promise<PendingCreatedTabOutcome>((res) => {
+    resolve = res
+  })
+  const entry: PendingCreatedTab = { worktreeId, tabId, settled }
+  remember(pendingCreatedTabs, tabId, entry)
+  let done = false
+  return (outcome) => {
+    if (done) {
+      return
+    }
+    done = true
+    resolve(outcome)
+    // Remove after queued flush microtasks so the tab is already in the store when the entry clears.
+    void settled.then(() => {
+      if (pendingCreatedTabs.get(tabId) === entry) {
+        pendingCreatedTabs.delete(tabId)
+      }
+    })
+  }
+}
+
+export function pendingCreatedTab(tabId: string): PendingCreatedTab | undefined {
+  return pendingCreatedTabs.get(tabId)
 }
 
 /**
