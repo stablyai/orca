@@ -22,8 +22,10 @@ const settledProviders = createEmptyRateLimitState({
   minimax: unavailable('minimax'),
   grok: unavailable('grok'),
   cursor: unavailable('cursor'),
+  copilot: unavailable('copilot'),
   zcode: unavailable('zcode'),
-  muse: unavailable('muse')
+  muse: unavailable('muse'),
+  deepseek: unavailable('deepseek')
 })
 
 describe('isUsageEmptyState Kimchi compatibility', () => {
