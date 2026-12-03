@@ -19,8 +19,10 @@ type RetryWatch = {
 
 function recoversProviderRetry(method: string, params: unknown): boolean {
   switch (method) {
-    case 'item/started':
-      return readRecord(readRecord(params).item).type !== 'subAgentActivity'
+    case 'item/started': {
+      const { type } = readRecord(readRecord(params).item)
+      return type !== 'userMessage' && type !== 'contextCompaction' && type !== 'subAgentActivity'
+    }
     case 'item/reasoning/summaryTextDelta':
     case 'item/reasoning/textDelta':
       return Boolean(readRecord(params).delta)
@@ -36,11 +38,11 @@ function recoversProviderRetry(method: string, params: unknown): boolean {
 export class CodexProviderRetryBudget {
   private readonly watches = new Map<string, RetryWatch>()
   private readonly failedTurns = new Set<string>()
+  private readonly pendingInterrupts = new Set<string>()
   private stopping = 0
-  private pendingInterrupt: string | undefined
 
   get interrupting(): boolean {
-    return this.pendingInterrupt !== undefined
+    return this.pendingInterrupts.size > 0
   }
 
   observe(input: {
@@ -76,7 +78,9 @@ export class CodexProviderRetryBudget {
         'Codex could not complete its request.',
       ...(info?.status === 429 || info?.error === 'usageLimitExceeded'
         ? { codexErrorInfo: 'usageLimitExceeded' }
-        : { codexErrorInfo: readRecord(readRecord(params).error).codexErrorInfo })
+        : info && info.error.length <= 128
+          ? { codexErrorInfo: { [info.error]: { httpStatusCode: info.status } } }
+          : {})
     }
     if (existing?.acquisitionGeneration === liveGeneration) {
       existing.error = error
@@ -107,6 +111,7 @@ export class CodexProviderRetryBudget {
     ) {
       return watch.error
     }
+    return undefined
   }
 
   failed(turnId: string): boolean {
@@ -115,20 +120,20 @@ export class CodexProviderRetryBudget {
 
   finalize(turnId: string): void {
     this.clear(turnId)
-    this.pendingInterrupt = turnId
+    this.pendingInterrupts.add(turnId)
     this.failedTurns.add(turnId)
     if (this.failedTurns.size > 32) {
-      const oldest = this.failedTurns.values().next()
-      if (!oldest.done) {
-        this.failedTurns.delete(oldest.value)
+      for (const oldest of this.failedTurns) {
+        if (!this.pendingInterrupts.has(oldest)) {
+          this.failedTurns.delete(oldest)
+          break
+        }
       }
     }
   }
 
   interruptEnded(turnId: string): void {
-    if (this.pendingInterrupt === turnId) {
-      this.pendingInterrupt = undefined
-    }
+    this.pendingInterrupts.delete(turnId)
   }
 
   async stop<T>(interrupt: () => Promise<T>): Promise<T> {

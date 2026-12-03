@@ -21,10 +21,6 @@ export class CodexAcquisitionWindow {
     return this.overflowed
   }
 
-  get isPublished(): boolean {
-    return !this.open && !this.overflowed
-  }
-
   /** False means the buffer closed or overflowed; only published sessions may deliver live. */
   buffer(event: () => void, retainedBytes = 256): boolean {
     if (!this.open) {

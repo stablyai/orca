@@ -7,6 +7,7 @@ import {
   codexTurnId
 } from './codex-shared-server-frames'
 import type { CodexSharedLeaseHost } from './codex-shared-lease-host'
+import type { CodexAppServerRequestOptions } from '../codex-app-server-connection-types'
 
 const OPENS_THREAD = new Set(['thread/start', 'thread/resume', 'thread/fork'])
 const CARRIES_HISTORY = new Set(['thread/resume', 'thread/read', 'thread/turns/list'])
@@ -16,8 +17,6 @@ const METADATA_READS = new Set(['thread/read', 'thread/turns/list', 'thread/load
 
 /** Codex sets this on every command a chat's threads run, so its leftovers are found by lease. */
 export const CODEX_SHARED_LEASE_ENV = 'ORCA_CODEX_SHARED_LEASE'
-
-type RequestOptions = { timeoutMs?: number | null; onReply?: (result?: unknown) => void }
 
 /** What a lease's requests need from the lease itself. */
 export type CodexLeaseRequestOwner = {
@@ -72,7 +71,7 @@ export async function sendCodexLeaseRequest(
   owner: CodexLeaseRequestOwner,
   method: string,
   params: Record<string, unknown> | undefined,
-  options: RequestOptions
+  options: CodexAppServerRequestOptions
 ): Promise<unknown> {
   const { host } = owner
   const opensThread = OPENS_THREAD.has(method)
@@ -109,6 +108,7 @@ export async function sendCodexLeaseRequest(
     method,
     opensThread ? withLeaseTag(params, owner.id, owner.chatEnv) : params,
     {
+      ...(options.retireOnHang === false ? { retireOnHang: false } : {}),
       // An open is timed here, not by the transport, so a late answer still reaches onReply.
       timeoutMs: opensThread
         ? null

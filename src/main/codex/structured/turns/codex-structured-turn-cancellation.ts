@@ -17,6 +17,7 @@ export async function interruptCodexTurn(input: {
   threadId: string
   turnId: string
   requestTimeoutMs?: number
+  retireOnHang?: false
   stoppedAt?: number
   onConfirmed?: () => CodexJournalTranslationAdmission
 }): Promise<AgentSessionCancelOutcome> {
@@ -31,7 +32,10 @@ export async function interruptCodexTurn(input: {
     await session.connection.request(
       'turn/interrupt',
       { threadId, turnId },
-      { timeoutMs: Number.isFinite(timeoutMs) ? timeoutMs : undefined }
+      {
+        timeoutMs: Number.isFinite(timeoutMs) ? timeoutMs : undefined,
+        ...(input.retireOnHang === false ? { retireOnHang: false } : {})
+      }
     )
   } catch (error) {
     if (!isCodexAppServerRequestError(error) && !isCodexAppServerUnsupportedError(error)) {

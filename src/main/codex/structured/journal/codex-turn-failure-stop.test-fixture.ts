@@ -7,7 +7,6 @@ import {
   openStopJournal
 } from '../../../native-chat/agent-session-journal/journal-stop-writer.test-fixture'
 import { codexAcquisitionNotificationHandler } from '../acquisition/codex-structured-acquisition-notification'
-import { CodexAcquisitionWindow } from '../acquisition/codex-structured-acquisition-window'
 import { createCodexJournalTranslator } from './codex-structured-journal-translation'
 
 // Codex's error rows for a failed turn, as the chat shows them: each frame enters through the real
@@ -79,8 +78,8 @@ export function codexTurn(
       })
   }
   const receive = codexAcquisitionNotificationHandler({
-    acquisition: new CodexAcquisitionWindow(),
-    acquisitionGeneration: 'fixture',
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: these frames read no acquisition settings.
+    acquisition: {} as never,
     sessionId: 'chat-1',
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handler reads only these two members.
     dispatchEchoes: { latestSequence: () => 0, observeStatus: () => {} } as never,

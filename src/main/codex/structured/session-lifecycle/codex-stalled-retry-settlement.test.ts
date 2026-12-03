@@ -2,6 +2,10 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { readAgentJournalTurn } from '../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
 import { openStopJournal } from '../../../native-chat/agent-session-journal/journal-stop-writer.test-fixture'
 import type { CodexAppServerConnection } from '../../app-server/codex-app-server-connection-types'
+import { readRecord } from '../../app-server/codex-item-field-readers'
+import { CodexSharedLeaseQueue } from '../../app-server/shared-servers/codex-shared-lease-queue'
+import { retiringHungCodexServers } from '../../app-server/shared-servers/codex-shared-server-hang-watch'
+import { CodexAppServerTimeoutError } from '../../app-server/codex-app-server-session'
 import { codexAcquisitionNotificationHandler } from '../acquisition/codex-structured-acquisition-notification'
 import { CodexAcquisitionWindow } from '../acquisition/codex-structured-acquisition-window'
 import { CodexBackgroundTaskTracker } from '../background-work/codex-background-task-tracker'
@@ -90,7 +94,7 @@ function harness() {
     })
     const receive = codexAcquisitionNotificationHandler({
       acquisition,
-      acquisitionGeneration: lifecycle.acquisitionGeneration,
+      liveGeneration: () => lifecycle.acquisitionGeneration,
       sessionId: CHAT,
       dispatchEchoes,
       primaryThreadId: () => THREAD,
@@ -171,6 +175,7 @@ it('fails at the first live retry deadline with the last provider error and inte
   const chat = harness()
   chat.retry('Disconnected')
   await vi.advanceTimersByTimeAsync(TEN_MINUTES - 1)
+  chat.frame('item/started', { item: { id: 'steer', type: 'userMessage', content: [] } })
   chat.retry('Provider returned 429', 429)
   expect(chat.outcomes()).toEqual([])
   await vi.advanceTimersByTimeAsync(1)
@@ -181,7 +186,11 @@ it('fails at the first live retry deadline with the last provider error and inte
     { kind: 'usageLimitReached', detail: { text: 'Provider returned 429' } }
   ])
   expect(chat.request.mock.calls).toEqual([
-    ['turn/interrupt', { threadId: THREAD, turnId: TURN }, { timeoutMs: 10_000 }]
+    [
+      'turn/interrupt',
+      { threadId: THREAD, turnId: TURN },
+      { timeoutMs: 10_000, retireOnHang: false }
+    ]
   ])
 })
 
@@ -232,4 +241,70 @@ it('drops the previous watch on reattach and requires a new live retry', async (
   await vi.advanceTimersByTimeAsync(TEN_MINUTES)
   expect(chat.outcomes()).toEqual(['failure'])
   expect(chat.request).toHaveBeenCalledOnce()
+})
+
+it('waits for shared notifications buffered across multiple drain batches', async () => {
+  const chat = harness()
+  const queue = new CodexSharedLeaseQueue({
+    canDispatch: () => true,
+    dispatch: (frame) => {
+      if (frame.kind === 'notification') {
+        chat.frame(frame.method, readRecord(frame.params))
+      }
+    },
+    backlog: () => {},
+    refuse: () => {}
+  })
+  chat.retry('Disconnected')
+  await vi.advanceTimersByTimeAsync(TEN_MINUTES - 1)
+  queue.push({
+    kind: 'notification',
+    method: 'item/commandExecution/outputDelta',
+    params: { itemId: 'tool', delta: ' '.repeat(70_000) }
+  })
+  queue.push({
+    kind: 'notification',
+    method: 'item/agentMessage/delta',
+    params: { itemId: 'answer', delta: 'Recovered' }
+  })
+  const settled = vi.fn()
+  const drained = queue.afterBuffered()?.then(settled)
+  queue.drain()
+  expect(queue.pending).toBe(1)
+  await Promise.resolve()
+  expect(settled).not.toHaveBeenCalled()
+  await vi.advanceTimersByTimeAsync(0)
+  await drained
+  expect(settled).toHaveBeenCalledOnce()
+  await vi.advanceTimersByTimeAsync(1)
+  expect(chat.outcomes()).toEqual([])
+  expect(chat.request).not.toHaveBeenCalled()
+})
+
+it('does not retire a shared server when the stalled retry interrupt times out', async () => {
+  const close = vi.fn(async () => true)
+  const connect = retiringHungCodexServers(async () => ({
+    pid: undefined,
+    closed: false,
+    request: async () => {
+      throw new CodexAppServerTimeoutError('Fixture interrupt timed out')
+    },
+    notify: () => {},
+    respond: () => {},
+    respondWithError: () => {},
+    close
+  }))
+  const server = await connect({ command: 'fixture-codex', args: [], cwd: '.' })
+  await expect(
+    server.request(
+      'turn/interrupt',
+      { threadId: THREAD, turnId: TURN },
+      {
+        timeoutMs: 10_000,
+        retireOnHang: false
+      }
+    )
+  ).rejects.toThrow(CodexAppServerTimeoutError)
+  await vi.advanceTimersByTimeAsync(120_000)
+  expect(close).not.toHaveBeenCalled()
 })

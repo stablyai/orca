@@ -1,5 +1,6 @@
 import { readRecord } from '../../app-server/codex-item-field-readers'
 import { readCodexThreadId, readCodexTurnId } from '../../app-server/codex-structured-thread-facts'
+import { CodexSharedServerLease } from '../../app-server/shared-servers/codex-shared-server-lease'
 import type { StructuredAgentSessionLogger } from '../../../native-chat/agent-session-wire/host/structured-agent-session-logger'
 import type { CodexJournalTranslationAdmission } from '../journal/codex-structured-journal-contracts'
 import { CodexProviderRetryBudget } from '../turns/codex-provider-retry-budget'
@@ -102,10 +103,14 @@ function observeCodexRetryBudget(input: {
         }
       }
       const written = session.events?.written?.()
-      if (written) {
-        // Give the paused journal reader a chance to deliver its buffered recovery frames.
-        void written.then(
-          (result) => result.ok && expire(),
+      const buffered =
+        session.connection instanceof CodexSharedServerLease
+          ? session.connection.queue.afterBuffered()
+          : undefined
+      if (written || buffered) {
+        // The shared reader yields between chunks even after journal pressure lifts.
+        void Promise.all([written, buffered]).then(
+          ([result]) => (!result || result.ok) && expire(),
           () => {}
         )
       } else {
@@ -134,8 +139,7 @@ function settleStalledCodexRetry(
     session.connection.closed ||
     session.orcaClose ||
     !session.activeTurnIds?.has(turnId) ||
-    session.abortedTurnIds?.has(turnId) ||
-    session.dispatchEchoes.hasEnded?.(session.threadId, turnId)
+    session.abortedTurnIds?.has(turnId)
   ) {
     return { accepted: true }
   }
@@ -168,7 +172,8 @@ async function interruptStalledCodexRetry(
       session,
       threadId: session.threadId,
       turnId,
-      requestTimeoutMs: STALLED_RETRY_INTERRUPT_TIMEOUT_MS
+      requestTimeoutMs: STALLED_RETRY_INTERRUPT_TIMEOUT_MS,
+      retireOnHang: false
     })
     if (!result.cancelled && !result.refusal?.turnNotRunning) {
       throw new Error(result.refusal?.detail?.text ?? 'Codex refused the turn interrupt')

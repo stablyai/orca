@@ -12,7 +12,7 @@ import {
 /** Stamp provider receipt before pre-publication buffering or retry. */
 export function codexAcquisitionNotificationHandler(input: {
   acquisition: CodexAcquisitionWindow
-  acquisitionGeneration: string
+  liveGeneration?: () => string | undefined
   sessionId: string
   dispatchEchoes: CodexDispatchEchoes
   primaryThreadId: () => string | null
@@ -28,7 +28,7 @@ export function codexAcquisitionNotificationHandler(input: {
   return (method, params, replayed) => {
     const observedAt = CODEX_RECEIPT_TIMED_METHODS.has(method) ? input.now() : undefined
     const liveGeneration =
-      !replayed && isLiveCodexReceipt(input.acquisition) ? input.acquisitionGeneration : undefined
+      !replayed && isLiveCodexReceipt(input.acquisition) ? input.liveGeneration?.() : undefined
     const dispatchSequenceAtReceipt =
       method === 'turn/started' ? input.dispatchEchoes.latestSequence() : undefined
     // Stamp status on receipt so buffering cannot reorder it relative to replies.
@@ -63,9 +63,6 @@ export function codexAcquisitionNotificationHandler(input: {
 }
 
 function isLiveCodexReceipt(acquisition: CodexAcquisitionWindow): boolean {
-  if (!acquisition.isPublished) {
-    return false
-  }
   const relay = acquisition.connection?.relay
   if (relay?.reattached !== true) {
     return true

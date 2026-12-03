@@ -152,7 +152,12 @@ export async function acquireCodexStructuredSession(input: {
       {
         onNotification: codexAcquisitionNotificationHandler({
           acquisition,
-          acquisitionGeneration,
+          liveGeneration: () => {
+            const published = sessions.get(sessionId)
+            return published?.connection === acquisition.connection && !acquisition.isOverflowed
+              ? acquisitionGeneration
+              : undefined
+          },
           sessionId,
           dispatchEchoes,
           primaryThreadId: () => primaryThreadId,

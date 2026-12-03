@@ -24,6 +24,8 @@ export class CodexSharedLeaseQueue {
   private heldBytes = 0
   private draining = false
   private scheduled = false
+  private dispatched = 0
+  private readonly barriers: { through: number; resolve: () => void }[] = []
 
   constructor(private readonly owner: QueueOwner) {}
 
@@ -33,6 +35,15 @@ export class CodexSharedLeaseQueue {
 
   get pending(): number {
     return this.frames.length - this.head
+  }
+
+  afterBuffered(): Promise<void> | undefined {
+    if (this.pending === 0) {
+      return undefined
+    }
+    const { promise, resolve } = Promise.withResolvers<void>()
+    this.barriers.push({ through: this.dispatched + this.pending, resolve })
+    return promise
   }
 
   /** Holds a frame; returns how many are now held. */
@@ -52,6 +63,7 @@ export class CodexSharedLeaseQueue {
     this.head = 0
     this.heldBytes = 0
     this.owner.backlog(-held)
+    this.releaseBarriers(Infinity)
     return taken
   }
 
@@ -67,6 +79,7 @@ export class CodexSharedLeaseQueue {
     this.head = 0
     this.heldBytes = 0
     this.owner.backlog(-held)
+    this.releaseBarriers(Infinity)
   }
 
   drain(): void {
@@ -76,6 +89,7 @@ export class CodexSharedLeaseQueue {
     this.draining = true
     let budget = DRAIN_CHUNK_BYTES
     let drained = 0
+    let dispatches = 0
     try {
       while (budget > 0 && this.pending > 0 && this.owner.canDispatch()) {
         const { frame, bytes } = this.frames[this.head]!
@@ -84,6 +98,7 @@ export class CodexSharedLeaseQueue {
         this.heldBytes -= bytes
         budget -= bytes
         drained += bytes
+        dispatches += 1
         this.owner.dispatch(frame)
       }
     } finally {
@@ -96,6 +111,8 @@ export class CodexSharedLeaseQueue {
         this.head = 0
       }
       this.draining = false
+      this.dispatched += dispatches
+      this.releaseBarriers(this.dispatched)
     }
     if (!this.scheduled && this.pending > 0 && this.owner.canDispatch()) {
       this.scheduled = true
@@ -103,6 +120,12 @@ export class CodexSharedLeaseQueue {
         this.scheduled = false
         this.drain()
       })
+    }
+  }
+
+  private releaseBarriers(through: number): void {
+    while (this.barriers[0] && this.barriers[0].through <= through) {
+      this.barriers.shift()?.resolve()
     }
   }
 }
