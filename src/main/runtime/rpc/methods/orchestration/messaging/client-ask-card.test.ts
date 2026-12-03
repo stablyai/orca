@@ -27,4 +27,23 @@ describe('a paired-computer ask card', () => {
       answer: 'done: PR #42 is ready'
     })
   })
+
+  // A card saved with the `--to` id as its name reads the agent's name from the answer it got.
+  it('names the agent its answer came from', () => {
+    db.db
+      .prepare(
+        `INSERT INTO messages (id, from_handle, to_handle, subject, body, thread_id, payload)
+         VALUES ('msg_answer', 'peer', 'asker', 'Re', 'Hello', 'msg_ask', ?)`
+      )
+      .run(
+        JSON.stringify({
+          requestId: 'msg_ask',
+          botAnswer: { from: '4HC3', answers: 'your question', next: '' }
+        })
+      )
+    expect(readClientAskOutcome(db, 'msg_ask')).toMatchObject({
+      outcome: 'answered',
+      botName: '4HC3'
+    })
+  })
 })
