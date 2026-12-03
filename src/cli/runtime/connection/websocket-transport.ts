@@ -71,7 +71,7 @@ function isExplicitChatLaunch(method: string, params: unknown): boolean {
   )
 }
 
-export function clientCapabilitiesFor(method: string, params?: unknown) {
+function clientCapabilitiesFor(method: string, params?: unknown) {
   if (method === 'agentSession.modelCatalog' || method === 'preflight.agentModels') {
     return [...AGENT_READ_CLIENT_CAPABILITIES, AGENT_SESSION_COHERENT_MODEL_CATALOG_CAPABILITY]
   }

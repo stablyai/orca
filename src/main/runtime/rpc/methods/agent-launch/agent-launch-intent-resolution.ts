@@ -10,6 +10,7 @@ import type { OrcaRuntimeService } from '../../../orca-runtime'
 import { assertTerminalLaunchAdmissible } from '../../../../agent-launch/agent-launch-surface-factories'
 import type { AgentLaunchParams } from '../../../../../shared/rpc-contract/agent-launch/agent-launch-params'
 import { resolveAgentLaunchModeOnHost } from '../../../../agent-launch/agent-launch-mode'
+import { createWorktreeSupportPlace } from '../../../../agent-launch/agent-launch-support-place'
 import { assertTuiAgentLaunchEnabled } from '../../../../agent-launch/disabled-agent-launch-refusal'
 
 import type { EarlyAgentLaunchTab } from './agent-launch-tab-publication'
@@ -107,6 +108,10 @@ export async function resolveUnlaunchedIntent(
   const intent = await agentLaunchIntent(params, runtime, early?.paneKey)
   await validateReusedTerminal(intent, runtime)
   const preflight = decideAgentLaunchIntentMode({ intent, runtime, ...modeOptions })
+  const preCreatePlace =
+    intent.surface === 'chat' && intent.target.kind === 'create-worktree'
+      ? createWorktreeSupportPlace(intent.target.create)
+      : null
   const decidedMode =
     intent.target.kind === 'existing'
       ? await resolveAgentLaunchModeOnHost(
@@ -122,7 +127,19 @@ export async function resolveUnlaunchedIntent(
             cwd: intent.cwd
           }
         )
-      : preflight
+      : preCreatePlace
+        ? await resolveAgentLaunchModeOnHost(
+            runtime,
+            preflight,
+            preCreatePlace,
+            intent.agent,
+            undefined,
+            {
+              phase: 'before-effects',
+              agent: intent.agent
+            }
+          )
+        : preflight
   assertTerminalLaunchAdmissible(intent, decidedMode.mode)
   return { intent, decidedMode }
 }
