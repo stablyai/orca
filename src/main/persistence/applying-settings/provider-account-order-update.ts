@@ -19,6 +19,9 @@ export function applyProviderAccountOrderUpdate(
   current: GlobalSettings,
   updates: Partial<GlobalSettings>
 ): void {
+  if ('experimentalAccountSwitching' in updates) {
+    updates.experimentalAccountSwitching = updates.experimentalAccountSwitching === true
+  }
   if (
     current.experimentalAccountSwitching !== true ||
     updates.experimentalAccountSwitching === false
