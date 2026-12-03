@@ -71,7 +71,7 @@ function lastReport(onItems: ReturnType<typeof vi.fn>): BotItemsNeedingYou | und
 it("reports a list whose latest re-read failed as not current, so it can't drop marks", () => {
   const onItems = vi.fn()
   const view = render(<ActivityInboxBotItemsReader bot={bot} onItems={onItems} />)
-  expect(lastReport(onItems)).toMatchObject({ current: true, knownUpTo: 7 })
+  expect(lastReport(onItems)).toMatchObject({ current: true, source: items.read })
   items.state = { refreshFailed: true, landed: true, pending: false }
   // A fresh bot past the memo, as the store's own notice re-renders it in the app.
   act(() => view.rerender(<ActivityInboxBotItemsReader bot={{ ...bot }} onItems={onItems} />))

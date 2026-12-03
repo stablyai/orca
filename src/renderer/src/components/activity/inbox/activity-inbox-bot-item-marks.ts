@@ -102,29 +102,10 @@ export function botsWithItemMarkedUnread(
   return [...bots]
 }
 
-/** The newest event a list read is known to cover: its cursor and every event it shows came before the read. */
-export function botItemsKnownUpTo(read: {
-  items: readonly Pick<BotItem, 'lastEventId'>[]
-  seenEventId: string
-}): number {
-  let upTo = parseBotItemEventId(read.seenEventId) ?? 0
-  for (const item of read.items) {
-    upTo = Math.max(upTo, parseBotItemEventId(item.lastEventId) ?? 0)
-  }
-  return upTo
-}
-
-/** The newest event a mark names. */
-function botItemMarkNewest(mark: BotItemActivityMark): number {
-  return Math.max(mark.seen ?? 0, mark.cleared ?? 0, mark.unread ?? 0)
-}
-
 /**
  * Drops marks for items that left Needs you, manual unread overrides superseded by newer events or on an item
  * not listed (snoozed or stale: it has no row to show, so it must not light the dot), and `seen`-only marks the
- * bot's cursor already covers. A snoozed or stale item keeps its other marks until it leaves Needs you. A mark on
- * an item the list lacks stays while it names an event newer than the list knows (`view.knownUpTo`): another device
- * marked an item this list was read too early to hold, and dropping it would delete that mark on the host too.
+ * bot's cursor already covers. A snoozed or stale item keeps its other marks until it leaves Needs you.
  */
 export function pruneBotItemMarksPatch(
   marks: BotItemActivityMarks,
@@ -133,9 +114,8 @@ export function pruneBotItemMarksPatch(
   liveItems: readonly Pick<BotItem, 'uid' | 'othersLastEventId'>[],
   /** This bot's mark keys, from `botItemMarkKeysByBot`; found by scanning every mark when omitted. */
   botKeys?: readonly string[],
-  /** The items listed, the cursor they're told against (null: an older host) and the newest event the list is
-   *  known to hold (omitted: any); omitted, all are listed. */
-  view?: { listed: readonly Pick<BotItem, 'uid'>[]; seen: number | null; knownUpTo?: number }
+  /** The items listed and the cursor they're told against (null: an older host); omitted, all are listed. */
+  view?: { listed: readonly Pick<BotItem, 'uid'>[]; seen: number | null }
 ): Record<string, BotItemActivityMark | null> | null {
   const prefix = botItemActivityMarkPrefix(bot.hostId, bot.id)
   const live = new Map(
@@ -147,9 +127,6 @@ export function pruneBotItemMarksPatch(
     const othersLast = live.get(key)
     const mark = marks[key]
     if (othersLast === undefined) {
-      if (view?.knownUpTo !== undefined && botItemMarkNewest(mark) > view.knownUpTo) {
-        continue
-      }
       patch ??= {}
       patch[key] = null
       continue

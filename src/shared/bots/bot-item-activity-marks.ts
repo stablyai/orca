@@ -95,6 +95,44 @@ export function normalizeBotItemActivityMarks(value: unknown): Record<string, Bo
   return out
 }
 
+/**
+ * A device's cleanup of one mark, which it inferred from its own view of the items: applied only while the host's
+ * mark is still `from` (so a newer write by any device wins), and for `gone` (the item left Needs you) only while
+ * the host's own item has left Needs you too (so a list read before another device's item can't delete its mark).
+ */
+export type BotItemActivityMarkPrune = {
+  from: BotItemActivityMark
+  to: BotItemActivityMark | null
+  gone?: boolean
+}
+
+/** `marks` with each prune whose conditions hold applied; the same record when none applies. */
+export function applyBotItemActivityMarkPrunes(
+  marks: Readonly<Record<string, BotItemActivityMark>>,
+  prunes: Readonly<Record<string, BotItemActivityMarkPrune>>,
+  /** The pruned items, of those marked `gone`, still in Needs you on the host. */
+  stillNeedingYou: ReadonlySet<string>
+): Readonly<Record<string, BotItemActivityMark>> {
+  let next: Record<string, BotItemActivityMark> | null = null
+  for (const [uid, prune] of Object.entries(prunes)) {
+    if (
+      !Object.hasOwn(marks, uid) ||
+      !sameBotItemActivityMark(marks[uid], prune.from) ||
+      (prune.gone && stillNeedingYou.has(uid))
+    ) {
+      continue
+    }
+    next ??= { ...marks }
+    const to = prune.to === null ? null : normalizeMark(prune.to)
+    if (to) {
+      next[uid] = to
+    } else {
+      delete next[uid]
+    }
+  }
+  return next ?? marks
+}
+
 // A bot keeps marks for its Needs you items only; clients delete the rest as items leave, this bounds the record.
 export const BOT_ITEM_ACTIVITY_MARKS_PER_BOT = 500
 

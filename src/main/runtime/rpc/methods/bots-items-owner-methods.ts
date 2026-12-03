@@ -17,6 +17,7 @@ import {
 } from '../../../../shared/rpc-contract/bots-items-params'
 import { BotItemError } from '../../../bots/bot-item-error'
 import {
+  applyBotItemActivityMarkPrunes,
   mergeBotItemActivityMarks,
   sameBotItemActivityMarks
 } from '../../../../shared/bots/bot-item-activity-marks'
@@ -245,6 +246,27 @@ const OPENED = defineMethod({
   }
 })
 
+/** Of these items, the ones still in Needs you, read a page at a time. */
+async function botItemsStillNeedingYou(
+  store: () => BotItemsRemote,
+  botId: string,
+  uids: readonly string[]
+): Promise<Set<string>> {
+  const still = new Set<string>()
+  // No prune of a gone item (an older client, or only edits): no items read at all.
+  for (let start = 0; start < uids.length; start += BOT_ITEM_LIMITS.listPageMax) {
+    const part = uids.slice(start, start + BOT_ITEM_LIMITS.listPageMax)
+    const page = await store().list({
+      botId,
+      statuses: ['needs_you'],
+      uids: part,
+      limit: part.length
+    })
+    page.items.forEach((item) => still.add(item.uid))
+  }
+  return still
+}
+
 // Activity's read / clear / unread per item, kept on the bot so the desktop, a paired desktop and the phone agree.
 const MARK = defineMethod({
   name: 'bots.items.owner.mark',
@@ -252,11 +274,19 @@ const MARK = defineMethod({
   params: BotItemsOwnerMark,
   handler: async (params, context) => {
     botItemOwnerActor(context)
+    const prunes = params.prunes ?? {}
+    // Read before the write: a prune it lets through still needs the mark unchanged since (`from`), so an item
+    // back in Needs you and marked again meanwhile keeps that newer mark.
+    const stillNeedingYou = await botItemsStillNeedingYou(
+      () => context.runtime.botItems.store(),
+      params.botId,
+      Object.entries(prunes).flatMap(([uid, prune]) => (prune.gone ? [uid] : []))
+    )
     const bot = await context.runtime.bots.update(params.botId, (current) => {
-      const marks = mergeBotItemActivityMarks(
-        current.itemActivityMarks,
-        params.marks,
-        current.itemsSeen ?? 0
+      const marks = applyBotItemActivityMarkPrunes(
+        mergeBotItemActivityMarks(current.itemActivityMarks, params.marks, current.itemsSeen ?? 0),
+        prunes,
+        stillNeedingYou
       )
       // Nothing changed: no bot write, and no bot notice making every client re-read the list.
       return sameBotItemActivityMarks(current.itemActivityMarks ?? {}, marks)

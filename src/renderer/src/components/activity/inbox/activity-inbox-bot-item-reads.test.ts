@@ -1,59 +1,86 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { BotItem } from '../../../../../shared/bots/bot-items'
-import type { BotItemActivityMark } from '../../../../../shared/bots/bot-item-activity-marks'
+import type {
+  BotItemActivityMark,
+  BotItemActivityMarkPrune
+} from '../../../../../shared/bots/bot-item-activity-marks'
+import type { BotItemsRead } from '@/components/bots/items/use-bot-items'
 import type { BotItemsNeedingYou } from './ActivityInboxBotRows'
 
-const store = vi.hoisted((): { applied: Record<string, unknown>[] } => ({ applied: [] }))
+const fake = vi.hoisted(
+  (): {
+    applied: Record<string, unknown>[]
+    queued: { prunes: Record<string, BotItemActivityMarkPrune>; source: BotItemsRead }[]
+    hostTakes: boolean
+    liveCurrent: boolean
+    seenSent: string[]
+  } => ({ applied: [], queued: [], hostTakes: true, liveCurrent: true, seenSent: [] })
+)
 
 vi.mock('@/store', () => ({
   useAppStore: {
     getState: () => ({
-      applyBotItemActivityMarks: (patch: Record<string, unknown>) => store.applied.push(patch)
+      botItemActivityMarks: {},
+      applyBotItemActivityMarks: (patch: Record<string, unknown>) => fake.applied.push(patch)
     })
   }
 }))
 vi.mock('@/lib/bot-items-seen', () => ({
-  markBotItemsSeen: vi.fn(),
+  markBotItemsSeen: (_bot: unknown, upTo: string) => fake.seenSent.push(upTo),
   readBotItemsSeen: () => 0
+}))
+vi.mock('@/lib/bot-item-mark-host-sync', () => ({
+  queueBotItemMarkPrunes: (
+    _bot: unknown,
+    prunes: Record<string, BotItemActivityMarkPrune>,
+    source: BotItemsRead
+  ) => {
+    fake.queued.push({ prunes, source })
+    return fake.hostTakes
+  }
+}))
+vi.mock('@/components/bots/items/use-bot-items', () => ({
+  isBotItemsReadCurrent: () => fake.liveCurrent
 }))
 vi.mock('./activity-inbox', () => ({ isBotDroppedByLiveHost: () => false }))
 
-const { pruneBotItemMarks, withBotItemsNeedingYou } =
+const { advanceBotItemCursors, pruneBotItemMarks, withBotItemsNeedingYou } =
   await import('./activity-inbox-bot-item-reads')
 
-// oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the prune reads only the bot's ref.
-const bot = { id: 'b1', hostId: 'local' } as Bot
+// oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: these helpers read only the bot's ref and marks field.
+const syncedBot = { id: 'b1', hostId: 'local', itemActivityMarks: {} } as Bot
+// oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: as above; an older host keeps no marks.
+const localBot = { id: 'b1', hostId: 'local' } as Bot
 const botKey = 'local\u0000b1'
 const listedKey = 'local\u0000b1\u0000listed'
-// Marked on another device after this window's list was read: the list doesn't hold it yet.
-const newerKey = 'local\u0000b1\u0000newer'
+// Marked (on another device, or here before it was answered) and absent from this window's list.
+const missingKey = 'local\u0000b1\u0000missing'
 
 function item(uid: string, at: number): BotItem {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the prune reads only these fields.
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: these helpers read only these fields.
   return { uid, othersLastEventId: `e${at}`, lastEventId: `e${at}` } as BotItem
 }
 
 function state(overrides: Partial<BotItemsNeedingYou> = {}): BotItemsNeedingYou {
-  const listed = [item('listed', 5)]
-  return {
-    items: listed,
-    open: listed,
-    seen: 0,
-    landed: true,
-    current: true,
-    knownUpTo: 5,
-    ...overrides
-  }
+  // A named refresh read only `listed` (now at e12); `missing` (at e10) is unchanged and was never in this list.
+  const listed = [item('listed', 12)]
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only its identity is compared.
+  const source = { items: listed } as unknown as BotItemsRead
+  return { items: listed, open: listed, seen: 0, landed: true, current: true, source, ...overrides }
 }
 
 const marks: Record<string, BotItemActivityMark> = {
-  [listedKey]: { seen: 5, cleared: 5 },
-  [newerKey]: { unread: 8 }
+  [listedKey]: { seen: 12, unread: 9 },
+  [missingKey]: { unread: 10 }
 }
 
 beforeEach(() => {
-  store.applied = []
+  fake.applied = []
+  fake.queued = []
+  fake.hostTakes = true
+  fake.liveCurrent = true
+  fake.seenSent = []
 })
 
 describe('withBotItemsNeedingYou', () => {
@@ -70,20 +97,59 @@ describe('withBotItemsNeedingYou', () => {
 })
 
 describe('pruneBotItemMarks', () => {
-  const counted = new Map([[botKey, bot]])
+  const counted = (bot: Bot) => new Map([[botKey, bot]])
 
-  it('leaves every mark alone while the list is behind or its re-read failed', () => {
-    pruneBotItemMarks(new Map([[botKey, state({ current: false })]]), counted, marks, true)
-    expect(store.applied).toEqual([])
+  it('does nothing from a list that is behind, failed, or newer in the store than its report', () => {
+    pruneBotItemMarks(
+      new Map([[botKey, state({ current: false })]]),
+      counted(syncedBot),
+      marks,
+      true
+    )
+    fake.liveCurrent = false
+    pruneBotItemMarks(new Map([[botKey, state()]]), counted(syncedBot), marks, true)
+    expect(fake.applied).toEqual([])
+    expect(fake.queued).toEqual([])
   })
 
-  it("keeps another device's mark on an item newer than the list, even from a current list", () => {
-    pruneBotItemMarks(new Map([[botKey, state()]]), counted, marks, true)
-    expect(store.applied).toEqual([])
+  it("asks the host to prune, as conditions, rather than deleting a mark it can't see the item of", () => {
+    const report = state()
+    pruneBotItemMarks(new Map([[botKey, report]]), counted(syncedBot), marks, true)
+    expect(fake.applied).toEqual([])
+    expect(fake.queued).toEqual([
+      {
+        prunes: {
+          // Missing from a named refresh: the host checks its own item before deleting.
+          [missingKey]: { from: { unread: 10 }, to: null, gone: true },
+          [listedKey]: { from: { seen: 12, unread: 9 }, to: { seen: 12 } }
+        },
+        source: report.source
+      }
+    ])
   })
 
-  it('drops the mark once a list that knows its event lacks the item', () => {
-    pruneBotItemMarks(new Map([[botKey, state({ knownUpTo: 8 })]]), counted, marks, true)
-    expect(store.applied).toEqual([{ [newerKey]: null }])
+  it('applies the cleanups here only for a host that keeps no marks', () => {
+    pruneBotItemMarks(new Map([[botKey, state()]]), counted(localBot), marks, true)
+    expect(fake.queued).toEqual([])
+    expect(fake.applied).toEqual([{ [missingKey]: null, [listedKey]: { seen: 12 } }])
+    fake.applied = []
+    fake.hostTakes = false
+    pruneBotItemMarks(new Map([[botKey, state()]]), counted(syncedBot), marks, true)
+    expect(fake.applied).toEqual([{ [missingKey]: null, [listedKey]: { seen: 12 } }])
+  })
+})
+
+describe('advanceBotItemCursors', () => {
+  const readMarks = { [listedKey]: { seen: 12 } }
+
+  it('moves the shared cursor only from a list current as of now', () => {
+    // Every listed row is read, but the list may lack an older unread item: a behind report moves nothing.
+    advanceBotItemCursors(new Map([[botKey, state({ current: false })]]), [syncedBot], readMarks)
+    fake.liveCurrent = false
+    advanceBotItemCursors(new Map([[botKey, state()]]), [syncedBot], readMarks)
+    expect(fake.seenSent).toEqual([])
+    fake.liveCurrent = true
+    advanceBotItemCursors(new Map([[botKey, state()]]), [syncedBot], readMarks)
+    expect(fake.seenSent).toEqual(['e12'])
   })
 })
