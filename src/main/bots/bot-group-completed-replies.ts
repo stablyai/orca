@@ -47,7 +47,7 @@ export async function completedGroupReplies(
     }
     // An answer to a member's request went by mail; the room history carries it too.
     const text = botGroupTurnReplyText(reply, answers.get(turn.operationId) ?? turn.answer)
-    if (text) {
+    if (text && !turn.internal) {
       completed.set(turn.operationId, text)
     }
   }

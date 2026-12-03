@@ -56,7 +56,7 @@ export async function noteBotGroupMemberReply(
       candidate === turn ? { ...candidate, reply: finished?.text ?? null } : candidate
     )
   })
-  if (!finished) {
+  if (!finished || turn.internal) {
     return
   }
   const kept = groups.store.setLatest(

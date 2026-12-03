@@ -22,11 +22,9 @@ import { requireStructuredHost } from './bot-chat-session'
 import { assertBotRunWanted, botRunAdmission, type BotRunFields } from './bot-run-message-body'
 import { requireGroupBots } from './bot-group-membership'
 import type { BotGroupRuntime } from './bot-group-runtime'
-import { settleDeadGroupMailTurns } from './bot-group-dead-mail-turns'
 import { reserveGroupTurns } from './bot-group-turn-reservation'
 import { botGroupTurnBody } from './bot-group-turn-body'
 import { deliverRemoteAsks } from './bot-group-remote'
-import { collectRemoteAnswers, presentPageAnswers } from './bot-group-remote-answers'
 import { remoteAsksFor } from './bot-group-remote-question'
 
 export type SendBotGroupMessageOptions = {
@@ -61,12 +59,17 @@ export async function sendBotGroupMessage(
     if (group.members.length === 0) {
       throw new BotFailureError('groupEmptyBeforeSend')
     }
-    const bots = requireGroupBots(
-      groups,
-      group.members.map((member) => member.botId)
-    )
+    const memberIds = group.members.map((member) => member.botId)
+    if (group.responsibility) {
+      groups.runtime.bots.assertEnabled()
+    }
+    const bots = group.responsibility
+      ? groups.runtime.bots
+          .list()
+          .filter((bot) => bot.hostId === 'local' && memberIds.includes(bot.id))
+      : requireGroupBots(groups, memberIds)
     const requestedImages = input.images ?? []
-    const audience = botGroupAudience(
+    const { ids: audience, responsibilityRouted } = botGroupAudience(
       stripSentImagePromptMarkers(input.text, requestedImages.length),
       group,
       bots
@@ -108,6 +111,7 @@ export async function sendBotGroupMessage(
         text: input.text,
         ...(images.length > 0 ? { images } : {}),
         createdAt: Date.now(),
+        ...(responsibilityRouted ? { responsibilityRouted } : {}),
         turns,
         ...(remote ? { remoteAsks: remote.asks } : {})
       },
@@ -290,31 +294,5 @@ export function resumePendingGroupDeliveries(groups: BotGroupRuntime): void {
   }
   for (const { message, turn } of groups.store.pending()) {
     void deliverTurn(groups, message, turn)
-  }
-}
-
-/** One room's latest page; its `group` carries that room's member sessions. */
-export function readBotGroup(
-  groups: BotGroupRuntime,
-  groupId: string,
-  beforeSequence?: number,
-  threadId?: string
-) {
-  const group = groups.store.room(groupId, threadId)
-  const messages = collectRemoteAnswers(
-    groups,
-    groups.store.roomMessages(groupId, threadId, 40, beforeSequence)
-  )
-  settleDeadGroupMailTurns(groups, messages)
-  return {
-    group,
-    // Saved replies feed later posts' context only; the room renders each turn from its chat.
-    messages: presentPageAnswers(messages).map((message) => ({
-      ...message,
-      turns: message.turns.map(({ reply: _reply, ...turn }) => turn)
-    })),
-    hasEarlier:
-      messages.length > 0 &&
-      groups.store.roomMessages(groupId, threadId, 1, messages[0].sequence).length > 0
   }
 }

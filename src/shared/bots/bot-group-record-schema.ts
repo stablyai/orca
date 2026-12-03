@@ -23,6 +23,23 @@ export const BotGroupReplyMode = lazyZodSchema(() =>
   ])
 )
 
+export const BOT_GROUP_TOPIC_MAX_LENGTH = 240
+
+export const BotGroupResponsibility = lazyZodSchema(() =>
+  z.object({
+    topics: z
+      .array(
+        z.object({
+          botId: z.string().min(1),
+          text: z.string().trim().min(1).max(BOT_GROUP_TOPIC_MAX_LENGTH)
+        })
+      )
+      .max(32)
+      .refine((topics) => new Set(topics.map(({ botId }) => botId)).size === topics.length),
+    fallbackBotId: z.string().min(1).optional()
+  })
+)
+
 /** A member's lifetime is its session: a bot that rejoins gets a new one. */
 export const BotGroupMemberSchema = lazyZodSchema(() =>
   z.object({
@@ -118,6 +135,8 @@ export const BotGroupSchema = lazyZodSchema(() =>
     formerSessionIds: FormerSessionIds,
     threads: z.array(BotGroupThreadSchema).optional(),
     replyMode: BotGroupReplyMode,
+    // Stored alongside mentions-only so an older host can still read and use the room safely.
+    responsibility: BotGroupResponsibility.optional().catch(undefined),
     /** Listed beside the record, never in it: its place in the sidebar, set by a drag. */
     sidebarOrder: z.number().int().nonnegative().optional(),
     /** Listed beside the record, never in it. Older hosts list neither. */

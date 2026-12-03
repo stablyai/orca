@@ -52,6 +52,10 @@ export function MobileBotGroupRepliesSheet({
     <ActionSheetModal
       visible={visible}
       title={t('bots.groups.whoAnswers', 'Who answers your messages')}
+      centeredTitle={Boolean(group.responsibility)}
+      subtitle={
+        group.responsibility ? t('bots.groups.byResponsibility', 'By responsibility') : undefined
+      }
       actions={[
         ...bots
           .filter((bot) => group.members.some((member) => member.botId === bot.id))
@@ -72,7 +76,7 @@ export function MobileBotGroupRepliesSheet({
         {
           label: t('bots.groups.onlyWhenMentioned', 'Only when mentioned'),
           icon: AtSign,
-          checked: group.replyMode.kind === 'mentions',
+          checked: group.replyMode.kind === 'mentions' && !group.responsibility,
           onPress: () => void choose({ kind: 'mentions' }),
           skipAutoClose: true
         }

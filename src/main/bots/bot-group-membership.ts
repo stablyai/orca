@@ -1,4 +1,5 @@
 import { BotFailureError } from '../../shared/bots/bot-failure-copy'
+import { pruneGroupReplySettings, updateGroupReplySettings } from './bot-group-reply-settings'
 import { randomUUID } from 'node:crypto'
 import type { z } from 'zod'
 import {
@@ -82,6 +83,7 @@ export async function updateBotGroup(
     }
     const botIds = input.botIds ?? previous.members.map(({ botId }) => botId)
     const bots = requireGroupBots(groups, botIds)
+    const replySettings = updateGroupReplySettings(previous, input, botIds)
     const remoteMembers = remote.resolveRemoteMembers(groups, bots, input, previous, computers)
     const joiningBots = bots.filter(
       (bot) => !previous.members.some((member) => member.botId === bot.id)
@@ -101,15 +103,6 @@ export async function updateBotGroup(
             fresh.find((member) => member.botId === bot.id) ??
             []
         )
-      const replyMode = input.replyMode ?? previous.replyMode
-      if (
-        replyMode.kind === 'bot' &&
-        input.replyMode &&
-        !bots.some((bot) => bot.id === replyMode.botId)
-      ) {
-        // A remote member answers when mentioned or in "all"; the default stays on this computer.
-        throw new BotFailureError('groupReplierGone')
-      }
       return await retireMembers(groups, {
         ...previous,
         name: input.name ?? previous.name,
@@ -121,7 +114,7 @@ export async function updateBotGroup(
             members: roster(thread.members, joining[index + 1] ?? [])
           }))
         }),
-        replyMode
+        ...replySettings
       })
     } catch (error) {
       await closeSessions(groups, joining.flat())
@@ -202,14 +195,10 @@ export function deleteBotGroup(groups: BotGroupRuntime, groupId: string): Promis
  *  they stood, and their sessions close. A default that left falls back to mentions only. */
 async function retireMembers(groups: BotGroupRuntime, next: BotGroup): Promise<BotGroup> {
   const previous = groups.store.get(next.id)
-  const { replyMode } = next
   const group: BotGroup = {
     ...withFormerSessions(previous, next),
     revision: previous.revision + 1,
-    replyMode:
-      replyMode.kind === 'bot' && !next.members.some((member) => member.botId === replyMode.botId)
-        ? { kind: 'mentions' }
-        : replyMode
+    ...pruneGroupReplySettings(next)
   }
   const kept = new Set(
     botGroupRoomMembers(group)

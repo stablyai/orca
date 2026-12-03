@@ -24,13 +24,17 @@ export function useBotGroupComposerRoom(
   recipientId: string | null
 } {
   const t = useTranslate()
+  const roomBots = useMemo(
+    () => bots.filter((bot) => bot.hostId === group?.hostId),
+    [bots, group?.hostId]
+  )
   const subscribeDraft = useCallback(
     (listener: () => void) => subscribeToNativeChatComposerDraft(draftScope, listener),
     [draftScope]
   )
   // Model and permission controls belong to one bot, so they show only while exactly one would answer.
   const recipientId = useSyncExternalStore(subscribeDraft, () =>
-    group ? botGroupSingleRecipient(readNativeChatDraftCache(draftScope), group, bots) : null
+    group ? botGroupSingleRecipient(readNativeChatDraftCache(draftScope), group, roomBots) : null
   )
   // This computer's members, then bots on paired computers as the room saved them.
   const memberBots = useMemo(
