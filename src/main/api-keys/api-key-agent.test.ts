@@ -153,6 +153,42 @@ describe('callApiWithKey access', () => {
     expect(fetch).toHaveBeenCalledTimes(1)
   })
 
+  it('sends nothing when the key turns to never while the person decides', async () => {
+    let current = ENTRIES
+    const { deps, decide, fetch, audit } = setup(undefined, () => current)
+    decide.mockImplementationOnce(async () => {
+      current = ENTRIES.map((one) =>
+        one.id === 'ask' ? { ...one, agentAccess: { mode: 'never' as const } } : one
+      )
+      return { allowed: true, via: 'touch-id' }
+    })
+    expect(await callApiWithKey(deps, terminalAgent, http('ASK'))).toMatchObject({
+      status: 'denied',
+      detail: expect.stringMatching(/changed who may use ASK.*Nothing was sent/)
+    })
+    expect(fetch).not.toHaveBeenCalled()
+    expect(audit[0]).toMatchObject({ approval: 'touch-id', result: 'denied' })
+  })
+
+  it('sends nothing on an allow rule that stops listing the bot before the key is read', async () => {
+    let current = ENTRIES
+    const { deps, decide, fetch, audit } = setup(undefined, () => current)
+    const countUse = deps.store.countUse
+    deps.store.countUse = async (id, limit) => {
+      // A Settings save queued ahead of the key read.
+      current = ENTRIES.map((one) =>
+        one.id === 'allow' ? { ...one, agentAccess: { mode: 'ask' as const } } : one
+      )
+      return countUse(id, limit)
+    }
+    expect(await callApiWithKey(deps, bot('bot-1'), http('ALLOW'))).toMatchObject({
+      status: 'denied'
+    })
+    expect(decide).not.toHaveBeenCalled()
+    expect(fetch).not.toHaveBeenCalled()
+    expect(audit[0]).toMatchObject({ approval: 'allow-rule', result: 'denied' })
+  })
+
   it('sends nothing when a use the person allowed cannot be counted', async () => {
     const { deps, decide, fetch, audit } = setup()
     deps.store.countUse = async () => ({ ok: false, reason: 'unavailable', message: 'disk full' })
