@@ -2,6 +2,7 @@
 // workspace: the host window's report; another client's only when the host has no window or the window
 // has not reported that workspace. Among those, a live report outranks a reconnect refresh, then the later wins.
 
+import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../shared/workspace-layout/layout-owner-switch'
 import type {
   ReportedWorkspaceView,
   WindowWorkspaceView
@@ -28,6 +29,9 @@ export class WorkspaceViewReports {
     generation: string | null,
     views: Readonly<Record<string, WindowWorkspaceView>> | undefined
   ): { reset: boolean } {
+    if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
+      return { reset: false }
+    }
     const reset = generation !== this.windowGeneration
     if (reset) {
       this.windowGeneration = generation
@@ -47,6 +51,9 @@ export class WorkspaceViewReports {
     viewByWorkspace: Readonly<Record<string, ReportedWorkspaceView>> | undefined,
     refresh = false
   ): boolean {
+    if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
+      return false
+    }
     const known = this.fromClients.get(connectionId)
     const reports = known ?? new Map<string, ClientReport>()
     this.fromClients.set(connectionId, reports)
@@ -75,11 +82,17 @@ export class WorkspaceViewReports {
 
   /** The window generation whose reports are held; null before a window reported. */
   get reportingWindowGeneration(): string | null {
+    if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
+      return null
+    }
     return this.windowGeneration
   }
 
   /** Forgets a closed connection's reports; returns the workspaces it had reported. */
   dropClient(connectionId: string): string[] {
+    if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
+      return []
+    }
     const reported = [...(this.fromClients.get(connectionId)?.keys() ?? [])]
     this.fromClients.delete(connectionId)
     return reported
@@ -87,6 +100,9 @@ export class WorkspaceViewReports {
 
   /** The report the workspace's rows follow; null when no client reported it. */
   viewOf(workspace: string, windowAttached: boolean): WorkspaceViewReport | null {
+    if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
+      return null
+    }
     const windowView = windowAttached ? this.fromWindow.get(workspace) : undefined
     if (windowView) {
       return { view: windowView, fromWindow: true }
@@ -107,6 +123,9 @@ export class WorkspaceViewReports {
     windowAttached: boolean,
     savedGroupId: () => string | null | undefined
   ): string | undefined {
+    if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
+      return savedGroupId() ?? undefined
+    }
     const reported = this.viewOf(workspace, windowAttached)
     const groupId = reported ? reported.view.activeGroupId : savedGroupId()
     return groupId ?? undefined
