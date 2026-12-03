@@ -12,6 +12,7 @@ import { resolveCliStatusCaller } from '../status/status-caller'
 import { getServeSuperviseValidationError } from '../serve/supervision/serve-supervised-service'
 import { getOptionalServePort } from './serve-port-flag'
 import { resolveLaunchUserDataPath } from '../profile/launch-user-data-path'
+import { markServeFreshHost } from '../serve/startup/serve-fresh-host-mark'
 import { getServeOptionValidationError } from '../../../shared/remote-runtime/serve-supervisor/serve-option-validation'
 
 function envRecord(): Record<string, string> {
@@ -139,6 +140,8 @@ export const CORE_HANDLERS: Record<string, CommandHandler> = {
     }
     const port = getOptionalServePort(flags)
     const pairingAddressValue = flags.get('pairing-address')
+    // Before serve writes anything into the data folder.
+    await markServeFreshHost(resolveLaunchUserDataPath())
     reenterPackagedElectron()
     const exitCode = await serveOrcaApp({
       json,

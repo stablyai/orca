@@ -5,7 +5,10 @@ import { AGENT_HOOK_CONSENT_ACTIVE } from '../../../shared/agent-hook-listener/c
 import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
 import { openDirectorySync } from '../../../shared/open-directory'
 import { ORCAD_MANAGED_ACTIVATION_ROOT_ENV } from '../../../shared/remote-runtime/serve-supervisor/orcad-managed-launch-env'
-import { ORCAD_AGENT_HOOK_FRESH_HOST_ENV } from '../../../shared/remote-runtime/serve-supervisor/orcad-server-launch-env'
+import {
+  ORCA_SERVE_DESKTOP_PROFILE_ENV,
+  ORCAD_AGENT_HOOK_FRESH_HOST_ENV
+} from '../../../shared/remote-runtime/serve-supervisor/orcad-server-launch-env'
 import type { AgentHookFootprint } from './agent-hook-footprint-file'
 
 let traceAtEntry: AgentHookFootprint = 'unknown'
@@ -78,7 +81,8 @@ export function captureHandStartedServerTraceAtEntry(
   active = AGENT_HOOK_CONSENT_ACTIVE,
   home = homedir()
 ): void {
-  if (!env[ORCAD_MANAGED_ACTIVATION_ROOT_ENV]) {
+  // `orca serve` and a deploying desktop both write here before the server starts, so each looks first.
+  if (!env[ORCAD_MANAGED_ACTIVATION_ROOT_ENV] && env[ORCA_SERVE_DESKTOP_PROFILE_ENV] !== '1') {
     captureOrcaRootTraceAtEntry(
       [userDataPath, join(home, '.orca')],
       savedOrcaProfileMarkers(userDataPath),
@@ -96,12 +100,16 @@ export function isFreshHostServerLaunch(
   active = AGENT_HOOK_CONSENT_ACTIVE,
   home = homedir()
 ): boolean {
+  if (!active || env[ORCAD_AGENT_HOOK_FRESH_HOST_ENV] !== '1') {
+    return false
+  }
+  // `orca serve` looked at this server's own data folder before unpacking into it.
+  if (env[ORCA_SERVE_DESKTOP_PROFILE_ENV] === '1') {
+    return true
+  }
+  // The desktop checked the default folders only; a deployed server kept anywhere else stays on automatic setup.
   return (
-    active &&
-    Boolean(env[ORCAD_MANAGED_ACTIVATION_ROOT_ENV]) &&
-    env[ORCAD_AGENT_HOOK_FRESH_HOST_ENV] === '1' &&
-    // The desktop checked the default folders only; a server kept anywhere else stays on automatic setup.
-    env.ORCA_USER_DATA === join(home, '.orca')
+    Boolean(env[ORCAD_MANAGED_ACTIVATION_ROOT_ENV]) && env.ORCA_USER_DATA === join(home, '.orca')
   )
 }
 
