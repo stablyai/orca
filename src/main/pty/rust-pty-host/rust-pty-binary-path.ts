@@ -86,7 +86,8 @@ export function isRustPtyHostDisabledByEnv(): boolean {
   if (isBunStandaloneRuntime()) {
     return false
   }
-  return process.env.ORCA_USE_RUST_PTY_HOST === '0'
+  // Opt-in until soak completes; desktop and Node orcad stay on node-pty by default.
+  return process.env.ORCA_USE_RUST_PTY_HOST !== '1'
 }
 
 export async function resolveRustPtyHostBinaryCandidates(

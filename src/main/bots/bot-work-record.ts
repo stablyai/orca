@@ -191,6 +191,7 @@ export class BotWorkRecord {
               progressUpdatedAt: worker.progressUpdatedAt ?? null
             }
           : {}),
+        ...(worker?.state === 'working' && worker.modelWait ? { modelWait: worker.modelWait } : {}),
         dispatchId: worker?.dispatchId ?? row.dispatchId,
         workspace: found ? cleanBotWorkText(found.name) : null,
         server: worker?.hostName ? cleanBotWorkText(worker.hostName) : null,

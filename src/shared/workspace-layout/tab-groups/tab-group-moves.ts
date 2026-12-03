@@ -79,8 +79,7 @@ export function buildHeadlessTabGroupMove(args: {
     return { id: group.id, tabOrder: group.tabOrder }
   })
 
-  // Only the move's own emptied source closes; main's empty split groups stay.
-  groups = groups.filter((group) => group.tabOrder.length > 0 || group.id !== sourceGroup.id)
+  groups = groups.filter((group) => group.tabOrder.length > 0)
   const liveGroupIds = new Set(groups.map((group) => group.id))
   let layout: TabGroupLayoutNode | null = args.layout ?? null
   for (const groupId of collectTabGroupLayoutGroupIds(args.layout)) {
@@ -136,8 +135,7 @@ export function buildHeadlessTabGroupSplit(args: {
     tabOrder: group.id === sourceGroup.id ? sourceOrder : group.tabOrder
   }))
   groups.push({ id: args.newGroupId, tabOrder: [args.tabId] })
-  // Only the move's own emptied source closes; main's empty split groups stay.
-  groups = groups.filter((group) => group.tabOrder.length > 0 || group.id !== sourceGroup.id)
+  groups = groups.filter((group) => group.tabOrder.length > 0)
   const liveGroupIds = new Set(groups.map((group) => group.id))
   let prunedLayout: TabGroupLayoutNode | null = layout
   for (const groupId of collectTabGroupLayoutGroupIds(layout)) {

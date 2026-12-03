@@ -17,9 +17,7 @@ export function closeFileTabsThroughLayoutOwner(
   get: () => AppState,
   tabIds: readonly string[],
   file: { worktreeId: string; fileId: string },
-  cleanUp: () => void,
-  /** 'cleanup' when the window keeps no reopen record; absent, closeUnifiedTab decides as the window does. */
-  recordClose?: 'cleanup'
+  cleanUp: () => void
 ): void {
   // An earlier closeFile's cleanup waits on these closes: it cleans the file up, once.
   if (tabIds.every(isTabClosePending) && tabIds.some(pendingCloseCleansFile)) {
@@ -27,10 +25,7 @@ export function closeFileTabsThroughLayoutOwner(
   }
   for (const tabId of tabIds) {
     if (!isTabClosePending(tabId)) {
-      get().closeUnifiedTab(tabId, {
-        editorRetirementHandled: true,
-        ...(recordClose ? { recordClose } : {})
-      })
+      get().closeUnifiedTab(tabId, { editorRetirementHandled: true })
     }
   }
   tabIds.forEach(markPendingCloseCleansFile)
