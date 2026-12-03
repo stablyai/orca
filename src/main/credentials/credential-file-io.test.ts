@@ -43,3 +43,25 @@ windowsIt(
     }
   }
 )
+
+windowsIt('rechecks an async shouldPublish before every rename attempt too', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'orca-credential-file-'))
+  const path = join(dir, 'token.json')
+  try {
+    await writeCredentialEnvelope(path, 'old')
+    renameMock.fn.mockImplementationOnce(async () => {
+      throw Object.assign(new Error('EPERM: operation not permitted, rename'), { code: 'EPERM' })
+    })
+    let checks = 0
+    expect(
+      await writeCredentialEnvelope(path, 'new', {
+        shouldPublish: async () => (checks += 1) <= 2
+      })
+    ).toBe(false)
+    expect(readFileSync(path, 'utf8')).toBe('old')
+    expect(readdirSync(dir).filter((name) => name.endsWith('.tmp'))).toEqual([])
+  } finally {
+    renameMock.fn.mockClear()
+    rmSync(dir, { recursive: true, force: true })
+  }
+})

@@ -124,14 +124,11 @@ export async function stageCredentialFile(
       }
     }
     const { shouldPublish } = options
-    const first = shouldPublish?.()
-    if (shouldPublish && !(typeof first === 'boolean' ? first : await first)) {
+    if (shouldPublish && !(await shouldPublish())) {
       return false
     }
-    // A sync shouldPublish is rechecked before each rename attempt, as writeSecureFile does; an async one is read once, above.
-    const isCurrent =
-      typeof first === 'boolean' && shouldPublish ? () => shouldPublish() === true : undefined
-    if (!(await renameFileWithWindowsRetryAsync(temp, path, isCurrent))) {
+    // Rechecked before each rename attempt, async or not, as writeSecureFile does.
+    if (!(await renameFileWithWindowsRetryAsync(temp, path, shouldPublish))) {
       return false
     }
     if (options.durable) {
