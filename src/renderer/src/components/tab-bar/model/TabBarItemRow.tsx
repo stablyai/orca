@@ -57,7 +57,6 @@ type TabBarItemRowProps = {
   /** Live agent from the status projection so mid-chat harness switches update the tab icon without mutating layout. */
   liveAgent?: string
   dropIndicator: DropIndicator
-  includeTopTabBorder: boolean
   canToggleViewMode: boolean
   isChatView: boolean
   /** Unified tab whose view mode the terminal tab toggles; absent when it has none. */
@@ -81,7 +80,6 @@ function TabBarItemRow({
   isExpanded,
   liveAgent,
   dropIndicator,
-  includeTopTabBorder,
   canToggleViewMode,
   isChatView,
   viewModeTabId,
@@ -172,8 +170,7 @@ function TabBarItemRow({
     onTogglePin: () => actions.togglePinned(item),
     onCloseSplitPane: canCloseSplitPane ? actions.closeSplitPane : undefined,
     dragData,
-    dropIndicator,
-    includeTopTabBorder
+    dropIndicator
   }
   const sortableTabProps = {
     ...shared,

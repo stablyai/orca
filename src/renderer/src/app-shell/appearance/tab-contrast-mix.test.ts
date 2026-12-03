@@ -1,11 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import {
-  contrastRatio,
-  hexToRgb,
-  mix,
-  over,
-  type Rgba
-} from '../../../../shared/color/rgba-contrast'
+import { contrastRatio, hexToRgb, mix, type Rgba } from '../../../../shared/color/rgba-contrast'
 import { safePluginThemeTokens, type ColorProbe } from './plugin-theme-tokens'
 import { tabContrastTokens } from './tab-contrast-mix'
 
@@ -39,7 +33,7 @@ const paintedRgb = (color: Rgba): Rgba => [
   1
 ]
 
-const recess = (foreground: string, bar: string, percent: number) =>
+const mixedActive = (foreground: string, bar: string, percent: number) =>
   paintedRgb(mix(hexToRgb(foreground), hexToRgb(bar), percent))
 
 /** Safe tokens and the mix painted for them, as applyPluginAppTheme computes both. */
@@ -52,15 +46,16 @@ function paint(tokens: Record<string, string>, base: 'light' | 'dark') {
 describe('tabContrastMix', () => {
   it('paints the full depth for the built-in colors', () => {
     expect(paint({}, 'light').mix).toBe(8)
-    expect(paint({}, 'dark').mix).toBe(11)
+    expect(paint({}, 'dark').mix).toBe(14)
   })
 
-  it('derives an opaque readable active label for unfocused split groups', () => {
-    const { styles } = paint({}, 'light')
-    expect(styles['--tab-unfocused-active-foreground']).toContain(
-      'var(--tab-active-foreground, var(--foreground))'
-    )
-    expect(styles['--tab-unfocused-active-foreground']).not.toContain('opacity')
+  it('derives an opaque 82% active label for unfocused split groups when contrast allows', () => {
+    for (const base of ['light', 'dark'] as const) {
+      const { styles } = paint({}, base)
+      expect(styles['--tab-unfocused-active-foreground']).toBe(
+        'color-mix(in srgb, var(--pill-active-bg-unfocused-group) 18%, var(--tab-active-foreground, var(--foreground)) 82%)'
+      )
+    }
   })
 
   it('preserves a readable fallback label on an explicit dark inactive fill in light mode', () => {
@@ -78,41 +73,43 @@ describe('tabContrastMix', () => {
     expect(contrastRatio(hexToRgb('#000000'), hexToRgb('#757575'))).toBeGreaterThanOrEqual(4.5)
   })
 
-  it('picks a depth whose painted fill keeps the label at 4.5:1', () => {
+  it('picks a depth whose painted active pill keeps the active label at 4.5:1', () => {
     const tokens = {
       '--background': '#ffffff',
       '--card': '#ffffff',
       '--foreground': '#232323',
-      '--muted-foreground': '#6c6c6c'
+      '--tab-active-foreground': '#6c6c6c'
     }
     // Unrounded, 8% reads 4.50:1; Chrome paints #ededed, which reads 4.49:1.
     const exact = mix(hexToRgb('#232323'), hexToRgb('#ffffff'), 8)
     expect(contrastRatio(exact, hexToRgb('#6c6c6c'))).toBeGreaterThanOrEqual(4.5)
-    expect(contrastRatio(recess('#232323', '#ffffff', 8), hexToRgb('#6c6c6c'))).toBeLessThan(4.5)
+    expect(contrastRatio(mixedActive('#232323', '#ffffff', 8), hexToRgb('#6c6c6c'))).toBeLessThan(
+      4.5
+    )
     const { mix: percent } = paint(tokens, 'light')
     expect(percent).toBeLessThan(8)
-    const fill = recess('#232323', '#ffffff', percent)
+    const fill = mixedActive('#232323', '#ffffff', percent)
     expect(contrastRatio(fill, hexToRgb('#6c6c6c'))).toBeGreaterThanOrEqual(4.5)
   })
 
-  it("keeps the tabs apart where a light theme sets only the active tab's fill", () => {
-    const tokens = { '--tab-active': '#ebebeb' }
+  it("keeps the tabs apart where a light theme sets only the inactive tab's fill", () => {
+    const tokens = { '--tab-inactive': '#ebebeb' }
     const { safe, mix: percent } = paint(tokens, 'light')
     expect(safe).toEqual(tokens)
-    // The full depth would paint the inactive tabs #ebebeb too.
-    expect(recess('#0a0a0a', '#ffffff', 8)).toEqual(hexToRgb('#ebebeb'))
+    // The full depth would paint the active pill #ebebeb too.
+    expect(mixedActive('#0a0a0a', '#ffffff', 8)).toEqual(hexToRgb('#ebebeb'))
     const separation = (at: number) =>
-      contrastRatio(recess('#0a0a0a', '#ffffff', at), hexToRgb('#ebebeb'))
+      contrastRatio(mixedActive('#0a0a0a', '#ffffff', at), hexToRgb('#ebebeb'))
     expect(separation(percent)).toBeGreaterThanOrEqual(separation(4))
   })
 
   it("keeps the tabs apart where a dark theme sets only the inactive tab's fill", () => {
-    const tokens = { '--tab-inactive': '#2f2f2f' }
+    const tokens = { '--tab-inactive': '#353535' }
     const { safe, mix: percent } = paint(tokens, 'dark')
     expect(safe).toEqual(tokens)
-    expect(recess('#f0f0f0', '#171717', 11)).toEqual(hexToRgb('#2f2f2f'))
+    expect(mixedActive('#f0f0f0', '#171717', 14)).toEqual(hexToRgb('#353535'))
     const separation = (at: number) =>
-      contrastRatio(recess('#f0f0f0', '#171717', at), hexToRgb('#2f2f2f'))
+      contrastRatio(mixedActive('#f0f0f0', '#171717', at), hexToRgb('#353535'))
     expect(separation(percent)).toBeGreaterThanOrEqual(separation(6))
   })
 
@@ -125,35 +122,8 @@ describe('tabContrastMix', () => {
     }
     const { mix: percent } = paint(latte, 'light')
     expect(percent).toBe(8)
-    const inactive = recess('#4c4f69', '#e6e9ef', percent)
-    expect(contrastRatio(inactive, hexToRgb('#5c5f77'))).toBeGreaterThanOrEqual(4.5)
-  })
-
-  it('stops short of the depth that would take passing inactive tab text under 4.5:1', () => {
-    const tokens = {
-      '--background': '#ffffff',
-      '--muted': '#ffffff',
-      '--foreground': '#282828',
-      '--muted-foreground': '#6e6e6e'
-    }
-    // The full depth would take the label from passing to 4.40:1.
-    expect(contrastRatio(recess('#282828', '#ffffff', 8), hexToRgb('#6e6e6e'))).toBeLessThan(4.5)
-    const { mix: percent } = paint(tokens, 'light')
-    expect(percent).toBeLessThan(8)
-    expect(percent).toBeGreaterThan(4)
-    const inactive = recess('#282828', '#ffffff', percent)
-    expect(contrastRatio(inactive, hexToRgb('#6e6e6e'))).toBeGreaterThanOrEqual(4.5)
-  })
-
-  it('keeps the old depth where inactive tab text was already under 4.5:1', () => {
-    const tokyoNightDay = {
-      '--background': '#e1e2e7',
-      '--foreground': '#3760bf',
-      '--card': '#d0d5e3',
-      '--muted-foreground': '#495994'
-    }
-    expect(contrastRatio(recess('#3760bf', '#d0d5e3', 4), hexToRgb('#495994'))).toBeLessThan(4.5)
-    expect(paint(tokyoNightDay, 'light').mix).toBe(4)
+    const active = mixedActive('#4c4f69', '#e6e9ef', percent)
+    expect(contrastRatio(active, hexToRgb('#4c4f69'))).toBeGreaterThanOrEqual(4.5)
   })
 
   it("keeps a light theme's own inactive tab fill that passed before", () => {
@@ -165,16 +135,6 @@ describe('tabContrastMix', () => {
       '--tab-active-foreground': '#000000'
     }
     expect(paint(tokens, 'light').safe).toEqual(tokens)
-  })
-
-  it("keeps a dark theme's own tab line and lifts the active tab only as far as it reads", () => {
-    const tokens = { '--tab-active-indicator': '#595959' }
-    const { safe, mix: percent } = paint(tokens, 'dark')
-    expect(safe).toEqual(tokens)
-    expect(percent).toBeLessThan(11)
-    expect(percent).toBeGreaterThanOrEqual(6)
-    const active = recess('#f0f0f0', '#171717', percent)
-    expect(contrastRatio(active, over(hexToRgb('#595959'), active))).toBeGreaterThanOrEqual(2)
   })
 
   it('keeps every tab color of a theme that sets them all', () => {

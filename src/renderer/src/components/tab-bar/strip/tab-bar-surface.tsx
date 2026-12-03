@@ -85,7 +85,7 @@ export function renderTabBarSurface(
   },
   t: Translate = translate
 ): React.JSX.Element {
-  const { worktreeId, tabStripChrome = 'default' } = props
+  const { worktreeId } = props
   const { resolvedGroupId } = runtime
   const { newTabMenuOpen, setNewTabMenuOpen } = createMenu
   const { activeVisibleTabId } = itemProjection
@@ -98,8 +98,6 @@ export function renderTabBarSurface(
   } = strip
   const { tabStripRef, tabStripOverflowState, scrollTabStrip, subscribeToStripResize } =
     tabStripNavigation
-  const singleTab = orderedItems.length + clientHostedBrowserRows.length === 1
-  const includeTopTabBorder = tabStripChrome !== 'floating-panel'
   const renderItems = (
     segments: readonly TabStripSegment[],
     itemOffset = pinnedCount
@@ -110,7 +108,6 @@ export function renderTabBarSurface(
       runtime,
       actions: itemActions,
       dropIndicatorByVisibleId,
-      includeTopTabBorder,
       activeClientHostedBrowserRowId,
       segments,
       itemOffset
@@ -119,11 +116,7 @@ export function renderTabBarSurface(
   return (
     <div ref={surfaceRef} className="flex items-stretch h-full overflow-hidden flex-1 min-w-0">
       {pinnedCount > 0 ? (
-        <PinnedHomeTabSlot
-          sortableIds={strip.pinnedSortableIds}
-          singleTab={singleTab}
-          withStrip={strip.stripHasTabs}
-        >
+        <PinnedHomeTabSlot sortableIds={strip.pinnedSortableIds} withStrip={strip.stripHasTabs}>
           {renderItems([{ kind: 'tabs', start: 0, end: pinnedCount }], 0)}
         </PinnedHomeTabSlot>
       ) : null}
@@ -133,7 +126,7 @@ export function renderTabBarSurface(
             <Button
               variant="ghost"
               size="icon-xs"
-              className="mx-0.5 my-auto h-6 w-5 @max-[260px]/tab-strip:hidden"
+              className="mx-0.5 my-auto h-pill w-5 @max-[260px]/tab-strip:hidden"
               style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
               aria-label={t('auto.components.tab.bar.TabBar.7a9b4af2af', 'Scroll tabs left')}
               aria-disabled={!tabStripOverflowState.canScrollStart}
@@ -161,7 +154,6 @@ export function renderTabBarSurface(
         renderStrip={(segments) => (
           // Why no-drag: tab interactions must work inside the titlebar's drag region (outer container stays window-draggable).
           <div
-            data-single-tab={singleTab ? '' : undefined}
             // Why: tabs are the only drag source, so a narrow pane clips the "+" before the last tab sliver.
             className={`group/tab-strip relative flex min-h-0 w-max max-w-full ${stripSizeClassName(strip)}`}
             style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
@@ -170,8 +162,9 @@ export function renderTabBarSurface(
               ref={tabStripRef}
               // Tab drags clip drop targets to this box (tab-drag-collision.ts).
               data-tab-strip-scroller=""
-              // Why: only `border-r` here — a strip-level `border-l` would render a heavier L-corner than the first tab's own `border-l`.
-              className="terminal-tab-strip flex h-full min-w-0 max-w-full flex-1 items-stretch overflow-x-auto overflow-y-hidden border-r border-border/70"
+              className={`terminal-tab-strip flex h-full min-w-0 max-w-full flex-1 items-center gap-tab-strip-gap overflow-x-auto overflow-y-hidden ${
+                strip.stripHasTabs ? 'px-tab-strip-inset' : ''
+              }`}
             >
               <TabStripTooltipProvider>
                 {renderItems(segments)}
@@ -181,7 +174,6 @@ export function renderTabBarSurface(
                     worktreeId={worktreeId}
                     groupId={resolvedGroupId}
                     groupActiveTabId={props.groupActiveTabId ?? null}
-                    includeTopTabBorder={includeTopTabBorder}
                   />
                 ) : null}
               </TabStripTooltipProvider>
@@ -203,7 +195,7 @@ export function renderTabBarSurface(
             <Button
               variant="ghost"
               size="icon-xs"
-              className="mx-0.5 my-auto h-6 w-5 @max-[260px]/tab-strip:hidden"
+              className="mx-0.5 my-auto h-pill w-5 @max-[260px]/tab-strip:hidden"
               style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
               aria-label={t('auto.components.tab.bar.TabBar.232e075b07', 'Scroll tabs right')}
               aria-disabled={!tabStripOverflowState.canScrollEnd}
@@ -229,9 +221,13 @@ export function renderTabBarSurface(
         <DropdownMenuTrigger asChild>
           {/* Why: "+" hides whole rather than clip, so Tab never lands on it (rendered-tab-strip.ts). */}
           <button
-            className={`ml-2 my-auto flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-accent/50 hover:text-foreground ${newTabButtonHideClassName(
-              strip
-            )}`}
+            className={`my-auto flex h-pill w-pill shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-pill-hover-bg hover:text-foreground ${
+              !strip.stripHasTabs
+                ? 'ml-tab-strip-inset'
+                : tabStripOverflowState.hasOverflow
+                  ? 'ml-0.5'
+                  : ''
+            } ${newTabButtonHideClassName(strip)}`}
             style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
             title={t('auto.components.tab.bar.TabBar.b1a132357f', 'New tab')}
             aria-label={t('auto.components.tab.bar.TabBar.b1a132357f', 'New tab')}

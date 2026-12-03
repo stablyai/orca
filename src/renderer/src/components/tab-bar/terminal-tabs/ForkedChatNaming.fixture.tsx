@@ -99,7 +99,7 @@ function TabStrip({ ids, width, activeId }: { ids: string[]; width?: number; act
   return (
     <DndContext>
       <TabStripTooltipProvider>
-        <div className="flex h-8 items-stretch bg-card">
+        <div className="flex h-(--workspace-tab-row-height) items-center gap-tab-strip-gap bg-tab-bar px-tab-strip-inset">
           {ids.map((id) => {
             const chat = CHATS.find((entry) => entry.id === id)!
             const item: TabBarItem = {
@@ -110,7 +110,7 @@ function TabStrip({ ids, width, activeId }: { ids: string[]; width?: number; act
               data: chatTab(chat)
             }
             return (
-              <div key={id} className="flex h-8" style={width ? { width } : undefined}>
+              <div key={id} className="flex h-full" style={width ? { width } : undefined}>
                 <TabBarItemRow
                   item={item}
                   actions={actions}
@@ -123,7 +123,6 @@ function TabStrip({ ids, width, activeId }: { ids: string[]; width?: number; act
                   isActive={id === activeId}
                   isExpanded={false}
                   dropIndicator={null}
-                  includeTopTabBorder
                   canToggleViewMode={false}
                   isChatView
                   viewModeTabId={undefined}
