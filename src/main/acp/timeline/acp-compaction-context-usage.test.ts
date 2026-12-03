@@ -86,7 +86,7 @@ describe('ACP compaction context usage', () => {
       cancelled.openPrompt('compact-2', 4, 'compact:2')
       const cancelEvents = [
         ...cancelled.notification('session/update', usage(195000), 5),
-        ...cancelled.promptResult('compact-2', { stopReason: 'cancelled' }, 6, true)
+        ...cancelled.promptResult('compact-2', { stopReason: 'cancelled' }, 6, 'stop')
       ]
       expect(cancelEvents).toEqual([
         { type: 'turn.end', at: 6, state: 'interrupted', outcome: 'cancellation' }

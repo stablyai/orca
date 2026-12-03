@@ -48,6 +48,7 @@ import {
   getOptInOnlyExperimentVisibility,
   type OptInOnlyExperimentVisibility
 } from '../advanced/experimental-search'
+import { isOrcaAccountSelfDeleteAvailable } from '../../../../../shared/orca-profiles/account-deletion'
 import { isFloatingWorkspaceInSettings } from '../../../../../shared/settings/floating-workspace-cohort'
 import { selectFloatingWorkspaceShortcutsActive } from '../../../store/slices/keybindings/floating-workspace-shortcuts-selector'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
@@ -79,6 +80,7 @@ export function buildSettingsNavigationMetadata(
     showAgentDashboardExperiment = false,
     showTerminalAttentionExperiment = false,
     isLinearConnected = false,
+    accountSelfDeleteAvailable = false,
     mcpServersAvailable = false,
     repos,
     bots = [],
@@ -102,6 +104,7 @@ export function buildSettingsNavigationMetadata(
     showAgentDashboardExperiment?: boolean
     showTerminalAttentionExperiment?: boolean
     isLinearConnected?: boolean
+    accountSelfDeleteAvailable?: boolean
     mcpServersAvailable?: boolean
     projectGroups?: readonly ProjectGroupSettingsEntry[]
     repos: readonly Repo[]
@@ -147,6 +150,7 @@ export function buildSettingsNavigationMetadata(
       terminalAttention: showTerminalAttentionExperiment
     },
     isLinearConnected,
+    accountSelfDeleteAvailable,
     mcpServersAvailable,
     repos,
     bots,
@@ -204,6 +208,9 @@ export function useSettingsNavigationMetadata(
   const isWindows = isWindowsUserAgent()
   const isWebClient = isWebClientLocation()
   const isLinearConnected = useLinearProviderConnected()
+  const accountSelfDeleteAvailable = useAppStore(
+    (state) => !isWebClient && isOrcaAccountSelfDeleteAvailable(state.orcaProfileAuthStatus)
+  )
   const windowsTerminalCapabilityOwnerKey = useWindowsTerminalCapabilityOwnerKey(
     settings?.activeRuntimeEnvironmentId
   )
@@ -258,6 +265,7 @@ export function useSettingsNavigationMetadata(
               showAgentDashboardExperiment: optInOnlyExperiments.agentDashboard,
               showTerminalAttentionExperiment: optInOnlyExperiments.terminalAttention,
               isLinearConnected,
+              accountSelfDeleteAvailable,
               mcpServersAvailable,
               repos,
               bots,
@@ -288,6 +296,7 @@ export function useSettingsNavigationMetadata(
       optInOnlyExperiments.agentDashboard,
       optInOnlyExperiments.terminalAttention,
       isLinearConnected,
+      accountSelfDeleteAvailable,
       mcpServersAvailable,
       repos,
       bots,

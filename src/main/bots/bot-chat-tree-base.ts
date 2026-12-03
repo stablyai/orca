@@ -71,10 +71,12 @@ export function readBotChatInputs(
  *  chat's origin names it. Live run state and seen marks are read fresh on every read. */
 export function botChatInputsKey(inputs: BotChatInputs): string {
   const { bot } = inputs
+  // Runs without a chat session or terminal pane never enter chats, originBySessionId, or placement.
+  const activeRuns = inputs.runs.filter((run) => Boolean(run.chatSessionId || run.terminalPaneKey))
   return JSON.stringify([
     bot.folderWorkspaceId,
     bot.chatSessionId,
-    inputs.runs.map((run) => [
+    activeRuns.map((run) => [
       run.id,
       run.automationId,
       run.chatSessionId ?? null,
@@ -113,6 +115,8 @@ export type BotChatBaseBuild = {
   chats: Map<string, BotChatBaseChat>
   /** The session ids the chats were read from, each the latest of its lineage. */
   sessionOfChat: Map<string, string>
+  /** Chat pane key to session id, shared with placement's `chatOfPaneKey` lookup. */
+  sessionByPaneKey: Map<string, string>
   placement: BotDispatchPlacement
   rootOf: (sessionId: string) => string
   homeRoot: string | null
@@ -306,6 +310,7 @@ export function buildBotChatBase(
     inputsKey: botChatInputsKey(inputs),
     chats,
     sessionOfChat,
+    sessionByPaneKey,
     placement,
     rootOf,
     homeRoot,

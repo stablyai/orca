@@ -115,17 +115,22 @@ export function SettingsGroupHeader({
   )
 }
 
-/** Sub-rows under a parent row, one fixed step in; they draw their own rules since rows nested in a row draw none. */
+/** Sub-rows with their own rules, inset from the card's rows unless flush with them. */
 export function SettingsGroupNestedRows({
-  children
+  children,
+  className,
+  flush = false
 }: {
   children?: React.ReactNode
+  className?: string
+  flush?: boolean
 }): React.JSX.Element {
   return (
     <div
       className={cn(
-        SETTINGS_GROUP_NESTED_INSET_CLASS,
-        'divide-y divide-border border-t border-border'
+        !flush && SETTINGS_GROUP_NESTED_INSET_CLASS,
+        'divide-y divide-border border-t border-border',
+        className
       )}
     >
       {children}

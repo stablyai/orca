@@ -36,6 +36,7 @@ import {
   RUNTIME_METADATA_OWNERSHIP_POLL_MS
 } from './runtime-metadata-ownership-watch'
 import {
+  AGENT_WAIT_LONG_POLL_CAP,
   ASK_LONG_POLL_SHARE,
   BROWSER_HOST_LONG_POLL_SHARE,
   KEEPALIVE_INTERVAL_MS,
@@ -69,6 +70,7 @@ export class RuntimeRpcState {
   protected readonly exposeNetworkByDefault: boolean
   protected readonly pinnedBindHost: string | null
   protected readonly serveNetworkSources: ServeNetworkSourceOptions | null
+  protected readonly onRemoteRuntimeClientReady: OrcaRuntimeRpcServerOptions['onRemoteRuntimeClientReady']
   protected webSocketSourceGuard: WebSocketSourceGuard | null = null
   protected readonly webClientRoot: string | undefined
   // Track actual WS bind host for pairing exposure transitions (STA-2370).
@@ -80,6 +82,7 @@ export class RuntimeRpcState {
   protected readonly authToken = randomBytes(24).toString('hex')
   protected readonly keepaliveIntervalMs: number
   protected readonly longPollCap: number
+  protected readonly agentWaitLongPollCap: number
   protected readonly metadataOwnershipPollMs: number
   protected readonly askLongPollCap: number
   protected readonly browserHostLongPollCap: number
@@ -127,6 +130,7 @@ export class RuntimeRpcState {
   >()
   // Count long-running dispatches separately from socket maxConnections (design §§3.1, 7).
   protected activeLongPolls = 0
+  protected activeAgentWaitLongPolls = 0
   // Why: subset of activeLongPolls held by orchestration.ask, fenced by askLongPollCap.
   protected activeAskLongPolls = 0
   protected activeBrowserHostLongPolls = 0
@@ -148,6 +152,7 @@ export class RuntimeRpcState {
     exposeNetworkByDefault = false,
     pinnedBindHost,
     serveNetworkSources,
+    onRemoteRuntimeClientReady,
     webClientRoot,
     keepaliveIntervalMs = KEEPALIVE_INTERVAL_MS,
     longPollCap = LONG_POLL_CAP,
@@ -175,9 +180,11 @@ export class RuntimeRpcState {
     this.exposeNetworkByDefault = exposeNetworkByDefault
     this.pinnedBindHost = pinnedBindHost ?? null
     this.serveNetworkSources = serveNetworkSources ?? null
+    this.onRemoteRuntimeClientReady = onRemoteRuntimeClientReady
     this.webClientRoot = webClientRoot
     this.keepaliveIntervalMs = keepaliveIntervalMs
     this.longPollCap = longPollCap
+    this.agentWaitLongPollCap = AGENT_WAIT_LONG_POLL_CAP
     this.metadataOwnershipPollMs = metadataOwnershipPollMs
     // Derive reservation from any caller-selected cap; do not make it independently configurable.
     this.askLongPollCap = Math.max(1, Math.floor(longPollCap * ASK_LONG_POLL_SHARE))
@@ -191,6 +198,25 @@ export class RuntimeRpcState {
     this.pushUnregisterOutbox = new PushUnregisterOutbox(userDataPath)
     this.authenticatedSourceRecorder = new AuthenticatedSourceRecorder(userDataPath)
     this.runtime.configureNotificationDismissalStore(userDataPath)
+  }
+
+  protected noteRemoteRuntimeClientReady(socket: AuthenticatedMobileSocket): void {
+    const observer = this.onRemoteRuntimeClientReady
+    if (!observer) {
+      return
+    }
+    const {
+      device: { pairingReach },
+      transport
+    } = socket
+    if (
+      pairingReach !== 'this-computer' &&
+      (transport.transport === 'relay' ||
+        transport.offComputer ||
+        (pairingReach === 'network' && observer.includeForwardedPairings))
+    ) {
+      observer.notify()
+    }
   }
 
   /** A passive watcher's requests are not use either, or opening one would reset the idle clock.

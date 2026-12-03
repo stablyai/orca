@@ -292,7 +292,7 @@ export abstract class BrowserManagerState extends BrowserManagerViewportScrollSt
   resolvePagePromptTarget(guest: Electron.WebContents): BrowserPagePromptTarget | null {
     const context = this.getRendererContextForGuest(guest.id)
     if (context) {
-      return context
+      return { ...context, standaloneWindow: !this.tabIdByWebContentsId.has(guest.id) }
     }
     // Loading can start before renderer registration.
     const awaitingRegistration =

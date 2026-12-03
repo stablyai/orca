@@ -1,6 +1,7 @@
 // Gathers each tui-idle evaluation's evidence from runtime state; tui-idle-evidence.ts ranks it.
 import type { AgentStatus } from '../../../../shared/agent-status/title/agent-title-core'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
+import type { TerminalCursorContext } from '../../../../shared/terminal/input/terminal-composer-draft'
 import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
 import {
   detectTerminalWaitBlockedReason,
@@ -8,6 +9,12 @@ import {
   isQuietReadyScreenBody
 } from './terminal-wait-detection'
 import { readScreenInputVeto, type RuledScreen } from './screen-input-veto'
+import { screenClearsBlockedTail } from './blocked-tail-screen-clear'
+import {
+  detectPaneAntigravityAnnouncement,
+  isAntigravitySigningInScreen,
+  isAntigravitySigningInTail
+} from './antigravity-readiness-screen'
 import { isProgramSignInWaitScreen } from './program-sign-in-screen'
 import {
   evaluateAgentStateRules,
@@ -17,6 +24,7 @@ import {
 import type { TuiIdleHookTurn } from './tui-idle-hook-lane'
 import {
   hasTerminalAgentPainted,
+  hasTerminalCommandPainted,
   isCurrentCommandStatus,
   isCurrentFirstPartyReport,
   isShellInFront
@@ -44,12 +52,20 @@ export type TuiIdleEvidenceSource = {
   /** The painted grid on the PTY's own size, which only agents whose rules read the trusted
    *  screen, and screen vetoes, use. Absent, they have no trustworthy screen. */
   readRuledScreen?(ptyId: string | null | undefined): RuledScreen | null
+  /** Same ruled grid only once it has applied every PTY chunk; clears in-place dismissed banners immediately. */
+  readCaughtUpRuledScreen?(ptyId: string): RuledScreen | null
   /** The PTY's quiet clock: its last output, else when main began receiving its silent stream. */
   getOutputClockAt?(ptyId: string | null | undefined): number | null
   /** Whether mail delivery would type into this pane now (drafts, prompts and overlays hold it). */
   isSettledForDelivery?(ptyId: string): boolean
   /** Whether the caught-up screen's cursor rests in a composer with no typed text and no prompt is up. */
   hasEmptyInputComposer?(ptyId: string): boolean
+  /** The rows around the cursor of a screen model caught up on every PTY chunk; null when unknown. */
+  readCursorLineContext?(ptyId: string, rowsAroundCursor: number): TerminalCursorContext | null
+  hasUnexpectedLaunchComposerText?(
+    ptyId: string,
+    readScreen?: () => readonly string[] | null
+  ): boolean
   /** The foreground process a poll read during the pane's current quiet stretch; absent before any
    *  such read, and once output has moved on. Only the idle polls supply it. */
   getQuietForegroundProcess?(ptyId: string | null | undefined): string | null
@@ -206,12 +222,25 @@ export function ptyTuiIdleEvidence(
   return {
     record,
     readTailBlockedReason: () => {
-      const reason = detectTerminalWaitBlockedReason(tailText())
-      if (reason === null) {
+      const tail = tailText()
+      const reason = detectTerminalWaitBlockedReason(tail)
+      if (reason !== null) {
+        clearingScreenText = source.readScreenClearingBlockedTail?.(pty.ptyId) ?? null
+        if (clearingScreenText === null && !source.readScreenClearingBlockedTail) {
+          const caughtUp = source.readCaughtUpRuledScreen?.(pty.ptyId)
+          if (caughtUp && screenClearsBlockedTail(agent, caughtUp.lines)) {
+            clearingScreenText = caughtUp.lines.join('\n')
+          }
+        }
+        if (clearingScreenText === null) {
+          return reason
+        }
+      }
+      // Dismissible agy announcement cards block tui-idle readiness only, never permission/submit guards (#51191).
+      if ((agent !== null && agent !== 'antigravity') || isShellInFront(pty)) {
         return null
       }
-      clearingScreenText = source.readScreenClearingBlockedTail?.(pty.ptyId) ?? null
-      return clearingScreenText === null ? reason : null
+      return detectPaneAntigravityAnnouncement(agent, record.lastOscTitle, readScreen, tail)
     },
     // Why the paint fence on screens: a reused pane still shows the previous agent's ready screen
     // until the command now running paints its own.
@@ -221,7 +250,13 @@ export function ptyTuiIdleEvidence(
         agent !== 'hermes' &&
         titleIsCurrent &&
         source.getAdoptedPtyIdleStatus(pty) === 'idle') ||
-      (isKnownReadyPromptBody(waitText(), agent, readScreen, record.lastOutputAt !== null) &&
+      (isKnownReadyPromptBody(
+        waitText(),
+        agent,
+        readScreen,
+        record.lastOutputAt !== null,
+        (rowsAroundCursor) => source.readCursorLineContext?.(pty.ptyId, rowsAroundCursor) ?? null
+      ) &&
         readScreenPainted()),
     readQuietReadyBodyEvidence: () =>
       isQuietReadyScreenBody(waitText(), agent, readScreen) && readScreenPainted(),
@@ -231,7 +266,26 @@ export function ptyTuiIdleEvidence(
       acceptsMidTurnInput && agent === 'claude'
         ? () => readScreenPainted() && source.hasEmptyInputComposer?.(pty.ptyId) === true
         : undefined,
+    readLaunchUnexpectedComposerText: source.hasUnexpectedLaunchComposerText
+      ? () =>
+          !isShellInFront(pty) &&
+          hasTerminalCommandPainted(pty) &&
+          source.hasUnexpectedLaunchComposerText?.(
+            pty.ptyId,
+            readsTrustedScreen(agent) ? readScreen : undefined
+          ) === true
+      : undefined,
     readProgramSignInWaitScreen: () => isProgramSignInWaitScreen(waitText()),
+    readProgramSigningIn: () => {
+      // Why scoped: another agent's transcript, or a shell left after agy quit, can quote the splash.
+      if ((agent !== null && agent !== 'antigravity') || isShellInFront(pty)) {
+        return false
+      }
+      const screen = readScreen()
+      return screen !== null
+        ? isAntigravitySigningInScreen(screen)
+        : isAntigravitySigningInTail(waitText())
+    },
     titleObservedAtEpochMs: pty.lastOscTitleEpochMs,
     agent,
     firstPartyStatus:
