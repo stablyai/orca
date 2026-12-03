@@ -2,13 +2,7 @@ import type { LegacyBotGroup } from '../../shared/bots/bot-group-schema'
 import Database from '../sqlite/sync-database'
 import { botGroupRoom } from '../../shared/bots/bot-group'
 import { findBotGroupMember, type StoredMember } from './bot-group-member-lookup'
-import type {
-  BotGroup,
-  BotGroupLatest,
-  BotGroupMember,
-  BotGroupMessage,
-  BotGroupTurn
-} from '../../shared/bots/bot-group'
+import type { BotGroup, BotGroupLatest, BotGroupMessage } from '../../shared/bots/bot-group'
 import type { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 import {
   deleteBotGroup,
