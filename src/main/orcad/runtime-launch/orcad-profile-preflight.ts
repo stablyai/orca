@@ -153,21 +153,26 @@ export async function runOrcadProfilePreflight(
   const runtimeIdentity = isBunCompiledExecutable()
     ? { runtime: 'bun' as const, runtimeVersion: process.versions.bun ?? process.versions.node }
     : { runtime: 'node' as const, runtimeVersion: process.versions.node }
+  const servedDaemonProbe =
+    options.servedUserDataPath === undefined
+      ? null
+      : await readServedDaemonProbe(options.servedUserDataPath)
   const response: OrcadProfilePreflightResponse = {
     type: 'orca_profile_state_ready',
     nonce: checkedNonce,
     ...runtimeIdentity,
     artifactVersion,
     ...result,
-    ...(options.servedUserDataPath === undefined
-      ? {}
-      : { liveDaemonProtocols: await readServedDaemonProtocols(options.servedUserDataPath) })
+    ...(servedDaemonProbe === null ? {} : servedDaemonProbe)
   }
   console.log(JSON.stringify(response))
 }
 
 /** The served data root, never this probe's own, decides which daemons a restart must reach. */
-async function readServedDaemonProtocols(servedUserDataPath: string): Promise<number[] | null> {
+async function readServedDaemonProbe(servedUserDataPath: string): Promise<{
+  liveDaemonProtocols: number[] | null
+  daemonProtocol?: { protocolVersion: number; previousProtocolVersions: number[] }
+}> {
   // A failed probe leaves the crossing unverifiable; it must not fail the candidate itself.
   try {
     // Import lazily: startup preflight loads this module and needs no daemon code.
@@ -176,12 +181,17 @@ async function readServedDaemonProtocols(servedUserDataPath: string): Promise<nu
       import('../../daemon/endpoint/publication/daemon-runtime-dir'),
       import('../../daemon/protocol/daemon-protocol-version')
     ])
-    return await listLiveDaemonProtocols(daemonRuntimeDirFor(servedUserDataPath), [
-      protocol.PROTOCOL_VERSION,
-      ...protocol.PREVIOUS_DAEMON_PROTOCOL_VERSIONS
-    ])
+    const daemonProtocol = {
+      protocolVersion: protocol.PROTOCOL_VERSION,
+      previousProtocolVersions: [...protocol.PREVIOUS_DAEMON_PROTOCOL_VERSIONS]
+    }
+    const liveDaemonProtocols = await listLiveDaemonProtocols(
+      daemonRuntimeDirFor(servedUserDataPath),
+      [protocol.PROTOCOL_VERSION, ...protocol.PREVIOUS_DAEMON_PROTOCOL_VERSIONS]
+    ).catch(() => null)
+    return { liveDaemonProtocols, daemonProtocol }
   } catch {
-    return null
+    return { liveDaemonProtocols: null }
   }
 }
 

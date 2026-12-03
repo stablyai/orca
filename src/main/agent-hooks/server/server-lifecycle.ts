@@ -55,6 +55,7 @@ export abstract class AgentHookServerLifecycle extends AgentHookServerClaudeStat
     this.token = randomUUID()
     this.endpointFileWritten = false
     this.closeStatusSnapshotWriter()
+    this.heldIngress = options?.holdIngress ? () => openIngress() : null
     if (this.statusHooksEnabled) {
       await this.initializeStatusHookOwner()
     }
@@ -198,37 +199,50 @@ export abstract class AgentHookServerLifecycle extends AgentHookServerClaudeStat
         res.end()
       }
     }
-    // Node ignores handler promises; handleRequest catches request errors internally.
-    this.server = createServer((req, res) => {
-      void handleRequest(req, res)
-    })
-    const server = this.server
-    try {
-      await listenForAgentHooks(
-        server,
-        0,
-        isCurrent,
-        () => {
-          const address = server.address()
-          if (address && typeof address === 'object') {
-            this.port = address.port
-          }
-          this.activateClaudeHelperObservations()
-          this.maybeWriteEndpointFile()
-          this.scheduleReplayTranscriptPolls()
-        },
-        (error) => console.error('[agent-hooks] server error', error)
-      )
-    } catch (error) {
-      this.rollbackTransportStart()
-      throw error
+    // Held, there is no server object yet, and the owner was loaded without draining the offline hook spool.
+    const openIngress = async (): Promise<void> => {
+      await (options?.holdIngress && this.statusHooksEnabled && this.initializeStatusHookOwner())
+      if (!isCurrent()) {
+        return
+      }
+      // Node ignores handler promises; handleRequest catches request errors internally.
+      const server = (this.server = createServer((req, res) => void handleRequest(req, res)))
+      try {
+        await listenForAgentHooks(
+          server,
+          0,
+          isCurrent,
+          () => {
+            const address = server.address()
+            if (address && typeof address === 'object') {
+              this.port = address.port
+            }
+            this.activateClaudeHelperObservations()
+            this.maybeWriteEndpointFile()
+            this.scheduleReplayTranscriptPolls()
+          },
+          (error) => console.error('[agent-hooks] server error', error)
+        )
+      } catch (error) {
+        this.rollbackTransportStart()
+        throw error
+      }
+      if (isCurrent() && this.statusHooksEnabled) {
+        this.startOpenCodeBinderLoop()
+      }
     }
-    if (isCurrent() && this.statusHooksEnabled) {
-      this.startOpenCodeBinderLoop()
-    }
+    await (this.heldIngress ? undefined : openIngress())
+  }
+
+  /** Opens the listener, endpoint file and replay polls a `holdIngress` start left closed. Only once that `start` has resolved. */
+  async openHeldIngress(): Promise<void> {
+    const open = this.heldIngress
+    this.heldIngress = null
+    await open?.()
   }
 
   private rollbackTransportStart(): void {
+    this.heldIngress = null
     this.replayTranscriptPolls.clear()
     this.server?.close()
     this.server = null

@@ -6,8 +6,19 @@ import type { AcpSubagents } from './acp-subagents'
 import type { AcpTurnFailures } from './acp-turn-failures'
 import type { AgentJournalTurnScope } from '../../../shared/agent-session/journal/agent-session-journal-turn-scope'
 import type { AcpToolTimeline } from './acp-tool-timeline'
-import type { SessionNotification } from '../generated/acp-protocol.generated'
+import type { SessionNotification, SessionUpdate } from '../generated/acp-protocol.generated'
 import { acpNamedTextKey } from './acp-turn-messages'
+
+/** Updates that prove the planner advanced past a still-running execute call in the same turn. */
+function advancesPastRunningExecute(update: SessionUpdate): boolean {
+  if (
+    update.sessionUpdate === 'agent_message_chunk' ||
+    update.sessionUpdate === 'agent_thought_chunk'
+  ) {
+    return update.content.type !== 'text' || update.content.text.length > 0
+  }
+  return update.sessionUpdate === 'plan' || update.sessionUpdate === 'tool_call'
+}
 
 /** Updates that open the turn they belong to. */
 export const ACP_SUBSTANTIVE_UPDATES = [
@@ -45,13 +56,28 @@ export function acpSessionUpdate(
   if (retry) {
     return retry
   }
+  const handedOff =
+    turn !== undefined &&
+    context.dialect.inTurnBackgroundExecute &&
+    advancesPastRunningExecute(update)
+      ? context.tools.background(turn, join.join, {
+          executeOnly: true,
+          excludeCallId: update.sessionUpdate === 'tool_call' ? update.toolCallId : undefined,
+          liveInTurn: true,
+          at
+        })
+      : null
+  const prefix =
+    handedOff && handedOff.tasks.length > 0
+      ? [...handedOff.events, ...context.backgroundTasks.translate(handedOff.tasks, join.join)]
+      : []
   switch (update.sessionUpdate) {
     case 'agent_message_chunk':
     case 'agent_thought_chunk': {
       const channel = update.sessionUpdate === 'agent_thought_chunk' ? 'reasoning' : 'assistant'
-      return update.content.type === 'text'
-        ? [
-            {
+      const body: ProviderTimelineEvent =
+        update.content.type === 'text'
+          ? {
               type: 'text.delta',
               item: context.messageKey
                 ? { id: context.messageKey }
@@ -72,8 +98,8 @@ export function acpSessionUpdate(
                   : {})
               }
             }
-          ]
-        : [{ type: 'provider.frame', frameKind: update.sessionUpdate, payload: update, ...join }]
+          : { type: 'provider.frame', frameKind: update.sessionUpdate, payload: update, ...join }
+      return [...prefix, body]
     }
     case 'user_message_chunk':
       // The original send already owns a journal row.
@@ -83,9 +109,9 @@ export function acpSessionUpdate(
       const { tools, dialect, backgroundTasks, subagents } = context
       const backgrounded = tools.backgroundTask(update, dialect, at)
       if (backgrounded) {
-        return backgroundTasks.translate([backgrounded], join.join)
+        return [...prefix, ...backgroundTasks.translate([backgrounded], join.join)]
       }
-      const events = tools.translate(update, dialect, join.join)
+      const events = tools.translate(update, dialect, join.join, at)
       const tool = events[0]
       const body = tool && 'body' in tool && tool.body?.kind === 'tool-call' ? tool.body : null
       const call = body ? tools.wholeCall(update.toolCallId, body) : null
@@ -95,10 +121,16 @@ export function acpSessionUpdate(
       const tasks = (call ? (dialect.toolBackgroundTasks?.(update, call) ?? []) : []).filter(
         (task) => !subagents.has(task.taskId)
       )
-      return [...events, ...backgroundTasks.translate(tasks, join.join), ...subagentEvents]
+      return [
+        ...prefix,
+        ...events,
+        ...backgroundTasks.translate(tasks, join.join),
+        ...subagentEvents
+      ]
     }
     case 'plan':
       return [
+        ...prefix,
         {
           type: 'item.update',
           item: `plan:${turn ?? 'thread'}`,

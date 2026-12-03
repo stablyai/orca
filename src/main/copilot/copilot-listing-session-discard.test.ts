@@ -229,11 +229,12 @@ describe('COPILOT_LAUNCH_SPEC model discovery', () => {
       { variable: 'COPILOT_HOME', path: copilotHome },
       { workspacePath: '/work/user-repo' }
     )
+    const folderStillExists = existsSync(observedCwd)
 
     expect(observedCwd).not.toBe('/work/user-repo')
     expect(result.models.map((m) => m.id)).toEqual(['auto', 'claude-sonnet-5.5'])
     expect(result.models[0]?.description).toBe('Automatic')
-    expect(existsSync(observedCwd)).toBe(false)
+    expect(folderStillExists).toBe(false)
     expect(existsSync(listingSessionPaths!.sessionDir)).toBe(false)
     expect(existsSync(listingSessionPaths!.lockPath)).toBe(false)
     expect(existsSync(userSession.sessionDir)).toBe(true)

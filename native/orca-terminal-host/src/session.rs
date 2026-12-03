@@ -2,6 +2,7 @@ use crate::emulator::HeadlessEmulator;
 #[cfg(unix)]
 use crate::handover::{AdoptedChildKiller, HandoverSessionMeta};
 use crate::process_inspect;
+use crate::windows_pwsh::{self, is_powershell_family, shell_base_name};
 use crate::protocol::{
     CreateOrAttachPayload, PendingOutputRecord, SessionInfo, TakePendingOutputResult,
     TerminalSnapshot, TerminalVisibleProjectionSnapshot, MAX_TERMINAL_COLS, MAX_TERMINAL_ROWS,
@@ -21,7 +22,19 @@ const MAX_PENDING_RECORDS: usize = 4096;
 const PAUSE_FAILSAFE: Duration = Duration::from_secs(5);
 
 pub type StreamSink = Arc<dyn Fn(StreamEvent) + Send + Sync>;
-pub type ExitCallback = Arc<dyn Fn(&str, &str) + Send + Sync>;
+pub type ExitCallback = Arc<dyn Fn(&str, &str, i32) + Send + Sync>;
+
+#[cfg(unix)]
+pub struct UnixProcessObservation {
+    pub observation_epoch: u64,
+    pub shell_pid: Option<u32>,
+    pub shell_start_identity: Option<u64>,
+    pub tty: Option<String>,
+    pub foreground_pgrp: Option<i32>,
+    pub foreground_process: Option<String>,
+    pub foreground_process_start_identity: Option<u64>,
+    pub has_bg_children: bool,
+}
 
 pub enum StreamEvent {
     Data {
@@ -302,41 +315,61 @@ impl PtySession {
 
         let wsl_distro = resolve_wsl_distro(req);
         let (shell, shell_args, shell_fell_back) = resolve_shell(req, wsl_distro.as_deref());
-        let mut cmd = CommandBuilder::new(&shell);
-        for arg in &shell_args {
-            cmd.arg(arg);
-        }
-        if wsl_distro.is_none() {
-            if let Some(ref cwd) = req.cwd {
-                if !cwd.is_empty() {
-                    cmd.cwd(cwd);
+        let pane_key = req
+            .env
+            .as_ref()
+            .and_then(|env| env.get("ORCA_PANE_KEY").cloned());
+        let build_command = |program: &str, args: &[String]| {
+            let mut cmd = CommandBuilder::new(program);
+            for arg in args {
+                cmd.arg(arg);
+            }
+            if wsl_distro.is_none() {
+                if let Some(ref cwd) = req.cwd {
+                    if !cwd.is_empty() {
+                        cmd.cwd(cwd);
+                    }
                 }
             }
-        }
-        if let Some(ref to_delete) = req.env_to_delete {
-            for key in to_delete {
-                cmd.env_remove(key);
-            }
-        }
-        cmd.env("TERM", "xterm-256color");
-        cmd.env("COLORTERM", "truecolor");
-        let mut pane_key = None;
-        if let Some(ref extra_env) = req.env {
-            for (k, v) in extra_env {
-                if k == "ORCA_PANE_KEY" {
-                    pane_key = Some(v.clone());
+            if let Some(ref to_delete) = req.env_to_delete {
+                for key in to_delete {
+                    cmd.env_remove(key);
                 }
-                cmd.env(k, v);
             }
-        }
-        if shell_fell_back {
-            cmd.env("SHELL", &shell);
-        }
-
-        let mut child = pair
-            .slave
-            .spawn_command(cmd)
-            .map_err(|err| format!("spawn PTY command failed: {err}"))?;
+            cmd.env("TERM", "xterm-256color");
+            cmd.env("COLORTERM", "truecolor");
+            if let Some(ref extra_env) = req.env {
+                for (k, v) in extra_env {
+                    cmd.env(k, v);
+                }
+            }
+            if shell_fell_back {
+                cmd.env("SHELL", program);
+            }
+            cmd
+        };
+        let mut child = match pair.slave.spawn_command(build_command(&shell, &shell_args)) {
+            Ok(child) => child,
+            Err(err) => match windows_pwsh::powershell_spawn_fallback(
+                &shell,
+                std::env::var("SystemRoot").ok().as_deref(),
+            )
+            .filter(|_| cfg!(windows))
+            {
+                // Node's chain also retries inbox PowerShell, so a missing pwsh never leaves a dead tab.
+                Some(fallback) => {
+                    pair.slave
+                        .spawn_command(build_command(
+                            &fallback,
+                            &powershell_fallback_args(req.command.as_deref()),
+                        ))
+                        .map_err(|retry| {
+                            format!("spawn PTY command failed: {err}; {fallback} fallback: {retry}")
+                        })?
+                }
+                None => return Err(format!("spawn PTY command failed: {err}")),
+            },
+        };
         let pid = child.process_id();
         let killer = child.clone_killer();
         let mut reader = match pair.master.try_clone_reader() {
@@ -656,7 +689,7 @@ impl PtySession {
                     .and_then(|g| *g)
                     .unwrap_or(0);
                 session_ref.is_alive.store(false, Ordering::Release);
-                on_exit(&session_id, &incarnation_id);
+                on_exit(&session_id, &incarnation_id, exit_code);
                 // Drop the last Arc<PtySession> (freeing the VT grid) before returning pages to the OS.
                 drop(session_ref);
                 sink(StreamEvent::Exit {
@@ -900,7 +933,7 @@ impl PtySession {
                     });
                 }
                 session_ref.is_alive.store(false, Ordering::Release);
-                on_exit(&session_id, &incarnation_id);
+                on_exit(&session_id, &incarnation_id, 0);
                 drop(session_ref);
                 sink(StreamEvent::Exit {
                     session_id,
@@ -1264,17 +1297,68 @@ impl PtySession {
         }
         #[cfg(unix)]
         {
-            let master_fd = self
+            let pgrp = self
                 .master
                 .lock()
                 .ok()
-                .and_then(|m| m.as_ref().and_then(|inner| inner.as_raw_fd()));
-            process_inspect::foreground_process_name(master_fd, self.pid)
+                .and_then(|m| m.as_ref().and_then(|inner| process_inspect::foreground_pgrp(inner.as_raw_fd())));
+            process_inspect::foreground_process_name_from_pgrp(pgrp, self.pid)
         }
         #[cfg(not(unix))]
         {
             process_inspect::foreground_process_name(self.pid)
         }
+    }
+
+    #[cfg(unix)]
+    pub fn observe_unix_process<F: FnOnce() -> u64>(
+        &self,
+        alloc_epoch: F,
+    ) -> Option<UnixProcessObservation> {
+        if !self.is_alive() {
+            return None;
+        }
+        // Allocate the epoch under the master lock alongside tcgetpgrp so overlapping
+        // inspections on the same PTY cannot assign a higher epoch to an older observation.
+        let (observation_epoch, tty, foreground_pgrp) = match self.master.lock() {
+            Ok(m) => {
+                let fd = m.as_ref().and_then(PtyMasterHandle::as_raw_fd);
+                let tty = process_inspect::tty_name(fd);
+                let pgrp = process_inspect::foreground_pgrp(fd);
+                let epoch = alloc_epoch();
+                (epoch, tty, pgrp)
+            }
+            Err(_) => (alloc_epoch(), None, None),
+        };
+        let live_shell_start = self.pid.and_then(process_inspect::process_start_identity);
+        // Reject a recycled PID if the live start identity no longer matches the spawned shell.
+        let shell_start_identity = match (live_shell_start, self.pid_start_identity) {
+            (Some(live), Some(expected)) if live != expected => None,
+            (live, _) => live,
+        };
+        let foreground_process =
+            process_inspect::foreground_process_name_from_pgrp(foreground_pgrp, self.pid);
+        let foreground_process_start_identity = foreground_pgrp
+            .filter(|&pgrp| pgrp > 0)
+            .and_then(|pgrp| {
+                let pgrp_u32 = pgrp as u32;
+                if self.pid == Some(pgrp_u32) {
+                    shell_start_identity
+                } else {
+                    process_inspect::process_start_identity(pgrp_u32)
+                }
+            });
+        let has_bg_children = self.pid.is_some_and(process_inspect::has_child_processes);
+        Some(UnixProcessObservation {
+            observation_epoch,
+            shell_pid: self.pid,
+            shell_start_identity,
+            tty,
+            foreground_pgrp,
+            foreground_process,
+            foreground_process_start_identity,
+            has_bg_children,
+        })
     }
 
     pub fn has_child_processes(&self) -> bool {
@@ -1596,6 +1680,7 @@ fn resolve_windows_shell_command_args(
     wsl_distro: Option<&str>,
     cwd: Option<&str>,
     ps_impl: Option<&str>,
+    find_pwsh: &dyn Fn() -> Option<String>,
 ) -> (String, Vec<String>) {
     if let Some(distro) = wsl_distro {
         let mut args = vec!["-d".to_string(), distro.to_string()];
@@ -1618,28 +1703,34 @@ fn resolve_windows_shell_command_args(
     }
 
     let mut chosen = shell.to_string();
-    let base = chosen
-        .rsplit(['\\', '/'])
-        .next()
-        .unwrap_or(&chosen)
-        .to_ascii_lowercase();
-    if matches!(base.as_str(), "powershell.exe" | "powershell" | "pwsh.exe" | "pwsh") {
-        if let Some(impl_name) = ps_impl {
-            match impl_name.to_ascii_lowercase().as_str() {
-                "pwsh" | "pwsh.exe" => chosen = "pwsh.exe".to_string(),
-                "powershell" | "powershell.exe" | "windows-powershell" => {
-                    chosen = "powershell.exe".to_string()
+    if is_powershell_family(&chosen) {
+        let is_pwsh = shell_base_name(&chosen).starts_with("pwsh");
+        // A path of the requested family is the exe main already resolved; keep it.
+        let bare = !chosen.contains(['\\', '/']);
+        match ps_impl.map(str::to_ascii_lowercase).as_deref() {
+            Some("pwsh" | "pwsh.exe") if bare || !is_pwsh => chosen = "pwsh.exe".to_string(),
+            Some("powershell" | "powershell.exe" | "windows-powershell") if bare || is_pwsh => {
+                chosen = "powershell.exe".to_string()
+            }
+            Some("auto") if bare => {
+                if let Some(pwsh) = find_pwsh() {
+                    chosen = pwsh;
                 }
-                _ => {}
+            }
+            _ => {}
+        }
+        // A bare pwsh goes through PATH, where the Store alias stub may sit; spawn the found exe or
+        // inbox PowerShell, as Node does when 7+ is missing.
+        if shell_base_name(&chosen).starts_with("pwsh") && !chosen.contains(['\\', '/']) {
+            match find_pwsh() {
+                Some(pwsh) => chosen = pwsh,
+                // Args configured for pwsh may be pwsh-only; same rule as the spawn retry.
+                None => return ("powershell.exe".to_string(), powershell_fallback_args(command)),
             }
         }
     }
 
-    let final_base = chosen
-        .rsplit(['\\', '/'])
-        .next()
-        .unwrap_or(&chosen)
-        .to_ascii_lowercase();
+    let final_base = shell_base_name(&chosen);
     if let Some(cmd) = command.filter(|c| !c.is_empty()) {
         let args = if matches!(
             final_base.as_str(),
@@ -1671,6 +1762,21 @@ fn resolve_windows_shell_command_args(
     (chosen, args)
 }
 
+/// Args for inbox PowerShell standing in for a missing or failed pwsh: Orca's own startup args, without the user's custom shell
+/// args, which may be pwsh-only (e.g. `-WorkingDirectory`) and make 5.1 exit at once.
+fn powershell_fallback_args(command: Option<&str>) -> Vec<String> {
+    resolve_windows_shell_command_args(
+        "powershell.exe",
+        command,
+        None,
+        None,
+        None,
+        None,
+        &|| None,
+    )
+    .1
+}
+
 /// Returns the program, its args, and whether a missing Unix shell was replaced by a fallback.
 fn resolve_shell(
     req: &CreateOrAttachPayload,
@@ -1678,6 +1784,11 @@ fn resolve_shell(
 ) -> (String, Vec<String>, bool) {
     #[cfg(windows)]
     {
+        let terminal_path = req.env.as_ref().and_then(|env| {
+            env.iter()
+                .find(|(key, _)| key.eq_ignore_ascii_case("PATH"))
+                .map(|(_, value)| value.clone())
+        });
         let default_shell = req
             .shell_override
             .clone()
@@ -1703,6 +1814,7 @@ fn resolve_shell(
             wsl_distro,
             req.cwd.as_deref(),
             req.terminal_windows_power_shell_implementation.as_deref(),
+            &|| windows_pwsh::find_installed_pwsh(terminal_path.as_deref()),
         );
         (shell, args, false)
     }
@@ -1751,7 +1863,10 @@ fn resolve_unix_shell_path(shell: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{decode_utf8_stream, filter_startup_queries, resolve_windows_shell_command_args};
+    use super::{
+        decode_utf8_stream, filter_startup_queries, powershell_fallback_args,
+        resolve_windows_shell_command_args,
+    };
 
     fn next_rand(state: &mut u64) -> u64 {
         *state ^= *state << 13;
@@ -1855,6 +1970,71 @@ mod tests {
     }
 
     #[test]
+    fn windows_powershell_auto_uses_found_pwsh_and_keeps_resolved_paths() {
+        let pwsh = r"C:\Program Files\PowerShell\7\pwsh.exe";
+        let inbox = r"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe";
+        let resolve = |shell: &str, ps_impl: &str, found: Option<&str>| {
+            let found = found.map(str::to_string);
+            resolve_windows_shell_command_args(
+                shell,
+                None,
+                None,
+                None,
+                None,
+                Some(ps_impl),
+                &|| found.clone(),
+            )
+            .0
+        };
+        // STA-21938: Auto opened 5.1 even with pwsh installed.
+        assert_eq!(resolve("powershell.exe", "auto", Some(pwsh)), pwsh);
+        assert_eq!(resolve("powershell.exe", "auto", None), "powershell.exe");
+        assert_eq!(resolve("powershell.exe", "pwsh.exe", Some(pwsh)), pwsh);
+        assert_eq!(resolve("powershell.exe", "pwsh.exe", None), "powershell.exe");
+        assert_eq!(resolve("pwsh.exe", "auto", None), "powershell.exe");
+        // Main sends an absolute path with its settled implementation; neither is rewritten.
+        assert_eq!(resolve(pwsh, "pwsh.exe", None), pwsh);
+        assert_eq!(resolve(inbox, "powershell.exe", Some(pwsh)), inbox);
+        assert_eq!(resolve(inbox, "auto", Some(pwsh)), inbox);
+    }
+
+    #[test]
+    fn powershell_fallback_drops_user_shell_args_but_keeps_the_startup_command() {
+        let user_args = vec!["-WorkingDirectory".to_string(), "~".to_string()];
+        let pwsh = r"C:\Program Files\PowerShell\7\pwsh.exe";
+        let (_, primary) = resolve_windows_shell_command_args(
+            pwsh,
+            None,
+            Some(&user_args),
+            None,
+            None,
+            None,
+            &|| None,
+        );
+        assert_eq!(primary, user_args);
+        assert_eq!(powershell_fallback_args(None), vec!["-NoLogo"]);
+        // Discovery finding no pwsh drops the configured args too; a found pwsh keeps them.
+        let resolve = |found: Option<&str>| {
+            let found = found.map(str::to_string);
+            resolve_windows_shell_command_args(
+                "powershell.exe",
+                None,
+                Some(&user_args),
+                None,
+                None,
+                Some("pwsh.exe"),
+                &|| found.clone(),
+            )
+        };
+        assert_eq!(resolve(None), ("powershell.exe".to_string(), vec!["-NoLogo".to_string()]));
+        assert_eq!(resolve(Some(pwsh)), (pwsh.to_string(), user_args.clone()));
+        assert_eq!(
+            powershell_fallback_args(Some("claude")),
+            vec!["-NoLogo", "-Command", "claude"]
+        );
+    }
+
+    #[test]
     fn windows_shell_args_respect_powershell_bash_cmd_and_wsl() {
         let (sh, args) = resolve_windows_shell_command_args(
             "powershell.exe",
@@ -1863,8 +2043,9 @@ mod tests {
             None,
             None,
             Some("pwsh"),
+            &|| Some(r"C:\Program Files\PowerShell\7\pwsh.exe".to_string()),
         );
-        assert_eq!(sh, "pwsh.exe");
+        assert_eq!(sh, r"C:\Program Files\PowerShell\7\pwsh.exe");
         assert_eq!(args, vec!["-NoLogo", "-Command", "echo hi"]);
 
         let (sh, args) = resolve_windows_shell_command_args(
@@ -1874,6 +2055,7 @@ mod tests {
             None,
             None,
             None,
+            &|| None,
         );
         assert_eq!(sh, r"C:\Program Files\Git\bin\bash.exe");
         assert_eq!(args, vec!["-c", "echo hi"]);
@@ -1885,6 +2067,7 @@ mod tests {
             None,
             None,
             None,
+            &|| None,
         );
         assert_eq!(sh, "cmd.exe");
         assert_eq!(args, vec!["/d", "/c", "echo hi"]);
@@ -1896,6 +2079,7 @@ mod tests {
             Some("Ubuntu"),
             Some(r"\\wsl.localhost\Ubuntu\home\user\repo"),
             None,
+            &|| None,
         );
         assert_eq!(sh, "wsl.exe");
         assert_eq!(
