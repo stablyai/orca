@@ -20,7 +20,7 @@ import {
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { agentTaskGroupHostRow, selectWorkspaceAgentTaskGroups } from './agent-task-group-source'
-import { writeAgentTaskGroupsToHost } from './agent-task-group-host-write'
+import { pendingAgentTaskGroups, writeAgentTaskGroupsToHost } from './agent-task-group-host-write'
 import { agentTaskGroupMoveInFlight } from './agent-task-group-host-move'
 
 type AgentTaskGroupActions = Pick<
@@ -109,7 +109,11 @@ export function createAgentTaskGroupActions(
     const worktreeId = getWorktreeIdFromHostIdentity(workspaceKey)
     const executionHostId = getExecutionHostIdFromWorktreeHostIdentity(workspaceKey)
     const hostRow = agentTaskGroupHostRow(state, worktreeId, executionHostId)
-    const current = selectWorkspaceAgentTaskGroups(state, worktreeId, executionHostId)
+    // While writes are pending, the newest set sent or queued holds edits a refetched row may lack.
+    const pendingSet = hostRow ? pendingAgentTaskGroups(workspaceKey) : undefined
+    const current = pendingSet
+      ? (pendingSet.groups ?? undefined)
+      : selectWorkspaceAgentTaskGroups(state, worktreeId, executionHostId)
     // Groups kept on this device are checked against all of them, so the workspace cap holds.
     const before: AgentTaskGroupsByWorkspace = !hostRow
       ? state.agentTaskGroupsByWorkspace
