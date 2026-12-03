@@ -7,7 +7,7 @@ import path from 'node:path'
 const MAX_SCANNED_BYTES = 50 * 1024 * 1024
 
 function isGone(error: unknown): boolean {
-  const code = (error as NodeJS.ErrnoException | null)?.code
+  const code = error instanceof Error && 'code' in error ? error.code : undefined
   return code === 'ENOENT' || code === 'ENOTDIR'
 }
 

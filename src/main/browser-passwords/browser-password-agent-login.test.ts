@@ -19,6 +19,7 @@ import type {
 } from '../../shared/browser/passwords/browser-password-agent-access'
 import type { BrowserPasswordAgentDecision } from './browser-password-agent-approval'
 import {
+  BROWSER_PASSWORD_AGENT_SHORT_PASSWORD_DETAIL,
   loginWithBrowserPasswordForAgent,
   listBrowserPasswordLoginsForAgent,
   type BrowserPasswordAgentLoginDeps,
@@ -32,6 +33,7 @@ import {
   resetBrowserPasswordAgentPageGuardsForTests
 } from './browser-password-agent-page-guard'
 import type { BrowserPasswordLoginOutcome } from './browser-password-login-tracker'
+import { browserPasswordAgentFilledValues } from './browser-password-agent-filled-values'
 import type { BrowserPasswordStoreResult } from './browser-password-vault-file'
 import type { WebContents } from 'electron'
 import { LOCAL_CLI_RPC_CALLER } from '../runtime/rpc/callers/rpc-caller-identity'
@@ -55,6 +57,7 @@ type Scenario = {
   verdict?: BrowserPasswordLoginOutcome
   challengeAfter?: boolean
   duringDecision?: (frame: { origin: string }) => void
+  password?: string
 }
 
 function isFillRequest(request: { requestId: string }): request is BrowserPasswordAgentFillRequest {
@@ -78,7 +81,7 @@ function setup(scenario: Scenario = {}) {
     })),
     getPassword: vi.fn((_id: string): BrowserPasswordStoreResult<string> => ({
       ok: true,
-      value: SECRET
+      value: scenario.password ?? SECRET
     })),
     markUsed: vi.fn()
   }
@@ -151,6 +154,30 @@ describe('loginWithBrowserPasswordForAgent', () => {
     expect(t.fillRequests[0]).toMatchObject({ username: 'alice', password: SECRET, submit: true })
     expect(JSON.stringify(result)).not.toContain(SECRET)
     expect(t.vault.markUsed).toHaveBeenCalledWith('e1')
+  })
+
+  it('keeps the filled value for reply scrubbing from the moment of the fill', async () => {
+    const t = setup({ fill: 'filled' })
+    expect(browserPasswordAgentFilledValues()).toEqual([])
+    const result = await loginWithBrowserPasswordForAgent(t.input({ submit: false }), t.deps)
+    expect(result.status).toBe('filled')
+    expect(browserPasswordAgentFilledValues()).toEqual([SECRET])
+  })
+
+  it('a password under 8 characters is not filled: needs_human, page left as it was', async () => {
+    const short = 'Zq-7731'
+    const t = setup({ password: short })
+    const result = await loginWithBrowserPasswordForAgent(t.input(), t.deps)
+    expect(result).toEqual({
+      status: 'needs_human',
+      entryId: 'e1',
+      detail: BROWSER_PASSWORD_AGENT_SHORT_PASSWORD_DETAIL
+    })
+    expect(JSON.stringify(result)).not.toContain(short)
+    expect(t.fillRequests).toHaveLength(0)
+    expect(browserPasswordAgentFilledValues()).toEqual([])
+    expect(() => assertBrowserPasswordAgentMayRead(GUEST_ID, '`get value`')).not.toThrow()
+    expect(t.audits).toEqual([expect.objectContaining({ result: 'needs_human', entryId: 'e1' })])
   })
 
   it('reports failed once and never fills again', async () => {
