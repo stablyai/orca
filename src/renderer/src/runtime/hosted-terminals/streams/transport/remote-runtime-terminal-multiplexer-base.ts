@@ -87,6 +87,7 @@ export abstract class RemoteRuntimeTerminalMultiplexerBase {
       return this.connectPromise
     }
     const connectPromise = new Promise<void>((resolve, reject) => {
+      let startFailure: Error | undefined
       this.readyResolver = resolve
       this.readyRejecter = reject
       recordE2eRemoteTransportSubscribe()
@@ -102,6 +103,9 @@ export abstract class RemoteRuntimeTerminalMultiplexerBase {
           {
             onResponse: (response) => this.handleResponse(response),
             onBinary: (bytes) => this.handleBinary(bytes),
+            onStartError: ({ code, message }) => {
+              startFailure = Object.assign(new Error(message), { code })
+            },
             onError: (error) => {
               if (isRecoverableRemoteRuntimeConnectionError(error)) {
                 this.handleClose(error.message)
@@ -128,8 +132,10 @@ export abstract class RemoteRuntimeTerminalMultiplexerBase {
             this.readyRejecter = null
           }
           // Why: a pane retries on this rejection; it must find the re-read pairing, not the stale one.
-          await refreshRuntimeEnvironmentsAfterPairingChange(error)
-          reject(error instanceof Error ? error : new Error(String(error)))
+          const failure =
+            startFailure ?? (error instanceof Error ? error : new Error(String(error)))
+          await refreshRuntimeEnvironmentsAfterPairingChange(failure)
+          reject(failure)
         })
     })
     this.connectPromise = connectPromise

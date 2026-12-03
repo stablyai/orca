@@ -1,3 +1,4 @@
+import type { RuntimeEnvironmentSubscriptionStartResult } from '../../shared/remote-runtime/requests/remote-runtime-subscription-contract'
 import type { RuntimeRpcResponse } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 
 type RuntimeEnvironmentSubscribeArgs = {
@@ -12,10 +13,12 @@ type RuntimeEnvironmentSubscribeArgs = {
   wake?: boolean
 }
 
-type RuntimeEnvironmentSubscriptionCallbacks = {
+export type RuntimeEnvironmentSubscriptionCallbacks = {
   onResponse: (response: RuntimeRpcResponse<unknown>) => void
   onBinary?: (bytes: Uint8Array<ArrayBufferLike>) => void
   onError?: (error: { code: string; message: string }) => void
+  /** Electron drops custom Error properties when a rejected promise crosses contextBridge. */
+  onStartError?: (error: { code: string; message: string }) => void
   onClose?: () => void
 }
 
@@ -144,9 +147,13 @@ export async function subscribeRuntimeEnvironmentFromPreload(
     const result = (await ipc.invoke('runtimeEnvironments:subscribe', {
       ...args,
       subscriptionId
-    })) as { subscriptionId: string; requestId: string }
-    if (result.subscriptionId !== subscriptionId) {
+    })) as RuntimeEnvironmentSubscriptionStartResult
+    if ('error' in result) {
       releaseCurrentSubscription()
+      callbacks.onStartError?.(result.error)
+      throw new Error(result.error.message)
+    }
+    if (result.subscriptionId !== subscriptionId) {
       throw new Error('Runtime environment subscription id mismatch')
     }
   } catch (error) {

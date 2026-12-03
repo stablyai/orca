@@ -7,6 +7,10 @@ import type {
   RemoteRuntimeOutboundQueueOptions
 } from './remote-runtime-subscription-outbound'
 
+export type RuntimeEnvironmentSubscriptionStartResult =
+  | { subscriptionId: string; requestId: string }
+  | { error: Pick<RemoteRuntimeClientError, 'code' | 'message'> }
+
 export type RemoteRuntimeTransportSubscription = {
   requestId: string
   close: () => void
