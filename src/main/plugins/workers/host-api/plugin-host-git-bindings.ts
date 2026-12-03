@@ -1,4 +1,5 @@
 import type { z } from 'zod'
+import { posix } from 'node:path'
 import { stripCredentialsFromMessage } from '../../../../shared/git/remotes/git-remote-error'
 import type { GitBranchChangeStatus } from '../../../../shared/git/status/git-status-types'
 import { PLUGIN_HOST_API } from '../../../../shared/plugins/workers/plugin-host-api'
@@ -177,13 +178,16 @@ export const PLUGIN_GIT_HOST_HANDLERS = {
   }),
   'editor.openDiff': bind(api['editor.openDiff'], async (params, ctx) => {
     ctx.scope.assertActive()
+    // Why normalise first: Git lists entries by canonical path, and the renderer opens the tab by
+    // the same path, so `src//a.ts` and `src/./a.ts` must reach it as `src/a.ts`.
+    const path = posix.normalize(params.path)
     if (params.target === 'WIP') {
       // Why no Git read: the plugin already knows the row's staged side from `git.status`.
       await pluginHostRenderer(ctx.services).openDiff({
         kind: 'open-diff',
         workspaceId: params.workspaceId,
         repo: params.repo,
-        path: params.path,
+        path,
         source: { kind: 'worktree', staged: params.staged === true }
       })
       return { opened: true as const }
@@ -195,21 +199,24 @@ export const PLUGIN_GIT_HOST_HANDLERS = {
       params: { commitId: params.target },
       ...(ctx.scope.signal ? { signal: ctx.scope.signal } : {})
     })
-    if (answer.summary.status !== 'ready') {
+    // A root commit has no parent to compare against; its diff is the empty tree, not this commit.
+    if (answer.summary.status !== 'ready' || answer.summary.parentOid === null) {
       throw new PluginHostCallError('action_failed', `commit ${params.target} cannot be compared`)
     }
-    const entry = answer.entries.find((item) => item.path === params.path)
+    const entry = answer.entries.find((item) => item.path === path)
     if (!entry) {
       throw new PluginHostCallError(
         'action_failed',
-        `${params.path} is not part of commit ${params.target}`
+        `${path} is not part of commit ${params.target}`
       )
     }
+    // The plugin may have lost approval while the commit was read.
+    ctx.scope.assertActive()
     await pluginHostRenderer(ctx.services).openDiff({
       kind: 'open-diff',
       workspaceId: params.workspaceId,
       repo: params.repo,
-      path: params.path,
+      path,
       source: {
         kind: 'commit',
         compare: {

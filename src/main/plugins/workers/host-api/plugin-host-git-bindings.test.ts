@@ -6,7 +6,12 @@ import {
   projectGitStatusAnswer
 } from './plugin-host-git-projections'
 import { PLUGIN_GIT_SUBJECT_MAX_LENGTH } from '../../../../shared/plugins/workers/plugin-host-api-git'
-import { PluginHostCallError, UNSCOPED_PLUGIN_HOST_CALL } from './plugin-host-call-scope'
+import {
+  PluginHostCallError,
+  pluginHostCallRevoked,
+  UNSCOPED_PLUGIN_HOST_CALL
+} from './plugin-host-call-scope'
+import type { PluginHostCallScope } from './plugin-host-call-scope'
 import type { PluginHostMethodContext } from './plugin-host-method-bind'
 import type { PluginHostServices } from './plugin-host-method-bindings'
 
@@ -58,7 +63,7 @@ const commitOid = 'a'.repeat(40)
 const parentOid = 'b'.repeat(40)
 
 /** The bound handler plus the renderer and runtime calls it makes, for one prepared call. */
-function editorOpenDiff(answer?: unknown) {
+function editorOpenDiff(answer?: unknown, scope: PluginHostCallScope = UNSCOPED_PLUGIN_HOST_CALL) {
   const runtimeRpc = vi.fn().mockResolvedValue(answer)
   const openDiff = vi.fn(async () => {})
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handlers under test read only runtimeRpc and renderer from this services bag.
@@ -75,7 +80,7 @@ function editorOpenDiff(answer?: unknown) {
     pluginId: 'plugin-1',
     surface: 'worker',
     services,
-    scope: UNSCOPED_PLUGIN_HOST_CALL
+    scope
   }
   const prepare = (params: Record<string, unknown>) =>
     PLUGIN_GIT_HOST_HANDLERS['editor.openDiff'].prepare(params)
@@ -146,6 +151,82 @@ describe('editor.openDiff commit source', () => {
     ).rejects.toMatchObject({ code: 'action_failed' })
     expect(openDiff).not.toHaveBeenCalled()
   })
+
+  it('TC-002-4 refuses a root commit: no parent means no diff to open', async () => {
+    const { openDiff, run } = editorOpenDiff({
+      summary: {
+        commitOid,
+        parentOid: null,
+        compareRef: parentOid,
+        baseRef: parentOid,
+        status: 'ready'
+      },
+      entries: [{ path: 'src/a.ts', status: 'A' }]
+    })
+
+    await expect(
+      run({ workspaceId: 'ws-1', repo: '', path: 'src/a.ts', target: commitOid })
+    ).rejects.toMatchObject({ code: 'action_failed' })
+    expect(openDiff).not.toHaveBeenCalled()
+  })
+
+  it('TC-002-5 matches the commit entry by its canonical path', async () => {
+    const entry = { path: 'src/a.ts', status: 'M' }
+    const { openDiff, run } = editorOpenDiff({
+      summary: { commitOid, parentOid, compareRef: parentOid, baseRef: parentOid, status: 'ready' },
+      entries: [entry]
+    })
+
+    const result = await run({
+      workspaceId: 'ws-1',
+      repo: '',
+      path: 'src//./a.ts',
+      target: commitOid
+    })
+
+    expect(result).toEqual({ value: { opened: true } })
+    expect(openDiff).toHaveBeenCalledWith({
+      kind: 'open-diff',
+      workspaceId: 'ws-1',
+      repo: '',
+      path: 'src/a.ts',
+      source: {
+        kind: 'commit',
+        compare: { commitOid, parentOid, compareRef: parentOid, baseRef: parentOid },
+        entry
+      }
+    })
+  })
+
+  it('TC-002-6 opens no tab when the plugin lost approval while the commit was read', async () => {
+    let active = true
+    const scope: PluginHostCallScope = {
+      assertActive: () => {
+        if (!active) {
+          throw pluginHostCallRevoked()
+        }
+      }
+    }
+    const { runtimeRpc, openDiff, run } = editorOpenDiff(undefined, scope)
+    runtimeRpc.mockImplementation(async () => {
+      active = false
+      return {
+        summary: {
+          commitOid,
+          parentOid,
+          compareRef: parentOid,
+          baseRef: parentOid,
+          status: 'ready'
+        },
+        entries: [{ path: 'src/a.ts', status: 'M' }]
+      }
+    })
+
+    await expect(
+      run({ workspaceId: 'ws-1', repo: '', path: 'src/a.ts', target: commitOid })
+    ).rejects.toMatchObject({ code: 'consent_required' })
+    expect(openDiff).not.toHaveBeenCalled()
+  })
 })
 
 describe('editor.openDiff working-tree source', () => {
@@ -178,7 +259,21 @@ describe('editor.openDiff working-tree source', () => {
     })
   })
 
-  it('TC-003-3 refuses staged together with a commit target before running anything', () => {
+  it('TC-003-3 opens the working-tree diff by the canonical path', async () => {
+    const { openDiff, run } = editorOpenDiff()
+
+    await run({ workspaceId: 'ws-1', repo: '', path: 'src/./a.ts', target: 'WIP' })
+
+    expect(openDiff).toHaveBeenCalledWith({
+      kind: 'open-diff',
+      workspaceId: 'ws-1',
+      repo: '',
+      path: 'src/a.ts',
+      source: { kind: 'worktree', staged: false }
+    })
+  })
+
+  it('TC-003-4 refuses staged together with a commit target before running anything', () => {
     const { runtimeRpc, openDiff, prepare } = editorOpenDiff()
 
     expect(
