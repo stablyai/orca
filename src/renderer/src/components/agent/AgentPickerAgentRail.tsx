@@ -20,8 +20,18 @@ const focusSearch = (from: Element) => {
   return Boolean(target)
 }
 
+// Fades whichever rail edge has more agents past it, so an overflowing rail shows it scrolls.
+const markScrollEdges = (rail: HTMLElement) => {
+  const above = rail.scrollTop > 1
+  const below = rail.scrollTop + rail.clientHeight < rail.scrollHeight - 1
+  const fade = above && below ? 'both' : above ? 'top' : below ? 'bottom' : ''
+  if (rail.dataset.scrollFade !== fade) {
+    rail.dataset.scrollFade = fade
+  }
+}
+
 // The browsed agent stays in view as the menu settles its height; the user's own scrolling is left alone.
-const revealSelectedAgent = (rail: HTMLElement | null) => {
+const bindAgentRailScroll = (rail: HTMLElement | null) => {
   if (!rail) {
     return
   }
@@ -35,10 +45,16 @@ const revealSelectedAgent = (rail: HTMLElement | null) => {
     } else if (target && target.offsetTop < rail.scrollTop) {
       rail.scrollTop = target.offsetTop
     }
+    markScrollEdges(rail)
   }
+  const onScroll = () => markScrollEdges(rail)
+  rail.addEventListener('scroll', onScroll, { passive: true })
   const observer = new ResizeObserver(reveal)
   observer.observe(rail)
-  return () => observer.disconnect()
+  return () => {
+    observer.disconnect()
+    rail.removeEventListener('scroll', onScroll)
+  }
 }
 
 const focusOnMount = (node: HTMLElement | null) => node?.focus({ preventScroll: true })
@@ -103,7 +119,7 @@ export function AgentPickerAgentRail({
       style={{ height: `max(${PANE_MIN_HEIGHT}, ${railHeight}px)` }}
     >
       <AgentPickerAgentList {...rail} />
-      <div className="relative min-w-0 flex-1">
+      <div className="relative min-w-0 flex-1 border-l border-border">
         {/* Why: the model list fills the rail's height; at the smallest height the pane scrolls whole. */}
         <div
           ref={paneRef}
@@ -128,11 +144,11 @@ function AgentPickerAgentList({
   const t = useTranslate()
   return (
     <div
-      ref={revealSelectedAgent}
+      ref={bindAgentRailScroll}
       role="tablist"
       aria-orientation="vertical"
       aria-label={t('agentPicker.agents', 'Agents')}
-      className="relative flex w-[41px] shrink-0 flex-col overflow-y-auto border-r border-border py-1 scrollbar-sleek"
+      className="relative flex w-10 shrink-0 flex-col overflow-y-auto py-1 scrollbar-sleek data-[scroll-fade=both]:[mask-image:linear-gradient(to_bottom,transparent,#000_20px,#000_calc(100%-20px),transparent)] data-[scroll-fade=bottom]:[mask-image:linear-gradient(to_bottom,#000_calc(100%-20px),transparent)] data-[scroll-fade=top]:[mask-image:linear-gradient(to_bottom,transparent,#000_20px)]"
       onKeyDown={(event) => {
         if (event.key === 'Escape') {
           return
