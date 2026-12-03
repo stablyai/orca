@@ -29,7 +29,7 @@ export function read(
     ...(typeof host.compactWorktreeCards === 'boolean'
       ? { compactWorktreeCards: host.compactWorktreeCards }
       : {}),
-    ...(typeof host.experimentalNewWorktreeCardStyle === 'boolean'
+    ...(environmentStillActive && typeof host.experimentalNewWorktreeCardStyle === 'boolean'
       ? { experimentalNewWorktreeCardStyle: host.experimentalNewWorktreeCardStyle }
       : {}),
     // Why: a host older than v2 draws v1 and still offers the card-style switch, so mirror that.

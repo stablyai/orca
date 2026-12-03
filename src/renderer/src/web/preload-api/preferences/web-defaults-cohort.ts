@@ -49,6 +49,15 @@ export function seedBrowserCohortDefaults(
     settings.nativeChatComposerDetails = true
   }
   const existing = isExistingWebBrowser(rawStoredSettings)
+  // A browser created before v2 may still belong to the frozen 'new' cohort.
+  if (existing || rawStoredSettings !== null) {
+    if (typeof settings.experimentalWorktreeCardV2 !== 'boolean') {
+      settings.experimentalWorktreeCardV2 = false
+    }
+    if (typeof settings.worktreeCardStyleInSettings !== 'boolean') {
+      settings.worktreeCardStyleInSettings = true
+    }
+  }
   if (!existing) {
     return
   }
@@ -57,12 +66,5 @@ export function seedBrowserCohortDefaults(
   }
   if (typeof settings.showMobileButton !== 'boolean') {
     settings.showMobileButton = true
-  }
-  // Why: until the host replies, a pre-v2 mirror must not draw v2 or hide the card-style switch.
-  if (typeof settings.experimentalWorktreeCardV2 !== 'boolean') {
-    settings.experimentalWorktreeCardV2 = false
-  }
-  if (typeof settings.worktreeCardStyleInSettings !== 'boolean') {
-    settings.worktreeCardStyleInSettings = true
   }
 }

@@ -272,6 +272,7 @@ export async function syncRuntimeBackedSettings(
           delete runtimeSettings.worktreeCardDetailsRow
           delete runtimeSettings.experimentalWorktreeCardV2
           delete runtimeSettings.worktreeCardStyleInSettings
+          delete runtimeSettings.experimentalNewWorktreeCardStyle
         }
         return settleRuntimeSettings(runtimeSettings)
       } catch (error) {

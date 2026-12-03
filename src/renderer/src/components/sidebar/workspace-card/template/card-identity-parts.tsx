@@ -46,6 +46,7 @@ import {
 } from '../review/worktree-review-presentation'
 import { useWslHostOffForRepo } from '../review/use-wsl-host-off-review'
 import { WorktreeReferenceStack } from '../review/WorktreeReferenceStack'
+import { MetadataActionIcon } from '../metadata/WorktreeCardMetadataControls'
 import { getReadonlyWorkspaceAttachments } from '../../../../../../shared/workspace-attachments/workspace-attachments'
 import type { WorkspaceAttachment } from '../../../../../../shared/worktree/types'
 import { useTranslate } from '@/i18n/use-translate'
@@ -172,14 +173,16 @@ function CardTitlePrSlot({ card }: { card: Card }): React.JSX.Element | null {
       {...staleProps}
       data-worktree-title-pr-slot=""
       className="inline-flex min-w-4 shrink-0 items-center justify-end"
+      onPointerDown={(event) => event.stopPropagation()}
+      onKeyDown={(event) => event.stopPropagation()}
+      onAuxClick={(event) => event.stopPropagation()}
     >
-      <span aria-hidden="true" className="inline-flex items-center">
+      <MetadataActionIcon label={label} href={detectedReview!.url} workspaceId={card.worktree.id}>
         <ReviewIcon
           review={detectedReview!}
           className={cn('size-3.5 shrink-0', reviewStale && STALE_REVIEW_SHIMMER)}
         />
-      </span>
-      <span className="sr-only">{label}</span>
+      </MetadataActionIcon>
     </span>
   )
 }
