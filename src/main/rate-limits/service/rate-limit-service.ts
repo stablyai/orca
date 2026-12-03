@@ -2,7 +2,7 @@ import type { BrowserWindow } from 'electron'
 import { hasMiniMaxSessionCookie } from '../../minimax/minimax-cookie-store'
 import { hasMiniMaxApiKey } from '../../minimax/minimax-api-key-store'
 import { hasZcodePlanApiKey } from '../../zcode/zcode-plan-api-key-store'
-import { hasCommandCodeApiKey } from '../../command-code/command-code-api-key-store'
+import { hasCommandCodeUsageCredential } from '../../command-code/command-code-cli-credentials'
 import { RateLimitServiceTargetUsageRead } from './service-target-usage-read'
 import {
   type CodexAccountSelectionTarget,
@@ -288,7 +288,7 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
       hasMiniMaxSessionCookie(),
       hasMiniMaxApiKey(),
       hasZcodePlanApiKey(),
-      hasCommandCodeApiKey()
+      hasCommandCodeUsageCredential()
     ])
     this.pruneInactiveClaudeState()
     this.pruneInactiveCodexState()

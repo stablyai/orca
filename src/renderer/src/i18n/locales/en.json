@@ -9395,12 +9395,15 @@
             "title": "Command Code",
             "apiKey": {
               "title": "Command Code API key",
-              "description": "Save a Command Code API key to see plan usage and credits for it below.",
+              "description": "Save a Command Code API key, or sign in with the Command Code CLI, to see plan usage and credits below.",
               "label": "API key",
               "placeholder": "Paste your Command Code API key"
             },
             "checking": "Checking…",
             "unavailable": "Status unavailable",
+            "usingCli": "Using Command Code CLI",
+            "usingEnvironment": "Usage is read with COMMAND_CODE_API_KEY from the environment. Save a key here to use a different account.",
+            "usingCliLogin": "Usage is read with the account you signed in to in the Command Code CLI. Save a key here to use a different account.",
             "retry": "Retry",
             "hostOnly": "Change the Command Code API key in the desktop app on the computer running Orca.",
             "credits": "Credits remaining: {{credits}}",

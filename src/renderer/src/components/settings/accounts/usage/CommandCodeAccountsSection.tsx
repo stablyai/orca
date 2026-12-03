@@ -114,6 +114,8 @@ export function CommandCodeAccountsSection({
   const { status, access, draft, setDraft, busy, saveApiKey, clearApiKey, retry } =
     useCommandCodeCredentials(usage?.updatedAt, host.owner)
   const configured = status?.apiKeyConfigured === true
+  const cliSource = configured ? null : (status?.cliCredentialSource ?? null)
+  const hasCredential = configured || cliSource !== null
   const sessionPercent = usage?.session ? Math.round(usage.session.usedPercent) : null
   const weeklyPercent = usage?.weekly ? Math.round(usage.weekly.usedPercent) : null
   const balance = usage?.extraUsage?.unit === 'credits' ? usage.extraUsage.balance : null
@@ -125,6 +127,18 @@ export function CommandCodeAccountsSection({
         'Change the Command Code API key in the desktop app on the computer running Orca.'
       )
     : usageCredentialAccessNotice(host, access, t)
+  const cliNotice =
+    cliSource && access === 'ready'
+      ? cliSource === 'environment'
+        ? t(
+            'auto.components.settings.AccountsPane.commandCode.usingEnvironment',
+            'Usage is read with COMMAND_CODE_API_KEY from the environment. Save a key here to use a different account.'
+          )
+        : t(
+            'auto.components.settings.AccountsPane.commandCode.usingCliLogin',
+            'Usage is read with the account you signed in to in the Command Code CLI. Save a key here to use a different account.'
+          )
+      : null
 
   return (
     <SettingsGroup
@@ -138,7 +152,7 @@ export function CommandCodeAccountsSection({
         )}
         description={t(
           'auto.components.settings.AccountsPane.commandCode.apiKey.description',
-          'Save a Command Code API key to see plan usage and credits for it below.'
+          'Save a Command Code API key, or sign in with the Command Code CLI, to see plan usage and credits below.'
         )}
         keywords={['command code', 'commandcode', 'api', 'key', 'usage', 'rate limit', 'credits']}
         className="space-y-2 py-3"
@@ -160,7 +174,12 @@ export function CommandCodeAccountsSection({
                   )
                 : configured
                   ? t('auto.components.settings.AccountsPane.73ea15f24b', 'Saved')
-                  : t('auto.components.settings.AccountsPane.23afe8f226', 'Not saved')
+                  : cliSource
+                    ? t(
+                        'auto.components.settings.AccountsPane.commandCode.usingCli',
+                        'Using Command Code CLI'
+                      )
+                    : t('auto.components.settings.AccountsPane.23afe8f226', 'Not saved')
           }
           configured={configured}
           draft={draft}
@@ -168,7 +187,7 @@ export function CommandCodeAccountsSection({
           disabled={busy || access !== 'ready' || webLocal}
           onSave={() => void saveApiKey()}
           onClear={() => void clearApiKey()}
-          notice={accessNotice}
+          notice={accessNotice ?? cliNotice}
           retry={
             access === 'unreachable'
               ? {
@@ -180,7 +199,7 @@ export function CommandCodeAccountsSection({
           }
         />
       </SearchableSetting>
-      {configured && usage && (
+      {hasCredential && usage && (
         <div className="space-y-1 py-3 text-sm text-muted-foreground">
           {usage.planType && (
             <p>

@@ -4,6 +4,7 @@ import {
   hasCommandCodeApiKey,
   saveCommandCodeApiKey
 } from './command-code-api-key-store'
+import { readCommandCodeCliCredentials } from './command-code-cli-credentials'
 import {
   refuseCredentialSealedElsewhere,
   savedCredentialUnreadable
@@ -28,7 +29,11 @@ export async function assertCommandCodeApiKeyOpensHere(): Promise<void> {
 }
 
 export async function getCommandCodeCredentialsStatus(): Promise<CommandCodeCredentialsStatus> {
-  return { apiKeyConfigured: await hasCommandCodeApiKey() }
+  if (await hasCommandCodeApiKey()) {
+    return { apiKeyConfigured: true }
+  }
+  const cli = await readCommandCodeCliCredentials()
+  return { apiKeyConfigured: false, cliCredentialSource: cli?.source ?? null }
 }
 
 function refreshAfterChange(rateLimits: UsageRefresher | null, action: 'save' | 'clear'): void {
