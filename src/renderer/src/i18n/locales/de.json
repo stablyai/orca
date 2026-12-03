@@ -21629,6 +21629,7 @@
         "send": "Senden",
         "planMode": "Planen",
         "alternateSteerHint": "{{shortcut}} zum Steuern",
+        "alternateInterruptHint": "{{shortcut}} zum Unterbrechen & Senden",
         "previewQueue": "Einreihen",
         "previewSteer": "Steuern",
         "previewSteerQueued": "Wartende steuern",
@@ -22288,6 +22289,8 @@
         "steer": "Steuern",
         "send": "Senden",
         "steerHint": "Jetzt senden, während der Agent weiterarbeitet",
+        "interrupt": "Unterbrechen & senden",
+        "interruptHint": "Den aktuellen Durchgang des Agents beenden und diese Nachricht jetzt senden",
         "sendHint": "Diese Nachricht jetzt senden",
         "delete": "Löschen",
         "moveChanged": "Die Warteschlange hat sich vor dem Verschieben geändert. Erneut versuchen, die Nachricht zu ziehen.",
@@ -22500,15 +22503,6 @@
         "renameSessionTerminal": "Sitzung im Terminal umbenennen",
         "timelineTerminal": "Sitzungsverlauf im Terminal durchsuchen",
         "exportTerminal": "Sitzung im Terminal exportieren"
-      },
-      "modelDescriptions": {
-        "fable": "Am leistungsfähigsten für die schwierigsten und am längsten dauernden Aufgaben",
-        "grok_4_5": "Ein früheres Spitzenmodell von xAI",
-        "grok_4_6": "Das vorherige Spitzenmodell von xAI",
-        "grok_4_7": "Das neueste Spitzenmodell von xAI",
-        "haiku": "Schnellstes Modell für schnelle Antworten",
-        "opus": "Am besten für komplexe Aufgaben im Alltag",
-        "sonnet": "Effizient für Routineaufgaben"
       },
       "transcript": {
         "imageFallback": "Bild"
@@ -25788,11 +25782,15 @@
         "strandedOne": "1 Antigravity-Sitzung läuft möglicherweise noch auf {{previous}}. Starte sie manuell neu, um zu wechseln.",
         "strandedOther": "{{count}} Antigravity-Sitzungen laufen möglicherweise noch auf {{previous}}. Starte sie manuell neu, um zu wechseln.",
         "settingTitle": "Bei Kontowechsel, während agy in Terminals läuft",
-        "settingDescription": "Ein Neustart setzt jedes Terminal-Gespräch mit dem neuen Konto fort oder beginnt ein neues, wenn Orca es nicht kennt. Beschäftigte Sitzungen brechen ihre aktuelle Arbeit ab.",
+        "settingDescription": "Inaktive fortsetzbare Sitzungen wechseln automatisch. Aktive Sitzungen oder Sitzungen ohne gespeicherten Chat laufen weiter mit Neustart-Option.",
         "unsavedLogin": "agy (frühere Anmeldung)",
         "freshRestarts_one": "{{count}} beginnt ein neues Gespräch, weil Orca nicht weiß, in welchem sie war.",
         "freshRestarts_other": "{{count}} beginnen neue Gespräche, weil Orca nicht weiß, in welchen sie waren."
-      }
+      },
+      "openSwitcherAria": "Antigravity-Details und Kontowechsler öffnen",
+      "lastReadAgo": "Zuletzt gelesen {{time}}",
+      "notReadYet": "Noch nicht gelesen",
+      "notReadYetHint": "Wird aktualisiert, wenn dieses Konto aktiv ist"
     },
     "claude": {
       "added": "Konto hinzugefügt. Das Konto auswählen, um es beim nächsten Start von Claude zu verwenden.",
@@ -25823,12 +25821,12 @@
         "busy": "In Arbeit",
         "idle": "Inaktiv",
         "settingTitle": "Bei Kontowechsel, während Claude läuft",
-        "settingDescription": "Ein Neustart setzt jedes laufende Gespräch mit dem neuen Konto fort. Beschäftigte Sitzungen brechen ihre aktuelle Arbeit ab.",
+        "settingDescription": "Inaktive Sitzungen werden automatisch mit dem neuen Konto fortgesetzt. Aktive Sitzungen laufen weiter und können bei Bedarf neu gestartet werden.",
         "keyword": {
           "restart": "Neustart",
           "running": "laufend"
         },
-        "settingAsk": "Nachfragen",
+        "settingAsk": "Inaktive Sitzungen neu starten",
         "settingRestart": "Immer neu starten",
         "settingKeep": "Nie neu starten",
         "restartingOne": "1 Claude-Sitzung wird mit {{account}} neu gestartet",
@@ -25860,7 +25858,14 @@
         "hostAskOne": "1 Claude-Sitzung läuft noch auf {{previous}}.",
         "hostAskOther": "{{count}} Claude-Sitzungen laufen noch auf {{previous}}.",
         "hostAskDescription": "Ein Neustart beendet laufende Arbeit.",
-        "hostAskRestart": "Neu starten"
+        "hostAskRestart": "Neu starten",
+        "heldBusyAndFresh": "{{count}} Sitzungen laufen weiter ({{busy}} aktiv, {{fresh}} würden einen neuen Chat starten).",
+        "heldBusyOne": "1 Sitzung ist aktiv und läuft weiter.",
+        "heldBusyOther": "{{count}} Sitzungen sind aktiv und laufen weiter.",
+        "heldFreshOne": "1 Sitzung hat keinen gespeicherten Chat zum Fortsetzen und läuft weiter.",
+        "heldFreshOther": "{{count}} Sitzungen haben keinen gespeicherten Chat zum Fortsetzen und laufen weiter.",
+        "restartNowOne": "Jetzt neu starten",
+        "restartNowOther": "{{count}} neu starten"
       },
       "oauthUsage": {
         "title": "Claude-Nutzungsabfrage",
@@ -28378,11 +28383,9 @@
       "sortName": "Name",
       "sortManualDescription": "Ziehe Bots, um sie anzuordnen. Neue Bots erscheinen oben.",
       "sortSmartDescription": "Bots, die dich brauchen, dann die zuletzt aktiven.",
-      "filters": "Filter",
       "hidePaused": "Pausierte Bots ausblenden",
       "hideSleepingWorkers": "Ruhende Worker ausblenden",
-      "hideSleepingWorkersAria": "Worker-Arbeitsbereiche eines Bots ausblenden, in denen nichts läuft",
-      "allHidden": "Alle Bots sind pausiert und ausgeblendet."
+      "hideSleepingWorkersAria": "Worker-Arbeitsbereiche eines Bots ausblenden, in denen nichts läuft"
     },
     "new": {
       "agentClaude": "Claude Code",
@@ -28732,7 +28735,7 @@
         "notSent": "Nicht gesendet.",
         "retry": "Erneut versuchen",
         "discard": "Verwerfen",
-        "reopened": "· Wieder geöffnet",
+        "reopenedTo": "· Wieder geöffnet, Status",
         "workerFailed": "Worker gestoppt:",
         "workerFinished": "Worker beendet:",
         "anotherAgent": "Ein anderer Agent",
@@ -28743,7 +28746,7 @@
         "unsnoozed": "· Zurückstellung aufgehoben",
         "snoozeEnded": "Zurückstellung vorzeitig beendet",
         "waitingOn": "Wartet auf",
-        "setWait": "hat Warten {{name}} gesetzt",
+        "setWait": "· Wartebedingung festgelegt: {{name}}",
         "waitWokeOn": "Warten {{name}} wurde geweckt: {{event}}",
         "waitWoke": "Warten {{name}} wurde geweckt",
         "waitWokeAtDeadline": "Warten {{name}} wurde zur Frist geweckt",

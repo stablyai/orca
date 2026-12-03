@@ -2,11 +2,13 @@ import type { AgentJournalMessageItem } from '../../../shared/agent-session/jour
 import { messageFixture, target } from '../agent-session-journal/journal-sql-message.test-fixture'
 import { readJournalSqlPoint } from '../agent-session-journal/journal-sql-point-read'
 import type { JournalSqlFindReads } from '../agent-session-journal/journal-find-reads'
+import { measureJournalReaderReply } from '../agent-session-journal/journal-sql-reader-reply-limit'
 
 /** A real journal whose Find reads run the reader procedures in process. */
 export function findJournal() {
   const fixture = messageFixture()
   const textReads: string[] = []
+  const countReads: string[] = []
   let headerPages = 0
   const say = (
     sequence: number,
@@ -31,8 +33,17 @@ export function findJournal() {
       .prepare('UPDATE journal_chat_state SET last_sequence=? WHERE session_id=?')
       .run(sequence, target.sessionId)
   }
-  const point = (operation: Parameters<typeof readJournalSqlPoint>[1]['operation']) =>
-    readJournalSqlPoint(fixture.db, { sessionId: target.sessionId, operation })
+  const point = (operation: Parameters<typeof readJournalSqlPoint>[1]['operation']) => {
+    const { reply } = measureJournalReaderReply({
+      type: 'point' as const,
+      id: 1,
+      result: readJournalSqlPoint(fixture.db, { sessionId: target.sessionId, operation })
+    })
+    if (reply.type === 'failed') {
+      throw new Error(reply.error.message)
+    }
+    return reply.result
+  }
   const reads: JournalSqlFindReads = {
     findRows: async (after) => {
       if (after !== undefined) {
@@ -46,14 +57,19 @@ export function findJournal() {
       }
       return result
     },
-    findTexts: async (itemIds) => {
-      textReads.push(...itemIds)
-      const result = point({ kind: 'find-texts', itemIds })
+    findTexts: async (itemIds, foldedQuery) => {
+      const result = point({ kind: 'find-texts', itemIds, foldedQuery })
       if (result.kind !== 'find-texts') {
         throw new Error(result.kind)
+      }
+      textReads.push(...itemIds.slice(0, result.consumed))
+      for (const entry of result.texts) {
+        if ('count' in entry) {
+          countReads.push(entry.itemId)
+        }
       }
       return result
     }
   }
-  return { db: fixture.db, say, reads, textReads, headerPages: () => headerPages }
+  return { db: fixture.db, say, reads, textReads, countReads, headerPages: () => headerPages }
 }

@@ -11,6 +11,9 @@ export type OrchestrationMailboxDeliveryFlight = {
 /** A mailbox waiting behind a terminal's in-flight pointer, with the types its waiters reserve. */
 type ParkedOrchestrationMailboxDeliveries = Map<string, ReadonlySet<string> | undefined>
 
+/** Per-mailbox reserved message types carried across delayed PTY delivery retries. */
+export type DeferredReservedTypesByMailbox = ReadonlyMap<string, ReadonlySet<string> | undefined>
+
 /** Deferred deliveries of one mailbox keep the union of their reserved types when every one
  *  reserves some; an unreserved delivery lifts the reservation, as it may type everything. */
 export function mergeDeferredReservedTypes(
@@ -23,6 +26,28 @@ export function mergeDeferredReservedTypes(
     return current ? new Set(current) : undefined
   }
   return prior && current ? new Set([...prior, ...current]) : undefined
+}
+
+/** Merge per-mailbox deferred reservations without letting one mailbox's types affect another. */
+export function mergeDeferredReservedTypesByMailbox(
+  prior: DeferredReservedTypesByMailbox | undefined,
+  incoming: DeferredReservedTypesByMailbox | undefined
+): Map<string, ReadonlySet<string> | undefined> | undefined {
+  if (!prior?.size && !incoming?.size) {
+    return undefined
+  }
+  const merged = new Map<string, ReadonlySet<string> | undefined>(prior)
+  for (const [mailboxHandle, reservedTypes] of incoming ?? []) {
+    merged.set(
+      mailboxHandle,
+      mergeDeferredReservedTypes(
+        merged.has(mailboxHandle),
+        merged.get(mailboxHandle),
+        reservedTypes
+      )
+    )
+  }
+  return merged
 }
 
 export class OrchestrationMailboxPointerState {

@@ -11,7 +11,7 @@ export function withoutAccountUsage(snapshot: AccountsSnapshot | null): Accounts
   if (!snapshot) {
     return null
   }
-  const { claudeTarget, codexTarget } = snapshot.rateLimits
+  const { claudeTarget, codexTarget, antigravityTarget } = snapshot.rateLimits
   return {
     ...snapshot,
     rateLimits: {
@@ -19,6 +19,7 @@ export function withoutAccountUsage(snapshot: AccountsSnapshot | null): Accounts
       codex: null,
       claudeTarget,
       codexTarget,
+      antigravityTarget,
       inactiveClaudeAccounts: [],
       inactiveCodexAccounts: []
     }
