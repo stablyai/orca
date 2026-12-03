@@ -151,7 +151,10 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
         (key, value) => this.setOption({ sessionId, fence, key, value, signal }),
         () => isCurrent() && !session.closeRequested,
         signal,
-        mailModelCommand(fallback.command, mail && session.turns.steersMail, session.turns)
+        mailModelCommand(fallback.command, mail && session.turns.steersMail, session.turns),
+        input.admitFreshInput
+          ? () => this.children.claimStaleModelRecycle(sessionId, input.clientMessageId)
+          : undefined
       )
       if (!optionsApplied) {
         return rejectedAcpDispatch(session)

@@ -104,8 +104,7 @@ function sidebar(tree: BotChatTreeRead, workspaces: readonly Line[]) {
     workspaces,
     workspaceChats: tree.workspaceChats,
     foldOf: () => undefined,
-    stepsOf: () => 0,
-    activeLineId: null
+    stepsOf: () => 0
   }).chats
   const times = botSidebarChatFoldTimes(
     views.map((view) => view.chat),

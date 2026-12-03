@@ -118,7 +118,9 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
     submissions: controller.submissions,
     journalItems: controller.journalItems,
     startFailures,
-    agentName: agentLabel
+    agentName: agentLabel,
+    // Only this desktop's own host sends receipts.
+    sessionId: props.target?.kind === 'local' ? props.sessionId : undefined
   })
   // A lost contact is the host notice's to say; the read adds only a refusal the host sent.
   const readFailure =
@@ -153,8 +155,9 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
   const composerShown =
     (prompt === null || promptsUnanswerable) && readFailure?.final !== true && !botServerDown
   // An owned prompt keeps its card; otherwise a missing program leaves the composer disabled.
+  const sessionActive = hostExecution.phase === 'ready' || controller.turnId !== null
   const installLayout = viewState.kind === 'empty' ? 'hero' : 'strip'
-  const install = useNativeChatInstallSlot(activeProps, agentLabel, installLayout)
+  const install = useNativeChatInstallSlot(activeProps, agentLabel, installLayout, sessionActive)
   const surface = useNativeChatSurface({
     tabId: props.tabId,
     sessionId: props.sessionId,
@@ -222,6 +225,7 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
     readFailure,
     composerError,
     install,
+    sessionActive,
     hostSendGate,
     hostNotice: botServerDown ? null : hostNotice,
     kickoffSignIn: bot.signInOwed
