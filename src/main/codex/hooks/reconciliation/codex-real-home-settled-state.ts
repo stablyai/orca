@@ -152,15 +152,23 @@ function armLinuxInvalidationWatchers(home: CodexHookHome, onInvalidate: () => v
   return watchers
 }
 
-export async function recordSettledCodexHookHome(
+export type SettledHomeVerification = {
+  commitIfUnchanged: () => Promise<void>
+  disposeIfUncommitted: () => void
+}
+
+/**
+ * Arms invalidation watchers and snapshots input stamps before a no-write verification pass,
+ * committing only when the post-pass stamp still matches the pre-pass stamp with no watcher events.
+ */
+export async function beginSettledCodexHookHomeVerification(
   home: CodexHookHome,
   args: { hashes: CodexHookHashes | null; convertOlderForms: boolean },
-  material: Pick<CodexManagedHookInstallMaterial, 'command' | 'events'>,
-  expectedUnchangedStamp: string | null
-): Promise<void> {
+  material: Pick<CodexManagedHookInstallMaterial, 'command' | 'events'>
+): Promise<SettledHomeVerification> {
   const key = settledKey(home.tomlPath)
-  invalidateSettledCodexHookHome(home.tomlPath)
   let invalidated = false
+  let committed = false
   let record: SettledHomeRecord | null = null
   const onInvalidate = (): void => {
     invalidated = true
@@ -170,30 +178,42 @@ export async function recordSettledCodexHookHome(
     closeWatchers(watchers)
   }
   const watchers = armLinuxInvalidationWatchers(home, onInvalidate)
-  const afterStamp = await readSettledCodexHookHomeStamp(home, args.hashes, material)
-  if (
-    invalidated ||
-    afterStamp === null ||
-    (expectedUnchangedStamp !== null && afterStamp !== expectedUnchangedStamp)
-  ) {
-    closeWatchers(watchers)
-    return
-  }
-  record = {
-    stamp: afterStamp,
-    convertedOlderForms: args.convertOlderForms,
-    watchers
-  }
-  settledByTomlPath.set(key, record)
-  while (settledByTomlPath.size > MAX_SETTLED_HOMES) {
-    const oldestKey = settledByTomlPath.keys().next().value
-    if (oldestKey === undefined) {
-      break
-    }
-    const oldest = settledByTomlPath.get(oldestKey)
-    settledByTomlPath.delete(oldestKey)
-    if (oldest) {
-      closeWatchers(oldest.watchers)
+  const beforeStamp = await readSettledCodexHookHomeStamp(home, args.hashes, material)
+  return {
+    commitIfUnchanged: async () => {
+      if (invalidated || beforeStamp === null) {
+        closeWatchers(watchers)
+        return
+      }
+      const afterStamp = await readSettledCodexHookHomeStamp(home, args.hashes, material)
+      if (invalidated || afterStamp === null || afterStamp !== beforeStamp) {
+        closeWatchers(watchers)
+        return
+      }
+      invalidateSettledCodexHookHome(home.tomlPath)
+      record = {
+        stamp: afterStamp,
+        convertedOlderForms: args.convertOlderForms,
+        watchers
+      }
+      committed = true
+      settledByTomlPath.set(key, record)
+      while (settledByTomlPath.size > MAX_SETTLED_HOMES) {
+        const oldestKey = settledByTomlPath.keys().next().value
+        if (oldestKey === undefined) {
+          break
+        }
+        const oldest = settledByTomlPath.get(oldestKey)
+        settledByTomlPath.delete(oldestKey)
+        if (oldest) {
+          closeWatchers(oldest.watchers)
+        }
+      }
+    },
+    disposeIfUncommitted: () => {
+      if (!committed) {
+        closeWatchers(watchers)
+      }
     }
   }
 }

@@ -2,7 +2,15 @@
 // reconcilePass reading and parsing ~/.codex/config.toml on every new terminal (~19-20 ms of main).
 // Guards the settled-home skip and single-snapshot TOML scan so repeat terminals do 0 parses while
 // external edits still trigger repair.
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  utimesSync,
+  writeFileSync
+} from 'node:fs'
 import type * as Os from 'node:os'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -116,9 +124,9 @@ describe('codex real-home hook reconciliation per new terminal', () => {
     })
     await reconcileInternals.settledForTesting()
 
-    // Initial install scans during check, approval upsert check, and post-write stale check.
+    // Initial install scans during check, approval upsert, post-write stale check, and verification pass.
     const scansAfterStartupInstall = scanHookTrustBlocksSpy.mock.calls.length
-    expect(scansAfterStartupInstall).toBe(3)
+    expect(scansAfterStartupInstall).toBe(4)
     expect(readFileSync(tomlPath, 'utf-8')).toContain(testState.hashes.stop)
 
     // Opening 20 new terminals with unchanged files must perform 0 additional TOML scans.
@@ -126,22 +134,22 @@ describe('codex real-home hook reconciliation per new terminal', () => {
       scheduleCodexHookReconcile()
       await reconcileInternals.settledForTesting()
     }
-    expect(scanHookTrustBlocksSpy).toHaveBeenCalledTimes(3)
+    expect(scanHookTrustBlocksSpy).toHaveBeenCalledTimes(4)
 
-    // External user edit removing the installed approvals triggers exactly one repair pass.
+    // External user edit removing the installed approvals triggers one repair + verification pass.
     writeFileSync(tomlPath, buildLargeConfigToml(1900), 'utf-8')
     scheduleCodexHookReconcile()
     await reconcileInternals.settledForTesting()
 
     expect(readFileSync(tomlPath, 'utf-8')).toContain(testState.hashes.stop)
-    expect(scanHookTrustBlocksSpy).toHaveBeenCalledTimes(6)
+    expect(scanHookTrustBlocksSpy).toHaveBeenCalledTimes(8)
 
     // Subsequent 10 new terminals after repair again perform 0 additional TOML scans.
     for (let i = 0; i < 10; i += 1) {
       scheduleCodexHookReconcile()
       await reconcileInternals.settledForTesting()
     }
-    expect(scanHookTrustBlocksSpy).toHaveBeenCalledTimes(6)
+    expect(scanHookTrustBlocksSpy).toHaveBeenCalledTimes(8)
   })
 
   it('uses a single TOML scan on an already-installed home and 0 scans on repeat terminals', async () => {
@@ -157,7 +165,7 @@ describe('codex real-home hook reconciliation per new terminal', () => {
     await reconcileInternals.settledForTesting()
 
     // Simulate a returning app launch against the already-installed files by advancing mtime.
-    const future = new Date(Date.now() + 60_000)
+    const future = new Date(statSync(tomlPath).mtimeMs + 60_000)
     utimesSync(tomlPath, future, future)
     scanHookTrustBlocksSpy.mockClear()
 

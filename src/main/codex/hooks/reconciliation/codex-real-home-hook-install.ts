@@ -49,10 +49,10 @@ import {
   type CodexHookTrustState
 } from '../../trust/toml/config-toml-trust'
 import {
+  beginSettledCodexHookHomeVerification,
   invalidateSettledCodexHookHome,
   isCodexHookHomeSettled,
-  readSettledCodexHookHomeStamp,
-  recordSettledCodexHookHome
+  readSettledCodexHookHomeStamp
 } from './codex-real-home-settled-state'
 import {
   codexTrustSourcePathsEqual as codexHookSourcePathsEqual,
@@ -71,8 +71,8 @@ type ReconcileArgs = {
 
 type SettlePlan = Extract<RealHomeCodexHookEntryPlan, { kind: 'settle' }>
 
-// Allow pruning, settlement and concurrent-save retries without looping indefinitely.
-const MAX_PASSES = 4
+// Allow pruning, settlement, post-write verification and concurrent-save retries without looping.
+const MAX_PASSES = 5
 
 /** Approve before writing entries; roll back approvals if the entry write fails. */
 export async function reconcileRealHomeCodexHookEntries(
@@ -100,23 +100,26 @@ export async function reconcileCodexHookEntriesInHome(
       }
       invalidateSettledCodexHookHome(home.tomlPath)
       let conflict = false
-      let didWrite = false
       for (let pass = 0; pass < MAX_PASSES; pass += 1) {
         if (!args.isEnabled()) {
           return
         }
         conflict = false
+        const verification = await beginSettledCodexHookHomeVerification(home, args, material)
         try {
           const outcome = reconcilePass(home, args, options.pristineBackup, material)
           if (outcome === 'pruned') {
-            didWrite = true
             continue
           }
           if (outcome === 'settled-written') {
-            didWrite = true
+            // Re-verify the written generation in a no-write pass before caching it as settled.
+            if (pass + 1 < MAX_PASSES && args.isEnabled()) {
+              continue
+            }
+            return
           }
-          if (outcome !== 'settled-incomplete' && args.isEnabled()) {
-            await recordSettledCodexHookHome(home, args, material, didWrite ? null : beforeStamp)
+          if (outcome === 'settled-unchanged' && args.isEnabled()) {
+            await verification.commitIfUnchanged()
           }
           return
         } catch (error) {
@@ -125,6 +128,8 @@ export async function reconcileCodexHookEntriesInHome(
             throw error
           }
           conflict = true
+        } finally {
+          verification.disposeIfUncommitted()
         }
       }
       if (conflict) {
