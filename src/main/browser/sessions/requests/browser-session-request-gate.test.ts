@@ -19,9 +19,11 @@ type BeforeRequest = (
 
 function fakeSession(): { session: Session; listener: () => BeforeRequest | null } {
   let listener: BeforeRequest | null = null
-  const session = {
+  const fake = {
     webRequest: { onBeforeRequest: (next: BeforeRequest | null) => (listener = next) }
-  } as unknown as Session
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the gate only touches webRequest.onBeforeRequest and optional extensions.
+  const session = fake as unknown as Session
   return { session, listener: () => listener }
 }
 
@@ -34,6 +36,10 @@ class FakeGuest extends EventEmitter {
   isDestroyed = (): boolean => false
   getURL = (): string => this.url
   isLoading = (): boolean => this.loading
+  asWebContents(): Electron.WebContents {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the gate uses only events, session, isDestroyed, getURL and isLoading.
+    return this as unknown as Electron.WebContents
+  }
   startNavigation(url: string): void {
     this.loading = true
     this.emit('did-start-navigation', { url, isMainFrame: true, isSameDocument: false })
@@ -64,7 +70,7 @@ function setup(): { guest: FakeGuest; held: () => boolean; listener: () => Befor
   sessions.push(session)
   installBrowserSessionRequestGate(session)
   const guest = new FakeGuest(session)
-  attachGuestFileProtocolRequestGate(guest as unknown as Electron.WebContents)
+  attachGuestFileProtocolRequestGate(guest.asWebContents())
   return { guest, held: () => isBrowserSessionWebRequestHeld(session, 'onBeforeRequest'), listener }
 }
 
@@ -120,7 +126,7 @@ describe('attachGuestFileProtocolRequestGate', () => {
           url: pathToFileURL(secretPath).href,
           resourceType: 'image',
           initiatorOrigin: 'file://',
-          webContents: guest as unknown as Electron.WebContents
+          webContents: guest.asWebContents()
         },
         resolve
       )
