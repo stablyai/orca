@@ -3,11 +3,14 @@
 This discovery stub loads the version-matched guide from the Orca executable used for this session.
 
 For implicit use, confirm the current session runs in Orca before resolving the CLI.
-Look for Orca launch context for the current agent, such as `ORCA_TERMINAL_HANDLE`
-for a terminal or `ORCA_STRUCTURED_SESSION` for a chat. Shells can inherit those
-variables and tool subprocesses can lose them. Continue below only if the user
-invoked this skill directly, explicitly asked to use Orca, or you confirmed
-that the session is Orca-managed. Otherwise stop here and use the current agent's tools.
+An ordinary Orca terminal sets `TERM_PROGRAM=Orca` and a nonempty
+`ORCA_TERMINAL_HANDLE`. Use that pair in the current agent's launch environment;
+values copied from another terminal do not establish where this agent runs.
+If their origin is unclear, check which terminal host owns the agent's interactive
+shell. If you cannot establish that, treat the terminal context as unknown.
+A chat can have `ORCA_STRUCTURED_SESSION` instead. Tool shells can drop launch
+variables. If the context is unknown or standalone, use the current agent's tools
+unless the user invokes this skill directly or explicitly asks to use Orca.
 
 <!-- shared: resolver -->
 

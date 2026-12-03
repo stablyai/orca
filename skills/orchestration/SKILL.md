@@ -1,8 +1,9 @@
 ---
 name: orchestration
 description: >-
-  Load automatically only in an Orca-managed session, including dispatched workers
-  with Task and Dispatch IDs in their launch prompt. If the session context is
+  Load automatically only in an Orca-managed session. Orca terminals set
+  TERM_PROGRAM=Orca and ORCA_TERMINAL_HANDLE at launch. Dispatched workers
+  have Task and Dispatch IDs in their launch prompt. If the session context is
   unknown or standalone, load only when the user invokes this skill directly or
   explicitly asks for Orca orchestration, workers, or supervision. Inside Orca,
   use worker agents for supervised work (monitoring, task DAGs, ask/reply,
@@ -20,10 +21,13 @@ description: >-
 This discovery stub loads the version-matched guide from the Orca executable used for this session.
 
 For implicit use, confirm the current session runs in Orca before resolving the CLI.
-Look for Orca launch context such as `ORCA_TERMINAL_HANDLE`, `ORCA_STRUCTURED_SESSION`,
-or a worker launch prompt with Task and Dispatch IDs.
-Shells can inherit those variables, so an inherited marker alone does not confirm
-an Orca-managed session.
+An ordinary Orca terminal sets `TERM_PROGRAM=Orca` and a nonempty
+`ORCA_TERMINAL_HANDLE`. Use that pair in the current agent's launch environment;
+values copied from another terminal do not establish where this agent runs.
+If their origin is unclear, check which terminal host owns the agent's interactive
+shell. If you cannot establish that, treat the terminal context as unknown.
+A structured chat can have `ORCA_STRUCTURED_SESSION` instead, and a dispatched
+worker can use the Task and Dispatch IDs in its launch prompt.
 If the session context is unknown or standalone, continue with the current agent's
 tools unless the user invokes this skill directly or explicitly asks for Orca
 orchestration, workers, or supervision.

@@ -1,8 +1,9 @@
 ---
 name: orchestration
 description: >-
-  Load automatically only in an Orca-managed session, including dispatched workers
-  with Task and Dispatch IDs in their launch prompt. If the session context is
+  Load automatically only in an Orca-managed session. Orca terminals set
+  TERM_PROGRAM=Orca and ORCA_TERMINAL_HANDLE at launch. Dispatched workers
+  have Task and Dispatch IDs in their launch prompt. If the session context is
   unknown or standalone, load only when the user invokes this skill directly or
   explicitly asks for Orca orchestration, workers, or supervision. Inside Orca,
   use worker agents for supervised work (monitoring, task DAGs, ask/reply,

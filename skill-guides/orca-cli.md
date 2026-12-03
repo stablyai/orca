@@ -2,7 +2,8 @@
 name: orca-cli
 description: >-
   Load this skill automatically only when the current agent is running in an
-  Orca-managed session. If the session context is unknown or standalone, load it
+  Orca-managed session. Orca terminals set TERM_PROGRAM=Orca and ORCA_TERMINAL_HANDLE
+  at launch. If the session context is unknown or standalone, load it
   only when the user invokes it directly or explicitly asks to use Orca.
   Inside Orca, use the CLI for worktrees, folder contexts, terminals, repos,
   agent handoffs and messages, automations, worktree comments, and the embedded
