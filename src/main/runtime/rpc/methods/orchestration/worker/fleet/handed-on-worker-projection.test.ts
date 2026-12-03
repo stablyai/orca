@@ -31,7 +31,7 @@ function settledWorker(followUpOf?: string): string {
 }
 
 function failedStartWorker(createdTerminal = false): string {
-  const task = db.createTask({ runId: 'run_failed_start', spec: 'work' })
+  const task = db.createTask({ runId: 'run_legacy_local', spec: 'work' })
   const { dispatch } = db.createStartingWorkerDispatch({
     creator: { kind: 'system' },
     maxDepth: 10,
