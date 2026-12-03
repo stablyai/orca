@@ -40,13 +40,15 @@ export type PluginGitHostDeps = {
   /**
    * A runtime method on a paired server (`callRuntimeEnvironment`). The pairing revision, when
    * known, pins the call so a re-paired server refuses it instead of running it on a replacement.
+   * The plugin identity is carried so the paired runtime can record who asked.
    */
   callRuntimeEnvironment?(
     environmentId: string,
     method: string,
     params: unknown,
     signal?: AbortSignal,
-    pairingRevision?: number
+    pairingRevision?: number,
+    plugin?: { key: string; name: string }
   ): Promise<unknown>
 }
 
@@ -160,6 +162,8 @@ export async function callGitOnWorkspace<T = unknown>(
     method: string
     /** Method params beyond the worktree selector. */
     params?: Record<string, unknown>
+    /** The calling plugin's identity, forwarded with a paired call so its server can record who asked. */
+    plugin?: { key: string; name: string }
     signal?: AbortSignal
   }
 ): Promise<T> {
@@ -185,7 +189,8 @@ export async function callGitOnWorkspace<T = unknown>(
       input.method,
       params,
       input.signal,
-      address.pairingRevision
+      address.pairingRevision,
+      input.plugin
     )) as T
   } catch (error) {
     throw pluginRuntimeFailure(error)
