@@ -162,7 +162,8 @@ describe('in-chat harness switching recovery & boundary guards', () => {
 
     const sent = current.send('Start on Codex', undefined, { targetSelection: { agent: 'codex' } })
     expect(await sent.result).toMatchObject({ ok: true })
-    await eventually(() => expect(current.store.getRecord(SESSION)?.provider).toBe('codex'))
+    await eventually(() => expect(current.dispatch.mock.calls).toHaveLength(2))
+    expect(current.store.getRecord(SESSION)?.provider).toBe('codex')
     const page = await current.host.history({ sessionId: SESSION, direction: 'tail' })
     expect(page.ok).toBe(true)
     if (page.ok) {
@@ -180,7 +181,6 @@ describe('in-chat harness switching recovery & boundary guards', () => {
       expect(divider).toBeGreaterThanOrEqual(0)
       expect(message).toBeGreaterThan(divider)
     }
-    await eventually(() => expect(current.dispatch.mock.calls).toHaveLength(2))
   })
 
   it('commits a queued message target at dispatch and writes its divider before the message', async () => {
