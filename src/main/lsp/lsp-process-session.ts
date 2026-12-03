@@ -14,7 +14,7 @@ import {
 import {
   buildInitializeParams,
   endPosition,
-  extractTextDocumentSyncKind,
+  extractTextDocumentSync,
   lspPathToUri,
   lspUriToPath,
   parseCompletionResult,
@@ -22,7 +22,7 @@ import {
   parseLocationsResult,
   parsePublishDiagnosticsParams,
   parseWorkspaceConfigurationItemCount,
-  type TextDocumentSyncKind
+  type TextDocumentSyncCapabilities
 } from './lsp-protocol-payloads'
 
 type OpenDocument = {
@@ -65,7 +65,7 @@ export class LspProcessSession {
   private documents = new Map<string, OpenDocument>()
   private initializePromise: Promise<void> | null = null
   private initializeFailed = false
-  private textDocumentSyncKind: TextDocumentSyncKind = 1
+  private textDocumentSync: TextDocumentSyncCapabilities = { change: 1, openClose: true }
   private startedAt = 0
   private initializedAt = 0
 
@@ -116,6 +116,9 @@ export class LspProcessSession {
       return
     }
     this.documents.set(uri, { filePath, languageId, text, version: 1 })
+    if (!this.textDocumentSync.openClose) {
+      return
+    }
     this.transport.notify('textDocument/didOpen', {
       textDocument: {
         uri,
@@ -141,8 +144,11 @@ export class LspProcessSession {
     const previousText = existing.text
     existing.text = text
     existing.version = nextVersion
+    if (this.textDocumentSync.change === 0) {
+      return
+    }
     const contentChanges =
-      this.textDocumentSyncKind === 2
+      this.textDocumentSync.change === 2
         ? [
             {
               range: {
@@ -169,6 +175,9 @@ export class LspProcessSession {
       return
     }
     this.documents.delete(uri)
+    if (!this.textDocumentSync.openClose) {
+      return
+    }
     this.transport.notify('textDocument/didClose', {
       textDocument: { uri }
     })
@@ -268,7 +277,7 @@ export class LspProcessSession {
         buildInitializeParams(this.rootPath, this.server.initializationOptions),
         Math.max(10_000, this.requestTimeoutMs)
       )
-      this.textDocumentSyncKind = extractTextDocumentSyncKind(result)
+      this.textDocumentSync = extractTextDocumentSync(result)
       this.transport.notify('initialized', {})
       this.initializedAt = Date.now()
     } catch (error) {
@@ -301,8 +310,14 @@ export class LspProcessSession {
     if (!params) {
       return
     }
+    const filePath = lspUriToPath(params.uri)
+    const document = this.documents.get(lspPathToUri(filePath))
+    // An optional version older than the synced text describes an earlier edit.
+    if (params.version !== undefined && document && params.version < document.version) {
+      return
+    }
     this.onDiagnostics?.({
-      filePath: lspUriToPath(params.uri),
+      filePath,
       languageId: this.languageId,
       diagnostics: params.diagnostics
     })

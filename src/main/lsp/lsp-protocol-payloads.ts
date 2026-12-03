@@ -11,6 +11,8 @@ import type {
 
 export type TextDocumentSyncKind = 0 | 1 | 2
 
+export type TextDocumentSyncCapabilities = { change: TextDocumentSyncKind; openClose: boolean }
+
 type HoverContentEntry =
   | string
   | { kind: string; value: string }
@@ -39,18 +41,23 @@ export function endPosition(text: string): LspPosition {
   }
 }
 
-export function extractTextDocumentSyncKind(initializeResult: unknown): TextDocumentSyncKind {
+function toSyncKind(value: unknown): TextDocumentSyncKind {
+  return value === 2 ? 2 : value === 1 ? 1 : 0
+}
+
+/** The numeric form implies open/close notifications; the object form only sends them when openClose is true. */
+export function extractTextDocumentSync(initializeResult: unknown): TextDocumentSyncCapabilities {
   if (!isRecord(initializeResult) || !isRecord(initializeResult.capabilities)) {
-    return 1
+    return { change: 1, openClose: true }
   }
   const sync = initializeResult.capabilities.textDocumentSync
   if (typeof sync === 'number') {
-    return sync === 2 ? 2 : sync === 1 ? 1 : 0
+    return { change: toSyncKind(sync), openClose: true }
   }
   if (isRecord(sync)) {
-    return sync.change === 2 ? 2 : sync.change === 1 ? 1 : 0
+    return { change: toSyncKind(sync.change), openClose: sync.openClose === true }
   }
-  return 1
+  return { change: 1, openClose: true }
 }
 
 export function buildInitializeParams(
@@ -183,12 +190,13 @@ function isDiagnostic(value: unknown): value is LspDiagnostic {
 
 export function parsePublishDiagnosticsParams(
   value: unknown
-): { uri: string; diagnostics: LspDiagnostic[] } | null {
+): { uri: string; version?: number; diagnostics: LspDiagnostic[] } | null {
   if (!isRecord(value) || typeof value.uri !== 'string') {
     return null
   }
   const diagnostics = Array.isArray(value.diagnostics) ? value.diagnostics.filter(isDiagnostic) : []
-  return { uri: value.uri, diagnostics }
+  const version = typeof value.version === 'number' ? value.version : undefined
+  return { uri: value.uri, ...(version !== undefined ? { version } : {}), diagnostics }
 }
 
 export function parseWorkspaceConfigurationItemCount(value: unknown): number {
