@@ -16,6 +16,8 @@ import type {
   AgentHookTarget
 } from '../../../../shared/agent-hook-listener/configuration/agent-hook-types'
 import type { ObservedFileContent } from '../../../filesystem/file-content-observation'
+import type { AgentHookFootprint } from '../../../agent-hooks/installation/agent-hook-footprint-file'
+import type { LocalAgentHookAccountPaths } from '../../../agent-hooks/installation/local-agent-hook-footprint'
 import type {
   CodexProjectTrustWorkerFailure,
   CodexProjectTrustWorkerRequest,
@@ -141,6 +143,18 @@ export async function readAgentHookStatusesOffMain(
     throw new Error('Agent hook status worker returned no statuses')
   }
   return response.hookStatuses
+}
+
+export async function readLocalAgentHookFootprintOffMain(
+  paths: LocalAgentHookAccountPaths
+): Promise<AgentHookFootprint> {
+  const build = (id: number): CodexProjectTrustWorkerRequest => ({
+    id,
+    kind: 'agentHookFootprint',
+    paths
+  })
+  const response = await request(build).catch(() => request(build))
+  return response.hookFootprint ?? 'unknown'
 }
 
 /** Call with every config's mutation lock held, in hook-installer order. */

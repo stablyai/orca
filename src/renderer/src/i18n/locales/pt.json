@@ -2560,6 +2560,14 @@
         "version": "Orca {{version}}"
       },
       "inlineBlameTitle": "Git blame em linha",
+      "diffFileEncoding": "Codificação de arquivos",
+      "diffFileEncodingDescription": "Escolha como os diffs do Git exibem arquivos salvos em uma codificação antiga, como GBK.",
+      "diffGuessFileEncoding": "Detectar a codificação de arquivos",
+      "diffGuessFileEncodingDescription": "Ao abrir diffs do Git, tenta detectar a codificação de arquivos que não usam UTF-8.",
+      "diffEncodingKeywordDiff": "diferenças",
+      "diffEncodingKeywordEncoding": "codificação",
+      "diffEncodingKeywordCharset": "conjunto de caracteres",
+      "searchFileEncodings": "Buscar codificações",
       "inlineBlameDescription": "Mostrar no fim da linha quem alterou por último a linha do cursor e quando.",
       "inlineBlameKeywordBlame": "blame",
       "inlineBlameKeywordGit": "git",
@@ -7905,9 +7913,6 @@
                   "793a06e899": "Verificar novamente",
                   "1a9475dace": "Saiba mais",
                   "19fb419c12": "As credenciais do Gitea estão configuradas, mas não foi possível autenticar. Verifique o token, a URL base da API e as permissões do repositório, depois reinicie o Orca se as variáveis de ambiente mudaram.",
-                  "709057ad91": "ORCA_GITEA_API_BASE_URL",
-                  "6d5c2a3005": "ORCA_GITEA_TOKEN",
-                  "fcbe0469fd": "Repositórios públicos são detectados a partir do seu remote git. Defina",
                   "0613928cb3": "O status do Gitea ainda não está disponível neste runtime.",
                   "05863d2599": "Pull requests e status de commit via a API REST do Gitea.",
                   "52f75876be": "Pull requests e status de commit para repositórios detectados",
@@ -23614,6 +23619,15 @@
         "timelineTerminal": "Explorar a linha do tempo da sessão no terminal",
         "exportTerminal": "Exportar a sessão no terminal"
       },
+      "modelDescriptions": {
+        "grok_4_7": "O modelo de ponta mais recente da xAI",
+        "grok_4_6": "O modelo de ponta anterior da xAI",
+        "grok_4_5": "Um modelo de ponta mais antigo da xAI",
+        "fable": "O mais capaz para as tarefas mais difíceis e demoradas",
+        "opus": "Ideal para tarefas complexas do dia a dia",
+        "sonnet": "Eficiente para tarefas rotineiras",
+        "haiku": "O mais rápido para respostas rápidas"
+      },
       "transcript": {
         "imageFallback": "Imagem"
       },
@@ -30713,7 +30727,9 @@
         "off": "Desativado",
         "suggested": "Sugerido · {{when}}",
         "contact": "Permitir contato com {{host}}",
-        "files": "{{count}} arquivos",
+        "files_one": "{{count}} arquivo",
+        "files_many": "{{count}} arquivos",
+        "files_other": "{{count}} arquivos",
         "flagLine": "{{flag}}, linha {{line}}",
         "byline": "{{who}} · {{date}} · Não revisado",
         "someone": "Alguém",

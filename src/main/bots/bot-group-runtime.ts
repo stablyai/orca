@@ -1,5 +1,6 @@
 import type { z } from 'zod'
 import type { Bot } from '../../shared/bot-types'
+import type { BotGroupReplyRefresh } from '../../shared/bots/bot-group-command-schemas'
 import type {
   BotGroup,
   BotGroupCreate,
@@ -27,11 +28,11 @@ import {
 import { rebuildGroupMembersForAgent, retryMismatchedGroupMembers } from './bot-group-member-agent'
 import {
   assertGroupQueuedMessageAllowed,
-  readBotGroup,
   resumePendingGroupDeliveries,
   sendBotGroupMessage,
   type SendBotGroupMessageOptions
 } from './bot-group-delivery'
+import { readBotGroup } from './bot-group-transcript-read'
 import { stopBotGroup } from './bot-group-stop'
 import { renameBotGroupThread } from './bot-group-thread-rename'
 import { pausedBotChatHoldsMail } from './bot-paused-mail'
@@ -157,6 +158,9 @@ export function startBotGroupsSoon(runtime: OrcaRuntimeService, isCurrent: () =>
       if (isCurrent()) {
         const groups = runtimeBotGroups(runtime)
         settleStoredRoomMail(groups)
+        void import('./bot-group-latest')
+          .then(({ resumeBotGroupReplies }) => resumeBotGroupReplies(groups, isCurrent))
+          .catch(warn)
         void migrateBotGroupHomes(groups)
           .catch(warn)
           .then(() => (isCurrent() ? retryMismatchedGroupMembers(groups) : undefined))
@@ -240,8 +244,12 @@ export class BotGroupRuntime {
     createBotGroupThread(this, groupId).then((made) => ({ ...made, group: this.named(made.group) }))
   renameThread = (input: z.infer<typeof BotGroupRenameThread>) =>
     renameBotGroupThread(this, input).then(this.named)
-  read = (groupId: string, beforeSequence?: number, threadId?: string) =>
-    readBotGroup(this, groupId, beforeSequence, threadId)
+  read = (
+    groupId: string,
+    beforeSequence?: number,
+    threadId?: string,
+    replyRefresh?: BotGroupReplyRefresh
+  ) => readBotGroup(this, groupId, beforeSequence, threadId, replyRefresh)
   stop = (groupId: string, botId?: string, threadId?: string) =>
     stopBotGroup(this, groupId, botId, threadId)
   resumePending = () => resumePendingGroupDeliveries(this)

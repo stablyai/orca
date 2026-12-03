@@ -1,69 +1,31 @@
-/** Chat workers whose turn is open but whose model is not answering. Each working chat worker has one
- *  journal subscription and one timer. Every journal change restarts the stopwatch except a retry row,
- *  so a retry still going is waiting too; a running root tool call, or a prompt waiting on a person,
- *  pauses it. Nothing is read when the timer fires: the changes already said what is open. */
 import type { AgentJournalRenderItem } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
-import { isRootAgentJournalItem } from '../../../../../shared/agent-session/journal/agent-session-journal-producer'
-import { getStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { chatWorkerDispatches } from './chat-worker-error-escalation'
+import { hostJournal, type ChatModelWaitJournal } from './chat-model-wait-journal'
+import { ChatWorkerQuietTools, type RunningChatTool } from './chat-worker-quiet-tools'
 import {
   reportWorkerModelWait,
+  WORKER_QUIET_TOOL_WAIT_MS,
   WORKER_MODEL_WAIT_MS,
   type WorkerModelWaitNotice
 } from './worker-model-wait-report'
 import type { WorkerTurnStopReportDeps } from './worker-turn-stop-report'
 
-export type ChatModelWaitJournal = {
-  /** Calls `onItems` with the ids each commit changed, or null when the journal was replaced
-   *  (nothing seen before still holds); returns the unsubscribe. */
-  observe: (sessionId: string, onItems: (itemIds: readonly string[] | null) => void) => () => void
-  item: (sessionId: string, itemId: string) => Promise<AgentJournalRenderItem | null>
-}
-
-const hostJournal: ChatModelWaitJournal = {
-  observe: (sessionId, onItems) => {
-    const host = getStructuredAgentSessionHost()
-    if (!host) {
-      return () => {}
-    }
-    return host.observeConversationPublications(sessionId, {
-      next: (publication) => {
-        if (publication.kind === 'reset') {
-          onItems(null)
-          return
-        }
-        const ids = publication.commit?.items.flatMap((item) => (item.deleted ? [] : [item.itemId]))
-        if (ids?.length) {
-          onItems(ids)
-        }
-      },
-      error: (error) =>
-        console.warn('[orchestration] chat model-wait watch failed', sessionId, error)
-    })
-  },
-  // The host's item read serves any item, not only approvals.
-  item: async (sessionId, itemId) =>
-    (await getStructuredAgentSessionHost()?.approvalPrompt(sessionId, itemId)) ?? null
-}
+export type { ChatModelWaitJournal } from './chat-model-wait-journal'
 
 type Watch = {
   turnKey: string
-  /** The provider turn whose rows this watch last saw open. */
   turnId?: string
   /** Host clock at the last journal change that was not a retry row. */
   activityAt: number
-  /** Root tool calls running and prompts waiting on a person: the model is not what is awaited. */
+  tools: ChatWorkerQuietTools
   paused: Set<string>
-  /** Items whose revisions never matter here (messages, reasoning, the turn row): no read needed. */
-  plain: Set<string>
-  /** Items being read; true when a change landed meanwhile and the read must run again. */
-  reading: Map<string, boolean>
   lastRetry?: string
   retried: boolean
-  /** Bumped by a journal reset: a read begun before it describes the replaced journal. */
-  generation: number
   /** Disposers for recorded stall entries owned by this watch. */
   clearStalls: Set<() => void>
+  reportedTool?: RunningChatTool
+  recheckPending: boolean
+  reportedStretchKey?: string
   cancelTimer: () => void
   unsubscribe: () => void
 }
@@ -104,18 +66,24 @@ export class ChatWorkerModelWait {
     const watch: Watch = {
       turnKey: `${sessionId}:${startedAt}`,
       activityAt: startedAt,
+      tools: new ChatWorkerQuietTools(),
       paused: new Set(),
-      plain: new Set(),
-      reading: new Map(),
       retried: false,
-      generation: 0,
+      recheckPending: false,
       clearStalls: new Set(),
       cancelTimer: () => {},
       unsubscribe: () => {}
     }
     this.watches.set(sessionId, watch)
-    watch.unsubscribe = this.journal.observe(sessionId, (ids) =>
-      this.changed(sessionId, watch, ids)
+    watch.unsubscribe = this.journal.observe(
+      sessionId,
+      (items, removed) => this.changed(sessionId, watch, items, removed),
+      (item) => {
+        if (this.watches.get(sessionId) === watch) {
+          this.classify(sessionId, watch, item)
+          this.finishJournalChanges(sessionId, watch)
+        }
+      }
     )
     this.arm(sessionId, watch, WORKER_MODEL_WAIT_MS)
   }
@@ -138,63 +106,55 @@ export class ChatWorkerModelWait {
   }
 
   private clearWatchStalls(watch: Watch): void {
-    if (watch.clearStalls.size === 0) {
-      return
-    }
     for (const clear of watch.clearStalls) {
       clear()
     }
     watch.clearStalls.clear()
   }
 
-  private changed(sessionId: string, watch: Watch, itemIds: readonly string[] | null): void {
-    if (!itemIds) {
-      watch.generation += 1
-      watch.paused.clear()
-      watch.plain.clear()
-      watch.reading.clear()
-      watch.activityAt = this.now()
-      this.clearWatchStalls(watch)
-      return
+  private recordActivity(watch: Watch, tool?: RunningChatTool): void {
+    watch.activityAt = this.now()
+    watch.lastRetry = undefined
+    if (tool) {
+      tool.lastOutputAt = watch.activityAt
+      tool.quietFrom = watch.activityAt
+      watch.recheckPending ||= tool === watch.reportedTool
     }
-    for (const itemId of itemIds) {
-      if (watch.plain.has(itemId)) {
-        watch.activityAt = this.now()
-        watch.lastRetry = undefined
-        this.clearWatchStalls(watch)
-      } else if (watch.reading.has(itemId)) {
-        // A tool streaming its output commits often: one read in flight, then one for the latest.
-        watch.reading.set(itemId, true)
-      } else {
-        this.read(sessionId, watch, itemId)
-      }
+    if (watch.clearStalls.size && (!watch.reportedTool || watch.reportedTool === tool)) {
+      this.clearWatchStalls(watch)
     }
   }
 
-  private read(sessionId: string, watch: Watch, itemId: string): void {
-    const { generation } = watch
-    const current = () => this.watches.get(sessionId) === watch && watch.generation === generation
-    watch.reading.set(itemId, false)
-    void this.journal
-      .item(sessionId, itemId)
-      .then((item) => {
-        if (item && current()) {
-          this.classify(sessionId, watch, item)
-        }
-      })
-      .catch((error: unknown) => {
-        console.warn('[orchestration] reading a chat model-wait item failed', sessionId, error)
-      })
-      .finally(() => {
-        if (!current()) {
-          return
-        }
-        const again = watch.reading.get(itemId)
-        watch.reading.delete(itemId)
-        if (again) {
-          this.read(sessionId, watch, itemId)
-        }
-      })
+  private changed(
+    sessionId: string,
+    watch: Watch,
+    items: readonly AgentJournalRenderItem[] | null,
+    removed?: readonly string[]
+  ): void {
+    if (this.watches.get(sessionId) !== watch) {
+      return
+    }
+    if (!items) {
+      watch.reportedTool = undefined
+      watch.tools.clear()
+      watch.paused.clear()
+      this.recordActivity(watch)
+      return this.finishJournalChanges(sessionId, watch)
+    }
+    for (const item of items) {
+      this.classify(sessionId, watch, item)
+    }
+    for (const itemId of removed ?? []) {
+      if (watch.reportedTool?.itemId === itemId) {
+        this.clearWatchStalls(watch)
+      }
+      watch.tools.remove(itemId)
+      watch.paused.delete(itemId)
+    }
+    if (removed?.length) {
+      this.recordActivity(watch)
+    }
+    this.finishJournalChanges(sessionId, watch)
   }
 
   private classify(sessionId: string, watch: Watch, item: AgentJournalRenderItem): void {
@@ -209,29 +169,40 @@ export class ChatWorkerModelWait {
       })
       return
     }
-    watch.activityAt = this.now()
-    watch.lastRetry = undefined
-    this.clearWatchStalls(watch)
+    this.recordActivity(watch, watch.tools.progressOwner(itemId, item.providerParentRef))
+    watch.tools.observe(item, watch.activityAt)
     // A queued follow-up runs as a new provider turn under the same working status.
     if (body.kind === 'turn' && body.state === 'running' && body.turnId !== watch.turnId) {
       if (watch.turnId !== undefined) {
         watch.turnKey = `${sessionId}:${watch.activityAt}`
         watch.retried = false
-        watch.lastRetry = undefined
       }
       watch.turnId = body.turnId
     }
-    const pauses =
-      (body.kind === 'tool-call' && isRootAgentJournalItem(item) && body.state === 'running') ||
-      ((body.kind === 'approval' || body.kind === 'question') &&
-        body.resolution.state === 'pending')
-    if (pauses) {
-      watch.paused.add(itemId)
-    } else {
-      watch.paused.delete(itemId)
-      if (body.kind !== 'tool-call' && body.kind !== 'approval' && body.kind !== 'question') {
-        watch.plain.add(itemId)
+    if (body.kind === 'approval' || body.kind === 'question') {
+      if (body.resolution.state === 'pending') {
+        watch.paused.add(itemId)
+        this.clearWatchStalls(watch)
+      } else {
+        watch.paused.delete(itemId)
       }
+    }
+  }
+
+  private finishJournalChanges(sessionId: string, watch: Watch): void {
+    if (this.watches.get(sessionId) !== watch) {
+      return
+    }
+    const resumed = watch.tools.updatePause(watch.paused.size > 0, watch.activityAt)
+    const reported = watch.reportedTool
+    if (
+      resumed ||
+      watch.recheckPending ||
+      (reported && !watch.tools.running.has(reported.itemId))
+    ) {
+      watch.recheckPending = false
+      watch.cancelTimer()
+      this.elapsed(sessionId, watch)
     }
   }
 
@@ -243,38 +214,58 @@ export class ChatWorkerModelWait {
     if (this.watches.get(sessionId) !== watch) {
       return
     }
-    // A tool or person ending is itself a change, which restarts the stopwatch from there.
+    const db = this.deps.getDb()
+    const owners = db && chatWorkerDispatches(sessionId, db)
+    if (!owners?.length) {
+      return this.end(sessionId)
+    }
+    watch.reportedTool = undefined
+    const now = this.now()
     if (watch.paused.size > 0) {
-      this.arm(sessionId, watch, WORKER_MODEL_WAIT_MS)
-      return
+      return this.arm(sessionId, watch, WORKER_MODEL_WAIT_MS)
     }
-    const waited = this.now() - watch.activityAt
-    if (waited < WORKER_MODEL_WAIT_MS) {
-      this.arm(sessionId, watch, WORKER_MODEL_WAIT_MS - waited)
-      return
+    const tool = watch.tools.quietest()
+    const waited = now - (tool?.quietFrom ?? watch.activityAt)
+    const limit = tool ? WORKER_QUIET_TOOL_WAIT_MS : WORKER_MODEL_WAIT_MS
+    if (waited < limit) {
+      return this.arm(sessionId, watch, Math.min(limit - waited, WORKER_MODEL_WAIT_MS))
     }
-    this.clearWatchStalls(watch)
-    this.report(sessionId, {
-      kind: 'waiting',
-      stretchKey: `${watch.turnKey}:${watch.activityAt}`,
-      waitedMs: waited,
-      ...(watch.lastRetry ? { lastSeen: watch.lastRetry } : {}),
-      onStallRecorded: (clear) => {
-        watch.clearStalls.add(clear)
+    const stretch = tool ? `${tool.itemId}:${tool.lastOutputAt}` : watch.activityAt
+    const stretchKey = `${watch.turnKey}:${stretch}`
+    // The same mail id lets us restore a cleared stall without waking the coordinator again.
+    if (watch.reportedStretchKey !== stretchKey || watch.clearStalls.size === 0) {
+      if (tool && owners.some(({ dispatch }) => this.deps.isWaitingForQuestion?.(dispatch.id))) {
+        return this.arm(sessionId, watch, WORKER_MODEL_WAIT_MS)
       }
-    })
+      this.clearWatchStalls(watch)
+      const notice: Omit<WorkerModelWaitNotice, 'from'> = {
+        kind: tool ? 'tool-quiet' : 'waiting',
+        stretchKey,
+        waitedMs: waited,
+        ...(tool ? { toolName: tool.name } : { lastSeen: watch.lastRetry }),
+        onStallRecorded: (clear) => watch.clearStalls.add(clear)
+      }
+      if (this.report(sessionId, notice, db, owners)) {
+        watch.reportedStretchKey = stretchKey
+      }
+    }
+    watch.reportedTool = tool
     this.arm(sessionId, watch, WORKER_MODEL_WAIT_MS)
   }
 
   /** True once every open worker Dispatch on the chat has the notice in mail, or needs none. */
-  private report(sessionId: string, notice: Omit<WorkerModelWaitNotice, 'from'>): boolean {
+  private report(
+    sessionId: string,
+    notice: Omit<WorkerModelWaitNotice, 'from'>,
+    db = this.deps.getDb(),
+    owners?: ReturnType<typeof chatWorkerDispatches>
+  ): boolean {
     try {
-      const db = this.deps.getDb()
       if (!db) {
         return false
       }
       let sent = true
-      for (const { dispatch, from } of chatWorkerDispatches(sessionId, db)) {
+      for (const { dispatch, from } of owners ?? chatWorkerDispatches(sessionId, db)) {
         sent =
           reportWorkerModelWait(db, { kind: 'local', dispatch }, { ...notice, from }, this.deps) &&
           sent
