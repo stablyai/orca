@@ -146,6 +146,8 @@ export type ClaudeAccountSelectionChange = {
   answersAskFor?: string | null
   /** Opaque token from the Ask summary being answered so an older toast cannot answer a later switch. */
   answersAskId?: string
+  /** Set when Orca switched because the outgoing account reached a usage limit. */
+  reason?: 'usage-limit'
 }
 
 /** What a server did with its running Claude terminals when its account switched. */
