@@ -11,7 +11,7 @@ import type { OrcaRuntimeWithPreservedBranchCleanup as HostServices } from './ru
 import type { RuntimeEdgeCommandSurface } from './runtime-edge-command-controller'
 import type { OrcaRuntimeWithListManagedWorktrees as ListManagedWorktrees } from '../workspaces/managed-workspace-operations'
 import type { ProjectExecutionRuntimeResolution } from '../../../shared/execution-host/project-execution-runtime'
-import { OrcaRuntimeWithBots } from '../orca-runtime-bots'
+import { OrcaRuntimeWithBotSessionHost } from '../orca-runtime-bot-session-host'
 
 import type { RuntimeStore } from './runtime-store-contract'
 import { installGitHubProjectAccounts } from '../../github/accounts/github-project-account'
@@ -50,7 +50,7 @@ import { RuntimeClientSettingsController } from '../client/settings/runtime-clie
 import { RuntimeSessionSearchSettingsController } from '../integrations/ai-vault/runtime-session-search-settings'
 import { RuntimeAutomationController } from '../integrations/automations/runtime-automation-controller'
 import { LazyRuntimeOrchestrationFederation } from '../orchestration/federation/lazy-runtime-orchestration-federation'
-import { configureAiVaultSessionSources } from '../../ai-vault/discovery/ai-vault-session-sources-registry'
+import { configureRuntimeAiVaultSessionSources } from '../../ai-vault/discovery/ai-vault-session-sources-registry'
 import { configureHostReadableTranscriptPathSources } from '../../native-chat/transcript-discovery/host-readable-transcript-path'
 import { createEphemeralAgentSessionClaimSigner } from '../agent-session/ownership/agent-session-claim-identity'
 import { registerConptyDa1OverrideInstaller } from '../terminal/output/terminal-model-query-authority'
@@ -60,7 +60,7 @@ import { setPRConflictSummaryRemoteFetches } from '../../github/pull-requests/co
 import { DESKTOP_TERMINAL_SCROLLBACK_ROWS_DEFAULT } from '../../../shared/terminal/replay/terminal-scrollback-policy'
 
 // oxlint-disable-next-line typescript/no-unsafe-declaration-merging -- SAFETY: The constructor installs every checked canonical surface.
-export abstract class OrcaRuntimeWithStateFields extends OrcaRuntimeWithBots {
+export abstract class OrcaRuntimeWithStateFields extends OrcaRuntimeWithBotSessionHost {
   declare protected readonly getLocalProviderFn: HostServices['getLocalProviderFn']
   declare readonly onPtyStopped: HostServices['onPtyStopped']
   declare protected readonly onTerminalAgentStatus: HostServices['onTerminalAgentStatus']
@@ -264,6 +264,7 @@ export abstract class OrcaRuntimeWithStateFields extends OrcaRuntimeWithBots {
     this.getAgentProviderSessionRowsForPaneFn = deps?.getAgentProviderSessionRowsForPane ?? null
     this.getAcceptedAgentReply = deps?.getAcceptedAgentReply ?? (() => undefined)
     this.subscribeAgentStatusRowChanges = deps?.subscribeAgentStatusRowChanges ?? (() => () => {})
+    this.subscribeAgentStatusRowChanges(() => this.agentProjections.orchestrationReply.invalidate())
     this.attestAgentHookCompatibilityAuthorityFn =
       deps?.attestAgentHookCompatibilityAuthority ?? null
     this.retireAgentHookCompatibilityAuthorityFn =
@@ -277,11 +278,9 @@ export abstract class OrcaRuntimeWithStateFields extends OrcaRuntimeWithBots {
     this.canRecoverPersistentLocalPtysFn = deps?.canRecoverPersistentLocalPtys ?? (() => true)
     this.getPairedDeviceNameFn = deps?.getPairedDeviceName ?? (() => null)
     this.getPairedDeviceAccountFn = deps?.getPairedDeviceAccount ?? (() => null)
-    // Headless serve skips registerCoreHandlers but still needs managed-Codex/WSL AiVault sources.
+    // Headless serve skips registerCoreHandlers but still needs managed-Codex/WSL/folder AiVault sources.
+    configureRuntimeAiVaultSessionSources(store, deps?.getAdditionalAiVaultCodexHomePaths)
     if (deps?.getAdditionalAiVaultCodexHomePaths) {
-      configureAiVaultSessionSources({
-        getAdditionalCodexHomePaths: deps.getAdditionalAiVaultCodexHomePaths
-      })
       configureHostReadableTranscriptPathSources({
         getAdditionalCodexHomePaths: deps.getAdditionalAiVaultCodexHomePaths
       })

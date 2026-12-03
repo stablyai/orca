@@ -5,6 +5,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useBotConnectorPaged } from './bot-connector-page'
 import type { BotMember } from '../../../../shared/bot-types'
 import { botMemberAvatarUrl } from '../../../../shared/bots/bot-member-avatar-url'
+import { visibleWithOverflow } from '../../../../shared/list-overflow'
 
 // Chips past these show as "+N": four people after You when open, three avatars when closed.
 const CHIP_LIMIT = 4
@@ -149,8 +150,10 @@ export function BotPeopleChips({
 }): React.JSX.Element {
   const t = useTranslate()
   const [showAll, setShowAll] = useState(false)
-  const shown = showAll ? members : members.slice(0, CHIP_LIMIT)
-  const hidden = members.length - shown.length
+  const { visible: shown, hiddenCount: hidden } = visibleWithOverflow(
+    members,
+    showAll ? members.length : CHIP_LIMIT
+  )
   return (
     <ul className="mt-1 flex flex-wrap gap-1.5">
       <li className={CHIP_CLASSES}>

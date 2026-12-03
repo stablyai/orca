@@ -24,6 +24,7 @@ import {
   workerReportRefusal,
   type WorkerReportRefusal
 } from '../../../../orchestration/workers/reports/worker-report-admission'
+import { interruptRunningChatWorkerTurnAndNudge } from './worker-turn-interrupt'
 import type { z } from 'zod'
 
 type SendParamsInput = z.infer<typeof SendParams>
@@ -201,7 +202,11 @@ export function sendPointToPointMessage(args: {
   }
   const committed =
     messageType === 'worker_done' ? db.commitMessageMutation(commitMessage) : commitMessage()
-  committed.nudge()
+  if (params.interrupt) {
+    interruptRunningChatWorkerTurnAndNudge(db, to, committed.nudge)
+  } else {
+    committed.nudge()
+  }
   return committed.receipt
 }
 

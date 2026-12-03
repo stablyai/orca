@@ -2,7 +2,10 @@ import { basename, dirname } from 'node:path'
 import type { SessionSearchDegradedRoot } from './session-search-degraded-roots'
 import type { SessionSearchDirectoryReader } from './session-search-directory-listings'
 import { isUnderScanRoot } from './session-search-scan-roots'
-import { splitSyntheticSessionSource } from './session-search-synthetic-sources'
+import {
+  splitSyntheticSessionSource,
+  type SessionSearchSyntheticSource
+} from './session-search-synthetic-sources'
 import type { SessionSearchIndexStore } from '../storage/session-search-store-types'
 
 // Walk missing directories upward to seek a listing that proves which component disappeared.
@@ -158,7 +161,7 @@ async function proveSource(
 
 /** Prove container availability first; only a full enumeration can establish an entry’s absence. */
 function proveSyntheticSource(
-  synthetic: { container: string; id: string },
+  synthetic: SessionSearchSyntheticSource,
   containerProof: SessionSearchSourceVerdict,
   enumerated?: ReadonlyMap<string, ReadonlySet<string>>
 ): SessionSearchSourceVerdict {
@@ -166,8 +169,8 @@ function proveSyntheticSource(
     return containerProof
   }
   const ids = enumerated?.get(synthetic.container)
-  // Unknown schemas can enumerate empty; require nonempty evidence before retiring container entries.
-  if (!ids || ids.size === 0) {
+  // Unknown foreign schemas can enumerate empty; require nonempty evidence unless Orca owns the schema.
+  if (!ids || (ids.size === 0 && !synthetic.allowsEmptyEnumeration)) {
     return {
       verdict: 'unverifiable',
       reason: `${synthetic.container} was not enumerated in full this pass.`

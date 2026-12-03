@@ -23,6 +23,7 @@ type BrowserSurface = Omit<PublicMethods<RuntimeBrowserCommands>, 'browserScreen
       pairedDeviceId?: string
       clientKind?: 'mobile' | 'runtime'
       sendBinary?: RpcBinarySender
+      registerBinaryMessageHandler?: (handler: (bytes: Uint8Array) => void) => () => void
       signal?: AbortSignal
       emit: (result: BrowserScreencastResult) => void
     }
@@ -117,6 +118,7 @@ const BROWSER_COMMAND_NAMES = [
   'browserGrabPickedPresent',
   'browserGrabCaptureSelection',
   'browserGrabExtractHover',
+  'browserGrabNavigate',
   'browserGrabViewportBridge',
   'browserGrabWatch',
   'browserStorageLocalGet',

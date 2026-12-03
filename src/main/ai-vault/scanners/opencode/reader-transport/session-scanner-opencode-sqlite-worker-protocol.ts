@@ -65,6 +65,13 @@ export type OpenCodeForkCoverageRequest = {
   sessionId: string
 }
 
+export type OpenCodeStoredSessionIdsRequest = {
+  id: number
+  kind: 'stored-session-ids'
+  dbPath: string
+  sessionIds: readonly string[]
+}
+
 export type OpenCodeNativeChatReadValue =
   | OpenCodeTranscriptPage
   | OpenCodeTranscriptSignal
@@ -78,6 +85,7 @@ export type OpenCodeSqliteWorkerRequest = (
   | OpenCodeSqliteCaptureRequest
   | OpenCodeNativeChatReadRequest
   | OpenCodeForkCoverageRequest
+  | OpenCodeStoredSessionIdsRequest
 ) & { timeoutMs?: number }
 
 export type OpenCodeSqliteListValue = {
@@ -88,6 +96,7 @@ export type OpenCodeSqliteListValue = {
 export type OpenCodeSqliteCaptureValue = {
   session: AiVaultSession | null
   messages: TranscriptMessage[]
+  incomplete?: true
 }
 
 export type OpenCodeSqliteWorkerResponse =

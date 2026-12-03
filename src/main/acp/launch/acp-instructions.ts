@@ -24,10 +24,8 @@ export type AcpInstructionsLaunch = {
   /** After the agent's own arguments. */
   args?: string[]
   env?: Record<string, string>
-  /** `_meta` on `session/new`, and on a reopen only with `sessionMetaOnReopen`. */
+  /** `_meta` on `session/new`. */
   sessionMeta?: Record<string, unknown>
-  /** The agent keeps none across its own restarts, so every reopen sends `sessionMeta` again. */
-  sessionMetaOnReopen?: true
   /** Whether the agent's `initialize` says it takes `sessionMeta`; a session it doesn't never opens. */
   takesSessionMeta?: (initialized: InitializeResponse) => boolean
   /** An agent that doesn't take `sessionMeta` starts without it instead of refusing to start. */
@@ -106,14 +104,14 @@ export function antigravityTakesSystemPrompt(initialized: InitializeResponse): b
   return AntigravitySystemPromptCapability.safeParse(initialized.agentCapabilities?._meta).success
 }
 
-// Orca's managed server forgets it when it restarts, and a re-sent text replaces the old one.
-export const deliverAntigravityInstructions = givenEachStart(async ({ text, cwd }) => {
+// agy keeps them with the session, so a reopened conversation keeps the preamble it began with,
+// in a new process too (checked live on 1.5.20).
+export const deliverAntigravityInstructions = keptWithSession(async ({ text, cwd }) => {
   // agy also reads the folder's GEMINI.md, where Gemini CLI chats (bots now on Antigravity) left
   // Orca's old copy of these instructions.
   await removeFolderContextFile(cwd, 'GEMINI.md', 'Gemini').catch(() => undefined)
   return {
     sessionMeta: { antigravity: { systemPrompt: { append: text } } },
-    sessionMetaOnReopen: true,
     takesSessionMeta: antigravityTakesSystemPrompt
   }
 })
@@ -245,6 +243,25 @@ export const deliverCopilotInstructions = givenEachStart(async ({ text, folder, 
   }
   const inherited = env.COPILOT_CUSTOM_INSTRUCTIONS_DIRS?.trim()
   return { env: { COPILOT_CUSTOM_INSTRUCTIONS_DIRS: inherited ? `${inherited},${dir}` : dir } }
+})
+
+// DSH mounts standing instructions via a per-launch Cordis `--patch` plugin without modifying
+// workspace files; `interpolate: false` keeps `{{...}}` text literal (checked live on 0.2.2-rc.5).
+export const deliverDshInstructions = givenEachStart(async ({ text, emptyFolder }) => {
+  const dir = await emptyFolder()
+  const release = () => rm(dir, { recursive: true, force: true }).catch(() => undefined)
+  try {
+    const pluginPath = join(dir, 'orca-instructions.mjs')
+    const patchPath = join(dir, 'orca-instructions.patch.json')
+    const plugin = `export const inject = ['systemPrompt']\nexport function apply(ctx) {\n  ctx.systemPrompt.section({ name: 'orca-instructions', order: 900, text: ${JSON.stringify(text)}, interpolate: false })\n}\n`
+    const patch = JSON.stringify([{ insert: [{ id: 'orca-instructions', name: pluginPath }] }])
+    await writeFile(pluginPath, plugin, { mode: 0o600 })
+    await writeFile(patchPath, patch, { mode: 0o600 })
+    return { args: ['--patch', patchPath], release }
+  } catch (error: unknown) {
+    await release()
+    throw error
+  }
 })
 
 async function instructionsRoot(dataDirectory: string, sessionId: string): Promise<string> {

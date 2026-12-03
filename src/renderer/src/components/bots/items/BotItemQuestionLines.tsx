@@ -22,7 +22,11 @@ import {
 import type { BotItemEvent } from '../../../../../shared/bots/bot-items'
 import { BotItemMarkdown } from './BotItemMarkdown'
 import { BotItemAnswerLine, BotItemQuestionStep } from './BotItemQuestionStep'
-import { BotItemQuickReplyRows } from './BotItemQuickReplyRows'
+import {
+  BOT_ITEM_OPEN_QUESTION_BLOCK,
+  BOT_ITEM_OPEN_QUESTION_TEXT,
+  BotItemQuickReplyRows
+} from './BotItemQuickReplyRows'
 import { BotItemHeldAnswerAttachments, botItemShownAnswer } from './BotItemFoldedAnswer'
 import { useBotItemHeldAnswers } from './bot-item-held-answers'
 import type { BotItemQuickReplyActions } from './use-bot-item-question-steps'
@@ -86,7 +90,13 @@ export function BotItemQuestionLines({
   if (waiting && several && steps && actions) {
     return (
       <div data-bot-item-question="waiting" className={spacing}>
-        <BotItemQuestionStep shape={shape} answered={answered} steps={steps} actions={actions} />
+        <BotItemQuestionStep
+          key={steps.askId}
+          shape={shape}
+          answered={answered}
+          steps={steps}
+          actions={actions}
+        />
       </div>
     )
   }
@@ -138,27 +148,33 @@ export function BotItemQuestionLines({
               <div
                 className={cn(
                   open
-                    ? 'font-semibold [&_p]:font-semibold'
+                    ? actions
+                      ? BOT_ITEM_OPEN_QUESTION_TEXT
+                      : 'font-semibold [&_p]:font-semibold'
                     : 'font-medium text-muted-foreground [&_*]:text-muted-foreground [&_p]:font-medium'
                 )}
               >
                 <BotItemMarkdown text={decision.question} />
               </div>
               {open && actions ? (
-                <BotItemQuickReplyRows
-                  question={decision.question}
-                  quickReplies={decision.replies}
-                  onPick={(reply, edit) => {
-                    const text = botItemQuickReplyText(shape, decision, reply)
-                    if (edit) {
-                      actions.edit(text)
-                    } else {
-                      actions.send(text)
-                    }
-                  }}
-                  onOther={actions.send}
-                  onAnswerInBox={(words) => actions.type(words)}
-                />
+                <div className={BOT_ITEM_OPEN_QUESTION_BLOCK}>
+                  <BotItemQuickReplyRows
+                    key={askId}
+                    question={decision.question}
+                    quickReplies={decision.replies}
+                    multi={decision.multi === true}
+                    onPick={(reply, edit) => {
+                      const text = botItemQuickReplyText(shape, decision, reply)
+                      if (edit) {
+                        actions.edit(text)
+                      } else {
+                        actions.send(text)
+                      }
+                    }}
+                    onOther={actions.send}
+                    onAnswerInBox={(words) => actions.type(words)}
+                  />
+                </div>
               ) : null}
             </div>
           )

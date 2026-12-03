@@ -100,8 +100,8 @@ export function startAndEnd(
 /** RFC 5545 RRULE (also RDATE or EXDATE), with or without its "RRULE:" prefix. */
 export function recurrenceRule(value: string): string {
   const rule = value.trim()
-  const prefixed = /^(RRULE|RDATE|EXDATE):/i.test(rule) ? rule : `RRULE:${rule}`
-  if (!/^(RRULE|RDATE|EXDATE):\S+$/i.test(prefixed) || /[\r\n]/.test(prefixed)) {
+  const prefixed = /^(RRULE|RDATE|EXDATE)(?:;[^:\s]+)?:/i.test(rule) ? rule : `RRULE:${rule}`
+  if (!/^(RRULE|RDATE|EXDATE)(?:;[^:\s]+)?:\S+$/i.test(prefixed) || /[\r\n]/.test(prefixed)) {
     throw new GoogleToolError('--repeat takes an RRULE, e.g. FREQ=WEEKLY;BYDAY=MO,WE;COUNT=10.')
   }
   return prefixed

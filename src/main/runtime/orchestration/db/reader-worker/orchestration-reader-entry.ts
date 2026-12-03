@@ -7,6 +7,7 @@ import { SqliteIdleShrinkTimer } from '../../../../sqlite/row-cache/sqlite-idle-
 import { installWorkerSendLedger } from '../../../../worker-threads/worker-send-ledger'
 import { readConnectorWorkerCandidates } from '../connector-workers/connector-worker-candidates'
 import { readWorkerTerminalListPage } from '../worker-terminal/worker-terminal-list-page-read'
+import { readWorkerReportWaitRows } from '../worker-terminal/worker-report-wait-rows-read'
 import type { OrchestrationDbConnection } from '../orchestration-db'
 import type {
   OrchestrationReaderRequest,
@@ -66,6 +67,8 @@ function runRead(
       return readConnectorWorkerCandidates(connection, request.args.sessionIds, request.args.now)
     case 'workerTerminalListPage':
       return readWorkerTerminalListPage(connection, request.args)
+    case 'workerReportWaitRows':
+      return readWorkerReportWaitRows(connection, request.args.runId)
   }
 }
 

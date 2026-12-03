@@ -13,6 +13,11 @@ import {
   readClaudeTranscriptReplyModelAsync
 } from '../../../shared/agent-hook-listener/providers/claude/transcripts/claude-transcript-reply-model'
 import type { AgentHookSource } from '../../../shared/agent-hook-listener/transport/agent-hook-relay'
+import {
+  hasPendingAgentResultText,
+  parseHookBodyPayloadRecord
+} from '../../../shared/agent-hook-listener/grok-result-discovery'
+import { readLastAssistantFromTranscriptAsync } from '../../../shared/agent-hook-listener/transcript-reader'
 import type { AgentHookResultRetryHost } from './agent-hook-result-retry-scheduler'
 
 /** What a Stop's transcript adds to its row, read after the Stop lands. */
@@ -61,6 +66,39 @@ function claudeReplyModelRead(host: AgentHookResultRetryHost): StopTranscriptRea
       return { ...original, payload: { ...original.payload, model } }
     }
   }
+}
+
+const ANTIGRAVITY_REPLY_RETRY_ATTEMPTS = 5
+const ANTIGRAVITY_REPLY_RETRY_MS = 50
+
+/** Antigravity Stop reply text read off the relay event loop so transcript_full.jsonl never blocks it (#55044). */
+const antigravityReplyRead: StopTranscriptRead<string> = {
+  transcriptPath: (source, original, body) => {
+    if (
+      source !== 'antigravity' ||
+      original.payload.lastAssistantMessage ||
+      !hasPendingAgentResultText(source, body, original.payload.state)
+    ) {
+      return undefined
+    }
+    const record = parseHookBodyPayloadRecord(body)
+    const transcriptPath = record?.transcriptPath ?? record?.transcript_path
+    return typeof transcriptPath === 'string' && transcriptPath.trim().length > 0
+      ? transcriptPath.trim()
+      : undefined
+  },
+  read: (transcriptPath, owns) => readLastAssistantFromTranscriptAsync(transcriptPath, owns),
+  retryDelayMs: (attempt) =>
+    attempt < ANTIGRAVITY_REPLY_RETRY_ATTEMPTS ? ANTIGRAVITY_REPLY_RETRY_MS : undefined,
+  restate: (original, text) => ({
+    ...original,
+    replyCandidate: text,
+    payload: {
+      ...original.payload,
+      lastAssistantMessage: text,
+      lastAssistantMessageIsToolOutput: undefined
+    }
+  })
 }
 
 /** Reads one kind of Stop transcript find off the event loop onto that Stop's row. */
@@ -139,7 +177,8 @@ export class AgentHookStopTranscriptReads {
   ) {
     this.readers = [
       new StopTranscriptReader(host, droidVerdictRead, sharedTimers),
-      new StopTranscriptReader(host, claudeReplyModelRead(host))
+      new StopTranscriptReader(host, claudeReplyModelRead(host)),
+      new StopTranscriptReader(host, antigravityReplyRead, sharedTimers)
     ]
   }
 

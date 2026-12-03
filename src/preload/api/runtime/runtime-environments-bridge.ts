@@ -19,7 +19,6 @@ import {
 } from '../../../shared/remote-runtime/wsl-hosts/wsl-orcad-account-notice'
 import {
   subscribeRuntimeEnvironmentFromPreload,
-  subscribeCrewAttemptFromPreload,
   cancelRuntimeEnvironmentSubscriptionFromPreload,
   type RuntimeEnvironmentSubscriptionHandle
 } from '../../runtime/runtime-environment-subscriptions'
@@ -129,8 +128,6 @@ export const runtimeEnvironmentsApi = {
   }): Promise<RuntimeRpcResponse<unknown>> => ipcRenderer.invoke('runtimeEnvironments:call', args),
   cancelSubscription: (args: { subscriptionId: string }): Promise<void> =>
     cancelRuntimeEnvironmentSubscriptionFromPreload(ipcRenderer, args.subscriptionId),
-  subscribeCrewAttempt: (args, callbacks) =>
-    subscribeCrewAttemptFromPreload(ipcRenderer, args, callbacks),
   subscribe: async (
     args: {
       subscriptionId?: string

@@ -13,6 +13,7 @@ export const MAIN_BUILD_ENTRY_POINTS: Record<string, string> = {
     'src/main/browser/extensions/native-messaging/browser-extension-native-host-supervisor-entry.ts'
   ),
   'daemon-entry': resolve('src/main/daemon/daemon-entry.ts'),
+  'daemon-relay-entry': resolve('src/main/daemon/daemon-relay-entry.ts'),
   'plugin-host-entry': resolve('src/main/plugins/workers/plugin-host-entry.ts'),
   'plugin-source-transpile-worker-entry': resolve(
     'src/main/plugins/panels/plugin-source-transpile-worker-entry.ts'
@@ -63,6 +64,9 @@ export const MAIN_BUILD_ENTRY_POINTS: Record<string, string> = {
   'usage-scan-worker-entry': resolve('src/main/usage/scan-worker/usage-scan-worker-entry.ts'),
   'codex-history-disk-usage-worker-entry': resolve(
     'src/main/codex/history/disk-usage/codex-history-disk-usage-worker-entry.ts'
+  ),
+  'codex-account-copies-worker-entry': resolve(
+    'src/main/codex/history/shared-store/codex-account-copies-worker-entry.ts'
   ),
   'codex-rollout-history-references-worker-entry': resolve(
     'src/main/codex/history/cleanup/codex-rollout-history-references-worker-entry.ts'

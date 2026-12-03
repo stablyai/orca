@@ -29,6 +29,7 @@ import { createOrcadStartupTiming } from '../orcad/diagnostics/orcad-startup-tim
 import { restoreOrcadTerminalAuthority } from '../orcad/host-runtime/orcad-restored-terminal-authority'
 import { installOrcadFeatureReadiness } from '../runtime/rpc/startup/orcad-readiness'
 import { isAgentStatusHooksEnabled } from '../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
+import { commitOrcadCandidateWithHealth } from '../orcad/host-lifecycle/orcad-supervisor-channel'
 import { installOrcadConnectorHost } from '../orcad/orcad-orca-account'
 import {
   attachOrcadRuntimeServices,
@@ -87,6 +88,10 @@ export async function activateBackendRuntime(
   let uninstallObservedStatusIdentity = (): void => {}
   // Cleanups run in reverse: RPC, then recovery and watchers, then the final flush; the daemon
   // disconnect, registered above, runs last.
+  // Registered first so it runs after every consumer of the orchestration database has stopped: a reclaim
+  // commit while one still reads would rebuild its history caches on this thread.
+  let returnFreePagesAtStop: (() => Promise<void>) | undefined
+  registerCleanup(({ failed }) => (failed ? undefined : returnFreePagesAtStop?.()))
   registerCleanup(() => stopOrcadAgentListeners(agentHookServer))
   registerCleanup(() => uninstallHookStatusRepublish())
   registerCleanup(() => uninstallObservedStatusIdentity())
@@ -244,6 +249,11 @@ export async function activateBackendRuntime(
   void runtime.sidebarFacts?.reconcileSortStampTiers(getLocalPtyProvider())
 
   registerOrcadRuntimeShutdownSteps(runtime, registerCleanup)
+  returnFreePagesAtStop = async () => {
+    const { maintainOrchestrationDbAtQuit } =
+      await import('../runtime/orchestration/db/maintenance/orchestration-db-incremental-conversion')
+    await maintainOrchestrationDbAtQuit(runtime, { convert: false })
+  }
 
   // Recovery establishes terminal/dispatch identities before fencing observations.
   observedStatusCapture.attach(runtime)
@@ -255,13 +265,46 @@ export async function activateBackendRuntime(
 
   const bindHost = resolveOrcadBindHost(options.bind)
   bindOrcadStopTerminalAdmission(runtime.terminalUpdateAdmission)
-  const rpc = createOrcadRuntimeRpcServer(runtime, runtimeUserDataPath, options, bindHost)
+  const rpc = createOrcadRuntimeRpcServer(
+    runtime,
+    runtimeUserDataPath,
+    options,
+    bindHost,
+    managedAgentHooks.onRemoteRuntimeClientReady
+  )
   pairedEnvironments.bindRpc(rpc)
   runtime.setAgentSenderPeerKey(() => rpc.getE2EEPublicKey())
   // Stop RPC before cleanup can tear down writers and runtime state.
   registerCleanup(() => rpc.stop())
   await timed('rpc', () => rpc.start())
+  // Nothing below may reach a client until a candidate's supervisor has durably committed it.
+  const collectHealth = await commitOrcadCandidateWithHealth(
+    () =>
+      collectOrcadHealth(
+        getAppEnvironment().getVersion(),
+        profileStateAuthority,
+        idleExitStartup.previousIdleStop
+      ),
+    () => ({
+      pid: process.pid,
+      runtimeId: runtime.getRuntimeId(),
+      boundEndpoint: rpc.getWebSocketEndpoint()
+    })
+  )
+  rpc.openCommittedAdmission()
   worktreeRemovalLifetime.resume(() => runtime.finishInterruptedWorktreeRemovals())
+  void import('../workspaces/removal/worktree-trash')
+    .then(async ({ collectWorktreeTrashSweepRoots, sweepStaleWorktreeTrash }) =>
+      sweepStaleWorktreeTrash(
+        await collectWorktreeTrashSweepRoots(profileStore.getRepos(), profileStore.getSettings(), {
+          signal: worktreeRemovalLifetime.signal
+        }),
+        { signal: worktreeRemovalLifetime.signal }
+      )
+    )
+    .catch((error) => {
+      console.warn('[worktrees] Failed to sweep leftover worktree directories:', error)
+    })
   startOrcadSchedulers(runtime, profileStore, usageClients, registerCleanup)
   connector.connect()
   relay.start(rpc)
@@ -272,12 +315,7 @@ export async function activateBackendRuntime(
     options,
     runtimeId: runtime.getRuntimeId(),
     rpc,
-    collectHealth: () =>
-      collectOrcadHealth(
-        getAppEnvironment().getVersion(),
-        profileStateAuthority,
-        idleExitStartup.previousIdleStop
-      )
+    collectHealth
   })
 
   await new ServeReadinessPublisher().publish(readiness, servePublishMode(options))
