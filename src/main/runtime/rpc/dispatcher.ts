@@ -68,6 +68,7 @@ export class RpcDispatcher {
   }
 
   async dispatch(request: RpcRequest, options?: RpcDispatchStreamingOptions): Promise<RpcResponse> {
+    traceLayoutWrite('arrive', request)
     const meta = this.meta()
     const pendingAdmission = this.admit(
       request,
@@ -275,6 +276,7 @@ export class RpcDispatcher {
             answer(() => {
               // Before the handler's write queues: a later write's turn resumes only after it.
               turn?.leave()
+              traceLayoutWrite('start', request)
               return method.handler(effectiveParams, {
                 ...context,
                 authenticatedCallerFingerprint:
@@ -313,4 +315,16 @@ export class RpcDispatcher {
   private meta(): RpcEnvelopeMeta {
     return { runtimeId: this.runtime.getRuntimeId() }
   }
+}
+
+// TEMP(tab_closed trace): remove before merge.
+function traceLayoutWrite(stage: string, request: RpcRequest): void {
+  if (request.method !== 'terminal.create' && request.method !== 'layout.apply') {
+    return
+  }
+  const params = (request.params ?? {}) as Record<string, unknown>
+  const command = (params.command ?? params.windowTabCreate ?? {}) as Record<string, unknown>
+  console.log(
+    `[TRACE-MAIN] ${stage} ${request.method} ${String(command.type)} ${JSON.stringify(command.tabId ?? command.tabIds ?? params.tabId)} ${Date.now()}`
+  )
 }
