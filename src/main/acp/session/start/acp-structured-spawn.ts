@@ -26,12 +26,23 @@ import { acpSharedToolLaunch } from '../acp-shared-tool-launch'
 import type { AcpStructuredSessionAdapterDeps } from '../acp-structured-session-adapter-deps'
 import { acpRunRequests } from '../acp-tool-free-run'
 import type { AcpStructuredChild } from '../children/acp-structured-child'
+import type { AcpSharedServerPool } from '../../shared-server/acp-shared-server-pool'
 
 type SpawnSlot = {
   lane: AcpStructuredLane | null
   reattaching: boolean
   history: AcpLoadHistory | null
   disposeChildObserver?: () => void
+}
+
+function sharedLaunchAccountKey(launch: AcpStructuredLaunch): string | undefined {
+  const { launchAccount: account } = launch.spec
+  const prepared = launch.preparedAccount
+  const foreign = prepared !== undefined && 'foreign' in prepared
+  const login = prepared && !('foreign' in prepared) ? prepared : undefined
+  return account?.usedBy?.(launch) === false || foreign
+    ? undefined
+    : (login?.key ?? account?.current() ?? undefined)
 }
 
 /** Acquires the account's startup window, spawns (or reattaches) the ACP connection, and hands
@@ -57,6 +68,7 @@ export async function spawnAcpStructuredConnection(input: {
     launch: AcpStructuredLaunch,
     release?: () => void
   ) => void
+  sharedServers?: AcpSharedServerPool
 }): Promise<{
   connection: AcpStructuredConnection
   relayed: AcpRelayedProcess | null
@@ -83,9 +95,10 @@ export async function spawnAcpStructuredConnection(input: {
         })
       // Relay candidates need their cwd for routing. Direct-only launches can wait for admission.
       const processCwd = admit && !acpSpecRelays(deps.spec) ? undefined : await resolveProcessCwd()
-      const preflighted = admit
-        ? undefined
-        : await acpLaunchConnect(deps, launch, closedBeforeSpawn)
+      const preflighted =
+        admit || input.sharedServers
+          ? undefined
+          : await acpLaunchConnect(deps, launch, closedBeforeSpawn)
       const { command, args } = launch
       const processLaunch = {
         command,
@@ -108,62 +121,94 @@ export async function spawnAcpStructuredConnection(input: {
           await relayed.managed.close().catch(() => undefined)
         }
         const fullAccess = launchPermission.permission === 'full-access'
+        const connectionOptions = {
+          ...(relayed ? { relayed } : {}),
+          clientInfo: acpClientInfo(spec),
+          // Only a chat can show a URL request's card, so other connections never advertise it.
+          clientCapabilities: withAcpUrlElicitation(spec.dialect.clientCapabilities),
+          retryBusyPrompts: spec.agent === 'omp',
+          concurrentPrompts: spec.dialect.promptSteers === true,
+          ...(spec.signIn ? { signIn: spec.signIn } : {}),
+          ...acpRunRequests(launch, input.getSession, input.prompts),
+          onExtensionNotification: (method: string, params: unknown) =>
+            whenLane(() => {
+              relayed?.turns.observeSessionUpdate(params)
+              if (slot.reattaching) {
+                slot.history?.keep(method, params)
+              }
+              const sent = slot.reattaching ? asReattachHistory(params) : params
+              slot.lane?.apply(slot.lane.translator.notification(method, sent, now()))
+            }),
+          onDiagnostic: (message: string) =>
+            deps.logger?.warn('ACP agent protocol diagnostic', {
+              scope: 'acp-diagnostic',
+              sessionId,
+              message
+            }),
+          // Protocol loss may leave the process alive; stdout EOF alone does not trigger this.
+          onClose: (error: Error) => {
+            slot.disposeChildObserver?.()
+            const session = input.getSession()
+            session?.historyCatchUp?.abort()
+            input.onConnectionLost(session, error)
+          },
+          // Read final diagnostics at process exit, which may follow stdout EOF.
+          onExit: () => {
+            slot.disposeChildObserver?.()
+            releaseWindow()
+            sharedTools?.end()
+            const session = input.getSession()
+            session?.historyCatchUp?.abort()
+            input.onExit(session)
+          }
+        }
         const connection = await shared.beforeSpawn(
           connectAcpWithSpawnAdmission(relayed ? undefined : admit, launch.release, async () => {
             const cwd = processCwd ?? (await resolveProcessCwd())
-            const connect = preflighted ?? (await acpLaunchConnect(deps, launch, closedBeforeSpawn))
-            // The last wait before the synchronous spawn.
+            // The last wait before the spawn.
             const spawning = await currentAcpLaunchAccount(launch, closedBeforeSpawn)
-            const connection = shared.connecting(connect)(
-              { ...processLaunch, cwd },
-              {
-                ...(relayed ? { relayed } : {}),
-                clientInfo: acpClientInfo(spec),
-                // Only a chat can show a URL request's card, so other connections never advertise it.
-                clientCapabilities: withAcpUrlElicitation(spec.dialect.clientCapabilities),
-                retryBusyPrompts: spec.agent === 'omp',
-                concurrentPrompts: spec.dialect.promptSteers === true,
-                ...(spec.signIn ? { signIn: spec.signIn } : {}),
-                ...acpRunRequests(launch, input.getSession, input.prompts),
-                onExtensionNotification: (method, params) =>
-                  whenLane(() => {
-                    relayed?.turns.observeSessionUpdate(params)
-                    if (slot.reattaching) {
-                      slot.history?.keep(method, params)
-                    }
-                    const sent = slot.reattaching ? asReattachHistory(params) : params
-                    slot.lane?.apply(slot.lane.translator.notification(method, sent, now()))
-                  }),
-                onDiagnostic: (message) =>
-                  deps.logger?.warn('ACP agent protocol diagnostic', {
-                    scope: 'acp-diagnostic',
+            let opened: AcpStructuredConnection
+            if (input.sharedServers && !relayed) {
+              const accountKey = sharedLaunchAccountKey(spawning)
+              const authSignature = spawning.antigravityChatAuth
+                ? JSON.stringify(spawning.antigravityChatAuth)
+                : undefined
+              opened = await input.sharedServers.open({
+                launch: { ...processLaunch, cwd },
+                options: connectionOptions,
+                version: spawning.version,
+                accountKey,
+                authSignature,
+                privateTempDirectory: spec.privateTempDirectory,
+                agent: spec.agent,
+                dataDirectory: deps.dataDirectory,
+                launchGate: spec.launchGate,
+                clientInfo: connectionOptions.clientInfo,
+                clientCapabilities: connectionOptions.clientCapabilities,
+                closedBeforeSpawn,
+                resolveCwd: spec.processCwd,
+                logger: deps.logger,
+                onServerSpawned: (server) =>
+                  spec.launchAccount?.spawned?.(server, {
                     sessionId,
-                    message
-                  }),
-                // Protocol loss may leave the process alive; stdout EOF alone does not trigger this.
-                onClose: (error) => {
-                  slot.disposeChildObserver?.()
-                  const session = input.getSession()
-                  session?.historyCatchUp?.abort()
-                  input.onConnectionLost(session, error)
-                },
-                // Read final diagnostics at process exit, which may follow stdout EOF.
-                onExit: () => {
-                  slot.disposeChildObserver?.()
-                  releaseWindow()
-                  sharedTools?.end()
-                  const session = input.getSession()
-                  session?.historyCatchUp?.abort()
-                  input.onExit(session)
-                }
+                    ...(accountKey === undefined ? {} : { key: accountKey })
+                  })
+              })
+              if (spawning.release) {
+                const releaseFiles = spawning.release
+                opened.onExit(() => void releaseFiles().catch(() => undefined))
               }
-            )
+            } else {
+              const connect =
+                preflighted ?? (await acpLaunchConnect(deps, launch, closedBeforeSpawn))
+              opened = shared.connecting(connect)({ ...processLaunch, cwd }, connectionOptions)
+            }
             if (!spec.permissionModeConfig) {
               input.options.applied.set('permissionMode', fullAccess ? 'full-access' : 'ask')
             }
             // From here, cancellation closes this connection even before exit is proven.
-            input.track(connection, spawning, handoff())
-            return connection
+            input.track(opened, spawning, handoff())
+            return opened
           })
         )
         return {

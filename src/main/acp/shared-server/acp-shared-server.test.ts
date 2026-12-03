@@ -1,0 +1,428 @@
+import { EventEmitter } from 'node:events'
+import { mkdtemp, readFile, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { PassThrough } from 'node:stream'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { adoptSessionToolCaller } from '../../../cli/runtime/session-tool-caller'
+import {
+  ORCA_AGENT_SESSION_ID_ENV,
+  ORCA_AGENT_SESSION_SPAWN_TOKEN_ENV
+} from '../../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
+import { publishAntigravitySessionToolEnv } from '../../antigravity/antigravity-session-tool-env'
+import type { ProviderProcessExit } from '../../provider-process/managed-provider-process'
+import type { ProviderProcessLaunch } from '../../provider-process/provider-process-launch'
+import {
+  SharedToolProcessSession,
+  sharedToolProcessCaller
+} from '../../runtime/agent-session/environment/shared-tool-process-callers'
+import { ACP_PROTOCOL_VERSION } from '../generated/acp-protocol.generated'
+import { AcpLaunchGate } from '../launch/acp-launch-gate'
+import { AcpScriptedAgent, deferred } from '../process/testing/acp-scripted-agent.test-support'
+import { AcpSharedServerPool } from './acp-shared-server-pool'
+import type { AcpSharedServerProcess } from './acp-shared-server-types'
+
+type ScriptedServer = {
+  launch: ProviderProcessLaunch
+  agent: AcpScriptedAgent
+  process: AcpSharedServerProcess
+  crash: (code?: number) => void
+}
+
+function createScriptedProcess(launch: ProviderProcessLaunch, pid: number): ScriptedServer {
+  const agent = new AcpScriptedAgent()
+  const child = Object.assign(new EventEmitter(), {
+    pid,
+    stdout: agent.stdout,
+    stdin: agent.stdin,
+    stderr: new PassThrough()
+  })
+  const exitListeners = new Set<(exit: ProviderProcessExit) => void>()
+  let rootVerdict: 'live' | 'exited' = 'live'
+  let exitStatus: ProviderProcessExit | null = null
+  const emitExit = (exit: ProviderProcessExit): void => {
+    if (rootVerdict === 'exited') {
+      return
+    }
+    rootVerdict = 'exited'
+    exitStatus = exit
+    agent.close()
+    for (const listener of exitListeners) {
+      listener(exit)
+    }
+  }
+  const process: AcpSharedServerProcess = {
+    child,
+    get rootVerdict() {
+      return rootVerdict
+    },
+    spawnAbsence: null,
+    get lastCloseResult() {
+      return rootVerdict === 'exited' ? { root: 'exited' as const, tree: 'exited' as const } : null
+    },
+    get exitStatus() {
+      return exitStatus
+    },
+    stderrTail: () => '',
+    onExit: (listener) => {
+      if (exitStatus) {
+        listener(exitStatus)
+        return
+      }
+      exitListeners.add(listener)
+    },
+    close: async () => {
+      emitExit({ code: 0, signal: null, processless: false })
+      return { root: 'exited', tree: 'exited' }
+    }
+  }
+  return {
+    launch,
+    agent,
+    process,
+    crash: (code = 1) => emitExit({ code, signal: null, processless: false })
+  }
+}
+
+function readSessionId(params: unknown): string {
+  if (
+    typeof params === 'object' &&
+    params !== null &&
+    'sessionId' in params &&
+    typeof params.sessionId === 'string'
+  ) {
+    return params.sessionId
+  }
+  throw new Error('Expected sessionId in ACP frame params')
+}
+
+function installDefaultAcpHandlers(agent: AcpScriptedAgent): {
+  inits: number
+  closedSessions: string[]
+  cancelledSessions: string[]
+  promptGates: Map<string, ReturnType<typeof deferred<void>>>
+} {
+  let nextSession = 0
+  const closedSessions: string[] = []
+  const cancelledSessions: string[] = []
+  const state = {
+    inits: 0,
+    closedSessions,
+    cancelledSessions,
+    promptGates: new Map<string, ReturnType<typeof deferred<void>>>()
+  }
+  agent.on('initialize', (frame) => {
+    state.inits += 1
+    agent.reply(frame, {
+      protocolVersion: ACP_PROTOCOL_VERSION,
+      agentCapabilities: { loadSession: true, sessionCapabilities: { resume: {}, close: {} } }
+    })
+  })
+  agent.on('session/new', (frame) => {
+    nextSession += 1
+    const sessionId = `agy-session-${nextSession}`
+    // Emit an early update right before/with the reply to exercise routing + buffering.
+    agent.notify('session/update', {
+      sessionId,
+      update: { sessionUpdate: 'available_commands_update', availableCommands: [] }
+    })
+    agent.reply(frame, { sessionId })
+  })
+  agent.on('session/prompt', (frame) => {
+    const sid = readSessionId(frame.params)
+    const gate = deferred<void>()
+    state.promptGates.set(sid, gate)
+    void gate.promise.then(() => {
+      const stopReason = state.cancelledSessions.includes(sid) ? 'cancelled' : 'end_turn'
+      agent.reply(frame, { stopReason })
+    })
+  })
+  agent.on('session/cancel', (frame) => {
+    const sid = readSessionId(frame.params)
+    state.cancelledSessions.push(sid)
+    state.promptGates.get(sid)?.resolve()
+  })
+  agent.on('session/close', (frame) => {
+    const sid = readSessionId(frame.params)
+    state.closedSessions.push(sid)
+    agent.reply(frame, {})
+  })
+  return state
+}
+
+const dirs: string[] = []
+afterEach(async () => {
+  vi.useRealTimers()
+  await Promise.all(dirs.splice(0).map((dir) => rm(dir, { recursive: true, force: true })))
+})
+
+describe('AcpSharedServerPool', () => {
+  it('multiplexes concurrent sessions onto one process with isolated routing, cancel, close, and stripped per-chat env', async () => {
+    const home = await mkdtemp(join(tmpdir(), 'orca-shared-acp-'))
+    dirs.push(home)
+    const spawned: ScriptedServer[] = []
+    let handlers!: ReturnType<typeof installDefaultAcpHandlers>
+    const pool = new AcpSharedServerPool({
+      spawnProcess: (launch) => {
+        const entry = createScriptedProcess(launch, 40_000 + spawned.length)
+        handlers = installDefaultAcpHandlers(entry.agent)
+        spawned.push(entry)
+        return entry.process
+      }
+    })
+
+    const base = {
+      agent: 'antigravity',
+      dataDirectory: home,
+      version: '1.5.22',
+      accountKey: 'acct-1'
+    }
+    const lease1 = await pool.open({
+      ...base,
+      launch: {
+        command: 'agy',
+        args: ['acp', '--dangerously-skip-permissions'],
+        cwd: join(home, 'wt-1'),
+        env: {
+          HOME: home,
+          [ORCA_AGENT_SESSION_ID_ENV]: 'chat-1',
+          [ORCA_AGENT_SESSION_SPAWN_TOKEN_ENV]: 'tok-1'
+        }
+      },
+      options: { concurrentPrompts: true }
+    })
+    const lease2 = await pool.open({
+      ...base,
+      launch: {
+        command: 'agy',
+        args: ['acp', '--dangerously-skip-permissions'],
+        cwd: join(home, 'wt-2'),
+        env: {
+          HOME: home,
+          [ORCA_AGENT_SESSION_ID_ENV]: 'chat-2',
+          [ORCA_AGENT_SESSION_SPAWN_TOKEN_ENV]: 'tok-2'
+        }
+      },
+      options: { concurrentPrompts: true }
+    })
+
+    // Only ONE underlying server process spawned; per-chat identity env stripped and cwd pinned to home.
+    expect(spawned).toHaveLength(1)
+    expect(lease1.pid).toBe(lease2.pid)
+    expect(spawned[0]!.launch.cwd).toBe(home)
+    expect(spawned[0]!.launch.env).not.toHaveProperty(ORCA_AGENT_SESSION_ID_ENV)
+    expect(spawned[0]!.launch.env).not.toHaveProperty(ORCA_AGENT_SESSION_SPAWN_TOKEN_ENV)
+
+    const seen1: string[] = []
+    const seen2: string[] = []
+    lease1.subscribe((ev) => {
+      if (ev.kind === 'known') {
+        seen1.push(ev.notification.update.sessionUpdate)
+      }
+    })
+    lease2.subscribe((ev) => {
+      if (ev.kind === 'known') {
+        seen2.push(ev.notification.update.sessionUpdate)
+      }
+    })
+
+    const [s1, s2] = await Promise.all([
+      lease1.start({ cwd: join(home, 'wt-1'), mcpServers: [] }),
+      lease2.start({ cwd: join(home, 'wt-2'), mcpServers: [] })
+    ])
+    expect(handlers.inits).toBe(1)
+    expect(s1.sessionId).toBe('agy-session-1')
+    expect(s2.sessionId).toBe('agy-session-2')
+    // Early buffered available_commands_update reached each lease cleanly.
+    expect(seen1).toEqual(['available_commands_update'])
+    expect(seen2).toEqual(['available_commands_update'])
+
+    // Session-scoped notifications never cross-deliver between leases.
+    spawned[0]!.agent.notify('session/update', {
+      sessionId: s1.sessionId,
+      update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'for-1' } }
+    })
+    spawned[0]!.agent.notify('session/update', {
+      sessionId: s2.sessionId,
+      update: { sessionUpdate: 'agent_thought_chunk', content: { type: 'text', text: 'for-2' } }
+    })
+    await vi.waitFor(() => {
+      expect(seen1).toContain('agent_message_chunk')
+      expect(seen2).toContain('agent_thought_chunk')
+    })
+    expect(seen1).not.toContain('agent_thought_chunk')
+    expect(seen2).not.toContain('agent_message_chunk')
+
+    // Cancelling lease2 does not cancel lease1's in-flight prompt.
+    const p1 = lease1.prompt([{ type: 'text', text: 'turn 1' }])
+    const p2 = lease2.prompt([{ type: 'text', text: 'turn 2' }])
+    await vi.waitFor(() => {
+      expect(handlers.promptGates.has(s1.sessionId)).toBe(true)
+      expect(handlers.promptGates.has(s2.sessionId)).toBe(true)
+    })
+    await lease2.cancel()
+    expect((await p2).stopReason).toBe('cancelled')
+    handlers.promptGates.get(s1.sessionId)!.resolve()
+    expect((await p1).stopReason).toBe('end_turn')
+
+    // Closing lease2 sends session/close for s2 only; the shared server and lease1 stay alive.
+    expect(await lease2.close()).toBe(true)
+    expect(handlers.closedSessions).toEqual([s2.sessionId])
+    expect(spawned[0]!.process.rootVerdict).toBe('live')
+    expect(lease1.closed).toBe(false)
+
+    await lease1.close()
+    await pool.closeAll()
+    expect(spawned[0]!.process.rootVerdict).toBe('exited')
+  })
+
+  it('separates pools by permission flags and accountKey, and stops idle servers on launchGate.run', async () => {
+    const home = await mkdtemp(join(tmpdir(), 'orca-shared-acp-gate-'))
+    dirs.push(home)
+    const gate = new AcpLaunchGate('Antigravity')
+    const spawned: ScriptedServer[] = []
+    const pool = new AcpSharedServerPool({
+      spawnProcess: (launch) => {
+        const entry = createScriptedProcess(launch, 41_000 + spawned.length)
+        installDefaultAcpHandlers(entry.agent)
+        spawned.push(entry)
+        return entry.process
+      }
+    })
+
+    const common = {
+      agent: 'antigravity',
+      dataDirectory: home,
+      launchGate: gate,
+      version: '1.5.22',
+      options: {}
+    }
+    const fullAccess = await pool.open({
+      ...common,
+      accountKey: 'acct-1',
+      launch: {
+        command: 'agy',
+        args: ['acp', '--dangerously-skip-permissions'],
+        cwd: home,
+        env: { HOME: home }
+      }
+    })
+    const askMode = await pool.open({
+      ...common,
+      accountKey: 'acct-1',
+      launch: { command: 'agy', args: ['acp'], cwd: home, env: { HOME: home } }
+    })
+    const otherAccount = await pool.open({
+      ...common,
+      accountKey: 'acct-2',
+      launch: {
+        command: 'agy',
+        args: ['acp', '--dangerously-skip-permissions'],
+        cwd: home,
+        env: { HOME: home }
+      }
+    })
+    expect(spawned).toHaveLength(3)
+
+    // Close all leases so all 3 servers are idle, then run an account switch on the launchGate.
+    await Promise.all([fullAccess.close(), askMode.close(), otherAccount.close()])
+    expect(spawned.every((s) => s.process.rootVerdict === 'live')).toBe(true)
+
+    await gate.run(
+      async () => {},
+      async () => {
+        expect(spawned.every((s) => s.process.rootVerdict === 'exited')).toBe(true)
+      }
+    )
+  })
+
+  it('fans out unexpected server crash to every active lease', async () => {
+    const home = await mkdtemp(join(tmpdir(), 'orca-shared-acp-crash-'))
+    dirs.push(home)
+    const spawned: ScriptedServer[] = []
+    const pool = new AcpSharedServerPool({
+      spawnProcess: (launch) => {
+        const entry = createScriptedProcess(launch, 42_000 + spawned.length)
+        installDefaultAcpHandlers(entry.agent)
+        spawned.push(entry)
+        return entry.process
+      }
+    })
+    const exited: boolean[] = []
+    const open = () =>
+      pool.open({
+        agent: 'antigravity',
+        dataDirectory: home,
+        version: '1.5.22',
+        launch: { command: 'agy', args: ['acp'], cwd: home, env: { HOME: home } },
+        options: { onExit: (_err, ctx) => exited.push(ctx.expected) }
+      })
+    const l1 = await open()
+    const l2 = await open()
+    expect(spawned).toHaveLength(1)
+
+    spawned[0]!.crash(1)
+    await vi.waitFor(() => {
+      expect(exited).toEqual([false, false])
+    })
+    expect(l1.exited).toBe(true)
+    expect(l2.exited).toBe(true)
+  })
+
+  it('publishes and resolves distinct Antigravity tool caller identities per concurrent session', async () => {
+    const home = await mkdtemp(join(tmpdir(), 'orca-agy-tool-env-'))
+    dirs.push(home)
+    const appDataDir = join(home, '.gemini', 'antigravity-cli')
+    const spec = { sharedToolProcess: { publishSessionEnv: publishAntigravitySessionToolEnv } }
+
+    const botSession = SharedToolProcessSession.forLaunch(spec, {
+      HOME: home,
+      ORCA_STRUCTURED_SESSION: '1',
+      ORCA_AGENT_SESSION_ID: 'bot-home-chat',
+      ORCA_BOT_TOOLS_TOKEN: 'bot-secret'
+    })!
+    const workerSession = SharedToolProcessSession.forLaunch(spec, {
+      HOME: home,
+      ORCA_STRUCTURED_SESSION: '1',
+      ORCA_AGENT_SESSION_ID: 'worker-chat-1',
+      ORCA_TERMINAL_HANDLE: 'worker_1'
+    })!
+
+    await botSession.publishFor({ link: { handle: { nativeId: 'conv-bot-1' } } })
+    await workerSession.publishFor({ link: { handle: { nativeId: 'conv-worker-1' } } })
+
+    const botToolEnv: NodeJS.ProcessEnv = {
+      ORCA_STRUCTURED_SESSION: '1',
+      ANTIGRAVITY_APP_DATA_DIR: appDataDir,
+      ANTIGRAVITY_CONVERSATION_ID: 'conv-bot-1'
+    }
+    const workerToolEnv: NodeJS.ProcessEnv = {
+      ORCA_STRUCTURED_SESSION: '1',
+      ANTIGRAVITY_APP_DATA_DIR: appDataDir,
+      ANTIGRAVITY_CONVERSATION_ID: 'conv-worker-1'
+    }
+    const trade = async (token: string) => ({ env: sharedToolProcessCaller(token) })
+    await adoptSessionToolCaller(botToolEnv, trade)
+    await adoptSessionToolCaller(workerToolEnv, trade)
+
+    expect(botToolEnv.ORCA_AGENT_SESSION_ID).toBe('bot-home-chat')
+    expect(botToolEnv.ORCA_BOT_TOOLS_TOKEN).toBe('bot-secret')
+    expect(workerToolEnv.ORCA_AGENT_SESSION_ID).toBe('worker-chat-1')
+    expect(workerToolEnv.ORCA_TERMINAL_HANDLE).toBe('worker_1')
+    expect(workerToolEnv.ORCA_BOT_TOOLS_TOKEN).toBeUndefined()
+
+    // Ending the bot session leaves the closed-bot sentinel so orphaned commands fail closed.
+    botSession.end()
+    workerSession.end()
+    await vi.waitFor(async () => {
+      const content = await readFile(join(appDataDir, 'orca-sessions', 'conv-bot-1.json'), 'utf8')
+      expect(JSON.parse(content)).toEqual({ orcaBot: '1' })
+    })
+    const orphanedBotEnv: NodeJS.ProcessEnv = {
+      ORCA_STRUCTURED_SESSION: '1',
+      ANTIGRAVITY_APP_DATA_DIR: appDataDir,
+      ANTIGRAVITY_CONVERSATION_ID: 'conv-bot-1'
+    }
+    await expect(adoptSessionToolCaller(orphanedBotEnv, trade)).rejects.toThrow(/ran nothing/)
+  })
+})

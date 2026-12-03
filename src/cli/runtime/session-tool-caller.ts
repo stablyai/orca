@@ -9,6 +9,7 @@ import {
   SHARED_TOOL_PROCESS_SESSION_FILES,
   SHARED_TOOL_PROCESS_SESSION_ID_PATTERN
 } from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
+import { ORCA_STRUCTURED_SESSION_ENV } from '../../shared/agent-launch/environment/structured-session-marker'
 import type { RuntimeClient } from './client'
 import { resolveHermesActiveProfileHome } from '../../shared/hermes/hermes-active-profile-home'
 import { RuntimeClientError } from './connection/types'
@@ -21,13 +22,21 @@ export async function tradeSessionToolToken(
   return (await client.call('agentSession.toolCaller', { token }, { timeoutMs: 10_000 })).result
 }
 
+type PublishedSessionEntry = {
+  record: Record<string, unknown>
+  readsTokenFromFile: boolean
+}
+
 /** Reads published session files matching this process's shared-tool-process session env. */
-async function readPublishedSessions(env: NodeJS.ProcessEnv): Promise<Record<string, unknown>[]> {
-  const records: Record<string, unknown>[] = []
+async function readPublishedSessions(env: NodeJS.ProcessEnv): Promise<PublishedSessionEntry[]> {
+  const entries: PublishedSessionEntry[] = []
   for (const place of SHARED_TOOL_PROCESS_SESSION_FILES) {
-    const given = env[place.homeEnv]?.trim() || join(homedir(), place.defaultHome)
-    // A root home runs its active profile, where Orca published the session.
-    const homes = [...new Set([given, await resolveHermesActiveProfileHome(given)])]
+    const given = env[place.homeEnv]?.trim() || join(homedir(), ...place.defaultHome.split('/'))
+    // Hermes root homes run their active profile, where Orca published the session.
+    const homes =
+      place.homeEnv === 'HERMES_HOME'
+        ? [...new Set([given, await resolveHermesActiveProfileHome(given)])]
+        : [given]
     for (const name of place.sessionIdEnvs) {
       const sessionId = env[name]?.trim()
       if (
@@ -42,25 +51,20 @@ async function readPublishedSessions(env: NodeJS.ProcessEnv): Promise<Record<str
         )
         const published: unknown = file ? safeJson(file) : null
         if (isRecord(published)) {
-          records.push(published)
+          entries.push({ record: published, readsTokenFromFile: place.readsTokenFromFile })
         }
       }
     }
   }
-  return records
-}
-
-/** A bot's session Orca published for the tool's own session, whose token didn't reach the tool. */
-async function publishedBotSession(env: NodeJS.ProcessEnv): Promise<boolean> {
-  const records = await readPublishedSessions(env)
-  return records.some((published) => published[SHARED_TOOL_PROCESS_BOT_FIELD] === '1')
+  return entries
 }
 
 /** Applies this session's CLI routing env from its published file before trading the token,
- *  so stale routing inherited from a shared gateway never points `orca` at another runtime. */
-async function applyPublishedSessionCliEnv(env: NodeJS.ProcessEnv, token: string): Promise<void> {
-  const records = await readPublishedSessions(env)
-  const published = records.find((record) => record[ORCA_AGENT_SESSION_TOOL_TOKEN_ENV] === token)
+ *  so stale routing inherited from a shared process never points `orca` at another runtime. */
+function applyPublishedSessionCliEnv(
+  env: NodeJS.ProcessEnv,
+  published: Record<string, unknown> | undefined
+): void {
   if (!published) {
     return
   }
@@ -89,6 +93,14 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null
 }
 
+function readNonEmptyString(value: unknown): string | null {
+  if (typeof value !== 'string') {
+    return null
+  }
+  const trimmed = value.trim()
+  return trimmed.length > 0 ? trimmed : null
+}
+
 /** A chat whose tools run in a process other chats share carries a token in place of its identity:
  *  trade it with this host once, before anything reads the identity. Without an answer the command
  *  runs nothing: as no one it would pass as the owner, past a bot's own limits. */
@@ -96,9 +108,26 @@ export async function adoptSessionToolCaller(
   env: NodeJS.ProcessEnv,
   trade: (token: string) => Promise<unknown>
 ): Promise<void> {
-  const token = env[ORCA_AGENT_SESSION_TOOL_TOKEN_ENV]?.trim()
+  let token = env[ORCA_AGENT_SESSION_TOOL_TOKEN_ENV]?.trim()
+  const entries = await readPublishedSessions(env)
+  let matched = token
+    ? entries.find((entry) => entry.record[ORCA_AGENT_SESSION_TOOL_TOKEN_ENV] === token)?.record
+    : undefined
+  if (!token && env[ORCA_STRUCTURED_SESSION_ENV] === '1') {
+    for (const entry of entries) {
+      if (!entry.readsTokenFromFile) {
+        continue
+      }
+      const fileToken = readNonEmptyString(entry.record[ORCA_AGENT_SESSION_TOOL_TOKEN_ENV])
+      if (fileToken) {
+        token = fileToken
+        matched = entry.record
+        break
+      }
+    }
+  }
   if (!token) {
-    if (await publishedBotSession(env)) {
+    if (entries.some((entry) => entry.record[SHARED_TOOL_PROCESS_BOT_FIELD] === '1')) {
       throw new RuntimeClientError(
         'session_tool_caller_missing',
         "This bot's tool ran without its Orca identity (its chat closed, or Orca's plugin stopped serving it), so it ran nothing. Start a new chat with the bot."
@@ -107,7 +136,7 @@ export async function adoptSessionToolCaller(
     return
   }
   // Load the session's CLI routing env before trading the token so the local client connects to this session's Orca.
-  await applyPublishedSessionCliEnv(env, token)
+  applyPublishedSessionCliEnv(env, matched)
   // The token stays: a CLI that runs itself again (packaged re-entry) trades it again.
   // The shared process's own identity is whichever chat started it.
   for (const key of CALLER_IDENTITY_ENV) {

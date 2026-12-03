@@ -1,3 +1,4 @@
+import { resolveAcpSharedServerPool } from '../shared-server/acp-shared-server-pool'
 import { startAcpStructuredSession } from './start/acp-structured-start'
 
 import type { AgentSessionExecutionLocation } from '../../../shared/agent-session/lifecycle/agent-session-record'
@@ -50,6 +51,7 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
   private readonly children: AcpStructuredChildren
   private readonly copies: AcpConversationCopies
   private readonly textTasks: AcpTextTasks
+  private readonly sharedServers: ReturnType<typeof resolveAcpSharedServerPool>
   /** Mail still preparing holds the steering slot, so the host keeps the next one unprepared. */
   private readonly preparingMail = new WeakMap<AcpStructuredSession, number>()
   constructor(private readonly deps: AcpStructuredSessionAdapterDeps) {
@@ -57,6 +59,7 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
     this.children = new AcpStructuredChildren(deps)
     this.copies = new AcpConversationCopies(deps)
     this.textTasks = new AcpTextTasks(deps)
+    this.sharedServers = resolveAcpSharedServerPool(deps)
   }
 
   generateText: NonNullable<SessionAdapter['generateText']> = (input) =>
@@ -88,7 +91,8 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
         { ...input, signal: attempt.signal },
         attempt,
         this.now,
-        this.graceMs
+        this.graceMs,
+        this.sharedServers
       )
     } catch (error) {
       throw acpAcquireFailure(error)
@@ -343,7 +347,8 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
     await this.children.closeAll([
       this.atRestCommands?.closeAll?.(),
       this.copies.closeAll(),
-      this.textTasks.closeAll()
+      this.textTasks.closeAll(),
+      this.sharedServers?.closeAll()
     ])
   }
 

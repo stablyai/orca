@@ -128,4 +128,61 @@ describe('adoptSessionToolCaller', () => {
       await rm(home, { recursive: true, force: true })
     }
   })
+
+  it('reads Antigravity session tokens from file only under ORCA_STRUCTURED_SESSION=1 and fails closed for closed bots', async () => {
+    const appDataDir = await mkdtemp(join(tmpdir(), 'orca-agy-caller-'))
+    try {
+      await mkdir(join(appDataDir, 'orca-sessions'))
+      await writeFile(
+        join(appDataDir, 'orca-sessions', 'conv-1.json'),
+        JSON.stringify({
+          ORCA_AGENT_SESSION_TOOL_TOKEN: 'agy-token-1',
+          ORCA_USER_DATA_PATH: '/orca-agy',
+          ORCA_STRUCTURED_SESSION: '1'
+        })
+      )
+      await writeFile(
+        join(appDataDir, 'orca-sessions', 'conv-bot-closed.json'),
+        JSON.stringify({ orcaBot: '1' })
+      )
+
+      // Inside a shared structured session: reads token from file and trades it.
+      const structuredEnv: NodeJS.ProcessEnv = {
+        ORCA_STRUCTURED_SESSION: '1',
+        ANTIGRAVITY_APP_DATA_DIR: appDataDir,
+        ANTIGRAVITY_CONVERSATION_ID: 'conv-1',
+        ORCA_AGENT_SESSION_ID: 'stale-other-chat'
+      }
+      await adoptSessionToolCaller(structuredEnv, async (token) =>
+        token === 'agy-token-1' ? { env: { ORCA_AGENT_SESSION_ID: 'agy-chat-1' } } : { env: null }
+      )
+      expect(structuredEnv.ORCA_AGENT_SESSION_ID).toBe('agy-chat-1')
+      expect(structuredEnv.ORCA_USER_DATA_PATH).toBe('/orca-agy')
+
+      // Standalone terminal outside Orca (no ORCA_STRUCTURED_SESSION=1): ignores stale non-bot file.
+      const standaloneEnv: NodeJS.ProcessEnv = {
+        ANTIGRAVITY_APP_DATA_DIR: appDataDir,
+        ANTIGRAVITY_CONVERSATION_ID: 'conv-1'
+      }
+      let traded = false
+      await adoptSessionToolCaller(standaloneEnv, async () => {
+        traded = true
+        return { env: null }
+      })
+      expect(traded).toBe(false)
+
+      // Closed bot session always fails closed even without a token.
+      await expect(
+        adoptSessionToolCaller(
+          {
+            ANTIGRAVITY_APP_DATA_DIR: appDataDir,
+            ANTIGRAVITY_CONVERSATION_ID: 'conv-bot-closed'
+          },
+          async () => ({ env: null })
+        )
+      ).rejects.toThrow(/ran nothing/)
+    } finally {
+      await rm(appDataDir, { recursive: true, force: true })
+    }
+  })
 })

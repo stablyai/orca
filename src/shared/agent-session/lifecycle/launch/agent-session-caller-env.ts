@@ -26,7 +26,16 @@ export const SHARED_TOOL_PROCESS_SESSION_FILES = [
     sessionIdEnvs: ['HERMES_SESSION_ID', 'HERMES_SESSION_CHAT_ID'],
     homeEnv: 'HERMES_HOME',
     defaultHome: '.hermes',
-    dir: 'orca-sessions'
+    dir: 'orca-sessions',
+    readsTokenFromFile: false
+  },
+  {
+    // Shared `agy acp` exports these to every tool shell without a plugin.
+    sessionIdEnvs: ['ANTIGRAVITY_CONVERSATION_ID'],
+    homeEnv: 'ANTIGRAVITY_APP_DATA_DIR',
+    defaultHome: '.gemini/antigravity-cli',
+    dir: 'orca-sessions',
+    readsTokenFromFile: true
   }
 ] as const
 /** The session ids Orca writes and reads as file names. */
