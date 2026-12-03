@@ -20,6 +20,22 @@ import { TerminalPaneResumeInChatButton } from '../chat/TerminalPaneResumeInChat
 import { makePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
 import { NativeChatSettingsButton } from '../../native-chat/appearance/NativeChatSettingsButton'
 import { PaneHeaderTitle } from './PaneHeaderTitle'
+import { usePaneHeaderTabSources } from './use-pane-header-title'
+import {
+  SESSION_RESTORED_BANNER_TEXT,
+  SESSION_RESUME_UNAVAILABLE_BANNER_TEXT
+} from '../session-restore/SessionRestoredBanner'
+import type { SessionRestoredBannerPaneReasons } from '../session-restore/session-restored-banner-pane-state'
+
+function restoredNotice(reasons: SessionRestoredBannerPaneReasons, paneId: number): string | null {
+  const reason = reasons.get(paneId)
+  if (!reason) {
+    return null
+  }
+  return reason === 'resume-unavailable'
+    ? SESSION_RESUME_UNAVAILABLE_BANNER_TEXT
+    : SESSION_RESTORED_BANNER_TEXT
+}
 
 type TerminalPaneHeaderOverlayProps = {
   tabId: string
@@ -35,6 +51,8 @@ type TerminalPaneHeaderOverlayProps = {
   activePaneId: number | null | undefined
   panes: readonly ManagedPane[]
   paneTitles: Readonly<Record<number, string>>
+  /** Split headers cover the pane's restore banner, so they carry its notice instead. */
+  sessionRestoredBannerPaneIds: SessionRestoredBannerPaneReasons
   paneTitleOverlayRects: Readonly<Record<number, PaneTitleOverlayRect>>
   renamingPaneId: number | null
   renameValue: string
@@ -78,6 +96,7 @@ export default function TerminalPaneHeaderOverlay({
   activePaneId,
   panes,
   paneTitles,
+  sessionRestoredBannerPaneIds,
   paneTitleOverlayRects,
   renamingPaneId,
   renameValue,
@@ -109,6 +128,7 @@ export default function TerminalPaneHeaderOverlay({
   const recentImagesEnabled = useAppStore(
     (state) => state.settings?.terminalDroppedImagesPreview !== false
   )
+  const tabSources = usePaneHeaderTabSources(tabId, worktreeId)
   const splitRightLabel = t(
     'auto.components.terminal.pane.TerminalContextMenu.20e565d865',
     'Split Terminal Right'
@@ -191,11 +211,12 @@ export default function TerminalPaneHeaderOverlay({
               {isSplit ? (
                 <PaneHeaderTitle
                   tabId={tabId}
-                  worktreeId={worktreeId}
                   leafId={pane.leafId}
                   paneId={pane.id}
                   userTitle={title}
                   folderPath={cwd}
+                  tabSources={tabSources}
+                  notice={restoredNotice(sessionRestoredBannerPaneIds, pane.id)}
                   onStartRename={onStartRename}
                 />
               ) : title ? (
@@ -223,133 +244,139 @@ export default function TerminalPaneHeaderOverlay({
               )}
               {showAlwaysOnHeaders && !(isActivePane && canShowTerminal) && chips}
             </div>
-            <div className="pane-title-actions flex shrink-0 items-center">
-              {canContinueAgentSessionInNewSession && isActivePane ? (
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <Button
-                      type="button"
-                      variant="pane-title"
-                      size="icon-xs"
-                      aria-label={t(
+            {/* Actions belong to the active tab; visible inactive groups show titles only. */}
+            {showAlwaysOnHeaders ? (
+              <div className="pane-title-actions flex shrink-0 items-center">
+                {canContinueAgentSessionInNewSession && isActivePane ? (
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <Button
+                        type="button"
+                        variant="pane-title"
+                        size="icon-xs"
+                        aria-label={t(
+                          'components.agentSessionContinuation.handOffToAnotherAgent',
+                          'Hand off to agent'
+                        )}
+                        onClick={(event) => {
+                          event.stopPropagation()
+                          onContinueAgentSessionInNewSession?.(pane)
+                        }}
+                      >
+                        <MessageSquarePlus className="size-3" />
+                      </Button>
+                    </TooltipTrigger>
+                    <TooltipContent side="bottom" sideOffset={4}>
+                      {t(
                         'components.agentSessionContinuation.handOffToAnotherAgent',
                         'Hand off to agent'
                       )}
-                      onClick={(event) => {
-                        event.stopPropagation()
-                        onContinueAgentSessionInNewSession?.(pane)
-                      }}
-                    >
-                      <MessageSquarePlus className="size-3" />
-                    </Button>
-                  </TooltipTrigger>
-                  <TooltipContent side="bottom" sideOffset={4}>
-                    {t(
-                      'components.agentSessionContinuation.handOffToAnotherAgent',
-                      'Hand off to agent'
-                    )}
-                  </TooltipContent>
-                </Tooltip>
-              ) : null}
-              {canShowTerminal && isActivePane ? (
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <Button
-                      type="button"
-                      variant="pane-title"
-                      size="icon-xs"
-                      aria-label={t('components.native-chat.toggle.showTerminal', 'Show terminal')}
-                      onClick={(event) => {
-                        event.stopPropagation()
-                        onShowTerminal?.()
-                      }}
-                    >
-                      <SquareTerminal className="size-3" />
-                    </Button>
-                  </TooltipTrigger>
-                  <TooltipContent side="bottom" sideOffset={4}>
-                    {t('components.native-chat.toggle.showTerminal', 'Show terminal')}
-                  </TooltipContent>
-                </Tooltip>
-              ) : canResumeInNewNativeChat && isActivePane ? (
-                <TerminalPaneResumeInChatButton
-                  tabId={tabId}
-                  worktreeId={worktreeId}
-                  paneKey={makePaneKey(tabId, pane.leafId)}
-                />
-              ) : null}
-              {showAlwaysOnHeaders && showSplitButton ? (
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <Button
-                      type="button"
-                      variant="pane-title"
-                      size="icon-xs"
-                      data-contextual-tour-target={
-                        isActivePane ? 'terminal-pane-split-target' : undefined
-                      }
-                      aria-label={splitRightLabel}
-                      onClick={(event) => {
-                        event.stopPropagation()
-                        onSplitPane(pane, 'vertical')
-                      }}
-                    >
-                      <SquareSplitVertical className="size-3" />
-                    </Button>
-                  </TooltipTrigger>
-                  <TooltipContent side="bottom" sideOffset={4}>
-                    {splitRightLabel}
-                  </TooltipContent>
-                </Tooltip>
-              ) : null}
-              {title ? (
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <Button
-                      type="button"
-                      variant="pane-title-close"
-                      size="icon-xs"
-                      onClick={(event) => {
-                        event.stopPropagation()
-                        onRemoveTitle(pane.id)
-                      }}
-                      aria-label={t(
-                        'auto.components.terminal.pane.TerminalPane.f984ab2a30',
-                        'Remove pane title: {{value0}}',
-                        { value0: title }
-                      )}
-                    >
-                      <X className="size-3" />
-                    </Button>
-                  </TooltipTrigger>
-                  <TooltipContent side="bottom" sideOffset={4}>
-                    {t('auto.components.terminal.pane.TerminalPane.ac112e9036', 'Remove title')}
-                  </TooltipContent>
-                </Tooltip>
-              ) : null}
-              {showCloseButton ? (
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <Button
-                      type="button"
-                      variant="pane-title-close"
-                      size="icon-xs"
-                      onClick={(event) => {
-                        event.stopPropagation()
-                        onClosePane(pane.id)
-                      }}
-                      aria-label={closeLabel}
-                    >
-                      <X className="size-3" />
-                    </Button>
-                  </TooltipTrigger>
-                  <TooltipContent side="bottom" sideOffset={4}>
-                    {closeLabel}
-                  </TooltipContent>
-                </Tooltip>
-              ) : null}
-              {canShowTerminal && isActivePane ? <NativeChatSettingsButton /> : null}
-            </div>
+                    </TooltipContent>
+                  </Tooltip>
+                ) : null}
+                {canShowTerminal && isActivePane ? (
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <Button
+                        type="button"
+                        variant="pane-title"
+                        size="icon-xs"
+                        aria-label={t(
+                          'components.native-chat.toggle.showTerminal',
+                          'Show terminal'
+                        )}
+                        onClick={(event) => {
+                          event.stopPropagation()
+                          onShowTerminal?.()
+                        }}
+                      >
+                        <SquareTerminal className="size-3" />
+                      </Button>
+                    </TooltipTrigger>
+                    <TooltipContent side="bottom" sideOffset={4}>
+                      {t('components.native-chat.toggle.showTerminal', 'Show terminal')}
+                    </TooltipContent>
+                  </Tooltip>
+                ) : canResumeInNewNativeChat && isActivePane ? (
+                  <TerminalPaneResumeInChatButton
+                    tabId={tabId}
+                    worktreeId={worktreeId}
+                    paneKey={makePaneKey(tabId, pane.leafId)}
+                  />
+                ) : null}
+                {showSplitButton ? (
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <Button
+                        type="button"
+                        variant="pane-title"
+                        size="icon-xs"
+                        data-contextual-tour-target={
+                          isActivePane ? 'terminal-pane-split-target' : undefined
+                        }
+                        aria-label={splitRightLabel}
+                        onClick={(event) => {
+                          event.stopPropagation()
+                          onSplitPane(pane, 'vertical')
+                        }}
+                      >
+                        <SquareSplitVertical className="size-3" />
+                      </Button>
+                    </TooltipTrigger>
+                    <TooltipContent side="bottom" sideOffset={4}>
+                      {splitRightLabel}
+                    </TooltipContent>
+                  </Tooltip>
+                ) : null}
+                {title ? (
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <Button
+                        type="button"
+                        variant="pane-title-close"
+                        size="icon-xs"
+                        onClick={(event) => {
+                          event.stopPropagation()
+                          onRemoveTitle(pane.id)
+                        }}
+                        aria-label={t(
+                          'auto.components.terminal.pane.TerminalPane.f984ab2a30',
+                          'Remove pane title: {{value0}}',
+                          { value0: title }
+                        )}
+                      >
+                        <X className="size-3" />
+                      </Button>
+                    </TooltipTrigger>
+                    <TooltipContent side="bottom" sideOffset={4}>
+                      {t('auto.components.terminal.pane.TerminalPane.ac112e9036', 'Remove title')}
+                    </TooltipContent>
+                  </Tooltip>
+                ) : null}
+                {showCloseButton ? (
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <Button
+                        type="button"
+                        variant="pane-title-close"
+                        size="icon-xs"
+                        onClick={(event) => {
+                          event.stopPropagation()
+                          onClosePane(pane.id)
+                        }}
+                        aria-label={closeLabel}
+                      >
+                        <X className="size-3" />
+                      </Button>
+                    </TooltipTrigger>
+                    <TooltipContent side="bottom" sideOffset={4}>
+                      {closeLabel}
+                    </TooltipContent>
+                  </Tooltip>
+                ) : null}
+                {canShowTerminal && isActivePane ? <NativeChatSettingsButton /> : null}
+              </div>
+            ) : null}
           </>
         )}
       </TerminalPaneHeaderDropSurface>

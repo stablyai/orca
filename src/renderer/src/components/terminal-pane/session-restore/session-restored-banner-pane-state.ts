@@ -95,13 +95,10 @@ export function syncSessionRestoredBannerTitleSpace(args: {
   paneTitles: Readonly<Record<number, string>>
   renamingPaneId: number | null
   sessionRestoredBannerPaneIds: SessionRestoredBannerPaneReasons
-  /** Split panes always reserve their header, so a title appearing never refits the terminal. */
-  isSplit: boolean
 }): boolean {
   let needsFit = false
   for (const pane of args.panes) {
     const shouldShow =
-      args.isSplit ||
       !!args.paneTitles[pane.id] ||
       args.renamingPaneId === pane.id ||
       args.sessionRestoredBannerPaneIds.has(pane.id)

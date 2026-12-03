@@ -33,6 +33,9 @@ export function restoreExpandedLayoutFrom(
   for (const [el, prev] of snapshots.entries()) {
     el.style.display = prev.display
     el.style.flex = prev.flex
+    el.removeAttribute('data-pane-zoomed')
+    // The pane root is the parent of the top-level entries.
+    el.parentElement?.removeAttribute('data-pane-zoomed')
   }
   snapshots.clear()
 }
@@ -78,6 +81,9 @@ export function applyExpandedLayoutTo(
     }
     current = parent
   }
+  // A zoomed pane reads as a single pane, so it drops the split header reservation and the root its cards.
+  targetPane.container.setAttribute('data-pane-zoomed', '')
+  root.setAttribute('data-pane-zoomed', '')
   return true
 }
 

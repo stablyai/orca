@@ -217,10 +217,11 @@ function teardownManagedPane(
   }
   const nextActivePaneId = activateReplacementPane(args, successor)
   applyActivePaneStyles(args.panes.values(), nextActivePaneId, args.styleOptions)
+  // Split headers reserve space from .has-multiple-panes, so it must settle before the one fit.
+  updateMultiPaneState(args.getDragCallbacks())
   for (const p of args.panes.values()) {
     safeFit(p)
   }
-  updateMultiPaneState(args.getDragCallbacks())
   args.managerOptions.onPaneClosed?.(args.paneId, {
     paneId: args.paneId,
     leafId: closedLeafId,
