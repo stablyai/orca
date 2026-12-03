@@ -36,7 +36,8 @@ function wiring(automations: { id: string; account?: string }[]) {
     bots: none,
     chats: none,
     work: none,
-    lookAround: none
+    lookAround: none,
+    turnReplied: () => {}
   })
 }
 

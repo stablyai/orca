@@ -206,6 +206,10 @@ export async function writeMobileWebBundleTree({
     await mkdir(join(outDir, 'catalogs'), { recursive: true })
   }
   for (const file of [...written, ...catalogs]) {
+    // Ship only the .br copy for compressed assets (keep entrypoint raw for direct HTML checks).
+    if (file.path !== MOBILE_WEB_BUNDLE_ENTRYPOINT && brotliCopies.has(file.path)) {
+      continue
+    }
     await writeFile(join(outDir, file.path), file.bytes)
   }
   for (const [path, copy] of brotliCopies) {

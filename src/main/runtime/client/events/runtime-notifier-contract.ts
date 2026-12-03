@@ -1,3 +1,4 @@
+import type { StartupDraftNotPastedEvent } from '../../../../shared/agent-launch/contracts/startup-draft-not-pasted'
 import type { SleepingMailChange } from '../../../../shared/workspace/lifecycle/sleeping-mail-change'
 import type { BotChangeScope } from '../../../../shared/bots/bot-change-scope'
 import type { WorkspaceMetadataSet } from '../../../../shared/worktree/metadata/workspace-metadata-set'
@@ -7,6 +8,7 @@ import type {
   RuntimeFileOpenPosition
 } from '../../../../shared/file-access/runtime-editor-file-open'
 import type { ClaudeAccountSelectionChange } from '../../../../shared/agent-accounts/managed-account-types'
+import type { AntigravityAccountSelectionChange } from '../../../../shared/agent-accounts/antigravity/antigravity-account-types'
 import type { AgentLaunchPaneVerdictEvent } from '../../../../shared/agent-launch/contracts/agent-launch-pane-verdict'
 import type { SleepingAgentLaunchConfig } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
 import type { PaneLaunchRecipe } from '../../../../shared/terminal/pty/lifecycle/terminal-attachment-launch-result'
@@ -72,7 +74,7 @@ export type RuntimeNotifier = {
     startup?: WorktreeStartupLaunch,
     defaultTabs?: CreateWorktreeResult['defaultTabs'],
     providesInitialSurface?: boolean
-  ): void
+  ): boolean | void
   createTerminal(
     worktreeId: string,
     opts: {
@@ -121,6 +123,8 @@ export type RuntimeNotifier = {
   ): Promise<AgentLaunchTabPublished>
   /** A launch pane's fate, for the window to keep on its tab or act on. */
   agentLaunchPaneVerdict?(event: AgentLaunchPaneVerdictEvent): void
+  /** A draft main was to paste into a window tab's agent never landed: the window says so. */
+  startupDraftNotPasted?(event: StartupDraftNotPastedEvent): void
   /** A launch's recipe when no reveal carried it, so resume can replay it. */
   rememberLaunchRecipe?(recipe: PaneLaunchRecipe): void
   /** A terminal worker's restart resume now waits on a person beside the cut chats. */
@@ -140,7 +144,7 @@ export type RuntimeNotifier = {
   renameTerminal(tabId: string, title: string | null, options?: { recordInteraction: false }): void
   /** False when the window could not be reached; absent on notifiers that predate pane titles. */
   setPaneTitle?(tabId: string, leafId: string, title: string | null): boolean
-  focusTerminal(tabId: string, worktreeId: string, leafId?: string | null): void
+  focusTerminal(tabId: string, worktreeId: string, leafId?: string | null): boolean | void
   /** Raises the window onto a pane it shows; resolves false when the window does not know the worktree. */
   revealTerminalPane?(target: TerminalPaneRevealTarget): Promise<boolean>
   /** `userInitiated` lets a chat tab move the window to another worktree. */
@@ -207,5 +211,14 @@ export type RuntimeNotifier = {
   browserDriverChanged?(browserPageId: string, driver: RuntimeTerminalDriverState): void
   browserRemoteViewersChanged?(browserPageId: string, hasRemoteViewers: boolean): void
   clientHostedBrowserRowsChanged?(event: ClientHostedBrowserRowsEvent): void
-  claudeAccountSelected?(change: ClaudeAccountSelectionChange): void
+  /** The CLI, a phone or another client switched an agent's account on this host. */
+  accountSelectedElsewhere?<A extends keyof AccountSelectedElsewhere>(
+    agent: A,
+    change: AccountSelectedElsewhere[A]
+  ): void
+}
+
+type AccountSelectedElsewhere = {
+  claude: ClaudeAccountSelectionChange
+  antigravity: AntigravityAccountSelectionChange
 }

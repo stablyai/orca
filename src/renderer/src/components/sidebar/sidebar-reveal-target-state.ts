@@ -25,6 +25,7 @@ import {
 } from '@/lib/bot-catalog-snapshot'
 import { readBotGroups, subscribeToBotGroupChanges } from '@/lib/bot-group-catalog-snapshot'
 import { withKeptBotHomes } from '@/lib/bot-host-kept-homes'
+import { selectBotsEnabled } from '@/lib/bots-enabled'
 import { getHostKeyedBotSidebarEntries } from '@/components/bots/bot-sidebar-entry-keys'
 import { getKnownSidebarWorktreeById } from '@/components/sidebar/worktree-list/navigation/folder-reveal'
 import type { Bot } from '../../../../shared/bot-types'
@@ -32,6 +33,7 @@ import type { BotGroup } from '../../../../shared/bots/bot-group'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
 import { getActiveSidebarWorkspaceId } from '../../../../shared/workspace/identity/workspace-scope'
+import { botSidebarHostShown } from '../../../../shared/bots/bot-sidebar-host-filter'
 import {
   buildBotWorkerOwners,
   resolveSidebarRevealTarget,
@@ -124,14 +126,15 @@ function ownerInputs(
   groups: readonly BotGroup[]
 ): SidebarWorkspaceOwnerInputs {
   const entries = ownerEntries(bots, groups, selectFolderWorkspaces(state) ?? [], readBotHostIds())
-  const botsEnabled = state.settings?.botsEnabled !== false
+  const botsEnabled = selectBotsEnabled(state)
   const hideBotCreatedWorkspaces = state.hideBotCreatedWorkspaces !== false
   const hidePausedBots = state.botSidebarView?.hidePausedBots === true
+  const visibleHostIds = state.botsVisibleHostIds ?? null
   const owners: SidebarRevealOwner[] = entries.map((entry) => ({
     kind: entry.kind,
     entryKey: entry.entryKey,
     home: entry.home,
-    hidden: hidePausedBots && entry.paused,
+    hidden: (hidePausedBots && entry.paused) || !botSidebarHostShown(entry.hostId, visibleHostIds),
     hostDown: readBotHostState(entry.hostId) === 'offline'
   }))
   return {

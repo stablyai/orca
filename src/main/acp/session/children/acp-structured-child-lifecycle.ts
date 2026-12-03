@@ -2,6 +2,7 @@ import '../../../native-chat/agent-session-wire/providers/structured-agent-sessi
 import type { StructuredAgentSessionAdapter } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import { AgentSessionAcquisitionRootExitObservedError } from '../../../native-chat/agent-session-wire/acquisition/structured-agent-session-acquisition-errors'
 import { ProviderAcquisitionStarts } from '../../../provider-process/provider-acquisition-starts'
+import { BoundedMap } from '../../../../shared/collections/bounded-map'
 import { isAcpReadySession, type AcpStructuredChild } from './acp-structured-child'
 import type { AcpStructuredConnection } from '../../process/acp-structured-connection'
 import { closeAcpSessionJournal, endAcpStructuredSession } from '../acp-session-ending'
@@ -25,6 +26,7 @@ import { windDownAcpTurn } from '../../turns/acp-structured-stop'
 import { AcpAgentExitedError } from '../../transport/acp-errors'
 import { AgentSessionStartEndings } from '../../../native-chat/agent-session-wire/startup/structured-agent-session-start-failure'
 import { acpRefusedStart, acpStartFailure } from '../start/acp-startup-outcome'
+import { acpPoisonedSessionRow } from '../start/acp-session-reopen-failure'
 
 /** An agent that never ran names its missing CLI or folder; any other end while starting is its exit. */
 function acpStartupEndFailure(session: AcpStructuredChild): SubmissionRejectionFact {
@@ -45,8 +47,30 @@ export class AcpStructuredChildren {
   readonly sessions = new Map<string, AcpStructuredChild>()
   /** Children that ended before they were ready answer for that ending, open included. */
   readonly endings = new AgentSessionStartEndings()
+  /** Per chat, its acquisition that reattached a kept agent which had already ended. */
+  readonly endedBeforeAcquire = new Map<string, string>()
   readonly starts = new ProviderAcquisitionStarts<AcpStructuredConnection>()
+  // Resumed provider sessions that failed with a poisoned model key are replaced on next start.
+  private readonly poisonedProviderSessions = new BoundedMap<string, true>({ maxEntries: 2_048 })
+  private readonly staleModelRetried = new BoundedMap<string, true>({ maxEntries: 2_048 })
   constructor(private readonly deps: AcpStructuredSessionAdapterDeps) {}
+
+  claimStaleModelRecycle = (sessionId: string, clientMessageId: string): boolean => {
+    const key = `${sessionId}:${clientMessageId}`
+    if (this.staleModelRetried.has(key)) {
+      return false
+    }
+    this.staleModelRetried.set(key, true)
+    this.sessions.get(sessionId)?.connection.retireSharedServer?.()
+    return true
+  }
+
+  isPoisonedSession = (providerSessionId: string): boolean =>
+    this.poisonedProviderSessions.has(providerSessionId)
+
+  clearPoisonedSession = (providerSessionId: string): void => {
+    this.poisonedProviderSessions.delete(providerSessionId)
+  }
   capturePendingOutput: StructuredAgentSessionAdapter['capturePendingOutput'] = (input) => {
     const session = this.sessions.get(input.sessionId)
     if (
@@ -64,13 +88,13 @@ export class AcpStructuredChildren {
       (pending() || lane.hasPendingDiagnostic(input.clientMessageId))
   }
 
-  stopAfterFailure(sessionId: string, reason: string): void {
+  stopAfterFailure(sessionId: string, reason: string): Promise<boolean> {
     const session = this.sessions.get(sessionId)
     // An ending already under way (agent exit, requested close) keeps its own attribution.
     if (session && !session.ended && !session.closeRequested) {
       session.failureClose ??= reason
     }
-    void this.stop(sessionId, false).catch((error: unknown) => {
+    return this.stop(sessionId, false).catch((error: unknown) => {
       const logger = neverThrowingStructuredAgentSessionLogger(
         this.deps.logger ?? createStructuredAgentSessionLogger()
       )
@@ -79,6 +103,7 @@ export class AcpStructuredChildren {
         sessionId,
         error
       })
+      return false
     })
   }
 
@@ -91,7 +116,31 @@ export class AcpStructuredChildren {
       const interrupted = { state: 'interrupted' as const, completedAt: this.now() }
       closeAcpSessionJournal(session, reason, new Error(reason), interrupted)
     }
-    this.stopAfterFailure(sessionId, reason)
+    void this.stopAfterFailure(sessionId, reason)
+  }
+
+  /** Close a child ignoring steer cancellation; held steers return only once exit is proven. */
+  recycleAfterCancelTimeout(sessionId: string, reason: string): void {
+    const session = this.sessions.get(sessionId)
+    if (!session || !isAcpReadySession(session)) {
+      return
+    }
+    if (
+      session.ended ||
+      session.closeRequested ||
+      session.failureClose !== null ||
+      session.journalClosed !== null
+    ) {
+      session.turns.steerCancel.clear()
+      return
+    }
+    session.closeRequested = true
+    void this.stopAfterFailure(sessionId, reason).then((proven) => {
+      if (!proven && !session.ended && session.journalClosed === null) {
+        session.turns.steerCancel.clear()
+        closeAcpSessionJournal(session, reason, new Error(reason))
+      }
+    })
   }
 
   /** Requires root exit; reports unproven descendant cleanup separately. */
@@ -126,6 +175,8 @@ export class AcpStructuredChildren {
   }
 
   async closeAll(tasks: (Promise<boolean | void> | undefined)[]): Promise<void> {
+    this.poisonedProviderSessions.clear()
+    this.staleModelRetried.clear()
     const ids = new Set([...this.sessions.keys(), ...this.starts.failedSessionIds()])
     // The host aborts in-progress starts before this teardown.
     const results = await Promise.allSettled([
@@ -143,7 +194,17 @@ export class AcpStructuredChildren {
 
   private async stopSession(sessionId: string, requested: boolean): Promise<boolean> {
     const session = this.sessions.get(sessionId)
-    if (!session || session.ended) {
+    if (!session) {
+      return true
+    }
+    while (session.resumeCursorWrite) {
+      const pending = session.resumeCursorWrite
+      await pending
+      if (session.resumeCursorWrite === pending) {
+        break
+      }
+    }
+    if (session.ended) {
       return true
     }
     if (!isAcpReadySession(session)) {
@@ -154,6 +215,8 @@ export class AcpStructuredChildren {
         .then((proven) => {
           if (proven) {
             this.finish(session, session.exitObservedAt ?? this.now())
+          } else if (session.connection.sharedHasLiveSiblings) {
+            session.releaseSpawnWindow?.()
           }
           return proven
         })
@@ -198,6 +261,7 @@ export class AcpStructuredChildren {
         sessionId: session.sessionId,
         fence: session.fence,
         acquisitionGeneration: session.acquisitionGeneration,
+        ...(session.endedBeforeAcquire ? { endedBeforeAcquire: true as const } : {}),
         observedAt,
         cause: session.closeRequested ? 'requested-close' : 'unexpected-exit',
         reason:
@@ -252,17 +316,20 @@ export class AcpStructuredChildren {
       session.journalClosed = error.message || error.name
       return
     }
+    if (session.resumed && session.spec.dialect.replacesPoisonedSession?.(error)) {
+      const providerSessionId = session.lane.translator.providerSessionId
+      this.poisonedProviderSessions.set(providerSessionId, true)
+      session.lane.apply([acpPoisonedSessionRow(providerSessionId)])
+    }
     const reason = `${session.spec.agent} ACP connection closed: ${error.message || error.name}`
     // Record the cause first: publishing the close can re-enter cleanup through a refused write.
     session.failureClose ??= reason
+    // Exit is unproven on transport loss; never auto-requeue held steers ahead of a live child.
+    session.turns.steerCancel.clear()
     closeAcpSessionJournal(session, reason, error)
-    this.stopAfterFailure(session.sessionId, reason)
+    void this.stopAfterFailure(session.sessionId, reason)
   }
 
-  private stopGraceMs(): number {
-    return this.deps.stopGraceMs ?? ACP_STOP_GRACE_MS
-  }
-  private now(): number {
-    return (this.deps.now ?? Date.now)()
-  }
+  private readonly stopGraceMs = (): number => this.deps.stopGraceMs ?? ACP_STOP_GRACE_MS
+  private readonly now = (): number => (this.deps.now ?? Date.now)()
 }

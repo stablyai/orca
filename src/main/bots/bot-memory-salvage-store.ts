@@ -5,6 +5,7 @@ import { randomUUID } from 'node:crypto'
 import { readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { z } from 'zod'
+import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import { getProfileUserDataPath } from '../orca-profiles/profile-storage-paths'
 import { SALVAGE, salvageLineDate, salvageLineHash } from './bot-memory-salvage'
 
@@ -26,17 +27,21 @@ export const SALVAGE_STATES = [
   'expired'
 ] as const
 
-const SourceSchema = z.object({
-  month: z.string(),
-  line: z.string(),
-  movedAt: z.number(),
-  state: z.enum(SALVAGE_STATES),
-  /** Proposals that expired with it listed. */
-  expiries: z.number().default(0)
-})
+const SourceSchema = lazyZodSchema(() =>
+  z.object({
+    month: z.string(),
+    line: z.string(),
+    movedAt: z.number(),
+    state: z.enum(SALVAGE_STATES),
+    /** Proposals that expired with it listed. */
+    expiries: z.number().default(0)
+  })
+)
 
-const BotSalvageSchema = z.object({ sources: z.record(z.string(), SourceSchema) })
-const FileSchema = z.object({ bots: z.record(z.string(), BotSalvageSchema) })
+const BotSalvageSchema = lazyZodSchema(() =>
+  z.object({ sources: z.record(z.string(), SourceSchema) })
+)
+const FileSchema = lazyZodSchema(() => z.object({ bots: z.record(z.string(), BotSalvageSchema) }))
 
 export type SalvageSource = z.infer<typeof SourceSchema>
 export type BotSalvage = z.infer<typeof BotSalvageSchema>
@@ -71,6 +76,8 @@ export function salvageFileIo(path: () => string): SalvageStoreIo {
 }
 
 const EMPTY: BotSalvage = Object.freeze({ sources: Object.freeze({}) })
+// Admit one write and one queued batch. An expired caller still owns its admitted batch.
+const MAX_PENDING_MOVES = 2
 
 let hostStore: BotSalvageStore | null = null
 
@@ -85,6 +92,7 @@ export class BotSalvageStore {
   /** An unreadable file is never written over: what it held may be the only record of a move. */
   private readOnly = false
   private writing: Promise<void> = Promise.resolve()
+  private pendingMoves = 0
 
   constructor(private readonly io: SalvageStoreIo) {}
 
@@ -118,29 +126,42 @@ export class BotSalvageStore {
   /** Notes lines the status move took into `month`'s journal; a line already known keeps its
    *  state, so a line moved again after a restore is still the restored one. Calls run one at a
    *  time, and the record in memory changes only once the file has it, so a failed save is tried
-   *  again by the next call that brings the same lines. */
+   *  again by the next call that brings the same lines. A full writer rejects before taking
+   *  ownership of a batch; the source lines are already in the bot's journal. */
   recordMoved(botId: string, month: string, lines: readonly string[], now: number): Promise<void> {
-    const run = this.writing.then(async () => {
-      const all = await this.all()
-      if (this.readOnly) {
-        return
-      }
-      const sources = { ...(all.get(botId) ?? EMPTY).sources }
-      let added = 0
-      for (const line of lines) {
-        const hash = salvageLineHash(month, line)
-        if (!sources[hash]) {
-          sources[hash] = { month, line: line.trimEnd(), movedAt: now, state: 'moved', expiries: 0 }
-          added++
+    if (this.pendingMoves >= MAX_PENDING_MOVES) {
+      return Promise.reject(new Error('The salvage writer is busy.'))
+    }
+    this.pendingMoves++
+    const run = this.writing
+      .then(async () => {
+        const all = await this.all()
+        if (this.readOnly) {
+          return
         }
-      }
-      if (added === 0) {
-        return
-      }
-      const next = new Map(all).set(botId, { sources })
-      await this.io.write(JSON.stringify({ bots: Object.fromEntries(next) }))
-      all.set(botId, { sources })
-    })
+        const sources = { ...(all.get(botId) ?? EMPTY).sources }
+        let added = 0
+        for (const line of lines) {
+          const hash = salvageLineHash(month, line)
+          if (!sources[hash]) {
+            sources[hash] = {
+              month,
+              line: line.trimEnd(),
+              movedAt: now,
+              state: 'moved',
+              expiries: 0
+            }
+            added++
+          }
+        }
+        if (added === 0) {
+          return
+        }
+        const next = new Map(all).set(botId, { sources })
+        await this.io.write(JSON.stringify({ bots: Object.fromEntries(next) }))
+        all.set(botId, { sources })
+      })
+      .finally(() => this.pendingMoves--)
     // The next call waits for this one, never for its failure.
     this.writing = run.catch(() => {})
     return run

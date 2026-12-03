@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm, utimes } from 'node:fs/promises'
+import { mkdtemp, readFile, rm, utimes, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { expect, it } from 'vitest'
@@ -19,7 +19,6 @@ import {
   pruneAgentSessionAttachmentClaims
 } from '../../../native-chat/agent-session-attachments/agent-session-attachment-claims'
 import { sweepAgentSessionAttachments } from '../../../native-chat/agent-session-attachments/agent-session-attachment-sweep'
-import { applyJournalWriterEffect } from '../../../native-chat/agent-session-journal/journal-writer-effects'
 import { setStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { StructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { agentSessionRecordFixture } from '../../../native-chat/testing/agent-session-record-test-fixture'
@@ -31,6 +30,8 @@ import { OrchestrationDb } from '../../orchestration/db/orchestration-db'
 import type { RpcContext } from '../core'
 import { STRUCTURED_AGENT_SESSION_ATTACHMENT_METHODS } from './structured-sessions/attachments/structured-agent-session-attachments'
 import { BOT_ITEMS_OWNER_METHODS } from './bots-items-owner-methods'
+import { BOT_ITEMS_WRITE_METHODS } from './bots-items-write-methods'
+import { admitBotItemFiles } from './bots-items-bot-files'
 import { botItemMailId, sendBotItemMail } from './bots-items-mail'
 
 const ORIGINAL = 'eae99fff-0cb1-49a9-877d-b90ceb29375a'
@@ -201,9 +202,21 @@ it('claims an item answer for the chat it actually mails and replays the same an
       sweepAgentSessionAttachments(
         attachments,
         {
+          legacyCustodyKnown: () => true,
+          endLegacyCustody: () => {},
+          candidate: (id, now, mark) =>
+            mark
+              ? journal.writeAutocommit((db) => markUnclaimedUploadForSweep(db, id, now))
+                ? 'unclaimed'
+                : 'protected'
+              : 'unclaimed',
+          resume: (id) =>
+            journal.db
+              .prepare('SELECT 1 FROM agent_session_attachment_claims WHERE upload_id=?')
+              .get(id)
+              ? 'protected'
+              : 'unclaimed',
           listBeingSwept: () => listUploadsBeingSwept(journal.db),
-          markForSweep: (id, now) =>
-            journal.writeAutocommit((db) => markUnclaimedUploadForSweep(db, id, now)),
           finishSweep: (id) => journal.writeAutocommit((db) => finishUploadSweep(db, id)),
           pruneClaims: () => {
             journal.writeAutocommit((db) =>
@@ -212,13 +225,9 @@ it('claims an item answer for the chat it actually mails and replays the same an
                 recordedSessionIds: chats
               })
             )
+            return true
           },
           retention: {
-            isUnclaimed: (uploadId) =>
-              applyJournalWriterEffect(journal.db, dir, {
-                kind: 'sweep',
-                operation: { kind: 'unclaimed', uploadId }
-              }) === true,
             uploads: async () => {
               retentionReads++
               return new Set(items.owedCommentAttachmentUploads(attachments.rootDir))
@@ -240,9 +249,9 @@ it('claims an item answer for the chat it actually mails and replays the same an
         })
       ])
       await sweep()
-      expect(retentionReads).toBe(0)
-      await sweep()
       expect(retentionReads).toBe(1)
+      await sweep()
+      expect(retentionReads).toBe(2)
     } finally {
       successorReady.resolve()
       await Promise.allSettled([sending, reset])
@@ -337,6 +346,164 @@ it('claims an item answer for the chat it actually mails and replays the same an
         .prepare('SELECT session_id FROM agent_session_attachment_claims WHERE upload_id = ?')
         .get(agentSessionAttachmentUploadIdOfPath(surviving)!)
     ).toEqual({ session_id: HOME })
+  } finally {
+    setAgentSessionAttachmentStore(null)
+    setStructuredAgentSessionHost(null)
+    items.dispose()
+    mail.close()
+    await closeTestJournalHostDatabases()
+    await rm(dir, { recursive: true, force: true })
+  }
+})
+
+it('admits bot --file attachments to Home Chat when the item chat is closed or deleted', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'orca-item-bot-files-'))
+  const itemDb = join(dir, 'items.sqlite')
+  const items = BotItemsStore.open(itemDb)
+  const journal = openTestJournalHostDatabase(dir)
+  const mail = new OrchestrationDb(':memory:')
+  const bot = {
+    id: AGENT.botId,
+    folderWorkspaceId: 'bot-home',
+    agent: 'claude',
+    chatSessionId: HOME
+  }
+  const chats = new Map(
+    [ORIGINAL, HOME].map((sessionId) => [
+      sessionId,
+      agentSessionConversationView(
+        agentSessionRecordFixture({
+          sessionId,
+          location: { workspaceId: folderWorkspaceKey(bot.folderWorkspaceId) }
+        })
+      )
+    ])
+  )
+  const retiredChats = new Set<string>([ORIGINAL])
+  const { uid } = items.add(
+    {
+      ownerBotId: bot.id,
+      chatId: ORIGINAL,
+      source: { kind: 'chat', title: 'Side chat' },
+      title: 'Attach packet after original chat ends',
+      status: 'working',
+      links: []
+    },
+    AGENT
+  )
+  const item = items.get(uid)!
+  const attachments = new AgentSessionAttachmentStore(agentSessionAttachmentStoreRoot(dir), {
+    hasSession: (sessionId) => chats.has(sessionId)
+  })
+  const claimedFor: string[] = []
+  setAgentSessionAttachmentStore(attachments, async (sessionId, body) => {
+    claimedFor.push(sessionId)
+    journal.writeAutocommit((db) =>
+      claimAgentSessionAttachmentsInTransaction(db, {
+        stateDirectory: dir,
+        sessionId,
+        body,
+        required: true,
+        now: NOW
+      })
+    )
+  })
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the read-side host seam is used.
+  setStructuredAgentSessionHost({
+    deps: {
+      store: {
+        getConversation: (id: string) => chats.get(id) ?? null,
+        listConversations: () => [...chats.values()],
+        isSessionTabRetired: (id: string) => retiredChats.has(id)
+      }
+    }
+  } as unknown as StructuredAgentSessionHost)
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: exercises admitBotItemFiles against real item, attachment and mail stores.
+  const context = {
+    runtime: {
+      bots: { list: () => [bot] },
+      ensureStructuredAgentSessionHost: async () => undefined,
+      publishStructuredAgentSessionTab: async () => undefined,
+      getOrchestrationDb: () => mail,
+      lookAround: { botOfLook: () => null, botOfTidyUp: () => null }
+    }
+  } as unknown as RpcContext
+
+  try {
+    const packetPath = join(dir, 'packet.txt')
+    await writeFile(packetPath, 'private packet body', 'utf8')
+
+    // Closed original chat (record kept, tab retired): files claim on Home Chat.
+    const closedResult = await admitBotItemFiles(context, item, 'Packet attached', [packetPath])
+    expect(closedResult.text).toContain('Packet attached')
+    expect(closedResult.text).toContain('packet.txt')
+    expect(claimedFor).toEqual([HOME])
+
+    // Deleted original chat (record removed): files still claim on Home Chat.
+    chats.delete(ORIGINAL)
+    claimedFor.length = 0
+    const deletedResult = await admitBotItemFiles(context, item, 'Packet after delete', [
+      packetPath
+    ])
+    expect(deletedResult.text).toContain('Packet after delete')
+    expect(deletedResult.text).toContain('packet.txt')
+    expect(claimedFor).toEqual([HOME])
+
+    // A `--for` maker bot commenting with `--file` after the item's original chat closed/deleted
+    // is refused before admitting or claiming any attachment on Home Chat.
+    const makerBot = {
+      id: 'maker-bot',
+      name: 'Maker bot',
+      folderWorkspaceId: 'maker-home',
+      agent: 'claude',
+      chatSessionId: ANOTHER_BOT_HOME
+    }
+    chats.set(
+      ANOTHER_BOT_HOME,
+      agentSessionConversationView(
+        agentSessionRecordFixture({
+          sessionId: ANOTHER_BOT_HOME,
+          location: { workspaceId: folderWorkspaceKey(makerBot.folderWorkspaceId) }
+        })
+      )
+    )
+    const { uid: forUid } = items.add(
+      {
+        ownerBotId: bot.id,
+        chatId: ORIGINAL,
+        source: { kind: 'chat', title: 'Side chat' },
+        madeBy: { botId: makerBot.id, chatId: ANOTHER_BOT_HOME },
+        title: 'Cross-bot item',
+        status: 'working',
+        links: []
+      },
+      { kind: 'bot', botId: makerBot.id, chatId: ANOTHER_BOT_HOME }
+    )
+    claimedFor.length = 0
+    const botComment = BOT_ITEMS_WRITE_METHODS.find(
+      (method) => method.name === 'bots.items.comment'
+    )!
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: exercises bots.items.comment maker refusal against real stores.
+    const makerContext = {
+      orchestrationCaller: { kind: 'session', sessionId: ANOTHER_BOT_HOME },
+      runtime: {
+        bots: { list: () => [bot, makerBot], enabled: () => true, assertEnabled: () => {} },
+        botItems: {
+          store: () => items,
+          chatRootOf: (id: string) => id,
+          chatSource: () => ({ kind: 'home', title: null }),
+          chatTitleOf: () => null
+        },
+        ensureStructuredAgentSessionHost: async () => undefined,
+        publishStructuredAgentSessionTab: async () => undefined,
+        getOrchestrationDb: () => mail,
+        lookAround: { botOfLook: () => null, botOfTidyUp: () => null }
+      }
+    } as unknown as RpcContext
+    await expect(
+      botComment.handler({ item: forUid, text: 'Update', files: [packetPath] }, makerContext)
+    ).rejects.toMatchObject({ code: 'item_closed' })
+    expect(claimedFor).toEqual([])
   } finally {
     setAgentSessionAttachmentStore(null)
     setStructuredAgentSessionHost(null)

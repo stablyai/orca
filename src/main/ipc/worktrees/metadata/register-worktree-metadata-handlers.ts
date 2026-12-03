@@ -1,4 +1,6 @@
 import { ipcMain } from 'electron'
+import type { IpcHandleRegistrar } from '../../lazy-ipc-handle-group'
+import { worktreeLineageRevision } from './worktree-lineage-revision'
 import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
 import type { DiffCommentBaseMutation } from '../../../../shared/file-review/diff-comment-mutation'
 import { displayNameUpdatePinsLabel } from '../../../../shared/worktree/metadata/display-name-provenance'
@@ -28,9 +30,12 @@ import {
   wslMoveProjectRefForWorkspace
 } from '../../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
 
-export function registerWorktreeMetadataHandlers(context: WorktreeIpcContext): void {
+export function registerWorktreeMetadataHandlers(
+  context: WorktreeIpcContext,
+  ipc: IpcHandleRegistrar = ipcMain
+): void {
   const { mainWindow, store, runtime } = context
-  ipcMain.handle(
+  ipc.handle(
     'worktrees:updateMeta',
     (
       _event,
@@ -89,16 +94,28 @@ export function registerWorktreeMetadataHandlers(context: WorktreeIpcContext): v
     }
   )
 
-  ipcMain.handle('worktrees:listLineage', async () => {
+  ipc.handle('worktrees:listLineage', async (_event, args?: { sinceRevision?: string }) => {
+    const initialRevision = worktreeLineageRevision(store)
+    if (
+      initialRevision !== null &&
+      typeof args?.sinceRevision === 'string' &&
+      args.sinceRevision === initialRevision
+    ) {
+      return { unchanged: true, revision: initialRevision }
+    }
+    const installationId = await runtime.readStoreInstallationId()
+    // Read revision synchronously beside the lineage maps so mid-await mutations never carry a stale token.
+    const revision = worktreeLineageRevision(store)
     return {
       lineage: store.getAllWorktreeLineage(),
       workspaceLineage: store.getAllWorkspaceLineage(),
       crossStoreLineage: store.getAllCrossStoreWorkspaceLineage(),
-      installationId: await runtime.readStoreInstallationId()
+      installationId,
+      ...(revision !== null ? { revision } : {})
     }
   })
 
-  ipcMain.handle(
+  ipc.handle(
     'worktrees:updateLineage',
     async (
       _event,
@@ -132,7 +149,7 @@ export function registerWorktreeMetadataHandlers(context: WorktreeIpcContext): v
     }
   )
 
-  ipcMain.handle('worktrees:persistSortOrder', (_event, args: WorktreeSortOrderRequest) => {
+  ipc.handle('worktrees:persistSortOrder', (_event, args: WorktreeSortOrderRequest) => {
     if (!Array.isArray(args?.orderedIds) || args.orderedIds.length === 0) {
       return
     }
@@ -144,13 +161,10 @@ export function registerWorktreeMetadataHandlers(context: WorktreeIpcContext): v
     )
   })
 
-  ipcMain.handle(
-    'worktrees:getBranchRenameFailureOutput',
-    (_event, args: { worktreeId: string }) => {
-      if (typeof args?.worktreeId !== 'string' || args.worktreeId.length === 0) {
-        return null
-      }
-      return readBranchRenameFailureOutputForDisplay(args.worktreeId)
+  ipc.handle('worktrees:getBranchRenameFailureOutput', (_event, args: { worktreeId: string }) => {
+    if (typeof args?.worktreeId !== 'string' || args.worktreeId.length === 0) {
+      return null
     }
-  )
+    return readBranchRenameFailureOutputForDisplay(args.worktreeId)
+  })
 }
