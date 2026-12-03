@@ -33,18 +33,15 @@ export function spawnGitStreamChild(
     return { child, ownedGroupChild: child }
   }
   const spawnStartedAt = performance.now()
-  if (process.platform === 'win32' && canSpawnOnWorkerThread('git')) {
+  if (process.platform === 'win32' && canSpawnOnWorkerThread()) {
     // Windows CreateProcessW can stall the calling loop for seconds under endpoint security (#11161, #27362).
     // The resolved command is the one main would start: native Git, WSL's direct Git, or wsl.exe.
-    const child = spawnProcessOnWorkerThread(
-      {
-        program: command.binary,
-        args: command.args,
-        cwd: command.cwd,
-        env: untranslatedGitOutputEnv(spawnOptions.env ?? process.env)
-      },
-      'git'
-    )
+    const child = spawnProcessOnWorkerThread({
+      program: command.binary,
+      args: command.args,
+      cwd: command.cwd,
+      env: untranslatedGitOutputEnv(spawnOptions.env ?? process.env)
+    })
     child.stdin.end()
     recordSubprocessSpawn(command.binary, command.args, performance.now() - spawnStartedAt)
     return { child, ownedGroupChild: null }

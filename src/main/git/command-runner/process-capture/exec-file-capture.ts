@@ -2,7 +2,6 @@ import { execFile, type ChildProcess, type ExecFileOptions } from 'node:child_pr
 import { recordSubprocessSpawn } from '../../../diagnostics/main-thread-churn-probe'
 import { endSubprocessStdin } from '../../../../shared/process-streams/subprocess-stdin-write'
 import { createPosixGroupTermination } from '@orca/process-host/posix-group-termination'
-import { createChildTerminationReporter } from '@orca/process-host/child-termination-reporter'
 import { nativeExecutableResolver } from '@orca/process-host/native-executable-resolution'
 import { spawnNativeProcess } from '@orca/process-host/native-process-spawn'
 import { resolveSelectedLocalCommand } from '../../../ipc/command-path/command-path-resolver'
@@ -21,7 +20,6 @@ import { emptyExecFileOutput, isExecFileResultObject } from './exec-file-result-
 import {
   isAbandonedWorkerChildError,
   isWorkerChildStdinWriteError,
-  type ProcessWorkerRoute,
   type WorkerThreadChildProcess
 } from '../../../worker-thread-child-process/worker-thread-child-process'
 
@@ -42,7 +40,6 @@ export type ExecFileCaptureOptions = Omit<ExecFileOptions, 'timeout'> & {
   onStderr?: (chunk: string) => void
   /** False keeps a Windows launch on main; true waits for a cold worker instead of spawning on main meanwhile. */
   spawnOnWorkerThread?: boolean
-  workerRoute?: ProcessWorkerRoute
   /** Native Git only: launch an owned group and retain it after abnormal stop until proof. */
   ownedPosixGroup?: boolean
   /** Rechecked synchronously at the spawn call, after any async executable resolution (so it keeps POSIX launches on main). */
@@ -75,9 +72,13 @@ export function execFileCapture(
     const deadline =
       options.timeout && options.timeout > 0 ? performance.now() + options.timeout : null
     let timer: NodeJS.Timeout | null = null
-    const { report: reportChildTerminated } = createChildTerminationReporter(
-      options.onChildTerminated
-    )
+    let terminationReported = false
+    const reportChildTerminated = (): void => {
+      if (!terminationReported) {
+        terminationReported = true
+        options.onChildTerminated?.()
+      }
+    }
     const cleanup = (): void => {
       if (timer) {
         clearTimeout(timer)
@@ -243,7 +244,7 @@ export function execFileCapture(
             ...(process.platform === 'win32' ? { onOverflow: stop } : {})
           }
           child = useWorker
-            ? workerExecFile(command, args, workerOptions, complete, options.workerRoute)
+            ? workerExecFile(command, args, workerOptions, complete)
             : ownedPosixGroup
               ? spawnedExecFile(command, captureOptions, complete, () =>
                   spawnNativeProcess(

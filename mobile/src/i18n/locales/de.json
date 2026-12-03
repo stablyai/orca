@@ -572,9 +572,7 @@
       "pausedState": "Pausiert",
       "queuedState": "In der Warteschlange",
       "resume": "Fortsetzen",
-      "resumeSending": "Senden der Nachrichten in der Warteschlange fortsetzen",
-      "foldedNextFrom": "{{summary}}, als Nächstes von {{sender}}: {{message}}",
-      "foldedNext": "{{summary}}, als Nächstes: {{message}}"
+      "resumeSending": "Senden der Nachrichten in der Warteschlange fortsetzen"
     },
     "offlineQueue": {
       "failed": "Nicht gesendet – zum erneuten Versuch auf Senden tippen",
@@ -6363,7 +6361,6 @@
       "connect": "{{service}} verbinden"
     },
     "workspaces": {
-      "heading": "Arbeitsbereiche · {{total}}",
       "show": "Arbeitsbereiche von {{name}} anzeigen",
       "hide": "Arbeitsbereiche von {{name}} ausblenden"
     },
