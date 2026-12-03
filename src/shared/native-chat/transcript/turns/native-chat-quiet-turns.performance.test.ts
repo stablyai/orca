@@ -24,6 +24,7 @@ it.each([100, 1000])(
                 type: 'tool-call',
                 callId: key,
                 name: 'TaskStop',
+                input: { task_id: key },
                 state: 'completed',
                 get exitCode() {
                   cleanupChecks++
