@@ -50,7 +50,8 @@ export function nativeChatQuietTurns(
 ): { rows: ReadonlySet<number>; turns: ReadonlySet<string> } {
   const asked = new Set<string>()
   const openedPullRequest = new Set<string>()
-  const lastWords = new Map<string, string>()
+  const markerEnds = new Set<string>()
+  const answered = new Set<string>()
   rows.forEach((message, index) => {
     const key = turnKeys[index]
     if (key === undefined) {
@@ -63,21 +64,30 @@ export function nativeChatQuietTurns(
       openedPullRequest.add(key)
     }
     if (message.role === 'assistant') {
-      const words = deriveNativeChatRowContent(message.blocks).markdown
-      if (words.trim()) {
-        lastWords.set(key, words)
+      const content = deriveNativeChatRowContent(message.blocks)
+      if (content.tools.length > 0) {
+        answered.delete(key)
+      }
+      if (content.hasImages) {
+        answered.add(key)
+      }
+      const words = content.markdown
+      if (isQuietBotResult(words)) {
+        markerEnds.add(key)
+      } else if (words.trim()) {
+        answered.add(key)
+        markerEnds.delete(key)
       }
     }
   })
   const turns = new Set(
-    [...lastWords].flatMap(([key, words]) =>
-      settledQuietly(completedByTurn[key]) &&
-      !asked.has(key) &&
-      !openedPullRequest.has(key) &&
-      isQuietBotResult(words) &&
-      !keepsTurn(key)
-        ? [key]
-        : []
+    [...markerEnds].filter(
+      (key) =>
+        settledQuietly(completedByTurn[key]) &&
+        !asked.has(key) &&
+        !openedPullRequest.has(key) &&
+        !answered.has(key) &&
+        !keepsTurn(key)
     )
   )
   const hidden = new Set<number>()

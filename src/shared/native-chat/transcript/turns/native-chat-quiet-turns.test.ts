@@ -2,7 +2,7 @@ import { expect, it } from 'vitest'
 import type { NativeChatMessage } from '../../native-chat-types'
 import { nativeChatActingTurnKeys } from './native-chat-acting-turns'
 import { nativeChatAutomationTurnKeys } from './native-chat-automation-turns'
-import { nativeChatUndrawnQuietAnswers } from './native-chat-quiet-turns'
+import { nativeChatQuietTurns, nativeChatUndrawnQuietAnswers } from './native-chat-quiet-turns'
 
 let clock = 0
 const say = (id: string, text: string): NativeChatMessage => ({
@@ -60,6 +60,22 @@ it('leaves out every marker while the turn works', () => {
 
 it('draws answers that say something before the marker', () => {
   expect(undrawn([say('done', 'Done. NO_REPLY')], false)).toEqual([])
+})
+
+it('keeps a report followed by a marker in its own row', () => {
+  const report = say('report', 'The job finished.')
+  const marker = say('end', 'NO_REPLY')
+  const completed = { turn: { workedSeconds: 1 } }
+  expect(
+    nativeChatQuietTurns([report, marker], ['turn', 'turn'], completed, () => false).turns.size
+  ).toBe(0)
+  const commentary = nativeChatQuietTurns(
+    [report, run('tool', 'ls'), marker],
+    ['turn', 'turn', 'turn'],
+    completed,
+    () => false
+  )
+  expect([...commentary.turns]).toEqual(['turn'])
 })
 
 it('reads no "Nothing to report" in a settled turn that drew an image', () => {

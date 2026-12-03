@@ -35,7 +35,7 @@ import {
 import { chatThatTookIt } from './bot-automation-sessions'
 import { requireStructuredHost, runtimeBotChats } from './bot-chat-session'
 import { runtimeBotRunNotStarted, showBotRunNotStarted } from './bot-run-not-started'
-import { isQuietBotResult, stripQuietBotMarker } from '../../shared/bot-quiet-result'
+import { quietBotResultText } from '../../shared/bot-quiet-result'
 import { structuredAgentSessionRefusalLine } from '../../shared/agent-session/requests/structured-agent-session-turn-failure'
 import { tuiAgentDisplayName } from '../../shared/agent-launch/catalog/tui-agent-display-names'
 import { ANSWERED_TOGETHER_NOTICE } from '../../shared/automations/history/automation-run-answered-together'
@@ -170,8 +170,7 @@ export async function deliverBotRunResult(
       structuredAgentSessionRefusalLine(ended.refusal, tuiAgentDisplayName(bot.agent) ?? undefined)
     return { status: 'dispatch_failed', error: why ?? error }
   }
-  const words = ended.message.trim()
-  const message = isQuietBotResult(words) ? '' : stripQuietBotMarker(words)
+  const message = quietBotResultText(ended.message.trim())
   const completed: BotRunCompletion = {
     status: 'completed',
     outputSnapshot: message

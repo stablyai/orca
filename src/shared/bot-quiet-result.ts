@@ -37,6 +37,11 @@ export function stripQuietBotMarker(message: string): string {
   return withoutEnd.trim() && !isQuietBotResult(withoutEnd) ? withoutEnd : message
 }
 
+/** The words a bot can deliver from its reply. */
+export function quietBotResultText(message: string): string {
+  return isQuietBotResult(message) ? '' : stripQuietBotMarker(message)
+}
+
 export type QuietBotAnswerRow = {
   /** An assistant row in a bot's chat. */
   botAnswer: boolean
@@ -99,24 +104,48 @@ export function quietBotAnswer(
   }
 }
 
-/** `quietBotAnswer` for a row drawn block by block: the marker ends its last text block. */
+/** Keep block order and identity for mobile's paced prose and attachments. */
 export function quietBotAnswerBlocks(
   blocks: NativeChatBlock[],
   row: QuietBotAnswerRow
 ): { blocks: NativeChatBlock[]; nothingToReport: boolean } {
-  const last = blocks.findLastIndex(isTextBlock)
-  const block = blocks[last]
-  const answer = block && isTextBlock(block) ? quietBotAnswer(block.text, row) : null
-  if (!answer || !isTextBlock(block) || answer.words === block.text) {
+  if (!row.botAnswer) {
     return { blocks, nothingToReport: false }
   }
-  const text = answer.words
-  const shown = blocks.flatMap((each, index) =>
-    index !== last ? [each] : text && isTextBlock(each) ? [{ ...each, text }] : []
-  )
+  const hasText = (block: NativeChatBlock) => isTextBlock(block) && Boolean(block.text.trim())
+  const last = blocks.findLastIndex(hasText)
+  const lastBlock = blocks[last]
+  if (!lastBlock || !isTextBlock(lastBlock)) {
+    return { blocks, nothingToReport: false }
+  }
+  const first = blocks.findIndex(hasText)
+  const firstBlock = blocks[first]
+  const firstText =
+    first !== last && firstBlock && isTextBlock(firstBlock) ? firstBlock.text : undefined
+  const leading =
+    firstText !== undefined
+      ? isQuietBotResult(firstText)
+        ? ''
+        : withoutLeadingMarker(firstText)
+      : undefined
+  const answer = quietBotAnswer(lastBlock.text, row)
+  if (answer.words === lastBlock.text && leading === firstText) {
+    return { blocks, nothingToReport: false }
+  }
+  const shown = blocks.flatMap((block, index) => {
+    const text = index === last ? answer.words : index === first ? leading : undefined
+    return text === undefined || !isTextBlock(block) || text === block.text
+      ? [block]
+      : text
+        ? [{ ...block, text }]
+        : []
+  })
+  const hasWords = shown.some((each) => isTextBlock(each) && each.text.trim())
+  if (first !== last && !row.streaming && !hasWords) {
+    return { blocks, nothingToReport: false }
+  }
   return {
     blocks: shown,
-    nothingToReport:
-      answer.nothingToReport && !shown.some((each) => isTextBlock(each) && each.text.trim())
+    nothingToReport: answer.nothingToReport && !hasWords
   }
 }

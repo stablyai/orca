@@ -251,23 +251,6 @@ export function latestStructuredAgentSessionFailure(
   return undefined
 }
 
-/** Newest root-agent prose written inside one turn; empty when it wrote none, never an earlier turn's. */
-export function structuredAgentSessionTurnAssistantMessage(
-  items: readonly AgentJournalRenderItem[],
-  turnItemId: string
-): string {
-  for (let index = items.length - 1; index >= 0; index -= 1) {
-    const item = items[index]
-    if (item?.turnScope?.kind === 'turn' && item.turnScope.turnItemId === turnItemId) {
-      const prose = rootAssistantProse(item)
-      if (prose.trim()) {
-        return prose
-      }
-    }
-  }
-  return ''
-}
-
 /** Newest root-agent prose in the latest user turn; skip child/tool-only output and clear at the user boundary. */
 export function latestStructuredAgentSessionAssistantMessage(
   items: readonly AgentJournalRenderItem[],

@@ -5,7 +5,7 @@ import { BotStoredOutfitSchema } from './bot-avatar-outfit'
 import { isAdmissibleAgentJournalRenderItem } from '../agent-session/journal/agent-session-journal-schemas'
 import type { AgentJournalRenderItem } from '../agent-session/journal/agent-session-journal-types'
 import type { NativeChatBlock, NativeChatMessage } from '../native-chat/native-chat-types'
-import { isQuietBotResult, stripQuietBotMarker } from '../bot-quiet-result'
+import { isQuietBotResult, quietBotResultText } from '../bot-quiet-result'
 import { AutomationRunMessageSchema } from '../automations/automation-run-message'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 import { BotGroupRemoteMemberSchema, StoredBotFailureSchema } from './bot-group-record-schema'
@@ -190,7 +190,7 @@ export function botGroupTurnReplyText(
   reply: string | null | undefined,
   answer: string | undefined
 ): string | null {
-  const said = reply && !isQuietBotResult(reply) ? stripQuietBotMarker(reply) : ''
+  const said = reply && isQuietBotResult(reply) ? quietBotResultText(reply) : (reply ?? '')
   if (!answer?.trim() || holdsAnswer(said, answer)) {
     return said || null
   }

@@ -111,6 +111,7 @@ export function readJournalSqlRequestStatus(
     }
   }
   let assistant = ''
+  let assistantTurn: string | undefined
   for (const { item } of newestCandidates(
     selects({ kind: 'assistant-prose', floor }),
     selects({ kind: 'users', floor })
@@ -119,18 +120,27 @@ export function readJournalSqlRequestStatus(
       continue
     }
     assistant = latestStructuredAgentSessionAssistantMessage([item], bodyOf)
+    assistantTurn = item.turnScope?.kind === 'turn' ? item.turnScope.turnItemId : undefined
     break
   }
-  const quietAnswer = botSession && isQuietBotResult(assistant)
+  let quietAnswer = botSession && isQuietBotResult(assistant)
   if (quietAnswer) {
     // After a bot's quiet answer, its preview is its newest answer that said something.
     assistant = ''
-    for (const { item } of selects({ kind: 'assistant-prose', floor })) {
+    for (const { item, position } of selects({ kind: 'assistant-prose', floor })) {
       const prose = isStructuredAgentSessionCommandRow(item, commands)
         ? ''
         : latestStructuredAgentSessionAssistantMessage([item], bodyOf)
       if (prose.trim() && !isQuietBotResult(prose)) {
         assistant = prose
+        if (item.turnScope?.kind === 'turn' && item.turnScope.turnItemId === assistantTurn) {
+          // A separate marker row can follow the words of the same answer.
+          const tool = selects({ kind: 'tools', after: position })[Symbol.iterator]().next()
+            .value?.item
+          quietAnswer =
+            tool !== undefined &&
+            (tool.turnScope?.kind !== 'turn' || tool.turnScope.turnItemId === assistantTurn)
+        }
         break
       }
     }
