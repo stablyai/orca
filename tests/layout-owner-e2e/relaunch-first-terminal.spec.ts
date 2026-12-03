@@ -121,7 +121,7 @@ for (const round of Array.from({ length: 20 }, (_, index) => index + 1)) {
     const watch = (page: Page) =>
       page.on('console', (message) => {
         if (/layout-owner|TRACE|terminal/.test(message.text())) {
-          TRACE.push(`${Date.now() - T0} ${label} ${message.text().slice(0, 300)}`)
+          TRACE.push(`${Date.now() - T0} ${label} ${message.text().slice(0, 3000)}`)
         }
         if (/\[layout-owner\].*(refused|failed)/.test(message.text())) {
           refusals.push(message.text())
