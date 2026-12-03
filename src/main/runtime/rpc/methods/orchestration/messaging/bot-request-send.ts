@@ -83,9 +83,7 @@ export async function sendToBot(
   }
   const receiving = mail.newChat ? { ...found, newChat: true } : found
   const callerSessionId = sessionCallerOf(context.orchestrationCaller)?.sessionId
-  if (mail.to.includes('bot-group-member-') && !isBotGroupMemberSession(callerSessionId)) {
-    assertOwnGroupSeat(runtime, callerSessionId, receiving)
-  }
+  assertOwnGroupSeat(runtime, callerSessionId, receiving, mail.to)
   const acting = await readActingSender(runtime, db, callerSessionId, mail, receiving)
   if (!acting) {
     return null
@@ -156,6 +154,7 @@ async function admitBotRequestMail(
   const chain = botRequestChain(db, acting.sessionId, acting.turn)
   /** Checked now and again just before storing, after every wait, against the bot as it is then. */
   const check = () => {
+    assertOwnGroupSeat(runtime, acting.sessionId ?? undefined, receiving, args.to)
     const bot = runtime.bots.list().find((entry) => entry.id === receiving.bot.id)
     const refusal = bot
       ? botRequestRefusal({

@@ -23,6 +23,8 @@ const DOCS_A1 = 'bot-group-member-docs-a1'
 const peerScope = vi.hoisted(() => vi.fn())
 // Each member session's seat; none for a session outside every room.
 const seats = vi.hoisted((): Record<string, string> => ({}))
+// Runs after each seat lookup, so a test can take the seat away mid-send.
+const afterSeatRead = vi.hoisted(() => ({ run: (): void => {} }))
 vi.mock('../../../../../bots/bot-group-runtime', async (original) => {
   const actual = await original<typeof BotGroupRuntime>()
   return {
@@ -32,8 +34,11 @@ vi.mock('../../../../../bots/bot-group-runtime', async (original) => {
       assertPeerScope: () => {},
       noteMailed: () => {},
       store: {
-        memberOf: (sessionId: string) =>
-          seats[sessionId] ? { member: { botId: seats[sessionId], sessionId } } : null
+        memberOf: (sessionId: string) => {
+          const botId = seats[sessionId]
+          afterSeatRead.run()
+          return botId ? { member: { botId, sessionId } } : null
+        }
       }
     })
   }
@@ -188,6 +193,7 @@ describe('mail to a room member from outside the room', () => {
   afterEach(() => {
     Object.assign(sessionsOf, fixtureSessions)
     delete seats[RANGER_A1]
+    afterSeatRead.run = () => {}
     vi.restoreAllMocks()
     harness.cleanup()
   })
@@ -212,6 +218,14 @@ describe('mail to a room member from outside the room', () => {
     await expect(toSeat(from)).rejects.toThrow(refusal)
     expect(requests()).toEqual([])
     expect(mail.runtime.notifyMessageArrived).not.toHaveBeenCalled()
+  })
+
+  it('is refused when the bot leaves the room while the send is being admitted', async () => {
+    afterSeatRead.run = () => delete seats[RANGER_A1]
+    await expect(toSeat(RANGER_CHAT)).rejects.toThrow(
+      'This bot is no longer a member of the group.'
+    )
+    expect(requests()).toEqual([])
   })
 
   it('is refused once the bot has left the room', async () => {
