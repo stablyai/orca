@@ -150,6 +150,9 @@ export abstract class DaemonPtySpawnRequest extends DaemonPtyRuntimeState {
           : {}),
         ...(historySeed ? { historySeed } : {}),
         ...(historySeedTransferId ? { historySeedTransferId } : {}),
+        ...(process.platform !== 'win32' && (historySeed || historySeedTransferId)
+          ? { historySeedAfterContent: true }
+          : {}),
         ...(this.supportsStartupIngress && !context.attachOnly && opts.startupIngress
           ? { startupIngress: opts.startupIngress }
           : {}),

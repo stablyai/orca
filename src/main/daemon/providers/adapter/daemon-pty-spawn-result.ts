@@ -1,3 +1,4 @@
+import type { ColdRestorePayload } from '../../history/restoration/cold-restore-payload-cache'
 import { isAgentSessionClaimedSpawnResult } from '../../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
 import { parseTerminalKittyKeyboardFlags } from '../../../../shared/terminal/protocol/input-modes/terminal-kitty-keyboard-flags'
 import { daemonSpawnResultIdentity } from './daemon-spawn-result-identity'
@@ -120,8 +121,7 @@ export abstract class DaemonPtySpawnResult extends DaemonPtySpawnRequest {
         } else {
           this.historyManager.reopenSession(sessionId, recoveryFreeze)
           if (result.isNew) {
-            // A new process seeded with the fresh-shell padding: its output must not append to a
-            // checkpoint that lacks that padding, or a later replay prints its prompt on the old one.
+            // Force a full checkpoint before appending output from the replacement shell.
             this.sessionsNeedingFullCheckpoint.add(sessionId)
             this.lastFullCheckpointAt.delete(sessionId)
           }
@@ -131,7 +131,7 @@ export abstract class DaemonPtySpawnResult extends DaemonPtySpawnRequest {
         id: sessionId,
         ...daemonSpawnResultIdentity(result),
         pid,
-        coldRestore: cachedRestore,
+        coldRestore: coldRestoreWithShellPosition(cachedRestore, result),
         ...(providerWslDistro !== undefined ? { wslDistro: providerWslDistro } : {})
       })
     }
@@ -188,7 +188,8 @@ export abstract class DaemonPtySpawnResult extends DaemonPtySpawnRequest {
     const providerSequence = providerSequenceFromCreateOrAttach(result)
 
     if (restoreInfo && (result.isNew || result.historySeeded === false)) {
-      const coldRestore = this.buildColdRestorePayload(restoreInfo)
+      const recovered = this.buildColdRestorePayload(restoreInfo)
+      const coldRestore = recovered && coldRestoreWithShellPosition(recovered, result)
       const canReanchorHistory =
         !historySeedSegments || historySeedSegments.length === 0 || result.historySeeded === true
       // Preserve existing recovery bytes until the revived generation can safely re-anchor history.
@@ -323,4 +324,13 @@ export abstract class DaemonPtySpawnResult extends DaemonPtySpawnRequest {
         : {})
     })
   }
+}
+
+function coldRestoreWithShellPosition(
+  payload: ColdRestorePayload,
+  result: CreateOrAttachResult
+): ColdRestorePayload {
+  const { shellPositionAnsi: cachedPosition, ...history } = payload
+  const position = result.historySeedShellPosition ?? (result.isNew ? undefined : cachedPosition)
+  return position ? { ...history, shellPositionAnsi: position } : history
 }

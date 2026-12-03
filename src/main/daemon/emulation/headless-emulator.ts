@@ -1,3 +1,4 @@
+import { buildFreshShellAfterHistorySequence } from '../../../shared/terminal/viewport/terminal-fresh-shell-viewport'
 import './xterm-env-polyfill'
 import { Terminal, type ITerminalOptions } from '@xterm/headless'
 import { SerializeAddon } from '@xterm/addon-serialize'
@@ -239,6 +240,10 @@ export class HeadlessEmulator {
   // Report applied dimensions so the renderer can detect a dropped resize.
   getAppliedSize(): { cols: number; rows: number } {
     return { cols: this.terminal.cols, rows: this.terminal.rows }
+  }
+
+  freshShellAfterHistorySequence(): string {
+    return buildFreshShellAfterHistorySequence(this.terminal)
   }
 
   getSnapshot(opts: { scrollbackRows?: number } = {}): TerminalSnapshot {

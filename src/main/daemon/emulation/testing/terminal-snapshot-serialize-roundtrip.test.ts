@@ -4,6 +4,8 @@ import { describe, expect, it } from 'vitest'
 import { Terminal } from '@xterm/headless'
 import { SerializeAddon } from '@xterm/addon-serialize'
 import { HeadlessEmulator } from '../headless-emulator'
+import { SessionOutputPlane } from '../../sessions/session-output-plane'
+import { buildFreshShellViewportSequence } from '../../../../shared/terminal/viewport/terminal-fresh-shell-viewport'
 import {
   readSavedCursorRegister,
   serializeWithAbsoluteCursor
@@ -273,5 +275,58 @@ describe('pending-wrap cursor after replay (STA-16354)', () => {
       '\x1b[2;4r\x1b[4;1HKEEP\x1b[8;1H0123456789\x1b[?47h\x1b[?6h\x1b[8;1Habcdefghij\x1b[?47l'
     )
     expect(trimmedText(restored)).toEqual(['', '', '', 'KEEP', '', '', '', '0123456789'])
+  })
+})
+
+describe('cold history prompt placement', () => {
+  it.each([
+    {
+      name: 'one recovered row in a taller pane',
+      recovered: 'old> \x1b[5;1H',
+      rows: 8,
+      inline: true,
+      expected: ['old>', 'new>']
+    },
+    {
+      name: 'content below the saved cursor in a shorter pane',
+      recovered: 'one\r\ntwo\r\nthree\x1b[H',
+      rows: 2,
+      expected: ['one', 'two', 'three', 'new>']
+    },
+    {
+      name: 'a full recovered viewport',
+      recovered: 'one\r\ntwo\r\nthree\r\nfour\r\nfive\x1b[H',
+      rows: 5,
+      expected: ['one', 'two', 'three', 'four', 'five', 'new>']
+    }
+  ])('places the replacement prompt after $name', async ({ recovered, rows, inline, expected }) => {
+    const seed = buildFreshShellViewportSequence(5, false)
+    const output = new SessionOutputPlane({
+      cols: 10,
+      rows: 5,
+      historySeedChunks: inline ? [recovered + seed] : [recovered, seed],
+      historySeedAfterContent: true
+    })
+    try {
+      expect(output.historySeeded).toBe(true)
+      output.emit({ data: 'new> ', rawStartSeq: 0, rawEndSeq: 5, transformed: false })
+      await output.flushParsedWrites()
+      const snapshot = output.getSnapshot()!
+      const restored = await replay(snapshot.snapshotAnsi)
+      try {
+        restored.resize(10, rows)
+        const buffer = restored.buffer.active
+        const promptRow = buffer.baseY + buffer.cursorY
+        const lines = Array.from({ length: promptRow + 1 }, (_, i) =>
+          buffer.getLine(i)?.translateToString(true).trimEnd()
+        )
+        expect(lines).toEqual(expected)
+        expect(buffer.cursorX).toBe(5)
+      } finally {
+        restored.dispose()
+      }
+    } finally {
+      output.disposeEmulator()
+    }
   })
 })
