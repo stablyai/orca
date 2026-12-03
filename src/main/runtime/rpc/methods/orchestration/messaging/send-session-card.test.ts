@@ -115,6 +115,14 @@ it('keeps one passive sender row per accepted question or handoff across replay 
     result: { message: { to_handle: `run:${run.id}` } }
   })
   expect(handoffReceipt).not.toHaveProperty('result.__orcaReplayNudge')
+  const retryable = db.getMutationReceipt(db.getLocalMutationCallerFingerprint()!, 'parser_handoff')
+  expect(JSON.parse(retryable?.receipt ?? 'null')).toMatchObject({
+    __orcaReplayNudge: {
+      kind: 'messages',
+      targets: [{ to: `run:${run.id}`, type: 'handoff' }],
+      mailNudged: true
+    }
+  })
   expect((await readTestHostJournal(chat.host, HOST_TEST_SESSION)).items).toHaveLength(1)
   journalOffline.mockRestore()
 
@@ -123,7 +131,10 @@ it('keeps one passive sender row per accepted question or handoff across replay 
   const replayOffline = vi
     .spyOn(chat.host, 'appendAgentStart')
     .mockRejectedValueOnce(new Error('Journal temporarily unavailable'))
+  const redelivery = vi.spyOn(runtime, 'notifyMessageArrived')
   await expect(send('parser_handoff', handoff)).resolves.toMatchObject({ ok: true })
+  expect(redelivery).not.toHaveBeenCalled()
+  redelivery.mockRestore()
   expect((await readTestHostJournal(chat.host, HOST_TEST_SESSION)).items).toHaveLength(1)
   replayOffline.mockRestore()
   for (const [requestId, input] of [
@@ -179,13 +190,52 @@ it('keeps one passive sender row per accepted question or handoff across replay 
   const reviewTask = db.createTask({ runId: reviewRun.id, spec: 'Review' })
   const reviewDispatch = createRootDispatch(db, reviewTask.id, to)
   const capture = chat.host.captureAgentStartDestination.bind(chat.host)
-  vi.spyOn(chat.host, 'captureAgentStartDestination').mockImplementationOnce(async (session) => {
-    const destination = await capture(session)
-    db.completeDispatch(reviewDispatch.id)
-    return destination
-  })
+  const captureDestination = vi
+    .spyOn(chat.host, 'captureAgentStartDestination')
+    .mockImplementationOnce(async (session) => {
+      const destination = await capture(session)
+      db.completeDispatch(reviewDispatch.id)
+      return destination
+    })
   await expect(
     send('parser_settled_dispatch', { ...question, to: `dispatch:${reviewDispatch.id}` })
   ).resolves.toMatchObject({ ok: false, error: { code: 'dispatch_inactive' } })
   expect(db.getInbox(10)).toHaveLength(3)
+
+  const { dispatch: followUp } = db.createStartingWorkerDispatch({
+    taskRunId: reviewRun.id,
+    taskSpec: 'Continue the review',
+    followUpOf: reviewDispatch.id,
+    startOptions: {},
+    creator: { kind: 'system' },
+    maxDepth: Number.MAX_SAFE_INTEGER
+  })
+  db.prepareStartingWorkerAuthority({
+    dispatchId: followUp.id,
+    handle: to,
+    paneKey: null,
+    processIncarnation: null,
+    worktreeId: 'test-workspace',
+    effects: [],
+    setupState: 'not_applicable'
+  })
+  db.markWorkerDispatchReady(followUp.id)
+  captureDestination.mockRejectedValueOnce(new Error('Epoch reader temporarily unavailable'))
+  await expect(
+    send('parser_follow_up', {
+      ...question,
+      subject: 'Continue the review',
+      to: `dispatch:${reviewDispatch.id}`
+    })
+  ).resolves.toMatchObject({
+    ok: true,
+    result: {
+      message: { to_handle: `run:${run.id}` },
+      warnings: [{ code: 'recipient_run_bound_redirect', recipient: `dispatch:${followUp.id}` }]
+    }
+  })
+  const continued = await readTestHostJournal(chat.host, HOST_TEST_SESSION)
+  expect(continued.items.slice(after.items.length)).toMatchObject([
+    { body: { kind: 'status', sentSessionRequest: { subject: 'Continue the review' } } }
+  ])
 })

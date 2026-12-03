@@ -43,7 +43,9 @@ export function replayAcceptedSend(
       )
     : null
   const db = runtime.getOrchestrationDb()
-  replayMutationNudge(runtime, replayNudge)
+  if (replayNudge.kind !== 'messages' || !replayNudge.mailNudged) {
+    replayMutationNudge(runtime, replayNudge)
+  }
   const settled =
     params.type === 'worker_done' ? settledDispatchId(replayedMutationReceipt) : undefined
   // Why: derived, since the executor's receipt rewrites drop stored hand-back targets.

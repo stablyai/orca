@@ -11,7 +11,12 @@ export const EFFECT_FREE_WORKER_DONE_CHECKPOINT = JSON.stringify({
 const REPLAY_NUDGE_KEY = '__orcaReplayNudge'
 
 export type MutationReplayNudge =
-  | { kind: 'messages'; targets: { to: string; type: string }[]; sentSessionRequest?: unknown }
+  | {
+      kind: 'messages'
+      targets: { to: string; type: string }[]
+      sentSessionRequest?: unknown
+      mailNudged?: true
+    }
   | { kind: 'federation'; runId?: string; environmentId?: string }
 
 const CALLER_ORCA_SESSION_ID_KEY = '__orcaCallerOrcaSessionId'
@@ -152,11 +157,11 @@ export function readMutationReplayNudge(receipt: unknown): MutationReplayNudge |
       typeof (target as { type?: unknown }).type === 'string'
     )
   )
-  return targets.length === candidate.targets.length &&
-    (targets.length > 0 || candidate.sentSessionRequest !== undefined)
+  return targets.length === candidate.targets.length && targets.length > 0
     ? {
         kind: 'messages',
         targets,
+        ...(candidate.mailNudged === true ? { mailNudged: true as const } : {}),
         ...(candidate.sentSessionRequest === undefined
           ? {}
           : { sentSessionRequest: candidate.sentSessionRequest })

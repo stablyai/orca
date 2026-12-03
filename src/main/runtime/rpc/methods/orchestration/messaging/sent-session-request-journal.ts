@@ -24,6 +24,10 @@ import {
 } from '../../../orchestration/mutations/orchestration-mutation-receipt'
 import type { MessageRow } from '../../../../orchestration/db/orchestration-records'
 import { isGroupAddress } from '../../../../orchestration/addressing/groups/group-addressing'
+import { chatAssigneeSessionId } from '../../../../orchestration/workers/lifecycle/chat-assignee'
+import { isStructuredWorkerHandle } from '../../../../../../shared/orchestration/workers/structured-worker-handle'
+import { messageReplayNudge } from './mutation-replay-nudge'
+import { planWorkerFollowUp } from './worker-follow-up'
 
 export const SentSessionRequestPublicationSchema = lazyZodSchema(() =>
   z.object({
@@ -58,9 +62,13 @@ export function retainSentSessionRequest(
   receipt: unknown,
   publication: SentSessionRequestPublication
 ): unknown {
+  const nudge = messageReplayNudge(receipt)
+  if (nudge?.kind !== 'messages') {
+    return receipt
+  }
   return attachMutationReplayNudge(receipt, {
-    kind: 'messages',
-    targets: [],
+    ...nudge,
+    mailNudged: true,
     sentSessionRequest: publication
   })
 }
@@ -115,18 +123,19 @@ export function captureSentSessionRequest(
   const { sessionId, contextId } = source
   try {
     const address = isOrcaSessionId(to) ? formatOrcaSessionAddress(to) : to
-    if (
-      address.startsWith('dispatch:') &&
-      runtime.getOrchestrationDb().getFederatedDispatch(address.slice('dispatch:'.length))
-    ) {
+    if (!mayReachAnotherLocalChat(runtime, address, source)) {
       return null
     }
-    if (!localRecipientSession(runtime, address, sessionId)) {
-      return null
-    }
-    const captured = getStructuredAgentSessionHost()?.captureAgentStartDestination(sessionId)
+    const host = getStructuredAgentSessionHost()
+    const captured = host?.captureAgentStartDestination(sessionId)
     return captured
       ? captured
+          .catch(() => {
+            const record = host?.deps.store.getConversation(sessionId)
+            return record && (record.providerContextBoundary?.operationId ?? null) === contextId
+              ? host?.captureAgentStartDestination(sessionId)
+              : null
+          })
           .then((destination) =>
             destination?.contextId === contextId ? { destination, source } : null
           )
@@ -139,6 +148,30 @@ export function captureSentSessionRequest(
     logPublicationFailure(error)
     return null
   }
+}
+
+function mayReachAnotherLocalChat(
+  runtime: OrcaRuntimeService,
+  address: string,
+  { sessionId, purpose }: SentSessionRequestSource
+): boolean {
+  const db = runtime.getOrchestrationDb()
+  const dispatchId = address.startsWith('dispatch:') ? address.slice('dispatch:'.length) : null
+  if (dispatchId && db.getFederatedDispatch(dispatchId)) {
+    return false
+  }
+  if (localRecipientSession(runtime, address, sessionId)) {
+    return true
+  }
+  const followUp = dispatchId && planWorkerFollowUp(db, dispatchId, purpose)
+  if (!followUp) {
+    return false
+  }
+  if (followUp.kind === 'steer') {
+    return Boolean(localRecipientSession(runtime, `dispatch:${followUp.dispatchId}`, sessionId))
+  }
+  const handle = followUp.resource?.terminal_handle
+  return Boolean(handle && (isStructuredWorkerHandle(handle) || chatAssigneeSessionId(handle)))
 }
 
 function localRecipientSession(runtime: OrcaRuntimeService, mailbox: string, sender: string) {
