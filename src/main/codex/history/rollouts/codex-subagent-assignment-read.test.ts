@@ -1,7 +1,8 @@
+import type * as ForeignSqliteReaderSpawn from '../../../foreign-sqlite-readers/foreign-sqlite-reader-spawn'
 import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, expect, it } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import { readCodexSubagentAssignment } from './codex-subagent-assignment-read'
 import { codexAssignmentFromParentCalls } from './codex-subagent-assignment-records'
 import { codexJournalItem } from '../../structured/items/codex-structured-item-translation'
@@ -22,6 +23,24 @@ import {
   hostTestAttachParams
 } from '../../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
 import { codexProviderHandle } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
+
+const { indexedReader } = await vi.hoisted(async () => {
+  const { ForeignSqliteReaderClient } =
+    await import('../../../foreign-sqlite-readers/foreign-sqlite-reader-client')
+  const { handleForeignSqliteReaderRequest } =
+    await import('../../../foreign-sqlite-readers/foreign-sqlite-reader-dispatch')
+  const { inProcessWorker } = await import('../../../worker-threads/in-process-worker.test-fixture')
+  return {
+    indexedReader: new ForeignSqliteReaderClient({
+      workerFactory: inProcessWorker(handleForeignSqliteReaderRequest).factory
+    })
+  }
+})
+vi.mock('../../../foreign-sqlite-readers/foreign-sqlite-reader-spawn', async (importOriginal) => ({
+  ...(await importOriginal<typeof ForeignSqliteReaderSpawn>()),
+  readCodexRolloutPath: (home: string, thread: string) =>
+    indexedReader.readCodexRolloutPath(home, thread)
+}))
 
 const CHILD = '01a239e1-eab2-7171-90b6-d6af9f6334e5'
 const PARENT = '01a20677-b19c-7a10-8cb6-1ede62a817c2'

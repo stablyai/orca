@@ -1,4 +1,4 @@
-import { createContext, useEffect, useMemo, useRef, useState } from 'react'
+import { createContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { AgentJournalRenderItem } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { StructuredAgentSubagentRoster } from '../../../../../shared/agent-session/view/structured-agent-session-subagent-roster'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
@@ -51,7 +51,9 @@ export function NativeChatSubagentAssignmentProvider({
   }, [agentId, journalItems, roster])
   const key = JSON.stringify([target, sessionId, agentId, source])
   const owner = useRef(target)
-  owner.current = target
+  useLayoutEffect(() => {
+    owner.current = target
+  }, [target])
   const [recovered, setRecovered] = useState<{ key: string; prompt: string } | null>(null)
   useEffect(() => {
     if (!source || !owner.current || !sessionId) {
