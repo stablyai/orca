@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest'
 import { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 import type { BotGroup } from '../../shared/bots/bot-group'
+import { botGroupPeerLine } from '../../shared/bots/bot-group-peer-line'
 import { sendBotGroupMessage } from './bot-group-delivery'
 import { readBotGroup } from './bot-group-read'
 import { handOffGroupMentions } from './bot-group-mention-handoffs'
@@ -120,11 +121,10 @@ it('keeps one reserved owner on retry and keeps peer input out of the room answe
       ...peer,
       turns: peer.turns.map((turn) => ({ ...turn, reply: 'Internal result' }))
     })
-    expect(
-      readBotGroup(groups, room.id).messages.map((message) =>
-        message.turns.map((turn) => turn.botId)
-      )
-    ).toEqual([['release'], []])
+    const [original, handoff] = readBotGroup(groups, room.id).messages
+    expect(original.turns.map((turn) => turn.botId)).toEqual(['release'])
+    expect(handoff.turns).toEqual([])
+    expect(botGroupPeerLine(handoff)).toEqual({ kind: 'asked', from: 'Release', to: 'Test' })
   } finally {
     db.close()
   }

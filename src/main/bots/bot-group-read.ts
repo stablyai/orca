@@ -20,7 +20,8 @@ export function readBotGroup(
     groups.store.roomMessages(groupId, threadId, 40, beforeSequence)
   )
   settleDeadGroupMailTurns(groups, messages)
-  // Peer request lines stay, with their output confined to the mail exchange.
+  // Peer request lines stay, with their output confined to the mail exchange; a mail line keeps its
+  // recipient in author when the private turn is stripped.
   const page = presentPageAnswers(messages)
     .map((message) => ({ ...message, turns: message.turns.filter((turn) => !turn.internal) }))
     .map(presentBotGroupPageMessage)
