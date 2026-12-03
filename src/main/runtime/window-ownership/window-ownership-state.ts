@@ -131,11 +131,7 @@ export class WindowOwnershipState {
   }
 
   currentWindowClaims(): WindowClaims[] {
-    const list: WindowClaims[] = []
-    for (const [windowKey, claims] of this.claimsByWindow) {
-      list.push({ windowKey, claims })
-    }
-    return list
+    return [...this.claimsByWindow.entries()].map(([windowKey, claims]) => ({ windowKey, claims }))
   }
 
   assignWindowNumber(windowKey: string): number {
@@ -143,8 +139,7 @@ export class WindowOwnershipState {
     if (existing !== undefined) {
       return existing
     }
-    const assigned = this.nextWindowNumber
-    this.nextWindowNumber += 1
+    const assigned = this.nextWindowNumber++
     this.windowNumberByKey.set(windowKey, assigned)
     return assigned
   }
@@ -176,8 +171,8 @@ export class WindowOwnershipState {
   /** Recompute each secondary window's nesting parent project window from O1's roots; returns true if changed. */
   syncParentWindowKeys(roots: ProjectRootLookup): boolean {
     const windows = this.currentWindowClaims()
-    let changed = false
     const next = new Map<string, string>()
+    let changed = false
     for (const entry of windows) {
       const parent = entry.claims[0]
         ? parentWindowKeyOfClaim(entry.claims[0], windows, roots, entry.windowKey)
@@ -185,13 +180,9 @@ export class WindowOwnershipState {
       if (parent) {
         next.set(entry.windowKey, parent)
       }
-      if (this.parentWindowKeyByWindow.get(entry.windowKey) !== parent) {
-        changed = true
-      }
+      changed ||= this.parentWindowKeyByWindow.get(entry.windowKey) !== parent
     }
-    if (next.size !== this.parentWindowKeyByWindow.size) {
-      changed = true
-    }
+    changed ||= next.size !== this.parentWindowKeyByWindow.size
     if (changed) {
       this.parentWindowKeyByWindow = next
     }
@@ -201,12 +192,11 @@ export class WindowOwnershipState {
   claimsSnapshot(): WindowOwnershipSnapshot {
     return {
       claims: this.currentWindowClaims().map((entry) => {
-        const windowNumber = this.assignWindowNumber(entry.windowKey)
         const parentWindowKey = this.parentWindowKeyByWindow.get(entry.windowKey)
         return {
           windowKey: entry.windowKey,
           claims: entry.claims.map(cloneWindowClaim),
-          windowNumber,
+          windowNumber: this.assignWindowNumber(entry.windowKey),
           ...(parentWindowKey !== undefined ? { parentWindowKey } : {})
         }
       }),
