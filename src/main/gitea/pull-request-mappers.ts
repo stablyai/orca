@@ -16,7 +16,9 @@ export type RawGiteaPullRequest = {
     ref?: string | null
     label?: string | null
     sha?: string | null
+    repo?: { full_name?: string | null } | null
   } | null
+  base?: { repo?: { full_name?: string | null } | null } | null
 }
 
 export type GiteaPullRequestInfo = {

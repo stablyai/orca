@@ -59,6 +59,10 @@ export type AcpModelVariantFamilies = {
     family: string,
     rawModels: readonly AcpListedModelChoice[]
   ): AcpAdvertisedEfforts | undefined
+  /** Pre-indexes variant efforts for all families in one pass when building a model menu. */
+  effortsByFamily?(
+    rawModels: readonly AcpListedModelChoice[]
+  ): ReadonlyMap<string, AcpAdvertisedEfforts>
 }
 
 export type AcpRequestPresentation = {
@@ -190,6 +194,8 @@ export type AcpListedChatModel = {
 export type AcpDialect = {
   /** The session steering extension can join a prompt without cancelling it. */
   sessionSteering?: (initialized: InitializeResponse) => boolean
+  /** Dedicated permission config selector when separate from `mode` (e.g. Copilot's `permissions`/`allow_all`). */
+  permissionConfig?: { readonly category: string; readonly defaultId: string }
   /** Effort replaces part of the native composite model selection. */
   effortChangesModel?: true
   /** Model listing switches models on demand to learn model-specific effort menus. */
@@ -249,8 +255,8 @@ export type AcpDialect = {
   ): { sessionId: string; promptId: string; stopReason: string } | undefined
   contextWindow?(models: unknown): number | undefined
   modelEfforts?(model: ModelInfo): AcpAdvertisedEfforts
-  /** Efforts of a listed model family that `models` advertises only as per-effort variants. */
-  familyEfforts?(family: string, models: readonly ModelInfo[]): AcpAdvertisedEfforts | undefined
+  /** Efforts of listed model families that `models` advertises only as per-effort variants. */
+  familyEfforts?(models: readonly ModelInfo[]): ReadonlyMap<string, AcpAdvertisedEfforts>
   /** Flat per-effort model ids on the ACP model select that collapse into a model family + effort. */
   modelVariantFamilies?: AcpModelVariantFamilies
   /** A saved model id the chat lists as another row and effort, e.g. a family's level id. */

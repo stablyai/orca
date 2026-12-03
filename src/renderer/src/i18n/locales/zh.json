@@ -1000,6 +1000,14 @@
         "version": "Orca {{version}}"
       },
       "inlineBlameTitle": "行内 Git blame",
+      "diffFileEncoding": "文件编码",
+      "diffFileEncodingDescription": "选择 Git 差异视图如何显示以 GBK 等旧编码保存的文件",
+      "diffGuessFileEncoding": "自动检测文件编码",
+      "diffGuessFileEncodingDescription": "打开 Git 差异视图时，尝试检测非 UTF-8 文件的编码",
+      "diffEncodingKeywordDiff": "差异",
+      "diffEncodingKeywordEncoding": "编码",
+      "diffEncodingKeywordCharset": "字符集",
+      "searchFileEncodings": "搜索编码",
       "inlineBlameDescription": "在行尾显示光标所在行的最后修改者和修改时间",
       "inlineBlameKeywordBlame": "追溯",
       "inlineBlameKeywordGit": "git",
@@ -8723,8 +8731,7 @@
             "title": "卡片样式",
             "copy": "选择侧边栏中工作区卡片的样式",
             "ariaLabel": "卡片样式",
-            "classic": "经典",
-            "experimental": "实验性"
+            "classic": "经典"
           },
           "appRail": {
             "title": "应用栏",
@@ -12243,9 +12250,6 @@
                   "793a06e899": "重新检查",
                   "1a9475dace": "了解更多",
                   "19fb419c12": "Gitea 凭据已配置但无法通过身份验证，请检查 token、API 基础 URL 和仓库权限，如果环境变量已更改，请重启 Orca",
-                  "709057ad91": "ORCA_GITEA_API_BASE_URL",
-                  "6d5c2a3005": "ORCA_GITEA_TOKEN",
-                  "fcbe0469fd": "公开仓库会根据 Git 远程地址自动检测，请设置",
                   "0613928cb3": "此运行时暂不支持 Gitea 状态",
                   "05863d2599": "通过 Gitea REST API 获取拉取请求和提交状态",
                   "52f75876be": "已检测仓库的拉取请求和提交状态",
@@ -13338,7 +13342,7 @@
               "description": "Bitbucket Cloud 的拉取请求和构建状态",
               "edit": "编辑凭据",
               "connect": "连接",
-              "accountUnknown": "比特桶云",
+              "accountUnknown": "Bitbucket Cloud",
               "authModeToken": "访问令牌",
               "authModeBasic": "电子邮件和 API 令牌",
               "disconnect": "断开 Bitbucket 连接",
@@ -14689,7 +14693,6 @@
             "a6eda33521": "{{value0}} 标题",
             "02d8c04339": "使用 AI 生成 {{value0}} 详细信息",
             "aee92f8684": "生成",
-            "e868cec4e1": "生成…",
             "b355e740b2": "停止生成 {{value0}} 详细信息",
             "e1970d327d": "新建 {{value0}}",
             "f4c766f1ca": "为此运行选择代理和提示词模板",
@@ -21354,6 +21357,15 @@
         "timelineTerminal": "在终端中浏览会话时间线",
         "exportTerminal": "在终端中导出会话"
       },
+      "modelDescriptions": {
+        "grok_4_7": "xAI 最新的前沿模型",
+        "grok_4_6": "xAI 上一代前沿模型",
+        "grok_4_5": "xAI 较早的前沿模型",
+        "fable": "最擅长处理最困难、耗时最长的任务",
+        "opus": "最适合日常复杂任务",
+        "sonnet": "高效处理日常任务",
+        "haiku": "快速回答的最快选择"
+      },
       "transcript": {
         "imageFallback": "图片"
       },
@@ -24132,14 +24144,15 @@
   },
   "sidebar": {
     "worktreeCardsIntroNotice": {
-      "title": "试试新卡片",
+      "title": "有新的卡片样式可用",
       "dismiss": "暂不",
-      "body": "每张卡片都会显示智能体状态、未读圆点和子项摘要",
-      "switchBack": "可随时在<path>工作区选项 › 卡片样式</path>中切换回来",
+      "body": "正在侧边栏中实时预览。",
       "switchLabel": "卡片样式",
       "classic": "经典",
+      "current": "当前",
       "new": "新样式",
       "keep": "保留新样式",
+      "keepCurrent": "保留当前样式",
       "useClassic": "使用经典",
       "laterToast": "可随时在 工作区选项 › 卡片样式 中试用新卡片",
       "saveFailedToast": "无法保存卡片样式。请重试",
@@ -24152,15 +24165,6 @@
     "projectsSection": {
       "collapse": "折叠 {{title}}",
       "expand": "展开 {{title}}"
-    },
-    "worktreeCardsUpdateNotice": {
-      "newLabel": "新功能",
-      "title": "工作树卡片",
-      "exampleChildren": "1 个子项",
-      "statusCaption": "标题会标出需要你的智能体",
-      "childrenCaption": "父工作树会汇总子工作树",
-      "unreadCaption": "<label>蓝点：</label>未读",
-      "dismiss": "关闭"
     },
     "revealFiltered": {
       "title": "显示隐藏的工作区？",
@@ -29409,7 +29413,7 @@
         "off": "关闭",
         "suggested": "建议 · {{when}}",
         "contact": "允许它访问 {{host}}",
-        "files": "{{count}} 个文件",
+        "files_other": "{{count}} 个文件",
         "flagLine": "{{flag}}，第 {{line}} 行",
         "byline": "{{who}} · {{date}} · 未经审核",
         "someone": "某人",

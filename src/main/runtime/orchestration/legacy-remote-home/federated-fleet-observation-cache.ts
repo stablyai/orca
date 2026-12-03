@@ -170,7 +170,13 @@ function read(
     release()
     pump(runtime, db, cache)
   }, FLEET_HOST_TIMEOUT_MS)
-  void readFederatedFleetSnapshots({ runtime, db, dispatchIds: [...ids], rows })
+  void readFederatedFleetSnapshots({
+    runtime,
+    db,
+    dispatchIds: [...ids],
+    rows,
+    includeModelWait: true
+  })
     .then((snapshots) => {
       if (!lane.overdue) {
         remember(db, cache, [...ids], snapshots)

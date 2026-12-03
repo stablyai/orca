@@ -26,6 +26,7 @@ import type { TurnEndedVerdict } from '../native-chat/agent-session-wire/structu
 import type { StructuredAgentSessionRequestFailure } from '../native-chat/agent-session-wire/observations/structured-agent-session-request-failures'
 import { readAgentSessionRecordStore } from '../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
 import { createBotIdleItemChatRouter } from './bot-idle-item-chat'
+import { noteBotGroupMemberReply } from './bot-group-latest'
 
 /** A bot session's turn ended, its work too: settle the request it answered. */
 export function botTurnEnded(
@@ -42,11 +43,9 @@ export function botTurnEnded(
 /** A bot session's reply is final: raise its group room and note the reply there. */
 function botTurnReplied(runtime: OrcaRuntimeService, sessionId: string, turnId: string): void {
   markBotGroupRoomUnread(runtime, sessionId)
-  void import('./bot-group-latest')
-    .then(({ noteBotGroupMemberReply }) => noteBotGroupMemberReply(runtime, sessionId, turnId))
-    .catch((error: unknown) =>
-      console.warn('[bot-groups] could not note a reply for the sidebar', error)
-    )
+  void noteBotGroupMemberReply(runtime, sessionId, turnId).catch((error: unknown) =>
+    console.warn('[bot-groups] could not note a reply for the sidebar', error)
+  )
 }
 
 /** Bot session work the runtime base needs but only the whole runtime can do. */
