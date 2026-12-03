@@ -1,4 +1,4 @@
-import type { BotGroupReplyOrder, LegacyBotGroup } from '../../shared/bots/bot-group-schema'
+import type { LegacyBotGroup } from '../../shared/bots/bot-group-schema'
 import Database from '../sqlite/sync-database'
 import { botGroupRoom } from '../../shared/bots/bot-group'
 import type {
@@ -39,16 +39,6 @@ import {
   retargetBotGroupMessage,
   updateBotGroupMessage
 } from '../runtime/orchestration/db/bot-groups/bot-group-messages-db'
-import {
-  deleteBotGroupReplyIntent,
-  hasBotGroupMailReplyWake,
-  listBotGroupReplyIntents,
-  listBotGroupRoomReplyWakes,
-  postBotGroupReply,
-  reserveBotGroupReplyIntent,
-  storedBotGroupReplyOrder,
-  type BotGroupReplyIntent
-} from '../runtime/orchestration/db/bot-groups/bot-group-posted-replies-db'
 
 export type { BotGroupLatestOrder, PendingGroupTurn }
 
@@ -64,13 +54,6 @@ type BotGroupStoreBackendKeys =
   | 'deleteBotGroup'
   | 'listBotGroupMessages'
   | 'listBotGroupRoomMessages'
-  | 'listBotGroupRoomReplyWakes'
-  | 'postBotGroupReply'
-  | 'reserveBotGroupReplyIntent'
-  | 'deleteBotGroupReplyIntent'
-  | 'listBotGroupReplyIntents'
-  | 'storedBotGroupReplyOrder'
-  | 'hasBotGroupMailReplyWake'
   | 'getBotGroupMessage'
   | 'getBotGroupRemoteAskMessage'
   | 'getBotGroupOperationMessage'
@@ -113,14 +96,6 @@ function createRawDatabaseBackend(db: Database): BotGroupStoreBackend {
       listBotGroupMessages.call(conn, groupId, limit, beforeSequence),
     listBotGroupRoomMessages: (groupId, threadId, limit, beforeSequence) =>
       listBotGroupRoomMessages.call(conn, groupId, threadId, limit, beforeSequence),
-    listBotGroupRoomReplyWakes: (...args) => listBotGroupRoomReplyWakes.call(conn, ...args),
-    reserveBotGroupReplyIntent: (intent) => reserveBotGroupReplyIntent.call(conn, intent),
-    deleteBotGroupReplyIntent: (order) => deleteBotGroupReplyIntent.call(conn, order),
-    listBotGroupReplyIntents: (order) => listBotGroupReplyIntents.call(conn, order),
-    storedBotGroupReplyOrder: () => storedBotGroupReplyOrder.call(conn),
-    hasBotGroupMailReplyWake: (sessionId) => hasBotGroupMailReplyWake.call(conn, sessionId),
-    postBotGroupReply: (message, operationId, order) =>
-      postBotGroupReply.call(conn, message, operationId, order),
     getBotGroupMessage: (id) => getBotGroupMessage.call(conn, id),
     getBotGroupRemoteAskMessage: (requestId) => getBotGroupRemoteAskMessage.call(conn, requestId),
     getBotGroupOperationMessage: (operationId) =>
@@ -150,7 +125,7 @@ export class BotGroupStore {
   /** False when this open couldn't index older posts' questions, so their mail must wait. */
   readonly remoteAsksIndexed: boolean
   private readonly backend: BotGroupStoreBackend
-  private lastReplyOrder: number | undefined
+  private lastReplyOrder = 0
 
   constructor(source: OrchestrationDb | Database | BotGroupStoreBackend) {
     this.backend = isBotGroupStoreBackend(source)
@@ -177,8 +152,7 @@ export class BotGroupStore {
   /** A reply's place among replies, taken when its turn ends: strictly increasing, and at least
    *  the clock, so it also stays ahead of places saved before a restart. */
   reserveReplyOrder(): number {
-    const previous = this.lastReplyOrder ?? this.backend.storedBotGroupReplyOrder()
-    this.lastReplyOrder = Math.max(Date.now(), previous + 1)
+    this.lastReplyOrder = Math.max(Date.now(), this.lastReplyOrder + 1)
     return this.lastReplyOrder
   }
 
@@ -246,30 +220,6 @@ export class BotGroupStore {
     beforeSequence = Number.MAX_SAFE_INTEGER
   ): BotGroupMessage[] {
     return this.backend.listBotGroupRoomMessages(groupId, threadId, limit, beforeSequence)
-  }
-
-  roomReplyWakes(...args: Parameters<typeof listBotGroupRoomReplyWakes>) {
-    return this.backend.listBotGroupRoomReplyWakes(...args)
-  }
-
-  postReply(message: BotGroupMessage, operationId: string, order: BotGroupReplyOrder): void {
-    this.backend.postBotGroupReply(message, operationId, order)
-  }
-
-  reserveReplyIntent(intent: BotGroupReplyIntent): BotGroupReplyIntent {
-    return this.backend.reserveBotGroupReplyIntent(intent)
-  }
-
-  deleteReplyIntent(order: number): void {
-    this.backend.deleteBotGroupReplyIntent(order)
-  }
-
-  pendingReplyIntents(afterOrder: number): BotGroupReplyIntent[] {
-    return this.backend.listBotGroupReplyIntents(afterOrder)
-  }
-
-  hasMailReplyWake(sessionId: string): boolean {
-    return this.backend.hasBotGroupMailReplyWake(sessionId)
   }
 
   message(id: string): BotGroupMessage | null {
