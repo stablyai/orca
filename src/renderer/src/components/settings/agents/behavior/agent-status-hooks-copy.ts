@@ -11,7 +11,7 @@ export function getAgentStatusHooksTitle(t: Translate = translate): string {
 export function getAgentStatusHooksDescription(t: Translate = translate): string {
   return t(
     'agentHookConsent.settings.description',
-    'Hooks enable detailed status updates and notifications for agent CLIs running in Orca’s terminals. Orca’s chat UI works without these hooks. You can remove hooks in Settings › Agents where Remove is available.'
+    'Hooks enable detailed status updates and notifications for agent CLIs running in Orca’s terminals. Orca’s chat UI works without these hooks. You can remove hooks in Settings › Agents.'
   )
 }
 
