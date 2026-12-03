@@ -246,7 +246,8 @@ export function NativeChatNoticeRow({
       'modelUnavailable',
       'providerUnavailable',
       'providerSafetyStopped',
-      'providerResponseFailed'
+      'providerResponseFailed',
+      'providerExited'
     ].includes(failure.kind)
       ? (['row', 'rejection'] as const).find(
           (surface) => block.text === agentSessionFailureSentence(failure, surface, { agentName })
