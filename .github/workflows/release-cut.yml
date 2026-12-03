@@ -1198,6 +1198,7 @@ jobs:
     with:
       ref: ${{ needs.cut.outputs.release_sha }}
       template_artifact: orcad-template
+      standalone_bun: ${{ vars.ORCA_ORCAD_STANDALONE_BUN == 'true' }}
 
   # Gate SignPath artifact requests behind blocking tests to avoid approvals for unpublishable builds.
   release-preflight:
