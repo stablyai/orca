@@ -42,6 +42,8 @@ import {
   stripManagedCursorHookEntries
 } from './hook-script'
 
+export { getConfigPath as getCursorHookConfigPath }
+
 function getConfigPath(): string {
   return join(homedir(), '.cursor', 'hooks.json')
 }
