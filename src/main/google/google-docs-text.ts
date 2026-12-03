@@ -101,6 +101,7 @@ const TabSchema: z.ZodType<Tab> = lazyZodSchema(() =>
 export const DocumentSchema = lazyZodSchema(() =>
   z.object({
     documentId: z.string(),
+    revisionId: z.string().optional(),
     title: z.string().default(''),
     tabs: z.array(TabSchema).default([]),
     body: Segment.optional()
