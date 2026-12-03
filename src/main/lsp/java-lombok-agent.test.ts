@@ -64,9 +64,11 @@ describe('java-lombok-agent', () => {
   let rootDir: string
   let worktreeDir: string
   let homeDir: string
+  let stagingDir: string
 
   beforeEach(() => {
     rootDir = mkdtempSync(join(tmpdir(), 'orca-java-lombok-'))
+    stagingDir = join(rootDir, 'staged')
     worktreeDir = join(rootDir, 'repo')
     homeDir = join(rootDir, 'home')
     mkdirSync(worktreeDir, { recursive: true })
@@ -92,14 +94,16 @@ describe('java-lombok-agent', () => {
     }
 
     const result = await resolveJavaLombokAgent(worktreeDir, {
+      stagingDir,
       homeDir,
       env: { GRADLE_USER_HOME: gradleHome },
       allowedSha256ByVersion: allowlist
     })
 
+    const stagedJar = join(stagingDir, `lombok-${gradleApproved42.sha256}.jar`)
     expect(result).toEqual({
       detected: true,
-      jarPath: gradleApproved42.jarPath,
+      jarPath: stagedJar,
       version: '1.18.42',
       rejectedJars: [
         {
@@ -117,7 +121,7 @@ describe('java-lombok-agent', () => {
     })
     expect(withLombokAgentArg(['--jvm-arg=-Dx=1'], result.jarPath)).toEqual([
       '--jvm-arg=-Dx=1',
-      `--jvm-arg=-javaagent:${gradleApproved42.jarPath}`
+      `--jvm-arg=-javaagent:${stagedJar}`
     ])
   })
 
@@ -130,15 +134,17 @@ describe('java-lombok-agent', () => {
     const allowlist = { '1.18.48': initial.sha256 }
 
     const first = await resolveJavaLombokAgent(worktreeDir, {
+      stagingDir,
       homeDir,
       env: {},
       allowedSha256ByVersion: allowlist
     })
-    expect(first.jarPath).toBe(initial.jarPath)
+    expect(first.jarPath).toBe(join(stagingDir, `lombok-${initial.sha256}.jar`))
 
     const tampered = 'tampered-bytes-longer'
     writeFile(initial.jarPath, tampered)
     const second = await resolveJavaLombokAgent(worktreeDir, {
+      stagingDir,
       homeDir,
       env: {},
       allowedSha256ByVersion: allowlist
@@ -174,7 +180,9 @@ describe('java-lombok-agent', () => {
       </project>`
     )
 
-    await expect(resolveJavaLombokAgent(worktreeDir, { homeDir, env: {} })).resolves.toEqual({
+    await expect(
+      resolveJavaLombokAgent(worktreeDir, { homeDir, env: {}, stagingDir })
+    ).resolves.toEqual({
       detected: true,
       jarPath: null,
       version: null,
@@ -205,6 +213,13 @@ describe('java-lombok-agent', () => {
         }
       ])
     ).toBe(true)
+    for (const content of [
+      `dependencies { compileOnly group: 'org.projectlombok', name: 'lombok', version: '1.18.42' }`,
+      `dependencies { compileOnly name: 'lombok', group: 'org.projectlombok', version: '1.18.42' }`,
+      `dependencies { compileOnly(name = "lombok", group = "org.projectlombok", version = "1.18.42") }`
+    ]) {
+      expect(detectLombokUsage([{ name: 'build.gradle', content }])).toBe(true)
+    }
     expect(
       detectLombokUsage([
         {
@@ -246,6 +261,7 @@ describe('java-lombok-agent', () => {
     const cached = seedMavenLombokJar(homeDir, '1.18.42')
 
     const nonLombok = await resolveJavaLombokAgent(worktreeDir, {
+      stagingDir,
       homeDir,
       env: {},
       allowedSha256ByVersion: { '1.18.42': cached.sha256 }
