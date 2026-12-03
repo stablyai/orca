@@ -15,7 +15,7 @@ import { executeAgentLaunch } from '../../../../agent-launch/agent-launch-execut
 import { trackTerminalSpawnDispatch } from '../../../../agent-launch/agent-launch-not-started'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import { defineMethod, type RpcContext } from '../../core'
-import type { HostLaunchContext } from './agent-launch-host-context'
+import { pluginAgentLaunchPolicy, type HostLaunchContext } from './agent-launch-host-context'
 import {
   admitAgentLaunchOperation,
   agentLaunchOperationCallerKey,
@@ -295,7 +295,8 @@ export const AGENT_LAUNCH_METHODS = [
     requires: agentLaunchFeatureRequirement,
     permission: 'workspace',
     params: AgentLaunch,
-    handler: (params, context) => launchAgentOnHost(params, context)
+    handler: (params, context) =>
+      launchAgentOnHost(params, context, pluginAgentLaunchPolicy(context))
   })
 ]
 

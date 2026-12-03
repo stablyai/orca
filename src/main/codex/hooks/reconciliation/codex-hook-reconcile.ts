@@ -1,7 +1,8 @@
+import { pendingAgentHookBirthProof } from '../../../agent-hooks/installation/agent-hook-birth-proof-pending'
 import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
 import {
   CODEX_HOOK_LAUNCH_WAIT_MS,
-  readKnownCodexHookAnswer,
+  readKnownCodexHookAnswerAsync,
   resolveAppCodexPath,
   resolveCodexHookAnswer,
   startCodexHookHashLookup
@@ -71,6 +72,11 @@ export function startCodexHooks({
 export function reconcileCodexHooks(
   request: ReconcileRequest = {}
 ): Promise<HookConfigFailure | undefined> {
+  const birthProof = pendingAgentHookBirthProof()
+  if (birthProof) {
+    // A launch in a brand-new profile's first seconds must not write hooks before its route is known.
+    return birthProof.then(() => reconcileCodexHooks(request))
+  }
   releaseStartup?.()
   return reconcileAfter(Promise.resolve(), request)
 }
@@ -90,6 +96,10 @@ function reconcileAfter(
 }
 
 export function scheduleCodexHookReconcile(): void {
+  if (pendingAgentHookBirthProof()) {
+    void reconcileCodexHooks()
+    return
+  }
   releaseStartup?.()
   // One run already reads after the spawn; coalesce calls from its multiple env builders.
   if (config && (!running || findingCodexAnswer)) {
@@ -182,7 +192,7 @@ async function findCodexAnswer(realHomeLaunch: boolean): Promise<CodexHookAnswer
     void lookup.then(() => reconcileCodexHooks({ realHomeLaunch }))
   }
   // Reuse Codex's saved answer so a slow startup probe does not disturb existing hooks.
-  return live && live.kind !== 'pending' ? live : readKnownCodexHookAnswer(codexPath)
+  return live && live.kind !== 'pending' ? live : readKnownCodexHookAnswerAsync(codexPath)
 }
 
 export const _internals = {

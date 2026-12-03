@@ -572,9 +572,7 @@
       "pausedState": "已暂停",
       "queuedState": "已排队",
       "resume": "继续",
-      "resumeSending": "继续发送排队的消息",
-      "foldedNextFrom": "{{summary}}，下一条来自 {{sender}}：{{message}}",
-      "foldedNext": "{{summary}}，下一条：{{message}}"
+      "resumeSending": "继续发送排队的消息"
     },
     "offlineQueue": {
       "failed": "无法发送 — 点按“发送”重试",
@@ -3605,6 +3603,8 @@
       "you": "你",
       "sendAgainHint": "再次发送此消息",
       "steerHint": "提交且不中断模型",
+      "interrupt": "中断并发送",
+      "interruptHint": "停止智能体当前这一轮，并立即发送这条消息",
       "sendNow": "立即发送"
     },
     "queuedMessageComposer": {

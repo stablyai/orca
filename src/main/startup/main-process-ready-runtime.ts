@@ -1,5 +1,6 @@
 import { app, nativeTheme, shell } from 'electron'
 import { performance } from 'node:perf_hooks'
+import { initializeSharedCodexServerRollout } from '../codex/app-server/shared-servers/codex-shared-server-rollout'
 import type { AgentBrowserBridge } from '../browser/agent-browser/agent-browser-bridge'
 import { setAgentBrowserBridgeRef } from '../ipc/browser/browser'
 import { browserManager } from '../browser/guest-lifecycle/manager/browser-manager'
@@ -187,12 +188,17 @@ export async function initializeReadyRuntimeServices(): Promise<void> {
   if (!store) {
     throw new Error('Store must be initialized before ready services')
   }
+  const codexRolloutReady = initializeSharedCodexServerRollout(
+    app.getVersion(),
+    store.getSettings().telemetry?.installId ?? null
+  )
   // Renderers fork from zygotes that exist already, so this must land before the first window.
   if (process.platform === 'linux') {
     const { refuseRealtimeSchedulingUnderZeroRtTime } =
       await import('./linux-runtime/linux-realtime-scheduling-guard')
     await refuseRealtimeSchedulingUnderZeroRtTime()
   }
+  await codexRolloutReady
   await composeDesktopCore(state.core, {
     store,
     paths: {
