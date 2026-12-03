@@ -140,7 +140,7 @@ function AccountListScroller({ children }: { children: React.ReactNode }): React
         const el = event.currentTarget
         setEdges((current) => readScrollEdges(el, current))
       }}
-      className="-mr-3 max-h-[296px] scroll-py-4 space-y-2 overflow-y-auto pr-1.5 account-list-scrollbar"
+      className="-ml-5 -mr-3 max-h-[296px] scroll-py-4 space-y-2 overflow-y-auto pl-5 pr-1.5 account-list-scrollbar"
     >
       {children}
     </div>
