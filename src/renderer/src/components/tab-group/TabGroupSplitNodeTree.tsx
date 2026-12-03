@@ -97,9 +97,6 @@ function SplitNode({
         // Framed cards resize from the whole gutter between them; unframed groups keep a 1px seam.
         thin={!framed}
         gutter={framed}
-        // Hidden attached strips unmount; re-arm tab-row measurement when the workspace reveals.
-        avoidTabRows={!framed && isHorizontal && tabStrip === 'attached' && isWorktreeActive}
-        layoutKey={node.second}
         onResizeStart={() => recordFeatureInteraction('terminal-panes')}
         onRatioChange={(nextRatio) =>
           ORCA_LAYOUT_OWNER_IS_MAIN

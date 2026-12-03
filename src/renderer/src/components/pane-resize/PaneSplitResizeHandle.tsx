@@ -1,57 +1,6 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { acquireWebviewsDragPassthrough } from '../browser-pane/host-guest/drag/webview-drag-passthrough'
 import { getDraggedSplitRatio, measureSplitRatio, readSplitRatio } from './pane-split-drag-ratio'
-import {
-  getThinSeamGrabSegments,
-  sameGrabSegments,
-  type GrabSegment
-} from './thin-seam-grab-segments'
-
-const TAB_ROW_SELECTOR = '[data-tab-group-strip-id]'
-// Matches --divider-grab-reach in main.css, for when the variable can't be read.
-const DEFAULT_GRAB_REACH_PX = 7
-const WHOLE_SEAM: React.CSSProperties[] = [{}]
-
-/**
- * Keeps a vertical thin seam's grab segments off the tab rows rendered at its right edge. Reads real
- * row bounds, so nested 1px seams and live drags of inner splits (which resize groups) stay exact.
- */
-function useTabRowGrabSegments(
-  handleRef: React.RefObject<HTMLDivElement | null>,
-  enabled: boolean,
-  layoutKey: unknown
-): GrabSegment[] | null {
-  const [segments, setSegments] = useState<GrabSegment[] | null>(null)
-  useLayoutEffect(() => {
-    const handle = handleRef.current
-    const secondPane = handle?.nextElementSibling
-    if (!enabled || !handle || !secondPane) {
-      setSegments(null)
-      return
-    }
-    const reachPx =
-      Number.parseFloat(getComputedStyle(handle).getPropertyValue('--divider-grab-reach')) ||
-      DEFAULT_GRAB_REACH_PX
-    const measure = (): void => {
-      const rows = Array.from(secondPane.querySelectorAll(TAB_ROW_SELECTOR), (row) =>
-        row.getBoundingClientRect()
-      )
-      const next = getThinSeamGrabSegments(handle.getBoundingClientRect(), rows, reachPx)
-      setSegments((previous) => (previous && sameGrabSegments(previous, next) ? previous : next))
-    }
-    measure()
-    // Why: an inner split moving a row always resizes the groups around it; the handle covers outer resizes.
-    const observer = new ResizeObserver(measure)
-    observer.observe(handle)
-    for (const row of secondPane.querySelectorAll(TAB_ROW_SELECTOR)) {
-      if (row.parentElement) {
-        observer.observe(row.parentElement)
-      }
-    }
-    return () => observer.disconnect()
-  }, [enabled, handleRef, layoutKey])
-  return segments
-}
 
 /** Shared hover/drag indicator (10px tinted band and 2px accent line) for thin split and panel dividers. */
 export function PanelDragHandleBand(): React.JSX.Element {
@@ -62,8 +11,6 @@ export function ResizeHandle({
   direction,
   thin = false,
   gutter = false,
-  avoidTabRows = false,
-  layoutKey,
   onResizeStart,
   onResizeEnd,
   onRatioChange
@@ -73,17 +20,12 @@ export function ResizeHandle({
   thin?: boolean
   /** Fills a card gutter: transparent at rest, the whole gutter is the grab area. */
   gutter?: boolean
-  /** Vertical thin seams: keep the grab area off attached tab rows on the right, so tabs keep their presses. */
-  avoidTabRows?: boolean
-  /** Changes when the layout beside the seam changes, so tab rows are found again. */
-  layoutKey?: unknown
   onResizeStart: () => void
   onResizeEnd?: () => void
   onRatioChange: (ratio: number) => void
 }): React.JSX.Element {
   const isHorizontal = direction === 'horizontal'
   const [dragging, setDragging] = useState(false)
-  const handleRef = useRef<HTMLDivElement>(null)
   const activeResizeCleanupRef = useRef<((updateDragging?: boolean) => void) | null>(null)
 
   useEffect(
@@ -240,18 +182,8 @@ export function ResizeHandle({
     [isHorizontal, onRatioChange, onResizeStart, onResizeEnd]
   )
 
-  const tabRowSegments = useTabRowGrabSegments(
-    handleRef,
-    thin && isHorizontal && avoidTabRows,
-    layoutKey
-  )
-  // Horizontal seams reach up, away from the tab strip below, so they need no gaps.
-  const grabSegments: React.CSSProperties[] | null =
-    thin || gutter ? (tabRowSegments ?? WHOLE_SEAM) : null
-
   return (
     <div
-      ref={handleRef}
       className={`tab-group-split-resize-handle ${
         isHorizontal ? 'is-vertical' : 'is-horizontal'
       }${thin ? ' is-thin panel-drag-handle' : ''}${gutter ? ' is-gutter panel-drag-handle' : ''}${
@@ -259,10 +191,12 @@ export function ResizeHandle({
       }`}
       onPointerDown={onPointerDown}
     >
-      {grabSegments?.map((style, index) => (
-        <div key={index} className="tab-group-split-grab" style={style} />
-      ))}
-      {thin || gutter ? <PanelDragHandleBand /> : null}
+      {thin || gutter ? (
+        <>
+          <div className="tab-group-split-grab" />
+          <PanelDragHandleBand />
+        </>
+      ) : null}
     </div>
   )
 }

@@ -1737,10 +1737,9 @@ html.native-shell .app-layout {
   transform: translateY(-50%);
 }
 
-/* Thin seams: a 1px in-flow line, with invisible grab segments reaching into one neighbor. The reach
+/* Thin seams: a 1px in-flow line, with an invisible grab area reaching into one neighbor. The reach
    avoids the first pane's vertical scrollbar (right of a vertical line) and the second group's tab strip
-   (above a horizontal line); segments leave gaps at attached tab rows. Retained pane hosts sit at z 10
-   over group bodies, so the seam stacks above them. */
+   (above a horizontal line). Retained pane hosts sit at z 10 over group bodies, so the seam stacks above them. */
 .tab-group-split-resize-handle:is(.is-thin, .is-gutter) {
   z-index: 11;
 }
