@@ -190,7 +190,8 @@ describe('createPluginGitHostRelay', () => {
         PLUGIN_GIT_HOST_RELAY_WRITE_TIMEOUT_MS,
         undefined,
         undefined,
-        {}
+        {},
+        undefined
       )
     }
   })
