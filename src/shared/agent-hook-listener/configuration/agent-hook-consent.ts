@@ -9,7 +9,11 @@ export type AgentHookConsentDecision = 'granted' | 'declined'
 /** Per-agent answer to "Install hooks for <agent>?"; a missing agent has not been asked. */
 export type AgentHookConsent = Partial<Record<AgentHookTarget, AgentHookConsentDecision>>
 
+// Keep the consent surfaces off until all execution hosts can enforce admission.
+export const AGENT_HOOK_CONSENT_ACTIVE = false
+
 export type AgentHookConsentGlobalSettings = {
+  agentHookAdmission?: { version: 1; state: 'candidate' | 'new' }
   /** Per-agent answer to "Install hooks for <agent>?"; a missing agent has not been asked. */
   agentHookConsent?: AgentHookConsent
 }
@@ -80,13 +84,6 @@ export function parseAgentHookConsent(value: unknown): AgentHookConsent {
   return consent
 }
 
-/** Every agent not yet asked, recorded as granted; a decline stays. Servers have no card to ask. */
-export function withUnaskedAgentsGranted(current: AgentHookConsent | undefined): AgentHookConsent {
-  const unasked = AGENT_HOOK_TARGETS.filter((agent) => current?.[agent] === undefined)
-  return withAgentHookConsent(current, unasked, 'granted')
-}
-
-/** An install error or refusal, even if an earlier step published part of the setup. */
 export function isAgentHookInstallFailure(status: AgentHookInstallStatus): boolean {
   return (
     Boolean(status.failureKind) ||

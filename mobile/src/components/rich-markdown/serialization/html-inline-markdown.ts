@@ -38,6 +38,11 @@ function codeMarkdown(code: string): string {
   return `${delimiter}${padding}${code}${padding}${delimiter}`
 }
 
+function titleMarkdown(node: Element): string {
+  const title = node.getAttribute('title')
+  return title === null || /[")\n\\]/.test(title) ? '' : ` "${title}"`
+}
+
 function isInlineCode(node: Node): boolean {
   return (
     node instanceof Element &&
@@ -59,6 +64,24 @@ export const LINE_BREAK_TAG = '<br />'
 // Cells and items reopen `<br>` tokens as breaks, so escape only that opener in typed text; raw newlines render as spaces.
 function singleLineText(text: string): string {
   return text.replace(/\r\n?|\n/g, ' ').replace(/<(?=[bB][rR][ \t]*\/?>)/g, '&lt;')
+}
+
+// Readers take `\*` as an escaped asterisk, so an odd backslash run before a `*` mark needs one more.
+// The run can span parts, such as text ending in `\` followed by a span holding only `\`.
+function trailingBackslashRun(parts: readonly string[]): number {
+  let run = 0
+  for (let index = parts.length - 1; index >= 0; index--) {
+    const part = parts[index] ?? ''
+    let partRun = 0
+    while (part[part.length - 1 - partRun] === '\\') {
+      partRun++
+    }
+    run += partRun
+    if (partRun < part.length) {
+      break
+    }
+  }
+  return run
 }
 
 /** Where the trailing run of `<br />` tags (spaces between them included) starts, and its length. */
@@ -170,11 +193,11 @@ export function inlineMarkdown(
       node.getAttribute(BARE_URL_LINK_ATTRIBUTE) === href &&
       node.childElementCount === 0 &&
       /^https?:\/\/[^\s<]+$/.test(label)
-    return isBareUrl ? label : `[${label}](${href})`
+    return isBareUrl ? label : `[${label}](${href}${titleMarkdown(node)})`
   }
   if (tag === 'img') {
     const path = node.getAttribute(WORKSPACE_IMAGE_PATH_ATTRIBUTE) ?? node.getAttribute('src')
-    return `![${node.getAttribute('alt') ?? ''}](${path ?? ''})`
+    return `![${node.getAttribute('alt') ?? ''}](${path ?? ''}${titleMarkdown(node)})`
   }
   if (tag === 'label') {
     return ''
@@ -198,13 +221,21 @@ export function inlineNodesMarkdown(
   let emitted = false
   let previousBlock = false
   let previousEndsWithBreak = false
-  const emit = (markdown: string, block: boolean, endsWithBreak: boolean) => {
+  const emit = (
+    markdown: string,
+    block: boolean,
+    endsWithBreak: boolean,
+    escapeBackslash = false
+  ) => {
     if (block || previousBlock) {
       if (emitted && !previousEndsWithBreak) {
         parts.push(LINE_BREAK_TAG)
       }
     } else if (whitespace) {
       parts.push(whitespace)
+    } else if (escapeBackslash) {
+      // The backslash may end text already written by a wrapper such as WebKit's styled span.
+      parts.push('\\')
     }
     whitespace = ''
     parts.push(markdown)
@@ -254,7 +285,15 @@ export function inlineNodesMarkdown(
     }
     flushText()
     flushCode()
-    emit(markdown, block, breaks === 'item' && endsWithLineBreak(child))
+    emit(
+      markdown,
+      block,
+      breaks === 'item' && endsWithLineBreak(child),
+      markdown.startsWith('*') &&
+        trailingBackslashRun(parts) % 2 === 1 &&
+        // Why: text is written verbatim, so a leading `*` the rendered text lacks is an emphasis mark.
+        !textContent(child).startsWith('*')
+    )
   }
   flushText()
   flushCode()

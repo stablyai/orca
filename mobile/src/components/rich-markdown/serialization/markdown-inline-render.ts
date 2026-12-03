@@ -25,6 +25,11 @@ function imageSourceAttribute(href: string): string {
   return `${name}="${escapeAttr(href)}"`
 }
 
+function linkTarget(target: string): [string, string] {
+  const titled = target.match(/^(\S+)\s+"([^"]*)"$/)
+  return titled ? [titled[1]!, ` title="${escapeAttr(titled[2]!)}"`] : [target, '']
+}
+
 const WORD_CHAR_BEFORE = /[\p{L}\p{M}\p{N}]$/u
 const WORD_CHAR_AFTER = /^[\p{L}\p{M}\p{N}]/u
 
@@ -74,9 +79,10 @@ function hasInnerEdgeSpace(token: string): boolean {
 
 // Build global exec regex per recursive call: shared lastIndex would leak between nested parses. Escape text between recognized inline forms.
 // Table cells and list items opt in to attribute-free `<br>` tokens, the only way they hold a line break.
+// A backslash-escaped `\`, `*` or `_` stays text, so it cannot open emphasis.
 export function renderInline(text: string, allowLineBreaks = false, linkBareUrls = true): string {
   const pattern =
-    /(!\[[^\]]*\]\([^)]+\)|`+|~~[^~]+~~|\*\*[^*]+\*\*|__[^_]+__|\*[^*\n]+\*|_[^_\n]+_|\[[^\]]+\]\([^)]+\)|https?:\/\/[^\s<>]+|<[bB][rR][ \t]*\/?>)/g
+    /(\\[\\*_](?:\\[\\*_])*|!\[[^\]]*\]\([^)]+\)|`+|~~[^~]+~~|\*\*[^*]+\*\*|__[^_]+__|\*[^*\n]+\*|_[^_\n]+_|\[[^\]]+\]\([^)]+\)|https?:\/\/[^\s<>]+|<[bB][rR][ \t]*\/?>)/g
   let codeSpans: MarkdownCodeSpanScanner | undefined
   let output = ''
   let lastIndex = 0
@@ -100,12 +106,16 @@ export function renderInline(text: string, allowLineBreaks = false, linkBareUrls
     output += escapeHtml(text.slice(lastIndex, match.index))
     const image = token.match(/^!\[([^\]]*)\]\(([^)]+)\)$/)
     const link = token.match(/^\[([^\]]+)\]\(([^)]+)\)$/)
-    if (token.startsWith('<')) {
+    if (token.startsWith('\\')) {
+      output += token
+    } else if (token.startsWith('<')) {
       output += allowLineBreaks ? '<br />' : escapeHtml(token)
     } else if (image && isSafeUrl(image[2])) {
-      output += `<img ${imageSourceAttribute(image[2]!)} alt="${escapeAttr(image[1] ?? '')}" />`
+      const [src, title] = linkTarget(image[2]!)
+      output += `<img ${imageSourceAttribute(src)}${title} alt="${escapeAttr(image[1] ?? '')}" />`
     } else if (link && isSafeUrl(link[2])) {
-      output += `<a href="${escapeAttr(link[2]!)}">${renderInline(link[1]!, allowLineBreaks, false)}</a>`
+      const [href, title] = linkTarget(link[2]!)
+      output += `<a href="${escapeAttr(href)}"${title}>${renderInline(link[1]!, allowLineBreaks, false)}</a>`
     } else if (/^https?:\/\//i.test(token)) {
       const href = escapeAttr(token)
       output += linkBareUrls

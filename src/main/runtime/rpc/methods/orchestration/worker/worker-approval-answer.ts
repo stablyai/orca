@@ -25,6 +25,7 @@ import type {
 import type { RpcContext } from '../../../core'
 import { workerApprovalAccess, type WorkerApprovalAccess } from '../access/worker-approval-access'
 import { formatOrcaSessionAddress } from '../../../../../../shared/agent-session/identity/orca-session-address'
+import { replaceWrappedDispatchCapabilities } from '../../../../orchestration/terminal-authority/views/worker-terminal-redaction'
 
 export type WorkerApprovalAnswerReceipt = {
   approvalId: string
@@ -51,11 +52,19 @@ export const ORCHESTRATION_WORKER_APPROVAL_METHODS = [
   })
 ]
 
+type ApprovalAnswerRuntime = Pick<
+  RpcContext['runtime'],
+  'getOrchestrationDb' | 'notifyMessageArrived' | 'terminalWorkerApprovals'
+>
+
 /** Answers a worker's open approval as Orca, and closes the card at once when the prompt is already
  *  gone; the access check decided who may answer and with what reason. */
 export async function answerWorkerApproval(
   params: z.infer<typeof ApprovalAnswerParams>,
-  ctx: Pick<RpcContext, 'runtime' | 'orchestrationCaller'>,
+  ctx: {
+    runtime: ApprovalAnswerRuntime
+    orchestrationCaller?: RpcContext['orchestrationCaller']
+  },
   access: WorkerApprovalAccess
 ): Promise<WorkerApprovalAnswerReceipt> {
   const { runtime } = ctx
@@ -104,11 +113,11 @@ export async function answerWorkerApproval(
       }
       throw new OrchestrationError(answered.code, answered.message, { effectsApplied: false })
     }
-    // Claude's hook answer carries a deny's message; an allow takes none.
-    const reasonMessage =
-      params.decision === 'allow'
-        ? mailApprovalReason(params, ctx, access, dispatch, answered.approval.summary.title)
-        : null
+    // Claude's hook deny carries the coordinator's message; allows and keystroke answers mail it.
+    const reasonDelivered = answered.reasonDelivered ?? params.decision === 'deny'
+    const reasonMessage = reasonDelivered
+      ? null
+      : mailApprovalReason(params, ctx, access, dispatch, answered.approval.summary.title)
     reportWorkerApprovalClosed(
       db,
       dispatch,
@@ -118,8 +127,8 @@ export async function answerWorkerApproval(
           by: access.answeredBy,
           decision: params.decision,
           // Told only when it reached the worker, as the chat path does.
-          reason: params.decision === 'deny' || reasonMessage ? access.reason : null,
-          reasonDelivered: params.decision === 'deny'
+          reason: reasonDelivered || reasonMessage ? access.reason : null,
+          reasonDelivered
         })
       },
       { notify }
@@ -128,7 +137,7 @@ export async function answerWorkerApproval(
       approvalId: params.prompt,
       dispatchId: dispatch.id,
       decision: params.decision,
-      option: params.decision === 'allow' ? 'Allow' : 'Deny',
+      option: answered.optionLabel ?? (params.decision === 'allow' ? 'Allow' : 'Deny'),
       reasonMessageId: reasonMessage?.id ?? null
     }
   }
@@ -197,7 +206,13 @@ export async function answerWorkerApproval(
  *  once. A person's needs none: the agent was already told the user decided. */
 function mailApprovalReason(
   params: z.infer<typeof ApprovalAnswerParams>,
-  { runtime, orchestrationCaller }: Pick<RpcContext, 'runtime' | 'orchestrationCaller'>,
+  {
+    runtime,
+    orchestrationCaller
+  }: {
+    runtime: Pick<ApprovalAnswerRuntime, 'getOrchestrationDb' | 'notifyMessageArrived'>
+    orchestrationCaller?: RpcContext['orchestrationCaller']
+  },
   access: WorkerApprovalAccess,
   dispatch: DispatchContextRow,
   title: string
@@ -217,7 +232,7 @@ function mailApprovalReason(
           ? formatOrcaSessionAddress(orchestrationCaller.orcaSessionId)
           : `run:${dispatch.run_id}`),
       to: `dispatch:${dispatch.id}`,
-      subject: `${params.decision === 'allow' ? 'Allowed' : 'Denied'}: ${title}`,
+      subject: `${params.decision === 'allow' ? 'Allowed' : 'Denied'}: ${replaceWrappedDispatchCapabilities(title).value}`,
       body: access.reason,
       runId: dispatch.run_id
     })

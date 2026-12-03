@@ -18,6 +18,7 @@ import type { Worktree } from '../../../../shared/worktree/types'
 import type { WorktreeStatus } from '../../../../shared/worktree/row-display/worktree-status-rollup'
 import { botStatusNeedsAttention } from '../../../../shared/bots/bot-collapsed-preview'
 import { arrangeBotSidebarEntries } from '../../../../shared/bots/bot-sidebar-view'
+import { filterBotSidebarEntriesByHost } from '../../../../shared/bots/bot-sidebar-host-filter'
 import type { BotSidebarEntry } from '../../../../shared/bots/bot-sidebar-entries'
 import type { Bot } from '../../../../shared/bot-types'
 import type { BotGroup } from '../../../../shared/bots/bot-group'
@@ -65,9 +66,11 @@ type Entry = BotSidebarEntry<Bot, BotGroup, FolderWorkspace>
 /** The Bots section's entries as Bot options list them, held still while the pointer is on the list. */
 export function useBotSidebarArrangement(
   entries: readonly Entry[],
-  homeWorkers: readonly BotHomeWorkersEntry[]
+  homeWorkers: readonly BotHomeWorkersEntry[],
+  asleepIds: ReadonlySet<string>
 ): Entry[] {
   const view = useAppStore((s) => s.botSidebarView)
+  const visibleHostIds = useAppStore((s) => s.botsVisibleHostIds)
   // Why gated: Manual and Name order read no activity, so stamps must not rerank them.
   const readsActivity = view.sortBy !== 'manual' && view.sortBy !== 'name'
   const worktreeActivityStamps = useAppStore((s) =>
@@ -78,11 +81,15 @@ export function useBotSidebarArrangement(
   )
   const activityStamps = { worktreeActivityStamps, folderActivityStamps }
   const ranked = arrangeBotSidebarEntries(
-    entries.map((entry, index) => ({ ...entry, index })),
+    filterBotSidebarEntriesByHost(
+      entries.map((entry, index) => ({ ...entry, index })),
+      visibleHostIds
+    ),
     view,
     ({ index, ...entry }) => {
       const { own, workers, workerStatuses } = homeWorkers[index]!
       return {
+        asleep: asleepIds.has(entry.id),
         needsYou: [own, ...workerStatuses].some(botStatusNeedsAttention),
         activityAt: Math.max(
           selectWorkspaceLastActivityAt(
