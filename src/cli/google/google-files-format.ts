@@ -11,7 +11,8 @@ import type {
   SheetsReadView,
   SheetsWriteView
 } from '../../shared/google/google-files-types'
-import { sheetTable, splitA1 } from '../../shared/google/sheets-a1'
+import { splitA1 } from '../../shared/google/sheets-a1'
+import { sheetsReadContent } from '../../shared/google/sheets-read-output'
 import { inlineUntrusted, untrustedContent } from '../../shared/quoted-text-fence'
 import { capToolOutput } from '../../shared/tool-output-limits'
 import { accountFlag, formatWhen } from './google-read-format'
@@ -159,26 +160,8 @@ export function formatDocsWrite(view: DocsWriteView): string {
 
 export function formatSheetsRead(view: SheetsReadView): string {
   const tab = splitA1(view.range).tab
-  const about = [
-    `Title: ${view.title}`,
-    `Tabs: ${view.tabs.map((entry) => `${entry.title} (${entry.rows}×${entry.columns})`).join(', ')}`,
-    `Cells: ${view.range}`,
-    ''
-  ]
   return [
-    capToolOutput(
-      [
-        `${view.id} · ${view.link}`,
-        untrustedContent(
-          'the spreadsheet',
-          [
-            ...about,
-            view.values.length ? sheetTable(view.values, view.origin) : '(no values)'
-          ].join('\n')
-        )
-      ].join('\n'),
-      'Read a smaller --range.'
-    ),
+    capToolOutput(sheetsReadContent(view), 'Read a smaller --range.'),
     ...(view.nextRange
       ? [
           `More rows: orca sheets read ${view.id}${tab ? ` --tab ${JSON.stringify(inlineUntrusted(tab, 100))}` : ''} --range ${view.nextRange}${accountFlag(view.account)}`
