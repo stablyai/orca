@@ -6,7 +6,7 @@ export type RpcCallerScope =
   | { kind: 'owner' }
   /** Delegated phones inherit at most their paired desktop's scope, which never includes pairing-admin. */
   | { kind: 'mobile'; delegated?: boolean }
-  | { kind: 'runtime-paired'; grants: readonly RuntimeDeviceGrant[] }
+  | { kind: 'runtime-paired'; grants: readonly RuntimeDeviceGrant[]; browser?: true }
 
 export const OWNER_RPC_CALLER_SCOPE: RpcCallerScope = { kind: 'owner' }
 

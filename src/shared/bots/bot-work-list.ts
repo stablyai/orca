@@ -2,7 +2,10 @@
 import type { ConnectorSource } from '../connectors/external-conversation-link'
 import { CONNECTOR_SOURCE_NAMES } from '../connectors/external-conversation-link'
 import type { BotWorkPullRequest } from './bot-work-pull-request'
-import type { OrchestrationSessionWorkerState } from '../orchestration-session-workers'
+import type {
+  OrchestrationSessionWorker,
+  OrchestrationSessionWorkerState
+} from '../orchestration-session-workers'
 import { progressNoteText } from '../orchestration/progress-note-age'
 
 export type BotWorkerSummary = {
@@ -19,6 +22,7 @@ export type BotWorkerSummary = {
   progressNote?: string | null
   /** Epoch ms the note was written; absent from older hosts. */
   progressUpdatedAt?: number | null
+  modelWait?: OrchestrationSessionWorker['modelWait']
   dispatchId: string
   workspace: string | null
   /** The paired server it runs on. */
@@ -68,10 +72,13 @@ export function formatBotWorkerSummary(item: BotWorkerSummary, now: number): str
     item.source.source === 'app'
       ? `from Orca${titled}`
       : `from ${CONNECTOR_SOURCE_NAMES[item.source.source]}${titled}`
+  const wait = item.state === 'working' && !item.idle ? item.modelWait : undefined
+  const tool = wait?.kind === 'tool-quiet' ? ` on ${wait.toolName || 'a tool'}` : ''
+  const state = item.idle ? 'idle' : item.state ? STATE_WORDS[item.state] : 'state unknown'
   return [
     `${item.id} ${who}`,
-    item.idle ? 'idle' : item.state ? STATE_WORDS[item.state] : 'state unknown',
-    ...(item.state === 'working' && item.progressNote
+    wait ? `${state} (quiet ${age(wait.since, now)}${tool})` : state,
+    ...(!wait && item.state === 'working' && item.progressNote
       ? [progressNoteText({ note: item.progressNote, updatedAt: item.progressUpdatedAt, now })]
       : []),
     ...(where ? [where] : []),

@@ -11,6 +11,7 @@ import {
   verifyAgentPromptSubmission
 } from './agent-prompt-submission-verification'
 import { TUI_AGENT_CONFIG } from '../../../../shared/agent-launch/catalog/tui-agent-config'
+import { readCopilotBarPasteDraft } from '../../../../shared/terminal/input/copilot-composer-draft'
 import { readOpenCodeComposerDraft } from '../../../../shared/terminal/input/opencode-composer'
 import type { TerminalAgent } from '../../../../shared/agent-status/identity/terminal-agent'
 
@@ -84,7 +85,6 @@ export abstract class OrcaRuntimeWithResubmitHeldAgentPrompt extends OrcaRuntime
       return null
     }
     const agent = this.getPtyAgent(ptyId)
-    const openCode = agent === 'opencode' || agent === 'opencode2'
     const assertMailNoticeWritable = (): void => {
       if (!isCurrent()) {
         throw new Error('terminal_handle_stale')
@@ -119,7 +119,7 @@ export abstract class OrcaRuntimeWithResubmitHeldAgentPrompt extends OrcaRuntime
         if (!isCurrent() || (await agentPromptSettledWithin(held, 0, options.signal))) {
           return false
         }
-        const draft = await this.readHeldPromptDraft(ptyId, openCode)
+        const draft = await this.readHeldPromptDraft(ptyId, agent)
         // An unreadable screen can't show the notice was taken: report it as one that may wait.
         return (
           isCurrent() && (draft === null || isHeldAgentPromptDraft(draft, notice, 1 + resubmits))
@@ -142,6 +142,7 @@ export abstract class OrcaRuntimeWithResubmitHeldAgentPrompt extends OrcaRuntime
     const retryDelayMs = agent ? TUI_AGENT_CONFIG[agent]?.submitRetryDelayMs : undefined
     const prompt = held.prompt
     const openCode = agent === 'opencode' || agent === 'opencode2'
+    const copilot = agent === 'copilot'
     const gated = held.heldBudgetMs > 0 && prompt !== undefined
     // Why: the draft reader knows dsh's launchpad and chat composer; its first-run guide covers them once ready.
     const readsDshDraft = agent === 'dsh'
@@ -160,6 +161,7 @@ export abstract class OrcaRuntimeWithResubmitHeldAgentPrompt extends OrcaRuntime
     const hardDeadline = Math.max(deadline, retryStartedAt + launchpadExtensionMs)
     let resubmits = 0
     let gatedResubmits = 0
+    let copilotGoneReads = 0
     try {
       do {
         const inExtendedWait = !blind && Date.now() >= initialDeadline
@@ -182,19 +184,25 @@ export abstract class OrcaRuntimeWithResubmitHeldAgentPrompt extends OrcaRuntime
         const holdsPrompt = async (): Promise<boolean> =>
           prompt !== undefined &&
           isHeldAgentPromptDraft(
-            (await this.readHeldPromptDraft(ptyId, openCode)) ?? undefined,
+            (await this.readHeldPromptDraft(ptyId, agent)) ?? undefined,
             prompt,
             1 + resubmits
           )
         if (!blind && !(await holdsPrompt())) {
           // Gone after a gated retry means it was taken; before one, the burst may still be read.
-          // dsh paints its draft at once and OpenCode once a file stat resolves, so gone means
-          // it was taken (or dsh's guide covers it).
-          if (gatedResubmits > 0 || readsDshDraft || openCode) {
+          // dsh paints its draft at once and OpenCode once a file stat resolves; Copilot requires
+          // two consecutive gone reads so a single mid-repaint frame does not abort its retry budget.
+          if (
+            gatedResubmits > 0 ||
+            readsDshDraft ||
+            openCode ||
+            (copilot && ++copilotGoneReads >= 2)
+          ) {
             return resubmits
           }
           continue
         }
+        copilotGoneReads = 0
         await options.beforeWrite?.(ptyId)
         // Recheck after yielding: read the screen before the synchronous deadline/turn checks to avoid stale writes.
         if (!blind) {
@@ -231,15 +239,19 @@ export abstract class OrcaRuntimeWithResubmitHeldAgentPrompt extends OrcaRuntime
   /** The composer's text: undefined when empty, null when the screen could not be read. */
   private async readHeldPromptDraft(
     ptyId: string,
-    openCode: boolean
+    agent: TerminalAgent | null
   ): Promise<string | null | undefined> {
     // Why: this read also catches the emulator up to the latest output.
     const screen = await this.readCurrentTerminalWaitScreen(ptyId)
     if (!screen) {
       return null
     }
-    if (!openCode) {
-      return screen.draft
+    if (agent !== 'opencode' && agent !== 'opencode2') {
+      if (screen.draft !== undefined || agent !== 'copilot') {
+        return screen.draft
+      }
+      const context = this.readWholeScreenModel(ptyId)?.emulator.getCursorLineContext()
+      return readCopilotBarPasteDraft(context) ?? undefined
     }
     // Why: OpenCode's composer has no prompt glyph, so read its box from the caught-up grid.
     const context = this.readWholeScreenModel(ptyId)?.emulator.getCursorLineContext()

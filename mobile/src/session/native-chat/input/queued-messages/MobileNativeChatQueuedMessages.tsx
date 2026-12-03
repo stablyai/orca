@@ -286,7 +286,7 @@ export function MobileNativeChatQueuedMessages({
     <MobileNativeChatQueueFrame editing={editor !== undefined}>
       <MobileNativeChatQueueFrame box editing={editor !== undefined}>
         <MobileQueuedCardHeader
-          cards={cards}
+          count={cards.length}
           paused={pause != null}
           open={showAll}
           foldable={foldable}

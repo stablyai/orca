@@ -1,5 +1,7 @@
 // The orchestration workers a native chat started, as its composer tray and side panel draw them.
 
+import type { FleetModelWait } from './orchestration/fleet/orchestration-fleet-projection'
+
 export const ORCHESTRATION_SESSION_WORKERS_METHOD = 'orchestration.sessionWorkers'
 
 /** A result line is a glance, not the report; the full text stays in `worker-show`. */
@@ -33,6 +35,8 @@ export type OrchestrationSessionWorker = {
   /** Its turn ended while its own background tasks still run: since when, and what they run. Absent
    *  otherwise and from older hosts. */
   backgroundWait?: { since: number; commands: string[] }
+  /** The current watch's recorded silence, absent from older hosts. */
+  modelWait?: FleetModelWait
   /** The worker asked its coordinator, or awaits its decision, and has no answer yet. Absent from older hosts. */
   pendingQuestion?: boolean
   /** The execution host's own verdict; contact loss is never read as an exit. */
