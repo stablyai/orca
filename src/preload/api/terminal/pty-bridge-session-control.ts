@@ -104,6 +104,7 @@ export const ptySessionControlApi = {
     launchToken?: string
     resumeProviderSession?: TerminalLaunchResult['resumeProviderSession']
     shellReadyArmed?: boolean
+    effectiveShellOverride?: string
   }> => ipcRenderer.invoke('pty:spawn', opts),
   attachPane: (
     request: PaneAttachRequest

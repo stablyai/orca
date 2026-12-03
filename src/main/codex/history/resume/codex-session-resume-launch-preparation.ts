@@ -1,3 +1,4 @@
+import { pendingAgentHookBirthProof } from '../../../agent-hooks/installation/agent-hook-birth-proof-pending'
 import type { AgentProviderSessionMetadata } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
 import type { CodexAccountSelectionTarget } from '../../../../shared/agent-accounts/codex/codex-selection-lane'
 import {
@@ -35,6 +36,11 @@ export function createCodexSessionResumeLaunchPreparation(deps: {
   ): Promise<void> {
     const isSystemHome =
       normalizeRuntimePathForComparison(home) === normalizeRuntimePathForComparison(systemHomePath)
+    const birthProof = pendingAgentHookBirthProof()
+    if (birthProof) {
+      // A profile created by this launch has no route yet; never read it as install-by-default or as off.
+      await birthProof
+    }
     const isHooksEnabled = (): boolean =>
       isAgentStatusHooksEnabledForAgent(deps.getSettings(), 'codex')
     try {

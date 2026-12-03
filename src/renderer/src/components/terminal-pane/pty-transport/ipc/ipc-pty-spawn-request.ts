@@ -15,6 +15,8 @@ const modelLaunchOperations = new WeakMap<IpcPtyTransportOptions, AgentSessionCr
 export type IpcPtySpawnResponse = PtyConnectResult & {
   isReattach?: boolean
   incarnationId?: string
+  effectiveShellOverride?: string
+  wslDistro?: string | null
 }
 
 /** Main held no terminal for an attach-only view: an answer the caller reads, never an error. */
