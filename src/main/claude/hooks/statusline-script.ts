@@ -2,15 +2,11 @@ import {
   WINDOWS_CLAUDE_BACKGROUND_JOB_GUARD,
   buildPosixClaudeBackgroundJobGuardLines
 } from '../../agent-hooks/installation/scripts/claude-background-job-guard'
-import {
-  buildPosixFormHookPostCommand,
-  posixCurlCommand
-} from '../../agent-hooks/installation/scripts/hook-post-command'
+import { buildPosixFormHookPostCommand } from '../../agent-hooks/installation/scripts/hook-post-command'
 import {
   buildPosixPaneEarlyExitCommand,
   buildWindowsCmdPaneEarlyExitLine,
-  WINDOWS_HOOK_ENDPOINT_LOAD_COMMAND,
-  WINDOWS_HOOK_STDIN_READER
+  WINDOWS_HOOK_ENDPOINT_LOAD_COMMAND
 } from '../../agent-hooks/installation/scripts/hook-stdin-contract'
 import {
   CLAUDE_STATUSLINE_MIN_POST_INTERVAL_SECONDS,
@@ -22,6 +18,12 @@ import { getManagedCommand } from './hook-settings'
 const STATUSLINE_CLEANUP_LABEL = 'orca_statusline_cleanup'
 const STATUSLINE_PROBE_LABEL = 'orca_statusline_probe'
 const STATUSLINE_CAPTURE_LABEL = 'orca_statusline_capture'
+
+// Whole seconds since midnight, without the ms field %TIME% adds.
+const STATUSLINE_CLOCK_LINES = [
+  'set "ORCA_STATUSLINE_TIME=%TIME: =0%"',
+  'for /f "tokens=1-3 delims=:.," %%a in ("%ORCA_STATUSLINE_TIME%") do set /a "ORCA_STATUSLINE_NOW=(1%%a %% 100)*3600+(1%%b %% 100)*60+(1%%c %% 100)" 2>nul'
+]
 
 // PowerShell needs a bare safe path; unsafe paths keep runtime HOME to avoid per-tick PowerShell spawns.
 export function getManagedStatusLineCommand(scriptPath: string): string {
@@ -53,8 +55,7 @@ export function getManagedStatusLineScript(
       // all — an abandoned refresh can't orphan this wrapper.
       'set "ORCA_STATUSLINE_STAMP_FILE=%TEMP%\\orca-claude-statusline-last-%ORCA_STATUSLINE_PANE_ID%.tmp"',
       'set "ORCA_STATUSLINE_NOW="',
-      'set "ORCA_STATUSLINE_TIME=%TIME: =0%"',
-      'for /f "tokens=1-3 delims=:.," %%a in ("%ORCA_STATUSLINE_TIME%") do set /a "ORCA_STATUSLINE_NOW=(1%%a %% 100)*3600+(1%%b %% 100)*60+(1%%c %% 100)" 2>nul',
+      ...STATUSLINE_CLOCK_LINES,
       'set "ORCA_STATUSLINE_LAST="',
       'set "ORCA_STATUSLINE_ELAPSED="',
       'if exist "%ORCA_STATUSLINE_STAMP_FILE%" set /p ORCA_STATUSLINE_LAST=<"%ORCA_STATUSLINE_STAMP_FILE%"',
@@ -80,6 +81,8 @@ export function getManagedStatusLineScript(
       WINDOWS_HOOK_ENDPOINT_LOAD_COMMAND,
       `if "%ORCA_AGENT_HOOK_PORT%"=="" goto :${STATUSLINE_CLEANUP_LABEL}`,
       `if "%ORCA_AGENT_HOOK_TOKEN%"=="" goto :${STATUSLINE_CLEANUP_LABEL}`,
+      // The capture can hold the tick for seconds, so the stamp is re-read as when the post happens.
+      ...STATUSLINE_CLOCK_LINES,
       // Stamp only eligible posts so skipped ticks never postpone the next post.
       'if defined ORCA_STATUSLINE_NOW (>"%ORCA_STATUSLINE_STAMP_FILE%" echo %ORCA_STATUSLINE_NOW%)',
       // An always-defined field posts empty configDir when unset, rather than a literal %VAR%.
