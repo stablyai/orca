@@ -16,7 +16,7 @@ import { workspaceSessionPartitionHostId } from '../../../../shared/workspace-se
 import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { workspaceSessionListsTerminalTab } from '../../../../shared/workspace-session/workspace-session-terminal-tab-close'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
-import { resolveTwinRepoSessionHostId, type CachedWorktreeHost } from './twin-repo-session-host'
+import { resolveControllerTwinRepoHostId, type CachedWorktreeHost } from './twin-repo-session-host'
 
 /** Match window save routing without repo lookup; mixed-host folders may route here but still refuse terminal starts. */
 function layoutOwnerFolderHostId(workspace: FolderWorkspace, store: RuntimeStore): ExecutionHostId {
@@ -84,17 +84,13 @@ export class RuntimeWorkspaceSessionController {
     if (!ORCA_LAYOUT_OWNER_IS_MAIN || !splitWorktreeId(worktreeId)) {
       return null
     }
-    // Only registered repos can have twins; avoid hydrating the inventory on every routing lookup.
-    const inventory = repos ?? (store.getRepo?.(repoId) ? store.getRepos?.() : undefined)
-    return inventory
-      ? resolveTwinRepoSessionHostId(
-          store,
-          inventory,
-          repoId,
-          worktreeId,
-          this.deps.getCachedWorktrees?.() ?? null
-        )
-      : null
+    return resolveControllerTwinRepoHostId(
+      store,
+      repoId,
+      worktreeId,
+      repos,
+      this.deps.getCachedWorktrees
+    )
   }
 
   private resolveHostId(
@@ -126,6 +122,13 @@ export class RuntimeWorkspaceSessionController {
     const preferredHostId = this.getPreferredHostId(worktreeId, store)
     if (!preferredHostId) {
       return null
+    }
+    if (
+      ORCA_LAYOUT_OWNER_IS_MAIN &&
+      (preferredHostId === LOCAL_EXECUTION_HOST_ID ||
+        parseExecutionHostId(preferredHostId)?.kind !== 'runtime')
+    ) {
+      return preferredHostId
     }
     const persistedHostIds = store?.getWorkspaceSessionHostIds?.()
     if (!store.getWorkspaceSession || !persistedHostIds) {
