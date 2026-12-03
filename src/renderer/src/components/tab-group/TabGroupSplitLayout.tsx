@@ -18,10 +18,10 @@ export default function TabGroupSplitLayout({
   return (
     <WorkspaceTabDragLayer worktreeId={worktreeId} enabled={isWorktreeActive}>
       {({ isTabDragActive, hoveredTabInsertion, setDragRootNode }) => (
-        /* Keep the 4px drag strip outside resize panes to align the 36px header; the wrapper owns the single sidebar seam. */
+        /* Keep the 4px drag strip outside resize panes to align the 36px header; the wrapper owns the theme-gated sidebar seam. */
         <div
           ref={setDragRootNode}
-          className="workspace-sidebar-seam flex flex-col flex-1 min-w-0 min-h-0 overflow-hidden border-l border-worktree-sidebar-border"
+          className="workspace-sidebar-seam flex flex-col flex-1 min-w-0 min-h-0 overflow-hidden"
         >
           <div
             className="workspace-tab-drag-strip h-[4px] shrink-0 bg-tab-bar"
