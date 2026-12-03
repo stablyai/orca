@@ -10,10 +10,7 @@ import { errorMessage } from '../../shared/errors/error-message'
 import { resolveSessionFilePath, type ResolveSessionFileOptions } from './session-file-resolver'
 import { openTranscriptReadStream } from './transcript-filesystem/wsl-transcript-fs-access'
 import { wslTranscriptFsRefusal } from './transcript-filesystem/wsl-transcript-fs-error'
-import { decodeClaudeChatTranscriptLine } from './transcript-decoding/transcript-line-decoders-claude'
-import { decodeCodexTranscriptLine } from './transcript-decoding/transcript-line-decoders-codex'
-import { decodeGrokTranscriptLine } from './transcript-decoding/transcript-line-decoders-grok'
-import { decodeOmpTranscriptLine } from './transcript-decoding/transcript-line-decoders-omp'
+import { nativeChatLineDecoderForAgent } from './transcript-decoding/transcript-line-decoder-for-agent'
 import { decodeTranscriptStream } from './transcript-streaming/transcript-stream-lines'
 
 export type ReadTranscriptResult =
@@ -56,29 +53,10 @@ export async function readNativeChatTranscript(
     return { error: `No transcript found for ${agent} session ${sessionId}`, notFound: true }
   }
   try {
-    const transcriptAgent = resolveNativeChatTranscriptAgent(agent)
-    if (transcriptAgent === 'claude') {
+    const decode = nativeChatLineDecoderForAgent(agent)
+    if (decode) {
       return {
-        messages: await readTranscript(
-          filePath,
-          decodeClaudeChatTranscriptLine,
-          options.sourceOrder
-        )
-      }
-    }
-    if (transcriptAgent === 'codex') {
-      return {
-        messages: await readTranscript(filePath, decodeCodexTranscriptLine, options.sourceOrder)
-      }
-    }
-    if (transcriptAgent === 'grok') {
-      return {
-        messages: await readTranscript(filePath, decodeGrokTranscriptLine, options.sourceOrder)
-      }
-    }
-    if (transcriptAgent === 'omp') {
-      return {
-        messages: await readTranscript(filePath, decodeOmpTranscriptLine, options.sourceOrder)
+        messages: await readTranscript(filePath, decode, options.sourceOrder)
       }
     }
     return { error: `Unsupported agent for Chat UI transcript: ${agent}` }

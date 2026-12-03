@@ -18,7 +18,7 @@ import { botRemoteOfferCreation } from './bot-remote-offer-creation'
 type FromOffer = NonNullable<BotCreateParams['fromOffer']>
 export type BotOfferCreateInput = BotCreateParams & { fromOffer: FromOffer }
 export type BotOfferCreated = { bot: Bot | null; existing: boolean }
-type BotOfferCreationDeps = {
+export type BotOfferCreationDeps = {
   /** Runs `work` in the bots queue with the store. */
   queue: <T>(work: (store: BotStore) => Promise<T>) => Promise<T>
   /** The new bot with its home written, not yet saved; runs inside the queue. */

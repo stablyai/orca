@@ -57,7 +57,10 @@ export async function saveBotChatSession(
   store.saveBot(next)
   // Recovery must find the same Home when its kickoff outlived a lost reply or restart.
   if (bot.remoteOfferKickoff && bot.firstRun) {
-    await persistBotStore(store)
+    await persistBotStore(store).catch((error: unknown) => {
+      store.saveBot(bot)
+      throw error
+    })
   }
   return next
 }

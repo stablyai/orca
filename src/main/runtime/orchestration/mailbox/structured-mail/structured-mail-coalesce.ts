@@ -57,19 +57,14 @@ export class StructuredMailBurstWait {
    *  unread sequence already known to need no action. */
   private readonly waiting = new Map<
     string,
-    {
-      fired: boolean
-      through: number
-      timer: ReturnType<typeof setTimeout>
-      runningAgentOnly: boolean
-    }
+    { fired: boolean; through: number; timer: ReturnType<typeof setTimeout> }
   >()
 
   constructor(
     private readonly deps: {
       /** A send would start a turn now; false when unreadable. */
       idle: (sessionId: string) => Promise<boolean>
-      redrive: (mailboxHandle: string, runningAgentOnly: boolean) => void
+      redrive: (mailboxHandle: string) => void
     }
   ) {}
 
@@ -97,8 +92,7 @@ export class StructuredMailBurstWait {
     db: OrchestrationDb,
     mailboxHandle: string,
     sessionId: string,
-    batch: readonly CoalesceFields[],
-    runningAgentOnly = false
+    batch: readonly CoalesceFields[]
   ): Promise<boolean> {
     if (this.waiting.has(mailboxHandle) || !coalescesBeforeIdleStart(mailboxHandle, batch)) {
       this.end(mailboxHandle)
@@ -117,9 +111,8 @@ export class StructuredMailBurstWait {
       through: scan.through,
       timer: setTimeout(() => {
         entry.fired = true
-        this.deps.redrive(mailboxHandle, runningAgentOnly)
-      }, STRUCTURED_MAIL_COALESCE_MS),
-      runningAgentOnly
+        this.deps.redrive(mailboxHandle)
+      }, STRUCTURED_MAIL_COALESCE_MS)
     }
     entry.timer.unref?.()
     this.waiting.set(mailboxHandle, entry)

@@ -47,6 +47,10 @@ import type {
   PairingCreateOfferResult
 } from '../../../shared/remote-runtime/pairing/pairing-create-offer-contract'
 import type {
+  PairingListDevicesResult,
+  PairingRevokeDeviceResult
+} from '../../../shared/remote-runtime/pairing/pairing-device-admin-contract'
+import type {
   ExchangePairingTicketParams,
   ExchangePairingTicketResult
 } from '../../../shared/remote-runtime/pairing/ticket-exchange-contract'
@@ -71,14 +75,16 @@ export type PairingRpcContext = {
   provisionRelay(params: PairingProvisionRelayParams): Promise<DeviceCredentialInstalled>
 }
 
-// Mints new pairing credentials, so only the host owner's local transport provides it.
-export type PairingOffersRpcContext = {
+// Only the host owner's local transport provides pairing administration.
+export type PairingAdminRpcContext = {
   create(
     params: PairingCreateOfferParams,
     createdByDeviceId?: string,
     /** The desktop installation whose terminal asked: the phone that pairs is named by it. */
     createdByClientInstanceId?: string
   ): Promise<PairingCreateOfferResult>
+  listDevices(): PairingListDevicesResult
+  revokeDevice(deviceId: string): PairingRevokeDeviceResult
 }
 
 export type RpcEnvelopeMeta = {
@@ -199,7 +205,7 @@ export type RpcContext = {
   pairing?: PairingRpcContext
   // Authenticated phones only: this host's current direct endpoints, so a moved address can be followed.
   pairingDirectEndpoints?: () => Promise<string[]>
-  pairingOffers?: PairingOffersRpcContext
+  pairingAdmin?: PairingAdminRpcContext
   deviceSelf?: DeviceSelfRpcContext
   // Available only on a desktop relay for its configured servers.
   mobileRelayHosts?: {

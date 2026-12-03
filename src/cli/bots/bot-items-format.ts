@@ -173,7 +173,9 @@ const SHOWN_LINKS = 50
 function shownLinkLines(links: readonly BotItemLinkView[]): string[] {
   const earlier = links.length - SHOWN_LINKS
   return [
-    ...(earlier > 0 ? [`  ${earlier} earlier links; --json lists them all`] : []),
+    ...(earlier > 0
+      ? [`  ${earlier} earlier link${earlier === 1 ? '' : 's'}; --json lists them all`]
+      : []),
     ...links.slice(-SHOWN_LINKS).map((link) => `  ${linkLine(link)}`)
   ]
 }

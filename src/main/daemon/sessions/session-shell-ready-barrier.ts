@@ -172,6 +172,32 @@ export class SessionShellReadyBarrier {
     this.postReadyFlushGate.clear()
   }
 
+  freezeForHandover(): void {
+    this.clearReadyTimer()
+    this.postReadyFlushGate.clear()
+  }
+
+  unfreezeAfterAbortedHandover(): void {
+    if (this._state === 'pending' && !this.readyTimer) {
+      const timeoutMs = this.deps.shellReadyTimeoutMs ?? SHELL_READY_TIMEOUT_MS
+      this.readyTimer = setTimeout(() => this.onShellReadyTimeout(), timeoutMs)
+    } else if (this._state === 'ready' && this.preReadyStdinQueue.length > 0) {
+      this.postReadyFlushGate.arm(false)
+    }
+  }
+
+  getHandoverState(): {
+    state: ShellReadyState
+    pendingWrites: string[]
+    typedAhead: boolean
+  } {
+    return {
+      state: this._state,
+      pendingWrites: [...this.preReadyStdinQueue],
+      typedAhead: this.typedAhead
+    }
+  }
+
   dispose(): void {
     this.clearReadyTimer()
     this.scanState = null
