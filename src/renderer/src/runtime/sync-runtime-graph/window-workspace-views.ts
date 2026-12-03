@@ -2,6 +2,7 @@
 // reports only what it shows of each (selection, focus, unsaved files) plus facts main lacks today.
 
 import type { AppState } from '@/store/types'
+import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { ACTIVE_OWNER_FIELDS, OWNER_FIELDS } from './mobile-session-dirty-workspaces'
 import type {
   ReportedWorkspaceView,
@@ -42,6 +43,15 @@ export function workspaceSelectionView(
   worktreeId: string,
   ids: SelectionIds = SAME_IDS
 ): ReportedWorkspaceView {
+  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
+    return {
+      activeGroupId: null,
+      activeTabByGroup: {},
+      recentTabsByGroup: {},
+      focusedLeafByTab: {},
+      expandedLeafByTab: {}
+    }
+  }
   const view: Required<
     Pick<
       ReportedWorkspaceView,
@@ -83,6 +93,15 @@ export function windowWorkspaceView(
   publication: MobileSessionPublicationInputs,
   ambiguousTerminalTabIds: ReadonlySet<string>
 ): WindowWorkspaceView {
+  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
+    return {
+      activeGroupId: null,
+      activeTabByGroup: {},
+      recentTabsByGroup: {},
+      focusedLeafByTab: {},
+      expandedLeafByTab: {}
+    }
+  }
   const view: WindowWorkspaceView = workspaceSelectionView(state, worktreeId)
   const editorFiles: NonNullable<WindowWorkspaceView['editorFiles']> = {}
   for (const file of publication.openFileIndexes.byWorktreeAndId.get(worktreeId)?.values() ?? []) {
@@ -171,6 +190,9 @@ export function changedWindowWorkspaceViews(
   publication: MobileSessionPublicationInputs,
   ambiguousTerminalTabIds: ReadonlySet<string>
 ): WindowViewReport | null {
+  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
+    return null
+  }
   // What decides whether main lists a workspace's terminals (mainListsWorkspaceTerminals).
   const ownerSources = [...OWNER_FIELDS, ...ACTIVE_OWNER_FIELDS].map((field) => state[field])
   const sources = [
@@ -238,6 +260,9 @@ export type WindowViewReport = {
 
 /** Main took the report: later ones send only what changes from it. */
 export function commitWindowViewReport(report: WindowViewReport | null): void {
+  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
+    return
+  }
   if (report) {
     graphState.publishedWindowViews = report.sent
     graphState.windowViewSources = report.sources

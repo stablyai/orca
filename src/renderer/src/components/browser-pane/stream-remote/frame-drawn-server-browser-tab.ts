@@ -10,6 +10,9 @@ export function frameDrawnServerTabOfPage(
   environmentId: string,
   pageId: string
 ): FrameDrawnServerTab | null {
+  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
+    return null
+  }
   const state = useAppStore.getState()
   for (const [worktreeId, tabs] of Object.entries(state.browserTabsByWorktree)) {
     const tab = tabs.find((entry) =>
@@ -29,7 +32,9 @@ export function joinFrameDrawnServerTab(
   lookup: ((environmentId: string, pageId: string) => FrameDrawnServerTab | null) | undefined,
   token: { environmentId: string; tabId: string }
 ): { browserTabId?: string; page?: string } {
-  const tab =
-    ORCA_LAYOUT_OWNER_IS_MAIN && token.tabId ? lookup?.(token.environmentId, token.tabId) : null
+  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
+    return {}
+  }
+  const tab = token.tabId ? lookup?.(token.environmentId, token.tabId) : null
   return tab ? { browserTabId: tab.id, page: token.tabId } : {}
 }
