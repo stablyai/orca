@@ -17,6 +17,7 @@ import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { projectViewErrorMessage } from '../auth-errors/project-view-error-copy'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
+import { errorMessage } from '../../../../../shared/errors/error-message'
 
 export function SlugDialogBody({
   projectOrigin,
@@ -104,21 +105,34 @@ export function SlugDialogBody({
 
   const [editingTitle, setEditingTitle] = useState(false)
   const [titleDraft, setTitleDraft] = useState('')
+  const [titleSaving, setTitleSaving] = useState(false)
+  const titleSaveInFlightRef = useRef(false)
 
   const commitTitle = useCallback(async () => {
+    // Why: a click-away blur during an in-flight Enter save must not send a second patch.
+    if (titleSaveInFlightRef.current) {
+      return
+    }
     const next = titleDraft.trim()
-    setEditingTitle(false)
-    if (!next || next === title) {
-      return
-    }
     // Missing rows cannot be addressed; avoid mutation helpers that would only toast Row not found.
-    if (!row) {
+    if (!next || next === title || !row) {
+      setEditingTitle(false)
       return
     }
-    const res = await patchProjectIssueOrPr(cacheKey, row.id, { title: next })
-    if (!res.ok) {
-      toast.error(projectViewErrorMessage(res.error))
+    titleSaveInFlightRef.current = true
+    setTitleSaving(true)
+    try {
+      const res = await patchProjectIssueOrPr(cacheKey, row.id, { title: next })
+      if (res.ok) {
+        setEditingTitle(false)
+      } else {
+        toast.error(projectViewErrorMessage(res.error))
+      }
+    } catch (err) {
+      toast.error(errorMessage(err))
     }
+    titleSaveInFlightRef.current = false
+    setTitleSaving(false)
   }, [titleDraft, title, patchProjectIssueOrPr, cacheKey, row])
 
   const [editingBody, setEditingBody] = useState(false)
@@ -159,6 +173,7 @@ export function SlugDialogBody({
             {editingTitle ? (
               <Input
                 autoFocus
+                readOnly={titleSaving}
                 value={titleDraft}
                 onChange={(e) => setTitleDraft(e.target.value)}
                 onBlur={() => void commitTitle()}
