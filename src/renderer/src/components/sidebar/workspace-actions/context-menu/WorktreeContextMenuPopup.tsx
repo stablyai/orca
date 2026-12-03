@@ -18,6 +18,9 @@ import { WorktreeStatusMenuItems } from '../../workspace-status/presentation/Wor
 import { WorktreeWslHostStartMenuItem } from '../../workspace-card/host/WorktreeWslHostStartMenuItem'
 import { WorktreeContextMenuOverlays } from './WorktreeContextMenuOverlays'
 import { WorktreeNotificationMuteMenuItem } from './WorktreeNotificationMuteMenuItem'
+import { WorktreeWindowMenuItems } from './WorktreeWindowMenuItems'
+import type { WorkspaceWindowClaim } from '../../../../../../shared/window-ownership/window-claims'
+import type { WindowMoveDestinationsResult } from '../../../../../../shared/window-ownership/window-ownership-contracts'
 import { WslMovedWorkspaceUseHereMenuItem } from '@/components/wsl-move/WslMovedUseHereMenuItem'
 import { WslMoveFolderWorkspaceMenuItem } from '@/components/wsl-move/WslMoveProjectMenuItem'
 import { WorktreeContextMenuDeleteItems } from './WorktreeContextMenuDeleteItems'
@@ -35,10 +38,16 @@ import {
 
 export function WorktreeContextMenuPopup({
   model,
-  openedFromAgentRow
+  openedFromAgentRow,
+  workspaceClaim,
+  windowDestinations,
+  onMenuOpenChange
 }: {
   model: WorktreeContextMenuModel
   openedFromAgentRow: boolean
+  workspaceClaim: WorkspaceWindowClaim
+  windowDestinations: WindowMoveDestinationsResult | null
+  onMenuOpenChange: (open: boolean) => void
 }): React.JSX.Element {
   const {
     batchDeleteWorktrees,
@@ -68,7 +77,6 @@ export function WorktreeContextMenuPopup({
     menuOpen,
     menuPoint,
     repo,
-    setMenuOpenState,
     sleepLabel,
     sleepableWorktrees,
     subtreeSleepableWorktrees,
@@ -103,7 +111,7 @@ export function WorktreeContextMenuPopup({
 
   return (
     <>
-      <DropdownMenu open={menuOpen} onOpenChange={setMenuOpenState} modal={false}>
+      <DropdownMenu open={menuOpen} onOpenChange={onMenuOpenChange} modal={false}>
         <DropdownMenuTrigger asChild>
           <button
             aria-hidden
@@ -197,6 +205,11 @@ export function WorktreeContextMenuPopup({
           {!isMultiContext && (
             <>
               <DropdownMenuSeparator />
+              <WorktreeWindowMenuItems
+                claim={workspaceClaim}
+                resolved={windowDestinations}
+                disabled={isDeleting}
+              />
               <WorktreeRowOpenInSubMenu
                 worktree={worktree}
                 connectionId={repo?.connectionId ?? null}

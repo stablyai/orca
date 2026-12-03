@@ -1,0 +1,143 @@
+import path from 'node:path'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  getRepoExecutionHostId,
+  normalizeExecutionHostId,
+  parseExecutionHostId,
+  type ExecutionHostId
+} from '../../../shared/execution-host/execution-host'
+import {
+  workspaceIdentityOf,
+  type WindowClaim,
+  type WorkspaceIdentity
+} from '../../../shared/window-ownership/window-claims'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../shared/workspace/identity/floating-workspace-id'
+import { parseWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
+import type { Worktree } from '../../../shared/worktree/types'
+import type { RuntimeStore } from '../construction/runtime-store-contract'
+import type { PairedServerRowsProducer } from '../sidebar-inputs/workspace-rows/paired-server-rows-producer'
+
+export type DescribeWindowClaimTitleOptions = {
+  readonly floatingTerminalLabel?: string
+}
+
+export function describeWindowClaimTitles(params: {
+  readonly claims: readonly WindowClaim[]
+  readonly store: RuntimeStore | null
+  readonly pairedServerRows: PairedServerRowsProducer | null
+  readonly collectRows: () => readonly Worktree[]
+  readonly options?: DescribeWindowClaimTitleOptions
+}): readonly (string | null)[] {
+  const { claims, store, pairedServerRows, collectRows, options } = params
+  if (claims.length === 0) {
+    return []
+  }
+
+  const floatingLabel = options?.floatingTerminalLabel?.trim() || 'Floating Terminal'
+  const repoNameByHostAndId = new Map<string, string>()
+  const repoNameById = new Map<string, string>()
+  for (const repo of store?.getRepos() ?? []) {
+    const name = repo.displayName?.trim() || path.basename(repo.path) || repo.id
+    repoNameByHostAndId.set(`${getRepoExecutionHostId(repo)}|${repo.id}`, name)
+    if (!repoNameById.has(repo.id)) {
+      repoNameById.set(repo.id, name)
+    }
+  }
+
+  const sshLabelByTargetId = new Map<string, string>()
+  for (const target of store?.getSshTargets?.() ?? []) {
+    const label = target.label?.trim() || target.host || target.id
+    sshLabelByTargetId.set(target.id, label)
+  }
+
+  const pairedLabelByHostId = new Map<string, string>()
+  for (const server of pairedServerRows?.peekSnapshot()?.servers ?? []) {
+    const label = server.host?.label?.trim()
+    if (label) {
+      pairedLabelByHostId.set(server.hostId, label)
+    }
+  }
+
+  const resolveHostLabel = (hostId: ExecutionHostId): string | null => {
+    if (hostId === LOCAL_EXECUTION_HOST_ID) {
+      return null
+    }
+    const parsed = parseExecutionHostId(hostId)
+    if (parsed?.kind === 'ssh') {
+      return sshLabelByTargetId.get(parsed.targetId) ?? parsed.targetId
+    }
+    return (
+      pairedLabelByHostId.get(hostId) ?? (parsed?.kind === 'runtime' ? parsed.environmentId : null)
+    )
+  }
+
+  const resolveRepoName = (hostId: ExecutionHostId, repoId: string): string | null =>
+    repoNameByHostAndId.get(`${hostId}|${repoId}`) ?? repoNameById.get(repoId) ?? null
+
+  let rowsByIdentity: Map<WorkspaceIdentity, Worktree> | null = null
+  const getRowByIdentity = (identity: WorkspaceIdentity): Worktree | undefined => {
+    if (!rowsByIdentity) {
+      rowsByIdentity = new Map<WorkspaceIdentity, Worktree>()
+      for (const candidate of collectRows()) {
+        const hostId = normalizeExecutionHostId(candidate.hostId) ?? LOCAL_EXECUTION_HOST_ID
+        const id = workspaceIdentityOf(hostId, candidate.id)
+        if (!rowsByIdentity.has(id)) {
+          rowsByIdentity.set(id, candidate)
+        }
+      }
+    }
+    return rowsByIdentity.get(identity)
+  }
+
+  return claims.map((claim) => {
+    if (claim.kind === 'project') {
+      const repoName = resolveRepoName(claim.hostId, claim.repoId) ?? claim.repoId
+      const hostLabel = resolveHostLabel(claim.hostId)
+      return hostLabel ? `${repoName} (${hostLabel})` : repoName
+    }
+
+    if (claim.kind === 'workspace') {
+      if (claim.workspaceKey === FLOATING_TERMINAL_WORKTREE_ID) {
+        return floatingLabel
+      }
+      const parsedScope = parseWorkspaceKey(claim.workspaceKey)
+      if (parsedScope?.type === 'folder') {
+        const folder = store?.getFolderWorkspace?.(parsedScope.folderWorkspaceId)
+        if (folder) {
+          return folder.name?.trim() || path.basename(folder.folderPath) || claim.workspaceKey
+        }
+      }
+      const row = getRowByIdentity(workspaceIdentityOf(claim.hostId, claim.workspaceKey))
+      if (row) {
+        const branchLabel = row.branch ? row.branch.replace(/^refs\/heads\//, '') : ''
+        const workspaceLabel =
+          row.displayName?.trim() || branchLabel || path.basename(row.path) || claim.workspaceKey
+        const repoName = row.repoId ? resolveRepoName(claim.hostId, row.repoId) : null
+        return repoName && repoName !== workspaceLabel
+          ? `${repoName} · ${workspaceLabel}`
+          : workspaceLabel
+      }
+      return claim.workspaceKey
+    }
+
+    return null
+  })
+}
+
+export function describeWindowClaimTitle(params: {
+  readonly claim: WindowClaim
+  readonly store: RuntimeStore | null
+  readonly pairedServerRows: PairedServerRowsProducer | null
+  readonly collectRows: () => readonly Worktree[]
+  readonly options?: DescribeWindowClaimTitleOptions
+}): string | null {
+  return (
+    describeWindowClaimTitles({
+      claims: [params.claim],
+      store: params.store,
+      pairedServerRows: params.pairedServerRows,
+      collectRows: params.collectRows,
+      options: params.options
+    })[0] ?? null
+  )
+}

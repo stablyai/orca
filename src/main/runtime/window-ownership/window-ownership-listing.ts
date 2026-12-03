@@ -1,0 +1,93 @@
+import { MAIN_WINDOW_KEY, type WindowClaim } from '../../../shared/window-ownership/window-claims'
+import type {
+  WindowListEntry,
+  WindowOwnershipListResult
+} from '../../../shared/window-ownership/window-ownership-contracts'
+import type { WindowOwnershipPorts } from './window-ownership-ports'
+import { EMPTY_VIEW, type WindowOwnershipState } from './window-ownership-state'
+
+export function mainWindowLabelFor(ports: WindowOwnershipPorts): string {
+  return ports.windows.translateLabel?.('mainWindow') ?? 'Main Window'
+}
+
+function fallbackTitleForClaim(claim: WindowClaim): string {
+  return claim.kind === 'project'
+    ? claim.repoId
+    : claim.kind === 'workspace'
+      ? claim.workspaceKey
+      : claim.groupId
+}
+
+export function describeOwnedWindowTitle(
+  state: WindowOwnershipState,
+  ports: WindowOwnershipPorts,
+  windowKey: string
+): string {
+  if (windowKey === MAIN_WINDOW_KEY) {
+    return mainWindowLabelFor(ports)
+  }
+  const primary = state.claimsByWindow.get(windowKey)?.[0]
+  if (!primary) {
+    return windowKey
+  }
+  const floatingTerminalLabel = ports.windows.translateLabel?.('floatingTerminal')
+  const described = ports.catalog.describeClaimTitle?.(primary, { floatingTerminalLabel })?.trim()
+  return described || fallbackTitleForClaim(primary)
+}
+
+export function buildWindowOwnershipList(
+  state: WindowOwnershipState,
+  ports: WindowOwnershipPorts
+): WindowOwnershipListResult {
+  const snapshot = state.claimsSnapshot()
+  const windows: WindowListEntry[] = [
+    {
+      windowKey: MAIN_WINDOW_KEY,
+      kind: 'main',
+      title: mainWindowLabelFor(ports),
+      focused: ports.windows.isFocused?.(MAIN_WINDOW_KEY) === true,
+      claims: [],
+      view: {
+        activeWorkspace: ports.catalog.getMainActiveWorkspace(),
+        activeRepoId: ports.catalog.getMainActiveRepoId()
+      },
+      live: ports.windows.isLive(MAIN_WINDOW_KEY)
+    }
+  ]
+
+  const secondaryEntries: {
+    readonly windowKey: string
+    readonly primary: Extract<WindowClaim, { kind: 'project' | 'workspace' }>
+    readonly claims: readonly WindowClaim[]
+  }[] = []
+  for (const entry of snapshot.claims) {
+    const primary = entry.claims[0]
+    if (!primary || (primary.kind !== 'project' && primary.kind !== 'workspace')) {
+      continue
+    }
+    secondaryEntries.push({ windowKey: entry.windowKey, primary, claims: entry.claims })
+  }
+
+  const floatingTerminalLabel = ports.windows.translateLabel?.('floatingTerminal')
+  const primaryClaims = secondaryEntries.map((entry) => entry.primary)
+  // Resolve every open window title from a single catalog scan instead of scanning per window.
+  const titles = ports.catalog.describeClaimTitles
+    ? ports.catalog.describeClaimTitles(primaryClaims, { floatingTerminalLabel })
+    : primaryClaims.map(
+        (claim) => ports.catalog.describeClaimTitle?.(claim, { floatingTerminalLabel }) ?? null
+      )
+
+  secondaryEntries.forEach((entry, index) => {
+    const described = titles[index]?.trim()
+    windows.push({
+      windowKey: entry.windowKey,
+      kind: entry.primary.kind,
+      title: described || fallbackTitleForClaim(entry.primary),
+      focused: ports.windows.isFocused?.(entry.windowKey) === true,
+      claims: entry.claims,
+      view: state.viewsByWindow.get(entry.windowKey) ?? EMPTY_VIEW,
+      live: ports.windows.isLive(entry.windowKey)
+    })
+  })
+  return { windows, claims: snapshot.claims, ownerByWorkspace: snapshot.ownerByWorkspace }
+}

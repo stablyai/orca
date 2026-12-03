@@ -82,7 +82,8 @@ export async function executeWindowClaim(params: {
         ports.windows.openWindow({
           kind: claim.kind,
           windowKey: targetWindowKey,
-          primaryClaim: claim
+          primaryClaim: claim,
+          ...(opts.bounds !== undefined ? { bounds: opts.bounds } : {})
         })
       )
       if (!opened) {

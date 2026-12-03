@@ -267,5 +267,10 @@ export const HANDLER_GROUPS: readonly HandlerGroup[] = [
     name: 'ports',
     keys: ['ports'],
     load: async () => (await import('../workspace-ports/ports.js')).PORTS_HANDLERS
+  },
+  {
+    name: 'window',
+    keys: ['window list', 'window focus'],
+    load: async () => (await import('../windows/window-commands.js')).WINDOW_HANDLERS
   }
 ]

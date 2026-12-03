@@ -43,6 +43,14 @@ export function setSelectWorkspaceMainWindowOpener(
   mainWindowOpener = opener
 }
 
+export async function openMainWindowIfAvailable(): Promise<boolean> {
+  if (!mainWindowOpener || !mainWindowOpener.canOpen()) {
+    return false
+  }
+  const opened = await mainWindowOpener.open()
+  return !opened.isDestroyed() && !opened.webContents.isDestroyed()
+}
+
 function waitForMainFrameLoaded(window: BrowserWindow): Promise<boolean> {
   if (window.isDestroyed() || window.webContents.isDestroyed()) {
     return Promise.resolve(false)
