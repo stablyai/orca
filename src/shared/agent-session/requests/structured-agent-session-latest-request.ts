@@ -31,7 +31,7 @@ import type { NativeChatBlock } from '../../native-chat/native-chat-types'
 import { assistantProse } from './structured-agent-session-assistant-prose'
 import { tookOverPrompt } from '../../native-chat/took-over-notice'
 import { BOT_CREATED_STATUS_LABEL } from '../../bot-created-kickoff'
-import { isQuietBotResult } from '../../bot-quiet-result'
+import { isQuietBotResult, stripQuietBotMarker } from '../../bot-quiet-result'
 
 export type StructuredAgentSessionLatestRequest = {
   kind: 'turn' | 'refused-send'
@@ -299,8 +299,11 @@ export function latestStructuredAgentSessionReportedMessage(
   botSession: boolean
 ): string {
   const latest = latestStructuredAgentSessionAssistantMessage(items, bodyOf)
-  if (!botSession || !isQuietBotResult(latest)) {
+  if (!botSession) {
     return latest
+  }
+  if (!isQuietBotResult(latest)) {
+    return stripQuietBotMarker(latest)
   }
   const commandTurns = commandTurnsOf(items, bodyOf)
   for (let index = items.length - 1; index >= 0; index -= 1) {
@@ -310,7 +313,7 @@ export function latestStructuredAgentSessionReportedMessage(
     }
     const prose = rootAssistantProse(item)
     if (prose.trim() && !isQuietBotResult(prose)) {
-      return prose
+      return stripQuietBotMarker(prose)
     }
   }
   return ''

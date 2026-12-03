@@ -14,7 +14,7 @@ import {
   normalizeOptionalField,
   normalizePromptField
 } from '../../../shared/agent-status/contracts/agent-status-field-normalization'
-import { isQuietBotResult } from '../../../shared/bot-quiet-result'
+import { isQuietBotResult, stripQuietBotMarker } from '../../../shared/bot-quiet-result'
 import {
   readAgentSessionFailureFact,
   type AgentSessionFailureFact
@@ -121,8 +121,8 @@ export function readJournalSqlRequestStatus(
     assistant = latestStructuredAgentSessionAssistantMessage([item], bodyOf)
     break
   }
-  const quietAnswer = isQuietBotResult(assistant)
-  if (quietAnswer && botSession) {
+  const quietAnswer = botSession && isQuietBotResult(assistant)
+  if (quietAnswer) {
     // After a bot's quiet answer, its preview is its newest answer that said something.
     assistant = ''
     for (const { item } of selects({ kind: 'assistant-prose', floor })) {
@@ -135,7 +135,10 @@ export function readJournalSqlRequestStatus(
       }
     }
   }
-  const lastAssistantMessage = normalizeOptionalField(assistant, AGENT_STATUS_MAX_FIELD_LENGTH)
+  const lastAssistantMessage = normalizeOptionalField(
+    botSession ? stripQuietBotMarker(assistant) : assistant,
+    AGENT_STATUS_MAX_FIELD_LENGTH
+  )
   return {
     hasRequest: true,
     latestPrompt: normalizePromptField(prompt ? latestStructuredAgentSessionPrompt([prompt]) : ''),

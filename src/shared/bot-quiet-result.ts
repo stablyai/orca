@@ -1,47 +1,40 @@
 import { isTextBlock, type NativeChatBlock } from './native-chat/native-chat-types'
 
-/** A bot's final message ending with this has nothing worth reporting, so nobody is told. */
+/** A bot's whole final reply can be this marker to stay silent. */
 export const BOT_QUIET_MARKER = 'NO_REPLY'
-
-// The marker as the message's last word, however the model dressed it: `NO_REPLY`, **NO_REPLY**,
-// NO_REPLY., **NO_REPLY.** A word that only contains it (XNO_REPLY) doesn't count.
-const QUIET_ENDING = new RegExp(`(?:^|\\s)[\`*_]*${BOT_QUIET_MARKER}[\`*_.!]*\\s*$`)
-
-export function isQuietBotResult(message: string): boolean {
-  return QUIET_ENDING.test(message)
-}
-
-/** What a quiet message said before its marker; empty when it was only the marker. */
-export function quietBotResultText(message: string): string {
-  return message.replace(QUIET_ENDING, '').trimEnd()
-}
 
 const ONLY_MARKER = new RegExp(`^[\`*_]*${BOT_QUIET_MARKER}[\`*_.!]*$`)
 
-/** A quiet message that said nothing before its marker. Anchored, so long prose fails at once. */
-export function isOnlyQuietBotMarker(message: string): boolean {
+/** A standalone marker, including the model's usual Markdown dressing. */
+export function isQuietBotResult(message: string): boolean {
   return ONLY_MARKER.test(message.trim())
 }
 
-// The trailing marker and its opening dressing, once QUIET_ENDING says the message ends with it.
-const TRAILING_MARKER = new RegExp(`([\`*_]*)${BOT_QUIET_MARKER}[\`*_.!]*\\s*$`)
-const HAS_WORD = /[\p{L}\p{N}]/u
+const INLINE_MARKER_START = /^NO_REPLY[ \t]+/
+const INLINE_MARKER_END = /([.!?])[ \t]+NO_REPLY$/
+const LEADING_MARKER_LINE = /^[`*_]*NO_REPLY[`*_.!]*[ \t]*\r?\n(?:[ \t]*\r?\n)*/
 
-/** What a bot's quiet message says to someone who addressed it, or null when it says nothing. Each
- *  trailing marker goes (`Answer NO_REPLY NO_REPLY` says "Answer"), but not a quoted mention after
- *  words on its line (Use \`NO_REPLY\`), which is part of the answer. A rest with no letter or digit
- *  (`> NO_REPLY`, `- NO_REPLY`) was only the marker's dressing, so the message stays quiet. */
-export function addressedBotWords(message: string): string | null {
-  let words = message.trimEnd()
-  while (isQuietBotResult(words)) {
-    const match = TRAILING_MARKER.exec(words)
-    const rest = match ? words.slice(0, match.index) : ''
-    if (match?.[1]?.includes('`') && HAS_WORD.test(rest.slice(rest.lastIndexOf('\n') + 1))) {
-      break
-    }
-    words = rest.trimEnd()
+function withoutLeadingMarker(message: string): string {
+  const start = message.trimStart()
+  const prefix = LEADING_MARKER_LINE.exec(start) ?? INLINE_MARKER_START.exec(start)
+  return prefix ? start.slice(prefix[0].length) : message
+}
+
+/** Clean mixed replies from older bot contexts after the original reply's silence is decided. */
+export function stripQuietBotMarker(message: string): string {
+  if (!message.includes(BOT_QUIET_MARKER)) {
+    return message
   }
-  return HAS_WORD.test(words) ? words : null
+  const withoutStart = withoutLeadingMarker(message)
+  const end = withoutStart.trimEnd()
+  const lastLineStart = end.lastIndexOf('\n') + 1
+  const withoutEnd =
+    lastLineStart > 0 && isQuietBotResult(end.slice(lastLineStart))
+      ? end.slice(0, lastLineStart).trimEnd()
+      : INLINE_MARKER_END.test(end)
+        ? end.replace(INLINE_MARKER_END, '$1')
+        : withoutStart
+  return withoutEnd.trim() && !isQuietBotResult(withoutEnd) ? withoutEnd : message
 }
 
 export type QuietBotAnswerRow = {
@@ -58,19 +51,18 @@ export type QuietBotAnswerRow = {
 const MARKER_DRESSING = /^[`*_]*/
 const MARKER_TRAILING_DRESSING = /^[`*_.!]*$/
 
-/** Words without a last word that is, or may still grow into, the marker: `NO_R`, **NO_REPLY*. */
+/** Hold a possible whole marker or a trailing control line while it is still arriving. */
 function withoutGrowingMarker(words: string): string {
   const trimmed = words.trimEnd()
-  const wordStart =
-    Math.max(trimmed.lastIndexOf(' '), trimmed.lastIndexOf('\n'), trimmed.lastIndexOf('\t')) + 1
-  const word = trimmed.slice(wordStart)
+  const lastLineStart = trimmed.lastIndexOf('\n') + 1
+  const word = trimmed.slice(lastLineStart).trimStart()
   const bare = word.replace(MARKER_DRESSING, '')
   const growing =
     bare.length > 0 &&
     (BOT_QUIET_MARKER.startsWith(bare) ||
       (bare.startsWith(BOT_QUIET_MARKER) &&
         MARKER_TRAILING_DRESSING.test(bare.slice(BOT_QUIET_MARKER.length))))
-  return growing ? trimmed.slice(0, wordStart).trimEnd() : words
+  return growing ? trimmed.slice(0, lastLineStart).trimEnd() : words
 }
 
 /** A quiet answer that said nothing reads "Nothing to report" unless its turn acted. */
@@ -93,18 +85,17 @@ export function quietBotAnswer(
   if (row.streaming) {
     return {
       quiet: false,
-      words: withoutGrowingMarker(words),
+      words: withoutGrowingMarker(withoutLeadingMarker(words)),
       nothingToReport: false
     }
   }
   if (!isQuietBotResult(words)) {
-    return { quiet: false, words, nothingToReport: false }
+    return { quiet: false, words: stripQuietBotMarker(words), nothingToReport: false }
   }
-  const text = quietBotResultText(words)
   return {
     quiet: true,
-    words: text,
-    nothingToReport: !text && quietBotSaysNothingToReport(row)
+    words: '',
+    nothingToReport: quietBotSaysNothingToReport(row)
   }
 }
 

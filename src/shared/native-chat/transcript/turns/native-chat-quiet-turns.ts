@@ -1,8 +1,4 @@
-import {
-  isOnlyQuietBotMarker,
-  isQuietBotResult,
-  quietBotSaysNothingToReport
-} from '../../../bot-quiet-result'
+import { isQuietBotResult, quietBotSaysNothingToReport } from '../../../bot-quiet-result'
 import { isNativeChatOrcaCard } from '../../native-chat-orca-card'
 import { nativeChatRowRunsPullRequestCreate } from '../../tools/native-chat-opened-pull-requests'
 import { isTextBlock, type NativeChatMessage } from '../../native-chat-types'
@@ -78,7 +74,7 @@ export function nativeChatQuietTurns(
       settledQuietly(completedByTurn[key]) &&
       !asked.has(key) &&
       !openedPullRequest.has(key) &&
-      isOnlyQuietBotMarker(words) &&
+      isQuietBotResult(words) &&
       !keepsTurn(key)
         ? [key]
         : []
@@ -108,7 +104,7 @@ function deriveDrawsOnlyQuietMarker(message: NativeChatMessage): boolean {
     content.tools.length === 0 &&
     content.subagentGroups.length === 0 &&
     content.backgroundTasks.length === 0 &&
-    isOnlyQuietBotMarker(content.markdown)
+    isQuietBotResult(content.markdown)
   )
 }
 
