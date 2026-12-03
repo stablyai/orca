@@ -12,7 +12,6 @@ import type {
   RuntimeMobileSessionTabsSnapshot
 } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { isTerminalLeafId, makePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
-import { resolveTerminalTabTitle } from '../../../../shared/workspace-layout/tab-groups/tab-title-resolution'
 import { indexAgentStatusRowsByPaneKey } from '../../../agent-hooks/runtime/agent-status-pane-index'
 import {
   demoteRuntimeMobileAgentStatus,
@@ -30,6 +29,7 @@ import {
 } from '../../workspaces/process-listing/runtime-worktree-status-projection'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { projectRuntimeMobileSessionTitle } from './runtime-mobile-session-title-projection'
+import { createRuntimeMobileTerminalSurfaceTitles } from './runtime-mobile-terminal-surface-title'
 
 export function projectRuntimeMobileSessionTabs(
   snapshot: RuntimeMobileSessionTabsSnapshot,
@@ -62,6 +62,7 @@ export function projectRuntimeMobileSessionTabs(
   const claimedLivePtyIds = new Set<string>()
   const isPtyLive = (ptyId: string): boolean =>
     host.getPtyAvailability(ptyId) ?? host.ptysById.get(ptyId)?.connected ?? false
+  const surfaceTitles = createRuntimeMobileTerminalSurfaceTitles(snapshot.tabs)
   for (const snapshotTab of snapshot.tabs) {
     let tab = snapshotTab
     if (tab.type === 'browser') {
@@ -156,10 +157,10 @@ export function projectRuntimeMobileSessionTabs(
     const ownerAgent =
       ownerRecord?.agent ?? liveLeafPty?.foregroundAgent ?? pty?.foregroundAgent ?? null
     const ownerOptions = { ownerIsLaunch: ownerRecord?.ownerIsLaunch === true }
-    const liveTitle = trackerOnlyTitle ?? leafTitle ?? ptyTitle ?? syncedTab?.title ?? tab.title
+    // A split pane never borrows the tab's title; that would repeat the focused pane's name on every pane.
+    const tabTitle = surfaceTitles.isSplitPane(tab) ? null : syncedTab?.title
+    const liveTitle = trackerOnlyTitle ?? leafTitle ?? ptyTitle ?? tabTitle ?? tab.title
     const agentTitle = normalizeCompatibleAgentTitleForOwner(liveTitle, ownerAgent, ownerOptions)
-    // Preserve desktop ranking over fresher main titles; window emits generated names only while shown.
-    const title = resolveTerminalTabTitle({ ...tab, title: agentTitle }, true, agentTitle)
     const liveTitleEvidence = leafTitle ?? ptyTitle
     // Renderer status may precede hook session identity; native chat still needs a transcript address.
     const rendererStatusAgent =
@@ -271,6 +272,7 @@ export function projectRuntimeMobileSessionTabs(
       snapshot.worktree,
       terminalPty
     )
+    const title = surfaceTitles.title(tab, agentTitle, clientAgentStatus.agentStatus, ownerAgent)
     const rawTurnCompletedAt =
       hookAgentStatus?.live?.payload.turnCompletedAt ??
       selectRuntimeHookAgentRowForPane(getHookRowsForPane(paneKey)).live?.payload.turnCompletedAt ??

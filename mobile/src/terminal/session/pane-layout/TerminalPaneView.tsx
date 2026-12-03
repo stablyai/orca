@@ -19,6 +19,7 @@ import type {
 } from '../../webview/terminal-webview-contract'
 import type { RuntimeMobileTerminalTheme } from '../../../../../src/shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 import { DEFAULT_TERMINAL_THEME } from '../../terminal-webview-html/theme'
+import { MobileSplitPaneHeadingMark } from '../../../session/tabs/MobileSplitPaneHeadingMark'
 
 const PANE_HEADING_HEIGHT = 44
 
@@ -163,6 +164,7 @@ export function TerminalPaneView({
           ]}
           onLayout={(event) => setHeadingHeight(event.nativeEvent.layout.height)}
         >
+          <MobileSplitPaneHeadingMark handle={handle} />
           <Text numberOfLines={1} style={[styles.paneTitle, active && styles.paneTitleActive]}>
             {title || t('session.terminalPaneView.terminal', 'Terminal')}
           </Text>
@@ -242,14 +244,16 @@ const stylesSheet = themedStyleSheet((colors) => ({
   // A full touch target: tapping a heading is how the other pane takes the keys.
   paneHeading: {
     minHeight: PANE_HEADING_HEIGHT,
-    justifyContent: 'center',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
     paddingHorizontal: spacing.md,
     backgroundColor: colors.bgPanel,
     borderBottomWidth: 1,
     borderBottomColor: colors.borderSubtle
   },
   paneHeadingActive: { borderBottomColor: colors.textPrimary },
-  paneTitle: { color: colors.textSecondary, fontSize: typography.bodySize },
+  paneTitle: { flexShrink: 1, color: colors.textSecondary, fontSize: typography.bodySize },
   paneTitleActive: { color: colors.textPrimary, fontWeight: '600' },
   jumpLayer: {
     position: 'absolute',
