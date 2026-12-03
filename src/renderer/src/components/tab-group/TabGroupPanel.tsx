@@ -235,6 +235,8 @@ export default function TabGroupPanel({
           worktreeId={worktreeId}
           isFocused={isFocused}
           hasSplitGroups={hasSplitGroups}
+          touchesLeftEdge={touchesLeftEdge}
+          touchesRightEdge={touchesRightEdge}
           reserveClosedExplorerToggleSpace={reserveClosedExplorerToggleSpace}
           reserveCollapsedSidebarHeaderSpace={reserveCollapsedSidebarHeaderSpace}
           hoveredTabInsertion={hoveredTabInsertion}

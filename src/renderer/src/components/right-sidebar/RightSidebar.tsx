@@ -3,6 +3,7 @@ import { SidebarToggleIcon } from '@/components/icons/SidebarToggleIcon'
 import { useAppStore } from '@/store/index'
 import { useShallow } from 'zustand/react/shallow'
 import { cn } from '@/lib/class-names'
+import { selectBaselineCards } from '@/app-shell/appearance/baseline-cards-setting'
 import { useSidebarResize } from '@/hooks/useSidebarResize'
 import { Tooltip, TooltipTrigger, TooltipContent, TooltipProvider } from '@/components/ui/tooltip'
 import { ContextMenu, ContextMenuTrigger } from '@/components/ui/context-menu'
@@ -57,6 +58,7 @@ import { selectWorktreeCreationSurfaceShown } from '@/lib/workspace/creation/wor
 
 function RightSidebarInner(): React.JSX.Element {
   const t = useTranslate()
+  const card = useAppStore(selectBaselineCards)
   const contextPlugin = useActivityBarContextPlugin()
   const [sideContextMenuOpen, setSideContextMenuOpen] = useState(false)
   useUiLanguageRevision()
@@ -67,6 +69,7 @@ function RightSidebarInner(): React.JSX.Element {
   })
   const rightSidebarShortcut = useShortcutLabel('sidebar.right.toggle')
   const rightSidebarOpen = useAppStore((s) => s.rightSidebarOpen)
+  const panelBorder = rightSidebarOpen && 'border-l border-sidebar-border'
   const rightSidebarTab = useAppStore((s) => s.rightSidebarTab)
   const routeRequestId = useAppStore((s) => s.rightSidebarRouteRequestId)
   const routeFocusesVaultSearch = useAppStore((s) => s.rightSidebarRouteFocusesVaultSearch)
@@ -175,15 +178,17 @@ function RightSidebarInner(): React.JSX.Element {
     windowWidth,
     activityBarSideWidth
   )
-  const { containerRef, isResizing, onResizeStart } = useSidebarResize<HTMLDivElement>({
-    isOpen: rightSidebarOpen,
-    width: renderedRightSidebarWidth,
-    minWidth: RIGHT_SIDEBAR_MIN_WIDTH,
-    maxWidth,
-    deltaSign: -1,
-    renderedExtraWidth: activityBarSideWidth,
-    setWidth: setRightSidebarWidth
-  })
+  const { containerRef, isResizing, onResizeStart, separatorProps } =
+    useSidebarResize<HTMLDivElement>({
+      isOpen: rightSidebarOpen,
+      separatorLabel: card ? t('sidebar.hiddenProjects.settingsGroup', 'Sidebar') : undefined,
+      width: renderedRightSidebarWidth,
+      minWidth: RIGHT_SIDEBAR_MIN_WIDTH,
+      maxWidth,
+      deltaSign: -1,
+      renderedExtraWidth: activityBarSideWidth,
+      setWidth: setRightSidebarWidth
+    })
   const topActivityStripRef = useMeasuredWidth(setTopActivityStripWidth)
   const resizeHandleRef = useRef<HTMLDivElement | null>(null)
   // The grab continues 4 px past the handle into the panel; the workspace's scrollbars sit right at the seam.
@@ -318,11 +323,9 @@ function RightSidebarInner(): React.JSX.Element {
         )}
       >
         <div
-          className="flex flex-col flex-1 min-w-0 bg-sidebar overflow-hidden"
+          data-right-sidebar-chrome=""
+          className={cn('flex flex-col flex-1 min-w-0 bg-sidebar overflow-hidden', panelBorder)}
           {...seamBand}
-          style={{
-            borderLeft: rightSidebarOpen ? '1px solid var(--sidebar-border)' : 'none'
-          }}
         >
           {activityBarPosition === 'top' ? (
             <RightSidebarTopActivityBar
@@ -357,6 +360,7 @@ function RightSidebarInner(): React.JSX.Element {
         {rightSidebarOpen ? (
           <div
             ref={resizeHandleRef}
+            {...separatorProps}
             className={cn(
               'panel-drag-handle is-vertical is-edge-left absolute top-0 left-0 z-20 h-full w-1 cursor-col-resize',
               isResizing && 'is-dragging'

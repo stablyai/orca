@@ -11424,6 +11424,11 @@
               "i18n": "i18n",
               "translation": "çeviri"
             },
+            "desktopLayout": {
+              "card": "Card",
+              "title": "Düzen",
+              "description": "Çalışma alanı kenar çubuğu, sekmeler ve bölünmüş panellerin yerleşimini seçin."
+            },
             "leftSidebarAppearance": {
               "project": "proje",
               "background": "arka plan",

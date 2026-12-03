@@ -23,6 +23,13 @@ import { TitlebarMainStrip } from './chrome/TitlebarMainStrip'
 import type { AppChromeLayout } from './chrome/use-app-chrome-layout'
 import type { FloatingWorkspacePanelState } from '../components/floating-terminal/workspace/use-floating-workspace-panel'
 
+import './appearance/card-layout.css'
+import { selectBaselineCards } from './appearance/baseline-cards-setting'
+import {
+  useWorkspaceBoardPanel,
+  type WorkspaceBoardPanelState
+} from '@/components/sidebar/workspace-board/surface/useWorkspaceBoardPanel'
+
 // Skips the shell render each workspace switch causes; its props only change on toggle.
 const MemoFloatingTerminalToggleButton = memo(FloatingTerminalToggleButton)
 
@@ -67,10 +74,14 @@ type WorktreeSidebarScrollRefs = {
 
 function WorktreeSidebar({
   layout,
-  scrollRefs
+  scrollRefs,
+  board,
+  railActions
 }: {
   layout: AppChromeLayout
   scrollRefs: WorktreeSidebarScrollRefs
+  board: WorkspaceBoardPanelState
+  railActions: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   return (
@@ -92,6 +103,8 @@ function WorktreeSidebar({
       }
     >
       <Sidebar
+        board={board}
+        railActions={railActions}
         worktreeScrollOffsetRef={scrollRefs.scrollOffsetRef}
         worktreeScrollAnchorRef={scrollRefs.scrollAnchorRef}
       />
@@ -170,11 +183,49 @@ function ActivePage({ layout }: { layout: AppChromeLayout }): React.JSX.Element 
   )
 }
 
+function WorkspaceLeftColumn({
+  layout,
+  scrollRefs,
+  titlebarLeftControls,
+  card
+}: {
+  layout: AppChromeLayout
+  scrollRefs: WorktreeSidebarScrollRefs
+  titlebarLeftControls: React.ReactNode
+  card: boolean
+}): React.JSX.Element {
+  const board = useWorkspaceBoardPanel(layout.showSidebar)
+  const railActions =
+    card && layout.appRailVisible && layout.showSidebar && !layout.listHiddenByRailPage
+  return (
+    <AppShellLeftColumn
+      layout={layout}
+      titlebarLeftControls={titlebarLeftControls}
+      rail={
+        <AppRail
+          workspaceTools={railActions ? board : undefined}
+          listVisible={layout.showSidebar && layout.sidebarOpen}
+          style={layout.leftSidebarStyle}
+        />
+      }
+      list={
+        <WorktreeSidebar
+          layout={layout}
+          scrollRefs={scrollRefs}
+          board={board}
+          railActions={railActions}
+        />
+      }
+    />
+  )
+}
+
 export function AppWorkspaceShell(props: {
   layout: AppChromeLayout
   floatingWorkspace: FloatingWorkspacePanelState
 }): React.JSX.Element {
   const t = useTranslate()
+  const card = useAppStore(selectBaselineCards)
   const { layout, floatingWorkspace } = props
   const titlebarLeftControls = <TitlebarLeftControls layout={layout} />
   const pageColumnRef = useRef<HTMLDivElement | null>(null)
@@ -206,6 +257,7 @@ export function AppWorkspaceShell(props: {
     >
       <div
         className="flex flex-row flex-1 min-h-0 overflow-hidden"
+        data-desktop-layout={card ? 'card' : undefined}
         data-rail-page-active={layout.listHiddenByRailPage ? '' : undefined}
       >
         {/* Keep the non-workspace titlebar from spanning the right sidebar. */}
@@ -233,16 +285,11 @@ export function AppWorkspaceShell(props: {
             </div>
           ) : null}
           <div className="flex flex-row flex-1 min-h-0 overflow-hidden">
-            <AppShellLeftColumn
+            <WorkspaceLeftColumn
               layout={layout}
+              scrollRefs={sidebarScrollRefs}
               titlebarLeftControls={titlebarLeftControls}
-              rail={
-                <AppRail
-                  listVisible={layout.showSidebar && layout.sidebarOpen}
-                  style={layout.leftSidebarStyle}
-                />
-              }
-              list={<WorktreeSidebar layout={layout} scrollRefs={sidebarScrollRefs} />}
+              card={card}
             />
             <div
               className="flex flex-col flex-1 min-w-0 min-h-0 overflow-hidden"

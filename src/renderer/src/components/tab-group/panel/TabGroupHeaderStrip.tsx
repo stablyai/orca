@@ -23,6 +23,8 @@ type TabGroupHeaderStripProps = {
   worktreeId: string
   isFocused: boolean
   hasSplitGroups: boolean
+  touchesLeftEdge: boolean
+  touchesRightEdge: boolean
   reserveClosedExplorerToggleSpace: boolean
   reserveCollapsedSidebarHeaderSpace: boolean
   hoveredTabInsertion: HoveredTabInsertion | null
@@ -34,6 +36,8 @@ export function TabGroupHeaderStrip({
   worktreeId,
   isFocused,
   hasSplitGroups,
+  touchesLeftEdge,
+  touchesRightEdge,
   reserveClosedExplorerToggleSpace,
   reserveCollapsedSidebarHeaderSpace,
   hoveredTabInsertion
@@ -78,6 +82,8 @@ export function TabGroupHeaderStrip({
     <div
       className="flex h-(--workspace-tab-row-height) shrink-0 items-stretch border-b border-border bg-tab-bar"
       data-tab-group-strip-id={groupId}
+      data-outer-left-edge={touchesLeftEdge || undefined}
+      data-outer-right-edge={touchesRightEdge || undefined}
       data-worktree-id={worktreeId}
       onPointerDownCapture={holdTabStripPointerGesture}
     >

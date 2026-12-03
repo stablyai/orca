@@ -10588,6 +10588,11 @@
               "i18n": "i18n",
               "translation": "번역"
             },
+            "desktopLayout": {
+              "card": "Card",
+              "title": "레이아웃",
+              "description": "작업 공간 사이드바, 탭 및 분할 창의 배치를 선택합니다."
+            },
             "leftSidebarAppearance": {
               "project": "프로젝트",
               "background": "배경",

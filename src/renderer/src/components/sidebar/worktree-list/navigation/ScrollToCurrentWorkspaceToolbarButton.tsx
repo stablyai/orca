@@ -1,4 +1,6 @@
 import { Crosshair } from 'lucide-react'
+import { flushSync } from 'react-dom'
+import { useAppStore } from '@/store'
 import React from 'react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -27,7 +29,9 @@ function useReasonText(reason: SidebarRevealNoneReason | null): string | null {
 }
 
 /** Shows what is in front in the sidebar, in Projects or in Bots; off, with its reason, when nothing lists it. */
-export function ScrollToCurrentWorkspaceToolbarButton(): React.JSX.Element {
+export function ScrollToCurrentWorkspaceToolbarButton({
+  railTabStop
+}: { railTabStop?: boolean } = {}): React.JSX.Element {
   const t = useTranslate()
   const reasonText = useReasonText(useSidebarRevealUnavailableReason())
   const label = t('sidebar.revealCurrent.label', 'Reveal current')
@@ -40,12 +44,17 @@ export function ScrollToCurrentWorkspaceToolbarButton(): React.JSX.Element {
           variant="ghost"
           size="icon-xs"
           type="button"
+          data-app-rail-item={railTabStop !== undefined ? 'reveal' : undefined}
+          tabIndex={railTabStop === undefined ? undefined : railTabStop ? 0 : -1}
           aria-label={unavailable ? `${label}. ${reasonText}` : label}
           aria-disabled={unavailable || undefined}
           onClick={(event) => {
             if (unavailable) {
               event.preventDefault()
               return
+            }
+            if (railTabStop !== undefined && !useAppStore.getState().sidebarOpen) {
+              flushSync(() => useAppStore.getState().setSidebarOpen(true))
             }
             requestScrollToCurrentWorkspaceReveal()
           }}
@@ -56,7 +65,7 @@ export function ScrollToCurrentWorkspaceToolbarButton(): React.JSX.Element {
           <Crosshair className={cn('size-3.5', unavailable && 'opacity-50')} />
         </Button>
       </TooltipTrigger>
-      <TooltipContent side="top" sideOffset={4}>
+      <TooltipContent side={railTabStop === undefined ? 'top' : 'right'} sideOffset={4}>
         {unavailable ? (
           <span className="flex flex-col">
             <span>{label}</span>

@@ -150,6 +150,10 @@ export function useDocumentAppearance(): void {
       readDocument: (token) => computed.getPropertyValue(token),
       probe: browserColorProbe
     })
+    document.documentElement.toggleAttribute(
+      'data-editor-follows-default-app',
+      editorTheme === null && !appTheme
+    )
     paintCodeEditorColors(codeEditorTheme.override)
     useCodeEditorThemeStore.setState(codeEditorTheme)
   }, [appTheme, appPainted, editorTheme, pluginThemesLoaded, theme, dark])

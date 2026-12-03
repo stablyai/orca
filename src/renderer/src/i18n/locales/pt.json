@@ -6058,6 +6058,11 @@
               "i18n": "i18n",
               "translation": "tradução"
             },
+            "desktopLayout": {
+              "card": "Card",
+              "title": "Layout",
+              "description": "Escolha a disposição da barra lateral do espaço de trabalho, das abas e dos painéis divididos."
+            },
             "leftSidebarAppearance": {
               "project": "projeto",
               "background": "fundo",

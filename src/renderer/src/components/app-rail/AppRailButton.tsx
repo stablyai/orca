@@ -18,6 +18,8 @@ const APP_RAIL_ITEM_IDS = [
   'mobile',
   'customize',
   'more',
+  'reveal',
+  'board',
   'account'
 ] as const
 export type AppRailItemId = (typeof APP_RAIL_ITEM_IDS)[number]

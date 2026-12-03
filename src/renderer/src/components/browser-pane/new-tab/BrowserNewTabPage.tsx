@@ -240,7 +240,10 @@ function BrowserNewTabPageLayout({
 
 function BrowserNewTabScroller({ children }: { children: React.ReactNode }): React.JSX.Element {
   return (
-    <div className="scrollbar-sleek @container absolute inset-0 z-10 overflow-y-auto bg-background">
+    <div
+      data-browser-new-tab=""
+      className="scrollbar-sleek @container absolute inset-0 z-10 overflow-y-auto bg-background"
+    >
       <div className="mx-auto flex max-w-[680px] flex-col gap-8 px-3 pt-14 pb-12 @xs:px-6">
         {children}
       </div>

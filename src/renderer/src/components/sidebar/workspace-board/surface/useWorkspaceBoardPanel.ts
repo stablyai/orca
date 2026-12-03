@@ -41,7 +41,7 @@ export type WorkspaceBoardPanelState = {
   cancelWorkspaceBoardDragPreview: () => void
 }
 
-export function useWorkspaceBoardPanel(): WorkspaceBoardPanelState {
+export function useWorkspaceBoardPanel(enabled = true): WorkspaceBoardPanelState {
   const [workspaceBoardOpen, setWorkspaceBoardOpen] = useState(false)
   const [workspaceBoardDragPreviewOpen, setWorkspaceBoardDragPreviewOpen] = useState(false)
   const [workspaceBoardMenuOpen, setWorkspaceBoardMenuOpen] = useState(false)
@@ -157,9 +157,13 @@ export function useWorkspaceBoardPanel(): WorkspaceBoardPanelState {
   }, [closeWorkspaceBoard, workspaceBoardMenuOpen, workspaceBoardOpen])
 
   useEffect(() => {
+    if (!enabled) {
+      closeWorkspaceBoard()
+      return
+    }
     window.addEventListener(TOGGLE_WORKSPACE_BOARD_EVENT, toggleWorkspaceBoard)
     return () => window.removeEventListener(TOGGLE_WORKSPACE_BOARD_EVENT, toggleWorkspaceBoard)
-  }, [toggleWorkspaceBoard])
+  }, [enabled, closeWorkspaceBoard, toggleWorkspaceBoard])
 
   return {
     workspaceBoardOpen,

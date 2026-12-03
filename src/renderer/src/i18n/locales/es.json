@@ -10790,6 +10790,11 @@
               "i18n": "i18n",
               "translation": "traducción"
             },
+            "desktopLayout": {
+              "card": "Card",
+              "title": "Diseño",
+              "description": "Elige cómo se organizan la barra lateral del espacio de trabajo, las pestañas y los paneles divididos."
+            },
             "leftSidebarAppearance": {
               "project": "proyecto",
               "background": "fondo",

@@ -3,6 +3,8 @@ import { useLayoutEffect } from 'react'
 
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 
+import { getDesktopLayoutEntry } from './appearance-desktop-layout-search'
+import { DesktopLayoutSetting } from './DesktopLayoutSetting'
 import { AppearanceInterfaceSection } from './AppearanceInterfaceSection'
 import { AppearanceWindowSidebarSection } from './AppearanceWindowSidebarSection'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
@@ -113,6 +115,7 @@ export function AppearancePane({
 
   const interfaceSearchEntries = [
     { title: interfaceTitle },
+    ...(!isWebClient ? [getDesktopLayoutEntry()] : []),
     ...getThemeEntries(),
     ...getCodeEditorThemeEntries(),
     ...getZoomEntries(),
@@ -157,6 +160,13 @@ export function AppearancePane({
     <>
       {interfaceMatches ? (
         <SettingsGroup title={interfaceTitle}>
+          {!isWebClient && (
+            <DesktopLayoutSetting
+              value={settings.desktopLayoutTheme}
+              onChange={(desktopLayoutTheme) => updateSettings({ desktopLayoutTheme })}
+              forceVisible={interfaceLabelMatches}
+            />
+          )}
           <AppearanceInterfaceSection
             settings={settings}
             updateSettings={updateSettings}

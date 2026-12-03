@@ -47,6 +47,8 @@ const QuickOpen = lazy(() => import('../components/file-actions/quick-open/Quick
 const WorkspaceCleanupDialog = lazy(
   () => import('../components/workspace-cleanup/WorkspaceCleanupDialog')
 )
+const statusBarPlaceholderClass =
+  'h-6 min-h-[24px] shrink-0 border-t border-border bg-[var(--bg-titlebar,var(--card))]'
 const StatusBar = lazy(() =>
   import('../components/status-bar/StatusBar').then((module) => ({ default: module.StatusBar }))
 )
@@ -164,11 +166,7 @@ export const AppRootSurfaces = memo(function AppRootSurfaces(props: {
         </Suspense>
       ) : null}
       {statusBarVisible ? (
-        <Suspense
-          fallback={
-            <div className="h-6 min-h-[24px] shrink-0 border-t border-border bg-[var(--bg-titlebar,var(--card))]" />
-          }
-        >
+        <Suspense fallback={<div data-orca-status-bar="" className={statusBarPlaceholderClass} />}>
           <OverlayBoundary
             boundaryId="overlay.status-bar"
             resetKey={activeView}

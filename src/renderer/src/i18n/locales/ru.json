@@ -11807,6 +11807,11 @@
               "i18n": "i18n",
               "translation": "перевод"
             },
+            "desktopLayout": {
+              "card": "Card",
+              "title": "Макет",
+              "description": "Выберите расположение боковой панели рабочего пространства, вкладок и разделённых областей."
+            },
             "leftSidebarAppearance": {
               "project": "проект",
               "background": "фон",

@@ -1,0 +1,384 @@
+/* Card geometry adapted from Baseline (MIT). See resources/licenses/obsidian-baseline. */
+[data-desktop-layout='card'],
+[data-desktop-layout='card'] ~ [data-orca-status-bar] {
+  --card-frame: light-dark(var(--worktree-sidebar), var(--sidebar));
+  background-color: var(--card-frame);
+}
+
+[data-desktop-layout='card'] ~ [data-orca-status-bar] {
+  border-block-start-color: transparent;
+}
+
+[data-desktop-layout='card'] {
+  --card-gutter: calc(2 * var(--spacing));
+  --card-corner: var(--radius-md);
+  --card-shoulder: calc(var(--card-corner) + var(--spacing));
+  --card-page: var(--tab-active);
+  --app-header-height: calc(12 * var(--spacing));
+  --workspace-tab-row-height: calc(var(--app-header-height) - 2 * var(--spacing));
+
+  & [data-workspace-shell-content] {
+    margin-inline: var(--card-gutter);
+    margin-block-end: var(--card-gutter);
+  }
+
+  & .workspace-tab-drag-strip {
+    height: calc(2 * var(--spacing));
+    background-color: var(--card-frame);
+  }
+
+  & :is(.titlebar, .titlebar-left) {
+    height: var(--app-header-height);
+    min-height: var(--app-header-height);
+  }
+
+  & .titlebar-left:not(.titlebar-left-floating) {
+    box-shadow: none;
+  }
+  &:has(.settings-view-shell) .titlebar {
+    border-block-end-color: transparent;
+  }
+
+  & :is(.titlebar, .titlebar-left, .right-sidebar-header-drag) {
+    background-color: var(--card-frame);
+  }
+
+  & :is([data-tab-group-strip-id], #titlebar-tabs) {
+    --tab-active: var(--card-page);
+    --tab-inactive: transparent;
+    position: relative;
+    border-block-end-width: 0;
+    background-color: var(--card-frame);
+  }
+
+  & .workspace-sidebar-seam,
+  & [data-tab-strip-scroller] {
+    border-inline-width: 0;
+  }
+  & [data-app-left-column] nav:has([data-app-rail-item]) {
+    border-inline-end-width: 0;
+    background-color: var(--card-frame);
+  }
+  & [data-sidebar-content-shell] {
+    padding-inline: var(--card-gutter);
+  }
+  & [data-right-sidebar-chrome] {
+    --sidebar: var(--card-frame);
+    border-inline-start-width: 0;
+    margin-block-end: var(--card-gutter);
+    padding-inline-end: var(--card-gutter);
+  }
+  &
+    :is(
+      .right-sidebar-header-drag,
+      [data-orca-explorer-shell] > .border-b,
+      .editor-header,
+      [data-browser-navigation-row]
+    ) {
+    border-block-end-color: transparent;
+  }
+  & .editor-header {
+    border-block-end-width: 0;
+  }
+  & .markdown-preview {
+    padding-block: calc(8 * var(--spacing));
+  }
+  & .tab-active-indicator,
+  & [data-bot-home-accent] {
+    display: none;
+  }
+  & [data-tab-group-body-id]:not([data-translucent-tab-body]),
+  & .editor-header,
+  & [data-browser-new-tab],
+  & [data-browser-navigation-row],
+  & .markdown-preview {
+    background-color: var(--card-page);
+  }
+  & [data-native-chat-root]:not([data-native-chat-scheme]) {
+    --chat-pane: var(--card-page);
+    --chat-composer-base: var(--card-page);
+  }
+
+  /* A non-interactive top edge continues the tab into the page without moving retained panes. */
+  & [data-tab-group-strip-id] {
+    margin-block-end: var(--card-corner);
+  }
+  & [data-tab-group-strip-id]::after {
+    content: '';
+    position: absolute;
+    inset: 100% 0 auto;
+    height: var(--card-corner);
+    border-radius: var(--card-corner) var(--card-corner) 0 0;
+    background: var(--card-page);
+    pointer-events: none;
+  }
+
+  & [data-tab-group-strip-id]:not([data-outer-left-edge])::after {
+    border-top-left-radius: 0;
+  }
+  & [data-tab-group-strip-id]:not([data-outer-right-edge])::after {
+    border-top-right-radius: 0;
+  }
+
+  & [data-tab-group-strip-id]:not([data-outer-left-edge]) ~ [data-tab-group-body-id] {
+    border-bottom-left-radius: 0;
+  }
+  & [data-tab-group-strip-id]:not([data-outer-right-edge]) ~ [data-tab-group-body-id] {
+    border-bottom-right-radius: 0;
+  }
+
+  /* Continue the page across the separator, including its one-pixel tab-row hit-test clearance. */
+  & .tab-group-split-resize-handle.is-thin.is-vertical > .tab-group-split-grab::before {
+    content: '';
+    position: absolute;
+    inset: -1px auto 0 0;
+    width: 1px;
+    background: var(--card-page);
+    pointer-events: none;
+  }
+
+  & :is([data-tab-group-body-id], [data-retained-pane-host], [data-browser-overlay-tab-id]) {
+    overflow: clip;
+    border-end-start-radius: var(--card-corner);
+    border-end-end-radius: var(--card-corner);
+  }
+
+  &
+    .tab-group-split-resize-handle.is-thin:not(:hover, .is-dragging, :focus-visible)
+    > .panel-drag-handle-band::before {
+    opacity: 0;
+  }
+  & [data-sidebar-resize-handle]:focus-visible + div {
+    background-color: var(--ring);
+  }
+  & :is(.panel-drag-handle.is-edge-left, .tab-group-split-resize-handle.is-thin):focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: -1px;
+  }
+
+  & [data-tab-strip-scroller] {
+    gap: var(--card-gutter);
+    padding-inline: var(--card-shoulder);
+  }
+
+  & [data-tab-strip-scroller] > [data-tab-strip-slot]:not(:has([data-tab-rename-input])) {
+    flex: 0 1 auto;
+    inline-size: 200px;
+    min-inline-size: min(144px, 100%);
+    max-inline-size: 200px;
+  }
+  & [data-tab-strip-scroller] [data-tab-id] {
+    padding: 0 var(--card-gutter) var(--card-gutter) var(--card-shoulder);
+  }
+
+  /* A lone tab can shrink with its pane; scrolling it past its own shoulders serves no purpose. */
+  &
+    [data-single-tab]
+    > [data-tab-strip-scroller]
+    > [data-tab-strip-slot]:not(:has([data-tab-rename-input])) {
+    min-width: clamp(calc(10 * var(--spacing)), 100%, 144px);
+  }
+
+  /* The fixed Home has its own clip. Preserve its host-defined 40px minimum hit area. */
+  & [data-pinned-home-slot] > [data-tab-strip-slot] {
+    margin-inline: clamp(0px, calc(50cqi - var(--spacing) * 5), var(--card-shoulder));
+  }
+
+  & [data-tab-id] {
+    border: 0;
+    border-radius: var(--card-corner) var(--card-corner) 0 0;
+  }
+  & [data-tab-id][data-active='true'] {
+    --tab-active-indicator: transparent;
+    background-color: var(--card-page);
+  }
+  & [data-tab-id]:focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: -2px;
+  }
+
+  /* Keep a title preview inside the scroll clip and clear of the active page edge. */
+  &
+    [data-tab-strip-slot]:has(
+      > [data-tab-id][data-active='false'][data-slot='tooltip-trigger']:is(
+          [data-state='delayed-open'],
+          [data-state='instant-open']
+        )
+    ) {
+    position: relative;
+    &::before {
+      content: '';
+      position: absolute;
+      inset: 0 0 var(--spacing);
+      border-radius: var(--card-corner) var(--card-corner) var(--radius-sm) var(--radius-sm);
+      background-color: var(--worktree-sidebar-accent);
+      pointer-events: none;
+    }
+  }
+
+  /* Draw outside the slot to leave the tab's own insertion markers and hit box intact. */
+  & [data-active-tab-dock]::before,
+  & [data-active-tab-dock]::after {
+    content: '';
+    position: absolute;
+    inset: auto auto 0 100%;
+    width: var(--card-shoulder);
+    height: var(--card-shoulder);
+    background: radial-gradient(
+      circle at right top,
+      transparent calc(var(--card-shoulder) - 0.5px),
+      var(--card-page) var(--card-shoulder)
+    );
+    pointer-events: none;
+  }
+  & [data-tab-strip-slot][data-active-tab-dock]::before {
+    inset: auto 100% 0 auto;
+    background: radial-gradient(
+      circle at left top,
+      transparent calc(var(--card-shoulder) - 0.5px),
+      var(--card-page) var(--card-shoulder)
+    );
+  }
+
+  & [data-active-tab-docked='start'] > [data-active-tab-dock]::before,
+  & [data-active-tab-docked='end'] > [data-active-tab-dock]::after {
+    height: 100%;
+    background-color: var(--card-frame);
+    background-position: bottom;
+    background-repeat: no-repeat;
+    background-size: 100% var(--card-shoulder);
+  }
+
+  & [data-app-page-column] > .settings-view-shell {
+    column-gap: var(--card-gutter);
+    background: transparent;
+    & > aside {
+      border-inline-end-width: 0;
+    }
+    & > aside > .border-worktree-sidebar-divider:is(:has(> button), :has([role='combobox'])) {
+      border-block-end-color: transparent;
+    }
+    & > :not(aside) {
+      overflow: clip;
+      border-radius: var(--card-corner);
+      background: var(--card-page);
+    }
+  }
+
+  &
+    [data-native-chat-root]
+    .pane-title-bar[data-chromeless]
+    .pane-title-actions
+    button
+    > svg.lucide[fill='none'],
+  & .editor-header button > svg.lucide[fill='none'] {
+    width: calc(var(--spacing) * 3.5);
+    height: calc(var(--spacing) * 3.5);
+    stroke-width: 2;
+  }
+
+  & [data-contextual-tour-target='sidebar-navigation'] {
+    gap: 0;
+    padding-block: var(--spacing);
+    & button.w-full {
+      padding-block: var(--spacing);
+    }
+  }
+  & [data-sidebar-section-header] {
+    height: calc(7 * var(--spacing));
+    margin-block-start: var(--spacing);
+  }
+  & [data-sidebar-bots-split] {
+    padding-block-end: var(--spacing);
+  }
+  & [data-sidebar-bots-empty] {
+    padding: 0 var(--card-gutter) var(--card-gutter);
+    background: transparent;
+    box-shadow: none;
+  }
+  & [data-sidebar-bots-intro] {
+    @apply sr-only;
+  }
+  & [data-sidebar-bots-actions] {
+    margin-block-start: 0;
+    & button:not(:hover, :active, :focus-visible) {
+      color: var(--worktree-sidebar-accent-foreground);
+      background-color: var(--worktree-sidebar-accent);
+      border-color: transparent;
+      box-shadow: none;
+    }
+  }
+
+  & [data-worktree-card-active='primary']:not([data-worktree-card-selected]):not(:focus-visible) {
+    border-color: transparent;
+    box-shadow: none;
+    &:has([data-focused-agent-pane='true']:not([aria-hidden='true'] *)) {
+      background-color: transparent;
+    }
+  }
+  & [data-worktree-sidebar]:focus-visible [data-worktree-card-active='primary'] {
+    outline: 2px solid var(--worktree-sidebar-ring);
+    outline-offset: -2px;
+  }
+  & [data-workspace-agent-row] {
+    margin-inline-start: var(--card-gutter);
+    padding-inline-start: var(--card-gutter);
+  }
+  & [data-native-chat-root] .pane-title-bar[data-chromeless] {
+    padding-inline: var(--card-gutter);
+    & .pane-title-actions button:not(:hover, :focus-visible, [aria-pressed='true'])::before {
+      background: none;
+    }
+  }
+  & [data-native-chat-root] .native-chat-transcript-inset {
+    padding-block-start: calc(8 * var(--spacing));
+    & [data-native-chat-transcript-column] {
+      padding-inline: 0;
+    }
+  }
+  & [data-native-chat-root] .native-chat-composer-card {
+    border-radius: var(--card-corner);
+    &:not(.native-chat-composer-glow, :focus-within) {
+      box-shadow: none;
+    }
+    &:has([data-native-chat-prompt-editor]:focus-visible) {
+      outline: 1px solid var(--chat-focus-ring);
+    }
+  }
+
+  &
+    [data-sidebar-content-viewport]
+    :is([data-worktree-card-surface], [data-bot-sidebar-chat], [data-workspace-agent-row]) {
+    border-radius: var(--radius-sm);
+  }
+}
+
+:root.dark [data-desktop-layout='card'] :is([data-app-left-column], .settings-view-shell) {
+  --worktree-sidebar: var(--card-frame);
+}
+
+:root:is([data-theme-background], [data-window-material]) {
+  & [data-desktop-layout='card'],
+  & [data-desktop-layout='card'] ~ [data-orca-status-bar] {
+    --card-frame: transparent;
+  }
+  & [data-desktop-layout='card'] .workspace-sidebar-seam {
+    background-image: none;
+  }
+}
+
+@media (max-width: 48rem) {
+  [data-desktop-layout='card'] {
+    --card-gutter: var(--spacing);
+  }
+}
+
+@media (forced-colors: none) {
+  :root[data-editor-follows-default-app]
+    [data-desktop-layout='card']
+    [data-tab-group-body-id]
+    .monaco-editor {
+    --vscode-editor-background: var(--card-page);
+    --vscode-editorGutter-background: var(--card-page);
+  }
+}

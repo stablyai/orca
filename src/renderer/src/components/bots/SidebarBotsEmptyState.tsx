@@ -23,9 +23,12 @@ export function SidebarBotsEmptyState({ onNewBot }: { onNewBot: () => void }): J
     <ContextMenu>
       <ContextMenuTrigger asChild>
         {/* Opaque fill (not alpha) so the faces' ring can match the card and leave no halo. */}
-        <div className="mx-2 rounded-[10px] bg-(--bots-onboarding-card) p-3 shadow-xs ring-1 ring-foreground/[0.08] ring-inset [--bots-onboarding-card:var(--background)] dark:shadow-none dark:ring-foreground/10 dark:[--bots-onboarding-card:color-mix(in_srgb,var(--foreground)_7%,var(--sidebar))]">
+        <div
+          data-sidebar-bots-empty=""
+          className="mx-2 rounded-[10px] bg-(--bots-onboarding-card) p-3 shadow-xs ring-1 ring-foreground/[0.08] ring-inset [--bots-onboarding-card:var(--background)] dark:shadow-none dark:ring-foreground/10 dark:[--bots-onboarding-card:color-mix(in_srgb,var(--foreground)_7%,var(--sidebar))]"
+        >
           {/* The title wraps beside the faces, and drops below them before it would split a word. */}
-          <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5">
+          <div data-sidebar-bots-intro="" className="flex flex-wrap items-center gap-x-2 gap-y-1.5">
             <span className="flex shrink-0 -space-x-1" aria-hidden="true">
               {FACES.map((src) => (
                 <BotAvatarTile
@@ -40,7 +43,7 @@ export function SidebarBotsEmptyState({ onNewBot }: { onNewBot: () => void }): J
               {t('bots.section.emptyCardTitle', 'Your AI teammate')}
             </div>
           </div>
-          <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+          <div data-sidebar-bots-actions="" className="mt-2.5 flex flex-wrap items-center gap-1.5">
             <Button type="button" size="xs" onClick={onNewBot}>
               <Plus />
               {t('bots.section.newBot', 'New bot')}

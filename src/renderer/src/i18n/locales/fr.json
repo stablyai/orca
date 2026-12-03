@@ -11211,6 +11211,11 @@
               "i18n": "i18n",
               "translation": "traduction"
             },
+            "desktopLayout": {
+              "card": "Card",
+              "title": "Disposition",
+              "description": "Choisir l’agencement de la barre latérale de l’espace de travail, des onglets et des volets divisés."
+            },
             "leftSidebarAppearance": {
               "project": "projet",
               "background": "arrière-plan",

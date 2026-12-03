@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from
 
 type UseSidebarResizeOptions<T extends HTMLElement> = {
   isOpen: boolean
+  separatorLabel?: string
   width: number
   minWidth: number
   maxWidth: number
@@ -25,6 +26,7 @@ type UseSidebarResizeOptions<T extends HTMLElement> = {
 type UseSidebarResizeResult<T extends HTMLElement> = {
   containerRef: React.RefObject<T | null>
   isResizing: boolean
+  separatorProps?: React.HTMLAttributes<HTMLDivElement>
   onResizeStart: (event: React.MouseEvent) => void
 }
 
@@ -61,6 +63,7 @@ export function getNextSidebarResizeWidth({
 
 export function useSidebarResize<T extends HTMLElement>({
   isOpen,
+  separatorLabel,
   width,
   minWidth,
   maxWidth,
@@ -242,5 +245,28 @@ export function useSidebarResize<T extends HTMLElement>({
     [axis, measureMaxSize, measureStartSize, onDraftWidthChange, width]
   )
 
-  return { containerRef, isResizing, onResizeStart }
+  const separatorProps: React.HTMLAttributes<HTMLDivElement> | undefined = separatorLabel
+    ? {
+        role: 'separator',
+        tabIndex: 0,
+        'aria-label': separatorLabel,
+        'aria-orientation': axis === 'x' ? 'vertical' : 'horizontal',
+        'aria-valuemin': minWidth,
+        'aria-valuemax': maxWidth,
+        'aria-valuenow': width,
+        onKeyDown(event) {
+          const decrease = axis === 'x' ? 'ArrowLeft' : 'ArrowUp'
+          const increase = axis === 'x' ? 'ArrowRight' : 'ArrowDown'
+          if (event.key !== decrease && event.key !== increase) {
+            return
+          }
+          event.preventDefault()
+          event.stopPropagation()
+          const step = event.key === increase ? 16 : -16
+          setWidth(clampSidebarResizeWidth(width + step * deltaSign, minWidth, maxWidth))
+        }
+      }
+    : undefined
+
+  return { containerRef, isResizing, onResizeStart, separatorProps }
 }

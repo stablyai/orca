@@ -11421,6 +11421,11 @@
               "i18n": "i18n",
               "translation": "Übersetzung"
             },
+            "desktopLayout": {
+              "card": "Card",
+              "title": "Layout",
+              "description": "Anordnung von Arbeitsbereichsleiste, Tabs und geteilten Bereichen wählen."
+            },
             "leftSidebarAppearance": {
               "project": "Projekt",
               "background": "Hintergrund",
