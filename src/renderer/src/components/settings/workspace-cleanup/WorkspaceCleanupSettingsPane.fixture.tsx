@@ -1,3 +1,4 @@
+import { setRendererUiLanguage } from '@/i18n/i18n'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { getDefaultSettings } from '../../../../../shared/orca-profiles/constants'
 import { getDefaultWorkspaceCleanupRules } from '../../../../../shared/workspace-cleanup/workspace-cleanup-policy'
@@ -7,7 +8,17 @@ import { WorkspaceCleanupSettingsPane } from './WorkspaceCleanupSettingsPane'
 
 const settings = {
   ...getDefaultSettings('/Users/test'),
-  workspaceCleanupPolicy: { ...getDefaultWorkspaceCleanupRules(), merged: { enabled: true } }
+  uiLanguage: 'en' as const,
+  workspaceCleanupPolicy: {
+    ...getDefaultWorkspaceCleanupRules(),
+    merged: { enabled: true },
+    inactive: {
+      enabled: true,
+      afterDays: 14,
+      action: 'delete' as const,
+      discardLocalChanges: false
+    }
+  }
 }
 
 const startedAt = Date.parse('2026-11-16T09:00:00.000Z')
@@ -43,14 +54,22 @@ const report: WorkspaceCleanupReport = {
 }
 
 function setup(): void {
+  document.documentElement.dataset.cleanupPreviewCalls = '0'
   Object.assign(window.api, {
     runtime: {
       ...window.api.runtime,
-      call: async ({ method }: { method: string }) => ({
-        id: 'fixture',
-        ok: true,
-        result: method === 'workspaceCleanup.report' ? report : { evaluatedAt: 0, rows: [] }
-      })
+      call: async ({ method }: { method: string }) => {
+        if (method === 'workspaceCleanup.preview') {
+          const count = Number(document.documentElement.dataset.cleanupPreviewCalls ?? 0) + 1
+          document.documentElement.dataset.cleanupPreviewCalls = String(count)
+        }
+        return {
+          id: 'fixture',
+          ok: true,
+          result:
+            method === 'workspaceCleanup.report' ? report : { evaluatedAt: Date.now(), rows: [] }
+        }
+      }
     }
   })
 }
@@ -62,7 +81,9 @@ function Pane(): React.JSX.Element {
       hostScope={{ target: { kind: 'local' }, available: true }}
       settings={current}
       updateSettings={(updates) =>
-        useAppStore.setState((state) => ({ settings: { ...state.settings!, ...updates } }))
+        useAppStore.setState((state) =>
+          state.settings ? { settings: { ...state.settings, ...updates } } : state
+        )
       }
     />
   )
@@ -73,4 +94,93 @@ export const withActivity = defineFixture({
   store: { settings },
   setup,
   render: () => <Pane />
+})
+
+async function settle(): Promise<void> {
+  await new Promise<void>((resolve) =>
+    requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+  )
+}
+
+export const draftChanges = defineFixture({
+  width: 820,
+  store: { settings },
+  setup,
+  render: () => <Pane />,
+  interact: async (frame) => {
+    await setRendererUiLanguage('en')
+    await settle()
+    const document = frame.ownerDocument
+    document
+      .querySelector<HTMLButtonElement>('[role="switch"][aria-label="Delete unchanged workspaces"]')
+      ?.click()
+    document
+      .querySelector<HTMLButtonElement>(
+        '[role="checkbox"][aria-label="Discard local changes in abandoned workspaces"]'
+      )
+      ?.click()
+    await settle()
+  }
+})
+
+export const discardConfirmationEmpty = defineFixture({
+  width: 820,
+  store: { settings },
+  setup,
+  render: () => <Pane />,
+  interact: async (frame) => {
+    await setRendererUiLanguage('en')
+    await settle()
+    const document = frame.ownerDocument
+    document
+      .querySelector<HTMLButtonElement>(
+        '[role="checkbox"][aria-label="Discard local changes in abandoned workspaces"]'
+      )
+      ?.click()
+    await settle()
+    Array.from(document.querySelectorAll('button'))
+      .find((button) => button.textContent?.trim() === 'Apply changes')
+      ?.click()
+    await settle()
+  }
+})
+
+export const staleDiscardConfirmation = defineFixture({
+  width: 820,
+  store: { settings },
+  setup,
+  render: () => <Pane />,
+  interact: async (frame) => {
+    await setRendererUiLanguage('en')
+    await settle()
+    const document = frame.ownerDocument
+    document
+      .querySelector<HTMLButtonElement>(
+        '[role="checkbox"][aria-label="Discard local changes in abandoned workspaces"]'
+      )
+      ?.click()
+    await settle()
+    Array.from(document.querySelectorAll('button'))
+      .find((button) => button.textContent?.trim() === 'Apply changes')
+      ?.click()
+    await settle()
+    useAppStore.setState((state) => {
+      const current = state.settings
+      if (!current) {
+        return state
+      }
+      const rules = current.workspaceCleanupPolicy ?? getDefaultWorkspaceCleanupRules()
+      return {
+        settings: {
+          ...current,
+          workspaceCleanupPolicy: { ...rules, inactive: { ...rules.inactive, afterDays: 1 } }
+        }
+      }
+    })
+    await settle()
+    Array.from(document.querySelectorAll('button'))
+      .find((button) => button.textContent?.trim() === 'Allow discarding local changes')
+      ?.click()
+    await settle()
+  }
 })

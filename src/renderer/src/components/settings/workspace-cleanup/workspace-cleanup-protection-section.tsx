@@ -1,3 +1,4 @@
+import { Checkbox } from '../../ui/checkbox'
 import { useTranslate } from '@/i18n/use-translate'
 import { SettingsRow, SettingsSwitchRow } from '../form-controls/SettingsFormControls'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
@@ -8,11 +9,17 @@ import { getWorkspaceCleanupSettingsSearchParts } from './workspace-cleanup-sett
 export function WorkspaceCleanupProtectionSection({
   keepIgnoredFiles,
   disabled,
-  onToggleKeepIgnoredFiles
+  onToggleKeepIgnoredFiles,
+  discardLocalChanges = false,
+  supportsDiscardLocalChanges = false,
+  onToggleDiscardLocalChanges
 }: {
   keepIgnoredFiles: boolean
   disabled: boolean
   onToggleKeepIgnoredFiles: () => void
+  discardLocalChanges?: boolean
+  supportsDiscardLocalChanges?: boolean
+  onToggleDiscardLocalChanges?: () => void
 }): React.JSX.Element {
   const t = useTranslate()
   const search = getWorkspaceCleanupSettingsSearchParts()
@@ -21,8 +28,8 @@ export function WorkspaceCleanupProtectionSection({
       <SettingsRow
         label={t('components.settings.workspaceCleanup.protection.alwaysKeptLabel', 'Always kept')}
         description={t(
-          'components.settings.workspaceCleanup.protection.alwaysKeptList',
-          'Pinned workspaces, running agents or terminals, unsaved editor changes, uncommitted changes, unpushed commits.'
+          'components.settings.workspaceCleanup.protection.alwaysKeptCore',
+          'Pinned workspaces, running agents or terminals, and unsaved editor changes are always protected. Uncommitted files and unpushed commits also protect a workspace unless discarding abandoned local changes is enabled.'
         )}
         control={null}
       />
@@ -35,6 +42,22 @@ export function WorkspaceCleanupProtectionSection({
           onChange={onToggleKeepIgnoredFiles}
         />
       </SearchableSetting>
+      {supportsDiscardLocalChanges ? (
+        <SearchableSetting {...search.discardLocalChanges}>
+          <SettingsRow
+            label={search.discardLocalChanges.title}
+            description={search.discardLocalChanges.description}
+            control={
+              <Checkbox
+                aria-label={search.discardLocalChanges.title}
+                checked={discardLocalChanges}
+                disabled={disabled}
+                onCheckedChange={onToggleDiscardLocalChanges}
+              />
+            }
+          />
+        </SearchableSetting>
+      ) : null}
     </SettingsGroup>
   )
 }

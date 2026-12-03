@@ -9,6 +9,7 @@ import { isWorktreeTrashPath } from './worktree-trash'
 
 const RECORDS_FILE_NAME = 'orca-worktree-removals.json'
 const RECORDS_VERSION = 1
+const CLEANUP_DISCARD_RECORDS_VERSION = 2
 
 /** Accepted choices needed to resume this host's removal after a restart. */
 export type WorktreeRemovalRecord = {
@@ -26,6 +27,8 @@ export type WorktreeRemovalRecord = {
   gitdir?: string
   deleteBranch: boolean
   force: boolean
+  /** Automatic discard needs fresh policy checks before any resumed deletion of the original path. */
+  cleanupDiscard?: true
   requestedAt: number
   /** Cleanup failed; files, Git ownership or metadata may still need an explicit retry. */
   failure?: WorktreeRemovalFailure
@@ -69,6 +72,7 @@ function parseRecord(value: unknown): WorktreeRemovalRecord | null {
     typeof value.head !== 'string' ||
     typeof value.deleteBranch !== 'boolean' ||
     typeof value.force !== 'boolean' ||
+    (value.cleanupDiscard !== undefined && value.cleanupDiscard !== true) ||
     typeof value.requestedAt !== 'number'
   ) {
     return null
@@ -83,6 +87,7 @@ function parseRecord(value: unknown): WorktreeRemovalRecord | null {
     head: value.head,
     deleteBranch: value.deleteBranch,
     force: value.force,
+    ...(value.cleanupDiscard === true ? { cleanupDiscard: true as const } : {}),
     requestedAt: value.requestedAt,
     ...(typeof value.gitdir === 'string' && value.gitdir ? { gitdir: value.gitdir } : {}),
     ...(failure ? { failure } : {})
@@ -97,7 +102,11 @@ export async function readWorktreeRemovalRecords(
   directory: string
 ): Promise<WorktreeRemovalRecord[]> {
   const parsed = await readSidecarSnapshot(worktreeRemovalRecordsFile(directory))
-  if (!isRecord(parsed) || parsed.version !== RECORDS_VERSION || !Array.isArray(parsed.removals)) {
+  if (
+    !isRecord(parsed) ||
+    (parsed.version !== RECORDS_VERSION && parsed.version !== CLEANUP_DISCARD_RECORDS_VERSION) ||
+    !Array.isArray(parsed.removals)
+  ) {
     return []
   }
   return parsed.removals.flatMap((entry) => parseRecord(entry) ?? [])
@@ -116,7 +125,9 @@ export function writeWorktreeRemovalRecords(
       return
     }
     await writeSidecarSnapshot(file, {
-      version: RECORDS_VERSION,
+      version: removals.some((record) => record.cleanupDiscard)
+        ? CLEANUP_DISCARD_RECORDS_VERSION
+        : RECORDS_VERSION,
       removals
     } satisfies PersistedWorktreeRemovalRecords)
     committed?.()

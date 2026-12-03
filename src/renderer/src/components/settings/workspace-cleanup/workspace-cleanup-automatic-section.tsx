@@ -64,13 +64,14 @@ function formatLastRun(
   }
   return run.freedBytes > 0
     ? t(
-        'components.settings.workspaceCleanup.status.lastRunFreed',
-        'Last run {{when}} removed {{count}} workspaces and freed {{size}}.',
+        'components.settings.workspaceCleanup.status.lastRunRemovedData',
+        'Last run {{when}} removed {{count}} workspaces containing approximately {{size}} of data.',
         {
           when,
           count: removed,
           size: formatBytes(run.freedBytes),
-          defaultValue_one: 'Last run {{when}} removed 1 workspace and freed {{size}}.'
+          defaultValue_one:
+            'Last run {{when}} removed 1 workspace containing approximately {{size}} of data.'
         }
       )
     : t(
