@@ -22,6 +22,7 @@ export type JournalDomainMaintenanceResult =
   | JournalDerivedJsonCleanup
 
 const RETIRED_PAGE_BYTES = 1024 * 1024
+const PROVIDER_COMPACTION_ROWS = { name: 'journal_provider_compactions', key: 'item_id' }
 // Only a ready head naming another epoch proves retirement; import shells have no epoch.
 export const JOURNAL_EPOCH_TABLES: readonly {
   name: string
@@ -54,7 +55,7 @@ export const JOURNAL_EPOCH_TABLES: readonly {
   },
   { name: 'journal_send_receipts', key: 'message_id', payload: ['payload_json'] },
   { name: 'journal_settlements', key: 'settlement_id' },
-  { name: 'journal_provider_compactions', key: 'item_id' },
+  PROVIDER_COMPACTION_ROWS,
   { name: 'journal_input_end_observations', key: 'source_item_key', payload: ['observation_json'] },
   {
     name: 'journal_queue_cards',
@@ -72,22 +73,32 @@ export function pruneJournalDomainRetiredPage(
   target: { sessionId: string; epoch: string | null; generation: number }
 ): JournalDomainMaintenanceResult {
   const head = db
-    .prepare('SELECT epoch FROM journal_chat_state WHERE session_id=? AND epoch IS NOT NULL')
+    .prepare('SELECT epoch FROM journal_chat_state WHERE session_id=?')
     .get(target.sessionId)
-  if (!head) {
-    // No ready head proves which epoch is current; forgotten chats are discarded separately.
+  if (head?.epoch === null) {
     settleJournalRetirePending(db, target.sessionId, target.generation)
     return { kind: 'domain-retired', deleted: 0, more: false }
   }
-  if (head.epoch !== target.epoch) {
+  if (head && head.epoch !== target.epoch) {
     // The change that moved the head also re-enqueued it for the next pass.
     return { kind: 'domain-retired', deleted: 0, more: false }
   }
-  const held = journalForkStageEpochs(db, target.sessionId)
+  const held = head ? journalForkStageEpochs(db, target.sessionId) : []
+  // A downgraded writer may have removed the head while leaving the compaction rows.
+  const tables: typeof JOURNAL_EPOCH_TABLES = head
+    ? JOURNAL_EPOCH_TABLES
+    : [PROVIDER_COMPACTION_ROWS]
+  const epochRanges = head
+    ? [
+        'AND epoch<? AND epoch NOT IN (SELECT value FROM json_each(?))',
+        'AND epoch>? AND epoch NOT IN (SELECT value FROM json_each(?))'
+      ]
+    : ['']
+  const epochBindings = head ? [target.epoch, JSON.stringify(held)] : []
   const start = performance.now()
   let deleted = 0
   let bytes = 0
-  for (const { name, key, payload } of JOURNAL_EPOCH_TABLES) {
+  for (const { name, key, payload } of tables) {
     const columns = ['session_id', 'epoch', ...(key ? key.split(',') : [])]
     const sizes = [...columns, ...(payload ?? [])]
       .map((column) => `COALESCE(octet_length(${column}),0)`)
@@ -96,13 +107,13 @@ export function pruneJournalDomainRetiredPage(
       `DELETE FROM ${name} WHERE ${columns.map((column) => `${column}=?`).join(' AND ')}`
     )
     // Separate ranges seek past the current epoch rather than scanning its live rows.
-    for (const comparison of ['<', '>']) {
+    for (const range of epochRanges) {
       // octet_length(column) reads stored lengths without loading overflow payloads.
       const rows = db
         .prepare(`SELECT ${columns.join(',')},${sizes} AS work_bytes FROM ${name}
-        WHERE session_id=? AND epoch${comparison}? AND epoch NOT IN (SELECT value FROM json_each(?))
+        WHERE session_id=? ${range}
         LIMIT ?`)
-        .all(target.sessionId, target.epoch, JSON.stringify(held), 50 - deleted)
+        .all(target.sessionId, ...epochBindings, 50 - deleted)
       for (const row of rows) {
         const size = Number(row.work_bytes)
         if (deleted > 0 && bytes + size > RETIRED_PAGE_BYTES) {

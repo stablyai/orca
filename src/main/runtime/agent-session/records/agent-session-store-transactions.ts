@@ -286,8 +286,8 @@ export class AgentSessionStoreTransactions {
     adopt?: () => void
   ): void {
     if (writes) {
-      const heldBefore =
-        this.published.records.size > 0 || this.published.unreadableRecords.size > 0
+      const publication = withoutInstructionsOnlyWrites(writes, published, draft)
+      const held = this.published.records.size > 0 || this.published.unreadableRecords.size > 0
       const changes = agentSessionStoreCacheChanges(published, draft, writes)
       if (changes.senderIdentity) {
         this.senderIdentityRevision++
@@ -314,10 +314,10 @@ export class AgentSessionStoreTransactions {
       }
       // Cleanup can delete the last chat, so held flips both ways.
       const heldNow = this.published.records.size > 0 || this.published.unreadableRecords.size > 0
-      if (heldBefore !== heldNow) {
+      if (held !== heldNow) {
         this.heldChangeListeners.forEach((listener) => listener())
       }
-      this.recordsChanged.notify(withoutInstructionsOnlyWrites(writes, published, draft))
+      this.recordsChanged.notify(publication)
     }
   }
 }

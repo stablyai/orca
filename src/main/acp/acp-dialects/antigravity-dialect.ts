@@ -225,7 +225,7 @@ function noticeFailure(notice: string, at: number) {
 // agy lists a user's own `goal` beside its built-in and marks neither, so any namesake withholds it.
 const AGY_GOAL_DESCRIPTION = 'Run until the specified goal is completely finished.'
 
-export const ANTIGRAVITY_ACP_DIALECT: AcpDialect = {
+export const ANTIGRAVITY_ACP_DIALECT: AcpDialect & { manualCompactionProvider: 'antigravity' } = {
   // With forms, ask_question carries a write-in field per question; permissions cannot carry text.
   clientCapabilities: { elicitation: { form: {} } },
   request: (method, params) =>

@@ -175,15 +175,21 @@ export function acpCompactionEnd(
     return [end('cancellation')]
   }
   const failure = verdict.failure
-  const provider = input.dialect.manualCompactionProvider
+  const antigravity =
+    'manualCompactionProvider' in input.dialect &&
+    input.dialect.manualCompactionProvider === 'antigravity'
   const body =
     verdict.outcome === 'success' || !failure
       ? {
           kind: 'status' as const,
           text: 'Context compacted',
           presentation: 'compaction' as const,
-          ...(verdict.outcome === 'success' && provider
-            ? { compactionEvidence: { root: agentSessionCompactionRoot(provider, input.thread) } }
+          ...(verdict.outcome === 'success' && antigravity
+            ? {
+                compactionEvidence: {
+                  root: agentSessionCompactionRoot('antigravity', input.thread)
+                }
+              }
             : {})
         }
       : {

@@ -26,9 +26,9 @@ export function migrateJournalDomainSchema(db: Database.Database): void {
   }
   ensureJournalAdditiveColumns(db)
   ensureJournalTextTailTable(db)
+  ensureJournalRetirePending(db, (run) => runJournalTransaction(db, run))
   ensureJournalLookupIndexes(db, stored < 1)
   ensureJournalConnectorRepliesSchema(db)
-  ensureJournalRetirePending(db, (run) => runJournalTransaction(db, run))
 }
 
 const ADDITIVE_COLUMNS = [

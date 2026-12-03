@@ -1,6 +1,7 @@
 import type { AgentSessionStoreCommand } from './agent-session-store-command'
 import type { AgentSessionStoreTransactions } from './agent-session-store-transactions'
 import type { AgentSessionRecordCommand } from './agent-session-record-command'
+import { agentSessionRecordStamp } from './agent-session-instructions-receipt'
 
 export abstract class AgentSessionRecordPublication {
   constructor(protected readonly transactions: AgentSessionStoreTransactions) {}
@@ -34,9 +35,9 @@ export abstract class AgentSessionRecordPublication {
     this.transactions.state.records.size +
     [...this.transactions.state.unreadableRecords.values()].filter((row) => row.conversation).length
 
-  /** The record's frozen row: a commit that writes it replaces it, so identity says it changed. */
+  /** Changes with the record notifications, including when the listener missed a commit. */
   recordStamp = (sessionId: string): object | undefined =>
-    this.transactions.state.records.get(sessionId) ??
+    agentSessionRecordStamp(this.transactions.state.records.get(sessionId)) ??
     this.transactions.state.unreadableRecords.get(sessionId)
 
   protected commitRecordCommand<C extends AgentSessionRecordCommand>(

@@ -62,7 +62,27 @@ CREATE TABLE IF NOT EXISTS journal_provider_compactions (
   PRIMARY KEY(session_id,epoch,item_id)
 ) WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS journal_provider_compactions_latest
-  ON journal_provider_compactions(session_id,epoch,provider_root,sequence DESC);`
+  ON journal_provider_compactions(session_id,epoch,provider_root,sequence DESC);
+CREATE TRIGGER IF NOT EXISTS journal_provider_compactions_head_deleted
+AFTER DELETE ON journal_chat_state
+WHEN EXISTS (SELECT 1 FROM journal_provider_compactions WHERE session_id=OLD.session_id)
+BEGIN
+  INSERT INTO journal_retire_pending(session_id,generation) VALUES(OLD.session_id,1)
+  ON CONFLICT(session_id) DO UPDATE SET generation=generation+1;
+END;
+CREATE TRIGGER IF NOT EXISTS journal_provider_compactions_older_retire
+AFTER DELETE ON journal_retire_pending
+WHEN NOT EXISTS (SELECT 1 FROM journal_chat_state WHERE session_id=OLD.session_id)
+  AND EXISTS (SELECT 1 FROM journal_provider_compactions WHERE session_id=OLD.session_id)
+BEGIN
+  DELETE FROM journal_provider_compactions WHERE (session_id,epoch,item_id) IN (
+    SELECT session_id,epoch,item_id FROM journal_provider_compactions WHERE session_id=OLD.session_id
+    ORDER BY epoch,item_id LIMIT 50
+  );
+  INSERT INTO journal_retire_pending(session_id,generation)
+    SELECT OLD.session_id,OLD.generation+1
+    WHERE EXISTS (SELECT 1 FROM journal_provider_compactions WHERE session_id=OLD.session_id);
+END;`
 
 /** Lookup indexes added without a user_version change. */
 export function ensureJournalLookupIndexes(

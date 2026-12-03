@@ -1,6 +1,8 @@
 import { afterEach, expect, it } from 'vitest'
 import Database from '../../sqlite/sync-database'
 import { migrateJournalDomainSchema } from './journal-domain-schema'
+import { settleJournalRetirePending } from './database/journal-retire-pending'
+import { recordJournalProviderCompaction } from './journal-provider-compactions'
 import { applyJournalWriterEffect } from './journal-writer-effects'
 import { applyJournalSqlMaintenance } from './journal-sql-maintenance'
 import { readJournalSqlDatabase } from './journal-sql-database-read'
@@ -114,6 +116,63 @@ function forget(
 
 const count = (db: Database.Database, sql: string): number =>
   Number(db.prepare(`SELECT COUNT(*) AS count FROM ${sql}`).get()?.count)
+
+it('finishes retiring compaction evidence after an older writer deletes the chat head', () => {
+  const db = journal()
+  const sessionId = 'gone-chat'
+  const pending = () =>
+    db.prepare('SELECT generation FROM journal_retire_pending WHERE session_id=?').get(sessionId)
+  inTransaction(db, () => {
+    for (let sequence = 1; sequence <= 125; sequence++) {
+      recordJournalProviderCompaction(
+        db,
+        { sessionId, epoch: 'current' },
+        'root',
+        `boundary-${sequence}`,
+        sequence
+      )
+    }
+    recordJournalProviderCompaction(
+      db,
+      { sessionId: 'kept-chat', epoch: 'current' },
+      'root',
+      'kept-boundary',
+      1
+    )
+    // The older writer settled the previous retired-epoch pass before deleting the head.
+    settleJournalRetirePending(db, sessionId, Number(pending()?.generation))
+    db.prepare('DELETE FROM journal_chat_state WHERE session_id=?').run(sessionId)
+  })
+
+  const orphanCount = () => count(db, "journal_provider_compactions WHERE session_id='gone-chat'")
+  expect(orphanCount()).toBe(125)
+  expect(pending()).toBeDefined()
+
+  // Its no-head pass still uses the old settle operation.
+  inTransaction(db, () => settleJournalRetirePending(db, sessionId, Number(pending()?.generation)))
+  expect(orphanCount()).toBe(75)
+  const prune = () =>
+    inTransaction(db, () =>
+      applyJournalSqlMaintenance(db, {
+        kind: 'domain-retired-prune',
+        sessionId,
+        epoch: null,
+        generation: Number(pending()?.generation)
+      })
+    )
+  for (let page = 0; pending() && page <= 75; page++) {
+    const before = orphanCount()
+    prune()
+    const left = orphanCount()
+    expect(before - left).toBeLessThanOrEqual(50)
+    if (before > 0) {
+      expect(left).toBeLessThan(before)
+    }
+  }
+  expect(pending()).toBeUndefined()
+  expect(orphanCount()).toBe(0)
+  expect(count(db, "journal_provider_compactions WHERE session_id='kept-chat'")).toBe(1)
+})
 
 it('deletes an idle chat with its tab, then every journal row in background pages, keeping its legacy revision', async () => {
   const db = journal()

@@ -129,8 +129,15 @@ export function writeJournalDomainCurrentItem(
   })
   const next = stopNote.item
   const sequence = input.writtenSequence ?? next.sequence
-  if (compactionRoot && !input.previous && !input.hidden && isRootAgentJournalItem(item)) {
-    recordJournalProviderCompaction(db, target, compactionRoot, item.itemId, sequence)
+  if (compactionRoot && !input.hidden && isRootAgentJournalItem(item)) {
+    // History may have placed the status before its live evidence arrived, on either side of a clear.
+    recordJournalProviderCompaction(
+      db,
+      target,
+      compactionRoot,
+      item.itemId,
+      input.previous?.item.sequence ?? sequence
+    )
   }
   const failure = journalDomainQueueFailure(db, target, item, input.previous?.item, sequence)
   const previousReport =

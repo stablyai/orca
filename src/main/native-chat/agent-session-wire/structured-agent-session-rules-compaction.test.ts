@@ -27,7 +27,10 @@ import {
   CAPTURED_COMPACT_STOPPED_THEN_SEND
 } from '../../claude/fixtures/claude-captured-compact-frames.test-fixture'
 import { createClaudeJournalTranslator } from '../../claude/structured/journal/claude-structured-journal-translation'
-import { CodexJournalCompactions } from '../../codex/structured/journal/codex-structured-journal-compactions'
+import {
+  CodexJournalCompactions,
+  codexCompactionKey
+} from '../../codex/structured/journal/codex-structured-journal-compactions'
 import {
   closeTestAgentSessionDatabase,
   openTestAgentSessionDatabase,
@@ -207,6 +210,17 @@ it.each([
       expect(await first.taken()).toBe(true)
       await feed('failure')
       expect((await claim('after-failure')).sent).toBe('Next question')
+      if (provider === 'codex') {
+        await journal.appendItem(
+          {
+            provider: 'orca',
+            clientMessageId: `codex-compaction:${codexCompactionKey(handle.nativeId, 'compaction')}`
+          },
+          { kind: 'status', text: 'Context compacted', presentation: 'compaction' },
+          { fence, turnScope: scope, recovered: true }
+        )
+        expect(await journal.reads.providerCompaction(root)).toBeNull()
+      }
       await feed(compaction)
       const boundary = await journal.reads.providerCompaction(root)
       expect(boundary).not.toBeNull()
@@ -240,8 +254,10 @@ it.each([
       expect(refreshed.sent).toContain('Follow the new rules.')
       const changed: string[] = []
       store.onRecordsChanged((ids) => changed.push(...ids))
+      const stamp = store.recordStamp(sessionId)
       expect(await refreshed.taken()).toBe(true)
       expect(changed).toEqual([])
+      expect(store.recordStamp(sessionId)).toBe(stamp)
       if (provider !== 'antigravity') {
         await feed('repeat')
         expect(await journal.reads.providerCompaction(root)).toBe(boundary)
@@ -261,6 +277,7 @@ it.each([
       expect(switched.instructionsKey).toBeUndefined()
       expect(switched.instructionsDelivery).toBeUndefined()
       expect(changed).toContain(sessionId)
+      expect(store.recordStamp(sessionId)).not.toBe(stamp)
     } finally {
       try {
         await journal?.close()

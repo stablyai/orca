@@ -65,7 +65,6 @@ export type JournalSqlPointRead = {
         compareSubmissions: boolean
       }
     | { kind: 'saved-content' }
-    | { kind: 'provider-compaction'; root: string }
     | { kind: 'conversation-outline'; budgetBytes: number }
     | { kind: 'rewind-target'; itemId: string }
     | { kind: 'rewind-cut'; target: JournalRewindSelection }
@@ -113,7 +112,6 @@ export type JournalSqlPointReadResult =
   | { kind: 'rewind-cut'; cut: JournalRewindCut | null }
   | { kind: 'fork-boundary'; boundary: JournalForkBoundary }
   | { kind: 'saved-content'; content: JournalSavedContent }
-  | { kind: 'provider-compaction'; boundary: string | null }
   | {
       kind: 'conversation-outline'
       outline: AgentSessionConversationOutline

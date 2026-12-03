@@ -37,9 +37,20 @@ import {
   readJournalDomainAcpHistoryRows
 } from './journal-domain-acp-history'
 
-export type { JournalSqlPointRead, JournalSqlPointReadResult } from './journal-sql-point-read-types'
-import type { JournalSqlPointRead, JournalSqlPointReadResult } from './journal-sql-point-read-types'
+import type {
+  JournalSqlPointRead as BasePointRead,
+  JournalSqlPointReadResult as BasePointReadResult
+} from './journal-sql-point-read-types'
 import { readJournalProviderCompaction } from './journal-provider-compactions'
+
+export type JournalSqlPointRead = {
+  sessionId: string
+  operation: BasePointRead['operation'] | { kind: 'provider-compaction'; root: string }
+}
+
+export type JournalSqlPointReadResult =
+  | BasePointReadResult
+  | { kind: 'provider-compaction'; boundary: string | null }
 
 /** Point procedures decode only the named entity and its captured incarnations. */
 export function readJournalSqlPoint(

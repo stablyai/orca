@@ -110,7 +110,15 @@ export function withoutAgentSessionInstructionsKey(record: AgentSessionRecord): 
   return rest
 }
 
-/** Publishing a same-key compaction receipt would needlessly rebuild the orchestration graph. */
+const instructionReceiptStamps = new WeakMap<AgentSessionRecord, AgentSessionRecord>()
+
+export function agentSessionRecordStamp(
+  record: AgentSessionRecord | undefined
+): AgentSessionRecord | undefined {
+  return record && (instructionReceiptStamps.get(record) ?? record)
+}
+
+/** A receipt-only commit leaves both notifications and the stamp they describe unchanged. */
 export function withoutInstructionsOnlyWrites(
   writes: AgentSessionStoreRowWrites,
   previous: Pick<AgentSessionStoreState, 'records'>,
@@ -122,7 +130,7 @@ export function withoutInstructionsOnlyWrites(
     const after = next.records.get(id)
     const delivery = after?.instructionsDelivery
     const prior = before?.instructionsDelivery
-    return !(
+    if (
       before &&
       after &&
       before.instructionsKey === after.instructionsKey &&
@@ -133,7 +141,11 @@ export function withoutInstructionsOnlyWrites(
         { ...before, instructionsDelivery: undefined },
         { ...after, instructionsDelivery: undefined }
       )
-    )
+    ) {
+      instructionReceiptStamps.set(after, instructionReceiptStamps.get(before) ?? before)
+      return false
+    }
+    return true
   })
   return changed.length === upsert.length
     ? writes

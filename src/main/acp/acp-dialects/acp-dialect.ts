@@ -304,8 +304,6 @@ export type AcpDialect = {
   hookBlock?(meta: unknown): AcpHookBlock | undefined
   failedTurnText?(stopReason: string): string
   compactionReply?(text: string): AcpCompactionReply | undefined
-  /** This provider's settled manual command confirms a root compaction. */
-  manualCompactionProvider?: 'antigravity'
   /** Context tokens left after a compaction, as its reply states them. */
   compactedContextTokens?(reply: string): number | undefined
   /** Compaction's `usage_update` reports the summarization call, not the compacted context. */
