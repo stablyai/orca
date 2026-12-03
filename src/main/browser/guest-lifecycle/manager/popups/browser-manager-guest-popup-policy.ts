@@ -34,6 +34,8 @@ import { watchBrowserPopupSiteFrameRemoval } from '../navigation/browser-guest-f
 import { isBrowserRouteGuestPopup } from '../../../routing/guest-authority/browser-route-guest-popup-ownership'
 import { requestBrowserExternalAppLaunch } from '../../prompts/browser-external-app-launch'
 import { installBrowserJavaScriptDialogs } from '../../prompts/browser-javascript-dialogs'
+import { readGuestLocalFileRoot } from '../../../sessions/requests/browser-session-request-gate'
+import { isFileUrlInsideFolderSync } from '../../../sessions/partition-policies/browser-session-file-protocol-guard'
 
 export abstract class BrowserManagerGuestPopupPolicy extends BrowserManagerNavigation {
   private serverPagePopupPresenter: ((popup: ServerPagePopupPresentation) => void) | null = null
@@ -321,7 +323,11 @@ export abstract class BrowserManagerGuestPopupPolicy extends BrowserManagerNavig
   }
 }
 
-// Web pages must not reach the filesystem; only a local page may link to local files.
+// Web pages must not reach the filesystem; a local page may link only within its tab's local root.
 export function isLocalFileLinkFromLocalPage(guest: Electron.WebContents, url: string): boolean {
-  return url.startsWith('file:') && guest.getURL().startsWith('file:')
+  if (!url.startsWith('file:')) {
+    return false
+  }
+  const root = readGuestLocalFileRoot(guest)
+  return root !== null && isFileUrlInsideFolderSync(root, url)
 }

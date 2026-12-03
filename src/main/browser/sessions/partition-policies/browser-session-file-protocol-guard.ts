@@ -1,3 +1,4 @@
+import { realpathSync } from 'node:fs'
 import { realpath } from 'node:fs/promises'
 import { dirname, isAbsolute, relative, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -11,6 +12,8 @@ export type BrowserFileWebRequest = {
    * load keeps the page's origin across redirects.
    */
   initiatorOrigin?: string
+  /** Folder of the file the user or Orca last opened in this tab; file pages may move within it. */
+  localRoot?: string
 }
 
 function tryFileUrlToPath(rawUrl: string): string | null {
@@ -22,6 +25,30 @@ function tryFileUrlToPath(rawUrl: string): string | null {
     return fileURLToPath(parsed)
   } catch {
     return null
+  }
+}
+
+function folderOf(filePath: string): string {
+  // A directory listing is its own folder, not its parent.
+  return filePath.endsWith(sep) ? filePath : dirname(filePath)
+}
+
+/** The folder a file URL's page lives in, or null for non-file URLs. */
+export function fileUrlFolder(rawUrl: string): string | null {
+  const filePath = tryFileUrlToPath(rawUrl)
+  return filePath ? folderOf(filePath) : null
+}
+
+/** Sync canonical containment for navigation handlers; escaping symlinks and missing files fail. */
+export function isFileUrlInsideFolderSync(folder: string, rawUrl: string): boolean {
+  const targetPath = tryFileUrlToPath(rawUrl)
+  if (!targetPath) {
+    return false
+  }
+  try {
+    return isInsideDirectory(realpathSync(folder), realpathSync(targetPath))
+  } catch {
+    return false
   }
 }
 
@@ -45,30 +72,30 @@ export async function isAllowedBrowserFileRequest(
   if (!targetPath) {
     return false
   }
+  const pagePath = tryFileUrlToPath(request.pageUrl?.trim() ?? '')
+  let folder: string
   if (request.resourceType === 'mainFrame') {
     // Decided by who started it, not the URL the tab still shows while the load starts.
     if (request.initiatorOrigin === undefined) {
       return true
     }
-    // A file page may move its top frame only within its own folder, like its subresources.
-    if (request.initiatorOrigin !== 'file://') {
+    // A file page may move its top frame only within the tab's local root (or its own folder).
+    if (request.initiatorOrigin !== 'file://' || !pagePath) {
       return false
     }
-  } else if (request.resourceType === 'xhr') {
+    folder = request.localRoot ?? folderOf(pagePath)
+  } else if (request.resourceType === 'xhr' || !pagePath) {
     // Block programmatic fetch/XHR reads on file://, matching standard Chromium/Firefox/Safari behavior.
     return false
-  }
-  const pagePath = tryFileUrlToPath(request.pageUrl?.trim() ?? '')
-  if (!pagePath) {
-    return false
+  } else {
+    folder = folderOf(pagePath)
   }
   try {
-    const [canonicalTarget, canonicalPageDir] = await Promise.all([
+    const [canonicalTarget, canonicalFolder] = await Promise.all([
       resolveRealPath(targetPath),
-      // A directory listing's own folder, not its parent.
-      resolveRealPath(pagePath.endsWith(sep) ? pagePath : dirname(pagePath))
+      resolveRealPath(folder)
     ])
-    return isInsideDirectory(canonicalPageDir, canonicalTarget)
+    return isInsideDirectory(canonicalFolder, canonicalTarget)
   } catch {
     return false
   }
