@@ -5,6 +5,7 @@ import type { AgentHookInstallStatus } from '../../../shared/agent-hook-listener
 import type { HookInstallAgent } from '../../../shared/telemetry/schemas/telemetry-daemon-event-schemas'
 import { ampHookService } from '../../amp/hook-service'
 import { antigravityHookService } from '../../antigravity/hook-service'
+import { installClaudeHookDrain } from '../../claude/hooks/posix-hook-drain'
 import { claudeHookService } from '../../claude/hook-service'
 import { codexHookService } from '../../codex/hooks/installation/hook-service'
 import { commandCodeHookService } from '../../command-code/hook-service'
@@ -46,7 +47,14 @@ export type ManagedAgentHookAsyncRemover = readonly [
 export type ManagedAgentHookStatusReader = readonly [HookInstallAgent, () => AgentHookInstallStatus]
 
 export const MANAGED_AGENT_HOOK_INSTALLERS: readonly ManagedAgentHookInstaller[] = [
-  ['claude', (options) => claudeHookService.install({ claudeVersion: options?.cliVersion })],
+  [
+    'claude',
+    (options) =>
+      installClaudeHookDrain(
+        claudeHookService.install({ claudeVersion: options?.cliVersion }),
+        options?.shouldContinue
+      )
+  ],
   ['openclaude', () => openClaudeHookService.install()],
   ['codex', () => codexHookService.reconcileHooks()],
   ['qoder', () => qoderHookService.install()],

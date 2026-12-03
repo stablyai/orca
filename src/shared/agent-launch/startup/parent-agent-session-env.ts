@@ -1,4 +1,4 @@
-import { CLAUDE_ENTRYPOINT_ENV } from './claude-chat-entrypoint'
+import { CLAUDE_ENTRYPOINT_ENV, CLAUDE_HOOK_HOST_ENV } from './claude-chat-entrypoint'
 
 // A launching Claude or Codex task's identity, messaging access and runtime selection do not belong to independent processes.
 export const PARENT_AGENT_SESSION_STAMP_ENV_KEYS = [
@@ -12,6 +12,7 @@ export const PARENT_AGENT_SESSION_STAMP_ENV_KEYS = [
   'CLAUDE_CODE_MESSAGING_TOKEN',
   'CLAUDE_CODE_EXECPATH',
   CLAUDE_ENTRYPOINT_ENV,
+  CLAUDE_HOOK_HOST_ENV,
   'CLAUDE_CODE_DESKTOP_APP_VERSION',
   'CLAUDE_EFFORT',
   'CLAUDE_PID',

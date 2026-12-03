@@ -2100,6 +2100,34 @@ static _Noreturn void await_leader(pid_t leader) {
     _exit(outcome == 0 ? 0 : outcome < 0 ? EXIT_OUTCOME_LOST : EXIT_BOOTSTRAP);
 }
 
+#if defined(__linux__)
+// Claude Edit events can include the whole original file as one JSON line.
+static int drain_hook_stdin(void) {
+    char chunk[65536];
+    int sink = open("/dev/null", O_WRONLY | O_CLOEXEC);
+    for (;;) {
+        ssize_t count;
+        if (sink >= 0) {
+            count = syscall(SYS_splice, STDIN_FILENO, NULL, sink, NULL, sizeof chunk, 0);
+            if (count < 0 && errno != EINTR) {
+                // A regular file or a host that disallows splice still drains with bounded reads.
+                close(sink);
+                sink = -1;
+                continue;
+            }
+        } else {
+            count = read(STDIN_FILENO, chunk, sizeof chunk);
+        }
+        if (count == 0) {
+            return write_all(STDOUT_FILENO, "{}\n", 3) == 0 ? 0 : EXIT_BOOTSTRAP;
+        }
+        if (count < 0 && errno != EINTR) {
+            return EXIT_BOOTSTRAP;
+        }
+    }
+}
+#endif
+
 int main(int argc, char *argv[]) {
 #if defined(__APPLE__)
     if (argc == 3 && strcmp(argv[1], "--process-row") == 0) {
@@ -2107,6 +2135,9 @@ int main(int argc, char *argv[]) {
     }
 #endif
 #if defined(__linux__)
+    if (argc == 2 && strcmp(argv[1], "--drain-hook-stdin") == 0) {
+        return drain_hook_stdin();
+    }
     if (argc >= 4 && strcmp(argv[1], "--exec-without-inherited-fds") == 0) {
         return strcmp(argv[2], "--") == 0 && argv[3][0] != '\0'
                    ? exec_without_inherited_fds(&argv[3])

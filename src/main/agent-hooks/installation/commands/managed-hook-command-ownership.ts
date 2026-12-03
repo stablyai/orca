@@ -169,7 +169,11 @@ function isManagedPowerShellScript(script: string, scriptNames: ReadonlySet<stri
 
 function isOrcaPosixFallback(fallback: string): boolean {
   let rest = fallback.trim()
-  if (rest === POSIX_HOOK_DRAIN_AND_REPLY) {
+  if (
+    rest === POSIX_HOOK_DRAIN_AND_REPLY ||
+    rest ===
+      `[ ! -x /usr/bin/awk ] || exec /usr/bin/awk 'END { print "{}" }'; ${POSIX_HOOK_STDIN_DRAIN_COMMAND}; printf '{}\\n'`
+  ) {
     return true
   }
   rest = rest.replace(/^printf[ \t]+'%s\\n'[ \t]+'[^']*'(?:\\''[^']*')*;\s*/, '')
