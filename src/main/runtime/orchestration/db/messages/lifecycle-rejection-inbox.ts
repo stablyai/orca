@@ -1,6 +1,9 @@
 import type { OrchestrationDb } from '../orchestration-db'
 import type { MessageRow } from '../orchestration-records'
-import { addLifecycleRejectionMarker } from '../lifecycle-rejection-marker'
+import {
+  addLifecycleRejectionMarker,
+  hasLifecycleRejectionMarker
+} from '../lifecycle-rejection-marker'
 import { runLifecycleWriteTransaction } from '../lifecycle-write-transaction-runner'
 import { readMessageSenderDispatch } from './message-sender-dispatch'
 
@@ -19,12 +22,11 @@ export function convertLifecycleMessageToRejection(
       return message
     }
 
-    const noticeId = `msg_lifecycle_rejection_${messageId}`
-    const notice = this.getMessageById(noticeId)
     if (
-      notice?.from_handle === 'orca' &&
-      notice.run_id === message.run_id &&
-      notice.subject === message.subject
+      message.priority === 'high' &&
+      message.subject.startsWith(`Rejected ${message.type}: `) &&
+      message.body.startsWith(`Orca rejected this ${message.type}: `) &&
+      hasLifecycleRejectionMarker(message.payload)
     ) {
       return message
     }
@@ -48,7 +50,12 @@ export function convertLifecycleMessageToRejection(
     // Only the recorded worker owns this address after disconnection or a terminal handle change.
     const sender =
       message.delivery_contract === 'current_delivery' && readMessageSenderDispatch(this, messageId)
-    if (!notice && sender && this.getTask(sender.taskId)?.run_id === message.run_id) {
+    const noticeId = `msg_lifecycle_rejection_${messageId}`
+    if (
+      sender &&
+      this.getTask(sender.taskId)?.run_id === message.run_id &&
+      !this.getMessageById(noticeId)
+    ) {
       this.insertMessage({
         id: noticeId,
         from: 'orca',

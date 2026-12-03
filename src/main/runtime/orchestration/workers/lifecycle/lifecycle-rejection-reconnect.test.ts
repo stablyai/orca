@@ -80,3 +80,33 @@ it('a report without recorded sender ownership cannot direct rejection mail usin
     db.close()
   }
 })
+
+it('keeps the original rejection on replay when old mail has no recorded sender or notice', () => {
+  const db = new OrchestrationDb(':memory:')
+  try {
+    const message = db.insertMessage({
+      from: 'term_legacy',
+      to: 'term_coordinator',
+      type: 'worker_done',
+      subject: 'Old report',
+      body: 'Unchanged evidence',
+      payload: JSON.stringify({ _orcaLifecycleRejection: { code: 'other', reason: 'caller text' } })
+    })
+    db.convertLifecycleMessageToRejection(message.id, 'invalid_outcome', 'Missing outcome.')
+    const replayed = db.convertLifecycleMessageToRejection(
+      message.id,
+      'invalid_outcome',
+      'Missing outcome.'
+    )
+    expect(replayed).toMatchObject({
+      subject: 'Rejected worker_done: Old report',
+      body: 'Orca rejected this worker_done: Missing outcome.\n\nOriginal body:\nUnchanged evidence'
+    })
+    expect(JSON.parse(replayed!.payload!)._orcaLifecycleRejection).toEqual({
+      code: 'invalid_outcome',
+      reason: 'Missing outcome.'
+    })
+  } finally {
+    db.close()
+  }
+})
