@@ -103,9 +103,9 @@ export async function sendLocalRuntimeRequest<TResult>(
         request.envelope,
         expectedRuntimeSource,
         {
-          classifySocketError: (socketError) => {
+          classifySocketError: (socketError, endpoint) => {
             socketErrorCode = 'code' in socketError ? socketError.code : undefined
-            return runtimeAccessDeniedError(socketError)
+            return runtimeAccessDeniedError(socketError, { endpoint })
           },
           ...(request.requestSelection ? { requestSelection: request.requestSelection } : {})
         }
