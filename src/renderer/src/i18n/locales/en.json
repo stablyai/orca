@@ -964,7 +964,8 @@
         "gitBlameKeywordAuthor": "author",
         "gitBlameKeywordCommit": "commit",
         "gitBlameToggleDescription": "Show the author and age of the cursor line. Click it to open the commit.",
-        "antigravityToggleDescription": "Show Antigravity subscription usage for the active workspace."
+        "antigravityToggleDescription": "Show Antigravity subscription usage for the active workspace.",
+        "deepseekToggleDescription": "Show DeepSeek API prepaid balance."
       },
       "menuBarIcon": {
         "description": "Keep an Orca shortcut and activity indicator in the macOS menu bar.",
@@ -6473,7 +6474,8 @@
             "staleCodexSessions_other": "{{count}} Codex sessions are still on the old account.",
             "windowWeeks": "{{value0}}wk",
             "museUsageMenu": "Muse Usage",
-            "antigravityUsageMenu": "Antigravity Usage"
+            "antigravityUsageMenu": "Antigravity Usage",
+            "deepseekUsageMenu": "DeepSeek Balance"
           },
           "StatusBarUsageEmptyCta": {
             "828c764a79": "Connect an account",
@@ -6700,7 +6702,12 @@
             "notYetUpdated": "Not yet updated",
             "rateLimitResetsAvailable_one": "{{count}} rate-limit reset available",
             "rateLimitResetsAvailable_other": "{{count}} rate-limit resets available",
-            "unsupportedOwner": "Usage unavailable for {{server}}"
+            "unsupportedOwner": "Usage unavailable for {{server}}",
+            "deepseek": {
+              "expired": {
+                "apiKey": "DeepSeek API key was rejected. Replace it in Settings."
+              }
+            }
           },
           "SshTargetStatusRow": {
             "sshHost": "SSH Host"
@@ -6907,6 +6914,16 @@
           "UsageDisplayToggle": {
             "showRemaining": "Show remaining usage",
             "showUsed": "Show used usage"
+          },
+          "prepaidBalance": {
+            "balanceTitle": "Balance",
+            "noBalanceEntries": "No balance reported",
+            "insufficientBalance": "Insufficient balance for API calls",
+            "currencyBalance": "Balance ({{currency}})",
+            "toppedUp": "Topped up {{amount}}",
+            "granted": "Granted {{amount}}",
+            "splitShort": "({{toppedUp}} topped up · {{granted}} granted)",
+            "insufficientShort": "Insufficient balance"
           }
         }
       },
@@ -11551,7 +11568,16 @@
             "54c541fc6e": "Codex accounts",
             "4518496456": "Active Codex account",
             "be3a748ebb": "Claude accounts",
-            "9b6ce52c36": "MiniMax usage"
+            "9b6ce52c36": "MiniMax usage",
+            "deepseek": {
+              "title": "DeepSeek API",
+              "description": "Track your DeepSeek API prepaid balance in the status bar and on mobile.",
+              "kw": {
+                "deepseek": "deepseek",
+                "dsh": "dsh",
+                "balance": "balance"
+              }
+            }
           }
         },
         "advanced": {
@@ -11832,7 +11858,11 @@
             "ba1f9d39a6": "Antigravity usage",
             "antigravityUsageDescription": "Show Antigravity subscription usage in the status bar.",
             "antigravityKeyword": "antigravity",
-            "51b0ccd6a2": "google"
+            "51b0ccd6a2": "google",
+            "deepseekTitle": "DeepSeek balance",
+            "deepseekDescription": "Show your DeepSeek API prepaid balance in the status bar.",
+            "deepseek": "deepseek",
+            "balance": "balance"
           }
         },
         "auto": {
@@ -15602,6 +15632,37 @@
           "cancel": "Cancel",
           "confirm": "Remove",
           "unknownHost": "Unknown host"
+        },
+        "DeepSeekAccountsSection": {
+          "title": "DeepSeek API",
+          "subtitle": "Track your DeepSeek API prepaid balance in the status bar and on mobile.",
+          "consoleLink": "Get API key",
+          "detailsUnavailable": "DeepSeek API key details are only readable on the computer running Orca.",
+          "keyStored": "API key saved",
+          "keyStoredHelp": "Stored locally and sent only to api.deepseek.com for balance checks. Takes priority over DEEPSEEK_API_KEY.",
+          "keyStoredOnHostHelp": "Stored on {{host}} and sent from there only to api.deepseek.com for balance checks. Takes priority over DEEPSEEK_API_KEY.",
+          "usingEnv": "Using DEEPSEEK_API_KEY from environment",
+          "usingEnvHelp": "Orca reads DEEPSEEK_API_KEY from this computer’s environment. Save a key below to override it.",
+          "usingEnvOnHostHelp": "Orca reads DEEPSEEK_API_KEY from {{host}}’s environment. Save a key below to override it.",
+          "notConfigured": "No DeepSeek API key linked",
+          "notConfiguredHelp": "Save a DeepSeek API key below, or set DEEPSEEK_API_KEY in your environment.",
+          "notConfiguredOnHostHelp": "Save a DeepSeek API key below, or set DEEPSEEK_API_KEY on {{host}}.",
+          "refreshBalance": "Refresh balance",
+          "hostOnly": "Change the DeepSeek API key in the desktop app on the computer running Orca.",
+          "keyTitle": "API key",
+          "saved": "Saved",
+          "notSaved": "Not saved",
+          "keyPlaceholder": "Paste your DeepSeek API key (sk-...)",
+          "replace": "Replace",
+          "save": "Save",
+          "forgetKey": "Forget key",
+          "keyHelp": "Used read-only against GET api.deepseek.com/user/balance to show your remaining USD or CNY balance.",
+          "balanceTitle": "Account balance",
+          "balanceDescription": "Live prepaid balance for the linked DeepSeek API account.",
+          "keyDescription": "Paste an API key from platform.deepseek.com. Stored locally, encrypted when the OS supports it, and sent only to api.deepseek.com for balance checks.",
+          "keyOnHostDescription": "Paste an API key from platform.deepseek.com. Stored on {{host}} and sent from there only to api.deepseek.com for balance checks.",
+          "keySaved": "DeepSeek API key saved.",
+          "keySaveFailed": "DeepSeek API key update failed."
         }
       },
       "right": {
