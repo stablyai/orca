@@ -68,11 +68,34 @@ export function nativeChatUnansweredPrompt<
     return undefined
   }
   // A message queued behind a turn that already answered is not what the line waits on.
-  const key = liveTurn?.key
-  const answered =
-    key !== undefined &&
-    rows.some((row, at) => liveTurn!.turnKeys[at] === key && NATIVE_CHAT_OUTPUT_ROLES.has(row.role))
-  return answered ? undefined : prompt
+  return liveTurn?.key !== undefined && liveTurnAnswered(rows, liveTurn.key, liveTurn.turnKeys)
+    ? undefined
+    : prompt
+}
+
+/** Rows draw by turn, so the live turn sits at the tail (behind only sends waiting their own turn): scan just that. */
+function liveTurnAnswered(
+  rows: readonly Pick<NativeChatMessage, 'role'>[],
+  key: string,
+  turnKeys: readonly (string | undefined)[]
+): boolean {
+  let inLiveTurn = false
+  for (let at = rows.length - 1; at >= 0; at -= 1) {
+    const turnKey = turnKeys[at]
+    if (turnKey === key) {
+      inLiveTurn = true
+      if (NATIVE_CHAT_OUTPUT_ROLES.has(rows[at]!.role)) {
+        return true
+      }
+    } else if (
+      turnKey !== undefined &&
+      (inLiveTurn || NATIVE_CHAT_OUTPUT_ROLES.has(rows[at]!.role))
+    ) {
+      // Past the live turn: another turn's rows before it, or an older turn's output.
+      return false
+    }
+  }
+  return false
 }
 
 function skipsUnansweredPrompt(row: Pick<NativeChatMessage, 'role' | 'unsent' | 'pendingSend'>) {

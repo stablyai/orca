@@ -9,6 +9,9 @@ import type { NativeChatLiveSession } from './session/terminal/read/native-chat-
 import type { NativeChatMessage } from '../../../../shared/native-chat/native-chat-types'
 import type { NativeChatDeliveryNotice } from './messages/rows/NativeChatMessageRow'
 import type { AgentType } from '../../../../shared/agent-status/contracts/agent-status-types'
+import { structuredAgentSessionDeliveryNotices } from './session/structured/delivery/structured-agent-session-delivery-notices'
+import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
+import type { AgentJournalSubmission } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 
 afterEach(cleanup)
 
@@ -149,4 +152,47 @@ it('never waits on a terminal echo whose write went unconfirmed', () => {
   // The same echo while its send is in flight is what the line waits on.
   view.rerender(list('claude', [...answered, lost], false, new Map([[lost.id, { sending: true }]])))
   expect(activity()).toBe('Waiting for Claude…')
+})
+
+function submission(state: AgentJournalSubmission['dispatchState'], reason: string | null) {
+  return {
+    clientMessageId: 'c1',
+    fence: 1,
+    payloadFingerprint: 'f',
+    dispatchState: state,
+    providerItemId: null,
+    reason,
+    submittedAt: 1,
+    resolvedAt: state === 'pending' ? null : 2
+  } satisfies AgentJournalSubmission
+}
+
+it('keeps waiting once the host has the write and before its first run or output', () => {
+  const recorded = row(agentJournalSubmissionKey('c1'), 'user', 'Fix the parser.')
+  const notices = structuredAgentSessionDeliveryNotices({
+    pending: [],
+    submissions: [submission('pending', null)],
+    agentName: 'Claude',
+    startFailures: []
+  })
+  // The host recorded the send and has not reported a run yet.
+  render(list('claude', [recorded], false, notices))
+  expect(activity()).toBe('Waiting for Claude…')
+})
+
+it('drops Waiting and keeps the failure on the message when the send is refused', () => {
+  const recorded = row(agentJournalSubmissionKey('c1'), 'user', 'Fix the parser.')
+  const notices = structuredAgentSessionDeliveryNotices({
+    pending: [],
+    submissions: [submission('rejected', 'The agent did not answer in time.')],
+    agentName: 'Claude',
+    startFailures: []
+  })
+  const notice = notices.get(recorded.id)
+  expect(notice?.text).toBeTruthy()
+  render(list('claude', [recorded], false, notices))
+  expect(activity()).toBeNull()
+  cleanup()
+  render(userRow(notice!))
+  expect(screen.getByText(notice!.text!)).toBeTruthy()
 })
