@@ -1,16 +1,40 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
 import type { OfficeSession } from '../../../../shared/offices/office-record'
 
 const WORKTREE = 'repo::/work/app'
 
-const mocks = vi.hoisted(() => ({
-  state: {} as Record<string, unknown>,
-  activate: vi.fn(async (_worktreeId: string, _host?: string) => true)
-}))
+type StoreListener = (state: Record<string, unknown>, previous: Record<string, unknown>) => void
+
+const mocks = vi.hoisted(
+  (): {
+    state: Record<string, unknown>
+    listeners: Set<StoreListener>
+    activate: Mock<(worktreeId: string, host?: string) => Promise<boolean>>
+  } => ({
+    state: {},
+    listeners: new Set(),
+    activate: vi.fn(async (_worktreeId: string, _host?: string) => true)
+  })
+)
 
 vi.mock('@/store/index', () => ({
-  useAppStore: Object.assign(() => undefined, { getState: () => mocks.state })
+  useAppStore: Object.assign(() => undefined, {
+    getState: () => mocks.state,
+    subscribe: (listener: StoreListener) => {
+      mocks.listeners.add(listener)
+      return () => mocks.listeners.delete(listener)
+    }
+  })
 }))
+
+/** Applies one store update and tells subscribers, as the store does. */
+function update(fields: Record<string, unknown>): void {
+  const previous = mocks.state
+  mocks.state = { ...previous, ...fields }
+  for (const listener of mocks.listeners) {
+    listener(mocks.state, previous)
+  }
+}
 vi.mock('@/lib/window-activity/use-now', () => ({ useNow: () => 0 }))
 vi.mock('@/components/sidebar/workspace-card/activity/useWorktreeAgentRows', () => ({
   useAgentPresentation: () => ''
@@ -39,6 +63,8 @@ function setState(rows: Record<string, ReturnType<typeof row>[]>, tabIds: string
     activeWorktreeId: null,
     worktreesByRepo: rows,
     unifiedTabsByWorktree: { [WORKTREE]: tabIds.map((id) => ({ id, contentType: 'terminal' })) },
+    activeGroupIdByWorktree: { [WORKTREE]: 'group-1' },
+    groupsByWorktree: { [WORKTREE]: [{ id: 'group-1', activeTabId: tabIds[0] ?? null }] },
     setActiveView: vi.fn((view: string) => {
       mocks.state.activeView = view
     }),
@@ -50,9 +76,12 @@ function setState(rows: Record<string, ReturnType<typeof row>[]>, tabIds: string
 /** Activation that opens the workspace, during whose wake the terminal tab closes. */
 function activationThatLosesTheTab(afterWake?: () => void): void {
   mocks.activate.mockImplementation(async () => {
-    mocks.state.activeView = 'terminal'
-    mocks.state.activeWorktreeId = WORKTREE
-    mocks.state.unifiedTabsByWorktree = { [WORKTREE]: [] }
+    update({ activeView: 'terminal', activeWorktreeId: WORKTREE })
+    // Closing the terminal moves the front to its neighbor in the same update.
+    update({
+      unifiedTabsByWorktree: { [WORKTREE]: [{ id: 'neighbor', contentType: 'terminal' }] },
+      groupsByWorktree: { [WORKTREE]: [{ id: 'group-1', activeTabId: 'neighbor' }] }
+    })
     afterWake?.()
     return true
   })
@@ -139,6 +168,23 @@ describe('openOfficeSession', () => {
     )
     expect(opened).toBe(false)
     expect(mocks.state.openOffice).toHaveBeenCalledWith('office-1')
+  })
+
+  it('leaves a tab picked in the workspace alone when the terminal closes while it wakes', async () => {
+    setState({ 'repo-ssh': [row('repo-ssh', 'ssh:box')] }, ['term-tab', 'other-tab'])
+    activationThatLosesTheTab(() => {
+      update({ groupsByWorktree: { [WORKTREE]: [{ id: 'group-1', activeTabId: 'other-tab' }] } })
+    })
+    const opened = await openOfficeSession(
+      session({
+        sessionId: 'terminal:term-tab',
+        terminalTabId: 'term-tab',
+        executionHostId: 'ssh:box'
+      })
+    )
+    expect(opened).toBe(false)
+    expect(mocks.state.openOffice).not.toHaveBeenCalled()
+    expect(mocks.listeners.size).toBe(0)
   })
 
   it('leaves a later navigation alone when the terminal closes while the workspace wakes', async () => {

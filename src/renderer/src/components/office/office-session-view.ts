@@ -36,6 +36,29 @@ function sessionTab(state: AppState, session: OfficeSession): Tab | null {
   )
 }
 
+/** The tab in front in a workspace: its active group and that group's active tab. */
+function frontTab(state: AppState, worktreeId: string): string {
+  const groupId = state.activeGroupIdByWorktree[worktreeId] ?? ''
+  const group = (state.groupsByWorktree[worktreeId] ?? []).find((g) => g.id === groupId)
+  return `${groupId}${SEPARATOR}${group?.activeTabId ?? ''}`
+}
+
+/**
+ * Notes whether the tab in front of the session's workspace changes while it opens, other than
+ * by the session's terminal closing (which moves the front to a neighbor): that is a tab the user
+ * picked there, so the office must not come back over it.
+ */
+function watchForPickedTab(session: OfficeSession): { picked: () => boolean; stop: () => void } {
+  let picked = false
+  const stop = useAppStore.subscribe((state, previous) => {
+    if (picked || frontTab(state, session.worktreeId) === frontTab(previous, session.worktreeId)) {
+      return
+    }
+    picked = !(sessionTab(previous, session) && !sessionTab(state, session))
+  })
+  return { picked: () => picked, stop }
+}
+
 /** Live status, name and latest reply of one session an office started. */
 export function useOfficeSessionView(session: OfficeSession): OfficeSessionView {
   const now = useNow(15_000)
@@ -106,8 +129,12 @@ export async function openOfficeSession(session: OfficeSession): Promise<boolean
     return false
   }
   const officeInFront = state.activeView === 'office' ? state.activeOfficeId : null
+  const picks = session.terminalTabId && officeInFront ? watchForPickedTab(session) : null
   // Activation switches the view only once the workspace opens, so a refusal leaves the office in front.
-  if (!(await activateWorktreeFromSidebar(session.worktreeId, executionHostId))) {
+  const activated = await activateWorktreeFromSidebar(session.worktreeId, executionHostId).finally(
+    () => picks?.stop()
+  )
+  if (!activated) {
     return false
   }
   if (session.terminalTabId) {
@@ -115,11 +142,12 @@ export async function openOfficeSession(session: OfficeSession): Promise<boolean
     const tab = sessionTab(after, session)
     if (!tab) {
       // The terminal closed while the workspace woke. Bring the office back so its notice shows,
-      // unless the user has since moved on from the workspace this opened.
+      // unless the user has since moved on: to another view or workspace, or to another tab here.
       if (
         officeInFront &&
         after.activeView === 'terminal' &&
-        after.activeWorktreeId === session.worktreeId
+        after.activeWorktreeId === session.worktreeId &&
+        !picks?.picked()
       ) {
         after.openOffice(officeInFront)
       }
