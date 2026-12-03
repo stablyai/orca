@@ -59,9 +59,35 @@ it("persists Kiro V3's context share, which it states only as a percentage", () 
     usagePercentage: 0.9,
     summarizationThreshold: 80
   })
-  const usages = [captured, info({ kind: 'display_error', message: 'boom' })]
+  const usages = [
+    captured,
+    info({ kind: 'context_usage', usagePercentage: 1.4 }),
+    info({ kind: 'display_error', contextUsage: {}, usagePercentage: 95, message: 'boom' }),
+    info({ contextUsage: { usagePercentage: 12.5 } })
+  ]
     .flatMap((params, index) => lane.notification('session/update', params, index + 1))
     .flatMap((event) => (event.type === 'context.usage' ? [event.usage] : []))
-  expect(usages).toEqual([{ used: { kind: 'percentage', percentage: 0.9, capturedAt: 1 } }])
+  expect(usages).toEqual([
+    { used: { kind: 'percentage', percentage: 1, capturedAt: 1 } },
+    { used: { kind: 'percentage', percentage: 13, capturedAt: 4 } }
+  ])
   expect(isAdmissibleAgentSessionContextUsage(usages[0])).toBe(true)
+
+  // Replay during session/load coalesces to one event on finishLoad, rejects overlapping prompts, and keeps dedupe across repeated finishLoad calls.
+  const replayed = new AcpTimelineTranslator({ sessionId: 'sess-1', dialect: KIRO_ACP_DIALECT })
+  replayed.beginLoad()
+  expect(() => replayed.openPrompt('msg-1', 10)).toThrow('ACP prompt overlaps a prompt or load')
+  const duringLoad = [info({ kind: 'context_usage', usagePercentage: 20 }), captured].flatMap(
+    (params, index) => replayed.notification('session/update', params, index + 10)
+  )
+  expect(duringLoad).toEqual([])
+  expect(replayed.finishLoad()).toEqual([
+    {
+      type: 'context.usage',
+      usage: { used: { kind: 'percentage', percentage: 1, capturedAt: 11 } },
+      join: { thread: 'sess-1' }
+    }
+  ])
+  expect(replayed.finishLoad()).toEqual([])
+  expect(replayed.notification('session/update', captured, 12)).toEqual([])
 })

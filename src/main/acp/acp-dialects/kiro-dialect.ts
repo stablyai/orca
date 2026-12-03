@@ -2,7 +2,6 @@ import { fileURLToPath } from 'node:url'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import type { ToolCallUpdate } from '../generated/acp-protocol.generated'
-import { acpNotificationEnvelopeSchema } from '../protocol/acp-session-events'
 import type { AcpDialect, AcpDialectNotification } from './acp-dialect'
 
 const skillMetaSchema = lazyZodSchema(() =>
@@ -11,23 +10,48 @@ const skillMetaSchema = lazyZodSchema(() =>
   })
 )
 
-const UsagePercentage = lazyZodSchema(() => z.number().finite().nonnegative())
+function finiteNonNegative(value: unknown): number | undefined {
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : undefined
+}
 
-const contextUsageMetaSchema = lazyZodSchema(() =>
-  z.looseObject({
-    sessionUpdate: z.literal('session_info_update'),
-    _meta: z.looseObject({
-      kiro: z.looseObject({
-        kind: z.string().optional().catch(undefined),
-        usagePercentage: UsagePercentage.optional().catch(undefined),
-        contextUsage: z
-          .looseObject({ usagePercentage: UsagePercentage.optional().catch(undefined) })
-          .optional()
-          .catch(undefined)
-      })
-    })
-  })
-)
+function readKiroContextPercentage(kiro: object): number | undefined {
+  const kind = Reflect.get(kiro, 'kind')
+  if (kind !== undefined && kind !== 'context_usage') {
+    return undefined
+  }
+  const topLevel =
+    kind === 'context_usage' ? finiteNonNegative(Reflect.get(kiro, 'usagePercentage')) : undefined
+  if (topLevel !== undefined) {
+    return Math.round(topLevel)
+  }
+  const nested = Reflect.get(kiro, 'contextUsage')
+  const nestedPct =
+    typeof nested === 'object' && nested !== null
+      ? finiteNonNegative(Reflect.get(nested, 'usagePercentage'))
+      : undefined
+  return nestedPct === undefined ? undefined : Math.round(nestedPct)
+}
+
+function rawKiroSessionInfo(params: unknown): object | undefined {
+  if (
+    typeof params !== 'object' ||
+    params === null ||
+    typeof Reflect.get(params, 'sessionId') !== 'string'
+  ) {
+    return undefined
+  }
+  const update = Reflect.get(params, 'update')
+  if (
+    typeof update !== 'object' ||
+    update === null ||
+    Reflect.get(update, 'sessionUpdate') !== 'session_info_update'
+  ) {
+    return undefined
+  }
+  const meta = Reflect.get(update, '_meta')
+  const kiro = typeof meta === 'object' && meta !== null ? Reflect.get(meta, 'kiro') : undefined
+  return typeof kiro === 'object' && kiro !== null ? kiro : undefined
+}
 
 // Kiro's V3 engine reports context only as a share of the window, read as its own TUI reads it.
 function contextUsage(
@@ -38,12 +62,8 @@ function contextUsage(
   if (method !== 'session/update') {
     return undefined
   }
-  const update = acpNotificationEnvelopeSchema.safeParse(params).data?.update
-  const kiro = contextUsageMetaSchema.safeParse(update).data?._meta.kiro
-  if (!kiro || (kiro.kind !== 'context_usage' && !kiro.contextUsage)) {
-    return undefined
-  }
-  const percentage = kiro.usagePercentage ?? kiro.contextUsage?.usagePercentage
+  const kiro = rawKiroSessionInfo(params)
+  const percentage = kiro ? readKiroContextPercentage(kiro) : undefined
   return percentage === undefined
     ? undefined
     : { disposition: 'map', usage: { used: { kind: 'percentage', percentage, capturedAt: at } } }
