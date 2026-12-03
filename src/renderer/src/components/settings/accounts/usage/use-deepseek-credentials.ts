@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
-import { useTranslate } from '@/i18n/use-translate'
+import { useTranslate, type Translate } from '@/i18n/use-translate'
+import { displayIpcErrorMessage } from '@/runtime/errors/ipc-error'
 import { useAppStore } from '../../../../store/index'
 import type { DeepSeekCredentialsStatus } from '../../../../../../shared/agent-accounts/usage-credentials/deepseek-credentials-status'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
@@ -15,14 +16,16 @@ import {
 
 const LOCAL_OWNER: RuntimeClientTarget = { kind: 'local' }
 
-const HOST_ONLY_DEEPSEEK_KEY_ERROR =
-  'DeepSeek API keys can only be changed in the desktop app on the computer running Orca.'
+type DeepSeekCredentialUpdateOutcome =
+  | { ok: true; status: DeepSeekCredentialsStatus }
+  | { ok: false; hostOnly: true }
+  | { ok: false; hostOnly?: false; error: unknown }
 
 async function executeDeepSeekCredentialUpdate(
   owner: RuntimeClientTarget,
   action: 'save' | 'clear',
   apiKeyDraft: string
-): Promise<{ ok: true; status: DeepSeekCredentialsStatus } | { ok: false; error: unknown }> {
+): Promise<DeepSeekCredentialUpdateOutcome> {
   try {
     const next =
       action === 'save'
@@ -33,12 +36,30 @@ async function executeDeepSeekCredentialUpdate(
       typeof next.apiKeyConfigured !== 'boolean' ||
       typeof next.envKeyConfigured !== 'boolean'
     ) {
-      return { ok: false, error: new Error(HOST_ONLY_DEEPSEEK_KEY_ERROR) }
+      return { ok: false, hostOnly: true }
     }
     return { ok: true, status: next }
   } catch (error) {
     return { ok: false, error }
   }
+}
+
+function deepSeekCredentialFailureDetail(
+  outcome: Exclude<DeepSeekCredentialUpdateOutcome, { ok: true }>,
+  t: Translate
+): string | undefined {
+  // Why: a fulfilled but malformed status gets catalog copy. Thrown errors go through
+  // displayIpcErrorMessage: plain messages are trimmed (empty ones become undefined); IPC-wrapped
+  // ones lose the wrapper and class prefix and keep only their first line.
+  if (outcome.hostOnly) {
+    return t(
+      'auto.components.settings.DeepSeekAccountsSection.hostOnly',
+      'Change the DeepSeek API key in the desktop app on the computer running Orca.'
+    )
+  }
+  return outcome.error instanceof Error
+    ? displayIpcErrorMessage(outcome.error.message, t)
+    : String(outcome.error)
 }
 
 /** Key by owner so switching DeepSeek credential hosts resets drafts. */
@@ -108,7 +129,7 @@ export function useDeepSeekCredentials(
       }
       return
     }
-    if (outcome.error instanceof UsageCredentialsHostOutdatedError) {
+    if (!outcome.hostOnly && outcome.error instanceof UsageCredentialsHostOutdatedError) {
       setAccess('outdated')
     }
     toast.error(
@@ -116,9 +137,7 @@ export function useDeepSeekCredentials(
         'auto.components.settings.DeepSeekAccountsSection.keySaveFailed',
         'DeepSeek API key update failed.'
       ),
-      {
-        description: outcome.error instanceof Error ? outcome.error.message : String(outcome.error)
-      }
+      { description: deepSeekCredentialFailureDetail(outcome, t) }
     )
   }
 
