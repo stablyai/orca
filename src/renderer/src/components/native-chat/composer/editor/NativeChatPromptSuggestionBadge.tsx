@@ -13,7 +13,10 @@ export function NativeChatPromptSuggestionBadge({
 }): React.JSX.Element {
   const t = useTranslate()
   return (
-    <div className="pointer-events-none absolute inset-0 hidden px-2 py-1 text-sm whitespace-pre-wrap break-words group-has-[p.is-editor-empty:only-child]/suggestion:block">
+    <div
+      dir="auto"
+      className="pointer-events-none absolute inset-x-2 inset-y-1 hidden overflow-hidden text-sm whitespace-break-spaces break-words group-has-[p.is-editor-empty:only-child]/suggestion:block"
+    >
       <span className="invisible">{suggestion}</span>
       <button
         type="button"
@@ -21,7 +24,7 @@ export function NativeChatPromptSuggestionBadge({
         tabIndex={-1}
         aria-label={t('components.native-chat.promptSuggestion.accept', 'Accept suggestion')}
         title={t('components.native-chat.promptSuggestion.accept', 'Accept suggestion')}
-        className="pointer-events-auto ml-1.5 inline-flex cursor-pointer align-middle opacity-80 hover:opacity-100"
+        className="pointer-events-auto ms-1.5 inline-flex cursor-pointer align-middle opacity-80 hover:opacity-100"
         onMouseDown={(event) => event.preventDefault()}
         onClick={onAccept}
       >

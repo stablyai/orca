@@ -120,14 +120,18 @@ export function NativeChatComposerField({
     onDraftChange(value, input)
   })
   const editorSelect = useLatestHandler(onTextareaSelect)
-  // An open picker takes Tab first, so the suggestion only shows and accepts while none is.
+  // An open picker takes Tab first; another mode's hint outranks the suggestion.
   const suggestion = autocomplete.mode === 'none' ? promptSuggestion : undefined
+  const placeholderSuggestion =
+    !launchPrompt && !editSession && !goalMode?.active && placeholderHint == null && !disabled
+      ? suggestion
+      : undefined
   const editorKeyDownCapture = useLatestHandler((event: React.KeyboardEvent<HTMLDivElement>) => {
     if (
       !imeEnterGesture.ownsKeyDown(event) &&
       !acceptNativeChatPromptSuggestion(
         event,
-        suggestion,
+        placeholderSuggestion,
         textareaRef.current,
         imeEnterGesture.isComposing
       )
@@ -135,13 +139,12 @@ export function NativeChatComposerField({
       onKeyDown(event)
     }
   })
-  // The suggestion is the placeholder only when no other mode's hint outranks it.
-  const placeholderSuggestion =
-    !launchPrompt && !editSession && !goalMode?.active && placeholderHint == null && !disabled
-      ? suggestion
-      : undefined
   const acceptSuggestion = useLatestHandler(() => {
-    insertNativeChatPromptSuggestion(placeholderSuggestion, textareaRef.current)
+    insertNativeChatPromptSuggestion(
+      placeholderSuggestion,
+      textareaRef.current,
+      imeEnterGesture.isComposing
+    )
   })
   const editorBlur = useLatestHandler(() => {
     const compositionWasActive = imeEnterGesture.isComposing()

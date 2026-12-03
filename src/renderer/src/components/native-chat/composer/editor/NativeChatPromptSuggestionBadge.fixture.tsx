@@ -6,7 +6,8 @@ import { NativeChatPromptEditor } from './NativeChatPromptEditor'
 import { NativeChatPromptSuggestionBadge } from './NativeChatPromptSuggestionBadge'
 
 const SHORT = 'Run the tests again'
-const LONG =
+const WRAPPED = 'Split the settings migration into its own commit and update the changelog'
+const OVERFLOWING =
   'Now split the settings migration into its own commit and add a note to the changelog about the renamed option'
 
 function Composer({ suggestion }: { suggestion: string }): React.JSX.Element {
@@ -22,12 +23,15 @@ function Composer({ suggestion }: { suggestion: string }): React.JSX.Element {
             placeholder={suggestion}
             onChange={() => {}}
             onSelect={() => {}}
-            className="min-h-12 w-full bg-transparent px-2 py-1 text-sm text-chat-foreground-strong outline-none"
+            className="min-h-12 w-full overflow-y-auto scrollbar-sleek bg-transparent px-2 py-1 text-sm text-chat-foreground-strong outline-none"
           />
           <NativeChatPromptSuggestionBadge
             suggestion={suggestion}
             onAccept={() => insertNativeChatPromptSuggestion(suggestion, inputRef.current)}
           />
+        </div>
+        <div className="flex items-center gap-2 px-2 pt-1 text-xs text-muted-foreground">
+          <span>Composer actions</span>
         </div>
       </div>
     </div>
@@ -40,10 +44,16 @@ export const short = defineFixture({
   render: () => <Composer suggestion={SHORT} />
 })
 
-/** A wrapping suggestion puts the key at the end of its last line. */
+/** A two-line wrapped suggestion puts the key at the end of its last line. */
 export const wrapped = defineFixture({
   width: 420,
-  render: () => <Composer suggestion={LONG} />
+  render: () => <Composer suggestion={WRAPPED} />
+})
+
+/** A 3+ line suggestion clips inside the editor instead of overlapping the action row. */
+export const overflowing = defineFixture({
+  width: 420,
+  render: () => <Composer suggestion={OVERFLOWING} />
 })
 
 /** Clicking the key puts the suggestion in the draft, and the key goes with the placeholder. */

@@ -5,9 +5,16 @@ import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-ke
 /** Puts the shown suggestion in the empty draft, as typing it would; nothing is sent. */
 export function insertNativeChatPromptSuggestion(
   suggestion: string | undefined,
-  input: NativeChatComposerInput | null
+  input: NativeChatComposerInput | null,
+  isComposing?: () => boolean
 ): boolean {
-  if (!suggestion || !input?.insertText || input.disabled || input.value !== '') {
+  if (
+    !suggestion ||
+    !input?.insertText ||
+    input.disabled ||
+    input.value !== '' ||
+    isComposing?.()
+  ) {
     return false
   }
   input.focus()
@@ -27,8 +34,7 @@ export function acceptNativeChatPromptSuggestion(
     !plain ||
     (event.key !== 'Tab' && event.key !== 'ArrowRight') ||
     isImeOwnedKeyboardEvent(event) ||
-    isComposing() ||
-    !insertNativeChatPromptSuggestion(suggestion, input)
+    !insertNativeChatPromptSuggestion(suggestion, input, isComposing)
   ) {
     return false
   }
