@@ -54,7 +54,7 @@ export function browserPasswordAgentAuditRecord(
 }
 
 const CALLER_KINDS = ['bot', 'paired-device', 'agent-session', 'local-cli', 'desktop'] as const
-const APPROVALS = ['touch-id', 'dialog', 'allow-rule', 'denied', 'none'] as const
+export const AGENT_AUDIT_APPROVALS = ['touch-id', 'dialog', 'allow-rule', 'denied', 'none'] as const
 const RESULTS = [...BROWSER_PASSWORD_AGENT_LOGIN_STATUSES, 'error'] as const
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -69,7 +69,8 @@ function nullableString(value: unknown): string | null | undefined {
   return value === null || typeof value === 'string' ? value : undefined
 }
 
-function readCaller(value: unknown): BrowserPasswordAgentAuditCaller | null {
+/** A caller field from an unsealed line; shared with the API key record. */
+export function readAgentAuditCaller(value: unknown): BrowserPasswordAgentAuditCaller | null {
   const kind = isRecord(value) ? oneOf(CALLER_KINDS, value.kind) : null
   const id = isRecord(value) ? nullableString(value.id) : undefined
   if (!isRecord(value) || !kind || id === undefined || typeof value.verified !== 'boolean') {
@@ -91,8 +92,8 @@ export function readBrowserPasswordAgentAuditRecord(
   if (!isRecord(value)) {
     return null
   }
-  const caller = readCaller(value.caller)
-  const approval = oneOf(APPROVALS, value.approval)
+  const caller = readAgentAuditCaller(value.caller)
+  const approval = oneOf(AGENT_AUDIT_APPROVALS, value.approval)
   const result = oneOf(RESULTS, value.result)
   const entryId = nullableString(value.entryId)
   const pageOrigin = nullableString(value.pageOrigin)
