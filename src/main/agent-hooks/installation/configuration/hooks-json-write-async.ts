@@ -11,7 +11,6 @@ import {
 } from '../../../filesystem/concurrent-file-edit-guard'
 import { observeFilePublication } from '../../../filesystem/file-content-observation'
 import { isReplaceableReadOnlyBackup } from '../../../filesystem/rolling-file-backup'
-import { recordHookConfigWriteFailure } from './hook-config-failure'
 
 async function resolveWritePath(configPath: string): Promise<string> {
   const link = await lstat(configPath).catch((error: unknown) => {
@@ -24,18 +23,6 @@ async function resolveWritePath(configPath: string): Promise<string> {
 }
 
 export async function writeHooksJsonAsync(
-  configPath: string,
-  config: Record<string, unknown>,
-  options?: { serialized?: string; expectedRaw?: string }
-): Promise<void> {
-  try {
-    await writeHooksJsonAtomically(configPath, config, options)
-  } catch (error) {
-    recordHookConfigWriteFailure(configPath, error)
-  }
-}
-
-async function writeHooksJsonAtomically(
   configPath: string,
   config: Record<string, unknown>,
   options?: { serialized?: string; expectedRaw?: string }
