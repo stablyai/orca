@@ -24,6 +24,7 @@ import { AgentBrowserBridgeQueue } from '../command-queue/agent-browser-bridge-q
 import type { ResolvedBrowserCommandTarget } from '../session-routing/agent-browser-command-target'
 import { assertRemoteCliPageAccess } from '../../routing/input-ownership/remote-cli-page-admission'
 import { agentBrowserSnapshotArgs } from '../protocol/agent-browser-snapshot-arguments'
+import { enrichSnapshotWithDomInteractiveFallback } from '../observation/agent-browser-snapshot-dom-fallback'
 import { getBrowserPasskeyRequest } from '../../webauthn/browser-passkey-requests'
 import { whenBrowserExtensionsReadyForPage } from '../../extensions/profile-sessions/browser-extension-page-start'
 import { isRecord } from '../../../../shared/agent-status/child-work/agent-status-child-work-value-guards'
@@ -47,10 +48,19 @@ export abstract class AgentBrowserBridgeCoreCommands extends AgentBrowserBridgeQ
       const wc = this.requireTargetWebContents(target)
       // The page may have navigated somewhere an SSH host must not see while the snapshot ran.
       assertRemoteCliPageAccess(wc.id)
+      const currentUrl = wc.getURL()
+      const { snapshot, domFallback } = await enrichSnapshotWithDomInteractiveFallback(
+        wc,
+        result.snapshot,
+        options,
+        { skip: this.isSessionScopedToChildFrame(sessionName) }
+      )
       return {
         ...result,
+        snapshot,
+        ...(domFallback ? { domFallback } : {}),
         browserPageId: target.browserPageId,
-        url: redactKagiSessionToken(wc.getURL()),
+        url: redactKagiSessionToken(currentUrl),
         title: redactKagiSessionToken(wc.getTitle()),
         passkeyRequest: getBrowserPasskeyRequest(wc.id)
       }
