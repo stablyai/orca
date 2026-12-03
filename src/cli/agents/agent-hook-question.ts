@@ -5,7 +5,6 @@ import { printResult } from '../output/command-result-output'
 import { rejectRemoteSelectionFlags } from '../dispatch/remote-selection-flag-rejection'
 import { RuntimeClientError } from '../runtime/connection/types'
 import type { RuntimeClient } from '../runtime/client'
-import { AGENT_HOOK_CONSENT_ACTIVE } from '../../shared/agent-hook-listener/configuration/agent-hook-consent'
 import type { AgentHookInstallStatus } from '../../shared/agent-hook-listener/configuration/agent-hook-types'
 import {
   formatAgentHookQuestion,
@@ -67,14 +66,17 @@ function answerCommands(agent: string): Record<AgentHookQuestionChoice, string> 
 function askAtTerminal(question: OpenQuestion): Promise<AgentHookQuestionChoice> {
   return new Promise((resolve) => {
     const reader = createInterface({ input: process.stdin, output: process.stderr })
+    let answer: AgentHookQuestionChoice = 'not-now'
     const finish = (choice: AgentHookQuestionChoice): void => {
-      clearTimeout(timer)
-      // Resolve first: closing fires the end-of-input fallback below.
-      resolve(choice)
+      answer = choice
       reader.close()
     }
     const timer = setTimeout(() => finish('not-now'), ANSWER_TIMEOUT_MS)
-    reader.once('close', () => resolve('not-now'))
+    // Every ending closes the reader, so the timer never keeps the command alive.
+    reader.once('close', () => {
+      clearTimeout(timer)
+      resolve(answer)
+    })
     reader.question(`${formatAgentHookQuestion(question)}\nChoose 1-4 [3]: `, (line) =>
       finish(parseAgentHookQuestionChoice(line))
     )
@@ -101,27 +103,6 @@ function formatResult(result: AgentHookQuestionResult): string {
   ].join('\n')
 }
 
-/** After a local launch: tells the person, or the agent driving the CLI, that a question is waiting. */
-export async function printAgentHookQuestionAfterLaunch(
-  client: RuntimeClient,
-  agent: string
-): Promise<void> {
-  if (!AGENT_HOOK_CONSENT_ACTIVE || client.isRemote) {
-    return
-  }
-  try {
-    const question = await readQuestion(client, agent)
-    if (question.ask) {
-      // stderr only: the launch result on stdout stays what scripts already parse.
-      process.stderr.write(
-        `\n${formatResult({ ...question, answerCommands: answerCommands(agent) })}\n`
-      )
-    }
-  } catch {
-    // The agent already started; a missing notice must not fail the launch.
-  }
-}
-
 function rejectRemoteHookQuestion(flags: ReadonlyMap<string, string | boolean>): void {
   rejectRemoteSelectionFlags(
     flags,
@@ -138,7 +119,9 @@ export const AGENT_HOOK_QUESTION_HANDLERS: Record<string, CommandHandler> = {
       ? { ...question, answerCommands: answerCommands(agent) }
       : question
     // Only a person at a terminal is asked; scripts, pipes, CI and agents get the question as output.
-    if (question.ask && !json && process.stdin.isTTY && process.stderr.isTTY) {
+    const atTerminal =
+      !process.env.CI && process.stdin.isTTY && process.stdout.isTTY && process.stderr.isTTY
+    if (question.ask && !json && atTerminal) {
       const answered = await askAtTerminal(question)
       result = { ask: false, answered, statuses: await sendAnswer(client, agent, answered) }
     }

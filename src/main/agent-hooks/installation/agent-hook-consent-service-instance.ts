@@ -85,11 +85,5 @@ export async function answerAgentHookQuestion(
     shouldHydrateShellPath: getAppEnvironment().isPackaged()
   })
   // An answer counts only while the question is still open; a stale or replayed one changes nothing.
-  if (choice === 'not-now' || !(await service.resolveOffer(agent)).ask) {
-    return []
-  }
-  if (choice === 'install') {
-    return service.decide([agent], 'granted')
-  }
-  return service.decideForAllAgents(choice === 'install-all' ? 'all' : 'never', [agent])
+  return choice === 'not-now' ? [] : service.answerQuestion(agent, choice)
 }

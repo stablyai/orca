@@ -69,7 +69,12 @@ export const AGENT_HOOK_METHODS = [
     params: AgentHookQuestionParams,
     // The local CLI shows this in a terminal, or hands it to the agent driving it.
     handler: async (params, { runtime, clientKind }): Promise<AgentHookQuestion> => {
-      if (!AGENT_HOOK_CONSENT_ACTIVE || clientKind !== undefined) {
+      // A WSL host's hooks belong to the desktop's relay, as for decide.
+      if (
+        !AGENT_HOOK_CONSENT_ACTIVE ||
+        clientKind !== undefined ||
+        (await isWslHostOrcadProcessAsync())
+      ) {
         return { ask: false }
       }
       const { readAgentHookQuestion } =
@@ -85,7 +90,8 @@ export const AGENT_HOOK_METHODS = [
       if (
         !AGENT_HOOK_CONSENT_ACTIVE ||
         clientKind !== undefined ||
-        !isAgentHookTarget(params.agent)
+        !isAgentHookTarget(params.agent) ||
+        (await isWslHostOrcadProcessAsync())
       ) {
         throw new Error('There is no hook question to answer on this computer.')
       }

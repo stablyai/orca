@@ -6,7 +6,6 @@ import {
   parseCliAgent,
   readCliAgentLaunch
 } from './agent-launch-request'
-import { printAgentHookQuestionAfterLaunch } from './agent-hook-question'
 import { getRequiredStringFlag } from '../arguments/flags'
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
@@ -55,6 +54,5 @@ export const AGENT_LAUNCH_HANDLERS: Record<string, CommandHandler> = {
       rawArgs
     )
     printResult(result, json, formatAgentLaunch)
-    await printAgentHookQuestionAfterLaunch(client, launch.agent)
   }
 }
