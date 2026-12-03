@@ -25,6 +25,7 @@ import {
   annotateSparseCheckoutStatus,
   listWorktreesStrict
 } from '../../git/worktrees/catalog/worktree-listing'
+import { isStrictBareRepositoryRefusal } from '../../../shared/git/commands/strict-bare-repository'
 
 export const UNAVAILABLE_ROOT_BACKOFF_BASE_MS = 60_000
 export const MAX_UNAVAILABLE_ROOT_BACKOFF_MS = 15 * 60_000
@@ -66,10 +67,21 @@ export async function listRegisteredWorktreeGraph(
   options: GitWorktreeExecOptions = {},
   fresh = false
 ): Promise<GitWorktreeInfo[]> {
-  const rows = await (fresh ? listWorktreesStrict : listVisibleWorktreeGraphSharedStrict)(
-    repoPath,
-    options
-  )
+  let rows: GitWorktreeInfo[]
+  try {
+    rows = await (fresh ? listWorktreesStrict : listVisibleWorktreeGraphSharedStrict)(
+      repoPath,
+      options
+    )
+  } catch (error) {
+    if (!isStrictBareRepositoryRefusal(error)) {
+      throw error
+    }
+    throw new WorktreeCatalogUnavailableError(
+      `Git refused to inspect the registered bare repository at ${repoPath} because safe.bareRepository is explicit. Re-add the repository explicitly or adjust that Git setting, then retry.`,
+      { cause: error }
+    )
+  }
   if (
     rows.length > 0 &&
     !rows.some((row) => rowProvesRegisteredRoot(row, repoPath)) &&
