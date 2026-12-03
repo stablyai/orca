@@ -76,7 +76,8 @@ export abstract class OrcaRuntimeWithTerminalTurnStops extends OrcaRuntimeWithRe
     return 'stop requested'
   }
 
-  /** Retry the PTY with its saved reservations, or route the mailbox if the PTY is gone. */
+  /** The ordinary pass for the PTY, as a refusal's recheck runs it; only a PTY already gone sends
+   *  the mailbox through its current owner. Nothing parked behind the hold, so nothing is taken. */
   private redeliverAfterTurnStop(target: TerminalTurnStopTarget): boolean {
     const pty = this.ptysById.get(target.ptyId)
     if (!pty) {
@@ -92,7 +93,6 @@ export abstract class OrcaRuntimeWithTerminalTurnStops extends OrcaRuntimeWithRe
 
   /** The PTY exited or was pruned: its hold ends and its mail is retried through the current owner. */
   protected retireTerminalTurnStop(ptyId: string): void {
-    this.clearDeliveryRecheck(ptyId)
     this.terminalTurnStops.retire(ptyId)
   }
 
