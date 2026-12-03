@@ -5,13 +5,17 @@ import {
   compileCodexMessageOptions
 } from '../../../../shared/agent-session/options/codex-message-compiler'
 import { steerCodexTurn } from './codex-structured-turn-steer'
-import { checkDispatchAuthority } from './codex-structured-dispatch-authority'
+import {
+  checkDispatchAuthority,
+  type CodexTurnDispatchHost
+} from './codex-structured-dispatch-authority'
 import { StructuredAgentSessionInputNotAdmitted } from '../../../native-chat/agent-session-wire/delivery/structured-agent-session-input-admission'
 import { turnInputFor } from './codex-structured-message-options'
 import { reportedCodexPermissionMode } from '../threads/codex-structured-thread-open'
 import { admitCodexTurnPermission } from './codex-structured-turn-permission'
 import {
   agentSessionFailureFact,
+  providerDiagnostic,
   providerDiagnosticOf
 } from '../../../../shared/agent-session/failures/agent-session-failure'
 import type { AgentJournalTurnJoin } from '../../../../shared/agent-session/journal/agent-session-journal-types'
@@ -226,7 +230,7 @@ export async function startCodexTurn(
 
 /** Replies establish admission; exact echoes establish identity. Timeouts cannot disprove delivery. */
 export async function dispatchCodexTurn(
-  session: CodexTurnHost,
+  session: CodexTurnDispatchHost,
   input: CodexTurnInput & { sessionId: string },
   timeoutMs: number | undefined
 ): Promise<AgentSessionDispatchOutcome> {
@@ -265,6 +269,20 @@ export async function dispatchCodexTurn(
   }
   if (!answer) {
     return { state: 'rejected', ...codexDispatchRejection(agentSessionFailureFact('queueFull')) }
+  }
+  if (answer.turnId && session.retryBudget?.failed(answer.turnId)) {
+    session.dispatchEchoes.disarm(input.clientMessageId)
+    return {
+      state: 'rejected',
+      ...codexDispatchRejection(
+        agentSessionFailureFact('providerRejected', {
+          detail: providerDiagnostic(
+            'Codex returned the earlier turn. Stop that turn before retrying this message.',
+            'person'
+          )
+        })
+      )
+    }
   }
   // An answer read after the turn it names already ended is settled by that end.
   if (answer.turnId) {

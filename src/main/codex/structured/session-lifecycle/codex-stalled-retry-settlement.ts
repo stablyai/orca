@@ -178,15 +178,16 @@ async function interruptStalledCodexRetry(
     if (!result.cancelled && !result.refusal?.turnNotRunning) {
       throw new Error(result.refusal?.detail?.text ?? 'Codex refused the turn interrupt')
     }
-    session.activeTurnIds?.delete(turnId)
-    session.abortedTurnIds?.delete(turnId)
-    session.retryBudget?.interruptEnded(turnId)
-    settleCodexRequestEndWaiters(session)
   } catch (error) {
     logger?.warn('interrupting a stalled Codex turn failed', {
       scope: 'codex-stalled-retry',
       sessionId,
       error
     })
+  } finally {
+    session.activeTurnIds?.delete(turnId)
+    session.abortedTurnIds?.delete(turnId)
+    session.retryBudget?.interruptEnded(turnId)
+    settleCodexRequestEndWaiters(session)
   }
 }

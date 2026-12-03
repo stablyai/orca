@@ -111,7 +111,9 @@ export function emitCodexSessionEvent(
     session.backgroundTasks.observe(event, session.prompts.takeAbandonedCommands())
     session.backgroundTasks.publishChildWork()
     startCodexTerminalStopProbe(sessions, event.sessionId, session, deps)
-    predictions.observe(session, event)
+    if (!event.stalledEndAlreadyPublished) {
+      predictions.observe(session, event)
+    }
   }
   settleCodexRequestEndWaiters(session)
   deps.onEvent?.(event)
