@@ -121,7 +121,7 @@ export async function openCodexThread(
       threadId: resumeThreadId,
       ...threadSettings
     }
-    const resume = (): Promise<unknown> => {
+    const requestResume = (): Promise<unknown> => {
       throwIfSignalAborted(signal)
       return connection.request(
         'thread/resume',
@@ -129,19 +129,26 @@ export async function openCodexThread(
         { timeoutMs }
       )
     }
-    // An archived thread was saved, so it is never replaced by a new one.
-    let archived = false
-    try {
-      opened = await resume().catch(async (error: unknown) => {
+    let retriedClosing = false
+    const resume = (): Promise<unknown> =>
+      requestResume().catch(async (error: unknown) => {
         if (
+          !retriedClosing &&
           isCodexAppServerRequestError(error) &&
           error.method === 'thread/resume' &&
           error.code === -32600 &&
           /\bthread\s+(\S+)\s+is closing\b/i.exec(error.message)?.[1] === resumeThreadId
         ) {
+          retriedClosing = true
           await waitForCodexThreadClosings(resumeThreadId, signal)
-          return resume()
+          return requestResume()
         }
+        throw error
+      })
+    // An archived thread was saved, so it is never replaced by a new one.
+    let archived = false
+    try {
+      opened = await resume().catch(async (error: unknown) => {
         if (!isCodexArchivedThreadError(error, resumeThreadId)) {
           throw error
         }
