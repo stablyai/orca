@@ -17,7 +17,10 @@ import { findRepoRowForHostScopedWrite } from '../tracking-repos/repo-update-ope
 import type { WorkspaceAttachmentMutation } from '../../../shared/workspace-attachments/workspace-attachment-mutation'
 import { normalizeWorkspaceAttachmentUpdate } from '../../../shared/workspace-attachments/workspace-attachments'
 import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../../shared/sidebar-list/feed/sidebar-inputs-switch'
-import { folderWorkspaceWriteOptions } from './folder-workspace-write-options'
+import {
+  folderWorkspaceWriteOptions,
+  notifyFolderWorkspaceOwnershipGone
+} from './folder-workspace-write-options'
 import type { StateWriteOptions } from '../loading-store/profile-writing/write-scheduling'
 import { findFolderWorkspace } from './folder-workspace-index'
 import type { DiffCommentBaseMutation } from '../../../shared/file-review/diff-comment-mutation'
@@ -267,6 +270,7 @@ export class FolderWorkspacePersistenceOperations {
   }
 
   removeFolderWorkspace(id: string): boolean {
+    const existing = this.state.folderWorkspaces?.find((workspace) => workspace.id === id)
     const before = this.state.folderWorkspaces?.length ?? 0
     this.state.folderWorkspaces = (this.state.folderWorkspaces ?? []).filter(
       (workspace) => workspace.id !== id
@@ -280,6 +284,7 @@ export class FolderWorkspacePersistenceOperations {
       (worktreeId) => worktreeId === folderWorkspaceKey(id)
     )
     this.operations.scheduleSave(FOLDER_WORKSPACE_REMOVAL_DOMAINS)
+    notifyFolderWorkspaceOwnershipGone(existing, id)
     return true
   }
 

@@ -290,6 +290,10 @@ export const DEFAULT_LAZY_RPC_METHOD_GROUPS: readonly LazyRpcMethodGroup[] = [
     async () => (await import('./workspaces/agent-activity-methods')).AGENT_ACTIVITY_METHODS
   ),
   prefixRpcMethodGroup(
+    ['window.'],
+    async () => (await import('./window-ownership/window-ownership')).WINDOW_OWNERSHIP_METHODS
+  ),
+  prefixRpcMethodGroup(
     ['ui.', 'settings.'],
     async () => (await import('./client-state/client-ui')).CLIENT_UI_METHODS
   )

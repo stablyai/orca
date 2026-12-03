@@ -4,7 +4,6 @@ import type { RuntimeNotifier } from '../../runtime/client/events/runtime-notifi
 import type { TerminalTabCreateReply } from '../../../shared/workspace-layout/terminal-surfaces/terminal-reveal-identity'
 import type { PtyRendererDelivery } from '../../ipc/pty/session'
 import {
-  bindCreatedPtyToRevealWindow,
   resolveRevealTargetWindow,
   type ResolveRevealTargetWindowArgs
 } from '../workspace-window-owner'
@@ -43,7 +42,6 @@ export function revealTerminalSessionInHoldingWindow(args: {
       reject(new Error('runtime_unavailable'))
       return
     }
-    bindCreatedPtyToRevealWindow(opts.ptyId, targetWindow)
     const targetWebContents = targetWindow.webContents
     const timer = setTimeout(() => {
       ipcMain.removeListener('terminal:tabCreateReply', handler)

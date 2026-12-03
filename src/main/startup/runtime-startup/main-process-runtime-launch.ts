@@ -28,6 +28,7 @@ import { mainProcessState as state } from '../main-process-state'
 import { mainWindowWebContents } from '../../window/app-window-registry'
 import { sendToAllFullWindows, sendToMainWindow } from '../../window/app-window-routing'
 import { appWindowList } from '../../window/window-list/app-window-list-coordinator'
+import { installDesktopWindowOwnershipAdapter } from '../../window/ownership/desktop-window-ownership-adapter'
 import { logStartupMilestone } from '../diagnostics/startup-diagnostics'
 import { scheduleAgentLaunchRecordWarmup } from '../agent-accounts/agent-launch-record-warmup'
 import { beginChatJournalStartup, chatJournalHostServing } from './chat-journal-startup'
@@ -151,10 +152,18 @@ async function launchDesktopMode(
       )
   ])
   scheduleAgentLaunchRecordWarmup(win)
-  // Contract for O1: restore filters (with hydrated catalog) and secondary openers must register before this call, or saved secondaries will be pruned as unsupported.
-  void appWindowList.restoreSecondaryWindowsAfterPrimary(win).catch((error) => {
-    console.warn('[window-list] Secondary window restore failed:', error)
-  })
+  // Restore filters and secondary openers were registered before launch; drop claims for any window that did not open.
+  void appWindowList
+    .restoreSecondaryWindowsAfterPrimary(win)
+    .then(async (restoreResult) => {
+      if (!restoreResult.aborted) {
+        await state.core.runtime?.windowOwnership.finishRestore()
+      }
+    })
+    .catch((error) => {
+      console.warn('[window-list] Secondary window restore failed:', error)
+      void state.core.runtime?.windowOwnership.finishRestore()
+    })
   chatJournalHostServing()
   if (!runtimeRpcStartResult.ok) {
     // Await i18n only for the failure dialog; parallel launch must not show English fallback to non-English users.
@@ -224,8 +233,15 @@ export async function initializeMainProcessRuntimeLaunch(
     }
   }
   if (!serveOptions && state.activeOrcaProfile) {
+    installDesktopWindowOwnershipAdapter({
+      runtime,
+      nativeSettings: state.nativeSettings,
+      isQuitting: () => state.isQuitting,
+      openMainWindow: () => options.openMainWindow()
+    })
     // Subscribe synchronously and start the async read off the primary window's critical path.
-    void appWindowList.initialize(state.activeOrcaProfile.profileDirectory)
+    const windowListReady = appWindowList.initialize(state.activeOrcaProfile.profileDirectory)
+    void runtime.windowOwnership.beginRestore(windowListReady)
   }
   let desktopWindow: BrowserWindow | null = null
   if (process.platform === 'win32' && app.isPackaged && !serveOptions) {

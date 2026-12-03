@@ -16,6 +16,8 @@ export type HeldInputRefusedNotice = {
 export type MovePtyToWindowOptions = {
   heldInput?: string
   onHeldInputRefused?: (notice: HeldInputRefusedNotice) => void
+  /** Allow detaching to unheld main when main is closed (macOS pop-out return to closed main). */
+  allowUnheldFallback?: boolean
 }
 
 export type ActivePtyWindowHolderBridges = {

@@ -1,0 +1,430 @@
+// REVIEW-55819 adversarial tests. Each case ends by asserting I1/I2/I3.
+import { describe, expect, it } from 'vitest'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
+} from '../../../shared/execution-host/execution-host'
+import { resolveProjectMembershipRoots } from '../../../shared/window-ownership/project-membership-roots'
+import type { PersistedOwnershipWindowRecord } from '../../../shared/window-ownership/window-claim-restore'
+import {
+  MAIN_WINDOW_KEY,
+  WINDOW_OWNERSHIP_PAYLOAD_VERSION,
+  claimItemIdentity,
+  hasProjectClaim,
+  projectIdentityOf,
+  workspaceIdentityOf,
+  type WindowClaim,
+  type WorkspaceIdentity
+} from '../../../shared/window-ownership/window-claims'
+import {
+  EMPTY_PROJECT_MEMBERSHIP_ROOTS,
+  desiredOwners
+} from '../../../shared/window-ownership/window-owner-resolution'
+import type {
+  OwnershipReleaseRequest,
+  OwnershipReleaseResponse
+} from '../../../shared/window-ownership/window-ownership-contracts'
+import type { Worktree } from '../../../shared/worktree/types'
+import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
+import { WindowOwnershipService } from './window-ownership'
+import type { WindowOwnershipPorts } from './window-ownership-ports'
+import { fenceWindowSessionStateSave } from './window-view-save-fence'
+
+const HOST: ExecutionHostId = LOCAL_EXECUTION_HOST_ID
+const REPO_A = 'repo-a'
+const REPO_B = 'repo-b'
+const WS_1 = `${REPO_A}::/work/a1`
+const WS_2 = `${REPO_A}::/work/a2`
+const WS_B = `${REPO_B}::/work/b1`
+const ID_1 = workspaceIdentityOf(HOST, WS_1)
+const ID_2 = workspaceIdentityOf(HOST, WS_2)
+const ID_B = workspaceIdentityOf(HOST, WS_B)
+
+function row(id: string, repoId = REPO_A): Worktree {
+  return {
+    id,
+    repoId,
+    hostId: HOST,
+    path: id.split('::')[1] ?? '/work/a',
+    head: 'abc123',
+    branch: 'refs/heads/main',
+    isBare: false,
+    isMainWorktree: false,
+    displayName: id,
+    comment: '',
+    linkedIssue: null,
+    linkedLinearIssue: null,
+    linkedPR: null,
+    isArchived: false,
+    isUnread: false,
+    isPinned: false,
+    sortOrder: 0,
+    lastActivityAt: 0
+  }
+}
+
+type PendingRelease = {
+  readonly windowKey: string
+  readonly request: OwnershipReleaseRequest
+  readonly answer: (response: OwnershipReleaseResponse | null) => void
+}
+
+function harness(initialRows: Worktree[] = [row(WS_1), row(WS_2), row(WS_B, REPO_B)]) {
+  const rows = [...initialRows]
+  const live = new Set<string>([MAIN_WINDOW_KEY])
+  const holders = new Map<string, string>()
+  const written: { ptyId: string; text: string }[] = []
+  const aborts: string[] = []
+  const pendingReleases: PendingRelease[] = []
+  /** 'auto' answers at once with no held input; 'manual' parks the request for the test to answer. */
+  let releaseMode: 'auto' | 'manual' = 'auto'
+  const opened: string[] = []
+
+  const ports: WindowOwnershipPorts = {
+    windows: {
+      isLive: (key) => live.has(key),
+      isReady: (key) => live.has(key),
+      openWindow: (req) => {
+        live.add(req.windowKey)
+        opened.push(req.windowKey)
+        return true
+      },
+      waitUntilReady: async (key) => live.has(key),
+      destroyWindow: (key) => void live.delete(key),
+      closeWindow: (key) => void live.delete(key),
+      focusWindow: () => true,
+      requestRelease: (windowKey, request) =>
+        releaseMode === 'auto'
+          ? Promise.resolve({ transferId: request.transferId, heldInput: {} })
+          : new Promise((resolve) => {
+              pendingReleases.push({ windowKey, request, answer: resolve })
+            }),
+      notifyReleaseAborted: (_windowKey, transferId) => void aborts.push(transferId),
+      broadcastChanged: () => {},
+      sendMoved: () => {},
+      sendMoveFailed: () => {},
+      getBounds: () => null,
+      listRegisteredWindowKeys: () => [...live]
+    },
+    ptys: {
+      movePtyToWindow: (ptyId, target, heldInput) => {
+        if (target !== MAIN_WINDOW_KEY && !live.has(target)) {
+          return false
+        }
+        holders.set(ptyId, target)
+        if (heldInput) {
+          written.push({ ptyId, text: heldInput })
+        }
+        return true
+      },
+      bindPtyToWindow: (ptyId, owner) => void holders.set(ptyId, owner),
+      clearPtyHolder: (ptyId) => void holders.delete(ptyId)
+    },
+    layout: { publishOwnerChange: () => {} },
+    persistence: { setWindowPayload: () => {}, clearWindowPayload: () => {} },
+    catalog: {
+      getMembershipInput: () => ({ rows }),
+      getRestoreCatalogSnapshot: () => ({
+        registeredProjects: new Set([
+          projectIdentityOf(HOST, REPO_A),
+          projectIdentityOf(HOST, REPO_B)
+        ]),
+        existingFolderWorkspaces: new Set()
+      }),
+      hasProject: () => true,
+      findWorkspaceRow: (hostId, key) => {
+        const found = rows.find((r) => (r.hostId ?? HOST) === hostId && r.id === key)
+        return found ? { exists: true, isArchived: false } : { exists: false, isArchived: false }
+      },
+      getMainActiveWorkspace: () => null,
+      getMainActiveRepoId: () => null
+    }
+  }
+  const service = new WindowOwnershipService(ports)
+
+  /** I1, I2, I3 at a point no transfer is mid-commit. Returns the violations instead of throwing. */
+  const violations = (): string[] => {
+    const out: string[] = []
+    const { claims } = service.claimsSnapshot()
+    const seenItems = new Map<string, string>()
+    for (const entry of claims) {
+      if (!live.has(entry.windowKey)) {
+        out.push(`I2: window ${label(entry.windowKey)} holds claims but is not live`)
+      }
+      for (const claim of entry.claims) {
+        const item = claimItemIdentity(claim)
+        if (seenItems.has(item)) {
+          out.push(`I2: ${item} claimed twice`)
+        }
+        seenItems.set(item, entry.windowKey)
+      }
+    }
+    for (const key of live) {
+      if (key !== MAIN_WINDOW_KEY && !claims.some((entry) => entry.windowKey === key)) {
+        out.push(`I2: live window ${label(key)} has no claim`)
+      }
+    }
+    const roots = hasProjectClaim(claims)
+      ? resolveProjectMembershipRoots({ rows })
+      : EMPTY_PROJECT_MEMBERSHIP_ROOTS
+    const desired = desiredOwners(claims, rows, roots)
+    for (const r of rows) {
+      const ws = workspaceIdentityOf(HOST, r.id)
+      const want = desired.get(ws) ?? MAIN_WINDOW_KEY
+      const got = service.ownerOf(ws)
+      if (want !== got) {
+        out.push(`I1: ${r.id} owner is ${label(got)} but claims say ${label(want)}`)
+      }
+    }
+    for (const [ptyId, holder] of holders) {
+      const ws = service.workspaceOfPty(ptyId)
+      if (ws && service.ownerOf(ws) !== holder) {
+        out.push(`I3: ${ptyId} held by ${label(holder)}, owner ${label(service.ownerOf(ws))}`)
+      }
+    }
+    return out
+  }
+  const label = (key: string): string =>
+    key === MAIN_WINDOW_KEY ? 'main' : `win#${opened.indexOf(key) + 1 || key}`
+
+  return {
+    service,
+    rows,
+    live,
+    holders,
+    written,
+    aborts,
+    pendingReleases,
+    opened,
+    violations,
+    manualRelease: () => {
+      releaseMode = 'manual'
+    },
+    autoRelease: () => {
+      releaseMode = 'auto'
+    }
+  }
+}
+
+const wsClaim = (workspaceKey: string): WindowClaim => ({
+  kind: 'workspace',
+  hostId: HOST,
+  workspaceKey
+})
+const tick = async (): Promise<void> => {
+  for (let i = 0; i < 20; i += 1) {
+    await Promise.resolve()
+  }
+}
+const answer = (pending: PendingRelease, heldInput: Record<string, string> = {}): void =>
+  pending.answer({ transferId: pending.request.transferId, heldInput })
+
+describe('REVIEW-55819 adversarial: one owner per workspace at every step', () => {
+  it('A1. two moves of the same workspace: the second is refused busy and the first lands', async () => {
+    const h = harness()
+    h.manualRelease()
+    const first = h.service.claim(wsClaim(WS_1), 'new-window', { cause: 'user' })
+    await tick()
+    const second = await h.service.claim(wsClaim(WS_1), 'new-window', { cause: 'user' })
+    expect(second).toEqual({ ok: false, code: 'busy' })
+    answer(h.pendingReleases[0])
+    expect((await first).ok).toBe(true)
+    expect(h.violations()).toEqual([])
+  })
+
+  it('A2. two moves of DIFFERENT workspaces in the same quiesce window both keep their claim', async () => {
+    const h = harness()
+    h.manualRelease()
+    const first = h.service.claim(wsClaim(WS_1), 'new-window', { cause: 'agent' })
+    const second = h.service.claim(wsClaim(WS_2), 'new-window', { cause: 'agent' })
+    await tick()
+    expect(h.pendingReleases).toHaveLength(2)
+    answer(h.pendingReleases[0])
+    answer(h.pendingReleases[1])
+    expect((await first).ok).toBe(true)
+    expect((await second).ok).toBe(true)
+    expect(h.violations()).toEqual([])
+  })
+
+  it('B1. a move interleaved with its source window closing: the move commits first', async () => {
+    const h = harness()
+    const popped = await h.service.claim(wsClaim(WS_1), 'new-window', { cause: 'user' })
+    const source = popped.ok ? popped.windowKey : ''
+    h.service.bindPty('pty-1', ID_1)
+    h.manualRelease()
+    const move = h.service.claim(wsClaim(WS_1), 'new-window', { cause: 'user' })
+    await tick()
+    const closing = h.service.handleWindowClosing(source, null)
+    await tick()
+    expect(h.pendingReleases).toHaveLength(2)
+    answer(h.pendingReleases[0]) // the move's release
+    await move
+    answer(h.pendingReleases[1]) // the close's release
+    await closing
+    expect(h.violations()).toEqual([])
+  })
+
+  it('B2. a move interleaved with its source window closing: the close commits first', async () => {
+    const h = harness()
+    const popped = await h.service.claim(wsClaim(WS_1), 'new-window', { cause: 'user' })
+    const source = popped.ok ? popped.windowKey : ''
+    h.service.bindPty('pty-1', ID_1)
+    h.manualRelease()
+    const move = h.service.claim(wsClaim(WS_1), 'new-window', { cause: 'user' })
+    await tick()
+    const closing = h.service.handleWindowClosing(source, null)
+    await tick()
+    answer(h.pendingReleases[1])
+    await closing
+    h.live.delete(source) // the adapter destroys the window once the close transfer settles
+    answer(h.pendingReleases[0])
+    await move
+    expect(h.violations()).toEqual([])
+  })
+
+  it('C1. an unrelated window crashing during a move does not come back as a claim', async () => {
+    const h = harness()
+    const other = await h.service.claim(wsClaim(WS_1), 'new-window', { cause: 'user' })
+    const crashed = other.ok ? other.windowKey : ''
+    h.manualRelease()
+    const move = h.service.claim(wsClaim(WS_2), 'new-window', { cause: 'user' })
+    await tick()
+    h.live.delete(crashed)
+    await h.service.handleWindowUnregistered(crashed)
+    expect(h.service.ownerOf(ID_1)).toBe(MAIN_WINDOW_KEY)
+    answer(h.pendingReleases[0])
+    const moved = await move
+    expect(moved.ok).toBe(true)
+    expect(h.violations()).toEqual([])
+    // And the service is not wedged: the surviving window can still be closed.
+    h.autoRelease()
+    const survivor = moved.ok ? moved.windowKey : ''
+    await h.service.handleWindowClosing(survivor, null)
+    expect(h.service.ownerOf(ID_2)).toBe(MAIN_WINDOW_KEY)
+  })
+
+  it('C2. after C1 the service is not wedged: the surviving window can still be closed', async () => {
+    const h = harness()
+    const other = await h.service.claim(wsClaim(WS_1), 'new-window', { cause: 'user' })
+    const crashed = other.ok ? other.windowKey : ''
+    h.manualRelease()
+    const move = h.service.claim(wsClaim(WS_2), 'new-window', { cause: 'user' })
+    await tick()
+    h.live.delete(crashed)
+    await h.service.handleWindowUnregistered(crashed)
+    answer(h.pendingReleases[0])
+    const moved = await move
+    h.autoRelease()
+    await h.service.handleWindowClosing(moved.ok ? moved.windowKey : '', null)
+    expect(h.service.ownerOf(ID_2)).toBe(MAIN_WINDOW_KEY)
+    expect(h.service.claimsSnapshot().claims).toEqual([])
+  })
+
+  it('D1. a renderer that never answers the release: the move still commits', async () => {
+    const h = harness()
+    h.service.bindPty('pty-1', ID_1)
+    h.manualRelease()
+    const move = h.service.claim(wsClaim(WS_1), 'new-window', { cause: 'user' })
+    await tick()
+    h.pendingReleases[0].answer(null) // the adapter's timeout
+    const moved = await move
+    expect(moved.ok).toBe(true)
+    expect(h.holders.get('pty-1')).toBe(moved.ok ? moved.windowKey : '')
+    expect(h.violations()).toEqual([])
+  })
+
+  it('D2. the target dies during quiesce: keys the source already held are not lost', async () => {
+    const h = harness()
+    h.service.bindPty('pty-1', ID_1)
+    h.manualRelease()
+    const move = h.service.claim(wsClaim(WS_1), 'new-window', { cause: 'user' })
+    await tick()
+    h.live.delete(h.opened[0]) // target crashes while the source is flushing
+    answer(h.pendingReleases[0], { 'pty-1': 'typed-during-quiesce' })
+    expect(await move).toEqual({ ok: false, code: 'target_failed' })
+    expect(h.service.ownerOf(ID_1)).toBe(MAIN_WINDOW_KEY)
+    expect(h.aborts).toHaveLength(1)
+    // The source renderer emptied its buffer into the reply; only main can still deliver it.
+    expect(h.written).toEqual([{ ptyId: 'pty-1', text: 'typed-during-quiesce' }])
+  })
+
+  it('E1. quit in the middle of a move leaves one owner and matching holders', async () => {
+    const h = harness()
+    h.service.bindPty('pty-1', ID_1)
+    h.manualRelease()
+    const move = h.service.claim(wsClaim(WS_1), 'new-window', { cause: 'user' })
+    await tick()
+    h.service.freezeForQuit()
+    answer(h.pendingReleases[0])
+    await move
+    expect(h.violations()).toEqual([])
+  })
+})
+
+describe('REVIEW-55819 adversarial: restore', () => {
+  const projectRecord = (windowKey: string): PersistedOwnershipWindowRecord => ({
+    windowKey,
+    kind: 'project',
+    payload: {
+      v: WINDOW_OWNERSHIP_PAYLOAD_VERSION,
+      claims: [{ kind: 'project', hostId: HOST, repoId: REPO_A }],
+      view: { activeWorkspace: null, activeRepoId: REPO_A }
+    }
+  })
+
+  it('F1. a project window restored before the worktree rows load ends up owning its workspaces', async () => {
+    const h = harness([]) // the window list is read before the first worktree scan
+    await h.service.beginRestore(Promise.resolve([projectRecord('win-project')]))
+    // Rows arrive while P4 has not opened the window yet.
+    h.rows.push(row(WS_1), row(WS_2))
+    await h.service.reconcileMembershipNow()
+    // P4 opens it, then the launcher finishes the restore.
+    h.live.add('win-project')
+    await h.service.finishRestore()
+    expect(h.service.ownerOf(ID_1)).toBe('win-project')
+    expect(h.service.ownerOf(ID_2)).toBe('win-project')
+  })
+
+  it('F2. a pop-out during that restore gap is not refused for an unrelated window', async () => {
+    const h = harness([])
+    await h.service.beginRestore(Promise.resolve([projectRecord('win-project')]))
+    h.rows.push(row(WS_1), row(WS_2), row(WS_B, REPO_B))
+    const moved = await h.service.claim(wsClaim(WS_B), 'new-window', { cause: 'user' })
+    expect(moved.ok).toBe(true)
+    expect(h.service.ownerOf(ID_B)).not.toBe(MAIN_WINDOW_KEY)
+  })
+})
+
+describe('REVIEW-55819 adversarial: view-save fence', () => {
+  it('G1. a secondary window full save does not rewrite keyed fields of workspaces it does not own', () => {
+    const base: WorkspaceSessionState = {
+      activeRepoId: REPO_A,
+      activeWorktreeId: WS_1,
+      activeTabId: null,
+      tabsByWorktree: {},
+      terminalLayoutsByTabId: {}
+    }
+    const visit = {
+      url: 'https://example.test/main',
+      normalizedUrl: 'https://example.test/main',
+      title: 'main',
+      lastVisitedAt: 1,
+      visitCount: 1
+    }
+    const stored: WorkspaceSessionState = {
+      ...base,
+      markdownFrontmatterVisible: { 'file-in-ws1': true },
+      browserUrlHistory: [visit]
+    }
+    // win-2 owns WS_2 only; its copy of the partition is older than main's.
+    const incoming: WorkspaceSessionState = {
+      ...base,
+      markdownFrontmatterVisible: {},
+      browserUrlHistory: []
+    }
+    const ownerOf = (ws: WorkspaceIdentity): string => (ws === ID_2 ? 'win-2' : MAIN_WINDOW_KEY)
+    const { state } = fenceWindowSessionStateSave(stored, incoming, HOST, 'win-2', ownerOf)
+    expect(state.markdownFrontmatterVisible).toEqual({ 'file-in-ws1': true })
+    expect(state.browserUrlHistory).toEqual([visit])
+  })
+})

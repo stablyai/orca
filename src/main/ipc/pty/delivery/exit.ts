@@ -1,3 +1,4 @@
+import { getAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
 import { ptyIncarnationById } from '../provider/ownership-state'
 import { resolvePtyExecutionHost } from '../provider/registry'
 import {
@@ -173,6 +174,7 @@ function finalizePtyExitForRenderer(
       })
     }
   } finally {
+    session.runtime?.windowOwnership?.unbindPty(payload.id)
     session.ptyWindowHolders.clearHolder(payload.id)
   }
 }
@@ -194,6 +196,19 @@ export function sendPtyExitToRenderer(
 }
 
 export function sendPtySpawnedToRenderer(session: PtyIpcSession, id: string): void {
+  // Debug-build guard for missed bindPty call sites (§5.6).
+  if (
+    !getAppEnvironment().isPackaged() &&
+    session.runtime?.windowOwnership &&
+    !session.runtime.windowOwnership.hasPtyBinding(id)
+  ) {
+    const knownWorktree = session.runtime.getKnownWorktreeIdForPty?.(id)
+    if (knownWorktree) {
+      console.error(
+        `[window-ownership] PTY "${id}" has known workspace "${knownWorktree}" but no bindPty entry before pty:spawned`
+      )
+    }
+  }
   const slot = session.ptyWindowHolders.resolveLiveSlot(id)
   if (slot) {
     slot.webContents.send('pty:spawned', {

@@ -1,0 +1,53 @@
+import type { BrowserWindow } from 'electron'
+import { appWindowList } from '../window-list/app-window-list-coordinator'
+import type { PlannedSecondaryRestoreWindow } from '../window-list/window-list-types'
+import type { WindowOwnershipService } from '../../runtime/window-ownership/window-ownership'
+
+export function registerDesktopWindowOwnershipRestore(params: {
+  readonly ownership: WindowOwnershipService
+  readonly openSecondaryWindow: (args: {
+    readonly kind: 'project' | 'workspace'
+    readonly windowKey: string
+    readonly bounds?: PlannedSecondaryRestoreWindow['bounds']
+    readonly maximized?: boolean
+    readonly fullScreen?: boolean
+    readonly showOnReady: boolean
+  }) => BrowserWindow
+}): () => void {
+  const { ownership, openSecondaryWindow } = params
+  const unregisterRestoreFilter = appWindowList.registerRestoreFilter((record) => {
+    const restored = ownership.getRestoredWindowRecord(record.windowKey)
+    if (!restored || restored.kind !== record.kind) {
+      return { restorable: false }
+    }
+    return { restorable: true, payload: restored.payload }
+  })
+
+  const openRestored = (planned: PlannedSecondaryRestoreWindow): BrowserWindow | null => {
+    if (planned.kind !== 'project' && planned.kind !== 'workspace') {
+      return null
+    }
+    return openSecondaryWindow({
+      kind: planned.kind,
+      windowKey: planned.windowKey,
+      bounds: planned.bounds,
+      maximized: planned.maximized,
+      fullScreen: planned.fullScreen,
+      showOnReady: true
+    })
+  }
+  const unregisterProjectOpener = appWindowList.registerSecondaryWindowOpener(
+    'project',
+    openRestored
+  )
+  const unregisterWorkspaceOpener = appWindowList.registerSecondaryWindowOpener(
+    'workspace',
+    openRestored
+  )
+
+  return () => {
+    unregisterRestoreFilter()
+    unregisterProjectOpener()
+    unregisterWorkspaceOpener()
+  }
+}

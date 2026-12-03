@@ -4,25 +4,17 @@
 import { randomUUID } from 'node:crypto'
 import { afterRequestWrites } from '../../../persistence/request-write-scope'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import type { WorkspaceIdentity } from '../../../../shared/window-ownership/window-claims'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import type { LoadedWorkspaceLayoutRead } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-types'
 import type { PublishedWorkspaceLayout } from '../../../../shared/workspace-layout/published-layout/workspace-layout-published'
-import {
-  diffPublishedLayouts,
-  type WorkspaceLayoutRecordChange
-} from '../../../../shared/workspace-layout/published-layout/workspace-layout-records'
 import type {
   WorkspaceLayoutEvent,
   WorkspaceLayoutStreamEvent
 } from '../../../../shared/workspace-layout/published-layout/workspace-layout-stream-frames'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import type * as PaneStartStatuses from './pane-start-statuses'
-import {
-  laidLayout,
-  shownLayouts,
-  shownRecordsOf,
-  updateShownLayouts
-} from './shown-workspace-layouts'
+import { laidLayout, shownLayouts, updateShownLayouts } from './shown-workspace-layouts'
 import {
   captureObservedShown,
   notifyLayoutStreamState,
@@ -34,8 +26,14 @@ import {
   type ProjectionStore
 } from './workspace-layout-projection'
 import { isLayoutCacheOracleError } from '../../../../shared/workspace-layout/layout-cache-oracle-diff'
+import {
+  WindowLayoutSubscriptionPool,
+  buildRecordsWorkspaceChanges,
+  type LayoutListener,
+  type WindowLayoutSubscriptionOptions
+} from './window-layout-subscription-pool'
 
-type LayoutListener = (event: WorkspaceLayoutStreamEvent) => void
+export type { WindowLayoutSubscriptionOptions } from './window-layout-subscription-pool'
 
 /** Partitions written by an operation or task; null when unscoped. */
 export type LayoutOperationCommit = { hostIds: readonly ExecutionHostId[] | null }
@@ -57,6 +55,7 @@ function addDirty(dirty: DirtyPartitions | null, hostId: ExecutionHostId | null)
 
 export class WorkspaceLayoutStream {
   private readonly listeners = new Set<LayoutListener>()
+  private readonly windowPool: WindowLayoutSubscriptionPool
   private readonly commitListeners = new Set<(commit: LayoutOperationCommit) => void>()
   private readonly projection: WorkspaceLayoutProjection
   private readonly shown = shownLayouts()
@@ -83,6 +82,12 @@ export class WorkspaceLayoutStream {
     }
   ) {
     this.projection = new WorkspaceLayoutProjection(deps)
+    this.windowPool = new WindowLayoutSubscriptionPool({
+      epoch: this.epoch,
+      getShownLayout: (key) => this.shown.get(key)?.layout,
+      homeHostId: deps.homeHostId,
+      logFailure: (what, error) => this.logFailure(what, error)
+    })
   }
 
   subscribe(listener: LayoutListener): {
@@ -150,9 +155,24 @@ export class WorkspaceLayoutStream {
     this.schedule()
   }
 
+  /** Per-window subscription with gapless local sequence (D7). */
+  subscribeForWindow(options: WindowLayoutSubscriptionOptions) {
+    return this.windowPool.subscribe(options, (listener) => this.subscribe(listener))
+  }
+
+  /** Publish ownership transfers synchronously: new owner gets full layout, old owner gets removed. */
+  publishOwnerChange(workspaces: readonly WorkspaceIdentity[]): void {
+    if (!this.projecting || workspaces.length === 0) {
+      return
+    }
+    this.flush()
+    this.windowPool.publishOwnerChange(workspaces, this.listeners, () => ++this.seq)
+  }
+
   /** The only reply naming a frame: once the request and the writes it queued settle, the frame that shows them. A refusal passes through, a failure throws. */
   async replyAfterCommit<T extends object>(
-    request: () => Promise<T>
+    request: () => Promise<T>,
+    windowKey?: string
   ): Promise<T & { frameSeq: number }> {
     // Switch point: a window-owned build answers as before, without waiting on the request's writes.
     const result = await (ORCA_LAYOUT_OWNER_IS_MAIN ? afterRequestWrites(request) : request())
@@ -160,7 +180,10 @@ export class WorkspaceLayoutStream {
     if (this.projecting && !this.recheckAll) {
       notifyLayoutStreamState(this.shown, () => this.freshLayouts(), 'replyAfterCommit')
     }
-    return { ...result, frameSeq: this.seq }
+    // Fall back to the global sequence only when no per-window subscription is attached (e.g. headless/RPC).
+    const windowSeq =
+      windowKey !== undefined ? this.windowPool.readSeqForWindow(windowKey) : undefined
+    return { ...result, frameSeq: windowSeq ?? this.seq }
   }
 
   private watch(): void {
@@ -283,23 +306,7 @@ export class WorkspaceLayoutStream {
       notifyLayoutStreamState(this.shown, fresh, `${phase}-initial`)
       return
     }
-    const workspaces: WorkspaceLayoutRecordChange[] = removed.map((key) => ({
-      key,
-      change: 'removed'
-    }))
-    for (const [key, { previous, current }] of changed) {
-      const change = previous
-        ? diffPublishedLayouts(
-            key,
-            shownRecordsOf(previous),
-            shownRecordsOf(current),
-            current.layout
-          )
-        : { key, change: 'layout' as const, layout: current.layout }
-      if (change) {
-        workspaces.push(change)
-      }
-    }
+    const workspaces = buildRecordsWorkspaceChanges(removed, changed)
     if (workspaces.length === 0) {
       notifyLayoutStreamState(this.shown, fresh, `${phase}-empty`)
       return

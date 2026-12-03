@@ -92,8 +92,13 @@ function createWebPreloadApi(): Omit<Partial<PreloadApi>, 'settings' | 'plugins'
       windowKind: 'main',
       get: () => Promise.resolve({ claims: [], ownerByWorkspace: {} }),
       onChanged: () => () => {},
-      select: () => Promise.resolve(false),
-      onCreatedElsewhere: () => () => {}
+      onMoved: () => () => {},
+      onMoveFailed: () => () => {},
+      onCreatedElsewhere: () => () => {},
+      select: () => Promise.resolve({ ok: false }),
+      onRelease: () => () => {},
+      onReleaseAborted: () => () => {},
+      replyReleased: () => {}
     },
     plugins: createWebPluginsApi(),
     ...createWebDiagnosticsApi(),

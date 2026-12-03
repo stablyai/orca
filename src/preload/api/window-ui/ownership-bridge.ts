@@ -1,41 +1,62 @@
 import { ipcRenderer } from 'electron'
-import type {
-  WindowOwnershipSnapshot,
-  WorkspaceIdentity
-} from '../../../shared/window-ownership/window-claims'
+import type { WindowOwnershipSnapshot } from '../../../shared/window-ownership/window-claims'
 import {
-  OWNERSHIP_CHANGED_CHANNEL,
+  readWindowKeyArgument,
+  readWindowKindArgument
+} from '../../../shared/window-ownership/window-identity-arguments'
+import {
   OWNERSHIP_CREATED_ELSEWHERE_CHANNEL,
-  OWNERSHIP_GET_CHANNEL,
-  OWNERSHIP_SELECT_CHANNEL,
-  parseWindowIdentityArguments,
-  type WorkspaceCreatedElsewhereEvent
-} from '../../../shared/window-ownership/window-ownership-ipc-types'
+  type OwnershipCreatedElsewhereNotice,
+  type OwnershipMoveFailedNotice,
+  type OwnershipMovedNotice,
+  type OwnershipReleaseRequest
+} from '../../../shared/window-ownership/window-ownership-contracts'
 import type { WindowOwnershipApi } from './ownership-api'
 
-const { windowKey, windowKind } = parseWindowIdentityArguments(process.argv)
-
 export const ownershipApi: WindowOwnershipApi = {
-  windowKey,
-  windowKind,
-  get: (): Promise<WindowOwnershipSnapshot> => ipcRenderer.invoke(OWNERSHIP_GET_CHANNEL),
-  onChanged: (callback: (snapshot: WindowOwnershipSnapshot) => void): (() => void) => {
+  windowKey: readWindowKeyArgument(process.argv),
+  windowKind: readWindowKindArgument(process.argv),
+  get: () => ipcRenderer.invoke('ownership:get'),
+  onChanged: (callback) => {
     const listener = (_event: Electron.IpcRendererEvent, snapshot: WindowOwnershipSnapshot): void =>
       callback(snapshot)
-    ipcRenderer.on(OWNERSHIP_CHANGED_CHANNEL, listener)
-    return () => ipcRenderer.removeListener(OWNERSHIP_CHANGED_CHANNEL, listener)
+    ipcRenderer.on('ownership:changed', listener)
+    return () => ipcRenderer.removeListener('ownership:changed', listener)
   },
-  select: (workspace: WorkspaceIdentity, options?: { focus?: boolean }): Promise<boolean> =>
-    ipcRenderer.invoke(OWNERSHIP_SELECT_CHANNEL, {
-      workspace,
-      ...(options?.focus !== undefined ? { focus: options.focus } : {})
-    }),
-  onCreatedElsewhere: (callback: (event: WorkspaceCreatedElsewhereEvent) => void): (() => void) => {
+  onMoved: (callback) => {
+    const listener = (_event: Electron.IpcRendererEvent, notice: OwnershipMovedNotice): void =>
+      callback(notice)
+    ipcRenderer.on('ownership:moved', listener)
+    return () => ipcRenderer.removeListener('ownership:moved', listener)
+  },
+  onMoveFailed: (callback) => {
+    const listener = (_event: Electron.IpcRendererEvent, notice: OwnershipMoveFailedNotice): void =>
+      callback(notice)
+    ipcRenderer.on('ownership:moveFailed', listener)
+    return () => ipcRenderer.removeListener('ownership:moveFailed', listener)
+  },
+  onCreatedElsewhere: (callback) => {
     const listener = (
       _event: Electron.IpcRendererEvent,
-      event: WorkspaceCreatedElsewhereEvent
-    ): void => callback(event)
+      notice: OwnershipCreatedElsewhereNotice
+    ): void => callback(notice)
     ipcRenderer.on(OWNERSHIP_CREATED_ELSEWHERE_CHANNEL, listener)
     return () => ipcRenderer.removeListener(OWNERSHIP_CREATED_ELSEWHERE_CHANNEL, listener)
+  },
+  select: (workspace, options) => ipcRenderer.invoke('ownership:select', workspace, options),
+  onRelease: (callback) => {
+    const listener = (_event: Electron.IpcRendererEvent, request: OwnershipReleaseRequest): void =>
+      callback(request)
+    ipcRenderer.on('ownership:release', listener)
+    return () => ipcRenderer.removeListener('ownership:release', listener)
+  },
+  onReleaseAborted: (callback) => {
+    const listener = (_event: Electron.IpcRendererEvent, payload: { transferId: string }): void =>
+      callback(payload)
+    ipcRenderer.on('ownership:releaseAborted', listener)
+    return () => ipcRenderer.removeListener('ownership:releaseAborted', listener)
+  },
+  replyReleased: (response) => {
+    ipcRenderer.send('ownership:released', response)
   }
 }

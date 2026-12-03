@@ -32,6 +32,8 @@ export type SelectWorkspaceOptions = {
   deliver?: (window: BrowserWindow) => void
   /** Optional follow-up sent to the same resolved owner window right after `ui:activateWorktree`. */
   afterSelect?: (window: BrowserWindow) => void
+  /** Optional fallback opener for tests or adapters that supply their own main-window opener. */
+  openMainWindow?: () => BrowserWindow | Promise<BrowserWindow>
 }
 
 let mainWindowOpener: SelectWorkspaceMainWindowOpener | null = null
@@ -69,7 +71,10 @@ function waitForMainFrameLoaded(window: BrowserWindow): Promise<boolean> {
   })
 }
 
-async function resolveOrCreateOwnerWindow(ownerKey: string): Promise<{
+async function resolveOrCreateOwnerWindow(
+  ownerKey: string,
+  openMainWindowOverride?: () => BrowserWindow | Promise<BrowserWindow>
+): Promise<{
   window: BrowserWindow
   created: boolean
 } | null> {
@@ -77,10 +82,16 @@ async function resolveOrCreateOwnerWindow(ownerKey: string): Promise<{
   if (live) {
     return { window: live.window, created: false }
   }
-  if (ownerKey !== MAIN_WINDOW_KEY || !mainWindowOpener || !mainWindowOpener.canOpen()) {
+  if (ownerKey !== MAIN_WINDOW_KEY) {
     return null
   }
-  const opened = await mainWindowOpener.open()
+  const open =
+    openMainWindowOverride ??
+    (mainWindowOpener && mainWindowOpener.canOpen() ? () => mainWindowOpener!.open() : null)
+  if (!open) {
+    return null
+  }
+  const opened = await open()
   if (opened.isDestroyed() || opened.webContents.isDestroyed()) {
     return null
   }
@@ -93,7 +104,7 @@ export async function selectWorkspace(
   options: SelectWorkspaceOptions = {}
 ): Promise<boolean> {
   const ownerKey = ownerOf(ws)
-  const resolved = await resolveOrCreateOwnerWindow(ownerKey)
+  const resolved = await resolveOrCreateOwnerWindow(ownerKey, options.openMainWindow)
   if (!resolved) {
     return false
   }

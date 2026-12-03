@@ -1,3 +1,4 @@
+import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { StructuredAgentSessionHostRequest } from '../../agent-session/installation/structured-agent-session-runtime'
 import { backfillInstalledBotBackgroundChats } from '../../../bots/bot-background-chat-backfill'
 import { getRepoHostIdentityForParts } from '../../../../shared/repository/repo-host-identity'
@@ -30,6 +31,14 @@ export abstract class OrcaRuntimeWithGetWorktreePs extends RuntimeChatWorkerEven
 
   /** The task each pane was dispatched, by pane key, as `worktree.ps` rows title it. */
   listAgentTasksByPaneKey = () => this.agentOrchestrationProjection.buildByPaneKey() ?? {}
+
+  /** Workspaces active in live secondary windows, so worktree.ps treats them as active too. */
+  protected getSecondaryWindowActiveWorkspaces(): readonly {
+    readonly hostId: ExecutionHostId
+    readonly workspaceKey: string
+  }[] {
+    return []
+  }
 
   async getWorktreePs(
     limit = 200,
@@ -108,6 +117,12 @@ export abstract class OrcaRuntimeWithGetWorktreePs extends RuntimeChatWorkerEven
         readChatStatus: readStructuredSummary,
         getSummary
       })
+    for (const active of this.getSecondaryWindowActiveWorkspaces()) {
+      const summary = getSummary(active.workspaceKey, active.hostId)
+      if (summary) {
+        summary.isActive = true
+      }
+    }
     const rowSources = collectRuntimeWorktreeAgentSources({
       mirroredWorktreeIdByTabId,
       connectedPtyEvidence,

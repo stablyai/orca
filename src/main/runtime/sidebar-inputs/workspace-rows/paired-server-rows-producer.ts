@@ -17,13 +17,8 @@ import {
   relayHostFence
 } from '../../mobile-desktop-relay/mobile-relay-host-descriptions'
 import type { ServerWorktreeRows } from '../../mobile-desktop-relay/mobile-relay-host-catalog'
-import {
-  SERVER_WORKTREE_LIMIT,
-  WorktreePsReplySchema,
-  stampServerWorktreeRows
-} from '../../mobile-desktop-relay/server-worktree-fetch'
 import type { PairedServerCatalog } from '../../../../shared/sidebar-list/catalog/sidebar-project-catalog'
-import { fetchPairedServerCatalog } from '../../../../shared/sidebar-list/catalog/paired-server-catalog'
+import { fetchPairedServerEntry } from './paired-server-rows-fetch'
 
 // Owner-approved fallback for changes a server announces no event for (status-only, older servers).
 export const FALLBACK_REFRESH_MS = 30_000
@@ -38,6 +33,7 @@ export class PairedServerRowsProducer implements ServerWorktreeRows {
   private refreshListing: Promise<void> | null = null
   private listingDirty = false
   private displayedHosts = ''
+  private lastListing: MobileDesktopRelayListing | null = null
   readonly revision = new ProducerRevision()
 
   constructor(
@@ -130,9 +126,22 @@ export class PairedServerRowsProducer implements ServerWorktreeRows {
     return this.withPreparedSnapshot((snapshot) => snapshot)
   }
 
+  /** Synchronous view of already-cached paired-server rows without awaiting a listing refresh. */
+  peekSnapshot(): PairedServerRowsSnapshot {
+    return pairedServerRowsSnapshot(
+      this.lastListing,
+      this.servers.values(),
+      this.revision.value,
+      this.options.hostLabelOverrides()
+    )
+  }
+
   /** Keeps fresh host facts and their complete synchronous consumption in one continuation. */
   async withPreparedSnapshot<T>(consume: (snapshot: PairedServerRowsSnapshot) => T): Promise<T> {
-    return this.withPreparedListing((listing) => consume(this.snapshotFromListing(listing)))
+    return this.withPreparedListing((listing) => {
+      this.lastListing = listing
+      return consume(this.snapshotFromListing(listing))
+    })
   }
 
   private async refreshInvalidatedListing(): Promise<void> {
@@ -287,43 +296,12 @@ export class PairedServerRowsProducer implements ServerWorktreeRows {
   }
 
   private async fetch(hosts: MobileDesktopRelayHosts, entry: ServerEntry): Promise<void> {
-    const { contactGeneration } = entry
-    const call = async (method: string, params?: unknown) =>
-      hosts.call({ environmentId: entry.environmentId }, method, params, {
-        // Readers consume cached rows, so use the normal transport deadline to accept slow answers while bounding hung calls.
-        expected: entry.identity
-      })
-    // Only on contact, ready, a replay or reposChanged, which every catalog write announces.
-    const readCatalog = entry.catalogStale
-    entry.catalogStale = false
-    const [response, catalog] = await Promise.all([
-      call('worktree.ps', {
-        limit: SERVER_WORKTREE_LIMIT,
-        supportsWorktreeVisibilitySourceDefaults: true
-      }).catch(() => null), // An unreachable server keeps its last rows.
-      readCatalog
-        ? fetchPairedServerCatalog(entry.environmentId, call, entry.catalog).catch(() => null)
-        : null
-    ])
-    // Discard replies from pairings replaced or removed while fetching.
-    if (this.servers.get(entry.environmentId) !== entry) {
-      return
-    }
-    if (catalog) {
-      entry.catalog = catalog
-      this.revision.bump()
-    } else if (readCatalog) {
-      entry.catalogStale = true
-    }
-    const reply = response?.ok ? WorktreePsReplySchema.safeParse(response.result) : null
-    if (!reply?.success) {
-      this.unconfirm(entry)
-      return
-    }
-    entry.rows = stampServerWorktreeRows(entry.environmentId, reply.data.worktrees)
-    // An answer from before a contact gap may keep its rows, but cannot vouch for them now.
-    entry.confirmed = entry.inContact && entry.contactGeneration === contactGeneration
-    // Every answer moves the revision: rows carry activity that changes without a catalog event.
-    this.revision.bump()
+    await fetchPairedServerEntry({
+      hosts,
+      entry,
+      isCurrent: (candidate) => this.servers.get(candidate.environmentId) === candidate,
+      bumpRevision: () => this.revision.bump(),
+      unconfirm: (candidate) => this.unconfirm(candidate)
+    })
   }
 }

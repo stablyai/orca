@@ -6,9 +6,12 @@ import {
   MAIN_WINDOW_KEY,
   workspaceIdentityOf,
   type WindowOwnershipSnapshot,
+  type WindowWorkspaceRef,
   type WorkspaceIdentity
 } from '../../../../../shared/window-ownership/window-claims'
 import {
+  getExecutionHostIdFromWorktreeHostIdentity,
+  getWorktreeIdFromHostIdentity,
   isWorktreeHostIdentity,
   parseWorktreeHostIdentity
 } from '../../../../../shared/worktree/host-qualified-identity'
@@ -47,17 +50,34 @@ export function setWindowOwnershipSnapshot(snapshot: WindowOwnershipSnapshot): v
   currentSnapshot = isValidOwnershipSnapshot(snapshot) ? snapshot : EMPTY_SNAPSHOT
 }
 
+export function workspaceRefForRenderer(
+  workspaceKey: string,
+  executionHostId?: ExecutionHostId | null
+): WindowWorkspaceRef {
+  if (isWorktreeHostIdentity(workspaceKey)) {
+    const parsed = parseWorktreeHostIdentity(workspaceKey)
+    if (parsed) {
+      return {
+        hostId:
+          getExecutionHostIdFromWorktreeHostIdentity(parsed) ??
+          executionHostId ??
+          LOCAL_EXECUTION_HOST_ID,
+        workspaceKey: getWorktreeIdFromHostIdentity(parsed)
+      }
+    }
+  }
+  return {
+    hostId: executionHostId ?? LOCAL_EXECUTION_HOST_ID,
+    workspaceKey
+  }
+}
+
 export function workspaceIdentityForRenderer(
   workspaceKey: string,
   executionHostId?: ExecutionHostId | null
 ): WorkspaceIdentity {
-  if (isWorktreeHostIdentity(workspaceKey)) {
-    const parsed = parseWorktreeHostIdentity(workspaceKey)
-    if (parsed) {
-      return parsed
-    }
-  }
-  return workspaceIdentityOf(executionHostId ?? LOCAL_EXECUTION_HOST_ID, workspaceKey)
+  const ref = workspaceRefForRenderer(workspaceKey, executionHostId)
+  return workspaceIdentityOf(ref.hostId, ref.workspaceKey)
 }
 
 export function ownerWindowKeyOfWorkspace(
@@ -90,10 +110,10 @@ export function routeWorkspaceSelectionToOwner(
   if (isWorkspaceOwnedByThisWindow(workspaceKey, executionHostId)) {
     return false
   }
-  const identity = workspaceIdentityForRenderer(workspaceKey, executionHostId)
+  const ref = workspaceRefForRenderer(workspaceKey, executionHostId)
   const select = typeof window !== 'undefined' ? window.api?.ownership?.select : undefined
   if (select) {
-    void select(identity, { focus: true }).catch((error: unknown) => {
+    void select(ref, { focus: true }).catch((error: unknown) => {
       console.warn('[ownership] Failed to route workspace selection to owner window:', error)
     })
   }

@@ -9,10 +9,8 @@ import {
   workspaceIdentityOf,
   type WorkspaceIdentity
 } from '../../../shared/window-ownership/window-claims'
-import {
-  isWorktreeHostIdentity,
-  parseWorktreeHostIdentity
-} from '../../../shared/worktree/host-qualified-identity'
+import { normalizeWorkspaceSessionKeyToWorkspaceId } from '../../../shared/workspace/identity/workspace-scope'
+import { getExecutionHostIdFromWorktreeHostIdentity } from '../../../shared/worktree/host-qualified-identity'
 
 export type WorkspaceIdentityHostHint = {
   executionHostId?: ExecutionHostId | null
@@ -45,18 +43,16 @@ function resolveHostHint(
   return undefined
 }
 
-/** Single main-process builder for WorkspaceIdentity; honors qualified keys, explicit host hints, runtime lookup, then local. */
+/** Single main-process builder for WorkspaceIdentity; normalizes keys and honors explicit hints, embedded host, runtime lookup, then local. */
 export function workspaceIdentityFor(
   workspaceKey: string,
   hostHint?: ExecutionHostId | WorkspaceIdentityHostHint | null,
   fallbackHostId?: () => ExecutionHostId | null | undefined
 ): WorkspaceIdentity {
-  if (isWorktreeHostIdentity(workspaceKey)) {
-    const parsed = parseWorktreeHostIdentity(workspaceKey)
-    if (parsed) {
-      return parsed
-    }
-  }
-  const hostId = resolveHostHint(hostHint) ?? fallbackHostId?.() ?? LOCAL_EXECUTION_HOST_ID
-  return workspaceIdentityOf(hostId, workspaceKey)
+  const hostId =
+    resolveHostHint(hostHint) ??
+    getExecutionHostIdFromWorktreeHostIdentity(workspaceKey) ??
+    fallbackHostId?.() ??
+    LOCAL_EXECUTION_HOST_ID
+  return workspaceIdentityOf(hostId, normalizeWorkspaceSessionKeyToWorkspaceId(workspaceKey))
 }

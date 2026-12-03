@@ -99,6 +99,7 @@ export type SessionWriteSubscriberDeps = {
     payload: WorkspaceSessionWrite
   ) => void | Promise<void | { pendingFields?: readonly SessionRelevantField[] }>
   onPersistError?: (error: unknown) => void
+  onReady?: (controls: { flushNow: () => Promise<void> }) => void
   debounceMs?: number
 }
 
@@ -107,11 +108,13 @@ export function createSessionWriteSubscriber({
   store,
   persist,
   onPersistError,
+  onReady,
   debounceMs = 150
 }: SessionWriteSubscriberDeps): () => void {
   let timer: ReturnType<typeof setTimeout> | null = null
   let disposed = false
   let writing = false
+  let inFlightWrite: Promise<void> = Promise.resolve()
   // Every store update fires this subscriber; gate unrelated ticks before debounce/payload work (formerly 70–110ms). Durable tab projections retain identity for display-only frames but refresh on real session changes; null permits the first write.
   let prev: Record<string, unknown> | null = null
   // prev holds projected maps; retain raw identities separately for the allocation-free scan.
@@ -179,7 +182,7 @@ export function createSessionWriteSubscriber({
     try {
       const result = persist({ patch })
       if (result && typeof result.then === 'function') {
-        void result.then(
+        inFlightWrite = result.then(
           (outcome) => settle(false, undefined, outcome?.pendingFields),
           (error: unknown) => settle(true, error)
         )
@@ -289,6 +292,27 @@ export function createSessionWriteSubscriber({
     }
     armFlushTimer()
   }
+
+  const flushNow = async (): Promise<void> => {
+    if (disposed) {
+      return
+    }
+    evaluateSessionState(store.getState())
+    if (timer !== null) {
+      clearTimeout(timer)
+      timer = null
+    }
+    if (writing) {
+      await inFlightWrite
+    }
+    if (!disposed && pendingChangedFields.size > 0) {
+      flushPendingWrite()
+      if (writing) {
+        await inFlightWrite
+      }
+    }
+  }
+  onReady?.({ flushNow })
 
   // Seed the initial full write from current state when the gate is already open; unchanged catalogs no longer guarantee an incidental wake tick.
   evaluateSessionState(store.getState())

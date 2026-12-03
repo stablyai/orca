@@ -6,6 +6,9 @@ import type { GlobalSettings } from '../../../../shared/settings/global-settings
 import { isAgentStatusHooksEnabled } from '../../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 import { findWindowsPwshAsync } from '../../../providers/shell-launch/windows/powershell-launch-async'
 import { LocalPtyProvider } from '../../../providers/local-pty/local-pty-provider'
+import { ptyWorktreeId } from '../../../providers/local-pty/local-pty-provider-state'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
+import { workspaceIdentityOf } from '../../../../shared/window-ownership/window-claims'
 import type { LocalPtyProviderOptions } from '../../../providers/local-pty/local-pty-provider-types'
 import { runAsWslLaunchUserAct } from '../../../wsl/discovery/wsl-background-exec-gate'
 import {
@@ -166,7 +169,16 @@ export function configureLocalPtyProvider(args: {
         },
         async () => buildLocalSpawnEnv(id, baseEnv, ctx)
       ),
-    onSpawned: (id, incarnationId) => runtime?.onPtySpawned(id, incarnationId),
+    onSpawned: (id, incarnationId) => {
+      const worktreeId = ptyWorktreeId.get(id)
+      if (worktreeId) {
+        runtime?.windowOwnership?.bindPty(
+          id,
+          workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, worktreeId)
+        )
+      }
+      runtime?.onPtySpawned(id, incarnationId)
+    },
     onExit: (id, code, incarnationId, cause) => {
       if (!isCurrentPtyExit({ id, incarnationId })) {
         return

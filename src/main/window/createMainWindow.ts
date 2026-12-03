@@ -35,6 +35,11 @@ import { installMainWindowActivityRelay } from './main-window/main-window-activi
 import { stopHiddenWindowFramePumpOnShow } from './visibility/hidden-window-frame-pump'
 import { sharedPreloadWindowArguments } from './shared-preload-window-arguments'
 import {
+  formatWindowKeyArgument,
+  formatWindowKindArgument
+} from '../../shared/window-ownership/window-identity-arguments'
+import { MAIN_WINDOW_KEY } from '../../shared/window-ownership/window-claims'
+import {
   formatHiddenWindowFramePumpArgument,
   shouldPumpHiddenWindowFrames
 } from '../../shared/app-lifecycle/windows/hidden-window-frame-pump'
@@ -169,10 +174,12 @@ export function createMainWindow(
       // Pass host identity at birth so the renderer has it before first snapshot, without waiting for IPC registration.
       additionalArguments: [
         formatBrowserClientHostIdArgument(getBrowserClientHostId()),
+        formatWindowKeyArgument(MAIN_WINDOW_KEY),
+        formatWindowKindArgument('main'),
         ...(isSignInRequiredByManagedPolicy() ? ['--orca-managed-device'] : []),
         ...(windowMaterial === 'off' ? [] : [formatWindowMaterialArgument(windowMaterial)]),
         ...(pumpHiddenFrames ? [formatHiddenWindowFramePumpArgument()] : []),
-        ...sharedPreloadWindowArguments({ windowKey: 'main', windowKind: 'main' })
+        ...sharedPreloadWindowArguments()
       ]
     }
   })
@@ -198,6 +205,8 @@ export function createMainWindow(
       flushUnsavedCloudSessions()
       // Windows emits no before-quit or will-quit for an OS shutdown or logoff, so flush open windows here.
       appWindowList.freezeAndFlushForQuit()
+      opts?.onSessionEnd?.()
+      // Windows emits no will-quit for an OS shutdown or logoff, so its teardown never records it.
       recordAgentSessionRuntimeEnd('quit')
     })
   }
