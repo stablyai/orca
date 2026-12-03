@@ -169,6 +169,13 @@ import {
   BotSlackIconWanted
 } from './bot-avatar-params'
 import {
+  BotOfferKey,
+  BotRemoteOfferReceipt,
+  BotRemoteOfferReservation,
+  BotRemoteOfferReserve,
+  BotRemoteOfferSubmit
+} from './bot-remote-offer-params'
+import {
   ComposioApp,
   ComposioApps,
   ComposioBot,
@@ -1457,7 +1464,13 @@ export const RPC_PARAMS_BY_METHOD = {
   'bots.memory.forget': BotMemoryForget,
   'bots.memory.history': BotChat,
   'bots.memory.undo': BotMemoryUndo,
+  'bots.offer.abandon': BotRemoteOfferReservation,
   'bots.offer.answer': BotOfferAnswerParams,
+  'bots.offer.create': BotRemoteOfferSubmit,
+  'bots.offer.lookup': BotRemoteOfferReservation,
+  'bots.offer.reservation': BotOfferKey,
+  'bots.offer.reserve': BotRemoteOfferReserve,
+  'bots.offer.settle': BotRemoteOfferReceipt,
   'bots.request.outcome': BotRequestOutcomeParams,
   'bots.roster': BotRoster,
   'bots.sendRunAgain': BotRunSendAgainParams,
