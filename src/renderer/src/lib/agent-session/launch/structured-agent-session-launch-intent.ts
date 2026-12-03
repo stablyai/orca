@@ -42,6 +42,7 @@ export type StructuredAgentSessionLaunchIntent = {
   forkRequiresInheritedOriginal?: boolean
   sendSkillsSupport?: boolean
   createMessageSupport?: boolean
+  botLaunchDefaults?: true
   createPrepared?: true
   prepareCreate?: (hostTakesExplicitOptions: boolean) => void
   beforeCreate?: () => boolean

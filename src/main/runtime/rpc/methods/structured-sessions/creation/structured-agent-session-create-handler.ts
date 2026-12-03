@@ -180,7 +180,7 @@ export async function handleStructuredAgentSessionCreateSupport(
   }
   // Optional: older clients ignore it, and a client seeds its picker with what create will use.
   const seedOptions = support.supported
-    ? ctx.runtime.structuredAgentSessionLaunchSeedOptions(params.agent)
+    ? (support.seedOptions ?? ctx.runtime.structuredAgentSessionLaunchSeedOptions(params.agent))
     : undefined
   return seedOptions ? { ...support, seedOptions } : support
 }

@@ -4,10 +4,10 @@ import {
   type ExecutionHostId
 } from '../../shared/execution-host/execution-host'
 import {
-  botWorkspacePlace,
   isCrossStoreParentBotOwned,
   type BotWorkspacePlace
 } from '../../shared/bots/bot-spawned-agent-mute'
+import { nearestBotHome } from '../../shared/bots/bot-workspace-owner'
 import {
   folderWorkspaceKey,
   parseWorkspaceKey,
@@ -50,6 +50,23 @@ export function readHostBotWorkspacePlace(
   executionHostId: ExecutionHostId = LOCAL_EXECUTION_HOST_ID,
   readExtraHomeFolderIds?: () => readonly string[]
 ): BotWorkspacePlace {
+  const home = readHostBotHomeKey(store, workspaceId, executionHostId, readExtraHomeFolderIds)
+  const scope = parseWorkspaceKey(workspaceId)
+  if (home === null) {
+    return null
+  }
+  return scope?.type === 'folder' && home === folderWorkspaceKey(scope.folderWorkspaceId)
+    ? 'home'
+    : 'below-home'
+}
+
+/** The nearest recorded home key, including a marker for a home on a different store. */
+function readHostBotHomeKey(
+  store: BotWorkspacePlaceStore | null | undefined,
+  workspaceId: string,
+  executionHostId: ExecutionHostId,
+  readExtraHomeFolderIds?: () => readonly string[]
+): string | null {
   if (!store || store.getSettings?.()?.botsEnabled === false) {
     return null
   }
@@ -68,7 +85,7 @@ export function readHostBotWorkspacePlace(
       ? folderWorkspaceKey(startScope.folderWorkspaceId)
       : worktreeWorkspaceKey(workspaceId)
   if (homes.has(startKey)) {
-    return 'home'
+    return startKey
   }
   homes.add(REMOTE_BOT_HOME)
 
@@ -171,5 +188,38 @@ export function readHostBotWorkspacePlace(
     return undefined
   }
 
-  return botWorkspacePlace(startKey, parentOf, homes)
+  return nearestBotHome(startKey, parentOf, (key) => homes.has(key)) ?? null
+}
+
+/** A launch may use a local Bot only when the registry uniquely owns the nearest home. */
+export function readWorkspaceLaunchBot(
+  store:
+    | (Omit<BotWorkspacePlaceStore, 'getBots'> & Pick<RuntimeStore, 'getBots'>)
+    | null
+    | undefined,
+  workspaceId: string,
+  executionHostId: ExecutionHostId
+): Bot | undefined {
+  if (executionHostId !== LOCAL_EXECUTION_HOST_ID) {
+    return undefined
+  }
+  const home = readHostBotHomeKey(store, workspaceId, executionHostId)
+  const matches = store
+    ?.getBots?.()
+    .filter((bot) => folderWorkspaceKey(bot.folderWorkspaceId) === home)
+  return matches?.length === 1 ? matches[0] : undefined
+}
+
+/** The dispatch caller can own a worker in an otherwise unowned workspace. */
+export function readAgreedWorkspaceLaunchBot(
+  store: Parameters<typeof readWorkspaceLaunchBot>[0],
+  workspaceId: string,
+  executionHostId: ExecutionHostId,
+  callerWorkspaceId: string | undefined
+): Bot | undefined {
+  const target = readWorkspaceLaunchBot(store, workspaceId, executionHostId)
+  const caller = callerWorkspaceId
+    ? readWorkspaceLaunchBot(store, callerWorkspaceId, executionHostId)
+    : undefined
+  return caller && target && caller.id !== target.id ? undefined : (caller ?? target)
 }

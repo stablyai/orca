@@ -8,6 +8,10 @@ import { automationRunOperationId } from './launch/automation-run-operation'
 import { LINEAR_ISSUE_KEY_PATTERN } from '../../shared/connector-bot-linear-contract'
 import type { LinkableChat } from '../external-conversations/external-conversation-chat-delivery'
 import type { ConversationKey } from '../external-conversations/external-conversation-types'
+import { automationCanonicalLaunchSetup } from '../../shared/automations/launch/automation-canonical-launch-setup'
+import { automationLaunchInputs } from '../../shared/automations/launch/automation-launch-choices'
+import { botLaunchFromChoices, botLaunchSeedOptions } from '../../shared/bots/bot-launch'
+import { codexBotLaunchOptions } from '../bots/codex-bot-launch-options'
 import type { Bot } from '../../shared/bot-types'
 import { OWNER_ACTS_FOR } from '../../shared/bots/bot-acts-for'
 import type { BotConversationActsFor } from '../runtime/orchestration/db/bot-requests/bot-conversation-acts-for-store'
@@ -278,7 +282,7 @@ export function createBotAutomationDispatcher(
               )
             : runsIn === 'chat'
               ? await sessions.sendToChat(target.bot, text, fields)
-              : await sessions.startConversation(target.bot, {
+              : await sessions.startConversation(botForAutomationLaunch(target.bot, automation), {
                   text,
                   title: run.title,
                   run: fields,
@@ -324,4 +328,22 @@ export function createBotAutomationDispatcher(
     }
     return launchFor(send)
   }
+}
+
+/** Only a freshly opened conversation takes automation launch choices. */
+function botForAutomationLaunch(bot: Bot, automation: Automation): Bot {
+  if (bot.agent !== 'codex') {
+    return bot
+  }
+  const explicit = automationLaunchInputs(
+    bot.agent,
+    automationCanonicalLaunchSetup(automation)
+  ).chatSessionOptions
+  if (!explicit || !Object.keys(explicit).length) {
+    return bot
+  }
+  const seed = botLaunchSeedOptions(bot.launch)
+  const merged = codexBotLaunchOptions(bot, { ...seed, ...explicit }, explicit)
+  const { model, ...options } = merged ?? {}
+  return { ...bot, launch: botLaunchFromChoices({ model, options }) }
 }

@@ -1,3 +1,7 @@
+import {
+  withWorkspaceCodexLaunch,
+  type WorkspaceCodexLaunchDefaults
+} from '../../../bots/codex-bot-launch-options'
 import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import { resolveStructuredAgentSessionForkIntent } from '../../../native-chat/agent-session-wire/acquisition/structured-agent-session-fork-intent'
 import {
@@ -32,7 +36,7 @@ import type { AgentCliInstallationProblem } from '../../../../shared/agent-launc
 type CreateSupportOptions = { requireInstalledChatProgram?: boolean }
 type CreateSupport = StructuredAgentCreateSupportReply & {
   installation?: AgentCliInstallationProblem
-}
+} & WorkspaceCodexLaunchDefaults
 
 export abstract class OrcaRuntimeWithGetStructuredAgentSessionCreateSupport extends OrcaRuntimeWithStructuredResumeFolderCheck {
   protected abstract restoreStructuredAgentSessionTabsOnce(
@@ -54,11 +58,14 @@ export abstract class OrcaRuntimeWithGetStructuredAgentSessionCreateSupport exte
     if (typeof place === 'string') {
       const target = () => this.resolveRuntimeFileTarget(place)
       const location = await this.resolveStructuredAgentSessionLocation(place)
-      return structuredAgentCreateSupportAt({
+      const support = await structuredAgentCreateSupportAt({
         ...at,
         location,
         workspacePath: async () => (await target()).worktree.path
       })
+      return withWorkspaceCodexLaunch(support, agent, this.store, location, () =>
+        this.structuredAgentSessionLaunchSeedOptions(agent)
+      )
     }
     const repo = await this.resolveRepoSelector(place.repo)
     const location = this.structuredAgentSessionLocationForRepo(repo)
@@ -77,9 +84,7 @@ export abstract class OrcaRuntimeWithGetStructuredAgentSessionCreateSupport exte
   }
 
   /** Share new-chat selection between create and createSupport so client pickers show what create will run. */
-  structuredAgentSessionLaunchSeedOptions(
-    agent: StructuredAgentId
-  ): Record<string, string> | undefined {
+  structuredAgentSessionLaunchSeedOptions(agent: StructuredAgentId) {
     return structuredLaunchSeedOptions(this.requireStore().getSettings(), agent)
   }
 

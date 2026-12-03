@@ -81,6 +81,7 @@ export function agentLaunchStructuredSurface(
       agent,
       ...(seeded?.model ? { optionsMode: 'replace-model-selection' as const } : {}),
       ...(seeded ? { options: seeded } : {}),
+      explicitLaunchOptions: chatOptions ?? supported,
       ...(tabId ? { tabId } : {}),
       ...(atRest ? { atRest: true as const } : {}),
       ...(firstMessage ? { firstMessage } : {}),

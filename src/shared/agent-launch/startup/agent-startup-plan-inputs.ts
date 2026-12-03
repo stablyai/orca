@@ -50,6 +50,8 @@ export function resolveAgentStartupPlanInputs(args: {
   /** Pass the actual PTY shell; omission is valid only when the Settings shell is what the PTY receives. */
   shell: AgentStartupShell | undefined
   sessionOptions?: Readonly<Record<string, SessionOptionValue>> | undefined
+  /** Workspace defaults whose individual fields may yield to authored launch arguments. */
+  inheritedSessionOptions?: Readonly<Record<string, SessionOptionValue>>
   sessionOptionsYieldToAgentArgs?: boolean
   /** Orca types into this launch after start (worker, automation, handoff), not a user. */
   suppressStartupUpdatePrompt?: boolean
@@ -68,6 +70,7 @@ export function resolveAgentStartupPlanInputs(args: {
     settings,
     agentArgs: args.agentArgs,
     sessionOptions,
+    inheritedSessionOptions: args.inheritedSessionOptions,
     yieldToAgentArgs: args.sessionOptionsYieldToAgentArgs,
     command: settings.agentCmdOverrides?.[agent],
     extraAgentArgs: args.extraAgentArgs,

@@ -1,3 +1,5 @@
+import { readAgreedWorkspaceLaunchBot } from '../../../../../bots/bot-workspace-place'
+import { codexBotLaunchOptions } from '../../../../../bots/codex-bot-launch-options'
 import { computeAgentSessionPayloadFingerprint } from '../../../../../../shared/agent-session/lifecycle/operations/agent-session-mutation-envelope'
 import { seededPermissionMode } from '../../../../../../shared/native-chat/input/session-options/native-chat-session-option-defaults'
 // Resolve the host launch identity, then commit an at-rest create or the compatible acquired path.
@@ -67,6 +69,9 @@ export async function prepareStructuredAgentSessionCreateForWorktree(args: {
   /** Explicit picks override seed keys at rest; acquired in-process launches replace the seed. */
   optionsMode?: 'replace-model-selection'
   options?: Readonly<Record<string, string>>
+  explicitLaunchOptions?: Readonly<Record<string, string>>
+  /** Verified launch caller workspace, when a worker is placed elsewhere. */
+  launchOwnerWorkspaceId?: string
   /** Use the caller-reserved tab id at publication; absent, derive the legacy id. Keep it outside launch fingerprints. */
   tabId?: string
   firstMessage?: StructuredAgentSessionFirstMessage
@@ -148,12 +153,25 @@ export async function prepareStructuredAgentSessionCreateForWorktree(args: {
       ? { ...resolved.options, ...args.options }
       : { ...seededPermissionMode(resolved.options), ...args.options }
     : resolved.options
+  const inherited =
+    args.agent === 'codex' && !args.resumeFrom && !args.forkFrom
+      ? codexBotLaunchOptions(
+          readAgreedWorkspaceLaunchBot(
+            args.runtime.requireStore(),
+            resolved.location.workspaceId,
+            resolved.location.executionHostId,
+            args.launchOwnerWorkspaceId
+          ),
+          picked,
+          args.explicitLaunchOptions ?? args.options
+        )
+      : picked
   return {
     host,
     ...(hostLaunchDirectory ? { hostLaunchDirectory } : {}),
     attachParams: {
       ...resolvedAttach,
-      ...(picked ? { options: picked } : {}),
+      ...(inherited ? { options: inherited } : {}),
       ...(args.tabId ? { surfaceTabId: args.tabId } : {}),
       provider: resolved.provider,
       agent: resolved.agent,
@@ -184,6 +202,9 @@ export async function createStructuredAgentSessionForWorktree(args: {
   activate: boolean
   optionsMode?: 'replace-model-selection'
   options?: Readonly<Record<string, string>>
+  explicitLaunchOptions?: Readonly<Record<string, string>>
+  /** Verified launch caller workspace, when a worker is placed elsewhere. */
+  launchOwnerWorkspaceId?: string
   tabId?: string
   /** Create without starting the agent; its first message starts it. */
   atRest?: true

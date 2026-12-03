@@ -36,13 +36,25 @@ export function botAutomationSetup(
 ): BotAgentSetup & { own: boolean } {
   const own = target.runsIn === 'new' ? BotAgentSetupSchema.safeParse(target.agentSetup) : null
   if (own?.success) {
+    const { agent, launch } = own.data
+    if (agent === 'codex' && bot.agent === agent && bot.launch) {
+      const options = { ...bot.launch.options, ...launch?.options }
+      if (launch?.options?.fastMode !== undefined && launch.options.serviceTier === undefined) {
+        delete options.serviceTier
+      }
+      return {
+        agent,
+        launch: { ...bot.launch, ...launch, options },
+        own: true
+      }
+    }
     return { ...own.data, own: true }
   }
   return { agent: bot.agent, ...(bot.launch ? { launch: bot.launch } : {}), own: false }
 }
 
 /** The bot as a conversation on `setup` runs it: same folder, identity, memory and connectors. An
- *  explicit setup replaces the launch, on the bot's own agent too. */
+ *  resolved setup supplies this run's launch. */
 export function botOnSetup<B extends Pick<Bot, 'agent' | 'launch'>>(
   bot: B,
   setup: BotAgentSetup

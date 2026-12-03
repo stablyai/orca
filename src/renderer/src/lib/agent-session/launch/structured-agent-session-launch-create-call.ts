@@ -95,6 +95,7 @@ async function requireHostCreateSupport(
     const { code } = support.refusal
     throw new StructuredAgentSessionCreateRefusalError(code, code, support.refusal)
   }
+  intent.botLaunchDefaults = support.botLaunchDefaults
   return support.seedOptions
 }
 
@@ -154,7 +155,7 @@ export async function launchStructuredAgentSession(
   }
   await requireHostForkSupport(intent)
   const hostSeed = await requireHostCreateSupport(intent)
-  if (intent.target.kind !== 'local') {
+  if (intent.target.kind !== 'local' || intent.botLaunchDefaults) {
     onHostSeed?.(hostSeed)
   }
   await requireHostPermission(intent)
@@ -165,7 +166,7 @@ export async function launchStructuredAgentSession(
       supported = await supportsStructuredAgentSessionCreateMessage(intent.target)
       takesExplicitOptions =
         supported &&
-        intent.explicitLaunchOptions !== undefined &&
+        (intent.explicitLaunchOptions !== undefined || intent.botLaunchDefaults === true) &&
         (await supportsStructuredAgentSessionCreateOptionsMode(intent.target))
       intent.sendSelectionSupport = await structuredAgentSessionHostSupports(
         intent.target,

@@ -12,7 +12,10 @@ import type { TuiAgent } from '../../../../../../../shared/agent-launch/catalog/
 import type { StructuredAgentSessionHost } from '../../../../../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { setStructuredAgentSessionHost } from '../../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { structuredAgentRuntimeMetadata } from '../../../../../agent-session/installation/structured-agent-runtime-metadata'
-import type { OrchestrationSessionCaller } from '../../../../../orchestration/addressing/orchestration-caller-identity'
+import {
+  peerCoordinatorCaller,
+  type OrchestrationSessionCaller
+} from '../../../../../orchestration/addressing/orchestration-caller-identity'
 import '../../../../../orchestration/db/contract-constants'
 import '../../../../../orchestration/db/messages/mailbox-routing-page'
 import '../../../../../orchestration/db/dispatch-row-writer'
@@ -23,6 +26,7 @@ import { startWorker } from '../worker-start-method'
 const SESSION = testOrcaSessionId('7d2e4a1b-9c3f-4e8a-8b12-3f4a5b6c7d8e')
 const ADDRESS = formatOrcaSessionAddress(SESSION)
 const WORKSPACE = 'repo::worktree'
+const BOT_HOME = 'example-bot'
 
 type Scenario = {
   name: string
@@ -36,6 +40,7 @@ type Scenario = {
     >
   >
   coordinatorPermission?: 'ask' | 'full-access'
+  callerKind?: 'terminal-bot' | 'peer'
   expected: Record<string, string>
 }
 
@@ -177,6 +182,43 @@ it.each<Scenario>([
     }
   },
   {
+    name: 'terminal caller in a Bot home seeds a worker placed in an unowned workspace',
+    agent: 'codex',
+    settings: { nativeChatSessionOptions: TERRA_SAVED, nativeChatPermissionMode: 'full-access' },
+    callerKind: 'terminal-bot',
+    expected: {
+      model: 'gpt-6.2-astra',
+      effort: 'high',
+      serviceTier: 'priority',
+      permissionMode: 'full-access'
+    }
+  },
+  {
+    name: 'terminal caller preserves an explicit worker model and inherits other Bot fields',
+    agent: 'codex',
+    model: 'gpt-6.2-sol',
+    settings: { nativeChatSessionOptions: TERRA_SAVED, nativeChatPermissionMode: 'full-access' },
+    callerKind: 'terminal-bot',
+    expected: {
+      model: 'gpt-6.2-sol',
+      effort: 'high',
+      serviceTier: 'priority',
+      permissionMode: 'full-access'
+    }
+  },
+  {
+    name: 'a peer placing a worker in an unowned workspace has no local caller Bot',
+    agent: 'codex',
+    settings: { nativeChatSessionOptions: TERRA_SAVED, nativeChatPermissionMode: 'full-access' },
+    callerKind: 'peer',
+    expected: {
+      model: 'gpt-6.2-terra',
+      effort: 'medium',
+      serviceTier: 'fast',
+      permissionMode: 'full-access'
+    }
+  },
+  {
     name: 'Claude --model Opus with no saved Opus entry drops Sonnet effort',
     agent: 'claude',
     model: 'claude-opus-5-5[1m]',
@@ -230,6 +272,10 @@ it.each<Scenario>([
   }
 ])('$name', async (scenario) => {
   const { db, runtime } = createWorkerReleaseFixture()
+  if (scenario.callerKind) {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the caller workspace is read.
+    vi.mocked(runtime.showTerminal).mockResolvedValue({ worktreeId: `folder:${BOT_HOME}` } as never)
+  }
   const record = {
     ...agentSessionRecordFixture(agentSessionLeaseFixture({ sessionId: SESSION })),
     provider: scenario.agent,
@@ -243,6 +289,22 @@ it.each<Scenario>([
     sessionId: SESSION,
     workspaceId: WORKSPACE
   }
+  if (scenario.callerKind === 'peer') {
+    vi.spyOn(runtime, 'ensureOrchestrationPeerMailRelay').mockImplementation(() => {})
+  }
+  const peer =
+    scenario.callerKind === 'peer'
+      ? peerCoordinatorCaller(
+          db.admitPeerRun({
+            peerFingerprint: 'example-peer',
+            peerRun: {
+              runId: 'example-run',
+              conversationId: 'example-conversation',
+              label: 'Example'
+            }
+          })
+        )
+      : undefined
   const create = vi.fn<StructuredAgentSessionHost['create']>().mockResolvedValue({
     ok: false,
     refusal: refuse(
@@ -253,6 +315,20 @@ it.each<Scenario>([
   })
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the stub supplies only the settings read by worker and chat seeding.
   vi.spyOn(runtime, 'requireStore').mockReturnValue({
+    getBots: () =>
+      scenario.callerKind
+        ? [
+            {
+              id: 'example',
+              folderWorkspaceId: BOT_HOME,
+              agent: 'codex',
+              launch: {
+                model: 'gpt-6.2-astra',
+                options: { effort: 'high', serviceTier: 'priority' }
+              }
+            }
+          ]
+        : [],
     getSettings: () => ({
       ...scenario.settings,
       nativeChatProviders: { [scenario.agent]: true }
@@ -299,13 +375,17 @@ it.each<Scenario>([
   try {
     const receipt = await startWorker(
       {
-        from: scenario.coordinatorPermission ? ADDRESS : 'term_coord',
+        from: peer?.address ?? (scenario.coordinatorPermission ? ADDRESS : 'term_coord'),
         spec: 'Do work',
+        ...(scenario.callerKind ? { worktree: `id:${WORKSPACE}` } : {}),
         agent: scenario.agent,
         ...(scenario.model ? { model: scenario.model } : {}),
         ...(scenario.effort ? { effort: scenario.effort } : {})
       },
-      { runtime, orchestrationCaller: scenario.coordinatorPermission ? caller : undefined }
+      {
+        runtime,
+        orchestrationCaller: peer ?? (scenario.coordinatorPermission ? caller : undefined)
+      }
     )
     expect(receipt).toMatchObject({ mode: { mode: 'structured' } })
     expect(create).toHaveBeenCalledTimes(1)

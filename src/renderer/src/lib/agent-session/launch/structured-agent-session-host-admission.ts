@@ -39,6 +39,7 @@ export type StructuredLaunchAdmission =
   | {
       kind: 'admitted'
       seedOptions?: Readonly<Record<string, string>>
+      botLaunchDefaults?: true
       /** For a resume: whether the host also checked the conversation's other writers (checked),
        *  predates that question (legacy), or could not say which (unknown). */
       writers?: ResumeWritersAnswer
@@ -94,6 +95,7 @@ export async function askHostCreateSupport(
         supported: boolean
         reason?: string
         seedOptions?: unknown
+        botLaunchDefaults?: unknown
       }>(target, 'agentSession.createSupport', {
         worktree,
         agent,
@@ -108,7 +110,12 @@ export async function askHostCreateSupport(
         }
       }
       const seedOptions = parseStructuredLaunchSeedOptions(support.seedOptions)
-      return { kind: 'admitted', ...(seedOptions ? { seedOptions } : {}), ...writers }
+      return {
+        kind: 'admitted',
+        ...(seedOptions ? { seedOptions } : {}),
+        ...(support.botLaunchDefaults === true ? { botLaunchDefaults: true } : {}),
+        ...writers
+      }
     } catch (error) {
       if (hasRuntimeRpcErrorCode(error, SELECTOR_NOT_RESOLVABLE_CODE)) {
         const retryDelayMs = CREATE_SUPPORT_RETRY_DELAYS_MS[attempt]

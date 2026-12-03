@@ -38,7 +38,8 @@ export function hasAgentModelOptionValues(
 export function yieldAgentChoicesToArgs<T extends string | boolean>(
   agent: AgentType,
   values: Readonly<Record<string, T>>,
-  tokens: readonly string[]
+  tokens: readonly string[],
+  scope: 'model-layer' | 'field' = 'model-layer'
 ): Record<string, T> {
   if (!hasAgentModelOptionValues(values)) {
     return values
@@ -72,7 +73,10 @@ export function yieldAgentChoicesToArgs<T extends string | boolean>(
       const option =
         options.find((option) => option.id === key) ??
         catalog.unknownModelOptions?.find((option) => option.id === key)
-      return !rawModel && (!option || !owns(option.apply))
+      return (
+        !(rawModel && (scope === 'model-layer' || key === 'model')) &&
+        (!option || !owns(option.apply))
+      )
     })
   )
 }
