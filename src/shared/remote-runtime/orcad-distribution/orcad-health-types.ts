@@ -6,6 +6,7 @@ import type { OrcadUnexpectedExit } from '../orcad-lifecycle/orcad-unexpected-ex
 export type PairingOfferUnavailableReason =
   | 'websocket_unavailable'
   | 'device_registry_unavailable'
+  | 'revoked'
   | 'e2ee_key_unavailable'
   | 'invalid_advertised_endpoint'
   | 'relay_mint_failed'

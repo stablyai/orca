@@ -79,3 +79,31 @@ export function isAntigravitySubagentTool(toolName: string | undefined): boolean
 export function isAntigravitySwarmWaitTool(toolName: string | undefined): boolean {
   return toolName === 'swarm_wait'
 }
+
+/** Recover subagentParent from a child hook on an open run; parent-only fallback stays provisional so an unknown-origin root Stop is not misclassified as child traffic. */
+export function recoverAntigravityChildSubagentParent(
+  work: AntigravityChildWork,
+  hookPayload: Record<string, unknown>,
+  knownRootId: string | undefined
+): void {
+  if (work.subagentParent && !work.subagentParentProvisional) {
+    return
+  }
+  const authoritativeRoot =
+    readFirstString(hookPayload, ['rootConversationId', 'root_conversation_id']) ?? knownRootId
+  if (authoritativeRoot) {
+    work.subagentParent = authoritativeRoot
+    delete work.subagentParentProvisional
+    return
+  }
+  if (!work.subagentParent) {
+    const parentId = readFirstString(hookPayload, [
+      'parentConversationId',
+      'parent_conversation_id'
+    ])
+    if (parentId) {
+      work.subagentParent = parentId
+      work.subagentParentProvisional = true
+    }
+  }
+}

@@ -92,8 +92,6 @@ describe('requiresMacSignedTerminalHostBundle', () => {
   })
 })
 
-// Rollout invariant: macOS & Linux default ON (with ORCA_USE_RUST_DAEMON=0 kill switch);
-// Windows stays opt-in (ORCA_USE_RUST_DAEMON=1).
 describe('resolveRustDaemonBinary rollout gate', () => {
   let tempDir: string
   let binPath: string
@@ -113,12 +111,10 @@ describe('resolveRustDaemonBinary rollout gate', () => {
     vi.unstubAllEnvs()
   })
 
-  it('defaults ON on macOS/Linux and opt-in on Windows', async () => {
+  it('defaults to the Node terminal host when node-pty is bundled', async () => {
     vi.stubEnv('ORCA_TERMINAL_HOST_BIN', binPath)
     vi.stubEnv('ORCA_USE_RUST_DAEMON', undefined)
-    await expect(resolveRustDaemonBinary()).resolves.toBe(
-      process.platform === 'win32' ? null : binPath
-    )
+    await expect(resolveRustDaemonBinary()).resolves.toBeNull()
   })
 
   it('honors ORCA_USE_RUST_DAEMON=0 kill switch and ORCA_USE_RUST_DAEMON=1 opt-in', async () => {

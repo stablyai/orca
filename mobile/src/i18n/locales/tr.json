@@ -3606,6 +3606,8 @@
       "you": "Siz",
       "sendAgainHint": "Bu mesajı yeniden gönder",
       "steerHint": "Modeli kesintiye uğratmadan gönder",
+      "interrupt": "Kes ve gönder",
+      "interruptHint": "Ajanın mevcut turunu durdur ve bu mesajı şimdi gönder",
       "sendNow": "Şimdi gönder"
     },
     "queuedMessageComposer": {
