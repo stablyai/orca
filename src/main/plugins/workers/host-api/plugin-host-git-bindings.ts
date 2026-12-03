@@ -138,7 +138,12 @@ export type PluginGitHostRelay =
           params: unknown,
           signal?: AbortSignal,
           /** Pairing revision its resolution was read under; absent when it cannot vouch for one. */
-          pairingRevision?: number
+          pairingRevision?: number,
+          /**
+           * The calling plugin's identity, carried so the paired runtime can record who asked.
+           * The transport has no wire field for it yet; DP-54847 lands that side of the contract.
+           */
+          plugin?: { key: string; name: string }
         ): Promise<unknown>
       }
 

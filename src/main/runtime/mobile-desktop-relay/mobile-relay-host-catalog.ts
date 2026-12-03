@@ -101,8 +101,9 @@ export class MobileRelayHostCatalog {
 
   /**
    * `pairedWorktreeId` for a caller that cannot wait for an earlier row read — a plugin Git call
-   * can arrive before any workspace context was resolved. A miss refreshes the server's rows once,
-   * bounded and throttled; only a host the server really does not list answers null.
+   * can arrive before any workspace context was resolved. Only rows a bounded refresh of this call
+   * confirmed can answer; a miss is throttled, and only a host the server really does not list
+   * answers null.
    */
   async pairedWorktreeIdResolved(
     hostId: ExecutionHostId,

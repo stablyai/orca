@@ -159,4 +159,53 @@ describe('scanWorkspaceRepos', () => {
 
     expect(repos.map((repo) => repo.relPath)).toEqual(['a', 'b', 'm', 'y', 'z'])
   })
+
+  it('TC-005-12 边界：reftable 仓库的 HEAD 兼容标记不被当作分支', async () => {
+    const root = await makeRoot()
+    await mkdir(join(root, '.git', 'reftable'), { recursive: true })
+    // Git writes this stand-in HEAD into reftable repositories for older clients; it names no branch.
+    await writeFile(join(root, '.git', 'HEAD'), 'ref: refs/heads/.invalid\n')
+
+    const [repo] = await scanWorkspaceRepos(root)
+
+    expect(repo).toMatchObject({ relPath: '', branch: null, head: null })
+  })
+
+  it('TC-005-13 正常：符号引用链解析到最终提交号，而不是把 ref 行当 head', async () => {
+    const root = await makeRoot()
+    await makeRepo(root, 'main', 'a'.repeat(40))
+    await writeFile(join(root, '.git', 'refs', 'heads', 'alias'), 'ref: refs/heads/main\n')
+    await writeFile(join(root, '.git', 'HEAD'), 'ref: refs/heads/alias\n')
+
+    const [repo] = await scanWorkspaceRepos(root)
+
+    expect(repo).toMatchObject({ branch: 'alias', head: 'a'.repeat(40) })
+  })
+
+  it('TC-005-14 异常：自引用的符号引用不成环，head 为 null', async () => {
+    const root = await makeRoot()
+    await mkdir(join(root, '.git', 'refs', 'heads'), { recursive: true })
+    await writeFile(join(root, '.git', 'HEAD'), 'ref: refs/heads/loop\n')
+    await writeFile(join(root, '.git', 'refs', 'heads', 'loop'), 'ref: refs/heads/loop\n')
+
+    const [repo] = await scanWorkspaceRepos(root)
+
+    expect(repo).toMatchObject({ relPath: '', branch: 'loop', head: null })
+  })
+
+  it.skipIf(process.platform === 'win32')(
+    'TC-005-15 边界：目录经符号链接指向工作区外时跳过，不扫描外部仓库',
+    async () => {
+      const parent = await makeRoot()
+      const root = join(parent, 'workspace')
+      await mkdir(root, { recursive: true })
+      const outside = join(parent, 'outside')
+      await makeRepo(join(outside, 'nested'))
+      await symlink(outside, join(root, 'evil'), 'dir')
+
+      const repos = await scanWorkspaceRepos(root)
+
+      expect(repos.map((repo) => repo.relPath)).toEqual([])
+    }
+  )
 })

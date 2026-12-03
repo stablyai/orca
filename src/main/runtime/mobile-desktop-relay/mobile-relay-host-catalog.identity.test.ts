@@ -118,16 +118,16 @@ describe('MobileRelayHostCatalog 配对工作区 identity', () => {
     expect(await catalog.workspaceContext('local', app.worktreeId)).toBeNull()
   })
 
-  it('TC-002-4 正常：读到的行同时进入按 instanceId 反查的索引，返回服务端原始 worktreeId', async () => {
+  it('TC-002-4 正常：插件反查先由本次刷新确认服务器行，再返回原始 worktreeId', async () => {
     const refresh = vi.fn(async () => undefined)
     const catalog = catalogWithRefresh([{ ...app, worktreeInstanceId: 'inst-9' }], refresh)
     await catalog.workspaceContext(runtimeHostId, app.worktreeId)
-    // The context read already indexed the row, so the plugin lookup needs no refresh of its own.
+    // Held rows alone never route: the answer must come from rows this call's refresh confirmed.
     await expect(catalog.pairedWorktreeIdResolved(runtimeHostId, 'inst-9')).resolves.toEqual({
       worktreeId: app.worktreeId,
       pairingRevision: 3
     })
-    expect(refresh).not.toHaveBeenCalled()
+    expect(refresh).toHaveBeenCalledTimes(1)
   })
 
   it('TC-002-5 边界：instanceId 未命中或非 runtime 主机时回答 null', async () => {
@@ -136,16 +136,15 @@ describe('MobileRelayHostCatalog 配对工作区 identity', () => {
     await expect(catalog.pairedWorktreeIdResolved('local', 'inst-9')).resolves.toBeNull()
   })
 
-  it('TC-002-6 正常：索引为空时插件调用从已持有的行解析原始 id，不再发刷新', async () => {
+  it('TC-002-6 正常：冷索引的插件调用同样先刷新确认，再解析原始 id', async () => {
     const refresh = vi.fn(async () => undefined)
     const catalog = catalogWithRefresh([{ ...app, worktreeInstanceId: 'inst-9' }], refresh)
-    // No workspaceContext ran: the index is cold, exactly what a plugin call can meet. The rows
-    // the desktop already holds are read first, so the lookup answers without a network round.
+    // No workspaceContext ran: the index is cold, exactly what a plugin call can meet.
     await expect(catalog.pairedWorktreeIdResolved(runtimeHostId, 'inst-9')).resolves.toEqual({
       worktreeId: app.worktreeId,
       pairingRevision: 3
     })
-    expect(refresh).not.toHaveBeenCalled()
+    expect(refresh).toHaveBeenCalledTimes(1)
   })
 
   it('TC-002-7 异常：服务器确实没有该实例时回答 null，并在一段时间内不再刷新', async () => {
@@ -193,7 +192,7 @@ describe('MobileRelayHostCatalog 配对工作区 identity', () => {
     await expect(catalog.pairedWorktreeIdResolved(runtimeHostId, 'inst-9')).resolves.toBeNull()
   })
 
-  it('TC-002-10 边界：限流窗口内已列出的工作区仍能解析，不因索引为空而答 null', async () => {
+  it('TC-002-10 边界：限流窗口内不重复刷新，未经本次确认的行不参与解析', async () => {
     let rows: MobileRelayServerWorktreeRow[] | null = null
     const refresh = vi.fn(async () => undefined)
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the catalog reads only this hook.
@@ -212,13 +211,10 @@ describe('MobileRelayHostCatalog 配对工作区 identity', () => {
 
     // The first miss refreshes while the server's rows have not landed yet (a late answer).
     await expect(catalog.pairedWorktreeIdResolved(runtimeHostId, 'inst-9')).resolves.toBeNull()
-    // The late rows arrive after the call; the throttle window must still resolve from them.
+    // The late rows arrive after the call, but no refresh in the throttle window confirmed them.
     rows = [{ ...app, worktreeInstanceId: 'inst-9' }]
 
-    await expect(catalog.pairedWorktreeIdResolved(runtimeHostId, 'inst-9')).resolves.toEqual({
-      worktreeId: app.worktreeId,
-      pairingRevision: 3
-    })
+    await expect(catalog.pairedWorktreeIdResolved(runtimeHostId, 'inst-9')).resolves.toBeNull()
     expect(refresh).toHaveBeenCalledTimes(1)
   })
 })
