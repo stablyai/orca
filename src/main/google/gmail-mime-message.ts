@@ -56,7 +56,9 @@ export function formatAddress(entry: string): string {
       `"${text.slice(0, 80)}" isn't an email address. \`orca contacts find <name>\` looks one up.`
     )
   }
-  const name = named?.[1]?.trim().replace(/^"(.*)"$/, '$1')
+  const name = named?.[1]
+    ?.trim()
+    .replace(/^"(.*)"$/, (_quoted, inner: string) => inner.replace(/\\(.)/g, '$1'))
   if (!name) {
     return email
   }
