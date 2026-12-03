@@ -12,20 +12,11 @@ import {
   returnToAgentRail,
   useAgentPickerRailPane
 } from '../../../../agent/AgentPickerAgentRail'
-import { AgentLaunchSetupPanel } from '../../../../agent/AgentLaunchSetupPanel'
-import {
-  useAgentPickerDraftScope,
-  useAgentPickerSetup
-} from '../../../../agent/agent-launch-picker-drafts'
+import { useAgentPickerDraftScope } from '../../../../agent/agent-launch-picker-drafts'
 import { agentMenuRowSupportsChat } from '../../../../../../../shared/agent-launch/picker/agent-launch-picker-rows'
 import { isTuiAgent } from '../../../../../../../shared/agent-launch/catalog/tui-agent-config'
 import type { TuiAgent } from '../../../../../../../shared/agent-launch/catalog/tui-agent'
-import type {
-  AgentPickerDraft,
-  AgentPickerDraftOwner,
-  AgentPickerEntry
-} from '../../../../../../../shared/agent-launch/picker/agent-launch-picker'
-import { agentPickerEffectiveChoices } from '../../../../../../../shared/agent-launch/picker/agent-launch-picker-effective-choices'
+import type { AgentPickerEntry } from '../../../../../../../shared/agent-launch/picker/agent-launch-picker'
 import type {
   SessionOptionDescriptor,
   SessionOptionsCliUpdate,
@@ -34,16 +25,15 @@ import type {
 import { nativeChatSessionOptionActionLabel } from '../../../../../../../shared/native-chat/input/session-options/native-chat-session-option-labels'
 import { sayNativeChatSessionOptionTranslated as say } from './native-chat-session-option-labels-text'
 import { NativeChatModelCombobox } from './NativeChatModelCombobox'
+import { NativeChatHarnessAgentModelPane } from './NativeChatHarnessAgentModelPane'
 import { NativeChatSessionOptionRows } from './NativeChatSessionOptionRows'
 import { NativeChatSessionOptionWriteGroup } from './NativeChatSessionOptionWriteGroup'
-import type { AgentSessionPendingProviderSwitchSummary } from '../../../../../../../shared/agent-session/agent-session-wire'
 import type { NativeChatHarnessSwitchControl } from '../structured/use-native-chat-harness-switch'
 import {
   buildHarnessSwitcherChatEntries,
   isInlineHarnessOptionRow,
-  commitHarnessRailPick,
-  pendingDraftForEntry,
-  switchOptionsFromChoices
+  liveHarnessModelPane,
+  commitHarnessRailPick
 } from './native-chat-harness-switcher-options'
 
 type NativeChatHarnessSwitcherPopoverProps = {
@@ -57,77 +47,6 @@ type NativeChatHarnessSwitcherPopoverProps = {
   onAction: (descriptor: SessionOptionDescriptor) => void
   onClose: () => void
   onNotePick: () => void
-}
-
-function OtherAgentSetupPane({
-  entry,
-  draftScope,
-  pendingSwitch,
-  disabled,
-  frame,
-  onCommit,
-  onClose
-}: {
-  entry: AgentPickerEntry
-  draftScope: AgentPickerDraftOwner
-  pendingSwitch: AgentSessionPendingProviderSwitchSummary | undefined
-  disabled: boolean
-  frame: (pane: ReactNode) => ReactNode
-  onCommit: (agent: TuiAgent, options: Record<string, string> | undefined) => void
-  onClose: () => void
-}): ReactNode {
-  const seed = useMemo(() => pendingDraftForEntry(entry, pendingSwitch), [entry, pendingSwitch])
-  const setup = useAgentPickerSetup({
-    entry,
-    initial: seed,
-    seed,
-    surface: 'chat',
-    draftScope,
-    mode: 'select',
-    open: true
-  })
-  if (!setup.ready) {
-    // The rail stays put while the pane's setup loads.
-    return frame(null)
-  }
-  const commitDraft = (draft: AgentPickerDraft, close: boolean): void => {
-    const chatDraft: AgentPickerDraft = { ...draft, surface: 'chat' }
-    if (!setup.accept(chatDraft, !close)) {
-      return
-    }
-    const effective = agentPickerEffectiveChoices(entry, chatDraft)
-    onCommit(entry.agent, switchOptionsFromChoices(effective))
-    if (close) {
-      onClose()
-    }
-  }
-  return (
-    <AgentLaunchSetupPanel
-      entry={entry}
-      mode="select"
-      draft={setup.draft}
-      getDraft={setup.getDraft}
-      disabled={disabled}
-      autoFocus
-      frame={frame}
-      onDraftChange={(next, edit) => {
-        const previousEffort = setup.getDraft()?.choices.options?.effort
-        setup.change(next)
-        if (edit === 'choice' || edit === 'speed') {
-          const effortPicked = edit === 'choice' && next.choices.options?.effort !== previousEffort
-          commitDraft(next, effortPicked)
-        }
-      }}
-      onPickModel={(next, close) => {
-        setup.change(next)
-        commitDraft(next, close)
-      }}
-      onUse={(next) => {
-        commitDraft(next, true)
-        return true
-      }}
-    />
-  )
 }
 
 function HarnessSwitcherBody({
@@ -179,9 +98,9 @@ function HarnessSwitcherBody({
     ...inlineOptions.filter((row) => row.category !== 'thought_level')
   ]
   const activeAgentLabel = structuredAgentLabel(harnessSwitch.activeAgent)
+  // The live agent lists from its catalog like every other agent; picks go to the live session.
+  const liveModelPane = liveHarnessModelPane(activeTuiAgent, model, options, onSetOption)
 
-  // Picking a rail agent browses its models without committing until the user picks a model,
-  // effort, Enter, or Switch — matching the launch picker.
   const railPane = useAgentPickerRailPane()
   const hasRail = chatEntries.length > 0
   // Room for the effort row and the pending-switch row under the rail.
@@ -207,7 +126,7 @@ function HarnessSwitcherBody({
           paneRef={railPane.paneRef}
         />
       ) : null}
-      {showingLiveActive || !paneEntry ? (
+      {!paneEntry ? (
         <>
           {frame(
             model.kind.type === 'select' && !model.action ? (
@@ -270,7 +189,7 @@ function HarnessSwitcherBody({
           ) : null}
         </>
       ) : (
-        <OtherAgentSetupPane
+        <NativeChatHarnessAgentModelPane
           key={paneEntry.agent}
           entry={paneEntry}
           draftScope={draftScope}
@@ -279,7 +198,7 @@ function HarnessSwitcherBody({
               ? harnessSwitch.pendingSwitch
               : undefined
           }
-          disabled={harnessSwitch.switching}
+          live={showingLiveActive ? liveModelPane : undefined}
           frame={frame}
           onCommit={(agent, nextOptions) => {
             onNotePick()
@@ -288,6 +207,15 @@ function HarnessSwitcherBody({
           onClose={onClose}
         />
       )}
+      {paneEntry && showingLiveActive && liveModelPane && extraOptions.length > 0 ? (
+        <NativeChatSessionOptionRows
+          options={extraOptions}
+          shownReason={null}
+          pendingIds={pendingIds}
+          onSet={onSetOption}
+          onAction={onAction}
+        />
+      ) : null}
       {harnessSwitch.pendingSwitch ? (
         <div
           role="status"
@@ -344,8 +272,7 @@ function ObservedHarnessSwitcherPopover(
     detectionTarget,
     { wakeOnOpen: true }
   )
-  // Filter out terminal-only rows and the active agent (whose options come from the live session)
-  // before inventory acquisition so neither starts unused model-catalog jobs.
+  // Terminal-only rows start no catalog jobs; the live agent's catalog lists its models like any other's.
   const chatModel = useMemo(
     () =>
       observation.model.state === 'settled'
@@ -353,8 +280,9 @@ function ObservedHarnessSwitcherPopover(
             ...observation.model,
             rows: observation.model.rows.filter(
               (row) =>
-                row.agent !== harnessSwitch.activeAgent &&
-                (agentMenuRowSupportsChat(row) || row.agent === harnessSwitch.selectedAgent)
+                agentMenuRowSupportsChat(row) ||
+                row.agent === harnessSwitch.selectedAgent ||
+                row.agent === harnessSwitch.activeAgent
             )
           }
         : observation.model,
@@ -364,7 +292,7 @@ function ObservedHarnessSwitcherPopover(
     harnessSwitch.worktreeId,
     chatModel,
     true,
-    paneAgent && paneAgent !== harnessSwitch.activeAgent ? paneAgent : undefined
+    paneAgent ?? undefined
   )
   const agentOrder = useMemo(
     () =>
