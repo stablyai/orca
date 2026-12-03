@@ -192,6 +192,8 @@ function collectAnchoredNames(
     const piCompatible = getPiCompatibleSyntheticAgentLabel(segment)
     if (piCompatible === 'Pi') {
       anchored.add('pi')
+    } else if (piCompatible === 'Kimchi') {
+      anchored.add('kimchi')
     } else if (piCompatible === 'OMP') {
       anchored.add('omp')
     }
@@ -253,7 +255,7 @@ function collectObserverAnchors(title: string): TerminalAgent[] {
   } else if (isQoderTerminalTitle(segment)) {
     agent = segment.includes('Qoder CLI CN') ? 'qoder-cn' : 'qoder'
   } else if (piBrand || isLegacyPiCompatibleTitle(segment)) {
-    agent = piBrand === 'OMP' ? 'omp' : 'pi'
+    agent = piBrand === 'OMP' ? 'omp' : piBrand === 'Kimchi' ? 'kimchi' : 'pi'
   } else if (GEMINI_GLYPHS.some((glyph) => segment.startsWith(glyph))) {
     // Qoder and DSH were matched above; a bare Gemini-family glyph names no supported agent.
     agent = null
@@ -273,9 +275,11 @@ function collectObserverAnchors(title: string): TerminalAgent[] {
       (ANTIGRAVITY_MODEL_TITLE_RE.test(undecorated) ? 'antigravity' : null) ??
       (getPiCompatibleSyntheticAgentLabel(segment) === 'OMP'
         ? 'omp'
-        : getPiCompatibleSyntheticAgentLabel(segment) === 'Pi'
-          ? 'pi'
-          : null) ??
+        : getPiCompatibleSyntheticAgentLabel(segment) === 'Kimchi'
+          ? 'kimchi'
+          : getPiCompatibleSyntheticAgentLabel(segment) === 'Pi'
+            ? 'pi'
+            : null) ??
       (!suffixAgent ? agentForShellCommand(segment) : null)
   }
   if (agent) {

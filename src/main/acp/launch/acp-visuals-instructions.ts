@@ -16,6 +16,7 @@ export function visualsByInstructions(spec: AcpLaunchSpec): boolean {
 export type AcpInstructionsLaunchFields = Pick<
   AcpInstructionsLaunch,
   | 'sessionMeta'
+  | 'sessionMetaOnReopen'
   | 'resumeSessionMeta'
   | 'takesSessionMeta'
   | 'sessionMetaOptional'
@@ -34,6 +35,7 @@ export function acpInstructionsLaunchFields(
     ...(instructions.sessionMeta
       ? {
           sessionMeta: instructions.sessionMeta,
+          ...(instructions.sessionMetaOnReopen ? { sessionMetaOnReopen: true as const } : {}),
           takesSessionMeta: instructions.takesSessionMeta,
           ...(instructions.resumeSessionMeta
             ? { resumeSessionMeta: instructions.resumeSessionMeta }

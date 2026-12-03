@@ -6,8 +6,8 @@
 1 src/main/acp/conversation-copy/acp-conversation-copy.ts
 3 src/main/acp/launch/acp-launch-command.ts
 2 src/main/acp/launch/acp-private-temp.ts
+1 src/main/acp/launch/acp-read-launch-invocation.ts
 1 src/main/acp/launch/acp-structured-launch-preparation.ts # moved from acp-structured-acquire.ts with the private-temp connect call
-1 src/main/acp/launch/acp-structured-launch-resolution.ts
 1 src/main/acp/process/acp-agent-connection.ts
 1 src/main/acp/shared-server/acp-shared-server-process.ts # one-shot: spawns one shared ACP server per account/launch key via spawnManagedProviderProcess (sync existsSync runs only on ENOENT spawn failure)
 1 src/main/acp/text-task/acp-text-task.ts

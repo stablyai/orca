@@ -138,6 +138,7 @@ export async function initializeAcpStructuredSession(
   } else if (resume && !connection.kept && backend?.movedBeforeResume?.(resume.cursor, launch)) {
     takeover = acpReplacement(resume.key, 'backend-changed', now())
   } else if (resume) {
+    const reopenMeta = launch.sessionMetaOnReopen ? sessionMeta : undefined
     const reopenIn = (cwd: string) =>
       retryAcpRequest(
         async () => {
@@ -154,6 +155,7 @@ export async function initializeAcpStructuredSession(
                 ...acpSessionStartMeta(
                   spec,
                   meta,
+                  reopenMeta,
                   sessionMetaRefused ? undefined : launch.resumeSessionMeta
                 ),
                 ...setup

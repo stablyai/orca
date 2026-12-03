@@ -29,6 +29,7 @@ export function buildFullCycleStartState(options: {
   opencodeConfigChanged: boolean
   miniMaxDisabled: boolean
   miniMaxConfigChanged: boolean
+  kimchiFetchGated: boolean
   grokDisabled: boolean
   cursorDisabled: boolean
   zcodeSkipped: boolean
@@ -64,6 +65,9 @@ export function buildFullCycleStartState(options: {
       options.opencodeConfigChanged
     ),
     kimi: withFetchingStatus(previousState.kimi, 'kimi'),
+    kimchi: options.kimchiFetchGated
+      ? previousState.kimchi
+      : withFetchingStatus(previousState.kimchi, 'kimchi'),
     minimax: startSlot(
       options.miniMaxDisabled,
       'minimax',

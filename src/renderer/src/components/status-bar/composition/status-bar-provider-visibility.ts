@@ -1,4 +1,7 @@
-import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type {
+  ProviderRateLimits,
+  RateLimitState
+} from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import { hasUsageData } from '../../../../../shared/agent-usage/display/usage-provider-windows'
 
@@ -24,6 +27,7 @@ type UsageProviderSnapshots = {
   codex: ProviderRateLimits | null | undefined
   opencodeGo: ProviderRateLimits | null | undefined
   kimi: ProviderRateLimits | null | undefined
+  kimchi?: ProviderRateLimits | null
   minimax: ProviderRateLimits | null | undefined
   grok: ProviderRateLimits | null | undefined
   antigravity?: ProviderRateLimits | null
@@ -35,6 +39,24 @@ type UsageProviderSnapshots = {
 }
 
 type UsageProviderId = ProviderRateLimits['provider']
+
+// Main owns the on-disk configured flags, so the bar reads them off the polled rate-limit state.
+export function withConfiguredUsageFlags(
+  base: Partial<UsageProviderSettings> | null | undefined,
+  rateLimits: RateLimitState
+): Partial<UsageProviderSettings> {
+  return {
+    ...base,
+    minimaxCookieConfigured: rateLimits.minimaxCookieConfigured,
+    minimaxApiKeyConfigured: rateLimits.minimaxApiKeyConfigured,
+    opencodeGoApiKeyConfigured: rateLimits.opencodeGoApiKeyConfigured,
+    grokAuthConfigured: rateLimits.grokAuthConfigured,
+    cursorAuthConfigured: rateLimits.cursorAuthConfigured,
+    copilotAuthConfigured: rateLimits.copilotAuthConfigured,
+    zcodePlanApiKeyConfigured: rateLimits.zcodePlanApiKeyConfigured,
+    deepseekApiKeyConfigured: rateLimits.deepseekApiKeyConfigured
+  }
+}
 
 function isProviderSnapshotPending(provider: ProviderRateLimits | null | undefined): boolean {
   return provider == null || (provider.status === 'fetching' && !hasUsageData(provider))
@@ -154,6 +176,7 @@ export function isUsageEmptyState(
     isProviderSnapshotPending(providers.codex) ||
     isProviderSnapshotPending(providers.opencodeGo) ||
     isProviderSnapshotPending(providers.kimi) ||
+    (providers.kimchi != null && isProviderSnapshotPending(providers.kimchi)) ||
     isProviderSnapshotPending(providers.minimax) ||
     isProviderSnapshotPending(providers.grok) ||
     isProviderSnapshotPending(providers.cursor) ||
@@ -173,6 +196,7 @@ export function isUsageEmptyState(
     !isProviderConfigured(providers.codex) &&
     !isProviderConfigured(providers.opencodeGo) &&
     !isProviderConfigured(providers.kimi) &&
+    !isProviderConfigured(providers.kimchi) &&
     !isProviderConfigured(providers.minimax) &&
     !isProviderConfigured(providers.grok) &&
     !isProviderConfigured(providers.antigravity) &&
@@ -190,6 +214,7 @@ export function isAnyUsageProviderFetching(providers: UsageProviderSnapshots): b
     providers.codex,
     providers.opencodeGo,
     providers.kimi,
+    providers.kimchi,
     providers.antigravity,
     providers.minimax,
     providers.grok,

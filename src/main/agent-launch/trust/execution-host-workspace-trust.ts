@@ -9,6 +9,7 @@ import {
   markCodexProjectTrusted,
   markCopilotFolderTrusted,
   markCursorWorkspaceTrusted,
+  markKimchiWorkspaceTrusted,
   markKimiWorkspaceTrusted
 } from './agent-trust-presets'
 import { awaitAgentTrustWriteWithinDeadline } from './agent-trust-write-deadline'
@@ -19,6 +20,13 @@ import {
   grantClaudeWorkspaceTrust
 } from '../../claude/configuration/claude-folder-trust-file'
 import { isTooBroadToPreTrust } from '../../../shared/agent-launch/permissions/workspace-pretrust-scope'
+import {
+  shouldPreTrustAgentWorkspace,
+  type AgentWorkspaceTrustDecision
+} from '../../../shared/agent-launch/permissions/agent-workspace-trust-decision'
+import { resolveTerminalWorkspacePath } from '../../../shared/shell/launch/terminal-startup-cwd'
+import { parseWslUncPath } from '../../../shared/file-access/wsl-paths'
+import { getCachedWslHome } from '../../wsl/discovery/wsl-home-cache'
 
 /** Resolve trust on the agent’s execution host, including WSL guests and SSH relays. */
 export type WorkspaceTrustHost = {
@@ -56,6 +64,7 @@ export const AGENT_TRUST_INHERITS_FROM_A_HOME: Record<AgentTrustPreset, boolean>
   'qoder-cn': true,
   'qwen-code': true,
   antigravity: false,
+  kimchi: true,
   kimi: false
 }
 
@@ -72,6 +81,7 @@ export const AGENT_TRUST_KEYED_BY_START_FOLDER: Record<AgentTrustPreset, boolean
   'qoder-cn': false,
   'qwen-code': false,
   antigravity: false,
+  kimchi: false,
   kimi: true
 }
 
@@ -95,6 +105,47 @@ async function wouldTrustAHomeAsync(
   ])
   const homeForms = homeFormLists.flat()
   return storedForms.some((form) => isTooBroadToPreTrust(form, homeForms))
+}
+
+/** Chat launches decide `--approve` from settings alone; they must skip homes/roots like trust writes do. */
+export async function isWorkspaceTooBroadForChatPreTrust(
+  workspacePath: string,
+  wslDistro: string | null | undefined
+): Promise<boolean> {
+  const distro = parseWslUncPath(workspacePath)?.distro ?? wslDistro ?? null
+  const homes = (
+    distro ? [getCachedWslHome(distro)] : [homedir(), process.env.HOME, process.env.USERPROFILE]
+  ).filter((home): home is string => Boolean(home))
+  // An unknown guest home must fail closed like the trust write does.
+  if (homes.length === 0) {
+    return true
+  }
+  // The async resolved forms keep this launch-path guard off the synchronous fs.
+  const homeForms = (await Promise.all(homes.map(withResolvedFormAsync))).flat()
+  return (await withResolvedFormAsync(workspacePath)).some((form) =>
+    isTooBroadToPreTrust(form, homeForms)
+  )
+}
+
+/** Full chat pre-trust decision: settings, per-repo opt-out, then the home/root guard on the launch folder. */
+export async function shouldPreTrustSessionWorkspace(args: {
+  location: { workspaceId: string; wslDistro: string | null }
+  globalEnabled: boolean | undefined
+  repoDecision: AgentWorkspaceTrustDecision | undefined
+  resolveFolderPath: (folderWorkspaceId: string) => string | null | undefined
+}): Promise<boolean> {
+  if (!shouldPreTrustAgentWorkspace(args.globalEnabled, args.repoDecision)) {
+    return false
+  }
+  // A home/root launch folder would extend --approve to unrelated projects; leave the agent to ask.
+  const workspacePath = resolveTerminalWorkspacePath(
+    args.location.workspaceId,
+    args.resolveFolderPath
+  )
+  return (
+    workspacePath !== null &&
+    !(await isWorkspaceTooBroadForChatPreTrust(workspacePath, args.location.wslDistro))
+  )
 }
 
 async function writePreset(
@@ -124,6 +175,8 @@ async function writePreset(
       return markQwenWorkspaceTrusted(storedPath, host.agentEnv ?? {}, host.agentHome)
     case 'antigravity':
       return markAntigravityWorkspaceTrusted(storedPath, host.agentHome, host.guestWorkspacePath)
+    case 'kimchi':
+      return markKimchiWorkspaceTrusted(storedPath, host.agentHome, host.guestWorkspacePath)
     case 'kimi':
       return markKimiWorkspaceTrusted(
         storedPath,

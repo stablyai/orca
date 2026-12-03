@@ -19,6 +19,7 @@ import { readCursorAuthSession } from '../providers/cursor/cursor-auth'
 import { fetchGrokRateLimits } from '../providers/grok/grok-fetcher'
 import { readGrokAuthSession } from '../providers/grok/grok-auth'
 import { fetchKimiRateLimits } from '../providers/kimi/kimi-fetcher'
+import { fetchKimchiRateLimits } from '../providers/kimchi/kimchi-fetcher'
 import { fetchMiniMaxRateLimits } from '../providers/minimax/minimax-fetcher'
 import { fetchMuseRateLimits } from '../providers/muse/muse-usage-fetcher'
 import { fetchOpenCodeGoUsage } from '../providers/opencode-go/opencode-go-usage-source-selection'
@@ -53,6 +54,9 @@ vi.mock('../providers/opencode-go/opencode-go-usage-source-selection', () => ({
 }))
 vi.mock('../providers/kimi/kimi-fetcher', () => ({
   fetchKimiRateLimits: vi.fn()
+}))
+vi.mock('../providers/kimchi/kimchi-fetcher', () => ({
+  fetchKimchiRateLimits: vi.fn()
 }))
 vi.mock('../providers/minimax/minimax-fetcher', () => ({
   fetchMiniMaxRateLimits: vi.fn()
@@ -154,6 +158,9 @@ describe('RateLimitService disabled and hidden provider usage gating', () => {
     vi.mocked(fetchKimiRateLimits)
       .mockReset()
       .mockImplementation(async () => okReading('kimi', 44))
+    vi.mocked(fetchKimchiRateLimits)
+      .mockReset()
+      .mockImplementation(async () => okReading('kimchi', 45))
     vi.mocked(fetchMiniMaxRateLimits)
       .mockReset()
       .mockImplementation(async () => okReading('minimax', 55))

@@ -90,6 +90,9 @@ export function ProviderIcon({
   if (provider === 'kimi') {
     return <AgentIcon agent="kimi" size={size} />
   }
+  if (provider === 'kimchi') {
+    return <AgentIcon agent="kimchi" size={13} />
+  }
   if (provider === 'antigravity') {
     return <AgentIcon agent="antigravity" size={size} />
   }

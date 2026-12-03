@@ -1,5 +1,6 @@
 import { RateLimitServiceFullCyclePreparation } from './service-full-cycle-preparation'
 import { isZcodeUsageCredentialCurrent } from '../providers/zcode/zcode-usage-credentials'
+import { resolveKimchiCycleState, settleKimchiCycleReading } from './service-kimchi-cycle-state'
 import { settleSiblingProviderResult } from './service-sibling-provider-result'
 import { hasKnownProvenanceChange } from './service-result-policy'
 import { resolveMuseCycleState, startMuseUsageFetch } from './service-muse-usage-fetch'
@@ -85,10 +86,12 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
       zcodeGeneration,
       zcodeSkipped,
       claudeFetchGated,
+      kimchiFetchGated,
       providerSignals,
       results: [claudeResult, codexResult, opencodeGoResult, kimiResult, miniMaxResult],
       grokResultPromise,
       cursorResultPromise,
+      kimchiResultPromise,
       zcodeResultPromise
     } = prepared
     if (signal.aborted) {
@@ -200,11 +203,13 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
             reading: this.state.codex
           }
         : null
-    const [grokSettled, cursorSettled, zcodeSettled] = await Promise.all([
+    const [grokSettled, cursorSettled, kimchiSettled, zcodeSettled] = await Promise.all([
       grokResultPromise,
       cursorResultPromise,
+      kimchiResultPromise,
       zcodeResultPromise
     ])
+    const kimchi = await settleKimchiCycleReading(kimchiSettled)
     if (signal.aborted) {
       deepseekTask.restoreIfAborted()
       return
@@ -241,6 +246,10 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
     if (shouldApplyCursor) {
       this.trackActiveFailureStreak('cursor', cursor)
     }
+    const nextKimchi = resolveKimchiCycleState(kimchiFetchGated, kimchi, previousState.kimchi, {
+      applyStalePolicy: (fresh, prev) => this.applyStalePolicy(fresh, prev),
+      onSettled: (reading) => this.trackActiveFailureStreak('kimchi', reading)
+    })
     if (shouldApplyZcode) {
       this.trackActiveFailureStreak('zcode', zcode)
     }
@@ -252,6 +261,7 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
           ? cursor
           : this.applyStalePolicy(cursor, previousState.cursor)
         : this.state.cursor,
+      kimchi: nextKimchi,
       zcode: !shouldApplyZcode
         ? this.state.zcode
         : zcodeConfigChanged

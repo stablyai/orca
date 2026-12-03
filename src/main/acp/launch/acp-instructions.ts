@@ -25,8 +25,10 @@ export type AcpInstructionsLaunch = {
   /** After the agent's own arguments. */
   args?: string[]
   env?: Record<string, string>
-  /** `_meta` on `session/new`. */
+  /** `_meta` on `session/new`, and on a reopen only with `sessionMetaOnReopen`. */
   sessionMeta?: Record<string, unknown>
+  /** The agent keeps none across its own restarts, so every reopen sends `sessionMeta` again. */
+  sessionMetaOnReopen?: true
   /** Resume-only `_meta` for shared servers (e.g. per-chat visuals scratch path). */
   resumeSessionMeta?: Record<string, unknown>
   /** Whether the agent's `initialize` says it takes `sessionMeta`; a session it doesn't never opens. */
@@ -170,6 +172,11 @@ export const deliverOpenCodeInstructions = givenEachStart(
 // and clear of argument-length limits.
 export const deliverAppendSystemPromptInstructions = givenEachStart(async ({ file }) => ({
   args: [`--append-system-prompt=${await file()}`]
+}))
+
+export const deliverKimchiInstructions = givenEachStart(async ({ text }) => ({
+  sessionMeta: { 'kimchi.dev': { appendSystemPrompt: text } },
+  sessionMetaOnReopen: true
 }))
 
 // Kiro keeps steering sent on `session/new` with the session, so a reopen keeps the preamble it began with.

@@ -27,6 +27,8 @@ import {
   hostShellEnvironmentRevision
 } from '../environment/structured-agent-shell-environment'
 import { usageLimitAccountSources } from './usage-limit-account-usage'
+import { agentWorkspaceTrustDecisionForWorkspace } from '../../../agent-launch/trust/agent-workspace-trust-spawn'
+import { shouldPreTrustSessionWorkspace } from '../../../agent-launch/trust/execution-host-workspace-trust'
 
 /** agy's saved accounts and sign-in methods share one home, so a hold reads which one starts now. */
 function withSavedAccounts(
@@ -73,6 +75,17 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
           ? this.structuredAgentLaunchEnv(agent, this.requireStore().getSettings())
           : {},
       resolveAgentCommandSettings: () => this.requireStore().getSettings(),
+      preTrustWorkspace: (location) =>
+        shouldPreTrustSessionWorkspace({
+          location,
+          globalEnabled: this.requireStore().getSettings().agentWorkspaceTrustEnabled,
+          repoDecision:
+            location.workspaceKind === 'folder'
+              ? undefined
+              : agentWorkspaceTrustDecisionForWorkspace(location.workspaceId, this.requireStore()),
+          resolveFolderPath: (folderId) =>
+            this.requireStore().getFolderWorkspace?.(folderId)?.folderPath
+        }),
       resolveCodexAccountKind: (home) =>
         resolveStructuredCodexAccountKind(home, this.requireStore().getSettings()),
       resolveAgentAccountHome: (agent) => this.resolveStructuredAgentAccountHome(agent, 'catalog'),

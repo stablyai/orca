@@ -7,10 +7,12 @@ import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-
 import { normalizeUsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
 import { normalizeStatusBarUsageMode } from '../../../../../shared/status-bar/status-bar-usage-mode'
 import { isStatusBarItemAvailable, isZcodeStatusBarItemAvailable } from './status-bar-agent-gating'
+import { collectStatusRosterProviders } from './status-bar-provider-roster'
 import {
   getVisibleUsageProvider,
   isAnyUsageProviderFetching,
-  isUsageEmptyState
+  isUsageEmptyState,
+  withConfiguredUsageFlags
 } from './status-bar-provider-visibility'
 import {
   getUsageProviderAccountsSectionId,
@@ -22,7 +24,6 @@ import {
   getUsageOwnerHostScope,
   useOwnerUsageRateLimits
 } from '../usage/use-owner-usage-rate-limits'
-import { isOwnerNotSetUpPlaceholder } from '../usage/owner-usage-rate-limits'
 import { useTranslate } from '@/i18n/use-translate'
 
 export function useStatusBarController(floatingTerminalOpen: boolean) {
@@ -91,6 +92,7 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
     codex,
     opencodeGo,
     kimi,
+    kimchi,
     antigravity,
     minimax,
     grok,
@@ -101,20 +103,11 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
     deepseek
   } = rateLimits
   // Use owner-specific durable setup flags; viewer credentials cannot establish remote configuration.
-  const usageSettings = {
-    ...(remoteOwned ? {} : settings),
-    minimaxCookieConfigured: rateLimits.minimaxCookieConfigured,
-    minimaxApiKeyConfigured: rateLimits.minimaxApiKeyConfigured,
-    opencodeGoApiKeyConfigured: rateLimits.opencodeGoApiKeyConfigured,
-    grokAuthConfigured: rateLimits.grokAuthConfigured,
-    cursorAuthConfigured: rateLimits.cursorAuthConfigured,
-    copilotAuthConfigured: rateLimits.copilotAuthConfigured,
-    zcodePlanApiKeyConfigured: rateLimits.zcodePlanApiKeyConfigured,
-    deepseekApiKeyConfigured: rateLimits.deepseekApiKeyConfigured
-  }
+  const usageSettings = withConfiguredUsageFlags(remoteOwned ? null : settings, rateLimits)
   const visibleClaude = getVisibleUsageProvider('claude', claude, usageSettings)
   const visibleCodex = getVisibleUsageProvider('codex', codex, usageSettings)
   const visibleKimi = getVisibleUsageProvider('kimi', kimi, usageSettings)
+  const visibleKimchi = getVisibleUsageProvider('kimchi', kimchi, usageSettings)
   const visibleAntigravity = getVisibleUsageProvider('antigravity', antigravity, usageSettings)
   const visibleMiniMax = getVisibleUsageProvider('minimax', minimax, usageSettings)
   const visibleGrok = getVisibleUsageProvider('grok', grok, usageSettings)
@@ -134,6 +127,8 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
   const showCodex = showCliProvider('codex', visibleCodex)
   const showKimi = showCliProvider('kimi', visibleKimi)
   const showAntigravity = showCliProvider('antigravity', visibleAntigravity)
+  // Kimchi's saved API key can provide usage independently of CLI detection.
+  const showKimchi = visibleKimchi !== null && statusBarItems.includes('kimchi')
   // MiniMax supports cookie/API-key usage without an installed CLI.
   const showMiniMax = visibleMiniMax !== null && statusBarItems.includes('minimax')
   const showGrok = showCliProvider('grok', visibleGrok)
@@ -156,24 +151,23 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
   const showGitBlame = statusBarItems.includes('git-blame')
   const showFloatingTerminalToggle =
     floatingTerminalEnabled && floatingTerminalTriggerLocation === 'status-bar'
+
   // Respect per-item visibility in the roster so its trigger cannot bypass hidden status items.
-  const rosterProviders = [
-    showClaude ? visibleClaude : null,
-    showCodex ? visibleCodex : null,
-    showAntigravity ? visibleAntigravity : null,
-    showOpencodeGo ? visibleOpencodeGo : null,
-    showKimi ? visibleKimi : null,
-    showMiniMax ? visibleMiniMax : null,
-    showGrok ? visibleGrok : null,
-    showCursor ? visibleCursor : null,
-    showCopilot ? visibleCopilot : null,
-    showZcode ? visibleZcode : null,
-    showMuse ? visibleMuse : null,
-    showDeepSeek ? visibleDeepSeek : null
-  ]
-    .filter((p): p is ProviderRateLimits => p !== null)
-    // Why: the usage row clips from the end, so placeholders give way first.
-    .sort((a, b) => Number(isOwnerNotSetUpPlaceholder(a)) - Number(isOwnerNotSetUpPlaceholder(b)))
+  const rosterProviders = collectStatusRosterProviders([
+    { visible: visibleClaude, show: showClaude },
+    { visible: visibleCodex, show: showCodex },
+    { visible: visibleAntigravity, show: showAntigravity },
+    { visible: visibleOpencodeGo, show: showOpencodeGo },
+    { visible: visibleKimi, show: showKimi },
+    { visible: visibleKimchi, show: showKimchi },
+    { visible: visibleMiniMax, show: showMiniMax },
+    { visible: visibleGrok, show: showGrok },
+    { visible: visibleCursor, show: showCursor },
+    { visible: visibleCopilot, show: showCopilot },
+    { visible: visibleZcode, show: showZcode },
+    { visible: visibleMuse, show: showMuse },
+    { visible: visibleDeepSeek, show: showDeepSeek }
+  ])
   const hasVisibleUsageMeters = rosterProviders.length > 0
   const anyVisible = hasVisibleUsageMeters || showResourceUsage
   const isEmptyUsageState = isUsageEmptyState(rateLimits, usageSettings)

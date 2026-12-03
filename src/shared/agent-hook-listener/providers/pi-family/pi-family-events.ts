@@ -9,11 +9,12 @@ import { extractToolFields, isNewTurnEvent } from '../../provider-event-routing'
 import { readString } from '../../tool-input-preview'
 import { isPiRowRestatement, restatePiRow } from './pi-row-restatement'
 import { parseOmpPlanReviewPrompt } from '../../../native-chat/input/questions/omp-plan-review-prompt'
+import type { PiAgentKind } from '../../../agent-launch/catalog/pi-agent-kind'
 
 /** Normalize Pi/OMP/Prime lifecycle, question waits and live roster/model evidence; ignore events with no status. */
 export function normalizePiCompatibleEvent(
   state: HookListenerState,
-  agentType: 'pi' | 'omp' | 'prime-agent',
+  agentType: PiAgentKind,
   eventName: unknown,
   promptText: string,
   paneKey: string,
@@ -46,7 +47,7 @@ export function normalizePiCompatibleEvent(
   // Use this event's tool_name so a cached question cannot reopen its wait.
   const toolName = readString(hookPayload, 'tool_name')
   const isPiCompatibleAsk =
-    ((agentType === 'pi' && isAskUserQuestionTool(toolName)) ||
+    (((agentType === 'pi' || agentType === 'kimchi') && isAskUserQuestionTool(toolName)) ||
       (agentType === 'omp' && toolName === 'ask')) &&
     (eventName === 'tool_call' || eventName === 'tool_execution_start')
   // OMP emits approvals only after policy chooses a human prompt; ambient approval_mode (even yolo) cannot override that verdict.
@@ -131,7 +132,7 @@ const OMP_APPROVAL_RELEASE_EVENTS: ReadonlySet<unknown> = new Set([
 /** OMP tool_execution_start may precede the human decision; only approval resolution/new turn clears it. ask waits end with their own tool. */
 function holdsOmpApproval(
   state: HookListenerState,
-  agentType: 'pi' | 'omp' | 'prime-agent',
+  agentType: PiAgentKind,
   eventName: unknown,
   paneKey: string
 ): boolean {
@@ -147,7 +148,7 @@ function holdsOmpApproval(
 /** Earlier async children can emit agent_end under an open plan overlay; only review resolution/new session clears it. */
 function holdsOmpPlanReview(
   state: HookListenerState,
-  agentType: 'pi' | 'omp' | 'prime-agent',
+  agentType: PiAgentKind,
   hookPayload: Record<string, unknown>,
   paneKey: string
 ): boolean {

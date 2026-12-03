@@ -1,7 +1,3 @@
-import {
-  antigravityChatAuthEnvironment,
-  launchAntigravityChatAuth
-} from '../../antigravity/antigravity-chat-auth-environment'
 import { checkAcpLaunchVersion } from './acp-launch-version'
 import type { McpServer } from '../generated/acp-protocol.generated'
 import { botToolsOffInstruction } from '../../bots/bot-launch-tools'
@@ -9,10 +5,8 @@ import { withSessionMcpToolsEnv } from '../../mcp-servers/session-mcp-tools'
 import { deliverHostMcpServersBesideConfig } from '../../mcp-servers/session-host-mcp-delivery'
 import { acpLaunchServers } from '../../bots/bot-tools-acp'
 import { acpSpecRelays } from '../process/acp-relay-work-markers'
-import { overlayEnvironmentVariables } from '../../../shared/shell/launch/environment-overlay'
 
 import {
-  assertStructuredAgentResolutionCurrent,
   resolveAgainAfterRefreshOnMissingProgram,
   type StructuredAgentCommand
 } from '../../native-chat/agent-launch/structured-agent-command-resolution'
@@ -21,6 +15,7 @@ import {
 import type { AntigravityChatAuthConfig } from '../../../shared/agent-accounts/antigravity/antigravity-chat-auth-config'
 import { agentSessionProviderHandleChainHead } from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import type { AgentSessionAccountHome } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
 import type { resolveCliCommand } from '../../../shared/shell/command-resolution/node-cli-command-resolution'
 import type { AgentCliVersionReader } from '../../agent-launch/preflight/agent-cli-version-probe'
 import { AgentCliInstallationError } from '../../native-chat/agent-launch/agent-cli-installation-error'
@@ -31,8 +26,7 @@ import {
   withNativeChatVisualsEnv
 } from '../../native-chat/conversation-files/native-chat-visuals-delivery'
 import type { AcpKeptLaunch, AcpLaunchSpec, AcpPreparedAccount } from './acp-launch-contract'
-import { acpLaunchSpecForAccount, resolveAcpLaunchCommand } from './acp-launch-command'
-import { keptRunningProviderRelayPid } from '../../provider-relay/app-provider-relays'
+import { readAcpLaunchInvocation } from './acp-read-launch-invocation'
 import { homeBeforeFirstTurn } from './acp-launch-home-before-first-turn'
 import type { SavedProviderTurnReads } from '../../native-chat/agent-session-journal/journal-provider-turn-saved'
 import { resolveAcpLaunchResume } from '../session/start/acp-session-reopen-failure'
@@ -112,6 +106,8 @@ export type AcpStructuredLaunchPartDeps = {
   inheritedEnv?: NodeJS.ProcessEnv
   probeVersion?: AgentCliVersionReader
   dataDirectory: string
+  /** Orca's trust policy for this exact launch; absence keeps the agent fail-closed. */
+  preTrustWorkspace?: (location: AgentSessionRecord['location']) => boolean | Promise<boolean>
 } & Pick<AcpLaunchVisualsDeps, 'logger'>
 
 export type {
@@ -137,49 +133,6 @@ export function resolveAcpLaunchInvocation(
     { env: ({ env }) => env, cwd: deps.resolveWorkingDirectory },
     deps.operation
   )
-}
-
-async function readAcpLaunchInvocation(
-  agentSpec: AcpLaunchSpec,
-  accountHome: AgentSessionAccountHome,
-  deps: AcpLaunchInvocationDeps
-): Promise<AcpLaunchInvocation> {
-  const baseSpec = acpLaunchSpecForAccount(agentSpec, accountHome)
-  assertStructuredAgentResolutionCurrent(deps.operation)
-  const base = await deps.resolveEnvironment()
-  assertStructuredAgentResolutionCurrent(deps.operation)
-  const env: Record<string, string> = baseSpec.account.environment(
-    accountHome,
-    overlayEnvironmentVariables(base, deps.resolveLaunchEnv?.(baseSpec.agent), process.platform)
-  )
-  const commandSettings = deps.resolveCommandSettings?.()
-  const auth = launchAntigravityChatAuth(baseSpec, commandSettings?.antigravityChatAuth)
-  const spec = baseSpec.dialectForAuth
-    ? { ...baseSpec, dialect: baseSpec.dialectForAuth(auth) }
-    : baseSpec
-  const envToDelete = spec.scrubEnvironment?.(env, deps.inheritedEnv ?? process.env, auth) ?? []
-  if (auth) {
-    Object.assign(env, await antigravityChatAuthEnvironment(auth, env))
-    assertStructuredAgentResolutionCurrent(deps.operation)
-  }
-  Object.assign(env, spec.env)
-  const kept =
-    deps.chat !== undefined &&
-    acpSpecRelays(spec) &&
-    keptRunningProviderRelayPid(deps.chat) !== null
-  let invocation: StructuredAgentCommand & { version?: string; kept?: AcpKeptLaunch }
-  try {
-    invocation = {
-      ...resolveAcpLaunchCommand(spec, env, { ...deps, commandSettings }),
-      ...(kept ? { kept: 'running' } : {})
-    }
-  } catch (error) {
-    if (!kept) {
-      throw error
-    }
-    invocation = { command: spec.command, prefixArgs: [], kept: 'only' }
-  }
-  return { ...invocation, env, envToDelete, spec, ...(auth ? { antigravityChatAuth: auth } : {}) }
 }
 
 export function acpStructuredLaunchPart(
@@ -282,8 +235,9 @@ export function acpStructuredLaunchPart(
     // A load restores the conversation's own model, and a stale role there would stop the agent
     // before it opens; resumed chats apply their model through the session instead.
     const model = spec.launchesWithModel && !head ? record.options?.model : undefined
+    const preTrustWorkspace = (await deps.preTrustWorkspace?.(record.location)) === true
     const args = [
-      ...spec.args({ fullAccess, pluginDirs: skill?.pluginDirs ?? [], model }),
+      ...spec.args({ fullAccess, pluginDirs: skill?.pluginDirs ?? [], model, preTrustWorkspace }),
       ...userArgs,
       ...(skill?.args ?? []),
       ...(instructions?.args ?? [])

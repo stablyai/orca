@@ -5,6 +5,7 @@ import { fetchCursorRateLimits } from '../../../../rate-limits/providers/cursor/
 import { fetchGrokRateLimits } from '../../../../rate-limits/providers/grok/grok-fetcher'
 import { fetchOpenCodeGoUsage } from '../../../../rate-limits/providers/opencode-go/opencode-go-usage-source-selection'
 import { fetchZcodeRateLimits } from '../../../../rate-limits/providers/zcode/zcode-usage-fetcher'
+import { fetchKimchiRateLimits } from '../../../../rate-limits/providers/kimchi/kimchi-fetcher'
 import { RateLimitService } from '../../../../rate-limits/service/rate-limit-service'
 import { eraseRpcMethods, type RpcContext } from '../../core'
 import { ACCOUNT_METHODS } from './accounts'
@@ -51,6 +52,9 @@ vi.mock('../../../../rate-limits/providers/kimi/kimi-fetcher', () => ({
 vi.mock('../../../../rate-limits/providers/zcode/zcode-usage-fetcher', () => ({
   fetchZcodeRateLimits: vi.fn()
 }))
+vi.mock('../../../../rate-limits/providers/kimchi/kimchi-fetcher', () => ({
+  fetchKimchiRateLimits: vi.fn()
+}))
 
 const listMethod = eraseRpcMethods(ACCOUNT_METHODS).find(
   (method) => method.name === 'accounts.list'
@@ -61,6 +65,7 @@ beforeEach(() => {
   vi.mocked(fetchCursorRateLimits).mockReset().mockResolvedValue(okReading('cursor', 22))
   vi.mocked(fetchOpenCodeGoUsage).mockReset().mockResolvedValue(okReading('opencode-go', 33))
   vi.mocked(fetchZcodeRateLimits).mockReset().mockResolvedValue(okReading('zcode', 44))
+  vi.mocked(fetchKimchiRateLimits).mockReset().mockResolvedValue(okReading('kimchi', 55))
 })
 
 it('routes accounts.list refreshProvider to single-provider explicit refreshes while global refresh skips disabled+hidden providers', async () => {

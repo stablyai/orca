@@ -58,6 +58,8 @@ export function resolveProviderUsagePolicy(
         : 'disabled'
     case 'cursor':
       return isTuiAgentEnabled('cursor', disabled) || usageSurfaceShown ? 'enabled' : 'disabled'
+    case 'kimchi':
+      return isTuiAgentEnabled('kimchi', disabled) || usageSurfaceShown ? 'enabled' : 'disabled'
     case 'copilot':
       return isTuiAgentEnabled('copilot', disabled) || usageSurfaceShown ? 'enabled' : 'disabled'
     case 'muse':

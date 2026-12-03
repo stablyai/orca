@@ -30,6 +30,7 @@ export type FetchAllCyclePrepared = {
   zcodeGeneration: number
   zcodeSkipped: boolean
   claudeFetchGated: boolean
+  kimchiFetchGated: boolean
   providerSignals: Record<GatedUsageProvider, AbortSignal>
   results: [
     PromiseSettledResult<ProviderRateLimits>,
@@ -40,5 +41,6 @@ export type FetchAllCyclePrepared = {
   ]
   grokResultPromise: Promise<SettledProviderResult>
   cursorResultPromise: Promise<SettledProviderResult>
+  kimchiResultPromise: Promise<SettledProviderResult>
   zcodeResultPromise: Promise<SettledProviderResult>
 }
