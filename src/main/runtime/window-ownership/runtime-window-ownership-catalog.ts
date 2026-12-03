@@ -31,6 +31,7 @@ import type { RuntimeStore } from '../construction/runtime-store-contract'
 import type { PairedServerRowsProducer } from '../sidebar-inputs/workspace-rows/paired-server-rows-producer'
 import type { WorkspaceRowsProducer } from '../sidebar-inputs/workspace-rows/workspace-rows-producer'
 import type { ResolvedWorktree } from '../workspaces/catalog/runtime-worktree-path-identity'
+import { readEditorDraftsForWorkspacesFromStore } from './window-ownership-editor-drafts'
 import type { WindowOwnershipCatalogPort } from './window-ownership-ports'
 
 export type RuntimeWindowOwnershipCatalogDeps = {
@@ -300,6 +301,10 @@ export function createRuntimeWindowOwnershipCatalog(
 
     getMainActiveRepoId() {
       return deps.getStore()?.getWorkspaceSession?.(LOCAL_EXECUTION_HOST_ID)?.activeRepoId ?? null
+    },
+
+    readEditorDraftsForWorkspaces(workspaces) {
+      return readEditorDraftsForWorkspacesFromStore(deps.getStore(), workspaces)
     },
 
     async waitForInitialRows() {

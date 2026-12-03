@@ -67,6 +67,7 @@ describe('window ownership release draft flush (F2)', () => {
   })
 
   it('flushes editor buffers and completes flushPendingSessionWrite even when chat draft settle exceeds budget', async () => {
+    vi.useFakeTimers()
     const releaseRef: { handler: ((request: OwnershipReleaseRequest) => void) | null } = {
       handler: null
     }
@@ -118,8 +119,8 @@ describe('window ownership release draft flush (F2)', () => {
         workspaces: [workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, 'repo-a::/ws1')]
       })
 
-      // Wait past the 30 ms budget so replyReleased fires.
-      await new Promise((resolve) => setTimeout(resolve, 60))
+      // Advance past the 30 ms budget so replyReleased fires while chat-drafts is still hanging.
+      await vi.advanceTimersByTimeAsync(35)
 
       expect(mockState.editorFlushCalls).toEqual(['file-1'])
       expect(mockState.chatFlushCalls).toBe(1)
@@ -132,6 +133,7 @@ describe('window ownership release draft flush (F2)', () => {
     } finally {
       dispose()
       warnSpy.mockRestore()
+      vi.useRealTimers()
     }
   })
 })

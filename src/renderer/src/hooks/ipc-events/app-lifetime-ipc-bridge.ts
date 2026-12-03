@@ -62,6 +62,7 @@ import { registerTerminalPaneRevealIpcBridge } from './terminal/terminal-pane-re
 import { registerAgentPaneActivityIpcBridge } from '../../components/activity/paired-clients/agent-pane-activity-ipc-bridge'
 import { registerTerminalUiRoutingIpcBridge } from './terminal/terminal-ui-routing-ipc-bridge'
 import { registerUpdaterStatusIpcBridge } from './native-app/updater-status-ipc-bridge'
+import { registerWindowOwnershipDraftHandoff } from '../../runtime/window-ownership/window-ownership-draft-handoff'
 import { createWorktreeEventRuntime } from './workspace-catalog/worktree-event-runtime'
 import { registerWorkspaceShortcutIpcBridge } from '../app-commands/workspace-shortcut-ipc-bridge'
 import { registerZoomIpcBridge } from './native-app/zoom-ipc-bridge'
@@ -178,6 +179,7 @@ export function installAppLifetimeIpcEvents(): () => void {
   registerWslAccountNoticeIpcBridge(unsubs)
   startWindowOwnershipClientSync(unsubs)
   installWindowOwnershipSelectionSync(unsubs)
+  registerWindowOwnershipDraftHandoff(unsubs)
   registerWindowOwnershipMovedToast(unsubs)
   unsubs.push(
     window.api.ui.onActivateWorktree(

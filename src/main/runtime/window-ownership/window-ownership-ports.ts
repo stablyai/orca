@@ -19,6 +19,7 @@ import type {
   OwnershipMovedNotice,
   OwnershipReleaseRequest,
   OwnershipReleaseResponse,
+  OwnershipTransferredEditorDraft,
   WindowBoundsRect
 } from '../../../shared/window-ownership/window-ownership-contracts'
 
@@ -94,6 +95,10 @@ export type WindowOwnershipCatalogPort = {
   }
   getMainActiveWorkspace(): WindowWorkspaceRef | null
   getMainActiveRepoId(): string | null
+  /** Read flushed unsaved editor drafts for workspaces moving into another live window (Decision 4). */
+  readEditorDraftsForWorkspaces?(
+    workspaces: readonly WorkspaceIdentity[]
+  ): readonly OwnershipTransferredEditorDraft[]
   /** Await initial worktree rows when restoring a project window before the first scan completes (F2). */
   waitForInitialRows?: () => Promise<void>
 }
