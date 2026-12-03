@@ -6,6 +6,7 @@ import type {
   MobileDesktopRelayListing
 } from './mobile-desktop-relay-hosts'
 import { MobileRelayHostCatalog, type ServerWorktreeRows } from './mobile-relay-host-catalog'
+import { relayHostFence } from './mobile-relay-host-descriptions'
 import { RUNTIME_PROTOCOL_VERSION } from '../../../shared/remote-runtime/protocol/protocol-version'
 
 const environmentId = 'env-1'
@@ -35,6 +36,14 @@ function listing(): MobileDesktopRelayListing {
     ]),
     sshTargetLabels: new Map(),
     sshConnectionStates: new Map()
+  }
+}
+
+function listingAtPairingRevision(pairingRevision: number): MobileDesktopRelayListing {
+  const base = listing()
+  return {
+    ...base,
+    environments: base.environments.map((environment) => ({ ...environment, pairingRevision }))
   }
 }
 
@@ -152,5 +161,60 @@ describe('MobileRelayHostCatalog 配对工作区 identity', () => {
 
     await expect(catalog.pairedWorktreeIdResolved('local', 'inst-9')).resolves.toBeNull()
     expect(refresh).not.toHaveBeenCalled()
+  })
+
+  it('TC-002-9 边界：重配对后旧栅栏下的索引条目不再命中', async () => {
+    const oldFence = relayHostFence({ pairingRevision: 3, runtimeId: 'rt-1' })
+    const rows = [{ ...app, worktreeInstanceId: 'inst-9' }]
+    let current = listing()
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the catalog reads only this hook.
+    const hosts = { list: async () => current } as unknown as MobileDesktopRelayHosts
+    const serverRows: ServerWorktreeRows = {
+      sync: async () => {},
+      refresh: async () => undefined,
+      // Only the old pairing ever listed rows for this server.
+      rows: (environment, fence) =>
+        environment === environmentId && fence === oldFence ? rows : null
+    }
+    const catalog = new MobileRelayHostCatalog({
+      hosts,
+      serverRows,
+      hostLabelOverrides: () => new Map(),
+      getWorkspaceSession: () => null
+    })
+
+    expect(await catalog.workspaceContext(runtimeHostId, app.worktreeId)).not.toBeNull()
+    current = listingAtPairingRevision(4)
+
+    // The hot index entry belongs to the old fence and must not be forwarded to the re-paired host.
+    await expect(catalog.pairedWorktreeIdResolved(runtimeHostId, 'inst-9')).resolves.toBeNull()
+  })
+
+  it('TC-002-10 边界：限流窗口内已列出的工作区仍能解析，不因索引为空而答 null', async () => {
+    let rows: MobileRelayServerWorktreeRow[] | null = null
+    const refresh = vi.fn(async () => undefined)
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the catalog reads only this hook.
+    const hosts = { list: async () => listing() } as unknown as MobileDesktopRelayHosts
+    const serverRows: ServerWorktreeRows = {
+      sync: async () => {},
+      refresh,
+      rows: (environment) => (environment === environmentId ? rows : null)
+    }
+    const catalog = new MobileRelayHostCatalog({
+      hosts,
+      serverRows,
+      hostLabelOverrides: () => new Map(),
+      getWorkspaceSession: () => null
+    })
+
+    // The first miss refreshes while the server's rows have not landed yet (a late answer).
+    await expect(catalog.pairedWorktreeIdResolved(runtimeHostId, 'inst-9')).resolves.toBeNull()
+    // The late rows arrive after the call; the throttle window must still resolve from them.
+    rows = [{ ...app, worktreeInstanceId: 'inst-9' }]
+
+    await expect(catalog.pairedWorktreeIdResolved(runtimeHostId, 'inst-9')).resolves.toBe(
+      app.worktreeId
+    )
+    expect(refresh).toHaveBeenCalledTimes(1)
   })
 })

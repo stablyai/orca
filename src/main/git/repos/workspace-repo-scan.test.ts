@@ -118,4 +118,28 @@ describe('scanWorkspaceRepos', () => {
 
     expect(rootRepo?.name).toBe(root.split(/[/\\]/).pop())
   })
+
+  it('TC-005-9 异常：HEAD 的 ref 上跳出 refs 目录时 head 为 null，不读目录外文件', async () => {
+    const root = await makeRoot()
+    const repoDir = join(root, 'repo')
+    await mkdir(join(repoDir, '.git', 'refs', 'heads'), { recursive: true })
+    // `refs/heads/../../leak` stays inside the gitdir but leaves refs/; its target must not be read.
+    await writeFile(join(repoDir, '.git', 'HEAD'), 'ref: refs/heads/../../leak\n')
+    await writeFile(join(repoDir, '.git', 'leak'), `${'f'.repeat(40)}\n`)
+
+    const [repo] = await scanWorkspaceRepos(root)
+
+    expect(repo).toMatchObject({ relPath: 'repo', branch: null, head: null })
+  })
+
+  it('TC-005-10 正常：结果按 relPath 排序，不随 readdir 顺序抖动', async () => {
+    const root = await makeRoot()
+    for (const name of ['m', 'a', 'z', 'b', 'y']) {
+      await makeRepo(join(root, name))
+    }
+
+    const repos = await scanWorkspaceRepos(root)
+
+    expect(repos.map((repo) => repo.relPath)).toEqual(['a', 'b', 'm', 'y', 'z'])
+  })
 })

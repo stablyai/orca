@@ -11,32 +11,52 @@ function row(worktreeId: string, worktreeInstanceId?: string): MobileRelayServer
   }
 }
 
+const fence = 'pairing-3\0rt-1'
+
 describe('PairedWorktreeIndex', () => {
   it('TC-002-6 正常：按环境与 instanceId 找到服务端行的原始 worktreeId', () => {
     const index = new PairedWorktreeIndex()
-    index.note('env-1', [
+    index.note('env-1', fence, [
       row('repo1::/home/dev/app', 'inst-9'),
       row('repo1::/home/dev/other', 'inst-10')
     ])
-    expect(index.find('env-1', 'inst-10')).toBe('repo1::/home/dev/other')
+    expect(index.find('env-1', fence, 'inst-10')).toBe('repo1::/home/dev/other')
   })
 
-  it('TC-002-7 边界：环境不同、instanceId 缺失或无 instanceId 的行都不命中', () => {
+  it('TC-002-7 边界：环境不同、配对栅栏不同、instanceId 缺失或无 instanceId 的行都不命中', () => {
     const index = new PairedWorktreeIndex()
-    index.note('env-1', [row('repo1::/home/dev/app', 'inst-9'), row('repo1::/home/dev/legacy')])
-    expect(index.find('env-1', 'inst-9')).toBe('repo1::/home/dev/app')
-    expect(index.find('env-2', 'inst-9')).toBeNull()
-    expect(index.find('env-1', 'inst-missing')).toBeNull()
-    expect(index.find('env-1', '')).toBeNull()
+    index.note('env-1', fence, [
+      row('repo1::/home/dev/app', 'inst-9'),
+      row('repo1::/home/dev/legacy')
+    ])
+    expect(index.find('env-1', fence, 'inst-9')).toBe('repo1::/home/dev/app')
+    expect(index.find('env-2', fence, 'inst-9')).toBeNull()
+    expect(index.find('env-1', 'pairing-4\0rt-1', 'inst-9')).toBeNull()
+    expect(index.find('env-1', fence, 'inst-missing')).toBeNull()
+    expect(index.find('env-1', fence, '')).toBeNull()
   })
 
   it('TC-002-8 边界：超过上限后重新开始记录，旧条目不再命中', () => {
     const index = new PairedWorktreeIndex()
     for (let i = 0; i < 512; i += 1) {
-      index.note('env-1', [row(`wt-${i}`, `inst-${i}`)])
+      index.note(`env-${i}`, fence, [row(`wt-${i}`, `inst-${i}`)])
     }
-    index.note('env-1', [row('fresh', 'inst-fresh')])
-    expect(index.find('env-1', 'inst-fresh')).toBe('fresh')
-    expect(index.find('env-1', 'inst-0')).toBeNull()
+    index.note('env-fresh', fence, [row('fresh', 'inst-fresh')])
+    expect(index.find('env-fresh', fence, 'inst-fresh')).toBe('fresh')
+    expect(index.find('env-0', fence, 'inst-0')).toBeNull()
+  })
+
+  it('TC-002-9 边界：本次读中消失的 instance 从同一环境的索引中移除', () => {
+    const index = new PairedWorktreeIndex()
+    index.note('env-1', fence, [row('gone', 'inst-9'), row('kept', 'inst-10')])
+    index.note('env-2', fence, [row('other-env', 'inst-9')])
+
+    index.note('env-1', fence, [row('kept', 'inst-10')])
+
+    // A vanished instance must stop routing writes to a replacement checkout...
+    expect(index.find('env-1', fence, 'inst-9')).toBeNull()
+    expect(index.find('env-1', fence, 'inst-10')).toBe('kept')
+    // ...while another environment's entry for the same instance id stays.
+    expect(index.find('env-2', fence, 'inst-9')).toBe('other-env')
   })
 })
