@@ -20,6 +20,7 @@ import { loadHosts } from '../../host-catalog/host-store'
 import { sendNotificationReply } from './notification-reply-delivery'
 import { completeNativeReply } from './notification-reply-native'
 import { translate } from '../../i18n/mobile-i18n'
+import { parseExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
 import {
   mobileBotGroupDraftKey,
   mobileBotGroupDraftWorkspaceId
@@ -72,12 +73,15 @@ async function restoreDraft(data: unknown): Promise<boolean> {
   }
   const text = saved.text
   const groupId = payload.replyTarget?.type === 'group' ? payload.replyTarget.groupId : null
-  const workspace = groupId ? mobileBotGroupDraftWorkspaceId(groupId) : payload.worktreeId
+  const executionHost = parseExecutionHostId(payload.executionHost)?.id
+  const workspace = groupId
+    ? mobileBotGroupDraftWorkspaceId(groupId, executionHost)
+    : payload.worktreeId
   const draftKey =
     payload.replyTarget?.type === 'bot-item'
       ? botItemCommentDraftKey(hostId, payload.replyTarget.itemUid)
       : groupId
-        ? mobileBotGroupDraftKey(hostId, groupId, groupId)
+        ? mobileBotGroupDraftKey(hostId, groupId, groupId, executionHost)
         : pane
           ? notificationReplyPaneDraftScope(hostId, workspace, `${pane.tabId}:${pane.leafId}`)
           : null

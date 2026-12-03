@@ -6,7 +6,6 @@ import { readHostAccessRequests } from '../../bots/bot-access-request-operations
 import type { ConnectorAccessRequest } from '../../../../src/shared/connector-bot-access-contract'
 import { scopeRpcClientToExecutionHost } from '../../worktree/execution-hosts/execution-host-scoped-rpc-client'
 import { groupList } from '../../bots/bot-group-operations'
-import { hostBotsKey } from '../../bots/host-bots-read'
 import type { NO_HOST_LIST_INPUT } from '../../host-screen/catalog/host-list-queries'
 import { defineHostQuery } from '../../query/host-query'
 import { ReadCrossedReconnectError } from '../../query/host-query-errors'
@@ -22,11 +21,11 @@ const LINE_ONLY_KINDS: ReadonlySet<BotChangeKind> = new Set([
   'threads'
 ])
 
-/** A paired computer's own bots and each server's it relays, and its group rooms, read on one connection. */
+/** A paired computer's own bots and each server's it relays, and each computer's group rooms, read on one connection. */
 export type HomeComputerBots = {
   answers: readonly BotComputerAnswer[]
-  /** The paired computer's rooms; null when unknown (not read, or the read failed), so the last ones stand. */
-  groups: readonly BotGroup[] | null
+  /** Each computer's rooms by `hostBotsKey`; absent when unknown (not read, or the read failed), so the last ones stand. */
+  groupsByKey: Readonly<Record<string, readonly BotGroup[]>>
   /** Each answer's waiting access requests, by its key, as the Bots list counts them; absent unread. */
   accessRequests: Readonly<Record<string, readonly ConnectorAccessRequest[]>>
   /** The connection every answer came over: Needs you counts are live only on that one. */
@@ -40,17 +39,27 @@ export const homeBotsQuery = defineHostQuery<typeof NO_HOST_LIST_INPUT, HomeComp
   fetch: async (client, _target, _input, _previous, { hostId }) => {
     const epoch = hostConnectionEpoch(client)
     const answers = await readBotComputerAnswers(client, hostId)
-    const own = answers.find((entry) => entry.key === hostBotsKey(hostId, LOCAL_EXECUTION_HOST_ID))
-    // Rooms are unknown (null) unless read, or none because the computer's Bots switch is off.
-    const groups =
-      own?.answer.kind !== 'bots'
-        ? null
-        : own.answer.enabled
-          ? groupList
-              .request(client, undefined)
-              .then((reply) => groupList.interpret(reply).groups)
-              .catch(() => null)
-          : []
+    const emptyGroups: readonly BotGroup[] = []
+    // Rooms are absent when unknown (not read, or the read failed), or empty when Bots is off.
+    const groups = Promise.all(
+      answers.map(async (entry) => {
+        if (entry.answer.kind !== 'bots') {
+          return null
+        }
+        if (!entry.answer.enabled) {
+          return [entry.key, emptyGroups] as const
+        }
+        const targetClient =
+          entry.executionHost === LOCAL_EXECUTION_HOST_ID
+            ? client
+            : scopeRpcClientToExecutionHost(client, entry.executionHost)
+        const listed = await groupList
+          .request(targetClient, undefined)
+          .then((reply) => groupList.interpret(reply).groups)
+          .catch(() => null)
+        return listed ? ([entry.key, listed] as const) : null
+      })
+    )
     // As the Bots list: a computer with bots on and some to ask for is asked its access requests.
     const access = Promise.all(
       answers.map(async (entry) =>
@@ -71,10 +80,11 @@ export const homeBotsQuery = defineHostQuery<typeof NO_HOST_LIST_INPUT, HomeComp
     if (hostConnectionEpoch(client) !== epoch) {
       throw new ReadCrossedReconnectError()
     }
+    const groupsByKey = Object.fromEntries(rooms.filter((read) => read !== null))
     const accessRequests = Object.fromEntries(
       asked.flatMap((read) => (read?.[1] ? [[read[0], read[1]]] : []))
     )
-    return { answers, groups: rooms, accessRequests, epoch, readAt: Date.now() }
+    return { answers, groupsByKey, accessRequests, epoch, readAt: Date.now() }
   },
   staleTime: HOME_BOTS_REFRESH_FLOOR_MS,
   // Home stays mounted for the whole launch; its bots must not empty while it sits under a screen.

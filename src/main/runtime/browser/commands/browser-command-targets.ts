@@ -9,6 +9,8 @@ import { BrowserError } from '../../../browser/browser-error'
 import { browserPopupPageWebContentsId } from '../../../browser/guest-lifecycle/popups/browser-popup-page-id'
 import { liveBrowserGuest } from '../../../browser/guest-lifecycle/live-browser-guest'
 import {
+  browserPageNotFound,
+  browserPageUnlisted,
   hasLiveRegisteredBrowserPage,
   hasLiveRegisteredBrowserTab
 } from './browser-live-registered-pages'
@@ -261,21 +263,21 @@ export class RuntimeBrowserCommandTargets {
     if (await wakeBrowserClientPage(browserPageId)) {
       return
     }
-    const notFound = (): BrowserError =>
-      new BrowserError(
-        'browser_tab_not_found',
-        `Browser page ${browserPageId} was not found${worktreeId ? ' in this worktree' : ''}`
-      )
+    const notFound = (): BrowserError => browserPageNotFound(browserPageId, worktreeId)
+    // start() waits for a page still opening.
+    const opening = this.host.serveBrowserTabs?.isStarting(browserPageId) === true
     if (
       browserPopupPageWebContentsId(browserPageId) !== null ||
-      this.host
-        .readBrowserTabBar?.(worktreeId)
-        .some((page) => page.browserPageId === browserPageId) === false
+      browserPageUnlisted(this.host, worktreeId, browserPageId)
     ) {
       throw notFound()
     }
     try {
       const startedSavedPage = await this.host.serveBrowserTabs?.start(worktreeId, browserPageId)
+      // A start that failed or was cancelled leaves no page; no window holds one either.
+      if (opening && !startedSavedPage) {
+        throw notFound()
+      }
       if (!startedSavedPage) {
         await this.sendActivateView(worktreeId ? { worktreeId, browserPageId } : { browserPageId })
         await waitForTabRegistration(browserPageId)

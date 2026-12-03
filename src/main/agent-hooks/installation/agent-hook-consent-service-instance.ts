@@ -4,6 +4,13 @@ import type {
   AgentHookInstallStatus,
   AgentHookTarget
 } from '../../../shared/agent-hook-listener/configuration/agent-hook-types'
+import {
+  AGENT_HOOK_QUESTION_BODY,
+  AGENT_HOOK_QUESTION_CHOICES,
+  AGENT_HOOK_QUESTION_TITLE,
+  type AgentHookQuestion,
+  type AgentHookQuestionChoice
+} from '../../../shared/agent-hook-listener/configuration/agent-hook-question'
 import type {
   ConsentServiceStore,
   createAgentHookConsentService
@@ -45,4 +52,38 @@ export async function decidePairedClientAgentHooks(
     shouldHydrateShellPath: getAppEnvironment().isPackaged()
   })
   return service.decide([agent], decision)
+}
+
+/** The question for `agent` on this computer, or none: only a profile that is asked first has one. */
+export async function readAgentHookQuestion(
+  store: HostStore,
+  agent: string
+): Promise<AgentHookQuestion> {
+  const service = await loadAgentHookConsentService(store, {
+    shouldHydrateShellPath: getAppEnvironment().isPackaged()
+  })
+  const offer = await service.resolveOffer(agent)
+  return offer.ask
+    ? {
+        ask: true,
+        agent,
+        title: AGENT_HOOK_QUESTION_TITLE,
+        body: AGENT_HOOK_QUESTION_BODY,
+        configPath: offer.configPath,
+        choices: AGENT_HOOK_QUESTION_CHOICES
+      }
+    : { ask: false }
+}
+
+/** Applies a terminal answer. Only Install and Install for all write agent files; Not now saves nothing. */
+export async function answerAgentHookQuestion(
+  store: HostStore,
+  agent: AgentHookTarget,
+  choice: AgentHookQuestionChoice
+): Promise<AgentHookInstallStatus[]> {
+  const service = await loadAgentHookConsentService(store, {
+    shouldHydrateShellPath: getAppEnvironment().isPackaged()
+  })
+  // An answer counts only while the question is still open; a stale or replayed one changes nothing.
+  return choice === 'not-now' ? [] : service.answerQuestion(agent, choice)
 }
