@@ -6,10 +6,7 @@ import type { TLSSocket } from 'node:tls'
 import type WebSocket from 'ws'
 import type { ClientOptions } from 'ws'
 import { WebSocketServer } from 'ws'
-import {
-  LOCAL_HTTPS_TEST_CERTIFICATE,
-  LOCAL_HTTPS_TEST_PRIVATE_KEY
-} from './remote-runtime-local-https.test-fixture'
+import { createSelfSignedTestCertificate } from '../network/tls/self-signed-test-certificate.test-fixture'
 import { setNetworkProxySettingsSource } from '../../main/browser/network/execution-routes/browser-network-proxy-settings-source'
 import { setDefaultProxySessionResolver } from '../../main/network/electron-default-proxy-session'
 import { PROXY_ENVIRONMENT_KEYS } from '../network/network-proxy'
@@ -20,6 +17,7 @@ import {
 } from './remote-runtime-websocket-dial'
 
 const closers: (() => Promise<void>)[] = []
+const LOCAL_HTTPS = createSelfSignedTestCertificate('127.0.0.1')
 
 beforeEach(() => {
   for (const key of PROXY_ENVIRONMENT_KEYS) {
@@ -64,9 +62,7 @@ async function startRuntimeServer(
 ): Promise<{ port: number; paths: string[]; serverNames: (string | false | null)[] }> {
   const paths: string[] = []
   const serverNames: (string | false | null)[] = []
-  const server = options.tls
-    ? createHttpsServer({ key: LOCAL_HTTPS_TEST_PRIVATE_KEY, cert: LOCAL_HTTPS_TEST_CERTIFICATE })
-    : createHttpServer()
+  const server = options.tls ? createHttpsServer(LOCAL_HTTPS) : createHttpServer()
   const wss = new WebSocketServer({ server })
   wss.on('connection', (_socket, request) => {
     paths.push(request.url ?? '')
@@ -184,8 +180,8 @@ describe('remote runtime WebSocket dial through a proxy', () => {
 
     await waitForOpen(
       createRemoteRuntimeWebSocket('wss://runtime.example.invalid/prefix/24004', {
-        ca: LOCAL_HTTPS_TEST_CERTIFICATE,
-        // The fixture certificate names 127.0.0.1, so only the proxy's host would pass a real check.
+        ca: LOCAL_HTTPS.cert,
+        // The test certificate names 127.0.0.1, so only the proxy's host would pass a real check.
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: ws hands this to tls.connect, where undefined means a match; ws's typings model an older boolean form.
         checkServerIdentity: recordHost as unknown as ClientOptions['checkServerIdentity']
       })
