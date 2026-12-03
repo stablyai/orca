@@ -39,26 +39,21 @@ function updateHooksOffline(enabled: boolean): void {
   )
 }
 
-it.each(['runtime', 'CLI'])(
-  'keeps first-run candidacy when %s makes the first save',
-  async (writer) => {
-    if (writer === 'CLI') {
-      updateHooksOffline(false)
-    } else {
-      await createStore().flushAsync()
-      await closeTestStores()
-    }
-
-    expect(readPersistedState().settings.agentHookAdmission).toEqual({
-      version: 1,
-      state: 'candidate'
-    })
-    expect(createStore().getSettings().agentHookAdmission).toEqual({
-      version: 1,
-      state: 'candidate'
-    })
+it.each(['runtime', 'CLI'])('records nothing when %s makes the first save', async (writer) => {
+  if (writer === 'CLI') {
+    updateHooksOffline(false)
+  } else {
+    const store = createStore()
+    expect(store.profileBornThisLoad).toBe(true)
+    await store.flushAsync()
+    await closeTestStores()
   }
-)
+
+  expect(readPersistedState().settings.agentHookAdmission).toBeUndefined()
+  const reopened = createStore()
+  expect(reopened.profileBornThisLoad).toBe(false)
+  expect(reopened.getSettings().agentHookAdmission).toBeUndefined()
+})
 
 it.each([
   ['saved SQLite', { settings: { theme: 'dark' } }],
@@ -72,6 +67,7 @@ it.each([
   }
   updateHooksOffline(true)
   const store = createStore()
+  expect(store.profileBornThisLoad).toBe(false)
   await store.flushAsync()
   expect(readPersistedState().settings.agentHookAdmission).toBeUndefined()
 })

@@ -1,15 +1,18 @@
-import { isAgentStatusHooksEnabledForAgent } from '../../../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
+import { isAgentStatusHooksSwitchedOnForAgent } from '../../../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 import { prepareManagedWslCodexHomeBeforeShellLaunch } from '../../../../codex/hooks/installation/managed-wsl-home-shell-preflight'
 import { defineMethod } from '../../core'
 import { whenClientHooksReconciled } from '../../../client/settings/runtime-client-hook-reconcile'
 import {
+  AgentHookAnswerParams,
   AgentHookDecideParams,
+  AgentHookQuestionParams,
   PrepareCodexForWslPaneParams
 } from '../../../../../shared/rpc-contract/accounts/agent-hooks-params'
 import {
   AGENT_HOOK_CONSENT_ACTIVE,
   isAgentHookTarget
 } from '../../../../../shared/agent-hook-listener/configuration/agent-hook-consent'
+import type { AgentHookQuestion } from '../../../../../shared/agent-hook-listener/configuration/agent-hook-question'
 import { isWslHostOrcadProcessAsync } from '../../../../wsl/filesystem/wsl-guest-windows-drive-path'
 
 export const AGENT_HOOK_METHODS = [
@@ -61,6 +64,45 @@ export const AGENT_HOOK_METHODS = [
     }
   }),
   defineMethod({
+    name: 'agentHooks.question',
+    permission: 'workspace',
+    params: AgentHookQuestionParams,
+    // The local CLI shows this in a terminal, or hands it to the agent driving it.
+    handler: async (params, { runtime, clientKind }): Promise<AgentHookQuestion> => {
+      // A WSL host's hooks belong to the desktop's relay, as for decide.
+      if (
+        !AGENT_HOOK_CONSENT_ACTIVE ||
+        clientKind !== undefined ||
+        (await isWslHostOrcadProcessAsync())
+      ) {
+        return { ask: false }
+      }
+      const { readAgentHookQuestion } =
+        await import('../../../../agent-hooks/installation/agent-hook-consent-service-instance')
+      return readAgentHookQuestion(runtime.requireStore(), params.agent)
+    }
+  }),
+  defineMethod({
+    name: 'agentHooks.answer',
+    permission: 'settings-write',
+    params: AgentHookAnswerParams,
+    handler: async (params, { runtime, clientKind }) => {
+      if (
+        !AGENT_HOOK_CONSENT_ACTIVE ||
+        clientKind !== undefined ||
+        !isAgentHookTarget(params.agent) ||
+        (await isWslHostOrcadProcessAsync())
+      ) {
+        throw new Error('There is no hook question to answer on this computer.')
+      }
+      const { answerAgentHookQuestion } =
+        await import('../../../../agent-hooks/installation/agent-hook-consent-service-instance')
+      return {
+        statuses: await answerAgentHookQuestion(runtime.requireStore(), params.agent, params.choice)
+      }
+    }
+  }),
+  defineMethod({
     name: 'agentHooks.prepareCodexForWslPane',
     permission: 'workspace',
     params: PrepareCodexForWslPaneParams,
@@ -74,7 +116,8 @@ export const AGENT_HOOK_METHODS = [
           ORCA_CODEX_HOME: params.orcaCodexHome,
           WSL_DISTRO_NAME: params.wslDistro
         },
-        hooksEnabled: isAgentStatusHooksEnabledForAgent(
+        // The guest's own default: this computer's new-profile record never applies inside WSL.
+        hooksEnabled: isAgentStatusHooksSwitchedOnForAgent(
           runtime.requireStore().getSettings(),
           'codex'
         )

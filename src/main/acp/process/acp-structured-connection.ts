@@ -33,6 +33,12 @@ export type AcpStructuredConnection = Pick<
   readonly lastCloseResult?: AcpAgentConnection['lastCloseResult']
   readonly lostBeforeExit?: AcpAgentConnection['lostBeforeExit']
   readonly kept?: AcpAgentConnection['kept']
+  /** Multiplexed onto a shared ACP server process; single-chat recovery must never signal its PID. */
+  readonly shared?: true
+  /** True when the shared server is still open and serving live sibling leases (not a failed solo stop). */
+  readonly sharedHasLiveSiblings?: boolean
+  /** Retires a degraded shared server from the pool when no other lease is active on it. */
+  retireSharedServer?: () => void
   /** The earlier app's prompt to a kept agent, when this agent reads its failure differently. */
   earlierPrompt?: (sentAt?: number) => ReturnType<AcpKeptSession['earlierPrompt']>
 }

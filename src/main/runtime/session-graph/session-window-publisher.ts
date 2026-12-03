@@ -1,11 +1,17 @@
 import { rendererStatusReplica, type RendererStatusMember } from './renderer-status-replica'
-import { isTerminalLeafId, makePaneKey } from '../../../shared/workspace-layout/stable-pane-id'
+import {
+  isTerminalLeafId,
+  makePaneKey,
+  parsePaneKey
+} from '../../../shared/workspace-layout/stable-pane-id'
+import { isTabWide } from '../session-tabs/layout/main-session-tab-rows'
 import type {
   RendererStatusPublication,
   RendererStatusAck
 } from '../../../shared/agent-status/renderer-status-publication'
 import { OrcaRuntimeWithAttachWindow } from './session-graph-promotion'
 import type {
+  RuntimeMobileSessionTabsSnapshot,
   RuntimeRendererSyncWindowGraph,
   RuntimeSyncWindowGraph
 } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
@@ -42,6 +48,55 @@ export abstract class OrcaRuntimeWithAdmitWindowPublisher extends OrcaRuntimeWit
     }
     return ack
   }
+
+  /** The rows main writes are its own, so their panes join the replica from them, not a frame. */
+  private addMainRowStatusMembers(
+    members: Map<string, RendererStatusMember>,
+    reconciled: Set<string>,
+    retained: Set<string>,
+    rawBindings: ReadonlyMap<string, string | null>,
+    changedMobileWorktrees: ReadonlySet<string>
+  ): void {
+    const boundTabIds = new Set(
+      [...rawBindings.keys()].flatMap((paneKey) => parsePaneKey(paneKey)?.tabId ?? [])
+    )
+    const mainWrites = this.captureMainOwnership()
+    for (const [worktreeId, stored] of this.mobileSessionTabsByWorktree) {
+      if (!mainWrites(worktreeId)) {
+        continue
+      }
+      const changed =
+        changedMobileWorktrees.has(worktreeId) ||
+        this.statusMembersFrom.get(worktreeId) !== stored ||
+        stored.tabs.some((tab) => tab.type === 'terminal' && boundTabIds.has(tab.parentTabId))
+      if (!changed) {
+        continue
+      }
+      this.statusMembersFrom.set(worktreeId, stored)
+      reconciled.add(worktreeId)
+      retained.delete(worktreeId)
+      for (const tab of stored.tabs) {
+        if (tab.type !== 'terminal' || !isTerminalLeafId(tab.leafId)) {
+          continue
+        }
+        const paneKey = makePaneKey(tab.parentTabId, tab.leafId)
+        const leafTitle =
+          this.leaves.get(this.getLeafKey(tab.parentTabId, tab.leafId))?.paneTitle?.trim() ||
+          tab.parentLayout?.titlesByLeafId?.[tab.leafId]?.trim()
+        members.set(paneKey, {
+          paneKey,
+          leafId: tab.leafId,
+          worktreeId,
+          rendererPtyId: rawBindings.has(paneKey) ? rawBindings.get(paneKey)! : (tab.ptyId ?? null),
+          // What hides a Claude management title's status, as the window's rows named it.
+          statusSuppressionTitle: leafTitle || (isTabWide(tab) ? tab.title : '')
+        })
+      }
+    }
+  }
+
+  /** The held rows each main-written workspace's replica members were last taken from. */
+  private readonly statusMembersFrom = new Map<string, RuntimeMobileSessionTabsSnapshot>()
 
   protected captureRendererStatusBindings(
     graph: RuntimeSyncWindowGraph,
@@ -104,6 +159,7 @@ export abstract class OrcaRuntimeWithAdmitWindowPublisher extends OrcaRuntimeWit
         })
       }
     }
+    this.addMainRowStatusMembers(members, reconciled, retained, rawBindings, changedMobileWorktrees)
     for (const worktreeId of retained) {
       const stored = this.mobileSessionTabsByWorktree.get(worktreeId)
       const storedKeys = new Set<string>(

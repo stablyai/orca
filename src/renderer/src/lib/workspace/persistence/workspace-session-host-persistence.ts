@@ -1,4 +1,5 @@
 import type { Repo } from '../../../../../shared/repository/repo-types'
+import { memoizedHostSessionRouting, type HostRoutingState } from './host-session-routing-memo'
 import type {
   WorkspaceSessionPatch,
   WorkspaceSessionState
@@ -40,21 +41,20 @@ import {
   extendWorktreeIdByTabId,
   type WorkspaceTabOwnerCatalog
 } from '../../../../../shared/workspace-session/workspace-session-host-records'
-import type {
-  WorkspaceSessionEntriesPatch,
-  WorkspaceSessionEntriesPatchResult
-} from '../../../../../shared/workspace-session/workspace-session-entries-patch'
 import {
   windowAcknowledgedSessionEntries,
   type AcknowledgedWorkspaceSessionEntries
 } from './workspace-session-acknowledged-entries'
-import { patchHostSlice, routedSessionHostIds } from './workspace-session-host-entries-write'
+import {
+  patchHostSlice,
+  routedSessionHostIds,
+  type SessionApi
+} from './workspace-session-host-entries-write'
 import {
   afterDesktopRelayProbe,
   probeDesktopRelays,
   desktopRelayWriteFor,
-  replaceDesktopRelays,
-  type DesktopRelayApi
+  replaceDesktopRelays
 } from './desktop-relay-writes'
 import {
   planDesktopRelayWrite,
@@ -65,6 +65,8 @@ import {
   type SnapshotSetApi
 } from './desktop-relay-write-plan'
 import type { DesktopRelayWrite } from '../../../../../shared/workspace-session/desktop-relay-write'
+import type { WindowViewRecord } from '../../../../../shared/workspace-layout/persistence/window-view-record'
+import { settleWindowLayoutCopies, withMainOwnedView } from './main-owned-session-saves'
 
 export type HostPersistenceState = WorkspaceTabOwnerCatalog & {
   repos: readonly Pick<Repo, 'id' | 'connectionId' | 'executionHostId'>[]
@@ -85,22 +87,15 @@ export type HostPersistenceState = WorkspaceTabOwnerCatalog & {
   contestedPrimaryHostBySessionKey?: Record<string, ExecutionHostId>
 }
 
-export type SessionApi = DesktopRelayApi & {
-  get: (hostId?: ExecutionHostId) => Promise<WorkspaceSessionState>
-  patch: (args: WorkspaceSessionPatch, hostId?: ExecutionHostId) => Promise<void>
-  /** Absent on clients whose session store takes whole fields only (the paired web client). */
-  patchEntries?: (
-    args: WorkspaceSessionEntriesPatch,
-    hostId?: ExecutionHostId,
-    relays?: DesktopRelayWrite['hosts'][number]
-  ) => Promise<WorkspaceSessionEntriesPatchResult>
-}
+export type { SessionApi }
 
 type DurableSessionApi = SessionApi & SnapshotSetApi & { flush: () => Promise<void> }
 
 export type WorkspaceSessionHostSnapshot = {
   state: WorkspaceSessionState
   hostId?: ExecutionHostId
+  /** Main-owned layouts: the window's view record of the partition; `state` then carries no layout fields. */
+  view?: WindowViewRecord
 }
 
 function getRestoredRuntimeHostId(
@@ -111,10 +106,7 @@ function getRestoredRuntimeHostId(
   return hostId && parseExecutionHostId(hostId)?.kind === 'runtime' ? hostId : null
 }
 
-function getFolderWorkspacePartitionHostId(
-  state: HostPersistenceState,
-  key: string
-): ExecutionHostId {
+function getFolderWorkspacePartitionHostId(state: HostRoutingState, key: string): ExecutionHostId {
   const scope = parseWorkspaceKey(key)
   if (scope?.type !== 'folder') {
     return LOCAL_EXECUTION_HOST_ID
@@ -168,8 +160,12 @@ function catalogReattributedAwayFrom(
   return Boolean(claimed) && !contestedPartitionHosts(claimed ?? []).includes(hostId)
 }
 
-/** Route all nonlocal hosts to their own partitions, matching main; local-only SSH writes created split ownership/read-as-absence (#12721/#12723). Contested IDs retain one primary plus parked co-claimants. */
 export function buildHostSessionRouting(state: HostPersistenceState): HostSessionRouting {
+  return memoizedHostSessionRouting(state, buildHostSessionRoutingFresh)
+}
+
+/** Route all nonlocal hosts to their own partitions, matching main; local-only SSH writes created split ownership/read-as-absence (#12721/#12723). Contested IDs retain one primary plus parked co-claimants. */
+function buildHostSessionRoutingFresh(state: HostRoutingState): HostSessionRouting {
   const repoHostById = buildRepoHostById(state.repos)
   const claims = indexWorktreeHostClaims(state.worktreesByRepo, repoHostById)
   const restoredPrimaryByWorktreeId = new Map<string, ExecutionHostId>()
@@ -277,7 +273,9 @@ export function patchWorkspaceSessionByHost(
   }
   const slices = splitWorkspaceSessionForWrite(patch as WorkspaceSessionState, state, 'patch')
   const relays = desktopRelayWriteFor(api, patch, slices, state)
-  acknowledged?.retainHosts(routedSessionHostIds(state, slices))
+  const routed = routedSessionHostIds(state, slices)
+  acknowledged?.retainHosts(routed)
+  settleWindowLayoutCopies(patch, slices, routed)
   // A host's relay ids ride with its entries patch, so main publishes them together once.
   const relayPlan =
     relays &&
@@ -338,6 +336,6 @@ export function buildWorkspaceSessionHostSnapshots(
         state: hostState,
         hostId
       }))
-    ]
+    ].map(withMainOwnedView)
   }
 }
