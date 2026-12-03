@@ -69,6 +69,8 @@ async function runRealStartupReconcile(owner: 'window' | 'main') {
   delete startupScope[LAYOUT_OWNER_GLOBAL]
   process.env[LAYOUT_OWNER_RESOLVED_ENV] = owner
   process.env[LAYOUT_OWNER_ENV] = owner
+  // Stands in for the build define: only a build made with ORCA_LAYOUT_OWNER=main takes the setting.
+  vi.stubGlobal('ORCA_LAYOUT_OWNER', 'main')
 
   const store = createTestStore()
   store.setState({

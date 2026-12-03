@@ -1,9 +1,11 @@
 // Rolldown evaluates shared chunks before index.js's first import, so the layout owner is resolved in
 // its banner: the switch module reads it as a const and must never see a later value.
+import { createRequire } from 'node:module'
 import { resolve } from 'node:path'
 import { buildSync } from 'esbuild'
 import type { Plugin } from 'vite'
 import {
+  LAYOUT_OWNER_BUILD_DISABLED_WARNING,
   LAYOUT_OWNER_ENV,
   LAYOUT_OWNER_FLAG_DIR_KEY,
   LAYOUT_OWNER_FLAG_FILE_NAME,
@@ -30,8 +32,14 @@ function serveModeArgvModule(): string {
   return outputFiles[0].text
 }
 
+/** Whether this build is the one the ORCA_LAYOUT_OWNER define turns on, by the dark-build rules. */
+function layoutOwnerBuildRequested(): boolean {
+  const { turnedOnDarkBuildDefines } = createRequire(import.meta.url)('../dark-build-switches.cjs')
+  return LAYOUT_OWNER_ENV in turnedOnDarkBuildDefines()
+}
+
 /** Same rules as resolveHostLayoutOwner (src/main/layout-owner/host-layout-owner.ts). */
-export function createLayoutOwnerBanner(): string {
+export function createLayoutOwnerBanner(buildEnabled = layoutOwnerBuildRequested()): string {
   return `${MARKER}
 ;(() => {
   const env = process.env
@@ -60,9 +68,13 @@ export function createLayoutOwnerBanner(): string {
     } catch {}
   }
   const word = typeof raw === 'string' ? raw.trim() : undefined
-  const owner = word === 'main' || word === 'window' ? word : 'window'
+  let owner = word === 'main' || word === 'window' ? word : 'window'
   if (raw !== undefined && owner !== word) {
     console.warn('[layout-owner] unknown ' + source + ' value ' + JSON.stringify(raw) + '; using the window path')
+  }
+  if (owner === 'main' && !${JSON.stringify(buildEnabled)}) {
+    owner = 'window'
+    console.warn(${JSON.stringify(LAYOUT_OWNER_BUILD_DISABLED_WARNING)})
   }
   if (server) delete env[${JSON.stringify(LAYOUT_OWNER_ENV)}]
   env[${JSON.stringify(LAYOUT_OWNER_RESOLVED_ENV)}] = owner
