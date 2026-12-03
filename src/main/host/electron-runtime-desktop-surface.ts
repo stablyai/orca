@@ -13,6 +13,8 @@ import { holdPowerSaveBlocker } from '../power/power-save-blocker-hold'
 export const electronRuntimeDesktopSurface: RuntimeDesktopSurface = {
   translateNotification: translateMain,
   isAwayForMobileNotifications: () => readDesktopAwayState(powerMonitor),
+  isIdleForWorkspaceCleanup: (thresholdSeconds) =>
+    readDesktopAwayState(powerMonitor, thresholdSeconds),
   showNotification: ({ title, body }) => {
     if (!Notification.isSupported()) {
       return false

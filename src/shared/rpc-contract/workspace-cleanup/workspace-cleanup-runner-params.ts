@@ -7,6 +7,23 @@ export const WorkspaceCleanupPreviewParams = lazyZodSchema(() =>
   z.object({ rules: WorkspaceCleanupRulesParam.optional() }).strict().default({})
 )
 
+export const WorkspaceCleanupScheduleParams = lazyZodSchema(() =>
+  z
+    .object({
+      schedule: z
+        .object({
+          mode: z.enum(['hourly', 'daily', 'startup']),
+          dailyTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
+          onlyWhenIdle: z.boolean(),
+          idleMinutes: z.number().int().min(1).max(240)
+        })
+        .strict()
+        .optional()
+    })
+    .strict()
+    .default({})
+)
+
 /** Starts a run now, or joins the one already going. */
 export const WorkspaceCleanupRunNowParams = lazyZodSchema(() =>
   z

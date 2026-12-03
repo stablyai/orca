@@ -1,4 +1,5 @@
 import type { ExecutionHostId } from '../execution-host/execution-host'
+import type { WorkspaceCleanupScheduleStatus } from './workspace-cleanup-schedule'
 import type {
   WorkspaceCleanupEvaluation,
   WorkspaceCleanupKeepCause,
@@ -78,6 +79,8 @@ export type WorkspaceCleanupReport = {
   /** Newest first, at most WORKSPACE_CLEANUP_REPORT_RUN_LIMIT. */
   runs: WorkspaceCleanupRun[]
   running: boolean
+  currentRunId?: string
+  automaticSchedule?: WorkspaceCleanupScheduleStatus
   /** Null when no rule is on, so no scheduled run would do anything. */
   nextRunAt: number | null
 }

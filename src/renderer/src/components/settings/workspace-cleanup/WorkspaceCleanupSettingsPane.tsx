@@ -21,6 +21,7 @@ import { SettingsHostScopeUnavailableNotice } from '../host-scope/SettingsHostSc
 import type { SettingsHostScope } from '../host-scope/settings-host-scope'
 import { useWorkspaceCleanupHostRules } from './use-workspace-cleanup-host-rules'
 import { useWorkspaceCleanupHostActivity } from './use-workspace-cleanup-host-activity'
+import { WorkspaceCleanupScheduleSection } from './workspace-cleanup-schedule-section'
 import { WorkspaceCleanupAutomaticSection } from './workspace-cleanup-automatic-section'
 import { WorkspaceCleanupManualSection } from './workspace-cleanup-manual-section'
 import { WorkspaceCleanupActivitySection } from './workspace-cleanup-activity-section'
@@ -77,8 +78,12 @@ export function WorkspaceCleanupSettingsPane({
   )
   const rules = hostRules.state === 'ready' ? hostRules.rules : null
   const supportsBotWorkspaces = hostRules.state === 'ready' ? hostRules.supportsBotWorkspaces : true
-  const { hostReport, preview, cleaningUp, cleanUpNow, previewRules, adoptPreview } =
-    useWorkspaceCleanupHostActivity(owner, botRuleOnly ? null : rules, supportsBotWorkspaces)
+  const activity = useWorkspaceCleanupHostActivity(
+    owner,
+    botRuleOnly ? null : rules,
+    supportsBotWorkspaces
+  )
+  const { hostReport, preview, cleaningUp, cleanUpNow, previewRules, adoptPreview } = activity
   const matches = useMemo(() => summarizeMatches(preview), [preview])
   const [pending, setPending] = useState<{
     key: WorkspaceCleanupRuleKey
@@ -420,6 +425,7 @@ export function WorkspaceCleanupSettingsPane({
           }}
         />
       ) : null}
+      <WorkspaceCleanupScheduleSection owner={owner} onChanged={activity.refreshReport} />
       {showActivity ? <WorkspaceCleanupActivitySection hostReport={hostReport} /> : null}
       {changeDialog}
     </>

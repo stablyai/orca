@@ -3,7 +3,8 @@ import {
   WorkspaceCleanupPreviewParams,
   WorkspaceCleanupReleaseCodexHistoryDiskUsageParams,
   WorkspaceCleanupReportUnsavedEditorsParams,
-  WorkspaceCleanupRunNowParams
+  WorkspaceCleanupRunNowParams,
+  WorkspaceCleanupScheduleParams
 } from '../../../../../shared/rpc-contract/workspace-cleanup/workspace-cleanup-runner-params'
 import { ensureWorkspaceCleanupRunner } from '../../../../workspaces/cleanup/workspace-cleanup-runner-registry'
 import { reportClientUnsavedEditors } from '../../../../workspaces/cleanup/workspace-cleanup-client-unsaved-editors'
@@ -55,6 +56,22 @@ async function readCodexHistoryDiskUsage(
 
 /** The cleanup runner of the host that owns the repos; clients merge hosts themselves. */
 export const WORKSPACE_CLEANUP_RUNNER_METHODS = [
+  defineMethod({
+    name: 'workspaceCleanup.start',
+    permission: 'workspace',
+    params: WorkspaceCleanupRunNowParams,
+    handler: async (params, { runtime }) =>
+      (await ensureWorkspaceCleanupRunner(runtime)).startNow(params.trigger ?? 'run-now')
+  }),
+  defineMethod({
+    name: 'workspaceCleanup.schedule',
+    permission: 'workspace',
+    params: WorkspaceCleanupScheduleParams,
+    handler: async (params, { runtime }) => {
+      const runner = await ensureWorkspaceCleanupRunner(runtime)
+      return params.schedule ? runner.configureSchedule(params.schedule) : runner.scheduleStatus()
+    }
+  }),
   defineMethod({
     name: 'workspaceCleanup.preview',
     permission: 'workspace',

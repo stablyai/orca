@@ -19,6 +19,8 @@ export type RuntimeDesktopSurface = {
   translateNotification?(key: string, fallback: string, values?: Record<string, unknown>): string
   /** This machine's own idle state; undefined is unknown. Absent on hosts with no desktop. */
   isAwayForMobileNotifications?(): boolean | undefined
+  /** Unknown or absent on headless hosts; scheduled cleanup must wait rather than infer idle. */
+  isIdleForWorkspaceCleanup?(thresholdSeconds: number): boolean | undefined
   /** Show a native notification. Returns false when the host cannot, so callers can say so. */
   showNotification(input: { title: string; body: string }): boolean
   /** Sends to every open renderer window. Absent where there is no desktop. */

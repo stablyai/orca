@@ -1,3 +1,5 @@
+import type { WorkspaceCleanupScheduleStatus } from '../../../../../shared/workspace-cleanup/workspace-cleanup-schedule'
+import { setRendererUiLanguage } from '@/i18n/i18n'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { getDefaultSettings } from '../../../../../shared/orca-profiles/constants'
 import { getDefaultWorkspaceCleanupRules } from '../../../../../shared/workspace-cleanup/workspace-cleanup-policy'
@@ -7,6 +9,7 @@ import { WorkspaceCleanupSettingsPane } from './WorkspaceCleanupSettingsPane'
 
 const settings = {
   ...getDefaultSettings('/Users/test'),
+  uiLanguage: 'en' as const,
   workspaceCleanupPolicy: { ...getDefaultWorkspaceCleanupRules(), merged: { enabled: true } }
 }
 
@@ -42,6 +45,13 @@ const report: WorkspaceCleanupReport = {
   ]
 }
 
+const scheduleStatus: WorkspaceCleanupScheduleStatus = {
+  schedule: { mode: 'daily', dailyTime: '03:00', onlyWhenIdle: true, idleMinutes: 10 },
+  idleSupported: true,
+  waitingFor: 'idle',
+  nextRunAt: report.nextRunAt
+}
+
 function setup(): void {
   Object.assign(window.api, {
     runtime: {
@@ -49,7 +59,12 @@ function setup(): void {
       call: async ({ method }: { method: string }) => ({
         id: 'fixture',
         ok: true,
-        result: method === 'workspaceCleanup.report' ? report : { evaluatedAt: 0, rows: [] }
+        result:
+          method === 'workspaceCleanup.schedule'
+            ? scheduleStatus
+            : method === 'workspaceCleanup.report'
+              ? report
+              : { evaluatedAt: 0, rows: [] }
       })
     }
   })
@@ -62,7 +77,9 @@ function Pane(): React.JSX.Element {
       hostScope={{ target: { kind: 'local' }, available: true }}
       settings={current}
       updateSettings={(updates) =>
-        useAppStore.setState((state) => ({ settings: { ...state.settings!, ...updates } }))
+        useAppStore.setState((state) =>
+          state.settings ? { settings: { ...state.settings, ...updates } } : state
+        )
       }
     />
   )
@@ -73,4 +90,30 @@ export const withActivity = defineFixture({
   store: { settings },
   setup,
   render: () => <Pane />
+})
+async function settle(): Promise<void> {
+  await new Promise<void>((resolve) =>
+    requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+  )
+}
+
+function ProofPane(): React.JSX.Element {
+  return (
+    <div className="h-[840px] space-y-6 overflow-y-auto">
+      <Pane />
+    </div>
+  )
+}
+
+async function english(): Promise<void> {
+  await setRendererUiLanguage('en')
+  await settle()
+}
+
+export const scheduleNightIdle = defineFixture({
+  width: 1000,
+  store: { settings, settingsSearchQuery: 'schedule' },
+  setup,
+  render: () => <ProofPane />,
+  interact: english
 })
