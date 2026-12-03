@@ -1,5 +1,6 @@
 import type {
   AntigravityQuotaReading,
+  ProviderRateLimits,
   RateLimitBucket,
   RateLimitWindow
 } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
@@ -23,6 +24,29 @@ export type AntigravityUsageReading = {
   buckets: AntigravityUsageBucket[]
   description: string | null
   quota?: AntigravityQuotaReading
+}
+
+export function projectAntigravityUsageLimits(
+  reading: AntigravityUsageReading,
+  updatedAt: number,
+  ownsQuotaCredential: boolean
+): ProviderRateLimits {
+  return {
+    provider: 'antigravity',
+    session: reading.session,
+    weekly: reading.weekly,
+    buckets: reading.buckets.map(({ id: _id, ...bucket }) => bucket),
+    updatedAt,
+    error: null,
+    status: 'ok',
+    usageMetadata: {
+      source: 'cli',
+      attemptedSources: ['cli'],
+      lastSuccessfulSource: 'cli',
+      credentialSource: 'antigravity-cli',
+      ...(reading.quota && ownsQuotaCredential ? { antigravityQuota: reading.quota } : {})
+    }
+  }
 }
 
 type RawBucket = {

@@ -45,6 +45,7 @@ import {
 } from './antigravity-usage-host-program'
 import {
   parseAntigravityUsageStdout,
+  projectAntigravityUsageLimits,
   readAntigravityErrorEnvelope,
   stdoutShowsModelTurn
 } from './antigravity-usage-response'
@@ -311,20 +312,5 @@ async function readAntigravityUsage(
     )
   }
 
-  return {
-    provider: 'antigravity',
-    session: reading.session,
-    weekly: reading.weekly,
-    buckets: reading.buckets.map(({ id: _id, ...bucket }) => bucket),
-    updatedAt: now(),
-    error: null,
-    status: 'ok',
-    usageMetadata: {
-      source: 'cli',
-      attemptedSources: ['cli'],
-      lastSuccessfulSource: 'cli',
-      credentialSource: 'antigravity-cli',
-      ...(reading.quota && ownsQuotaCredential ? { antigravityQuota: reading.quota } : {})
-    }
-  }
+  return projectAntigravityUsageLimits(reading, now(), ownsQuotaCredential)
 }
