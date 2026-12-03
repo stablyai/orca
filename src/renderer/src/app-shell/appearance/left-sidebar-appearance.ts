@@ -9,6 +9,7 @@ import {
   hostPillOutlineMixOver,
   paintedThemeColors,
   isHostPillBorderVisible,
+  v2SelectionWash,
   type ColorProbe
 } from './plugin-theme-tokens'
 import { mix, type Rgba } from '../../../../shared/color/rgba-contrast'
@@ -99,7 +100,14 @@ export function tintedSidebarHostPillOutline(
   return {
     mix: hostPillOutlineMixOver(foreground, sidebar, wash),
     border:
-      border && isHostPillBorderVisible(border, sidebar, wash, effective('--host-badge'))
+      border &&
+      isHostPillBorderVisible(
+        border,
+        sidebar,
+        effective('--host-badge'),
+        wash,
+        v2SelectionWash(foreground, app.base)
+      )
         ? app.tokens['--host-badge-border']
         : null
   }

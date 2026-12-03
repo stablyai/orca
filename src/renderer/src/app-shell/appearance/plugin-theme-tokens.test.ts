@@ -91,6 +91,50 @@ describe('selected host badge outline', () => {
     }
   )
 
+  it.each([
+    ['dark', '#5b5b5b', '#ffffff', '#3e3e3e'],
+    ['light', '#a0a0a0', '#000000', '#d1d1d1']
+  ] as const)(
+    'drops a %s outline that clears only the classic selection wash',
+    (base, sidebar, foreground, border) => {
+      const theme = {
+        '--worktree-sidebar': sidebar,
+        '--worktree-sidebar-foreground': foreground,
+        '--host-badge-border': border
+      }
+      expect(
+        safePluginThemeTokens(theme, base, {}, hexProbe)['--host-badge-border']
+      ).toBeUndefined()
+    }
+  )
+
+  it('uses the accepted theme wash on both card styles', () => {
+    const theme = {
+      '--worktree-sidebar': '#5b5b5b',
+      '--worktree-sidebar-foreground': '#ffffff',
+      '--worktree-sidebar-active': '#6d6d6d',
+      '--host-badge-border': '#3e3e3e'
+    }
+    expect(safePluginThemeTokens(theme, 'dark', {}, hexProbe)).toEqual(theme)
+  })
+
+  it('checks both built-in washes over the tint even when the theme specifies a wash', () => {
+    const tint = {
+      leftSidebarAppearanceMode: 'tinted' as const,
+      leftSidebarTintColor: '#acacac',
+      leftSidebarTintOpacity: 0.25
+    }
+    const tokens = {
+      '--background': '#404040',
+      '--foreground': '#ffffff',
+      '--worktree-sidebar-active': '#6d6d6d',
+      '--host-badge-border': '#3e3e3e'
+    }
+    expect(
+      tintedSidebarHostPillOutline(tint, { base: 'dark', tokens }, hexProbe)?.border
+    ).toBeNull()
+  })
+
   it('checks a translucent outline over the pill fill against a custom selection wash', () => {
     const probe = (value: string): Rgba | null =>
       value === '#ffffff80' ? [255, 255, 255, 0.5] : hexProbe(value)
