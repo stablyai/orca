@@ -14,6 +14,7 @@ import {
   paneCanReceiveHookCompletion,
   paneHasLiveHookOwner
 } from './agent-hook-completion-pane-lifetime'
+import { createTerminalAttentionSurface } from '../../notifications/terminal-attention-surface'
 
 const REMOTE_WORKTREE_ID = 'runtime:mini::repo-1::wt-1'
 const REMOTE_TAB_ID = 'tab-remote-1'
@@ -111,10 +112,45 @@ describe('remote unplaced runtime-backed pane hook completion liveness', () => {
     })
     expect(hookLaneCanAnnouncePaneTurnEnd(REMOTE_PANE_KEY)).toBe(true)
 
+    const surface = createTerminalAttentionSurface(useAppStore.getState())
+    const subject = { workspaceId: REMOTE_WORKTREE_ID, surfaceKey: REMOTE_PANE_KEY }
+    expect(
+      surface.admitSurface(subject, { hasLiveSession: false, hasFreshActivityEvidence: true })
+    ).toEqual({
+      admitted: true,
+      groupId: REMOTE_TAB_ID
+    })
+    // Also admitted when another tab in the same worktree has a live PTY (hasLiveSession: true).
+    expect(
+      surface.admitSurface(subject, { hasLiveSession: true, hasFreshActivityEvidence: true })
+    ).toEqual({
+      admitted: true,
+      groupId: REMOTE_TAB_ID
+    })
+    // Wrong worktree attribution is rejected.
+    expect(
+      surface.admitSurface(
+        { workspaceId: 'runtime:mini::repo-1::other-wt', surfaceKey: REMOTE_PANE_KEY },
+        { hasLiveSession: false, hasFreshActivityEvidence: true }
+      )
+    ).toEqual({
+      admitted: false,
+      cause: 'superseded-surface'
+    })
+
     // Removing the remote worktree ends liveness and prunes the coordinator.
     useAppStore.setState({ worktreesByRepo: {} })
     expect(paneCanReceiveHookCompletion(REMOTE_PANE_KEY)).toBe(false)
     expect(paneHasLiveHookOwner(REMOTE_PANE_KEY)).toBe(false)
+    expect(
+      createTerminalAttentionSurface(useAppStore.getState()).admitSurface(subject, {
+        hasLiveSession: false,
+        hasFreshActivityEvidence: true
+      })
+    ).toEqual({
+      admitted: false,
+      cause: 'superseded-surface'
+    })
     syncAgentHookCompletionNotificationSettings()
     expect(hookLaneCanAnnouncePaneTurnEnd(REMOTE_PANE_KEY)).toBe(false)
   })

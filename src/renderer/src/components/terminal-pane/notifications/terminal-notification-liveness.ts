@@ -8,6 +8,7 @@ import {
   getFirstTerminalTab,
   terminalTabHasOwnerOutside
 } from '@/store/terminals/ownership/terminal-tab-owner-index'
+import { paneHasRuntimeBackedWorktreeStatus } from '@/components/terminal-pane/agent-completion/hook-lane/agent-hook-completion-pane-lifetime'
 
 type StoreSnapshot = ReturnType<typeof useAppStore.getState>
 const emptyTerminalTabs: StoreSnapshot['tabsByWorktree'] = {}
@@ -79,9 +80,8 @@ export function isCurrentLivePaneKey(
     return false
   }
 
-  if (
-    terminalTabHasOwnerOutside(state.tabsByWorktree ?? emptyTerminalTabs, parsed.tabId, worktreeId)
-  ) {
+  const tabsByWorktree = state.tabsByWorktree ?? emptyTerminalTabs
+  if (terminalTabHasOwnerOutside(tabsByWorktree, parsed.tabId, worktreeId)) {
     return false
   }
 
@@ -89,7 +89,10 @@ export function isCurrentLivePaneKey(
     (ptyId) => !isSuppressedPtyHint(state, ptyId)
   )
   if (livePtyIds.length === 0) {
-    return false
+    return (
+      !getFirstTerminalTab(tabsByWorktree, parsed.tabId) &&
+      paneHasRuntimeBackedWorktreeStatus(state, paneKey, worktreeId)
+    )
   }
 
   const layout = state.terminalLayoutsByTabId?.[parsed.tabId]
@@ -121,7 +124,7 @@ export function isCurrentKnownPaneKey(
     return false
   }
   if (!getFirstTerminalTab(tabsByWorktree, parsed.tabId)) {
-    return false
+    return paneHasRuntimeBackedWorktreeStatus(state, paneKey, worktreeId)
   }
 
   const layout = state.terminalLayoutsByTabId?.[parsed.tabId]

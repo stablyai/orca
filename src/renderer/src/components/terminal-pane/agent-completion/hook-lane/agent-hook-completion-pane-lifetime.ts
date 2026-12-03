@@ -19,7 +19,16 @@ function paneHasLivePty(paneKey: string): boolean {
   return getPtyIdForPaneKey(paneKey) !== null
 }
 
-function paneHasRuntimeBackedWorktreeStatus(state: StoreSnapshot, paneKey: string): boolean {
+function isPlacedTabLeaf(state: StoreSnapshot, tabId: string, leafId: string): boolean {
+  const root = state.terminalLayoutsByTabId?.[tabId]?.root
+  return !root || collectLayoutLeafIdsInOrder(root).includes(leafId)
+}
+
+export function paneHasRuntimeBackedWorktreeStatus(
+  state: StoreSnapshot,
+  paneKey: string,
+  expectedWorktreeId?: string
+): boolean {
   if (state.recentlyClosedAgentStatusTabIds && isAgentStatusForRecentlyClosedTab(state, paneKey)) {
     return false
   }
@@ -30,18 +39,11 @@ function paneHasRuntimeBackedWorktreeStatus(state: StoreSnapshot, paneKey: strin
   if (!entry.worktreeId || !hasRuntimeBackedWorktreeAttribution(entry)) {
     return false
   }
-  const worktreesByRepo = selectWorktreesByRepo(state)
-  return Boolean(worktreesByRepo && getIndexedWorktreeMap(worktreesByRepo).has(entry.worktreeId))
-}
-
-export function paneIsPlaced(paneKey: string): boolean {
-  const state = useAppStore.getState()
-  const pane = parsePaneKey(paneKey)
-  if (!pane || !getFirstTerminalTab(state.tabsByWorktree ?? emptyTerminalTabs, pane.tabId)) {
+  if (expectedWorktreeId !== undefined && entry.worktreeId !== expectedWorktreeId) {
     return false
   }
-  const root = state.terminalLayoutsByTabId?.[pane.tabId]?.root
-  return !root || collectLayoutLeafIdsInOrder(root).includes(pane.leafId)
+  const worktreesByRepo = selectWorktreesByRepo(state)
+  return Boolean(worktreesByRepo && getIndexedWorktreeMap(worktreesByRepo).has(entry.worktreeId))
 }
 
 export function paneHasLiveHookOwner(paneKey: string): boolean {
@@ -52,41 +54,29 @@ export function paneHasLiveHookOwner(paneKey: string): boolean {
   }
   const tab = getFirstTerminalTab(state.tabsByWorktree ?? emptyTerminalTabs, pane.tabId)
   if (tab) {
-    const root = state.terminalLayoutsByTabId?.[pane.tabId]?.root
-    return !root || collectLayoutLeafIdsInOrder(root).includes(pane.leafId)
+    return isPlacedTabLeaf(state, pane.tabId, pane.leafId)
   }
   // Paired/remote launches can emit hook status before this window ever mounts their terminal tab.
   return paneHasRuntimeBackedWorktreeStatus(state, paneKey)
 }
 
-function paneKeyHasUnsuppressedPtyHint(state: StoreSnapshot, paneKey: string): boolean {
-  const parsed = parsePaneKey(paneKey)
-  if (!parsed) {
-    return false
-  }
-  const tab = getFirstTerminalTab(state.tabsByWorktree ?? emptyTerminalTabs, parsed.tabId)
-  if (!tab) {
-    return false
-  }
-  const layout = state.terminalLayoutsByTabId?.[parsed.tabId]
-  if (layout?.root && !collectLayoutLeafIdsInOrder(layout.root).includes(parsed.leafId)) {
-    return false
-  }
-  const leafPtyId = layout?.ptyIdsByLeafId?.[parsed.leafId]
-  // Sleep/shutdown preserves tabs but suppresses PTYs; absent hints remain valid during inactive-worktree hydration.
-  const ptyHints = [tab.ptyId, leafPtyId].filter((ptyId): ptyId is string => Boolean(ptyId))
-  return ptyHints.length === 0 || ptyHints.some((ptyId) => !state.suppressedPtyExitIds?.[ptyId])
-}
-
 export function paneCanReceiveHookCompletion(paneKey: string): boolean {
   const state = useAppStore.getState()
   const parsed = parsePaneKey(paneKey)
-  const tab = parsed
-    ? getFirstTerminalTab(state.tabsByWorktree ?? emptyTerminalTabs, parsed.tabId)
-    : undefined
+  if (!parsed) {
+    return paneHasLivePty(paneKey)
+  }
+  const tab = getFirstTerminalTab(state.tabsByWorktree ?? emptyTerminalTabs, parsed.tabId)
   if (tab) {
-    // Native hooks prove live status even before inactive-worktree PTY maps hydrate.
-    return paneKeyHasUnsuppressedPtyHint(state, paneKey) || paneHasLivePty(paneKey)
+    if (!isPlacedTabLeaf(state, parsed.tabId, parsed.leafId)) {
+      return paneHasLivePty(paneKey)
+    }
+    const leafPtyId = state.terminalLayoutsByTabId?.[parsed.tabId]?.ptyIdsByLeafId?.[parsed.leafId]
+    // Sleep/shutdown preserves tabs but suppresses PTYs; absent hints remain valid during inactive-worktree hydration.
+    const ptyHints = [tab.ptyId, leafPtyId].filter((ptyId): ptyId is string => Boolean(ptyId))
+    const hasUnsuppressedHint =
+      ptyHints.length === 0 || ptyHints.some((ptyId) => !state.suppressedPtyExitIds?.[ptyId])
+    return hasUnsuppressedHint || paneHasLivePty(paneKey)
   }
   return paneHasLivePty(paneKey) || paneHasRuntimeBackedWorktreeStatus(state, paneKey)
 }
