@@ -15,6 +15,7 @@ export type RateLimitSlice = {
   refreshCursorRateLimits: () => Promise<void>
   refreshOpenCodeGoRateLimits: () => Promise<void>
   refreshZcodeRateLimits: () => Promise<void>
+  refreshDeepSeekRateLimits: () => Promise<void>
   refreshClaudeRateLimitsForTarget: (target: RateLimitRuntimeTarget) => Promise<void>
   refreshCodexRateLimitsForTarget: (target: RateLimitRuntimeTarget) => Promise<void>
   consumeCodexRateLimitResetCredit: () => Promise<void>
@@ -77,6 +78,15 @@ export const createRateLimitSlice: StateCreator<AppState, [], [], RateLimitSlice
       set({ rateLimits: state })
     } catch (error) {
       console.error('Failed to refresh ZCode usage:', error)
+    }
+  },
+
+  refreshDeepSeekRateLimits: async () => {
+    try {
+      const state = await window.api.rateLimits.refreshDeepSeek()
+      set({ rateLimits: state })
+    } catch (error) {
+      console.error('Failed to refresh DeepSeek balance:', error)
     }
   },
 

@@ -61,6 +61,7 @@ export function resolveProviderUsagePolicy(
     case 'muse':
       return isTuiAgentEnabled('muse', disabled) && usageSurfaceShown ? 'enabled' : 'disabled'
     case 'minimax':
+    case 'deepseek':
       return usageSurfaceShown ? 'enabled' : 'disabled'
     case 'zcode':
       if (isTuiAgentEnabled('zcode', disabled)) {

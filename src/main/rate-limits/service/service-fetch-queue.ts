@@ -114,6 +114,19 @@ export abstract class RateLimitServiceFetchQueue extends RateLimitServiceExplici
     )
   }
 
+  protected async fetchDeepSeekOnly(options?: { force?: boolean }): Promise<void> {
+    if (this.isFetching) {
+      if (options?.force) {
+        this.deepseekOnlyFetchQueued = true
+        return this.waitForFetchIdle()
+      }
+      return
+    }
+    return this.runFetchQueue((signal) =>
+      this.runFetchDeepSeekOnlyCycle(signal, { force: options?.force ?? false })
+    )
+  }
+
   protected async fetchAntigravityOnly(options?: {
     force?: boolean
     allowDisabled?: boolean
@@ -226,6 +239,10 @@ export abstract class RateLimitServiceFetchQueue extends RateLimitServiceExplici
     if (this.zcodeOnlyFetchQueued) {
       this.zcodeOnlyFetchQueued = false
       return (signal) => this.runFetchZcodeOnlyCycle(signal, { force: true })
+    }
+    if (this.deepseekOnlyFetchQueued) {
+      this.deepseekOnlyFetchQueued = false
+      return (signal) => this.runFetchDeepSeekOnlyCycle(signal, { force: true })
     }
     return null
   }

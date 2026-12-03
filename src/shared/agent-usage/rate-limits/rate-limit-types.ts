@@ -36,6 +36,19 @@ type CreditExtraUsageBalance = ExtraUsageBalanceBase & {
 // Discriminate currency/credit balances so consumers cannot invent inappropriate currency or spend-limit fields.
 export type ExtraUsageBalance = CurrencyExtraUsageBalance | CreditExtraUsageBalance
 
+export type PrepaidBalanceEntry = {
+  currencyCode: string
+  total: number
+  granted: number
+  toppedUp: number
+}
+
+/** Prepaid monetary account balance returned by pay-as-you-go API providers (e.g. DeepSeek). */
+export type PrepaidAccountBalance = {
+  available: boolean
+  entries: PrepaidBalanceEntry[]
+}
+
 export type RateLimitBucket = RateLimitWindow & {
   name: string
   /** Named quota pool shared by sibling models (e.g. Antigravity model groups). */
@@ -112,6 +125,7 @@ export type ProviderRateLimits = {
     | 'cursor'
     | 'zcode'
     | 'muse'
+    | 'deepseek'
   /** 5-hour session window, null if not available. */
   session: RateLimitWindow | null
   /** 7-day weekly window, null if not available. */
@@ -122,6 +136,8 @@ export type ProviderRateLimits = {
   monthly?: RateLimitWindow | null
   /** Overage / pay-as-you-go balance the plan spends into once its windows cap. */
   extraUsage?: ExtraUsageBalance | null
+  /** Prepaid monetary account balance for providers without percentage windows (DeepSeek). */
+  prepaidBalance?: PrepaidAccountBalance | null
   /** Named per-model buckets (Cursor plan pools). */
   buckets?: RateLimitBucket[]
   /** Available earned Codex rate-limit reset credits, if reported. */
@@ -206,6 +222,7 @@ export type RateLimitState = {
   cursor: ProviderRateLimits | null
   zcode: ProviderRateLimits | null
   muse: ProviderRateLimits | null
+  deepseek: ProviderRateLimits | null
   /** Cookie is stored outside GlobalSettings; this durable flag keeps MiniMax visible across reloads/snapshot refreshes. */
   minimaxCookieConfigured: boolean
   /** Expose API-key presence only; main retains the secret. Combined with cookie presence, keeps MiniMax visible across reloads. */
@@ -218,6 +235,8 @@ export type RateLimitState = {
   cursorAuthConfigured: boolean
   /** Expose GLM Coding Plan key presence only; retain secret in main and keep ZCode visible across reloads/refreshes. */
   zcodePlanApiKeyConfigured?: boolean
+  /** Expose DeepSeek API key presence (saved or env) only; retain secret in main and keep DeepSeek visible across reloads. */
+  deepseekApiKeyConfigured?: boolean
   claudeTarget: RateLimitRuntimeTarget
   codexTarget: RateLimitRuntimeTarget
   antigravityTarget?: RateLimitRuntimeTarget

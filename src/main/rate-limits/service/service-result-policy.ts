@@ -23,7 +23,8 @@ export function hasUsageWindows(limits: ProviderRateLimits): boolean {
     limits.weekly ||
     limits.fableWeekly ||
     limits.monthly ||
-    (limits.buckets && limits.buckets.length > 0)
+    (limits.buckets && limits.buckets.length > 0) ||
+    limits.prepaidBalance
   )
 }
 

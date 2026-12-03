@@ -3,6 +3,7 @@ import { isZcodeUsageCredentialCurrent } from '../providers/zcode/zcode-usage-cr
 import { settleSiblingProviderResult } from './service-sibling-provider-result'
 import { hasKnownProvenanceChange } from './service-result-policy'
 import { resolveMuseCycleState, startMuseUsageFetch } from './service-muse-usage-fetch'
+import { resolveDeepSeekCycleState, startDeepSeekUsageFetch } from './service-deepseek-usage-fetch'
 import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { GatedUsageProvider } from './service-types'
 
@@ -23,13 +24,31 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
       withFetchingStatus: (prev) => this.withFetchingStatus(prev, 'muse'),
       onBeforeFetch: (muse) => this.updateState({ ...this.state, muse })
     })
+    const deepseekBeforeFetch = this.state.deepseek
+    const deepseekProviderSignal = this.providerUsageAbortSignal('deepseek')
+    const deepseekCycle = new AbortController()
+    const deepseekResultPromise = startDeepSeekUsageFetch({
+      signal: AbortSignal.any([signal, deepseekProviderSignal, deepseekCycle.signal]),
+      enabled: this.isProviderUsageEnabled('deepseek'),
+      previous: deepseekBeforeFetch,
+      resolveConfig: () => this.resolveDeepSeekConfig(),
+      getGeneration: () => this.deepseekFetchGeneration,
+      getLastConfigHash: () => this.lastDeepSeekConfigHash,
+      onConfigChanged: (nextHash) => {
+        this.lastDeepSeekConfigHash = nextHash
+        this.deepseekFetchGeneration += 1
+      },
+      withFetchingStatus: (prev) => this.withFetchingStatus(prev, 'deepseek'),
+      onBeforeFetch: (deepseek) => this.updateState({ ...this.state, deepseek })
+    })
     let prepared
     try {
       prepared = await this.prepareFetchAllCycle(signal, options)
     } finally {
       if (!prepared) {
         museCycle.abort()
-        await museResultPromise
+        deepseekCycle.abort()
+        await Promise.all([museResultPromise, deepseekResultPromise])
       }
     }
     if (!prepared) {
@@ -231,7 +250,10 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
     })
 
     // Published separately so slow CLI probes never delay the sibling batch above.
-    const museSettled = await museResultPromise
+    const [museSettled, deepseekFetch] = await Promise.all([
+      museResultPromise,
+      deepseekResultPromise
+    ])
     if (signal.aborted) {
       return
     }
@@ -246,6 +268,19 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
       applyStalePolicy: (fresh, prev) => this.applyStalePolicy(fresh, prev),
       onSettled: (reading) => this.trackActiveFailureStreak('muse', reading)
     })
-    this.updateState({ ...this.state, muse })
+    const deepseek = resolveDeepSeekCycleState({
+      enabledNow: this.isProviderUsageEnabled('deepseek'),
+      aborted: deepseekProviderSignal.aborted,
+      currentGeneration: this.deepseekFetchGeneration,
+      fetchGeneration: deepseekFetch.generation,
+      configChanged: deepseekFetch.configChanged,
+      skipped: deepseekFetch.skipped,
+      settled: deepseekFetch.settled,
+      beforeFetch: deepseekBeforeFetch,
+      current: this.state.deepseek,
+      applyStalePolicy: (fresh, prev) => this.applyStalePolicy(fresh, prev),
+      onSettled: (reading) => this.trackActiveFailureStreak('deepseek', reading)
+    })
+    this.updateState({ ...this.state, muse, deepseek })
   }
 }

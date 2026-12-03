@@ -167,6 +167,16 @@ export function StatusBarVisibilityMenu({
           {t('auto.components.status.bar.StatusBar.cursorUsageMenu', 'Cursor Usage')}
         </DropdownMenuCheckboxItem>
         <DropdownMenuCheckboxItem
+          checked={statusBarItems.includes('deepseek')}
+          onCheckedChange={() => {
+            recordFeatureInteraction('usage-tracking')
+            toggleStatusBarItem('deepseek')
+          }}
+        >
+          <AgentIcon agent="dsh" size={14} />
+          {t('auto.components.status.bar.StatusBar.deepseekUsageMenu', 'DeepSeek Balance')}
+        </DropdownMenuCheckboxItem>
+        <DropdownMenuCheckboxItem
           checked={statusBarItems.includes('ssh')}
           onCheckedChange={() => {
             recordFeatureInteraction('ssh')
