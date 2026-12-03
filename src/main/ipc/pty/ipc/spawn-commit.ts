@@ -116,7 +116,7 @@ function ipcSpawnResponse(ctx: PtyIpcSpawnState) {
     ? ctx.result.wslDistro
       ? 'wsl.exe'
       : ctx.result.isReattach
-        ? (getPtyEffectiveShell(ctx.result.id) ?? ctx.effectiveShellOverride)
+        ? getPtyEffectiveShell(ctx.result.id)
         : ctx.effectiveShellOverride
     : undefined
   return {

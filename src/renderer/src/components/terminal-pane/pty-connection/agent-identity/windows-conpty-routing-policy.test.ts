@@ -25,13 +25,10 @@ describe('Windows ConPTY routing policy and visible foreground sampler', () => {
     vi.useRealTimers()
   })
 
-  it('revalidates a demoted remote Windows Pi binding after metadata demotion and recovers after a transient inspection outage', async () => {
+  it('confirms remote Windows Pi from cold/demoted state despite a live hook and recovers after reattach or focus outages', async () => {
     const bindingKey: string | null = 'remote-pty-1\0inc-2'
-    let foreground: PaneForegroundAgentEntry | undefined = {
-      agent: 'pi',
-      agentEvidence: 'process-read',
-      shellForeground: false,
-      routingTrusted: true
+    const state: { foreground: PaneForegroundAgentEntry | undefined } = {
+      foreground: undefined
     }
     let pending = false
     let settled = false
@@ -80,9 +77,9 @@ describe('Windows ConPTY routing policy and visible foreground sampler', () => {
       setSettled: (value) => {
         settled = value
       },
-      getForeground: () => foreground,
+      getForeground: () => state.foreground,
       setForeground: (entry) => {
-        foreground = entry
+        state.foreground = entry
       },
       hasLiveHookAgentIcon: () => true,
       getHookAgent: () => 'pi',
@@ -100,21 +97,13 @@ describe('Windows ConPTY routing policy and visible foreground sampler', () => {
       readForegroundProcess: readRemote,
       confirmForegroundProcess: readRemote,
       publish: (entry) => {
-        foreground = entry
+        state.foreground = entry
       },
       hasKnownAgentIdentity: () => true,
       onVisibleForegroundSettled: (outcome) => sampler.onSettled(outcome)
     })
 
-    // Simulate subscribe launchAgent metadata demoting the prior trusted Pi entry before sample().
-    sampler.noteInheritedDemotion(foreground)
-    foreground = {
-      agent: 'pi',
-      agentEvidence: 'process-read',
-      shellForeground: false
-    }
-
-    // First ladder hits a transient inspection outage across all bounded attempts and enters cooldown.
+    // Cold reattach (no prior foreground entry) with a live Pi hook still schedules inspection and hits outage cooldown.
     sampler.sample()
     await vi.advanceTimersByTimeAsync(
       VISIBLE_PTY_SETTLE_MS + FOREGROUND_COMMAND_READS.retryDelaysMs.reduce((a, b) => a + b, 0)
@@ -125,23 +114,44 @@ describe('Windows ConPTY routing policy and visible foreground sampler', () => {
     await vi.advanceTimersByTimeAsync(VISIBLE_PTY_SETTLE_MS)
     expect(readRemote).toHaveBeenCalledTimes(callsAfterOutage)
 
-    // Once cooldown expires and connectivity returns, remote Pi revalidation still runs and restores CSI-u.
+    // Once cooldown expires and connectivity returns, remote Pi recovers and restores CSI-u.
     nowMs += HOOK_ROUTING_INCONCLUSIVE_COOLDOWN_MS + 1
     remoteAvailable = true
     sampler.sample()
     await vi.advanceTimersByTimeAsync(VISIBLE_PTY_SETTLE_MS)
 
     expect(readRemote).toHaveBeenCalledTimes(callsAfterOutage + 1)
-    expect(foreground?.routingTrusted).toBe(true)
+    expect(state.foreground?.routingTrusted).toBe(true)
     expect(
       resolveWindowsShiftEnterEncodingForPane(
         {
-          paneForegroundAgentByPaneKey: { 'tab:leaf': foreground },
+          paneForegroundAgentByPaneKey: { 'tab:leaf': state.foreground },
           agentLaunchConfigByPaneKey: {}
         },
         'tab:leaf'
       )
     ).toBe('csi-u')
+
+    // A later focus-triggered revocation that hits an outage also recovers once the cooldown expires.
+    state.foreground = {
+      agent: 'pi',
+      agentEvidence: 'process-read',
+      routingRevoked: true,
+      shellForeground: false
+    }
+    settled = false
+    remoteAvailable = false
+    sampler.sample(true)
+    await vi.advanceTimersByTimeAsync(
+      VISIBLE_PTY_SETTLE_MS + FOREGROUND_COMMAND_READS.retryDelaysMs.reduce((a, b) => a + b, 0)
+    )
+    const callsAfterFocusOutage = readRemote.mock.calls.length
+    nowMs += HOOK_ROUTING_INCONCLUSIVE_COOLDOWN_MS + 1
+    remoteAvailable = true
+    sampler.sample()
+    await vi.advanceTimersByTimeAsync(VISIBLE_PTY_SETTLE_MS)
+    expect(readRemote).toHaveBeenCalledTimes(callsAfterFocusOutage + 1)
+    expect(state.foreground?.routingTrusted).toBe(true)
   })
 
   it('preserves explicit routing revocation and prior shell veto across binding demotion', () => {

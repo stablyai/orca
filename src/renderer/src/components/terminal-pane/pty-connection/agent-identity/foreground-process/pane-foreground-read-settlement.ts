@@ -229,6 +229,13 @@ export function settleUnrecognizedForegroundRead(args: {
     }
     if (hasPriorAgentEvidence && !isShellProcess(processName)) {
       args.clearAgentExpectation()
+      if (
+        !isAgentForegroundWrapperProcess(processName) &&
+        (remoteEvidenceVerdict === null || remoteEvidenceVerdict === 'live')
+      ) {
+        // Concrete non-agent, non-wrapper processes (e.g. vim.exe) must veto stale explicit agent titles.
+        deps.publish({ agent: null, routingRevoked: true, shellForeground: false })
+      }
       // Settle any visible confirmation this read replaced, or its retained capability has no remaining owner to release it.
       deps.onVisibleForegroundSettled?.('inconclusive')
       return

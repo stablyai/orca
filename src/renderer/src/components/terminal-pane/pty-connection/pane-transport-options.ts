@@ -93,10 +93,13 @@ function terminalShowsOutput(terminal: ConnectPanePtySession['pane']['terminal']
 
 export function buildPaneTransportOptions(session: ConnectPanePtySession): IpcPtyTransportOptions {
   const holdsInput = holdsInputUntilConnect(session)
-  const localEffectiveShell = resolveWindowsShellOverride(
-    session.shellOverride,
-    useAppStore.getState().settings?.terminalWindowsShell
-  )
+  const isWindows = typeof navigator !== 'undefined' && navigator.userAgent.includes('Windows')
+  const localEffectiveShell = isWindows
+    ? resolveWindowsShellOverride(
+        session.shellOverride,
+        useAppStore.getState().settings?.terminalWindowsShell
+      )
+    : session.shellOverride
   return {
     onDrivingInputAttempt: (ptyId) => session.noteTerminalInputForPty(ptyId),
     terminalKittyKeyboardProtocol:

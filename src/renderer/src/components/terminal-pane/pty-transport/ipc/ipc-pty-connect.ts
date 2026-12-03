@@ -18,6 +18,7 @@ import { waitAtTerminalPtyPreSpawnE2EBarrier } from './terminal-pty-pre-spawn-e2
 import type { IpcPtySessionHandlers } from './ipc-pty-session-handlers'
 import { isSshSessionGoneError } from '../host-ownership/ssh-session-gone-verdict'
 import { spawnIpcPty } from './ipc-pty-spawn-request'
+import { rememberLocalPtyEffectiveShell } from './local-pty-effective-shell'
 import { settleAgentLaunchPaneStart } from '@/lib/agent-session/launch/pane/agent-launch-pane-start'
 import type { IpcPtyTransportOptions, PtyConnectResult, PtyTransport } from '../pty-transport-types'
 
@@ -124,9 +125,17 @@ export async function connectIpcPty(
       discardPreHandlerPtyStateFromPriorIncarnation(spawnResult.id, priorIncarnationFence)
     }
     const resolvedShell =
-      spawnResult.effectiveShellOverride ?? (spawnResult.wslDistro ? 'wsl.exe' : undefined)
+      spawnResult.effectiveShellOverride ??
+      (spawnResult.wslDistro
+        ? 'wsl.exe'
+        : spawnResult.wslDistro === null
+          ? 'powershell.exe'
+          : undefined)
     if (resolvedShell) {
       context.noteEffectiveShell?.(resolvedShell)
+      if (!transportOptions.connectionId) {
+        rememberLocalPtyEffectiveShell(spawnResult.id, resolvedShell)
+      }
     }
     context.bind(spawnResult.id)
     if (!spawnResult.isReattach && !spawnResult.coldRestore) {

@@ -15,7 +15,7 @@ export type IpcPtySpawnResponse = PtyConnectResult & {
   isReattach?: boolean
   incarnationId?: string
   effectiveShellOverride?: string
-  wslDistro?: string
+  wslDistro?: string | null
 }
 
 export async function spawnIpcPty(

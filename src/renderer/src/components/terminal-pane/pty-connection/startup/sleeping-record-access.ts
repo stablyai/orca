@@ -157,7 +157,6 @@ export function installSleepingRecordAccess(session: ConnectPanePtySession): voi
         // Daemon launch metadata can outlive its process; it requests confirmation without authorizing bytes.
         const state = useAppStore.getState()
         const current = state.paneForegroundAgentByPaneKey[session.cacheKey]
-        session.noteInheritedForegroundDemotion?.(current)
         // Why: re-mounting a parked pane must not demote this session's own read of the same agent.
         const keepsRead =
           current?.agent === metadata.launchAgent && current.agentEvidence === 'process-read'

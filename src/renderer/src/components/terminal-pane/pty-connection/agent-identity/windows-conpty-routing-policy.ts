@@ -64,7 +64,6 @@ export function shouldSkipVisibleForegroundSamplingForLiveHook(args: {
   hasLiveHookAgentIcon: boolean
   hookAgent: string | null | undefined
   isLocalWindowsConpty: boolean
-  allowDemotedShiftEnterRevalidation?: boolean
   inInconclusiveCooldown?: boolean
 }): boolean {
   if (args.forceRoutingConfirmation || !args.hasLiveHookAgentIcon) {
@@ -73,10 +72,11 @@ export function shouldSkipVisibleForegroundSamplingForLiveHook(args: {
   if (args.inInconclusiveCooldown) {
     return true
   }
-  if (args.allowDemotedShiftEnterRevalidation) {
+  // Hooks cannot grant CSI-u routing authority; confirm Shift+Enter CSI-u agents (including remote Windows)
+  // and local Windows ConPTY Ctrl+Enter CSI-u agents until routingTrusted is established.
+  if (agentUsesWindowsShiftEnterCsiURouting(args.hookAgent)) {
     return false
   }
-  // Hooks cannot grant CSI-u routing authority; on local Windows ConPTY confirm the foreground process once.
   return !(args.isLocalWindowsConpty && agentUsesWindowsConptyCsiURouting(args.hookAgent))
 }
 
@@ -103,29 +103,13 @@ export function createVisibleForegroundSampler(deps: VisibleForegroundSamplerDep
   let activeHookRoutingSampleAgent: string | null = null
   let activeHookRoutingSampleBindingKey: string | null = null
   let lastInconclusiveHookRouting: InconclusiveHookRoutingSample | null = null
-  let needsDemotedShiftEnterRevalidation = false
-  let pendingExternalShiftEnterDemotion = false
 
   return {
-    noteInheritedDemotion(previous: PaneForegroundAgentEntry | undefined): void {
-      if (
-        previous &&
-        (previous.routingTrusted === true ||
-          previous.routingConfirmationPending === true ||
-          previous.routingRevoked === true) &&
-        agentUsesWindowsShiftEnterCsiURouting(previous.agent)
-      ) {
-        pendingExternalShiftEnterDemotion = true
-        needsDemotedShiftEnterRevalidation = true
-      }
-    },
     noteCommandBinding(): void {
       validatedRoutingBindingKey = deps.getBindingKey()
       activeHookRoutingSampleAgent = null
       activeHookRoutingSampleBindingKey = null
       lastInconclusiveHookRouting = null
-      needsDemotedShiftEnterRevalidation = false
-      pendingExternalShiftEnterDemotion = false
     },
     onSettled(outcome: 'agent' | 'shell' | 'inconclusive'): void {
       deps.setPending(false)
@@ -136,8 +120,6 @@ export function createVisibleForegroundSampler(deps: VisibleForegroundSamplerDep
       activeHookRoutingSampleBindingKey = null
       if (outcome !== 'inconclusive') {
         lastInconclusiveHookRouting = null
-        needsDemotedShiftEnterRevalidation = false
-        pendingExternalShiftEnterDemotion = false
         return
       }
       if (hookSampleAgent && hookSampleBindingKey === deps.getBindingKey()) {
@@ -164,13 +146,6 @@ export function createVisibleForegroundSampler(deps: VisibleForegroundSamplerDep
         activeHookRoutingSampleBindingKey = null
         lastInconclusiveHookRouting = null
         deps.setSettled(false)
-        // Revalidating a demoted remote Windows Shift+Enter binding prevents Pi from falling back to ESC CR.
-        needsDemotedShiftEnterRevalidation =
-          pendingExternalShiftEnterDemotion ||
-          ((foreground?.routingTrusted === true ||
-            foreground?.routingConfirmationPending === true) &&
-            agentUsesWindowsShiftEnterCsiURouting(foreground.agent))
-        pendingExternalShiftEnterDemotion = false
         const demoted = demoteInheritedForegroundEntry(foreground)
         if (demoted) {
           deps.setForeground(demoted)
@@ -193,16 +168,12 @@ export function createVisibleForegroundSampler(deps: VisibleForegroundSamplerDep
         cooldownAgent,
         now()
       )
-      const hookNeedsWindowsConptyRouting =
-        isLocalWinConpty &&
+      const hookNeedsRoutingConfirmation =
         hasLiveHook &&
-        agentUsesWindowsConptyCsiURouting(hookAgent) &&
-        !inInconclusiveCooldown
-      const allowDemotedShiftEnterRevalidation =
-        needsDemotedShiftEnterRevalidation && !inInconclusiveCooldown
-      const bypassLiveHookForRouting =
-        hookNeedsWindowsConptyRouting || allowDemotedShiftEnterRevalidation
-      if (deps.isSettled() && !bypassLiveHookForRouting) {
+        !inInconclusiveCooldown &&
+        (agentUsesWindowsShiftEnterCsiURouting(hookAgent) ||
+          (isLocalWinConpty && agentUsesWindowsConptyCsiURouting(hookAgent)))
+      if (deps.isSettled() && !hookNeedsRoutingConfirmation) {
         return
       }
       if (
@@ -211,7 +182,6 @@ export function createVisibleForegroundSampler(deps: VisibleForegroundSamplerDep
           hasLiveHookAgentIcon: hasLiveHook,
           hookAgent,
           isLocalWindowsConpty: isLocalWinConpty,
-          allowDemotedShiftEnterRevalidation,
           inInconclusiveCooldown
         })
       ) {
@@ -220,7 +190,7 @@ export function createVisibleForegroundSampler(deps: VisibleForegroundSamplerDep
       if (foreground?.shellForeground) {
         return
       }
-      const trackingAgent = bypassLiveHookForRouting ? cooldownAgent : null
+      const trackingAgent = hookNeedsRoutingConfirmation ? cooldownAgent : null
       activeHookRoutingSampleAgent = trackingAgent
       activeHookRoutingSampleBindingKey = trackingAgent ? bindingKey : null
       const started = deps.onVisiblePtyBound(deps.expectsLaunchAgent())

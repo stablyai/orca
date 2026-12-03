@@ -244,9 +244,6 @@ export function installPaneAgentIdentity(session: ConnectPanePtySession): void {
     session.deferredConfirmedShellReconcile = null
     dropStatus()
   }
-  session.noteInheritedForegroundDemotion = (previous) => {
-    visibleForegroundSampler.noteInheritedDemotion(previous)
-  }
   session.sampleVisiblePaneForegroundAgent = (forceRoutingConfirmation = false): void => {
     visibleForegroundSampler.sample(forceRoutingConfirmation)
   }

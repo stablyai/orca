@@ -289,6 +289,71 @@ describe('Windows ConPTY CSI-u foreground routing confirmation tracker', () => {
     ).toBe(false)
   })
 
+  it('keeps the concrete non-consumer Vim veto when OSC 133;D supersedes a visible reattach check', async () => {
+    let foreground: PaneForegroundAgentEntry | undefined = {
+      agent: 'claude',
+      agentEvidence: 'process-read',
+      shellForeground: false,
+      routingTrusted: true
+    }
+    let pending = false
+    let settledFlag = false
+
+    const sampler = createVisibleForegroundSampler({
+      getBindingKey: () => 'pty-1\0inc-2',
+      isVisible: () => true,
+      isPending: () => pending,
+      setPending: (value) => {
+        pending = value
+      },
+      isSettled: () => settledFlag,
+      setSettled: (value) => {
+        settledFlag = value
+      },
+      getForeground: () => foreground,
+      setForeground: (entry) => {
+        foreground = entry
+      },
+      hasLiveHookAgentIcon: () => false,
+      getHookAgent: () => null,
+      isLocalWindowsConpty: () => true,
+      expectsLaunchAgent: () => false,
+      onVisiblePtyBound: (expectsAgent) => tracker.onVisiblePtyBound(expectsAgent)
+    })
+
+    const tracker = createPaneForegroundAgentTracker({
+      getPtyId: () => 'pty-1',
+      isTrackablePtyId: () => true,
+      readForegroundProcess: async () => 'vim.exe',
+      confirmForegroundProcess: async () => 'vim.exe',
+      publish: (entry) => {
+        foreground = entry
+      },
+      getPublishedEntry: () => foreground,
+      hasKnownAgentIdentity: () => Boolean(foreground?.agent),
+      onVisibleForegroundSettled: (outcome) => sampler.onSettled(outcome)
+    })
+
+    sampler.sample()
+    await vi.advanceTimersByTimeAsync(VISIBLE_PTY_SETTLE_MS)
+    // OSC 133;D interrupts before the visible retry finishes; its Vim confirmation must still veto stale titles.
+    expect(tracker.onCommandFinished()).toBe(true)
+    await vi.advanceTimersByTimeAsync(FOREGROUND_COMMAND_READS.settleMs)
+
+    expect(foreground).toEqual({
+      agent: null,
+      routingRevoked: true,
+      shellForeground: false
+    })
+    expect(
+      hasCtrlEnterCsiUAuthorityForPane(
+        { paneForegroundAgentByPaneKey: { 'tab:leaf': foreground } },
+        'tab:leaf',
+        '✳ Claude Code'
+      )
+    ).toBe(false)
+  })
+
   it('releases retained routingConfirmationPending while preserving routingRevoked when command-finished is unavailable', async () => {
     let foreground: PaneForegroundAgentEntry | undefined = {
       agent: 'pi',

@@ -1,5 +1,6 @@
 import { readTerminalStartFailure } from '../../../../shared/terminal/pty/lifecycle/terminal-start-failure'
 import {
+  getPtyEffectiveShell,
   isNativeWindowsLocalPtySpawn,
   markNativeWindowsConptyPty
 } from '../../../runtime/terminal/output/terminal-model-query-authority'
@@ -142,10 +143,15 @@ export async function completePaneAdoption(
         ...reattachLaunchBinding({ ...result, isReattach: true })
       }
     )
-    const response = provenSpawnResponse(
-      result,
-      beforeReconcile <= beforeAttach ? snapshotSeq : undefined
-    )
+    const effectiveShellOverride = !args.connectionId
+      ? result.wslDistro
+        ? 'wsl.exe'
+        : getPtyEffectiveShell(result.id)
+      : undefined
+    const response = {
+      ...provenSpawnResponse(result, beforeReconcile <= beforeAttach ? snapshotSeq : undefined),
+      ...(effectiveShellOverride ? { effectiveShellOverride } : {})
+    }
     if (rejected) {
       try {
         await rejected
