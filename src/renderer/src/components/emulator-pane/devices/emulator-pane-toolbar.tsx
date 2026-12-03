@@ -71,7 +71,7 @@ export function EmulatorPaneToolbar({
         <TooltipTrigger asChild>
           <Button
             type="button"
-            variant="secondary"
+            variant="outline"
             size="sm"
             className="h-7 gap-1 px-2 text-xs"
             onClick={onRotate}
@@ -95,7 +95,7 @@ export function EmulatorPaneToolbar({
         <TooltipTrigger asChild>
           <Button
             type="button"
-            variant="secondary"
+            variant="outline"
             size="icon-xs"
             className="size-7"
             onClick={onHome}

@@ -209,6 +209,7 @@
     color-mix(in srgb, var(--tab-active-foreground, var(--foreground)) 82%, transparent)
   );
   --color-strip-bg-unfocused-group: var(--strip-bg-unfocused-group);
+  --color-toolbar-field-unfocused-group: var(--toolbar-field-unfocused-group);
   --color-strip-border: var(--strip-border);
   --color-pane-card-border: var(--orca-pane-title-border);
   --color-pane-card-border-active: var(--orca-pane-title-border-active);
@@ -475,6 +476,8 @@
     var(--tab-active) var(--pill-active-unfocused-mix),
     var(--strip-bg-unfocused-group)
   );
+  /* Light --muted equals the unfocused strip tint, so fields on that tint step one shade further. */
+  --toolbar-field-unfocused-group: color-mix(in srgb, black 8%, var(--tab-bar, var(--card)));
   --strip-border: color-mix(in srgb, var(--foreground) 8%, transparent);
 }
 
@@ -656,6 +659,7 @@
     var(--tab-active) var(--pill-active-unfocused-mix),
     var(--strip-bg-unfocused-group)
   );
+  --toolbar-field-unfocused-group: var(--muted);
   --strip-border: color-mix(in srgb, var(--foreground) 6%, transparent);
 }
 
