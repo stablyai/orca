@@ -7,3 +7,7 @@ export function isFramedTabGroupWorkspace(worktreeId: string, hasSplitGroups: bo
 
 /** Overlay hosts sit outside the card's DOM, so they round their own bottom corners to its inner edge. */
 export const FRAMED_GROUP_OVERLAY_CLASS = 'rounded-b-card-frame-inner'
+
+/** A pane toolbar right under the tab strip takes the strip's tint (and its unfocused-group shade) so the two read as one header. */
+export const STRIP_TINTED_TOOLBAR_CLASS =
+  'border-b border-strip-border bg-tab-bar [[data-unfocused-split-group]_&]:bg-strip-bg-unfocused-group'

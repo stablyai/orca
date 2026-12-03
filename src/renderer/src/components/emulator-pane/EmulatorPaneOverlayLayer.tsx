@@ -17,6 +17,7 @@ type SimulatorOverlaySlotProps = {
   groupId: string | undefined
   isActive: boolean
   framed: boolean
+  unfocusedSplitGroup: boolean
   onFocusOwningGroup: ((groupId: string) => void) | undefined
 }
 
@@ -25,6 +26,7 @@ const SimulatorOverlaySlot = memo(function SimulatorOverlaySlot({
   groupId,
   isActive,
   framed,
+  unfocusedSplitGroup,
   onFocusOwningGroup
 }: SimulatorOverlaySlotProps): React.JSX.Element {
   const anchorName = groupId !== undefined ? tabGroupBodyAnchorName(groupId) : undefined
@@ -50,6 +52,7 @@ const SimulatorOverlaySlot = memo(function SimulatorOverlaySlot({
     <div
       style={style}
       className={`orca-emulator-overlay-slot min-h-0 min-w-0 overflow-hidden${framed ? ` ${FRAMED_GROUP_OVERLAY_CLASS}` : ''}`}
+      data-unfocused-split-group={unfocusedSplitGroup ? '' : undefined}
       onPointerDownCapture={() => {
         if (groupId && onFocusOwningGroup) {
           onFocusOwningGroup(groupId)
@@ -68,10 +71,11 @@ const EmulatorPaneOverlayLayer = memo(function EmulatorPaneOverlayLayer({
   worktreeId: string
   isWorktreeActive: boolean
 }): React.JSX.Element {
-  const { unifiedTabs, groups } = useAppStore(
+  const { unifiedTabs, groups, focusedGroupId } = useAppStore(
     useShallow((state) => ({
       unifiedTabs: state.unifiedTabsByWorktree[worktreeId] ?? EMPTY_UNIFIED_TABS,
-      groups: state.groupsByWorktree[worktreeId] ?? EMPTY_GROUPS
+      groups: state.groupsByWorktree[worktreeId] ?? EMPTY_GROUPS,
+      focusedGroupId: state.activeGroupIdByWorktree[worktreeId]
     }))
   )
   const focusGroup = useAppStore((state) => state.focusGroup)
@@ -106,6 +110,7 @@ const EmulatorPaneOverlayLayer = memo(function EmulatorPaneOverlayLayer({
             groupId={tab.groupId}
             isActive={isActive}
             framed={framed}
+            unfocusedSplitGroup={groups.length > 1 && tab.groupId !== focusedGroupId}
             onFocusOwningGroup={focusOwningGroup}
           />
         )

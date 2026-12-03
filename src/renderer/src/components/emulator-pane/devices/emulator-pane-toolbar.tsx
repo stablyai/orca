@@ -1,3 +1,4 @@
+import { STRIP_TINTED_TOOLBAR_CLASS } from '@/components/tab-group/panel/tab-group-frame'
 import { Home, Power, RotateCw, Smartphone } from 'lucide-react'
 import { EmulatorDevicePicker } from './emulator-device-picker'
 import { Button } from '@/components/ui/button'
@@ -46,7 +47,7 @@ export function EmulatorPaneToolbar({
     : 'border-border bg-muted text-muted-foreground'
 
   return (
-    <div className="@container flex items-center gap-2 border-b border-border px-3 py-2">
+    <div className={`@container flex items-center gap-2 px-3 py-2 ${STRIP_TINTED_TOOLBAR_CLASS}`}>
       <Smartphone className="size-4 shrink-0 text-primary" />
       <span className="truncate font-medium">{displayName}</span>
       <span
