@@ -320,7 +320,9 @@ export function AccountsPane({
   const managedDataShown = !searchQuery || /opencode|devin|account/i.test(searchQuery)
   const automaticSwitchLabel = t('accounts.automaticSwitch.title', 'Switch accounts automatically')
   const visibleSections = [
-    !wslHostDistro && matchesSettingsSearch(searchQuery, { title: automaticSwitchLabel }) ? (
+    accountOrder &&
+    !wslHostDistro &&
+    matchesSettingsSearch(searchQuery, { title: automaticSwitchLabel }) ? (
       <AutomaticAccountSwitchingSetting
         key={`automatic-switch:${accountOwnerKey}`}
         label={automaticSwitchLabel}
