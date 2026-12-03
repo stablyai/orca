@@ -3,7 +3,14 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { ApiKeyEntry } from '../../shared/api-keys/api-keys-types'
 import type { ApiKeyAgentDeps } from './api-key-agent'
 import { ENTRIES, entry, setup, terminalAgent, VALUES } from './api-key-agent.test-fixtures'
-import { apiKeyEnvForBotLaunch, apiKeyEnvForRun, endApiKeyRun, renewApiKeyRun } from './api-key-env'
+import {
+  apiKeyEnvForBotLaunch,
+  apiKeyEnvForRun,
+  endApiKeyRun,
+  programName,
+  renewApiKeyRun,
+  shownCommandLine
+} from './api-key-env'
 import { API_KEY_GATEWAY_STATUS_HEADER, ApiKeyGateway } from './api-key-gateway'
 import {
   API_KEY_GRANT_MAX_MS,
@@ -150,6 +157,30 @@ describe('apiKeyEnvForRun', () => {
     })
     expect(noEnv.status).toBe('env_not_allowed')
     expect(kept.decide).not.toHaveBeenCalled()
+  })
+
+  it('records no grant for a run that failed partway, and ends the grants it made', async () => {
+    const fake = setup()
+    const gateway = gatewayFor(fake.deps)
+    const realAdd = gateway.grants.add.bind(gateway.grants)
+    let first: ReturnType<typeof realAdd> = null
+    vi.spyOn(gateway.grants, 'add')
+      .mockImplementationOnce((fields, leaseMs) => (first = realAdd(fields, leaseMs)))
+      .mockReturnValueOnce(null)
+    const run = await apiKeyEnvForRun(fake.deps, gateway, terminalAgent, {
+      keys: ['ASK', 'ALLOW'],
+      command: ['node']
+    })
+    expect(run.status).toBe('failed')
+    expect(fake.audit.map((line) => [line.keyName, line.result])).toEqual([['ALLOW', 'failed']])
+    expect(first && gateway.grants.live(first.token)).toBeNull()
+  })
+
+  it('shows control, zero-width and bidi characters in the command as visible escapes', () => {
+    const shown = shownCommandLine(['node', 'a.js', 'x\nKey: OTHER (Other)', 'ok\u202etxt.exe'])
+    expect(shown).toBe("node a.js 'x\\u000aKey: OTHER (Other)' 'ok\\u202etxt.exe'")
+    expect(programName('/tmp/run\rme')).toBe('run\\u000dme')
+    expect(shownCommandLine(['./bin/tool', '--flag=a,b'])).toBe('./bin/tool --flag=a,b')
   })
 
   it("ends the run's grants when the CLI says the program exited", async () => {

@@ -40,16 +40,28 @@ export type ApiKeyGatewayPort = Pick<ApiKeyGateway, 'grants' | 'origin'>
 
 const MAX_SHOWN_COMMAND = 600
 
+// Line breaks, other control characters, zero-width and bidi marks: an agent's argument could
+// otherwise draw a fake line in the dialog or reorder what the person reads.
+// oxlint-disable-next-line no-control-regex -- SAFETY: matching control characters is the point.
+const UNSHOWABLE = /[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2066-\u2069\ufeff]/g
+
+/** `text` with each character that could reshape a dialog written as a visible `\\uXXXX`. */
+function showable(text: string): string {
+  return text.replace(UNSHOWABLE, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`)
+}
+
 /** The program's base name only; arguments can carry anything. */
 export function programName(command: string): string {
   const base = command.split(/[\\/]/).pop() ?? ''
-  return base.slice(0, 128) || '(unknown)'
+  return showable(base).slice(0, 128) || '(unknown)'
 }
 
 /** The command line as the person approving it reads it: shown, never recorded. */
 export function shownCommandLine(command: readonly string[]): string {
   const line = command
-    .map((arg) => (/^[\w@%+=:,./-]+$/.test(arg) ? arg : `'${arg.replaceAll("'", `'\\''`)}'`))
+    .map((arg) =>
+      /^[\w@%+=:,./-]+$/.test(arg) ? arg : `'${showable(arg).replaceAll("'", `'\\''`)}'`
+    )
     .join(' ')
   return line.length > MAX_SHOWN_COMMAND ? `${line.slice(0, MAX_SHOWN_COMMAND)}…` : line
 }
@@ -141,6 +153,8 @@ export async function apiKeyEnvForRun(
   const runId = newApiKeyGrantToken()
   const origin = await gateway.origin()
   const env: Record<string, string> = {}
+  // Recorded only once every grant exists: a run that fails partway gave the program nothing.
+  const granted: number[] = []
   for (const [at, entry] of entries.entries()) {
     const grant = gateway.grants.add(
       {
@@ -160,7 +174,10 @@ export async function apiKeyEnvForRun(
       return { status: 'failed', detail: 'Orca has too many key grants open right now.' }
     }
     Object.assign(env, Object.fromEntries(grantEnv(origin, grant, entry)))
-    await record(entry, entry.name, approvals[at], 'granted')
+    granted.push(at)
+  }
+  for (const at of granted) {
+    await record(entries[at], entries[at].name, approvals[at], 'granted')
   }
   return { status: 'ok', runId, env, renewEveryMs: API_KEY_RUN_RENEW_EVERY_MS }
 }
