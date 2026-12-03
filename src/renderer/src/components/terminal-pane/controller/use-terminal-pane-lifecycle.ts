@@ -40,12 +40,13 @@ export function useTerminalPaneLifecycle(deps: UseTerminalPaneLifecycleDeps) {
 
   const { manager } = mount
   useEffect(() => {
-    if (manager) {
-      return watchScreenReaderMode(
-        () => manager.getPanes().map((pane) => pane.terminal),
-        window.api?.ui
-      )
+    if (!manager) {
+      return
     }
+    return watchScreenReaderMode(
+      () => manager.getPanes().map((pane) => pane.terminal),
+      window.api?.ui
+    )
   }, [manager])
   const screenReaderPreference = deps.settings
     ? (deps.settings.terminalScreenReaderMode ?? 'auto')
