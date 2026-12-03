@@ -80,12 +80,12 @@ export function botNewChatAgents(
 
 /** What an agent's home offers to start from its + menu, beside New Home Chat (every person's own). A
  *  shared agent's chats run on its owner's computer, so it offers the agents its owner's menu does
- *  (`ownerAgents`, its own alone until that answers). Its terminal and browser open in this
- *  person's own workspace on that computer, so those two are offered; the rest of the menu is
- *  the owner's alone. */
+ *  (`ownerAgents`, its own alone until that answers). A teammate's terminals, pages and files open
+ *  in their own workspace on that computer, so `'teammate'` offers the owner's tabs except the
+ *  emulator (refused to teammates), Windows shell picks, tab search and agent settings. */
 export type BotHomeOffers = {
   agents: BotNewChatAgent[]
-  workspaceTabs: 'all' | 'terminal-and-browser'
+  workspaceTabs: 'all' | 'teammate'
 }
 
 export function botHomeOffers(
@@ -99,7 +99,7 @@ export function botHomeOffers(
   const owner = ownAgentFirst(bot.agent, shared.ownerAgents ?? [])
   return {
     agents: owner.length > 0 ? owner : [{ agent: bot.agent }],
-    workspaceTabs: 'terminal-and-browser'
+    workspaceTabs: 'teammate'
   }
 }
 

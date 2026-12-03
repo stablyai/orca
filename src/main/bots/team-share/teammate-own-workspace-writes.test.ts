@@ -384,6 +384,39 @@ it("reads and saves a teammate's markdown tab from their own workspace, on the H
   }
 })
 
+it("creates a teammate's New Markdown on the Home's disk and opens it in their own list, never the owner's", async () => {
+  const { r, K, probe, ownersTerminal } = await teammateHome()
+  try {
+    const before = await probe.ownerState()
+    const worktree = `id:${r.home}`
+    // The calls New Markdown makes: probe the untitled name, create it, then open it.
+    expect(
+      await r.send('mate-desk', 'files.stat', { worktree, relativePath: 'untitled.md' })
+    ).toMatchObject({ ok: false })
+    await r.call('mate-desk', 'files.createFile', {
+      worktree,
+      relativePath: 'untitled.md',
+      expectedExecutionHostId: 'local'
+    })
+    expect(await readFile(join(root, 'untitled.md'), 'utf8')).toBe('')
+    const { activeTabId: tabId } = z.object({ activeTabId: z.string() }).parse(
+      await r.call('mate-desk', 'session.tabs.openFile', {
+        worktree,
+        relativePath: 'untitled.md'
+      })
+    )
+
+    expect(r.runtime['mobileSessionTabsByWorktree'].get(K)?.tabs.map((tab) => tab.id)).toEqual([
+      tabId
+    ])
+    expect(tabIds(await r.list('owner-desk', worktree))).toEqual([ownersTerminal.id])
+    expect(probe.relays).toEqual([])
+    expect(await probe.ownerState()).toBe(before)
+  } finally {
+    probe.close()
+  }
+})
+
 it("starts a worker from a teammate's terminal in the Home in their own workspace, never the owner's", async () => {
   const { r, K, probe, openTerminal, ownersTerminal } = await teammateHome()
   const asker = await openTerminal('mate-desk')

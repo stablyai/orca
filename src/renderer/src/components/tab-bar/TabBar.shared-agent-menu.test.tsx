@@ -128,6 +128,8 @@ async function openMenu(hostId: ExecutionHostId) {
   })
   const onNewTerminalTab = vi.fn()
   const onNewBrowserTab = vi.fn()
+  const onNewFileTab = vi.fn()
+  const onOpenFileTab = vi.fn()
   const noop = (): void => {}
   const view = render(
     <TooltipProvider>
@@ -149,8 +151,8 @@ async function openMenu(hostId: ExecutionHostId) {
             onCloseToLeft={noop}
             onNewTerminalTab={onNewTerminalTab}
             onNewBrowserTab={onNewBrowserTab}
-            onNewFileTab={noop}
-            onOpenFileTab={noop}
+            onNewFileTab={onNewFileTab}
+            onOpenFileTab={onOpenFileTab}
             onOpenEntry={async () => {}}
             onSetCustomTitle={noop}
             onSetTabColor={noop}
@@ -182,16 +184,20 @@ async function openMenu(hostId: ExecutionHostId) {
     }
     fireEvent.click(view.baseElement.querySelector(`[data-create-row-item="${id}"]`)!)
   }
-  return { rowIds, click, onNewTerminalTab, onNewBrowserTab }
+  return { rowIds, click, onNewTerminalTab, onNewBrowserTab, onNewFileTab, onOpenFileTab }
 }
 
-it('offers a teammate the owner’s terminal and browser, run as the owner’s are', async () => {
+it('offers a teammate the owner’s terminal, browser and markdown, run as the owner’s are', async () => {
   const menu = await openMenu(toRuntimeExecutionHostId(SHARED_ENVIRONMENT))
-  expect(menu.rowIds).toEqual(['terminal', 'browser'])
+  expect(menu.rowIds).toEqual(['terminal', 'browser', 'markdown', 'open-markdown'])
   await menu.click('terminal')
   expect(menu.onNewTerminalTab).toHaveBeenCalledTimes(1)
   await menu.click('browser')
   expect(menu.onNewBrowserTab).toHaveBeenCalledTimes(1)
+  await menu.click('markdown')
+  expect(menu.onNewFileTab).toHaveBeenCalledTimes(1)
+  await menu.click('open-markdown')
+  expect(menu.onOpenFileTab).toHaveBeenCalledTimes(1)
 })
 
 it('keeps the owner’s create row as it was', async () => {

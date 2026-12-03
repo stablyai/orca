@@ -74,7 +74,7 @@ function renderMenu(workspaceTabs: BotHomeOffers['workspaceTabs']) {
   return { props, ids, click }
 }
 
-it('opens the owner’s every Windows shell, and a teammate’s default shell as Ctrl+T does', () => {
+it('offers a teammate the owner’s tabs but the emulator, with the default shell as Ctrl+T opens', () => {
   const owner = renderMenu('all')
   expect(owner.ids()).toEqual([
     'terminal',
@@ -88,8 +88,12 @@ it('opens the owner’s every Windows shell, and a teammate’s default shell as
   expect(owner.props.onNewTerminalWithShell).toHaveBeenCalledTimes(1)
   cleanup()
 
-  const teammate = renderMenu('terminal-and-browser')
-  expect(teammate.ids()).toEqual(['terminal', 'browser'])
+  const teammate = renderMenu('teammate')
+  expect(teammate.ids()).toEqual(['terminal', 'browser', 'markdown', 'open-markdown'])
+  teammate.click('markdown')
+  expect(teammate.props.onNewFileTab).toHaveBeenCalledTimes(1)
+  teammate.click('open-markdown')
+  expect(teammate.props.onOpenFileTab).toHaveBeenCalledTimes(1)
   teammate.click('terminal')
   expect(teammate.props.onNewTerminalTab).toHaveBeenCalledTimes(1)
   expect(teammate.props.onNewTerminalWithShell).not.toHaveBeenCalled()

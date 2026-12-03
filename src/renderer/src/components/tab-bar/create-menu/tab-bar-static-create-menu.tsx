@@ -78,7 +78,9 @@ export function TabBarStaticCreateMenu({
     onOpenFileTab
   } = props
   const pluginNewFiles = usePluginNewFiles()
-  const simulatorAvailable = !terminalOnly && mobileEmulatorEnabled && mobileEmulatorCreationEnabled
+  // The host refuses a teammate's emulator calls, so their menu never offers one.
+  const emulatorOffered = !terminalOnly && workspaceTabs === 'all' && mobileEmulatorCreationEnabled
+  const simulatorAvailable = emulatorOffered && mobileEmulatorEnabled
 
   // A teammate's terminal opens as Ctrl+T does, on the host's default shell.
   const terminalItems: TabBarCreateRowItem[] =
@@ -181,10 +183,7 @@ export function TabBarStaticCreateMenu({
           }
         ]
       : // Only surfaces that can host an emulator offer turning it back on.
-        newTabMenuSurface === 'tab-bar' &&
-          !terminalOnly &&
-          !mobileEmulatorEnabled &&
-          mobileEmulatorCreationEnabled
+        newTabMenuSurface === 'tab-bar' && emulatorOffered && !mobileEmulatorEnabled
         ? [
             {
               // Why: the customizer is where people look for a missing icon, so it can turn the feature back on.
@@ -198,23 +197,21 @@ export function TabBarStaticCreateMenu({
           ]
         : []
   const items =
-    workspaceTabs === 'terminal-and-browser'
-      ? [...terminalItems, ...browserItems]
-      : newTabMenuSurface === 'floating-panel'
-        ? [
-            ...markdownItems,
-            ...openMarkdownItems,
-            ...terminalItems,
-            ...browserItems,
-            ...simulatorItems
-          ]
-        : [
-            ...terminalItems,
-            ...browserItems,
-            ...markdownItems,
-            ...openMarkdownItems,
-            ...simulatorItems
-          ]
+    newTabMenuSurface === 'floating-panel'
+      ? [
+          ...markdownItems,
+          ...openMarkdownItems,
+          ...terminalItems,
+          ...browserItems,
+          ...simulatorItems
+        ]
+      : [
+          ...terminalItems,
+          ...browserItems,
+          ...markdownItems,
+          ...openMarkdownItems,
+          ...simulatorItems
+        ]
 
   return (
     <TabBarCreateRow
