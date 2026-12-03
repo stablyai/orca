@@ -2,6 +2,7 @@
 
 import { PANEL_DESIGN_TOKEN_ALLOWLIST } from '../../plugins/frames/plugin-panel-design-tokens'
 import { NATIVE_CHAT_VISUAL_CSP, nativeChatVisualIsolatedCsp } from './native-chat-visual-csp'
+import * as openImage from './native-chat-visual-open-image'
 import { NATIVE_CHAT_VISUAL_STORAGE_SCRIPT } from './native-chat-visual-storage'
 import { nativeChatVisualThemeCss, type NativeChatVisualTheme } from './native-chat-visual-theme'
 export type { NativeChatVisualTheme } from './native-chat-visual-theme'
@@ -115,7 +116,7 @@ document.addEventListener('click', function (event) {
   var url
   try { url = new URL(href, document.baseURI) } catch (_) { return }
   if (url.protocol === 'http:' || url.protocol === 'https:') send({ type: C.link, url: url.href })
-}, true)
+}, true);${openImage.NATIVE_CHAT_VISUAL_OPEN_IMAGE_SCRIPT}
 document.addEventListener('submit', function (event) { event.preventDefault() }, true)
 // Only the host window may restyle the visual, or ask whether this document still runs the shell.
 var themeStyle = document.getElementById('orca-visual-theme')
@@ -228,6 +229,7 @@ export function buildNativeChatVisualDocument(args: {
     ? NATIVE_CHAT_VISUAL_CSP
     : nativeChatVisualIsolatedCsp(scriptNonce ?? undefined)
   const scriptOpen = scriptNonce ? `<script nonce="${scriptNonce}">` : '<script>'
+  // Only the fitted chat frame runs the shell that opens a clicked image.
   return `<!doctype html>
 <html class="${scheme}">
 <head>
@@ -236,7 +238,7 @@ ${INERT_BASE}
 <meta http-equiv="Content-Security-Policy" content="${csp}">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style id="orca-visual-theme">${nativeChatVisualThemeCss(args.theme)}</style>
-<style>${visualBaseCss(true)}</style>
+<style>${visualBaseCss(true)}${openImage.NATIVE_CHAT_VISUAL_OPEN_IMAGE_CSS}</style>
 ${scriptOpen}${NATIVE_CHAT_VISUAL_STORAGE_SCRIPT}${bootstrapScript(args.channel)}</script>
 </head>
 ${args.html}`
