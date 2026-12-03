@@ -126,7 +126,11 @@ function peerRunMailStatements(row: string): [string, string] {
            'body', ${row}.body, 'payload', ${row}.payload, 'priority', ${row}.priority,
            'threadId', ${row}.thread_id, 'replyTo', ${row}.reply_to
          ),
-         'dispatchId', p.dispatch_id, 'taskId', p.task_id
+         'dispatchId', p.dispatch_id, 'taskId', p.task_id,
+         'sender', CASE WHEN json_valid(p.sender_snapshot) THEN json_object(
+           'title', json_extract(p.sender_snapshot, '$.title'),
+           'agent', json_extract(p.sender_snapshot, '$.agent')
+         ) END
        ) AS payload
      FROM peer_runs pr
      LEFT JOIN message_dispatch_provenance p ON p.message_id = ${row}.id

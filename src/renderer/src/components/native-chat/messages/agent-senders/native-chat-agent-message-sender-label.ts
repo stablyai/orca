@@ -159,7 +159,8 @@ function useAgentMessageSenderChat(
   target?: RuntimeClientTarget,
   dispatchId?: string
 ): LabelSource {
-  const { address, orcaSessionId, terminalHandle } = sender?.party ?? {}
+  const { address, orcaSessionId, terminalHandle } =
+    (sender?.host ? undefined : sender?.party) ?? {}
   const stableTarget = useStableSenderTarget(target)
   const select = useMemo(
     () =>

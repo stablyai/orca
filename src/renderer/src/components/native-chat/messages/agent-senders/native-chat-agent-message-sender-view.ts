@@ -40,7 +40,7 @@ function useSenderLocation(
   target: RuntimeClientTarget | undefined,
   dispatchId: string | undefined
 ) {
-  const address = sender?.party.address
+  const address = sender?.host ? undefined : sender?.party.address
   const sessionId = sender?.party.orcaSessionId
   const handle = sender?.party.terminalHandle
   const savedAgent = agentMessageSavedKind(sender)

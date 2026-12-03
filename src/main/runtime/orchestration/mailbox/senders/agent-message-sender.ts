@@ -82,6 +82,14 @@ export function agentMessageSender(
   sentAt?: string,
   recorded?: WorkerIdentity | null
 ): AgentMessageSender {
+  if (recorded?.hostLabel) {
+    return {
+      party: { address, terminalHandle: null, orcaSessionId: null },
+      name: agentMessageSenderName(workerIdentityName(recorded)),
+      ...(recorded.agent ? { agent: recorded.agent } : {}),
+      host: recorded.hostLabel
+    }
+  }
   const party = senderParty(address, db, sentAt)
   const snapshot = snapshotSender(senderSnapshot, party, reportedDispatchId, recorded)
   // Mail from another server is named by its label: "term_9f3c on Jinwoo's Mac".

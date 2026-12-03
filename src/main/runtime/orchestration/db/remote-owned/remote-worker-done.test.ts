@@ -3,6 +3,8 @@ import { OrchestrationDb } from '../orchestration-db'
 import { createRootDispatch } from '../root-dispatch-test-fixture'
 import type { OrchestrationWorkerServer } from '../../federation/environment-transport'
 import { reconcileLifecycleMessage } from '../../workers/lifecycle/lifecycle-reconciliation'
+import { structuredMailSource } from '../../mailbox/structured-mail/structured-mail-sender-source'
+import { observeSenderSnapshot } from '../../mailbox/senders/agent-message-sender'
 import { importRemoteOwnedItem } from './remote-owned-import'
 import { adoptRemoteAttempt, recordRemoteStart, reserveRemotePlacement } from './remote-placements'
 import { openRemoteRunLink, remoteServerPin, type RemoteRunLinkRow } from './remote-run-links'
@@ -58,9 +60,13 @@ describe('worker_done from a worker on a paired server', () => {
   }
 
   /** Sends worker_done on the server, imports everything it queued home, and rereads it here. */
-  function deliverWorkerDone(dispatchId: string, payload: { taskId: string; dispatchId: string }) {
+  function deliverWorkerDone(
+    dispatchId: string,
+    payload: { taskId: string; dispatchId: string },
+    from = 'term_worker'
+  ) {
     const sent = server.insertMessage({
-      from: 'term_worker',
+      from,
       to: `run:${peerRunId}`,
       subject: 'done',
       body: 'report',
@@ -117,6 +123,55 @@ describe('worker_done from a worker on a paired server', () => {
     expect(home.getTask(followTask)).toBeUndefined()
     expect(result).toEqual({ action: 'ignored' })
     expect(message).toMatchObject({ type: 'worker_done', subject: 'done', body: 'report' })
+  })
+
+  it('keeps the exact sender of a report whose task only exists on the paired server', () => {
+    const task = server.createTask({
+      runId: peerRunId,
+      spec: 'Work on the calendar',
+      taskTitle: 'Review the calendar'
+    })
+    const { dispatch } = server.createStartingWorkerDispatch({
+      taskId: task.id,
+      startOptions: { launch: { effective: { agent: 'codex' } } },
+      creator: { kind: 'system' },
+      maxDepth: Number.MAX_SAFE_INTEGER
+    })
+    const from = 'structworker_fixture'
+    const { message } = deliverWorkerDone(
+      dispatch.id,
+      { taskId: task.id, dispatchId: dispatch.id },
+      from
+    )
+    expect(home.getTask(task.id)).toBeUndefined()
+    const source = structuredMailSource({
+      db: home,
+      mailboxHandle: message.to_handle,
+      dispatchId: null,
+      batch: [message],
+      senderSnapshot: (party, id, worker) =>
+        observeSenderSnapshot(
+          party,
+          {
+            db: home,
+            records: null,
+            generatedTitlesEnabled: false,
+            store: null,
+            chatTab: () => null,
+            terminal: () => null
+          },
+          id,
+          worker
+        )
+    })
+    expect(source.senders).toMatchObject([
+      {
+        party: { address: from, terminalHandle: null, orcaSessionId: null },
+        name: 'Review the calendar',
+        agent: 'codex',
+        host: 'Server'
+      }
+    ])
   })
 
   it('still rejects a report naming a Dispatch or Task this Orca does not know', () => {

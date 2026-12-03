@@ -23,6 +23,9 @@ export function agentSenderIdentities(
   sender: AgentMessageSender,
   dispatchId: string | undefined
 ): string[] {
+  if (sender.host) {
+    return []
+  }
   const { address, orcaSessionId, terminalHandle } = sender.party
   const sessionId = orcaSessionId ?? parseOrcaSessionAddress(address)
   return [
@@ -38,7 +41,7 @@ export function agentMessageActivitySender(
   sender: AgentMessageSender | undefined,
   dispatchId?: string
 ): AgentMessageSender | undefined {
-  if (!sender) {
+  if (!sender || sender.host) {
     return undefined
   }
   const session = sender.party.orcaSessionId ?? parseOrcaSessionAddress(sender.party.address)
@@ -73,6 +76,9 @@ export function resolveAgentSenderAssociation<
   sender: AgentMessageSender,
   dispatchId?: string
 ): AgentSenderResolution<TLocation> {
+  if (sender.host) {
+    return { kind: 'gone', sender: 'other' }
+  }
   const { address, orcaSessionId, terminalHandle } = sender.party
   const sessionId = orcaSessionId ?? parseOrcaSessionAddress(address)
   if (address.startsWith('run:') && !sessionId && !terminalHandle) {

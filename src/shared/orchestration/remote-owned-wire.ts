@@ -1,6 +1,9 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 import { ORCHESTRATION_PROGRESS_NOTE_MAX } from '../rpc-contract/orchestration/orchestration-params'
+import { AGENT_TYPE_MAX_LENGTH } from '../agent-status/contracts/agent-status-field-normalization'
+import { salvagedOptional } from '../validation/zod-salvage'
+import { ORCHESTRATION_DISPLAY_NAME_MAX_LENGTH } from './orchestration-task-display'
 
 // What a paired server and the Orca that coordinates a Run on it exchange about that Run's workers
 // (contract-b1-b3). The server owns the workers; these carry its facts home, in its order.
@@ -49,7 +52,16 @@ export const RemoteOwnedWorkerMail = lazyZodSchema(() =>
       replyTo: z.string().nullable().optional()
     }),
     dispatchId: z.string().min(1).nullable(),
-    taskId: z.string().min(1).nullable()
+    taskId: z.string().min(1).nullable(),
+    sender: salvagedOptional(
+      'sender',
+      z
+        .object({
+          title: z.string().max(ORCHESTRATION_DISPLAY_NAME_MAX_LENGTH).nullable().catch(null),
+          agent: z.string().min(1).max(AGENT_TYPE_MAX_LENGTH).nullable().catch(null)
+        })
+        .nullable()
+    )
   })
 )
 export type RemoteOwnedWorkerMail = z.infer<typeof RemoteOwnedWorkerMail>

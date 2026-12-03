@@ -134,10 +134,11 @@ export function agentMessageSavedKind(
   return sender?.agent === 'unknown' ? undefined : sender?.agent
 }
 
-/** A Dispatch address names work, not a pane; every other sender address can be opened. */
+/** Dispatch and remote display-only identities have no pane on the receiving host. */
 export function agentMessageSenderCanOpen(sender: AgentMessageSender): boolean {
   return (
     !sender.party.address.startsWith('dispatch:') &&
+    !sender.host &&
     !(
       sender.party.address.startsWith('run:') &&
       !sender.party.orcaSessionId &&

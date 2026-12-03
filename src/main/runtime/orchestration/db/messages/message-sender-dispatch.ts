@@ -3,6 +3,8 @@ import { lazyZodSchema } from '../../../../../shared/schema/lazy-zod-schema'
 import type { OrchestrationDb } from '../orchestration-db'
 import { workerIdentity, type WorkerIdentity } from '../../workers/identity/worker-identity'
 
+import { agentMessageSenderName } from '../../../../../shared/agent-session/journal/agent-session-message-source'
+
 type SenderSnapshot = Pick<WorkerIdentity, 'title' | 'agent' | 'hostLabel'>
 
 /** Records which Dispatch's worker sent a message, with who it was then, so its card can name it after
@@ -10,15 +12,16 @@ type SenderSnapshot = Pick<WorkerIdentity, 'title' | 'agent' | 'hostLabel'>
 export function recordMessageSenderDispatch(
   db: OrchestrationDb,
   messageId: string,
-  dispatchId: string
+  dispatchId: string,
+  peerSender?: Pick<WorkerIdentity, 'title' | 'agent'>
 ): void {
   const identity = workerIdentity(db, dispatchId)
   if (!identity) {
     return
   }
   const snapshot: SenderSnapshot = {
-    title: identity.title,
-    agent: identity.agent,
+    title: agentMessageSenderName(peerSender?.title) ?? identity.title,
+    agent: peerSender?.agent ?? identity.agent,
     hostLabel: identity.hostLabel
   }
   db.db

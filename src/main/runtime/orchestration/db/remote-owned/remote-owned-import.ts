@@ -164,8 +164,15 @@ function importWorkerMail(
   mail: RemoteOwnedWorkerMail,
   deletedChat: ((run: RunRow) => string | undefined) | undefined
 ): ImportedRemoteOwnedMail | undefined {
+  let senderDispatchId: string | undefined
   if (mail.dispatchId && mail.taskId) {
-    adoptRemoteAttempt(db, link, { taskId: mail.taskId, dispatchId: mail.dispatchId })
+    const dispatch = adoptRemoteAttempt(db, link, {
+      taskId: mail.taskId,
+      dispatchId: mail.dispatchId
+    })
+    if (dispatch.conversation_id === link.conversation_id && dispatch.task_id === mail.taskId) {
+      senderDispatchId = dispatch.dispatch_id
+    }
     if (mail.message.type === 'worker_done') {
       recordRemoteDispatchReport(db, mail.dispatchId, mail.message.subject)
     }
@@ -206,9 +213,9 @@ function importWorkerMail(
     payload: mail.message.payload ?? undefined,
     runId: link.run_id
   })
-  if (mail.dispatchId && mail.taskId) {
+  if (senderDispatchId) {
     // After the insert, so its peer-Run queue trigger never carries a server's Dispatch onward.
-    recordMessageSenderDispatch(db, mail.id, mail.dispatchId)
+    recordMessageSenderDispatch(db, mail.id, senderDispatchId, mail.sender ?? undefined)
   }
   if (mail.message.type === 'question') {
     // No one coordinates the Run here now, or its chat was deleted: its worker there is told at once.
