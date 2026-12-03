@@ -20,7 +20,9 @@ export function replacementOwingCatchUp(record: AgentSessionRecord | null | unde
   // A retry after restart can add a resume link before the first message reaches the replacement.
   const created = chain?.findLast(({ origin }) => origin !== 'resumed')
   return created?.origin === 'created' &&
-    (created.replaces?.reason === 'backend-changed' || created.replaces?.reason === 'poisoned')
+    (created.replaces?.reason === 'backend-changed' ||
+      created.replaces?.reason === 'poisoned' ||
+      created.replaces?.reason === 'restore-failed-catch-up')
     ? created
     : undefined
 }

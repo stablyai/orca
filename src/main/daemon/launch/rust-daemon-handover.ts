@@ -19,12 +19,20 @@ async function rebindAndConnectCanonical(
 ): Promise<DaemonClient> {
   let rebound = false
   while (Date.now() < deadlineMs) {
+    const remainingMs = deadlineMs - Date.now()
+    if (remainingMs <= 0) {
+      break
+    }
     try {
-      await stagedClient.request('rebindEndpoint', {
-        socketPath: params.socketPath,
-        tokenPath: params.tokenPath,
-        pidPath: params.pidPath
-      })
+      await stagedClient.request(
+        'rebindEndpoint',
+        {
+          socketPath: params.socketPath,
+          tokenPath: params.tokenPath,
+          pidPath: params.pidPath
+        },
+        Math.max(1_000, Math.min(5_000, remainingMs))
+      )
       rebound = true
       break
     } catch {
@@ -34,13 +42,18 @@ async function rebindAndConnectCanonical(
   if (!rebound) {
     throw new Error('Timed out rebinding canonical daemon socket after live handover')
   }
-  await cleanupStagingFiles()
-  stagedClient.disconnect()
   const canonicalClient = new DaemonClient({
     socketPath: params.socketPath,
     tokenPath: params.tokenPath
   })
-  await canonicalClient.ensureConnectedWithin(3_000)
+  try {
+    await canonicalClient.ensureConnectedWithin(3_000)
+  } catch (connectError) {
+    canonicalClient.disconnect()
+    throw connectError
+  }
+  await cleanupStagingFiles()
+  stagedClient.disconnect()
   return canonicalClient
 }
 
@@ -159,19 +172,27 @@ export async function tryLiveHandoverToRustDaemon(
       ownsTransferredSessions: exportedCount > 0
     }
   } catch (error) {
-    // A failed or lost exportSessions reply proves nothing about what the staged daemon adopted.
-    // Let the staged daemon decide atomically: shutdownIfIdle retires it only when it owns no sessions.
+    // Distinguish three states: proven idle, proven session owner, or ambiguous.
+    // Never retire the incumbent without positive proof that the staged daemon adopted live sessions.
     let stagedIdle = !exportDispatched
-    if (!stagedIdle && exportedCount === 0) {
-      const probe = await staged.client
-        .request<{ retiring?: boolean }>('shutdownIfIdle', undefined, 3_000)
+    let stagedOwnsSessions = exportedCount > 0
+    if (!stagedIdle && !stagedOwnsSessions) {
+      const listRes = await staged.client
+        .request<{ sessions?: { isAlive?: boolean }[] }>('listSessions', undefined, 3_000)
         .catch(() => null)
-      stagedIdle = probe?.retiring === true
+      if (listRes?.sessions?.some((session) => session.isAlive !== false)) {
+        stagedOwnsSessions = true
+      } else {
+        const probe = await staged.client
+          .request<{ retiring?: boolean }>('shutdownIfIdle', undefined, 3_000)
+          .catch(() => null)
+        stagedIdle = probe?.retiring === true
+      }
     }
 
-    // If the staged daemon owns adopted sessions (e.g. lost export ack or slow incumbent exit),
+    // If the staged daemon positively owns adopted sessions (e.g. lost export ack or slow incumbent exit),
     // finish retiring the incumbent and rebind onto the canonical endpoint so PTYs are never stranded.
-    if (!stagedIdle && !rebound) {
+    if (stagedOwnsSessions && !rebound) {
       try {
         const retired = await incumbent
           .request<{ retiring?: boolean }>('shutdownIfIdle', undefined, 2_000)

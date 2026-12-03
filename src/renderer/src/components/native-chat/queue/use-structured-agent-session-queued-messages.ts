@@ -69,6 +69,8 @@ export type StructuredAgentSessionQueuedMessagesController = {
   steerHead: (() => boolean) | undefined
   /** The agent is working, so a card's send steers into its turn. */
   isWorking: boolean
+  /** A send into the running turn cancels it first: the agent takes no message mid-turn. */
+  steerInterrupts?: boolean
   /** The host still holds this message: a card here, or another agent's mail the transcript draws. */
   holds: (messageId: string) => boolean
   /** Other agents' waiting mail, drawn after the chat's live activity instead of as cards. */
@@ -105,6 +107,7 @@ export function useStructuredAgentSessionQueuedMessages(args: {
   hasPendingPrompt: boolean
   /** A turn is running, whoever started it, or the queue is about to send its next card. */
   isWorking: boolean
+  steerInterrupts: boolean
   stopping: boolean
   /** The pane draws a transcript, where other agents' waiting mail is drawn. */
   transcriptShown: boolean
@@ -333,6 +336,7 @@ export function useStructuredAgentSessionQueuedMessages(args: {
     editor: editing.editor,
     steerHead: headSteers ? steerHead : undefined,
     isWorking,
+    steerInterrupts: args.steerInterrupts,
     holds: mail.holds,
     stopping: args.stopping,
     agentMail: mail.agentMail,

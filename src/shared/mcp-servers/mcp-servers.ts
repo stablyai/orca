@@ -61,7 +61,8 @@ export const MCP_SERVER_AGENTS = [
   'amp',
   'grok',
   'cursor',
-  'droid'
+  'droid',
+  'antigravity'
 ] as const
 export type McpServerAgent = (typeof MCP_SERVER_AGENTS)[number]
 
@@ -71,10 +72,20 @@ export function normalizeMcpAgentId(agent: string): string {
 }
 
 /** The agents whose terminal CLI reads only its own MCP file, so Orca keeps its servers there. */
-export const MCP_FILE_AGENTS = ['grok', 'cursor', 'droid'] as const
+export const MCP_FILE_AGENTS = ['grok', 'cursor', 'droid', 'antigravity'] as const
 export type McpFileAgent = (typeof MCP_FILE_AGENTS)[number]
 /** Per agent, whether the user let Orca keep its servers in that agent's file. */
 export type McpAgentFiles = Record<McpFileAgent, boolean>
+
+/** Every file agent's answer from `allowed`. */
+export function mcpAgentFilesFrom(allowed: (agent: McpFileAgent) => boolean): McpAgentFiles {
+  return {
+    grok: allowed('grok'),
+    cursor: allowed('cursor'),
+    droid: allowed('droid'),
+    antigravity: allowed('antigravity')
+  }
+}
 
 /** Why no server from Orca reaches an agent's sessions, whichever server it is. */
 export type McpAgentProblem = {

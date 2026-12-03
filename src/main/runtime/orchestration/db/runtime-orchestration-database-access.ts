@@ -9,6 +9,7 @@ import { structuredWorkerIdentityFromRow } from '../terminal-authority/structure
 import { isStructuredWorkerHandle } from '../../../../shared/orchestration/workers/structured-worker-handle'
 import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../../shared/agent-session/identity/orca-session-address-prefix'
 import { committedHandBackTypes, type MailHandBack } from './messages/helper-mailbox-hand-back'
+import { RunCoordinatorBindRedrive } from '../mailbox/notifications/run-coordinator-bind-redrive'
 import { existsSync } from 'node:fs'
 import { structuredMailboxCustody } from '../mailbox/routing/structured-session-mail-target'
 import { closeOrphanedTerminalApprovals } from '../workers/approvals/terminal-approval-orphans'
@@ -20,6 +21,13 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
   private orchestrationDbMaintenance: OrchestrationDbMaintenance | undefined
   private orchestrationDbConversionAllowed = false
   private orchestrationDbClosedForQuit = false
+  private readonly coordinatorBindRedrive = new RunCoordinatorBindRedrive({
+    isCurrentDb: (db) => this._orchestrationDb === db,
+    isShuttingDown: () => this.orchestrationDbClosedForQuit || isHostShuttingDown(),
+    getReportDeps: () => this.workerTurnStopReportDeps,
+    notifyWorkerReport: (...mail) =>
+      this.orchestrationMailboxNotifications.notifyWorkerReport(...mail)
+  })
 
   abstract ensureOrchestrationFederationRelay(
     runId?: string,
@@ -94,6 +102,10 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
     this.restoredMailRedrive.stop()
   }
 
+  protected cancelRestoredMailRedrive(handle: string): void {
+    this.restoredMailRedrive.cancel(handle)
+  }
+
   /** A database opened before chats could be resolved repointed no chat's mail: redo that once. One not
    *  open yet repoints when it opens, with chats resolvable, so it is neither opened nor repointed here. */
   redriveRestoredStructuredMail(): void {
@@ -132,6 +144,7 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
    */
   async maintainOrchestrationDbForQuit(convert: boolean): Promise<IncrementalConversion> {
     this.restoredMailRedrive.stop()
+    this.mailPointerRepointScheduler.clear()
     const db = this._orchestrationDb
     if (!db || db.db.isTransaction) {
       return { kind: 'none' }
@@ -179,6 +192,7 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
     this.orchestrationFederation.resetForDatabaseChange()
     this.mailPointerRepointScheduler.clear()
     this.restoredMailRedrive.stop()
+    this.coordinatorBindRedrive.reset()
     this._orchestrationDb = db
     this.bindMailHandBack(db)
     this.bindCrewChanges(db)
@@ -206,6 +220,12 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
     // Nobody asleep: a read can release no sleeping-mail hold, so it costs nothing extra.
     db.mailReadWanted = () => this.owesAnySleepingMail()
     db.mailHandBackListener = (handBack) => this.offerHandedBackMail(db, handBack)
+    db.runCoordinatorBoundListener = (runId) => {
+      if (this._orchestrationDb !== db) {
+        return
+      }
+      this.coordinatorBindRedrive.schedule(db, runId)
+    }
   }
 
   /** Wakes the Run for helper mail its creator's settlement moved there, once that committed. */
