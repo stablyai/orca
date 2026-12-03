@@ -80,8 +80,12 @@ export async function resolvePairedWorktreeId(
     deps.serverRows.refresh(environmentId, host).catch(() => undefined),
     PAIRED_WORKTREE_LOOKUP_FETCH_TIMEOUT_MS
   )
-  const postListing = refreshed ?? (await deps.hosts.list())
-  const current = postListing.environments.find((environment) => environment.id === environmentId)
+  // A failed or timed-out refresh leaves the last successful rows in place; those may name a
+  // checkout the server has already replaced, so a call this one did not confirm cannot answer.
+  if (refreshed === undefined) {
+    return null
+  }
+  const current = refreshed.environments.find((environment) => environment.id === environmentId)
   // The request belongs to the pairing that admitted its fetch.
   if (!current || relayHostFence(current) !== relayHostFence(host.identity)) {
     return null
