@@ -2760,7 +2760,7 @@
       "hideSleeping": "隐藏休眠项",
       "hideDefaultBranch": "隐藏默认分支",
       "hideAutomationWorkspaces": "隐藏自动化创建的工作区",
-      "hideCliWorkspaces": "隐藏 CLI 创建的",
+      "hideCliWorkspaces": "隐藏 CLI 创建的工作区",
       "hideOtherDevicesWorkspaces": "隐藏其他客户端工作区",
       "hideNoBranch": "隐藏分离 HEAD"
     },

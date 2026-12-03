@@ -2836,7 +2836,7 @@
       "hideSleeping": "Ocultar en reposo",
       "hideDefaultBranch": "Ocultar rama predeterminada",
       "hideAutomationWorkspaces": "Ocultar creados por automatizaciones",
-      "hideCliWorkspaces": "Hide CLI-created",
+      "hideCliWorkspaces": "Ocultar creados por CLI",
       "hideOtherDevicesWorkspaces": "Ocultar espacios de trabajo de otros clientes",
       "hideNoBranch": "Ocultar HEAD desacoplado"
     },
