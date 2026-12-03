@@ -213,6 +213,7 @@ export function applyJournalSqlSendAdmission(
           messageId: id,
           body: input.body,
           options: input.options,
+          targetSelection: input.targetSelection,
           deliveryMode: operation.deliveryMode,
           unattended: !operation.fromPerson,
           ...(input.origin === 'client' ? { requireAttachments: true as const } : {})
