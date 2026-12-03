@@ -1,6 +1,5 @@
 import {
   botPreviewFacts,
-  botPreviewSignal,
   botStatusNeedsAttention
 } from '../../../src/shared/bots/bot-collapsed-preview'
 import type { Translate } from '../i18n/mobile-i18n'
@@ -44,7 +43,7 @@ import { hostBotFoldKey } from './host-bot-fold-key'
 import { botListsUnderRow } from '../../../src/shared/bots/bot-sidebar-tree'
 import { hostBotsKey } from './host-bots-read'
 import { hostBotTreeKey, type HostBotChatTrees } from './bot-chat-tree-reads'
-import { mobileBotRowNeedsYou } from './mobile-bot-row-line'
+import { hostBotListingAsleep, mobileBotRowNeedsYou } from './mobile-bot-row-line'
 
 export type HostBotSectionInputs = {
   sortBy?: WorkspaceSortBy
@@ -318,8 +317,6 @@ export function drawHostBotEntries(
     }
     const latestChat = listing.lastChatActivityAt?.[bot.id] ?? 0
     const asking = mobileBotRowNeedsYou(botFacts.line, home.row.agents ?? [], now) > 0
-    // As on the desktop: nothing live, asking or unread (a down host shows none), and not open.
-    const idle = botPreviewSignal(preview) === null && !botFacts.line.itemsNeedingYou
     drawn.push({
       entry,
       items: [botRow, ...(listsUnder ? shownLines : [])],
@@ -340,8 +337,7 @@ export function drawHostBotEntries(
         ...(offline ? { status: 'inactive' as const, attention: false, unread: false } : {})
       },
       activity: {
-        asleep:
-          (Boolean(offline) || idle) && ![drawnHome, ...lines].some((line) => line.row.isActive),
+        asleep: hostBotListingAsleep(offline, preview, botFacts.line, [drawnHome, ...lines]),
         needsYou: !offline && (preview.attention || asking),
         working: !offline && status === 'working',
         activityAt: Math.max(latestChat, activityAt([home.row, ...workers]))
