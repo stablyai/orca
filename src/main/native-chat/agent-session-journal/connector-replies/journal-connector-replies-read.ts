@@ -7,16 +7,24 @@ import {
 
 // The reply outbox's reads (design item 125 §3), on the journal's reader workers.
 
-/** Rows not yet accepted: unfilled, or filled and unsent; one session's, or every one. */
+/** Rows not yet accepted: unfilled, or filled and unsent; one session's, or every one. In key
+ *  order, so every reader sees them the same way. */
 export function readJournalConnectorReplies(
   db: Database.Database,
   sessionId?: string
 ): JournalConnectorReplyRow[] {
   const rows =
     sessionId === undefined
-      ? db.prepare('SELECT * FROM journal_connector_replies WHERE sent_at IS NULL').all()
+      ? db
+          .prepare(
+            'SELECT * FROM journal_connector_replies WHERE sent_at IS NULL ORDER BY account,delivery_id'
+          )
+          .all()
       : db
-          .prepare('SELECT * FROM journal_connector_replies WHERE session_id=? AND sent_at IS NULL')
+          .prepare(
+            `SELECT * FROM journal_connector_replies WHERE session_id=? AND sent_at IS NULL
+              ORDER BY account,delivery_id`
+          )
           .all(sessionId)
   return rows.map(replyRowOf)
 }
