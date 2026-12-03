@@ -41,6 +41,12 @@ export function useEmulatorPaneControls(worktreeId: string, onRotateSettled?: ()
     [worktreeId]
   )
 
+  // Seeds the toggle from the device, so a landscape tablet's first press goes to portrait.
+  const syncVisualOrientation = useCallback((orientation: EmulatorDeviceVisualOrientation) => {
+    nextRotateOrientationRef.current = orientation === 'landscape' ? 'portrait' : 'landscape_left'
+    setVisualOrientation(orientation)
+  }, [])
+
   const sendRotate = useCallback(async () => {
     const orientation = nextRotateOrientationRef.current
     const epoch = visualOrientationEpochRef.current
@@ -52,18 +58,23 @@ export function useEmulatorPaneControls(worktreeId: string, onRotateSettled?: ()
       return null
     }
     const nextVisualOrientation = orientation === 'landscape_left' ? 'landscape' : 'portrait'
-    setVisualOrientation(nextVisualOrientation)
-    nextRotateOrientationRef.current =
-      orientation === 'landscape_left' ? 'portrait' : 'landscape_left'
+    syncVisualOrientation(nextVisualOrientation)
     onRotateSettled?.()
     return nextVisualOrientation
-  }, [onRotateSettled, worktreeId])
+  }, [onRotateSettled, syncVisualOrientation, worktreeId])
 
   const resetVisualOrientation = useCallback(() => {
     visualOrientationEpochRef.current += 1
-    nextRotateOrientationRef.current = 'landscape_left'
-    setVisualOrientation('portrait')
-  }, [])
+    syncVisualOrientation('portrait')
+  }, [syncVisualOrientation])
 
-  return { sendTap, sendButton, sendGesture, sendRotate, visualOrientation, resetVisualOrientation }
+  return {
+    sendTap,
+    sendButton,
+    sendGesture,
+    sendRotate,
+    visualOrientation,
+    resetVisualOrientation,
+    syncVisualOrientation
+  }
 }

@@ -1,6 +1,7 @@
 import type { AndroidCommandRunner } from './android-command-runner'
 import type { AndroidSdkPaths } from './android-sdk-discovery'
 import { ensureAdbOk } from './android-adb-result'
+import { parseWmSize } from './adb-devices'
 import {
   androidButtonKeycode,
   normalizedToDevicePixels,
@@ -107,13 +108,18 @@ export async function androidRotate(
   serial: string,
   orientation: string
 ): Promise<void> {
-  ensureAdbOk(
+  // The same shell reads the base display size, so finding rotation 0 adds no adb round trip.
+  const { stdout } = ensureAdbOk(
     await runner(
       sdk.adb,
-      androidShellArgs(serial, ['settings', 'put', 'system', 'accelerometer_rotation', '0'])
+      androidShellArgs(serial, ['settings put system accelerometer_rotation 0 && wm size'])
     ),
     'adb rotate'
   )
+  const baseSize = parseWmSize(stdout)
+  // user_rotation counts from the panel's natural orientation, and DisplayRotation.configure
+  // makes a landscape panel's portrait ROTATION_270, so portrait-natural codes shift by three.
+  const naturalOffset = baseSize && baseSize.width > baseSize.height ? 3 : 0
   ensureAdbOk(
     await runner(
       sdk.adb,
@@ -122,7 +128,7 @@ export async function androidRotate(
         'put',
         'system',
         'user_rotation',
-        String(orientationToRotation(orientation))
+        String((orientationToRotation(orientation) + naturalOffset) % 4)
       ])
     ),
     'adb rotate'
