@@ -12,7 +12,8 @@
  * "A new document" is checked, not assumed: going back can show the very document Orca filled
  * again, restored whole from Chromium's back/forward cache (fields and the page's own memory). So
  * once a tab had a fill, every document it shows afterwards is asked whether Orca filled it, and
- * script and value reads wait for the answer (see browser-password-agent-document.ts).
+ * script and value reads wait for the answer (see browser-password-agent-document.ts). A document
+ * that does not answer, asked twice, is treated as that one until the tab loads another document.
  *
  * Both checks and both marks run synchronously, so a script command and a fill can never both pass.
  */
@@ -36,6 +37,8 @@ type PageGuard = {
   fillMayBeInHistory: boolean
   /** The document check in flight, if any; reads are refused until it answers. */
   pendingDocumentCheck: number | null
+  /** The document check got no answer: this may be the filled document, so reads stay refused. */
+  documentUnanswered: boolean
 }
 
 /** True when the tab's current document says Orca filled it, false when not, null on no answer. */
@@ -47,6 +50,8 @@ const pages = new Map<number, PageGuard>()
 let documentCheck: BrowserPasswordAgentDocumentCheck = askBrowserPasswordAgentDocument
 let nextDocumentCheck = 1
 let nextFill = 1
+// Why one more: a renderer busy past the reply timeout once usually answers the next question.
+const DOCUMENT_CHECK_TRIES = 2
 
 function guardFor(webContentsId: number): PageGuard {
   const existing = pages.get(webContentsId)
@@ -59,7 +64,8 @@ function guardFor(webContentsId: number): PageGuard {
     filled: false,
     fills: new Set(),
     fillMayBeInHistory: false,
-    pendingDocumentCheck: null
+    pendingDocumentCheck: null,
+    documentUnanswered: false
   }
   pages.set(webContentsId, guard)
   watchDocument(webContentsId)
@@ -89,24 +95,36 @@ export function browserPasswordAgentDocumentChanged(webContentsId: number): void
   guard.filled = false
   guard.fills.clear()
   guard.pendingDocumentCheck = null
+  guard.documentUnanswered = false
   if (!guard.fillMayBeInHistory) {
     return
   }
   const check = nextDocumentCheck++
   guard.pendingDocumentCheck = check
-  void documentCheck(webContentsId)
-    .catch(() => null)
-    .then((vaultFilled) => {
-      // A later navigation or fill owns the guard now.
-      if (guard.pendingDocumentCheck !== check) {
-        return
-      }
+  void checkDocument(webContentsId, guard, check)
+}
+
+async function checkDocument(
+  webContentsId: number,
+  guard: PageGuard,
+  check: number
+): Promise<void> {
+  for (let tries = 0; tries < DOCUMENT_CHECK_TRIES; tries++) {
+    const vaultFilled = await documentCheck(webContentsId).catch(() => null)
+    // A later navigation owns the guard now.
+    if (guard.pendingDocumentCheck !== check) {
+      return
+    }
+    if (vaultFilled !== null) {
       guard.pendingDocumentCheck = null
-      // No answer means no Orca preload in this document, so it cannot be the one Orca filled.
-      if (vaultFilled === true) {
-        guard.filled = true
-      }
-    })
+      guard.filled = vaultFilled
+      return
+    }
+  }
+  guard.pendingDocumentCheck = null
+  // No answer is not a no: a slow or stuck renderer may hold the filled document. The next
+  // document the tab loads is asked afresh, so this lasts only as long as this document.
+  guard.documentUnanswered = true
 }
 
 function filledError(what: string, guard: PageGuard): BrowserError {
@@ -116,6 +134,12 @@ function filledError(what: string, guard: PageGuard): BrowserError {
       `${what} is blocked for a moment: this tab had a saved password filled, and Orca is checking that the page it just showed is not that one. Try again in a second.`
     )
   }
+  if (guard.documentUnanswered && !guard.filled && guard.fills.size === 0) {
+    return new BrowserError(
+      BROWSER_PASSWORD_FILLED_PAGE_CODE,
+      `${what} is blocked on this page: this tab had a saved password filled, and the page did not answer whether it is the one Orca filled. It is allowed again after the tab loads another page.`
+    )
+  }
   return new BrowserError(
     BROWSER_PASSWORD_FILLED_PAGE_CODE,
     `${what} is blocked on this page because Orca filled a saved password into it. It is allowed again after the page loads a new document (for example after the sign-in submits).`
@@ -123,7 +147,12 @@ function filledError(what: string, guard: PageGuard): BrowserError {
 }
 
 function isBlocked(guard: PageGuard): boolean {
-  return guard.filled || guard.fills.size > 0 || guard.pendingDocumentCheck !== null
+  return (
+    guard.filled ||
+    guard.fills.size > 0 ||
+    guard.pendingDocumentCheck !== null ||
+    guard.documentUnanswered
+  )
 }
 
 /**
