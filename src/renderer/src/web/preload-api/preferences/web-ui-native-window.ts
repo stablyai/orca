@@ -20,6 +20,7 @@ export function createWebUiNativeWindowApi() {
     onWindowActiveChanged: () => noopUnsubscribe,
     requestClose: () => {},
     popupMenu: () => {},
+    openSettings: () => {},
     onWindowCloseRequested: () => noopUnsubscribe,
     confirmWindowClose: () => {},
     cancelWindowClose: () => {},

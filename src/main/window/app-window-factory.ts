@@ -32,7 +32,10 @@ import {
 import { windowMaterialOptions } from './presentation/window-material-options'
 import { rememberWindowMaterial } from './presentation/window-material-suppression'
 import { applyAsyncWindowIcon } from './desktop-integration/async-window-icon'
+import { uiZoomFactorFromLevel } from '../../shared/app-lifecycle/windows/ui-zoom-level'
+import { ensureAppWindowChromeIpcInstalled } from './app-window-chrome-ipc'
 import {
+  syncTrafficLightPosition,
   TITLEBAR_CSS_CENTER,
   TRAFFIC_LIGHT_RADIUS,
   TRAFFIC_LIGHT_X
@@ -179,6 +182,7 @@ export function openAppWindow(options: OpenAppWindowOptions): BrowserWindow {
   })
 
   if (!companion) {
+    ensureAppWindowChromeIpcInstalled()
     rememberWindowMaterial(window, windowMaterial)
     window.setMaxListeners(WEB_CONTENTS_MAX_LISTENERS_PER_EVENT)
     window.webContents.setMaxListeners(WEB_CONTENTS_MAX_LISTENERS_PER_EVENT)
@@ -211,9 +215,35 @@ export function openAppWindow(options: OpenAppWindowOptions): BrowserWindow {
   // Apply persisted app zoom or the window always opens at 100%.
   window.webContents.on('dom-ready', () => {
     if (!window.isDestroyed()) {
-      window.webContents.setZoomLevel(nativeSettings?.getUI().uiZoomLevel ?? 0)
+      const level = nativeSettings?.getUI().uiZoomLevel ?? 0
+      window.webContents.setZoomLevel(level)
+      if (!companion && process.platform === 'darwin') {
+        syncTrafficLightPosition(window, uiZoomFactorFromLevel(level))
+      }
     }
   })
+  if (!companion) {
+    window.on('maximize', () => {
+      if (!window.isDestroyed()) {
+        window.webContents.send('window:maximize-changed', true)
+      }
+    })
+    window.on('unmaximize', () => {
+      if (!window.isDestroyed()) {
+        window.webContents.send('window:maximize-changed', false)
+      }
+    })
+    window.on('enter-full-screen', () => {
+      if (!window.isDestroyed()) {
+        window.webContents.send('window:fullscreen-changed', true)
+      }
+    })
+    window.on('leave-full-screen', () => {
+      if (!window.isDestroyed()) {
+        window.webContents.send('window:fullscreen-changed', false)
+      }
+    })
+  }
   // Compare against last app zoom, not live window zoom, so local changes persist until app-wide zoom actually changes.
   let lastFollowedZoomLevel = nativeSettings?.getUI().uiZoomLevel ?? 0
   const unsubscribeUIChanged = nativeSettings?.onUIChanged((ui) => {

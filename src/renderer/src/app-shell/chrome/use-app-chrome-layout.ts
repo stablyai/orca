@@ -5,6 +5,7 @@ import { canShowRightSidebarForView } from '@/components/right-sidebar/visibilit
 import { resolveLeftSidebarStyleVariables } from '@/app-shell/appearance/left-sidebar-appearance'
 import { resolveLeftTitlebarChromeLayout } from '@/app-shell/chrome/titlebar-left-chrome'
 import { selectWorktreeCreationSurfaceShown } from '@/lib/workspace/creation/worktree-creation-surface'
+import { isWorkspaceWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { useAppStore } from '../../store/index'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../shared/workspace/identity/floating-workspace-id'
 import { selectActiveTerminalChromeState } from './active-terminal-chrome-selector'
@@ -22,18 +23,19 @@ export type AppChromeLayout = ReturnType<typeof useAppChromeLayout>
 
 /** Derive titlebar, tab-strip ownership and surface mount decisions from store state. */
 export function useAppChromeLayout() {
+  const workspaceWindowMode = isWorkspaceWindow()
   const activeView = useAppStore((s) => s.activeView)
   const savedSidebarOpen = useAppStore((s) => s.sidebarOpen)
   const sidebarWidth = useAppStore((s) => s.sidebarWidth)
   // With the rail on, a rail page fills the width: the list collapses for layout only and the saved state is kept.
   const listHiddenByRailPage = useAppStore(selectRailPageHidesWorkspaceList)
-  const sidebarOpen = savedSidebarOpen && !listHiddenByRailPage
+  const sidebarOpen = !workspaceWindowMode && savedSidebarOpen && !listHiddenByRailPage
   const rightSidebarOpen = useAppStore((s) => s.rightSidebarOpen)
   const rightSidebarTab = useAppStore((s) => s.rightSidebarTab)
   const rightSidebarExplorerView = useAppStore((s) => s.rightSidebarExplorerView)
   const isFullScreen = useAppStore((s) => s.isFullScreen)
   const settings = useAppStore((s) => s.settings)
-  const appRailVisible = useAppStore(selectAppRailVisible)
+  const appRailVisible = useAppStore(selectAppRailVisible) && !workspaceWindowMode
   const activePendingCreationId = useAppStore((s) => s.activePendingCreationId)
   // Booleans only: App owns this hook, and raw active ids would re-render the whole app on every workspace switch.
   const { hasActiveWorktree, hasTabBar, activeTabCanExpand, effectiveActiveTabExpanded } =
@@ -73,19 +75,28 @@ export function useAppChromeLayout() {
   const creationLayoutActive = useAppStore(selectWorktreeCreationSurfaceShown)
   const workspaceChromeActive =
     activeView === 'terminal' && hasActiveWorktree && !creationLayoutActive
-  // Activity/Space own full pages and hide the workspace sidebar.
+  // Activity/Space own full pages and hide the workspace sidebar; workspace windows have no sidebar.
   const showSidebar =
-    activeView !== 'settings' && activeView !== 'activity' && activeView !== 'space'
+    !workspaceWindowMode &&
+    activeView !== 'settings' &&
+    activeView !== 'activity' &&
+    activeView !== 'space'
   // Tasks/Landing keep sidebar-width chrome when open; creation suppresses stacked chrome.
   const stackedSidebarOpen =
-    !workspaceChromeActive && !creationLayoutActive && showSidebar && sidebarOpen
-  // Creation retains sidebar chrome; workspaceChromeActive gates the workspace tabs.
-  const leftTitlebarChromeLayout = resolveLeftTitlebarChromeLayout({
-    workspaceChromeActive,
-    stackedSidebarOpen,
-    creationLayoutActive,
+    !workspaceWindowMode &&
+    !workspaceChromeActive &&
+    !creationLayoutActive &&
+    showSidebar &&
     sidebarOpen
-  })
+  // Creation retains sidebar chrome; workspaceChromeActive gates the workspace tabs.
+  const leftTitlebarChromeLayout = workspaceWindowMode
+    ? { shouldMount: false, isFloating: false }
+    : resolveLeftTitlebarChromeLayout({
+        workspaceChromeActive,
+        stackedSidebarOpen,
+        creationLayoutActive,
+        sidebarOpen
+      })
 
   // Fit terminals before paint in the width-change frame to avoid transient wrong sizes.
   useLayoutEffect(() => {
@@ -124,9 +135,11 @@ export function useAppChromeLayout() {
     activeTabCanExpand,
     appRailVisible,
     // Tab strips start right of the rail, so they only reserve the header's overhang past it.
-    collapsedSidebarHeaderWidth: appRailVisible
-      ? Math.max(0, collapsedSidebarHeaderWidth - APP_RAIL_WIDTH)
-      : collapsedSidebarHeaderWidth,
+    collapsedSidebarHeaderWidth: workspaceWindowMode
+      ? 0
+      : appRailVisible
+        ? Math.max(0, collapsedSidebarHeaderWidth - APP_RAIL_WIDTH)
+        : collapsedSidebarHeaderWidth,
     creationLayoutActive,
     hasActiveWorktree,
     isFullScreen,
@@ -151,6 +164,7 @@ export function useAppChromeLayout() {
     // Retained workbench panes need a separate visibility condition.
     terminalWorkbenchVisible: workspaceChromeActive,
     titlebarLeftControlsRef,
-    workspaceChromeActive
+    workspaceChromeActive,
+    workspaceWindowMode
   }
 }

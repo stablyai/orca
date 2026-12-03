@@ -11,6 +11,7 @@ import {
   type WindowWorkspaceRef,
   type WorkspaceIdentity
 } from '../../../../../shared/window-ownership/window-claims'
+import type { PreloadWindowKind } from '../../../../../shared/window-ownership/window-identity-arguments'
 import type {
   ClaimResult,
   ClaimTarget,
@@ -18,14 +19,14 @@ import type {
 } from '../../../../../shared/window-ownership/window-ownership-contracts'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-
-const LOCAL_TARGET: RuntimeClientTarget = { kind: 'local' }
 import {
   getExecutionHostIdFromWorktreeHostIdentity,
   getWorktreeIdFromHostIdentity,
   isWorktreeHostIdentity,
   parseWorktreeHostIdentity
 } from '../../../../../shared/worktree/host-qualified-identity'
+
+const LOCAL_TARGET: RuntimeClientTarget = { kind: 'local' }
 
 const EMPTY_SNAPSHOT: WindowOwnershipSnapshot = {
   claims: [],
@@ -75,6 +76,25 @@ export function currentWindowKey(): string {
   return typeof raw === 'string' && raw.length > 0 ? raw : MAIN_WINDOW_KEY
 }
 
+export function currentWindowKind(): PreloadWindowKind {
+  const raw = typeof window !== 'undefined' ? window.api?.ownership?.windowKind : undefined
+  return raw === 'workspace' ||
+    raw === 'project' ||
+    raw === 'tab' ||
+    raw === 'dashboard' ||
+    raw === 'space'
+    ? raw
+    : 'main'
+}
+
+export function isMainWindow(): boolean {
+  return currentWindowKind() === 'main'
+}
+
+export function isWorkspaceWindow(): boolean {
+  return currentWindowKind() === 'workspace'
+}
+
 /** True when main assigned a newly created workspace to a different window than this creator (§5.5, F8). */
 export function isCreatedWorkspaceOwnedElsewhere(ownerWindowKey?: string | null): boolean {
   return (
@@ -86,6 +106,16 @@ export function isCreatedWorkspaceOwnedElsewhere(ownerWindowKey?: string | null)
 
 export function getWindowOwnershipSnapshot(): WindowOwnershipSnapshot {
   return currentSnapshot
+}
+
+export function primaryClaimForCurrentWindow(
+  snapshot: WindowOwnershipSnapshot = currentSnapshot
+): WindowClaim | null {
+  const key = currentWindowKey()
+  if (key === MAIN_WINDOW_KEY) {
+    return null
+  }
+  return snapshot.claims.find((entry) => entry.windowKey === key)?.claims[0] ?? null
 }
 
 export function setWindowOwnershipSnapshot(snapshot: WindowOwnershipSnapshot): void {

@@ -5,6 +5,7 @@ import {
   type WorkspaceIdentity
 } from '../../../shared/window-ownership/window-claims'
 import type {
+  ClaimResult,
   OwnershipReleaseRequest,
   OwnershipReleaseResponse
 } from '../../../shared/window-ownership/window-ownership-contracts'
@@ -49,64 +50,6 @@ function parseReleaseResponse(raw: unknown): OwnershipReleaseResponse | null {
     }
   }
   return { transferId, heldInput }
-}
-
-export function waitUntilDesktopWindowReady(
-  runtime: OrcaRuntimeService,
-  windowKey: string,
-  timeoutMs: number
-): Promise<boolean> {
-  const entry = appWindowByKey(windowKey)
-  if (!entry) {
-    return Promise.resolve(false)
-  }
-  if (runtime.hasLayoutSubscription(windowKey)) {
-    return Promise.resolve(true)
-  }
-  return new Promise<boolean>((resolve) => {
-    let settled = false
-    const win = entry.window
-    const contents = win.webContents
-    const settle = (ready: boolean): void => {
-      if (settled) {
-        return
-      }
-      settled = true
-      clearTimeout(timer)
-      unsubscribeReady()
-      win.off('closed', onFailure)
-      contents.off('destroyed', onFailure)
-      contents.off('render-process-gone', onFailure)
-      contents.off('did-fail-load', onFailLoad)
-      resolve(ready)
-    }
-    const onFailure = (): void => settle(false)
-    const onFailLoad = (
-      _event: Electron.Event,
-      _errorCode: number,
-      _errorDescription: string,
-      _validatedURL: string,
-      isMainFrame: boolean
-    ): void => {
-      if (isMainFrame) {
-        settle(false)
-      }
-    }
-    const unsubscribeReady = runtime.onLayoutSubscriptionReady((readyKey) => {
-      if (readyKey === windowKey) {
-        settle(true)
-      }
-    })
-    const timer = setTimeout(() => settle(false), timeoutMs)
-    timer.unref?.()
-    win.once('closed', onFailure)
-    contents.once('destroyed', onFailure)
-    contents.once('render-process-gone', onFailure)
-    contents.on('did-fail-load', onFailLoad)
-    if (runtime.hasLayoutSubscription(windowKey)) {
-      settle(true)
-    }
-  })
 }
 
 export function installDesktopWindowOwnershipIpc(deps: {
@@ -233,6 +176,14 @@ export function installDesktopWindowOwnershipIpc(deps: {
     }
   )
 
+  ipcMain.removeHandler('ownership:reopenLastClosed')
+  ipcMain.handle('ownership:reopenLastClosed', async (event): Promise<ClaimResult | null> => {
+    if (!isFullTrustWindowSender(event.sender)) {
+      throw new Error('Unauthorized ownership:reopenLastClosed sender')
+    }
+    return runtime.windowOwnership.reopenLastClosedWindow()
+  })
+
   const onReleased = (event: IpcMainEvent, raw: unknown): void => {
     const response = parseReleaseResponse(raw)
     if (!response) {
@@ -270,6 +221,7 @@ export function installDesktopWindowOwnershipIpc(deps: {
       followUpReleases.clear()
       ipcMain.removeHandler('ownership:get')
       ipcMain.removeHandler('ownership:select')
+      ipcMain.removeHandler('ownership:reopenLastClosed')
       ipcMain.removeListener('ownership:released', onReleased)
     }
   }

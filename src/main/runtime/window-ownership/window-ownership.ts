@@ -24,13 +24,16 @@ import type { PersistedRestoreSource, WindowOwnershipPorts } from './window-owne
 import { computeWindowMoveDestinations } from './window-move-destinations'
 import { buildWindowOwnershipList } from './window-ownership-listing'
 import {
+  runGuardedWindowClosing,
+  runReleaseWindowClaims,
+  runWindowClosedTransfer
+} from './window-ownership-close-release'
+import {
   listDeadClaimedWindowKeys,
   reconcileNewProjectWorkspacesSync,
   runFinishRestore,
   runItemGoneMutation,
   runMembershipReconcile,
-  runReleaseWindowClaims,
-  runWindowClosedTransfer,
   syncWindowPtyHolders
 } from './window-ownership-lifecycle'
 import { runFocusWindowOrReopenMain, runReopenLastClosedWindow } from './window-ownership-reopen'
@@ -224,25 +227,23 @@ export class WindowOwnershipService {
     if (windowKey === MAIN_WINDOW_KEY) {
       return
     }
-    await this.enqueueMutation(() => runReleaseWindowClaims({ ...this.baseCtx(), windowKey, item }))
+    await this.enqueueMutation(() =>
+      runReleaseWindowClaims({
+        ...this.baseCtx(),
+        windowKey,
+        item,
+        targetReadyTimeoutMs: this.targetReadyTimeoutMs
+      })
+    )
   }
 
   async handleWindowClosing(windowKey: string, bounds: WindowBoundsRect | null): Promise<void> {
-    if (
-      windowKey === MAIN_WINDOW_KEY ||
-      this.state.frozenForQuit ||
-      this.state.closingWindows.has(windowKey)
-    ) {
-      return
-    }
-    this.state.closingWindows.add(windowKey)
-    try {
-      await this.enqueueMutation(() =>
-        runWindowClosedTransfer({ ...this.baseCtx(), windowKey, bounds, skipQuiesce: false })
-      )
-    } finally {
-      this.state.closingWindows.delete(windowKey)
-    }
+    await runGuardedWindowClosing({
+      ...this.baseCtx(),
+      windowKey,
+      bounds,
+      enqueueMutation: (task) => this.enqueueMutation(task)
+    })
   }
 
   async handleWindowUnregistered(
@@ -283,7 +284,6 @@ export class WindowOwnershipService {
     if (this.state.claimsByWindow.size === 0) {
       return
     }
-    // Coalesce O(rows) lineage/membership planning to once per task (R3).
     this.membershipDirtyVersion += 1
     if (this.membershipReconcileQueued) {
       return
@@ -325,7 +325,6 @@ export class WindowOwnershipService {
   private baseCtx() {
     return { state: this.state, ports: this.ports, quiesceTimeoutMs: this.quiesceTimeoutMs }
   }
-
   private enqueueMutation(task: () => Promise<void>): Promise<void> {
     const next = this.mutationQueue.then(task, task)
     this.mutationQueue = next.then(

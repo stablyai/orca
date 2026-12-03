@@ -174,14 +174,16 @@ export async function executeClaimMutationReconcile(params: {
   readonly quiesceTimeoutMs: number
   readonly skipQuiesceForWindows?: ReadonlySet<string>
   readonly skipCloseWindows?: boolean
-}): Promise<void> {
+  readonly closedItem?: WindowClaim
+  readonly closingFromWindowKey?: string
+}): Promise<boolean> {
   const { state, ports, mutate, quiesceTimeoutMs } = params
   const previewMutation = mutate(state.currentWindowClaims())
   const previewPlan = state.planMutation(ports, previewMutation.windows)
   const locked = new Set<WorkspaceIdentity>(previewPlan.diff.changes.map((c) => c.workspace))
   state.lockWorkspaces(locked)
   try {
-    await quiesceAndCommitLoop({
+    const result = await quiesceAndCommitLoop({
       state,
       ports,
       initialChanges: previewPlan.diff.changes,
@@ -196,11 +198,14 @@ export async function executeClaimMutationReconcile(params: {
           heldInputByPty,
           reason: params.reason,
           skipCloseWindows: params.skipCloseWindows,
+          closedItem: params.closedItem,
+          closingFromWindowKey: params.closingFromWindowKey,
           quiescedWorkspacesBySource,
           skipQuiesceForWindows: params.skipQuiesceForWindows,
           allowReQuiesce
         })
     })
+    return result.ok
   } finally {
     state.unlockWorkspaces(locked)
   }

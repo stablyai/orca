@@ -11,7 +11,6 @@ import {
   claimItemIdentity,
   cloneWindowClaim,
   hasProjectClaim,
-  type WindowClaim,
   type WindowClaims,
   type WorkspaceIdentity
 } from '../../../shared/window-ownership/window-claims'
@@ -20,7 +19,6 @@ import {
   desiredOwners,
   diffWorkspaceOwners
 } from '../../../shared/window-ownership/window-owner-resolution'
-import type { WindowBoundsRect } from '../../../shared/window-ownership/window-ownership-contracts'
 import type { WindowOwnershipPorts } from './window-ownership-ports'
 import type { WindowOwnershipState } from './window-ownership-state'
 import { executeClaimMutationReconcile } from './window-ownership-transfer'
@@ -166,58 +164,6 @@ export async function runFinishRestore(params: {
   }
   // Reconcile restored project windows whose rows arrived before they opened (F2).
   await runMembershipReconcile({ state, ports, quiesceTimeoutMs })
-}
-
-export async function runReleaseWindowClaims(params: {
-  readonly state: WindowOwnershipState
-  readonly ports: WindowOwnershipPorts
-  readonly windowKey: string
-  readonly item?: WindowClaim
-  readonly quiesceTimeoutMs: number
-}): Promise<void> {
-  const { state, ports, windowKey, item, quiesceTimeoutMs } = params
-  if (!state.claimsByWindow.has(windowKey)) {
-    return
-  }
-  const preview = releaseWindowClaims(state.currentWindowClaims(), windowKey, item)
-  if (preview.affectedWindowKeys.length === 0) {
-    return
-  }
-  await executeClaimMutationReconcile({
-    state,
-    ports,
-    mutate: (current) => releaseWindowClaims(current, windowKey, item),
-    reason: 'release',
-    quiesceTimeoutMs
-  })
-}
-
-export async function runWindowClosedTransfer(params: {
-  readonly state: WindowOwnershipState
-  readonly ports: WindowOwnershipPorts
-  readonly windowKey: string
-  readonly bounds: WindowBoundsRect | null
-  readonly quiesceTimeoutMs: number
-  readonly skipQuiesce: boolean
-}): Promise<void> {
-  const { state, ports, windowKey, bounds, quiesceTimeoutMs, skipQuiesce } = params
-  const claims = state.claimsByWindow.get(windowKey)
-  if (state.frozenForQuit || !claims || claims.length === 0) {
-    return
-  }
-  state.rememberClosedWindow(
-    claims,
-    skipQuiesce ? bounds : (bounds ?? ports.windows.getBounds(windowKey))
-  )
-  await executeClaimMutationReconcile({
-    state,
-    ports,
-    mutate: (current) => releaseWindowClaims(current, windowKey),
-    reason: 'window-closed',
-    quiesceTimeoutMs,
-    ...(skipQuiesce ? { skipQuiesceForWindows: new Set([windowKey]) } : {}),
-    skipCloseWindows: true
-  })
 }
 
 export async function runItemGoneMutation(params: {

@@ -79,10 +79,17 @@ function createFakeHarness(options?: {
   >()
   const closedWindows: string[] = []
   const destroyedWindows: string[] = []
+  const openRequests: { kind: string; windowKey: string; bounds?: unknown }[] = []
   const releaseRequests: { windowKey: string; workspaces: readonly WorkspaceIdentity[] }[] = []
   const releaseAborts: { windowKey: string; transferId: string }[] = []
   const moveFailures: { windowKey: string; workspaces: readonly WorkspaceIdentity[] }[] = []
-  const movedNotices: { windowKey: string; from: string; to: string; reason: string }[] = []
+  const movedNotices: {
+    windowKey: string
+    from: string
+    to: string
+    reason: string
+    closedItem?: WindowClaim
+  }[] = []
   const portCallbacks: {
     onMovePty?: (ptyId: string, toWindowKey: string) => void
     onPublishLayout?: (workspaces: readonly WorkspaceIdentity[]) => void
@@ -98,6 +105,7 @@ function createFakeHarness(options?: {
         if (options?.openSucceeds === false) {
           return false
         }
+        openRequests.push({ kind: req.kind, windowKey: req.windowKey, bounds: req.bounds })
         liveWindows.add(req.windowKey)
         if (options?.readySucceeds !== false) {
           readyWindows.add(req.windowKey)
@@ -132,7 +140,8 @@ function createFakeHarness(options?: {
           windowKey,
           from: notice.fromWindowKey,
           to: notice.toWindowKey,
-          reason: notice.reason
+          reason: notice.reason,
+          ...(notice.closedItem ? { closedItem: notice.closedItem } : {})
         })
       },
       sendMoveFailed: (windowKey, notice) => {
@@ -198,6 +207,7 @@ function createFakeHarness(options?: {
   const service = new WindowOwnershipService(ports)
   return {
     service,
+    ports,
     liveWindows,
     readyWindows,
     holders,
@@ -206,6 +216,7 @@ function createFakeHarness(options?: {
     persistedPayloads,
     closedWindows,
     destroyedWindows,
+    openRequests,
     releaseRequests,
     releaseAborts,
     moveFailures,

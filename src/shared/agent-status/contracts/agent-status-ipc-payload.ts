@@ -108,6 +108,8 @@ export type AgentStatusIpcPayload = ParsedAgentStatusPayload & {
   isReplay?: boolean
   /** Main sends side-effect authority to one window; non-owning windows update status UI only. */
   observeOnly?: true
+  /** Set on the pinned fallback window while the owning main window is closed so alerts still fire. */
+  ownerWindowClosed?: true
   /** Present on rows the structured session host projects; `owned` keeps them fresh past the
    *  staleness window because the host still runs the provider child. */
   structuredHost?: StructuredHostStatus

@@ -6,6 +6,7 @@ import {
 } from '../../../../shared/workspace-view/sleeping-workspace-visibility'
 import { DEFAULT_STATUS_BAR_ITEMS } from '../../../../shared/status-bar/status-bar-defaults'
 import { DEFAULT_WORKTREE_CARD_PROPERTIES } from '../../../../shared/worktree/row-display/card-properties'
+import { isWorkspaceWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import type { PersistedUIState } from '../../../../shared/orca-profiles/persisted-ui-state-types'
 
 export function hydratePersistedUIAfterStartupRead({
@@ -24,7 +25,11 @@ export function hydratePersistedUIAfterStartupRead({
   // Before any catalog merge, so a server that still lists a removed project cannot re-add it.
   seedPendingRuntimeRepoRemovals(persistedUI.pendingRuntimeRepoRemovals)
   replayPendingRuntimeRepoRemovalsForReadyServers()
-  hydratePersistedUI(persistedUI, 'startup')
+  // Workspace windows always show their workspace workbench, never main-only top-level pages.
+  hydratePersistedUI(
+    isWorkspaceWindow() ? { ...persistedUI, activeView: 'terminal' } : persistedUI,
+    'startup'
+  )
   return true
 }
 

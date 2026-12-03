@@ -7,6 +7,8 @@ import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execu
 import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { activateAndRevealWorkspace } from '@/lib/workspace/activation/worktree-activation'
 import { startWindowOwnershipClientSync } from '@/lib/workspace/ownership/window-ownership-client'
+import { installWindowOwnershipSelectionSync } from '@/runtime/window-ownership/window-ownership-selection-sync'
+import { registerWindowOwnershipMovedToast } from '@/runtime/window-ownership/window-ownership-moved-toast'
 import { emitBotsChangedWindowEvent } from '@/lib/bots-changed-window-event'
 import { emitPeerMailReturnedWindowEvent } from '@/lib/peer-mail-returned-window-event'
 import { emitMcpServersChangedWindowEvent } from '@/lib/mcp-servers-changed-window-event'
@@ -60,6 +62,7 @@ import { registerTerminalPaneRevealIpcBridge } from './terminal/terminal-pane-re
 import { registerAgentPaneActivityIpcBridge } from '../../components/activity/paired-clients/agent-pane-activity-ipc-bridge'
 import { registerTerminalUiRoutingIpcBridge } from './terminal/terminal-ui-routing-ipc-bridge'
 import { registerUpdaterStatusIpcBridge } from './native-app/updater-status-ipc-bridge'
+import { registerWindowOwnershipDraftHandoff } from '../../runtime/window-ownership/window-ownership-draft-handoff'
 import { createWorktreeEventRuntime } from './workspace-catalog/worktree-event-runtime'
 import { registerWorkspaceShortcutIpcBridge } from '../app-commands/workspace-shortcut-ipc-bridge'
 import { registerZoomIpcBridge } from './native-app/zoom-ipc-bridge'
@@ -175,6 +178,9 @@ export function installAppLifetimeIpcEvents(): () => void {
   registerBotDeepLinkIpcBridge(unsubs)
   registerWslAccountNoticeIpcBridge(unsubs)
   startWindowOwnershipClientSync(unsubs)
+  installWindowOwnershipSelectionSync(unsubs)
+  registerWindowOwnershipDraftHandoff(unsubs)
+  registerWindowOwnershipMovedToast(unsubs)
   unsubs.push(
     window.api.ui.onActivateWorktree(
       ({

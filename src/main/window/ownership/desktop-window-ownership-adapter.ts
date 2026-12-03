@@ -12,10 +12,8 @@ import { appWindowByKey, fullAppWindows, onAppWindowsChanged } from '../app-wind
 import { ownerWindow, sendToAllFullWindows } from '../app-window-routing'
 import { setWorkspaceOwnerWindowResolver } from '../workspace-window-owner'
 import { appWindowList } from '../window-list/app-window-list-coordinator'
-import {
-  installDesktopWindowOwnershipIpc,
-  waitUntilDesktopWindowReady
-} from './desktop-window-ownership-ipc'
+import { installDesktopWindowOwnershipIpc } from './desktop-window-ownership-ipc'
+import { waitUntilDesktopWindowReady } from './desktop-window-readiness'
 import { registerDesktopWindowOwnershipRestore } from './desktop-window-ownership-restore'
 import { createSecondaryFullWindowOpener, safeWindowBoundsOf } from './secondary-full-window-opener'
 import { openMainWindowIfAvailable } from './workspace-selection'
@@ -133,9 +131,12 @@ export function installDesktopWindowOwnershipAdapter(
         if (!entry) {
           return
         }
+        // Quiesce already flushed drafts before commit; destroy directly so no unload prompt can trap a released pop-out.
         bypassCloseKeys.add(windowKey)
         try {
-          entry.window.close()
+          if (!entry.window.isDestroyed()) {
+            entry.window.destroy()
+          }
         } finally {
           bypassCloseKeys.delete(windowKey)
         }

@@ -13,6 +13,7 @@ import type {
   WorkspaceOwnerTransferBatch
 } from '../../../shared/window-ownership/window-owner-resolution'
 import type { TransferReason } from '../../../shared/window-ownership/window-ownership-contracts'
+import { sendOwnershipMovedNotices } from './window-ownership-commit-notices'
 import type { WindowOwnershipPorts } from './window-ownership-ports'
 import type { WindowOwnershipState } from './window-ownership-state'
 
@@ -159,6 +160,8 @@ export function commitOwnershipTransferSync(params: {
     diff: WorkspaceOwnerDiff
   ) => { readonly windowKey: string; readonly view: WindowOwnershipView } | undefined
   readonly skipCloseWindows?: boolean
+  readonly closedItem?: WindowClaim
+  readonly closingFromWindowKey?: string
   readonly quiescedWorkspacesBySource?: ReadonlyMap<string, ReadonlySet<WorkspaceIdentity>>
   readonly skipQuiesceForWindows?: ReadonlySet<string>
   readonly allowReQuiesce?: boolean
@@ -303,24 +306,13 @@ export function commitOwnershipTransferSync(params: {
 
   // 6. Broadcast updated snapshot and send moved notices.
   ports.windows.broadcastChanged(state.claimsSnapshot())
-  for (const batch of applicableBatches) {
-    const notice = {
-      workspaces: batch.workspaces,
-      fromWindowKey: batch.fromWindowKey,
-      toWindowKey: batch.toWindowKey,
-      reason: params.reason
-    }
-    if (ports.windows.isLive(batch.fromWindowKey)) {
-      ports.windows.sendMoved(batch.fromWindowKey, notice)
-    }
-    if (
-      params.reason === 'window-closed' &&
-      batch.toWindowKey !== batch.fromWindowKey &&
-      ports.windows.isLive(batch.toWindowKey)
-    ) {
-      ports.windows.sendMoved(batch.toWindowKey, notice)
-    }
-  }
+  sendOwnershipMovedNotices({
+    ports,
+    batches: applicableBatches,
+    reason: params.reason,
+    closedItem: params.closedItem,
+    closingFromWindowKey: params.closingFromWindowKey
+  })
 
   return { ok: true, appliedChanges: applicableChanges }
 }
