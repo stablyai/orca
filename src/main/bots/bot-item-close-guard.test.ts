@@ -1,0 +1,315 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { PersistedState } from '../../shared/orca-profiles/persisted-state-types'
+import type { PRInfo } from '../../shared/github/pull-requests/pull-request-types'
+import { BotItemsStore } from './bot-items-store'
+import { BotItemLinkJoin } from './bot-items-link-join'
+import type { BotWorkRuntime } from './bot-work-runtime'
+import type { LivePrCheckResult } from './bot-item-close-guard'
+import { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
+import { BOT_ITEMS_WRITE_METHODS } from '../runtime/rpc/methods/bots-items-write-methods'
+import type * as WriteSupport from '../runtime/rpc/methods/bots-items-write-support'
+import type * as CloseActsFor from '../runtime/rpc/methods/bots-items-close-acts-for'
+
+const BOT = { kind: 'bot', botId: 'bot-1', chatId: 'chat-1' } as const
+
+vi.mock('../runtime/rpc/methods/bots-items-write-support', async (actual) => ({
+  ...(await actual<typeof WriteSupport>()),
+  writerOf: () => ({
+    bot: { id: BOT.botId },
+    actor: BOT,
+    sessionId: BOT.chatId,
+    source: { kind: 'home', title: 'Home Chat' }
+  }),
+  writeResult: async (_ctx: unknown, outcome: unknown) => outcome
+}))
+
+vi.mock('../runtime/rpc/methods/bots-items-close-acts-for', async (actual) => ({
+  ...(await actual<typeof CloseActsFor>()),
+  closingChatActsFor: async () => [{ kind: 'owner' }]
+}))
+
+const doneMethod = BOT_ITEMS_WRITE_METHODS.find((m) => m.name === 'bots.items.done')!
+const cancelMethod = BOT_ITEMS_WRITE_METHODS.find((m) => m.name === 'bots.items.cancel')!
+const setMethod = BOT_ITEMS_WRITE_METHODS.find((m) => m.name === 'bots.items.set')!
+
+type TestAutomation = { id: string; name: string; enabled: boolean; on: [] }
+
+function prInfo(
+  number: number,
+  state: PRInfo['state'],
+  title = `PR #${number}`
+): { data: PRInfo; fetchedAt: number } {
+  return {
+    data: {
+      number,
+      title,
+      url: `https://github.com/stablyai/orca/pull/${number}`,
+      state,
+      checksStatus: 'success',
+      updatedAt: '2026-12-01T00:00:00Z',
+      mergeable: 'MERGEABLE'
+    },
+    fetchedAt: 1_000
+  }
+}
+
+describe('bot item close guard and link transfer on cancel', () => {
+  let db: OrchestrationDb
+  let store: BotItemsStore
+
+  beforeEach(() => {
+    db = new OrchestrationDb(':memory:')
+    store = BotItemsStore.open(':memory:')
+  })
+
+  afterEach(() => {
+    store.dispose()
+    db.close()
+  })
+
+  function makeWorker(state: 'running' | 'completed' | 'failed'): string {
+    const task = db.createTask({ runId: 'run_legacy_local', spec: 'Work on PR' })
+    const { dispatch } = db.createStartingWorkerDispatch({
+      creator: { kind: 'system' },
+      maxDepth: 10,
+      taskId: task.id,
+      startOptions: { agent: 'codex' }
+    })
+    if (state === 'completed') {
+      db.completeDispatch(dispatch.id)
+    } else if (state === 'failed') {
+      db.failDispatch(dispatch.id, 'Exited', { workerProcessExited: true })
+    }
+    return dispatch.id
+  }
+
+  function createHarness(
+    options: {
+      prCache?: PersistedState['githubCache']['pr']
+      automations?: TestAutomation[]
+      refreshPr?: (ref: string) => Promise<LivePrCheckResult | null>
+    } = {}
+  ) {
+    let cache: PersistedState['githubCache'] = { pr: options.prCache ?? {}, issue: {} }
+    const automations = options.automations ?? []
+    const refreshPr = vi.fn(options.refreshPr ?? (async () => null))
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: tests exercise real BotItemLinkJoin with in-memory DB.
+    const workRuntime = {
+      getOrchestrationDb: () => db,
+      getOrchestrationFleetAgentStatusSnapshot: () => []
+    } as unknown as BotWorkRuntime
+    const join = new BotItemLinkJoin(
+      workRuntime,
+      () => cache,
+      () => automations
+    )
+
+    const remote = {
+      byNumber: async (n: number) => store.byNumber(n),
+      get: async (uid: string) => store.get(uid),
+      links: async (uid: string) => store.links(uid),
+      close: async (...args: Parameters<BotItemsStore['close']>) => store.close(...args),
+      set: async (...args: Parameters<BotItemsStore['set']>) => store.set(...args)
+    }
+
+    const botItems = {
+      store: () => remote,
+      views: (items: { uid: string }[]) =>
+        Promise.all(
+          items.map(async (item) => {
+            const rawLinks = store.links(item.uid)
+            const dispatchRefs = rawLinks.flatMap((l) => (l.kind === 'dispatch' ? [l.ref] : []))
+            const workers = await join.readLinkedWorkers(dispatchRefs)
+            return {
+              uid: item.uid,
+              links: rawLinks.map((l) => join.linkView(l, workers.get(l.ref)))
+            }
+          })
+        ),
+      refreshPrState: (ref: string) => refreshPr(ref)
+    }
+
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: handlers only access these runtime fields.
+    const context = {
+      runtime: {
+        botItems,
+        getOrchestrationDb: () => db,
+        bots: { list: () => [{ id: BOT.botId, name: 'Builder' }] },
+        showAutomation: (id: string) => {
+          const found = automations.find((a) => a.id === id)
+          if (!found) {
+            throw new Error('not found')
+          }
+          return found
+        }
+      }
+    } as unknown as Parameters<typeof doneMethod.handler>[1]
+
+    const addItem = (
+      title: string,
+      links: { kind: 'dispatch' | 'pr' | 'url' | 'file' | 'automation'; ref: string }[] = [],
+      status: 'planned' | 'working' = 'working'
+    ) => {
+      const { uid } = store.add(
+        {
+          ownerBotId: BOT.botId,
+          chatId: BOT.chatId,
+          source: { kind: 'home', title: 'Home Chat' },
+          title,
+          status,
+          links
+        },
+        BOT
+      )
+      return store.get(uid)!
+    }
+
+    return {
+      context,
+      refreshPr,
+      addItem,
+      getCache: () => cache,
+      setCache: (next: PersistedState['githubCache']) => {
+        cache = next
+      }
+    }
+  }
+
+  it('blocks done and cancel on open/draft PRs, live workers, and active waits with actionable guidance', async () => {
+    const liveWorker = makeWorker('running')
+    const h = createHarness({
+      prCache: { 'repo#open': prInfo(54340, 'draft', 'Open PR') },
+      automations: [{ id: 'auto_1', name: 'Watch PR #54340', enabled: true, on: [] }],
+      refreshPr: async (ref) => ({
+        kind: 'found',
+        ref,
+        number: 54340,
+        url: 'https://github.com/stablyai/orca/pull/54340',
+        state: 'draft',
+        title: 'Open PR'
+      })
+    })
+    const item = h.addItem('Ship guard', [
+      { kind: 'pr', ref: 'stablyai/orca#54340' },
+      { kind: 'dispatch', ref: liveWorker },
+      { kind: 'automation', ref: 'auto_1' }
+    ])
+
+    await expect(
+      doneMethod.handler({ item: String(item.number) }, h.context)
+    ).rejects.toMatchObject({
+      code: 'item_has_open_work',
+      message: expect.stringMatching(
+        /stablyai\/orca#54340 \(draft\)[\s\S]*Live worker: dispatch:[\s\S]*Active wait: automation:auto_1[\s\S]*--force --reason/
+      )
+    })
+    expect(store.getStatus(item.uid)).toBe('working')
+
+    await expect(
+      cancelMethod.handler({ item: String(item.number), reason: 'Dropped' }, h.context)
+    ).rejects.toMatchObject({
+      code: 'item_has_open_work',
+      message: expect.stringMatching(/--force/)
+    })
+    expect(store.getStatus(item.uid)).toBe('working')
+
+    await expect(
+      setMethod.handler({ item: String(item.number), status: 'done' }, h.context)
+    ).rejects.toMatchObject({ code: 'item_has_open_work' })
+    expect(store.getStatus(item.uid)).toBe('working')
+  })
+
+  it('refreshes stale cached open PR once and allows close when PR is actually merged', async () => {
+    const h = createHarness({
+      prCache: { 'repo#merged': prInfo(53870, 'open', 'Already merged') },
+      refreshPr: async (ref) => ({
+        kind: 'found',
+        ref,
+        number: 53870,
+        url: 'https://github.com/stablyai/orca/pull/53870',
+        state: 'merged',
+        title: 'Already merged'
+      })
+    })
+    const item = h.addItem('Landed PR', [{ kind: 'pr', ref: 'stablyai/orca#53870' }])
+
+    await doneMethod.handler({ item: String(item.number), note: 'Merged on main' }, h.context)
+    expect(h.refreshPr).toHaveBeenCalledTimes(1)
+    expect(store.getStatus(item.uid)).toBe('done')
+  })
+
+  it('refreshes an uncached PR link and blocks when live GitHub reports it open', async () => {
+    const h = createHarness({
+      refreshPr: async (ref) => ({
+        kind: 'found',
+        ref,
+        number: 99999,
+        url: 'https://github.com/stablyai/orca/pull/99999',
+        state: 'open',
+        title: 'Remote PR'
+      })
+    })
+    const item = h.addItem('Remote PR item', [{ kind: 'pr', ref: 'stablyai/orca#99999' }])
+
+    await expect(
+      doneMethod.handler({ item: String(item.number) }, h.context)
+    ).rejects.toMatchObject({ code: 'item_has_open_work' })
+    expect(h.refreshPr).toHaveBeenCalledWith('stablyai/orca#99999')
+  })
+
+  it('skips GitHub refresh for already-merged PRs and allows override with --force --reason', async () => {
+    const h = createHarness({
+      prCache: {
+        'repo#done': prInfo(101, 'merged', 'Done PR'),
+        'repo#other': prInfo(202, 'open', 'External PR')
+      }
+    })
+    const mergedItem = h.addItem('Merged already', [{ kind: 'pr', ref: 'stablyai/orca#101' }])
+    await doneMethod.handler({ item: String(mergedItem.number) }, h.context)
+    expect(h.refreshPr).not.toHaveBeenCalled()
+    expect(store.getStatus(mergedItem.uid)).toBe('done')
+
+    const auditItem = h.addItem('Review-only audit', [{ kind: 'pr', ref: 'stablyai/orca#202' }])
+    await expect(
+      doneMethod.handler({ item: String(auditItem.number), force: true }, h.context)
+    ).rejects.toMatchObject({ code: 'invalid_argument' })
+
+    await doneMethod.handler(
+      {
+        item: String(auditItem.number),
+        force: true,
+        reason: 'Review-only audit on external PR'
+      },
+      h.context
+    )
+    expect(h.refreshPr).not.toHaveBeenCalled()
+    expect(store.getStatus(auditItem.uid)).toBe('done')
+    expect(store.get(auditItem.uid)?.closeNote).toBe('Review-only audit on external PR')
+  })
+
+  it('aborts close with item_changed if a new link arrives while PR refresh is in flight', async () => {
+    let injectConcurrentLink = (): void => {}
+    const h = createHarness({
+      refreshPr: async (ref) => {
+        injectConcurrentLink()
+        return {
+          kind: 'found',
+          ref,
+          number: 800,
+          url: 'https://github.com/stablyai/orca/pull/800',
+          state: 'merged',
+          title: 'Merged'
+        }
+      }
+    })
+    const item = h.addItem('Race item', [{ kind: 'pr', ref: 'stablyai/orca#800' }])
+    injectConcurrentLink = () => {
+      store.link(item.uid, [{ kind: 'pr', ref: 'stablyai/orca#801' }], BOT)
+    }
+
+    await expect(
+      doneMethod.handler({ item: String(item.number) }, h.context)
+    ).rejects.toMatchObject({ code: 'item_changed' })
+    expect(store.getStatus(item.uid)).toBe('working')
+  })
+})

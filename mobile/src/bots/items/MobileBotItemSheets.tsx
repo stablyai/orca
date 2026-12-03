@@ -19,6 +19,11 @@ import {
   type BotItem,
   type BotItemStatus
 } from '../../../../src/shared/bots/bot-items'
+import {
+  hasBotItemOpenWork,
+  openWorkForClosingItems,
+  type BotItemOpenWork
+} from '../../../../src/shared/bots/bot-item-open-work'
 import { botItemStatusName } from '../../../../src/shared/bots/bot-item-status-name'
 import { BottomDrawer } from '../../components/bottom-drawer/BottomDrawer'
 import { PullDownMenu } from '../../components/nav-bar/PullDownMenu'
@@ -41,6 +46,12 @@ export type BotItemSheet =
   | { kind: 'status'; item: BotItem }
   | { kind: 'move'; items: readonly BotItem[] }
   | { kind: 'wait'; items: readonly BotItem[] }
+  | {
+      kind: 'confirm-close'
+      items: readonly BotItem[]
+      to: 'done' | 'canceled'
+      openWork: BotItemOpenWork
+    }
   | { kind: 'stale'; items: readonly BotItem[]; reason: string }
   | BotItemSnoozeSheet
 
@@ -61,8 +72,8 @@ function statusActions(
     label: botItemStatusName(status, t),
     renderIcon: () => <MobileBotItemStatusIcon status={status} size={12} />,
     checked: status === current,
-    // Waiting opens its note sheet once this one has gone.
-    closeBeforePress: status === 'waiting',
+    // Waiting and open-work close confirmation open another sheet once this one closes.
+    closeBeforePress: status === 'waiting' || status === 'done' || status === 'canceled',
     onPress: () => {
       // Waiting again edits what it waits on.
       if (status !== current || status === 'waiting') {
@@ -98,8 +109,22 @@ export function MobileBotItemSheets({
   const t = useMobileTranslation()
   const waiting = useRouteCapability(BOTS_ITEM_WAITING_CAPABILITY)
   const close = () => setSheet(null)
+  const moveOrConfirm = (items: readonly BotItem[], to: BotItemStatus): void => {
+    if (to === 'waiting') {
+      setSheet({ kind: 'wait', items })
+      return
+    }
+    if (to === 'done' || to === 'canceled') {
+      const openWork = openWorkForClosingItems(items)
+      if (hasBotItemOpenWork(openWork)) {
+        setSheet({ kind: 'confirm-close', items, to, openWork })
+        return
+      }
+    }
+    void move(items, to)
+  }
   const toStatus = (items: readonly BotItem[]) => (status: BotItemStatus) =>
-    status === 'waiting' ? setSheet({ kind: 'wait', items }) : void move(items, status)
+    moveOrConfirm(items, status)
 
   // The menu keeps its row while it fades out after the sheet moved on.
   const [menu, setMenu] = useState<Extract<BotItemSheet, { kind: 'row' }> | null>(null)
@@ -125,7 +150,8 @@ export function MobileBotItemSheets({
                 id: 'done',
                 label: t('bots.items.menu.done', 'Done'),
                 icon: CircleCheck,
-                onPress: () => void move([row], 'done')
+                closeBeforePress: hasBotItemOpenWork(openWorkForClosingItems([row])),
+                onPress: () => moveOrConfirm([row], 'done')
               }
             ]
           : []),
@@ -153,7 +179,8 @@ export function MobileBotItemSheets({
             id: 'cancel',
             label: t('bots.items.menu.cancelShort', 'Cancel'),
             icon: CircleSlash,
-            onPress: () => void move([row], 'canceled')
+            closeBeforePress: hasBotItemOpenWork(openWorkForClosingItems([row])),
+            onPress: () => moveOrConfirm([row], 'canceled')
           }
         ]
       : []
@@ -161,6 +188,37 @@ export function MobileBotItemSheets({
   const status = sheet?.kind === 'status' ? sheet.item : null
   const moving = sheet?.kind === 'move' ? sheet.items : null
   const stale = sheet?.kind === 'stale' ? sheet : null
+  const confirmClose = sheet?.kind === 'confirm-close' ? sheet : null
+  const confirmCloseCount = confirmClose?.items.length ?? 0
+  const confirmCloseTitle =
+    confirmClose?.to === 'canceled'
+      ? confirmCloseCount === 1
+        ? t('bots.items.closeGuard.cancelOne', 'Cancel “{{title}}”?', {
+            title: confirmClose.items[0]?.title ?? ''
+          })
+        : t('bots.items.closeGuard.cancelMany', 'Cancel {{count}} items?', {
+            count: confirmCloseCount
+          })
+      : confirmCloseCount === 1
+        ? t('bots.items.closeGuard.doneOne', 'Mark “{{title}}” done?', {
+            title: confirmClose?.items[0]?.title ?? ''
+          })
+        : t('bots.items.closeGuard.doneMany', 'Mark {{count}} items done?', {
+            count: confirmCloseCount
+          })
+  const confirmCloseSummary = confirmClose
+    ? [
+        ...confirmClose.openWork.pullRequests.map(
+          (pr) => `${pr.state === 'draft' ? 'Draft' : 'Open'} PR #${pr.number}`
+        ),
+        ...confirmClose.openWork.workers.map(
+          (w) => `Live worker (${w.title ?? w.latest ?? w.ref})`
+        ),
+        ...confirmClose.openWork.automations.map((a) => `Active wait (${a.name ?? a.ref})`)
+      ]
+        .slice(0, 4)
+        .join(' · ')
+    : ''
   return (
     <>
       {menu ? (
@@ -221,6 +279,23 @@ export function MobileBotItemSheets({
           }
           return false
         }}
+      />
+      <ConfirmModal
+        visible={confirmClose !== null}
+        title={confirmCloseTitle}
+        message={t(
+          'bots.items.closeGuard.mobileMessage',
+          'Still open: {{summary}}. Closing won’t stop running workers or cancel active waits.',
+          { summary: confirmCloseSummary }
+        )}
+        cancelLabel={t('bots.items.closeGuard.keepOpen', 'Keep open')}
+        confirmLabel={
+          confirmClose?.to === 'canceled'
+            ? t('bots.items.closeGuard.confirmCancel', 'Cancel anyway')
+            : t('bots.items.closeGuard.confirmDone', 'Mark done anyway')
+        }
+        onConfirm={() => confirmClose && void move(confirmClose.items, confirmClose.to)}
+        onCancel={close}
       />
       <ConfirmModal
         visible={stale !== null}

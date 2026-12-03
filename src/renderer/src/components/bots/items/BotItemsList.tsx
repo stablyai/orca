@@ -151,9 +151,9 @@ export function BotItemsList(props: BotItemsListProps): React.JSX.Element {
     if (action.kind === 'open') {
       onOpen(item)
     } else if (action.kind === 'done') {
-      void move([item], 'done')
+      notes.move([item], 'done')
     } else {
-      void move([item], 'canceled')
+      notes.move([item], 'canceled')
     }
   })
 

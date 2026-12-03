@@ -20,6 +20,12 @@ export type BotItemOwnerActor = Extract<BotItemActor, { kind: 'owner' }>
 
 export type BotItemLinkInput = { kind: BotItemLinkKind; ref: string }
 
+export type BotItemCloseOptions = {
+  force?: boolean
+  reason?: string
+  checkedLinks?: readonly string[]
+}
+
 export type BotItemAddInput = {
   ownerBotId: string
   chatId: string
@@ -46,8 +52,10 @@ export type BotItemSetInput = {
   doneMeans?: string
   status?: BotItemStatus
   note?: string
-  /** With Canceled, which needs it: the reason. */
+  /** With Canceled, or Done with `--force`: the reason. */
   reason?: string
+  force?: boolean
+  checkedLinks?: readonly string[]
   /** With a status move, written as the agent's comment. With `ask`, only the readable copy a
    *  v1.4.265 CLI sends for hosts without asks; the comment's body is the ask's context. */
   comment?: string

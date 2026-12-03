@@ -8,6 +8,11 @@ import {
 } from '../../shared/bots/bot-items'
 import type { BotRequestAsker } from '../../shared/bots/bot-acts-for'
 import { BotItemError } from './bot-item-error'
+import {
+  assertBotItemCloseForceArgs,
+  assertCheckedLinksUnchanged,
+  resolveBotItemCloseFields
+} from './bot-item-close-guard'
 import { BotItemsEdits } from './bot-items-edits'
 import { assertBotItemAttach } from './bot-items-tables'
 import {
@@ -16,6 +21,7 @@ import {
   mailsItemChat,
   uniqueBotItemLinks,
   type BotItemBotActor,
+  type BotItemCloseOptions,
   type BotItemLinkInput,
   type BotItemWriteOutcome
 } from './bot-items-input'
@@ -65,20 +71,34 @@ export class BotItemsWrites extends BotItemsEdits {
     actor: BotItemBotActor,
     /** Whom the closing chat acts for, kept on the close. */
     actsFor?: readonly BotRequestAsker[],
-    now = Date.now()
+    now = Date.now(),
+    options?: BotItemCloseOptions
   ): BotItemWriteOutcome {
     assertBotItemText('note', note)
-    if (to === 'canceled' && !note?.trim()) {
-      throw new BotItemError('invalid_argument', 'Canceling needs a reason: --reason "..."')
-    }
+    assertBotItemText('note', options?.reason)
+    assertBotItemCloseForceArgs({
+      to,
+      note: to === 'done' ? note : undefined,
+      reason: to === 'canceled' ? note : options?.reason,
+      force: options?.force
+    })
+    const { closeNote, forceReason } = resolveBotItemCloseFields({
+      to,
+      note,
+      reason: options?.reason,
+      force: options?.force
+    })
     return this.transaction(() => {
       const item = this.requireItem(uid)
       this.requireOwnerWrite(item, actor)
-      this.writeStatus(uid, to, null, actor, now, note ?? null)
+      assertCheckedLinksUnchanged(item, this.links(item.uid), options?.checkedLinks)
+      this.writeStatus(uid, to, null, actor, now, closeNote)
       const data = {
         from: item.status,
         to,
-        ...(note ? { note } : {}),
+        ...(closeNote ? { note: closeNote } : {}),
+        ...(options?.force ? { forced: true } : {}),
+        ...(forceReason ? { forceReason } : {}),
         ...(actsFor ? { actsFor } : {})
       }
       const mail = mailsItemChat(item, actor)

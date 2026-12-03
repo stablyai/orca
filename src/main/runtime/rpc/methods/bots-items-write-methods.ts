@@ -31,6 +31,7 @@ import { itemWaitFacts, type ItemWaitFacts } from '../../../../shared/automation
 import { commentAsMaker, requireMakerCommentChat } from './bots-items-maker-comment'
 import { runtimeChatHost } from '../../../external-conversations/external-conversation-chat'
 import { closingChatActsFor } from './bots-items-close-acts-for'
+import { checkBotItemCloseGuard } from './bots-items-close-guard'
 import { parseItemLink, resolveItem, writeResult, writerOf } from './bots-items-write-support'
 
 const ADD = defineMethod({
@@ -48,17 +49,31 @@ const SET = defineMethod({
     const writer = writerOf(params, context)
     const store = context.runtime.botItems.store()
     const item = await resolveItem(store, params.item)
-    const { expectedVersion, title, description, doneMeans, status, note, reason } = params
+    const { expectedVersion, title, description, doneMeans, status, note, reason, force } = params
     let { comment, ask } = params
     if (params.files?.length && !comment?.trim() && !ask) {
       throw new BotItemError('invalid_argument', '--file goes with --comment. Nothing was posted.')
     }
-    if (params.files?.length || expectedVersion !== undefined) {
-      // Refuse stale writes before admitting files. The transaction checks again.
-      assertBotItemSetInput({ title, description, doneMeans, status, note, reason, comment, ask })
+    const closing = status === 'done' || status === 'canceled'
+    if (params.files?.length || expectedVersion !== undefined || closing) {
+      // Refuse stale/invalid writes before admitting files or calling GitHub. The transaction checks again.
+      assertBotItemSetInput({
+        title,
+        description,
+        doneMeans,
+        status,
+        note,
+        reason,
+        force,
+        comment,
+        ask
+      })
       assertBotItemOwnerWrite(item, writer.actor, status)
       assertBotItemVersion(item, expectedVersion)
     }
+    const closeGuard = closing
+      ? await checkBotItemCloseGuard({ context, writer, item, to: status, note, reason, force })
+      : {}
     // With an ask, the files go under its own context; its comment is the host's rendering of it.
     const words = ask ? (ask.context ?? '') : (comment ?? '')
     const attached = await admitBotItemFiles(context, item, words, params.files)
@@ -80,7 +95,6 @@ const SET = defineMethod({
         ?.conversationTurn(runtimeChatHost(context.runtime), writer.sessionId)
         ? { askedInConversation: writer.sessionId }
         : {}
-    const closing = status === 'done' || status === 'canceled'
     const changes = {
       ...(closing ? { closedFor: await closingChatActsFor(context, writer, item.uid) } : {}),
       expectedVersion,
@@ -90,6 +104,8 @@ const SET = defineMethod({
       status,
       note,
       reason,
+      force,
+      ...closeGuard,
       comment,
       ask,
       images,
@@ -143,8 +159,29 @@ const DONE = defineMethod({
     const writer = writerOf(params, context)
     const store = context.runtime.botItems.store()
     const item = await resolveItem(store, params.item)
+    const guard = await checkBotItemCloseGuard({
+      context,
+      writer,
+      item,
+      to: 'done',
+      note: params.note,
+      reason: params.reason,
+      force: params.force
+    })
     const actsFor = await closingChatActsFor(context, writer, item.uid)
-    const outcome = await store.close(item.uid, 'done', params.note, writer.actor, actsFor)
+    const outcome = await store.close(
+      item.uid,
+      'done',
+      params.note,
+      writer.actor,
+      actsFor,
+      Date.now(),
+      {
+        ...(params.force ? { force: true } : {}),
+        ...(params.reason !== undefined ? { reason: params.reason } : {}),
+        ...guard
+      }
+    )
     return writeResult(context, outcome, writer)
   }
 })
@@ -157,8 +194,27 @@ const CANCEL = defineMethod({
     const writer = writerOf(params, context)
     const store = context.runtime.botItems.store()
     const item = await resolveItem(store, params.item)
+    const guard = await checkBotItemCloseGuard({
+      context,
+      writer,
+      item,
+      to: 'canceled',
+      reason: params.reason,
+      force: params.force
+    })
     const actsFor = await closingChatActsFor(context, writer, item.uid)
-    const outcome = await store.close(item.uid, 'canceled', params.reason, writer.actor, actsFor)
+    const outcome = await store.close(
+      item.uid,
+      'canceled',
+      params.reason,
+      writer.actor,
+      actsFor,
+      Date.now(),
+      {
+        ...(params.force ? { force: true } : {}),
+        ...guard
+      }
+    )
     return writeResult(context, outcome, writer)
   }
 })
