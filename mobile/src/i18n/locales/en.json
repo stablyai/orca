@@ -928,6 +928,13 @@
     },
     "computers": {
       "pairComputer": "Pair a computer"
+    },
+    "share": {
+      "sendToBot": "Send to a bot",
+      "openChat": "Open a chat to add this",
+      "cancel": "Cancel",
+      "landsUnsent": "It goes into the chat you pick, unsent. Any chat works.",
+      "landsUnsentNoBots": "It goes into the chat you open, unsent."
     }
   },
   "hooks": {

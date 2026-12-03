@@ -8,6 +8,11 @@ import {
   type BridgeMediaSource
 } from '../../mobile-web-shell/bridge/native-capabilities/bridge-media-verbs'
 import type { BridgeNativeVerb } from '../../mobile-web-shell/bridge/native-capabilities/bridge-native-verbs'
+import {
+  BRIDGE_SHARE_TAKE_VERB,
+  BRIDGE_SHARE_TEXT_MAX_CHARS,
+  shareTakeParamsSchema
+} from '../../mobile-web-shell/bridge/native-capabilities/bridge-share-verb'
 import { BridgeNativeVerbRefusedError } from '../../mobile-web-shell/host-bridge/bridge-host-errors'
 import type {
   MediaHandleRegistry,
@@ -29,7 +34,7 @@ export type NativeMediaFile = {
   open: () => NativeMediaFileHandle
 }
 
-type PickedAsset = {
+export type PickedAsset = {
   readonly uri: string
   readonly mimeType?: string | null
   readonly width?: number
@@ -55,6 +60,11 @@ export type NativeMediaDeps = {
   readonly copyIntoCache: (uri: string) => string
   // Sweep refused picks before minting; no registry handle exists to own their cleanup.
   readonly discard: (uri: string) => void
+  // A share from another app aimed at this page; take() drops it once its files are staged.
+  readonly incomingShare: {
+    readonly peek: () => { readonly text: string; readonly assets: readonly PickedAsset[] } | null
+    readonly take: () => void
+  }
 }
 
 const CLIPBOARD_STAGED_MIME = 'image/png'
@@ -218,7 +228,29 @@ export function createNativeMediaVerbServer(
     }
   }
 
+  // Over the page's room, the share stays pending for a later try rather than arriving in part.
+  function takeShare(): { text: string; items: ReturnType<MediaHandleRegistry['mint']> } {
+    const share = deps.incomingShare.peek()
+    if (share === null) {
+      return { text: '', items: [] }
+    }
+    const room = deps.registry.remainingCapacity()
+    if (share.assets.length > room) {
+      throw new BridgeNativeVerbRefusedError(
+        'native_media_handle_cap',
+        `the share holds ${share.assets.length} items and this page has room for ${room}`
+      )
+    }
+    deps.incomingShare.take()
+    const items = deps.registry.mint(stage(share.assets))
+    return { text: share.text.slice(0, BRIDGE_SHARE_TEXT_MAX_CHARS), items }
+  }
+
   return async (verb, params) => {
+    if (verb === BRIDGE_SHARE_TAKE_VERB) {
+      shareTakeParamsSchema.parse(params)
+      return takeShare()
+    }
     if (verb === 'native.media.pick') {
       const { source, multiple } = mediaPickParamsSchema.parse(params)
       const generation = deps.registry.generation

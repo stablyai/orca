@@ -168,7 +168,7 @@ export function MobileWebShellScreen({
     readWorkspaceKey
   } = usePageHostSnapshot(hostId, route.pathname, ownsHostArea)
   // Create the media registry before the bridge; staged files belong to this page session.
-  const serveDeviceVerb = useNativeDeviceVerbs(readySessionId, hostId)
+  const serveDeviceVerb = useNativeDeviceVerbs(readySessionId, hostId, route.pathname)
   const serveHostFile = useNativeHostFileVerbs(hostId, readySessionId)
   const serveImageAction = useNativeImageActions(readySessionId)
   // Read the shell's storage for this host.
@@ -286,6 +286,7 @@ export function MobileWebShellScreen({
     onPageBackClaim: reportPageBackClaim,
     // A caller that tracks the location takes it; pages from #34484 desktops report it only for a fold to reopen.
     onPageLocation: (href) => {
+      serveDeviceVerb.recordPageLocation(href)
       openTarget.recordLocation(href)
       return onPageLocation === undefined
         ? holdPageLocation(href, ownsHostArea)

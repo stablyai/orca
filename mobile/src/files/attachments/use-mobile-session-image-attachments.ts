@@ -14,6 +14,8 @@ import {
   useMobileNativeChatFileAttachments,
   type MobileNativeChatFileAttachments
 } from '../../session/native-chat/composer/attachments/use-mobile-native-chat-file-attachments'
+import { setMobileNativeChatDraftText } from '../../session/native-chat/composer/drafts/mobile-native-chat-draft-store'
+import { useIncomingShareClaim } from '../../share/use-incoming-share-claim'
 
 type CurrentRef<T> = { readonly current: T }
 
@@ -123,6 +125,18 @@ export function useMobileSessionImageAttachments({
     readSeededLaunchDraft,
     onUploadStart,
     onError
+  })
+  const attachShared = nativeChatFiles.attachPicked
+  useIncomingShareClaim({
+    canAttach: attachShared !== null && nativeChatScopeKey !== null,
+    appendText: (text) => {
+      if (nativeChatScopeKey) {
+        setMobileNativeChatDraftText(nativeChatScopeKey, (current) =>
+          current.trim().length > 0 ? `${current}\n${text}` : text
+        )
+      }
+    },
+    attachFiles: (picked) => attachShared?.(picked) ?? Promise.resolve()
   })
   return { ...terminalAttachments, nativeChatImages, nativeChatFiles }
 }

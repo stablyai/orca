@@ -14,6 +14,10 @@ WORKSPACE = File.join(MOBILE_ROOT, "ios", "Orca.xcworkspace")
 BUILD_OUTPUT_DIRECTORY = File.join(MOBILE_ROOT, "build")
 SCHEME = "Orca"
 BUNDLE_ID = "com.stably.orca.mobile"
+XCODE_PROJECT = File.join(MOBILE_ROOT, "ios", "Orca.xcodeproj")
+# expo-sharing's iOS share extension target; its App ID and the app group must exist in the team.
+SHARE_EXTENSION_TARGET = "expo-sharing-extension"
+SHARE_EXTENSION_BUNDLE_ID = "#{BUNDLE_ID}.#{SHARE_EXTENSION_TARGET}"
 TESTFLIGHT_GROUPS = ["peeps"].freeze
 DEFAULT_TESTFLIGHT_CHANGELOG = "Latest Orca Mobile updates and fixes.".freeze
 TESTFLIGHT_PROCESSING_TIMEOUT_SECONDS = 20 * 60
@@ -193,16 +197,26 @@ platform :ios do
 
     team_id = ENV.fetch("APPLE_TEAM_ID")
 
-    # Fetch/install an explicit API-key profile for manual archive/export.
-    get_provisioning_profile(
-      api_key: api_key,
-      app_identifier: BUNDLE_ID,
-      force: true,
-    )
+    # Fetch/install an explicit API-key profile per signed target for manual archive/export.
     # This fastlane exposes the chosen profile through SIGH_NAME, not SIGH_PROFILE_MAPPING.
-    profile_name = lane_context[SharedValues::SIGH_NAME]
+    profiles = { SCHEME => BUNDLE_ID, SHARE_EXTENSION_TARGET => SHARE_EXTENSION_BUNDLE_ID }
+      .to_h do |target, bundle_id|
+        get_provisioning_profile(api_key: api_key, app_identifier: bundle_id, force: true)
+        profile_name = lane_context[SharedValues::SIGH_NAME]
+        # A global PROVISIONING_PROFILE_SPECIFIER would sign the extension with the app's profile.
+        update_code_signing_settings(
+          path: XCODE_PROJECT,
+          targets: [target],
+          use_automatic_signing: false,
+          team_id: team_id,
+          code_sign_identity: "Apple Distribution",
+          bundle_identifier: bundle_id,
+          profile_name: profile_name,
+        )
+        [bundle_id, profile_name]
+      end
 
-    # Archive needs explicit manual signing/team/profile; omitting DEVELOPMENT_TEAM fails signing.
+    # Archive needs explicit manual signing/team; omitting DEVELOPMENT_TEAM fails signing.
     build_app(
       workspace: WORKSPACE,
       scheme: SCHEME,
@@ -210,14 +224,11 @@ platform :ios do
       export_method: "app-store",
       xcargs: "DEVELOPMENT_TEAM=#{team_id} " \
         "CODE_SIGN_STYLE=Manual " \
-        "CODE_SIGN_IDENTITY='Apple Distribution' " \
-        "PROVISIONING_PROFILE_SPECIFIER='#{profile_name}'",
+        "CODE_SIGN_IDENTITY='Apple Distribution'",
       export_options: {
         teamID: team_id,
         signingStyle: "manual",
-        provisioningProfiles: {
-          BUNDLE_ID => profile_name,
-        },
+        provisioningProfiles: profiles,
       },
       output_directory: BUILD_OUTPUT_DIRECTORY,
       output_name: "Orca.ipa",

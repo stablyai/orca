@@ -18,7 +18,8 @@ import {
   type MobileImageSource,
   type StagedMobileFile,
   type PickedMobileFile,
-  type PickedMobileImage
+  type PickedMobileImage,
+  type TakenIncomingShare
 } from './media-picker-contract'
 import { isPickedImageMime, mobilePickedFileFallbackName } from './mobile-picked-file-name'
 
@@ -138,6 +139,20 @@ async function stagedFiles(verbs: NativeVerbs): Promise<readonly StagedMobileFil
   }
 }
 
+async function takeIncomingShare(verbs: NativeVerbs): Promise<TakenIncomingShare | null> {
+  const { text, items } = await verbs.takeShare()
+  if (text.length === 0 && items.length === 0) {
+    return null
+  }
+  return {
+    text,
+    files:
+      items.length === 0
+        ? null
+        : () => ({ [Symbol.asyncIterator]: () => readPickedFiles(verbs, items) })
+  }
+}
+
 export function useMediaPicker(): MediaPicker {
   const verbs = useNativeVerbs()
 
@@ -159,7 +174,10 @@ export function useMediaPicker(): MediaPicker {
           yield* readPickedFiles(verbs, await pickFileItems(verbs))
         }
       }),
-      ...(verbs.canPickMedia ? { pickStagedFiles: () => stagedFiles(verbs) } : {})
+      ...(verbs.canPickMedia ? { pickStagedFiles: () => stagedFiles(verbs) } : {}),
+      ...(verbs.canPickMedia && verbs.canTakeShare
+        ? { takeIncomingShare: () => takeIncomingShare(verbs) }
+        : {})
     }),
     [verbs]
   )

@@ -77,4 +77,13 @@ export type MediaPicker = {
   pickFiles: () => AsyncIterable<PickedMobileFile>
   /** Absent where the shell can't keep picked files for chunked reads (native screens, older shells). */
   pickStagedFiles?: () => Promise<readonly StagedMobileFile[]>
+  /** A share from another app that the user opened this chat for; null when none waits. Absent on
+   *  native screens and older shells. */
+  takeIncomingShare?: () => Promise<TakenIncomingShare | null>
+}
+
+export type TakenIncomingShare = {
+  readonly text: string
+  /** Null when only text was shared. */
+  readonly files: (() => AsyncIterable<PickedMobileFile>) | null
 }

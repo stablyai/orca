@@ -44,6 +44,8 @@ import { MobileHomeFab } from './tabs/MobileHomeFab'
 import { MobileHomeFeedTab } from './tabs/MobileHomeFeedTab'
 import { MobileHomeTabBar } from './tabs/MobileHomeTabBar'
 import { MobileHomeUsageTab } from './tabs/MobileHomeUsageTab'
+import { MobileHomeShareDestinations } from './MobileHomeShareDestinations'
+import { usePendingIncomingShare } from '../share/incoming-share'
 
 // The floating button's height plus its gap above the tab bar.
 const FAB_CLEARANCE = 56 + spacing.lg
@@ -70,6 +72,7 @@ export function MobileHomeScreen() {
   const [automationsHostId, setAutomationsHostId] = useState<string | null>(null)
   const [newBotOpen, setNewBotOpen] = useState(false)
   const openBotHome = useOpenBotHome({ standalone: true })
+  const pendingShare = usePendingIncomingShare()
   const [tabBarHeight, setTabBarHeight] = useState(0)
   const [agentsBarHeight, setAgentsBarHeight] = useState(0)
   const [botsBarHeight, setBotsBarHeight] = useState(0)
@@ -226,6 +229,14 @@ export function MobileHomeScreen() {
     // Agent rows swipe; no gesture root sits above Home.
     <GestureHandlerRootView style={styles.fill}>
       <SafeAreaView style={styles.container} edges={['top']}>
+        {pendingShare ? (
+          <MobileHomeShareDestinations
+            share={pendingShare}
+            botRows={data.bots.rows}
+            onOpenBot={openBot}
+            onSeeAllBots={seeAllBots}
+          />
+        ) : null}
         <View style={styles.fill}>
           {HOME_TABS.map((id) =>
             visitedTabs.has(id) ? (

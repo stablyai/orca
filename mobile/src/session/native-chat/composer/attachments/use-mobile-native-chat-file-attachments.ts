@@ -24,6 +24,8 @@ export type MobileNativeChatFileAttachments = {
   readonly attachFiles: () => Promise<void>
   /** Stores a long paste as a "Pasted text" file, as desktop does; null when no upload can start. */
   readonly attachPastedText: ((text: string) => Promise<void>) | null
+  /** Uploads files from another source, such as a share from another app; null when no upload can start. */
+  readonly attachPicked: ((picked: () => AsyncIterable<PickedMobileFile>) => Promise<void>) | null
   // Drop only files removed or carried by this send; attachments added while sending must survive.
   readonly removeFiles: (
     ids: readonly string[],
@@ -132,6 +134,7 @@ export function useMobileNativeChatFileAttachments(args: {
     files,
     attachFiles,
     attachPastedText: canAttach ? attachPastedText : null,
+    attachPicked: canAttach ? attach : null,
     removeFiles
   }
 }
