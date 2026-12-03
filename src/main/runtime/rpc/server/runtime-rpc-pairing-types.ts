@@ -59,6 +59,7 @@ export type OrcaRuntimeRpcServerOptions = {
 export type PairingOfferUnavailableReason =
   | 'websocket_unavailable'
   | 'device_registry_unavailable'
+  | 'revoked'
   | 'e2ee_key_unavailable'
   | 'invalid_advertised_endpoint'
   | 'relay_mint_failed'

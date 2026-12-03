@@ -21373,6 +21373,7 @@
         "planMode": "規劃",
         "send": "傳送",
         "alternateSteerHint": "{{shortcut}} 引導",
+        "alternateInterruptHint": "{{shortcut}} 中斷並傳送",
         "previewQueue": "加入佇列",
         "previewSteer": "引導",
         "previewSteerQueued": "引導下一則",
@@ -21984,6 +21985,8 @@
         "steer": "引導",
         "send": "傳送",
         "steerHint": "在代理程式工作時立即傳送",
+        "interrupt": "中斷並傳送",
+        "interruptHint": "停止代理程式目前的回合，並立即傳送這則訊息",
         "sendHint": "立即傳送此訊息",
         "delete": "刪除",
         "moveChanged": "佇列在移動前已變更。請重新拖曳訊息。",
@@ -22195,15 +22198,6 @@
         "renameSessionTerminal": "在終端機中重新命名工作階段",
         "timelineTerminal": "在終端機中瀏覽工作階段時間軸",
         "exportTerminal": "在終端機中匯出工作階段"
-      },
-      "modelDescriptions": {
-        "fable": "能力最強，適合最困難、耗時最長的任務",
-        "grok_4_5": "xAI 較早期的尖端模型",
-        "grok_4_6": "xAI 上一代的尖端模型",
-        "grok_4_7": "xAI 最新的尖端模型",
-        "haiku": "速度最快，適合快速回答",
-        "opus": "最適合處理日常的複雜任務",
-        "sonnet": "高效處理例行任務"
       },
       "transcript": {
         "imageFallback": "圖片"
@@ -25431,10 +25425,14 @@
         "strandedOne": "1 個 Antigravity 工作階段可能仍在使用 {{previous}}。請手動重新啟動以切換。",
         "strandedOther": "{{count}} 個 Antigravity 工作階段可能仍在使用 {{previous}}。請手動重新啟動以切換。",
         "settingTitle": "agy 在終端機中執行期間切換帳戶時",
-        "settingDescription": "重新啟動後，各終端機對話會使用新帳戶繼續；若 Orca 不知道該對話，則會開始新的對話。忙碌的工作階段會中斷目前的工作。",
+        "settingDescription": "可繼續的閒置工作階段會自動切換。忙碌中或沒有已儲存對話的工作階段會保持執行並提供重新啟動選項。",
         "unsavedLogin": "agy 先前的登入帳戶",
         "freshRestarts_other": "{{count}} 個會開始新的對話，因為 Orca 不知道它們原本的對話。"
-      }
+      },
+      "openSwitcherAria": "開啟 Antigravity 詳細資訊與帳號切換器",
+      "lastReadAgo": "上次讀取 {{time}}",
+      "notReadYet": "尚未讀取",
+      "notReadYetHint": "此帳號處於使用中狀態時更新"
     },
     "claude": {
       "added": "已新增帳戶。選擇它即可將其用於你下次啟動的 Claude。",
@@ -25465,12 +25463,12 @@
         "busy": "工作中",
         "idle": "閒置",
         "settingTitle": "Claude 執行期間切換帳戶時",
-        "settingDescription": "重新啟動後，所有進行中的對話都會使用新帳戶繼續。忙碌的工作階段會中斷目前的工作。",
+        "settingDescription": "閒置工作階段會自動在新帳號上繼續。忙碌中的工作階段會保持執行並提供重新啟動選項。",
         "keyword": {
           "restart": "重新啟動",
           "running": "執行中"
         },
-        "settingAsk": "詢問",
+        "settingAsk": "重新啟動閒置工作階段",
         "settingRestart": "一律重新啟動",
         "settingKeep": "永不重新啟動",
         "restartingOne": "正在使用 {{account}} 帳戶重新啟動 1 個 Claude 工作階段",
@@ -25499,7 +25497,14 @@
         "hostAskOne": "1 個 Claude 工作階段仍在 {{previous}} 上。",
         "hostAskOther": "{{count}} 個 Claude 工作階段仍在 {{previous}} 上。",
         "hostAskDescription": "重新啟動會停止進行中的工作。",
-        "hostAskRestart": "重新啟動"
+        "hostAskRestart": "重新啟動",
+        "heldBusyAndFresh": "{{count}} 個工作階段保持執行（{{busy}} 個正在工作，{{fresh}} 個會開啟新對話）。",
+        "heldBusyOne": "1 個工作階段正在工作中，已保持執行。",
+        "heldBusyOther": "{{count}} 個工作階段正在工作中，已保持執行。",
+        "heldFreshOne": "1 個工作階段沒有可繼續的已儲存對話，已保持執行。",
+        "heldFreshOther": "{{count}} 個工作階段沒有可繼續的已儲存對話，已保持執行。",
+        "restartNowOne": "立即重新啟動",
+        "restartNowOther": "重新啟動 {{count}} 個"
       },
       "oauthUsage": {
         "title": "Claude 用量輪詢",
@@ -28037,11 +28042,9 @@
       "sortName": "名稱",
       "sortManualDescription": "拖曳機器人即可調整順序。新機器人會放在最上面。",
       "sortSmartDescription": "先顯示需要你處理的機器人，再依最近活動排序。",
-      "filters": "篩選條件",
       "hidePaused": "隱藏已暫停的機器人",
       "hideSleepingWorkers": "隱藏休眠中的工作者",
-      "hideSleepingWorkersAria": "隱藏機器人底下未在執行工作的工作者工作區",
-      "allHidden": "所有機器人都已暫停並隱藏。"
+      "hideSleepingWorkersAria": "隱藏機器人底下未在執行工作的工作者工作區"
     },
     "new": {
       "agentClaude": "Claude Code",
@@ -28386,7 +28389,7 @@
         "notSent": "未傳送。",
         "retry": "重試",
         "discard": "放棄",
-        "reopened": "重新開啟了這個項目",
+        "reopenedTo": "重新開啟了這個項目，移到",
         "workerFailed": "工作者已停止：",
         "workerFinished": "工作者已完成：",
         "anotherAgent": "另一個代理程式",

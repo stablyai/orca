@@ -1,3 +1,4 @@
+import { memo } from 'react'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { getRepoIdFromWorktreeId } from '../../../src/shared/worktree/id'
 import { useClipboardWriter } from '../platform/clipboard/clipboard'
@@ -22,7 +23,11 @@ import {
 } from './tabs/MobileBrowserProfilePicker'
 import { useMobileWindowsShellChoices } from '../terminal/session/creation/mobile-windows-shell-choices'
 
-export function MobileSessionSheets({ controller }: { controller: MobileSessionController }) {
+export const MobileSessionSheets = memo(function MobileSessionSheets({
+  controller
+}: {
+  controller: MobileSessionController
+}) {
   const t = useMobileTranslation()
   const {
     worktreeId,
@@ -206,4 +211,4 @@ export function MobileSessionSheets({ controller }: { controller: MobileSessionC
       />
     </>
   )
-}
+})
