@@ -1,3 +1,4 @@
+import { declareMobileDevice } from '../../pairing/mobile-device-identity'
 import { attachPushRegistration } from '../../notifications/push-registration'
 import { recordHostDescriptorFromStatus } from '../../host-descriptors/host-descriptor-recorder'
 import { startRuntimeStatusProbe } from './runtime-status-probe'
@@ -129,6 +130,16 @@ export async function openHostClientEntry(
         detachPushRegistration = null
       }
     }
+    // Label this phone on the host once per connection, so earlier pairings get named without re-pairing.
+    let declaredDevice = false
+    const syncDeviceDeclaration = (next: ConnectionState): void => {
+      if (next !== 'connected') {
+        declaredDevice = false
+      } else if (!declaredDevice) {
+        declaredDevice = true
+        void declareMobileDevice(client).catch(() => {})
+      }
+    }
     // Probe descriptors per connection, with cutover retry, so every host surface shares the same read without screen-owned requests.
     let stopDescriptorProbe: (() => void) | null = null
     const syncDescriptorProbe = (next: ConnectionState): void => {
@@ -152,6 +163,7 @@ export async function openHostClientEntry(
         state.previouslyConnectedHosts.add(hostId)
       }
       syncPushRegistration(next)
+      syncDeviceDeclaration(next)
       syncDescriptorProbe(next)
       current.state = next
       state.notifyHostState(hostId, next)

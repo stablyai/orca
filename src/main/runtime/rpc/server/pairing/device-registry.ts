@@ -26,6 +26,10 @@ import {
   reusablePairingOffer,
   withoutExpiredUnboundOffers
 } from './pairing-offer-expiry'
+import {
+  mobileIdentityRowPatch,
+  type MobileDeviceIdentity
+} from '../../../../../shared/remote-runtime/pairing/mobile-device-identity-contract'
 import { sameOrcaAccount } from './paired-device-typist'
 import {
   mobilePairingConnectionModeOf,
@@ -213,6 +217,16 @@ export class DeviceRegistry extends DeviceRegistrySightings {
       const { orcaAccount: _dropped, ...rest } = device
       return account ? { ...rest, orcaAccount: account } : rest
     })
+  }
+
+  /** A phone's claimed device and app; a name someone set by hand is kept. */
+  setMobileIdentity(deviceId: string, identity: MobileDeviceIdentity): boolean {
+    const current = this.getDevice(deviceId)
+    if (current?.scope !== 'mobile') {
+      return false
+    }
+    const patch = mobileIdentityRowPatch(current, identity)
+    return !patch || this.replaceRow(deviceId, (device) => ({ ...device, ...patch }))
   }
 
   setOriginClientInstance(deviceId: string, originClientInstanceId: string): boolean {

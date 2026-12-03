@@ -5,6 +5,7 @@ import { parseMobilePushRegistration } from '../../../../../shared/notifications
 import { isDevicePublicKeyB64 } from '../../../../../shared/remote-runtime/pairing/device-key-proof'
 import { isExchangeDeviceToken } from '../../../../../shared/remote-runtime/pairing/ticket-exchange-contract'
 import { RUNTIME_DEVICE_GRANTS, type RuntimeDeviceGrant } from '../../callers/rpc-method-permission'
+import { parseMobileDeviceIdentity } from '../../../../../shared/remote-runtime/pairing/mobile-device-identity-contract'
 import { isRecord } from '../../../../../shared/agent-status/child-work/agent-status-child-work-value-guards'
 import { NETWORK_SOURCE_CLASSES } from '../../transports/websocket/source-admission/network-source-class'
 
@@ -97,6 +98,7 @@ export function normalizeLoadedDeviceRow(device: unknown): DeviceEntry | null {
     pushRegistration: parseMobilePushRegistration(device.pushRegistration),
     parentDeviceId: typeof device.parentDeviceId === 'string' ? device.parentDeviceId : undefined,
     orcaAccount: validOrcaAccount(device.orcaAccount),
+    mobileIdentity: parseMobileDeviceIdentity(device.mobileIdentity) ?? undefined,
     phoneKey: typeof device.phoneKey === 'string' ? device.phoneKey : undefined,
     credentialRevision:
       typeof device.credentialRevision === 'number' &&
