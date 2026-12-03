@@ -1,4 +1,5 @@
 export const DBUS_MAX_MESSAGE_BYTES = 1024 * 1024
+export const DBUS_MAX_SKIP_BYTES = 128 * 1024 * 1024
 const MAX_NESTING_DEPTH = 64
 
 export const DBUS_TYPE_METHOD_CALL = 1
@@ -14,6 +15,7 @@ export type DbusMessage = {
   member?: string
   errorName?: string
   replySerial?: number
+  sender?: string
   signature: string
   body: unknown[]
 }
@@ -32,11 +34,15 @@ const SCALARS: Record<string, ScalarReader> = {
   d: [8, (b, o, le) => (le ? b.readDoubleLE(o) : b.readDoubleBE(o))]
 }
 
-const STRING_FIELDS: Record<number, 'path' | 'iface' | 'member' | 'errorName' | 'signature'> = {
+const STRING_FIELDS: Record<
+  number,
+  'path' | 'iface' | 'member' | 'errorName' | 'sender' | 'signature'
+> = {
   1: 'path',
   2: 'iface',
   3: 'member',
   4: 'errorName',
+  7: 'sender',
   8: 'signature'
 }
 
@@ -207,10 +213,7 @@ function createBodyDecoder(frame: Buffer, le: boolean) {
   }
 }
 
-export function decodeDbusMessage(
-  buffer: Buffer,
-  start = 0
-): { message: DbusMessage; bytesRead: number } | null {
+export function peekDbusFrameLength(buffer: Buffer, start = 0): number | null {
   if (buffer.length - start < 16) {
     return null
   }
@@ -219,21 +222,37 @@ export function decodeDbusMessage(
     throw new Error('Invalid D-Bus message header')
   }
   const le = endian === 0x6c
-  const u32 = (pos: number): number =>
-    le ? buffer.readUInt32LE(start + pos) : buffer.readUInt32BE(start + pos)
-  const [bodyLen, serial, fieldsLen] = [u32(4), u32(8), u32(12)]
-  const headerEnd = alignTo(16 + fieldsLen, 8)
-  const totalLen = headerEnd + bodyLen
+  const bodyLen = le ? buffer.readUInt32LE(start + 4) : buffer.readUInt32BE(start + 4)
+  const fieldsLen = le ? buffer.readUInt32LE(start + 12) : buffer.readUInt32BE(start + 12)
+  const totalLen = alignTo(16 + fieldsLen, 8) + bodyLen
   if (
-    fieldsLen > DBUS_MAX_MESSAGE_BYTES ||
-    bodyLen > DBUS_MAX_MESSAGE_BYTES ||
-    totalLen > DBUS_MAX_MESSAGE_BYTES
+    fieldsLen > DBUS_MAX_SKIP_BYTES ||
+    bodyLen > DBUS_MAX_SKIP_BYTES ||
+    totalLen > DBUS_MAX_SKIP_BYTES
   ) {
+    throw new Error('D-Bus message exceeds size limit')
+  }
+  return totalLen
+}
+
+export function decodeDbusMessage(
+  buffer: Buffer,
+  start = 0
+): { message: DbusMessage; bytesRead: number } | null {
+  const totalLen = peekDbusFrameLength(buffer, start)
+  if (totalLen === null) {
+    return null
+  }
+  if (totalLen > DBUS_MAX_MESSAGE_BYTES) {
     throw new Error('D-Bus message exceeds size limit')
   }
   if (buffer.length - start < totalLen) {
     return null
   }
+  const le = buffer[start] === 0x6c
+  const serial = le ? buffer.readUInt32LE(start + 8) : buffer.readUInt32BE(start + 8)
+  const fieldsLen = le ? buffer.readUInt32LE(start + 12) : buffer.readUInt32BE(start + 12)
+  const headerEnd = alignTo(16 + fieldsLen, 8)
   const frame = buffer.subarray(start, start + totalLen)
   const decoder = createBodyDecoder(frame, le)
   const [headerFields] = decoder.readSequence(12, 'a(yv)')

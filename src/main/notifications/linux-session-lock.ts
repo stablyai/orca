@@ -1,21 +1,20 @@
 import {
   connectSystemBus,
-  DbusCallError,
-  resolveSystemBusSocketPath,
+  resolveSystemBusSocketPaths,
   type DbusSystemBusClient
 } from './dbus-system-bus-client'
 import type { DbusMessage } from './dbus-wire-decoder'
+import {
+  DBUS_PROPERTIES_IFACE,
+  LOGIN1_DEST,
+  LOGIN1_SESSION_IFACE,
+  readLogin1Property,
+  resolveLoginSessionPath
+} from './login1-session-resolver'
 
 const DBUS_DEST = 'org.freedesktop.DBus'
 const DBUS_PATH = '/org/freedesktop/DBus'
-const DBUS_PROPERTIES_IFACE = 'org.freedesktop.DBus.Properties'
-const LOGIN1_DEST = 'org.freedesktop.login1'
-const LOGIN1_PATH = '/org/freedesktop/login1'
-const LOGIN1_MANAGER_IFACE = 'org.freedesktop.login1.Manager'
-const LOGIN1_USER_IFACE = 'org.freedesktop.login1.User'
-const LOGIN1_SESSION_IFACE = 'org.freedesktop.login1.Session'
-const SESSION_PATH_RE = /^\/org\/freedesktop\/login1\/session\/[A-Za-z0-9_]+$/
-const DEFAULT_RECONNECT_DELAYS_MS = [1_000, 4_000, 16_000] as const
+const DEFAULT_RECONNECT_DELAYS_MS = [1_000, 4_000, 16_000, 60_000] as const
 
 export type LinuxSessionLockObserverOptions = {
   platform?: NodeJS.Platform
@@ -29,75 +28,20 @@ export type LinuxSessionLockObserver = {
   subscribe(listener: (locked: boolean) => void): () => void
 }
 
-const isServiceUnavailable = (error: unknown): boolean =>
-  error instanceof DbusCallError &&
-  (error.dbusName === 'org.freedesktop.DBus.Error.ServiceUnknown' ||
-    error.dbusName === 'org.freedesktop.DBus.Error.NameHasNoOwner')
-
-const asValidSessionPath = (value: unknown): string | null =>
-  typeof value === 'string' && SESSION_PATH_RE.test(value) ? value : null
-
-const readLogin1Property = (
+const callBus = (
   client: DbusSystemBusClient,
-  path: string,
-  iface: string,
-  property: string
+  member: string,
+  signature?: 's',
+  args?: readonly string[]
 ): Promise<unknown[]> =>
   client.call({
-    destination: LOGIN1_DEST,
-    path,
-    iface: DBUS_PROPERTIES_IFACE,
-    member: 'Get',
-    signature: 'ss',
-    args: [iface, property]
+    destination: DBUS_DEST,
+    path: DBUS_PATH,
+    iface: DBUS_DEST,
+    member,
+    signature,
+    args
   })
-
-async function resolveLoginSessionPath(
-  client: DbusSystemBusClient,
-  env: NodeJS.ProcessEnv,
-  uid: number
-): Promise<string | null> {
-  for (const id of [env.XDG_SESSION_ID?.trim(), 'auto']) {
-    if (!id) {
-      continue
-    }
-    try {
-      const [sessionPath] = await client.call({
-        destination: LOGIN1_DEST,
-        path: LOGIN1_PATH,
-        iface: LOGIN1_MANAGER_IFACE,
-        member: 'GetSession',
-        signature: 's',
-        args: [id]
-      })
-      const valid = asValidSessionPath(sessionPath)
-      if (valid) {
-        return valid
-      }
-    } catch (error) {
-      if (isServiceUnavailable(error)) {
-        return null
-      }
-    }
-  }
-  try {
-    const [userPath] = await client.call({
-      destination: LOGIN1_DEST,
-      path: LOGIN1_PATH,
-      iface: LOGIN1_MANAGER_IFACE,
-      member: 'GetUser',
-      signature: 'u',
-      args: [uid]
-    })
-    if (typeof userPath !== 'string' || !userPath.startsWith('/')) {
-      return null
-    }
-    const [display] = await readLogin1Property(client, userPath, LOGIN1_USER_IFACE, 'Display')
-    return Array.isArray(display) ? asValidSessionPath(display[1]) : null
-  } catch {
-    return null
-  }
-}
 
 export function createLinuxSessionLockObserver(
   options: LinuxSessionLockObserverOptions = {}
@@ -106,7 +50,6 @@ export function createLinuxSessionLockObserver(
   const listeners = new Set<{ listener: (locked: boolean) => void }>()
   let locked = false
   let generation = 0
-  let established = false
   let reconnectAttempt = 0
   let client: DbusSystemBusClient | null = null
   let reconnectTimer: ReturnType<typeof setTimeout> | null = null
@@ -133,24 +76,32 @@ export function createLinuxSessionLockObserver(
     }
     client?.close()
     client = null
-    established = false
     reconnectAttempt = 0
     locked = false
   }
 
-  const startConnection = (gen: number): void => {
+  const startConnection = (
+    gen: number,
+    candidatePaths?: readonly string[],
+    addrIndex = 0
+  ): void => {
     const env = options.env ?? process.env
-    const socketPath = resolveSystemBusSocketPath(env)
+    const socketPaths = candidatePaths ?? resolveSystemBusSocketPaths(env)
+    const socketPath = socketPaths[addrIndex]
     if (!socketPath) {
       return
     }
     const uid = options.uid ?? process.getuid?.() ?? 0
     let activeSessionPath: string | null = null
+    let login1Owner: string | null = null
+    let ownerSeq = 0
     let signalSeq = 0
+    let connectedToBus = false
     let settled = false
+    const isActive = (): boolean => !settled && gen === generation
 
     const handleDisconnect = (): void => {
-      if (settled || gen !== generation) {
+      if (!isActive()) {
         return
       }
       settled = true
@@ -159,11 +110,14 @@ export function createLinuxSessionLockObserver(
       }
       activeClient.close()
       setLocked(false)
-      const delayMs =
-        established && listeners.size > 0 ? reconnectDelaysMs[reconnectAttempt] : undefined
-      if (delayMs === undefined) {
+      if (!connectedToBus && addrIndex + 1 < socketPaths.length) {
+        startConnection(gen, socketPaths, addrIndex + 1)
         return
       }
+      if (listeners.size === 0 || reconnectDelaysMs.length === 0) {
+        return
+      }
+      const delayMs = reconnectDelaysMs[Math.min(reconnectAttempt, reconnectDelaysMs.length - 1)]
       reconnectAttempt += 1
       if (reconnectTimer !== null) {
         clearTimeout(reconnectTimer)
@@ -177,10 +131,42 @@ export function createLinuxSessionLockObserver(
       reconnectTimer.unref?.()
     }
 
+    const refreshLockedHint = (sessionPath: string): void => {
+      const seq = ++signalSeq
+      void readLogin1Property(activeClient, sessionPath, LOGIN1_SESSION_IFACE, 'LockedHint')
+        .then(([hint]) => {
+          if (isActive() && signalSeq === seq && typeof hint === 'boolean') {
+            setLocked(hint)
+          }
+        })
+        .catch(() => {})
+    }
+
     const handleSignal = (message: DbusMessage): void => {
+      if (!isActive()) {
+        return
+      }
       if (
-        gen !== generation ||
+        message.sender === DBUS_DEST &&
+        message.iface === DBUS_DEST &&
+        message.member === 'NameOwnerChanged' &&
+        message.body[0] === LOGIN1_DEST
+      ) {
+        ownerSeq += 1
+        const nextOwner =
+          typeof message.body[2] === 'string' && message.body[2].length > 0 ? message.body[2] : null
+        login1Owner = nextOwner
+        if (!nextOwner) {
+          setLocked(false)
+        } else if (activeSessionPath) {
+          refreshLockedHint(activeSessionPath)
+        }
+        return
+      }
+      if (
         !activeSessionPath ||
+        !login1Owner ||
+        message.sender !== login1Owner ||
         message.path !== activeSessionPath ||
         message.iface !== DBUS_PROPERTIES_IFACE ||
         message.member !== 'PropertiesChanged'
@@ -196,14 +182,7 @@ export function createLinuxSessionLockObserver(
         signalSeq += 1
         setLocked(changedLockedHint)
       } else if (Array.isArray(invalidated) && invalidated.includes('LockedHint')) {
-        const seq = ++signalSeq
-        void readLogin1Property(activeClient, activeSessionPath, LOGIN1_SESSION_IFACE, 'LockedHint')
-          .then(([hint]) => {
-            if (gen === generation && signalSeq === seq && typeof hint === 'boolean') {
-              setLocked(hint)
-            }
-          })
-          .catch(() => {})
+        refreshLockedHint(activeSessionPath)
       }
     }
 
@@ -214,41 +193,51 @@ export function createLinuxSessionLockObserver(
       onClose: handleDisconnect
     })
     client = activeClient
-    const callBus = (member: string, signature?: 's', args?: readonly string[]) =>
-      activeClient.call({
-        destination: DBUS_DEST,
-        path: DBUS_PATH,
-        iface: DBUS_DEST,
-        member,
-        signature,
-        args
-      })
 
     void (async () => {
       try {
         await activeClient.ready
-        if (gen !== generation) {
+        if (!isActive()) {
           return
         }
-        await callBus('Hello')
-        const sessionPath =
-          gen === generation ? await resolveLoginSessionPath(activeClient, env, uid) : null
-        if (gen !== generation) {
+        connectedToBus = true
+        await callBus(activeClient, 'Hello')
+        if (!isActive()) {
+          return
+        }
+        const sessionPath = await resolveLoginSessionPath(activeClient, env, uid)
+        if (!isActive()) {
           return
         }
         if (!sessionPath) {
           handleDisconnect()
           return
         }
-        activeSessionPath = sessionPath
-        await callBus('AddMatch', 's', [
-          `type='signal',sender='${LOGIN1_DEST}',interface='${DBUS_PROPERTIES_IFACE}',member='PropertiesChanged',path='${sessionPath}',arg0='${LOGIN1_SESSION_IFACE}'`
+        await callBus(activeClient, 'AddMatch', 's', [
+          `type='signal',sender='${DBUS_DEST}',interface='${DBUS_DEST}',member='NameOwnerChanged',arg0='${LOGIN1_DEST}'`
         ])
-        if (gen !== generation) {
+        if (!isActive()) {
           return
         }
-        established = true
-        reconnectAttempt = 0
+        const ownerSeqBefore = ownerSeq
+        const [owner] = await callBus(activeClient, 'GetNameOwner', 's', [LOGIN1_DEST])
+        if (!isActive()) {
+          return
+        }
+        if (ownerSeq === ownerSeqBefore) {
+          login1Owner = typeof owner === 'string' && owner.length > 0 ? owner : null
+        }
+        if (!login1Owner) {
+          handleDisconnect()
+          return
+        }
+        activeSessionPath = sessionPath
+        await callBus(activeClient, 'AddMatch', 's', [
+          `type='signal',sender='${LOGIN1_DEST}',interface='${DBUS_PROPERTIES_IFACE}',member='PropertiesChanged',path='${sessionPath}',arg0='${LOGIN1_SESSION_IFACE}'`
+        ])
+        if (!isActive()) {
+          return
+        }
         const seqBeforeGet = signalSeq
         const [initialHint] = await readLogin1Property(
           activeClient,
@@ -256,7 +245,11 @@ export function createLinuxSessionLockObserver(
           LOGIN1_SESSION_IFACE,
           'LockedHint'
         )
-        if (gen === generation && signalSeq === seqBeforeGet && typeof initialHint === 'boolean') {
+        if (!isActive()) {
+          return
+        }
+        reconnectAttempt = 0
+        if (signalSeq === seqBeforeGet && typeof initialHint === 'boolean') {
           setLocked(initialHint)
         }
       } catch {

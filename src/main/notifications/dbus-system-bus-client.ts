@@ -1,28 +1,18 @@
 import net from 'node:net'
+import { encodeDbusMethodCall, type DbusMethodCallParams } from './dbus-method-call-encoder'
 import {
   DBUS_MAX_MESSAGE_BYTES,
   DBUS_TYPE_ERROR,
-  DBUS_TYPE_METHOD_CALL,
   DBUS_TYPE_METHOD_RETURN,
   DBUS_TYPE_SIGNAL,
   decodeDbusMessage,
+  peekDbusFrameLength,
   type DbusMessage
 } from './dbus-wire-decoder'
 
 const DEFAULT_SYSTEM_BUS_SOCKET = '/run/dbus/system_bus_socket'
 const MAX_SASL_BYTES = 4096
 const DEFAULT_IO_TIMEOUT_MS = 10_000
-const ZERO_PAD = Buffer.alloc(8)
-const NUL_BYTE = Buffer.from([0])
-
-export type DbusMethodCallParams = {
-  destination: string
-  path: string
-  iface: string
-  member: string
-  signature?: '' | 's' | 'ss' | 'u'
-  args?: readonly (string | number)[]
-}
 
 export type DbusSystemBusClient = {
   readonly ready: Promise<void>
@@ -39,99 +29,38 @@ export class DbusCallError extends Error {
   }
 }
 
-function createWriter() {
-  const chunks: Buffer[] = []
-  let length = 0
-  const push = (buf: Buffer): void => {
-    if (buf.length > 0) {
-      chunks.push(buf)
-      length += buf.length
-    }
-  }
-  const align = (n: number): void => push(ZERO_PAD.subarray(0, (n - (length % n)) % n))
-  const u32 = (value: number): void => {
-    align(4)
-    const buf = Buffer.allocUnsafe(4)
-    buf.writeUInt32LE(value >>> 0, 0)
-    push(buf)
-  }
-  const str = (value: string): void => {
-    const encoded = Buffer.from(value, 'utf8')
-    u32(encoded.length)
-    push(encoded)
-    push(NUL_BYTE)
-  }
-  const sig = (value: string): void => {
-    const encoded = Buffer.from(value, 'ascii')
-    push(Buffer.from([encoded.length & 0xff]))
-    push(encoded)
-    push(NUL_BYTE)
-  }
-  return { align, u32, str, sig, push, done: (): Buffer => Buffer.concat(chunks, length) }
-}
-
-export function encodeDbusMethodCall(serial: number, params: DbusMethodCallParams): Buffer {
-  const signature = params.signature ?? ''
-  const args = params.args ?? []
-  const bodyW = createWriter()
-  for (let i = 0; i < signature.length; i += 1) {
-    if (signature[i] === 's') {
-      bodyW.str(String(args[i]))
-    } else if (signature[i] === 'u') {
-      bodyW.u32(Number(args[i]))
-    } else {
-      throw new Error(`Unsupported D-Bus call argument type: ${signature[i]}`)
-    }
-  }
-  const body = bodyW.done()
-  const fieldsW = createWriter()
-  const entries: readonly (readonly [number, 'o' | 's' | 'g', string])[] = [
-    [1, 'o', params.path],
-    [2, 's', params.iface],
-    [3, 's', params.member],
-    [6, 's', params.destination],
-    ...(signature.length > 0 ? ([[8, 'g', signature]] as const) : [])
-  ]
-  for (const [code, typeSig, value] of entries) {
-    fieldsW.align(8)
-    fieldsW.push(Buffer.from([code]))
-    fieldsW.sig(typeSig)
-    fieldsW[typeSig === 'g' ? 'sig' : 'str'](value)
-  }
-  const fields = fieldsW.done()
-  const frameW = createWriter()
-  frameW.push(Buffer.from([0x6c, DBUS_TYPE_METHOD_CALL, 0, 1]))
-  frameW.u32(body.length)
-  frameW.u32(serial)
-  frameW.u32(fields.length)
-  frameW.push(fields)
-  frameW.align(8)
-  frameW.push(body)
-  return frameW.done()
-}
-
 const decodeDbusAddressValue = (raw: string): string =>
   raw.replace(/(?:%[0-9a-fA-F]{2})+/g, (seq) =>
     Buffer.from(seq.replaceAll('%', ''), 'hex').toString('utf8')
   )
 
-export function resolveSystemBusSocketPath(env: NodeJS.ProcessEnv = process.env): string | null {
+export function resolveSystemBusSocketPaths(env: NodeJS.ProcessEnv = process.env): string[] {
   const address = env.DBUS_SYSTEM_BUS_ADDRESS?.trim()
   if (!address) {
-    return DEFAULT_SYSTEM_BUS_SOCKET
+    return [DEFAULT_SYSTEM_BUS_SOCKET]
   }
+  const paths: string[] = []
   for (const entry of address.split(';')) {
     if (!entry.startsWith('unix:')) {
       continue
     }
     for (const pair of entry.slice(5).split(',')) {
-      const decoded = pair.startsWith('path=') ? decodeDbusAddressValue(pair.slice(5)) : ''
-      if (decoded.length > 0) {
-        return decoded
+      if (pair.startsWith('path=')) {
+        const decoded = decodeDbusAddressValue(pair.slice(5))
+        if (decoded.length > 0) {
+          paths.push(decoded)
+          break
+        }
+      } else if (pair.startsWith('abstract=')) {
+        const decoded = decodeDbusAddressValue(pair.slice(9))
+        if (decoded.length > 0) {
+          paths.push(`\0${decoded}`)
+          break
+        }
       }
     }
   }
-  return null
+  return paths
 }
 
 export function connectSystemBus(options: {
@@ -148,12 +77,13 @@ export function connectSystemBus(options: {
   let authenticated = false
   let closed = false
   let nextSerial = 1
+  let skipRemaining = 0
   let pending: Buffer = Buffer.alloc(0)
   const inFlight = new Map<
     number,
     {
-      resolve: (body: unknown[]) => void
-      reject: (error: Error) => void
+      resolve: (b: unknown[]) => void
+      reject: (e: Error) => void
       timer: ReturnType<typeof setTimeout>
     }
   >()
@@ -180,6 +110,7 @@ export function connectSystemBus(options: {
       waiter.reject(reason)
     }
     inFlight.clear()
+    skipRemaining = 0
     pending = Buffer.alloc(0)
     socket.destroy()
     if (notifyClose) {
@@ -224,7 +155,16 @@ export function connectSystemBus(options: {
     if (closed) {
       return
     }
-    pending = pending.length === 0 ? chunk : Buffer.concat([pending, chunk])
+    let incoming = chunk
+    if (skipRemaining > 0) {
+      if (incoming.length <= skipRemaining) {
+        skipRemaining -= incoming.length
+        return
+      }
+      incoming = incoming.subarray(skipRemaining)
+      skipRemaining = 0
+    }
+    pending = pending.length === 0 ? incoming : Buffer.concat([pending, incoming])
     try {
       if (!authenticated) {
         const crlf = pending.indexOf('\r\n')
@@ -245,12 +185,22 @@ export function connectSystemBus(options: {
         socket.write('BEGIN\r\n', 'ascii')
         resolveReady()
       }
-      if (pending.length > DBUS_MAX_MESSAGE_BYTES * 4) {
-        teardown(new Error('D-Bus receive buffer exceeded limit'))
-        return
-      }
       let offset = 0
       while (offset < pending.length) {
+        const frameLen = peekDbusFrameLength(pending, offset)
+        if (frameLen === null) {
+          break
+        }
+        if (frameLen > DBUS_MAX_MESSAGE_BYTES) {
+          const remaining = pending.length - offset
+          if (remaining < frameLen) {
+            skipRemaining = frameLen - remaining
+            offset = pending.length
+            break
+          }
+          offset += frameLen
+          continue
+        }
         const decoded = decodeDbusMessage(pending, offset)
         if (!decoded) {
           break
@@ -262,9 +212,6 @@ export function connectSystemBus(options: {
         }
       }
       pending = offset === pending.length ? Buffer.alloc(0) : pending.subarray(offset)
-      if (pending.length > DBUS_MAX_MESSAGE_BYTES) {
-        teardown(new Error('D-Bus receive buffer exceeded limit'))
-      }
     } catch (error) {
       teardown(error instanceof Error ? error : new Error(String(error)))
     }
