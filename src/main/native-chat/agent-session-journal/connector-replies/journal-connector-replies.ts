@@ -4,6 +4,7 @@ import type { AgentJournalMessageItem } from '../../../../shared/agent-session/j
 import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import {
   answersThroughOutbox,
+  type JournalConnectorAcknowledgement,
   type JournalConnectorReplyCut,
   type JournalConnectorReplyCutRows,
   type JournalConnectorReplyFill,
@@ -32,8 +33,11 @@ export function recordJournalConnectorReplies(
     return
   }
   const insert = db.prepare(`INSERT INTO journal_connector_replies
-    (account,delivery_id,source,external_id,session_id,epoch,message_id,queued,quiet_rule)
-    VALUES(?,?,?,?,?,?,?,?,'trailing') ON CONFLICT(account,delivery_id) DO NOTHING`)
+    (account,delivery_id,source,external_id,session_id,epoch,message_id,queued,quiet_rule,directed_slack_ref)
+    VALUES(?,?,?,?,?,?,?,?,'trailing',?) ON CONFLICT(account,delivery_id) DO NOTHING`)
+  const directed = new Map(
+    stamp.directedSlack?.map(({ deliveryId, messageRef }) => [deliveryId, messageRef ?? ''])
+  )
   for (const deliveryId of [stamp.deliveryId, ...(stamp.carried ?? [])]) {
     insert.run(
       stamp.account,
@@ -43,9 +47,37 @@ export function recordJournalConnectorReplies(
       target.sessionId,
       target.epoch,
       messageId,
-      Number(queued)
+      Number(queued),
+      directed.get(deliveryId) ?? null
     )
   }
+}
+
+export function updateJournalConnectorAcknowledgement(
+  db: Database.Database,
+  { keys, sessionId, epoch, messageRef, delta }: JournalConnectorAcknowledgement
+): boolean {
+  const update = db.prepare(`UPDATE journal_connector_replies
+    SET acknowledgements=MAX(0,COALESCE(acknowledgements,0)+?)
+    WHERE account=? AND delivery_id=? AND session_id=? AND epoch=? AND outcome IS NULL
+      AND directed_slack_ref IS NOT NULL AND (? IS NULL OR directed_slack_ref=?)`)
+  let changed = false
+  for (const { account, deliveryId } of keys) {
+    if (
+      update.run(
+        delta,
+        account,
+        deliveryId,
+        sessionId,
+        epoch,
+        messageRef ?? null,
+        messageRef ?? null
+      ).changes
+    ) {
+      changed = true
+    }
+  }
+  return changed
 }
 
 // The state a fill expects its row in (JournalConnectorReplyExpect): open, claimed by a message, or
@@ -168,14 +200,14 @@ export function cutJournalConnectorReplies(
  *  before are never held again. */
 export function holdJournalConnectorRepliesForRetry(
   db: Database.Database,
-  { keys, claims, cut }: JournalConnectorReplyRetryRows
+  { keys, claims, cut, toolsRan }: JournalConnectorReplyRetryRows
 ): number {
-  const set = `cut_turn_id=?,cut_kind=?,empty_retried=1`
+  const set = `cut_turn_id=?,cut_kind=?,tools_ran=?,empty_retried=1`
   const open = db.prepare(`UPDATE journal_connector_replies SET ${set}
     WHERE account=? AND delivery_id=? AND outcome IS NULL AND empty_retried IS NULL AND ${EXPECT_OPEN}`)
   const claimed = db.prepare(`UPDATE journal_connector_replies SET ${set},claim_message_id=NULL
     WHERE claim_message_id=? AND outcome IS NULL AND empty_retried IS NULL`)
-  const marks = [cut.turnId, cut.kind] as const
+  const marks = [cut.turnId, cut.kind, toolsRan ? 1 : null] as const
   let held = 0
   for (const key of keys) {
     held += Number(open.run(...marks, key.account, key.deliveryId).changes)

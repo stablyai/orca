@@ -27,6 +27,7 @@ import {
   type ExternalConversationLinkStore
 } from './external-conversation-links'
 import { markThreadSeen } from './external-conversation-link-writes'
+import { savedSlackLeave } from './connector-acknowledgement'
 import { ExternalConversationSeam } from './external-conversation-seam'
 import {
   conversationReplyFill,
@@ -252,7 +253,8 @@ function connectorReplyOutbox(
     journalAskedByOwner(async (sessionId) =>
       getStructuredAgentSessionHost()?.journalReads(sessionId)
     ),
-    retry
+    retry,
+    ({ externalId }, turn) => savedSlackLeave(store, externalId, turn)
   )
   const recovery = new ConnectorReplyRecovery({
     journal,
