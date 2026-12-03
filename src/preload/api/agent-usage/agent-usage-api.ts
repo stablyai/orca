@@ -77,6 +77,7 @@ export type RateLimitsApi = {
   fetchInactiveCodexAccounts: () => Promise<void>
   refreshGrok: () => Promise<RateLimitState>
   refreshCursor: () => Promise<RateLimitState>
+  refreshCopilot: () => Promise<RateLimitState>
   refreshOpenCodeGo: () => Promise<RateLimitState>
   refreshZcode: () => Promise<RateLimitState>
   refreshDeepSeek: () => Promise<RateLimitState>

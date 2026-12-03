@@ -134,6 +134,7 @@ export type InternalRateLimitState = {
   grok: ProviderRateLimits | null
   antigravity: ProviderRateLimits | null
   cursor: ProviderRateLimits | null
+  copilot: ProviderRateLimits | null
   zcode: ProviderRateLimits | null
   muse: ProviderRateLimits | null
   deepseek: ProviderRateLimits | null

@@ -89,6 +89,25 @@ export function createCursorAccountsApi(): NonNullable<Partial<PreloadApi>['curs
   }
 }
 
+export function createCopilotAccountsApi(): NonNullable<Partial<PreloadApi>['copilotAccounts']> {
+  // Copilot CLI login is host-owned and unreadable in the web client.
+  return {
+    getStatus: () =>
+      Promise.resolve({
+        signedIn: false,
+        login: null,
+        host: null,
+        planType: null,
+        source: null,
+        mismatchLogin: null,
+        error: translate(
+          'auto.components.web.preloadApi.copilotAccounts.hostOnly',
+          'Copilot CLI sign-in details are only readable on the computer running Orca.'
+        )
+      })
+  }
+}
+
 export function createOpenCodeGoCredentialsApi(): PreloadApi['opencodeGoCredentials'] {
   const notConfigured = { apiKeyConfigured: false }
   return {

@@ -67,6 +67,9 @@ async function refreshExplicitProviderUsage(
     case 'cursor':
       await rateLimits.refreshCursor()
       return
+    case 'copilot':
+      await rateLimits.refreshCopilot()
+      return
     case 'opencode-go':
       await rateLimits.refreshOpenCodeGo()
       return

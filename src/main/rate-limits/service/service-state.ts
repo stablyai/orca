@@ -40,6 +40,7 @@ export abstract class RateLimitServiceState {
     grok: null,
     antigravity: null,
     cursor: null,
+    copilot: null,
     zcode: null,
     muse: null,
     deepseek: null
@@ -47,6 +48,7 @@ export abstract class RateLimitServiceState {
   protected grokAuthConfigured = readGrokAuthSession().status === 'ok'
   // Async Keychain/desktop DB probing belongs in fetch cycles, never synchronous construction.
   protected cursorAuthConfigured = false
+  protected copilotAuthConfigured = false
   protected openCodeGoApiKeyConfigured = false
   protected pollInterval: number = DEFAULT_POLL_MS
   protected timer: ReturnType<typeof setInterval> | null = null
@@ -61,6 +63,7 @@ export abstract class RateLimitServiceState {
     grok: 0,
     antigravity: 0,
     cursor: 0,
+    copilot: 0,
     zcode: 0,
     muse: 0,
     deepseek: 0
@@ -75,6 +78,7 @@ export abstract class RateLimitServiceState {
     grok: 0,
     antigravity: 0,
     cursor: 0,
+    copilot: 0,
     zcode: 0,
     muse: 0,
     deepseek: 0
@@ -89,6 +93,7 @@ export abstract class RateLimitServiceState {
   protected claudeOnlyFetchQueued: false | 'gated' | 'allow-disabled' = false
   protected grokOnlyFetchQueued = false
   protected cursorOnlyFetchQueued = false
+  protected copilotOnlyFetchQueued = false
   protected openCodeGoOnlyFetchQueued = false
   protected zcodeOnlyFetchQueued = false
   protected deepseekOnlyFetchQueued = false

@@ -4,6 +4,7 @@ import { createWebE2EApi } from './preload-api/app/web-e2e-api'
 import {
   createClaudeAccountsApi,
   createCodexAccountsApi,
+  createCopilotAccountsApi,
   createCursorAccountsApi,
   createDeepSeekCredentialsApi,
   createGrokAccountsApi,
@@ -140,6 +141,7 @@ function createWebPreloadApi(): Omit<Partial<PreloadApi>, 'settings' | 'plugins'
     deepseekCredentials: createDeepSeekCredentialsApi(),
     grokAccounts: createGrokAccountsApi(),
     cursorAccounts: createCursorAccountsApi(),
+    copilotAccounts: createCopilotAccountsApi(),
     codexAccounts: createCodexAccountsApi(),
     claudeAccounts: createClaudeAccountsApi(),
     cli: createCliApi(),

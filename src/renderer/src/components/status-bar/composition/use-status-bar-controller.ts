@@ -95,6 +95,7 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
     minimax,
     grok,
     cursor,
+    copilot,
     zcode,
     muse,
     deepseek
@@ -107,6 +108,7 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
     opencodeGoApiKeyConfigured: rateLimits.opencodeGoApiKeyConfigured,
     grokAuthConfigured: rateLimits.grokAuthConfigured,
     cursorAuthConfigured: rateLimits.cursorAuthConfigured,
+    copilotAuthConfigured: rateLimits.copilotAuthConfigured,
     zcodePlanApiKeyConfigured: rateLimits.zcodePlanApiKeyConfigured,
     deepseekApiKeyConfigured: rateLimits.deepseekApiKeyConfigured
   }
@@ -117,6 +119,7 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
   const visibleMiniMax = getVisibleUsageProvider('minimax', minimax, usageSettings)
   const visibleGrok = getVisibleUsageProvider('grok', grok, usageSettings)
   const visibleCursor = getVisibleUsageProvider('cursor', cursor, usageSettings)
+  const visibleCopilot = getVisibleUsageProvider('copilot', copilot, usageSettings)
   const visibleZcode = getVisibleUsageProvider('zcode', zcode, usageSettings)
   const visibleMuse = getVisibleUsageProvider('muse', muse, usageSettings)
   const visibleDeepSeek = getVisibleUsageProvider('deepseek', deepseek, usageSettings)
@@ -136,6 +139,7 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
   const showGrok = showCliProvider('grok', visibleGrok)
   // Cursor IDE sessions can supply usage without cursor-agent on PATH.
   const showCursor = visibleCursor !== null && statusBarItems.includes('cursor')
+  const showCopilot = visibleCopilot !== null && statusBarItems.includes('copilot')
   // A saved ZCode Coding Plan key establishes usage independently of CLI detection.
   const showZcode =
     visibleZcode !== null &&
@@ -163,6 +167,7 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
     showMiniMax ? visibleMiniMax : null,
     showGrok ? visibleGrok : null,
     showCursor ? visibleCursor : null,
+    showCopilot ? visibleCopilot : null,
     showZcode ? visibleZcode : null,
     showMuse ? visibleMuse : null,
     showDeepSeek ? visibleDeepSeek : null

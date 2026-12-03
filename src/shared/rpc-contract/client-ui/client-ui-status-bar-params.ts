@@ -11,6 +11,7 @@ export const StatusBarItem = lazyZodSchema(() =>
     'minimax',
     'grok',
     'cursor',
+    'copilot',
     'zcode',
     'muse',
     'deepseek',
@@ -43,6 +44,7 @@ const StatusBarUsageFormat = lazyZodSchema(() =>
         grok: z.string().optional(),
         antigravity: z.string().optional(),
         cursor: z.string().optional(),
+        copilot: z.string().optional(),
         zcode: z.string().optional(),
         muse: z.string().optional(),
         deepseek: z.string().optional()
@@ -63,6 +65,7 @@ export const ClientUiStatusBarFields = {
   _antigravityStatusBarDefaultRestored: OptionalBoolean,
   _grokStatusBarDefaultAdded: OptionalBoolean,
   _cursorStatusBarDefaultAdded: OptionalBoolean,
+  _copilotStatusBarDefaultAdded: OptionalBoolean,
   _zcodeStatusBarDefaultAdded: OptionalBoolean,
   _museStatusBarDefaultAdded: OptionalBoolean,
   _deepseekStatusBarDefaultAdded: OptionalBoolean,

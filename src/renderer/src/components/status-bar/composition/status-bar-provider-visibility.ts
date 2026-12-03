@@ -15,6 +15,7 @@ export type UsageProviderSettings = Pick<
   opencodeGoApiKeyConfigured: boolean
   grokAuthConfigured: boolean
   cursorAuthConfigured: boolean
+  copilotAuthConfigured: boolean
   deepseekApiKeyConfigured?: boolean
 }
 
@@ -27,6 +28,7 @@ type UsageProviderSnapshots = {
   grok: ProviderRateLimits | null | undefined
   antigravity?: ProviderRateLimits | null
   cursor: ProviderRateLimits | null | undefined
+  copilot?: ProviderRateLimits | null
   zcode?: ProviderRateLimits | null
   muse?: ProviderRateLimits | null
   deepseek?: ProviderRateLimits | null
@@ -64,6 +66,7 @@ export function hasUsageProviderSettings(
     settings?.minimaxApiKeyConfigured === true ||
     settings?.grokAuthConfigured === true ||
     settings?.cursorAuthConfigured === true ||
+    settings?.copilotAuthConfigured === true ||
     settings?.zcodePlanApiKeyConfigured === true ||
     settings?.deepseekApiKeyConfigured === true
   )
@@ -97,6 +100,9 @@ export function hasUsageProviderSettingsForProvider(
   if (providerId === 'cursor') {
     return settings.cursorAuthConfigured === true
   }
+  if (providerId === 'copilot') {
+    return settings.copilotAuthConfigured === true
+  }
   if (providerId === 'zcode') {
     return settings.zcodePlanApiKeyConfigured === true
   }
@@ -113,7 +119,7 @@ export function createPendingProviderSnapshot(providerId: UsageProviderId): Prov
     weekly: null,
     ...(providerId === 'opencode-go' ? { monthly: null } : {}),
     // Bucket-backed providers need bucket-shaped pending skeletons to avoid layout changes on their first reading.
-    ...(providerId === 'cursor' ? { buckets: [] } : {}),
+    ...(providerId === 'cursor' || providerId === 'copilot' ? { buckets: [] } : {}),
     updatedAt: 0,
     error: null,
     status: 'fetching'
@@ -151,6 +157,7 @@ export function isUsageEmptyState(
     isProviderSnapshotPending(providers.minimax) ||
     isProviderSnapshotPending(providers.grok) ||
     isProviderSnapshotPending(providers.cursor) ||
+    (providers.copilot !== undefined && isProviderSnapshotPending(providers.copilot)) ||
     (providers.antigravity !== undefined &&
       providers.antigravity !== null &&
       isProviderSnapshotPending(providers.antigravity)) ||
@@ -170,6 +177,7 @@ export function isUsageEmptyState(
     !isProviderConfigured(providers.grok) &&
     !isProviderConfigured(providers.antigravity) &&
     !isProviderConfigured(providers.cursor) &&
+    !isProviderConfigured(providers.copilot) &&
     !isProviderConfigured(providers.zcode) &&
     !isProviderConfigured(providers.muse) &&
     !isProviderConfigured(providers.deepseek)
@@ -186,6 +194,7 @@ export function isAnyUsageProviderFetching(providers: UsageProviderSnapshots): b
     providers.minimax,
     providers.grok,
     providers.cursor,
+    providers.copilot,
     providers.zcode,
     providers.muse,
     providers.deepseek
