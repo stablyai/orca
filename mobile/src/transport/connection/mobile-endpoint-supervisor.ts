@@ -269,8 +269,7 @@ export class MobileEndpointSupervisor {
       return
     }
     this.operationOwner = 'relay'
-    this.replaceQueuedBehindRecovery = false
-    this.recoveryQueuedBehindOperation = false
+    this.replaceQueuedBehindRecovery = this.recoveryQueuedBehindOperation = false
     let retryAfterOperation = false
     let withdrewWithoutDial = false
     try {
@@ -297,14 +296,13 @@ export class MobileEndpointSupervisor {
       if (forceReplacement && this.relayRotationPending && this.isActive()) {
         this.leaseRotation.armRetry(this.relayReconnect.retryDelayMs(5000))
       }
-      const replayReplace =
-        withdrewWithoutDial && this.replaceQueuedBehindRecovery && this.pendingReplace
-      const replayRecovery =
-        this.recoveryQueuedBehindOperation &&
-        this.relayReconnect.needsRecovery(this.logical.getState())
-      this.replaceQueuedBehindRecovery = false
-      this.recoveryQueuedBehindOperation = false
-      if ((retryAfterOperation || replayReplace || replayRecovery) && this.isActive()) {
+      const replay =
+        (withdrewWithoutDial && this.replaceQueuedBehindRecovery && this.pendingReplace) ||
+        (this.recoveryQueuedBehindOperation &&
+          (withdrewWithoutDial || (forceReplacement && !ownsRecovery)) &&
+          this.relayReconnect.needsRecovery(this.logical.getState()))
+      this.replaceQueuedBehindRecovery = this.recoveryQueuedBehindOperation = false
+      if ((retryAfterOperation || replay) && this.isActive()) {
         this.recoverRelay().catch((error: unknown) =>
           this.logRelay('relay recovery replay failed', String(error).slice(0, 80))
         )
