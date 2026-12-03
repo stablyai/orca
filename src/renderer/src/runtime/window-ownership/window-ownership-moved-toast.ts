@@ -6,6 +6,7 @@ import { resolveWorktreeDisplayName } from '@/lib/workspace/display/worktree-def
 import { currentWindowKey } from '@/lib/workspace/ownership/window-ownership-client'
 import { findKnownWorktreeById } from '@/store/slices/worktrees/listing/detected-worktree-meta'
 import { useAppStore } from '@/store/index'
+import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
 import { getRepoExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { OwnershipMovedNotice } from '../../../../shared/window-ownership/window-ownership-contracts'
 import {
@@ -41,7 +42,9 @@ function resolveMovedItemLabel(notice: OwnershipMovedNotice): string {
   if (workspaceKey) {
     const parsed = parseWorkspaceKey(workspaceKey)
     if (parsed?.type === 'folder') {
-      const folder = state.folderWorkspaces.find((item) => item.id === parsed.folderWorkspaceId)
+      const folder = selectFolderWorkspaces(state).find(
+        (item) => item.id === parsed.folderWorkspaceId
+      )
       if (folder?.name) {
         return folder.name
       }

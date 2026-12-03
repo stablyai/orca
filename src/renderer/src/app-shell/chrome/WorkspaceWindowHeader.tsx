@@ -29,6 +29,7 @@ import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspa
 import { getRepoExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { resolveWorktreeDisplayName } from '@/lib/workspace/display/worktree-default-display-name'
 import { findKnownWorktreeById } from '@/store/slices/worktrees/listing/detected-worktree-meta'
+import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
 import logo from '../../../../../resources/logo.svg'
 import { hasCustomTitleBar, hasMacTrafficLights } from './app-window-chrome'
 import { RightSidebarToggle } from './RightSidebarToggle'
@@ -102,7 +103,7 @@ export function WorkspaceWindowHeader({ layout }: { layout: AppChromeLayout }): 
   const activeWorktreeId = useAppStore((s) => s.activeWorktreeId)
   const activeExecutionHostId = useAppStore((s) => s.activeWorkspaceExecutionHostId)
   const repos = useAppStore((s) => s.repos)
-  const folderWorkspaces = useAppStore((s) => s.folderWorkspaces)
+  const folderWorkspaces = useAppStore(selectFolderWorkspaces)
 
   const workspaceKey = (claim?.kind === 'workspace' ? claim.workspaceKey : null) ?? activeWorktreeId
   const hostId = (claim?.kind === 'workspace' ? claim.hostId : null) ?? activeExecutionHostId

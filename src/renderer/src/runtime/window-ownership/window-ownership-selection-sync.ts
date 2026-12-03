@@ -8,7 +8,10 @@ import {
 } from '@/lib/workspace/ownership/window-ownership-client'
 import { useAppStore } from '@/store/index'
 import type { AppState } from '@/store/types'
-import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
+import {
+  selectFolderWorkspaces,
+  selectWorktreesByRepo
+} from '@/store/workspaces/catalog/workspace-record-fields'
 import { getDeleteStateForWorktreeHost } from '@/components/sidebar/workspace-actions/deletion/worktree-delete-state-host-match'
 import { getRepoIdFromWorktreeId } from '../../../../shared/worktree/id'
 import { isWorktreeRetiredByRemoval } from '../../../../shared/worktree/removal/removal-visibility'
@@ -65,7 +68,7 @@ function pickOwnedSuccessorWorkspace(state: AppState, departedId: string): Owned
     return anyWorktree
   }
 
-  for (const folder of state.folderWorkspaces) {
+  for (const folder of selectFolderWorkspaces(state)) {
     const key = folderWorkspaceKey(folder.id)
     const hostId = folder.executionHostId ?? null
     if (key !== departedId && isWorkspaceOwnedByThisWindow(key, hostId)) {
@@ -140,8 +143,8 @@ export function installWindowOwnershipSelectionSync(unsubs: (() => void)[]): voi
         (isWorkspaceWindow() &&
           (next.activeWorktreeId !== prev.activeWorktreeId ||
             next.activeView !== prev.activeView ||
-            next.worktreesByRepo !== prev.worktreesByRepo ||
-            next.folderWorkspaces !== prev.folderWorkspaces)))
+            selectWorktreesByRepo(next) !== selectWorktreesByRepo(prev) ||
+            selectFolderWorkspaces(next) !== selectFolderWorkspaces(prev))))
     ) {
       reconcileSelection()
     }
