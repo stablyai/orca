@@ -1,7 +1,8 @@
 import {
   ACP_PROTOCOL_VERSION,
   type ClientCapabilities,
-  type InitializeRequest
+  type InitializeRequest,
+  type PromptRequest
 } from '../generated/acp-protocol.generated'
 import type { AcpPeerHandlers, AcpRequestContext } from '../transport/acp-json-rpc-peer'
 import type { AcpPeerOptions } from '../transport/acp-peer-limits'
@@ -35,7 +36,10 @@ export type AcpSessionRuntimeOptions = {
 export type AcpProtocolDialect = Pick<
   AcpSessionRuntimeOptions,
   'clientCapabilities' | 'promptBusy' | 'nonAuthServerError'
->
+> & {
+  /** Prompt `_meta` telling the agent this turn may end with no chat reply (its silence marker). */
+  quietTurnMeta?: PromptRequest['_meta']
+}
 
 export function acpInitializeRequest(
   options: Pick<AcpSessionRuntimeOptions, 'clientInfo' | 'clientCapabilities'>
