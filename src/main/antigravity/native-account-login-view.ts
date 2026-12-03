@@ -119,7 +119,8 @@ export class AntigravityLoginReader {
     private readonly matches: (
       account: StoredAntigravityAccount,
       current: AntigravityNativeCredential
-    ) => boolean
+    ) => boolean,
+    private readonly accountSwitchingEnabled = () => false
   ) {}
 
   /** `quiet`: what the caller already read without a prompt. `fingerprint`: the keychain item's,
@@ -291,7 +292,7 @@ export class AntigravityLoginReader {
       subject: current.identity?.subject ?? active?.subject ?? null,
       authMethod: current.authMethod,
       accountId: active?.id ?? null,
-      oauthGrant: antigravityOAuthGrant(current),
+      oauthGrant: this.accountSwitchingEnabled() ? antigravityOAuthGrant(current) : undefined,
       ...(current.accessTokenExpiresAt === null ? {} : { expiresAt: current.accessTokenExpiresAt }),
       ...(current.refreshToken ? {} : { cannotRefresh: true as const }),
       expiryRead: true

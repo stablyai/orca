@@ -37,6 +37,7 @@ export type VerifiedAntigravityLogin = {
 }
 export type AntigravityAccountVault = {
   accounts: StoredAntigravityAccount[]
+  accountOrder?: string[]
   selectedAccountId: string | null
   /** Older builds drop it when they write the vault; Orca then reads the login again on request. */
   verifiedLogin?: VerifiedAntigravityLogin
@@ -165,6 +166,10 @@ export function createEncryptedAntigravityAccountStore(
               }
             ),
             selectedAccountId: value.selectedAccountId,
+            ...(Array.isArray(value.accountOrder) &&
+            value.accountOrder.every((id): id is string => typeof id === 'string')
+              ? { accountOrder: value.accountOrder }
+              : {}),
             // A malformed cache only costs a read on request, so it never fails the vault.
             ...(isVerifiedLogin(value.verifiedLogin)
               ? {

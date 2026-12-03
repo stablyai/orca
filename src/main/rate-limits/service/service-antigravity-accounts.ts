@@ -204,6 +204,7 @@ export abstract class RateLimitServiceAntigravityAccounts extends RateLimitServi
       target,
       targetKey,
       networkProxySettings: this.networkProxySettingsResolver?.(),
+      accountSwitchingEnabled: this.accountSwitchingEnabled,
       isStillValid
     })
     if (!rawAntigravity || !isStillValid()) {

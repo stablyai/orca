@@ -8,6 +8,9 @@ export const antigravityAccountReorderMethod = defineMethod({
   permission: 'accounts-admin',
   params: AntigravityAccountReorderParams,
   handler: async ({ target, accountIds }, { runtime }) => {
+    if (runtime.requireStore().getSettings().experimentalAccountSwitching !== true) {
+      throw new Error('Account switching experiment is disabled')
+    }
     const service = await getAntigravityAccountService(target)
     await service.reorderAccounts(accountIds)
     void runtime
