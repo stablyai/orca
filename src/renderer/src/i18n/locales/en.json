@@ -98,20 +98,38 @@
       "expand": "Expand {{title}}"
     },
     "worktreeCardsIntroNotice": {
-      "title": "New card style available",
+      "classicTitle": "Try Minimal cards",
+      "v1Title": "Meet Minimal cards",
+      "minimalTitle": "Customize your cards",
       "dismiss": "Not now",
-      "body": "Previewing live in your sidebar.",
+      "classicBody": "Previewing live in your sidebar. Compare with Classic, or pick what each card shows.",
+      "v1Body": "A lighter take on PR focused, previewing live. Compare styles or tailor card details.",
+      "minimalBodyGit": "Pick which details show on your workspace cards — like agent statuses, PRs, or branch names.",
+      "minimalBodyFolder": "Pick which details show on your workspace cards — like agent statuses, folder paths, ports, or notes.",
+      "minimalBodyMixed": "Pick which details show on your workspace cards — like agent statuses, PRs, or paths.",
+      "showOnCards": "Show on cards",
+      "elements": {
+        "agents": "Agent statuses",
+        "pr": "PR / MR",
+        "branch": "Branch",
+        "folderPath": "Folder path",
+        "branchOrPath": "Branch / path",
+        "issues": "Issues",
+        "ports": "Ports",
+        "notes": "Notes"
+      },
       "switchLabel": "Card style",
-      "classic": "Classic",
-      "current": "Current",
-      "new": "New",
-      "keep": "Keep new",
-      "keepCurrent": "Keep current",
-      "useClassic": "Use classic",
-      "laterToast": "Try the new cards any time from Workspace options › Card style",
+      "keepMinimal": "Keep Minimal",
+      "keepClassic": "Keep Classic",
+      "keepPrFocused": "Keep PR focused",
+      "gotIt": "Got it",
+      "laterToast": "Try Minimal cards any time from Workspace options › Card style",
+      "minimalLaterToast": "Customize cards any time from Workspace options › Card display",
       "saveFailedToast": "Couldn't save the card style. Try again.",
-      "keptTitle": "New cards are on",
-      "keptBody": "Change it here, under Card style."
+      "keptTitleMinimal": "Minimal cards are on",
+      "keptTitleDisplay": "Customize cards anytime",
+      "keptBodyWithStyle": "Change Card style or Card display here anytime.",
+      "keptBodyDisplayOnly": "Choose what appears under Card display here."
     },
     "revealFiltered": {
       "title": "Reveal hidden workspace?",
@@ -1074,6 +1092,10 @@
       "uiZoom": {
         "zoomOut": "Zoom out",
         "zoomIn": "Zoom in"
+      },
+      "worktreeCardStyle": {
+        "prFocused": "PR focused",
+        "minimal": "Minimal"
       }
     },
     "browser": {
@@ -8306,6 +8328,7 @@
           "2d74665a56": "Ports",
           "65a9820bd1": "Agent statuses",
           "219ebf1961": "Branch name",
+          "folderPathOnly": "Folder path",
           "folderPathIdentity": "Branch / folder path",
           "cli": "Orca CLI",
           "optionsActiveFilters_one": "Workspace options ({{count}} filter active)",
@@ -9964,11 +9987,7 @@
           },
           "worktreeCardStyle": {
             "title": "Card style",
-            "copy": "Choose how workspace cards look in the sidebar.",
-            "ariaLabel": "Card style",
-            "classic": "Classic",
-            "experimentalV1": "Experimental v1",
-            "experimentalV2": "Experimental v2"
+            "classic": "Classic"
           },
           "appRail": {
             "title": "App rail",
