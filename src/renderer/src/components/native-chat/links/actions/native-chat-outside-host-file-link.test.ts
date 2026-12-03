@@ -5,6 +5,9 @@ import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-clie
 import type { NativeChatFileLinkHost } from './native-chat-file-link-existence'
 
 const hostCalls = vi.hoisted(() => vi.fn())
+const statCapability = vi.hoisted(() =>
+  vi.fn(async () => ({ supported: true, runtimeId: 'server-1', pairingRevision: 1 }))
+)
 const localStat = vi.hoisted(() => vi.fn(async () => ({ isDirectory: false })))
 const fileContext = vi.hoisted(() => {
   const box: { current: TerminalFilePathMapping.TerminalFileContext | null } = { current: null }
@@ -36,6 +39,7 @@ vi.mock('@/runtime/rpc/calls/host-route-call', () =>
 )
 vi.mock('@/runtime/rpc/compatibility/runtime-capability-proof', () =>
   patch('@/runtime/rpc/compatibility/runtime-capability-proof', {
+    runtimeEnvironmentCapabilityProof: statCapability,
     runtimeEnvironmentSupportsCapability: async () => true
   })
 )
@@ -84,7 +88,7 @@ function useHost(remote: boolean): NativeChatFileLinkHost {
   }
 }
 
-function hostAnswer(pathText: string) {
+function hostAnswer(pathText: string, statOnly = false) {
   if (pathText !== HOST_FILE) {
     return {
       worktree: 'wt-1',
@@ -100,12 +104,14 @@ function hostAnswer(pathText: string) {
     absolutePath: HOST_FILE,
     exists: true,
     isDirectory: false,
-    openTarget: {
-      kind: 'absolute-file' as const,
-      provider: 'local' as const,
-      absolutePath: HOST_FILE,
-      grantId: 'grant-1'
-    }
+    openTarget: statOnly
+      ? undefined
+      : {
+          kind: 'absolute-file' as const,
+          provider: 'local' as const,
+          absolutePath: HOST_FILE,
+          grantId: 'grant-1'
+        }
   }
 }
 
@@ -134,10 +140,13 @@ async function readLink(
 }
 
 function armHost() {
+  statCapability.mockReset()
+  statCapability.mockResolvedValue({ supported: true, runtimeId: 'server-1', pairingRevision: 1 })
   hostCalls.mockReset()
   localStat.mockClear()
-  hostCalls.mockImplementation(async (_route, _method, params: { pathText: string }) =>
-    hostAnswer(params.pathText)
+  hostCalls.mockImplementation(
+    async (_route, _method, params: { pathText: string; statOnly?: boolean }) =>
+      hostAnswer(params.pathText, params.statOnly)
   )
 }
 
@@ -150,10 +159,26 @@ it('links a paired host path outside the workspace when the host has the file', 
   expect(hostCalls).toHaveBeenCalledWith(
     expect.anything(),
     'files.resolveTerminalPath',
-    expect.objectContaining({ pathText: HOST_FILE, crossWorkspace: true }),
-    expect.anything()
+    expect.objectContaining({ pathText: HOST_FILE, crossWorkspace: true, statOnly: true }),
+    expect.objectContaining({ expectedEnvironmentRuntimeId: 'server-1' })
   )
   expect(hostCalls.mock.calls[0]?.[2]).not.toHaveProperty('terminal')
+})
+
+it('leaves an outside path as text when the host cannot guarantee a metadata-only check', async () => {
+  armHost()
+  statCapability.mockResolvedValue({
+    supported: false,
+    runtimeId: 'old-server',
+    pairingRevision: 1
+  })
+  const watcher = createNativeChatFileLinkExistence(useHost(true), vi.fn()).watch()
+  expect(watcher.getSnapshot().check(link(HOST_FILE))).toBe(false)
+  await vi.waitFor(() => expect(statCapability).toHaveBeenCalled())
+  await new Promise<void>((resolve) => setImmediate(resolve))
+  expect(watcher.getSnapshot().check(link(HOST_FILE))).toBe(false)
+  expect(hostCalls).not.toHaveBeenCalled()
+  expect(localStat).not.toHaveBeenCalled()
 })
 
 it('does not link a same-path file that exists only on this computer', async () => {

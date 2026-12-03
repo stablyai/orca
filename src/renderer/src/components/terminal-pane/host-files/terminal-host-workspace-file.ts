@@ -10,7 +10,11 @@ import { statRuntimePath } from '@/runtime/files/metadata/runtime-file-metadata-
 import { isRemoteRuntimeFileOperation } from '@/runtime/files/runtime-file-routing'
 import { userNamedFileAccess } from '@/lib/files/access/local-file-access'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
-import { runtimeEnvironmentSupportsCapability } from '@/runtime/rpc/compatibility/runtime-capability-proof'
+import { TERMINAL_PATH_STAT_ONLY_RUNTIME_CAPABILITY } from '../../../../../shared/file-access/files-runtime-capabilities'
+import {
+  runtimeEnvironmentCapabilityProof,
+  runtimeEnvironmentSupportsCapability
+} from '@/runtime/rpc/compatibility/runtime-capability-proof'
 import { toRuntimeWorktreeSelector } from '@/runtime/rpc/targets/runtime-worktree-selector'
 import {
   toRuntimeExecutionHostId,
@@ -160,6 +164,47 @@ export function revealHostWorkspaceRoot(file: HostWorkspaceFile): void {
   }
 }
 
+function resolveHostTerminalPath(
+  environmentId: string,
+  worktreeId: string,
+  absolutePath: string,
+  options: { crossWorkspace?: true; terminal?: string; statOnly?: true },
+  expectedEnvironmentRuntimeId?: string
+): Promise<RuntimeTerminalPathResolution> {
+  return callHostRoute(
+    hostRouteForAuthority({ endpoint: { kind: 'environment', environmentId }, at: 'local' }),
+    'files.resolveTerminalPath',
+    { worktree: toRuntimeWorktreeSelector(worktreeId), pathText: absolutePath, ...options },
+    { timeoutMs: 15_000, ...(expectedEnvironmentRuntimeId ? { expectedEnvironmentRuntimeId } : {}) }
+  )
+}
+
+/** Rendering chat may inspect metadata only on the host that advertised that guarantee. */
+export async function statHostFileLink(
+  context: RuntimeFileOperationArgs,
+  absolutePath: string
+): Promise<RuntimeTerminalPathResolution | null> {
+  const environmentId = runtimeTargetEnvironmentId(context.target)
+  if (!environmentId || !context.worktreeId) {
+    return null
+  }
+  const proof = await runtimeEnvironmentCapabilityProof(
+    environmentId,
+    TERMINAL_PATH_STAT_ONLY_RUNTIME_CAPABILITY,
+    15_000
+  )
+  if (!proof.supported) {
+    return null
+  }
+  return resolveHostTerminalPath(
+    environmentId,
+    context.worktreeId,
+    absolutePath,
+    { crossWorkspace: true, statOnly: true },
+    proof.runtimeId
+  )
+}
+
 /** For paired paths outside the source workspace, ask the server for an owning workspace or a file grant; only paths the host lacks fall to this computer. Null when inapplicable; rejects when neither can open. */
 export async function resolveHostWorkspaceFile(
   context: RuntimeFileOperationArgs,
@@ -179,20 +224,12 @@ export async function resolveHostWorkspaceFile(
   ) {
     return null
   }
-  const worktree = toRuntimeWorktreeSelector(context.worktreeId)
+  const worktreeId = context.worktreeId
   const resolveOnHost = (crossWorkspace: boolean): Promise<RuntimeTerminalPathResolution> =>
-    callHostRoute<RuntimeTerminalPathResolution>(
-      hostRouteForAuthority({ endpoint: { kind: 'environment', environmentId }, at: 'local' }),
-      'files.resolveTerminalPath',
-      {
-        worktree,
-        pathText: absolutePath,
-        ...(crossWorkspace ? { crossWorkspace: true } : {}),
-        // Why: older hosts grant a file outside their workspaces only to the terminal that printed it.
-        ...(source.terminalHandle ? { terminal: source.terminalHandle } : {})
-      },
-      { timeoutMs: 15_000 }
-    )
+    resolveHostTerminalPath(environmentId, worktreeId, absolutePath, {
+      ...(crossWorkspace ? { crossWorkspace: true } : {}),
+      ...(source.terminalHandle ? { terminal: source.terminalHandle } : {})
+    })
   // Why the holder: a hover needs only a stat (a grant hashes the file); a download pages the holding
   // workspace's file without a grant's per-page checks; and an HTML page already previews
   // in the clicked workspace, with its relative assets served from the holder.

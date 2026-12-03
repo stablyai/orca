@@ -3,6 +3,7 @@ import type { FileLinkTarget } from './terminal-file-link-target'
 import { HostFileRefusal } from '../../host-files/host-file-refusal'
 import {
   isHostWorkspaceRoot,
+  statHostFileLink,
   resolveHostWorkspaceFile
 } from '../../host-files/terminal-host-workspace-file'
 import {
@@ -35,13 +36,22 @@ export async function hostFileLinkTargetExists(
   const probe = startTerminalPathExistsProbe()
   let exists: boolean
   try {
-    const resolved = await resolveHostWorkspaceFile(target.fileContext, target.absolutePath, {
-      existenceOnly: true,
-      terminalHandle,
-      ...(hostFileOnly ? { hostFileOnly: true } : {})
-    })
-    // Why: a folder link opens only by switching to the workspace it names.
-    exists = target.hostWorkspaceRootOnly ? isHostWorkspaceRoot(resolved) : resolved !== null
+    if (hostFileOnly) {
+      const file = await statHostFileLink(target.fileContext, target.absolutePath)
+      exists = Boolean(
+        file?.exists &&
+        file.absolutePath &&
+        (target.hostWorkspaceRootOnly
+          ? file.isDirectory && file.relativePath === ''
+          : !file.isDirectory || file.relativePath !== null)
+      )
+    } else {
+      const file = await resolveHostWorkspaceFile(target.fileContext, target.absolutePath, {
+        existenceOnly: true,
+        terminalHandle
+      })
+      exists = target.hostWorkspaceRootOnly ? isHostWorkspaceRoot(file) : file !== null
+    }
   } catch (error) {
     if (!(error instanceof HostFileRefusal)) {
       throw error
