@@ -298,6 +298,14 @@
       "keywordShow": "show",
       "keywordUnhide": "unhide"
     },
+    "windowMarker": {
+      "windowNumber": "Window {{number}}",
+      "inOtherWindows": "In other windows",
+      "aggregateNeedsYou": "{{count}} needs you",
+      "aggregateFailed": "{{count}} failed",
+      "aggregateWorking": "{{count}} working",
+      "aggregateDone": "{{count}} done"
+    },
     "windowMenu": {
       "openInNewWindow": "Open in New Window",
       "openProjectInNewWindow": "Open Project in New Window",

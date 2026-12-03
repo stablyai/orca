@@ -19,6 +19,7 @@ import { pickHostTurnEnd } from '../../../shared/agent-status/contracts/agent-st
 import { MAIN_WINDOW_KEY } from '../../../shared/window-ownership/window-claims'
 import { cliWriterTopology } from '../../agent-hooks/server/cli-writer-topology'
 import { workspaceIdentityFor } from '../../runtime/window-ownership/workspace-identity-resolution'
+import * as windowTitleStatus from '../../window/window-title-status'
 
 export type ProcessAgentStatusListenerOptions = {
   onRecordAgentState: (agentType: string, status: string) => void
@@ -92,6 +93,7 @@ export function sendAgentStatusToFullWindows(
   connectionId: string | null | undefined
 ): void {
   const ws = worktreeId ? resolveAgentStatusWorkspace(worktreeId, connectionId) : null
+  windowTitleStatus.notifyWindowTitleAgentStatusEvent(statusEvent, ws)
   const ownerKey = ws ? ownerOf(ws) : MAIN_WINDOW_KEY
   const paneKey = typeof statusEvent.paneKey === 'string' ? statusEvent.paneKey : null
   const isRealStateChange =
@@ -299,6 +301,7 @@ export function installMainWindowAgentStatusListeners(
   agentHookServer.setPaneStatusClearListener((clear) => {
     if ('paneKey' in clear && typeof clear.paneKey === 'string') {
       clearClosedMainWorkingBaselineForPane(clear.paneKey)
+      windowTitleStatus.clearWindowTitleAgentStatus(clear.paneKey)
     }
     sendToAllFullWindows('agentStatus:clear', clear)
     appWindowOfKind('dashboard')?.webContents.send('agentStatus:clear', clear)

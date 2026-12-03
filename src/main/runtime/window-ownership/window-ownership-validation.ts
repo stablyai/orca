@@ -3,6 +3,7 @@ import {
   normalizeExecutionHostId
 } from '../../../shared/execution-host/execution-host'
 import { projectGroupIdFromRepoId } from '../../../shared/folder-workspaces/folder-workspace-worktree'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../shared/workspace/identity/floating-workspace-id'
 import type { ProjectMembershipInput } from '../../../shared/window-ownership/project-membership-roots'
 import {
   MAIN_WINDOW_KEY,
@@ -152,7 +153,16 @@ export function validateWindowClaimRequest(
     }
     const existingClaims = claimsByWindow.get(target.windowKey)
     const requestedItemId = claimItemIdentity(normalized)
-    if (
+    const isFloatingClaim =
+      normalized.kind === 'workspace' &&
+      normalized.hostId === LOCAL_EXECUTION_HOST_ID &&
+      normalized.workspaceKey === FLOATING_TERMINAL_WORKTREE_ID
+    if (isFloatingClaim) {
+      // W11: floating terminal may attach as an extra claim on any live secondary window that owns a primary item.
+      if (!existingClaims || existingClaims.length === 0) {
+        return { ok: false, code: 'invalid_target' }
+      }
+    } else if (
       existingClaims &&
       existingClaims.length > 0 &&
       !existingClaims.some((entry) => claimItemIdentity(entry) === requestedItemId)

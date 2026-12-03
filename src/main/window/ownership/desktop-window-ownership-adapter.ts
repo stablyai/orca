@@ -17,6 +17,7 @@ import { waitUntilDesktopWindowReady } from './desktop-window-readiness'
 import { registerDesktopWindowOwnershipRestore } from './desktop-window-ownership-restore'
 import { createSecondaryFullWindowOpener, safeWindowBoundsOf } from './secondary-full-window-opener'
 import { openMainWindowIfAvailable } from './workspace-selection'
+import { installWindowTitleStatusSync } from '../window-title-status'
 
 export type DesktopWindowOwnershipAdapterDeps = {
   readonly runtime: OrcaRuntimeService
@@ -247,10 +248,12 @@ export function installDesktopWindowOwnershipAdapter(
   const unsubscribeOwnershipState = runtime.windowOwnership.onStateChanged(() => {
     scheduleRebuildAppMenu()
   })
+  const windowTitleStatus = installWindowTitleStatusSync(runtime)
   scheduleRebuildAppMenu()
 
   return {
     dispose: () => {
+      windowTitleStatus.dispose()
       unsubscribeOwnershipState()
       setWorkspaceOwnerWindowResolver(null)
       ipc.dispose()

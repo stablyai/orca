@@ -151,7 +151,8 @@ export async function fetchWindowMoveDestinations(
 
 export async function claimWindowItem(
   item: WindowClaim,
-  target: ClaimTarget
+  target: ClaimTarget,
+  options?: { readonly select?: boolean }
 ): Promise<ClaimResult> {
   if (typeof window === 'undefined' || !window.api?.runtime?.call) {
     return { ok: false, code: 'target_failed' }
@@ -160,7 +161,7 @@ export async function claimWindowItem(
     item,
     target,
     cause: 'user',
-    select: true
+    select: options?.select ?? true
   })
 }
 

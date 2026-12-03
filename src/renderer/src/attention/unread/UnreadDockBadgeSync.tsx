@@ -2,6 +2,8 @@ import { useEffect, useMemo, type ReactElement } from 'react'
 import { createUnreadBadgeCountSelector } from '@/attention/unread/unread-badge-count-selector'
 import { useAppStore } from '@/store/index'
 import { selectFloatingWorkspaceHasUnread } from '@/store/workspaces/floating/floating-workspace-unread-selector'
+import { MAIN_WINDOW_KEY } from '../../../../shared/window-ownership/window-claims'
+import { currentWindowKey } from '@/lib/workspace/ownership/window-ownership-client'
 
 function setUnreadDockBadgeCountBestEffort(count: number): void {
   const setBadge = window.api?.app?.setUnreadDockBadgeCount
@@ -48,7 +50,8 @@ export function UnreadDockBadgeSync({
   floatingTerminalOpen: boolean
 }): ReactElement | null {
   const enabled = useAppStore((s) => s.settings?.notifications?.dockUnreadBadge === true)
-  if (!enabled) {
+  // W25: The Dock badge stays aggregate and is driven solely by the main window so secondary windows never clobber it on close.
+  if (!enabled || currentWindowKey() !== MAIN_WINDOW_KEY) {
     return null
   }
   return <ActiveUnreadDockBadgeSync floatingTerminalOpen={floatingTerminalOpen} />

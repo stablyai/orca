@@ -1,6 +1,5 @@
 import type { StateCreator } from 'zustand'
 import type { AppState } from '../../types'
-import { findFirstIndexedWorktree } from '../../../lib/workspace/ownership/worktree-runtime-owner-index'
 import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
 import type { JiraIssue } from '../../../../../shared/jira/jira-types'
 import type { LinearIssue } from '../../../../../shared/linear/issue-types'
@@ -9,16 +8,12 @@ import {
   getTaskSourceCacheScope,
   type TaskSourceContext
 } from '../../../../../shared/work-items/task-source-context'
-import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import {
   automationsPageLocationKey,
   isAutomationsHistoryEntry,
   type AutomationsPageLocation
 } from './automations-page-location'
-import {
-  selectFolderWorkspaces,
-  selectWorktreesByRepo
-} from '../../workspaces/catalog/workspace-record-fields'
+import { isLiveWorkspaceHistoryEntry } from './workspace-navigation-live-entry'
 
 // Why: bound per-session history growth; 50 keeps goBack/goForward's linear scans cheap yet is never hit in normal use.
 const MAX_HISTORY = 50
@@ -154,16 +149,7 @@ function getHistoryEntryKey(entry: WorktreeNavHistoryEntry): string {
 type WorkspaceCatalog = Pick<AppState, 'folderWorkspaces' | 'worktreesByRepo'>
 
 export function isLiveEntry(entry: WorktreeNavHistoryEntry, state: WorkspaceCatalog): boolean {
-  if (isViewEntry(entry)) {
-    return true
-  }
-  const workspaceScope = parseWorkspaceKey(entry)
-  if (workspaceScope?.type === 'folder') {
-    return selectFolderWorkspaces(state).some(
-      (workspace) => workspace.id === workspaceScope.folderWorkspaceId
-    )
-  }
-  return findFirstIndexedWorktree(selectWorktreesByRepo(state), entry) !== undefined
+  return isViewEntry(entry) || isLiveWorkspaceHistoryEntry(entry, state)
 }
 
 export function appendHistoryEntry(

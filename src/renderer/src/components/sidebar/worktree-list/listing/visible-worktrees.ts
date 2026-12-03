@@ -24,9 +24,17 @@ import {
   withoutHiddenVmWorktrees
 } from '@/runtime/ephemeral-vm/vm-create-hidden-checkouts'
 import {
+  computeRenderedSidebarRows,
   computeRenderedSidebarWorktreeOrder,
   computeRenderedSidebarWorktrees
 } from './rendered-sidebar-worktree-order'
+import {
+  getPinnedWorktreeDisplayPolicy,
+  type PinnedWorktreeDisplayPolicy
+} from '../../../../../../shared/sidebar-list/row-types'
+import type { HostSectionRow } from '../../../../../../shared/sidebar-list/hosts/host-section-rows'
+import { PINNED_GROUP_KEY } from '../../../../../../shared/sidebar-list/sections/group-keys'
+import { getFolderWorkspaceWorktree } from '../../../../../../shared/folder-workspaces/folder-workspace-worktree'
 
 /** Publish rendered order for shortcut parity; [] means no visible rows, null means the list is unmounted. */
 let _publishedVisibleIds: string[] | null = null
@@ -34,6 +42,8 @@ export type VisibleWorktreeShortcutTarget = {
   id: string
   executionHostId?: Worktree['hostId']
   lineageGroupKey?: string
+  /** Present for collapsed popped-out project marker rows (W26); selecting focuses that window. */
+  focusWindowKey?: string
 }
 let _publishedVisibleShortcutTargets: VisibleWorktreeShortcutTarget[] | null = null
 
@@ -109,18 +119,86 @@ export function getVisibleWorktreeIds(): string[] {
   )
 }
 
+export function computeUnmountedSidebarRows(): HostSectionRow[] {
+  const state = useAppStore.getState()
+  return computeRenderedSidebarRows(
+    state,
+    readRuntimeStatuses(),
+    computeUnmountedVisibleWorktrees()
+  )
+}
+
+export function buildShortcutTargetsFromRenderedRows(
+  rows: readonly HostSectionRow[],
+  pinnedDisplayPolicy: PinnedWorktreeDisplayPolicy
+): VisibleWorktreeShortcutTarget[] {
+  let nonPinnedIdentities: Set<string> | null = null
+  if (pinnedDisplayPolicy !== 'single-location') {
+    let hasPinned = false
+    for (const row of rows) {
+      if (row.type === 'item' && row.sectionKey === PINNED_GROUP_KEY) {
+        hasPinned = true
+        break
+      }
+    }
+    if (hasPinned) {
+      nonPinnedIdentities = new Set<string>()
+      for (const row of rows) {
+        if (row.type === 'item' && row.sectionKey !== PINNED_GROUP_KEY) {
+          nonPinnedIdentities.add(getWorktreeHostIdentity(row.worktree))
+        }
+      }
+    }
+  }
+
+  const emitted = new Set<string>()
+  const targets: VisibleWorktreeShortcutTarget[] = []
+  for (const row of rows) {
+    if (row.type === 'item') {
+      const identity = getWorktreeHostIdentity(row.worktree)
+      if (
+        nonPinnedIdentities !== null &&
+        row.sectionKey === PINNED_GROUP_KEY &&
+        nonPinnedIdentities.has(identity)
+      ) {
+        continue
+      }
+      if (emitted.has(identity)) {
+        continue
+      }
+      emitted.add(identity)
+      targets.push({
+        id: row.worktree.id,
+        ...(row.worktree.hostId ? { executionHostId: row.worktree.hostId } : {}),
+        ...(row.lineageGroupKey && row.lineageChildCount > 0
+          ? { lineageGroupKey: row.lineageGroupKey }
+          : {})
+      })
+    } else if (row.type === 'folder-workspace') {
+      const worktree = getFolderWorkspaceWorktree(row.folderWorkspace)
+      targets.push({
+        id: worktree.id,
+        ...(worktree.hostId ? { executionHostId: worktree.hostId } : {})
+      })
+    } else if (row.type === 'project-window-marker') {
+      targets.push({
+        id: row.key,
+        focusWindowKey: row.windowKey
+      })
+    }
+  }
+  return targets
+}
+
 export function getVisibleWorktreeShortcutTargets(): VisibleWorktreeShortcutTarget[] {
   if (_publishedVisibleShortcutTargets) {
     return _publishedVisibleShortcutTargets
   }
   const state = useAppStore.getState()
   if (!_publishedVisibleIds) {
-    return toShortcutTargets(
-      computeRenderedSidebarWorktrees(
-        state,
-        readRuntimeStatuses(),
-        computeUnmountedVisibleWorktrees()
-      )
+    return buildShortcutTargetsFromRenderedRows(
+      computeUnmountedSidebarRows(),
+      getPinnedWorktreeDisplayPolicy(state.settings)
     )
   }
   const visibleIds = _publishedVisibleIds

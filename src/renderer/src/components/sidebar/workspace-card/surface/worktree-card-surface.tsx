@@ -96,7 +96,9 @@ export function WorktreeCardSurface({ card }: { card: WorktreeCardController }):
         // Navigation updates the live attribute before React; it must own the complete active style.
         isLineageDropTarget
           ? 'border-worktree-sidebar-foreground/40 bg-worktree-sidebar-accent text-worktree-sidebar-accent-foreground ring-1 ring-inset ring-worktree-sidebar-ring/60'
-          : !isActiveSurface && 'worktree-sidebar-card-hover',
+          : card.markerWindowKey
+            ? 'border-dashed border-worktree-sidebar-border/80 text-worktree-sidebar-foreground/80 hover:border-solid worktree-sidebar-card-hover'
+            : !isActiveSurface && 'worktree-sidebar-card-hover',
         isActiveSurface && isMultiSelected && 'ring-1 ring-worktree-sidebar-ring/35',
         revealHighlight && [
           'scroll-to-current-workspace-reveal-highlight',
@@ -108,6 +110,7 @@ export function WorktreeCardSurface({ card }: { card: WorktreeCardController }):
         isRuntimeDisconnected && !isDeleting && 'opacity-60'
       )}
       data-worktree-card-surface="true"
+      data-worktree-window-marker={card.markerWindowKey ?? undefined}
       data-worktree-card-v2={newCardStyleV2 ? '' : undefined}
       data-worktree-card-single-line={titleOnlyCard || undefined}
       data-worktree-card-active={

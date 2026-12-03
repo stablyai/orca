@@ -13,6 +13,7 @@ import {
 } from '../slots/WorktreeCardSlot'
 import { WorktreeCardVmStateBadge } from './WorktreeCardVmStateBadge'
 import { useWorktreeCardTitleStatus } from './worktree-card-title-status'
+import { WindowMarkerBadge } from '@/components/window-ownership/WindowMarkerBadge'
 
 const OFFLINE_SLOT_SIGNAL = { kind: 'offline' } as const
 const OWN_NEEDS_PILL = { kind: 'needs', count: 1 } as const
@@ -30,22 +31,31 @@ function LiveTitleTime({
   return <WorktreeCardTitleTime exceptions={exceptions} at={at} now={now} />
 }
 
-/** The title row's right edge: status (Needs you / Failed / VM state / working / offline) + time. */
-export function WorktreeCardTitleStatus(): React.JSX.Element | null {
+/** The title row's right edge: status (Needs you / Failed / VM state / working / offline) + time + window marker. */
+export function WorktreeCardTitleStatus({
+  markerWindowKey = null
+}: {
+  readonly markerWindowKey?: string | null
+} = {}): React.JSX.Element | null {
   const status = useWorktreeCardTitleStatus()
   const t = useTranslate()
+  const windowBadge = markerWindowKey ? <WindowMarkerBadge windowKey={markerWindowKey} /> : null
   if (!status) {
-    return null
+    return windowBadge
   }
   if (!status.v2) {
     return status.offline ? (
-      <WorktreeCardSlot signal={OFFLINE_SLOT_SIGNAL} now={0} />
+      <>
+        <WorktreeCardSlot signal={OFFLINE_SLOT_SIGNAL} now={0} />
+        {windowBadge}
+      </>
     ) : (
       <>
         <WorktreeCardTitlePills
           exceptions={status.exceptions}
           resolveTargets={status.resolveTargets}
         />
+        {windowBadge}
         <LiveTitleTime exceptions={status.exceptions} at={status.at} />
       </>
     )
@@ -117,6 +127,7 @@ export function WorktreeCardTitleStatus(): React.JSX.Element | null {
         // Why: a disconnected bot line hides live status but must still say it is offline.
         <WorktreeCardSlot signal={OFFLINE_SLOT_SIGNAL} now={0} />
       ) : null}
+      {windowBadge}
       {showLiveWorkInTimeSlot ? (
         <span
           role="img"

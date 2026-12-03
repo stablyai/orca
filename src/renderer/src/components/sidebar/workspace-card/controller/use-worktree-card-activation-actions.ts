@@ -23,6 +23,7 @@ export function useWorktreeCardActivationActions({
   affiliateListMode,
   onSelectionGesture,
   isActive,
+  isMarkerRow = false,
   activationRowKey,
   onActivate,
   onWorktreeCardClick,
@@ -48,7 +49,9 @@ export function useWorktreeCardActivationActions({
     Foundation,
     'isSshDisconnected' | 'updateWorktreeMeta' | 'setWorkspaceUnreadByUser' | 'openModal'
   > &
-  Pick<LinkedDetails, 'isDeleting'>) {
+  Pick<LinkedDetails, 'isDeleting'> & {
+    readonly isMarkerRow?: boolean
+  }) {
   const worktreeRef = useRef(worktree)
   useLayoutEffect(() => {
     worktreeRef.current = worktree
@@ -92,7 +95,9 @@ export function useWorktreeCardActivationActions({
         wasActive: isActive,
         sshDisconnected: isSshDisconnected
       })
-      onImmediateActivate?.(worktree.id, activationRowKey)
+      if (!isMarkerRow) {
+        onImmediateActivate?.(worktree.id, activationRowKey)
+      }
       void activateWorktreeFromSidebar(
         worktree.id,
         worktree.hostId ?? (repo ? getRepoExecutionHostId(repo) : undefined)
@@ -106,6 +111,7 @@ export function useWorktreeCardActivationActions({
       worktree.hostId,
       repo,
       isActive,
+      isMarkerRow,
       isDeleting,
       activationRowKey,
       isSshDisconnected,
@@ -118,13 +124,19 @@ export function useWorktreeCardActivationActions({
 
   const handlePointerEnter = useCallback(
     (event: React.PointerEvent<HTMLDivElement>) => {
-      // Touch and pen have no hover intent; a disconnected SSH host cannot reattach a PTY.
-      if (event.pointerType !== 'mouse' || isActive || isDeleting || isSshDisconnected) {
+      // Touch and pen have no hover intent; a disconnected SSH host or foreign-window marker cannot prewarm here.
+      if (
+        event.pointerType !== 'mouse' ||
+        isActive ||
+        isMarkerRow ||
+        isDeleting ||
+        isSshDisconnected
+      ) {
         return
       }
       noteWorktreeRowHoverStart(worktree.id)
     },
-    [isActive, isDeleting, isSshDisconnected, worktree.id]
+    [isActive, isMarkerRow, isDeleting, isSshDisconnected, worktree.id]
   )
 
   const handlePointerDown = useCallback(
@@ -139,6 +151,7 @@ export function useWorktreeCardActivationActions({
         event.shiftKey ||
         event.altKey ||
         isActive ||
+        isMarkerRow ||
         isDeleting ||
         isSshDisconnected
       ) {
@@ -146,7 +159,7 @@ export function useWorktreeCardActivationActions({
       }
       noteWorktreeRowPress(worktree.id)
     },
-    [isActive, isDeleting, isSshDisconnected, worktree.id]
+    [isActive, isMarkerRow, isDeleting, isSshDisconnected, worktree.id]
   )
 
   const handlePointerLeave = useCallback(() => {
@@ -169,7 +182,7 @@ export function useWorktreeCardActivationActions({
 
   const handleDoubleClick = useCallback(
     (event: React.MouseEvent<HTMLDivElement>) => {
-      if (affiliateListMode) {
+      if (affiliateListMode || isMarkerRow) {
         return
       }
       if (!isEventTargetInsideCurrentTarget(event.currentTarget, event.target)) {
@@ -188,6 +201,7 @@ export function useWorktreeCardActivationActions({
     [
       openModal,
       affiliateListMode,
+      isMarkerRow,
       worktree.comment,
       worktree.displayName,
       worktree.hostId,
