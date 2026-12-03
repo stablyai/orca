@@ -1,5 +1,6 @@
 import { posix } from 'node:path'
 import { PluginHostCallError } from './plugin-host-call-scope'
+import { pluginRuntimeFailure } from './plugin-host-runtime-call'
 
 /**
  * Where one plugin `git.*` call runs (plan DP-20261129-09 §6.1 "single route").
@@ -128,7 +129,9 @@ export function isWorkspaceRelativeRepo(repo: string): boolean {
  * projected result against the method's own schema before it leaves, so nothing untyped escapes.
  *
  * @throws PluginHostCallError `invalid_params` for a path outside the workspace, `unavailable`
- *   when the owner cannot be reached, and the runtime's own refusal otherwise.
+ *   when the owner cannot be reached, and the runtime's own refusal otherwise. Any other failure
+ *   (resolving the paired worktree, forwarding) is mapped to a fixed message so the plugin never
+ *   sees internal wording.
  */
 export async function callGitOnWorkspace<T = unknown>(
   deps: PluginGitHostDeps,
@@ -141,26 +144,30 @@ export async function callGitOnWorkspace<T = unknown>(
     signal?: AbortSignal
   }
 ): Promise<T> {
-  if (!isWorkspaceRelativeRepo(input.repo)) {
-    throw new PluginHostCallError('invalid_params', 'repo must be a path inside the workspace')
+  try {
+    if (!isWorkspaceRelativeRepo(input.repo)) {
+      throw new PluginHostCallError('invalid_params', 'repo must be a path inside the workspace')
+    }
+    const address = await resolveWorkspaceAddress(deps, input.workspaceId)
+    // The worktree selector stays the workspace itself; `repoPath` names a repository inside it, so
+    // the runtime never has to resolve a path that is not a registered workspace (REQ-001).
+    const repoParams = input.repo === '' ? {} : { repoPath: input.repo }
+    const params = { worktree: address.selector, ...repoParams, ...input.params }
+    if (address.kind === 'local') {
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: T names the fields the caller reads; the binding re-validates the projected result against the method schema.
+      return (await deps.callLocal(input.method, params, input.signal)) as T
+    }
+    if (!deps.callRuntimeEnvironment) {
+      throw new PluginHostCallError('unavailable', 'this Orca cannot reach the paired server')
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the paired server answers the same runtime method, so T describes it the same way.
+    return (await deps.callRuntimeEnvironment(
+      address.environmentId,
+      input.method,
+      params,
+      input.signal
+    )) as T
+  } catch (error) {
+    throw pluginRuntimeFailure(error)
   }
-  const address = await resolveWorkspaceAddress(deps, input.workspaceId)
-  // The worktree selector stays the workspace itself; `repoPath` names a repository inside it, so
-  // the runtime never has to resolve a path that is not a registered workspace (REQ-001).
-  const repoParams = input.repo === '' ? {} : { repoPath: input.repo }
-  const params = { worktree: address.selector, ...repoParams, ...input.params }
-  if (address.kind === 'local') {
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: T names the fields the caller reads; the binding re-validates the projected result against the method schema.
-    return (await deps.callLocal(input.method, params, input.signal)) as T
-  }
-  if (!deps.callRuntimeEnvironment) {
-    throw new PluginHostCallError('unavailable', 'this Orca cannot reach the paired server')
-  }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the paired server answers the same runtime method, so T describes it the same way.
-  return (await deps.callRuntimeEnvironment(
-    address.environmentId,
-    input.method,
-    params,
-    input.signal
-  )) as T
 }
