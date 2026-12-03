@@ -19,22 +19,31 @@ export function gateQueuedLaunch(
   childStillRunning: (id: number) => boolean
 ): QueuedLaunchGate {
   const { withdrawWhenSet, withdrawUnlessLive, withdrawUnlessIdentity } = spec
-  if (withdrawUnlessIdentity && !isWindowsProcessStartTimeAvailable()) {
+  if (
+    (withdrawWhenSet !== undefined && Atomics.load(withdrawWhenSet, 0) !== 0) ||
+    (withdrawUnlessLive !== undefined && !childStillRunning(withdrawUnlessLive))
+  ) {
+    return 'withdraw'
+  }
+  if (!withdrawUnlessIdentity) {
+    return 'start'
+  }
+  const current = isWindowsProcessStartTimeAvailable()
+    ? withdrawUnlessIdentity.map(({ pid }) => readWindowsProcessCreationTime(pid))
+    : null
+  // A failed read proves nothing here; main can still read the pids and decide.
+  if (current === null || current.includes(null)) {
     return {
       unverifiable: {
-        message: 'This worker cannot read Windows process creation times',
+        message: 'This worker could not read the creation times of the bound processes',
         code: WORKER_CHILD_IDENTITY_UNVERIFIABLE_CODE
       }
     }
   }
-  const withdrawn =
-    (withdrawWhenSet !== undefined && Atomics.load(withdrawWhenSet, 0) !== 0) ||
-    (withdrawUnlessLive !== undefined && !childStillRunning(withdrawUnlessLive)) ||
-    // A pid main bound while it named the target may name another process once its turn comes.
-    withdrawUnlessIdentity?.some(
-      ({ pid, creationTimeMs }) => readWindowsProcessCreationTime(pid) !== creationTimeMs
-    ) === true
-  return withdrawn ? 'withdraw' : 'start'
+  // A pid main bound while it named the target may name another process once its turn comes.
+  return current.some((time, index) => time !== withdrawUnlessIdentity[index].creationTimeMs)
+    ? 'withdraw'
+    : 'start'
 }
 
 type LaunchGateField = 'withdrawWhenSet' | 'withdrawUnlessLive' | 'withdrawUnlessIdentity'

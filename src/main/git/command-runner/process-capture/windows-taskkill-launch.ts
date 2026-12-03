@@ -17,9 +17,15 @@ import {
 } from '../../../windows/windows-process-table'
 
 const WINDOWS_TREE_KILL_WAIT_MS = 2_000
+// A pid-only kill's caller (the PTY sweep) waits on it before killing its root, so a stuck queue can't hold it forever.
+const PID_ONLY_QUEUE_DEADLINE_MS = 15_000
 
 // Tree kills a dying worker leaves in one turn share one taskkill per host and wait, so main pays at most one launch.
-type TaskkillBatchEntry = { pids: readonly number[]; root?: TaskkillRoot }
+type TaskkillBatchEntry = {
+  pids: readonly number[]
+  root?: TaskkillRoot
+  identities?: readonly WindowsProcessIdentity[]
+}
 type TaskkillBatchRun = { ran: ReadonlySet<TaskkillBatchEntry>; ended: boolean }
 const taskkillBatches = new Map<
   string,
@@ -36,7 +42,8 @@ export function batchTaskkill(
   pids: readonly number[],
   onWorker: boolean,
   waitMs = WINDOWS_TREE_KILL_WAIT_MS,
-  root?: TaskkillRoot
+  root?: TaskkillRoot,
+  identities?: readonly WindowsProcessIdentity[]
 ): Promise<boolean> {
   const key = `${onWorker}:${waitMs}`
   let batch = taskkillBatches.get(key)
@@ -45,9 +52,14 @@ export function batchTaskkill(
     const run = new Promise<TaskkillBatchRun>((resolve) => {
       queueMicrotask(() => {
         taskkillBatches.delete(key)
-        // A root that exited while batched may have freed its pid for reuse; it is dropped, not walked.
+        // A root that exited while batched may have freed its pid for reuse; it is dropped, not walked. So is a pid
+        // that no longer names the process it was bound to, checked right before the launch.
         const ran = new Set(
-          entries.filter((entry) => !entry.root || !childProcessHasExited(entry.root))
+          entries.filter(
+            (entry) =>
+              (!entry.root || !childProcessHasExited(entry.root)) &&
+              (!entry.identities || identitiesStillMatch(entry.identities))
+          )
         )
         if (ran.size === 0) {
           resolve({ ran, ended: false })
@@ -60,7 +72,7 @@ export function batchTaskkill(
     batch = { entries, run }
     taskkillBatches.set(key, batch)
   }
-  const entry: TaskkillBatchEntry = { pids, root }
+  const entry: TaskkillBatchEntry = { pids, root, identities }
   batch.entries.push(entry)
   return batch.run.then(({ ran, ended }) => ended && ran.has(entry))
 }
@@ -129,7 +141,8 @@ export function runTaskkill(
     const args = [...pids.flatMap((pid) => ['/pid', String(pid)]), '/t', '/f']
     let killer: ChildProcess | WorkerThreadChildProcess
     // Read by the worker as it dequeues the launch, ahead of any cancel still in flight.
-    const withdrawWhenSet = onWorker && root ? new Int32Array(new SharedArrayBuffer(4)) : undefined
+    const withdrawWhenSet =
+      onWorker && (root || identities) ? new Int32Array(new SharedArrayBuffer(4)) : undefined
     try {
       if (onWorker) {
         // Process creation blocks its thread on Windows; keep cleanup off main like the Git it ends.
@@ -188,17 +201,13 @@ export function runTaskkill(
         (isAbandonedWorkerChildError(error) || isIdentityUnverifiableError(error)) && !killer.pid
       if (onWorker && neverCreated && !settled) {
         // A lost worker took the root's handle with it, so its pid no longer proves the root.
-        if (
-          (root && childProcessHasExited(root)) ||
-          workerRoot ||
-          (identities && !identitiesStillMatch(identities))
-        ) {
+        if ((root && childProcessHasExited(root)) || workerRoot) {
           finish(false)
           return
         }
         settled = true
         detach()
-        resolve(batchTaskkill(pids, false, waitMs, root))
+        resolve(batchTaskkill(pids, false, waitMs, root, identities))
         return
       }
       finish(false)
@@ -217,6 +226,13 @@ export function runTaskkill(
       // As with a native launch, the wait starts once taskkill exists. A queued taskkill is never given up
       // for a root-only kill: the live worker reaches it, and a dead one reruns it from main.
       killer.once('spawn', () => waitFor(waitMs))
+      if (identities) {
+        // Withdrawn by its deadline, the launch never runs late; 'spawn' replaces this with the usual wait.
+        timer = setTimeout(() => {
+          withdraw()
+          finish(false)
+        }, PID_ONLY_QUEUE_DEADLINE_MS)
+      }
     } else {
       waitFor(waitMs)
     }
