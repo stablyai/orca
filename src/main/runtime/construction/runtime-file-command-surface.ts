@@ -9,7 +9,7 @@ import type {
   RuntimeTerminalArtifactsSurface,
   RuntimeTerminalPathResolverSurface
 } from '../files/lazy-runtime-file-transfer-commands'
-import type { RuntimeFileWatches } from '../files/watch/file-watches'
+import type { RuntimeFileWatchesSurface } from '../files/watch/lazy-runtime-file-watches'
 
 export type RuntimeFileCommandSurface = RuntimeFileSearchSurface &
   RuntimeFileAccessSurface &
@@ -24,7 +24,7 @@ export type RuntimeFileCommandSurface = RuntimeFileSearchSurface &
     | 'writeTerminalArtifactFile'
     | 'revokeTerminalFileGrantsForClient'
   > &
-  Pick<RuntimeFileWatches, 'readFileExplorerDir' | 'watchFileExplorer'> &
+  Pick<RuntimeFileWatchesSurface, 'readFileExplorerDir' | 'watchFileExplorer'> &
   RuntimeFileMutationsSurface & { readonly stagedFileSaves: RuntimeStagedFileSavesSurface }
 
 export function installRuntimeFileCommandSurface(
@@ -35,7 +35,7 @@ export function installRuntimeFileCommandSurface(
   fileReads: RuntimeFileReadsSurface,
   fileMutations: RuntimeFileMutationsSurface,
   stagedFileSaveCommands: RuntimeStagedFileSavesSurface,
-  fileWatches: RuntimeFileWatches,
+  fileWatches: Pick<RuntimeFileWatchesSurface, 'readFileExplorerDir' | 'watchFileExplorer'>,
   terminalPaths: RuntimeTerminalPathResolverSurface
 ): void {
   Object.assign(target, {

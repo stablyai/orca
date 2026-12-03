@@ -74,6 +74,7 @@ export function useMobileNativeChatSessionLane({
   })
   const bridgeSession = useMobileNativeChatSession({
     client,
+    connected: connState === 'connected',
     sourceIdentity,
     agent: structured ? null : agent,
     sessionId: structured ? null : sessionId,

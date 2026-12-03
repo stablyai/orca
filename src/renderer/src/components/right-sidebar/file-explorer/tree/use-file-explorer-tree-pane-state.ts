@@ -133,7 +133,7 @@ export function useFileExplorerTreePaneState({
     makePreviewFilePermanent,
     entries,
     closeFile
-  } = useFileExplorerPaneStoreBindings(activeWorktreeId)
+  } = useFileExplorerPaneStoreBindings(activeWorktreeId, activeRepo)
 
   const runtimeDownloadContext = useMemo(
     () =>

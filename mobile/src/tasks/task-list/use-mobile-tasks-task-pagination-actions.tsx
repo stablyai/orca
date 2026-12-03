@@ -17,7 +17,7 @@ import { useCallback, useState } from 'react'
 import type { TaskItem } from '../mobile-tasks-project-workspace-types'
 import { buildPartialRepositoryNotice } from '../repositories/mobile-tasks-repository-presentation'
 import { linearAccountConnect } from './mobile-task-list-operations'
-import { trackerAccountClient } from './tracker-account-host'
+import { TrackerAccountDestinationError, trackerAccountWriteClient } from './tracker-account-host'
 
 function hasRepoWithFullPage(
   page: readonly Extract<TaskItem, { provider: 'github' }>[],
@@ -43,6 +43,7 @@ export function useMobileTasksTaskPaginationActions(model: TaskListLoadingModel)
     githubPages,
     githubPaginationLoading,
     githubCountedTotalPages,
+    hostCapabilities,
     hostId,
     linearAccountBindingRef,
     linearApiKeyDraft,
@@ -78,15 +79,28 @@ export function useMobileTasksTaskPaginationActions(model: TaskListLoadingModel)
     if (!apiKey || linearConnectState === 'connecting') {
       return
     }
+    const binding = linearAccountBindingRef.current
+    const isCurrent = () =>
+      linearAccountBindingRef.current === binding && clientRef.current === client
     setLinearConnectState('connecting')
     setLinearConnectError('')
     try {
-      const target = await trackerAccountClient(linearAccountBindingRef.current, client)
+      const target = await trackerAccountWriteClient(linearAccountBindingRef, client, {
+        pairedHostId: hostId,
+        hostCapabilities
+      })
+      if (!isCurrent()) {
+        return
+      }
       const reply = await linearAccountConnect.request(target, { apiKey })
+      if (!isCurrent()) {
+        return
+      }
       const result = linearAccountConnect.interpret(reply)
       if (result.ok === false) {
         throw new Error(result.error ?? 'Failed to connect Linear')
       }
+      linearAccountBindingRef.current = null
       setLinearApiKeyDraft('')
       setLinearConnectState('idle')
       setShowLinearConnect(false)
@@ -98,17 +112,33 @@ export function useMobileTasksTaskPaginationActions(model: TaskListLoadingModel)
       setProvider('linear')
       await loadLinearContext()
     } catch (err) {
+      if (!isCurrent()) {
+        return
+      }
+      if (err instanceof TrackerAccountDestinationError && err.requiresReopen) {
+        linearAccountBindingRef.current = null
+        setLinearApiKeyDraft('')
+        setLinearConnectState('idle')
+        setLinearConnectError('')
+        setShowLinearConnect(false)
+        setError(err.message)
+        return
+      }
       setLinearConnectState('error')
       setLinearConnectError(err instanceof Error ? err.message : 'Connection failed')
     }
   }, [
     client,
+    clientRef,
     connState,
+    hostCapabilities,
     hostId,
+    linearAccountBindingRef,
     linearApiKeyDraft,
     linearConnectState,
     loadLinearContext,
     queryClient,
+    setError,
     taskUiReady
   ])
 

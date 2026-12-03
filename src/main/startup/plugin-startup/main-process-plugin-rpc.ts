@@ -4,17 +4,17 @@ import {
   applyPluginEnablement
 } from '../../plugins/activation/plugin-enablement'
 import type { PluginService } from '../../plugins/plugin-service'
-import type { PluginCliCatalogs } from '../../plugins/cli/plugin-cli-catalog-candidates'
 import {
   setPluginInstallServicesForRpc,
-  setPluginServiceForRpc
+  setPluginServiceForRpc,
+  type PluginCliCatalogsSource
 } from '../../runtime/rpc/methods/plugins/plugin-rpc-slots'
 
 /** Headless RPC resolves these too; consent shares the desktop hash-keyed write path. */
 export function bindPluginRpcServices(
   store: Store,
   pluginService: PluginService,
-  catalogs: PluginCliCatalogs
+  catalogs: PluginCliCatalogsSource
 ): void {
   setPluginServiceForRpc(pluginService, {
     applyConsent: (request) => applyPluginConsent({ store, pluginService, ...request }),

@@ -31,6 +31,7 @@ export type RuntimeRepositoryCommandSurface = {
   listFolderWorkspaces: RuntimeProjectGroupController['listFolderWorkspaces']
   listVisibleProjectGroups: RuntimeProjectGroupController['listVisibleGroups']
   listVisibleFolderWorkspaces: RuntimeProjectGroupController['listVisibleFolderWorkspaces']
+  getVisibleFolderWorkspace: RuntimeProjectGroupController['getVisibleFolderWorkspace']
   checkProjectGroupHooks: RuntimeProjectGroupController['checkGroupHooks']
   createProjectGroup: RuntimeProjectGroupController['createGroup']
   updateProjectGroup: RuntimeProjectGroupController['updateGroup']
@@ -52,6 +53,9 @@ export type RuntimeRepositoryCommandSurface = {
   createRepo: RuntimeRepositoryRegistrationController['create']
   getDefaultCreateProjectParent: RuntimeRepositoryRegistrationController['defaultCreateParent']
   cloneRepo: RuntimeRepositoryCloneController['clone']
+  cloneRepoForDevice: RuntimeRepositoryCloneController['cloneForDevice']
+  cancelRepoCloneForDevice: RuntimeRepositoryCloneController['cancelForDevice']
+  cancelRepoCloneForDeviceWithOutcome: RuntimeRepositoryCloneController['cancelForDeviceWithOutcome']
   checkCloneTarget: RuntimeRepositoryCloneController['checkTarget']
   showRepo: RuntimeRepositorySettingsController['show']
   setRepoBaseRef: RuntimeRepositorySettingsController['setBaseRef']
@@ -129,6 +133,7 @@ export function installRuntimeRepositoryCommandSurface(
     listFolderWorkspaces: groups.listFolderWorkspaces.bind(groups),
     listVisibleProjectGroups: groups.listVisibleGroups.bind(groups),
     listVisibleFolderWorkspaces: groups.listVisibleFolderWorkspaces.bind(groups),
+    getVisibleFolderWorkspace: groups.getVisibleFolderWorkspace.bind(groups),
     checkProjectGroupHooks: groups.checkGroupHooks.bind(groups),
     createProjectGroup: groups.createGroup.bind(groups),
     updateProjectGroup: groups.updateGroup.bind(groups),
@@ -164,6 +169,13 @@ export function installRuntimeRepositoryCommandSurface(
       void target.repositoryForkBackfill.enqueue([repo])
       return repo
     },
+    cloneRepoForDevice: async (...args: Parameters<typeof clones.cloneForDevice>) => {
+      const repo = await clones.cloneForDevice(...args)
+      void target.repositoryForkBackfill.enqueue([repo])
+      return repo
+    },
+    cancelRepoCloneForDevice: clones.cancelForDevice.bind(clones),
+    cancelRepoCloneForDeviceWithOutcome: clones.cancelForDeviceWithOutcome.bind(clones),
     checkCloneTarget: clones.checkTarget.bind(clones),
     showRepo: settings.show.bind(settings),
     setRepoBaseRef: settings.setBaseRef.bind(settings),

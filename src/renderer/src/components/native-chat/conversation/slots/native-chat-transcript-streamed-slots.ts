@@ -1,4 +1,5 @@
 import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
+import { isOnlyQuietBotMarker } from '../../../../../../shared/bot-quiet-result'
 import { deriveNativeChatRowContent } from '../../../../../../shared/native-chat/transcript/row-content/native-chat-row-content'
 import type { Translate } from '@/i18n/use-translate'
 import {
@@ -92,6 +93,8 @@ function drawnFacts(message: NativeChatMessage): string {
     content.hasText,
     content.hasImages,
     content.markdown.trim() !== '',
+    // A bot's answer that is only the quiet marker takes no slot.
+    isOnlyQuietBotMarker(content.markdown),
     content.tools.length,
     content.subagentGroups.length,
     content.backgroundTasks.length

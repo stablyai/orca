@@ -10,10 +10,13 @@ function unrefTimer(timer: number | { unref?: () => void }): void {
 
 export class SqliteIdleShrinkTimer {
   private timer: ReturnType<typeof setTimeout> | null = null
+  private lastActivityAt = 0
+  private getDb: (() => SyncDatabase | null) | null = null
 
   constructor(private readonly delayMs = DEFAULT_IDLE_SHRINK_MS) {}
 
   clear(): void {
+    this.getDb = null
     if (this.timer !== null) {
       clearTimeout(this.timer)
       this.timer = null
@@ -21,9 +24,27 @@ export class SqliteIdleShrinkTimer {
   }
 
   schedule(getDb: () => SyncDatabase | null): void {
-    this.clear()
+    this.getDb = getDb
+    this.lastActivityAt = Date.now()
+    if (this.timer !== null) {
+      return
+    }
+    this.arm(this.delayMs)
+  }
+
+  private arm(delayMs: number): void {
     this.timer = setTimeout(() => {
       this.timer = null
+      const getDb = this.getDb
+      if (!getDb) {
+        return
+      }
+      const remaining = this.delayMs - (Date.now() - this.lastActivityAt)
+      if (remaining > 0) {
+        this.arm(Math.min(remaining, this.delayMs))
+        return
+      }
+      this.getDb = null
       const db = getDb()
       if (!db || db.isTransaction) {
         return
@@ -33,7 +54,7 @@ export class SqliteIdleShrinkTimer {
       } catch {
         // Best-effort release of idle SQLite page cache.
       }
-    }, this.delayMs)
+    }, delayMs)
     unrefTimer(this.timer)
   }
 }

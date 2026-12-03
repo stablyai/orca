@@ -34,7 +34,7 @@ export const MobileHomeBotRow = memo(function MobileHomeBotRow(props: {
   const t = useMobileTranslation()
   const intlLocale = intlLocaleFor(useMobileUiLocale())
   const { row } = props
-  const surface = props.grouped ? colors.bgPanel : undefined
+  const surface = props.grouped ? colors.sheetGroup : undefined
   // A kept row (no dot) isn't live, and a server's sessions aren't on its paired computer's feed.
   const live =
     row.kind === 'bot' && row.dot !== null && row.executionHost === LOCAL_EXECUTION_HOST_ID
@@ -107,6 +107,12 @@ export const MobileHomeBotRows = memo(function MobileHomeBotRows(props: {
     />
   ))
 })
+
+/** More than one computer's rows: stops at the second computer it meets. */
+export function spansComputers(rows: readonly HomeBotRow[]): boolean {
+  const first = rows[0]?.placeKey
+  return rows.some((row) => row.placeKey !== first)
+}
 
 /** The rows' computers, in the order their first rows come. */
 export function homeBotRowsByComputer(

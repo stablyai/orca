@@ -9,7 +9,11 @@ import {
 import { nodeFileContentsEqual } from '../../../shared/file-content/node-file-content-equality'
 import { buildUnixCliLauncher } from '../../cli/launchers/cli-dev-launcher'
 import { writeFileAtomically } from '../../filesystem/atomic-file-publication'
-import { resolveOrcadInstallRoot, resolveUserDataPath } from '../host-runtime/orcad-app-paths'
+import {
+  isBunCompiledExecutable,
+  resolveOrcadInstallRoot,
+  resolveUserDataPath
+} from '../host-runtime/orcad-app-paths'
 
 // The native Windows launcher selects server mode when this sibling config exists.
 export const ORCAD_WINDOWS_CLI_LAUNCHER_CONFIG_FILENAME = 'orca-launcher.cfg'
@@ -35,7 +39,12 @@ export async function prepareOrcadCliLauncher(): Promise<void> {
     launcherPath = await prepareWindowsLauncher(installRoot, entry, userDataPath, binDir)
     return
   }
-  const script = buildUnixCliLauncher(process.execPath, entry, userDataPath, 'node')
+  const script = buildUnixCliLauncher(
+    process.execPath,
+    entry,
+    userDataPath,
+    isBunCompiledExecutable() ? 'bun-compiled' : 'node'
+  )
   await mkdir(binDir, { recursive: true })
   // Older clients type the Linux desktop `orca-ide claude-teams` into server terminals.
   const names = process.platform === 'linux' ? ['orca', 'orca-ide'] : ['orca']

@@ -49,7 +49,10 @@ function registerUsageQueries<Scope extends string, Range extends string, Kind e
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Each registered provider uses the same public scope/range contract; the generic preserves its query signature.
       return fn(args.scope as Scope, args.range as Range, args.limit)
     }
-  handlers.set(`${prefix}:getScanState`, () => store.getScanState())
+  handlers.set(`${prefix}:getScanState`, async () => {
+    await store.whenLoaded()
+    return store.getScanState()
+  })
   handlers.set(`${prefix}:setEnabled`, (raw) =>
     store.setEnabled(z.object({ enabled: z.boolean() }).parse(raw).enabled)
   )
@@ -58,7 +61,10 @@ function registerUsageQueries<Scope extends string, Range extends string, Kind e
   )
   handlers.set(
     `${prefix}:getSnapshot`,
-    query((scope, range, limit) => store.getSnapshot(scope, range, limit))
+    query(async (scope, range, limit) => {
+      await store.whenLoaded()
+      return store.getSnapshot(scope, range, limit)
+    })
   )
   handlers.set(
     `${prefix}:getSummary`,
@@ -104,8 +110,9 @@ export function createUsageService(host: UsageStoreHost) {
     await Promise.allSettled(active)
     await Promise.all(all.map((store) => store.settleScansForShutdown()))
     await Promise.all(all.map((store) => store.flush()))
+    await stopUsageScanWorker()
   }
-  const ready = Promise.all(all.map((store) => store.whenLoaded())).then(() => {})
+  const ready = Promise.resolve()
   const dispatch = async (
     method: string,
     params: unknown,

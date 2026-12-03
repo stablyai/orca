@@ -8,7 +8,8 @@ import {
 } from '../../agent-launch/installation/agent-cli-update'
 import {
   REMOTE_SERVER_UPDATE_CAPABILITY,
-  REMOTE_SERVER_UPDATE_MOBILE_CAPABILITY
+  REMOTE_SERVER_UPDATE_MOBILE_CAPABILITY,
+  REMOTE_SERVER_UPDATE_PINNED_CAPABILITY
 } from '../host-catalog/remote-server-update'
 import { SSH_TARGET_MANAGEMENT_RUNTIME_CAPABILITY } from '../ssh/ssh-target-management'
 import { ENVIRONMENT_DOCTOR_RUNTIME_CAPABILITY } from '../../workspace-setup/environment-doctor/environment-doctor-runtime'
@@ -16,6 +17,9 @@ import { ENVIRONMENT_DOCTOR_RUNTIME_CAPABILITY } from '../../workspace-setup/env
 export const REMOTE_RUNTIME_SHARED_CONTROL_CAPABILITY = 'remote-runtime.shared-control.v1' as const
 // Why conditional: only a desktop runtime holds the SSH registry managed servers are run from.
 export const MANAGED_SERVER_RUNTIME_CAPABILITY = 'managedServer.v1' as const
+// Phones may read and update this host's SSH-managed servers (managedServer.status/update, with
+// pastLiveTerminals); same condition as managedServer.v1, since older hosts refuse phones them.
+export const MANAGED_SERVER_MOBILE_RUNTIME_CAPABILITY = 'managedServer.mobile.v1' as const
 // Why: clients offer "Resume automatic restores" only on hosts that can clear a recorded pause.
 export const RUNTIME_AUTOMATIC_WORK_RUNTIME_CAPABILITY = 'runtime.automatic-work.v1' as const
 // Hosts without this capability ignore a request's expectedRuntimeSource; the CLI's pre-send probe
@@ -39,6 +43,7 @@ export const HOST_RUNTIME_CAPABILITIES = [
   RUNTIME_AUTOMATIC_WORK_RUNTIME_CAPABILITY,
   REMOTE_SERVER_UPDATE_CAPABILITY,
   REMOTE_SERVER_UPDATE_MOBILE_CAPABILITY,
+  REMOTE_SERVER_UPDATE_PINNED_CAPABILITY,
   MANAGED_RUNTIME_INSTALL_RUNTIME_CAPABILITY,
   MANAGED_RUNTIME_REMOVE_RUNTIME_CAPABILITY,
   AGENT_CLI_UPDATE_RUNTIME_CAPABILITY,

@@ -8,15 +8,13 @@ import { performance } from 'node:perf_hooks'
 import { PluginService } from '../../plugins/plugin-service'
 import { PluginKillListService } from '../../plugins/catalog/plugin-kill-list-service'
 import { PluginInstallStatsService } from '../../plugins/catalog/plugin-install-stats-service'
-import { PluginMarketplaceService } from '../../plugins/catalog/plugin-marketplace-service'
 import { getCatalogManagingTeams } from '../../plugins/catalog/plugin-marketplace-team-policy'
-import { PluginMarketplaceInstaller } from '../../plugins/catalog/plugin-marketplace-installer'
+import { createLazyPluginMarketplaceServicesLoader } from './lazy-plugin-marketplace-services'
 import { LazyPluginAutoUpdater } from './lazy-plugin-auto-updater'
 import { isPluginAutoUpdateOn } from '../../../shared/plugins/catalog/plugin-update-policy'
 import { getPluginsDataDir } from '../../plugins/discovery/plugin-discovery'
 import { bundledPluginRootForApp } from '../../plugins/bootstrap/plugin-bundled-bootstrap'
 import { resolvePluginHostEntryPath } from '../../plugins/workers/parent-process/plugin-host-process'
-import { revokePluginConsent } from '../../plugins/activation/plugin-enablement'
 import { createLazyBundledPluginBootstrapRequester } from './lazy-bundled-plugin-bootstrap'
 import { bindPluginRpcServices } from './main-process-plugin-rpc'
 import { bindPluginDesktopViews } from '../../plugins/view/plugin-view-desktop-binding'
@@ -78,35 +76,43 @@ export async function initializeMainProcessPlugins(core: DesktopCore, store: Sto
     }
   })
   const pluginImageCache = new PluginImageCache(join(pluginsDataDir, 'image-cache'))
-  core.pluginMarketplaceService = new PluginMarketplaceService({
-    imageCache: pluginImageCache,
+  const ensureMarketplaceServices = createLazyPluginMarketplaceServicesLoader({
+    core,
+    store,
     pluginsDataDir,
-    getKillListEntry: getPluginBlock,
-    hostVersion: pluginHostVersion(app.getVersion()),
-    getTeamCapabilities: getActiveTeamCapabilities
-  })
-  const requestOfficialMarketplaceSeed = (): void => {
-    if (store.getSettings().pluginSystemEnabled !== true) {
-      return
-    }
-    void core.pluginMarketplaceService
-      ?.seedOfficialSource()
-      .catch((error) =>
-        console.warn('[plugins] failed to configure the official marketplace:', error)
-      )
-    void core.pluginMarketplaceService
-      ?.seedCommunitySource()
-      .catch((error) => console.warn('[plugins] failed to add the community marketplace:', error))
-  }
-  core.pluginMarketplaceInstaller = new PluginMarketplaceInstaller({
-    marketplace: core.pluginMarketplaceService,
     userDataPath: app.getPath('userData'),
     hostVersion: pluginHostVersion(app.getVersion()),
-    blockedPluginReason: (pluginKey) => core.pluginKillListService?.reason(pluginKey) ?? null,
     imageCache: pluginImageCache,
-    revokeConsent: (pluginKey) =>
-      revokePluginConsent({ store, pluginService: core.pluginService, pluginKey })
+    getPluginBlock
   })
+  core.ensurePluginMarketplaceServices = ensureMarketplaceServices
+  const requestOfficialMarketplaceSeed = (): void => {
+    if (
+      store.getSettings().pluginSystemEnabled !== true ||
+      core.ensurePluginMarketplaceServices !== ensureMarketplaceServices
+    ) {
+      return
+    }
+    void ensureMarketplaceServices()
+      .then(({ marketplace }) => {
+        if (core.ensurePluginMarketplaceServices !== ensureMarketplaceServices) {
+          return
+        }
+        void marketplace
+          .seedOfficialSource()
+          .catch((error) =>
+            console.warn('[plugins] failed to configure the official marketplace:', error)
+          )
+        void marketplace
+          .seedCommunitySource()
+          .catch((error) =>
+            console.warn('[plugins] failed to add the community marketplace:', error)
+          )
+      })
+      .catch((error) =>
+        console.warn('[plugins] failed to load plugin marketplace services:', error)
+      )
+  }
   const bundledPluginRoot = bundledPluginRootForApp(app)
   core.pluginService = new PluginService({
     userDataPath: app.getPath('userData'),
@@ -137,8 +143,7 @@ export async function initializeMainProcessPlugins(core: DesktopCore, store: Sto
   core.stopTeamPluginPolicy?.()
   core.stopTeamPluginPolicy = watchTeamPluginPolicy(
     pluginService,
-    core.pluginMarketplaceService,
-    core.pluginMarketplaceInstaller,
+    ensureMarketplaceServices,
     PLUGIN_MARKETPLACE_SEED_STARTUP_DELAY_MS,
     store
   )
@@ -215,10 +220,7 @@ export async function initializeMainProcessPlugins(core: DesktopCore, store: Sto
   })
   // Bound here, not in the IPC handlers: a headless serve never opens a window to register them.
   const pluginDelegate = bindPluginRuntime(pluginService, runtime, agentHookServer)
-  bindPluginRpcServices(store, pluginService, {
-    marketplace: core.pluginMarketplaceService,
-    installer: core.pluginMarketplaceInstaller
-  })
+  bindPluginRpcServices(store, pluginService, ensureMarketplaceServices)
   bindPluginDesktopViews(state.isServeMode, pluginService, () => state.mainWindow)
   // Initialization discovers manifests only; workers/panel reads wait for explicit triggers.
   void core.pluginService

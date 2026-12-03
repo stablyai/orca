@@ -33,6 +33,7 @@ export type ForgeProviderRepositoryContext = HostedReviewExecutionOptions & {
 
 export type ForgeReviewForBranchInput = ForgeProviderRepositoryContext & {
   branch: string
+  creationBaseBranch?: string
   linkedReviewNumber?: number | null
   fallbackReviewNumber?: number | null
   // The inspected checkout HEAD scopes implicit merged-review visibility.
@@ -279,7 +280,7 @@ const giteaForgeProvider = {
       input.branch,
       input.linkedReviewNumber ?? null,
       forgeConnectionId(input),
-      ...hostedReviewExecutionArgs(input)
+      { ...hostedReviewExecutionArgs(input)[0], creationBaseBranch: input.creationBaseBranch }
     )
     return pr ? mapGiteaReview(pr) : null
   },

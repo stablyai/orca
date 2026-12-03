@@ -27,7 +27,9 @@ export const EXECUTION_HOST_METHODS = [
   // Agent ids, chat records and transcripts live on the host that runs the agent.
   'agent.list',
   'agent.read',
+  'agent.send',
   'agent.show',
+  'agent.wait',
   // Read state lives with the host whose worktree.ps reports it.
   'agentActivity.clear',
   'agentActivity.setRead',
@@ -175,6 +177,7 @@ export const EXECUTION_HOST_METHODS = [
   'github.prFileContents',
   'github.prForBranch',
   'github.removePRReviewers',
+  'github.repoIssueSource',
   'github.repoSlug',
   'github.requestPRReviewers',
   'github.rerunPRChecks',
@@ -265,6 +268,7 @@ export const EXECUTION_HOST_METHODS = [
   'session.tabs.terminalShellChoices',
   'session.tabs.listAll',
   'session.tabs.move',
+  'session.tabs.reopenClosed',
   'session.tabs.subscribe',
   'session.tabs.subscribeAll',
   'session.tabs.unsubscribe',

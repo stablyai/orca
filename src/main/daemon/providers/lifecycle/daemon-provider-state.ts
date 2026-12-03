@@ -6,9 +6,11 @@ import {
 } from '../../../memory/local-daemon-pid'
 import { DegradedDaemonPtyProvider } from '../routing/degraded-daemon-pty-provider'
 import { DaemonPtyRouter } from '../routing/daemon-pty-router'
+import { newerDaemonRelayClients } from '../routing/daemon-newer-protocol-relay-clients'
 import { getDaemonRuntimeDir as getRuntimeDir } from '../../launch/daemon-launch-paths'
 import { readDaemonPidRecord as readDaemonPidRecordAt } from '../../endpoint/identity/daemon-endpoint-incarnation'
 import type { ParsedDaemonPid } from '../../endpoint/identity/daemon-pid-file-parse'
+import { shutdownLazyRelayClient } from '../../provider-relay/lazy-relay-daemon-host'
 import type { DaemonClient } from '../../transport/client/daemon-client'
 import {
   getAllDaemonAdapters,
@@ -121,6 +123,7 @@ export function replaceDaemonProvider(newAdapter: DaemonProvider): void {
 export async function disconnectDaemon(): Promise<void> {
   await adapter?.disconnectOnly()
   adapter = null
+  await shutdownLazyRelayClient()
 }
 
 /** Kill the daemon and all its sessions. Use for full cleanup only. */
@@ -129,6 +132,7 @@ export async function shutdownDaemon(): Promise<void> {
   adapter = null
   await spawner?.shutdown()
   spawner = null
+  await shutdownLazyRelayClient({ killDaemon: true })
 }
 
 /** Returns null unless every daemon generation supplied an authoritative inventory. */
@@ -231,14 +235,18 @@ export function getProviderRelayHostClient(): DaemonClient | null {
     : null
 }
 
-/** Every daemon generation's relay-capable client, current first. */
+/** Every daemon generation's relay-capable client, current first, then newer ones (relays only). */
 export function getProviderRelayHostClients(): DaemonClient[] {
+  // A failed daemon start still leaves newer daemons found before it reachable for their chats.
   if (!adapter) {
-    return []
+    return newerDaemonRelayClients()
   }
-  return getAllDaemonAdapters(adapter)
-    .map((each) => each.getProviderRelayClient())
-    .filter((client): client is DaemonClient => client !== null)
+  return [
+    ...getAllDaemonAdapters(adapter)
+      .map((each) => each.getProviderRelayClient())
+      .filter((client): client is DaemonClient => client !== null),
+    ...newerDaemonRelayClients()
+  ]
 }
 
 export function getProviderProcessHostClient() {

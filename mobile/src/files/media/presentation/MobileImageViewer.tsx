@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ComponentType } from 'react'
+import { useEffect, useMemo, useRef, type ComponentType } from 'react'
 import {
   Animated,
   Easing,
@@ -60,6 +60,17 @@ export function MobileImageViewer({
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const insets = useWindowSafeAreaInsets()
+  const controlsTop = insets.top + spacing.sm
+  // The stage stays full-bleed and fit uses all of it; content is centered and panned clear of the notch, cutouts and control row.
+  const contentInsets = useMemo(
+    () => ({
+      top: controlsTop + BUTTON_SIZE + spacing.sm,
+      right: insets.right,
+      bottom: insets.bottom,
+      left: insets.left
+    }),
+    [controlsTop, insets.right, insets.bottom, insets.left]
+  )
   const { style, stageStyle, close } = useViewerPresence(onClose)
   // In the web shell, system Back reaches the shell's claim stack, not this Modal: without a claim it closes the sheet underneath.
   useBackClaim(() => {
@@ -70,7 +81,14 @@ export function MobileImageViewer({
     <Modal visible transparent animationType="none" onRequestClose={close}>
       <Animated.View style={[styles.backdrop, style]}>
         <Animated.View style={[styles.stage, stageStyle]}>
-          <MobilePanZoomImage key={uri} uri={uri} label={label} size={size} upscale={upscale} />
+          <MobilePanZoomImage
+            key={uri}
+            uri={uri}
+            label={label}
+            size={size}
+            upscale={upscale}
+            insets={contentInsets}
+          />
         </Animated.View>
         {onPrevious !== undefined || onNext !== undefined ? (
           <>
@@ -78,14 +96,14 @@ export function MobileImageViewer({
               icon={ChevronLeft}
               label={t('chat.nativeChatImageViewer.previousImage', 'Previous image')}
               onPress={onPrevious ?? null}
-              style={{ top: insets.top + spacing.sm, left: insets.left + spacing.lg }}
+              style={{ top: controlsTop, left: insets.left + spacing.lg }}
             />
             <StepButton
               icon={ChevronRight}
               label={t('chat.nativeChatImageViewer.nextImage', 'Next image')}
               onPress={onNext ?? null}
               style={{
-                top: insets.top + spacing.sm,
+                top: controlsTop,
                 left: insets.left + spacing.lg + BUTTON_SIZE + spacing.sm
               }}
             />
@@ -94,7 +112,7 @@ export function MobileImageViewer({
         <Pressable
           style={({ pressed }) => [
             styles.close,
-            { top: insets.top + spacing.sm, right: insets.right + spacing.lg },
+            { top: controlsTop, right: insets.right + spacing.lg },
             pressed && { opacity: feedback.pressedOpacity }
           ]}
           onPress={close}
@@ -109,7 +127,7 @@ export function MobileImageViewer({
             buttonStyle={[
               styles.close,
               {
-                top: insets.top + spacing.sm,
+                top: controlsTop,
                 right: insets.right + spacing.lg + BUTTON_SIZE + spacing.sm
               }
             ]}
