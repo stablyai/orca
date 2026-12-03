@@ -431,6 +431,58 @@ such as a hex colour, `'50px'` or `'120%'`, is dropped with a warning like any o
 </Box>
 ```
 
+### Added in `ui.catalog` 5
+
+Check `ui.has('CodeInput')` (or `ui.catalog >= 5`) when your `engines.orca` minimum is older, and fall
+back to `Input` or `Textarea`.
+
+| Component   | Props                                                                                                                                                                                                                                                                                                                                                                                                         | Children |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- |
+| `CodeInput` | `label` (required), `labelHidden`, `value`, `defaultValue`, `placeholder`, `language`, `rows` (1–20, default 1), `maxRows` (grows up to it, default `rows`), `maxLength`, `invalid`, `disabled`, `completions` (`{ label, detail?, insert?, kind? }[]`, up to 2000), `quotes`, `wordChars` (default `_$.`), `diagnostics` (`{ from, to, message, tone? }[]`, up to 100), `onChange(value)`, `onSubmit(value)` | none     |
+
+**CodeInput** is an editable `CodeView`: Orca colors the text as it is typed when it knows `language`.
+With `rows` 1 the text is one line that wraps (growing up to `maxRows`) and Enter calls `onSubmit`;
+with more, Enter breaks the line and Cmd+Enter (Ctrl+Enter off macOS) submits. Shift+Enter always
+breaks the line, and a new line starts with the indent of the line it breaks. Typing a word offers the `completions` whose
+`label` contains it, those starting with it first; Ctrl+Space offers them all. Either way the list shows the first 50. Arrows move, Enter or
+Tab inserts `insert` (or `label`) in place of the word, Escape closes. With `quotes`, the characters that open and close a string (for JavaScript: single quote, double
+quote and backtick), typing inside a string offers nothing; a backslash escapes, and a line break
+ends any string but a backtick one. Orca filters locally, so pass
+the whole vocabulary and change it only when the context does (another table's columns).
+
+A word is letters, digits and the characters in `wordChars`, which default to `_`, `$` and `.` so
+`$gt` and dotted paths such as `address.city` complete whole. Give your language's set instead:
+`'-_'` for CSS properties (`max-width`) or shell flags (`--force`), `'@_'` for decorators, or `'_'`
+so a `.` ends the word and `obj.` offers members rather than filtering on `obj.`.
+
+`diagnostics` underline ranges of `value` in UTF-16 indexes, as `text.slice(from, to)` counts; an
+empty range marks one character. They describe the text you last saw, so while the person types
+ahead of it Orca hides them until your next render has seen the edit (without `onChange`, after any
+edit). Put the message itself in a `Field`
+`error` too: the underline only shows where.
+
+```tsx
+<Field label="Where" error={problem?.message}>
+  <CodeInput
+    label="Where"
+    labelHidden
+    language="sql"
+    value={where}
+    quotes="'"
+    wordChars="_"
+    completions={[
+      ...columns.map((label) => ({ label, kind: 'field' })),
+      ...['AND', 'OR', 'NOT', 'IN', 'LIKE', 'IS NULL'].map((label) => ({ label, kind: 'keyword' }))
+    ]}
+    diagnostics={
+      problem ? [{ from: problem.offset, to: problem.offset + 1, message: problem.message }] : []
+    }
+    onChange={setWhere}
+    onSubmit={run}
+  />
+</Field>
+```
+
 `maxHeight` (`sm` `md` `lg` `none`) gives long content its own scroll area: a `Table` and a `CodeView`
 default to `md`, a `Tree` to `none`.
 
