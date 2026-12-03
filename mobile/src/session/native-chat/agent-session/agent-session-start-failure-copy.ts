@@ -14,6 +14,11 @@ export function startFailureCopy(t: Translate) {
         values
       ),
     theAgent: (values) => t('session.failure.theAgent', 'The agent', values),
+    claudeBackgroundSessionOwned: () =>
+      t(
+        'session.failure.claudeBackgroundSessionOwned',
+        AGENT_SESSION_FAILURE_COPY.claudeBackgroundSessionOwned
+      ),
     providerStartFailed: (values) =>
       t(
         'session.failure.providerStartFailed',

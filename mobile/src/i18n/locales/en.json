@@ -3205,6 +3205,7 @@
       "theAgent": "The agent",
       "providerStartFailed": "{{agent}} stopped before it finished starting.",
       "savedConversationMissing": "{{agent}} couldn't find this chat's saved conversation.",
+      "claudeBackgroundSessionOwned": "Claude is already running this conversation in a background session; to continue here, find it with `claude agents` and stop it, which interrupts its work.",
       "runCommandAgain": "Run /{{command}} again.",
       "sendToTryAgain": "Send your message to try again.",
       "sendAgainToTryOnceMore": "Send your message again to try once more.",
@@ -5947,7 +5948,6 @@
       "connect": "Connect {{service}}"
     },
     "workspaces": {
-      "heading": "Workspaces · {{total}}",
       "show": "Show {{name}}’s workspaces",
       "hide": "Hide {{name}}’s workspaces"
     },

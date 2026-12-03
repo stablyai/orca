@@ -1,7 +1,6 @@
 import type { GlobalSettings } from '../../settings/global-settings-types'
 import type { TuiAgent } from '../../agent-launch/catalog/tui-agent'
 import { isTuiAgentEnabled } from '../../agent-launch/catalog/tui-agent-selection'
-import { isAgentHookConsentGranted } from './agent-hook-consent'
 
 export type AgentStatusHooksSettings =
   | Partial<
@@ -27,14 +26,10 @@ export function isAgentStatusHooksSwitchedOnForAgent(
   )
 }
 
-// Why: turning an agent off removes its hooks, so any install that reads only the global switch writes them back;
-// hooks edit the user's agent config, so an agent is managed only after the user agrees.
+// Turning an agent off removes its hooks. Every automatic install must honor that switch.
 export function isAgentStatusHooksEnabledForAgent(
   settings: AgentStatusHooksSettings,
   agent: TuiAgent
 ): boolean {
-  return (
-    isAgentStatusHooksSwitchedOnForAgent(settings, agent) &&
-    isAgentHookConsentGranted(settings, agent)
-  )
+  return isAgentStatusHooksSwitchedOnForAgent(settings, agent)
 }

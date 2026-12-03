@@ -77,14 +77,15 @@
   },
   "sidebar": {
     "worktreeCardsIntroNotice": {
-      "title": "Yeni kartları deneyin",
+      "title": "Yeni kart stili kullanılabilir",
       "dismiss": "Şimdi değil",
-      "body": "Her kartta ajan durumu, okunmamış noktaları ve alt öğe özetleri.",
-      "switchBack": "İstediğiniz zaman geri dönün: <path>Çalışma alanı seçenekleri › Kart stili</path>",
+      "body": "Kenar çubuğunuzda canlı önizleniyor.",
       "switchLabel": "Kart stili",
       "classic": "Klasik",
+      "current": "Mevcut",
       "new": "Yeni",
       "keep": "Yeniyi koru",
+      "keepCurrent": "Mevcut olanı koru",
       "useClassic": "Klasiği kullan",
       "laterToast": "Yeni kartları istediğiniz zaman deneyin: Çalışma alanı seçenekleri › Kart stili",
       "saveFailedToast": "Kart stili kaydedilemedi. Tekrar deneyin.",
@@ -312,15 +313,6 @@
     "projectsSection": {
       "collapse": "{{title}} bölümünü daralt",
       "expand": "{{title}} bölümünü genişlet"
-    },
-    "worktreeCardsUpdateNotice": {
-      "newLabel": "Yeni",
-      "title": "Worktree kartları",
-      "exampleChildren": "1 alt worktree",
-      "statusCaption": "Başlık, ilginizi bekleyen ajanları belirtir",
-      "childrenCaption": "Üst worktree'ler, alt worktree'lerin durumunu özetler",
-      "unreadCaption": "<label>Mavi nokta:</label> okunmadı",
-      "dismiss": "Kapat"
     }
   },
   "app": {
@@ -9633,8 +9625,7 @@
             "title": "Kart stili",
             "copy": "Çalışma alanı kartlarının kenar çubuğunda nasıl görüneceğini seçin.",
             "ariaLabel": "Kart stili",
-            "classic": "Klasik",
-            "experimental": "Deneysel"
+            "classic": "Klasik"
           },
           "appRail": {
             "title": "Uygulama çubuğu",
@@ -15568,7 +15559,6 @@
             "a6eda33521": "{{value0}} başlığı",
             "02d8c04339": "{{value0}} ayrıntılarını AI ile oluştur",
             "aee92f8684": "Oluştur",
-            "e868cec4e1": "Oluşturuluyor…",
             "b355e740b2": "{{value0}} ayrıntılarını oluşturmayı durdur",
             "e1970d327d": "Yeni {{value0}}",
             "f4c766f1ca": "Bu çalıştırma için ajanı ve komut şablonunu seçin.",
@@ -22558,6 +22548,15 @@
         "renameSessionTerminal": "Oturumu terminalde yeniden adlandır",
         "timelineTerminal": "Oturumun zaman çizelgesine terminalde göz at",
         "exportTerminal": "Oturumu terminalde dışa aktar"
+      },
+      "modelDescriptions": {
+        "fable": "En zor ve en uzun süren görevler için en yetkin model",
+        "grok_4_5": "xAI'ın daha eski bir öncü modeli",
+        "grok_4_6": "xAI'ın önceki öncü modeli",
+        "grok_4_7": "xAI'ın en yeni öncü modeli",
+        "haiku": "Hızlı yanıtlar için en hızlı model",
+        "opus": "Günlük ve karmaşık görevler için en iyi model",
+        "sonnet": "Rutin görevler için verimli"
       },
       "transcript": {
         "imageFallback": "Görsel"
@@ -31508,6 +31507,7 @@
     "devinProduct": "Devin CLI",
     "codebuddyProduct": "CodeBuddy Code",
     "antigravityProduct": "Antigravity CLI",
+    "dshProduct": "DeepSeek Harness",
     "commandCopied": "Komut kopyalandı",
     "commandNotCopied": "Komut kopyalanamadı",
     "copyCommand": "Kopyala",

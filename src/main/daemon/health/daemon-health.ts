@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import type { OrcadDaemonHealthVerdict } from '../../../shared/remote-runtime/orcad-distribution/orcad-health-types'
 import { existsSync, readFileSync } from 'node:fs'
 import { connect, type Socket } from 'node:net'
 import { encodeNdjson } from '../../../shared/json-stream/main-process-ndjson-framer'
@@ -17,7 +18,7 @@ const RESOLVER_HEALTH_CHECK_TIMEOUT_MS = 3_000
 export const E2E_FORCE_DAEMON_HEALTH_UNREACHABLE_ENV = 'ORCA_E2E_FORCE_DAEMON_HEALTH_UNREACHABLE'
 
 // Rejected means handshake refusal or malformed reply; unreachable includes live but slow daemons.
-export type DaemonHealth = 'healthy' | 'unreachable' | 'rejected' | 'pty-spawn-unhealthy'
+export type DaemonHealth = OrcadDaemonHealthVerdict
 
 export type DaemonHealthCheck = {
   verdict: DaemonHealth

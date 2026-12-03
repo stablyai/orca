@@ -1,3 +1,4 @@
+import type { Dirent } from 'node:fs'
 import { mkdir, realpath, writeFile } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
@@ -14,6 +15,10 @@ import {
 import { parseCodexRolloutThreadId } from '../rollouts/codex-rollout-thread-id'
 import { HISTORY_CLEANUP_MANIFEST } from './codex-account-history-cleanup-manifest'
 import { readEntries } from './codex-account-history-folder-listing'
+import {
+  areMergeFoldersSettled,
+  isCopiesTrashFolder
+} from './codex-account-history-settled-conflicts'
 import { hasExpectedSharedSqliteHome } from './codex-account-sqlite-home-config'
 import { WRITER_LOCKS } from './codex-thread-writer-locks'
 
@@ -125,8 +130,8 @@ export type CodexHistoryFastPathArgs = {
 
 /**
  * Cheaply checks whether an account home is already cleanly linked to `storeHome` with no pending
- * merge/unshare/cleanup work and up-to-date `sqlite_home` config, avoiding lock-probe spawns and
- * manifest rewrites on repeat passes.
+ * merge/unshare/cleanup work (merge folders a recent pass settled hold only kept conflicts) and
+ * up-to-date `sqlite_home` config, avoiding lock-probe spawns and merge-folder walks on repeat passes.
  */
 export async function isCodexAccountHistoryCleanlyLinked(
   args: CodexHistoryFastPathArgs
@@ -147,15 +152,25 @@ export async function isCodexAccountHistoryCleanlyLinked(
   ])
 
   let hasCleanupManifest = false
+  const mergeFolders: Dirent[] = []
   for (const entry of accountEntries) {
-    if (entry.name.endsWith(MERGE_PENDING_SUFFIX) || entry.name === UNSHARE_PENDING) {
+    if (entry.name === UNSHARE_PENDING) {
       return false
+    }
+    if (entry.name.endsWith(MERGE_PENDING_SUFFIX) && !isCopiesTrashFolder(entry)) {
+      mergeFolders.push(entry)
     }
     if (entry.isFile() && entry.name === HISTORY_CLEANUP_MANIFEST) {
       hasCleanupManifest = true
     }
   }
   if (!hasCleanupManifest) {
+    return false
+  }
+  if (
+    mergeFolders.length > 0 &&
+    !(await areMergeFoldersSettled(args.accountHome, args.storeHome, mergeFolders))
+  ) {
     return false
   }
 
