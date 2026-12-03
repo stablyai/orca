@@ -23,7 +23,7 @@ import {
   REQUIRED_PRE_QUIT_CLEANUP_TIMEOUT_MS,
   type UpdateInstallTrigger
 } from './updater-state'
-import { UpdaterCheckState } from './updater-check-state'
+import { UpdaterCoordinatedInstall } from './updater-coordinated-install'
 import { releaseServeSupervisorPark } from './serve-supervisor-install-park'
 import {
   managesUpdates,
@@ -32,7 +32,7 @@ import {
 } from '../releases/updater-release-policy'
 import { getGenericUpdateFeedOptions } from '../updater-generic-feed-options'
 
-export abstract class UpdaterInstallSupport extends UpdaterCheckState {
+export abstract class UpdaterInstallSupport extends UpdaterCoordinatedInstall {
   protected configureTeamReleaseChannel(
     team: TeamUpdatePolicy | undefined,
     includePrerelease: boolean
@@ -275,10 +275,10 @@ export abstract class UpdaterInstallSupport extends UpdaterCheckState {
       return
     }
 
-    const timeoutMs =
-      this.onBeforeQuitFailure === 'abort'
-        ? REQUIRED_PRE_QUIT_CLEANUP_TIMEOUT_MS
-        : PRE_QUIT_CLEANUP_TIMEOUT_MS
+    const requiresCheckpoint = Boolean(this.hwWorkUpdate) || this.onBeforeQuitFailure === 'abort'
+    const timeoutMs = requiresCheckpoint
+      ? REQUIRED_PRE_QUIT_CLEANUP_TIMEOUT_MS
+      : PRE_QUIT_CLEANUP_TIMEOUT_MS
     let timeout: ReturnType<typeof setTimeout> | null = null
     const cleanup = Promise.resolve()
       .then(() => this.onBeforeQuitCleanup?.())
@@ -288,13 +288,12 @@ export abstract class UpdaterInstallSupport extends UpdaterCheckState {
           { errorType: error instanceof Error ? error.name : typeof error },
           {
             level: 'warn',
-            message:
-              this.onBeforeQuitFailure === 'abort'
-                ? 'Pre-quit cleanup failed; aborting update install'
-                : 'Pre-quit cleanup failed; continuing update install'
+            message: requiresCheckpoint
+              ? 'Pre-quit cleanup failed; aborting update install'
+              : 'Pre-quit cleanup failed; continuing update install'
           }
         )
-        if (this.onBeforeQuitFailure === 'abort') {
+        if (requiresCheckpoint) {
           throw error
         }
       })
@@ -310,13 +309,12 @@ export abstract class UpdaterInstallSupport extends UpdaterCheckState {
           { timeoutMs },
           {
             level: 'warn',
-            message:
-              this.onBeforeQuitFailure === 'abort'
-                ? `Pre-quit cleanup exceeded ${timeoutMs}ms; aborting update install`
-                : `Pre-quit cleanup exceeded ${timeoutMs}ms; continuing update install`
+            message: requiresCheckpoint
+              ? `Pre-quit cleanup exceeded ${timeoutMs}ms; aborting update install`
+              : `Pre-quit cleanup exceeded ${timeoutMs}ms; continuing update install`
           }
         )
-        if (this.onBeforeQuitFailure === 'abort') {
+        if (requiresCheckpoint) {
           throw new Error(`Pre-quit cleanup exceeded ${timeoutMs}ms before update install`)
         }
       }

@@ -124,7 +124,7 @@ export async function createManagedOrcadEnvironment(
         signal: args.signal
       })
       // Adopt before upload: only the paired incumbent can count terminals; redeploy would defer.
-      const localVersion = readLocalFullVersion(localOrcadDir)
+      const localVersion = await readLocalFullVersion(localOrcadDir)
       const adopted = args.force
         ? null
         : await adoptRunningOrcadVersion(slot, context.activationRecord, localVersion)

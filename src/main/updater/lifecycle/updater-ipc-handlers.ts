@@ -37,9 +37,11 @@ export function registerUpdaterHandlers(): void {
     return (await loadUpdaterService()).checkForUpdatesFromMenu(options)
   })
   ipcMain.handle('updater:download', async () => (await loadUpdaterService()).downloadUpdate())
-  ipcMain.handle('updater:quitAndInstall', async () =>
-    (await loadUpdaterService()).quitAndInstall()
-  )
+  ipcMain.handle('updater:quitAndInstall', async (event) => {
+    assertTrustedUpdaterRecoverySender(event)
+    await ensureAutoUpdaterConfigured()
+    return (await loadUpdaterService()).quitAndInstall()
+  })
   ipcMain.handle('updater:dismissNudge', async () => (await loadUpdaterService()).dismissNudge())
   ipcMain.handle('updater:dismissAvailableUpdate', async () =>
     (await loadUpdaterService()).dismissAvailableUpdate()

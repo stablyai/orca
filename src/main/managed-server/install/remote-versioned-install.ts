@@ -1,7 +1,7 @@
 // Immutable version directories keep running daemons from serving clients with overwritten code.
 
 import { join } from 'node:path'
-import { existsSync, readFileSync } from 'node:fs'
+import { readFile } from 'node:fs/promises'
 import type { RemoteInstallTransport } from './remote-install-transport'
 import { execHostCommand } from '../../ssh/remote-exec/remote-host-exec'
 import { isUnconfirmedSshCommandTermination } from '../../ssh/remote-exec/remote-exec-command'
@@ -33,15 +33,18 @@ type RemoteInstallProbeOptions = {
 }
 
 /** Reject missing versions instead of falling back to a path a stale-generation daemon may own. */
-export function readLocalFullVersion(localDir: string): string {
+export async function readLocalFullVersion(localDir: string): Promise<string> {
   const versionFile = join(localDir, '.version')
-  if (!existsSync(versionFile)) {
-    throw new Error(
-      `Orca's local server build is missing its version marker at ${versionFile}. ` +
-        `This usually indicates a packaging or build problem; reinstall Orca.`
-    )
-  }
-  const v = readFileSync(versionFile, 'utf-8').trim()
+  const contents = await readFile(versionFile, 'utf8').catch((error: unknown) => {
+    if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
+      throw new Error(
+        `Orca's local server build is missing its version marker at ${versionFile}. ` +
+          `This usually indicates a packaging or build problem; reinstall Orca.`
+      )
+    }
+    throw error
+  })
+  const v = contents.trim()
   if (!v) {
     throw new Error(
       `Orca's local server version marker at ${versionFile} is empty. ` +

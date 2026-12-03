@@ -1,3 +1,4 @@
+import { isIPv4 } from 'node:net'
 import type { OrcadOptions } from './orcad-start-contract'
 import { DEFAULT_WS_PORT } from '../../runtime/rpc/server/runtime-rpc-pairing-types'
 import { ORCAD_LOOPBACK_BIND_HOST } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-bind-address'
@@ -15,6 +16,8 @@ Options:
                            Defaults to ${DEFAULT_WS_PORT}, with a fallback if unavailable.
   --bind <ip>              Literal IP to bind (default ${ORCAD_LOOPBACK_BIND_HOST}, local only).
                            Use an SSH port-forward or a network IP for remote access.
+  --systemd-socket         Adopt the Linux systemd TCP listener named orca-websocket.
+                           Requires explicit IPv4 --bind and nonzero --port.
   --pairing-address <addr> Address advertised in pairing offers when different
                            from the bind address (for example, a public hostname).
   --allow-public           Accept clients from public addresses. Without it only
@@ -41,7 +44,7 @@ Environment:
   ORCA_USER_DATA           Data directory for this instance's profile and state.
 `
 
-type OrcadCommandArguments = OrcadOptions & { help?: boolean }
+type OrcadCommandArguments = OrcadOptions & { help?: boolean; systemdSocket?: boolean }
 
 /** Value-taking flags consume the next token even if it resembles another flag. */
 export function parseArgs(argv: string[]): OrcadCommandArguments {
@@ -50,6 +53,8 @@ export function parseArgs(argv: string[]): OrcadCommandArguments {
     const arg = argv[i]
     if (arg === '--help' || arg === '-h') {
       options.help = true
+    } else if (arg === '--systemd-socket') {
+      options.systemdSocket = true
     } else if (arg === '--port') {
       const raw = argv[i + 1]
       const port = Number(raw)
@@ -117,7 +122,35 @@ export function parseArgs(argv: string[]): OrcadCommandArguments {
   if (validationError) {
     throw new Error(validationError)
   }
+  if (
+    options.systemdSocket &&
+    !options.help &&
+    (!options.bind || !isIPv4(options.bind) || !options.port)
+  ) {
+    throw new Error('--systemd-socket requires an explicit IPv4 --bind and nonzero --port')
+  }
   return options
+}
+
+export function takeSystemdWebSocketFd(
+  env: NodeJS.ProcessEnv,
+  pid: number,
+  platform: string
+): number {
+  if (
+    platform !== 'linux' ||
+    env.LISTEN_PID !== String(pid) ||
+    env.LISTEN_FDS !== '1' ||
+    env.LISTEN_FDNAMES !== 'orca-websocket'
+  ) {
+    throw new Error(
+      '--systemd-socket requires one Linux activation descriptor named orca-websocket for this process'
+    )
+  }
+  delete env.LISTEN_PID
+  delete env.LISTEN_FDS
+  delete env.LISTEN_FDNAMES
+  return 3
 }
 
 /** Reject web roots without an index before pairing can advertise a broken URL. */

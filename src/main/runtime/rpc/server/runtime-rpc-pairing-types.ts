@@ -37,6 +37,7 @@ export type OrcaRuntimeRpcServerOptions = {
   platform?: NodeJS.Platform
   enableWebSocket?: boolean
   wsPort?: number
+  inheritedWebSocketFd?: number
   // Explicit serve pins precede persisted fallback ports (#8535).
   preferPinnedWsPort?: boolean
   // Strict port pins refuse occupied ports instead of silently moving (#26603).

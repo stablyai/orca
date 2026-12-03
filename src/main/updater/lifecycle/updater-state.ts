@@ -11,6 +11,7 @@ import type { ReleaseChannel } from '../../../shared/updater/release-channel'
 import type { AutomaticUpdateMode } from '../../../shared/updater/automatic-update-mode'
 import type { PrimaryEventSuppression, UpdateCheckVariant } from './updater-types'
 import type { TeamUpdateApproval, TeamUpdatePolicy } from '../releases/updater-release-policy'
+import type { HwWorkCoordinatedUpdate } from './hw-work-coordinated-update'
 
 export const AUTO_UPDATE_CHECK_INTERVAL_MS = 24 * 60 * 60 * 1000
 export const AUTO_UPDATE_RETRY_INTERVAL_MS = 60 * 60 * 1000
@@ -148,6 +149,8 @@ export abstract class UpdaterState {
   protected teamPolicyCheckPending = false
   protected teamControlledPrerelease = false
   protected implicitInstallOnQuit = false
+  protected hwWorkUpdate: HwWorkCoordinatedUpdate | undefined
+  protected coordinatedDownloadedVersion: string | undefined
   protected macTeamDownloadDeferred = false
   protected getUpdateDelayDays: (() => number) | null = null
   // Newest release the last release-feed check withheld for the user's delay.

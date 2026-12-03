@@ -30,7 +30,7 @@ import {
 import { activateInstalledOrcad } from '../activation/orcad-installed-activation'
 import { orcadActivationFenceRefusal } from '../activation/orcad-activation-fence-hold'
 
-export type OrcadDeployOptions = {
+export type OrcadStageOptions = {
   conn: OrcadHostTransport
   host: RemoteHostPlatform
   remoteHome: string
@@ -40,6 +40,18 @@ export type OrcadDeployOptions = {
   target?: NodeRuntimeTarget
   /** Where the pinned runtime archive is cached; defaults beside the orcad artifact cache. */
   runtimeCacheRoot?: string
+  /** WSL only; SSH hosts always re-hash the runtime (see `installOrcadBundle`). */
+  recordedNodeRuntimeProbe?: boolean
+  /** WSL only: bounded Node runtime downloads; SSH keeps the default timing. */
+  nodeRuntimeDownload?: NodeRuntimeDownloadBudget
+  /** WSL only: the host is a distro on this machine (see `installOrcadBundle`). */
+  localWslHost?: boolean
+  /** Another install holds this version's lock; lets the UI say what the connect waits for. */
+  onInstallLockWait?: (wait: InstallLockWait | null) => void
+  signal?: AbortSignal
+}
+
+export type OrcadDeployOptions = OrcadStageOptions & {
   nodePath: string
   userDataDir: string
   bindHost: string
@@ -62,17 +74,8 @@ export type OrcadDeployOptions = {
   /** Reapply version policy under lock because peer activation/stop may land during upload. */
   admitRecord?: (record: OrcadActivationRecord, candidateVersion: string) => string | null
   readinessTimeoutMs?: number
-  /** WSL only; SSH hosts always re-hash the runtime (see `installOrcadBundle`). */
-  recordedNodeRuntimeProbe?: boolean
-  /** WSL only: bounded Node runtime downloads; SSH keeps the default timing. */
-  nodeRuntimeDownload?: NodeRuntimeDownloadBudget
-  /** WSL only: the host is a distro on this machine (see `installOrcadBundle`). */
-  localWslHost?: boolean
-  /** Another install holds this version's lock; lets the UI say what the connect waits for. */
-  onInstallLockWait?: (wait: InstallLockWait | null) => void
   now?: () => Date
   sleep?: (ms: number) => Promise<void>
-  signal?: AbortSignal
 }
 
 export type OrcadDeployResult =
@@ -91,75 +94,87 @@ export type OrcadDeployResult =
       forceable?: true
     }
 
-export async function deployOrcad(
-  input: OrcadDeployOptions,
-  retryClearedFence = true
-): Promise<OrcadDeployResult> {
+async function resolveOrcadStage(input: OrcadStageOptions) {
   const target =
     input.target ??
     (input.localOrcadDir
-      ? readOrcadBundleTarget(input.localOrcadDir)
+      ? await readOrcadBundleTarget(input.localOrcadDir)
       : await resolveOrcadRuntimeTarget(input))
   const runtimeCacheRoot =
     input.runtimeCacheRoot ?? join(getAppEnvironment().getPath('userData'), 'orcad-artifacts')
-  const options = {
+  const installOptions = {
     ...input,
     target,
-    readinessTimeoutMs: resolveOrcadActivationReadinessTimeout(
-      input.readinessTimeoutMs,
-      ORCAD_STARTUP_READINESS_TIMEOUT_MS
-    ),
     ...orcadNodeRuntimeInstallOptions(target, runtimeCacheRoot, input),
     localOrcadDir:
       input.localOrcadDir ?? (await materializeOrcadArtifact(target, { signal: input.signal }))
   }
-  const fullVersion = readLocalFullVersion(options.localOrcadDir)
-  const remoteDir = computeRemoteInstallDir(ORCAD_INSTALL_MODEL, options.remoteHome, fullVersion)
-  const held = async (): Promise<OrcadDeployResult> => {
-    const { cleared, ...refusal } = await orcadActivationFenceRefusal(options, 'update')
-    // Retry one cleared abandoned fence; repeated abandonment must surface to the caller.
-    if (cleared && retryClearedFence) {
-      return deployOrcad(
-        {
-          ...input,
-          preRead: undefined,
-          sameVersionFencedByCaller: undefined,
-          target,
-          localOrcadDir: options.localOrcadDir
-        },
-        false
-      )
+  const fullVersion = await readLocalFullVersion(installOptions.localOrcadDir)
+  const remoteDir = computeRemoteInstallDir(ORCAD_INSTALL_MODEL, input.remoteHome, fullVersion)
+  return { installOptions, fullVersion, remoteDir }
+}
+
+/** Prepare a versioned slot without reading the profile or entering activation. */
+export async function stageOrcad(input: OrcadStageOptions): Promise<{
+  fullVersion: string
+  remoteDir: string
+  outcome: 'uploaded' | 'reused'
+}> {
+  const { installOptions, fullVersion, remoteDir } = await resolveOrcadStage(input)
+  const outcome = await installOrcadBundle(installOptions, fullVersion, remoteDir)
+  return { fullVersion, remoteDir, outcome }
+}
+
+export async function deployOrcad(input: OrcadDeployOptions): Promise<OrcadDeployResult> {
+  const initialRecord = input.preRead?.record ?? (await readOrcadActivationRecord(input))
+  const { installOptions, fullVersion, remoteDir } = await resolveOrcadStage(input)
+  const options = {
+    ...input,
+    ...installOptions,
+    censusRecord: input.censusRecord ?? initialRecord,
+    initialRecord,
+    readinessTimeoutMs: resolveOrcadActivationReadinessTimeout(
+      input.readinessTimeoutMs,
+      ORCAD_STARTUP_READINESS_TIMEOUT_MS
+    )
+  }
+
+  return attempt(true)
+
+  async function attempt(firstAttempt: boolean): Promise<OrcadDeployResult> {
+    const held = async (): Promise<OrcadDeployResult> => {
+      const { cleared, ...refusal } = await orcadActivationFenceRefusal(options, 'update')
+      // Retry one cleared abandoned fence; repeated abandonment must surface to the caller.
+      if (cleared && firstAttempt) {
+        return attempt(false)
+      }
+      return { outcome: 'installed-not-activated', fullVersion, ...refusal }
     }
-    return { outcome: 'installed-not-activated', fullVersion, ...refusal }
-  }
-  // Refuse before upload, then re-read both admission inputs under fence.
-  const preUploadRecord = options.preRead?.record ?? (await readOrcadActivationRecord(options))
-  const censusRecord = options.censusRecord ?? preUploadRecord
-  // An unanswered probe only skips this shortcut; lock acquisition still arbitrates.
-  if (
-    !options.preRead?.fenceOpen &&
-    (await orcadActivationFenceExists(options).catch(() => false))
-  ) {
-    return held()
-  }
+    // An unanswered probe only skips this shortcut; lock acquisition still arbitrates.
+    if (
+      !(firstAttempt && options.preRead?.fenceOpen) &&
+      (await orcadActivationFenceExists(options).catch(() => false))
+    ) {
+      return held()
+    }
 
-  const installed = await installOrcadBundle(options, fullVersion, remoteDir)
-  if (options.sameVersionFencedByCaller && preUploadRecord.active === fullVersion) {
-    return { outcome: 'already-active', fullVersion }
-  }
+    const installed = await installOrcadBundle(installOptions, fullVersion, remoteDir)
+    if (firstAttempt && options.sameVersionFencedByCaller && initialRecord.active === fullVersion) {
+      return { outcome: 'already-active', fullVersion }
+    }
 
-  const result = await logOrcadActivationOutcome(
-    `update to ${fullVersion}`,
-    () =>
-      withOrcadActivationLock(
-        options,
-        (lock) =>
-          activateInstalledOrcad({ ...options, censusRecord }, fullVersion, remoteDir, lock),
-        held
-      ),
-    ['installed-and-activated', 'already-active']
-  )
-  return installed === 'uploaded' && result.outcome === 'installed-not-activated'
-    ? { ...result, freshlyInstalled: true }
-    : result
+    const result = await logOrcadActivationOutcome(
+      `update to ${fullVersion}`,
+      () =>
+        withOrcadActivationLock(
+          options,
+          (lock) => activateInstalledOrcad(options, fullVersion, remoteDir, lock),
+          held
+        ),
+      ['installed-and-activated', 'already-active']
+    )
+    return installed === 'uploaded' && result.outcome === 'installed-not-activated'
+      ? { ...result, freshlyInstalled: true }
+      : result
+  }
 }

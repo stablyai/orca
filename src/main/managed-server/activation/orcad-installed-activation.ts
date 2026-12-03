@@ -3,7 +3,7 @@ import { orcadRemoteBaseDir } from '../install/orcad-remote-windows-node'
 import { randomUUID } from 'node:crypto'
 import type { OrcadDeployOptions, OrcadDeployResult } from '../install/orcad-remote-deploy'
 import { isUnconfirmedSshCommandTermination } from '../../ssh/remote-exec/remote-exec-command'
-import { withActivatedVersion } from './orcad-activation-record'
+import { withActivatedVersion, type OrcadActivationRecord } from './orcad-activation-record'
 import {
   readOrcadActivationRecord,
   writeOrcadActivationRecord
@@ -61,7 +61,7 @@ type Outcome = Extract<OrcadDeployResult, { outcome: 'installed-not-activated' }
 export const ORCAD_ACTIVATION_POLICY_REFUSED_CODE = 'orcad_activation_policy_refused'
 
 export async function activateInstalledOrcad(
-  options: OrcadDeployOptions & { localOrcadDir: string },
+  options: OrcadDeployOptions & { localOrcadDir: string; initialRecord: OrcadActivationRecord },
   fullVersion: string,
   remoteDir: string,
   lock: OrcadActivationLockControl
@@ -74,7 +74,26 @@ export async function activateInstalledOrcad(
   ): Outcome => ({ outcome: 'installed-not-activated', fullVersion, code, reason, ...extra })
   const deferred = (defer: Extract<OrcadUpdatePlan, { action: 'defer' }>): Outcome =>
     notActivated(defer.code, defer.reason, defer.forceable ? { forceable: true } : {})
+  const checkInitialOwner = async () =>
+    parseInitialOrcadActivationAdmission(
+      await execOrcadRemoteOr(
+        options,
+        initialOrcadActivationAdmissionCommand(
+          options.host,
+          options.userDataDir,
+          remoteDir,
+          options.nodePath
+        )
+      )
+    )
   const record = await readOrcadActivationRecord(options)
+  if (!options.initialRecord.active && record.active && record.active !== fullVersion) {
+    return notActivated(
+      'orcad_initial_active_slot_changed',
+      `Another deploy activated orcad ${record.active} during this first deployment. ` +
+        'Nothing was stopped. Start a new update to replace that version.'
+    )
+  }
   const planFor = orcadUpdatePlanner(record, fullVersion, options.force)
   const census = censusForLockedRecord(options, record)
   let plan = planFor(census)
@@ -133,17 +152,7 @@ export async function activateInstalledOrcad(
       )
     }
   } else {
-    const admission = parseInitialOrcadActivationAdmission(
-      await execOrcadRemoteOr(
-        options,
-        initialOrcadActivationAdmissionCommand(
-          options.host,
-          options.userDataDir,
-          remoteDir,
-          options.nodePath
-        )
-      )
-    )
+    const admission = await checkInitialOwner()
     if (admission.decision === 'defer') {
       return notActivated(admission.code, admission.reason)
     }
@@ -208,6 +217,11 @@ export async function activateInstalledOrcad(
       )
     }
   } else {
+    // A slow room check can outdate the first probe; neither probe fences external starts.
+    const admission = await checkInitialOwner()
+    if (admission.decision === 'defer') {
+      return notActivated(admission.code, admission.reason)
+    }
     await writeOrcadActivationTransaction(options, transaction)
     beginMutating()
   }

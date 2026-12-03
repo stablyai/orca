@@ -27,6 +27,9 @@ export class RuntimeRpcNetworkExposure extends RuntimeRpcLifecycle {
     ) {
       return
     }
+    if (this.inheritedWebSocketFd !== undefined) {
+      throw new Error('Refusing to widen a systemd-activated WebSocket listener')
+    }
     // Coalesce pairing rebinds or competing stop/start races can strand the listener on another port.
     if (!this.networkExposurePromise) {
       this.networkExposurePromise = this.widenWebSocketBind().finally(() => {

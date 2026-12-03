@@ -131,7 +131,7 @@ async function launchOverTransport(
     ...(options.templateDir ? { templateDir: options.templateDir } : {})
   })
   const appVersion = getAppEnvironment().getVersion()
-  const candidateVersion = readLocalFullVersion(localOrcadDir)
+  const candidateVersion = await readLocalFullVersion(localOrcadDir)
   ownBuildVersion = candidateVersion
   const failureHost = { kind: 'wsl', id: target.id } as const
   const intent = options.intent ?? 'connect'

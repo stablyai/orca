@@ -21,6 +21,18 @@ import type { UpdateInstallTrigger } from './updater-state'
 export abstract class UpdaterDownloadInstall extends UpdaterRequiredRestart {
   private macStagingTimer: ReturnType<typeof setTimeout> | null = null
 
+  checkForUpdates(): void {
+    this.checkForUpdatesInBackground()
+  }
+
+  applyAutomaticUpdatesSetting(): void {
+    if (this.currentStatus.state === 'downloaded' && !this.currentStatus.installing) {
+      this.publishDownloadStatus(this.currentStatus)
+    } else {
+      this.downloadAvailableUpdateAutomatically()
+    }
+  }
+
   protected quitAndInstall(
     trigger: UpdateInstallTrigger,
     isCurrentTeamRestart?: () => boolean
@@ -140,6 +152,7 @@ export abstract class UpdaterDownloadInstall extends UpdaterRequiredRestart {
       if (this.holdUpdateForTeamPolicy(status.version)) {
         return
       }
+      this.coordinatedDownloadedVersion = status.version
       if (this.isRequiredTeamUpdate(status.version)) {
         this.publishRequiredDownload(status)
         return

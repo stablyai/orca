@@ -303,6 +303,90 @@ Pair with your desktop app to monitor and steer your agents from your phone.
 - **iOS:** [Download on the App Store](https://apps.apple.com/us/app/orca-ide/id6766130217)
 - **Android:** [Google Play](https://play.google.com/store/apps/details?id=dev.orca.app) · [Download APK](https://orca.dev/download/android) · [Install guide](https://orca.dev/docs/android-apk)
 
+### Managed orcad deployment on HW-work
+
+The `stageOrcad()` API is install-only. It selects the release artifact, verifies the pinned Node runtime, and uploads the bundle to an isolated versioned slot without reading or changing the active profile, opening an activation transaction, or starting Orca. A staged slot or a merged pull request does not mean HW-work is ready to switch.
+
+Before switching HW-work to the target release:
+
+1. Confirm that the old Orca service has exited and that all work the switch could interrupt has finished. A disconnected SSH session or an empty terminal list does not prove either condition.
+2. Block all external restarts, including systemd, before verifying shutdown. Keep that block in place until the switch is complete. The repeated ownership check during first activation is an extra safeguard, not a substitute for this block.
+3. Complete two isolated end-to-end rehearsal runs using the current and target releases before attempting the live switch.
+
+If any requirement is unverified, leave the running service alone.
+
+#### Coordinate the desktop and HW-work
+
+On a Linux or macOS controller with the repository dependencies built, run `prepare` first, then run `cutover` separately with the **same config, deployment ID, and exact version**. Preparing copies and checks the desktop package and stages the server artifact; it does not install either release. Cutover verifies the server before permitting the desktop install. This is separate from the desktop update button.
+
+```bash
+node config/scripts/release/coordinated-deployment/coordinated-deployment.mjs --help
+node config/scripts/release/coordinated-deployment/coordinated-deployment.mjs prepare "$config" "$deployment_id" "$version"
+node config/scripts/release/coordinated-deployment/coordinated-deployment.mjs cutover "$config" "$deployment_id" "$version"
+```
+
+Use a trusted JSON config with `version`, an absolute `stateDirectory` on a private local filesystem, and an absolute `rehearsals` JSON file path. Use one state directory for this desktop/server pair. Set `desktop.package` to the absolute path of the downloaded installer, `server.target` to the configured server identity (for example `HW-work`), and `desktop.sha256` and `server.sha256` to the lowercase SHA-256 pins from a trusted source for that version. Set `desktop.probe`, `desktop.install`, and `server.command` to objects with an absolute `program` path and an `args` array of fixed arguments. These host-specific executables are required and are not bundled. Keep the config, state, evidence, executables, and their logs under operator control; do not put credentials in arguments.
+
+- **Desktop:** The probe takes no extra arguments and returns JSON with the running `version` and `healthy: true`. The install command receives `stagedPackagePath version sha256 expectedCurrentVersion deploymentId`. It must recheck the package and current version before installing, complete the platform-specific install and restart, and report failure with a nonzero exit.
+- **Server:** The command receives `operation target deploymentId version sha256`, plus `expectedCurrentVersion` for `fenced-cutover`. All operations return JSON including `target`, `deploymentId`, `version`, and `sha256` based on verified evidence, not just the input arguments. `prepare` stages without touching the active profile or service; `revalidate` checks the actual staged bytes without changing the service. Both report `staged: true` and `currentVersion`. `fenced-cutover` must revalidate the pinned artifact and incumbent, prove work has finished, and hold the external restart block continuously from before checking shutdown through target readiness. It must refuse unsafe changes on the host itself and report `workComplete`, `oldServiceExited`, `restartBlockHeldThroughVerification`, and `healthy` as `true`, plus the observed `activeVersion`, only after success. `verify` independently reads `activeVersion` and `healthy`. Do not implement the block as an SSH session or a series of unprotected `systemctl` checks; it must survive a lost coordinator connection until the host is reconciled.
+- **Rehearsals:** The evidence file must contain a JSON array of at least two real isolated runs with distinct `id` values, `isolated: true`, `passed: true`, and matching `target`, `version`, `desktopFrom`, `serverFrom`, `desktopSha256`, and `serverSha256` fields. Keep the actual run logs: the script checks the records, not whether the rehearsals really happened.
+
+If a cutover has an uncertain outcome, leave `deployment.lock` in place. Read that deployment’s `state.json` and the adapter logs, then verify both active versions and the server’s restart block before clearing the lock or trying another deployment. The script never retries a possibly completed switch or rolls either machine back automatically.
+
+#### Prepare a HW-work slot without starting it
+
+On Debian-compatible Linux, use the checkout with its dependencies available, Python 3.11+ with tar extraction filters, and an existing mode-`0700` directory owned by the staging account outside `/opt/orca-ide`. Use absolute paths, a stable release version, and the archive's SHA-256 from a trusted release source.
+
+1. Run `prepare` to copy the `.deb` and verify its SHA-256, package name, version, and architecture. Save the returned `serverSha256` as `server_sha256`; it comes from the archive, not from a previously extracted tree.
+2. Run `stage-slot` using both hashes. The JSON result includes the absolute `slot` path, named `slot-<version>-<architecture>-<archive-sha256>`.
+3. To check the archive alone, run `revalidate`. To check an existing slot, repeat `stage-slot` with the same arguments.
+
+```bash
+node config/scripts/release/coordinated-deployment/hw-work-package-stage.mjs prepare "$stage_dir" "$version" "$sha256" "$archive"
+node config/scripts/release/coordinated-deployment/hw-work-package-stage.mjs stage-slot "$stage_dir" "$version" "$sha256" "$server_sha256"
+node config/scripts/release/coordinated-deployment/hw-work-package-stage.mjs revalidate "$stage_dir" "$version" "$sha256"
+```
+
+`stage-slot` extracts only `opt/Orca` into a private temporary directory. It rejects unsafe archive members, checks both launchers and the extracted server hash, and publishes the slot and `.orca-ide-ok` together without replacing a pre-existing slot. The marker records `version`, `sha256`, and `server_sha256`. A nonzero exit is a refusal, not a usable receipt. If an existing slot fails verification, leave it alone and investigate; the helper does not repair modified slots or verify every extracted file.
+
+This does not run package scripts or binaries, extract into the installed release tree, change `current`, talk to systemd, or implement the coordinator's cutover command. It does not prove HW-run compatibility or safe restart. Run `python3 -I config/scripts/release/coordinated-deployment/hw-work-slot-stage-test.py -v` to check the publication and refusal paths against disposable Debian packages.
+
+#### HW-work cutover guard (not deployed)
+
+`hw-work-drain.mjs` validates a host-side drain snapshot. The trusted workload authority must hold admission closed and report zero in-flight work for every source, including terminals, native chats, automations, orchestration workers, background jobs, and external jobs. Add any site-specific queues to the required inventory. The snapshot must match the deployment, exact incumbent process identity (boot ID, PID, and start time), and admission lease. Unknown counts, missing sources, and stale or expiring leases block the cutover. The validator does not close admission itself.
+
+`hw-work-workload-gate.sh` provides host-side admission and drain for **enrolled foreground jobs** on Linux. Start each enrolled job with `bash hw-work-workload-gate.sh run /absolute/private-root -- /absolute/job [args...]`, using the same supervisor-owned mode-0700 state directory for every job. `bash hw-work-workload-gate.sh drain /absolute/private-root 60` closes admission persistently and waits up to 60 seconds for the shared job leases to clear. It leaves admission closed even on timeout. Never remove or replace `workloads.lock`; clear `admission-closed` only during explicit recovery, after reconciling the incumbent and candidate. Jobs must not detach, delegate work that outlives the lease, or inherit the lock into unrelated long-lived processes. This gate cannot account for jobs already running outside it, so its receipt is **not** a complete drain snapshot for HW-work 1.4.274.
+
+`hw-work-block-starts.conf` is a systemd drop-in template for `orca-worker.service`, `orca-worker.socket`, `orca-ide-update.service`, and `orca-ide-update.timer`. Once loaded, it skips new starts while the persistent `/etc/orca-cutover/block-starts` marker exists. It does not stop active units, cancel already queued jobs, prevent socket requests on a socket that is already listening, or stop programs launched outside systemd.
+
+On Linux with Python 3 and systemd tools, run `python3 config/scripts/release/coordinated-deployment/hw-work-socket-fixture.py` to rehearse descriptor handoff. The `fixture-candidate` gate requires closed admission, no enrolled jobs, a restart marker, and one systemd activation descriptor. The fixture uses `systemd-socket-activate` and temporary Unix sockets, then checks that a client can reach readiness on the inherited descriptor while the normal-start condition still fails. It does not load systemd units or run Orca. HW-work’s service socket is the separate HW-run Unix listener; Orca opens its own TCP listener. The fixture does not prove that the Orca candidate can take over the HW-run protocol or its live socket.
+
+For Orca’s separate TCP endpoint, Linux headless candidates can use `--systemd-socket --bind <IPv4> --port <nonzero-port>`. The dedicated socket uses `Accept=no`, `FileDescriptorName=orca-websocket`, and a `ListenStream` matching the explicit bind and port. Run packaged `orcad-server.js` with its pinned Node directly (or through a wrapper that uses `exec` and preserves fd 3); `orca serve` and the compatibility launcher are not activation entry points. A missing or mismatched descriptor fails startup without binding another port. Never use the HW-run Unix socket for this option.
+
+Build with `pnpm build:mobile-web` and `pnpm build:orcad`, then run `python3 config/scripts/release/coordinated-deployment/hw-work-orcad-socket-fixture.py out/orcad`. The fixture passes a real loopback TCP descriptor to packaged Orca through the isolated drain gate, verifies HTTP and WebSocket responses while normal-start conditions are blocked, and checks clean shutdown and refusal of mismatched descriptors. It does not load live units or authorize cutover.
+
+Do not install these drop-ins on HW-work as a standalone deployment procedure. The host-side cutover still needs an authoritative drain provider and a verified operation that holds the marker, reconciles existing jobs and listeners, proves the incumbent has exited, and starts and verifies the candidate without reopening normal starts. Rehearse that full sequence before enabling it.
+
+#### Desktop updater pilot (not deployed)
+
+A packaged Orca desktop with a native updater can opt in through the persistent launch environment variable `ORCA_HW_WORK_UPDATE_PROGRAM`. Its value must be the absolute path to a trusted executable. The sample `config/scripts/release/coordinated-deployment/hw-work-desktop-ssh.sh` uses the fixed `orca-hw-work-update` SSH alias on macOS and Linux; provision a pinned host key and a dedicated key restricted to the server adapter as its forced command, with forwarding and PTY disabled. Use one desktop updater per host adapter. Do not enable this on a production desktop until the host driver and both native installs have been rehearsed.
+
+The launcher accepts `supports|prepare HW-work deploymentId version` or `activate|verify HW-work deploymentId version sha256 expectedServerVersion`. `supports` returns those three identifiers and an explicit `available` boolean without staging. Orca tries the newest desktop-ready stable candidates first, within the updater's release-readiness window. If a manual check finds no newer shared candidate, it can align HW-work to the installed desktop version without running a desktop installer. The other operations return `sha256`, observed `activeVersion`, and `healthy: true` in addition to the identifiers. `prepare` also returns `staged: true`. `verify` is read-only. `prepared: true` means the same transaction has not entered cutover and may safely be submitted with its original ID. `unchanged: true` means it definitively ended without changing releases and cannot still take effect.
+
+The Linux forced-command adapter `config/scripts/release/coordinated-deployment/hw-work-desktop-adapter.py` journals cutover intent in `/var/lib/orca-hw-work-desktop-update` (mode `0700`, owned by the update account, with a pre-created `lock` file that must never be replaced). It translates to the fenced server command described above, at `/usr/local/libexec/orca-hw-work-fenced-deployment`, and adds a read-only `resolve target deploymentId version` operation. `resolve` must report the trusted digest for a permitted exact release, or the matching identifiers and `available: false` if definitively unavailable. The production driver that can prove the complete HW-work admission and restart fence is **not bundled or deployed**; the installed staging-only updater is not that driver.
+
+For the button adapter, `verify` must report the version, readiness and `process` identity (`bootId`, `pid`, and `/proc/<pid>/stat` `startTicks`) of the actual RPC runtime, not the systemd launcher. The adapter checks these claims against the sibling `hw-work-worker-probe.py`. Install both files in a root-owned directory tree that is not writable by other accounts. The probe checks the running release path, systemd invocation, Unix socket peer and local `orca status --json` response. On HW-work, an operator can run `python3 -I config/scripts/release/coordinated-deployment/hw-work-desktop-adapter.py --probe-worker` from a trusted checkout without a driver or transaction; it does not restart the service or prove the workload drain.
+
+The adapter also requires the live HW-run Unix socket to return its protocol challenge without sending a job. Run diagnostics with access to that socket. Candidate negotiation only advertises already-staged releases whose root-owned `.orca-ide-ok` marker binds the exact archive digest (`sha256`) and the server entry-point digest (`server_sha256`). The trusted stager must derive both from the same verified archive; do not compute the latter from an existing release tree. The adapter compares the entry-point digest with the installed bundle and checks for the HW-run listener hooks. Old markers cannot authorize a candidate: the active `1.4.274` bundle has a local HW-run modification absent from its official archive.
+
+This is a rejection screen, not proof of compatibility or readiness; the driver must verify the exact candidate on an isolated HW-run listener before cutover. The installed `1.4.285` and `1.4.286` packages served Orca HTTP but did not answer on the inherited HW-run socket, unlike the locally modified `1.4.274`. The operator fixture `hw-work-hw-run-fixture.py` repeats this check without loading systemd units or using the live profile.
+
+The adapter passes the original runtime identity as a final JSON argument to `fenced-cutover`; the driver must match it again under the fence before stopping anything. The driver must confirm that both the old launcher and its runtime have exited. The driver and adapter must observe the same Linux boot, PID and clock namespaces.
+
+After the driver has drained all affected work, confirmed incumbent exit and verified candidate readiness, it must durably record `restartProof` before reporting success. Both `fenced-cutover` and recovery `verify` must return that proof for the exact `deploymentId`: `incumbent` and `candidate` identities, a unique `fenceId` UUID, `workComplete: true`, `restartBlockHeldThroughVerification: true`, and the ordered `CLOCK_BOOTTIME` nanosecond timestamps `fenceAcquiredNs`, `drainedNs`, `stopRequestedNs`, `incumbentExitedNs`, `candidateReadyNs`, and `fenceVerifiedNs`. The driver must hold the same fence continuously through readiness and record real observations; timestamps alone do not prove that the fence was held. The adapter also checks that the original process is gone and that the health probe reports the same live candidate. Unstructured or stale receipts cannot authorize the desktop install.
+
+Orca keeps its pending version in `hw-work-update.json` in the desktop profile. A missing or ambiguous receipt blocks the local installer; after relaunch, Orca checks both versions before clearing the journal or offers the original target again. Do not delete the journal as a retry mechanism. Externally managed desktop packages retain their manual install path and do not trigger server activation. Run `python3 -I config/scripts/release/coordinated-deployment/hw-work-desktop-adapter-test.py -v` to exercise actual disposable process restarts, independent health probes, and refusal after an interrupted or ambiguous cutover. The test simulates the fence owner; it does not prove the production fence or terminal preservation.
+
 ---
 
 ## Community &amp; Support
