@@ -108,3 +108,40 @@ it('keeps the escape through text a mention pass rebuilt without positions', () 
     ]
   })
 })
+
+it('marks past a blockquote marker on the next line of the same text node', () => {
+  expect(linkedParagraph('> a \\#1\n> b #2')).toMatchObject({
+    type: 'blockquote',
+    children: [
+      {
+        type: 'paragraph',
+        children: [{ type: 'text', value: 'a #1\nb ' }, issueLink('#2', 2)]
+      }
+    ]
+  })
+})
+
+it('keeps a marker out of inline code and leaves its authored text alone', () => {
+  const markdown = 'see `a\u{E000}b` and \\#1'
+  const tree = unified().use(remarkParse).parse(markdown) as unknown as {
+    children: { children: Node[] }[]
+  }
+  markEscapedGitHubReferences(tree, markdown)
+  expect(tree.children[0].children[1]).toMatchObject({ type: 'inlineCode', value: 'a\u{E000}b' })
+})
+
+it('keeps an authored escape marker in inline code through the link pass', () => {
+  const markdown = 'see `a\u{E000}b` here #3'
+  const tree = unified().use(remarkParse).parse(markdown)
+  markEscapedGitHubReferences(tree, markdown)
+  linkGitHubReferences(tree, { owner: 'acme', repo: 'widgets' })
+  expect(tree.children[0]).toMatchObject({
+    type: 'paragraph',
+    children: [
+      { type: 'text', value: 'see ' },
+      { type: 'inlineCode', value: 'a\u{E000}b' },
+      { type: 'text', value: ' here ' },
+      issueLink('#3', 3)
+    ]
+  })
+})

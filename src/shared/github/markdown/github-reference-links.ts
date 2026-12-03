@@ -35,6 +35,31 @@ function isSkippedNode(node: MarkdownNode): boolean {
 }
 
 /**
+ * Literal content: a `#` inside it never links, and its value is authored text, so neither the
+ * escape mark nor the marker cleanup may touch it.
+ */
+function isLiteralNode(node: MarkdownNode): boolean {
+  return node.type === 'inlineCode' || node.type === 'code' || node.type === 'html'
+}
+
+/** The blockquote markers at the start of a source line, which the parse drops from the text it yields. */
+const BLOCKQUOTE_PREFIX_PATTERN = /^\s*(?:>\s?)+/
+
+/**
+ * When `at` sits at the start of a source line, the index where that line's text begins, past its
+ * blockquote markers. A line with no marker, or one that holds no text, is returned unchanged.
+ */
+function textStartOfLine(source: ReferenceSourceText, at: number): number {
+  if (at !== 0 && source[at - 1] !== '\n') {
+    return at
+  }
+  const lineEnd = source.indexOf('\n', at)
+  const line = source.slice(at, lineEnd === -1 ? undefined : lineEnd)
+  const prefix = BLOCKQUOTE_PREFIX_PATTERN.exec(line)
+  return prefix ? at + prefix[0].length : at
+}
+
+/**
  * Maps each character of a parsed text node up to `stopAt` back to its index in the source, or null
  * when the node cannot be lined up. Backslash escapes and entities shrink the text, so offsets drift.
  */
@@ -51,6 +76,9 @@ function alignTextToSource(
   let at = position.start.offset
   for (let index = 0; index <= stopAt && index < value.length; index += 1) {
     const want = value[index]
+    if (index > 0) {
+      at = textStartOfLine(source, at)
+    }
     if (source[at] === '\\' && source[at + 1] === want) {
       at += 2
     } else if (source[at] === '&') {
@@ -89,7 +117,9 @@ export function markEscapedGitHubReferences(node: MarkdownNode, source: Referenc
   }
   for (const child of node.children) {
     if (child.type !== 'text' || child.value === undefined) {
-      markEscapedGitHubReferences(child, source)
+      if (!isLiteralNode(child)) {
+        markEscapedGitHubReferences(child, source)
+      }
       continue
     }
     const value = child.value
@@ -108,7 +138,7 @@ export function markEscapedGitHubReferences(node: MarkdownNode, source: Referenc
     let marked = ''
     let cursor = 0
     let found = false
-    for (let hashIndex = value.indexOf('#'); hashIndex !== -1; ) {
+    for (let hashIndex = value.indexOf('#'); hashIndex !== -1;) {
       const at = map[hashIndex]
       if (at !== undefined && backslashesBefore(source, at) % 2 === 1) {
         // The escape resolves to the `#` itself, so the marker goes right in front of it.
@@ -190,6 +220,10 @@ function splitGitHubReferenceText(
 
 /** Drops every escape marker left under a node the link pass does not read. */
 function stripMarkersDeep(node: MarkdownNode): void {
+  if (isLiteralNode(node)) {
+    // Authored value: the marker is never written here, so a matching character is the author's.
+    return
+  }
   if (node.value !== undefined && node.value.includes(ESCAPED_HASH)) {
     node.value = stripped(node.value)
   }
