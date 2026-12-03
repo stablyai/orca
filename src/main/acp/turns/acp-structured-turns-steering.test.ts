@@ -311,12 +311,15 @@ it('cancels on promptRequired only after the settle grace and clears the timer o
     await Promise.resolve()
     stuck.lane.dispose()
 
-    // Clearing on stop() and end() leaves no timer to fire later.
-    for (const action of ['stop', 'end'] as const) {
+    // Clearing on settle, stop(), and end() leaves no timer to fire later.
+    for (const action of ['settle', 'stop', 'end'] as const) {
       const chat = open()
       await Promise.resolve()
       expect(chat.requestExtension).toHaveBeenCalledTimes(1)
-      if (action === 'stop') {
+      if (action === 'settle') {
+        chat.first.resolve({ stopReason: 'end_turn' })
+        await Promise.resolve()
+      } else if (action === 'stop') {
         chat.turns.stop(20)
       } else {
         chat.turns.end('disposed')

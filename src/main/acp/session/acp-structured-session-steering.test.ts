@@ -751,39 +751,44 @@ describe('OMP human steering', () => {
     expect(chat.methods()).toEqual([PROMPT, EXTENSION])
   })
 
-  it('lets an ending OMP turn finish as success inside the promptRequired grace so connector replies still post', async () => {
-    const chat = await openChat(STEERING)
-    // Match real OMP (#beginCancelCleanup): an early cancel resolves session/prompt as cancelled.
-    chat.agent.on(CANCEL, () =>
-      chat.agent.reply(chat.first, { stopReason: 'cancelled', usage: OMP_TURN1_USAGE })
-    )
-    emitOmpPostAgentEnd(chat, 'STEP1_OK')
-    const text = 'Follow up right as Turn 1 finishes.'
-    const draft = await queueAndSendNow(chat, text)
-    chat.agent.reply(await chat.request(EXTENSION), {
-      outcome: 'promptRequired',
-      queue: 'steering'
-    })
-    await tick()
-    expect(chat.methods()).toEqual([PROMPT, EXTENSION])
-    await chat.finish('end_turn', OMP_TURN1_USAGE)
-    await finishSecondPrompt(chat, draft, text)
-    expect(chat.methods()).toEqual([PROMPT, EXTENSION, PROMPT])
-    const [t1, t2] = await chat.endedTurns(2)
-    expect(t1).toMatchObject({ state: 'completed', outcome: 'success' })
-    expect(t1).not.toHaveProperty('steered')
-    expect(t2).toMatchObject({ state: 'completed', outcome: 'success' })
-    const [reply1] = await assistantTexts(chat)
-    expect(reply1).toBe('STEP1_OK')
-    expect(
-      connectorReplyTurnOutcome({
+  it.each(['before', 'after'] as const)(
+    'lets an ending OMP turn finish as success when promptRequired arrives %s end_turn so connector replies still post',
+    async (order) => {
+      const chat = await openChat(STEERING)
+      // Match real OMP (#beginCancelCleanup): an early cancel resolves session/prompt as cancelled.
+      chat.agent.on(CANCEL, () =>
+        chat.agent.reply(chat.first, { stopReason: 'cancelled', usage: OMP_TURN1_USAGE })
+      )
+      emitOmpPostAgentEnd(chat, 'STEP1_OK')
+      const text = 'Follow up right as Turn 1 finishes.'
+      const draft = await queueAndSendNow(chat, text)
+      const steer = await chat.request(EXTENSION)
+      if (order === 'after') {
+        await chat.finish('end_turn', OMP_TURN1_USAGE)
+      }
+      chat.agent.reply(steer, { outcome: 'promptRequired', queue: 'steering' })
+      if (order === 'before') {
+        await tick()
+        expect(chat.methods()).toEqual([PROMPT, EXTENSION])
+        await chat.finish('end_turn', OMP_TURN1_USAGE)
+      }
+      await finishSecondPrompt(chat, draft, text)
+      expect(chat.methods()).toEqual([PROMPT, EXTENSION, PROMPT])
+      const [t1, t2] = await chat.endedTurns(2)
+      expect(t1).toMatchObject({ state: 'completed', outcome: 'success' })
+      expect(t1).not.toHaveProperty('steered')
+      expect(t2).toMatchObject({ state: 'completed', outcome: 'success' })
+      const [reply1] = await assistantTexts(chat)
+      expect(reply1).toBe('STEP1_OK')
+      const reply = connectorReplyTurnOutcome({
         outcome: t1.outcome!,
         steered: t1.steered,
         prose: reply1!,
         bot: true
       })
-    ).toEqual({ outcome: 'answered', prose: 'STEP1_OK' })
-  })
+      expect(reply).toEqual({ outcome: 'answered', prose: 'STEP1_OK' })
+    }
+  )
 
   it('cancels a stuck OMP turn after the promptRequired grace and delivers Send now once on the cancelled ordering', async () => {
     const chat = await openChat(STEERING)
