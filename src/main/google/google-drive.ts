@@ -4,6 +4,7 @@ import type { DriveListView, DriveWriteView } from '../../shared/google/google-f
 import { formatMegabytes, TOOL_LIST_PAGE_SIZE } from '../../shared/tool-output-limits'
 import { DRIVE_UPLOAD_MAX_BYTES } from '../../shared/rpc-contract/google-files-params'
 import { z } from 'zod'
+import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import { GoogleToolError, parseGoogleJson, type GoogleApi } from './google-api-client'
 import {
   allDrives,
@@ -25,10 +26,13 @@ import {
   summarize
 } from './google-drive-files'
 
-const ListSchema = z.object({
-  files: z.array(DriveFileSchema).default([]),
-  nextPageToken: z.string().optional()
-})
+const ListSchema = lazyZodSchema(() =>
+  z.object({
+    files: z.array(DriveFileSchema).default([]),
+    incompleteSearch: z.boolean().optional(),
+    nextPageToken: z.string().optional()
+  })
+)
 
 export async function searchDrive(
   api: GoogleApi,
@@ -45,7 +49,7 @@ export async function searchDrive(
   ]
   const url = allDrives(new URL(`${DRIVE}/files`))
   url.searchParams.set('q', terms.join(' and '))
-  url.searchParams.set('fields', `nextPageToken,files(${FILE_FIELDS})`)
+  url.searchParams.set('fields', `nextPageToken,incompleteSearch,files(${FILE_FIELDS})`)
   url.searchParams.set('pageSize', String(args.limit ?? TOOL_LIST_PAGE_SIZE))
   url.searchParams.set('includeItemsFromAllDrives', 'true')
   url.searchParams.set('corpora', 'allDrives')
@@ -61,6 +65,7 @@ export async function searchDrive(
     account: api.email,
     ...(folder ? { folder } : {}),
     files: list.files.map(summarize),
+    ...(list.incompleteSearch ? { incompleteSearch: true } : {}),
     ...(list.nextPageToken ? { nextPageToken: list.nextPageToken } : {})
   }
 }

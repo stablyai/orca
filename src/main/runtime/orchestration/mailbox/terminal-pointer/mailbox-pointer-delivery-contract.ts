@@ -5,9 +5,13 @@ import type {
   OrchestrationMailboxOwner,
   OrchestrationMailboxTerminal
 } from '../routing/mailbox-owner'
-import type { OrchestrationMailboxPointerSubmitTarget } from './mailbox-pointer-submit'
+import type {
+  OrchestrationMailboxPointerSubmitTarget,
+  OrchestrationPointerSubmitCheck
+} from './mailbox-pointer-submit'
 import type { OrchestrationCliCommand } from '../../workers/launch/orchestration-cli-command'
 import type { WriteSettlement } from '../../../../../shared/terminal/pty/lifecycle/pty-write-settlement'
+import type { DeferredReservedTypesByMailbox } from './mailbox-pointer-state'
 
 export type OrchestrationMailboxPointerMessage = {
   id: string
@@ -25,7 +29,10 @@ export type PointerDeliveryDependencies<TWaiter extends OrchestrationMessageWait
   getDb: () => OrchestrationDb | null
   getTerminal: (ptyId: string) => OrchestrationMailboxTerminal | null
   /** Whether the terminal may take the pointer plus Enter now: at rest, or mid-turn (input queues). */
-  isAgentSettledForDelivery: (ptyId: string) => boolean
+  isAgentSettledForDelivery: (
+    ptyId: string,
+    reservedByMailbox?: DeferredReservedTypesByMailbox
+  ) => boolean
   isPtyAwaitingUserInput: (ptyId: string) => boolean
   getMessageWaiters: (mailboxHandle: string) => ReadonlySet<TWaiter> | undefined
   getCliCommand: (terminalHandle: string) => OrchestrationCliCommand
@@ -39,4 +46,4 @@ export type OrchestrationPointerPty = {
   writePty: (ptyId: string, data: string) => WriteSettlement | Promise<WriteSettlement>
   /** Enter's delay after `pointer` when the PTY's host is Windows; null keeps the default. */
   getWindowsPointerEnterDelayMs: (ptyId: string, pointer: string) => number | null
-}
+} & OrchestrationPointerSubmitCheck

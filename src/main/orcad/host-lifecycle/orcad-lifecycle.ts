@@ -18,17 +18,20 @@ import {
   recordOrcadPreviousUnexpectedExit
 } from './orcad-unexpected-exit'
 import { ORCAD_BUNDLED_LAUNCHER_ENV } from '../runtime-launch/orcad-bundled-runtime'
+import { orcadCandidateUncommitted, orcadSupervisorOwnsLifetime } from './orcad-supervisor-channel'
+import { admitOrcadToProfile } from './orcad-candidate-profile-admission'
 import { resolveOrcadExitCode } from '../serve-startup/orcad-exit-code'
 import { SINGLE_INSTANCE_ALREADY_RUNNING_EXIT_CODE } from '../../../shared/app-lifecycle/launch/single-instance-exit-code'
 import { recordAgentSessionRuntimeEnd } from '../../runtime/agent-session/records/agent-session-runtime-end-record'
 import type { collectLocalSavedStructuredAgentSessionIds } from '../../runtime/agent-session/lifecycle/saved-structured-agent-session-restoration'
 import type { AgentSessionRecordStoreStartupOpen } from '../../runtime/agent-session/records/local-agent-session-record-store-startup-open'
-import { ORCAD_SHUTDOWN_DEADLINE_MS } from './managed-stop/orcad-stop-deadlines'
-import { holdOrcadTerminalAdmissionUntilExit } from './managed-stop/orcad-stop-terminal-admission'
 import {
-  acquireProfileStateRuntimeAdmission,
-  type ProfileStateRuntimeAdmission
-} from '../../persistence/profile-state/access/profile-state-access'
+  ORCAD_MANAGED_STOP_PREPARE_DEADLINE_MS,
+  ORCAD_SHUTDOWN_DEADLINE_MS
+} from './managed-stop/orcad-stop-deadlines'
+import { runBoundedOrcadStopPrepare } from './managed-stop/orcad-bounded-stop-prepare'
+import { holdOrcadTerminalAdmissionUntilExit } from './managed-stop/orcad-stop-terminal-admission'
+import { acquireProfileStateRuntimeAdmission } from '../../persistence/profile-state/access/profile-state-access'
 
 const bundledLauncherChannel = process.env[ORCAD_BUNDLED_LAUNCHER_ENV] === '1'
 delete process.env[ORCAD_BUNDLED_LAUNCHER_ENV]
@@ -41,11 +44,17 @@ function createIdempotentOrcadCleanup(cleanup: () => Promise<void>): () => Promi
   }
 }
 
+export type OrcadShutdownBeforeStop = {
+  run: (signal: AbortSignal) => Promise<void>
+  deadlineMs?: number
+}
+
 /** Return whether this caller owns the stop; fatal faults supply a nonzero completed-stop code. */
 export type OrcadShutdownTrigger = (
   reason: string,
   onFailed?: () => void,
-  stoppedExitCode?: number
+  stoppedExitCode?: number,
+  beforeStop?: OrcadShutdownBeforeStop
 ) => boolean
 
 let installedShutdown: OrcadShutdownTrigger | null = null
@@ -53,8 +62,10 @@ let installedShutdown: OrcadShutdownTrigger | null = null
 /** Deduplicate launcher/child signals into one bounded stop; onFailed retracts clean-stop records. */
 export function installOrcadShutdownSignals(
   stop: () => Promise<void>,
-  deadlineMs = ORCAD_SHUTDOWN_DEADLINE_MS
+  deadlineMs = ORCAD_SHUTDOWN_DEADLINE_MS,
+  options?: { exit?: (code: number) => void }
 ): OrcadShutdownTrigger {
+  const exit = options?.exit ?? ((code: number) => process.exit(code))
   let stopping = false
   let exitCode = 0
   let failed = false
@@ -65,7 +76,7 @@ export function installOrcadShutdownSignals(
       retractClean?.()
     }
   }
-  const shutdown: OrcadShutdownTrigger = (signal, onFailed, stoppedExitCode = 0) => {
+  const shutdown: OrcadShutdownTrigger = (signal, onFailed, stoppedExitCode = 0, beforeStop) => {
     // Yielding a lost lock is not a crash; the successor owns the lock now.
     if (stoppedExitCode !== 0 && stoppedExitCode !== SINGLE_INSTANCE_ALREADY_RUNNING_EXIT_CODE) {
       markOrcadRunFailed()
@@ -85,17 +96,58 @@ export function installOrcadShutdownSignals(
     holdOrcadTerminalAdmissionUntilExit()
     exitCode = stoppedExitCode
     retractClean = onFailed
-    setTimeout(() => {
-      console.error(`orcad: shutdown after ${signal} exceeded ${deadlineMs}ms — exiting`)
+    const prepareBudgetMs = beforeStop
+      ? Math.max(0, beforeStop.deadlineMs ?? ORCAD_MANAGED_STOP_PREPARE_DEADLINE_MS)
+      : 0
+    const totalDeadlineMs = deadlineMs + prepareBudgetMs
+    const prepareController = beforeStop ? new AbortController() : null
+    let exited = false
+    let stopDeadlineTimer: ReturnType<typeof setTimeout> | undefined
+    const clearDeadlines = (): void => {
+      clearTimeout(deadlineTimer)
+      if (stopDeadlineTimer) {
+        clearTimeout(stopDeadlineTimer)
+      }
+    }
+    const finishExit = (code: number): void => {
+      if (exited) {
+        return
+      }
+      exited = true
+      clearDeadlines()
+      exit(code)
+    }
+    const expire = (exceededMs: number): void => {
+      prepareController?.abort()
+      console.error(`orcad: shutdown after ${signal} exceeded ${exceededMs}ms — exiting`)
       markFailed()
-      process.exit(1)
-    }, deadlineMs)
-    stop()
-      .then(() => process.exit(exitCode))
+      finishExit(1)
+    }
+    const deadlineTimer = setTimeout(() => expire(totalDeadlineMs), totalDeadlineMs)
+    const run = async (): Promise<void> => {
+      if (beforeStop && prepareController) {
+        await runBoundedOrcadStopPrepare(
+          beforeStop.run,
+          prepareBudgetMs,
+          `orcad: managed stop preparation after ${signal} exceeded ${prepareBudgetMs}ms — continuing shutdown`,
+          prepareController
+        )
+        if (exited) {
+          return
+        }
+        // Enforce the shutdown budget from entry into stop() even when preparation finishes early.
+        stopDeadlineTimer = setTimeout(() => expire(deadlineMs), deadlineMs)
+      }
+      await stop()
+    }
+    run()
+      .then(() => {
+        finishExit(exitCode)
+      })
       .catch((error) => {
         console.error(`orcad: shutdown after ${signal} failed:`, error)
         markFailed()
-        process.exit(resolveOrcadExitCode(error))
+        finishExit(resolveOrcadExitCode(error))
       })
     return true
   }
@@ -106,7 +158,10 @@ export function installOrcadShutdownSignals(
   if (process.platform !== 'win32') {
     process.on('SIGHUP', () => {})
   }
-  if (bundledLauncherChannel && typeof process.send === 'function') {
+  if (
+    (bundledLauncherChannel || orcadSupervisorOwnsLifetime()) &&
+    typeof process.send === 'function'
+  ) {
     process.once('disconnect', () => shutdown('launcher disconnect'))
     if (!process.connected) {
       shutdown('launcher disconnect')
@@ -220,11 +275,11 @@ export async function startOrcadWithHost<T extends object>(
   }
   const { pid, startedAtMs, nonce } = instanceLock.record
   const instance = { pid, startedAtMs, nonce, lockPath: instanceLock.path }
-  let admission: ProfileStateRuntimeAdmission | undefined
+  let admission: ReturnType<typeof acquireProfileStateRuntimeAdmission> | undefined
   let browserProvider: ReturnType<typeof startOrcadBrowserProvider> | undefined
   return startOrcadWithLifecycle(
     async (registerCleanup) => {
-      admission = acquireProfileStateRuntimeAdmission(userDataPath)
+      admission = await admitOrcadToProfile(() => acquireProfileStateRuntimeAdmission(userDataPath))
       // Browser authorization UI must not block RPC readiness.
       browserProvider = startOrcadBrowserProvider({ userDataPath })
       // Only managed hosts have opted-in desktop bridges; user-started hosts route to paired page hosts.
@@ -234,7 +289,8 @@ export async function startOrcadWithHost<T extends object>(
     async (runtimeCleanupSucceeded) => {
       // Failed cleanup retains both ownership fences until process exit.
       const host = new BackendServiceLifetime(() => {
-        if (runtimeCleanupSucceeded && !orcadRunFailed()) {
+        // An uncommitted candidate leaves its lock behind: still naming it, the lock proves no later owner.
+        if (runtimeCleanupSucceeded && !orcadRunFailed() && !orcadCandidateUncommitted()) {
           instanceLock.release()
         }
       })

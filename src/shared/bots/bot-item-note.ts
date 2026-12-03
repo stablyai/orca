@@ -8,6 +8,7 @@ import {
   type BotItemStatus
 } from './bot-items'
 import { botItemLinkNames } from './bot-item-link-names'
+import type { BotItemOwner } from './bot-item-owner'
 import type { AgentJournalPosition } from '../agent-session/journal/agent-session-journal-types'
 
 export type BotItemNoteItem = { uid: string; number: number; title: string; status: BotItemStatus }
@@ -36,6 +37,8 @@ export type AgentJournalBotItemNoteItem = {
   noteId: string
   by: BotItemNoteBy
   entries: BotItemNoteEntry[]
+  /** Owning bot of the item(s) when one known owner covers the note. */
+  owner?: BotItemOwner
 }
 
 /** A note as a chat draws it: with the quick changes folded into it (`run`, oldest first, itself

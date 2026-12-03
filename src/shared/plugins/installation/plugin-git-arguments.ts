@@ -25,7 +25,15 @@ export function pluginGitConfigArgs(emptyHooksPath: string): string[] {
   ])
 }
 
-export function pluginGitCloneArgs(url: string, ref: string, repository: string): string[] {
+// Commit and trees only; blobs are fetched on demand.
+const BLOBLESS_FILTER = '--filter=blob:none'
+
+export function pluginGitCloneArgs(
+  url: string,
+  ref: string,
+  repository: string,
+  blobless = false
+): string[] {
   return [
     'clone',
     '--quiet',
@@ -34,6 +42,7 @@ export function pluginGitCloneArgs(url: string, ref: string, repository: string)
     '--template=',
     '--depth',
     '1',
+    ...(blobless ? [BLOBLESS_FILTER] : []),
     ...(ref.length > 0 ? ['--branch', ref] : []),
     '--',
     url,
@@ -50,8 +59,60 @@ export function pluginGitRemoteHeadArgs(url: string): string[] {
   return ['ls-remote', '--', url, 'HEAD']
 }
 
-export function pluginGitFetchCommitArgs(commit: string): string[] {
-  return ['fetch', '--quiet', '--no-tags', '--depth', '1', 'origin', commit]
+/** Prints the URL after insteadOf rewrites, without contacting the remote. */
+export function pluginGitResolveUrlArgs(url: string): string[] {
+  return ['ls-remote', '--get-url', '--', url]
+}
+
+export function pluginGitFetchCommitArgs(commit: string, blobless = false): string[] {
+  return [
+    'fetch',
+    '--quiet',
+    '--no-tags',
+    '--depth',
+    '1',
+    ...(blobless ? [BLOBLESS_FILTER] : []),
+    'origin',
+    commit
+  ]
+}
+
+/** Why noop: the default negotiator advertises the commit, so the server sends none of its blobs. */
+const NOOP_NEGOTIATOR_FETCH = [
+  '-c',
+  'fetch.negotiationAlgorithm=noop',
+  'fetch',
+  '--quiet',
+  '--no-tags',
+  '--no-write-fetch-head'
+]
+
+/** Fetches named blobs into a blobless repository in one request, as Git's own lazy fetch does. */
+export function pluginGitFetchObjectsArgs(objects: readonly string[]): string[] {
+  return [...NOOP_NEGOTIATOR_FETCH, BLOBLESS_FILTER, 'origin', ...objects]
+}
+
+/** Fetches every blob of `commit` up to `maxBytes`, so one request settles which of many are small enough. */
+export function pluginGitFetchBlobsUpToArgs(commit: string, maxBytes: number): string[] {
+  return [
+    ...NOOP_NEGOTIATOR_FETCH,
+    '--depth',
+    '1',
+    // Git omits blobs of at least n bytes; +1 keeps a blob of exactly maxBytes.
+    `--filter=blob:limit=${maxBytes + 1}`,
+    'origin',
+    commit
+  ]
+}
+
+/** Git before 2.29 ignores the noop negotiator, so blob fetches would fail; it keeps full downloads. */
+export function pluginGitSupportsBlobFetch(versionOutput: string): boolean {
+  const match = /^git version (\d+)\.(\d+)/.exec(versionOutput.trim())
+  if (!match) {
+    return false
+  }
+  const [major, minor] = [Number(match[1]), Number(match[2])]
+  return major > 2 || (major === 2 && minor >= 29)
 }
 
 /** `path` lists only that directory, with entries relative to it (`<commit>:<path>` tree-ish). */

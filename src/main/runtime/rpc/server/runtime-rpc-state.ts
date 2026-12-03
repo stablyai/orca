@@ -2,7 +2,10 @@ import { randomBytes } from 'node:crypto'
 import type { RuntimeTransportMetadata } from '../../../../shared/remote-runtime/bootstrap/runtime-bootstrap'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import { RpcDispatcher } from '../dispatcher'
-import { ALL_RPC_METHODS } from '../methods/rpc-method-registry'
+import {
+  DEFAULT_LAZY_RPC_METHOD_GROUPS,
+  EAGER_RPC_METHODS
+} from '../methods/eager-rpc-method-registry'
 import type { RpcTransport } from '../transport'
 import type { WebSocket } from 'ws'
 import type { DeviceRegistry } from './pairing/device-registry'
@@ -33,6 +36,7 @@ import {
   RUNTIME_METADATA_OWNERSHIP_POLL_MS
 } from './runtime-metadata-ownership-watch'
 import {
+  AGENT_WAIT_LONG_POLL_CAP,
   ASK_LONG_POLL_SHARE,
   BROWSER_HOST_LONG_POLL_SHARE,
   KEEPALIVE_INTERVAL_MS,
@@ -66,6 +70,7 @@ export class RuntimeRpcState {
   protected readonly exposeNetworkByDefault: boolean
   protected readonly pinnedBindHost: string | null
   protected readonly serveNetworkSources: ServeNetworkSourceOptions | null
+  protected readonly onRemoteRuntimeClientReady: OrcaRuntimeRpcServerOptions['onRemoteRuntimeClientReady']
   protected webSocketSourceGuard: WebSocketSourceGuard | null = null
   protected readonly webClientRoot: string | undefined
   // Track actual WS bind host for pairing exposure transitions (STA-2370).
@@ -77,6 +82,7 @@ export class RuntimeRpcState {
   protected readonly authToken = randomBytes(24).toString('hex')
   protected readonly keepaliveIntervalMs: number
   protected readonly longPollCap: number
+  protected readonly agentWaitLongPollCap: number
   protected readonly metadataOwnershipPollMs: number
   protected readonly askLongPollCap: number
   protected readonly browserHostLongPollCap: number
@@ -124,6 +130,7 @@ export class RuntimeRpcState {
   >()
   // Count long-running dispatches separately from socket maxConnections (design §§3.1, 7).
   protected activeLongPolls = 0
+  protected activeAgentWaitLongPolls = 0
   // Why: subset of activeLongPolls held by orchestration.ask, fenced by askLongPollCap.
   protected activeAskLongPolls = 0
   protected activeBrowserHostLongPolls = 0
@@ -132,6 +139,8 @@ export class RuntimeRpcState {
   protected lastClientRequestAt = Date.now()
   // Set once an idle stop commits: from then on no client message is dispatched.
   protected idleStopFenced = false
+  /** An update candidate answers no client and names no runtime until its cutover commits. */
+  protected candidateFenced = false
 
   constructor({
     runtime,
@@ -145,33 +154,41 @@ export class RuntimeRpcState {
     exposeNetworkByDefault = false,
     pinnedBindHost,
     serveNetworkSources,
+    onRemoteRuntimeClientReady,
     webClientRoot,
     keepaliveIntervalMs = KEEPALIVE_INTERVAL_MS,
     longPollCap = LONG_POLL_CAP,
     metadataOwnershipPollMs = RUNTIME_METADATA_OWNERSHIP_POLL_MS,
+    fenceUntilCommitted = false,
     methods
   }: OrcaRuntimeRpcServerOptions) {
     this.runtime = runtime
-    this.dispatcher = new RpcDispatcher({ runtime, methods: methods ?? ALL_RPC_METHODS })
+    const registeredMethods = methods ?? EAGER_RPC_METHODS
+    const lazyGroups = methods ? [] : DEFAULT_LAZY_RPC_METHOD_GROUPS
+    this.dispatcher = new RpcDispatcher({ runtime, methods: registeredMethods, lazyGroups })
     // By declaration, so every subscription, current or future, is classified the same way.
-    this.streamingMethods = new Set(
-      eraseRpcMethods(methods ?? ALL_RPC_METHODS)
+    this.streamingMethods = new Set([
+      ...eraseRpcMethods(registeredMethods)
         .filter(isStreamingMethod)
-        .map((method) => method.name)
-    )
+        .map((method) => method.name),
+      ...lazyGroups.flatMap((group) => group.streamingNames ?? [])
+    ])
     this.userDataPath = userDataPath
     this.pid = pid
     this.platform = platform
     this.enableWebSocket = enableWebSocket
+    this.candidateFenced = fenceUntilCommitted
     this.wsPort = wsPort
     this.preferPinnedWsPort = preferPinnedWsPort
     this.requirePinnedWsPort = requirePinnedWsPort
     this.exposeNetworkByDefault = exposeNetworkByDefault
     this.pinnedBindHost = pinnedBindHost ?? null
     this.serveNetworkSources = serveNetworkSources ?? null
+    this.onRemoteRuntimeClientReady = onRemoteRuntimeClientReady
     this.webClientRoot = webClientRoot
     this.keepaliveIntervalMs = keepaliveIntervalMs
     this.longPollCap = longPollCap
+    this.agentWaitLongPollCap = AGENT_WAIT_LONG_POLL_CAP
     this.metadataOwnershipPollMs = metadataOwnershipPollMs
     // Derive reservation from any caller-selected cap; do not make it independently configurable.
     this.askLongPollCap = Math.max(1, Math.floor(longPollCap * ASK_LONG_POLL_SHARE))
@@ -187,6 +204,25 @@ export class RuntimeRpcState {
     this.runtime.configureNotificationDismissalStore(userDataPath)
   }
 
+  protected noteRemoteRuntimeClientReady(socket: AuthenticatedMobileSocket): void {
+    const observer = this.onRemoteRuntimeClientReady
+    if (!observer) {
+      return
+    }
+    const {
+      device: { pairingReach },
+      transport
+    } = socket
+    if (
+      pairingReach !== 'this-computer' &&
+      (transport.transport === 'relay' ||
+        transport.offComputer ||
+        (pairingReach === 'network' && observer.includeForwardedPairings))
+    ) {
+      observer.notify()
+    }
+  }
+
   /** A passive watcher's requests are not use either, or opening one would reset the idle clock.
    *  A passive control socket's are, except its heartbeat, declarations and streams. */
   protected trackSocketRequest(
@@ -195,7 +231,7 @@ export class RuntimeRpcState {
     reply: (response: string) => void,
     work: () => Promise<void>
   ): Promise<void> {
-    if (this.idleStopFenced) {
+    if (this.idleStopFenced || this.candidateFenced) {
       reply(JSON.stringify(this.idleStopRefusal(plaintext)))
       return Promise.resolve()
     }
@@ -209,7 +245,20 @@ export class RuntimeRpcState {
     return this.trackClientRequest(work)
   }
 
-  /** The answer to a message that arrived after an idle stop fenced admission; never dispatched. */
+  /** A fenced candidate accepts no connection: the handshake alone would start client-visible work. */
+  protected webSocketSourceGuardOption(): { sourceGuard?: WebSocketSourceGuard } {
+    const guard = this.webSocketSourceGuard
+    if (!this.candidateFenced) {
+      return guard ? { sourceGuard: guard } : {}
+    }
+    return {
+      sourceGuard: {
+        admit: (address) => !this.candidateFenced && (guard?.admit(address) ?? true)
+      }
+    }
+  }
+
+  /** The answer to a message that arrived while admission is fenced; never dispatched. */
   protected idleStopRefusal(rawMessage: string): RpcResponse {
     let id = 'unknown'
     try {
@@ -224,6 +273,15 @@ export class RuntimeRpcState {
         id = parsed.id
       }
     } catch {}
+    if (this.candidateFenced) {
+      // No runtime id: a client waiting on a restart must not read this build as the new server yet.
+      return errorResponse(
+        id,
+        { runtimeId: '' },
+        'runtime_unavailable',
+        'This server is still completing an update; retry shortly.'
+      )
+    }
     const meta = { runtimeId: this.runtime.getRuntimeId() }
     return errorResponse(id, meta, RUNTIME_IDLE_STOPPED_ERROR_CODE, RUNTIME_IDLE_STOPPED_MESSAGE)
   }

@@ -1,12 +1,7 @@
 import { afterEach, expect, it } from 'vitest'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
-import { agentSessionFailureFact } from '../../../../../shared/agent-session/failures/agent-session-failure'
-import { agentSessionFailureWords } from '../../../../../shared/agent-session/failures/agent-session-failure-words'
-import {
-  agentJournalItemKey,
-  agentJournalSubmissionKey
-} from '../../../../../shared/agent-session/journal/agent-session-journal-item-key'
+import { agentJournalSubmissionKey } from '../../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { NATIVE_CHAT_USAGE_LIMIT_MAX_OVERDUE_MS } from '../../../../../shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
@@ -24,6 +19,8 @@ import {
   type QueuedMessageTestRig
 } from './structured-agent-session-queued-message-rig.test-fixture'
 import { eventually } from './structured-agent-session-queued-message-rig-provider.test-fixture'
+import { appendUsageLimitedTurn } from './structured-agent-session-usage-limited-turn.test-fixture'
+import { usageLimitContinueMutation } from '../../recovery/structured-agent-session-usage-limit-continue-message'
 
 const RESET = NOW + 60_000
 let rig: QueuedMessageTestRig | undefined
@@ -90,34 +87,7 @@ async function relaunchedChat(reset: number | null = RESET) {
   await store.setSessionTabVisibility(SESSION, true)
   const journal = (await host.conversation(SESSION)).journal
   const cutFence = fence()
-  const turn = { provider: 'orca' as const, clientMessageId: 'usage-limited' }
-  const turnItemId = agentJournalItemKey(turn)
-  await journal.appendItem(
-    turn,
-    {
-      kind: 'turn',
-      turnId: 'usage-limited',
-      providerTurnId: 'usage-limited',
-      state: 'completed',
-      outcome: 'failure',
-      startedAt: NOW,
-      completedAt: NOW
-    },
-    { fence: cutFence, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
-  )
-  await journal.appendItem(
-    { provider: 'orca', clientMessageId: 'limit' },
-    {
-      kind: 'status',
-      ...agentSessionFailureWords(
-        agentSessionFailureFact('usageLimitReached', {
-          usageLimit: reset === null ? {} : { resetsAt: reset }
-        }),
-        { surface: 'row' }
-      )
-    },
-    { fence: cutFence, turnScope: { kind: 'turn', turnItemId } }
-  )
+  await appendUsageLimitedTurn(journal, { fence: cutFence, resetsAt: reset })
 
   const rest = () => {
     const { lifetime } = host.collaboratorsForTests()
@@ -354,3 +324,43 @@ it('continues a resetless relaunched cut when room follows a day-old unknown spe
     expect((await current.submission(sent[0]!.clientMessageId))?.handedOverAt).toBeDefined()
   )
 })
+
+it.each([
+  { name: 'foreground native chat', background: false },
+  { name: 'background chat', background: true }
+])(
+  'caps resetless continuations after switch-derived resets in a $name',
+  async ({ background }) => {
+    const { current, fence, host, journal, pass, relaunch } = await relaunchedChat(null)
+    if (background) {
+      await current.store.setSessionTabVisibility(SESSION, false, undefined, { background: true })
+    }
+
+    for (let count = 0; count < 5; count++) {
+      const cut = await journal.reads.usageLimitCut()
+      expect(cut).toMatchObject({ chain: count })
+      const mutation = await usageLimitContinueMutation({
+        sessionId: SESSION,
+        cut: { ...cut!, resetsAt: NOW + (count + 1) * 60_000, resetFromSwitch: true },
+        at: NOW + count,
+        expectedRuntimeFence: fence()
+      })
+      const id = mutation.envelope.clientOperationId
+      expect(await host.send(QUEUED_RIG_CALLER, mutation)).toMatchObject({ ok: true })
+      await current.settleAccepted(id, id)
+      await appendUsageLimitedTurn(journal, {
+        fence: fence(),
+        resetsAt: null,
+        name: `resetless-${count}`,
+        at: NOW + count + 1,
+        userItemId: agentJournalSubmissionKey(id)
+      })
+    }
+
+    expect(await journal.reads.usageLimitCut()).toMatchObject({ chain: 5 })
+    await relaunch()
+    expect(await pass(5_000, reading(0, NOW + 5_000))).toEqual([])
+    expect(await pass(20_000, reading(0, NOW + 20_000))).toEqual([])
+    expect(await host.readUsageLimitContinue(SESSION)).toMatchObject({ state: 'failed' })
+  }
+)
