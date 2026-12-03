@@ -1,10 +1,7 @@
-import { rendererStatusReplica, type RendererStatusMember } from './renderer-status-replica'
-import {
-  isTerminalLeafId,
-  makePaneKey,
-  parsePaneKey
-} from '../../../shared/workspace-layout/stable-pane-id'
-import { isTabWide } from '../session-tabs/layout/main-session-tab-rows'
+import type { RendererStatusReplica } from './renderer-status-replica'
+import { windowStatusReplicaPool } from './window-status-replica-pool'
+import { collectWindowStatusMembers } from './window-status-membership'
+import { isTerminalLeafId, makePaneKey } from '../../../shared/workspace-layout/stable-pane-id'
 import type {
   RendererStatusPublication,
   RendererStatusAck
@@ -13,7 +10,8 @@ import { OrcaRuntimeWithAttachWindow } from './session-graph-promotion'
 import type {
   RuntimeMobileSessionTabsSnapshot,
   RuntimeRendererSyncWindowGraph,
-  RuntimeSyncWindowGraph
+  RuntimeSyncWindowGraph,
+  RuntimeSyncWindowGraphResult
 } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { HEADLESS_RUNTIME_WINDOW_ID } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 
@@ -21,13 +19,20 @@ export abstract class OrcaRuntimeWithAdmitWindowPublisher extends OrcaRuntimeWit
   protected abstract hasTerminalStatusListeners(): boolean
 
   syncRendererAgentStatus(windowId: number, batch: RendererStatusPublication): RendererStatusAck {
-    if (windowId !== this.authoritativeWindowId || this.rendererGeneration !== batch.epoch) {
+    if (windowId !== this.authoritativeWindowId) {
+      const publisher = this.windowPublishers.get(windowId)
+      if (!publisher || publisher.rendererGeneration !== batch.epoch) {
+        return { accepted: false, reason: 'superseded' }
+      }
+      if (publisher.status !== 'ready' || this.graphStatus !== 'ready') {
+        return { accepted: false, reason: 'not-ready' }
+      }
+    } else if (this.rendererGeneration !== batch.epoch) {
       return { accepted: false, reason: 'superseded' }
-    }
-    if (this.graphStatus !== 'ready') {
+    } else if (this.graphStatus !== 'ready') {
       return { accepted: false, reason: 'not-ready' }
     }
-    const { worktrees, ...ack } = rendererStatusReplica(this).apply(batch)
+    const { worktrees, ...ack } = windowStatusReplicaPool(this).apply(windowId, batch)
     // Terminal status: with only chat-scoped listeners, owe the bump and build no frame.
     const listened = this.hasTerminalStatusListeners()
     for (const worktreeId of worktrees) {
@@ -49,54 +54,11 @@ export abstract class OrcaRuntimeWithAdmitWindowPublisher extends OrcaRuntimeWit
     return ack
   }
 
-  /** The rows main writes are its own, so their panes join the replica from them, not a frame. */
-  private addMainRowStatusMembers(
-    members: Map<string, RendererStatusMember>,
-    reconciled: Set<string>,
-    retained: Set<string>,
-    rawBindings: ReadonlyMap<string, string | null>,
-    changedMobileWorktrees: ReadonlySet<string>
-  ): void {
-    const boundTabIds = new Set(
-      [...rawBindings.keys()].flatMap((paneKey) => parsePaneKey(paneKey)?.tabId ?? [])
-    )
-    const mainWrites = this.captureMainOwnership()
-    for (const [worktreeId, stored] of this.mobileSessionTabsByWorktree) {
-      if (!mainWrites(worktreeId)) {
-        continue
-      }
-      const changed =
-        changedMobileWorktrees.has(worktreeId) ||
-        this.statusMembersFrom.get(worktreeId) !== stored ||
-        stored.tabs.some((tab) => tab.type === 'terminal' && boundTabIds.has(tab.parentTabId))
-      if (!changed) {
-        continue
-      }
-      this.statusMembersFrom.set(worktreeId, stored)
-      reconciled.add(worktreeId)
-      retained.delete(worktreeId)
-      for (const tab of stored.tabs) {
-        if (tab.type !== 'terminal' || !isTerminalLeafId(tab.leafId)) {
-          continue
-        }
-        const paneKey = makePaneKey(tab.parentTabId, tab.leafId)
-        const leafTitle =
-          this.leaves.get(this.getLeafKey(tab.parentTabId, tab.leafId))?.paneTitle?.trim() ||
-          tab.parentLayout?.titlesByLeafId?.[tab.leafId]?.trim()
-        members.set(paneKey, {
-          paneKey,
-          leafId: tab.leafId,
-          worktreeId,
-          rendererPtyId: rawBindings.has(paneKey) ? rawBindings.get(paneKey)! : (tab.ptyId ?? null),
-          // What hides a Claude management title's status, as the window's rows named it.
-          statusSuppressionTitle: leafTitle || (isTabWide(tab) ? tab.title : '')
-        })
-      }
-    }
-  }
-
-  /** The held rows each main-written workspace's replica members were last taken from. */
-  private readonly statusMembersFrom = new Map<string, RuntimeMobileSessionTabsSnapshot>()
+  /** Per-window held rows each main-written workspace's replica members were last taken from. */
+  private readonly statusMembersFrom = new WeakMap<
+    RendererStatusReplica,
+    Map<string, RuntimeMobileSessionTabsSnapshot>
+  >()
 
   protected captureRendererStatusBindings(
     graph: RuntimeSyncWindowGraph,
@@ -116,71 +78,44 @@ export abstract class OrcaRuntimeWithAdmitWindowPublisher extends OrcaRuntimeWit
   }
 
   protected reconcileRendererStatusMembership(
+    windowId: number,
     rendererGeneration: string,
+    isAuthoritative: boolean,
     graph: RuntimeSyncWindowGraph,
     rawBindings: ReadonlyMap<string, string | null>,
     changedMobileWorktrees: Set<string>
   ): void {
-    const replica = rendererStatusReplica(this)
-    replica.beginEpoch(rendererGeneration)
-    const members = new Map<string, RendererStatusMember>()
-    const reconciled = new Set(changedMobileWorktrees)
-    const retained = new Set(changedMobileWorktrees)
-    for (const snapshot of graph.mobileSessionTabs ?? []) {
-      if (!reconciled.has(snapshot.worktree)) {
-        continue
-      }
-      retained.delete(snapshot.worktree)
-      const accepted = this.acceptedRendererMobileSnapshotByWorktree.get(snapshot.worktree)
-      if (
-        !accepted ||
-        accepted.publicationEpoch !== snapshot.publicationEpoch ||
-        accepted.rendererVersion !== snapshot.snapshotVersion
-      ) {
-        if (accepted) {
-          reconciled.delete(snapshot.worktree)
-        }
-        continue
-      }
-      const storedIds = new Set(
-        this.mobileSessionTabsByWorktree.get(snapshot.worktree)?.tabs.map((tab) => tab.id)
-      )
-      for (const tab of snapshot.tabs) {
-        if (tab.type !== 'terminal' || !storedIds.has(tab.id) || !isTerminalLeafId(tab.leafId)) {
-          continue
-        }
-        const paneKey = makePaneKey(tab.parentTabId, tab.leafId)
-        members.set(paneKey, {
-          paneKey,
-          leafId: tab.leafId,
-          worktreeId: snapshot.worktree,
-          rendererPtyId: rawBindings.has(paneKey) ? rawBindings.get(paneKey)! : (tab.ptyId ?? null),
-          statusSuppressionTitle: tab.statusSuppressionTitle ?? ''
-        })
-      }
+    const pool = windowStatusReplicaPool(this)
+    const replica = pool.ensureReplica(windowId)
+    let fromMap = this.statusMembersFrom.get(replica)
+    if (!fromMap) {
+      fromMap = new Map()
+      this.statusMembersFrom.set(replica, fromMap)
     }
-    this.addMainRowStatusMembers(members, reconciled, retained, rawBindings, changedMobileWorktrees)
-    for (const worktreeId of retained) {
-      const stored = this.mobileSessionTabsByWorktree.get(worktreeId)
-      const storedKeys = new Set<string>(
-        stored?.tabs.flatMap((tab) =>
-          tab.type === 'terminal' && isTerminalLeafId(tab.leafId)
-            ? [makePaneKey(tab.parentTabId, tab.leafId)]
-            : []
-        )
-      )
-      for (const member of replica.membersForWorktree(worktreeId)) {
-        if (storedKeys.has(member.paneKey)) {
-          members.set(member.paneKey, {
-            ...member,
-            rendererPtyId: rawBindings.has(member.paneKey)
-              ? rawBindings.get(member.paneKey)!
-              : member.rendererPtyId
-          })
-        }
-      }
-    }
-    for (const worktreeId of replica.reconcileGraph(members, reconciled)) {
+    const { members, reconciled } = collectWindowStatusMembers({
+      pool,
+      windowId,
+      isAuthoritative,
+      graph,
+      rawBindings,
+      changedMobileWorktrees,
+      fromMap,
+      mainWrites: this.captureMainOwnership(),
+      getLeafWorktreeId: (tabId, leafId) =>
+        this.leaves.get(this.getLeafKey(tabId, leafId))?.worktreeId,
+      getLeafPaneTitle: (tabId, leafId) =>
+        this.leaves.get(this.getLeafKey(tabId, leafId))?.paneTitle ?? undefined,
+      getStoredSnapshot: (worktreeId) => this.mobileSessionTabsByWorktree.get(worktreeId),
+      getAcceptedStamp: (worktreeId) =>
+        this.acceptedRendererMobileSnapshotByWorktree.get(worktreeId),
+      allStoredWorktreeIds: () => this.mobileSessionTabsByWorktree.keys()
+    })
+    for (const worktreeId of pool.reconcileGraph(
+      windowId,
+      rendererGeneration,
+      members,
+      reconciled
+    )) {
       if (!changedMobileWorktrees.has(worktreeId)) {
         const stored = this.mobileSessionTabsByWorktree.get(worktreeId)
         if (stored) {
@@ -211,9 +146,17 @@ export abstract class OrcaRuntimeWithAdmitWindowPublisher extends OrcaRuntimeWit
     }
     if (this.authoritativeWindowId === null) {
       this.authoritativeWindowId = windowId
+      if (windowId !== HEADLESS_RUNTIME_WINDOW_ID) {
+        this.windowPublishers.ensure(windowId)
+      }
     }
-    if (windowId !== this.authoritativeWindowId) {
+    const isAuthoritative = windowId === this.authoritativeWindowId
+    let publisher = this.windowPublishers.get(windowId)
+    if (!isAuthoritative && !publisher) {
       throw new Error('Runtime graph publisher does not match the authoritative window')
+    }
+    if (isAuthoritative && windowId !== HEADLESS_RUNTIME_WINDOW_ID && !publisher) {
+      publisher = this.windowPublishers.ensure(windowId)
     }
     const rendererGeneration =
       windowId === HEADLESS_RUNTIME_WINDOW_ID
@@ -221,13 +164,57 @@ export abstract class OrcaRuntimeWithAdmitWindowPublisher extends OrcaRuntimeWit
         : 'rendererGeneration' in graph && typeof graph.rendererGeneration === 'string'
           ? graph.rendererGeneration
           : undefined
+    const priorGeneration =
+      publisher?.rendererGeneration ?? (isAuthoritative ? this.rendererGeneration : null)
+    const publisherStatus = publisher ? publisher.status : this.graphStatus
     if (
       typeof rendererGeneration === 'string' &&
-      rendererGeneration === this.rendererGeneration &&
-      this.graphStatus !== 'ready'
+      rendererGeneration === priorGeneration &&
+      (publisherStatus !== 'ready' || this.graphStatus !== 'ready')
     ) {
       throw new Error('Runtime graph publisher belongs to a superseded renderer generation')
     }
     return rendererGeneration
+  }
+
+  protected buildWindowGraphSyncReply(args: {
+    windowId: number
+    graph: RuntimeSyncWindowGraph
+    options?: { includeAgentSenders?: boolean; republishedByMain?: boolean }
+    headlessSeq: { value: number }
+    mobileSessionResyncWorktrees: ReadonlySet<string>
+  }): () => RuntimeSyncWindowGraphResult | Promise<RuntimeSyncWindowGraphResult> {
+    const { windowId, graph, options, headlessSeq, mobileSessionResyncWorktrees } = args
+    const omitSenders =
+      options?.includeAgentSenders === false || windowId === HEADLESS_RUNTIME_WINDOW_ID
+    return this.windowPublishers.buildGraphReply({
+      windowId,
+      republishedByMain: options?.republishedByMain,
+      headlessSeq,
+      isCurrentState: () => ({
+        authoritativeWindowId: this.authoritativeWindowId,
+        graphStatus: this.graphStatus
+      }),
+      withPreparedSenders: omitSenders
+        ? undefined
+        : (consume) => this.agentProjections.senders.withPreparedPublication(consume),
+      buildPayload: () => {
+        const nativeChatLaunchDraftResolutions =
+          this.getNativeChatLaunchDraftResolutionClientEventSnapshot().map(
+            ({ tabId, text, createdAt }) => ({ tabId, text, createdAt })
+          )
+        return {
+          ...this.getStatus(),
+          ...(omitSenders ? {} : this.agentSenderGraphReply(graph.agentSenderBase)),
+          ...this.agentProjections.orchestrationReply.since(graph.agentOrchestrationBase),
+          ...(nativeChatLaunchDraftResolutions.length > 0
+            ? { nativeChatLaunchDraftResolutions }
+            : {}),
+          ...(mobileSessionResyncWorktrees.size > 0
+            ? { mobileSessionResyncWorktrees: [...mobileSessionResyncWorktrees] }
+            : {})
+        }
+      }
+    })
   }
 }
