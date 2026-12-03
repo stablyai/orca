@@ -25,15 +25,21 @@ function throwSequencerFailure(error: unknown): never {
   )
 }
 
+// With log.showSignature set, `git show` writes the signature to stdout ahead of
+// the format line, so the parent list must be read without it.
+async function parentIdsOf(commitId: string, execution: ReturnType<typeof gitOptionsForWorktree>) {
+  const { stdout } = await gitExecFileAsync(
+    ['show', '--no-show-signature', '--no-patch', '--format=%P', commitId, '--'],
+    execution
+  )
+  return stdout.trim().split(/\s+/).filter(Boolean)
+}
+
 async function commitActionDiffRefs(
   operationHead: string,
   execution: ReturnType<typeof gitOptionsForWorktree>
 ): Promise<string[]> {
-  const { stdout } = await gitExecFileAsync(
-    ['show', '--no-patch', '--format=%P', operationHead, '--'],
-    execution
-  )
-  const parents = stdout.trim().split(/\s+/).filter(Boolean)
+  const parents = await parentIdsOf(operationHead, execution)
   if (parents.length > 1) {
     try {
       const gitDir = await resolveGitDir(execution.cwd, execution)
@@ -136,11 +142,8 @@ export async function applyCommit(
         message: `Finish or abort the ${inProgress} in progress before trying again.`
       }
     }
-    const { stdout: parents } = await gitExecFileAsync(
-      ['show', '--no-patch', '--format=%P', commitId, '--'],
-      execution
-    )
-    if (parents.trim().split(/\s+/).filter(Boolean).length > 1) {
+    const parents = await parentIdsOf(commitId, execution)
+    if (parents.length > 1) {
       return { outcome: 'refused', message: `Can't ${operation} a merge commit from here` }
     }
     const readHead = async () =>
