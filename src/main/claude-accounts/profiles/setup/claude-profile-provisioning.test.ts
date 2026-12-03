@@ -30,7 +30,10 @@ describe('provisionClaudeProfile', () => {
       'credential-helper.sh',
       'credential-helper',
       'credential-helper.ksh',
-      'settings-helper.sh'
+      'settings-helper.sh',
+      'settings.json.sh',
+      'credential-helper.conf.sh',
+      'statusline.settings.json'
     ]
     const leaked = [
       'settings.json.bak',
@@ -45,6 +48,8 @@ describe('provisionClaudeProfile', () => {
       'credentials.json',
       'credentials.json.backup',
       'auth.json',
+      'credentials.db',
+      'credentials.jsonl',
       'credentials',
       'aws-credentials.yaml',
       'api-key.json',
@@ -55,10 +60,13 @@ describe('provisionClaudeProfile', () => {
       writeFileSync(join(defaultHome, name), '{"env":{"ANTHROPIC_API_KEY":"sk-old"}}')
     }
 
+    // Directories are linked whatever their name; scripts in them may be configured commands.
+    mkdirSync(join(defaultHome, 'auth'))
+
     await provisionClaudeProfile({ profileHome, userHome, platform: 'linux' })
 
     const copied = readdirSync(profileHome)
     expect(copied.filter((name) => leaked.includes(name))).toEqual([])
-    expect(copied).toEqual(expect.arrayContaining(shared))
+    expect(copied).toEqual(expect.arrayContaining([...shared, 'auth']))
   })
 })

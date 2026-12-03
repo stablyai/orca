@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { existsSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, readdirSync, rmSync, statSync, writeFileSync, type Dirent } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
 import {
@@ -105,9 +105,9 @@ const UNSHARED_ENTRIES: ReadonlySet<string> = new Set<string>([
 const SAVED_COPY_SUFFIX = /\.(bak|backup|orig|old)[\d.\-_ ]*$|~$/
 const KEY_FILE = /\.(pem|key|p12|pfx)$|^id_(rsa|dsa|ecdsa|ed25519)/
 const LOGIN_NAME = /^(auth|credentials?|secrets?|tokens?|api[-_]?keys?)$/
-const DATA_FILE = /\.(json5?|jsonc|ya?ml|toml|txt|ini|env|conf|cfg|xml|plist)([.\-_ \d]|$)/
+const DATA_FILE = /\.(json[5cl]?|ya?ml|toml|txt|ini|env|conf|cfg|xml|plist|db|sqlite)$/
 const SAVED_OR_LOGIN_PART =
-  /(^|[.\-_ ])(settings|bak|backup|orig|old|copy|auth|credentials?|secrets?|tokens?|api[-_]?keys?)([.\-_ \d]|$)/
+  /(^settings|(^|[.\-_ ])(bak|backup|orig|old|copy|auth|credentials?|secrets?|tokens?|api[-_]?keys?))([.\-_ \d]|$)/
 
 function isSavedCopyOrLogin(lower: string): boolean {
   return (
@@ -118,14 +118,14 @@ function isSavedCopyOrLogin(lower: string): boolean {
   )
 }
 
-function isSharedEntry(name: string): boolean {
+function isSharedEntry(entry: Dirent): boolean {
   // Lowercase: on a case-insensitive disk `Settings.JSON` is the account's settings.json.
-  const lower = name.toLowerCase()
+  const lower = entry.name.toLowerCase()
   // Match Claude seeding exclusions for hidden state, daemon files, and per-folder memory.
   return (
     !UNSHARED_ENTRIES.has(lower) &&
-    !isSavedCopyOrLogin(lower) &&
-    !name.startsWith('.') &&
+    (entry.isDirectory() || !isSavedCopyOrLogin(lower)) &&
+    !entry.name.startsWith('.') &&
     !lower.startsWith('daemon') &&
     !lower.startsWith('agent-memory')
   )
@@ -191,7 +191,9 @@ export async function provisionClaudeProfile(args: {
   const imported = resolve(defaultHome) === resolve(args.userHome, '.claude')
   let names: string[] = []
   try {
-    names = readdirSync(defaultHome).filter(isSharedEntry)
+    names = readdirSync(defaultHome, { withFileTypes: true })
+      .filter(isSharedEntry)
+      .map((entry) => entry.name)
   } catch (error) {
     if (!isDefinitiveAbsence(error)) {
       warnClaudeProfile(report, 'profile', error)
