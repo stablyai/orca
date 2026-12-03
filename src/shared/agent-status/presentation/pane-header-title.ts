@@ -42,7 +42,6 @@ export type PaneHeaderTitleStatus = Pick<
   'agentType' | 'prompt' | 'orchestration' | 'terminalTitle'
 > & {
   providerSession?: Pick<NonNullable<AgentStatusEntry['providerSession']>, 'id'> | null
-  state?: AgentStatusEntry['state']
 }
 
 /** Per-pane inputs only; never reads tab-wide customTitle, generatedTitle, quickCommandLabel, or title. */

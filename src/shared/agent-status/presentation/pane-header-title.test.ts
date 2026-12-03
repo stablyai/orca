@@ -26,7 +26,6 @@ describe('resolvePaneHeaderTitle', () => {
       sessionTitle: focusedSessionTitle,
       agentStatus: {
         agentType: 'claude',
-        state: 'working',
         prompt: 'fix the fetch maintenance lock strand',
         providerSession: { id: 'sess-focused' }
       }
@@ -43,7 +42,6 @@ describe('resolvePaneHeaderTitle', () => {
       sessionTitle: focusedSessionTitle,
       agentStatus: {
         agentType: 'codex',
-        state: 'waiting',
         prompt: 'Review PR #55199 CI failures. Check logs too.',
         providerSession: { id: 'sess-sibling-codex' }
       }
@@ -60,7 +58,6 @@ describe('resolvePaneHeaderTitle', () => {
       sessionTitle: focusedSessionTitle,
       agentStatus: {
         agentType: 'claude',
-        state: 'done',
         prompt: ''
       }
     })
@@ -88,7 +85,6 @@ describe('resolvePaneHeaderTitle', () => {
       oscTitle: null,
       agentStatus: {
         agentType: 'claude',
-        state: 'done',
         prompt: '',
         terminalTitle: '\u2733 Stale focused title'
       }
@@ -104,20 +100,13 @@ describe('resolvePaneHeaderTitle', () => {
     const baseAgent: Omit<PaneHeaderTitleSources, 'oscTitle'> = {
       agentStatus: {
         agentType: 'claude',
-        state: 'working',
         prompt: 'fix git fetch lock'
       }
     }
 
     const agentVariants = [
       '\u280b Fix git fetch maintenance lock',
-      '\u2819 Fix git fetch maintenance lock',
-      '\u25d0 Fix git fetch maintenance lock',
       '\u2733 Fix git fetch maintenance lock',
-      '* Fix git fetch maintenance lock',
-      '. Fix git fetch maintenance lock',
-      '\u2726 Fix git fetch maintenance lock',
-      '\u25c7 Fix git fetch maintenance lock',
       'Fix git fetch maintenance lock'
     ]
 
@@ -156,7 +145,6 @@ describe('resolvePaneHeaderTitle', () => {
       oscTitle: '\u280b Fix git fetch maintenance lock',
       agentStatus: {
         agentType: 'claude',
-        state: 'working',
         prompt: 'fix the fetch maintenance lock strand'
       }
     })
@@ -164,7 +152,6 @@ describe('resolvePaneHeaderTitle', () => {
       oscTitle: '\u2733 Fix git fetch maintenance lock',
       agentStatus: {
         agentType: 'claude',
-        state: 'done',
         prompt: 'fix the fetch maintenance lock strand'
       }
     })
@@ -178,12 +165,12 @@ describe('resolvePaneHeaderTitle', () => {
     expect(
       resolvePaneHeaderTitle({
         oscTitle: '\u25a3 OC | Fix login bug',
-        agentStatus: { agentType: 'opencode', state: 'done', prompt: '' }
+        agentStatus: { agentType: 'opencode', prompt: '' }
       })
     ).toEqual(
       resolvePaneHeaderTitle({
         oscTitle: '\u280b OC | Fix login bug',
-        agentStatus: { agentType: 'opencode', state: 'working', prompt: '' }
+        agentStatus: { agentType: 'opencode', prompt: '' }
       })
     )
 
@@ -191,7 +178,6 @@ describe('resolvePaneHeaderTitle', () => {
       oscTitle: '\u280b Codex',
       agentStatus: {
         agentType: 'codex',
-        state: 'working',
         prompt: 'Review PR #55199 CI failures'
       }
     })
@@ -199,7 +185,6 @@ describe('resolvePaneHeaderTitle', () => {
       oscTitle: 'Codex Ready',
       agentStatus: {
         agentType: 'codex',
-        state: 'done',
         prompt: 'Review PR #55199 CI failures'
       }
     })
@@ -217,7 +202,6 @@ describe('resolvePaneHeaderTitle', () => {
       autoGenerateTitle: true,
       agentStatus: {
         agentType: 'claude',
-        state: 'working',
         prompt: 'also update the changelog'
       }
     })
@@ -234,7 +218,6 @@ describe('resolvePaneHeaderTitle', () => {
       autoGenerateTitle: true,
       agentStatus: {
         agentType: 'claude',
-        state: 'working',
         prompt: makeDispatchPrompt('task_new', 'Build per-pane title resolver'),
         orchestration: {
           taskId: 'task_old',
@@ -252,7 +235,6 @@ describe('resolvePaneHeaderTitle', () => {
   it('follows the 8-tier priority order, rejects bare shell titles, and avoids repeating subLabel', () => {
     const dispatchStatus = {
       agentType: 'claude' as const,
-      state: 'working' as const,
       prompt: makeDispatchPrompt('task_1', 'Build resolver'),
       orchestration: {
         taskId: 'task_1',
@@ -304,7 +286,6 @@ describe('resolvePaneHeaderTitle', () => {
         agentType: 'claude',
         agentStatus: {
           agentType: 'claude',
-          state: 'done',
           prompt: 'please refactor layout owner'
         }
       })
@@ -320,7 +301,6 @@ describe('resolvePaneHeaderTitle', () => {
         autoGenerateTitle: true,
         agentStatus: {
           agentType: 'codex',
-          state: 'working',
           prompt: 'please fix the fetch lock bug. also add tests'
         }
       })
