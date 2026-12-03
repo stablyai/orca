@@ -1,5 +1,7 @@
 import {
+  describeUnresumableAskTimeout,
   orchestrationAskOutcome,
+  resumableAskTimeoutId,
   type OrchestrationAskOutcome
 } from '../../../shared/orchestration/mailbox/orchestration-ask-outcome'
 import { renderCommand } from '../recovery/orchestration-mutation-recovery'
@@ -45,8 +47,9 @@ export function askView(args: {
 }): OrchestrationAgentView<AskResult, AskFields> {
   // Report the server's effective budget, which may be clamped below the requested timeout.
   const waitedMs = (value: AskResult): number => value.timeoutMs ?? args.timeoutMs
-  const resumeCommand = (value: AskResult): string | undefined =>
-    value.timedOut && value.messageId !== null
+  const resumeCommand = (value: AskResult): string | undefined => {
+    const id = resumableAskTimeoutId(value)
+    return id
       ? renderCommand([
           resolveOrchestrationCliExecutable(),
           'orchestration',
@@ -55,11 +58,12 @@ export function askView(args: {
           ...(args.from ? ['--from', args.from] : []),
           ...(args.dispatchCapability ? ['--dispatch-capability', args.dispatchCapability] : []),
           '--resume',
-          value.messageId,
+          id,
           '--timeout-ms',
           String(waitedMs(value))
         ])
       : undefined
+  }
   return {
     fields: (value) => {
       const resume = resumeCommand(value)
@@ -99,7 +103,7 @@ export function askView(args: {
           code: 'ask_timeout',
           message: resume
             ? `ask timeout after ${waitedMs(value)}ms; question ${value.messageId} is still pending. Resume waiting; do not ask again: ${resume}`
-            : `ask timeout after ${waitedMs(value)}ms; question identity was not returned, so it cannot be resumed safely.`
+            : describeUnresumableAskTimeout(value, waitedMs(value))
         }
       }
       return value.cancelled
@@ -113,14 +117,17 @@ export function askView(args: {
 }
 
 function askStatusLine(value: AskResult, waitedMs: number): string {
-  if (value.pending) {
+  if (orchestrationAskOutcome(value).outcome === 'pending') {
     return `Question ${value.messageId} sent.`
   }
   if (value.legacyCompatibility?.resumeRequired) {
     return `Question ${value.messageId} committed.`
   }
   if (value.timedOut) {
-    return `Question ${value.messageId ?? '(unknown id)'} is still pending after ${waitedMs}ms.`
+    const id = resumableAskTimeoutId(value)
+    return id
+      ? `Question ${id} is still pending after ${waitedMs}ms.`
+      : describeUnresumableAskTimeout(value, waitedMs)
   }
   if (value.told) {
     return `Question ${value.messageId} went unanswered.`

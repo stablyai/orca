@@ -8,7 +8,11 @@ import {
   prepareOrchestrationCheckOutput,
   type OrchestrationCheckOutput
 } from '../../../../shared/orchestration/mailbox/orchestration-check-output'
-import { orchestrationAskOutcome } from '../../../../shared/orchestration/mailbox/orchestration-ask-outcome'
+import {
+  describeUnresumableAskTimeout,
+  orchestrationAskOutcome,
+  resumableAskTimeoutId
+} from '../../../../shared/orchestration/mailbox/orchestration-ask-outcome'
 import type { RpcResponse } from '../../../runtime/rpc/core'
 import { stringFlag } from './legacy-relay-cli-args'
 import type { LegacyRelayCliCall, LegacyRelayCliCaller } from './legacy-relay-cli-caller'
@@ -95,6 +99,10 @@ function formatAsk(result: Record<string, unknown>): [string, string] {
   }
   const answer = typeof result.answer === 'string' && result.answer ? `${result.answer}\n` : ''
   if (result.timedOut === true) {
+    if (!resumableAskTimeoutId(result)) {
+      const waitedMs = typeof result.timeoutMs === 'number' ? result.timeoutMs : 0
+      return [answer, `${describeUnresumableAskTimeout(result, waitedMs)}\n`]
+    }
     return [
       answer,
       `ask timeout after ${String(result.timeoutMs ?? 0)}ms; question ${question} is still pending. Resume waiting with --resume ${question}; do not ask again.\n`

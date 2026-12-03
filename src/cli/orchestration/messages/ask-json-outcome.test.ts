@@ -35,6 +35,13 @@ const outcomes = [
     exit: 1
   },
   {
+    name: 'timeout after the question stopped being pending',
+    result: { ...wait, timedOut: true, pending: false },
+    outcome: 'timed_out',
+    pending: false,
+    exit: 1
+  },
+  {
     name: 'disconnection with unknown question state',
     result: { ...wait, cancelled: true, connectionLost: true },
     outcome: 'connection_lost',
@@ -112,7 +119,7 @@ describe('orchestration ask JSON result', () => {
         _meta: { runtimeId: 'runtime' }
       }))
       const log = vi.spyOn(console, 'log').mockImplementation(() => {})
-      vi.spyOn(console, 'error').mockImplementation(() => {})
+      const diagnostic = vi.spyOn(console, 'error').mockImplementation(() => {})
       for (const full of [false, true]) {
         process.exitCode = 0
         const flags = new Map<string, string | boolean>([
@@ -135,6 +142,13 @@ describe('orchestration ask JSON result', () => {
         expect(envelope.result.pending).toBe(pending)
         expect(envelope.result.messageId).toBe(result.messageId)
         expect(process.exitCode).toBe(exit)
+        if (outcome === 'timed_out') {
+          expect(envelope.result.next).toBeUndefined()
+          expect(diagnostic.mock.calls.flat().join(' ')).not.toContain('--resume')
+        }
+        if (outcome === 'timed_out_pending' && !full) {
+          expect(envelope.result.next).toContain('--resume q_42')
+        }
         if (full) {
           expect(envelope.result).toMatchObject(result)
         }

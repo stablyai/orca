@@ -33,3 +33,22 @@ it('preserves the committed relay question and Windows exit 75 in JSON', () => {
     }
   })
 })
+
+it.each([{ messageId: 'q_42', pending: false }, { messageId: null }])(
+  'keeps a non-resumable relay timeout from printing a resume command',
+  (state) => {
+    const result = formatLegacyRelayCliResult(
+      { method: 'orchestration.ask', params: {} },
+      {
+        id: 'req',
+        ok: true,
+        result: { ...state, timedOut: true, answer: null },
+        _meta: { runtimeId: 'runtime' }
+      },
+      { handle: 'term_worker', paneKey: 'pane', ptyId: 'pty' },
+      new Map()
+    )
+    expect(result.exitCode).toBe(1)
+    expect(result.stderr).not.toContain('--resume')
+  }
+)

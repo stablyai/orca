@@ -57,3 +57,18 @@ export function orchestrationAskOutcome(receipt: AskReceipt): OrchestrationAskOu
   }
   return { outcome: pending ? 'pending' : 'unknown', pending }
 }
+
+export function resumableAskTimeoutId(receipt: AskReceipt): string | undefined {
+  return typeof receipt.messageId === 'string' &&
+    orchestrationAskOutcome(receipt).outcome === 'timed_out_pending'
+    ? receipt.messageId
+    : undefined
+}
+
+export function describeUnresumableAskTimeout(receipt: AskReceipt, waitedMs: number): string {
+  const reason =
+    typeof receipt.messageId === 'string' && receipt.messageId.trim()
+      ? `question ${receipt.messageId} is not confirmed pending.`
+      : 'question identity was not returned, so it cannot be resumed safely.'
+  return `ask timeout after ${waitedMs}ms; ${reason}`
+}
