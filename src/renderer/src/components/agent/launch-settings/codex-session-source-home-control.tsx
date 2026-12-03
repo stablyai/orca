@@ -6,11 +6,12 @@ import { Button } from '../../ui/button'
 import { Input } from '../../ui/input'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../../ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
+import { useAgentLaunchFieldWrite } from './use-agent-launch-field-write'
 
 export type AgentSessionSourceHomeControl = {
   runtimeLabel: string
   value: string
-  onSave: (value: string) => void
+  onSave: (value: string) => void | Promise<void>
 }
 
 type UpdateSettings = (updates: Partial<GlobalSettings>) => void | Promise<void>
@@ -25,7 +26,9 @@ export function buildCodexSessionSourceHomeControl(
     value: settings.codexSessionSourceHome?.host ?? '',
     onSave: (value: string) => {
       const host = value.trim() || undefined
-      updateSettings({ codexSessionSourceHome: { ...settings.codexSessionSourceHome, host } })
+      return updateSettings({
+        codexSessionSourceHome: { ...settings.codexSessionSourceHome, host }
+      })
     }
   }
 }
@@ -37,9 +40,11 @@ export function AgentSessionSourceHomeInput({
 }: AgentSessionSourceHomeControl): React.JSX.Element {
   const t = useTranslate()
   const [draft, setDraft] = useState(value)
+  const { pending, write } = useAgentLaunchFieldWrite()
 
   const commit = (): void => {
-    onSave(draft.trim())
+    const trimmed = draft.trim()
+    write(trimmed, () => onSave(trimmed))
   }
 
   return (
@@ -73,6 +78,7 @@ export function AgentSessionSourceHomeInput({
       <div className="flex items-center gap-2">
         <Input
           value={draft}
+          readOnly={pending}
           onChange={(e) => setDraft(e.target.value)}
           onBlur={commit}
           onKeyDown={(e) => {
@@ -82,7 +88,10 @@ export function AgentSessionSourceHomeInput({
             }
             if (e.key === 'Escape') {
               // Why: blur() runs onBlur at once; without the flush it saves the edit.
-              flushSync(() => setDraft(value))
+              // A pending save has no edit to cancel, and value is still the old folder.
+              if (!pending) {
+                flushSync(() => setDraft(value))
+              }
               e.currentTarget.blur()
             }
           }}
@@ -97,7 +106,7 @@ export function AgentSessionSourceHomeInput({
             variant="ghost"
             size="xs"
             onClick={() => {
-              onSave('')
+              write('', () => onSave(''))
               setDraft('')
             }}
             className="h-7 shrink-0 text-xs text-muted-foreground hover:text-foreground"
