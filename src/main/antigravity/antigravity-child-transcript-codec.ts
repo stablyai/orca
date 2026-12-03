@@ -4,7 +4,7 @@ import { basename } from 'node:path'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import type { ToolKind } from '../acp/generated/acp-protocol.generated'
-import { readAppendedLines, type FileTail } from './antigravity-brain-paths'
+import { readAppendedLinesResult, type FileTail } from './antigravity-brain-paths'
 
 const MAX_TITLE_PREVIEW_CHARS = 80
 // Line-anchored so a file view or grep hit quoting the phrase is not read as a spawn.
@@ -297,8 +297,10 @@ export async function drainChildTranscript(
   nextStepCursor: number
   updates: Record<string, unknown>[]
   turnEnded?: boolean
+  observed: boolean
 }> {
-  const entries = parseTranscriptLines(await readAppendedLines(transcriptPath, tail))
+  const { lines, observed } = await readAppendedLinesResult(transcriptPath, tail)
+  const entries = parseTranscriptLines(lines)
   let addedTokens = 0
   let nextStepCursor = stepCursor
   let turnEnded: boolean | undefined
@@ -315,5 +317,5 @@ export async function drainChildTranscript(
     turnEnded = entry.status !== 'RUNNING' && (!entry.tool_calls || entry.tool_calls.length === 0)
     updates.push(...buildChildStepUpdates(childId, stepIndex, entry))
   }
-  return { addedTokens, nextStepCursor, updates, turnEnded }
+  return { addedTokens, nextStepCursor, updates, turnEnded, observed }
 }

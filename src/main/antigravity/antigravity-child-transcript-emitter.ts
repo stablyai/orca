@@ -13,7 +13,13 @@ export type PendingChildEmit = {
 }
 
 const shouldCompleteRepliedSubagent = (child: TrackedAntigravityChild): boolean =>
-  child.kind === 'subagent' && child.state === 'working' && child.repliedToParent && child.turnEnded
+  child.kind === 'subagent' &&
+  child.state === 'working' &&
+  child.repliedToParent &&
+  child.turnEnded &&
+  !child.needsPostReplyDrain &&
+  child.tail.offset >= child.tail.size &&
+  child.tail.remainder.length === 0
 
 export function hasPendingChildEmit(child: TrackedAntigravityChild): boolean {
   return (
@@ -133,6 +139,9 @@ export function createAntigravityChildTranscriptEmitter(deps: {
       return false
     }
     child.stepCursor = drained.nextStepCursor
+    if (drained.observed && child.tail.offset >= child.tail.size) {
+      child.needsPostReplyDrain = false
+    }
     if (drained.updates.length > 0 || drained.addedTokens > 0 || drained.turnEnded !== undefined) {
       child.pendingEmit = {
         updates: drained.updates,

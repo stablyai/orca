@@ -195,23 +195,23 @@ export function isSafeAntigravityConversationId(id: string): boolean {
   return CONVERSATION_ID.test(id)
 }
 
-export async function readAppendedLines(
+export async function readAppendedLinesResult(
   filePath: string,
   tail: FileTail,
   maxBytesPerTick = MAX_TAIL_BYTES_PER_TICK,
   chunkBytes = MAX_TAIL_CHUNK_BYTES
-): Promise<string[]> {
+): Promise<{ lines: string[]; observed: boolean }> {
   let st
   try {
     st = await stat(filePath)
   } catch {
-    return []
+    return { lines: [], observed: false }
   }
-  if (
-    !st.isFile() ||
-    (st.mtimeMs === tail.mtimeMs && st.size === tail.size && tail.offset >= st.size)
-  ) {
-    return []
+  if (!st.isFile()) {
+    return { lines: [], observed: false }
+  }
+  if (st.mtimeMs === tail.mtimeMs && st.size === tail.size && tail.offset >= st.size) {
+    return { lines: [], observed: true }
   }
   const truncated = st.size < tail.offset
   let cursor = truncated ? 0 : tail.offset
@@ -223,7 +223,7 @@ export async function readAppendedLines(
     if (truncated) {
       tail.remainder = Buffer.alloc(0)
     }
-    return []
+    return { lines: [], observed: true }
   }
   const chunks: Buffer[] = []
   const handle = await open(filePath, 'r')
@@ -248,7 +248,7 @@ export async function readAppendedLines(
   tail.size = st.size
   if (chunks.length === 0) {
     tail.remainder = baseRemainder
-    return []
+    return { lines: [], observed: true }
   }
   const combined =
     baseRemainder.length > 0 ? Buffer.concat([baseRemainder, ...chunks]) : Buffer.concat(chunks)
@@ -256,10 +256,22 @@ export async function readAppendedLines(
   const lastNewline = combined.lastIndexOf(0x0a)
   if (lastNewline === -1) {
     tail.remainder = combined.length > MAX_REMAINDER_BYTES ? Buffer.alloc(0) : combined
-    return []
+    return { lines: [], observed: true }
   }
   const completeText = combined.subarray(0, lastNewline).toString('utf8')
   const trailing = combined.subarray(lastNewline + 1)
   tail.remainder = trailing.length > MAX_REMAINDER_BYTES ? Buffer.alloc(0) : Buffer.from(trailing)
-  return completeText.split('\n').filter((line) => line.trim().length > 0)
+  return {
+    lines: completeText.split('\n').filter((line) => line.trim().length > 0),
+    observed: true
+  }
+}
+
+export async function readAppendedLines(
+  filePath: string,
+  tail: FileTail,
+  maxBytesPerTick = MAX_TAIL_BYTES_PER_TICK,
+  chunkBytes = MAX_TAIL_CHUNK_BYTES
+): Promise<string[]> {
+  return (await readAppendedLinesResult(filePath, tail, maxBytesPerTick, chunkBytes)).lines
 }

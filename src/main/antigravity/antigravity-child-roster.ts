@@ -29,6 +29,7 @@ export type TrackedAntigravityChild = {
   reportedTokens?: number
   startedReported: boolean
   repliedToParent: boolean
+  needsPostReplyDrain: boolean
   turnEnded: boolean
   needsFinalDrain: boolean
   pendingEmit?: PendingChildEmit
@@ -88,6 +89,7 @@ export class AntigravityChildRoster {
       tokens: retired?.tokens ?? 0,
       startedReported: retired !== undefined,
       repliedToParent: false,
+      needsPostReplyDrain: false,
       turnEnded: false,
       needsFinalDrain: false,
       pendingForceStarted: false,
@@ -176,6 +178,7 @@ export class AntigravityChildRoster {
 
   resetForWork(child: TrackedAntigravityChild): void {
     child.repliedToParent = false
+    child.needsPostReplyDrain = false
     child.turnEnded = false
     child.needsFinalDrain = false
     child.state = 'working'

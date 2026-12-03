@@ -204,6 +204,7 @@ export async function applyAntigravityParentDirective(
     const child = ctx.roster.get(directive.id)
     if (child?.kind === 'subagent' && child.state === 'working') {
       child.repliedToParent = true
+      child.needsPostReplyDrain = true
       await ctx.pollChildTranscript(child)
     }
     return
