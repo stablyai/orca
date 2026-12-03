@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { AlertTriangle } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -7,69 +8,13 @@ import { Label } from '@/components/ui/label'
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { Textarea } from '@/components/ui/textarea'
 import { useTranslate } from '@/i18n/use-translate'
-import type {
-  ApiKeyEditResult,
-  ApiKeyEntry,
-  ApiKeyFields
-} from '../../../../../shared/api-keys/api-keys-types'
+import type { ApiKeyEditResult, ApiKeyEntry } from '../../../../../shared/api-keys/api-keys-types'
+import { apiKeyUsesToday } from '../../../../../shared/api-keys/api-key-use-limits'
 import type { BrowserPasswordAgentAccess } from '../../../../../shared/browser/passwords/browser-password-agent-access'
-import {
-  BrowserPasswordAgentAccessField,
-  savedBrowserPasswordAgentAccess
-} from '../browser/passwords/BrowserPasswordAgentAccessField'
+import { BrowserPasswordAgentAccessField } from '../browser/passwords/BrowserPasswordAgentAccessField'
 import { ApiKeyAuditList } from './ApiKeyAuditList'
-
-type Draft = {
-  name: string
-  service: string
-  hosts: string
-  attachKind: 'header' | 'query'
-  header: string
-  prefix: string
-  param: string
-  value: string
-  envAllowed: boolean
-  envName: string
-  note: string
-}
-
-function draftOf(entry: ApiKeyEntry | null): Draft {
-  return {
-    name: entry?.name ?? '',
-    service: entry?.service ?? '',
-    hosts: entry?.allowedHosts.join('\n') ?? '',
-    attachKind: entry?.attach.kind ?? 'header',
-    header: entry?.attach.kind === 'header' ? entry.attach.header : 'Authorization',
-    prefix: entry?.attach.kind === 'header' ? (entry.attach.prefix ?? '') : entry ? '' : 'Bearer ',
-    param: entry?.attach.kind === 'query' ? entry.attach.param : '',
-    value: '',
-    envAllowed: entry?.envAllowed ?? false,
-    envName: entry?.envName ?? '',
-    note: ''
-  }
-}
-
-function fieldsOf(draft: Draft, access: BrowserPasswordAgentAccess): ApiKeyFields {
-  return {
-    name: draft.name,
-    service: draft.service,
-    allowedHosts: draft.hosts
-      .split(/[\s,]+/)
-      .map((host) => host.trim())
-      .filter(Boolean),
-    attach:
-      draft.attachKind === 'header'
-        ? {
-            kind: 'header',
-            header: draft.header,
-            ...(draft.prefix ? { prefix: draft.prefix } : {})
-          }
-        : { kind: 'query', param: draft.param },
-    envAllowed: draft.envAllowed,
-    ...(draft.envName.trim() ? { envName: draft.envName.trim() } : {}),
-    agentAccess: savedBrowserPasswordAgentAccess(access)
-  }
-}
+import { apiKeyDraftOf, apiKeyFieldsOf, type ApiKeyDraft } from './api-key-draft'
+import { ApiKeyUseLimitsField } from './ApiKeyUseLimitsField'
 
 /** Add a key, or edit one: an empty value box keeps the saved key. */
 export function ApiKeyDialog({
@@ -80,15 +25,17 @@ export function ApiKeyDialog({
   onDone: (saved: boolean) => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const [draft, setDraft] = useState(() => draftOf(entry))
+  const [draft, setDraft] = useState(() => apiKeyDraftOf(entry))
+  // Dated when the dialog opens, like the list's "used ... ago".
+  const [usedToday] = useState(() => (entry ? apiKeyUsesToday(entry.usage, Date.now()) : null))
   const [access, setAccess] = useState<BrowserPasswordAgentAccess>(
     entry?.agentAccess ?? { mode: 'ask' }
   )
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   const set =
-    <K extends keyof Draft>(key: K) =>
-    (value: Draft[K]): void =>
+    <K extends keyof ApiKeyDraft>(key: K) =>
+    (value: ApiKeyDraft[K]): void =>
       setDraft((current) => ({ ...current, [key]: value }))
 
   const failureText = (result: Exclude<ApiKeyEditResult, { ok: true }>): string => {
@@ -107,7 +54,7 @@ export function ApiKeyDialog({
   const submit = async (): Promise<void> => {
     setSaving(true)
     setError(null)
-    const fields = fieldsOf(draft, access)
+    const fields = apiKeyFieldsOf(draft, access)
     const note = draft.note.trim() ? { note: draft.note } : {}
     const result = entry
       ? await window.api.apiKeys.update({
@@ -274,14 +221,30 @@ export function ApiKeyDialog({
               onChange={(event) => set('envName')(event.target.value)}
             />
           ) : null}
+          {draft.envAllowed ? (
+            <div className="flex items-start gap-1 text-xs text-status-warning-text">
+              <AlertTriangle className="mt-0.5 size-3 shrink-0" aria-hidden="true" />
+              <span>
+                {t(
+                  'settings.apiKeys.form.envWarning',
+                  'A program that gets this key can read and print it. Use `orca http --key` when you can.'
+                )}
+              </span>
+            </div>
+          ) : null}
           <p className="text-2xs text-muted-foreground">
             {t(
-              'settings.apiKeys.form.envHint',
-              'For `orca keys run` and bots allowed below. A script that holds the key can print or send it anywhere, so turn this on only for code you trust.'
+              'settings.apiKeys.form.envUse',
+              'For `orca keys run` and bots allowed below. Turn this on only for code you trust.'
             )}
           </p>
         </div>
         <BrowserPasswordAgentAccessField value={access} onChange={setAccess} />
+        <ApiKeyUseLimitsField
+          draft={draft}
+          usedToday={usedToday}
+          onChange={(next) => setDraft((current) => ({ ...current, ...next }))}
+        />
         <div className="space-y-1.5">
           <Label htmlFor="api-key-note">{t('settings.apiKeys.form.note', 'Note')}</Label>
           <Textarea

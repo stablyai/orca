@@ -7,6 +7,7 @@ import { Dialog, DialogContent } from '@/components/ui/dialog'
 import { formatUiRelativeTime } from '@/i18n/relative-time-format'
 import { useTranslate } from '@/i18n/use-translate'
 import type { ApiKeyEntry } from '../../../../../shared/api-keys/api-keys-types'
+import { apiKeyUsesToday } from '../../../../../shared/api-keys/api-key-use-limits'
 import { ApiKeyDialog } from './ApiKeyDialog'
 
 // `readAt` dates the list, so "used 3 minutes ago" reads the same on every render until it reloads.
@@ -99,6 +100,16 @@ export function ApiKeysPane(): React.JSX.Element {
     }
   }
 
+  const todayText = (entry: ApiKeyEntry, readAt: number): string => {
+    const count = apiKeyUsesToday(entry.usage, readAt)
+    return entry.dailyLimit === null
+      ? t('settings.apiKeys.usedTodayNoLimit', '{{count}} today, no limit', { count })
+      : t('settings.apiKeys.usedTodayOfLimit', '{{count}} of {{limit}} today', {
+          count,
+          limit: entry.dailyLimit
+        })
+  }
+
   return (
     <div className="space-y-3">
       <div className="flex items-center justify-between">
@@ -143,6 +154,8 @@ export function ApiKeysPane(): React.JSX.Element {
                     ? ` · ${t('settings.apiKeys.envOn', 'env {{name}}', { name: entry.envName ?? entry.name })}`
                     : ''}
                   {` · ${accessText(entry)}`}
+                  {` · ${entry.allowedMethods.join(', ')}`}
+                  {` · ${todayText(entry, listing.readAt)}`}
                   {entry.lastUsedAt
                     ? ` · ${t('settings.apiKeys.lastUsed', 'used {{when}}', {
                         when: formatUiRelativeTime(entry.lastUsedAt - listing.readAt)

@@ -2632,7 +2632,6 @@
         "description": "Agents call the API through Orca with this key and never see it. Orca sends it only to the hosts listed here.",
         "editTitle": "Edit API key",
         "env": "Let scripts read it from an environment variable",
-        "envHint": "For `orca keys run` and bots allowed below. A script that holds the key can print or send it anywhere, so turn this on only for code you trust.",
         "envName": "Variable name",
         "header": "Header name",
         "hosts": "Hosts",
@@ -2652,7 +2651,15 @@
         "hostsPlaceholder": "api.openweathermap.org",
         "headerPlaceholder": "Authorization",
         "prefixPlaceholder": "Bearer ",
-        "paramPlaceholder": "appid"
+        "paramPlaceholder": "appid",
+        "envWarning": "A program that gets this key can read and print it. Use `orca http --key` when you can.",
+        "envUse": "For `orca keys run` and bots allowed below. Turn this on only for code you trust.",
+        "methods": "Methods agents may send",
+        "methodsHint": "For `orca http --key`. A request with any other method is refused before you are asked. PUT, PATCH and DELETE change or remove data.",
+        "dailyLimit": "Daily limit",
+        "dailyLimitValue": "Uses a day",
+        "dailyLimitHint": "Bots allowed without asking use the key up to this many times a day. After that, Orca asks you before each use until midnight.",
+        "usedToday": "Used today: {{count}}."
       },
       "hide": "Hide key",
       "intro": "Agents run `orca keys list` and `orca http --key NAME` instead of asking you for a key.",
@@ -2676,7 +2683,9 @@
       "title": "API keys",
       "unavailable": "The key could not be read.",
       "viaHeader": "header {{name}}",
-      "viaQuery": "query {{name}}"
+      "viaQuery": "query {{name}}",
+      "usedTodayNoLimit": "{{count}} today, no limit",
+      "usedTodayOfLimit": "{{count}} of {{limit}} today"
     }
   },
   "menu": {
