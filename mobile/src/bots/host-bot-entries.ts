@@ -142,7 +142,6 @@ export function drawHostBotEntries(
   hosts: BotHostNames,
   now: number
 ): { drawn: DrawnBotEntry[]; listed: Set<string>; total: number } {
-  const shown = inputs.drawRow
   const { hostId, offline } = listing
   const hostOf = (row: Worktree) => resolveWorktreeHostId(row, inputs.repoHostIdByRepoId)
   const identity = (row: Worktree) => composeWorktreeHostIdentity(hostOf(row), row.worktreeId)
@@ -177,7 +176,7 @@ export function drawHostBotEntries(
     if (entry.kind === 'group') {
       const groupRow = hostBotGroupRow({
         group: entry.group,
-        drawnHome: shown(home.row),
+        drawnHome: inputs.drawRow(home.row),
         sectionListKey: `bot-group:${identity(home.row)}`,
         bots: listing.bots,
         agentByPaneKey
@@ -192,6 +191,7 @@ export function drawHostBotEntries(
           activity: {
             asleep: false,
             needsYou: botStatusNeedsAttention(getWorktreeDotStatus(home.row)),
+            working: dot === 'working',
             activityAt: Math.max(hostBotListingActivityAt([home.row]), entry.group.latest?.at ?? 0)
           }
         })
@@ -203,7 +203,7 @@ export function drawHostBotEntries(
       listing,
       homeRow: home.row,
       lineage: lineageOf(),
-      drawRow: shown,
+      drawRow: inputs.drawRow,
       paused: bot.paused
     })
     if (listing.hideBotCreated) {
@@ -235,7 +235,7 @@ export function drawHostBotEntries(
     // The row's own dot and words are its own turn; its workspaces' work shows on the fold, as on the desktop.
     // A down host's last read is not live: no dot, no fold status.
     const dot: BotRowStatus = offline ? 'inactive' : foldBotStatus(own, bot.paused)
-    const drawnHome = shown(home.row)
+    const drawnHome = inputs.drawRow(home.row)
     const place = (line: WorkspaceListItem) =>
       placeWorkerLine(line, hostOf(line.row), hostId, hosts)
     // Searching lists the matching workspaces flat, as before chats; otherwise its chats, once read. A
