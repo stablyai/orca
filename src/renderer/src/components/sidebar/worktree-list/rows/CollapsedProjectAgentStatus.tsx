@@ -91,8 +91,14 @@ function CollapsedStatus({
   const identities = useMemo(() => headerIdentities(row), [row])
   const { exceptions } = useLineageSlotSummary(identities, true)
   const status = lineageLaneStatus(exceptions)
+  // The header's description names this span even while no agent needs attention.
+  const hostDetailText = hostDetail ? (
+    <span id={collapsedHostDetailId(row.key)} className="sr-only">
+      {hostDetail}
+    </span>
+  ) : null
   if (!status) {
-    return null
+    return hostDetailText
   }
   return (
     <>
@@ -105,11 +111,7 @@ function CollapsedStatus({
       >
         {getWorktreeStatusLabel(status)}
       </span>
-      {hostDetail ? (
-        <span id={collapsedHostDetailId(row.key)} className="sr-only">
-          {hostDetail}
-        </span>
-      ) : null}
+      {hostDetailText}
     </>
   )
 }
