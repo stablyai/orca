@@ -1,15 +1,14 @@
-name: Layout owner switch-on (advisory)
+name: Multiwindow layout E2E
 
-# Runs the new layout path (startup setting ORCA_LAYOUT_OWNER=main) on every PR into and push to the layout-owner-v2 dev branch.
-# No path filter: switch-reading code is spread too widely for one. Advisory: not a required check.
-# Known switch-on failures are marked expected-fail with their census row; a fix turns them red so the mark is dropped.
+# Runs the main-owned layout E2E lanes and bundle/wire contracts on every PR into and push to multiwindow.
+# Unit tests already run on the main-owned path in PR Checks (default is main on this branch).
 
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
-    branches: [layout-owner-v2]
+    branches: [multiwindow]
   push:
-    branches: [layout-owner-v2]
+    branches: [multiwindow]
   workflow_dispatch:
 
 permissions:
@@ -21,7 +20,7 @@ concurrency:
 
 jobs:
   production-bundle-seams:
-    name: production bundle test seams
+    name: production bundle test seams & wire samples
     if: github.event_name != 'pull_request' || github.event.pull_request.draft != true
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -35,6 +34,12 @@ jobs:
         with:
           native-runtime: node
 
+      # The last shipped release must read today's recorded layout frames and layout.apply requests.
+      - name: Release reads today's wire samples
+        run: |
+          git fetch --no-tags --depth=1 origin tag v1.4.280
+          node config/scripts/ci/layout-owner/check-wire-samples-with-release.mjs v1.4.280
+
       # Build the shipped desktop (out/main, out/preload, out/renderer) and orcad bundles in
       # production mode and fail if any test-only seam symbol from production-test-seam-symbols.mjs leaks.
       - name: Build production bundles and verify test seams are stripped
@@ -42,59 +47,8 @@ jobs:
           ORCA_CI_MAIN_SOURCEMAPS: '0'
         run: node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON config/scripts/desktop-build/output-contracts/verify-production-test-seams.mjs --build
 
-  units:
-    name: switch-on units
-    if: github.event_name != 'pull_request' || github.event.pull_request.draft != true
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v6
-        with:
-          persist-credentials: false
-
-      - uses: ./.github/actions/install-node-dependencies
-        with:
-          native-runtime: node
-
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-        with:
-          bun-version-file: config/.bun-version
-          no-cache: true
-
-      # The last shipped release must read today's recorded layout frames and layout.apply requests.
-      - name: Release reads today's wire samples
-        run: |
-          git fetch --no-tags --depth=1 origin tag v1.4.280
-          node config/scripts/ci/layout-owner/check-wire-samples-with-release.mjs v1.4.280
-
-      # Every test whose imports reach a switch-reading file, plus the restored layout invariants.
-      - name: Run switch-on units
-        run: |
-          export ORCA_LAYOUT_OWNER=main
-          export ORCA_LAYOUT_CACHE_ORACLE=1
-          echo "ORCA_LAYOUT_OWNER=$ORCA_LAYOUT_OWNER ORCA_LAYOUT_CACHE_ORACLE=$ORCA_LAYOUT_CACHE_ORACLE"
-          node config/scripts/workspace-package-build/build-workspace-packages.mjs
-          node config/scripts/native-build/node-addons/ensure-native-runtime.mjs --runtime=node
-          mapfile -t SOURCES < <(git grep -l ORCA_LAYOUT_OWNER_IS_MAIN -- 'src/**' 'packages/**' ':!*.test.*' ':!*.spec.*')
-          mapfile -t TESTS < config/scripts/ci/layout-owner/switch-on-unit-tests.txt
-          # Vitest exits 1 for the listed failures; the check below judges every failure, so only a crash (>1) stops here.
-          status=0
-          ORCA_SWITCH_ON_RUN_ERRORS=switch-on-run-errors.json \
-            node config/scripts/test-runtime/execution-policy/run-vitest.mjs related --run --config config/vitest.config.ts \
-            --reporter=dot --reporter=json --reporter=./config/scripts/ci/layout-owner/switch-on-run-errors-reporter.mjs \
-            --outputFile.json=switch-on-units.json "${SOURCES[@]}" "${TESTS[@]}" || status=$?
-          if [ "$status" -gt 1 ]; then
-            echo "Vitest exited with $status"
-            exit "$status"
-          fi
-          # Fails on a new failure, a suite or hook error, an unlisted unhandled error, and a listed failure that
-          # passes (including any run with the switch off).
-          node config/scripts/ci/layout-owner/check-switch-on-unit-results.mjs switch-on-units.json \
-            config/scripts/ci/layout-owner/switch-on-known-unit-failures.json switch-on-run-errors.json
-
   e2e-window:
-    name: switch-on e2e (window)
+    name: e2e (window)
     if: github.event_name != 'pull_request' || github.event.pull_request.draft != true
     permissions:
       contents: read
@@ -107,7 +61,7 @@ jobs:
       layout_owner: main
 
   e2e-restore:
-    name: switch-on e2e (restore)
+    name: e2e (restore)
     if: github.event_name != 'pull_request' || github.event.pull_request.draft != true
     permissions:
       contents: read
@@ -120,7 +74,7 @@ jobs:
       layout_owner: main
 
   e2e-paired:
-    name: switch-on e2e (paired)
+    name: e2e (paired)
     if: github.event_name != 'pull_request' || github.event.pull_request.draft != true
     permissions:
       contents: read
@@ -135,7 +89,7 @@ jobs:
   # SSH workspaces run on an orcad the desktop deploys to a Docker host; both sides take the setting.
   # The PR label ssh-switch-off-baseline adds a switch-off leg for comparison.
   e2e-ssh-docker:
-    name: switch-${{ matrix.owner == 'main' && 'on' || 'off' }} e2e (ssh orcad ${{ matrix.shard }})
+    name: ${{ matrix.owner == 'main' && 'e2e' || 'switch-off e2e' }} (ssh orcad ${{ matrix.shard }})
     if: github.event_name != 'pull_request' || github.event.pull_request.draft != true
     runs-on: ubuntu-24.04
     timeout-minutes: 60
@@ -185,7 +139,7 @@ jobs:
               const jobs = await github.paginate(github.rest.actions.listJobsForWorkflowRun, {
                 ...context.repo, run_id: context.runId, filter: 'latest', per_page: 100
               })
-              const build = jobs.find(j => j.name === 'switch-on e2e (window) / build e2e app')
+              const build = jobs.find(j => j.name === 'e2e (window) / build e2e app')
               if (build && build.status === 'completed' && build.conclusion !== 'success') {
                 throw new Error(`window build ${build.conclusion}`)
               }
@@ -243,7 +197,7 @@ jobs:
   # Servers on the new path: orcad and Electron serve, with this build's clients, an old phone's
   # requests, the last release's desktop and CLI, and a server with its window open.
   e2e-servers:
-    name: switch-on e2e (servers)
+    name: e2e (servers)
     if: github.event_name != 'pull_request' || github.event.pull_request.draft != true
     permissions:
       contents: read
