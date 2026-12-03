@@ -1,17 +1,5 @@
 import type Database from '../../sqlite/sync-database'
-
-export function ensureJournalProviderCompactions(db: Database.Database): void {
-  db.exec(`CREATE TABLE IF NOT EXISTS journal_provider_compactions (
-    session_id TEXT NOT NULL,
-    epoch TEXT NOT NULL,
-    provider_root TEXT NOT NULL,
-    item_id TEXT NOT NULL,
-    sequence INTEGER NOT NULL,
-    PRIMARY KEY(session_id,epoch,item_id)
-  ) WITHOUT ROWID;
-  CREATE INDEX IF NOT EXISTS journal_provider_compactions_latest
-    ON journal_provider_compactions(session_id,epoch,provider_root,sequence DESC);`)
-}
+import { appendJournalSqlEvent } from './journal-sql-event-tail'
 
 export function recordJournalProviderCompaction(
   db: Database.Database,
@@ -19,15 +7,33 @@ export function recordJournalProviderCompaction(
   root: string,
   itemId: string,
   sequence: number
-): void {
-  db.prepare(`INSERT OR IGNORE INTO journal_provider_compactions
-    (session_id,epoch,provider_root,item_id,sequence) VALUES(?,?,?,?,?)`).run(
-    target.sessionId,
-    target.epoch,
-    root,
-    itemId,
-    sequence
+): boolean {
+  const result = db
+    .prepare(`INSERT OR IGNORE INTO journal_provider_compactions
+    (session_id,epoch,provider_root,item_id,sequence) VALUES(?,?,?,?,?)`)
+    .run(target.sessionId, target.epoch, root, itemId, sequence)
+  return Number(result.changes) > 0
+}
+
+/** A Claude command may lose its result frame after its confirmed boundary. Save only the evidence. */
+export function applyJournalProviderCompactionEvidence(
+  db: Database.Database,
+  target: { sessionId: string; epoch: string },
+  { root, itemId }: { root: string; itemId: string },
+  { sequence, fence, savedAt }: { sequence: number; fence: number; savedAt: number }
+): boolean {
+  if (!recordJournalProviderCompaction(db, target, root, itemId, sequence)) {
+    return false
+  }
+  appendJournalSqlEvent(
+    db,
+    target,
+    sequence,
+    savedAt,
+    { items: [], submissions: [], cards: [] },
+    { fence, observedAt: 0 }
   )
+  return true
 }
 
 /** The status row can be revised on replay; only the first confirmed write advances this cut. */

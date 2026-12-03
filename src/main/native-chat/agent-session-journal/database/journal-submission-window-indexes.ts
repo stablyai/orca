@@ -51,14 +51,25 @@ CREATE INDEX IF NOT EXISTS journal_items_opener_sequence
 const AGENT_SESSION_TAB_LOOKUP_INDEX = `
 CREATE INDEX IF NOT EXISTS agent_session_tabs_session ON agent_session_tabs(session_id);`
 
+// This index starts empty on upgrade; existing timeline rows cannot prove a new boundary.
+const JOURNAL_PROVIDER_COMPACTION_LOOKUP = `
+CREATE TABLE IF NOT EXISTS journal_provider_compactions (
+  session_id TEXT NOT NULL,
+  epoch TEXT NOT NULL,
+  provider_root TEXT NOT NULL,
+  item_id TEXT NOT NULL,
+  sequence INTEGER NOT NULL,
+  PRIMARY KEY(session_id,epoch,item_id)
+) WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS journal_provider_compactions_latest
+  ON journal_provider_compactions(session_id,epoch,provider_root,sequence DESC);`
+
 /** Lookup indexes added without a user_version change. */
 export function ensureJournalLookupIndexes(
   db: Database.Database,
   includeNewItemsIndexes = false
 ): void {
   db.exec(
-    includeNewItemsIndexes
-      ? `${JOURNAL_BASELINE_LOOKUP_INDEXES}${JOURNAL_NEW_DB_ITEMS_INDEXES}${AGENT_SESSION_TAB_LOOKUP_INDEX}`
-      : `${JOURNAL_BASELINE_LOOKUP_INDEXES}${AGENT_SESSION_TAB_LOOKUP_INDEX}`
+    `${JOURNAL_BASELINE_LOOKUP_INDEXES}${includeNewItemsIndexes ? JOURNAL_NEW_DB_ITEMS_INDEXES : ''}${AGENT_SESSION_TAB_LOOKUP_INDEX}${JOURNAL_PROVIDER_COMPACTION_LOOKUP}`
   )
 }

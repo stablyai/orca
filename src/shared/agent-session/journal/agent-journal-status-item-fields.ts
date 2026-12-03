@@ -16,7 +16,7 @@ export type AgentJournalStatusItemFields = {
   /** Optional display hints; unknown values retain the ordinary text fallback. */
   presentation?: string
   /** Live provider evidence, consumed by the journal writer before storing the status row. */
-  compactionRoot?: string
+  compactionEvidence?: { root: string; evidenceOnly?: true }
   contextClear?: AgentSessionProviderContextBoundary
   tone?: string
   /** Legacy carrier of a turn record: written by hosts before v3, and published

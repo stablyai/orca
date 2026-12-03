@@ -2,6 +2,7 @@ import { checkpointJournalRequestEvents } from './journal-writer-request-events'
 import type { JournalSqlMessage } from './journal-sql-message-commit'
 import type Database from '../../sqlite/sync-database'
 import { agentJournalItemKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
+import { isRootAgentJournalItem } from '../../../shared/agent-session/journal/agent-session-journal-producer'
 import type { JournalWriterCommand } from './journal-writer-command'
 import { journalSqlFailure } from './journal-sql-failure'
 import type {
@@ -11,7 +12,7 @@ import type {
 } from './writing/journal-writer-step'
 import { resolveJournalTimelineItem } from './writing/journal-timeline-resolution'
 import { resolveProviderTimelineSettlement } from '../agent-session-timeline/provider-timeline-writer-resolution'
-import { applyJournalDomainItem } from './journal-domain-item'
+import { applyJournalDomainItem, assertJournalDomainItemAuthority } from './journal-domain-item'
 import { journalDomainTimelineReads } from './journal-domain-timeline-reads'
 import {
   applyJournalDomainLifecycle,
@@ -22,6 +23,7 @@ import {
 import { journalLifecycleMutationItemId } from './writing/journal-lifecycle-mutation'
 import { journalDomainContextHead } from './journal-sql-continuation-context'
 import { applyJournalDomainLifecycleOperation } from './journal-domain-taken-stop'
+import { applyJournalProviderCompactionEvidence } from './journal-provider-compactions'
 
 export type JournalDomainStepsCommit = JournalDomainLifecycleCommit & { value: JournalStepsResult }
 
@@ -240,6 +242,16 @@ function writeStep(
   }
   if (Buffer.byteLength(JSON.stringify({ identity, body }), 'utf8') + 512 > step.reservedBytes) {
     throw new Error('structured agent-session transition step exceeded its reserved size')
+  }
+  if (body.kind === 'status' && body.compactionEvidence?.evidenceOnly) {
+    const head = assertJournalDomainItemAuthority(db, target, options.fence)
+    const source = { root: body.compactionEvidence.root, itemId: agentJournalItemKey(identity) }
+    const position = { sequence: Number(head.last_sequence) + 1, fence: options.fence, savedAt }
+    const wrote =
+      isRootAgentJournalItem(options) &&
+      applyJournalProviderCompactionEvidence(db, target, source, position)
+    const outcome: JournalStepOutcome = { kind: 'committed', wrote }
+    return wrote ? { commit: journalDomainLifecycleCommit(db, target), outcome } : { outcome }
   }
   const written = applyJournalDomainItem(
     db,

@@ -6,10 +6,12 @@ import type {
   JournalInputRead,
   JournalInputReader
 } from './journal-input-reads'
-import type { JournalSqlReads } from './journal-sql-reads-types'
+import type { JournalSqlReads as JournalReadProcedures } from './journal-sql-reads-types'
 import { withJournalSqlFindReads } from './journal-find-reads'
 
-export type { JournalSqlReads } from './journal-sql-reads-types'
+export type JournalSqlReads = JournalReadProcedures & {
+  providerCompaction(root: string): Promise<string | null>
+}
 
 const VISIT_PAGE = 256
 

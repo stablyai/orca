@@ -14,6 +14,8 @@ import {
 import type { AgentSessionProviderHandleLink } from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import { ANTIGRAVITY_ACP_DIALECT } from '../../acp/acp-dialects/antigravity-dialect'
 import { AcpStructuredLane } from '../../acp/journal/acp-structured-lane'
+import { ACP_LAUNCH_SPECS } from '../../acp/launch/acp-launch-registry'
+import { acpStructuredAgentDefinition } from '../../acp/session/acp-structured-agent-definitions'
 import {
   botLaunchedTurnRules,
   botRulesKey,
@@ -33,9 +35,11 @@ import {
 } from '../../runtime/agent-session/records/agent-session-record-store-test-harness'
 import {
   agentSessionHeldInstructionsKey,
-  agentSessionInstructionsCompactionRoot
+  agentSessionInstructionsCompactionRoot,
+  withOpenedAgentSessionInstructionsKey
 } from '../../runtime/agent-session/records/agent-session-instructions-receipt'
 import { SqlAgentSessionJournal } from '../agent-session-journal/journal-sql-store'
+import { agentSessionRecordFixture } from '../testing/agent-session-record-test-fixture'
 import { createDeferredStructuredAgentSessionEventSink } from './journal-ingress/structured-agent-session-event-sink'
 import type { StructuredAgentSessionCommandRun } from './providers/structured-agent-session-adapter'
 import { structuredAgentSessionRideAlong } from './structured-agent-session-ride-along'
@@ -52,9 +56,14 @@ const handles = {
   antigravity: { transport: 'acp', agent: 'antigravity', nativeId: 'agy-root' }
 }
 
-it.each(['claude', 'codex', 'antigravity'] as const)(
-  'refreshes a taken rules update once after a durable %s compaction',
-  async (provider) => {
+it.each([
+  ['claude', 'success'],
+  ['claude', 'exit-after-boundary'],
+  ['codex', 'success'],
+  ['antigravity', 'success']
+] as const)(
+  'refreshes a taken rules update once after a durable %s compaction (%s)',
+  async (provider, compaction) => {
     const sessionId = `bot-chat-${provider}`
     const directory = await mkdtemp(join(tmpdir(), 'orca-compacted-rules-'))
     let journal: SqlAgentSessionJournal | undefined
@@ -185,8 +194,7 @@ it.each(['claude', 'codex', 'antigravity'] as const)(
           }
         }
       }
-      const feed = (answer: 'success' | 'failure' | 'repeat') =>
-        sendCompaction(journal!, fence, provider, answer)
+      const feed = (answer: CompactionAnswer) => sendCompaction(journal!, fence, provider, answer)
 
       await feed('failure')
       const first = await claim('before-compaction')
@@ -197,7 +205,7 @@ it.each(['claude', 'codex', 'antigravity'] as const)(
       expect(await first.taken()).toBe(true)
       await feed('failure')
       expect((await claim('after-failure')).sent).toBe('Next question')
-      await feed('success')
+      await feed(compaction)
       const root = agentSessionInstructionsCompactionRoot(record()!)!
       const boundary = await journal.reads.providerCompaction(root)
       expect(boundary).not.toBeNull()
@@ -229,7 +237,10 @@ it.each(['claude', 'codex', 'antigravity'] as const)(
       const refreshed = await claim('after-restart')
       expect(refreshed.sent.match(/\[Orca rules update:/g) ?? []).toHaveLength(1)
       expect(refreshed.sent).toContain('Follow the new rules.')
+      const changed: string[] = []
+      store.onRecordsChanged((ids) => changed.push(...ids))
       expect(await refreshed.taken()).toBe(true)
+      expect(changed).toEqual([])
       await feed('repeat')
       expect((await claim('after-replay')).sent).toBe('Next question')
 
@@ -245,6 +256,7 @@ it.each(['claude', 'codex', 'antigravity'] as const)(
       })
       expect(switched.instructionsKey).toBeUndefined()
       expect(switched.instructionsDelivery).toBeUndefined()
+      expect(changed).toContain(sessionId)
     } finally {
       await journal?.close()
       await closeTestAgentSessionDatabase(directory)
@@ -253,11 +265,41 @@ it.each(['claude', 'codex', 'antigravity'] as const)(
   }
 )
 
+it('keeps the launch receipt when a provider rebuilds instructions on a resumed start', () => {
+  const cursor = acpStructuredAgentDefinition(
+    ACP_LAUNCH_SPECS.find((spec) => spec.agent === 'cursor')!
+  )
+  const link: AgentSessionProviderHandleLink = {
+    handle: { transport: 'acp', agent: 'cursor', nativeId: 'resumed-chat' },
+    linkId: 'resumed-cursor',
+    origin: 'resumed',
+    mintedAtFence: 2,
+    observedAt: now
+  }
+  const record = agentSessionRecordFixture({
+    sessionId: 'cursor-chat',
+    provider: 'cursor',
+    instructionsKey: botRulesKey(oldRules)
+  })
+  const key = botRulesKey(newRules)
+  const opened = withOpenedAgentSessionInstructionsKey(
+    record,
+    { key, rebuilt: cursor.instructionsEachStart === true },
+    link
+  )
+  const held = agentSessionHeldInstructionsKey(opened, '["patch-epoch",18]')
+  expect(held).toBe(key)
+  const known = botLaunchedTurnRules({ ...newRules, delivered: true, rebuilt: true, recorded: key })
+  expect(withBotRulesUpdate(known, held, null, () => {})).toBeNull()
+})
+
+type CompactionAnswer = 'success' | 'failure' | 'repeat' | 'exit-after-boundary'
+
 async function sendCompaction(
   journal: SqlAgentSessionJournal,
   fence: number,
   provider: keyof typeof handles,
-  answer: 'success' | 'failure' | 'repeat'
+  answer: CompactionAnswer
 ): Promise<void> {
   const { sessionId } = journal.identity
   const { nativeId } = handles[provider]
@@ -329,6 +371,10 @@ async function sendCompaction(
                 message: { ...event.frame, session_id: nativeId },
                 observedAt: now + event.at
               })
+              if (answer === 'exit-after-boundary' && event.frame.subtype === 'compact_boundary') {
+                translator.handle({ type: 'ended', sessionId, reason: 'exited before result' })
+                break
+              }
               if (event.frame.type === 'result') {
                 break
               }

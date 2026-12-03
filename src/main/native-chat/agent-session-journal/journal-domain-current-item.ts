@@ -88,9 +88,9 @@ export function writeJournalDomainCurrentItem(
     input.stopSettle
   )
   let compactionRoot: string | undefined
-  if (body.kind === 'status' && body.compactionRoot !== undefined) {
-    const { compactionRoot: root, ...status } = body
-    compactionRoot = root
+  if (body.kind === 'status' && body.compactionEvidence !== undefined) {
+    const { compactionEvidence, ...status } = body
+    compactionRoot = compactionEvidence.root
     body = status
   }
   const item = capJournalToolOutput(

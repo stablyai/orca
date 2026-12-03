@@ -41,7 +41,6 @@ export type JournalSqlReads = AgentSessionJournalReads & {
     compareSubmissions: boolean
   ): Promise<JournalForkBoundary>
   savedContent(): Promise<JournalSavedContent>
-  providerCompaction(root: string): Promise<string | null>
   conversationOutline(budgetBytes: number): Promise<AgentSessionConversationOutline>
   requestFailure(kind: JournalRequestMark['kind'], id: string): Promise<AgentJournalSnapshot>
   runningRequest(

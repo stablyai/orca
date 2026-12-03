@@ -3,7 +3,6 @@ import type { ClaudeMessageJournalContext } from './claude-message-journaling'
 import { claudeText } from './claude-structured-item-translation'
 import type { AgentJournalItemIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import { agentSessionCompactionRoot } from '../../../../shared/agent-session/journal/agent-journal-status-item-fields'
-import type { AgentJournalPlainStatusItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 
 export function claudeCompactionIdentity(
   message: Record<string, unknown>
@@ -19,15 +18,6 @@ export function claudeCompactionIdentity(
     : null
 }
 
-export function claudeCompactionStatus(sessionId: string): AgentJournalPlainStatusItem {
-  return {
-    kind: 'status',
-    text: 'Context compacted',
-    presentation: 'compaction',
-    compactionRoot: agentSessionCompactionRoot('claude', sessionId)
-  }
-}
-
 export function journalClaudeCompaction(
   { sink, turn }: Pick<ClaudeMessageJournalContext, 'sink' | 'turn'>,
   message: Record<string, unknown>,
@@ -36,19 +26,25 @@ export function journalClaudeCompaction(
   if (message.type !== 'system' || message.subtype !== 'compact_boundary') {
     return false
   }
-  // Commands already publish their confirmed result; child compaction does not replace root history.
-  if (turn.command || !isRootClaudeFrame(message)) {
-    return true
-  }
   const identity = claudeCompactionIdentity(message)
   if (identity) {
-    // The boundary UUID upserts the same durable row on duplicate delivery or resume.
-    sink.appendItem(identity, claudeCompactionStatus(identity.sessionId), {
-      turnScope: turn.turnScope,
-      observedAt,
-      lifecycle: true
-    })
-    sink.publish()
+    // The command's visible result waits for settlement; its confirmed boundary survives exit.
+    sink.appendItem(
+      identity,
+      {
+        kind: 'status',
+        text: 'Context compacted',
+        presentation: 'compaction',
+        compactionEvidence: {
+          root: agentSessionCompactionRoot('claude', identity.sessionId),
+          ...(turn.command ? { evidenceOnly: true } : {})
+        }
+      },
+      { turnScope: turn.turnScope, observedAt, lifecycle: true }
+    )
+    if (!turn.command) {
+      sink.publish()
+    }
   }
   return true
 }

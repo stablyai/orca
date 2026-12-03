@@ -18,16 +18,13 @@ import { isRootClaudeFrame } from './claude-turn-opening'
 import type { ClaudeOpenTurn } from './claude-open-turn'
 import type { ClaudeUsageLimits } from '../journal/claude-usage-limits'
 import type { ClaudeAssistantFailures } from '../journal/claude-assistant-failures'
-import {
-  claudeCompactionIdentity,
-  claudeCompactionStatus
-} from '../journal/claude-journal-compactions'
+import { claudeCompactionIdentity } from '../journal/claude-journal-compactions'
 
 export type ClaudeCommandTurn = {
   identity: AgentJournalItemIdentity
   resultIdentity: AgentJournalItemIdentity
   sentUuid: string
-  compacted: ReturnType<typeof claudeCompactionIdentity>
+  compacted: AgentJournalItemIdentity | null
   interruptRequested: boolean
   failed: { detail?: ProviderDiagnostic } | null
   /** Limits that rejected this command while it ran; older account rejections cannot explain it. */
@@ -145,7 +142,7 @@ export function claudeCommandEnd(
       : {})
   }
   if (verdict.outcome === 'success') {
-    return { end, row: command.compacted && claudeCompactionStatus(command.compacted.sessionId) }
+    return { end, row: { kind: 'status', text: 'Context compacted', presentation: 'compaction' } }
   }
   // Provider fallback already renders error results.
   return verdict.failure && !shown

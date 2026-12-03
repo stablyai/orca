@@ -60,7 +60,7 @@ export class CodexJournalCompactions {
         text: 'Context compacted',
         presentation: 'compaction',
         ...(isRootAgentJournalItem(attribution)
-          ? { compactionRoot: agentSessionCompactionRoot('codex', event.threadId) }
+          ? { compactionEvidence: { root: agentSessionCompactionRoot('codex', event.threadId) } }
           : {})
       },
       attribution

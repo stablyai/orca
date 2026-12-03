@@ -183,7 +183,7 @@ export function acpCompactionEnd(
           text: 'Context compacted',
           presentation: 'compaction' as const,
           ...(verdict.outcome === 'success' && provider
-            ? { compactionRoot: agentSessionCompactionRoot(provider, input.thread) }
+            ? { compactionEvidence: { root: agentSessionCompactionRoot(provider, input.thread) } }
             : {})
         }
       : {

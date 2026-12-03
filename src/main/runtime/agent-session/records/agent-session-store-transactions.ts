@@ -1,5 +1,6 @@
 import { AgentSessionConversationKeyIndexes } from './agent-session-conversation-key-index'
 import { AgentSessionRecordsChanged } from './agent-session-records-changed'
+import { withoutInstructionsOnlyWrites } from './agent-session-instructions-receipt'
 import { AgentSessionLeaseHolderIndex } from './agent-session-lease-holder-index'
 import type { AgentSessionClearIndex } from './agent-session-record-lineage'
 import {
@@ -316,7 +317,7 @@ export class AgentSessionStoreTransactions {
       if (heldBefore !== heldNow) {
         this.heldChangeListeners.forEach((listener) => listener())
       }
-      this.recordsChanged.notify(writes)
+      this.recordsChanged.notify(withoutInstructionsOnlyWrites(writes, published, draft))
     }
   }
 }

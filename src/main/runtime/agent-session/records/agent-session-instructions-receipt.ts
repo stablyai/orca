@@ -1,5 +1,6 @@
 // The receipt that a provider context holds the host's current instructions, written only once the
 // agent took the turn that carried them, by the owner that sent them, into the same context.
+import { isDeepStrictEqual } from 'node:util'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import {
   agentSessionProviderHandleChainHead,
@@ -7,6 +8,8 @@ import {
 } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import { agentSessionProviderHandleRoot } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 import { agentSessionCompactionRoot } from '../../../../shared/agent-session/journal/agent-journal-status-item-fields'
+import type { AgentSessionStoreRowWrites } from '../../../native-chat/agent-session-journal/journal-writer-store-row-changes'
+import type { AgentSessionStoreState } from './agent-session-store-state'
 
 /** Which provider context a record names: a /clear, a rewind or another provider conversation (a
  *  new handle root; a moved resume cursor is the same one) starts another. */
@@ -105,4 +108,34 @@ export function withOpenedAgentSessionInstructionsKey(
 export function withoutAgentSessionInstructionsKey(record: AgentSessionRecord): AgentSessionRecord {
   const { instructionsKey: _key, instructionsDelivery: _delivery, ...rest } = record
   return rest
+}
+
+/** Publishing a same-key compaction receipt would needlessly rebuild the orchestration graph. */
+export function withoutInstructionsOnlyWrites(
+  writes: AgentSessionStoreRowWrites,
+  previous: Pick<AgentSessionStoreState, 'records'>,
+  next: Pick<AgentSessionStoreState, 'records'>
+): AgentSessionStoreRowWrites {
+  const { upsert } = writes.records
+  const changed = upsert.filter(([id]) => {
+    const before = previous.records.get(id)
+    const after = next.records.get(id)
+    const delivery = after?.instructionsDelivery
+    const prior = before?.instructionsDelivery
+    return !(
+      before &&
+      after &&
+      before.instructionsKey === after.instructionsKey &&
+      delivery?.kind === 'turn' &&
+      delivery.compaction !== null &&
+      (prior?.kind !== 'turn' || prior.compaction !== delivery.compaction) &&
+      isDeepStrictEqual(
+        { ...before, instructionsDelivery: undefined },
+        { ...after, instructionsDelivery: undefined }
+      )
+    )
+  })
+  return changed.length === upsert.length
+    ? writes
+    : { ...writes, records: { ...writes.records, upsert: changed } }
 }
