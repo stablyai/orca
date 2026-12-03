@@ -3,10 +3,11 @@ import { lazyZodSchema } from './schema/lazy-zod-schema'
 import {
   CONNECTOR_ASKER_PLACE_KINDS,
   ConnectorAskerVia,
+  ConnectorSlackRequester,
+  withoutInvalidSlackRequester,
   type ConnectorAsker
 } from './connector-asker-contract'
 import { CONNECTOR_SOURCES, type ConnectorSource } from './connectors/external-conversation-link'
-import { ConnectorSlackRequester, withoutInvalidSlackRequester } from './connector-asker-contract'
 
 /** A message someone without access wrote in the thread, held until this one carried it. */
 export type ConnectorNoAccessLine = { name?: string; text: string }

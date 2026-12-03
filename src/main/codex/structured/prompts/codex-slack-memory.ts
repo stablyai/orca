@@ -1,33 +1,40 @@
 import { z } from 'zod'
+import { lazyZodSchema, unwrapLazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
 import { botMemoryDate } from '../../../../shared/bot-memory-lines'
 import type { SlackExecutionMemory } from '../../../native-chat/agent-session-wire/operations/slack-execution-authority'
 import type { CodexAppServerServerRequest } from '../../app-server/codex-app-server-connection-types'
 
-const Arguments = z.strictObject({
-  operation: z.enum(['read', 'remember', 'forget']),
-  topic: z
-    .string()
-    .max(64)
-    .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/)
-    .optional(),
-  fact: z.string().trim().min(1).max(2_000).optional()
-})
+const Arguments = lazyZodSchema(() =>
+  z.strictObject({
+    operation: z.enum(['read', 'remember', 'forget']),
+    topic: z
+      .string()
+      .max(64)
+      .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/)
+      .optional(),
+    fact: z.string().trim().min(1).max(2_000).optional()
+  })
+)
 
 export const CODEX_SLACK_MEMORY_TOOL = {
   type: 'function' as const,
   name: 'orca_slack_memory',
   description:
     'Read or update the verified Slack requester’s memory. Read accepts an optional topic. Remember and forget require fact and accept an optional topic.',
-  inputSchema: z.toJSONSchema(Arguments, { io: 'input' })
+  get inputSchema() {
+    return z.toJSONSchema(unwrapLazyZodSchema(Arguments), { io: 'input' })
+  }
 }
 
-const Call = z.object({
-  threadId: z.string(),
-  turnId: z.string(),
-  namespace: z.null().optional(),
-  tool: z.literal(CODEX_SLACK_MEMORY_TOOL.name),
-  arguments: Arguments
-})
+const Call = lazyZodSchema(() =>
+  z.object({
+    threadId: z.string(),
+    turnId: z.string(),
+    namespace: z.null().optional(),
+    tool: z.literal(CODEX_SLACK_MEMORY_TOOL.name),
+    arguments: Arguments
+  })
+)
 
 function result(success: boolean, text: string) {
   return { success, contentItems: [{ type: 'inputText' as const, text }] }
