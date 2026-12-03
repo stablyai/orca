@@ -53,8 +53,9 @@ export type FollowUpContext = Pick<
 export function planWorkerFollowUp(
   db: OrchestrationDb,
   dispatchId: string,
-  type: MessageType = 'status'
+  params: { type?: MessageType; interrupt?: boolean } | MessageType = 'status'
 ): WorkerFollowUpPlan | undefined {
+  const type = typeof params === 'string' ? params : (params.type ?? 'status')
   return planSemanticWorkerFollowUp(
     dispatchId,
     db.getDispatchContextById(dispatchId),

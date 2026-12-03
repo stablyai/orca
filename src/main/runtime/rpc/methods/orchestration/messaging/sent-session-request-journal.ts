@@ -70,7 +70,7 @@ export function sentSessionRequestRouting(
   caller: OrchestrationEntryCaller | undefined,
   params: { type?: MessageRow['type']; subject: string; interrupt?: boolean }
 ) {
-  const plan = (id: string) => planWorkerFollowUp(runtime.getOrchestrationDb(), id, params.type)
+  const plan = (id: string) => planWorkerFollowUp(runtime.getOrchestrationDb(), id, params)
   let preliminary: { id: string; result: ReturnType<typeof plan> } | undefined
   const capture = captureSentSessionRequest(runtime, to, caller, params, (id) => {
     const result = plan(id)
