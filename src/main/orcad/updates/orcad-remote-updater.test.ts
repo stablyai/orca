@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -296,7 +297,7 @@ describe('operation ownership', () => {
       const bin = await mkdtemp(join(tmpdir(), 'orcad-probe-bin-'))
       cleanups.push(() => rm(bin, { recursive: true, force: true }))
       const pids = join(bin, 'pids')
-      await writeFile(join(bin, 'sh'), `#!/bin/sh\nsleep 300 &\necho "$$ $!" > ${pids}\nwait\n`, {
+      await writeFile(join(bin, 'sh'), `#!/bin/sh\nsleep 300 &\necho "$$ $!" > '${pids}'\nwait\n`, {
         mode: 0o755
       })
       const path = process.env.PATH
@@ -308,7 +309,8 @@ describe('operation ownership', () => {
       await server.download()
 
       const installing = server.updater.install('runtime')
-      const refused = expect(installing).rejects.toThrow()
+      // Cancelled, which is not the same as the staged build being incomplete.
+      const refused = expect(installing).rejects.toThrow(/stopping/)
       await vi.waitFor(() => expect(existsSync(pids)).toBe(true))
       const [shell, child] = (await readFile(pids, 'utf8')).trim().split(' ').map(Number)
       expect(() => process.kill(child, 0)).not.toThrow()
@@ -316,10 +318,13 @@ describe('operation ownership', () => {
       await server.updater.close()
       await refused
 
+      // An exited process nobody has reaped yet still answers a signal; it runs nothing.
       const gone = (pid: number): boolean => {
         try {
           process.kill(pid, 0)
-          return false
+          return /^\s*Z/.test(
+            execFileSync('ps', ['-o', 'stat=', '-p', String(pid)], { encoding: 'utf8' })
+          )
         } catch {
           return true
         }
@@ -327,7 +332,11 @@ describe('operation ownership', () => {
       await vi.waitFor(() => expect([gone(shell), gone(child)]).toEqual([true, true]))
       expect(existsSync(server.intentPath)).toBe(false)
       // The staged build is still there for the next start: a cancelled probe proves nothing missing.
-      expect(server.state()).toBe('error')
+      expect(server.updater.getSnapshot('runtime').status).toMatchObject({
+        state: 'error',
+        failurePhase: 'install',
+        message: expect.stringMatching(/stopping/)
+      })
     }
   )
 })
