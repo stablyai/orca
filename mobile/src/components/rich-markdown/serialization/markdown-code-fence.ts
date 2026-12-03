@@ -22,8 +22,8 @@ export function codeFenceFor(code: string, minimumLength = 3): string {
 
 /** The run a line opens a block with, and the language it names, or null when it opens none. */
 export function openingFence(line: string): { fence: string; language: string } | null {
-  const match = line.match(/^(`{3,})([^\s`]*)\s*$/)
-  return match ? { fence: match[1]!, language: match[2] ?? '' } : null
+  const match = line.match(/^(`{3,})([^`]*)$/)
+  return match ? { fence: match[1]!, language: match[2]!.trim() } : null
 }
 
 /** Only a bare run at least as long as the opening one closes the block it opened. */

@@ -74,6 +74,20 @@ const AccountProviderRateLimitsSchema = ProviderRateLimitsSchema.extend({
   provider: z.enum(['claude', 'codex'])
 })
 
+export const AccountUsageDeltaSchema = z.object({
+  rosterRevision: TimestampSchema,
+  updates: z.array(
+    z
+      .object({
+        provider: z.enum(['claude', 'codex']),
+        accountId: AccountIdSchema.nullable(),
+        rateLimits: AccountProviderRateLimitsSchema,
+        isFetching: z.boolean()
+      })
+      .refine((update) => update.provider === update.rateLimits.provider)
+  )
+})
+
 const InactiveAccountUsageSchema = z
   .object({
     accountId: AccountIdSchema,

@@ -14,7 +14,6 @@ import {
   type ClaudeAuthPreparationResolver,
   type OpenCodeGoRateLimitConfig,
   type MiniMaxRateLimitConfig,
-  type AntigravityUsageEnabledResolver,
   type ClaudeOAuthUsageEnabledResolver,
   type MuseUsageEnabledResolver,
   type ProviderUsagePolicyResolver,
@@ -33,6 +32,7 @@ import {
 import type { InactiveClaudeAccount } from '../providers/claude/claude-managed-account-usage'
 import type { RateLimitState } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { NetworkProxySettings } from '../../../shared/network/network-proxy'
+import type { AccountStreamUsage } from './service-state'
 
 export class RateLimitService extends RateLimitServiceTargetUsageRead {
   private lastOwnerReturnAt = Number.NEGATIVE_INFINITY
@@ -124,31 +124,33 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
   }
 
   reconcileProviderUsage(options: { triggerRefresh?: boolean } = {}): boolean {
-    const { nextState, stateChanged, reEnabled } = this.providerUsageGate.reconcileState(
-      this.state,
-      this.usageViewers > 0,
-      (provider) => {
+    const { nextState, stateChanged, reEnabled, configuredOnlyChanged } =
+      this.providerUsageGate.reconcileState(this.state, this.usageViewers > 0, (provider) => {
         this.activeFailureStreakByProvider[provider] = 0
-      }
-    )
+        if (provider === 'antigravity') {
+          this.antigravityFetchQueued = null
+        }
+      })
 
     if (stateChanged) {
       this.updateState(nextState)
     }
-    if (options.triggerRefresh !== false && reEnabled && this.shouldBackgroundPoll()) {
+    if (
+      options.triggerRefresh !== false &&
+      (reEnabled || configuredOnlyChanged) &&
+      this.shouldBackgroundPoll()
+    ) {
       if (this.isFetching) {
-        if (this.getActiveWindowRefreshPlan(Date.now()).kind !== 'none') {
+        if (configuredOnlyChanged || this.getActiveWindowRefreshPlan(Date.now()).kind !== 'none') {
           this.fullFetchQueued ??= { force: false }
         }
+      } else if (configuredOnlyChanged) {
+        void this.fetchAll().catch(() => {})
       } else {
         void this.refreshIfWatched()
       }
     }
     return reEnabled
-  }
-
-  setAntigravityUsageEnabledResolver(resolver: AntigravityUsageEnabledResolver): void {
-    this.antigravityUsageEnabledResolver = resolver
   }
 
   setAntigravityFetchTarget(target: LocalAccountRuntimeTarget): void {
@@ -162,17 +164,12 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
     this.abortAntigravityUsageFetch()
     this.antigravityFetchGeneration += 1
     this.activeFailureStreakByProvider.antigravity = 0
-    if (this.state.antigravity !== null) {
-      this.updateState({ ...this.state, antigravity: null })
-    }
-  }
-
-  discardAntigravityUsage(): void {
-    this.abortAntigravityUsageFetch()
-    this.antigravityFetchGeneration += 1
-    this.activeFailureStreakByProvider.antigravity = 0
-    if (this.state.antigravity !== null) {
-      this.updateState({ ...this.state, antigravity: null })
+    this.providerUsageGate.clearSuspendedReading('antigravity')
+    const nextAntigravity = this.isProviderUsageEnabled('antigravity')
+      ? null
+      : providerDisabledUsageSnapshot('antigravity')
+    if (this.state.antigravity !== nextAntigravity) {
+      this.updateState({ ...this.state, antigravity: nextAntigravity })
     }
   }
 
@@ -194,6 +191,7 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
     this.detachWindowListeners?.()
     this.mainWindow = mainWindow
     const refreshOnResume = (): void => {
+      this.flushDesktopUsage()
       void this.refreshIfWatched()
     }
     // Replacing windows must also detach the old closed listener.
@@ -210,6 +208,7 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
       }
       if (this.mainWindow === mainWindow) {
         this.mainWindow = null
+        this.usagePublication.clearDesktop()
       }
     }
     mainWindow.on('focus', refreshOnResume)
@@ -265,6 +264,7 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
 
   stop(): void {
     this.publicationStopped = true
+    this.usagePublication.clear()
     this.abortActiveFetchCycle()
     this.clearQueuedFetches()
     this.inactiveClaudeFetching.clear()
@@ -278,30 +278,37 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
   }
 
   async getState(): Promise<RateLimitState> {
+    return (await this.getStateForAccountStream()).rateLimits
+  }
+
+  async getStateForAccountStream(): Promise<AccountStreamUsage> {
     const [minimaxCookieConfigured, minimaxApiKeyConfigured, zcodePlanApiKeyConfigured] =
       await Promise.all([hasMiniMaxSessionCookie(), hasMiniMaxApiKey(), hasZcodePlanApiKey()])
     this.pruneInactiveClaudeState()
     this.pruneInactiveCodexState()
     return {
-      ...this.state,
-      // Filesystem-stored cookie presence keeps MiniMax visible across renderer reloads.
-      minimaxCookieConfigured,
-      minimaxApiKeyConfigured,
-      zcodePlanApiKeyConfigured,
-      opencodeGoApiKeyConfigured: this.openCodeGoApiKeyConfigured,
-      grokAuthConfigured: this.grokAuthConfigured,
-      cursorAuthConfigured: this.cursorAuthConfigured,
-      claudeTarget: this.claudeFetchTarget,
-      codexTarget: this.codexFetchTarget,
-      inactiveClaudeAccounts: this.buildInactiveArray(
-        this.inactiveClaudeCache,
-        this.inactiveClaudeFetching
-      ),
-      inactiveCodexAccounts: this.buildInactiveArray(
-        this.inactiveCodexCache,
-        this.inactiveCodexFetching
-      ),
-      antigravityAccounts: []
+      usageRevision: this.usagePublication.revision,
+      rateLimits: {
+        ...this.state,
+        // Filesystem-stored cookie presence keeps MiniMax visible across renderer reloads.
+        minimaxCookieConfigured,
+        minimaxApiKeyConfigured,
+        zcodePlanApiKeyConfigured,
+        opencodeGoApiKeyConfigured: this.openCodeGoApiKeyConfigured,
+        grokAuthConfigured: this.grokAuthConfigured,
+        cursorAuthConfigured: this.cursorAuthConfigured,
+        claudeTarget: this.claudeFetchTarget,
+        codexTarget: this.codexFetchTarget,
+        inactiveClaudeAccounts: this.buildInactiveArray(
+          this.inactiveClaudeCache,
+          this.inactiveClaudeFetching
+        ),
+        inactiveCodexAccounts: this.buildInactiveArray(
+          this.inactiveCodexCache,
+          this.inactiveCodexFetching
+        ),
+        antigravityAccounts: []
+      }
     }
   }
 }

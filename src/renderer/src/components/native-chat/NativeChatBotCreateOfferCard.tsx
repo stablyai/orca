@@ -14,6 +14,7 @@ import { BotAvatar, BotAvatarTile } from '../bots/BotAvatar'
 import { BOT_MASCOT_URLS } from '../bots/bot-mascots'
 import { botErrorMessage } from '../bots/bot-presentation'
 import { isBotMascotId } from '../../../../shared/bot-avatar'
+import { botInitial } from '../../../../shared/bots/bot-avatar-fallback'
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
 import { AgentIcon } from '../agent/icons/AgentIcon'
 import { StateIndicatorTooltip } from '../agent/status/StateIndicatorTooltip'
@@ -138,13 +139,7 @@ export function ProposalAvatar({
 }): React.JSX.Element {
   const src =
     proposal.mascot && isBotMascotId(proposal.mascot) ? BOT_MASCOT_URLS[proposal.mascot] : null
-  return (
-    <BotAvatarTile
-      src={src}
-      fallback={proposal.name.slice(0, 1).toUpperCase()}
-      className={className}
-    />
-  )
+  return <BotAvatarTile src={src} fallback={botInitial(proposal.name)} className={className} />
 }
 
 /** What a proposed bot would watch, do and report, under its card's Details. */

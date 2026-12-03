@@ -103,7 +103,13 @@ export async function parseAgentSessionFile(
         messages
       )
     case 'antigravity':
-      return parseAntigravitySessionFile(candidate.file, platform, messages)
+      return parseAntigravitySessionFile(
+        candidate.file,
+        platform,
+        messages,
+        signal,
+        onSkippedRecords
+      )
     case 'copilot':
       return parseCopilotSessionFile(candidate.file, platform, messages)
     case 'cursor':

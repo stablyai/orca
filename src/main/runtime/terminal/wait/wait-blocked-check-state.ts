@@ -4,7 +4,7 @@ import type { TerminalTailWaitState } from './terminal-wait-tail-state'
 
 // New-chunk/short-carry prompt matches bypass throttling so blocked status publishes immediately.
 const WAIT_BLOCKED_KEYWORD_PATTERN =
-  /press enter|press t to trust|do you trust|trust this|trusted workspace|permission required|requires permission|allow once|allow always|update available|choose working directory|codex just got an upgrade|hooks need review/i
+  /press enter|press t to trust|do you trust|trust this|trusted workspace|permission required|requires permission|allow once|allow always|update available|choose working directory|codex just got an upgrade|hooks need review|esc to dismiss/i
 
 const WAIT_BLOCKED_KEYWORD_CARRY_CHARS = 31
 
