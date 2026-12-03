@@ -8,7 +8,9 @@ import {
   sharedCodexServersEnabled
 } from '../../codex/app-server/shared-servers/codex-shared-server-rollout'
 import {
+  cachedRolloutConfig,
   latestRolloutConfig,
+  loadCachedRolloutConfig,
   onRolloutConfigReceived,
   parseRolloutConfig,
   recordRolloutPayload,
@@ -39,6 +41,23 @@ vi.mock('../../persistence/loading-store/user-data-path', () => ({
 
 const flags = (entry: unknown) =>
   parseRolloutConfig({ rollout: { version: 1, flags: { 'mac-menu-bar-helper': entry } } })
+
+it('ignores an oversized rollout cache before parsing it at launch', async () => {
+  userData.dir = mkdtempSync(join(tmpdir(), 'rollout-flags-'))
+  resetRolloutConfigForTests()
+  try {
+    writeFileSync(
+      join(userData.dir, 'rollout-flags.json'),
+      ' '.repeat(64 * 1024) + '{"shared-codex-servers":{"state":"on"}}'
+    )
+    await loadCachedRolloutConfig()
+    expect(cachedRolloutConfig()).toBeNull()
+  } finally {
+    rmSync(userData.dir, { recursive: true, force: true })
+    userData.dir = '/nonexistent'
+    resetRolloutConfigForTests()
+  }
+})
 
 it.runIf(process.platform !== 'win32')(
   'keeps the launch assignment for implicit Codex settings and honors a live opt-out',

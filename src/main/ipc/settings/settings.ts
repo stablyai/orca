@@ -8,7 +8,10 @@ import { applyAutomaticUpdatesSetting } from '../../updater/updater-service-slot
 import { readSettingsWithRuntimeEnvironmentPreference } from '../runtime-environments/catalog/runtime-environment-preference'
 import { getRuntimeEnvironmentRegistryRoot } from '../runtime-environments/catalog/runtime-environment-registry-root'
 import { keepMainRecordedPREntries } from '../../github/pull-requests/refresh/main-recorded-pr-entries'
-import { withEffectiveSharedCodexServersSetting } from '../../codex/app-server/shared-servers/codex-shared-server-rollout'
+import {
+  sharedCodexServersEnabled,
+  withEffectiveSharedCodexServersSetting
+} from '../../codex/app-server/shared-servers/codex-shared-server-rollout'
 
 const registryRoot = getRuntimeEnvironmentRegistryRoot
 
@@ -29,15 +32,20 @@ export function registerSettingsHandlers(
     }
   })
 
-  store.onSettingsChanged((updates, _settings, originWebContentsId) => {
+  store.onSettingsChanged((updates, settings, originWebContentsId) => {
     if ('automaticUpdateMode' in updates || 'automaticUpdates' in updates) {
       applyAutomaticUpdatesSetting()
     }
+    const rendererUpdates =
+      'experimentalSharedCodexServers' in updates ||
+      'experimentalSharedCodexServersUserSet' in updates
+        ? { ...updates, experimentalSharedCodexServers: sharedCodexServersEnabled(settings) }
+        : updates
     for (const window of BrowserWindow.getAllWindows()) {
       const isOrigin =
         originWebContentsId !== undefined && window.webContents.id === originWebContentsId
       if (!window.isDestroyed() && !isOrigin) {
-        window.webContents.send('settings:changed', updates)
+        window.webContents.send('settings:changed', rendererUpdates)
       }
     }
   })
