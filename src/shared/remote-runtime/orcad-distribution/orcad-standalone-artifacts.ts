@@ -23,7 +23,6 @@ const STANDALONE_COMMON_FILES: readonly string[] = [
   'worker-thread-child-process-entry.js',
   'claude-profile-setup-worker-entry.js',
   'claude-conversation-fork-worker-entry.js',
-  'journal-claude-import-worker-entry.js',
   'usage-scan-worker-entry.js',
   'stt-worker.js',
   'google-pdf-text-worker-entry.js',
