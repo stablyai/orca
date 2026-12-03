@@ -1,0 +1,93 @@
+import { copyFile, mkdir, mkdtemp, stat, symlink } from 'node:fs/promises'
+import { basename, join } from 'node:path'
+import { copyPath } from '../../shared/copy-path'
+import {
+  ensureOwnedTempStagingRoot,
+  removeOwnedDirectory,
+  sweepExpiredOwnedDirectories
+} from '../filesystem/owned-temp-staging-root'
+import { inspectProcessSignal } from '../daemon/endpoint/identity/daemon-process-inspection'
+import { ANTIGRAVITY_ACP_HOME } from '../../shared/agent-session/lifecycle/provider-handles/antigravity-session-origin'
+
+// A crashed host's stdio child can briefly outlive it while its supervisor drains.
+const CRASH_GRACE_MS = 5 * 60_000
+
+/** An isolated home may contain a login. Only reap private runs whose creating host is gone. */
+export async function agyDiscoveryFolder(dataDirectory: string) {
+  const root = join(dataDirectory, 'agy-discovery')
+  if (!(await ensureOwnedTempStagingRoot(root))) {
+    throw new Error('Antigravity discovery needs a private directory')
+  }
+  await sweepExpiredOwnedDirectories(root, {
+    nowMs: Date.now(),
+    ttlMs: CRASH_GRACE_MS,
+    ownsEntry: (name) => {
+      const match = /^run-([1-9]\d*)-[a-zA-Z0-9._-]{6}$/.exec(name)
+      return match !== null && inspectProcessSignal(Number(match[1])) === 'missing'
+    }
+  })
+  const path = await mkdtemp(join(root, `run-${process.pid}-`))
+  return {
+    path,
+    remove: () =>
+      removeOwnedDirectory(path).catch((error: unknown) => {
+        console.warn('[antigravity] discovery folder could not be removed:', error)
+      })
+  }
+}
+
+function isMissing(error: unknown): boolean {
+  return (
+    error instanceof Error &&
+    'code' in error &&
+    (error.code === 'ENOENT' || error.code === 'ENOTDIR')
+  )
+}
+
+function ignoreMissing(error: unknown): void {
+  if (!isMissing(error)) {
+    throw error
+  }
+}
+
+/** agy recovers interrupted turns on startup. Give probes the account's inputs but never its
+ *  conversation store; a refresh of a copied file credential must not rewrite the live login. */
+export async function agyDiscoveryHomeArgs(folder: string, sourceHome?: string): Promise<string[]> {
+  const home = join(folder, 'agy-home')
+  const appData =
+    !sourceHome || basename(sourceHome) === '.gemini' ? 'antigravity-cli' : ANTIGRAVITY_ACP_HOME
+  const target = join(home, appData)
+  await mkdir(target, { recursive: true, mode: 0o700 })
+  // agy writes migration markers and configuration here even during discovery.
+  await mkdir(join(home, 'config'), { mode: 0o700 })
+  if (sourceHome) {
+    const from = join(sourceHome, appData)
+    for (const path of [join('config', 'skills'), 'skills', join(appData, 'skills')]) {
+      const directory = join(sourceHome, path)
+      try {
+        if ((await stat(directory)).isDirectory()) {
+          await symlink(
+            directory,
+            join(home, path),
+            process.platform === 'win32' ? 'junction' : 'dir'
+          )
+        }
+      } catch (error) {
+        // A junction cannot target a network home; the probe still answers without those skills.
+        if (!isMissing(error)) {
+          console.warn('[antigravity] user skills not linked into the discovery home:', error)
+        }
+      }
+    }
+    for (const file of ['settings.json', 'antigravity-oauth-token']) {
+      await copyFile(join(from, file), join(target, file)).catch(ignoreMissing)
+    }
+    // agy uses the age of its keyring-timeout marker to decide which credential store to read.
+    const marker = join('cache', 'antigravity-keyring-unavailable')
+    await copyPath(join(from, marker), join(target, marker), {
+      preserveTimestamps: true,
+      dereference: true
+    }).catch(ignoreMissing)
+  }
+  return ['--gemini-dir', home, '--app-data-dir', appData]
+}

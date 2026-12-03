@@ -11,10 +11,12 @@ import { acpPermissionPresentation } from '../requests/acp-timeline-requests'
 import type { ToolCallUpdate } from '../generated/acp-protocol.generated'
 import { pendingAcpResolution, type AcpDialect, type AcpRequestPresentation } from './acp-dialect'
 import { acpReplyNoticeFailure } from './acp-reply-notice-failure'
+import { antigravityChildUpdate } from './antigravity-child-sessions'
 import {
   ANTIGRAVITY_POISONED_MODEL_MESSAGE,
   antigravityExecutorErrorWords,
   isAntigravityPlaceholderModel,
+  isAntigravityProviderFailureNotice,
   isAntigravityUnknownModelIdError,
   isAntigravityUnknownPlaceholderModelError
 } from './antigravity-executor-error'
@@ -191,12 +193,10 @@ function promptErrorDetail(error: AcpAgentError): string | undefined {
 // agy 1.5+ retries an empty model reply until it gets output, sending this text each time.
 const RETRY_NOTICE = /^\s*\u26a0 (Model produced invalid output\.)\s*$/
 
-// Notices that end a turn as failed: agy's when a request outlived its OAuth token, its
-// executor-error line when it couldn't run the turn at all (a rejected Gemini API key, quota, a
-// server error, a poisoned model key), and the one when it could not rebuild its agent, whose
-// reason may span lines; Orca's server answers a rejected key or missing gcloud credentials the same way.
+// Non-warning failure notices from agy or Orca's server: rejected key, missing gcloud
+// credentials, or an agent it could not rebuild (whose reason may span lines).
 const TURN_FAILURE_NOTICE =
-  /^(?:\u26a0 (?:UNAUTHENTICATED \(code 401\)|agent executor error|failed to construct executor): [^\n]*|API key not valid\. Please pass a valid API key\.|Agent execution error: failed to create Gemini client: [^\n]*|Agent connection was lost and could not be re-established: Failed to rebuild agent: [\s\S]*)$/
+  /^(?:API key not valid\. Please pass a valid API key\.|Agent execution error: failed to create Gemini client: [^\n]*|Agent connection was lost and could not be re-established: Failed to rebuild agent: [\s\S]*)$/
 // agy drops a session whose agent it cannot rebuild; later prompts find no session.
 const REBUILD_FAILED = 'Failed to rebuild agent: '
 
@@ -205,6 +205,7 @@ const FAILURE_NOTICE = {
   test: (text: string) => {
     const notice = text.trim()
     return (
+      isAntigravityProviderFailureNotice(notice) ||
       TURN_FAILURE_NOTICE.test(notice) ||
       isAntigravityQuotaNotice(notice) ||
       (notice.startsWith('\u26a0 ') && isCorruptedThoughtSignature(notice))
@@ -233,6 +234,8 @@ export const ANTIGRAVITY_ACP_DIALECT: AcpDialect = {
     warnedApproval(method, params),
   // Calls past WaitMsBeforeAsync, subagents and schedules finish after end_turn (#40447).
   reactiveWakeups: true,
+  // agy emits usage_update once per model step; wakeups inside an open prompt start a new step.
+  usageEndsModelStep: true,
   // Older releases end the turn while subagents run; before 1.5.10 results wait for a prompt (#52194).
   outdatedBelow: { version: '1.5.15', notice: 'antigravity-outdated' },
   normalizeToolUpdate,
@@ -264,6 +267,7 @@ export const ANTIGRAVITY_ACP_DIALECT: AcpDialect = {
   // Not marked signed out: agy may already hold a refreshed token for the next prompt. A Google API
   // error leads with Google's sentence, its full line under Details.
   notification: (method, params, at) =>
+    antigravityChildUpdate(method, params) ??
     acpReplyNoticeFailure(method, params, FAILURE_NOTICE, {}, (notice) =>
       noticeFailure(notice, at)
     ),
@@ -284,6 +288,8 @@ export const ANTIGRAVITY_ACP_DIALECT: AcpDialect = {
     reported.filter(({ name }) => name === command.name).length === 1,
   // Logout would clear the account shared by every Antigravity chat on this host.
   withheldCommands: ['logout'],
+  // agy acp yields an active prompt on a concurrent session/prompt without cancelling background work.
+  promptSteers: true,
   // agy's compaction usage_update carries the summarization call's pre-compaction total.
   compactionUsageIsStale: true,
   familyEfforts: antigravityFamilyEfforts,

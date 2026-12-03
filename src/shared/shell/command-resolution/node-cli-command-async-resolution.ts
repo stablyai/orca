@@ -1,7 +1,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { homedir } from 'node:os'
 import { PromiseSettlementWaiters } from '../../concurrency/promise-settlement-waiters'
-import { runCliFsReadsAsync } from './cli-fs-reads'
+import { runCliFsReadsAsync, type AsyncCliFsReadOptions } from './cli-fs-reads'
 import {
   cliCommandLookup,
   cliRuntimePathPairing,
@@ -9,10 +9,11 @@ import {
   type ResolveCommandOptions
 } from './node-cli-command-resolution'
 
-export type AsyncResolveCommandOptions = ResolveCommandOptions & {
-  /** Partitions pass-scoped dedup so distinct caller modes (e.g. generic vs WSL opt-in) never share entries. */
-  lookupScope?: string
-}
+export type AsyncResolveCommandOptions = ResolveCommandOptions &
+  AsyncCliFsReadOptions & {
+    /** Partitions pass-scoped dedup so distinct caller modes (e.g. generic vs WSL opt-in) never share entries. */
+    lookupScope?: string
+  }
 
 type PassLookupEntry<T> = {
   readonly controller: AbortController
@@ -46,6 +47,7 @@ function lookupPassKey(commandName: string, options: AsyncResolveCommandOptions)
     homePath,
     Boolean(options.skipPathSearch),
     Boolean(options.installDirAllowed),
+    Boolean(options.skipWindowsAppExecutionAliases),
     options.lookupScope ?? null
   ])
 }
@@ -138,10 +140,10 @@ export function resolveCliCommandAsync(
   const pass = activeLookupPass.getStore()
   if (pass?.open) {
     return runWithLookupPass(pass.cliEntries, commandName, options, (signal) =>
-      runCliFsReadsAsync(cliCommandLookup(commandName, options), signal)
+      runCliFsReadsAsync(cliCommandLookup(commandName, options), { ...options, signal })
     )
   }
-  return runCliFsReadsAsync(cliCommandLookup(commandName, options), options.signal)
+  return runCliFsReadsAsync(cliCommandLookup(commandName, options), options)
 }
 
 /** resolveExecutableCommand with every filesystem read off the event loop. */
@@ -152,17 +154,17 @@ export function resolveExecutableCommandAsync(
   const pass = activeLookupPass.getStore()
   if (pass?.open) {
     return runWithLookupPass(pass.executableEntries, command, options, (signal) =>
-      runCliFsReadsAsync(executableCommandLookup(command, options), signal)
+      runCliFsReadsAsync(executableCommandLookup(command, options), { ...options, signal })
     )
   }
-  return runCliFsReadsAsync(executableCommandLookup(command, options), options.signal)
+  return runCliFsReadsAsync(executableCommandLookup(command, options), options)
 }
 
 /** withCliRuntimeOnPath with every filesystem read off the event loop. */
 export function withCliRuntimeOnPathAsync<T extends NodeJS.ProcessEnv>(
   commandPath: string,
   env: T,
-  options: Pick<ResolveCommandOptions, 'platform' | 'signal'> = {}
+  options: Pick<ResolveCommandOptions, 'platform'> & AsyncCliFsReadOptions = {}
 ): Promise<T> {
-  return runCliFsReadsAsync(cliRuntimePathPairing(commandPath, env, options), options.signal)
+  return runCliFsReadsAsync(cliRuntimePathPairing(commandPath, env, options), options)
 }

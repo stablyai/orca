@@ -20986,6 +20986,7 @@
         "recent": "Recientes",
         "send": "Enviar",
         "alternateSteerHint": "{{shortcut}} para enviar ahora",
+        "alternateInterruptHint": "{{shortcut}} para interrumpir y enviar",
         "previewQueue": "Poner en cola",
         "previewSteer": "Enviar ahora",
         "previewSteerQueued": "Enviar el siguiente ahora",
@@ -21489,6 +21490,8 @@
         "steer": "Enviar ahora",
         "send": "Enviar",
         "steerHint": "Enviar ahora, mientras el agente sigue trabajando",
+        "interrupt": "Interrumpir y enviar",
+        "interruptHint": "Detener el turno actual del agente y enviar este mensaje ahora",
         "sendHint": "Enviar este mensaje ahora",
         "delete": "Eliminar",
         "editMessage": "Editar mensaje",
@@ -21964,15 +21967,6 @@
         "renameSessionTerminal": "Renombrar la sesión en la terminal",
         "timelineTerminal": "Explorar la cronología de la sesión en la terminal",
         "exportTerminal": "Exportar la sesión en la terminal"
-      },
-      "modelDescriptions": {
-        "grok_4_7": "El modelo de vanguardia más reciente de xAI",
-        "grok_4_6": "El modelo de vanguardia anterior de xAI",
-        "grok_4_5": "Un modelo de vanguardia anterior de xAI",
-        "fable": "El más capaz para las tareas más difíciles y largas",
-        "opus": "Ideal para tareas cotidianas y complejas",
-        "sonnet": "Eficiente para tareas rutinarias",
-        "haiku": "El más rápido para respuestas breves"
       },
       "transcript": {
         "imageFallback": "Imagen"
@@ -25276,14 +25270,18 @@
         "strandedOne": "Es posible que 1 sesión de Antigravity siga en {{previous}}. Reiníciala manualmente para cambiarla.",
         "strandedOther": "Es posible que {{count}} sesiones de Antigravity sigan en {{previous}}. Reinícialas manualmente para cambiarlas.",
         "settingTitle": "Cuando cambias de cuenta mientras agy se está ejecutando en terminales",
-        "settingDescription": "Al reiniciar, cada conversación en un terminal continúa en la nueva cuenta, o se inicia una nueva si Orca no la conoce. Las sesiones ocupadas interrumpen lo que están haciendo.",
+        "settingDescription": "Las sesiones inactivas reanudables se mueven automáticamente. Las ocupadas o sin chat guardado siguen ejecutándose con opción de reiniciar.",
         "unsavedLogin": "el inicio de sesión anterior de agy",
         "freshRestarts_one": "{{count}} sesión inicia una conversación nueva porque Orca no sabe qué conversación tenía abierta esa sesión.",
         "freshRestarts_other": "{{count}} inician conversaciones nuevas, porque Orca no sabe en cuáles estaban.",
         "freshRestarts_many": "{{count}} inician conversaciones nuevas, porque Orca no sabe en cuáles estaban.",
         "bodyFreshCount_many": "{{count}} de ellas inician conversaciones nuevas, porque Orca no sabe en cuáles estaban.",
         "body_many": "{{count}} sesiones de Antigravity siguen ejecutándose en {{previous}}. Al reiniciarlas, cada conversación continúa en {{next}}. Las sesiones ocupadas interrumpen lo que están haciendo y se reinician ahora."
-      }
+      },
+      "openSwitcherAria": "Abrir detalles de Antigravity y selector de cuentas",
+      "lastReadAgo": "Última lectura {{time}}",
+      "notReadYet": "Aún sin leer",
+      "notReadYetHint": "Se actualiza cuando esta cuenta está activa"
     },
     "claude": {
       "added": "Cuenta agregada. Selecciónala para usarla en el próximo Claude que inicies.",
@@ -25310,7 +25308,7 @@
           "restart": "reiniciar",
           "running": "en ejecución"
         },
-        "settingAsk": "Preguntar",
+        "settingAsk": "Reiniciar sesiones inactivas",
         "dontAskAgain": "No volver a preguntar (se reinicia automáticamente)",
         "restartOne": "Reiniciar sesión",
         "title": "Cambiado a {{account}}",
@@ -25321,7 +25319,7 @@
         "settingKeep": "Nunca reiniciar",
         "settingRestart": "Reiniciar siempre",
         "settingTitle": "Cuando cambias de cuenta mientras Claude se está ejecutando en terminales",
-        "settingDescription": "Al reiniciar, cada conversación en un terminal continúa en la nueva cuenta. Las sesiones ocupadas interrumpen lo que están haciendo.",
+        "settingDescription": "Las sesiones inactivas continúan automáticamente con la nueva cuenta. Las sesiones ocupadas siguen ejecutándose con opción de reiniciar.",
         "restartingOther": "Reiniciando {{count}} sesiones de Claude con {{account}}",
         "restartingOne": "Reiniciando 1 sesión de Claude con {{account}}",
         "groupOnAccount": "En ejecución con {{account}}",
@@ -25354,7 +25352,14 @@
         "hostAskOne": "1 sesión de Claude sigue en {{previous}}.",
         "hostAskOther": "{{count}} sesiones de Claude siguen en {{previous}}.",
         "hostAskDescription": "Reiniciar detiene el trabajo en curso.",
-        "hostAskRestart": "Reiniciar"
+        "hostAskRestart": "Reiniciar",
+        "heldBusyAndFresh": "{{count}} sesiones siguieron activas ({{busy}} trabajando, {{fresh}} iniciarían un chat nuevo).",
+        "heldBusyOne": "1 sesión está trabajando y siguió ejecutándose.",
+        "heldBusyOther": "{{count}} sesiones están trabajando y siguieron ejecutándose.",
+        "heldFreshOne": "1 sesión no tiene chat guardado para reanudar y siguió ejecutándose.",
+        "heldFreshOther": "{{count}} sesiones no tienen chat guardado para reanudar y siguieron ejecutándose.",
+        "restartNowOne": "Reiniciar ahora",
+        "restartNowOther": "Reiniciar {{count}}"
       },
       "oauthUsage": {
         "title": "Consulta de uso de Claude",
@@ -28991,11 +28996,9 @@
       "sortName": "Nombre",
       "sortManualDescription": "Arrastra los bots para ordenarlos. Los bots nuevos van arriba.",
       "sortSmartDescription": "Primero los bots que te necesitan, luego los de actividad más reciente.",
-      "filters": "Filtros",
       "hidePaused": "Ocultar bots en pausa",
       "hideSleepingWorkers": "Ocultar trabajadores inactivos",
       "hideSleepingWorkersAria": "Ocultar los espacios de trabajo de trabajadores de un bot que no tienen nada en ejecución",
-      "allHidden": "Todos los bots están en pausa y ocultos.",
       "activeFilters_many": "Opciones de bots ({{count}} filtros activos)"
     },
     "new": {
@@ -29456,7 +29459,7 @@
         "notSent": "No enviado.",
         "retry": "Reintentar",
         "discard": "Descartar",
-        "reopened": "· Elemento reabierto",
+        "reopenedTo": "· Elemento reabierto con estado",
         "workerFailed": "Trabajador detenido:",
         "workerFinished": "Trabajador finalizado:",
         "anotherAgent": "Otro agente",

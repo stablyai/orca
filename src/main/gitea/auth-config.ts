@@ -51,14 +51,22 @@ function sameHostname(configuredUrl: string, repoApiBaseUrl: string): boolean {
 
 /**
  * ORCA_GITEA_API_BASE_URL keeps its documented process-wide reach for uninferable
- * remotes; the Settings server URL only reroutes repos already on its host, so a
- * repo on a second Gitea/Forgejo/Codeberg instance is never read from or written
- * to through the configured server (STA-21656).
+ * remotes; the Settings server URL only reroutes same-host repos whose SSH/scp
+ * remote could not state scheme, port, or subpath, so neither a repo on another
+ * host (STA-21656) nor an explicit HTTP(S) remote of a colocated instance on the
+ * same hostname (STA-21868) is read from or written to through the configured
+ * server.
  */
-export function giteaApiBaseUrlForRepo(repo: { apiBaseUrl: string }): string {
+export function giteaApiBaseUrlForRepo(repo: {
+  apiBaseUrl: string
+  explicitHttpRemote?: boolean
+}): string {
   const env = giteaEnvValue('ORCA_GITEA_API_BASE_URL')
   if (env) {
     return isHttpOrHttpsUrl(env) ? normalizeGiteaApiBaseUrl(env) : repo.apiBaseUrl
+  }
+  if (repo.explicitHttpRemote) {
+    return repo.apiBaseUrl
   }
   const settings = giteaApiBaseUrlResolver?.()?.trim() || null
   return settings && isHttpOrHttpsUrl(settings) && sameHostname(settings, repo.apiBaseUrl)
