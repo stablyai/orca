@@ -1,6 +1,5 @@
 import type { CommandSpec } from '../discovery/command-spec'
 import { LOCAL_COMMAND_FLAGS } from '../arguments/args'
-import { AGENT_HOOK_CONSENT_ACTIVE } from '../../shared/agent-hook-listener/configuration/agent-hook-consent'
 
 export const AGENT_HOOK_COMMAND_SPECS: CommandSpec[] = [
   {
@@ -32,8 +31,8 @@ export const AGENT_HOOK_COMMAND_SPECS: CommandSpec[] = [
   },
   {
     path: ['agent', 'hooks', 'question'],
-    // Listed only once new profiles are asked before hooks install.
-    hidden: !AGENT_HOOK_CONSENT_ACTIVE,
+    // Never listed: the question's own output names the answer command, so help stays as it was.
+    hidden: true,
     summary: 'Show the hook install question for an agent, if Orca has one to ask',
     usage: 'orca agent hooks question --agent <id> [--json]',
     allowedFlags: [...LOCAL_COMMAND_FLAGS, 'agent'],
@@ -44,7 +43,7 @@ export const AGENT_HOOK_COMMAND_SPECS: CommandSpec[] = [
   },
   {
     path: ['agent', 'hooks', 'answer'],
-    hidden: !AGENT_HOOK_CONSENT_ACTIVE,
+    hidden: true,
     summary: "Record the user's answer to the hook install question",
     usage:
       'orca agent hooks answer --agent <id> --choice install|install-all|not-now|dont-ask-again [--json]',

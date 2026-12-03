@@ -62,6 +62,14 @@ function answerCommands(agent: string): Record<AgentHookQuestionChoice, string> 
   }
 }
 
+/** What a script or a driving agent receives: the question with the command for each choice. */
+export function agentHookQuestionResult(
+  question: AgentHookQuestion,
+  agent: string
+): AgentHookQuestionResult {
+  return question.ask ? { ...question, answerCommands: answerCommands(agent) } : question
+}
+
 /** One line from the person at the terminal; end of input, Ctrl-C and silence all mean Not now. */
 function askAtTerminal(question: OpenQuestion): Promise<AgentHookQuestionChoice> {
   return new Promise((resolve) => {
@@ -83,7 +91,7 @@ function askAtTerminal(question: OpenQuestion): Promise<AgentHookQuestionChoice>
   })
 }
 
-function formatResult(result: AgentHookQuestionResult): string {
+export function formatAgentHookQuestionResult(result: AgentHookQuestionResult): string {
   if ('answered' in result) {
     const installed = result.statuses
       .filter((status) => status.state === 'installed')
@@ -115,12 +123,13 @@ export const AGENT_HOOK_QUESTION_HANDLERS: Record<string, CommandHandler> = {
     rejectRemoteHookQuestion(flags)
     const agent = getRequiredStringFlag(flags, 'agent')
     const question = await readQuestion(client, agent)
-    let result: AgentHookQuestionResult = question.ask
-      ? { ...question, answerCommands: answerCommands(agent) }
-      : question
+    let result = agentHookQuestionResult(question, agent)
     // Only a person at a terminal is asked; scripts, pipes, CI and agents get the question as output.
     const atTerminal =
-      !process.env.CI && process.stdin.isTTY && process.stdout.isTTY && process.stderr.isTTY
+      process.env.CI === undefined &&
+      process.stdin.isTTY &&
+      process.stdout.isTTY &&
+      process.stderr.isTTY
     if (question.ask && !json && atTerminal) {
       const answered = await askAtTerminal(question)
       result = { ask: false, answered, statuses: await sendAnswer(client, agent, answered) }
@@ -128,7 +137,7 @@ export const AGENT_HOOK_QUESTION_HANDLERS: Record<string, CommandHandler> = {
     printResult(
       { id: 'local', ok: true, result, _meta: { runtimeId: 'local' } },
       json,
-      formatResult
+      formatAgentHookQuestionResult
     )
   },
   'agent hooks answer': async ({ client, json, flags }) => {
@@ -155,7 +164,7 @@ export const AGENT_HOOK_QUESTION_HANDLERS: Record<string, CommandHandler> = {
     printResult(
       { id: 'local', ok: true, result, _meta: { runtimeId: 'local' } },
       json,
-      formatResult
+      formatAgentHookQuestionResult
     )
   }
 }
