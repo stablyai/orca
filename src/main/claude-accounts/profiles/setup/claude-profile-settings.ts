@@ -85,7 +85,7 @@ export function syncClaudeProfileSettings(
         ? JSON.stringify(current.value)
         : current.kind === 'absent'
           ? ''
-          : String(current.error)
+          : `unparsed:${current.text}`
     if (planned?.read === read) {
       writeFileAtomically(target, `${JSON.stringify(planned.settings, null, 2)}\n`, {
         mode: input.kind === 'present' ? statSync(source).mode & 0o777 : 0o600
