@@ -26,7 +26,10 @@ export function observeSlackAction(cloud: ConnectorTransport, signal?: AbortSign
       started = false
     },
     callSettled: () => {},
-    noRequest: () => {},
+    // A failed token mint is not the refused request before it reaching Slack.
+    noRequest: () => {
+      started = false
+    },
     requestSettled: () => {}
   }
   const transport: ConnectorTransport = {
