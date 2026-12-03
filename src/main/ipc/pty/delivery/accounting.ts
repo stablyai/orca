@@ -13,7 +13,7 @@ import {
 } from './constants'
 import type { PtyIpcSession } from '../session'
 import type { PendingPtyData } from './pty-pending-data-drain-contract'
-import { isPtyRendererWindowLive, type PtyWindowDeliverySlot } from './pty-window-holder'
+import { isPtyWindowSlotLive, type PtyWindowDeliverySlot } from './pty-window-holder'
 
 export function getRendererInFlightCharsForPty(
   session: PtyIpcSession,
@@ -153,11 +153,7 @@ export function requestDeliveryResyncForGatedPty(
   session: PtyIpcSession,
   slot: PtyWindowDeliverySlot | null
 ): void {
-  if (
-    !slot ||
-    slot.deliveryResyncOutstandingRequestId !== null ||
-    !isPtyRendererWindowLive(slot.window)
-  ) {
+  if (!isPtyWindowSlotLive(slot) || slot.deliveryResyncOutstandingRequestId !== null) {
     return
   }
   session.deliveryResyncRequestSerial += 1
@@ -180,7 +176,7 @@ export function requestDeliveryResyncForGatedPty(
     })
   }, PTY_DELIVERY_RESYNC_TIMEOUT_MS)
   slot.deliveryResyncTimer.unref?.()
-  slot.window.webContents.send('pty:requestDeliveryResync', { requestId })
+  slot.webContents.send('pty:requestDeliveryResync', { requestId })
 }
 
 export function writeOffLostRendererDelivery(

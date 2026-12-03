@@ -1,4 +1,4 @@
-import type { PtyIpcSession, PtyRendererDelivery } from '../session'
+import type { PtyIpcSession } from '../session'
 import {
   didFinishLoadHandler,
   didFinishLoadWebContents,
@@ -7,10 +7,10 @@ import {
 import { tryGetProviderForPty } from '../provider/registry'
 import { settleSerializeRequest } from '../ipc/serialize-buffer'
 import { clearDeliveryResyncProbeForSlot } from './accounting'
-import { mainDeliveryBreadcrumbs, resetRendererDeliveryAccountingForLifecycleReset } from './debug'
+import { mainDeliveryBreadcrumbs } from './debug'
 import { clearFlushTimerIfIdle, invalidatePendingPtyDrainClassification } from './flush'
 import {
-  detachPtyHiddenGateStateForWindowMove,
+  collectRendererScopedHiddenPtyIdsForPredicate,
   resetRendererScopedHiddenPtyDeliveryStateForPredicate
 } from './pty-hidden-delivery-gate'
 import { clearSlotTimers, type PtyWindowDeliverySlot } from './pty-window-holder'
@@ -23,21 +23,83 @@ import {
 } from './visibility-state'
 
 export function clearDidFinishLoadHandler(): void {
-  if (didFinishLoadHandler && didFinishLoadWebContents) {
+  if (
+    didFinishLoadHandler &&
+    didFinishLoadWebContents &&
+    !(
+      typeof didFinishLoadWebContents.isDestroyed === 'function' &&
+      didFinishLoadWebContents.isDestroyed()
+    )
+  ) {
     didFinishLoadWebContents.removeListener('did-finish-load', didFinishLoadHandler)
   }
   setDidFinishLoadHandler(null, null)
 }
 
-/** Used during re-registration to flush outgoing session visibility and delivery accounting. */
-export function markRendererPtysHiddenForRendererLifecycleReset(): void {
-  mainDeliveryBreadcrumbs.record('renderer-lifecycle-reset')
-  const activePriorityChanged = activeRendererPtys.size > 0
-  activeRendererPtys.clear()
-  visibleRendererPtys.clear()
-  resetRendererDeliveryAccountingForLifecycleReset()
-  if (activePriorityChanged) {
-    invalidatePendingPtyDrainPriority()
+export function settlePendingSerializeRequestsForSlot(
+  session: PtyIpcSession,
+  slot: PtyWindowDeliverySlot
+): void {
+  for (const [requestId, pending] of session.pendingSerializeRequests) {
+    if (pending.expectedWebContents === slot.webContents) {
+      settleSerializeRequest(session, requestId, null)
+    }
+  }
+}
+
+export function collectPtysHeldBySlot(
+  session: PtyIpcSession,
+  slot: PtyWindowDeliverySlot
+): Set<string> {
+  const affectedPtys = new Set<string>(session.ptyWindowHolders.getExplicitPtyIdsForSlot(slot))
+  const belongsToSlot = (id: string): boolean => session.ptyWindowHolders.resolveSlot(id) === slot
+  for (const id of slot.deliveryAccountingByPty.keys()) {
+    if (belongsToSlot(id)) {
+      affectedPtys.add(id)
+    }
+  }
+  if (slot.pendingHiddenOutputActivity) {
+    for (const id of slot.pendingHiddenOutputActivity) {
+      if (belongsToSlot(id)) {
+        affectedPtys.add(id)
+      }
+    }
+  }
+  for (const id of session.pendingData.keys()) {
+    if (belongsToSlot(id)) {
+      affectedPtys.add(id)
+    }
+  }
+  for (const id of activeRendererPtys) {
+    if (belongsToSlot(id)) {
+      affectedPtys.add(id)
+    }
+  }
+  for (const id of visibleRendererPtys) {
+    if (belongsToSlot(id)) {
+      affectedPtys.add(id)
+    }
+  }
+  for (const id of rendererVisibilityKnownPtys) {
+    if (belongsToSlot(id)) {
+      affectedPtys.add(id)
+    }
+  }
+  for (const id of session.backgroundedDeliverySyncByPty.keys()) {
+    if (belongsToSlot(id)) {
+      affectedPtys.add(id)
+    }
+  }
+  collectRendererScopedHiddenPtyIdsForPredicate(belongsToSlot, affectedPtys)
+  return affectedPtys
+}
+
+export function notifyCreditReleased(session: PtyIpcSession): void {
+  if (session.pendingDataFlushActive) {
+    const reactivatedBlocked = session.pendingData.reactivateBlocked()
+    session.pendingDataCreditReleasedDuringFlush ||= reactivatedBlocked
+  } else {
+    session.schedulePendingDataAfterCreditReport(true)
   }
 }
 
@@ -47,6 +109,7 @@ export function resetWindowDeliveryForLifecycleReset(
   slot: PtyWindowDeliverySlot
 ): void {
   mainDeliveryBreadcrumbs.record('renderer-lifecycle-reset')
+  settlePendingSerializeRequestsForSlot(session, slot)
   let activePriorityChanged = false
   for (const id of activeRendererPtys) {
     if (session.ptyWindowHolders.resolveSlot(id) === slot) {
@@ -77,9 +140,17 @@ export function resetWindowDeliveryForLifecycleReset(
     slot.pendingHiddenOutputActivityTimer = null
   }
   slot.pendingHiddenOutputActivity = null
+  let releasedTotal = 0
+  for (const [id, accounting] of slot.deliveryAccountingByPty) {
+    const inFlight = Math.max(0, accounting.sentChars - accounting.ackedChars)
+    if (inFlight > 0) {
+      releasedTotal += inFlight
+      tryGetProviderForPty(id)?.acknowledgeDataEvent(id, inFlight)
+    }
+  }
   session.rendererInFlightTotalChars = Math.max(
     0,
-    session.rendererInFlightTotalChars - slot.inFlightTotalChars
+    session.rendererInFlightTotalChars - Math.max(releasedTotal, slot.inFlightTotalChars)
   )
   slot.deliveryAccountingByPty.clear()
   slot.inFlightTotalChars = 0
@@ -114,39 +185,12 @@ export function handleWindowSlotDestroyed(
   session: PtyIpcSession,
   slot: PtyWindowDeliverySlot
 ): void {
-  for (const [requestId, pending] of session.pendingSerializeRequests) {
-    if (pending.expectedWebContents === slot.window.webContents) {
-      settleSerializeRequest(session, requestId, null)
-    }
-  }
-  const affectedPtys = new Set<string>(session.ptyWindowHolders.getExplicitPtyIdsForSlot(slot))
-  for (const id of session.pendingData.keys()) {
-    if (session.ptyWindowHolders.resolveSlot(id) === slot) {
-      affectedPtys.add(id)
-    }
-  }
-  for (const id of slot.deliveryAccountingByPty.keys()) {
-    if (session.ptyWindowHolders.resolveSlot(id) === slot) {
-      affectedPtys.add(id)
-    }
-  }
-  for (const id of activeRendererPtys) {
-    if (session.ptyWindowHolders.resolveSlot(id) === slot) {
-      affectedPtys.add(id)
-      activeRendererPtys.delete(id)
-    }
-  }
-  for (const id of visibleRendererPtys) {
-    if (session.ptyWindowHolders.resolveSlot(id) === slot) {
-      affectedPtys.add(id)
-      visibleRendererPtys.delete(id)
-    }
-  }
-  for (const id of rendererVisibilityKnownPtys) {
-    if (session.ptyWindowHolders.resolveSlot(id) === slot) {
-      affectedPtys.add(id)
-      rendererVisibilityKnownPtys.delete(id)
-    }
+  settlePendingSerializeRequestsForSlot(session, slot)
+  const affectedPtys = collectPtysHeldBySlot(session, slot)
+  for (const id of affectedPtys) {
+    activeRendererPtys.delete(id)
+    visibleRendererPtys.delete(id)
+    rendererVisibilityKnownPtys.delete(id)
   }
   resetRendererScopedHiddenPtyDeliveryStateForPredicate(
     (id) => session.ptyWindowHolders.resolveSlot(id) === slot
@@ -180,53 +224,8 @@ export function handleWindowSlotDestroyed(
       session.rendererDeliveryRestoreNeededPtys.delete(id)
     }
   }
+  if (releasedTotal > 0) {
+    notifyCreditReleased(session)
+  }
   clearFlushTimerIfIdle(session)
-}
-
-/** Moves a PTY to targetWindow (or main when null) using attach-before-detach ordering. */
-export function movePtyToWindow(
-  session: PtyIpcSession,
-  ptyId: string,
-  targetWindow: PtyRendererDelivery | null
-): boolean {
-  return session.ptyWindowHolders.movePty(ptyId, targetWindow, (id, previousSlot, nextSlot) => {
-    if (!nextSlot.dispatcherReady && !nextSlot.dispatcherReadyWatchdogTimer) {
-      session.armDispatcherReadyWatchdog(nextSlot)
-    }
-    let releasedInFlight = 0
-    if (previousSlot) {
-      previousSlot.pendingHiddenOutputActivity?.delete(id)
-      const prevAccounting = previousSlot.deliveryAccountingByPty.get(id)
-      if (prevAccounting) {
-        releasedInFlight = Math.max(0, prevAccounting.sentChars - prevAccounting.ackedChars)
-        if (releasedInFlight > 0) {
-          // Keep sentChars === ackedChars so cumulative ACKs stay aligned if this PTY returns later.
-          prevAccounting.ackedChars = prevAccounting.sentChars
-          previousSlot.inFlightTotalChars = Math.max(
-            0,
-            previousSlot.inFlightTotalChars - releasedInFlight
-          )
-          session.rendererInFlightTotalChars = Math.max(
-            0,
-            session.rendererInFlightTotalChars - releasedInFlight
-          )
-          tryGetProviderForPty(id)?.acknowledgeDataEvent(id, releasedInFlight)
-        }
-      }
-    }
-    activeRendererPtys.delete(id)
-    visibleRendererPtys.delete(id)
-    rendererVisibilityKnownPtys.delete(id)
-    detachPtyHiddenGateStateForWindowMove(id)
-    session.syncPtyBackgroundedDelivery(id, 'window-move')
-    invalidatePendingPtyDrainClassification(session, id, !session.pendingDataFlushActive)
-    if (releasedInFlight > 0) {
-      if (session.pendingDataFlushActive) {
-        const reactivatedBlocked = session.pendingData.reactivateBlocked()
-        session.pendingDataCreditReleasedDuringFlush ||= reactivatedBlocked
-      } else {
-        session.schedulePendingDataAfterCreditReport(true)
-      }
-    }
-  })
 }

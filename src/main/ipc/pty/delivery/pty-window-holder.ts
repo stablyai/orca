@@ -1,82 +1,24 @@
 import type { IpcMainEvent, IpcMainInvokeEvent, WebContents } from 'electron'
 import { getPtyHostBindings } from '../pty-host-bindings'
-import type { PtyRendererDelivery, RendererPtyDeliveryAccounting } from '../session'
+import type { PtyRendererDelivery } from '../session'
 import type { RendererNavigationDetails } from '../provider/listener-lifecycle'
+import {
+  clearSlotTimers,
+  createPtyWindowSlot,
+  isPtyRendererWindowLive,
+  isPtyWindowSlotLive,
+  isWebContentsLive,
+  type PtyWindowDeliverySlot,
+  type PtyWindowLifecycleCallbacks
+} from './pty-window-slot'
 
-export type PtyWindowDeliverySlot = {
-  readonly webContentsId: number
-  readonly window: PtyRendererDelivery
-  deliveryAccountingByPty: Map<string, RendererPtyDeliveryAccounting>
-  inFlightTotalChars: number
-  dispatcherReady: boolean
-  dispatcherReadyWatchdogTimer: ReturnType<typeof setTimeout> | null
-  deliveryResyncOutstandingRequestId: number | null
-  deliveryResyncTimer: ReturnType<typeof setTimeout> | null
-  deliveryResyncUnansweredWarnLogged: boolean
-  lastAckReceivedAtMs: number | null
-  pendingHiddenOutputActivity: Set<string> | null
-  pendingHiddenOutputActivityTimer: ReturnType<typeof setTimeout> | null
-  lifecycleTeardown: (() => void) | null
-}
-
-export type PtyWindowLifecycleCallbacks = {
-  onLifecycleReset: (slot: PtyWindowDeliverySlot) => void
-  onGateReset: (slot: PtyWindowDeliverySlot) => void
-  onDestroyed: (slot: PtyWindowDeliverySlot) => void
-}
-
-export function isPtyRendererWindowLive(
-  window: PtyRendererDelivery | null | undefined
-): window is PtyRendererDelivery {
-  if (!window || window.isDestroyed()) {
-    return false
-  }
-  const contents = window.webContents
-  return Boolean(
-    contents && !(typeof contents.isDestroyed === 'function' && contents.isDestroyed())
-  )
-}
-
-function isWebContentsLive(contents: Pick<WebContents, 'isDestroyed'> | null | undefined): boolean {
-  return Boolean(
-    contents && !(typeof contents.isDestroyed === 'function' && contents.isDestroyed())
-  )
-}
-
-function createSlot(window: PtyRendererDelivery): PtyWindowDeliverySlot {
-  return {
-    webContentsId: window.webContents.id,
-    window,
-    deliveryAccountingByPty: new Map(),
-    inFlightTotalChars: 0,
-    dispatcherReady: false,
-    dispatcherReadyWatchdogTimer: null,
-    deliveryResyncOutstandingRequestId: null,
-    deliveryResyncTimer: null,
-    deliveryResyncUnansweredWarnLogged: false,
-    lastAckReceivedAtMs: null,
-    pendingHiddenOutputActivity: null,
-    pendingHiddenOutputActivityTimer: null,
-    lifecycleTeardown: null
-  }
-}
-
-export function clearSlotTimers(slot: PtyWindowDeliverySlot): void {
-  if (slot.dispatcherReadyWatchdogTimer) {
-    clearTimeout(slot.dispatcherReadyWatchdogTimer)
-    slot.dispatcherReadyWatchdogTimer = null
-  }
-  if (slot.deliveryResyncTimer) {
-    clearTimeout(slot.deliveryResyncTimer)
-    slot.deliveryResyncTimer = null
-  }
-  slot.deliveryResyncOutstandingRequestId = null
-  if (slot.pendingHiddenOutputActivityTimer) {
-    clearTimeout(slot.pendingHiddenOutputActivityTimer)
-    slot.pendingHiddenOutputActivityTimer = null
-  }
-  slot.pendingHiddenOutputActivity = null
-}
+export {
+  clearSlotTimers,
+  isPtyRendererWindowLive,
+  isPtyWindowSlotLive,
+  type PtyWindowDeliverySlot,
+  type PtyWindowLifecycleCallbacks
+} from './pty-window-slot'
 
 /**
  * Maps each PTY to its single holding window and owns per-window delivery state.
@@ -106,13 +48,11 @@ export class PtyWindowHolderRegistry {
   }
 
   getDefaultWindow(): PtyRendererDelivery | null {
-    return this.defaultSlot && isPtyRendererWindowLive(this.defaultSlot.window)
-      ? this.defaultSlot.window
-      : null
+    return isPtyWindowSlotLive(this.defaultSlot) ? this.defaultSlot.window : null
   }
 
   setDefaultWindow(window: PtyRendererDelivery | null | undefined): PtyWindowDeliverySlot | null {
-    if (!window) {
+    if (!window || !isPtyRendererWindowLive(window)) {
       this.defaultSlot = null
       return null
     }
@@ -136,7 +76,7 @@ export class PtyWindowHolderRegistry {
     if (existing) {
       this.teardownSlot(existing)
     }
-    const slot = createSlot(window)
+    const slot = createPtyWindowSlot(window)
     this.slotsByWebContentsId.set(id, slot)
     this.attachSlotLifecycleListeners(slot)
     return slot
@@ -150,17 +90,32 @@ export class PtyWindowHolderRegistry {
   /** Hot path: single map lookup plus liveness check, zero allocations. */
   resolveLiveSlot(ptyId: string): PtyWindowDeliverySlot | null {
     const slot = this.holderByPtyId.get(ptyId) ?? this.defaultSlot
-    return slot && isPtyRendererWindowLive(slot.window) ? slot : null
+    return isPtyWindowSlotLive(slot) ? slot : null
   }
 
   resolveLiveWindow(ptyId: string): PtyRendererDelivery | null {
     const slot = this.holderByPtyId.get(ptyId) ?? this.defaultSlot
-    return slot && isPtyRendererWindowLive(slot.window) ? slot.window : null
+    return isPtyWindowSlotLive(slot) ? slot.window : null
   }
 
   isHoldingWindowEvent(event: IpcMainEvent | IpcMainInvokeEvent, ptyId: string): boolean {
     const slot = this.resolveLiveSlot(ptyId)
-    return slot !== null && event.sender === slot.window.webContents
+    return slot !== null && event.sender === slot.webContents
+  }
+
+  /**
+   * True when the sender is the PTY's live holding window, or any live full-trust window when
+   * the PTY currently has no live holder.
+   */
+  isHoldingOrUnheldFullWindowEvent(
+    event: IpcMainEvent | IpcMainInvokeEvent,
+    ptyId: string
+  ): boolean {
+    const slot = this.resolveLiveSlot(ptyId)
+    if (slot) {
+      return event.sender === slot.webContents
+    }
+    return this.resolveSlotForSender(event.sender) !== null
   }
 
   /** Resolves a registered delivery slot or lazily registers a live full-trust window. */
@@ -170,9 +125,7 @@ export class PtyWindowHolderRegistry {
     }
     const existing = this.slotsByWebContentsId.get(sender.id)
     if (existing) {
-      return existing.window.webContents === sender && isPtyRendererWindowLive(existing.window)
-        ? existing
-        : null
+      return existing.webContents === sender && isPtyWindowSlotLive(existing) ? existing : null
     }
     const resolved = getPtyHostBindings().resolveFullTrustWindowOfSender?.(sender) ?? null
     if (!resolved || resolved.webContents !== sender || !isPtyRendererWindowLive(resolved)) {
@@ -183,7 +136,7 @@ export class PtyWindowHolderRegistry {
 
   hasAnyLiveWindow(): boolean {
     for (const slot of this.slotsByWebContentsId.values()) {
-      if (isPtyRendererWindowLive(slot.window)) {
+      if (isPtyWindowSlotLive(slot)) {
         return true
       }
     }
@@ -192,7 +145,7 @@ export class PtyWindowHolderRegistry {
 
   hasAnyReadyWindow(): boolean {
     for (const slot of this.slotsByWebContentsId.values()) {
-      if (slot.dispatcherReady && isPtyRendererWindowLive(slot.window)) {
+      if (slot.dispatcherReady && isPtyWindowSlotLive(slot)) {
         return true
       }
     }
@@ -200,7 +153,7 @@ export class PtyWindowHolderRegistry {
   }
 
   isDefaultOrAnyWindowReady(): boolean {
-    if (this.defaultSlot && isPtyRendererWindowLive(this.defaultSlot.window)) {
+    if (isPtyWindowSlotLive(this.defaultSlot)) {
       return this.defaultSlot.dispatcherReady
     }
     return this.hasAnyReadyWindow()
@@ -302,7 +255,7 @@ export class PtyWindowHolderRegistry {
     if (!callbacks) {
       return
     }
-    const contents = slot.window.webContents
+    const contents = slot.webContents
     const onNavigation = (details: RendererNavigationDetails): void => {
       if (!details.isMainFrame || details.isSameDocument) {
         return
@@ -339,5 +292,7 @@ export {
   resolvePtyHolderWindow,
   setActivePtyWindowHolderBridges,
   setDefaultPtyHolderWindow,
-  setPtyWindowHolder
+  type HeldInputRefusalReason,
+  type HeldInputRefusedNotice,
+  type MovePtyToWindowOptions
 } from './pty-window-holder-bridge'

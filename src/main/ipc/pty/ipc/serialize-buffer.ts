@@ -91,8 +91,8 @@ export function requestSerializedBuffer(
   ptyId: string,
   opts?: { scrollbackRows?: number }
 ): Promise<SerializeResult> {
-  const window = session.ptyWindowHolders.resolveLiveWindow(ptyId)
-  if (!window) {
+  const slot = session.ptyWindowHolders.resolveLiveSlot(ptyId)
+  if (!slot) {
     return Promise.resolve(null)
   }
 
@@ -104,7 +104,7 @@ export function requestSerializedBuffer(
     session.pendingSerializeRequests.set(requestId, {
       resolve,
       timeout,
-      expectedWebContents: window.webContents
+      expectedWebContents: slot.webContents
     })
     const payload: {
       requestId: string
@@ -114,6 +114,6 @@ export function requestSerializedBuffer(
     if (opts) {
       payload.opts = opts
     }
-    window.webContents.send('pty:serializeBuffer:request', payload)
+    slot.webContents.send('pty:serializeBuffer:request', payload)
   })
 }
