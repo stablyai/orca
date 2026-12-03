@@ -39,7 +39,7 @@ it('both dispatch injection and requested terminal status report failed inspecti
   })
   await expect(status(true)).resolves.toMatchObject({
     ok: true,
-    result: { agentStatus: { isRunningAgent: false, presenceUnavailable: true } }
+    result: { agentStatus: { isRunningAgent: false, presenceEvidence: 'unverified' } }
   })
   await expect(inject()).rejects.toMatchObject({
     code: 'inject_rejected',
@@ -49,6 +49,15 @@ it('both dispatch injection and requested terminal status report failed inspecti
   await expect(inject()).rejects.toMatchObject({
     code: 'inject_rejected',
     data: { reason: 'no_agent_detected' }
+  })
+  await expect(status(true)).resolves.toMatchObject({
+    ok: true,
+    result: { agentStatus: { isRunningAgent: false, presenceEvidence: 'shell' } }
+  })
+  inspect.mockResolvedValue({ foregroundProcess: 'codex', hasChildProcesses: true })
+  await expect(status(true)).resolves.toMatchObject({
+    ok: true,
+    result: { agentStatus: { isRunningAgent: false, presenceEvidence: 'unverified' } }
   })
   expect(db.getTask(task.id)?.status).toBe('ready')
 })

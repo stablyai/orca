@@ -95,10 +95,10 @@ export async function getTerminalAgentStatusWithEvidence(
     if (absence === 'gone') {
       throw new Error('terminal_gone')
     }
-    return absence === 'status-unavailable' ? { ...status, presenceUnavailable: true } : status
+    return { ...status, presenceEvidence: absence === 'no-agent' ? 'shell' : 'unverified' }
   } catch (error) {
     if (error instanceof Error && error.message === 'terminal_guard_status_unavailable') {
-      return { handle, isRunningAgent: false, status: null, presenceUnavailable: true }
+      return { handle, isRunningAgent: false, status: null, presenceEvidence: 'unverified' }
     }
     throw error
   }

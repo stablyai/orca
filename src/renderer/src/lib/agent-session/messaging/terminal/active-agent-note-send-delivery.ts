@@ -11,6 +11,7 @@ import type { ActiveAgentNotesSendResult } from './active-agent-note-send-result
 import {
   ACTIVE_AGENT_SEND_RPC_TIMEOUT_MS,
   getTerminalAgentSendReadiness,
+  type TerminalAgentSendReadinessResult,
   isRuntimeTerminalNotWritable,
   isRuntimeTerminalUnavailable
 } from './active-agent-terminal-send-readiness'
@@ -53,6 +54,13 @@ export async function sendPromptWithLegacyCombinedSend(
   }
 }
 
+function canRetryGuardedReadiness(readiness: TerminalAgentSendReadinessResult): boolean {
+  return (
+    readiness.supportsGuardedSend &&
+    (readiness.status === 'no-agent' || readiness.status === 'status-unavailable')
+  )
+}
+
 export async function sendPromptWithGuardedPasteAndEnter(
   runtimeTarget: Parameters<typeof callRuntimeRpc>[0],
   terminalHandle: string,
@@ -64,10 +72,7 @@ export async function sendPromptWithGuardedPasteAndEnter(
     terminalHandle,
     options
   )
-  if (
-    initialAgentStatus.status !== 'sendable' &&
-    !(initialAgentStatus.status === 'no-agent' && initialAgentStatus.supportsGuardedSend)
-  ) {
+  if (initialAgentStatus.status !== 'sendable' && !canRetryGuardedReadiness(initialAgentStatus)) {
     return {
       status: initialAgentStatus.status,
       code: initialAgentStatus.code ?? codeForReadinessStatus(initialAgentStatus.status)
@@ -126,10 +131,7 @@ export async function sendPromptWithGuardedPasteAndEnter(
       terminalHandle,
       options
     )
-    if (
-      submitAgentStatus.status !== 'sendable' &&
-      !(submitAgentStatus.status === 'no-agent' && submitAgentStatus.supportsGuardedSend)
-    ) {
+    if (submitAgentStatus.status !== 'sendable' && !canRetryGuardedReadiness(submitAgentStatus)) {
       return {
         status: 'partial-submit-failed',
         code: submitAgentStatus.code ?? 'submit-readiness-lost'

@@ -36,11 +36,16 @@ export async function getTerminalAgentSendReadiness(
       { terminal: terminalHandle, inspectForegroundOnAbsence: true },
       { timeoutMs: ACTIVE_AGENT_SEND_RPC_TIMEOUT_MS }
     )
-    if (agentStatus.presenceUnavailable) {
-      return { status: 'status-unavailable', supportsGuardedSend: true, code: 'status-unavailable' }
-    }
     if (!agentStatus.isRunningAgent) {
-      return { status: 'no-agent', supportsGuardedSend: true }
+      if (agentStatus.presenceEvidence === 'shell') {
+        return { status: 'no-agent', supportsGuardedSend: true }
+      }
+      // An explicit reply identifies a host whose write guard can retry positive detection.
+      return {
+        status: 'status-unavailable',
+        supportsGuardedSend: agentStatus.presenceEvidence === 'unverified',
+        code: 'status-unavailable'
+      }
     }
     if (agentStatus.status === 'permission') {
       return { status: 'permission', supportsGuardedSend: true }

@@ -253,8 +253,8 @@ export type RuntimeTerminalSetPaneTitle = {
 export type RuntimeTerminalAgentStatusState = 'working' | 'permission' | 'idle' | null
 
 export type RuntimeTerminalAgentStatus = {
-  /** The requested foreground check could not distinguish a live agent from a shell. */
-  presenceUnavailable?: true
+  /** An explicit answer to a requested negative-status check. Older hosts omit it. */
+  presenceEvidence?: 'shell' | 'unverified'
   handle: string
   isRunningAgent: boolean
   status: RuntimeTerminalAgentStatusState

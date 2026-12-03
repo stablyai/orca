@@ -74,3 +74,13 @@ it('an old successful reply with no foreground name or proof of a shell stays un
     guardResult(async () => ({ foregroundProcess: null, hasChildProcesses: false }))
   ).resolves.toBe('status-unavailable')
 })
+
+it('a starting agent with no positive status on the first read is admitted only after a later positive check', async () => {
+  const status = vi
+    .fn()
+    .mockResolvedValueOnce({ handle: 'term_current', isRunningAgent: false, status: null })
+    .mockResolvedValue({ handle: 'term_current', isRunningAgent: true, status: null })
+  await expect(
+    guardResult(async () => ({ foregroundProcess: 'codex', hasChildProcesses: true }), status)
+  ).resolves.toBe('sent')
+})
