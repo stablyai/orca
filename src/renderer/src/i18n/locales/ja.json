@@ -23784,7 +23784,7 @@
       "hostRowCloseFailed": "このページを閉じることができませんでした。ホストしているデバイスがビジー状態である可能性があります。もう一度試してください。",
       "hostRowOfflineNamed": "オフライン — {{device}} にホストされました",
       "hostRowOffline": "オフライン — ホストしているデバイスが終了しました",
-      "hostRowNamed": "{{device}} で開催",
+      "hostRowNamed": "{{device}} でホスト中",
       "hostRow": "別のデバイスでホストされている"
     },
     "navigation": {
