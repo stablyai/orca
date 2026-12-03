@@ -80,9 +80,10 @@ export class RuntimeBrowserPasswordLogin {
       caller: getActiveRpcCaller(),
       agentSessionId: getActiveRpcAgentSessionId(),
       bot,
-      networkTaint: bridge.holdsPageNetworkState(tab.browserPageId)
-        ? 'Network capture or interception is on for this tab and would record the password. Run `orca browser capture stop` / `intercept disable` first.'
-        : null
+      networkTaint: () =>
+        bridge.holdsPageNetworkState(tab.browserPageId)
+          ? 'Network capture or interception is on for this tab and would record the password. Run `orca browser capture stop` / `intercept disable` first.'
+          : null
     })
   }
 }

@@ -82,8 +82,11 @@ export type BrowserPasswordAgentLoginInput = {
   agentSessionId: string | undefined
   /** The bot main verified from the run's Orca token; the only caller an allow rule can match. */
   bot: BrowserPasswordAgentBot
-  /** Set by the runtime when network capture or interception is on for this tab. */
-  networkTaint: string | null
+  /**
+   * Why network capture or interception on this tab would record the password, or null when neither
+   * is on. A live check: asked before the prompt and again right before the fill.
+   */
+  networkTaint: () => string | null
 }
 
 type AgentLoginGuest = {
@@ -230,7 +233,7 @@ async function signIn(
   }
   const { entry } = choice
   trail.entryId = entry.id
-  const taintBefore = browserPasswordAgentTaint(guest.id) ?? input.networkTaint
+  const taintBefore = browserPasswordAgentTaint(guest.id) ?? input.networkTaint()
   if (taintBefore) {
     return { status: 'page_tainted', entryId: entry.id, detail: taintBefore }
   }
@@ -254,7 +257,8 @@ async function signIn(
       detail: 'The page changed while the user was confirming. Nothing was filled; run login again.'
     }
   }
-  const taintAfter = browserPasswordAgentTaint(guest.id)
+  // Capture or interception the agent started while the user was confirming would record the submit.
+  const taintAfter = browserPasswordAgentTaint(guest.id) ?? input.networkTaint()
   if (taintAfter) {
     return { status: 'page_tainted', entryId: entry.id, detail: taintAfter }
   }

@@ -133,7 +133,7 @@ function setup(scenario: Scenario = {}) {
     caller: LOCAL_CLI_RPC_CALLER,
     agentSessionId: undefined,
     bot: { kind: 'owner' },
-    networkTaint: null,
+    networkTaint: () => null,
     ...over
   })
   return { deps, input, vault, decide, request, fillRequests, frame, audits }
@@ -219,7 +219,7 @@ describe('loginWithBrowserPasswordForAgent', () => {
   it('page_tainted when network capture is on', async () => {
     const t = setup()
     const result = await loginWithBrowserPasswordForAgent(
-      t.input({ networkTaint: 'capture on' }),
+      t.input({ networkTaint: () => 'capture on' }),
       t.deps
     )
     expect(result.status).toBe('page_tainted')
@@ -229,6 +229,19 @@ describe('loginWithBrowserPasswordForAgent', () => {
     const t = setup({ duringDecision: () => claimBrowserPasswordAgentScript(GUEST_ID, 'eval') })
     expect((await loginWithBrowserPasswordForAgent(t.input(), t.deps)).status).toBe('page_tainted')
     expect(t.vault.getPassword).not.toHaveBeenCalled()
+  })
+
+  it('page_tainted when network capture starts while the user is confirming', async () => {
+    let capturing = false
+    const t = setup({ duringDecision: () => (capturing = true) })
+    const result = await loginWithBrowserPasswordForAgent(
+      t.input({ networkTaint: () => (capturing ? 'capture on' : null) }),
+      t.deps
+    )
+    expect(result).toMatchObject({ status: 'page_tainted', detail: 'capture on' })
+    expect(t.decide).toHaveBeenCalledTimes(1)
+    expect(t.vault.getPassword).not.toHaveBeenCalled()
+    expect(t.fillRequests).toEqual([])
   })
 
   it('fills nothing when the page changed origin during the prompt', async () => {
@@ -405,7 +418,7 @@ describe('agent access and the agent login record', () => {
       [{ verdict: 'succeeded' }, {}],
       [{ verdict: 'failed' }, {}],
       [{ decision: { allowed: false, reason: 'declined' } }, {}],
-      [{}, { networkTaint: 'capture on' }],
+      [{}, { networkTaint: () => 'capture on' }],
       [{ origin: 'https://other.example.test' }, {}],
       [{ entries: entryWith({ mode: 'never' }) }, {}],
       [{ fill: 'challenge' }, {}],
