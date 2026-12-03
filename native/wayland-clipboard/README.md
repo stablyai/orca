@@ -1,6 +1,6 @@
 # Linux clipboard publisher
 
-Orca text copies on native Wayland use `orca-wayland-clipboard` instead of asking
+Orca text and chat attachment copies on native Wayland use `orca-wayland-clipboard` instead of asking
 Electron to own the clipboard. A rejected or reused input serial can leave
 Chromium returning its own cached text after other applications copy something.
 After the helper acknowledges publication, the main process discards that source
@@ -39,10 +39,12 @@ nor the Xwayland/GTK path is available, the copy rejects without retrying throug
 Electron or changing the existing clipboard. X11, macOS and Windows use their
 existing backend, including explicit `--ozone-platform=x11` launches in a Wayland
 session. PRIMARY, images, browser-native copy commands and file copies keep their
-existing paths; this helper accepts text for the regular clipboard only.
+existing paths outside the chat message copy action.
 
-The helper accepts up to 16 MiB of UTF-8 on stdin, publishes, and detaches after
-an owner-startup acknowledgement. The owner serves subsequent paste requests and
+Without arguments, the helper accepts up to 16 MiB of UTF-8 on stdin.
+With `--chat-message`, four decimal UTF-8 byte lengths describe the concatenated
+caption, HTML, URI list and copy token on stdin. Both backends offer these formats
+under one selection owner. The helper detaches after an owner-startup acknowledgement. The owner serves subsequent paste requests and
 exits when replaced or disconnected. Data-control transfers are bounded to eight
 readers and expire after two seconds without progress. AppImage launches stage a
 private, content-addressed executable outside its install directory so AppImage

@@ -5,7 +5,7 @@ import sys
 import tempfile
 import unittest
 
-from protocol_test import DataControlServer
+from protocol_test import CHAT_ARGS, CHAT_FORMATS, CHAT_INPUT, DataControlServer
 
 BINARY = os.path.abspath(sys.argv.pop(1))
 
@@ -41,20 +41,28 @@ class X11PublisherTest(unittest.TestCase):
         cls.display.wait(timeout=5)
         cls.directory.cleanup()
 
-    def copy(self, text):
+    def copy(self, text, args=()):
         with DataControlServer(None) as server:
-            result = subprocess.run([BINARY], input=text, capture_output=True,
+            result = subprocess.run([BINARY, *args], input=text, capture_output=True,
                                     env={**server.environment(), **self.env,
                                          "XDG_RUNTIME_DIR": server.directory.name,
                                          "WAYLAND_DISPLAY": "wayland-test"}, timeout=5)
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertTrue(server.disconnected.wait(1))
 
-    def read(self):
-        result = subprocess.run(["xclip", "-selection", "clipboard", "-out", "-target", "UTF8_STRING"],
+    def read(self, target="UTF8_STRING"):
+        result = subprocess.run(["xclip", "-selection", "clipboard", "-out", "-target", target],
                                 capture_output=True, env=self.env, timeout=5)
         self.assertEqual(result.returncode, 0, result.stderr)
         return result.stdout
+
+    def test_chat_selection_serves_separate_targets_and_can_be_replaced(self):
+        self.copy(CHAT_INPUT, CHAT_ARGS)
+        for mime, expected in CHAT_FORMATS.items():
+            self.assertEqual(self.read(mime), expected)
+        self.copy(b"next copy")
+        self.assertEqual(self.read(), b"next copy")
+        self.assertNotIn(b"text/uri-list", self.read("TARGETS"))
 
     def test_preserves_empty_unicode_crlf_and_large_incremental_transfers(self):
         for text in (b"", "遥か\r\n雪\n".encode(), b"before\0after", b"x" * (16 * 1024 * 1024)):

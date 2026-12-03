@@ -70,10 +70,14 @@ static const struct wl_message offer_events[] = { { "offer", "s", NULL } };
 
 static uint32_t ext_manager_name, wlr_manager_name, seat_name;
 static bool stopped, source_cancelled, device_lost;
-static unsigned char *text;
-static size_t text_length;
+static struct clipboard_format formats[] = {
+    { "text/plain;charset=utf-8", NULL, 0 }, { "text/plain", NULL, 0 }, { "UTF8_STRING", NULL, 0 },
+    { "text/html", NULL, 0 }, { "text/uri-list", NULL, 0 }, { "org.orca.chat-message-copy", NULL, 0 }
+};
+static unsigned int format_count = 3;
 static struct {
     int fd;
+    const struct clipboard_format *format;
     size_t offset;
     int64_t deadline;
 } transfers[MAX_TRANSFERS];
@@ -130,12 +134,18 @@ static void cancelled(void *data, struct wl_proxy *object) {
 }
 
 static void source_send(void *data, struct wl_proxy *source, const char *mime, int fd) {
-    (void)data; (void)source; (void)mime;
+    (void)data; (void)source;
+    const struct clipboard_format *format = NULL;
+    for (unsigned int i = 0; i < format_count; i++) {
+        if (strcmp(mime, formats[i].mime) == 0) { format = &formats[i]; break; }
+    }
+    if (!format) { close(fd); return; }
     for (int i = 0; i < MAX_TRANSFERS; i++) {
         if (transfers[i].fd != -1) continue;
         int flags = fcntl(fd, F_GETFL);
         if (flags == -1 || fcntl(fd, F_SETFL, flags | O_NONBLOCK) == -1) break;
         transfers[i].fd = fd;
+        transfers[i].format = format;
         transfers[i].offset = 0;
         transfers[i].deadline = now_ms() + TRANSFER_TIMEOUT_MS;
         return;
@@ -194,17 +204,36 @@ static void configure_protocol(void) {
     manager_device_types[1] = api.seat_interface;
 }
 
-static int read_text(void) {
-    text = malloc(MAX_TEXT_BYTES + 1);
-    if (!text) return -1;
-    while (text_length <= MAX_TEXT_BYTES) {
-        ssize_t count = read(STDIN_FILENO, text + text_length, MAX_TEXT_BYTES + 1 - text_length);
-        if (count < 0 && errno == EINTR) continue;
-        if (count < 0) return -1;
-        if (count == 0) return 0;
-        text_length += (size_t)count;
+static bool read_part(struct clipboard_format *format, const char *size, size_t max) {
+    char *end;
+    errno = 0;
+    unsigned long length = strtoul(size, &end, 10);
+    if (size[0] < '0' || size[0] > '9' || *end || errno || length > max) return false;
+    format->bytes = malloc(length ? length : 1);
+    format->length = length;
+    return format->bytes && fread(format->bytes, 1, length, stdin) == length;
+}
+
+static bool read_formats(char **sizes) {
+    struct clipboard_format *text = &formats[0];
+    if (sizes) {
+        // HTML escaping expands '&' fivefold. URI escaping can triple the 256 KiB path budget.
+        if (!read_part(text, sizes[0], MAX_TEXT_BYTES) ||
+            !read_part(&formats[3], sizes[1], 5 * MAX_TEXT_BYTES + 1024) ||
+            !read_part(&formats[4], sizes[2], 1024 * 1024) ||
+            !read_part(&formats[5], sizes[3], 36) || fgetc(stdin) != EOF || ferror(stdin)) return false;
+        format_count = sizeof(formats) / sizeof(formats[0]);
+    } else {
+        text->bytes = malloc(MAX_TEXT_BYTES + 1);
+        if (!text->bytes) return false;
+        text->length = fread(text->bytes, 1, MAX_TEXT_BYTES + 1, stdin);
+        if (ferror(stdin) || text->length > MAX_TEXT_BYTES) return false;
     }
-    return -1;
+    for (unsigned int i = 1; i <= 2; i++) {
+        formats[i].bytes = text->bytes;
+        formats[i].length = text->length;
+    }
+    return true;
 }
 
 static void close_transfer(int index) {
@@ -250,14 +279,15 @@ static int serve(struct wl_display *display) {
                 continue;
             }
             if (!(fds[i + 1].revents & POLLOUT)) continue;
-            size_t remaining = text_length - transfers[i].offset;
-            ssize_t count = write(transfers[i].fd, text + transfers[i].offset,
+            const struct clipboard_format *format = transfers[i].format;
+            size_t remaining = format->length - transfers[i].offset;
+            ssize_t count = write(transfers[i].fd, format->bytes + transfers[i].offset,
                                   remaining > 65536 ? 65536 : remaining);
             if (count > 0) {
                 transfers[i].offset += (size_t)count;
                 transfers[i].deadline = now_ms() + TRANSFER_TIMEOUT_MS;
             }
-            if (transfers[i].offset == text_length ||
+            if (transfers[i].offset == format->length ||
                 (count < 0 && errno != EAGAIN && errno != EINTR)) close_transfer(i);
         }
     }
@@ -266,7 +296,8 @@ static int serve(struct wl_display *display) {
 
 int main(int argc, char **argv) {
     bool probe = argc == 2 && strcmp(argv[1], "--probe") == 0;
-    if (argc != 1 && !probe) return 64;
+    bool chat = argc == 6 && strcmp(argv[1], "--chat-message") == 0;
+    if (argc != 1 && !probe && !chat) return 64;
     for (int i = 0; i < MAX_TRANSFERS; i++) transfers[i].fd = -1;
     signal(SIGPIPE, SIG_IGN);
     if (load_wayland() < 0) return 69;
@@ -284,8 +315,8 @@ int main(int argc, char **argv) {
     if (!seat_name || (!ext_manager_name && !wlr_manager_name)) {
         api.disconnect(display);
         if (probe) return 78;
-        if (read_text() < 0) return 65;
-        return publish_x11_clipboard(text, text_length);
+        if (!read_formats(chat ? argv + 2 : NULL)) return 65;
+        return publish_x11_clipboard(formats, format_count);
     }
     if (probe) return 0;
     configure_protocol();
@@ -306,10 +337,9 @@ int main(int argc, char **argv) {
     static void (*source_listener[])(void) = { (void (*)(void))source_send, (void (*)(void))cancelled };
     api.listen(device, device_listener, NULL);
     api.listen(source, source_listener, NULL);
-    if (read_text() < 0) return 65;
-    for (const char **mime = (const char *[]){ "text/plain;charset=utf-8", "text/plain", "UTF8_STRING", NULL };
-         *mime; mime++) {
-        union wl_argument args[] = { { .s = *mime } };
+    if (!read_formats(chat ? argv + 2 : NULL)) return 65;
+    for (unsigned int i = 0; i < format_count; i++) {
+        union wl_argument args[] = { { .s = formats[i].mime } };
         api.marshal(source, 0, args);
     }
     union wl_argument selection[] = { { .o = (struct wl_object *)source } };

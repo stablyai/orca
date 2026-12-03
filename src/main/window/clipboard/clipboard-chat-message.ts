@@ -82,7 +82,7 @@ export async function writeChatMessageToClipboard(
   if (admission.status !== 'accepted') {
     throw new Error('Too many attachment paths to copy')
   }
-  await publishClipboardOperation(text.length * 2 + admission.byteLength, async () => {
+  await publishClipboardOperation(text.length * 2 + admission.byteLength, async (writeWayland) => {
     await assertClipboardTextWriteWithinLimitWithYield(text)
     const files = await waitForPromiseWithSignal(
       resolveChatClipboardFiles(paths, getStore),
@@ -90,14 +90,24 @@ export async function writeChatMessageToClipboard(
     )
     const token = randomUUID()
     const escaped = text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
-    await clipboard.write([
-      new ClipboardItem({
-        'text/plain': text,
-        'text/html': `<pre ${CHAT_CLIPBOARD_HTML_ATTRIBUTE}="">${escaped}</pre>`,
-        'text/uri-list': files.map((path) => pathToFileURL(path).href).join('\r\n'),
-        [nativeClipboardFormat(format)]: token
-      })
-    ])
+    const html = `<pre ${CHAT_CLIPBOARD_HTML_ATTRIBUTE}="">${escaped}</pre>`
+    const uriList = files.map((path) => pathToFileURL(path).href).join('\r\n')
+    if (writeWayland) {
+      const parts = [text, html, uriList, token]
+      await writeWayland(parts.join(''), [
+        '--chat-message',
+        ...parts.map((part) => String(Buffer.byteLength(part)))
+      ])
+    } else {
+      await clipboard.write([
+        new ClipboardItem({
+          'text/plain': text,
+          'text/html': html,
+          'text/uri-list': uriList,
+          [nativeClipboardFormat(format)]: token
+        })
+      ])
+    }
     lastCopy = { token, paths: files, text }
   })
 }

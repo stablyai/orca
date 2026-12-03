@@ -13,7 +13,7 @@
 typedef void GtkClipboard;
 typedef void GtkSelectionData;
 typedef void *GdkAtom;
-typedef struct { char *target; unsigned int flags; unsigned int info; } GtkTargetEntry;
+typedef struct { const char *target; unsigned int flags; unsigned int info; } GtkTargetEntry;
 
 static struct {
     void (*allow_backends)(const char *);
@@ -32,14 +32,13 @@ static struct {
     unsigned int (*main_level)(void);
 } gtk;
 
-static const unsigned char *contents;
-static size_t contents_length;
 static bool owned;
 
 static void get_data(GtkClipboard *clipboard, GtkSelectionData *selection,
                      unsigned int info, void *data) {
-    (void)clipboard; (void)info; (void)data;
-    gtk.set_selection(selection, gtk.target(selection), 8, contents, (int)contents_length);
+    (void)clipboard;
+    const struct clipboard_format *formats = data;
+    gtk.set_selection(selection, gtk.target(selection), 8, formats[info].bytes, (int)formats[info].length);
 }
 
 static void clear_data(GtkClipboard *clipboard, void *data) {
@@ -68,7 +67,7 @@ static int load_gtk(void) {
     return 0;
 }
 
-int publish_x11_clipboard(const unsigned char *text, size_t length) {
+int publish_x11_clipboard(const struct clipboard_format *formats, unsigned int count) {
     const char *display = getenv("DISPLAY");
     if (!display || !display[0]) return 78;
     int ready[2];
@@ -113,15 +112,12 @@ int publish_x11_clipboard(const unsigned char *text, size_t length) {
         _exit(69);
     }
     GtkClipboard *clipboard = gtk.clipboard(gtk.atom("CLIPBOARD"));
-    GtkTargetEntry targets[] = {
-        { "text/plain;charset=utf-8", 0, 0 },
-        { "text/plain", 0, 0 },
-        { "UTF8_STRING", 0, 0 }
-    };
-    contents = text;
-    contents_length = length;
+    GtkTargetEntry targets[count];
+    for (unsigned int i = 0; i < count; i++) {
+        targets[i] = (GtkTargetEntry){ formats[i].mime, 0, i };
+    }
     owned = true;
-    if (!clipboard || !gtk.set_data(clipboard, targets, 3, get_data, clear_data, NULL)) _exit(70);
+    if (!clipboard || !gtk.set_data(clipboard, targets, count, get_data, clear_data, (void *)formats)) _exit(70);
     gtk.sync(gtk.display());
     if (dup2(devnull, 2) < 0) _exit(71);
     if (devnull > 2) close(devnull);
