@@ -35,11 +35,25 @@ const source: AgentHookRowsSource = {
   decide: async () => null
 }
 
-const rows = (width: number) =>
-  defineFixture({ width, render: () => <AgentHookRowList source={source} /> })
+// The fixture frame pads 16 px a side, so each width adds 32 to the list width it exercises.
+const rows = (listWidth: number, host = false) =>
+  defineFixture({
+    width: listWidth + 32,
+    render: () => (
+      <AgentHookRowList
+        source={source}
+        title={host ? 'Agent status hooks on Build box' : undefined}
+        description={
+          host ? 'Install and Remove change the agent settings on Build box.' : undefined
+        }
+      />
+    )
+  })
 
-// 130 and 210 are the Settings pane's content widths at 520 and 600 px windows.
+// 130 and 210 are the Settings pane's list widths at 520 and 600 px windows.
 export const window520 = rows(130)
 export const window600 = rows(210)
-export const medium = rows(360)
-export const wide = rows(720)
+export const belowBreakpoint = rows(340)
+export const wide = rows(688)
+export const hostWindow520 = rows(160, true)
+export const hostWide = rows(688, true)

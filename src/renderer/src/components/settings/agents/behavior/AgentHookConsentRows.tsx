@@ -165,9 +165,11 @@ export function AgentHookRowList({
             className="flex min-h-9 flex-wrap items-center gap-x-2.5 gap-y-1.5 py-1.5 text-[13px]"
           >
             <div className="flex min-w-28 flex-1 flex-col gap-0.5 @[22rem]:flex-row @[22rem]:items-center @[22rem]:gap-2.5">
-              <span className="flex min-w-0 items-center gap-2.5 @[22rem]:w-38 @[22rem]:shrink-0">
+              <span className="flex min-w-0 items-center gap-2.5 @[22rem]:shrink-0">
                 <AgentTypeIcon agentType={agent} size={14} />
-                <span className="min-w-0 truncate">{hookAgentDisplayName(agent)}</span>
+                <span className="min-w-0 truncate @[22rem]:w-32">
+                  {hookAgentDisplayName(agent)}
+                </span>
               </span>
               <span
                 className="min-w-0 pl-6 text-xs text-muted-foreground @[22rem]:flex-1 @[22rem]:truncate @[22rem]:pl-0"
