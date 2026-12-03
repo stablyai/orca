@@ -134,11 +134,11 @@ export class ClaudeAccountSelection {
     const home = this.runtimeAuth.router.accountHome(account.id)
     const login = readClaudeFolderLogin(claudeStateFile(home))
     if (login) {
-      const observed = observedClaudeManagedLogin(
-        this.store.getSettings().claudeManagedAccounts,
-        account,
-        login
-      )
+      const settings = this.store.getSettings()
+      const observed =
+        settings.experimentalAccountSwitching === true
+          ? observedClaudeManagedLogin(settings.claudeManagedAccounts, account, login)
+          : null
       if (observed) {
         this.saveSettings({
           claudeManagedAccounts: observed

@@ -30,6 +30,8 @@ it('applies reports to the launch account until that home is reauthenticated', a
   vi.setSystemTime(now)
   const service = new RateLimitService()
   try {
+    let experiment = false
+    service.setAccountUsageDeltasEnabled(() => experiment)
     let active = true
     let revision = 1
     const request = vi.spyOn(globalThis, 'fetch')
@@ -56,6 +58,8 @@ it('applies reports to the launch account until that home is reauthenticated', a
           : undefined
       )
     }
+    expect(service.bindClaudeRateLimits(selected, 'personal')).toBeUndefined()
+    experiment = true
     const claudeSelected =
       'bindClaudeRateLimits' in service && typeof service.bindClaudeRateLimits === 'function'
         ? service.bindClaudeRateLimits(selected, 'personal')
@@ -66,6 +70,12 @@ it('applies reports to the launch account until that home is reauthenticated', a
         : undefined
     const batches: AccountUsageUpdate[][] = []
     service.onUsageChange((updates) => batches.push(updates))
+    experiment = false
+    claudeUnselected?.(claude(unselected, 99))
+    await vi.advanceTimersByTimeAsync(0)
+    expect(batches).toEqual([])
+    expect((await service.getState()).inactiveClaudeAccounts).toEqual([])
+    experiment = true
     roster.mockClear()
     vi.mocked(hasMiniMaxSessionCookie).mockClear()
 
