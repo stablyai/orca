@@ -58,8 +58,6 @@ it('applies reports to the launch account until that home is reauthenticated', a
           : undefined
       )
     }
-    expect(service.bindClaudeRateLimits(selected, 'personal')).toBeUndefined()
-    experiment = true
     const claudeSelected =
       'bindClaudeRateLimits' in service && typeof service.bindClaudeRateLimits === 'function'
         ? service.bindClaudeRateLimits(selected, 'personal')
@@ -68,6 +66,7 @@ it('applies reports to the launch account until that home is reauthenticated', a
       'bindClaudeRateLimits' in service && typeof service.bindClaudeRateLimits === 'function'
         ? service.bindClaudeRateLimits(unselected, 'team')
         : undefined
+    expect(claudeUnselected).toBeTypeOf('function')
     const batches: AccountUsageUpdate[][] = []
     service.onUsageChange((updates) => batches.push(updates))
     experiment = false

@@ -39,9 +39,6 @@ export abstract class RateLimitServiceFetchPolicy extends RateLimitServiceLiveUs
     home: string,
     receive: (event: T, slot: LiveUsageAccount) => void
   ): ((event: T) => void) | undefined {
-    if (!this.accountUsageDeltasEnabled()) {
-      return undefined
-    }
     const launched = this.resolveLiveUsageAccount(provider, home)
     if (!launched?.account.accountId) {
       return undefined
