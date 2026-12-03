@@ -152,7 +152,9 @@ describe('provider account order', () => {
     const store = createStore()
     const reorder = SettingsUpdate.parse({ providerAccountOrder: { claude: ['personal', 'work'] } })
     expect(projectHostOwnedSettings(store.getSettings()).experimentalAccountSwitching).toBe(false)
-    expect(() => store.updateSettings(reorder)).toThrow('Account switching experiment is disabled')
+    expect(() =>
+      store.updateSettings({ providerAccountOrder: reorder.providerAccountOrder })
+    ).toThrow('Account switching experiment is disabled')
     store.updateSettings({ claudeManagedAccounts: [personal, work, claude('side')] })
     expect(store.getSettings().providerAccountOrder).toEqual(persisted)
   })

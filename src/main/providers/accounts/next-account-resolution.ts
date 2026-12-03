@@ -1,5 +1,4 @@
-import { realpath } from 'node:fs/promises'
-import { join, resolve } from 'node:path'
+import { join } from 'node:path'
 import {
   laterAccountReset,
   nextAccountInOrder,
@@ -26,7 +25,7 @@ import { memoizeStringResult } from '../../../shared/collections/string-result-c
 import { parseWslUncPath } from '../../../shared/file-access/wsl-paths'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import { getClaudeProfileRouter } from '../../claude-accounts/profiles/routing/claude-profile-installed-router'
-import { codexDatedRolloutRelativePath } from '../../codex/history/resume/codex-session-resume-home'
+import { canonicalPath, readRecoveryHistory } from './account-recovery-history'
 import type { RateLimitService } from '../../rate-limits/service/rate-limit-service'
 import { STALE_THRESHOLD_MS } from '../../rate-limits/service/service-types'
 import { usageLimitCutLaunch } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-relaunch'
@@ -40,7 +39,6 @@ export type AccountRecoveryRead = {
   launchEnv: NodeJS.ProcessEnv
   signal?: AbortSignal
 }
-type LimitedChat = Pick<AccountRecoveryRead, 'record' | 'transcriptPath'>
 
 type RecoverySettings = Partial<
   Pick<
@@ -57,44 +55,9 @@ type RecoveryDeps = {
   rateLimits: Pick<RateLimitService, 'cachedAccountUsage'> | null
   now: number
 }
-type CachedAccountUsage = ReturnType<RateLimitService['cachedAccountUsage']>
-
-type RecoveryHistory = 'blocked' | 'reachable' | { projects: string }
-
-async function canonicalPath(path: string): Promise<string | null> {
-  return realpath(path).then(normalizeRuntimePathForComparison, () => null)
-}
-
-async function readRecoveryHistory(
-  provider: OrderedAccountProvider,
-  chats: readonly LimitedChat[],
-  assertCurrent?: () => void
-): Promise<RecoveryHistory> {
-  let projects: string | undefined
-  for (const { record, transcriptPath } of chats) {
-    assertCurrent?.()
-    if (record.provider !== provider || record.location.wslDistro !== null || !transcriptPath) {
-      return 'blocked'
-    }
-    if (provider === 'claude') {
-      const home = agentSessionAccountHomePath(record.accountHome)
-      const root = home && (await canonicalPath(join(home, 'projects')))
-      if (!root || (projects !== undefined && root !== projects)) {
-        return 'blocked'
-      }
-      projects = root
-    } else {
-      const rollout = await realpath(transcriptPath).catch(() => null)
-      if (!rollout || !codexDatedRolloutRelativePath(resolve(rollout, '../../../..'), rollout)) {
-        return 'blocked'
-      }
-    }
-  }
-  return projects ? { projects } : 'reachable'
-}
 
 function freshAccountReading(
-  observations: CachedAccountUsage | undefined,
+  observations: ReturnType<RateLimitService['cachedAccountUsage']> | undefined,
   accountId: string | null,
   now: number
 ) {
@@ -108,11 +71,11 @@ async function readAccountCandidates(input: {
   provider: OrderedAccountProvider
   launchEnv: NodeJS.ProcessEnv
   settings: RecoverySettings
-  observations: CachedAccountUsage | undefined
+  observations: ReturnType<RateLimitService['cachedAccountUsage']> | undefined
   now: number
   currentHome: string | null
   currentId?: string | null
-  chats: readonly LimitedChat[]
+  chats: readonly Pick<AccountRecoveryRead, 'record' | 'transcriptPath'>[]
   holds?: ReadonlyMap<string | null, number | null>
   assertCurrent?: () => void
   signal?: AbortSignal
@@ -214,11 +177,11 @@ export async function resolveNextAccount(
 ): Promise<ChatAccountRecovery | undefined> {
   const { record, cut, launchEnv } = input
   const provider = record.provider
-  if (provider !== 'claude' && provider !== 'codex') {
-    return undefined
-  }
   const settings = deps.settings()
-  if (settings.experimentalAccountSwitching !== true) {
+  if (
+    settings.experimentalAccountSwitching !== true ||
+    (provider !== 'claude' && provider !== 'codex')
+  ) {
     return undefined
   }
   const hit = usageLimitCutLaunch(record.launchedAccount, cut.fence)
@@ -262,7 +225,7 @@ export async function resolveNextAccountForHost(
     provider: OrderedAccountProvider
     launchEnv: NodeJS.ProcessEnv
     activeAccount: { id: string | null; home: string; coveredBySystemDefault?: boolean }
-    affectedChats: readonly LimitedChat[]
+    affectedChats: readonly Pick<AccountRecoveryRead, 'record' | 'transcriptPath'>[]
     advances: readonly AccountOrderAdvance[]
     assertCurrent?: () => void
   },
