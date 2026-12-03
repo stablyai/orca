@@ -11,6 +11,7 @@ const STATUS_BAR_USAGE_PROVIDERS: ReadonlySet<string> = new Set<StatusBarUsagePr
   'grok',
   'antigravity',
   'cursor',
+  'copilot',
   'zcode',
   'muse',
   'deepseek'

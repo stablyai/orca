@@ -6,6 +6,7 @@ import { getMiniMaxStatusBarToggleSearchEntry } from './appearance-status-bar-mi
 import { getAntigravityStatusBarToggleSearchEntry } from './appearance-status-bar-antigravity-toggle-search'
 import { getGrokStatusBarToggleSearchEntry } from './appearance-status-bar-grok-toggle-search'
 import { getCursorStatusBarToggleSearchEntry } from './appearance-status-bar-cursor-toggle-search'
+import { getCopilotStatusBarToggleSearchEntry } from './appearance-status-bar-copilot-toggle-search'
 import { getZcodeStatusBarToggleSearchEntry } from './appearance-status-bar-zcode-toggle-search'
 import { getMuseStatusBarToggleSearchEntry } from './appearance-status-bar-muse-toggle-search'
 import { getDeepSeekStatusBarToggleSearchEntry } from './appearance-status-bar-deepseek-toggle-search'
@@ -144,6 +145,7 @@ export const getStatusBarToggles = createLocalizedCatalog(
     getAntigravityStatusBarToggleSearchEntry(),
     getGrokStatusBarToggleSearchEntry(),
     getCursorStatusBarToggleSearchEntry(),
+    getCopilotStatusBarToggleSearchEntry(),
     getZcodeStatusBarToggleSearchEntry(),
     getMuseStatusBarToggleSearchEntry(),
     getDeepSeekStatusBarToggleSearchEntry(),

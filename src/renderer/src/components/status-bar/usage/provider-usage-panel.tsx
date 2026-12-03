@@ -108,6 +108,9 @@ export function ProviderIcon({
   if (provider === 'cursor') {
     return <AgentIcon agent="cursor" size={size} />
   }
+  if (provider === 'copilot') {
+    return <AgentIcon agent="copilot" size={size} />
+  }
   if (provider === 'deepseek') {
     return <AgentIcon agent="dsh" size={size} />
   }

@@ -276,9 +276,7 @@ export function AccountsPane({
         )
       }
     })
-    return () => {
-      watcher.close()
-    }
+    return () => watcher.close()
   }, [scopeEnvironmentId])
 
   // One construction site: each runner reads the owner ref only when its action settles.
@@ -350,19 +348,25 @@ export function AccountsPane({
     runCodexAccountAction,
     recordOpenCodeSettingEdit
   }
-  // A desktop reads Grok/Cursor from its own files; the web client gets its server's meter.
-  const readsOwnerGrokCursor = !isRemoteAccountScope || isWebClientLocation()
+  // A desktop reads Grok/Cursor/Copilot from its own files; the web client gets its server's meter.
+  const readsOwnerLocalAccounts = !isRemoteAccountScope || isWebClientLocation()
   const managedDataShown = !searchQuery || /opencode|devin|account/i.test(searchQuery)
+  const matches = (entries: ReturnType<typeof getAccountsLocationSearchEntries>): boolean =>
+    matchesSettingsSearch(searchQuery, entries)
+  const localSection = (
+    entries: ReturnType<typeof getAccountsLocationSearchEntries>,
+    node: React.JSX.Element
+  ): React.JSX.Element | null => (readsOwnerLocalAccounts && matches(entries) ? node : null)
   const visibleSections = [
     wslSupportedPlatform &&
     !isRemoteAccountScope &&
     !wslHostDistro &&
-    matchesSettingsSearch(searchQuery, getAccountsLocationSearchEntries())
+    matches(getAccountsLocationSearchEntries())
       ? renderAccountsLocationSection(model, t)
       : null,
     claudeSectionShown ? renderClaudeAccountsSection(model, t, intlLocale) : null,
     codexSectionShown ? renderCodexAccountsSection(model, t, intlLocale) : null,
-    matchesSettingsSearch(searchQuery, getAccountsAntigravitySearchEntries()) ? (
+    matches(getAccountsAntigravitySearchEntries()) ? (
       <AntigravityAccountsSection
         key={`antigravity:${accountOwnerKey}:${accountRuntime.runtime}:${accountRuntime.wslDistro ?? ''}`}
         owner={accountOwner}
@@ -371,15 +375,11 @@ export function AccountsPane({
         ownerPlatform={accountOwnerPlatform}
       />
     ) : null,
-    readsOwnerGrokCursor && matchesSettingsSearch(searchQuery, getAccountsGrokSearchEntries()) ? (
-      <GrokAccountsSection key="grok" />
-    ) : null,
+    localSection(getAccountsGrokSearchEntries(), <GrokAccountsSection key="grok" />),
     managedDataShown ? (
       <ManagedDataAccountsSection key={accountOwnerKey} provider="opencode" target={accountOwner} />
     ) : null,
-    matchesSettingsSearch(searchQuery, getAccountsOpencodeSearchEntries())
-      ? renderOpenCodeAccountsSection(model, t)
-      : null,
+    matches(getAccountsOpencodeSearchEntries()) ? renderOpenCodeAccountsSection(model, t) : null,
     managedDataShown ? (
       <ManagedDataAccountsSection
         key={`devin:${accountOwnerKey}`}
@@ -391,7 +391,7 @@ export function AccountsPane({
       searchQuery,
       accountOwnerKey,
       isRemoteAccountScope,
-      readsOwnerGrokCursor,
+      readsOwnerGrokCursor: readsOwnerLocalAccounts,
       usageCredentialHost,
       usageHostSettings,
       miniMaxRateLimits,

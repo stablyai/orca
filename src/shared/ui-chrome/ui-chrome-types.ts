@@ -65,6 +65,7 @@ export type StatusBarItem =
   | 'minimax'
   | 'grok'
   | 'cursor'
+  | 'copilot'
   | 'zcode'
   | 'muse'
   | 'deepseek'

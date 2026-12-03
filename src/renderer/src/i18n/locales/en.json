@@ -965,7 +965,8 @@
         "gitBlameKeywordCommit": "commit",
         "gitBlameToggleDescription": "Show the author and age of the cursor line. Click it to open the commit.",
         "antigravityToggleDescription": "Show Antigravity subscription usage for the active workspace.",
-        "deepseekToggleDescription": "Show DeepSeek API prepaid balance."
+        "deepseekToggleDescription": "Show DeepSeek API prepaid balance.",
+        "copilotToggleDescription": "Show remaining AI credits for your GitHub Copilot CLI account."
       },
       "menuBarIcon": {
         "description": "Keep an Orca shortcut and activity indicator in the macOS menu bar.",
@@ -6475,7 +6476,8 @@
             "windowWeeks": "{{value0}}wk",
             "museUsageMenu": "Muse Usage",
             "antigravityUsageMenu": "Antigravity Usage",
-            "deepseekUsageMenu": "DeepSeek Balance"
+            "deepseekUsageMenu": "DeepSeek Balance",
+            "copilotUsageMenu": "Copilot Usage"
           },
           "StatusBarUsageEmptyCta": {
             "828c764a79": "Connect an account",
@@ -11577,6 +11579,16 @@
                 "dsh": "dsh",
                 "balance": "balance"
               }
+            },
+            "copilot": {
+              "title": "GitHub Copilot usage",
+              "description": "AI credits read from your Copilot CLI sign-in on this computer.",
+              "kw": {
+                "copilot": "copilot",
+                "github": "github",
+                "aic": "aic",
+                "credits": "ai credits"
+              }
             }
           }
         },
@@ -11862,7 +11874,16 @@
             "deepseekTitle": "DeepSeek balance",
             "deepseekDescription": "Show your DeepSeek API prepaid balance in the status bar.",
             "deepseek": "deepseek",
-            "balance": "balance"
+            "balance": "balance",
+            "copilot": {
+              "title": "GitHub Copilot usage",
+              "description": "Show GitHub Copilot CLI AI credits in the status bar.",
+              "kw": {
+                "copilot": "copilot",
+                "github": "github",
+                "aic": "ai credits"
+              }
+            }
           }
         },
         "auto": {
@@ -15663,6 +15684,30 @@
           "keyOnHostDescription": "Paste an API key from platform.deepseek.com. Stored on {{host}} and sent from there only to api.deepseek.com for balance checks.",
           "keySaved": "DeepSeek API key saved.",
           "keySaveFailed": "DeepSeek API key update failed."
+        },
+        "CopilotAccountsSection": {
+          "source": {
+            "ghCli": "GitHub CLI",
+            "cliCache": "Copilot CLI cache"
+          },
+          "title": "GitHub Copilot",
+          "subtitle": "Shows AI credit usage for your Copilot CLI sign-in on this computer. Orca never uses or stores your GitHub token.",
+          "settingsLink": "Copilot settings",
+          "loading": "Loading…",
+          "signedIn": "Signed in",
+          "signedInFrom": "Signed in. Orca reads AI credits from {{source}}.",
+          "signedInGeneric": "Signed in via Copilot CLI on this computer.",
+          "ghMismatch": "GitHub CLI is signed in as @{{ghLogin}}; using Copilot CLI cache for @{{copilotLogin}}.",
+          "signedOut": "No GitHub Copilot CLI sign-in found on this computer",
+          "signedOutHelp": "Run copilot login in a terminal, then click Refresh usage here.",
+          "refreshUsage": "Refresh usage",
+          "usageTitle": "AI credits",
+          "usageDescription": "The status bar shows your remaining AI credits. Chat and Completions appear in usage details.",
+          "aicRemaining": "AI credits remaining",
+          "resets": "Resets {{when}}",
+          "staleUsage": "Last known usage — the latest refresh failed: {{reason}}",
+          "usageLabel": "Usage",
+          "noAllowance": "Copilot reported no AI credit allowance for this account."
         }
       },
       "right": {
@@ -21213,6 +21258,9 @@
           "accounts": {
             "signInHostOnly": "Adding or re-signing an account is only available in the desktop app on the computer running Orca.",
             "claudeWslDefaultUnavailable": "Switching a WSL lane back to the system default is only available in the desktop app."
+          },
+          "copilotAccounts": {
+            "hostOnly": "Copilot CLI sign-in details are only readable on the computer running Orca."
           }
         }
       },

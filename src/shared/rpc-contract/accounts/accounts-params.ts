@@ -128,7 +128,7 @@ export const AddCodexFromHomeParams = lazyZodSchema(() =>
 )
 
 export const ExplicitUsageRefreshProvider = lazyZodSchema(() =>
-  z.enum(['grok', 'cursor', 'opencode-go', 'zcode', 'deepseek'])
+  z.enum(['grok', 'cursor', 'copilot', 'opencode-go', 'zcode', 'deepseek'])
 )
 export type ExplicitUsageRefreshProvider = z.infer<typeof ExplicitUsageRefreshProvider>
 
