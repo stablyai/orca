@@ -242,6 +242,7 @@ export function SplitPaneLanding({
                         type="button"
                         variant="ghost-muted"
                         size="icon-xs"
+                        className="-mr-2"
                         aria-label={closePaneLabel}
                         onClick={onClosePane}
                         // Why: cmdk and the landing key handler sit above this button; keep Enter/Space and launcher nav keys off the list while letting Tab and Escape pass through.
