@@ -2,7 +2,7 @@ import { Activity, memo, Suspense, useCallback, useMemo, useState } from 'react'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import type { Tab, TabGroup } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
 import { useAppStore } from '@/store'
-import { useWindowBackdropActive } from '@/app-shell/appearance/window-backdrop'
+import { isFramedTabGroupWorkspace } from '../../../tab-group/panel/tab-group-frame'
 import type { WorktreeRuntimeOwnerState } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
 import {
   sameStructuredAgentSessionOwnerInputs,
@@ -149,7 +149,6 @@ const NativeChatSurfaceSlot = memo(function NativeChatSurfaceSlot({
     () => ({ tabId: tab.id, worktreeId: tab.worktreeId, conversation: conversationKey }),
     [tab.id, tab.worktreeId, conversationKey]
   )
-  const backdropActive = useWindowBackdropActive()
   const takeChatPaneFlash = useCallback(
     (pane: HTMLElement) => takePendingChatPaneFlash(tab.id, pane),
     [tab.id]
@@ -161,8 +160,7 @@ const NativeChatSurfaceSlot = memo(function NativeChatSurfaceSlot({
     <RetainedPaneHost
       groupId={groupId}
       isVisible={isActive}
-      // Why not over a backdrop: dimming the translucent chat also dims its text.
-      dimmed={entry.hasSplitGroups && !isFocusedGroup && !backdropActive}
+      framed={isFramedTabGroupWorkspace(worktreeId, entry.hasSplitGroups)}
       data-structured-agent-session-overlay-tab-id={tab.id}
       onFocusOwningGroup={focusOwningGroup}
       onShown={takeChatPaneFlash}

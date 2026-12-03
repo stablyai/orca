@@ -3,7 +3,7 @@ import { useShallow } from 'zustand/react/shallow'
 import type { Tab, TabGroup } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
 import { useAppStore } from '../../../store/index'
-import { useWindowBackdropActive } from '@/app-shell/appearance/window-backdrop'
+import { isFramedTabGroupWorkspace } from '../../tab-group/panel/tab-group-frame'
 import {
   findActivityTerminalPortal,
   type ActivityTerminalPortalTarget
@@ -13,7 +13,6 @@ import { shouldMountBackgroundWorktreeTab } from '../../terminal/workspace-mount
 import { useNativeChatToggleShortcut } from '../../native-chat/pane/routing/use-native-chat-toggle-shortcut'
 import { RetainedPaneHost } from '../../tab-group/retained-pane/RetainedPaneHost'
 import { TerminalOverlaySlot } from './TerminalOverlaySlot'
-import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
 import { captureWorkspaceEmptiedReaction } from '../../../lib/workspace/tabs/close/workspace-emptied-reaction'
 import { TerminalRestoringPlaceholder } from './TerminalRestoringPlaceholder'
 import { useTerminalTabColdParking } from '../parking/lifecycle/use-terminal-tab-cold-parking'
@@ -77,7 +76,7 @@ const TerminalPaneOverlayLayer = memo(function TerminalPaneOverlayLayer({
     [worktreeId]
   )
 
-  const backdropActive = useWindowBackdropActive()
+  const framed = isFramedTabGroupWorkspace(worktreeId, groups.length > 1)
   const focusOwningGroup = useCallback(
     (groupId: string) => focusGroup(worktreeId, groupId),
     [focusGroup, worktreeId]
@@ -147,6 +146,7 @@ const TerminalPaneOverlayLayer = memo(function TerminalPaneOverlayLayer({
               key={terminalTab.id}
               groupId={assignment?.groupId}
               isVisible
+              framed={framed}
               onFocusOwningGroup={focusOwningGroup}
             >
               <TerminalRestoringPlaceholder />
@@ -174,10 +174,7 @@ const TerminalPaneOverlayLayer = memo(function TerminalPaneOverlayLayer({
             isVisible={isVisible}
             isActive={isActive}
             hiddenPrewarm={assignment?.isActiveInGroup === true ? hiddenTerminalPrewarm : null}
-            // Why not over a backdrop: group dimming also fades terminal and chat text.
-            dimmed={groups.length > 1 && isVisible && !isActive && !backdropActive}
-            // The floating terminal keeps its own window chrome and stays unframed.
-            inFramedGroup={groups.length > 1 && worktreeId !== FLOATING_TERMINAL_WORKTREE_ID}
+            framed={framed}
             activityTerminalPortal={activityTerminalPortal}
             onFocusOwningGroup={focusOwningGroup}
             consumeSuppressedPtyExit={consumeSuppressedPtyExit}
