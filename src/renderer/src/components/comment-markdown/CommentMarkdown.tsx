@@ -67,8 +67,10 @@ function remarkNativeChatFileLinks(
 
 export function remarkGitHubReferences(
   defaultRepo: GitHubRepoReference | null
-): () => (tree: Parameters<typeof linkGitHubReferences>[0]) => void {
-  return () => (tree) => linkGitHubReferences(tree, defaultRepo)
+): () => (tree: Parameters<typeof linkGitHubReferences>[0], file: { value?: unknown }) => void {
+  // The parse's own source, so an escaped `\#123` stays text instead of becoming a link.
+  return () => (tree, file) =>
+    linkGitHubReferences(tree, defaultRepo, typeof file.value === 'string' ? file.value : undefined)
 }
 
 const unknownHtmlRendersAsText = (html: string): boolean =>
