@@ -71,6 +71,28 @@ describe('prepareSystemConfigForRuntimeMirror desktop-only keys', () => {
     expect(parseToml(output).sandbox_workspace_write).toEqual({ writable_roots: ['/work'] })
   })
 
+  it('keeps the entire inline value of an undecoded dotted key before filtering the next root setting', async () => {
+    const profile = [
+      'profiles."dev\\e" = {',
+      '  label = """',
+      '  }',
+      '  """,',
+      '  options = [',
+      '    { text = "}" }, # }',
+      '  ],',
+      '  nested = {',
+      '    sandbox_workspace_write.notify = ["nested"],',
+      '  },',
+      '  sandbox_workspace_write.notify = ["profile"],',
+      '}'
+    ].join('\r\n')
+    const root = 'sandbox_workspace_write = { notify = ["desktop"], writable_roots = ["/work"] }'
+    const output = await mirrorOnDisk([profile, root].join('\r\n'))
+
+    expect(output).toContain(profile)
+    expect(parseToml(output).sandbox_workspace_write).toEqual({ writable_roots: ['/work'] })
+  })
+
   it('removes desktop settings inside inline parents while preserving the other entries', () => {
     const input = [
       'sandbox_workspace_write = { "notify" = ["desktop"], writable_roots = ["/a,b", "/work"] } # roots',

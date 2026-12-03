@@ -4,6 +4,7 @@ export type TomlLineScanState = {
   basic: boolean
   literal: boolean
   arrayDepth: number
+  inlineTableDepth: number
 }
 
 export type ParsedTomlString = {
@@ -15,17 +16,17 @@ export type ParsedTomlString = {
 type TomlMultilineMode = 'basic' | 'literal' | null
 
 export function createTomlLineScanState(): TomlLineScanState {
-  return { basic: false, literal: false, arrayDepth: 0 }
+  return { basic: false, literal: false, arrayDepth: 0, inlineTableDepth: 0 }
 }
 
 // Multiline values can contain text resembling headers and assignments.
 export function isTomlStructuralLine(state: TomlLineScanState): boolean {
-  return !state.basic && !state.literal && state.arrayDepth === 0
+  return !state.basic && !state.literal && state.arrayDepth === 0 && state.inlineTableDepth === 0
 }
 
 export function updateTomlLineScanState(state: TomlLineScanState, line: string): TomlLineScanState {
   let mode: TomlMultilineMode = state.basic ? 'basic' : state.literal ? 'literal' : null
-  let arrayDepth = state.arrayDepth
+  let { arrayDepth, inlineTableDepth } = state
   let index = 0
   while (index < line.length) {
     if (mode === 'basic') {
@@ -75,20 +76,19 @@ export function updateTomlLineScanState(state: TomlLineScanState, line: string):
       index = skipTomlLiteralString(line, index + 1)
       continue
     }
-    // Header brackets balance on one line; remaining depth belongs to a multiline array.
+    // Arrays already protect their contents, including any inline tables nested inside them.
     if (char === '[') {
       arrayDepth += 1
-      index += 1
-      continue
-    }
-    if (char === ']') {
+    } else if (char === ']') {
       arrayDepth = Math.max(0, arrayDepth - 1)
-      index += 1
-      continue
+    } else if (arrayDepth === 0 && char === '{') {
+      inlineTableDepth += 1
+    } else if (arrayDepth === 0 && char === '}') {
+      inlineTableDepth = Math.max(0, inlineTableDepth - 1)
     }
     index += 1
   }
-  return { basic: mode === 'basic', literal: mode === 'literal', arrayDepth }
+  return { basic: mode === 'basic', literal: mode === 'literal', arrayDepth, inlineTableDepth }
 }
 
 export function getTomlTableHeader(line: string): string | null {
