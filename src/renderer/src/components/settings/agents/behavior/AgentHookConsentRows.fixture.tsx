@@ -35,10 +35,10 @@ const source: AgentHookRowsSource = {
   decide: async () => null
 }
 
-// The fixture frame pads 16 px a side, so each width adds 32 to the list width it exercises.
+// The fixture frame pads 16 px a side; a host's card adds 20 px padding and a border a side.
 const rows = (listWidth: number, host = false) =>
   defineFixture({
-    width: listWidth + 32,
+    width: listWidth + 32 + (host ? 42 : 0),
     render: () => (
       <AgentHookRowList
         source={source}
