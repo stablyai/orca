@@ -80,7 +80,9 @@ it.each([
     const consent = createAgentHookConsentService(initialStore, { shouldHydrateShellPath: false })
     await consent.decide(['codex'], 'declined')
     if (dismissed) {
+      const automationList = initialStore.listAutomationsForScope()
       consent.dismiss('claude')
+      expect(initialStore.listAutomationsForScope()).toBe(automationList)
     }
     await initialStore.flushPendingOrThrowAsync()
     await initialStore.freezeWritesAsync()

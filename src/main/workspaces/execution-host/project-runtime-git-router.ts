@@ -263,7 +263,6 @@ function wslGitDistro(
 const ROUTE_DOMAINS: ReadonlySet<string> = new Set([
   'repos',
   'projects',
-  'settings',
   'worktreeMeta',
   'worktreeMetaByIdentity',
   'worktreeIdentityAliases'
@@ -286,17 +285,28 @@ export function installProjectRuntimeGitRouter(
   const router = createProjectRuntimeGitRouter(store)
   // Stage 1 is opt-in: with the WSL hosts setting off, Git runs exactly as before D1c.
   const optedIn = (): boolean => wslHostsOptedIn(store.getSettings())
+  let routingEnabled = false
+  let runtimeDefault = store.getSettings().localWindowsRuntimeDefault
   const applyOptIn = (): void => {
-    setLocalGitRuntimeRouter(optedIn() ? router : null)
-    setBackgroundWslGitGate(optedIn() ? isWslDistroRunningForBackgroundWork : null)
+    routingEnabled = optedIn()
+    setLocalGitRuntimeRouter(routingEnabled ? router : null)
+    setBackgroundWslGitGate(routingEnabled ? isWslDistroRunningForBackgroundWork : null)
   }
   applyOptIn()
   // A block learned this run uninstalls both at once, as turning the setting off does.
   onWslHostsNewWorkChanged(applyOptIn)
   // Synchronous with the write, so no Git call can run between a change and the table's drop.
   store.onStateWritten((domains) => {
-    if (!domains || domains.some((domain) => ROUTE_DOMAINS.has(domain))) {
+    const catalogChanged = !domains || domains.some((domain) => ROUTE_DOMAINS.has(domain))
+    if (!catalogChanged && !domains?.includes('settings')) {
+      return
+    }
+    const nextDefault = store.getSettings().localWindowsRuntimeDefault
+    if (catalogChanged || nextDefault !== runtimeDefault) {
+      runtimeDefault = nextDefault
       router.invalidate()
+    }
+    if (optedIn() !== routingEnabled) {
       applyOptIn()
     }
   })

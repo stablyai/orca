@@ -209,7 +209,10 @@ function scheduleDomainSave(
       console.error('[store] state write listener failed:', error)
     }
   }
-  runtime.automationListProjectionCache = null
+  // The projection depends on the automation and workspace catalogs, never on settings alone.
+  if (dirtyDomains?.length !== 1 || dirtyDomains[0] !== 'settings') {
+    runtime.automationListProjectionCache = null
+  }
   // A run list replaced outside the run-patch path saves as a whole row; older pending patches are stale.
   if (
     (dirtyDomains === undefined || dirtyDomains.includes('automationRuns')) &&
