@@ -16,7 +16,6 @@ import {
 } from '../../../../shared/workspace-layout/tab-groups/tab-types'
 import { isStructuredTab } from '../../../../shared/agent-session/view/structured-agent-session-tab'
 import { useEditorGroupFileDropOwner } from '../editor/file-drop/use-editor-group-file-drop-owner'
-import { UNFOCUSED_SPLIT_GROUP_OPACITY } from './panel/split-group-dim'
 import { useBotForWorkspace } from '../bots/bot-workspace'
 import { BotPausedBanner } from '../bots/BotPausedBanner'
 import { useWindowBackdropActive } from '@/app-shell/appearance/window-backdrop'
@@ -111,12 +110,9 @@ export default function TabGroupPanel({
   isVisible,
   isFocused,
   hasSplitGroups,
+  framed = false,
   tabStrip = 'attached',
   markdownAnnotationsEnabled = true,
-  touchesRightEdge,
-  touchesLeftEdge,
-  suppressLeftBorder = false,
-  suppressRightBorder = false,
   reserveClosedExplorerToggleSpace,
   reserveCollapsedSidebarHeaderSpace,
   isTabDragActive = false,
@@ -127,13 +123,11 @@ export default function TabGroupPanel({
   isVisible: boolean
   isFocused: boolean
   hasSplitGroups: boolean
+  /** A rounded card with a focus-tinted border; set at 2+ main-window groups. */
+  framed?: boolean
   tabStrip?: TabGroupPanelTabStrip
   /** Off for scratch workspaces (the floating panel) whose markdown is not a review surface. */
   markdownAnnotationsEnabled?: boolean
-  touchesRightEdge: boolean
-  touchesLeftEdge: boolean
-  suppressLeftBorder?: boolean
-  suppressRightBorder?: boolean
   reserveClosedExplorerToggleSpace: boolean
   reserveCollapsedSidebarHeaderSpace: boolean
   isTabDragActive?: boolean
@@ -208,10 +202,6 @@ export default function TabGroupPanel({
     () => ({ anchorName: bodyAnchorName }) as React.CSSProperties,
     [bodyAnchorName]
   )
-  const splitFocusStyle =
-    hasSplitGroups && !isFocused && !backdropActive
-      ? { opacity: UNFOCUSED_SPLIT_GROUP_OPACITY }
-      : undefined
 
   return (
     <div
@@ -219,11 +209,10 @@ export default function TabGroupPanel({
       data-unfocused-split-group={hasSplitGroups && !isFocused ? '' : undefined}
       data-split-group={hasSplitGroups ? '' : undefined}
       className={`group/tab-group relative flex flex-col flex-1 min-w-0 min-h-0 overflow-hidden${
-        hasSplitGroups
-          ? ` ${touchesLeftEdge || suppressLeftBorder ? '' : 'border-l'} ${touchesRightEdge || suppressRightBorder ? '' : 'border-r'} border-border`
+        framed
+          ? ` rounded-lg border ${isFocused ? 'border-card-frame-border-focused' : 'border-card-frame-border'}`
           : ''
       }`}
-      style={splitFocusStyle}
       onPointerDown={focusGroup}
       // Why: keyboard/AT focus can enter a split group without a pointer event.
       onFocusCapture={focusGroup}

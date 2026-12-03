@@ -1673,7 +1673,8 @@ body[data-modal-overlay-open]
 /* Only terminal, agent-chat and room bodies are translucent; other tabs, empty groups and split gutters keep the old base. */
 :root:is([data-window-material], [data-theme-background])
   [data-tab-group-body-id]:not([data-translucent-tab-body]),
-:root:is([data-window-material], [data-theme-background]) .tab-group-split-resize-handle {
+:root:is([data-window-material], [data-theme-background])
+  .tab-group-split-resize-handle:not(.is-gutter) {
   background-color: var(--background);
 }
 
@@ -1751,7 +1752,7 @@ html.native-shell .app-layout {
   cursor: row-resize;
 }
 
-.tab-group-split-resize-handle:not(.is-thin)::after {
+.tab-group-split-resize-handle:not(.is-thin, .is-gutter)::after {
   content: '';
   position: absolute;
   border-radius: 1px;
@@ -1760,7 +1761,7 @@ html.native-shell .app-layout {
   transition: background 100ms ease;
 }
 
-.tab-group-split-resize-handle:not(.is-thin).is-vertical::after {
+.tab-group-split-resize-handle:not(.is-thin, .is-gutter).is-vertical::after {
   top: 0;
   bottom: 0;
   left: 50%;
@@ -1768,7 +1769,7 @@ html.native-shell .app-layout {
   transform: translateX(-50%);
 }
 
-.tab-group-split-resize-handle:not(.is-thin).is-horizontal::after {
+.tab-group-split-resize-handle:not(.is-thin, .is-gutter).is-horizontal::after {
   left: 0;
   right: 0;
   top: 50%;
@@ -1780,8 +1781,21 @@ html.native-shell .app-layout {
    avoids the first pane's vertical scrollbar (right of a vertical line) and the second group's tab strip
    (above a horizontal line); segments leave gaps at attached tab rows. Retained pane hosts sit at z 10
    over group bodies, so the seam stacks above them. */
-.tab-group-split-resize-handle.is-thin {
+.tab-group-split-resize-handle:is(.is-thin, .is-gutter) {
   z-index: 11;
+}
+
+/* Framed groups: the whole 8px gutter between cards is the grab area, with no resting line. */
+.tab-group-split-resize-handle.is-gutter.is-vertical {
+  width: var(--card-gutter);
+}
+
+.tab-group-split-resize-handle.is-gutter.is-horizontal {
+  height: var(--card-gutter);
+}
+
+.tab-group-split-resize-handle.is-gutter > .tab-group-split-grab {
+  inset: 0;
 }
 
 .tab-group-split-resize-handle.is-thin.is-vertical {
@@ -1810,8 +1824,8 @@ html.native-shell .app-layout {
   bottom: 0;
 }
 
-.tab-group-split-resize-handle:not(.is-thin):hover::after,
-.tab-group-split-resize-handle:not(.is-thin).is-dragging::after {
+.tab-group-split-resize-handle:not(.is-thin, .is-gutter):hover::after,
+.tab-group-split-resize-handle:not(.is-thin, .is-gutter).is-dragging::after {
   background: var(--split-divider-hover);
 }
 
@@ -1873,8 +1887,8 @@ html.native-shell .app-layout {
   transform: translateY(-50%);
 }
 
-/* The right sidebar's borderLeft paints the resting 1px line; reveal the handle line only when active. */
-.panel-drag-handle.is-edge-left > .panel-drag-handle-band::before {
+/* The right sidebar's borderLeft paints the resting 1px line, and card gutters have none; reveal the handle line only when active. */
+.panel-drag-handle:is(.is-edge-left, .is-gutter) > .panel-drag-handle-band::before {
   background-color: color-mix(
     in srgb,
     var(--split-divider-hover) var(--split-divider-hover-line-mix),

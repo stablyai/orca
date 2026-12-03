@@ -61,6 +61,7 @@ export function PanelDragHandleBand(): React.JSX.Element {
 export function ResizeHandle({
   direction,
   thin = false,
+  gutter = false,
   avoidTabRows = false,
   layoutKey,
   onResizeStart,
@@ -70,6 +71,8 @@ export function ResizeHandle({
   direction: 'horizontal' | 'vertical'
   /** A 1px line with an invisible wider grab area instead of the compact 6px gutter (DevTools docks keep 6px). */
   thin?: boolean
+  /** Fills a card gutter: transparent at rest, the whole gutter is the grab area. */
+  gutter?: boolean
   /** Vertical thin seams: keep the grab area off attached tab rows on the right, so tabs keep their presses. */
   avoidTabRows?: boolean
   /** Changes when the layout beside the seam changes, so tab rows are found again. */
@@ -243,20 +246,23 @@ export function ResizeHandle({
     layoutKey
   )
   // Horizontal seams reach up, away from the tab strip below, so they need no gaps.
-  const grabSegments: React.CSSProperties[] | null = !thin ? null : (tabRowSegments ?? WHOLE_SEAM)
+  const grabSegments: React.CSSProperties[] | null =
+    thin || gutter ? (tabRowSegments ?? WHOLE_SEAM) : null
 
   return (
     <div
       ref={handleRef}
       className={`tab-group-split-resize-handle ${
         isHorizontal ? 'is-vertical' : 'is-horizontal'
-      }${thin ? ' is-thin panel-drag-handle' : ''}${dragging ? ' is-dragging' : ''}`}
+      }${thin ? ' is-thin panel-drag-handle' : ''}${gutter ? ' is-gutter panel-drag-handle' : ''}${
+        dragging ? ' is-dragging' : ''
+      }`}
       onPointerDown={onPointerDown}
     >
       {grabSegments?.map((style, index) => (
         <div key={index} className="tab-group-split-grab" style={style} />
       ))}
-      {thin ? <PanelDragHandleBand /> : null}
+      {thin || gutter ? <PanelDragHandleBand /> : null}
     </div>
   )
 }

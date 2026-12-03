@@ -84,7 +84,13 @@ export function TabGroupHeaderStrip({
       {/* Why: app regions apply in DOM order, ignoring z-index, so the floating header's drag area and no-drag
           buttons only survive when this strip's drag surface starts after the spacer. */}
       {reserveCollapsedSidebarHeaderSpace && !sidebarOpen ? (
-        <div className="shrink-0" style={{ width: 'var(--collapsed-sidebar-header-width)' }} />
+        <div
+          className="shrink-0"
+          style={{
+            width:
+              'max(0px, calc(var(--collapsed-sidebar-header-width) - var(--group-frame-edge-inset, 0px)))'
+          }}
+        />
       ) : null}
       <div
         className="flex min-w-0 flex-1 items-stretch pr-1"
@@ -217,7 +223,8 @@ export function TabGroupHeaderStrip({
             className="shrink-0"
             style={
               {
-                width: 'calc(40px + var(--window-controls-width, 0px))',
+                width:
+                  'max(0px, calc(40px + var(--window-controls-width, 0px) - var(--group-frame-edge-inset, 0px)))',
                 WebkitAppRegion: 'no-drag'
               } as React.CSSProperties
             }

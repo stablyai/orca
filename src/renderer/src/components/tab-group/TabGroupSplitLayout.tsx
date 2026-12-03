@@ -2,6 +2,12 @@ import type { TabGroupLayoutNode } from '../../../../shared/workspace-layout/tab
 import { TabGroupSplitNodeTree } from './TabGroupSplitNodeTree'
 import { WorkspaceTabDragLayer } from './WorkspaceTabDragLayer'
 import { BotHomeChat } from '../bots/BotHomeChat'
+import { isFramedTabGroupWorkspace } from './panel/tab-group-frame'
+
+// Strip spacers that reserve window-control room shrink by the card's offset from the window edge.
+const FRAMED_ROOT_STYLE = {
+  '--group-frame-edge-inset': 'calc(var(--card-gutter) + 1px)'
+} as React.CSSProperties
 
 /** Compose main-window chrome around the shared drag scope/tree; other hosts supply their own chrome. */
 export default function TabGroupSplitLayout({
@@ -15,19 +21,28 @@ export default function TabGroupSplitLayout({
   focusedGroupId?: string
   isWorktreeActive: boolean
 }): React.JSX.Element {
+  const framed = isFramedTabGroupWorkspace(worktreeId, layout.type === 'split')
   return (
     <WorkspaceTabDragLayer worktreeId={worktreeId} enabled={isWorktreeActive}>
       {({ isTabDragActive, hoveredTabInsertion, setDragRootNode }) => (
-        /* Keep the 4px drag strip outside resize panes to align the 36px header; the wrapper owns the single sidebar seam. */
+        /* Keep the drag strip outside resize panes: 4px aligns the 36px header; framed, it is the top gutter.
+           Unframed, the wrapper owns the single sidebar seam; framed cards need none. */
         <div
           ref={setDragRootNode}
-          className="workspace-sidebar-seam flex flex-col flex-1 min-w-0 min-h-0 overflow-hidden border-l border-worktree-sidebar-border"
+          className={`flex flex-col flex-1 min-w-0 min-h-0 overflow-hidden${
+            framed ? '' : ' workspace-sidebar-seam border-l border-worktree-sidebar-border'
+          }`}
+          style={framed ? FRAMED_ROOT_STYLE : undefined}
         >
           <div
-            className="workspace-tab-drag-strip h-[4px] shrink-0 bg-tab-bar"
+            className={`workspace-tab-drag-strip shrink-0 ${framed ? 'h-card-gutter' : 'h-[4px] bg-tab-bar'}`}
             data-terminal-focus-release-surface="true"
           />
-          <div className="flex flex-1 min-w-0 min-h-0 overflow-hidden">
+          <div
+            className={`flex flex-1 min-w-0 min-h-0 overflow-hidden${
+              framed ? ' px-card-gutter pb-card-gutter' : ''
+            }`}
+          >
             <TabGroupSplitNodeTree
               layout={layout}
               worktreeId={worktreeId}
