@@ -3,9 +3,10 @@ import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtim
 import { useNativeChatPinnedWorkerApprovals } from '../../worker-approvals/native-chat-worker-approval-feed'
 import { useWorkerDockFeed } from './dock/worker-dock-feed'
 import type { WorkerDockRowView } from './dock/WorkerDockRow'
-import type {
-  WorkerDockElsewhereEntry,
-  WorkerDockSnapshot
+import {
+  type WorkerDockElsewhereEntry,
+  type WorkerDockSnapshot,
+  workerDockClearable
 } from '../../../../../../shared/orchestration/dock/worker-dock'
 import { openWorkerDockElsewhere, openWorkerDockRow } from './dock/worker-dock-open'
 import { useWorkerDockOwnerActions } from './dock/use-worker-dock-owner-actions'
@@ -169,10 +170,6 @@ export function NativeChatStructuredSessionStatus(props: {
     setProviderDetails(null)
   }
   const shownDetails = providerDetails?.owner === detailsOwner ? providerDetails : null
-  const workerOpen = useCallback(
-    (row: WorkerDockRowView) => openWorkerDockRow(row, target),
-    [target]
-  )
   // Other chats rows are read-only counts; with the feed lost they could be stale, so none show.
   const elsewhere = feed.available ? feed.snapshot?.elsewhere : undefined
   const elsewhereOpen = useCallback(
@@ -193,6 +190,29 @@ export function NativeChatStructuredSessionStatus(props: {
   const failureFocus = useWorkerDockFailureFocusHandoff()
   const owner = useWorkerDockOwnerActions(target, feed.party, controlledWorkerIdentities, stopBlock)
   const { failure } = owner
+  // Clear on a failed row's notice clears only the failure it showed, if that is still the live one.
+  const clearWorker = useLatestHandler((row: WorkerDockRowView) => {
+    const live = controlledWorkerIdentities?.find((entry) => entry.id === row.id)
+    if (
+      live &&
+      live.dispatchId === row.dispatchId &&
+      live.settlement === row.settlement &&
+      workerDockClearable(live)
+    ) {
+      owner.action(row, 'clear')
+    }
+  })
+  // A cached detail can lag its identity: its reason, and Clear with it, belong only to the
+  // settlement that detail came with. A held press keeps an older row, so read the live one.
+  const workerOpen = useLatestHandler((pressed: WorkerDockRowView) => {
+    const row = controlledWorkerRows.get(pressed.id) ?? pressed
+    const current = feed.rows.get(row.id)?.settlement === row.settlement
+    openWorkerDockRow(
+      current ? row : { ...row, reason: null },
+      target,
+      current ? clearWorker : undefined
+    )
+  })
   // An attempt that ends with no failure line (it succeeded, or was dismissed) hands focus to no
   // line: a later, unrelated failure must not take it.
   const attemptOpen = Boolean(failure) || owner.pending.size > 0

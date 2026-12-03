@@ -13,7 +13,6 @@ import type { WorkerDockRowView } from './WorkerDockRow'
 import { SOURCE, seed, worker, type Seed } from './worker-dock-seed-fixture'
 import { WorkerDockProviderDetailsDialog } from './WorkerDockProviderDetailsDialog'
 import { openWorkerDockRow } from './worker-dock-open'
-import { Toaster } from '@/components/ui/sonner'
 
 // A live strip for the rendered interaction suite (tests/tools/worker-dock-rendered): it keeps its
 // own open state and answers Stop, Clear and Clear all the way the host does, a moment later.
@@ -213,13 +212,12 @@ function Harness({
         onOpenWorker={(row) => {
           record({ action: 'open', id: row.id })
           if (realOpen) {
-            openWorkerDockRow(row, LOCAL)
+            openWorkerDockRow(row, LOCAL, (failed) => owner.action(failed, 'clear'))
           }
         }}
         onWorkerAction={owner.action}
         onClearAll={owner.clearAll}
       />
-      {realOpen ? <Toaster toastOptions={{ className: 'font-sans text-sm' }} /> : null}
       {shown ? (
         <WorkerDockProviderDetailsDialog
           row={shown.row}
@@ -283,7 +281,7 @@ function failedRow(width: number) {
 }
 export const failedLong720 = failedRow(720)
 export const failedLong320 = failedRow(320)
-// A failed row whose worker can't be opened here: the click shows the open-failure toast.
+// A failed row whose host has nothing to open: the click shows how it failed, with Clear.
 export const failedOpenToast720 = defineFixture({
   width: 720,
   render: () => workerDockFixturePane(<Harness count={1} failed={1} realOpen open />)
