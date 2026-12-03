@@ -1,4 +1,7 @@
+import { createContext } from 'react'
 import type { HostQuerySignal } from './host-query'
+
+export const HostSettingsChangeEventsContext = createContext(false)
 
 /** The signal of a family that reads only `keys` of the host's settings. */
 export function settingsSignal(keys: readonly string[]): HostQuerySignal {

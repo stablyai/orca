@@ -29,7 +29,6 @@ export const NO_ACCOUNT_ORDER_INPUT = {}
 
 export const accountOrderQuery = defineHostQuery({
   family: 'settings.providerAccountOrder',
-  // The standalone Accounts page has no host capability gate. Reread on focus for older hosts.
   staleTime: 0,
   refetchOnWindowFocus: true,
   signal: settingsSignal(['experimentalAccountSwitching', 'providerAccountOrder']),
