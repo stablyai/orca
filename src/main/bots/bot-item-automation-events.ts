@@ -37,6 +37,8 @@ export function botItemAutomationStarts(input: {
   writerChats: readonly string[]
   /** The chats an automation's runs went to. */
   runChats: (automationId: string) => readonly string[]
+  /** A chat's lineage root: a run's chat may since have moved on by /clear. */
+  chatRoot: (chatId: string) => string
 }): BotItemAutomationStart[] {
   const { item } = input
   const owner = input.bots.find((bot) => bot.id === item.owner.botId)
@@ -48,8 +50,8 @@ export function botItemAutomationStarts(input: {
     if (!automation.enabled || !automation.bot || rules.length === 0) {
       continue
     }
-    const runChats = new Set(input.runChats(automation.id))
-    if (input.writerChats.some((chat) => runChats.has(chat))) {
+    const runChats = new Set(input.runChats(automation.id).map(input.chatRoot))
+    if (input.writerChats.some((chat) => runChats.has(input.chatRoot(chat)))) {
       continue
     }
     const keys = new Set<string>()
