@@ -1,0 +1,263 @@
+import {
+  parseRoutableExecutionHostId,
+  type ExecutionHostId
+} from '../execution-host/execution-host'
+import { projectGroupIdFromRepoId } from '../folder-workspaces/folder-workspace-worktree'
+import {
+  composeWorktreeHostIdentity,
+  type HostScopedWorktreeKey
+} from '../worktree/host-qualified-identity'
+
+export const MAIN_WINDOW_KEY = 'main'
+export const WINDOW_OWNERSHIP_PAYLOAD_VERSION = 1 as const
+
+export type ClaimKind = 'project' | 'workspace' | 'group'
+
+export type ProjectWindowClaim = {
+  readonly kind: 'project'
+  readonly hostId: ExecutionHostId
+  readonly repoId: string
+}
+
+export type WorkspaceWindowClaim = {
+  readonly kind: 'workspace'
+  readonly hostId: ExecutionHostId
+  readonly workspaceKey: string
+  readonly instanceId?: string
+}
+
+/** Reserved for stage 2 tab/group windows; typed and parsed, never accepted in stage 1. */
+export type GroupWindowClaim = {
+  readonly kind: 'group'
+  readonly hostId: ExecutionHostId
+  readonly workspaceKey: string
+  readonly groupId: string
+}
+
+export type WindowClaim = ProjectWindowClaim | WorkspaceWindowClaim | GroupWindowClaim
+export type Stage1WindowClaim = ProjectWindowClaim | WorkspaceWindowClaim
+
+export type WindowClaims = {
+  readonly windowKey: string
+  /** claims[0] is the primary claim; dropping it closes the window. */
+  readonly claims: readonly WindowClaim[]
+}
+
+export type WindowWorkspaceRef = {
+  readonly hostId: ExecutionHostId
+  readonly workspaceKey: string
+}
+
+export type WindowOwnershipView = {
+  readonly activeWorkspace: WindowWorkspaceRef | null
+  readonly activeRepoId: string | null
+}
+
+export type WindowOwnershipPayload = {
+  readonly v: typeof WINDOW_OWNERSHIP_PAYLOAD_VERSION
+  readonly claims: readonly WindowClaim[]
+  readonly view: WindowOwnershipView
+}
+
+export type WindowOwnershipSnapshot = {
+  readonly claims: readonly WindowClaims[]
+  /** Sparse map of non-main workspace owners; absent means main. */
+  readonly ownerByWorkspace: Readonly<Record<string, string>>
+}
+
+export type WorkspaceIdentity = HostScopedWorktreeKey
+
+declare const projectIdentityBrand: unique symbol
+export type ProjectIdentity = `${ExecutionHostId}|${string}` & {
+  readonly [projectIdentityBrand]: true
+}
+
+declare const claimItemIdentityBrand: unique symbol
+export type ClaimItemIdentity = string & { readonly [claimItemIdentityBrand]: true }
+
+export function workspaceIdentityOf(
+  hostId: ExecutionHostId,
+  workspaceKey: string
+): WorkspaceIdentity {
+  return composeWorktreeHostIdentity(hostId, workspaceKey)
+}
+
+export function projectIdentityOf(hostId: ExecutionHostId, repoId: string): ProjectIdentity {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: composeWorktreeHostIdentity encodes `${hostId}|${repoId}` with the canonical host delimiter.
+  return composeWorktreeHostIdentity(hostId, repoId) as unknown as ProjectIdentity
+}
+
+export function claimItemIdentity(claim: WindowClaim): ClaimItemIdentity {
+  let raw: string
+  switch (claim.kind) {
+    case 'project':
+      raw = `project:${projectIdentityOf(claim.hostId, claim.repoId)}`
+      break
+    case 'workspace':
+      raw = `workspace:${workspaceIdentityOf(claim.hostId, claim.workspaceKey)}`
+      break
+    case 'group':
+      raw = `group:${encodeURIComponent(claim.hostId)}|${encodeURIComponent(claim.workspaceKey)}|${encodeURIComponent(claim.groupId)}`
+      break
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the sole constructor of ClaimItemIdentity; each kind has a distinct prefix.
+  return raw as ClaimItemIdentity
+}
+
+export function isStage1WindowClaim(claim: WindowClaim): claim is Stage1WindowClaim {
+  return claim.kind === 'project' || claim.kind === 'workspace'
+}
+
+export function hasProjectClaim(windows: readonly WindowClaims[]): boolean {
+  for (const entry of windows) {
+    for (const claim of entry.claims) {
+      if (claim.kind === 'project') {
+        return true
+      }
+    }
+  }
+  return false
+}
+
+export function cloneWindowClaim(claim: WindowClaim): WindowClaim {
+  switch (claim.kind) {
+    case 'project':
+      return { kind: 'project', hostId: claim.hostId, repoId: claim.repoId }
+    case 'workspace':
+      return claim.instanceId !== undefined
+        ? {
+            kind: 'workspace',
+            hostId: claim.hostId,
+            workspaceKey: claim.workspaceKey,
+            instanceId: claim.instanceId
+          }
+        : { kind: 'workspace', hostId: claim.hostId, workspaceKey: claim.workspaceKey }
+    case 'group':
+      return {
+        kind: 'group',
+        hostId: claim.hostId,
+        workspaceKey: claim.workspaceKey,
+        groupId: claim.groupId
+      }
+  }
+}
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function parseExactHostId(value: unknown): ExecutionHostId | null {
+  if (typeof value !== 'string') {
+    return null
+  }
+  const parsed = parseRoutableExecutionHostId(value)
+  return parsed && parsed.id === value ? parsed.id : null
+}
+
+function isNonEmptyString(value: unknown): value is string {
+  return typeof value === 'string' && value.length > 0
+}
+
+/** Parse one persisted claim strictly, including the reserved `group` kind. */
+export function parseWindowClaim(raw: unknown): WindowClaim | null {
+  if (!isPlainObject(raw)) {
+    return null
+  }
+  const hostId = parseExactHostId(raw.hostId)
+  if (!hostId) {
+    return null
+  }
+  if (raw.kind === 'project') {
+    if (!isNonEmptyString(raw.repoId) || projectGroupIdFromRepoId(raw.repoId) !== null) {
+      return null
+    }
+    return { kind: 'project', hostId, repoId: raw.repoId }
+  }
+  if (raw.kind === 'workspace') {
+    if (!isNonEmptyString(raw.workspaceKey)) {
+      return null
+    }
+    if (raw.instanceId !== undefined && !isNonEmptyString(raw.instanceId)) {
+      return null
+    }
+    return raw.instanceId !== undefined
+      ? { kind: 'workspace', hostId, workspaceKey: raw.workspaceKey, instanceId: raw.instanceId }
+      : { kind: 'workspace', hostId, workspaceKey: raw.workspaceKey }
+  }
+  if (raw.kind === 'group') {
+    if (!isNonEmptyString(raw.workspaceKey) || !isNonEmptyString(raw.groupId)) {
+      return null
+    }
+    return { kind: 'group', hostId, workspaceKey: raw.workspaceKey, groupId: raw.groupId }
+  }
+  return null
+}
+
+function parseWindowOwnershipView(raw: unknown): WindowOwnershipView | null {
+  if (!isPlainObject(raw)) {
+    return null
+  }
+  let activeWorkspace: WindowWorkspaceRef | null
+  if (raw.activeWorkspace === null) {
+    activeWorkspace = null
+  } else if (isPlainObject(raw.activeWorkspace)) {
+    const hostId = parseExactHostId(raw.activeWorkspace.hostId)
+    if (!hostId || !isNonEmptyString(raw.activeWorkspace.workspaceKey)) {
+      return null
+    }
+    activeWorkspace = { hostId, workspaceKey: raw.activeWorkspace.workspaceKey }
+  } else {
+    return null
+  }
+  if (raw.activeRepoId !== null && !isNonEmptyString(raw.activeRepoId)) {
+    return null
+  }
+  return { activeWorkspace, activeRepoId: raw.activeRepoId }
+}
+
+export function encodeWindowOwnershipPayload(
+  payload: WindowOwnershipPayload
+): WindowOwnershipPayload {
+  return {
+    v: WINDOW_OWNERSHIP_PAYLOAD_VERSION,
+    claims: payload.claims.map(cloneWindowClaim),
+    view: {
+      activeWorkspace: payload.view.activeWorkspace
+        ? {
+            hostId: payload.view.activeWorkspace.hostId,
+            workspaceKey: payload.view.activeWorkspace.workspaceKey
+          }
+        : null,
+      activeRepoId: payload.view.activeRepoId
+    }
+  }
+}
+
+/** Strict decoder: unknown version, malformed claim, empty claims, duplicate items, or stage-2 `group` claims return null. */
+export function decodeWindowOwnershipPayload(raw: unknown): WindowOwnershipPayload | null {
+  if (!isPlainObject(raw) || raw.v !== WINDOW_OWNERSHIP_PAYLOAD_VERSION) {
+    return null
+  }
+  if (!Array.isArray(raw.claims) || raw.claims.length === 0) {
+    return null
+  }
+  const view = parseWindowOwnershipView(raw.view)
+  if (!view) {
+    return null
+  }
+  const claims: WindowClaim[] = []
+  const seenItems = new Set<ClaimItemIdentity>()
+  for (const rawClaim of raw.claims) {
+    const parsed = parseWindowClaim(rawClaim)
+    if (!parsed || !isStage1WindowClaim(parsed)) {
+      return null
+    }
+    const itemId = claimItemIdentity(parsed)
+    if (seenItems.has(itemId)) {
+      return null
+    }
+    seenItems.add(itemId)
+    claims.push(parsed)
+  }
+  return { v: WINDOW_OWNERSHIP_PAYLOAD_VERSION, claims, view }
+}
