@@ -16,6 +16,18 @@ const view = {
   comments: [{ author: 'Reviewer', text: 'Check the total', replies: [] }]
 }
 
+const sheetsView = {
+  account: 'ada@acme.dev',
+  id: 'sheet-1',
+  title: 'Plan',
+  link: 'https://docs.google.com/spreadsheets/d/sheet-1/edit',
+  tabs: [{ title: 'Data', rows: 2, columns: 1 }],
+  range: 'Data!A1:A1',
+  values: [['x']],
+  origin: { row: 1, column: 1 },
+  nextRange: 'A2:A2'
+}
+
 it('marks a comment count Orca stopped paging as a lower bound', () => {
   expect(formatDocsRead({ ...view, openComments: 1, moreComments: true })).toContain(
     '[Orca: 1+ open comments]'
@@ -61,19 +73,16 @@ it('keeps the account in every continuation command', () => {
   expect(formatDocsRead({ ...view, openComments: 1, nextOffset: 16000 })).toContain(
     `More: orca docs read ${view.id} --offset 16000 --account ada@acme.dev`
   )
-  expect(
-    formatSheetsRead({
-      account: 'ada@acme.dev',
-      id: 'sheet-1',
-      title: 'Plan',
-      link: 'https://docs.google.com/spreadsheets/d/sheet-1/edit',
-      tabs: [{ title: 'Data', rows: 2, columns: 1 }],
-      range: 'Data!A1:A1',
-      values: [['x']],
-      origin: { row: 1, column: 1 },
-      nextRange: 'A2:A2'
-    })
-  ).toContain(
+  expect(formatSheetsRead(sheetsView)).toContain(
     'More rows: orca sheets read sheet-1 --tab "Data" --range A2:A2 --account ada@acme.dev'
+  )
+})
+
+it('prints the exact tab name in the sheets continuation command', () => {
+  expect(formatSheetsRead({ ...sheetsView, range: "'Q4  Pipeline'!A1:A1" })).toContain(
+    '--tab "Q4  Pipeline" --range A2:A2'
+  )
+  expect(formatSheetsRead({ ...sheetsView, range: "'O''Brien  Notes'!A1:A1" })).toContain(
+    '--tab "O\'Brien  Notes" --range A2:A2'
   )
 })
