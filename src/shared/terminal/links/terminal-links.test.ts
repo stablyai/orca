@@ -129,7 +129,8 @@ describe('terminal path helpers', () => {
       ['see src/a.ts(12).', 'src/a.ts(12)', 12, null],
       ['src/foo.ts(12,5), next', 'src/foo.ts(12,5)', 12, 5],
       ['src/foo.ts(12); next', 'src/foo.ts(12)', 12, null],
-      ['"src/foo.ts(12,5)"', 'src/foo.ts(12,5)', 12, 5]
+      ['"src/foo.ts(12,5)"', 'src/foo.ts(12,5)', 12, 5],
+      ['{src/foo.ts(12,5)}', 'src/foo.ts(12,5)', 12, 5]
     ])('reads the location before punctuation in %j', (lineText, displayText, line, column) => {
       expect(extractTerminalFileLinks(lineText)).toEqual([
         expect.objectContaining({ displayText, line, column })
