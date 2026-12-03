@@ -145,6 +145,7 @@ export async function subscribeRuntimeEnvironmentFromPreload(
   }
   let result: RuntimeEnvironmentSubscriptionStartResult
   try {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: The local subscribe handler returns this shared union and Electron erases its type at invoke.
     result = (await ipc.invoke('runtimeEnvironments:subscribe', {
       ...args,
       subscriptionId
