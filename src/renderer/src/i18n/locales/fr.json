@@ -10633,7 +10633,6 @@
           "30255b39dc": "Fournisseurs de tâches"
         },
         "TerminalAppearanceSection": {
-          "a14a427ae4": "Épaisseur de la ligne de séparation des volets.",
           "db632cb50e": "Opacité appliquée aux volets qui ne sont pas actuellement actifs.",
           "04cdf85dec": "Opacité du curseur du terminal.",
           "2de6b5a699": "Utilise la variante clignotante de la forme de curseur sélectionnée.",
@@ -10659,7 +10658,6 @@
           "4adb9364f4": "Forme du curseur",
           "4d8b35c479": "Opacité des volets inactifs",
           "55c3f22e7c": "Opacité du curseur",
-          "835aad4f9d": "Épaisseur du séparateur",
           "e4cccb139e": "Ligatures de police",
           "0f6515bf50": "Volets de terminal",
           "d9c0df9673": "Hauteur de ligne",
@@ -10781,14 +10779,10 @@
         },
         "TerminalSettingsPreview": {
           "a63953a48a": "Prévisualiser le thème {{value0}}",
-          "2c248fcc27": "Prévisualiser le thème",
-          "f8931d407d": "Afficher le séparateur de volets dans l'aperçu",
-          "50419052fe": "Séparateur de volets"
+          "2c248fcc27": "Prévisualiser le thème"
         },
         "TerminalThemeSections": {
-          "5e0c24b5c8": "Contrôle la ligne de séparation entre volets en mode clair.",
           "d56af60e6f": "Choisissez le thème utilisé quand Orca est en mode clair.",
-          "cbe56a0f79": "Contrôle la ligne de séparation entre volets en mode sombre.",
           "7add204bd5": "Choisissez le thème de terminal utilisé en mode sombre.",
           "target_aria": "Mode de thème du terminal",
           "target_dark": "Sombre",
@@ -10800,11 +10794,9 @@
           "deleted_imported_theme": "« {{value0}} » supprimé",
           "undo": "Annuler",
           "3ebb499929": "Aperçu du mode sombre",
-          "43afde3df7": "Couleur du séparateur en mode clair",
           "2a11e028ff": "Aperçu du mode clair",
           "a39d64fe4a": "Thèmes du terminal",
           "2318e07c68": "Mode de thème",
-          "3a05b51211": "Couleur du séparateur en mode sombre",
           "3d91303d0d": "Thème clair",
           "44a006ab99": "Thème sombre"
         },
@@ -12543,15 +12535,12 @@
             "rows": "lignes",
             "f7d56b6281": "Lignes de terminal de bureau conservées.",
             "411229c636": "clair",
-            "781f49d942": "diviseur",
-            "77d9f9cd55": "Contrôle la ligne de séparation entre volets en mode clair.",
             "7718d70356": "aperçu",
             "1dee533bd9": "Choisissez le thème utilisé quand Orca est en mode clair.",
             "da864e6cec": "mode clair",
             "f268092ee3": "Le mode clair peut utiliser son propre thème de terminal.",
             "match_dark_mode_title": "Aligner sur le mode sombre",
             "f785374072": "sombre",
-            "9c32726f47": "Contrôle la ligne de séparation entre volets en mode sombre.",
             "13f6310dd3": "Choisissez le thème de terminal utilisé en mode sombre.",
             "f036794286": "actif",
             "846a7a1204": "volet",
@@ -12559,8 +12548,6 @@
             "b5116e7b12": "suit",
             "f5d1e3d472": "focus",
             "17cc3ea102": "Le survol d'un volet de terminal l'active sans clic nécessaire. Équivaut au paramètre focus-follows-mouse de Ghostty. Les sélections et le changement de fenêtre restent sûrs.",
-            "f637a7dee9": "épaisseur",
-            "e58d4040d0": "Épaisseur de la ligne de séparation des volets.",
             "6c4c85ba43": "atténuation",
             "18dd5026c6": "Opacité appliquée aux volets qui ne sont pas actuellement actifs.",
             "d4f7d1ce5c": "Opacité du curseur du terminal.",
@@ -12666,13 +12653,10 @@
             "6e795fc619": "Opacité des volets inactifs",
             "bf8746544c": "Gérer les sessions",
             "1b00063795": "Demander avant de fermer les terminaux en cours d'exécution",
-            "9ae234eae2": "Épaisseur du séparateur",
-            "88f3d1cec0": "Couleur du séparateur en mode sombre",
             "e4d3288a81": "Thème clair",
             "3fdccf0277": "Marge verticale",
             "651c993c32": "Famille de polices",
-            "64f6b4fdf6": "Le focus suit la souris",
-            "18a9f63aff": "Couleur du séparateur en mode clair"
+            "64f6b4fdf6": "Le focus suit la souris"
           },
           "windows": {
             "search": {
@@ -16883,7 +16867,6 @@
         "ThemeStep": {
           "a4b254779d": "Touche Option macOS",
           "6c51398942": "Souris",
-          "8ca01945f2": "Séparateurs",
           "b3a99a2d29": "Fenêtre",
           "86c0f1caa2": "Marge interne",
           "06a24f4f2d": "Couleurs",
