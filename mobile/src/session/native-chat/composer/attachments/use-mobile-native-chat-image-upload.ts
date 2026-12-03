@@ -4,6 +4,10 @@ import {
   updateMobileNativeChatDraftInputs,
   type MobileNativeChatDraftDestination
 } from '../drafts/mobile-native-chat-draft-inputs'
+import {
+  countNativeChatDraftImagesInFlight,
+  reserveNativeChatDraftImagesInFlight
+} from '../drafts/mobile-native-chat-draft-image-reservations'
 import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import { translate } from '../../../../i18n/mobile-i18n'
 import { CLIPBOARD_IMAGE_TOO_LARGE_ERROR } from '../../../../../../src/shared/clipboard/clipboard-image'
@@ -91,6 +95,9 @@ export function useMobileNativeChatImageUpload(args: {
       let started = false
       const uploadedImages: UploadedNativeChatImage[] = []
       let uploadError: unknown = null
+      // Slots this pick holds until it lands; other picks' tiles in flight are counted the same way.
+      let reserved = 0
+      let releaseReserved = (): void => {}
       try {
         await uploadMobileNativeChatImages(source, {
           canContinue: () => destination.active,
@@ -100,18 +107,27 @@ export function useMobileNativeChatImageUpload(args: {
             typeof from === 'string'
               ? picker.pickImages(from)
               : readMobilePastedImages(from, clipboard),
+          // Tiles of another pick still uploading are not in the draft yet, so count them too: two
+          // picks must not each pass the limit check and land together over it.
           remainingImageSlots: (buffered) =>
             AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT -
             readMobileNativeChatDraftInputs(destination.scope).images.length -
-            buffered,
+            buffered -
+            countNativeChatDraftImagesInFlight(destination.scope) +
+            reserved,
           onImageUploaded: (image) => {
             // These tiles only reach the draft after the whole selection lands, so the next photo's
             // check must still count them or a multi-photo pick can pass it and overshoot the limit.
             uploadedImages.push(image)
+            // Another pick sees this tile as pending from now on; stop counting it as only ours.
+            reserved = Math.max(0, reserved - 1)
+            releaseReserved()
             return false
           },
           onUploadStart: () => {
             started = true
+            reserved = AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT
+            releaseReserved = reserveNativeChatDraftImagesInFlight(destination.scope, reserved)
             attachingCount.current += 1
             setIsAttaching(true)
             onUploadStart?.()
@@ -121,6 +137,8 @@ export function useMobileNativeChatImageUpload(args: {
       } catch (error) {
         uploadError = error
       } finally {
+        // Every tile this pick held, whether it landed, failed or never started.
+        releaseReserved()
         if (started) {
           attachingCount.current -= 1
           if (attachingCount.current === 0) {
