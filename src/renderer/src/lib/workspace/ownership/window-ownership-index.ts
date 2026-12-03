@@ -67,7 +67,10 @@ export function getWindowLabelForKey(
   if (windowKey === MAIN_WINDOW_KEY) {
     return t ? t('menu.mainWindow', 'Main Window') : 'Main Window'
   }
-  const number = lookup.windowNumberByKey.get(windowKey) ?? 2
+  const number = lookup.windowNumberByKey.get(windowKey)
+  if (number === undefined) {
+    return t ? t('sidebar.windowMarker.otherWindow', 'Other window') : 'Other window'
+  }
   return t
     ? t('sidebar.windowMarker.windowNumber', 'Window {{number}}', { number })
     : `Window ${number}`

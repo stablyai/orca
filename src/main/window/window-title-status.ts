@@ -5,11 +5,16 @@ import {
   type WorkspaceIdentity
 } from '../../shared/window-ownership/window-claims'
 import { mainI18n, translateMain } from '../i18n/main-i18n'
+import {
+  savedWorkspaceCatalog,
+  WORKTREE_METADATA_DOMAINS
+} from '../persistence/profile-save-domains'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
+import { mainProcessState } from '../startup/main-process-state'
 import { appWindowByKey, fullAppWindows, onAppWindowsChanged } from './app-window-registry'
 import { ownerOf } from './app-window-routing'
 
-export type WindowTitleStatusLevel = 'attention' | 'working' | 'idle'
+export type WindowTitleStatusLevel = 'idle' | 'working' | 'attention'
 
 const ATTENTION_GLYPH = '●'
 const WORKING_GLYPH = '◌'
@@ -48,6 +53,8 @@ export type WindowTitleStatusPorts = {
   readonly ownerOf: (ws: WorkspaceIdentity) => string
   readonly listFullWindowKeys: () => readonly string[]
   readonly getBaseTitle: (windowKey: string) => string
+  /** Optional single-scan batch resolver used on ownership/rename/language invalidation. */
+  readonly getAllBaseTitles?: () => ReadonlyMap<string, string>
   readonly setWindowTitle: (windowKey: string, title: string) => void
 }
 
@@ -66,10 +73,11 @@ function higherTitleStatus(
 /**
  * Tracks active non-idle agent panes and prefixes each full window's OS title with a status glyph
  * ("● acme-api — Orca" for needs-attention, "◌ acme-api — Orca" for working) routed by ownerOf (W25).
- * O(1) no-op on repeated status pings that do not change a pane's level or workspace.
+ * Base titles are cached per window so agent status transitions are O(1) with zero row scans.
  */
 export class WindowTitleStatusCoordinator {
   private readonly paneStatusByKey = new Map<string, TrackedPaneStatus>()
+  private readonly baseTitleByWindowKey = new Map<string, string>()
   private readonly lastAppliedTitleByWindowKey = new Map<string, string>()
 
   constructor(private readonly ports: WindowTitleStatusPorts) {}
@@ -112,7 +120,19 @@ export class WindowTitleStatusCoordinator {
   }
 
   forgetWindow(windowKey: string): void {
+    this.baseTitleByWindowKey.delete(windowKey)
     this.lastAppliedTitleByWindowKey.delete(windowKey)
+  }
+
+  /** Clear cached base titles (ownership change, rename, or locale switch) and re-sync all windows. */
+  invalidateBaseTitles(): void {
+    this.baseTitleByWindowKey.clear()
+    if (this.ports.getAllBaseTitles) {
+      for (const [windowKey, title] of this.ports.getAllBaseTitles()) {
+        this.baseTitleByWindowKey.set(windowKey, title)
+      }
+    }
+    this.syncAllWindowTitles()
   }
 
   syncAllWindowTitles(): void {
@@ -125,6 +145,7 @@ export class WindowTitleStatusCoordinator {
     for (const staleKey of this.lastAppliedTitleByWindowKey.keys()) {
       if (!liveKeys.has(staleKey)) {
         this.lastAppliedTitleByWindowKey.delete(staleKey)
+        this.baseTitleByWindowKey.delete(staleKey)
       }
     }
     for (const windowKey of liveKeys) {
@@ -146,8 +167,18 @@ export class WindowTitleStatusCoordinator {
     this.applyTitle(windowKey, level)
   }
 
+  private resolveCachedBaseTitle(windowKey: string): string {
+    const cached = this.baseTitleByWindowKey.get(windowKey)
+    if (cached !== undefined) {
+      return cached
+    }
+    const resolved = this.ports.getBaseTitle(windowKey)
+    this.baseTitleByWindowKey.set(windowKey, resolved)
+    return resolved
+  }
+
   private applyTitle(windowKey: string, level: WindowTitleStatusLevel): void {
-    const nextTitle = formatWindowTitleWithStatus(this.ports.getBaseTitle(windowKey), level)
+    const nextTitle = formatWindowTitleWithStatus(this.resolveCachedBaseTitle(windowKey), level)
     if (this.lastAppliedTitleByWindowKey.get(windowKey) === nextTitle) {
       return
     }
@@ -157,18 +188,6 @@ export class WindowTitleStatusCoordinator {
 }
 
 let activeCoordinator: WindowTitleStatusCoordinator | null = null
-
-export function notifyWindowTitleAgentStatus(params: {
-  readonly paneKey: string
-  readonly ws: WorkspaceIdentity
-  readonly payload: Pick<AgentStatusPayload, 'state' | 'mainAgent'>
-}): void {
-  activeCoordinator?.recordPaneStatus(
-    params.paneKey,
-    params.ws,
-    classifyAgentPayloadTitleStatus(params.payload)
-  )
-}
 
 function isAgentStatusState(value: unknown): value is AgentStatusPayload['state'] {
   return value === 'working' || value === 'blocked' || value === 'waiting' || value === 'done'
@@ -209,20 +228,11 @@ export function clearWindowTitleAgentStatus(paneKey: string): void {
   activeCoordinator?.clearPaneStatus(paneKey)
 }
 
-function resolveFullWindowBaseTitle(runtime: OrcaRuntimeService, windowKey: string): string {
-  if (windowKey === MAIN_WINDOW_KEY) {
+function formatFullWindowBaseTitle(windowKey: string, ownedTitle: string): string {
+  if (windowKey === MAIN_WINDOW_KEY || !ownedTitle || ownedTitle === windowKey) {
     return 'Orca'
   }
-  const primaryClaim = runtime.windowOwnership
-    .claimsSnapshot()
-    .claims.find((entry) => entry.windowKey === windowKey)?.claims[0]
-  const described = primaryClaim
-    ? runtime.windowOwnership.describeClaimTitle(primaryClaim)?.trim()
-    : null
-  if (!described) {
-    return 'Orca'
-  }
-  return translateMain('menu.windowTitleFormat', '{{title}} — Orca', { title: described })
+  return translateMain('menu.windowTitleFormat', '{{title}} — Orca', { title: ownedTitle })
 }
 
 export function installWindowTitleStatusSync(runtime: OrcaRuntimeService): { dispose(): void } {
@@ -240,7 +250,20 @@ export function installWindowTitleStatusSync(runtime: OrcaRuntimeService): { dis
   const coordinator = new WindowTitleStatusCoordinator({
     ownerOf,
     listFullWindowKeys: () => fullAppWindows().map((entry) => entry.windowKey),
-    getBaseTitle: (windowKey) => resolveFullWindowBaseTitle(runtime, windowKey),
+    getBaseTitle: (windowKey) =>
+      windowKey === MAIN_WINDOW_KEY
+        ? 'Orca'
+        : formatFullWindowBaseTitle(
+            windowKey,
+            runtime.windowOwnership.describeWindowTitle(windowKey)
+          ),
+    getAllBaseTitles: () => {
+      const titles = new Map<string, string>([[MAIN_WINDOW_KEY, 'Orca']])
+      for (const [windowKey, ownedTitle] of runtime.windowOwnership.describeAllWindowTitles()) {
+        titles.set(windowKey, formatFullWindowBaseTitle(windowKey, ownedTitle))
+      }
+      return titles
+    },
     setWindowTitle: (windowKey, title) => {
       const entry = appWindowByKey(windowKey)
       if (!entry || entry.window.isDestroyed()) {
@@ -259,10 +282,24 @@ export function installWindowTitleStatusSync(runtime: OrcaRuntimeService): { dis
   for (const entry of fullAppWindows()) {
     preventHtmlTitleOverwrite(entry.window)
   }
-  coordinator.syncAllWindowTitles()
+  coordinator.invalidateBaseTitles()
 
   const unsubscribeOwnership = runtime.windowOwnership.onStateChanged(() => {
-    coordinator.syncAllWindowTitles()
+    coordinator.invalidateBaseTitles()
+  })
+  const unsubscribeStore = mainProcessState.store?.onStateWritten((domains, options) => {
+    if (
+      !runtime.windowOwnership.hasSecondaryClaims() ||
+      options?.onlyExternalConversationLinks === true
+    ) {
+      return
+    }
+    if (
+      savedWorkspaceCatalog(domains) ||
+      WORKTREE_METADATA_DOMAINS.some((domain) => domains?.includes(domain))
+    ) {
+      coordinator.invalidateBaseTitles()
+    }
   })
   const unsubscribeWindows = onAppWindowsChanged((event) => {
     if (event.entry.trust !== 'full') {
@@ -277,7 +314,7 @@ export function installWindowTitleStatusSync(runtime: OrcaRuntimeService): { dis
     }
   })
   const onLanguageChanged = (): void => {
-    coordinator.syncAllWindowTitles()
+    coordinator.invalidateBaseTitles()
   }
   mainI18n.on('languageChanged', onLanguageChanged)
 
@@ -287,6 +324,7 @@ export function installWindowTitleStatusSync(runtime: OrcaRuntimeService): { dis
         activeCoordinator = null
       }
       unsubscribeOwnership()
+      unsubscribeStore?.()
       unsubscribeWindows()
       mainI18n.off('languageChanged', onLanguageChanged)
     }

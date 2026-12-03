@@ -5,6 +5,7 @@ import {
   workspaceIdentityOf,
   type WindowClaim
 } from '../../../shared/window-ownership/window-claims'
+import { buildWindowOwnershipLookup } from '../../../shared/window-ownership/window-ownership-lookup'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../shared/workspace/identity/floating-workspace-id'
 import type { Worktree } from '../../../shared/worktree/types'
 import { WindowOwnershipService } from './window-ownership'
@@ -48,6 +49,7 @@ function createHarness() {
   const liveWindows = new Set<string>([MAIN_WINDOW_KEY])
   const closedWindows: string[] = []
   const ptyHolders = new Map<string, string>()
+  const persistedPayloads = new Map<string, readonly WindowClaim[]>()
 
   const service = new WindowOwnershipService({
     windows: {
@@ -90,8 +92,12 @@ function createHarness() {
       publishOwnerChange: () => {}
     },
     persistence: {
-      setWindowPayload: () => {},
-      clearWindowPayload: () => {}
+      setWindowPayload: (windowKey, payload) => {
+        persistedPayloads.set(windowKey, payload.claims)
+      },
+      clearWindowPayload: (windowKey) => {
+        persistedPayloads.delete(windowKey)
+      }
     },
     catalog: {
       getMembershipInput: () => ({ rows }),
@@ -112,7 +118,7 @@ function createHarness() {
     }
   })
 
-  return { service, liveWindows, closedWindows, ptyHolders }
+  return { service, liveWindows, closedWindows, ptyHolders, persistedPayloads }
 }
 
 describe('W11 floating-terminal ownership transfers', () => {
@@ -197,5 +203,83 @@ describe('W11 floating-terminal ownership transfers', () => {
     await service.handleWindowClosing(win1.windowKey, null)
     expect(service.ownerOf(FLOATING_ID)).toBe(MAIN_WINDOW_KEY)
     expect(ptyHolders.get('pty-float')).toBe(MAIN_WINDOW_KEY)
+  })
+
+  it('refuses floating terminal as a new-window primary claim and strips it from reopen and persisted payloads', async () => {
+    const { service, persistedPayloads } = createHarness()
+
+    // Refuses opening a standalone floating-terminal window via new-window.
+    const standalone = await service.claim(FLOATING_CLAIM, 'new-window', {
+      cause: 'user',
+      select: true
+    })
+    expect(standalone).toEqual({ ok: false, code: 'invalid_target' })
+    expect(service.ownerOf(FLOATING_ID)).toBe(MAIN_WINDOW_KEY)
+
+    // Attaching floating terminal to win1 must not persist it or include it in lastClosedWindow for Reopen.
+    const win1 = await service.claim(
+      { kind: 'workspace', hostId: HOST, workspaceKey: WS_1 },
+      'new-window',
+      { cause: 'user', select: true }
+    )
+    expect(win1.ok).toBe(true)
+    if (!win1.ok) {
+      return
+    }
+    const attached = await service.claim(
+      FLOATING_CLAIM,
+      { windowKey: win1.windowKey },
+      { cause: 'user', select: false }
+    )
+    expect(attached.ok).toBe(true)
+    expect(persistedPayloads.get(win1.windowKey)).toEqual([
+      { kind: 'workspace', hostId: HOST, workspaceKey: WS_1 }
+    ])
+
+    await service.handleWindowClosing(win1.windowKey, null)
+    expect(service.ownerOf(FLOATING_ID)).toBe(MAIN_WINDOW_KEY)
+    const reopened = await service.reopenLastClosedWindow()
+    expect(reopened?.ok).toBe(true)
+    // Reopening win1 must restore WS_1 without stealing the floating terminal back from main.
+    expect(service.ownerOf(FLOATING_ID)).toBe(MAIN_WINDOW_KEY)
+  })
+
+  it('assigns monotonic stable window numbers that never shift when an earlier window closes', async () => {
+    const { service } = createHarness()
+    const win1 = await service.claim(
+      { kind: 'workspace', hostId: HOST, workspaceKey: WS_1 },
+      'new-window',
+      { cause: 'user', select: true }
+    )
+    const win2 = await service.claim(
+      { kind: 'workspace', hostId: HOST, workspaceKey: WS_2 },
+      'new-window',
+      { cause: 'user', select: true }
+    )
+    expect(win1.ok && win2.ok).toBe(true)
+    if (!win1.ok || !win2.ok) {
+      return
+    }
+    const before = buildWindowOwnershipLookup(service.claimsSnapshot())
+    expect(before.windowNumberByKey.get(win1.windowKey)).toBe(2)
+    expect(before.windowNumberByKey.get(win2.windowKey)).toBe(3)
+
+    await service.handleWindowClosing(win1.windowKey, null)
+    const afterClose = buildWindowOwnershipLookup(service.claimsSnapshot())
+    expect(afterClose.windowNumberByKey.get(win1.windowKey)).toBeUndefined()
+    expect(afterClose.windowNumberByKey.get(win2.windowKey)).toBe(3)
+
+    const win3 = await service.claim(
+      { kind: 'workspace', hostId: HOST, workspaceKey: WS_1 },
+      'new-window',
+      { cause: 'user', select: true }
+    )
+    expect(win3.ok).toBe(true)
+    if (!win3.ok) {
+      return
+    }
+    const afterReopen = buildWindowOwnershipLookup(service.claimsSnapshot())
+    expect(afterReopen.windowNumberByKey.get(win2.windowKey)).toBe(3)
+    expect(afterReopen.windowNumberByKey.get(win3.windowKey)).toBe(4)
   })
 })

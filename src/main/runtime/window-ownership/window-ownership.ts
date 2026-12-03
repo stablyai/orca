@@ -22,7 +22,11 @@ import type {
 } from '../../../shared/window-ownership/window-ownership-contracts'
 import type { PersistedRestoreSource, WindowOwnershipPorts } from './window-ownership-ports'
 import { computeWindowMoveDestinations } from './window-move-destinations'
-import { buildWindowOwnershipList } from './window-ownership-listing'
+import {
+  buildWindowOwnershipList,
+  describeAllOwnedWindowTitles,
+  describeOwnedWindowTitle
+} from './window-ownership-listing'
 import {
   runGuardedWindowClosing,
   runReleaseWindowClaims,
@@ -37,6 +41,7 @@ import {
   syncWindowPtyHolders
 } from './window-ownership-lifecycle'
 import { runFocusWindowOrReopenMain, runReopenLastClosedWindow } from './window-ownership-reopen'
+import { bindWindowPty, unbindWindowPty } from './window-ownership-pty-bindings'
 import { runBeginRestore } from './window-ownership-restore'
 import { EMPTY_VIEW, WindowOwnershipState } from './window-ownership-state'
 import { executeWindowClaim } from './window-ownership-transfer'
@@ -116,6 +121,14 @@ export class WindowOwnershipService {
     return this.ports.catalog.describeClaimTitle?.(claim, { floatingTerminalLabel }) ?? null
   }
 
+  describeWindowTitle(windowKey: string): string {
+    return describeOwnedWindowTitle(this.state, this.ports, windowKey)
+  }
+
+  describeAllWindowTitles(): Map<string, string> {
+    return describeAllOwnedWindowTitles(this.state, this.ports)
+  }
+
   onStateChanged(listener: () => void): () => void {
     return this.state.onStateChanged(listener)
   }
@@ -164,15 +177,9 @@ export class WindowOwnershipService {
   }): Promise<ClaimResult | null> {
     return runReopenLastClosedWindow({
       state: this.state,
-      ...(options?.expectedWindowKey !== undefined
-        ? { expectedWindowKey: options.expectedWindowKey }
-        : {}),
+      expectedWindowKey: options?.expectedWindowKey,
       claim: (item, target, bounds) =>
-        this.claim(item, target, {
-          cause: 'user',
-          select: true,
-          ...(bounds !== undefined ? { bounds } : {})
-        })
+        this.claim(item, target, { cause: 'user', select: true, bounds })
     })
   }
 
@@ -180,11 +187,11 @@ export class WindowOwnershipService {
     if (!this.state.applied.has(ws)) {
       this.reconcileNewProjectWorkspacesIfDirty()
     }
-    this.state.bindPty(this.ports, ptyId, ws)
+    bindWindowPty(this.state, this.ports, ptyId, ws)
   }
 
   unbindPty(ptyId: string): void {
-    this.state.unbindPty(this.ports, ptyId)
+    unbindWindowPty(this.state, this.ports, ptyId)
   }
 
   hasPtyBinding(ptyId: string): boolean {

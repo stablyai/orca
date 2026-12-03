@@ -1,7 +1,6 @@
 import { computeVisibleWorktrees } from './compute-visible-worktrees'
 
 import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
-import '../controls/sidebar-filter-actions'
 import {
   getVisibleWorkspaceHostIdSet,
   worktreeMatchesVisibleHost
@@ -33,8 +32,16 @@ import {
   type PinnedWorktreeDisplayPolicy
 } from '../../../../../../shared/sidebar-list/row-types'
 import type { HostSectionRow } from '../../../../../../shared/sidebar-list/hosts/host-section-rows'
-import { PINNED_GROUP_KEY } from '../../../../../../shared/sidebar-list/sections/group-keys'
 import { getFolderWorkspaceWorktree } from '../../../../../../shared/folder-workspaces/folder-workspace-worktree'
+import { MAIN_WINDOW_KEY } from '../../../../../../shared/window-ownership/window-claims'
+import { applySidebarWindowMarkers } from '../../../../../../shared/sidebar-list/windows/sidebar-window-markers'
+import { currentWindowKey } from '@/lib/workspace/ownership/window-ownership-client'
+import { getWindowOwnershipIndex } from '@/lib/workspace/ownership/window-ownership-index'
+import {
+  selectSidebarFilterState,
+  sidebarHasActiveFilters
+} from '../controls/sidebar-filter-actions'
+import { forEachRenderedWorkspaceRow } from '../navigation/worktree-sidebar-row-preference'
 
 /** Publish rendered order for shortcut parity; [] means no visible rows, null means the list is unmounted. */
 let _publishedVisibleIds: string[] | null = null
@@ -121,52 +128,34 @@ export function getVisibleWorktreeIds(): string[] {
 
 export function computeUnmountedSidebarRows(): HostSectionRow[] {
   const state = useAppStore.getState()
-  return computeRenderedSidebarRows(
-    state,
-    readRuntimeStatuses(),
-    computeUnmountedVisibleWorktrees()
-  )
+  const visibleWorktrees = computeUnmountedVisibleWorktrees()
+  const rawRows = computeRenderedSidebarRows(state, readRuntimeStatuses(), visibleWorktrees)
+  const windowKind = window.api?.ownership?.windowKind
+  // Workspace/tab windows have no sidebar, so W26 shortcuts act on main's order; project windows keep their own marker perspective.
+  const thisWindowKey =
+    windowKind === 'workspace' || windowKind === 'tab' ? MAIN_WINDOW_KEY : currentWindowKey()
+  return applySidebarWindowMarkers({
+    rows: rawRows,
+    visibleWorktrees,
+    groupBy: state.groupBy,
+    thisWindowKey,
+    ownership: getWindowOwnershipIndex(),
+    repoMap: getIndexedRepoMap(state.repos),
+    repos: state.repos,
+    collapsedGroups: state.collapsedGroups,
+    hasFilters: sidebarHasActiveFilters(selectSidebarFilterState(state))
+  })
 }
 
 export function buildShortcutTargetsFromRenderedRows(
   rows: readonly HostSectionRow[],
   pinnedDisplayPolicy: PinnedWorktreeDisplayPolicy
 ): VisibleWorktreeShortcutTarget[] {
-  let nonPinnedIdentities: Set<string> | null = null
-  if (pinnedDisplayPolicy !== 'single-location') {
-    let hasPinned = false
-    for (const row of rows) {
-      if (row.type === 'item' && row.sectionKey === PINNED_GROUP_KEY) {
-        hasPinned = true
-        break
-      }
-    }
-    if (hasPinned) {
-      nonPinnedIdentities = new Set<string>()
-      for (const row of rows) {
-        if (row.type === 'item' && row.sectionKey !== PINNED_GROUP_KEY) {
-          nonPinnedIdentities.add(getWorktreeHostIdentity(row.worktree))
-        }
-      }
-    }
-  }
-
-  const emitted = new Set<string>()
   const targets: VisibleWorktreeShortcutTarget[] = []
-  for (const row of rows) {
-    if (row.type === 'item') {
-      const identity = getWorktreeHostIdentity(row.worktree)
-      if (
-        nonPinnedIdentities !== null &&
-        row.sectionKey === PINNED_GROUP_KEY &&
-        nonPinnedIdentities.has(identity)
-      ) {
-        continue
-      }
-      if (emitted.has(identity)) {
-        continue
-      }
-      emitted.add(identity)
+  forEachRenderedWorkspaceRow(
+    rows,
+    pinnedDisplayPolicy,
+    (row) => {
       targets.push({
         id: row.worktree.id,
         ...(row.worktree.hostId ? { executionHostId: row.worktree.hostId } : {}),
@@ -174,19 +163,21 @@ export function buildShortcutTargetsFromRenderedRows(
           ? { lineageGroupKey: row.lineageGroupKey }
           : {})
       })
-    } else if (row.type === 'folder-workspace') {
+    },
+    (row) => {
       const worktree = getFolderWorkspaceWorktree(row.folderWorkspace)
       targets.push({
         id: worktree.id,
         ...(worktree.hostId ? { executionHostId: worktree.hostId } : {})
       })
-    } else if (row.type === 'project-window-marker') {
+    },
+    (row) => {
       targets.push({
         id: row.key,
         focusWindowKey: row.windowKey
       })
     }
-  }
+  )
   return targets
 }
 

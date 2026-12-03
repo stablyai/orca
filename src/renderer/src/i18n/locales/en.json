@@ -300,6 +300,7 @@
     },
     "windowMarker": {
       "windowNumber": "Window {{number}}",
+      "otherWindow": "Other window",
       "inOtherWindows": "In other windows",
       "aggregateNeedsYou": "{{count}} needs you",
       "aggregateFailed": "{{count}} failed",

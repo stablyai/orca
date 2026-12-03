@@ -97,4 +97,48 @@ describe('WindowTitleStatusCoordinator (W25)', () => {
     expect(titles.get(MAIN_WINDOW_KEY)).toBe('◌ Orca')
     expect(titles.get(WIN_B)).toBe('● acme-api — Orca')
   })
+
+  it('caches base titles across repeated agent transitions and refreshes only on invalidation', () => {
+    const ownerMap = new Map<WorkspaceIdentity, string>([[WS_B, WIN_B]])
+    const titles = new Map<string, string>()
+    let baseTitleLabel = 'acme-api — Orca'
+    let getBaseTitleCalls = 0
+    let getAllBaseTitlesCalls = 0
+
+    const coordinator = new WindowTitleStatusCoordinator({
+      ownerOf: (ws) => ownerMap.get(ws) ?? MAIN_WINDOW_KEY,
+      listFullWindowKeys: () => [MAIN_WINDOW_KEY, WIN_B],
+      getBaseTitle: (key) => {
+        getBaseTitleCalls += 1
+        return key === MAIN_WINDOW_KEY ? 'Orca' : baseTitleLabel
+      },
+      getAllBaseTitles: () => {
+        getAllBaseTitlesCalls += 1
+        return new Map([
+          [MAIN_WINDOW_KEY, 'Orca'],
+          [WIN_B, baseTitleLabel]
+        ])
+      },
+      setWindowTitle: (key, title) => titles.set(key, title)
+    })
+
+    coordinator.invalidateBaseTitles()
+    expect(getAllBaseTitlesCalls).toBe(1)
+    expect(getBaseTitleCalls).toBe(0)
+
+    // Repeated working <-> attention <-> idle transitions must not re-scan or re-resolve base titles.
+    coordinator.recordPaneStatus('pane-b1', WS_B, 'working')
+    coordinator.recordPaneStatus('pane-b1', WS_B, 'attention')
+    coordinator.recordPaneStatus('pane-b1', WS_B, 'working')
+    coordinator.recordPaneStatus('pane-b1', WS_B, null)
+    expect(getBaseTitleCalls).toBe(0)
+    expect(getAllBaseTitlesCalls).toBe(1)
+    expect(titles.get(WIN_B)).toBe('acme-api — Orca')
+
+    // Rename / ownership invalidation refreshes the cached title via the single batch resolver.
+    baseTitleLabel = 'acme-renamed — Orca'
+    coordinator.invalidateBaseTitles()
+    expect(getAllBaseTitlesCalls).toBe(2)
+    expect(titles.get(WIN_B)).toBe('acme-renamed — Orca')
+  })
 })

@@ -10,13 +10,15 @@ import {
   type ExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
 import type { PinnedWorktreeDisplayPolicy } from '../../../../../../shared/sidebar-list/row-types'
-import { PINNED_GROUP_KEY } from '../../../../../../shared/sidebar-list/sections/group-keys'
 import {
   getFolderWorkspaceHostIdentity,
   getFolderWorkspaceWorktree
 } from '../../../../../../shared/folder-workspaces/folder-workspace-worktree'
-import type { RenderedWorkspaceRow } from './worktree-sidebar-row-preference'
-import { getRenderedWorkspaceRowsInSidebarOrder as getCyclableWorktreeRows } from './worktree-sidebar-row-preference'
+import {
+  forEachRenderedWorkspaceRow,
+  getRenderedWorkspaceRowsInSidebarOrder as getCyclableWorktreeRows,
+  type RenderedWorkspaceRow
+} from './worktree-sidebar-row-preference'
 
 export type CycledSidebarTarget =
   | { readonly kind: 'workspace'; readonly row: RenderedWorkspaceRow }
@@ -184,54 +186,17 @@ export function getCyclableSidebarTargets(
   rows: readonly HostSectionRow[],
   pinnedDisplayPolicy: PinnedWorktreeDisplayPolicy
 ): CycledSidebarTarget[] {
-  let nonPinnedIdentities: Set<string> | null = null
-  if (pinnedDisplayPolicy !== 'single-location') {
-    let hasPinned = false
-    for (const row of rows) {
-      if (row.type === 'item' && row.sectionKey === PINNED_GROUP_KEY) {
-        hasPinned = true
-        break
-      }
-    }
-    if (hasPinned) {
-      nonPinnedIdentities = new Set<string>()
-      for (const row of rows) {
-        if (row.type === 'item' && row.sectionKey !== PINNED_GROUP_KEY) {
-          nonPinnedIdentities.add(
-            composeWorktreeHostIdentity(
-              getWorktreeExecutionHostId(row.worktree, row.repo),
-              row.worktree.id
-            )
-          )
-        }
-      }
-    }
-  }
-
-  const emitted = new Set<string>()
   const targets: CycledSidebarTarget[] = []
-  for (const row of rows) {
-    if (row.type === 'item') {
-      const identity = composeWorktreeHostIdentity(
-        getWorktreeExecutionHostId(row.worktree, row.repo),
-        row.worktree.id
-      )
-      if (
-        nonPinnedIdentities !== null &&
-        row.sectionKey === PINNED_GROUP_KEY &&
-        nonPinnedIdentities.has(identity)
-      ) {
-        continue
-      }
-      if (emitted.has(identity)) {
-        continue
-      }
-      emitted.add(identity)
+  forEachRenderedWorkspaceRow(
+    rows,
+    pinnedDisplayPolicy,
+    (row) => {
       targets.push({
         kind: 'workspace',
         row: { worktree: row.worktree, repo: row.repo, rowKey: row.rowKey }
       })
-    } else if (row.type === 'folder-workspace') {
+    },
+    (row) => {
       targets.push({
         kind: 'workspace',
         row: {
@@ -240,14 +205,15 @@ export function getCyclableSidebarTargets(
           rowKey: getFolderWorkspaceHostIdentity(row.folderWorkspace)
         }
       })
-    } else if (row.type === 'project-window-marker') {
+    },
+    (row) => {
       targets.push({
         kind: 'project-window',
         windowKey: row.windowKey,
         key: row.key
       })
     }
-  }
+  )
   return targets
 }
 

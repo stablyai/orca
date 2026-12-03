@@ -1,4 +1,4 @@
-import { LOCAL_EXECUTION_HOST_ID, parseExecutionHostId } from '../execution-host/execution-host'
+import { parseExecutionHostId } from '../execution-host/execution-host'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../workspace/identity/floating-workspace-id'
 import { parseWorkspaceKey } from '../workspace/identity/workspace-scope'
 import { splitWorktreeId } from '../worktree/id'
@@ -6,6 +6,7 @@ import {
   MAIN_WINDOW_KEY,
   claimItemIdentity,
   decodeWindowOwnershipPayload,
+  isFloatingTerminalWindowClaim,
   isStage1WindowClaim,
   projectIdentityOf,
   workspaceIdentityOf,
@@ -81,8 +82,12 @@ export function isWindowClaimRestorable(
     return false
   }
 
-  if (claim.workspaceKey === FLOATING_TERMINAL_WORKTREE_ID) {
-    return claim.hostId === LOCAL_EXECUTION_HOST_ID
+  // W11: floating terminal ownership ("last window that opened it") never survives close/restore.
+  if (
+    isFloatingTerminalWindowClaim(claim) ||
+    claim.workspaceKey === FLOATING_TERMINAL_WORKTREE_ID
+  ) {
+    return false
   }
   if (ownedByPairedHost(claim.hostId)) {
     return true

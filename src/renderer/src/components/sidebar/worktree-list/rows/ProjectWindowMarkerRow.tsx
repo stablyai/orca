@@ -21,6 +21,7 @@ import {
 } from '@/lib/workspace/ownership/window-ownership-client'
 import { useAppStore } from '@/store/index'
 import type { AppState } from '@/store/types'
+import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 import type {
   ProjectWindowMarkerRow,
   ProjectWindowMarkerWorktreeRef
@@ -38,6 +39,36 @@ type ProjectAggregateCounts = {
   readonly failed: number
   readonly working: number
   readonly done: number
+}
+
+function readAggregateStatusSliceInputs(state: AppState): readonly unknown[] {
+  return [
+    state.agentStatusByPaneKey,
+    state.agentStatusEpoch,
+    state.tabsByWorktree,
+    state.browserTabsByWorktree,
+    state.unifiedTabsByWorktree,
+    state.structuredChatSleptAtByPaneKey,
+    state.ptyIdsByTabId,
+    state.runtimePaneTitlesByTabId,
+    state.terminalLayoutsByTabId,
+    state.paneForegroundAgentByPaneKey,
+    state.wslHostStatuses,
+    state.repos,
+    selectWorktreesByRepo(state),
+    state.migrationUnsupportedByPtyId,
+    state.runtimeAgentOrchestrationByPaneKey,
+    state.runtimeEnvironments
+  ]
+}
+
+function sameSliceInputs(left: readonly unknown[], right: readonly unknown[]): boolean {
+  for (let i = 0; i < left.length; i += 1) {
+    if (!Object.is(left[i], right[i])) {
+      return false
+    }
+  }
+  return true
 }
 
 function summarizeProjectWindowCounts(
@@ -67,6 +98,26 @@ function summarizeProjectWindowCounts(
   return `${needsYou}:${failed}:${working}:${done}`
 }
 
+// Memoize on narrow status-input slices so unrelated store writes return in O(1) without scanning worktreeRefs.
+export function createProjectAggregateCountsSelector(
+  worktreeRefs: readonly ProjectWindowMarkerWorktreeRef[]
+): (state: AppState) => string {
+  if (worktreeRefs.length === 0) {
+    return () => '0:0:0:0'
+  }
+  let prevInputs: readonly unknown[] | null = null
+  let prevEncoded = '0:0:0:0'
+  return (state: AppState): string => {
+    const nextInputs = readAggregateStatusSliceInputs(state)
+    if (prevInputs !== null && sameSliceInputs(prevInputs, nextInputs)) {
+      return prevEncoded
+    }
+    prevInputs = nextInputs
+    prevEncoded = summarizeProjectWindowCounts(state, worktreeRefs)
+    return prevEncoded
+  }
+}
+
 function parseProjectAggregateCounts(encoded: string): ProjectAggregateCounts {
   const [needsYou, failed, working, done] = encoded.split(':').map((value) => Number(value) || 0)
   return { needsYou, failed, working, done }
@@ -78,8 +129,12 @@ function ProjectWindowAggregateStatus({
   readonly worktreeRefs: readonly ProjectWindowMarkerWorktreeRef[]
 }): React.JSX.Element | null {
   const t = useTranslate()
+  const selectEncoded = useMemo(
+    () => createProjectAggregateCountsSelector(worktreeRefs),
+    [worktreeRefs]
+  )
   // Primitive string key avoids re-rendering the row unless an aggregate count actually changes.
-  const encoded = useAppStore((state) => summarizeProjectWindowCounts(state, worktreeRefs))
+  const encoded = useAppStore(selectEncoded)
   const counts = useMemo(() => parseProjectAggregateCounts(encoded), [encoded])
 
   const parts: React.JSX.Element[] = []

@@ -8,6 +8,7 @@ import type { HostSectionRow } from '../../../../../../shared/sidebar-list/hosts
 import { PINNED_GROUP_KEY } from '../../../../../../shared/sidebar-list/sections/group-keys'
 import type {
   PinnedWorktreeDisplayPolicy,
+  ProjectWindowMarkerRow,
   WorktreeRow
 } from '../../../../../../shared/sidebar-list/row-types'
 
@@ -51,11 +52,12 @@ export function getPreferredWorktreeRows(
 
 export type RenderedWorkspaceRow = Pick<WorktreeRow, 'worktree' | 'repo' | 'rowKey'>
 
-function forEachRenderedWorkspaceRow(
+export function forEachRenderedWorkspaceRow(
   rows: readonly HostSectionRow[],
   pinnedDisplayPolicy: PinnedWorktreeDisplayPolicy,
   visitItem: (row: WorktreeRow) => void,
-  visitFolderWorkspace: (row: Extract<HostSectionRow, { type: 'folder-workspace' }>) => void
+  visitFolderWorkspace: (row: Extract<HostSectionRow, { type: 'folder-workspace' }>) => void,
+  visitProjectMarker?: (row: ProjectWindowMarkerRow) => void
 ): void {
   let nonPinnedIdentities: Set<string> | null = null
   if (pinnedDisplayPolicy !== 'single-location') {
@@ -94,6 +96,8 @@ function forEachRenderedWorkspaceRow(
       visitItem(row)
     } else if (row.type === 'folder-workspace') {
       visitFolderWorkspace(row)
+    } else if (row.type === 'project-window-marker' && visitProjectMarker) {
+      visitProjectMarker(row)
     }
   }
 }

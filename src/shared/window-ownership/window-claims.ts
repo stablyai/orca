@@ -1,8 +1,10 @@
 import {
+  LOCAL_EXECUTION_HOST_ID,
   parseRoutableExecutionHostId,
   type ExecutionHostId
 } from '../execution-host/execution-host'
 import { projectGroupIdFromRepoId } from '../folder-workspaces/folder-workspace-worktree'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '../workspace/identity/floating-workspace-id'
 import {
   composeWorktreeHostIdentity,
   type HostScopedWorktreeKey
@@ -41,6 +43,17 @@ export type WindowClaims = {
   readonly windowKey: string
   /** claims[0] is the primary claim; dropping it closes the window. */
   readonly claims: readonly WindowClaim[]
+  /** Stable monotonic display number assigned once on open (Main = 1, secondary >= 2). */
+  readonly windowNumber?: number
+}
+
+/** True for the app-wide floating terminal workspace claim (W11: ephemeral secondary claim only). */
+export function isFloatingTerminalWindowClaim(claim: WindowClaim): boolean {
+  return (
+    claim.kind === 'workspace' &&
+    claim.hostId === LOCAL_EXECUTION_HOST_ID &&
+    claim.workspaceKey === FLOATING_TERMINAL_WORKTREE_ID
+  )
 }
 
 export type WindowWorkspaceRef = {

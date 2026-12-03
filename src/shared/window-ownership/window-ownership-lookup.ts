@@ -57,13 +57,13 @@ export function buildWindowOwnershipLookup(
   const projectWindowByProjectId = new Map<ProjectIdentity, PoppedProjectWindowEntry>()
   const orderedProjectWindows: PoppedProjectWindowEntry[] = []
 
-  let nextWindowNumber = 2
+  let fallbackWindowNumber = 2
   for (const entry of snapshot.claims) {
     if (!entry.windowKey || entry.windowKey === MAIN_WINDOW_KEY || entry.claims.length === 0) {
       continue
     }
-    const windowNumber = nextWindowNumber
-    nextWindowNumber += 1
+    const windowNumber = entry.windowNumber ?? fallbackWindowNumber
+    fallbackWindowNumber = Math.max(fallbackWindowNumber, windowNumber) + 1
     windowNumberByKey.set(entry.windowKey, windowNumber)
     const primary = entry.claims[0]
     primaryClaimByWindowKey.set(entry.windowKey, primary)

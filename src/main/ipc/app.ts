@@ -20,7 +20,7 @@ import { handleAppQuitRequest } from './renderer-requests/app-quit-request'
 import { quitProcess } from '../startup/quit/process-quit-request'
 import type { Store } from '../persistence/loading-store/store'
 import { getDevInstanceIdentity } from '../startup/profile-startup/dev-instance-identity'
-import { setUnreadDockBadgeCount } from '../dock/unread-badge'
+import { reportUnreadDockBadgeCount } from '../dock/unread-dock-badge-coordinator'
 import {
   destroySystemTray,
   inspectSystemTrayForQA,
@@ -291,8 +291,8 @@ export function registerAppHandlers(store: Store, options: RegisterAppHandlersOp
 
   registerMacSymbolicHotkeysProbeHandler(readCommandStdout)
 
-  ipcMain.handle('app:setUnreadDockBadgeCount', (_event, count: number) => {
-    setUnreadDockBadgeCount(Number.isFinite(count) ? count : 0)
+  ipcMain.handle('app:setUnreadDockBadgeCount', (event, count: number) => {
+    reportUnreadDockBadgeCount(event.sender.id, count)
   })
 
   ipcMain.handle(

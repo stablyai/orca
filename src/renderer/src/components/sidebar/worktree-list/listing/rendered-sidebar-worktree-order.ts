@@ -45,13 +45,6 @@ import { getEmptyProjectPlaceholderRepoIds } from '../../../../../../shared/side
 import { readHiddenVmCheckouts } from '@/runtime/ephemeral-vm/vm-create-hidden-checkouts'
 import { selectWorkspaceBoardStatuses } from '@/store/workspaces/status/host-workspace-status-columns'
 import { indexHiddenProjects } from '../../../../../../shared/project/catalog/hidden-projects'
-import { MAIN_WINDOW_KEY } from '../../../../../../shared/window-ownership/window-claims'
-import { applySidebarWindowMarkers } from '../../../../../../shared/sidebar-list/windows/sidebar-window-markers'
-import { getWindowOwnershipIndex } from '@/lib/workspace/ownership/window-ownership-index'
-import {
-  selectSidebarFilterState,
-  sidebarHasActiveFilters
-} from '../controls/sidebar-filter-actions'
 
 /** Replay grouping, pins and collapse for unmounted-list shortcut order without reversing the visible-worktrees dependency. */
 export function computeRenderedSidebarWorktrees(
@@ -147,7 +140,7 @@ export function computeRenderedSidebarRows(
   const hostScoped =
     state.workspaceHostScope !== ALL_EXECUTION_HOSTS_SCOPE || state.visibleWorkspaceHostIds != null
   // Same collapse flow as the mounted list, so shortcuts never target a row it hides.
-  const rawRows = hostScoped
+  return hostScoped
     ? renderSidebarFeedRows(
         {
           plan,
@@ -174,18 +167,6 @@ export function computeRenderedSidebarRows(
         state.collapsedGroups
       ).sectionRows
     : plan.render(state.collapsedGroups)
-  // W26: unmounted shortcuts (including windows without a sidebar) act on the main window's sidebar order with markers.
-  return applySidebarWindowMarkers({
-    rows: rawRows,
-    visibleWorktrees,
-    groupBy: state.groupBy,
-    thisWindowKey: MAIN_WINDOW_KEY,
-    ownership: getWindowOwnershipIndex(),
-    repoMap,
-    repos: state.repos,
-    collapsedGroups: state.collapsedGroups,
-    hasFilters: sidebarHasActiveFilters(selectSidebarFilterState(state))
-  })
 }
 
 export function computeRenderedSidebarWorktreeOrder(
