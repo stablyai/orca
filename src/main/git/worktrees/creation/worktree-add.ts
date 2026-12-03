@@ -137,6 +137,7 @@ async function performAddWorktree(
           branch,
           gitAddArgs: args,
           checkoutWorkersArgs,
+          ...(checkoutProgress ? { onCheckoutStderr: checkoutProgress.read } : {}),
           options
         })
       : runWorktreeAddWithMissingRegistrationRecovery({

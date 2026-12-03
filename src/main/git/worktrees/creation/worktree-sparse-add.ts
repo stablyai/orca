@@ -37,7 +37,7 @@ export async function addSparseWorktree(
     addResult = added.result
     created = true
     const [checkoutWorkersArgs] = await Promise.all([
-      checkoutWorkersGitArgs(repoPath, options),
+      checkoutWorkersGitArgs(worktreePath, options),
       // Why: init is a multi-step config migration that skips itself once begun, so it is never retried.
       gitExecFileAsync(['sparse-checkout', 'init', '--cone'], gitExecOptions(worktreePath, options))
     ])
