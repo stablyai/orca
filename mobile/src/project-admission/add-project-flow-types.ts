@@ -6,7 +6,7 @@ export type AddProjectPage = 'choose' | AddProjectWay | 'cloneInto' | 'createIn'
 
 export type CloneJob =
   | { status: 'idle' }
-  | { status: 'cloning'; name: string; startedAt: number }
+  | { status: 'cloning'; name: string; startedAt: number; canCancel: boolean }
   /** `retry` repeats the same clone on the same computer; the host cleaned up the failed attempt. */
   | {
       status: 'failed'

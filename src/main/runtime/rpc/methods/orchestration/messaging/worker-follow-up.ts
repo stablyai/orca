@@ -19,7 +19,10 @@ import type {
   DispatchContextRow,
   MessageType
 } from '../../../../orchestration/db/orchestration-records'
-import type { WorkerTerminalResourceRow } from '../../../../orchestration/terminal-authority/release/worker-terminal-ownership'
+import {
+  workerKeepOpenReason,
+  type WorkerTerminalResourceRow
+} from '../../../../orchestration/terminal-authority/release/worker-terminal-ownership'
 import type { RpcContext } from '../../../core'
 import { startWorker } from '../worker/worker-start-method'
 import {
@@ -243,6 +246,12 @@ export async function startWorkerFollowUp(args: {
     !freshInstead
   ) {
     carryWorkerResumeSession(db, started.dispatchId, resource)
+    // Keep open belongs to the conversation, not its closed terminal. Read the snapshot taken before
+    // placement, because closing the leftover shell clears it on the live row.
+    const keptOpen = workerKeepOpenReason(resource)
+    if (keptOpen) {
+      db.retainWorkerTerminalResource(started.dispatchId, keptOpen)
+    }
   }
   return { kind: 'started', receipt: started }
 }

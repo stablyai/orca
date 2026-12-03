@@ -3600,6 +3600,8 @@
       "you": "你",
       "sendAgainHint": "再次傳送此訊息",
       "steerHint": "提交且不中斷模型",
+      "interrupt": "中斷並傳送",
+      "interruptHint": "停止代理程式目前的回合，並立即傳送這則訊息",
       "sendNow": "立即傳送"
     },
     "queuedMessageComposer": {
@@ -8383,6 +8385,8 @@
     "cloningName": "正在複製 {{name}}",
     "cloneRepository": "複製儲存庫",
     "clone": "複製",
+    "cancelClone": "取消複製",
+    "cancelCloneUnconfirmed": "無法確認是否已取消。複製可能仍在進行。",
     "cloningElapsed": "正在複製… {{elapsed}}",
     "repositoryUrl": "儲存庫 URL",
     "name": "名稱",

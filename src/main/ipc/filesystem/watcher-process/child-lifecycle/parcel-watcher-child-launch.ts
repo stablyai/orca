@@ -28,7 +28,7 @@ export type LaunchedWatcherChild = {
 }
 
 let probedRustSidecarPath: string | null = null
-let rustSidecarProbeStarted = false
+let rustSidecarProbePromise: Promise<string | null> | null = null
 let rustSidecarDisabledAfterFailure = false
 
 export function resetRustSidecarStateForTest(): void {
@@ -63,27 +63,38 @@ export function rustSidecarCandidates(
   ]
 }
 
-function startRustSidecarProbe(): void {
-  if (rustSidecarProbeStarted) {
-    return
+function startRustSidecarProbe(): Promise<string | null> {
+  if (rustSidecarProbePromise) {
+    return rustSidecarProbePromise
   }
-  rustSidecarProbeStarted = true
   const mode = process.platform === 'win32' ? fsConstants.F_OK : fsConstants.X_OK
-  void (async () => {
+  rustSidecarProbePromise = (async () => {
     for (const candidate of rustSidecarCandidates()) {
       try {
         await access(candidate, mode)
         probedRustSidecarPath = candidate
-        return
+        return candidate
       } catch {
         // Try next candidate path.
       }
     }
+    return null
   })()
+  return rustSidecarProbePromise
+}
+
+export function awaitRustSidecarProbe(): Promise<string | null> {
+  if (!isRustSidecarEnabled() || rustSidecarDisabledAfterFailure) {
+    return Promise.resolve(null)
+  }
+  if (process.env.ORCA_SIDECAR_BIN) {
+    return Promise.resolve(process.env.ORCA_SIDECAR_BIN)
+  }
+  return startRustSidecarProbe()
 }
 
 if (isRustSidecarEnabled()) {
-  startRustSidecarProbe()
+  void startRustSidecarProbe()
 }
 
 function resolveRustSidecarPath(allowRustSidecar: boolean): string | null {

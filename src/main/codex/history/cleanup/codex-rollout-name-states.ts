@@ -5,6 +5,7 @@ import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesy
 import { isOutsideProtectedRoots, type ProtectedRoot } from './codex-rollout-protected-roots'
 import { isEmptyLegacyCopyName } from './codex-rollout-legacy-copy-names'
 import type { RolloutName } from './codex-rollout-names'
+import type { RolloutUnlinkBlock } from './codex-rollout-unlink-guard'
 
 /** One name as found: what it reads (a link's target), and enough to tell if it changed. */
 export type NameState = {
@@ -103,11 +104,16 @@ export function freedBytesOf(removed: readonly NameState[]): number {
 
 export async function removeRolloutName(
   path: string,
-  protectedRoots: readonly ProtectedRoot[]
-): Promise<'removed' | 'absent' | 'protected'> {
+  protectedRoots: readonly ProtectedRoot[],
+  verifyUnchanged?: () => Promise<boolean>
+): Promise<'removed' | 'absent' | 'protected' | 'forkIndexIncomplete'> {
   try {
     if (!(await isOutsideProtectedRoots(path, protectedRoots))) {
       return 'protected'
+    }
+    // Settings, writer locks and path checks can yield after the worker last checked forks.
+    if (verifyUnchanged && !(await verifyUnchanged())) {
+      return 'forkIndexIncomplete'
     }
     await unlink(path)
     return 'removed'
@@ -154,32 +160,40 @@ export async function unlinkVerifiedRolloutNames(args: {
   versions: ReadonlyMap<string, string>
   protectedRoots: readonly ProtectedRoot[]
   isOpen: () => Promise<boolean>
+  beforeUnlink?: () => Promise<RolloutUnlinkBlock | null>
+  verifyUnchanged?: () => Promise<boolean>
   onRemoved?: (state: NameState) => void
 }): Promise<{
   removed: NameState[]
-  outcome: 'ok' | 'changed' | 'open' | 'protected'
+  outcome: 'ok' | 'changedMidCheck' | 'openInCodex' | 'protected' | RolloutUnlinkBlock
 }> {
   const removed: NameState[] = []
   let sawProtected = false
   // Links first: removing a link's target first would read as the link having changed.
   const order = [...args.found].sort((a, b) => Number(a.isHardLink) - Number(b.isHardLink))
   for (const { name } of order) {
+    const blocked = await args.beforeUnlink?.()
+    if (blocked) {
+      return { removed, outcome: blocked }
+    }
     const state = await readName(name)
     if (!state) {
       continue
     }
     if (state.version !== args.versions.get(name.path)) {
-      return { removed, outcome: 'changed' }
+      return { removed, outcome: 'changedMidCheck' }
     }
     if (await args.isOpen()) {
-      return { removed, outcome: 'open' }
+      return { removed, outcome: 'openInCodex' }
     }
-    const status = await removeRolloutName(state.path, args.protectedRoots)
+    const status = await removeRolloutName(state.path, args.protectedRoots, args.verifyUnchanged)
     if (status === 'removed') {
       removed.push(state)
       args.onRemoved?.(state)
     } else if (status === 'protected') {
       sawProtected = true
+    } else if (status === 'forkIndexIncomplete') {
+      return { removed, outcome: status }
     }
   }
   return {
