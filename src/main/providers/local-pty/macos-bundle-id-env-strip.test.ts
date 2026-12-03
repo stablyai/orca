@@ -142,39 +142,32 @@ describe('macOS __CFBundleIdentifier environment stripping (#21768)', () => {
       const outcome = await prepareMacosTccLoginShell()
       expect(outcome?.ok).toBe(true)
 
-      const env: NodeJS.ProcessEnv = {
-        ...process.env,
+      const env = {
         __CFBundleIdentifier: 'com.stablyai.orca',
         ORCA_SENTINEL: 'kept'
       }
-      // BASH_ENV runs in the exec'd bash and can replace the SHELL the trampoline just set.
-      delete env.BASH_ENV
+      const inspectShell =
+        'printf "%s|%s|%s|" "${__CFBundleIdentifier-UNSET}" "$SHELL" "$ORCA_SENTINEL"; if shopt -q login_shell; then printf login; else printf direct; fi'
 
       const loginWrapped = wrapShellSpawnForMacosTccAttribution(
-        '/bin/sh',
-        ['-c', 'printf "%s|%s|%s" "${__CFBundleIdentifier-UNSET}" "$SHELL" "$ORCA_SENTINEL"'],
+        '/bin/bash',
+        ['--noprofile', '-c', inspectShell],
         { SHELL: '/bin/zsh' }
       )
       expect(loginWrapped.file).toBe('/usr/bin/login')
       expect(
         execFileSync(loginWrapped.args[2]!, loginWrapped.args.slice(3), { encoding: 'utf8', env })
-      ).toBe('UNSET|/bin/zsh|kept')
+      ).toBe('UNSET|/bin/zsh|kept|login')
 
       const directWrapped = wrapShellSpawnForMacosTccAttribution(
         '/bin/bash',
-        [
-          '--noprofile',
-          '--rcfile',
-          '/dev/null',
-          '-c',
-          'printf "%s|%s|%s" "${__CFBundleIdentifier-UNSET}" "$SHELL" "$ORCA_SENTINEL"'
-        ],
+        ['--noprofile', '--rcfile', '/dev/null', '-c', inspectShell],
         { SHELL: '/bin/bash' }
       )
       expect(directWrapped.file).toBe('/usr/bin/login')
       expect(
         execFileSync(directWrapped.args[2]!, directWrapped.args.slice(3), { encoding: 'utf8', env })
-      ).toBe('UNSET|/bin/bash|kept')
+      ).toBe('UNSET|/bin/bash|kept|direct')
     }
   )
 })
