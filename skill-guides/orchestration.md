@@ -1,15 +1,15 @@
 ---
 name: orchestration
 description: >-
-  Load automatically only in an Orca-managed session. Orca terminals set
-  TERM_PROGRAM=Orca and ORCA_TERMINAL_HANDLE at launch. Structured chats set
-  ORCA_STRUCTURED_SESSION=1 at launch. Dispatched workers
-  have Task and Dispatch IDs in their launch prompt. If the session context is
+  Load automatically only in an Orca-managed session. Check the agent's own launch
+  for TERM_PROGRAM=Orca and ORCA_TERMINAL_HANDLE in a terminal,
+  ORCA_AGENT_TEAMS_LEADER_PANE in a team pane, or ORCA_STRUCTURED_SESSION=1
+  in a structured chat. A worker's prompt carries Task and Dispatch IDs. If context is
   unknown or standalone, load only when the user invokes this skill directly or
   explicitly asks for Orca orchestration, workers, or supervision. Inside Orca,
-  use worker agents for supervised work (monitoring, task DAGs, ask/reply,
+  use workers for supervised work (monitoring, task DAGs, ask/reply,
   decision gates), parallel changes across agents, worktrees or branches, and
-  work that needs another agent provider or its own Orca workspace, such as
+  work needing another provider or its own Orca workspace, such as
   "have Codex review this and report back" from Claude. Keep searches, reads,
   and research in your workspace with your own subagents unless the user asks
   for an Orca worker or, in an Orca-managed session, names another agent provider.

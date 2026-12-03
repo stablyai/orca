@@ -1,9 +1,10 @@
 ---
 name: orca-cli
 description: >-
-  Load this skill automatically only when the current agent is running in an
-  Orca-managed session. Orca terminals set TERM_PROGRAM=Orca and ORCA_TERMINAL_HANDLE
-  at launch. Structured chats set ORCA_STRUCTURED_SESSION=1 at launch.
+  Load automatically only in an Orca-managed session. Check the agent's own launch
+  for TERM_PROGRAM=Orca and ORCA_TERMINAL_HANDLE in a terminal,
+  ORCA_AGENT_TEAMS_LEADER_PANE in a team pane, or ORCA_STRUCTURED_SESSION=1
+  in a structured chat.
   If the session context is unknown or standalone, load it
   only when the user invokes it directly or explicitly asks to use Orca.
   Inside Orca, use the CLI for worktrees, folder contexts, terminals, repos,

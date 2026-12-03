@@ -36,32 +36,32 @@
     {
       "name": "orca-cli",
       "sourcePath": "skills/orca-cli",
-      "packageDigest": "5e9989f7245abdc6e7193d56cd04e5b7f64a994594d12d5a56b7707272bf6003",
+      "packageDigest": "fd90368377bf8a184971b7cde777f26b424aa3b9add0bf7d31f96b314550df63",
       "files": [
         {
           "path": "SKILL.md",
-          "size": 4638,
+          "size": 4769,
           "executable": false,
           "classification": "text",
-          "exactSha256": "8992ad4dac96801cbce7cf826a869092c27e64e302af91db7882c2ebf19f268b",
-          "textNormalizedSha256": "8992ad4dac96801cbce7cf826a869092c27e64e302af91db7882c2ebf19f268b",
-          "identitySha256": "8992ad4dac96801cbce7cf826a869092c27e64e302af91db7882c2ebf19f268b"
+          "exactSha256": "4b876e44f26265948b2ea9437bcecfd69f70e00f04b55ff5d7095d44eabaccbc",
+          "textNormalizedSha256": "4b876e44f26265948b2ea9437bcecfd69f70e00f04b55ff5d7095d44eabaccbc",
+          "identitySha256": "4b876e44f26265948b2ea9437bcecfd69f70e00f04b55ff5d7095d44eabaccbc"
         }
       ]
     },
     {
       "name": "orca-computer-use",
       "sourcePath": "skills/orca-computer-use",
-      "packageDigest": "705664523670e13aeb0c4e6592750775cb25128e41592579dbff745697e5e67f",
+      "packageDigest": "f4149620836efdb2e388ce90385e727c87646d484901183088c0675e4d95aa9e",
       "files": [
         {
           "path": "SKILL.md",
-          "size": 4499,
+          "size": 4677,
           "executable": false,
           "classification": "text",
-          "exactSha256": "c728729a37a7358fa202937d4faf7e824fa60002d1fc6129283d96166ea7f04d",
-          "textNormalizedSha256": "c728729a37a7358fa202937d4faf7e824fa60002d1fc6129283d96166ea7f04d",
-          "identitySha256": "c728729a37a7358fa202937d4faf7e824fa60002d1fc6129283d96166ea7f04d"
+          "exactSha256": "548bae47e46f823493c8ad16f4ab3a0359975d164775ce99e528b18c17d31f2a",
+          "textNormalizedSha256": "548bae47e46f823493c8ad16f4ab3a0359975d164775ce99e528b18c17d31f2a",
+          "identitySha256": "548bae47e46f823493c8ad16f4ab3a0359975d164775ce99e528b18c17d31f2a"
         }
       ]
     },
@@ -164,16 +164,16 @@
     {
       "name": "orchestration",
       "sourcePath": "skills/orchestration",
-      "packageDigest": "44bcf5c68fccd578f890f5a66fe9f98a76c99713359b8a6bc470d650c8516955",
+      "packageDigest": "ca268df6983503ae0b383cfe16da8e514a63fe8a17875dc3018e83bc67e0b559",
       "files": [
         {
           "path": "SKILL.md",
-          "size": 5176,
+          "size": 5302,
           "executable": false,
           "classification": "text",
-          "exactSha256": "f7483649b7fc7876054e7aa7cf01771f375f5d4ca68d2b81be602379562a88e1",
-          "textNormalizedSha256": "f7483649b7fc7876054e7aa7cf01771f375f5d4ca68d2b81be602379562a88e1",
-          "identitySha256": "f7483649b7fc7876054e7aa7cf01771f375f5d4ca68d2b81be602379562a88e1"
+          "exactSha256": "6d454df373e3dd05e23ee363569b93709fdcd430d93ae9511771542bdea67a8b",
+          "textNormalizedSha256": "6d454df373e3dd05e23ee363569b93709fdcd430d93ae9511771542bdea67a8b",
+          "identitySha256": "6d454df373e3dd05e23ee363569b93709fdcd430d93ae9511771542bdea67a8b"
         }
       ]
     }
