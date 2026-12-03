@@ -160,6 +160,17 @@ describe('Antigravity failed-turn row for a Google API error', () => {
     expect(ANTIGRAVITY_ACP_DIALECT.replacesPoisonedSession?.(lost!)).toBe(true)
   })
 
+  it('retires the connection when the planning model is missing', () => {
+    const detail =
+      'failed to construct executor: plan model not specified; you must specify a valid model'
+    const notice = `⚠ ${detail}`
+    const { lost } = translateNotice(notice)
+    expect(lost?.message).toBe(notice)
+    expect(ANTIGRAVITY_ACP_DIALECT.replacesPoisonedSession?.(lost!)).toBe(false)
+    const rpcError = new AcpAgentError(-32603, 'Internal error', { details: detail })
+    expect(ANTIGRAVITY_ACP_DIALECT.sessionLost?.(rpcError, 'root')).toBe(true)
+  })
+
   it.each([
     '\n⚠ NOT_FOUND (code 404): Requested entity was not found.\n',
     '⚠ INVALID_ARGUMENT (code 400): * GenerateContentRequest.tools[0].function_declarations[0].parameters: invalid schema',

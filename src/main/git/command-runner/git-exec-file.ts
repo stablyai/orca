@@ -100,8 +100,10 @@ async function gitExecFileAsyncUnlocked(
         command: ResolvedCommand
       ): Promise<{ stdout: string | Buffer; stderr: string | Buffer }> => {
         options.observeGitRuntime?.(gitRunsIn(command).toLowerCase())
-        const { promise, resolve: reportTerminated } = Promise.withResolvers<void>()
-        terminationState.current = promise
+        let reportTerminated: () => void = () => {}
+        terminationState.current = new Promise<void>((resolve) => {
+          reportTerminated = resolve
+        })
         options.observeChildTermination?.(terminationState.current, !readOnly)
         let reportTreeVerified: (() => void) | undefined
         if (options.observeTreeTermination) {
@@ -121,7 +123,6 @@ async function gitExecFileAsyncUnlocked(
           terminationBarrier: options.terminationBarrier,
           admissionTier: options.admissionTier,
           spawnOnWorkerThread: options.spawnOnWorkerThread,
-          workerRoute: 'git' as const,
           ...(options.canStart && { canStart: options.canStart }),
           onChildTerminated: reportTerminated,
           onWorkerLost: () => {

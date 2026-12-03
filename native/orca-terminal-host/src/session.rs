@@ -22,7 +22,19 @@ const MAX_PENDING_RECORDS: usize = 4096;
 const PAUSE_FAILSAFE: Duration = Duration::from_secs(5);
 
 pub type StreamSink = Arc<dyn Fn(StreamEvent) + Send + Sync>;
-pub type ExitCallback = Arc<dyn Fn(&str, &str) + Send + Sync>;
+pub type ExitCallback = Arc<dyn Fn(&str, &str, i32) + Send + Sync>;
+
+#[cfg(unix)]
+pub struct UnixProcessObservation {
+    pub observation_epoch: u64,
+    pub shell_pid: Option<u32>,
+    pub shell_start_identity: Option<u64>,
+    pub tty: Option<String>,
+    pub foreground_pgrp: Option<i32>,
+    pub foreground_process: Option<String>,
+    pub foreground_process_start_identity: Option<u64>,
+    pub has_bg_children: bool,
+}
 
 pub enum StreamEvent {
     Data {
@@ -677,7 +689,7 @@ impl PtySession {
                     .and_then(|g| *g)
                     .unwrap_or(0);
                 session_ref.is_alive.store(false, Ordering::Release);
-                on_exit(&session_id, &incarnation_id);
+                on_exit(&session_id, &incarnation_id, exit_code);
                 // Drop the last Arc<PtySession> (freeing the VT grid) before returning pages to the OS.
                 drop(session_ref);
                 sink(StreamEvent::Exit {
@@ -714,6 +726,16 @@ impl PtySession {
                     }
                 }
             }
+        }
+
+        // Typed after ConPTY's first output; see is_typed_cmd_startup_command.
+        #[cfg(windows)]
+        if let Some(command) = req
+            .command
+            .as_deref()
+            .filter(|c| is_typed_cmd_startup_command(&shell, c))
+        {
+            let _ = session.write_raw(format!("{command}\r").as_bytes());
         }
 
         Ok(session)
@@ -921,7 +943,7 @@ impl PtySession {
                     });
                 }
                 session_ref.is_alive.store(false, Ordering::Release);
-                on_exit(&session_id, &incarnation_id);
+                on_exit(&session_id, &incarnation_id, 0);
                 drop(session_ref);
                 sink(StreamEvent::Exit {
                     session_id,
@@ -1285,17 +1307,68 @@ impl PtySession {
         }
         #[cfg(unix)]
         {
-            let master_fd = self
+            let pgrp = self
                 .master
                 .lock()
                 .ok()
-                .and_then(|m| m.as_ref().and_then(|inner| inner.as_raw_fd()));
-            process_inspect::foreground_process_name(master_fd, self.pid)
+                .and_then(|m| m.as_ref().and_then(|inner| process_inspect::foreground_pgrp(inner.as_raw_fd())));
+            process_inspect::foreground_process_name_from_pgrp(pgrp, self.pid)
         }
         #[cfg(not(unix))]
         {
             process_inspect::foreground_process_name(self.pid)
         }
+    }
+
+    #[cfg(unix)]
+    pub fn observe_unix_process<F: FnOnce() -> u64>(
+        &self,
+        alloc_epoch: F,
+    ) -> Option<UnixProcessObservation> {
+        if !self.is_alive() {
+            return None;
+        }
+        // Allocate the epoch under the master lock alongside tcgetpgrp so overlapping
+        // inspections on the same PTY cannot assign a higher epoch to an older observation.
+        let (observation_epoch, tty, foreground_pgrp) = match self.master.lock() {
+            Ok(m) => {
+                let fd = m.as_ref().and_then(PtyMasterHandle::as_raw_fd);
+                let tty = process_inspect::tty_name(fd);
+                let pgrp = process_inspect::foreground_pgrp(fd);
+                let epoch = alloc_epoch();
+                (epoch, tty, pgrp)
+            }
+            Err(_) => (alloc_epoch(), None, None),
+        };
+        let live_shell_start = self.pid.and_then(process_inspect::process_start_identity);
+        // Reject a recycled PID if the live start identity no longer matches the spawned shell.
+        let shell_start_identity = match (live_shell_start, self.pid_start_identity) {
+            (Some(live), Some(expected)) if live != expected => None,
+            (live, _) => live,
+        };
+        let foreground_process =
+            process_inspect::foreground_process_name_from_pgrp(foreground_pgrp, self.pid);
+        let foreground_process_start_identity = foreground_pgrp
+            .filter(|&pgrp| pgrp > 0)
+            .and_then(|pgrp| {
+                let pgrp_u32 = pgrp as u32;
+                if self.pid == Some(pgrp_u32) {
+                    shell_start_identity
+                } else {
+                    process_inspect::process_start_identity(pgrp_u32)
+                }
+            });
+        let has_bg_children = self.pid.is_some_and(process_inspect::has_child_processes);
+        Some(UnixProcessObservation {
+            observation_epoch,
+            shell_pid: self.pid,
+            shell_start_identity,
+            tty,
+            foreground_pgrp,
+            foreground_process,
+            foreground_process_start_identity,
+            has_bg_children,
+        })
     }
 
     pub fn has_child_processes(&self) -> bool {
@@ -1668,6 +1741,11 @@ fn resolve_windows_shell_command_args(
     }
 
     let final_base = shell_base_name(&chosen);
+    // Typed in by PtySession::spawn; user shell args are dropped as for any startup command. `/d` keeps
+    // AutoRun out as the `/d /c` path does, and `/k` hides the banner.
+    if command.is_some_and(|c| is_typed_cmd_startup_command(&chosen, c)) {
+        return (chosen, vec!["/d".into(), "/k".into(), "rem".into()]);
+    }
     if let Some(cmd) = command.filter(|c| !c.is_empty()) {
         let args = if matches!(
             final_base.as_str(),
@@ -1712,6 +1790,19 @@ fn powershell_fallback_args(command: Option<&str>) -> Vec<String> {
         &|| None,
     )
     .1
+}
+
+/// cmd.exe's input line limit; a longer typed line would be truncated silently.
+const CMD_INPUT_MAX_UTF16_UNITS: usize = 8191;
+
+/// A startup command that must be typed into cmd.exe rather than passed to it: portable-pty escapes
+/// `"` as `\"` on the CreateProcessW command line, which cmd.exe reads literally. Control bytes stay on
+/// argv: each CR/LF would submit a separate cmd line, so prompt text could run as commands.
+fn is_typed_cmd_startup_command(shell: &str, command: &str) -> bool {
+    command.contains('"')
+        && !command.chars().any(|c| c.is_ascii_control())
+        && command.encode_utf16().count() < CMD_INPUT_MAX_UTF16_UNITS
+        && matches!(shell_base_name(shell).as_str(), "cmd" | "cmd.exe")
 }
 
 /// Returns the program, its args, and whether a missing Unix shell was replaced by a fallback.
@@ -1801,8 +1892,8 @@ fn resolve_unix_shell_path(shell: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::{
-        decode_utf8_stream, filter_startup_queries, powershell_fallback_args,
-        resolve_windows_shell_command_args,
+        decode_utf8_stream, filter_startup_queries, is_typed_cmd_startup_command,
+        powershell_fallback_args, resolve_windows_shell_command_args,
     };
 
     fn next_rand(state: &mut u64) -> u64 {
@@ -1969,6 +2060,41 @@ mod tests {
             powershell_fallback_args(Some("claude")),
             vec!["-NoLogo", "-Command", "claude"]
         );
+    }
+
+    #[test]
+    fn quoted_cmd_startup_command_is_typed_not_passed_on_the_command_line() {
+        let user_args = vec!["/f".to_string()];
+        let resolve = |command: Option<&str>| {
+            resolve_windows_shell_command_args(
+                "cmd.exe",
+                command,
+                Some(&user_args),
+                None,
+                None,
+                None,
+                &|| None,
+            )
+        };
+        let quoted = r#"claude "--" "two words""#;
+        let (shell, args) = resolve(Some(quoted));
+        assert_eq!(shell, "cmd.exe");
+        assert_eq!(args, vec!["/d", "/k", "rem"]);
+        assert!(is_typed_cmd_startup_command("cmd.exe", quoted));
+        assert!(!is_typed_cmd_startup_command("cmd.exe", "echo two words"));
+        assert!(!is_typed_cmd_startup_command("powershell.exe", quoted));
+        for multi_line in ["claude \"a\nb\"", "claude \"a\"\r\n", "claude \"a\rdel x\""] {
+            assert!(!is_typed_cmd_startup_command("cmd.exe", multi_line));
+            assert_eq!(resolve(Some(multi_line)).1, vec!["/d", "/c", multi_line]);
+        }
+        for control in ["claude \"a\tb\"", "claude \"a\u{7f}\""] {
+            assert!(!is_typed_cmd_startup_command("cmd.exe", control));
+        }
+        let at_limit = format!("\"{}\"", "\u{1F600}".repeat(4094));
+        assert_eq!(at_limit.encode_utf16().count(), 8190);
+        assert!(is_typed_cmd_startup_command("cmd.exe", &at_limit));
+        let over_limit = format!("{at_limit}x");
+        assert!(!is_typed_cmd_startup_command("cmd.exe", &over_limit));
     }
 
     #[test]

@@ -5,6 +5,7 @@ import { useStructuredAgentSessionHostCapabilityState } from '@/runtime/native-c
 import { useTranslate } from '@/i18n/use-translate'
 import { structuredSessionOperationId } from '../../structured/writes/structured-agent-session-operation-id'
 import { structuredAgentSessionPayloadFingerprint } from '../../../../../../../shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
+import { isAgentSessionProviderSwitchReleased } from '../../../../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
 import { AGENT_SESSION_SWITCH_PROVIDER_CAPABILITY } from '../../../../../../../shared/agent-session/capabilities/agent-session-runtime-capabilities'
 import type {
   AgentSessionMutationResult,
@@ -110,7 +111,7 @@ export function useNativeChatHarnessSwitch(args: {
 
   const switchTo = useCallback(
     async (agent: string, options?: Readonly<Record<string, string>>): Promise<boolean> => {
-      if (!transportEnabled) {
+      if (!transportEnabled || !isAgentSessionProviderSwitchReleased()) {
         return false
       }
       const token = ++inFlightRef.current
