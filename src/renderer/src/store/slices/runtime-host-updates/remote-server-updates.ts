@@ -45,7 +45,7 @@ const transport: RemoteServerUpdateTransport = {
     callRemoteUpdater<RemoteServerUpdaterSnapshot>(environmentId, 'updater.check', options),
   download: (environmentId) =>
     callRemoteUpdater<RemoteServerUpdaterSnapshot>(environmentId, 'updater.download'),
-  install: (environmentId) => callRemoteUpdater(environmentId, 'updater.install'),
+  install: (environmentId, options) => callRemoteUpdater(environmentId, 'updater.install', options),
   wait: (milliseconds) => new Promise((resolve) => window.setTimeout(resolve, milliseconds)),
   describeError: remoteServerUpdateErrorMessage
 }
@@ -107,7 +107,10 @@ export const createRemoteServerUpdatesSlice: StateCreator<
     const checkOptions = options
       ? {
           includePrerelease: Boolean(options.includePrerelease),
-          includePerfPrerelease: Boolean(options.includePerfPrerelease)
+          includePerfPrerelease: Boolean(options.includePerfPrerelease),
+          ...(options.ignoreUpdateDelay !== undefined
+            ? { ignoreUpdateDelay: Boolean(options.ignoreUpdateDelay) }
+            : {})
         }
       : undefined
     // Even a failed re-check invalidates the last successful check's targets.

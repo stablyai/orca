@@ -17,7 +17,11 @@ import { applyRelayedGenerationCancellation } from './relay-generation-cancellat
 import { DelegatedPhoneGrantCache, type ListRelayedPhones } from './delegated-phone-grant-cache'
 import type { RelayedPhoneServers } from './relayed-phone-servers'
 import { localHostedBrowserPageRequest } from './hosted-browser-page-route'
-import type { MobileDesktopRelayHost, MobileDesktopRelayHosts } from './mobile-desktop-relay-hosts'
+import {
+  relayedStatusRewriter,
+  type MobileDesktopRelayHost,
+  type MobileDesktopRelayHosts
+} from './mobile-desktop-relay-hosts'
 import { RELAYED_STREAM_CARRIERS } from './relayed-stream-carriers'
 import {
   declareRelayedPhoneCapabilities,
@@ -99,7 +103,8 @@ export class MobileDesktopRelay {
       browserScreencast:
         request.method === 'status.get'
           ? () => Boolean(this.options.hosts.browserHostClientId?.(environmentId))
-          : undefined
+          : undefined,
+      rewriteStatusResult: relayedStatusRewriter(this.options.hosts, request.method)
     })
     const pendingGeneration = applyRelayedGenerationCancellation({
       registry: link.pendingGenerations,
@@ -118,7 +123,7 @@ export class MobileDesktopRelay {
           }
           return
         }
-        const outgoing = withRelayedDesktopDefaults(
+        let outgoing = withRelayedDesktopDefaults(
           rewriteRelayedPhoneRequest(frame, phone.deviceToken, hostToken),
           request.method,
           environmentId,
@@ -126,7 +131,7 @@ export class MobileDesktopRelay {
           this.options
         )
         try {
-          const shouldForward = await runRelayedRequestPreflight({
+          const preflightFrame = await runRelayedRequestPreflight({
             hosts: this.options.hosts,
             prepareBrowserHost: this.options.prepareBrowserHost,
             link,
@@ -138,9 +143,10 @@ export class MobileDesktopRelay {
             isCurrent: () => this.isCurrent(link),
             timeoutMs: RELAY_CONNECT_TIMEOUT_MS
           })
-          if (!shouldForward || !this.isCurrent(link) || pendingGeneration?.canceled) {
+          if (preflightFrame === null || !this.isCurrent(link) || pendingGeneration?.canceled) {
             return
           }
+          outgoing = preflightFrame
         } finally {
           if (pendingGeneration) {
             link.pendingGenerations.clear(pendingGeneration)

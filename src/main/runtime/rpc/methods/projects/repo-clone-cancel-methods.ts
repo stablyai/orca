@@ -1,0 +1,51 @@
+import { defineMethod } from '../../core'
+import { RepositoryCloneCancelled } from '../../../repositories/repository-clone-operations'
+import {
+  RepoCloneCancel,
+  RepoCloneCancellable
+} from '../../../../../shared/rpc-contract/projects/repo-params'
+import { projectRepoVisibilityForClient } from '../../workspace-client-views/repo-visibility-projection'
+
+export const REPO_CLONE_CANCEL_METHODS = [
+  defineMethod({
+    name: 'repo.cloneCancellable',
+    permission: 'workspace',
+    params: RepoCloneCancellable,
+    handler: async (params, context) => {
+      if (!context.pairedDeviceId) {
+        throw new Error('authenticated_device_identity_missing')
+      }
+      try {
+        const repo = await context.runtime.cloneRepoForDevice(
+          context.pairedDeviceId,
+          params.operationId,
+          params.url,
+          params.destination,
+          params.folderName
+        )
+        return { repo: projectRepoVisibilityForClient(repo, context) }
+      } catch (error) {
+        if (error instanceof RepositoryCloneCancelled) {
+          return { cancelled: true }
+        }
+        throw error
+      }
+    }
+  }),
+  defineMethod({
+    name: 'repo.cloneCancel',
+    permission: 'workspace',
+    params: RepoCloneCancel,
+    handler: async (params, context) => {
+      if (!context.pairedDeviceId) {
+        throw new Error('authenticated_device_identity_missing')
+      }
+      return {
+        cancelled: await context.runtime.cancelRepoCloneForDevice(
+          context.pairedDeviceId,
+          params.operationId
+        )
+      }
+    }
+  })
+] as const

@@ -5,6 +5,7 @@ import {
   BOT_ITEM_LIMITS,
   BOT_ITEM_STATUSES
 } from '../bots/bot-items'
+import { BOT_ITEM_ACTIVITY_MARKS_PER_CALL } from '../bots/bot-item-activity-marks'
 import { BotItemAskSchema } from '../bots/bot-item-ask'
 import { AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT } from '../agent-session/agent-session-attachments'
 import {
@@ -225,6 +226,28 @@ export const BotItemsOwnerOpened = lazyZodSchema(() =>
     botId: requiredString('Missing bot'),
     /** Optional upper bound (the newest event the view showed), so unseen later events stay unread. */
     seenEventId: OptionalString
+  })
+)
+
+/** Activity's marks on the bot's items, by uid; null deletes one. The host keeps them for every device. */
+export const BotItemsOwnerMark = lazyZodSchema(() =>
+  z.object({
+    botId: requiredString('Missing bot'),
+    marks: z
+      .record(
+        z.string().min(1).max(200),
+        z
+          .object({
+            seen: z.number().int().positive().optional(),
+            cleared: z.number().int().positive().optional(),
+            unread: z.number().int().positive().optional()
+          })
+          .strict()
+          .nullable()
+      )
+      .refine((marks) => Object.keys(marks).length <= BOT_ITEM_ACTIVITY_MARKS_PER_CALL, {
+        message: 'too_many_marks'
+      })
   })
 )
 

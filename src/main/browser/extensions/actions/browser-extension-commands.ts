@@ -42,7 +42,10 @@ function asRecord(value: unknown): Record<string, unknown> | null {
     : null
 }
 
-/** "Ctrl+Shift+Y" → modifiers + key. On macOS Chrome reads Ctrl as Command and MacCtrl as Control. */
+/**
+ * "Ctrl+Shift+Y" → modifiers + key. On macOS Chrome reads Ctrl as Command, MacCtrl as Control,
+ * and Option as Alt.
+ */
 export function parseExtensionShortcut(
   shortcut: string,
   platform: NodeJS.Platform
@@ -60,7 +63,7 @@ export function parseExtensionShortcut(
       parsed.meta = true
     } else if (modifier === 'MacCtrl') {
       parsed.control = true
-    } else if (modifier === 'Alt') {
+    } else if (modifier === 'Alt' || (modifier === 'Option' && platform === 'darwin')) {
       parsed.alt = true
     } else if (modifier === 'Shift') {
       parsed.shift = true

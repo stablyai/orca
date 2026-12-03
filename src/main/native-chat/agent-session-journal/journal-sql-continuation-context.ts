@@ -5,6 +5,7 @@ import type { AgentJournalCursor } from '../../../shared/agent-session/journal/a
 import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 import type {
   JournalContinuationBoundary,
+  JournalContinuationExcerpt,
   JournalContinuationSpill,
   JournalContinuationContext,
   JournalContinuedPayload
@@ -29,6 +30,7 @@ import {
   ITEM_CLIPPED_SQL
 } from './journal-sql-continuation-payload'
 import { EXPORT_STORED_BLOB, continuedPayload } from './journal-stored-output-continuation'
+import { readStoredOutputExcerpts } from './journal-stored-output-excerpt'
 
 const PAGE = 256
 const SPILL_WRITE_BYTES = 8 * 1024 * 1024
@@ -60,10 +62,12 @@ type JournalContinuationItemsPage = {
 
 export type JournalContinuationRead =
   | { kind: 'continuation-context'; boundary?: JournalContinuationBoundary }
+  | { kind: 'continuation-excerpts'; epoch: string; parts: readonly JournalContinuationExcerpt[] }
   | { kind: 'continuation-spill'; spill: JournalContinuationSpill }
 
 export type JournalContinuationReadResult =
   | { kind: 'continuation-context'; context: JournalContinuationContext }
+  | { kind: 'continuation-excerpts'; excerpts: readonly (string | null)[] }
   | { kind: 'continuation-spill'; bytes: number | null }
 
 export function readJournalDomainContinuation(
@@ -71,12 +75,23 @@ export function readJournalDomainContinuation(
   target: { sessionId: string; epoch: string },
   operation: JournalContinuationRead
 ): JournalContinuationReadResult {
-  return operation.kind === 'continuation-context'
-    ? {
-        kind: 'continuation-context',
+  switch (operation.kind) {
+    case 'continuation-context':
+      return {
+        kind: operation.kind,
         context: readJournalDomainContinuationContext(db, target, operation.boundary)
       }
-    : spillJournalDomainContinuation(db, target, operation.spill)
+    case 'continuation-excerpts':
+      return {
+        kind: operation.kind,
+        excerpts:
+          journalDomainContextHead(db, target).epoch === operation.epoch
+            ? readStoredOutputExcerpts(db, [target.sessionId, target.epoch], operation.parts)
+            : []
+      }
+    case 'continuation-spill':
+      return spillJournalDomainContinuation(db, target, operation.spill)
+  }
 }
 
 /**
