@@ -1,4 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest'
+import { z } from 'zod'
 import { ORCHESTRATION_CONTRACT_VERSION } from '../../../../../../shared/orchestration/orchestration-runtime-capabilities'
 import { RpcDispatcher } from '../../../dispatcher'
 import { ORCHESTRATION_METHODS } from '../orchestration'
@@ -143,9 +144,15 @@ it.each(['active', 'settled'] as const)(
 it('keeps an intentional status in the same thread eligible to continue the worker', async () => {
   const { db, dispatch, to, send, finish } = pairedWorker('ask')
   expect(await send()).toMatchObject({ ok: true })
-  expect(await send('fwd:coordinator-follow-up')).toMatchObject({ ok: true })
+  const sendReceipt = z.object({
+    ok: z.literal(true),
+    result: z.object({ message: z.object({ id: z.string() }) })
+  })
+  const explicit = sendReceipt.parse(await send('fwd:coordinator-follow-up'))
   finish()
-  expect(db.getUnreadMessages(to).map((message) => message.body)).toEqual(['Decide it yourself.'])
+  expect(db.getUnreadMessages(to).map((message) => message.id)).toEqual([
+    explicit.result.message.id
+  ])
   expect(db.getDispatchContextById(dispatch.id)?.follow_up_mail_at).toBeTruthy()
   expect(planWorkerFollowUp(db, dispatch.id, 'status')?.kind).toBe('start')
 })
