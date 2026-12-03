@@ -8,6 +8,8 @@ import {
 } from '../../../../shared/agent-session/failures/agent-session-failure-words'
 import { BoundedMap } from '../../../../shared/collections/bounded-map'
 import { claudeRecord, claudeText } from './claude-structured-item-translation'
+import { redactProviderSecrets } from '../../../../shared/bots/bot-provider-errors'
+import { classifyClaudeBotProviderRuntimeFailure } from './claude-bot-provider-runtime-failure'
 import type { AgentSessionAccountKind } from '../../../../shared/agent-session/failures/agent-session-availability'
 import { isRootClaudeFrame } from '../turns/claude-turn-opening'
 
@@ -37,7 +39,9 @@ export class ClaudeAssistantFailures {
   private authFailure: { turnId: string; row: ClaudeFailureRow; shown: boolean } | null = null
   constructor(
     private readonly account?: () => AgentSessionAccountKind | undefined,
-    private readonly model?: () => string | undefined
+    private readonly model?: () => string | undefined,
+    private readonly botProviderId?: () => string | undefined,
+    private readonly botProviderSecrets?: () => readonly string[]
   ) {}
 
   assistant(message: Record<string, unknown>, turnId: string | null) {
@@ -67,6 +71,20 @@ export class ClaudeAssistantFailures {
 
   /** Classify without recording it as shown; a caller that keeps the row must write it. */
   notice(message: Record<string, unknown>) {
+    const providerId = this.botProviderId?.()
+    const secrets = this.botProviderSecrets?.() ?? []
+    if (
+      providerId &&
+      message.type === 'assistant' &&
+      (typeof message.error === 'string' ||
+        typeof message.api_error === 'string' ||
+        typeof message.api_error_status === 'number')
+    ) {
+      const classified = classifyClaudeBotProviderRuntimeFailure(message, providerId, secrets)
+      if (classified) {
+        return classified
+      }
+    }
     const unavailable =
       message.error === 'model_not_found' && (message.parent_tool_use_id ?? null) === null
     if (
@@ -89,7 +107,10 @@ export class ClaudeAssistantFailures {
           'modelUnavailable',
           providerDiagnostic(this.model?.() ?? 'this model', 'log')
         )
-      : this.failureRow('notSignedIn', providerDiagnostic(text, 'person'))
+      : this.failureRow(
+          'notSignedIn',
+          providerDiagnostic(redactProviderSecrets(text, secrets), 'person')
+        )
   }
 
   /** Record a turn's first credential retry; its result ends the turn with this failure. */
@@ -100,7 +121,11 @@ export class ClaudeAssistantFailures {
     if (status === null || turnId === null) {
       return
     }
-    const detail = providerDiagnostic(claudeText(message.error) ?? `HTTP ${status}`, 'person')
+    const secrets = this.botProviderSecrets?.() ?? []
+    const detail = providerDiagnostic(
+      redactProviderSecrets(claudeText(message.error) ?? `HTTP ${status}`, secrets),
+      'person'
+    )
     if (this.authFailure?.turnId !== turnId) {
       this.authFailure = {
         turnId,

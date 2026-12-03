@@ -54,6 +54,7 @@ import { useBotTools } from '../bot-tool-checks'
 import { useDeleteBot } from '../use-delete-bot'
 import { BotShareFlow } from '../sharing/BotShareFlow'
 import { BotSharedFromLine } from './BotSharedFromLine'
+import { BotProviderBindingBanner } from '../../settings/bots/BotProviderBindingBanner'
 import { BotSharingGroup } from './BotSharingPage'
 import { useBotComputerName } from './BotComputerPage'
 import type { BotSettingsPage } from './bot-settings-place'
@@ -346,6 +347,10 @@ export function BotSettingsRoot({
           </div>
         </div>
       </div>
+      {bot.execution?.authMode === 'provider_binding_required' ||
+      bot.execution?.authMode === 'provider_invalid' ? (
+        <BotProviderBindingBanner bot={bot} onOpenSettings={() => open('agent')} />
+      ) : null}
       <SettingsInsetGroup title={t('settings.bots.agent', 'Agent')}>
         <SettingsInsetRow
           icon={<BotIcon />}

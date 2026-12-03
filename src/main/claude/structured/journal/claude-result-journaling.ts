@@ -17,6 +17,8 @@ import { claudeTurnEndForResult } from '../turns/claude-turn-lifecycle-item'
 import { claudeFrameParentRef, isRootClaudeFrame } from '../turns/claude-turn-opening'
 import type { ClaudeGoalBackgroundWork } from '../../background-tasks/claude-background-task-tracker'
 import type { ClaudeJournalTranslatorDeps } from './claude-journal-translator-contract'
+import { classifyClaudeBotProviderRuntimeFailure } from './claude-bot-provider-runtime-failure'
+import { redactProviderSecretsDeep } from '../../../../shared/bots/bot-provider-errors'
 
 export type ClaudeResultJournalContext = Pick<
   ClaudeMessageJournalContext,
@@ -36,6 +38,8 @@ export type ClaudeResultJournalContext = Pick<
   goalBackgroundWork: () => ClaudeGoalBackgroundWork
   acceptStartupFailure?: ClaudeJournalTranslatorDeps['acceptStartupFailure']
   steerAwaitingEcho: () => boolean
+  botProviderId?: () => string | undefined
+  botProviderSecrets?: () => readonly string[]
 }
 
 const namesClaudeInput = (value: unknown): boolean => typeof value === 'string' && value !== ''
@@ -67,7 +71,9 @@ export function journalClaudeResult(
     threadGoal,
     goalBackgroundWork,
     acceptStartupFailure,
-    steerAwaitingEcho
+    steerAwaitingEcho,
+    botProviderId,
+    botProviderSecrets
   }: ClaudeResultJournalContext,
   message: Record<string, unknown>,
   observedAt: number
@@ -193,6 +199,8 @@ export function journalClaudeResult(
     return
   }
   const alreadyShown = assistantFailures.resultAlreadyShown(message)
+  const activeSecrets = botProviderSecrets?.() ?? []
+  const sanitizedMessage = redactProviderSecretsDeep(message, activeSecrets)
   // Only a still-starting acquisition that fails its open with this failure may take over its row.
   if (
     failure &&
@@ -201,15 +209,20 @@ export function journalClaudeResult(
     !usageLimit &&
     !alreadyShown &&
     !claudeResultShowsTurnWork(message) &&
-    acceptStartupFailure?.(message) === true
+    acceptStartupFailure?.(sanitizedMessage) === true
   ) {
     return
   }
+  const providerId = botProviderId?.()
+  const classifiedProviderFailure =
+    failure && providerId
+      ? classifyClaudeBotProviderRuntimeFailure(message, providerId, activeSecrets)
+      : null
   if ((failure || !isSettledClaudeResultKind(kind)) && !alreadyShown) {
     providerFallback.append(
       kind,
-      message,
-      usageLimit ?? failure?.text,
+      sanitizedMessage,
+      classifiedProviderFailure?.text ?? usageLimit ?? failure?.text,
       undefined,
       { reportsFailure: failure !== null },
       settlesTurn

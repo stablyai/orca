@@ -65,7 +65,12 @@ export function createClaudeJournalTranslator(
   })
   const context = new ClaudeContextFacts(turn, deps.sink)
   const fallbackId = deps.fallbackIdPrefix ?? 'acquisition'
-  const providerFallback = createClaudeProviderFrameFallback(deps.sink, fallbackId, turnScope)
+  const providerFallback = createClaudeProviderFrameFallback(
+    deps.sink,
+    fallbackId,
+    turnScope,
+    deps.botProviderSecrets
+  )
   const toolOrigins = new ClaudeToolOriginRegistry()
   const journaled = new ClaudeJournaledSubagents(() => deps.sink.journalSnapshot?.() ?? null)
   const isMonitorCall = (id: string) => toolOrigins.has(id) && tools.get(id)?.name === 'Monitor'
@@ -131,9 +136,15 @@ export function createClaudeJournalTranslator(
     providerFallback,
     corrections,
     turn,
-    assistantFailures: new ClaudeAssistantFailures(deps.account, deps.model),
+    assistantFailures: new ClaudeAssistantFailures(
+      deps.account,
+      deps.model,
+      deps.botProviderId,
+      deps.botProviderSecrets
+    ),
     usageLimits: new ClaudeUsageLimits(),
-    threadGoal: new ClaudeThreadGoal(() => deps.sink.journalSnapshot?.()?.threadGoal)
+    threadGoal: new ClaudeThreadGoal(() => deps.sink.journalSnapshot?.()?.threadGoal),
+    botProviderSecrets: deps.botProviderSecrets
   }
   const resultContext: ClaudeResultJournalContext = {
     ...messageContext,
@@ -141,7 +152,9 @@ export function createClaudeJournalTranslator(
     context,
     goalBackgroundWork: deps.goalBackgroundWork ?? (() => 'unverifiable'),
     acceptStartupFailure: deps.acceptStartupFailure,
-    steerAwaitingEcho: deps.steerAwaitingEcho ?? (() => false)
+    steerAwaitingEcho: deps.steerAwaitingEcho ?? (() => false),
+    botProviderId: deps.botProviderId,
+    botProviderSecrets: deps.botProviderSecrets
   }
 
   const finish = (

@@ -1,4 +1,4 @@
-import { withOrcaClaudeChatEntrypoint } from '../../../shared/agent-launch/startup/claude-chat-entrypoint'
+import { claudeChatEntrypointEnv } from '../../../shared/agent-launch/startup/claude-chat-entrypoint'
 import { awaitProviderChildSpawn, type ProviderChild } from '../../provider-process/provider-child'
 import type { ProviderProcessSpawner } from '../../provider-process/provider-process-spawn'
 import type {
@@ -16,7 +16,11 @@ import {
   providerRelayRouteInstalled
 } from '../../provider-relay/app-provider-relays'
 import { CLAUDE_RELAY_WORK_MARKERS } from '../relay/claude-relay-markers'
-import { claudeLaunchToolsKey, claudeRelayKeepFor } from '../relay/claude-relay-kept-mode'
+import {
+  claudeLaunchToolsKey,
+  claudeRelayKeepFor,
+  type ClaudeRelayBotProviderBinding
+} from '../relay/claude-relay-kept-mode'
 import { ClaudeRelaySpawnStandIn } from '../relay/claude-relay-spawn-stand-in'
 import { relayedClaudeChildTree } from '../relay/claude-relayed-child-tree'
 import { claudeRelaySdkRecordTaking } from '../relay/claude-relay-sdk-record-taking'
@@ -81,6 +85,10 @@ export function createClaudeCodeProcessSpawn(
     prefixArgs?: readonly string[]
     /** The chat whose agent should run under the terminal daemon, so it outlives a restart. */
     relayChatKey?: string
+    /** Strip Claude's entrypoint env var so provider-backed Bot CLIs resolve their own entrypoint. */
+    omitClaudeEntrypoint?: true
+    /** Bot provider binding identity stamped in relay keep notes. */
+    botProviderBinding?: ClaudeRelayBotProviderBinding
     /** Its MCP servers, keyed in the relay's note so a reattach knows the set it launched with. */
     options?: { mcpServers?: Readonly<Record<string, McpServerConfig>> }
   },
@@ -102,7 +110,11 @@ export function createClaudeCodeProcessSpawn(
         args,
         ...(options.cwd === undefined ? {} : { cwd: options.cwd })
       }
-      const inheritedEnv = withOrcaClaudeChatEntrypoint(definedEnv(options.env), platform)
+      const inheritedEnv = claudeChatEntrypointEnv(
+        definedEnv(options.env),
+        platform,
+        launch?.omitClaudeEntrypoint
+      )
       // SDK abort would kill the child outside Orca's ladder, losing observed exit proof.
       const direct = (): ManagedProviderProcess =>
         spawnManagedProviderProcess(processLaunch, {
@@ -132,7 +144,7 @@ export function createClaudeCodeProcessSpawn(
         const kept = await launchRelayedProviderProcess(processLaunch, {
           chatKey: relayChatKey,
           markers: CLAUDE_RELAY_WORK_MARKERS,
-          keep: claudeRelayKeepFor(args, toolsKey),
+          keep: claudeRelayKeepFor(args, toolsKey, launch?.botProviderBinding),
           inheritedEnv,
           only: 'spawn'
         })

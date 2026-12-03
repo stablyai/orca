@@ -38,7 +38,7 @@ import { newBotRecord } from './bot-new-record'
 import type { FolderWorkspace } from '../../shared/folder-workspaces/folder-workspace-types'
 
 /** Where a new bot came from, kept on its record. */
-export type BotOrigin = Partial<Pick<Bot, 'sharedFrom' | 'templateId'>>
+export type BotOrigin = Partial<Pick<Bot, 'sharedFrom' | 'templateId' | 'execution'>>
 
 export type BotControllerDependencies = {
   getStore: () => RuntimeStore | null

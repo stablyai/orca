@@ -187,6 +187,7 @@ export function applyBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
   const {
     permissionMode,
     launch,
+    execution,
     removeMember,
     removeMembers,
     addMembers,
@@ -259,6 +260,11 @@ export function applyBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
     next.launch = launch
   } else if (launch === null || (rest.agent !== undefined && rest.agent !== bot.agent)) {
     delete next.launch
+  }
+  if (execution === null || execution?.authMode === 'host_default') {
+    delete next.execution
+  } else if (execution !== undefined) {
+    next.execution = execution
   }
   return next
 }

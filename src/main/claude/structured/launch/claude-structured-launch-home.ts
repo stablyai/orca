@@ -1,5 +1,7 @@
 import { join } from 'node:path'
+import type { AgentSessionRewindFork } from '../../../../shared/agent-session/lifecycle/rewind/agent-session-rewind'
 import type { ClaudeProfileRouter } from '../../../claude-accounts/profiles/routing/claude-profile-router'
+import type { ClaudeStructuredSdkOptions } from './claude-structured-launch-types'
 import { AgentSessionPreSpawnError } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 import { resolveSessionFilePath } from '../../../native-chat/session-file-resolver'
 import { prepareClaudeLaunchAccount } from './claude-launch-account'
@@ -35,12 +37,17 @@ export async function claudeLaunchResumesTranscript(input: {
   /** The launch cwd; Claude keeps its transcript in this folder's project bucket. */
   cwd?: string
   hasTranscript?: typeof claudeTranscriptExists
+  /** Provider-isolated config dirs never resume without a transcript inside that target dir. */
+  requireTranscriptInTargetHome?: boolean
 }): Promise<boolean> {
-  const { router, providerSessionId, claudeConfigDir, cwd } = input
+  const { router, providerSessionId, claudeConfigDir, cwd, requireTranscriptInTargetHome } = input
+  const hasTranscript = input.hasTranscript ?? claudeTranscriptExists
+  if (requireTranscriptInTargetHome) {
+    return hasTranscript({ providerSessionId, claudeConfigDir, cwd })
+  }
   if (!router && input.leafUuid !== null) {
     return true
   }
-  const hasTranscript = input.hasTranscript ?? claudeTranscriptExists
   if (await hasTranscript({ providerSessionId, claudeConfigDir, cwd })) {
     return true
   }
@@ -60,4 +67,34 @@ export async function claudeLaunchResumesTranscript(input: {
   }
   // A stored leaf still requires resume when its transcript folder is no longer known.
   return true
+}
+
+/** Until Claude writes the rewind's session, each launch forks it from the kept conversation when present. */
+export async function claudeRewindForkLaunchOptions(input: {
+  fork: AgentSessionRewindFork | null
+  resumesTranscript: boolean
+  router: ClaudeProfileRouter | undefined
+  claudeConfigDir: string
+  recordHome: string
+  cwd?: string
+  hasTranscript?: typeof claudeTranscriptExists
+  requireTranscriptInTargetHome?: boolean
+}): Promise<Pick<ClaudeStructuredSdkOptions, 'resume' | 'resumeSessionAt' | 'forkSession'>> {
+  const { fork, resumesTranscript } = input
+  if (!fork || resumesTranscript || !fork.throughEntryId) {
+    return {}
+  }
+  const hasSource = await claudeLaunchResumesTranscript({
+    router: input.router,
+    leafUuid: fork.throughEntryId,
+    providerSessionId: fork.sourceSessionId,
+    claudeConfigDir: input.claudeConfigDir,
+    recordHome: input.recordHome,
+    cwd: input.cwd,
+    hasTranscript: input.hasTranscript,
+    ...(input.requireTranscriptInTargetHome ? { requireTranscriptInTargetHome: true } : {})
+  })
+  return hasSource
+    ? { resume: fork.sourceSessionId, resumeSessionAt: fork.throughEntryId, forkSession: true }
+    : {}
 }
