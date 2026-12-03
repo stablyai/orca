@@ -38,17 +38,23 @@ export function harnessRailPick(
   next: string,
   activeAgent: string,
   selectedAgent: string,
-  entry: AgentPickerEntry | undefined
+  entry: AgentPickerEntry | undefined,
+  /** A switch request in flight, which `selectedAgent` doesn't show yet. */
+  switching = false
 ): { agent: string; options?: Record<string, string> } | null {
+  if (next === activeAgent && (selectedAgent !== activeAgent || switching)) {
+    return { agent: activeAgent }
+  }
   if (next === selectedAgent) {
     return null
-  }
-  if (next === activeAgent) {
-    return { agent: activeAgent }
   }
   // An agent without chat is only browsed; its pane says why it can't be picked.
   if (!entry?.surfaces.includes('chat')) {
     return null
+  }
+  // Unread workspace defaults are left to the host rather than replaced by built-in ones.
+  if (entry.structuredDefaultsPending) {
+    return { agent: next }
   }
   const draft: AgentPickerDraft = { agent: entry.agent, surface: 'chat', choices: {} }
   return {
@@ -60,7 +66,10 @@ export function harnessRailPick(
 /** Applies a rail pick: noted for focus return, then switched for the next message. */
 export function commitHarnessRailPick(
   next: string,
-  harnessSwitch: Pick<NativeChatHarnessSwitchControl, 'activeAgent' | 'selectedAgent' | 'switchTo'>,
+  harnessSwitch: Pick<
+    NativeChatHarnessSwitchControl,
+    'activeAgent' | 'selectedAgent' | 'switching' | 'switchTo'
+  >,
   entries: readonly AgentPickerEntry[],
   onNotePick: () => void
 ): void {
@@ -68,7 +77,8 @@ export function commitHarnessRailPick(
     next,
     harnessSwitch.activeAgent,
     harnessSwitch.selectedAgent,
-    entries.find((entry) => entry.agent === next)
+    entries.find((entry) => entry.agent === next),
+    harnessSwitch.switching
   )
   if (pick) {
     onNotePick()
@@ -157,7 +167,7 @@ export function liveHarnessModelPane(
   model: SessionOptionDescriptor,
   options: readonly SessionOptionDescriptor[],
   onSetOption: (descriptor: SessionOptionDescriptor, value: SessionOptionValue) => void
-): { draft: AgentPickerDraft; apply: (draft: AgentPickerDraft) => void } | undefined {
+): LiveHarnessModelPane | undefined {
   if (!agent || model.kind.type !== 'select' || model.action) {
     return undefined
   }
@@ -175,21 +185,33 @@ export function liveHarnessModelPane(
     }
   }
   const apply = (next: AgentPickerDraft) => {
-    // While a switched-to session starts, its options aren't settable yet; the list stays put.
-    if (!model.settable) {
-      return
-    }
     const nextModel = next.choices.model
     if (typeof nextModel === 'string' && nextModel && nextModel !== currentModel) {
       onSetOption(model, nextModel)
     }
     for (const option of inline) {
-      const value = next.choices.options?.[option.id]
-      if (typeof value !== 'string' || value === current.get(option.id)) {
+      let value = next.choices.options?.[option.id]
+      // A level picked back to Default leaves the draft; the session gets its own default value.
+      if (
+        value === undefined &&
+        current.get(option.id) &&
+        option.kind.type === 'select' &&
+        option.kind.choices.some((choice) => choice.value === 'default')
+      ) {
+        value = 'default'
+      }
+      if (!option.settable || typeof value !== 'string' || value === current.get(option.id)) {
         continue
       }
       onSetOption(option, option.kind.type === 'boolean' ? value === 'true' : value)
     }
   }
-  return { draft, apply }
+  // While a switched-to session starts, its options aren't settable yet; picks wait for it.
+  return { draft, apply, settable: model.settable }
+}
+
+export type LiveHarnessModelPane = {
+  draft: AgentPickerDraft
+  apply: (draft: AgentPickerDraft) => void
+  settable: boolean
 }

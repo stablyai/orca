@@ -30,6 +30,8 @@ export function AgentPickerModelRow({
       data-current={current}
       aria-current={current || undefined}
       onSelect={onSelect}
+      // Keep focus in search; a pick that leaves the picker open keeps typing and Shift+Tab working.
+      onMouseDown={(event) => event.preventDefault()}
     >
       <span
         className="flex min-w-0 flex-1 items-baseline gap-2"

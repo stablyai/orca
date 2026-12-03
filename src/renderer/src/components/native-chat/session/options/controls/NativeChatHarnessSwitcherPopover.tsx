@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from 'react'
+import { useLayoutEffect, useMemo, useState, type ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agent-session-launch-label'
@@ -301,7 +301,38 @@ function ObservedHarnessSwitcherPopover(
         : undefined,
     [observation.model]
   )
-  return <HarnessSwitcherBody {...props} entries={observedEntries} agentOrder={agentOrder} />
+  const cacheKey = harnessSwitch.worktreeId ?? JSON.stringify(detectionTarget ?? null)
+  const settled = observation.model.state === 'settled' && observedEntries.length > 0
+  const entries = useMemo(
+    () => withLastShownEntries(settled ? observedEntries : [], lastShownEntries.get(cacheKey)),
+    [settled, observedEntries, cacheKey]
+  )
+  useLayoutEffect(() => {
+    if (settled) {
+      lastShownEntries.set(cacheKey, entries)
+    }
+  }, [settled, entries, cacheKey])
+  return <HarnessSwitcherBody {...props} entries={entries} agentOrder={agentOrder} />
+}
+
+// Why: the inventory settles a frame after the popover opens; the last list shown fills that frame.
+const lastShownEntries = new Map<string, AgentPickerEntry[]>()
+
+/** Live entries, with each agent's last loaded catalog standing in until its read settles. */
+function withLastShownEntries(
+  live: AgentPickerEntry[],
+  last: AgentPickerEntry[] | undefined
+): AgentPickerEntry[] {
+  if (!live.length) {
+    return last ?? live
+  }
+  return live.map((entry) => {
+    const unread = entry.catalogRead === undefined || entry.catalogRead === 'pending'
+    const shown = unread && last?.find((e) => e.agent === entry.agent)
+    return shown && shown.catalogRead === 'settled'
+      ? { ...entry, catalog: shown.catalog, catalogRead: shown.catalogRead }
+      : entry
+  })
 }
 
 /** Mounted only while the composer model/harness popover is open so closed chats add zero overhead. */

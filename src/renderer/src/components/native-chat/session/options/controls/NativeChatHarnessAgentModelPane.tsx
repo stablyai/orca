@@ -11,7 +11,8 @@ import { agentPickerEffectiveChoices } from '../../../../../../../shared/agent-l
 import type { AgentSessionPendingProviderSwitchSummary } from '../../../../../../../shared/agent-session/agent-session-wire'
 import {
   pendingDraftForEntry,
-  switchOptionsFromChoices
+  switchOptionsFromChoices,
+  type LiveHarnessModelPane
 } from './native-chat-harness-switcher-options'
 
 /**
@@ -31,7 +32,7 @@ export function NativeChatHarnessAgentModelPane({
   draftScope: AgentPickerDraftOwner
   pendingSwitch: AgentSessionPendingProviderSwitchSummary | undefined
   /** The live session's current choices and how to change them, when this is the active agent. */
-  live?: { draft: AgentPickerDraft; apply: (draft: AgentPickerDraft) => void }
+  live?: LiveHarnessModelPane
   frame: (pane: ReactNode) => ReactNode
   onCommit: (agent: TuiAgent, options: Record<string, string> | undefined) => void
   onClose: () => void
@@ -52,6 +53,12 @@ export function NativeChatHarnessAgentModelPane({
     open: true
   })
   const commitDraft = (draft: AgentPickerDraft, close: boolean): void => {
+    if (live && !live.settable) {
+      if (close) {
+        onClose()
+      }
+      return
+    }
     const chatDraft: AgentPickerDraft = { ...draft, surface: 'chat' }
     if (!setup.accept(chatDraft, !close)) {
       return
@@ -74,6 +81,9 @@ export function NativeChatHarnessAgentModelPane({
       autoFocus
       frame={frame}
       onDraftChange={(next, edit) => {
+        if (live && !live.settable) {
+          return
+        }
         const previousEffort = setup.getDraft()?.choices.options?.effort
         setup.change(next)
         if (edit === 'choice' || edit === 'speed') {
@@ -82,6 +92,9 @@ export function NativeChatHarnessAgentModelPane({
         }
       }}
       onPickModel={(next, close) => {
+        if (live && !live.settable) {
+          return
+        }
         setup.change(next)
         commitDraft(next, close)
       }}

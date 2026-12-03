@@ -31,6 +31,13 @@ it('cancels a pending switch when the active agent is picked again', () => {
   })
 })
 
+it('cancels a switch still in flight, before the selected agent shows it', () => {
+  expect(harnessRailPick('claude', 'claude', 'claude', entry('claude', true), true)).toEqual({
+    agent: 'claude'
+  })
+  expect(harnessRailPick('claude', 'claude', 'claude', entry('claude', true))).toBeNull()
+})
+
 it('changes nothing for the agent already selected, or for one without chat', () => {
   expect(harnessRailPick('codex', 'claude', 'codex', entry('codex', true))).toBeNull()
   expect(harnessRailPick('codex', 'claude', 'claude', entry('codex', false))).toBeNull()
@@ -51,19 +58,19 @@ it('switches once per pick: picking the agent it already switched to calls nothi
   const entries = [entry('claude', true), entry('codex', true)]
   commitHarnessRailPick(
     'codex',
-    { activeAgent: 'claude', selectedAgent: 'claude', switchTo },
+    { activeAgent: 'claude', selectedAgent: 'claude', switching: false, switchTo },
     entries,
     notePick
   )
   commitHarnessRailPick(
     'codex',
-    { activeAgent: 'claude', selectedAgent: 'codex', switchTo },
+    { activeAgent: 'claude', selectedAgent: 'codex', switching: false, switchTo },
     entries,
     notePick
   )
   commitHarnessRailPick(
     'codex',
-    { activeAgent: 'codex', selectedAgent: 'codex', switchTo },
+    { activeAgent: 'codex', selectedAgent: 'codex', switching: false, switchTo },
     entries,
     notePick
   )

@@ -240,7 +240,7 @@ function AgentPickerAgentList({
               selected={pane === null}
               onClick={blankTerminal.onSelect}
             >
-              <SquareTerminal className="size-4" />
+              <SquareTerminal className="size-[18px]" />
             </AgentPickerRailTab>
           </AgentDefaultContextMenu>
           <div aria-hidden className="mx-2 my-1 h-px shrink-0 bg-border" />
@@ -260,7 +260,7 @@ function AgentPickerAgentList({
               missing={missing}
               onClick={() => onSelect(entry.agent)}
             >
-              <AgentVariantIcon agent={entry.agent} size={16} />
+              <AgentVariantIcon agent={entry.agent} size={18} />
             </AgentPickerRailTab>
           </AgentDefaultContextMenu>
         )

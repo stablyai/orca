@@ -171,6 +171,7 @@ export function AgentLaunchSetupPanel({
         key={model.id}
         value={model.id}
         label={model.label}
+        detail={modelRows.details.get(model.id)}
         current={current}
         disabled={state.modelDisabled}
         onSelect={() => model.unlisted || pickModel({ kind: 'choice', patch: { model: model.id } })}

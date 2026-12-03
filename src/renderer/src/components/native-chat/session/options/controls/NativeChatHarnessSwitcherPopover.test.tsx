@@ -16,8 +16,11 @@ afterEach(cleanup)
 
 const MODELS = {
   claude: ['Opus 5.5', 'Sonnet 5.5'],
-  codex: ['GPT-6.2-Sol', 'GPT-6.1 Terra']
+  codex: ['GPT-6.2-Sol', 'GPT-6.1 Terra'],
+  grok: ['Grok 4.7', 'Grok 4.6']
 } as const
+// Each agent's checked model is not its first row; Grok has none.
+const CHECKED = { claude: 'Sonnet 5.5', codex: 'GPT-6.1 Terra', grok: undefined }
 
 function entry(agent: keyof typeof MODELS, label: string): AgentPickerEntry {
   return {
@@ -27,14 +30,14 @@ function entry(agent: keyof typeof MODELS, label: string): AgentPickerEntry {
     surfaces: ['chat'],
     defaultSurface: 'chat',
     terminal: {},
-    structured: { model: MODELS[agent][0] },
+    structured: CHECKED[agent] ? { model: CHECKED[agent] } : {},
     catalog: {
       origin: 'probe',
       fetchedAt: 1,
       models: MODELS[agent].map((id) => ({
         id,
         label: id,
-        isDefault: id === MODELS[agent][0],
+        isDefault: id === CHECKED[agent],
         efforts: []
       }))
     },
@@ -62,7 +65,7 @@ function modelOption(current: string, choices: readonly string[]): SessionOption
 function Harness({ onCommitRows }: { onCommitRows: (rows: string) => void }) {
   const [state, setState] = useState({
     agent: 'claude',
-    snapshot: [modelOption('Opus 5.5', MODELS.claude)]
+    snapshot: [modelOption('Sonnet 5.5', MODELS.claude)]
   })
   const surface: SessionOptionsSurface = {
     getSnapshot: () => state.snapshot,
@@ -75,7 +78,7 @@ function Harness({ onCommitRows }: { onCommitRows: (rows: string) => void }) {
     selectedAgent: state.agent,
     pendingSwitch: null,
     switching: false,
-    entries: [entry('claude', 'Claude'), entry('codex', 'Codex')],
+    entries: [entry('claude', 'Claude'), entry('codex', 'Codex'), entry('grok', 'Grok')],
     // An idle chat switches at once, before the new session reports its options.
     switchTo: async (agent) => {
       setState({ agent, snapshot: [modelOption('', [])] })
@@ -89,7 +92,11 @@ function Harness({ onCommitRows }: { onCommitRows: (rows: string) => void }) {
         onRender={() =>
           onCommitRows(
             [...document.querySelectorAll('[data-agent-launch-picker] [cmdk-item]')]
-              .map((row) => row.textContent?.trim())
+              .map(
+                (row) =>
+                  (row.getAttribute('data-selected') === 'true' ? '*' : '') +
+                  row.textContent?.trim()
+              )
               .join('|')
           )
         }
@@ -106,18 +113,43 @@ function Harness({ onCommitRows }: { onCommitRows: (rows: string) => void }) {
   )
 }
 
-it('a rail switch shows the target list in its first commit and never a placeholder', async () => {
+// Each commit as its rows and highlighted row. cmdk registers a row's value just before paint, so a
+// fresh row can be unhighlighted for one commit; it must never highlight any row but the checked one.
+const commitOf = (rows: string) => ({
+  rows: rows.replaceAll('*', ''),
+  highlighted: rows
+    .split('|')
+    .find((row) => row.startsWith('*'))
+    ?.slice(1)
+})
+
+function expectOnlyList(commits: string[], agent: keyof typeof MODELS) {
+  expect(commits.length).toBeGreaterThan(0)
+  for (const commit of commits.map(commitOf)) {
+    expect(commit.rows).toBe(MODELS[agent].join('|'))
+    expect([undefined, CHECKED[agent]]).toContain(commit.highlighted)
+  }
+  expect(commitOf(commits.at(-1)!).highlighted).toBe(CHECKED[agent])
+}
+
+it('opens and switches agents with only the target list and its checked row highlighted', async () => {
   const commits: string[] = []
   render(<Harness onCommitRows={(rows) => commits.push(rows)} />)
-  expect(screen.getByRole('option', { name: 'Opus 5.5' })).toBeTruthy()
-  const before = commits.length
+  expectOnlyList(
+    commits.filter((rows) => rows),
+    'claude'
+  )
 
-  await act(async () => {
-    fireEvent.click(screen.getByRole('tab', { name: 'Codex' }))
-  })
-
-  const after = commits.slice(before)
-  expect(after.length).toBeGreaterThan(0)
-  expect(after).toEqual(after.map(() => 'GPT-6.2-Sol|GPT-6.1 Terra'))
+  for (const [tab, agent] of [
+    ['Codex', 'codex'],
+    ['Grok', 'grok'],
+    ['Claude', 'claude']
+  ] as const) {
+    const before = commits.length
+    await act(async () => {
+      fireEvent.click(screen.getByRole('tab', { name: tab }))
+    })
+    expectOnlyList(commits.slice(before), agent)
+  }
   expect(document.body.textContent).not.toMatch(/No models|Available after|Loading models/)
 })
