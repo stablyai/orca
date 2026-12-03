@@ -1,4 +1,18 @@
 {
+  "queueBatch": {
+    "changed": "La file d’attente a changé. Vérifiez les derniers messages, puis réessayez.",
+    "stopping": "Attendez que l’agent soit arrêté avant d’envoyer les messages en attente.",
+    "working": "Attendez que l’agent ait terminé avant d’envoyer les messages en attente.",
+    "unavailable": "Attendez que la conversation soit prête avant d’envoyer les messages en attente.",
+    "prompt": "Répondez à la demande en cours avant d’envoyer les messages en attente.",
+    "editing": "Terminez la modification du message avant d’envoyer les messages en attente.",
+    "held": "Un message a été mis en attente et doit être envoyé seul.",
+    "command": "Les commandes commençant par une barre oblique doivent être envoyées séparément.",
+    "separate": "Un message de la file d’attente doit être remis séparément.",
+    "settings": "Les messages en attente utilisent des paramètres différents.",
+    "limits": "Les messages en attente dépassent les limites d’un message unique.",
+    "incomplete": "La file d’attente doit être chargée intégralement pour envoyer tous les messages."
+  },
   "agentLaunch": {
     "connectSsh": "Connectez-vous à l’hôte SSH de cet espace de travail, puis réessayez.",
     "sshUnavailable": "Le lancement dans un terminal est indisponible sur cet hôte SSH. Ouvrez un terminal dans l’espace de travail et démarrez-y l’agent.",
@@ -22112,6 +22126,7 @@
         "listLabel": "Messages en file d'attente",
         "steer": "Envoyer maintenant",
         "send": "Envoyer",
+        "sendAll": "Tout envoyer",
         "steerHint": "Envoyer maintenant, pendant que l’agent continue de travailler",
         "interrupt": "Interrompre et envoyer",
         "interruptHint": "Arrêter le tour en cours de l’agent et envoyer ce message maintenant",

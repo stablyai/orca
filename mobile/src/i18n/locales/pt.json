@@ -1,4 +1,18 @@
 {
+  "queueBatch": {
+    "changed": "A fila mudou. Confira as mensagens mais recentes e tente novamente.",
+    "stopping": "Aguarde o agente parar para enviar as mensagens da fila.",
+    "working": "Aguarde o agente terminar para enviar as mensagens da fila.",
+    "unavailable": "Aguarde a conversa ficar pronta para enviar as mensagens da fila.",
+    "prompt": "Responda à solicitação pendente antes de enviar as mensagens da fila.",
+    "editing": "Termine de editar a mensagem antes de enviar as mensagens da fila.",
+    "held": "Há uma mensagem retida na fila que precisa ser enviada separadamente.",
+    "command": "Comandos de barra na fila precisam ser enviados separadamente.",
+    "separate": "Uma mensagem da fila precisa ser entregue separadamente.",
+    "settings": "As mensagens da fila usam configurações diferentes.",
+    "limits": "As mensagens da fila excedem os limites de uma única mensagem.",
+    "incomplete": "É preciso carregar a fila inteira para enviar todas as mensagens."
+  },
   "accounts": {
     "screen": {
       "agentLogin": "Usar o login do próprio agente",
@@ -580,7 +594,8 @@
       "pausedState": "Pausado",
       "queuedState": "Na fila",
       "resume": "Retomar",
-      "resumeSending": "Retomar o envio das mensagens na fila"
+      "resumeSending": "Retomar o envio das mensagens na fila",
+      "sendAll": "Enviar tudo"
     },
     "offlineQueue": {
       "failed": "Não foi possível enviar — toque em Enviar para tentar de novo",
