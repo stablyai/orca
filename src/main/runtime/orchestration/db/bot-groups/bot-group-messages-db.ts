@@ -5,7 +5,7 @@ import { botGroupRoomMailAddress } from '../../../../../shared/bots/bot-group-ro
 import type { OrchestrationDb, OrchestrationDbConnection } from '../orchestration-db'
 import type { MessageRow } from '../orchestration-records'
 import { MESSAGE_COLUMN_LIST } from '../row-column-lists'
-import { recordMailWake, storedReplyPlacement } from './bot-group-posted-replies-db'
+import { recordMailWake, storedReplyPlacement } from './bot-group-reply-record'
 
 const MessageRecordSchema = lazyZodSchema(() =>
   BotGroupMessageSchema.omit({ sequence: true, postedReply: true })
