@@ -15,14 +15,12 @@ import {
 } from './terminal-worktree-path-link'
 import {
   getTerminalFileContext,
+  getTerminalFileSystemOpenOwnerHostId,
   mapTerminalFilePath,
   shouldOpenTerminalFileWithSystemDefault,
   terminalLinkWslDistro
 } from '../../host-files/terminal-file-path-mapping'
-import {
-  LOCAL_EXECUTION_HOST_ID,
-  getConnectionExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
+import { getConnectionExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { statUserOpenedPath } from '@/lib/files/access/user-opened-local-path'
 import {
   CLIENT_LOCAL_FILE_TARGET,
@@ -165,7 +163,9 @@ export function openDetectedFilePath(
       return
     }
 
-    const canOpenWithSystemDefault = shouldOpenTerminalFileWithSystemDefault(fileContext)
+    const canOpenLocalClientFile = shouldOpenTerminalFileWithSystemDefault(fileContext)
+    const systemOpenOwnerHostId = getTerminalFileSystemOpenOwnerHostId(fileContext)
+    const canOpenWithSystemDefault = systemOpenOwnerHostId !== null
     if (explicitGroupRequest && openWithSystemDefault) {
       refuseExplicitNonEditorRoute()
       return
@@ -179,7 +179,7 @@ export function openDetectedFilePath(
     }
     // Remote hints promise Orca before resolution; explicit group requests must reach HTML branch to be refused.
     const pageDestination =
-      canOpenWithSystemDefault &&
+      canOpenLocalClientFile &&
       !clientLocal &&
       hostGrant === null &&
       !explicitGroupRequest &&
@@ -194,10 +194,10 @@ export function openDetectedFilePath(
       ? pageDestination === 'system'
       : openWithSystemDefault
     // Why folders skip this: the folder branch opens them with the OS too, and reports a failed open.
-    if (opensWithSystemDefault && canOpenWithSystemDefault && !statResult.isDirectory) {
+    if (opensWithSystemDefault && systemOpenOwnerHostId !== null && !statResult.isDirectory) {
       // Shift+Cmd/Ctrl follows URL-link behavior and OS file associations without new editor settings.
       const location = line === null ? undefined : { line, column: column ?? undefined }
-      if (await window.api.shell.openFilePath(mappedFilePath, LOCAL_EXECUTION_HOST_ID, location)) {
+      if (await window.api.shell.openFilePath(mappedFilePath, systemOpenOwnerHostId, location)) {
         return
       }
     }
@@ -213,6 +213,7 @@ export function openDetectedFilePath(
         hostWorkspaceFile,
         sourceHostId: sourceFileHostId,
         openWithSystemDefault: canOpenWithSystemDefault,
+        systemOpenOwnerHostId,
         onFailure: (failure) => {
           // Why: the OS open is awaited, so a newer click may own the toast by now.
           if (isCurrentRequest()) {
@@ -245,7 +246,7 @@ export function openDetectedFilePath(
           filePath: mappedFilePath,
           worktreeId,
           clientLocal,
-          canOpenWithSystemDefault,
+          canOpenWithSystemDefault: canOpenLocalClientFile,
           ...(linkContext && !clientLocal ? { fileExecutionHostId } : {}),
           linkContext,
           ...(explicitGroupRequest

@@ -41,6 +41,7 @@ type FolderOpenArgs = {
   hostWorkspaceFile: HostWorkspaceFile | null
   sourceHostId: ExecutionHostId
   openWithSystemDefault: boolean
+  systemOpenOwnerHostId?: ExecutionHostId | null
   onFailure: (failure: FileOpenFailure) => void
 }
 
@@ -50,7 +51,10 @@ export async function openDetectedFolder(args: FolderOpenArgs): Promise<void> {
   if (args.openWithSystemDefault) {
     let opened = false
     try {
-      opened = await window.api.shell.openFilePath(folderPath, LOCAL_EXECUTION_HOST_ID)
+      opened = await window.api.shell.openFilePath(
+        folderPath,
+        args.systemOpenOwnerHostId ?? LOCAL_EXECUTION_HOST_ID
+      )
     } catch {
       opened = false
     }

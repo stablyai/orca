@@ -2,10 +2,12 @@ import { buildHttpLinkActions } from '@/lib/browser/navigation/http-link-destina
 import { openDetectedFilePath } from './terminal-file-open-routing'
 import {
   getTerminalFileContext,
+  getTerminalFileSystemOpenOwnerHostId,
   mapTerminalFilePath,
   shouldOpenTerminalFileWithSystemDefault,
   terminalLinkWslDistro
 } from '../../host-files/terminal-file-path-mapping'
+import { resolveHostWorkspaceFile } from '../../host-files/terminal-host-workspace-file'
 import { isHtmlFilePath, localHtmlFileDestinations } from './local-html-file-destinations'
 import { isTerminalLinkDirectActivation } from '../gestures/terminal-link-activation'
 import { requestTerminalLinkAction } from '../terminal-link-action-request'
@@ -18,9 +20,10 @@ import {
 } from '@/lib/files/os-open/reveal-in-file-manager'
 import { useAppStore } from '@/store/index'
 import {
-  getLocalPathOpenOwnerForRoute,
-  isLocalPathOpenBlocked
-} from '@/lib/files/os-open/local-path-open-guard'
+  LOCAL_EXECUTION_HOST_ID,
+  toRuntimeExecutionHostId
+} from '../../../../../../shared/execution-host/execution-host'
+import { isRevealOrEditorOpenBlocked } from '@/lib/files/os-open/local-path-open-guard'
 import '@/store/slices/editor/tabs/editor-open-target-group'
 import { canOpenLinkInSourceGroup } from '@/lib/links/placement/link-open-intent'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
@@ -100,7 +103,9 @@ export function buildFileLinkActions(
     useAppStore.getState(),
     fileContext
   )
-  const canOpenWithSystemDefault = shouldOpenTerminalFileWithSystemDefault(fileContext)
+  const canOpenLocalClientFile = shouldOpenTerminalFileWithSystemDefault(fileContext)
+  const systemOpenOwnerHostId = getTerminalFileSystemOpenOwnerHostId(fileContext)
+  const canOpenWithSystemDefault = systemOpenOwnerHostId !== null
   // Hover is synchronous: avoid a stat per link, so only a trailing separator marks a folder.
   const looksLikeFolder = options?.directoryHint === true || /[/\\]$/.test(mappedPath)
   const isMac = navigator.userAgent.includes('Mac')
@@ -159,21 +164,48 @@ export function buildFileLinkActions(
           run: () => openDetectedFilePath(filePath, line, column, { ...deps, downloadOnly: true })
         }
       : null
-  // Omit remote reveal: rows have no disabled state and the file manager only shows local files.
-  const revealOwner = getLocalPathOpenOwnerForRoute({
-    runtimeEnvironmentId: deps.runtimeEnvironmentId
-  })
+  // Omit remote reveal: rows have no disabled state and the file manager only shows local or Windows-reachable WSL files.
+  const sourceOwnerHostId =
+    sourceOwner?.kind === 'local'
+      ? LOCAL_EXECUTION_HOST_ID
+      : sourceOwner?.kind === 'runtime' && sourceOwner.runtimeEnvironmentId.trim()
+        ? toRuntimeExecutionHostId(sourceOwner.runtimeEnvironmentId.trim())
+        : 'unresolved'
+  const revealOwner =
+    sourceOwnerHostId !== 'unresolved' && sourceOwnerHostId === systemOpenOwnerHostId
+      ? sourceOwnerHostId
+      : 'unresolved'
   const canReveal =
-    !worktreeRoot &&
-    canOpenWithSystemDefault &&
-    sourceOwner?.kind === 'local' &&
-    !isLocalPathOpenBlocked(revealOwner)
+    !worktreeRoot && revealOwner !== 'unresolved' && !isRevealOrEditorOpenBlocked(revealOwner)
   // Why the shared reveal: it selects a folder (or a macOS .app bundle) in its parent, never opens it.
   const revealRow = canReveal
     ? {
         external: true,
         label: getRevealInFileManagerLabel(t),
-        run: () => revealInFileManager(mappedPath, revealOwner)
+        run: () => {
+          if (revealOwner === LOCAL_EXECUTION_HOST_ID || !/^~[\\/]/.test(mappedPath)) {
+            return revealInFileManager(mappedPath, revealOwner)
+          }
+          return resolveHostWorkspaceFile(fileContext, mappedPath, {
+            terminalHandle: deps.terminalHandle,
+            hostFileOnly: true,
+            openWithSystemDefault: true
+          })
+            .then((resolved) => {
+              const revealPath =
+                resolved && (resolved.kind === 'host' || resolved.kind === 'grant')
+                  ? resolved.absolutePath
+                  : mappedPath
+              return revealInFileManager(revealPath, revealOwner)
+            })
+            .catch((error: unknown) => {
+              if (deps.onOpenFailure) {
+                deps.onOpenFailure({ verdict: 'unverifiable', error })
+                return undefined
+              }
+              return revealInFileManager(mappedPath, revealOwner)
+            })
+        }
       }
     : null
   // Why: eligibility is unknown until the path resolves, so the row may still be refused then.
@@ -196,7 +228,7 @@ export function buildFileLinkActions(
       : null
   const secondaryActions = [downloadRow, openInGroupRow, revealRow].filter((row) => row !== null)
   const rows =
-    !worktreeRoot && canOpenWithSystemDefault && isHtmlFilePath(mappedPath)
+    !worktreeRoot && canOpenLocalClientFile && isHtmlFilePath(mappedPath)
       ? buildHttpLinkActions(
           localHtmlFileDestinations(),
           (browserDestination) =>
