@@ -34,6 +34,7 @@ import { glApi } from './api/gitlab/gitlab'
 import { bitbucketApi } from './api/hosted-review/bitbucket-bridge'
 import { linearApi } from './api/work-items/linear-bridge'
 import { jiraApi } from './api/work-items/jira-bridge'
+import { itsaplanApi } from './api/work-items/itsaplan-bridge'
 import { starNagApi } from './api/onboarding/star-nag-bridge'
 import { agentHookConsentApi } from './api/agent-hook-consent/agent-hook-consent-bridge'
 import { diagnosticsApi } from './api/diagnostics/diagnostics-bridge'
@@ -148,6 +149,7 @@ const api = {
   bitbucket: bitbucketApi,
   linear: linearApi,
   jira: jiraApi,
+  itsaplan: itsaplanApi,
   starNag: starNagApi,
   agentHookConsent: agentHookConsentApi,
   telemetryTrack: telemetryTrackApi,
