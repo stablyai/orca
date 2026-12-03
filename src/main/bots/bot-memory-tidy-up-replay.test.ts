@@ -8,6 +8,8 @@ import { makeTestBot } from './bot.test-fixture'
 
 const FACTS = Array.from({ length: 7 }, (_, i) => `I prefer option ${i + 1}.`)
 
+const LATER_FACT = 'I prefer a Wednesday update.'
+
 type Chat = { sessionId: string; spokenAt: number; lines: string[] }
 
 /** One tidy-up harness whose marker can flip between its pre-wait and post-wait reads. */
@@ -36,18 +38,19 @@ function makeHarness(initialFile: string) {
         const flip = flipOnFirstRead
         flipOnFirstRead = null
         flip?.()
-        return chats
-          .filter(
-            (chat) =>
-              since <= chat.spokenAt &&
-              chat.spokenAt < until &&
-              (!sessionIds || sessionIds.includes(chat.sessionId))
+        const inside = chats.filter(
+          (chat) =>
+            since <= chat.spokenAt &&
+            chat.spokenAt < until &&
+            (!sessionIds || sessionIds.includes(chat.sessionId))
+        )
+        return [...Map.groupBy(inside, (chat) => chat.sessionId)].map(([sessionId, entries]) => ({
+          sessionId,
+          title: null,
+          lines: entries.flatMap((entry) =>
+            entry.lines.map((text) => ({ by: 'owner' as const, text }))
           )
-          .map((chat) => ({
-            sessionId: chat.sessionId,
-            title: null,
-            lines: chat.lines.map((text) => ({ by: 'owner' as const, text }))
-          }))
+        }))
       },
       fs: {
         readText: async () => file,
@@ -77,7 +80,7 @@ function makeHarness(initialFile: string) {
               ? JSON.stringify([{ op: 'retire', line: target.ref, reason: 'done' }])
               : '[]'
           } else {
-            const missing = FACTS.filter(
+            const missing = [...FACTS, LATER_FACT].filter(
               (fact) => text.includes(`Owner: ${fact}`) && !file.includes(fact)
             )
             reply = [
@@ -141,10 +144,12 @@ it.each([false, true])(
   'recovers a capped draft after restart (pilot: %s)',
   async (switchToPilot) => {
     const h = makeHarness('')
-    const facts = Array.from({ length: 7 }, (_, i) => `I prefer option ${i + 1}.`)
-    h.chats.push({ sessionId: 'quiet', spokenAt: 150, lines: facts })
+    h.chats.push(
+      { sessionId: 'quiet', spokenAt: 150, lines: FACTS },
+      { sessionId: 'quiet', spokenAt: 250, lines: [LATER_FACT] }
+    )
     h.seed({ runs: [], through: 100 })
-    const all = facts.map((fact) => `- 2026-01-01 ${fact}`)
+    const all = FACTS.map((fact) => `- 2026-01-01 ${fact}`)
 
     h.setNow(200)
     await h.run()
@@ -172,6 +177,11 @@ it.each([false, true])(
     expect(h.state()?.through).toBe(200)
     expect(h.state()?.pendingChats).toBeUndefined()
     expect(h.state()?.pausedDraft).toBeUndefined()
+
+    // The next fresh scan can now record the later message from the same session.
+    h.setNow(350)
+    await h.run()
+    expect(h.factLines()).toEqual([...all, `- 2026-01-01 ${LATER_FACT}`])
   }
 )
 
