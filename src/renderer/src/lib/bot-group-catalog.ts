@@ -10,6 +10,7 @@ import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/executi
 import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../shared/workspace-layout/layout-owner-switch'
 import { openContentTabThroughLayoutOwner } from '@/runtime/workspace-layout/intents/layout-owner-content-tab-open'
+import { afterPendingTab } from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../shared/identifiers/non-secure-context-uuid'
 import { activateAndRevealFolderWorkspaceWithOutcome } from './workspace/activation/worktree-activation'
 import type { AppState } from '../store/types'
@@ -58,15 +59,20 @@ export class BotGroupRoomUnavailableError extends Error {
   }
 }
 
-/** Opens one room of the group, the original or a thread, focusing its tab or adding it. */
+/** Opens one room of the group, the original or a thread, focusing its tab or adding it.
+ *  An aborted `signal` (a newer navigation) stops it before it changes what is in front. */
 export async function openBotGroupRoom(
   group: BotGroup,
   roomId: string,
-  label: string
+  label: string,
+  signal?: AbortSignal
 ): Promise<void> {
   await useAppStore
     .getState()
     .fetchFolderWorkspaces({ runtimeEnvironmentId: runtimeTargetEnvironmentId(botTarget(group)) })
+  if (signal?.aborted) {
+    return
+  }
   // Group homes are not sidebar rows, so there is nothing to reveal.
   const outcome = activateAndRevealFolderWorkspaceWithOutcome(group.folderWorkspaceId, {
     executionHostId: group.hostId,
@@ -104,15 +110,24 @@ export async function openBotGroupRoom(
     : undefined
   if (groupId) {
     const tabId = createBrowserUuid()
+    // Main replies later; an open cancelled by then leaves the tab in front as it is.
     const sent = openContentTabThroughLayoutOwner(state, {
       worktreeId: workspace,
       entityId: roomId,
       command: { type: 'openRoomTab', tabId, botGroupId: roomId, groupId },
       facts: { label },
-      shown: (shownId) => showRoomTab(workspace, shownId),
-      drawHere: () => drawHere(tabId)
+      shown: (shownId) => {
+        if (!signal?.aborted) {
+          showRoomTab(workspace, shownId)
+        }
+      },
+      drawHere: () => (signal?.aborted ? null : drawHere(tabId))
     })
     if (sent) {
+      if (signal) {
+        // A cancellable open lasts until main's reply, so a newer navigation can still stop it.
+        await new Promise<void>((resolve) => afterPendingTab(tabId, () => resolve()))
+      }
       return
     }
   }
