@@ -8,6 +8,7 @@ import {
 import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { fetchDevinRateLimits } from '../providers/devin/devin-usage-fetcher'
 import { RateLimitService } from './rate-limit-service'
+import { DEFERRED_STARTUP_ACTIVE_REFRESH_MS } from './service-types'
 
 const { unavailable } = vi.hoisted(() => ({
   unavailable:
@@ -183,4 +184,32 @@ it('discards an in-flight Devin reading when the selected account changes', asyn
   next.resolve(devinReading(12))
   await expect(pending).resolves.toMatchObject({ devin: { session: { usedPercent: 12 } } })
   expect(vi.mocked(fetchDevinRateLimits)).toHaveBeenCalledTimes(2)
+})
+
+it('clears the previous Devin quota before a deferred restart fetch after an account switch', async () => {
+  vi.mocked(fetchDevinRateLimits)
+    .mockResolvedValueOnce(devinReading(91))
+    .mockResolvedValueOnce(devinReading(12))
+
+  const runningService = new RateLimitService()
+  service = runningService
+  runningService.start({ fetchImmediately: false })
+  await expect(runningService.refresh()).resolves.toMatchObject({
+    devin: { session: { usedPercent: 91 } }
+  })
+
+  runningService.stop()
+  const [, , generation] = runningService.getAccountRefreshGenerations()
+  devinAccounts.setActive('account-b')
+  runningService.addUsageViewer()
+  runningService.start({ fetchImmediately: false })
+
+  expect((await runningService.getState()).devin).toBeNull()
+  expect(runningService.getAccountRefreshGenerations()[2]).toBe(generation + 1)
+  expect(fetchDevinRateLimits).toHaveBeenCalledTimes(1)
+
+  await vi.advanceTimersByTimeAsync(DEFERRED_STARTUP_ACTIVE_REFRESH_MS)
+  await vi.waitFor(async () => {
+    expect((await runningService.getState()).devin?.session?.usedPercent).toBe(12)
+  })
 })

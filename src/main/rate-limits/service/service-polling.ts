@@ -17,6 +17,7 @@ import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits
 
 export abstract class RateLimitServicePolling extends RateLimitServiceFetchQueue {
   private detachDevinSelection: (() => void) | undefined
+  private lastDevinAccountId: string | null | undefined
 
   protected watchDevinAccountSelection(): void {
     if (this.detachDevinSelection || !hasAppEnvironment()) {
@@ -30,13 +31,12 @@ export abstract class RateLimitServicePolling extends RateLimitServiceFetchQueue
         return undefined
       }
     }
-    let active = selection()
-    this.detachDevinSelection = accounts.onChanged(() => {
+    const invalidateDevinReading = (): boolean => {
       const next = selection()
-      if (next === active) {
-        return
+      if (next === this.lastDevinAccountId) {
+        return false
       }
-      active = next
+      this.lastDevinAccountId = next
       this.devinFetchGeneration += 1
       this.abortProviderUsage('devin')
       this.providerUsageGate.clearSuspendedReading('devin')
@@ -45,9 +45,18 @@ export abstract class RateLimitServicePolling extends RateLimitServiceFetchQueue
         ...this.state,
         devin: enabled ? null : providerDisabledUsageSnapshot('devin')
       })
-      if (enabled && this.isFetching) {
+      return enabled
+    }
+
+    // Reconcile retained quota without bypassing the startup refresh policy.
+    invalidateDevinReading()
+    this.detachDevinSelection = accounts.onChanged(() => {
+      if (!invalidateDevinReading()) {
+        return
+      }
+      if (this.isFetching) {
         this.fullFetchQueued ??= { force: false }
-      } else if (enabled && this.shouldBackgroundPoll()) {
+      } else if (this.shouldBackgroundPoll()) {
         void this.refreshIfWatched()
       }
     })

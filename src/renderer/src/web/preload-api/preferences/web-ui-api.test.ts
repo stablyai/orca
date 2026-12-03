@@ -26,6 +26,17 @@ vi.mock('../../runtime/client/web-runtime-calls', async (importOriginal) => ({
 
 import { createWebUiApi } from './web-ui-api'
 
+const pairedHost = {
+  id: 'web-test',
+  name: 'Test host',
+  createdAt: 0,
+  updatedAt: 0,
+  lastUsedAt: null,
+  runtimeId: 'runtime-test',
+  preferredEndpointId: 'test',
+  endpoints: []
+}
+
 afterEach(() => {
   callRuntimeResult.mockReset()
   vi.unstubAllGlobals()
@@ -71,16 +82,7 @@ it('saves status bar edits on an older host and preserves visibility choices aft
     _museStatusBarDefaultAdded: true
   }
   let upgraded = false
-  webRuntimeState.activeEnvironment = {
-    id: 'web-test',
-    name: 'Test host',
-    createdAt: 0,
-    updatedAt: 0,
-    lastUsedAt: null,
-    runtimeId: 'runtime-test',
-    preferredEndpointId: 'test',
-    endpoints: []
-  }
+  webRuntimeState.activeEnvironment = pairedHost
   callRuntimeResult.mockImplementation(async (method, params) => {
     if (method === 'ui.set') {
       Object.assign(hostUi, upgraded ? UiUpdate.parse(params) : legacyUiUpdate.parse(params))
@@ -139,4 +141,60 @@ it('saves status bar edits on an older host and preserves visibility choices aft
     _devinStatusBarDefaultAdded: true
   })
   expect(hostUi.statusBarItems).toEqual(['git-blame', 'ssh'])
+})
+
+it('preserves the host status bar until a failed capability check can be retried', async () => {
+  const hostUi: Pick<PersistedUIState, 'statusBarItems'> = { statusBarItems: ['ssh', 'devin'] }
+  let readable = false
+  webRuntimeState.activeEnvironment = pairedHost
+  callRuntimeResult.mockImplementation(async (method, params) => {
+    if (method === 'ui.get' && !readable) {
+      throw new Error('host read failed')
+    }
+    if (method === 'ui.set') {
+      Object.assign(hostUi, UiUpdate.parse(params))
+    }
+    return { ui: { ...hostUi }, supportsDevinStatusBar: true }
+  })
+
+  const ui = createWebUiApi()
+  await ui.get()
+  const updates = { statusBarItems: ['git-blame', 'devin'] } satisfies Partial<PersistedUIState>
+
+  await ui.set({ statusBarItems: ['git-blame'] })
+  await expect(ui.setWithAck?.(updates)).rejects.toThrow('host read failed')
+  expect(hostUi.statusBarItems).toEqual(['ssh', 'devin'])
+  expect((await ui.get()).statusBarItems).toEqual(updates.statusBarItems)
+
+  readable = true
+  await ui.setWithAck?.(updates)
+  expect(hostUi.statusBarItems).toEqual(['git-blame', 'devin'])
+})
+
+it('does not send a waiting status bar edit to a replacement pairing', async () => {
+  const probeStarted = Promise.withResolvers<void>()
+  const probe = Promise.withResolvers<{
+    ui: Pick<PersistedUIState, 'statusBarItems'>
+    supportsDevinStatusBar: boolean
+  }>()
+  const replacementUi: Pick<PersistedUIState, 'statusBarItems'> = { statusBarItems: ['ssh'] }
+  webRuntimeState.activeEnvironment = { ...pairedHost, pairingRevision: 1 }
+  callRuntimeResult.mockImplementation(async (method, params) => {
+    if (method === 'ui.set') {
+      Object.assign(replacementUi, UiUpdate.parse(params))
+      return { ui: replacementUi }
+    }
+    probeStarted.resolve()
+    return probe.promise
+  })
+
+  const ui = createWebUiApi()
+  const write = ui.setWithAck?.({ statusBarItems: ['git-blame', 'devin'] })
+  const rejected = expect(write).rejects.toThrow('paired Orca server changed')
+  await Promise.race([probeStarted.promise, write])
+  webRuntimeState.activeEnvironment = { ...pairedHost, pairingRevision: 2 }
+  probe.resolve({ ui: { statusBarItems: ['devin'] }, supportsDevinStatusBar: true })
+
+  await rejected
+  expect(replacementUi.statusBarItems).toEqual(['ssh'])
 })
