@@ -1,25 +1,29 @@
 ---
 name: orchestration
 description: >-
-  Run work in separate Orca worker agents and get their results back. Use when
-  the user invokes /orchestration, asks for Orca workers or supervision
-  (monitor, task DAGs, ask/reply, decision gates), or asks to split,
-  parallelize or fan out code changes across agents, worktrees or branches;
-  use Orca workers for those. Also use when the work needs a different agent
-  (such as Codex from Claude) or its own Orca workspace: "Have Codex (or
-  Claude) review this and report back" means an Orca worker of that agent.
-  Also use when you are a dispatched worker (a prompt with Task and Dispatch
-  IDs: ask, worker_done). Unless the user asks for Orca workers or a named
-  agent, searches, reads and research in your workspace stay with your own
-  subagents, even in parallel. Use `orca-cli` to hand work off
-  with nothing expected back ("hand off", "handover", "give this to another
-  agent", "another worktree"), and for terminal control, shell commands,
-  worktree management, and reading or waiting on terminals.
+  Load automatically only in an Orca-managed session, including dispatched workers
+  with Task and Dispatch IDs in their launch prompt. If the session context is
+  unknown or standalone, load only when the user invokes this skill directly or
+  explicitly asks for Orca workers or Orca supervision. Inside Orca, use worker
+  agents for supervised work (monitoring, task DAGs, ask/reply,
+  decision gates), parallel changes across agents, worktrees or branches, and
+  work that needs another agent provider or its own Orca workspace, such as
+  "have Codex review this and report back" from Claude. Keep searches, reads,
+  and research in your workspace with your own subagents unless the user asks
+  for an Orca worker or, in an Orca-managed session, names another agent provider.
+  For Orca workflows, use `orca-cli` for one-way handoffs, shell commands,
+  worktree management, and terminal control.
 ---
 
 # Orca Orchestration
 
 This discovery stub loads the version-matched guide from the Orca executable used for this session.
+
+For implicit use, confirm the current session runs in Orca before resolving the CLI.
+Look for Orca launch context such as `ORCA_TERMINAL_HANDLE`, `ORCA_STRUCTURED_SESSION`,
+or a worker launch prompt with Task and Dispatch IDs.
+If the session context is unknown, continue with the current agent's tools unless
+the user invokes this skill directly or explicitly asks for Orca orchestration.
 
 Never substitute a non-Orca subagent tool when the user asked for Orca orchestration.
 

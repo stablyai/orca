@@ -36,32 +36,32 @@
     {
       "name": "orca-cli",
       "sourcePath": "skills/orca-cli",
-      "packageDigest": "4df0d371e72223a64ba548dbc9acc54e9c25e67d4b209a0ae331efa0d0640058",
+      "packageDigest": "e9d2127ee66f0c1612fb08f8acdd6766650fe42268f7632a43954fb0ce8ec632",
       "files": [
         {
           "path": "SKILL.md",
-          "size": 3797,
+          "size": 4292,
           "executable": false,
           "classification": "text",
-          "exactSha256": "9aa54d4af8bb639986a385e3a20952012b66dfeb6519a4729e3964fc185ab2f2",
-          "textNormalizedSha256": "9aa54d4af8bb639986a385e3a20952012b66dfeb6519a4729e3964fc185ab2f2",
-          "identitySha256": "9aa54d4af8bb639986a385e3a20952012b66dfeb6519a4729e3964fc185ab2f2"
+          "exactSha256": "f6f74ade448c2e53b33b615836871c0af7424cfc8f35ec9fd8c9d48858c19209",
+          "textNormalizedSha256": "f6f74ade448c2e53b33b615836871c0af7424cfc8f35ec9fd8c9d48858c19209",
+          "identitySha256": "f6f74ade448c2e53b33b615836871c0af7424cfc8f35ec9fd8c9d48858c19209"
         }
       ]
     },
     {
       "name": "orca-computer-use",
       "sourcePath": "skills/orca-computer-use",
-      "packageDigest": "35d1d2209da660a3d1a6bfd75bf76dcf7c880d7dd9665b0f1f68d3b26d6dcd52",
+      "packageDigest": "f8668cd685baeb83100c4655ae1a468395241ade52e729358b8afc9e1f89244d",
       "files": [
         {
           "path": "SKILL.md",
-          "size": 3495,
+          "size": 4021,
           "executable": false,
           "classification": "text",
-          "exactSha256": "f15e6e66e1f5e6e1152bc0c9000062d0ed3a696618d25a31a641539492a6a721",
-          "textNormalizedSha256": "f15e6e66e1f5e6e1152bc0c9000062d0ed3a696618d25a31a641539492a6a721",
-          "identitySha256": "f15e6e66e1f5e6e1152bc0c9000062d0ed3a696618d25a31a641539492a6a721"
+          "exactSha256": "c65bbc7823a50d08eda65ce21a6096a537628aac648af63c8097ea6966babd11",
+          "textNormalizedSha256": "c65bbc7823a50d08eda65ce21a6096a537628aac648af63c8097ea6966babd11",
+          "identitySha256": "c65bbc7823a50d08eda65ce21a6096a537628aac648af63c8097ea6966babd11"
         }
       ]
     },
@@ -132,16 +132,16 @@
     {
       "name": "orca-per-workspace-env",
       "sourcePath": "skills/orca-per-workspace-env",
-      "packageDigest": "52054c5be98ebc71ce309cca5df2e1d6481c07f05c43f55a42c830e3e9f85eff",
+      "packageDigest": "d960cb5ac5e1343a5c36eebc32a57c63ca822171f584006f32498fea4042d1e0",
       "files": [
         {
           "path": "SKILL.md",
-          "size": 3425,
+          "size": 3424,
           "executable": false,
           "classification": "text",
-          "exactSha256": "7b449975d16efe714c9a43c1f03e36ca616bf363c128fe381393b6b87c0c9dbe",
-          "textNormalizedSha256": "7b449975d16efe714c9a43c1f03e36ca616bf363c128fe381393b6b87c0c9dbe",
-          "identitySha256": "7b449975d16efe714c9a43c1f03e36ca616bf363c128fe381393b6b87c0c9dbe"
+          "exactSha256": "cab40eea75921998d9a88e32e94c6dfdf5b231c5d9c36b3fe26e44fc2d7101df",
+          "textNormalizedSha256": "cab40eea75921998d9a88e32e94c6dfdf5b231c5d9c36b3fe26e44fc2d7101df",
+          "identitySha256": "cab40eea75921998d9a88e32e94c6dfdf5b231c5d9c36b3fe26e44fc2d7101df"
         }
       ]
     },
@@ -164,16 +164,16 @@
     {
       "name": "orchestration",
       "sourcePath": "skills/orchestration",
-      "packageDigest": "36500960170bf0ffa91aed78c7a5044bc218b186aa4192d3f075c07407dd5784",
+      "packageDigest": "479b91b282e11b1de18072b71926c9c83c9590c8a92e080f6a1aa2edce9fa02a",
       "files": [
         {
           "path": "SKILL.md",
-          "size": 4350,
+          "size": 4619,
           "executable": false,
           "classification": "text",
-          "exactSha256": "ce16ea779956800f0664027cae97ea1df14a75a912d3136c29027bae3c1e63a3",
-          "textNormalizedSha256": "ce16ea779956800f0664027cae97ea1df14a75a912d3136c29027bae3c1e63a3",
-          "identitySha256": "ce16ea779956800f0664027cae97ea1df14a75a912d3136c29027bae3c1e63a3"
+          "exactSha256": "cce8ca146e061afd6275be20fabcb27457320c85401b96039caf0af294c8e8c8",
+          "textNormalizedSha256": "cce8ca146e061afd6275be20fabcb27457320c85401b96039caf0af294c8e8c8",
+          "identitySha256": "cce8ca146e061afd6275be20fabcb27457320c85401b96039caf0af294c8e8c8"
         }
       ]
     }

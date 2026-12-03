@@ -2,6 +2,12 @@
 
 This discovery stub loads the version-matched guide from the Orca executable used for this session.
 
+For implicit use, confirm the current session runs in Orca before resolving the CLI.
+Look for Orca launch context such as `ORCA_TERMINAL_HANDLE`, `ORCA_STRUCTURED_SESSION`,
+or a worker launch prompt with Task and Dispatch IDs.
+If the session context is unknown, continue with the current agent's tools unless
+the user invokes this skill directly or explicitly asks for Orca orchestration.
+
 Never substitute a non-Orca subagent tool when the user asked for Orca orchestration.
 
 <!-- shared: resolver -->

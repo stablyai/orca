@@ -1,13 +1,17 @@
 ---
 name: orca-computer-use
 description: >-
-  Drives the GUI of a local app window in the background through `orca computer`,
+  Load automatically only in an Orca-managed session. If the session context is
+  unknown or standalone, load only when the user invokes this skill directly or
+  explicitly asks to drive an app through Orca.
+  Drive a local app window in the background through `orca computer`,
   without bringing it forward or taking the user's keyboard and pointer where the
   platform allows: accessibility tree, clicks, typing, menus, dialogs, and screenshots
   in native apps and external browser windows (Chrome, Edge, Safari) or webviews.
-  Prefer a programmatic path (shell, filesystem, git, HTTP, existing CLIs) whenever
-  it can complete the task. Use only when an app window needs GUI control those
-  cannot reach. Do not use for Orca's embedded browser (`orca-cli`).
+  Prefer a programmatic path
+  (shell, filesystem, git, HTTP, existing CLIs) whenever it can complete the task.
+  Use this skill for GUI control those paths cannot provide. Use `orca-cli`
+  for Orca's embedded browser.
 ---
 
 # Orca Computer Use
