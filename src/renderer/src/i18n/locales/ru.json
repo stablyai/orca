@@ -355,6 +355,9 @@
       "detailsRow": "Строка подробностей",
       "workspaceUnread": "Непрочитанное в этом рабочем пространстве",
       "unreadTab": "Непрочитанная вкладка"
+    },
+    "agentMarkStack": {
+      "summary": "{{agents}} · {{status}}"
     }
   },
   "app": {
@@ -721,7 +724,9 @@
       "pageDidNotLoad": "Страница не загрузилась",
       "discardDrawing": "Удалить рисунок",
       "discardDrawingTitle": "Удалить рисунок (Esc)",
-      "positionCenter": "По центру"
+      "positionCenter": "По центру",
+      "annotateHint": "Щёлкните элемент · Shift+щелчок — несколько элементов · ↑↓ — навигация по DOM",
+      "grabHint": "Щёлкните или наведите указатель · Shift+щелчок — несколько элементов · ↑↓ — навигация · C — копировать · S — снимок экрана"
     },
     "profileCookieClear": {
       "label": "Файлы cookie",
@@ -746,7 +751,50 @@
       "noScreenshot": "Снимок экрана недоступен",
       "hoverReadFailed": "Не удалось прочитать данные элемента под указателем",
       "noHover": "Под указателем нет элемента",
-      "copyFailed": "Не удалось скопировать"
+      "copyFailed": "Не удалось скопировать",
+      "copiedElements_one": "Скопировано",
+      "copiedElements_other": "Скопировано {{count}} элемента",
+      "copiedElements_few": "Скопировано {{count}} элемента",
+      "copiedElements_many": "Скопировано {{count}} элементов",
+      "cutElements_one": "Вырезано",
+      "cutElements_other": "Вырезано {{count}} элемента",
+      "cutElements_few": "Вырезано {{count}} элемента",
+      "cutElements_many": "Вырезано {{count}} элементов",
+      "selectedElements_one": "Выбран {{count}} элемент",
+      "selectedElements_other": "Выбрано {{count}} элемента",
+      "selectedElements_few": "Выбрано {{count}} элемента",
+      "selectedElements_many": "Выбрано {{count}} элементов",
+      "removedElement": "Удалено из выделения",
+      "selectionLimit": "Максимум элементов в выделении: {{max}}"
+    },
+    "passkey": {
+      "notice": {
+        "titleWithHost": "{{host}} ожидает ключ доступа",
+        "title": "Эта страница ожидает ключ доступа",
+        "macosDetail": "Touch ID и Связка ключей iCloud недоступны в браузере Orca.",
+        "systemDetail": "Системные ключи доступа недоступны в браузере Orca.",
+        "cancel": "Отменить запрос ключа доступа",
+        "openInBrowser": "Открыть в браузере"
+      }
+    },
+    "annotateNav": {
+      "parent": "Выбрать родительский элемент",
+      "child": "Выбрать дочерний элемент"
+    },
+    "annotateSelection": {
+      "label": "Выбранные элементы",
+      "remove": "Убрать элемент {{index}}",
+      "addMore": "Добавить ещё один элемент",
+      "annotateCount": "Пометить ({{count}})",
+      "copy": "Копировать выбранные элементы",
+      "copyTooltip": "Копировать выбранные элементы ({{mod}}C)",
+      "cut": "Вырезать выбранные элементы",
+      "cutTooltip": "Вырезать выбранные элементы ({{mod}}X)",
+      "clear": "Снять выделение",
+      "multiPlaceholder": "Опишите, что агент должен изменить во всех этих элементах ({{count}})..."
+    },
+    "annotateTray": {
+      "elementCount": "Элементов: {{count}}"
     }
   },
   "editor": {
@@ -1292,6 +1340,14 @@
         "title": "Предупреждать об общем сервере вкладки Codex",
         "description": "Показывает уведомление в запущенном вручную Codex, если он использует общий сервер с другими вкладками: статус его агента может быть неточным."
       },
+      "cliUpdateCheck": {
+        "title": "Проверять обновления CLI агентов",
+        "description": "Периодически проверять наличие новых версий установленных CLI агентов для работы с кодом.",
+        "keywordUpdate": "обновление",
+        "keywordUpdates": "обновления",
+        "keywordCheck": "проверка",
+        "keywordVersion": "версия"
+      },
       "environmentName": "Имя переменной окружения",
       "environmentValue": "Значение для {{name}}",
       "savedEnvironment": "Значение сохранено · введите новое для замены",
@@ -1390,6 +1446,8 @@
       "agentActions": "Действия агента {{agent}}",
       "showAgentDetails": "Показать сведения о {{agent}}",
       "hideAgentDetails": "Скрыть сведения о {{agent}}",
+      "defaultAgentTitle": "Агент по умолчанию",
+      "defaultAgentAuto": "Авто",
       "newAgentsTitle": "Новые агенты",
       "defaultSurfaceServerDescription": "Вариант по умолчанию для агентов, которых {{host}} запускает сам, например из своего CLI или как исполнителей оркестрации. Агенты, которых вы открываете с этого компьютера, следуют выбору «Этот компьютер»."
     },
@@ -1425,6 +1483,9 @@
     },
     "mcp": {
       "claudeWorkspace": "Рабочее пространство Claude",
+      "connectSshToInspect": "Подключите этот SSH-репозиторий, чтобы проверить или добавить конфигурации MCP.",
+      "workspacePathUnavailable": "Этот путь рабочего пространства недоступен с этого хоста.",
+      "workspacePathMissing": "Этот путь рабочего пространства недоступен на диске.",
       "httpServer": "HTTP-сервер",
       "inspectFailed": "Не удалось проверить {{directory}}.",
       "inspectConfigsFailed": "Не удалось проверить конфигурации MCP.",
@@ -1479,6 +1540,7 @@
         "conflicts": "Конфликты"
       },
       "conflict": "{{binding}} конфликтует с {{titles}}.",
+      "dashboardOff": "Панель мониторинга выключена",
       "groups": {
         "agents": "Агенты",
         "browser": "Браузер",
@@ -1818,11 +1880,16 @@
           "unconfirmed": "Не подтверждено",
           "checkAgain": "Проверить снова",
           "executionContextOnHost": "{{agent}} · {{host}}",
-          "commandWarningOnHost": "Команда запускается в домашней папке этого бота на {{host}}. Добавление или сохранение может запустить её во время нативной проверки. Добавляйте только ПО, которому доверяете."
+          "commandWarningOnHost": "Команда запускается в домашней папке этого бота на {{host}}. Добавление или сохранение может запустить её во время нативной проверки. Добавляйте только ПО, которому доверяете.",
+          "hideValue": "Скрыть значение",
+          "showValue": "Показать значение"
         },
         "hostMcpNone": "На этом сервере пока нет",
         "hostMcp": "Ваши MCP-серверы",
-        "hostMcpAndMore": "Ваши MCP-серверы, {{rest}}"
+        "hostMcpAndMore": "Ваши MCP-серверы, {{rest}}",
+        "hostMcpOffForAgent": "Все серверы хоста отключены для {{agent}}",
+        "hostMcpWorkspaceOnly": "Серверы хоста доступны только в отдельных рабочих пространствах",
+        "hostMcpManage": "Управлять"
       },
       "editPicture": "Изменить картинку бота",
       "retry": "Повторить",
@@ -1894,8 +1961,16 @@
       "teamDisabled": "Боты отключены вашей командой."
     },
     "automaticUpdates": {
-      "title": "Автоматические обновления",
-      "description": "В поддерживаемых настольных установках Orca загружает подходящие обновления при плановой проверке и автоматически перезапускается, чтобы их установить.",
+      "title": "Режим обновлений",
+      "description": "Выберите, будет ли Orca обходиться без фоновых проверок, проверять обновления в фоновом режиме или автоматически устанавливать подходящие обновления.",
+      "modeOff": "Выключено",
+      "modeNotify": "Проверка",
+      "modeAuto": "Установка",
+      "modeOffDescription": "Без фоновых проверок. Проверяйте вручную в любое время.",
+      "modeNotifyDescription": "Проверяет в фоновом режиме и уведомляет вас, когда обновление готово.",
+      "modeAutoDescription": "Загружает подходящие обновления и автоматически перезапускается, чтобы их установить.",
+      "teamDisabled": "Отключено вашей командой",
+      "teamRequired": "Требуется вашей командой",
       "saveFailed": "Не удалось сохранить настройку автоматических обновлений."
     },
     "cloudConsole": {
@@ -2036,6 +2111,8 @@
       "diffEncodingKeywordDiff": "сравнение",
       "diffEncodingKeywordEncoding": "кодировка",
       "diffEncodingKeywordCharset": "набор символов",
+      "diffEncodingKeywordGbk": "GBK",
+      "diffEncodingKeywordGb18030": "GB18030",
       "searchFileEncodings": "Поиск кодировок",
       "inlineBlameDescription": "Показывать в конце строки под курсором, кто и когда её последним изменил.",
       "inlineBlameKeywordBlame": "blame",
@@ -2197,6 +2274,14 @@
       "finishFailed": "Orca не удалось это сделать."
     },
     "notifications": {
+      "dockUnreadBadge": {
+        "label": "Число непрочитанных на значке в Dock",
+        "search": {
+          "dock": "док",
+          "badge": "значок",
+          "unread": "непрочитанные"
+        }
+      },
       "perfNotices": {
         "disk": {
           "label": "Диск почти заполнен",
@@ -2234,12 +2319,28 @@
         "sourceHint": "Вставьте URL сервера, команду запуска или конфигурацию либо введите данные вручную.",
         "nameTaken": "Сервер с именем {{name}} уже существует. Выберите другое имя.",
         "line": "URL, команда запуска или конфигурация",
-        "foundTaken": "Уже добавлен"
+        "foundTaken": "Уже добавлен",
+        "addMany_one": "Добавить серверы ({{count}})",
+        "addMany_other": "Добавить серверы ({{count}})",
+        "addMany_few": "Добавить серверы ({{count}})",
+        "addMany_many": "Добавить серверы ({{count}})",
+        "found_one": "Найдено серверов: {{count}}",
+        "found_other": "Найдено серверов: {{count}}",
+        "found_few": "Найдено серверов: {{count}}",
+        "found_many": "Найдено серверов: {{count}}"
       },
       "empty": {
         "copied": "Скопировано серверов: {{count}}. Источник: {{host}}",
         "title": "Нет MCP-серверов на {{host}}",
-        "copyFrom": "Скопировать. Источник: {{host}}"
+        "copyFrom": "Скопировать. Источник: {{host}}",
+        "copying": "Копирование…",
+        "copyNote": "Копируются адреса и команды. Источник: {{host}}. Сохранённые ключи и данные входа не копируются.",
+        "copied_one": "Скопировано серверов: {{count}}. Источник: {{host}}",
+        "copied_other": "Скопировано серверов: {{count}}. Источник: {{host}}",
+        "copied_few": "Скопировано серверов: {{count}}. Источник: {{host}}",
+        "copied_many": "Скопировано серверов: {{count}}. Источник: {{host}}",
+        "copiedPartial": "Скопировано серверов: {{copied}} из {{total}}, затем произошла ошибка: {{reason}}",
+        "copyProgress": "Копирование серверов (источник: {{host}}, {{done}} из {{total}})… Сохранённые ключи и данные входа не копируются."
       },
       "addServer": "Добавить сервер",
       "toast": {
@@ -2281,7 +2382,48 @@
         "staleTerminalsRestartSome_other": "Здесь можно возобновить: {{restartable}}. Остальные перезапустите вручную ({{count}}).",
         "addedMany": "Добавлено серверов: {{count}}",
         "repoOn": "{{name}} включён в {{repo}}",
-        "repoOff": "{{name}} выключен в {{repo}}"
+        "repoOff": "{{name}} выключен в {{repo}}",
+        "someOn_one": "{{name}} включён для {{count}} агента",
+        "someOn_other": "{{name}} включён для {{count}} агента",
+        "someOn_few": "{{name}} включён для {{count}} агентов",
+        "someOn_many": "{{name}} включён для {{count}} агентов",
+        "someOff_one": "{{name}} выключен для {{count}} агента",
+        "someOff_other": "{{name}} выключен для {{count}} агента",
+        "someOff_few": "{{name}} выключен для {{count}} агентов",
+        "someOff_many": "{{name}} выключен для {{count}} агентов",
+        "addedMany_one": "Добавлено серверов: {{count}}",
+        "addedMany_other": "Добавлено серверов: {{count}}",
+        "addedMany_few": "Добавлено серверов: {{count}}",
+        "addedMany_many": "Добавлено серверов: {{count}}",
+        "newSessionsAllBusy_one": "Применяется к новым сессиям. {{count}} запущенная сессия ещё работает.",
+        "newSessionsAllBusy_other": "Применяется к новым сессиям. Запущенных сессий, которые ещё работают: {{count}}.",
+        "newSessionsAllBusy_few": "Применяется к новым сессиям. {{count}} запущенные сессии ещё работают.",
+        "newSessionsAllBusy_many": "Применяется к новым сессиям. {{count}} запущенных сессий ещё работают.",
+        "newSessionsSomeBusy_one": "Применяется к новым сессиям. {{count}} ещё работает.",
+        "newSessionsSomeBusy_other": "Применяется к новым сессиям. {{count}} ещё работают.",
+        "newSessionsSomeBusy_few": "Применяется к новым сессиям. {{count}} ещё работают.",
+        "newSessionsSomeBusy_many": "Применяется к новым сессиям. {{count}} ещё работают.",
+        "staleTerminalsAllBusy_one": "{{count}} запущенная сессия ещё работает. Перезапустите её, когда она освободится, чтобы переподключить MCP-серверы Orca.",
+        "staleTerminalsAllBusy_other": "Запущенных сессий, которые ещё работают: {{count}}. Перезапустите их, когда они освободятся, чтобы переподключить MCP-серверы Orca.",
+        "staleTerminalsAllBusy_few": "{{count}} запущенные сессии ещё работают. Перезапустите их, когда они освободятся, чтобы переподключить MCP-серверы Orca.",
+        "staleTerminalsAllBusy_many": "{{count}} запущенных сессий ещё работают. Перезапустите их, когда они освободятся, чтобы переподключить MCP-серверы Orca.",
+        "staleTerminalsRestartIdleBusy_one": "Неактивных, которые можно возобновить здесь: {{restartable}}. {{count}} ещё работает.",
+        "staleTerminalsRestartIdleBusy_other": "Неактивных, которые можно возобновить здесь: {{restartable}}. {{count}} ещё работают.",
+        "staleTerminalsRestartIdleBusy_few": "Неактивных, которые можно возобновить здесь: {{restartable}}. {{count}} ещё работают.",
+        "staleTerminalsRestartIdleBusy_many": "Неактивных, которые можно возобновить здесь: {{restartable}}. {{count}} ещё работают.",
+        "restarted_one": "Перезапущено сессий: {{count}}",
+        "restarted_other": "Перезапущено сессий: {{count}}",
+        "restarted_few": "Перезапущено сессий: {{count}}",
+        "restarted_many": "Перезапущено сессий: {{count}}",
+        "restartedSkippedDetail_one": "{{count}} сессия пропущена, так как она ещё работает или её нельзя возобновить.",
+        "restartedSkippedDetail_other": "Пропущено сессий: {{count}}. Они ещё работают или их нельзя возобновить.",
+        "restartedSkippedDetail_few": "{{count}} сессии пропущены, так как они ещё работают или их нельзя возобновить.",
+        "restartedSkippedDetail_many": "{{count}} сессий пропущено, так как они ещё работают или их нельзя возобновить.",
+        "restartNone": "Ни одна сессия не перезапущена",
+        "restartIdle_one": "Перезапустить {{count}} неактивную сессию",
+        "restartIdle_other": "Перезапустить неактивные сессии ({{count}})",
+        "restartIdle_few": "Перезапустить {{count}} неактивные сессии",
+        "restartIdle_many": "Перезапустить {{count}} неактивных сессий"
       },
       "fileAgent": {
         "title": "Разрешить Orca изменять файл MCP агента {{agent}}?",
@@ -2296,14 +2438,22 @@
         "someOff": "Выключено агентов: {{count}}",
         "none": "Нет агентов",
         "some": "{{on}} из {{total}} агентов",
-        "blocked": "Заблокировано настройками Claude вашей организации"
+        "blocked": "Заблокировано настройками Claude вашей организации",
+        "someOff_one": "Выключено агентов: {{count}}",
+        "someOff_other": "Выключено агентов: {{count}}",
+        "someOff_few": "Выключено агентов: {{count}}",
+        "someOff_many": "Выключено агентов: {{count}}"
       },
       "stale": "Этот сервер был изменён в другом месте. Показано его текущее состояние.",
       "launch": {
         "title": "Запуск",
         "command": "Команда",
         "args": "Аргументы",
-        "env": "Окружение"
+        "env": "Окружение",
+        "loading": "Чтение сведений о сервере…",
+        "argsFixedHint": "Эти аргументы содержат специальные символы или переносы строк, поэтому их нельзя изменить прямо здесь.",
+        "name": "Имя",
+        "argsInvalid": "Проверьте, нет ли незакрытых кавычек или неподдерживаемых операторов оболочки."
       },
       "connection": {
         "title": "Подключение",
@@ -2318,7 +2468,10 @@
         "needsSignIn": "Требуется вход",
         "signedIn": "Вход выполнен",
         "commandFailed": "Команда не найдена на {{host}}",
-        "unreachable": "Нет связи с {{host}}"
+        "unreachable": "Нет связи с {{host}}",
+        "ready": "Подключение проверено",
+        "notChecked": "Ещё не проверено",
+        "startFailed": "Не удалось запустить на {{host}}"
       },
       "signIn": "Войти",
       "signInActions": "Действия входа",
@@ -2329,7 +2482,8 @@
         "title": "Удалить {{name}}?",
         "line": "В новых сессиях на {{host}} его не будет. Его сохранённые значения и вход будут удалены.",
         "confirm": "Удалить",
-        "button": "Удалить сервер"
+        "button": "Удалить сервер",
+        "removing": "Удаление…"
       },
       "found": {
         "onlyIn": "Только {{agents}} · {{projects}}",
@@ -2340,7 +2494,17 @@
         "copied": "{{name}} скопирован в Orca",
         "title": "В ваших агентах",
         "summary": "Найдено серверов в {{agents}}: {{count}}",
-        "moveAll": "Перенести все в Orca"
+        "moveAll": "Перенести все в Orca",
+        "moved": "{{name}} перенесён в Orca",
+        "movedMany_one": "Перенесено серверов в Orca: {{count}}",
+        "movedMany_other": "Перенесено серверов в Orca: {{count}}",
+        "movedMany_few": "Перенесено серверов в Orca: {{count}}",
+        "movedMany_many": "Перенесено серверов в Orca: {{count}}",
+        "movedPartial": "Перенесено серверов: {{moved}} из {{total}}, затем произошла ошибка: {{reason}}",
+        "summary_one": "Найдено серверов в {{agents}}: {{count}}",
+        "summary_other": "Найдено серверов в {{agents}}: {{count}}",
+        "summary_few": "Найдено серверов в {{agents}}: {{count}}",
+        "summary_many": "Найдено серверов в {{agents}}: {{count}}"
       },
       "signedInToast": "Выполнен вход в {{name}}",
       "pasteRefused": "Этот адрес не относится к этому входу.",
@@ -2367,9 +2531,13 @@
       "move": {
         "title": "Перенести {{name}} в Orca?",
         "allTitle": "Перенести серверы в Orca ({{count}})?",
-        "line": "Orca удалит его из настроек {{agents}} и сохранит резервную копию.",
-        "allLine": "Orca удалит их из настроек {{agents}} и сохранит резервную копию.",
-        "confirm": "Перенести"
+        "line": "Orca использует новую или существующую запись в списке MCP-серверов этого хоста. Затем пытается удалить подходящие копии из настроек {{agents}}. Перед удалением записей из файла настроек Orca создаёт резервную копию этого файла.",
+        "allLine": "Orca переносит серверы по одному и останавливается, если перенос одного из них не удался. Для каждого сервера, до которого доходит очередь, Orca использует новую или существующую запись в списке MCP-серверов этого хоста и пытается удалить подходящие копии из настроек {{agents}}. Перед удалением записей из файла настроек Orca создаёт резервную копию этого файла.",
+        "confirm": "Перенести",
+        "allTitle_one": "Перенести серверы в Orca ({{count}})?",
+        "allTitle_other": "Перенести серверы в Orca ({{count}})?",
+        "allTitle_few": "Перенести серверы в Orca ({{count}})?",
+        "allTitle_many": "Перенести серверы в Orca ({{count}})?"
       },
       "yours": "Ваши",
       "fromPlugins": "Из плагинов",
@@ -2381,6 +2549,21 @@
         "add": "Добавить сервер для этого репозитория",
         "files": "Из файлов этого репозитория",
         "open": "Открыть {{file}}"
+      },
+      "refresh": "Обновить",
+      "unreadableOnHost": "Не удаётся открыть сохранённые данные для входа или ключ на {{host}}",
+      "checkingConnection": "Проверка соединения…",
+      "checkConnection": "Проверить соединение",
+      "serverFallbackTitle": "MCP-сервер",
+      "backToList": "Назад к MCP-серверам",
+      "openServer": "Открыть {{name}}",
+      "signInStarting": "Начало входа…",
+      "signInChecking": "Проверка {{app}}…",
+      "unreachable": "Нет связи с {{host}}. Убедитесь, что он в сети и подключён, затем повторите попытку.",
+      "folder": {
+        "on": "Включено в этой папке",
+        "add": "Добавить сервер для этой папки",
+        "files": "Из файлов этой папки"
       }
     },
     "about": {
@@ -2450,6 +2633,81 @@
         "title": "Канал",
         "switch": "Переключить",
         "unvetted": "Непроверенные сборки могут не работать; переход на более раннюю сборку разрешён."
+      }
+    },
+    "integrations": {
+      "gitea": {
+        "invalidServerUrl": "Введите корректный URL сервера Gitea, начинающийся с http:// или https://.",
+        "serverUrlPlaceholder": "https://git.company.com",
+        "serverUrlLabel": "URL сервера Gitea",
+        "saveServerUrl": "Сохранить"
+      }
+    },
+    "deleteAccount": {
+      "groupTitle": "Учётная запись Orca",
+      "error": {
+        "rateLimitedTitle": "Слишком много запросов",
+        "expiredTitle": "Сеанс истёк",
+        "previewTitle": "Не удалось проверить учётную запись",
+        "previewDetail": "Повторите попытку или напишите на <mail>help@stably.ai</mail>.",
+        "rateLimitedDetail": "Подождите минуту и повторите попытку.",
+        "expiredDetail": "Войдите снова, чтобы проверить учётную запись. Если вы начали удаление, проверьте почту.",
+        "startRateLimitedDetail": "Ничего не изменено. Подождите минуту и повторите попытку.",
+        "alreadyFrozenTitle": "Учётная запись уже заблокирована",
+        "alreadyFrozenDetail": "Напишите на <mail>help@stably.ai</mail>, чтобы получить помощь.",
+        "afterFreezeTitle": "Удаление началось, но возникла проблема",
+        "afterFreezeDetail": "Мы уже получили уведомление. Проверьте почту или напишите на <mail>help@stably.ai</mail>.",
+        "afterFreezeToast": "Мы уже получили уведомление. Проверьте почту или напишите на help@stably.ai.",
+        "unknownOutcomeDetail": "Прежде чем повторять попытку, проверьте почту или выполните проверку снова. Вопросы: <mail>help@stably.ai</mail>.",
+        "startTitle": "Не удалось начать удаление",
+        "startDetail": "Ничего не изменено. Повторите попытку или напишите на <mail>help@stably.ai</mail>.",
+        "unknownOutcomeTitle": "Не удалось подтвердить удаление"
+      },
+      "toast": {
+        "title": "Удаление учётной записи Orca",
+        "description": "Вы вышли из учётной записи. Мы отправили письмо на {{email}}."
+      },
+      "dialogTitle": "Удалить учётную запись Orca?",
+      "dialogDescription": "Ваша учётная запись Orca (<email>{{email}}</email>) и её облачные данные будут удалены безвозвратно. Это действие нельзя отменить.",
+      "teamBlockedDescription": "Самостоятельное удаление доступно только для учётных записей, не состоящих в команде.",
+      "catchAllBlockedDescription": "Мы не можем удалить эту учётную запись автоматически.",
+      "dialogDescriptionNoEmail": "Ваша учётная запись Orca и её облачные данные будут удалены безвозвратно. Это действие нельзя отменить.",
+      "localDataStays": "Проекты и файлы на этом компьютере сохранятся.",
+      "confirmEmailLabel": "Введите <email>{{email}}</email> для подтверждения",
+      "close": "Закрыть",
+      "cancel": "Отмена",
+      "checkAgain": "Проверить снова",
+      "tryAgain": "Повторить попытку",
+      "confirmButton": "Удалить учётную запись",
+      "checking": "Проверка учётной записи…",
+      "readyAnnouncement": "Проверка учётной записи завершена. Введите свой адрес электронной почты для подтверждения.",
+      "blocker": {
+        "manualSupportDetail": "Мы поможем вам удалить её по электронной почте.",
+        "emailSupport": "Написать на help@stably.ai",
+        "ownerTitle": "Вы владелец команды {{name}}",
+        "ownerTitleGeneric": "Вы владелец команды",
+        "memberTitle": "Вы состоите в команде {{name}}",
+        "memberTitleGeneric": "Вы состоите в команде",
+        "ownerDetail": "Назначьте владельцем другого участника и попросите его исключить вас из команды или удалите команду.",
+        "memberDetail": "Попросите администратора команды {{name}} удалить вас из команды, а затем удалите свою учётную запись.",
+        "memberDetailGeneric": "Попросите администратора команды удалить вас из команды, а затем удалите свою учётную запись.",
+        "openTeam": "Открыть команду"
+      },
+      "title": "Удалить учётную запись Orca",
+      "description": "Безвозвратно удаляет вашу учётную запись Orca и её облачные данные.",
+      "triggerButton": "Удалить учётную запись…",
+      "keywords": {
+        "deleteAccount": "удалить учётную запись",
+        "removeAccount": "удалить аккаунт",
+        "erase": "стереть",
+        "closeAccount": "закрыть учётную запись",
+        "gdpr": "GDPR"
+      },
+      "nativeConfirm": {
+        "confirm": "Удалить учётную запись",
+        "cancel": "Отмена",
+        "message": "Удалить учётную запись Orca {{email}}?",
+        "detail": "Ваша облачная учётная запись Orca будет удалена безвозвратно, а вы выйдете из неё на всех устройствах. Это действие нельзя отменить."
       }
     }
   },
@@ -2730,6 +2988,45 @@
           "localBaseRefNotUpdatedDirty": "Незакоммиченные изменения в {{value0}}.",
           "localBaseRefNotUpdatedNotFastForward": "Только локальные коммиты в {{value0}}.",
           "localBaseRefNotUpdatedError": "Ошибка Git.",
+          "localBaseRefLocalOnlyCommits_one": "{{count}} коммит есть только в локальной ветке {{value0}}.",
+          "localBaseRefLocalOnlyCommits_other": "{{count}} коммита есть только в локальной ветке {{value0}}.",
+          "localBaseRefLocalOnlyCommits_few": "{{count}} коммита есть только в локальной ветке {{value0}}.",
+          "localBaseRefLocalOnlyCommits_many": "{{count}} коммитов есть только в локальной ветке {{value0}}.",
+          "localBaseRefSync": "Синхронизировать",
+          "localBaseRefSyncing": "Синхронизация…",
+          "localBaseRefSyncTooltip_one": "Переместить {{count}} коммит в новую ветку, затем привести к состоянию {{value0}}",
+          "localBaseRefSyncTooltip_other": "Переместить {{count}} коммита в новую ветку, затем привести к состоянию {{value0}}",
+          "localBaseRefSyncTooltip_few": "Переместить {{count}} коммита в новую ветку, затем привести к состоянию {{value0}}",
+          "localBaseRefSyncTooltip_many": "Переместить {{count}} коммитов в новую ветку, затем привести к состоянию {{value0}}",
+          "localBaseRefStopChecking": "Больше не проверять {{value0}}",
+          "localBaseRefSynced": "Ветка {{value0}} синхронизирована",
+          "localBaseRefSyncedMoved_one": "В новой ветке {{value0}} находится {{count}} ваш коммит",
+          "localBaseRefSyncedMoved_other": "В новой ветке {{value0}} находятся ваши {{count}} коммита",
+          "localBaseRefSyncedMoved_few": "В новой ветке {{value0}} находятся ваши {{count}} коммита",
+          "localBaseRefSyncedMoved_many": "В новой ветке {{value0}} находятся ваши {{count}} коммитов",
+          "localBaseRefSyncedDetail": "Ветка {{value0}} теперь совпадает с {{value1}}.",
+          "localBaseRefUndo": "Отменить",
+          "localBaseRefUndoing": "Отмена…",
+          "localBaseRefSyncFailed": "Ветка {{value0}} не синхронизирована",
+          "localBaseRefSyncChanged": "Локальная ветка {{value0}} изменилась после этой проверки.",
+          "localBaseRefSyncCheckedOut": "Ветка {{value0}} сейчас извлечена.",
+          "localBaseRefUndoFailed": "Ветка {{value0}} не восстановлена",
+          "localBaseRefUndoUncertainTitle": "Восстановление ветки {{value0}} не подтверждено",
+          "localBaseRefUndoChanged": "Ветка {{value0}} изменилась после синхронизации.",
+          "localBaseRefUndoFailedKept": "Ваши коммиты по-прежнему в ветке {{value0}}.",
+          "localBaseRefSyncedCheckedOutAfter": "Файлы в открытой рабочей копии ветки {{value0}} не изменились.",
+          "localBaseRefRestored": "Ветка {{value0}} восстановлена",
+          "localBaseRefRestoredKept": "Ваши коммиты остаются в ветке {{value0}}",
+          "localBaseRefSyncUncertainTitle": "Синхронизация ветки {{value0}} не подтверждена",
+          "localBaseRefSyncUncertainNamed": "Ваши коммиты могут быть в ветке {{value0}}",
+          "localBaseRefSyncUncertain": "Ваши коммиты могут быть в новой ветке, имя которой начинается с {{value0}}-backup",
+          "localBaseRefChecking": "Проверка…",
+          "localBaseRefCheckAgain": "Проверить снова",
+          "localBaseRefSyncBusy": "Orca ещё завершает другие синхронизации. Повторите попытку.",
+          "localBaseRefUndoUncertain": "В ветке {{value0}} по-прежнему есть ваши коммиты",
+          "localBaseRefSyncUnverifiable": "Orca не удалось подтвердить, что ветка {{value0}} свободна.",
+          "localBaseRefSyncNotEligible": "Локальная ветка {{value0}} больше не подходит для синхронизации.",
+          "localBaseRefUndoUnavailable": "Отмена больше недоступна.",
           "localBaseRefShallowHistoryTitle": "Локальная ветка {{value0}} не обновлена: неполная история",
           "localBaseRefShallowHistoryNamed": "Рабочее пространство «{{value0}}» создано из {{value1}} и работает как обычно. Orca не смогла дополнительно обновить локальную ветку {{value2}}: клон содержит только недавнюю историю, и Git не может подтвердить, что {{value2}} просто отстаёт. Чтобы исправить это для всех новых рабочих пространств, выполните один раз:",
           "localBaseRefShallowHistory": "Рабочее пространство создано из {{value0}} и работает как обычно. Orca не смогла дополнительно обновить локальную ветку {{value1}}: клон содержит только недавнюю историю, и Git не может подтвердить, что {{value1}} просто отстаёт. Чтобы исправить это для всех новых рабочих пространств, выполните один раз:",
@@ -8303,7 +8600,8 @@
           "optionsActiveFilters_few": "Параметры рабочих пространств ({{count}} активных фильтра)",
           "optionsActiveFilters_many": "Параметры рабочих пространств ({{count}} активных фильтров)",
           "optionsFilterCount_few": "Параметры рабочих пространств ({{count}} фильтра)",
-          "optionsFilterCount_many": "Параметры рабочих пространств ({{count}} фильтров)"
+          "optionsFilterCount_many": "Параметры рабочих пространств ({{count}} фильтров)",
+          "clearProjectFilter": "Сбросить фильтр проектов"
         },
         "SshTargetRow": {
           "4677394048": "Подключение…",
@@ -9135,7 +9433,15 @@
           "wslUnverifiableTitle": "Не удалось подтвердить, что дистрибутив WSL {{value0}} запущен",
           "wslRetained": "Показаны рабочие деревья, уже известные Orca. Они обновятся, когда Orca увидит, что дистрибутив запущен.",
           "wslStartAndScan": "Запустить дистрибутив и сканировать",
-          "wslStartAndScanHint": "Нажмите на значок, чтобы запустить дистрибутив и выполнить сканирование снова."
+          "wslStartAndScanHint": "Нажмите на значок, чтобы запустить дистрибутив и выполнить сканирование снова.",
+          "cardTitle": "Не удалось просканировать рабочие деревья",
+          "xcodeLicenseCause": "Примите лицензию Xcode, чтобы запускать Git.",
+          "developerToolsCause": "Отсутствуют инструменты разработчика Apple.",
+          "architectureMismatchCause": "Git несовместим с процессором этого хоста.",
+          "details": "Подробности",
+          "retryButton": "Повторить",
+          "copyDetails": "Скопировать подробности",
+          "copied": "Скопировано"
         },
         "LocalGitToolchainScanBanner": {
           "xcodeLicenseTitle": "Примите лицензию Xcode для работы Git",
@@ -10968,7 +11274,7 @@
           "linearTitle": "Linear",
           "linearDescription": "Как Linear работает в Orca, список настройки, навык агента и примеры запросов.",
           "tasksDescription": "Подключите провайдеров, установите навык Linear и выберите источники на странице задач.",
-          "remoteServersDescription": "Запустите Orca на другом компьютере и работайте на нём отсюда.",
+          "remoteServersDescription": "Работайте на другом компьютере отсюда.",
           "noSettingsFoundForQuery": "Настройки по запросу «{{value0}}» не найдены",
           "045db77e21": "SSH-серверы",
           "c0900fa64a": "Источники задач",
@@ -13958,6 +14264,8 @@
           "updaterNotStartedHelp": "Удалённые обновления отключены: Orca на этом сервере не запустила средство обновления. Перезапустите Orca на сервере и проверьте снова или обновите её там.",
           "headlessServeHelp": "Удалённые обновления отключены: этот сервер запускает orca serve без супервизора обновлений, поэтому не может сам перезапуститься в новой версии. Обновите Orca на сервере, затем перезапустите службу.",
           "systemPackageHelp": "Удалённые обновления отключены: Orca на этом сервере установлена системным пакетом или другим установщиком, который и должен её обновлять. Обновите её тем же способом, например через apt или dnf для .deb или .rpm.",
+          "pinnedUpdateUnsupportedHelp": "Удалённые обновления отключены: этот сервер слишком старый, чтобы применять политику обновлений вашей команды. Один раз обновите Orca на сервере вручную, чтобы включить автоматические обновления.",
+          "updatesDisabledByPolicyHelp": "Удалённые обновления отключены: ваша команда отключила обновления Orca.",
           "devBuildHelp": "Удалённые обновления отключены: на этом сервере работает сборка для разработки. Обновите её из исходного кода.",
           "legacyHelp": "Удалённое обновление этого сервера недоступно. Обновите Orca на самом сервере."
         },
@@ -14400,7 +14708,8 @@
           "keywordSignIn": "вход",
           "keywordSignOut": "выйти",
           "keywordRelay": "ретранслятор",
-          "keywordCloud": "облако"
+          "keywordCloud": "облако",
+          "mdmManaged": "Ваша организация требует входа на этом устройстве."
         },
         "automations": {
           "showButtonDescription": "Показывать ярлык автоматизаций в боковой панели.",
@@ -14882,7 +15191,7 @@
         "wslHostsExperimental": {
           "toggleLabel": "Включить или выключить использование дистрибутивов WSL в качестве серверов",
           "title": "Дистрибутивы WSL как серверы",
-          "description": "Добавьте дистрибутив WSL 2 как сервер. Orca запускает сервер внутри дистрибутива, поэтому Git, файлы и терминалы новых проектов там работают непосредственно в Linux.",
+          "description": "Запустите сервер Orca внутри дистрибутива WSL 2, чтобы работать с Git, файлами и терминалами непосредственно в Linux.",
           "keywordWsl": "wsl",
           "keywordLinux": "linux",
           "keywordDistro": "дистрибутив"
@@ -14890,7 +15199,7 @@
         "wslHosts": {
           "title": "Серверы WSL",
           "experimental": "Экспериментальные",
-          "description": "Orca запускает сервер внутри каждого дистрибутива. Открытие проекта никогда не запускает остановленный дистрибутив: нажмите «Запустить», откройте новый терминал или подключите его здесь.",
+          "description": "Orca запускает сервер внутри каждого дистрибутива. Чтобы запустить остановленный дистрибутив, нажмите «Запустить», откройте терминал или подключите дистрибутив здесь.",
           "add": "Добавить дистрибутив WSL",
           "connect": "Подключиться",
           "forceUpdate": "Принудительно обновить",
@@ -15717,7 +16026,8 @@
             "d84c2f0e61": "Агент запущен, но не удалось закрыть выбранные обсуждения."
           },
           "CreateHostedReviewComposer": {
-            "741ff8a0d2": "Отправить и создать {{value0}}"
+            "741ff8a0d2": "Отправить и создать {{value0}}",
+            "stopGeneratingDetails": "Остановить"
           },
           "FileExplorer": {
             "79b1537dd3": "Выберите рабочее пространство для просмотра файлов",
@@ -17601,6 +17911,11 @@
       },
       "new": {
         "workspace": {
+          "manageSettings": {
+            "discardTitle": "Отменить несохранённые изменения?",
+            "discardForProjectsDescription": "При открытии настроек проекта эта форма закроется, а несохранённые изменения будут потеряны.",
+            "discardForHostsDescription": "При открытии настроек хоста эта форма закроется, а несохранённые изменения будут потеряны."
+          },
           "SetProjectLocationDialog": {
             "title": "Задать расположение проекта",
             "description": "Выберите, где находится {{project}} на {{host}}.",
@@ -18579,7 +18894,9 @@
           "593f2193f6": "Черновик превысил безопасный лимит отображения, но его всё ещё можно сохранить."
         },
         "DiffSectionHeader": {
-          "8915726e93": "Скопировать путь"
+          "8915726e93": "Скопировать путь",
+          "expandSection": "Развернуть {{name}}",
+          "collapseSection": "Свернуть {{name}}"
         },
         "EditorContent": {
           "56dba34e1a": "(редактировать исходный текст)",
@@ -21631,6 +21948,27 @@
         "wslDistro": "Дистрибутив WSL",
         "wslDistroHint": "Дистрибутив Linux на этом ПК"
       },
+      "ManagedSignInGate": {
+        "invalidTitle": "Ошибка политики организации",
+        "invalidDescription": "На этом устройстве недопустимая управляемая конфигурация Orca. Обратитесь к ИТ-администратору, чтобы исправить политику.",
+        "orgMismatchTitle": "Требуется учётная запись организации",
+        "orgMismatchDescription": "Ваша текущая учётная запись не входит в организацию, одобренную для этого устройства. Войдите с одобренной рабочей учётной записью.",
+        "offlineExpiredTitle": "Обновите сеанс организации",
+        "offlineExpiredDescription": "Orca нужно подтвердить сеанс вашей организации онлайн. Подключитесь к интернету и обновите сеанс или войдите снова.",
+        "signInTitle": "Войдите, чтобы пользоваться Orca",
+        "signInDescriptionWithDomain": "Это устройство управляется вашей организацией. Чтобы продолжить, войдите с учётной записью {{domain}}.",
+        "signInDescription": "Это устройство управляется вашей организацией. Чтобы продолжить, войдите с рабочей учётной записью.",
+        "managedBadge": "Под управлением организации",
+        "signedInAs": "Сейчас выполнен вход как {{email}}.",
+        "refreshSession": "Обновить сеанс",
+        "signInAgain": "Войти снова",
+        "signInAction": "Войти через организацию",
+        "signOut": "Выйти",
+        "orgSwitchTitle": "Переключитесь на одобренную организацию",
+        "orgSwitchDescription": "Ваша активная организация не одобрена для этого устройства. Чтобы продолжить, переключитесь на одобренную организацию.",
+        "switchToNamedOrg": "Переключиться на организацию «{{org}}»",
+        "switchOrg": "Переключить организацию"
+      },
       "NativeChatResumeFailureGuidance": {
         "fallbackShort": "Не удалось возобновить.",
         "unconfirmedShort": "Продолжение не подтверждено.",
@@ -21685,7 +22023,9 @@
         "requestedVersionUnavailable": "Программа обновления сервера не предложила запрошенную версию Orca.",
         "updateUnavailable": "Сервер не сообщил о доступном обновлении.",
         "downloadIncomplete": "Загрузка обновления сервера не завершилась.",
-        "reconnectTimeout": "Сервер не подключился заново с обновлённой версией."
+        "reconnectTimeout": "Сервер не подключился заново с обновлённой версией.",
+        "policyBlocked": "Это обновление сервера запрещено вашей текущей политикой обновлений.",
+        "versionMismatch": "Загруженное обновление сервера изменилось перед установкой. Проверьте снова, прежде чем повторять попытку."
       },
       "webRuntimeSession": {
         "remoteHostDisconnected": "Рабочее пространство не подключено к удалённому компьютеру Orca.",
@@ -21959,6 +22299,7 @@
         "theAgent": "Агент",
         "providerStartFailed": "{{agent}} остановился до завершения запуска.",
         "savedConversationMissing": "{{agent}} не удалось найти сохранённую беседу этого чата.",
+        "claudeBackgroundSessionOwned": "Claude уже ведёт этот разговор в фоновой сессии; чтобы продолжить здесь, найдите её с помощью `claude agents` и остановите — это прервёт её работу.",
         "runCommandAgain": "Выполните /{{command}} снова.",
         "sendToTryAgain": "Отправьте сообщение, чтобы повторить попытку.",
         "sendAgainToTryOnceMore": "Отправьте сообщение снова, чтобы повторить попытку.",
@@ -21990,6 +22331,7 @@
         "agentCommandNotRunnable": "В поле «Команда» для {{agent}} в разделе «Настройки → Агенты» нужно указать путь к программе или её имя, по которому Orca сможет её найти, без аргументов и переменных. Измените или сбросьте значение этого поля.",
         "agentCommandFailed": "Поле «Команда» для {{agent}} в разделе «Настройки → Агенты» не запустило {{agent}}: {{detail}}. Измените или сбросьте значение этого поля.",
         "runtimeNotInstalled": "{{agent}} не установлен на компьютере с этим чатом. Установите его из чата в актуальной версии Orca.",
+        "autoPermissionUnavailable": "{{agent}} не предлагает режим «Одобрять за меня» на этом компьютере или для этой учётной записи. Выберите другой режим разрешений и повторите отправку сообщения.",
         "fullAccessAsRoot": "{{agent}} не может работать в режиме «Полный доступ» от root. Выберите для {{agent}} другой режим доступа в разделе «Агенты» настроек компьютера, на котором запущен этот чат, затем начните новый чат.",
         "botToolsNeedStatusHooks": "Ботам {{agent}} нужны «Хуки статуса агентов»: через них инструменты бота действуют от имени бота. Включите их для {{agent}} в разделе «Агенты» настроек, затем начните новый чат.",
         "botToolsGatewayOutdated": "Шлюз {{agent}} всё ещё работает со старой версией плагина Orca, поэтому инструменты этого бота не могут действовать от его имени. Выполните `hermes gateway stop`, затем начните новый чат.",
@@ -22066,6 +22408,8 @@
         "usageLimitResetsAt": "Сброс: {{when}}.",
         "usageLimitSendAfterReset": "После сброса лимита отправьте сообщение, чтобы продолжить.",
         "previousExitUnverifiable": "Не удалось остановить предыдущий {{agent}}.",
+        "sessionBackendChanged": "Изменились параметры входа в Antigravity, поэтому этот чат продолжится в новом разговоре с сохранением предыдущих сообщений.",
+        "sessionRestoredWithHistory": "{{agent}} не удалось снова открыть прежнюю сессию, поэтому этот чат продолжится в новом разговоре с сохранением предыдущих сообщений.",
         "sessionNotRestored": "{{agent}} не смог открыть прежнюю сессию, поэтому чат продолжится в новой. {{agent}} не помнит предыдущие сообщения.",
         "argumentsUnsupportedOption": "Сохранённые аргументы содержат неподдерживаемый параметр {{option}}.",
         "argumentsMissingValue": "В сохранённых аргументах отсутствует значение для {{option}}.",
@@ -22142,6 +22486,7 @@
         "shortenMessage": "Сократите или разделите сообщение и отправьте снова.",
         "optionRejected": "Агент не принял эту настройку.",
         "goalsUnsupported": "Этот агент не поддерживает цели.",
+        "goalsDisabled": "Цели отключены в конфигурации этого агента, поэтому цель не изменена.",
         "agentRefused": "Агент отклонил запрос.",
         "ownerUnproven": "Предыдущий агент этого чата может всё ещё работать.",
         "reopenChat": "Откройте чат заново для повторной проверки.",
@@ -22192,7 +22537,9 @@
         "changedFiles_other": "Изменено {{count}} файла",
         "showMoreFiles": "Показать ещё: {{count}}",
         "hide": "Скрыть",
-        "hidden": "Orca больше не будет показывать изменения за ход"
+        "hidden": "Orca больше не будет показывать изменения за ход",
+        "showDiff": "Показать изменения: {{path}}",
+        "deleted": "Удалён"
       },
       "receipt": {
         "unavailable": "Выбранный ответ недоступен",
@@ -22246,7 +22593,8 @@
         "antigravityOutdated": "Версия Antigravity CLI ниже 1.5.15. Фоновый субагент может быть остановлен, когда этот чат простаивает, а завершённая фоновая команда может не отображаться до вашего следующего сообщения. Выполните \"agy update\" и начните новый чат.",
         "antigravityUpdated": "Antigravity CLI обновлён. Начните новый чат, чтобы использовать новую версию.",
         "orcaStopReboot": "{{machine}} перезагрузился во время этого ответа.",
-        "orcaStopRebootUnnamed": "Удалённый сервер перезагрузился во время этого ответа."
+        "orcaStopRebootUnnamed": "Удалённый сервер перезагрузился во время этого ответа.",
+        "harnessSwitched": "Переключено с {{from}} на {{to}}"
       },
       "composer": {
         "planMode": "Планирование",
@@ -22544,6 +22892,7 @@
         "runLiveAgent_other": "Запускается {{count}} агента",
         "runLivePlan_few": "Обновляет план {{count}} раза",
         "runLivePlan_many": "Обновляет план {{count}} раз",
+        "openCurrentFile": "{{action}} (текущая версия)",
         "runLivePlan_other": "Обновляет план {{count}} раза",
         "runLivePlan_one": "Обновляет план {{count}} раз",
         "runLiveTool_one": "Использует {{count}} инструмент",
@@ -22665,6 +23014,7 @@
       "find": {
         "label": "Найти в чате",
         "noResults": "Ничего не найдено",
+        "incomplete": "Поиск по чату не завершён",
         "previousMatch": "Предыдущее совпадение",
         "nextMatch": "Следующее совпадение",
         "close": "Закрыть"
@@ -22924,6 +23274,12 @@
         "senderNotRunning": "{{name}} больше не работает. Запустите нового агента через боковую панель, чтобы продолжить работу.",
         "unnamedSenderSubject": "Агент",
         "open": "Открыть {{name}}",
+        "foldedCount": "Сообщений: {{count}}",
+        "foldedCount_one": "{{count}} сообщение",
+        "foldedCount_other": "{{count}} сообщения",
+        "foldedCount_few": "{{count}} сообщения",
+        "foldedCount_many": "{{count}} сообщений",
+        "foldedSinglePreview": "{{subject}} и ещё {{more}}",
         "row": {
           "started": "Запущено",
           "forItems": "для",
@@ -22977,7 +23333,8 @@
         "notFound": "Файл не найден: {{value0}}",
         "unverifiable": "Не удалось проверить {{value0}}: {{value1}}",
         "unresolved": "Не удалось найти {{value0}} в этом рабочем пространстве",
-        "folderUnavailable": "Этот компьютер не может открыть папку {{value0}}"
+        "folderUnavailable": "Этот компьютер не может открыть папку {{value0}}",
+        "orcaBrowserFailed": "Не удалось открыть {{value0}} в браузере Orca"
       },
       "contextUsage": {
         "label": "Контекст: {{used}} из {{window}} токенов, использовано {{percent}}%",
@@ -23284,7 +23641,8 @@
         "unavailable": "Нет предпросмотра для этой страницы."
       },
       "workers": {
-        "stopUnconfirmed": "Orca не удалось подтвердить остановку исполнителя."
+        "stopUnconfirmed": "Orca не удалось подтвердить остановку исполнителя.",
+        "stopHelperUnconfirmed": "Orca не удалось подтвердить остановку помощника, которого использует {{agent}}."
       },
       "connectorAsker": {
         "anApp": "Приложение",
@@ -23401,7 +23759,12 @@
         "deleted": "Создан, затем удалён",
         "does": "Делает",
         "willPropose": "Предложит",
-        "details": "Подробности: {{name}}"
+        "details": "Подробности: {{name}}",
+        "runsOn": "Работает на {{agent}}",
+        "runsOnLike": "Работает на {{agent}}, как и {{bot}}",
+        "asksFor": "Запрашивает {{agent}}",
+        "agentUnavailable": "Запрашивает {{agent}} · {{reason}}. Отредактируйте, чтобы выбрать агента.",
+        "agentOff": "Отключён в настройках агентов"
       },
       "usage": {
         "description": "Показать использование для учётной записи Codex этого чата",
@@ -23467,6 +23830,9 @@
         "openAgain": "Открыть снова",
         "finished": "Вход завершён",
         "finishedWith": "Вход завершён · {{message}}"
+      },
+      "attachment": {
+        "preview": "Просмотреть вложение"
       },
       "offerCard": {
         "notNow": "Не сейчас",
@@ -23724,6 +24090,7 @@
       },
       "workerDock": {
         "commandOutputPending": "Вывода пока нет.",
+        "copyCommand": "Копировать команду",
         "notNow": "Не сейчас",
         "retry": "Повторить",
         "dismiss": "Скрыть",
@@ -23736,7 +24103,10 @@
         "clearAllLabel_other": "Очистить всех исполнителей с ошибками ({{count}})",
         "loadingWorker": "Загрузка исполнителя…",
         "resultUnavailable": "Результат исполнителя недоступен",
+        "subagentResultUnavailable": "Результат дочернего агента недоступен",
         "workersRegion": "Исполнители",
+        "subagentsRegion": "Дочерние агенты",
+        "workersAndSubagentsRegion": "Исполнители и дочерние агенты",
         "clearName": "Очистить {{name}}",
         "stopUnavailable": "Остановить {{name}} · {{title}}: недоступно · {{reason}}",
         "stopName": "Остановить {{name}} · {{title}}",
@@ -23753,7 +24123,7 @@
         "unavailableState": "Статус недоступен",
         "needsYou": "Ждёт вашего ответа",
         "worker": "Исполнитель",
-        "agent": "Агент",
+        "agent": "Дочерний агент",
         "command": "Команда",
         "workflow": "Процесс",
         "monitor": "Наблюдение",
@@ -23761,6 +24131,10 @@
         "workerCount_one": "{{count}} исполнитель",
         "workerCount_few": "{{count}} исполнителя",
         "workerCount_many": "{{count}} исполнителей",
+        "subagentCount_one": "{{count}} дочерний агент",
+        "subagentCount_other": "{{count}} дочернего агента",
+        "subagentCount_few": "{{count}} дочерних агента",
+        "subagentCount_many": "{{count}} дочерних агентов",
         "workerCount_other": "{{count}} исполнителя",
         "failedCount": "С ошибками: {{count}}",
         "needsYouCount": "Ждут вашего ответа: {{count}}",
@@ -23791,6 +24165,8 @@
         "commandCount_many": "{{count}} команд",
         "commandCount_other": "{{count}} команды",
         "mixedRegion": "Исполнители и фоновые команды",
+        "subagentsAndCommandsRegion": "Дочерние агенты и фоновые команды",
+        "allMixedRegion": "Исполнители, дочерние агенты и фоновые команды",
         "commandsRegion": "Фоновые команды",
         "stopSubagentsAndCommands": "Остановить субагентов и команды",
         "workersKeepRunning": "Исполнители продолжат работу",
@@ -23822,6 +24198,9 @@
         "sampleCall": "Пример вызова",
         "sampleNote": "Выполняет настоящий запуск",
         "send": "Отправить"
+      },
+      "harnessSwitch": {
+        "pendingNextTurn": "Переключение на {{agent}} при отправке следующего сообщения"
       },
       "automationSaved": {
         "resultsInRuns": "результаты в каждом запуске",
@@ -23982,7 +24361,9 @@
           "plugin": "Плагин",
           "session": "Сессия"
         },
-        "stillFailing": "После переподключения ошибка не исчезла."
+        "stillFailing": "После переподключения ошибка не исчезла.",
+        "checking": "Проверка…",
+        "notAvailable": "Недоступно для этого чата"
       },
       "tidyUp": {
         "tidiedMemory": "Память упорядочена",
@@ -24273,7 +24654,11 @@
           },
           "ignoredFilesBlocker": "Игнорируемые локальные файлы",
           "ignoredFilesNamed": "Игнорируемые файлы: {{value0}}",
-          "ignoredFilesUnchecked": "Игнорируемые файлы проверены не полностью"
+          "ignoredFilesUnchecked": "Игнорируемые файлы проверены не полностью",
+          "botWorkActiveBlocker": "Работа бота не завершена",
+          "botWorkspaceSharedBlocker": "Нужно боту",
+          "botStorageUnverifiedBlocker": "Состояние бота не проверено",
+          "openPrBlocker": "Открытый пул-реквест"
         },
         "confirm": {
           "title_one": "Удалить {{count}} рабочее пространство?",
@@ -24330,6 +24715,8 @@
         "runCard": {
           "title": "Удаление рабочих пространств",
           "progress": "{{done}}/{{total}}",
+          "minimize": "Свернуть",
+          "restoreAria": "Удаление рабочих пространств {{done}}/{{total}}",
           "dismiss": "Закрыть",
           "show": "Показать"
         },
@@ -24580,7 +24967,12 @@
         "promptSuggestionsTitle": "Предлагаемые промпты",
         "promptSuggestionsCopy": "После ответа Claude или Codex вариант вашего следующего сообщения появляется в пустом поле ввода. Нажмите Tab, чтобы использовать его. Каждый вариант — это дополнительный запрос, который учитывается в вашем использовании этого агента.",
         "promptSuggestionsSearchNext": "следующий промпт",
-        "promptSuggestionsSearchGhost": "призрачный текст"
+        "promptSuggestionsSearchGhost": "призрачный текст",
+        "displayFolderAndBranchDetailsTitle": "Показывать сведения о папке и ветке",
+        "composerDetailsSearchComposer": "поле сообщения",
+        "composerDetailsSearchRow": "нижняя строка",
+        "composerDetailsSearchBranch": "ветка",
+        "composerDetailsSearchFolder": "папка"
       },
       "voice": {
         "dictationLanguage": {
@@ -24835,7 +25227,9 @@
           "matchesCount_many": "Сейчас подходит {{count}} рабочих пространств",
           "matchesCount_other": "Сейчас подходит рабочих пространств: {{count}}",
           "checking": "Проверка подходящих рабочих пространств…",
-          "checkFailed": "Не удалось проверить, какие рабочие пространства подходят."
+          "checkFailed": "Не удалось проверить, какие рабочие пространства подходят.",
+          "botWorkspaces": "Удалять завершённые рабочие пространства ботов",
+          "botWorkspacesDescription": "Временные рабочие пространства, созданные ботом, после завершения его работы, если при этом не будут потеряны локальные данные."
         },
         "protection": {
           "title": "Защита",
@@ -24896,7 +25290,8 @@
           "inactive": "Неактивно",
           "automationRun": "Запуск автоматизации",
           "orchestrationWorker": "Исполнитель оркестрации",
-          "mergedNumber": "{{label}} · #{{number}}"
+          "mergedNumber": "{{label}} · #{{number}}",
+          "botWorkspace": "Рабочее пространство бота"
         },
         "keep": {
           "pinned": "Закреплено",
@@ -24919,7 +25314,11 @@
           "notRemovable": "Основное рабочее пространство или проект-папка",
           "projectOff": "Очистка для этого проекта выключена",
           "rulesOff": "Нет включённых правил",
-          "withDetail": "{{cause}} · {{detail}}"
+          "withDetail": "{{cause}} · {{detail}}",
+          "botWorkActive": "Работа бота ещё не завершена",
+          "botWorkspaceShared": "Ещё нужно боту",
+          "botStorageUnverified": "Не удалось проверить состояние бота",
+          "openPr": "Пул-реквест ещё открыт"
         },
         "trigger": {
           "startup": "При запуске",
@@ -24948,7 +25347,8 @@
           "automaticDescription": "Включена ли автоматическая очистка, когда она запустится в следующий раз, и запуск правил сейчас.",
           "runRulesNow": "применить правила сейчас",
           "cleanUpNow": "очистить сейчас",
-          "schedule": "расписание"
+          "schedule": "расписание",
+          "bots": "боты"
         },
         "status": {
           "lastRunFailed": "Последний запуск ({{when}}) не удалось завершить: {{error}}",
@@ -24987,7 +25387,8 @@
           "inactive": "Удалять неактивные",
           "automationRuns": "Рабочие пространства автоматизаций",
           "orchestrationWorkers": "Исполнители оркестрации",
-          "off": "Выкл."
+          "off": "Выкл.",
+          "botWorkspaces": "Завершённые рабочие пространства ботов"
         },
         "disableIgnoredFiles": {
           "title": "Выключить защиту игнорируемых файлов?",
@@ -25823,6 +26224,7 @@
       "authRequiredBitbucket": "Вход в Bitbucket не выполнен. Следующий шаг: подключите Bitbucket в разделе «Настройки > Интеграции» или задайте ORCA_BITBUCKET_* в этом окружении.",
       "authRequiredCommand": "Вход в {{providerName}} не выполнен. Следующий шаг: выполните {{command}} в этом окружении.",
       "authRequiredVariable": "Вход в {{providerName}} не выполнен. Следующий шаг: задайте {{variable}} в этом окружении.",
+      "authRequiredGitea": "Вход в Gitea не выполнен. Следующий шаг: задайте ORCA_GITEA_TOKEN и URL сервера Gitea в разделе «Настройки > Интеграции» (или ORCA_GITEA_API_BASE_URL) в этом окружении.",
       "baseNotOnRemote": "базовая ветка ещё не отправлена в удалённый репозиторий. Выберите отправленную базовую ветку или сначала отправьте эту.",
       "branchChanged": "вернитесь на выбранную ветку, прежде чем создать {{reviewLabel}}.",
       "branchStatusUnverified": "не удалось проверить состояние ветки. Обновите данные управления версиями и повторите попытку.",
@@ -25846,6 +26248,7 @@
       "signInHintBitbucket": "Подключите Bitbucket в разделе «Настройки > Интеграции»",
       "signInHintCommand": "Выполните {{command}} в этом окружении",
       "signInHintVariable": "Задайте {{variable}} в этом окружении",
+      "signInHintGitea": "Задайте ORCA_GITEA_TOKEN и URL сервера Gitea в разделе «Настройки > Интеграции»",
       "unsupportedProvider": "Чтобы создать {{reviewLabel}}, нужен удалённый репозиторий на {{providerName}}.",
       "withDetail": "Не удалось создать {{shortLabel}}: {{detail}}",
       "stacked": {
@@ -26314,7 +26717,8 @@
     "cancel": "Отмена",
     "unassigned": "Не назначено",
     "copy": "Копировать",
-    "delete": "Удалить"
+    "delete": "Удалить",
+    "close": "Закрыть"
   },
   "terminal": {
     "recentImages": {
@@ -26704,6 +27108,7 @@
         "reasonOwnFolder": "Использует вашу папку Claude",
         "reasonUnknownAccount": "Учётная запись неизвестна",
         "reasonNoSession": "Нельзя продолжить",
+        "reasonHooksOff": "Хуки статуса Claude выключены",
         "notMovedOne": "Ещё одна сессия не перенесена.",
         "notMovedOther": "Другие сессии не перенесены: {{count}}.",
         "review": "Проверить",
@@ -26872,7 +27277,8 @@
         "uncommittedPlusShort_one": "{{count}}+ не зафиксир.",
         "uncommittedPlusShort_other": "{{count}}+ не зафиксир.",
         "uncommittedPlusShort_few": "{{count}}+ не зафиксир.",
-        "uncommittedPlusShort_many": "{{count}}+ не зафиксир."
+        "uncommittedPlusShort_many": "{{count}}+ не зафиксир.",
+        "uncommittedPlusShort": "{{count}}+ незафиксированных"
       },
       "unsavedSuffix": "(не сохранено)",
       "onHost": "На {{host}}",
@@ -26909,6 +27315,7 @@
       "notCheckedCount_other": "{{count}} не проверено",
       "notCheckedCount_few": "{{count}} не проверено",
       "notCheckedCount_many": "{{count}} не проверено",
+      "notCheckedCount": "{{count}} не проверено",
       "lockedWithReason": "Заблокировано Git ({{reason}}). Выполните git worktree unlock <worktree-path> и повторите попытку.",
       "lockedNoReason": "Заблокировано Git. Выполните git worktree unlock <worktree-path> и повторите попытку.",
       "reason": {
@@ -27392,6 +27799,9 @@
       "linkedAndScannedCount_one": "{{size}} в связанных рабочих деревьях · {{count}} рабочее пространство",
       "linkedAndScannedCount_few": "{{size}} в связанных рабочих деревьях · {{count}} рабочих пространства",
       "linkedAndScannedCount_many": "{{size}} в связанных рабочих деревьях · {{count}} рабочих пространств",
+      "rescan": "Пересканировать",
+      "notScanned": "Не проверено",
+      "scanFailed": "Ошибка сканирования",
       "linkedAndScannedCount_other": "{{size}} в связанных рабочих деревьях · {{count}} рабочего пространства"
     },
     "savedScan": {
@@ -27488,7 +27898,39 @@
       "endHint": "Завершить этот терминал и его дочерние процессы.",
       "claimed": "Этим терминалом теперь владеет агент. Обновите данные перед повторной попыткой.",
       "attached": "К этому терминалу теперь подключён клиент. Обновите данные перед повторной попыткой.",
-      "unverifiableEnd": "Невозможно проверить: компьютер не подтвердил результат. Терминал может продолжать работать."
+      "unverifiableEnd": "Невозможно проверить: компьютер не подтвердил результат. Терминал может продолжать работать.",
+      "agentRunning": "Агент работает",
+      "workStarted": "Началась работа. Снова нажмите «Завершить все», чтобы просмотреть.",
+      "project": "Проект",
+      "process": "Последний замеченный процесс",
+      "notInTab": "Не во вкладке",
+      "count_one": "{{count}} PTY",
+      "count_other": "{{count}} PTY",
+      "count_few": "{{count}} PTY",
+      "count_many": "{{count}} PTY",
+      "endAllNamed": "Завершить все PTY в группе «{{group}}»",
+      "endAll": "Завершить все",
+      "endAllConfirmTitle": "Завершить все терминалы?",
+      "endAllRunningCount_one": "В {{count}} сессии запущен агент или другая программа.",
+      "endAllRunningCount_other": "В {{count}} сессии запущены агенты или другие программы.",
+      "endAllRunningCount_few": "В {{count}} сессиях запущены агенты или другие программы.",
+      "endAllRunningCount_many": "В {{count}} сессиях запущены агенты или другие программы.",
+      "endAllUnverifiableCount_one": "Не удалось проверить, выполняется ли работа в {{count}} терминале.",
+      "endAllUnverifiableCount_other": "Не удалось проверить, выполняется ли работа в {{count}} терминала.",
+      "endAllUnverifiableCount_few": "Не удалось проверить, выполняется ли работа в {{count}} терминалах.",
+      "endAllUnverifiableCount_many": "Не удалось проверить, выполняется ли работа в {{count}} терминалах.",
+      "checkingProcesses": "Проверка процессов…",
+      "endAllConfirmWarning": "Завершение этих терминалов остановит их процессы, и несохранённая работа может быть потеряна.",
+      "refreshFailed": "Не удалось обновить. Показан последний известный список PTY.",
+      "selected": "Выбрано",
+      "selectedCount": "Выбрано: {{count}}",
+      "clearSelection": "Снять выделение",
+      "endCount": "Завершить {{count}}",
+      "notEnded": "Не завершён",
+      "endRefusedCount_one": "Не удалось завершить {{count}} терминал.",
+      "endRefusedCount_other": "Не удалось завершить {{count}} терминала.",
+      "endRefusedCount_few": "Не удалось завершить {{count}} терминала.",
+      "endRefusedCount_many": "Не удалось завершить {{count}} терминалов."
     },
     "resources": "Ресурсы",
     "ptys": "PTY",
@@ -27509,7 +27951,21 @@
       "tooltip": "Чат {{agent}}, включая запущенные в нём процессы"
     },
     "browserProcesses": "Вкладки браузера",
-    "sharedAgentProcesses": "Общие процессы агентов"
+    "sharedAgentProcesses": "Общие процессы агентов",
+    "moreActions": "Другие действия",
+    "homeFolder": "Домашняя папка",
+    "stale": "Устарело",
+    "restartLocalMenu": "Перезапустить локальный демон…",
+    "noWorkspacesRunning": "Нет запущенных рабочих пространств и агентов",
+    "terminalsWithNoTab_one": "{{count}} терминал без вкладки",
+    "terminalsWithNoTab_other": "{{count}} терминала без вкладки",
+    "terminalsWithNoTab_few": "{{count}} терминала без вкладки",
+    "terminalsWithNoTab_many": "{{count}} терминалов без вкладки",
+    "endTerminalsWithNoTab_one": "Завершить {{count}} терминал без вкладки",
+    "endTerminalsWithNoTab_other": "Завершить {{count}} терминала без вкладок",
+    "endTerminalsWithNoTab_few": "Завершить {{count}} терминала без вкладок",
+    "endTerminalsWithNoTab_many": "Завершить {{count}} терминалов без вкладок",
+    "killAllSessionsMenu": "Завершить все сессии…"
   },
   "browserExtensions": {
     "install": {
@@ -29067,7 +29523,9 @@
       },
       "hostSleeping": "Спит · проснётся при использовании",
       "wslWaking": "Пробуждение {{distro}}…",
-      "hostWaking": "Пробуждение…"
+      "hostWaking": "Пробуждение…",
+      "agentAsked": "Бот {{bot}} запросил агента {{agent}}.",
+      "agentAskedUnavailable": "Бот {{bot}} запросил агента {{agent}}, но этот компьютер не может его запустить."
     },
     "apps": {
       "close": "Закрыть",
@@ -29499,7 +29957,8 @@
         "placeholder": "Чего ждёт",
         "keep": "Отмена",
         "confirm": "Отметить ожидание"
-      }
+      },
+      "chatDeletedFallback": "Исходный чат удалён. Откроется главный чат."
     },
     "hover": {
       "asksQuestion": "Ожидает вашего ответа",
@@ -30136,7 +30595,9 @@
         "connectAnother": "Подключить другое рабочее пространство Slack",
         "connect": "Подключить Slack",
         "openInSlack": "Написать ему в Slack",
-        "cancel": "Отмена"
+        "cancel": "Отмена",
+        "prepare": "Продолжите, чтобы настроить приложение Slack этого бота, а затем одобрите его в Slack.",
+        "continue": "Продолжить настройку"
       },
       "connection": {
         "appSettings": "Настройки приложения Slack",
@@ -30158,7 +30619,7 @@
         "step1": "В настройках приложений Slack найдите «Your App Configuration Tokens» и выберите Generate Token.",
         "step2": "Выберите рабочее пространство для вашего бота.",
         "step3": "Скопируйте Refresh Token и вставьте его ниже.",
-        "kept": "Orca Cloud хранит этот токен в зашифрованном виде, поэтому для следующих ботов в этом рабочем пространстве будет достаточно одного щелчка.",
+        "kept": "Orca Cloud хранит этот токен в зашифрованном виде, чтобы ваши следующие боты в этом рабочем пространстве могли использовать его повторно.",
         "label": "Токен обновления конфигурации",
         "accessPasted": "Это Access Token. Скопируйте Refresh Token, который находится рядом.",
         "openSettings": "Открыть настройки приложения Slack",
@@ -30228,7 +30689,7 @@
         "why": "Slack перестал принимать сохранённый токен этого рабочего пространства.",
         "submit": "Подключиться снова",
         "about": "О токенах Slack",
-        "kept": "Orca Cloud хранит новый токен в зашифрованном виде, поэтому следующие боты здесь подключаются одним нажатием.",
+        "kept": "Orca Cloud хранит новый токен в зашифрованном виде, чтобы его могли повторно использовать боты, которых вы создадите здесь.",
         "mineMac": "Срок действия токена этого Mac истёк. Вставьте новый.",
         "mine": "Срок действия токена этого компьютера истёк. Вставьте новый.",
         "paste": "Вставьте новый токен, чтобы переподключиться.",
@@ -30241,9 +30702,9 @@
       },
       "problem": {
         "reconnecting": "Ожидание переподключения {{host}}…",
-        "reconnectingNext": "Настройка Slack автоматически начнётся заново, когда {{host}} снова будет на связи. Начинать сначала или вставлять токен не нужно.",
+        "reconnectingNext": "Orca повторно проверит Slack, когда {{host}} снова будет на связи.",
         "offline": "Orca не может связаться с {{host}}.",
-        "offlineNext": "Убедитесь, что Orca запущена на {{host}}, затем переподключитесь. Настройка Slack начнётся заново, когда {{host}} снова будет на связи.",
+        "offlineNext": "Убедитесь, что Orca запущена на {{host}}, затем переподключитесь. Orca повторно проверит Slack, когда {{host}} снова будет на связи.",
         "otherUser": "Подключение одобрила другая учётная запись Slack.",
         "otherUserNext": "Ссылку Slack одобрил человек, вошедший в другую учётную запись Slack, поэтому {{bot}} не может действовать от вашего имени. Получите новую ссылку и одобрите её, войдя в свою учётную запись Slack.",
         "expired": "Вход в Slack не завершён.",
@@ -30302,7 +30763,9 @@
       "missing": "Этот разговор не открыт на этом компьютере.",
       "unreachable": "Не удалось связаться с {{hosts}}. Бот может быть там; откройте ссылку снова, когда связь восстановится.",
       "pick": "Бот для этой ссылки есть более чем на одном компьютере: {{hosts}}. Откройте его из боковой панели.",
-      "updateNeeded": "Обновите Orca на {{hosts}}, чтобы открыть этого бота здесь."
+      "updateNeeded": "Обновите Orca на {{hosts}}, чтобы открыть этого бота здесь.",
+      "itemMissing": "Этого элемента нет на этом компьютере.",
+      "itemNotOwner": "Эта работа отслеживается в Orca её владельца. Открыть её может только владелец агента."
     },
     "chatOpen": {
       "homeDidNotLoad": "Не удалось загрузить домашнее рабочее пространство бота."
@@ -31102,6 +31565,7 @@
       "until": "До {{time}}"
     },
     "failures": {
+      "itemsReadOnly": "Эта версия Orca более ранняя, чем та, что последней изменила ваши элементы. Обновите Orca, чтобы их редактировать.",
       "lookUnfinished": "Последний осмотр не завершился.",
       "lookTimedOut": "Последний осмотр остановлен через {{minutes}} мин.",
       "lookInterrupted": "Orca остановилась во время последнего осмотра.",
@@ -31532,8 +31996,11 @@
       "sortManualDescription": "Перетаскивайте ботов, чтобы расставить их. Новые боты попадают наверх.",
       "sortSmartDescription": "Сначала боты, которые ждут вас, затем по недавней активности.",
       "hidePaused": "Скрыть приостановленных ботов",
+      "hideSleepingBots": "Скрыть спящих ботов",
+      "hideSleepingBotsAria": "Скрыть ботов, у которых нет ничего запущенного, ожидающего вас или непрочитанного",
       "hideSleepingWorkers": "Скрыть спящих исполнителей",
-      "hideSleepingWorkersAria": "Скрыть рабочие пространства исполнителей бота, в которых ничего не запущено"
+      "hideSleepingWorkersAria": "Скрыть рабочие пространства исполнителей бота, в которых ничего не запущено",
+      "noneMatch": "Нет ботов, соответствующих этим фильтрам."
     },
     "toolApp": {
       "address": "Адрес",
@@ -31689,7 +32156,8 @@
         "expired": "Срок входа истёк. Попробуйте ещё раз.",
         "couldNotSignIn": "Не удалось войти. Попробуйте ещё раз."
       }
-    }
+    },
+    "offline": "Не в сети"
   },
   "plugins": {
     "blockedByTeam": "Заблокировано вашей командой.",
@@ -32020,6 +32488,12 @@
     "browseOnline": "Обзор",
     "browseOnlineLabel": "Просмотреть переводы сообщества на orca.dev (откроется в браузере)"
   },
+  "files": {
+    "changedFile": {
+      "openInOrcaBrowserToSide": "Открыть в браузере Orca сбоку",
+      "openMarkdownPreviewToSide": "Открыть предпросмотр Markdown сбоку"
+    }
+  },
   "agentCliUpdate": {
     "updating": "Обновление…",
     "tryAgain": "Повторить попытку",
@@ -32089,6 +32563,9 @@
     "toastFailedCount_other": "Неудачных обновлений: {{count}}",
     "toastClose": "Закрыть",
     "queued": "В очереди",
+    "sectionHeading": "CLI",
+    "failedStatus": "Ошибка",
+    "cliOnHost": "{{cli}} на хосте «{{host}}»",
     "unreadAfterUpdate": "После обновления Orca не удалось прочитать версию из {{location}}.",
     "readsVersion": "Orca видит {{agent}} {{version}} в {{location}}.",
     "readsBehindLatest": "Orca видит {{agent}} {{version}} в {{location}}; последняя версия — {{latest}}."
@@ -32178,6 +32655,97 @@
     "caughtUpDetail": "Здесь появляются агенты, ожидающие вас, боты с задачами для вас и завершённая работа. Работающие агенты остаются на карточках рабочих пространств.",
     "itemNeedsYou": "Ждёт вас",
     "accessContextExpires": "Запрос доступа · {{source}} · Истекает через {{left}}",
-    "toDo": "К действию"
+    "toDo": "К действию",
+    "openInBotMacHint": "Открыть в боте (⌘-щелчок)",
+    "openInBotOtherHint": "Открыть в боте (Ctrl-щелчок)",
+    "openInBot": "Открыть в боте",
+    "showRead": "Показать прочитанные события",
+    "select": "Выбрать",
+    "markRead": "Отметить как прочитанное",
+    "markUnread": "Отметить как непрочитанное",
+    "clear": "Убрать",
+    "selectRows": "Выбрать строки",
+    "selectMenu": "Выбрать по условию",
+    "pickAll": "Все",
+    "pickNone": "Ни одного",
+    "pickRead": "Прочитанные",
+    "pickUnread": "Непрочитанные",
+    "pickedCount": "Выбрано: {{count}}",
+    "unreads": "Непрочитанные",
+    "rowUnread": "Не прочитано",
+    "rowRead": "Прочитано",
+    "noMatchingActivity": "Нет подходящих событий",
+    "clearFilters": "Сбросить фильтры",
+    "statusAll": "Все",
+    "statusAttention": "Ждёт вас",
+    "statusDone": "Готово",
+    "statusFailed": "Ошибка",
+    "filterByStatus": "Фильтр по статусу",
+    "statusAllFull": "Все статусы",
+    "search": "Поиск по событиям",
+    "searchPlaceholder": "Фильтр событий…",
+    "clearSearch": "Очистить поиск",
+    "filterByStatusActive": "Фильтр: {{status}}"
+  },
+  "agentHookConsent": {
+    "settings": {
+      "removeWslUnavailable": "Удаление пока недоступно для WSL"
+    }
+  },
+  "statusBar": {
+    "attention": {
+      "agents": "Агенты",
+      "updates": "Обновления",
+      "resume": "Возобновить",
+      "resumeAll": "Возобновить все",
+      "retry": "Повторить",
+      "open": "Открыть",
+      "orca": "Orca",
+      "servers": "Серверы",
+      "skills": "Навыки",
+      "resumingProgress": "Возобновление {{done}}/{{total}}",
+      "updatesCount_one": "{{count}} обновление",
+      "updatesCount_other": "{{count}} обновления",
+      "updatesCount_few": "{{count}} обновления",
+      "updatesCount_many": "{{count}} обновлений",
+      "ariaWithMore": "{{headline}}, есть и другие ожидающие",
+      "popoverLabel": "Агенты и обновления",
+      "actionFor": "{{action}}, {{name}}",
+      "toCheck_one": "Проверить: {{count}}",
+      "toCheck_other": "Проверить: {{count}}",
+      "toCheck_few": "Проверить: {{count}}",
+      "toCheck_many": "Проверить: {{count}}",
+      "failed_one": "С ошибкой: {{count}}",
+      "failed_other": "С ошибкой: {{count}}",
+      "failed_few": "С ошибкой: {{count}}",
+      "failed_many": "С ошибкой: {{count}}",
+      "resumed_one": "Возобновлено: {{count}}",
+      "resumed_other": "Возобновлено: {{count}}",
+      "resumed_few": "Возобновлено: {{count}}",
+      "resumed_many": "Возобновлено: {{count}}",
+      "showAgents": "Показать агентов",
+      "updatesNeedAttention_one": "{{count}} обновление требует внимания",
+      "updatesNeedAttention_other": "{{count}} обновления требуют внимания",
+      "updatesNeedAttention_few": "{{count}} обновления требуют внимания",
+      "updatesNeedAttention_many": "{{count}} обновлений требуют внимания",
+      "updatesWithAttention": "{{updates}}, {{attention}}",
+      "needAttention_one": "{{count}} требует внимания",
+      "needAttention_other": "{{count}} требуют внимания",
+      "needAttention_few": "{{count}} требуют внимания",
+      "needAttention_many": "{{count}} требуют внимания",
+      "busy": "Занято",
+      "busyOn": "Занято: {{names}}"
+    }
+  },
+  "orchestration": {
+    "progressNote": {
+      "earlierSuffix": "(более ранняя заметка)",
+      "fromSuffix": "(заметка от {{clock}})"
+    }
+  },
+  "workspaceCleanup": {
+    "removal": {
+      "replacementCheckoutKept": "Эту папку теперь использует новая рабочая копия, поэтому папка сохранена"
+    }
   }
 }
