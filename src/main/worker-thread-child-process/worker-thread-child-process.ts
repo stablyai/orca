@@ -15,10 +15,11 @@ import type {
 import {
   isWorkerChildStdinWriteError,
   toWorkerChildError,
+  wallClockLeadMs,
   WorkerThreadChildProcess
 } from './worker-thread-child-stdin'
 
-export { isWorkerChildStdinWriteError, WorkerThreadChildProcess }
+export { isWorkerChildStdinWriteError, wallClockLeadMs, WorkerThreadChildProcess }
 
 // #27362: Windows code-integrity hashing can block CreateProcessW for seconds on the calling loop. Spawn in a worker and fail closed if unavailable (#11161).
 

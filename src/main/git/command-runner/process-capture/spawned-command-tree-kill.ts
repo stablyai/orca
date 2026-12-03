@@ -85,8 +85,10 @@ export function reportWhenAbandonedRootEnds(
   const pid = child.pid
   // Bound at spawn only: after worker loss the pid may already name another process.
   const creationTimeMs = readBoundCreationTime(child)
+  const wallClockLeadAtSpawnMs =
+    child instanceof WorkerThreadChildProcess ? child.wallClockLeadAtSpawnMs : undefined
   const rootEnded = (): Promise<boolean> =>
-    pid ? abandonedRootHasEnded(pid, creationTimeMs) : Promise.resolve(true)
+    pid ? abandonedRootHasEnded(pid, creationTimeMs, wallClockLeadAtSpawnMs) : Promise.resolve(true)
   void proven.then(async (ended) => {
     if (ended || (await rootEnded())) {
       onTerminated()
