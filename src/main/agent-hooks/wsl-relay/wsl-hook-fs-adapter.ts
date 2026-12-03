@@ -12,10 +12,14 @@ import {
   WSL_HOOK_FS_METHODS,
   type WslFsResult
 } from '../../../shared/agent-hook-listener/transport/wsl-hook-relay-contract'
-import type { AgentHookInstallStatus } from '../../../shared/agent-hook-listener/configuration/agent-hook-types'
+import type {
+  AgentHookInstallStatus,
+  AgentHookTarget
+} from '../../../shared/agent-hook-listener/configuration/agent-hook-types'
+import { isAgentStatusHooksEnabledForAgent } from '../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 
 export async function installWslGuestHooks(options: {
-  mux: SshChannelMultiplexer
+  mux: Pick<SshChannelMultiplexer, 'request'>
   guestHome: string
   codexHomePath: string | null
   distro: string
@@ -27,6 +31,8 @@ export async function installWslGuestHooks(options: {
 }): Promise<void> {
   const { mux, guestHome, codexHomePath, distro, installHooks, settings, warn, installCodex } =
     options
+  const shouldContinue = (agent: AgentHookTarget): boolean =>
+    isAgentStatusHooksEnabledForAgent(settings(), agent)
   let agents
   let claudeVersion: string | null = null
   try {
@@ -48,7 +54,7 @@ export async function installWslGuestHooks(options: {
   if (agents.length === 0) {
     return
   }
-  if (agents.includes('codex') && codexHomePath) {
+  if (agents.includes('codex') && codexHomePath && shouldContinue('codex')) {
     try {
       const status = await installCodex(codexHomePath, distro)
       if (status?.state === 'error') {
@@ -66,6 +72,7 @@ export async function installWslGuestHooks(options: {
   const remoteAgents = agents.filter((agent) => agent !== 'codex')
   const results = await installHooks(createWslHookSftpAdapter(mux), guestHome, {
     agents: remoteAgents,
+    shouldContinue,
     ...(claudeVersion ? { claudeVersion } : {})
   })
   const failed = results.filter((r) => r.state === 'error').length
@@ -92,7 +99,7 @@ function toSftpError(failure: { errno?: string; message?: string }): Error {
   return err
 }
 
-export function createWslHookSftpAdapter(mux: SshChannelMultiplexer): SFTPWrapper {
+export function createWslHookSftpAdapter(mux: Pick<SshChannelMultiplexer, 'request'>): SFTPWrapper {
   const call = <Wire extends object, Value>(
     method: string,
     params: Record<string, unknown>,
