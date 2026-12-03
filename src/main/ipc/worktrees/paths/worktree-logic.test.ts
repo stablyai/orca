@@ -3,7 +3,8 @@ import type { Repo } from '../../../../shared/repository/repo-types'
 import { buildKnownOrcaWorkspaceLayouts } from '../../../../shared/worktree/visibility/ownership'
 import {
   getRemoteRetirementNamespaceKey,
-  getRemoteRetirementNamespaceKeysToRead
+  getRemoteRetirementNamespaceKeysToRead,
+  retireGeneratedWorktreeName
 } from '../../../workspaces/removal/retirement/worktree-name-retirement'
 import type { WorktreePathSettings } from './worktree-path-settings'
 import {
@@ -162,6 +163,34 @@ describe('host Workspace Directory', () => {
     const keys = getRemoteRetirementNamespaceKeysToRead(repo, namespaceKey, settings)
 
     expect(keys.some((key) => key.endsWith('/home/me/milvus-orca-retirement-probe'))).toBe(true)
+  })
+
+  it('recomputes the retirement namespace when the host Workspace Directory changes', async () => {
+    const repoPath = '/home/me/orca-retirement-cache-key'
+    const cacheKeyRepo: Repo = { ...repo, path: repoPath }
+    const namespaceKeys: string[] = []
+    const store = {
+      addRetiredWorktreeName: vi.fn(),
+      mergeRetiredWorktreeNamesForNamespace: (key: string) => {
+        namespaceKeys.push(key)
+        return true
+      }
+    }
+    const settingsAtA = {
+      ...settings,
+      hostSettingOverrides: { [hostId]: { defaultWorktreeLocation: '/home/me/workspaces-a' } }
+    }
+    const settingsAtB = {
+      ...settings,
+      hostSettingOverrides: { [hostId]: { defaultWorktreeLocation: '/home/me/workspaces-b' } }
+    }
+
+    await retireGeneratedWorktreeName(store, cacheKeyRepo, settingsAtA, 'nautilus')
+    await retireGeneratedWorktreeName(store, cacheKeyRepo, settingsAtB, 'nautilus-2')
+
+    expect(namespaceKeys[0]).toContain('/home/me/workspaces-a/orca-retirement-probe')
+    expect(namespaceKeys[1]).toContain('/home/me/workspaces-b/orca-retirement-probe')
+    expect(namespaceKeys[1]).not.toBe(namespaceKeys[0])
   })
 
   it('recognizes the host directory as a known Orca workspace layout', () => {
