@@ -105,7 +105,24 @@ export class StructuredAgentSessionQueuedMessageDrain {
     }
     const targetCard = await journal.queuedMessages.nextInputCard()
     if (targetCard?.targetSelection) {
-      if (await this.deps.commitTargetSelection?.(sessionId, targetCard.targetSelection)) {
+      try {
+        if (await this.deps.commitTargetSelection?.(sessionId, targetCard.targetSelection)) {
+          this.schedule(sessionId)
+          return
+        }
+      } catch (error) {
+        await journal.queuedMessages.hold({
+          messageIds: [targetCard.messageId],
+          reason: QUEUED_MESSAGE_PAUSED_SEND_FAILED
+        })
+        this.deps.logger.warn(
+          `resolving queued target ${targetCard.targetSelection.agent} failed`,
+          {
+            scope: 'queued-target-selection',
+            sessionId,
+            error
+          }
+        )
         this.schedule(sessionId)
         return
       }

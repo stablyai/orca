@@ -222,6 +222,29 @@ describe('in-chat harness switching', () => {
     await eventually(() => expect(current.dispatch.mock.calls).toHaveLength(1))
   })
 
+  it('holds only a queued target whose account cannot resolve and leaves the current agent intact', async () => {
+    const current = await createQueuedMessageTestRig({
+      agent: 'claude',
+      restartable: true,
+      hostDeps: {
+        resolveAgentAccountHome: async () => {
+          throw new Error('not signed in')
+        }
+      }
+    })
+    rig = current
+
+    const failed = current.send('Use unavailable Codex', 'queue-if-active', {
+      targetSelection: { agent: 'codex' }
+    })
+    const next = current.send('Keep this queued', 'queue-if-active')
+    expect(await failed.result).toMatchObject({ ok: true })
+    expect(await next.result).toMatchObject({ ok: true })
+    await eventually(async () => expect(await current.drafts()).toMatchObject([{ paused: true }]))
+    expect(current.store.getRecord(SESSION)?.provider).toBe('claude')
+    expect(await current.drafts()).toHaveLength(2)
+  })
+
   it('restores original native handle chain and tombstones divider when switching back before sending', async () => {
     const current = await createQueuedMessageTestRig({ agent: 'claude', restartable: true })
     rig = current
