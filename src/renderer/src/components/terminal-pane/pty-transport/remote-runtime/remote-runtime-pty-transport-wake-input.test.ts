@@ -5,7 +5,10 @@ import {
   decodeTerminalStreamText
 } from '../../../../../../shared/terminal/stream/terminal-stream-protocol'
 import { toRemoteRuntimePtyId } from '../../../../../../shared/remote-runtime/remote-runtime-pty-id'
-import { createRemoteRuntimeTransportMocks } from '../remote/remote-runtime-pty-transport-test-harness'
+import {
+  createRemoteRuntimeTransportMocks,
+  installFakeServerPaneHost
+} from '../remote/remote-runtime-pty-transport-test-harness'
 import type { RuntimeMobileSessionTabsResult } from '../../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { MultiplexSubscriptionCallbacks } from '../remote/remote-runtime-pty-transport-stream-fixtures'
 
@@ -130,21 +133,6 @@ describe('keys typed while a server pane opens onto a different terminal', () =>
     // The pane now shows terminal-2: what is typed at it reaches it.
     transport.sendInput('echo after\r', 'driving')
     await vi.waitFor(() => expect(sentText()).toBe('echo after\r'))
-  })
-
-  it('delivers them once, before later keys, when the host slept the old terminal', async () => {
-    const { applyHostSleptTerminals } = await import('./attachment/host-slept-terminals')
-    applyHostSleptTerminals('env-1', {
-      type: 'worktreeTerminalSleepState',
-      worktreeId: 'wt-1',
-      generation: 1,
-      phase: 'committed',
-      ptyIds: ['pty-1'],
-      terminalHandles: ['terminal-1']
-    })
-    const transport = await openPaneTypingBeforeBind()
-    transport.sendInput('echo after\r', 'driving')
-    await vi.waitFor(() => expect(sentText()).toBe('echo typed\recho after\r'))
   })
 
   it('delivers them once, before later keys, when the host slept the old terminal during the open', async () => {
@@ -344,5 +332,123 @@ describe("a server pane's wake", () => {
     await untilBackoff()
     await vi.waitFor(() => expect(intents.length).toBe(3))
     expect(intents[2]).toBe('automatic')
+  })
+})
+
+describe('a server pane against a host that sleeps it', () => {
+  let fake: ReturnType<typeof installFakeServerPaneHost>
+  beforeEach(async () => {
+    resetRemoteRuntimeTransport()
+    ;(await import('./attachment/host-slept-terminals')).resetHostSleptTerminalsForTests()
+    fake = installFakeServerPaneHost(
+      { runtimeCall, subscriptionSendBinary, emitSnapshot },
+      () => subscriptionCallbacks
+    )
+    vi.useFakeTimers()
+    onTestFinished(() => {
+      vi.useRealTimers()
+    })
+  })
+
+  async function advanceUntil(done: () => boolean, maxMs = 60_000): Promise<boolean> {
+    for (let elapsed = 0; elapsed < maxMs && !done(); elapsed += 50) {
+      await vi.advanceTimersByTimeAsync(50)
+    }
+    return done()
+  }
+
+  const showsTerminal = (
+    transport: Awaited<ReturnType<typeof createServerPaneTransport>>,
+    terminal: string
+  ): boolean =>
+    transport.isConnected() &&
+    transport.getRecoveryState?.().phase === 'connected' &&
+    !fake.host.slept &&
+    fake.host.handle === terminal &&
+    [...fake.host.streams.values()].includes(terminal)
+
+  function type(transport: { sendInput: (data: string, kind: 'driving') => void }, text: string) {
+    for (const key of text) {
+      transport.sendInput(key, 'driving')
+    }
+  }
+
+  async function openPane(terminal = 'terminal-1') {
+    const transport = await createServerPaneTransport()
+    transport.attach({
+      existingPtyId: toRemoteRuntimePtyId(terminal, 'env-1'),
+      cols: 80,
+      rows: 24,
+      callbacks: {}
+    })
+    return transport
+  }
+
+  /** A pane still mounted when its host slept the terminal, once automatic recovery has asked. */
+  async function mountedPaneWhoseTerminalSlept() {
+    const transport = await openPane()
+    expect(await advanceUntil(() => showsTerminal(transport, 'terminal-1'))).toBe(true)
+    await fake.sleep()
+    expect(await advanceUntil(() => fake.host.intents.includes('automatic'))).toBe(true)
+    await vi.advanceTimersByTimeAsync(1_000)
+    return transport
+  }
+
+  it('stays asleep while nobody uses it: recovery only ever asks as automatic', async () => {
+    await mountedPaneWhoseTerminalSlept()
+    await vi.advanceTimersByTimeAsync(180_000)
+    expect(fake.host.slept).toBe(true)
+    expect(fake.host.intents.slice(1).every((intent) => intent === 'automatic')).toBe(true)
+  })
+
+  it('wakes on a key, and keys typed before and during the wake reach the woken terminal once, in order', async () => {
+    const transport = await mountedPaneWhoseTerminalSlept()
+    const release = fake.gateUserActivations()
+    type(transport, 'echo A\r')
+    expect(await advanceUntil(() => fake.host.intents.includes('user'))).toBe(true)
+    type(transport, 'echo B\r')
+    release()
+    expect(await advanceUntil(() => showsTerminal(transport, 'terminal-2'))).toBe(true)
+    type(transport, 'echo C\r')
+    await advanceUntil(() => fake.received('terminal-2').length >= 21, 5_000)
+    expect(fake.received('terminal-2')).toBe('echo A\recho B\recho C\r')
+    expect(fake.received('terminal-1')).toBe('')
+  })
+
+  it('wakes when shown, and then takes keys', async () => {
+    const transport = await mountedPaneWhoseTerminalSlept()
+    transport.wakeForUse?.()
+    expect(await advanceUntil(() => showsTerminal(transport, 'terminal-2'))).toBe(true)
+    type(transport, 'echo shown\r')
+    await advanceUntil(() => fake.received('terminal-2').length >= 11, 5_000)
+    expect(fake.received('terminal-2')).toBe('echo shown\r')
+  })
+
+  it('reopened while slept: keys typed during the wake reach the woken terminal once, in order', async () => {
+    fake.host.slept = true
+    await fake.announceSleep('terminal-1')
+    const release = fake.gateUserActivations()
+    const transport = await openPane()
+    type(transport, 'echo A\r')
+    expect(await advanceUntil(() => fake.host.intents.includes('user'))).toBe(true)
+    type(transport, 'echo B\r')
+    release()
+    expect(await advanceUntil(() => showsTerminal(transport, 'terminal-2'))).toBe(true)
+    type(transport, 'echo C\r')
+    await advanceUntil(() => fake.received('terminal-2').length >= 21, 5_000)
+    expect(fake.received('terminal-2')).toBe('echo A\recho B\recho C\r')
+  })
+
+  it('drops keys typed at the old screen when another client restarted the terminal (#10065)', async () => {
+    const transport = await openPane()
+    expect(await advanceUntil(() => showsTerminal(transport, 'terminal-1'))).toBe(true)
+    fake.restartElsewhere()
+    type(transport, 'echo A\r')
+    expect(await advanceUntil(() => showsTerminal(transport, 'terminal-2'))).toBe(true)
+    await vi.advanceTimersByTimeAsync(1_000)
+    type(transport, 'echo B\r')
+    await advanceUntil(() => fake.received('terminal-2').length >= 7, 5_000)
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(fake.received('terminal-2')).toBe('echo B\r')
   })
 })
