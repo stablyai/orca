@@ -40,11 +40,7 @@ export function NativeChatSentSessionRequest({
   const { recipient, subject, purpose } = card
   const heading = sentRequestCopy[sentRequestHeading(purpose)]()
   return (
-    <NativeChatEventRow
-      icon={REQUEST_ICON}
-      label={[`${heading} ${recipient}`, subject].filter(Boolean).join(' · ')}
-      timestamp={timestamp}
-    >
+    <NativeChatEventRow icon={REQUEST_ICON} timestamp={timestamp}>
       <span className="shrink-0">{heading}</span>
       <span className={NATIVE_CHAT_INLINE_NAME} title={recipient}>
         {recipient}

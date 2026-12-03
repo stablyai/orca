@@ -80,6 +80,7 @@ export function sendPointToPointMessage(args: {
   const commitMessage = (): {
     receipt: unknown
     nudge: () => void
+    notificationId?: string
     finishPublication?: (receipt: unknown) => Promise<unknown>
   } => {
     const dispatch = dispatchId ? db.getDispatchContextById(dispatchId) : undefined
@@ -213,7 +214,8 @@ export function sendPointToPointMessage(args: {
       ...recordReceiptForPostCommitNudge(recordMutationReceipt, receipt, () =>
         staged ? staged.notify(notify) : notify()
       ),
-      finishPublication: staged?.finish
+      finishPublication: staged?.finish,
+      notificationId: publication?.messageId
     }
   }
   // Wake the Run only after worker_done mail, settlement and replay receipt commit atomically.
@@ -225,7 +227,7 @@ export function sendPointToPointMessage(args: {
       ? db.commitWorkerDoneMessageMutation(commitMessage)
       : commitMessage()
   if (params.interrupt) {
-    interruptRunningChatWorkerTurnAndNudge(db, to, committed.nudge)
+    interruptRunningChatWorkerTurnAndNudge(db, to, committed.nudge, committed.notificationId)
   } else {
     committed.nudge()
   }

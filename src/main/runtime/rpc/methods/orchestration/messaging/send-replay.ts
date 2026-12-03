@@ -10,7 +10,7 @@ import { replayMutationNudge } from './mutation-replay-nudge'
 import type { SendParams } from './send-params'
 import { followThroughWorkerReport, settledDispatchId } from './settled-worker-follow-through'
 import { resumeSentSessionRequest } from './sent-session-request-recovery'
-import { recipientInterruptOwnsNotification } from './worker-turn-interrupt'
+import { notifyPendingInterruptMail } from './worker-turn-interrupt'
 import type { SentSessionRequestReceiptKey } from '../../../../orchestration/db/mutation-receipts/mutation-receipt-store'
 
 /** An accepted send's replay redelivers its nudge and follow-through; undefined when it carries none. */
@@ -39,8 +39,7 @@ export function replayAcceptedSend(
       : undefined
   const notify = () => replayMutationNudge(runtime, replayNudge)
   if (recovery) {
-    const recipient = replayNudge.kind === 'messages' && replayNudge.targets[0]?.to
-    if (!params.interrupt || !recipient || !recipientInterruptOwnsNotification(db, recipient)) {
+    if (!params.interrupt || !notifyPendingInterruptMail(recovery.messageId)) {
       recovery.notify(notify)
     }
   } else {

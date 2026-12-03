@@ -32,6 +32,7 @@ const SentSessionRequestPublicationSchema = lazyZodSchema(() =>
 )
 
 type SentSessionRequestRecovery = {
+  messageId: string
   notify: (nudge: () => void) => void
   finish: (receipt: unknown) => Promise<unknown>
 }
@@ -54,6 +55,7 @@ export function stageSentSessionRequest(
     }
   }
   return {
+    messageId: publication.messageId,
     notify: (nudge) => nudge(),
     finish: async (receipt) => {
       await publishSentSessionRequest(publication)
@@ -97,6 +99,7 @@ function sentSessionRequestRecovery(
     }
   }
   return {
+    messageId: publication.messageId,
     notify: (nudge) => {
       if (notified) {
         return

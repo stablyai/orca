@@ -11,6 +11,7 @@ import { chatAssigneeSessionId } from '../../../../orchestration/workers/lifecyc
 type SessionHost = NonNullable<ReturnType<typeof getStructuredAgentSessionHost>>
 const MAX_ACKNOWLEDGED_SESSIONS = 256
 const inFlightChatTurnInterrupts = new Set<string>()
+const pendingInterruptMail = new Map<string, () => void>()
 /** Per-host bounded O(1) map remembering an acknowledged turn interrupt until the turn ends or changes. */
 const acknowledgedChatTurnInterruptsByHost = new WeakMap<SessionHost, Map<string, string>>()
 
@@ -40,26 +41,10 @@ function recordAcknowledgedTurn(
   }
 }
 
-function chatTurnInterruptPending(sessionId: string, turnId: string | undefined): boolean {
-  return (
-    inFlightChatTurnInterrupts.has(`${sessionId}:active`) ||
-    (turnId !== undefined && inFlightChatTurnInterrupts.has(`${sessionId}:${turnId}`))
-  )
-}
-
-export function recipientInterruptOwnsNotification(db: OrchestrationDb, mailbox: string): boolean {
-  if (!inFlightChatTurnInterrupts.size) {
-    return false
-  }
-  const target = structuredMailboxCustody(mailbox, db)
-  return (
-    typeof target === 'object' &&
-    chatTurnInterruptPending(
-      target.sessionId,
-      getStructuredAgentSessionHost()?.publishedWork(target.sessionId)?.activeTurn?.turnId ??
-        undefined
-    )
-  )
+export function notifyPendingInterruptMail(messageId: string): boolean {
+  const pending = pendingInterruptMail.get(messageId)
+  pending?.()
+  return pending !== undefined
 }
 
 function supportsTurnInterruptForSession(sessionId: string): boolean {
@@ -110,7 +95,8 @@ export function assertInterruptDispatchSupported(db: OrchestrationDb, dispatchId
 export function interruptRunningChatWorkerTurnAndNudge(
   db: OrchestrationDb,
   to: string,
-  nudge: () => void
+  nudge: () => void,
+  messageId?: string
 ): void {
   const custody = structuredMailboxCustody(to, db)
   if (typeof custody !== 'object') {
@@ -132,10 +118,21 @@ export function interruptRunningChatWorkerTurnAndNudge(
   const activeKey = `${sessionId}:active`
   const key = publishedTurnId !== undefined ? `${sessionId}:${publishedTurnId}` : activeKey
   if (
-    chatTurnInterruptPending(sessionId, publishedTurnId) ||
+    inFlightChatTurnInterrupts.has(key) ||
+    inFlightChatTurnInterrupts.has(activeKey) ||
     (publishedTurnId !== undefined && acknowledged.get(sessionId) === publishedTurnId)
   ) {
     return
+  }
+  let notified = false
+  const deliver = () => {
+    if (!notified) {
+      nudge()
+      notified = true
+    }
+  }
+  if (messageId) {
+    pendingInterruptMail.set(messageId, deliver)
   }
   inFlightChatTurnInterrupts.add(key)
   void host.mutations
@@ -159,7 +156,7 @@ export function interruptRunningChatWorkerTurnAndNudge(
           ) {
             acknowledged.delete(sessionId)
           }
-          nudge()
+          deliver()
         }
       },
       () => {
@@ -170,10 +167,13 @@ export function interruptRunningChatWorkerTurnAndNudge(
         ) {
           acknowledged.delete(sessionId)
         }
-        nudge()
+        deliver()
       }
     )
     .finally(() => {
       inFlightChatTurnInterrupts.delete(key)
+      if (messageId) {
+        pendingInterruptMail.delete(messageId)
+      }
     })
 }
