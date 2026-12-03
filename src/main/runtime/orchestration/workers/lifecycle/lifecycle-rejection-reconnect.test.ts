@@ -169,7 +169,7 @@ it.each(['decision_gate', 'escalation', 'worker_done', 'heartbeat'] as const)(
   }
 )
 
-it('backfills the first dispatch notice for a pre-upgrade rejection without rewriting the report', () => {
+it('preserves a pre-upgrade rejection without attributing an unverified decision to Orca', () => {
   const db = new OrchestrationDb(':memory:')
   try {
     const task = db.createTask({ runId: 'run_legacy_local', spec: 'work' })
@@ -203,13 +203,19 @@ it('backfills the first dispatch notice for a pre-upgrade rejection without rewr
     })
     reconcileLifecycleMessage(db, db.getMessageById(report.id)!)
     expect(db.getMessageById(report.id)).toEqual(historical)
-    const notices = db.getUnreadMessages(`dispatch:${dispatch.id}`)
-    expect(notices).toHaveLength(1)
-    expect(JSON.parse(notices[0]!.payload!)).toMatchObject({
+    expect(db.getUnreadMessages(`dispatch:${dispatch.id}`)).toEqual([])
+    db.convertLifecycleMessageToRejection(
+      report.id,
+      'sender_not_assignee',
+      'Current verified refusal.'
+    )
+    const [notice] = db.getUnreadMessages(`dispatch:${dispatch.id}`)
+    expect(JSON.parse(notice!.payload!)).toMatchObject({
       rejectedMessageId: report.id,
-      code: 'process_changed',
-      reason: 'Original reason.'
+      code: 'sender_not_assignee',
+      reason: 'Current verified refusal.'
     })
+    expect(db.getMessageById(report.id)).toEqual(historical)
   } finally {
     db.close()
   }

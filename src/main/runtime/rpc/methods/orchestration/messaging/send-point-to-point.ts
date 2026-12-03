@@ -6,15 +6,16 @@ import type {
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import {
+  hasLifecycleAuthority,
   isFederatedRelaySender,
   reconcileLifecycleMessage
 } from '../../../../orchestration/workers/lifecycle/lifecycle-reconciliation'
 import { bindCoordinatorMutationPayload } from '../../../../orchestration/workers/reports/dispatch-message-binding'
 import { isDispatchMutationMessageType } from '../../../../../../shared/rpc-contract/orchestration/orchestration-params'
-import { parseMessageTaskId, withMessageTaskId } from './message-payload'
+import { readMessagePayload, withMessageTaskId } from './message-payload'
 import { isDispatchAssignee } from '../../../../orchestration/db/dispatch-context/dispatch-lookup'
 import {
-  hasLifecycleRejectionMarker,
+  readLifecycleRejectionMarker,
   reservedLifecycleRejection
 } from '../../../../orchestration/db/lifecycle-rejection-marker'
 import { recordMessageSenderDispatch } from '../../../../orchestration/db/messages/message-sender-dispatch'
@@ -72,9 +73,13 @@ export function sendPointToPointMessage(args: {
   const processIncarnation = isDispatchMutationMessageType(messageType)
     ? resolveProcessIncarnation()
     : undefined
-  const commitMessage = (): { receipt: unknown; nudge: () => void } => {
+  const supplied = readMessagePayload(params.payload)
+  const quotedTaskId = typeof supplied.taskId === 'string' ? supplied.taskId : undefined
+  const reserved =
+    (messageType === 'worker_done' || messageType === 'heartbeat') &&
+    readLifecycleRejectionMarker(supplied)
+  const commitMessage = (ownsTransaction: boolean): { receipt: unknown; nudge: () => void } => {
     const dispatch = dispatchId ? db.getDispatchContextById(dispatchId) : undefined
-    const quotedTaskId = parseMessageTaskId(params.payload)
     // A report names its Task by its Dispatch; an earlier Task of the follow-up chain is relabelled before anything reads it.
     const staleTaskId =
       dispatch &&
@@ -104,6 +109,33 @@ export function sendPointToPointMessage(args: {
     const addressedSession = parseOrcaSessionAddress(params.to)
     const senderDispatchId =
       dispatch && isDispatchAssignee(dispatch, from, senderPaneKey) ? dispatch.id : undefined
+    const coordinatorMutation = messageType === 'escalation' || messageType === 'decision_gate'
+    const refusal = isDispatchMutationMessageType(messageType)
+      ? (lifecycleRefusal({
+          db,
+          dispatch,
+          from,
+          paneKey: senderPaneKey,
+          processIncarnation,
+          taskId: staleTaskId ? dispatch?.task_id : quotedTaskId,
+          coordinatorMutation,
+          workerReport: messageType === 'worker_done'
+        }) ?? (reserved ? reservedLifecycleRejection(messageType) : null))
+      : null
+    // An unbound or differently attributed heartbeat can still be refused during reconciliation.
+    const uncertainHeartbeat =
+      messageType === 'heartbeat' &&
+      typeof supplied.dispatchId === 'string' &&
+      supplied.dispatchId.length > 0 &&
+      (!dispatch ||
+        supplied.dispatchId !== dispatch.id ||
+        !hasLifecycleAuthority(dispatch, {
+          from_handle: from,
+          sender_pane_key: senderPaneKey ?? null
+        }))
+    if (!ownsTransaction && (refusal || uncertainHeartbeat)) {
+      return db.commitWorkerDoneMessageMutation(() => commitMessage(true))
+    }
     const msg = db.insertMessage({
       from,
       to,
@@ -125,51 +157,30 @@ export function sendPointToPointMessage(args: {
         to
       )
     })
-    if (isDispatchMutationMessageType(msg.type)) {
-      const taskId = parseMessageTaskId(payload)
-      const coordinatorMutation = msg.type === 'escalation' || msg.type === 'decision_gate'
-      const refusal =
-        lifecycleRefusal({
-          db,
-          dispatch,
-          from,
-          paneKey: senderPaneKey,
-          processIncarnation,
-          taskId,
-          coordinatorMutation,
-          workerReport: msg.type === 'worker_done'
-        }) ??
-        (!coordinatorMutation &&
-        payload &&
-        msg.payload !== payload &&
-        hasLifecycleRejectionMarker(payload)
-          ? reservedLifecycleRejection(msg.type)
-          : null)
-      if (refusal) {
-        if (msg.type === 'heartbeat' && senderDispatchId) {
-          recordMessageSenderDispatch(db, msg.id, senderDispatchId)
+    if (msg.type === 'heartbeat' && senderDispatchId && (refusal || uncertainHeartbeat)) {
+      recordMessageSenderDispatch(db, msg.id, senderDispatchId)
+    }
+    if (refusal) {
+      const rejection =
+        db.convertLifecycleMessageToRejection(msg.id, refusal.code, refusal.reason) ?? msg
+      const receipt = withReportWarnings({
+        message: exposeMessage(rejection),
+        lifecycle: {
+          action: 'rejected',
+          code: refusal.code,
+          reason: refusal.reason
         }
-        const rejection =
-          db.convertLifecycleMessageToRejection(msg.id, refusal.code, refusal.reason) ?? msg
-        const receipt = withReportWarnings({
-          message: exposeMessage(rejection),
-          lifecycle: {
-            action: 'rejected',
-            code: refusal.code,
-            reason: refusal.reason
-          }
-        })
-        // No Dispatch means no coordinator can act on it; mark it read and record the receipt
-        // directly, since recordReceiptForPostCommitNudge would default a replay nudge.
-        if (!dispatch) {
-          db.markAsRead([msg.id], { kind: 'orca' })
-          recordMutationReceipt?.(receipt)
-          return { receipt, nudge: () => undefined }
-        }
-        return recordReceiptForPostCommitNudge(recordMutationReceipt, receipt, () =>
-          runtime.notifyMessageArrived(rejection.to_handle, rejection.type)
-        )
+      })
+      // No Dispatch means no coordinator can act on it; mark it read and record the receipt
+      // directly, since recordReceiptForPostCommitNudge would default a replay nudge.
+      if (!dispatch) {
+        db.markAsRead([msg.id], { kind: 'orca' })
+        recordMutationReceipt?.(receipt)
+        return { receipt, nudge: () => undefined }
       }
+      return recordReceiptForPostCommitNudge(recordMutationReceipt, receipt, () =>
+        runtime.notifyMessageArrived(rejection.to_handle, rejection.type)
+      )
     }
 
     if (msg.type === 'worker_done' || msg.type === 'heartbeat') {
@@ -218,8 +229,8 @@ export function sendPointToPointMessage(args: {
   }
   const committed =
     messageType === 'worker_done'
-      ? db.commitWorkerDoneMessageMutation(commitMessage)
-      : commitMessage()
+      ? db.commitWorkerDoneMessageMutation(() => commitMessage(true))
+      : commitMessage(false)
   if (params.interrupt) {
     interruptRunningChatWorkerTurnAndNudge(db, to, committed.nudge)
   } else {
