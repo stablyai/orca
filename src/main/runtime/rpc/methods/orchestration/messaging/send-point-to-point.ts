@@ -170,11 +170,14 @@ export function sendPointToPointMessage(args: {
         to
       )
     })
-    // The row fetched before insert can miss a process change that landed before this write.
+    // Re-read the row. A NULL incarnation on the pre-insert object would skip the currency check.
     if (!refusal && isDispatchMutationMessageType(msg.type)) {
+      const currentDispatch = dispatch
+        ? (db.getDispatchContextById(dispatch.id) ?? dispatch)
+        : dispatch
       refusal = lifecycleRefusal({
         db,
-        dispatch,
+        dispatch: currentDispatch,
         from,
         paneKey: senderPaneKey,
         processIncarnation,
@@ -261,7 +264,7 @@ export function sendPointToPointMessage(args: {
   }
   // Keep Dispatch authority current until actionable mail commits, then wake the Run.
   const committed =
-    messageType === 'worker_done' || coordinatorMutation
+    messageType === 'worker_done' || messageType === 'heartbeat' || coordinatorMutation
       ? db.commitWorkerDoneMessageMutation(() => commitMessage(true))
       : commitMessage(false)
   if (params.interrupt) {

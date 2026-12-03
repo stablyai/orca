@@ -123,6 +123,61 @@ it('rejects a heartbeat when the dispatch process changes after the first author
   expect(db.getDispatchContextById(worker.id)?.last_heartbeat_at).toBeNull()
 })
 
+it('rolls back a heartbeat whose process changed when the rejection notice cannot be stored', () => {
+  const { db, runtime, activeRunId } = harness.setup()
+  const task = db.createTask({ spec: 'worker task' })
+  const worker = createRootDispatch(
+    db,
+    task.id,
+    'term_worker',
+    undefined,
+    undefined,
+    'runtime_test:term_worker:1'
+  )
+  let reads = 0
+  db.isDispatchProcessCurrent = () => {
+    reads += 1
+    return reads === 1
+  }
+  const to = `run:${activeRunId}`
+  const send = () =>
+    sendPointToPointMessage({
+      db,
+      runtime,
+      from: 'term_worker',
+      to,
+      dispatchId: worker.id,
+      messageRunId: activeRunId,
+      senderPaneKey: undefined,
+      legacyCoordinatorRunId: undefined,
+      resolveProcessIncarnation: () => 'runtime_test:term_worker:1',
+      revalidateLegacyCoordinator: undefined,
+      recordMutationReceipt: undefined,
+      markWorkerDoneMutationEffectFree: undefined,
+      sentSessionRequest: null,
+      mutationReceiptKey: undefined,
+      withSendWarnings: (receipt) => receipt,
+      params: {
+        type: 'heartbeat',
+        subject: 'Report',
+        body: 'Details',
+        to,
+        payload: JSON.stringify({
+          taskId: task.id,
+          dispatchId: worker.id,
+          outcome: 'succeeded'
+        })
+      }
+    })
+  db.db.exec(`CREATE TEMP TRIGGER reject_changed_process_notice BEFORE INSERT ON messages
+    WHEN NEW.from_handle = 'orca' AND NEW.type = 'status'
+    BEGIN SELECT RAISE(ABORT, 'notice storage unavailable'); END`)
+  expect(send).toThrow('notice storage unavailable')
+  expect(db.getAllMessagesForHandle(to)).toEqual([])
+  expect(db.getDispatchContextById(worker.id)?.last_heartbeat_at).toBeNull()
+  expect(db.getUnreadMessages(`dispatch:${worker.id}`)).toEqual([])
+})
+
 it.each(['decision_gate', 'escalation'] as const)(
   'holds the write lock from worker verification through admission of %s',
   async (type) => {
