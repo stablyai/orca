@@ -164,16 +164,16 @@
     {
       "name": "orchestration",
       "sourcePath": "skills/orchestration",
-      "packageDigest": "479b91b282e11b1de18072b71926c9c83c9590c8a92e080f6a1aa2edce9fa02a",
+      "packageDigest": "b86cb1cdaf09f6c520417d0087b2dde32bbe6f2601f734db014c33fd12117fb3",
       "files": [
         {
           "path": "SKILL.md",
-          "size": 4619,
+          "size": 4737,
           "executable": false,
           "classification": "text",
-          "exactSha256": "cce8ca146e061afd6275be20fabcb27457320c85401b96039caf0af294c8e8c8",
-          "textNormalizedSha256": "cce8ca146e061afd6275be20fabcb27457320c85401b96039caf0af294c8e8c8",
-          "identitySha256": "cce8ca146e061afd6275be20fabcb27457320c85401b96039caf0af294c8e8c8"
+          "exactSha256": "bcabb76f96f7da674b0db3e9f91c393f96e0012d32d61b7f42cedb8e90c96053",
+          "textNormalizedSha256": "bcabb76f96f7da674b0db3e9f91c393f96e0012d32d61b7f42cedb8e90c96053",
+          "identitySha256": "bcabb76f96f7da674b0db3e9f91c393f96e0012d32d61b7f42cedb8e90c96053"
         }
       ]
     }

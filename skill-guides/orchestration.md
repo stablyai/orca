@@ -4,8 +4,8 @@ description: >-
   Load automatically only in an Orca-managed session, including dispatched workers
   with Task and Dispatch IDs in their launch prompt. If the session context is
   unknown or standalone, load only when the user invokes this skill directly or
-  explicitly asks for Orca workers or Orca supervision. Inside Orca, use worker
-  agents for supervised work (monitoring, task DAGs, ask/reply,
+  explicitly asks for Orca orchestration, workers, or supervision. Inside Orca,
+  use worker agents for supervised work (monitoring, task DAGs, ask/reply,
   decision gates), parallel changes across agents, worktrees or branches, and
   work that needs another agent provider or its own Orca workspace, such as
   "have Codex review this and report back" from Claude. Keep searches, reads,

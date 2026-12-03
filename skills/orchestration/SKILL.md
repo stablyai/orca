@@ -4,8 +4,8 @@ description: >-
   Load automatically only in an Orca-managed session, including dispatched workers
   with Task and Dispatch IDs in their launch prompt. If the session context is
   unknown or standalone, load only when the user invokes this skill directly or
-  explicitly asks for Orca workers or Orca supervision. Inside Orca, use worker
-  agents for supervised work (monitoring, task DAGs, ask/reply,
+  explicitly asks for Orca orchestration, workers, or supervision. Inside Orca,
+  use worker agents for supervised work (monitoring, task DAGs, ask/reply,
   decision gates), parallel changes across agents, worktrees or branches, and
   work that needs another agent provider or its own Orca workspace, such as
   "have Codex review this and report back" from Claude. Keep searches, reads,
@@ -22,6 +22,8 @@ This discovery stub loads the version-matched guide from the Orca executable use
 For implicit use, confirm the current session runs in Orca before resolving the CLI.
 Look for Orca launch context such as `ORCA_TERMINAL_HANDLE`, `ORCA_STRUCTURED_SESSION`,
 or a worker launch prompt with Task and Dispatch IDs.
+Shells can inherit those variables, so an inherited marker alone does not confirm
+an Orca-managed session.
 If the session context is unknown, continue with the current agent's tools unless
 the user invokes this skill directly or explicitly asks for Orca orchestration.
 

@@ -5,6 +5,8 @@ This discovery stub loads the version-matched guide from the Orca executable use
 For implicit use, confirm the current session runs in Orca before resolving the CLI.
 Look for Orca launch context such as `ORCA_TERMINAL_HANDLE`, `ORCA_STRUCTURED_SESSION`,
 or a worker launch prompt with Task and Dispatch IDs.
+Shells can inherit those variables, so an inherited marker alone does not confirm
+an Orca-managed session.
 If the session context is unknown, continue with the current agent's tools unless
 the user invokes this skill directly or explicitly asks for Orca orchestration.
 

@@ -4621,8 +4621,8 @@ const ORCHESTRATION_MARKDOWN = [
   "  Load automatically only in an Orca-managed session, including dispatched workers",
   "  with Task and Dispatch IDs in their launch prompt. If the session context is",
   "  unknown or standalone, load only when the user invokes this skill directly or",
-  "  explicitly asks for Orca workers or Orca supervision. Inside Orca, use worker",
-  "  agents for supervised work (monitoring, task DAGs, ask/reply,",
+  "  explicitly asks for Orca orchestration, workers, or supervision. Inside Orca,",
+  "  use worker agents for supervised work (monitoring, task DAGs, ask/reply,",
   "  decision gates), parallel changes across agents, worktrees or branches, and",
   "  work that needs another agent provider or its own Orca workspace, such as",
   "  \"have Codex review this and report back\" from Claude. Keep searches, reads,",
@@ -5356,7 +5356,7 @@ export const BUNDLED_SKILL_GUIDES = [
   },
   {
     name: "orchestration",
-    description: "Load automatically only in an Orca-managed session, including dispatched workers with Task and Dispatch IDs in their launch prompt. If the session context is unknown or standalone, load only when the user invokes this skill directly or explicitly asks for Orca workers or Orca supervision. Inside Orca, use worker agents for supervised work (monitoring, task DAGs, ask/reply, decision gates), parallel changes across agents, worktrees or branches, and work that needs another agent provider or its own Orca workspace, such as \"have Codex review this and report back\" from Claude. Keep searches, reads, and research in your workspace with your own subagents unless the user asks for an Orca worker or, in an Orca-managed session, names another agent provider. For Orca workflows, use `orca-cli` for one-way handoffs, shell commands, worktree management, and terminal control.",
+    description: "Load automatically only in an Orca-managed session, including dispatched workers with Task and Dispatch IDs in their launch prompt. If the session context is unknown or standalone, load only when the user invokes this skill directly or explicitly asks for Orca orchestration, workers, or supervision. Inside Orca, use worker agents for supervised work (monitoring, task DAGs, ask/reply, decision gates), parallel changes across agents, worktrees or branches, and work that needs another agent provider or its own Orca workspace, such as \"have Codex review this and report back\" from Claude. Keep searches, reads, and research in your workspace with your own subagents unless the user asks for an Orca worker or, in an Orca-managed session, names another agent provider. For Orca workflows, use `orca-cli` for one-way handoffs, shell commands, worktree management, and terminal control.",
     markdown: ORCHESTRATION_MARKDOWN,
     aliases: [],
     references: [{ name: "coordinator-loop", markdown: ORCHESTRATION_COORDINATOR_LOOP_REFERENCE_MARKDOWN }, { name: "low-level-topology", markdown: ORCHESTRATION_LOW_LEVEL_TOPOLOGY_REFERENCE_MARKDOWN }, { name: "messaging-and-gates", markdown: ORCHESTRATION_MESSAGING_AND_GATES_REFERENCE_MARKDOWN }, { name: "parallel-start", markdown: ORCHESTRATION_PARALLEL_START_REFERENCE_MARKDOWN }, { name: "placement-and-remote", markdown: ORCHESTRATION_PLACEMENT_AND_REMOTE_REFERENCE_MARKDOWN }, { name: "recovery-and-cleanup", markdown: ORCHESTRATION_RECOVERY_AND_CLEANUP_REFERENCE_MARKDOWN }, { name: "worker-teardown", markdown: ORCHESTRATION_WORKER_TEARDOWN_REFERENCE_MARKDOWN }]
