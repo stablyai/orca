@@ -434,3 +434,184 @@ describe('REVIEW-55819 adversarial: view-save fence', () => {
     expect(state.browserUrlHistory).toEqual([visit])
   })
 })
+
+describe('REVIEW-55993: a quiesced source whose change did not commit is told to stop holding', () => {
+  it('H1. the target project window dies during the reconcile handshake', async () => {
+    const h = harness([row(WS_1)])
+    const popped = await h.service.claim(
+      { kind: 'project', hostId: HOST, repoId: REPO_A },
+      'new-window',
+      { cause: 'user' }
+    )
+    const projectWindow = popped.ok ? popped.windowKey : ''
+    // An agent adds a worktree with a terminal; main draws it until the reconcile moves it.
+    h.rows.push(row(WS_2))
+    h.service.bindPty('pty-2', ID_2)
+    h.manualRelease()
+    const reconcile = h.service.reconcileMembershipNow()
+    await tick()
+    expect(h.pendingReleases.map((p) => p.windowKey)).toEqual([MAIN_WINDOW_KEY])
+    h.live.delete(projectWindow) // crashes while main is flushing
+    answer(h.pendingReleases[0], { 'pty-2': 'typed' })
+    await reconcile
+    expect(h.service.ownerOf(ID_2)).toBe(MAIN_WINDOW_KEY)
+    expect(h.written).toEqual([{ ptyId: 'pty-2', text: 'typed' }])
+    // Main still owns WS_2, so its renderer must be released from the hold it took.
+    expect(h.aborts).toEqual([h.pendingReleases[0].request.transferId])
+  })
+
+  it('H1b. partial commit: one quiesced workspace commits while a sibling target dies', async () => {
+    const h = harness([row(WS_1), row(WS_B, REPO_B)])
+    const popA = await h.service.claim(
+      { kind: 'project', hostId: HOST, repoId: REPO_A },
+      'new-window',
+      { cause: 'user' }
+    )
+    const popB = await h.service.claim(
+      { kind: 'project', hostId: HOST, repoId: REPO_B },
+      'new-window',
+      { cause: 'user' }
+    )
+    const winA = popA.ok ? popA.windowKey : ''
+    const winB = popB.ok ? popB.windowKey : ''
+
+    const wsB2 = `${REPO_B}::/b2`
+    const idB2 = workspaceIdentityOf(HOST, wsB2)
+    h.rows.push(row(WS_2, REPO_A), row(wsB2, REPO_B))
+    h.service.bindPty('pty-a2', ID_2)
+    h.service.bindPty('pty-b2', idB2)
+    h.manualRelease()
+
+    const reconcile = h.service.reconcileMembershipNow()
+    await tick()
+    expect(h.pendingReleases).toHaveLength(1)
+    expect(h.pendingReleases[0].windowKey).toBe(MAIN_WINDOW_KEY)
+    expect(new Set(h.pendingReleases[0].request.workspaces)).toEqual(new Set([ID_2, idB2]))
+
+    // Target winB dies during handshake while winA stays live.
+    h.live.delete(winB)
+    answer(h.pendingReleases[0], { 'pty-a2': 'to-a', 'pty-b2': 'stay-main' })
+    await reconcile
+
+    expect(h.service.ownerOf(ID_2)).toBe(winA)
+    expect(h.service.ownerOf(idB2)).toBe(MAIN_WINDOW_KEY)
+    expect(h.written).toEqual([
+      { ptyId: 'pty-a2', text: 'to-a' },
+      { ptyId: 'pty-b2', text: 'stay-main' }
+    ])
+    // Main got moved for ID_2 AND releaseAborted for the transfer so idB2's hold is released.
+    expect(h.aborts).toEqual([h.pendingReleases[0].request.transferId])
+  })
+
+  it('H1c. workspace vanishes during handshake and release times out: source still gets releaseAborted', async () => {
+    const h = harness([row(WS_1)])
+    await h.service.claim({ kind: 'project', hostId: HOST, repoId: REPO_A }, 'new-window', {
+      cause: 'user'
+    })
+    h.rows.push(row(WS_2))
+    h.service.bindPty('pty-2', ID_2)
+    h.manualRelease()
+
+    const reconcile = h.service.reconcileMembershipNow()
+    await tick()
+    expect(h.pendingReleases).toHaveLength(1)
+    // Workspace disappears before commit AND release times out (null).
+    h.rows.pop()
+    h.pendingReleases[0].answer(null)
+    await reconcile
+
+    expect(h.aborts).toEqual([h.pendingReleases[0].request.transferId])
+  })
+
+  it('H1d. commit failure via movePtyToWindow rollback aborts quiesced holds and delivers held input', async () => {
+    const h = harness([row(WS_1)])
+    let failNonMainMoves = false
+    const origMove = h.service['ports'].ptys.movePtyToWindow
+    h.service.setPorts({
+      ptys: {
+        ...h.service['ports'].ptys,
+        movePtyToWindow: (ptyId, targetWindowKey, heldInput) => {
+          if (failNonMainMoves && targetWindowKey !== MAIN_WINDOW_KEY) {
+            return false
+          }
+          return origMove(ptyId, targetWindowKey, heldInput)
+        }
+      }
+    })
+    h.service.bindPty('pty-1', ID_1)
+    h.manualRelease()
+
+    const claim = h.service.claim(wsClaim(WS_1), 'new-window', { cause: 'user' })
+    await tick()
+    expect(h.pendingReleases).toHaveLength(1)
+
+    failNonMainMoves = true
+    answer(h.pendingReleases[0], { 'pty-1': 'keep-me' })
+    expect(await claim).toEqual({ ok: false, code: 'commit_failed' })
+    expect(h.service.ownerOf(ID_1)).toBe(MAIN_WINDOW_KEY)
+    expect(h.written).toEqual([{ ptyId: 'pty-1', text: 'keep-me' }])
+    expect(h.aborts).toEqual([h.pendingReleases[0].request.transferId])
+  })
+
+  it('H1e. re-quiesce round 1 source whose target dies before round 2 commits gets releaseAborted', async () => {
+    const h = harness([row(WS_1), row(WS_2)])
+    const w1 = await h.service.claim(wsClaim(WS_1), 'new-window', { cause: 'user' })
+    const win1 = w1.ok ? w1.windowKey : ''
+    h.service.bindPty('pty-1', ID_1)
+    h.manualRelease()
+
+    // Move WS_1 from win1 to a new window (round 0 quiesces win1), while win1 simultaneously closes back to main.
+    const move = h.service.claim(wsClaim(WS_1), 'new-window', { cause: 'user' })
+    await tick()
+    const close = h.service.handleWindowClosing(win1, null)
+    await tick()
+    const newTargetKey = h.opened.at(-1)!
+    // Close commits first -> WS_1 returns to main.
+    answer(h.pendingReleases[1])
+    await close
+    expect(h.service.ownerOf(ID_1)).toBe(MAIN_WINDOW_KEY)
+
+    // Round 0 of `move` finishes -> commit re-plans main -> newTargetKey -> round 1 quiesces main!
+    answer(h.pendingReleases[0])
+    await tick()
+    expect(h.pendingReleases).toHaveLength(3)
+    expect(h.pendingReleases[2].windowKey).toBe(MAIN_WINDOW_KEY)
+
+    // Before round 1 finishes, the new target crashes! Move fails target_failed and main must abort.
+    h.live.delete(newTargetKey)
+    answer(h.pendingReleases[2], { 'pty-1': 'after-close' })
+    expect(await move).toEqual({ ok: false, code: 'target_failed' })
+    expect(h.service.ownerOf(ID_1)).toBe(MAIN_WINDOW_KEY)
+    expect(h.written).toEqual([{ ptyId: 'pty-1', text: 'after-close' }])
+    expect(h.aborts).toContain(h.pendingReleases[2].request.transferId)
+  })
+
+  it('H1f. unexpected throw during commit still delivers held input and sends releaseAborted', async () => {
+    const h = harness([row(WS_1)])
+    let throwInCatalog = false
+    const origCatalog = h.service['ports'].catalog
+    h.service.setPorts({
+      catalog: {
+        ...origCatalog,
+        getMembershipInput: () => {
+          if (throwInCatalog) {
+            throw new Error('catalog exploded')
+          }
+          return origCatalog.getMembershipInput()
+        }
+      }
+    })
+    h.service.bindPty('pty-1', ID_1)
+    h.manualRelease()
+
+    const claim = h.service.claim(wsClaim(WS_1), 'new-window', { cause: 'user' })
+    await tick()
+    expect(h.pendingReleases).toHaveLength(1)
+
+    throwInCatalog = true
+    answer(h.pendingReleases[0], { 'pty-1': 'survive-throw' })
+    await expect(claim).rejects.toThrow('catalog exploded')
+    expect(h.written).toEqual([{ ptyId: 'pty-1', text: 'survive-throw' }])
+    expect(h.aborts).toEqual([h.pendingReleases[0].request.transferId])
+  })
+})

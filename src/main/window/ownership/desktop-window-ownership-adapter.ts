@@ -1,29 +1,22 @@
-import type { BrowserWindow } from 'electron'
 import { MAIN_WINDOW_KEY } from '../../../shared/window-ownership/window-claims'
-import type { WindowBoundsRect } from '../../../shared/window-ownership/window-ownership-contracts'
 import type { NativeSettingsProjection } from '../../core-desktop/native-settings-projection'
+import { translateMain } from '../../i18n/main-i18n'
 import { clearPtyWindowHolder, movePtyToWindow } from '../../ipc/pty/delivery/pty-window-holder'
+import { scheduleRebuildAppMenu } from '../../menu/app-menu-rebuild-scheduler'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
-import { setWindowOwnershipReader } from '../../runtime/window-ownership/window-ownership-reader'
 import {
   isBackgroundLaunch,
   showWindowWithoutStealingFocus
 } from '../activation/foreground-activation-policy'
-import { openAppWindow } from '../app-window-factory'
 import { appWindowByKey, fullAppWindows, onAppWindowsChanged } from '../app-window-registry'
 import { ownerWindow, sendToAllFullWindows } from '../app-window-routing'
 import { setWorkspaceOwnerWindowResolver } from '../workspace-window-owner'
 import { appWindowList } from '../window-list/app-window-list-coordinator'
-import { minimumSizeForAppWindowKind } from '../window-list/window-list-types'
 import { installDesktopWindowOwnershipIpc } from './desktop-window-ownership-ipc'
 import { waitUntilDesktopWindowReady } from './desktop-window-readiness'
 import { registerDesktopWindowOwnershipRestore } from './desktop-window-ownership-restore'
-import { openRegisteredMainWindow } from './workspace-selection'
-
-const DEFAULT_SECONDARY_SIZE: Record<'project' | 'workspace', { width: number; height: number }> = {
-  project: { width: 1200, height: 800 },
-  workspace: { width: 1000, height: 720 }
-}
+import { createSecondaryFullWindowOpener, safeWindowBoundsOf } from './secondary-full-window-opener'
+import { openMainWindowIfAvailable } from './workspace-selection'
 
 export type DesktopWindowOwnershipAdapterDeps = {
   readonly runtime: OrcaRuntimeService
@@ -35,84 +28,17 @@ export type DesktopWindowOwnershipAdapter = {
   dispose(): void
 }
 
-function safeBoundsOf(window: BrowserWindow): WindowBoundsRect | null {
-  if (window.isDestroyed()) {
-    return null
-  }
-  try {
-    const rect =
-      typeof window.getNormalBounds === 'function' ? window.getNormalBounds() : window.getBounds()
-    return { x: rect.x, y: rect.y, width: rect.width, height: rect.height }
-  } catch {
-    return null
-  }
-}
-
 export function installDesktopWindowOwnershipAdapter(
   deps: DesktopWindowOwnershipAdapterDeps
 ): DesktopWindowOwnershipAdapter {
   const { runtime, nativeSettings, isQuitting } = deps
   const bypassCloseKeys = new Set<string>()
-  const wiredCloseWindows = new WeakSet<BrowserWindow>()
-
-  const installSecondaryCloseInterceptor = (windowKey: string, window: BrowserWindow): void => {
-    if (wiredCloseWindows.has(window)) {
-      return
-    }
-    wiredCloseWindows.add(window)
-    window.on('close', (event) => {
-      if (bypassCloseKeys.has(windowKey) || isQuitting()) {
-        return
-      }
-      // Prevent default once so quiesce can flush drafts before destroying the window (§6.1).
-      event.preventDefault()
-      bypassCloseKeys.add(windowKey)
-      const bounds = safeBoundsOf(window)
-      void runtime.windowOwnership
-        .handleWindowClosing(windowKey, bounds)
-        .catch((error: unknown) => {
-          console.warn(`[window-ownership] close transfer failed for "${windowKey}":`, error)
-        })
-        .finally(() => {
-          if (!window.isDestroyed()) {
-            window.destroy()
-          }
-          bypassCloseKeys.delete(windowKey)
-        })
-    })
-  }
-
-  const openSecondaryFullWindow = (params: {
-    readonly kind: 'project' | 'workspace'
-    readonly windowKey: string
-    readonly bounds?: WindowBoundsRect | null
-    readonly maximized?: boolean
-    readonly fullScreen?: boolean
-    readonly showOnReady: boolean
-  }): BrowserWindow => {
-    const minimum = minimumSizeForAppWindowKind(params.kind)
-    const defaults = DEFAULT_SECONDARY_SIZE[params.kind]
-    const win = openAppWindow({
-      kind: params.kind,
-      windowKey: params.windowKey,
-      html: 'index.html',
-      restore: 'window-list',
-      title: () => 'Orca',
-      size: {
-        width: defaults.width,
-        height: defaults.height,
-        minWidth: minimum.minWidth,
-        minHeight: minimum.minHeight
-      },
-      initialBounds: params.bounds ?? null,
-      initialMaximized: params.maximized,
-      initialFullScreen: params.fullScreen,
-      showOnReady: params.showOnReady,
-      nativeSettings
-    })
-    installSecondaryCloseInterceptor(params.windowKey, win)
-    return win
-  }
+  const openSecondaryFullWindow = createSecondaryFullWindowOpener({
+    runtime,
+    nativeSettings,
+    isQuitting,
+    bypassCloseKeys
+  })
 
   const movePtyToOwnerKey = (
     ptyId: string,
@@ -154,19 +80,29 @@ export function installDesktopWindowOwnershipAdapter(
       isLive: (windowKey) => appWindowByKey(windowKey) !== null,
       isReady: (windowKey) =>
         appWindowByKey(windowKey) !== null && runtime.hasLayoutSubscription(windowKey),
+      isFocused: (windowKey) => {
+        const entry = appWindowByKey(windowKey)
+        return entry ? entry.window.isFocused() : false
+      },
       openMainWindow: async () => {
         try {
-          return await openRegisteredMainWindow()
+          return await openMainWindowIfAvailable()
         } catch (error) {
           console.warn('[window-ownership] Failed to reopen main window:', error)
           return false
         }
       },
+      translateLabel: (key) =>
+        key === 'mainWindow'
+          ? translateMain('menu.mainWindow', 'Main Window')
+          : translateMain('sidebar.windowMenu.floatingTerminal', 'Floating Terminal'),
       openWindow: (request) => {
         try {
+          const label = runtime.windowOwnership.describeClaimTitle(request.primaryClaim)
           openSecondaryFullWindow({
             kind: request.kind,
             windowKey: request.windowKey,
+            title: label,
             bounds: request.bounds,
             showOnReady: false
           })
@@ -264,7 +200,7 @@ export function installDesktopWindowOwnershipAdapter(
       },
       getBounds: (windowKey) => {
         const entry = appWindowByKey(windowKey)
-        return entry ? safeBoundsOf(entry.window) : null
+        return entry ? safeWindowBoundsOf(entry.window) : null
       },
       listRegisteredWindowKeys: () => fullAppWindows().map((entry) => entry.windowKey)
     },
@@ -289,8 +225,7 @@ export function installDesktopWindowOwnershipAdapter(
     }
   })
 
-  // Wire live ownership into O1d's reader adapter and M1's reveal-routing resolver (final once installed).
-  setWindowOwnershipReader(runtime.windowOwnership)
+  // Wire M1's reveal-routing resolver; WindowOwnershipReader is wired once at runtime creation (H4).
   setWorkspaceOwnerWindowResolver((worktreeId) =>
     ownerWindow(runtime.resolveWorkspaceIdentity(worktreeId))
   )
@@ -309,10 +244,15 @@ export function installDesktopWindowOwnershipAdapter(
     }
   })
 
+  const unsubscribeOwnershipState = runtime.windowOwnership.onStateChanged(() => {
+    scheduleRebuildAppMenu()
+  })
+  scheduleRebuildAppMenu()
+
   return {
     dispose: () => {
+      unsubscribeOwnershipState()
       setWorkspaceOwnerWindowResolver(null)
-      setWindowOwnershipReader(null)
       ipc.dispose()
       unregisterRestore()
       unsubscribeRegistry()

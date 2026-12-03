@@ -7,99 +7,22 @@ import {
   type WindowClaim,
   type WorkspaceIdentity
 } from '../../../shared/window-ownership/window-claims'
-import {
-  parentWindowKeyOfClaim,
-  type WorkspaceOwnerChange
-} from '../../../shared/window-ownership/window-owner-resolution'
+import { parentWindowKeyOfClaim } from '../../../shared/window-ownership/window-owner-resolution'
 import type {
   ClaimOptions,
   ClaimResult,
   ClaimTarget,
   TransferReason
 } from '../../../shared/window-ownership/window-ownership-contracts'
-import {
-  commitOwnershipTransferSync,
-  quiesceAffectedSources,
-  type CommitMutationFn
-} from './window-ownership-commit'
-import { mergeHeldInputMaps, recordQuiescedChanges } from './window-ownership-quiesce-tracking'
+import { commitOwnershipTransferSync, type CommitMutationFn } from './window-ownership-commit'
 import type { WindowOwnershipPorts } from './window-ownership-ports'
+import { quiesceAndCommitLoop } from './window-ownership-quiesce-loop'
 import type { WindowOwnershipState } from './window-ownership-state'
 import {
   initialViewForClaim,
   validateWindowClaimRequest,
   workspacesInDiff
 } from './window-ownership-validation'
-
-const MAX_REQUIESCE_ROUNDS = 2
-
-async function quiesceAndCommitLoop(params: {
-  readonly state: WindowOwnershipState
-  readonly ports: WindowOwnershipPorts
-  readonly initialChanges: readonly WorkspaceOwnerChange[]
-  readonly locked: Set<WorkspaceIdentity>
-  readonly quiesceTimeoutMs: number
-  readonly skipQuiesceForWindows?: ReadonlySet<string>
-  readonly commit: (args: {
-    readonly heldInputByPty: ReadonlyMap<string, string>
-    readonly quiescedWorkspacesBySource: ReadonlyMap<string, ReadonlySet<WorkspaceIdentity>>
-    readonly allowReQuiesce: boolean
-  }) => ReturnType<typeof commitOwnershipTransferSync>
-}): Promise<
-  { readonly ok: true } | { readonly ok: false; readonly code: 'target_failed' | 'commit_failed' }
-> {
-  const { state, ports, locked, quiesceTimeoutMs, skipQuiesceForWindows, commit } = params
-  const heldInputByPty = new Map<string, string>()
-  const quiescedWorkspacesBySource = new Map<string, Set<WorkspaceIdentity>>()
-  const quiescedTransfers: { sourceKey: string; transferId: string }[] = []
-  let changesToQuiesce = params.initialChanges
-
-  for (let round = 0; round <= MAX_REQUIESCE_ROUNDS; round += 1) {
-    if (changesToQuiesce.length > 0) {
-      const transferId = randomUUID()
-      const roundResult = await quiesceAffectedSources({
-        state,
-        ports,
-        diff: { changes: changesToQuiesce, batches: [] },
-        transferId,
-        quiesceTimeoutMs,
-        skipWindows: skipQuiesceForWindows
-      })
-      mergeHeldInputMaps(heldInputByPty, roundResult.heldInputByPty)
-      recordQuiescedChanges(
-        quiescedWorkspacesBySource,
-        changesToQuiesce,
-        ports,
-        skipQuiesceForWindows
-      )
-      for (const sourceKey of roundResult.quiescedSources) {
-        quiescedTransfers.push({ sourceKey, transferId })
-      }
-    }
-    const attempt = commit({
-      heldInputByPty,
-      quiescedWorkspacesBySource,
-      allowReQuiesce: round < MAX_REQUIESCE_ROUNDS
-    })
-    if (!attempt.ok && attempt.code === 'needs_quiesce') {
-      for (const change of attempt.unquiescedChanges) {
-        if (!locked.has(change.workspace)) {
-          locked.add(change.workspace)
-          state.lockWorkspaces([change.workspace])
-        }
-      }
-      changesToQuiesce = attempt.unquiescedChanges
-      continue
-    }
-    if (!attempt.ok) {
-      for (const { sourceKey, transferId } of quiescedTransfers) {
-        ports.windows.notifyReleaseAborted(sourceKey, transferId)
-      }
-    }
-    return attempt
-  }
-  return { ok: false, code: 'commit_failed' }
-}
 
 export async function executeWindowClaim(params: {
   readonly state: WindowOwnershipState
@@ -160,7 +83,7 @@ export async function executeWindowClaim(params: {
           kind: claim.kind,
           windowKey: targetWindowKey,
           primaryClaim: claim,
-          ...(opts.bounds ? { bounds: opts.bounds } : {})
+          ...(opts.bounds !== undefined ? { bounds: opts.bounds } : {})
         })
       )
       if (!opened) {

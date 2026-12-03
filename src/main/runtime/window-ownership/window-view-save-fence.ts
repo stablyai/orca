@@ -19,6 +19,7 @@ import {
   createMarkdownFileOwnershipClassifier,
   fenceCloseIntentEntriesDiff
 } from './window-view-close-intent-frontmatter-fence'
+import type { CloseIntentProvenanceTracker } from './window-view-close-intent-provenance'
 import {
   fenceSecondaryPreservedGlobalFields,
   fenceSharedGlobalAndRuntimeFields,
@@ -102,12 +103,14 @@ export function fenceWindowSessionStateSave(
   hostId: string | null | undefined,
   senderWindowKey: string,
   ownerOf: WorkspaceOwnerLookup,
-  hasSecondaryClaims?: boolean
+  hasSecondaryClaims?: boolean,
+  closeIntentProvenance?: CloseIntentProvenanceTracker
 ): {
   readonly state: WorkspaceSessionState
   readonly windowViewUpdate: FencedWindowViewUpdate | null
 } {
   if (hasSecondaryClaims === false && senderWindowKey === MAIN_WINDOW_KEY) {
+    closeIntentProvenance?.syncSingleWindowMainSave(stored, incoming, false)
     return { state: incoming, windowViewUpdate: null }
   }
   const partition = normalizeExecutionHostId(hostId) ?? LOCAL_EXECUTION_HOST_ID
@@ -126,7 +129,8 @@ export function fenceWindowSessionStateSave(
     ownerOf,
     ownsWorkspace,
     ownsTab,
-    isPatch: false
+    isPatch: false,
+    closeIntentProvenance
   })
 
   let windowViewUpdate: FencedWindowViewUpdate | null = null
@@ -147,12 +151,14 @@ export function fenceWindowSessionPatch(
   hostId: string | null | undefined,
   senderWindowKey: string,
   ownerOf: WorkspaceOwnerLookup,
-  hasSecondaryClaims?: boolean
+  hasSecondaryClaims?: boolean,
+  closeIntentProvenance?: CloseIntentProvenanceTracker
 ): {
   readonly patch: WorkspaceSessionPatch
   readonly windowViewUpdate: FencedWindowViewUpdate | null
 } {
   if (hasSecondaryClaims === false && senderWindowKey === MAIN_WINDOW_KEY) {
+    closeIntentProvenance?.syncSingleWindowMainSave(stored, incoming, true)
     return { patch: incoming, windowViewUpdate: null }
   }
   const partition = normalizeExecutionHostId(hostId) ?? LOCAL_EXECUTION_HOST_ID
@@ -171,7 +177,8 @@ export function fenceWindowSessionPatch(
     ownerOf,
     ownsWorkspace,
     ownsTab,
-    isPatch: true
+    isPatch: true,
+    closeIntentProvenance
   })
 
   let windowViewUpdate: FencedWindowViewUpdate | null = null
@@ -196,12 +203,15 @@ export function fenceWindowSessionEntriesPatch(
   hostId: string | null | undefined,
   senderWindowKey: string,
   ownerOf: WorkspaceOwnerLookup,
-  hasSecondaryClaims?: boolean
+  hasSecondaryClaims?: boolean,
+  closeIntentProvenance?: CloseIntentProvenanceTracker
 ): {
   readonly entriesPatch: WorkspaceSessionEntriesPatch
   readonly windowViewUpdate: FencedWindowViewUpdate | null
 } {
   if (hasSecondaryClaims === false && senderWindowKey === MAIN_WINDOW_KEY) {
+    closeIntentProvenance?.syncSingleWindowMainSave(stored, incoming.fields, true)
+    closeIntentProvenance?.syncSingleWindowMainEntriesPatch(stored, incoming.entries)
     return { entriesPatch: incoming, windowViewUpdate: null }
   }
   const partition = normalizeExecutionHostId(hostId) ?? LOCAL_EXECUTION_HOST_ID
@@ -224,7 +234,8 @@ export function fenceWindowSessionEntriesPatch(
     hostId,
     senderWindowKey,
     ownerOf,
-    hasSecondaryClaims
+    hasSecondaryClaims,
+    closeIntentProvenance
   )
   const fencedEntries: WorkspaceSessionEntriesPatch['entries'] = {}
   for (const [field, diff] of Object.entries(incoming.entries)) {
@@ -240,7 +251,8 @@ export function fenceWindowSessionEntriesPatch(
         field,
         diff,
         ownerOf,
-        senderWindowKey
+        senderWindowKey,
+        provenance: closeIntentProvenance
       })
       if (merged) {
         Object.assign(fencedEntries, { [field]: merged })

@@ -5,13 +5,10 @@ import {
   type WindowClaim
 } from '../../../shared/window-ownership/window-claims'
 import { parentWindowKeyOfClaim } from '../../../shared/window-ownership/window-owner-resolution'
-import type {
-  ReopenLastClosedWindowResult,
-  WindowBoundsRect
-} from '../../../shared/window-ownership/window-ownership-contracts'
+import type { WindowBoundsRect } from '../../../shared/window-ownership/window-ownership-contracts'
 import type { WindowOwnershipPorts } from './window-ownership-ports'
 import type { WindowOwnershipState } from './window-ownership-state'
-import { executeClaimMutationReconcile, executeWindowClaim } from './window-ownership-transfer'
+import { executeClaimMutationReconcile } from './window-ownership-transfer'
 
 export function resolveParentWindowKeyOfWindow(
   state: WindowOwnershipState,
@@ -25,53 +22,6 @@ export function resolveParentWindowKeyOfWindow(
   const windows = state.currentWindowClaims()
   const roots = state.computeRootsForClaims(ports, windows)
   return parentWindowKeyOfClaim(primary, windows, roots, windowKey) ?? MAIN_WINDOW_KEY
-}
-
-export async function runFocusWindowOrReopenMain(
-  ports: WindowOwnershipPorts,
-  windowKey: string
-): Promise<boolean> {
-  if (ports.windows.isLive(windowKey)) {
-    return ports.windows.focusWindow(windowKey, 'focus')
-  }
-  if (windowKey === MAIN_WINDOW_KEY && ports.windows.openMainWindow) {
-    const opened = await Promise.resolve(ports.windows.openMainWindow())
-    if (!opened) {
-      return false
-    }
-    return ports.windows.isLive(MAIN_WINDOW_KEY)
-      ? ports.windows.focusWindow(MAIN_WINDOW_KEY, 'focus')
-      : true
-  }
-  return false
-}
-
-export async function executeReopenLastClosedWindow(params: {
-  readonly state: WindowOwnershipState
-  readonly ports: WindowOwnershipPorts
-  readonly targetReadyTimeoutMs: number
-  readonly quiesceTimeoutMs: number
-}): Promise<ReopenLastClosedWindowResult> {
-  const { state, ports, targetReadyTimeoutMs, quiesceTimeoutMs } = params
-  const record = state.lastClosedWindow
-  state.lastClosedWindow = null
-  const primary = record?.claims[0]
-  if (!record || !primary) {
-    return { ok: false, code: 'none' }
-  }
-  const result = await executeWindowClaim({
-    state,
-    ports,
-    item: primary,
-    target: 'new-window',
-    opts: { cause: 'user', bounds: record.bounds },
-    targetReadyTimeoutMs,
-    quiesceTimeoutMs
-  })
-  if (!result.ok && result.code === 'busy' && !state.lastClosedWindow) {
-    state.lastClosedWindow = record
-  }
-  return result
 }
 
 export async function runReleaseWindowClaims(params: {

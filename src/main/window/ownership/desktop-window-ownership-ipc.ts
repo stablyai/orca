@@ -5,9 +5,9 @@ import {
   type WorkspaceIdentity
 } from '../../../shared/window-ownership/window-claims'
 import type {
+  ClaimResult,
   OwnershipReleaseRequest,
-  OwnershipReleaseResponse,
-  ReopenLastClosedWindowResult
+  OwnershipReleaseResponse
 } from '../../../shared/window-ownership/window-ownership-contracts'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { appWindowByKey, isFullTrustWindowSender } from '../app-window-registry'
@@ -177,15 +177,12 @@ export function installDesktopWindowOwnershipIpc(deps: {
   )
 
   ipcMain.removeHandler('ownership:reopenLastClosed')
-  ipcMain.handle(
-    'ownership:reopenLastClosed',
-    async (event): Promise<ReopenLastClosedWindowResult> => {
-      if (!isFullTrustWindowSender(event.sender)) {
-        throw new Error('Unauthorized ownership:reopenLastClosed sender')
-      }
-      return runtime.windowOwnership.reopenLastClosedWindow()
+  ipcMain.handle('ownership:reopenLastClosed', async (event): Promise<ClaimResult | null> => {
+    if (!isFullTrustWindowSender(event.sender)) {
+      throw new Error('Unauthorized ownership:reopenLastClosed sender')
     }
-  )
+    return runtime.windowOwnership.reopenLastClosedWindow()
+  })
 
   const onReleased = (event: IpcMainEvent, raw: unknown): void => {
     const response = parseReleaseResponse(raw)

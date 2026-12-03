@@ -12,6 +12,13 @@ import type {
   WorkspaceSessionPatch,
   WorkspaceSessionState
 } from '../../../shared/workspace-session/workspace-session-state-types'
+import {
+  closeIntentIdentityKey,
+  isCloseIntentField,
+  type CloseIntentField,
+  type CloseIntentLike,
+  type CloseIntentProvenanceTracker
+} from './window-view-close-intent-provenance'
 import { isOwnedBySender, type WorkspaceOwnerLookup } from './window-view-record-fence'
 
 export const CLOSE_INTENT_FIELD_SET: ReadonlySet<string> = new Set([
@@ -123,30 +130,74 @@ export function ownsCloseIntentForEnvironment(
   return isOwnedBySender(ownerOf, senderWindowKey, hostId, worktreeId)
 }
 
-export function mergeCloseIntentListForEnvironment<T extends { readonly worktreeId: string }>(
-  storedList: readonly T[] | undefined,
-  incomingList: readonly T[] | undefined,
-  ownsIntent: (worktreeId: string) => boolean
-): T[] {
-  const merged: T[] = []
+export function mergeCloseIntentListForEnvironment<T extends CloseIntentLike>(params: {
+  readonly field: CloseIntentField
+  readonly envId: string
+  readonly storedList: readonly T[] | undefined
+  readonly incomingList: readonly T[] | undefined
+  readonly senderWindowKey: string
+  readonly ownsIntent: (worktreeId: string) => boolean
+  readonly provenance?: CloseIntentProvenanceTracker
+}): T[] {
+  const { field, envId, storedList, incomingList, senderWindowKey, ownsIntent, provenance } = params
+  const storedByKey = new Map<string, T>()
   for (const intent of storedList ?? []) {
-    if (!ownsIntent(intent.worktreeId)) {
+    storedByKey.set(closeIntentIdentityKey(field, intent), intent)
+  }
+  const incomingByKey = new Map<string, T>()
+  for (const intent of incomingList ?? []) {
+    const key = closeIntentIdentityKey(field, intent)
+    if (
+      ownsIntent(intent.worktreeId) ||
+      provenance?.isRecordedBy(field, envId, key, senderWindowKey)
+    ) {
+      incomingByKey.set(key, intent)
+    }
+  }
+
+  const merged: T[] = []
+  const seenKeys = new Set<string>()
+  for (const intent of storedList ?? []) {
+    const key = closeIntentIdentityKey(field, intent)
+    const incomingMatch = incomingByKey.get(key)
+    if (incomingMatch) {
+      merged.push(incomingMatch)
+      seenKeys.add(key)
+      provenance?.noteObserved(field, envId, key, senderWindowKey)
+      continue
+    }
+    const ownsWorkspace = ownsIntent(intent.worktreeId)
+    const canClear = provenance
+      ? provenance.canWindowClear(field, envId, key, senderWindowKey, ownsWorkspace)
+      : ownsWorkspace
+    if (!canClear) {
       merged.push(intent)
+      seenKeys.add(key)
+    } else {
+      provenance?.forget(field, envId, key)
     }
   }
   for (const intent of incomingList ?? []) {
-    if (ownsIntent(intent.worktreeId)) {
-      merged.push(intent)
+    const key = closeIntentIdentityKey(field, intent)
+    if (seenKeys.has(key) || !ownsIntent(intent.worktreeId)) {
+      continue
+    }
+    merged.push(intent)
+    seenKeys.add(key)
+    if (!storedByKey.has(key)) {
+      provenance?.noteRecorded(field, envId, key, senderWindowKey)
     }
   }
   return merged
 }
 
-export function mergeCloseIntentsByEnvironment<T extends { readonly worktreeId: string }>(
+export function mergeCloseIntentsByEnvironment<T extends CloseIntentLike>(
   stored: Readonly<Record<string, readonly T[]>> | undefined,
   incoming: Readonly<Record<string, readonly T[]>> | undefined,
   ownerOf: WorkspaceOwnerLookup,
-  senderWindowKey: string
+  senderWindowKey: string,
+  field: CloseIntentField,
+  provenance?: CloseIntentProvenanceTracker
 ): Record<string, T[]> | undefined {
   if (incoming === undefined) {
     if (!stored) {
@@ -161,11 +212,16 @@ export function mergeCloseIntentsByEnvironment<T extends { readonly worktreeId: 
   const merged: Record<string, T[]> = {}
   const envIds = new Set([...Object.keys(stored ?? {}), ...Object.keys(incoming)])
   for (const envId of envIds) {
-    const combined = mergeCloseIntentListForEnvironment(
-      stored?.[envId],
-      incoming[envId],
-      (worktreeId) => ownsCloseIntentForEnvironment(ownerOf, senderWindowKey, envId, worktreeId)
-    )
+    const combined = mergeCloseIntentListForEnvironment({
+      field,
+      envId,
+      storedList: stored?.[envId],
+      incomingList: incoming[envId],
+      senderWindowKey,
+      ownsIntent: (worktreeId) =>
+        ownsCloseIntentForEnvironment(ownerOf, senderWindowKey, envId, worktreeId),
+      provenance
+    })
     if (combined.length > 0) {
       merged[envId] = combined
     }
@@ -177,7 +233,7 @@ function isPlainRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
-function isCloseIntentArray(value: unknown): value is readonly { readonly worktreeId: string }[] {
+function isCloseIntentArray(value: unknown): value is readonly CloseIntentLike[] {
   return (
     Array.isArray(value) &&
     value.every((item) => isPlainRecord(item) && typeof item.worktreeId === 'string')
@@ -191,15 +247,17 @@ export function fenceCloseIntentEntriesDiff(params: {
   readonly diff: WorkspaceSessionFieldEntryChanges
   readonly ownerOf: WorkspaceOwnerLookup
   readonly senderWindowKey: string
+  readonly provenance?: CloseIntentProvenanceTracker
 }): WorkspaceSessionEntriesPatch['entries'][keyof WorkspaceSessionState] | undefined {
-  const { stored, field, diff, ownerOf, senderWindowKey } = params
-  const storedEnvRecord:
-    | Readonly<Record<string, readonly { readonly worktreeId: string }[]>>
-    | undefined =
+  const { stored, field, diff, ownerOf, senderWindowKey, provenance } = params
+  if (!isCloseIntentField(field)) {
+    return undefined
+  }
+  const storedEnvRecord: Readonly<Record<string, readonly CloseIntentLike[]>> | undefined =
     field === 'clientHostedBrowserCloseIntentsByEnvironment'
       ? stored.clientHostedBrowserCloseIntentsByEnvironment
       : stored.pairedTerminalTabCloseIntentsByEnvironment
-  const mergedSet: Record<string, readonly { readonly worktreeId: string }[]> = {}
+  const mergedSet: Record<string, readonly CloseIntentLike[]> = {}
   const mergedRemove: string[] = []
   const rawSet: unknown = diff.set
   if (isPlainRecord(rawSet)) {
@@ -207,11 +265,16 @@ export function fenceCloseIntentEntriesDiff(params: {
       if (!isCloseIntentArray(list)) {
         continue
       }
-      const combined = mergeCloseIntentListForEnvironment(
-        storedEnvRecord?.[envId],
-        list,
-        (worktreeId) => ownsCloseIntentForEnvironment(ownerOf, senderWindowKey, envId, worktreeId)
-      )
+      const combined = mergeCloseIntentListForEnvironment({
+        field,
+        envId,
+        storedList: storedEnvRecord?.[envId],
+        incomingList: list,
+        senderWindowKey,
+        ownsIntent: (worktreeId) =>
+          ownsCloseIntentForEnvironment(ownerOf, senderWindowKey, envId, worktreeId),
+        provenance
+      })
       if (combined.length > 0) {
         mergedSet[envId] = combined
       } else if (storedEnvRecord?.[envId]) {
@@ -220,11 +283,16 @@ export function fenceCloseIntentEntriesDiff(params: {
     }
   }
   for (const envId of diff.remove ?? []) {
-    const remaining = mergeCloseIntentListForEnvironment(
-      storedEnvRecord?.[envId],
-      [],
-      (worktreeId) => ownsCloseIntentForEnvironment(ownerOf, senderWindowKey, envId, worktreeId)
-    )
+    const remaining = mergeCloseIntentListForEnvironment({
+      field,
+      envId,
+      storedList: storedEnvRecord?.[envId],
+      incomingList: [],
+      senderWindowKey,
+      ownsIntent: (worktreeId) =>
+        ownsCloseIntentForEnvironment(ownerOf, senderWindowKey, envId, worktreeId),
+      provenance
+    })
     if (remaining.length > 0) {
       mergedSet[envId] = remaining
     } else {

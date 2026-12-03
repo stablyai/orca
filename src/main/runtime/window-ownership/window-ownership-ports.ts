@@ -34,7 +34,9 @@ export type OpenOwnedWindowRequest = {
 export type WindowOwnershipWindowPort = {
   isLive(windowKey: string): boolean
   isReady(windowKey: string): boolean
+  isFocused?(windowKey: string): boolean
   openMainWindow?(): Promise<boolean> | boolean
+  translateLabel?(key: 'mainWindow' | 'floatingTerminal'): string
   openWindow(request: OpenOwnedWindowRequest): Promise<boolean> | boolean
   waitUntilReady(windowKey: string, timeoutMs: number): Promise<boolean>
   destroyWindow(windowKey: string): void
@@ -99,6 +101,14 @@ export type WindowOwnershipCatalogPort = {
   readEditorDraftsForWorkspaces?(
     workspaces: readonly WorkspaceIdentity[]
   ): readonly OwnershipTransferredEditorDraft[]
+  describeClaimTitle?(
+    claim: WindowClaim,
+    options?: { readonly floatingTerminalLabel?: string }
+  ): string | null
+  describeClaimTitles?(
+    claims: readonly WindowClaim[],
+    options?: { readonly floatingTerminalLabel?: string }
+  ): readonly (string | null)[]
   /** Await initial worktree rows when restoring a project window before the first scan completes (F2). */
   waitForInitialRows?: () => Promise<void>
 }

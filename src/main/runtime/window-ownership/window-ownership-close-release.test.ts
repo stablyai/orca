@@ -157,8 +157,8 @@ describe('WindowOwnershipService close/release/reopen invariants (U2)', () => {
     })
 
     const reopened = await h.service.reopenLastClosedWindow()
-    expect(reopened.ok).toBe(true)
-    if (!reopened.ok) {
+    expect(reopened?.ok).toBe(true)
+    if (!reopened?.ok) {
       return
     }
     expect(h.service.ownerOf(ID_1)).toBe(reopened.windowKey)
@@ -168,7 +168,7 @@ describe('WindowOwnershipService close/release/reopen invariants (U2)', () => {
       bounds: { x: 100, y: 120, width: 900, height: 700 }
     })
 
-    expect(await h.service.reopenLastClosedWindow()).toEqual({ ok: false, code: 'none' })
+    expect(await h.service.reopenLastClosedWindow()).toBeNull()
   })
 
   it('release reopens and awaits closed main before committing (F1/F8) and skips lastClosedWindow on commit failure (F6)', async () => {

@@ -1,0 +1,151 @@
+import { randomUUID } from 'node:crypto'
+import type { WorkspaceIdentity } from '../../../shared/window-ownership/window-claims'
+import type { WorkspaceOwnerChange } from '../../../shared/window-ownership/window-owner-resolution'
+import {
+  deliverHeldInputToCurrentOwners,
+  quiesceAffectedSources,
+  type CommitOwnershipTransferResult
+} from './window-ownership-commit'
+import type { WindowOwnershipPorts } from './window-ownership-ports'
+import type { WindowOwnershipState } from './window-ownership-state'
+
+const MAX_REQUIESCE_ROUNDS = 2
+
+type QuiescedTransferRecord = {
+  readonly sourceKey: string
+  readonly transferId: string
+  readonly workspaces: readonly WorkspaceIdentity[]
+}
+
+function mergeHeldInputMaps(
+  target: Map<string, string>,
+  incoming: ReadonlyMap<string, string>
+): void {
+  for (const [ptyId, text] of incoming) {
+    if (text.length > 0) {
+      target.set(ptyId, (target.get(ptyId) ?? '') + text)
+    }
+  }
+}
+
+function abortQuiescedTransfers(
+  ports: WindowOwnershipPorts,
+  transfers: readonly QuiescedTransferRecord[]
+): void {
+  for (const { sourceKey, transferId } of transfers) {
+    if (ports.windows.isLive(sourceKey)) {
+      ports.windows.notifyReleaseAborted(sourceKey, transferId)
+    }
+  }
+}
+
+function abortUncommittedQuiescedTransfers(
+  ports: WindowOwnershipPorts,
+  transfers: readonly QuiescedTransferRecord[],
+  appliedChanges: readonly WorkspaceOwnerChange[]
+): void {
+  if (transfers.length === 0) {
+    return
+  }
+  const appliedBySource = new Map<string, Set<WorkspaceIdentity>>()
+  for (const change of appliedChanges) {
+    let set = appliedBySource.get(change.fromWindowKey)
+    if (!set) {
+      set = new Set()
+      appliedBySource.set(change.fromWindowKey, set)
+    }
+    set.add(change.workspace)
+  }
+  for (const { sourceKey, transferId, workspaces } of transfers) {
+    const applied = appliedBySource.get(sourceKey)
+    if (workspaces.some((ws) => !applied?.has(ws)) && ports.windows.isLive(sourceKey)) {
+      ports.windows.notifyReleaseAborted(sourceKey, transferId)
+    }
+  }
+}
+
+/**
+ * Quiesce live source windows and commit atomically, re-quiescing newly-exposed sources (R4).
+ * Releases input holds on every exit path where a quiesced workspace did not commit (H1).
+ */
+export async function quiesceAndCommitLoop(params: {
+  readonly state: WindowOwnershipState
+  readonly ports: WindowOwnershipPorts
+  readonly initialChanges: readonly WorkspaceOwnerChange[]
+  readonly locked: Set<WorkspaceIdentity>
+  readonly quiesceTimeoutMs: number
+  readonly skipQuiesceForWindows?: ReadonlySet<string>
+  readonly commit: (args: {
+    readonly heldInputByPty: ReadonlyMap<string, string>
+    readonly quiescedWorkspacesBySource: ReadonlyMap<string, ReadonlySet<WorkspaceIdentity>>
+    readonly allowReQuiesce: boolean
+  }) => CommitOwnershipTransferResult
+}): Promise<
+  { readonly ok: true } | { readonly ok: false; readonly code: 'target_failed' | 'commit_failed' }
+> {
+  const { state, ports, locked, quiesceTimeoutMs, skipQuiesceForWindows, commit } = params
+  const heldInputByPty = new Map<string, string>()
+  const quiescedWorkspacesBySource = new Map<string, Set<WorkspaceIdentity>>()
+  const quiescedTransfers: QuiescedTransferRecord[] = []
+  let changesToQuiesce = params.initialChanges
+  let settled = false
+
+  try {
+    for (let round = 0; round <= MAX_REQUIESCE_ROUNDS; round += 1) {
+      if (changesToQuiesce.length > 0) {
+        const transferId = randomUUID()
+        const roundResult = await quiesceAffectedSources({
+          state,
+          ports,
+          diff: { changes: changesToQuiesce, batches: [] },
+          transferId,
+          quiesceTimeoutMs,
+          skipWindows: skipQuiesceForWindows
+        })
+        mergeHeldInputMaps(heldInputByPty, roundResult.heldInputByPty)
+        for (const [sourceKey, workspaces] of roundResult.quiescedWorkspacesBySource) {
+          let set = quiescedWorkspacesBySource.get(sourceKey)
+          if (!set) {
+            set = new Set()
+            quiescedWorkspacesBySource.set(sourceKey, set)
+          }
+          for (const ws of workspaces) {
+            set.add(ws)
+          }
+          quiescedTransfers.push({ sourceKey, transferId, workspaces })
+        }
+      }
+      const attempt = commit({
+        heldInputByPty,
+        quiescedWorkspacesBySource,
+        allowReQuiesce: round < MAX_REQUIESCE_ROUNDS
+      })
+      if (!attempt.ok && attempt.code === 'needs_quiesce') {
+        for (const change of attempt.unquiescedChanges) {
+          if (!locked.has(change.workspace)) {
+            locked.add(change.workspace)
+            state.lockWorkspaces([change.workspace])
+          }
+        }
+        changesToQuiesce = attempt.unquiescedChanges
+        continue
+      }
+      settled = true
+      if (!attempt.ok) {
+        abortQuiescedTransfers(ports, quiescedTransfers)
+        return attempt
+      }
+      abortUncommittedQuiescedTransfers(ports, quiescedTransfers, attempt.appliedChanges)
+      return { ok: true }
+    }
+    settled = true
+    deliverHeldInputToCurrentOwners(state, ports, heldInputByPty)
+    abortQuiescedTransfers(ports, quiescedTransfers)
+    return { ok: false, code: 'commit_failed' }
+  } finally {
+    if (!settled) {
+      deliverHeldInputToCurrentOwners(state, ports, heldInputByPty)
+      abortQuiescedTransfers(ports, quiescedTransfers)
+    }
+  }
+}

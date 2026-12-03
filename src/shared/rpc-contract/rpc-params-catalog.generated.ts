@@ -1105,6 +1105,7 @@ import {
 } from './webhooks-params'
 import {
   WindowClaimParams,
+  WindowDestinationsParams,
   WindowFocusParams,
   WindowReleaseParams
 } from './window-ownership/window-ownership-params'
@@ -2393,6 +2394,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'webhooks.sample': WebhookSample,
   'webhooks.secret': WebhookSecret,
   'window.claim': WindowClaimParams,
+  'window.destinations': WindowDestinationsParams,
   'window.focus': WindowFocusParams,
   'window.list': null,
   'window.release': WindowReleaseParams,

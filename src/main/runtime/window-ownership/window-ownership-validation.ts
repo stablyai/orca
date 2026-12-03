@@ -79,7 +79,6 @@ export function mergeWindowOwnershipPorts(
     catalog: overrides.catalog ?? base.catalog
   }
 }
-
 export function normalizeMembershipInput(input: ProjectMembershipInput): {
   readonly membershipInput: ProjectMembershipInput
   readonly rows: readonly Worktree[]

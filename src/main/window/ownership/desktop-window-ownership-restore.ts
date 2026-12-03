@@ -8,6 +8,7 @@ export function registerDesktopWindowOwnershipRestore(params: {
   readonly openSecondaryWindow: (args: {
     readonly kind: 'project' | 'workspace'
     readonly windowKey: string
+    readonly title?: string | null
     readonly bounds?: PlannedSecondaryRestoreWindow['bounds']
     readonly maximized?: boolean
     readonly fullScreen?: boolean
@@ -27,9 +28,12 @@ export function registerDesktopWindowOwnershipRestore(params: {
     if (planned.kind !== 'project' && planned.kind !== 'workspace') {
       return null
     }
+    const primaryClaim = ownership.getRestoredWindowRecord(planned.windowKey)?.payload.claims[0]
+    const title = primaryClaim ? ownership.describeClaimTitle(primaryClaim) : null
     return openSecondaryWindow({
       kind: planned.kind,
       windowKey: planned.windowKey,
+      title,
       bounds: planned.bounds,
       maximized: planned.maximized,
       fullScreen: planned.fullScreen,

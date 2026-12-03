@@ -26,9 +26,7 @@ import {
 } from '../../../shared/window-ownership/window-owner-resolution'
 import type {
   ClosedWindowRecord,
-  WindowBoundsRect,
-  WindowListEntry,
-  WindowOwnershipListResult
+  WindowBoundsRect
 } from '../../../shared/window-ownership/window-ownership-contracts'
 import type { ProjectRootLookup, WindowOwnershipPorts } from './window-ownership-ports'
 import { normalizeMembershipInput } from './window-ownership-validation'
@@ -56,6 +54,24 @@ export class WindowOwnershipState {
 
   private hadClaims = false
   private onHasClaimsChanged: ((hasClaims: boolean) => void) | null = null
+  private readonly stateChangeListeners = new Set<() => void>()
+
+  onStateChanged(listener: () => void): () => void {
+    this.stateChangeListeners.add(listener)
+    return () => {
+      this.stateChangeListeners.delete(listener)
+    }
+  }
+
+  notifyStateChanged(): void {
+    for (const listener of this.stateChangeListeners) {
+      try {
+        listener()
+      } catch {
+        // State listeners (such as app-menu rebuilds) must not disrupt ownership transitions.
+      }
+    }
+  }
 
   setOnHasClaimsChanged(listener: ((hasClaims: boolean) => void) | null): void {
     this.onHasClaimsChanged = listener
@@ -133,6 +149,7 @@ export class WindowOwnershipState {
       }
     }
     this.syncHasClaims()
+    this.notifyStateChanged()
   }
 
   claimsSnapshot(): WindowOwnershipSnapshot {
@@ -143,36 +160,6 @@ export class WindowOwnershipState {
       })),
       ownerByWorkspace: ownerByWorkspaceRecord(this.applied)
     }
-  }
-
-  listWindows(ports: WindowOwnershipPorts): WindowOwnershipListResult {
-    const snapshot = this.claimsSnapshot()
-    const windows: WindowListEntry[] = [
-      {
-        windowKey: MAIN_WINDOW_KEY,
-        kind: 'main',
-        claims: [],
-        view: {
-          activeWorkspace: ports.catalog.getMainActiveWorkspace(),
-          activeRepoId: ports.catalog.getMainActiveRepoId()
-        },
-        live: ports.windows.isLive(MAIN_WINDOW_KEY)
-      }
-    ]
-    for (const entry of snapshot.claims) {
-      const primary = entry.claims[0]
-      if (!primary || (primary.kind !== 'project' && primary.kind !== 'workspace')) {
-        continue
-      }
-      windows.push({
-        windowKey: entry.windowKey,
-        kind: primary.kind,
-        claims: entry.claims,
-        view: this.viewsByWindow.get(entry.windowKey) ?? EMPTY_VIEW,
-        live: ports.windows.isLive(entry.windowKey)
-      })
-    }
-    return { windows, claims: snapshot.claims, ownerByWorkspace: snapshot.ownerByWorkspace }
   }
 
   planMutation(
@@ -237,6 +224,16 @@ export class WindowOwnershipState {
       claims: claims.map(cloneWindowClaim),
       bounds
     }
+    this.notifyStateChanged()
+  }
+
+  takeLastClosedWindow(): ClosedWindowRecord | null {
+    const record = this.lastClosedWindow
+    this.lastClosedWindow = null
+    if (record) {
+      this.notifyStateChanged()
+    }
+    return record
   }
 
   updateWindowView(

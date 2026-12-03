@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { useCallback, useMemo, useRef, useState } from 'react'
 import { ArrowLeft, Folder, GitBranch, MoreHorizontal, Settings } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
@@ -18,10 +18,9 @@ import { keepPaneFocusPressProps } from '@/lib/overlay-interaction/focus-keeping
 import {
   currentWindowKey,
   focusWindowByKey,
-  getWindowOwnershipSnapshot,
   primaryClaimForCurrentWindow,
   releaseWindowItem,
-  subscribeWindowOwnershipSnapshot
+  useWindowOwnershipSnapshot
 } from '@/lib/workspace/ownership/window-ownership-client'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
@@ -100,11 +99,7 @@ export function WorkspaceWindowHeader({ layout }: { layout: AppChromeLayout }): 
   const t = useTranslate()
   const [movingBack, setMovingBack] = useState(false)
   const movingBackRef = useRef(false)
-  const snapshot = useSyncExternalStore(
-    subscribeWindowOwnershipSnapshot,
-    getWindowOwnershipSnapshot,
-    getWindowOwnershipSnapshot
-  )
+  const snapshot = useWindowOwnershipSnapshot()
   const claim = primaryClaimForCurrentWindow(snapshot)
   const activeWorktreeId = useAppStore((s) => s.activeWorktreeId)
   const activeExecutionHostId = useAppStore((s) => s.activeWorkspaceExecutionHostId)

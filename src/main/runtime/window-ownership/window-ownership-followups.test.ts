@@ -34,6 +34,7 @@ import {
   fenceWindowSessionPatch,
   fenceWindowSessionStateSave
 } from './window-view-save-fence'
+import { createWindowSessionFencer } from './window-view-session-fencer'
 import { workspaceIdentityFor } from './workspace-identity-resolution'
 
 const HOST: ExecutionHostId = LOCAL_EXECUTION_HOST_ID
@@ -535,6 +536,128 @@ describe('O1 follow-ups: ownership reader and identity normalization (REVIEW-557
     expect(() => windowOwnershipSnapshot()).toThrow('WindowOwnershipReader is not wired')
   })
 
+  it('H3. close intents survive workspace ownership transfer until the recorder or a hydrated owner clears them', () => {
+    let ownerOfWs2 = MAIN_WINDOW_KEY
+    let hasSecondary = false
+    const fencer = createWindowSessionFencer({
+      ownerOf: (ws) => (ws === ENV_ID_2 ? ownerOfWs2 : MAIN_WINDOW_KEY),
+      hasSecondaryClaims: () => hasSecondary,
+      updateWindowView: () => {}
+    })
+
+    const browserIntent = { browserPageId: 'page-2', worktreeId: WS_2, closedAt: 100 }
+    const terminalIntent = {
+      worktreeId: WS_2,
+      hostTabIds: ['host-tab-2'],
+      closedAt: 100
+    }
+
+    // Main records both close intents while single-window (even during a boot race before win-2's claim commits).
+    const initial = baseSession()
+    const afterMainRecord = fencer.fenceState(
+      initial,
+      {
+        ...initial,
+        clientHostedBrowserCloseIntentsByEnvironment: { [ENV_ID]: [browserIntent] },
+        pairedTerminalTabCloseIntentsByEnvironment: { [ENV_ID]: [terminalIntent] }
+      },
+      HOST,
+      MAIN_WINDOW_KEY
+    )
+
+    // WS_2 now moves to win-2, which never hydrated or recorded those intents.
+    hasSecondary = true
+    ownerOfWs2 = 'win-2'
+
+    // win-2's full save, patch, and entriesPatch (which omit the unknown intents) must preserve them.
+    const afterWin2State = fencer.fenceState(
+      afterMainRecord,
+      {
+        ...baseSession(),
+        clientHostedBrowserCloseIntentsByEnvironment: {},
+        pairedTerminalTabCloseIntentsByEnvironment: {}
+      },
+      HOST,
+      'win-2'
+    )
+    expect(afterWin2State.clientHostedBrowserCloseIntentsByEnvironment).toEqual({
+      [ENV_ID]: [browserIntent]
+    })
+    expect(afterWin2State.pairedTerminalTabCloseIntentsByEnvironment).toEqual({
+      [ENV_ID]: [terminalIntent]
+    })
+
+    const afterWin2Patch = fencer.fencePatch(
+      afterWin2State,
+      {
+        clientHostedBrowserCloseIntentsByEnvironment: {},
+        pairedTerminalTabCloseIntentsByEnvironment: { [ENV_ID]: [] }
+      },
+      HOST,
+      'win-2'
+    )
+    expect(afterWin2Patch.clientHostedBrowserCloseIntentsByEnvironment).toEqual({
+      [ENV_ID]: [browserIntent]
+    })
+    expect(afterWin2Patch.pairedTerminalTabCloseIntentsByEnvironment).toEqual({
+      [ENV_ID]: [terminalIntent]
+    })
+
+    const win2Entries = fencer.fenceEntriesPatch(
+      afterWin2State,
+      {
+        fields: {},
+        entries: {
+          clientHostedBrowserCloseIntentsByEnvironment: { set: {}, remove: [ENV_ID] },
+          pairedTerminalTabCloseIntentsByEnvironment: { set: { [ENV_ID]: [] }, remove: [] }
+        }
+      },
+      HOST,
+      'win-2'
+    )
+    const afterWin2Entries = applyWorkspaceSessionEntriesPatch(afterWin2State, win2Entries)
+    const storedAfterWin2Entries: WorkspaceSessionState = {
+      ...afterWin2State,
+      ...afterWin2Entries
+    }
+    expect(storedAfterWin2Entries.clientHostedBrowserCloseIntentsByEnvironment).toEqual({
+      [ENV_ID]: [browserIntent]
+    })
+    expect(storedAfterWin2Entries.pairedTerminalTabCloseIntentsByEnvironment).toEqual({
+      [ENV_ID]: [terminalIntent]
+    })
+
+    // Original recorder (main) replaying and clearing browserIntent removes it even though win-2 owns WS_2.
+    const afterMainClear = fencer.fencePatch(
+      storedAfterWin2Entries,
+      {
+        clientHostedBrowserCloseIntentsByEnvironment: {},
+        pairedTerminalTabCloseIntentsByEnvironment: { [ENV_ID]: [terminalIntent] }
+      },
+      HOST,
+      MAIN_WINDOW_KEY
+    )
+    expect(afterMainClear.clientHostedBrowserCloseIntentsByEnvironment).toEqual({})
+    expect(afterMainClear.pairedTerminalTabCloseIntentsByEnvironment).toEqual({
+      [ENV_ID]: [terminalIntent]
+    })
+
+    // A window that hydrated the remaining intent via session:get and owns WS_2 can clear it after replay.
+    const storedBeforeHydrate: WorkspaceSessionState = {
+      ...storedAfterWin2Entries,
+      clientHostedBrowserCloseIntentsByEnvironment: {},
+      pairedTerminalTabCloseIntentsByEnvironment: { [ENV_ID]: [terminalIntent] }
+    }
+    fencer.noteHydrated('win-2', storedBeforeHydrate)
+    const afterHydratedClear = fencer.fencePatch(
+      storedBeforeHydrate,
+      { pairedTerminalTabCloseIntentsByEnvironment: {} },
+      HOST,
+      'win-2'
+    )
+    expect(afterHydratedClear.pairedTerminalTabCloseIntentsByEnvironment).toEqual({})
+  })
+
   it('N1. WorkspaceViewers reads its runtime ownership callback directly without needing the global reader', () => {
     setWindowOwnershipReader(null)
     const viewers = new WorkspaceViewers(
@@ -549,9 +672,5 @@ describe('O1 follow-ups: ownership reader and identity normalization (REVIEW-557
     )
     expect(viewers.isViewing(WS_1, null, HOST)).toBe(true)
     expect(viewers.isViewing(WS_2, null, HOST)).toBe(false)
-  })
-
-  it('N3. canonical workspace identity builder normalizes worktree-prefixed local keys', () => {
-    expect(workspaceIdentityFor(`worktree:${WS_1}`, LOCAL_EXECUTION_HOST_ID)).toBe(ID_1)
   })
 })

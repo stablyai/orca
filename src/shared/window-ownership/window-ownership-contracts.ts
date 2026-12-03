@@ -29,10 +29,6 @@ export type ClaimResult =
   | { readonly ok: true; readonly windowKey: string }
   | { readonly ok: false; readonly code: ClaimRefusalCode; readonly message?: string }
 
-export type ReopenLastClosedWindowResult =
-  | ClaimResult
-  | { readonly ok: false; readonly code: 'none' }
-
 export type TransferReason =
   | 'claim'
   | 'release'
@@ -96,6 +92,8 @@ export type ClosedWindowRecord = {
 export type WindowListEntry = {
   readonly windowKey: string
   readonly kind: 'main' | 'project' | 'workspace'
+  readonly title: string
+  readonly focused: boolean
   readonly claims: readonly WindowClaim[]
   readonly view: WindowOwnershipView
   readonly live: boolean
@@ -105,4 +103,18 @@ export type WindowOwnershipListResult = {
   readonly windows: readonly WindowListEntry[]
   readonly claims: readonly WindowClaims[]
   readonly ownerByWorkspace: Readonly<Record<string, string>>
+}
+
+export type WindowMoveDestination = {
+  readonly kind: 'main' | 'project' | 'workspace'
+  readonly windowKey: string
+  readonly label: string
+  readonly action: 'release'
+  readonly releaseWindowKey: string
+}
+
+export type WindowMoveDestinationsResult = {
+  readonly currentOwnerWindowKey: string
+  readonly canOpenInNewWindow: boolean
+  readonly destinations: readonly WindowMoveDestination[]
 }

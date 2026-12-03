@@ -1,5 +1,6 @@
 import {
   WindowClaimParams,
+  WindowDestinationsParams,
   WindowFocusParams,
   WindowReleaseParams
 } from '../../../../../shared/rpc-contract/window-ownership/window-ownership-params'
@@ -20,6 +21,15 @@ export const WINDOW_OWNERSHIP_METHODS = [
     handler: async (_params, ctx) => {
       assertLocalCaller(ctx)
       return ctx.runtime.windowOwnership.listWindows()
+    }
+  }),
+  defineMethod({
+    name: 'window.destinations',
+    permission: 'desktop-control',
+    params: WindowDestinationsParams,
+    handler: async (params, ctx) => {
+      assertLocalCaller(ctx)
+      return ctx.runtime.windowOwnership.listMoveDestinations(params.item)
     }
   }),
   defineMethod({

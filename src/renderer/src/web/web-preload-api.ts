@@ -96,7 +96,7 @@ function createWebPreloadApi(): Omit<Partial<PreloadApi>, 'settings' | 'plugins'
       onMoveFailed: () => () => {},
       onCreatedElsewhere: () => () => {},
       select: () => Promise.resolve({ ok: false }),
-      reopenLastClosed: () => Promise.resolve({ ok: false, code: 'none' }),
+      reopenLastClosed: () => Promise.resolve(null),
       onRelease: () => () => {},
       onReleaseAborted: () => () => {},
       replyReleased: () => {}
