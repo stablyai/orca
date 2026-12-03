@@ -1,7 +1,9 @@
 import { NATIVE_CHAT_SUBAGENT_SHEET_ATTRIBUTE } from '../../subagents/native-chat-open-subagent'
 import {
   useCallback,
+  useContext,
   useEffect,
+  useLayoutEffect,
   useRef,
   type KeyboardEvent as ReactKeyboardEvent,
   type RefObject
@@ -11,7 +13,10 @@ import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import { isEditableTarget } from '@/lib/text-input/focus/editable-target'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { useAppStore } from '../../../../store/index'
-import { useNativeChatViewState } from '../../pane/ownership/native-chat-view-memory'
+import {
+  NativeChatViewTabContext,
+  useNativeChatViewState
+} from '../../pane/ownership/native-chat-view-memory'
 import type { NativeChatComposerHandle } from '../../composer/native-chat-composer-types'
 import type { NativeChatMessageListHandle } from '../../messages/actions/use-native-chat-reveal-latest'
 import { focusNativeChatPromptCard } from '../../prompts/use-native-chat-prompt-card-focus'
@@ -36,6 +41,8 @@ export type NativeChatFind = {
   isOpenedHere: () => boolean
   /** Brings a match into the transcript's view, clear of the bar, as a reader step would. */
   revealMatch: (match: Range) => void
+  /** Brings a loaded message's row into the drawn window, so its matches can be stepped to. */
+  revealRow: (messageId: string) => void
 }
 
 function ownsEscape(target: EventTarget | null): boolean {
@@ -55,8 +62,13 @@ export function useNativeChatFind(
   enabled: boolean,
   rootRef: RefObject<HTMLDivElement | null>,
   composerRef: RefObject<Pick<NativeChatComposerHandle, 'focus'> | null>,
-  messageListRef: RefObject<Pick<NativeChatMessageListHandle, 'revealFindMatch'> | null>
+  messageListRef: RefObject<
+    | (Pick<NativeChatMessageListHandle, 'revealFindMatch'> &
+        Partial<Pick<NativeChatMessageListHandle, 'revealFindRow'>>)
+    | null
+  >
 ): NativeChatFind {
+  const tabId = useContext(NativeChatViewTabContext)?.tabId
   // Kept with the chat tab: a released view returns with Find open on the same query.
   const [isOpen, setIsOpen] = useNativeChatViewState('find-open', false)
   const [query, setQuery] = useNativeChatViewState('find-query', '')
@@ -64,6 +76,10 @@ export function useNativeChatFind(
   const inputRef = useRef<HTMLInputElement>(null)
   const focusBeforeOpenRef = useRef<HTMLElement | null>(null)
   const openedHereRef = useRef(false)
+  useLayoutEffect(() => {
+    focusBeforeOpenRef.current = null
+    openedHereRef.current = false
+  }, [tabId])
   const takeOpenFocus = useCallback(() => {
     const opened = openedHereRef.current
     openedHereRef.current = false
@@ -169,6 +185,10 @@ export function useNativeChatFind(
       ),
     [messageListRef]
   )
+  const revealRow = useCallback(
+    (messageId: string) => messageListRef.current?.revealFindRow?.(messageId),
+    [messageListRef]
+  )
 
   return {
     isOpen,
@@ -182,6 +202,7 @@ export function useNativeChatFind(
     inputRef,
     takeOpenFocus,
     isOpenedHere,
-    revealMatch
+    revealMatch,
+    revealRow
   }
 }

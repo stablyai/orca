@@ -1,4 +1,5 @@
 import type { AttemptObservationStoreMethods } from './attempt-observation-store'
+import type { BotGroupStoreDbMethods } from './bot-groups/bot-group-store-db'
 import type { CoordinatorRunStoreMethods } from './coordinator-runs/coordinator-run-store'
 import type { DecisionGateStoreMethods } from './decision-gates/decision-gate-store'
 import type { DispatchCompletionMethods } from './dispatch-context/dispatch-completion'
@@ -69,6 +70,7 @@ import type { WorkerTerminalResourceStoreMethods } from './worker-terminal/worke
 import type { WorkerTerminalTransferMethods } from './worker-terminal/worker-terminal-transfer'
 
 export type OrchestrationDbMethods = AttemptObservationStoreMethods &
+  BotGroupStoreDbMethods &
   BotRequestStoreMethods &
   BotConversationActsForMethods &
   BotRunResendMethods &

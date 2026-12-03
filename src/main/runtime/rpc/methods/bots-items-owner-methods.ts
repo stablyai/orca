@@ -9,12 +9,17 @@ import {
 } from '../../../../shared/bots/bot-items'
 import {
   BotItemsOwnerList,
+  BotItemsOwnerMark,
   BotItemsOwnerOpened,
   BotItemsOwnerShow,
   BotItemsOwnerSnooze,
   BotItemsOwnerStatus
 } from '../../../../shared/rpc-contract/bots-items-params'
 import { BotItemError } from '../../../bots/bot-item-error'
+import {
+  mergeBotItemActivityMarks,
+  sameBotItemActivityMarks
+} from '../../../../shared/bots/bot-item-activity-marks'
 import type { BotItemRecord } from '../../../bots/bot-items-schema'
 import type { BotItemsRemote } from '../../../bots/bot-items-ops'
 import { defineMethod } from '../core'
@@ -219,18 +224,46 @@ const OPENED = defineMethod({
   handler: async (params, context) => {
     botItemOwnerActor(context)
     const { runtime } = context
+    const requested =
+      params.seenEventId !== undefined ? parseBotItemEventId(params.seenEventId) : null
+    if (params.seenEventId !== undefined && requested === null) {
+      throw new BotItemError('invalid_argument', 'seenEventId takes an event id such as e41.')
+    }
     const latest = await runtime.botItems.store().latestEventId(params.botId)
+    const target = requested !== null ? Math.min(requested, latest) : latest
     const saved = runtime.bots.list().find((bot) => bot.id === params.botId)?.itemsSeen ?? 0
     // One cursor per bot in its settings, so the desktop and a paired phone agree.
     const seen =
-      latest > saved
+      target > saved
         ? ((
             await runtime.bots.update(params.botId, (bot) => ({
-              itemsSeen: Math.max(bot.itemsSeen ?? 0, latest)
+              itemsSeen: Math.max(bot.itemsSeen ?? 0, target)
             }))
-          ).itemsSeen ?? latest)
+          ).itemsSeen ?? target)
         : saved
     return { seenEventId: botItemEventId(seen) }
+  }
+})
+
+// Activity's read / clear / unread per item, kept on the bot so the desktop, a paired desktop and the phone agree.
+const MARK = defineMethod({
+  name: 'bots.items.owner.mark',
+  permission: 'workspace',
+  params: BotItemsOwnerMark,
+  handler: async (params, context) => {
+    botItemOwnerActor(context)
+    const bot = await context.runtime.bots.update(params.botId, (current) => {
+      const marks = mergeBotItemActivityMarks(
+        current.itemActivityMarks,
+        params.marks,
+        current.itemsSeen ?? 0
+      )
+      // Nothing changed: no bot write, and no bot notice making every client re-read the list.
+      return sameBotItemActivityMarks(current.itemActivityMarks ?? {}, marks)
+        ? null
+        : { itemActivityMarks: marks }
+    })
+    return { marks: bot.itemActivityMarks ?? {} }
   }
 })
 
@@ -240,5 +273,6 @@ export const BOT_ITEMS_OWNER_METHODS = [
   BOT_ITEM_OWNER_COMMENT_METHOD,
   STATUS,
   SNOOZE,
-  OPENED
+  OPENED,
+  MARK
 ]

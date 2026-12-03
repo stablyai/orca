@@ -1,9 +1,9 @@
-import { MarkdownImageLayout } from '../../components/markdown/blocks/MobileMarkdownImageRow'
 import { useContext, useEffect, useState } from 'react'
-import { ActivityIndicator, Dimensions, Image, Pressable, Text, View } from 'react-native'
+import { Dimensions, Image, Pressable, Text, View } from 'react-native'
+import { MarkdownImageLayout } from '../../components/markdown/blocks/MobileMarkdownImageRow'
+import { ImageFadeIn } from '../../components/motion/ImageFadeIn'
 import { spacing, typography, pressedStyle } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
-import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { MobileLoadErrorState } from '../../components/feedback/MobileStateView'
 import { MobileImageViewer } from '../media/presentation/MobileImageViewer'
 import { MobileImageViewerActions } from '../../session/native-chat/visual/MobileImageViewerActions'
@@ -29,7 +29,6 @@ export function MobileMarkdownPreviewImage({
   alt,
   width
 }: Props) {
-  const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const inRow = useContext(MarkdownImageLayout) === 'row'
@@ -86,9 +85,10 @@ export function MobileMarkdownPreviewImage({
             setAttempt((value) => value + 1)
           }}
         />
-      ) : load.uri ? (
+      ) : (
         <Pressable
           style={({ pressed }) => pressed && pressedStyle}
+          disabled={!load.uri}
           onPress={() => setExpanded(true)}
           accessibilityRole="button"
           accessibilityLabel={
@@ -97,11 +97,10 @@ export function MobileMarkdownPreviewImage({
               : t('files.markdownPreviewImage.expandFallback', 'Expand image')
           }
         >
-          <Image
-            source={{ uri: load.uri }}
+          <ImageFadeIn
+            uri={load.uri}
+            aspectRatio={size ? size.width / size.height : undefined}
             accessibilityLabel={alt || t('files.markdownPreviewImage.imageLabel', 'Markdown image')}
-            resizeMode="contain"
-            style={{ width: '100%', aspectRatio: size ? size.width / size.height : 16 / 9 }}
             onError={() =>
               setLoad({
                 error: translate('files.markdownPreviewImage.loadFailed', 'Unable to load image')
@@ -109,8 +108,6 @@ export function MobileMarkdownPreviewImage({
             }
           />
         </Pressable>
-      ) : (
-        <ActivityIndicator color={colors.textSecondary} />
       )}
       {alt && (!inRow || load.error) ? <Text style={styles.caption}>{alt}</Text> : null}
       {expanded && load.uri ? (

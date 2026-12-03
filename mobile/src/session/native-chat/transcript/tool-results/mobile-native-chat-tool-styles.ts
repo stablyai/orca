@@ -1,18 +1,32 @@
 import { StyleSheet } from 'react-native'
-import { radii, spacing, typography } from '../../../../theme/mobile-theme'
-import { MONO_SIZE, scaledType } from '../messages/mobile-native-chat-message-styles'
+import { radii, spacing, type, typography } from '../../../../theme/mobile-theme'
+import {
+  MONO_SIZE,
+  scaledType,
+  TRANSCRIPT_GLYPH_SLOT,
+  TRANSCRIPT_TEXT_INDENT,
+  TURN_LINE_HEIGHT,
+  turnLineHit
+} from '../messages/mobile-native-chat-message-styles'
 import { themedStyleSheet } from '../../../../theme/themed-styles'
 
+const lineType = (fontScale: number) =>
+  scaledType(type.footnote.fontSize, fontScale, type.footnote.lineHeight - type.footnote.fontSize)
+
+/** Tool lines read as turn lines: footnote words and numbers, mono for code. */
 export function toolType(fontScale: number) {
   return {
-    row: scaledType(typography.bodySize, fontScale),
+    row: lineType(fontScale),
     code: scaledType(MONO_SIZE, fontScale, 5),
-    meta: scaledType(typography.metaSize, fontScale)
+    meta: lineType(fontScale)
   }
 }
 
-/** One tool line's height: a 20 pt line with 6 pt above and below. */
-export const TOOL_ROW_HEIGHT = 32
+/** One tool line's height: an 18 pt line with 7 pt above and below. */
+export const TOOL_ROW_HEIGHT = TURN_LINE_HEIGHT
+
+/** A tool line's glyph, centred in the transcript's 24 pt glyph slot. */
+export const TOOL_GLYPH_SIZE = 14
 
 export const toolStylesSheet = themedStyleSheet((colors) => ({
   run: {
@@ -28,8 +42,15 @@ export const toolStylesSheet = themedStyleSheet((colors) => ({
   header: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-    minHeight: TOOL_ROW_HEIGHT
+    gap: spacing.xsm,
+    ...turnLineHit
+  },
+  // The 24 pt glyph slot: with the header's 6 pt gap, words start 8 past it.
+  glyphSlot: {
+    width: TRANSCRIPT_GLYPH_SLOT,
+    marginRight: spacing.sm - spacing.xsm,
+    alignItems: 'center',
+    justifyContent: 'center'
   },
   headerSentence: {
     flexShrink: 1,
@@ -47,10 +68,11 @@ export const toolStylesSheet = themedStyleSheet((colors) => ({
     flexShrink: 1,
     color: colors.textMuted
   },
+  // The rule runs down the middle of the header's glyph slot; member glyphs start on the words' column.
   members: {
-    marginLeft: 7,
+    marginLeft: TRANSCRIPT_GLYPH_SLOT / 2,
     marginTop: 2,
-    paddingLeft: 13,
+    paddingLeft: TRANSCRIPT_TEXT_INDENT - TRANSCRIPT_GLYPH_SLOT / 2 - StyleSheet.hairlineWidth,
     borderLeftWidth: StyleSheet.hairlineWidth,
     borderLeftColor: colors.borderSubtle
   },
@@ -61,6 +83,7 @@ export const toolStylesSheet = themedStyleSheet((colors) => ({
     minHeight: TOOL_ROW_HEIGHT
   },
   iconSlot: {
+    width: TRANSCRIPT_GLYPH_SLOT,
     alignItems: 'center',
     justifyContent: 'center'
   },
@@ -94,7 +117,7 @@ export const toolStylesSheet = themedStyleSheet((colors) => ({
     transform: [{ rotate: '90deg' }]
   },
   detail: {
-    marginLeft: 24,
+    marginLeft: TRANSCRIPT_TEXT_INDENT,
     paddingVertical: spacing.xs,
     gap: 6
   },
@@ -199,7 +222,7 @@ export const toolStylesSheet = themedStyleSheet((colors) => ({
     color: colors.gitDecorationDeleted
   },
   diffBody: {
-    marginLeft: 24,
+    marginLeft: TRANSCRIPT_TEXT_INDENT,
     marginTop: spacing.xs,
     marginBottom: spacing.xs,
     maxHeight: 288,

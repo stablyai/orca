@@ -2,6 +2,7 @@ import { Check } from 'lucide-react'
 import { BotAvatar } from '@/components/bots/BotAvatar'
 import { BotMentionHostBadge } from '@/components/bots/BotMentionHostBadge'
 import { useBotHostLabels } from '@/components/bots/use-bot-host-label'
+import { COMBOBOX_MENU_ROW } from '@/components/new-workspace/type-ahead/type-ahead-combobox-styles'
 import { cn } from '@/lib/class-names'
 import { botRefKey, isSameBot, type BotRef } from '@/lib/bot-hosts'
 import type { Bot } from '../../../../../shared/bot-types'
@@ -32,7 +33,8 @@ export function AutomationBotTargetOptions({
           onMouseDown={(event) => event.preventDefault()}
           onMouseEnter={() => onHighlight(botRefKey(bot))}
           className={cn(
-            'flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs transition-colors hover:bg-accent hover:text-accent-foreground',
+            COMBOBOX_MENU_ROW,
+            'w-full text-left transition-colors hover:bg-accent hover:text-accent-foreground',
             highlightedValue === botRefKey(bot) && 'bg-accent text-accent-foreground'
           )}
         >

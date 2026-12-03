@@ -19,7 +19,6 @@ import { mobileAgentSessionWriteNoticeText } from './agent-session-write-notice-
 import { structuredSessionOperationId } from './structured-session-operation-id'
 import { isRpcDeliveryUnknown } from '../../../transport/rpc/rpc-delivery-ambiguity'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
-import '../../../transport/connection/stable-logical-rpc-client'
 import { isLogicalClientCutoverError } from '../../../transport/connection/logical-client-cutover-error'
 import { MOBILE_NATIVE_CHAT_MIN_WRITE_TIMEOUT_MS } from '../composer/delivery/mobile-native-chat-send'
 import { translate } from '../../../i18n/mobile-i18n'
@@ -39,7 +38,8 @@ export type StructuredAgentSessionMutationCallResult<TValue> =
 
 export type StructuredAgentSessionMutationResult<TValue> =
   | { status: 'accepted'; value: TValue; sameFence: boolean }
-  | { status: 'rejected' }
+  /** `failure`: why the host refused, when it answered. */
+  | { status: 'rejected'; failure?: AgentSessionWriteFailure }
   | { status: 'unknown' }
 
 export type StructuredAgentSessionMutate = <TValue>(
@@ -54,10 +54,15 @@ export function agentSessionReadFailureRefusal(failure: unknown) {
   )
 }
 
-export function agentSessionReadRefusalText(refusal: AgentSessionRefusalReference): string {
+/** `hostUpdate`: the chat's computer's shared update line, so a too-old computer is named. */
+export function agentSessionReadRefusalText(
+  refusal: AgentSessionRefusalReference,
+  hostUpdate?: string
+): string {
   return mobileAgentSessionWriteNoticeText(
     agentSessionWriteNoticeParts(agentSessionRefusalFailure(refusal), 'read-history'),
-    translate
+    translate,
+    hostUpdate
   )
 }
 
@@ -122,6 +127,8 @@ export async function requestStructuredAgentSessionMutation<TValue>(args: {
   clientOperationId?: string
   timeoutMs?: number
   agentName?: string
+  /** The chat's computer's shared update line, so a refusal only an update fixes names it. */
+  hostUpdate?: string
 }): Promise<StructuredAgentSessionMutationCallResult<TValue>> {
   const {
     client,
@@ -132,7 +139,8 @@ export async function requestStructuredAgentSessionMutation<TValue>(args: {
     fields,
     clientOperationId,
     timeoutMs,
-    agentName
+    agentName,
+    hostUpdate
   } = args
   const context = agentName ? { agentName } : {}
   try {
@@ -170,7 +178,8 @@ export async function requestStructuredAgentSessionMutation<TValue>(args: {
       code: result.refusal.code,
       message: mobileAgentSessionWriteNoticeText(
         agentSessionWriteNoticeParts(failure, phoneWriteKind(fingerprintMethod, fields), context),
-        translate
+        translate,
+        hostUpdate
       ),
       failure
     }
@@ -187,7 +196,8 @@ export async function requestStructuredAgentSessionMutation<TValue>(args: {
             phoneWriteKind(fingerprintMethod, fields),
             context
           ),
-          translate
+          translate,
+          hostUpdate
         ),
         failure: answered
       }

@@ -37,14 +37,19 @@ export class PtyOwnerColorQueryReplies {
   constructor(
     private readonly intent: PtyStartupIngressIntent | undefined,
     private readonly resolveHostColors: () => TerminalOscColorQueryReplyColors | null = getPtyOwnerHostColors,
-    commandMarkers?: TerminalOsc133MarkerSink
+    commandMarkers?: TerminalOsc133MarkerSink,
+    private readonly suppressColorQueryReplies = false
   ) {
     this.overrides = new TerminalOscColorOverrideTracker(this.ownsAppearance, commandMarkers)
   }
 
+  get suppressesReplies(): boolean {
+    return this.suppressColorQueryReplies || this.intent?.suppressColorQueryReplies === true
+  }
+
   /** A launcher-pinned PTY's owner is its only theme responder, so viewers and the host never answer it. */
   get ownsAppearance(): boolean {
-    return this.intent?.launcherColors !== undefined
+    return !this.suppressesReplies && this.intent?.launcherColors !== undefined
   }
 
   /** Held torn candidates are bounded; a torn palette query of every slot must still be held, or the viewers would
@@ -52,7 +57,9 @@ export class PtyOwnerColorQueryReplies {
   holdsCandidate(candidate: string): boolean {
     return (
       candidate.length <=
-      (this.ownsAppearance ? MAX_APPEARANCE_QUERY_CANDIDATE_CHARS : MAX_QUERY_CANDIDATE_CHARS)
+      (this.ownsAppearance || this.suppressesReplies
+        ? MAX_APPEARANCE_QUERY_CANDIDATE_CHARS
+        : MAX_QUERY_CANDIDATE_CHARS)
     )
   }
 
@@ -76,11 +83,11 @@ export class PtyOwnerColorQueryReplies {
   answer(query: PtyStartupQuery, deliver: (reply: string) => boolean): string | null {
     switch (query.kind) {
       case 'match': {
-        const replies = this.replies(query.slots)
-        return replies.length > 0 && deliverAll(replies, deliver) ? '' : null
+        const replies = this.suppressesReplies ? null : this.replies(query.slots)
+        return !replies || (replies.length > 0 && deliverAll(replies, deliver)) ? '' : null
       }
       case 'appearance':
-        return deliverAll(this.appearanceReplies(query.entries), deliver)
+        return this.suppressesReplies || deliverAll(this.appearanceReplies(query.entries), deliver)
           ? this.forwardedSets(query)
           : null
       case 'color-scheme':

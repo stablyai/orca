@@ -1,116 +1,14 @@
-import { readdir } from 'node:fs/promises'
-import { join } from 'node:path'
-import { forEachWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
-import { PRIMARY_CHECKOUT_METADATA_FILES } from './worktree-git-common-metadata-files'
 import { createOnDemandScanGate } from './worktree-git-common-on-demand-scan-gate'
-import {
-  diffGitCommon,
-  gitCommonDirectoryIdentity,
-  type GitCommonSnapshot
-} from './worktree-git-common-snapshot-diff'
+import { diffGitCommon } from './worktree-git-common-snapshot-diff'
 import type {
   WorktreeBasePollEvent,
   WorktreeBaseSubscription,
   WorktreePollerWindowVisibility
 } from '../creation/worktree-base-directory-poller'
-import {
-  gitCommonDirectorySignature,
-  gitCommonFileSignature,
-  snapshotGitCommonEntry,
-  type GitCommonEntrySnapshot
-} from './worktree-git-common-entry-snapshot'
+import { RECONCILIATION_POKE_SLICE, snapshotGitCommon } from './worktree-git-common-snapshot'
 
 // Ungated backstops bound missed same-granule index writes on coarse-timestamp filesystems.
 const INDEX_BACKSTOP_TICKS = 15
-
-// Match existing probe pools to bound fleet stat fanout without flooding libuv (#17828).
-const GIT_COMMON_SNAPSHOT_CONCURRENCY = 8
-
-async function snapshotStatusRefSignatures(
-  paths: ReadonlySet<string>
-): Promise<Map<string, string>> {
-  const signatures = new Map<string, string>()
-  await forEachWithConcurrency([...paths], GIT_COMMON_SNAPSHOT_CONCURRENCY, async (path) => {
-    const signature = await gitCommonFileSignature(path)
-    if (signature !== null) {
-      signatures.set(path, signature)
-    }
-  })
-  return signatures
-}
-
-async function snapshotPrimaryCheckoutSignatures(
-  commonDirPath: string
-): Promise<Map<string, string>> {
-  const signatures = new Map<string, string>()
-  await Promise.all(
-    PRIMARY_CHECKOUT_METADATA_FILES.map(async (name) => {
-      const signature = await gitCommonFileSignature(join(commonDirPath, name))
-      if (signature !== null) {
-        signatures.set(name, signature)
-      }
-    })
-  )
-  return signatures
-}
-
-async function snapshotGitCommon(
-  commonDirPath: string,
-  previous?: GitCommonSnapshot,
-  includePrimary = true,
-  forceFullScan = false,
-  statusRefPaths = new Set<string>(),
-  statInPlaceLeaves = false,
-  onDirGateMiss?: () => void,
-  onRootMissing?: () => void
-): Promise<GitCommonSnapshot> {
-  const worktreesDir = join(commonDirPath, 'worktrees')
-  const [worktreesDirSignature, primarySignatures, statusRefSignatures] = await Promise.all([
-    gitCommonDirectorySignature(worktreesDir, previous?.worktreesDirSignature, onRootMissing),
-    includePrimary ? snapshotPrimaryCheckoutSignatures(commonDirPath) : new Map<string, string>(),
-    snapshotStatusRefSignatures(statusRefPaths)
-  ])
-  // List every tick: coarse directory signatures can miss add/remove changes before the slow backstop.
-  let entryPaths: string[]
-  try {
-    const entries = await readdir(worktreesDir, { withFileTypes: true })
-    entryPaths = entries
-      .filter((entry) => entry.isDirectory())
-      .map((entry) => join(worktreesDir, entry.name))
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
-      entryPaths = []
-    } else {
-      // Transient readdir failures are not deletion proof; retain entries and let their own stats detect removals.
-      entryPaths = previous ? [...previous.entries.keys()] : []
-    }
-  }
-
-  const entries = new Map<string, GitCommonEntrySnapshot>()
-  await forEachWithConcurrency(entryPaths, GIT_COMMON_SNAPSHOT_CONCURRENCY, async (entryPath) => {
-    const previousEntry = previous?.entries.get(entryPath)
-    entries.set(
-      entryPath,
-      await snapshotGitCommonEntry(
-        entryPath,
-        previousEntry,
-        forceFullScan,
-        statInPlaceLeaves,
-        onDirGateMiss
-      )
-    )
-  })
-  // Full-scan metrics count ungated metadata sweeps, not the cheap per-tick directory listing.
-  return {
-    worktreesDirSignature,
-    worktreesDirIdentity: gitCommonDirectoryIdentity(worktreesDirSignature),
-    entries,
-    primarySignatures,
-    statusRefPaths,
-    statusRefSignatures,
-    didFullScan: forceFullScan
-  }
-}
 
 export type GitCommonPollingSubscription = WorktreeBaseSubscription & {
   /** Run a gated check now without moving the timed sweep; false when skipped (busy, hidden or scanned recently). */
@@ -142,6 +40,7 @@ export async function startGitCommonPolling(
   let disposed = false
   let ticking = false
   let tickCount = 0
+  let pokeSliceCursor = 0
   const reconciliationFullScanEveryTicks = options.reconciliationFullScanEveryTicks
   const isReconciliation = reconciliationFullScanEveryTicks !== undefined
   // Filesystems can ignore child renames in directory metadata; detected misses force ungated sweeps.
@@ -215,6 +114,15 @@ export async function startGitCommonPolling(
         // A present-to-missing edge already retires through the normal diff.
         snapshot.worktreesDirSignature === 'missing'
           ? () => options.onRootMissing?.(false)
+          : undefined,
+        poked && isReconciliation && !shouldForceFullScan
+          ? {
+              limit: RECONCILIATION_POKE_SLICE,
+              cursor: pokeSliceCursor,
+              onNextCursor: (nextCursor) => {
+                pokeSliceCursor = nextCursor
+              }
+            }
           : undefined
       )
       if (disposed) {
