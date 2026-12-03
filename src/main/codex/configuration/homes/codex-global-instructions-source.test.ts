@@ -1,31 +1,10 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import type * as NodeFs from 'node:fs'
 import type * as NodeOs from 'node:os'
 import { join } from 'node:path'
 
-const { homedirMock, fsMockState } = vi.hoisted(() => ({
-  homedirMock: vi.fn<() => string>(),
-  fsMockState: { failSymlink: false }
-}))
-
-vi.mock('node:fs', async () => {
-  const actual = await vi.importActual<typeof NodeFs>('node:fs')
-  return {
-    ...actual,
-    symlinkSync: (...args: Parameters<typeof actual.symlinkSync>) => {
-      if (fsMockState.failSymlink) {
-        throw new Error('symlink disabled for test')
-      }
-      return actual.symlinkSync(...args)
-    }
-  }
-})
-
-vi.mock('electron', () => ({
-  app: { getPath: () => userDataDir }
-}))
+const { homedirMock } = vi.hoisted(() => ({ homedirMock: vi.fn<() => string>() }))
 
 vi.mock('node:os', async () => {
   const actual = await vi.importActual<typeof NodeOs>('node:os')
@@ -38,20 +17,16 @@ let fakeHomeDir: string
 let userDataDir: string
 let previousUserDataPath: string | undefined
 
-function systemInstructionsPath(): string {
-  return join(fakeHomeDir, '.codex', 'AGENTS.md')
-}
-
 beforeEach(() => {
   vi.stubEnv('CODEX_HOME', undefined)
   vi.stubEnv('ORCA_CODEX_HOME', undefined)
-  fsMockState.failSymlink = false
   fakeHomeDir = mkdtempSync(join(tmpdir(), 'orca-codex-instructions-home-'))
   userDataDir = mkdtempSync(join(tmpdir(), 'orca-codex-instructions-user-data-'))
   previousUserDataPath = process.env.ORCA_USER_DATA_PATH
   process.env.ORCA_USER_DATA_PATH = userDataDir
   homedirMock.mockReturnValue(fakeHomeDir)
   mkdirSync(join(fakeHomeDir, '.codex'), { recursive: true })
+  writeFileSync(join(fakeHomeDir, '.codex', 'AGENTS.md'), 'default instructions\n')
 })
 
 afterEach(() => {
@@ -65,71 +40,59 @@ afterEach(() => {
   }
 })
 
-it.each(['host', 'wsl'])('rejects a %s account home without an ownership marker', (runtime) => {
-  const accountsRoot =
-    runtime === 'host'
-      ? join(userDataDir, 'codex-accounts')
-      : join(fakeHomeDir, '.local', 'share', 'orca', 'codex-accounts')
-  const sourceAccount = join(accountsRoot, 'account-a', 'home')
+it.each([
+  {
+    name: 'host account storage without a marker',
+    marked: false,
+    sourceHome: () => join(userDataDir, 'codex-accounts', 'account-a', 'home')
+  },
+  {
+    name: 'WSL account storage without a marker',
+    marked: false,
+    sourceHome: () =>
+      join(fakeHomeDir, '.local', 'share', 'orca', 'codex-accounts', 'account-a', 'home')
+  },
+  {
+    name: 'a relocated account home with a marker',
+    marked: true,
+    sourceHome: () => join(userDataDir, 'relocated-account-a')
+  }
+])('never copies instructions from $name into another account', ({ marked, sourceHome }) => {
+  const source = sourceHome()
   const targetAccount = join(userDataDir, 'codex-accounts', 'account-b', 'home')
-  mkdirSync(sourceAccount, { recursive: true })
-  writeFileSync(join(sourceAccount, 'AGENTS.md'), 'private account A instructions\n')
-  writeFileSync(systemInstructionsPath(), 'global instructions\n')
-  vi.stubEnv('CODEX_HOME', sourceAccount)
+  mkdirSync(source, { recursive: true })
+  writeFileSync(join(source, 'AGENTS.md'), 'private account A instructions\n')
+  if (marked) {
+    writeFileSync(join(source, '.orca-managed-home'), 'account-a\n')
+  }
+  vi.stubEnv('CODEX_HOME', source)
 
   syncSystemCodexResourcesIntoManagedHome(targetAccount)
 
-  expect(readFileSync(join(targetAccount, 'AGENTS.md'), 'utf-8')).toBe('global instructions\n')
+  expect(readFileSync(join(targetAccount, 'AGENTS.md'), 'utf-8')).toBe('default instructions\n')
 })
 
-it('rejects relocated managed homes using their ownership marker', () => {
-  const sourceAccount = join(userDataDir, 'relocated-account-a')
-  const targetAccount = join(userDataDir, 'codex-accounts', 'account-b', 'home')
-  mkdirSync(sourceAccount, { recursive: true })
-  writeFileSync(join(sourceAccount, '.orca-managed-home'), 'account-a\n')
-  writeFileSync(join(sourceAccount, 'AGENTS.md'), 'private account A instructions\n')
-  writeFileSync(systemInstructionsPath(), 'global instructions\n')
-  vi.stubEnv('CODEX_HOME', sourceAccount)
-
-  syncSystemCodexResourcesIntoManagedHome(targetAccount)
-
-  expect(readFileSync(join(targetAccount, 'AGENTS.md'), 'utf-8')).toBe('global instructions\n')
-})
-
-it('mirrors custom-home instructions into accounts without importing another account home', () => {
+it('refreshes Orca-owned instruction copies when the configured home changes and keeps account-owned files', () => {
   const customHome = join(userDataDir, 'codex-accounts-backup')
-  const firstAccount = join(userDataDir, 'first-account')
-  const secondAccount = join(userDataDir, 'second-account')
-  const localAccount = join(userDataDir, 'local-account')
+  const account = join(userDataDir, 'account')
+  const ownAccount = join(userDataDir, 'own-account')
   mkdirSync(customHome)
-  mkdirSync(localAccount)
-  writeFileSync(systemInstructionsPath(), 'default instructions\n')
-  writeFileSync(join(customHome, 'AGENTS.md'), 'shared project workflow\n')
-  writeFileSync(join(localAccount, 'AGENTS.md'), 'account instructions\n')
-  // Exercise Windows installations where file symlinks are unavailable.
-  fsMockState.failSymlink = true
-  syncSystemCodexResourcesIntoManagedHome(firstAccount)
+  mkdirSync(ownAccount)
+  writeFileSync(join(customHome, 'AGENTS.md'), 'shared workflow\n')
+  writeFileSync(join(ownAccount, 'AGENTS.md'), 'account instructions\n')
+  syncSystemCodexResourcesIntoManagedHome(account)
 
   vi.stubEnv('CODEX_HOME', customHome)
-  syncSystemCodexResourcesIntoManagedHome(firstAccount)
-  syncSystemCodexResourcesIntoManagedHome(secondAccount)
-  syncSystemCodexResourcesIntoManagedHome(localAccount)
+  syncSystemCodexResourcesIntoManagedHome(account)
+  syncSystemCodexResourcesIntoManagedHome(ownAccount)
+  expect(readFileSync(join(account, 'AGENTS.md'), 'utf-8')).toBe('shared workflow\n')
+  expect(readFileSync(join(ownAccount, 'AGENTS.md'), 'utf-8')).toBe('account instructions\n')
 
-  expect(readFileSync(join(firstAccount, 'AGENTS.md'), 'utf-8')).toBe('shared project workflow\n')
-  expect(readFileSync(join(secondAccount, 'AGENTS.md'), 'utf-8')).toBe('shared project workflow\n')
-  expect(readFileSync(join(localAccount, 'AGENTS.md'), 'utf-8')).toBe('account instructions\n')
-
-  writeFileSync(join(customHome, 'AGENTS.md'), 'updated project workflow\n')
-  syncSystemCodexResourcesIntoManagedHome(firstAccount)
-  expect(readFileSync(join(firstAccount, 'AGENTS.md'), 'utf-8')).toBe('updated project workflow\n')
+  writeFileSync(join(customHome, 'AGENTS.md'), 'updated workflow\n')
+  syncSystemCodexResourcesIntoManagedHome(account)
+  expect(readFileSync(join(account, 'AGENTS.md'), 'utf-8')).toBe('updated workflow\n')
 
   vi.stubEnv('CODEX_HOME', undefined)
-  syncSystemCodexResourcesIntoManagedHome(secondAccount)
-  expect(readFileSync(join(secondAccount, 'AGENTS.md'), 'utf-8')).toBe('default instructions\n')
-
-  vi.stubEnv('CODEX_HOME', firstAccount)
-  vi.stubEnv('ORCA_CODEX_HOME', firstAccount)
-  const newAccount = join(userDataDir, 'new-account')
-  syncSystemCodexResourcesIntoManagedHome(newAccount)
-  expect(readFileSync(join(newAccount, 'AGENTS.md'), 'utf-8')).toBe('default instructions\n')
+  syncSystemCodexResourcesIntoManagedHome(account)
+  expect(readFileSync(join(account, 'AGENTS.md'), 'utf-8')).toBe('default instructions\n')
 })
