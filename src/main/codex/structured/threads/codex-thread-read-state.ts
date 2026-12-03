@@ -1,5 +1,6 @@
 import { agentSessionProviderHandleChainHead } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
+import type { ProviderReadOutcome } from '../../../../shared/agent-session/view/agent-session-attention'
 import type { CodexSession } from '../session-lifecycle/codex-structured-session-state'
 import { readRecord, readString } from '../../app-server/codex-item-field-readers'
 import {
@@ -8,8 +9,15 @@ import {
 } from '../../app-server/codex-app-server-request-error'
 import type { CodexAppServerRpc } from '../../app-server/codex-app-server-session'
 
-export function createCodexTurnAcknowledgement(sessions: ReadonlyMap<string, CodexSession>) {
-  return async (record: AgentSessionRecord, observedTurnId: string): Promise<void> => {
+type ReadSession = Pick<CodexSession, 'threadId' | 'fence' | 'ended'> & {
+  connection: Pick<CodexSession['connection'], 'closed' | 'request'>
+}
+
+export function createCodexTurnAcknowledgement(sessions: ReadonlyMap<string, ReadSession>) {
+  return async (
+    record: AgentSessionRecord,
+    observedTurnId: string
+  ): Promise<ProviderReadOutcome> => {
     const threadId = agentSessionProviderHandleChainHead(record.providerHandleChain)?.handle
       .nativeId
     const live = sessions.get(record.sessionId)
@@ -21,18 +29,31 @@ export function createCodexTurnAcknowledgement(sessions: ReadonlyMap<string, Cod
       live.ended ||
       live.connection.closed
     ) {
-      return
+      return 'retry'
     }
-    await acknowledgeViewedCodexTurn(
-      (method, params) => live.connection.request(method, params, { timeoutMs: 3000 }),
-      threadId,
-      observedTurnId,
-      () =>
-        sessions.get(record.sessionId) === live &&
-        live.threadId === threadId &&
-        !live.ended &&
-        !live.connection.closed
-    )
+    try {
+      return await acknowledgeViewedCodexTurn(
+        (method, params) => live.connection.request(method, params, { timeoutMs: 3000 }),
+        threadId,
+        observedTurnId,
+        () =>
+          sessions.get(record.sessionId) === live &&
+          live.threadId === threadId &&
+          !live.ended &&
+          !live.connection.closed
+      )
+    } catch (error) {
+      if (isCodexMethodRefusal(error)) {
+        return 'skipped'
+      }
+      if (
+        isCodexAppServerRequestError(error) &&
+        readRecord(error.data).reason === 'readStateConflict'
+      ) {
+        return 'retry'
+      }
+      throw error
+    }
   }
 }
 
@@ -41,17 +62,19 @@ async function acknowledgeViewedCodexTurn(
   threadId: string,
   observedTurnId: string,
   stillOwnsView: () => boolean
-): Promise<void> {
+): Promise<ProviderReadOutcome> {
   const response = readRecord(await request('thread/read', { threadId, includeTurns: false }))
   const receipt = readRecord(response.readState)
   const revision = readString(receipt, 'revision')
-  // Viewing a delivered reply does not override a manual unread set in Codex.
+  if (readRecord(response.thread).id !== threadId || response.readState === null) {
+    return 'retry'
+  }
+  // Older providers omit the receipt. A threadStart marker is an explicit manual unread.
   if (
-    readRecord(response.thread).id !== threadId ||
     !revision ||
-    readRecord(receipt.firstUnread).type !== 'turn'
+    (receipt.firstUnread !== null && readRecord(receipt.firstUnread).type !== 'turn')
   ) {
-    return
+    return 'skipped'
   }
 
   // Codex flushes the terminal turn before advancing the revision. Sample the history
@@ -70,22 +93,17 @@ async function acknowledgeViewedCodexTurn(
     (turn.status !== 'completed' && turn.status !== 'interrupted' && turn.status !== 'failed') ||
     !stillOwnsView()
   ) {
-    return
+    return 'retry'
   }
-
-  try {
+  if (receipt.firstUnread === null) {
+    return 'accepted'
+  }
+  const updated = readRecord(
     await request('thread/readState/update', {
       threadId,
       expectedRevision: revision,
       operation: { type: 'read' }
     })
-  } catch (error) {
-    if (
-      isCodexMethodRefusal(error) ||
-      (isCodexAppServerRequestError(error) && readRecord(error.data).reason === 'readStateConflict')
-    ) {
-      return
-    }
-    throw error
-  }
+  )
+  return readRecord(updated.readState).firstUnread === null ? 'accepted' : 'retry'
 }

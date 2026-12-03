@@ -10,7 +10,10 @@ import type { StructuredAgentSessionClientDelivery } from '../publication/subscr
 import type { AgentSessionExecutionLocation } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { AgentJournalCursor } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import { isNativeLocalLocation } from '../../../../shared/execution-host/execution-host'
-import type { StructuredAttentionRead } from '../../../../shared/agent-session/view/agent-session-attention'
+import type {
+  ProviderReadOutcome,
+  StructuredAttentionRead
+} from '../../../../shared/agent-session/view/agent-session-attention'
 import * as providerSupport from '../providers/structured-agent-session-provider-support'
 import type {
   SetUserConversationName,
@@ -150,19 +153,20 @@ export function createStructuredAgentSessionConversationReads(context: () => Rea
         sessionId: string,
         observedCursor: AgentJournalCursor,
         observedTurnId: string
-      ): Promise<void> => {
+      ): Promise<ProviderReadOutcome> => {
         const { deps, sessions } = context()
         const record = deps.store.getRecord(sessionId)
         const journal = sessions.get(sessionId)?.journal
         const adapter = deps.agents.registration('codex')?.adapter
+        if (!record || !journal) {
+          return 'retry'
+        }
         if (
-          !record ||
-          !journal ||
           record.provider !== 'codex' ||
           !isNativeLocalLocation(record.location) ||
           !adapter?.acknowledgeProviderTurn
         ) {
-          return
+          return 'skipped'
         }
         try {
           const covered = await journal.readInOrder(async (reads) => {
@@ -181,7 +185,7 @@ export function createStructuredAgentSessionConversationReads(context: () => Rea
             current?.lease.runtimeFence === record.lease.runtimeFence &&
             current.lease.provenHandleLinkId === record.lease.provenHandleLinkId
           ) {
-            await adapter.acknowledgeProviderTurn(current, observedTurnId)
+            return await adapter.acknowledgeProviderTurn(current, observedTurnId)
           }
         } catch (error) {
           deps.logger.warn('acknowledging the viewed Codex turn failed', {
@@ -190,6 +194,7 @@ export function createStructuredAgentSessionConversationReads(context: () => Rea
             error
           })
         }
+        return 'retry'
       }
     },
     regenerateConversationName: (sessionId: string): boolean =>

@@ -2,7 +2,11 @@ import { useAppStore } from '@/store'
 import { useNativeChatPaneLifetimeEffect } from '../../../pane/ownership/native-chat-pane-lifetime'
 import { subscribeRuntimeHostContactRegained } from '@/runtime/hosts/connections/runtime-host-contact-regained'
 import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from 'react'
-import { notifyStructuredAttentionView } from '@/attention/agent-subject-read-actions'
+import {
+  notifyStructuredAttentionView,
+  shouldRetryStructuredRead
+} from '@/attention/agent-subject-read-actions'
+import { chatPaneKey } from '../../../../../../../shared/agent-session/view/structured-agent-session-projection'
 import {
   selectObservedCodexTurnId,
   structuredAttentionReadObservation
@@ -77,22 +81,26 @@ export function useStructuredAgentSessionRead(args: {
       lastView.current = null
       return
     }
-    if (
-      !observedCursor ||
-      (lastView.current?.owner === owner &&
-        lastView.current.observationKey === observationKey &&
-        lastView.current.observedCodexTurnId === observedCodexTurnId)
-    ) {
+    if (!observedCursor) {
       return
     }
-    lastView.current = { owner, observationKey, observedCodexTurnId }
-    notifyStructuredAttentionView({
+    const view = {
       sessionId,
       target,
       observedCursor: { ...observedCursor },
       observationKey,
       ...(observedCodexTurnId ? { observedCodexTurnId } : {})
-    })
+    }
+    if (
+      lastView.current?.owner === owner &&
+      lastView.current.observationKey === observationKey &&
+      lastView.current.observedCodexTurnId === observedCodexTurnId &&
+      !(observedCodexTurnId && shouldRetryStructuredRead(chatPaneKey(sessionId), view))
+    ) {
+      return
+    }
+    lastView.current = { owner, observationKey, observedCodexTurnId }
+    notifyStructuredAttentionView(view)
   }, [
     isViewed,
     observationKey,
