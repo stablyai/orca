@@ -2,7 +2,8 @@
 name: orca-computer-use
 description: >-
   Load automatically only in an Orca-managed session. Orca terminals set
-  TERM_PROGRAM=Orca and ORCA_TERMINAL_HANDLE at launch. If the session context is
+  TERM_PROGRAM=Orca and ORCA_TERMINAL_HANDLE at launch. Structured chats set
+  ORCA_STRUCTURED_SESSION=1 at launch. If the session context is
   unknown or standalone, load only when the user invokes this skill directly or
   explicitly asks to drive an app through Orca.
   Drive a local app window in the background through `orca computer`,

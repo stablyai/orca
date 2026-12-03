@@ -2,7 +2,8 @@
 name: orchestration
 description: >-
   Load automatically only in an Orca-managed session. Orca terminals set
-  TERM_PROGRAM=Orca and ORCA_TERMINAL_HANDLE at launch. Dispatched workers
+  TERM_PROGRAM=Orca and ORCA_TERMINAL_HANDLE at launch. Structured chats set
+  ORCA_STRUCTURED_SESSION=1 at launch. Dispatched workers
   have Task and Dispatch IDs in their launch prompt. If the session context is
   unknown or standalone, load only when the user invokes this skill directly or
   explicitly asks for Orca orchestration, workers, or supervision. Inside Orca,

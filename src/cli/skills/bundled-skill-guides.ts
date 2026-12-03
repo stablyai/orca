@@ -233,7 +233,8 @@ const ORCA_CLI_MARKDOWN = [
   "description: >-",
   "  Load this skill automatically only when the current agent is running in an",
   "  Orca-managed session. Orca terminals set TERM_PROGRAM=Orca and ORCA_TERMINAL_HANDLE",
-  "  at launch. If the session context is unknown or standalone, load it",
+  "  at launch. Structured chats set ORCA_STRUCTURED_SESSION=1 at launch.",
+  "  If the session context is unknown or standalone, load it",
   "  only when the user invokes it directly or explicitly asks to use Orca.",
   "  Inside Orca, use the CLI for worktrees, folder contexts, terminals, repos,",
   "  agent handoffs and messages, automations, worktree comments, and the embedded",
@@ -1579,7 +1580,8 @@ const ORCA_COMPUTER_USE_MARKDOWN = [
   "name: orca-computer-use",
   "description: >-",
   "  Load automatically only in an Orca-managed session. Orca terminals set",
-  "  TERM_PROGRAM=Orca and ORCA_TERMINAL_HANDLE at launch. If the session context is",
+  "  TERM_PROGRAM=Orca and ORCA_TERMINAL_HANDLE at launch. Structured chats set",
+  "  ORCA_STRUCTURED_SESSION=1 at launch. If the session context is",
   "  unknown or standalone, load only when the user invokes this skill directly or",
   "  explicitly asks to drive an app through Orca.",
   "  Drive a local app window in the background through `orca computer`,",
@@ -4621,7 +4623,8 @@ const ORCHESTRATION_MARKDOWN = [
   "name: orchestration",
   "description: >-",
   "  Load automatically only in an Orca-managed session. Orca terminals set",
-  "  TERM_PROGRAM=Orca and ORCA_TERMINAL_HANDLE at launch. Dispatched workers",
+  "  TERM_PROGRAM=Orca and ORCA_TERMINAL_HANDLE at launch. Structured chats set",
+  "  ORCA_STRUCTURED_SESSION=1 at launch. Dispatched workers",
   "  have Task and Dispatch IDs in their launch prompt. If the session context is",
   "  unknown or standalone, load only when the user invokes this skill directly or",
   "  explicitly asks for Orca orchestration, workers, or supervision. Inside Orca,",
@@ -5303,14 +5306,14 @@ export const BUNDLED_SKILL_GUIDES = [
   },
   {
     name: "orca-cli",
-    description: "Load this skill automatically only when the current agent is running in an Orca-managed session. Orca terminals set TERM_PROGRAM=Orca and ORCA_TERMINAL_HANDLE at launch. If the session context is unknown or standalone, load it only when the user invokes it directly or explicitly asks to use Orca. Inside Orca, use the CLI for worktrees, folder contexts, terminals, repos, agent handoffs and messages, automations, worktree comments, and the embedded browser. In that context, requests such as \"create a child worktree\", \"hand this over to another agent\", or \"spawn Claude in a worktree\" can use this skill. In Orca, use its embedded browser to open, test, or capture web pages unless the user or project names another browser tool. Plain HTTP and API calls can use curl or fetch. Prefer the Orca CLI when Orca manages the resource. Use Computer Use only when a visible window needs GUI control that a CLI, filesystem, or API cannot provide.",
+    description: "Load this skill automatically only when the current agent is running in an Orca-managed session. Orca terminals set TERM_PROGRAM=Orca and ORCA_TERMINAL_HANDLE at launch. Structured chats set ORCA_STRUCTURED_SESSION=1 at launch. If the session context is unknown or standalone, load it only when the user invokes it directly or explicitly asks to use Orca. Inside Orca, use the CLI for worktrees, folder contexts, terminals, repos, agent handoffs and messages, automations, worktree comments, and the embedded browser. In that context, requests such as \"create a child worktree\", \"hand this over to another agent\", or \"spawn Claude in a worktree\" can use this skill. In Orca, use its embedded browser to open, test, or capture web pages unless the user or project names another browser tool. Plain HTTP and API calls can use curl or fetch. Prefer the Orca CLI when Orca manages the resource. Use Computer Use only when a visible window needs GUI control that a CLI, filesystem, or API cannot provide.",
     markdown: ORCA_CLI_MARKDOWN,
     aliases: [],
     references: [{ name: "artifacts", markdown: ORCA_CLI_ARTIFACTS_REFERENCE_MARKDOWN }, { name: "automations", markdown: ORCA_CLI_AUTOMATIONS_REFERENCE_MARKDOWN }, { name: "bot-import", markdown: ORCA_CLI_BOT_IMPORT_REFERENCE_MARKDOWN }, { name: "bots", markdown: ORCA_CLI_BOTS_REFERENCE_MARKDOWN }, { name: "browser", markdown: ORCA_CLI_BROWSER_REFERENCE_MARKDOWN }, { name: "composio", markdown: ORCA_CLI_COMPOSIO_REFERENCE_MARKDOWN }, { name: "google-setup", markdown: ORCA_CLI_GOOGLE_SETUP_REFERENCE_MARKDOWN }, { name: "plugins", markdown: ORCA_CLI_PLUGINS_REFERENCE_MARKDOWN }, { name: "skill-sharing", markdown: ORCA_CLI_SKILL_SHARING_REFERENCE_MARKDOWN }]
   },
   {
     name: "orca-computer-use",
-    description: "Load automatically only in an Orca-managed session. Orca terminals set TERM_PROGRAM=Orca and ORCA_TERMINAL_HANDLE at launch. If the session context is unknown or standalone, load only when the user invokes this skill directly or explicitly asks to drive an app through Orca. Drive a local app window in the background through `orca computer`, without bringing it forward or taking the user's keyboard and pointer where the platform allows: accessibility tree, clicks, typing, menus, dialogs, and screenshots in native apps and external browser windows (Chrome, Edge, Safari) or webviews. Prefer a programmatic path (shell, filesystem, git, HTTP, existing CLIs) whenever it can complete the task. Use this skill for GUI control those paths cannot provide. Use `orca-cli` for Orca's embedded browser.",
+    description: "Load automatically only in an Orca-managed session. Orca terminals set TERM_PROGRAM=Orca and ORCA_TERMINAL_HANDLE at launch. Structured chats set ORCA_STRUCTURED_SESSION=1 at launch. If the session context is unknown or standalone, load only when the user invokes this skill directly or explicitly asks to drive an app through Orca. Drive a local app window in the background through `orca computer`, without bringing it forward or taking the user's keyboard and pointer where the platform allows: accessibility tree, clicks, typing, menus, dialogs, and screenshots in native apps and external browser windows (Chrome, Edge, Safari) or webviews. Prefer a programmatic path (shell, filesystem, git, HTTP, existing CLIs) whenever it can complete the task. Use this skill for GUI control those paths cannot provide. Use `orca-cli` for Orca's embedded browser.",
     markdown: ORCA_COMPUTER_USE_MARKDOWN,
     aliases: ["computer-use"],
     references: []
@@ -5359,7 +5362,7 @@ export const BUNDLED_SKILL_GUIDES = [
   },
   {
     name: "orchestration",
-    description: "Load automatically only in an Orca-managed session. Orca terminals set TERM_PROGRAM=Orca and ORCA_TERMINAL_HANDLE at launch. Dispatched workers have Task and Dispatch IDs in their launch prompt. If the session context is unknown or standalone, load only when the user invokes this skill directly or explicitly asks for Orca orchestration, workers, or supervision. Inside Orca, use worker agents for supervised work (monitoring, task DAGs, ask/reply, decision gates), parallel changes across agents, worktrees or branches, and work that needs another agent provider or its own Orca workspace, such as \"have Codex review this and report back\" from Claude. Keep searches, reads, and research in your workspace with your own subagents unless the user asks for an Orca worker or, in an Orca-managed session, names another agent provider. For Orca workflows, use `orca-cli` for one-way handoffs, shell commands, worktree management, and terminal control.",
+    description: "Load automatically only in an Orca-managed session. Orca terminals set TERM_PROGRAM=Orca and ORCA_TERMINAL_HANDLE at launch. Structured chats set ORCA_STRUCTURED_SESSION=1 at launch. Dispatched workers have Task and Dispatch IDs in their launch prompt. If the session context is unknown or standalone, load only when the user invokes this skill directly or explicitly asks for Orca orchestration, workers, or supervision. Inside Orca, use worker agents for supervised work (monitoring, task DAGs, ask/reply, decision gates), parallel changes across agents, worktrees or branches, and work that needs another agent provider or its own Orca workspace, such as \"have Codex review this and report back\" from Claude. Keep searches, reads, and research in your workspace with your own subagents unless the user asks for an Orca worker or, in an Orca-managed session, names another agent provider. For Orca workflows, use `orca-cli` for one-way handoffs, shell commands, worktree management, and terminal control.",
     markdown: ORCHESTRATION_MARKDOWN,
     aliases: [],
     references: [{ name: "coordinator-loop", markdown: ORCHESTRATION_COORDINATOR_LOOP_REFERENCE_MARKDOWN }, { name: "low-level-topology", markdown: ORCHESTRATION_LOW_LEVEL_TOPOLOGY_REFERENCE_MARKDOWN }, { name: "messaging-and-gates", markdown: ORCHESTRATION_MESSAGING_AND_GATES_REFERENCE_MARKDOWN }, { name: "parallel-start", markdown: ORCHESTRATION_PARALLEL_START_REFERENCE_MARKDOWN }, { name: "placement-and-remote", markdown: ORCHESTRATION_PLACEMENT_AND_REMOTE_REFERENCE_MARKDOWN }, { name: "recovery-and-cleanup", markdown: ORCHESTRATION_RECOVERY_AND_CLEANUP_REFERENCE_MARKDOWN }, { name: "worker-teardown", markdown: ORCHESTRATION_WORKER_TEARDOWN_REFERENCE_MARKDOWN }]
