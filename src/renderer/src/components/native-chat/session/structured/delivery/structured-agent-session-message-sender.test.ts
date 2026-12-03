@@ -81,6 +81,37 @@ describe('structured agent session message sender', () => {
     expect(await message.outcome).toBe('recorded')
   })
 
+  it('keeps a queued target on its exact message', async () => {
+    const calls = deferredCalls()
+    const message = send('queue for codex', {
+      delivery: 'queue-if-active',
+      targetSelection: { agent: 'codex', options: { model: 'gpt-6.2-sol' } }
+    })
+    await flush()
+    expect(mocks.call.mock.calls[0][2]).toMatchObject({
+      delivery: 'queue-if-active',
+      targetSelection: { agent: 'codex', options: { model: 'gpt-6.2-sol' } }
+    })
+    calls[0].resolve(okSubmission(message.clientMessageId, 'accepted'))
+    expect(await message.outcome).toBe('recorded')
+  })
+
+  it('sends a same-agent effort change live without a target', async () => {
+    const calls = deferredCalls()
+    const message = send('same agent effort', {
+      options: { effort: 'high' },
+      optionsAgent: 'claude'
+    })
+    await flush()
+    expect(mocks.call.mock.calls[0][2]).toMatchObject({
+      options: { effort: 'high' },
+      optionsAgent: 'claude'
+    })
+    expect(mocks.call.mock.calls[0][2].targetSelection).toBeUndefined()
+    calls[0].resolve(okSubmission(message.clientMessageId, 'accepted'))
+    expect(await message.outcome).toBe('recorded')
+  })
+
   it('keeps an open chat drawing a send until a read covers its acknowledgement', async () => {
     const stop = subscribeToStructuredAgentSessionPendingSends(SESSION, () => {})
     const calls = deferredCalls()
