@@ -11,7 +11,6 @@ import {
   resolveDispatchAssigneeParty
 } from '../../../../../../orchestration/addressing/orchestration-party'
 import { buildDispatchPreamble } from '../../../../../../orchestration/workers/launch/worker-dispatch-preamble'
-import { getWindowsWorkerCliLauncher } from '../../../../../../../cli/launchers/orca-cli-child-path'
 import { sendAgentTurn } from '../../../../../../orchestration/turn-delivery/send-agent-turn'
 import { createWorkerBriefWriteGuard } from '../../../../../../terminal/wait/launched-agent-write-guard'
 import { sendStructuredWorkerPreamble } from '../../../structured-workers/orchestration-structured-worker-session'
@@ -54,7 +53,6 @@ export async function deliverWorkerDispatchPreamble(args: {
   // A reused structured worker is a chat too, though its handle is not an Orca session ID.
   const assignee = structuredSession ? null : resolveDispatchAssigneeParty(terminalHandle, args.db)
   const chat = assignee && chatAssigneeOf(assignee)
-  const cliTarget = runtime.getTerminalOrchestrationCliTarget(terminalHandle)
   const preamble = buildDispatchPreamble({
     // Only depth gates nesting; resolve structured callers' workspace so they can dispatch like PTY workers.
     canDispatchSubWorkers: args.dispatchDepth < runtime.getNestedWorkerMaxDepth(),
@@ -71,15 +69,7 @@ export async function deliverWorkerDispatchPreamble(args: {
           ? formatOrcaSessionAddress(chat)
           : terminalHandle,
     devMode: args.devMode,
-    ...cliTarget,
-    cliLauncher:
-      cliTarget.runsOnNativeWindows &&
-      assignee &&
-      !chat &&
-      (args.launchedAgent ?? runtime.orchestrationSenderNames.liveAgentOf(assignee)) === 'doubao' &&
-      runtime.getOrchestrationDispatchAuthority(terminalHandle)?.hostScope.kind === 'local'
-        ? getWindowsWorkerCliLauncher()
-        : undefined,
+    ...runtime.getTerminalOrchestrationCliTarget(terminalHandle, args.launchedAgent),
     unreadMail: args.db.getLatestUnreadMessageSequence(`dispatch:${args.dispatchId}`) !== undefined
   })
   if (chat) {

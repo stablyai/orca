@@ -1,5 +1,5 @@
 // PTY and structured children must reach this app's CLI regardless of global registration.
-import { delimiter, dirname, join } from 'node:path'
+import { delimiter, dirname, join, win32 } from 'node:path'
 import { getAppEnvironment, hasAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import { readInheritedPath } from '../../ipc/pty/host-env/path'
 import { resolvePathEnvKey } from '../../pty/environment/windows-path-segment-merge'
@@ -24,20 +24,29 @@ function developmentLauncher(userDataPath: string, platform: NodeJS.Platform): s
   )
 }
 
-/** Doubao's Windows shell tools can rebuild PATH and discard the profile's CLI directory. */
-export function getWindowsWorkerCliLauncher(): string | null {
+export type WindowsWorkerCliContext = {
+  cli: string
+  ORCA_USER_DATA_PATH: string
+  ORCA_TERMINAL_HANDLE: string
+}
+
+/** Doubao's Windows tools can start a shell outside the PTY's environment. */
+export function getWindowsWorkerCliContext(handle: string): WindowsWorkerCliContext | undefined {
   if (process.platform !== 'win32' || !hasAppEnvironment()) {
-    return null
+    return undefined
   }
   const app = getAppEnvironment()
-  return (
+  const profile = app.getPath('userData')
+  const cli =
     app.getCliLauncherPath?.() ??
     (!app.isPackaged()
-      ? developmentLauncher(app.getPath('userData'), process.platform)
+      ? developmentLauncher(profile, process.platform)
       : process.resourcesPath
         ? getBundledLauncherPath(process.platform, process.resourcesPath)
         : null)
-  )
+  return cli && win32.isAbsolute(cli) && win32.isAbsolute(profile)
+    ? { cli, ORCA_USER_DATA_PATH: profile, ORCA_TERMINAL_HANDLE: handle }
+    : undefined
 }
 
 /** Return the launcher path so children can bypass login shells that reorder PATH; null if unavailable. */
