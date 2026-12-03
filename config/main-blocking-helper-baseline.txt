@@ -9,6 +9,7 @@
 1 src/main/acp/launch/acp-structured-launch-preparation.ts # moved from acp-structured-acquire.ts with the private-temp connect call
 1 src/main/acp/launch/acp-structured-launch-resolution.ts
 1 src/main/acp/process/acp-agent-connection.ts
+1 src/main/acp/shared-server/acp-shared-server-process.ts # one-shot: spawns one shared ACP server per account/launch key via spawnManagedProviderProcess (sync existsSync runs only on ENOENT spawn failure)
 1 src/main/acp/text-task/acp-text-task.ts
 1 src/main/agent-hooks/first-work/first-work-generation-target.ts
 1 src/main/agent-hooks/installation/bare-shell-plugin-agent-presence.ts
@@ -16,6 +17,7 @@
 7 src/main/agent-hooks/installation/configuration/hooks-json-write.ts
 2 src/main/agent-hooks/installation/local-agent-cli-presence.ts
 1 src/main/agent-hooks/installation/managed-agent-hook-controls.ts
+2 src/main/agent-hooks/installation/orca-root-trace.ts # one-shot at process entry, consent builds only: must read Orca's folders before this process writes into them
 1 src/main/agent-hooks/installation/scripts/managed-hook-script-refresh.ts
 6 src/main/agent-hooks/installation/scripts/managed-hook-script-write.ts
 2 src/main/agent-hooks/observations/windows-hook-root-evidence.ts # one-shot: shared table loader reads the relay addon once (cached); identity snapshots themselves are asynchronous
@@ -59,7 +61,7 @@
 1 src/main/ai-vault/session-handoff-snapshot.ts
 1 src/main/ai-vault/session-titles/session-title-resolver.ts
 4 src/main/amp/hook-service.ts
-8 src/main/antigravity/hook-service.ts
+6 src/main/antigravity/hook-service.ts
 1 src/main/antigravity/native-account-host.ts
 4 src/main/antigravity/native-credential-backend.ts
 1 src/main/antigravity/native-file-credentials.ts
@@ -402,7 +404,7 @@
 1 src/main/daemon/history/storage/terminal-history-session-writer.ts
 1 src/main/daemon/launch/daemon-bundle-staleness.ts
 5 src/main/daemon/launch/daemon-endpoint-adoption.ts
-7 src/main/daemon/launch/daemon-generation-liveness.ts
+10 src/main/daemon/launch/daemon-generation-liveness.ts # update-collection only: listLiveDaemonGenerations reuses the identity and endpoint probes, once per daemon generation; the file's own reads became async; and the path-alias recheck of a mismatched record
 2 src/main/daemon/launch/daemon-launch-paths.ts
 1 src/main/daemon/launch/daemon-launched-child-spawn.ts
 8 src/main/daemon/launch/daemon-launched-child.ts
@@ -503,7 +505,7 @@
 1 src/main/git/command-runner/hosted-cli/gh-exec-file.ts
 1 src/main/git/command-runner/hosted-cli/glab-exec-file.ts
 3 src/main/git/command-runner/process-capture/command-exec-file.ts
-2 src/main/git/command-runner/process-capture/windows-abandoned-root-retirement.ts # one-shot: both Windows helpers reach the addon file read once on first load (cached); the per-PID check then opens one process (microseconds) and the async snapshot runs only after the pid is proven reused
+2 src/main/git/command-runner/process-capture/windows-abandoned-root-retirement.ts # one-shot: both Windows helpers reach the addon file read once on first load (cached); the per-PID check then opens one process (microseconds) and the async snapshot runs only after ESRCH or a proven pid reuse
 3 src/main/git/command-runner/process-capture/windows-pid-signal-admission.ts # one-shot: both Windows helpers reach the addon file read once on first load (cached); the per-PID check then opens one process (microseconds)
 1 src/main/git/command-runner/process-capture/wsl-process-group-termination.ts
 23 src/main/git/repositories/discovery/repo-detection.ts # main-checkout root lookup moved here from local-repo-registration.ts, which dropped to 1
@@ -595,7 +597,7 @@
 2 src/main/ipc/hooks/register-worktree-hook-file-handlers.ts
 1 src/main/ipc/linear/register-handlers.ts
 7 src/main/ipc/notebook.ts
-5 src/main/ipc/orca-uninstall.ts
+4 src/main/ipc/orca-uninstall.ts
 3 src/main/ipc/plugins/plugin-management-ipc.ts # moved from plugins.ts for lazy IPC loading
 1 src/main/ipc/plugins/plugins.ts # lazy loader references registerPluginManagementHandlers
 3 src/main/ipc/preflight/preflight-command-exec.ts
@@ -727,7 +729,7 @@
 3 src/main/managed-server/lifecycle/orcad-runtime-maintenance.ts
 1 src/main/managed-server/lifecycle/orcad-runtime-status.ts
 1 src/main/managed-server/migration/cutover/orcad-unreachable-setup-release.ts
-1 src/main/managed-server/orcad-serve-update-runtime.ts # plain-Node CLI supervisor entrypoint re-exporting withOrcadActivationLock
+2 src/main/managed-server/orcad-serve-update-runtime.ts # plain-Node CLI supervisor entrypoint only: re-exports withOrcadActivationLock and the profile maintenance admission a supervisor holds while it restores a snapshot
 3 src/main/mcp-servers/mcp-host-list-launch.ts # mcpServersForLaunch moved from mcp-host-list.ts: reads the host list per chat launch and per orca mcp connect; +2 the saved-values digests, read at launch and after Orca writes the list
 1 src/main/mcp-servers/mcp-host-list-sign-in.ts # the host MCP list reuses the bot tools file and its synchronous credential store, read per user action as bots-tools.ts does; +1 commitBotToolOAuth: Sign in replaces a saved entry that doesn't open on this computer, once per press
 10 src/main/mcp-servers/mcp-host-list.ts # the host MCP list reuses the bot tools file and its synchronous credential store, read per user action as bots-tools.ts does; +2 botOwnTools for a list from one credential store read, and botOwnTool now reading the store in its own file
@@ -752,14 +754,12 @@
 4 src/main/native-chat/agent-session-attachments/agent-session-attachment-claims.ts
 1 src/main/native-chat/agent-session-journal/context-epochs/journal-context-cursor.ts
 12 src/main/native-chat/agent-session-journal/database/journal-database.ts
-6 src/main/native-chat/agent-session-journal/database/journal-domain-migrations.ts # tail table create at store open (one-shot startup); worker-only: +2 create the retired-epoch pending table in a transaction on the journal SQL worker; +1 creates the operation-window send indexes (IF NOT EXISTS, one-shot) on the journal SQL worker
 3 src/main/native-chat/agent-session-journal/database/journal-host-database.ts
 1 src/main/native-chat/agent-session-journal/durable-rows/journal-row-table.ts
 1 src/main/native-chat/agent-session-journal/history-import/adopted-transcript-source.ts
 2 src/main/native-chat/agent-session-journal/history-import/journal-legacy-import.ts
 1 src/main/native-chat/agent-session-journal/journal-domain-import-discard.ts
 2 src/main/native-chat/agent-session-journal/journal-domain-maintenance.ts # worker-only: the retired prune settles its pending entry on the journal SQL worker
-1 src/main/native-chat/agent-session-journal/journal-domain-schema.ts
 1 src/main/native-chat/agent-session-journal/journal-forgotten-chats.ts
 2 src/main/native-chat/agent-session-journal/outcomes/journal-outcome-format.ts
 4 src/main/native-chat/agent-session-journal/replay/journal-read-row.ts
@@ -901,12 +901,13 @@
 2 src/main/orcad/profile-state/orcad-host-identity-reset.ts
 3 src/main/orcad/profile-state/orcad-profile-state-startup.ts
 6 src/main/orcad/runtime-launch/orcad-bundled-runtime.ts
-9 src/main/orcad/runtime-launch/orcad-profile-preflight.ts
-1 src/main/orcad/runtime-launch/orcad-startup-qualification.ts
+10 src/main/orcad/runtime-launch/orcad-profile-preflight.ts # disposable preflight child only: a staging preflight records the startup qualification around its full check
+2 src/main/orcad/runtime-launch/orcad-startup-qualification.ts # disposable preflight child only: the key is taken before and after the full check
 3 src/main/orcad/runtime-launch/windows-breakaway-launcher.ts
 6 src/main/orcad/serve-startup/orcad-cli-launcher.ts
 3 src/main/orcad/serve-startup/orcad-command-startup.ts
 2 src/main/orcad/serve-startup/orcad-ws-port-policy.ts
+4 src/main/orcad/updates/orcad-remote-updater-staging.ts # user-started update staging and its collector only, never startup or a poll: charged for installOrcadBundle (held-fence token file) and the per-generation daemon probes
 8 src/main/persistence/loading-store/profile-loading/loaded-state-parsing.ts
 2 src/main/persistence/loading-store/profile-loading/prepare-loaded-terminal-settings.ts
 1 src/main/persistence/loading-store/project-catalog/repo-lifecycle-operations.ts
@@ -1313,7 +1314,7 @@
 1 src/main/startup/agent-accounts/codex-launch-preparation.ts
 1 src/main/startup/agent-accounts/codex-session-resume-launch.ts
 1 src/main/startup/cloud-startup/main-process-connector-startup.ts
-7 src/main/startup/configure-process.ts
+8 src/main/startup/configure-process.ts # +1: one-shot at process entry, consent builds only: must read Orca's folders before this process writes into them
 1 src/main/startup/diagnostics/event-loop-stall-probe.ts
 2 src/main/startup/diagnostics/startup-diagnostics.ts
 3 src/main/startup/gpu-recovery/gpu-fallback-marker.ts
@@ -1326,7 +1327,7 @@
 1 src/main/startup/main-process-ipc-bootstrap.ts
 2 src/main/startup/main-process-observers.ts
 1 src/main/startup/main-process-preflight-failure.ts
-23 src/main/startup/main-process-preflight.ts
+24 src/main/startup/main-process-preflight.ts # +1: one-shot at process entry, consent builds only: must read Orca's folders before this process writes into them
 13 src/main/startup/main-process-ready-foundation.ts
 2 src/main/startup/main-process-ready-runtime.ts
 4 src/main/startup/main-process-ready.ts

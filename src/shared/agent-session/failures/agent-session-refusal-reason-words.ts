@@ -109,6 +109,7 @@ const REASON_WORDS = {
     providerRejected: causeWords('agentRefused', 'retry'),
     providerStartFailed: { fact: 'providerStartFailed', action: 'retry' },
     savedConversationMissing: { fact: 'savedConversationMissing', action: 'goElsewhere' },
+    claudeBackgroundSessionOwned: { fact: 'claudeBackgroundSessionOwned', action: 'actFirst' },
     notSignedIn: { fact: 'notSignedIn', action: 'actFirst' },
     cliMissing: { fact: 'cliMissing', action: 'actFirst' },
     historyTooLarge: { fact: 'historyTooLarge', action: 'goElsewhere' },

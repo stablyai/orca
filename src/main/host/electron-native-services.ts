@@ -13,7 +13,6 @@ import {
   installElectronHeavyWorkerHost,
   installElectronJournalReaderHost
 } from './electron-utility-worker-hosts'
-import { installElectronWindowsGitWorkerHost } from './electron-windows-git-worker-host'
 import { setApiKeyAgentDepsLoader } from '../api-keys/api-key-agent-host'
 
 export function installElectronNativeServices(): void {
@@ -38,5 +37,4 @@ export function installElectronNativeServices(): void {
   )
   installElectronJournalReaderHost()
   installElectronHeavyWorkerHost()
-  installElectronWindowsGitWorkerHost()
 }

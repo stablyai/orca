@@ -19,7 +19,8 @@ import {
 const SHIPPED: Record<number, string[]> = {
   63: ['providerRelay'],
   64: ['providerRelay', 'providerRelayKeep', 'providerRelayAcks'],
-  65: ['providerRelay', 'providerRelayKeep', 'providerRelayAcks', 'toolRelayFront']
+  65: ['providerRelay', 'providerRelayKeep', 'providerRelayAcks', 'toolRelayFront'],
+  68: ['providerRelay', 'providerRelayKeep', 'providerRelayAcks', 'toolRelayFront']
 }
 
 it('a relay capability ships only with a daemon protocol bump', () => {

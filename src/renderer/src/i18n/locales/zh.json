@@ -21352,6 +21352,15 @@
         "timelineTerminal": "在终端中浏览会话时间线",
         "exportTerminal": "在终端中导出会话"
       },
+      "modelDescriptions": {
+        "grok_4_7": "xAI 最新的前沿模型",
+        "grok_4_6": "xAI 上一代前沿模型",
+        "grok_4_5": "xAI 较早的前沿模型",
+        "fable": "最擅长处理最困难、耗时最长的任务",
+        "opus": "最适合日常复杂任务",
+        "sonnet": "高效处理日常任务",
+        "haiku": "快速回答的最快选择"
+      },
       "transcript": {
         "imageFallback": "图片"
       },
@@ -29399,7 +29408,7 @@
         "off": "关闭",
         "suggested": "建议 · {{when}}",
         "contact": "允许它访问 {{host}}",
-        "files": "{{count}} 个文件",
+        "files_other": "{{count}} 个文件",
         "flagLine": "{{flag}}，第 {{line}} 行",
         "byline": "{{who}} · {{date}} · 未经审核",
         "someone": "某人",
