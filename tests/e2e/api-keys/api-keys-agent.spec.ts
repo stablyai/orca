@@ -402,9 +402,11 @@ test('shared API keys: list, http with the key attached, bot launch and keys run
     // lowered to today's count (narrowing needs no confirm), the next one is refused with 429 and
     // nobody is asked.
     const botListed = resultOf(await cli(['keys', 'list', '--json']))
-    const botUsedToday = (
-      Array.isArray(botListed.keys) ? botListed.keys.filter(isRecord) : []
-    ).find((key) => key.name === 'BOT_KEY')?.usedToday
+    const botUsedToday = Number(
+      (Array.isArray(botListed.keys) ? botListed.keys.filter(isRecord) : []).find(
+        (key) => key.name === 'BOT_KEY'
+      )?.usedToday
+    )
     expect(botUsedToday).toBeGreaterThan(0)
     const lowered = await orcaPage.evaluate(async (dailyLimit) => {
       const list = await window.api.apiKeys.list()
@@ -425,7 +427,7 @@ test('shared API keys: list, http with the key attached, bot launch and keys run
         dailyLimit
       })
       return saved.ok
-    }, Number(botUsedToday))
+    }, botUsedToday)
     expect(lowered).toBe(true)
     const overHitsBefore = api.hits().length
     const overLimit = await viaGateway(
