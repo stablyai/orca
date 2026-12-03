@@ -87,7 +87,7 @@ function CollapsedStatus({
 }: {
   row: GroupHeaderRow
   hostDetail: string | undefined
-}): React.JSX.Element | null {
+}): React.JSX.Element {
   const identities = useMemo(() => headerIdentities(row), [row])
   const { exceptions } = useLineageSlotSummary(identities, true)
   const status = lineageLaneStatus(exceptions)
@@ -98,7 +98,13 @@ function CollapsedStatus({
     </span>
   ) : null
   if (!status) {
-    return hostDetailText
+    // An empty status target keeps every id in the header's description pointing at an element.
+    return (
+      <>
+        <span id={collapsedStatusId(row.key)} className="sr-only" />
+        {hostDetailText}
+      </>
+    )
   }
   return (
     <>
