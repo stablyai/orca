@@ -1,5 +1,6 @@
 import type { GitCommitCompareResult } from '../../../../shared/git/diff/git-diff-compare-types'
 import { parseGitRevListFirstParentOid } from '../../../../shared/git/refs/git-rev-list-output'
+import { gitHistoryCommitSubject } from '../../../../shared/git/history/git-history-log-parser'
 
 import {
   type GitRuntimeOptions,
@@ -43,16 +44,18 @@ export async function getCommitCompare(
 
   try {
     const { stdout } = await gitExecFileAsync(
-      ['rev-list', '--parents', '-n', '1', commitOid],
+      ['log', '-1', '--format=%H%x20%P%x00%B', '--no-show-signature', commitOid, '--'],
       gitOptionsForWorktree(worktreePath, options)
     )
-    const firstParent = parseGitRevListFirstParentOid(stdout)
+    const [header, rawMessage = ''] = stdout.split('\0', 2)
+    const firstParent = parseGitRevListFirstParentOid(header)
     summary.parentOid = firstParent
     summary.baseRef = firstParent ? firstParent.slice(0, 7) : 'empty tree'
 
     const entries = await loadCommitChanges(worktreePath, summary.parentOid, commitOid, options)
     summary.changedFiles = entries.length
-    return { summary, entries }
+    const message = rawMessage.replace(/\n$/, '')
+    return { summary, entries, subject: gitHistoryCommitSubject(message), message }
   } catch (error) {
     return {
       summary: {
