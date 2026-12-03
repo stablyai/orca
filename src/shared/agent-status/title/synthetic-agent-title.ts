@@ -1,5 +1,6 @@
 import type { AgentStatusState, AgentType } from '../contracts/agent-status-types'
 import type { TuiAgent } from '../../agent-launch/catalog/tui-agent'
+import { stripLeadingAgentTitleDecorationOrEmpty } from './agent-title-decoration'
 import { getPiCompatibleSyntheticAgentStatus } from './providers/pi-compatible-synthetic-title'
 
 export type SyntheticAgentTitleProfile = {
@@ -111,11 +112,20 @@ export function getSyntheticAgentTitleProfile(
 
 export function getSyntheticAgentTerminalTitle(
   agentType: AgentType | null | undefined,
-  state: AgentStatusState
+  state: AgentStatusState,
+  currentTitle?: string | null
 ): string | null {
   const profile = getSyntheticAgentTitleProfile(agentType)
   if (!profile || profile.synthesizeTerminalTitle === false || state === 'working') {
     return null
+  }
+  if (agentType === 'codex' && state === 'done' && currentTitle) {
+    // Codex includes the project alone for unnamed threads and `thread | project` for named ones.
+    const title = stripLeadingAgentTitleDecorationOrEmpty(currentTitle.trim())
+    const separator = title.lastIndexOf(' | ')
+    if (separator > 0 && separator < title.length - 3) {
+      return null
+    }
   }
   return state === 'blocked' || state === 'waiting' ? profile.permissionLabel : profile.idleLabel
 }

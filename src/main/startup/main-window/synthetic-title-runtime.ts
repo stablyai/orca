@@ -5,6 +5,7 @@ import { isTransientAuthBlockStatus } from '../../../shared/agent-status/lifecyc
 import type { ProgramStatusFacet } from '../../../shared/program-status/facet'
 import { normalizeTerminalTitle } from '../../../shared/agent-status/title/agent-title-status'
 import {
+  getSyntheticAgentTerminalTitle,
   getSyntheticAgentTitleProfile,
   shouldDriveSyntheticAgentTitleFromHook,
   type SyntheticAgentTitleProfile
@@ -135,9 +136,10 @@ function isNeedsInputState(agentState: AgentStatusState): boolean {
   return agentState === 'blocked' || agentState === 'waiting'
 }
 
-export function driveSyntheticTitleFromHook(
+function driveSyntheticTitleFromHook(
   paneKey: string,
   agentState: AgentStatusState,
+  agentType: string | undefined,
   profile: SyntheticAgentTitleProfile,
   /** Identifies what the agent is waiting on; a new prompt in the same wait rings again. */
   needsInput: { promptKey: string; asyncQuestion: boolean; suppressBell?: boolean } = {
@@ -172,7 +174,14 @@ export function driveSyntheticTitleFromHook(
   // Stop before the next tick can restore working; only permission frames ring BEL, completion owns its own notifications.
   const bell = needsInputBellByPaneKey.get(paneKey)
   stopSyntheticTitleSpinner(paneKey)
-  const label = needsUserInput ? profile.permissionLabel : profile.idleLabel
+  const currentTitle =
+    agentType === 'codex' && agentState === 'done'
+      ? state.core.runtime?.getTrackedPtyTitle(ptyId)
+      : undefined
+  const label = getSyntheticAgentTerminalTitle(agentType, agentState, currentTitle)
+  if (label === null) {
+    return
+  }
   let ringsBell = false
   if (needsUserInput && !needsInput.suppressBell) {
     const next = bell ?? { lastPromptKey: '', rungAsyncQuestionKeys: new Set<string>() }
@@ -242,25 +251,26 @@ export function driveSyntheticTitleFromHookStatus(event: {
     return
   }
   // Inject hook-derived idle/permission frames that native OSC titles can omit.
-  const profile = getSyntheticAgentTitleProfile(event.payload.agentType)
+  const { agentType, state: agentState } = event.payload
+  const profile = getSyntheticAgentTitleProfile(agentType)
   if (!profile) {
     return
   }
   // Profiles that leave working titles to the agent never reach the drive below on working.
-  if (!isNeedsInputState(event.payload.state)) {
+  if (!isNeedsInputState(agentState)) {
     needsInputBellByPaneKey.delete(event.paneKey)
   }
-  if (shouldDriveSyntheticAgentTitleFromHook(event.payload.agentType, event.payload.state)) {
+  if (shouldDriveSyntheticAgentTitleFromHook(agentType, agentState)) {
     const { toolName, toolInput, interactivePrompt } = event.payload
-    driveSyntheticTitleFromHook(event.paneKey, event.payload.state, profile, {
+    driveSyntheticTitleFromHook(event.paneKey, agentState, agentType, profile, {
       promptKey: JSON.stringify([toolName ?? null, interactivePrompt ?? toolInput ?? null]),
       asyncQuestion: toolName === CODEX_ASYNC_QUESTION_TOOL,
       suppressBell: isTransientAuthBlockStatus({
-        state: event.payload.state,
+        state: agentState,
         programStatus: event.programStatus
       })
     })
-  } else if (event.payload.state === 'working' && profile.synthesizeTerminalTitle !== false) {
+  } else if (agentState === 'working' && profile.synthesizeTerminalTitle !== false) {
     retractSyntheticRestTitle(event.paneKey, profile)
   }
 }
