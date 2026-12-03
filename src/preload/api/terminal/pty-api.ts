@@ -129,6 +129,12 @@ export type PtyApi = {
     inputKind: TerminalInputKind,
     options?: { requireWriteSettlement?: true; requireStartupDialog?: string }
   ) => Promise<boolean>
+  evaluateDraftHook?: (
+    id: string,
+    data: string,
+    inputKind: TerminalInputKind,
+    enter: boolean
+  ) => Promise<{ allowed: true; text: string; enter: boolean } | { allowed: false }>
   onWriteUnavailable?: (callback: (payload: { id: string }) => void) => () => void
   resize: (id: string, cols: number, rows: number) => void
   claimViewport: (id: string, cols: number, rows: number) => void
