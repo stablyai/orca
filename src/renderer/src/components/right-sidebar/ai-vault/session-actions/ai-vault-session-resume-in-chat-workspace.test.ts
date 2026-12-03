@@ -12,18 +12,25 @@ import type { AiVaultSessionResumeTargetState } from './ai-vault-session-resume'
 const PAIRED_HOST = toRuntimeExecutionHostId('paired-mac')
 const FOLDER_KEY = folderWorkspaceKey('folder-a')
 
-const { getStoreState } = vi.hoisted(() => ({ getStoreState: vi.fn() }))
+const { getStoreState, runtimeStatuses, launchFeasible, awaitHostAnswer } = vi.hoisted(() => ({
+  getStoreState: vi.fn(),
+  runtimeStatuses: new Map<string, { status: object | null }>(),
+  launchFeasible: vi.fn(() => true),
+  awaitHostAnswer: vi.fn(() => Promise.resolve())
+}))
 
 vi.mock('@/store/index', () => ({ useAppStore: { getState: getStoreState } }))
 vi.mock('@/store/slices/runtime-status/views/runtime-status-owner', () => ({
-  readRuntimeStatuses: () => new Map()
+  readRuntimeStatuses: () => runtimeStatuses
 }))
 vi.mock('@/lib/agent-session/launch/routing/agent-launch-route-input', () => ({
   hostCapabilitiesFrom: (_statuses: unknown, hostId: string) =>
-    hostId === PAIRED_HOST ? [STRUCTURED_AGENT_SESSION_RESUME_HISTORY_RUNTIME_CAPABILITY] : null
+    hostId === PAIRED_HOST ? [STRUCTURED_AGENT_SESSION_RESUME_HISTORY_RUNTIME_CAPABILITY] : null,
+  worktreeLaunchWorkspace: (worktreeId: string) => ({ kind: 'folder', worktreeId })
 }))
 vi.mock('@/lib/agent-session/launch/routing/agent-session-launch-plan', () => ({
-  structuredAgentSessionLaunchFeasible: () => true
+  structuredAgentSessionLaunchFeasible: launchFeasible,
+  awaitStructuredRouteHostAnswer: awaitHostAnswer
 }))
 
 const { resolveAiVaultHistoryRowResume } =
@@ -90,6 +97,9 @@ function resumeInChat(folderWorkspaces: AiVaultSessionResumeTargetState['folderW
 
 beforeEach(() => {
   getStoreState.mockReset()
+  runtimeStatuses.clear()
+  launchFeasible.mockReturnValue(true)
+  awaitHostAnswer.mockClear()
 })
 
 it('resolves the paired host folder path when a local folder shares its id', () => {
@@ -101,4 +111,21 @@ it('resolves the paired host folder path when a local folder shares its id', () 
 
 it('keeps single-folder catalogs resolving their only folder', () => {
   expect(resumeInChat([pairedFolder])).toEqual({ available: true, workspaceId: FOLDER_KEY })
+})
+
+it('waits for the paired host while it has not yet listed the agent', () => {
+  launchFeasible.mockReturnValue(false)
+  runtimeStatuses.set('paired-mac', { status: {} })
+  const eligibility = resumeInChat([pairedFolder])
+  expect(eligibility).toMatchObject({ available: false, reason: 'workspace' })
+  const answer = Promise.resolve()
+  awaitHostAnswer.mockReturnValue(answer)
+  expect(eligibility.available ? null : eligibility.waitForHost?.()).toBe(answer)
+})
+
+it('does not wait for a paired host that is offline', () => {
+  launchFeasible.mockReturnValue(false)
+  const eligibility = resumeInChat([pairedFolder])
+  expect(eligibility.available ? undefined : eligibility.waitForHost?.()).toBeNull()
+  expect(awaitHostAnswer).not.toHaveBeenCalled()
 })
