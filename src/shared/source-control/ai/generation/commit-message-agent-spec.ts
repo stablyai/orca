@@ -8,6 +8,7 @@ import { isTuiAgentEnabled } from '../../../agent-launch/catalog/tui-agent-selec
 import { labelFromModelId } from '../../../agent-session/options/model-catalog/model-id-label'
 import { buildPrimaryCommitMessageAgentSpecs } from './commit-message-agent-specs-primary'
 import { buildSecondaryCommitMessageAgentSpecs } from './commit-message-agent-specs-secondary'
+import { FREEHAND_COMMIT_MESSAGE_AGENT_SPEC } from './commit-message-agent-spec-freehand'
 import type { AiTextActionId } from '../recipes/source-control-ai-actions'
 import {
   BASIC_THINKING_LEVELS,
@@ -149,6 +150,7 @@ export const COMMIT_MESSAGE_AGENT_SPECS: Partial<Record<TuiAgent, CommitMessageA
     parsePiModels,
     withOpenAiThinking
   }),
+  freehand: FREEHAND_COMMIT_MESSAGE_AGENT_SPEC,
   ...buildSecondaryCommitMessageAgentSpecs({
     BASIC_THINKING_LEVELS,
     OPENAI_THINKING_LEVELS,

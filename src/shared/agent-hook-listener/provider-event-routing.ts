@@ -20,6 +20,7 @@ import { extractGrokToolFields } from './providers/grok/grok-tool-fields'
 import { extractHermesToolFields } from './providers/hermes/hermes-tool-fields'
 import { extractJcodeToolFields } from './providers/jcode/jcode-tool-fields'
 import { extractKiroToolFields } from './providers/kiro/kiro-tool-fields'
+import { extractFreehandToolFields } from './providers/freehand/freehand-events'
 
 /** Share provider boundaries with observation stamping; avoid a second event-name list. */
 export function isNewTurnEvent(source: AgentHookSource, eventName: unknown): boolean {
@@ -86,6 +87,8 @@ export function isNewTurnEvent(source: AgentHookSource, eventName: unknown): boo
         eventName === 'userPromptSubmit' ||
         eventName === 'UserPromptSubmit'
       )
+    case 'freehand':
+      return eventName === 'on_session_start'
   }
 }
 
@@ -124,6 +127,8 @@ export function isTurnEndEvent(source: AgentHookSource, eventName: unknown): boo
       return eventName === 'post_llm_call'
     case 'jcode':
       return eventName === 'turn_end'
+    case 'freehand':
+      return eventName === 'post_turn'
     case 'opencode':
     case 'opencode2':
     case 'mimo-code':
@@ -168,6 +173,15 @@ export function hasExplicitUserPrompt(
     resolvedPromptText.trim().length > 0
   ) {
     // jcode prompts are explicit only with journal evidence.
+    return true
+  }
+  if (
+    source === 'freehand' &&
+    (eventName === 'pre_bash' || eventName === 'post_bash' || eventName === 'post_turn') &&
+    hasTranscriptPromptEvidence &&
+    resolvedPromptText.trim().length > 0
+  ) {
+    // Freehand hooks omit user prompts; session files supply explicit turn prompt evidence.
     return true
   }
   if (extractedPrompt.source === 'role_user_text') {
@@ -255,5 +269,7 @@ export function extractToolFields(
       return extractJcodeToolFields(eventName, hookPayload)
     case 'kiro':
       return extractKiroToolFields(eventName, hookPayload)
+    case 'freehand':
+      return extractFreehandToolFields(eventName, hookPayload)
   }
 }

@@ -35,6 +35,8 @@ import { normalizeDshEvent } from './providers/dsh/dsh-events'
 import { normalizeZCodeEvent } from './providers/zcode/zcode-events'
 import { normalizeJcodeEvent } from './providers/jcode/jcode-events'
 import { normalizeKiroEvent } from './providers/kiro/kiro-events'
+import { normalizeFreehandEvent } from './providers/freehand/freehand-events'
+import { readFreehandTurnContext } from './providers/freehand/freehand-turn-context'
 
 export type ProviderDispatchResult = {
   payload: ParsedAgentStatusPayload | null
@@ -257,6 +259,28 @@ export function normalizeProviderEvent(input: {
     }
     case 'kiro':
       payload = normalizeKiroEvent(state, eventName, promptText, paneKey, hookPayload)
+      break
+    case 'freehand': {
+      const snapshot = readFreehandTurnContext(eventName, hookPayload)
+      hasTranscriptPromptEvidence = snapshot.prompt !== null
+      promptInteractionKey = snapshot.prompt?.interactionKey
+      resolvedPromptText = snapshot.prompt?.text ?? ''
+      if (promptText && extractedPrompt.source !== 'message') {
+        resolvedPromptText = promptText
+      }
+      if (snapshot.lastAssistantMessage) {
+        state.eventReplyCandidate = snapshot.lastAssistantMessage
+      }
+      payload = normalizeFreehandEvent(
+        state,
+        eventName,
+        resolvedPromptText,
+        paneKey,
+        hookPayload,
+        snapshot
+      )
+      break
+    }
   }
   const replyCandidate = state.eventReplyCandidate
   state.eventReplyCandidate = undefined

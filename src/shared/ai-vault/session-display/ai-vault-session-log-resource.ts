@@ -24,6 +24,14 @@ export function rovoTranscriptPathForMetadata(filePath: string): string {
   return replaceSessionFileName(filePath, 'session_context.json')
 }
 
+export function freehandJournalPathForManifest(filePath: string): string {
+  if (getRuntimePathBasename(filePath) !== 'session.json') {
+    return ''
+  }
+  const sep = filePath.includes('\\') && !filePath.includes('/') ? '\\' : '/'
+  return replaceSessionFileName(filePath, `log${sep}journal.jsonl`)
+}
+
 function replaceSessionFileName(filePath: string, fileName: string): string {
   const basename = getRuntimePathBasename(filePath)
   return `${filePath.slice(0, -basename.length)}${fileName}`
@@ -69,7 +77,8 @@ const logFileResolvers = {
   kiro: (filePath) =>
     kiroV3TranscriptPathForManifest(filePath) || kiroTranscriptPathForMetadata(filePath) || null,
   // Compressed .jsonl.zstd DSH logs cannot open as plain text in Monaco; match Codex's .jsonl-only policy.
-  dsh: jsonlLog
+  dsh: jsonlLog,
+  freehand: (filePath) => freehandJournalPathForManifest(filePath) || null
 } satisfies Record<AiVaultAgent, LogFileResolver>
 
 export function aiVaultSessionLogFilePath(

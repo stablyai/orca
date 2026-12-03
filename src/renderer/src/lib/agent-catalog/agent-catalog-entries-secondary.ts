@@ -153,6 +153,12 @@ export function secondaryAgentCatalogEntries(): AgentCatalogEntry[] {
       label: translate('auto.lib.agent.catalog.jcode_label', 'Jcode'),
       cmd: 'jcode',
       homepageUrl: 'https://github.com/1jehuang/jcode'
+    },
+    {
+      id: 'freehand',
+      label: translate('auto.lib.agent.catalog.freehand_label', 'Freehand'),
+      cmd: 'freehand',
+      homepageUrl: 'https://github.com/microsoft/FreeHand'
     }
   ]
 }

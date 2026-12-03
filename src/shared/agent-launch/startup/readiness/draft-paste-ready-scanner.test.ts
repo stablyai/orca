@@ -10,6 +10,7 @@ const ANTIGRAVITY_RE = new RegExp(
   `\\? for shortcuts|─{8}${SGR_RUN}\\r?\\n${SGR_RUN}>(?:\\s+[A-Za-z][A-Za-z-]*\\s+mode:[^\\n]*)?${SGR_RUN}\\r?\\n${SGR_RUN}─{8}`
 )
 const COPILOT_RE = new RegExp(`─{8}${SGR_RUN}\\r*\\n${SGR_RUN}❯`)
+const FREEHAND_RE = new RegExp(`\\? for shortcuts|─{8}${SGR_RUN}\\r*\\n${SGR_RUN}› `)
 
 type LegacySpec = {
   markerAnchors: readonly { enter: string; exit: string }[] | null
@@ -54,6 +55,11 @@ const LEGACY_SPECS: Record<SingleSignal, LegacySpec> = {
   'copilot-composer-prompt': {
     markerAnchors: [{ enter: '\x1b[?1049h', exit: '\x1b[?1049l' }],
     marker: COPILOT_RE,
+    quietAnchor: '\x1b[?2004h'
+  },
+  'freehand-composer-prompt': {
+    markerAnchors: [{ enter: '\x1b[?1049h', exit: '\x1b[?1049l' }],
+    marker: FREEHAND_RE,
     quietAnchor: '\x1b[?2004h'
   },
   'render-quiet-after-bracketed-paste': {

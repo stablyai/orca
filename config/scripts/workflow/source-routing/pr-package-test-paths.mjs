@@ -252,6 +252,7 @@ const WINDOWS_BOUNDARY_PREFIXES = [
   'src/main/agent-hooks/installation/commands/windows-agent-hook-post-command.ts',
   'src/main/command-code/command-code-managed-script.ts',
   'src/main/jcode/hook-service.ts',
+  'src/main/freehand/hook-service.ts',
   'src/main/codex/hooks/',
   'src/main/daemon/provider-relay/provider-relay-host.ts',
   'src/main/daemon/provider-relay/provider-relay-stdout-pipe.ts',

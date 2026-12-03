@@ -19,10 +19,11 @@ export function readTurnlessPost(
   hookPayload: Record<string, unknown>,
   evidence: { hasProviderSession: boolean; clientMayHoldRow: boolean }
 ): TurnlessPost {
-  // A transcript session_start carries resume identity while idle.
+  // A transcript session_start / Freehand on_session_start carries resume identity while idle.
   if (
-    (source === 'pi' || source === 'prime-agent' || source === 'jcode') &&
-    eventName === 'session_start' &&
+    (((source === 'pi' || source === 'prime-agent' || source === 'jcode') &&
+      eventName === 'session_start') ||
+      (source === 'freehand' && eventName === 'on_session_start')) &&
     evidence.hasProviderSession
   ) {
     return {
