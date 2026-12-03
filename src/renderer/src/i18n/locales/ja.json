@@ -25100,6 +25100,10 @@
     "addTypedPathCode": "<path/> を追加"
   },
   "accounts": {
+    "experiment": {
+      "title": "アカウントの順序と自動切り替え",
+      "description": "保存済みアカウントを並べ替え、必要に応じて自動切り替えを有効にします。"
+    },
     "wslAccountNotApplied": {
       "title": "{{distro}} ではアカウントの選択が適用されていません",
       "description": "WSL 内の Orca が更新されるまで、そこの Agent はディストリビューションの既定の Claude と Codex アカウントを使用します。"
@@ -25365,6 +25369,12 @@
       "cancel": "キャンセル",
       "save": "保存",
       "unsupportedHost": "この設定を変更するには、{{host}} の Orca を更新してください。"
+    },
+    "order": {
+      "handle": "{{account}} の順序を変更",
+      "moveDown": "下へ移動",
+      "moveUp": "上へ移動",
+      "saveFailed": "アカウントの順序を保存できませんでした"
     }
   },
   "osDocumentOpen": {

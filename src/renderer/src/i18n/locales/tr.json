@@ -25649,6 +25649,10 @@
     "updateServerToRemove": "Bu projenin hazır ayarlarını kaldırmak için projenin sunucusunda Orca’yı güncelleyin."
   },
   "accounts": {
+    "experiment": {
+      "title": "Hesap sırası ve otomatik geçiş",
+      "description": "Kayıtlı hesapları yeniden sıralayın ve isterseniz otomatik geçişi etkinleştirin."
+    },
     "wslAccountNotApplied": {
       "title": "Hesap seçimi {{distro}} dağıtımında uygulanmadı",
       "description": "WSL'deki Orca güncellenene kadar buradaki ajanlar dağıtımın varsayılan Claude ve Codex hesaplarını kullanır."
@@ -25921,6 +25925,12 @@
       "cancel": "İptal",
       "save": "Kaydet",
       "unsupportedHost": "Bu ayarı orada değiştirmek için {{host}} üzerindeki Orca'yı güncelleyin."
+    },
+    "order": {
+      "handle": "{{account}} hesabının sırasını değiştir",
+      "moveDown": "Aşağı taşı",
+      "moveUp": "Yukarı taşı",
+      "saveFailed": "Hesap sırası kaydedilemedi"
     }
   },
   "fileSearch": {

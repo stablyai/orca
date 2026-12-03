@@ -25427,6 +25427,10 @@
     "addTypedPathCode": "<path/> 추가"
   },
   "accounts": {
+    "experiment": {
+      "title": "계정 순서 및 자동 전환",
+      "description": "저장된 계정의 순서를 바꾸고 필요하면 자동 전환을 켜세요."
+    },
     "wslAccountNotApplied": {
       "title": "{{distro}}에서 계정 선택이 적용되지 않았습니다",
       "description": "WSL의 Orca가 업데이트될 때까지 해당 에이전트는 배포판의 기본 Claude 및 Codex 계정을 사용합니다."
@@ -25695,6 +25699,12 @@
       "cancel": "취소",
       "save": "저장",
       "unsupportedHost": "이 설정을 변경하려면 {{host}}의 Orca를 업데이트하세요."
+    },
+    "order": {
+      "handle": "{{account}} 순서 바꾸기",
+      "moveDown": "아래로 이동",
+      "moveUp": "위로 이동",
+      "saveFailed": "계정 순서를 저장할 수 없습니다"
     }
   },
   "osDocumentOpen": {

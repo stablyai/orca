@@ -25649,6 +25649,10 @@
     "addTypedPathCode": "<path/> hinzufügen"
   },
   "accounts": {
+    "experiment": {
+      "title": "Kontoreihenfolge und automatischer Wechsel",
+      "description": "Ordne gespeicherte Konten neu und aktiviere bei Bedarf den automatischen Kontowechsel."
+    },
     "wslAccountNotApplied": {
       "title": "Kontoauswahl in {{distro}} nicht übernommen",
       "description": "Die Agenten dort verwenden die Standardkonten der Distribution für Claude und Codex, bis Orca in WSL aktualisiert wird."
@@ -25921,6 +25925,12 @@
       "cancel": "Abbrechen",
       "save": "Speichern",
       "unsupportedHost": "Aktualisiere Orca auf {{host}}, um diese Einstellung dort zu ändern."
+    },
+    "order": {
+      "handle": "{{account}} neu anordnen",
+      "moveDown": "Nach unten verschieben",
+      "moveUp": "Nach oben verschieben",
+      "saveFailed": "Die Kontoreihenfolge konnte nicht gespeichert werden"
     }
   },
   "fileSearch": {

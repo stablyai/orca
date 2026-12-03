@@ -26081,6 +26081,10 @@
     "addTypedPathCode": "Adicionar <path/>"
   },
   "accounts": {
+    "experiment": {
+      "title": "Ordem das contas e alternância automática",
+      "description": "Reordene as contas salvas e ative a alternância automática se quiser."
+    },
     "wslAccountNotApplied": {
       "title": "Seleção de conta não aplicada em {{distro}}",
       "description": "Os agentes lá usam as contas padrão do Claude e do Codex da distribuição até que o Orca no WSL seja atualizado."
@@ -26360,6 +26364,12 @@
       "cancel": "Cancelar",
       "save": "Salvar",
       "unsupportedHost": "Atualize o Orca em {{host}} para alterar esta configuração lá."
+    },
+    "order": {
+      "handle": "Reordenar {{account}}",
+      "moveDown": "Mover para baixo",
+      "moveUp": "Mover para cima",
+      "saveFailed": "Não foi possível salvar a ordem das contas"
     }
   },
   "fileSearch": {

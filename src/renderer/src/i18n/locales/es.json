@@ -25142,6 +25142,10 @@
     }
   },
   "accounts": {
+    "experiment": {
+      "title": "Orden de cuentas y cambio automático",
+      "description": "Reordena las cuentas guardadas y activa el cambio automático si quieres."
+    },
     "wslAccountNotApplied": {
       "title": "No se aplicó la selección de cuenta en {{distro}}",
       "description": "Los agentes allí usan las cuentas predeterminadas de Claude y Codex de la distribución hasta que se actualice Orca en WSL."
@@ -25421,6 +25425,12 @@
       "cancel": "Cancelar",
       "save": "Guardar",
       "unsupportedHost": "Actualiza Orca en {{host}} para cambiar este ajuste allí."
+    },
+    "order": {
+      "handle": "Reordenar {{account}}",
+      "moveDown": "Bajar",
+      "moveUp": "Subir",
+      "saveFailed": "No se pudo guardar el orden de las cuentas"
     }
   },
   "osDocumentOpen": {

@@ -25234,6 +25234,10 @@
     "addTypedPathCode": "添加 <path/>"
   },
   "accounts": {
+    "experiment": {
+      "title": "账户顺序和自动切换",
+      "description": "调整已保存账户的顺序，并按需启用自动切换"
+    },
     "wslAccountNotApplied": {
       "title": "未在 {{distro}} 中应用账户选择",
       "description": "在 WSL 中的 Orca 更新之前，那里的代理将使用该发行版默认的 Claude 和 Codex 账户"
@@ -25499,6 +25503,12 @@
       "claudeWslLanesNotReset": "暂时还不能从这里重置 WSL 的 Claude 账户",
       "codexSystemDefaultIncludingWsl": "使用你当前 {{value0}} 的 Codex 登录（包括 WSL）",
       "systemDefaultIncludingWsl": "{{value0}} · 包括 WSL"
+    },
+    "order": {
+      "handle": "调整 {{account}} 的顺序",
+      "moveDown": "下移",
+      "moveUp": "上移",
+      "saveFailed": "无法保存账户顺序"
     }
   },
   "osDocumentOpen": {

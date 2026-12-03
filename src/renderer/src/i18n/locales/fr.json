@@ -25875,6 +25875,10 @@
     "addTypedPathCode": "Ajouter <path/>"
   },
   "accounts": {
+    "experiment": {
+      "title": "Ordre des comptes et basculement automatique",
+      "description": "Réorganisez les comptes enregistrés et activez le basculement automatique si vous le souhaitez."
+    },
     "wslAccountNotApplied": {
       "title": "Sélection de compte non appliquée dans {{distro}}",
       "description": "Les agents y utilisent les comptes Claude et Codex par défaut de la distribution jusqu'à la mise à jour d'Orca dans WSL."
@@ -26154,6 +26158,12 @@
       "cancel": "Annuler",
       "save": "Enregistrer",
       "unsupportedHost": "Mettez à jour Orca sur {{host}} pour y modifier ce paramètre."
+    },
+    "order": {
+      "handle": "Réorganiser {{account}}",
+      "moveDown": "Descendre",
+      "moveUp": "Monter",
+      "saveFailed": "Impossible d’enregistrer l’ordre des comptes"
     }
   },
   "osDocumentOpen": {

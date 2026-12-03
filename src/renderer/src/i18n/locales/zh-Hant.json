@@ -25295,6 +25295,10 @@
     "addTypedPathCode": "新增 <path/>"
   },
   "accounts": {
+    "experiment": {
+      "title": "帳號順序與自動切換",
+      "description": "調整已儲存帳號的順序，並視需要啟用自動切換。"
+    },
     "wslAccountNotApplied": {
       "title": "未在 {{distro}} 中套用帳戶選擇",
       "description": "在 WSL 中的 Orca 更新之前，那裡的代理程式將使用該發行版預設的 Claude 和 Codex 帳戶。"
@@ -25560,6 +25564,12 @@
       "cancel": "取消",
       "save": "儲存",
       "unsupportedHost": "請更新 {{host}} 上的 Orca，才能在那裡變更此設定。"
+    },
+    "order": {
+      "handle": "調整 {{account}} 的順序",
+      "moveDown": "向下移動",
+      "moveUp": "向上移動",
+      "saveFailed": "無法儲存帳號順序"
     }
   },
   "fileSearch": {
