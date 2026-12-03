@@ -25,7 +25,11 @@ import type {
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { nativeChatRestartStillStarting } from '@/components/native-chat-recovery/offers/native-chat-restart-runtimes'
 import { showChatOpenUnavailable, type ChatOpenUnavailable } from './chat-open-failure-toast'
-import { openOnPairedServer, pairedServerToAsk } from './paired-server-open'
+import {
+  openOnPairedServer,
+  pairedServerToAsk,
+  type DesktopStructuredSessionOpenResult
+} from './paired-server-open'
 import { parseOrcaSessionAddress } from '../../../../../shared/agent-session/identity/orca-session-address'
 import { cancelPendingBotThreadOpen } from './bot-thread-open-lifecycle'
 
@@ -114,47 +118,67 @@ type DesktopStructuredSessionOpenOptions = {
 export async function openDesktopStructuredSession(
   source: StructuredSessionOpenSource,
   options: DesktopStructuredSessionOpenOptions = {}
-): Promise<StructuredSessionOpenResult> {
+): Promise<DesktopStructuredSessionOpenResult> {
   const { target, deps, locate, feedback, retry } = options
   if (!deps?.signal) {
     cancelPendingBotThreadOpen()
   }
-  // Read when the open starts: the selection may move before it settles.
-  const pairedHostId = openingPairedHostId(source, target)
+  const base = feedback ?? deps ?? structuredSessionOpenFeedback
   const retryOpen = retry === 'open' ? () => openDesktopStructuredSession(source, options) : retry
-  let pairedServer: string | undefined
-  const result = await openDesktopStructuredSessionInteraction(source, {
-    target,
-    deps,
-    locate,
-    present: (answer, owner) => {
-      pairedServer = pairedServerToAsk(answer, owner)
-      if (!pairedServer) {
-        presentDesktopStructuredSession(
-          answer,
-          source,
-          feedback ?? deps ?? structuredSessionOpenFeedback,
-          pairedHostId,
-          { owner, retry: retryOpen }
-        )
+  let redirectOwner: RuntimeClientTarget | undefined
+  const attempt = (args: {
+    target?: RuntimeClientTarget
+    feedback: StructuredSessionOpenFeedback
+    locate?: StructuredSessionOpenDeps['locate']
+    allowRedirect?: boolean
+    current?: () => boolean
+  }) => {
+    // Read when the open starts: the selection may move before it settles.
+    const pairedHostId = openingPairedHostId(source, args.target)
+    return openDesktopStructuredSessionInteraction(source, {
+      target: args.target,
+      deps,
+      locate: args.locate,
+      current: args.current,
+      present: (answer, owner) => {
+        if (args.allowRedirect && pairedServerToAsk(answer, owner)) {
+          redirectOwner = owner
+          return
+        }
+        presentDesktopStructuredSession(answer, source, args.feedback, pairedHostId, {
+          owner,
+          retry: retryOpen
+        })
       }
-    }
-  })
-  if (!pairedServer) {
+    })
+  }
+  const result = await attempt({ target, feedback: base, locate, allowRedirect: true })
+  if (!redirectOwner || deps?.current?.() === false) {
     return result
   }
-  // This computer started it on a paired server, which alone knows where it runs: ask there, as
-  // `worker-show --environment` does.
   const agent = source.kind === 'sender' ? source.displayName : source.agent
-  const base = feedback ?? deps ?? structuredSessionOpenFeedback
-  return openOnPairedServer(pairedServer, agent, base, (host, onServer) =>
-    openDesktopStructuredSession(source, {
-      ...options,
-      locate: undefined,
-      target: host,
-      feedback: onServer
+  // Resolve again after the lookup settles and keep the resolved pairing current through the open.
+  const owner = redirectOwner
+  const pairedServer = pairedServerToAsk(result, owner)
+  if (pairedServer) {
+    const current =
+      owner.kind === 'environment'
+        ? () => pairedServerToAsk(result, owner) === pairedServer
+        : undefined
+    const opened = await openOnPairedServer(pairedServer, agent, base, (host, onServer) =>
+      attempt({ target: host, feedback: onServer, current })
+    )
+    if (current?.() !== false) {
+      return opened
+    }
+  }
+  if (deps?.current?.() !== false) {
+    presentDesktopStructuredSession(result, source, base, openingPairedHostId(source, target), {
+      owner,
+      retry: retryOpen
     })
-  )
+  }
+  return pairedServer ? { kind: 'superseded' } : result
 }
 
 /** The chat an open is for, when the source names one before the host answers. */

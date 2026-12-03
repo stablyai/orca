@@ -91,7 +91,10 @@ export async function resolveStructuredSessionOpenSource(
         reason: found.lost ? 'gone' : 'unknown',
         beforeEffects: true,
         ...(found.lost === 'terminal' ? { surface: 'terminal' as const } : {}),
-        ...(!found.lost && found.pairedServer ? { pairedServer: found.pairedServer } : {})
+        ...(!found.lost && found.pairedServer ? { pairedServer: found.pairedServer } : {}),
+        ...(!found.lost && found.pairedServerFingerprint
+          ? { pairedServerFingerprint: found.pairedServerFingerprint }
+          : {})
       }
     }
   }

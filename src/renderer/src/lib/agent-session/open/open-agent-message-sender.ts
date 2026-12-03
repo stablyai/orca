@@ -8,7 +8,7 @@ import {
   structuredSessionOpenFeedbackText
 } from './activate-ai-vault-structured-session'
 import { showChatOpenUnavailable } from './chat-open-failure-toast'
-import { pairedServerTerminalFeedback } from './paired-server-open'
+import { pairedServerTerminalFeedback, terminalEnvironmentId } from './paired-server-open'
 import type { StructuredSessionOpenFeedback } from './activate-ai-vault-structured-session'
 import { useAppStore } from '@/store/index'
 import {
@@ -147,33 +147,28 @@ async function openSender(
     { target: host, retry }
   )
   if (result.kind === 'terminal') {
+    const environmentId = terminalEnvironmentId(host, result)
+    const terminalHost: RuntimeClientTarget = environmentId
+      ? { kind: 'environment', environmentId }
+      : { kind: 'local' }
     if (
       agentMessageSenderReplacedOnHandle(
         useAppStore.getState(),
         sender,
-        executionHostIdForStructuredTarget(host),
+        executionHostIdForStructuredTarget(terminalHost),
         result.handle
       )
     ) {
       toast.info(agentMessageSenderUnavailableText({ kind: 'replaced' }, name))
       return
     }
-    await focusTerminal(result.handle, terminalEnvironmentId(host, result), {
+    await focusTerminal(result.handle, environmentId, {
       lookupFailure: (failure) => showLookupFailure(failure, name)
     })
   }
 }
 
 type TerminalFocusFeedback = Parameters<typeof focusTerminal>[2]
-
-/** The server a located terminal runs on: the answering host, or the paired server this desktop's own
- *  host says started it (a remote host's server ids name its own pairings, not this desktop's). */
-export function terminalEnvironmentId(
-  host: RuntimeClientTarget,
-  result: { environmentId?: string }
-): string | null {
-  return host.kind === 'environment' ? host.environmentId : (result.environmentId ?? null)
-}
 
 /** Opens an orchestration party by address on its host; a terminal worker Orca closed reopens there. */
 export async function openOrchestrationDispatch(

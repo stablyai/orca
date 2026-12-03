@@ -173,6 +173,7 @@ type DesktopInteractionOptions = {
   deps?: StructuredSessionOpenAdapterDeps
   locate?: StructuredSessionOpenDeps['locate']
   initialize?: () => boolean
+  current?: () => boolean
   present: (result: StructuredSessionOpenResult, owner: RuntimeClientTarget) => void
   onError?: () => void
 }
@@ -209,7 +210,13 @@ export async function openDesktopStructuredSessionInteraction(
   if (pending) {
     return pending
   }
-  const deps = options.deps ?? defaultDeps
+  const baseDeps = options.deps ?? defaultDeps
+  const deps = options.current
+    ? {
+        ...baseDeps,
+        current: () => options.current?.() !== false && baseDeps.current?.() !== false
+      }
+    : baseDeps
   let initialized = true
   const execute = async (): Promise<StructuredSessionOpenResult> => {
     initialized = options.initialize?.() !== false
@@ -223,9 +230,14 @@ export async function openDesktopStructuredSessionInteraction(
   const activation = (key === undefined ? execute() : Promise.resolve().then(execute))
     .then(
       (result) => {
-        if (initialized && (deps.current?.() ?? true)) {
-          options.present(result, owner)
+        if (!initialized) {
+          return result
         }
+        if (deps.current?.() === false) {
+          // A caller can focus a returned terminal even when presentation was skipped.
+          return { kind: 'superseded' } as const
+        }
+        options.present(result, owner)
         return result
       },
       (error: unknown) => {

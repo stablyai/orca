@@ -2,8 +2,9 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { toast } from 'sonner'
 import { useAppStore } from '@/store/index'
 import type { PublicKnownRuntimeEnvironment } from '../../../../../shared/remote-runtime/host-catalog/runtime-environments'
-import { openOnPairedServer } from './paired-server-open'
+import { openOnPairedServer, pairedServerToAsk, terminalEnvironmentId } from './paired-server-open'
 import { structuredSessionOpenFeedback } from './activate-ai-vault-structured-session'
+import { openDesktopStructuredSessionInteraction } from './open-existing-structured-session'
 
 vi.mock('sonner', () => ({ toast: { error: vi.fn(), info: vi.fn() } }))
 
@@ -12,12 +13,45 @@ afterEach(() => {
   vi.mocked(toast.error).mockReset()
 })
 
-const paired = (...environments: { id: string; name: string }[]) =>
+const paired = (
+  ...environments: { id: string; name: string; orchestrationPeerFingerprint?: string }[]
+) =>
   useAppStore.setState({
     runtimeEnvironmentCatalogHydrated: true,
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the open reads only id and name.
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the open only reads the pairing's id, name and fingerprint.
     runtimeEnvironments: environments as unknown as PublicKnownRuntimeEnvironment[]
   })
+
+it('matches a remote dispatch by its worker key across catalogs with a colliding environment ID', () => {
+  const owner = { kind: 'environment', environmentId: 'env_bot' } as const
+  const result = {
+    kind: 'failed',
+    failure: {
+      reason: 'unknown',
+      beforeEffects: true,
+      pairedServer: 'env_bot_to_worker',
+      pairedServerFingerprint: 'worker_key'
+    }
+  } as const
+  const collision = {
+    id: 'env_bot_to_worker',
+    name: 'Another server',
+    orchestrationPeerFingerprint: 'other_key'
+  }
+  const worker = {
+    id: 'env_desktop_to_worker',
+    name: 'Worker host',
+    orchestrationPeerFingerprint: 'worker_key'
+  }
+  paired(collision, worker)
+  expect(pairedServerToAsk(result, owner)).toBe('env_desktop_to_worker')
+
+  paired(collision)
+  expect(pairedServerToAsk(result, owner)).toBeUndefined()
+
+  paired(worker, { ...worker, id: 'env_worker_duplicate' })
+  expect(pairedServerToAsk(result, owner)).toBeUndefined()
+})
 
 // A worker on a server this desktop no longer pairs with is never asked for there: no call, no Retry.
 it('names the lost pairing without calling a server this desktop no longer pairs with', async () => {
@@ -89,5 +123,44 @@ it('refuses a terminal the server places on another computer instead of addressi
       handle: 'term_here'
     })
   )
-  expect(own).toEqual({ kind: 'terminal', handle: 'term_here', environmentId: 'env_server' })
+  expect(own).toEqual({
+    kind: 'terminal',
+    handle: 'term_here',
+    pairedEnvironmentId: 'env_server'
+  })
+  if (own.kind === 'terminal') {
+    expect(terminalEnvironmentId({ kind: 'environment', environmentId: 'env_bot' }, own)).toBe(
+      'env_server'
+    )
+  }
+})
+
+it('discards a terminal when the pairing becomes stale after the lookup settles', async () => {
+  let located = false
+  let current = true
+  const result = await openDesktopStructuredSessionInteraction(
+    {
+      kind: 'sender',
+      party: { address: 'dispatch:ctx_worker', terminalHandle: null, orcaSessionId: null },
+      messageIds: []
+    },
+    {
+      target: { kind: 'environment', environmentId: 'env_worker' },
+      locate: async () => {
+        located = true
+        return { location: { kind: 'terminal', handle: 'term_worker' } }
+      },
+      current: () => {
+        if (located && current) {
+          // Invalidate between the shared opener accepting the location and the desktop using it.
+          queueMicrotask(() => {
+            current = false
+          })
+        }
+        return current
+      },
+      present: () => {}
+    }
+  )
+  expect(result).toEqual({ kind: 'superseded' })
 })

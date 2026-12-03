@@ -3,6 +3,7 @@ import type { OrcaSessionId } from '../../../../shared/agent-session/identity/or
 import type { OrchestrationDb } from '../db/orchestration-db'
 import { resolveOrchestrationParty } from './orchestration-party'
 import { getRemoteDispatch } from '../db/remote-owned/remote-dispatch-records'
+import { getOpenRemoteRunLink } from '../db/remote-owned/remote-run-links'
 import { OrchestrationError } from '../orchestration-error'
 import { ORCHESTRATION_SESSION_CALLER_ERROR_CODES as CODES } from '../../../../shared/orchestration/orchestration-session-caller-codes'
 import {
@@ -96,8 +97,19 @@ function locateDispatchAssignee(
     }
   }
   // One a paired server owns is recorded here without its location: only that server knows it.
-  const owned = !dispatch && !remote && deps.db ? getRemoteDispatch(deps.db, dispatchId) : undefined
-  return owned ? { location: null, pairedServer: owned.environment_id } : { location: null }
+  const db = deps.db
+  const owned = !dispatch && !remote && db ? getRemoteDispatch(db, dispatchId) : undefined
+  if (!owned || !db) {
+    return { location: null }
+  }
+  const link = getOpenRemoteRunLink(db, owned.conversation_id)
+  return {
+    location: null,
+    pairedServer: owned.environment_id,
+    ...(link?.environment_id === owned.environment_id
+      ? { pairedServerFingerprint: link.peer_fingerprint }
+      : {})
+  }
 }
 
 /** A starting worker gets its assignee only at hand-over; its placed terminal or chat is recorded first. */
