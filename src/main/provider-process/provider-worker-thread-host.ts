@@ -1,5 +1,5 @@
 import {
-  defaultWorkerFactory,
+  createSpawnerWorker,
   WorkerThreadChildProcessHost,
   type WorkerThreadChildProcess
 } from '../worker-thread-child-process/worker-thread-child-process'
@@ -8,7 +8,7 @@ import type { WorkerThreadChildSpec } from '../worker-thread-child-process/worke
 let providerHost: WorkerThreadChildProcessHost | null = null
 /** Agent launches get their own worker, so creating one never waits behind Git's queue. */
 const providerWorker = (): WorkerThreadChildProcessHost =>
-  (providerHost ??= new WorkerThreadChildProcessHost(defaultWorkerFactory))
+  (providerHost ??= new WorkerThreadChildProcessHost(createSpawnerWorker))
 
 export function spawnProcessOnProviderWorkerThread(
   spec: WorkerThreadChildSpec

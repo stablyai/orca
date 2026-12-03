@@ -139,6 +139,8 @@ export type JournalWriterInputOperation =
       fence: number
       /** The host's current-work answer, read on its lane just before this command. */
       liveTurnId: string | null
+      /** The connector's cloud tells a message this Stop takes back with its turn (stop_covered). */
+      coversConnectorFollowUps?: true
     }
   | { kind: 'goal-withdraw'; identity: AgentJournalItemIdentity; fence: number }
   | {

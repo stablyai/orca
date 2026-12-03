@@ -14,6 +14,11 @@ import CommentMarkdown, {
 } from '@/components/comment-markdown/CommentMarkdown'
 import type { CommentMarkdownLinkClickHandler } from '@/components/comment-markdown/comment-markdown-element-renderers'
 import { createDocumentCommentMarkdownComponents } from '@/components/comment-markdown/comment-markdown-element-renderers'
+import {
+  MarkdownList,
+  MarkdownListItem,
+  markdownNodeDirection
+} from '@/components/comment-markdown/markdown-text-direction'
 import { cn } from '@/lib/class-names'
 import { withoutPendingNativeChatVisualDirectiveTail } from '../../../../../shared/native-chat/visuals/native-chat-visual-directive'
 import { NativeChatMarkdownCodeBlockContext } from './native-chat-markdown-code-block-context'
@@ -30,6 +35,7 @@ import {
 } from '@/components/comment-markdown/comment-markdown-code-renderers'
 import { remarkNativeChatFileDestinations } from './native-chat-markdown-file-destinations'
 import { remarkNativeChatListItemNumbers } from './native-chat-markdown-list-item-numbers'
+import { createNativeChatItemLinkExtension } from './native-chat-markdown-item-links'
 import { NativeChatLinkPeek } from '../links/previews/NativeChatLinkPeek'
 import {
   createNativeChatMentionExtension,
@@ -72,6 +78,8 @@ type NativeChatMarkdownProps = Omit<
   slackMentions?: boolean
   /** False keeps the fade's word elements (a held selection's) but animates nothing. */
   fadeAnimates?: boolean
+  /** False keeps Markdown images and embedded media as links instead of auto-loading URLs. */
+  renderImages?: boolean
 }
 
 const NO_NAMES: readonly string[] = []
@@ -97,20 +105,30 @@ function withFileDestinations(
         slackPeople
       )
     : null
+  // Mentions draw their spans over a visual's, as the merge below already lets them.
+  const items = createNativeChatItemLinkExtension(
+    mentions?.components.span ?? visualExtension?.components.span
+  )
   return {
     remarkPlugins: [
       ...(visualExtension?.remarkPlugins ?? []),
       remarkNativeChatFileDestinations,
-      ...(mentions?.remarkPlugins ?? [])
+      ...(mentions?.remarkPlugins ?? []),
+      ...items.remarkPlugins
     ],
     extraFlowSyntaxMarkers: visualExtension?.remarkPlugins.length
       ? visualExtension.extraFlowSyntaxMarkers
       : [],
     sanitizeAttributes: {
       ...visualExtension?.sanitizeAttributes,
-      ...mentions?.sanitizeAttributes
+      ...mentions?.sanitizeAttributes,
+      span: [
+        ...(visualExtension?.sanitizeAttributes.span ?? []),
+        ...(mentions?.sanitizeAttributes.span ?? []),
+        ...(items.sanitizeAttributes.span ?? [])
+      ]
     },
-    components: { ...visualExtension?.components, ...mentions?.components }
+    components: { ...visualExtension?.components, ...mentions?.components, ...items.components }
   }
 }
 
@@ -127,17 +145,58 @@ function containsImage(children: ReactNode): boolean {
 // The chat's own text blocks: list items take the paragraphs' line height (the shared comment
 // renderer gives them leading-relaxed), 10px between blocks and 3px between items at 13px.
 const NATIVE_CHAT_TEXT_BLOCK_COMPONENTS: CommentMarkdownExtension['components'] = {
-  p: ({ children }) => <p className="my-2.5 first:mt-0 last:mb-0">{children}</p>,
-  ul: ({ children }) => <ul className="my-2.5 ml-5 list-disc space-y-0.75">{children}</ul>,
-  ol: ({ children, start }) => (
-    <ol start={start} className="my-2.5 ml-5 list-decimal space-y-0.75">
+  p: ({ node, children }) => (
+    <p dir={markdownNodeDirection(node)} className="my-2.5 first:mt-0 last:mb-0">
       {children}
-    </ol>
+    </p>
   ),
-  li: ({ children, value }) => (
-    <li value={value} className="[&>input]:pointer-events-none">
+  ul: ({ node, children }) => (
+    <MarkdownList tag="ul" node={node} className="my-2.5 ms-5 list-disc space-y-0.75">
       {children}
-    </li>
+    </MarkdownList>
+  ),
+  ol: ({ node, children, start }) => (
+    <MarkdownList
+      tag="ol"
+      node={node}
+      start={start}
+      className="my-2.5 ms-5 list-decimal space-y-0.75"
+    >
+      {children}
+    </MarkdownList>
+  ),
+  li: ({ node, children, value }) => (
+    <MarkdownListItem node={node} value={value} className="[&>input]:pointer-events-none">
+      {children}
+    </MarkdownListItem>
+  )
+}
+
+function NativeChatMarkdownImageFallback({
+  src,
+  alt,
+  Anchor
+}: {
+  src?: string
+  alt?: string
+  Anchor: CommentMarkdownExtension['components']['a']
+}): React.JSX.Element | null {
+  const insideLink = useContext(NativeChatMarkdownImageLinkContext) !== undefined
+  if (!src) {
+    return alt ? <span>{alt}</span> : null
+  }
+  const label = alt || src
+  if (insideLink) {
+    return <span>{label}</span>
+  }
+  return (
+    <NativeChatLinkPeek href={src}>
+      {typeof Anchor === 'function' ? (
+        <Anchor href={src}>{label}</Anchor>
+      ) : (
+        <a href={src}>{label}</a>
+      )}
+    </NativeChatLinkPeek>
   )
 }
 
@@ -147,9 +206,10 @@ function createNativeChatImageExtension(
   mentionNames: readonly string[] | null,
   everyone: boolean,
   slackMentions: boolean,
-  slackPeople: SlackPeople | null
+  slackPeople: SlackPeople | null,
+  renderImages: boolean
 ): CommentMarkdownExtension {
-  const Anchor = createDocumentCommentMarkdownComponents(onLinkClick).a
+  const Anchor = createDocumentCommentMarkdownComponents(onLinkClick, undefined, renderImages).a
   const base = withFileDestinations(
     visualExtension,
     mentionNames,
@@ -164,7 +224,12 @@ function createNativeChatImageExtension(
     components: {
       ...NATIVE_CHAT_TEXT_BLOCK_COMPONENTS,
       ...base.components,
-      img: ({ src, alt }) => <NativeChatDeferredMarkdownImage src={src} alt={alt} />,
+      img: ({ src, alt }) =>
+        renderImages ? (
+          <NativeChatDeferredMarkdownImage src={src} alt={alt} />
+        ) : (
+          <NativeChatMarkdownImageFallback src={src} alt={alt} Anchor={Anchor} />
+        ),
       a: (props) => {
         const renderAnchor = (children: ReactNode): ReactNode => (
           <NativeChatLinkPeek href={props.href}>
@@ -175,6 +240,13 @@ function createNativeChatImageExtension(
             )}
           </NativeChatLinkPeek>
         )
+        if (!renderImages) {
+          return renderAnchor(
+            <NativeChatMarkdownImageLinkContext.Provider value={props.href ?? ''}>
+              {props.children}
+            </NativeChatMarkdownImageLinkContext.Provider>
+          )
+        }
         const renderChild = (child: ReactNode): ReactNode => {
           if (!isValidElement<MarkdownElementProps>(child) || !containsImage(child)) {
             return renderAnchor(child)
@@ -208,6 +280,7 @@ export function NativeChatMarkdown({
   variant,
   slackMentions = false,
   fadeAnimates = true,
+  renderImages = true,
   ...props
 }: NativeChatMarkdownProps): React.JSX.Element {
   const onLinkClick = useNativeChatLinkClick()
@@ -227,10 +300,20 @@ export function NativeChatMarkdown({
             mentionNames,
             everyone,
             slackMentions,
-            slackPeople
+            slackPeople,
+            renderImages
           )
         : withFileDestinations(visualExtension, mentionNames, everyone, slackMentions, slackPeople),
-    [everyone, mentionNames, onLinkClick, slackMentions, slackPeople, variant, visualExtension]
+    [
+      everyone,
+      mentionNames,
+      onLinkClick,
+      renderImages,
+      slackMentions,
+      slackPeople,
+      variant,
+      visualExtension
+    ]
   )
   const fileLinkExists = useNativeChatFileLinkExists(
     linkifyFilePaths && onLinkClick !== undefined,
@@ -245,7 +328,9 @@ export function NativeChatMarkdown({
   return (
     <NativeChatMarkdownCodeBlockContext.Provider value={codeBlockContext}>
       <CommentMarkdownCarouselImageContext.Provider
-        value={variant === 'document' ? renderNativeChatCarouselImage : null}
+        value={
+          !renderImages ? false : variant === 'document' ? renderNativeChatCarouselImage : null
+        }
       >
         <CommentMarkdown
           {...props}
@@ -253,6 +338,9 @@ export function NativeChatMarkdown({
           growing={contentGrowing}
           // Only the document variant's links can peek; bare #123 links follow it.
           githubRepo={variant === 'document' ? githubRepo?.referenceRepo : undefined}
+          linkQualifiedGitHubReferences={
+            variant === 'document' && githubRepo?.linkQualifiedGitHubReferences
+          }
           onLinkClick={onLinkClick}
           allowFileUriLinks={onLinkClick !== undefined}
           content={

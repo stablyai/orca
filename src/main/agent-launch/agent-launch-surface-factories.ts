@@ -49,6 +49,8 @@ export type AgentLaunchSurfaceFactory = {
     viewMode?: 'terminal' | 'chat'
     /** Account routing overrides merged over the agent environment. */
     accountEnv?: Readonly<Record<string, string>>
+    /** The launch's caller gave up: the terminal does not spawn. */
+    signal?: AbortSignal
   }): Promise<{
     handle: string
     /** Omit when the runtime reports no pane; never invent one. */

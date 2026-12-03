@@ -95,10 +95,11 @@ function formatByteCount(bytes: number): string {
   const units = ['B', 'KB', 'MB', 'GB', 'TB']
   let value = bytes
   let unitIndex = 0
-  while (value >= 1024 && unitIndex < units.length - 1) {
+  while (Math.round(value) >= 1024 && unitIndex < units.length - 1) {
     value /= 1024
     unitIndex += 1
   }
-  const formatted = value >= 10 || unitIndex === 0 ? value.toFixed(0) : value.toFixed(1)
+  const tenths = value.toFixed(1)
+  const formatted = unitIndex === 0 || Number(tenths) >= 10 ? value.toFixed(0) : tenths
   return `${formatted} ${units[unitIndex]}`
 }

@@ -23,7 +23,8 @@ import type {
 } from '../../../../shared/agent-accounts/host-account-sign-in-types'
 import type {
   CodexRateLimitResetOutcome,
-  RateLimitState
+  RateLimitState,
+  RuntimeTargetUsageProvider
 } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { CodexResetCreditExpectedScope } from '../../../../shared/agent-accounts/codex/codex-reset-credit-scope'
 import type { CommitMessageAgentEnvironmentResolvers } from '../../../text-generation/execution/commit-message-agent-environment'
@@ -104,8 +105,11 @@ export class RuntimeAccountController {
   }
 
   /** Before a launch for `agent` this host starts: the first account push, then a Claude refresh. */
-  prepareHostAgentLaunch(agent: string | null | undefined): Promise<void> {
-    return this.hostAccounts.prepareHostAgentLaunch(agent)
+  prepareHostAgentLaunch(
+    agent: string | null | undefined,
+    assertActive?: () => void
+  ): Promise<void> {
+    return this.hostAccounts.prepareHostAgentLaunch(agent, assertActive)
   }
 
   /** The desktop-selected account env for a process `agent` starts here; empty when none. */
@@ -186,10 +190,10 @@ export class RuntimeAccountController {
     return getManagedDataAccountService().remove(provider, accountId)
   }
 
-  async refreshForMobile(): Promise<void> {
+  async refreshForMobile(displayedAccounts?: readonly RuntimeTargetUsageProvider[]): Promise<void> {
     const { rateLimits } = this.requireServices()
     await Promise.allSettled([
-      rateLimits.refresh(),
+      rateLimits.refresh(displayedAccounts),
       rateLimits.fetchInactiveClaudeAccountsOnOpen(),
       rateLimits.fetchInactiveCodexAccountsOnOpen()
     ])

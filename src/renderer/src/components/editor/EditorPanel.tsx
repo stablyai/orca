@@ -327,6 +327,7 @@ function EditorPanelInner({
           panelRef={setPanelRef}
           activeFile={viewedFile}
           activeViewStateId={activeViewStateId}
+          isVisible={isVisible}
           model={model}
           copiedPathVisible={copiedPathToast?.fileId === activeFile.id}
           showMarkdownTableOfContents={isMarkdownTableOfContentsVisible}

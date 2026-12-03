@@ -169,7 +169,11 @@ parent.on('message', ({ data, ports: transferred }) => {
     return
   }
   if (data.type === 'ack') {
-    budget.ack(data.seq)
+    if ('seqs' in data) {
+      budget.ackBatch(data.seqs)
+    } else {
+      budget.ack(data.seq)
+    }
     return
   }
   const port = transferred[0]

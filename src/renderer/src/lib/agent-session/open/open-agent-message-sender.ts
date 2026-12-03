@@ -34,7 +34,7 @@ import type { OrchestrationCrewRow } from '../../../../../shared/orchestration/o
 import type { AgentMessageSource } from '../../../../../shared/agent-session/journal/agent-session-message-source'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { unreachableOpenFailure } from '../../../../../shared/agent-session/view/structured-session-open-failure-detail'
-import { agentMessageSavedName } from '../../../../../shared/agent-session/view/messages/agent-message-presentation'
+import { agentMessageShownName } from '../../../../../shared/agent-session/view/messages/agent-message-presentation'
 
 type Sender = AgentMessageSource['senders'][number]
 const opensInFlight = new Map<string, Promise<void>>()
@@ -57,8 +57,8 @@ export function openAgentMessageSender(
     target,
     dispatchId
   )
-  // A blank snapshot name names no one, so the unavailable toast keeps its "An agent" subject.
-  const label = name ?? agentMessageSavedName(sender) ?? undefined
+  // A blank snapshot name falls back to what the sender's address calls it.
+  const label = name ?? agentMessageShownName(sender) ?? undefined
   const reopen = () =>
     openAgentMessageSender(source, sender, chatWorktreeId, target, dispatchId, name)
   if (resolved.kind === 'located') {

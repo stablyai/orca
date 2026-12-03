@@ -5,6 +5,8 @@ import {
   type OrcaCloudSignInProgress
 } from '../../../shared/orca-profiles/orca-profiles'
 import {
+  getActiveManagedAuthGate,
+  getActiveManagedOfflineGraceExpiryAt,
   getActiveTeamCapabilities,
   onTeamCapabilitiesInvalidated
 } from '../../orca-profiles/cloud-auth/active-team-capabilities'
@@ -26,19 +28,46 @@ export function broadcastOrcaProfileAuthStatusChanged(): void {
   broadcast(ORCA_PROFILE_AUTH_STATUS_CHANGED_CHANNEL)
 }
 
+const MAX_TIMEOUT_MS = 2_147_483_647
+
 export function broadcastTeamPolicyChanges(): void {
-  const snapshot = (): string | undefined => {
+  const snapshot = (): string => {
     const team = getActiveTeamCapabilities()
-    return team && JSON.stringify([team.teamPolicy, team.flags])
+    const gate = getActiveManagedAuthGate()
+    return JSON.stringify([team?.teamPolicy, team?.flags, gate?.blocked, gate?.reason])
   }
   let previous = snapshot()
+  let graceTimer: ReturnType<typeof setTimeout> | undefined
+
+  const scheduleGraceExpiryCheck = (): void => {
+    clearTimeout(graceTimer)
+    graceTimer = undefined
+    const expiryAt = getActiveManagedOfflineGraceExpiryAt()
+    if (expiryAt === undefined) {
+      return
+    }
+    const delayMs = Math.min(Math.max(expiryAt - Date.now() + 1_000, 1_000), MAX_TIMEOUT_MS)
+    graceTimer = setTimeout(() => {
+      graceTimer = undefined
+      const next = snapshot()
+      if (next !== previous) {
+        previous = next
+        broadcastOrcaProfileAuthStatusChanged()
+      }
+      scheduleGraceExpiryCheck()
+    }, delayMs)
+    graceTimer.unref?.()
+  }
+
   onTeamCapabilitiesInvalidated(() => {
     const next = snapshot()
     if (next !== previous) {
       previous = next
       broadcastOrcaProfileAuthStatusChanged()
     }
+    scheduleGraceExpiryCheck()
   })
+  scheduleGraceExpiryCheck()
 }
 
 export function broadcastOrcaProfileSignInProgressChanged(
