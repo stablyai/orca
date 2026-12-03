@@ -54,7 +54,7 @@ export function journalSqlReads(
   const item = async (itemId: string) => (await read({ kind: 'item', itemId })).item
   const provenance = async (id: string) =>
     (await read({ kind: 'item-provenance', itemId: id })).provenance
-  return withJournalSqlFindReads(readers, sessionId, {
+  const reads = withJournalSqlFindReads(readers, sessionId, {
     mailObservation: async (attempt) =>
       (await read({ kind: 'mail-observation', attempt })).observation,
     forkBoundary: async (itemId, inheritedAnchor, compareSubmissions) =>
@@ -155,8 +155,6 @@ export function journalSqlReads(
     lastActivityAt: async () => (await metadata()).lastActivityAt,
     historyOrigin: async (signal) => (await metadata(signal)).historyOrigin,
     item,
-    providerCompaction: async (root) =>
-      (await read({ kind: 'provider-compaction', root })).boundary,
     itemDetail: async (itemId) => (await read({ kind: 'item-detail', itemId })).item,
     itemBody: async (itemId) => (await item(itemId))?.body ?? null,
     itemFence: async (itemId) => {
@@ -221,5 +219,9 @@ export function journalSqlReads(
         afterOrdinal = page.nextOrdinal
       }
     }
+  })
+  return Object.assign(reads, {
+    providerCompaction: async (root: string) =>
+      (await read({ kind: 'provider-compaction', root })).boundary
   })
 }
