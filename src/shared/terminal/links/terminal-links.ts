@@ -2,6 +2,7 @@ import { normalizeAbsolutePath } from '../../file-links/file-link-path-normaliza
 import { resolveExplicitFileLinkTarget } from '../../file-links/explicit-file-link-target'
 import { detectBareFilenameLinks } from './terminal-bare-file-link-detection'
 import {
+  cutBeforeParenthesizedLocation,
   hasPathSeparator,
   mergeTerminalFileLinkRanges,
   readParenthesizedLocationLink,
@@ -78,7 +79,8 @@ function detectLocalPathLinks(lineText: string): {
       continue
     }
     const link = toParsedTerminalFileLink(range)
-    const locationLink = readParenthesizedLocationLink(lineText, rawStart, match[0].length)
+    const locationPath = cutBeforeParenthesizedLocation(match[0], rawStart)
+    const locationLink = locationPath && readParenthesizedLocationLink(lineText, locationPath)
     if (locationLink) {
       paths.push(locationLink)
       // A guess: `a.ts(12)` may be the real name, so the host settles which reading exists.
@@ -116,7 +118,9 @@ function detectLocalPathLinks(lineText: string): {
     const grown = growSpacedPathRanges(lineText, range, rawStart + match[0].length)
     grownWordEndIndex = grown.wordEndIndex
     for (const spacedRange of grown.ranges) {
-      const spacedLink = toParsedTerminalFileLink(spacedRange)
+      const spacedLink =
+        readParenthesizedLocationLink(lineText, spacedRange) ??
+        toParsedTerminalFileLink(spacedRange)
       if (spacedLink) {
         spacedPaths.push(spacedLink)
       }

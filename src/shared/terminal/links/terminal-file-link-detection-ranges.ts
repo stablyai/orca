@@ -36,28 +36,38 @@ export function readParenthesizedTerminalPathRange(
   return null
 }
 
-const PARENTHESIZED_LOCATION_PATTERN = /^(\S*?\.\w+)\((\d+)(?:,\s?(\d+))?\)(?=[:\s)\]]|$)/
+const PARENTHESIZED_LOCATION_PATTERN = /\((\d+)(?:,\s?(\d+))?\)(?=[:\s)\]]|$)/y
 
 // tsc and MSBuild print a location as `src/a.ts(12,5): error`.
 export function readParenthesizedLocationLink(
   lineText: string,
-  startIndex: number,
-  maxPathLength: number
+  path: DetectedTerminalFileLinkRange
 ): ParsedTerminalFileLink | null {
-  const match = PARENTHESIZED_LOCATION_PATTERN.exec(
-    lineText.slice(startIndex, startIndex + maxPathLength + 32)
-  )
-  if (!match || match[1].length > maxPathLength) {
+  if (!/\.\w+$/.test(path.text)) {
+    return null
+  }
+  PARENTHESIZED_LOCATION_PATTERN.lastIndex = path.endIndex
+  const match = PARENTHESIZED_LOCATION_PATTERN.exec(lineText)
+  if (!match) {
     return null
   }
   return {
-    pathText: match[1],
-    line: Number(match[2]),
-    column: match[3] === undefined ? null : Number(match[3]),
-    startIndex,
-    endIndex: startIndex + match[0].length,
-    displayText: match[0]
+    pathText: path.text,
+    line: Number(match[1]),
+    column: match[2] === undefined ? null : Number(match[2]),
+    startIndex: path.startIndex,
+    endIndex: path.endIndex + match[0].length,
+    displayText: path.text + match[0]
   }
+}
+
+// The path part of `src/a.ts(12`; the rest of the match may only be the location and closing wrappers.
+export function cutBeforeParenthesizedLocation(
+  value: string,
+  startIndex: number
+): DetectedTerminalFileLinkRange | null {
+  const end = value.search(/\(\d+(?:\)[)\]]*)?$/)
+  return end > 0 ? { text: value.slice(0, end), startIndex, endIndex: startIndex + end } : null
 }
 
 export function trimTerminalPathBoundaryPunctuation(

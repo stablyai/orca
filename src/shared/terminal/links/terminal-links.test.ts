@@ -125,6 +125,17 @@ describe('terminal path helpers', () => {
       }
     )
 
+    it('reads the location after a path with a space', () => {
+      const { guesses } = extractTerminalFileLinkReadings('src/my folder/foo.ts(12,5): error')
+      expect(guesses).toContainEqual(
+        expect.objectContaining({ pathText: 'src/my folder/foo.ts', line: 12, column: 5 })
+      )
+    })
+
+    it('keeps a folder whose name looks like a location', () => {
+      expect(pathTexts('app/(foo.ts(12))/page.tsx')).toEqual(['app/(foo.ts(12))/page.tsx'])
+    })
+
     it('still offers a name that ends in a parenthesized number', () => {
       expect(pathTexts('docs/report.pdf(1)')).toContain('docs/report.pdf(1)')
     })
