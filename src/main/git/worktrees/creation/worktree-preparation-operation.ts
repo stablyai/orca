@@ -6,11 +6,8 @@ import type { PreparationRemovalOutcome } from './worktree-preparation-discard'
 import { WorktreePreparationLockOwnershipError } from './worktree-preparation-lock'
 import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
 import { getLocalRepoRefMaintenance } from '../../refs/maintenance/local-repo-ref-maintenance'
-import {
-  WORKTREE_CREATE_PREPARATION_TTL_MS,
-  preparationWorkBudget,
-  type GitWorktreeExecOptions
-} from '../worktree-operation-options'
+import { preparationWorkBudget, type GitWorktreeExecOptions } from '../worktree-operation-options'
+import { preparedCheckoutIdleWindowMs } from './worktree-preparation-idle-window'
 
 export class WorktreePreparationOperation extends WorktreePreparationDisposal {
   readonly controller = new AbortController()
@@ -168,7 +165,8 @@ export class WorktreePreparationOperation extends WorktreePreparationDisposal {
       if (refresh && this.claimed) {
         return
       }
-      this.workUntil = performance.now() + preparationWorkBudget(this.options, refresh)
+      const startedAt = performance.now()
+      this.workUntil = startedAt + preparationWorkBudget(this.options, refresh)
       try {
         this.schedule()
         this.signal.throwIfAborted()
@@ -177,7 +175,8 @@ export class WorktreePreparationOperation extends WorktreePreparationDisposal {
         this.checkDeadline()
         this.signal.throwIfAborted()
         if (!refresh && !this.claimed) {
-          this.readyUntil = performance.now() + WORKTREE_CREATE_PREPARATION_TTL_MS
+          const readyAt = performance.now()
+          this.readyUntil = readyAt + preparedCheckoutIdleWindowMs(readyAt - startedAt)
         }
       } catch (error) {
         if (error instanceof WorktreePreparationLockOwnershipError) {

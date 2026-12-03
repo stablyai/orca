@@ -17,6 +17,7 @@ import { toHostFilesystemPath } from '../../../filesystem/host-tree-removal'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import { getGitCurrentBranchName } from '../../../../shared/git/refs/git-current-branch'
 import {
+  resolveWorktreeAddTimeoutMs,
   WORKTREE_REMOVAL_REGISTRATION_TIMEOUT_MS,
   type GitExecOptionsForWorktree,
   type GitWorktreeExecOptions
@@ -32,6 +33,7 @@ import { restoreMissingGitlink } from './worktree-preparation-gitlink'
 import { invalidateWslLinkedWorktreeGitRouting } from '../../command-runner/host-routing/wsl-linked-worktree-git-routing'
 import { gitCleanupOptions } from './worktree-preparation-cleanup-options'
 import { preparationPathAbsent } from './worktree-preparation-path-state'
+import { runUnderWorktreeDeleteLimit } from '../removal/worktree-delete-limit'
 
 export { gitCleanupOptions } from './worktree-preparation-cleanup-options'
 
@@ -190,36 +192,49 @@ export async function performDiscardPreparedWorktree(
     }
   }
   try {
-    let gitDir: string | null = null
-    if (expectedLockReason !== undefined) {
-      gitDir = await verifyDiscardPreparationOwner(
-        repoPath,
-        worktreePath,
-        expectedLockReason,
-        cleanupGitOptions,
-        originalLockPath
-      )
-      if (gitDir === null) {
-        return 'removed'
+    // Deleting a full checkout can take minutes: queue it with worktree deletes, outside general
+    // admission, under the budget the checkout was written with. Ownership is verified inside the
+    // slot, right before the removal, because the checkout can change hands while it is queued.
+    const removal = await runUnderWorktreeDeleteLimit(async () => {
+      let gitDir: string | null = null
+      if (expectedLockReason !== undefined) {
+        gitDir = await verifyDiscardPreparationOwner(
+          repoPath,
+          worktreePath,
+          expectedLockReason,
+          cleanupGitOptions,
+          originalLockPath
+        )
+        if (gitDir === null) {
+          return { outcome: 'removed' as const }
+        }
       }
+      if (cleanupGitOptions.canStart?.() === false) {
+        return { outcome: 'skipped' as const }
+      }
+      await gitExecFileAsync(
+        [
+          'worktree',
+          'remove',
+          '--force',
+          ...(expectedLockReason === undefined ? [] : ['--force']),
+          worktreePath
+        ],
+        {
+          ...cleanupGitOptions,
+          timeout: options.timeout ?? resolveWorktreeAddTimeoutMs(),
+          admissionExempt: true
+        }
+      )
+      return { gitDir }
+    })
+    if (removal.outcome) {
+      return removal.outcome
     }
-    if (cleanupGitOptions.canStart?.() === false) {
-      return 'skipped'
-    }
-    await gitExecFileAsync(
-      [
-        'worktree',
-        'remove',
-        '--force',
-        ...(expectedLockReason === undefined ? [] : ['--force']),
-        worktreePath
-      ],
-      cleanupGitOptions
-    )
     await Promise.allSettled(writers)
     if (
       !(await preparationPathAbsent(worktreePath, options)) ||
-      (gitDir && !(await preparationPathAbsent(gitDir)))
+      (removal.gitDir && !(await preparationPathAbsent(removal.gitDir)))
     ) {
       throw new Error('The prepared checkout or its registration remains after removal.')
     }
