@@ -260,6 +260,30 @@ describe('relayed bot groups across Home and Host lists', () => {
         entry.key === serverKey ? { ...entry, installationId: 'inst-old' } : entry
       )
     }
+    // Failed read with no installationId (e.g. status call failed) retains cached groups; a different id discards them.
+    const unknownInstallFail = foldComputerRead('mac-1', keptWithInstall, {
+      answers: [
+        {
+          key: localKey,
+          pairedHostId: 'mac-1',
+          executionHost: LOCAL_EXECUTION_HOST_ID,
+          answer: { kind: 'unreadable' }
+        },
+        {
+          key: serverKey,
+          pairedHostId: 'mac-1',
+          executionHost: SERVER,
+          serverLabel: 'Studio Mac',
+          answer: { kind: 'unreachable' }
+        }
+      ],
+      groupsByKey: {},
+      accessRequests: {},
+      epoch: 'e3b',
+      readAt: 350
+    })
+    expect(unknownInstallFail.groupsByKey[serverKey]).toEqual([serverGroup])
+
     const replacedFold = foldComputerRead('mac-1', keptWithInstall, {
       answers: [
         {

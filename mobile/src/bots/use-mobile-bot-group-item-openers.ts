@@ -89,8 +89,13 @@ export function useMobileBotGroupItemOpeners({
     worker: (worker: BotChatTreeWorker, current: () => boolean) => {
       chatOpener.cancel()
       const relayedGroup = executionHost !== undefined && executionHost !== LOCAL_EXECUTION_HOST_ID
-      // Refuse a worker on another server before dispatch resolution when already inside a relayed group.
-      if (relayedGroup && worker.hostId && worker.hostId !== LOCAL_EXECUTION_HOST_ID) {
+      const isOtherRemoteHost = (candidateHostId: string | undefined) =>
+        relayedGroup &&
+        Boolean(candidateHostId) &&
+        candidateHostId !== LOCAL_EXECUTION_HOST_ID &&
+        candidateHostId !== executionHost
+      // Refuse a worker on a different server before dispatch resolution when already inside a relayed group.
+      if (isOtherRemoteHost(worker.hostId)) {
         return
       }
       openBotItemWorker(worker, {
@@ -98,7 +103,7 @@ export function useMobileBotGroupItemOpeners({
         loaded: [],
         open: (target) => {
           if (target.worktreeId) {
-            if (relayedGroup && target.hostId && target.hostId !== LOCAL_EXECUTION_HOST_ID) {
+            if (isOtherRemoteHost(target.hostId)) {
               return
             }
             const workerHost = parseExecutionHostId(target.hostId)

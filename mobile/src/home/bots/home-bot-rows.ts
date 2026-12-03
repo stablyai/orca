@@ -2,6 +2,7 @@
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../src/shared/execution-host/execution-host'
 import type { BotGroup } from '../../../../src/shared/bots/bot-group'
 import type { BotComputerAnswer } from '../../bots/bot-link-host-reads'
+import type { PhoneBot } from '../../bots/host-bots-operations'
 import { botHomeWorktreeId, hostBotsKey } from '../../bots/host-bots-read'
 import type { Translate } from '../../i18n/mobile-i18n'
 import { pairedNewBotComputers, type NewBotComputer } from '../../bots/new-bot-computers'
@@ -167,13 +168,20 @@ export function homeBotRows(input: HomeBotRowsInput): HomeBots {
     (entry) =>
       entry.executionHost === LOCAL_EXECUTION_HOST_ID || !switchedOff.has(entry.pairedHostId)
   )
-  const freshGroupsByInstall = new Map<string, { groups: readonly BotGroup[]; readAt: number }>()
+  const freshGroupsByInstall = new Map<
+    string,
+    { groups: readonly BotGroup[]; bots: readonly PhoneBot[]; readAt: number }
+  >()
   for (const entry of eligible) {
     const fresh = entry.mode === 'live' ? freshGroupsOf.get(entry.key) : undefined
     if (entry.installationId && fresh !== undefined) {
       const existing = freshGroupsByInstall.get(entry.installationId)
       if (!existing || entry.readAt > existing.readAt) {
-        freshGroupsByInstall.set(entry.installationId, { groups: fresh, readAt: entry.readAt })
+        freshGroupsByInstall.set(entry.installationId, {
+          groups: fresh,
+          bots: entry.answer.kind === 'bots' ? entry.answer.bots : [],
+          readAt: entry.readAt
+        })
       }
     }
   }
@@ -235,11 +243,13 @@ export function homeBotRows(input: HomeBotRowsInput): HomeBots {
       entry.mode === 'live' && entry.installationId
         ? freshGroupsByInstall.get(entry.installationId)
         : undefined
-    const groups =
-      newestInstallGroups &&
+    const useNewestInstall =
+      newestInstallGroups !== undefined &&
       (ownFreshGroups === undefined || newestInstallGroups.readAt > entry.readAt)
-        ? newestInstallGroups.groups
-        : (ownFreshGroups ?? groupsOf.get(entry.key) ?? [])
+    const groups = useNewestInstall
+      ? newestInstallGroups.groups
+      : (ownFreshGroups ?? groupsOf.get(entry.key) ?? [])
+    const groupBots = useNewestInstall ? newestInstallGroups.bots : answer.bots
     const first = rows.length
     if (entry.mode !== 'live') {
       const lastActivity = input.kept[pairedHostId]?.lastActivity ?? {}
@@ -263,7 +273,7 @@ export function homeBotRows(input: HomeBotRowsInput): HomeBots {
         )
       }
       if (groups.length > 0) {
-        const botsById = new Map(answer.bots.map((bot) => [bot.id, bot]))
+        const botsById = new Map(groupBots.map((bot) => [bot.id, bot]))
         const byPane = own
           ? new Map([...homes.values()].flat().map((home) => [home.agent.paneKey, home.agent]))
           : null

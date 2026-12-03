@@ -47,8 +47,11 @@ export function foldComputerRead(
     }
     seen.add(entry.key)
     const last = keptByKey.get(entry.key)
-    // Require exact installationId match (including both absent) so an unidentified read cannot bridge A -> B.
+    // On a live read require exact installationId match; on a failed read keep cached data unless an explicit different id was reported.
     const sameInstall = !last || last.installationId === entry.installationId
+    const canRetainOnFailure =
+      last !== undefined &&
+      (entry.installationId === undefined || last.installationId === entry.installationId)
     if (succeeded(entry)) {
       const fresh = { ...entry, readAt: read.readAt }
       answers.push(fresh)
@@ -56,7 +59,7 @@ export function foldComputerRead(
       if (entry.answer.kind === 'bots') {
         keepGroups(entry.key, sameInstall)
       }
-    } else if (last && sameInstall) {
+    } else if (canRetainOnFailure) {
       const retained = entry.serverLabel ? { ...last, serverLabel: entry.serverLabel } : last
       answers.push(retained)
       entries.push({
