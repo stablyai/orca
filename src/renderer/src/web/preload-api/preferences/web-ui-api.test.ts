@@ -171,6 +171,31 @@ it('preserves the host status bar until a failed capability check can be retried
   expect(hostUi.statusBarItems).toEqual(['git-blame', 'devin'])
 })
 
+it('does not strip Devin after a confirmed legacy host becomes unreachable during refresh', async () => {
+  const hostUi: Pick<PersistedUIState, 'statusBarItems'> = { statusBarItems: ['ssh', 'devin'] }
+  webRuntimeState.activeEnvironment = pairedHost
+  callRuntimeResult.mockImplementation(async (method, params) => {
+    if (method === 'ui.get') {
+      throw new Error('host read failed')
+    }
+    Object.assign(hostUi, UiUpdate.parse(params))
+    return { ui: { ...hostUi } }
+  })
+  callRuntimeResult.mockResolvedValueOnce({ ui: { statusBarItems: ['ssh'] } })
+
+  const ui = createWebUiApi()
+  await ui.get()
+  await ui.get()
+  const updates = { statusBarItems: ['git-blame', 'devin'] } satisfies Partial<PersistedUIState>
+
+  await expect(ui.setWithAck?.(updates)).rejects.toThrow('host read failed')
+  expect(hostUi.statusBarItems).toEqual(['ssh', 'devin'])
+
+  callRuntimeResult.mockResolvedValueOnce({ ui: { ...hostUi }, supportsDevinStatusBar: true })
+  await ui.setWithAck?.(updates)
+  expect(hostUi.statusBarItems).toEqual(['git-blame', 'devin'])
+})
+
 it('does not send a waiting status bar edit to a replacement pairing', async () => {
   const probeStarted = Promise.withResolvers<void>()
   const probe = Promise.withResolvers<{

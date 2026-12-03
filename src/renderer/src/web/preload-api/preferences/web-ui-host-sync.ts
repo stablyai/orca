@@ -27,10 +27,21 @@ export function createWebUiHostSync() {
     | undefined
   let statusBarWrite: Promise<void> | undefined
   const readHostUI = async (environment: WebEnvironment) => {
+    const cached = devinStatusBarHost
     const result = await callRuntimeResult<{
       ui: PairedUiState
       supportsDevinStatusBar?: boolean
-    }>('ui.get', undefined, 15_000)
+    }>('ui.get', undefined, 15_000).catch((error: unknown) => {
+      // A failed read cannot confirm the host is still legacy after a reconnect.
+      if (
+        cached?.supported === false &&
+        devinStatusBarHost === cached &&
+        sameRuntime(cached.environment, environment)
+      ) {
+        devinStatusBarHost = undefined
+      }
+      throw error
+    })
     const current = requireActiveEnvironmentOrNull()
     if (!samePairing(environment, current)) {
       throw new Error('The paired Orca server changed while loading UI preferences')
