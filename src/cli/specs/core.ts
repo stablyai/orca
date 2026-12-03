@@ -10,7 +10,7 @@ import { TERMINAL_CLOSE_COMMAND_SPEC } from './terminal-close'
 import { TERMINAL_SET_PANE_TITLE_COMMAND_SPEC } from './terminal-set-pane-title'
 
 const LISTING_JSON_NOTE =
-  'Piped --json is one line and leaves out keys whose value is null. --fields path,branch,agents.state keeps only those dot paths in each JSON row (a path through a list applies to each item) and is ignored without --json. A field no listed row has is left out with a warning on stderr; when no field matches, the command fails and names the keys that exist.'
+  'Piped --json is one line and leaves out keys whose value is null. --fields path,branch,agents.state keeps only those dot paths in each JSON row (a path through a list applies to each item) and is ignored without --json. A field no listed row has is left out with a warning on stderr; when no field matches, the command fails and names the keys that exist. The check is against the rows returned, so an empty listing, or a path under a key that is null in every row, passes unchecked.'
 
 export const CORE_COMMAND_SPECS: CommandSpec[] = [
   {
