@@ -33,10 +33,11 @@ export function normalizeWorkspaceDirSetting(
   }
   if ('workspaceDirHistory' in settings) {
     const entries = Array.isArray(settings.workspaceDirHistory) ? settings.workspaceDirHistory : []
-    normalized.workspaceDirHistory = entries.flatMap((layout) =>
-      typeof layout?.path === 'string' && layout.path.trim()
-        ? [{ path: layout.path, nestWorkspaces: layout.nestWorkspaces === true }]
-        : []
+    normalized.workspaceDirHistory = entries.filter(
+      (layout) =>
+        typeof layout?.path === 'string' &&
+        layout.path.trim().length > 0 &&
+        typeof layout.nestWorkspaces === 'boolean'
     )
   }
   return normalized

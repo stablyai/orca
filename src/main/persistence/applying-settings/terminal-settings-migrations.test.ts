@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import { buildKnownOrcaWorkspaceLayouts } from '../../../shared/worktree/visibility/ownership'
-import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
+import { getDefaultSettings } from '../../../shared/orca-profiles/constants'
 import {
   buildWorkspaceDirHistoryForUpdate,
   normalizeLoadedWorkspaceDirSetting,
@@ -34,9 +34,13 @@ it("drops only an Antigravity Command whose program is Orca's deleted agy copy",
 })
 
 it('keeps usable worktree roots when an old profile has a broken root or history row', () => {
-  const defaults = { workspaceDir: '/default', nestWorkspaces: true } as GlobalSettings
+  const defaults = {
+    ...getDefaultSettings('/home/me'),
+    workspaceDir: '/default',
+    nestWorkspaces: true
+  }
   const broken = JSON.parse(
-    '{"workspaceDir":42,"workspaceDirHistory":[null,{"path":"  "},{"path":"/previous","nestWorkspaces":true}]}'
+    '{"workspaceDir":42,"workspaceDirHistory":[null,{"path":"  "},{"path":"/unknown-mode"},{"path":"/previous","nestWorkspaces":true}]}'
   )
   const loaded = { ...defaults, ...normalizeLoadedWorkspaceDirSetting(broken, defaults) }
   expect(buildKnownOrcaWorkspaceLayouts(loaded)).toEqual([
@@ -50,7 +54,11 @@ it('keeps usable worktree roots when an old profile has a broken root or history
 })
 
 it('ignores a broken history container while keeping the current workspace available', () => {
-  const defaults = { workspaceDir: '/default', nestWorkspaces: false } as GlobalSettings
+  const defaults = {
+    ...getDefaultSettings('/home/me'),
+    workspaceDir: '/default',
+    nestWorkspaces: false
+  }
   const loaded = {
     ...defaults,
     ...normalizeLoadedWorkspaceDirSetting(
