@@ -96,8 +96,12 @@ export async function launchForegroundCandidate(options: {
   // An install park stops the child through this handle; it must end the launch exactly as a supervisor stop does.
   const tracked = { pid: child.pid ?? null, stop: onStop }
   child.once('exit', onExit)
-  // A failed spawn or a send to a dead child reports here; unhandled, either would end the supervisor.
-  child.on('error', () => onExit(null, null))
+  // Unhandled, an error would end the supervisor; only a failed spawn (no pid) means there is no process.
+  child.on('error', () => {
+    if (child.pid === undefined) {
+      onExit(null, null)
+    }
+  })
   stopSignal.addEventListener('abort', onStop, { once: true })
   trackServeChild(tracked)
   const release = (): void => {
@@ -163,9 +167,9 @@ export async function launchForegroundCandidate(options: {
     if (verdict.decision === 'reject') {
       return await fail({ outcome: 'rejected', reason: verdict.reason })
     }
-    if (exited || stopSignal.aborted) {
+    if (exited || stopping) {
       return await fail(
-        stopSignal.aborted
+        stopping
           ? { outcome: 'interrupted' }
           : { outcome: 'rejected', reason: 'The candidate server exited before the commit.' }
       )

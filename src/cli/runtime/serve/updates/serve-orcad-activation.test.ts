@@ -707,9 +707,10 @@ describe.skipIf(process.platform === 'win32')('foreground update candidate', () 
       const before = held === 'commit' ? ['up', 'armed'] : ['up']
       await vi.waitFor(() => expect(launch.notes, held).toEqual(before))
       currentServeChild()?.stop()
+      // Released at once: a stop that did nothing would let the hook's completion arm or commit the child.
+      hold.resolve()
       const result = await launch.result
       expect(result.outcome, held).toBe(held === 'commit' ? 'commit-pending' : 'interrupted')
-      hold.resolve()
       await vi.waitFor(() => expect(exitedChild(launch.child())).toBe(true))
       // Nothing was sent after the stop: no arm when held before it, no commit when held during it.
       expect(launch.notes, held).toEqual([...before, 'stopping'])
@@ -741,6 +742,26 @@ describe.skipIf(process.platform === 'win32')('foreground update candidate', () 
     expect(result.outcome === 'rejected' && result.reason).toContain('did not report')
     expect(exitedChild(launch.child())).toBe(true)
     expect(launch.notes).toEqual([])
+  })
+
+  it('does not take an error reported on a live candidate for its exit', async () => {
+    const reached = Promise.withResolvers<void>()
+    const hold = Promise.withResolvers<void>()
+    const launch = launchCandidate(
+      `${LINGER} on('arm', () => bound()); on('commit', () => send({ note: 'serving' }));`,
+      {
+        commit: async () => {
+          reached.resolve()
+          await hold.promise
+        }
+      }
+    )
+    await reached.promise
+    launch.child().emit('error', new Error('kill EPERM'))
+    hold.resolve()
+    expect((await launch.result).outcome).toBe('activated')
+    await vi.waitFor(() => expect(launch.notes).toEqual(['serving']))
+    launch.child().kill('SIGKILL')
   })
 
   it('lets a stopping server use its whole shutdown deadline before forcing it', async () => {
