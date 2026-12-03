@@ -5,6 +5,10 @@ import type { ServeReadiness } from '../../server/serve-readiness'
 import { RELAY_REMOTE_DIR } from '../install/remote-install-root'
 import { ORCAD_STATE_SNAPSHOT_DIR } from './orcad-activation-record'
 import type { OrcadSnapshotVerdict } from './orcad-activation-transaction'
+import type {
+  OrcadCandidateProcess,
+  OrcadCandidateStop
+} from './orcad-foreground-candidate-process'
 import {
   clearOrcadStateSnapshotMembersCommand,
   compareOrcadStateSnapshotCommand,
@@ -30,6 +34,10 @@ export type OrcadIncumbentRecoveryOptions = OrcadSlotOptions & {
   skipIncumbentLaunch?: boolean
   /** The base tarball a first standalone cutover replaced; resolved only when an undo needs it. */
   fallbackIncumbent?: () => Promise<OrcadSlotIdentity | null>
+  /** Stops the journaled foreground candidate, and only that process, before a transaction is reconciled. */
+  stopForegroundCandidate?: (candidate: OrcadCandidateProcess) => Promise<OrcadCandidateStop>
+  /** Excludes every other reader and writer of the state while it is checked and replaced. */
+  holdExclusiveState?: <T>(run: () => Promise<T>) => Promise<T>
 }
 
 type OrcadIncumbentRecovery =
@@ -60,22 +68,30 @@ export async function recoverOrcadIncumbent(
     slotsProvenExited?: boolean
   }
 ): Promise<OrcadIncumbentRecovery> {
-  const quiescence =
-    input.slotsProvenExited || !input.restoreState
-      ? 'exited'
-      : await quiesceInterruptedOrcadSlot(options, input.launchedVersion, input.incumbent)
-  // With no incumbent there is no older reader to protect; the record names nothing to serve.
-  if (quiescence === 'exited' && input.restoreState && input.incumbent) {
-    const decision = input.launchedVersion
-      ? await decideChangedStateRestore(options, input.launchedFromState ?? input.restoreState)
-      : 'restore'
-    if (decision !== 'restore' && decision !== 'unchanged') {
-      return decision
+  const hold = options.holdExclusiveState ?? ((run) => run())
+  // The ownership probe and the replacement share one hold, so no owner can arrive between them.
+  const refusal = await hold(async () => {
+    const quiescence =
+      input.slotsProvenExited || !input.restoreState
+        ? 'exited'
+        : await quiesceInterruptedOrcadSlot(options, input.launchedVersion, input.incumbent)
+    // With no incumbent there is no older reader to protect; the record names nothing to serve.
+    if (quiescence === 'exited' && input.restoreState && input.incumbent) {
+      const decision = input.launchedVersion
+        ? await decideChangedStateRestore(options, input.launchedFromState ?? input.restoreState)
+        : 'restore'
+      if (decision !== 'restore' && decision !== 'unchanged') {
+        return decision
+      }
+      // A launched slot that left its starting state untouched still sits on a root to replace.
+      if (decision === 'restore' || input.launchedFromState) {
+        await restoreState(options, input.restoreState)
+      }
     }
-    // A launched slot that left its starting state untouched still sits on a root to replace.
-    if (decision === 'restore' || input.launchedFromState) {
-      await restoreState(options, input.restoreState)
-    }
+    return null
+  })
+  if (refusal) {
+    return refusal
   }
   if (!input.incumbent || options.skipIncumbentLaunch) {
     return { outcome: 'restored', readiness: null }
