@@ -34,6 +34,7 @@ export function noticeLineText(
     failure &&
     [
       'savedConversationMissing',
+      'claudeBackgroundSessionOwned',
       'pluginInputRequired',
       'modelUnavailable',
       'providerUnavailable',

@@ -11,11 +11,17 @@
 //     buffer, which is too large for a thread's stack).
 //   - createKey/deleteKey called .c_str() on a temporary Utf16Value(); that use-after-free
 //     left with the write surface.
+//
+// Unlike upstream, getKey reserves null for an absent key (ERROR_FILE_NOT_FOUND /
+// ERROR_PATH_NOT_FOUND) and throws on every other failure — denied opens, enumeration
+// errors, malformed string data — so managed-policy reads fail closed instead of
+// mistaking an unreadable policy key for an unmanaged host.
 
 #include <napi.h>
 #include <windows.h>
 
 #include <memory>
+#include <string>
 #include <vector>
 
 namespace {
@@ -35,8 +41,16 @@ Napi::Value GetKey(const Napi::CallbackInfo& info) {
   auto path = info[1].As<Napi::String>().Utf16Value();
 
   HKEY key = nullptr;
-  if (RegOpenKeyExW(root, reinterpret_cast<LPCWSTR>(path.c_str()), 0, KEY_READ, &key) !=
-      ERROR_SUCCESS) {
+  LSTATUS openStatus =
+      RegOpenKeyExW(root, reinterpret_cast<LPCWSTR>(path.c_str()), 0, KEY_READ, &key);
+  if (openStatus != ERROR_SUCCESS) {
+    if (openStatus == ERROR_FILE_NOT_FOUND || openStatus == ERROR_PATH_NOT_FOUND) {
+      return env.Null();
+    }
+    // Null is reserved for an absent key. Any other failure (ERROR_ACCESS_DENIED, transient
+    // errors) must surface so policy readers fail closed instead of treating it as unmanaged.
+    Napi::Error::New(env, "RegOpenKeyExW failed with status " + std::to_string(openStatus))
+        .ThrowAsJavaScriptException();
     return env.Null();
   }
 
@@ -59,6 +73,8 @@ Napi::Value GetKey(const Napi::CallbackInfo& info) {
         break;
       }
       RegCloseKey(key);
+      Napi::Error::New(env, "RegEnumValueW failed with status " + std::to_string(error))
+          .ThrowAsJavaScriptException();
       return env.Null();
     }
 
@@ -73,6 +89,8 @@ Napi::Value GetKey(const Napi::CallbackInfo& info) {
         valueType == REG_SZ || valueType == REG_EXPAND_SZ || valueType == REG_MULTI_SZ;
     if (isUtf16 && dataLength % sizeof(WCHAR) != 0) {
       RegCloseKey(key);
+      Napi::Error::New(env, "Registry string value has a malformed odd byte length")
+          .ThrowAsJavaScriptException();
       return env.Null();
     }
 

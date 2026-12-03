@@ -7,7 +7,6 @@
 13 src/main/ai-vault/parse-cache/session-scope-cwds-table.ts
 2 src/main/ai-vault/scanners/opencode/sqlite/session-scanner-opencode-sqlite-open.ts
 13 src/main/bots/bot-group-store-tables.ts # store-open table setup moved out of the store, keep-field triggers and the incremental remote-ask index pass (one-shot startup)
-50 src/main/bots/bot-group-store.ts # +3: one indexed remote-ask insert per post on append and its by-request lookup
 5 src/main/browser-passwords/browser-password-chromium-import.ts
 1 src/main/browser/cookies/chromium/prepare-import.ts
 5 src/main/browser/cookies/sources/browser-cookie-firefox-import.ts
@@ -20,11 +19,8 @@
 19 src/main/native-chat/agent-session-attachments/agent-session-attachment-claims.ts
 4 src/main/native-chat/agent-session-journal/database/journal-checkpoint-owner.ts
 22 src/main/native-chat/agent-session-journal/database/journal-database.ts
-7 src/main/native-chat/agent-session-journal/database/journal-domain-migrations.ts # worker-only: +1 is the reply outbox table migration, run on the journal SQL worker
 1 src/main/native-chat/agent-session-journal/database/journal-host-database.ts
 5 src/main/native-chat/agent-session-journal/database/journal-retire-pending.ts # worker-only: retired-epoch pending table, triggers and settle, run on the journal SQL worker
-1 src/main/native-chat/agent-session-journal/database/journal-submission-window-indexes.ts # worker-only: creates the lookup indexes (operation-window sends, a chat's tab; IF NOT EXISTS, one-shot at store open) on the journal SQL worker
-5 src/main/native-chat/agent-session-journal/database/journal-text-tail-schema.ts
 12 src/main/native-chat/agent-session-journal/durable-rows/journal-row-table.ts
 18 src/main/native-chat/agent-session-journal/history-import/journal-pi-active-branch.ts
 6 src/main/native-chat/agent-session-journal/journal-domain-import-discard.ts
@@ -78,5 +74,5 @@
 1 src/main/runtime/orchestration/db/worker-status-notice.ts
 4 src/main/runtime/orchestration/workers/lifecycle/context-only-dispatch-release.ts
 24 src/main/sqlite/row-cache/keyed-json-row-cache.ts
-5 src/main/sqlite/sync-database.ts
+6 src/main/sqlite/sync-database.ts # +1: Bun-only one-shot read on open that creates a missing WAL -shm
 13 src/main/sqlite/versioned-cache-database.ts

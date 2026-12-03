@@ -10,13 +10,36 @@ import { useTranslate } from '@/i18n/use-translate'
 import { OrcaSignInButton, OrcaSignInWaitNotice } from '../../orca-profiles/OrcaSignInProgress'
 import { useOrcaTeamFeatureBlocked } from '@/lib/orca-team-policy'
 import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '../../../../../shared/orca-profiles/orca-cloud-team-policy'
+import type { SettingsHostScope } from '../host-scope/settings-host-scope'
+import {
+  getHostSettingUnsupportedNote,
+  getHostSettingUpdateFailedMessage,
+  useServerSettingValue,
+  useSettingsHostLabel,
+  type HostSettingsReply
+} from '../host-scope/use-host-setting'
+import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 
 type HowToStep = { key: string; title: string; description: string }
 
+function readArtifactSharing(
+  settings: HostSettingsReply & { artifactSharingBlockedByTeam?: boolean }
+): { enabled: boolean; blockedByTeam?: boolean } | undefined {
+  if (typeof settings.artifactSharingEnabled !== 'boolean') {
+    return undefined
+  }
+  return {
+    enabled: settings.artifactSharingEnabled,
+    blockedByTeam: settings.artifactSharingBlockedByTeam
+  }
+}
+
 export function ArtifactsSettingsPane({
+  hostScope,
   settings,
   updateSettings
 }: {
+  hostScope: SettingsHostScope
   settings: GlobalSettings
   updateSettings: (updates: Partial<GlobalSettings>) => Promise<void>
 }): React.JSX.Element {
@@ -24,15 +47,62 @@ export function ArtifactsSettingsPane({
   const openArtifactsPage = useAppStore((state) => state.openArtifactsPage)
   const authStatus = useAppStore((state) => state.orcaProfileAuthStatus)
   const signedIn = authStatus?.state === 'connected'
-  // Only the desktop host can grant sharing; web clients mirror it because settings.update excludes this capability.
   const isWebClient = isWebClientLocation()
-  const teamBlocked = useOrcaTeamFeatureBlocked(ORCA_CLOUD_TEAM_POLICY_FLAGS.artifactSharing)
-  const sharingEnabled = !teamBlocked && settings.artifactSharingEnabled === true
+  const localTeamBlocked = useOrcaTeamFeatureBlocked(ORCA_CLOUD_TEAM_POLICY_FLAGS.artifactSharing)
+  const environmentId = runtimeTargetEnvironmentId(hostScope.target)
+  const hostLabel = useSettingsHostLabel(hostScope.target)
+  const { setting, update } = useServerSettingValue({
+    environmentId: hostScope.available ? environmentId : null,
+    read: readArtifactSharing,
+    updateFailedMessage: getHostSettingUpdateFailedMessage(hostLabel, t)
+  })
+  const sharing = environmentId
+    ? setting.state === 'ready'
+      ? setting.value
+      : undefined
+    : { enabled: settings.artifactSharingEnabled === true, blockedByTeam: localTeamBlocked }
+  const teamBlocked = sharing?.blockedByTeam === true
+  const sharingEnabled = !teamBlocked && sharing?.enabled === true
+  const canChangeSharing = !isWebClient && hostScope.available && sharing?.blockedByTeam === false
+  const showEnableInstructions = !sharingEnabled && (canChangeSharing || isWebClient)
 
   useOrcaProfileAuthStatusRefresh()
 
+  function publishingDescription(): string {
+    if (teamBlocked) {
+      return t('settings.artifacts.teamDisabled', 'Artifact sharing is turned off by your team.')
+    }
+    if (isWebClient) {
+      return t(
+        'auto.components.settings.artifacts.allowPublishingWebDescription',
+        'Desktop only. Open Settings → Artifacts on the host device to change this setting.'
+      )
+    }
+    if (!hostScope.available || setting.state === 'error') {
+      return t(
+        'settings.artifacts.hostReadFailed',
+        'Couldn’t load artifact publishing settings from {{host}}.',
+        { host: hostLabel }
+      )
+    }
+    if (setting.state === 'unsupported') {
+      return t(
+        'settings.artifacts.hostUnsupported',
+        'Artifact publishing is unavailable on {{host}}.',
+        { host: hostLabel }
+      )
+    }
+    if (environmentId && sharing && sharing.blockedByTeam === undefined) {
+      return getHostSettingUnsupportedNote(hostLabel, t)
+    }
+    return t(
+      'auto.components.settings.artifacts.allowPublishingDescription',
+      'Publish HTML and Markdown files as links anyone with the URL can open. Existing links remain until you delete them from Artifacts.'
+    )
+  }
+
   const howToSteps: HowToStep[] = [
-    ...(sharingEnabled
+    ...(!showEnableInstructions
       ? []
       : [
           {
@@ -86,22 +156,18 @@ export function ArtifactsSettingsPane({
             'auto.components.settings.artifacts.allowPublishing',
             'Allow publishing public artifact links'
           )}
-          description={
-            teamBlocked
-              ? t('settings.artifacts.teamDisabled', 'Artifact sharing is turned off by your team.')
-              : isWebClient
-                ? t(
-                    'auto.components.settings.artifacts.allowPublishingWebDescription',
-                    'Desktop only. Open Settings → Artifacts on the host device to change this setting.'
-                  )
-                : t(
-                    'auto.components.settings.artifacts.allowPublishingDescription',
-                    'Publish HTML and Markdown files as links anyone with the URL can open. Existing links remain until you delete them from Artifacts.'
-                  )
-          }
+          description={publishingDescription()}
           checked={sharingEnabled}
-          disabled={isWebClient || teamBlocked}
-          onChange={() => void updateSettings({ artifactSharingEnabled: !sharingEnabled })}
+          disabled={!canChangeSharing}
+          onChange={() => {
+            if (canChangeSharing) {
+              const enabled = !sharingEnabled
+              const patch = { artifactSharingEnabled: enabled }
+              void (environmentId
+                ? update(patch, { enabled, blockedByTeam: false })
+                : updateSettings(patch))
+            }
+          }}
         />
         <SettingsSwitchRow
           label={t('auto.components.settings.artifacts.09f41ce46c', 'Show artifacts button')}
@@ -114,7 +180,7 @@ export function ArtifactsSettingsPane({
             void updateSettings({ showArtifactsButton: !settings.showArtifactsButton })
           }
         />
-        {!signedIn && !teamBlocked ? (
+        {!signedIn && !localTeamBlocked ? (
           <section data-settings-row="" className="flex flex-wrap items-center gap-4 py-3">
             <div className="min-w-0 flex-1 space-y-1">
               <h3 className="text-sm font-medium">
@@ -139,7 +205,7 @@ export function ArtifactsSettingsPane({
       <SettingsGroup
         title={t('auto.components.settings.artifacts.howToTitle', 'How to use Artifacts')}
         description={
-          teamBlocked
+          teamBlocked || (!sharingEnabled && !showEnableInstructions)
             ? undefined
             : sharingEnabled
               ? t(

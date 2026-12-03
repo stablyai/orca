@@ -127,8 +127,8 @@ export class HostRelay extends HostRelayDirector {
     return await verifyCredential(this.store, this.config.cellId, body)
   }
 
-  // Health probe (GET /__health/object, health.ts), only ever called on the canary object: one
-  // read of the object's SQLite. No writes, no alarm, no storage created.
+  // Health probe (GET /__health/object, health.ts, on the canary object; region-probe.ts, on the
+  // region probe objects): one read of the object's SQLite. No writes, no alarm, no storage created.
   healthCheck(): { ok: true } {
     this.ctx.storage.sql.exec('SELECT 1').one()
     return { ok: true }

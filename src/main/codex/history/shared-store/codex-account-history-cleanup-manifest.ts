@@ -94,19 +94,23 @@ export async function readManifest(
   return isCurrentManifest(parsed) ? parsed : null
 }
 
-async function writeManifest(
-  accountHome: string,
-  manifest: CodexHistoryCleanupManifest
-): Promise<void> {
-  const target = join(accountHome, HISTORY_CLEANUP_MANIFEST)
+/** Replaces `target` whole: a reader never sees a half-written file. */
+export async function writeFileByStagedRename(target: string, contents: string): Promise<void> {
   const staged = `${target}.${randomUUID()}.tmp`
-  await writeFile(staged, `${JSON.stringify(manifest, null, 2)}\n`)
+  await writeFile(staged, contents)
   try {
     await renameFileWithWindowsRetryAsync(staged, target)
   } catch (error) {
     await unlink(staged).catch(() => {})
     throw error
   }
+}
+
+function writeManifest(accountHome: string, manifest: CodexHistoryCleanupManifest): Promise<void> {
+  return writeFileByStagedRename(
+    join(accountHome, HISTORY_CLEANUP_MANIFEST),
+    `${JSON.stringify(manifest, null, 2)}\n`
+  )
 }
 
 // One read-modify-write at a time per home (a pass and its background check).

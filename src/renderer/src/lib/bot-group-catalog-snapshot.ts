@@ -65,9 +65,9 @@ export function retainListedBotGroupHosts(): void {
   reflatten()
 }
 
-/** Whether this machine's groups have been listed at least once in this window. */
-export function hasListedLocalBotGroups(): boolean {
-  return byHost.has(LOCAL_EXECUTION_HOST_ID)
+/** An empty list is a known answer; undefined means this host has yet to answer. */
+export function readBotGroupsOnHost(hostId: ExecutionHostId): readonly BotGroup[] | undefined {
+  return byHost.get(hostId)
 }
 
 /** Every listed host's groups. */

@@ -9,12 +9,29 @@ export type AgentHookConsentDecision = 'granted' | 'declined'
 /** Per-agent answer to "Install hooks for <agent>?"; a missing agent has not been asked. */
 export type AgentHookConsent = Partial<Record<AgentHookTarget, AgentHookConsentDecision>>
 
+// Keep the consent surfaces off until all execution hosts can enforce admission.
+export const AGENT_HOOK_CONSENT_ACTIVE = false
+
+/** Version 1 came from builds that still installed by default, so it proves nothing. */
+export type AgentHookAdmission =
+  | { version: 1; state: 'candidate' | 'new' }
+  | { version: 2; state: 'new' }
+
+export const AGENT_HOOK_BIRTH_ADMISSION = { version: 2, state: 'new' } as const
+
 export type AgentHookConsentGlobalSettings = {
+  agentHookAdmission?: AgentHookAdmission
   /** Per-agent answer to "Install hooks for <agent>?"; a missing agent has not been asked. */
   agentHookConsent?: AgentHookConsent
 }
 
 type ConsentSettings = AgentHookConsentGlobalSettings | null | undefined
+
+/** Only a profile born on a clean computer under a consent build is asked; every other profile keeps installing by default. */
+export function isAgentHookConsentProfile(settings: ConsentSettings): boolean {
+  const admission = settings?.agentHookAdmission
+  return AGENT_HOOK_CONSENT_ACTIVE && admission?.version === 2 && admission.state === 'new'
+}
 
 export function isAgentHookTarget(value: unknown): value is AgentHookTarget {
   return AGENT_HOOK_TARGETS.some((agent) => agent === value)
@@ -80,13 +97,6 @@ export function parseAgentHookConsent(value: unknown): AgentHookConsent {
   return consent
 }
 
-/** Every agent not yet asked, recorded as granted; a decline stays. Servers have no card to ask. */
-export function withUnaskedAgentsGranted(current: AgentHookConsent | undefined): AgentHookConsent {
-  const unasked = AGENT_HOOK_TARGETS.filter((agent) => current?.[agent] === undefined)
-  return withAgentHookConsent(current, unasked, 'granted')
-}
-
-/** An install error or refusal, even if an earlier step published part of the setup. */
 export function isAgentHookInstallFailure(status: AgentHookInstallStatus): boolean {
   return (
     Boolean(status.failureKind) ||

@@ -14,6 +14,11 @@ export function startFailureCopy(t: Translate) {
         values
       ),
     theAgent: (values) => t('session.failure.theAgent', 'The agent', values),
+    claudeBackgroundSessionOwned: () =>
+      t(
+        'session.failure.claudeBackgroundSessionOwned',
+        AGENT_SESSION_FAILURE_COPY.claudeBackgroundSessionOwned
+      ),
     providerStartFailed: (values) =>
       t(
         'session.failure.providerStartFailed',
@@ -223,6 +228,12 @@ export function startFailureCopy(t: Translate) {
       t(
         'session.failure.runtimeNotInstalled',
         "{{agent}} isn't installed on the computer running this chat. Install it from the chat in a current version of Orca.",
+        values
+      ),
+    autoPermissionUnavailable: (values) =>
+      t(
+        'session.failure.autoPermissionUnavailable',
+        AGENT_SESSION_FAILURE_COPY.autoPermissionUnavailable,
         values
       ),
     fullAccessAsRoot: (values) =>

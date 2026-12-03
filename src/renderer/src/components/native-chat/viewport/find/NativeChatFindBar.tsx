@@ -19,7 +19,7 @@ export function NativeChatFindBar({
   const { query, setQuery, close, rootRef, barRef, inputRef, takeOpenFocus, revealMatch } = find
   // A bar restored with its chat doesn't jump to a match: the reader's place comes back instead.
   const [restored] = useState(() => !find.isOpenedHere())
-  const { matchCount, activeIndex, step } = useNativeChatHostFind({
+  const { matchCount, activeIndex, step, incomplete } = useNativeChatHostFind({
     host: useContext(NativeChatHostFindContext),
     revealRow: find.revealRow,
     rootRef,
@@ -43,8 +43,9 @@ export function NativeChatFindBar({
     inputRef.current?.select()
   }, [inputRef, takeOpenFocus])
 
-  const status =
-    query && matchCount === 0
+  const status = incomplete
+    ? t('components.native-chat.find.incomplete', 'Chat search incomplete')
+    : query && matchCount === 0
       ? t('components.native-chat.find.noResults', 'No results')
       : `${activeIndex + 1}/${matchCount}`
   const previousLabel = t('components.native-chat.find.previousMatch', 'Previous match')
@@ -85,7 +86,7 @@ export function NativeChatFindBar({
       />
       <span
         aria-live="polite"
-        className="shrink-0 whitespace-nowrap px-1 text-xs tabular-nums text-muted-foreground"
+        className="max-w-[55%] shrink-0 px-1 text-xs tabular-nums text-muted-foreground"
       >
         {status}
       </span>
