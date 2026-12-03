@@ -11,9 +11,26 @@ export function resolvePinnedTabLabel(
   const tab = (state.unifiedTabsByWorktree?.[worktreeId] ?? []).find(
     (candidate) => candidate.id === visibleId || candidate.entityId === visibleId
   )
-  return tab?.contentType === 'agent-session'
-    ? readStructuredChatTabName(tab, state)
-    : resolveUnifiedTabLabel(tab, state.settings?.tabAutoGenerateTitle === true)
+  if (tab?.contentType === 'agent-session') {
+    return readStructuredChatTabName(tab, state)
+  }
+  const terminalTab =
+    tab?.contentType === 'terminal'
+      ? (state.tabsByWorktree?.[worktreeId] ?? []).find(
+          (candidate) => candidate.id === tab.entityId
+        )
+      : undefined
+  return resolveUnifiedTabLabel(
+    tab && terminalTab
+      ? {
+          ...tab,
+          defaultTitle: terminalTab.defaultTitle,
+          launchAgent: terminalTab.launchAgent,
+          startupCwd: terminalTab.startupCwd
+        }
+      : tab,
+    state.settings?.tabAutoGenerateTitle === true
+  )
 }
 
 /** Check unified id/entityId pin state before running-process confirmation. */

@@ -324,13 +324,28 @@
   overflow: hidden;
 }
 
-.pane-title-bar[data-split] .pane-title-text {
-  flex: 0 1 auto;
+.pane-title-labels {
+  display: flex;
+  flex: 1 1 0;
+  flex-wrap: wrap;
+  align-items: center;
+  align-content: flex-start;
+  column-gap: 6px;
+  row-gap: 4px;
+  min-width: 0;
+  height: var(--orca-pane-title-height);
+  overflow: hidden;
 }
 
-.pane-title-bar[data-split] .pane-title-text:has(~ .pane-title-recent-images) {
-  flex: 0 1 auto;
+.pane-title-bar[data-split] .pane-title-labels:has(~ .pane-title-recent-images) {
+  flex: 1 1 auto;
   min-width: min(40%, calc(var(--spacing) * 16));
+}
+
+.pane-title-bar[data-split] .pane-title-text {
+  flex: 0 1 auto;
+  max-width: 100%;
+  height: var(--orca-pane-title-height);
 }
 
 /* currentColor agent icons in the lead follow the title's color. */
@@ -346,8 +361,11 @@
 }
 
 .pane-title-sub {
-  flex-shrink: 1000;
+  /* Wraps onto the clipped second line once fewer than 48px remain, so the sub-label drops out whole instead of shrinking to a stub or stealing space from the title. */
+  flex: 1 0 calc(var(--spacing) * 12);
   min-width: 0;
+  height: var(--orca-pane-title-height);
+  line-height: var(--orca-pane-title-height);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -364,7 +382,7 @@
 }
 
 @container (max-width: 64px) {
-  .pane-title-bar[data-split] :is(.pane-title-text, .pane-title-drag-handle) {
+  .pane-title-bar[data-split] :is(.pane-title-labels, .pane-title-text, .pane-title-drag-handle) {
     display: none;
   }
 

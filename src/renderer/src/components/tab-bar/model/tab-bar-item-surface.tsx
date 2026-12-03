@@ -2,11 +2,7 @@ import React from 'react'
 import { canToggleNativeChat } from '../../../../../shared/native-chat/native-chat-availability'
 import { resolveNativeChatTabAgentEvidence } from '../session-actions/native-chat-tab-agent-evidence'
 import type { DropIndicator } from '../strip/drop-indicator'
-import {
-  resolveEditorTabGitStatus,
-  resolveTerminalItemTab,
-  type TabBarItem
-} from './tab-bar-item-model'
+import { resolveEditorTabGitStatus, type TabBarItem } from './tab-bar-item-model'
 import type { TabBarProps } from '../tab-bar-props'
 import type { TabBarRuntimeModel } from './use-tab-bar-runtime-model'
 import type { TabBarItemActions } from './use-tab-bar-item-actions'
@@ -111,18 +107,17 @@ export function renderTabBarItems({
     let isChatView = false
     let viewModeTabId: string | undefined
     if (item.type === 'terminal') {
-      const terminalTab = resolveTerminalItemTab(item.data, generatedTabTitlesEnabled)
       const unifiedTabForItem = unifiedTabByVisibleId.get(item.id)
       // Carry the agent *identity* (not just "an agent exists") so the native-chat gate can reject agents like Grok.
-      const resolvedAgent = resolveNativeChatTabAgentEvidence(terminalTab, unifiedTabForItem)
+      const resolvedAgent = resolveNativeChatTabAgentEvidence(item.data, unifiedTabForItem)
       // Key the live-agent lookup by the backing terminal tab id: agent-status pane keys use it, not the unified tab id.
-      const detectedAgent = tabAgentTypesByTabId[terminalTab.id] ?? null
-      const tabWideFallbackSafe = nativeChatTabWideFallbackUnsafeTabsById[terminalTab.id] !== true
+      const detectedAgent = tabAgentTypesByTabId[item.data.id] ?? null
+      const tabWideFallbackSafe = nativeChatTabWideFallbackUnsafeTabsById[item.data.id] !== true
       canToggleViewMode =
         unifiedTabForItem !== undefined &&
         canToggleNativeChat({
           contentType: 'terminal',
-          launchAgent: tabWideFallbackSafe ? terminalTab.launchAgent : null,
+          launchAgent: tabWideFallbackSafe ? item.data.launchAgent : null,
           detectedAgent,
           resolvedAgent: tabWideFallbackSafe ? resolvedAgent : null,
           nativeChatTranscriptIsLocalReadable,

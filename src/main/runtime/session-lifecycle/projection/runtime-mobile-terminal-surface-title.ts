@@ -42,7 +42,11 @@ export function createRuntimeMobileTerminalSurfaceTitles(
     ): string => {
       if (!isSplitPane(tab)) {
         // Preserve desktop ranking over fresher main titles; window emits generated names only while shown.
-        return resolveTerminalTabTitle({ ...tab, title: liveTitle }, true, liveTitle)
+        return resolveTerminalTabTitle(
+          { ...tab, worktreeId: pane.worktreeId, title: liveTitle },
+          true,
+          liveTitle
+        )
       }
       // An agent that finished back to a shell no longer names the pane; the icon already shows a shell.
       const agentReleased =

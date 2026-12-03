@@ -168,6 +168,37 @@ describe('phone terminal surface titles', () => {
     ])
   })
 
+  it('names an unsplit plain-shell tab on phone after its folder, matching split pane headers', () => {
+    const titles = projectTitles([
+      {
+        type: 'terminal',
+        id: `shell-1::${LEAVES[0]}`,
+        parentTabId: 'shell-1',
+        leafId: LEAVES[0],
+        title: 'Terminal 2',
+        isActive: true
+      },
+      {
+        type: 'terminal',
+        id: `shell-2::${LEAVES[1]}`,
+        parentTabId: 'shell-2',
+        leafId: LEAVES[1],
+        title: 'zsh',
+        startupCwd: '/work/orca/apps/web',
+        isActive: false
+      },
+      {
+        type: 'terminal',
+        id: `shell-3::${LEAVES[2]}`,
+        parentTabId: 'shell-3',
+        leafId: LEAVES[2],
+        title: 'pnpm dev',
+        isActive: false
+      }
+    ])
+    expect(titles).toEqual(['orca', 'web', 'pnpm dev'])
+  })
+
   it('never stamps the tab name or default title on headless split leaves', () => {
     const tab: TerminalTab = {
       id: 'split',

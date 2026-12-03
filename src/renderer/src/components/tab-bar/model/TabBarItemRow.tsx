@@ -188,6 +188,7 @@ function TabBarItemRow({
       <TerminalSortableTab
         {...sortableTabProps}
         tab={resolveTerminalItemTab(effectiveItem.data, generatedTabTitlesEnabled)}
+        signalTitle={effectiveItem.data.title}
         canToggleViewMode={canToggleViewMode}
         isChatView={isChatView}
         onToggleViewMode={viewModeTabId ? () => actions.toggleViewMode(viewModeTabId) : undefined}

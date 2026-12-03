@@ -121,6 +121,7 @@ export function buildMobileTerminalSurfaceTabs(
       parentTabId: terminal.id,
       leafId,
       ptyId,
+      ...(terminal.startupCwd ? { startupCwd: terminal.startupCwd } : {}),
       ...(inputs.terminalTheme ? { terminalTheme: inputs.terminalTheme } : {}),
       statusSuppressionTitle: agentStatusTitle,
       ...(launchAgent ? { launchAgent } : {}),

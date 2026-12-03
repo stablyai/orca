@@ -148,7 +148,14 @@ function projectLeaf(
     paneTitle: paneTitle.title,
     paneTitleUpdatedAt: paneTitle.at,
     title: resolveTerminalTabTitle(
-      { ...tab, title: paneLiveTitle },
+      {
+        ...tab,
+        title: paneLiveTitle,
+        defaultTitle: tab.terminal.defaultTitle,
+        launchAgent: tab.terminal.launchAgent,
+        startupCwd: tab.terminal.startupCwd,
+        worktreeId: base.worktreeId
+      },
       input.generatedTitlesEnabled,
       paneLiveTitle
     ),
@@ -192,7 +199,14 @@ export function projectRuntimeSurfaces(
           tabId: tab.entityId,
           worktreeId: workspace.worktreeId,
           title: resolveTerminalTabTitle(
-            { ...tab, title: liveTitle },
+            {
+              ...tab,
+              title: liveTitle,
+              defaultTitle: tab.terminal.defaultTitle,
+              launchAgent: tab.terminal.launchAgent,
+              startupCwd: tab.terminal.startupCwd,
+              worktreeId: workspace.worktreeId
+            },
             generatedTitlesEnabled,
             liveTitle
           ),

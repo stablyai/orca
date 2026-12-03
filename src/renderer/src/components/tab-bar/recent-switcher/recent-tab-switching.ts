@@ -94,9 +94,27 @@ function getTabLabel(
     tab && readLiveTabLabel(tab.id, tab.label) !== tab.label
       ? { ...tab, label: readLiveTabLabel(tab.id, tab.label) }
       : tab
-  return effectiveTab?.contentType === 'agent-session'
-    ? readStructuredChatTabName(effectiveTab, state)
-    : resolveUnifiedTabLabel(effectiveTab, generatedTitlesEnabled, fallback)
+  if (effectiveTab?.contentType === 'agent-session') {
+    return readStructuredChatTabName(effectiveTab, state)
+  }
+  const terminalTab =
+    effectiveTab?.contentType === 'terminal'
+      ? (state.tabsByWorktree?.[effectiveTab.worktreeId] ?? []).find(
+          (candidate) => candidate.id === effectiveTab.entityId
+        )
+      : undefined
+  return resolveUnifiedTabLabel(
+    effectiveTab && terminalTab
+      ? {
+          ...effectiveTab,
+          defaultTitle: terminalTab.defaultTitle,
+          launchAgent: terminalTab.launchAgent,
+          startupCwd: terminalTab.startupCwd
+        }
+      : effectiveTab,
+    generatedTitlesEnabled,
+    fallback
+  )
 }
 
 function toSwitcherItem(

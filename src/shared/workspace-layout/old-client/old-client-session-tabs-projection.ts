@@ -198,7 +198,14 @@ function terminalRows(tab: LayoutTerminalTab, scope: Scope): RuntimeMobileSessio
     // Custom tab title wins over the sole pane title (#19582); split panes keep their own titles.
     const title = tabWide
       ? resolveTerminalTabTitle(
-          { ...tab, title: paneTitle ?? liveTitle },
+          {
+            ...tab,
+            title: paneTitle ?? liveTitle,
+            defaultTitle: tab.terminal.defaultTitle,
+            launchAgent: tab.terminal.launchAgent,
+            startupCwd: tab.terminal.startupCwd,
+            worktreeId: scope.workspace.worktreeId
+          },
           scope.generatedTitlesEnabled,
           paneTitle ?? liveTitle
         )

@@ -164,7 +164,10 @@ export function buildWorktreeTabEntries(
           label: liveLabel,
           customLabel: tab.customLabel ?? effectiveTerminalTab?.customTitle ?? null,
           quickCommandLabel: tab.quickCommandLabel ?? effectiveTerminalTab?.quickCommandLabel,
-          generatedLabel: tab.generatedLabel ?? effectiveTerminalTab?.generatedTitle
+          generatedLabel: tab.generatedLabel ?? effectiveTerminalTab?.generatedTitle,
+          defaultTitle: effectiveTerminalTab?.defaultTitle,
+          launchAgent: effectiveTerminalTab?.launchAgent,
+          startupCwd: effectiveTerminalTab?.startupCwd
         },
         generatedTitlesEnabled,
         terminalTitle
@@ -194,7 +197,7 @@ export function buildWorktreeTabEntries(
         ),
         occupantAgent: resolveOpenTabOccupantAgent({
           tabId: tab.entityId,
-          title,
+          title: liveTerminalTitle ?? liveLabel,
           defaultTitle: terminalTab?.defaultTitle,
           launchAgent: terminalTab?.launchAgent,
           layout: terminalLayoutsByTabId?.[tab.entityId],
