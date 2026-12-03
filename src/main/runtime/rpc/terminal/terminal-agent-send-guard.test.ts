@@ -190,12 +190,15 @@ it.each([true, false])(
       await vi.advanceTimersByTimeAsync(899)
       firstStatus.resolve(negative)
       await vi.advanceTimersByTimeAsync(31)
-      if (waitingForInspection)
+      if (waitingForInspection) {
         shell.resolve({ foregroundProcess: 'zsh', hasChildProcesses: false })
+      }
       await vi.advanceTimersByTimeAsync(20)
       ready = starts
       await vi.advanceTimersByTimeAsync(35)
-      if (waitingForStatus) laterStatus.resolve({ ...negative, isRunningAgent: true })
+      if (waitingForStatus) {
+        laterStatus.resolve({ ...negative, isRunningAgent: true })
+      }
       await vi.advanceTimersByTimeAsync(65)
     }
     await expect(guardResult(inspect, status, advance)).resolves.toBe(starts ? 'sent' : 'no-agent')
@@ -231,7 +234,9 @@ it('does not lose foreground evidence when an earlier status retry stays pending
   let firstRead: number | undefined
   const status = async () => {
     firstRead ??= Date.now()
-    if (Date.now() - firstRead >= 750) return new Promise<never>(() => {})
+    if (Date.now() - firstRead >= 750) {
+      return new Promise<never>(() => {})
+    }
     return { handle: 'term_current', isRunningAgent: false, status: null }
   }
   await expect(
