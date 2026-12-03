@@ -156,6 +156,91 @@ export function describeMailboxDeliveryHold(
   }
 }
 
+export type PermanentlyUnreadableMailboxHold = Extract<
+  MailboxDeliveryHold,
+  { kind: 'unreachable' | 'not-read' }
+>
+
+export type ImmediateDeliveryHold = MailboxDeliveryHold | { kind: 'busy' }
+
+export function isPermanentlyUnreadableHold(
+  hold: ImmediateDeliveryHold | null | undefined
+): hold is PermanentlyUnreadableMailboxHold {
+  return hold?.kind === 'unreachable' || hold?.kind === 'not-read'
+}
+
+export function describeUnreadableMailboxRefusal(
+  recipient: string,
+  hold: PermanentlyUnreadableMailboxHold
+): string {
+  if (hold.kind === 'unreachable') {
+    return `${hold.terminal} can't read mail sent to this mailbox: it only reads its Task's mail. Message its coordinator instead. No message was sent.`
+  }
+  return hold.reads
+    ? `${recipient} can't be read by ${hold.terminal}: it reads ${mailboxOwnerRole(hold.reads)}, so Orca won't notify it and its own check won't read it. Message ${hold.terminal} directly instead. No message was sent.`
+    : `${recipient} can't be read in ${hold.terminal}, so Orca won't notify it. Tell the user instead. No message was sent.`
+}
+
+export function describeImmediateDeliveryRefusal(
+  recipient: string,
+  hold: ImmediateDeliveryHold,
+  receiverCli: OrchestrationCliCommand = 'orca'
+): string {
+  if (isPermanentlyUnreadableHold(hold)) {
+    return describeUnreadableMailboxRefusal(recipient, hold)
+  }
+  if (hold.kind === 'busy') {
+    return `${recipient} is busy with an active turn; immediate delivery was refused. Use default queued delivery, --interrupt for a supported chat worker, or wait until it finishes. No message was sent.`
+  }
+  const held = describeMailboxDeliveryHold(recipient, hold, receiverCli).replace(
+    /^Queued(?:\.\s*|\s+)/,
+    ''
+  )
+  return `Immediate delivery to ${recipient} was refused: ${held} No message was sent.`
+}
+
+const CORROBORATED_TERMINAL_HOLDS: ReadonlySet<MailboxDeliveryHold['kind']> = new Set([
+  'prompt',
+  'draft',
+  'blocked',
+  'overlay'
+])
+
+/** Shared terminal delivery-hold classifier for both queued receipts and immediate-mode admission. */
+export function classifyTerminalMailboxHold(
+  terminal: {
+    handle: string
+    lastAgentStatus: string | null
+    lastAgentStatusObservedLive: boolean
+  } | null,
+  notRead: PermanentlyUnreadableMailboxHold | null,
+  refusal: MailboxDeliveryHold | 'no-terminal' | null,
+  immediate: boolean,
+  takingInput: boolean
+): ImmediateDeliveryHold | null {
+  if (!terminal) {
+    return immediate ? { kind: 'detached' } : null
+  }
+  if (notRead) {
+    return notRead
+  }
+  if (refusal === 'no-terminal') {
+    return immediate ? { kind: 'detached' } : null
+  }
+  if (immediate && refusal) {
+    return refusal
+  }
+  if (immediate && terminal.lastAgentStatusObservedLive && terminal.lastAgentStatus === 'working') {
+    return { kind: 'busy' }
+  }
+  if (takingInput) {
+    return refusal
+  }
+  return refusal && CORROBORATED_TERMINAL_HOLDS.has(refusal.kind)
+    ? refusal
+    : { kind: 'unverified', terminal: terminal.handle }
+}
+
 function mailboxOwnerRole(mailbox: string): string {
   return mailbox.startsWith('run:')
     ? `its Run's mail (${mailbox})`

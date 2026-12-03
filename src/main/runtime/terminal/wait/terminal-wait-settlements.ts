@@ -24,18 +24,18 @@ import { ptyTuiIdleEvidence } from './tui-idle-evidence-source'
 import { TUI_IDLE_QUIESCENCE_MS } from './terminal-idle-policy'
 import { evaluatePtyDeliveryHold, type PtyDeliveryHold } from './terminal-delivery-hold'
 import { isMailboxTerminalTakingInput } from '../../orchestration/mailbox/routing/mailbox-owner'
-import type { MailboxDeliveryHold } from '../../orchestration/mailbox/delivery-hold/mailbox-delivery-hold'
+import {
+  classifyTerminalMailboxHold,
+  isPermanentlyUnreadableHold,
+  type ImmediateDeliveryHold,
+  type MailboxDeliveryHold,
+  type PermanentlyUnreadableMailboxHold
+} from '../../orchestration/mailbox/delivery-hold/mailbox-delivery-hold'
 import { tuiAgentDisplayName } from '../../../../shared/agent-launch/catalog/tui-agent-display-names'
 import { receiptMailboxOwnershipHold } from '../../orchestration/mailbox/delivery-hold/receipt-mailbox-ownership'
 
 const DIALOG_HOLD_RECHECK_MS = 2000
 type Reserved = DeferredReservedTypesByMailbox
-const CORROBORATED_HOLDS: ReadonlySet<MailboxDeliveryHold['kind']> = new Set([
-  'prompt',
-  'draft',
-  'blocked',
-  'overlay'
-])
 
 export abstract class OrcaRuntimeWithResolveExitWaiters extends OrcaRuntimeWithBindPtyIncarnationHandle {
   private readonly deliveryRecheckReservedByPtyId = new Map<string, Reserved | undefined>()
@@ -229,36 +229,39 @@ export abstract class OrcaRuntimeWithResolveExitWaiters extends OrcaRuntimeWithB
     return this.deliveryRefusal(ptyId) === null
   }
 
-  /** Why delivery would not type a note for this mailbox now, for a send receipt: the gates' own reads,
-   *  through the terminal delivery resolves (a Run's current coordinator, a Dispatch's assignee),
-   *  once that terminal is shown to read the mailbox. */
-  readTerminalMailHold(mailbox: string): MailboxDeliveryHold | null {
+  /** Whether the resolved live terminal for this mailbox can never read it (O(1) ownership read, no PTY scan). */
+  readTerminalMailboxOwnershipHold(mailbox: string): PermanentlyUnreadableMailboxHold | null {
     const terminal = this.orchestrationMailboxDeliveryTarget.resolveTerminal(mailbox)
-    if (!terminal) {
-      return null
-    }
-    const db = this._orchestrationDb
-    const notRead = db ? receiptMailboxOwnershipHold(db, terminal, mailbox) : null
-    if (notRead) {
-      return notRead
-    }
-    const refusal = this.deliveryRefusal(terminal.ptyId)
-    if (refusal === 'no-terminal') {
-      return null
-    }
-    const pty = this.ptysById.get(terminal.ptyId)
-    if (
-      isMailboxTerminalTakingInput(terminal) ||
-      (pty &&
-        isStatuslessPty(pty) &&
-        hasQuietAntigravityComposer(pty, this.antigravityMailAdmissionDeps()))
-    ) {
-      return refusal
-    }
-    // Without live status, only holds Orca read on screen or from the agent stay true once status arrives.
-    return refusal && CORROBORATED_HOLDS.has(refusal.kind)
-      ? refusal
-      : { kind: 'unverified', terminal: terminal.handle }
+    const hold =
+      terminal && this._orchestrationDb
+        ? receiptMailboxOwnershipHold(this._orchestrationDb, terminal, mailbox)
+        : null
+    return isPermanentlyUnreadableHold(hold) ? hold : null
+  }
+
+  /** Why delivery would not type a note for this mailbox now (or, with `immediate`, why live-only delivery must refuse). */
+  readTerminalMailHold(mailbox: string): MailboxDeliveryHold | null
+  readTerminalMailHold(mailbox: string, options: { immediate: true }): ImmediateDeliveryHold | null
+  readTerminalMailHold(
+    mailbox: string,
+    options?: { immediate?: boolean }
+  ): ImmediateDeliveryHold | null {
+    const terminal = this.orchestrationMailboxDeliveryTarget.resolveTerminal(mailbox)
+    const pty = terminal ? this.ptysById.get(terminal.ptyId) : undefined
+    const takingInput = Boolean(
+      terminal &&
+      (isMailboxTerminalTakingInput(terminal) ||
+        (pty &&
+          isStatuslessPty(pty) &&
+          hasQuietAntigravityComposer(pty, this.antigravityMailAdmissionDeps())))
+    )
+    return classifyTerminalMailboxHold(
+      terminal,
+      this.readTerminalMailboxOwnershipHold(mailbox),
+      terminal ? this.deliveryRefusal(terminal.ptyId) : null,
+      options?.immediate === true,
+      takingInput
+    )
   }
 
   /** Whether a waiting `check --wait` takes mail of this type stored for this mailbox, as arrival would. */

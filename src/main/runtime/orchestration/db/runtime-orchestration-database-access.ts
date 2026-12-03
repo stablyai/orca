@@ -12,6 +12,7 @@ import { committedHandBackTypes, type MailHandBack } from './messages/helper-mai
 import { RunCoordinatorBindRedrive } from '../mailbox/notifications/run-coordinator-bind-redrive'
 import { existsSync } from 'node:fs'
 import { structuredMailboxCustody } from '../mailbox/routing/structured-session-mail-target'
+import { disposeStrandedWorkerMailMonitor } from '../workers/reports/unread-worker-mail-bounce'
 import { closeOrphanedTerminalApprovals } from '../workers/approvals/terminal-approval-orphans'
 import { isHostShuttingDown } from '../../../startup/quit/host-shutdown-state'
 import { createRuntimeRestoredMailRedrive } from '../mailbox/notifications/restored-mail-redrive'
@@ -165,6 +166,7 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
       this.orchestrationDbClosedForQuit = true
       this.restoredMailRedrive.stop()
       this.workerTurnStopReportDeps.usageLimitStall?.dispose()
+      disposeStrandedWorkerMailMonitor(this)
       this._orchestrationDb = null
       const stopped = this.orchestrationDbMaintenance?.stop() ?? Promise.resolve()
       this.orchestrationDbMaintenance = undefined
@@ -179,6 +181,7 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
   /** A reset removed the escalations held workers' reminders keep: none is owed any more. */
   releaseUsageLimitStalls(): void {
     this.workerTurnStopReportDeps.usageLimitStall?.dispose()
+    disposeStrandedWorkerMailMonitor(this)
   }
 
   setOrchestrationDb(db: OrchestrationDb): void {

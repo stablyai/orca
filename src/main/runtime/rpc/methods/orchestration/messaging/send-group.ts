@@ -23,6 +23,7 @@ import {
   isLegacyAttachmentRefusal,
   legacyAttachmentError
 } from './legacy-attachment-recipient-refusal'
+import { unreadableGroupRecipientWarning } from './send-delivery-hold'
 
 import type { SendParams } from './send-params'
 import type { OrchestrationPartyIdentity as OrchestrationCallerIdentity } from '../../../../../../shared/orchestration/mailbox/orchestration-party-identity'
@@ -262,7 +263,8 @@ export async function sendGroupMessage(args: {
       return false
     }
     seenMailboxes.add(mailboxKey)
-    return true
+    const unreadable = unreadableGroupRecipientWarning(runtime, db, resolution.to, params.type)
+    return unreadable ? (groupWarnings.push(unreadable), false) : true
   })
   if (uniqueRecipients.length === 0) {
     // A member another Orca's Task holds names where its mail goes; say that instead of no recipient.

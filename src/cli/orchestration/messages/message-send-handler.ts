@@ -29,7 +29,7 @@ import {
 import { resolveCallerFilePath } from '../../arguments/caller-file-path'
 import { resolveRecipientReference } from '../../tab-reference/copied-tab-reference'
 import { isBackgroundWakeSender } from '../../../shared/orchestration/mailbox/background-wake-sender'
-import { buildSendCallOptions, resolveSendInterruptFlag } from './send-interrupt-options'
+import { buildSendCallOptions, resolveSendDeliveryOptions } from './send-interrupt-options'
 
 const WORKER_DONE_RETRY_MS = 120_000
 
@@ -131,10 +131,11 @@ export const ORCHESTRATION_SEND_HANDLER: Record<string, CommandHandler> = {
       throwNoActiveSenderTerminal()
     }
 
-    const { interrupt, runtimeId: interruptRuntimeId } = await resolveSendInterruptFlag(
-      flags,
-      client
-    )
+    const {
+      interrupt,
+      delivery,
+      runtimeId: deliveryRuntimeId
+    } = await resolveSendDeliveryOptions(flags, client)
 
     // Preserve the env handle across remints for older runtimes' lifecycle ownership checks.
     // A background job's wake keeps its sender name; the host still binds the session it runs as.
@@ -164,13 +165,15 @@ export const ORCHESTRATION_SEND_HANDLER: Record<string, CommandHandler> = {
           : process.env.ORCA_PANE_KEY || undefined,
       waitForLifecycleSettlement: type === 'worker_done' ? true : undefined,
       ...(interrupt ? { interrupt: true } : {}),
+      ...(delivery ? { delivery } : {}),
       devMode: isDevCliInvocation()
     }
     const dispatchCapability = getOptionalStringFlag(flags, 'dispatch-capability')
     const sendOptions = buildSendCallOptions(
       dispatchCapability,
       interrupt,
-      interruptRuntimeId,
+      delivery,
+      deliveryRuntimeId,
       sendParams
     )
     const result = await callOrchestrationMutation<OrchestrationSendResult>(

@@ -54,6 +54,8 @@ export const SendParams = lazyZodSchema(() =>
       onClient: z.string().trim().min(1, 'Missing --on-client computer').optional(),
       /** Stop a busy chat worker's current turn so this message delivers as its next turn. */
       interrupt: OptionalBoolean,
+      /** Delivery mode: `queue` (default) queues when busy/held; `immediate` refuses busy, held, or settled workers. */
+      delivery: z.enum(['queue', 'immediate']).optional(),
       waitForLifecycleSettlement: OptionalBoolean,
       devMode: OptionalBoolean
     })
@@ -86,6 +88,22 @@ export const SendParams = lazyZodSchema(() =>
             message: '--interrupt requires --to dispatch:<id>.',
             path: ['interrupt']
           })
+        }
+      }
+      if (params.delivery === 'immediate') {
+        const error = params.interrupt
+          ? '--delivery immediate cannot be combined with --interrupt.'
+          : isDispatchMutationMessageType(params.type)
+            ? `--delivery immediate cannot be used with --type ${params.type}.`
+            : params.on !== undefined || params.onClient !== undefined
+              ? '--delivery immediate targets a local worker Dispatch (`--to dispatch:<id>`), not --on or --on-client peer mail.'
+              : params.item !== undefined
+                ? '--delivery immediate cannot be combined with --item.'
+                : !params.to?.startsWith('dispatch:') || params.to.length <= 'dispatch:'.length
+                  ? '--delivery immediate requires --to dispatch:<id>.'
+                  : undefined
+        if (error) {
+          ctx.addIssue({ code: z.ZodIssueCode.custom, message: error, path: ['delivery'] })
         }
       }
       // `--body "$(cat missing-file)"` expands to ''; completing the Task with it loses the report.

@@ -1,42 +1,84 @@
-import { ORCHESTRATION_SEND_INTERRUPT_RUNTIME_CAPABILITY } from '../../../shared/orchestration/orchestration-runtime-capabilities'
+import {
+  ORCHESTRATION_SEND_DELIVERY_MODE_RUNTIME_CAPABILITY,
+  ORCHESTRATION_SEND_INTERRUPT_RUNTIME_CAPABILITY
+} from '../../../shared/orchestration/orchestration-runtime-capabilities'
+import { getOptionalStringFlag } from '../../arguments/flags'
 import type { RuntimeClient } from '../../runtime/client'
 import { RuntimeClientError, type RuntimeCallOptions } from '../../runtime/connection/types'
 
+export type SendDeliveryMode = 'queue' | 'immediate'
+
 const UNSUPPORTED_INTERRUPT_MESSAGE =
   "This Orca doesn't support orchestration send --interrupt yet."
+const UNSUPPORTED_DELIVERY_MODE_MESSAGE =
+  "This Orca doesn't support orchestration send --delivery immediate yet."
 
-function assertInterruptCapability(capabilities: readonly unknown[]): void {
-  if (!capabilities.includes(ORCHESTRATION_SEND_INTERRUPT_RUNTIME_CAPABILITY)) {
-    throw new RuntimeClientError('unsupported_capability', UNSUPPORTED_INTERRUPT_MESSAGE)
+function assertCapability(capabilities: readonly unknown[], cap: string, message: string): void {
+  if (!capabilities.includes(cap)) {
+    throw new RuntimeClientError('unsupported_capability', message)
   }
 }
 
-export async function resolveSendInterruptFlag(
+export async function resolveSendDeliveryOptions(
   flags: Map<string, string | boolean>,
   client: RuntimeClient
-): Promise<{ interrupt: true | undefined; runtimeId: string | undefined }> {
-  if (flags.get('interrupt') !== true) {
-    return { interrupt: undefined, runtimeId: undefined }
+): Promise<{
+  interrupt: true | undefined
+  delivery: SendDeliveryMode | undefined
+  runtimeId: string | undefined
+}> {
+  const interrupt = flags.get('interrupt') === true ? true : undefined
+  const rawDelivery = getOptionalStringFlag(flags, 'delivery')
+  if (rawDelivery !== undefined && rawDelivery !== 'queue' && rawDelivery !== 'immediate') {
+    throw new RuntimeClientError(
+      'invalid_argument',
+      `Invalid --delivery value "${rawDelivery}". Expected "queue" or "immediate".`
+    )
+  }
+  const delivery: SendDeliveryMode | undefined = rawDelivery
+  if (interrupt && delivery === 'immediate') {
+    throw new RuntimeClientError(
+      'invalid_argument',
+      '--delivery immediate cannot be combined with --interrupt.'
+    )
+  }
+  if (!interrupt && delivery !== 'immediate') {
+    return { interrupt: undefined, delivery, runtimeId: undefined }
   }
   const contract = await client.ensureOrchestrationContractCompatible()
-  assertInterruptCapability(contract.capabilities)
-  return { interrupt: true, runtimeId: contract.runtimeId }
+  if (interrupt) {
+    assertCapability(
+      contract.capabilities,
+      ORCHESTRATION_SEND_INTERRUPT_RUNTIME_CAPABILITY,
+      UNSUPPORTED_INTERRUPT_MESSAGE
+    )
+  }
+  if (delivery === 'immediate') {
+    assertCapability(
+      contract.capabilities,
+      ORCHESTRATION_SEND_DELIVERY_MODE_RUNTIME_CAPABILITY,
+      UNSUPPORTED_DELIVERY_MODE_MESSAGE
+    )
+  }
+  return { interrupt, delivery, runtimeId: contract.runtimeId }
 }
 
 export function buildSendCallOptions(
   dispatchCapability: string | undefined,
   interrupt: true | undefined,
-  interruptRuntimeId: string | undefined,
+  delivery: SendDeliveryMode | undefined,
+  preflightRuntimeId: string | undefined,
   sendParams: Record<string, unknown>
 ): RuntimeCallOptions | undefined {
-  if (!dispatchCapability && !interrupt) {
+  const needsImmediateCap = delivery === 'immediate'
+  if (!dispatchCapability && !interrupt && !needsImmediateCap) {
     return undefined
   }
   return {
     ...(dispatchCapability ? { orchestrationCapability: dispatchCapability } : {}),
-    ...(interrupt
+    ...(interrupt || needsImmediateCap
       ? {
-          ...(interruptRuntimeId ? { preflightRuntimeId: interruptRuntimeId } : {}),
+          ...(preflightRuntimeId ? { preflightRuntimeId } : {}),
           requestSelection: {
             paramsForStatus: (status: unknown) => {
               const caps =
@@ -46,7 +88,20 @@ export function buildSendCallOptions(
                 Array.isArray(status.capabilities)
                   ? status.capabilities
                   : []
-              assertInterruptCapability(caps)
+              if (interrupt) {
+                assertCapability(
+                  caps,
+                  ORCHESTRATION_SEND_INTERRUPT_RUNTIME_CAPABILITY,
+                  UNSUPPORTED_INTERRUPT_MESSAGE
+                )
+              }
+              if (needsImmediateCap) {
+                assertCapability(
+                  caps,
+                  ORCHESTRATION_SEND_DELIVERY_MODE_RUNTIME_CAPABILITY,
+                  UNSUPPORTED_DELIVERY_MODE_MESSAGE
+                )
+              }
               return sendParams
             }
           }
