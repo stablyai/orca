@@ -350,6 +350,7 @@ module.exports = {
     '!skill-guides{,/**/*}',
     '!skill-stubs{,/**/*}',
     '!tests{,/**/*}',
+    '!tools{,/**/*}',
     // Examples have no runtime consumer and include adversarial hostile-panel; ship only resources/plugins/launch.
     '!examples{,/**/*}',
     // Exclude gitignored local screenshot evidence defensively so packaging cannot pick up stray captures.

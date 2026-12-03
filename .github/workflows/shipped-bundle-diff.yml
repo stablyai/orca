@@ -1,0 +1,129 @@
+name: Shipped bundle diff
+
+on:
+  workflow_dispatch:
+    inputs:
+      base_ref:
+        description: Base git ref to compare against (defaults to origin/main)
+        required: false
+        default: origin/main
+        type: string
+      head_ref:
+        description: Head git ref to compare (defaults to HEAD)
+        required: false
+        default: HEAD
+        type: string
+      targets:
+        description: Comma-separated subset of main,preload,renderer,web,orcad
+        required: false
+        default: main,preload,renderer,web,orcad
+        type: string
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - 'tools/shipped-bundle-diff/**'
+      - '.github/workflows/shipped-bundle-diff.yml'
+      - 'config/dark-build-switches.cjs'
+      - 'config/build-plugins/layout-owner-banner.ts'
+      - 'config/build-plugins/main-entry-post-banner.ts'
+      - 'config/scripts/orcad-distribution/server-bundle/orcad-entry-build.mjs'
+      - 'electron.vite.config.ts'
+      - 'vite.web.config.ts'
+      - 'src/shared/workspace-layout/layout-owner-switch.ts'
+      - 'src/shared/workspace-layout/layout-owner-startup.ts'
+      - 'src/main/layout-owner/**'
+      - 'src/preload/renderer/layout-owner-bridge.ts'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: shipped-bundle-diff-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+env:
+  ORCA_BACKGROUND_LAUNCH: '1'
+
+jobs:
+  shipped-bundle-diff:
+    name: Shipped switch-off bundle diff (advisory)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Fetch base and head commits
+        id: refs
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          INPUT_BASE_REF: ${{ inputs.base_ref }}
+          INPUT_HEAD_REF: ${{ inputs.head_ref }}
+          INPUT_TARGETS: ${{ inputs.targets }}
+        run: |
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            git fetch --no-tags --depth=1 origin "$PR_BASE_SHA" "refs/pull/$PR_NUMBER/head"
+            echo "base=$PR_BASE_SHA" >> "$GITHUB_OUTPUT"
+            echo "head=$PR_HEAD_SHA" >> "$GITHUB_OUTPUT"
+            echo "targets=main,preload,renderer,web,orcad" >> "$GITHUB_OUTPUT"
+          else
+            BASE_REF="${INPUT_BASE_REF:-origin/main}"
+            HEAD_REF="${INPUT_HEAD_REF:-HEAD}"
+            if [ "$BASE_REF" = "origin/main" ]; then
+              git fetch --no-tags --depth=1 origin main
+            elif ! git rev-parse --verify --quiet "${BASE_REF}^{commit}" >/dev/null; then
+              git fetch --no-tags --depth=1 origin "$BASE_REF"
+              BASE_REF="FETCH_HEAD"
+            fi
+            BASE_SHA="$(git rev-parse --verify "${BASE_REF}^{commit}")"
+            if [ "$HEAD_REF" != "HEAD" ] && ! git rev-parse --verify --quiet "${HEAD_REF}^{commit}" >/dev/null; then
+              git fetch --no-tags --depth=1 origin "$HEAD_REF"
+              HEAD_REF="FETCH_HEAD"
+            fi
+            HEAD_SHA="$(git rev-parse --verify "${HEAD_REF}^{commit}")"
+            echo "base=$BASE_SHA" >> "$GITHUB_OUTPUT"
+            echo "head=$HEAD_SHA" >> "$GITHUB_OUTPUT"
+            echo "targets=${INPUT_TARGETS:-main,preload,renderer,web,orcad}" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: ./.github/actions/install-node-dependencies
+        with:
+          native-runtime: none
+
+      - name: Build workspace packages
+        run: pnpm run build:packages
+
+      - name: Diff shipped switch-off bundles
+        id: diff
+        continue-on-error: true
+        env:
+          NODE_OPTIONS: --max-old-space-size=6144
+        run: |
+          mkdir -p .tmp/shipped-bundle-diff
+          node tools/shipped-bundle-diff/cli.mjs \
+            "${{ steps.refs.outputs.base }}" \
+            "${{ steps.refs.outputs.head }}" \
+            --targets="${{ steps.refs.outputs.targets }}" \
+            --out-diff=.tmp/shipped-bundle-diff/bundle.diff \
+            --out-summary=.tmp/shipped-bundle-diff/summary.md \
+            --out-json=.tmp/shipped-bundle-diff/report.json
+          if [ -f .tmp/shipped-bundle-diff/summary.md ]; then
+            cat .tmp/shipped-bundle-diff/summary.md >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: shipped-bundle-diff
+          path: |
+            .tmp/shipped-bundle-diff/summary.md
+            .tmp/shipped-bundle-diff/bundle.diff
+            .tmp/shipped-bundle-diff/report.json
+          retention-days: 14
+          if-no-files-found: warn
