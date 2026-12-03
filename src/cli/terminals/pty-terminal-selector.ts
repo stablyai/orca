@@ -54,13 +54,17 @@ export async function resolvePtyTerminal(client: RuntimeClient, ptyId: string): 
     )
   }
   const [handle] = handles
+  if (result.truncated) {
+    throw new RuntimeClientError(
+      'terminal_not_found',
+      `The terminal list was truncated. List the worktree and pass its terminal handle to target PTY ${ptyId}.`
+    )
+  }
   if (handle) {
     return handle
   }
   throw new RuntimeClientError(
     'terminal_not_found',
-    result.truncated
-      ? `The terminal list was truncated before PTY ${ptyId} was found. List the worktree and pass its terminal handle.`
-      : `No connected terminal has PTY ${ptyId}. Run orca terminal list --json again.`
+    `No connected terminal has PTY ${ptyId}. Run orca terminal list --json again.`
   )
 }

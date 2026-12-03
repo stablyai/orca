@@ -66,3 +66,9 @@ it('recovers cached identity when live inventory is unavailable and preserves ot
 it.each(['pty:   ', `pty:${'a'.repeat(513)}`])('rejects an invalid PTY selector', async (value) => {
   await expect(lookup().resolve(value)).rejects.toMatchObject({ code: 'invalid_argument' })
 })
+
+it('refuses a truncated legacy page even if exactly one connected handle on the page matches', async () => {
+  const { call, resolve } = lookup()
+  call.mockResolvedValue(reply([other, target], [], true))
+  await expect(resolve()).rejects.toThrow(/truncated/i)
+})
