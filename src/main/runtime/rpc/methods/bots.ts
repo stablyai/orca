@@ -128,6 +128,11 @@ export const BOT_METHODS = [
       const ui = typeof runtime.getUIState === 'function' ? runtime.getUIState() : undefined
       return {
         ...listing,
+        // An empty map, not an absent one, says this host keeps item marks: clients tell it from an older host.
+        bots: listing.bots.map((bot) => ({
+          ...bot,
+          itemActivityMarks: bot.itemActivityMarks ?? {}
+        })),
         // The host's Bot options and Squads, so a phone lists its bots as this sidebar does.
         botSidebarView: normalizeBotSidebarView(ui?.botSidebarView),
         botSquads: readRuntimeBotSquads(runtime),

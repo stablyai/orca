@@ -1,5 +1,5 @@
 import { codeFenceFor } from './markdown-code-fence'
-import { WORKSPACE_IMAGE_PATH_ATTRIBUTE } from './markdown-inline-render'
+import { BARE_URL_LINK_ATTRIBUTE, WORKSPACE_IMAGE_PATH_ATTRIBUTE } from './markdown-inline-render'
 
 function renderedText(node: Node): string {
   if (node.nodeType === Node.COMMENT_NODE) {
@@ -36,6 +36,11 @@ function codeMarkdown(code: string): string {
       ? ' '
       : ''
   return `${delimiter}${padding}${code}${padding}${delimiter}`
+}
+
+function titleMarkdown(node: Element): string {
+  const title = node.getAttribute('title')
+  return title === null || /[")\n\\]/.test(title) ? '' : ` "${title}"`
 }
 
 function isInlineCode(node: Node): boolean {
@@ -163,11 +168,18 @@ export function inlineMarkdown(
     return codeMarkdown(inlineCodeText(node))
   }
   if (tag === 'a') {
-    return `[${inlineChildren(node, breaks)}](${node.getAttribute('href') ?? ''})`
+    const href = node.getAttribute('href') ?? ''
+    const label = inlineChildren(node, breaks)
+    // A bare URL saves as its typed text while it is still unmarked URL text; relabeled or marked text keeps the link.
+    const isBareUrl =
+      node.getAttribute(BARE_URL_LINK_ATTRIBUTE) === href &&
+      node.childElementCount === 0 &&
+      /^https?:\/\/[^\s<]+$/.test(label)
+    return isBareUrl ? label : `[${label}](${href}${titleMarkdown(node)})`
   }
   if (tag === 'img') {
     const path = node.getAttribute(WORKSPACE_IMAGE_PATH_ATTRIBUTE) ?? node.getAttribute('src')
-    return `![${node.getAttribute('alt') ?? ''}](${path ?? ''})`
+    return `![${node.getAttribute('alt') ?? ''}](${path ?? ''}${titleMarkdown(node)})`
   }
   if (tag === 'label') {
     return ''

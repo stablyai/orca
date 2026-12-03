@@ -1,30 +1,23 @@
 // A comment in an item's Activity: one quiet surface for every author, with avatar, name and time, then
 // the text as Markdown, its images and its file links. An agent's Needs you question is a comment too:
 // its body and attachments, then its question footer (BotItemQuestionLines). A reply to a question quotes it, and leads back to it.
-// Its text always shows whole, with no Show more: an open ask's context reads muted over the bold question and
-// its reply rows, a Needs you tag by its name. Answered, a one-question ask folds to
-// "Answered <question>", which opens the whole comment again; the owner's answer stays its own card.
+// Plain comments clamp to 3 lines behind an Underlined Show more control. Asks always show whole:
+// an open ask's context reads muted over the bold question and its reply rows, a Needs you tag by its name.
+// Answered, a one-question ask folds to "Answered <question>", which opens the whole comment again;
+// the owner's answer stays its own card.
 import { useLayoutEffect, useRef, useState } from 'react'
 import { ChevronRight, CornerDownRight } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import type { Bot } from '../../../../../shared/bot-types'
-import {
-  botItemCommentImages,
-  type BotItem,
-  type BotItemEvent
-} from '../../../../../shared/bots/bot-items'
+import { botItemCommentImages, type BotItem } from '../../../../../shared/bots/bot-items'
 import { botItemCommentFiles } from '../../../../../shared/bots/bot-item-comment-files'
-import {
-  NativeChatMessageTimestamp,
-  useNativeChatMessageTimeLabel
-} from '../../native-chat/messages/rows/NativeChatMessageTimestamp'
+import { useNativeChatMessageTimeLabel } from '../../native-chat/messages/rows/NativeChatMessageTimestamp'
 import { BotItemCommentImages } from './BotItemCommentImages'
 import { BotItemCommentFiles } from './BotItemCommentFiles'
 import { stripSentImagePromptMarkers } from '../../../../../shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
-import { botInitial } from '../../../../../shared/bots/bot-avatar-fallback'
-import { BotAvatar, BotAvatarTile } from '../BotAvatar'
-import { BotOwnerAvatar } from '../bot-connector-people'
+import { BotItemActivityCard, BotItemActorAvatar } from './BotItemActivityCard'
+import { BotItemClampedText } from './BotItemClampedText'
 import { BotItemMarkdown } from './BotItemMarkdown'
 import type { BotItemActivityEntry } from '../../../../../shared/bots/bot-item-activity'
 import { botItemActorName } from '../../../../../shared/bots/bot-item-actor-name'
@@ -42,31 +35,6 @@ function NeedsYouTag(): React.JSX.Element {
       <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-agent-question" />
       {t('bots.items.status.needsYou', 'Needs you')}
     </span>
-  )
-}
-
-function Avatar({
-  bot,
-  event,
-  name
-}: {
-  bot: Bot
-  event: BotItemEvent
-  name: string
-}): React.JSX.Element {
-  const { actor } = event
-  if (actor.kind === 'owner') {
-    return (
-      <span className="size-5 shrink-0">
-        <BotOwnerAvatar />
-      </span>
-    )
-  }
-  if (actor.kind === 'bot' && actor.botId === bot.id) {
-    return <BotAvatar bot={bot} className="size-5 rounded text-2xs" />
-  }
-  return (
-    <BotAvatarTile src={null} fallback={botInitial(name)} className="size-5 rounded text-2xs" />
   )
 }
 
@@ -156,92 +124,80 @@ export function BotItemCommentCard({
   const jump =
     'rounded-sm outline-none hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring/50'
   return (
-    // Opaque under the surface's tint so the Activity rail never shows through.
-    <div className="relative my-1.5 rounded-[12px] bg-sidebar">
-      <div
-        ref={article}
-        {...{ [BOT_ITEM_COMMENT_ATTRIBUTE]: event.id }}
-        tabIndex={-1}
-        role="article"
-        aria-label={t('bots.items.activity.commentLabel', '{{name}}, {{time}}', {
-          name,
-          time: fullTime ?? ''
-        })}
-        className={cn(
-          // In dark, the muted surface: a tint alone lost the card's edge on the page.
-          'rounded-[12px] bg-foreground/[0.035] p-5 outline-none focus:ring-2 focus:ring-ring/50 dark:bg-muted',
-          // A hairline (an inset ring, so its size and padding hold); an answered card goes without.
-          !done && 'inset-ring inset-ring-border',
-          // Shown from "Replying to": a full ring and tint, easing out as it ends.
-          'data-[flash=on]:bg-foreground/8 data-[flash=on]:ring-2 data-[flash=on]:ring-ring data-[flash=fading]:transition-[box-shadow,background-color] data-[flash=fading]:duration-600 dark:data-[flash=on]:bg-foreground/8'
-        )}
-      >
-        <div className="mb-1 flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-muted-foreground">
-          <div className="flex min-w-0 max-w-full flex-auto items-center gap-2">
-            <Avatar bot={bot} event={event} name={name} />
-            <b className="min-w-0 truncate text-[13px] font-medium text-foreground">{name}</b>
-            {waiting ? <NeedsYouTag /> : null}
-          </div>
-          <NativeChatMessageTimestamp
-            timestamp={event.at}
-            className="ml-auto shrink-0 text-2xs text-muted-foreground"
-          />
-        </div>
-        {replyTo ? (
-          <button
-            type="button"
-            className={cn(
-              'mb-0.5 flex max-w-full min-w-0 items-center gap-1 pl-7 text-xs text-muted-foreground',
-              jump
-            )}
-            aria-label={t(
-              'bots.items.activity.replyingTo',
-              'Replying to: {{question}}. Go to the question',
-              {
-                question: replyTo.text.slice(0, 80)
-              }
-            )}
-            disabled={!onJump}
-            onClick={() => onJump?.(replyTo.eventId)}
-          >
-            <CornerDownRight className="size-3 shrink-0" />
-            <span className="min-w-0 truncate">{replyTo.text}</span>
-          </button>
-        ) : null}
-        {folded ? (
-          <button
-            type="button"
-            aria-expanded={false}
-            title={total === 1 ? `${shape.decisions[0]!.question}: ${lineWords[0]}` : undefined}
-            className="group/fold -mx-1 flex w-[calc(100%+var(--spacing)*2)] min-w-0 items-center gap-1 rounded-sm px-1 text-left text-[13px] leading-[19px] text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
-            ref={summary}
-            onClick={() => {
-              setUnfolded(true)
-              // The summary goes; focus stays in the pane, on the card it opened.
-              article.current?.focus({ preventScroll: true })
-            }}
-          >
-            {total === 1 ? (
-              <>
-                <span className="shrink-0">{t('bots.items.ask.answered', 'Answered')}</span>
-                <span className="min-w-0 truncate font-medium text-foreground">
-                  {botItemQuestionLine(shape.decisions[0]!.question)}
-                </span>
-              </>
-            ) : (
-              <span className="min-w-0 truncate">
-                {t('bots.items.ask.answeredCount', '{{count}} of {{total}} answered', {
-                  count: answeredCount,
-                  total
-                })}
+    <BotItemActivityCard
+      ref={article}
+      avatar={<BotItemActorAvatar bot={bot} actor={event.actor} name={name} />}
+      name={name}
+      at={event.at}
+      tag={waiting ? <NeedsYouTag /> : null}
+      quiet={done}
+      {...{ [BOT_ITEM_COMMENT_ATTRIBUTE]: event.id }}
+      tabIndex={-1}
+      role="article"
+      aria-label={t('bots.items.activity.commentLabel', '{{name}}, {{time}}', {
+        name,
+        time: fullTime ?? ''
+      })}
+      // Shown from "Replying to": a full ring and tint, easing out as it ends.
+      className="data-[flash=on]:bg-foreground/8 data-[flash=on]:ring-2 data-[flash=on]:ring-ring data-[flash=fading]:transition-[box-shadow,background-color] data-[flash=fading]:duration-600 dark:data-[flash=on]:bg-foreground/8"
+    >
+      {replyTo ? (
+        <button
+          type="button"
+          className={cn(
+            'mb-0.5 flex max-w-full min-w-0 items-center gap-1 text-xs text-muted-foreground',
+            jump
+          )}
+          aria-label={t(
+            'bots.items.activity.replyingTo',
+            'Replying to: {{question}}. Go to the question',
+            {
+              question: replyTo.text.slice(0, 80)
+            }
+          )}
+          disabled={!onJump}
+          onClick={() => onJump?.(replyTo.eventId)}
+        >
+          <CornerDownRight className="size-3 shrink-0" />
+          <span className="min-w-0 truncate">{replyTo.text}</span>
+        </button>
+      ) : null}
+      {folded ? (
+        <button
+          type="button"
+          aria-expanded={false}
+          title={total === 1 ? `${shape.decisions[0]!.question}: ${lineWords[0]}` : undefined}
+          className="group/fold -mx-1 flex w-[calc(100%+var(--spacing)*2)] min-w-0 items-center gap-1 rounded-sm px-1 text-left text-[13px] leading-[19px] text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
+          ref={summary}
+          onClick={() => {
+            setUnfolded(true)
+            // The summary goes; focus stays in the pane, on the card it opened.
+            article.current?.focus({ preventScroll: true })
+          }}
+        >
+          {total === 1 ? (
+            <>
+              <span className="shrink-0">{t('bots.items.ask.answered', 'Answered')}</span>
+              <span className="min-w-0 truncate font-medium text-foreground">
+                {botItemQuestionLine(shape.decisions[0]!.question)}
               </span>
-            )}
-            <ChevronRight className="size-3.5 shrink-0 opacity-0 group-hover/fold:opacity-100 group-focus-visible/fold:opacity-100" />
-          </button>
-        ) : null}
-        {/* An open ask's rows, and its folded line, start on the avatar's edge, as wide as the card allows. */}
-        <div ref={body} className={cn(rows ? undefined : 'pl-7', folded && 'hidden')}>
-          {words.trim() ? (
+            </>
+          ) : (
+            <span className="min-w-0 truncate">
+              {t('bots.items.ask.answeredCount', '{{count}} of {{total}} answered', {
+                count: answeredCount,
+                total
+              })}
+            </span>
+          )}
+          <ChevronRight className="size-3.5 shrink-0 opacity-0 group-hover/fold:opacity-100 group-focus-visible/fold:opacity-100" />
+        </button>
+      ) : null}
+      <div ref={body} className={folded ? 'hidden' : undefined}>
+        {words.trim() ? (
+          total === 0 && !waiting ? (
+            <BotItemClampedText text={words} clampClassName="max-h-[57px]" variant="underlined" />
+          ) : (
             <BotItemMarkdown
               text={words}
               // On the card's edge: list markers stay inside it.
@@ -251,46 +207,46 @@ export function BotItemCommentCard({
                   : undefined
               }
             />
-          ) : null}
-          <BotItemCommentImages images={images} />
-          <BotItemCommentFiles paths={files} />
-          {shape.decisions.length > 0 ? (
-            <BotItemQuestionLines
-              shape={shape}
-              askId={event.id}
-              heldScope={
-                shape.decisions.length > 1
-                  ? botItemHeldAnswersScope(bot, item.uid, event.id)
-                  : undefined
-              }
-              waiting={waiting}
-              answers={entry.answers}
-              byOrder={entry.byOrder}
-              ended={entry.ended}
-              onShowLive={
-                onJump && liveAskId && liveAskId !== event.id ? () => onJump(liveAskId) : undefined
-              }
-              actions={quickReplies}
-              className={rows ? '' : undefined}
-            />
-          ) : null}
-          {failed ? (
-            <div className="mt-1.5 flex items-center gap-2 text-xs text-muted-foreground">
-              <span>{t('bots.items.activity.notSent', 'Not sent.')}</span>
-              <button
-                type="button"
-                className="font-medium text-foreground hover:underline"
-                onClick={failed.retry}
-              >
-                {t('bots.items.activity.retry', 'Retry')}
-              </button>
-              <button type="button" className="hover:underline" onClick={failed.discard}>
-                {t('bots.items.activity.discard', 'Discard')}
-              </button>
-            </div>
-          ) : null}
-        </div>
+          )
+        ) : null}
+        <BotItemCommentImages images={images} />
+        <BotItemCommentFiles paths={files} />
+        {shape.decisions.length > 0 ? (
+          <BotItemQuestionLines
+            shape={shape}
+            askId={event.id}
+            heldScope={
+              shape.decisions.length > 1
+                ? botItemHeldAnswersScope(bot, item.uid, event.id)
+                : undefined
+            }
+            waiting={waiting}
+            answers={entry.answers}
+            byOrder={entry.byOrder}
+            ended={entry.ended}
+            onShowLive={
+              onJump && liveAskId && liveAskId !== event.id ? () => onJump(liveAskId) : undefined
+            }
+            actions={quickReplies}
+            className={rows ? '' : undefined}
+          />
+        ) : null}
+        {failed ? (
+          <div className="mt-1.5 flex items-center gap-2 text-xs text-muted-foreground">
+            <span>{t('bots.items.activity.notSent', 'Not sent.')}</span>
+            <button
+              type="button"
+              className="font-medium text-foreground hover:underline"
+              onClick={failed.retry}
+            >
+              {t('bots.items.activity.retry', 'Retry')}
+            </button>
+            <button type="button" className="hover:underline" onClick={failed.discard}>
+              {t('bots.items.activity.discard', 'Discard')}
+            </button>
+          </div>
+        ) : null}
       </div>
-    </div>
+    </BotItemActivityCard>
   )
 }

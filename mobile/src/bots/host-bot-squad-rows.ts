@@ -90,7 +90,11 @@ export function buildMobileBotEntryRows(
         entry: { kind: 'group', group: { name: row.squad.name } },
         items: [squadHeaderItem],
         live: row.summary.workingCount > 0 || row.summary.attentionCount > 0,
-        activity: { needsYou: row.summary.attentionCount > 0, activityAt: row.squad.createdAt }
+        activity: {
+          asleep: false,
+          needsYou: row.summary.attentionCount > 0,
+          activityAt: row.squad.createdAt
+        }
       }
       result.push({ entry: syntheticEntry, items: [squadHeaderItem] })
       continue

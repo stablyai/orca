@@ -129,9 +129,12 @@ export function buildBotSidebarSquadRows<
     )
   }
 
-  const visibleEntries = view.hidePausedBots
-    ? entries.filter((entry) => entry.kind !== 'bot' || !entry.bot.paused)
-    : [...entries]
+  const visibleEntries = entries.filter(
+    (entry) =>
+      entry.kind !== 'bot' ||
+      ((!view.hidePausedBots || !entry.bot.paused) &&
+        (!view.hideSleepingBots || !activityOf(entry).asleep))
+  )
 
   const botByKey = new Map<string, Extract<BotSidebarEntry<B, G, W>, { kind: 'bot' }>>()
   const groupByKey = new Map<string, Extract<BotSidebarEntry<B, G, W>, { kind: 'group' }>>()

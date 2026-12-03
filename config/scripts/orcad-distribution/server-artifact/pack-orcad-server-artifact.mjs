@@ -27,6 +27,10 @@ import {
   orcadTemplateCommonFilenames,
   orcadTemplateTargetFilenames
 } from '../../../../src/shared/remote-runtime/orcad-distribution/orcad-artifacts.ts'
+import {
+  orcadStandaloneTemplateCommonFilenames,
+  orcadStandaloneTemplateTargetFilenames
+} from '../../../../src/shared/remote-runtime/orcad-distribution/orcad-standalone-artifacts.ts'
 import { ORCAD_LOCAL_SERVE_SELECTION_ENTRY } from '../../../../src/shared/remote-runtime/serve-supervisor/orcad-local-serve-selection.ts'
 import {
   NODE_RUNTIME_PIN,
@@ -80,6 +84,7 @@ function stageSlot(templateDir, target, slotDir) {
   const manifest = JSON.parse(
     readFileSync(join(templateDir, ORCAD_TEMPLATE_MANIFEST_FILENAME), 'utf8')
   )
+  const standalone = manifest.schemaVersion === 6 && manifest.runtime === 'standalone-bun'
   const targetManifest = manifest.targets?.[target]
   if (!targetManifest) {
     throw new Error(`${templateDir} has no ${target} slot`)
@@ -87,7 +92,9 @@ function stageSlot(templateDir, target, slotDir) {
   const mobileWebAssets = Object.keys(manifest.commonSha256).filter((name) =>
     name.startsWith('out/mobile-web/')
   )
-  const common = orcadTemplateCommonFilenames([])
+  const common = standalone
+    ? orcadStandaloneTemplateCommonFilenames([])
+    : orcadTemplateCommonFilenames([])
   const commonFiles = [...new Set([...common, ...mobileWebAssets])]
   for (const filename of commonFiles) {
     const expected = manifest.commonSha256[filename]
@@ -101,7 +108,10 @@ function stageSlot(templateDir, target, slotDir) {
       isOrcadExecutableArtifact(filename)
     )
   }
-  for (const filename of orcadTemplateTargetFilenames(target)) {
+  const targetFilenames = standalone
+    ? orcadStandaloneTemplateTargetFilenames(target)
+    : orcadTemplateTargetFilenames(target)
+  for (const filename of targetFilenames) {
     const expected = targetManifest.files?.[filename]
     if (!expected) {
       throw new Error(`Template manifest omits ${target} ${filename}`)
@@ -114,9 +124,13 @@ function stageSlot(templateDir, target, slotDir) {
     )
   }
   // Hashed like a desktop slot without the optional browser, which this tarball omits.
-  const version = computeOrcadFullVersion(slotDir, { target, agentBrowserFilename: null })
+  const version = computeOrcadFullVersion(slotDir, {
+    target,
+    agentBrowserFilename: null,
+    standalone
+  })
   writeFileSync(join(slotDir, ORCAD_VERSION_FILENAME), `${version}\n`)
-  return version
+  return { version, standalone }
 }
 
 // Why sh: it must run before any Node exists on the host. ELECTRON_RUN_AS_NODE=1 is how the packaged
@@ -139,8 +153,27 @@ exec "$node" "$root/${SLOT_DIR}/${ORCAD_CLI_ENTRY_FILENAME}" "$@"
 `
 }
 
+function standaloneLauncherScript() {
+  return `#!/bin/sh
+# Orca server-only launcher: runs the bundled Orca CLI under standalone Bun (zero Node.js).
+set -e
+self=$0
+if command -v readlink >/dev/null 2>&1 && resolved=$(readlink -f -- "$self" 2>/dev/null); then
+  self=$resolved
+fi
+root=$(CDPATH= cd -- "$(dirname -- "$self")/.." && pwd -P)
+unset ORCA_APP_EXECUTABLE ORCA_SERVE_RUNTIME
+BUN_BE_BUN=1
+export BUN_BE_BUN
+exec "$root/${SLOT_DIR}/orcad" "$root/${SLOT_DIR}/${ORCAD_CLI_ENTRY_FILENAME}" "$@"
+`
+}
+
 // The CLI asks `<app root>/out/main/<entry>.js` which server to run; here the answer is fixed.
-function selectionEntryScript() {
+function selectionEntryScript(standalone = false) {
+  const selectionExpr = standalone
+    ? `{ kind: 'orcad', runtime: join(slot, 'orcad'), entry: '', version }`
+    : `{ kind: 'orcad', runtime: process.execPath, entry: join(slot, ${JSON.stringify(ORCAD_SERVER_ENTRY_FILENAME)}), version }`
   return `'use strict'
 // Answers \`orca serve\`'s runtime question for the server-only artifact (src/shared/orcad-local-serve-selection.ts).
 const { readFileSync } = require('node:fs')
@@ -151,7 +184,7 @@ const slot = join(root, ${JSON.stringify(SLOT_DIR)})
 let selection
 try {
   const version = readFileSync(join(slot, ${JSON.stringify(ORCAD_VERSION_FILENAME)}), 'utf8').trim()
-  selection = { kind: 'orcad', runtime: process.execPath, entry: join(slot, ${JSON.stringify(ORCAD_SERVER_ENTRY_FILENAME)}), version }
+  selection = ${selectionExpr}
 } catch (error) {
   process.stderr.write('This Orca server install is incomplete; extract the release archive again.\\n')
   process.exit(1)
@@ -200,39 +233,49 @@ export async function packOrcaServerArtifact({ templateDir, target, outDir }) {
   rmSync(stagingRoot, { recursive: true, force: true })
   mkdirSync(staging, { recursive: true })
 
-  const orcadVersion = stageSlot(templateDir, target, join(staging, SLOT_DIR))
-  const runtimeAsset = pinnedNodeRuntimeAsset(target)
-  const nodeRelativePath = [
-    ORCAD_RUNTIMES_DIRNAME,
-    `${ORCAD_NODE_RUNTIME_DIR_PREFIX}${runtimeAsset.executableSha256}`,
-    orcadNodeRuntimeExecutable(target)
-  ].join('/')
-  copyVerified(
-    await ensurePinnedNodeExecutable({ target }),
-    join(staging, ...nodeRelativePath.split('/')),
-    runtimeAsset.executableSha256,
-    true
+  const { version: orcadVersion, standalone } = stageSlot(
+    templateDir,
+    target,
+    join(staging, SLOT_DIR)
   )
   const launcher = join(staging, ...LAUNCHER.split('/'))
   mkdirSync(dirname(launcher), { recursive: true })
-  writeFileSync(launcher, launcherScript(nodeRelativePath), { mode: 0o755 })
+  if (standalone) {
+    writeFileSync(launcher, standaloneLauncherScript(), { mode: 0o755 })
+  } else {
+    const runtimeAsset = pinnedNodeRuntimeAsset(target)
+    const nodeRelativePath = [
+      ORCAD_RUNTIMES_DIRNAME,
+      `${ORCAD_NODE_RUNTIME_DIR_PREFIX}${runtimeAsset.executableSha256}`,
+      orcadNodeRuntimeExecutable(target)
+    ].join('/')
+    copyVerified(
+      await ensurePinnedNodeExecutable({ target }),
+      join(staging, ...nodeRelativePath.split('/')),
+      runtimeAsset.executableSha256,
+      true
+    )
+    writeFileSync(launcher, launcherScript(nodeRelativePath), { mode: 0o755 })
+  }
   chmodSync(launcher, 0o755)
   const selectionEntry = join(staging, 'out', 'main', `${ORCAD_LOCAL_SERVE_SELECTION_ENTRY}.js`)
   mkdirSync(dirname(selectionEntry), { recursive: true })
-  writeFileSync(selectionEntry, selectionEntryScript())
+  writeFileSync(selectionEntry, selectionEntryScript(standalone))
+  const runtimeLine = standalone ? 'runtime standalone-bun' : `node ${NODE_RUNTIME_PIN.version}`
   writeFileSync(
     join(staging, 'VERSION'),
-    `orca ${appVersion}\norcad ${orcadVersion}\nnode ${NODE_RUNTIME_PIN.version}\ntarget ${target}\n`
+    `orca ${appVersion}\norcad ${orcadVersion}\n${runtimeLine}\ntarget ${target}\n`
   )
   copyFileSync(join(root, 'LICENSE'), join(staging, 'LICENSE'))
-  await copyNodeLicense(target, join(staging, ORCAD_RUNTIMES_DIRNAME, 'NODE-LICENSE'))
+  if (!standalone) {
+    await copyNodeLicense(target, join(staging, ORCAD_RUNTIMES_DIRNAME, 'NODE-LICENSE'))
+  }
 
   const archive = join(outDir, `${name}.tar.gz`)
   rmSync(archive, { force: true })
-  createTar(
+  await createTar(
     {
       file: archive,
-      sync: true,
       cwd: stagingRoot,
       gzip: { level: 9 },
       portable: true,

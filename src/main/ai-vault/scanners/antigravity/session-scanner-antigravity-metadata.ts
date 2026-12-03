@@ -1,5 +1,6 @@
 import { fileURLToPath } from 'node:url'
 import { parseJsonObject } from '../../parsing/session-json-object'
+import { normalizeTitleText } from '../../parsing/session-scanner-text-normalization'
 
 export const ANTIGRAVITY_INDEX_MAX_BYTES = 4 * 1024 * 1024
 const MAX_INDEX_ENTRIES = 10_000
@@ -91,6 +92,22 @@ function soleWorkspacePath(uris: unknown): string | undefined {
   } catch {
     return undefined
   }
+}
+
+export function antigravityMetadataTitles(metadata: string | null): Map<string, string> {
+  const titles = new Map<string, string>()
+  for (const [id, value] of entries(parse(metadata)?.conversations)) {
+    if (!id || id.length > 512) {
+      continue
+    }
+    const summary = record(record(value)?.summary)
+    const rawTitle = typeof summary?.Title === 'string' ? summary.Title : null
+    const title = rawTitle ? normalizeTitleText(rawTitle) : null
+    if (title) {
+      titles.set(id, title)
+    }
+  }
+  return titles
 }
 
 export async function readBoundedAntigravityIndex(

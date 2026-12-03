@@ -136,6 +136,8 @@ describe('project transfer into a profile keeps its floating workspace choice', 
       searchKeybindingSeed: 'done',
       nonMacSearchKeybindingSeed: 'done',
       experimentalNewWorktreeCardStyle: true,
+      experimentalWorktreeCardV2: true,
+      worktreeCardStyleInSettings: false,
       experimentalAppRail: false,
       showMobileButton: false,
       nativeChatMarkNewMessages: false,
@@ -144,7 +146,8 @@ describe('project transfer into a profile keeps its floating workspace choice', 
     })
     expect(ui).toMatchObject({
       worktreeCardsIntroNoticeSeen: true,
-      worktreeCardsUpdateNoticeSeen: true
+      worktreeCardsUpdateNoticeSeen: true,
+      worktreeCardsV2IntroNoticeSeen: true
     })
   })
 })

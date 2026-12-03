@@ -62,7 +62,7 @@ export async function agentOwnMcpConfig(
   if (!configAgent) {
     return NO_CONFIG
   }
-  const context = { homeDir: homedir(), env, platform: process.platform }
+  const context = { homeDir: homedir(), env, platform: process.platform, forLaunch: true }
   const compareKey = (value: string): string =>
     normalizeRuntimePathForComparison(isWindowsAbsolutePathLike(value) ? value : resolve(value))
   const normalizedCwd = cwd === null ? null : compareKey(cwd)

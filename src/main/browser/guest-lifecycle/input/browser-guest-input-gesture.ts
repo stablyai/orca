@@ -28,20 +28,31 @@ export function isRecentBrowserGuestInput(observedAt: number, now: number): bool
 
 export type ActivatingBrowserGuestInputKind = 'mouse' | 'other'
 
-/** Calls `listener` for each click in any of the page's frames, and each key press or tap in its main frame. */
-export function onActivatingBrowserGuestInput(
+// Why no releases or char: a press observed after the press that caused something (a toolbar
+// click or Enter opening a popup) must not also undo it.
+const PRESS_MOUSE_TYPES: ReadonlySet<string> = new Set(['mouseDown'])
+const PRESS_OTHER_INPUT_TYPES: ReadonlySet<string> = new Set([
+  'rawKeyDown',
+  'keyDown',
+  'touchStart',
+  'gestureTap'
+])
+
+function onBrowserInputOfTypes(
   contents: WebContents,
+  mouseTypes: ReadonlySet<string>,
+  otherTypes: ReadonlySet<string>,
   listener: (kind: ActivatingBrowserGuestInputKind) => void
 ): () => void {
   // Why: input-event only sees the main frame's widget, so clicks in out-of-process (cross-site
   // or sandboxed) frames reach before-mouse-event alone.
   const onMouse = (_event: Electron.Event, mouse: Electron.MouseInputEvent): void => {
-    if (ACTIVATING_MOUSE_TYPES.has(mouse.type)) {
+    if (mouseTypes.has(mouse.type)) {
       listener('mouse')
     }
   }
   const onInput = (_event: Electron.Event, input: Electron.InputEvent): void => {
-    if (ACTIVATING_OTHER_INPUT_TYPES.has(input.type)) {
+    if (otherTypes.has(input.type)) {
       listener('other')
     }
   }
@@ -55,6 +66,27 @@ export function onActivatingBrowserGuestInput(
       // Contents may already be destroyed.
     }
   }
+}
+
+/** Calls `listener` for each click in any of the page's frames, and each key press or tap in its main frame. */
+export function onActivatingBrowserGuestInput(
+  contents: WebContents,
+  listener: (kind: ActivatingBrowserGuestInputKind) => void
+): () => void {
+  return onBrowserInputOfTypes(
+    contents,
+    ACTIVATING_MOUSE_TYPES,
+    ACTIVATING_OTHER_INPUT_TYPES,
+    listener
+  )
+}
+
+/** Like onActivatingBrowserGuestInput, but only for presses: mouse down, key down and touch start or tap. */
+export function onBrowserInputPress(
+  contents: WebContents,
+  listener: (kind: ActivatingBrowserGuestInputKind) => void
+): () => void {
+  return onBrowserInputOfTypes(contents, PRESS_MOUSE_TYPES, PRESS_OTHER_INPUT_TYPES, listener)
 }
 
 function parseBrowserGuestLinkChordClick(payload: unknown): BrowserGuestLinkChordClick | null {

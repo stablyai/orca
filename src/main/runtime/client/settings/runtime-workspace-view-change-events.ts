@@ -11,6 +11,7 @@ import type { RuntimeStore } from '../../construction/runtime-store-contract'
 const WORKSPACE_VIEW_SETTINGS: readonly (keyof GlobalSettings)[] = [
   'compactWorktreeCards',
   'experimentalNewWorktreeCardStyle',
+  'experimentalWorktreeCardV2',
   'worktreeCardDetailsRow',
   'showPinnedWorktreesInGroups'
 ]

@@ -5,6 +5,7 @@ import {
 } from '../../shared/connector-action-contract'
 import type { CommandSpec } from '../discovery/command-spec'
 import { CLI_GLOBAL_FLAGS as GLOBAL_FLAGS } from '../../shared/cli/cli-argument-boundary'
+import { BOT_SQUAD_COMMAND_SPECS } from './bot-squad'
 import { SLACK_MARKDOWN, SLACK_MENTION, TEXT_FILE } from './slack'
 
 const BOT_NOTES = ['A bot lives on the computer that runs the command, in ~/.orca/bots/<name>.']
@@ -50,44 +51,7 @@ export const BOT_COMMAND_SPECS: CommandSpec[] = [
       "It also lists paired servers' bots (`--on <server>`) and, on a paired server, its connected paired computers with the bots each lets this Orca ask (`--on-client <computer>`)."
     ]
   },
-  {
-    path: ['bot', 'squad', 'list'],
-    summary: 'List named Squads organizing bots in the Bots sidebar',
-    usage: 'orca bot squad list [--json]',
-    allowedFlags: [...GLOBAL_FLAGS],
-    notes: [
-      'Squads organize bots into collapsible teams; deleting a Squad preserves all member bots.'
-    ]
-  },
-  {
-    path: ['bot', 'squad', 'create'],
-    summary: 'Create a named Squad and optionally assign bots to it',
-    usage: 'orca bot squad create --name <name> [--bot <selector>]... [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'name', 'bot'],
-    repeatableFlags: ['bot'],
-    notes: [
-      'Each bot belongs to at most one Squad; assigning a bot moves it out of its previous Squad.'
-    ]
-  },
-  {
-    path: ['bot', 'squad', 'rename'],
-    summary: 'Rename an existing Squad',
-    usage: 'orca bot squad rename --squad <name|id> --name <new-name> [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'squad', 'name']
-  },
-  {
-    path: ['bot', 'squad', 'delete'],
-    summary: 'Delete a Squad while keeping all of its member bots at the top level',
-    usage: 'orca bot squad delete --squad <name|id> [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'squad']
-  },
-  {
-    path: ['bot', 'squad', 'assign'],
-    summary: 'Move a bot into a Squad or back to the top level (--none)',
-    usage: 'orca bot squad assign --bot <selector> (--squad <name|id> | --none) [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'bot', 'squad', 'none'],
-    booleanFlags: ['none']
-  },
+  ...BOT_SQUAD_COMMAND_SPECS,
   {
     path: ['bot', 'chats'],
     summary:
@@ -100,6 +64,19 @@ export const BOT_COMMAND_SPECS: CommandSpec[] = [
       'Earlier Home Chats, closed when a new one started, take no mail and are hidden; --all shows them too.',
       '`orca orchestration send --to bot:<name> --chat <id> --type question|handoff` mails that chat instead of the Home Chat, and its answer comes back to you the same way. Your own other chats take mail too, --chat new starts a new one titled from --subject, and with no --chat it lands in the Home Chat; only the chat you send from is refused.'
     ]
+  },
+  {
+    path: ['bot', 'chats', 'open'],
+    summary: "Open one of a bot's chats in its tab bar, by the id `orca bot chats` prints",
+    usage: 'orca bot chats open <chat-id> [--bot <name>] [--focus] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'bot', 'chat', 'focus'],
+    positionalArgs: ['chat'],
+    notes: [
+      ...BOT_NOTES,
+      "Gives the chat its tab in the bot's home again, for a chat that is still running but not shown (an Orca restart can drop its tab). --focus also makes it the active tab in the host's Orca window.",
+      'The id may carry its chat: prefix. Closed chats (orca bot chats --all) are not reopened.'
+    ],
+    examples: ['orca bot chats open chat:orca_session_id:2f9e... --bot ranger --focus']
   },
   {
     path: ['bot', 'new-chat'],
@@ -137,7 +114,7 @@ export const BOT_COMMAND_SPECS: CommandSpec[] = [
     path: ['bot', 'reply'],
     summary: 'Answer, as this bot, in the issue, pull request or thread that woke this run',
     usage:
-      'orca bot reply [--text <text> | --text-file <path|->] [--note <path:line:text>]... [--file <path>]... [--choice <label>]... [--react <emoji>] [--json]\n       orca bot reply --leave-thread [--json]',
+      'orca bot reply [--text <text> | --text-file <path|->] [--note <path:line:text>]... [--file <path>]... [--choice <label>]... [--react <emoji>] [--json]\n       orca bot reply --card-file <path|-> [--json]\n       orca bot reply --leave-thread [--json]',
     allowedFlags: [
       ...GLOBAL_FLAGS,
       'text',
@@ -145,6 +122,7 @@ export const BOT_COMMAND_SPECS: CommandSpec[] = [
       'note',
       'file',
       'choice',
+      'card-file',
       'react',
       'leave-thread'
     ],
@@ -155,6 +133,7 @@ export const BOT_COMMAND_SPECS: CommandSpec[] = [
       'On a pull request, each --note posts as an inline review note (up to 30) with --text as the review, and your final message is then not posted; elsewhere notes follow the text as path:line lines.',
       `--file attaches a file (up to ${CONNECTOR_REPLY_MAX_FILES} files, each up to what Slack takes) in the Slack thread that woke you. Repeat it to send several, and put their words in the same call's --text: they post together as one message. GitHub and Linear take no files: link to it instead.`,
       `--choice puts a button under your --text in the Slack thread that woke you (up to ${CONNECTOR_REPLY_MAX_CHOICES}, each up to ${CONNECTOR_REPLY_CHOICE_MAX_CHARS} characters). Repeat it for each option. When someone who can ask you presses one, it comes back to you as their next message in the thread, with the label as its text; the first press is the answer and the buttons close. GitHub and Linear take no buttons.`,
+      '--card-file <path|-> posts a JSON card (fields, table, charts, image, links) alone in the Slack thread that woke you; - reads stdin. GitHub and Linear take no cards: reply with --text.',
       'In a Slack thread, Orca manages the reactions on the message that woke you, so never add 👀 or ✅ yourself. Use `--react` only when a reaction such as 👍 is your whole response, and then make your final message only NO_REPLY.',
       '--leave-thread stops Orca waking you in the Slack thread that woke you, until someone @mentions you there. Only you and only that thread; Orca posts the confirmation. Use it alone, when the person asking wants you to leave.',
       TEXT_FILE,
