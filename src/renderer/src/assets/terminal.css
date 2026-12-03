@@ -318,14 +318,21 @@
 .pane-title-bar[data-split] .pane-title-main {
   align-items: center;
   gap: 6px;
+  overflow: hidden;
 }
 
 .pane-title-bar[data-split] .pane-title-text {
   flex: 0 1 auto;
 }
 
-.pane-title-bar[data-split][data-active-pane] .pane-title-text {
-  color: var(--orca-pane-title-input-fg);
+.pane-title-bar[data-split] .pane-title-text:has(~ .pane-title-recent-images) {
+  flex: 0 1 auto;
+  min-width: min(40%, calc(var(--spacing) * 16));
+}
+
+/* currentColor agent icons in the lead follow the title's color. */
+.pane-title-bar[data-active-pane] :is(.pane-title-text, .pane-title-lead) {
+  color: var(--orca-pane-title-active-fg);
 }
 
 .pane-title-lead {
@@ -335,10 +342,6 @@
   gap: 5px;
 }
 
-.pane-title-bar:not([data-active-pane]) .pane-title-lead {
-  opacity: 0.75;
-}
-
 .pane-title-sub {
   flex-shrink: 1000;
   min-width: 0;
@@ -346,19 +349,24 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   font-weight: 400;
-  color: var(--orca-pane-title-placeholder);
+  color: var(--orca-pane-title-sub-label);
 }
 
 @container (max-width: 120px) {
   .pane-title-sub,
-  .pane-title-actions {
+  .pane-title-actions,
+  .pane-title-recent-images {
     display: none;
   }
 }
 
 @container (max-width: 64px) {
-  .pane-title-bar[data-split] .pane-title-text {
+  .pane-title-bar[data-split] :is(.pane-title-text, .pane-title-drag-handle) {
     display: none;
+  }
+
+  .pane-title-lead {
+    gap: 2px;
   }
 }
 
@@ -409,7 +417,7 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  font-family: var(--font-sans);
+  font-family: var(--font-mono);
   font-size: 12px;
   color: var(--orca-pane-title-fg);
   background: transparent;
@@ -607,8 +615,13 @@
   contain: paint;
 }
 
-/* Reserve the header row for titles and image chips. */
-.pane:is([data-has-title], [data-has-recent-images]) .xterm-container {
+/* Reserve the header row for titles, image chips, and every pane of an unzoomed split. */
+:is(
+    .pane[data-has-title],
+    .pane[data-has-recent-images],
+    .has-multiple-panes .pane:not([data-pane-zoomed])
+  )
+  .xterm-container {
   margin-top: var(--orca-pane-title-height);
   height: calc(100% - var(--orca-pane-title-height) - var(--pane-padding-y, 4px));
 }
@@ -622,7 +635,12 @@
   z-index: 5;
 }
 
-.pane:is([data-has-title], [data-has-recent-images]) .pane-top-banner {
+:is(
+    .pane[data-has-title],
+    .pane[data-has-recent-images],
+    .has-multiple-panes .pane:not([data-pane-zoomed])
+  )
+  .pane-top-banner {
   top: calc(var(--orca-pane-title-height) + var(--orca-pane-top-banner-offset, 0px));
 }
 
@@ -652,7 +670,12 @@
   height: calc(100% - 2 * var(--pane-padding-y, 4px) - var(--orca-pane-top-banner-height, 0px));
 }
 
-.pane:is([data-has-title], [data-has-recent-images]):has(> .pane-top-banner) .xterm-container {
+:is(
+    .pane[data-has-title],
+    .pane[data-has-recent-images],
+    .has-multiple-panes .pane:not([data-pane-zoomed])
+  ):has(> .pane-top-banner)
+  .xterm-container {
   margin-top: calc(var(--orca-pane-title-height) + var(--orca-pane-top-banner-height, 0px));
   height: calc(
     100% - var(--orca-pane-title-height) - var(--orca-pane-top-banner-height, 0px) -

@@ -4,48 +4,52 @@ import { AgentTypeIcon } from '@/components/agent/icons/agent-type-icon'
 import { ShellIcon } from '@/components/terminal/shells/ShellIcon'
 import { FilledBellIcon } from '@/components/sidebar/workspace-card/identity/worktree-card-glyphs'
 import { useTranslate } from '@/i18n/use-translate'
-import { usePaneHeaderTitle } from './use-pane-header-title'
+import { usePaneHeaderTitle, type PaneHeaderTabSources } from './use-pane-header-title'
 
 type PaneHeaderTitleProps = {
   tabId: string
-  worktreeId: string
   leafId: string
   paneId: number
   userTitle: string | undefined
   folderPath: string
+  tabSources: PaneHeaderTabSources
+  /** Session-restore notice; takes the sub-label's place while the pane's banner would be covered. */
+  notice: string | null
   onStartRename: (paneId: number, prefill: string) => void
 }
 
 /** A split pane's identity: status glyph, agent or shell icon, title, then a muted sub-label. */
 export const PaneHeaderTitle = memo(function PaneHeaderTitle({
   tabId,
-  worktreeId,
   leafId,
   paneId,
   userTitle,
   folderPath,
+  tabSources,
+  notice,
   onStartRename
 }: PaneHeaderTitleProps): React.JSX.Element {
   const t = useTranslate()
   const { title, subLabel, agentType, shell, dotState, unread } = usePaneHeaderTitle({
     tabId,
-    worktreeId,
     leafId,
     paneId,
     userTitle,
-    folderPath
+    folderPath,
+    tabSources
   })
+  const unreadLabel = agentType
+    ? t('auto.components.tab.bar.TerminalTabLeadingIcon.7ab2964bea', 'Unread agent completion')
+    : t('sidebar.cardSlot.unread', 'Unread result')
+  const detail = notice ?? subLabel
   return (
     <>
-      <span className="pane-title-lead" data-agent-icon={agentType ?? undefined}>
+      {/* The tooltip sits on the lead too: below 64px the title text is hidden. */}
+      <span className="pane-title-lead" title={title} data-agent-icon={agentType ?? undefined}>
         {unread ? (
-          <FilledBellIcon
-            className="size-3 text-unread-bell"
-            aria-label={t(
-              'auto.components.tab.bar.TerminalTabLeadingIcon.7ab2964bea',
-              'Unread agent completion'
-            )}
-          />
+          <span role="img" aria-label={unreadLabel} className="inline-flex">
+            <FilledBellIcon className="size-3 text-unread-bell" />
+          </span>
         ) : dotState ? (
           <AgentStateDot state={dotState} size="md" title={null} />
         ) : null}
@@ -70,7 +74,7 @@ export const PaneHeaderTitle = memo(function PaneHeaderTitle({
       >
         {title}
       </button>
-      {subLabel ? <span className="pane-title-sub">{subLabel}</span> : null}
+      {detail ? <span className="pane-title-sub">{detail}</span> : null}
     </>
   )
 })

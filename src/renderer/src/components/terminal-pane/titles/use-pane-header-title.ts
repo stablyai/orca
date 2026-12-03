@@ -1,4 +1,4 @@
-import { useCallback, useLayoutEffect, useRef } from 'react'
+import { useCallback, useLayoutEffect, useMemo, useRef } from 'react'
 import {
   useAppStateValue,
   useAppStateView,
@@ -18,10 +18,20 @@ import { agentRowDisplayDotState } from '../../../../../shared/agent-row-dot-sta
 import { makePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
 import {
   resolvePaneHeaderTitle,
-  type PaneHeaderTitleResult,
-  type PaneHeaderTitleSources
+  type PaneHeaderTitleResult
 } from '../../../../../shared/agent-status/presentation/pane-header-title'
+import { generatedTitleReplacesExisting } from '../../../../../shared/agent-status/presentation/agent-generated-tab-title-rules'
 import type { AgentType } from '../../../../../shared/agent-status/contracts/agent-status-types'
+import type { AiVaultSessionTitle } from '../../../../../shared/ai-vault/contracts/ai-vault-session-title'
+
+/** Title inputs every pane of one tab shares; read once per tab, not once per pane. */
+export type PaneHeaderTabSources = {
+  autoGenerateTitle: boolean
+  sessionTitle: AiVaultSessionTitle | null
+  shell: string | undefined
+  defaultTitle: string | undefined
+  leafAgentTypes: Readonly<Record<string, AgentType | undefined>>
+}
 
 export type PaneHeaderTitleView = PaneHeaderTitleResult & {
   agentType: AgentType | null
@@ -30,6 +40,8 @@ export type PaneHeaderTitleView = PaneHeaderTitleResult & {
   dotState: AgentDotState | null
   unread: boolean
 }
+
+type StickyConversation = { identity: string | null; name: string | null }
 
 const subscribeNothing = (): (() => void) => () => {}
 
@@ -41,33 +53,10 @@ function headerDotState(state: AgentDotState): AgentDotState | null {
   return state === 'idle' || state === 'unverifiable' ? null : state
 }
 
-/** One split pane's header inputs, selected as primitives so OSC spinner frames that only change decoration don't re-render it. */
-export function usePaneHeaderTitle({
-  tabId,
-  worktreeId,
-  leafId,
-  paneId,
-  userTitle,
-  folderPath
-}: {
-  tabId: string
-  worktreeId: string
-  leafId: string
-  paneId: number
-  userTitle: string | undefined
-  folderPath: string
-}): PaneHeaderTitleView {
-  const paneKey = makePaneKey(tabId, leafId)
-  // Title-detected agents without hooks publish rows under the legacy numeric-slot key.
-  const stableRow = useWorktreeAgentRow(paneKey)
-  const legacyRow = useWorktreeAgentRow(`${tabId}:${paneId}`)
-  const row = stableRow ?? legacyRow
-  const leafAgentType = useAgentPresentation(
+export function usePaneHeaderTabSources(tabId: string, worktreeId: string): PaneHeaderTabSources {
+  const leafAgentTypes = useAgentPresentation(
     `terminal-types\0${tabId}`,
-    useCallback(
-      (projection) => projection.terminalLeafAgentTypes(tabId)[leafId] ?? null,
-      [tabId, leafId]
-    )
+    useCallback((projection) => projection.terminalLeafAgentTypes(tabId), [tabId])
   )
   const autoGenerateTitle = useAppStateValue((s) => s.settings?.tabAutoGenerateTitle === true)
   const sessionTitle = useAppStateValue(
@@ -79,14 +68,46 @@ export function usePaneHeaderTitle({
   const defaultTitle = useAppStateValue(
     (s) => s.tabsByWorktree[worktreeId]?.find((tab) => tab.id === tabId)?.defaultTitle
   )
+  return useMemo(
+    () => ({ autoGenerateTitle, sessionTitle, shell, defaultTitle, leafAgentTypes }),
+    [autoGenerateTitle, sessionTitle, shell, defaultTitle, leafAgentTypes]
+  )
+}
+
+/** One split pane's header, selected as primitives so OSC spinner frames that only change decoration don't re-render it. */
+export function usePaneHeaderTitle({
+  tabId,
+  leafId,
+  paneId,
+  userTitle,
+  folderPath,
+  tabSources
+}: {
+  tabId: string
+  leafId: string
+  paneId: number
+  userTitle: string | undefined
+  folderPath: string
+  tabSources: PaneHeaderTabSources
+}): PaneHeaderTitleView {
+  const paneKey = makePaneKey(tabId, leafId)
+  // Title-detected agents without hooks publish rows under the legacy numeric-slot key.
+  const stableRow = useWorktreeAgentRow(paneKey)
+  const legacyRow = useWorktreeAgentRow(`${tabId}:${paneId}`)
+  const row = stableRow ?? legacyRow
   const unread = useAppStateValue(
     (s) =>
       readAgentAttentionUnreadReason(s.unreadAgentCompletionPanes[paneKey]) !== null ||
       readAgentAttentionUnreadReason(s.unreadTerminalPanes[paneKey]) !== null
   )
 
-  const agentType = row?.agentType ?? leafAgentType
-  const stickyConversationRef = useRef<string | null>(null)
+  const agentType = row?.agentType ?? tabSources.leafAgentTypes[leafId] ?? null
+  const status = row?.entry ?? null
+  // A conversation name belongs to one agent session; a new agent or session must not inherit it.
+  const conversationIdentity = agentType
+    ? `${agentType}\0${status?.providerSession?.id ?? ''}`
+    : null
+  const stickyRef = useRef<StickyConversation>({ identity: null, name: null })
   const cachedRef = useRef<PaneHeaderTitleResult | null>(null)
   const view = useAppStateView()
   const liveTitles = getAppLiveTabTitleStore()
@@ -95,27 +116,20 @@ export function usePaneHeaderTitle({
       liveTitles ? liveTitles.paneTitles.subscribeKey(tabId, listener) : subscribeNothing(),
     [liveTitles, tabId]
   )
-  const sources: PaneHeaderTitleSources = {
-    userTitle,
-    agentStatus: row?.entry ?? null,
-    agentType,
-    sessionTitle,
-    autoGenerateTitle,
-    folderPath,
-    shellName: shell,
-    defaultTitle
-  }
   // The live pane-title key also fires when the baseline record changes, so one subscription covers both.
   const getSnapshot = (): PaneHeaderTitleResult => {
-    const oscTitle = readLiveRuntimePaneTitle(
-      view.getState().runtimePaneTitlesByTabId,
-      tabId,
-      paneId
-    )
+    const sticky = stickyRef.current
     const next = resolvePaneHeaderTitle({
-      ...sources,
-      oscTitle,
-      previousConversationName: stickyConversationRef.current
+      userTitle,
+      agentStatus: status,
+      agentType,
+      sessionTitle: tabSources.sessionTitle,
+      autoGenerateTitle: tabSources.autoGenerateTitle,
+      folderPath,
+      shellName: tabSources.shell,
+      defaultTitle: tabSources.defaultTitle,
+      oscTitle: readLiveRuntimePaneTitle(view.getState().runtimePaneTitlesByTabId, tabId, paneId),
+      previousConversationName: sticky.identity === conversationIdentity ? sticky.name : null
     })
     const cached = cachedRef.current
     if (cached && samePaneHeaderTitle(cached, next)) {
@@ -126,15 +140,21 @@ export function usePaneHeaderTitle({
   }
   const resolved = useAppViewExternalStore(subscribe, getSnapshot)
   useLayoutEffect(() => {
-    if (resolved.source === 'conversation') {
-      stickyConversationRef.current = resolved.title
+    const sticky = stickyRef.current
+    if (sticky.identity !== conversationIdentity) {
+      stickyRef.current = { identity: conversationIdentity, name: null }
     }
-  }, [resolved])
+    if (resolved.source === 'conversation') {
+      stickyRef.current.name = resolved.title
+    } else if (status && generatedTitleReplacesExisting(status)) {
+      stickyRef.current.name = null
+    }
+  }, [resolved, conversationIdentity, status])
 
   return {
     ...resolved,
     agentType,
-    shell,
+    shell: tabSources.shell,
     dotState: row ? headerDotState(agentRowDisplayDotState(row)) : null,
     unread
   }

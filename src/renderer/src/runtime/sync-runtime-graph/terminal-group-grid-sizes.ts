@@ -13,7 +13,7 @@ function paneHeaderExtraHeight(host: HTMLElement): number {
   const style = getComputedStyle(host)
   const declaredPadding = Number.parseFloat(style.getPropertyValue('--pane-padding-y'))
   const paddingY = Number.isFinite(declaredPadding) ? declaredPadding : 4
-  return Math.max(0, (Number.parseFloat(style.marginTop) || 0) - paddingY)
+  return (Number.parseFloat(style.marginTop) || 0) - paddingY
 }
 
 /** Metrics a new tab's pane will have, read from a mounted pane shaped like one: default font size

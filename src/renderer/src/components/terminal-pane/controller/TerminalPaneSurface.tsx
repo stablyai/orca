@@ -195,7 +195,10 @@ export function TerminalPaneSurface({
         errorReplacedByStartCard={errorReplacedByStartCard}
         hasOpenedSearch={hasOpenedSearch}
       />
-      <SessionRestoredBannerPortals panes={managedPanes} paneIds={sessionRestoredBannerPaneIds} />
+      {/* Split headers carry the restore notice themselves. */}
+      {showsSplitPaneHeaders({ paneCount, expandedPaneId, isolatedPaneKey }) ? null : (
+        <SessionRestoredBannerPortals panes={managedPanes} paneIds={sessionRestoredBannerPaneIds} />
+      )}
       <TerminalPaneNativeChatPortal controller={controller} />
       {Boolean(terminalManager) && (contextMenu.open || (isActive && hasOpenedContextMenu)) ? (
         <Suspense fallback={null}>
@@ -273,6 +276,7 @@ export function TerminalPaneSurface({
           activePaneId={activePane?.id}
           panes={managedPanes}
           paneTitles={paneTitles}
+          sessionRestoredBannerPaneIds={sessionRestoredBannerPaneIds}
           paneTitleOverlayRects={paneTitleOverlayRects}
           renamingPaneId={renamingPaneId}
           renameValue={renameValue}
