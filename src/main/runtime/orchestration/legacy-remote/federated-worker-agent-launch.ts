@@ -17,6 +17,7 @@ import {
 } from './federation-effects'
 import type { FederationAttachStartInput } from '../../../../shared/rpc-contract/orchestration/orchestration-federation-start-params'
 import type { Worktree } from '../../../../shared/worktree/types'
+import { reserveRemoteAttachmentWorkspace } from '../db/worker-dispatch/worker-workspace-exclusivity'
 
 const TERMINAL_ONLY_MESSAGE = 'A federated worker starts a terminal agent only.'
 
@@ -87,6 +88,9 @@ export async function launchFederatedWorkerAgent(args: {
           onStartupTerminalCreated: (terminal) => {
             terminalCreation = terminal
           },
+          // Held from publication, before provisioning, as a local start's new workspace is.
+          onWorkspaceCreated: (worktreeId) =>
+            reserveRemoteAttachmentWorkspace(db, params.dispatchId, worktreeId),
           repoSelector: repo,
           ...(await resolveWorkerWorktreeName(runtime, repo, params.name)),
           baseBranch: params.baseBranch,

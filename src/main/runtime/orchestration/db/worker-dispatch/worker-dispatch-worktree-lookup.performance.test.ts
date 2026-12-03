@@ -6,6 +6,7 @@ import {
   WORKSPACE_MADE_FOR_WORKER_SQL,
   workspaceMadeForWorker
 } from '../../../rpc/methods/orchestration/worker/release/chat-worker-release-sleep'
+import { WORKSPACE_HOLDERS_SQL } from './worker-workspace-exclusivity'
 
 function planDetails(db: OrchestrationDb, sql: string, ...params: string[]): string[] {
   return db.db
@@ -69,5 +70,23 @@ describe('worker_dispatches worktree lookup performance contract', () => {
     expect(workspaceMadeForWorker(db, targetDispatch.id, targetWt)).toBe(true)
     insertWorker.run('ctx_other', targetWt, '[]', '{}')
     expect(workspaceMadeForWorker(db, targetDispatch.id, targetWt)).toBe(false)
+  })
+
+  it('finds workspace holders by worktree index, reading terminal rows by owner', () => {
+    const db = new OrchestrationDb(':memory:')
+    dbs.push(db)
+    const details = planDetails(db, WORKSPACE_HOLDERS_SQL, 'repo::/wt/target', 'repo::/wt/target')
+    expect(details).toContain(
+      'SEARCH worker_dispatches USING INDEX idx_worker_dispatches_worktree (<expr>=?)'
+    )
+    expect(
+      details.some((line) =>
+        line.endsWith('USING INDEX idx_remote_dispatch_attachments_worktree (worktree_id=?)')
+      )
+    ).toBe(true)
+    // The union of both holder kinds is read back from memory; no table is scanned.
+    expect(
+      details.filter((line) => line.startsWith('SCAN ') && !line.startsWith('SCAN (subquery'))
+    ).toEqual([])
   })
 })

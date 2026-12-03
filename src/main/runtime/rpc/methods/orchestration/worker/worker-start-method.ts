@@ -32,6 +32,7 @@ import type { WorkerStartInput } from './start/worker-start-input'
 import { withTerminalUsage } from './start/worker-start-terminal-usage'
 import { snapshotCoordinatorChatPermission } from './start/worker-chat-permission'
 import { prepareWorkerQuestionLink } from './start/worker-question-link'
+import { startedWithExclusiveWorkspace } from '../../../../orchestration/db/worker-dispatch/worker-workspace-exclusivity'
 
 type WorkerStartContext = Pick<
   RpcContext,
@@ -154,6 +155,19 @@ export async function prepareWorkerStart(
     throw new OrchestrationError(
       'invalid_argument',
       '--timeout-ms is too large for worker-start transport grace; the derived timeout must fit within the timer limit.'
+    )
+  }
+  // Every route, a server that owns its workers included, passes here before anything is placed.
+  if (
+    params.on &&
+    (params.exclusiveWorkspace ||
+      (params.retryOf &&
+        startedWithExclusiveWorkspace(runtime.getOrchestrationDb(), params.retryOf)))
+  ) {
+    throw new OrchestrationError(
+      'invalid_argument',
+      "--exclusive-workspace, and a retry of a worker started with it, can't use --on: the workspace is held on the Orca that runs the worker, so run worker-start there. No effects were applied.",
+      { effectsApplied: false }
     )
   }
   if (params.on && params.terminal?.startsWith(ORCA_SESSION_ADDRESS_PREFIX)) {

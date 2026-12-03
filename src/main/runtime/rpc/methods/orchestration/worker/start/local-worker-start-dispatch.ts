@@ -13,6 +13,7 @@ import { qualifyLiveWorkerFollowUp } from './admission/worker-start-authority'
 import { prepareRetainedWorkerChat } from '../follow-up/worker-follow-up-placement'
 import { assertWorkerFollowUpUnclaimed } from '../../../../../orchestration/db/dispatch-context/worker-follow-up-lineage'
 import type { WorkerEffect } from './placement/worker-placement-topology'
+import { assertWorkspaceAdmits } from '../../../../../orchestration/db/worker-dispatch/worker-workspace-exclusivity'
 
 export function createLocalWorkerStartDispatch(
   {
@@ -48,6 +49,18 @@ export function createLocalWorkerStartDispatch(
     launchReceipt: OrchestrationWorkerLaunchReceipt
   }
 ) {
+  const workspaceAdmission = {
+    worktreeId: resolvedWorktreeId,
+    exclusive: params.exclusiveWorkspace === true,
+    reusedTerminalHandle: params.terminal
+  }
+  // Refused before a Run is bound. No await from here to the accepting transaction, which checks
+  // again on the runtime's one writer connection, so nothing can commit a holder in between.
+  assertWorkspaceAdmits(db, {
+    ...workspaceAdmission,
+    continuing: followUp?.of,
+    retryOf: params.retryOf
+  })
   const retainedRun = followUp?.retainedChat ? bindRun() : undefined
   if (retainedRun && followUp) {
     qualifyLiveWorkerFollowUp(
@@ -130,6 +143,10 @@ export function createLocalWorkerStartDispatch(
     taskCreatedByRunGeneration: run.consumer_generation,
     retryOf: params.retryOf,
     startOptions,
+    workspaceAdmission: {
+      ...workspaceAdmission,
+      reusedTerminalHandle: retained?.authority.handle ?? params.terminal
+    },
     runtimeEpoch: runtime.getRuntimeId(),
     mutationReceipt: orchestrationMutation,
     followUpOf: followUp?.of,
