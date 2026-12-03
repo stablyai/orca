@@ -6,7 +6,7 @@ import { TOGGLE_FLOATING_TERMINAL_EVENT } from '@/components/floating-terminal/w
 import { subscribeToUnpairedDeviceAuthNotification } from '../../components/mobile/pairing/unpaired-device-auth-notification'
 import { translate } from '@/i18n/i18n'
 import { toast } from 'sonner'
-import { isWorkspaceWindow } from '@/lib/workspace/ownership/window-ownership-client'
+import { isMainWindow, isWorkspaceWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { useAppStore } from '../../store/index'
 import { showWorkspaceListThen } from '../../components/app-rail/app-rail-navigation'
 import { openPluginInstallLink } from '../../store/plugins/navigation/plugin-preview-request'
@@ -149,7 +149,7 @@ export function registerSettingsAndSidebarIpcBridge(unsubs: (() => void)[]): voi
     window.api.ui.onStateChanged((ui) => {
       useAppStore
         .getState()
-        .hydratePersistedUI(isWorkspaceWindow() ? { ...ui, activeView: 'terminal' } : ui, 'sync')
+        .hydratePersistedUI(!isMainWindow() ? { ...ui, activeView: 'terminal' } : ui, 'sync')
     })
   )
 

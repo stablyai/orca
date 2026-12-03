@@ -3,10 +3,8 @@ import {
   dialog,
   type BrowserWindow,
   type MessageBoxOptions,
-  type MessageBoxReturnValue,
-  type WebContents
+  type MessageBoxReturnValue
 } from 'electron'
-import { isNativeBrowserPopupWindow } from '../../browser/guest-lifecycle/popups/presentation/native-browser-popup-windows'
 import type { UpdateCheckOptions } from '../../../shared/updater/update-status-types'
 import type { AppMenuQuitHandlers } from '../../menu/app-menu-quit-item'
 import type { createWebContentsTimedFlag } from './web-contents-timed-flag'
@@ -28,12 +26,7 @@ import {
   safelyRevealWindow
 } from '../../window/activation/focus-existing-window'
 import { mainProcessState as state } from '../main-process-state'
-import {
-  appWindows,
-  focusedFullWindow,
-  mainWindow,
-  windowOfSender
-} from '../../window/app-window-registry'
+import { appWindows, mainWindow } from '../../window/app-window-registry'
 import { quitTeardownStartGate } from '../quit/quit-teardown-start-gate'
 import { markUserQuitWindowClose } from '../../window/main-window/user-quit-window-close'
 import { isBlockingInstallDirAclRepairInFlight } from '../windows-install-permissions/windows-install-dir-acl-recovery'
@@ -45,6 +38,7 @@ import { isHoldingForNewerProtocolDaemon } from '../../daemon/providers/routing/
 import { getDaemonProvider } from '../../daemon/providers/lifecycle/daemon-provider-state'
 import type { MainWindowOpenOptions } from '../../window/main-window/main-window-contracts'
 import type { DesktopActivationRequest } from '../serve-launch/serve-desktop-activation'
+import type { OpenInMainWindowRequest } from '../../../shared/window-ownership/main-window-view-request'
 import { setAppWindowOpenSettingsHandler } from '../../window/app-window-chrome-ipc'
 import { setSelectWorkspaceMainWindowOpener } from '../../window/ownership/workspace-selection'
 
@@ -117,12 +111,46 @@ function sendOneShotToMainWindow(
   return true
 }
 
-export function openSettingsFromSystemMenu(): void {
-  if (
-    sendOneShotToMainWindow('ui:openSettings', state.pendingOpenSettings, Number.POSITIVE_INFINITY)
-  ) {
+/** Shows or opens the main window and routes an app-wide view (Settings, Tasks, Automations, etc.) to it. */
+export async function openAppViewInMainWindow(request: OpenInMainWindowRequest): Promise<boolean> {
+  if (isWindowRevealBlocked()) {
+    return false
+  }
+  let target = mainWindow()
+  let created = false
+  if (target) {
+    safelyRevealWindow(target)
+  } else if (!isQuittingForUpdate() && !isBlockingInstallDirAclRepairInFlight()) {
+    try {
+      target = await openWindow()
+      created = true
+    } catch (error: unknown) {
+      console.warn('[window] Failed to open main window', error)
+      return false
+    }
+  }
+  if (!target || target.isDestroyed() || target.webContents.isDestroyed()) {
+    return false
+  }
+  const webContentsId = target.webContents.id
+  if (created || target.webContents.isLoadingMainFrame()) {
+    state.pendingOpenMainView.set(webContentsId, request)
+  } else {
+    state.pendingOpenMainView.clear(webContentsId)
+    target.webContents.send('ui:openMainView', request)
+  }
+  if (request.view === 'settings') {
     recordCrashBreadcrumb('settings_opened')
   }
+  return true
+}
+
+export function consumePendingOpenMainView(webContentsId: number): OpenInMainWindowRequest | null {
+  return state.pendingOpenMainView.consume(webContentsId)
+}
+
+export function openSettingsFromSystemMenu(): void {
+  void openAppViewInMainWindow({ view: 'settings' })
 }
 
 /** On serve, user Quit closes desktop windows while paired clients keep the server (#15537); signals/supervisor/updates still quit the process. */
@@ -303,37 +331,9 @@ export function createSystemTrayDeferred(
   }
 }
 
-function resolveMenuTargetRenderer(targetWindow?: BrowserWindow | null): WebContents | undefined {
-  if (isWindowRevealBlocked()) {
-    return undefined
-  }
-  const invokingWindow = targetWindow && !targetWindow.isDestroyed() ? targetWindow : undefined
-  const isCompanion =
-    invokingWindow && windowOfSender(invokingWindow.webContents)?.trust === 'companion'
-  if (invokingWindow && !isCompanion && !isNativeBrowserPopupWindow(invokingWindow)) {
-    return invokingWindow.webContents
-  }
-  const fallback = focusedFullWindow()?.window ?? mainWindow()
-  if (!fallback) {
-    return undefined
-  }
-  // Why: companion windows, browser popups, and windowless menu clicks need a full window.
-  safelyRevealWindow(fallback)
-  return fallback.webContents
-}
-
-export function sendOpenFeatureTour(targetWindow?: BrowserWindow | null): void {
-  resolveMenuTargetRenderer(targetWindow)?.send('ui:openFeatureTour')
-}
-
-export function sendOpenSetupGuide(targetWindow?: BrowserWindow | null): void {
-  resolveMenuTargetRenderer(targetWindow)?.send('ui:openSetupGuide')
-}
-
-export function sendOpenCrashReport(targetWindow?: BrowserWindow | null): void {
-  resolveMenuTargetRenderer(targetWindow)?.send('ui:openCrashReport')
-}
-
-export function sendOpenWorktreePalette(targetWindow?: BrowserWindow | null): void {
-  resolveMenuTargetRenderer(targetWindow)?.send('ui:toggleWorktreePalette', { openOnly: true })
-}
+export {
+  sendOpenCrashReport,
+  sendOpenFeatureTour,
+  sendOpenSetupGuide,
+  sendOpenWorktreePalette
+} from './main-window-menu-overlays'

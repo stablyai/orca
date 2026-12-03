@@ -32,6 +32,8 @@ type SidebarHeaderProps = {
   /** Only with Bots present, so the sidebar never folds down to nothing. */
   collapsible?: boolean
   projectsCollapseTarget?: React.Ref<HTMLDivElement>
+  /** True inside a project window: shows Workspaces title and hides app-wide controls. */
+  projectScoped?: boolean
 }
 
 const SidebarHeader = React.memo(function SidebarHeader({
@@ -41,7 +43,8 @@ const SidebarHeader = React.memo(function SidebarHeader({
   onWorkspaceBoardMenuOpenChange,
   activityOptionsTarget,
   collapsible = false,
-  projectsCollapseTarget
+  projectsCollapseTarget,
+  projectScoped = false
 }: SidebarHeaderProps) {
   const t = useTranslate()
   // Subscribe this memoized header to locale changes before using translate().
@@ -68,10 +71,10 @@ const SidebarHeader = React.memo(function SidebarHeader({
     (s) => collapsible && s.collapsedGroups.has(PROJECTS_SECTION_GROUP_KEY)
   )
   const toggleCollapsedGroup = useAppStore((s) => s.toggleCollapsedGroup)
-  const inboxShowing = activityInbox && agentsViewActive
+  const inboxShowing = !projectScoped && activityInbox && agentsViewActive
   const sidebarTitle = inboxShowing
     ? t('appRail.activity', 'Activity')
-    : groupBy === 'repo'
+    : !projectScoped && groupBy === 'repo'
       ? t('dashboard.sidebar.projects', 'Projects')
       : t('dashboard.sidebar.workspaces', 'Workspaces')
   const activityLabel = t(
@@ -108,7 +111,7 @@ const SidebarHeader = React.memo(function SidebarHeader({
 
       actions={
         <>
-          {activityInbox ? null : (
+          {activityInbox || projectScoped ? null : (
             <Popover
               open={introOpen}
               onOpenChange={(open) => {
@@ -166,6 +169,7 @@ const SidebarHeader = React.memo(function SidebarHeader({
             agentsViewActive={agentsViewActive}
             inboxShowing={inboxShowing}
             activityOptionsTarget={activityOptionsTarget}
+            projectScoped={projectScoped}
           />
         </>
       }

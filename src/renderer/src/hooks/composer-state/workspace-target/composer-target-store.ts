@@ -4,6 +4,9 @@ import { useAppStore } from '@/store/index'
 import { useShallow } from 'zustand/react/shallow'
 import { getNewWorkspaceDialogEligibleRepos } from '../../../../../shared/new-workspace/new-workspace-dialog-repo'
 import { resolveComposerSeedRepoId } from '@/lib/workspace/creation/new-workspace-composer-repo'
+import { findProjectWindowRepo } from '@/lib/workspace/creation/project-window-create-target'
+import { useCurrentWindowProjectClaim } from '@/lib/workspace/ownership/window-ownership-client'
+import { getHeaderCreateWorkspaceTarget } from '@/components/sidebar/worktree-list/rows/header-create-workspace-target'
 import { buildExecutionHostRegistry } from '../../../../../shared/execution-host/execution-host-registry'
 import { getHostDisplayLabelOverrides } from '../../../../../shared/execution-host/host-setting-overrides'
 import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
@@ -157,10 +160,28 @@ export function useComposerTargetStore(options: ComposerStateInput, decisions: C
     [hostOptions]
   )
 
+  const projectWindowClaim = useCurrentWindowProjectClaim()
+  const effectiveActiveRepoId = projectWindowClaim?.repoId ?? activeRepoId
+
   const seedActiveRepoId = useMemo(
-    () => resolveComposerSeedRepoId(repos, eligibleRepos, activeRepoId, runtimeEnvironments),
-    [repos, eligibleRepos, activeRepoId, runtimeEnvironments]
+    () =>
+      resolveComposerSeedRepoId(repos, eligibleRepos, effectiveActiveRepoId, runtimeEnvironments),
+    [repos, eligibleRepos, effectiveActiveRepoId, runtimeEnvironments]
   )
+
+  const resolvedInitialWorkspaceTarget = useMemo(() => {
+    if (initialWorkspaceTarget || initialRepoId || !projectWindowClaim) {
+      return initialWorkspaceTarget
+    }
+    const repo = findProjectWindowRepo(repos, projectWindowClaim)
+    if (!repo) {
+      return initialWorkspaceTarget
+    }
+    return (
+      getHeaderCreateWorkspaceTarget(repo, repos, projectHostSetups).initialWorkspaceTarget ??
+      initialWorkspaceTarget
+    )
+  }, [initialWorkspaceTarget, initialRepoId, projectWindowClaim, repos, projectHostSetups])
 
   return {
     initialRepoId,
@@ -171,7 +192,7 @@ export function useComposerTargetStore(options: ComposerStateInput, decisions: C
     initialLinkedWorkItem,
     initialGitHubWorkItem,
     initialTaskSourceContext,
-    initialWorkspaceTarget,
+    initialWorkspaceTarget: resolvedInitialWorkspaceTarget,
     initialWorkspaceStatus,
     initialBaseBranch,
     initialParentWorktreeId,

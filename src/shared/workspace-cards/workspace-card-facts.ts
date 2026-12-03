@@ -101,6 +101,8 @@ export type WorkspaceCardFacts = {
     compactLine: boolean
     /** A line on another paired server than its bot's: that server's name, in place of the host mark. */
     lineHostLabel: string | null
+    /** Non-null when this row is a marker pointing at another window owning the workspace. */
+    windowMarkerLabel?: string | null
   }
   options: {
     style: WorkspaceCardStyle

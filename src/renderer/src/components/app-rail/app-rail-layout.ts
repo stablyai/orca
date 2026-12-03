@@ -1,3 +1,4 @@
+import { isProjectWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import type { UISlice } from '@/store/slices/ui/ui-slice-contract'
 
@@ -10,7 +11,8 @@ export const WORKSPACE_LIST_REGION_ID = 'workspace-list-region'
 type AppRailSettingsState = { settings: Pick<GlobalSettings, 'experimentalAppRail'> | null }
 
 export function selectAppRailVisible(state: AppRailSettingsState): boolean {
-  return state.settings?.experimentalAppRail === true
+  // Project windows keep a project-scoped sidebar without the app-wide navigation rail (plan §1.3).
+  return !isProjectWindow() && state.settings?.experimentalAppRail === true
 }
 
 export function selectAppRailWidth(state: AppRailSettingsState): number {

@@ -1,6 +1,7 @@
 import React from 'react'
 import { useAppStore } from '@/store'
 import { selectDrawsWorktreeCardV2 } from '@/store/appearance/worktree-card-style'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
 import { createLineageToggleHandlerCache } from '../../workspace-card/identity/worktree-lineage-toggle-handler-cache'
 import { buildLineageRowProjection } from '../listing/lineage-row-projection'
 import type { WorktreeItemRow } from '../listing/renderable-rows'
@@ -9,6 +10,8 @@ import { LineageGuides } from './lineage-guides'
 
 const noop = (): void => {}
 const rowContext: Omit<WorktreeItemRowContext, 'settings' | 'getLineageToggleHandler'> = {
+  defaultHostId: LOCAL_EXECUTION_HOST_ID,
+  ownershipSnapshot: { claims: [], ownerByWorkspace: {} },
   groupBy: 'repo',
   groupKeyByRowKey: new Map(),
   groupIndexByRowKey: new Map(),

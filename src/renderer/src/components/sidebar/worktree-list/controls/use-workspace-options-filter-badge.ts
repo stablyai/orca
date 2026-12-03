@@ -1,4 +1,5 @@
 import { useMemo } from 'react'
+import { isProjectWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { useAppStore } from '@/store'
 import { summarizeActiveWorkspaceFilters } from '../../../../../../shared/workspace-view/workspace-row-filters'
 import { isRepoHidden } from '../../../../../../shared/project/catalog/hidden-projects'
@@ -9,9 +10,10 @@ export function useWorkspaceOptionsFilterBadge(): {
   activeFilterCount: number
   showClearProjectFilter: boolean
 } {
+  const projectScoped = isProjectWindow()
   const filterState = useAppStore(selectSidebarFilterState)
   const repos = useAppStore((s) => s.repos)
-  const hasProjectSelection = filterState.filterRepoIds.length > 0
+  const hasProjectSelection = !projectScoped && filterState.filterRepoIds.length > 0
   const { listedRepoIds, hiddenRepoIds } = useMemo(() => {
     const listedRepoIds: string[] = []
     const hiddenRepoIds = new Set<string>()
@@ -35,7 +37,7 @@ export function useWorkspaceOptionsFilterBadge(): {
   return useMemo(() => {
     const { activeFilterCount, projectFilterCount, selectedRepoCount } =
       summarizeActiveWorkspaceFilters(
-        sidebarWorkspaceRowFilters(filterState),
+        sidebarWorkspaceRowFilters(filterState, { ignoreProjectAndHost: projectScoped }),
         listedRepoIds,
         (id) => hiddenRepoIds.has(id)
       )
@@ -43,7 +45,9 @@ export function useWorkspaceOptionsFilterBadge(): {
       hasAnyFilter: activeFilterCount > 0,
       activeFilterCount,
       showClearProjectFilter:
-        projectFilterCount > 0 && (listedRepoIds.length <= 1 || selectedRepoCount === 0)
+        !projectScoped &&
+        projectFilterCount > 0 &&
+        (listedRepoIds.length <= 1 || selectedRepoCount === 0)
     }
-  }, [filterState, listedRepoIds, hiddenRepoIds])
+  }, [filterState, listedRepoIds, hiddenRepoIds, projectScoped])
 }
