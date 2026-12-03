@@ -146,14 +146,14 @@ describe.skipIf(process.platform === 'win32')('orcad release archive', () => {
     const payload = Buffer.alloc(1024 * 1024, 0xa5)
     const fixture = await stageFixture(await buildSampleTarball('x64', { payload }))
     const probe = await open(join(await makeTempDir(), 'probe'), 'wx')
-    const prototype = Object.getPrototypeOf(probe) as {
+    const prototype: {
       write(
         bytes: Uint8Array,
         offset?: number,
         length?: number,
         position?: number | null
       ): Promise<{ bytesWritten: number }>
-    }
+    } = Object.getPrototypeOf(probe)
     const write = prototype.write
     await probe.close()
     const shortWrites = vi.spyOn(prototype, 'write').mockImplementation(function (
