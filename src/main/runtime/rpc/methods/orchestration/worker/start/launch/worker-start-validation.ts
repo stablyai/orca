@@ -119,6 +119,8 @@ export async function prepareLocalWorkerStart(args: {
     agent: params.agent,
     model: params.model,
     effort: params.effort,
+    fast: params.fast,
+    serviceTier: params.serviceTier,
     inheritedLaunchPreferences: params.inheritedLaunchPreferences,
     missingAgentMessage: 'A configured --agent is required when worker-start creates a terminal.'
   })
@@ -179,6 +181,8 @@ async function resolveWorkerStartAgent(args: {
   agent?: string
   model?: string
   effort?: string
+  fast?: boolean
+  serviceTier?: string
   inheritedLaunchPreferences?: boolean
   missingAgentMessage: string
 }): Promise<{ agent: TuiAgent | undefined; launch: WorkerStartLaunch }> {
@@ -221,6 +225,8 @@ async function resolveWorkerStartAgent(args: {
         ...(args.surface ? { surface: args.surface } : {}),
         model: args.model,
         effort: args.effort,
+        fast: args.fast,
+        serviceTier: args.serviceTier,
         inheritedLaunchPreferences: args.inheritedLaunchPreferences
       })
     }

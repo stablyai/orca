@@ -18,6 +18,8 @@ export type OrchestrationWorkerLaunchSelection = {
   agent: TuiAgent | null
   model: string | null
   effort: string | null
+  fastMode?: string | null
+  serviceTier?: string | null
 }
 
 export type OrchestrationWorkerLaunchReceipt = {
@@ -29,11 +31,15 @@ export function createWorkerLaunchReceipt(args: {
   agent: TuiAgent | null
   model?: string
   effort?: string
+  fastMode?: string
+  serviceTier?: string
 }): OrchestrationWorkerLaunchReceipt {
-  const selection = {
+  const selection: OrchestrationWorkerLaunchSelection = {
     agent: args.agent,
     model: args.model ?? null,
-    effort: args.effort ?? null
+    effort: args.effort ?? null,
+    ...(args.fastMode !== undefined ? { fastMode: args.fastMode } : {}),
+    ...(args.serviceTier !== undefined ? { serviceTier: args.serviceTier } : {})
   }
   return { requested: selection, effective: { ...selection } }
 }
@@ -48,7 +54,9 @@ export function structuredWorkerLaunchReceipt(
     effective: {
       ...(receipt.effective ?? receipt.requested),
       model: options?.model ?? null,
-      effort: options?.effort ?? null
+      effort: options?.effort ?? null,
+      ...(options?.fastMode !== undefined ? { fastMode: options.fastMode } : {}),
+      ...(options?.serviceTier !== undefined ? { serviceTier: options.serviceTier } : {})
     }
   }
 }
@@ -144,6 +152,8 @@ export function resolveWorkerLaunchPreferences(args: {
   surface?: AgentLaunchSurface
   model?: string
   effort?: string
+  fast?: boolean
+  serviceTier?: string
   inheritedLaunchPreferences?: boolean
 }): {
   preferences: AgentLaunchPreferences | undefined
@@ -172,11 +182,13 @@ export function assertWorkerLaunchPreferencesCreateTerminal(args: {
   terminal?: string
   model?: string
   effort?: string
+  fast?: boolean
+  serviceTier?: string
 }): void {
-  if (args.terminal && (args.model || args.effort)) {
+  if (args.terminal && (args.model || args.effort || args.fast || args.serviceTier)) {
     throw new OrchestrationError(
       'invalid_argument',
-      '--model and --effort cannot be applied when reusing an existing terminal.'
+      '--model, --effort, --fast, and --service-tier cannot be applied when reusing an existing terminal.'
     )
   }
 }

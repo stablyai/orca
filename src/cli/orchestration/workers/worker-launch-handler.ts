@@ -42,7 +42,9 @@ export const ORCHESTRATION_WORKER_LAUNCH_HANDLER: Record<string, CommandHandler>
     const terminal = getPresentStringFlag(flags, 'terminal')
     const model = getOptionalStringFlag(flags, 'model')
     const effort = getOptionalStringFlag(flags, 'effort')
-    if (model || effort) {
+    const fast = flags.has('fast')
+    const serviceTier = getOptionalStringFlag(flags, 'service-tier')
+    if (model || effort || fast || serviceTier) {
       const status = await client.call<RuntimeStatus>('status.get')
       if (
         !status.result.capabilities?.includes(
@@ -51,7 +53,7 @@ export const ORCHESTRATION_WORKER_LAUNCH_HANDLER: Record<string, CommandHandler>
       ) {
         throw new RuntimeClientError(
           'incompatible_runtime',
-          'The connected Orca runtime does not support worker model or effort overrides. Update or restart Orca and try again.'
+          'The connected Orca runtime does not support worker model, effort, or speed overrides. Update or restart Orca and try again.'
         )
       }
     }
@@ -84,6 +86,8 @@ export const ORCHESTRATION_WORKER_LAUNCH_HANDLER: Record<string, CommandHandler>
       agent: getOptionalStringFlag(flags, 'agent'),
       model,
       effort,
+      ...(fast ? { fast: true } : {}),
+      ...(serviceTier ? { serviceTier } : {}),
       terminal,
       retryOf: getOptionalStringFlag(flags, 'retry-of'),
       timeoutMs: getOptionalPositiveIntegerValueFlag(flags, 'timeout-ms'),
