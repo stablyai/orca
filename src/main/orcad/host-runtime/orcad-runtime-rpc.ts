@@ -1,4 +1,5 @@
 import { OrcaRuntimeRpcServer } from '../../runtime/rpc/server/runtime-rpc'
+import type { StartRemoteAgentHookInstall } from '../../agent-hooks/installation/managed-agent-hook-startup'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { OrcadOptions } from '../serve-startup/orcad-start-contract'
 import { resolveOrcadWebClientRoot } from '../serve-startup/orcad-command-arguments'
@@ -12,7 +13,7 @@ export function createOrcadRuntimeRpcServer(
   userDataPath: string,
   options: OrcadOptions,
   bindHost: string,
-  onRemoteRuntimeClientReady?: () => void
+  onRemoteRuntimeClientReady?: StartRemoteAgentHookInstall
 ): OrcaRuntimeRpcServer {
   clearDesktopRuntimeFallbackPort(userDataPath)
   return new OrcaRuntimeRpcServer({

@@ -20,7 +20,9 @@ export const AgentHookDecideParams = lazyZodSchema(() =>
   z
     .object({
       agent: z.string().max(64),
-      decision: z.enum(['granted', 'declined'])
+      decision: z.enum(['granted', 'declined']),
+      undoInstallId: z.string().length(36).optional()
     })
     .strict()
+    .refine((params) => params.undoInstallId === undefined || params.decision === 'declined')
 )

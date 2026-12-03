@@ -10,6 +10,8 @@ import { getRuntimeEnvironmentRevision } from '../environment-revisions/runtime-
 import { subscribeRuntimeEnvironment } from '../environment-revisions/runtime-environment-pairing-refresh'
 import { answerBrowserClientHostRequest } from '../../browser/client-hosting/browser-client-host-request-answer'
 import { readHostPRAutoRefreshCadence } from '@/store/github/refresh/remote-host-pr-auto-refresh-cadence-sync'
+import { AGENT_HOOK_TARGETS } from '../../../../../shared/agent-hook-listener/configuration/agent-hook-types'
+import { isAgentHookTarget } from '../../../../../shared/agent-hook-listener/configuration/agent-hook-consent'
 
 export type RuntimeClientEventSubscription = {
   unsubscribe: () => void
@@ -129,6 +131,13 @@ function isRuntimeClientEvent(
     message.type === 'peerMailReturned' ||
     message.type === 'mcpServersChanged' ||
     message.type === 'workspaceCleanupRunFinished' ||
+    (message.type === 'remoteAgentHooksAdded' &&
+      typeof message.installId === 'string' &&
+      message.installId.length === 36 &&
+      Array.isArray(message.agents) &&
+      message.agents.length > 0 &&
+      message.agents.length <= AGENT_HOOK_TARGETS.length &&
+      message.agents.every(isAgentHookTarget)) ||
     (message.type === 'agentCliUpdateFinished' && typeof message.agent === 'string')
   )
 }

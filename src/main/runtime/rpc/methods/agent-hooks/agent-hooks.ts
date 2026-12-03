@@ -45,7 +45,8 @@ export const AGENT_HOOK_METHODS = [
         statuses: await decidePairedClientAgentHooks(
           runtime.requireStore(),
           params.agent,
-          params.decision
+          params.decision,
+          params.undoInstallId
         )
       }
     }

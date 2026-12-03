@@ -9,7 +9,10 @@ import {
   isAgentStatusHooksEnabledForAgent,
   isAgentStatusHooksSwitchedOnForAgent
 } from '../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
-import { startHostManagedAgentHooks } from '../../agent-hooks/installation/managed-agent-hook-startup'
+import {
+  startHostManagedAgentHooks,
+  type StartRemoteAgentHookInstall
+} from '../../agent-hooks/installation/managed-agent-hook-startup'
 import { refreshInstalledOpenCodeStatusPlugins } from '../../opencode/status-hooks/opencode-status-plugin-startup-refresh'
 import type { ProfilePreferences } from '../../persistence/loading-store/profile-preferences/profile-preferences'
 import type { BackendServiceCleanup } from '../../backend/service-composition'
@@ -42,7 +45,10 @@ export function startOrcadManagedAgentHooks(
   store: Pick<ProfilePreferences, 'getSettings' | 'onSettingsChanged' | 'updateSettings'>,
   setStatusHooksEnabled: (enabled: boolean) => void,
   registerCleanup: (cleanup: BackendServiceCleanup) => void
-): { readinessPublished: () => void; onRemoteRuntimeClientReady?: () => void } {
+): {
+  readinessPublished: () => void
+  onRemoteRuntimeClientReady?: StartRemoteAgentHookInstall
+} {
   const published = Promise.withResolvers<void>()
   let stopping = false
   const agentView = getClaudeAgentViewService()

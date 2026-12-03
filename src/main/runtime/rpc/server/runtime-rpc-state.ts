@@ -200,10 +200,10 @@ export class RuntimeRpcState {
     this.runtime.configureNotificationDismissalStore(userDataPath)
   }
 
-  protected noteRemoteRuntimeClientReady(socket: AuthenticatedMobileSocket): void {
+  protected noteRemoteRuntimeClientReady(socket: AuthenticatedMobileSocket) {
     const observer = this.onRemoteRuntimeClientReady
-    if (!observer) {
-      return
+    if (!observer || socket.device.scope !== 'runtime') {
+      return undefined
     }
     const {
       device: { pairingReach },
@@ -215,8 +215,9 @@ export class RuntimeRpcState {
         transport.offComputer ||
         (pairingReach === 'network' && observer.includeForwardedPairings))
     ) {
-      observer.notify()
+      return observer.notify()
     }
+    return undefined
   }
 
   /** A passive watcher's requests are not use either, or opening one would reset the idle clock.

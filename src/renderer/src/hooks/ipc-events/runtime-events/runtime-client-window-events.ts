@@ -6,12 +6,21 @@ import { emitMcpServersChangedWindowEvent } from '@/lib/mcp-servers-changed-wind
 import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { noteRemoteAgentOrchestrationChanged } from '@/runtime/agent-orchestration/remote-agent-orchestration'
 import { noteRemoteActivityMarksChanged } from '@/runtime/activity-marks/activity-mark-host-reads'
+import { showRemoteAgentHookInstallToast } from '@/components/agent-hook-consent/remote-agent-hook-install-toast'
+import { useAppStore } from '@/store/index'
 
-/** Re-emits a server's events that renderer pages listen for as window events; true when handled. */
-export function emitRuntimeClientWindowEvent(
+/** Delivers scoped host events to the window's consumers. */
+export function handleRuntimeClientWindowEvent(
   environmentId: string,
   event: RuntimeClientEvent
 ): boolean {
+  if (event.type === 'remoteAgentHooksAdded') {
+    const host = useAppStore.getState().runtimeEnvironments.find(({ id }) => id === environmentId)
+    if (host) {
+      showRemoteAgentHookInstallToast(host, event)
+    }
+    return true
+  }
   if (event.type === 'automationsChanged') {
     // Why: without the environment the subscriber cannot attribute the changed authority.
     emitAutomationsChangedWindowEvent({

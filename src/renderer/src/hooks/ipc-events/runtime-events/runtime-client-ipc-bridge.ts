@@ -5,7 +5,7 @@ import {
 import { enqueueTerminalSideEffectBatch } from '@/components/terminal-pane/pty-transport/output/terminal-side-effect-facts-handler'
 import { emitPairedBotsChanged, emitPairedBotsStreamCameBack } from '@/lib/bot-host-listing'
 import { readBotChangeScopeWithItems } from '../../../../../shared/bots/bot-change-scope'
-import { emitRuntimeClientWindowEvent } from './runtime-client-window-events'
+import { handleRuntimeClientWindowEvent } from './runtime-client-window-events'
 import { applyHostWorkspaceRowEvent } from '../workspace-catalog/worktree-metadata-set-events'
 import { applyNativeChatLaunchDraftResolved } from '@/runtime/native-chat/launch-drafts/native-chat-launch-draft-runtime-resolution'
 import { getRuntimeEnvironmentRevision } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
@@ -126,7 +126,7 @@ export function registerRuntimeClientIpcBridge(
       useAppStore.getState().recheckAgentCliUpdates({ kind: 'environment', environmentId })
       return
     }
-    if (emitRuntimeClientWindowEvent(environmentId, event)) {
+    if (handleRuntimeClientWindowEvent(environmentId, event)) {
       return
     }
     if (event.type === 'botsChanged') {

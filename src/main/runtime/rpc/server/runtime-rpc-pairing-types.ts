@@ -1,4 +1,5 @@
 import type { OrcaRuntimeService } from '../../orca-runtime'
+import type { StartRemoteAgentHookInstall } from '../../../agent-hooks/installation/managed-agent-hook-startup'
 import type { RpcAnyMethodDeclaration } from '../core'
 import type { DeviceRegistry } from './pairing/device-registry'
 import type { E2EEKeypair } from './pairing/e2ee-keypair'
@@ -47,7 +48,7 @@ export type OrcaRuntimeRpcServerOptions = {
   // `orca serve` only: refuse public source addresses unless allowed (desktop listeners never filter).
   serveNetworkSources?: ServeNetworkSourceOptions
   onRemoteRuntimeClientReady?: {
-    notify: () => void
+    notify: StartRemoteAgentHookInstall
     includeForwardedPairings: boolean
   }
   webClientRoot?: string

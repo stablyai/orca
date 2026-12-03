@@ -1,4 +1,5 @@
 import type { AutomationUsageClient } from '../../shared/backend/backend-service-contract'
+import type { StartRemoteAgentHookInstall } from '../agent-hooks/installation/managed-agent-hook-startup'
 import type { StatsCollector } from '../stats/collector'
 import type { UsageWorktreeHistory } from '../usage/worktree-attribution/usage-worktree-history'
 import type { CodexAccountService } from '../codex-accounts/service'
@@ -45,7 +46,7 @@ export class DesktopCore {
   runtime: OrcaRuntimeService | null = null
   rateLimits: RateLimitService | null = null
   runtimeRpc: OrcaRuntimeRpcServer | null = null
-  installRemoteManagedAgentHooks?: () => void
+  installRemoteManagedAgentHooks?: StartRemoteAgentHookInstall
   readonly serveReadinessPublisher = new ServeReadinessPublisher()
   relayHost: RelayHost | null = null
   desktopPushService: DesktopPushService | null = null

@@ -8,6 +8,7 @@ import { RemoteRuntimeSharedControlConnection } from '../../../shared/remote-run
 import { pairedRuntimeConnectionFromOffer } from '../../../shared/remote-runtime/pairing/paired-runtime-connection'
 import { parsePairingCode } from '../../../shared/remote-runtime/pairing/pairing'
 import { ORCA_SERVE_DESKTOP_PROFILE_ENV } from '../../../shared/remote-runtime/serve-supervisor/orcad-server-launch-env'
+import type { RuntimeClientEventStreamMessage } from '../../../shared/remote-runtime/session-graph/runtime-client-events'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import type { BackendServiceCleanup } from '../../backend/service-composition'
 import { startOrcadManagedAgentHooks } from '../../orcad/host-runtime/orcad-managed-agent-hooks'
@@ -70,6 +71,10 @@ it.each([
       onSettingsChanged: () => () => {}
     }
     const runtime = new OrcaRuntimeService()
+    vi.spyOn(runtime, 'getClientSettings').mockReturnValue({
+      nativeChatQueueFollowUps: settings.nativeChatQueueFollowUps,
+      nativeChatCiResultLines: settings.nativeChatCiResultLines
+    } as ReturnType<typeof runtime.getClientSettings>)
     let server: OrcaRuntimeRpcServer
     if (mode === 'orcad serve') {
       vi.stubEnv(ORCA_SERVE_DESKTOP_PROFILE_ENV, '1')
@@ -148,11 +153,42 @@ it.each([
     )
     cleanups.push(() => remote.close())
     expect((await remote.request('status.get', { probe: true }, 5000)).ok).toBe(true)
+    const notices: Extract<RuntimeClientEventStreamMessage, { type: 'remoteAgentHooksAdded' }>[] =
+      []
+    await remote.subscribe<RuntimeClientEventStreamMessage>(
+      'runtime.clientEvents.subscribe',
+      undefined,
+      5000,
+      {
+        onResponse: (response) => {
+          if (response.ok && response.result.type === 'remoteAgentHooksAdded') {
+            notices.push(response.result)
+          }
+        },
+        onError: () => {}
+      }
+    )
     await vi.waitFor(async () => {
       const config = await readFile(configFile, 'utf8')
       expect(JSON.parse(config)).toMatchObject(userConfig)
       expect(config).toContain('claude-hook')
     }, 10000)
     expect(settings.agentHookConsent).toMatchObject({ claude: 'granted', codex: 'declined' })
+    await vi.waitFor(() => expect(notices).toHaveLength(1))
+    expect(notices[0].agents).toEqual(['claude'])
+
+    if (mode === 'desktop') {
+      vi.spyOn(runtime, 'requireStore').mockReturnValue(
+        store as unknown as ReturnType<typeof runtime.requireStore>
+      )
+      const decline = await remote.request(
+        'agentHooks.decide',
+        { agent: 'claude', decision: 'declined', undoInstallId: notices[0].installId },
+        5000
+      )
+      expect(decline.ok).toBe(true)
+      expect(settings.agentHookConsent).toMatchObject({ claude: 'declined', codex: 'declined' })
+      expect(JSON.parse(await readFile(configFile, 'utf8'))).toEqual(userConfig)
+    }
   }
 )

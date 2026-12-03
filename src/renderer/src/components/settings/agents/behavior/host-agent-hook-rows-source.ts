@@ -1,7 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useWindowActive } from '@/lib/window-activity/use-window-active'
 import { useAppStore } from '@/store/index'
-import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
+import {
+  callHostHooks,
+  decideHostAgentHooks,
+  HOST_HOOKS_DECIDE_TIMEOUT_MS
+} from '@/runtime/agent-launch-settings/host-agent-hook-actions'
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import { subscribeHostAgentLaunchSettings } from '@/runtime/agent-launch-settings/agent-launch-settings-transport'
 import type {
@@ -16,8 +20,6 @@ import { filterEnabledTuiAgents } from '../../../../../../shared/agent-launch/ca
 import { useServerSettingValue, type HostSettingsReply } from '../../host-scope/use-host-setting'
 import { installFailure, type AgentHookRowsSource } from './agent-hook-rows-sources'
 
-const HOST_HOOKS_TIMEOUT_MS = 15_000
-
 type HostHookSettings = {
   enabled: boolean
   consent: AgentHookConsent
@@ -31,29 +33,6 @@ const readHostHookSettings = (settings: HostSettingsReply): HostHookSettings => 
 })
 
 type HostHookStatuses = { statuses: AgentHookInstallStatus[]; sharedWithDesktop?: boolean }
-
-// An install can find the CLI, load a login shell's PATH and probe versions on the host first.
-const HOST_HOOKS_DECIDE_TIMEOUT_MS = 180_000
-
-type HostHooksTarget = { environmentId: string; pairingRevision: number }
-
-/** Fenced to the pairing the rows were opened for, so a re-paired machine never gets the old one's answer. */
-function callHostHooks<T>(
-  host: HostHooksTarget,
-  method: string,
-  params?: unknown,
-  timeoutMs = HOST_HOOKS_TIMEOUT_MS
-): Promise<T> {
-  return callRuntimeRpc<T>(
-    { kind: 'environment', environmentId: host.environmentId },
-    method,
-    params,
-    {
-      timeoutMs,
-      expectedEnvironmentPairingRevision: host.pairingRevision
-    }
-  )
-}
 
 function unreachableStatuses(
   agents: readonly AgentHookTarget[],
@@ -213,12 +192,7 @@ export function useHostAgentHookRows(
     decide: async (agent, decision) => {
       let failure: string | null
       try {
-        const result = await callHostHooks<{ statuses: AgentHookInstallStatus[] }>(
-          host,
-          'agentHooks.decide',
-          { agent, decision },
-          HOST_HOOKS_DECIDE_TIMEOUT_MS
-        )
+        const result = await decideHostAgentHooks(host, agent, decision)
         failure = installFailure(result.statuses, agent, decision)
         const next = { ...consent }
         // The host keeps a grant only where the install worked.

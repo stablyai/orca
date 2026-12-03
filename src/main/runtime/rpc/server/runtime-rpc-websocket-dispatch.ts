@@ -250,6 +250,10 @@ export class RuntimeRpcWebSocketDispatch extends RuntimeRpcMobileDevices {
         callerScope,
         clientCapabilities: caps,
         capabilitySource: authenticatedSocket?.capabilitySource,
+        remoteAgentHookInstall:
+          request.method === 'runtime.clientEvents.subscribe' && authenticatedSocket
+            ? this.noteRemoteRuntimeClientReady(authenticatedSocket)
+            : undefined,
         updateClientCapabilities:
           authenticatedSocket && device.scope === 'mobile'
             ? (next) => {

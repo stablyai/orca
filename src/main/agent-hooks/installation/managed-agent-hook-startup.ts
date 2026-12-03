@@ -7,9 +7,19 @@ import {
   withUnaskedAgentsGranted,
   type AgentHookConsent
 } from '../../../shared/agent-hook-listener/configuration/agent-hook-consent'
-import { AGENT_HOOK_TARGETS } from '../../../shared/agent-hook-listener/configuration/agent-hook-types'
+import {
+  AGENT_HOOK_TARGETS,
+  type AgentHookTarget
+} from '../../../shared/agent-hook-listener/configuration/agent-hook-types'
 import { recordManagedHookInstallFailure } from './install-telemetry'
 import type { installManagedAgentHooks } from './managed-agent-hook-controls'
+import {
+  beginRemoteAgentHookInstallNotice,
+  createRemoteAgentHookInstallNoticeSource,
+  type RemoteAgentHookInstallNoticeSource
+} from './remote-agent-hook-install-notice'
+
+export type StartRemoteAgentHookInstall = () => RemoteAgentHookInstallNoticeSource
 
 type StartupHookSettings = NonNullable<Parameters<typeof installManagedAgentHooks>[0]>
 
@@ -36,7 +46,7 @@ export function startHostManagedAgentHooks(
   }: Omit<StartupHookHost, 'getSettings' | 'writeConsent'> & {
     startAfter?: Promise<void>
   }
-): (() => void) | undefined {
+): StartRemoteAgentHookInstall | undefined {
   const host: StartupHookHost = {
     ...options,
     getSettings: () => store.getSettings(),
@@ -49,7 +59,10 @@ export function startHostManagedAgentHooks(
   return host.grantUnasked ? undefined : createRemoteManagedAgentHookInstaller(host, startup)
 }
 
-export function reconcileStartupManagedAgentHooks(host: StartupHookHost): Promise<void> {
+export function reconcileStartupManagedAgentHooks(
+  host: StartupHookHost,
+  onNewHooks?: (agents: AgentHookTarget[]) => void
+): Promise<void> {
   // Before the switch check: a server whose hooks are off today must still install once they're turned on.
   if (host.grantUnasked) {
     host.writeConsent(withUnaskedAgentsGranted(host.getSettings().agentHookConsent))
@@ -71,12 +84,31 @@ export function reconcileStartupManagedAgentHooks(host: StartupHookHost): Promis
       }
       adoption.adoptPresentAgentHooks(host, statuses)
       // Repairs only granted agents; undecided ones wait for the user's answer on the card.
-      await controls.installManagedAgentHooks(host.getSettings(), {
+      const results = await controls.installManagedAgentHooks(host.getSettings(), {
         shouldHydrateShellPath: host.shouldHydrateShellPath,
         onInstallError: recordManagedHookInstallFailure,
         shouldContinue: (agent) =>
           !host.isQuitting() && isAgentStatusHooksEnabledForAgent(host.getSettings(), agent)
       })
+      if (onNewHooks) {
+        // A failed or partial pre-install read cannot establish that Undo is safe.
+        const absent = new Set(
+          statuses
+            .filter((status) => status.state === 'not_installed' && !status.managedHooksPresent)
+            .map((status) => status.agent)
+        )
+        onNewHooks(
+          results
+            .filter(
+              (status) =>
+                status.state === 'installed' &&
+                status.managedHooksPresent &&
+                absent.has(status.agent) &&
+                isAgentStatusHooksEnabledForAgent(host.getSettings(), status.agent)
+            )
+            .map((status) => status.agent)
+        )
+      }
     })
     .catch((error: unknown) =>
       console.warn('[agent-hooks] failed to reconcile managed hooks on startup:', error)
@@ -86,29 +118,40 @@ export function reconcileStartupManagedAgentHooks(host: StartupHookHost): Promis
 function createRemoteManagedAgentHookInstaller(
   host: StartupHookHost,
   startup: Promise<void>
-): () => void {
-  let scheduled = false
+): StartRemoteAgentHookInstall {
+  let scheduled: RemoteAgentHookInstallNoticeSource | undefined
   return () => {
     if (scheduled) {
-      return
+      return scheduled
     }
-    scheduled = true
+    const { source, publish } = createRemoteAgentHookInstallNoticeSource()
+    scheduled = source
     // Let the authenticated connection finish before doing any settings or agent setup work.
-    setImmediate(() => {
-      void startup
-        .then(() => {
-          if (host.isQuitting()) {
-            return undefined
-          }
-          const settings = host.getSettings()
-          if (AGENT_HOOK_TARGETS.some((agent) => readAgentHookConsent(settings, agent) === null)) {
-            return reconcileStartupManagedAgentHooks({ ...host, grantUnasked: true })
-          }
+    void new Promise<void>((resolve) => setImmediate(resolve))
+      .then(() => startup)
+      .then(async () => {
+        if (host.isQuitting()) {
           return undefined
+        }
+        const settings = host.getSettings()
+        const unasked = AGENT_HOOK_TARGETS.filter(
+          (agent) => readAgentHookConsent(settings, agent) === null
+        )
+        if (unasked.length === 0) {
+          return undefined
+        }
+        const finishNotice = beginRemoteAgentHookInstallNotice(unasked)
+        let added: AgentHookTarget[] = []
+        await reconcileStartupManagedAgentHooks({ ...host, grantUnasked: true }, (agents) => {
+          added = agents
         })
-        .catch((error: unknown) => {
-          console.warn('[agent-hooks] failed to grant hooks for a remote connection:', error)
-        })
-    })
+        return finishNotice(added)
+      })
+      .then(publish)
+      .catch((error: unknown) => {
+        console.warn('[agent-hooks] failed to grant hooks for a remote connection:', error)
+        publish(undefined)
+      })
+    return scheduled
   }
 }

@@ -18,6 +18,7 @@ export type RpcDispatchStreamingOptions = Pick<
   | 'clientKind'
   | 'clientCapabilities'
   | 'capabilitySource'
+  | 'remoteAgentHookInstall'
   | 'updateClientCapabilities'
   | 'pairing'
   | 'pairingDirectEndpoints'
@@ -76,6 +77,7 @@ export function rpcContextFromTransport(
     callerScope: options?.callerScope,
     clientCapabilities: options?.clientCapabilities,
     capabilitySource: options?.capabilitySource,
+    remoteAgentHookInstall: options?.remoteAgentHookInstall,
     updateClientCapabilities: options?.updateClientCapabilities,
     authenticatedCallerFingerprint: options?.authenticatedCallerFingerprint,
     pairing: options?.pairing,

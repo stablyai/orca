@@ -79,9 +79,11 @@ export const CLIENT_EVENT_METHODS = [
 
         const seq = ++clientEventSubscriptionSeq
         const subscriptionId = `runtime-client-events-${connectionId ?? 'inproc'}-${seq}`
+        let unsubscribeHookInstall: (() => void) | undefined
         runtime.registerSubscriptionCleanup(
           subscriptionId,
           () => {
+            unsubscribeHookInstall?.()
             unsubscribe()
             unregisterHostVolunteer?.()
             unregisterCardRenderer?.()
@@ -113,6 +115,15 @@ export const CLIENT_EVENT_METHODS = [
             sshStates,
             nativeChatQueueFollowUps: settings.nativeChatQueueFollowUps,
             nativeChatCiResultLines: settings.nativeChatCiResultLines
+          }
+        })
+        unsubscribeHookInstall = ctx.remoteAgentHookInstall?.subscribe((install) => {
+          if (install.agents.size > 0) {
+            emit({
+              type: 'remoteAgentHooksAdded',
+              installId: install.id,
+              agents: [...install.agents]
+            })
           }
         })
       })

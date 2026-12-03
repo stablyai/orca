@@ -15,6 +15,7 @@ import type { WorkspaceMetadataSet } from '../../worktree/metadata/workspace-met
 import type { SidebarInputsChangedEvent } from '../../sidebar-list/feed/sidebar-inputs-feed-contract'
 import type { BrowserClientHostRequestEvent } from '../../browser/client-hosting/browser-client-host-request-protocol'
 import type { WorkspaceCleanupRunFinishedEvent } from '../../workspace-cleanup/workspace-cleanup-run'
+import type { AgentHookTarget } from '../../agent-hook-listener/configuration/agent-hook-types'
 
 export type RuntimeClientEvent =
   | {
@@ -47,6 +48,7 @@ export type RuntimeClientEvent =
   | { type: 'relayHostsChanged' }
   /** An update of the user's own agent CLI on this host finished; clients check again. */
   | { type: 'agentCliUpdateFinished'; agent: string }
+  | { type: 'remoteAgentHooksAdded'; installId: string; agents: AgentHookTarget[] }
   /** A relayed server's agent rows changed (coalesced); phones re-read mobileRelay.hosts.worktrees. */
   | { type: 'relayHostRowsChanged'; hostId: `runtime:${string}` }
   /** A desktop PR refresh found this checkout's PR (or its absence) changed; phones re-read it. */

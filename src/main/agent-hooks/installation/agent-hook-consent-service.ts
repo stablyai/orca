@@ -25,6 +25,7 @@ import { adoptPresentAgentHooks } from './agent-hook-consent-adoption'
 import { readManagedAgentHookStatusesOffMain } from './managed-agent-hook-status-reads'
 import { recordManagedHookInstallFailure } from './install-telemetry'
 import { installManagedAgentHooks, removeManagedAgentHooks } from './managed-agent-hook-controls'
+import { supersedeRemoteAgentHookInstall } from './remote-agent-hook-install-notice'
 
 export type ConsentServiceStore = {
   getSettings: () => Partial<
@@ -130,12 +131,18 @@ export function createAgentHookConsentService(
   let queue: Promise<unknown> = Promise.resolve()
   function decide(
     agents: readonly AgentHookTarget[],
-    decision: AgentHookConsentDecision
+    decision: AgentHookConsentDecision,
+    undoInstallId?: string
   ): Promise<AgentHookInstallStatus[]> {
-    const next = queue.then(
-      () => applyDecision(agents, decision),
-      () => applyDecision(agents, decision)
-    )
+    const next = queue.then(() => {
+      const applicable = agents.filter(
+        (agent) =>
+          (undoInstallId === undefined ||
+            readAgentHookConsent(store.getSettings(), agent) === 'granted') &&
+          supersedeRemoteAgentHookInstall(agent, undoInstallId)
+      )
+      return applicable.length > 0 ? applyDecision(applicable, decision) : []
+    })
     queue = next.catch(() => undefined)
     return next
   }

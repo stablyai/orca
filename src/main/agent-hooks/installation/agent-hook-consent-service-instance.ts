@@ -39,10 +39,11 @@ export function loadAgentHookConsentService(
 export async function decidePairedClientAgentHooks(
   store: HostStore,
   agent: AgentHookTarget,
-  decision: AgentHookConsentDecision
+  decision: AgentHookConsentDecision,
+  undoInstallId?: string
 ): Promise<AgentHookInstallStatus[]> {
   const service = await loadAgentHookConsentService(store, {
     shouldHydrateShellPath: getAppEnvironment().isPackaged()
   })
-  return service.decide([agent], decision)
+  return service.decide([agent], decision, undoInstallId)
 }
