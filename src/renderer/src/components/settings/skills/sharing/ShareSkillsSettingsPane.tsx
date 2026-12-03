@@ -144,7 +144,7 @@ export function ShareSkillsSettingsPane({
               'auto.components.settings.shareSkills.showButtonDescription',
               'Show the Skills shortcut in the sidebar.'
             )}
-            scope="this-computer"
+            setting="showSkillsButton"
             checked={settings?.showSkillsButton === true}
             onChange={() => void updateSettings({ showSkillsButton: !settings?.showSkillsButton })}
           />

@@ -36,6 +36,7 @@ const HostOwnedSettingsSchema = z.object({
   // Retired with Orca's Antigravity server; still accepted so older clients' updates don't fail.
   antigravityGoogleSignIn: z.enum(['auto', 'agy', 'orca']),
   antigravityServerAutoUpdateEnabled: z.boolean(),
+  artifactSharingEnabled: z.boolean(),
   agentSkillSharingEnabled: z.boolean(),
   nestedWorkerMaxDepth: z.number().int().min(1),
   orchestrationWorkerAutoReleaseEnabled: z.boolean()
@@ -65,6 +66,7 @@ const HOST_OWNED_SETTING_FALLBACKS: HostOwnedSettings = {
   terminalUseSeparateLightTheme: true,
   antigravityGoogleSignIn: 'auto',
   antigravityServerAutoUpdateEnabled: true,
+  artifactSharingEnabled: false,
   agentSkillSharingEnabled: false,
   nestedWorkerMaxDepth: NESTED_WORKER_MAX_DEPTH_DEFAULT,
   orchestrationWorkerAutoReleaseEnabled: true
@@ -73,7 +75,7 @@ const HOST_OWNED_SETTING_FALLBACKS: HostOwnedSettings = {
 export const HOST_OWNED_SETTING_KEYS = HostOwnedSettingsSchema.keyof().options
 
 /** A host without the service behind one of these leaves it out of its reply. */
-export type WithholdableHostOwnedSettingKey = 'agentSkillSharingEnabled'
+export type WithholdableHostOwnedSettingKey = 'artifactSharingEnabled' | 'agentSkillSharingEnabled'
 
 /** What a host reports: every key it has, each one it also accepts listed in `hostSettingWrites`. */
 export type ReportedHostOwnedSettings = Omit<HostOwnedSettings, WithholdableHostOwnedSettingKey> &
@@ -81,8 +83,9 @@ export type ReportedHostOwnedSettings = Omit<HostOwnedSettings, WithholdableHost
     hostSettingWrites: HostOwnedSettingKey[]
   }
 
-/** These limit what agents and the CLI may do, so only a paired Orca desktop app may change them. */
+/** These limit what agents and the CLI may do, so only a person at a paired Orca desktop app may change them. */
 export const PAIRED_DESKTOP_ONLY_HOST_SETTING_KEYS: readonly HostOwnedSettingKey[] = [
+  'artifactSharingEnabled',
   'agentSkillSharingEnabled',
   'nestedWorkerMaxDepth',
   'orchestrationWorkerAutoReleaseEnabled'
@@ -111,6 +114,8 @@ const HOST_SETTINGS_WRITABLE_WHEN_REPORTED: ReadonlySet<string> = new Set<HostOw
   'antigravityServerAutoUpdateEnabled'
 ])
 
+/** `host` for every setting declared above. Host settings still on their own transports (agent launch,
+ *  notifications, workspace cleanup) are not declared yet, so only label a row whose setting you checked. */
 export function settingScope(key: keyof GlobalSettings): SettingScope {
   return key in HostOwnedSettingsSchema.shape ? 'host' : 'this-computer'
 }

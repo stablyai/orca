@@ -9,7 +9,7 @@ import { normalizeColor } from '@/lib/terminal/appearance/terminal-theme'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import { SettingScopeLabel } from '../host-scope/setting-scope-label'
-import type { SettingScope } from '../../../../../shared/settings/host-owned-settings'
+import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 
 export { SettingsSegmentedControl } from './SettingsSegmentedControl'
 
@@ -23,8 +23,8 @@ type SettingsRowProps = {
   labelAccessory?: React.ReactNode
   alignTop?: boolean
   id?: string
-  /** Where the row is saved, when its group mixes host and this-computer settings. */
-  scope?: SettingScope
+  /** The setting the row edits; its declared scope labels the row while Settings shows another host. */
+  setting?: keyof GlobalSettings
 }
 
 export function SettingsRow({
@@ -37,7 +37,7 @@ export function SettingsRow({
   labelAccessory,
   alignTop,
   id,
-  scope
+  setting
 }: SettingsRowProps): React.JSX.Element {
   const labelElement = (
     <Label id={labelId} htmlFor={htmlFor} className="select-text">
@@ -57,11 +57,11 @@ export function SettingsRow({
       )}
     >
       <div className={cn('min-w-0 grow basis-32', description ? 'space-y-1' : 'space-y-0.5')}>
-        {labelAccessory || scope ? (
+        {labelAccessory || setting ? (
           <div className="flex flex-wrap items-center gap-1.5">
             {labelElement}
             {labelAccessory}
-            <SettingScopeLabel scope={scope} />
+            <SettingScopeLabel setting={setting} />
           </div>
         ) : (
           labelElement
@@ -83,7 +83,7 @@ type SettingsSwitchRowProps = {
   className?: string
   ariaLabel?: string
   disabled?: boolean
-  scope?: SettingScope
+  setting?: keyof GlobalSettings
 }
 
 export function SettingsSwitchRow({
@@ -94,14 +94,14 @@ export function SettingsSwitchRow({
   className,
   ariaLabel,
   disabled,
-  scope
+  setting
 }: SettingsSwitchRowProps): React.JSX.Element {
   return (
     <SettingsRow
       label={label}
       description={description}
       className={className}
-      scope={scope}
+      setting={setting}
       control={
         <Switch
           checked={checked}

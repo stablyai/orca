@@ -175,7 +175,7 @@ export function ArtifactsSettingsPane({
             'auto.components.settings.artifacts.showButtonDescription',
             'Show the Artifacts shortcut in the sidebar.'
           )}
-          scope="this-computer"
+          setting="showArtifactsButton"
           checked={settings.showArtifactsButton === true}
           onChange={() =>
             void updateSettings({ showArtifactsButton: !settings.showArtifactsButton })

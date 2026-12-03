@@ -1,7 +1,6 @@
 import { publishedLegacyChatPermissionMode } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import { getClaudeAgentViewService } from '../../../claude/agent-view/agent-view-service'
 import { getAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
-import { isArtifactSharingEnabled } from '../../../../shared/artifacts/artifact-sharing-gate'
 import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '../../../../shared/orca-profiles/orca-cloud-team-policy'
 import { SharingUnavailableOnHostError } from '../../../../shared/remote-runtime/host-status/sharing-unavailable-on-host'
 import { isTeamFeatureBlocked } from '../../../orca-profiles/cloud-auth/active-team-capabilities'
@@ -80,10 +79,12 @@ export class RuntimeClientSettingsController {
     const launchProfile = composeAgentLaunchProfile(settings, process.platform)
     return {
       // Withheld without a service: clients treat absence as "ask the host", which names the real cause.
-      ...projectHostOwnedSettings(
-        settings,
-        this.sharingServices?.skills() === false ? ['agentSkillSharingEnabled'] : []
-      ),
+      ...projectHostOwnedSettings(settings, [
+        ...(this.sharingServices?.artifacts() === false
+          ? (['artifactSharingEnabled'] as const)
+          : []),
+        ...(this.sharingServices?.skills() === false ? (['agentSkillSharingEnabled'] as const) : [])
+      ]),
       defaultTuiAgent: settings.defaultTuiAgent ?? null,
       newWorkspaceSetupOnly: false,
       disabledTuiAgents: settings.disabledTuiAgents ?? [],
@@ -128,11 +129,9 @@ export class RuntimeClientSettingsController {
       floatingTerminalNewTabMenuLayout: normalizeNewTabMenuLayout(
         settings.floatingTerminalNewTabMenuLayout
       ),
-      // Omitted without a service: clients treat absence as "ask the host", which names the real cause.
       ...(this.sharingServices?.artifacts() === false
         ? {}
         : {
-            artifactSharingEnabled: isArtifactSharingEnabled(settings),
             artifactSharingBlockedByTeam: isTeamFeatureBlocked(
               ORCA_CLOUD_TEAM_POLICY_FLAGS.artifactSharing
             )

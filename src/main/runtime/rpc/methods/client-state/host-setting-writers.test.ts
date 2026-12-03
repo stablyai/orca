@@ -2,16 +2,20 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { ORCHESTRATION_PERSON_APPROVALS_CLIENT_CAPABILITY } from '../../../../../shared/orchestration/orchestration-runtime-capabilities'
+import { CLI_AGENT_CALLER_CLIENT_CAPABILITY } from '../../../../../shared/remote-runtime/cli-agent-caller-capability'
+import { PAIRED_DESKTOP_ONLY_HOST_SETTING_KEYS } from '../../../../../shared/settings/host-owned-settings'
+import { ArtifactCloudService } from '../../../../artifacts/artifact-cloud-service'
 import { Store } from '../../../../persistence/loading-store/store'
 import {
   closeTestStores,
   createSqliteTestStore,
   readPersistedState
 } from '../../../../persistence/persistence-test-harness'
-import { OrcaRuntimeService } from '../../../orca-runtime'
 import { SkillCloudService } from '../../../../skills/cloud/skill-cloud-package-service'
+import { OrcaRuntimeService } from '../../../orca-runtime'
 import { RpcDispatcher } from '../../dispatcher'
-import { OWNER_RPC_CALLER_SCOPE, type RpcCallerScope } from '../../callers/rpc-caller-scope'
+import type { RpcDispatchStreamingOptions } from '../../dispatch/dispatcher-stream-options'
 import { CLIENT_UI_METHODS } from './client-ui'
 
 vi.mock('electron', () => ({
@@ -34,72 +38,106 @@ afterEach(async () => {
   rmSync(directory, { recursive: true, force: true })
 })
 
-it('lets only a paired desktop app change the settings that limit agents', async () => {
+const before = {
+  artifactSharingEnabled: false,
+  agentSkillSharingEnabled: false,
+  nestedWorkerMaxDepth: 4,
+  orchestrationWorkerAutoReleaseEnabled: true
+}
+const after = {
+  artifactSharingEnabled: true,
+  agentSkillSharingEnabled: true,
+  nestedWorkerMaxDepth: 9,
+  orchestrationWorkerAutoReleaseEnabled: false
+}
+const paired = { kind: 'runtime-paired', grants: [] } as const
+const person = [ORCHESTRATION_PERSON_APPROVALS_CLIENT_CAPABILITY]
+// What each transport stamps; none of it comes from request params.
+const refused: Record<string, RpcDispatchStreamingOptions> = {
+  "this host's own orca CLI": {},
+  'the orca CLI over a desktop pairing': {
+    callerScope: paired,
+    pairedDeviceId: 'desktop-1',
+    clientCapabilities: [CLI_AGENT_CALLER_CLIENT_CAPABILITY]
+  },
+  'the orca CLI over a desktop pairing, also claiming a person': {
+    callerScope: paired,
+    pairedDeviceId: 'desktop-1',
+    clientCapabilities: [...person, CLI_AGENT_CALLER_CLIENT_CAPABILITY]
+  },
+  'a paired client that does not say a person drives it': {
+    callerScope: paired,
+    pairedDeviceId: 'desktop-1'
+  },
+  'a paired browser': {
+    callerScope: { ...paired, browser: true },
+    pairedDeviceId: 'browser-1',
+    clientCapabilities: person
+  },
+  'a phone': { callerScope: { kind: 'mobile' }, pairedDeviceId: 'phone-1', clientKind: 'mobile' }
+}
+
+it('lets only a person at a paired desktop app change the settings that limit agents', async () => {
   const dataFile = join(directory, 'state.json')
   const store = createSqliteTestStore(Store, { dataFile })
+  store.updateSettings({ artifactSharingEnabled: false })
   const runtime = new OrcaRuntimeService(store)
-  const update = (callerScope: RpcCallerScope, params: unknown) =>
-    new RpcDispatcher({ runtime, methods: CLIENT_UI_METHODS, callerScope }).dispatch({
-      id: 'settings',
-      authToken: 'test',
-      method: 'settings.update',
-      params
-    })
+  runtime.setArtifactService(
+    new ArtifactCloudService(directory, () => store.getSettings().artifactSharingEnabled === true)
+  )
+  runtime.setSkillCloudService(new SkillCloudService(directory))
+  const update = (options: RpcDispatchStreamingOptions, params: unknown) =>
+    new RpcDispatcher({ runtime, methods: CLIENT_UI_METHODS }).dispatch(
+      { id: 'settings', authToken: 'test', method: 'settings.update', params },
+      options
+    )
   const persisted = () => {
     store.flushOrThrow()
-    const {
-      agentSkillSharingEnabled,
-      nestedWorkerMaxDepth,
-      orchestrationWorkerAutoReleaseEnabled
-    } = readPersistedState(dataFile).settings
-    return { agentSkillSharingEnabled, nestedWorkerMaxDepth, orchestrationWorkerAutoReleaseEnabled }
+    const settings = readPersistedState(dataFile).settings
+    return Object.fromEntries(PAIRED_DESKTOP_ONLY_HOST_SETTING_KEYS.map((k) => [k, settings[k]]))
   }
-  const before = {
-    agentSkillSharingEnabled: false,
-    nestedWorkerMaxDepth: 4,
-    orchestrationWorkerAutoReleaseEnabled: true
-  }
-  const patches = [
-    { agentSkillSharingEnabled: true },
-    { nestedWorkerMaxDepth: 9 },
-    { orchestrationWorkerAutoReleaseEnabled: false }
-  ]
+  expect(Object.keys(after).toSorted()).toEqual(
+    [...PAIRED_DESKTOP_ONLY_HOST_SETTING_KEYS].toSorted()
+  )
   expect(persisted()).toEqual(before)
 
-  const refused: RpcCallerScope[] = [
-    OWNER_RPC_CALLER_SCOPE,
-    { kind: 'mobile' },
-    { kind: 'runtime-paired', grants: [], browser: true }
-  ]
-  for (const callerScope of refused) {
-    for (const patch of patches) {
-      await expect(update(callerScope, patch)).resolves.toMatchObject({
-        ok: false,
-        error: { code: 'invalid_argument' }
-      })
+  for (const [who, options] of Object.entries(refused)) {
+    for (const [key, value] of Object.entries(after)) {
+      await expect(
+        update(options, { [key]: value }),
+        `${who} writing ${key}`
+      ).resolves.toMatchObject({ ok: false, error: { code: 'invalid_argument' } })
     }
   }
   expect(persisted()).toEqual(before)
 
-  const pairedDesktop: RpcCallerScope = { kind: 'runtime-paired', grants: [] }
-  // A host with no skills service has no switch to turn.
-  await expect(update(pairedDesktop, patches[0])).resolves.toMatchObject({
-    ok: false,
-    error: { code: 'sharing_unavailable_on_host' }
-  })
-  expect(runtime.getClientSettings().hostSettingWrites).not.toContain('agentSkillSharingEnabled')
-  runtime.setSkillCloudService(new SkillCloudService(directory))
-  for (const patch of patches) {
-    await expect(update(pairedDesktop, patch)).resolves.toMatchObject({
+  const desktopPerson = {
+    callerScope: paired,
+    pairedDeviceId: 'desktop-1',
+    clientCapabilities: person
+  }
+  for (const [key, value] of Object.entries(after)) {
+    await expect(update(desktopPerson, { [key]: value })).resolves.toMatchObject({
       ok: true,
-      result: {
-        settings: { ...patch, hostSettingWrites: expect.arrayContaining(Object.keys(patch)) }
-      }
+      result: { settings: { [key]: value, hostSettingWrites: expect.arrayContaining([key]) } }
     })
   }
-  expect(persisted()).toEqual({
-    agentSkillSharingEnabled: true,
-    nestedWorkerMaxDepth: 9,
-    orchestrationWorkerAutoReleaseEnabled: false
-  })
+  expect(persisted()).toEqual(after)
+})
+
+it('withholds skill publishing on a host with no skill service', async () => {
+  const store = createSqliteTestStore(Store, { dataFile: join(directory, 'state.json') })
+  const runtime = new OrcaRuntimeService(store)
+  const reply = await new RpcDispatcher({ runtime, methods: CLIENT_UI_METHODS }).dispatch(
+    {
+      id: 'settings',
+      authToken: 'test',
+      method: 'settings.update',
+      params: { agentSkillSharingEnabled: true }
+    },
+    { callerScope: paired, pairedDeviceId: 'desktop-1', clientCapabilities: person }
+  )
+  expect(reply).toMatchObject({ ok: false, error: { code: 'sharing_unavailable_on_host' } })
+  expect(runtime.getClientSettings()).not.toHaveProperty('agentSkillSharingEnabled')
+  expect(runtime.getClientSettings().hostSettingWrites).not.toContain('agentSkillSharingEnabled')
 })

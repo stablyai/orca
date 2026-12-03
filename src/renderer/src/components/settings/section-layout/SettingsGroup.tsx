@@ -2,8 +2,6 @@ import type React from 'react'
 import { useLayoutEffect, useRef, useState } from 'react'
 import { cn } from '@/lib/class-names'
 import { SettingsSubsectionHeader } from '../form-controls/SettingsFormControls'
-import { SettingScopeLabel } from '../host-scope/setting-scope-label'
-import type { SettingScope } from '../../../../../shared/settings/host-owned-settings'
 
 // The card's side inset. Content that must span to the card edges cancels it with the bleed
 // class; a bleeding row restores the inset on its own content with the row bleed class.
@@ -26,8 +24,6 @@ type SettingsGroupProps = {
   /** Anchors the card, the same element a search for the group title lands on. */
   id?: string
   onHeaderClick?: (event: React.MouseEvent<HTMLDivElement>) => void
-  /** Where every row of the group is saved, in a pane that mixes host and this-computer settings. */
-  scope?: SettingScope
 }
 
 // Title sits outside the card so each group's start and end read at a glance.
@@ -41,8 +37,7 @@ export function SettingsGroup({
   className,
   bodyClassName,
   bodyRef,
-  onHeaderClick,
-  scope
+  onHeaderClick
 }: SettingsGroupProps): React.JSX.Element {
   const body = (
     <div
@@ -77,7 +72,6 @@ export function SettingsGroup({
           action={action}
           wrapAction={wrapAction}
           onClick={onHeaderClick}
-          scope={scope}
         />
       ) : null}
       {card}
@@ -92,12 +86,8 @@ export function SettingsGroupHeader({
   action,
   wrapAction = false,
   className,
-  onClick,
-  scope
-}: Pick<
-  SettingsGroupProps,
-  'title' | 'description' | 'action' | 'wrapAction' | 'className' | 'scope'
-> & {
+  onClick
+}: Pick<SettingsGroupProps, 'title' | 'description' | 'action' | 'wrapAction' | 'className'> & {
   onClick?: (event: React.MouseEvent<HTMLDivElement>) => void
 }): React.JSX.Element {
   return (
@@ -110,12 +100,8 @@ export function SettingsGroupHeader({
       onClick={onClick}
     >
       <div className={cn('min-w-0 space-y-1', wrapAction && 'min-w-[min(15rem,100%)] flex-1')}>
-        <h3
-          data-settings-group-heading=""
-          className="flex flex-wrap items-center gap-2 text-base font-semibold leading-tight"
-        >
+        <h3 data-settings-group-heading="" className="text-base font-semibold leading-tight">
           {title}
-          <SettingScopeLabel scope={scope} />
         </h3>
         {description ? (
           <p data-settings-group-description="" className="text-xs text-muted-foreground">

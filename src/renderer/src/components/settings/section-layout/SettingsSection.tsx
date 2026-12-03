@@ -4,7 +4,6 @@ import { cn } from '@/lib/class-names'
 import { useAppStore } from '../../../store/index'
 import type { SettingsSearchEntry } from '../search/settings-search'
 import { matchesSettingsSearch } from '../search/settings-search'
-import { SettingScopeLabel, settingsSectionScope } from '../host-scope/setting-scope-label'
 
 // Share active section through context to avoid threading it through every section call.
 const ActiveSettingsSectionContext = createContext<string | null>(null)
@@ -105,7 +104,6 @@ export function SettingsSection({
               <span className="text-2xs font-normal text-muted-foreground">{badge}</span>
             ) : null}
             {badgeAccessory}
-            <SettingScopeLabel scope={settingsSectionScope(id)} />
           </h2>
           <p
             className={cn(
