@@ -3,6 +3,8 @@ import type { NativeChatMessage } from '../../native-chat-types'
 import { nativeChatActingTurnKeys } from './native-chat-acting-turns'
 import { nativeChatAutomationTurnKeys } from './native-chat-automation-turns'
 import { nativeChatQuietTurns, nativeChatUndrawnQuietAnswers } from './native-chat-quiet-turns'
+import { foldToolMessages } from '../../tools/native-chat-tool-fold'
+import { nativeChatTurnAnswerRows, nativeChatTurnFoldRow } from '../folding/native-chat-turn-fold'
 
 let clock = 0
 const say = (id: string, text: string): NativeChatMessage => ({
@@ -12,12 +14,12 @@ const say = (id: string, text: string): NativeChatMessage => ({
   timestamp: (clock += 1),
   blocks: [{ type: 'text', text }]
 })
-const run = (id: string, command: string): NativeChatMessage => ({
+const run = (id: string, command: string, name = 'Bash'): NativeChatMessage => ({
   id,
   role: 'assistant',
   source: 'transcript',
   timestamp: (clock += 1),
-  blocks: [{ type: 'tool-call', name: 'Bash', input: { command }, callId: id, state: 'completed' }]
+  blocks: [{ type: 'tool-call', name, input: { command }, callId: id, state: 'completed' }]
 })
 const image = (id: string, path: string): NativeChatMessage => ({
   id,
@@ -70,12 +72,22 @@ it('keeps a report followed by a marker in its own row', () => {
     nativeChatQuietTurns([report, marker], ['turn', 'turn'], completed, () => false).turns.size
   ).toBe(0)
   const commentary = nativeChatQuietTurns(
-    [report, run('tool', 'ls'), marker],
-    ['turn', 'turn', 'turn'],
+    foldToolMessages([report, run('tool', 'ls'), marker]),
+    ['turn', 'turn'],
     completed,
     () => false
   )
   expect([...commentary.turns]).toEqual(['turn'])
+
+  const afterCleanup = foldToolMessages([report, run('tool', '', 'TaskStop'), marker])
+  expect(
+    nativeChatQuietTurns(afterCleanup, ['turn', 'turn'], completed, () => false).turns.size
+  ).toBe(0)
+  expect([
+    ...nativeChatTurnAnswerRows(
+      afterCleanup.map((row) => nativeChatTurnFoldRow(row, 'turn', undefined, true))
+    )
+  ]).toContain(0)
 })
 
 it('reads no "Nothing to report" in a settled turn that drew an image', () => {

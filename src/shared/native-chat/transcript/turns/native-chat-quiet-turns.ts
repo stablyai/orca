@@ -1,4 +1,8 @@
 import { isQuietBotResult, quietBotSaysNothingToReport } from '../../../bot-quiet-result'
+import {
+  extendTaskTeardown,
+  type TaskTeardownSuffix
+} from '../../../agent-session/requests/turn-reply-task-teardown'
 import { isNativeChatOrcaCard } from '../../native-chat-orca-card'
 import { nativeChatRowRunsPullRequestCreate } from '../../tools/native-chat-opened-pull-requests'
 import { isTextBlock, type NativeChatMessage } from '../../native-chat-types'
@@ -51,7 +55,7 @@ export function nativeChatQuietTurns(
   const asked = new Set<string>()
   const openedPullRequest = new Set<string>()
   const markerEnds = new Set<string>()
-  const answered = new Set<string>()
+  const showedImage = new Set<string>()
   rows.forEach((message, index) => {
     const key = turnKeys[index]
     if (key === undefined) {
@@ -65,17 +69,13 @@ export function nativeChatQuietTurns(
     }
     if (message.role === 'assistant') {
       const content = deriveNativeChatRowContent(message.blocks)
-      if (content.tools.length > 0) {
-        answered.delete(key)
-      }
       if (content.hasImages) {
-        answered.add(key)
+        showedImage.add(key)
       }
       const words = content.markdown
       if (isQuietBotResult(words)) {
         markerEnds.add(key)
       } else if (words.trim()) {
-        answered.add(key)
         markerEnds.delete(key)
       }
     }
@@ -86,10 +86,38 @@ export function nativeChatQuietTurns(
         settledQuietly(completedByTurn[key]) &&
         !asked.has(key) &&
         !openedPullRequest.has(key) &&
-        !answered.has(key) &&
+        !showedImage.has(key) &&
         !keepsTurn(key)
     )
   )
+  // Tool folding appends calls to the assistant row. Follow the block order through cleanup.
+  const blocked = new Set<string>()
+  const teardown = new Map<string, TaskTeardownSuffix>()
+  for (let index = rows.length - 1; index >= 0 && turns.size > blocked.size; index -= 1) {
+    const key = turnKeys[index]
+    const row = rows[index]
+    if (key === undefined || !turns.has(key) || blocked.has(key) || row?.role !== 'assistant') {
+      continue
+    }
+    for (let at = row.blocks.length - 1; at >= 0; at -= 1) {
+      const block = row.blocks[at]
+      if (block?.type === 'tool-call') {
+        const suffix = extendTaskTeardown(teardown.get(key), block)
+        if (!suffix) {
+          blocked.add(key)
+          break
+        }
+        teardown.set(key, suffix)
+      } else if (block?.type === 'text' && block.text.trim() && !isQuietBotResult(block.text)) {
+        if (teardown.get(key)?.kind === 'lookup') {
+          blocked.add(key)
+        } else {
+          turns.delete(key)
+        }
+        break
+      }
+    }
+  }
   const hidden = new Set<number>()
   rows.forEach((message, index) => {
     const key = turnKeys[index]

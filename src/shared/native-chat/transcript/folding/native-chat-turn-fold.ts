@@ -9,6 +9,7 @@ import { NATIVE_CHAT_GOAL_CHECK_SUMMARY } from '../turns/native-chat-thread-goal
 import { AGENT_SESSION_ORCA_STOP_PRESENTATION } from '../../../agent-session/lifecycle/stopping/agent-session-orca-stop'
 import { AGENT_SESSION_TURN_NOTICE_PRESENTATION } from '../../../agent-session/journal/agent-session-turn-notice'
 import { isAgentSessionReplyBoundaryBlock } from '../../../agent-session/journal/agent-session-reply-boundary'
+import { isCompletedTaskTeardown } from '../../../agent-session/requests/turn-reply-task-teardown'
 import { NATIVE_CHAT_ADVISOR_PRESENTATION } from '../notices/native-chat-notice'
 import {
   deriveNativeChatRowContent,
@@ -22,6 +23,7 @@ import type { NativeChatResolvedPrompt } from '../../input/questions/native-chat
 import {
   isBackgroundTaskBlock,
   isSubagentGroupBlock,
+  isToolCallBlock,
   type NativeChatBlock,
   type NativeChatMessage,
   type NativeChatRole
@@ -56,7 +58,10 @@ export type NativeChatTurnFoldRow = {
   failedHook: boolean
 }
 
-const rowFacts = new WeakMap<NativeChatMessage, NativeChatTurnFoldRow>()
+const rowFacts = new WeakMap<
+  NativeChatMessage,
+  NativeChatTurnFoldRow & { endsWithTeardown?: boolean }
+>()
 
 /** Hosts store a failed hook as a red row carrying the hook's frame; the turn itself completed. */
 function isFailedHookBlock(block: NativeChatBlock): boolean {
@@ -71,16 +76,24 @@ function isFailedHookBlock(block: NativeChatBlock): boolean {
 export function nativeChatTurnFoldRow(
   message: NativeChatMessage,
   turnKey: string | undefined,
-  receipt: NativeChatResolvedPrompt | undefined
+  receipt: NativeChatResolvedPrompt | undefined,
+  botAnswer = false
 ): NativeChatTurnFoldRow {
   let facts = rowFacts.get(message)
   if (!facts) {
     facts = deriveTurnFoldRow(message, undefined, false)
     rowFacts.set(message, facts)
   }
+  const endsWithTeardown =
+    botAnswer &&
+    facts.replyEnd === 'work' &&
+    (facts.endsWithTeardown ??= isCompletedTaskTeardown(
+      deriveNativeChatRowContent(message.blocks).tools.filter(isToolCallBlock)
+    ))
   return {
     ...facts,
     turnKey,
+    replyEnd: endsWithTeardown ? 'words' : facts.replyEnd,
     draws: receipt !== undefined || facts.draws,
     asks: receipt?.kind === 'question' || facts.asks
   }

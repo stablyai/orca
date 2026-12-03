@@ -22,6 +22,10 @@ import {
 import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 import type { JournalSqlStatusContext } from './journal-sql-status-context'
 import { compareJournalStatusPositions, type JournalStatusItem } from './journal-status-items'
+import {
+  extendTaskTeardown,
+  type TaskTeardownSuffix
+} from '../../../shared/agent-session/requests/turn-reply-task-teardown'
 
 export type JournalRequestStatus = {
   hasRequest: boolean
@@ -111,16 +115,17 @@ export function readJournalSqlRequestStatus(
     }
   }
   let assistant = ''
-  let assistantTurn: string | undefined
-  for (const { item } of newestCandidates(
+  let assistantRow: JournalStatusItem | undefined
+  for (const row of newestCandidates(
     selects({ kind: 'assistant-prose', floor }),
     selects({ kind: 'users', floor })
   )) {
+    const { item } = row
     if (isStructuredAgentSessionCommandRow(item, commands)) {
       continue
     }
     assistant = latestStructuredAgentSessionAssistantMessage([item], bodyOf)
-    assistantTurn = item.turnScope?.kind === 'turn' ? item.turnScope.turnItemId : undefined
+    assistantRow = row
     break
   }
   let quietAnswer = botSession && isQuietBotResult(assistant)
@@ -133,13 +138,16 @@ export function readJournalSqlRequestStatus(
         : latestStructuredAgentSessionAssistantMessage([item], bodyOf)
       if (prose.trim() && !isQuietBotResult(prose)) {
         assistant = prose
-        if (item.turnScope?.kind === 'turn' && item.turnScope.turnItemId === assistantTurn) {
-          // A separate marker row can follow the words of the same answer.
-          const tool = selects({ kind: 'tools', after: position })[Symbol.iterator]().next()
-            .value?.item
-          quietAnswer =
-            tool !== undefined &&
-            (tool.turnScope?.kind !== 'turn' || tool.turnScope.turnItemId === assistantTurn)
+        const scope = assistantRow?.item.turnScope
+        if (
+          assistantRow &&
+          scope?.kind === 'turn' &&
+          item.turnScope?.kind === 'turn' &&
+          item.turnScope.turnItemId === scope.turnItemId
+        ) {
+          quietAnswer = markerFollowsWork(
+            selects({ kind: 'tools', after: position, before: assistantRow.position })
+          )
         }
         break
       }
@@ -156,6 +164,18 @@ export function readJournalSqlRequestStatus(
     ...(lastAssistantMessage ? { lastAssistantMessage } : {}),
     ...(quietAnswer ? { quietAnswer: true as const } : {})
   }
+}
+
+/** Completed task teardown can follow an answer without turning it into commentary. */
+function markerFollowsWork(tools: Iterable<JournalStatusItem>): boolean {
+  let suffix: TaskTeardownSuffix | undefined
+  for (const { item } of tools) {
+    suffix = item.body.kind === 'tool-call' ? extendTaskTeardown(suffix, item.body) : undefined
+    if (!suffix) {
+      return true
+    }
+  }
+  return suffix?.kind === 'lookup'
 }
 
 /** Why the settled latest request failed: a refused send's rejection, else the newest failure status

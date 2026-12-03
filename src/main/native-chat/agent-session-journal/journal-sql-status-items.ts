@@ -130,10 +130,18 @@ export function* sqlJournalStatusItems(
       )
       predicates.push('(sequence,sequence_index,ordinal)>(?,?,?)')
       params.push(selection.after.sequence, selection.after.sequenceIndex, selection.after.ordinal)
+      if (selection.before) {
+        predicates.push('(sequence,sequence_index,ordinal)<(?,?,?)')
+        params.push(
+          selection.before.sequence,
+          selection.before.sequenceIndex,
+          selection.before.ordinal
+        )
+      }
       if (selection.running) {
         indexedBy = 'INDEXED BY journal_items_unsettled'
       }
-      single = true
+      single = selection.before === undefined
       break
   }
   if ('floor' in selection && selection.floor) {

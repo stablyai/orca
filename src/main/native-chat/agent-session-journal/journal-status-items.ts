@@ -31,7 +31,7 @@ export type JournalStatusItemSelection =
   | { kind: 'prompt' }
   | { kind: 'pending-prompts'; floor?: number }
   | { kind: 'scoped-statuses'; turnItemId: string; floor?: number }
-  | { kind: 'tools'; after: JournalStatusPosition; running?: true }
+  | { kind: 'tools'; after: JournalStatusPosition; before?: JournalStatusPosition; running?: true }
 
 export function compareJournalStatusPositions(a: JournalStatusPosition, b: JournalStatusPosition) {
   return a.sequence - b.sequence || a.sequenceIndex - b.sequenceIndex || a.ordinal - b.ordinal

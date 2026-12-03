@@ -1,5 +1,11 @@
 import type { AgentJournalToolCallItem } from '../journal/agent-session-journal-types'
 
+type TaskTeardownTool = Pick<
+  AgentJournalToolCallItem,
+  'name' | 'input' | 'exitCode' | 'mcpIdentity'
+> &
+  Partial<Pick<AgentJournalToolCallItem, 'state'>>
+
 type TaskTeardownStep =
   | { family: 'task'; kind: 'kill'; taskId: string }
   | { family: 'task'; kind: 'lookup'; taskId?: string }
@@ -20,7 +26,7 @@ const MANAGE_TASK = /^(?:manage[ _-]?task|list tasks|task status(?:[: ].+)?|kill
 const MANAGE_SUBAGENTS =
   /^(?:manage[ _-]?subagents?|list subagents|kill (?:all )?subagents?(?:[: ].+)?)$/
 
-function completedToolCall(body: AgentJournalToolCallItem): boolean {
+function completedToolCall(body: TaskTeardownTool): boolean {
   return (
     body.state === 'completed' &&
     (body.exitCode === undefined || body.exitCode === 0) &&
@@ -29,7 +35,7 @@ function completedToolCall(body: AgentJournalToolCallItem): boolean {
 }
 
 /** Recognizes completed background-task teardown calls across raw tool names and ACP titles. */
-function taskTeardownStep(body: AgentJournalToolCallItem): TaskTeardownStep | undefined {
+function taskTeardownStep(body: TaskTeardownTool): TaskTeardownStep | undefined {
   if (!completedToolCall(body)) {
     return undefined
   }
@@ -86,7 +92,7 @@ function taskTeardownStep(body: AgentJournalToolCallItem): TaskTeardownStep | un
 /** Extends a trailing teardown suffix backward; lookups only count when paired with a kill in their family. */
 export function extendTaskTeardown(
   suffix: TaskTeardownSuffix | undefined,
-  body: AgentJournalToolCallItem
+  body: TaskTeardownTool
 ): TaskTeardownSuffix | undefined {
   const step = taskTeardownStep(body)
   if (!step) {
@@ -131,4 +137,15 @@ export function extendTaskTeardown(
     (!state.subagentLookup || state.subagentKill)
   state.kind = hasKill && lookupsPaired ? 'kill' : 'lookup'
   return state
+}
+
+export function isCompletedTaskTeardown(calls: readonly TaskTeardownTool[]): boolean {
+  let suffix: TaskTeardownSuffix | undefined
+  for (let index = calls.length - 1; index >= 0; index -= 1) {
+    suffix = extendTaskTeardown(suffix, calls[index]!)
+    if (!suffix) {
+      return false
+    }
+  }
+  return suffix?.kind === 'kill'
 }
