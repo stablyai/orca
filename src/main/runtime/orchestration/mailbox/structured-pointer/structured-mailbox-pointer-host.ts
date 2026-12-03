@@ -1,4 +1,5 @@
 import { structuredAgentSessionSendBlock } from '../../../../native-chat/agent-session-wire/operations/structured-agent-session-send-preparation'
+import { restoredMailNeedsRunningAgent } from './restored-mail-admission'
 import type {
   ChatMailAdmitFacts,
   UsageLimitContinueOff
@@ -274,9 +275,12 @@ export function createStructuredMailboxPointerHost(
             operationId: input.operationId,
             expectedRuntimeFence: input.expectedRuntimeFence,
             beforeRun: () => {
+              const running =
+                host.agentRunning(input.sessionId) && !host.reads.agentStarting(input.sessionId)
               if (
-                input.runningAgentOnly &&
-                !(host.agentRunning(input.sessionId) && !host.reads.agentStarting(input.sessionId))
+                input.mailboxHandle &&
+                restoredMailNeedsRunningAgent(input.mailboxHandle) &&
+                !running
               ) {
                 throw new StructuredMailNoRunningAgentError()
               }

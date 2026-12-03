@@ -6,6 +6,12 @@ import {
 } from '../../../../../../shared/agent-session/failures/agent-session-failure-copy'
 
 export const START_FAILURE_PIECES = {
+  autoPermissionUnavailable: (values) =>
+    translate(
+      'components.native-chat.failureWords.autoPermissionUnavailable',
+      COPY.autoPermissionUnavailable,
+      values
+    ),
   botToolsNeedStatusHooks: (values) =>
     translate(
       'components.native-chat.failureWords.botToolsNeedStatusHooks',
@@ -23,6 +29,11 @@ export const START_FAILURE_PIECES = {
       'components.native-chat.failureWords.savedConversationMissing',
       COPY.savedConversationMissing,
       values
+    ),
+  claudeBackgroundSessionOwned: () =>
+    translate(
+      'components.native-chat.failureWords.claudeBackgroundSessionOwned',
+      COPY.claudeBackgroundSessionOwned
     ),
   providerStartFailed: (values) =>
     translate(

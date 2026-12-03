@@ -73,7 +73,8 @@ export class OrchestrationMailboxPointerDelivery<TWaiter extends OrchestrationMe
     const { ptyId } = terminal
     // Gate live, settled input at this shared commit point; refusal parks for recheck instead of dropping mail.
     const settled =
-      isMailboxTerminalTakingInput(terminal) && this.deps.isAgentSettledForDelivery(ptyId)
+      isMailboxTerminalTakingInput(terminal) &&
+      this.deps.isAgentSettledForDelivery(ptyId, new Map([[mailboxHandle, options.reservedTypes]]))
     // A Stop's hold only delays typing: its release redelivers this terminal, so nothing parks behind it.
     if (settled === 'stopping') {
       return

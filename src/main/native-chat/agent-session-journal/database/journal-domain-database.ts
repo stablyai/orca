@@ -16,10 +16,7 @@ import {
   journalRunningOrcaVersion
 } from './journal-host-database'
 import { tryFoldJournalTextTails } from '../journal-text-tail'
-import {
-  JOURNAL_DOMAIN_SCHEMA_VERSION,
-  migrateJournalDomainSchema
-} from './journal-domain-migrations'
+import { JOURNAL_DOMAIN_SCHEMA_VERSION, migrateJournalDomainSchema } from '../journal-domain-schema'
 import { importJournalDomainProfile } from './journal-domain-profile-import'
 import { openJournalLegacySource } from './journal-legacy-source'
 import {

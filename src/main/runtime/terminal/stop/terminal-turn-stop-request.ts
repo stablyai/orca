@@ -1,4 +1,7 @@
-import { OrcaRuntimeWithResolveExitWaiters } from '../wait/terminal-wait-settlements'
+import {
+  OrcaRuntimeWithResolveExitWaiters,
+  type DeliveryRefusal
+} from '../wait/terminal-wait-settlements'
 import {
   TerminalTurnStops,
   type TerminalTurnStopLease,
@@ -15,6 +18,8 @@ import { selectFreshExplicitAgentStatus } from '../../workspaces/process-listing
 import { readExactAgentForeground } from '../wait/launched-agent-foreground'
 import { writeOrchestrationPointerWithSettlement } from '../../orchestration/mailbox/terminal-pointer/mailbox-pointer-pty-write'
 import type { WriteSettlement } from '../../../../shared/terminal/pty/lifecycle/pty-write-settlement'
+import { readTerminalWaitText } from '../wait/terminal-wait-tail-state'
+import { ptyTuiIdleEvidence } from '../wait/tui-idle-evidence-source'
 
 /** The interrupted send: the Dispatch the sender named, and the mailbox routing stored the mail in. */
 type TurnStopRoute = { addressed: string; mailbox: string }
@@ -32,6 +37,34 @@ export abstract class OrcaRuntimeWithTerminalTurnStops extends OrcaRuntimeWithRe
     redeliver: (target) => this.redeliverAfterTurnStop(target),
     repoint: (mailbox) => this.mailPointerRepointScheduler.schedule(mailbox)
   })
+
+  /** Whether a waiting `check --wait` takes mail of this type stored for this mailbox, as arrival would. */
+  hasMessageWaiterFor(mailbox: string, messageType: string): boolean {
+    return [...(this.messageWaiters.get(mailbox) ?? [])].some(
+      (waiter) => !waiter.typeFilter || waiter.typeFilter.includes(messageType)
+    )
+  }
+
+  protected override deliveryRefusal(ptyId: string, deliveryTakesOver = false): DeliveryRefusal {
+    // Why first: Orca pressed this agent's Stop key, and its own typing waits for that turn to end.
+    return this.ptysById.has(ptyId) &&
+      this.terminalTurnStops.holds(ptyId, deliveryTakesOver && this.ptysById.get(ptyId)?.connected)
+      ? { kind: 'stopping' }
+      : super.deliveryRefusal(ptyId)
+  }
+
+  /** The gate a Stop key must pass: the ordinary one, plus the blocked-tail reason ordinary mail
+   *  skips, since Esc would answer a prompt. */
+  private refusesTurnStop(ptyId: string): boolean {
+    const pty = this.ptysById.get(ptyId)
+    return (
+      !pty ||
+      super.deliveryRefusal(ptyId) !== null ||
+      ptyTuiIdleEvidence(this.tuiIdleEvidenceSource, pty, () =>
+        readTerminalWaitText(pty)
+      ).readTailBlockedReason() !== null
+    )
+  }
 
   /** Run after the mail commits, in the same stack. The hold is armed before the nudge, so the
    *  nudge's pointer waits for the stopped turn; anything unproven sends ordinary mail alone. */

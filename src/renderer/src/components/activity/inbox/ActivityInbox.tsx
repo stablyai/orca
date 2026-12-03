@@ -44,6 +44,10 @@ import { ActivityInboxEntryRow, type ActivityInboxEntry } from './activity-inbox
 import { ActivityInboxEmpty } from './ActivityInboxEmpty'
 import { ActivityInboxMarkAllRead } from './ActivityInboxMarkAllRead'
 import { ActivityInboxToolbar } from './ActivityInboxToolbar'
+import {
+  filterActivityInboxEntries,
+  type ActivityInboxStatusFilter
+} from './activity-inbox-filters'
 import { ActivityInboxRowHandlersContext } from './ActivityInboxRowControls'
 import { useActivityInboxActions } from './use-activity-inbox-actions'
 import {
@@ -53,7 +57,7 @@ import {
   type ItemEntry
 } from './activity-inbox-bot-item-reads'
 import { holdActivityInboxOpen } from './activity-inbox-open'
-import { isActivityInboxEntryNews, needsActivityInboxAttention } from './activity-inbox-entry-state'
+import { isActivityInboxEntryNews } from './activity-inbox-entry-state'
 import {
   createActivityInboxSelection,
   useActivityInboxPickedKeys
@@ -177,6 +181,12 @@ export default function ActivityInbox({
   }, [itemsByBot, countedBotsByKey, itemMarks, seenVersion, botsEnabled, allBots])
 
   const unreadsOnly = readFilter === 'unread'
+  const [statusFilter, setStatusFilter] = useState<ActivityInboxStatusFilter>('all')
+  const [searchQuery, setSearchQuery] = useState('')
+  const clearFilters = useCallback(() => {
+    setStatusFilter('all')
+    setSearchQuery('')
+  }, [])
   const [selectReaderBots] = useState(createActivityInboxReaderSelector)
   const newBotsKey = useActivityInboxNewBotsKey()
   const readerBots = useMemo(
@@ -215,15 +225,13 @@ export default function ActivityInbox({
   )
   const shownEntries = useMemo(
     () =>
-      unreadsOnly
-        ? entries.filter(
-            // A row kept only because you opened it (`gone`) holds its old read state: it needs nothing now.
-            (entry) =>
-              (!entry.gone && needsActivityInboxAttention(entry)) ||
-              keptWhileUnreadsOnly.has(entry.key)
-          )
-        : entries,
-    [entries, unreadsOnly, keptWhileUnreadsOnly]
+      filterActivityInboxEntries(entries, {
+        unreadsOnly,
+        keptWhileUnreadsOnly,
+        statusFilter,
+        searchQuery
+      }),
+    [entries, unreadsOnly, keptWhileUnreadsOnly, statusFilter, searchQuery]
   )
 
   const [selection] = useState(createActivityInboxSelection)
@@ -377,6 +385,10 @@ export default function ActivityInbox({
           pickedHasClearable={actions.hasClearable(pickedEntries)}
           unreadsOnly={unreadsOnly}
           onUnreadsOnlyChange={setUnreadsOnly}
+          statusFilter={statusFilter}
+          onStatusFilterChange={setStatusFilter}
+          searchQuery={searchQuery}
+          onSearchQueryChange={setSearchQuery}
           onPickAll={actions.pickAll}
           onPickPreset={actions.pickPreset}
           onBulk={bulk}
@@ -385,7 +397,7 @@ export default function ActivityInbox({
       <div
         ref={attachScrollElement}
         tabIndex={-1}
-        className="flex min-h-0 flex-1 flex-col overflow-y-auto px-1.5 pb-2 outline-none scrollbar-sleek"
+        className="flex min-h-0 flex-1 flex-col overflow-y-auto px-1.5 pt-1.5 pb-2 outline-none scrollbar-sleek"
       >
         {shownEntries.length > 0 ? (
           <ActivityInboxRowHandlersContext.Provider value={actions.rowHandlers}>
@@ -411,6 +423,9 @@ export default function ActivityInbox({
           </ActivityInboxRowHandlersContext.Provider>
         ) : itemsPending ? null : (
           <ActivityInboxEmpty
+            onClearFilters={
+              statusFilter !== 'all' || searchQuery.trim().length > 0 ? clearFilters : undefined
+            }
             onShowRead={unreadsOnly && hasRows ? () => setUnreadsOnly(false) : undefined}
           />
         )}

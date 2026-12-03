@@ -102,10 +102,6 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
     this.restoredMailRedrive.stop()
   }
 
-  protected cancelRestoredMailRedrive(handle: string): void {
-    this.restoredMailRedrive.cancel(handle)
-  }
-
   /** A database opened before chats could be resolved repointed no chat's mail: redo that once. One not
    *  open yet repoints when it opens, with chats resolvable, so it is neither opened nor repointed here. */
   redriveRestoredStructuredMail(): void {
@@ -144,6 +140,7 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
    */
   async maintainOrchestrationDbForQuit(convert: boolean): Promise<IncrementalConversion> {
     this.restoredMailRedrive.stop()
+    this.mailPointerRepointScheduler.clear()
     const db = this._orchestrationDb
     if (!db || db.db.isTransaction) {
       return { kind: 'none' }

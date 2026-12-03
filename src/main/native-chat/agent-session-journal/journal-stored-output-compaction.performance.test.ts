@@ -479,7 +479,7 @@ describe('stored-output v2 compaction slice cost contract', () => {
             bigRetainedPayload,
             stored.blob
           )
-          // Row with 4 MiB inline output + 2 MiB detail_json (capped cleanly off-writer).
+          // Row with 4 MiB inline output + 2 MiB detail_json (kept inline).
           const bigInlinePayload = JSON.stringify({
             ...template,
             itemId: 'huge-inline-4m',
@@ -538,8 +538,10 @@ describe('stored-output v2 compaction slice cost contract', () => {
         db.pragma('wal_checkpoint(TRUNCATE)')
         const idle = runJournalTransaction(db, () => compactJournalStoredOutputPage(db, true))
         const idleWalFrames = Number(db.prepare('PRAGMA wal_checkpoint(PASSIVE)').get()!.log)
-        const cappedHuge = db
-          .prepare('SELECT detail_json, output_blob FROM journal_items WHERE item_id=?')
+        const hugeInline = db
+          .prepare(
+            'SELECT detail_json, output_blob, payload_json FROM journal_items WHERE item_id=?'
+          )
           .get('huge-inline-4m')!
         const skippedHuge = db
           .prepare('SELECT payload_json FROM journal_items WHERE item_id=?')
@@ -550,8 +552,10 @@ describe('stored-output v2 compaction slice cost contract', () => {
           oversizedCommitted,
           idle,
           idleWalFrames,
-          cappedHugeDetailNull: cappedHuge.detail_json === null,
-          cappedHugeHasBlob: cappedHuge.output_blob instanceof Uint8Array,
+          keptHugeInline:
+            hugeInline.output_blob === null &&
+            JSON.parse(String(hugeInline.payload_json)).body.output.head === hugeInline4m &&
+            hugeInline.detail_json === hugeDetail2m,
           skippedHugeKeptPreview: String(skippedHuge.payload_json).includes('adverse legacy')
         }
       } finally {
@@ -570,8 +574,7 @@ describe('stored-output v2 compaction slice cost contract', () => {
       expect(run.oversizedCommitted).toBe(2)
       expect(run.idle).toEqual({ kind: 'stored-output-compaction', more: false })
       expect(run.idleWalFrames).toBe(0)
-      expect(run.cappedHugeDetailNull).toBe(true)
-      expect(run.cappedHugeHasBlob).toBe(true)
+      expect(run.keptHugeInline).toBe(true)
       expect(run.skippedHugeKeptPreview).toBe(true)
     }
   })

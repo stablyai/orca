@@ -34,6 +34,7 @@ import {
 import { compactJournalStoredOutputPage } from './journal-stored-output-compaction'
 import { commitPreparedStoredOutputRow } from './journal-stored-output-oversized'
 import { cleanupJournalDerivedJsonPage } from './journal-derived-json-cleanup'
+import { backfillJournalPromptEligibility } from './database/journal-prompt-eligibility'
 import { pruneJournalSqlEventTail, type JournalSqlEventTailResult } from './journal-sql-event-tail'
 import {
   discardJournalDomainImportPage,
@@ -72,6 +73,7 @@ export type JournalPagedMaintenanceKind =
 
 export type JournalSqlMaintenance =
   | { kind: 'legacy-retirement-state' }
+  | { kind: 'prompt-eligibility-page'; sessionId: string }
   | { kind: 'legacy-retirement-reported'; value: string }
   | { kind: 'legacy-claims-absorb'; claims: readonly LegacyClaim[] }
   | {
@@ -118,6 +120,7 @@ export type JournalSqlProjectionState = JournalDomainImportState
 
 export type JournalSqlMaintenanceResult =
   | ({ kind: 'legacy-retirement-state' } & JournalLegacyRetirementState)
+  | ReturnType<typeof backfillJournalPromptEligibility>
   | { kind: 'records'; records: JournalSqlStoredRecords }
   | JournalForkStageResult
   | JournalSqlProjectionState
@@ -134,6 +137,8 @@ export function applyJournalSqlMaintenance(
   operation: JournalSqlMaintenance
 ): JournalSqlMaintenanceResult {
   switch (operation.kind) {
+    case 'prompt-eligibility-page':
+      return backfillJournalPromptEligibility(db, operation.sessionId)
     case 'legacy-retirement-state': {
       const value = (key: string) =>
         db
