@@ -8474,7 +8474,8 @@
           "c5a273a809": "从 {{value0}}",
           "80bffd32bf": "导入 Cookie",
           "bd7d68f138": "从文件...",
-          "removeProfile": "删除配置文件"
+          "removeProfile": "删除配置文件",
+          "removeFailed": "无法删除配置文件“{{value0}}”"
         },
         "BrowserUseComputerUseNotice": {
           "79209b37b9": "如果 cookie 导入不合适，“计算机使用”可以控制本地应用程序，并可以在适用的情况下使用现有的登录浏览器会话。安装 Orca Computer Use 技能； macOS 还需要隐私权限",
