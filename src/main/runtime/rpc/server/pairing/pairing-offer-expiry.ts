@@ -2,8 +2,7 @@ import {
   isExpiredPairingOffer,
   isPendingTokenRow,
   sameGrants,
-  type DeviceEntry,
-  type TokenDeviceEntry
+  type DeviceEntry
 } from './device-entry'
 import type { DeviceScope } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { RuntimeDeviceGrant } from '../../callers/rpc-method-permission'
@@ -19,20 +18,18 @@ export function pendingPairingOffers(
   devices: readonly DeviceEntry[],
   scope: DeviceScope,
   seen: ReadonlySet<string>
-): TokenDeviceEntry[] {
-  return devices.filter(
-    (d): d is TokenDeviceEntry => isPendingTokenRow(d) && d.scope === scope && !seen.has(d.deviceId)
-  )
+): DeviceEntry[] {
+  return devices.filter((d) => isPendingTokenRow(d) && d.scope === scope && !seen.has(d.deviceId))
 }
 
 /** Without a TTL only never-expiring offers are reused, so headless output never expires. */
-export function reusablePairingOffer(
-  offers: readonly TokenDeviceEntry[],
+export function reusablePairingOffer<T extends DeviceEntry>(
+  offers: readonly T[],
   grants: readonly RuntimeDeviceGrant[],
   offerTtlMs: number | undefined,
   createdByDeviceId?: string,
   now = Date.now()
-): TokenDeviceEntry | null {
+): T | null {
   return (
     offers.find(
       (d) =>

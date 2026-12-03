@@ -22,6 +22,10 @@ export class DeviceRegistrySightings extends DeviceRegistryStore {
   ): void {
     // Persist first sighting inline or rotation could delete a paired row still pending on disk.
     this.seenDeviceIds.add(deviceId)
+    const current = this.devices.find((d) => d.deviceId === deviceId)
+    if (current && current.parentDeviceId === undefined) {
+      this.sessionTokens.delete(deviceId)
+    }
     const seenAt = Date.now()
     const sight = ({ offerExpiresAt: _paired, ...device }: DeviceEntry): DeviceEntry => {
       const firstSighting =

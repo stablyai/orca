@@ -64,7 +64,8 @@ export class DeviceRegistry extends DeviceRegistrySightings {
     const nextDevices = [...existingDevices, entry]
     // Credentials become valid only after durable persistence.
     this.devices = this.save(nextDevices)
-    return entry
+    this.sessionTokens.set(entry.deviceId, entry.token)
+    return { ...(this.getDevice(entry.deviceId) ?? entry), token: entry.token }
   }
 
   /** Coalesce re-advertisement onto one unused token so repeated QR requests cannot orphan credentials. */
@@ -117,6 +118,7 @@ export class DeviceRegistry extends DeviceRegistrySightings {
   ): TokenDeviceEntry {
     // Authentication marks seen before child sync, so pending runtime offers cannot have children.
     const pending = new Set<DeviceEntry>(this.listPendingDevices(scope, options.createdByDeviceId))
+    this.dropSessionTokens([...pending].map((d) => d.deviceId))
     const retained = this.devices.filter((d) => !pending.has(d))
     return this.createAndPersistDevice(retained, name, scope, pairingReach, grants, options)
   }
@@ -129,12 +131,27 @@ export class DeviceRegistry extends DeviceRegistrySightings {
   ): DelegatedMobileDeviceEntry[] {
     // Plan over the file as it is: an unchanged child removed on disk would skip the save's merge.
     this.adoptExternalEdits({ fresh: true })
-    const plan = planDelegatedMobileDevices(this.devices, parent, phones, origin)
+    const plan = planDelegatedMobileDevices(
+      this.devices,
+      parent,
+      phones,
+      origin,
+      Date.now(),
+      this.sessionTokens
+    )
     if (plan.nextDevices !== this.devices) {
       this.devices = this.save(plan.nextDevices)
     }
     // A child the file had already lost is dropped by the save: never hand out its token.
-    return plan.entries.filter((entry) => this.getDevice(entry.deviceId) !== null)
+    return plan.entries.filter((entry) => {
+      const kept = this.getDevice(entry.deviceId) !== null
+      if (kept) {
+        this.sessionTokens.set(entry.deviceId, entry.token)
+      } else {
+        this.sessionTokens.delete(entry.deviceId)
+      }
+      return kept
+    })
   }
 
   removeDevice(deviceId: string): boolean {
@@ -142,6 +159,7 @@ export class DeviceRegistry extends DeviceRegistrySightings {
   }
 
   removeDevices(deviceIds: ReadonlySet<string>): boolean {
+    this.dropSessionTokens(deviceIds)
     const nextDevices = this.devices.filter((device) => !deviceIds.has(device.deviceId))
     if (nextDevices.length === this.devices.length) {
       return false
@@ -150,11 +168,7 @@ export class DeviceRegistry extends DeviceRegistrySightings {
     return true
   }
 
-  getDevice(deviceId: string): DeviceEntry | null {
-    return this.devices.find((d) => d.deviceId === deviceId) ?? null
-  }
-
-  /** The offer re-advertisement under `offerTtlMs` would reuse. */
+  /** The offer re-advertisement under `offerTtlMs` would reuse (only when its token is still in memory). */
   getPendingDevice(
     scope: DeviceScope = 'mobile',
     offerTtlMs?: number,
@@ -162,9 +176,8 @@ export class DeviceRegistry extends DeviceRegistrySightings {
     createdByDeviceId?: string
   ): TokenDeviceEntry | null {
     this.adoptExternalEdits({ fresh: true })
-    const offers = this.listPendingDevices(scope)
     return reusablePairingOffer(
-      offers,
+      this.pendingOffersWithSessionTokens(this.listPendingDevices(scope)),
       validGrants(grants, scope) ?? [],
       offerTtlMs,
       createdByDeviceId
@@ -172,7 +185,7 @@ export class DeviceRegistry extends DeviceRegistrySightings {
   }
 
   /** A paired client's offers only when `createdByDeviceId` is given; the owner's call sees every one. */
-  listPendingDevices(scope: DeviceScope, createdByDeviceId?: string): TokenDeviceEntry[] {
+  listPendingDevices(scope: DeviceScope, createdByDeviceId?: string): DeviceEntry[] {
     const offers = pendingPairingOffers(this.devices, scope, this.seenDeviceIds)
     return createdByDeviceId === undefined
       ? offers
@@ -264,7 +277,7 @@ export class DeviceRegistry extends DeviceRegistrySightings {
   }
 
   /** First sign-in with the replacement; a failed write keeps both tokens and retries next sign-in. */
-  private retirePairingToken(device: DeviceEntry & { exchangeToken: string }): DeviceEntry {
+  private retirePairingToken(device: DeviceEntry): DeviceEntry {
     const promoted = promoteExchangedTicket(device)
     try {
       this.devices = this.save(
@@ -276,7 +289,7 @@ export class DeviceRegistry extends DeviceRegistrySightings {
       console.error('[runtime] Failed to retire an exchanged pairing token:', error)
       return {
         ...device,
-        token: device.exchangeToken,
+        tokenHash: promoted.tokenHash,
         callerFingerprint: promoted.callerFingerprint
       }
     }
