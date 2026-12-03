@@ -214,19 +214,18 @@ export async function runSpoolLegacyAttach(replay: {
   const file: Awaited<ReturnType<typeof replaySpoolFileRecords>> =
     fileLast > after
       ? // A read stalled on the disk sends nothing more once superseded, and the call returns.
-        await Promise.race([
-          replay.reader.track(
-            replaySpoolFileRecords({
-              path: replay.path,
-              after,
-              index: replay.file.index,
-              current: replay.current,
-              deliver: replay.deliver,
-              drained: replay.drained
-            })
-          ),
-          superseded.then(() => ({ outcome: 'stale' as const, highest: after }))
-        ])
+        await replay.reader.track(
+          replaySpoolFileRecords({
+            path: replay.path,
+            after,
+            index: replay.file.index,
+            current: replay.current,
+            deliver: replay.deliver,
+            drained: replay.drained
+          }),
+          superseded,
+          { outcome: 'stale', highest: after }
+        )
       : { outcome: 'done', highest: after }
   if (file.outcome === 'lost' && replay.current()) {
     replay.onLost(fileLast)

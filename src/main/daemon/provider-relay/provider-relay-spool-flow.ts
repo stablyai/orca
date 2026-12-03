@@ -149,21 +149,20 @@ async function waitAndReplaySpoolFileFlow(driver: SpoolFlowDriver): Promise<numb
   const fileLast = driver.file.index.lastSeq
   const file: Awaited<ReturnType<typeof replaySpoolFileRecordsFlow>> =
     fileLast > after
-      ? await Promise.race([
-          driver.reader.track(
-            replaySpoolFileRecordsFlow({
-              path: driver.path,
-              after,
-              index: driver.file.index,
-              current: driver.current,
-              deliver: driver.deliverFile,
-              onCancel: (cancel) => {
-                cancelStep = cancel
-              }
-            })
-          ),
-          superseded.then(() => ({ outcome: 'stale' as const, highest: after }))
-        ])
+      ? await driver.reader.track(
+          replaySpoolFileRecordsFlow({
+            path: driver.path,
+            after,
+            index: driver.file.index,
+            current: driver.current,
+            deliver: driver.deliverFile,
+            onCancel: (cancel) => {
+              cancelStep = cancel
+            }
+          }),
+          superseded,
+          { outcome: 'stale', highest: after }
+        )
       : { outcome: 'done', highest: after }
   if (file.outcome === 'lost' && driver.current()) {
     driver.onLost(fileLast)

@@ -1,25 +1,10 @@
-import type { ProviderRelayRecord } from '../protocol/daemon-provider-relay-protocol'
+import type { ProviderRelaySpoolOptions as LegacyProviderRelaySpoolOptions } from './provider-relay-options'
 import type { SpoolFile } from './provider-relay-spool-file'
 import type { SpoolMemory } from './provider-relay-spool-memory'
 
-export type ProviderRelaySpoolOptions = {
-  path: string
-  /** Called with each record while a client is attached, in seq order. */
-  deliver: (record: ProviderRelayRecord) => void
-  /** True asks the owner to stop reading the agent's stdout; the agent is never ended for size. */
-  onPressureChanged: (paused: boolean) => void
-  /** Resolves once the client's stream can take more, so a replay never floods its socket. */
-  drained?: () => Promise<void>
-  /** The detached file could not be read back; its records are gone and the owner ends the agent. */
-  onFileLost?: () => void
-  /** Unacked output reached half the memory cap: a client acking in batches should ack now. */
-  onAckWanted?: (throughSeq: number) => void
+export type ProviderRelaySpoolOptions = LegacyProviderRelaySpoolOptions & {
   /** Upper bound for half-cap ack prompts (delivered seq for flow attachments, else latest seq). */
   ackTargetSeq?: () => number
-  /** A release left nothing held, which can happen without an ack (a kept span let go at the cap). */
-  onDrained?: () => void
-  memoryCapBytes?: number
-  fileCapBytes?: number
 }
 
 export type SpoolPressureInput = {
