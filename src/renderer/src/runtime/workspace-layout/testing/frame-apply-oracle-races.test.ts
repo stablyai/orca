@@ -7,7 +7,10 @@ import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layou
 import { LAYOUT_CACHE_ORACLE_ENV } from '../../../../../shared/workspace-layout/layout-cache-oracle-diff'
 import type { WorkspaceLayoutRecordChanges } from '../../../../../shared/workspace-layout/published-layout/workspace-layout-records'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
-import { liveTabTitleStoreFor } from '@/store/keyed-subscriptions/live-tab-title-store'
+import {
+  bindAppLiveTabTitleStore,
+  liveTabTitleStoreFor
+} from '@/store/keyed-subscriptions/live-tab-title-store'
 import {
   drawTabsFromMain,
   type TabsDrawnFromMain
@@ -31,6 +34,8 @@ vi.mock('@/store/index', async () => {
 })
 
 const { useAppStore: store } = await import('@/store/index')
+// As the app binds its store at startup.
+bindAppLiveTabTitleStore(store)
 
 const WT = 'repo-1::/work/feature'
 const NOTES = '/work/feature/notes.txt'
@@ -60,10 +65,15 @@ describe.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)('frame apply races', () => {
     vi.unstubAllGlobals()
   })
 
-  /** A workspace with one terminal tab main holds. */
+  /** A workspace with one terminal tab main holds, drawn through a wrapper of the app store as a
+   *  paired server's sync draws. */
   async function terminalInMain(): Promise<{ tabId: string; leafId: string }> {
     const tab = store.getState().createTab(WT)
-    main = await drawTabsFromMain(store)
+    main = await drawTabsFromMain({
+      getState: () => store.getState(),
+      setState: (patch) => store.setState(patch),
+      subscribe: (listener) => store.subscribe(listener)
+    })
     await main.settle()
     const root = store.getState().terminalLayoutsByTabId[tab.id]?.root
     if (root?.type !== 'leaf') {

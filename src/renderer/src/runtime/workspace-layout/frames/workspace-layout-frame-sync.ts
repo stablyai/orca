@@ -2,7 +2,10 @@
 
 import { showFramePatch, withMovedTabsSelected } from '@/store/slices/tabs/moved-tab-selection'
 import { useAppStore } from '@/store/index'
-import { liveTabTitleStoreFor } from '@/store/keyed-subscriptions/live-tab-title-store'
+import {
+  getAppLiveTabTitleStore,
+  liveTabTitleStoreFor
+} from '@/store/keyed-subscriptions/live-tab-title-store'
 import type { AppState } from '@/store/types'
 import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
 import {
@@ -207,7 +210,8 @@ export function openWorkspaceLayoutFrameSync(
         hidesHosted: holds.hidesHosted,
         bindsRows: holds.bindsRows,
         selectTakenMovedTabs,
-        liveTitles: liveTabTitleStoreFor(store)
+        // A paired server's sync wraps the app store: the live layer is the app store's.
+        liveTitles: getAppLiveTabTitleStore() ?? liveTabTitleStoreFor(store)
       })
     }
     followHeldTabs()
