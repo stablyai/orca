@@ -199,7 +199,11 @@ export class AgentSessionSubscribers {
   ephemeralTarget = (sessionId: string): StructuredAgentSessionEphemeralTarget => ({
     publishPromptSuggestion: (suggestion) => this.promptSuggestions.publish(sessionId, suggestion),
     publishContextUsage: (usage) => this.contextUsage.publish(sessionId, usage),
-    publishProviderReceived: (clientMessageId) => this.providerReceived(sessionId, clientMessageId)
+    publishProviderReceived: (clientMessageId) => this.providerReceived(sessionId, clientMessageId),
+    hasProviderReceiptReader: () =>
+      this.subscribers(sessionId).some(
+        (subscriber) => subscriber.receivesProviderReceipts === true && this.isActive(subscriber)
+      )
   })
 
   /** In-memory only: a reader that misses it keeps "Sending…" until the echo. Sent bare and at

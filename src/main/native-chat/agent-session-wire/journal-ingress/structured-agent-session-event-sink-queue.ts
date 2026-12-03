@@ -108,6 +108,9 @@ export class StructuredAgentSessionSinkQueue {
 
   journalHistory = (): StructuredAgentSessionHistoryJournal | null => this.target?.journal ?? null
 
+  /** The live bound target, so a publisher can skip work no reader would take. */
+  liveTarget = () => (this.target && !this.closed && this.failure === null ? this.target : null)
+
   observeSettledTurns = (listener: (turnItemIds: readonly string[]) => void): (() => void) => {
     const registered = (turnItemIds: readonly string[]) => listener(turnItemIds)
     this.settledTurnListeners.add(registered)

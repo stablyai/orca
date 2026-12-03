@@ -50,19 +50,18 @@ type NoticeSubmission = Pick<
   'clientMessageId' | 'dispatchState' | 'rejection' | 'submittedAt' | 'submittedSequence'
 >
 
-/** Return the newest rejection reason only while its loaded message and delivery line are visible. */
-function shownRejectionReason(
+/** The newest send when it was refused and its loaded message is shown, keyed by its row. */
+function newestShownRejection(
   submissions: readonly NoticeSubmission[],
-  shownLines: ReadonlyMap<string, unknown>,
   items: readonly AgentJournalRenderItem[]
-): string | null {
+): { key: string; reason: string | null } | null {
   const newest = inSendOrder(submissions, (submission) => submission).at(-1)
-  const key = newest && agentJournalSubmissionKey(newest.clientMessageId)
-  return newest?.dispatchState === 'rejected' &&
-    key !== undefined &&
-    shownLines.has(key) &&
-    items.some((item) => item.itemId === key)
-    ? (readAgentSessionFailureFact(newest.rejection)?.kind ?? null)
+  if (newest?.dispatchState !== 'rejected') {
+    return null
+  }
+  const key = agentJournalSubmissionKey(newest.clientMessageId)
+  return items.some((item) => item.itemId === key)
+    ? { key, reason: readAgentSessionFailureFact(newest.rejection)?.kind ?? null }
     : null
 }
 
@@ -93,18 +92,14 @@ export function useNativeChatAvailabilityNotice(input: {
     setDismissal({ key, dismissed: false })
   }
   const rowReason = useMemo(() => failedStartReason(journalItems), [journalItems])
-  // Only an availability notice reads it, so a receipt clearing a row skips the history scan.
-  const sendReason = useMemo(
-    () =>
-      unavailable
-        ? shownRejectionReason(
-            input.submissions ?? [],
-            input.deliveryNotices ?? new Map(),
-            journalItems ?? []
-          )
-        : null,
-    [unavailable, input.submissions, input.deliveryNotices, journalItems]
+  // Only an availability notice reads it; the delivery lines are checked outside the memo, so a
+  // receipt clearing a row never repeats the history scan.
+  const rejection = useMemo(
+    () => (unavailable ? newestShownRejection(input.submissions ?? [], journalItems ?? []) : null),
+    [unavailable, input.submissions, journalItems]
   )
+  const sendReason =
+    rejection && input.deliveryNotices?.has(rejection.key) ? rejection.reason : null
   if (!unavailable || (dismissal.key === key && dismissal.dismissed)) {
     return null
   }

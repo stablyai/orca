@@ -11,11 +11,13 @@ export type StructuredAgentSessionEphemeralTarget = {
   publishContextUsage?: (contextUsage: AgentSessionContextUsage | null) => void
   /** The provider confirmed it holds this send; for this desktop's own windows only. */
   publishProviderReceived?: (clientMessageId: string) => void
+  /** Whether a window that shows receipts is reading this session now. */
+  hasProviderReceiptReader?: () => boolean
 }
 
 /** State readers see but the journal never keeps; a newer value replaces one still buffered. */
 export function structuredAgentSessionEphemeralPublications(
-  queue: Pick<StructuredAgentSessionSinkQueue, 'submit'>
+  queue: Pick<StructuredAgentSessionSinkQueue, 'submit' | 'liveTarget'>
 ): {
   setActivity: (activity: AgentSessionTurnActivity | null) => void
   setPromptSuggestion: (suggestion: AgentSessionPromptSuggestion | null) => void
@@ -44,8 +46,11 @@ export function structuredAgentSessionEphemeralPublications(
         run: (bound) => bound.publishContextUsage?.(contextUsage)
       })
     },
-    // Keyed per send so two receipts in one buffer both go out.
+    // Keyed per send so two receipts in one buffer both go out; skipped when no window would show it.
     setProviderReceived: (clientMessageId) => {
+      if (queue.liveTarget()?.hasProviderReceiptReader?.() !== true) {
+        return
+      }
       queue.submit({
         bytes: clientMessageId.length + 64,
         publicationKey: `provider-received:${clientMessageId}`,
