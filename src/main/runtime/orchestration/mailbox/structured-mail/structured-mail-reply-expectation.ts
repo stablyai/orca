@@ -1,5 +1,5 @@
-// Whether a chat must answer mail in its final message: status notices ask nothing, every other kind
-// may. An owner's item comment rides item mail as a status notice but is a person's question.
+// Whether a chat must answer mail in its final message: normal-priority status notices ask nothing,
+// every other kind may. An owner's item comment rides item mail as status but is a person's question.
 import { BOT_ITEM_MAIL_SENDER } from '../../../../../shared/bots/bot-item-mail-sender'
 import type { MailSourceMessage } from './structured-mail-sender-evidence'
 
@@ -25,6 +25,8 @@ function carriesItemComment(payload: string | null): boolean {
 function needsNoReply(message: MailSourceMessage): boolean {
   return (
     message.type === 'status' &&
+    // A row read without its priority keeps the reply check.
+    message.priority === 'normal' &&
     (message.from_handle !== BOT_ITEM_MAIL_SENDER || !carriesItemComment(message.payload))
   )
 }

@@ -46,7 +46,10 @@ function itemMail(kind: string): Omit<MessageInsert, 'to' | 'subject'> {
   }
 }
 
-function automationRun(event?: AutomationRunMessage['event']): AgentJournalMessageItem {
+function automationRun(
+  event?: AutomationRunMessage['event'],
+  fields: Partial<AutomationRunMessage> = {}
+): AgentJournalMessageItem {
   const run: AutomationRunMessage = {
     runId: 'run-1',
     automation: {
@@ -61,7 +64,8 @@ function automationRun(event?: AutomationRunMessage['event']): AgentJournalMessa
     },
     trigger: event ? 'event' : 'scheduled',
     instructionsLength: 5,
-    ...(event ? { event } : {})
+    ...(event ? { event } : {}),
+    ...fields
   }
   return { kind: 'message', role: 'user', blocks: [], origin: 'automation-run', automationRun: run }
 }
@@ -93,18 +97,38 @@ describe('a turn that needs no chat reply tells Hermes so', () => {
   const person: AgentJournalMessageItem = { kind: 'message', role: 'user', blocks: [] }
   const cases: [string, () => AgentJournalMessageItem, unknown][] = [
     ['status mail', () => mail({ from: 'term_worker', type: 'status' }), QUIET],
-    [
-      'urgent status reply',
-      () => mail({ from: 'term_worker', type: 'status', priority: 'urgent' }),
-      QUIET
-    ],
     ['item status notice', () => mail(itemMail('status')), QUIET],
+    ['item edit notice', () => mail(itemMail('edited')), QUIET],
     [
       'two status mails folded',
       () => mail({ from: 'term_a', type: 'status' }, { from: 'term_b', type: 'status' }),
       QUIET
     ],
-    ['automation run with no event', () => automationRun(), QUIET],
+    ['scheduled automation run', () => automationRun(), QUIET],
+    [
+      'urgent status',
+      () => mail({ from: 'term_worker', type: 'status', priority: 'urgent' }),
+      undefined
+    ],
+    [
+      "an answer to the chat's thread ask",
+      () => {
+        const body = mail({ from: 'term_bot', type: 'status' })
+        const from = body.from!
+        return {
+          ...body,
+          from: { ...from, senders: [{ ...from.senders[0]!, toConversation: true }] }
+        }
+      },
+      undefined
+    ],
+    ['Run now', () => automationRun(undefined, { trigger: 'manual' }), undefined],
+    [
+      'reminder coming due',
+      () => automationRun(undefined, { wait: { kind: 'deadline', at: 1 } }),
+      undefined
+    ],
+    ["a thread's wait", () => automationRun(undefined, { toConversation: true }), undefined],
     ['question mail', () => mail({ from: 'term_worker', type: 'question' }), undefined],
     ['handoff mail', () => mail({ from: 'term_worker', type: 'handoff' }), undefined],
     ['worker report', () => mail({ from: 'term_worker', type: 'worker_done' }), undefined],

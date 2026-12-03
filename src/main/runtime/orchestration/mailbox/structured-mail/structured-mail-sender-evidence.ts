@@ -14,7 +14,7 @@ export type StructuredMailProvenanceCache = Map<string, WorkerIdentity | null>
 export type MailSourceMessage = Pick<
   MessageRow,
   'id' | 'from_handle' | 'run_id' | 'type' | 'payload' | 'answer_sender_snapshot' | 'created_at'
-> & { thread_id?: string | null }
+> & { thread_id?: string | null; priority?: MessageRow['priority'] }
 
 export type ReportFact =
   | { kind: 'mail' }
