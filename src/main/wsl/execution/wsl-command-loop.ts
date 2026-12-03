@@ -59,7 +59,7 @@ export function startWslCommandLoop(
 ): WslCommandLoop {
   let pending: PendingCommand | null = null
   let alive = true
-  let buffered = ''
+  let buffered: string[] = []
   let idleListener: () => void = () => {}
   let markReady: () => void = () => {}
   let failReady: (error: Error) => void = () => {}
@@ -144,12 +144,32 @@ export function startWslCommandLoop(
 
   child.stdout.setEncoding('utf8')
   child.stdout.on('data', (chunk: string) => {
-    buffered += chunk
-    let newline = buffered.indexOf('\n')
-    while (newline >= 0) {
-      onLine(buffered.slice(0, newline).replace(/\r$/u, ''))
-      buffered = buffered.slice(newline + 1)
-      newline = buffered.indexOf('\n')
+    if (!chunk) {
+      return
+    }
+    // Keep partial-line pieces in an array and scan each chunk by cursor so multi-chunk lines stay O(n).
+    let newline = chunk.indexOf('\n')
+    if (newline === -1) {
+      buffered.push(chunk)
+      return
+    }
+    let start = 0
+    if (buffered.length > 0) {
+      buffered.push(chunk.slice(0, newline))
+      const first = buffered.join('')
+      buffered = []
+      onLine(first.endsWith('\r') ? first.slice(0, -1) : first)
+      start = newline + 1
+      newline = chunk.indexOf('\n', start)
+    }
+    while (newline !== -1) {
+      const end = newline > start && chunk.charCodeAt(newline - 1) === 13 ? newline - 1 : newline
+      onLine(chunk.slice(start, end))
+      start = newline + 1
+      newline = chunk.indexOf('\n', start)
+    }
+    if (start < chunk.length) {
+      buffered.push(chunk.slice(start))
     }
   })
   // Drain loop-owned stderr so it cannot block wsl.exe; it belongs to no command.
