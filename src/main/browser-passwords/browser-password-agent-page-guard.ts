@@ -143,6 +143,20 @@ export function assertBrowserPasswordAgentMayRead(webContentsId: number, what: s
   }
 }
 
+/**
+ * `get` properties that never return a form field's value or markup. Any other one, `html` and
+ * `attr` included, can: React mirrors an input's value into its `value` attribute, so a filled
+ * password shows up in the page's HTML.
+ */
+const VALUE_FREE_GETTERS: ReadonlySet<string> = new Set(['text', 'title', 'url', 'count', 'box'])
+
+/** Refuses an agent `get` that could return a filled password; the value-free ones always pass. */
+export function assertBrowserPasswordAgentMayGet(webContentsId: number, what: string): void {
+  if (!VALUE_FREE_GETTERS.has(what)) {
+    assertBrowserPasswordAgentMayRead(webContentsId, `\`get ${what}\``)
+  }
+}
+
 /** Why the tab is unsafe for a fill right now, or null when it is safe. */
 export function browserPasswordAgentTaint(webContentsId: number): string | null {
   const guard = pages.get(webContentsId)

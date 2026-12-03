@@ -8,6 +8,7 @@ vi.mock('electron', () => ({
 
 import {
   BROWSER_PASSWORD_FILLED_PAGE_CODE,
+  assertBrowserPasswordAgentMayGet,
   assertBrowserPasswordAgentMayRead,
   browserPasswordAgentTaint,
   claimBrowserPasswordAgentScript,
@@ -49,6 +50,19 @@ describe('browser password agent page guard', () => {
     claimBrowserPasswordAgentScript(2, 'exec')
     page.emit('did-navigate')
     expect(browserPasswordAgentTaint(2)).toMatch(/exec/)
+  })
+
+  it('after a fill, every get that can return a field value or markup is refused', () => {
+    tab(7)
+    markBrowserPasswordAgentFilled(7)
+    for (const what of ['value', 'html', 'attr', 'styles', 'something-new']) {
+      expect(() => assertBrowserPasswordAgentMayGet(7, what)).toThrow(
+        expect.objectContaining({ code: BROWSER_PASSWORD_FILLED_PAGE_CODE })
+      )
+    }
+    for (const what of ['text', 'title', 'url', 'count', 'box']) {
+      expect(() => assertBrowserPasswordAgentMayGet(7, what)).not.toThrow()
+    }
   })
 
   it('after a fill, script and value reads are refused until a new document loads', async () => {

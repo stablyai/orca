@@ -5,7 +5,7 @@ import type {
 import { AgentBrowserBridgeCoreCommands } from './agent-browser-bridge-core-commands'
 import { SELECT_OPTION_TARGET_FUNCTION } from '../../cdp/input/browser-element-functions'
 import { redactBrowserMetadataGetter } from '../../../../shared/browser/browser-metadata-redaction'
-import { assertBrowserPasswordAgentMayRead } from '../../../browser-passwords/browser-password-agent-page-guard'
+import { assertBrowserPasswordAgentMayGet } from '../../../browser-passwords/browser-password-agent-page-guard'
 
 export abstract class AgentBrowserBridgeInputCommands extends AgentBrowserBridgeCoreCommands {
   async select(
@@ -75,9 +75,7 @@ export abstract class AgentBrowserBridgeInputCommands extends AgentBrowserBridge
       worktreeId,
       browserPageId,
       async (sessionName, target) => {
-        if (what === 'value') {
-          assertBrowserPasswordAgentMayRead(target.webContentsId, '`get value`')
-        }
+        assertBrowserPasswordAgentMayGet(target.webContentsId, what)
         const args = ['get', what]
         if (selector) {
           args.push(selector)
