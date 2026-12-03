@@ -1,6 +1,6 @@
 import { spawnProcess } from '@orca/process-host'
 import type { Writable } from 'node:stream'
-import { getPtyActiveProcessLimit } from '../../windows/windows-pty-job'
+import { getPtyActiveProcessLimit } from '../../windows/windows-pty-process-limit'
 import { RustPtyHandle, type RustPtyBridgeTransport } from './rust-pty-handle'
 import { RustPtyRpcChannel } from './rust-pty-rpc-channel'
 import { attachPtySpawnRetirement } from './rust-pty-spawn-retirement'
@@ -168,8 +168,7 @@ export class RustPtyHostClient {
       )
     } catch (error) {
       this.earlyEvents.delete(ptyId)
-      attachPtySpawnRetirement(error, retireCancelledSpawn())
-      throw error
+      throw attachPtySpawnRetirement(error, retireCancelledSpawn())
     }
 
     if (this.closed) {
@@ -182,15 +181,13 @@ export class RustPtyHostClient {
       try {
         options.signal.throwIfAborted()
       } catch (abortErr) {
-        attachPtySpawnRetirement(abortErr, retirement)
-        throw abortErr
+        throw attachPtySpawnRetirement(abortErr, retirement)
       }
     }
     if (!isRecord(payload) || typeof payload.pid !== 'number') {
       this.earlyEvents.delete(ptyId)
       const invalidErr = new Error('Invalid spawn response from orca-terminal-host')
-      attachPtySpawnRetirement(invalidErr, retireCancelledSpawn())
-      throw invalidErr
+      throw attachPtySpawnRetirement(invalidErr, retireCancelledSpawn())
     }
 
     const handle = new RustPtyHandle({

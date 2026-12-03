@@ -267,12 +267,16 @@ impl OwnedWinJobHandle {
                 let mut info: JobObjectBasicLimitInformation = std::mem::zeroed();
                 info.limit_flags = JOB_OBJECT_LIMIT_ACTIVE_PROCESS;
                 info.active_process_limit = limit;
-                let _ = SetInformationJobObject(
+                if SetInformationJobObject(
                     job,
                     JOB_OBJECT_BASIC_LIMIT_INFORMATION_CLASS,
                     (&info as *const JobObjectBasicLimitInformation).cast::<c_void>(),
                     std::mem::size_of::<JobObjectBasicLimitInformation>() as u32,
-                );
+                ) == 0
+                {
+                    let _ = CloseHandle(job);
+                    return None;
+                }
             }
             if AssignProcessToJobObject(job, proc_handle) == 0 {
                 let _ = CloseHandle(job);

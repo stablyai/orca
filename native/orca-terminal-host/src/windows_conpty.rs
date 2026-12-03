@@ -599,6 +599,16 @@ mod win32 {
             proc_handle.0,
             active_process_limit,
         );
+        if active_process_limit.is_some_and(|l| l > 0) && job.is_none() {
+            drop(thread_handle);
+            // SAFETY: proc_handle.0 is our owned suspended process handle; never resume without its ceiling job.
+            unsafe {
+                let _ = TerminateProcess(proc_handle.0, 1);
+            }
+            return Err(format!(
+                "Failed to apply Windows active process limit job object for '{file}'"
+            ));
+        }
 
         // SAFETY: thread_handle.0 is the suspended primary thread returned by CreateProcessW.
         let prev_suspend = unsafe { ResumeThread(thread_handle.0) };

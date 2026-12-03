@@ -972,6 +972,31 @@ impl PtySession {
         let _ = self.hangup_for_dispose();
     }
 
+    /// Disposes a cancelled spawn before I/O starts and reaps its child without emitting PTY events.
+    pub fn dispose_cancelled_spawn(self: &Arc<Self>, pending_io: PendingSessionIo) {
+        self.dispose();
+        let PendingSessionIo {
+            #[cfg(unix)]
+            mut child,
+            #[cfg(windows)]
+            child,
+            reader_file,
+            emit_data,
+        } = pending_io;
+        drop(reader_file);
+        drop(emit_data);
+        let session = Arc::clone(self);
+        let _ = std::thread::Builder::new()
+            .name(format!("pty-reap-{}", self.pty_id))
+            .spawn(move || {
+                #[cfg(unix)]
+                let _ = child.wait();
+                #[cfg(windows)]
+                let _ = child.wait();
+                session.is_alive.store(false, Ordering::Release);
+            });
+    }
+
     /// Closes PTY handles and sends SIGHUP on Unix (or terminates job on Windows) so shells can
     /// run HUP/EXIT traps and hang up background jobs before any SIGKILL survivor escalation.
     pub fn hangup_for_dispose(&self) -> bool {

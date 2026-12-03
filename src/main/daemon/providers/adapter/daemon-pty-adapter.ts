@@ -12,10 +12,7 @@ import { emitPtyListeners, createPtyExitPayload } from './daemon-pty-listener-em
 import type { DaemonPtyRouterExitEvent } from '../../protocol/daemon-pty-router-events'
 import { logWslPaneDiagnostic } from '../wsl/daemon-wsl-diagnostic-log'
 import { classifyWslBridgeExit, WSL_DISTRO_LOSS_EXIT_CODE } from '../wsl/daemon-wsl-bridge-exit'
-import {
-  HOST_LOST_EXIT_CAUSE,
-  isProvenProcessExit
-} from '../../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
+import { isProvenProcessExit } from '../../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
 import { DaemonPtyPreservedHostLoss } from './daemon-pty-preserved-host-loss'
 import type { DaemonPtyAdapterOptions } from './daemon-pty-adapter-options'
 
@@ -247,7 +244,9 @@ export class DaemonPtyAdapter extends DaemonPtyPreservedHostLoss implements IPty
   }
 
   private finishExit(sessionId: string, exit: Omit<DaemonPtyRouterExitEvent, 'id'>): void {
-    const isHostLoss = exit.hostLost === true || exit.cause === HOST_LOST_EXIT_CAUSE
+    const isHostLoss =
+      exit.hostLost === true ||
+      (exit.cause?.kind === 'unknown' && exit.cause.reason === 'host_lost')
     if (isHostLoss) {
       this.hostLossSessionIds.add(sessionId)
     }

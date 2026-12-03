@@ -1,8 +1,14 @@
 import type { IPty } from 'node-pty'
+import { isBunStandaloneRuntime } from '../../shared/runtime/bun-compiled-executable'
 import { installSiblingRequire } from '../../shared/runtime/install-sibling-require'
 import { recordSelfInitiatedTreeKill } from '../crash-reporting/process-exits/self-initiated-tree-kill-log'
 import { hasActiveRustPtyHostClient } from '../pty/rust-pty-host/pty-backend'
-import { isRustPtyHostDisabledByEnv } from '../pty/rust-pty-host/rust-pty-binary-path'
+import {
+  getPtyActiveProcessLimit,
+  setConfiguredPtyActiveProcessLimit
+} from './windows-pty-process-limit'
+
+export { getPtyActiveProcessLimit }
 
 /** Kernel job handles own ConPTY descendants across PID reuse/reparenting (#9045/#10475/#10087). Per-PTY jobs make explicit teardown exact without kill-on-close, preserving background children on clean shell exit. */
 
@@ -149,11 +155,6 @@ export async function listPtyJobProcessIdsAsync(proc: IPty): Promise<readonly nu
 
 /** Assign the terminal daemon to a separate kill-on-close job before its first PTY; existing children cannot join retroactively. Do this in the spawn path after readiness to avoid loading ConPTY during startup. Never assign app-main: sessions must survive its crashes. Per-PTY jobs stay non-kill-on-close to preserve clean-exit background children. Refused nesting returns false (#9195/#10415). */
 let hostJobAssigned: boolean | null = null
-let configuredActiveProcessLimit: number | null = null
-
-export function getPtyActiveProcessLimit(): number | null {
-  return configuredActiveProcessLimit
-}
 
 export function assignHostProcessToKillOnCloseJob(): boolean {
   if (hostJobAssigned !== null) {
@@ -190,10 +191,9 @@ function assignHostProcessOnce(): boolean {
 
 /** An ActiveProcessLimit for every later ConPTY's job; false when this build cannot set one. */
 export function setPtyActiveProcessLimit(limit: number): boolean {
-  if (!Number.isInteger(limit) || limit <= 0) {
+  if (!setConfiguredPtyActiveProcessLimit(limit)) {
     return false
   }
-  configuredActiveProcessLimit = limit
   const native = nativeLoader()
   let nativeApplied = false
   if (typeof native?.setActiveProcessLimit === 'function') {
@@ -205,8 +205,7 @@ export function setPtyActiveProcessLimit(limit: number): boolean {
   }
   return (
     nativeApplied ||
-    (process.platform === 'win32' &&
-      (hasActiveRustPtyHostClient() || !isRustPtyHostDisabledByEnv()))
+    (process.platform === 'win32' && (isBunStandaloneRuntime() || hasActiveRustPtyHostClient()))
   )
 }
 

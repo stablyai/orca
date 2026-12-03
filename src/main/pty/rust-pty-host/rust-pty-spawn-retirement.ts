@@ -1,9 +1,13 @@
 const spawnRetirementByError = new WeakMap<object, Promise<void>>()
 
-export function attachPtySpawnRetirement(error: unknown, retirement: Promise<void>): void {
-  if (error !== null && (typeof error === 'object' || typeof error === 'function')) {
-    spawnRetirementByError.set(error, retirement)
-  }
+/** Normalizes any thrown/abort value to an object error so its retirement promise is never lost. */
+export function attachPtySpawnRetirement(error: unknown, retirement: Promise<void>): object {
+  const normalized =
+    error !== null && (typeof error === 'object' || typeof error === 'function')
+      ? error
+      : new Error(String(error), { cause: error })
+  spawnRetirementByError.set(normalized, retirement)
+  return normalized
 }
 
 /** Returns the bridge retirement promise for an aborted/timed-out Rust PTY spawn, if any. */

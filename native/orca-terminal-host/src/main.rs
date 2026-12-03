@@ -5,43 +5,31 @@ mod wire;
 
 use pty_session::{DataCallback, EventCallback, HostEvent, PtySession, SpawnRequest};
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::io::{self, BufReader, BufWriter, Stdout};
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
 
 const PROTOCOL_VERSION: &str = "pty-bridge-v1";
 const MAX_CONCURRENT_SPAWNS: usize = 8;
+const MAX_QUEUED_SPAWNS: usize = 64;
+
+struct QueuedSpawn {
+    id: Option<u64>,
+    req: SpawnRequest,
+}
 
 #[derive(Default)]
 struct InFlightSpawn {
+    queued: bool,
     cancelled: bool,
     dispose_reply_ids: Vec<Option<u64>>,
 }
 
-struct SpawnSlotGuard {
-    slots: Arc<(Mutex<usize>, Condvar)>,
-}
-
-impl Drop for SpawnSlotGuard {
-    fn drop(&mut self) {
-        let (lock, cvar) = &*self.slots;
-        let mut active = lock.lock().unwrap_or_else(|e| e.into_inner());
-        *active = active.saturating_sub(1);
-        cvar.notify_one();
-    }
-}
-
-fn acquire_spawn_slot(slots: &Arc<(Mutex<usize>, Condvar)>) -> SpawnSlotGuard {
-    let (lock, cvar) = &**slots;
-    let mut active = lock.lock().unwrap_or_else(|e| e.into_inner());
-    while *active >= MAX_CONCURRENT_SPAWNS {
-        active = cvar.wait(active).unwrap_or_else(|e| e.into_inner());
-    }
-    *active += 1;
-    SpawnSlotGuard {
-        slots: Arc::clone(slots),
-    }
+#[derive(Default)]
+struct SpawnPoolState {
+    queue: VecDeque<QueuedSpawn>,
+    in_flight: HashMap<u32, InFlightSpawn>,
+    closed: bool,
 }
 
 #[derive(Debug, Deserialize)]
@@ -169,10 +157,8 @@ fn main() {
 
     let sessions: Arc<Mutex<HashMap<u32, Arc<PtySession>>>> =
         Arc::new(Mutex::new(HashMap::new()));
-    let in_flight_spawns: Arc<Mutex<HashMap<u32, InFlightSpawn>>> =
-        Arc::new(Mutex::new(HashMap::new()));
-    let spawn_slots: Arc<(Mutex<usize>, Condvar)> = Arc::new((Mutex::new(0), Condvar::new()));
-    let shutting_down = Arc::new(AtomicBool::new(false));
+    let spawn_pool: Arc<(Mutex<SpawnPoolState>, Condvar)> =
+        Arc::new((Mutex::new(SpawnPoolState::default()), Condvar::new()));
     let out: Arc<Mutex<BufWriter<Stdout>>> = Arc::new(Mutex::new(BufWriter::new(io::stdout())));
 
     let emit_data: DataCallback = {
@@ -198,6 +184,126 @@ fn main() {
             map.remove(&pty_id);
         })
     };
+
+    for worker_idx in 0..MAX_CONCURRENT_SPAWNS {
+        let sessions_ref = Arc::clone(&sessions);
+        let pool_ref = Arc::clone(&spawn_pool);
+        let out_ref = Arc::clone(&out);
+        let emit_data_ref = Arc::clone(&emit_data);
+        let emit_event_ref = Arc::clone(&emit_event);
+        let on_exit_ref = Arc::clone(&on_exit_cleanup);
+        let _ = std::thread::Builder::new()
+            .name(format!("pty-spawn-w{worker_idx}"))
+            .spawn(move || {
+                let (lock, cvar) = &*pool_ref;
+                loop {
+                    let task = {
+                        let mut pool = lock.lock().unwrap_or_else(|e| e.into_inner());
+                        while pool.queue.is_empty() && !pool.closed {
+                            pool = cvar.wait(pool).unwrap_or_else(|e| e.into_inner());
+                        }
+                        if pool.closed {
+                            return;
+                        }
+                        let Some(next) = pool.queue.pop_front() else {
+                            continue;
+                        };
+                        if let Some(flight) = pool.in_flight.get_mut(&next.req.pty_id) {
+                            flight.queued = false;
+                        }
+                        next
+                    };
+                    let pty_id = task.req.pty_id;
+                    let id = task.id;
+                    let spawn_res = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                        PtySession::spawn(
+                            task.req,
+                            Arc::clone(&emit_data_ref),
+                            Arc::clone(&emit_event_ref),
+                            Arc::clone(&on_exit_ref),
+                        )
+                    }))
+                    .unwrap_or_else(|_| Err("PTY spawn panicked unexpectedly".to_string()));
+
+                    enum SpawnCommit {
+                        Cancelled(Option<(Arc<PtySession>, pty_session::PendingSessionIo)>),
+                        Published {
+                            session: Arc<PtySession>,
+                            info: pty_session::SpawnResponse,
+                            pending_io: pty_session::PendingSessionIo,
+                        },
+                        Failed {
+                            err: String,
+                            dispose_ids: Vec<Option<u64>>,
+                        },
+                    }
+
+                    // Atomically publish OR mark retiring under the same lock order as CommandOp::Dispose.
+                    let outcome = {
+                        let mut map = sessions_ref.lock().unwrap_or_else(|e| e.into_inner());
+                        let mut pool = lock.lock().unwrap_or_else(|e| e.into_inner());
+                        let is_cancelled = pool.closed
+                            || pool.in_flight.get(&pty_id).is_none_or(|f| f.cancelled);
+                        if is_cancelled {
+                            // Keep `in_flight[pty_id]` alive until dispose cleanup finishes so repeated
+                            // Dispose calls also wait for cleanup before receiving OK.
+                            SpawnCommit::Cancelled(spawn_res.ok().map(|(s, _, io)| (s, io)))
+                        } else {
+                            let flight = pool.in_flight.remove(&pty_id).unwrap_or_default();
+                            match spawn_res {
+                                Ok((session, info, pending_io)) => {
+                                    map.insert(pty_id, Arc::clone(&session));
+                                    SpawnCommit::Published {
+                                        session,
+                                        info,
+                                        pending_io,
+                                    }
+                                }
+                                Err(err) => SpawnCommit::Failed {
+                                    err,
+                                    dispose_ids: flight.dispose_reply_ids,
+                                },
+                            }
+                        }
+                    };
+
+                    match outcome {
+                        SpawnCommit::Cancelled(maybe_spawned) => {
+                            if let Some((session, pending_io)) = maybe_spawned {
+                                session.dispose_cancelled_spawn(pending_io);
+                            }
+                            let dispose_ids = {
+                                let mut pool = lock.lock().unwrap_or_else(|e| e.into_inner());
+                                pool.in_flight
+                                    .remove(&pty_id)
+                                    .map(|f| f.dispose_reply_ids)
+                                    .unwrap_or_default()
+                            };
+                            send_reply(&out_ref, id, Err("spawn cancelled".to_string()));
+                            for dispose_id in dispose_ids {
+                                send_reply(&out_ref, dispose_id, Ok(serde_json::json!({})));
+                            }
+                        }
+                        SpawnCommit::Published {
+                            session,
+                            info,
+                            pending_io,
+                        } => {
+                            let payload = serde_json::to_value(info)
+                                .map_err(|err| format!("serialize spawn response: {err}"));
+                            send_reply(&out_ref, id, payload);
+                            session.start_io(pending_io);
+                        }
+                        SpawnCommit::Failed { err, dispose_ids } => {
+                            send_reply(&out_ref, id, Err(err));
+                            for dispose_id in dispose_ids {
+                                send_reply(&out_ref, dispose_id, Ok(serde_json::json!({})));
+                            }
+                        }
+                    }
+                }
+            });
+    }
 
     let mut stdin_reader = BufReader::new(io::stdin());
 
@@ -279,158 +385,30 @@ fn main() {
                     }
                     CommandOp::Spawn(req) => {
                         let pty_id = req.pty_id;
-                        let duplicate = {
+                        let enqueue_err: Option<String> = {
                             let map = sessions.lock().unwrap_or_else(|e| e.into_inner());
-                            let mut flights =
-                                in_flight_spawns.lock().unwrap_or_else(|e| e.into_inner());
-                            if map.contains_key(&pty_id) || flights.contains_key(&pty_id) {
-                                true
+                            let (lock, cvar) = &*spawn_pool;
+                            let mut pool = lock.lock().unwrap_or_else(|e| e.into_inner());
+                            if map.contains_key(&pty_id) || pool.in_flight.contains_key(&pty_id) {
+                                Some(format!("duplicate ptyId {pty_id}"))
+                            } else if pool.queue.len() >= MAX_QUEUED_SPAWNS {
+                                Some("PTY spawn queue full".to_string())
                             } else {
-                                flights.insert(pty_id, InFlightSpawn::default());
-                                false
+                                pool.in_flight.insert(
+                                    pty_id,
+                                    InFlightSpawn {
+                                        queued: true,
+                                        cancelled: false,
+                                        dispose_reply_ids: Vec::new(),
+                                    },
+                                );
+                                pool.queue.push_back(QueuedSpawn { id, req });
+                                cvar.notify_one();
+                                None
                             }
                         };
-                        if duplicate {
-                            send_reply(&out, id, Err(format!("duplicate ptyId {pty_id}")));
-                            continue;
-                        }
-                        let sessions_ref = Arc::clone(&sessions);
-                        let flights_ref = Arc::clone(&in_flight_spawns);
-                        let slots_ref = Arc::clone(&spawn_slots);
-                        let shutting_down_ref = Arc::clone(&shutting_down);
-                        let out_ref = Arc::clone(&out);
-                        let emit_data_ref = Arc::clone(&emit_data);
-                        let emit_event_ref = Arc::clone(&emit_event);
-                        let on_exit_ref = Arc::clone(&on_exit_cleanup);
-                        let spawned = std::thread::Builder::new()
-                            .name(format!("pty-spawn-{pty_id}"))
-                            .spawn(move || {
-                                let _slot_guard = acquire_spawn_slot(&slots_ref);
-                                // Check cancellation before invoking OS spawn so queued aborts never launch a shell.
-                                let cancelled_before = {
-                                    let mut flights =
-                                        flights_ref.lock().unwrap_or_else(|e| e.into_inner());
-                                    if shutting_down_ref.load(Ordering::Acquire)
-                                        || flights.get(&pty_id).is_none_or(|f| f.cancelled)
-                                    {
-                                        flights.remove(&pty_id)
-                                    } else {
-                                        None
-                                    }
-                                };
-                                if let Some(flight) = cancelled_before {
-                                    send_reply(&out_ref, id, Err("spawn cancelled".to_string()));
-                                    for dispose_id in flight.dispose_reply_ids {
-                                        send_reply(&out_ref, dispose_id, Ok(serde_json::json!({})));
-                                    }
-                                    return;
-                                }
-
-                                let spawn_res =
-                                    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                                        PtySession::spawn(
-                                            req,
-                                            emit_data_ref,
-                                            emit_event_ref,
-                                            on_exit_ref,
-                                        )
-                                    }))
-                                    .unwrap_or_else(|_| {
-                                        Err("PTY spawn panicked unexpectedly".to_string())
-                                    });
-
-                                enum SpawnCommitOutcome {
-                                    Cancelled {
-                                        dispose_ids: Vec<Option<u64>>,
-                                        session: Option<Arc<PtySession>>,
-                                    },
-                                    Published {
-                                        session: Arc<PtySession>,
-                                        info: pty_session::SpawnResponse,
-                                        pending_io: pty_session::PendingSessionIo,
-                                    },
-                                    Failed(String),
-                                }
-
-                                // Atomically publish OR retire under the same lock order as CommandOp::Dispose.
-                                let outcome = {
-                                    let mut map =
-                                        sessions_ref.lock().unwrap_or_else(|e| e.into_inner());
-                                    let mut flights =
-                                        flights_ref.lock().unwrap_or_else(|e| e.into_inner());
-                                    let flight = flights.remove(&pty_id).unwrap_or_default();
-                                    let is_cancelled =
-                                        flight.cancelled || shutting_down_ref.load(Ordering::Acquire);
-                                    if is_cancelled {
-                                        let session = spawn_res.ok().map(|(s, _, _)| s);
-                                        SpawnCommitOutcome::Cancelled {
-                                            dispose_ids: flight.dispose_reply_ids,
-                                            session,
-                                        }
-                                    } else {
-                                        match spawn_res {
-                                            Ok((session, info, pending_io)) => {
-                                                map.insert(pty_id, Arc::clone(&session));
-                                                SpawnCommitOutcome::Published {
-                                                    session,
-                                                    info,
-                                                    pending_io,
-                                                }
-                                            }
-                                            Err(err) => SpawnCommitOutcome::Failed(err),
-                                        }
-                                    }
-                                };
-
-                                match outcome {
-                                    SpawnCommitOutcome::Cancelled {
-                                        dispose_ids,
-                                        session,
-                                    } => {
-                                        if let Some(session) = session {
-                                            session.dispose();
-                                        }
-                                        send_reply(&out_ref, id, Err("spawn cancelled".to_string()));
-                                        for dispose_id in dispose_ids {
-                                            send_reply(
-                                                &out_ref,
-                                                dispose_id,
-                                                Ok(serde_json::json!({})),
-                                            );
-                                        }
-                                    }
-                                    SpawnCommitOutcome::Published {
-                                        session,
-                                        info,
-                                        pending_io,
-                                    } => {
-                                        let payload = serde_json::to_value(info).map_err(|err| {
-                                            format!("serialize spawn response: {err}")
-                                        });
-                                        send_reply(&out_ref, id, payload);
-                                        session.start_io(pending_io);
-                                    }
-                                    SpawnCommitOutcome::Failed(err) => {
-                                        send_reply(&out_ref, id, Err(err));
-                                    }
-                                }
-                            });
-                        if let Err(err) = spawned {
-                            let flight = {
-                                let mut flights =
-                                    in_flight_spawns.lock().unwrap_or_else(|e| e.into_inner());
-                                flights.remove(&pty_id)
-                            };
-                            send_reply(
-                                &out,
-                                id,
-                                Err(format!("failed to start spawn worker: {err}")),
-                            );
-                            if let Some(flight) = flight {
-                                for dispose_id in flight.dispose_reply_ids {
-                                    send_reply(&out, dispose_id, Ok(serde_json::json!({})));
-                                }
-                            }
+                        if let Some(err) = enqueue_err {
+                            send_reply(&out, id, Err(err));
                         }
                     }
                     CommandOp::Resize { pty_id, cols, rows } => {
@@ -529,33 +507,74 @@ fn main() {
                         send_reply(&out, id, res);
                     }
                     CommandOp::Dispose { pty_id } => {
-                        let (session, deferred_to_spawn) = {
+                        enum DisposeAction {
+                            Immediate(Option<Arc<PtySession>>),
+                            CancelledQueued {
+                                spawn_id: Option<u64>,
+                                dispose_ids: Vec<Option<u64>>,
+                            },
+                            DeferredToWorker,
+                        }
+                        let action = {
                             let mut map = sessions.lock().unwrap_or_else(|e| e.into_inner());
-                            let mut flights =
-                                in_flight_spawns.lock().unwrap_or_else(|e| e.into_inner());
-                            if let Some(flight) = flights.get_mut(&pty_id) {
-                                flight.cancelled = true;
-                                flight.dispose_reply_ids.push(id);
-                                (None, true)
+                            let (lock, _) = &*spawn_pool;
+                            let mut pool = lock.lock().unwrap_or_else(|e| e.into_inner());
+                            if let Some(flight) = pool.in_flight.get_mut(&pty_id) {
+                                if flight.queued {
+                                    let mut removed_spawn_id = None;
+                                    if let Some(pos) =
+                                        pool.queue.iter().position(|q| q.req.pty_id == pty_id)
+                                    {
+                                        removed_spawn_id = pool.queue.remove(pos).and_then(|q| q.id);
+                                    }
+                                    let mut dispose_ids = pool
+                                        .in_flight
+                                        .remove(&pty_id)
+                                        .map(|f| f.dispose_reply_ids)
+                                        .unwrap_or_default();
+                                    dispose_ids.push(id);
+                                    DisposeAction::CancelledQueued {
+                                        spawn_id: removed_spawn_id,
+                                        dispose_ids,
+                                    }
+                                } else {
+                                    flight.cancelled = true;
+                                    flight.dispose_reply_ids.push(id);
+                                    DisposeAction::DeferredToWorker
+                                }
                             } else {
-                                (map.remove(&pty_id), false)
+                                DisposeAction::Immediate(map.remove(&pty_id))
                             }
                         };
-                        if !deferred_to_spawn {
-                            if let Some(session) = session {
-                                session.dispose();
+                        match action {
+                            DisposeAction::Immediate(session) => {
+                                if let Some(session) = session {
+                                    session.dispose();
+                                }
+                                send_reply(&out, id, Ok(serde_json::json!({})));
                             }
-                            send_reply(&out, id, Ok(serde_json::json!({})));
+                            DisposeAction::CancelledQueued {
+                                spawn_id,
+                                dispose_ids,
+                            } => {
+                                send_reply(&out, spawn_id, Err("spawn cancelled".to_string()));
+                                for dispose_id in dispose_ids {
+                                    send_reply(&out, dispose_id, Ok(serde_json::json!({})));
+                                }
+                            }
+                            DisposeAction::DeferredToWorker => {}
                         }
                     }
                     CommandOp::Shutdown => {
-                        shutting_down.store(true, Ordering::Release);
                         {
-                            let mut flights =
-                                in_flight_spawns.lock().unwrap_or_else(|e| e.into_inner());
-                            for flight in flights.values_mut() {
+                            let (lock, cvar) = &*spawn_pool;
+                            let mut pool = lock.lock().unwrap_or_else(|e| e.into_inner());
+                            pool.closed = true;
+                            pool.queue.clear();
+                            for flight in pool.in_flight.values_mut() {
                                 flight.cancelled = true;
                             }
+                            cvar.notify_all();
                         }
                         dispose_all_sessions(&sessions);
                         send_reply(&out, id, Ok(serde_json::json!({ "shuttingDown": true })));
@@ -567,12 +586,15 @@ fn main() {
         }
     }
 
-    shutting_down.store(true, Ordering::Release);
     {
-        let mut flights = in_flight_spawns.lock().unwrap_or_else(|e| e.into_inner());
-        for flight in flights.values_mut() {
+        let (lock, cvar) = &*spawn_pool;
+        let mut pool = lock.lock().unwrap_or_else(|e| e.into_inner());
+        pool.closed = true;
+        pool.queue.clear();
+        for flight in pool.in_flight.values_mut() {
             flight.cancelled = true;
         }
+        cvar.notify_all();
     }
     dispose_all_sessions(&sessions);
 }
