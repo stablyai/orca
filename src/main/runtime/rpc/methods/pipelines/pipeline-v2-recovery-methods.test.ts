@@ -1,3 +1,4 @@
+import type * as HostRegistry from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createPipelineV2RpcTestHarness } from './pipelines-v2.test-support'
 import { formatOrcaSessionAddress } from '../../../../../shared/agent-session/identity/orca-session-address'
@@ -27,7 +28,10 @@ import {
 const hostRef = vi.hoisted((): { current: unknown } => ({ current: null }))
 vi.mock(
   '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry',
-  () => ({ getStructuredAgentSessionHost: () => hostRef.current })
+  async (importOriginal) => ({
+    ...(await importOriginal<typeof HostRegistry>()),
+    getStructuredAgentSessionHost: () => hostRef.current
+  })
 )
 let harness: ReturnType<typeof createPipelineV2RpcTestHarness>
 beforeEach(() => {

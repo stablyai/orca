@@ -109,6 +109,7 @@ let tempHome = ''
 
 beforeEach(async () => {
   tempHome = await mkdtemp(join(tmpdir(), 'agy-login-watch-'))
+  vi.stubEnv('ORCA_USER_DATA_PATH', join(tempHome, 'orca-profile'))
   state.home = tempHome
   state.forceFileStore = true
   state.keychainRevision = null
@@ -119,6 +120,7 @@ beforeEach(async () => {
 
 afterEach(async () => {
   vi.restoreAllMocks()
+  vi.unstubAllEnvs()
   resetAgyDirectLoginRevisionForTesting()
   AGY_HOST_SELECTION.note({ selectedAccountId: null, accounts: [] })
   if (tempHome) {
