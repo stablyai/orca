@@ -6,7 +6,12 @@ import type { OrchestrationDb, OrchestrationDbConnection } from '../orchestratio
 import type { MessageRow } from '../orchestration-records'
 import { MESSAGE_COLUMN_LIST } from '../row-column-lists'
 
-const MessageRecordSchema = lazyZodSchema(() => BotGroupMessageSchema.omit({ sequence: true }))
+const MessageRecordSchema = lazyZodSchema(() =>
+  BotGroupMessageSchema.omit({ sequence: true, postedReply: true })
+)
+export const POSTED_REPLY_COLUMNS = 'p.operation_id, p.after_sequence, p.reply_order'
+const MESSAGE_WITH_POSTED_REPLY = `SELECT m.sequence, m.record, ${POSTED_REPLY_COLUMNS}
+  FROM bot_group_messages m LEFT JOIN bot_group_posted_replies p ON p.message_id = m.id`
 const ALIASED_MESSAGE_COLUMNS = MESSAGE_COLUMN_LIST.split(', ')
   .map((column) => `m.${column}`)
   .join(', ')
@@ -26,7 +31,7 @@ function runBotGroupTransaction(this: OrchestrationDbConnection, work: () => voi
 export type PendingGroupTurn = { message: BotGroupMessage; turn: BotGroupTurn }
 export type UnreadBotGroupRoomMailRow = { id: string; thread_id: string | null }
 
-function messageRowFromDb(
+export function messageRowFromDb(
   conn: OrchestrationDbConnection,
   row: Record<string, unknown>
 ): BotGroupMessage {
@@ -37,6 +42,15 @@ function messageRowFromDb(
   return {
     ...message,
     sequence: Number(row.sequence),
+    ...(typeof row.operation_id === 'string'
+      ? {
+          postedReply: {
+            operationId: row.operation_id,
+            after: Number(row.after_sequence),
+            reply: Number(row.reply_order)
+          }
+        }
+      : {}),
     turns: message.turns.map(({ workerDispatchIds: _stored, ...turn }) => {
       const dispatchIds = workers.all(turn.operationId).map((worker) => String(worker.dispatch_id))
       return dispatchIds.length > 0 ? { ...turn, workerDispatchIds: dispatchIds } : turn
@@ -78,8 +92,8 @@ export function listBotGroupRoomMessages(
 ): BotGroupMessage[] {
   return this.db
     .prepare(
-      `SELECT sequence, record FROM bot_group_messages WHERE group_id = ? AND sequence < ?
-         AND coalesce(json_extract(record, '$.threadId'), '') = ? ORDER BY sequence DESC LIMIT ?`
+      `${MESSAGE_WITH_POSTED_REPLY} WHERE m.group_id = ? AND m.sequence < ?
+         AND coalesce(json_extract(m.record, '$.threadId'), '') = ? ORDER BY m.sequence DESC LIMIT ?`
     )
     .all(groupId, beforeSequence, threadId ?? '', limit)
     .toReversed()
@@ -90,9 +104,7 @@ export function getBotGroupMessage(
   this: OrchestrationDbConnection,
   id: string
 ): BotGroupMessage | null {
-  const row = this.db
-    .prepare('SELECT sequence, record FROM bot_group_messages WHERE id = ?')
-    .get(id)
+  const row = this.db.prepare(`${MESSAGE_WITH_POSTED_REPLY} WHERE m.id = ?`).get(id)
   return row ? messageRowFromDb(this, row) : null
 }
 
@@ -153,7 +165,7 @@ export function appendBotGroupMessage(
 
 export function updateBotGroupMessage(
   this: OrchestrationDbConnection,
-  { sequence: _sequence, ...message }: BotGroupMessage
+  { sequence: _sequence, postedReply: _postedReply, ...message }: BotGroupMessage
 ): void {
   const turns = message.turns.map(({ workerDispatchIds: _workers, ...turn }) => turn)
   this.db

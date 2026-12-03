@@ -24,7 +24,8 @@ export async function noteBotGroupMemberReply(
   }
   // Taken before the await: the reply follows every post already stored and precedes any later one,
   // and follows any reply whose turn ended earlier.
-  const after = groups.store.messages(owner.group.id, 1)[0]?.sequence ?? 0
+  const newest = groups.store.messages(owner.group.id, 1)[0]
+  const after = newest?.sequence ?? 0
   const reply = groups.store.reserveReplyOrder()
   const endedAt = Date.now()
   const host = await requireStructuredHost(runtime)
@@ -43,28 +44,57 @@ export async function noteBotGroupMemberReply(
   // Found by its operation, however far back in the room its post is.
   const message = operationId ? groups.store.operationMessage(operationId) : null
   const turn = message?.turns.find((candidate) => candidate.operationId === operationId)
-  if (!operationId || !message || !turn || message.groupId !== owner.group.id) {
+  if (
+    !operationId ||
+    !message ||
+    !turn ||
+    message.groupId !== owner.group.id ||
+    message.threadId !== owner.threadId
+  ) {
     return
   }
   const finished = ended?.completed
     ? botGroupCompletedReply(botGroupTurnItems(snapshot, operationId, turn.workerDispatchIds))
     : null
-  // Saved now, while the chat is open, so later posts never reopen it to quote this reply.
-  groups.store.update({
-    ...message,
-    turns: message.turns.map((candidate) =>
-      candidate === turn ? { ...candidate, reply: finished?.text ?? null } : candidate
-    )
+  const alreadyPosted = message.postedReply?.operationId === operationId
+  const postedReply =
+    finished && message.mailFollowUp && !alreadyPosted
+      ? {
+          after:
+            newest?.threadId === owner.threadId
+              ? after
+              : (groups.store.roomMessages(owner.group.id, owner.threadId, 1, after + 1)[0]
+                  ?.sequence ?? 0),
+          reply
+        }
+      : null
+  let kept = false
+  groups.store.transaction(() => {
+    if (alreadyPosted) {
+      return
+    }
+    // Save the text for future prompts and its room position together with the sidebar preview.
+    groups.store.update({
+      ...message,
+      turns: message.turns.map((candidate) =>
+        candidate === turn ? { ...candidate, reply: finished?.text ?? null } : candidate
+      )
+    })
+    if (postedReply) {
+      groups.store.postReply(message, operationId, postedReply)
+    }
+    if (finished) {
+      kept = groups.store.setLatest(
+        owner.group.id,
+        { authorName: turn.botName, text: finished.text, at: finished.completedAt ?? endedAt },
+        { after, reply }
+      )
+    }
   })
   if (!finished) {
     return
   }
-  const kept = groups.store.setLatest(
-    owner.group.id,
-    { authorName: turn.botName, text: finished.text, at: finished.completedAt ?? endedAt },
-    { after, reply }
-  )
-  if (kept) {
+  if (kept || postedReply) {
     groups.changed(owner.group.id)
   }
   await handOffGroupMentions(groups, message, turn, { full: finished.full, saved: finished.text })

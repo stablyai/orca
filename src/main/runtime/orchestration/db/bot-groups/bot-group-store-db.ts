@@ -2,6 +2,7 @@ import {
   BotGroupLatestSchema,
   BotGroupSchema,
   LegacyBotGroupSchema,
+  type BotGroupReplyOrder,
   type LegacyBotGroup
 } from '../../../../../shared/bots/bot-group-schema'
 import type { BotGroup, BotGroupLatest } from '../../../../../shared/bots/bot-group'
@@ -27,14 +28,16 @@ import {
   updateBotGroupMessage,
   type BotGroupMessagesDbMethods
 } from './bot-group-messages-db'
+import { listBotGroupRoomReplyWakes, postBotGroupReply } from './bot-group-posted-replies-db'
 
 export type { PendingGroupTurn, UnreadBotGroupRoomMailRow } from './bot-group-messages-db'
-export type BotGroupLatestOrder = { post: number } | { after: number; reply: number }
+export type BotGroupLatestOrder = { post: number } | BotGroupReplyOrder
 
 const KEPT_FIELDS = [
   ['bot_groups', 'remoteMembers'],
   ['bot_group_messages', 'images'],
-  ['bot_group_messages', 'remoteAsks']
+  ['bot_group_messages', 'remoteAsks'],
+  ['bot_group_messages', 'mailFollowUp']
 ] as const
 
 function keepFieldTrigger(table: string, field: string): string {
@@ -97,6 +100,14 @@ export function ensureBotGroupTables(this: OrchestrationDbConnection): boolean {
     CREATE INDEX IF NOT EXISTS bot_group_messages_room ON bot_group_messages(group_id, sequence);
     CREATE INDEX IF NOT EXISTS bot_group_messages_thread
       ON bot_group_messages(group_id, coalesce(json_extract(record, '$.threadId'), ''), sequence);
+    CREATE TABLE IF NOT EXISTS bot_group_posted_replies (
+      operation_id TEXT PRIMARY KEY, message_id TEXT NOT NULL UNIQUE,
+      group_id TEXT NOT NULL, thread_id TEXT NOT NULL, after_sequence INTEGER NOT NULL,
+      reply_order INTEGER NOT NULL);
+    CREATE INDEX IF NOT EXISTS bot_group_posted_replies_room
+      ON bot_group_posted_replies(group_id, thread_id, after_sequence);
+    CREATE TRIGGER IF NOT EXISTS bot_group_messages_drop_posted_reply AFTER DELETE ON bot_group_messages
+      BEGIN DELETE FROM bot_group_posted_replies WHERE message_id = OLD.id; END;
     CREATE TABLE IF NOT EXISTS bot_group_sidebar (group_id TEXT PRIMARY KEY, sidebar_order INTEGER, latest TEXT);
     CREATE TABLE IF NOT EXISTS bot_group_remote_asks (request_id TEXT PRIMARY KEY, message_id TEXT NOT NULL);
     CREATE INDEX IF NOT EXISTS bot_group_remote_asks_message ON bot_group_remote_asks(message_id);
@@ -247,6 +258,8 @@ export function deleteBotGroup(this: OrchestrationDbConnection, groupId: string)
 }
 
 export type BotGroupStoreDbMethods = BotGroupMessagesDbMethods & {
+  listBotGroupRoomReplyWakes: typeof listBotGroupRoomReplyWakes
+  postBotGroupReply: typeof postBotGroupReply
   ensureBotGroupTables: typeof ensureBotGroupTables
   listBotGroups: typeof listBotGroups
   listBotGroupListing: typeof listBotGroupListing
@@ -275,6 +288,8 @@ export function attachBotGroupStoreDb(ctor: { prototype: object }): void {
     deleteBotGroup,
     listBotGroupMessages,
     listBotGroupRoomMessages,
+    listBotGroupRoomReplyWakes,
+    postBotGroupReply,
     getBotGroupMessage,
     getBotGroupRemoteAskMessage,
     getBotGroupOperationMessage,

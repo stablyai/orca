@@ -1,4 +1,4 @@
-import type { LegacyBotGroup } from '../../shared/bots/bot-group-schema'
+import type { BotGroupReplyOrder, LegacyBotGroup } from '../../shared/bots/bot-group-schema'
 import Database from '../sqlite/sync-database'
 import { botGroupRoom } from '../../shared/bots/bot-group'
 import type {
@@ -39,6 +39,10 @@ import {
   retargetBotGroupMessage,
   updateBotGroupMessage
 } from '../runtime/orchestration/db/bot-groups/bot-group-messages-db'
+import {
+  listBotGroupRoomReplyWakes,
+  postBotGroupReply
+} from '../runtime/orchestration/db/bot-groups/bot-group-posted-replies-db'
 
 export type { BotGroupLatestOrder, PendingGroupTurn }
 
@@ -54,6 +58,8 @@ type BotGroupStoreBackendKeys =
   | 'deleteBotGroup'
   | 'listBotGroupMessages'
   | 'listBotGroupRoomMessages'
+  | 'listBotGroupRoomReplyWakes'
+  | 'postBotGroupReply'
   | 'getBotGroupMessage'
   | 'getBotGroupRemoteAskMessage'
   | 'getBotGroupOperationMessage'
@@ -96,6 +102,10 @@ function createRawDatabaseBackend(db: Database): BotGroupStoreBackend {
       listBotGroupMessages.call(conn, groupId, limit, beforeSequence),
     listBotGroupRoomMessages: (groupId, threadId, limit, beforeSequence) =>
       listBotGroupRoomMessages.call(conn, groupId, threadId, limit, beforeSequence),
+    listBotGroupRoomReplyWakes: (groupId, threadId, firstSequence, beforeSequence) =>
+      listBotGroupRoomReplyWakes.call(conn, groupId, threadId, firstSequence, beforeSequence),
+    postBotGroupReply: (message, operationId, order) =>
+      postBotGroupReply.call(conn, message, operationId, order),
     getBotGroupMessage: (id) => getBotGroupMessage.call(conn, id),
     getBotGroupRemoteAskMessage: (requestId) => getBotGroupRemoteAskMessage.call(conn, requestId),
     getBotGroupOperationMessage: (operationId) =>
@@ -220,6 +230,19 @@ export class BotGroupStore {
     beforeSequence = Number.MAX_SAFE_INTEGER
   ): BotGroupMessage[] {
     return this.backend.listBotGroupRoomMessages(groupId, threadId, limit, beforeSequence)
+  }
+
+  roomReplyWakes(
+    groupId: string,
+    threadId: string | undefined,
+    firstSequence: number,
+    beforeSequence: number | undefined
+  ): BotGroupMessage[] {
+    return this.backend.listBotGroupRoomReplyWakes(groupId, threadId, firstSequence, beforeSequence)
+  }
+
+  postReply(message: BotGroupMessage, operationId: string, order: BotGroupReplyOrder): void {
+    this.backend.postBotGroupReply(message, operationId, order)
   }
 
   message(id: string): BotGroupMessage | null {

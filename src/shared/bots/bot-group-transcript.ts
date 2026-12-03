@@ -1,9 +1,23 @@
 import type { BotGroup, BotGroupMessage } from './bot-group'
+import type { BotGroupPostedReply } from './bot-group-schema'
 
 export type BotGroupTranscript = {
   group: BotGroup
   messages: BotGroupMessage[]
+  /** Replies that posted in this page, whose wakes are in older history. */
+  replies?: BotGroupPostedReply[]
   hasEarlier: boolean
+}
+
+function mergeReplies(current: BotGroupTranscript, page: BotGroupTranscript) {
+  if (!page.replies?.length) {
+    return current.replies
+  }
+  const byOperation = new Map(current.replies?.map((reply) => [reply.turn.operationId, reply]))
+  for (const reply of page.replies) {
+    byOperation.set(reply.turn.operationId, reply)
+  }
+  return [...byOperation.values()]
 }
 
 export type BotGroupTranscriptAction =
@@ -66,7 +80,12 @@ export function reduceBotGroupTranscript(
         page.messages.length === 0 ||
         current.messages.some((message) => message.id === page.messages[0].id)
       return accepted === 'same' && joins
-        ? { ...current, group, messages: upsert(current.messages, page.messages) }
+        ? {
+            ...current,
+            group,
+            messages: upsert(current.messages, page.messages),
+            replies: mergeReplies(current, page)
+          }
         : page
     }
     case 'earlier':
@@ -74,7 +93,8 @@ export function reduceBotGroupTranscript(
         ? {
             ...current,
             hasEarlier: action.page.hasEarlier,
-            messages: upsert(current.messages, action.page.messages)
+            messages: upsert(current.messages, action.page.messages),
+            replies: mergeReplies(current, action.page)
           }
         : current
     case 'group':

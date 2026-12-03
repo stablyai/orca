@@ -23,7 +23,6 @@ import { botGroupReplyDraft } from '../../../src/shared/bots/bot-group-mentions'
 import { useMobileBotGroupComposer } from './use-mobile-bot-group-composer'
 import { MobileBotGroupDeleteConfirm } from './MobileBotGroupDeleteConfirm'
 import { botGroupMenuActions } from './bot-group-menu-actions'
-import { botGroupRoomOrder } from '../../../src/shared/bots/bot-group-room-order'
 import { groupNewThread, groupSend, groupStop } from './bot-group-operations'
 import { MobileBotGroupRoomBar } from './MobileBotGroupRoomBar'
 import { MobileBotFaceStack } from './MobileBotFaceStack'
@@ -118,6 +117,7 @@ export function MobileBotGroupRoom({
     itemReads,
     itemMemberIds,
     loadEarlier,
+    timeline,
     readers
   } = useMobileBotGroupTranscript(client, groupId, threadId, hostId, visible && connected, setError)
   const group = data?.group
@@ -247,10 +247,10 @@ export function MobileBotGroupRoom({
               </Text>
             </Pressable>
           ) : null}
-          {botGroupRoomOrder(data?.messages ?? []).map((message) => (
+          {timeline.map((row) => (
             <MobileBotGroupPost
-              key={message.id}
-              message={message}
+              key={row.kind === 'turn' ? `turn:${row.turn.operationId}` : `post:${row.message.id}`}
+              row={row}
               client={client}
               bots={bots}
               sessions={sessions}
