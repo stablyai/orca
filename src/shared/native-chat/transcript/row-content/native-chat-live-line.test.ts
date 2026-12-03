@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { nativeChatUnansweredPrompt } from './native-chat-live-line'
+import { nativeChatLiveTurnAnswered, nativeChatUnansweredPrompt } from './native-chat-live-line'
 import { describeNativeChatActiveTurnLabel } from '../turns/native-chat-turn-status'
 import type { NativeChatMessage } from '../../native-chat-types'
 
@@ -14,15 +14,26 @@ it('waits on the newest prompt only while nothing in the live turn answered it',
 
   // A follow-up behind a turn that already answered: the live turn is still the first one.
   const turn = [ask, row('reply', 'assistant'), row('next', 'user', { queued: true })]
-  const live = { key: 'ask', turnKeys: ['ask', 'ask', 'next'] }
-  expect(nativeChatUnansweredPrompt(turn, live)).toBeUndefined()
+  const keys = ['ask', 'ask', 'next']
+  const answered = nativeChatLiveTurnAnswered(turn, 'ask', keys)
+  expect(nativeChatUnansweredPrompt(turn, answered)).toBeUndefined()
   // An opening send the host still holds is the live turn and is waited on.
-  expect(nativeChatUnansweredPrompt(turn, { ...live, key: 'next' })?.id).toBe('next')
+  const held = nativeChatLiveTurnAnswered(turn, 'next', keys)
+  expect(nativeChatUnansweredPrompt(turn, held)?.id).toBe('next')
 
   const failed = [ask, row('reply', 'assistant'), row('lost', 'user')]
-  expect(nativeChatUnansweredPrompt(failed, undefined, (r) => r.id === 'lost')).toBeUndefined()
+  expect(nativeChatUnansweredPrompt(failed, false, (r) => r.id === 'lost')).toBeUndefined()
   const unsent = [ask, row('reply', 'assistant'), row('lost', 'user', { unsent: true })]
   expect(nativeChatUnansweredPrompt(unsent)).toBeUndefined()
+})
+
+it("finds the live turn's output wherever draw order splits the turn", () => {
+  // Another turn's row drawn between the live turn's output and its later rows.
+  const split = [row('u1', 'user'), row('a1', 'assistant'), row('u2', 'user'), row('s1', 'system')]
+  expect(nativeChatLiveTurnAnswered(split, 'u1', ['u1', 'u1', 'u2', 'u1'])).toBe(true)
+  const late = [row('u0', 'user'), row('u1', 'user'), row('a1', 'assistant'), row('t0', 'tool')]
+  expect(nativeChatLiveTurnAnswered(late, 'u1', ['u0', 'u1', 'u1', 'u0'])).toBe(true)
+  expect(nativeChatLiveTurnAnswered(late, 'u9', ['u0', 'u1', 'u1', 'u0'])).toBe(false)
 })
 
 it('names the awaited agent only when nothing else describes the turn', () => {
@@ -42,30 +53,4 @@ it('names the awaited agent only when nothing else describes the turn', () => {
     source: 'status',
     key: 'stopping'
   })
-})
-
-it('reads only the live turn, however long the history', () => {
-  function reads(historyTurns: number): number {
-    const rows: { id: string; role: NativeChatMessage['role'] }[] = []
-    const keys: string[] = []
-    for (let turn = 0; turn < historyTurns; turn += 1) {
-      rows.push(row(`u${turn}`, 'user'), row(`a${turn}`, 'assistant'))
-      keys.push(`u${turn}`, `u${turn}`)
-    }
-    rows.push(row('live', 'user'), row('note', 'system'), row('held', 'user', { queued: true }))
-    keys.push('live', 'live', 'held')
-    let count = 0
-    const counted = new Proxy(keys, {
-      get(target, prop) {
-        if (typeof prop === 'string' && /^\d+$/.test(prop)) {
-          count += 1
-          return target[Number(prop)]
-        }
-        return prop === 'length' ? target.length : undefined
-      }
-    })
-    nativeChatUnansweredPrompt(rows, { key: 'live', turnKeys: counted })
-    return count
-  }
-  expect(reads(10_000)).toBe(reads(10))
 })

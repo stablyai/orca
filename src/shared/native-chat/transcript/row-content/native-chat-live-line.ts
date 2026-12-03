@@ -51,12 +51,13 @@ const NATIVE_CHAT_OUTPUT_ROLES: ReadonlySet<NativeChatMessage['role']> = new Set
   'reasoning'
 ])
 
-/** The person's newest message while nothing has answered it: system notes and sends that wait elsewhere don't count. */
+/** The person's newest message while nothing has answered it: system notes and sends that wait elsewhere don't count.
+ *  `liveTurnAnswered` (nativeChatLiveTurnAnswered): a message queued behind a turn that already answered is not waited on. */
 export function nativeChatUnansweredPrompt<
   T extends Pick<NativeChatMessage, 'role' | 'unsent' | 'pendingSend'>
 >(
   rows: readonly T[],
-  liveTurn?: { key: string | undefined; turnKeys: readonly (string | undefined)[] },
+  liveTurnAnswered = false,
   failed: (row: T) => boolean = () => false
 ): T | undefined {
   let index = rows.length - 1
@@ -64,38 +65,20 @@ export function nativeChatUnansweredPrompt<
     index -= 1
   }
   const prompt = rows[index]
-  if (prompt?.role !== 'user') {
-    return undefined
-  }
-  // A message queued behind a turn that already answered is not what the line waits on.
-  return liveTurn?.key !== undefined && liveTurnAnswered(rows, liveTurn.key, liveTurn.turnKeys)
-    ? undefined
-    : prompt
+  return prompt?.role === 'user' && !liveTurnAnswered ? prompt : undefined
 }
 
-/** Rows draw by turn, so the live turn sits at the tail (behind only sends waiting their own turn): scan just that. */
-function liveTurnAnswered(
+/** The live turn has text, reasoning or a tool. Its rows needn't sit together in draw order, so this reads every row:
+ *  callers compute it once per saved-rows change, never per streamed frame. */
+export function nativeChatLiveTurnAnswered(
   rows: readonly Pick<NativeChatMessage, 'role'>[],
-  key: string,
+  key: string | undefined,
   turnKeys: readonly (string | undefined)[]
 ): boolean {
-  let inLiveTurn = false
-  for (let at = rows.length - 1; at >= 0; at -= 1) {
-    const turnKey = turnKeys[at]
-    if (turnKey === key) {
-      inLiveTurn = true
-      if (NATIVE_CHAT_OUTPUT_ROLES.has(rows[at]!.role)) {
-        return true
-      }
-    } else if (
-      turnKey !== undefined &&
-      (inLiveTurn || NATIVE_CHAT_OUTPUT_ROLES.has(rows[at]!.role))
-    ) {
-      // Past the live turn: another turn's rows before it, or an older turn's output.
-      return false
-    }
-  }
-  return false
+  return (
+    key !== undefined &&
+    rows.some((row, at) => turnKeys[at] === key && NATIVE_CHAT_OUTPUT_ROLES.has(row.role))
+  )
 }
 
 function skipsUnansweredPrompt(row: Pick<NativeChatMessage, 'role' | 'unsent' | 'pendingSend'>) {

@@ -190,8 +190,12 @@ it('drops Waiting and keeps the failure on the message when the send is refused'
   })
   const notice = notices.get(recorded.id)
   expect(notice?.text).toBeTruthy()
-  render(list('claude', [recorded], false, notices))
+  const view = render(list('claude', [recorded], false, notices))
   expect(activity()).toBeNull()
+  // Still refused while another turn works: that turn keeps its own label.
+  const earlier = [row('first', 'user', 'Hi.'), row('hi', 'assistant', 'Hi.')]
+  view.rerender(list('claude', [...earlier, recorded], true, notices))
+  expect(activity()).toBe('Working…')
   cleanup()
   render(userRow(notice!))
   expect(screen.getByText(notice!.text!)).toBeTruthy()

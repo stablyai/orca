@@ -1,4 +1,7 @@
-import { nativeChatUnansweredPrompt } from '../../../../../../src/shared/native-chat/transcript/row-content/native-chat-live-line'
+import {
+  nativeChatLiveTurnAnswered,
+  nativeChatUnansweredPrompt
+} from '../../../../../../src/shared/native-chat/transcript/row-content/native-chat-live-line'
 import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
 
 export type LiveLineExtras = {
@@ -16,8 +19,9 @@ export function mobileLiveLineGate(
   liveTurnKey: string | undefined,
   turnKeys: readonly (string | undefined)[]
 ): { working: boolean; awaitsAgent: boolean } {
+  // Mobile re-derives turn membership from all rows each frame already; this adds one pass beside it.
   const prompt = enabled
-    ? nativeChatUnansweredPrompt(rows, { key: liveTurnKey, turnKeys })
+    ? nativeChatUnansweredPrompt(rows, nativeChatLiveTurnAnswered(rows, liveTurnKey, turnKeys))
     : undefined
   return {
     // The host's working state alone, so Stop always ends the line.
