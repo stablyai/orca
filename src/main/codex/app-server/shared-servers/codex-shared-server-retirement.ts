@@ -17,26 +17,28 @@ export async function stopSharedCodexServer(
 }
 
 export function canRetireAfterCodexRequestDeadline(
-  server: Pick<CodexSharedServer, 'leases' | 'physicalConnection'>,
+  server: Pick<CodexSharedServer, 'keep' | 'leases' | 'physicalConnection'>,
   deadlineMissed: boolean
 ): boolean {
   // Kept work can outlive the app even when none of its chats are open here.
   return (
     deadlineMissed &&
+    !server.keep.hasHandedOffWork &&
     server.physicalConnection?.relay?.reattached !== true &&
-    [...server.leases].every((lease) => !lease.open && !lease.handedOff)
+    [...server.leases].every((lease) => !lease.open)
   )
 }
 
 /** When chat cleanup is unproven, only stop a process whose other work is accounted for. */
 export async function stopSharedCodexServerIfAlone(
-  server: Pick<CodexSharedServer, 'draining' | 'leases' | 'physicalConnection' | 'pid'>,
+  server: Pick<CodexSharedServer, 'draining' | 'keep' | 'leases' | 'physicalConnection' | 'pid'>,
   lease: CodexSharedServerLease,
   deadlineMissed: boolean
 ): Promise<void> {
   server.draining = true
-  // A reattached server may run kept work of chats not open here yet: those count as others.
+  // Work handed off at quit or kept from an earlier attach also counts as a sibling.
   const others =
+    server.keep.hasHandedOffWork ||
     [...server.leases].some((other) => other !== lease) ||
     server.physicalConnection?.relay?.reattached === true
   if (
