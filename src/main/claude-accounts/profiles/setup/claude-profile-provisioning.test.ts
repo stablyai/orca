@@ -20,7 +20,14 @@ describe('provisionClaudeProfile', () => {
     const profileHome = join(root, 'profile', 'config')
     mkdirSync(defaultHome, { recursive: true })
     mkdirSync(profileHome, { recursive: true })
-    const shared = ['CLAUDE.md', 'keybindings.json', 'settings.local.json', 'statusline.sh']
+    const shared = [
+      'CLAUDE.md',
+      'keybindings.json',
+      'settings.local.json',
+      'statusline.sh',
+      'old-statusline.sh',
+      'aws-credential-export.sh'
+    ]
     const leaked = [
       'settings.json.bak',
       'settings.json.bak-2026-10-13',

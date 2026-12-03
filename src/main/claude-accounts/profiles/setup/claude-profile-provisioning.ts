@@ -99,14 +99,18 @@ const UNSHARED_ENTRIES: ReadonlySet<string> = new Set<string>([
   ...CLAUDE_PROFILE_HISTORY_DIRS
 ])
 
-// Saved copies like `settings.json.bak`, `x.old`, `x copy.json` or `x~` can hold old provider keys.
-const SAVED_COPY_NAME = /(^|[.\-_ ])(bak|backup|orig|old|copy)([.\-_ \d]|$)|~$/
+// Saved copies like `x.json.bak-2026-10-13`, `x~` or `x copy.json` can hold old provider keys.
+// Scripts like `old-statusline.sh` or `aws-credential-export.sh` stay shared: settings may run them.
+const SAVED_COPY_SUFFIX = /\.(bak|backup|orig|old)[\d.\-_ ]*$|~$/
+const SAVED_JSON_COPY = /(^|[.\-_ ])(bak|backup|orig|old|copy)([.\-_ \d]|$)/
+const CREDENTIALS_FILE = /^credentials?([.\-_ ]|$)/
 
 function isSavedCopyOrLogin(lower: string): boolean {
   return (
     (lower.startsWith('settings') && lower !== 'settings.local.json') ||
-    lower.includes('credential') ||
-    SAVED_COPY_NAME.test(lower)
+    CREDENTIALS_FILE.test(lower) ||
+    SAVED_COPY_SUFFIX.test(lower) ||
+    (lower.includes('.json') && SAVED_JSON_COPY.test(lower))
   )
 }
 
