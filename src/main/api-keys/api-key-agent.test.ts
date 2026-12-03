@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { callApiWithKey, listApiKeysForAgent } from './api-key-agent'
-import { bot, setup, terminalAgent, VALUES } from './api-key-agent.test-fixtures'
+import { bot, ENTRIES, entry, setup, terminalAgent, VALUES } from './api-key-agent.test-fixtures'
 
 const http = (key: string) => ({
   key,
@@ -120,6 +120,37 @@ describe('callApiWithKey access', () => {
       result: 'host_not_allowed',
       host: 'evil.test'
     })
+  })
+
+  it('sends nothing when the key is edited to other hosts or another slot while the person decides', async () => {
+    for (const edited of [
+      { allowedHosts: ['api.other.test'] },
+      { attach: { kind: 'query', param: 'key' } as const }
+    ]) {
+      let current = ENTRIES
+      const { deps, decide, fetch, audit } = setup(undefined, () => current)
+      decide.mockImplementationOnce(async () => {
+        current = ENTRIES.map((one) => (one.id === 'ask' ? entry('ask', edited) : one))
+        return { allowed: true, via: 'touch-id' }
+      })
+      expect(await callApiWithKey(deps, terminalAgent, http('ASK'))).toMatchObject({
+        status: 'denied',
+        detail: expect.stringMatching(/changed ASK/)
+      })
+      expect(fetch).not.toHaveBeenCalled()
+      expect(audit[0]).toMatchObject({ approval: 'touch-id', result: 'denied' })
+    }
+  })
+
+  it('still sends when only the value or the note changed while the person decides', async () => {
+    let current = ENTRIES
+    const { deps, decide, fetch } = setup(undefined, () => current)
+    decide.mockImplementationOnce(async () => {
+      current = ENTRIES.map((one) => (one.id === 'ask' ? { ...one, updatedAt: 2 } : one))
+      return { allowed: true, via: 'touch-id' }
+    })
+    expect(await callApiWithKey(deps, terminalAgent, http('ASK'))).toMatchObject({ status: 'ok' })
+    expect(fetch).toHaveBeenCalledTimes(1)
   })
 
   it('says no_key for an unknown name, and refuses a paired device', async () => {

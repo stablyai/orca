@@ -13,6 +13,7 @@ import type {
   ApiKeyStoreFailure,
   ApiKeyStoreResult
 } from '../../shared/api-keys/api-keys-types'
+import { API_KEY_NOTE_MAX } from '../../shared/api-keys/api-key-validation'
 import {
   API_KEY_DEFAULT_DAILY_LIMIT,
   API_KEY_DEFAULT_METHODS,
@@ -67,6 +68,34 @@ export function sealApiKeyValue(
   } catch {
     return apiKeysUnavailable(ENCRYPTION_UNAVAILABLE)
   }
+}
+
+/** Seals `note` into `notes` under `id`; an empty note removes it, `undefined` leaves it. */
+export function setSealedApiKeyNote(
+  notes: Record<string, string>,
+  id: string,
+  note: string | undefined
+): ApiKeyStoreResult<true> {
+  if (note === undefined) {
+    return { ok: true, value: true }
+  }
+  if (note === '') {
+    delete notes[id]
+    return { ok: true, value: true }
+  }
+  if (note.length > API_KEY_NOTE_MAX) {
+    return {
+      ok: false,
+      reason: 'invalid',
+      message: 'Note is longer than 4096 characters.'
+    }
+  }
+  const sealed = sealApiKeyValue('api-key-note', id, note)
+  if (!sealed.ok) {
+    return sealed
+  }
+  notes[id] = sealed.value
+  return { ok: true, value: true }
 }
 
 export function unsealApiKeyValue(

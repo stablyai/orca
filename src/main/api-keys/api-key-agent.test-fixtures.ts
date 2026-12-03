@@ -54,7 +54,12 @@ export function setup(
   const deps: ApiKeyAgentDeps = {
     store: {
       list: async () => ({ ok: true, value: entries() }),
-      value: async (id) => ({ ok: true, value: VALUES[id] }),
+      valueWithEntry: async (id) => {
+        const current = entries().find((candidate) => candidate.id === id)
+        return current
+          ? { ok: true, value: { entry: current, value: VALUES[id] } }
+          : { ok: false, reason: 'not-found' }
+      },
       touch: async (id) => void touched.push(id),
       countUse: async (id, limit) => {
         const today = counted.filter((one) => one === id).length

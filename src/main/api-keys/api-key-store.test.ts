@@ -104,8 +104,13 @@ describe('ApiKeyStore', () => {
     const { value: _value, note: _note, ...fields } = input
     expect((await store.update({ ...fields, id, service: 'OWM' })).ok).toBe(true)
     expect(await store.value(id)).toEqual({ ok: true, value: KEY })
+    expect(await store.valueWithEntry(id)).toMatchObject({
+      ok: true,
+      value: { entry: { id, service: 'OWM' }, value: KEY }
+    })
     expect(await store.delete(id)).toEqual({ ok: true, value: true })
     expect((await store.value(id)).ok).toBe(false)
+    expect(await store.valueWithEntry(id)).toEqual({ ok: false, reason: 'not-found' })
   })
 
   it('counts uses in flight together one at a time, so none goes past the limit', async () => {

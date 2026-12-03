@@ -13,7 +13,7 @@ describe('loadApiKeyAgentDeps', () => {
     const deps: ApiKeyAgentDeps = {
       store: {
         list: async () => ({ ok: true, value: [] }),
-        value: async () => ({ ok: false, reason: 'not-found' }),
+        valueWithEntry: async () => ({ ok: false, reason: 'not-found' }),
         touch: async () => undefined,
         countUse: async () => ({ ok: false, reason: 'not-found' })
       },

@@ -17,11 +17,7 @@ import type {
   ApiKeyStoreResult,
   ApiKeyUpdateInput
 } from '../../shared/api-keys/api-keys-types'
-import {
-  API_KEY_NOTE_MAX,
-  apiKeyValueProblem,
-  checkApiKeyFields
-} from '../../shared/api-keys/api-key-validation'
+import { apiKeyValueProblem, checkApiKeyFields } from '../../shared/api-keys/api-key-validation'
 import { apiKeyLocalDay, apiKeyUsesToday } from '../../shared/api-keys/api-key-use-limits'
 import { getBrowserPasswordVaultProfileDirectory } from '../browser-passwords/browser-password-vault-directory'
 import { inCredentialFileOrder } from '../credentials/credential-file-io'
@@ -29,6 +25,7 @@ import {
   apiKeyFailureMessage,
   apiKeyVaultFile,
   sealApiKeyValue,
+  setSealedApiKeyNote,
   unsealApiKeyValue,
   type ApiKeyVaultFile
 } from './api-key-vault-file'
@@ -87,6 +84,25 @@ export class ApiKeyStore {
     return read.ok ? unsealApiKeyValue('api-key', id, read.value.values[id]) : read
   }
 
+  /**
+   * The key as it is now and its plain value, from one read, for a send: a host or slot checked on an
+   * older copy of the key must never carry a value saved since.
+   */
+  async valueWithEntry(
+    id: string
+  ): Promise<ApiKeyStoreResult<{ entry: ApiKeyEntry; value: string }>> {
+    const read = await this.inOrder((file) => file.read())
+    if (!read.ok) {
+      return read
+    }
+    const entry = read.value.entries.find((candidate) => candidate.id === id)
+    if (!entry) {
+      return { ok: false, reason: 'not-found' }
+    }
+    const value = unsealApiKeyValue('api-key', id, read.value.values[id])
+    return value.ok ? { ok: true, value: { entry, value: value.value } } : value
+  }
+
   async note(id: string): Promise<ApiKeyStoreResult<string>> {
     const read = await this.inOrder((file) => file.read())
     if (!read.ok) {
@@ -138,7 +154,7 @@ export class ApiKeyStore {
       usage: null
     }
     const notes = { ...read.value.notes }
-    const noteSet = setNote(notes, id, input.note)
+    const noteSet = setSealedApiKeyNote(notes, id, input.note)
     if (!noteSet.ok) {
       return noteSet
     }
@@ -191,7 +207,7 @@ export class ApiKeyStore {
       values[current.id] = sealed.value
     }
     const notes = { ...read.value.notes }
-    const noteSet = setNote(notes, current.id, input.note)
+    const noteSet = setSealedApiKeyNote(notes, current.id, input.note)
     if (!noteSet.ok) {
       return noteSet
     }
@@ -291,33 +307,6 @@ export class ApiKeyStore {
     const filePath = this.filePath()
     return inCredentialFileOrder(filePath, () => run(apiKeyVaultFile(filePath)))
   }
-}
-
-function setNote(
-  notes: Record<string, string>,
-  id: string,
-  note: string | undefined
-): ApiKeyStoreResult<true> {
-  if (note === undefined) {
-    return { ok: true, value: true }
-  }
-  if (note === '') {
-    delete notes[id]
-    return { ok: true, value: true }
-  }
-  if (note.length > API_KEY_NOTE_MAX) {
-    return {
-      ok: false,
-      reason: 'invalid',
-      message: 'Note is longer than 4096 characters.'
-    }
-  }
-  const sealed = sealApiKeyValue('api-key-note', id, note)
-  if (!sealed.ok) {
-    return sealed
-  }
-  notes[id] = sealed.value
-  return { ok: true, value: true }
 }
 
 let shared: ApiKeyStore | null = null

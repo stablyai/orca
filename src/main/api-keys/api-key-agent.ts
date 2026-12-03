@@ -28,7 +28,7 @@ import { sendApiKeyRequest, type ApiKeyHttpRequest } from './api-key-http'
 import { describeApiKeyRequestTarget } from './api-key-http-rules'
 
 export type ApiKeyAgentDeps = {
-  store: Pick<ApiKeyStore, 'list' | 'value' | 'touch' | 'countUse'>
+  store: Pick<ApiKeyStore, 'list' | 'valueWithEntry' | 'touch' | 'countUse'>
   audit: { append: (record: ApiKeyAuditRecord) => Promise<void> }
   decide: (prompt: AgentSecretPrompt) => Promise<AgentSecretDecision>
   fetch: typeof fetch
@@ -162,6 +162,20 @@ function auditKeyHttp(
     })
 }
 
+/** Whether two copies of a key send it the same way: same hosts, methods and slot. */
+function sameDelivery(before: ApiKeyEntry, now: ApiKeyEntry): boolean {
+  const delivery = (entry: ApiKeyEntry): string =>
+    JSON.stringify([
+      entry.allowedHosts,
+      entry.allowedMethods,
+      entry.attach.kind,
+      entry.attach.kind === 'header'
+        ? [entry.attach.header, entry.attach.prefix ?? '']
+        : entry.attach.param
+    ])
+  return delivery(before) === delivery(now)
+}
+
 /**
  * The one path every request with a key takes, from `orca http --key` and from the gateway alike:
  * the checks, the approval, the value, the send from main, and one audit line.
@@ -186,19 +200,29 @@ export async function sendWithApiKey(
     await record(entry, approved.approval, approved.status)
     return { status: approved.status, detail: `${approved.detail} Nothing was sent.` }
   }
-  const value = await deps.store.value(entry.id)
-  if (!value.ok) {
+  const current = await deps.store.valueWithEntry(entry.id)
+  if (!current.ok) {
     await record(entry, approved.approval, 'no_key')
     return {
       status: 'no_key',
       detail: `Orca could not read the value of ${entry.name}.`
     }
   }
+  // Why: the hosts, methods and slot were checked, and the request built, on the key as it was
+  // before the wait; an edit since then must not send the new value or the old hosts.
+  if (!sameDelivery(entry, current.value.entry)) {
+    await record(entry, approved.approval, 'denied')
+    return {
+      status: 'denied',
+      detail: `The user changed ${entry.name} in Settings > API keys while this request waited. Nothing was sent; run it again.`
+    }
+  }
+  const value = current.value.value
   // Main's own logs scrub it, should anything here ever print the request.
-  deps.rememberSecret(value.value)
+  deps.rememberSecret(value)
   let result: ApiKeyHttpResult
   try {
-    result = (await sendApiKeyRequest(deps, { ...input, entry, value: value.value })) ?? {
+    result = (await sendApiKeyRequest(deps, { ...input, entry, value })) ?? {
       status: 'failed',
       detail: 'The request did not run.'
     }
