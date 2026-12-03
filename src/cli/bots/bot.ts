@@ -9,11 +9,16 @@ import {
 } from '../../shared/bot-roster'
 import type { BotConnectors } from '../../shared/bot-event-sources'
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
-import { getOptionalStringFlag } from '../arguments/flags'
+import { getOptionalPositiveIntegerFlag, getOptionalStringFlag } from '../arguments/flags'
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { callerChat } from '../automations/automation-caller-chat'
-import { formatBotChats, type BotChatsResult } from './bot-chats-format'
+import {
+  formatBotChatRead,
+  formatBotChats,
+  type BotChatReadResult,
+  type BotChatsResult
+} from './bot-chats-format'
 import { orcaCloudNeedsSignIn } from '../../shared/bots/host-orca-sign-in'
 
 export function formatBot(bot: Bot): string {
@@ -146,6 +151,19 @@ export const BOT_HANDLERS: Record<string, CommandHandler> = {
       (value) =>
         `${value.focused ? 'Opened and focused' : 'Opened'} ${value.title ? JSON.stringify(value.title) : value.chatId} in ${value.bot}'s tabs.`
     )
+  },
+  'bot chats read': async ({ flags, client, json }) => {
+    const chatId = getOptionalStringFlag(flags, 'chat')
+    if (!chatId) {
+      throw new RuntimeClientError('invalid_argument', 'Missing <chat-id>')
+    }
+    const limit = getOptionalPositiveIntegerFlag(flags, 'limit')
+    const result = await callBots<BotChatReadResult>(client, 'bots.chats.read', {
+      ...callerChat(),
+      chatId,
+      ...(limit !== undefined ? { limit } : {})
+    })
+    printResult(result, json, (value) => formatBotChatRead(value))
   },
   'bot list': async ({ client, json }) => {
     const result = await client.call<{
