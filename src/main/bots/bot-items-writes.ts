@@ -242,8 +242,8 @@ export class BotItemsWrites extends BotItemsEdits {
     options: {
       note?: string
       expectedVersion?: number
-      fromBotName?: string | null
-      fromBotFolder?: string
+      botNames?: Record<string, string>
+      botFolders?: Record<string, string>
     } = {},
     now = Date.now()
   ): BotItemWriteOutcome & { previousOwnerBotId?: string } {
@@ -254,17 +254,20 @@ export class BotItemsWrites extends BotItemsEdits {
       if (actor.kind === 'bot') {
         this.requireOwnerWrite(item, actor)
       } else if (!isOpenBotItemStatus(item.status)) {
-        const closed = item.status === 'done' ? 'done' : 'canceled'
         throw new BotItemError(
           'item_closed',
-          `Item ${item.number} is ${closed}; reopen it before reassigning.`
+          `Item ${item.number} is ${item.status === 'done' ? 'done' : 'canceled'}; reopen it before reassigning.`
         )
       }
       assertBotItemVersion(item, options.expectedVersion)
       const from =
         item.assigneeKind === 'owner'
           ? { kind: 'owner' as const }
-          : { kind: 'bot' as const, botId: item.ownerBotId, name: options.fromBotName ?? null }
+          : {
+              kind: 'bot' as const,
+              botId: item.ownerBotId,
+              name: options.botNames?.[item.ownerBotId] ?? null
+            }
       const to =
         target.kind === 'owner'
           ? { kind: 'owner' as const }
@@ -281,10 +284,16 @@ export class BotItemsWrites extends BotItemsEdits {
       let wake = false
       if (target.kind === 'owner') {
         this.db.prepare(`UPDATE items SET assignee_kind = 'owner' WHERE uid = ?`).run(uid)
+        this.db
+          .prepare(
+            `UPDATE item_events SET mail = 'sent' WHERE item_uid = ? AND kind = 'reassigned' AND mail = 'owed'`
+          )
+          .run(uid)
       } else {
         this.endSnooze(uid, actor, now)
-        if (target.botId !== item.ownerBotId && options.fromBotFolder) {
-          absolutizeRelativeFileLinks(this.db, uid, this.links(uid), options.fromBotFolder)
+        const fromFolder = options.botFolders?.[item.ownerBotId]
+        if (target.botId !== item.ownerBotId && fromFolder) {
+          absolutizeRelativeFileLinks(this.db, uid, this.links(uid), fromFolder)
         }
         const sql = `UPDATE items SET owner_bot_id = ?, chat_id = ?, source = ?, assignee_kind = NULL WHERE uid = ?`
         this.db.prepare(sql).run(target.botId, target.chatId, JSON.stringify(target.source), uid)
@@ -294,14 +303,8 @@ export class BotItemsWrites extends BotItemsEdits {
           actor.chatId === target.chatId
         )
       }
-      const eventId = this.appendEvent(
-        uid,
-        'reassigned',
-        actor,
-        { from, to, ...(note ? { note } : {}) },
-        wake,
-        now
-      )
+      const data = { from, to, ...(note ? { note } : {}) }
+      const eventId = this.appendEvent(uid, 'reassigned', actor, data, wake, now)
       return {
         uid,
         eventId,

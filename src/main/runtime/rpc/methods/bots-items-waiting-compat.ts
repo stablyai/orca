@@ -42,29 +42,18 @@ export function botItemCountsForClient(
 }
 
 /** Whether the client draws `wait_ended` events, which an older one draws blank. */
-function readsWaitEnded(ctx: WaitingReader): boolean {
-  return (
-    ctx.clientKind === undefined ||
-    ctx.clientCapabilities?.includes(ITEM_WAIT_ENDED_CAPABILITY) === true
-  )
-}
-
-/** Whether the client draws `reassigned` events, which an older desktop draws blank. */
-function readsReassigned(ctx: WaitingReader): boolean {
-  return (
-    ctx.clientKind === undefined ||
-    ctx.clientCapabilities?.includes(BOTS_ITEM_REASSIGN_CAPABILITY) === true
-  )
+function readsCap(ctx: WaitingReader, cap: string): boolean {
+  return ctx.clientKind === undefined || ctx.clientCapabilities?.includes(cap) === true
 }
 
 export function botItemEventsForClient(
   all: readonly BotItemEvent[],
   ctx: WaitingReader
 ): BotItemEvent[] {
-  const withWaitEnded = readsWaitEnded(ctx)
+  const withWaitEnded = readsCap(ctx, ITEM_WAIT_ENDED_CAPABILITY)
     ? all
     : all.filter((event) => event.kind !== 'wait_ended')
-  const events = readsReassigned(ctx)
+  const events = readsCap(ctx, BOTS_ITEM_REASSIGN_CAPABILITY)
     ? withWaitEnded
     : withWaitEnded.filter((event) => event.kind !== 'reassigned')
   return readsWaiting(ctx)

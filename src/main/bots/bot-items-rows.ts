@@ -163,9 +163,6 @@ export function absolutizeRelativeFileLinks(
   const rel = links.filter(
     (l) => l.kind === 'file' && !/^(?:[a-zA-Z]:[\\/]|[/\\]|~(?:[\\/]|$))/.test(l.ref)
   )
-  if (rel.length === 0) {
-    return
-  }
   const del = db.prepare(`DELETE FROM item_links WHERE item_uid = ? AND kind = 'file' AND ref = ?`)
   const ins = db.prepare(
     `INSERT OR IGNORE INTO item_links (item_uid, kind, ref, added_event) VALUES (?, 'file', ?, ?)`

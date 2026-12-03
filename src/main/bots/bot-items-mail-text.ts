@@ -110,8 +110,10 @@ export function botItemChangeMail(
     event.kind === 'status' && !movedByReply(event, item) ? [statusOf(event.data.to)] : []
   )
   const answered = lines.some(({ event }) => isAnswer(event))
-  const reassigned = lines.find(({ event }) => event.kind === 'reassigned')
-  const ownerAssigned = !reassigned && lines.some(({ item }) => item.assigneeKind === 'owner')
+  const reassigned = lines.find(
+    ({ event, item }) => event.kind === 'reassigned' && item.assigneeKind !== 'owner'
+  )
+  const ownerAssigned = lines.some(({ item }) => item.assigneeKind === 'owner')
   const next = [
     reassigned
       ? `This item is now assigned to you (status: ${STATUS_WORDS[reassigned.item.status]}). Read its full context, links and activity with \`orca bot item show ${reassigned.item.number}\`, then pick it up from there.`

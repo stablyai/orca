@@ -153,6 +153,11 @@ async function resolveBotReassignTarget(
   return { kind: 'bot', botId: targetBot.id, name: targetBot.name, chatId, source }
 }
 
+const botMaps = (bots: readonly Bot[]) => ({
+  botNames: Object.fromEntries(bots.map((b) => [b.id, b.name])),
+  botFolders: Object.fromEntries(bots.filter((b) => b.folder).map((b) => [b.id, botHomeFolder(b)]))
+})
+
 const REASSIGN = defineMethod({
   name: 'bots.items.reassign',
   permission: 'workspace',
@@ -171,13 +176,14 @@ const REASSIGN = defineMethod({
         'Items can only be reassigned to a bot (bot:<name>) or to owner, never an ephemeral worker. Keep workers as dispatch: links.'
       )
     }
+    const bots = runtime.bots.list()
     let target: BotItemReassignTarget = { kind: 'owner' }
     if (to.toLowerCase() === 'owner') {
       if (params.chat !== undefined) {
         throw new BotItemError('invalid_argument', '--chat goes with a bot target, not owner.')
       }
     } else {
-      const targetBot = botNamed(to, writer.bot, runtime.bots.list())
+      const targetBot = botNamed(to, writer.bot, bots)
       if (targetBot.id !== writer.bot.id && targetBot.paused) {
         throw new BotItemError(
           'invalid_argument',
@@ -189,8 +195,7 @@ const REASSIGN = defineMethod({
     const outcome = await store.reassign(item.uid, target, writer.actor, {
       ...(params.note !== undefined ? { note: params.note } : {}),
       ...(params.expectedVersion !== undefined ? { expectedVersion: params.expectedVersion } : {}),
-      fromBotName: writer.bot.name,
-      ...(writer.bot.folder ? { fromBotFolder: botHomeFolder(writer.bot) } : {})
+      ...botMaps(runtime.bots.list())
     })
     if (
       outcome.previousOwnerBotId &&
@@ -208,12 +213,12 @@ const OWNER_REASSIGN = defineMethod({
   permission: 'workspace',
   params: BotItemsOwnerReassign,
   handler: async (params, context) => {
+    const actor = botItemOwnerActor(context)
     const { runtime } = context
     const { botItems } = runtime
     const store = botItems.store()
     const item = await resolveItem(store, params.item)
     const bots = runtime.bots.list()
-    const fromBot = bots.find((e) => e.id === item.ownerBotId)
     let target: BotItemReassignTarget = { kind: 'owner' }
     if (params.assignee.kind === 'bot') {
       const id = params.assignee.botId
@@ -223,10 +228,9 @@ const OWNER_REASSIGN = defineMethod({
       }
       target = await resolveBotReassignTarget(runtime, item, targetBot)
     }
-    const outcome = await store.reassign(item.uid, target, botItemOwnerActor(context), {
+    const outcome = await store.reassign(item.uid, target, actor, {
       ...(params.note !== undefined ? { note: params.note } : {}),
-      fromBotName: fromBot?.name ?? null,
-      ...(fromBot?.folder ? { fromBotFolder: botHomeFolder(fromBot) } : {})
+      ...botMaps(runtime.bots.list())
     })
     const updated = (await store.get(item.uid)) ?? item
     botItems.changed(

@@ -88,7 +88,11 @@ describe('bot item reassignment', () => {
         source: { kind: 'home', title: 'Home Chat' }
       },
       OWNER,
-      { note: 'Release team owns this check.', fromBotName: BOT_A.name, fromBotFolder: '/bots/a' },
+      {
+        note: 'Release team owns this check.',
+        botNames: { [BOT_A.id]: BOT_A.name },
+        botFolders: { [BOT_A.id]: '/bots/a' }
+      },
       3_000
     )
 
@@ -150,7 +154,7 @@ describe('bot item reassignment', () => {
       uid,
       { kind: 'owner' },
       ACTOR_A,
-      { fromBotName: BOT_A.name },
+      { botNames: { [BOT_A.id]: BOT_A.name } },
       3_000
     )
     expect(toOwner.eventId).not.toBeNull()
@@ -192,6 +196,10 @@ describe('bot item reassignment', () => {
     const backBody = botItemChangeMail(mails[0]!.changes)?.body ?? ''
     expect(backBody).toContain('Your turn again.')
     expect(backBody).not.toContain('from your owner')
+
+    // Reassigning back to owner before the bot handoff mail drains cancels that owed wake mail.
+    store.reassign(uid, { kind: 'owner' }, OWNER, { botNames: { [BOT_A.id]: BOT_A.name } }, 4_500)
+    expect(store.owedMail(0).mails).toEqual([])
 
     // Closed items cannot be reassigned until reopened.
     store.close(uid, 'done', 'Shipped', ACTOR_A, undefined, 5_000)
@@ -260,7 +268,7 @@ describe('bot item reassignment', () => {
         source: { kind: 'chat', title: 'Deleted side chat' }
       },
       OWNER,
-      { fromBotName: BOT_A.name },
+      { botNames: { [BOT_A.id]: BOT_A.name } },
       3_000
     )
 
@@ -304,7 +312,7 @@ describe('bot item reassignment', () => {
         source: { kind: 'chat', title: 'Release Side Chat 2' }
       },
       ACTOR_B,
-      { note: 'Handing to side chat', fromBotName: BOT_B.name },
+      { note: 'Handing to side chat', botNames: { [BOT_B.id]: BOT_B.name } },
       5_000
     )
     const [handoffMail] = store.owedMail(0).mails
