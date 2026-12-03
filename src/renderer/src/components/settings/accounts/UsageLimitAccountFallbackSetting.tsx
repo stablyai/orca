@@ -39,7 +39,7 @@ export function UsageLimitAccountFallbackSetting({
   updateSettings,
   available
 }: {
-  provider: 'codex' | 'claude'
+  provider: 'codex' | 'claude' | 'antigravity'
   accounts: Account[]
   settings: GlobalSettings
   owner: RuntimeClientTarget
@@ -92,6 +92,14 @@ export function UsageLimitAccountFallbackSetting({
             )
       }
     >
+      {provider === 'antigravity' ? (
+        <p className="pb-3 text-xs text-muted-foreground">
+          {t(
+            'accounts.fallback.agyCachedQuota',
+            'Antigravity uses saved quota readings from the last 5 minutes. It skips missing or older readings and never switches accounts just to check quota. Uses saved Google sign-ins only.'
+          )}
+        </p>
+      ) : null}
       <SettingsRow
         label={t('accounts.fallback.interval', 'Check every')}
         labelId={labelId}

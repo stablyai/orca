@@ -18,7 +18,7 @@ export async function switchUsageLimitAccount(args: {
     return false
   }
   try {
-    const apply = await prepare(record)
+    const apply = await prepare(record, cut.turnEndedAt)
     if (!apply) {
       return false
     }

@@ -1,3 +1,8 @@
+import { resolveHostStructuredAgentLaunchEnvironment } from '../launch/structured-agent-launch-support'
+import { createAgyFallbackSource } from './usage-limit-agy-fallback'
+import { envSelectsAgyAdcAuth } from '../../../antigravity/antigravity-chat-credential'
+import { isAntigravityHostAccountHome } from '../../../antigravity/antigravity-host-acp'
+import { isAntigravityAgyOrcaAccountHome } from '../../../antigravity/antigravity-agy-orca-home'
 import { UsageLimitAccountFallback } from './usage-limit-account-fallback'
 import { agyUsageLimitAccounts } from '../../../antigravity/agy-usage-limit-accounts'
 import { restartIdleAgyChats } from '../../rpc/methods/accounts/antigravity-chat-backend'
@@ -48,6 +53,19 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
   private readonly usageLimitAccountFallback = new UsageLimitAccountFallback({
     settings: () => this.requireStore().getSettings(),
     usage: () => this.accounts.usageRateLimits(),
+    additionalSource: createAgyFallbackSource({
+      settings: () => this.requireStore().getSettings(),
+      rateLimits: () => this.accounts.usageRateLimits(),
+      launchUsesSavedAccounts: async (record) =>
+        (isAntigravityHostAccountHome(record.accountHome) ||
+          isAntigravityAgyOrcaAccountHome(record.accountHome)) &&
+        !envSelectsAgyAdcAuth(
+          await resolveHostStructuredAgentLaunchEnvironment(
+            'antigravity',
+            this.requireStore().getSettings()
+          )
+        )
+    }),
     select: async (provider, id) => {
       await (provider === 'codex'
         ? this.accounts.selectCodex(id)

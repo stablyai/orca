@@ -26391,7 +26391,8 @@
       "minutes": "{{value0}} min",
       "moveUp": "Move {{account}} up",
       "moveDown": "Move {{account}} down",
-      "noAccounts": "Add accounts on this host to configure automatic switching."
+      "noAccounts": "Add accounts on this host to configure automatic switching.",
+      "agyCachedQuota": "Antigravity uses saved quota readings from the last 5 minutes. It skips missing or older readings and never switches accounts just to check quota. Uses saved Google sign-ins only."
     }
   },
   "fileSearch": {

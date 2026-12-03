@@ -1,6 +1,7 @@
 export type NativeChatAccountFallback = {
   codex: string[]
   claude: string[]
+  antigravity?: string[]
   checkIntervalMinutes: number
 }
 

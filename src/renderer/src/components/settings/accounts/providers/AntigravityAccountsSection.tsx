@@ -1,3 +1,4 @@
+import { UsageLimitAccountFallbackSetting } from '../UsageLimitAccountFallbackSetting'
 import { useEffect, useRef, useState } from 'react'
 import { Loader2, RefreshCw } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
@@ -57,6 +58,8 @@ export function AntigravityAccountsSection({
   const runningSessionsPolicy = useAppStore(
     (s) => s.settings?.antigravityAccountSwitchRunningSessions
   )
+  const settings = useAppStore((s) => s.settings)
+  const updateSettingsOrThrow = useAppStore((s) => s.updateSettingsOrThrow)
   const updateSettings = useAppStore((s) => s.updateSettings)
   const [state, setState] = useState<AntigravityAccountState | null>(null)
   const [error, setError] = useState<AntigravityAccountError | null>(null)
@@ -303,6 +306,19 @@ export function AntigravityAccountsSection({
             copy={antigravityAccountSwitchCopy(t)}
             value={runningSessionsPolicy}
             onChange={(value) => updateSettings({ antigravityAccountSwitchRunningSessions: value })}
+          />
+        ) : null}
+        {chatsHere && state && settings ? (
+          <UsageLimitAccountFallbackSetting
+            provider="antigravity"
+            accounts={state.accounts.map((account) => ({
+              id: account.id,
+              email: account.email ?? account.id
+            }))}
+            owner={owner}
+            settings={settings}
+            updateSettings={updateSettingsOrThrow}
+            available={!busy && !state.agyAdcAuth}
           />
         ) : null}
       </SettingsGroup>

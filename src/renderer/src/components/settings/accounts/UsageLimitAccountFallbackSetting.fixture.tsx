@@ -4,15 +4,19 @@ import { useAppStore } from '@/store'
 import { UsageLimitAccountFallbackSetting } from './UsageLimitAccountFallbackSetting'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 
-function Fixture(): React.JSX.Element {
+function Fixture({
+  provider = 'codex'
+}: {
+  provider?: 'codex' | 'antigravity'
+}): React.JSX.Element {
   const settings = useAppStore((state) => state.settings)
   if (!settings) {
     throw new Error('Fixture settings missing')
   }
   return (
-    <SettingsGroup title="Codex">
+    <SettingsGroup title={provider === 'codex' ? 'Codex' : 'Antigravity'}>
       <UsageLimitAccountFallbackSetting
-        provider="codex"
+        provider={provider}
         owner={{ kind: 'local' }}
         settings={settings}
         available
@@ -41,3 +45,19 @@ export const priority = defineFixture({
   render: () => <Fixture />
 })
 export const narrow = defineFixture({ ...priority, width: 360 })
+
+export const antigravity = defineFixture({
+  width: 680,
+  store: {
+    settings: {
+      ...getDefaultSettings('/fixture'),
+      nativeChatUsageLimitAccountFallback: {
+        codex: [],
+        claude: [],
+        antigravity: ['work', 'personal'],
+        checkIntervalMinutes: 1
+      }
+    }
+  },
+  render: () => <Fixture provider="antigravity" />
+})

@@ -1,6 +1,7 @@
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import type { ProviderRateLimits } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { RateLimitService } from '../../../rate-limits/service/rate-limit-service'
 import { normalizeCodexRuntimeSelection } from '../../../codex-accounts/account-management/runtime-selection'
 import { normalizeClaudeRuntimeSelection } from '../../../claude-accounts/selection/runtime-selection'
@@ -20,11 +21,23 @@ type FallbackSettings = Partial<
   >
 >
 
+export type AdditionalFallbackSource = {
+  selectedId: string | null
+  accounts: readonly { id: string }[]
+  read: (id: string) => Promise<ProviderRateLimits | null>
+  apply: (id: string) => Promise<boolean>
+  maxReadingAgeMs: number
+}
+
 export class UsageLimitAccountFallback {
   private readonly checked = new Map<string, { key: string; at: number }>()
 
   constructor(
     private readonly deps: {
+      additionalSource?: (
+        record: AgentSessionRecord,
+        turnEndedAt?: number
+      ) => Promise<AdditionalFallbackSource | null>
       settings: () => FallbackSettings
       usage: () => Pick<RateLimitService, 'readUsageLimitFallbackAccount'> | null
       select: (provider: 'claude' | 'codex', accountId: string) => Promise<void>
@@ -33,10 +46,16 @@ export class UsageLimitAccountFallback {
     }
   ) {}
 
-  prepare = async (record: AgentSessionRecord): Promise<(() => Promise<boolean>) | null> => {
+  prepare = async (
+    record: AgentSessionRecord,
+    turnEndedAt?: number
+  ): Promise<(() => Promise<boolean>) | null> => {
     const provider = record.provider
     const service = this.deps.usage()
-    if ((provider !== 'codex' && provider !== 'claude') || record.location.wslDistro || !service) {
+    if (
+      (provider !== 'codex' && provider !== 'claude' && provider !== 'antigravity') ||
+      record.location.wslDistro
+    ) {
       return null
     }
     const settings = this.deps.settings()
@@ -53,21 +72,31 @@ export class UsageLimitAccountFallback {
     if (last !== undefined && now >= last && now - last < interval) {
       return null
     }
-    const home = await this.deps.launchHome(record)
-    if (
-      !home ||
-      !sameAccountHome(home, record.launchedAccount?.accountHome ?? record.accountHome)
-    ) {
-      return null
+    const additional =
+      provider === 'antigravity' ? await this.deps.additionalSource?.(record, turnEndedAt) : null
+    if (provider === 'antigravity') {
+      if (!additional) {
+        return null
+      }
+    } else {
+      const home = await this.deps.launchHome(record)
+      if (
+        !service ||
+        !home ||
+        !sameAccountHome(home, record.launchedAccount?.accountHome ?? record.accountHome)
+      ) {
+        return null
+      }
     }
     this.checked.set(provider, { key, at: now })
     const selected = (snapshot: FallbackSettings) =>
       provider === 'codex'
         ? normalizeCodexRuntimeSelection(snapshot).host
         : normalizeClaudeRuntimeSelection(snapshot).host
-    const selectedId = selected(settings)
+    const selectedId = additional?.selectedId ?? selected(settings)
     const accounts =
-      provider === 'codex' ? settings.codexManagedAccounts : settings.claudeManagedAccounts
+      additional?.accounts ??
+      (provider === 'codex' ? settings.codexManagedAccounts : settings.claudeManagedAccounts)
     for (const id of new Set(priority)) {
       if (id === selectedId) {
         continue
@@ -81,19 +110,35 @@ export class UsageLimitAccountFallback {
         continue
       }
       const startedAt = this.deps.now?.() ?? Date.now()
-      const reading = await service.readUsageLimitFallbackAccount(provider, id).catch(() => null)
+      const reading = await (
+        additional
+          ? additional.read(id)
+          : service && provider !== 'antigravity'
+            ? service.readUsageLimitFallbackAccount(provider, id)
+            : Promise.resolve(null)
+      ).catch(() => null)
       if (
         !reading ||
         reading.provider !== provider ||
         reading.status !== 'ok' ||
-        reading.updatedAt < startedAt ||
+        reading.updatedAt < startedAt - (additional?.maxReadingAgeMs ?? 0) ||
+        reading.updatedAt > (this.deps.now?.() ?? Date.now()) ||
         reading.usageMetadata?.source === 'live-session' ||
-        !rateLimitShowsRoom(reading)
+        !rateLimitShowsRoom(reading) ||
+        (provider === 'antigravity' && reading.buckets?.some((bucket) => bucket.usedPercent >= 100))
       ) {
         continue
       }
       return async () => {
         const current = this.deps.settings()
+        if (
+          JSON.stringify(current.nativeChatUsageLimitAccountFallback) !== JSON.stringify(config)
+        ) {
+          return false
+        }
+        if (additional) {
+          return additional.apply(id)
+        }
         const currentAccounts =
           provider === 'codex' ? current.codexManagedAccounts : current.claudeManagedAccounts
         if (
@@ -101,6 +146,9 @@ export class UsageLimitAccountFallback {
           JSON.stringify(current.nativeChatUsageLimitAccountFallback) !== JSON.stringify(config) ||
           currentAccounts?.find((a) => a.id === id) !== account
         ) {
+          return false
+        }
+        if (provider === 'antigravity') {
           return false
         }
         await this.deps.select(provider, id)

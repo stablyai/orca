@@ -23,6 +23,7 @@ const HostOwnedSettingsSchema = z.object({
   nativeChatUsageLimitAccountFallback: z.object({
     codex: z.array(z.string().min(1).max(200)).max(100),
     claude: z.array(z.string().min(1).max(200)).max(100),
+    antigravity: z.array(z.string().min(1).max(200)).max(100).optional(),
     checkIntervalMinutes: z.number().int().min(1).max(60)
   }),
   nativeChatIdleStopMinutes: z.number().min(0),
