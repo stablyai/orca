@@ -21,10 +21,9 @@ import {
 import type { RuntimeDeviceGrant } from '../../callers/rpc-method-permission'
 import { validGrants } from './device-registry-row-validation'
 import {
-  expiredPairingOffers,
-  pendingPairingOffers,
   reusablePairingOffer,
-  withoutExpiredUnboundOffers
+  withoutExpiredUnboundOffers,
+  withoutStaleUnreusableUnboundOffers
 } from './pairing-offer-expiry'
 import { sameOrcaAccount } from './paired-device-typist'
 import {
@@ -97,7 +96,16 @@ export class DeviceRegistry extends DeviceRegistrySightings {
       const offered = widen ? this.setPairingReach(existing, 'network') : existing
       return offered ?? this.addDevice(name, scope, pairingReach, grants, options)
     }
-    return this.addDevice(name, scope, pairingReach, grants, options)
+    const retained = withoutStaleUnreusableUnboundOffers(
+      this.devices,
+      scope,
+      this.seenDeviceIds,
+      validGrants(grants, scope) ?? [],
+      options.offerTtlMs,
+      options.createdByDeviceId,
+      (device) => this.sessionTokens.has(device.deviceId) || device.token !== undefined
+    )
+    return this.createAndPersistDevice(retained, name, scope, pairingReach, grants, options)
   }
 
   private setPairingReach(
@@ -182,18 +190,6 @@ export class DeviceRegistry extends DeviceRegistrySightings {
       offerTtlMs,
       createdByDeviceId
     )
-  }
-
-  /** A paired client's offers only when `createdByDeviceId` is given; the owner's call sees every one. */
-  listPendingDevices(scope: DeviceScope, createdByDeviceId?: string): DeviceEntry[] {
-    const offers = pendingPairingOffers(this.devices, scope, this.seenDeviceIds)
-    return createdByDeviceId === undefined
-      ? offers
-      : offers.filter((offer) => offer.createdByDeviceId === createdByDeviceId)
-  }
-
-  listExpiredPairingOffers(scope: DeviceScope): DeviceEntry[] {
-    return expiredPairingOffers(this.devices, this.seenDeviceIds).filter((d) => d.scope === scope)
   }
 
   setRelayBinding(deviceId: string, binding: RelayDeviceBinding): boolean {

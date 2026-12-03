@@ -9,7 +9,6 @@ import { NETWORK_EXPOSURE_FAILED_GUIDANCE } from './pairing/network/network-expo
 import { createOwnerPairingAdminContext } from './pairing/pairing-offer-requests'
 import { createDelegatedPhoneServerOffer } from './pairing/delegated-phone-server-offers'
 import type { DeviceEntry } from './pairing/device-entry'
-import { matchesDeviceToken } from './pairing/device-token-hash'
 import type { RuntimePairingReach } from '../../../../shared/remote-runtime/pairing/runtime-pairing-reach'
 import type { PairingAdminRpcContext, RpcContext } from '../core'
 import { RuntimeRpcPairing } from './runtime-rpc-pairing'
@@ -132,27 +131,28 @@ export class RuntimeRpcMobilePairing extends RuntimeRpcPairing {
   ): Promise<MobilePairingOffer> {
     // Renderer input is untrusted; only explicit local-only may suppress Relay provisioning.
     const connectionMode = args.connectionMode === 'local-only' ? 'local-only' : 'automatic'
+    const registry = this.deviceRegistry
     // Expired offers leave through discard so their Relay invites are revoked too.
-    for (const expired of this.deviceRegistry?.listExpiredPairingOffers('mobile') ?? []) {
+    for (const expired of registry?.listExpiredPairingOffers('mobile') ?? []) {
       this.discardPendingMobilePairingDevice(expired.deviceId)
     }
-    const pending = this.deviceRegistry?.getPendingDevice(
+    const pending = registry?.getPendingDevice(
       'mobile',
       args.offerTtlMs,
       [],
       args.createdByDeviceId
     )
-    // Rotate when connection policy changes so old QR credentials retain no new-policy authority.
+    // Rotate when connection policy changes (including pre-restart offers) or a pre-restart Relay offer cannot be re-shown.
     const switchingPendingMode =
-      pending != null &&
-      this.deviceRegistry?.getMobilePairingConnectionMode(pending.deviceId) !== connectionMode
+      registry?.hasPendingMobileOfferRequiringRotation(
+        connectionMode,
+        pending != null,
+        args.createdByDeviceId
+      ) ?? false
     if (args.rotate || switchingPendingMode) {
       // Durably enqueue cloud revocation for every offer rotation drops, or old invites outlive the QR.
       // A paired client's rotation drops only its own offers, never the owner's QR.
-      for (const offer of this.deviceRegistry?.listPendingDevices(
-        'mobile',
-        args.createdByDeviceId
-      ) ?? []) {
+      for (const offer of registry?.listPendingDevices('mobile', args.createdByDeviceId) ?? []) {
         if (offer.relayBinding && !this.queueRelayDeviceRevoke(offer.relayBinding)) {
           return pairingUnavailable(
             'device_registry_unavailable',
@@ -243,11 +243,10 @@ export class RuntimeRpcMobilePairing extends RuntimeRpcPairing {
       console.warn(`[runtime] Failed to create Relay pairing invite: ${relayFailure.code}`)
       return refuseAutomaticWithoutRelay(relayFailure)
     }
-    const currentDevice = this.deviceRegistry?.getDevice(direct.deviceId)
     if (
       generation !== this.mobilePairingOfferGeneration ||
       relayProvider !== this.mobileRelayPairingProvider ||
-      !(currentDevice && matchesDeviceToken(currentDevice, deviceToken)) ||
+      !this.deviceRegistry?.matchesDeviceToken(direct.deviceId, deviceToken) ||
       this.deviceRegistry?.getMobilePairingConnectionMode(direct.deviceId) !== 'automatic'
     ) {
       this.queueOrRetainRelayDeviceRevoke(direct.deviceId, relayPairing.binding)

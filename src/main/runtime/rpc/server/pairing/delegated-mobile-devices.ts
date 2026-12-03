@@ -1,4 +1,5 @@
 import { mintDeviceCredential } from './device-credential'
+import { devicePrincipalOf } from './device-principal'
 import { hashPairingToken } from './device-token-hash'
 import type { DelegatedPhone } from '../../../../../shared/remote-runtime/pairing/delegated-mobile-device-contract'
 import type { DeviceEntry } from './device-entry'
@@ -46,9 +47,13 @@ export function planDelegatedMobileDevices(
         ...(origin ? { originClientInstanceId: origin } : {}),
         token: nextToken,
         tokenHash: hashPairingToken(nextToken),
-        // A row loaded without its session token has no plaintext to hand the phone: mint it a new one.
+        // A row loaded without its session token has no plaintext to hand the phone: mint it a new one,
+        // pinning callerFingerprint so persisted orchestration ownership survives host restarts.
         ...(token === undefined
-          ? { credentialRevision: (existing.credentialRevision ?? 0) + 1 }
+          ? {
+              callerFingerprint: devicePrincipalOf(existing).callerFingerprint,
+              credentialRevision: (existing.credentialRevision ?? 0) + 1
+            }
           : {})
       }
       nextDevices = nextDevices.map((device) => (device === existing ? updated : device))

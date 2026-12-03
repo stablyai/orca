@@ -109,7 +109,7 @@ describe('hashed bearer tokens in orca-devices.json', () => {
     expect(registry.validateToken('b'.repeat(48))).toBeNull()
   })
 
-  it('keeps delegated phone tokens in memory per session and never writes them in plaintext', () => {
+  it('preserves delegated phone callerFingerprint across host restarts without plaintext tokens', () => {
     const registry = new DeviceRegistry(dir)
     const desktop = registry.addDevice('Desktop', 'runtime')
     registry.updateLastSeen(desktop.deviceId)
@@ -126,5 +126,45 @@ describe('hashed bearer tokens in orca-devices.json', () => {
     expect(second?.credentialRevision).toBeUndefined()
     expect(readRawRegistry()).not.toContain(first!.token)
     expect(registry.validateToken(first!.token)?.deviceId).toBe(first!.deviceId)
+    const originalFingerprint = fingerprintAuthenticatedPairingCredential(first!.token)
+
+    // After a host restart, the delegated row rotates its token while preserving callerFingerprint.
+    const afterFirstRestart = new DeviceRegistry(dir)
+    const [third] = afterFirstRestart.upsertDelegatedMobileDevices(desktop, [
+      { phoneKey: 'phone-1', name: 'Pixel' }
+    ])
+    expect(third?.deviceId).toBe(first?.deviceId)
+    expect(third?.token).not.toBe(first?.token)
+    expect(third?.credentialRevision).toBe(1)
+    expect(devicePrincipalOf(third!, third!.token).callerFingerprint).toBe(originalFingerprint)
+    expect(readRawRegistry()).not.toContain(third!.token)
+
+    // A second restart still preserves the exact original callerFingerprint.
+    const afterSecondRestart = new DeviceRegistry(dir)
+    const [fourth] = afterSecondRestart.upsertDelegatedMobileDevices(desktop, [
+      { phoneKey: 'phone-1', name: 'Pixel' }
+    ])
+    expect(fourth?.deviceId).toBe(first?.deviceId)
+    expect(fourth?.credentialRevision).toBe(2)
+    expect(devicePrincipalOf(fourth!, fourth!.token).callerFingerprint).toBe(originalFingerprint)
+    expect(afterSecondRestart.validateToken(fourth!.token)?.deviceId).toBe(first!.deviceId)
+  })
+
+  it('replaces unreusable pre-restart pending offers instead of accumulating across serve restarts', () => {
+    const firstBoot = new DeviceRegistry(dir)
+    const offer1 = firstBoot.getOrCreatePendingDevice('Headless', 'runtime')
+    expect(firstBoot.listPendingDevices('runtime')).toHaveLength(1)
+
+    const secondBoot = new DeviceRegistry(dir)
+    const offer2 = secondBoot.getOrCreatePendingDevice('Headless', 'runtime')
+    expect(offer2.deviceId).not.toBe(offer1.deviceId)
+    expect(secondBoot.listPendingDevices('runtime')).toHaveLength(1)
+    expect(secondBoot.validateToken(offer1.token)).toBeNull()
+    expect(secondBoot.validateToken(offer2.token)?.deviceId).toBe(offer2.deviceId)
+
+    const thirdBoot = new DeviceRegistry(dir)
+    const offer3 = thirdBoot.getOrCreatePendingDevice('Headless', 'runtime')
+    expect(thirdBoot.listPendingDevices('runtime')).toHaveLength(1)
+    expect(thirdBoot.validateToken(offer3.token)?.deviceId).toBe(offer3.deviceId)
   })
 })

@@ -4,7 +4,7 @@ import { DEVICE_REGISTRY_FILENAME } from './mobile-pairing-files'
 import { withoutEphemeralRows } from './ephemeral-device-rows'
 import { DeviceRegistryWriter } from './device-registry-disk-merge'
 import { isPairedMobileDevice, type DeviceEntry, type TokenDeviceEntry } from './device-entry'
-import { hasPlaintextTokens } from './device-token-hash'
+import { hasPlaintextTokens, matchesDeviceToken } from './device-token-hash'
 import { usesLegacyE2EE } from './device-sighting'
 
 const STALE_WRITE_TEMP_AGE_MS = 24 * 60 * 60 * 1000
@@ -53,6 +53,11 @@ export class DeviceRegistryStore {
     return device ? (this.sessionTokens.get(deviceId) ?? device.token) : undefined
   }
 
+  matchesDeviceToken(deviceId: string, token: string): boolean {
+    const device = this.getDevice(deviceId)
+    return device !== null && matchesDeviceToken(device, token)
+  }
+
   protected pendingOffersWithSessionTokens(offers: readonly DeviceEntry[]): TokenDeviceEntry[] {
     const result: TokenDeviceEntry[] = []
     for (const offer of offers) {
@@ -67,6 +72,18 @@ export class DeviceRegistryStore {
   protected dropSessionTokens(deviceIds: Iterable<string>): void {
     for (const deviceId of deviceIds) {
       this.sessionTokens.delete(deviceId)
+    }
+  }
+
+  private pruneSessionTokens(devices: readonly DeviceEntry[]): void {
+    if (this.sessionTokens.size === 0) {
+      return
+    }
+    const liveIds = new Set(devices.map((device) => device.deviceId))
+    for (const deviceId of this.sessionTokens.keys()) {
+      if (!liveIds.has(deviceId)) {
+        this.sessionTokens.delete(deviceId)
+      }
     }
   }
 
@@ -102,6 +119,7 @@ export class DeviceRegistryStore {
       const adopted = this.writer.adoptExternalEdits(this.devices, options)
       if (adopted) {
         this.devices = adopted
+        this.pruneSessionTokens(adopted)
         this.publishPairedDevicesChange(adopted)
       }
     }
@@ -163,6 +181,7 @@ export class DeviceRegistryStore {
   ): DeviceEntry[] {
     this.assertReadable()
     const written = this.writer.write(before, devices, options)
+    this.pruneSessionTokens(written)
     // Every save includes current timestamps, making a pending refresh redundant.
     this.cancelPendingLastSeenFlush()
     this.publishPairedDevicesChange(written)
