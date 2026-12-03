@@ -65,7 +65,7 @@ type SlotOwner = { version: string } | 'unknown' | 'outside'
 /** The slot a path lives in; `unknown` is under the slot store but in no slot, `outside` is elsewhere. */
 async function slotVersionOwning(path: string, remoteRoot: string): Promise<SlotOwner> {
   const below = relative(remoteRoot, await canonicalPath(path))
-  if (below === '' || below.startsWith('..') || isAbsolute(below)) {
+  if (below === '' || below === '..' || below.startsWith(`..${sep}`) || isAbsolute(below)) {
     return below === '' ? 'unknown' : 'outside'
   }
   const version = remoteInstallVersionDirRegex(ORCAD_INSTALL_MODEL).exec(below.split(sep)[0])?.[1]
@@ -282,6 +282,7 @@ export async function stageAndPreflightOrcadRelease(options: {
       collectTerminalCensus: options.collectTerminalCensus
     })
     const buildHash = await readBuildHash({ conn, host: options.host, signal }, remoteDir)
+    signal?.throwIfAborted()
     return {
       fullVersion: extracted.fullVersion,
       appVersion: extracted.appVersion,

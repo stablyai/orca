@@ -220,10 +220,13 @@ posixOnly('gcRemoteNodeRuntimeStore (real shell)', () => {
   it('releases a store lock whose create was cancelled after it ran', async () => {
     runtime('a')
     let cancelled = false
+    let tookLock = false
+    const lockPath = join(root, 'runtimes', RUNTIME_STORE_LOCK_NAME)
     mockExec.mockImplementation(async (_conn, command) => {
       const output = execFileSync('/bin/sh', ['-c', command], { encoding: 'utf8' })
       if (!cancelled && command.includes(`mkdir`) && command.includes(RUNTIME_STORE_LOCK_NAME)) {
         cancelled = true
+        tookLock = output.trim().endsWith('OK') && existsSync(lockPath)
         throw cancelledError()
       }
       return output
@@ -231,7 +234,7 @@ posixOnly('gcRemoteNodeRuntimeStore (real shell)', () => {
 
     const result = await gcRemoteNodeRuntimeStore(cancellable, host, home, { currentPins: [] })
 
-    expect(cancelled).toBe(true)
+    expect(tookLock).toBe(true)
     expect(result.state).toBe('skipped')
     expect(existsSync(join(root, 'runtimes', RUNTIME_STORE_LOCK_NAME))).toBe(false)
   })

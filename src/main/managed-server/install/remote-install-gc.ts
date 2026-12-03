@@ -82,6 +82,9 @@ export async function gcOldRemoteInstallVersions(
     .filter(Boolean)
     .slice(0, MAX_REMOTE_INSTALL_GC_LISTING_ENTRIES)
 
+  if (options.signal?.aborted) {
+    return false
+  }
   await cleanupRemoteInstallGcTombstones(conn, model, baseDir, entries, host)
 
   const versionDirRegex = remoteInstallVersionDirRegex(model)

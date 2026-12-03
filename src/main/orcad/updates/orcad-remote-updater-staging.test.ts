@@ -5,6 +5,7 @@ import { existsSync } from 'node:fs'
 import {
   mkdir,
   mkdtemp,
+  readdir,
   readFile,
   realpath,
   rm,
@@ -299,9 +300,11 @@ describe.skipIf(process.platform === 'win32')('standalone slot collection', () =
       }
     })
 
-    await expect(profile.gc({ conn, signal: controller.signal })).rejects.toMatchObject({
-      name: 'AbortError'
-    })
+    // A and D are kept so E is the only slot a claim can be taken for.
+    const keepSlotDirs = [profile.slotDir(A), profile.slotDir(D)]
+    await expect(
+      profile.gc({ conn, signal: controller.signal, keepSlotDirs })
+    ).rejects.toMatchObject({ name: 'AbortError' })
 
     expect(claimed).toBe(true)
     expect(existsSync(profile.slotDir(E))).toBe(true)
@@ -352,6 +355,9 @@ describe.skipIf(process.platform === 'win32')('standalone slot collection', () =
         // The claim was taken before the rename and is still given back.
         expect(releasedClaim).toBe(true)
       }
+      // A cancel after the rename can leave E's renamed tree; the next pass removes it.
+      await profile.gc({ keepSlotDirs: [profile.slotDir(A), profile.slotDir(D)] })
+      expect((await readdir(profile.remoteRoot)).filter((name) => name.includes(E))).toEqual([])
     }
   })
 
@@ -389,14 +395,12 @@ describe.skipIf(process.platform === 'win32')('standalone slot collection', () =
     const profile = await profileAfterTwoUpdates()
     const controller = new AbortController()
     const pidFile = join(profile.userDataPath, 'listing-pid')
-    let first = true
-    // The first work command hangs the way a stuck filesystem would.
+    // The slot listing hangs the way a stuck filesystem would; only the transport can cancel it.
     const conn = observedTransport(createLocalOrcadHostTransport(), {
-      rewrite: (command) => {
-        const hang = first ? `echo $$ > '${pidFile}'; sleep 600; ` : ''
-        first = false
-        return `${hang}${command}`
-      }
+      rewrite: (command) =>
+        command.includes('__ORCA_RELAY_GC_FIND_STATUS__')
+          ? `echo $$ > '${pidFile}'; sleep 600; ${command}`
+          : command
     })
 
     const outcome = profile.gc({ conn, signal: controller.signal }).then(
@@ -451,7 +455,12 @@ async function extractedRelease(
 const answer = (fullVersion: string): string =>
   `printf '{"type":"orca_profile_state_ready","nonce":"%s","runtime":"node","runtimeVersion":"${NODE_VERSION}","artifactVersion":"${fullVersion}","sqliteVersion":"3.0.0","revision":1,"liveDaemonProtocols":[9001],"daemonProtocol":{"protocolVersion":9001,"previousProtocolVersions":[]}}\\n' "$3"`
 
-function stage(profile: Profile, release: ExtractedOrcadRelease, signal?: AbortSignal) {
+function stage(
+  profile: Profile,
+  release: ExtractedOrcadRelease,
+  signal?: AbortSignal,
+  readBuildHash?: () => Promise<string>
+) {
   return stageAndPreflightOrcadRelease({
     userDataPath: profile.userDataPath,
     installRoot: profile.slotDir(C),
@@ -466,6 +475,7 @@ function stage(profile: Profile, release: ExtractedOrcadRelease, signal?: AbortS
     },
     signal,
     downloadRelease: async () => release,
+    ...(readBuildHash ? { readBuildHash } : {}),
     collectTerminalCensus: async () => ({
       liveSessions: 1,
       startedSinceActivation: null,
@@ -516,6 +526,21 @@ describe.skipIf(process.platform !== 'linux')('staging a release on a real profi
     expect(daemon.exitCode).toBeNull()
   })
 
+  it('does not hand back a candidate when cancelled during its last step', async () => {
+    const profile = await makeProfile()
+    await profile.slot(C, sha('c'))
+    await profile.record(C, null)
+    const controller = new AbortController()
+    const release = await extractedRelease(profile, D, answer(D))
+
+    await expect(
+      stage(profile, release, controller.signal, async () => {
+        controller.abort()
+        return '0'.repeat(16)
+      })
+    ).rejects.toMatchObject({ name: 'AbortError' })
+  })
+
   it('stops a blocked preflight on cancel, leaves no lock behind, and stages on retry', async () => {
     const profile = await makeProfile()
     await profile.slot(C, sha('c'))
@@ -530,15 +555,17 @@ describe.skipIf(process.platform !== 'linux')('staging a release on a real profi
       () => 'staged',
       (error: Error) => error.name
     )
-    const preflightPid = await vi.waitFor(
-      async () => {
-        const pid = Number((await readFile(started, 'utf8')).trim())
-        expect(pid).toBeGreaterThan(0)
-        return pid
-      },
-      { timeout: 30_000 }
-    )
-    controller.abort()
+    const preflightPid = await vi
+      .waitFor(
+        async () => {
+          const pid = Number((await readFile(started, 'utf8')).trim())
+          expect(pid).toBeGreaterThan(0)
+          return pid
+        },
+        { timeout: 30_000 }
+      )
+      // A failed wait must not leave the sleeping preflight behind.
+      .finally(() => controller.abort())
 
     await expect(outcome).resolves.toBe('AbortError')
     expect(() => process.kill(preflightPid, 0)).toThrow()
