@@ -22494,6 +22494,15 @@
         "timelineTerminal": "Sitzungsverlauf im Terminal durchsuchen",
         "exportTerminal": "Sitzung im Terminal exportieren"
       },
+      "modelDescriptions": {
+        "fable": "Am leistungsfähigsten für die schwierigsten und am längsten dauernden Aufgaben",
+        "grok_4_5": "Ein früheres Spitzenmodell von xAI",
+        "grok_4_6": "Das vorherige Spitzenmodell von xAI",
+        "grok_4_7": "Das neueste Spitzenmodell von xAI",
+        "haiku": "Schnellstes Modell für schnelle Antworten",
+        "opus": "Am besten für komplexe Aufgaben im Alltag",
+        "sonnet": "Effizient für Routineaufgaben"
+      },
       "transcript": {
         "imageFallback": "Bild"
       },
@@ -30211,7 +30220,8 @@
         "off": "Aus",
         "suggested": "Vorgeschlagen · {{when}}",
         "contact": "Verbindung zu {{host}} erlauben",
-        "files": "Dateien: {{count}}",
+        "files_one": "{{count}} Datei",
+        "files_other": "{{count}} Dateien",
         "flagLine": "{{flag}}, Zeile {{line}}",
         "byline": "{{who}} · {{date}} · Nicht geprüft",
         "someone": "Jemand",

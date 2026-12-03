@@ -149,6 +149,7 @@ export const SettingsUpdate = lazyZodSchema(() =>
       worktreeCardDetailsRow: z.boolean().optional(),
       /** The host-side switch for bots, so a headless server can turn them on. */
       botsEnabled: z.boolean().optional(),
+      artifactSharingEnabled: z.boolean().optional(),
       agentStatusHooksEnabled: z.boolean().optional(),
       agentHookConsent: z
         .partialRecord(z.enum(AGENT_HOOK_TARGETS), z.enum(['granted', 'declined']))
