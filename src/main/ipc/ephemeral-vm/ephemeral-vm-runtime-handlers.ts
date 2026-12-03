@@ -22,6 +22,8 @@ import { ephemeralVmFailure } from '../../../shared/remote-runtime/ephemeral-vm-
 import { attachEphemeralVmRuntimeToWorkspace } from '../../ephemeral-vm/runtime-attachment'
 import { forgetInterruptedEphemeralVmProvision } from '../../ephemeral-vm/runtime-provisioning-persistence'
 import { pendingVmCheckouts } from '../../ephemeral-vm/pending-vm-checkouts'
+import { isOpenShellRecipe } from '../../../shared/remote-runtime/openshell/openshell-recipe'
+import { openShellCleanupCommand } from '../../environment-providers/openshell/openshell-driver'
 import {
   parsePendingVmCheckouts,
   PENDING_VM_CHECKOUTS_CHANGED_CHANNEL
@@ -202,6 +204,15 @@ export function registerEphemeralVmRuntimeHandlers(
         recipeResult: resolved.runtime.recipeResult
       })
       const payloadJson = JSON.stringify(payload, null, 2)
+      if (isOpenShellRecipe(resolved.recipe)) {
+        // The built-in has no destroy script; its manual cleanup is the CLI call the driver makes.
+        return {
+          runtimeId: resolved.runtime.id,
+          command: openShellCleanupCommand(resolved.runtime.id, resolved.runtime.recipeResult),
+          payloadJson,
+          cleanupDisabled: false
+        }
+      }
       if (resolved.recipe.destroyDisabled || !resolved.recipe.destroy) {
         return {
           runtimeId: resolved.runtime.id,
