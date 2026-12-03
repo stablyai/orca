@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
 import { readCodexSubagentAssignment } from './codex-subagent-assignment-read'
+import { codexAssignmentFromParentCalls } from './codex-subagent-assignment-records'
 import { codexJournalItem } from '../../structured/items/codex-structured-item-translation'
 import { projectStructuredItemsToNativeChat } from '../../../../shared/agent-session/view/structured-agent-session-projection'
 import { nativeChatSubagentHandoff } from '../../../../renderer/src/components/native-chat/subagents/native-chat-subagent-handoff'
@@ -49,6 +50,14 @@ function spawn(callId: string, message = ASSIGNMENT): string {
     },
     '2026-12-03T03:10:36.782Z'
   )
+}
+
+function spawnOutput(callId: string, childId: string): string {
+  return record('response_item', {
+    type: 'function_call_output',
+    call_id: callId,
+    output: JSON.stringify({ agent_id: childId, task_name: AGENT_PATH })
+  })
 }
 
 const received = record(
@@ -124,7 +133,11 @@ it('recovers only the exact addressed spawn from named rollouts, never instructi
       signal: new AbortController().signal
     })
 
-  await writeChild([record('turn_context', { turn_id: 'parent-turn' }), spawn('launch')])
+  await writeChild([
+    record('turn_context', { turn_id: 'parent-turn' }),
+    spawn('launch'),
+    spawnOutput('launch', CHILD)
+  ])
   expect(await read()).toEqual({
     callId: 'launch',
     prompt: ASSIGNMENT,
@@ -225,24 +238,21 @@ it('recovers only the exact addressed spawn from named rollouts, never instructi
     await rig.dispose()
   }
 
-  await writeFile(parentPath, `${parentHeader}\n${spawn('parent-only')}\n`)
+  await writeFile(
+    parentPath,
+    `${parentHeader}\n${spawn('parent-only')}\n${spawnOutput('parent-only', CHILD)}\n`
+  )
   await writeChild([])
   expect((await read())?.callId).toBe('parent-only')
 
   await writeChild([spawn('older', 'A different child with the same task name.'), spawn('newer')])
   await writeFile(parentPath, `${parentHeader}\n${spawn('newer')}\n`)
   expect(await read()).toBeNull()
-  const output = (callId: string, childId: string) =>
-    record('response_item', {
-      type: 'function_call_output',
-      call_id: callId,
-      output: JSON.stringify({ agent_id: childId, task_name: AGENT_PATH })
-    })
   await writeChild([
     spawn('older', 'A different child with the same task name.'),
-    output('older', PARENT),
+    spawnOutput('older', PARENT),
     spawn('newer'),
-    output('newer', CHILD)
+    spawnOutput('newer', CHILD)
   ])
   expect((await read())?.prompt).toBe(ASSIGNMENT)
 
@@ -316,4 +326,56 @@ it('keeps a started message alias through completion and the real journal-to-han
       subagentRows: new Map()
     })
   ).toEqual({ prompt: ASSIGNMENT, reply: null, error: null })
+})
+
+it('requires exact child output when encrypted spawns hide competing assignments', () => {
+  const envelope = {
+    childThreadId: CHILD,
+    parentThreadId: PARENT,
+    agentPath: AGENT_PATH,
+    parentPath: '/root',
+    taskName: 'parser_review',
+    createdAt: Date.parse(CREATED),
+    assignedAt: Date.parse('2026-12-03T03:10:39.459Z')
+  }
+  const parent = record('session_meta', { id: PARENT })
+  const encryptedSpawn = record('response_item', {
+    type: 'function_call',
+    namespace: 'collaboration',
+    name: 'spawn_agent',
+    call_id: 'encrypted-new',
+    arguments: '{}',
+    encrypted_function_args: ['unreadable-task-input']
+  })
+  const read = (...items: string[]) =>
+    codexAssignmentFromParentCalls([parent, ...items].join('\n'), envelope, false)
+
+  expect(read(spawn('earlier'), encryptedSpawn)).toEqual({ kind: 'missing' })
+  expect(read(spawn('earlier'))).toEqual({ kind: 'missing' })
+  expect(read(spawn('earlier'), spawnOutput('earlier', PARENT))).toEqual({ kind: 'missing' })
+  expect(
+    read(
+      spawn('earlier'),
+      record('response_item', {
+        type: 'function_call_output',
+        call_id: 'earlier',
+        output: JSON.stringify({ task_name: AGENT_PATH })
+      })
+    )
+  ).toEqual({ kind: 'missing' })
+  expect(read(spawn('current'), spawnOutput('current', CHILD))).toMatchObject({
+    kind: 'found',
+    assignment: { callId: 'current', prompt: ASSIGNMENT, childThreadId: CHILD }
+  })
+  const encryptedArguments = record('response_item', {
+    type: 'function_call',
+    namespace: 'collaboration',
+    name: 'spawn_agent',
+    call_id: 'encrypted-current',
+    arguments: JSON.stringify({ task_name: 'parser_review', message: ASSIGNMENT }),
+    encrypted_function_args: ['unreadable-task-input']
+  })
+  expect(read(encryptedArguments, spawnOutput('encrypted-current', CHILD))).toEqual({
+    kind: 'missing'
+  })
 })

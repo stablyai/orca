@@ -157,6 +157,9 @@ export function codexAssignmentFromParentCalls(
       record?.type !== 'response_item' ||
       payload.type !== 'function_call' ||
       payload.name !== 'spawn_agent' ||
+      (Array.isArray(payload.encrypted_function_args) &&
+        payload.encrypted_function_args.length > 0) ||
+      typeof payload.encrypted_content === 'string' ||
       (payload.namespace !== undefined &&
         payload.namespace !== null &&
         payload.namespace !== 'collaboration')
@@ -197,12 +200,7 @@ export function codexAssignmentFromParentCalls(
     })
   }
   const exact: CodexRecoveredAssignment[] = []
-  const possible: CodexRecoveredAssignment[] = []
   for (const candidate of candidates.values()) {
-    if (!outputs.has(candidate.callId)) {
-      possible.push(candidate)
-      continue
-    }
     const output = outputs.get(candidate.callId)
     if (!output || output.error !== undefined || output.success === false) {
       continue
@@ -217,15 +215,13 @@ export function codexAssignmentFromParentCalls(
     }
     if (childId === envelope.childThreadId) {
       exact.push(candidate)
-    } else if (taskPath === envelope.agentPath) {
-      possible.push(candidate)
     }
   }
   if (exact.length === 1) {
     return { kind: 'found', assignment: exact[0]! }
   }
-  if (exact.length > 1 || possible.length > 1) {
+  if (exact.length > 1) {
     return { kind: 'ambiguous' }
   }
-  return possible.length === 1 ? { kind: 'found', assignment: possible[0]! } : { kind: 'missing' }
+  return { kind: 'missing' }
 }
