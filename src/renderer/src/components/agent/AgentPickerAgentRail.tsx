@@ -30,6 +30,20 @@ const markScrollEdges = (rail: HTMLElement) => {
   }
 }
 
+/** The rail's edge fade, in px; a revealed agent clears it so its marker and focus ring stay whole. */
+const RAIL_FADE = 20
+
+const revealAgent = (rail: HTMLElement, target: HTMLElement) => {
+  const top = target.offsetTop - RAIL_FADE
+  const bottom = target.offsetTop + target.offsetHeight + RAIL_FADE
+  if (bottom > rail.scrollTop + rail.clientHeight) {
+    rail.scrollTop = bottom - rail.clientHeight
+  } else if (top < rail.scrollTop) {
+    rail.scrollTop = top
+  }
+  markScrollEdges(rail)
+}
+
 // The browsed agent stays in view as the menu settles its height; the user's own scrolling is left alone.
 const bindAgentRailScroll = (rail: HTMLElement | null) => {
   if (!rail) {
@@ -37,22 +51,25 @@ const bindAgentRailScroll = (rail: HTMLElement | null) => {
   }
   const reveal = () => {
     // A keyboard-focused agent wins over the browsed one, so a resize never hides focus.
-    const focused = rail.querySelector<HTMLElement>('[role="tab"]:focus')
-    const target = focused ?? rail.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')
-    const bottom = target ? target.offsetTop + target.offsetHeight : 0
-    if (target && bottom > rail.scrollTop + rail.clientHeight) {
-      rail.scrollTop = bottom - rail.clientHeight
-    } else if (target && target.offsetTop < rail.scrollTop) {
-      rail.scrollTop = target.offsetTop
+    const target =
+      rail.querySelector<HTMLElement>('[role="tab"]:focus') ??
+      rail.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')
+    if (target) {
+      revealAgent(rail, target)
+    } else {
+      markScrollEdges(rail)
     }
-    markScrollEdges(rail)
   }
   const onScroll = () => markScrollEdges(rail)
   rail.addEventListener('scroll', onScroll, { passive: true })
-  const observer = new ResizeObserver(reveal)
-  observer.observe(rail)
+  const resized = new ResizeObserver(reveal)
+  resized.observe(rail)
+  // Agents added or removed while the menu is open change what lies past each edge.
+  const rows = new MutationObserver(onScroll)
+  rows.observe(rail, { childList: true })
   return () => {
-    observer.disconnect()
+    resized.disconnect()
+    rows.disconnect()
     rail.removeEventListener('scroll', onScroll)
   }
 }
@@ -159,7 +176,11 @@ function AgentPickerAgentList({
         const index = event.target instanceof HTMLElement ? tabs.indexOf(event.target) : -1
         const move = (next: number) => {
           event.preventDefault()
-          tabs[(next + tabs.length) % tabs.length]?.focus()
+          const target = tabs[(next + tabs.length) % tabs.length]
+          target?.focus({ preventScroll: true })
+          if (target) {
+            revealAgent(event.currentTarget, target)
+          }
         }
         if (event.key === 'ArrowUp' && index === 0 && onLeaveUp) {
           event.preventDefault()
