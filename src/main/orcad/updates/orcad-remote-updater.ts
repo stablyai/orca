@@ -85,7 +85,6 @@ export async function createOrcadRemoteUpdaterController(
   let status: UpdateStatus = await readInitialOrcadUpdateStatus(userDataPath)
   let checkedRelease: OrcadReleaseTarget | null = null
   let stagedCandidate: StagedOrcadCandidate | null = null
-  let stagedSha256: string | null = null
   let operation: Operation | null = null
   let intentAccepted = false
 
@@ -146,12 +145,7 @@ export async function createOrcadRemoteUpdaterController(
         return
       }
       checkedRelease = resolved.release
-      // The same release again: the staged build stands, and a download must not stage it twice.
-      if (stagedCandidate && stagedSha256 === resolved.release.expectedSha256) {
-        status = { state: 'downloaded', version: stagedCandidate.appVersion }
-        return
-      }
-      if (stagedCandidate) {
+      if (stagedCandidate && stagedCandidate.appVersion !== resolved.release.version) {
         stagedCandidate = null
         await collectSuperseded([])
       }
@@ -184,7 +178,6 @@ export async function createOrcadRemoteUpdaterController(
       })
       signal.throwIfAborted()
       stagedCandidate = staged
-      stagedSha256 = release.expectedSha256
       await collectSuperseded([staged.remoteDir])
       status = { state: 'downloaded', version: staged.appVersion }
     } catch (error) {

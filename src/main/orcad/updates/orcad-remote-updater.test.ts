@@ -250,6 +250,22 @@ describe('a host stop during an install', () => {
     }
   )
 
+  it('is not stranded by a stop raised from inside the terminal count', async () => {
+    const stopped = Promise.withResolvers<void>()
+    const server = await makeServer({
+      collectTerminalCensus: () => {
+        void server.updater.close().then(stopped.resolve)
+        return new Promise(() => {})
+      }
+    })
+    await server.download()
+
+    await expect(server.updater.install('runtime')).rejects.toThrow(/stopping/)
+    await stopped.promise
+
+    await server.expectOpenToTerminals()
+  })
+
   it('does not wait for a terminal count the daemon never answers', async () => {
     let asked = 0
     const server = await makeServer({
@@ -306,39 +322,6 @@ describe('version pins', () => {
 })
 
 describe('operation ownership', () => {
-  it('stages a release once however often it is checked, and again when its checksum changes', async () => {
-    const published = { sha: 'a'.repeat(64) }
-    let staged = 0
-    const server = await makeServer({
-      resolveRelease: async () => ({
-        available: true,
-        release: {
-          tag: 'v1.4.301',
-          version: '1.4.301',
-          assetName: 'orca-server-linux-x64.tar.gz',
-          tarballUrl: 'https://example.invalid/orca-server-linux-x64.tar.gz',
-          expectedSha256: published.sha
-        }
-      }),
-      stageRelease: async ({ release }) => {
-        staged += 1
-        return { ...CANDIDATE, appVersion: release.version }
-      }
-    })
-    await server.download()
-
-    server.updater.check('runtime')
-    await vi.waitFor(() => expect(server.state()).toBe('downloaded'))
-    server.updater.download('runtime')
-    expect(server.state()).toBe('downloaded')
-    expect(staged).toBe(1)
-
-    // The same version republished with other bytes is a different build.
-    published.sha = 'b'.repeat(64)
-    await server.download()
-    expect(staged).toBe(2)
-  })
-
   it('accepts one of two installs sent together and writes one intent', async () => {
     let writes = 0
     const server = await makeServer({

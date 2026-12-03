@@ -62,12 +62,14 @@ function untilAborted<T>(start: () => Promise<T>, signal: AbortSignal | undefine
     return start()
   }
   signal.throwIfAborted()
-  const work = start()
   const aborted = Promise.withResolvers<never>()
   const onAbort = (): void => aborted.reject(signal.reason)
+  // Listening before the work starts: the work itself may be what stops the host.
   signal.addEventListener('abort', onAbort, { once: true })
+  const work = start()
   // The loser of the race must not surface as an unhandled rejection.
   work.catch(() => {})
+  aborted.promise.catch(() => {})
   return Promise.race([work, aborted.promise]).finally(() =>
     signal.removeEventListener('abort', onAbort)
   )

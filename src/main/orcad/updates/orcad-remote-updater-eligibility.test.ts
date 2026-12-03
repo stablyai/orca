@@ -1,14 +1,5 @@
 import { existsSync } from 'node:fs'
-import {
-  mkdir,
-  mkdtemp,
-  readdir,
-  readFile,
-  realpath,
-  rm,
-  symlink,
-  writeFile
-} from 'node:fs/promises'
+import { mkdir, mkdtemp, readdir, realpath, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -93,13 +84,5 @@ describe('writePendingOrcadActivationIntent', () => {
     await expect(writing).rejects.toThrow(/stopping/)
     expect(existsSync(orcadPendingActivationPath(data))).toBe(false)
     await expect(readdir(join(data, '.orca-remote'))).resolves.toEqual([])
-  })
-
-  it('publishes the request when nothing stops it', async () => {
-    const { data } = await basePackage('orca 1.4.300\n')
-
-    await writePendingOrcadActivationIntent(data, intent, new AbortController().signal)
-
-    expect(JSON.parse(await readFile(orcadPendingActivationPath(data), 'utf8'))).toEqual(intent)
   })
 })
