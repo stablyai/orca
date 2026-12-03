@@ -12,7 +12,7 @@ export function getClaudeSessionNameSyncTitle(t: Translate = translate): string 
 export function getClaudeSessionNameSyncDescription(t: Translate = translate): string {
   return t(
     'settings.agents.claudeSessionNameSync.description',
-    'Renaming a tab that runs Claude Code also renames its session, as /rename does, and /rename in Claude Code renames the tab.'
+    'For tabs with a single Claude Code pane, renaming the tab sends /rename once the composer is idle and empty, and /rename in Claude Code renames the tab.'
   )
 }
 

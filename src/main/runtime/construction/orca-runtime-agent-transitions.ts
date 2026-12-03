@@ -47,7 +47,7 @@ import {
   TerminalAgentPhonePush,
   type TerminalAgentWorkspaceLabels
 } from '../push/notifications/terminal-agent-phone-push'
-import { createRuntimeClaudeSessionNameSync } from '../claude-terminal-session-name-sync'
+import { createRuntimeClaudeSessionNameSync } from './runtime-claude-session-name-sync'
 import type { ClaudeTerminalEvidence } from '../../../shared/agent-hook-listener/providers/claude/lifecycle/claude-terminal-interrupt'
 
 /** All hosts/builds own transition detection and windowless phone pushes. */

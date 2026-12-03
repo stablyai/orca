@@ -1,8 +1,5 @@
 import { parsePaneKey } from '../../shared/workspace-layout/stable-pane-id'
 import * as claudeName from '../claude/transcripts/claude-terminal-session-name'
-import type { OrcaRuntimeWithTerminalWorkerRestartResume } from './construction/orca-runtime-terminal-worker-restart-resume'
-import type { RuntimeStore } from './construction/runtime-store-contract'
-import { createLaunchedAgentWriteGuard } from './terminal/wait/launched-agent-write-guard'
 
 export type ClaudeTerminalSessionNameSyncDeps = {
   isEnabled: () => boolean
@@ -11,7 +8,7 @@ export type ClaudeTerminalSessionNameSyncDeps = {
   readTranscriptPath: (paneKey: string) => string | null
   getHandle: (paneKey: string) => string | null
   /** Resolves true once the composer is at rest and empty; false when the wait gave up. */
-  waitForEmptyComposer: (handle: string, signal: AbortSignal) => Promise<boolean>
+  waitForEmptyComposer: (handle: string, signal: AbortSignal, holdMs?: number) => Promise<boolean>
   /** The composer's current text, or undefined when it shows none. */
   readComposerDraft: (handle: string) => Promise<string | undefined>
   /** `beforeEachWrite` runs at every write boundary; it throws to stop the command there. */
@@ -23,22 +20,24 @@ export type ClaudeTerminalSessionNameSyncDeps = {
   ) => Promise<void>
   renameTab: (handle: string, name: string) => Promise<void>
   readCustomTitle: (transcriptPath: string) => Promise<string | null>
+  now?: () => number
 }
 
-type PendingRename = { name: string; abort: AbortController }
+type PendingRename = { name: string; abort: AbortController; deadlineMs: number }
+type UnconfirmedTitle = { title: string; generation: number }
 type PaneState = {
   agreed?: string
   pending?: PendingRename
   latest?: PendingRename
-  unconfirmedTitle?: string
+  unconfirmedTitle?: UnconfirmedTitle
+  confirmSeq?: number
   lastTitleName?: string
   lastTranscriptPath?: string
 }
 
 const STALE = 'claude_session_name_sync_stale'
 const COMPOSER_BUSY = 'claude_composer_busy'
-const CLAUDE_RENAME_HOLD_MS = 10 * 60_000
-const CLAUDE_RENAME_RECHECK_MS = 5_000
+export const CLAUDE_RENAME_HOLD_MS = 10 * 60_000
 
 /** Mirrors a terminal tab's name and the Claude Code session name (`/rename`) both ways, on the execution host. */
 export class ClaudeTerminalSessionNameSync {
@@ -75,17 +74,23 @@ export class ClaudeTerminalSessionNameSync {
       return
     }
     if (pane.lastTitleName !== shown) {
+      const generation = this.tabRenameGeneration(parsePaneKey(paneKey)?.tabId)
       pane.lastTitleName = shown
-      void this.confirmTitle(paneKey, title)
+      pane.unconfirmedTitle = { title, generation }
+      void this.confirmTitle(paneKey, title, generation)
     }
   }
 
   /** A turn boundary may come with the transcript a just-renamed session had not written yet. */
   observeTurnChange(paneKey: string): void {
     this.syncTranscriptPath(paneKey)
-    const title = this.panes.get(paneKey)?.unconfirmedTitle
-    if (title !== undefined && this.deps.isEnabled()) {
-      void this.confirmTitle(paneKey, title)
+    const unconfirmed = this.panes.get(paneKey)?.unconfirmedTitle
+    if (
+      unconfirmed &&
+      this.deps.isEnabled() &&
+      this.tabRenameGeneration(parsePaneKey(paneKey)?.tabId) === unconfirmed.generation
+    ) {
+      void this.confirmTitle(paneKey, unconfirmed.title, unconfirmed.generation)
     }
   }
 
@@ -122,7 +127,6 @@ export class ClaudeTerminalSessionNameSync {
     const pane = this.pane(paneKey)
     if (pane.lastTranscriptPath && pane.lastTranscriptPath !== path) {
       pane.agreed = undefined
-      pane.unconfirmedTitle = undefined
       pane.lastTitleName = undefined
     }
     pane.lastTranscriptPath = path
@@ -138,14 +142,25 @@ export class ClaudeTerminalSessionNameSync {
     )
   }
 
-  private renameSession(paneKey: string, name: string): void {
+  private now(): number {
+    return this.deps.now ? this.deps.now() : Date.now()
+  }
+
+  private renameSession(
+    paneKey: string,
+    name: string,
+    deadlineMs = this.now() + CLAUDE_RENAME_HOLD_MS
+  ): void {
     this.syncTranscriptPath(paneKey)
     const pane = this.pane(paneKey)
     if (pane.pending?.name === name || (!pane.pending && pane.agreed === name)) {
       return
     }
     pane.pending?.abort.abort()
-    const rename = { name, abort: new AbortController() }
+    if (deadlineMs <= this.now()) {
+      return
+    }
+    const rename: PendingRename = { name, abort: new AbortController(), deadlineMs }
     pane.pending = rename
     pane.latest = rename
     void this.deliver(paneKey, pane, rename).finally(() => {
@@ -164,9 +179,12 @@ export class ClaudeTerminalSessionNameSync {
       return
     }
     try {
+      const holdMs = rename.deadlineMs - this.now()
       if (
-        !(await this.deps.waitForEmptyComposer(handle, rename.abort.signal)) ||
+        holdMs <= 0 ||
+        !(await this.deps.waitForEmptyComposer(handle, rename.abort.signal, holdMs)) ||
         rename.abort.signal.aborted ||
+        this.now() >= rename.deadlineMs ||
         !this.canCommit(paneKey)
       ) {
         return
@@ -190,7 +208,7 @@ export class ClaudeTerminalSessionNameSync {
       }
       const code = describe(error)
       if (code === COMPOSER_BUSY && pane.latest === rename) {
-        this.renameSession(paneKey, rename.name)
+        this.renameSession(paneKey, rename.name, rename.deadlineMs)
       } else if (!claudeName.isExpectedClaudeRenameRefusal(code)) {
         console.warn('[claude-session-name] /rename was not delivered:', code)
       }
@@ -209,7 +227,10 @@ export class ClaudeTerminalSessionNameSync {
   ): () => Promise<void> {
     let pasted = false
     const isStale = (): boolean =>
-      rename.abort.signal.aborted || pane.latest !== rename || !this.canCommit(paneKey)
+      rename.abort.signal.aborted ||
+      pane.latest !== rename ||
+      this.now() >= rename.deadlineMs ||
+      !this.canCommit(paneKey)
     return async () => {
       if (!pasted && isStale()) {
         throw new Error(STALE)
@@ -223,26 +244,30 @@ export class ClaudeTerminalSessionNameSync {
     }
   }
 
-  private async confirmTitle(paneKey: string, title: string): Promise<void> {
+  private async confirmTitle(paneKey: string, title: string, generation: number): Promise<void> {
     const tabId = parsePaneKey(paneKey)?.tabId
-    const generation = this.tabRenameGeneration(tabId)
     const transcriptPath = this.syncTranscriptPath(paneKey)
     const pane = this.pane(paneKey)
+    const shown = claudeName.claudeTitleName(title)
+    pane.lastTitleName ??= shown
+    const seq = (pane.confirmSeq ?? 0) + 1
+    pane.confirmSeq = seq
     if (!transcriptPath) {
-      pane.unconfirmedTitle = title
+      pane.unconfirmedTitle = { title, generation }
       return
     }
     const isStillCurrent = (): boolean =>
       this.panes.get(paneKey) === pane &&
+      pane.confirmSeq === seq &&
       pane.lastTranscriptPath === transcriptPath &&
-      pane.lastTitleName === claudeName.claudeTitleName(title) &&
+      pane.lastTitleName === shown &&
       this.tabRenameGeneration(tabId) === generation
     const name = await this.deps.readCustomTitle(transcriptPath).catch(() => null)
     if (!isStillCurrent()) {
       return
     }
     if (!name || !claudeName.claudeTitleShowsName(title, name)) {
-      pane.unconfirmedTitle = title
+      pane.unconfirmedTitle = { title, generation }
       return
     }
     pane.unconfirmedTitle = undefined
@@ -264,61 +289,11 @@ export class ClaudeTerminalSessionNameSync {
         pane.agreed = undefined
       }
       if (isStillCurrent()) {
-        pane.unconfirmedTitle = title
+        pane.unconfirmedTitle = { title, generation }
       }
       console.warn('[claude-session-name] the tab was not renamed:', describe(error))
     }
   }
-}
-
-export function createRuntimeClaudeSessionNameSync(
-  runtime: OrcaRuntimeWithTerminalWorkerRestartResume,
-  store: RuntimeStore | null
-): ClaudeTerminalSessionNameSync {
-  const readComposerDraft = async (handle: string): Promise<string | undefined> =>
-    (await runtime.readTerminal(handle, { screen: true, limit: 1 })).draft
-  return new ClaudeTerminalSessionNameSync({
-    isEnabled: () => store?.getSettings().claudeSessionNameSync !== false,
-    listRows: () => runtime.getAgentStatusSnapshotFn?.() ?? [],
-    readTranscriptPath: (paneKey) =>
-      claudeName.newestClaudeTranscriptPath(runtime.getAgentStatusRowsForPane(paneKey)),
-    getHandle: (paneKey) => runtime.getTerminalHandleForPaneKey(paneKey),
-    waitForEmptyComposer: async (handle, signal) => {
-      const deadline = Date.now() + CLAUDE_RENAME_HOLD_MS
-      while (!signal.aborted && Date.now() < deadline) {
-        const wait = await runtime.waitForTerminal(handle, {
-          condition: 'tui-idle',
-          timeoutMs: Math.max(1, deadline - Date.now()),
-          signal
-        })
-        if (wait.satisfied && !(await readComposerDraft(handle))) {
-          return true
-        }
-        await new Promise((resolve) => setTimeout(resolve, CLAUDE_RENAME_RECHECK_MS).unref?.())
-      }
-      return false
-    },
-    readComposerDraft,
-    sendCommand: async (handle, text, signal, beforeEachWrite) => {
-      const guard = createLaunchedAgentWriteGuard(runtime, 'claude')
-      try {
-        await runtime.sendTerminalAgentPrompt(handle, text, {
-          inputKind: 'driving',
-          beforeWrite: async (ptyId) => {
-            await guard.beforeWrite(ptyId)
-            await beforeEachWrite()
-          },
-          acceptQueued: true,
-          observationTimeoutMs: 0,
-          signal
-        })
-      } finally {
-        guard.dispose()
-      }
-    },
-    renameTab: (handle, name) => runtime.renameTerminal(handle, name).then(() => {}),
-    readCustomTitle: claudeName.readClaudeTranscriptCustomTitle
-  })
 }
 
 function describe(error: unknown): string {

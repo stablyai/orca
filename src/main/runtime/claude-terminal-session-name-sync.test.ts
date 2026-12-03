@@ -89,16 +89,55 @@ describe('ClaudeTerminalSessionNameSync', () => {
     expect(renamed).toEqual([])
   })
 
-  it('confirms a title at the next turn change once the transcript catches up', async () => {
-    let recorded: string | null = null
-    const { sync, renamed } = harness({ readCustomTitle: async () => recorded })
+  it('confirms a title at the next turn change even when the turn arrives during the first read or switches transcripts', async () => {
+    let finishFirstRead: (() => void) | undefined
+    let firstCall = true
+    let transcriptPath = '/old.jsonl'
+    const { sync, renamed } = harness({
+      readTranscriptPath: () => transcriptPath,
+      readCustomTitle: (path) => {
+        if (firstCall) {
+          firstCall = false
+          return new Promise((resolve) => {
+            finishFirstRead = () => resolve(null)
+          })
+        }
+        return Promise.resolve(path === '/new.jsonl' ? 'early name' : null)
+      }
+    })
     sync.observeTitle(PANE, 'early name')
-    await flushMicrotasks()
-    expect(renamed).toEqual([])
-    recorded = 'early name'
+    transcriptPath = '/new.jsonl'
     sync.observeTurnChange(PANE)
     await flushMicrotasks()
+    finishFirstRead?.()
+    await flushMicrotasks()
     expect(renamed).toEqual(['early name'])
+  })
+
+  it('does not let an unconfirmed Claude title override a newer tab rename at the next turn', async () => {
+    let recorded: string | null = null
+    let holdComposer = true
+    let releaseComposer: (() => void) | undefined
+    const { sync, sent, renamed } = harness({
+      readCustomTitle: async () => recorded,
+      waitForEmptyComposer: () =>
+        holdComposer
+          ? new Promise((resolve) => {
+              releaseComposer = () => resolve(true)
+            })
+          : Promise.resolve(true)
+    })
+    sync.observeTitle(PANE, '✳ stale claude')
+    await flushMicrotasks()
+    sync.tabRenamed('tab-1', 'user override')
+    recorded = 'stale claude'
+    sync.observeTurnChange(PANE)
+    await flushMicrotasks()
+    expect(renamed).toEqual([])
+    holdComposer = false
+    releaseComposer?.()
+    await flushMicrotasks()
+    expect(sent).toEqual(['/rename user override'])
   })
 
   it('leaves a tab with several Claude panes alone', async () => {
@@ -309,13 +348,48 @@ describe('ClaudeTerminalSessionNameSync', () => {
     expect(written).toEqual(['/rename newer'])
   })
 
-  it('waits for the composer again when the user starts typing before the paste', async () => {
-    const drafts: (string | undefined)[] = ['typing', undefined, undefined]
-    const { sync, sent } = harness({ readComposerDraft: async () => drafts.shift() })
+  it('waits for the composer again within the original hold window when the user starts typing before the paste', async () => {
+    let nowMs = 1_000
+    const events: string[] = []
+    const holdWindows: (number | undefined)[] = []
+    const drafts: (string | undefined)[] = ['typing', undefined, undefined, 'typing']
+    const { sync, sent } = harness({
+      now: () => nowMs,
+      waitForEmptyComposer: async (_handle, _signal, holdMs) => {
+        events.push('wait')
+        holdWindows.push(holdMs)
+        return true
+      },
+      readComposerDraft: async () => {
+        const next = drafts.shift()
+        events.push(`draft:${next ?? 'empty'}`)
+        if (drafts.length === 3) {
+          nowMs += 4 * 60_000
+        } else if (drafts.length === 0) {
+          nowMs += 10 * 60_000
+        }
+        return next
+      }
+    })
     sync.tabRenamed('tab-1', 'retried')
     await flushMicrotasks()
     await flushMicrotasks()
-    expect(drafts).toEqual([])
+    expect(events).toEqual(['wait', 'draft:typing', 'wait', 'draft:empty', 'draft:empty'])
+    expect(holdWindows).toEqual([10 * 60_000, 6 * 60_000])
+    expect(sent).toEqual(['/rename retried'])
+
+    sync.tabRenamed('tab-1', 'expired')
+    await flushMicrotasks()
+    await flushMicrotasks()
+    expect(events).toEqual([
+      'wait',
+      'draft:typing',
+      'wait',
+      'draft:empty',
+      'draft:empty',
+      'wait',
+      'draft:typing'
+    ])
     expect(sent).toEqual(['/rename retried'])
   })
 
