@@ -15,7 +15,6 @@ import { INLINE_TEXT_SELECTION } from '../../../../platform/text-selection/inlin
 import { stylesSheet } from '../messages/mobile-native-chat-message-styles'
 import { toolStylesSheet } from '../tool-results/mobile-native-chat-tool-styles'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
-import { MobileNativeChatOwnedScrollView } from '../viewport/MobileNativeChatOwnedScrollView'
 import {
   MobileNativeChatItemSourceContext,
   readMobileNativeChatItem
@@ -54,9 +53,7 @@ function ShowFull({
 
 export function MobileNativeChatToolOutput({
   body,
-  type,
-  rootIdentity,
-  positionKey
+  type
 }: {
   body: NativeChatToolResultBlock
   type: TextStyle
@@ -117,20 +114,14 @@ export function MobileNativeChatToolOutput({
   }
   return (
     <View>
-      <MobileNativeChatOwnedScrollView
-        rootIdentity={rootIdentity}
-        positionKey={positionKey}
-        style={[toolStyles.codeBox, toolStyles.codeScroll]}
-        nestedScrollEnabled
-        keyboardShouldPersistTaps="handled"
-      >
+      <View style={toolStyles.codeBox}>
         <Text
           selectable={INLINE_TEXT_SELECTION}
           style={[toolStyles.codeText, type, isError && toolStyles.errorText]}
         >
           {full ? full.head : expanded ? output : truncateToolDetail(output)}
         </Text>
-      </MobileNativeChatOwnedScrollView>
+      </View>
       {partial ? (
         <Text style={styles.showFullText}>
           {t('session.nativeChatFullContent.partialOutput', 'Showing {{shown}} of {{total}}.', {

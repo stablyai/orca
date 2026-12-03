@@ -1,6 +1,5 @@
 import { useContext, useMemo } from 'react'
 import { Pressable, Text, View } from 'react-native'
-import { MobileNativeChatOwnedScrollView } from '../viewport/MobileNativeChatOwnedScrollView'
 import { ChevronRight } from 'lucide-react-native'
 import {
   diffFromText,
@@ -153,17 +152,11 @@ function ToolLineDetail({
       {results.length > 0 ? <SearchResults results={results} fontScale={fontScale} /> : null}
       {diff ? <DiffView lines={diff} fontScale={fontScale} /> : null}
       {!diff && fullCommand ? (
-        <MobileNativeChatOwnedScrollView
-          rootIdentity={`${memberId ?? call?.callId ?? 'detail'}:command`}
-          positionKey={`${disclosureKey ?? call?.callId ?? 'detail'}:command`}
-          style={[styles.codeBox, styles.codeScroll]}
-          nestedScrollEnabled
-          keyboardShouldPersistTaps="handled"
-        >
+        <View style={styles.codeBox}>
           <Text selectable={INLINE_TEXT_SELECTION} style={[styles.codeText, type]}>
             {command ? <MobileSyntaxSegments segments={command} /> : fullCommand}
           </Text>
-        </MobileNativeChatOwnedScrollView>
+        </View>
       ) : null}
       {body ? (
         <MobileNativeChatToolOutput
