@@ -50,7 +50,14 @@ describe('protected Antigravity account snapshots', () => {
     const native = harness(credential('alpha', 1))
     const path = join(dir, 'host')
     const reopen = () =>
-      new AntigravityAccountService(createEncryptedAntigravityAccountStore(path), native.backend)
+      new AntigravityAccountService(
+        createEncryptedAntigravityAccountStore(path),
+        native.backend,
+        undefined,
+        undefined,
+        undefined,
+        () => true
+      )
     const service = reopen()
     const alpha = (await service.addCurrentAccount()).activeAccountId!
     native.setNative(credential('bravo', 2))
