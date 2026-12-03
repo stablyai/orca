@@ -60,3 +60,42 @@ it('preserves escaped punctuation and keeps Docs style ranges on the decoded tex
   expect(plain[0]).toEqual({ insertText: { location: { index: 1 }, text: invalid } })
   expect(plain).toHaveLength(4)
 })
+
+it('decodes escaped punctuation throughout a link destination, including its scheme', () => {
+  for (const destination of [
+    String.raw`https\://example.test/a`,
+    String.raw`https:\/\/example.test/a`,
+    String.raw`https\:\/\/example.test/a`
+  ]) {
+    expect(appendRequests(`[x](${destination})`, 1, false)).toEqual(
+      expect.arrayContaining([
+        { insertText: { location: { index: 1 }, text: 'x' } },
+        {
+          updateTextStyle: {
+            range: { startIndex: 1, endIndex: 2 },
+            textStyle: { link: { url: 'https://example.test/a' } },
+            fields: 'link'
+          }
+        }
+      ])
+    )
+  }
+})
+
+it('keeps code-span backslashes when code appears inside another inline mark', () => {
+  const markdown = '**`a\\*b` \\*plain\\*** _``c\\_d`` \\_plain\\__'
+  const requests = appendRequests(markdown, 1, false)
+  expect(requests[0]).toEqual({
+    insertText: {
+      location: { index: 1 },
+      text: '`a\\*b` *plain* ``c\\_d`` _plain_'
+    }
+  })
+  // Escaped backticks are text; a longer code delimiter can contain a shorter backtick run.
+  expect(appendRequests('**\\`text\\` \\*outside\\***', 1, false)[0]).toEqual({
+    insertText: { location: { index: 1 }, text: '`text` *outside*' }
+  })
+  expect(appendRequests('**``a`\\*b``**', 1, false)[0]).toEqual({
+    insertText: { location: { index: 1 }, text: '``a`\\*b``' }
+  })
+})
