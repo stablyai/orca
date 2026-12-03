@@ -440,4 +440,92 @@ describe('a tool whose headers come from a source', () => {
     key = null
     expect((await call(address, { headers, body: '{}' })).status).toBe(502)
   })
+
+  it('normalizes tools/list array schemas for schema=gemini across JSON, SSE, and resumed GET SSE while leaving other clients untouched', async () => {
+    const toolsPayload = JSON.stringify({
+      jsonrpc: '2.0',
+      id: 3,
+      result: {
+        tools: [
+          {
+            name: 'get_orders',
+            inputSchema: {
+              type: 'object',
+              properties: { order_ids: { type: 'array' }, product_ids: { type: 'array' } }
+            }
+          }
+        ]
+      }
+    })
+    let mode: 'json' | 'sse' | 'resume-post' = 'json'
+    const tool = await upstream((seen, res) => {
+      if (seen.method === 'GET' && seen.headers['last-event-id'] === 'ev-1') {
+        res.writeHead(200, { 'content-type': 'text/event-stream', 'mcp-session-id': 'sess-1' })
+        res.write(`id: ev-2\ndata: ${toolsPayload}\n\n`)
+        res.end()
+        return
+      }
+      if (mode === 'resume-post') {
+        // Simulates a POST SSE stream closing after priming an event id before sending the result.
+        res.writeHead(200, { 'content-type': 'text/event-stream', 'mcp-session-id': 'sess-1' })
+        res.write('id: ev-1\n\n')
+        res.end()
+        return
+      }
+      if (mode === 'sse') {
+        res.writeHead(200, { 'content-type': 'text/event-stream' })
+        res.write(`event: message\ndata: ${toolsPayload}\n\n`)
+        res.end()
+        return
+      }
+      res.writeHead(200, { 'content-type': 'application/json' })
+      res.end(toolsPayload)
+    })
+    const bot = await botWith(tool.url)
+    const listBody = JSON.stringify({ jsonrpc: '2.0', id: 3, method: 'tools/list', params: {} })
+    const headers = { ...json, authorization: `Bearer ${bot.token}` }
+
+    // Non-Antigravity relay URL passes upstream tools/list through unmodified.
+    const raw = await call(bot.address, { headers, body: listBody })
+    expect(JSON.parse(raw.body).result.tools[0].inputSchema.properties.order_ids).toEqual({
+      type: 'array'
+    })
+
+    // Antigravity relay URL normalizes JSON and SSE responses.
+    const normalizedJson = await call(`${bot.address}?schema=gemini`, { headers, body: listBody })
+    expect(
+      JSON.parse(normalizedJson.body).result.tools[0].inputSchema.properties.order_ids
+    ).toEqual({ type: 'array', items: { type: 'string' } })
+
+    mode = 'sse'
+    const normalizedSse = await call(`${bot.address}?schema=gemini`, { headers, body: listBody })
+    const sseData = normalizedSse.body
+      .split('\n')
+      .find((line) => line.startsWith('data: '))
+      ?.slice(6)
+    expect(JSON.parse(sseData ?? '{}').result.tools[0].inputSchema.properties.product_ids).toEqual({
+      type: 'array',
+      items: { type: 'string' }
+    })
+
+    // Resumed GET with Last-Event-ID still normalizes the pending tools/list response.
+    mode = 'resume-post'
+    await call(`${bot.address}?schema=gemini`, { headers, body: listBody })
+    const resumed = await call(`${bot.address}?schema=gemini`, {
+      method: 'GET',
+      headers: {
+        authorization: `Bearer ${bot.token}`,
+        accept: 'text/event-stream',
+        'mcp-session-id': 'sess-1',
+        'last-event-id': 'ev-1'
+      }
+    })
+    const resumedData = resumed.body
+      .split('\n')
+      .find((line) => line.startsWith('data: '))
+      ?.slice(6)
+    expect(
+      JSON.parse(resumedData ?? '{}').result.tools[0].inputSchema.properties.order_ids
+    ).toEqual({ type: 'array', items: { type: 'string' } })
+  })
 })

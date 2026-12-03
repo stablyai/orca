@@ -8,12 +8,14 @@ import {
   isInitialized,
   isRequest,
   neverReachedServer,
+  normalizeBridgeReply,
   RECONNECT_ID,
   TERMINATE_SESSION_TIMEOUT_MS,
   terminateSessionWithTimeout,
   waitForShutdown,
   type Connect,
   type HttpConnection,
+  type PendingBridgeRequest,
   type UpstreamTransport
 } from './mcp-http-bridge-protocol'
 
@@ -33,7 +35,7 @@ export class HttpBridge {
   private handshake: Promise<void> = Promise.resolve()
   private initialize: (JSONRPCMessage & { id: string | number }) | null = null
   private initialized = false
-  private readonly pending = new Map<string | number, UpstreamTransport>()
+  private readonly pending = new Map<string | number, PendingBridgeRequest>()
   private readonly sending = new Set<string | number>()
   private readonly replies = new Map<
     string | number,
@@ -54,7 +56,8 @@ export class HttpBridge {
       new StreamableHTTPClientTransport(new URL(connection.url), {
         requestInit: { headers: connection.headers }
       }),
-    private readonly terminateSessionTimeoutMs = TERMINATE_SESSION_TIMEOUT_MS
+    private readonly terminateSessionTimeoutMs = TERMINATE_SESSION_TIMEOUT_MS,
+    private readonly normalizeToolSchemas = false
   ) {}
 
   async run(ended: Promise<void> = waitForShutdown()): Promise<void> {
@@ -117,8 +120,8 @@ export class HttpBridge {
   }
 
   private failPendingFor(upstream: UpstreamTransport, error: unknown): void {
-    for (const [id, owner] of this.pending) {
-      if (owner !== upstream || this.sending.has(id)) {
+    for (const [id, entry] of this.pending) {
+      if (entry.upstream !== upstream || this.sending.has(id)) {
         continue
       }
       this.pending.delete(id)
@@ -146,7 +149,8 @@ export class HttpBridge {
       // A replayed handshake's answer after it timed out: the agent never sent that id.
       return
     }
-    if (answer && !this.pending.delete(id!)) {
+    const pendingEntry = answer ? this.pending.get(id!) : undefined
+    if (answer && (!pendingEntry || !this.pending.delete(id!))) {
       // Already answered or failed on disconnect/replacement: never emit a duplicate reply.
       return
     }
@@ -155,7 +159,9 @@ export class HttpBridge {
     if (typeof version === 'string') {
       upstream.setProtocolVersion(version)
     }
-    void this.stdio.send(message).catch(() => {})
+    void this.stdio
+      .send(normalizeBridgeReply(message, pendingEntry?.normalize === true))
+      .catch(() => {})
   }
 
   private async sendOver(upstream: UpstreamTransport, message: JSONRPCMessage): Promise<void> {
@@ -163,12 +169,15 @@ export class HttpBridge {
       await upstream.send(message)
       return
     }
-    this.pending.set(message.id, upstream)
+    this.pending.set(message.id, {
+      upstream,
+      normalize: this.normalizeToolSchemas && message.method === 'tools/list'
+    })
     this.sending.add(message.id)
     try {
       await upstream.send(message)
     } catch (error) {
-      if (this.pending.get(message.id) === upstream) {
+      if (this.pending.get(message.id)?.upstream === upstream) {
         this.pending.delete(message.id)
       }
       throw error

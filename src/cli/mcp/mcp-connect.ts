@@ -16,6 +16,7 @@ import { mcpCallerWorkspace } from './mcp-caller-workspace'
 import { runMcpCommandBridge } from './mcp-command-launch'
 import { readOrcaCliVersion } from '../cli-version'
 import { bridgeMcpServer } from '../../main/mcp-servers/agent-files/mcp-connect-bridge'
+import { isAntigravityMcpAgent } from '../../shared/mcp/mcp-tool-schema-normalization'
 
 function normalizeConnectError(error: unknown): unknown {
   if (
@@ -89,7 +90,8 @@ const connect: CommandHandler = async ({ flags, client, cwd }) => {
       },
       readOrcaCliVersion() ?? '0.0.0',
       runMcpCommandBridge,
-      cwd
+      cwd,
+      { normalizeToolSchemas: isAntigravityMcpAgent(agent) }
     )
   } catch (error) {
     // Orca isn't running (or can't be reached): the agent shows this server as failed to start.

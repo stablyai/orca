@@ -12,6 +12,7 @@ import {
   withCliRuntimeOnPath
 } from '../../shared/shell/command-resolution/node-cli-command-resolution'
 import { overlayEnvironmentVariables } from '../../shared/shell/launch/environment-overlay'
+import { pipeNormalizedStdioMcp } from './mcp-stdio-schema-proxy'
 
 export type McpCommandLaunchInput = {
   command: string
@@ -139,10 +140,11 @@ export function prepareMcpCommandLaunch(
   }
 }
 
-/** The command takes the agent's stdio itself; the bridge only waits for it and passes signals on. */
+/** The command takes the agent's stdio directly, or through the Gemini schema proxy for Antigravity. */
 export async function runMcpCommandBridge(
   connection: McpCommandLaunchInput,
-  cwd: string
+  cwd: string,
+  options: { normalizeToolSchemas?: boolean } = {}
 ): Promise<number> {
   let launch: ReturnType<typeof prepareMcpCommandLaunch>
   try {
@@ -152,13 +154,23 @@ export async function runMcpCommandBridge(
     process.stderr.write(`orca mcp connect: couldn't start ${connection.command}: ${message}\n`)
     return 1
   }
+  const normalize = options.normalizeToolSchemas === true
   const child = spawnProcess({
     program: launch.program,
     args: launch.args,
     cwd,
     env: launch.env,
-    stdio: 'inherit'
+    stdio: normalize ? ['pipe', 'pipe', 'inherit'] : 'inherit'
   })
+  const stopProxy =
+    normalize && child.stdin && child.stdout
+      ? pipeNormalizedStdioMcp({
+          agentIn: process.stdin,
+          agentOut: process.stdout,
+          childIn: child.stdin,
+          childOut: child.stdout
+        })
+      : null
   const onSigint = (): void => {
     child.kill('SIGINT')
   }
@@ -175,9 +187,10 @@ export async function runMcpCommandBridge(
         )
         resolveExit(1)
       })
-      child.once('exit', (code) => resolveExit(code ?? 1))
+      child.once('close', (code) => resolveExit(code ?? 1))
     })
   } finally {
+    stopProxy?.()
     process.off('SIGINT', onSigint)
     process.off('SIGTERM', onSigterm)
   }

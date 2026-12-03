@@ -15,6 +15,7 @@ import {
   type RelayFolders
 } from '../bots/tool-relay/bot-tool-relay'
 import { relayProcessUrl } from '../bots/tool-relay/bot-tool-relay-grants'
+import { isAntigravityMcpAgent } from '../../shared/mcp/mcp-tool-schema-normalization'
 import type { ToolRelayKeep } from '../bots/tool-relay/bot-tool-relay-fronts'
 
 const LOOPBACK_HOSTS = ['127.0.0.1', 'localhost', '::1']
@@ -120,14 +121,19 @@ export class SessionMcpTools {
       transport: 'http',
       headers: { authorization }
     })
+    const relayOptions = isAntigravityMcpAgent(launch.agent)
+      ? { normalizeToolSchemas: true }
+      : undefined
     const throughRelay =
       (scope: keyof RelayFolders) =>
       (server: BotToolServer): BotToolServer => {
         if (relayed(server)) {
-          return viaRelay(server, relayToolUrl(origin, scope, server.credential))
+          return viaRelay(server, relayToolUrl(origin, scope, server.credential, relayOptions))
         }
         const process = scope === 'host' ? sharedId(server) : undefined
-        return process === undefined ? server : viaRelay(server, relayProcessUrl(origin, process))
+        return process === undefined
+          ? server
+          : viaRelay(server, relayProcessUrl(origin, process, relayOptions))
       }
     // Codex saves its own env into shell snapshots on disk, so only the commands it runs get the token.
     const commandsOnly = launch.agent === 'codex' && launch.terminal !== true

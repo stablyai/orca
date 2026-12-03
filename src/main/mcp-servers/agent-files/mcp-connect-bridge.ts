@@ -4,6 +4,7 @@
 // shows it failing. Each message is forwarded as it arrives: the agent's stdio may cross WSL interop.
 import type { McpServerConnection } from '../../../shared/mcp-servers/mcp-servers'
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
+import { hasGeminiSchemaQuery } from '../../bots/tool-relay/bot-tool-relay-grants'
 import { HttpBridge, type Connect } from './mcp-http-bridge'
 import { waitForShutdown } from './mcp-http-bridge-protocol'
 import { answerWithNoTools } from './mcp-no-tools-server'
@@ -11,14 +12,19 @@ import { answerWithNoTools } from './mcp-no-tools-server'
 export { HttpBridge } from './mcp-http-bridge'
 
 type CommandConnection = Extract<McpServerConnection, { command: string }>
-export type RunMcpCommand = (connection: CommandConnection, cwd: string) => Promise<number>
+export type RunMcpCommand = (
+  connection: CommandConnection,
+  cwd: string,
+  options?: { normalizeToolSchemas?: boolean }
+) => Promise<number>
 
 /** Bridges until the agent closes stdin (or the command ends); resolves to the exit code. */
 export async function bridgeMcpServer(
   connect: Connect,
   version: string,
   runCommand: RunMcpCommand,
-  cwd = process.cwd()
+  cwd = process.cwd(),
+  options: { normalizeToolSchemas?: boolean } = {}
 ): Promise<number> {
   const connection = await connect()
   if (!connection.on) {
@@ -26,9 +32,19 @@ export async function bridgeMcpServer(
     return 0
   }
   if ('command' in connection) {
-    return await runCommand(connection, cwd)
+    return await runCommand(connection, cwd, options)
   }
-  const bridge = new HttpBridge(new StdioServerTransport(), connection, connect)
+  // Relayed URLs carrying ?schema=gemini are already normalized by BotToolRelay.
+  const normalizeInBridge =
+    options.normalizeToolSchemas === true && !hasGeminiSchemaQuery(connection.url)
+  const bridge = new HttpBridge(
+    new StdioServerTransport(),
+    connection,
+    connect,
+    undefined,
+    undefined,
+    normalizeInBridge
+  )
   await bridge.run()
   return 0
 }

@@ -15,39 +15,74 @@ export type RelayGrant = { owner: string; folders: RelayFolders }
 export const MCP_HOST_LIST_RELAY_OWNER = 'mcp-host-list'
 
 const PATH = /^\/(bot-tools|mcp-servers|mcp-processes)\/([A-Za-z0-9_-]{8,64})\/mcp(?:\?.*)?$/
+const GEMINI_SCHEMA_QUERY = '?schema=gemini'
+
+export type RelayUrlOptions = { normalizeToolSchemas?: boolean }
 
 const hashToken = (token: string): string => createHash('sha256').update(token).digest('hex')
+const withSchemaQuery = (url: string, options?: RelayUrlOptions): string =>
+  options?.normalizeToolSchemas ? `${url}${GEMINI_SCHEMA_QUERY}` : url
 
 /** A tool's relay address. */
 export function relayToolUrl(
   origin: string,
   scope: keyof RelayFolders,
-  credentialId: string
+  credentialId: string,
+  options?: RelayUrlOptions
 ): string {
-  return `${origin}/${scope === 'bot' ? 'bot-tools' : 'mcp-servers'}/${credentialId}/mcp`
+  return withSchemaQuery(
+    `${origin}/${scope === 'bot' ? 'bot-tools' : 'mcp-servers'}/${credentialId}/mcp`,
+    options
+  )
 }
 
 /** A host list command server's address: Orca runs it once on the host for every session. */
-export function relayProcessUrl(origin: string, serverId: string): string {
-  return `${origin}/mcp-processes/${serverId}/mcp`
+export function relayProcessUrl(
+  origin: string,
+  serverId: string,
+  options?: RelayUrlOptions
+): string {
+  return withSchemaQuery(`${origin}/mcp-processes/${serverId}/mcp`, options)
 }
 
 /** What a request path names; null for any other path. */
 export type RelayToolPath =
   /** A tool whose saved values Orca adds, by its credential id, in its grant's folder. */
-  | { scope: keyof RelayFolders; credentialId: string; process?: undefined }
+  | {
+      scope: keyof RelayFolders
+      credentialId: string
+      process?: undefined
+      normalizeToolSchemas?: true
+    }
   /** A command server in the host's list that Orca runs once, by its id. */
-  | { scope: 'host'; process: string; credentialId?: undefined }
+  | {
+      scope: 'host'
+      process: string
+      credentialId?: undefined
+      normalizeToolSchemas?: true
+    }
+
+export function hasGeminiSchemaQuery(path: string): boolean {
+  const queryIndex = path.indexOf('?')
+  return (
+    queryIndex !== -1 && new URLSearchParams(path.slice(queryIndex + 1)).get('schema') === 'gemini'
+  )
+}
 
 export function relayToolPath(path: string): RelayToolPath | null {
   const match = PATH.exec(path)
   if (!match) {
     return null
   }
+  const schemaFlag = hasGeminiSchemaQuery(path) ? { normalizeToolSchemas: true as const } : {}
   if (match[1] === 'mcp-processes') {
-    return { scope: 'host', process: match[2]! }
+    return { scope: 'host', process: match[2]!, ...schemaFlag }
   }
-  return { scope: match[1] === 'mcp-servers' ? 'host' : 'bot', credentialId: match[2]! }
+  return {
+    scope: match[1] === 'mcp-servers' ? 'host' : 'bot',
+    credentialId: match[2]!,
+    ...schemaFlag
+  }
 }
 
 const VERIFIED_HOST_FOLDERS = new WeakSet<RelayFolders>()

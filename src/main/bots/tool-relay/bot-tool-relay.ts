@@ -16,6 +16,7 @@ import * as grants from './bot-tool-relay-grants'
 import { KeptRelayGrants, type RelayGrantAnswer } from './bot-tool-relay-kept-grants'
 import type { ToolRelayKeep } from './bot-tool-relay-fronts'
 import { header, readBody, RelayRefusal } from './bot-tool-relay-requests'
+import { PendingToolsListIds } from './bot-tool-relay-schema-response'
 import * as answers from './bot-tool-relay-sign-in-answer'
 import * as upstreamClient from './bot-tool-relay-upstream'
 
@@ -28,6 +29,7 @@ type Forwarded = {
   scope: keyof grants.RelayFolders
   folder: string
   credentialId: string
+  normalize?: boolean
 }
 const credentialKey = (folder: string, credentialId: string) => `${folder}\0${credentialId}`
 const SESSION_ENDED = 'This tool’s session ended. Start a new one.'
@@ -43,6 +45,7 @@ export class BotToolRelay {
   readonly kept = new KeptRelayGrants(() => this.listen().then(() => this.server))
   /** Which upstream session identity an MCP session was made under, so a changed one starts over. */
   private readonly sessions = new BoundedMap<string, string>({ maxEntries: 1_000 })
+  private readonly pendingLists = new PendingToolsListIds()
   private readonly problems = new BoundedMap<string, string>({ maxEntries: 1_000 })
   private readonly admission = new RelayAdmission()
   private readonly hostCalls = new WeakSet<RelayCall>()
@@ -119,6 +122,7 @@ export class BotToolRelay {
     this.port = 0
     this.listening = null
     this.sessions.clear()
+    this.pendingLists.clear()
     this.problems.clear()
   }
 
@@ -155,6 +159,7 @@ export class BotToolRelay {
         this.sessions.delete(session)
       }
     }
+    this.pendingLists.deletePrefix(`${key}\0`)
     this.problems.delete(key)
   }
 
@@ -206,12 +211,12 @@ export class BotToolRelay {
           abort.abort(AGENT_LEFT)
         }
       })
-      const { credentialId, process: serverId } = match
+      const { scope, credentialId, process: serverId, normalizeToolSchemas: normalize } = match
       if (serverId === undefined) {
         await this.forward(
           req,
           res,
-          { owner: grant.owner, scope: match.scope, folder, credentialId },
+          { owner: grant.owner, scope, folder, credentialId, normalize },
           abort.signal
         )
         return
@@ -260,23 +265,13 @@ export class BotToolRelay {
   private async forward(
     req: IncomingMessage,
     res: ServerResponse,
-    { owner, scope, folder, credentialId }: Forwarded,
+    { owner, scope, folder, credentialId, normalize }: Forwarded,
     signal: AbortSignal
   ): Promise<void> {
     const body = req.method === 'POST' ? await readBody(req) : undefined
     const key = credentialKey(folder, credentialId)
-    const ask = async (rejected?: string): Promise<credentials.BotToolCredentialAnswer> => {
-      const request = {
-        host: 'local' as const,
-        folder,
-        credentialId,
-        signal,
-        ...(rejected === undefined ? {} : { rejected })
-      }
-      const next = await this.source(request).catch(() => ({ kind: 'unavailable' as const }))
-      signal.throwIfAborted()
-      return next
-    }
+    const ask = (rejected?: string) =>
+      upstreamClient.resolveRelayCredential(this.source, folder, credentialId, signal, rejected)
     const sessionId = header(req, 'mcp-session-id')
     let answer = await ask()
     let upstream: Response
@@ -328,8 +323,10 @@ export class BotToolRelay {
     }
     if (req.method === 'DELETE' && sessionId && upstream.ok) {
       this.sessions.delete(`${key}\0${sessionId}`)
+      this.pendingLists.deleteSession(`${key}\0${sessionId}`)
     }
-    await upstreamClient.streamUpstreamResponse(res, upstream, signal)
+    const sessionKey = `${key}\0${returned ?? sessionId ?? ''}`
+    await this.pendingLists.stream(req, res, upstream, body, sessionKey, normalize === true, signal)
   }
 }
 

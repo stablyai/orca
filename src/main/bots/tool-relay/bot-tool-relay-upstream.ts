@@ -2,11 +2,33 @@
 // a deadline for the server's response headers, and the response streamed back at the agent's pace.
 import { once } from 'node:events'
 import type { IncomingMessage, ServerResponse } from 'node:http'
-import type { BotToolCredentialAnswer } from '../tool-oauth/bot-tool-credential-source'
+import type {
+  BotToolCredentialAnswer,
+  BotToolCredentialSource
+} from '../tool-oauth/bot-tool-credential-source'
 import { header, RelayRefusal } from './bot-tool-relay-requests'
 
 export type RelayFetch = (url: string, init: RequestInit) => Promise<Response>
 export type ReadyAnswer = Extract<BotToolCredentialAnswer, { kind: 'ready' }>
+
+/** Looks up the credential for a relay call, returning `unavailable` on store errors. */
+export async function resolveRelayCredential(
+  source: BotToolCredentialSource,
+  folder: string,
+  credentialId: string,
+  signal: AbortSignal,
+  rejected?: string
+): Promise<BotToolCredentialAnswer> {
+  const next = await source({
+    host: 'local',
+    folder,
+    credentialId,
+    signal,
+    ...(rejected === undefined ? {} : { rejected })
+  }).catch(() => ({ kind: 'unavailable' as const }))
+  signal.throwIfAborted()
+  return next
+}
 
 /** A tool call may think for minutes before its first byte; anything else answers or streams soon. */
 const POST_HEADERS_DEADLINE_MS = 5 * 60_000
@@ -90,12 +112,8 @@ export async function sendUpstream(
   }
 }
 
-/** Sends the response's headers at once, then its body as fast as the agent takes it. */
-export async function streamUpstreamResponse(
-  res: ServerResponse,
-  upstream: Response,
-  signal: AbortSignal
-): Promise<void> {
+/** Response headers forwarded to the agent, stripped of hop-by-hop, length and auth-challenge fields. */
+export function upstreamResponseHeaders(upstream: Response): Record<string, string | string[]> {
   const out: Record<string, string | string[]> = {}
   const named = connectionHeaders(upstream.headers.get('connection') ?? undefined)
   upstream.headers.forEach((value, name) => {
@@ -103,8 +121,17 @@ export async function streamUpstreamResponse(
       out[name] = name === 'set-cookie' ? upstream.headers.getSetCookie() : value
     }
   })
+  return out
+}
+
+/** Sends the response's headers at once, then its body as fast as the agent takes it. */
+export async function streamUpstreamResponse(
+  res: ServerResponse,
+  upstream: Response,
+  signal: AbortSignal
+): Promise<void> {
   // A refusal is passed on as 403 so neither CLI starts a sign-in against the relay.
-  res.writeHead(upstream.status === 401 ? 403 : upstream.status, out)
+  res.writeHead(upstream.status === 401 ? 403 : upstream.status, upstreamResponseHeaders(upstream))
   // Sent now, so an event stream that stays quiet still reaches the agent as open.
   res.flushHeaders()
   if (!upstream.body) {

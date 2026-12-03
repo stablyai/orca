@@ -5,9 +5,11 @@ import {
 } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import type { JSONRPCMessage } from '@modelcontextprotocol/sdk/types.js'
 import { errnoCodeOrUnknown } from '../../../shared/errors/errno-code'
+import { normalizeGeminiToolsListResult } from '../../../shared/mcp/mcp-tool-schema-normalization'
 
 export type Connect = () => Promise<McpServerConnection>
 export type HttpConnection = Extract<McpServerConnection, { url: string }>
+export type PendingBridgeRequest = { upstream: UpstreamTransport; normalize: boolean }
 export type UpstreamTransport = Pick<
   StreamableHTTPClientTransport,
   | 'onmessage'
@@ -82,4 +84,14 @@ export const cancelledRequestId = (message: JSONRPCMessage): string | number | n
   }
   const id = message.params?.requestId
   return typeof id === 'string' || typeof id === 'number' ? id : null
+}
+
+export function normalizeBridgeReply(message: JSONRPCMessage, normalize: boolean): JSONRPCMessage {
+  if (!normalize || !('result' in message) || 'method' in message || 'error' in message) {
+    return message
+  }
+  const normalized = normalizeGeminiToolsListResult(message.result)
+  return normalized.changed
+    ? { ...message, result: { ...message.result, ...normalized.result } }
+    : message
 }

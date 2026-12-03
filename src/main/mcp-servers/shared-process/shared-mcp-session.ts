@@ -13,6 +13,8 @@ import type {
   Request,
   Result
 } from '@modelcontextprotocol/sdk/types.js'
+import { normalizeGeminiToolsListResult } from '../../../shared/mcp/mcp-tool-schema-normalization'
+import { hasGeminiSchemaQuery } from '../../bots/tool-relay/bot-tool-relay-grants'
 import { cut } from './shared-mcp-http-answers'
 import { abortAll, agentSessionPeer, jsonRpcRequestIds, type McpPeer } from './shared-mcp-peer'
 
@@ -31,6 +33,7 @@ export type AgentSession = {
   open: number
   streamed: boolean
   expiry: NodeJS.Timeout | undefined
+  normalizeToolSchemas: boolean
 }
 
 export async function openAgentSession(
@@ -44,7 +47,8 @@ export async function openAgentSession(
       extra: RequestHandlerExtra<Request, Notification>
     ) => Promise<Result>
     onClose: (session: AgentSession) => void
-  }
+  },
+  normalizeToolSchemas = false
 ): Promise<AgentSession> {
   const { peer: server, wants, level } = agentSessionPeer(child, callbacks.onSetLevel)
   const session: AgentSession = {
@@ -58,9 +62,17 @@ export async function openAgentSession(
     requestAborts: new Map(),
     open: 0,
     streamed: false,
-    expiry: undefined
+    expiry: undefined,
+    normalizeToolSchemas
   }
-  server.fallbackRequestHandler = (request, extra) => callbacks.onRequest(session, request, extra)
+  server.fallbackRequestHandler = async (request, extra) => {
+    const result = await callbacks.onRequest(session, request, extra)
+    if (!session.normalizeToolSchemas || request.method !== 'tools/list') {
+      return result
+    }
+    const normalized = normalizeGeminiToolsListResult(result)
+    return normalized.changed ? { ...result, ...normalized.result } : result
+  }
   server.onclose = () => callbacks.onClose(session)
   await server.connect(session.transport)
   return session
@@ -86,6 +98,9 @@ export async function serveAgentSession(
   body: unknown,
   stopped: () => boolean
 ): Promise<void> {
+  if (hasGeminiSchemaQuery(req.url ?? '')) {
+    session.normalizeToolSchemas = true
+  }
   if (cut(res)) {
     // Its agent hung up, or its token was revoked, before Orca got to it.
     expireSessionWhenIdle(session, stopped)

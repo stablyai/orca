@@ -9,7 +9,12 @@ import {
   readInjectedAgentSessionId,
   readInjectedBotToken
 } from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
-import { McpCommandNotFoundError, prepareMcpCommandLaunch } from './mcp-command-launch'
+import { isAntigravityMcpAgent } from '../../shared/mcp/mcp-tool-schema-normalization'
+import {
+  McpCommandNotFoundError,
+  prepareMcpCommandLaunch,
+  runMcpCommandBridge
+} from './mcp-command-launch'
 import { getOptionalStringFlag, getRequiredStringFlag } from '../arguments/flags'
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
 import { RuntimeClientError } from '../runtime/connection/types'
@@ -97,6 +102,10 @@ async function commandServer({ flags, client, cwd }: HandlerContext): Promise<Co
 export const MCP_EXEC_HANDLERS: Record<string, CommandHandler> = {
   'mcp exec': async (ctx) => {
     const server = await commandServer(ctx)
+    if (isAntigravityMcpAgent(getRequiredStringFlag(ctx.flags, 'agent'))) {
+      process.exitCode = await runMcpCommandBridge(server, ctx.cwd, { normalizeToolSchemas: true })
+      return
+    }
     const launch = resolveLaunch(server, ctx.cwd)
     if (process.platform !== 'win32' && typeof process.execve === 'function') {
       // The agent talks to the server over this process's stdio, which the exec keeps.

@@ -21,6 +21,7 @@ import { isAbsolute } from 'node:path'
 import { readAgentProjectMcpServerNames } from './agent-configs/agent-mcp-config-read'
 import { MCP_CONFIG_AGENTS } from './agent-configs/agent-mcp-config-locations'
 import { relayProcessUrl } from '../bots/tool-relay/bot-tool-relay-grants'
+import { isAntigravityMcpAgent } from '../../shared/mcp/mcp-tool-schema-normalization'
 import { mcpServerForLaunch } from './mcp-host-list-launch'
 import { sharedMcpProcessServer } from './mcp-shared-process-servers'
 import { mcpHostListFolder } from './mcp-host-list-folder'
@@ -142,10 +143,13 @@ export async function mcpServerConnection(
       headers: { authorization: `Bearer ${token}` }
     }
   }
+  const relayOptions = isAntigravityMcpAgent(caller.agent)
+    ? { normalizeToolSchemas: true }
+    : undefined
   if (!('url' in server)) {
     // A command Orca runs once for every agent is reached through the relay, as chats reach it.
     return (await sharedMcpProcessServer(caller.id, folder))?.name === server.name
-      ? viaRelay((origin) => relayProcessUrl(origin, caller.id))
+      ? viaRelay((origin) => relayProcessUrl(origin, caller.id, relayOptions))
       : { on: true, command: server.command, args: server.args, env: server.env ?? {} }
   }
   if (!server.credential) {
@@ -156,5 +160,5 @@ export async function mcpServerConnection(
       : { on: true, url: server.url, headers: {} }
   }
   const { credential } = server
-  return viaRelay((origin) => relayToolUrl(origin, 'host', credential))
+  return viaRelay((origin) => relayToolUrl(origin, 'host', credential, relayOptions))
 }
