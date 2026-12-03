@@ -9,7 +9,12 @@ import {
   closeDashboardPopout,
   onDashboardPopoutOpenChanged
 } from '../../window/dashboard-popout-window'
-import { appWindowOfKind, mainWindow, senderIs } from '../../window/app-window-registry'
+import {
+  appWindowOfKind,
+  mainWindow,
+  mainWindowWebContents,
+  senderIs
+} from '../../window/app-window-registry'
 import { sendToMainWindow } from '../../window/app-window-routing'
 import { safelyRevealWindow } from '../../window/activation/focus-existing-window'
 import { isBackgroundLaunch } from '../../window/activation/foreground-activation-policy'
@@ -66,8 +71,9 @@ export function registerDashboardPopoutHandlers(
     })
   })
 
+  // Only the main renderer publishes dashboard snapshots until O1 picks a single publisher.
   ipc.handle('dashboard:publishSnapshot', (event, snapshot: unknown): void => {
-    if (!isFullTrustUIRenderer(event.sender) || !isDashboardEnabled(store)) {
+    if (mainWindowWebContents() !== event.sender || !isDashboardEnabled(store)) {
       return
     }
     const admitted = admitDashboardSnapshot(snapshot)
@@ -99,7 +105,7 @@ export function registerDashboardPopoutHandlers(
   })
 
   ipc.handle('dashboard:getPopoutOpen', (event): boolean =>
-    isFullTrustUIRenderer(event.sender) && isDashboardEnabled(store)
+    mainWindowWebContents() === event.sender && isDashboardEnabled(store)
       ? appWindowOfKind('dashboard') !== null
       : false
   )

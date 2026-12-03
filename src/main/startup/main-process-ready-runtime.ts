@@ -20,7 +20,7 @@ import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire
 import { recordProcessGoneCrash } from './main-window/main-window-lifecycle-flags'
 import { isGpuFallbackCrashCandidate } from '../crash-reporting/recovery/gpu-crash-fallback-decision'
 import { mainProcessState as state } from './main-process-state'
-import { sendToAllFullWindows } from '../window/app-window-routing'
+import { sendToMainWindow } from '../window/app-window-routing'
 import { noteGpuProcessGone } from '../diagnostics/gpu-process-activity'
 import { isNativeUpdateInstallUnderWay } from '../updater/updater-service-slot'
 import { initializeMainProcessObservers, startUsageBackend } from './main-process-observers'
@@ -146,8 +146,9 @@ function desktopCoreNative(store: Store): DesktopCoreNative {
     getWorkingAgentCount: () => state.agentAwakeService?.getWorkingAgentCount() ?? 0,
     startUsageBackend,
     getDesktopWindowStatus,
+    // Per-PTY side effects stay main-only until P3 routes them to the holding window.
     sendTerminalSideEffects: (batch) => {
-      sendToAllFullWindows('pty:sideEffect', batch)
+      sendToMainWindow('pty:sideEffect', batch)
     },
     attachBrowserHost: (runtime) => {
       browserManager.setBrowserGuestStateChangedListener((worktreeId) => {

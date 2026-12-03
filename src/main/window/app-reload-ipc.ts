@@ -7,12 +7,15 @@ import {
 
 let appReloadHandlerTokenCounter = 0
 let activeAppReloadHandlerToken: number | null = null
+let activeAppReloadUnsubscribe: (() => void) | null = null
 
 export function registerAppReloadHandler(
   mainWindow: BrowserWindow,
   onBeforeRendererReload?: (args: { webContentsId: number; ignoreCache: boolean }) => void
 ): void {
   // Process-global IPC outlives windows; guard both window and WebContents lifetimes.
+  activeAppReloadUnsubscribe?.()
+  activeAppReloadUnsubscribe = null
   const handlerToken = ++appReloadHandlerTokenCounter
   activeAppReloadHandlerToken = handlerToken
   const mainWebContents = mainWindow.webContents
@@ -30,12 +33,17 @@ export function registerAppReloadHandler(
     return reloadWithRendererCheckpoint(event.sender, false, onBeforeRendererReload)
   })
   const cleanupIfNoFullWindows = (): void => {
-    if (activeAppReloadHandlerToken !== handlerToken || hasFullTrustWindow()) {
+    if (activeAppReloadHandlerToken !== handlerToken) {
+      unsubscribeWindowChange()
+      return
+    }
+    if (hasFullTrustWindow()) {
       return
     }
     // Remove the process-global handler so windowless macOS does not retain a closed window.
     ipcMain.removeHandler('app:reload')
     activeAppReloadHandlerToken = null
+    activeAppReloadUnsubscribe = null
     unsubscribeWindowChange()
   }
   const unsubscribeWindowChange = onAppWindowsChanged((change) => {
@@ -43,5 +51,6 @@ export function registerAppReloadHandler(
       cleanupIfNoFullWindows()
     }
   })
+  activeAppReloadUnsubscribe = unsubscribeWindowChange
   mainWindow.on('closed', cleanupIfNoFullWindows)
 }

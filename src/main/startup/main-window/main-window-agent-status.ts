@@ -114,6 +114,10 @@ export function installMainWindowAgentStatusListeners(options: MainWindowAgentSt
       // Mark reconnect replays so cached completions do not notify again.
       ...(isReplay === true ? { isReplay: true } : {})
     }
+    // TODO(multi-window O1): Every full window needs agent status data for sidebar markers,
+    // but completion notifications currently run in every renderer and race on main's cooldown
+    // (a non-owning window can arrive first and bypass the owning window's suppressWhenFocused).
+    // Gate renderer completion notification dispatch on workspace ownership in O1.
     sendToAllFullWindows('agentStatus:set', statusEvent)
     appWindowOfKind('dashboard')?.webContents.send('agentStatus:set', statusEvent)
     // A facet-only republish (progress tick) or a settled id is not a state the agent entered.

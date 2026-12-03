@@ -81,15 +81,22 @@ export function registerDroppedPathPreparation(
     const { createQueueForSender } = await getModules()
     return createQueueForSender(event.sender)(args)
   }
+  activePrepareUnsubscribe?.()
+  activePrepareUnsubscribe = null
   ipcMain.handle(prepareChannel, prepareHandler)
   activePrepareHandler = prepareHandler
   const cleanupIfNoFullWindows = (): void => {
-    // Late old-window close must not remove the replacement handler or cut off other full windows.
-    if (activePrepareHandler !== prepareHandler || hasFullTrustWindow()) {
+    // Late old-window close must not remove the replacement handler or retain its listener.
+    if (activePrepareHandler !== prepareHandler) {
+      unsubscribeWindowChange()
+      return
+    }
+    if (hasFullTrustWindow()) {
       return
     }
     ipcMain.removeHandler(prepareChannel)
     activePrepareHandler = undefined
+    activePrepareUnsubscribe = null
     unsubscribeWindowChange()
   }
   const unsubscribeWindowChange = onAppWindowsChanged((change) => {
@@ -97,10 +104,12 @@ export function registerDroppedPathPreparation(
       cleanupIfNoFullWindows()
     }
   })
+  activePrepareUnsubscribe = unsubscribeWindowChange
   mainWindow.on('closed', cleanupIfNoFullWindows)
 }
 
 let activePrepareHandler: unknown
+let activePrepareUnsubscribe: (() => void) | null = null
 
 function isPrepareDroppedPathsRequest(value: unknown): value is PrepareDroppedPathsRequest {
   return (

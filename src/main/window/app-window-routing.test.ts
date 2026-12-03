@@ -33,7 +33,8 @@ vi.mock('electron', () => ({
     handle: (
       channel: string,
       listener: (event: IpcMainInvokeEvent, ...args: unknown[]) => unknown
-    ) => electron.ipcHandlers.set(channel, listener)
+    ) => electron.ipcHandlers.set(channel, listener),
+    removeHandler: (channel: string) => electron.ipcHandlers.delete(channel)
   }
 }))
 
@@ -57,7 +58,11 @@ import {
   withSkillIpcRegistrar
 } from '../ipc/skills/skill-ipc-main-window'
 import { registerRepoFolderPickerHandlers } from '../ipc/repos/repo-folder-picker-handlers'
+import { emitCloneProgressFromText } from '../ipc/repos/repo-clone-progress'
+import { registerDashboardPopoutHandlers } from '../ipc/dashboard/dashboard-popout'
 import { broadcastGitHubWorkItemMutation } from '../ipc/source-control/github-work-item-mutation-events'
+import { registerAppReloadHandler } from './app-reload-ipc'
+import type { Store } from '../persistence/loading-store/store'
 
 let nextWebContentsId = 100
 
@@ -178,11 +183,18 @@ describe('app window IPC routing', () => {
     expect(electron.showOpenDialog).toHaveBeenCalledTimes(1)
     expect(electron.showOpenDialog.mock.calls[0]?.[0]).toBe(workspace)
 
-    // 3. Direct sender helpers resolve and reply only to the second full window.
+    // 3. Clone progress goes only to the requesting sender, not broadcast to other windows.
+    emitCloneProgressFromText(workspace.webContents, 'Receiving objects: 50%\n')
+    expect(workspace.webContents.sent).toEqual([
+      ['repos:clone-progress', { phase: 'Receiving objects', percent: 50 }]
+    ])
+    expect(main.webContents.sent).toEqual([])
+
+    // 4. Direct sender helpers resolve and reply only to the second full window.
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: FakeWebContents implements the id/isDestroyed surface resolveSenderWindow reads
     expect(resolveSenderWindow(workspace.webContents as unknown as WebContents)).toBe(workspace)
     expect(sendToSenderWindow(workspace.webContents, 'test:reply', 42)).toBe(true)
-    expect(workspace.webContents.sent).toEqual([['test:reply', 42]])
+    expect(workspace.webContents.sent.at(-1)).toEqual(['test:reply', 42])
     expect(main.webContents.sent).toEqual([])
   })
 
@@ -223,9 +235,62 @@ describe('app window IPC routing', () => {
     expect(workspace.webContents.sent).toEqual([])
     expect(dashboard.webContents.sent).toEqual([])
 
+    // Dashboard snapshot publication and getPopoutOpen stay main-only so a second window cannot become a second publisher.
+    const dashboardHandlers = new Map<
+      string,
+      (event: IpcMainInvokeEvent, ...args: unknown[]) => unknown
+    >()
+    const fakeStore = {
+      getSettings: () => ({ experimentalAgentDashboardPopout: true }),
+      onSettingsChanged: () => () => {},
+      getUI: () => ({}),
+      onUIChanged: () => () => {}
+    }
+    registerDashboardPopoutHandlers(
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: dashboard handlers read only settings/ui accessors on fakeStore
+      fakeStore as unknown as Store,
+      undefined,
+      {
+        handle: (channel, listener) => {
+          dashboardHandlers.set(channel, listener)
+        }
+      }
+    )
+    expect(dashboardHandlers.get('dashboard:getPopoutOpen')?.(invokeEvent(main.webContents))).toBe(
+      true
+    )
+    expect(
+      dashboardHandlers.get('dashboard:getPopoutOpen')?.(invokeEvent(workspace.webContents))
+    ).toBe(false)
+    dashboardHandlers.get('dashboard:publishSnapshot')?.(invokeEvent(workspace.webContents), {
+      cards: []
+    })
+    expect(dashboard.webContents.sent).toEqual([])
+
     main.close()
     expect(sendToMainWindow('ui:openSettings')).toBe(false)
     expect(workspace.webContents.sent).toEqual([])
+  })
+
+  it('keeps app:reload registered while another full window stays open and cleans up on replacement', () => {
+    const oldMain = open('main')
+    const workspace = open('workspace', 'ws-reload')
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: FakeWindow implements the BrowserWindow surface registerAppReloadHandler reads
+    registerAppReloadHandler(oldMain as unknown as BrowserWindow)
+    expect(electron.ipcHandlers.has('app:reload')).toBe(true)
+
+    // Replacing main while a workspace window stays open must not tear down the replacement when oldMain closes.
+    const newMain = open('main')
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: FakeWindow implements the BrowserWindow surface registerAppReloadHandler reads
+    registerAppReloadHandler(newMain as unknown as BrowserWindow)
+    oldMain.close()
+    expect(electron.ipcHandlers.has('app:reload')).toBe(true)
+
+    // Closing newMain while workspace stays open keeps app:reload alive; closing the last full window removes it.
+    newMain.close()
+    expect(electron.ipcHandlers.has('app:reload')).toBe(true)
+    workspace.close()
+    expect(electron.ipcHandlers.has('app:reload')).toBe(false)
   })
 
   it('all-window class: broadcasts to all full windows, excludes companions and optional sender', () => {
