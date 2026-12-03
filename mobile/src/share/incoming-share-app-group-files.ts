@@ -35,8 +35,8 @@ function stageFile(
   directory.create({ intermediates: true, idempotent: true })
   const name = payload.originalName?.trim() || source.name
   const target = new FsFile(directory, name.replace(/[/\\]/g, '_'))
-  // Moving also empties the app group container, which the share extension never prunes.
-  source.move(target)
+  // Synchronous: clearSharedPayloads deletes the app group copy right after, so an async move loses it.
+  source.moveSync(target)
   return { ...payload, value: target.uri, contentUri: target.uri }
 }
 

@@ -35,7 +35,7 @@ vi.mock('expo-file-system', () => {
     get name() {
       return this.uri.split('/').pop() ?? ''
     }
-    move(target: File) {
+    moveSync(target: File) {
       disk.delete(this.uri)
       disk.add(target.uri)
     }
