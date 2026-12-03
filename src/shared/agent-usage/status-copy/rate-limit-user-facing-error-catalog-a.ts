@@ -95,10 +95,21 @@ export const KNOWN_RATE_LIMIT_ERRORS_A: RateLimitKnownError[] = [
     vars: (m) => ({ distro: m[1] ?? '' })
   },
   {
-    test: /^Kimi session expired — run kimi (.+), then retry usage\.$/i,
-    key: 'auto.lib.rateLimits.errors.kimiSessionExpired',
-    fallback: 'Kimi session expired — run kimi {{where}}, then retry usage.',
-    vars: (m) => ({ where: m[1] ?? '' })
+    test: 'Kimi session expired — run kimi on the computer running Orca, then retry usage.',
+    key: 'auto.lib.rateLimits.errors.kimiSessionExpiredLocal',
+    fallback: 'Kimi session expired — run kimi on the computer running Orca, then retry usage.'
+  },
+  {
+    // The fetcher's sentinel for an unnamed distro; a distro literally named "default distro" shares this copy.
+    test: 'Kimi session expired — run kimi inside WSL (default distro), then retry usage.',
+    key: 'auto.lib.rateLimits.errors.kimiSessionExpiredWslDefault',
+    fallback: 'Kimi session expired — run kimi in the default WSL distro, then retry usage.'
+  },
+  {
+    test: /^Kimi session expired — run kimi inside WSL \((.+)\), then retry usage\.$/i,
+    key: 'auto.lib.rateLimits.errors.kimiSessionExpiredWsl',
+    fallback: 'Kimi session expired — run kimi inside WSL ({{distro}}), then retry usage.',
+    vars: (m) => ({ distro: m[1] ?? '' })
   },
   {
     test: /^Kimi usage request unauthorized \(HTTP (\d+)\)$/i,

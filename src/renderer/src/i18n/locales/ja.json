@@ -2670,7 +2670,9 @@
           "kimiCredentialsUnreadable": "Kimi の認証情報を読み取れません",
           "kimiNotSignedIn": "Kimi Code にサインインしていません",
           "kimiQuotaWindowsMissing": "Kimi の使用量レスポンスにクォータの期間が含まれていませんでした",
-          "kimiSessionExpired": "Kimi のセッションの有効期限が切れました — kimi を実行してから（{{where}}）、使用量の取得を再試行してください。",
+          "kimiSessionExpiredLocal": "Kimi のセッションの有効期限が切れました — Orca を実行しているコンピュータで kimi を実行してから、使用量の取得を再試行してください。",
+          "kimiSessionExpiredWsl": "Kimi のセッションの有効期限が切れました — WSL（{{distro}}）内で kimi を実行してから、使用量の取得を再試行してください。",
+          "kimiSessionExpiredWslDefault": "Kimi のセッションの有効期限が切れました — 既定の WSL ディストリビューションで kimi を実行してから、使用量の取得を再試行してください。",
           "kimiUsageFailedHttp": "Kimi の使用量リクエストに失敗しました（HTTP {{status}}）",
           "kimiUsageRequestFailed": "Kimi の使用量リクエストに失敗しました",
           "kimiUsageUnauthorizedHttp": "Kimi の使用量リクエストが認証されていません（HTTP {{status}}）",
@@ -6726,11 +6728,14 @@
           "removeBatchFolder_other": "Orca から<target>{{count}} 個のワークスペース</target>を削除します。ディスク上のプロジェクトフォルダーは削除されません。",
           "removeBatchMixed_other": "Orca から<target>{{count}} 個のワークスペース</target>を削除します。Git ワークツリーは git とディスクからも削除されます。フォルダーワークスペースは Orca の登録のみ削除されます。",
           "removeBatchGit_other": "{{count}} 個のワークツリーとそのブランチを削除します（未マージのブランチは保持されます）。",
-          "removeWithChildrenFolder_other": "Orca から <target/> と<descendants>{{count}} 個の子ワークスペース</descendants>を削除します。ディスク上のプロジェクトフォルダーは削除されません。",
-          "removeWithChildrenMixed_other": "Orca から <target/> と<descendants>{{count}} 個の子ワークスペース</descendants>を削除します。Git ワークツリーは git とディスクからも削除されます。フォルダーワークスペースは Orca の登録のみ削除されます。",
-          "removeWithChildrenGit_other": "git から <target/> と<descendants>{{count}} 個の子ワークスペース</descendants>を削除し、それらのワークスペースフォルダーも削除します。",
+          "removeWithChildrenFolder_other": "このワークスペースと {{count}} 件の子ワークスペースを Orca から削除します。ディスク上のフォルダは保持されます。",
+          "removeWithChildrenMixed_other": "このワークスペースと {{count}} 個の子ワークスペースを Orca から削除します。Git ワークツリーとマージ済みブランチはディスクから削除され、フォルダワークスペースはディスクに残ります。",
+          "removeWithChildrenGit_other": "このワークスペースと {{count}} 個の子ワークスペースをディスクから削除します。マージ済みブランチも削除されます。",
           "removeSingleFolderFromOrca": "Orca から削除します。ディスク上のフォルダーは保持されます。",
-          "deleteSingleWorktreeAndBranch": "ワークツリーとローカルの変更を削除します。ブランチはマージ済みの場合に削除します。"
+          "deleteSingleWorktreeAndBranch": "このワークスペースをディスクから削除します。マージ済みブランチも削除されます。",
+          "removeWithChildrenGit_one": "このワークスペースと {{count}} 個の子ワークスペースをディスクから削除します。マージ済みブランチも削除されます。",
+          "removeWithChildrenFolder_one": "このワークスペースと {{count}} 件の子ワークスペースを Orca から削除します。ディスク上のフォルダは保持されます。",
+          "removeWithChildrenMixed_one": "このワークスペースと {{count}} 個の子ワークスペースを Orca から削除します。Git ワークツリーとマージ済みブランチはディスクから削除され、フォルダワークスペースはディスクに残ります。"
         },
         "DeleteWorktreeDirtyChangeHint": {
           "showLoadedPaths": "読み込まれたパスを表示",
@@ -8716,8 +8721,7 @@
             "title": "カードのスタイル",
             "copy": "サイドバーでのワークスペースカードの見た目を選択します。",
             "ariaLabel": "カードのスタイル",
-            "classic": "クラシック",
-            "experimental": "実験的機能"
+            "classic": "クラシック"
           },
           "appRail": {
             "title": "アプリレール",
@@ -12216,9 +12220,7 @@
                   "793a06e899": "再確認",
                   "1a9475dace": "詳しく見る",
                   "19fb419c12": "Gitea の認証情報は設定されていますが、認証できませんでした。トークン、API ベース URL、リポジトリの権限を確認し、環境変数を変更した場合は Orca を再起動してください。",
-                  "60708f23da": "は、Orca がリモートから API URL を取得できない場合のみ設定します。",
                   "709057ad91": "ORCA_GITEA_API_BASE_URL",
-                  "6da9dfa5de": "（プライベートリポジトリ用）。また、",
                   "6d5c2a3005": "ORCA_GITEA_TOKEN",
                   "fcbe0469fd": "パブリックリポジトリは git リモートから検出されます。設定:",
                   "0613928cb3": "このランタイムでは、Gitea の状態をまだ取得できません。",
@@ -14137,9 +14139,7 @@
           "use": "使用"
         },
         "PluginsAlphaNotice": {
-          "label": "アルファ版：",
-          "body": "プラグインのインターフェースは変更される可能性があります。細かな違いが生じることがあります。",
-          "dismiss": "アルファ版のお知らせを閉じる"
+          "body": "プラグインのインターフェースは変更される可能性があります。細かな違いが生じることがあります。"
         },
         "PluginStatus": {
           "needsReview": "レビュー待ち",
@@ -14666,7 +14666,6 @@
             "a6eda33521": "{{value0}} タイトル",
             "02d8c04339": "AI を使用して {{value0}} の詳細を生成する",
             "aee92f8684": "生成",
-            "e868cec4e1": "生成中…",
             "b355e740b2": "{{value0}} の詳細生成を停止する",
             "e1970d327d": "新規 {{value0}}",
             "f4c766f1ca": "この実行用の Agent とコマンドテンプレートを選択します。",
@@ -20571,6 +20570,7 @@
         "planMode": "計画",
         "send": "送信",
         "alternateSteerHint": "{{shortcut}} で今すぐ送信",
+        "alternateInterruptHint": "{{shortcut}} で中断して送信",
         "previewQueue": "キューに入れる",
         "previewSteer": "今すぐ送信",
         "previewSteerQueued": "次を今すぐ送信",
@@ -21231,6 +21231,8 @@
         "steer": "今すぐ送信",
         "send": "送信",
         "steerHint": "Agent の作業中に今すぐ送信します",
+        "interrupt": "中断して送信",
+        "interruptHint": "Agent の現在のターンを停止し、このメッセージを今すぐ送信します",
         "sendHint": "このメッセージを今すぐ送信します",
         "delete": "削除",
         "editMessage": "メッセージを編集",
@@ -21465,15 +21467,6 @@
         "timelineTerminal": "ターミナルでセッションのタイムラインを参照",
         "exportTerminal": "ターミナルでセッションをエクスポート"
       },
-      "modelDescriptions": {
-        "grok_4_7": "xAI の最新のフロンティアモデル",
-        "grok_4_6": "xAI の前世代のフロンティアモデル",
-        "grok_4_5": "xAI の以前のフロンティアモデル",
-        "fable": "最も難しく、長時間かかるタスクに最適",
-        "opus": "日常の複雑なタスクに最適",
-        "sonnet": "日常のタスクを効率的に処理",
-        "haiku": "素早い回答に最適"
-      },
       "transcript": {
         "imageFallback": "画像"
       },
@@ -21564,7 +21557,22 @@
         "statusHasUsage": "{{agent}} の使用量が回復しました。",
         "statusCanContinueNow": "{{agent}} は今すぐ続行できます。",
         "titleCanContinueNow": "{{agent}} は今すぐ続行できます",
-        "turnOnAutoContinue": "リセット時に自動続行"
+        "turnOnAutoContinue": "リセット時に自動続行",
+        "titleLimitHit": "{{agent}} が上限に達しました",
+        "titleIsBack": "{{agent}} の利用枠が回復しました",
+        "backAt": "{{time}} に利用可能",
+        "backOn": "{{time}} に利用可能",
+        "autoAt": "{{time}} に自動再開",
+        "autoOn": "{{time}} に自動再開",
+        "handOffPreparing": "引き継ぎを準備中…",
+        "dontAutoContinue": "自動で再開しない",
+        "accountOutOfQuotaAuto": "{{account}} の利用枠は {{time}} までありません · {{autoTime}} に自動再開",
+        "unnamedAccountOutOfQuotaAuto": "そのアカウントの利用枠は {{time}} までありません · {{autoTime}} に自動再開",
+        "statusUnknownAuto": "リセット時刻は不明です。Orca は {{time}} にこのチャットを再開します。",
+        "statusHasUsageAutoScheduled": "{{agent}} の利用枠が回復しました。自動再開が予定されています。取り消すには「その他の操作」を開いてください。",
+        "statusCanContinueNowAutoScheduled": "{{agent}} は今すぐ続行できます。自動再開が予定されています。取り消すには「その他の操作」を開いてください。",
+        "statusAccountOutOfQuotaAuto": "{{account}} の利用枠は {{time}} までありません。Orca は {{autoTime}} にこのチャットを再開します。",
+        "statusUnnamedAccountOutOfQuotaAuto": "そのアカウントの利用枠は {{time}} までありません。Orca は {{autoTime}} にこのチャットを再開します。"
       },
       "usageLimitAutoContinue": {
         "cancelFailed": "自動続行をキャンセルできませんでした。もう一度お試しください。",
@@ -21601,7 +21609,7 @@
         "copyIdentity": "{{value0}} をコピー",
         "detachedCommit": "コミット {{head}}（ブランチではありません）",
         "mainCheckout": "メインチェックアウト",
-        "turnWorking": "このチャットの Agent が作業中です。ターンが終わってからブランチを切り替えてください。",
+        "turnWorking": "このターンの完了を待ってください。",
         "worktree": "ワークツリー"
       },
       "creationChatNotOpened": "ワークツリーの準備はできましたが、チャットを開けませんでした。再試行すると、メッセージを入力した状態でチャットを開きます。",
@@ -22019,6 +22027,7 @@
         "opensAntigravitySettings": "設定 → アカウント → Antigravity を開きます",
         "signIn": "サインイン",
         "signsInClaudeAccount": "この Claude アカウントにサインインします",
+        "signsInCodexAccount": "この Codex アカウントにサインインします",
         "runsCommand": "ターミナルで {{command}} を実行します",
         "thenSlashCommand": "サインインしてから {{slashCommand}} を入力してください。",
         "signsInAgy": "ブラウザで Google を使って agy にサインインします"
@@ -22517,7 +22526,9 @@
           "checkingDetails": "確認中…",
           "unavailableDetails": "詳細を利用できません",
           "none": "未コミットの変更はありません",
-          "noUnsaved": "未保存のファイルはありません"
+          "noUnsaved": "未保存のファイルはありません",
+          "noneLower": "未コミットの変更なし",
+          "checkingShort": "確認中…"
         },
         "unsavedEdits": {
           "discarded_one": "{{count}} 個のファイルの未保存の編集は破棄されます：",
@@ -22532,17 +22543,22 @@
           "line_one": "{{count}} 個のファイルの未保存の編集内容が破棄されます: {{files}}",
           "line_other": "{{count}} 個のファイルの未保存の編集内容が破棄されます: {{files}}"
         },
-        "ignoredFilesUnchecked": "無視されたファイルを完全には確認できませんでした",
-        "ignoredFiles": {
-          "none": "Git の無視対象のローカルファイルはありません",
-          "unavailable": "Git の無視対象は未確認",
-          "checking": "Git の無視対象を確認中…",
-          "lost_other": "Git の無視対象 {{count}} 件を失います",
-          "lostIncomplete": "Git の無視対象 {{count}} 件以上を失います",
-          "showPaths": "Git の無視対象のパスを表示",
-          "morePaths_other": "ほか {{count}} 件の Git の無視対象のパス",
-          "listLabel": "失われる Git の無視対象のローカルファイル",
-          "incompleteNotice": "確認が途中で終了しました。このワークツリー内の他の Git の無視対象ファイルも削除される可能性があります。"
+        "localOnlyFiles": {
+          "countPlus": "{{count}}+ 件のローカル専用ファイル",
+          "count_one": "{{count}} 件のローカル専用ファイル",
+          "count_other": "{{count}} 件のローカル専用ファイル",
+          "unavailable": "ローカル専用ファイルは未確認です",
+          "unchecked": "ローカル専用ファイルを完全に確認できませんでした",
+          "checking": "ローカル専用ファイルを確認中…",
+          "sectionTitle": "ローカル専用ファイル",
+          "shortPlus": "ローカル {{count}}+",
+          "short": "ローカル {{count}}",
+          "none": "ローカル専用ファイルなし",
+          "showPaths": "ローカル専用パスを表示",
+          "morePaths_one": "ほか {{count}} 件のローカル専用パス",
+          "morePaths_other": "ほか {{count}} 件のローカル専用パス",
+          "incompleteNotice": "確認を途中で終了しました。このワークツリー内の他のローカル専用ファイルも削除される場合があります。",
+          "listLabel": "削除されるローカル専用ファイル"
         }
       },
       "atRiskLocalFiles": {
@@ -24098,24 +24114,16 @@
       "collapse": "{{title}} を折りたたむ",
       "expand": "{{title}} を展開"
     },
-    "worktreeCardsUpdateNotice": {
-      "newLabel": "新規",
-      "title": "ワークツリーカード",
-      "exampleChildren": "子 1 件",
-      "statusCaption": "タイトルのアイコンで Agent の対応待ちを表示",
-      "childrenCaption": "親が子ワークツリーの状態をまとめて表示",
-      "unreadCaption": "<label>青い点:</label> 未読",
-      "dismiss": "閉じる"
-    },
     "worktreeCardsIntroNotice": {
-      "title": "新しいカードを試す",
+      "title": "新しいカードスタイルを利用できます",
       "dismiss": "後で",
-      "body": "すべてのカードに Agent の状態、未読ドット、子の概要を表示します。",
-      "switchBack": "<path>ワークスペースのオプション › カードのスタイル</path> からいつでも元に戻せます",
+      "body": "サイドバーでライブプレビュー中です。",
       "switchLabel": "カードのスタイル",
       "classic": "クラシック",
+      "current": "現在",
       "new": "新しい",
       "keep": "新しいものを使う",
+      "keepCurrent": "現在のままにする",
       "useClassic": "クラシックを使う",
       "laterToast": "ワークスペースのオプション › カードのスタイル からいつでも新しいカードを試せます",
       "saveFailedToast": "カードのスタイルを保存できませんでした。もう一度お試しください。",
@@ -24860,7 +24868,7 @@
       "conflict": "ブランチを切り替える前に {{operation}} を完了または中止してください。",
       "dirty_one": "ブランチを切り替える前に、変更された {{count}} 個のファイルをコミットまたは破棄してください。",
       "dirty_other": "ブランチを切り替える前に、変更された {{count}} 個のファイルをコミットまたは破棄してください。",
-      "agentWorking": "このワークスペースで Agent が作業中です。完了してからブランチを切り替えるか、停止している場合はそのタブを閉じてください。",
+      "agentWorking": "Agent の完了を待ってください。",
       "listFailed": "ローカルブランチを一覧表示できませんでした。ピッカーを開き直してください。",
       "discoveryFailed": "リモートブランチを検索できませんでした。ローカルブランチへの切り替えやブランチの作成は引き続き可能です。",
       "switchFailed": "ブランチを切り替えられませんでした。もう一度お試しください。",
@@ -24936,8 +24944,8 @@
       "checking": "確認中…",
       "error": "ステータスを確認できませんでした。再試行中…",
       "unavailable": "現在、このコンピュータでは検索を利用できません。",
-      "unreadable": "{{failed}} セッションを読み取れなかったため、再試行されます。",
-      "roots": "{{roots}} セッションフォルダーをチェックできませんでした。",
+      "unreadable_other": "{{count}} 件のセッションを読み取れなかったため、再試行します。",
+      "roots_other": "{{count}} 個のセッションフォルダーを確認できませんでした。",
       "searchable": "{{sessions}} セッション · {{messages}} メッセージが検索可能",
       "searchableSessions": "{{sessions}} セッションが検索可能",
       "catchingUp": "{{total}} セッション中 {{indexed}}、{{messages}} メッセージが検索可能",
@@ -25224,10 +25232,14 @@
         "strandedOne": "1 件の Antigravity セッションがまだ {{previous}} で実行中の可能性があります。切り替えるには手動で再起動してください。",
         "strandedOther": "{{count}} 件の Antigravity セッションがまだ {{previous}} で実行中の可能性があります。切り替えるには手動で再起動してください。",
         "settingTitle": "ターミナルで agy を実行中にアカウントを切り替える場合",
-        "settingDescription": "再起動すると、ターミナル内の各会話が切り替え後のアカウントで継続されます。Orca が会話を特定できない場合は、新規会話が始まります。処理中のセッションは現在の作業を中断します。",
+        "settingDescription": "再開可能な待機中セッションは自動で切り替わります。作業中または会話履歴のないセッションは維持され、再起動オプションが表示されます。",
         "unsavedLogin": "agy の以前のログイン",
         "freshRestarts_other": "{{count}} 件は、Orca が元の会話を特定できないため、新規会話を開始します。"
-      }
+      },
+      "openSwitcherAria": "Antigravity の詳細とアカウント切り替えを開く",
+      "lastReadAgo": "最終取得 {{time}}",
+      "notReadYet": "未取得",
+      "notReadYetHint": "このアカウントがアクティブなときに更新されます"
     },
     "claude": {
       "added": "アカウントを追加しました。次に起動する Claude で使用するには、これを選択してください。",
@@ -25254,7 +25266,7 @@
           "restart": "再起動",
           "running": "実行中"
         },
-        "settingAsk": "確認する",
+        "settingAsk": "待機中のセッションを再起動",
         "title": "{{account}} に切り替えました",
         "dontAskAgainHint": "これは、「設定」→「AI プロバイダーアカウント」でオフにできます。",
         "dontAskAgain": "今後は確認しない（自動で再起動する）",
@@ -25262,7 +25274,7 @@
         "restartOne": "セッションを再起動",
         "keep": "そのままにする",
         "session": "Claude セッション",
-        "settingDescription": "再起動すると、ターミナル内の各会話が新しいアカウントで継続されます。処理中のセッションは現在の作業を中断します。",
+        "settingDescription": "待機中のセッションは新しいアカウントで自動的に再開します。実行中のセッションは維持され、再起動オプションが表示されます。",
         "settingTitle": "ターミナルで Claude を実行中にアカウントを切り替える場合",
         "restartingOne": "{{account}} で Claude セッションを 1 件再起動中",
         "restartingOther": "{{account}} で Claude セッションを {{count}} 件再起動中",
@@ -25292,7 +25304,14 @@
         "hostAskOne": "1 件の Claude セッションがまだ {{previous}} で実行中です。",
         "hostAskOther": "{{count}} 件の Claude セッションがまだ {{previous}} で実行中です。",
         "hostAskDescription": "再起動すると進行中の作業は停止します。",
-        "hostAskRestart": "再起動"
+        "hostAskRestart": "再起動",
+        "heldBusyAndFresh": "{{count}} 件のセッションは実行を継続しました（作業中 {{busy}} 件、新規チャット開始 {{fresh}} 件）。",
+        "heldBusyOne": "1 件のセッションは作業中のため継続しました。",
+        "heldBusyOther": "{{count}} 件のセッションは作業中のため継続しました。",
+        "heldFreshOne": "1 件のセッションは再開できる会話がないため継続しました。",
+        "heldFreshOther": "{{count}} 件のセッションは再開できる会話がないため継続しました。",
+        "restartNowOne": "今すぐ再起動",
+        "restartNowOther": "{{count}} 件を再起動"
       },
       "oauthUsage": {
         "title": "Claude の使用量の定期取得",
@@ -25575,8 +25594,6 @@
     "setupTerminalTitle": "セットアップ",
     "delete": {
       "detachingChildren": "子ワークスペースを切り離し中…",
-      "childrenPreservedDescription": "直下の子ワークスペースはトップレベルのワークスペースになります。それらのファイル、ターミナル、さらにその下の子ワークスペースは保持されます。",
-      "detachChildren": "切り離して子ワークスペースを保持",
       "nestedChildrenCannotBeKept": "このワークスペース内にある子ワークスペースのフォルダーは、保持する前にこのワークスペースの外へ移動する必要があります。",
       "childrenChanged": "子ワークスペースが変更されました。ワークスペースの一覧を確認して、もう一度お試しください。",
       "childrenChangedClearPreserve": "子ワークスペースが変更されました。削除内容を確認するには、このオプションをオフにしてください。",
@@ -25589,9 +25606,14 @@
         "unsavedFiles_other": "未保存のファイル {{count}} 個",
         "both": "{{changes}}と{{files}}が失われます",
         "one": "{{what}}が失われます",
-        "all": "{{changes}}、{{files}}、無視されたファイルが失われます",
-        "withIgnored": "{{what}}と無視されたファイルが失われます",
-        "ignoredOnly": "無視されたファイルが失われます"
+        "allLocalOnly": "{{changes}}、{{files}}、ローカル専用ファイルが失われます",
+        "withLocalOnly": "{{what}} とローカル専用ファイルが失われます",
+        "localOnlyOnly": "ローカル専用ファイルが削除されます",
+        "uncommittedShort": "未コミット {{count}}",
+        "uncountedShort": "未コミット",
+        "unsavedShort": "未保存 {{count}}",
+        "uncommittedPlusShort_one": "未コミット {{count}}+",
+        "uncommittedPlusShort_other": "未コミット {{count}}+"
       },
       "unsavedSuffix": "（未保存）",
       "onHost": "{{host}} 上",
@@ -25600,17 +25622,35 @@
       "forceDelete": "強制削除",
       "alwaysForceDelete": "常に強制削除",
       "batchTitle": "{{count}} 個のワークスペースを削除しますか?",
-      "withChildrenTitle_one": "{{name}} と子ワークスペース {{count}} 個を削除しますか?",
-      "withChildrenTitle_other": "{{name}} と子ワークスペース {{count}} 個を削除しますか?",
       "allVerb": "すべて削除",
       "singleTitle": "{{name}} を削除しますか?",
-      "forceExplanation": "変更があるため、Git で削除できませんでした。強制削除すると、その変更も削除されます。",
+      "forceExplanation": "未コミットの変更があるため Git で削除できませんでした。",
       "errorDetails": "詳細",
       "changesIncomplete": "一部の変更を完全には確認できませんでした。",
-      "parentWorkspace": "親ワークスペース",
       "workspacesToReview": "確認するワークスペース",
-      "workspaceDetails": "選択したワークスペースの詳細",
-      "workspaceKept": "保持されます"
+      "showDetails": "詳細を表示",
+      "workspaceCount_one": "{{count}} 件のワークスペース",
+      "workspaceCount_other": "{{count}} 件のワークスペース",
+      "keptShort": "保持",
+      "childrenPreservedShort": "トップレベルのワークスペースになります。",
+      "keepChildren": "子を保持",
+      "forceReason": {
+        "runningAgentSession": "Agent セッションが実行中のため削除できませんでした。",
+        "unstoppedPty": "ターミナルプロセスが実行中のため削除できませんでした。",
+        "submodules": "サブモジュールが含まれています。強制削除すると未プッシュのコミット、ローカルブランチ、スタッシュが完全に削除されます。",
+        "orphanDirectory": "Git 登録のないフォルダがディスク上に残っています。",
+        "missingRegistration": "ワークツリーは Git に登録されていません。"
+      },
+      "uncountedDirtyDetail": "未コミットの変更あり（ファイル一覧を取得できません）",
+      "grandchildPreservedShort": "親ワークスペース配下に保持されます。",
+      "notCheckedShort": "未確認",
+      "notCheckedCount_one": "未確認 {{count}}",
+      "notCheckedCount_other": "未確認 {{count}}",
+      "lockedWithReason": "Git によりロックされています ({{reason}})。git worktree unlock <worktree-path> を実行して再試行してください。",
+      "lockedNoReason": "Git によりロックされています。git worktree unlock <worktree-path> を実行して再試行してください。",
+      "reason": {
+        "submodulesNoForce": "このワークスペースにはサブモジュールがあります。"
+      }
     }
   },
   "mediaPreview": {
@@ -28137,11 +28177,9 @@
       "sortName": "名前",
       "sortManualDescription": "ボットをドラッグして並べ替えます。新規ボットは先頭に追加されます。",
       "sortSmartDescription": "対応が必要なボットを先頭に、続いてアクティビティが新しい順に並べます。",
-      "filters": "フィルター",
       "hidePaused": "一時停止中のボットを隠す",
       "hideSleepingWorkers": "スリープ中のワーカーを隠す",
-      "hideSleepingWorkersAria": "ボットのワーカーワークスペースのうち、何も実行していないものを非表示にする",
-      "allHidden": "すべてのボットが一時停止中のため非表示です。"
+      "hideSleepingWorkersAria": "ボットのワーカーワークスペースのうち、何も実行していないものを非表示にする"
     },
     "new": {
       "agentClaude": "Claude Code",
@@ -28591,7 +28629,7 @@
         "notSent": "送信されていません。",
         "retry": "再試行",
         "discard": "破棄",
-        "reopened": "がこれを再オープンしました",
+        "reopenedTo": "がこれを再オープンし、ステータスを次に変更しました:",
         "workerFailed": "ワーカーが停止しました:",
         "workerFinished": "ワーカーが完了しました:",
         "anotherAgent": "別の Agent",
@@ -28602,7 +28640,7 @@
         "unsnoozed": "がこの項目のスヌーズを解除しました",
         "snoozeEnded": "スヌーズが早めに終了しました",
         "waitingOn": "待機対象",
-        "setWait": "待機 {{name}} を設定しました",
+        "setWait": "が待機 {{name}} を設定しました",
         "waitWokeOn": "待機 {{name}} が起動しました: {{event}}",
         "waitWoke": "待機 {{name}} が起動しました",
         "waitWokeAtDeadline": "待機 {{name}} が期限に起動しました",
@@ -30604,6 +30642,7 @@
     "devinProduct": "Devin CLI",
     "codebuddyProduct": "CodeBuddy Code",
     "antigravityProduct": "Antigravity CLI",
+    "dshProduct": "DeepSeek Harness",
     "commandCopied": "コマンドをコピーしました",
     "commandNotCopied": "コマンドをコピーできませんでした",
     "copyCommand": "コピー",

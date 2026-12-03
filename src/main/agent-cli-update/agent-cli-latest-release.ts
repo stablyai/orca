@@ -3,6 +3,7 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import { getMainHttpClient } from '../network/http-client'
+import { fetchGitHubPublicApiJson } from '../github/api/github-release-fetch'
 import { CLAUDE_MANAGED_RUNTIME } from '../claude/managed-runtime/claude-managed-runtime'
 import { isMuslHost } from '../node-runtime/linux-libc-probe'
 
@@ -88,7 +89,7 @@ async function npmLatest(pkg: string): Promise<string> {
 async function githubLatest(repo: string, tagPrefix: string): Promise<string> {
   const url = `https://api.github.com/repos/${repo}/releases/latest`
   const tag = githubReleaseSchema.parse(
-    await fetchJson(url, 'application/vnd.github+json')
+    await fetchGitHubPublicApiJson(url, { signal: AbortSignal.timeout(RELEASE_LOOKUP_TIMEOUT_MS) })
   ).tag_name
   const version = tag.startsWith(tagPrefix) ? tag.slice(tagPrefix.length) : ''
   if (!/^\d+\.\d+\.\d+$/.test(version)) {

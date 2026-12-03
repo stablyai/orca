@@ -2628,7 +2628,9 @@
           "kimiCredentialsUnreadable": "无法读取 Kimi 凭据",
           "kimiNotSignedIn": "未登录 Kimi Code",
           "kimiQuotaWindowsMissing": "Kimi 用量响应未包含配额窗口",
-          "kimiSessionExpired": "Kimi 会话已过期 — 请在 {{where}} 运行 kimi，然后重试用量",
+          "kimiSessionExpiredLocal": "Kimi 会话已过期 — 请在运行 Orca 的电脑上运行 kimi，然后再次查询用量",
+          "kimiSessionExpiredWsl": "Kimi 会话已过期 — 请在 WSL（{{distro}}）中运行 kimi，然后再次查询用量",
+          "kimiSessionExpiredWslDefault": "Kimi 会话已过期 — 请在默认 WSL 发行版中运行 kimi，然后再次查询用量",
           "kimiUsageFailedHttp": "Kimi 用量请求失败 (HTTP {{status}})",
           "kimiUsageRequestFailed": "Kimi 用量请求失败",
           "kimiUsageUnauthorizedHttp": "Kimi 用量请求未授权 (HTTP {{status}})",
@@ -6728,11 +6730,14 @@
           "removeBatchFolder_other": "从 Orca 移除<target>{{count}} 个工作区</target>。磁盘上的项目文件夹不会被删除",
           "removeBatchMixed_other": "从 Orca 移除<target>{{count}} 个工作区</target>。Git 工作树也会从 git 和磁盘中移除；文件夹工作区只会移除 Orca 中的工作区条目",
           "removeBatchGit_other": "删除 {{count}} 个工作树及其分支（未合并的分支会保留）",
-          "removeWithChildrenFolder_other": "从 Orca 移除 <target/> 和<descendants>{{count}} 个子工作区</descendants>。磁盘上的项目文件夹不会被删除",
-          "removeWithChildrenMixed_other": "从 Orca 移除 <target/> 和<descendants>{{count}} 个子工作区</descendants>。Git 工作树也会从 git 和磁盘中移除；文件夹工作区只会移除 Orca 中的工作区条目",
-          "removeWithChildrenGit_other": "从 git 移除 <target/> 和<descendants>{{count}} 个子工作区</descendants>，并删除其工作区文件夹",
+          "removeWithChildrenFolder_other": "从 Orca 中移除此工作区和 {{count}} 个子工作区，保留磁盘文件夹。",
+          "removeWithChildrenMixed_other": "从 Orca 中移除此工作区和 {{count}} 个子工作区。Git 工作树和已合并的分支将从磁盘删除；文件夹工作区保留在磁盘上。",
+          "removeWithChildrenGit_other": "从磁盘删除此工作区和 {{count}} 个子工作区。已合并的分支也会一并删除。",
           "removeSingleFolderFromOrca": "将其从 Orca 中移除。磁盘上的文件夹会保留",
-          "deleteSingleWorktreeAndBranch": "删除工作树和本地更改。如果其分支已合并，也会将其删除"
+          "deleteSingleWorktreeAndBranch": "从磁盘删除此工作区。已合并的分支也会一并删除。",
+          "removeWithChildrenGit_one": "从磁盘删除此工作区和 {{count}} 个子工作区。已合并的分支也会一并删除。",
+          "removeWithChildrenFolder_one": "从 Orca 中移除此工作区和 {{count}} 个子工作区，保留磁盘文件夹。",
+          "removeWithChildrenMixed_one": "从 Orca 中移除此工作区和 {{count}} 个子工作区。Git 工作树和已合并的分支将从磁盘删除；文件夹工作区保留在磁盘上。"
         },
         "DeleteWorktreeDirtyChangeHint": {
           "showLoadedPaths": "显示已加载的路径",
@@ -8718,8 +8723,7 @@
             "title": "卡片样式",
             "copy": "选择侧边栏中工作区卡片的样式",
             "ariaLabel": "卡片样式",
-            "classic": "经典",
-            "experimental": "实验性"
+            "classic": "经典"
           },
           "appRail": {
             "title": "应用栏",
@@ -8940,10 +8944,10 @@
           "9f741627a7": "Kagi 会话链接已清除",
           "d5c8b94c5b": "保存",
           "ff450194cd": "Kagi 私密会话链接",
-          "e383683485": "https://kagi.com/search?Token=...",
+          "e383683485": "https://kagi.com/search?token=...",
           "81409d9362": "Kagi 身份验证的可选私人会话链接",
           "3e5b7c6c25": "Kagi 会话链接已保存",
-          "0911d5fa4c": "输入来自 https://kagi.com/search?Token=... 的 Kagi 私人会话链接"
+          "0911d5fa4c": "输入来自 https://kagi.com/search?token=... 的 Kagi 私人会话链接"
         },
         "KeybindingsFileActions": {
           "9e24c0e858": "在 Cursor 中打开",
@@ -12238,9 +12242,7 @@
                   "793a06e899": "重新检查",
                   "1a9475dace": "了解更多",
                   "19fb419c12": "Gitea 凭据已配置但无法通过身份验证，请检查 token、API 基础 URL 和仓库权限，如果环境变量已更改，请重启 Orca",
-                  "60708f23da": "仅在 Orca 无法从 Git 远程地址推导出 API URL 时才需要设置",
                   "709057ad91": "ORCA_GITEA_API_BASE_URL",
-                  "6da9dfa5de": "用于私有仓库",
                   "6d5c2a3005": "ORCA_GITEA_TOKEN",
                   "fcbe0469fd": "公开仓库会根据 Git 远程地址自动检测，请设置",
                   "0613928cb3": "此运行时暂不支持 Gitea 状态",
@@ -14187,9 +14189,7 @@
           "use": "使用"
         },
         "PluginsAlphaNotice": {
-          "label": "Alpha 版：",
-          "body": "插件接口可能会变化，细节可能有所不同",
-          "dismiss": "关闭 Alpha 版提示"
+          "body": "插件接口可能会变化，细节可能有所不同"
         },
         "PluginStatus": {
           "needsReview": "需要审查",
@@ -14688,7 +14688,6 @@
             "a6eda33521": "{{value0}} 标题",
             "02d8c04339": "使用 AI 生成 {{value0}} 详细信息",
             "aee92f8684": "生成",
-            "e868cec4e1": "生成…",
             "b355e740b2": "停止生成 {{value0}} 详细信息",
             "e1970d327d": "新建 {{value0}}",
             "f4c766f1ca": "为此运行选择代理和提示词模板",
@@ -18658,7 +18657,7 @@
         },
         "AutomationSessionField": {
           "f3c76dce51": "重复利用",
-          "c90888ee94": "全新",
+          "c90888ee94": "新会话",
           "b675112193": "重用将未来的运行发送到之前的实时自动化会话,如果该会话结束，Orca 将开始新的会话",
           "4bdce31f37": "会话重用帮助",
           "5ad314118e": "会话"
@@ -18740,7 +18739,7 @@
           "1c3bfd38fe": "恢复外部自动化",
           "0def1693bb": "暂停外部自动化",
           "cc77ba88ff": "运行外部自动化",
-          "5820648765": "上次",
+          "5820648765": "上次：",
           "20fd7a3a15": "下一步",
           "c6695e6fbd": "外部自动化",
           "5524365227": "OpenClaw",
@@ -20470,6 +20469,7 @@
         "planMode": "规划",
         "send": "发送",
         "alternateSteerHint": "{{shortcut}} 立即发送",
+        "alternateInterruptHint": "{{shortcut}} 中断并发送",
         "previewQueue": "加入队列",
         "previewSteer": "立即发送",
         "previewSteerQueued": "立即发送下一条",
@@ -21137,6 +21137,8 @@
         "steer": "立即发送",
         "send": "发送",
         "steerHint": "在智能体工作时立即发送",
+        "interrupt": "中断并发送",
+        "interruptHint": "停止智能体当前这一轮，并立即发送这条消息",
         "sendHint": "立即发送此消息",
         "delete": "删除",
         "moveChanged": "队列在此移动前发生了变化。请重新拖动该消息",
@@ -21350,15 +21352,6 @@
         "timelineTerminal": "在终端中浏览会话时间线",
         "exportTerminal": "在终端中导出会话"
       },
-      "modelDescriptions": {
-        "grok_4_7": "xAI 最新的前沿模型",
-        "grok_4_6": "xAI 上一代前沿模型",
-        "grok_4_5": "xAI 较早的前沿模型",
-        "fable": "最擅长处理最困难、耗时最长的任务",
-        "opus": "最适合日常复杂任务",
-        "sonnet": "高效处理日常任务",
-        "haiku": "快速回答的最快选择"
-      },
       "transcript": {
         "imageFallback": "图片"
       },
@@ -21474,7 +21467,7 @@
         "copyIdentity": "复制 {{value0}}",
         "detachedCommit": "提交 {{head}}（非分支）",
         "mainCheckout": "主工作树",
-        "turnWorking": "此聊天的智能体正在工作。请在其回合结束后再切换分支",
+        "turnWorking": "请等待此聊天回合完成",
         "worktree": "工作树"
       },
       "explicitChatWindows": "此智能体的聊天暂不支持 Windows。请改为在终端中打开",
@@ -21983,6 +21976,7 @@
         "opensAntigravitySettings": "打开设置 → 账户 → Antigravity",
         "signIn": "登录",
         "signsInClaudeAccount": "登录此 Claude 账户",
+        "signsInCodexAccount": "登录此 Codex 账户",
         "runsCommand": "在终端中运行 {{command}}",
         "thenSlashCommand": "请先登录，然后输入 {{slashCommand}}",
         "signsInAgy": "在浏览器中使用 Google 登录 agy"
@@ -22431,7 +22425,9 @@
           "checkingDetails": "检查…",
           "unavailableDetails": "详细信息不可用",
           "none": "没有未提交的更改",
-          "noUnsaved": "没有未保存的文件"
+          "noUnsaved": "没有未保存的文件",
+          "noneLower": "无未提交更改",
+          "checkingShort": "检查中…"
         },
         "unsavedEdits": {
           "discarded_one": "{{count}} 个文件中未保存的编辑将被放弃：",
@@ -22446,17 +22442,22 @@
           "line_one": "{{count}} 个文件中未保存的编辑内容将被丢弃：{{files}}",
           "line_other": "{{count}} 个文件中未保存的编辑内容将被丢弃：{{files}}"
         },
-        "ignoredFilesUnchecked": "无法完整检查 Git 忽略的文件",
-        "ignoredFiles": {
-          "none": "没有 Git 忽略的本地文件",
-          "unavailable": "未检查 Git 忽略的文件",
-          "checking": "正在检查 Git 忽略的文件…",
-          "lost_other": "{{count}} 个 Git 忽略的文件将丢失",
-          "lostIncomplete": "{{count}}+ 个 Git 忽略的文件将丢失",
-          "showPaths": "显示 Git 忽略的路径",
-          "morePaths_other": "另有 {{count}} 个 Git 忽略的路径",
-          "listLabel": "将丢失的 Git 忽略文件",
-          "incompleteNotice": "检查提前结束，此工作树中可能还有更多 Git 忽略的文件会被删除"
+        "localOnlyFiles": {
+          "countPlus": "{{count}}+ 个仅本地文件",
+          "count_one": "{{count}} 个仅本地文件",
+          "count_other": "{{count}} 个仅本地文件",
+          "unavailable": "未检查仅本地文件",
+          "unchecked": "无法完整检查仅本地文件",
+          "checking": "正在检查仅本地文件…",
+          "sectionTitle": "仅本地文件",
+          "shortPlus": "{{count}}+ 仅本地",
+          "short": "{{count}} 仅本地",
+          "none": "无仅本地文件",
+          "showPaths": "显示仅本地路径",
+          "morePaths_one": "以及另外 {{count}} 个仅本地路径",
+          "morePaths_other": "以及另外 {{count}} 个仅本地路径",
+          "incompleteNotice": "检查提前终止；此工作区中可能还有更多仅本地文件会被删除。",
+          "listLabel": "将被删除的仅本地文件"
         }
       },
       "atRiskLocalFiles": {
@@ -24129,14 +24130,15 @@
   },
   "sidebar": {
     "worktreeCardsIntroNotice": {
-      "title": "试试新卡片",
+      "title": "有新的卡片样式可用",
       "dismiss": "暂不",
-      "body": "每张卡片都会显示智能体状态、未读圆点和子项摘要",
-      "switchBack": "可随时在<path>工作区选项 › 卡片样式</path>中切换回来",
+      "body": "正在侧边栏中实时预览。",
       "switchLabel": "卡片样式",
       "classic": "经典",
+      "current": "当前",
       "new": "新样式",
       "keep": "保留新样式",
+      "keepCurrent": "保留当前样式",
       "useClassic": "使用经典",
       "laterToast": "可随时在 工作区选项 › 卡片样式 中试用新卡片",
       "saveFailedToast": "无法保存卡片样式。请重试",
@@ -24149,15 +24151,6 @@
     "projectsSection": {
       "collapse": "折叠 {{title}}",
       "expand": "展开 {{title}}"
-    },
-    "worktreeCardsUpdateNotice": {
-      "newLabel": "新功能",
-      "title": "工作树卡片",
-      "exampleChildren": "1 个子项",
-      "statusCaption": "标题会标出需要你的智能体",
-      "childrenCaption": "父工作树会汇总子工作树",
-      "unreadCaption": "<label>蓝点：</label>未读",
-      "dismiss": "关闭"
     },
     "revealFiltered": {
       "title": "显示隐藏的工作区？",
@@ -24897,7 +24890,7 @@
       "conflict": "切换分支前，请完成或中止 {{operation}}",
       "dirty_one": "切换分支前，请提交或放弃 {{count}} 个已更改的文件",
       "dirty_other": "切换分支前，请提交或放弃 {{count}} 个已更改的文件",
-      "agentWorking": "有智能体正在此工作区中工作。请在其完成后再切换分支；如果它已停止，请关闭其标签页",
+      "agentWorking": "请等待智能体完成",
       "listFailed": "Orca 无法列出本地分支。请尝试重新打开选择器",
       "discoveryFailed": "Orca 找不到远程分支。你仍然可以切换本地分支或创建分支",
       "switchFailed": "Orca 无法切换分支。请重试",
@@ -24973,8 +24966,8 @@
       "checking": "检查中…",
       "error": "无法检查状态，正在重试…",
       "unavailable": "此计算机目前无法使用搜索",
-      "unreadable": "无法读取 {{failed}} 个会话，稍后将重试",
-      "roots": "无法检查 {{roots}} 个会话文件夹",
+      "unreadable_other": "无法读取 {{count}} 个会话，稍后将重试",
+      "roots_other": "无法检查 {{count}} 个会话文件夹",
       "searchable": "{{sessions}} 个会话 · {{messages}} 条消息可搜索",
       "searchableSessions": "{{sessions}} 个会话可搜索",
       "catchingUp": "已索引 {{indexed}}/{{total}} 个会话 · {{messages}} 条消息可搜索",
@@ -25261,10 +25254,14 @@
         "strandedOne": "有 1 个 Antigravity 会话可能仍在使用 {{previous}}，请手动重启以切换",
         "strandedOther": "有 {{count}} 个 Antigravity 会话可能仍在使用 {{previous}}，请手动重启以切换",
         "settingTitle": "在终端中运行 agy 时切换账户",
-        "settingDescription": "重启后会使用新账户继续每个终端对话；Orca 不知道对应对话时会开始新的对话。忙碌的会话会停止当前工作",
+        "settingDescription": "可恢复的空闲会话会自动切换。忙碌中或没有保存对话记录的会话会保持运行并提供重启选项。",
         "unsavedLogin": "agy 之前的登录",
         "freshRestarts_other": "{{count}} 个会开始新的对话，因为 Orca 不知道原来对应的是哪个对话"
-      }
+      },
+      "openSwitcherAria": "打开 Antigravity 详情和账号切换器",
+      "lastReadAgo": "上次读取 {{time}}",
+      "notReadYet": "尚未读取",
+      "notReadYetHint": "此账号处于活跃状态时更新"
     },
     "claude": {
       "added": "已添加账户，选择它即可将其用于你下次启动的 Claude",
@@ -25291,7 +25288,7 @@
           "restart": "重启",
           "running": "运行中"
         },
-        "settingAsk": "询问",
+        "settingAsk": "重启空闲会话",
         "dontAskAgain": "不再询问（自动重启）",
         "keep": "保持不变",
         "restartOne": "重启会话",
@@ -25299,7 +25296,7 @@
         "dontAskAgainHint": "可在设置 → AI 服务商账户中关闭此选项",
         "listLabel": "待重启的 Claude 会话",
         "settingTitle": "Claude 在终端中运行期间切换账户时",
-        "settingDescription": "重启后，每个终端对话都会在新账户上继续。忙碌的会话会中断当前工作",
+        "settingDescription": "空闲会话会自动在新账号上恢复。忙碌中的会话会继续运行并提供重启选项。",
         "settingRestart": "总是重启",
         "session": "Claude 会话",
         "restartingOther": "正在 {{account}} 上重启 {{count}} 个 Claude 会话",
@@ -25329,7 +25326,14 @@
         "hostAskOne": "1 个 Claude 会话仍在 {{previous}} 上",
         "hostAskOther": "{{count}} 个 Claude 会话仍在 {{previous}} 上",
         "hostAskDescription": "重启会停止正在进行的工作",
-        "hostAskRestart": "重启"
+        "hostAskRestart": "重启",
+        "heldBusyAndFresh": "{{count}} 个会话保持运行（{{busy}} 个正在工作，{{fresh}} 个将开启新对话）。",
+        "heldBusyOne": "1 个会话正在工作中，已保持运行。",
+        "heldBusyOther": "{{count}} 个会话正在工作中，已保持运行。",
+        "heldFreshOne": "1 个会话没有可恢复的对话记录，已保持运行。",
+        "heldFreshOther": "{{count}} 个会话没有可恢复的对话记录，已保持运行。",
+        "restartNowOne": "立即重启",
+        "restartNowOther": "重启 {{count}} 个"
       },
       "oauthUsage": {
         "title": "Claude 用量轮询",
@@ -25612,8 +25616,6 @@
     "setupTerminalTitle": "初始设置",
     "delete": {
       "detachingChildren": "正在分离子工作区…",
-      "childrenPreservedDescription": "直接子工作区将成为顶级工作区，其文件、终端和嵌套的子工作区都将保留",
-      "detachChildren": "分离并保留子工作区",
       "nestedChildrenCannotBeKept": "此工作区内的子工作区文件夹需先移到此工作区之外，才能保留",
       "childrenChanged": "子工作区已更改，请检查工作区列表后重试",
       "childrenChangedClearPreserve": "子工作区已更改，请取消勾选此选项以重新查看删除内容",
@@ -25626,9 +25628,14 @@
         "unsavedFiles_other": "{{count}} 个未保存的文件",
         "both": "{{changes}}和{{files}}将会丢失",
         "one": "{{what}}将会丢失",
-        "all": "{{changes}}、{{files}}和 Git 忽略的文件将会丢失",
-        "withIgnored": "{{what}}和 Git 忽略的文件将会丢失",
-        "ignoredOnly": "Git 忽略的文件将会丢失"
+        "allLocalOnly": "{{changes}}、{{files}}和仅本地文件将会丢失",
+        "withLocalOnly": "{{what}}和仅本地文件将会丢失",
+        "localOnlyOnly": "仅本地文件将被删除",
+        "uncommittedShort": "{{count}} 未提交",
+        "uncountedShort": "未提交",
+        "unsavedShort": "{{count}} 未保存",
+        "uncommittedPlusShort_one": "{{count}}+ 未提交",
+        "uncommittedPlusShort_other": "{{count}}+ 未提交"
       },
       "unsavedSuffix": "（未保存）",
       "onHost": "位于 {{host}}",
@@ -25637,17 +25644,35 @@
       "forceDelete": "强制删除",
       "alwaysForceDelete": "始终强制删除",
       "batchTitle": "要删除 {{count}} 个工作区吗？",
-      "withChildrenTitle_one": "要删除 {{name}} 和 {{count}} 个子工作区吗？",
-      "withChildrenTitle_other": "要删除 {{name}} 和 {{count}} 个子工作区吗？",
       "allVerb": "全部删除",
       "singleTitle": "要删除 {{name}} 吗？",
-      "forceExplanation": "存在更改，Git 无法删除该工作树。强制删除仍会移除这些更改",
+      "forceExplanation": "存在未提交的更改，Git 无法删除。",
       "errorDetails": "详细信息",
       "changesIncomplete": "部分更改未能完整检查",
-      "parentWorkspace": "父工作区",
-      "workspaceDetails": "所选工作区的详细信息",
-      "workspaceKept": "将保留",
-      "workspacesToReview": "要检查的工作区"
+      "workspacesToReview": "要检查的工作区",
+      "showDetails": "显示详情",
+      "workspaceCount_one": "{{count}} 个工作区",
+      "workspaceCount_other": "{{count}} 个工作区",
+      "keptShort": "保留",
+      "childrenPreservedShort": "将成为顶层工作区。",
+      "keepChildren": "保留子工作区",
+      "forceReason": {
+        "runningAgentSession": "仍有代理会话在运行，无法删除。",
+        "unstoppedPty": "仍有终端进程在运行，无法删除。",
+        "submodules": "包含子模块。强制删除将永久移除其中未推送的提交、本地分支和贮藏。",
+        "orphanDirectory": "工作区文件夹仍留在磁盘上，但未在 Git 中注册。",
+        "missingRegistration": "工作树已不再注册于 Git。"
+      },
+      "uncountedDirtyDetail": "有未提交的更改（文件列表不可用）",
+      "grandchildPreservedShort": "将保留在其父工作区下。",
+      "notCheckedShort": "未检查",
+      "notCheckedCount_one": "{{count}} 未检查",
+      "notCheckedCount_other": "{{count}} 未检查",
+      "lockedWithReason": "已被 Git 锁定（{{reason}}）。请运行 git worktree unlock <worktree-path> 后重试。",
+      "lockedNoReason": "已被 Git 锁定。请运行 git worktree unlock <worktree-path> 后重试。",
+      "reason": {
+        "submodulesNoForce": "此工作区包含子模块。"
+      }
     }
   },
   "mediaPreview": {
@@ -28646,7 +28671,7 @@
         "notSent": "未发送",
         "retry": "重试",
         "discard": "放弃",
-        "reopened": "重新打开了此事项",
+        "reopenedTo": "重新打开了此事项，移至",
         "workerFailed": "工作者已停止：",
         "workerFinished": "工作者已完成：",
         "workerStarted": "工作者已启动：",
@@ -29919,11 +29944,9 @@
       "sortName": "名称",
       "sortManualDescription": "拖动 bots 进行排列。新 bots 会放在最上方",
       "sortSmartDescription": "需要你处理的 bots 优先，其次按最近活动排序",
-      "filters": "筛选条件",
       "hidePaused": "隐藏已暂停的 bots",
       "hideSleepingWorkers": "隐藏休眠的工作者",
-      "hideSleepingWorkersAria": "隐藏没有任何内容在运行的 bot 工作者工作区",
-      "allHidden": "所有 bots 均已暂停并隐藏"
+      "hideSleepingWorkersAria": "隐藏没有任何内容在运行的 bot 工作者工作区"
     },
     "lookSteps": {
       "slackThread": "Slack 话题",
@@ -31084,6 +31107,7 @@
     "devinProduct": "Devin CLI",
     "codebuddyProduct": "CodeBuddy Code",
     "antigravityProduct": "Antigravity CLI",
+    "dshProduct": "DeepSeek Harness",
     "commandCopied": "命令已复制",
     "commandNotCopied": "无法复制命令",
     "copyCommand": "复制",
