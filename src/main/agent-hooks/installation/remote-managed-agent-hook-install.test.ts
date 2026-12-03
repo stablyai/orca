@@ -44,6 +44,7 @@ it.each([
     await mkdir(profile)
     vi.stubEnv('HOME', home)
     vi.stubEnv('USERPROFILE', home)
+    vi.stubEnv('ORCA_USER_DATA_PATH', profile)
     vi.stubEnv('CODEX_HOME', join(home, '.codex'))
     vi.stubEnv('CLAUDE_CONFIG_DIR', claudeConfig)
     vi.stubEnv('GROK_HOME', join(home, '.grok'))
