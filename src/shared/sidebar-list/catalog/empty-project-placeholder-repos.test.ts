@@ -11,11 +11,31 @@ const repo = {
   badgeColor: '#000000',
   addedAt: 0,
   projectGroupId: null
-} as Repo
+} satisfies Repo
+
+const worktree = {
+  id: 'worktree',
+  repoId: repo.id,
+  path: '/projects/repo/worktree',
+  head: 'HEAD',
+  branch: 'main',
+  isBare: false,
+  isMainWorktree: false,
+  displayName: 'worktree',
+  comment: '',
+  linkedIssue: null,
+  linkedPR: null,
+  linkedLinearIssue: null,
+  isArchived: false,
+  isUnread: false,
+  isPinned: false,
+  sortOrder: 0,
+  lastActivityAt: 0
+} satisfies Worktree
 
 describe('getEmptyProjectPlaceholderRepoIds', () => {
   it('keeps an ungrouped Project section when only a bare store remains', () => {
-    const bareStore = { id: 'bare', repoId: repo.id, isBare: true } as Worktree
+    const bareStore: Worktree = { ...worktree, id: 'bare', isBare: true }
 
     const placeholderRepoIds = getEmptyProjectPlaceholderRepoIds({
       groupBy: 'repo',
@@ -30,7 +50,7 @@ describe('getEmptyProjectPlaceholderRepoIds', () => {
   })
 
   it('does not add a placeholder when the project has a non-bare worktree', () => {
-    const checkout = { id: 'checkout', repoId: repo.id, isBare: false } as Worktree
+    const checkout: Worktree = { ...worktree, id: 'checkout', isBare: false }
 
     const placeholderRepoIds = getEmptyProjectPlaceholderRepoIds({
       groupBy: 'repo',
