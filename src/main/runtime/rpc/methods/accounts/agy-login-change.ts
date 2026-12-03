@@ -33,7 +33,7 @@ function antigravityOrcaHomeCatalogFingerprints(): string[] {
 /** What agy's own login served: the model lists taken with it, the chats running on it, and the
  *  checks that vouched for it. The catalog of the HOME chats launch with goes once that is known. */
 export function forgetAgyLogin(
-  runtime: OrcaRuntimeService,
+  runtime: Pick<OrcaRuntimeService, 'requireStore'>,
   options?: { signedIn?: boolean }
 ): void {
   noteAgyLoginChanged()

@@ -234,6 +234,13 @@ export type StructuredAgentSessionHostDeps = {
     subscribeAccounts?: (changed: () => void) => () => void
     /** Called when the set of providers with an open usage-limited chat changes. */
     setUsageLimitedProviders?: (providers: ReadonlySet<AgentSessionRecord['provider']>) => void
+    /** Attempts to switch to another saved account when `limitedAccountId` is out of quota. */
+    autoSwitchAccount?: (input: {
+      provider: AgentSessionRecord['provider']
+      limitedAccountId: string
+      knownLimitedAccountIds: ReadonlySet<string>
+      now: number
+    }) => Promise<boolean>
   }
   assertQueuedMessageAllowed?: (sessionId: string, messageId: string) => void
   startupLimits?: Partial<StructuredAgentSessionStartupLimits>

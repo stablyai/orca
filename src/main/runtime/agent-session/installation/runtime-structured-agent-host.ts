@@ -1,4 +1,14 @@
+import { AGY_HOST_SELECTION } from '../../../antigravity/agy-account-selection'
 import { agyUsageLimitAccounts } from '../../../antigravity/agy-usage-limit-accounts'
+import { createAntigravityUsageLimitAutoSwitcher } from '../../../antigravity/antigravity-auto-switch'
+import { antigravitySignInHoldsNativeLogin } from '../../../antigravity/antigravity-chat-sign-in'
+import {
+  getAntigravityAccountService,
+  getAntigravityAccountVaultPath
+} from '../../../antigravity/native-account-host'
+import { withBriefKeychainAccess } from '../../../antigravity/native-macos-credentials'
+import { credentialFileExists } from '../../../credentials/credential-file-io'
+import { selectAntigravityAccount } from '../../rpc/methods/accounts/antigravity-account-select'
 import { restartIdleAgyChats } from '../../rpc/methods/accounts/antigravity-chat-backend'
 import { ensureStructuredAgentModelCatalogOwner } from '../model-catalog/structured-agent-model-catalog-wiring'
 import type { StructuredAgentModelCatalogDeps } from './structured-agent-runtime-registration-types'
@@ -89,22 +99,72 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
 
   /** Read the setting live so turning it off stops every pending automatic continuation. */
   protected usageLimitAutoContinueHostDeps(): StructuredAgentSessionHostDeps['usageLimitAutoContinue'] {
+    const readSettings = () => this.requireStore().getSettings()
+    const autoSwitcher = createAntigravityUsageLimitAutoSwitcher({
+      isEnabled: () => readSettings().antigravityAutoSwitchAccountOnUsageLimit === true,
+      signInRunning: antigravitySignInHoldsNativeLogin,
+      currentTarget: AGY_HOST_SELECTION.target,
+      readVault: async () => {
+        if (!(await credentialFileExists(getAntigravityAccountVaultPath()))) {
+          return null
+        }
+        const accountService = await getAntigravityAccountService({ runtime: 'host' })
+        return (await accountService.runPromptFreeUsageOp(({ store }) => store.read())) ?? null
+      },
+      selectAccount: (accountId) =>
+        withBriefKeychainAccess(async () => {
+          await selectAntigravityAccount(
+            { target: { runtime: 'host' }, accountId, runningSessions: 'keep' },
+            {
+              requireStore: () => this.requireStore(),
+              getUsageRateLimits: () => this.accounts.usageRateLimits(),
+              onAntigravityAccountSwitched: (change) => this.onAntigravityAccountSwitched(change)
+            },
+            { includeChatBackend: false }
+          )
+        }),
+      logger: {
+        warn: (message, meta) => console.warn(`[antigravity] ${message}:`, meta)
+      }
+    })
+    const saved = withSavedAccounts(
+      usageLimitAccountSources({
+        rateLimits: () => this.accounts.usageRateLimits(),
+        settings: readSettings,
+        // The last capture: this runs every sweep pass and must not start a login shell.
+        shellEnvironment: () => hostShellEnvironment(true),
+        shellEnvironmentRevision: hostShellEnvironmentRevision,
+        claudeLaunchEnv: (settings) => this.structuredAgentLaunchEnv('claude', settings)
+      }),
+      () => readSettings().antigravityChatAuth
+    )
     return {
-      isEnabled: () =>
-        this.requireStore().getSettings().nativeChatAutoContinueAfterUsageLimit === true,
+      isEnabled: () => readSettings().nativeChatAutoContinueAfterUsageLimit === true,
       subscribe: (changed) => this.requireStore().onSettingsChanged?.(changed) ?? (() => {}),
       isWorkspaceAsleep: (workspaceId) => this.isWorktreeTerminalSleepHeld(workspaceId),
-      ...withSavedAccounts(
-        usageLimitAccountSources({
-          rateLimits: () => this.accounts.usageRateLimits(),
-          settings: () => this.requireStore().getSettings(),
-          // The last capture: this runs every sweep pass and must not start a login shell.
-          shellEnvironment: () => hostShellEnvironment(true),
-          shellEnvironmentRevision: hostShellEnvironmentRevision,
-          claudeLaunchEnv: (settings) => this.structuredAgentLaunchEnv('claude', settings)
-        }),
-        () => this.requireStore().getSettings().antigravityChatAuth
-      )
+      ...saved,
+      subscribeAccounts: (changed) => {
+        const stopSaved = saved.subscribeAccounts(changed)
+        let autoSwitchEnabled = readSettings().antigravityAutoSwitchAccountOnUsageLimit === true
+        const stopAutoSwitchSetting =
+          this.requireStore().onSettingsChanged?.(() => {
+            const next = readSettings().antigravityAutoSwitchAccountOnUsageLimit === true
+            if (next !== autoSwitchEnabled) {
+              autoSwitchEnabled = next
+              if (next) {
+                changed()
+              }
+            }
+          }) ?? (() => {})
+        return () => {
+          stopSaved()
+          stopAutoSwitchSetting()
+        }
+      },
+      autoSwitchAccount: async ({ provider, limitedAccountId, knownLimitedAccountIds, now }) =>
+        provider === 'antigravity'
+          ? autoSwitcher.maybeSwitch({ limitedAccountId, knownLimitedAccountIds, now })
+          : false
     }
   }
 

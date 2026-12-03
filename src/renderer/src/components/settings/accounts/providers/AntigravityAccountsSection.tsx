@@ -41,6 +41,7 @@ import {
   type AntigravityAccountError
 } from './AntigravityAgyAccountRows'
 import { AntigravityAgyCliRow } from './AntigravityAgyCliRow'
+import { AntigravityAutoSwitchSetting } from './AntigravityAutoSwitchSetting'
 
 export function AntigravityAccountsSection({
   owner,
@@ -297,6 +298,7 @@ export function AntigravityAccountsSection({
             }}
           />
         ) : null}
+        {runtime === 'host' ? <AntigravityAutoSwitchSetting owner={owner} /> : null}
         {/* A server's own setting applies there; this window passes its choice along. */}
         {owner.kind === 'local' && runtime === 'host' ? (
           <RunningSessionSwitchSetting

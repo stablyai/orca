@@ -26117,7 +26117,10 @@
         "antigravity": "antigravity",
         "agy": "agy",
         "google": "google",
-        "accounts": "accounts"
+        "accounts": "accounts",
+        "autoSwitch": "auto-switch",
+        "usageLimit": "usage limit",
+        "failover": "failover"
       },
       "windowsChanged": "The host default account changed. Select a saved account to apply it again.",
       "switched": "Switched to {{account}}",
@@ -26179,6 +26182,9 @@
       "descriptionWindows": "Chats and agy in the terminal share agy's Google accounts. Switching applies to the host default agy credential. Chats can sign in with a Gemini API key or gcloud instead.",
       "signInGoogle": "Sign in with Google",
       "addAccount": "Add account",
+      "autoSwitchTitle": "Auto-switch account on usage limit",
+      "autoSwitchDescription": "Automatically switch to another saved Google account when a chat hits a usage limit so it can continue.",
+      "autoSwitchAriaLabel": "Toggle automatic Antigravity account switching on usage limit",
       "addAccountInApp": "Sign in to another Google account. Both stay saved here to switch between.",
       "chatCancelSignIn": "Cancel sign-in",
       "chatCopied": "Copied",
