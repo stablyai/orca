@@ -25,6 +25,16 @@ export function botAnswerPassedOn(
   )
 }
 
+/** Whether the sender's final message for this answer reaches no one: an answer to its question
+ *  wakes it to finish the job, which answers whoever asked for it. */
+export function botAnswerStaysInOrca(
+  record: BotRequestRecord,
+  posted: boolean,
+  shownInRoom = false
+): boolean {
+  return record.purpose !== 'question' && !botAnswerPassedOn(record, posted, shownInRoom)
+}
+
 /** What the sender reads beside the receiving bot's reply. A group room that shows the answer on
  *  the answering member's turn plays the card's part; one that couldn't leaves it to the sender. */
 export function botAnswerView(

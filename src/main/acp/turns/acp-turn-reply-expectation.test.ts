@@ -7,6 +7,9 @@ import type { MessageInsert } from '../../runtime/orchestration/db/messages/mess
 import { structuredMailSource } from '../../runtime/orchestration/mailbox/structured-mail/structured-mail-source'
 import { BOT_ITEM_MAIL_SENDER } from '../../../shared/bots/bot-item-mail-sender'
 import { botAnswerMailPayload } from '../../runtime/rpc/methods/orchestration/messaging/bot-request-outcome'
+import { botAnswerStaysInOrca } from '../../bots/bot-answer-view'
+import type { BotRequestRecord } from '../../bots/bot-request-view'
+import type { BotRequestPurpose } from '../../bots/bot-request-policy'
 import type { AgentJournalMessageItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AutomationRunMessage } from '../../../shared/automations/automation-run-message'
 import { GENERIC_ACP_DIALECT, type AcpDialect } from '../acp-dialects/acp-dialect'
@@ -47,10 +50,24 @@ function itemMail(kind: string): Omit<MessageInsert, 'to' | 'subject'> {
   }
 }
 
-/** A bot's answer mail as the reply path writes it, passed on as the reader's final message or not. */
-function botAnswer(passedOn: boolean): string {
-  return botAnswerMailPayload({ requestId: 'r1', view: { next: 'x' }, passedOn })
+/** A bot's answer mail as the reply path writes it, for a request the owner's chat sent. */
+function botAnswer(purpose: BotRequestPurpose, fields: Partial<BotRequestRecord> = {}): string {
+  const record: BotRequestRecord = {
+    fromBotId: 'bot-a',
+    fromBotName: 'A',
+    toBotId: 'bot-b',
+    toBotName: 'B',
+    purpose,
+    depth: 1,
+    askers: [{ kind: 'owner' }],
+    request: null,
+    conversation: null,
+    ...fields
+  }
+  const staysInOrca = botAnswerStaysInOrca(record, false)
+  return botAnswerMailPayload({ requestId: 'r1', view: { next: 'x' }, staysInOrca })
 }
+const PASSED_ON = { answersRequest: 'm0' }
 
 function automationRun(
   event?: AutomationRunMessage['event'],
@@ -121,14 +138,24 @@ describe('a turn whose final message reaches no one tells Hermes so', () => {
     ["owner's comment on an item", () => mail(itemMail('commented')), QUIET],
     [
       "another bot's answer the card already shows",
-      () => mail({ from: 'term_bot', type: 'status', payload: botAnswer(false) }),
+      () => mail({ from: 'term_bot', type: 'status', payload: botAnswer('handoff') }),
       QUIET
     ],
     ['scheduled automation run', () => automationRun(), QUIET],
     // The final message is delivered to someone as an answer.
     [
       "another bot's answer to pass on",
-      () => mail({ from: 'term_bot', type: 'status', payload: botAnswer(true) }),
+      () => mail({ from: 'term_bot', type: 'status', payload: botAnswer('handoff', PASSED_ON) }),
+      undefined
+    ],
+    [
+      "an answer to the reader's own question, to finish the job with",
+      () => mail({ from: 'term_bot', type: 'status', payload: botAnswer('question') }),
+      undefined
+    ],
+    [
+      'mail Orca cannot read',
+      () => mail({ from: 'term_bot', type: 'status', payload: '{"botAnswer":' }),
       undefined
     ],
     [
@@ -146,7 +173,7 @@ describe('a turn whose final message reaches no one tells Hermes so', () => {
       () =>
         mail(
           { from: 'term_a', type: 'status' },
-          { from: 'term_bot', type: 'status', payload: botAnswer(true) }
+          { from: 'term_bot', type: 'status', payload: botAnswer('handoff', PASSED_ON) }
         ),
       undefined
     ],

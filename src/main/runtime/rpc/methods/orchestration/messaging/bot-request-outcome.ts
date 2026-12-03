@@ -5,7 +5,7 @@
 import type { MessageRow } from '../../../../orchestration/db/orchestration-records'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
-import { botAnswerPassedOn, botAnswerView } from '../../../../../bots/bot-answer-view'
+import { botAnswerStaysInOrca, botAnswerView } from '../../../../../bots/bot-answer-view'
 import { botRequestAnswerRef, botRequestSenderName } from '../../../../../bots/bot-request-view'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import { botOfSession } from '../../../../../bots/bot-session-tabs'
@@ -39,8 +39,8 @@ export function botAnswerPayload(
   original: MessageRow,
   shownInRoom = false
 ): string | undefined {
-  const { botAnswer, passedOn } = recordedBotAnswer(db, original, shownInRoom)
-  return botAnswer ? botAnswerMailPayload({ ...botAnswer, passedOn }) : undefined
+  const { botAnswer, staysInOrca } = recordedBotAnswer(db, original, shownInRoom)
+  return botAnswer ? botAnswerMailPayload({ ...botAnswer, staysInOrca }) : undefined
 }
 
 /** An answer's mail payload. `answerStaysInOrca` says the reader's final message carries it to no
@@ -48,12 +48,12 @@ export function botAnswerPayload(
 export function botAnswerMailPayload(answer: {
   requestId: string
   view: Record<string, string>
-  passedOn: boolean
+  staysInOrca: boolean
 }): string {
   return JSON.stringify({
     requestId: answer.requestId,
     botAnswer: answer.view,
-    ...(answer.passedOn ? {} : { answerStaysInOrca: true })
+    ...(answer.staysInOrca ? { answerStaysInOrca: true } : {})
   })
 }
 
@@ -71,10 +71,10 @@ function recordedBotAnswer(
   db: OrchestrationDb,
   original: MessageRow,
   shownInRoom: boolean
-): { botAnswer?: { requestId: string; view: Record<string, string> }; passedOn: boolean } {
+): { botAnswer?: { requestId: string; view: Record<string, string> }; staysInOrca: boolean } {
   const record = botRequestRecord(db, original.id)
   if (!record) {
-    return { passedOn: false }
+    return { staysInOrca: false }
   }
   // A reply would wake the sender, who expects nothing back, and could start two bots replying in turn.
   if (!awaitsAnswer(record.purpose)) {
@@ -96,7 +96,7 @@ function recordedBotAnswer(
   const posted = answer?.posted ?? false
   return {
     botAnswer: { requestId: original.id, view: botAnswerView(record, posted, shownInRoom) },
-    passedOn: botAnswerPassedOn(record, posted, shownInRoom)
+    staysInOrca: botAnswerStaysInOrca(record, posted, shownInRoom)
   }
 }
 
