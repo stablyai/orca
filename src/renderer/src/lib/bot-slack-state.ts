@@ -19,7 +19,8 @@ export type BotSlackView =
 export { slackTeamState }
 
 const awaitsInstall = (slack: ConnectorBotSlackState): boolean =>
-  slack.state === 'created' || (slack.state === 'installed' && slack.postAsPending !== undefined)
+  (slack.state === 'created' && slack.oauthFailure !== 'other_user') ||
+  (slack.state === 'installed' && slack.postAsPending !== undefined)
 
 const LOADING: BotSlackView = { status: 'loading' }
 // How often a shown bot whose app waits for its install asks whether Slack finished it, and for how
@@ -213,13 +214,13 @@ function useStableBotRefOrNull(bot: BotRef | null): BotRef | null {
  */
 export function useBotSlack(
   bot: BotRef | null,
-  awaitInstall = false,
+  awaitInstall: boolean | ((view: BotSlackView) => boolean) = false,
   returnUrl: string | null = null
 ): BotSlackView {
   const ref = useStableBotRefOrNull(bot)
   const view = useShownBotSlack(ref)
   const following =
-    awaitInstall ||
+    (typeof awaitInstall === 'function' ? awaitInstall(view) : awaitInstall) ||
     (view.status === 'ready' && [view.slack, ...(view.slack.teams ?? [])].some(awaitsInstall))
   useEffect(
     () => (ref && following ? follow(ref, returnUrl) : undefined),

@@ -9411,8 +9411,7 @@
             "title": "Style des cartes",
             "copy": "Choisissez l'apparence des cartes d'espace de travail dans la barre latérale.",
             "ariaLabel": "Style des cartes",
-            "classic": "Classique",
-            "experimental": "Expérimental"
+            "classic": "Classique"
           },
           "appRail": {
             "title": "Barre d'application",
@@ -15386,7 +15385,6 @@
             "a6eda33521": "Titre de {{value0}}",
             "02d8c04339": "Générer les détails de {{value0}} avec l'IA",
             "aee92f8684": "Générer",
-            "e868cec4e1": "Génération…",
             "b355e740b2": "Arrêter la génération des détails de {{value0}}",
             "e1970d327d": "Nouvelle {{value0}}",
             "f4c766f1ca": "Choisissez l'agent et le modèle de commande pour cette exécution.",
@@ -22336,6 +22334,15 @@
         "timelineTerminal": "Parcourir la chronologie de la session dans le terminal",
         "exportTerminal": "Exporter la session dans le terminal"
       },
+      "modelDescriptions": {
+        "grok_4_7": "Le dernier modèle de pointe de xAI",
+        "grok_4_6": "Le précédent modèle de pointe de xAI",
+        "grok_4_5": "Un ancien modèle de pointe de xAI",
+        "fable": "Le plus performant pour les tâches les plus difficiles et longues",
+        "opus": "Idéal pour les tâches complexes du quotidien",
+        "sonnet": "Efficace pour les tâches courantes",
+        "haiku": "Le plus rapide pour des réponses immédiates"
+      },
       "transcript": {
         "imageFallback": "Image"
       },
@@ -25012,24 +25019,16 @@
       "collapse": "Réduire {{title}}",
       "expand": "Développer {{title}}"
     },
-    "worktreeCardsUpdateNotice": {
-      "newLabel": "Nouveau",
-      "title": "Cartes des worktrees",
-      "exampleChildren": "1 enfant",
-      "statusCaption": "Le titre signale les agents qui ont besoin de vous",
-      "childrenCaption": "Les parents résument leurs worktrees enfants",
-      "unreadCaption": "<label>Point bleu :</label> non lu",
-      "dismiss": "Ignorer"
-    },
     "worktreeCardsIntroNotice": {
-      "title": "Essayez les nouvelles cartes",
+      "title": "Nouveau style de carte disponible",
       "dismiss": "Pas maintenant",
-      "body": "Statut des agents, points non lus et résumés des enfants sur chaque carte.",
-      "switchBack": "Revenez en arrière à tout moment dans <path>Options des espaces de travail › Style des cartes</path>",
+      "body": "Aperçu en direct dans votre barre latérale.",
       "switchLabel": "Style des cartes",
       "classic": "Classique",
+      "current": "Actuel",
       "new": "Nouveau",
       "keep": "Garder le nouveau",
+      "keepCurrent": "Garder l’actuel",
       "useClassic": "Utiliser le classique",
       "laterToast": "Essayez les nouvelles cartes à tout moment depuis Options des espaces de travail › Style des cartes",
       "saveFailedToast": "Impossible d'enregistrer le style des cartes. Réessayez.",
@@ -30259,7 +30258,9 @@
         "off": "Désactivé",
         "suggested": "Suggéré · {{when}}",
         "contact": "Lui permettre de contacter {{host}}",
-        "files": "Fichiers : {{count}}",
+        "files_one": "{{count}} fichier",
+        "files_many": "{{count}} fichiers",
+        "files_other": "{{count}} fichiers",
         "flagLine": "{{flag}}, ligne {{line}}",
         "byline": "{{who}} · {{date}} · Non vérifié",
         "someone": "Quelqu’un",
@@ -31543,6 +31544,7 @@
     "devinProduct": "Devin CLI",
     "codebuddyProduct": "CodeBuddy Code",
     "antigravityProduct": "Antigravity CLI",
+    "dshProduct": "DeepSeek Harness",
     "commandCopied": "Commande copiée",
     "commandNotCopied": "Impossible de copier la commande",
     "copyCommand": "Copier",

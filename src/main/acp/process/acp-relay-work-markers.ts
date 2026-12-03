@@ -14,12 +14,19 @@ import { ACP_SESSION_UPDATE_METHODS } from './acp-session-update-fields'
  * prompt steering overlaps wire prompts, which single-prompt relay floors do not adopt.
  */
 export function acpSpecRelays(
-  spec: Pick<AcpLaunchSpec, 'privateTempDirectory' | 'signIn' | 'launchAccount'> & {
+  spec: Pick<
+    AcpLaunchSpec,
+    'privateTempDirectory' | 'signIn' | 'launchAccount' | 'sharedServer'
+  > & {
     dialect?: Pick<AcpDialect, 'promptSteers'>
   }
 ): boolean {
   return (
-    !spec.privateTempDirectory && !spec.signIn && !spec.launchAccount && !spec.dialect?.promptSteers
+    !spec.privateTempDirectory &&
+    !spec.signIn &&
+    !spec.launchAccount &&
+    !spec.sharedServer &&
+    !spec.dialect?.promptSteers
   )
 }
 

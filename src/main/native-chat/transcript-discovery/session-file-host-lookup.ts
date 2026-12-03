@@ -1,0 +1,80 @@
+import { forEachSessionFile } from '../../ai-vault/discovery/session-scanner-discovery'
+import {
+  COMPRESSED_ROLLOUT_SUFFIX,
+  preferPlainRolloutTwin,
+  rolloutTwinPath
+} from '../../codex/history/rollouts/codex-rollout-compressed-twin'
+import { findCopilotSessionTranscript } from '../../copilot/copilot-transcript-import'
+import { findGrokChatHistoryBySessionId } from '../../../shared/agent-hook-listener/providers/grok/grok-session-paths'
+import { findGrokAgentHostTranscriptBySessionId } from '../../../shared/agent-hook-listener/providers/grok/grok-agent-host-paths'
+import { findClaudeSessionFile } from './session-file-resolver-claude-probe'
+import { SESSION_FILE_ID_LAYOUTS, type SessionIdLookupAgent } from './session-file-id-layouts'
+
+export type HostSessionLookupOptions = {
+  cwd?: string
+  signal?: AbortSignal
+  strictErrors?: boolean
+  includeCompressed?: boolean
+}
+
+export async function findHostSessionFile(
+  agent: SessionIdLookupAgent,
+  root: string,
+  sessionId: string,
+  options: HostSessionLookupOptions
+): Promise<string | null> {
+  const { signal, strictErrors } = options
+  if (agent === 'grok-agent-host' || (agent === 'grok' && !strictErrors)) {
+    // Bound main-thread work with direct-layout async lookup rather than a recursive scan.
+    signal?.throwIfAborted()
+    const findBySessionId =
+      agent === 'grok' ? findGrokChatHistoryBySessionId : findGrokAgentHostTranscriptBySessionId
+    const history = await findBySessionId(root, sessionId)
+    signal?.throwIfAborted()
+    return history
+  }
+  if (agent === 'claude') {
+    return findClaudeSessionFile(root, sessionId, options)
+  }
+  if (agent === 'copilot') {
+    signal?.throwIfAborted()
+    return findCopilotSessionTranscript(root, sessionId)
+  }
+  const { fileMatchesId, directoryPredicate } = SESSION_FILE_ID_LAYOUTS[agent]
+  const wanted = (id: string): boolean => id === sessionId
+  const compressed = agent === 'codex' && options.includeCompressed === true
+  // An id names one file, so the walk stops at the first match through its own abort reason.
+  const found = new AbortController()
+  let hit: string | null = null
+  try {
+    // The walk handles missing roots; synchronous existence probes would block the main thread.
+    await forEachSessionFile(
+      root,
+      agent,
+      [],
+      {
+        extensions: new Set(compressed ? ['.jsonl', COMPRESSED_ROLLOUT_SUFFIX] : ['.jsonl']),
+        filePredicate: (path) =>
+          path.endsWith(COMPRESSED_ROLLOUT_SUFFIX)
+            ? path.endsWith(`.jsonl${COMPRESSED_ROLLOUT_SUFFIX}`) &&
+              fileMatchesId(rolloutTwinPath(path), sessionId)
+            : fileMatchesId(path, sessionId),
+        directoryPredicate: directoryPredicate
+          ? (name, depth) => directoryPredicate(name, depth, wanted)
+          : undefined,
+        signal: signal ? AbortSignal.any([signal, found.signal]) : found.signal,
+        strictErrors
+      },
+      (path) => {
+        hit ??= path
+        found.abort()
+      }
+    )
+  } catch (error) {
+    if (hit === null || signal?.aborted) {
+      throw error
+    }
+  }
+  signal?.throwIfAborted()
+  return hit && preferPlainRolloutTwin(hit)
+}
