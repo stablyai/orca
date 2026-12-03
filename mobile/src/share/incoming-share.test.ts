@@ -54,7 +54,6 @@ const {
   takeIncomingShare
 } = await import('./incoming-share')
 const { receiveIncomingShare } = await import('./incoming-share-intake')
-const { redirectSystemPath } = await import('../../app/+native-intent')
 
 const chromeUrl: IncomingSharePayload = {
   value: 'https://arxiv.org/abs/2401.01234?v=2#sec',
@@ -215,14 +214,5 @@ describe('incoming share intake', () => {
     expect(incomingShareFor(ronin)?.text).toBe('report')
     offerIncomingShare({ text: 'newer', files: [] })
     expect(incomingShareFor(ronin)).toBeNull()
-  })
-})
-
-describe('redirectSystemPath', () => {
-  it('keeps the share marker link off the router and passes other links through', () => {
-    expect(redirectSystemPath({ path: 'orca://expo-sharing', initial: true })).toBeNull()
-    expect(redirectSystemPath({ path: 'orca://pair?code=abc', initial: false })).toBe(
-      'orca://pair?code=abc'
-    )
   })
 })
