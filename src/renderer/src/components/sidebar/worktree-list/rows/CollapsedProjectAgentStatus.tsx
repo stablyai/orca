@@ -27,16 +27,23 @@ function collapsedStatusId(rowKey: string): string {
 
 /**
  * The project header's accessible name, plus a description naming the collapsed status text, so the
- * status is announced on keyboard focus even when the name carries a host.
+ * status is announced on keyboard focus even when the name carries a host. The status text sits
+ * inside the header, so a collapsed header names itself explicitly; otherwise the status would be
+ * read once in the name and again in the description.
  */
 export function projectHeaderAriaProps(
   row: GroupHeaderRow,
   label: string,
   hostContext: { label: string } | undefined
 ): { 'aria-label'?: string; 'aria-describedby'?: string } {
+  const describesStatus = row.collapsedWorktreeIdentities !== undefined
   return {
-    'aria-label': hostContext ? `${label} — ${hostContext.label}` : undefined,
-    'aria-describedby': row.collapsedWorktreeIdentities ? collapsedStatusId(row.key) : undefined
+    'aria-label': hostContext
+      ? `${label} — ${hostContext.label}`
+      : describesStatus
+        ? label
+        : undefined,
+    'aria-describedby': describesStatus ? collapsedStatusId(row.key) : undefined
   }
 }
 
