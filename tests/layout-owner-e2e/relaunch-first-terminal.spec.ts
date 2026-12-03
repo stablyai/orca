@@ -110,7 +110,7 @@ async function traceTabs(page: Page, label: string): Promise<void> {
 
 // The editor-only workspace's file also opens read-only, then again for editing: a relaunch
 // restores it editable, as the reopen left it.
-for (const round of [1, 2, 3, 4, 5, 6]) {
+for (const round of Array.from({ length: 20 }, (_, index) => index + 1)) {
   test(`a relaunch seeds only a workspace that was never opened (trace ${round})`, async ({
     testRepoPath
   }, testInfo) => {
