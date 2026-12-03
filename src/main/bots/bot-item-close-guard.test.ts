@@ -328,7 +328,7 @@ describe('bot item close guard', () => {
     expect(store.getStatus(item.uid)).toBe('working')
   })
 
-  it('coalesces concurrent PR refreshes across callers and caps aggregate concurrency at 3', async () => {
+  it('coalesces concurrent PR refreshes across callers and caps aggregate concurrency at 3 during slot handoff', async () => {
     const links = Array.from({ length: 10 }, (_, i) => ({
       kind: 'pr' as const,
       ref: `stablyai/orca#${1000 + i}`,
@@ -337,11 +337,12 @@ describe('bot item close guard', () => {
     let calls = 0
     let active = 0
     let peak = 0
+    const pending: (() => void)[] = []
     const sharedRefresher: LivePrRefresher = async (ref) => {
       calls += 1
       active += 1
       peak = Math.max(peak, active)
-      await new Promise((resolve) => setTimeout(resolve, 10))
+      await new Promise<void>((resolve) => pending.push(resolve))
       active -= 1
       const num = Number(ref.split('#')[1])
       return {
@@ -352,11 +353,79 @@ describe('bot item close guard', () => {
         title: `PR ${num}`
       }
     }
-    const results = await Promise.all(
+    const batch = Promise.all(
       Array.from({ length: 12 }, () => inspectBotItemCloseGuard(links, sharedRefresher))
     )
-    expect(calls).toBe(10)
-    expect(peak).toBeLessThanOrEqual(3)
+    expect(pending).toHaveLength(3)
+    // Release one active slot and synchronously admit a new PR before microtasks run:
+    // direct slot handoff keeps aggregate concurrency <= 3 instead of letting both run.
+    pending.shift()!()
+    const racingCaller = inspectBotItemCloseGuard(
+      [{ kind: 'pr', ref: 'stablyai/orca#2000', pr: null }],
+      sharedRefresher
+    )
+    while (pending.length > 0) {
+      pending.shift()!()
+      await Promise.resolve()
+      await Promise.resolve()
+    }
+    const [results, racing] = await Promise.all([batch, racingCaller])
+    expect(calls).toBe(11)
+    expect(peak).toBe(3)
     expect(results.every((r) => r.openWork.pullRequests.length === 0)).toBe(true)
+    expect(racing.openWork.pullRequests).toHaveLength(0)
+  })
+
+  it('catches synchronous throws in a PR refresher without leaking pool slots', async () => {
+    let calls = 0
+    const flakyRefresher: LivePrRefresher = (ref) => {
+      calls += 1
+      if (ref.endsWith('#1')) {
+        throw new Error('sync boom')
+      }
+      return Promise.resolve({
+        ref,
+        number: 2,
+        url: 'https://github.com/stablyai/orca/pull/2',
+        state: 'merged',
+        title: 'PR 2'
+      })
+    }
+    const res = await inspectBotItemCloseGuard(
+      [
+        { kind: 'pr', ref: 'stablyai/orca#1', pr: null },
+        { kind: 'pr', ref: 'stablyai/orca#2', pr: null }
+      ],
+      flakyRefresher
+    )
+    expect(calls).toBe(2)
+    expect(res.openWork.pullRequests).toHaveLength(0)
+  })
+
+  it('readCloseGuardLinkViews skips worker task report reads while full readLinkedWorkers keeps them', async () => {
+    const task = db.createTask({ runId: 'run_legacy_local', spec: 'Work on PR' })
+    const { dispatch } = db.createStartingWorkerDispatch({
+      creator: { kind: 'system' },
+      maxDepth: 10,
+      taskId: task.id,
+      startOptions: { agent: 'codex' }
+    })
+    db.completeDispatch(dispatch.id)
+    db.updateTaskStatus(
+      task.id,
+      'completed',
+      JSON.stringify({ subject: 'Done', body: 'x'.repeat(4096) })
+    )
+
+    const h = createHarness()
+    const item = h.addItem('Completed worker', [{ kind: 'dispatch', ref: dispatch.id }])
+    const rawLinks = store.links(item.uid)
+    const guardViews = await h.context.runtime.botItems.join.readCloseGuardLinkViews(rawLinks)
+    expect(guardViews[0]).toMatchObject({ kind: 'dispatch', report: null })
+    const fullViews = await h.context.runtime.botItems.views([item])
+    expect(fullViews[0]?.links[0]).toMatchObject({
+      kind: 'dispatch',
+      report: { subject: 'Done' }
+    })
   })
 })

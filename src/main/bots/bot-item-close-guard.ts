@@ -1,10 +1,12 @@
 // Guards bot item closes against dropping open PRs, live workers, or active waits.
+import { z } from 'zod'
 import {
   botItemPrUrl,
   parseBotItemPrRef,
   type BotItemLinkView,
   type BotItemPullRequest
 } from '../../shared/bots/bot-items'
+import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import {
   botItemOpenWork,
   hasBotItemOpenWork,
@@ -19,6 +21,17 @@ import type { BotItemRecord } from './bot-items-schema'
 const PR_TIMEOUT_MS = 8_000
 const PR_CONCURRENCY = 3
 const PR_MAX_REFRESHES = 10
+
+const GitHubPullSchema = lazyZodSchema(() =>
+  z.object({
+    merged: z.boolean().nullish(),
+    merged_at: z.string().nullish(),
+    state: z.string().nullish(),
+    draft: z.boolean().nullish(),
+    html_url: z.string().nullish(),
+    title: z.string().nullish()
+  })
+)
 
 export type OptionalGitHubCacheStore = Pick<HostPRCacheStore, 'getGitHubCache'> &
   Partial<Pick<HostPRCacheStore, 'setGitHubCache'>>
@@ -55,13 +68,20 @@ function runCoalescedPrRefresh(
   const promise = (async () => {
     if (pool.active >= PR_CONCURRENCY) {
       await new Promise<void>((resolve) => pool.queue.push(resolve))
+    } else {
+      pool.active += 1
     }
-    pool.active += 1
     try {
-      return await refreshPr(ref).catch(() => null)
+      return await refreshPr(ref)
+    } catch {
+      return null
     } finally {
-      pool.active -= 1
-      pool.queue.shift()?.()
+      const next = pool.queue.shift()
+      if (next) {
+        next()
+      } else {
+        pool.active -= 1
+      }
     }
   })().finally(() => {
     pool.inFlight.delete(key)
@@ -126,26 +146,17 @@ export async function fetchLiveBotItemPrState(
       ['api', `repos/${owner}/${repo}/pulls/${parsed.number}`],
       { host: 'github.com', timeout: PR_TIMEOUT_MS, idempotent: true }
     )
-    const raw: unknown = JSON.parse(stdout)
-    if (typeof raw !== 'object' || raw === null) {
+    const parsedBody = GitHubPullSchema.safeParse(JSON.parse(stdout))
+    if (!parsedBody.success) {
       return null
     }
-    const mergedAt = Reflect.get(raw, 'merged_at')
-    const rawState = Reflect.get(raw, 'state')
+    const data = parsedBody.data
     const merged =
-      Reflect.get(raw, 'merged') === true || (typeof mergedAt === 'string' && mergedAt.length > 0)
-    const closed = typeof rawState === 'string' && rawState.toLowerCase() === 'closed'
-    const state = merged
-      ? 'merged'
-      : closed
-        ? 'closed'
-        : Reflect.get(raw, 'draft') === true
-          ? 'draft'
-          : 'open'
-    const rawUrl = Reflect.get(raw, 'html_url')
-    const rawTitle = Reflect.get(raw, 'title')
-    const url = typeof rawUrl === 'string' && rawUrl ? rawUrl : (botItemPrUrl(ref) ?? ref)
-    const title = typeof rawTitle === 'string' && rawTitle ? rawTitle : null
+      data.merged === true || (typeof data.merged_at === 'string' && data.merged_at.length > 0)
+    const closed = typeof data.state === 'string' && data.state.toLowerCase() === 'closed'
+    const state = merged ? 'merged' : closed ? 'closed' : data.draft === true ? 'draft' : 'open'
+    const url = data.html_url || botItemPrUrl(ref) || ref
+    const title = data.title || null
     const found: LivePrCheckResult = { ref, number: parsed.number, url, state, title }
     updateCachedPrState(cacheStore, found, now())
     return found
