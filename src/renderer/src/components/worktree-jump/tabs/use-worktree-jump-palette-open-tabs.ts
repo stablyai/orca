@@ -16,13 +16,7 @@ import { createWorkspaceTabPaletteIndex } from '@/lib/workspace/search/tabs/work
 import { searchWorkspaceTabs } from '@/lib/workspace/search/tabs/workspace-tab-palette-results'
 import { comparePaletteRankedItems } from '@/lib/workspace/search/palette/cmd-j-section-leadership'
 import { getPaletteWorktreeIdentity } from '@/lib/workspace/search/palette-repo-resolution'
-import type {
-  BrowserPaletteItem,
-  OpenTabPaletteItem,
-  SimulatorPaletteItem,
-  WorkspaceTabPaletteItem,
-  WorktreePaletteItem
-} from '../worktree-jump-palette-model'
+import type { WorktreePaletteItem } from '../worktree-jump-palette-model'
 import type { WorktreeJumpPaletteOpenTabsInput } from './worktree-jump-palette-open-tabs-input'
 import { encodePaletteIdentity } from '../../../../../shared/palette-match/palette-ranking'
 import {
@@ -34,6 +28,7 @@ import {
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import { useStructuredChatTabNames } from '@/runtime/native-chat/naming/structured-chat-name-observation'
 import { useTranslate } from '@/i18n/use-translate'
+import { usePaletteLiveTitleUpdates } from './use-palette-live-title-updates'
 
 const EMPTY_BROWSER_PAGE_ENTRIES: SearchableBrowserPage[] = []
 const EMPTY_SIMULATOR_TAB_ENTRIES: SearchableSimulatorTab[] = []
@@ -77,6 +72,7 @@ export function useWorktreeJumpPaletteOpenTabs({
   const t = useTranslate()
   const languageRevision = useUiLanguageRevision()
   const chatNames = useStructuredChatTabNames()
+  const liveTitleUpdates = usePaletteLiveTitleUpdates(paletteStatusInputsActive)
   const browserPageEntries = useMemo<SearchableBrowserPage[]>(() => {
     if (!paletteStatusInputsActive) {
       return EMPTY_BROWSER_PAGE_ENTRIES
@@ -169,32 +165,35 @@ export function useWorktreeJumpPaletteOpenTabs({
     if (!buildWorkspaceTabEntries) {
       return EMPTY_WORKSPACE_TAB_ENTRIES
     }
-    return buildWorkspaceTabEntries({
-      worktrees: browserSortedWorktrees,
-      ownershipWorktrees: workspaces,
-      repoMap,
-      repoMapByHostIdentity: repoByHostIdentity,
-      worktreeOrder,
-      unifiedTabsByWorktree,
-      tabsByWorktree,
-      openFiles,
-      agentStatusByPaneKey,
-      sleepingAgentSessionsByPaneKey,
-      activeGroupIdByWorktree,
-      groupsByWorktree,
-      activeWorktreeId,
-      activeWorkspaceExecutionHostId,
-      activeTabType,
-      activeTabId,
-      activeTabIdByWorktree,
-      activeFileId,
-      activeFileIdByWorktree,
-      activeTabTypeByWorktree,
-      generatedTitlesEnabled: settings?.tabAutoGenerateTitle === true,
-      chatNames,
-      terminalLayoutsByTabId,
-      paneForegroundAgentByPaneKey
-    })
+    return buildWorkspaceTabEntries(
+      {
+        worktrees: browserSortedWorktrees,
+        ownershipWorktrees: workspaces,
+        repoMap,
+        repoMapByHostIdentity: repoByHostIdentity,
+        worktreeOrder,
+        unifiedTabsByWorktree,
+        tabsByWorktree,
+        openFiles,
+        agentStatusByPaneKey,
+        sleepingAgentSessionsByPaneKey,
+        activeGroupIdByWorktree,
+        groupsByWorktree,
+        activeWorktreeId,
+        activeWorkspaceExecutionHostId,
+        activeTabType,
+        activeTabId,
+        activeTabIdByWorktree,
+        activeFileId,
+        activeFileIdByWorktree,
+        activeTabTypeByWorktree,
+        generatedTitlesEnabled: settings?.tabAutoGenerateTitle === true,
+        chatNames,
+        terminalLayoutsByTabId,
+        paneForegroundAgentByPaneKey
+      },
+      liveTitleUpdates.dirtyWorktrees
+    )
   }, [
     buildWorkspaceTabEntries,
     activeFileId,
@@ -220,7 +219,8 @@ export function useWorktreeJumpPaletteOpenTabs({
     tabsByWorktree,
     terminalLayoutsByTabId,
     unifiedTabsByWorktree,
-    worktreeOrder
+    worktreeOrder,
+    liveTitleUpdates.dirtyWorktrees
   ])
   const workspaceTabMatches = useMemo(
     () =>
@@ -269,19 +269,16 @@ export function useWorktreeJumpPaletteOpenTabs({
       )
     )
   }, [hasQuery, hidesPaletteWorkspace, resolveWorktree, worktreeMatches])
-  const browserItems = useMemo<BrowserPaletteItem[]>(
-    () => buildBrowserPaletteItems(browserMatches),
-    [browserMatches]
-  )
-  const simulatorItems = useMemo<SimulatorPaletteItem[]>(
+  const browserItems = useMemo(() => buildBrowserPaletteItems(browserMatches), [browserMatches])
+  const simulatorItems = useMemo(
     () => buildSimulatorPaletteItems(simulatorMatches),
     [simulatorMatches]
   )
-  const workspaceTabItems = useMemo<WorkspaceTabPaletteItem[]>(
+  const workspaceTabItems = useMemo(
     () => buildWorkspaceTabPaletteItems(workspaceTabMatches),
     [workspaceTabMatches]
   )
-  const openTabItems = useMemo<OpenTabPaletteItem[]>(
+  const openTabItems = useMemo(
     () => buildOpenTabPaletteItems({ browserItems, simulatorItems, workspaceTabItems }),
     [browserItems, simulatorItems, workspaceTabItems]
   )

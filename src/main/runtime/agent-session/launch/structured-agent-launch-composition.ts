@@ -1,7 +1,11 @@
 // Compose shared admission, cwd, environment, visuals and child sealing; agent parts add only agent-specific inputs and never set cwd/sealed env.
 
-import type { ReadOnlySessionMode } from '../../../bots/bot-look-around-policy'
+import { toolFreeSession, type ReadOnlySessionMode } from '../../../bots/bot-look-around-policy'
 import { SessionMcpTools } from '../../../mcp-servers/session-mcp-tools'
+import {
+  pinProviderRelayFront,
+  takeProviderRelayFrontRefused
+} from '../../../provider-relay/provider-relay-front-pins'
 import type { AgentSessionJournalIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentChatPermissionChoice } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
@@ -18,7 +22,7 @@ import { resolveAgentSessionLaunchDirectory } from './agent-session-launch-direc
 import type { AgentSessionRecordStore } from '../records/agent-session-record-store'
 import type { StructuredAgentAdapterContext } from '../installation/structured-agent-runtime-registration-types'
 import {
-  sealStructuredSessionChild,
+  sealStructuredSessionChildAsync,
   STRUCTURED_CHILD_ENV_TO_DELETE
 } from '../environment/structured-session-child-env'
 import { type LinkedSkills, NO_LINKED_SKILLS } from '../../../native-chat/native-chat-skill-roots'
@@ -56,7 +60,10 @@ export type StructuredAgentLaunchSources = {
   /** The MCP servers Orca adds to the session: a bot's own, and the host's list; absent adds none. */
   resolveToolServers?: (
     record: AgentSessionRecord,
-    launchDirectory: string
+    launchDirectory: string,
+    /** The launch's agent runs under the terminal daemon, so its tools may reach a daemon front. */
+    relays: boolean,
+    spawnToken?: string
   ) => Promise<SessionMcpTools>
   /** A bot's linked-skills folder and the projects in it, scanned for this launch; absent: none. */
   resolveLinkedSkills?: (record: AgentSessionRecord) => Promise<LinkedSkills>
@@ -78,8 +85,9 @@ export type StructuredAgentLaunchBasis = {
   visuals(): Promise<NativeChatVisualsLaunch | null>
   /** Null when there are none. A resumed conversation keeps the ones it started with, in both agents. */
   instructions(linkedSkills?: string | null): Promise<string | null>
-  /** The MCP servers Orca adds (a bot's own and the host's list); none for a read-only session. */
-  toolServers(): Promise<SessionMcpTools>
+  /** The MCP servers Orca adds (a bot's own and the host's list); none for a read-only session.
+   *  `relays`: the part starts this launch's agent under the terminal daemon; the first call decides. */
+  toolServers(relays?: boolean): Promise<SessionMcpTools>
   /** The bot's linked-skills folder the chat loads beside the agent's own; none for any other chat. */
   linkedSkills(): Promise<LinkedSkills>
   /** After launch, when the agent turned the linked skill roots down. */
@@ -91,6 +99,9 @@ export type StructuredAgentLaunchBasis = {
   permissionMode?: AgentChatPermissionChoice
   /** The session may only read: the agent's part adds its own enforcement of this mode. */
   readOnly: ReadOnlySessionMode | null
+  /** The run needs no tools (`toolFreeSession`): it gets no skills either, and a part that can't
+   *  turn tools off refuses every request and stops the run at its first tool call. */
+  toolFree: boolean
 }
 
 export type StructuredLaunchRequest = {
@@ -139,9 +150,10 @@ export type StructuredAgentLaunchReader<L> = (
   identity: AgentSessionJournalIdentity
 ) => Promise<ComposedStructuredLaunch<L>>
 
-function once<T>(read: () => T): () => T {
+/** The first call's arguments decide. */
+function once<A extends unknown[], T>(read: (...args: A) => T): (...args: A) => T {
   let result: { value: T } | null = null
-  return () => (result ??= { value: read() }).value
+  return (...args) => (result ??= { value: read(...args) }).value
 }
 
 function admittedRecord(
@@ -178,11 +190,19 @@ async function composedPart<L>(
   sources: StructuredAgentLaunchSources,
   part: StructuredAgentLaunchPartResolver<L>,
   identity: AgentSessionJournalIdentity,
-  permissionMode?: AgentChatPermissionChoice
+  permissionMode: AgentChatPermissionChoice | undefined,
+  /** The launch attempt, whose front pin is its own; absent for a read of the launch (a
+   *  conversation copy): no front, and the chat's own launch's pin stays. */
+  spawnToken: string | undefined
 ): Promise<StructuredAgentLaunchPart<L> & { cwd: string }> {
+  const read = spawnToken === undefined
   const record = admittedRecord(definition, sources.store, identity.sessionId)
   const launchEnv = once(() => sources.resolveAgentLaunchEnv?.(definition.agent) ?? {})
   const launchDirectory = once(() => resolveAgentSessionLaunchDirectory(sources, record))
+  // The launch after one refused its daemon front gets its tools at the app's own address.
+  const mayFront = !read && !takeProviderRelayFrontRefused(record.sessionId)
+  const pin = (front: string | null) =>
+    !read && pinProviderRelayFront({ chatKey: record.sessionId, spawnToken }, front)
   const readEnvironments = () => ({
     base: once(sources.resolveBaseEnvironment),
     agent: once(() => sources.resolveAgentEnvironment(definition.agent))
@@ -190,6 +210,7 @@ async function composedPart<L>(
   let environments = readEnvironments()
   const refresh = sources.refreshAfterMissingProgram
   const readOnly = sources.readOnlySession?.(record.sessionId) ?? null
+  const toolFree = toolFreeSession(readOnly)
   const basis: StructuredAgentLaunchBasis = {
     record,
     launchDirectory,
@@ -215,13 +236,20 @@ async function composedPart<L>(
             : linkedSkills)())
     })(),
     // A read-only session gets none: Look around keeps every tool off.
-    toolServers: once(async () =>
-      readOnly || !sources.resolveToolServers
-        ? SessionMcpTools.none
-        : sources.resolveToolServers(record, await launchDirectory())
-    ),
-    linkedSkills: once(
-      async () => (await sources.resolveLinkedSkills?.(record)) ?? NO_LINKED_SKILLS
+    toolServers: once(async (relays: boolean = false) => {
+      const cwd = await launchDirectory()
+      const tools =
+        readOnly || !sources.resolveToolServers
+          ? SessionMcpTools.none
+          : await sources.resolveToolServers(record, cwd, relays && mayFront, spawnToken)
+      // An agent given a daemon start's tool front may only run under that start.
+      pin(tools.front)
+      return tools
+    }),
+    linkedSkills: once(async () =>
+      toolFree
+        ? NO_LINKED_SKILLS
+        : ((await sources.resolveLinkedSkills?.(record)) ?? NO_LINKED_SKILLS)
     ),
     linkedSkillsRefused: (linkedSkills) =>
       sources.reportLinkedSkills?.(record.sessionId, linkedSkills),
@@ -236,8 +264,11 @@ async function composedPart<L>(
       : {}),
     // Ask, whatever the chat chose: the agent's part answers its asks from the read-only allow-list.
     ...(readOnly ? { permissionMode: 'ask' as const } : permissionMode ? { permissionMode } : {}),
-    readOnly
+    readOnly,
+    toolFree
   }
+  // A launch that resolves no tools leaves no earlier launch's pin behind.
+  pin(null)
   await sources.prepareLaunch?.(record, await launchDirectory())
   const composed = await part(basis, identity)
   return {
@@ -255,15 +286,15 @@ export function composeStructuredLaunch<L>(
 ): StructuredAgentLaunchResolver<L> {
   return async ({ identity, spawnToken, permissionMode }) => {
     const { launch, cwd, env, inheritedEnvToDelete, cliRuntimeCommand, commandEnv } =
-      await composedPart(definition, sources, part, identity, permissionMode)
-    admittedRecord(definition, sources.store, identity.sessionId)
-    const child = sealStructuredSessionChild({
+      await composedPart(definition, sources, part, identity, permissionMode, spawnToken)
+    const child = await sealStructuredSessionChildAsync({
       sessionId: identity.sessionId,
       spawnToken,
       env,
       inheritedEnvToDelete,
       ...(cliRuntimeCommand ? { cliRuntimeCommand } : {})
     })
+    admittedRecord(definition, sources.store, identity.sessionId)
     return {
       ...launch,
       cwd,
@@ -284,7 +315,9 @@ export function composeStructuredLaunchRead<L>(
       definition,
       sources,
       part,
-      identity
+      identity,
+      undefined,
+      undefined
     )
     admittedRecord(definition, sources.store, identity.sessionId)
     return { ...launch, cwd, env, envToDelete: [...inheritedEnvToDelete] }

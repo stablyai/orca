@@ -16,6 +16,11 @@ import type { TuiAgent } from '../../shared/agent-launch/catalog/tui-agent'
 import type { SetupTrustMismatch } from '../../shared/worktree/create-types'
 import type { AgentLaunchParams } from '../../shared/rpc-contract/agent-launch/agent-launch-params'
 import { toAgentLaunchPreferences } from '../../shared/agent-launch/choices/agent-launch-preferences'
+import {
+  isStructuredOnlyWorkerLaunchPreferences,
+  structuredOnlyModelLaunchRefusal
+} from '../../shared/agent-launch/choices/agent-launch-model-preferences'
+import { OrchestrationError } from '../runtime/orchestration/orchestration-error'
 import { assertOpenCodeModelLaunchPreferencesAbsent } from '../opencode/model-launch/opencode-model-startup-plan'
 
 /** Inject creation so orchestration can add subscriptions without duplicating launch sequencing. */
@@ -49,6 +54,8 @@ export type AgentLaunchSurfaceFactory = {
     viewMode?: 'terminal' | 'chat'
     /** Account routing overrides merged over the agent environment. */
     accountEnv?: Readonly<Record<string, string>>
+    /** The launch's caller gave up: the terminal does not spawn. */
+    signal?: AbortSignal
   }): Promise<{
     handle: string
     /** Omit when the runtime reports no pane; never invent one. */
@@ -61,7 +68,7 @@ export type AgentLaunchSurfaceFactory = {
   deliverTerminalPrompt?(args: {
     handle: string
     agent: TuiAgent
-    /** Reused terminals have no fresh launch readiness signal to await. */
+    /** False for a reused terminal; the surface still awaits the composer of a launch that is starting. */
     freshLaunch: boolean
     terminalCreation?: RuntimeTerminalCreate
     prompt: AgentLaunchPrompt
@@ -133,12 +140,31 @@ function terminalLaunchOptions(intent: Pick<AgentLaunchIntent, 'sessionOptions' 
   return intent.sessionOptions ?? intent.chatOptions
 }
 
-/** Refuses, before anything exists, an OpenCode terminal its host cannot verify, read as that
- *  terminal will receive it, after the shared preflight determines the actual route. */
+function hasExplicitModelOrEffortOption(
+  options: Readonly<Record<string, unknown>> | undefined
+): boolean {
+  return (
+    (typeof options?.model === 'string' && options.model.trim().length > 0) ||
+    (typeof options?.effort === 'string' && options.effort.trim().length > 0)
+  )
+}
+
+/** Refuses, before anything exists, a terminal launch whose model/effort cannot reach its CLI,
+ *  read as that terminal will receive it, after the shared preflight determines the actual route. */
 export function assertTerminalLaunchAdmissible(
   intent: AgentLaunchIntent | AgentLaunchParams,
   mode: AgentLaunchMode
 ): void {
+  if (
+    mode === 'terminal' &&
+    isStructuredOnlyWorkerLaunchPreferences(intent.agent) &&
+    hasExplicitModelOrEffortOption(intent.sessionOptions)
+  ) {
+    throw new OrchestrationError(
+      'capability_unsupported',
+      structuredOnlyModelLaunchRefusal(intent.agent)
+    )
+  }
   if (intent.reuseTerminal || intent.target.kind === 'create-worktree') {
     const options = mode === 'terminal' ? terminalLaunchOptions(intent) : intent.sessionOptions
     const preferences = toAgentLaunchPreferences(options, intent.agent)

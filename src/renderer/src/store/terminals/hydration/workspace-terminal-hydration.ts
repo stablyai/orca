@@ -45,10 +45,11 @@ export function createWorkspaceTerminalHydrationActions(
         : null
       const ownershipTransfersByTabId = new Map<string, TerminalLayoutPtyOwnershipTransfer[]>()
       set((s) => {
+        const priorWorktreesByRepo = s.worktreesByRepo
         const runtimeSessionPlaceholders = buildRuntimeSessionPlaceholders({
           repos: s.repos,
           runtimeHostIdByWorkspaceSessionKey: options?.runtimeHostIdByWorkspaceSessionKey ?? {},
-          worktreesByRepo: s.worktreesByRepo
+          worktreesByRepo: priorWorktreesByRepo
         })
         const validWorktreeIds = buildValidWorktreeIdsForSessionHydration(
           {
@@ -168,6 +169,8 @@ export function createWorkspaceTerminalHydrationActions(
           repos: runtimeSessionPlaceholders.repos,
           tabsByWorktree,
           worktreesByRepo,
+          // Placeholder rows need a rank; the sidebar sort only recomputes on an epoch bump.
+          ...(worktreesByRepo === priorWorktreesByRepo ? {} : { sortEpoch: s.sortEpoch + 1 }),
           // Prune focus recency only after hydration in App.tsx; SSH listings may still be arriving.
           lastVisitedAtByWorktreeId: session.lastVisitedAtByWorktreeId ?? {},
           // Missing write-once markers mean an older writer, not that defaults were never applied (#18117).

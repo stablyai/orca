@@ -5,7 +5,19 @@ import {
 import type { StructuredAgentSessionAdapter } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
 import type { AcpStructuredSession } from '../session/acp-structured-session-contract'
-import { acpRunningPermission } from '../options/acp-live-permission-mode'
+import {
+  acpModeTakesLive,
+  acpPermissionPickVersion,
+  acpRunningPermission
+} from '../options/acp-live-permission-mode'
+import {
+  acpDeferredPermissionHooks,
+  applyAcpPermissionModeWithDeferral,
+  flushDeferredAcpPermissionMode,
+  hasDeferredAcpPermissionMode,
+  type AcpDeferredPermissionHooks
+} from '../options/acp-deferred-permission-mode'
+import type { AcpStructuredSessionAdapterDeps } from '../session/acp-structured-session-adapter-deps'
 
 type AcpStoppableSession = Pick<AcpStructuredSession, 'connection' | 'lane' | 'prompts' | 'turns'>
 
@@ -78,7 +90,8 @@ export async function windDownAcpTurn(
 export async function settleAcpPermissionTransition(
   session: AcpStructuredSession,
   input: Parameters<NonNullable<StructuredAgentSessionAdapter['settlePermissionTransition']>>[0],
-  graceMs: number
+  graceMs: number,
+  deferredHooks?: AcpDeferredPermissionHooks
 ): Promise<boolean> {
   input.signal?.throwIfAborted()
   if (session.fence !== input.fence || session.closeRequested) {
@@ -88,14 +101,51 @@ export async function settleAcpPermissionTransition(
   if (acpRunningPermission(session) === input.mode) {
     return true
   }
-  session.turns.interruptForPermissionTransition()
-  await awaitAcpTurnEnd(session, Date.now(), graceMs, input.signal)
-  return (
+  const settled = () =>
     !session.ended &&
     !session.closeRequested &&
     !session.turns.running &&
+    !session.turns.holdsSteers &&
     session.lane.openTurnId === null
-  )
+  // A kept or live-switchable agent takes the chat's mode in place where it can.
+  if (acpModeTakesLive(session, input.mode)) {
+    const beforePick = acpPermissionPickVersion(session)
+    await applyAcpPermissionModeWithDeferral(
+      session,
+      input.mode,
+      { timeoutMs: graceMs },
+      deferredHooks
+    ).catch(() => {})
+    input.signal?.throwIfAborted()
+    const expectedPick = session.spec.permissionModeConfig ? beforePick + 1 : beforePick
+    // A newer permission pick superseded this transition while it was writing.
+    if (acpPermissionPickVersion(session) !== expectedPick) {
+      return false
+    }
+    if (acpRunningPermission(session) === input.mode) {
+      return true
+    }
+    if (hasDeferredAcpPermissionMode(session, input.mode)) {
+      // Cancel an Orca-owned turn and retry once; an external gateway turn cannot be fixed by a restart.
+      if (!acpTurnInFlight(session)) {
+        return false
+      }
+      session.turns.interruptForPermissionTransition()
+      await awaitAcpTurnEnd(session, Date.now(), graceMs, input.signal)
+      if (!settled() || acpPermissionPickVersion(session) !== expectedPick) {
+        return false
+      }
+      await flushDeferredAcpPermissionMode(session, { timeoutMs: graceMs }).catch(() => {})
+      input.signal?.throwIfAborted()
+      return (
+        acpPermissionPickVersion(session) === expectedPick &&
+        acpRunningPermission(session) === input.mode
+      )
+    }
+  }
+  session.turns.interruptForPermissionTransition()
+  await awaitAcpTurnEnd(session, Date.now(), graceMs, input.signal)
+  return settled()
 }
 
 export function requestEndWait(
@@ -112,7 +162,12 @@ export function requestEndWait(
 
 export function acpPermissionTransition(
   sessionFor: (id: string) => AcpStructuredSession,
-  graceMs: () => number
+  graceMs: () => number,
+  depsFor?: () => AcpStructuredSessionAdapterDeps
 ): NonNullable<StructuredAgentSessionAdapter['settlePermissionTransition']> {
-  return (input) => settleAcpPermissionTransition(sessionFor(input.sessionId), input, graceMs())
+  return (input) => {
+    const session = sessionFor(input.sessionId)
+    const hooks = depsFor ? acpDeferredPermissionHooks(session, depsFor()) : undefined
+    return settleAcpPermissionTransition(session, input, graceMs(), hooks)
+  }
 }

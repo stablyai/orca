@@ -19,6 +19,7 @@ import { googleSetupRuns } from '../../../google/google-setup-runs'
 import { readSharedBotActivity } from '../../../bots/bot-activity-host'
 import { runtimeBotChats, startBotSession, botOnAgent } from '../../../bots/bot-chat-session'
 import { readPairedBotRosters, withPairedBotRosters } from '../../../bots/paired-bot-rosters'
+import { connectedClientRosters } from '../../orchestration/federation/client-asks/client-ask-listeners'
 import { botOfSession } from '../../../bots/bot-session-tabs'
 import { openEmptyBotChat, runtimeBotChatTreeHost } from '../../../bots/bot-chat-tree-host'
 import { forgetDeletedBotTools } from './bots-tools'
@@ -54,7 +55,8 @@ async function updateBot(params: BotUpdateParams, context: RpcContext) {
   }
   const bot = await context.runtime.bots.update(params.botId, params.updates)
   if (params.updates.skillProjects !== undefined) {
-    relinkBotSkills(bot, context.runtime.listRepos())
+    // Replies after the links and caches change, so a `/` menu opened next lists them.
+    await relinkBotSkills(bot, context.runtime.listRepos())
   }
   if (params.updates.agent !== undefined) {
     void linkBotOwnSkills(botHomeFolder(bot)).catch(() => {})
@@ -122,6 +124,11 @@ export const BOT_METHODS = [
       const signInServer = orcaSignInServer(runtime)
       return {
         ...listing,
+        // An empty map, not an absent one, says this host keeps item marks: clients tell it from an older host.
+        bots: listing.bots.map((bot) => ({
+          ...bot,
+          itemActivityMarks: bot.itemActivityMarks ?? {}
+        })),
         // The host's Bot options, so a phone lists its bots as this sidebar does.
         botSidebarView: normalizeBotSidebarView(runtime.getUIState().botSidebarView),
         ...(listing.bots.length > 0 ? await listedBotsFacts(runtime) : {}),
@@ -172,7 +179,11 @@ export const BOT_METHODS = [
           return entry.id === caller?.id ? { ...entry, self: true as const } : entry
         })
       )
-      return paired ? withPairedBotRosters(own, await paired) : { bots: own }
+      const listed = paired ? withPairedBotRosters(own, await paired) : { bots: own }
+      // Computers paired to this one, connected now, and the bots each lets this Orca's agents ask:
+      // only for this host's own callers, so a paired computer reading it never lists itself.
+      const clients = paired ? connectedClientRosters(runtime) : []
+      return clients.length > 0 ? { ...listed, clients } : listed
     }
   }),
   BOT_CREATE_METHOD,

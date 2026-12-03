@@ -1,11 +1,17 @@
 import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
+import { ORCAD_WSL_HOST_ENV } from '../../../../shared/remote-runtime/serve-supervisor/orcad-server-launch-env'
 import { dedupeInFlightRun } from '../../../runtime/concurrency/in-flight-run-dedupe'
-import { resolveCodexCommand, resolveCodexCommandForSpawn } from '../../../codex-cli/command'
+import {
+  resolveCodexCommand,
+  resolveCodexCommandAsync,
+  resolveCodexCommandForSpawn
+} from '../../../codex-cli/command'
 import { getManagedScriptPath } from '../../hooks/definitions/codex-hook-definition'
 import { buildCodexHookCommand as getManagedCommand } from '../../hooks/definitions/codex-hook-command-form'
 import {
   deriveCodexHookHashes,
   fingerprintCodex,
+  fingerprintCodexSync,
   probeCodexVersion,
   sweepStaleCodexScratchHomes,
   type CodexHookAnswer,
@@ -15,6 +21,7 @@ import {
   memoizeCodexHookAnswer,
   readEveryMemoizedCodexHookHashes,
   readMemoizedCodexHookAnswer,
+  readMemoizedCodexHookAnswerSync,
   readMemoizedVersionAnswer
 } from './codex-hook-trust-memo'
 import { normalizeRuntimePathForComparison as codexBinaryKey } from '../../../../shared/file-access/cross-platform-path'
@@ -47,14 +54,16 @@ export function startCodexHookHashLookup(
 }
 
 /** Reuse known answers or query Codex in app main, deduplicated per binary. */
-export function lookupCodexHookAnswer(
+export async function lookupCodexHookAnswer(
   codexPath: string,
-  command: string
+  command: string,
+  zeroWait = false
 ): Promise<CodexHookAnswer> {
-  const fingerprint = fingerprintCodex(codexPath)
+  // A warm answer must still be able to beat the existing zero-wait timer.
+  const fingerprint = zeroWait ? fingerprintCodexSync(codexPath) : await fingerprintCodex(codexPath)
   if (fingerprint === null) {
     // Do not cache absence: PATH hydration or an install may make the binary available.
-    return Promise.resolve(codexNotFound(codexPath))
+    return codexNotFound(codexPath)
   }
   const known = answers.get(codexBinaryKey(codexPath))
   if (
@@ -62,15 +71,13 @@ export function lookupCodexHookAnswer(
     known.command === command &&
     (known.retryAt ?? Infinity) > Date.now()
   ) {
-    return Promise.resolve(known.answer)
+    return known.answer
   }
   if (!appPathReady) {
-    return Promise.resolve(
-      readMemoizedCodexHookAnswer(codexPath, command, fingerprint) ?? {
-        kind: 'pending',
-        failure: 'Orca has not asked Codex yet'
-      }
-    )
+    const answer = zeroWait
+      ? readMemoizedCodexHookAnswerSync(codexPath, command, fingerprint)
+      : await readMemoizedCodexHookAnswer(codexPath, command, fingerprint)
+    return answer ?? { kind: 'pending', failure: 'Orca has not asked Codex yet' }
   }
   return dedupeInFlightRun(derivations, fingerprint, () =>
     askCodexForHookHashes(codexPath, command, fingerprint)
@@ -87,7 +94,7 @@ async function askCodexForHookHashes(
     // Shim bytes can stay unchanged when the underlying Codex updates.
     const codexVersion = await probeCodexVersion(codexPath)
     answer = codexVersion
-      ? (readMemoizedVersionAnswer(codexVersion, command) ??
+      ? ((await readMemoizedVersionAnswer(codexVersion, command)) ??
         (await deriveCodexHookHashes(codexPath, command, codexVersion)))
       : { kind: 'pending', failure: `${codexPath} did not report its version` }
   } catch (error) {
@@ -118,34 +125,74 @@ export async function resolveAppCodexPath(): Promise<string> {
 }
 
 /** Query the Codex on PATH only in app main; pass a path from resolveAppCodexPath to skip re-resolving it. */
-export async function resolveCodexHookAnswer(codexPath?: string): Promise<CodexHookAnswer> {
+export async function resolveCodexHookAnswer(
+  codexPath?: string,
+  zeroWait = false
+): Promise<CodexHookAnswer> {
   // Resolve the same hydrated PATH that panes use.
   await appPathReady
   return lookupCodexHookAnswer(
-    codexPath ?? resolveCodexCommand(),
-    getManagedCommand(getManagedScriptPath())
+    codexPath ?? (zeroWait ? resolveCodexCommand() : await resolveCodexCommandForHookLookup()),
+    getManagedCommand(getManagedScriptPath()),
+    zeroWait
   )
 }
 
-/** Read status from memory or disk without spawning Codex. */
+function resolveCodexCommandForHookLookup(): Promise<string> {
+  // Keep orcad's cached Windows-copy verdict when native WSL discovery misses.
+  return process.env[ORCAD_WSL_HOST_ENV] === '1'
+    ? Promise.resolve(resolveCodexCommand())
+    : resolveCodexCommandAsync({ skipWindowsAppExecutionAliases: true })
+}
+
+/** Same-turn status read for launch validation and synchronous status callers. */
 export function readKnownCodexHookAnswer(
   codexPath: string = resolveCodexCommand()
 ): CodexHookAnswer | null {
-  const fingerprint = fingerprintCodex(codexPath)
+  const fingerprint = fingerprintCodexSync(codexPath)
   if (fingerprint === null) {
     return codexNotFound(codexPath)
   }
   const command = getManagedCommand(getManagedScriptPath())
-  const known = answers.get(codexBinaryKey(codexPath))
-  const current =
-    known?.fingerprint === fingerprint && known.command === command ? known.answer : null
+  const current = readCurrentAnswer(codexPath, command, fingerprint)
   if (current?.kind === 'hashes') {
     return current
   }
   return (
-    readMemoizedCodexHookAnswer(codexPath, command, fingerprint) ??
+    readMemoizedCodexHookAnswerSync(codexPath, command, fingerprint) ??
     (derivations.has(fingerprint) ? CODEX_ANSWER_AWAITED : current)
   )
+}
+
+/** Read status from memory or disk without spawning Codex. */
+export async function readKnownCodexHookAnswerAsync(
+  codexPath?: string
+): Promise<CodexHookAnswer | null> {
+  codexPath ??= await resolveCodexCommandForHookLookup()
+  const fingerprint = await fingerprintCodex(codexPath)
+  if (fingerprint === null) {
+    return codexNotFound(codexPath)
+  }
+  const command = getManagedCommand(getManagedScriptPath())
+  const current = readCurrentAnswer(codexPath, command, fingerprint)
+  if (current?.kind === 'hashes') {
+    return current
+  }
+  const memoized = await readMemoizedCodexHookAnswer(codexPath, command, fingerprint)
+  // A newly completed derivation can supersede an already-opened memo snapshot.
+  const latest = readCurrentAnswer(codexPath, command, fingerprint)
+  return latest && latest !== current && latest.kind !== 'pending'
+    ? latest
+    : (memoized ?? (derivations.has(fingerprint) ? CODEX_ANSWER_AWAITED : latest))
+}
+
+function readCurrentAnswer(
+  codexPath: string,
+  command: string,
+  fingerprint: string
+): CodexHookAnswer | null {
+  const known = answers.get(codexBinaryKey(codexPath))
+  return known?.fingerprint === fingerprint && known.command === command ? known.answer : null
 }
 
 export const CODEX_ANSWER_AWAITED: CodexHookAnswer = {
@@ -163,17 +210,23 @@ function codexNotFound(codexPath: string): CodexHookAnswer {
 
 /** Return null when the answer exceeds the launch wait budget. */
 export function resolveCodexHookAnswerForLaunch(waitMs: number): Promise<CodexHookAnswer | null> {
-  return withTimeout<CodexHookAnswer | null>(resolveCodexHookAnswer(), waitMs, null)
+  return withTimeout<CodexHookAnswer | null>(
+    resolveCodexHookAnswer(undefined, waitMs === 0),
+    waitMs,
+    null
+  )
 }
 
 /** Include all remembered versions to recognize Orca's earlier approvals. */
 export function readEveryKnownCodexHookHashes(): CodexHookHashes[] {
-  return [
-    ...[...answers.values()].flatMap(({ answer }) =>
-      answer.kind === 'hashes' ? [answer.hashes] : []
-    ),
-    ...readEveryMemoizedCodexHookHashes()
-  ]
+  return [...readAnsweredCodexHookHashes(), ...readEveryMemoizedCodexHookHashes()]
+}
+
+/** Only the answers held in this process's memory; a worker reads the memo file itself. */
+export function readAnsweredCodexHookHashes(): CodexHookHashes[] {
+  return [...answers.values()].flatMap(({ answer }) =>
+    answer.kind === 'hashes' ? [answer.hashes] : []
+  )
 }
 
 export const _internals = {

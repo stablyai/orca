@@ -16,6 +16,7 @@ import {
 } from '../agent-hooks/installation/remote/hook-text-files-remote'
 import { writeManagedScriptRemote } from '../agent-hooks/installation/scripts/managed-script-write-remote'
 import {
+  WINDOWS_HOOK_ENDPOINT_LOAD_COMMAND,
   buildPosixHookPayloadCapture,
   buildPosixHookSpoolLines,
   buildWindowsHookEnvironmentGuardLines
@@ -47,8 +48,8 @@ function getManagedScript(target: 'local' | 'posix' = 'local'): string {
   if (target === 'local' && process.platform === 'win32') {
     return [
       '@echo off',
-      'setlocal',
-      'if defined ORCA_AGENT_HOOK_ENDPOINT if exist "%ORCA_AGENT_HOOK_ENDPOINT%" call "%ORCA_AGENT_HOOK_ENDPOINT%" 2>nul',
+      'setlocal DisableDelayedExpansion',
+      WINDOWS_HOOK_ENDPOINT_LOAD_COMMAND,
       ...buildWindowsHookEnvironmentGuardLines(),
       buildWindowsAgentHookCurlPostCommand('muse'),
       'exit /b 0',
@@ -156,22 +157,21 @@ export class MuseHookService {
   getStatus(): AgentHookInstallStatus {
     const configPath = getMuseConfigPath()
     const managedHooksPath = getMuseManagedHooksPath()
-    const source = readMuseSettingsSource(configPath)
-    if (!source) {
+    const { config, failureKind } = readMuseSettingsSource(configPath)
+    if (!config) {
       return {
         agent: 'muse',
         state: 'error',
         configPath,
         managedHooksPresent: false,
+        failureKind,
         detail: 'Could not read Muse settings.json'
       }
     }
     const pointer =
-      typeof source.config.managed_hooks_path === 'string'
-        ? source.config.managed_hooks_path
-        : undefined
+      typeof config.managed_hooks_path === 'string' ? config.managed_hooks_path : undefined
     return buildStatus(
-      source.config,
+      config,
       pointer,
       managedHooksPath,
       readManagedHooksFile(managedHooksPath),
@@ -182,20 +182,19 @@ export class MuseHookService {
   install(): AgentHookInstallStatus {
     const configPath = getMuseConfigPath()
     const managedHooksPath = getMuseManagedHooksPath()
-    const source = readMuseSettingsSource(configPath)
-    if (!source) {
+    const { config, raw, failureKind } = readMuseSettingsSource(configPath)
+    if (!config) {
       return {
         agent: 'muse',
         state: 'error',
         configPath,
         managedHooksPresent: false,
+        failureKind,
         detail: 'Could not read Muse settings.json'
       }
     }
     const existingPointer =
-      typeof source.config.managed_hooks_path === 'string'
-        ? source.config.managed_hooks_path
-        : undefined
+      typeof config.managed_hooks_path === 'string' ? config.managed_hooks_path : undefined
     if (existingPointer !== undefined && existingPointer !== managedHooksPath) {
       return {
         agent: 'muse',
@@ -216,9 +215,9 @@ export class MuseHookService {
         serialized: buildMuseManagedHooksFile(command)
       }
     )
-    const nextText = serializeMuseSettings(source.text, managedHooksPath)
-    if (source.text !== nextText) {
-      writeHooksJson(configPath, source.config, { serialized: nextText })
+    const nextText = serializeMuseSettings(raw, managedHooksPath)
+    if (raw !== nextText) {
+      writeHooksJson(configPath, config, { serialized: nextText })
     }
     return this.getStatus()
   }
@@ -284,22 +283,23 @@ export class MuseHookService {
   remove(): AgentHookInstallStatus {
     const configPath = getMuseConfigPath()
     const managedHooksPath = getMuseManagedHooksPath()
-    const source = readMuseSettingsSource(configPath)
-    if (!source) {
+    const { config, raw, failureKind } = readMuseSettingsSource(configPath)
+    if (!config) {
       return {
         agent: 'muse',
         state: 'error',
         configPath,
         managedHooksPresent: false,
+        failureKind,
         detail: 'Could not read Muse settings.json'
       }
     }
     // Builds before the env-var cleanup dropped only the pointer; finish those too.
-    const pointer = source.config.managed_hooks_path
-    if (pointer === managedHooksPath || (pointer === undefined && hasOrcaEnvVars(source.config))) {
-      const nextText = serializeMuseSettings(source.text, undefined)
-      if (source.text !== nextText) {
-        writeHooksJson(configPath, source.config, { serialized: nextText })
+    const pointer = config.managed_hooks_path
+    if (pointer === managedHooksPath || (pointer === undefined && hasOrcaEnvVars(config))) {
+      const nextText = serializeMuseSettings(raw, undefined)
+      if (raw !== nextText) {
+        writeHooksJson(configPath, config, { serialized: nextText })
       }
     }
     try {

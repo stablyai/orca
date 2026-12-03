@@ -52,22 +52,46 @@ export function agentModelEffortProbeDue(
   )
 }
 
+/** Merge hydrated rows behind any in-process listings so over-cap eviction trims older rows first. */
+export function hydrateAgentModelCatalogEntries(
+  entries: Map<string, AgentModelCatalogEntry>,
+  dueEntries: Set<string>,
+  loaded: readonly AgentModelCatalogEntry[]
+): void {
+  if (loaded.length === 0) {
+    return
+  }
+  const inProcess = new Map(entries)
+  entries.clear()
+  for (const entry of loaded) {
+    if (!inProcess.has(entry.fingerprint)) {
+      entries.set(entry.fingerprint, entry)
+      dueEntries.add(entry.fingerprint)
+    }
+  }
+  for (const [fingerprint, entry] of inProcess) {
+    entries.set(fingerprint, entry)
+  }
+}
+
 export function evictAgentModelCatalogEntries(
   entries: Map<string, AgentModelCatalogEntry>,
   dueEntries: Set<string>,
   partialAttempts: Map<string, { agent: string; at: number }>,
   cap: number,
   retiredObservations: Set<string>
-): void {
+): boolean {
+  const before = entries.size
   for (const key of entries.keys()) {
     if (entries.size <= cap) {
-      return
+      break
     }
     entries.delete(key)
     dueEntries.delete(key)
     partialAttempts.delete(key)
     retiredObservations.delete(key)
   }
+  return entries.size < before
 }
 
 export function retireAgentModelCatalogObservations(
@@ -164,13 +188,15 @@ function writeAgentModelCatalogSuccess(
   if (settled && source === 'discovery' && independentAgentModelCatalog(agent)) {
     state.efforts.catalogAttempted(fingerprint, agent, success.complete === true)
   }
+  const sizeBeforeEvict = state.entries.size
   state.evict()
+  const evicted = state.entries.size < sizeBeforeEvict
   // Unchanged per-turn listings need no disk write.
   if (
     previous !== entry &&
     (!previous || agentModelCatalogListingKey(previous) !== agentModelCatalogListingKey(entry))
   ) {
-    state.persistence?.save(() => [...state.entries.values()])
+    state.persistence?.save(() => [...state.entries.values()], evicted ? undefined : [entry])
   }
   return entry
 }
