@@ -7,7 +7,7 @@ import type { AuthenticatedMobileSocket } from '../mobile/mobile-socket-wiring'
 export function socketDeviceReader(
   registry: DeviceRegistry | null | undefined,
   socket: AuthenticatedMobileSocket | undefined,
-  token: string | undefined
+  token: string | null
 ): () => DeviceEntry | null | undefined {
   return () =>
     socket
