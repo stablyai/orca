@@ -14,6 +14,8 @@ export type EphemeralVmWorkspaceRuntime = Pick<
   'id' | 'status' | 'runtimeEnvironmentId'
 > & {
   workspaceId: string
+  /** Repository the recipe was launched from, shared by its successive VM checkouts. */
+  sourceRepoId?: string
   /** Why the VM is in resume_failed / failed, as persisted on the record. */
   failure?: EphemeralVmFailure
   /** False when the recipe snapshot has no suspend step, so Suspend VM would do nothing. */
@@ -71,6 +73,7 @@ export function projectEphemeralVmWorkspaceRuntimes(
     byWorkspaceId[record.workspaceId] = {
       id: record.id,
       workspaceId: record.workspaceId,
+      ...(record.repoId ? { sourceRepoId: record.repoId } : {}),
       status: record.status,
       ...(record.runtimeEnvironmentId ? { runtimeEnvironmentId: record.runtimeEnvironmentId } : {}),
       ...(failure ? { failure } : {}),
@@ -97,6 +100,7 @@ function sameRuntimes(
       right !== undefined &&
       left.id === right.id &&
       left.status === right.status &&
+      left.sourceRepoId === right.sourceRepoId &&
       left.runtimeEnvironmentId === right.runtimeEnvironmentId &&
       left.canSuspend === right.canSuspend &&
       left.failure?.error === right.failure?.error &&

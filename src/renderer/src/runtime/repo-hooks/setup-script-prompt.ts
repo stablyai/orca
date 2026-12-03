@@ -95,21 +95,38 @@ export function ignoresSharedSetupScripts(repo: Pick<Repo, 'hookSettings'>): boo
   )
 }
 
-export function getSetupScriptPromptDismissalKey(repoHostIdentity: string): string {
-  return `${SETUP_SCRIPT_PROMPT_DISMISSAL_PREFIX}${repoHostIdentity}`
+// The persisted key names the source repo, independent of a recipe VM’s checkout registration.
+export function getSetupScriptPromptDismissalKey(repoId: string): string {
+  return `${SETUP_SCRIPT_PROMPT_DISMISSAL_PREFIX}${repoId}`
 }
 
-/** The repo of a dismissal key, host-qualified (`<host>\0<repoId>`) or legacy bare. */
+/** The repo of a dismissal key, current bare or legacy host-qualified (`<host>\0<repoId>`). */
 export function getSetupScriptPromptDismissalRepoId(entry: string): string {
   const identity = entry.slice(SETUP_SCRIPT_PROMPT_DISMISSAL_PREFIX.length)
   return identity.slice(identity.indexOf('\0') + 1)
 }
 
 export function isSetupScriptPromptDismissed(
-  repoHostIdentity: string,
+  repoId: string,
   dismissedEntries: readonly string[]
 ): boolean {
-  return dismissedEntries.includes(getSetupScriptPromptDismissalKey(repoHostIdentity))
+  return dismissedEntries.some((entry) => getSetupScriptPromptDismissalRepoId(entry) === repoId)
+}
+
+/** An existing dismissal of a recipe checkout can be promoted once its source record arrives. */
+export function setupScriptPromptDismissal(
+  checkoutRepoId: string | undefined,
+  sourceRepoId: string | undefined,
+  entries: readonly string[]
+) {
+  const repoId = sourceRepoId ?? checkoutRepoId
+  const sourceDismissed = repoId !== undefined && isSetupScriptPromptDismissed(repoId, entries)
+  const promote =
+    !sourceDismissed &&
+    checkoutRepoId !== undefined &&
+    checkoutRepoId !== repoId &&
+    isSetupScriptPromptDismissed(checkoutRepoId, entries)
+  return { repoId, dismissed: sourceDismissed || promote, promote }
 }
 
 function isUnchangedDismissalList(
@@ -123,31 +140,29 @@ function isUnchangedDismissalList(
   )
 }
 
+function repoIdOfRepoHostIdentity(repoHostIdentity: string): string {
+  const separatorIndex = repoHostIdentity.indexOf('\0')
+  return separatorIndex !== -1 ? repoHostIdentity.slice(separatorIndex + 1) : repoHostIdentity
+}
+
 export function filterSetupScriptPromptDismissalsToValidRepos(
   value: unknown,
   validRepoHostIdentities: Set<string>
 ): readonly string[] {
-  const unambiguousIdentityByRepoId = new Map<string, string | null>()
+  const validRepoIds = new Set<string>()
   for (const identity of validRepoHostIdentities) {
-    const separatorIndex = identity.indexOf('\0')
-    const repoId = separatorIndex !== -1 ? identity.slice(separatorIndex + 1) : identity
-    unambiguousIdentityByRepoId.set(
-      repoId,
-      unambiguousIdentityByRepoId.has(repoId) ? null : identity
-    )
+    validRepoIds.add(repoIdOfRepoHostIdentity(identity))
   }
 
   const next: string[] = []
   for (const entry of sanitizeSetupScriptPromptDismissals(value)) {
-    const repoHostIdentity = entry.slice(SETUP_SCRIPT_PROMPT_DISMISSAL_PREFIX.length)
-    const validIdentity = validRepoHostIdentities.has(repoHostIdentity)
-      ? repoHostIdentity
-      : unambiguousIdentityByRepoId.get(repoHostIdentity)
-    if (validIdentity) {
-      const validEntry = getSetupScriptPromptDismissalKey(validIdentity)
-      if (!next.includes(validEntry)) {
-        next.push(validEntry)
-      }
+    // A legacy host-qualified entry survives only while a host still registers its repo.
+    if (!validRepoIds.has(getSetupScriptPromptDismissalRepoId(entry))) {
+      continue
+    }
+    const validEntry = getSetupScriptPromptDismissalKey(getSetupScriptPromptDismissalRepoId(entry))
+    if (!next.includes(validEntry)) {
+      next.push(validEntry)
     }
   }
   // No-op pruning must return the original array for Object.is subscribers on every catalog refresh; sanitize always allocates, even for valid/empty input.
