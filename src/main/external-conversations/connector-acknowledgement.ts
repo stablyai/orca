@@ -67,7 +67,9 @@ export function slackActionAcknowledgement(
   args: ConnectorActionArgs
 ) {
   if (verb === 'react') {
-    return ref?.startsWith('slack:') ? connectorAcknowledgement(sessionId, target, ref) : undefined
+    return ref?.startsWith('slack:') && args.remove !== true
+      ? connectorAcknowledgement(sessionId, target, ref)
+      : undefined
   }
   if (
     (verb === 'reply' || verb === 'post' || verb === 'attach') &&

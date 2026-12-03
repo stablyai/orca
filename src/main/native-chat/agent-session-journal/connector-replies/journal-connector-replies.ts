@@ -103,8 +103,9 @@ export function repointJournalConnectorClaim(
     target.sessionId,
     cardId
   )
+  // Keyed by the card's own row so a retried handover repoints again, through the message index.
   db.prepare(`UPDATE journal_connector_replies SET ack_message_id=?
-    WHERE session_id=? AND epoch=? AND ack_message_id=? AND outcome IS NULL
+    WHERE session_id=? AND epoch=? AND message_id=? AND outcome IS NULL
       AND directed_slack_ref IS NOT NULL`).run(messageId, target.sessionId, target.epoch, cardId)
 }
 
