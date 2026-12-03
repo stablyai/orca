@@ -5,7 +5,10 @@ import type {
   WorkspaceVisibleTabType
 } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
-import { resolveTerminalTabTitle } from '../../../../../shared/workspace-layout/tab-groups/tab-title-resolution'
+import {
+  applyPlainShellDisambiguation,
+  type PlainShellDisambiguatedLabel
+} from '../../../../../shared/workspace-layout/tab-groups/tab-title-resolution'
 import type { OpenFile } from '../../../store/slices/editor/types/open-file'
 import { normalizeRelativePath } from '../../../../../shared/file-access/cross-platform-path'
 import { getPathDecoration } from '../../../../../shared/git/status/git-path-decoration'
@@ -52,11 +55,11 @@ export type TabBarItem =
 export function resolveTerminalItemTab(
   tab: TerminalTab & { unifiedTabId?: string },
   generatedTitlesEnabled: boolean,
-  displayTitleOverride?: string
+  disambiguated?: PlainShellDisambiguatedLabel
 ): TerminalTab & { unifiedTabId?: string } {
   return {
     ...tab,
-    title: displayTitleOverride ?? resolveTerminalTabTitle(tab, generatedTitlesEnabled, tab.title)
+    title: applyPlainShellDisambiguation(tab, generatedTitlesEnabled, disambiguated, tab.title)
   }
 }
 

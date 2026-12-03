@@ -3,7 +3,10 @@ import {
   type StructuredChatTabNames
 } from '@/runtime/native-chat/naming/structured-chat-tab-name'
 import type { TabBarItem } from './tab-bar-item-model'
-import { resolveTerminalTabTitle } from '../../../../../shared/workspace-layout/tab-groups/tab-title-resolution'
+import {
+  applyPlainShellDisambiguation,
+  type PlainShellDisambiguatedLabel
+} from '../../../../../shared/workspace-layout/tab-groups/tab-title-resolution'
 import { normalizeRelativePath } from '../../../../../shared/file-access/cross-platform-path'
 import { getPathDecoration } from '../../../../../shared/git/status/git-path-decoration'
 import { getEditorDisplayLabel } from '@/components/editor/panel/header/editor-labels'
@@ -16,12 +19,14 @@ export function tabItemLabel(
   generatedTitlesEnabled: boolean,
   savedName: string | null,
   t?: Translate,
-  terminalTitleOverride?: string
+  terminalDisambiguation?: PlainShellDisambiguatedLabel
 ): string {
   if (item.type === 'terminal') {
-    return (
-      terminalTitleOverride ??
-      resolveTerminalTabTitle(item.data, generatedTitlesEnabled, item.data.title)
+    return applyPlainShellDisambiguation(
+      item.data,
+      generatedTitlesEnabled,
+      terminalDisambiguation,
+      item.data.title
     )
   }
   if (item.type === 'browser') {
@@ -45,14 +50,14 @@ export function getTabDragLabel(
   generatedTitlesEnabled: boolean,
   conversationName: string | null,
   t?: Translate,
-  terminalTitleOverride?: string
+  terminalDisambiguation?: PlainShellDisambiguatedLabel
 ): string {
   return tabItemLabel(
     item,
     generatedTitlesEnabled,
     item.type === 'agent-session' ? item.data.customLabel?.trim() || conversationName : null,
     t,
-    terminalTitleOverride
+    terminalDisambiguation
   )
 }
 
@@ -63,13 +68,13 @@ export function getTabLayoutSignature(
     isExpanded,
     status,
     chatNames,
-    terminalTitleOverride
+    terminalDisambiguation
   }: {
     generatedTitlesEnabled: boolean
     isExpanded: boolean
     status?: string | null
     chatNames: StructuredChatTabNames
-    terminalTitleOverride?: string
+    terminalDisambiguation?: PlainShellDisambiguatedLabel
   },
   t?: Translate
 ): string {
@@ -80,7 +85,7 @@ export function getTabLayoutSignature(
       ? projectedStructuredChatTabSavedName(item.data, chatNames)
       : null,
     t,
-    terminalTitleOverride
+    terminalDisambiguation
   )
   if (item.type === 'terminal') {
     return `${item.type}:${item.id}:${item.isPinned}:${isExpanded}:${Boolean(item.data.color)}:${label}`
@@ -101,7 +106,7 @@ export function buildTabStripLayoutKey(
   statusByRelativePath: Map<string, string>,
   chatNames: StructuredChatTabNames,
   t?: Translate,
-  disambiguatedTerminalTitles?: ReadonlyMap<string, string>
+  disambiguatedTerminalTitles?: ReadonlyMap<string, PlainShellDisambiguatedLabel>
 ): string {
   return items
     .map((item) =>
@@ -118,7 +123,7 @@ export function buildTabStripLayoutKey(
                   normalizeRelativePath(item.data.relativePath)
                 )
               : null,
-          terminalTitleOverride:
+          terminalDisambiguation:
             item.type === 'terminal' ? disambiguatedTerminalTitles?.get(item.id) : undefined
         },
         t

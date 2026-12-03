@@ -34,13 +34,44 @@ type ResolvedPlainShellTitle = {
 
 const DEFAULT_TERMINAL_ORDINAL_RE = /^Terminal (\d+)$/
 
-function parseTerminalDefaultOrdinal(defaultTitle: string | null | undefined): number | null {
+export function parseTerminalDefaultOrdinal(
+  defaultTitle: string | null | undefined
+): number | null {
   const match = DEFAULT_TERMINAL_ORDINAL_RE.exec(defaultTitle?.trim() ?? '')
   if (!match) {
     return null
   }
   const ordinal = Number(match[1])
   return Number.isSafeInteger(ordinal) && ordinal >= 1 ? ordinal : null
+}
+
+/** Matches a plain-shell folder label ("orca") or its display-only disambiguated form ("orca · 2"). */
+export function parsePlainShellFolderLabelOrdinal(
+  title: string | null | undefined,
+  folderTitle: string
+): { matches: boolean; ordinal: number | null } {
+  const trimmed = title?.trim() ?? ''
+  const folder = folderTitle.trim()
+  if (!trimmed || !folder) {
+    return { matches: false, ordinal: null }
+  }
+  const trimmedLower = trimmed.toLowerCase()
+  const folderLower = folder.toLowerCase()
+  if (trimmedLower === folderLower) {
+    return { matches: true, ordinal: null }
+  }
+  const prefix = `${folderLower} · `
+  if (!trimmedLower.startsWith(prefix)) {
+    return { matches: false, ordinal: null }
+  }
+  const rest = trimmed.slice(prefix.length)
+  if (!/^\d+$/.test(rest)) {
+    return { matches: false, ordinal: null }
+  }
+  const ordinal = Number(rest)
+  return Number.isSafeInteger(ordinal) && ordinal >= 2
+    ? { matches: true, ordinal }
+    : { matches: false, ordinal: null }
 }
 
 function resolvePlainShellFallbackTitle(
@@ -129,15 +160,22 @@ export function resolveTerminalTabTitle(
 export type PlainShellDisambiguationTab = ResolvableTerminalTab &
   Pick<TerminalTab, 'id' | 'createdAt'>
 
+export type PlainShellDisambiguatedLabel = {
+  /** The display-only label to show (e.g. "orca" or "orca · 2"). */
+  label: string
+  /** Underlying folder title used to preserve the suffix across live bare-shell titles. */
+  baseTitle: string
+}
+
 /**
- * Display-only strip labels for colliding plain-shell tabs in one group ("orca", "orca · 2", …).
- * Uses each tab's persisted creation ordinal (`defaultTitle` "Terminal N") with creation-order
- * fallback so reordering, closing a tab, or running a command in a sibling never churns labels.
+ * Display-only labels for colliding plain-shell tabs in one worktree ("orca", "orca · 2", …).
+ * Ordinals are stable across reorder, close, and sibling changes (from `defaultTitle` "Terminal N"
+ * with creation-order fallback), while the suffix appears only while a collision exists.
  */
 export function disambiguatePlainShellTabTitles(
   tabs: readonly PlainShellDisambiguationTab[],
   generatedTitlesEnabled: boolean
-): Map<string, string> {
+): Map<string, PlainShellDisambiguatedLabel> {
   const byFolderKey = new Map<string, { tab: PlainShellDisambiguationTab; folderTitle: string }[]>()
   for (const tab of tabs) {
     const resolved = resolveTerminalTabTitleResult(tab, generatedTitlesEnabled, tab.title)
@@ -152,7 +190,7 @@ export function disambiguatePlainShellTabTitles(
       byFolderKey.set(key, [{ tab, folderTitle: resolved.title }])
     }
   }
-  const labels = new Map<string, string>()
+  const labels = new Map<string, PlainShellDisambiguatedLabel>()
   for (const entries of byFolderKey.values()) {
     if (entries.length < 2) {
       continue
@@ -179,10 +217,35 @@ export function disambiguatePlainShellTabTitles(
         ordinal = nextOrdinal
         usedOrdinals.add(ordinal)
       }
-      labels.set(tab.id, ordinal === 1 ? folderTitle : `${folderTitle} · ${ordinal}`)
+      labels.set(tab.id, {
+        label: ordinal === 1 ? folderTitle : `${folderTitle} · ${ordinal}`,
+        baseTitle: folderTitle
+      })
     }
   }
   return labels
+}
+
+/**
+ * Resolves a terminal tab's display title, keeping a precomputed disambiguation label whenever the
+ * live title still resolves to the same plain-shell folder (e.g. "Terminal 2" → "zsh" → "pwsh.exe")
+ * and dropping it as soon as a meaningful command, agent title, or rename takes over.
+ */
+export function applyPlainShellDisambiguation(
+  tab: ResolvableTerminalTab,
+  generatedTitlesEnabled: boolean,
+  disambiguated: PlainShellDisambiguatedLabel | undefined,
+  fallback = ''
+): string {
+  const resolved = resolveTerminalTabTitleResult(tab, generatedTitlesEnabled, fallback)
+  if (
+    disambiguated &&
+    resolved.isPlainShellFolder &&
+    resolved.title.toLowerCase() === disambiguated.baseTitle.toLowerCase()
+  ) {
+    return disambiguated.label
+  }
+  return resolved.title
 }
 
 export function resolveUnifiedTabLabel(

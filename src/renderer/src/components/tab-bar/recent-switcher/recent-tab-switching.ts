@@ -5,7 +5,11 @@ import type {
   TabContentType,
   TabGroup
 } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
-import { resolveUnifiedTabLabel } from '../../../../../shared/workspace-layout/tab-groups/tab-title-resolution'
+import {
+  applyPlainShellDisambiguation,
+  disambiguatePlainShellTabTitles,
+  resolveUnifiedTabLabel
+} from '../../../../../shared/workspace-layout/tab-groups/tab-title-resolution'
 import { readLiveTabLabel } from '@/store/keyed-subscriptions/live-tab-title-store'
 import { readStructuredChatTabName } from '@/runtime/native-chat/naming/structured-chat-tab-name'
 import type { AppState } from '../../../store/types'
@@ -97,24 +101,32 @@ function getTabLabel(
   if (effectiveTab?.contentType === 'agent-session') {
     return readStructuredChatTabName(effectiveTab, state)
   }
-  const terminalTab =
-    effectiveTab?.contentType === 'terminal'
-      ? (state.tabsByWorktree?.[effectiveTab.worktreeId] ?? []).find(
-          (candidate) => candidate.id === effectiveTab.entityId
-        )
-      : undefined
-  return resolveUnifiedTabLabel(
-    effectiveTab && terminalTab
-      ? {
-          ...effectiveTab,
-          defaultTitle: terminalTab.defaultTitle,
-          launchAgent: terminalTab.launchAgent,
-          startupCwd: terminalTab.startupCwd
-        }
-      : effectiveTab,
-    generatedTitlesEnabled,
-    fallback
-  )
+  if (effectiveTab?.contentType === 'terminal') {
+    const worktreeTerminalTabs = state.tabsByWorktree?.[effectiveTab.worktreeId] ?? []
+    const terminalTab = worktreeTerminalTabs.find(
+      (candidate) => candidate.id === effectiveTab.entityId
+    )
+    if (terminalTab) {
+      const disambiguated = disambiguatePlainShellTabTitles(
+        worktreeTerminalTabs,
+        generatedTitlesEnabled
+      ).get(terminalTab.id)
+      return applyPlainShellDisambiguation(
+        {
+          ...terminalTab,
+          title: effectiveTab.label || terminalTab.title,
+          customTitle: effectiveTab.customLabel ?? terminalTab.customTitle,
+          quickCommandLabel: effectiveTab.quickCommandLabel ?? terminalTab.quickCommandLabel,
+          aiVaultTitle: effectiveTab.aiVaultTitle ?? terminalTab.aiVaultTitle,
+          generatedTitle: effectiveTab.generatedLabel ?? terminalTab.generatedTitle
+        },
+        generatedTitlesEnabled,
+        disambiguated,
+        fallback
+      )
+    }
+  }
+  return resolveUnifiedTabLabel(effectiveTab, generatedTitlesEnabled, fallback)
 }
 
 function toSwitcherItem(

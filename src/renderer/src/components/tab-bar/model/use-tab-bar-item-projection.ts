@@ -1,8 +1,13 @@
 import { useStructuredChatTabNames } from '@/runtime/native-chat/naming/structured-chat-name-observation'
 import { useMemo, useState } from 'react'
+import { useAppStore } from '../../../store/index'
 import type { GitFileStatus } from '../../../../../shared/git/status/git-status-types'
 import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
-import { disambiguatePlainShellTabTitles } from '../../../../../shared/workspace-layout/tab-groups/tab-title-resolution'
+import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
+import {
+  disambiguatePlainShellTabTitles,
+  type PlainShellDisambiguatedLabel
+} from '../../../../../shared/workspace-layout/tab-groups/tab-title-resolution'
 import type { TabBarProps } from '../tab-bar-props'
 import {
   buildOrderedTabItems,
@@ -15,11 +20,13 @@ import type { DropIndicator } from '../strip/drop-indicator'
 import type { HoveredTabInsertion } from '../../tab-group/drag/tab-insertion'
 import { sameStringArray } from '@/runtime/web-session-tabs-sync/snapshots/state-equality-core'
 
+const EMPTY_TERMINAL_TABS: readonly TerminalTab[] = []
+
 export type TabBarItemProjection = {
   orderedItems: TabBarItem[]
   sortableIds: string[]
   dropIndicatorByVisibleId: Map<string, DropIndicator>
-  disambiguatedTerminalTitles: Map<string, string>
+  disambiguatedTerminalTitles: Map<string, PlainShellDisambiguatedLabel>
   hoveredInsertion: HoveredTabInsertion | null
   activeVisibleTabId: string | null
   /** The active item's unified tab id; resolved here so strip re-renders don't search every tab. */
@@ -163,13 +170,19 @@ export function useTabBarItemProjection({
     () => orderedItems.find((item) => item.id === activeVisibleTabId)?.unifiedTabId ?? null,
     [activeVisibleTabId, orderedItems]
   )
+  // Collide across the whole worktree (matching getNextTerminalOrdinal and mobile projections) so labels stay stable across groups.
+  const worktreeTerminalTabs = useAppStore(
+    (s) => s.tabsByWorktree[props.worktreeId] ?? EMPTY_TERMINAL_TABS
+  )
   const disambiguatedTerminalTitles = useMemo(
     () =>
       disambiguatePlainShellTabTitles(
-        orderedItems.flatMap((item) => (item.type === 'terminal' ? [item.data] : [])),
+        worktreeTerminalTabs.length > 0
+          ? worktreeTerminalTabs
+          : orderedItems.flatMap((item) => (item.type === 'terminal' ? [item.data] : [])),
         generatedTabTitlesEnabled
       ),
-    [orderedItems, generatedTabTitlesEnabled]
+    [worktreeTerminalTabs, orderedItems, generatedTabTitlesEnabled]
   )
   const chatNames = useStructuredChatTabNames()
   const tabStripLayoutKey = useMemo(

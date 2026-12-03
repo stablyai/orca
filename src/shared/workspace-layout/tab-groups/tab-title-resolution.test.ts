@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { resolvePaneHeaderTitle } from '../../agent-status/presentation/pane-header-title'
 import {
+  applyPlainShellDisambiguation,
   disambiguatePlainShellTabTitles,
   resolveTerminalTabTitle,
   resolveUnifiedTabLabel,
@@ -371,6 +372,14 @@ describe('tab-title-resolution', () => {
       ...extra
     })
 
+    const labelsOf = (tabs: readonly PlainShellDisambiguationTab[], enabled = true) =>
+      Object.fromEntries(
+        Array.from(disambiguatePlainShellTabTitles(tabs, enabled), ([id, entry]) => [
+          id,
+          entry.label
+        ])
+      )
+
     it('adds no suffix when only one plain-shell tab uses a folder title', () => {
       const onlyOne = [
         shellTab('t1', 100, { defaultTitle: 'Terminal 2' }),
@@ -386,36 +395,34 @@ describe('tab-title-resolution', () => {
       const t2 = shellTab('t2', 200, { defaultTitle: 'Terminal 2' })
       const t3 = shellTab('t3', 300, { defaultTitle: 'Terminal 3' })
 
-      expect(Object.fromEntries(disambiguatePlainShellTabTitles([t1, t2, t3], true))).toEqual({
+      expect(labelsOf([t1, t2, t3])).toEqual({
         t1: 'orca',
         t2: 'orca · 2',
         t3: 'orca · 3'
       })
 
       // Reordering tabs in the strip keeps every label unchanged.
-      expect(Object.fromEntries(disambiguatePlainShellTabTitles([t3, t1, t2], true))).toEqual({
+      expect(labelsOf([t3, t1, t2])).toEqual({
         t1: 'orca',
         t2: 'orca · 2',
         t3: 'orca · 3'
       })
 
       // Closing the middle tab does not renumber t3.
-      expect(Object.fromEntries(disambiguatePlainShellTabTitles([t1, t3], true))).toEqual({
+      expect(labelsOf([t1, t3])).toEqual({
         t1: 'orca',
         t3: 'orca · 3'
       })
 
       // Closing the first tab does not renumber t2 or t3.
-      expect(Object.fromEntries(disambiguatePlainShellTabTitles([t2, t3], true))).toEqual({
+      expect(labelsOf([t2, t3])).toEqual({
         t2: 'orca · 2',
         t3: 'orca · 3'
       })
 
       // Running a command in t2 leaves t1 and t3 untouched.
       const t2Running = { ...t2, title: 'pnpm dev' }
-      expect(
-        Object.fromEntries(disambiguatePlainShellTabTitles([t1, t2Running, t3], true))
-      ).toEqual({
+      expect(labelsOf([t1, t2Running, t3])).toEqual({
         t1: 'orca',
         t3: 'orca · 3'
       })
@@ -433,12 +440,47 @@ describe('tab-title-resolution', () => {
       })
 
       // Even when passed out of creation order, createdAt decides 1 vs 2.
-      expect(
-        Object.fromEntries(disambiguatePlainShellTabTitles([orca2, webOnly, orca1], true))
-      ).toEqual({
+      expect(labelsOf([orca2, webOnly, orca1])).toEqual({
         a: 'orca',
         b: 'orca · 2'
       })
+    })
+
+    it('preserves disambiguation across live bare-shell titles and drops it on meaningful commands', () => {
+      const t1 = shellTab('t1', 100, { defaultTitle: 'Terminal 1' })
+      const t2 = shellTab('t2', 200, { defaultTitle: 'Terminal 2' })
+      const disambiguated = disambiguatePlainShellTabTitles([t1, t2], true).get('t2')
+      expect(disambiguated).toEqual({ label: 'orca · 2', baseTitle: 'orca' })
+
+      for (const liveTitle of ['zsh', '-bash', 'pwsh.exe', 'MINGW64:/c/Users/dev/orca', '']) {
+        expect(
+          applyPlainShellDisambiguation({ ...t2, title: liveTitle }, true, disambiguated)
+        ).toBe('orca · 2')
+      }
+
+      // Meaningful command overrides the suffix; returning to a bare shell restores it.
+      expect(applyPlainShellDisambiguation({ ...t2, title: 'pnpm dev' }, true, disambiguated)).toBe(
+        'pnpm dev'
+      )
+      expect(applyPlainShellDisambiguation({ ...t2, title: 'zsh' }, true, disambiguated)).toBe(
+        'orca · 2'
+      )
+
+      // Custom rename or agent title wins over disambiguation.
+      expect(
+        applyPlainShellDisambiguation(
+          { ...t2, title: 'zsh', customTitle: 'backend' },
+          true,
+          disambiguated
+        )
+      ).toBe('backend')
+      expect(
+        applyPlainShellDisambiguation(
+          { ...t2, title: 'Claude Code', customTitle: null },
+          true,
+          disambiguated
+        )
+      ).toBe('Claude Code')
     })
   })
 })

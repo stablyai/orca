@@ -168,14 +168,14 @@ describe('phone terminal surface titles', () => {
     ])
   })
 
-  it('names an unsplit plain-shell tab on phone after its folder, matching split pane headers', () => {
+  it('disambiguates multiple unsplit plain-shell tabs per worktree on phone while keeping split panes plain', () => {
     const titles = projectTitles([
       {
         type: 'terminal',
         id: `shell-1::${LEAVES[0]}`,
         parentTabId: 'shell-1',
         leafId: LEAVES[0],
-        title: 'Terminal 2',
+        title: 'Terminal 1',
         isActive: true
       },
       {
@@ -183,8 +183,7 @@ describe('phone terminal surface titles', () => {
         id: `shell-2::${LEAVES[1]}`,
         parentTabId: 'shell-2',
         leafId: LEAVES[1],
-        title: 'zsh',
-        startupCwd: '/work/orca/apps/web',
+        title: 'Terminal 2',
         isActive: false
       },
       {
@@ -192,11 +191,47 @@ describe('phone terminal surface titles', () => {
         id: `shell-3::${LEAVES[2]}`,
         parentTabId: 'shell-3',
         leafId: LEAVES[2],
+        title: 'orca · 3',
+        isActive: false
+      },
+      {
+        type: 'terminal',
+        id: `shell-web::${LEAVES[3]}`,
+        parentTabId: 'shell-web',
+        leafId: LEAVES[3],
+        title: 'zsh',
+        startupCwd: '/work/orca/apps/web',
+        isActive: false
+      },
+      {
+        type: 'terminal',
+        id: `shell-cmd::${LEAVES[0]}`,
+        parentTabId: 'shell-cmd',
+        leafId: LEAVES[0],
         title: 'pnpm dev',
+        isActive: false
+      },
+      // Split tab panes stay plain "orca" rather than taking a tab-level suffix.
+      {
+        type: 'terminal',
+        id: `split-plain::${LEAVES[0]}`,
+        parentTabId: 'split-plain',
+        leafId: LEAVES[0],
+        title: 'Terminal',
+        parentLayout: SPLIT_LAYOUT,
+        isActive: false
+      },
+      {
+        type: 'terminal',
+        id: `split-plain::${LEAVES[1]}`,
+        parentTabId: 'split-plain',
+        leafId: LEAVES[1],
+        title: 'Terminal',
+        parentLayout: SPLIT_LAYOUT,
         isActive: false
       }
     ])
-    expect(titles).toEqual(['orca', 'web', 'pnpm dev'])
+    expect(titles).toEqual(['orca', 'orca · 2', 'orca · 3', 'web', 'pnpm dev', 'orca', 'orca'])
   })
 
   it('never stamps the tab name or default title on headless split leaves', () => {

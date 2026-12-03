@@ -1,7 +1,11 @@
 // Preserve session.tabs row/ID/group shapes for older phones/desktops. Runtime adds live handles/status/theme/drafts/certificate errors/document versions and publication fences.
 
 import { defaultAgentChatLabel } from '../../agent-session/conversation-naming/agent-session-chat-label'
-import { resolveTerminalTabTitle } from '../tab-groups/tab-title-resolution'
+import {
+  applyPlainShellDisambiguation,
+  disambiguatePlainShellTabTitles,
+  type PlainShellDisambiguatedLabel
+} from '../tab-groups/tab-title-resolution'
 import type {
   RuntimeMobileSessionAgentTab,
   RuntimeMobileSessionBrowserTab,
@@ -56,6 +60,7 @@ type Scope = {
   activeTabId: string | null
   /** The user's generated-titles setting, which today's title order reads. */
   generatedTitlesEnabled: boolean
+  disambiguatedTerminalTitles: Map<string, PlainShellDisambiguatedLabel>
 }
 
 export function projectSessionTabs(
@@ -67,12 +72,32 @@ export function projectSessionTabs(
 ): ProjectedSessionTabs {
   const activeGroupId = resolveActiveGroupId(workspace, view.activeGroupIdByWorktree?.[key])
   const groupViews = view.groups[key] ?? {}
+  const disambiguatedTerminalTitles = disambiguatePlainShellTabTitles(
+    workspace.tabs.flatMap((tab) =>
+      tab.kind === 'terminal'
+        ? [
+            {
+              ...tab,
+              id: tab.entityId,
+              title:
+                facts.terminalRows[tab.entityId]?.title ?? tab.terminal.defaultTitle ?? 'Terminal',
+              defaultTitle: tab.terminal.defaultTitle,
+              launchAgent: tab.terminal.launchAgent,
+              startupCwd: tab.terminal.startupCwd,
+              worktreeId: workspace.worktreeId
+            }
+          ]
+        : []
+    ),
+    generatedTitlesEnabled
+  )
   const scope: Scope = {
     key,
     workspace,
     view,
     facts,
     generatedTitlesEnabled,
+    disambiguatedTerminalTitles,
     activeTabId: activeGroupId ? (groupViews[activeGroupId]?.activeTabId ?? null) : null
   }
   const byId = new Map(workspace.tabs.map((tab) => [tab.id, tab]))
@@ -197,7 +222,7 @@ function terminalRows(tab: LayoutTerminalTab, scope: Scope): RuntimeMobileSessio
     const paneTitle = leaf?.title?.trim() || undefined
     // Custom tab title wins over the sole pane title (#19582); split panes keep their own titles.
     const title = tabWide
-      ? resolveTerminalTabTitle(
+      ? applyPlainShellDisambiguation(
           {
             ...tab,
             title: paneTitle ?? liveTitle,
@@ -207,6 +232,7 @@ function terminalRows(tab: LayoutTerminalTab, scope: Scope): RuntimeMobileSessio
             worktreeId: scope.workspace.worktreeId
           },
           scope.generatedTitlesEnabled,
+          scope.disambiguatedTerminalTitles.get(tab.entityId),
           paneTitle ?? liveTitle
         )
       : (paneTitle ?? 'Terminal')

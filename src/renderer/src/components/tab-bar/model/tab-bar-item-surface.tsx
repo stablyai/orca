@@ -1,5 +1,6 @@
 import React from 'react'
 import { canToggleNativeChat } from '../../../../../shared/native-chat/native-chat-availability'
+import type { PlainShellDisambiguatedLabel } from '../../../../../shared/workspace-layout/tab-groups/tab-title-resolution'
 import { resolveNativeChatTabAgentEvidence } from '../session-actions/native-chat-tab-agent-evidence'
 import type { DropIndicator } from '../strip/drop-indicator'
 import { resolveEditorTabGitStatus, type TabBarItem } from './tab-bar-item-model'
@@ -53,7 +54,7 @@ export function renderTabBarItems({
   runtime: TabBarItemSurfaceRuntime
   actions: TabBarItemActions
   dropIndicatorByVisibleId: Map<string, DropIndicator>
-  disambiguatedTerminalTitles?: ReadonlyMap<string, string>
+  disambiguatedTerminalTitles?: ReadonlyMap<string, PlainShellDisambiguatedLabel>
   activeClientHostedBrowserRowId: string | null
 }): React.ReactNode[] {
   const {
@@ -128,6 +129,8 @@ export function renderTabBarItems({
       isChatView = unifiedTabForItem?.viewMode === 'chat'
       viewModeTabId = unifiedTabForItem?.id
     }
+    const terminalDisambiguation =
+      item.type === 'terminal' ? disambiguatedTerminalTitles?.get(item.id) : undefined
     return (
       <TabBarItemRow
         key={item.id}
@@ -142,9 +145,8 @@ export function renderTabBarItems({
         isActive={isActiveItem(item)}
         isExpanded={item.type === 'terminal' && expandedPaneByTabId[item.id] === true}
         liveAgent={item.type === 'agent-session' ? tabAgentTypesByTabId[item.id] : undefined}
-        displayTitleOverride={
-          item.type === 'terminal' ? disambiguatedTerminalTitles?.get(item.id) : undefined
-        }
+        displayTitleOverride={terminalDisambiguation?.label}
+        displayTitleBase={terminalDisambiguation?.baseTitle}
         dropIndicator={dropIndicatorByVisibleId.get(item.id) ?? null}
         canToggleViewMode={canToggleViewMode}
         isChatView={isChatView}

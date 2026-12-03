@@ -1,5 +1,6 @@
 import {
-  resolveTerminalTabTitle,
+  applyPlainShellDisambiguation,
+  disambiguatePlainShellTabTitles,
   resolveUnifiedTabLabel
 } from '../../../../../../shared/workspace-layout/tab-groups/tab-title-resolution'
 import { getEditorDisplayLabel } from '@/components/editor/panel/header/editor-labels'
@@ -99,10 +100,15 @@ export function buildWorktreeTabEntries(
   for (const group of groups) {
     group.tabOrder.forEach((tabId, index) => tabOrder.set(tabId, index))
   }
+  const worktreeTerminalTabs = tabsByWorktree[worktree.id] ?? []
   const terminalTabs = new Map<string, TerminalTab | null>()
-  for (const terminalTab of tabsByWorktree[worktree.id] ?? []) {
+  for (const terminalTab of worktreeTerminalTabs) {
     terminalTabs.set(terminalTab.id, terminalTabs.has(terminalTab.id) ? null : terminalTab)
   }
+  const disambiguatedTerminals = disambiguatePlainShellTabTitles(
+    worktreeTerminalTabs,
+    generatedTitlesEnabled
+  )
 
   const unifiedTabs = unifiedTabsByWorktree[worktree.id] ?? []
   const duplicateTabIds = findDuplicateIds(unifiedTabs)
@@ -150,40 +156,38 @@ export function buildWorktreeTabEntries(
       const liveTerminalTitle = terminalTab
         ? readLiveTerminalTabTitle(terminalTab.id, terminalTab.title)
         : undefined
-      const effectiveTerminalTab =
-        terminalTab && liveTerminalTitle !== undefined && liveTerminalTitle !== terminalTab.title
-          ? { ...terminalTab, title: liveTerminalTitle }
-          : terminalTab
-      const terminalTitle = effectiveTerminalTab
-        ? resolveTerminalTabTitle(effectiveTerminalTab, generatedTitlesEnabled, 'Terminal')
-        : 'Terminal'
       const liveLabel = readLiveTabLabel(tab.id, tab.label)
-      const title = resolveUnifiedTabLabel(
-        {
-          ...tab,
-          label: liveLabel,
-          customLabel: tab.customLabel ?? effectiveTerminalTab?.customTitle ?? null,
-          quickCommandLabel: tab.quickCommandLabel ?? effectiveTerminalTab?.quickCommandLabel,
-          generatedLabel: tab.generatedLabel ?? effectiveTerminalTab?.generatedTitle,
-          defaultTitle: effectiveTerminalTab?.defaultTitle,
-          launchAgent: effectiveTerminalTab?.launchAgent,
-          startupCwd: effectiveTerminalTab?.startupCwd
-        },
-        generatedTitlesEnabled,
-        terminalTitle
-      )
+      const disambiguated = terminalTab ? disambiguatedTerminals.get(terminalTab.id) : undefined
+      const title = terminalTab
+        ? applyPlainShellDisambiguation(
+            {
+              ...terminalTab,
+              title: liveTerminalTitle ?? liveLabel,
+              customTitle: tab.customLabel ?? terminalTab.customTitle ?? null,
+              quickCommandLabel: tab.quickCommandLabel ?? terminalTab.quickCommandLabel,
+              aiVaultTitle: tab.aiVaultTitle ?? terminalTab.aiVaultTitle,
+              generatedTitle: tab.generatedLabel ?? terminalTab.generatedTitle
+            },
+            generatedTitlesEnabled,
+            disambiguated,
+            'Terminal'
+          )
+        : resolveUnifiedTabLabel({ ...tab, label: liveLabel }, generatedTitlesEnabled, 'Terminal')
+      const defaultTitle = terminalTab?.defaultTitle?.trim()
+      const defaultTitleAlias =
+        defaultTitle && defaultTitle.toLowerCase() !== title.toLowerCase() ? [defaultTitle] : []
       seenTabIdentities.add(tabIdentity)
       entries.push({
         ...baseEntry,
         title,
         secondaryText: '',
-        titleSearchText: title,
-        secondarySearchTexts: [],
+        titleSearchText: defaultTitleAlias.length > 0 ? `${title} ${defaultTitleAlias[0]}` : title,
+        secondarySearchTexts: defaultTitleAlias,
         typeSearchAliases: ['terminal tab', 'terminal'],
         document: documentFor(tabIdentity, {
           id: tab.id,
           title,
-          secondaryTexts: [],
+          secondaryTexts: defaultTitleAlias,
           worktreeName,
           branch,
           repoName,

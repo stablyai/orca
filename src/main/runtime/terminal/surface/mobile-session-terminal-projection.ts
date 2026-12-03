@@ -1,7 +1,10 @@
 import type { RuntimeMobileSessionTerminalTab } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 import type { TerminalTab } from '../../../../shared/workspace-layout/terminal-tab-types'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
-import { resolveTerminalTabTitle } from '../../../../shared/workspace-layout/tab-groups/tab-title-resolution'
+import {
+  applyPlainShellDisambiguation,
+  disambiguatePlainShellTabTitles
+} from '../../../../shared/workspace-layout/tab-groups/tab-title-resolution'
 import {
   readCanonicalPtyOwners,
   resolveCanonicalPtyClaim
@@ -46,6 +49,7 @@ export function buildHeadlessMobileSessionTerminalTabs(
   generatedTitlesEnabled = false
 ): RuntimeMobileSessionTerminalTab[] {
   const { rows, selection } = withoutAbsorbedLegacyRows(worktreeId, persistedTabs, session)
+  const disambiguatedTitles = disambiguatePlainShellTabTitles(rows, generatedTitlesEnabled)
   return rows
     .sort((a, b) => a.sortOrder - b.sortOrder || a.createdAt - b.createdAt)
     .flatMap((tab, index) => {
@@ -62,9 +66,10 @@ export function buildHeadlessMobileSessionTerminalTabs(
         const paneTitle = layout?.titlesByLeafId?.[leafId]?.trim()
         // A split pane's heading comes from its own rename; the tab's name would repeat on every pane.
         const title = tabWide
-          ? resolveTerminalTabTitle(
+          ? applyPlainShellDisambiguation(
               { ...tab, title: paneTitle || tab.title?.trim() },
               generatedTitlesEnabled,
+              disambiguatedTitles.get(tab.id),
               fallbackTitle
             )
           : paneTitle || 'Terminal'

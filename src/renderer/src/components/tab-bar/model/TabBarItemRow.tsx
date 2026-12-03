@@ -57,8 +57,10 @@ type TabBarItemRowProps = {
   isExpanded: boolean
   /** Live agent from the status projection so mid-chat harness switches update the tab icon without mutating layout. */
   liveAgent?: string
-  /** Display-only disambiguated label for colliding plain-shell tabs in this group's strip. */
+  /** Display-only disambiguated label for colliding plain-shell tabs in this worktree. */
   displayTitleOverride?: string
+  /** Underlying folder title for `displayTitleOverride`, kept as a primitive for memo equality. */
+  displayTitleBase?: string
   dropIndicator: DropIndicator
   canToggleViewMode: boolean
   isChatView: boolean
@@ -83,6 +85,7 @@ function TabBarItemRow({
   isExpanded,
   liveAgent,
   displayTitleOverride,
+  displayTitleBase,
   dropIndicator,
   canToggleViewMode,
   isChatView,
@@ -153,9 +156,9 @@ function TabBarItemRow({
         })
       )
   )
-  const activeTerminalTitleOverride =
-    item.type === 'terminal' && liveTerminalTitle === item.data.title
-      ? displayTitleOverride
+  const terminalDisambiguation =
+    displayTitleOverride !== undefined && displayTitleBase !== undefined
+      ? { label: displayTitleOverride, baseTitle: displayTitleBase }
       : undefined
   const dragData: TabDragItemData = {
     kind: 'tab',
@@ -169,7 +172,7 @@ function TabBarItemRow({
       generatedTabTitlesEnabled,
       conversationName,
       t,
-      activeTerminalTitleOverride
+      terminalDisambiguation
     ),
     iconPath: item.type === 'editor' ? item.data.filePath : undefined,
     color: item.type === 'terminal' ? (item.data.color ?? null) : null,
@@ -204,7 +207,7 @@ function TabBarItemRow({
         tab={resolveTerminalItemTab(
           effectiveItem.data,
           generatedTabTitlesEnabled,
-          activeTerminalTitleOverride
+          terminalDisambiguation
         )}
         signalTitle={effectiveItem.data.title}
         canToggleViewMode={canToggleViewMode}
