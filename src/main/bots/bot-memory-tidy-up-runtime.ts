@@ -11,6 +11,8 @@ import { botTurns, runtimeBotAutomationSessions } from './bot-automation-session
 import { systemBackgroundRunPower } from './bot-background-run-power'
 import { requireStructuredHost } from './bot-chat-session'
 import { botChatReads } from './bot-chat-reads'
+import { withoutExpiredAttachmentReferencesInText } from './bot-chat-attachment-references'
+import { agentSessionAttachmentStoreRoot } from '../native-chat/agent-session-attachments/agent-session-attachment-references'
 import { tidyUpNoteBody } from '../../shared/bots/bot-tidy-up'
 import { noteInChat, writeInChat } from './bot-chat-status-line'
 import { botHomeFolder, localBotHomeFilesystem } from './bot-home'
@@ -107,6 +109,7 @@ export function runtimeTidyUpRunner(runtime: OrcaRuntimeService): BotTidyUpRunne
   const store = runtime.lookAround
   const runner = new BotTidyUpRunner({
     bots: () => (runtime.bots.enabled() ? runtime.bots.list() : []),
+    unsettled: runtime.unsettledBotSessions,
     store,
     newChats: async (bot, since) => {
       const reads = botChatReads(runtime)
@@ -127,6 +130,13 @@ export function runtimeTidyUpRunner(runtime: OrcaRuntimeService): BotTidyUpRunne
       }
       return chats
     },
+    stripExpiredAttachments: async (text) => {
+      const host = await requireStructuredHost(runtime)
+      return withoutExpiredAttachmentReferencesInText(
+        agentSessionAttachmentStoreRoot(host.deps.journalDatabase.stateDirectory),
+        text
+      )
+    },
     busy: (bot) => botSessions(bot).some(({ sessionId }) => botTurns.running(sessionId)),
     memory: runtime.bots.memory,
     fs: localBotHomeFilesystem,
@@ -134,7 +144,8 @@ export function runtimeTidyUpRunner(runtime: OrcaRuntimeService): BotTidyUpRunne
     ownerNames: hostOwnerNames,
     memoryFiles,
     homeFolder: (bot) => botHomeFolder(bot),
-    sessions: runtimeBotAutomationSessions(runtime),
+    // Never installs the chat host again once the host is shutting down.
+    sessions: runtimeBotAutomationSessions(runtime, { refuseDuringShutdown: true }),
     stopTurn: botTurns.stop,
     turnRunning: botTurns.running,
     watchTurns: async () => watchBotTurnEnds(await requireStructuredHost(runtime)),
@@ -145,6 +156,7 @@ export function runtimeTidyUpRunner(runtime: OrcaRuntimeService): BotTidyUpRunne
       noteInChat(bot.chatSessionId ?? undefined, turnedOff(lastError))
     },
     power: systemBackgroundRunPower(),
+    changed: (botId) => runtime.notifyBotsChanged({ botIds: [botId], kinds: ['lookAround'] }),
     now: Date.now
   })
   runners.set(runtime, runner)

@@ -10,7 +10,11 @@ import {
   selectDetectedWorktreesByRepo,
   selectFolderWorkspaces
 } from '@/store/workspaces/catalog/workspace-record-fields'
-import { openDesktopStructuredSession } from '@/lib/agent-session/open/activate-ai-vault-structured-session'
+import {
+  activateAiVaultStructuredSession,
+  openDesktopStructuredSession
+} from '@/lib/agent-session/open/activate-ai-vault-structured-session'
+import { isBotGroupMemberSession } from '../../../../../../shared/bots/bot-group'
 import { findStructuredAgentSessionTab } from '@/lib/agent-session/structured-agent-session-tab-activation'
 import { flashChatPaneRim } from '@/components/terminal-pane/input/focus/focused-pane-rim-flash'
 import { translate } from '@/i18n/i18n'
@@ -90,20 +94,22 @@ export function useAiVaultOriginalPaneActions(): {
   )
 
   const jumpToOriginalPane = useCallback(
-    async (session: AiVaultSession): Promise<boolean> => {
+    async function jumpToOriginalPane(session: AiVaultSession): Promise<boolean> {
+      if (
+        session.structuredSession &&
+        isBotGroupMemberSession(session.structuredSession.sessionId)
+      ) {
+        return activateAiVaultStructuredSession(session)
+      }
       if (session.structuredSession && isStructuredSessionOpen(session)) {
-        const result = await openDesktopStructuredSession({
-          kind: 'history',
-          structuredSession: session.structuredSession,
-          agent: session.agent
-        })
+        const result = await openDesktopStructuredSession(
+          { kind: 'history', structuredSession: session.structuredSession, agent: session.agent },
+          { retry: () => jumpToOriginalPane(session) }
+        )
         if (result.kind !== 'opened') {
           return false
         }
-        // Wait for workspace activation to reveal the retained chat pane.
-        requestAnimationFrame(() => {
-          flashChatPaneRim(result.tab.id)
-        })
+        flashChatPaneRim(result.tab.id)
         return true
       }
       const target = findOriginalAiVaultSessionPane(useAppStore.getState(), session)

@@ -22,6 +22,9 @@ const PLUGIN_APP_THEME_CSS_FALLBACKS: Record<
 > = {
   '--tab-bar': ['--card'],
   // Why per base: a white light --card can't be lifted, so light recesses the inactive tabs.
+  // Why the shallow mixes: the contrast check judges a theme's own tab colors at these levels, as
+  // it always has. main.css paints deeper (8% / 11%); tab-contrast-mix.ts keeps that from
+  // reading worse than these for an app theme.
   '--tab-active': { light: ['--tab-bar'], dark: { mixForeground: 6, into: '--tab-bar' } },
   '--tab-active-foreground': ['--foreground'],
   '--tab-active-indicator': ['--tab-active-foreground'],
@@ -62,6 +65,7 @@ const PLUGIN_APP_THEME_CSS_FALLBACKS: Record<
   },
   '--chat-code-foreground': { mixForeground: 85, into: '--chat-canvas' },
   '--chat-inline-code-foreground': ['--chat-code-foreground'],
+  '--chat-inline-code-border': tint('--foreground', 9, 8),
   '--chat-inline-code': {
     light: { mixForeground: 4, into: '--chat-canvas' },
     dark: { tint: '--foreground', percent: 6 }

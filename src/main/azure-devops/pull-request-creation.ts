@@ -145,7 +145,7 @@ function classifyCreateError(error: unknown): CreateHostedReviewResult {
       reason: 'existing_review'
     }
   }
-  if (error instanceof HostedReviewApiRequestError && error.timedOut) {
+  if (error instanceof HostedReviewApiRequestError && error.unconfirmed) {
     return {
       ok: false,
       code: 'unknown_completion',
@@ -218,7 +218,7 @@ export async function createAzureDevOpsPullRequest(
       reason: 'base_head_title_required'
     }
   }
-  if (head.toLowerCase() === base.toLowerCase()) {
+  if (head === base) {
     return {
       ok: false,
       code: 'validation',

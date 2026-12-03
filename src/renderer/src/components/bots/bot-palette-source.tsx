@@ -107,6 +107,7 @@ export function useBotPaletteSource({
       return []
     }
     const activityOf = (entry: (typeof entries)[number]) => ({
+      asleep: false,
       needsYou: entry.kind === 'bot' && readBotWaits(entry.bot).length > 0,
       activityAt:
         entry.kind === 'bot'

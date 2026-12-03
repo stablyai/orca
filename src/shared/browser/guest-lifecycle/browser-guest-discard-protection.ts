@@ -36,6 +36,8 @@ export type BrowserGuestDiscardApi = {
     browserPageId: string
     partition: string
     url: string
+    /** Its wait for the profile's extensions already ended; another would outlast its deadline. */
+    waited?: boolean
   }) => Promise<string>
   reserveGuestDiscard: (args: {
     browserPageId: string
@@ -62,6 +64,8 @@ export type BrowserGuestDiscardApi = {
 export type BrowserGuestIdleDiscardToken = {
   rendererId: number
   generation: number
+  /** Which request of this visibility episode; a late acknowledgment must not settle a newer one. */
+  attempt?: number
 }
 export type BrowserGuestVisibilityReport = {
   browserPageId: string

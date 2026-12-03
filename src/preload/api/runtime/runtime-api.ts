@@ -2,12 +2,8 @@ import type {
   RendererStatusPublication,
   RendererStatusAck
 } from '../../../shared/agent-status/renderer-status-publication'
-import type {
-  CrewSubscriptionAttemptArgs,
-  CrewSubscriptionAttemptCallbacks,
-  CrewSubscriptionSetupResult
-} from '../../../shared/remote-runtime/host-catalog/runtime-environment-subscription-setup'
 import type { ManagedOrcadPreloadApi } from './managed-orcad-api'
+import type { RuntimePortForwardsPreloadApi } from './runtime-port-forwards-api'
 import type { WslHostsPreloadApi } from '../wsl/wsl-hosts-api'
 import type { RuntimeHostStatusSnapshot } from '../../../shared/remote-runtime/host-status/runtime-host-status'
 import type {
@@ -34,6 +30,7 @@ import type { WslOrcadAccountNotAppliedEvent } from '../../../shared/remote-runt
 export type RuntimeEnvironmentSubscriptionHandle = {
   unsubscribe: () => void
   sendBinary: (bytes: Uint8Array<ArrayBufferLike>) => void
+  trySendBinary?: (bytes: Uint8Array<ArrayBufferLike>) => Promise<boolean>
 }
 
 export type RuntimeApi = {
@@ -101,6 +98,7 @@ export type RuntimeApi = {
       callback: (event: { sessionId: string }) => void
     ) => () => void
     onPeerMailReturned?: (callback: () => void) => () => void
+    onMcpServersChanged?: (callback: () => void) => () => void
   }
   runtimeEnvironments: {
     desktopCreatedChatIds?: () => Promise<string[]>
@@ -166,11 +164,9 @@ export type RuntimeApi = {
       background?: boolean
       /** The user asked for it: it may wake a WSL host Orca stopped idle. */
       wake?: boolean
+      /** An orchestration write's retry key: the host keeps its receipt and replays it. */
+      orchestrationRequestId?: string
     }) => Promise<RuntimeRpcResponse<unknown>>
-    subscribeCrewAttempt?: (
-      args: CrewSubscriptionAttemptArgs,
-      callbacks: CrewSubscriptionAttemptCallbacks
-    ) => Promise<CrewSubscriptionSetupResult>
     cancelSubscription: (args: { subscriptionId: string }) => Promise<void>
     subscribe: (
       args: {
@@ -193,6 +189,8 @@ export type RuntimeApi = {
     ) => Promise<RuntimeEnvironmentSubscriptionHandle>
     // Only desktop clients deploy servers over SSH.
     managedOrcad?: ManagedOrcadPreloadApi
+    // Only desktop clients listen on their own loopback for a server's ports.
+    portForwards?: RuntimePortForwardsPreloadApi
     // Only Windows desktops (or e2e fakes) host WSL distros.
     wslHosts?: WslHostsPreloadApi
   }

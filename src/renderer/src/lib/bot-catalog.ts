@@ -15,16 +15,14 @@ import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { useShallow } from 'zustand/react/shallow'
 import { useAppStore } from '@/store'
 import type { AppState } from '@/store/types'
-import {
-  isOrcaCloudTeamFeatureBlocked,
-  ORCA_CLOUD_TEAM_POLICY_FLAGS
-} from '../../../shared/orca-profiles/orca-cloud-team-policy'
+import { selectBotsEnabled } from './bots-enabled'
 import { activateAndRevealFolderWorkspace } from './workspace/activation/worktree-activation'
 import {
   activateStructuredAgentSessionById,
   activateStructuredAgentSessionTabOnOwner
 } from './agent-session/structured-agent-session-tab-activation'
 import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
+import { cancelPendingBotThreadOpen } from './agent-session/open/bot-thread-open-lifecycle'
 import { structuredAgentSessionTabId } from '../../../shared/agent-session/view/structured-agent-session-projection'
 import { appendNativeChatDraftCache } from '@/components/native-chat/drafts/native-chat-draft-views'
 import {
@@ -198,15 +196,19 @@ export function readBotsEnabled(): boolean {
 }
 
 function botsEnabled(state: AppState): boolean {
-  return (
-    state.settings?.botsEnabled !== false &&
-    !isOrcaCloudTeamFeatureBlocked(state.orcaProfileAuthStatus, ORCA_CLOUD_TEAM_POLICY_FLAGS.bots)
-  )
+  return selectBotsEnabled(state)
 }
 
+type BotRpcOptions = Parameters<typeof callRuntimeRpc>[3]
+
 /** Makes the bot on `hostId`; it answers stamped with that host, so calls about it go there. */
-export async function createBot(hostId: ExecutionHostId, params: BotCreateParams): Promise<Bot> {
-  const { bot } = await callRuntimeRpc<{ bot: Bot }>(botHostTarget(hostId), 'bots.create', params)
+export async function createBot(
+  hostId: ExecutionHostId,
+  params: BotCreateParams,
+  options?: BotRpcOptions
+): Promise<Bot> {
+  const target = botHostTarget(hostId)
+  const { bot } = await callRuntimeRpc<{ bot: Bot }>(target, 'bots.create', params, options)
   await refreshBotHost(hostId)
   return stampBotHost(hostId, bot)
 }
@@ -239,8 +241,12 @@ export async function forgetBotMemory(bot: BotRef, fact: string): Promise<void> 
 }
 
 /** A new fact in the bot's MEMORY.md, or `fact` (its words as shown) reworded. */
-export async function editBotMemory(bot: BotRef, text: string, fact?: string): Promise<void> {
-  await callBotRpc(bot, 'bots.memory.edit', { botId: bot.id, text, ...(fact ? { fact } : {}) })
+export function editBotMemory(
+  bot: BotRef,
+  text: string,
+  fact?: string
+): Promise<{ alreadyInMemory?: boolean }> {
+  return callBotRpc(bot, 'bots.memory.edit', { botId: bot.id, text, ...(fact ? { fact } : {}) })
 }
 
 /** The changes to the bot's MEMORY.md, newest first. */
@@ -261,10 +267,9 @@ export async function undoBotMemoryChange(bot: BotRef, id: string): Promise<bool
 }
 
 /** Keeps the bot's Chat, its Home tab, or creates one if it has none that still fits. */
-export async function openBotChat(bot: BotRef): Promise<string> {
-  const { sessionId } = await callBotRpc<{ sessionId: string }>(bot, 'bots.chat.open', {
-    botId: bot.id
-  })
+export async function openBotChat(bot: BotRef, rpc?: BotRpcOptions): Promise<string> {
+  const params = { botId: bot.id }
+  const { sessionId } = await callBotRpc<{ sessionId: string }>(bot, 'bots.chat.open', params, rpc)
   await refreshBotHost(bot.hostId)
   return sessionId
 }
@@ -302,23 +307,7 @@ export async function takeOverWorkspace(
   return sessionId
 }
 
-/** A square 512 px PNG (base64) becomes the bot's picture, kept in its home. */
-export async function uploadBotAvatar(target: BotRef, png: string): Promise<Bot> {
-  const { bot } = await callBotRpc<{ bot: Bot }>(target, 'bots.avatar.upload', {
-    botId: target.id,
-    png
-  })
-  await refreshBotHost(target.hostId)
-  return stampBotHost(target.hostId, bot)
-}
-
-/** The uploaded picture as base64 PNG, or null when the bot has none. */
-export async function readBotAvatarPng(bot: BotRef): Promise<string | null> {
-  const { png } = await callBotRpc<{ png: string | null }>(bot, 'bots.avatar.read', {
-    botId: bot.id
-  })
-  return png
-}
+export { readBotAvatarPng, readBotGenerationRevision, uploadBotAvatar } from './bot-avatar-rpc'
 
 export async function deleteBot(
   bot: BotRef,
@@ -342,9 +331,16 @@ export function openBotHome(bot: Bot): boolean {
  * The bot's page on its Home tab, whatever tab was last open there. False when its home can't open yet.
  * `draft` is added to Home's unsent message, never sent, and its composer takes focus.
  */
-export async function openBotHomeTab(bot: Bot, options?: { draft?: string }): Promise<boolean> {
+export async function openBotHomeTab(
+  bot: Bot,
+  options?: { draft?: string; rpc?: BotRpcOptions }
+): Promise<boolean> {
+  cancelPendingBotThreadOpen()
   // Home exists before the page opens, so the page lands on it rather than on a new terminal.
-  const chatSessionId = await openBotChat(bot).catch((error: unknown) => {
+  const chatSessionId = await openBotChat(bot, options?.rpc).catch((error: unknown) => {
+    if (options?.rpc) {
+      throw error
+    }
     console.error('Failed to open the bot chat:', error)
     return null
   })

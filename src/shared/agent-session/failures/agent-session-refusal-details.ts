@@ -66,9 +66,12 @@ export const AGENT_SESSION_REFUSAL_REASONS = {
     // The provider
     'providerStarting',
     'goalsUnsupported',
+    /** The agent's own config turns goals off, as Codex's `[features] goals = false`. */
+    'goalsDisabled',
     'providerRejected',
     'providerStartFailed',
     'savedConversationMissing',
+    'claudeBackgroundSessionOwned',
     'notSignedIn',
     /** The agent's CLI is not installed on the host that would run it. */
     'cliMissing',
@@ -90,6 +93,8 @@ export const AGENT_SESSION_REFUSAL_REASONS = {
     'agentCommandNotRunnable',
     /** The runtime Orca installs for the agent is not installed on this host. */
     'runtimeNotInstalled',
+    /** AGY's permission list for this host or account omits the requested Auto mode. */
+    'autoPermissionUnavailable',
     /** The agent refuses Full access while it runs as root. */
     'fullAccessAsRoot',
     /** A bot's tools would run without its limits: Orca's plugin for the agent is off. */
@@ -154,6 +159,8 @@ export const AGENT_SESSION_REFUSAL_REASONS = {
     'journalCorrupt',
     /** Any other failed open, which can clear. */
     'journalUnavailable',
+    /** The disk refused the chat's write; it opens once space is freed. */
+    'journalStorageFull',
     /** A newer Orca wrote the journal, or this chat's rows; only an update writes past it. */
     'journalWrittenByNewerOrca'
   ],

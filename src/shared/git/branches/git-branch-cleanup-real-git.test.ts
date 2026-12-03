@@ -10,6 +10,7 @@ import {
 } from './git-branch-cleanup'
 import { GitCapabilityCache } from '../commands/git-capability-cache'
 import { removeTree } from '../../file-write/windows-transient-lock-removal'
+import { endSubprocessStdin } from '../../process-streams/subprocess-stdin-write'
 
 const execFileAsync = promisify(execFile)
 
@@ -74,7 +75,7 @@ describe('branch cleanup with real Git', () => {
         const child = execFile('git', args, { cwd: remote }, (error, stdout) =>
           error ? reject(Object.assign(error, { stdout })) : resolve({ stdout })
         )
-        child.stdin?.end(options?.stdin ?? '')
+        endSubprocessStdin(child.stdin, options?.stdin ?? '')
       })
 
     await expect(
