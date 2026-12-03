@@ -1,11 +1,15 @@
 import type { BotToolProblem, BotToolServer } from '../../shared/bot-tools'
+import { knownSecretValues } from '../../shared/observability/known-secret-values'
 
 /** The servers' saved values, each once, longest first so a value inside another leaves no part. */
 function botToolSecrets(servers: readonly BotToolServer[]): string[] {
   const values = servers.flatMap((server) =>
     Object.values(('url' in server ? server.headers : server.env) ?? {})
   )
-  return [...new Set(values.filter(Boolean))].sort((a, b) => b.length - a.length)
+  // API keys Orca put into a bot's environment are scrubbed from its tool output the same way.
+  return [...new Set([...values.filter(Boolean), ...knownSecretValues()])].sort(
+    (a, b) => b.length - a.length
+  )
 }
 
 const redacted = (text: string, secrets: readonly string[]): string =>
