@@ -79,6 +79,13 @@ export function useServerSettingValue<T>(args: {
   )
   // A slower reply to an earlier write, or one from the previous host, must not undo a later state.
   const generation = useRef(0)
+  const mounted = useRef(false)
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+    }
+  }, [])
   const settle = useCallback(
     (owner: string, settings: HostSettingsReply): void => {
       const value = read(settings)
@@ -167,6 +174,10 @@ export function useServerSettingValue<T>(args: {
           id: `host-setting:${environmentId}`,
           description: errorMessage(error)
         })
+        // Nothing shows the value once Settings closed, so nothing re-reads it.
+        if (!mounted.current) {
+          return
+        }
         // Put back what the host really has, unless a later edit took over.
         void readHostSettings(environmentId).then(
           (result) => {
@@ -199,6 +210,8 @@ export function useSettingsHostLabel(owner: RuntimeClientTarget): string {
 /** Reads and writes one setting on the host that owns it: this app's settings, or a server's. */
 export function useHostSetting<K extends HostOwnedSettingKey>(args: {
   owner: RuntimeClientTarget
+  /** False once the picked host left the catalog: nothing is read, and this computer's value never stands in. */
+  available?: boolean
   settingKey: K
   /** This app's own settings, used when the owner is this app. */
   localSettings: Partial<GlobalSettings>
@@ -210,6 +223,7 @@ export function useHostSetting<K extends HostOwnedSettingKey>(args: {
 } {
   const { owner, settingKey, localSettings, updateLocalSettings, updateFailedMessage } = args
   const environmentId = owner.kind === 'environment' ? owner.environmentId : null
+  const gone = args.available === false
   const read = useCallback(
     (settings: HostSettingsReply) => {
       const value = readHostOwnedSetting(settings, settingKey)
@@ -219,7 +233,11 @@ export function useHostSetting<K extends HostOwnedSettingKey>(args: {
     },
     [settingKey]
   )
-  const remote = useServerSettingValue({ environmentId, read, updateFailedMessage })
+  const remote = useServerSettingValue({
+    environmentId: gone ? null : environmentId,
+    read,
+    updateFailedMessage
+  })
 
   if (!environmentId) {
     return {
@@ -232,6 +250,9 @@ export function useHostSetting<K extends HostOwnedSettingKey>(args: {
         }
       }
     }
+  }
+  if (gone) {
+    return { setting: { state: 'error' }, update: async () => {} }
   }
   const reported = remote.setting
   return {

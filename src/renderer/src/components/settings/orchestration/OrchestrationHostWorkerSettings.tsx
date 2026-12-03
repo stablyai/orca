@@ -4,9 +4,10 @@ import type { SettingsHostScope } from '../host-scope/settings-host-scope'
 import {
   getHostSettingUnsupportedNote,
   getHostSettingUpdateFailedMessage,
-  useHostSetting,
-  useSettingsHostLabel
+  useHostSetting
 } from '../host-scope/use-host-setting'
+import { usePickedSettingsHostName } from '../host-scope/setting-scope-label'
+import { getLocalExecutionHostLabel } from '../../../../../shared/execution-host/execution-host'
 import {
   getNestedWorkerDepthDescription,
   getNestedWorkerDepthTitle
@@ -30,9 +31,10 @@ export function OrchestrationHostWorkerSettings({
   updateSettings
 }: OrchestrationHostWorkerSettingsProps): React.JSX.Element {
   const t = useTranslate()
-  const hostLabel = useSettingsHostLabel(hostScope.target)
+  const hostLabel = usePickedSettingsHostName() ?? getLocalExecutionHostLabel()
   const host = {
     owner: hostScope.target,
+    available: hostScope.available,
     localSettings: settings,
     updateLocalSettings: updateSettings,
     updateFailedMessage: getHostSettingUpdateFailedMessage(hostLabel, t)

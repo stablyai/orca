@@ -11,9 +11,10 @@ import type { SettingsHostScope } from '../../host-scope/settings-host-scope'
 import {
   getHostSettingUnsupportedNote,
   getHostSettingUpdateFailedMessage,
-  useHostSetting,
-  useSettingsHostLabel
+  useHostSetting
 } from '../../host-scope/use-host-setting'
+import { usePickedSettingsHostName } from '../../host-scope/setting-scope-label'
+import { getLocalExecutionHostLabel } from '../../../../../../shared/execution-host/execution-host'
 
 type HowToStep = { key: string; title: string; description: string }
 
@@ -30,10 +31,11 @@ export function ShareSkillsSettingsPane({
   const authStatus = useAppStore((state) => state.orcaProfileAuthStatus)
   const signedIn = authStatus?.state === 'connected'
   const isWebClient = isWebClientLocation()
-  const hostLabel = useSettingsHostLabel(hostScope.target)
+  const hostLabel = usePickedSettingsHostName() ?? getLocalExecutionHostLabel()
   // The host that runs an agent or the CLI checks its own switch, so the row edits that host's.
   const { setting: agentSharing, update: updateAgentSharing } = useHostSetting({
     owner: hostScope.target,
+    available: hostScope.available,
     settingKey: 'agentSkillSharingEnabled',
     localSettings: settings ?? {},
     updateLocalSettings: updateSettings,

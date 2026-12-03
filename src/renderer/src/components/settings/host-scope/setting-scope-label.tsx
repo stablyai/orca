@@ -8,6 +8,11 @@ const PickedSettingsHostContext = createContext<string | null>(null)
 /** Names the other host Settings is showing; null while it shows this computer. */
 export const PickedSettingsHostProvider = PickedSettingsHostContext.Provider
 
+/** The other host's name from the page, so a pane needs no store subscription of its own to say it. */
+export function usePickedSettingsHostName(): string | null {
+  return useContext(PickedSettingsHostContext)
+}
+
 /** Marks a setting saved on this computer while Settings shows another host. */
 export function SettingScopeLabel({
   setting
