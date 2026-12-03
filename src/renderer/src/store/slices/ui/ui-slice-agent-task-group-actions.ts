@@ -21,6 +21,7 @@ import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { agentTaskGroupHostRow, selectWorkspaceAgentTaskGroups } from './agent-task-group-source'
 import { writeAgentTaskGroupsToHost } from './agent-task-group-host-write'
+import { agentTaskGroupMoveInFlight } from './agent-task-group-host-move'
 
 type AgentTaskGroupActions = Pick<
   UISlice,
@@ -97,6 +98,12 @@ export function createAgentTaskGroupActions(
     workspaceKey: string,
     update: (state: AgentTaskGroupsByWorkspace) => AgentTaskGroupsByWorkspace
   ): Promise<boolean> | null => {
+    const move = agentTaskGroupMoveInFlight(workspaceKey)
+    if (move) {
+      // Why: the move sends this device's older set; an edit sent alongside it could land first and
+      // be replaced. Waiting lets the edit start from what the host holds once the move settles.
+      return move.then(() => apply(workspaceKey, update) ?? true)
+    }
     const state = get()
     const worktreeId = getWorktreeIdFromHostIdentity(workspaceKey)
     const executionHostId = getExecutionHostIdFromWorktreeHostIdentity(workspaceKey)
@@ -120,10 +127,10 @@ export function createAgentTaskGroupActions(
       setOnThisDevice(workspaceKey, next)
       return Promise.resolve(true)
     }
-    // Why: the meta update writes the row at once, so a second edit in flight must not read that
-    // optimistic value as the host keeping groups. Use what the host confirmed before any pending write.
+    // Why: the meta update writes the row at once and a refusal's refetch can land late, so the row
+    // may show an optimistic set. Read it only before any write here; after that, writes answer it.
     const pending = pendingHostWrites.get(workspaceKey) ?? 0
-    if (pending === 0) {
+    if (pending === 0 && !hostConfirmedKeepsGroups.has(workspaceKey)) {
       hostConfirmedKeepsGroups.set(workspaceKey, hostRow.agentTaskGroups !== undefined)
     }
     pendingHostWrites.set(workspaceKey, pending + 1)
