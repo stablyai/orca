@@ -61,7 +61,7 @@ export function useWorkspaceSpaceGitRefreshAction(bindings: WorkspaceSpaceManage
                 worktreePath: worktree.path,
                 connectionId: owner.connectionId ?? undefined
               },
-              { includeLineStats: false, admissionTier: 'background' }
+              { includeLineStats: false, admissionTier: 'background', origin: 'workspace-storage' }
             )
           : Promise.reject(
               new Error(

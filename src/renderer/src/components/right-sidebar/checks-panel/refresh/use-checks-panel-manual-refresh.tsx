@@ -25,8 +25,6 @@ import {
 import type { ChecksPanelManualRefreshInput } from './manual-refresh-dependencies'
 import { runWithFinally } from '@/lib/run-with-finally'
 
-// The manual Refresh is a user act: it may start a stopped WSL distro (E9).
-const MANUAL_STATUS_READ = { admissionTier: 'interactive', wakeWslDistro: true } as const
 export function useChecksPanelManualRefresh(model: ChecksPanelManualRefreshInput) {
   const {
     activeConnectionId,
@@ -73,13 +71,10 @@ export function useChecksPanelManualRefresh(model: ChecksPanelManualRefreshInput
     hostedReviewCacheKey
   )
   const handleRefresh = useCallback(async () => {
-    if (!repo || !branch) {
+    if (!repo || !branch || refreshInFlightRef.current) {
       return
     }
     const repoOptions = { repoId: repo.id, repoOwnerExecutionHostId: getRepoExecutionHostId(repo) }
-    if (refreshInFlightRef.current) {
-      return
-    }
     // Latch before render disables the button so double-clicks cannot duplicate Git subprocesses.
     refreshInFlightRef.current = true
     const initialRequestKey = checksPanelAsyncResultKey(
@@ -139,7 +134,12 @@ export function useChecksPanelManualRefresh(model: ChecksPanelManualRefreshInput
                 worktreePath: activeWorktreePath,
                 connectionId: copy ? copy.connectionId : (activeConnectionId ?? undefined)
               }
-              const status = await getRuntimeGitStatus(statusContext, MANUAL_STATUS_READ)
+              // The manual Refresh is a user act: it may start a stopped WSL distro (E9).
+              const status = await getRuntimeGitStatus(statusContext, {
+                admissionTier: 'interactive',
+                origin: 'checks-manual-refresh',
+                wakeWslDistro: true
+              })
               const observedBranch = status.branch ?? (status.head ? null : undefined)
               updateWorktreeGitIdentity(
                 activeWorktreeId,
