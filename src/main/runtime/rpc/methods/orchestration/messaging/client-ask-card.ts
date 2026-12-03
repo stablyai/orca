@@ -12,6 +12,7 @@ import {
 } from '../../../../../../shared/bots/bot-request-card'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
+import { sliceAtCodeUnitLimit } from '../../../../../../shared/text/surrogate-safe-text-slice'
 
 /** Writes the card once the send settles: a chat's question or handoff only, never a terminal's. */
 export function clientAskCard(args: {
@@ -31,13 +32,13 @@ export function clientAskCard(args: {
       return
     }
     const card: BotRequestCard = {
-      toBotId: name.slice(0, 200),
-      toBotName: name.slice(0, 200),
+      toBotId: sliceAtCodeUnitLimit(name, 200),
+      toBotName: sliceAtCodeUnitLimit(name, 200),
       purpose: args.type,
-      subject: args.subject.slice(0, 300),
+      subject: sliceAtCodeUnitLimit(args.subject, 300),
       client: {
         installationId: args.client.installationId,
-        computer: args.client.computer.slice(0, 200)
+        computer: sliceAtCodeUnitLimit(args.client.computer, 200)
       },
       ...fields
     }
@@ -81,11 +82,14 @@ export function readClientAskOutcome(
   if (replies.some((reply) => reply.id === `${messageId}_declined`)) {
     return reading('dropped')
   }
-  const answer = question ? replies.find((reply) => isBotAnswer(reply, messageId)) : replies[0]
+  // The newest answer: a result can follow the acceptance.
+  const answer = question
+    ? replies.findLast((reply) => isBotAnswer(reply, messageId))
+    : replies.at(-1)
   if (answer) {
     return reading('answered', answer.body)
   }
-  return question && question.awaiting === null
+  return question && question.awaiting !== 1
     ? reading('dropped', replies.at(-1)?.body)
     : reading(null)
 }

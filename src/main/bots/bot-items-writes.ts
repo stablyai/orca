@@ -19,6 +19,7 @@ import {
   type BotItemLinkInput,
   type BotItemWriteOutcome
 } from './bot-items-input'
+import type { ItemWaitEnded, ItemWaitFacts } from '../../shared/automations/item-wait-events'
 import { eventRecordOf } from './bot-items-rows'
 import type { BotItemRecord } from './bot-items-schema'
 
@@ -91,7 +92,9 @@ export class BotItemsWrites extends BotItemsEdits {
     links: readonly BotItemLinkInput[],
     actor: BotItemBotActor,
     startedBy: Readonly<Record<string, string | null>> = {},
-    now = Date.now()
+    now = Date.now(),
+    /** Linked automations' names and triggers, kept for the Activity once they are gone. */
+    automations: readonly ItemWaitFacts[] = []
   ): BotItemWriteOutcome {
     return this.transaction(() => {
       const item = this.requireItem(uid)
@@ -104,7 +107,13 @@ export class BotItemsWrites extends BotItemsEdits {
         return { uid, eventId: null, unchanged: true }
       }
       const mail = mailsItemChat(item, actor)
-      const data = { links: fresh.map(linkWords) }
+      const kept = automations.filter((facts) =>
+        fresh.some((link) => link.kind === 'automation' && link.ref === facts.id)
+      )
+      const data = {
+        links: fresh.map(linkWords),
+        ...(kept.length > 0 ? { automations: kept } : {})
+      }
       let eventId = this.appendEvent(uid, 'linked', actor, data, mail, now)
       this.insertLinks(uid, fresh, eventId)
       // A worker its own bot links picks a Waiting item back up.
@@ -160,9 +169,17 @@ export class BotItemsWrites extends BotItemsEdits {
 
   /** Orca's usage-limit wait: `text` (when it resets) moves an In progress item to Waiting; null moves
    *  one Orca set Waiting this way back to In progress. Anyone else's status is left alone. */
-  usageLimitWait(uid: string, text: string | null, now = Date.now()): number | null {
+  usageLimitWait(
+    uid: string,
+    text: string | null,
+    now = Date.now(),
+    expectedVersion?: number
+  ): number | 'stale' | null {
     return this.transaction(() => {
       const item = this.get(uid)
+      if (item && expectedVersion !== undefined && item.version !== expectedVersion) {
+        return 'stale'
+      }
       const actor: BotItemActor = { kind: 'orca', why: BOT_ITEM_USAGE_LIMIT_WAIT }
       if (item?.status === 'working' && text !== null) {
         return this.moveToWait(item, text, actor, false, now)
@@ -180,6 +197,21 @@ export class BotItemsWrites extends BotItemsEdits {
       }
       return this.moveToWorking(item, actor, false, now)
     })
+  }
+
+  /** A linked automation ended: one line on each item linking it, owing no mail (its run, if any,
+   *  already went to its chat). */
+  waitEnded(ended: ItemWaitEnded, now = Date.now()): Pick<BotItemRecord, 'uid' | 'ownerBotId'>[] {
+    return this.transaction(() =>
+      this.itemsLinking('automation', [ended.id]).flatMap((uid) => {
+        const item = this.get(uid)
+        if (!item) {
+          return []
+        }
+        this.appendEvent(uid, 'wait_ended', { kind: 'orca', why: 'wait' }, ended, false, now)
+        return [{ uid, ownerBotId: item.ownerBotId }]
+      })
+    )
   }
 
   /** Items Orca set Waiting for a usage limit, linked to a worker or not. */

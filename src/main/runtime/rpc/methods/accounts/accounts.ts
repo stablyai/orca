@@ -5,6 +5,7 @@ import type { OrcadFeature } from '../../startup/orcad-readiness'
 import { rpcCallerOperationKey } from '../../callers/rpc-caller-identity'
 import { HostAccountSignInFlows } from '../../../agent-session/environment/host-account-sign-in-flows'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
+import type { RateLimitService } from '../../../../rate-limits/service/rate-limit-service'
 import {
   AddDataAccountParams,
   SelectDataAccountParams,
@@ -15,6 +16,7 @@ import {
   AddClaudeFromConfigDirParams,
   AddCodexFromHomeParams,
   ConsumeCodexResetCreditParams,
+  type ExplicitUsageRefreshProvider,
   ListAccountsParams,
   RemoveAccountParams,
   SelectAccountParams,
@@ -49,6 +51,34 @@ function signInOwner({ caller }: Pick<RpcContext, 'caller'>): string {
     throw new Error('This client cannot add accounts on this host.')
   }
   return rpcCallerOperationKey(caller)
+}
+
+async function refreshExplicitProviderUsage(
+  rateLimits: RateLimitService | null,
+  provider: ExplicitUsageRefreshProvider
+): Promise<void> {
+  if (!rateLimits) {
+    return
+  }
+  switch (provider) {
+    case 'grok':
+      await rateLimits.refreshGrok()
+      return
+    case 'cursor':
+      await rateLimits.refreshCursor()
+      return
+    case 'copilot':
+      await rateLimits.refreshCopilot()
+      return
+    case 'opencode-go':
+      await rateLimits.refreshOpenCodeGo()
+      return
+    case 'zcode':
+      await rateLimits.refreshZcode()
+      return
+    case 'deepseek':
+      await rateLimits.refreshDeepSeek()
+  }
 }
 
 const ACCOUNT_METHOD_DEFINITIONS = [
@@ -137,8 +167,10 @@ const ACCOUNT_METHOD_DEFINITIONS = [
     params: ListAccountsParams,
     handler: async (params, { runtime }) => {
       // Refresh before replying: unfocused desktop polling and unopened account caches can leave mobile usage stale.
-      if (params.refreshUsage) {
-        await runtime.refreshAccountsForMobile()
+      if (params.refreshProvider) {
+        await refreshExplicitProviderUsage(runtime.getUsageRateLimits(), params.refreshProvider)
+      } else if (params.refreshUsage) {
+        await runtime.refreshAccountsForMobile(params.displayedAccounts)
       } else if (params.refreshStaleUsage) {
         // Slow inactive-account probes keep running; the caller gets what settled in time.
         await withTimeout(

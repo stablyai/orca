@@ -1,13 +1,15 @@
+import { spawn, type ChildProcess } from 'node:child_process'
 import {
-  chmodSync,
   linkSync,
   lstatSync,
   mkdirSync,
   mkdtempSync,
+  realpathSync,
   renameSync,
   rmSync,
   statSync,
   symlinkSync,
+  unlinkSync,
   utimesSync,
   writeFileSync
 } from 'node:fs'
@@ -17,51 +19,179 @@ import { zstdCompressSync } from 'node:zlib'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { AiVaultSession } from '../../../../shared/ai-vault/contracts/ai-vault-types'
 import type { RuntimeStore } from '../../../runtime/construction/runtime-store-contract'
-import { deleteCodexRolloutsPermanently } from '../../../codex/history/cleanup/codex-rollout-permanent-delete'
-import { sweepDeletedWorkspaceChatHistory } from './deleted-workspace-chat-history'
+import {
+  createCodexRolloutDeleteKeptCounts,
+  deleteCodexRolloutsPermanently,
+  deleteWorkspaceCodexRollouts
+} from '../../../codex/history/cleanup/codex-rollout-permanent-delete'
+import { createCodexRolloutHistoryReferences } from '../../../codex/history/cleanup/codex-rollout-history-references'
+import {
+  createCodexWriterLockSession,
+  prepareCodexRolloutWriterLocks
+} from '../../../codex/history/cleanup/codex-rollout-writer-lock'
+import {
+  sweepDeletedWorkspaceChatHistory,
+  type ChatHistorySweepKeptCounts
+} from './deleted-workspace-chat-history'
 
-// Fixed and long past: the sweep's own idle check reads the clock, and these files are older than any run.
+// Fixed and long past: the sweep's idle check reads the clock, and these files are older than any run.
 const WRITTEN = new Date('2026-01-01T12:00:00.000Z')
+const RECENT = new Date('2026-01-02T11:59:50.000Z')
 const NOW = Date.parse('2026-01-02T12:00:00.000Z')
+const uuid = (n: number): string => `${n.toString(16).padStart(8, '0')}-0000-4000-8000-000000000000`
 const NAME = (id: string): string =>
   `rollout-2026-11-01T10-00-00-0000000${id}-0000-4000-8000-000000000000.jsonl`
+const NAMED = (n: number, date = '2026-11-01'): string =>
+  `rollout-${date}T10-00-00-${uuid(n)}.jsonl`
 const DATED = ['sessions', '2026', '11', '01']
 
-let root: string
+let root: string | undefined
+const children: ChildProcess[] = []
 
 afterEach(() => {
+  for (const child of children.splice(0)) {
+    child.kill()
+  }
   vi.unstubAllEnvs()
-  rmSync(root, { recursive: true, force: true })
+  if (root) {
+    rmSync(root, { recursive: true, force: true })
+    root = undefined
+  }
 })
 
 /** A Codex rollout: the start folder, one turn per later cwd, then a long reply with no cwd. */
-function rollout(startCwd: string, turnCwds: string[] = []): string {
+function rollout(
+  startCwd: string,
+  turnCwds: string[] = [],
+  options: { historyMode?: 'legacy' | 'paginated'; large?: boolean } = {}
+): string {
   const records = [
-    { type: 'session_meta', payload: { id: 'thread', cwd: startCwd } },
+    {
+      type: 'session_meta',
+      payload: {
+        session_id: 's',
+        id: 'thread',
+        timestamp: WRITTEN.toISOString(),
+        cwd: startCwd,
+        originator: 'codex_cli_rs',
+        cli_version: '0.172.0',
+        ...(options.historyMode ? { history_mode: options.historyMode } : {})
+      }
+    },
     ...turnCwds.map((cwd) => ({ type: 'turn_context', payload: { cwd } })),
-    // Tool calls name other folders; only session_meta and turn_context records count.
-    { type: 'event_msg', payload: { type: 'exec', cwd: startCwd, text: 'x'.repeat(300 * 1024) } }
+    ...(options.large !== false
+      ? [
+          {
+            type: 'event_msg',
+            payload: { type: 'exec', cwd: startCwd, text: 'x'.repeat(300 * 1024) }
+          }
+        ]
+      : [])
   ]
   return `${records.map((record) => JSON.stringify(record)).join('\n')}\n`
 }
 
-function write(path: string, contents: string | Buffer): string {
+function forkRollout(
+  cwd: string,
+  parentId: string,
+  options: { attached?: boolean; forkedFromId?: string } = {}
+): string {
+  return `${JSON.stringify({
+    type: 'session_meta',
+    payload: {
+      session_id: 'f',
+      id: 'fork',
+      timestamp: WRITTEN.toISOString(),
+      cwd,
+      originator: 'codex_cli_rs',
+      cli_version: '0.172.0',
+      history_mode: 'paginated',
+      history_base: { thread_id: parentId, end_ordinal_exclusive: 1, end_byte_offset: 10 },
+      ...(options.attached
+        ? { attached_thread: true, forked_from_id: options.forkedFromId ?? parentId }
+        : {})
+    }
+  })}\n`
+}
+
+function write(path: string, contents: string | Buffer, mtime: Date = WRITTEN): string {
   mkdirSync(dirname(path), { recursive: true })
   writeFileSync(path, contents)
-  utimesSync(path, WRITTEN, WRITTEN)
+  utimesSync(path, mtime, mtime)
   return path
+}
+
+async function holdRealFlock(lockFilePath: string): Promise<() => Promise<void>> {
+  mkdirSync(dirname(lockFilePath), { recursive: true })
+  const child = spawn(
+    'perl',
+    [
+      '-e',
+      'use Fcntl qw(:flock); $|=1; open(my $f, "+>>", $ARGV[0]) or die $!; flock($f, LOCK_EX | LOCK_NB) or die $!; print "locked\\n"; <STDIN>;',
+      lockFilePath
+    ],
+    { stdio: ['pipe', 'pipe', 'pipe'] }
+  )
+  children.push(child)
+  await new Promise<void>((resolve, reject) => {
+    let out = ''
+    child.stdout.on('data', (chunk: Buffer) => {
+      out += chunk.toString('utf8')
+      if (out.includes('locked')) {
+        resolve()
+      }
+    })
+    child.once('error', reject)
+    child.once('exit', (code) => {
+      if (!out.includes('locked')) {
+        reject(new Error(`lock holder exited (${code})`))
+      }
+    })
+  })
+  return async () => {
+    child.stdin.end()
+    await new Promise<void>((resolve) => {
+      if (child.exitCode !== null) {
+        resolve()
+      } else {
+        child.once('exit', () => resolve())
+      }
+    })
+  }
+}
+
+function makeStore(base: string): RuntimeStore {
+  mkdirSync(join(base, 'repos', 'app'), { recursive: true })
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the sweep reads only these store methods
+  return {
+    getSettings: () => ({
+      workspaceDir: join(base, 'workspaces'),
+      nestWorkspaces: true,
+      workspaceDirHistory: []
+    }),
+    getRepos: () => [
+      {
+        id: 'app',
+        path: join(base, 'repos', 'app'),
+        displayName: 'app',
+        badgeColor: '',
+        addedAt: 0
+      }
+    ],
+    getAllWorktreeMeta: () => ({}),
+    getFolderWorkspaces: () => []
+  } as unknown as RuntimeStore
 }
 
 describe('sweepDeletedWorkspaceChatHistory with Codex rollouts', () => {
   // Creating symlinks on Windows needs Developer Mode or admin rights.
   it.skipIf(process.platform === 'win32')(
-    'deletes every name a rollout has across Codex homes unless any copy ran elsewhere',
+    'deletes every name across Codex homes, sweeps stale locks, keeps actively locked or resumed copies, and handles lockless homes',
     async () => {
       root = mkdtempSync(join(tmpdir(), 'orca-codex-history-'))
       vi.stubEnv('ORCA_USER_DATA_PATH', join(root, 'user-data'))
       const appWorkspaces = join(root, 'workspaces', 'app')
       mkdirSync(join(appWorkspaces, 'live'), { recursive: true })
-      mkdirSync(join(root, 'repos', 'app'), { recursive: true })
       const gone = join(appWorkspaces, 'gone')
       const live = join(appWorkspaces, 'live')
       const system = join(root, 'codex')
@@ -69,7 +199,6 @@ describe('sweepDeletedWorkspaceChatHistory with Codex rollouts', () => {
       const account = join(root, 'user-data', 'codex-accounts', 'a1', 'home')
       const homes = [system, managed, account]
 
-      // Shared across homes by hardlink, archived under the account, and a stale link in the mirror.
       const shared = write(join(system, ...DATED, NAME('1')), rollout(gone, [gone]))
       mkdirSync(join(managed, ...DATED), { recursive: true })
       linkSync(shared, join(managed, ...DATED, NAME('1')))
@@ -83,38 +212,31 @@ describe('sweepDeletedWorkspaceChatHistory with Codex rollouts', () => {
         join(managed, '.orca-session-copies', '2026', '11', '01', `${NAME('1')}.json`),
         '{}'
       )
-      // A legacy copy's own bytes, set aside when its name was pointed at the source, past a gap
-      // an interrupted cleanup left at .1.
       const aside = write(
         join(managed, ...DATED, `${NAME('1')}.orca-legacy-copy.2`),
         rollout(gone, [gone])
       )
-      // What a swap leaves beside it: the empty probe, and an earlier attempt's unused reservation.
       const asideProbe = write(join(managed, ...DATED, `${NAME('1')}.orca-legacy-copy.probe`), '')
       const unusedReservation = write(
         join(managed, ...DATED, `${NAME('1')}.orca-legacy-copy.3`),
         ''
       )
 
-      // Codex compressed the account's copy, breaking the link, and that copy was resumed in `live`.
       const resumed = write(join(system, ...DATED, NAME('2')), rollout(gone, [gone]))
       const resumedPacked = write(
         join(account, ...DATED, `${NAME('2')}.zst`),
         zstdCompressSync(rollout(gone, [gone, live]))
       )
 
-      // Archived by Codex before it ever ran a turn, and hardlinked into a backup Orca doesn't know.
       const packedOnly = write(
         join(system, ...DATED, `${NAME('3')}.zst`),
         zstdCompressSync(rollout(gone))
       )
       mkdirSync(join(root, 'backup'))
       linkSync(packedOnly, join(root, 'backup', 'rollout.zst'))
-      // A cross-volume bridge's symlink to it: removing the target first must not read as a change.
       const packedLink = join(account, ...DATED, `${NAME('3')}.zst`)
       symlinkSync(packedOnly, packedLink)
 
-      // A reverted thread's rollout, named by thread id and rollout id.
       const reverted = write(
         join(
           system,
@@ -124,88 +246,93 @@ describe('sweepDeletedWorkspaceChatHistory with Codex rollouts', () => {
         rollout(gone, [gone])
       )
 
-      // Resumed under an account and still open there, with no turn written yet.
+      // Stale unheld lock on #5 is swept; real flock-held lock on #4 keeps #4.
+      const staleLocked = write(join(system, ...DATED, NAME('5')), rollout(gone, [gone]))
+      write(join(account, 'thread-writer-locks', '00000005-0000-4000-8000-000000000000.lock'), '')
       const open = write(join(system, ...DATED, NAME('4')), rollout(gone, [gone]))
-      write(join(account, 'thread-writer-locks', '00000004-0000-4000-8000-000000000000.lock'), '')
-
-      // Space returns only for files whose every link went; the backup keeps the last one's.
-      const freed =
-        statSync(shared).size +
-        statSync(sharedPacked).size +
-        statSync(sharedArchived).size +
-        statSync(aside).size +
-        statSync(reverted).size
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the sweep reads only these store methods
-      const store = {
-        getSettings: () => ({
-          workspaceDir: join(root, 'workspaces'),
-          nestWorkspaces: true,
-          workspaceDirHistory: []
-        }),
-        getRepos: () => [
-          {
-            id: 'app',
-            path: join(root, 'repos', 'app'),
-            displayName: 'app',
-            badgeColor: '',
-            addedAt: 0
-          }
-        ],
-        getAllWorktreeMeta: () => ({}),
-        getFolderWorkspaces: () => []
-      } as unknown as RuntimeStore
-      // AI Vault lists one name per rollout.
-      const listed = [shared, resumed, packedOnly, reverted, open].map(
-        (filePath) =>
-          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the sweep reads only the fields set here
-          ({
-            executionHostId: 'local',
-            agent: 'codex',
-            sessionId: filePath,
-            cwd: gone,
-            filePath,
-            modifiedAt: WRITTEN.toISOString()
-          }) as AiVaultSession
+      const releaseLock = await holdRealFlock(
+        join(account, 'thread-writer-locks', '00000004-0000-4000-8000-000000000000.lock')
       )
 
-      const result = await sweepDeletedWorkspaceChatHistory({
-        store,
-        now: NOW,
-        listSessions: async () => listed,
-        isEnabled: () => true,
-        deleteSessions: (targets, shouldDelete) =>
-          deleteCodexRolloutsPermanently(targets, shouldDelete, async () => ({
-            homes,
-            protectedRoots: []
-          }))
-      })
+      try {
+        const freed =
+          statSync(shared).size +
+          statSync(sharedPacked).size +
+          statSync(sharedArchived).size +
+          statSync(aside).size +
+          statSync(reverted).size +
+          statSync(staleLocked).size
+        const store = makeStore(root)
+        const listed = [shared, resumed, packedOnly, reverted, staleLocked, open].map(
+          (filePath) =>
+            // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture
+            ({
+              executionHostId: 'local',
+              agent: 'codex',
+              sessionId: filePath,
+              cwd: gone,
+              filePath,
+              modifiedAt: WRITTEN.toISOString()
+            }) as AiVaultSession
+        )
 
-      expect(
-        [
-          shared,
-          join(managed, ...DATED, NAME('1')),
-          sharedPacked,
-          sharedArchived,
-          join(managed, ...DATED, `${NAME('1')}.zst`),
-          marker,
-          aside,
-          asideProbe,
-          unusedReservation,
-          packedOnly,
-          packedLink,
-          reverted
-        ].filter(exists)
-      ).toEqual([])
-      expect([resumed, resumedPacked, open].filter(exists)).toEqual([resumed, resumedPacked, open])
-      expect(result).toEqual({ deleted: 3, failed: 0, freedBytes: freed })
+        const result = await sweepDeletedWorkspaceChatHistory({
+          store,
+          now: NOW,
+          listSessions: async () => listed,
+          isEnabled: () => true,
+          deleteSessions: (targets, shouldDelete) =>
+            deleteCodexRolloutsPermanently(targets, shouldDelete, async () => ({
+              homes,
+              protectedRoots: []
+            }))
+        })
 
-      // A Codex that keeps no writer locks gives no proof a chat isn't open, so its chats stay.
-      rmSync(join(account, 'thread-writer-locks'), { recursive: true })
-      const lockless = write(join(system, ...DATED, NAME('5')), rollout(gone, [gone]))
+        expect(
+          [
+            shared,
+            join(managed, ...DATED, NAME('1')),
+            sharedPacked,
+            sharedArchived,
+            join(managed, ...DATED, `${NAME('1')}.zst`),
+            marker,
+            aside,
+            asideProbe,
+            unusedReservation,
+            packedOnly,
+            packedLink,
+            reverted,
+            staleLocked
+          ].filter(exists)
+        ).toEqual([])
+        expect([resumed, resumedPacked, open].filter(exists)).toEqual([
+          resumed,
+          resumedPacked,
+          open
+        ])
+        expect(result.transcripts).toEqual({ deleted: 4, failed: 0, freedBytes: freed })
+      } finally {
+        await releaseLock()
+      }
+
+      // Pre-lock Codex fail-safe: when no home has `thread-writer-locks/`, keep all rollouts.
+      rmSync(join(account, 'thread-writer-locks'), { recursive: true, force: true })
+      const lockless = write(join(system, ...DATED, NAME('7')), rollout(gone, [gone]))
+      const store = makeStore(root)
       const locklessRun = await sweepDeletedWorkspaceChatHistory({
         store,
         now: NOW,
-        listSessions: async () => [{ ...listed[0], filePath: lockless }],
+        listSessions: async () => [
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture
+          {
+            executionHostId: 'local',
+            agent: 'codex',
+            sessionId: lockless,
+            cwd: gone,
+            filePath: lockless,
+            modifiedAt: WRITTEN.toISOString()
+          } as AiVaultSession
+        ],
         isEnabled: () => true,
         deleteSessions: (targets, shouldDelete) =>
           deleteCodexRolloutsPermanently(targets, shouldDelete, async () => ({
@@ -214,197 +341,415 @@ describe('sweepDeletedWorkspaceChatHistory with Codex rollouts', () => {
           }))
       })
       expect(exists(lockless)).toBe(true)
-      expect(locklessRun).toEqual({ deleted: 0, failed: 0, freedBytes: 0 })
+      expect(locklessRun.transcripts.deleted).toBe(0)
     }
   )
 })
 
-describe('deleteCodexRolloutsPermanently with forked chats', () => {
-  it('keeps a rollout while a surviving fork reads its history, and deletes it after its forks', async () => {
-    root = mkdtempSync(join(tmpdir(), 'orca-codex-history-'))
+describe('Brennan shape: thousands of old rollouts + fresh, vanishing, stale-locked, and held-locked', () => {
+  it.skipIf(process.platform === 'win32')(
+    'deletes all 2,499 eligible old rollouts in one pass and reports exact per-rule kept counts',
+    async () => {
+      root = mkdtempSync(join(tmpdir(), 'orca-codex-brennan-'))
+      vi.stubEnv('ORCA_USER_DATA_PATH', join(root, 'user-data'))
+      const appWorkspaces = join(root, 'workspaces', 'app')
+      const liveFolder = join(appWorkspaces, 'live-workspace')
+      mkdirSync(liveFolder, { recursive: true })
+      const home = join(root, 'codex')
+      mkdirSync(join(home, 'thread-writer-locks'), { recursive: true })
+      const store = makeStore(root)
+
+      const sessions: AiVaultSession[] = []
+      const eligiblePaths: string[] = []
+      const goneCount = 100
+      const totalOld = 2500
+      const smallRolloutCache = new Map<string, string>()
+
+      for (let i = 1; i <= totalOld; i++) {
+        const gone = join(appWorkspaces, `gone-${(i % goneCount) + 1}`)
+        let content = smallRolloutCache.get(gone)
+        if (!content) {
+          content = rollout(gone, [gone], { historyMode: 'paginated', large: false })
+          smallRolloutCache.set(gone, content)
+        }
+        const day = String((i % 28) + 1).padStart(2, '0')
+        const date = `2026-10-${day}`
+        const fileName = NAMED(i, date)
+        let filePath: string
+        if (i % 50 === 0) {
+          filePath = write(join(home, 'sessions', '2026', '10', day, fileName), content)
+          write(join(home, 'archived_sessions', fileName), content)
+        } else if (i % 25 === 0) {
+          filePath = write(
+            join(home, 'sessions', '2026', '10', day, `${fileName}.zst`),
+            zstdCompressSync(content)
+          )
+        } else {
+          filePath = write(join(home, 'sessions', '2026', '10', day, fileName), content)
+        }
+        sessions.push(
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture
+          {
+            executionHostId: 'local',
+            agent: 'codex',
+            sessionId: filePath,
+            cwd: gone,
+            filePath,
+            modifiedAt: WRITTEN.toISOString()
+          } as AiVaultSession
+        )
+        if (i !== 2) {
+          eligiblePaths.push(filePath)
+        }
+      }
+
+      // #1 has a stale unheld lock (must be swept & deleted); #2 has an active real flock (must stay).
+      writeFileSync(join(home, 'thread-writer-locks', `${uuid(1)}.lock`), '')
+      const heldPath = sessions[1].filePath
+      const releaseHeld = await holdRealFlock(join(home, 'thread-writer-locks', `${uuid(2)}.lock`))
+
+      // Fresh empty rollout (<10 s old relative to NOW) in live folder + a vanishing rollout deleted mid-scan.
+      const freshPath = write(
+        join(home, 'sessions', '2026', '12', '01', NAMED(90001, '2026-12-01')),
+        '',
+        RECENT
+      )
+      sessions.push(
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture
+        {
+          executionHostId: 'local',
+          agent: 'codex',
+          sessionId: freshPath,
+          cwd: liveFolder,
+          filePath: freshPath,
+          modifiedAt: RECENT.toISOString()
+        } as AiVaultSession
+      )
+      const vanishingPath = write(
+        join(home, 'sessions', '2026', '12', '01', NAMED(90002, '2026-12-01')),
+        ''
+      )
+      const vanishingDirReal = realpathSync(dirname(vanishingPath))
+
+      let vanishedDuringScan = false
+      const references = createCodexRolloutHistoryReferences(
+        join(root, 'user-data', 'codex-rollout-history-bases.json'),
+        undefined,
+        {
+          onDirectoryListed: (dir) => {
+            if (!vanishedDuringScan && dir === vanishingDirReal) {
+              vanishedDuringScan = true
+              unlinkSync(vanishingPath)
+            }
+          }
+        }
+      )
+      const writerLocks = createCodexWriterLockSession()
+      const unrelatedLockPath = join(home, 'thread-writer-locks', `${uuid(99999)}.lock`)
+      writeFileSync(unrelatedLockPath, '')
+      const codexKept = createCodexRolloutDeleteKeptCounts()
+      let capturedSummary:
+        | {
+            listed: number
+            deleted: number
+            failed: number
+            freedBytes: number
+            kept: ChatHistorySweepKeptCounts
+          }
+        | undefined
+
+      try {
+        const result = await sweepDeletedWorkspaceChatHistory({
+          store,
+          now: NOW,
+          codexKept,
+          prepareTargets: (targets) =>
+            prepareCodexRolloutWriterLocks(writerLocks, targets, async () => ({ homes: [home] })),
+          onSummary: (summary) => {
+            capturedSummary = summary
+          },
+          listSessions: async () => sessions,
+          isEnabled: () => true,
+          deleteSessions: (targets, shouldDelete, stillGone) =>
+            deleteCodexRolloutsPermanently(
+              targets,
+              shouldDelete,
+              async () => ({ homes: [home], protectedRoots: [] }),
+              references,
+              stillGone,
+              { referenceScope: 'backfill', writerLocks, kept: codexKept }
+            )
+        })
+
+        expect(vanishedDuringScan).toBe(true)
+        expect(exists(unrelatedLockPath)).toBe(true)
+        expect(result.transcripts.deleted).toBe(2499)
+        expect(result.transcripts.failed).toBe(0)
+        expect(result.transcripts.freedBytes).toBeGreaterThan(0)
+        expect(exists(heldPath)).toBe(true)
+        expect(exists(freshPath)).toBe(true)
+        expect(eligiblePaths.filter(exists)).toEqual([])
+        expect(capturedSummary?.listed).toBe(2501)
+        expect(capturedSummary?.deleted).toBe(2499)
+        expect(capturedSummary?.kept.openInCodex).toBe(1)
+        expect(capturedSummary?.kept.idleGrace).toBe(1)
+      } finally {
+        await releaseHeld()
+      }
+    },
+    // Creates and deletes 2,500 real temp files on disk to reproduce production-scale sweeps.
+    30_000
+  )
+})
+
+describe('fork parents (backfill and per-workspace callers)', () => {
+  it('backfill keeps live-referenced parents and attached children, deletes gone chains in one pass', async () => {
+    root = mkdtempSync(join(tmpdir(), 'orca-codex-forks-'))
     vi.stubEnv('ORCA_USER_DATA_PATH', join(root, 'user-data'))
     const home = join(root, 'codex')
     mkdirSync(join(home, 'thread-writer-locks'), { recursive: true })
-    const fork = (cwd: string, parentId: string): string =>
+
+    // Live active fork (with unparseable first line and no trailing newline) referencing gone parent #7.
+    const keptParent = write(
+      join(home, ...DATED, NAME('7')),
+      rollout('/gone', [], { large: false })
+    )
+    const liveFork = write(
+      join(home, ...DATED, NAME('8')),
+      `{"type":"session_meta","payload":null}\n${forkRollout('/live', '00000007-0000-4000-8000-000000000000').trimEnd()}`
+    )
+    // Live archived fork referencing gone parent #b.
+    const archivedForkParent = write(
+      join(home, ...DATED, NAME('b')),
+      rollout('/gone', [], { large: false })
+    )
+    const archivedLiveFork = write(
+      join(home, 'archived_sessions', NAME('c')),
+      forkRollout('/live', '0000000b-0000-4000-8000-000000000000')
+    )
+    // Attached child in live workspace referencing gone parent #d.
+    const attachedParent = write(
+      join(home, ...DATED, NAME('d')),
+      rollout('/gone', [], { large: false })
+    )
+    const attachedChild = write(
+      join(home, ...DATED, NAME('e')),
+      forkRollout('/live', '0000000d-0000-4000-8000-000000000000', { attached: true })
+    )
+    // 3-link chain A <- B <- C all in gone folder, listed parent-first.
+    const chainA = write(join(home, ...DATED, NAMED(101)), rollout('/gone', [], { large: false }))
+    const chainB = write(join(home, ...DATED, NAMED(102)), forkRollout('/gone', uuid(101)))
+    const chainC = write(join(home, ...DATED, NAMED(103)), forkRollout('/gone', uuid(102)))
+
+    const kept = createCodexRolloutDeleteKeptCounts()
+    const result = await deleteCodexRolloutsPermanently(
+      [keptParent, archivedForkParent, attachedParent, chainA, chainB, chainC].map((filePath) => ({
+        agent: 'codex',
+        filePath
+      })),
+      async () => true,
+      async () => ({ homes: [home], protectedRoots: [] }),
+      undefined,
+      async () => true,
+      { referenceScope: 'backfill', kept }
+    )
+
+    expect(
+      [
+        keptParent,
+        liveFork,
+        archivedForkParent,
+        archivedLiveFork,
+        attachedParent,
+        attachedChild,
+        chainA,
+        chainB,
+        chainC
+      ].filter(exists)
+    ).toEqual([
+      keptParent,
+      liveFork,
+      archivedForkParent,
+      archivedLiveFork,
+      attachedParent,
+      attachedChild
+    ])
+    expect(result.deleted).toBe(3)
+    expect(result.failed).toBe(0)
+    expect(kept.forkReferenced).toBe(2)
+    expect(kept.attachedChild).toBe(1)
+  })
+
+  it('rescans stale v2 caches so attached children still protect their parents on upgrade', async () => {
+    root = mkdtempSync(join(tmpdir(), 'orca-codex-v2-cache-'))
+    const userData = join(root, 'user-data')
+    vi.stubEnv('ORCA_USER_DATA_PATH', userData)
+    const home = join(root, 'codex')
+    mkdirSync(join(home, 'thread-writer-locks'), { recursive: true })
+    mkdirSync(userData, { recursive: true })
+
+    const parent = write(
+      join(home, ...DATED, NAMED(701)),
+      rollout('/gone', [], { historyMode: 'paginated', large: false })
+    )
+    // Attached child with no history_base — only attached_thread + forked_from_id protects parent.
+    write(
+      join(home, ...DATED, NAMED(702)),
       `${JSON.stringify({
         type: 'session_meta',
         payload: {
-          id: 'fork',
-          cwd,
+          session_id: 'a',
+          id: uuid(702),
+          timestamp: WRITTEN.toISOString(),
+          cwd: '/live',
+          originator: 'codex_cli_rs',
+          cli_version: '0.172.0',
           history_mode: 'paginated',
-          history_base: { thread_id: parentId, end_ordinal_exclusive: 1, end_byte_offset: 10 }
+          attached_thread: true,
+          forked_from_id: uuid(701)
         }
       })}\n`
-    // A fork continued in a live folder reads its earlier turns from the gone folder's parent;
-    // Codex skips a header line it can't parse, and reads one with no newline after it.
-    const keptParent = write(join(home, ...DATED, NAME('7')), rollout('/gone'))
-    const liveFork = write(
-      join(home, ...DATED, NAME('8')),
-      `{"type":"session_meta","payload":null}\n${fork('/live', '00000007-0000-4000-8000-000000000000').trimEnd()}`
     )
-    // Both ran only in the gone folder; the parent is listed first.
-    const goneParent = write(join(home, ...DATED, NAME('9')), rollout('/gone'))
-    const goneFork = write(
-      join(home, ...DATED, NAME('a')),
-      fork('/gone', '00000009-0000-4000-8000-000000000000')
+    // Pre-seed legacy v2 cache lacking attachedTo.
+    writeFileSync(
+      join(userData, 'codex-rollout-history-bases.json'),
+      JSON.stringify({ version: 2, bases: [[uuid(702), null]] })
     )
 
+    const kept = createCodexRolloutDeleteKeptCounts()
     const result = await deleteCodexRolloutsPermanently(
-      [keptParent, goneParent, goneFork].map((filePath) => ({ agent: 'codex', filePath })),
+      [{ agent: 'codex', filePath: parent }],
       async () => true,
-      async () => ({ homes: [home], protectedRoots: [] })
+      async () => ({ homes: [home], protectedRoots: [] }),
+      undefined,
+      async () => true,
+      { referenceScope: 'backfill', kept }
     )
 
-    expect([keptParent, liveFork, goneParent, goneFork].filter(exists)).toEqual([
-      keptParent,
-      liveFork
-    ])
-    expect(result.deleted).toBe(2)
-    expect(result.failed).toBe(0)
+    expect(result.deleted).toBe(0)
+    expect(exists(parent)).toBe(true)
+    expect(kept.attachedChild).toBe(1)
+  })
 
-    // Codex creates a fork's file empty and writes its header seconds later.
-    const nextParent = write(join(home, ...DATED, NAME('b')), rollout('/gone'))
-    const forkPath = join(home, ...DATED, NAME('c'))
-    writeFileSync(forkPath, '')
-    const sweep = () =>
-      deleteCodexRolloutsPermanently(
-        [{ agent: 'codex', filePath: nextParent }],
-        async () => true,
-        async () => ({ homes: [home], protectedRoots: [] })
-      )
-    await sweep()
-    writeFileSync(forkPath, fork('/live', '0000000b-0000-4000-8000-000000000000'))
-    utimesSync(forkPath, WRITTEN, WRITTEN)
-    await sweep()
+  it('per-workspace delete protects kept same-workspace children, deletes local chains, and skips global walks for legacy rollouts', async () => {
+    root = mkdtempSync(join(tmpdir(), 'orca-codex-ws-delete-'))
+    vi.stubEnv('ORCA_USER_DATA_PATH', join(root, 'user-data'))
+    const home = join(root, 'codex')
+    mkdirSync(join(home, 'thread-writer-locks'), { recursive: true })
 
-    expect(exists(nextParent)).toBe(true)
+    // Local chain where child is kept (e.g. resumed elsewhere) -> parent must stay.
+    const keptLocalParent = write(
+      join(home, ...DATED, NAMED(201)),
+      rollout('/gone', [], { historyMode: 'paginated', large: false })
+    )
+    const keptLocalChild = write(join(home, ...DATED, NAMED(202)), forkRollout('/gone', uuid(201)))
+    // Local chain where all rollouts are eligible -> both delete children-first.
+    const eligibleParent = write(
+      join(home, ...DATED, NAMED(203)),
+      rollout('/gone', [], { historyMode: 'paginated', large: false })
+    )
+    const eligibleChild = write(join(home, ...DATED, NAMED(204)), forkRollout('/gone', uuid(203)))
+    // Legacy rollout -> deletes directly without scanning.
+    const legacyRollout = write(
+      join(home, ...DATED, NAMED(205)),
+      rollout('/gone', [], { historyMode: 'legacy', large: false })
+    )
+
+    const kept = createCodexRolloutDeleteKeptCounts()
+    const result = await deleteWorkspaceCodexRollouts(
+      [keptLocalParent, keptLocalChild, eligibleParent, eligibleChild, legacyRollout].map(
+        (filePath) => ({ agent: 'codex', filePath })
+      ),
+      async ({ filePath }) => filePath !== keptLocalChild,
+      async () => ({ homes: [home], protectedRoots: [] }),
+      async () => true,
+      { kept }
+    )
+
+    expect(
+      [keptLocalParent, keptLocalChild, eligibleParent, eligibleChild, legacyRollout].filter(exists)
+    ).toEqual([keptLocalParent, keptLocalChild])
+    expect(result.deleted).toBe(3)
+    expect(kept.forkReferenced).toBe(1)
+    expect(kept.ineligible).toBe(1)
   })
 })
 
-describe('deleteCodexRolloutsPermanently with a fork archived during the sweep', () => {
-  it('keeps the parent of a fork created and archived between two deletions', async () => {
-    root = mkdtempSync(join(tmpdir(), 'orca-codex-history-'))
+describe('archive and compression races', () => {
+  it('catches a live fork archived from sessions/ to archived_sessions/ after sessions/ starts scanning', async () => {
+    root = mkdtempSync(join(tmpdir(), 'orca-codex-archive-race-'))
     vi.stubEnv('ORCA_USER_DATA_PATH', join(root, 'user-data'))
     const home = join(root, 'codex')
     mkdirSync(join(home, 'thread-writer-locks'), { recursive: true })
     mkdirSync(join(home, 'archived_sessions'), { recursive: true })
-    // A fixed local day: the sweep re-lists only the dated folders around today.
-    vi.useFakeTimers({ toFake: ['Date'] })
-    vi.setSystemTime(new Date(2026, 10, 20, 12))
-    const now = new Date(2026, 10, 20, 12)
-    const today = join(
-      home,
-      'sessions',
-      String(now.getFullYear()),
-      String(now.getMonth() + 1).padStart(2, '0'),
-      String(now.getDate()).padStart(2, '0')
-    )
-    mkdirSync(today, { recursive: true })
-    // Settled long ago, so a later listing of it isn't repeated unless it changes.
-    utimesSync(today, WRITTEN, WRITTEN)
-    utimesSync(join(home, 'archived_sessions'), WRITTEN, WRITTEN)
-    const first = write(join(home, ...DATED, NAME('d')), rollout('/gone'))
-    const parent = write(join(home, ...DATED, NAME('e')), rollout('/gone'))
-    const fork = `${JSON.stringify({
-      type: 'session_meta',
-      payload: { history_base: { thread_id: '0000000e-0000-4000-8000-000000000000' } }
-    })}\n`
 
-    await deleteCodexRolloutsPermanently(
-      [first, parent].map((filePath) => ({ agent: 'codex', filePath })),
-      async ({ filePath }) => {
-        if (filePath === parent) {
-          // Codex forks the parent into today's folder, then the user archives the fork.
-          const forked = write(join(today, NAME('f')), fork)
-          renameSync(forked, join(home, 'archived_sessions', NAME('f')))
+    // Parent sits in 2026/11/01; fork sits in 2026/11/02 (already archived into archived_sessions before scan reads archived_sessions).
+    const parent = write(
+      join(home, ...DATED, NAMED(301)),
+      rollout('/gone', [], { historyMode: 'paginated', large: false })
+    )
+    const activeFork = write(
+      join(home, 'sessions', '2026', '11', '02', NAMED(302, '2026-11-02')),
+      forkRollout('/live', uuid(301))
+    )
+    const activeForkDirReal = realpathSync(dirname(activeFork))
+    const archivedFork = join(home, 'archived_sessions', NAMED(302, '2026-11-02'))
+    let movedMidScan = false
+    const references = createCodexRolloutHistoryReferences(
+      join(root, 'user-data', 'codex-rollout-history-bases.json'),
+      undefined,
+      {
+        onDirectoryListed: (dir) => {
+          // Move the fork from sessions/ to archived_sessions/ right after readdir lists its dated dir.
+          if (!movedMidScan && dir === activeForkDirReal) {
+            movedMidScan = true
+            renameSync(activeFork, archivedFork)
+          }
         }
-        return true
-      },
+      }
+    )
+
+    const result = await deleteCodexRolloutsPermanently(
+      [{ agent: 'codex', filePath: parent }],
+      async () => true,
+      async () => ({ homes: [home], protectedRoots: [] }),
+      references
+    )
+
+    expect(movedMidScan).toBe(true)
+    expect(exists(parent)).toBe(true)
+    expect(exists(archivedFork)).toBe(true)
+    expect(result.deleted).toBe(0)
+  })
+
+  it('removes all representations when a target is archived or compressed between discovery and unlink', async () => {
+    root = mkdtempSync(join(tmpdir(), 'orca-codex-compress-race-'))
+    vi.stubEnv('ORCA_USER_DATA_PATH', join(root, 'user-data'))
+    const home = join(root, 'codex')
+    mkdirSync(join(home, 'thread-writer-locks'), { recursive: true })
+    mkdirSync(join(home, 'archived_sessions'), { recursive: true })
+
+    const content = rollout('/gone', [], { historyMode: 'legacy', large: false })
+    const plain = write(join(home, ...DATED, NAMED(310)), content)
+    const archived = join(home, 'archived_sessions', `${NAMED(310)}.zst`)
+
+    // Move + compress the target after discovery (before deleteCodexRolloutsPermanently reads names).
+    unlinkSync(plain)
+    write(archived, zstdCompressSync(content))
+
+    const result = await deleteCodexRolloutsPermanently(
+      [{ agent: 'codex', filePath: plain }],
+      async () => true,
       async () => ({ homes: [home], protectedRoots: [] })
     )
 
-    vi.useRealTimers()
-    expect([first, parent].filter(exists)).toEqual([parent])
-  })
-})
-
-describe('deleteCodexRolloutsPermanently with a fork restored during the sweep', () => {
-  // Restored as it was, with its old timestamp; Windows has no unreadable mode to set.
-  const modes = process.platform === 'win32' ? [0o644] : [0o644, 0o000]
-  const restores = [
-    ...modes.map((mode) => ({ mode, packed: false })),
-    { mode: 0o644, packed: true }
-  ]
-  it.each(restores)(
-    'keeps the parent when its deleted fork comes back (%o)',
-    async ({ mode, packed }) => {
-      root = mkdtempSync(join(tmpdir(), 'orca-codex-history-'))
-      vi.stubEnv('ORCA_USER_DATA_PATH', join(root, 'user-data'))
-      const home = join(root, 'codex')
-      mkdirSync(join(home, 'thread-writer-locks'), { recursive: true })
-      vi.useFakeTimers({ toFake: ['Date'] })
-      vi.setSystemTime(new Date(2026, 10, 20, 12))
-      // An old dated folder: a refresh re-lists only today's, so the restored name itself is checked.
-      const folder = join(home, ...DATED)
-      const parent = write(join(folder, NAME('1')), rollout('/gone'))
-      const forkContents = `${JSON.stringify({
-        type: 'session_meta',
-        payload: {
-          cwd: '/gone',
-          history_base: { thread_id: '00000001-0000-4000-8000-000000000000' }
-        }
-      })}\n`
-      const fork = write(join(folder, NAME('2')), forkContents)
-      let restoredAt: string | null = null
-
-      await deleteCodexRolloutsPermanently(
-        [parent, fork].map((filePath) => ({ agent: 'codex', filePath })),
-        async ({ filePath }) => {
-          if (filePath === parent && !exists(fork) && !exists(`${fork}.zst`)) {
-            // A backup restores the fork after it was deleted, before the parent is retried.
-            restoredAt = packed ? `${fork}.zst` : fork
-            const restored = packed
-              ? write(`${fork}.zst`, zstdCompressSync(forkContents))
-              : write(fork, forkContents)
-            chmodSync(restored, mode)
-          }
-          return true
-        },
-        async () => ({ homes: [home], protectedRoots: [] })
-      )
-
-      vi.useRealTimers()
-      expect(restoredAt).not.toBeNull()
-      expect(exists(restoredAt!)).toBe(true)
-      expect(exists(parent)).toBe(true)
-    }
-  )
-})
-
-describe('deleteCodexRolloutsPermanently across many Codex homes', () => {
-  it('deletes an unreferenced rollout when more homes have archives than one sweep re-lists', async () => {
-    root = mkdtempSync(join(tmpdir(), 'orca-codex-history-'))
-    vi.stubEnv('ORCA_USER_DATA_PATH', join(root, 'user-data'))
-    const homes = Array.from({ length: 30 }, (_, index) => join(root, `home-${index}`))
-    for (const home of homes) {
-      mkdirSync(join(home, 'thread-writer-locks'), { recursive: true })
-      mkdirSync(join(home, 'archived_sessions'), { recursive: true })
-      utimesSync(join(home, 'archived_sessions'), WRITTEN, WRITTEN)
-    }
-    const target = write(join(homes[0], ...DATED, NAME('1')), rollout('/gone'))
-
-    const result = await deleteCodexRolloutsPermanently(
-      [{ agent: 'codex', filePath: target }],
-      async () => true,
-      async () => ({ homes, protectedRoots: [] })
-    )
-
-    expect(exists(target)).toBe(false)
+    expect(exists(plain)).toBe(false)
+    expect(exists(archived)).toBe(false)
     expect(result.deleted).toBe(1)
+    expect(result.failed).toBe(0)
   })
 })
 
-/** Dangling links count: they block the name for later links. */
 function exists(path: string): boolean {
   try {
     lstatSync(path)

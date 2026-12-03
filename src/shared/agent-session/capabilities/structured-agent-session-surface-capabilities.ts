@@ -18,6 +18,9 @@ export const STRUCTURED_AGENT_SESSION_REGENERATE_NAME_RUNTIME_CAPABILITY =
 // Save names only on rename-capable hosts; older hosts retain the local tab alias.
 export const STRUCTURED_AGENT_SESSION_RENAME_RUNTIME_CAPABILITY =
   'agent-session.structured.rename.v1' as const
+// Why: hosts before this advertise rename.v1 but refuse agentSession.rename from a phone.
+export const AGENT_SESSION_PHONE_RENAME_RUNTIME_CAPABILITY =
+  'agent-session.rename.phone.v1' as const
 // A client that names chats without reading them (the paired CLI) asks for agentSession.rename alone.
 export const AGENT_SESSION_RENAME_ONLY_CLIENT_CAPABILITY = 'agent-session.rename-only.v1' as const
 // Negotiate resumeFrom before sending: old strict create schemas reject it, while unproven acceptance could silently start a blank chat.
@@ -83,5 +86,6 @@ export const STRUCTURED_AGENT_SESSION_SURFACE_RUNTIME_CAPABILITIES = [
   AGENT_SESSION_MODEL_CATALOG_RELIST_RUNTIME_CAPABILITY,
   STRUCTURED_AGENT_SESSION_AVAILABILITY_RUNTIME_CAPABILITY,
   STRUCTURED_AGENT_SESSION_REGENERATE_NAME_RUNTIME_CAPABILITY,
-  STRUCTURED_AGENT_SESSION_RENAME_RUNTIME_CAPABILITY
+  STRUCTURED_AGENT_SESSION_RENAME_RUNTIME_CAPABILITY,
+  AGENT_SESSION_PHONE_RENAME_RUNTIME_CAPABILITY
 ] as const

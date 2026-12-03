@@ -210,6 +210,7 @@ export function createDaemonPtyEnvironment(opts: PtySubprocessOptions): Record<s
   }
   removeInheritedDevAgentHookEndpoint(env, opts.env)
   delete env.ELECTRON_RUN_AS_NODE
+  delete env.BUN_BE_BUN
   removeMacosBundleIdentifier(env)
   removeAppImageRuntimeEnv(env)
   removeChromiumDisabledSessionBus(env)

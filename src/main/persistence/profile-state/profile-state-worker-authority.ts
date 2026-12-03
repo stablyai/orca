@@ -1,7 +1,5 @@
-import type { AutomationRun } from '../../../shared/automations/history/automation-run'
 import type {
   AsyncProfileStateAuthority,
-  ProfileStateDomainReplacement,
   ProfileStateMaintenance
 } from '../loading-store/profile-writing/profile-state-authority'
 import { ProfileStateBackupRotation } from './backup/profile-state-backup-rotation'
@@ -30,6 +28,7 @@ export type ProfileStateWorkerAuthorityOptions = {
   workerPath?: string
   backupWorkerPath?: string
   onFailure?: (error: Error) => void
+  onSaveDelayChanged?: (delayed: boolean) => void
   /** Close the writer thread after this long without a command; the next one reopens it (~22 ms). */
   writerIdleStopMs?: number
 }
@@ -107,12 +106,15 @@ export class ProfileStateWorkerAuthority implements AsyncProfileStateAuthority {
   }
 
   writeSerializedAutomationRuns(
-    replacements: readonly ProfileStateDomainReplacement[],
-    runs: readonly AutomationRun[]
+    ...args: Parameters<AsyncProfileStateAuthority['writeSerializedAutomationRuns']>
   ): Promise<void> {
-    return this.run((writer) => writer.writeSerializedAutomationRuns(replacements, runs)).then(
-      () => {}
-    )
+    return this.run((writer) => writer.writeSerializedAutomationRuns(...args)).then(() => {})
+  }
+
+  writeAutomationRunsPatch(
+    ...args: Parameters<AsyncProfileStateAuthority['writeAutomationRunsPatch']>
+  ): Promise<void> {
+    return this.run((writer) => writer.writeAutomationRunsPatch(...args)).then(() => {})
   }
 
   writeCompleteSerializedDomains(

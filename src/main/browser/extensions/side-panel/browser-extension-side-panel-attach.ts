@@ -5,7 +5,7 @@ import {
 } from '../../../../shared/browser/extensions/browser-extension-url'
 import { allowPageUnload } from '../../guest-lifecycle/navigation/browser-guest-unload-policy'
 import { recordBrowserSessionInput } from '../../guest-lifecycle/input/browser-guest-input-gesture'
-import { openBrowserExtensionTab } from '../tabs-and-windows/browser-extension-tab-model'
+import { openBrowserExtensionTab } from '../tabs-and-windows/browser-extension-tab-open'
 import { setupGuestShortcutForwarding } from '../../guest-lifecycle/input/shortcuts/browser-guest-shortcut-forwarding'
 import { browserManager } from '../../guest-lifecycle/manager/browser-manager'
 import { forwardGuestMousePress } from '../../guest-lifecycle/input/browser-guest-mouse-press'
@@ -81,6 +81,7 @@ export function startBrowserExtensionSidePanelGuest(guest: Electron.WebContents)
     guest,
     resolveRenderer: resolveHost,
     getKeybindings: () => browserManager.getKeybindingOverrides(),
+    getFloatingWorkspaceShortcutsActive: () => browserManager.getFloatingWorkspaceShortcutsActive(),
     resolveWorktreeId: (pageId) => browserManager.getWorktreeIdForTab(pageId) ?? null,
     resolveWorkspaceId: (pageId) => browserManager.getWorkspaceIdForPage(pageId)
   })
@@ -96,7 +97,10 @@ export function startBrowserExtensionSidePanelGuest(guest: Electron.WebContents)
   guest.setWindowOpenHandler(({ url }) => {
     const resolved = resolveBrowserExtensionRequestedUrl(url, panel.extensionId)
     if (resolved && (resolved.kind !== 'extension' || resolved.extensionId === panel.extensionId)) {
-      void openBrowserExtensionTab(panel.profileId, resolved.url, { active: true }).catch(() => {})
+      void openBrowserExtensionTab(panel.profileId, resolved.url, {
+        active: true,
+        ...(panel.besidePageId ? { sourcePageId: panel.besidePageId } : {})
+      }).catch(() => {})
     }
     return { action: 'deny' }
   })

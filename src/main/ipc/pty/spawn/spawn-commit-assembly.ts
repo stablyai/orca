@@ -13,6 +13,7 @@ import type { PtySpawnResult } from '../../../providers/pty/spawn-result'
 import type { CodexPaneHomeRoute } from '../../../codex/configuration/homes/codex-pane-account-registry-types'
 import type { CodexAccountSelectionTarget } from '../../../../shared/agent-accounts/codex/codex-selection-lane'
 import type { PtySpawnTiming } from './pty-spawn-timing'
+import type { TerminalMcpPaneLaunch } from '../../../mcp-servers/terminal/terminal-mcp-launch'
 import type { CodexHomePtySpawnedLifecycleArgs } from '../host-env/types'
 import {
   codexReattachedHomeRouteField,
@@ -76,6 +77,7 @@ export type PtySpawnCommitState = {
   spawnRequestedAt?: number
   reattachedCodexHomeRoutes: Map<string, CodexPaneHomeRoute | null>
   launchCommand: string | undefined
+  terminalMcp?: TerminalMcpPaneLaunch | null
   preSpawnHiddenMarkId: string | null
   replacedPaneOwner?: ReplacedPaneOwner | null
   agentTeamsLeaderHandle?: string | null
@@ -142,6 +144,14 @@ export async function commitPtySpawn(input: PtySpawnCommitInput): Promise<PtySpa
     codexResumeArgvDropped: input.resumeArgvDropped
   })
   if (input.paneBinding) {
+    // A command can exit while its binding saves: its run must already read as this fresh start.
+    // Publication records it again; the same incarnation makes that a no-op.
+    if (result.incarnationId) {
+      runtime?.noteTerminalSpawnCommit?.(
+        { ...result, spawnRequestedAt: state.spawnRequestedAt },
+        input.expectedSourceBinding
+      )
+    }
     await savePtySpawnPaneBinding(state, input.paneBinding, state.args.connectionId)
   }
   const { registration } = input
