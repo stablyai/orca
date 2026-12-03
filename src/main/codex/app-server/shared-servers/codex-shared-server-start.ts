@@ -61,7 +61,6 @@ export async function startCodexSharedServer(
     onClose: (error) => {
       // Unusable from here even before its exit is proven; new chats must not pick it.
       server.draining = true
-      server.threadClosings.dispose()
       for (const lease of server.leases) {
         lease.serverClosing(error)
       }
