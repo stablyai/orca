@@ -507,7 +507,7 @@ describe('worker-mail silent-drop delivery guarantees', () => {
         dispatch.id,
         'worker was stopped',
         (h, t) => runtime.notifyMessageArrived(h, t),
-        { kind: 'stopped' }
+        'stopped'
       )
       expect(bounced).toBe(true)
       expect(getUnreadSpy).not.toHaveBeenCalled()
@@ -676,6 +676,103 @@ describe('worker-mail silent-drop delivery guarantees', () => {
       expect(unreadableChat).toContain('No message was sent.')
       expect(unverified).not.toContain('Queued.')
       expect(unverified).not.toContain('--terminal dispatch:')
+    })
+
+    it('rejects immediate send if the dispatch settles in the microtask between admission and insert', async () => {
+      const { db, runtime, ctx, activeRunId } = harness.setup()
+      const { dispatch } = db.createStartingWorkerDispatch({
+        taskSpec: 'racing immediate worker',
+        taskRunId: activeRunId!,
+        creator: { kind: 'terminal', handle: 'term_coord', paneKey: harness.coordinatorPaneKey },
+        maxDepth: 5,
+        startOptions: { agent: 'codex' },
+        runtimeEpoch: runtime.getRuntimeId()
+      })
+      db.markWorkerDispatchReady(dispatch.id)
+      vi.spyOn(runtime, 'readTerminalMailHold').mockReturnValue(null)
+      vi.spyOn(runtime, 'readSleepingMailHold').mockImplementation(async () => {
+        // Complete the dispatch in a microtask right after admitImmediateDispatchDelivery finishes.
+        queueMicrotask(() => db.completeDispatch(dispatch.id))
+        return null
+      })
+
+      await expect(
+        harness.call(
+          'orchestration.send',
+          {
+            from: 'term_coord',
+            to: `dispatch:${dispatch.id}`,
+            subject: 'Late immediate',
+            body: 'Must not land on completed dispatch',
+            delivery: 'immediate'
+          },
+          ctx
+        )
+      ).rejects.toMatchObject({ code: 'dispatch_inactive' })
+      expect(db.getAllMessagesForHandle(`dispatch:${dispatch.id}`)).toHaveLength(0)
+    })
+
+    it('does not let a consumed batch timer prematurely bounce fresh unread mail', async () => {
+      vi.useFakeTimers()
+      const { db, runtime, activeRunId } = harness.setup()
+      const { dispatch } = db.createStartingWorkerDispatch({
+        taskSpec: 'batch replacement task',
+        taskRunId: activeRunId!,
+        creator: { kind: 'terminal', handle: 'term_coord', paneKey: harness.coordinatorPaneKey },
+        maxDepth: 5,
+        startOptions: { agent: 'codex' },
+        runtimeEpoch: runtime.getRuntimeId()
+      })
+      db.markWorkerDispatchReady(dispatch.id)
+      const batch1 = db.insertMessage({
+        from: 'term_coord',
+        to: `dispatch:${dispatch.id}`,
+        subject: 'Batch 1 mail',
+        body: 'Will be read before deadline',
+        type: 'status',
+        runId: activeRunId!,
+        deliveryContract: 'current_delivery'
+      })
+
+      const monitor = new StrandedWorkerMailMonitor(1000)
+      const check = {
+        getDb: () => db,
+        dispatchId: dispatch.id,
+        readHold: async () => ({ description: 'Held at prompt.' }),
+        notify: (h: string, t: string) => runtime.notifyMessageArrived(h, t)
+      }
+      monitor.arm(check)
+
+      // Consume batch 1 just before the deadline and queue fresh batch 2 mail.
+      await vi.advanceTimersByTimeAsync(900)
+      db.markAsRead([batch1.id], { kind: 'orca' })
+      db.insertMessage({
+        from: 'term_coord',
+        to: `dispatch:${dispatch.id}`,
+        subject: 'Batch 2 fresh mail',
+        body: 'Only 100ms old at old deadline',
+        type: 'status',
+        runId: activeRunId!,
+        deliveryContract: 'current_delivery'
+      })
+      monitor.arm(check)
+
+      // Past batch 1's old deadline (1000ms), batch 2 is only 150ms old and must NOT bounce yet.
+      await vi.advanceTimersByTimeAsync(150)
+      expect(
+        db
+          .getAllMessagesForHandle(`run:${activeRunId}`)
+          .filter((m) => m.subject === 'Queued mail has not reached the worker')
+      ).toHaveLength(0)
+
+      // After batch 2's full 1000ms threshold elapses, it DOES bounce once.
+      await vi.advanceTimersByTimeAsync(900)
+      const bounces = db
+        .getAllMessagesForHandle(`run:${activeRunId}`)
+        .filter((m) => m.subject === 'Queued mail has not reached the worker')
+      expect(bounces).toHaveLength(1)
+      expect(bounces[0]?.body).toContain('Batch 2 fresh mail')
+      monitor.dispose()
     })
   })
 })

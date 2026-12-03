@@ -256,11 +256,14 @@ export const ORCHESTRATION_SEND_METHODS = [
         }
         const federated = Boolean(federatedTarget)
         const messageType = params.type ?? 'status'
-        // Queued sends stay synchronous before insert so a racing worker_done cannot settle first.
-        const takenByWaiter =
-          !federated && params.delivery === 'immediate'
-            ? await admitImmediateDispatchDelivery(context, to, messageType, addressedDispatchId)
-            : admitQueuedTerminalDelivery(runtime, db, to, messageType, federated)
+        const immediate = !federated && params.delivery === 'immediate'
+        // Queued sends stay synchronous before insert; immediate sends re-assert after await with no yield before insert.
+        const takenByWaiter = immediate
+          ? await admitImmediateDispatchDelivery(context, to, messageType, addressedDispatchId)
+          : admitQueuedTerminalDelivery(runtime, db, to, messageType, federated)
+        if (immediate && addressedDispatchId) {
+          assertDispatchMailboxDeliverable(runtime, db, addressedDispatchId)
+        }
         const delivered = sendPointToPointMessage({
           params,
           runtime,

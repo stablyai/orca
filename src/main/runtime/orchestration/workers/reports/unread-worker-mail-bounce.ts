@@ -13,9 +13,14 @@ export type UnreadWorkerMailBounceKind = 'stopped' | 'ended' | 'held'
 
 type UnreadBounceSummary = { count: number; latestId: string; latestSubject: string }
 
-function hasUnreadBounceableMail(db: OrchestrationDb, dispatchId: string): boolean {
-  const stmt = db.db.prepare(`SELECT 1 FROM messages WHERE ${UNREAD_BOUNCEABLE_WHERE} LIMIT 1`)
-  return stmt.get(`dispatch:${dispatchId}`) !== undefined
+function readOldestUnreadBounceableId(db: OrchestrationDb, dispatchId: string): string | null {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrow projection selects id.
+  const row = db.db
+    .prepare(
+      `SELECT id FROM messages WHERE ${UNREAD_BOUNCEABLE_WHERE} ORDER BY sequence ASC LIMIT 1`
+    )
+    .get(`dispatch:${dispatchId}`) as { id: string } | undefined
+  return row?.id ?? null
 }
 
 /** Narrow O(1)-memory projection: reads only count + latest (id, subject), never message bodies or payloads. */
@@ -50,7 +55,7 @@ export function bounceUnreadWorkerMail(
   dispatchId: string,
   reason: string,
   notify: (handle: string, messageType: string) => void,
-  options: { kind: UnreadWorkerMailBounceKind }
+  kind: UnreadWorkerMailBounceKind
 ): boolean {
   const dispatch = db.getDispatchContextById(dispatchId)
   const summary = dispatch ? readUnreadBounceSummary(db, dispatchId) : null
@@ -58,41 +63,43 @@ export function bounceUnreadWorkerMail(
     return false
   }
   const id = `msg_undelivered_${createHash('sha256')
-    .update(JSON.stringify([dispatchId, options.kind, summary.latestId]))
+    .update(JSON.stringify([dispatchId, kind, summary.latestId]))
     .digest('hex')
     .slice(0, 24)}`
-  const label = `${summary.count} queued message${summary.count === 1 ? '' : 's'} (latest: "${summary.latestSubject}")`
-  const describe = (task: string) =>
-    ({
-      stopped: {
+  const describe = (task: string) => {
+    const label = `${summary.count} queued message${summary.count === 1 ? '' : 's'} (latest: "${summary.latestSubject}")`
+    if (kind === 'stopped') {
+      return {
         subject: 'Mail did not reach the stopped worker',
         body: `The worker of ${task} stopped before reading ${label}. The mail is kept for your next send to dispatch:${dispatchId}.`
-      },
-      ended: {
+      }
+    }
+    if (kind === 'ended') {
+      return {
         subject: 'Mail did not reach the ended worker',
         body: `The worker of ${task} ended (${reason}) before reading ${label}. Review or resend to a replacement worker.`
-      },
-      held: {
-        subject: 'Queued mail has not reached the worker',
-        body: `${label} for the worker of ${task} ${summary.count === 1 ? 'is' : 'are'} still unread: ${reason} Check or stop the worker (\`orchestration worker-stop --dispatch ${dispatchId}\`), or wait if recovery is expected.`
       }
-    })[options.kind]
+    }
+    return {
+      subject: 'Queued mail has not reached the worker',
+      body: `${label} for the worker of ${task} ${summary.count === 1 ? 'is' : 'are'} still unread: ${reason} Check or stop the worker (\`orchestration worker-stop --dispatch ${dispatchId}\`), or wait if recovery is expected.`
+    }
+  }
   const payload = {
     dispatchId,
-    kind: options.kind,
+    kind,
     reason,
     unreadCount: summary.count,
     latestMessageId: summary.latestId
   }
-  const mailbox = () => dispatchReportMailbox(db, dispatch)
-  return (
-    escalateWorkerFailure(
-      db,
-      dispatch,
-      { id, from: `dispatch:${dispatchId}`, mailbox, describe, payload },
-      notify
-    ) !== null
-  )
+  const opts = {
+    id,
+    from: `dispatch:${dispatchId}`,
+    mailbox: () => dispatchReportMailbox(db, dispatch),
+    describe,
+    payload
+  }
+  return escalateWorkerFailure(db, dispatch, opts, notify) !== null
 }
 
 export const bounceStoppedWorkerUnreadMail = (
@@ -105,7 +112,7 @@ export const bounceStoppedWorkerUnreadMail = (
     dispatchId,
     'worker was stopped',
     (h, t) => runtime.notifyMessageArrived(h, t),
-    { kind: 'stopped' }
+    'stopped'
   )
 
 type HeldCheckResult = { description: string; scheduledUsageLimit?: boolean } | null
@@ -117,45 +124,53 @@ type StrandedMailCheck = {
   notify: (handle: string, messageType: string) => void
 }
 
-function isDispatchOpen(db: OrchestrationDb | null, dispatchId: string): boolean {
-  const status = db?.getDispatchContextById(dispatchId)?.status
-  return status === 'pending' || status === 'dispatched'
+const isDispatchOpen = (db: OrchestrationDb | null, dispatchId: string): boolean => {
+  const s = db?.getDispatchContextById(dispatchId)?.status
+  return s === 'pending' || s === 'dispatched'
 }
 
-/** Per-runtime bounded monitor: one unref'd timer per held active Dispatch; preserves earliest deadline and fences disposal. */
+type MonitorEntry = { timer: ReturnType<typeof setTimeout>; oldestId: string }
+
+/** Per-runtime bounded monitor: one unref'd timer per held active Dispatch; preserves earliest deadline per unread batch and fences disposal. */
 export class StrandedWorkerMailMonitor {
-  private readonly timers = new Map<string, ReturnType<typeof setTimeout>>()
+  private readonly timers = new Map<string, MonitorEntry>()
   private generation = 0
 
   constructor(private readonly delayMs = STRANDED_WORKER_MAIL_BOUNCE_MS) {}
 
   arm(check: StrandedMailCheck): void {
-    // Keep the earliest deadline so continued traffic cannot starve the bounce.
-    if (this.timers.has(check.dispatchId)) {
+    const db = check.getDb()
+    const oldestId = db ? readOldestUnreadBounceableId(db, check.dispatchId) : null
+    if (!oldestId) {
       return
+    }
+    const existing = this.timers.get(check.dispatchId)
+    if (existing?.oldestId === oldestId) {
+      return
+    }
+    if (existing) {
+      clearTimeout(existing.timer)
+      this.timers.delete(check.dispatchId)
     }
     const gen = this.generation
     const timer = setTimeout(() => {
-      if (this.timers.get(check.dispatchId) === timer) {
+      if (this.timers.get(check.dispatchId)?.timer === timer) {
         this.timers.delete(check.dispatchId)
       }
-      void this.fire(check, gen).catch((error: unknown) => {
+      void this.fire(check, gen, oldestId).catch((error: unknown) => {
         console.warn('[orchestration] stranded worker mail check failed', check.dispatchId, error)
       })
     }, this.delayMs)
     timer.unref?.()
-    this.timers.set(check.dispatchId, timer)
+    this.timers.set(check.dispatchId, { timer, oldestId })
   }
 
   retire(getDb: () => OrchestrationDb | null, dispatchId: string | null): void {
-    if (this.timers.size === 0) {
-      return
-    }
-    const db = getDb()
+    const db = this.timers.size > 0 ? getDb() : null
     for (const id of dispatchId === null ? [...this.timers.keys()] : [dispatchId]) {
-      const timer = this.timers.get(id)
-      if (timer && !isDispatchOpen(db, id)) {
-        clearTimeout(timer)
+      const entry = this.timers.get(id)
+      if (entry && !isDispatchOpen(db, id)) {
+        clearTimeout(entry.timer)
         this.timers.delete(id)
       }
     }
@@ -163,49 +178,55 @@ export class StrandedWorkerMailMonitor {
 
   dispose(): void {
     this.generation += 1
-    for (const timer of this.timers.values()) {
-      clearTimeout(timer)
-    }
+    this.timers.forEach(({ timer }) => clearTimeout(timer))
     this.timers.clear()
   }
 
-  private async fire(check: StrandedMailCheck, gen: number): Promise<void> {
+  private isLiveBatch(
+    db: OrchestrationDb | null,
+    check: StrandedMailCheck,
+    gen: number,
+    armedOldestId: string
+  ): db is OrchestrationDb {
+    if (this.generation !== gen || !db || !isDispatchOpen(db, check.dispatchId)) {
+      return false
+    }
+    const current = readOldestUnreadBounceableId(db, check.dispatchId)
+    if (!current) {
+      return false
+    }
+    if (current !== armedOldestId) {
+      this.arm(check)
+      return false
+    }
+    return true
+  }
+
+  private async fire(check: StrandedMailCheck, gen: number, armedOldestId: string): Promise<void> {
     const db = check.getDb()
-    if (
-      this.generation !== gen ||
-      !db ||
-      !isDispatchOpen(db, check.dispatchId) ||
-      !hasUnreadBounceableMail(db, check.dispatchId)
-    ) {
+    if (!this.isLiveBatch(db, check, gen, armedOldestId)) {
       return
     }
     const hold = await check.readHold(db)
-    if (
-      !hold ||
-      hold.scheduledUsageLimit ||
-      this.generation !== gen ||
-      check.getDb() !== db ||
-      !isDispatchOpen(db, check.dispatchId)
-    ) {
+    if (!hold || hold.scheduledUsageLimit || check.getDb() !== db) {
       return
     }
-    bounceUnreadWorkerMail(db, check.dispatchId, hold.description, check.notify, { kind: 'held' })
+    if (this.isLiveBatch(db, check, gen, armedOldestId)) {
+      bounceUnreadWorkerMail(db, check.dispatchId, hold.description, check.notify, 'held')
+    }
   }
 }
 
 const monitorsByRuntime = new WeakMap<object, StrandedWorkerMailMonitor>()
 
-export function retireStrandedWorkerMailMonitor(
+export const retireStrandedWorkerMailMonitor = (
   runtime: object,
   getDb: () => OrchestrationDb | null,
   dispatchId: string | null
-): void {
-  monitorsByRuntime.get(runtime)?.retire(getDb, dispatchId)
-}
+): void => monitorsByRuntime.get(runtime)?.retire(getDb, dispatchId)
 
-export function disposeStrandedWorkerMailMonitor(runtime: object): void {
+export const disposeStrandedWorkerMailMonitor = (runtime: object): void =>
   monitorsByRuntime.get(runtime)?.dispose()
-}
 
 export function armStrandedDispatchMail(
   runtime: {

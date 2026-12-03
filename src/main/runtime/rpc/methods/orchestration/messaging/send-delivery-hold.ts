@@ -156,10 +156,10 @@ export function armStrandedDispatchMailCheck(
   })
 }
 
-export function armRestoredHeldDispatchMail(
+export const armRestoredHeldDispatchMail = (
   runtime: DeliveryHoldRuntime,
   db: OrchestrationDb
-): void {
+): void => {
   for (const id of listActiveDispatchesWithUnreadMail(db)) {
     armStrandedDispatchMailCheck(runtime, db, `dispatch:${id}`)
   }
@@ -179,12 +179,12 @@ export function readUnreadableTerminalMailboxHold(
   db: OrchestrationDb,
   recipient: string
 ): PermanentlyUnreadableMailboxHold | null {
-  if (
+  const skip =
     (recipient.startsWith('dispatch:') &&
       db.getDispatchContextById(recipient.slice(9))?.status !== 'dispatched') ||
     (recipient.startsWith('run:') && db.getRun(recipient.slice(4))?.legacy === 1) ||
     typeof structuredMailboxCustody(recipient, db) === 'object'
-  ) {
+  if (skip) {
     return null
   }
   const hold = runtime.readTerminalMailHold(recipient, { ownershipOnly: true })
@@ -248,7 +248,7 @@ export function filterReadableGroupRecipients<T extends { to: string; runId?: st
   })
 }
 
-export function assertGroupRecipientsReachable(warnings: readonly SendRecipientWarning[]): void {
+export const assertGroupRecipientsReachable = (warnings: readonly SendRecipientWarning[]): void => {
   const bad = warnings.filter((w) => w.code === 'recipient_unreachable')
   if (bad.length > 0) {
     throw new OrchestrationError('recipient_unreachable', bad.map((w) => w.message).join(' '), {

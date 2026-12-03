@@ -10,10 +10,8 @@ export type SendDeliveryMode = 'queue' | 'immediate'
 
 const UNSUPPORTED_INTERRUPT_MESSAGE =
   "This Orca doesn't support orchestration send --interrupt yet."
-const UNSUPPORTED_DELIVERY_MODE_MESSAGE =
-  "This Orca doesn't support orchestration send --delivery immediate yet."
 
-function assertRequiredCapabilities(
+function assertSendCapabilities(
   capabilities: readonly unknown[],
   interrupt: true | undefined,
   immediate: boolean
@@ -22,7 +20,10 @@ function assertRequiredCapabilities(
     throw new RuntimeClientError('unsupported_capability', UNSUPPORTED_INTERRUPT_MESSAGE)
   }
   if (immediate && !capabilities.includes(ORCHESTRATION_SEND_DELIVERY_MODE_RUNTIME_CAPABILITY)) {
-    throw new RuntimeClientError('unsupported_capability', UNSUPPORTED_DELIVERY_MODE_MESSAGE)
+    throw new RuntimeClientError(
+      'unsupported_capability',
+      "This Orca doesn't support orchestration send --delivery immediate yet."
+    )
   }
 }
 
@@ -35,32 +36,32 @@ export async function resolveSendDeliveryOptions(
   runtimeId: string | undefined
 }> {
   const interrupt = flags.get('interrupt') === true ? true : undefined
-  const rawDelivery = getOptionalStringFlag(flags, 'delivery')
-  if (rawDelivery !== undefined && rawDelivery !== 'queue' && rawDelivery !== 'immediate') {
+  const delivery = getOptionalStringFlag(flags, 'delivery')
+  if (delivery !== undefined && delivery !== 'queue' && delivery !== 'immediate') {
     throw new RuntimeClientError(
       'invalid_argument',
-      `Invalid --delivery value "${rawDelivery}". Expected "queue" or "immediate".`
+      `Invalid --delivery value "${delivery}". Expected "queue" or "immediate".`
     )
   }
-  if (interrupt && rawDelivery === 'immediate') {
+  if (interrupt && delivery === 'immediate') {
     throw new RuntimeClientError(
       'invalid_argument',
       '--delivery immediate cannot be combined with --interrupt.'
     )
   }
-  if (!interrupt && rawDelivery !== 'immediate') {
-    return { interrupt: undefined, delivery: rawDelivery, runtimeId: undefined }
+  if (!interrupt && delivery !== 'immediate') {
+    return { interrupt: undefined, delivery, runtimeId: undefined }
   }
   const contract = await client.ensureOrchestrationContractCompatible()
-  assertRequiredCapabilities(contract.capabilities, interrupt, rawDelivery === 'immediate')
-  return { interrupt, delivery: rawDelivery, runtimeId: contract.runtimeId }
+  assertSendCapabilities(contract.capabilities, interrupt, delivery === 'immediate')
+  return { interrupt, delivery, runtimeId: contract.runtimeId }
 }
 
 export function buildSendCallOptions(
   dispatchCapability: string | undefined,
   interrupt: true | undefined,
   delivery: SendDeliveryMode | undefined,
-  preflightRuntimeId: string | undefined,
+  interruptRuntimeId: string | undefined,
   sendParams: Record<string, unknown>
 ): RuntimeCallOptions | undefined {
   const immediate = delivery === 'immediate'
@@ -71,7 +72,7 @@ export function buildSendCallOptions(
     ...(dispatchCapability ? { orchestrationCapability: dispatchCapability } : {}),
     ...(interrupt || immediate
       ? {
-          ...(preflightRuntimeId ? { preflightRuntimeId } : {}),
+          ...(interruptRuntimeId ? { preflightRuntimeId: interruptRuntimeId } : {}),
           requestSelection: {
             paramsForStatus: (status: unknown) => {
               const caps =
@@ -81,7 +82,7 @@ export function buildSendCallOptions(
                 Array.isArray(status.capabilities)
                   ? status.capabilities
                   : []
-              assertRequiredCapabilities(caps, interrupt, immediate)
+              assertSendCapabilities(caps, interrupt, immediate)
               return sendParams
             }
           }

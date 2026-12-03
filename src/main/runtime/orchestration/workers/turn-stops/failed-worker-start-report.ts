@@ -94,12 +94,7 @@ export function reportFailedWorkerStart(
     },
     { getDb: () => db, isWaitingForMail: () => false, notify }
   )
-  bounceUnreadWorkerMail(
-    db,
-    dispatch.id,
-    restartCutReason ?? worker.last_error ?? 'its start failed',
-    notify,
-    { kind: 'ended' }
-  )
+  const bounceReason = restartCutReason ?? worker.last_error ?? 'its start failed'
+  bounceUnreadWorkerMail(db, dispatch.id, bounceReason, notify, 'ended')
   return result
 }

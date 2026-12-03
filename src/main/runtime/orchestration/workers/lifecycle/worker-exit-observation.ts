@@ -76,28 +76,15 @@ export function observeWorkerEnd(
   if (state?.state === 'stopping' && state.runtime_epoch === runtimeId) {
     if (end.processExited) {
       db.settleWorkerStop(dispatch.id)
-      bounceUnreadWorkerMail(
-        db,
-        dispatch.id,
-        'worker was stopped',
-        (handle, type) => deps.notify(handle, type),
-        { kind: 'stopped' }
-      )
+      bounceUnreadWorkerMail(db, dispatch.id, 'worker was stopped', deps.notify, 'stopped')
     }
     deps.usageLimitStall?.release(dispatch.id)
     return
   }
-  // A stop asked for earlier (unconfirmed, or by a runtime before a restart) settles the Dispatch as failed, but sends no exit report;
-  // unread queued mail still bounces so the coordinator knows it was never read.
+  // A stop asked for earlier (unconfirmed, or by a runtime before a restart) settles the Dispatch as failed, but sends no mail.
   if (isWorkerStopRequested(state?.state)) {
     db.failDispatch(dispatch.id, end.error, end.options)
-    bounceUnreadWorkerMail(
-      db,
-      dispatch.id,
-      end.error,
-      (handle, type) => deps.notify(handle, type),
-      { kind: 'ended' }
-    )
+    bounceUnreadWorkerMail(db, dispatch.id, end.error, deps.notify, 'ended')
     deps.usageLimitStall?.release(dispatch.id)
     return
   }
@@ -118,13 +105,7 @@ export function observeWorkerEnd(
       },
       deps
     )
-    bounceUnreadWorkerMail(
-      db,
-      dispatch.id,
-      end.error,
-      (handle, type) => deps.notify(handle, type),
-      { kind: 'ended' }
-    )
+    bounceUnreadWorkerMail(db, dispatch.id, end.error, deps.notify, 'ended')
     deps.usageLimitStall?.release(dispatch.id)
   } finally {
     if (!sent) {
