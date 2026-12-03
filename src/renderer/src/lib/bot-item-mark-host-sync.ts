@@ -2,7 +2,7 @@
 // paired desktop and the phone agree. This window sends its per-item changes there and adopts the host's
 // marks as each bot list read lands; hosts without the field keep the marks on this device only.
 import { useAppStore } from '@/store'
-import { readBotHostState, readBots, subscribeToBotChanges } from '@/lib/bot-catalog-snapshot'
+import { readBotHostState, readBots } from '@/lib/bot-catalog-snapshot'
 import { beginBotHostUpdate } from '@/lib/bot-host-refresh'
 import { createDeadlineTimer, createHostRetryBackoff } from '@/lib/send-retry-scheduling'
 import type { Bot } from '../../../shared/bot-types'
@@ -16,11 +16,13 @@ import {
 } from '../../../shared/bots/bot-item-activity-marks'
 import {
   answeredMarksPatch,
-  clearAnswerHolds,
+  followBotHostMarks,
   isAnswerHeld,
+  resetBotItemMarkSends,
   sendBotItemMarks,
-  type BotMarkAnswer
+  type BotMarkSendOutcome
 } from './bot-item-mark-host-rpc'
+import { wireBotItemMark } from './bot-item-mark-wire'
 import { activityMarkSeedKey } from '../../../shared/agent-status/activity-marks/activity-mark-seeds'
 
 type Marks = Readonly<Record<string, BotItemActivityMark>>
@@ -69,12 +71,13 @@ function pendingEntry(hostId: string, botId: string) {
   return entry
 }
 
-function queue(key: string, mark: BotItemActivityMark | null): void {
+/** Queues the key's edit from `previous` (by default none: the mark as it stands) to `mark`. */
+function queue(key: string, mark: BotItemActivityMark | null, previous = mark ?? undefined): void {
   const parts = splitKey(key)
   if (!parts || unsupportedHosts.has(parts.hostId)) {
     return
   }
-  pendingEntry(parts.hostId, parts.botId).marks[parts.uid] = mark
+  pendingEntry(parts.hostId, parts.botId).marks[parts.uid] = wireBotItemMark(key, mark, previous)
   scheduleFlush(Date.now() + SEND_DEBOUNCE_MS)
 }
 
@@ -141,8 +144,7 @@ function flush(): void {
     const uids = Object.keys(marks)
     const keys = uids.map((uid) => botItemActivityMarkKey(bot.hostId, bot.id, uid))
     keys.forEach((key) => inFlight.set(key, (inFlight.get(key) ?? 0) + 1))
-    const answers: (BotMarkAnswer | null)[] = []
-    const sends: Promise<boolean>[] = []
+    const sends: Promise<BotMarkSendOutcome>[] = []
     for (let start = 0; start < uids.length; start += BOT_ITEM_ACTIVITY_MARKS_PER_CALL) {
       const part = Object.fromEntries(
         uids.slice(start, start + BOT_ITEM_ACTIVITY_MARKS_PER_CALL).map((uid) => [uid, marks[uid]])
@@ -152,20 +154,19 @@ function flush(): void {
           if (sentIn === generation) {
             if (outcome.kind === 'answered') {
               retries.succeed(bot.hostId)
-              answers.push(outcome.answer)
             } else if (outcome.kind === 'unsupported') {
               unsupportedHosts.add(bot.hostId)
             } else if (outcome.kind === 'failed') {
               requeue(bot, part)
             }
           }
-          return outcome.kind === 'answered'
+          return outcome
         })
       )
     }
     void Promise.all(sends).then((results) => {
       if (sentIn === generation) {
-        if (seedingBots.has(botKey) && results.every(Boolean)) {
+        if (seedingBots.has(botKey) && results.every((outcome) => outcome.kind === 'answered')) {
           seedingBots.delete(botKey)
           useAppStore.getState().addActivityMarkSeed(activityMarkSeedKey('bot', botKey))
         }
@@ -173,13 +174,12 @@ function flush(): void {
         sendingBots.delete(botKey)
         // Once a send lands, the host's merge of what it carried (see `answeredMarksPatch`).
         const current = useAppStore.getState().botItemActivityMarks
-        applyAdopted(answeredMarksPatch(bot, answers, { current, isProtected }))
+        applyAdopted(answeredMarksPatch(bot, results, { current, isProtected }))
         if (pending.size > 0) {
           scheduleFlush(Date.now() + SEND_DEBOUNCE_MS)
         }
       }
-      // The read after the send ends the answers' holds: take the list again, which may say the same.
-      void endUpdate().then(() => sentIn === generation && adoptHostMarks())
+      void endUpdate()
     })
   }
   if (nextRetryAt !== null) {
@@ -243,7 +243,7 @@ function adoptHostMarks(): void {
     let seeding = false
     for (const [uid, mark] of Object.entries(hostMarks)) {
       const key = prefix + uid
-      if (isProtected(key) || isAnswerHeld(key, bot.hostId, mark)) {
+      if (isProtected(key) || isAnswerHeld(key, mark)) {
         held = true
       } else if (!sameMark(current[key], mark)) {
         patch[key] = mark
@@ -253,7 +253,7 @@ function adoptHostMarks(): void {
       if (Object.hasOwn(hostMarks, key.slice(prefix.length))) {
         continue
       }
-      if (isProtected(key) || isAnswerHeld(key, bot.hostId, undefined)) {
+      if (isProtected(key) || isAnswerHeld(key, undefined)) {
         held = true
       } else if (seedNow) {
         queue(key, current[key])
@@ -311,7 +311,7 @@ export function startBotItemMarkHostSync(): () => void {
     }
     for (const [key, mark] of Object.entries(current)) {
       if (!sameMark(previous[key], mark)) {
-        queue(key, mark)
+        queue(key, mark, previous[key])
       }
     }
     // At the cap a missing key may be the store evicting its oldest mark, which the host must keep.
@@ -324,7 +324,7 @@ export function startBotItemMarkHostSync(): () => void {
       }
     }
   })
-  const stopBots = subscribeToBotChanges(adoptHostMarks)
+  const stopBots = followBotHostMarks(adoptHostMarks)
   adoptHostMarks()
   return () => {
     stopStore()
@@ -337,7 +337,7 @@ export function startBotItemMarkHostSync(): () => void {
     adoptedBots.clear()
     seedingBots.clear()
     settledBots.clear()
-    clearAnswerHolds()
+    resetBotItemMarkSends()
     retries.clear()
     sendTimer.cancel()
   }

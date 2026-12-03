@@ -154,11 +154,10 @@ describe('bot item activity marks', () => {
     const at7 = item('i1', 7)
     // Another window read and re-marked e8 unread; this one's list is still at e7.
     const adopted = { seen: 8, unread: 8 }
-    // Clear sends no read past what it clears: the host keeps the higher read, and a retry means the same.
-    expect(clearBotItemMarkPatch(adopted, at7)).toEqual({ seen: 7, cleared: 7, unread: 8 })
-    expect(clearBotItemMarkPatch({ seen: 8 }, at7)).toEqual({ seen: 7, cleared: 7 })
+    // The store keeps its read; what a clear sends is the sync's (`wireBotItemMark`).
+    expect(clearBotItemMarkPatch(adopted, at7)).toEqual({ seen: 8, cleared: 7, unread: 8 })
+    expect(clearBotItemMarkPatch({ seen: 8 }, at7)).toEqual({ seen: 8, cleared: 7 })
     expect(clearBotItemMarkPatch({ seen: 7, unread: 7 }, at7)).toEqual({ seen: 7, cleared: 7 })
-    expect(clearBotItemMarkPatch({ seen: 5 }, at7)).toEqual({ seen: 5, cleared: 7 })
     expect(clearBotItemMarkPatch(undefined, at7)).toEqual({ cleared: 7 })
     expect(unreadBotItemMarkPatch(adopted, at7)).toEqual({ seen: 8, unread: 8 })
     expect(unreadBotItemMarkPatch({ seen: 7 }, at7)).toEqual({ seen: 7, unread: 7 })

@@ -11,14 +11,17 @@ import {
   readBotItemMarkPatch
 } from '@/components/activity/inbox/activity-inbox-bot-item-marks'
 import { publishBotNeedsYou, publishBots } from './bot-catalog-snapshot'
+import { beginBotHostUpdate } from './bot-host-refresh'
 import { startBotItemMarkHostSync } from './bot-item-mark-host-sync'
+import { countAnswerHolds } from './bot-item-mark-host-rpc'
 
 const rpc = vi.hoisted(() => vi.fn())
-vi.mock('@/lib/bot-hosts', () => ({ callBotRpc: rpc }))
-// The bot list read that follows a send; by default held back, as while another edit of the host is out.
-const listReadAfterSend = vi.hoisted(() => vi.fn(async () => {}))
-vi.mock('@/lib/bot-host-refresh', () => ({
-  beginBotHostUpdate: () => () => listReadAfterSend()
+vi.mock('@/lib/bot-hosts', () => ({ callBotRpc: rpc, botHostTarget: () => ({ kind: 'local' }) }))
+// The host's bot list, as the real refresh after each send (or another edit of the host) reads it.
+const listedBots = vi.hoisted(() => vi.fn((): unknown[] => []))
+vi.mock('@/runtime/rpc/calls/runtime-rpc-call', () => ({
+  callRuntimeRpc: async (_target: unknown, method: string) =>
+    method === 'bots.list' ? { bots: listedBots(), threadReplies: false } : undefined
 }))
 
 const LIST_ANSWER = { threadReplies: false, webhooks: undefined }
@@ -27,10 +30,19 @@ const adoptedRead: Record<string, BotItemActivityMark> = { item: { seen: 8 } }
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the clear patch reads only othersLastEventId.
 const atEvent = (id: number) => ({ othersLastEventId: `e${id}` }) as BotItem
 
+/** A bot on this computer's host whose list reads answer with `marks()`. */
+function hostBot(id: string, marks: () => Record<string, BotItemActivityMark>): Bot {
+  listedBots.mockImplementation(() => [{ ...bot, itemActivityMarks: marks() }])
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the catalog and sync only read these bot fields.
+  const bot = { id, hostId: 'local', itemActivityMarks: marks() } as Bot
+  return bot
+}
+
 afterEach(() => {
   publishBots([])
-  listReadAfterSend.mockReset()
-  listReadAfterSend.mockImplementation(async () => {})
+  rpc.mockReset()
+  listedBots.mockReset()
+  listedBots.mockImplementation(() => [])
   vi.useRealTimers()
 })
 
@@ -38,8 +50,7 @@ it('delivers the newest item mark after an older send fails without adopting sta
   vi.useFakeTimers()
   const key = 'local\u0000retry-bot\u0000item'
   let hostMarks: Record<string, BotItemActivityMark> = { item: { seen: 1 } }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the catalog and sync only read these bot fields.
-  const bot = { id: 'retry-bot', hostId: 'local', itemActivityMarks: hostMarks } as Bot
+  const bot = hostBot('retry-bot', () => hostMarks)
   publishBots([bot])
   useAppStore.setState({ botItemActivityMarks: {}, persistedUIReady: true })
   const failedSend = Promise.withResolvers<void>()
@@ -77,8 +88,7 @@ it("keeps another device's clear and newer unread when this one reads from a sta
   vi.useFakeTimers()
   const prefix = 'local\u0000race-bot\u0000'
   let hostMarks: Record<string, BotItemActivityMark> = { a: { seen: 5 }, b: { seen: 5 } }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the catalog and sync only read these bot fields.
-  const bot = { id: 'race-bot', hostId: 'local', itemActivityMarks: hostMarks } as Bot
+  const bot = hostBot('race-bot', () => hostMarks)
   publishBots([bot])
   useAppStore.setState({ botItemActivityMarks: {}, persistedUIReady: true })
   rpc.mockImplementation(
@@ -112,10 +122,8 @@ it("keeps another device's clear and newer unread when this one reads from a sta
 it("adopts the host's answer when its merge changes nothing, but not over a newer edit", async () => {
   vi.useFakeTimers()
   const key = 'local\u0000noop-bot\u0000item'
-  const hostMarks: Record<string, BotItemActivityMark> = { item: { seen: 5, cleared: 7 } }
-  let host = hostMarks
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the catalog and sync only read these bot fields.
-  const bot = { id: 'noop-bot', hostId: 'local', itemActivityMarks: hostMarks } as Bot
+  let host: Record<string, BotItemActivityMark> = { item: { seen: 5, cleared: 7 } }
+  const bot = hostBot('noop-bot', () => host)
   publishBots([bot])
   useAppStore.setState({ botItemActivityMarks: {}, persistedUIReady: true })
   const answer = { current: Promise.withResolvers<void>() }
@@ -159,10 +167,8 @@ it("holds an adopted answer over the bot list's older mark until a list read lan
   const key = 'local\u0000hold-bot\u0000item'
   // Another device cleared e7; this window's list still has the read from before.
   let host: Record<string, BotItemActivityMark> = { item: { seen: 5, cleared: 7 } }
-  const listed: Record<string, BotItemActivityMark> = { item: { seen: 5 } }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the catalog and sync only read these bot fields.
-  const bot = { id: 'hold-bot', hostId: 'local', itemActivityMarks: listed } as Bot
-  publishBots([bot], LIST_ANSWER)
+  const bot = hostBot('hold-bot', () => host)
+  publishBots([{ ...bot, itemActivityMarks: { item: { seen: 5 } } }], LIST_ANSWER)
   useAppStore.setState({ botItemActivityMarks: {}, persistedUIReady: true })
   rpc.mockImplementation(
     async (_bot, _method, params: { marks: Record<string, BotItemActivityMark | null> }) => {
@@ -171,28 +177,30 @@ it("holds an adopted answer over the bot list's older mark until a list read lan
     }
   )
   const stop = startBotItemMarkHostSync()
+  // A settings edit of the same host is out: list reads wait for it.
+  const endSettings = beginBotHostUpdate('local')
   try {
     useAppStore.getState().applyBotItemActivityMarks({ [key]: { seen: 7 } })
     await vi.advanceTimersByTimeAsync(100)
     expect(useAppStore.getState().botItemActivityMarks).toEqual({ [key]: { seen: 7, cleared: 7 } })
+    expect(countAnswerHolds()).toBe(1)
     // An items notice's Needs you counts tell every bot reader again, with the list from before the send.
     publishBotNeedsYou('local', { counts: { 'hold-bot': 1 }, at: 1 })
     expect(useAppStore.getState().botItemActivityMarks).toEqual({ [key]: { seen: 7, cleared: 7 } })
-    // A list read that lands decides, here with the host's merge.
-    publishBots([{ ...bot, itemActivityMarks: host }], LIST_ANSWER)
+    // The settings edit lands; the list read after it decides, and ends the hold.
+    await endSettings()
     expect(useAppStore.getState().botItemActivityMarks).toEqual({ [key]: { seen: 7, cleared: 7 } })
+    expect(countAnswerHolds()).toBe(0)
   } finally {
     stop()
   }
 })
 
-it('lets the read after a send decide, even one that changes nothing in the list', async () => {
+it('lets the list read after another edit of the host decide, even one that changes nothing', async () => {
   vi.useFakeTimers()
   const key = 'local\u0000reread-bot\u0000item'
-  const listed: Record<string, BotItemActivityMark> = { item: { seen: 5, unread: 5 } }
-  let host: Record<string, BotItemActivityMark> = listed
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the catalog and sync only read these bot fields.
-  const bot = { id: 'reread-bot', hostId: 'local', itemActivityMarks: listed } as Bot
+  let host: Record<string, BotItemActivityMark> = { item: { seen: 5, unread: 5 } }
+  const bot = hostBot('reread-bot', () => host)
   publishBots([bot], LIST_ANSWER)
   useAppStore.setState({ botItemActivityMarks: {}, persistedUIReady: true })
   rpc.mockImplementation(
@@ -201,19 +209,107 @@ it('lets the read after a send decide, even one that changes nothing in the list
       return { marks: host }
     }
   )
-  // Another device re-marks it unread before the read after the send: the list reads as it did.
-  listReadAfterSend.mockImplementation(async () => {
-    host = mergeBotItemActivityMarks(host, { item: { seen: 5, unread: 5 } })
-    publishBots([{ ...bot, itemActivityMarks: host }], LIST_ANSWER)
-  })
   const stop = startBotItemMarkHostSync()
+  const endSettings = beginBotHostUpdate('local')
   try {
     const local = useAppStore.getState().botItemActivityMarks[key]
     useAppStore
       .getState()
       .applyBotItemActivityMarks({ [key]: readBotItemMarkPatch(local, atEvent(5)) })
     await vi.advanceTimersByTimeAsync(100)
+    expect(useAppStore.getState().botItemActivityMarks).toEqual({ [key]: { seen: 5 } })
+    // Another device re-marks it unread: the host's list reads as it did before this window's read.
+    host = mergeBotItemActivityMarks(host, { item: { seen: 5, unread: 5 } })
+    await endSettings()
     expect(useAppStore.getState().botItemActivityMarks).toEqual({ [key]: { seen: 5, unread: 5 } })
+    expect(countAnswerHolds()).toBe(0)
+  } finally {
+    stop()
+  }
+})
+
+it('drops the holds of a bot no longer listed', async () => {
+  vi.useFakeTimers()
+  const key = 'local\u0000gone-bot\u0000item'
+  let host: Record<string, BotItemActivityMark> = { item: { seen: 5, cleared: 7 } }
+  const bot = hostBot('gone-bot', () => host)
+  publishBots([{ ...bot, itemActivityMarks: { item: { seen: 5 } } }], LIST_ANSWER)
+  useAppStore.setState({ botItemActivityMarks: {}, persistedUIReady: true })
+  rpc.mockImplementation(
+    async (_bot, _method, params: { marks: Record<string, BotItemActivityMark | null> }) => {
+      host = mergeBotItemActivityMarks(host, params.marks)
+      return { marks: host }
+    }
+  )
+  const stop = startBotItemMarkHostSync()
+  const endSettings = beginBotHostUpdate('local')
+  try {
+    useAppStore.getState().applyBotItemActivityMarks({ [key]: { seen: 7 } })
+    await vi.advanceTimersByTimeAsync(100)
+    expect(countAnswerHolds()).toBe(1)
+    publishBots([])
+    expect(countAnswerHolds()).toBe(0)
+  } finally {
+    stop()
+    await endSettings()
+  }
+})
+
+it('keeps a still-queued read when a clear of an older event follows it, here and on the wire', async () => {
+  vi.useFakeTimers()
+  const key = 'local\u0000queued-read-bot\u0000item'
+  let host: Record<string, BotItemActivityMark> = { item: { seen: 5 } }
+  const bot = hostBot('queued-read-bot', () => host)
+  publishBots([bot], LIST_ANSWER)
+  useAppStore.setState({ botItemActivityMarks: {}, persistedUIReady: true })
+  rpc.mockImplementation(
+    async (_bot, _method, params: { marks: Record<string, BotItemActivityMark | null> }) => {
+      host = mergeBotItemActivityMarks(host, params.marks)
+      return { marks: host }
+    }
+  )
+  const stop = startBotItemMarkHostSync()
+  try {
+    const marks = () => useAppStore.getState().botItemActivityMarks
+    // Reads e8, then clears a row still listed at e7, before the read goes out.
+    useAppStore.getState().applyBotItemActivityMarks({
+      [key]: readBotItemMarkPatch(marks()[key], atEvent(8))
+    })
+    useAppStore.getState().applyBotItemActivityMarks({
+      [key]: clearBotItemMarkPatch(marks()[key], atEvent(7))
+    })
+    expect(marks()).toEqual({ [key]: { seen: 8, cleared: 7 } })
+    await vi.advanceTimersByTimeAsync(100)
+    expect(rpc).toHaveBeenLastCalledWith(
+      expect.anything(),
+      'bots.items.owner.mark',
+      { botId: 'queued-read-bot', marks: { item: { seen: 8, cleared: 7 } } },
+      expect.anything()
+    )
+    expect(marks()).toEqual({ [key]: { seen: 8, cleared: 7 } })
+
+    // A read whose send failed counts as this window's too until the host shows it.
+    let fail = true
+    rpc.mockImplementation(
+      async (_bot, _method, params: { marks: Record<string, BotItemActivityMark | null> }) => {
+        if (fail) {
+          fail = false
+          throw new Error('offline')
+        }
+        host = mergeBotItemActivityMarks(host, params.marks)
+        return { marks: host }
+      }
+    )
+    useAppStore.getState().applyBotItemActivityMarks({
+      [key]: readBotItemMarkPatch(marks()[key], atEvent(10))
+    })
+    await vi.advanceTimersByTimeAsync(100)
+    useAppStore.getState().applyBotItemActivityMarks({
+      [key]: clearBotItemMarkPatch(marks()[key], atEvent(9))
+    })
+    await vi.advanceTimersByTimeAsync(5_000)
+    expect(host).toEqual({ item: { seen: 10, cleared: 9 } })
+    expect(marks()).toEqual({ [key]: { seen: 10, cleared: 9 } })
   } finally {
     stop()
   }
@@ -224,13 +320,8 @@ it("keeps another device's newer unread through a clear retried after a lost ans
   const key = 'local\u0000retry-clear-bot\u0000item'
   // Another device read e8 and re-marked it unread; this window adopted the read only, its list at e7.
   let host: Record<string, BotItemActivityMark> = { item: { seen: 8, unread: 8 } }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the catalog and sync only read these bot fields.
-  const bot = {
-    id: 'retry-clear-bot',
-    hostId: 'local',
-    itemActivityMarks: adoptedRead
-  } as Bot
-  publishBots([bot], LIST_ANSWER)
+  const bot = hostBot('retry-clear-bot', () => host)
+  publishBots([{ ...bot, itemActivityMarks: adoptedRead }], LIST_ANSWER)
   useAppStore.setState({ botItemActivityMarks: {}, persistedUIReady: true })
   let sends = 0
   rpc.mockImplementation(
@@ -253,6 +344,11 @@ it("keeps another device's newer unread through a clear retried after a lost ans
     expect(host).toEqual({ item: { seen: 8, cleared: 7, unread: 8 } })
     await vi.advanceTimersByTimeAsync(5_000)
     expect(sends).toBe(2)
+    // This window keeps its read; the clear goes out with none past e7, both times.
+    expect(rpc.mock.calls.map((call) => call[2])).toEqual([
+      { botId: 'retry-clear-bot', marks: { item: { seen: 7, cleared: 7 } } },
+      { botId: 'retry-clear-bot', marks: { item: { seen: 7, cleared: 7 } } }
+    ])
     expect(host).toEqual({ item: { seen: 8, cleared: 7, unread: 8 } })
     expect(useAppStore.getState().botItemActivityMarks).toEqual({
       [key]: { seen: 8, cleared: 7, unread: 8 }
@@ -266,13 +362,9 @@ it('drops the unread a read reaches when it goes out batched with an earlier cle
   vi.useFakeTimers()
   const key = 'local\u0000batched-bot\u0000item'
   let host: Record<string, BotItemActivityMark> = { item: { seen: 8, unread: 8 } }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the catalog and sync only read these bot fields.
-  const bot = {
-    id: 'batched-bot',
-    hostId: 'local',
-    itemActivityMarks: adoptedRead
-  } as Bot
-  publishBots([bot], LIST_ANSWER)
+  const bot = hostBot('batched-bot', () => host)
+  // This window's list has its own older read, e5: e8 shows unread here once listed.
+  publishBots([{ ...bot, itemActivityMarks: { item: { seen: 5 } } }], LIST_ANSWER)
   useAppStore.setState({ botItemActivityMarks: {}, persistedUIReady: true })
   rpc.mockImplementation(
     async (_bot, _method, params: { marks: Record<string, BotItemActivityMark | null> }) => {

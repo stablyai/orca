@@ -34,8 +34,8 @@ let liveHostIds: readonly ExecutionHostId[] = hostIds
 let flattened: readonly Bot[] = []
 // Paired servers whose Orca is too old to list bots, for the sidebar's update line.
 let updateNeeded: readonly ExecutionHostId[] = []
-// Bot list reads landed per host, changed or not: an answer that changes nothing tells no listener.
-const listReads = new Map<ExecutionHostId, number>()
+// Told of every bot list read that lands, changed or not: an answer that changes nothing tells `listeners` nothing.
+const listReadListeners = new Set<(hostId: ExecutionHostId) => void>()
 
 function entryOf(hostId: ExecutionHostId): BotHostEntry | undefined {
   return hosts.get(hostId)
@@ -78,7 +78,6 @@ export function publishBots(
   // An unchanged bot keeps its object, so a row of one bot never re-renders for another's change.
   entry.bots = reuseEqualJson(entry.bots, stampBotHostEntries(hostId, next))
   if (answer) {
-    listReads.set(hostId, (listReads.get(hostId) ?? 0) + 1)
     entry.listed = 'read'
     entry.threadReplies = answer.threadReplies
     entry.webhooks = answer.webhooks
@@ -100,9 +99,12 @@ export function publishBots(
     entry.connectorNeedsSignIn = answer.connectorNeedsSignIn === true
     entry.connectorStatus = answer.connectorStatus
   }
-  // An answer that changes nothing tells no one: every bot reader (sidebar, tab rows, Cmd+J, open
+  // An answer that changes nothing tells no bot reader: every one (sidebar, tab rows, Cmd+J, open
   // chats) would otherwise render again on each host notice.
   if (sameBotHostEntryFacts(before, botHostEntryFacts(entry))) {
+    if (answer) {
+      listReadListeners.forEach((listener) => listener(hostId))
+    }
     return
   }
   if (answer && hostId !== LOCAL_EXECUTION_HOST_ID) {
@@ -116,6 +118,9 @@ export function publishBots(
     })
   }
   reflatten()
+  if (answer) {
+    listReadListeners.forEach((listener) => listener(hostId))
+  }
   listeners.forEach((listener) => listener())
 }
 
@@ -269,9 +274,10 @@ export function subscribeToBotChanges(listener: () => void): () => void {
   return () => listeners.delete(listener)
 }
 
-/** How many bot list reads of the host have landed this run, so a reader can tell one landed since a point. */
-export function readBotHostListReads(hostId: ExecutionHostId): number {
-  return listReads.get(hostId) ?? 0
+/** Calls `listener` with the host as each of its bot list reads lands, before `subscribeToBotChanges`'s. */
+export function subscribeToBotListReads(listener: (hostId: ExecutionHostId) => void): () => void {
+  listReadListeners.add(listener)
+  return () => listReadListeners.delete(listener)
 }
 
 /** Every listed host's bots, for code outside React; the sidebar keeps them loaded. */
