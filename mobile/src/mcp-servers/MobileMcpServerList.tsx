@@ -7,7 +7,6 @@ import type { BotToolProblem } from '../../../src/shared/bot-tools'
 import { botToolSignInUnreadable } from '../../../src/shared/bot-tool-sign-in'
 import { mcpMoveRemovesFrom } from '../../../src/shared/mcp-servers/mcp-servers'
 import { LIST_LEADING_INSET, ListRow } from '../components/list/ListGroup'
-import { MobileStateButton } from '../components/feedback/MobileStateView'
 import { PullDownMenu } from '../components/nav-bar/PullDownMenu'
 import { intlLocaleFor } from '../i18n/ui-intl-locale'
 import { useMobileTranslation, useMobileUiLocale } from '../i18n/use-mobile-translation'
@@ -33,7 +32,6 @@ export function MobileMcpServerList(props: {
   workspaceNames: ReadonlyMap<string, string> | null
   online: boolean
   onOpen: (server: PhoneMcpServer) => void
-  onSignIn: (server: PhoneMcpServer) => void
   onAdd: () => void
   onMove: (entry: PhoneDiscoveredMcpServer) => void
   onCopy: (entry: PhoneDiscoveredMcpServer) => void
@@ -51,7 +49,6 @@ export function MobileMcpServerList(props: {
       workspaceNames={props.workspaceNames}
       online={props.online}
       onOpen={() => props.onOpen(server)}
-      onSignIn={() => props.onSignIn(server)}
     />
   )
   return (
@@ -105,7 +102,6 @@ function McpServerRow(props: {
   workspaceNames: ReadonlyMap<string, string> | null
   online: boolean
   onOpen: () => void
-  onSignIn: () => void
 }) {
   const colors = useMobileColors()
   const t = useMobileTranslation()
@@ -130,6 +126,7 @@ function McpServerRow(props: {
         }))
   return (
     <ListRow
+      emphasis="content"
       title={mcpServerTitle(server)}
       subtitle={
         needsSignIn
@@ -150,20 +147,14 @@ function McpServerRow(props: {
       subtitleColor={failed ? colors.statusRed : undefined}
       subtitleLines={1}
       leading={<McpServerMark server={server} />}
+      // Sign in reads as the row's value; the row opens the server's page, which leads with Sign in.
       value={
-        canOrcaSignIn ? undefined : (mcpAgentsValue(server.agentsOff, props.agents, t) ?? undefined)
+        canOrcaSignIn
+          ? t('mcpServers.signIn', 'Sign in')
+          : (mcpAgentsValue(server.agentsOff, props.agents, t) ?? undefined)
       }
-      accessory={
-        canOrcaSignIn ? (
-          <MobileStateButton
-            inRow
-            label={t('mcpServers.signIn', 'Sign in')}
-            disabled={!props.online}
-            onPress={props.onSignIn}
-          />
-        ) : undefined
-      }
-      navigates={!canOrcaSignIn}
+      valueColor={canOrcaSignIn && props.online ? colors.accentBlue : undefined}
+      navigates
       onPress={props.onOpen}
     />
   )
@@ -192,6 +183,7 @@ function DiscoveredRow(props: {
       : null
   return (
     <ListRow
+      emphasis="content"
       title={entry.name}
       subtitle={[agents, only].filter(Boolean).join(' · ')}
       subtitleLines={1}

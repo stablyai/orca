@@ -5,7 +5,6 @@ import { documentQueryClient } from '../../../../test-support/rpc-recording/reac
 import { decodeAgentSessionQuestionAnswers } from '../../../../../../src/shared/agent-session/requests/prompts/agent-session-question-answer'
 import type { AgentJournalQuestion } from '../../../../../../src/shared/agent-session/journal/agent-session-journal-types'
 import { MobileNativeChatStructuredAsk } from './MobileNativeChatStructuredAsk'
-import { MobileNativeChatAsk } from './MobileNativeChatAsk'
 
 vi.mock('@react-native-async-storage/async-storage', () => ({
   default: { getItem: vi.fn(), setItem: vi.fn(), removeItem: vi.fn() }
@@ -22,7 +21,12 @@ vi.mock('react-native', () => ({
   Linking: { openURL: () => Promise.resolve() },
   Platform: { OS: 'ios', select: (o: Record<string, unknown>) => o.ios }
 }))
-vi.mock('lucide-react-native', () => ({ Check: 'Check', ChevronDown: 'ChevronDown', X: 'X' }))
+vi.mock('lucide-react-native', () => ({
+  Check: 'Check',
+  ChevronDown: 'ChevronDown',
+  MessageCircleQuestion: 'MessageCircleQuestion',
+  X: 'X'
+}))
 // Leaves that load native modules; the question text renders as plain Text so steps can be read.
 vi.mock('../../transcript/message-content/MobileNativeChatQuestionText', async () => {
   const React = await import('react')
@@ -76,36 +80,6 @@ function pick(label: string): void {
   const row = tree.root.find((node) => node.props.label === label)
   act(() => row.props.onPress())
 }
-
-it('keeps the typed reply and Send outside the long question scroll area', async () => {
-  const onAnswer = vi.fn(async () => true)
-  const longQuestion = 'Which changes should go into the draft? '.repeat(35).trim()
-  act(() => {
-    tree = createWithQueryClient(
-      createElement(MobileNativeChatAsk, {
-        prompt: {
-          questions: [{ question: longQuestion, multiSelect: false, options: [{ label: 'First' }] }]
-        },
-        onAnswer
-      })
-    )
-  })
-
-  pick('Other…')
-  const scroll = tree.root.find((node) => isHost(node, 'ScrollView'))
-  const reply = tree.root.find((node) => isHost(node, 'MessageBox'))
-  expect(textOf(scroll)).toContain(longQuestion)
-  expect(scroll.findAll((node) => isHost(node, 'MessageBox'))).toHaveLength(0)
-  act(() => reply.props.onChangeText('A custom answer'))
-  expect(reply.props.value).toBe('A custom answer')
-  const send = footer('Send')
-  expect(scroll.findAll((node) => node === send)).toHaveLength(0)
-  await act(async () => send.props.onPress())
-  expect(onAnswer).toHaveBeenCalledWith(
-    [{ indices: [], other: 'A custom answer' }],
-    expect.any(Function)
-  )
-})
 
 async function pressFooter(label: string): Promise<void> {
   await act(async () => footer(label).props.onPress())

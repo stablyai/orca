@@ -1,5 +1,6 @@
 /// <reference types="chrome" />
-import { matchesExtensionMatchPattern } from '../permissions/browser-extension-match-pattern'
+import { matchesChromiumPattern } from '../chromium-match-pattern'
+import { matchesExtensionMatchPattern } from '../../../../shared/browser/extensions/browser-extension-match-pattern'
 
 /** Query keys Orca answers; the preload strips them before Electron's native query runs. */
 export type OrcaTabQuery = {
@@ -23,6 +24,7 @@ export type OrcaTabQueryContext = {
   windowTypeById: ReadonlyMap<number, string>
 }
 
+const WINDOW_ID_NONE = -1
 const WINDOW_ID_CURRENT = -2
 
 function windowMatches(
@@ -51,7 +53,7 @@ export function matchesOrcaTabQuery(
   if (!windowMatches(query.lastFocusedWindow, tab.windowId, context.lastFocusedWindowId)) {
     return false
   }
-  if (query.windowId !== undefined) {
+  if (query.windowId !== undefined && query.windowId !== WINDOW_ID_NONE) {
     const wanted = query.windowId === WINDOW_ID_CURRENT ? context.callerWindowId : query.windowId
     if (tab.windowId !== wanted) {
       return false
@@ -79,15 +81,6 @@ export function matchesOrcaTabQuery(
   return query.groupId === undefined || query.groupId === -1
 }
 
-/** Chrome's title pattern: `*` matches any run of characters, everything else literally. */
-function matchesTitlePattern(pattern: string, title: string): boolean {
-  const source = pattern
-    .split('*')
-    .map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
-    .join('.*')
-  return new RegExp(`^${source}$`, 's').test(title)
-}
-
 /**
  * The query keys Electron's native query answers for loaded tabs, for a discarded tab Electron
  * never sees: its url/title (only when visible to the caller), and its silent, unmuted state.
@@ -111,7 +104,7 @@ export function matchesDiscardedTabNativeQuery(
   }
   if (
     typeof query.title === 'string' &&
-    (tab.title === undefined || !matchesTitlePattern(query.title, tab.title))
+    (tab.title === undefined || !matchesChromiumPattern(tab.title, query.title))
   ) {
     return false
   }

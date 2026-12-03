@@ -138,7 +138,8 @@ function useScrollPaddingBelow(
     }
     const previous = root.style.scrollPaddingTop
     const measure = (): void => {
-      root.style.scrollPaddingTop = `${node.getBoundingClientRect().height}px`
+      // offsetHeight is immune to ancestor transform animations (e.g. popover zoom-in-95).
+      root.style.scrollPaddingTop = `${node.offsetHeight}px`
     }
     const observer = new ResizeObserver(measure)
     observer.observe(node)

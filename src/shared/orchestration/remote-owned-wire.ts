@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
+import { ORCHESTRATION_PROGRESS_NOTE_MAX } from '../rpc-contract/orchestration/orchestration-params'
 
 // What a paired server and the Orca that coordinates a Run on it exchange about that Run's workers
 // (contract-b1-b3). The server owns the workers; these carry its facts home, in its order.
@@ -76,7 +77,14 @@ export const RemoteOwnedWorkerState = lazyZodSchema(() =>
     }),
     /** The server's report owner settled this change through its unobserved-prompt correction. */
     correctedUnobservedPrompt: z.boolean(),
-    removed: z.object({ reason: z.string().min(1) }).nullable()
+    removed: z.object({ reason: z.string().min(1) }).nullable(),
+    // Older homes read the state snapshot and ignore this field.
+    progress: z
+      .object({
+        note: z.string().max(ORCHESTRATION_PROGRESS_NOTE_MAX),
+        updatedAt: z.string().min(1).max(64)
+      })
+      .optional()
   })
 )
 export type RemoteOwnedWorkerState = z.infer<typeof RemoteOwnedWorkerState>

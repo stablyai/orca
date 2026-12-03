@@ -171,7 +171,7 @@ export function NewBotDialog({
   )
 
   const hasUnsavedDraft = hasUnsavedNewBotDraft(
-    { typedName, draft },
+    { typedName, draft, setupDirty: picture.dirty || agentSetup.dirty, skills: kept },
     { proposal, fromShare: fromShare !== undefined, initialName, initialPurpose }
   )
 

@@ -13,8 +13,8 @@ use notify::event::{ModifyKind, RenameMode};
 #[cfg(not(target_os = "linux"))]
 use notify::{Config, Event, EventKind, RecommendedWatcher, RecursiveMode, Watcher};
 use std::collections::HashMap;
-#[cfg(target_os = "macos")]
-use std::collections::HashSet;
+#[cfg(any(target_os = "macos", test))]
+use std::collections::{HashSet, VecDeque};
 use std::io::{self, BufRead};
 #[cfg(not(target_os = "linux"))]
 use std::path::Path;
@@ -26,8 +26,56 @@ use std::time::{Duration, Instant};
 
 const COALESCE_WINDOW_MS: u64 = 50;
 const DEFAULT_MAX_EVENTS_PER_BATCH: usize = 5000;
+/// Bounds overflow channel draining to one channel capacity so a busy producer cannot starve Overflow delivery.
+const MAX_OVERFLOW_DRAIN_ITEMS: usize = 8_192;
 #[cfg(target_os = "macos")]
 const MAX_TRACKED_CREATED_PATHS: usize = 16_384;
+
+/// Bounded FIFO cache for macOS sticky FSEvents `ItemCreated` suppression.
+/// Evicts the oldest entry in O(1) amortized instead of clearing the entire set at capacity.
+#[cfg(any(target_os = "macos", test))]
+struct SeenCreatedCache {
+    set: HashSet<String>,
+    order: VecDeque<String>,
+    cap: usize,
+}
+
+#[cfg(any(target_os = "macos", test))]
+impl SeenCreatedCache {
+    fn new(cap: usize) -> Self {
+        Self {
+            set: HashSet::new(),
+            order: VecDeque::new(),
+            cap: cap.max(1),
+        }
+    }
+
+    fn contains(&self, path: &str) -> bool {
+        self.set.contains(path)
+    }
+
+    fn insert(&mut self, path: String) {
+        if self.set.contains(&path) {
+            return;
+        }
+        while self.set.len() >= self.cap {
+            let Some(oldest) = self.order.pop_front() else {
+                break;
+            };
+            self.set.remove(&oldest);
+        }
+        self.order.push_back(path.clone());
+        self.set.insert(path);
+    }
+
+    fn remove(&mut self, path: &str) {
+        self.set.remove(path);
+        // Lazy-evict stale order entries when queue grows past 2x capacity.
+        if self.order.len() > self.cap.saturating_mul(2) {
+            self.order.retain(|p| self.set.contains(p));
+        }
+    }
+}
 
 struct ActiveSubscription {
     #[cfg(not(target_os = "linux"))]
@@ -679,7 +727,7 @@ fn run_coalescer(rx: mpsc::Receiver<BatchItem>, cfg: CoalescerConfig) {
     let mut pending: HashMap<String, WatcherEvent> = HashMap::new();
     let mut flush_at: Option<Instant> = None;
     #[cfg(target_os = "macos")]
-    let mut seen_created: HashSet<String> = HashSet::new();
+    let mut seen_created = SeenCreatedCache::new(MAX_TRACKED_CREATED_PATHS);
 
     loop {
         if stop.load(Ordering::Acquire) {
@@ -690,8 +738,12 @@ fn run_coalescer(rx: mpsc::Receiver<BatchItem>, cfg: CoalescerConfig) {
             flush_at = None;
             #[cfg(target_os = "linux")]
             {
-                // Drain stale queued items to relieve channel pressure while preserving watch recovery and fatal signals.
-                while let Ok(queued) = rx.try_recv() {
+                // Drain at most one channel capacity of stale items so a live producer cannot
+                // starve Overflow notification, while preserving watch recovery and fatal signals.
+                for _ in 0..MAX_OVERFLOW_DRAIN_ITEMS {
+                    let Ok(queued) = rx.try_recv() else {
+                        break;
+                    };
                     match queued {
                         BatchItem::CrawlNewDir(dir) => linux_state.defer_crawl_dir(dir),
                         BatchItem::Overflow => linux_state.request_full_rescan(),
@@ -711,16 +763,57 @@ fn run_coalescer(rx: mpsc::Receiver<BatchItem>, cfg: CoalescerConfig) {
                         BatchItem::Event(_) => {}
                     }
                 }
-                if let Err(message) = linux_state.recover_deferred_watches(&filter, &stop) {
-                    stop.store(true, Ordering::Release);
-                    emitter.emit(&WatcherToHostMessage::WatchError { id, message });
-                    return;
+            }
+            #[cfg(not(target_os = "linux"))]
+            {
+                // Drain at most one channel capacity of stale queued events after an overflow
+                // while preserving fatal signals and shallow-parent watch registrations.
+                for _ in 0..MAX_OVERFLOW_DRAIN_ITEMS {
+                    let Ok(queued) = rx.try_recv() else {
+                        break;
+                    };
+                    match queued {
+                        BatchItem::WatchShallowParent(dir) => {
+                            if let Ok(mut guard) = watcher.lock() {
+                                if let Some(active) = guard.as_mut() {
+                                    let _ = active.watch(&dir, RecursiveMode::NonRecursive);
+                                    for sub in filter.shallow_watch_dirs() {
+                                        if sub.starts_with(&dir) && sub != dir {
+                                            let _ = active.watch(&sub, RecursiveMode::NonRecursive);
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        BatchItem::RootDeleted => {
+                            stop.store(true, Ordering::Release);
+                            emitter.emit(&WatcherToHostMessage::WatchError {
+                                id,
+                                message: "File watcher root was deleted".into(),
+                            });
+                            return;
+                        }
+                        BatchItem::WatchError(message) => {
+                            stop.store(true, Ordering::Release);
+                            emitter.emit(&WatcherToHostMessage::WatchError { id, message });
+                            return;
+                        }
+                        BatchItem::Event(_) | BatchItem::CrawlNewDir(_) | BatchItem::Overflow => {}
+                    }
                 }
             }
+            // Notify the host immediately BEFORE any Linux watch-tree recovery walk so overflow
+            // reconciliation is never delayed behind an O(D+F) rescan.
             if let Some(c) = &canary {
                 c.note_native_delivery();
             }
             emitter.emit(&WatcherToHostMessage::Overflow { id });
+            #[cfg(target_os = "linux")]
+            if let Err(message) = linux_state.recover_deferred_watches(&filter, &stop) {
+                stop.store(true, Ordering::Release);
+                emitter.emit(&WatcherToHostMessage::WatchError { id, message });
+                return;
+            }
         }
         // Check deadline BEFORE recv_timeout so continuous writes can never starve a flush.
         if let Some(deadline) = flush_at {
@@ -776,6 +869,26 @@ fn run_coalescer(rx: mpsc::Receiver<BatchItem>, cfg: CoalescerConfig) {
                 if let Ok(mut guard) = watcher.lock() {
                     if let Some(active) = guard.as_mut() {
                         let _ = active.watch(&dir, RecursiveMode::NonRecursive);
+                        for sub in filter.shallow_watch_dirs() {
+                            if sub.starts_with(&dir) && sub != dir {
+                                let _ = active.watch(&sub, RecursiveMode::NonRecursive);
+                            }
+                        }
+                    }
+                }
+                // Synthesize create events for any included files already written in the race
+                // window between mkdir and active.watch(NonRecursive).
+                for existing_file in filter.existing_included_files_under(&dir) {
+                    merge_event(
+                        &mut pending,
+                        WatcherEvent {
+                            kind: "create",
+                            path: existing_file.to_string_lossy().into_owned(),
+                            is_directory: if include_dir_meta { Some(false) } else { None },
+                        },
+                    );
+                    if flush_at.is_none() {
+                        flush_at = Some(Instant::now() + Duration::from_millis(COALESCE_WINDOW_MS));
                     }
                 }
             }
@@ -912,7 +1025,7 @@ fn flush_pending(
 fn flush_pending_macos(
     id: u64,
     pending: &mut HashMap<String, WatcherEvent>,
-    seen_created: &mut HashSet<String>,
+    seen_created: &mut SeenCreatedCache,
     emitter: &NdjsonEmitter,
     canary: Option<&DeliveryCanary>,
 ) {
@@ -932,9 +1045,6 @@ fn flush_pending_macos(
                 if seen_created.contains(&ev.path) {
                     ev.kind = "update";
                 } else {
-                    if seen_created.len() >= MAX_TRACKED_CREATED_PATHS {
-                        seen_created.clear();
-                    }
                     seen_created.insert(ev.path.clone());
                 }
             }
@@ -1113,5 +1223,68 @@ mod tests {
         assert_eq!(probed, vec![logs_dir.clone()]);
         assert_eq!(emitted.len(), 1);
         assert!(matches!(emitted[0], BatchItem::WatchShallowParent(ref p) if p == &logs_dir));
+    }
+}
+
+#[cfg(test)]
+mod portable_tests {
+    use super::*;
+
+    #[test]
+    fn seen_created_cache_fifo_evicts_oldest_without_clearing_recent() {
+        let mut cache = SeenCreatedCache::new(4);
+        for i in 0..4 {
+            cache.insert(format!("/p/{i}"));
+        }
+        // Inserting /p/4 evicts /p/0 while preserving /p/1, /p/2, /p/3 (no cliff wipe).
+        cache.insert("/p/4".into());
+        assert!(!cache.contains("/p/0"));
+        assert!(cache.contains("/p/1"));
+        assert!(cache.contains("/p/2"));
+        assert!(cache.contains("/p/3"));
+        assert!(cache.contains("/p/4"));
+
+        // Removing and re-inserting keeps capacity bounded.
+        cache.remove("/p/2");
+        assert!(!cache.contains("/p/2"));
+        cache.insert("/p/5".into());
+        assert!(cache.contains("/p/5"));
+        assert_eq!(cache.set.len(), 4);
+    }
+
+    #[test]
+    fn fuzz_merge_event_coalescing_algebra() {
+        let mut pending: HashMap<String, WatcherEvent> = HashMap::new();
+        let kinds = ["create", "update", "delete"];
+        let mut seed: u64 = 0xcafe_babe_1337_0001;
+        let mut next = || {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            seed
+        };
+
+        for _ in 0..2_000 {
+            let key = format!("/repo/f{}", next() % 16);
+            let incoming = kinds[(next() as usize) % kinds.len()];
+            let prev_kind = pending.get(&key).map(|e| e.kind);
+            let expected = match (prev_kind, incoming) {
+                (Some("create"), "update") => Some("create"),
+                (_, k) => Some(k),
+            };
+            merge_event(
+                &mut pending,
+                WatcherEvent {
+                    kind: incoming,
+                    path: key.clone(),
+                    is_directory: None,
+                },
+            );
+            assert_eq!(
+                pending.get(&key).map(|e| e.kind),
+                expected,
+                "coalescing mismatch for ({prev_kind:?}, {incoming})"
+            );
+        }
     }
 }

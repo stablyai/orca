@@ -160,7 +160,6 @@
 }
 
 [data-native-chat-dock-fit~='transcript'] .native-chat-question-card-column {
-  max-width: none;
   padding-block: var(--spacing);
 }
 
