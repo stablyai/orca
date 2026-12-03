@@ -4,25 +4,40 @@ import {
   WORKTREE_METADATA_DOMAINS
 } from '../../../persistence/profile-save-domains'
 
-// Besides the catalog domains, the listed catalog reads worktree metadata and the workspace settings.
-const LISTED_DOMAINS: ReadonlySet<string> = new Set([...WORKTREE_METADATA_DOMAINS, 'settings'])
-const counters = new WeakMap<RuntimeStore, { value: number }>()
+const LISTED_METADATA: ReadonlySet<string> = new Set(WORKTREE_METADATA_DOMAINS)
+type WorkspaceLayoutSettings = Pick<
+  ReturnType<RuntimeStore['getSettings']>,
+  'workspaceDir' | 'nestWorkspaces' | 'workspaceDirHistory'
+>
+const counters = new WeakMap<RuntimeStore, WorkspaceLayoutSettings & { value: number }>()
 
 /**
- * Bumped by every saved write that can change what Orca lists, so an unchanged value proves the
- * catalog fingerprint unchanged without rebuilding it. Null when the store can't report its writes.
+ * Tracks catalog writes and the workspace layout inputs to the fingerprint. Null when the store
+ * can't report its writes.
  */
 export function listedCatalogRevision(store: RuntimeStore): number | null {
   if (typeof store.onStateWritten !== 'function') {
     return null
   }
+  const { workspaceDir, nestWorkspaces, workspaceDirHistory } = store.getSettings()
   const known = counters.get(store)
   if (known) {
+    // Compare live settings so a rolled-back layout change also invalidates the cached proof.
+    if (
+      known.workspaceDir !== workspaceDir ||
+      known.nestWorkspaces !== nestWorkspaces ||
+      known.workspaceDirHistory !== workspaceDirHistory
+    ) {
+      known.workspaceDir = workspaceDir
+      known.nestWorkspaces = nestWorkspaces
+      known.workspaceDirHistory = workspaceDirHistory
+      known.value++
+    }
     return known.value
   }
-  const counter = { value: 0 }
+  const counter = { value: 0, workspaceDir, nestWorkspaces, workspaceDirHistory }
   store.onStateWritten((domains) => {
-    if (savedWorkspaceCatalog(domains) || domains!.some((domain) => LISTED_DOMAINS.has(domain))) {
+    if (savedWorkspaceCatalog(domains) || domains?.some((domain) => LISTED_METADATA.has(domain))) {
       counter.value++
     }
   })

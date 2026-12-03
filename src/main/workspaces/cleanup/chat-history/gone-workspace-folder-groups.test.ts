@@ -3,6 +3,8 @@ import * as fsPromises from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
+import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
+import { createAgentHookConsentService } from '../../../agent-hooks/installation/agent-hook-consent-service'
 import type { RuntimeStore } from '../../../runtime/construction/runtime-store-contract'
 import * as folders from './deleted-workspace-folders'
 import { sweepGoneWorkspaceFolderGroups } from './gone-workspace-folder-groups'
@@ -37,8 +39,12 @@ it('re-checks every deletion fresh, rebuilding only what changed', async () => {
   utimesSync(parent, settledAt, settledAt)
   const gone = join(parent, 'deleted-worktree')
   let written: (domains: readonly string[] | undefined) => void = () => {}
+  let settings: Partial<GlobalSettings> = {
+    workspaceDir: join(root, 'workspaces'),
+    nestWorkspaces: true
+  }
   const raw = {
-    getSettings: () => ({ workspaceDir: join(root, 'workspaces'), nestWorkspaces: true }),
+    getSettings: () => settings,
     getRepos: () => [],
     getFolderWorkspaces: () => [],
     getAllWorktreeMeta: () => ({}),
@@ -50,6 +56,16 @@ it('re-checks every deletion fresh, rebuilding only what changed', async () => {
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Test double with only the catalog reads and write subscription the sweep's checks use.
   const store = raw as unknown as RuntimeStore
+  const consent = createAgentHookConsentService(
+    {
+      getSettings: raw.getSettings,
+      updateSettings: (updates) => {
+        settings = { ...settings, ...updates }
+        written(['settings'])
+      }
+    },
+    { shouldHydrateShellPath: false }
+  )
   const folder = await folders.goneFolderOf(gone)
   const scope = {
     store,
@@ -66,8 +82,20 @@ it('re-checks every deletion fresh, rebuilding only what changed', async () => {
   let settledListings = 0
   await sweepGoneWorkspaceFolderGroups(scope, chats, async (_key, group, check) => {
     for (const [index] of group.entries()) {
+      if (index === 90) {
+        consent.dismiss('claude')
+      }
       if (index === 100) {
+        expect(fingerprints).toHaveBeenCalledTimes(1)
         written(['repos'])
+      }
+      if (index === 198) {
+        settings = { ...settings, nestWorkspaces: false }
+        written(['settings'])
+      }
+      if (index === 199) {
+        // A rolled-back write restores the live layout without a second write notification.
+        settings = { ...settings, nestWorkspaces: true }
       }
       if (index === 200) {
         settledListings = listings.mock.calls.length
@@ -83,11 +111,12 @@ it('re-checks every deletion fresh, rebuilding only what changed', async () => {
     }
     return { deleted: 0, failed: 0, freedBytes: 0 }
   })
-  expect(answers.slice(0, 200).every(Boolean)).toBe(true)
+  expect(answers.slice(0, 198).every(Boolean)).toBe(true)
+  expect(answers.slice(198, 200)).toEqual([false, true])
   expect(answers.slice(200).some(Boolean)).toBe(false)
-  // One build, plus one after the catalog write; 641 checks would rebuild 641 times.
-  expect(fingerprints.mock.calls.length).toBe(2)
-  // While the folder stays settled its 400 checks list it once.
+  // One initial build, one after the catalog write, and two layout changes. Dismissal adds none.
+  expect(fingerprints.mock.calls.length).toBe(4)
+  // While the folder stays settled the repeated checks list it once.
   expect(settledListings).toBe(1)
 })
 
