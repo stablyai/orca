@@ -24,8 +24,9 @@ Look for Orca launch context such as `ORCA_TERMINAL_HANDLE`, `ORCA_STRUCTURED_SE
 or a worker launch prompt with Task and Dispatch IDs.
 Shells can inherit those variables, so an inherited marker alone does not confirm
 an Orca-managed session.
-If the session context is unknown, continue with the current agent's tools unless
-the user invokes this skill directly or explicitly asks for Orca orchestration.
+If the session context is unknown or standalone, continue with the current agent's
+tools unless the user invokes this skill directly or explicitly asks for Orca
+orchestration, workers, or supervision.
 
 Never substitute a non-Orca subagent tool when the user asked for Orca orchestration.
 
