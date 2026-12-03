@@ -177,12 +177,21 @@ export function installDesktopWindowOwnershipIpc(deps: {
   )
 
   ipcMain.removeHandler('ownership:reopenLastClosed')
-  ipcMain.handle('ownership:reopenLastClosed', async (event): Promise<ClaimResult | null> => {
-    if (!isFullTrustWindowSender(event.sender)) {
-      throw new Error('Unauthorized ownership:reopenLastClosed sender')
+  ipcMain.handle(
+    'ownership:reopenLastClosed',
+    async (event, expectedWindowKey?: unknown): Promise<ClaimResult | null> => {
+      if (!isFullTrustWindowSender(event.sender)) {
+        throw new Error('Unauthorized ownership:reopenLastClosed sender')
+      }
+      const key =
+        typeof expectedWindowKey === 'string' && expectedWindowKey.length > 0
+          ? expectedWindowKey
+          : undefined
+      return runtime.windowOwnership.reopenLastClosedWindow(
+        key ? { expectedWindowKey: key } : undefined
+      )
     }
-    return runtime.windowOwnership.reopenLastClosedWindow()
-  })
+  )
 
   const onReleased = (event: IpcMainEvent, raw: unknown): void => {
     const response = parseReleaseResponse(raw)

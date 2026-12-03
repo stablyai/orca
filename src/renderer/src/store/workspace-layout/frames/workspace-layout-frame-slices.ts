@@ -221,6 +221,19 @@ function withEditorTabLabels(
   return { ...facts, tabLabels }
 }
 
+function withFrameEditorDrafts(
+  view: DesktopLayoutView,
+  layouts: WorkspaceLayoutCache
+): DesktopLayoutView {
+  const editorDrafts: DesktopLayoutView['editorDrafts'] = {}
+  for (const [key, layout] of Object.entries(layouts)) {
+    if (layout.editorDrafts) {
+      editorDrafts[key] = { ...layout.editorDrafts }
+    }
+  }
+  return { ...view, editorDrafts }
+}
+
 export function buildLayoutFrameSlices({
   layouts,
   facts,
@@ -230,7 +243,7 @@ export function buildLayoutFrameSlices({
   const saved = saveWorkspaceLayout(
     {
       layout: workspaceLayoutModelFromPublished(LOCAL_EXECUTION_HOST_ID, layouts),
-      desktopView: view,
+      desktopView: withFrameEditorDrafts(view, layouts),
       facts: withEditorTabLabels(withLiveTitles(facts, liveTitles), layouts),
       carried: NOTHING_CARRIED
     },

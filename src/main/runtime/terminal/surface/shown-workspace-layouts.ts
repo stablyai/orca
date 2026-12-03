@@ -4,8 +4,10 @@ import { ReverseIndexedMap } from '../../../../shared/collections/reverse-indexe
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import type { PublishedWorkspaceLayout } from '../../../../shared/workspace-layout/published-layout/workspace-layout-published'
 import {
+  diffPublishedLayouts,
   indexPublishedLayout,
-  type IndexedLayoutRecords
+  type IndexedLayoutRecords,
+  type WorkspaceLayoutRecordChange
 } from '../../../../shared/workspace-layout/published-layout/workspace-layout-records'
 import { withLiveTitles } from './published-pane-live-titles'
 import { paneStartFactsOf, withPaneStartFacts, type PaneFactSources } from './pane-start-statuses'
@@ -150,4 +152,23 @@ export function shownRecordsOf(shown: ShownLayout): IndexedLayoutRecords | null 
     shown.records = indexPublishedLayout(shown.layout)
   }
   return shown.records
+}
+
+export function buildRecordsWorkspaceChanges(
+  removed: readonly string[],
+  changed: ReadonlyMap<string, { previous?: ShownLayout; current: ShownLayout }>
+): WorkspaceLayoutRecordChange[] {
+  const workspaces: WorkspaceLayoutRecordChange[] = removed.map((key) => ({
+    key,
+    change: 'removed'
+  }))
+  for (const [key, { previous, current }] of changed) {
+    const change = previous
+      ? diffPublishedLayouts(key, shownRecordsOf(previous), shownRecordsOf(current), current.layout)
+      : { key, change: 'layout' as const, layout: current.layout }
+    if (change) {
+      workspaces.push(change)
+    }
+  }
+  return workspaces
 }

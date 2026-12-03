@@ -109,8 +109,13 @@ export function registerWindowOwnershipMovedToast(unsubs: (() => void)[]): void 
     subscribeWindowOwnershipSnapshot(() => {
       const nextKeys = new Set(getWindowOwnershipSnapshot().claims.map((entry) => entry.windowKey))
       const openedNewWindow = [...nextKeys].some((key) => !knownClaimedWindowKeys.has(key))
+      const closedOtherWindow =
+        activeMovedBackToast !== null &&
+        [...knownClaimedWindowKeys].some(
+          (key) => key !== activeMovedBackToast?.fromWindowKey && !nextKeys.has(key)
+        )
       knownClaimedWindowKeys = nextKeys
-      if (openedNewWindow) {
+      if (openedNewWindow || closedOtherWindow) {
         dismissActiveMovedBackToast()
       }
     })
@@ -157,7 +162,7 @@ export function registerWindowOwnershipMovedToast(unsubs: (() => void)[]): void 
               return
             }
             activeMovedBackToast = null
-            void ownership.reopenLastClosed().catch((error: unknown) => {
+            void ownership.reopenLastClosed(notice.fromWindowKey).catch((error: unknown) => {
               console.warn('[ownership] Reopen closed window failed:', error)
             })
           }

@@ -24,6 +24,10 @@ import {
 } from '../../record-transitions/keyed-record-transitions'
 import { verifyOpenFilesLazyScan } from '@/runtime/workspace-layout/testing/renderer-open-files-oracle-harness'
 import type { DroppedTabRecordsState } from './frame-dropped-terminal-tab-records'
+import {
+  buildLayoutFrameEditorDraftPatch,
+  type FrameEditorDraftStoreState
+} from './frame-editor-draft-patch'
 import { buildLayoutFrameTerminalPatch, keyedDraft, mergeById } from './frame-terminal-rows'
 import { shownOutside } from './frame-records-shown-outside'
 
@@ -48,7 +52,8 @@ export type LayoutFrameStoreState = Pick<
   | 'openFiles'
   | 'browserPagesByWorkspace'
   | 'remoteBrowserPageHandlesByPageId'
->
+> &
+  FrameEditorDraftStoreState
 
 /**
  * The store patch that shows `built` for `keys`; slices of other workspaces are untouched.
@@ -173,10 +178,23 @@ export function buildLayoutFrameStorePatch(
       getUnframedEntities().has(entity)
     )
   }
-  const files = [
-    ...state.openFiles.filter(keeps),
-    ...built.openFiles.filter((file) => !heldFileIds.has(file.id))
-  ]
+  const keptFiles: AppState['openFiles'] = []
+  const droppedFileIds: string[] = []
+  for (const file of state.openFiles) {
+    if (keeps(file)) {
+      keptFiles.push(file)
+    } else {
+      droppedFileIds.push(file.id)
+    }
+  }
+  const addedFiles = built.openFiles.filter((file) => !heldFileIds.has(file.id))
+  const { files, patch: editorPatch } = buildLayoutFrameEditorDraftPatch({
+    state,
+    built,
+    keptFiles,
+    addedFiles,
+    droppedFileIds
+  })
   if (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') {
     verifyOpenFilesLazyScan(state, built, keys, files, pendingEntities)
   }
@@ -186,6 +204,7 @@ export function buildLayoutFrameStorePatch(
   ) {
     patch.openFiles = files
   }
+  Object.assign(patch, editorPatch)
 
   // Pages and handles are this window's: a frame brings those of a tab it has not seen and drops
   // those of a tab main closed.

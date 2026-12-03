@@ -71,7 +71,7 @@ export async function runReleaseWindowClaims(params: {
   })
   // Only record lastClosedWindow after commit succeeds so a failed release never points Reopen at a live window (F6).
   if (committed && closesWindow && !state.frozenForQuit) {
-    state.rememberClosedWindow(claims, boundsBeforeClose)
+    state.rememberClosedWindow(claims, boundsBeforeClose, windowKey)
   }
 }
 
@@ -102,7 +102,7 @@ export async function runWindowClosedTransfer(params: {
     closingFromWindowKey: windowKey
   })
   if (committed && !state.frozenForQuit) {
-    state.rememberClosedWindow(claims, resolvedBounds)
+    state.rememberClosedWindow(claims, resolvedBounds, windowKey)
   }
 }
 

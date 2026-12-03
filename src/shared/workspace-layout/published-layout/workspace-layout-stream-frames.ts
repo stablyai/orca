@@ -74,7 +74,14 @@ function isSnapshotEntry(value: unknown): value is WorkspaceLayoutSnapshotEntry 
   return isRecord(value) && isKey(value.key) && isPublishedWorkspaceLayout(value.layout)
 }
 
-const RECORD_KINDS = ['tabs', 'paneTrees', 'bindings', 'editorFiles', 'browserTabs'] as const
+const RECORD_KINDS = [
+  'tabs',
+  'paneTrees',
+  'bindings',
+  'editorFiles',
+  'editorDrafts',
+  'browserTabs'
+] as const
 
 const isKeyList = (value: unknown) =>
   value === undefined || (Array.isArray(value) && value.every(isKey))

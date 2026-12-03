@@ -1,45 +1,21 @@
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import {
-  getExecutionHostIdFromWorktreeHostIdentity,
-  getWorktreeIdFromHostIdentity
-} from '../../../../shared/worktree/host-qualified-identity'
 import type { WorkspaceIdentity } from '../../../../shared/window-ownership/window-claims'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
+import type { EditorDraft } from '../../../../shared/workspace-layout/persistence/workspace-layout-beside'
 import type { PublishedWorkspaceLayout } from '../../../../shared/workspace-layout/published-layout/workspace-layout-published'
-import {
-  diffPublishedLayouts,
-  type WorkspaceLayoutRecordChange
-} from '../../../../shared/workspace-layout/published-layout/workspace-layout-records'
+import type { WorkspaceLayoutRecordChange } from '../../../../shared/workspace-layout/published-layout/workspace-layout-records'
 import type { WorkspaceLayoutStreamEvent } from '../../../../shared/workspace-layout/published-layout/workspace-layout-stream-frames'
-import { shownRecordsOf } from './shown-workspace-layouts'
+import {
+  createWindowDraftSync,
+  currentDraftWriteWindowKey,
+  DraftWriteWindowTracker,
+  resolveOwnerChangeEntries,
+  type WorkspaceLayoutOwnerChangeEntry
+} from './window-layout-editor-drafts'
 
-type ShownLayoutEntry = Parameters<typeof shownRecordsOf>[0]
-
-export function buildRecordsWorkspaceChanges(
-  removed: readonly string[],
-  changed: ReadonlyMap<string, { previous?: ShownLayoutEntry; current: ShownLayoutEntry }>
-): WorkspaceLayoutRecordChange[] {
-  const workspaces: WorkspaceLayoutRecordChange[] = removed.map((key) => ({
-    key,
-    change: 'removed'
-  }))
-  for (const [key, { previous, current }] of changed) {
-    const change = previous
-      ? diffPublishedLayouts(key, shownRecordsOf(previous), shownRecordsOf(current), current.layout)
-      : { key, change: 'layout' as const, layout: current.layout }
-    if (change) {
-      workspaces.push(change)
-    }
-  }
-  return workspaces
-}
+export type { WorkspaceLayoutOwnerChangeEntry } from './window-layout-editor-drafts'
 
 export type LayoutListener = (event: WorkspaceLayoutStreamEvent) => void
-
-export type WorkspaceLayoutOwnerChangeEntry = {
-  readonly key: string
-  readonly layout: PublishedWorkspaceLayout | null
-}
 
 export type WindowLayoutSubscriptionOptions = {
   readonly windowKey: string
@@ -53,6 +29,10 @@ type WindowSubscriptionRecord = {
   readonly windowKey: string
   readonly readSeq: () => number
   readonly onOwnerChange: (entries: readonly WorkspaceLayoutOwnerChangeEntry[]) => void
+  readonly syncEditorDrafts: (
+    keys: ReadonlySet<string> | 'all',
+    writerOf: (key: string) => string | null
+  ) => void
 }
 
 type BaseSubscription = {
@@ -70,12 +50,14 @@ export class WindowLayoutSubscriptionPool {
   private readonly edgeListeners = new Set<LayoutListener>()
   private readonly subscriptions = new Set<WindowSubscriptionRecord>()
   private readonly latestByWindowKey = new Map<string, WindowSubscriptionRecord>()
+  private readonly draftWrites = new DraftWriteWindowTracker()
   private nextId = 0
 
   constructor(
     private readonly deps: {
       readonly epoch: string | undefined
       readonly getShownLayout: (key: string) => PublishedWorkspaceLayout | undefined
+      readonly getWorkspaceEditorDrafts?: (key: string) => Record<string, EditorDraft> | undefined
       readonly homeHostId: (key: string) => ExecutionHostId | null
       readonly logFailure: (what: string, error: unknown) => void
     }
@@ -105,19 +87,36 @@ export class WindowLayoutSubscriptionPool {
     const wanted = options.wanted ?? (() => true)
     const drawn = new Set<string>()
     let localSeq = 0
+    const drafts = createWindowDraftSync({
+      windowKey: options.windowKey,
+      epoch: this.deps.epoch,
+      drawn,
+      wanted,
+      ownsWorkspaceKey: options.ownsWorkspaceKey,
+      getShownLayout: this.deps.getShownLayout,
+      getWorkspaceEditorDrafts: this.deps.getWorkspaceEditorDrafts,
+      nextSeq: () => ++localSeq,
+      onEvent: options.onEvent
+    })
 
     const edgeListener: LayoutListener = (event) => {
       if (event.type !== 'records') {
         if (wanted(event.key) && options.ownsWorkspaceKey(event.key)) {
           if (event.type === 'removed') {
             if (drawn.delete(event.key)) {
+              drafts.forget(event.key)
               options.onEvent({ ...event, seq: ++localSeq })
             }
           } else {
             drawn.add(event.key)
-            options.onEvent({ ...event, seq: ++localSeq })
+            options.onEvent({
+              ...event,
+              layout: drafts.attach(event.key, event.layout),
+              seq: ++localSeq
+            })
           }
         } else if (drawn.delete(event.key)) {
+          drafts.forget(event.key)
           options.onEvent({ type: 'removed', key: event.key, seq: ++localSeq })
         }
         return
@@ -127,19 +126,32 @@ export class WindowLayoutSubscriptionPool {
         if (wanted(change.key) && options.ownsWorkspaceKey(change.key)) {
           if (change.change === 'removed') {
             if (drawn.delete(change.key)) {
+              drafts.forget(change.key)
               filtered.push(change)
             }
-          } else if (!drawn.has(change.key) && change.change !== 'layout') {
+          } else if (change.change === 'layout') {
+            drawn.add(change.key)
+            filtered.push({
+              key: change.key,
+              change: 'layout',
+              layout: drafts.attach(change.key, change.layout)
+            })
+          } else if (!drawn.has(change.key)) {
             const full = this.deps.getShownLayout(change.key)
             if (full) {
               drawn.add(change.key)
-              filtered.push({ key: change.key, change: 'layout', layout: full })
+              filtered.push({
+                key: change.key,
+                change: 'layout',
+                layout: drafts.attach(change.key, full)
+              })
             }
           } else {
             drawn.add(change.key)
             filtered.push(change)
           }
         } else if (drawn.delete(change.key)) {
+          drafts.forget(change.key)
           filtered.push({ key: change.key, change: 'removed' })
         }
       }
@@ -156,12 +168,12 @@ export class WindowLayoutSubscriptionPool {
 
     const base = subscribeBase(edgeListener)
     this.edgeListeners.add(edgeListener)
-    const filteredSnapshot = base.snapshot.filter((entry) => {
-      const keep = wanted(entry.key) && options.ownsWorkspaceKey(entry.key)
-      if (keep) {
-        drawn.add(entry.key)
+    const filteredSnapshot = base.snapshot.flatMap((entry) => {
+      if (!wanted(entry.key) || !options.ownsWorkspaceKey(entry.key)) {
+        return []
       }
-      return keep
+      drawn.add(entry.key)
+      return [{ key: entry.key, layout: drafts.attach(entry.key, entry.layout) }]
     })
 
     const record: WindowSubscriptionRecord = {
@@ -174,9 +186,15 @@ export class WindowLayoutSubscriptionPool {
             if (wanted(key) && options.ownsWorkspaceKey(key)) {
               if (layout) {
                 drawn.add(key)
-                options.onEvent({ type: 'workspace', key, layout, seq: ++localSeq })
+                options.onEvent({
+                  type: 'workspace',
+                  key,
+                  layout: drafts.attach(key, layout),
+                  seq: ++localSeq
+                })
               }
             } else if (drawn.delete(key)) {
+              drafts.forget(key)
               options.onEvent({ type: 'removed', key, seq: ++localSeq })
             }
           }
@@ -187,9 +205,10 @@ export class WindowLayoutSubscriptionPool {
           if (wanted(key) && options.ownsWorkspaceKey(key)) {
             if (layout) {
               drawn.add(key)
-              filtered.push({ key, change: 'layout', layout })
+              filtered.push({ key, change: 'layout', layout: drafts.attach(key, layout) })
             }
           } else if (drawn.delete(key)) {
+            drafts.forget(key)
             filtered.push({ key, change: 'removed' })
           }
         }
@@ -202,7 +221,8 @@ export class WindowLayoutSubscriptionPool {
           seq: ++localSeq,
           workspaces: filtered
         })
-      }
+      },
+      syncEditorDrafts: drafts.sync
     }
     this.subscriptions.add(record)
     this.latestByWindowKey.set(options.windowKey, record)
@@ -222,34 +242,36 @@ export class WindowLayoutSubscriptionPool {
     }
   }
 
+  noteDraftWrite(workspaces: ReadonlySet<string> | undefined): void {
+    if (this.subscriptions.size > 0) {
+      this.draftWrites.noteWrite(workspaces, currentDraftWriteWindowKey())
+    }
+  }
+
+  clearPendingDraftWrites(): void {
+    this.draftWrites.clear()
+  }
+
+  flushPendingEditorDrafts(): void {
+    const { keys, writerOf } = this.draftWrites.take()
+    if (!keys || this.subscriptions.size === 0) {
+      return
+    }
+    for (const sub of this.subscriptions) {
+      try {
+        sub.syncEditorDrafts(keys, writerOf)
+      } catch (error) {
+        this.deps.logFailure('window editor-draft listener', error)
+      }
+    }
+  }
+
   publishOwnerChange(
     workspaces: readonly WorkspaceIdentity[],
     allListeners: ReadonlySet<LayoutListener>,
     nextGlobalSeq: () => number
   ): void {
-    const entries: WorkspaceLayoutOwnerChangeEntry[] = []
-    const seenKeys = new Set<string>()
-    for (const identity of workspaces) {
-      const hasSeparator = identity.includes('|')
-      const key = hasSeparator ? getWorktreeIdFromHostIdentity(identity) : identity
-      const hostId = hasSeparator ? getExecutionHostIdFromWorktreeHostIdentity(identity) : undefined
-      if (seenKeys.has(key)) {
-        continue
-      }
-      if (hostId !== undefined) {
-        let home: ExecutionHostId | null = null
-        try {
-          home = this.deps.homeHostId(key)
-        } catch {
-          home = null
-        }
-        if (home !== null && home !== hostId) {
-          continue
-        }
-      }
-      seenKeys.add(key)
-      entries.push({ key, layout: this.deps.getShownLayout(key) ?? null })
-    }
+    const entries = resolveOwnerChangeEntries(workspaces, this.deps)
     if (entries.length === 0) {
       return
     }

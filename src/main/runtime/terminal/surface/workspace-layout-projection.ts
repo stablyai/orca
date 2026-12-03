@@ -2,6 +2,7 @@
 
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
+import type { EditorDraft } from '../../../../shared/workspace-layout/persistence/workspace-layout-beside'
 import { loadWorkspaceLayoutWithoutReport } from '../../../../shared/workspace-layout/persistence/workspace-layout-load'
 import { stableJson } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-report'
 import type {
@@ -10,6 +11,7 @@ import type {
 } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-types'
 import { nameBasedLoadContext } from '../../../../shared/workspace-layout/persistence/workspace-layout-minted-ids'
 import {
+  publishEditorDrafts,
   publishWorkspaceLayout,
   type PublishedWorkspaceLayout
 } from '../../../../shared/workspace-layout/published-layout/workspace-layout-published'
@@ -185,6 +187,20 @@ export class WorkspaceLayoutProjection {
   projectFresh(): Map<string, ProjectedLayout> {
     const hostIds = this.deps.store()?.getWorkspaceSessionHostIds?.() ?? []
     return this.route(new Map(hostIds.map((hostId) => [hostId, this.loadPartition(hostId, false)])))
+  }
+
+  /** Read a workspace's writable dirty drafts from its cached owning partition (desktop windows only, H6). */
+  editorDraftsOf(key: string): Record<string, EditorDraft> | undefined {
+    const home = this.homeOf(key, new Set())
+    if (!home) {
+      return undefined
+    }
+    const loaded = this.partitions.get(home)?.loaded
+    const workspace = loaded?.layout.workspaces[key]
+    if (!loaded || !workspace) {
+      return undefined
+    }
+    return publishEditorDrafts(workspace.editorFiles, loaded.desktopView.editorDrafts[key])
   }
 
   private cachedPartition(hostId: ExecutionHostId): ProjectedPartition {
