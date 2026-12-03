@@ -133,6 +133,26 @@ it('keeps the report when cleanup pairs across standalone marker rows', () => {
   expect(answers('b')).not.toContain(0)
 })
 
+it('retains a report closed by a Stop-hook send-back before a later answer', () => {
+  const report = say('report', 'The job finished.')
+  const hook: NativeChatMessage = {
+    ...say('hook', ''),
+    role: 'system',
+    blocks: [{ type: 'text', text: 'Try again.', presentation: 'hook-sent-back' }]
+  }
+  const messages = foldToolMessages([
+    report,
+    run('stop', '', 'TaskStop'),
+    say('marker', 'NO_REPLY'),
+    hook,
+    say('answer', 'Follow-up.')
+  ])
+  const answers = nativeChatTurnAnswerRows(
+    messages.map((row) => nativeChatTurnFoldRow(row, 'turn', undefined, true))
+  )
+  expect([...answers].map((index) => messages[index]?.id)).toContain('report')
+})
+
 it('reads no "Nothing to report" in a settled turn that drew an image', () => {
   const shot = image('shot', '/tmp/a.png')
   expect(undrawn([say('wait', 'NO_REPLY'), shot], false)).toEqual([0])

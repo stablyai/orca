@@ -19,6 +19,7 @@ it('reads a message as only the marker however the model dressed it', () => {
 
 it.each([
   ['Checked it.\n\nNO_REPLY', 'Checked it.'],
+  ['Done. **NO_REPLY**', 'Done.'],
   ['NO_REPLY Checked it.', 'Checked it.'],
   ['NO_REPLY\r\nChecked it.\r\n**NO_REPLY**', 'Checked it.'],
   ['`NO_REPLY` is broken', '`NO_REPLY` is broken'],
@@ -38,12 +39,26 @@ it.each([
   ).toEqual({ words: expected, quiet: false, nothingToReport: false })
 })
 
+it('holds a possible inline marker while a reply is streaming', () => {
+  const row = {
+    botAnswer: true,
+    streaming: true,
+    inAutomationTurn: false,
+    inActingTurn: false
+  }
+  for (const tail of ['NO_', 'NO_REPLY', '**NO_RE', '**NO_REPLY**']) {
+    expect(quietBotAnswer(`Done. ${tail}`, row).words).toBe('Done.')
+  }
+  expect(quietBotAnswer('Done. NO_REPLYitems', row).words).toBe('Done. NO_REPLYitems')
+  expect(quietBotAnswer('Use NO_REPLY', row).words).toBe('Use NO_REPLY')
+})
+
 it('keeps text and attachment blocks between standalone markers', () => {
   const marker = { type: 'text', text: 'NO_REPLY' } as const
   const attachment = { type: 'image-ref', path: '/tmp/report.png' } as const
   const answer = { type: 'text', text: 'Checked it.' } as const
   expect(
-    quietBotAnswerBlocks([marker, attachment, answer, marker], {
+    quietBotAnswerBlocks([marker, attachment, marker, answer, marker, marker], {
       botAnswer: true,
       streaming: false,
       inAutomationTurn: false,

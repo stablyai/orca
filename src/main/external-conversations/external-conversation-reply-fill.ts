@@ -184,7 +184,7 @@ export function conversationReplyFill(
           : isQuietBotResult(answered))
       if (!quiet) {
         // Every row heard the same answer: its head's rule decides, not a later older row's.
-        if (turn.prose) {
+        if (answered) {
           silencedWhole.set(conversation, false)
         }
         continue

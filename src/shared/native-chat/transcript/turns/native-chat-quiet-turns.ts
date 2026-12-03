@@ -5,6 +5,10 @@ import {
 } from '../../../agent-session/requests/turn-reply-task-teardown'
 import { isNativeChatOrcaCard } from '../../native-chat-orca-card'
 import { nativeChatRowRunsPullRequestCreate } from '../../tools/native-chat-opened-pull-requests'
+import {
+  pairNativeChatToolResults,
+  type NativeChatToolPairing
+} from '../../tools/native-chat-tool-pairing'
 import { isTextBlock, type NativeChatMessage } from '../../native-chat-types'
 import { deriveNativeChatRowContent } from '../row-content/native-chat-row-content'
 import type { NativeChatTurnStatus } from './native-chat-turn-status'
@@ -102,11 +106,21 @@ function readReportBeforeMarker(newestFirst: readonly NativeChatMessage[]): {
   let teardown: TaskTeardownSuffix | undefined
   for (const [index, row] of newestFirst.entries()) {
     const inspected = index + 1
+    let pairing: NativeChatToolPairing | undefined
     // Tool folding appends calls to the assistant row; follow block order backward.
     for (let at = row.blocks.length - 1; at >= 0; at -= 1) {
       const block = row.blocks[at]
       if (block?.type === 'tool-call') {
-        teardown = extendTaskTeardown(teardown, block)
+        const completedResult =
+          block.state === undefined && block.endedAs === undefined && block.callId
+            ? () => {
+                const result = (pairing ??= pairNativeChatToolResults(row.blocks)).resultByCall.get(
+                  block
+                )
+                return result?.callId === block.callId && result?.isError !== true
+              }
+            : undefined
+        teardown = extendTaskTeardown(teardown, block, completedResult)
         if (!teardown) {
           return { result: 'work', inspected }
         }

@@ -11,7 +11,7 @@ export function isQuietBotResult(message: string): boolean {
 }
 
 const INLINE_MARKER_START = /^NO_REPLY[ \t]+/
-const INLINE_MARKER_END = /([.!?])[ \t]+NO_REPLY$/
+const INLINE_MARKER_END = /[.!?][ \t]+([`*_]*N\S*)$/
 const LEADING_MARKER_LINE = /^[`*_]*NO_REPLY[`*_.!]*[ \t]*\r?\n(?:[ \t]*\r?\n)*/
 
 function withoutLeadingMarker(message: string): string {
@@ -20,21 +20,24 @@ function withoutLeadingMarker(message: string): string {
   return prefix ? start.slice(prefix[0].length) : message
 }
 
+function withoutTrailingMarker(message: string, matches: (text: string) => boolean): string {
+  const end = message.trimEnd()
+  const lastLineStart = end.lastIndexOf('\n') + 1
+  const lastLine = end.slice(lastLineStart)
+  if (matches(lastLine.trimStart())) {
+    return end.slice(0, lastLineStart).trimEnd()
+  }
+  const inline = INLINE_MARKER_END.exec(lastLine)
+  return inline && matches(inline[1]!) ? end.slice(0, lastLineStart + inline.index + 1) : message
+}
+
 /** Clean mixed replies from older bot contexts after the original reply's silence is decided. */
 export function stripQuietBotMarker(message: string): string {
   if (!message.includes(BOT_QUIET_MARKER)) {
     return message
   }
-  const withoutStart = withoutLeadingMarker(message)
-  const end = withoutStart.trimEnd()
-  const lastLineStart = end.lastIndexOf('\n') + 1
-  const withoutEnd =
-    lastLineStart > 0 && isQuietBotResult(end.slice(lastLineStart))
-      ? end.slice(0, lastLineStart).trimEnd()
-      : INLINE_MARKER_END.test(end)
-        ? end.replace(INLINE_MARKER_END, '$1')
-        : withoutStart
-  return withoutEnd.trim() && !isQuietBotResult(withoutEnd) ? withoutEnd : message
+  const cleaned = withoutTrailingMarker(withoutLeadingMarker(message), isQuietBotResult)
+  return cleaned.trim() && !isQuietBotResult(cleaned) ? cleaned : message
 }
 
 /** The words a bot can deliver from its reply. */
@@ -56,18 +59,15 @@ export type QuietBotAnswerRow = {
 const MARKER_DRESSING = /^[`*_]*/
 const MARKER_TRAILING_DRESSING = /^[`*_.!]*$/
 
-/** Hold a possible whole marker or a trailing control line while it is still arriving. */
-function withoutGrowingMarker(words: string): string {
-  const trimmed = words.trimEnd()
-  const lastLineStart = trimmed.lastIndexOf('\n') + 1
-  const word = trimmed.slice(lastLineStart).trimStart()
-  const bare = word.replace(MARKER_DRESSING, '')
-  const growing =
+/** A possible whole marker while it is still arriving. */
+function isGrowingMarker(words: string): boolean {
+  const bare = words.replace(MARKER_DRESSING, '')
+  return (
     bare.length > 0 &&
     (BOT_QUIET_MARKER.startsWith(bare) ||
       (bare.startsWith(BOT_QUIET_MARKER) &&
         MARKER_TRAILING_DRESSING.test(bare.slice(BOT_QUIET_MARKER.length))))
-  return growing ? trimmed.slice(0, lastLineStart).trimEnd() : words
+  )
 }
 
 /** A quiet answer that said nothing reads "Nothing to report" unless its turn acted. */
@@ -90,7 +90,7 @@ export function quietBotAnswer(
   if (row.streaming) {
     return {
       quiet: false,
-      words: withoutGrowingMarker(withoutLeadingMarker(words)),
+      words: withoutTrailingMarker(withoutLeadingMarker(words), isGrowingMarker),
       nothingToReport: false
     }
   }
@@ -113,26 +113,42 @@ export function quietBotAnswerBlocks(
     return { blocks, nothingToReport: false }
   }
   const hasText = (block: NativeChatBlock) => isTextBlock(block) && Boolean(block.text.trim())
-  const last = blocks.findLastIndex(hasText)
-  const lastBlock = blocks[last]
-  if (!lastBlock || !isTextBlock(lastBlock)) {
+  const hasProse = (block: NativeChatBlock) =>
+    isTextBlock(block) && Boolean(block.text.trim()) && !isQuietBotResult(block.text)
+  const hasMarker = (block: NativeChatBlock) => isTextBlock(block) && isQuietBotResult(block.text)
+  const firstText = blocks.findIndex(hasText)
+  if (firstText === -1) {
     return { blocks, nothingToReport: false }
   }
-  const first = blocks.findIndex(hasText)
-  const firstBlock = blocks[first]
-  const firstText =
-    first !== last && firstBlock && isTextBlock(firstBlock) ? firstBlock.text : undefined
-  const leading =
-    firstText !== undefined
-      ? isQuietBotResult(firstText)
-        ? ''
-        : withoutLeadingMarker(firstText)
-      : undefined
+  const lastText = blocks.findLastIndex(hasText)
+  const multiple = firstText !== lastText
+  const first = multiple && hasMarker(blocks[firstText]!) ? blocks.findIndex(hasProse) : firstText
+  if (first === -1) {
+    return {
+      blocks: row.streaming ? blocks.filter((block) => !hasText(block)) : blocks,
+      nothingToReport: false
+    }
+  }
+  const last = multiple && hasMarker(blocks[lastText]!) ? blocks.findLastIndex(hasProse) : lastText
+  const firstBlock = blocks[first]!
+  const lastBlock = blocks[last]!
+  if (!isTextBlock(firstBlock) || !isTextBlock(lastBlock)) {
+    return { blocks, nothingToReport: false }
+  }
+  const leading = first === last ? firstBlock.text : withoutLeadingMarker(firstBlock.text)
   const answer = quietBotAnswer(lastBlock.text, row)
-  if (answer.words === lastBlock.text && leading === firstText) {
+  if (
+    first === firstText &&
+    last === lastText &&
+    answer.words === lastBlock.text &&
+    leading === firstBlock.text
+  ) {
     return { blocks, nothingToReport: false }
   }
   const shown = blocks.flatMap((block, index) => {
+    if ((index < first || index > last) && hasText(block)) {
+      return []
+    }
     const text = index === last ? answer.words : index === first ? leading : undefined
     return text === undefined || !isTextBlock(block) || text === block.text
       ? [block]
@@ -141,7 +157,7 @@ export function quietBotAnswerBlocks(
         : []
   })
   const hasWords = shown.some((each) => isTextBlock(each) && each.text.trim())
-  if (first !== last && !row.streaming && !hasWords) {
+  if (multiple && !row.streaming && !hasWords) {
     return { blocks, nothingToReport: false }
   }
   return {

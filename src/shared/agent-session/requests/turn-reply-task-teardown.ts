@@ -26,19 +26,8 @@ const MANAGE_TASK = /^(?:manage[ _-]?task|list tasks|task status(?:[: ].+)?|kill
 const MANAGE_SUBAGENTS =
   /^(?:manage[ _-]?subagents?|list subagents|kill (?:all )?subagents?(?:[: ].+)?)$/
 
-function completedToolCall(body: TaskTeardownTool): boolean {
-  return (
-    body.state === 'completed' &&
-    (body.exitCode === undefined || body.exitCode === 0) &&
-    body.mcpIdentity === undefined
-  )
-}
-
-/** Recognizes completed background-task teardown calls across raw tool names and ACP titles. */
+/** Recognizes background-task teardown calls across raw tool names and ACP titles. */
 function taskTeardownStep(body: TaskTeardownTool): TaskTeardownStep | undefined {
-  if (!completedToolCall(body)) {
-    return undefined
-  }
   const name = body.name
     .trim()
     .toLowerCase()
@@ -92,10 +81,18 @@ function taskTeardownStep(body: TaskTeardownTool): TaskTeardownStep | undefined 
 /** Extends a trailing teardown suffix backward; lookups only count when paired with a kill in their family. */
 export function extendTaskTeardown(
   suffix: TaskTeardownSuffix | undefined,
-  body: TaskTeardownTool
+  body: TaskTeardownTool,
+  completedResult?: () => boolean
 ): TaskTeardownSuffix | undefined {
+  if (
+    (body.state !== 'completed' && (body.state !== undefined || !completedResult)) ||
+    (body.exitCode !== undefined && body.exitCode !== 0) ||
+    body.mcpIdentity !== undefined
+  ) {
+    return undefined
+  }
   const step = taskTeardownStep(body)
-  if (!step) {
+  if (!step || (body.state === undefined && !completedResult?.())) {
     return undefined
   }
   const state: TaskTeardownSuffix = suffix ?? {

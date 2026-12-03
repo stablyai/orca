@@ -179,7 +179,7 @@ export const NATIVE_CHAT_EMPTY_TURN_FOLD: NativeChatTurnFold = {
   foldableTurnKeys: new Set()
 }
 
-function reportBeforeFinalMarker(
+function reportBeforeMarker(
   rows: readonly NativeChatTurnFoldRow[],
   beforeMarker: ReadonlyMap<number, number>,
   index: number
@@ -213,6 +213,13 @@ export function nativeChatTurnAnswerRows(
   const previousDrawn = new Map<string, number>()
   const lastThought = new Map<string, number>()
   const beforeMarker = new Map<number, number>()
+  const retainReply = (index: number) => {
+    answers.add(index)
+    const report = reportBeforeMarker(rows, beforeMarker, index)
+    if (report !== undefined) {
+      answers.add(report)
+    }
+  }
   // Later piece -> earlier piece of one reply split by thinking; the pieces show or fold together.
   const splitFrom = new Map<number, number>()
   for (const [index, row] of rows.entries()) {
@@ -229,7 +236,7 @@ export function nativeChatTurnAnswerRows(
       (row.endsAnswer ||
         (row.endsWordsReply && previous === answer && rows[answer]?.replyEnd === 'words'))
     ) {
-      answers.add(answer)
+      retainReply(answer)
       latest.delete(row.turnKey)
     }
     if (row.draws && row.role === 'reasoning') {
@@ -261,11 +268,7 @@ export function nativeChatTurnAnswerRows(
     }
   }
   for (const index of latest.values()) {
-    answers.add(index)
-    const report = reportBeforeFinalMarker(rows, beforeMarker, index)
-    if (report !== undefined) {
-      answers.add(report)
-    }
+    retainReply(index)
   }
   for (const answer of answers) {
     const piece = splitFrom.get(answer)
