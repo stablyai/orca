@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import {
   connectorDeliveryUnits,
   dispatchBatch
@@ -457,7 +457,7 @@ describe('directed human Slack requests', () => {
     }
   )
 
-  it.each(['stopped', 'lost'] as const)(
+  it.each(['stopped', 'lost', 'renewal-refused'] as const)(
     'keeps a reply acknowledgement only if the reply may have reached Slack (%s)',
     async (action) => {
       const p = start({ bot: true })
@@ -467,13 +467,19 @@ describe('directed human Slack requests', () => {
       if (action === 'stopped') {
         stopped.abort()
       }
+      let mints = 0
+      let posts = 0
       const transport = new ConnectorAccountTransport(
         'https://connector.test',
-        async () => ({
-          ok: true,
-          value: { connectorToken: 'fixture', expiresAt: 4_102_444_800_000 }
-        }),
+        async () =>
+          // After the reply's 401, the renewal's mint fails once before the retry is refused.
+          action === 'renewal-refused' && ++mints === 2
+            ? { ok: false as const, status: 500, error: null }
+            : { ok: true, value: { connectorToken: 'fixture', expiresAt: 4_102_444_800_000 } },
         async () => {
+          if (action === 'renewal-refused') {
+            return Response.json({ error: 'forbidden' }, { status: ++posts === 1 ? 401 : 403 })
+          }
           // The client stops while the post is on the wire: it may have reached Slack.
           stopped.abort()
           throw new TypeError('network lost')
@@ -534,14 +540,15 @@ describe('directed human Slack requests', () => {
           runtime: runtime as unknown as OrcaRuntimeService,
           methods: CONNECTOR_METHODS
         })
-        await expect(
-          dispatcher.dispatch({
-            id: 'reply',
-            authToken: 'test-token',
-            method: 'connector.reply',
-            params: { sessionId: target.sessionId, replyId: 'reply', text: 'On it.' }
-          })
-        ).resolves.toMatchObject({ ok: false })
+        const replied = dispatcher.dispatch({
+          id: 'reply',
+          authToken: 'test-token',
+          method: 'connector.reply',
+          params: { sessionId: target.sessionId, replyId: 'reply', text: 'On it.' }
+        })
+        // Past the one backoff after the failed renewal.
+        await vi.advanceTimersByTimeAsync(5_000)
+        await expect(replied).resolves.toMatchObject({ ok: false })
       } finally {
         setStructuredAgentSessionHost(null)
       }
@@ -549,7 +556,7 @@ describe('directed human Slack requests', () => {
       restarted.show([opener, ...restarted.turn('turn', 'ask', 'completed', 'NO_REPLY')])
       await restarted.recovery.boot()
       expect(restarted.outcomes()).toEqual({
-        ask: { outcome: action === 'stopped' ? 'no_answer' : 'quiet', head: 'ask' }
+        ask: { outcome: action === 'lost' ? 'quiet' : 'no_answer', head: 'ask' }
       })
     }
   )
