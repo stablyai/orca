@@ -20,6 +20,7 @@ import type { RpcCallerIdentity } from '../runtime/rpc/callers/rpc-caller-identi
 import type { AgentSecretDecision, AgentSecretPrompt } from '../agent-secrets/agent-secret-caller'
 import {
   browserPasswordAgentAuditCaller,
+  decideBrowserPasswordAgentAccess,
   type BrowserPasswordAgentBot
 } from '../browser-passwords/browser-password-agent-access-rule'
 import { approveApiKeyUse, type ApiKeyApproval } from './api-key-approval'
@@ -125,6 +126,11 @@ export type ApiKeyUse = {
    * `target` is the request as a confirm shows it: path and query names, no query values.
    */
   approve: (target: string) => Promise<ApiKeyApproval>
+  /**
+   * Asked again on the key as it is after its value is read, right before the send: why this use
+   * may no longer go out, or null. The read waits behind any Settings save, and a grant can end.
+   */
+  recheck: (current: ApiKeyEntry, approval: ApiKeyAuditRecord['approval']) => string | null
   grant?: { launch: ApiKeyEnvLaunch; program?: string }
 }
 
@@ -217,6 +223,11 @@ export async function sendWithApiKey(
       detail: `The user changed ${entry.name} in Settings > API keys while this request waited. Nothing was sent; run it again.`
     }
   }
+  const refused = use.recheck(current.value.entry, approved.approval)
+  if (refused !== null) {
+    await record(entry, approved.approval, 'denied')
+    return { status: 'denied', detail: `${refused} Nothing was sent.` }
+  }
   const value = current.value.value
   // Main's own logs scrub it, should anything here ever print the request.
   deps.rememberSecret(value)
@@ -264,6 +275,13 @@ export async function callApiWithKey(
           `Key: ${entry.name} (${entry.service})`,
           `Request: ${request.method} ${target}`
         ]
-      })
+      }),
+    // A rule's OK holds while the rule still lets this caller through; a person's, until never.
+    recheck: (current, approval) => {
+      const access = decideBrowserPasswordAgentAccess(current.agentAccess, audited)
+      return (approval === 'allow-rule' ? access === 'allow' : access !== 'never')
+        ? null
+        : `The user changed who may use ${entry.name} in Settings > API keys while this request waited.`
+    }
   })
 }

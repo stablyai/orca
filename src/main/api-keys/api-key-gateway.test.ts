@@ -364,6 +364,36 @@ describe('the gateway listener', () => {
     expect(audit.at(-1)).toMatchObject({ keyName: 'ASK', result: 'denied' })
   })
 
+  it("sends nothing when the grant ends, or the key turns to never, while Orca reads the key's value", async () => {
+    let entries = ENTRIES
+    const { run, gateway, deps, fetch, audit } = await startRun(
+      ['ASK'],
+      setup(undefined, () => entries)
+    )
+    const valueWithEntry = deps.store.valueWithEntry
+    deps.store.valueWithEntry = async (id) => {
+      entries = ENTRIES.map((key) =>
+        key.id === 'ask' ? { ...key, agentAccess: { mode: 'never' as const } } : key
+      )
+      return valueWithEntry(id)
+    }
+    const turnedOff = await send(`${run.env.ASK_BASE_URL}/v1`)
+    expect(turnedOff.status).toBe(403)
+    expect(turnedOff.body).toMatch(/may no longer use it/)
+    expect(audit.at(-1)).toMatchObject({ approval: 'touch-id', result: 'denied' })
+
+    entries = ENTRIES
+    deps.store.valueWithEntry = async (id) => {
+      endApiKeyRun(gateway, run.runId)
+      return valueWithEntry(id)
+    }
+    const ended = await send(`${run.env.ASK_BASE_URL}/v1`)
+    expect(ended.status).toBe(403)
+    expect(ended.body).toMatch(/grant ended/)
+    expect(audit.at(-1)).toMatchObject({ approval: 'touch-id', result: 'denied' })
+    expect(fetch).not.toHaveBeenCalled()
+  })
+
   it("counts each request but not the grant, and refuses off the key's methods or past its daily limit without asking", async () => {
     const entries = [entry('ask', { allowedMethods: ['GET'], dailyLimit: 2 })]
     const { run, fetch, audit, decide, counted } = await startRun(
