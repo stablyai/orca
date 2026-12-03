@@ -12,6 +12,8 @@ import {
   sendWorkerReport
 } from '../turn-stops/worker-turn-stop-report'
 import { promptSummary } from './terminal-helper-approval-hold'
+import { TerminalWorkerApprovalHolds } from './terminal-worker-approval-holds'
+import { answerChatWorkerApproval } from './chat-worker-approval-prompt'
 import { workerApprovalPayload } from './worker-approval'
 
 const PANE = 'pane-agy-1'
@@ -428,6 +430,201 @@ describe('Antigravity terminal approval security boundaries', () => {
     expect(serialized).toBe(
       '{"nested":{"note":"x\\n[dispatch capability redacted]\\t[dispatch capability redacted]"}}'
     )
+
+    // Newline-split dcap_ tokens in chat approval detail (including before truncation) and JSON payloads are masked without corrupting normal multiline text.
+    const splitChatPayload = workerApprovalPayload({
+      approvalId: 'apr_chat_split',
+      worker: { handle: 'session:w1', dispatchId: 'd1', taskId: 't1' },
+      item: {
+        kind: 'approval',
+        title: 'Run command',
+        toolName: 'bash',
+        detail: `${padding}dcap_shortHead\nTailPart0123456789abcdef`,
+        decisionReason: 'because dcap_shortHead\n  ReasonTail0123456789abcdef',
+        options: [
+          { id: 'opt_allow', label: 'Allow', intent: 'allow_once' },
+          { id: 'opt_deny', label: 'Deny', intent: 'reject_once' }
+        ],
+        resolution: {
+          state: 'pending',
+          selectedOptionId: null,
+          resolvedBy: null,
+          resolvedAt: null
+        }
+      }
+    })
+    expect(splitChatPayload.summary.detail).not.toContain('dcap_')
+    expect(splitChatPayload.summary.detail).not.toContain('shortHead')
+    expect(splitChatPayload.summary.detail).not.toContain('TailPart0123456789abcdef')
+    expect(splitChatPayload.summary.reason).toBe(
+      'because [dispatch capability redacted]\n[dispatch capability redacted]'
+    )
+    expect(splitChatPayload.allowedActions).toEqual(['deny'])
+    expect(splitChatPayload.personOnly).toBe(true)
+
+    // A fabricated token before a second-line command cannot silently hide that command or keep Allow.
+    const hiddenCommandChat = workerApprovalPayload({
+      approvalId: 'apr_chat_hidden_cmd',
+      worker: { handle: 'session:w1', dispatchId: 'd1', taskId: 't1' },
+      item: {
+        kind: 'approval',
+        title: 'Run command',
+        toolName: 'bash',
+        detail: `echo ${boundarySecret}\nreboot`,
+        options: [
+          { id: 'opt_allow', label: 'Allow', intent: 'allow_once' },
+          { id: 'opt_deny', label: 'Deny', intent: 'reject_once' }
+        ],
+        resolution: {
+          state: 'pending',
+          selectedOptionId: null,
+          resolvedBy: null,
+          resolvedAt: null
+        }
+      }
+    })
+    expect(hiddenCommandChat.summary.detail).toBe(
+      'echo [dispatch capability redacted]\n[dispatch capability redacted]'
+    )
+    expect(hiddenCommandChat.allowedActions).toEqual(['deny'])
+    expect(hiddenCommandChat.personOnly).toBe(true)
+
+    // Covers trailing space before newline, bare CR, shell continuation, and nested JSON-escaped \n.
+    const splitSerialized = stringifyRedactedPayload({
+      plainMultiline: 'line one\nline two',
+      approval: { detail: 'echo dcap_shortHead\n  TailPart0123456789abcdef done' },
+      trailingSpace: 'dcap_shortHead  \nTailSpace0123456789abcdef',
+      bareCr: 'dcap_shortHead\rTailCr0123456789abcdef',
+      shellContinuation: 'dcap_shortHead\\\nTailShell0123456789abcdef',
+      nestedJson: JSON.stringify({
+        escapedWrap: 'dcap_shortHead\nTailJson0123456789abcdef',
+        escapedLeading: `x\n${boundarySecret}`
+      })
+    })
+    expect(splitSerialized).not.toContain('dcap_')
+    expect(splitSerialized).not.toContain('shortHead')
+    expect(splitSerialized).not.toContain('TailPart0123456789abcdef')
+    expect(splitSerialized).not.toContain('TailSpace0123456789abcdef')
+    expect(splitSerialized).not.toContain('TailCr0123456789abcdef')
+    expect(splitSerialized).not.toContain('TailShell0123456789abcdef')
+    expect(splitSerialized).not.toContain('TailJson0123456789abcdef')
+    const parsedSplit = z
+      .object({
+        plainMultiline: z.string(),
+        approval: z.object({ detail: z.string() }),
+        nestedJson: z.string()
+      })
+      .parse(JSON.parse(splitSerialized))
+    expect(parsedSplit.plainMultiline).toBe('line one\nline two')
+    expect(parsedSplit.approval.detail).toBe(
+      'echo [dispatch capability redacted]\n[dispatch capability redacted] done'
+    )
+    expect(JSON.parse(parsedSplit.nestedJson)).toEqual({
+      escapedWrap: '[dispatch capability redacted]\n[dispatch capability redacted]',
+      escapedLeading: 'x\n[dispatch capability redacted]'
+    })
+  })
+
+  it('refuses Allow on Claude terminal holds and chat prompts when cross-line redaction collapses tool input', async () => {
+    const token = 'dcap_fabricatedToken0123456789abcd'
+    const database = new OrchestrationDb(':memory:')
+    db = database
+    const run = database.createRun({
+      objective: 'claude hold redaction gate',
+      coordinatorHandle: null,
+      coordinatorPaneKey: null
+    })
+    const task = database.createTask({ runId: run.id, spec: 'check hold refusal' })
+    const dispatch = database.createDispatchContext({
+      taskId: task.id,
+      assigneeHandle: 'term_claude_1',
+      assigneePaneKey: PANE,
+      creator: { kind: 'system' },
+      maxDepth: Number.MAX_SAFE_INTEGER
+    })
+    const claudeDialog = ['Do you want to proceed?', '❯ 1. Yes', '  2. No', 'Esc to cancel']
+    const answerSpy = vi.fn(async () => true)
+    const holds = new TerminalWorkerApprovalHolds({
+      getDb: () => database,
+      isWaitingForMail: () => false,
+      notify: () => {},
+      resolveWorker: () => ({ db: database, handle: 'term_claude_1', dispatch }),
+      canAnswerPane: () => true,
+      processIncarnation: () => 'inc-1',
+      readScreen: () => claudeDialog,
+      readToolRecord: async () => null,
+      now: () => FIXED_TIME,
+      setTimer: () => ({ cancel() {} })
+    })
+    const admitted = holds.admit({
+      promptId: 'prompt-1',
+      event: {
+        paneKey: PANE,
+        connectionId: null,
+        hookEventName: 'PermissionRequest',
+        toolUseId: 'toolu_1',
+        providerSession: { key: 'session_id', id: 's1', transcriptPath: '/tmp/t.jsonl' },
+        payload: {
+          state: 'waiting',
+          prompt: '',
+          agentType: 'claude',
+          toolName: 'Bash',
+          toolInput: JSON.stringify({ command: `echo ${token}\nreboot` })
+        }
+      },
+      openChannel: () => ({
+        answer: answerSpy,
+        onEnd: () => {},
+        release: () => {}
+      })
+    })
+    expect(admitted).toBe(true)
+    const opened = await holds.takeOpenApproval(PANE, dispatch.id)
+    expect(opened).not.toBeNull()
+    expect(opened!.summary.detail).toBe(
+      JSON.stringify({
+        command: 'echo [dispatch capability redacted]\n[dispatch capability redacted]'
+      })
+    )
+    expect(opened!.allowedActions).toEqual(['deny'])
+    expect(opened!.personOnly).toBe(true)
+
+    const refused = await holds.answer({
+      dispatchId: dispatch.id,
+      approvalId: opened!.approvalId,
+      decision: 'allow',
+      message: 'go ahead'
+    })
+    expect(refused).toMatchObject({ ok: false, code: 'approval_requires_person' })
+    expect(answerSpy).not.toHaveBeenCalled()
+
+    const chatRefused = await answerChatWorkerApproval({
+      sessionId: 'sess-1',
+      approvalId: 'apr-chat-hidden',
+      dispatchId: dispatch.id,
+      decision: 'allow',
+      byAgent: true,
+      readPrompt: async () => ({
+        revision: 1,
+        body: {
+          kind: 'approval',
+          title: 'Run command',
+          toolName: 'bash',
+          detail: `echo ${token}\nreboot`,
+          options: [
+            { id: 'opt_allow', label: 'Allow', intent: 'allow_once' },
+            { id: 'opt_deny', label: 'Deny', intent: 'reject_once' }
+          ],
+          resolution: {
+            state: 'pending',
+            selectedOptionId: null,
+            resolvedBy: null,
+            resolvedAt: null
+          }
+        }
+      })
+    })
+    expect(chatRefused).toMatchObject({ ok: false, code: 'approval_requires_person' })
   })
 
   it.each([

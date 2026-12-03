@@ -1,5 +1,5 @@
 import { redactString } from '../../../../../shared/observability/redactor'
-import { replaceDispatchCapabilities } from '../../terminal-authority/views/worker-terminal-redaction'
+import { replaceWrappedDispatchCapabilities } from '../../terminal-authority/views/worker-terminal-redaction'
 import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../../../shared/agent-session/identity/orca-session-address-prefix'
 import { describeCoordinatorAnswer, describeHelperHold } from './worker-approval-text'
 import type { WorkerTurnStop, WorkerTurnStopReason } from './worker-turn-stop-report'
@@ -56,7 +56,7 @@ export type StopContext = {
 
 /** Failure text (a remote selector, a URL, a provider's echo) can carry a capability or credential. */
 export function redactFailure(text: string): string {
-  return redactString(replaceDispatchCapabilities(text).value)
+  return redactString(replaceWrappedDispatchCapabilities(text).value)
 }
 
 /** Times are UTC: the coordinator may read them on another machine's clock. */
@@ -131,7 +131,8 @@ export function describeStop(stop: WorkerTurnStop, context: StopContext): string
     return describeBackgroundWait(stop, context)
   }
   // Agent prose and failure text can echo its injected capability; mail must never carry it.
-  const redact = (text: string | undefined) => text && replaceDispatchCapabilities(text).value
+  const redact = (text: string | undefined) =>
+    text && replaceWrappedDispatchCapabilities(text).value
   const fullCause = stop.cause && redactFailure(stop.cause)
   // A provider's stderr can be long; its end names the failure.
   const cause =
@@ -266,9 +267,9 @@ function describeNextStep(
     const where = stop.from.startsWith(ORCA_SESSION_ADDRESS_PREFIX) ? 'chat' : 'terminal'
     const shown = allowedActions.map((action) => (action === 'allow' ? 'Allow' : 'Deny')).join('/')
     const given = [
-      ...(summary.detail ? [replaceDispatchCapabilities(summary.detail).value] : []),
+      ...(summary.detail ? [replaceWrappedDispatchCapabilities(summary.detail).value] : []),
       ...(summary.reason
-        ? [`Reason given: ${replaceDispatchCapabilities(summary.reason).value}`]
+        ? [`Reason given: ${replaceWrappedDispatchCapabilities(summary.reason).value}`]
         : [])
     ]
     if (coordinatorApprovals) {

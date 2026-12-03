@@ -4,8 +4,14 @@ import type {
 } from '../../../../../shared/terminal/runtime/runtime-terminal-contracts'
 
 const DISPATCH_CAPABILITY_PATTERN = /\bdcap_[A-Za-z0-9_-]{20,}\b/g
-const WRAPPED_DISPATCH_CAPABILITY_PATTERN =
-  /\bd(?:\r?\n[ \t]*)?c(?:\r?\n[ \t]*)?a(?:\r?\n[ \t]*)?p(?:\r?\n[ \t]*)?_[A-Za-z0-9_-]*(?:\r?\n[ \t]*(?![Rr][Ee][Aa][Ss][Oo][Nn]:)[A-Za-z0-9_-]+)*\b/g
+const WRAP_LINE_BREAK_SOURCE = String.raw`(?:[ \t]*\\?(?:\r\n|\r|\n)|(?:\\r\\n|\\r|\\n))[ \t]*`
+const WRAP_LINE_BREAK_RE = new RegExp(WRAP_LINE_BREAK_SOURCE, 'g')
+const WRAPPED_DISPATCH_CAPABILITY_PATTERN = new RegExp(
+  String.raw`(?:\b|(?<=\\[nrt]))d(?:${WRAP_LINE_BREAK_SOURCE})?c(?:${WRAP_LINE_BREAK_SOURCE})?a(?:${WRAP_LINE_BREAK_SOURCE})?p(?:${WRAP_LINE_BREAK_SOURCE})?_[A-Za-z0-9_-]*(?:${WRAP_LINE_BREAK_SOURCE}(?![Rr][Ee][Aa][Ss][Oo][Nn]:)[A-Za-z0-9_-]+)*\b`,
+  'g'
+)
+const REAL_LINE_BREAK_RE = /\r\n|\r|\n/g
+const ESCAPED_LINE_BREAK_RE = /\\r\\n|\\r|\\n/g
 const DISPATCH_CAPABILITY_MIN_LENGTH = 'dcap_'.length + 20
 const DISPATCH_CAPABILITY_REDACTION = '[dispatch capability redacted]'
 const TERMINAL_REDACTION_WARNING = 'Dispatch capability tokens were redacted from terminal output.'
@@ -25,9 +31,9 @@ export function replaceDispatchCapabilities(value: string): { value: string; red
 }
 
 /**
- * Masks `dcap_...` tokens including tokens broken across explicit newlines by TUI layout wrapping,
- * preserving line slots for callers that slice by line index. Reports `wrapped` when a multiline
- * match extends past `minWrappedOffset`, so callers can refuse automatic allow.
+ * Masks `dcap_...` tokens including tokens split across line breaks (CR/LF, shell `\`, or
+ * JSON-escaped `\n`), marking every consumed line so redacted continuations are never invisible.
+ * Reports `wrapped` when a multi-line match extends past `minWrappedOffset` so callers refuse allow.
  */
 export function replaceWrappedDispatchCapabilities(
   value: string,
@@ -40,27 +46,33 @@ export function replaceWrappedDispatchCapabilities(
   let redacted = false
   let wrapped = false
   const replaced = value.replace(WRAPPED_DISPATCH_CAPABILITY_PATTERN, (match, offset: number) => {
-    const compact = match.replace(/\r?\n[ \t]*/g, '')
+    const compact = match.replace(WRAP_LINE_BREAK_RE, '')
     if (compact.length < DISPATCH_CAPABILITY_MIN_LENGTH) {
       return match
     }
     redacted = true
-    const newlines = (match.match(/\n/g) ?? []).length
-    if (newlines > 0) {
-      if (offset + match.length > minWrappedOffset) {
-        wrapped = true
-      }
-      return `${DISPATCH_CAPABILITY_REDACTION}${'\n'.repeat(newlines)}`
+    if (compact.length === match.length) {
+      return DISPATCH_CAPABILITY_REDACTION
     }
-    return DISPATCH_CAPABILITY_REDACTION
+    if (offset + match.length > minWrappedOffset) {
+      wrapped = true
+    }
+    const realBreaks = (match.match(REAL_LINE_BREAK_RE) ?? []).length
+    if (realBreaks > 0) {
+      return Array.from({ length: realBreaks + 1 }, () => DISPATCH_CAPABILITY_REDACTION).join('\n')
+    }
+    const escapedBreaks = (match.match(ESCAPED_LINE_BREAK_RE) ?? []).length
+    return escapedBreaks > 0
+      ? Array.from({ length: escapedBreaks + 1 }, () => DISPATCH_CAPABILITY_REDACTION).join('\\n')
+      : DISPATCH_CAPABILITY_REDACTION
   })
   return { value: replaced, redacted, wrapped }
 }
 
-/** Serializes a JSON payload after masking dispatch capabilities in every string value. */
+/** Serializes a JSON payload after masking inline and newline-split dispatch capabilities in string values. */
 export function stringifyRedactedPayload(payload: Record<string, unknown>): string {
   return JSON.stringify(payload, (_key, value: unknown) =>
-    typeof value === 'string' ? replaceDispatchCapabilities(value).value : value
+    typeof value === 'string' ? replaceWrappedDispatchCapabilities(value).value : value
   )
 }
 

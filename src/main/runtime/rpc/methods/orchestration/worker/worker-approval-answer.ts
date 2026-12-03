@@ -25,7 +25,7 @@ import type {
 import type { RpcContext } from '../../../core'
 import { workerApprovalAccess, type WorkerApprovalAccess } from '../access/worker-approval-access'
 import { formatOrcaSessionAddress } from '../../../../../../shared/agent-session/identity/orca-session-address'
-import { replaceDispatchCapabilities } from '../../../../orchestration/terminal-authority/views/worker-terminal-redaction'
+import { replaceWrappedDispatchCapabilities } from '../../../../orchestration/terminal-authority/views/worker-terminal-redaction'
 
 export type WorkerApprovalAnswerReceipt = {
   approvalId: string
@@ -232,7 +232,7 @@ function mailApprovalReason(
           ? formatOrcaSessionAddress(orchestrationCaller.orcaSessionId)
           : `run:${dispatch.run_id}`),
       to: `dispatch:${dispatch.id}`,
-      subject: `${params.decision === 'allow' ? 'Allowed' : 'Denied'}: ${replaceDispatchCapabilities(title).value}`,
+      subject: `${params.decision === 'allow' ? 'Allowed' : 'Denied'}: ${replaceWrappedDispatchCapabilities(title).value}`,
       body: access.reason,
       runId: dispatch.run_id
     })

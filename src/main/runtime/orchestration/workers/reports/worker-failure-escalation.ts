@@ -2,7 +2,7 @@ import { buildOrchestrationTaskDisplayMetadata } from '../../../../../shared/orc
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import type { DispatchContextRow, MessageRow } from '../../db/orchestration-records'
 import {
-  replaceDispatchCapabilities,
+  replaceWrappedDispatchCapabilities,
   stringifyRedactedPayload
 } from '../../terminal-authority/views/worker-terminal-redaction'
 
@@ -56,8 +56,8 @@ export function escalateWorkerFailure(
       ...(escalation.id ? { id: escalation.id } : {}),
       from: escalation.from,
       to,
-      subject: replaceDispatchCapabilities(subject).value,
-      body: replaceDispatchCapabilities(body).value,
+      subject: replaceWrappedDispatchCapabilities(subject).value,
+      body: replaceWrappedDispatchCapabilities(body).value,
       type: escalation.notice ? 'status' : 'escalation',
       priority: escalation.notice ? 'normal' : 'high',
       payload: stringifyRedactedPayload(escalation.payload),

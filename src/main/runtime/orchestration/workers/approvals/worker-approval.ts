@@ -12,20 +12,47 @@ import {
   type WorkerApprovalOutcome,
   type WorkerApprovalPayload
 } from '../../../../../shared/orchestration/approvals/worker-approval-payload'
-import { replaceDispatchCapabilities } from '../../terminal-authority/views/worker-terminal-redaction'
+import { replaceWrappedDispatchCapabilities } from '../../terminal-authority/views/worker-terminal-redaction'
+
+/** Masks dispatch capability tokens in an approval summary and reports whether any match crossed a line break. */
+export function redactApprovalSummaryFields(summary: WorkerApprovalPayload['summary']): {
+  summary: WorkerApprovalPayload['summary']
+  wrapped: boolean
+} {
+  const title = replaceWrappedDispatchCapabilities(summary.title)
+  const tool = summary.tool !== undefined ? replaceWrappedDispatchCapabilities(summary.tool) : null
+  const detail = summary.detail === null ? null : replaceWrappedDispatchCapabilities(summary.detail)
+  const reason = summary.reason === null ? null : replaceWrappedDispatchCapabilities(summary.reason)
+  return {
+    summary: {
+      title: title.value,
+      ...(tool ? { tool: tool.value } : {}),
+      detail: detail?.value ?? null,
+      reason: reason?.value ?? null
+    },
+    wrapped:
+      title.wrapped ||
+      tool?.wrapped === true ||
+      detail?.wrapped === true ||
+      reason?.wrapped === true
+  }
+}
 
 /** Masks dispatch capability tokens in an approval summary before it leaves the worker. */
 export function redactWorkerApprovalSummary(
   summary: WorkerApprovalPayload['summary']
 ): WorkerApprovalPayload['summary'] {
-  return {
-    title: replaceDispatchCapabilities(summary.title).value,
-    ...(summary.tool !== undefined
-      ? { tool: replaceDispatchCapabilities(summary.tool).value }
-      : {}),
-    detail: summary.detail === null ? null : replaceDispatchCapabilities(summary.detail).value,
-    reason: summary.reason === null ? null : replaceDispatchCapabilities(summary.reason).value
-  }
+  return redactApprovalSummaryFields(summary).summary
+}
+
+/** True when capability masking on this chat prompt collapsed text across a line break. */
+export function chatApprovalRedactedAcrossLines(item: AgentJournalApprovalItem): boolean {
+  return redactApprovalSummaryFields({
+    title: item.displayName ? `Allow ${item.displayName}?` : item.title,
+    ...(item.toolName ? { tool: item.toolName } : {}),
+    detail: item.detail,
+    reason: item.decisionReason ?? null
+  }).wrapped
 }
 
 export function redactWorkerApprovalPayload(
@@ -41,7 +68,7 @@ export function redactWorkerApprovalPayload(
             reason:
               approval.outcome.reason === null
                 ? null
-                : replaceDispatchCapabilities(approval.outcome.reason).value
+                : replaceWrappedDispatchCapabilities(approval.outcome.reason).value
           }
         }
       : {})
@@ -142,25 +169,33 @@ export function workerApprovalPayload(input: {
   outcome?: WorkerApprovalOutcome
 }): WorkerApprovalPayload {
   const { item, outcome } = input
-  const redactedDetail =
-    item.detail === null ? null : replaceDispatchCapabilities(item.detail).value
+  const detailMask = item.detail === null ? null : replaceWrappedDispatchCapabilities(item.detail)
   const detail =
-    redactedDetail && redactedDetail.length > SUMMARY_DETAIL_MAX_CHARS
-      ? `${redactedDetail.slice(0, SUMMARY_DETAIL_MAX_CHARS)}…`
-      : redactedDetail
+    detailMask && detailMask.value.length > SUMMARY_DETAIL_MAX_CHARS
+      ? `${detailMask.value.slice(0, SUMMARY_DETAIL_MAX_CHARS)}…`
+      : (detailMask?.value ?? null)
+  const rawTitle = item.displayName ? `Allow ${item.displayName}?` : item.title
+  const titleMask = replaceWrappedDispatchCapabilities(rawTitle)
+  const reasonMask =
+    item.decisionReason !== undefined
+      ? replaceWrappedDispatchCapabilities(item.decisionReason)
+      : null
+  const wrapped = detailMask?.wrapped === true || titleMask.wrapped || reasonMask?.wrapped === true
+  const actions = workerApprovalActions(item.options)
   const open: WorkerApprovalPayload = {
     v: 1,
     approvalId: input.approvalId,
     state: 'open',
     worker: input.worker,
-    summary: redactWorkerApprovalSummary({
-      title: item.displayName ? `Allow ${item.displayName}?` : item.title,
-      ...(item.toolName ? { tool: item.toolName } : {}),
+    summary: {
+      title: titleMask.value,
+      ...(item.toolName ? { tool: replaceWrappedDispatchCapabilities(item.toolName).value } : {}),
       detail,
-      reason: item.decisionReason ?? null
-    }),
-    allowedActions: workerApprovalActions(item.options),
-    ...(item.personOnly ? { personOnly: true } : {})
+      reason: reasonMask?.value ?? null
+    },
+    // Refuse automatic allow whenever cross-line capability redaction touched the prompt text.
+    allowedActions: wrapped ? actions.filter((action) => action !== 'allow') : actions,
+    ...(item.personOnly || wrapped ? { personOnly: true } : {})
   }
   return outcome ? redactWorkerApprovalPayload(closedApproval(open, outcome)) : open
 }
