@@ -3,7 +3,7 @@ import { runGenerationRequest } from './agent-generation-request'
 import type { CommitMessageGenerationTarget } from './source-control-text-generation-types'
 
 // Mirrors the published CLIs' commander errors (2.0.42 checks choices before unknown options).
-function preEffortClaude(options: { hasDontAsk: boolean }) {
+function preEffortClaude(options: { hasDontAsk: boolean; rejectsSessionFlag?: boolean }) {
   const calls: string[][] = []
   const target: CommitMessageGenerationTarget = {
     kind: 'remote',
@@ -16,7 +16,9 @@ function preEffortClaude(options: { hasDontAsk: boolean }) {
           ? "error: option '--permission-mode <mode>' argument 'dontAsk' is invalid. Allowed choices are acceptEdits, bypassPermissions, default, plan."
           : plan.args.includes('--effort')
             ? "error: unknown option '--effort'"
-            : null
+            : options.rejectsSessionFlag && plan.args[1] === '--no-session-persistence'
+              ? "error: unknown option '--no-session-persistence'"
+              : null
       return refusal
         ? { stdout: '', stderr: refusal, exitCode: 1, timedOut: false }
         : { stdout: 'Add probe.txt', stderr: '', exitCode: 0, timedOut: false }
@@ -68,4 +70,24 @@ describe('runGenerationRequest on Claude CLIs before --effort', () => {
     })
     expect(cli.calls).toHaveLength(1)
   })
+})
+
+it('disables session writes and retains a literal user option across legacy fallbacks', async () => {
+  const cli = preEffortClaude({ hasDontAsk: true, rejectsSessionFlag: true })
+  const result = await generate(cli.target, {
+    thinkingLevel: 'low',
+    agentArgs: '--append-system-prompt "--no-session-persistence"'
+  })
+  expect(result).toMatchObject({ success: true, rawOutput: 'Add probe.txt' })
+  expect(
+    cli.calls.map((args) => [
+      args.includes('--effort'),
+      args[1] === '--no-session-persistence',
+      args[args.indexOf('--append-system-prompt') + 1]
+    ])
+  ).toEqual([
+    [true, true, '--no-session-persistence'],
+    [false, true, '--no-session-persistence'],
+    [false, false, '--no-session-persistence']
+  ])
 })
