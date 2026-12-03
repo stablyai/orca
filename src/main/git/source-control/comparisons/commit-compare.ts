@@ -10,6 +10,32 @@ import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import { loadCommitChanges } from './branch-change-entries'
 import { resolveRefOid } from './compare-ref-oids'
 
+async function readCommitHeader(
+  worktreePath: string,
+  commitOid: string,
+  options: GitRuntimeOptions
+): Promise<{ parentOid: string | null; message?: string }> {
+  const gitOptions = gitOptionsForWorktree(worktreePath, options)
+  try {
+    const { stdout } = await gitExecFileAsync(
+      ['log', '-1', '--format=%H%x20%P%x00%B', '--no-show-signature', commitOid, '--'],
+      gitOptions
+    )
+    const [header, message = ''] = stdout.split('\0', 2)
+    return { parentOid: parseGitRevListFirstParentOid(header), message: message.replace(/\n$/, '') }
+  } catch (error) {
+    if (options.signal?.aborted) {
+      throw error
+    }
+    // Commit messages are optional. A bounded log read can fail while the diff is still available.
+    const { stdout } = await gitExecFileAsync(
+      ['rev-list', '--parents', '-n', '1', commitOid],
+      gitOptions
+    )
+    return { parentOid: parseGitRevListFirstParentOid(stdout) }
+  }
+}
+
 export async function getCommitCompare(
   worktreePath: string,
   commitId: string,
@@ -43,19 +69,21 @@ export async function getCommitCompare(
   }
 
   try {
-    const { stdout } = await gitExecFileAsync(
-      ['log', '-1', '--format=%H%x20%P%x00%B', '--no-show-signature', commitOid, '--'],
-      gitOptionsForWorktree(worktreePath, options)
+    const { parentOid: firstParent, message } = await readCommitHeader(
+      worktreePath,
+      commitOid,
+      options
     )
-    const [header, rawMessage = ''] = stdout.split('\0', 2)
-    const firstParent = parseGitRevListFirstParentOid(header)
     summary.parentOid = firstParent
     summary.baseRef = firstParent ? firstParent.slice(0, 7) : 'empty tree'
 
     const entries = await loadCommitChanges(worktreePath, summary.parentOid, commitOid, options)
     summary.changedFiles = entries.length
-    const message = rawMessage.replace(/\n$/, '')
-    return { summary, entries, subject: gitHistoryCommitSubject(message), message }
+    return {
+      summary,
+      entries,
+      ...(message === undefined ? {} : { subject: gitHistoryCommitSubject(message), message })
+    }
   } catch (error) {
     return {
       summary: {

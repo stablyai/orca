@@ -26,10 +26,14 @@ const fail = (requestId: string, code: string, message: string): PluginViewReply
   message
 })
 
+function pluginRelativePathParts(path: string): string[] {
+  return path.split(/[\\/]/).filter((part) => part !== '' && part !== '.')
+}
+
 /** The workspace path and a relative one joined with the workspace's own separator. */
 function workspaceFilePath(worktreePath: string, relativePath: string): string {
   const separator = worktreePath.includes('\\') && !worktreePath.includes('/') ? '\\' : '/'
-  const parts = relativePath.split(/[\\/]/).filter((part) => part !== '' && part !== '.')
+  const parts = pluginRelativePathParts(relativePath)
   return [worktreePath.replace(/[\\/]+$/, ''), ...parts].join(separator)
 }
 
@@ -149,7 +153,11 @@ export async function openWorkspaceCommitDiff(
       options
     )
   } else {
-    const entry = entries.find((candidate) => candidate.path === path)
+    const gitPath = pluginRelativePathParts(path).join('/')
+    // A backslash can be a literal filename character on POSIX.
+    const entry =
+      entries.find((candidate) => candidate.path === path) ??
+      entries.find((candidate) => candidate.path === gitPath)
     if (!entry) {
       return fail(
         requestId,

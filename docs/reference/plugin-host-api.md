@@ -292,6 +292,11 @@ Opens a file of a workspace in an editor tab of Orca's window; desktop app only.
 
 Opens the native diff for a Git commit, or one changed file in that commit. Desktop app only.
 
+- `workspaceId` is the workspace ID returned by `workspace.list`.
+- `repoRoot` is the absolute path to that workspace's Git checkout on its execution host.
+- `commitId` is a full SHA-1 or SHA-256 commit object ID, with 40 or 64 hexadecimal characters.
+- `path` is a repository-relative path of a changed file. Use Git's `/`-separated spelling. A leading `./` or backslash separators are also accepted. Omit `path` to open the entire commit diff.
+
 ```ts
 (params: { workspaceId: string; repoRoot: string; commitId: string; path?: string }) => { opened: true }
 ```
