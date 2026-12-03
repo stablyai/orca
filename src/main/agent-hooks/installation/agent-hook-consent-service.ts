@@ -28,7 +28,10 @@ import { installManagedAgentHooks, removeManagedAgentHooks } from './managed-age
 
 export type ConsentServiceStore = {
   getSettings: () => Partial<
-    Pick<GlobalSettings, 'agentStatusHooksEnabled' | 'agentHookConsent' | 'disabledTuiAgents'>
+    Pick<
+      GlobalSettings,
+      'agentStatusHooksEnabled' | 'agentHookConsent' | 'agentHookDismissed' | 'disabledTuiAgents'
+    >
   >
   updateSettings: (
     updates: Partial<GlobalSettings>,
@@ -140,8 +143,19 @@ export function createAgentHookConsentService(
     return next
   }
 
+  function dismiss(agent: AgentHookTarget): void {
+    const settings = store.getSettings()
+    if (
+      readAgentHookConsent(settings, agent) !== null ||
+      settings.agentHookDismissed?.[agent] === true
+    ) {
+      return
+    }
+    store.updateSettings({ agentHookDismissed: { ...settings.agentHookDismissed, [agent]: true } })
+  }
+
   // Only the agents asked about.
   const statuses = (agents: readonly AgentHookTarget[]): Promise<AgentHookInstallStatus[]> =>
     agents.length === 0 ? Promise.resolve([]) : readManagedAgentHookStatusesOffMain(agents)
-  return { resolveOffer, decide, statuses }
+  return { resolveOffer, decide, dismiss, statuses }
 }

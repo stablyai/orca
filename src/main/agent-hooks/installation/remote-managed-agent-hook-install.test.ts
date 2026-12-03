@@ -3,18 +3,19 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { setImmediate } from 'node:timers/promises'
 import { afterEach, expect, it, vi } from 'vitest'
-import { getDefaultSettings } from '../../../shared/orca-profiles/constants'
 import { RemoteRuntimeSharedControlConnection } from '../../../shared/remote-runtime/control/remote-runtime-shared-control-connection'
 import { pairedRuntimeConnectionFromOffer } from '../../../shared/remote-runtime/pairing/paired-runtime-connection'
 import { parsePairingCode } from '../../../shared/remote-runtime/pairing/pairing'
 import { ORCA_SERVE_DESKTOP_PROFILE_ENV } from '../../../shared/remote-runtime/serve-supervisor/orcad-server-launch-env'
-import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import type { BackendServiceCleanup } from '../../backend/service-composition'
 import { startOrcadManagedAgentHooks } from '../../orcad/host-runtime/orcad-managed-agent-hooks'
 import { createOrcadRuntimeRpcServer } from '../../orcad/host-runtime/orcad-runtime-rpc'
+import { Store } from '../../persistence/loading-store/store'
+import { ProfileStateSqliteAuthority } from '../../persistence/profile-state/profile-state-sqlite-authority'
 import { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { OrcaRuntimeRpcServer } from '../../runtime/rpc/server/runtime-rpc'
 import { WebSocketTransport } from '../../runtime/rpc/transports/websocket/ws-transport'
+import { createAgentHookConsentService } from './agent-hook-consent-service'
 import { startHostManagedAgentHooks } from './managed-agent-hook-startup'
 
 const cleanups: (() => void | Promise<void>)[] = []
@@ -30,13 +31,13 @@ afterEach(async () => {
 })
 
 it.each([
-  { mode: 'desktop', forwarded: true },
-  { mode: 'Electron serve', forwarded: false },
-  { mode: 'orcad serve', forwarded: false },
-  { mode: 'orcad serve', forwarded: true }
+  { mode: 'desktop', forwarded: true, dismissed: true },
+  { mode: 'Electron serve', forwarded: false, dismissed: false },
+  { mode: 'orcad serve', forwarded: false, dismissed: false },
+  { mode: 'orcad serve', forwarded: true, dismissed: true }
 ] as const)(
-  'remote pairing enables undecided hooks on $mode (forwarded: $forwarded)',
-  async ({ mode, forwarded }) => {
+  'remote pairing on $mode (forwarded: $forwarded, dismissed: $dismissed)',
+  async ({ mode, forwarded, dismissed }) => {
     const dir = await mkdtemp(join(tmpdir(), 'orca-remote-hooks-'))
     cleanups.push(() => rm(dir, { recursive: true, force: true }))
     const home = join(dir, 'home')
@@ -54,21 +55,37 @@ it.each([
     const userConfig = { permissions: { allow: ['Read'] } }
     await writeFile(configFile, JSON.stringify(userConfig))
 
-    let settings: GlobalSettings = {
-      ...getDefaultSettings(home),
-      agentCmdOverrides: { claude: `"${process.execPath}"` },
-      agentHookConsent: { codex: 'declined' },
-      claudeSubagentNavigationEnabled: false
+    const dbPath = join(profile, 'profile-state.sqlite')
+    function openStore() {
+      const authority = new ProfileStateSqliteAuthority(dbPath, 'test')
+      const store = new Store({
+        dataFile: join(profile, 'orca-state.json'),
+        profileStateAuthority: authority,
+        initializeHomeWorkspace: false
+      })
+      cleanups.push(async () => {
+        await store.freezeWritesAsync()
+        authority.close()
+      })
+      return store
     }
-    let stopping = false
-    const store = {
-      getSettings: () => settings,
-      updateSettings: (updates: Partial<GlobalSettings>) => {
-        settings = { ...settings, ...updates }
-        return settings
+    const initialStore = openStore()
+    initialStore.updateSettings({
+      agentCmdOverrides: {
+        claude: `"${process.execPath}"`,
+        'qwen-code': `"${process.execPath}"`
       },
-      onSettingsChanged: () => () => {}
+      claudeSubagentNavigationEnabled: false
+    })
+    const consent = createAgentHookConsentService(initialStore, { shouldHydrateShellPath: false })
+    await consent.decide(['codex'], 'declined')
+    if (dismissed) {
+      consent.dismiss('claude')
     }
+    await initialStore.flushPendingOrThrowAsync()
+    await initialStore.freezeWritesAsync()
+    const store = openStore()
+    let stopping = false
     const runtime = new OrcaRuntimeService()
     let server: OrcaRuntimeRpcServer
     if (mode === 'orcad serve') {
@@ -122,7 +139,7 @@ it.each([
     cleanups.push(() => local.close())
     expect((await local.request('status.get', { probe: true }, 5000)).ok).toBe(true)
     await setImmediate()
-    expect(settings.agentHookConsent).toEqual({ codex: 'declined' })
+    expect(store.getSettings().agentHookConsent).toEqual({ codex: 'declined' })
     expect(JSON.parse(await readFile(configFile, 'utf8'))).toEqual(userConfig)
 
     if (!forwarded) {
@@ -147,12 +164,40 @@ it.each([
       pairedRuntimeConnectionFromOffer(parsePairingCode(remoteOffer.pairingUrl)!)
     )
     cleanups.push(() => remote.close())
-    expect((await remote.request('status.get', { probe: true }, 5000)).ok).toBe(true)
+    const secondOffer = server.createPairingOffer({
+      address: '127.0.0.1',
+      scope: 'runtime',
+      name: 'Second remote',
+      reach: 'network'
+    })
+    if (!secondOffer.available) {
+      throw new Error('Second remote pairing unavailable')
+    }
+    const second = new RemoteRuntimeSharedControlConnection(
+      pairedRuntimeConnectionFromOffer(parsePairingCode(secondOffer.pairingUrl)!)
+    )
+    cleanups.push(() => second.close())
+    const replies = await Promise.all(
+      [remote, second].map((client) => client.request('status.get', { probe: true }, 5000))
+    )
+    expect(replies.map(({ ok }) => ok)).toEqual([true, true])
     await vi.waitFor(async () => {
-      const config = await readFile(configFile, 'utf8')
-      expect(JSON.parse(config)).toMatchObject(userConfig)
-      expect(config).toContain('claude-hook')
+      expect(await readFile(join(home, '.qwen', 'settings.json'), 'utf8')).toContain(
+        'qwen-code-hook'
+      )
     }, 10000)
-    expect(settings.agentHookConsent).toMatchObject({ claude: 'granted', codex: 'declined' })
+    expect(store.getSettings().agentHookConsent?.codex).toBe('declined')
+    if (dismissed) {
+      expect(store.getSettings().agentHookConsent?.claude).toBeUndefined()
+      expect(JSON.parse(await readFile(configFile, 'utf8'))).toEqual(userConfig)
+      const hostConsent = createAgentHookConsentService(store, { shouldHydrateShellPath: false })
+      const [installed] = await hostConsent.decide(['claude'], 'granted')
+      expect(installed?.state).toBe('installed')
+    } else {
+      expect(store.getSettings().agentHookConsent?.claude).toBe('granted')
+    }
+    const config = await readFile(configFile, 'utf8')
+    expect(JSON.parse(config)).toMatchObject(userConfig)
+    expect(config).toContain('claude-hook')
   }
 )

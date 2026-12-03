@@ -30,6 +30,11 @@ export function registerAgentHookConsentIpc(
       return (await load()).decide(agents, decision)
     }
   )
+  ipcMain.handle('agent-hook-consent:dismiss', async (_event, agent: unknown) => {
+    if (isAgentHookTarget(agent)) {
+      ;(await load()).dismiss(agent)
+    }
+  })
   ipcMain.handle('agent-hook-consent:statuses', async (_event, agents: unknown) =>
     (await load()).statuses(Array.isArray(agents) ? agents.filter(isAgentHookTarget) : [])
   )

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Loader2, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
@@ -89,7 +89,9 @@ export function AgentHookConsentOfferCard({
   const [retrying, setRetrying] = useState(false)
   const [showSpinner, setShowSpinner] = useState(false)
   const [declining, setDeclining] = useState(false)
-  const busy = view.kind === 'installing' || retrying || declining
+  const [savingDismissal, setSavingDismissal] = useState(false)
+  const dismissInFlight = useRef(false)
+  const busy = view.kind === 'installing' || retrying || declining || savingDismissal
 
   useEffect(() => {
     if (view.kind !== 'installing') {
@@ -214,7 +216,26 @@ export function AgentHookConsentOfferCard({
     )
   }
 
-  const dismiss = (): void => {
+  const dismiss = async (): Promise<void> => {
+    if (busy || dismissInFlight.current) {
+      return
+    }
+    if (view.kind === 'ask') {
+      dismissInFlight.current = true
+      setSavingDismissal(true)
+      setAnsweringOnCard(true)
+      try {
+        await window.api.agentHookConsent.dismiss(offer.agent)
+      } catch (error) {
+        dismissInFlight.current = false
+        setSavingDismissal(false)
+        setAnsweringOnCard(false)
+        toast.error(t('agentHookConsent.declineFailed', 'Couldn’t save your choice'), {
+          description: error instanceof Error ? error.message : String(error)
+        })
+        return
+      }
+    }
     closeAgentHookConsentOffer({ later: view.kind !== 'done' })
   }
 
@@ -224,7 +245,7 @@ export function AgentHookConsentOfferCard({
       variant="ghost-muted"
       size="icon-xs"
       disabled={busy}
-      onClick={dismiss}
+      onClick={() => void dismiss()}
       aria-label={t('agentHookConsent.close', 'Close')}
     >
       <X />
@@ -235,8 +256,8 @@ export function AgentHookConsentOfferCard({
     <Dialog
       open
       onOpenChange={(open) => {
-        if (!open && !busy) {
-          dismiss()
+        if (!open) {
+          void dismiss()
         }
       }}
     >

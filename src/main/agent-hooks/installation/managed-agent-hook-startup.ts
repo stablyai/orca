@@ -4,14 +4,17 @@ import {
 } from '../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 import {
   readAgentHookConsent,
+  withAgentHookConsent,
   withUnaskedAgentsGranted,
   type AgentHookConsent
 } from '../../../shared/agent-hook-listener/configuration/agent-hook-consent'
 import { AGENT_HOOK_TARGETS } from '../../../shared/agent-hook-listener/configuration/agent-hook-types'
+import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import { recordManagedHookInstallFailure } from './install-telemetry'
 import type { installManagedAgentHooks } from './managed-agent-hook-controls'
 
-type StartupHookSettings = NonNullable<Parameters<typeof installManagedAgentHooks>[0]>
+type StartupHookSettings = NonNullable<Parameters<typeof installManagedAgentHooks>[0]> &
+  Pick<GlobalSettings, 'agentHookDismissed'>
 
 type StartupHookHost = {
   getSettings: () => StartupHookSettings
@@ -101,8 +104,14 @@ function createRemoteManagedAgentHookInstaller(
             return undefined
           }
           const settings = host.getSettings()
-          if (AGENT_HOOK_TARGETS.some((agent) => readAgentHookConsent(settings, agent) === null)) {
-            return reconcileStartupManagedAgentHooks({ ...host, grantUnasked: true })
+          const unasked = AGENT_HOOK_TARGETS.filter(
+            (agent) =>
+              readAgentHookConsent(settings, agent) === null &&
+              settings.agentHookDismissed?.[agent] !== true
+          )
+          if (unasked.length > 0) {
+            host.writeConsent(withAgentHookConsent(settings.agentHookConsent, unasked, 'granted'))
+            return reconcileStartupManagedAgentHooks(host)
           }
           return undefined
         })

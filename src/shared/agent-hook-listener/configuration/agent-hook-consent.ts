@@ -12,6 +12,8 @@ export type AgentHookConsent = Partial<Record<AgentHookTarget, AgentHookConsentD
 export type AgentHookConsentGlobalSettings = {
   /** Per-agent answer to "Install hooks for <agent>?"; a missing agent has not been asked. */
   agentHookConsent?: AgentHookConsent
+  /** Local prompt dismissals block quiet remote grants without answering the prompt. */
+  agentHookDismissed?: Partial<Record<AgentHookTarget, true>>
 }
 
 type ConsentSettings = AgentHookConsentGlobalSettings | null | undefined

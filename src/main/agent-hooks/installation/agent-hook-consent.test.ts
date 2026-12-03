@@ -146,7 +146,12 @@ describe('agent hook consent', () => {
 
   it('a server startup installs every unasked agent as before, keeping a decline', async () => {
     const codexDeclined: AgentHookConsent = { codex: 'declined' }
-    let current = { ...settings, agentHookConsent: codexDeclined }
+    let current: GlobalSettings = {
+      ...getDefaultSettings('/home'),
+      ...settings,
+      agentHookConsent: codexDeclined,
+      agentHookDismissed: { claude: true }
+    }
     reconcileStartupManagedAgentHooks({
       getSettings: () => current,
       writeConsent: (agentHookConsent) => {
@@ -207,6 +212,8 @@ describe('agent hook consent', () => {
     const store = new Store()
     const service = createAgentHookConsentService(store, { shouldHydrateShellPath: false })
 
+    expect((await service.resolveOffer('claude')).ask).toBe(true)
+    service.dismiss('claude')
     expect((await service.resolveOffer('claude')).ask).toBe(true)
     const grant = service.decide(['claude'], 'granted')
     const decline = service.decide(['claude'], 'declined')

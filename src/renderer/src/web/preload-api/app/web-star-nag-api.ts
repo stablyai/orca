@@ -21,6 +21,7 @@ export function createWebStarNagApi(): Partial<PreloadApi> {
     agentHookConsent: {
       offer: () => Promise.resolve({ ask: false, agents: [], configPath: '' }),
       decide: () => Promise.resolve([]),
+      dismiss: () => Promise.resolve(),
       statuses: () => Promise.resolve([])
     }
   }
