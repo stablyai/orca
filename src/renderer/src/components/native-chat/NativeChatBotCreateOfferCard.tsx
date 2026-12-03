@@ -216,18 +216,6 @@ function OfferCard({ messageId, ...props }: OfferCardProps): React.JSX.Element {
       void card.accept().catch((error: unknown) => toast.error(botErrorMessage(error)))
     }
   }
-  const editButton = (rename: boolean) => (
-    <Button
-      type="button"
-      variant={rename ? 'default' : 'ghost'}
-      size="sm"
-      disabled={creating}
-      onClick={() => setEditing(true)}
-    >
-      {rename ? null : <Pencil aria-hidden />}
-      {say(rename ? 'rename' : 'edit')}
-    </Button>
-  )
 
   return (
     <div
@@ -305,10 +293,30 @@ function OfferCard({ messageId, ...props }: OfferCardProps): React.JSX.Element {
             </NativeChatCardActions>
           ) : view.open === null ? undefined : (
             <NativeChatCardActions
-              start={view.open.actions === 'rename' ? undefined : editButton(false)}
+              start={
+                view.open.actions === 'rename' ? undefined : (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    disabled={creating}
+                    onClick={() => setEditing(true)}
+                  >
+                    <Pencil aria-hidden />
+                    {say('edit')}
+                  </Button>
+                )
+              }
             >
               {view.open.actions === 'rename' ? (
-                editButton(true)
+                <Button
+                  type="button"
+                  size="sm"
+                  disabled={creating}
+                  onClick={() => setEditing(true)}
+                >
+                  {say('rename')}
+                </Button>
               ) : (
                 <Button type="button" size="sm" disabled={createDisabled} onClick={create}>
                   {say('create')}

@@ -24,9 +24,11 @@ vi.mock('@/lib/bot-catalog', () => ({
   useBots: () => [catalog.source, catalog.localCollision],
   useCardBot: () => ({ bot: catalog.source }),
   useHostBots: () => [],
-  readHostBots: () => [],
+  readHostBots: (hostId: string) =>
+    hostId === 'runtime:studio' ? [{ ...catalog.localCollision, hostId }] : [],
   refreshBotHost: catalog.refresh,
-  openBotHomeTabById: catalog.open
+  openBotHomeTabById: catalog.open,
+  openBotHomeTab: catalog.open
 }))
 
 const localInstallationId = 'a1111111-b111-4111-8111-111111111111'
@@ -179,7 +181,11 @@ it('keeps Edit and Create from racing, and reopens by the destination receipt ev
   first.unmount()
   card()
   fireEvent.click(await screen.findByRole('button', { name: 'Open Ledger' }))
-  expect(catalog.open.mock.calls[0]?.[0]).toEqual({ hostId: 'runtime:studio', id: 'created' })
+  await waitFor(() => expect(catalog.open).toHaveBeenCalled())
+  expect(catalog.open.mock.calls[0]?.[0]).toMatchObject({ hostId: 'runtime:studio', id: 'created' })
+  expect(catalog.open.mock.calls[0]?.[1]).toMatchObject({
+    rpc: { expectedEnvironmentRuntimeId: environment.runtimeId }
+  })
   expect(
     calls
       .filter(

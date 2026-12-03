@@ -41,7 +41,6 @@ function onlyRoute(routes: readonly BotOfferRoute[], installationId: string) {
   return matches.length === 1 ? matches[0] : undefined
 }
 
-/** The proposer's record of this offer's acceptance, and the computers that could accept it. */
 function useBotOfferAcceptance(
   offer: BotCreateOfferRecord,
   sourceHostId: ExecutionHostId,
@@ -52,7 +51,7 @@ function useBotOfferAcceptance(
   const [answer, setAnswer] = useState<Answer>()
   const routing = active || Boolean(answer?.value)
   const environments = useAppStore((state) => (routing ? state.runtimeEnvironments : null))
-  const statuses = useRuntimeStatusByEnvironmentId(routing)
+  const statuses = useRuntimeStatusByEnvironmentId()
   const installationId = useOwnInstallation()
   const routes = useMemo(
     () => (environments ? botOfferRoutes(environments, statuses, installationId) : []),
@@ -236,13 +235,9 @@ export function useBotOfferCard({
     created: createdRef
       ? bots.find((bot) => bot.id === createdRef.id && bot.hostId === createdRef.hostId)
       : undefined,
-    hostLabel:
-      targetLabel && !remote && legacyState.kind === 'created'
-        ? (source?.label ?? targetLabel)
-        : targetLabel,
+    hostLabel: targetLabel,
     blockedHint,
     canOpen: Boolean(createdRef && (!remote || !routeBlocked)),
-    // A receipt hides the source workspaces: the bot isn't where they are.
     worktrees: remote ? undefined : offer.proposal.worktrees,
     agent,
     checkHostId: agentHostId ?? proposer.hostId,
@@ -250,7 +245,6 @@ export function useBotOfferCard({
       agentHostId && !pending && !blockedHint && /^(open|nameTaken)$/.test(state.kind)
         ? (agent ?? null)
         : null,
-    // The agent the card asks for, else the one its proposer runs on, which the owner already uses.
     accept: () =>
       submit(
         createTarget,
@@ -262,9 +256,8 @@ export function useBotOfferCard({
         })
       ),
     createBlocked: Boolean(explicit && (!destination || blockedHint || remote !== null)),
-    // The receipt couldn't be read, or a create may have landed: check before any retry.
     checkCreation:
-      pending || (explicit && acceptance.failed && remote === undefined && !blockedHint)
+      pending || (readReceipt && acceptance.failed && remote === undefined && !blockedHint)
         ? () => (pending ? void runCreate(recover).catch(toastError) : acceptance.refresh())
         : null,
     openCreated: () => void openCreated().catch(toastError),

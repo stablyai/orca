@@ -125,12 +125,7 @@ function useTakenOver(
   return taken
 }
 
-type OfferCardProps = {
-  offer: BotCreateOfferRecord
-  cardId: string
-  fallback: string
-  fontScale: number
-}
+type OfferCardProps = Parameters<typeof MobileSameHostBotOfferCard>[0]
 
 export function MobileBotCreateOfferCard(props: OfferCardProps): React.JSX.Element {
   const destination = props.offer.proposal.destination
@@ -185,7 +180,12 @@ function MobileSameHostBotOfferCard({
   cardId,
   fallback,
   fontScale
-}: OfferCardProps): React.JSX.Element {
+}: {
+  offer: BotCreateOfferRecord
+  cardId: string
+  fallback: string
+  fontScale: number
+}): React.JSX.Element {
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()

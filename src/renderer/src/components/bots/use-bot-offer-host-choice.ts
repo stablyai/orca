@@ -1,9 +1,10 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { createBot } from '@/lib/bot-catalog'
 import type { Bot } from '../../../../shared/bot-types'
 import type { BotProposal } from '../../../../shared/bots/bot-proposal'
 import {
   LOCAL_EXECUTION_HOST_ID,
+  UNRESOLVED_OWNER_HOST_ID,
   type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
 import type { BotCreateParams } from '../../../../shared/rpc-contract/bots-params'
@@ -14,7 +15,6 @@ import { openRemoteOfferBot, type BotOfferRoute } from './bot-offer-acceptance'
 export type BotOfferDialogAcceptance = {
   sourceHostId: ExecutionHostId
   initial: BotOfferRoute
-  /** The offer named a computer, so even its proposer's accepts through the two-host protocol. */
   explicit: boolean
   routes: readonly BotOfferRoute[]
   busy: boolean
@@ -32,11 +32,20 @@ export function useBotOfferHostChoice(
   const raw = useBotCreateHost(open, hosts, initial?.hostId ?? offerHostId, initial)
   // A pairing replaced while the dialog is open can't accept for the computer that was picked.
   const [pinned, setPinned] = useState(initial?.installationId)
+  // A destination that connects after Edit opened is picked, unless the owner already picked one.
+  const unresolved = raw.host.hostId === UNRESOLVED_OWNER_HOST_ID
+  const resolved = initial?.hostId === UNRESOLVED_OWNER_HOST_ID ? undefined : initial
+  const { setHostId } = raw
+  useEffect(() => {
+    if (unresolved && resolved) {
+      setPinned(resolved.installationId)
+      setHostId(resolved.hostId)
+    }
+  }, [unresolved, resolved, setHostId])
   const routeOf = (hostId: ExecutionHostId) =>
     offer?.routes.find((route) => route.hostId === hostId)
   const route = routeOf(raw.host.hostId)
   const here = raw.host.hostId === (offer?.sourceHostId ?? offerHostId ?? LOCAL_EXECUTION_HOST_ID)
-  // Source workspaces can't follow the bot to another computer yet.
   const worktrees = proposal?.worktrees
   const omitted = offer && !here ? worktrees : undefined
   const choice = {

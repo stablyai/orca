@@ -1,5 +1,5 @@
 import { callBotRpc, type BotRef } from '@/lib/bot-hosts'
-import { createBot, openBotHomeTabById, readHostBots, refreshBotHost } from '@/lib/bot-catalog'
+import { createBot, openBotHomeTab, readHostBots, refreshBotHost } from '@/lib/bot-catalog'
 import { runtimeHostConnectionStateForEntry } from '@/runtime/hosts/connections/runtime-host-connection-state'
 import { useAppStore } from '@/store'
 import {
@@ -194,7 +194,8 @@ export async function readCreatedOfferBot(route: BotOfferRoute, ref: BotRef): Pr
   return readHostBots(ref.hostId).find((bot) => bot.id === ref.id) ?? null
 }
 
-export function openRemoteOfferBot(route: BotOfferRoute, ref: BotRef): Promise<boolean> {
+export async function openRemoteOfferBot(route: BotOfferRoute, ref: BotRef): Promise<boolean> {
+  const bot = await readCreatedOfferBot(route, ref)
   requireOfferRoute(route)
-  return openBotHomeTabById(ref)
+  return bot ? openBotHomeTab(bot, { rpc: routeOptions(route) }) : false
 }
