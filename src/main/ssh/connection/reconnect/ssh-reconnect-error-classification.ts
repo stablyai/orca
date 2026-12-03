@@ -7,6 +7,9 @@ export function isPassphraseError(err: Error): boolean {
   return msg.includes('passphrase') || msg.includes('encrypted key') || msg.includes('bad decrypt')
 }
 
+// OpenSSH uses this endpoint when a ProxyCommand closes before the handshake.
+const CLOSED_PROXY_ENDPOINT = 'connection closed by unknown port 65535'
+
 const TRANSIENT_ERROR_CODES = new Set([
   'ETIMEDOUT',
   'ECONNREFUSED',
@@ -57,7 +60,11 @@ export function isTransientError(err: Error): boolean {
   if (err.message.includes('ECONNRESET')) {
     return true
   }
-  return false
+  // Only the specific exit-255 proxy probe also gets the short initial-connect retry budget.
+  return (
+    err.message.toLowerCase() ===
+    `system ssh probe failed (exit 255). stderr: ${CLOSED_PROXY_ENDPOINT}`
+  )
 }
 
 const SYSTEM_SSH_FALLBACK_ERROR_CODES = new Set(['EHOSTUNREACH', 'ENETUNREACH'])
@@ -118,8 +125,7 @@ const NETWORK_LIKE_ERROR_FRAGMENTS = [
   'remote end closed',
   // Bare connection closed by includes permanent MaxStartups/DenyUsers refusal; require remote wording here.
   'connection closed by remote',
-  // OpenSSH prints UNKNOWN port 65535 when a ProxyCommand closes before the handshake. A real sshd names its port.
-  'connection closed by unknown port 65535'
+  CLOSED_PROXY_ENDPOINT
 ]
 
 const DEFINITE_HOST_FAILURE_CODES = new Set(['EHOSTUNREACH', 'ENETUNREACH', 'EAI_AGAIN'])
