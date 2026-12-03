@@ -1,5 +1,5 @@
 import type React from 'react'
-import { PanelLeftOpen, Space, WrapText } from 'lucide-react'
+import { ListOrdered, PanelLeftOpen, Space, WrapText } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useAppStore } from '@/store'
 import { editorViewTab } from '@/store/slices/editor/tabs/editor-view-placement'
@@ -46,6 +46,7 @@ export function CombinedDiffToolbar({
   commitCompare,
   commentOwner,
   diffCommentsForWorktree,
+  diffLineNumbers,
   diffShowWhitespace,
   diffWordWrap,
   file,
@@ -59,6 +60,7 @@ export function CombinedDiffToolbar({
   sectionCount,
   setAllSectionsCollapsed,
   sideBySide,
+  toggleDiffLineNumbers,
   toggleDiffShowWhitespace,
   toggleDiffWordWrap,
   toggleSideBySide
@@ -69,6 +71,7 @@ export function CombinedDiffToolbar({
   commitCompare: NonNullable<OpenFile['commitCompare']> | null
   commentOwner: DiffCommentOwner | null
   diffCommentsForWorktree: DiffComment[]
+  diffLineNumbers?: boolean
   diffShowWhitespace: boolean | undefined
   diffWordWrap: boolean | undefined
   file: OpenFile
@@ -82,6 +85,7 @@ export function CombinedDiffToolbar({
   sectionCount: number
   setAllSectionsCollapsed: (collapsed: boolean) => void
   sideBySide: boolean
+  toggleDiffLineNumbers?: () => void
   toggleDiffShowWhitespace: () => void
   toggleDiffWordWrap: () => void
   toggleSideBySide: () => void
@@ -166,6 +170,20 @@ export function CombinedDiffToolbar({
             ? t('auto.components.editor.CombinedDiffViewer.f786fd54e1', 'Inline')
             : t('auto.components.editor.CombinedDiffViewer.ec5053c7f5', 'Side by Side')}
         </button>
+        {toggleDiffLineNumbers ? (
+          <button
+            className={`inline-flex h-6 items-center gap-1 rounded border border-border px-2 text-xs transition-colors hover:text-foreground ${
+              diffLineNumbers !== false ? 'bg-accent text-foreground' : 'text-muted-foreground'
+            }`}
+            onClick={toggleDiffLineNumbers}
+            aria-pressed={diffLineNumbers !== false}
+          >
+            <ListOrdered className="size-3.5" />
+            {diffLineNumbers !== false
+              ? translate('auto.components.editor.CombinedDiffViewer.linesOn', 'Lines On')
+              : translate('auto.components.editor.CombinedDiffViewer.linesOff', 'Lines Off')}
+          </button>
+        ) : null}
         <button
           className={`inline-flex h-6 items-center gap-1 rounded border border-border px-2 text-xs transition-colors hover:text-foreground ${
             diffWordWrap === true ? 'bg-accent text-foreground' : 'text-muted-foreground'
