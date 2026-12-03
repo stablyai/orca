@@ -152,7 +152,7 @@ While a wait is active, the CLI emits small JSON heartbeat lines to stderr every
 Dispatched workers receive a preamble that tells them how to communicate with the coordinator:
 
 - Send `worker_done` exactly once, even on failure, with `--outcome`.
-- Include a short `--body` summary: what was done, what was found, and what remains.
+- If the task sets a format for the `worker_done` body, send exactly that. Otherwise, use three sentences: what you did, what you found, and what remains.
 - Include both task and dispatch IDs so stale retries cannot complete the wrong dispatch.
 - Use `orca orchestration ask` for questions instead of local TUI prompts, then end your turn. Orca wakes you with the answer as mail: in a chat it arrives whole, unless it is too large for one chat message; whenever the wake names a `check` command, run it.
 
@@ -163,6 +163,15 @@ orca orchestration ask \
 ```
 
 `ask` records the question and returns at once with `pending: true`. Add `--wait` (or `--resume <message_id>`) to block until the answer instead; with `--json`, read it with `jq -r .result.answer`.
+
+### Message bodies
+
+For a local Run on one Orca:
+
+- `send` takes the `--body` argument as given and reads `--body-file <path>` or `--body-file -` (stdin) as UTF-8. It does not change line endings, trailing newlines, or Unicode normalization.
+- Use `--body-file` to preserve final newlines. In `--body "$(cat file)"`, the shell removes trailing newline characters before Orca receives the argument.
+- For an accepted report, `check --json` and `inbox --full --json` return the full body. Text-mode `check` indents lines and escapes terminal control characters. Without `--full`, `inbox` previews the first 200 code points. `worker-show` does not return the report body.
+- Orca refuses a supplied blank `worker_done` body. If Orca records a rejected `worker_done` in the inbox, its body includes the rejection reason before the original text.
 
 ## Decision gates
 
