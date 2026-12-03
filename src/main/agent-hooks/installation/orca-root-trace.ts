@@ -1,9 +1,10 @@
-import { existsSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { AGENT_HOOK_CONSENT_ACTIVE } from '../../../shared/agent-hook-listener/configuration/agent-hook-consent'
-import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
-import { openDirectorySync } from '../../../shared/open-directory'
+import {
+  readOrcaRootTrace,
+  savedOrcaProfileMarkers
+} from '../../../shared/agent-hook-listener/configuration/orca-root-trace-read'
 import { ORCAD_MANAGED_ACTIVATION_ROOT_ENV } from '../../../shared/remote-runtime/serve-supervisor/orcad-managed-launch-env'
 import {
   ORCA_SERVE_DESKTOP_PROFILE_ENV,
@@ -14,42 +15,7 @@ import type { AgentHookFootprint } from './agent-hook-footprint-file'
 let traceAtEntry: AgentHookFootprint = 'unknown'
 let capturedAtEntry = false
 
-/**
- * Anything already inside one of Orca's own folders was left by an earlier Orca. `savedProfileMarkers` are
- * checked first so a saved profile costs one file check. Windows cannot read one entry without listing the
- * whole folder, so there an Orca folder that exists counts as a trace, even when empty.
- */
-export function readOrcaRootTrace(
-  roots: readonly string[],
-  savedProfileMarkers: readonly string[] = [],
-  listFolders = process.platform !== 'win32'
-): AgentHookFootprint {
-  if (savedProfileMarkers.some((marker) => existsSync(marker))) {
-    return 'present'
-  }
-  let result: AgentHookFootprint = 'absent'
-  for (const root of roots) {
-    try {
-      if (!listFolders) {
-        statSync(root)
-        return 'present'
-      }
-      const directory = openDirectorySync(root)
-      try {
-        if (directory.readSync() !== null) {
-          return 'present'
-        }
-      } finally {
-        directory.closeSync()
-      }
-    } catch (error) {
-      if (!isDefinitiveAbsence(error)) {
-        result = 'unknown'
-      }
-    }
-  }
-  return result
-}
+export { readOrcaRootTrace, savedOrcaProfileMarkers }
 
 /** Must run before this process writes into those folders; a later read would see its own files. */
 export function captureOrcaRootTraceAtEntry(
@@ -61,13 +27,6 @@ export function captureOrcaRootTraceAtEntry(
     traceAtEntry = readOrcaRootTrace(roots, savedProfileMarkers)
     capturedAtEntry = true
   }
-}
-
-/** The files that mean a profile was saved in this data folder. */
-export function savedOrcaProfileMarkers(userDataPath: string): string[] {
-  return ['orca-profile-index.json', 'orca-profile-index.json.bak', 'orca-data.json'].map((name) =>
-    join(userDataPath, name)
-  )
 }
 
 /**

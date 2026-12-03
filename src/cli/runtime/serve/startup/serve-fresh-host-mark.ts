@@ -18,7 +18,7 @@ export async function markServeFreshHost(
     return
   }
   const { readOrcaRootTrace, savedOrcaProfileMarkers } =
-    await import('../../../../main/agent-hooks/installation/orca-root-trace.js')
+    await import('../../../../shared/agent-hook-listener/configuration/orca-root-trace-read.js')
   const trace = readOrcaRootTrace(
     [userDataPath, join(home, '.orca')],
     savedOrcaProfileMarkers(userDataPath)
