@@ -47,6 +47,8 @@ type RemoteInstallGcOptions = {
   pinnedDirNames?: readonly string[]
   /** Resolve additional pins lazily; null means uncertain ownership and prevents all deletion. */
   resolveExtraPinnedDirNames?: (candidates: readonly string[]) => Promise<readonly string[] | null>
+  /** Also collect partial directories no installer holds; a locked one stays for install recovery. */
+  removeIncomplete?: boolean
 }
 
 export async function gcOldRemoteInstallVersions(
@@ -135,13 +137,15 @@ export async function removeRemoteInstallVersionDir(
   model: RemoteInstallModel,
   dir: string,
   host: RemoteHostPlatform,
-  options: Pick<RemoteInstallGcOptions, 'isDirLive'>
+  options: Pick<RemoteInstallGcOptions, 'isDirLive' | 'removeIncomplete'>
 ): Promise<boolean> {
   if (!(await isCandidateSafeToRemove(conn, model, dir, host, options))) {
     return false
   }
+  // Claim bookkeeping is bounded and must finish even when the collection itself is cancelled.
+  const claimConn = conn.cleanupTransport ?? conn
   // Sibling claims survive candidate deletion so installers can still detect and back out of GC.
-  const gcClaimToken = await tryAcquireRelayGcClaim(conn, dir, host)
+  const gcClaimToken = await tryAcquireRelayGcClaim(claimConn, dir, host)
   if (!gcClaimToken) {
     return false
   }
@@ -152,12 +156,13 @@ export async function removeRemoteInstallVersionDir(
     if (!(await isCandidateSafeToRemove(conn, model, dir, host, options))) {
       return false
     }
-    if (!(await isRelayGcClaimOwned(conn, dir, gcClaimToken, host))) {
+    if (!(await isRelayGcClaimOwned(claimConn, dir, gcClaimToken, host))) {
       return false
     }
     const tombstone = `${dir}.gc-tombstone.${process.pid}.${Date.now()}`
     const lock = joinRemotePath(host, dir, RELAY_INSTALL_LOCK_NAME)
     const complete = quotePosixShell(joinRemotePath(host, dir, model.installCompleteFilename))
+    // The gate only engages when a local installer's lock appeared, and that slot must be complete.
     const guard = localInstallGateStatement(host, lock, 'exit 0', {
       afterLock: `[ ! -e ${quotePosixShell(lock)} ] || { ${posixLockAgeSecondsAssignment(lock)} && [ "$age" -gt ${INSTALL_LOCK_STALE_SECONDS} ]; } || exit 0; [ -f ${complete} ] || exit 0;`
     })
@@ -170,7 +175,7 @@ export async function removeRemoteInstallVersionDir(
       return false
     }
     // Rename isolates fresh installs from tombstone deletion, so the stable claim can be released.
-    const release = await releaseRelayGcClaimWithRetry(conn, dir, gcClaimToken, host)
+    const release = await releaseRelayGcClaimWithRetry(claimConn, dir, gcClaimToken, host)
     gcClaimReleaseNeeded = release === 'unknown'
     await execHostCommand(conn, host, removeRemoteTreeCommand(host, tombstone))
     return true
@@ -181,7 +186,7 @@ export async function removeRemoteInstallVersionDir(
     throw err
   } finally {
     if (!preserveGcClaim && gcClaimReleaseNeeded) {
-      await releaseRelayGcClaimWithRetry(conn, dir, gcClaimToken, host)
+      await releaseRelayGcClaimWithRetry(claimConn, dir, gcClaimToken, host)
     }
   }
 }
@@ -191,7 +196,7 @@ async function isCandidateSafeToRemove(
   model: RemoteInstallModel,
   dir: string,
   host: RemoteHostPlatform = DEFAULT_REMOTE_HOST,
-  options: Pick<RemoteInstallGcOptions, 'isDirLive'>
+  options: Pick<RemoteInstallGcOptions, 'isDirLive' | 'removeIncomplete'>
 ): Promise<boolean> {
   const lockDir = joinRemotePath(host, dir, RELAY_INSTALL_LOCK_NAME)
   let lockProbe: string
@@ -219,20 +224,22 @@ async function isCandidateSafeToRemove(
     )
   }
 
-  const completePath = joinRemotePath(host, dir, model.installCompleteFilename)
-  const completeProbe = await execHostCommand(
-    conn,
-    host,
-    probeFileExistsCommand(host, completePath)
-  ).catch((err) => {
-    if (isUnconfirmedSshCommandTermination(err)) {
-      throw err
+  if (locked || !options.removeIncomplete) {
+    const completePath = joinRemotePath(host, dir, model.installCompleteFilename)
+    const completeProbe = await execHostCommand(
+      conn,
+      host,
+      probeFileExistsCommand(host, completePath)
+    ).catch((err) => {
+      if (isUnconfirmedSshCommandTermination(err)) {
+        throw err
+      }
+      return 'PARTIAL'
+    })
+    if (completeProbe.trim() !== 'COMPLETE') {
+      // Leave crashed partial installs for deploy recovery.
+      return false
     }
-    return 'PARTIAL'
-  })
-  if (completeProbe.trim() !== 'COMPLETE') {
-    // Leave crashed partial installs for deploy recovery.
-    return false
   }
 
   return !(await options.isDirLive(dir))
