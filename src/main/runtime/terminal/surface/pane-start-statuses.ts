@@ -2,7 +2,6 @@
 
 import { NEWER_DAEMON_HOLD_ERROR } from '../../../../shared/terminal/daemon/newer-daemon-hold'
 import type {
-  PaneLaunchStatus,
   PaneResumeOutcome,
   PaneStartStatus,
   PublishedWorkspaceLayout
@@ -16,48 +15,27 @@ export type PaneStartFactOf = (paneKey: string, binding: string) => PaneStartFac
 
 export class PaneStartStatuses extends PaneLiveFacts<PaneStartFact> {}
 
-/** Marks a pane whose terminal is gone as sleeping, unless a start already says how it starts. */
-export function markPaneSleeping(
-  statuses: PaneStartStatuses | null | undefined,
-  paneKey: string
-): void {
-  if (statuses && !statuses.peek(paneKey)) {
-    statuses.set(paneKey, { status: 'sleeping' })
-  }
-}
-
 /** Whether main's resume of a pane's agent came back, set with the terminal that start made. */
 export class PaneResumeOutcomes extends PaneLiveFacts<PaneResumeOutcome> {}
-
-/** The working status a window tab's agent launch starts with, set with the terminal it started. */
-export class PaneLaunchStatuses extends PaneLiveFacts<PaneLaunchStatus> {}
 
 /** A pane's resume outcome (layout-owner build), given the pane's current binding (`bindingOf`). */
 export type PaneResumeOutcomeOf = (paneKey: string, binding: string) => PaneResumeOutcome | null
 
 /** A pane's live start facts as laid over its published copy: its start status, resume outcome or both. */
-export type PaneLaidFact = Partial<PaneStartFact> & {
-  resumeOutcome?: PaneResumeOutcome
-  launchStatus?: PaneLaunchStatus
-}
+export type PaneLaidFact = Partial<PaneStartFact> & { resumeOutcome?: PaneResumeOutcome }
 
 /** Where a pane's live start facts come from (layout-owner build). */
 export type PaneFactSources = {
   paneStartFact?: PaneStartFactOf
   paneResumeOutcome?: PaneResumeOutcomeOf
-  paneLaunchStatus?: (paneKey: string, binding: string) => PaneLaunchStatus | null
 }
 
 /** Each pane's start status and resume outcome, in tab and pane order; null for a pane with neither. */
 export function paneStartFactsOf(
   layout: PublishedWorkspaceLayout,
-  {
-    paneStartFact: statusOf,
-    paneResumeOutcome: outcomeOf,
-    paneLaunchStatus: launchStatusOf
-  }: PaneFactSources
+  { paneStartFact: statusOf, paneResumeOutcome: outcomeOf }: PaneFactSources
 ): (PaneLaidFact | null)[] {
-  if (!statusOf && !outcomeOf && !launchStatusOf) {
+  if (!statusOf && !outcomeOf) {
     return []
   }
   return layout.tabs.flatMap((tab) =>
@@ -66,14 +44,7 @@ export function paneStartFactsOf(
       const binding = bindingOf(pane)
       const start = statusOf?.(paneKey, binding) ?? null
       const resumeOutcome = outcomeOf?.(paneKey, binding) ?? null
-      const launchStatus = launchStatusOf?.(paneKey, binding) ?? null
-      return resumeOutcome || launchStatus
-        ? {
-            ...start,
-            ...(resumeOutcome ? { resumeOutcome } : {}),
-            ...(launchStatus ? { launchStatus } : {})
-          }
-        : start
+      return resumeOutcome ? { ...start, resumeOutcome } : start
     })
   )
 }
@@ -102,8 +73,7 @@ export function withPaneStartFacts(
                       ...pane,
                       ...(fact.status ? { status: fact.status } : {}),
                       ...(fact.reason ? { statusReason: fact.reason } : {}),
-                      ...(fact.resumeOutcome ? { resumeOutcome: fact.resumeOutcome } : {}),
-                      ...(fact.launchStatus ? { launchStatus: fact.launchStatus } : {})
+                      ...(fact.resumeOutcome ? { resumeOutcome: fact.resumeOutcome } : {})
                     }
                   : pane
               })
@@ -112,16 +82,6 @@ export function withPaneStartFacts(
         : tab
     )
   }
-}
-
-/** Held only while a newer build's service still runs and the pane keeps the terminal it was held on. */
-export function isPaneStartHeld(
-  statuses: PaneStartStatuses | null,
-  paneKey: string,
-  boundPtyId: string | undefined,
-  newerDaemonHolding: boolean
-): boolean {
-  return newerDaemonHolding && statuses?.peekBoundTo(paneKey, boundPtyId)?.status === 'held'
 }
 
 /** A start that threw: held when a newer build's terminal service may still run it, else failed. */

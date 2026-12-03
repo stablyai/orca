@@ -63,8 +63,7 @@ export async function closeMainOwnedPaneByHandle(
           leafId: pane.leafId,
           wholeTab,
           addressedPtyId: target.ptyId,
-          stopEnded: true,
-          recordClose: 'user'
+          stopEnded: true
         }
       )
     : null
