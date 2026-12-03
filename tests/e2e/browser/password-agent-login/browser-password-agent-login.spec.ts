@@ -1,99 +1,26 @@
 // `orca browser login` end to end: a real Electron build, the real CLI, a local sign-in site and
 // one made-up account. The person's Touch ID / dialog answer comes from the e2e-only env hook.
-import { execFile } from 'node:child_process'
-import { mkdtempSync, readdirSync, readFileSync, statSync } from 'node:fs'
-import { createServer, type Server } from 'node:http'
-import os from 'node:os'
+import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { expect } from '@stablyai/playwright-test'
 import { test } from '../../desktop/electron-fixtures/orca-app'
-import { resolveElectronExecutable } from '../../desktop/daemon-lifecycle/daemon-generation-runtime-fixture'
 import { waitForActiveWorktree, waitForSessionReady } from '../../desktop/renderer-probes/store'
+import {
+  APPROVAL_ENV,
+  GOOD_PASSWORD,
+  SAVED_WRONG_PASSWORD,
+  USERNAME,
+  countSecrets,
+  createAgentCli,
+  filesUnder,
+  seedVaultLogin,
+  startLoginSite,
+  stringField
+} from './agent-login-harness'
 
-// Made up for this test only. Each must show up nowhere an agent can read.
-const GOOD_PASSWORD = 'e2e-Vt9kq-lantern-4417-zz'
-const SAVED_WRONG_PASSWORD = 'e2e-Qx3mw-harbor-8820-yy'
 const SITE_C_EXPECTS = 'e2e-unused-expected-0000'
-const SECRETS = [GOOD_PASSWORD, SAVED_WRONG_PASSWORD]
-const USERNAME = 'e2e-alice'
-const APPROVAL_ENV = 'ORCA_E2E_BROWSER_PASSWORD_AGENT_APPROVAL'
 
 test.use({ orcaAppExtraEnv: { [APPROVAL_ENV]: 'allow' } })
-
-type LoginSite = { origin: string; posts: () => number; close: () => Promise<void> }
-
-const LOGIN_FORM = `<form method="post" action="/session">
-<label>Username <input name="username" autocomplete="username"></label>
-<label>Password <input type="password" name="password" autocomplete="current-password"></label>
-<button type="submit">Sign in</button></form>`
-
-async function startLoginSite(expected: string): Promise<LoginSite> {
-  let posts = 0
-  const server: Server = createServer((request, response) => {
-    if (request.method === 'POST' && request.url === '/session') {
-      posts += 1
-      let body = ''
-      request.on('data', (chunk: Buffer) => (body += chunk.toString('utf8')))
-      request.on('end', () => {
-        const form = new URLSearchParams(body)
-        if (form.get('username') === USERNAME && form.get('password') === expected) {
-          response.writeHead(303, { location: '/home' }).end()
-          return
-        }
-        response
-          .writeHead(200, { 'content-type': 'text/html' })
-          .end(`<!doctype html><title>Sign in</title><p>Wrong password</p>${LOGIN_FORM}`)
-      })
-      return
-    }
-    if (request.url === '/home') {
-      response.writeHead(200, { 'content-type': 'text/html' }).end('<h1>Welcome</h1>')
-      return
-    }
-    response
-      .writeHead(200, { 'content-type': 'text/html' })
-      .end(
-        `<!doctype html><title>Sign in</title>${LOGIN_FORM}<script>console.log('login page ready')</script>`
-      )
-  })
-  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
-  const address = server.address()
-  const port = typeof address === 'object' && address ? address.port : 0
-  return {
-    origin: `http://127.0.0.1:${port}`,
-    posts: () => posts,
-    close: () => new Promise((resolve) => server.close(() => resolve()))
-  }
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
-/** Reads a child object's string field, or '' when the shape is not there. */
-function stringField(value: unknown, key: string): string {
-  return isRecord(value) && typeof value[key] === 'string' ? value[key] : ''
-}
-
-type CliRun = { code: number; stdout: string; stderr: string; json: unknown }
-
-function countSecrets(text: string): number {
-  return SECRETS.reduce((total, secret) => total + text.split(secret).length - 1, 0)
-}
-
-function filesUnder(dir: string): string[] {
-  const out: string[] = []
-  for (const name of readdirSync(dir)) {
-    const full = path.join(dir, name)
-    const stat = statSync(full, { throwIfNoEntry: false })
-    if (stat?.isDirectory()) {
-      out.push(...filesUnder(full))
-    } else if (stat?.isFile() && stat.size < 50 * 1024 * 1024) {
-      out.push(full)
-    }
-  }
-  return out
-}
 
 test('orca browser login signs in from the vault without the password reaching the agent', async ({
   electronApp,
@@ -112,95 +39,22 @@ test('orca browser login signs in from the vault without the password reaching t
   const siteA = await startLoginSite(GOOD_PASSWORD)
   const siteB = await startLoginSite(GOOD_PASSWORD)
   const siteC = await startLoginSite(SITE_C_EXPECTS)
-  const userDataDir = await electronApp.evaluate(({ app }) => app.getPath('userData'))
-  const appHome = await electronApp.evaluate(({ app }) => app.getPath('home'))
-  const cliHome = mkdtempSync(path.join(os.tmpdir(), 'orca-e2e-cli-home-'))
-  // Why strip ORCA_*: a developer shell inside Orca names the developer's own Orca profile.
-  const cliEnv: NodeJS.ProcessEnv = Object.fromEntries(
-    Object.entries(process.env).filter(
-      ([key]) => !key.startsWith('ORCA_') && key !== 'ELECTRON_RUN_AS_NODE'
-    )
-  )
-  Object.assign(cliEnv, {
-    HOME: cliHome,
-    ORCA_USER_DATA_PATH: userDataDir,
-    // Any launch the CLI attempts must start this build, never an installed Orca.
-    ORCA_APP_EXECUTABLE: resolveElectronExecutable(process.cwd()),
-    ORCA_APP_EXECUTABLE_NEEDS_APP_ROOT: '1'
-  })
-  const transcript: string[] = []
-  const cli = (args: string[]): Promise<CliRun> =>
-    new Promise((resolve) => {
-      execFile(
-        process.execPath,
-        [path.join(process.cwd(), 'out', 'cli', 'index.js'), ...args],
-        { cwd: seededRepoPath, env: cliEnv, maxBuffer: 20 * 1024 * 1024, timeout: 120_000 },
-        (error, stdout, stderr) => {
-          transcript.push(`$ orca ${args.join(' ')}\n${stdout}\n${stderr}`)
-          let json: unknown = null
-          try {
-            json = JSON.parse(stdout)
-          } catch {
-            json = null
-          }
-          const code = error && typeof error.code === 'number' ? error.code : error ? 1 : 0
-          resolve({ code, stdout, stderr, json })
-        }
-      )
-    })
-  const resultOf = (run: CliRun): Record<string, unknown> => {
-    const result = isRecord(run.json) ? run.json.result : null
-    if (!isRecord(result)) {
-      throw new Error(`no JSON result (exit ${run.code}):\n${run.stdout}\n${run.stderr}`)
-    }
-    return result
-  }
-  const errorCodeOf = (run: CliRun): string =>
-    `${run.stdout}\n${run.stderr}`.match(/browser_password_[a-z_]+/)?.[0] ?? ''
-  const openTab = async (url: string): Promise<string> => {
-    const page = String(
-      resultOf(await cli(['tab', 'create', '--url', url, '--json'])).browserPageId
-    )
-    await cli(['wait', '--page', page, '--load', 'load', '--json'])
-    return page
-  }
-  const refOf = async (page: string, role: string, name: string): Promise<string> => {
-    const run = await cli(['snapshot', '--page', page, '--interactive', '--json'])
-    const refs = resultOf(run).refs
-    const ref = Object.entries(isRecord(refs) ? refs : {}).find(
-      ([, el]) => stringField(el, 'role') === role && stringField(el, 'name') === name
-    )?.[0]
-    if (!ref) {
-      throw new Error(`no ${role} "${name}" in snapshot:\n${run.stdout}`)
-    }
-    return `@${ref}`
-  }
-  const fieldValue = async (page: string, name: string): Promise<string> => {
-    const run = await cli([
-      'get',
-      '--page',
-      page,
-      '--what',
-      'value',
-      '--element',
-      await refOf(page, 'textbox', name),
-      '--json'
-    ])
-    return JSON.stringify(resultOf(run))
-  }
+  const {
+    cli,
+    resultOf,
+    errorCodeOf,
+    openTab,
+    refOf,
+    fieldValue,
+    transcript,
+    userDataDir,
+    appHome,
+    cliHome
+  } = await createAgentCli(electronApp, seededRepoPath)
 
   try {
-    // Seed the vault the way Settings > Passwords > Add does.
-    for (const [site, password] of [
-      [siteA.origin, GOOD_PASSWORD],
-      [siteC.origin, SAVED_WRONG_PASSWORD]
-    ]) {
-      const added = await orcaPage.evaluate(
-        (args) => window.api.browserPasswords.addEntry({ browserProfileId: 'default', ...args }),
-        { site, username: USERNAME, password, note: '' }
-      )
-      expect(added).toEqual({ ok: true })
-    }
+    await seedVaultLogin(orcaPage, siteA.origin, GOOD_PASSWORD)
+    await seedVaultLogin(orcaPage, siteC.origin, SAVED_WRONG_PASSWORD)
 
     // 1. login --submit signs in.
     const pageA1 = await openTab(`${siteA.origin}/login`)
@@ -265,17 +119,20 @@ test('orca browser login signs in from the vault without the password reaching t
     await cli(['click', '--page', pageA2, '--element', submitRef, '--json'])
     await cli(['wait', '--page', pageA2, '--text', 'Welcome', '--json'])
     expect(siteA.posts()).toBe(2)
-    // A new document: script is allowed again.
-    const evalAfter = await cli([
-      'eval',
-      '--page',
-      pageA2,
-      '--expression',
-      'document.title',
-      '--json'
-    ])
-    expect(errorCodeOf(evalAfter)).toBe('')
-    expect(evalAfter.code).toBe(0)
+    // A new document: script is allowed again, once Orca has checked it is not the filled one.
+    await expect
+      .poll(async () => {
+        const run = await cli([
+          'eval',
+          '--page',
+          pageA2,
+          '--expression',
+          'document.title',
+          '--json'
+        ])
+        return `${run.code} ${errorCodeOf(run)}`
+      })
+      .toBe('0 ')
     await cli(['network', '--page', pageA2, '--json'])
     await cli(['console', '--page', pageA2, '--json'])
 

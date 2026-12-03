@@ -31,7 +31,11 @@ function installReplyHandlers(): void {
   }
   replyHandlersInstalled = true
   const channels = BROWSER_PASSWORDS_GUEST_CHANNELS
-  for (const channel of [channels.agentFillResult, channels.agentProbeResult]) {
+  for (const channel of [
+    channels.agentFillResult,
+    channels.agentProbeResult,
+    channels.agentDocumentResult
+  ]) {
     ipcMain.on(channel, (event, payload: unknown) => {
       const handle = agentGuests.get(event.sender.id)
       // Why the top frame only: an iframe on the page must not answer for the page.

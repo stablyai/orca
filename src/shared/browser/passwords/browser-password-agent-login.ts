@@ -115,3 +115,6 @@ export type BrowserPasswordAgentFillResult = {
 /** What the preload reports while main waits for a submitted agent login's verdict. */
 export type BrowserPasswordAgentChallengeProbe = { requestId: string }
 export type BrowserPasswordAgentChallengeProbeResult = { requestId: string; challenge: boolean }
+/** Sent when a tab that once had an agent login fill shows a document again (back/forward cache). */
+export type BrowserPasswordAgentDocumentQuery = { requestId: string }
+export type BrowserPasswordAgentDocumentReply = { requestId: string; vaultFilled: boolean }
