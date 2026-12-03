@@ -131,7 +131,7 @@ export function isBotGroupHomeFolderWorkspace(
   if (!orchestration) {
     return false
   }
-  return new BotGroupStore(orchestration.db)
+  return new BotGroupStore(orchestration)
     .list()
     .some((group) => group.folderWorkspaceId === folderWorkspaceId)
 }
@@ -185,7 +185,7 @@ export class BotGroupRuntime {
   >()
 
   constructor(readonly runtime: OrcaRuntimeService) {
-    this.store = new BotGroupStore(runtime.getOrchestrationDb().db)
+    this.store = new BotGroupStore(runtime.getOrchestrationDb())
   }
 
   /** Readers re-read; open rooms of `groupId` only, when it is given (a change inside one room). */

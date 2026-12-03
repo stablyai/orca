@@ -4,8 +4,7 @@ import type { GitWorktreeInfo } from '../../../shared/worktree/types'
 import {
   listVisibleWorktreeGraphSharedStrict,
   listWorktreeGraph,
-  listWorktrees,
-  listWorktreesSharedStrictAllowingTrueEmpty
+  listWorktrees
 } from '../../git/worktrees/catalog/worktree-scan-cache'
 import { peekWorktreeCatalog } from './repo-worktree-catalog-owner'
 import {
@@ -21,6 +20,7 @@ import {
 import { resolveGitRouteForHost } from '../../providers/execution-host-provider-dispatch'
 import { areWorktreePathsEqual } from '../../git/worktrees/catalog/worktree-path-comparison'
 import { WorktreeCatalogUnavailableError } from '../../../shared/worktree/catalog/worktree-catalog-availability'
+import { listRegisteredWorktreeCatalog } from './worktree-catalog-scan-availability'
 
 type LocalRepoWorktreeListOptions = {
   wslDistro?: string
@@ -62,7 +62,7 @@ export async function listRepoWorktreesForDetectedScan(
   repo: Repo,
   options?: LocalRepoWorktreeListOptions
 ): Promise<GitWorktreeInfo[]> {
-  return listRoutedRepoWorktrees(repo, options, listWorktreesSharedStrictAllowingTrueEmpty)
+  return listRoutedRepoWorktrees(repo, options, listRegisteredWorktreeCatalog)
 }
 
 function assertLocalGitRoute(repo: Repo): void {

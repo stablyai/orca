@@ -4,6 +4,7 @@ import { constants as fsConstants } from 'node:fs'
 import { access } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { getAppEnvironment, hasAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
+import { isBunCompiledExecutable } from '../../../shared/runtime/bun-compiled-executable'
 import { removeChromiumDisabledSessionBus } from '../../pty/shell-startup/chromium-session-bus-env'
 import { trackRustNativeDaemonLaunch } from '../../telemetry/rust-native-daemon-telemetry'
 import {
@@ -13,6 +14,12 @@ import {
   type WorkerEntryLayout
 } from '../../worker-threads/worker-thread-entry-path'
 import { resolveLinuxRustDaemonScopeCommand } from '../executable-host/linux/linux-rust-daemon-scope'
+import {
+  getMacDaemonBundleRoot,
+  materializeMacRustDaemonBundle,
+  requiresMacSignedTerminalHostBundle
+} from '../executable-host/macos/macos-daemon-bundle'
+import { retireOtherMacDaemonCopies } from '../executable-host/macos/macos-daemon-bundle-retirement'
 import { launchMacRustDaemonViaLaunchd } from '../executable-host/macos/macos-rust-daemon-launchd'
 import { DaemonClient } from '../transport/client/daemon-client'
 import { terminateLaunchedDaemonChild } from './daemon-launched-child'
@@ -51,15 +58,48 @@ export function rustDaemonCandidates(
 }
 
 export async function resolveRustDaemonBinary(): Promise<string | null> {
-  // Default ON on macOS, Linux, and Windows (`ORCA_USE_RUST_DAEMON=0` kill switch).
-  const enabled = process.env.ORCA_USE_RUST_DAEMON !== '0'
-  if (!enabled) {
+  const bunCompiledExecutable = isBunCompiledExecutable()
+  // Standalone orcad ships without node-pty, so Rust is its only terminal host.
+  const useRustDaemon = process.env.ORCA_USE_RUST_DAEMON ?? (bunCompiledExecutable ? '1' : '0')
+  if (useRustDaemon !== '1') {
     trackRustNativeDaemonLaunch({
       daemon: 'terminal_host',
       outcome: 'fallback_node',
       reason: 'disabled_env'
     })
     return null
+  }
+  if (
+    requiresMacSignedTerminalHostBundle({
+      platform: process.platform,
+      terminalHostBinOverride: process.env.ORCA_TERMINAL_HOST_BIN,
+      bunCompiledExecutable,
+      packaged: hasAppEnvironment() && getAppEnvironment().isPackaged()
+    })
+  ) {
+    // Packaged macOS must run the signed `Orca Terminal Host.app` bundle (matching Orca.app's
+    // CFBundleIdentifier and designated requirement) so launchd preserves TCC grants without re-prompting.
+    const controller = new AbortController()
+    const timer = setTimeout(() => controller.abort(), 10_000)
+    try {
+      const root = getMacDaemonBundleRoot(getAppEnvironment().getPath('userData'))
+      const bundle = await materializeMacRustDaemonBundle(root, controller.signal)
+      void retireOtherMacDaemonCopies(root, bundle.directory)
+      return bundle.execPath
+    } catch (error) {
+      console.warn(
+        '[daemon] failed to materialize signed macOS Rust terminal host bundle; falling back to Node:',
+        error
+      )
+      trackRustNativeDaemonLaunch({
+        daemon: 'terminal_host',
+        outcome: 'fallback_node',
+        reason: 'relocation_failed'
+      })
+      return null
+    } finally {
+      clearTimeout(timer)
+    }
   }
   const binName = process.platform === 'win32' ? 'orca-terminal-host.exe' : 'orca-terminal-host'
   const mode = process.platform === 'win32' ? fsConstants.F_OK : fsConstants.X_OK
@@ -183,7 +223,6 @@ async function spawnAndWaitForRustDaemon(
   return { child, client, shutdown: () => terminateLaunchedDaemonChild(child) }
 }
 
-/** Launcher for `native/orca-terminal-host` (default ON on macOS/Linux; opt-in on Windows). */
 export async function tryLaunchRustDaemon(
   params: RustDaemonLaunchParams,
   resolvedBinPath?: string | null
@@ -231,6 +270,8 @@ export async function tryLaunchRustDaemon(
       }
       return { child: null, client: launchdResult.client, shutdown: launchdResult.shutdown }
     }
+    // On packaged macOS, do not fall through to a bare spawn that would lose update-safe TCC attribution.
+    return null
   }
 
   if (process.platform === 'linux') {

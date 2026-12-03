@@ -120,7 +120,12 @@ export function useActivityInboxActions(inputs: Inputs) {
 
   const markAllRead = useCallback(() => {
     const { threadActions, unreadItemRows, itemsByBot, entries, keepListed } = ref.current
-    keepListed(entries.filter(isActivityInboxEntryUnread).map((entry) => entry.key))
+    // Only rows this reads: a gone row or a to-do would come back under Unreads still unread.
+    keepListed(
+      entries
+        .filter((entry) => isActivityInboxEntryNews(entry) && isActivityInboxEntryUnread(entry))
+        .map((entry) => entry.key)
+    )
     threadActions.markAllThreadsRead()
     markBotItemEntriesRead(unreadItemRows, itemsByBot)
   }, [])

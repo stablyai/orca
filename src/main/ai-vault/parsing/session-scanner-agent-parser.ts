@@ -19,6 +19,7 @@ import { parseMuseSessionFile } from '../scanners/muse/session-scanner-muse-pars
 import { splitOpenCodeSqliteCandidate } from '../../../shared/agent-session/lifecycle/provider-handles/opencode-sqlite-session-path'
 import { parseJcodeSessionFile } from '../scanners/jcode/session-scanner-jcode-parser'
 import { parseKiroSessionFile } from '../scanners/kiro/session-scanner-kiro-parser'
+import { parseDshSessionFile } from '../scanners/dsh/session-scanner-dsh-parser'
 import {
   isKiroV3SessionManifestPath,
   parseKiroV3SessionFile
@@ -103,7 +104,13 @@ export async function parseAgentSessionFile(
         messages
       )
     case 'antigravity':
-      return parseAntigravitySessionFile(candidate.file, platform, messages)
+      return parseAntigravitySessionFile(
+        candidate.file,
+        platform,
+        messages,
+        signal,
+        onSkippedRecords
+      )
     case 'copilot':
       return parseCopilotSessionFile(candidate.file, platform, messages)
     case 'cursor':
@@ -169,5 +176,7 @@ export async function parseAgentSessionFile(
       return isKiroV3SessionManifestPath(candidate.file.path)
         ? parseKiroV3SessionFile(candidate.file, platform, messages, onSkippedRecords, signal)
         : parseKiroSessionFile(candidate.file, platform, messages, onSkippedRecords, signal)
+    case 'dsh':
+      return parseDshSessionFile(candidate.file, platform, messages, signal, onSkippedRecords)
   }
 }

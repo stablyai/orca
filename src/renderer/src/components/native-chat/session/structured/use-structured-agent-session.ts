@@ -167,7 +167,6 @@ export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) 
     enabled: providerVisible
   })
 
-  const commandWrite = useStructuredAgentSessionCommandWrite(sessionId, write)
   const agentName = structuredAgentLabel(agent)
   const sending = sends.pending.some((entry) => entry.phase === 'sending')
   // What the host refuses a rewind behind; a command's own hold is the runner's below.
@@ -210,23 +209,24 @@ export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) 
     journalEpoch: state.epoch,
     support: threadGoalSupport,
     reported: reportedThreadGoal,
-    mutate,
+    write,
+    capturePresentation,
     send,
     agent
   })
-  const editTransport = useQueuedMessageEditTransport(target, sessionId, write)
   const queuedController = useStructuredAgentSessionQueuedMessages({
     ...transportState,
     enabled: queueCapability === 'supported' && transportState.fence !== null,
     hasPendingPrompt: prompts.length > 0,
     isWorking,
+    steerInterrupts: sessionSupport.steerInterrupts,
     stopping: stopControl.stopping,
     transcriptShown: messages.length > 0,
     // Hidden from the transcript, a queue send on its way reads as sending among the cards.
     sending: sends.pending,
     composerScopeKey: args.composerScopeKey,
     mutate,
-    editTransport,
+    editTransport: useQueuedMessageEditTransport(target, sessionId, write),
     admit,
     capturePresentation
   })
@@ -252,7 +252,7 @@ export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) 
       sends: sends.pending,
       items: () => stateRef.current.items,
       onClearSent: transcript.contextClear.onClearSent,
-      send: commandWrite
+      send: useStructuredAgentSessionCommandWrite(sessionId, write)
     }),
     journalItems: transcript.transcriptItems,
     /** The live tail's rows, while an older window may show instead. */
