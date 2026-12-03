@@ -4,6 +4,10 @@ import type { NativeChatMessage } from '../../../../../../shared/native-chat/nat
 
 export const NATIVE_CHAT_INITIAL_LIMIT = 300
 export const NATIVE_CHAT_PAGE = 200
+/** A return may fetch this many older pages to restore its bookmark or fill a sparse tail. */
+export const NATIVE_CHAT_RESTORE_MAX_PAGES = 3
+/** Bound runaway paging beyond any expected session size. */
+export const NATIVE_CHAT_HISTORY_JUMP_MAX_PAGES = 1000
 
 /** Only applied moves history older; superseded belongs to a newer read generation. */
 export type NativeChatOlderPageResult =

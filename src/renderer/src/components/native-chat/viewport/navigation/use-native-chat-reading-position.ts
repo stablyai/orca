@@ -1,6 +1,8 @@
 import { useCallback, useContext, useEffect, useLayoutEffect, useRef } from 'react'
 import type { HistoryJumpResult } from './use-native-chat-history-jump'
 import { nativeChatRowDrawnAbove } from '../virtualization/use-native-chat-viewport-align'
+import { NATIVE_CHAT_RESTORE_MAX_PAGES } from '../history/native-chat-pagination'
+export { NATIVE_CHAT_RESTORE_MAX_PAGES } from '../history/native-chat-pagination'
 import {
   KEPT_TRANSCRIPTS_PER_TAB,
   NativeChatViewTabContext,
@@ -11,12 +13,6 @@ import {
 // Why: a chat view released while hidden comes back where its reader left off, not at the end.
 // A newer read generation can supersede the first page while the chat's read owner reactivates.
 const MAX_RESTORE_ATTEMPTS = 5
-/**
- * Older pages (200 rows each) a return reads to reach its bookmark; one deeper opens at the end, so a switch never
- * replays a long chat's history.
- */
-export const NATIVE_CHAT_RESTORE_MAX_PAGES = 3
-
 export type NativeChatReadingPosition = { messageId: string; offset: number }
 
 /**

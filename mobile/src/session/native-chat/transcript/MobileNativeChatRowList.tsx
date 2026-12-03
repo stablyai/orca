@@ -29,8 +29,6 @@ type Props = Pick<
 > & {
   tail: MobileNativeChatTailFollow
   rowKeys: MobileNativeChatRowKeys
-  /** With a header, the row below it anchors the native list's visible content. */
-  hasHeader: boolean
   pinchGesture: LegacyComposedGesture
   /** The answer card's state, for the rows that would repeat its question. */
   promptCardState: 'shown' | 'folded' | null
@@ -82,7 +80,7 @@ function MobileNativeChatRows(props: Props): ReactElement {
         scrollEventThrottle={32}
         onContentSizeChange={tail.pinToTailAfterContentResize}
         onLayout={tail.pinToTail}
-        maintainVisibleContentPosition={mobileNativeChatRowAnchor(props.hasHeader)}
+        maintainVisibleContentPosition={mobileNativeChatRowAnchor()}
         ListHeaderComponent={header ?? undefined}
         ListFooterComponent={footer ?? undefined}
         ListEmptyComponent={emptyStateView ?? undefined}

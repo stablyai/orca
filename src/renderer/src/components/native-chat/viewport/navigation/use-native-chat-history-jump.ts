@@ -3,9 +3,8 @@
 import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react'
 import type { NativeChatRailItem } from '../rail/native-chat-message-rail-items'
 import type { NativeChatOlderPageResult } from '../history/native-chat-pagination'
-
-/** Bound runaway paging beyond any expected session size. */
-export const NATIVE_CHAT_HISTORY_JUMP_MAX_PAGES = 1000
+import { NATIVE_CHAT_HISTORY_JUMP_MAX_PAGES } from '../history/native-chat-pagination'
+export { NATIVE_CHAT_HISTORY_JUMP_MAX_PAGES } from '../history/native-chat-pagination'
 
 /** A rail pick, or the subagent a view shows, whose spawn may sit in older history. */
 export type NativeChatHistoryJumpTarget =

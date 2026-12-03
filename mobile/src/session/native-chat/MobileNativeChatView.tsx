@@ -189,18 +189,19 @@ export function MobileNativeChatView({
       : (ask ?? permission ?? question ?? collapsedPrompt ?? awaitingInput) != null,
     send: onSend
   })
+  const sendQueued = offlineQueue.send
   const handleSend = useCallback(
     async (...send: Parameters<typeof onSend>): Promise<boolean> => {
       // Retire the previous notice before this action can report a new one.
       onClearSendError?.()
-      const accepted = await offlineQueue.send(...send)
+      const accepted = await sendQueued(...send)
       if (!accepted) {
         return false
       }
       jumpToTail()
       return true
     },
-    [offlineQueue.send, onClearSendError, jumpToTail]
+    [sendQueued, onClearSendError, jumpToTail]
   )
 
   // A bot card's answer: a card answer on hosts that take one, else typed.
@@ -389,7 +390,7 @@ export function MobileNativeChatView({
                           onScroll,
                           layoutKey
                         }}
-                        {...{ header, hasHeader: hasMore === true, onNearTop: loadEarlierNearTop }}
+                        {...{ header, onNearTop: loadEarlierNearTop }}
                         rows={turns.listMessages}
                         runs={turns.presentation.workRuns.heads}
                         roots={disclosures.roots}
