@@ -33,23 +33,26 @@ export function readSentSessionRequestPublication(
 
 export function noteSentSessionRequestMailNudged(
   db: OrchestrationDb,
-  { callerFingerprint, requestId }: SentSessionRequestReceiptKey
+  { callerFingerprint, requestId }: SentSessionRequestReceiptKey,
+  publication: string
 ): void {
   db.db
     .prepare(
       `UPDATE sent_session_request_publications SET mail_nudged = 1
-       WHERE caller_fingerprint = ? AND request_id = ? AND mail_nudged = 0`
+       WHERE caller_fingerprint = ? AND request_id = ? AND publication = ? AND mail_nudged = 0`
     )
-    .run(callerFingerprint, requestId)
+    .run(callerFingerprint, requestId, publication)
 }
 
 export function retireSentSessionRequestPublication(
   db: OrchestrationDb,
-  { callerFingerprint, requestId }: SentSessionRequestReceiptKey
+  { callerFingerprint, requestId }: SentSessionRequestReceiptKey,
+  publication: string
 ): void {
   db.db
     .prepare(
-      `DELETE FROM sent_session_request_publications WHERE caller_fingerprint = ? AND request_id = ?`
+      `DELETE FROM sent_session_request_publications
+       WHERE caller_fingerprint = ? AND request_id = ? AND publication = ?`
     )
-    .run(callerFingerprint, requestId)
+    .run(callerFingerprint, requestId, publication)
 }

@@ -36,8 +36,11 @@ export function replayAcceptedSend(
     replayNudge.kind === 'messages' && (params.type === 'question' || params.type === 'handoff')
       ? resumeSentSessionRequest(db, mutationReceiptKey)
       : undefined
-  if (!recovery?.mailNudged) {
-    replayMutationNudge(runtime, replayNudge)
+  const notify = () => replayMutationNudge(runtime, replayNudge)
+  if (recovery) {
+    recovery.notify(notify)
+  } else {
+    notify()
   }
   const settled =
     params.type === 'worker_done' ? settledDispatchId(replayedMutationReceipt) : undefined
@@ -46,5 +49,5 @@ export function replayAcceptedSend(
     runtime.notifyMessageArrived(target.to, target.type)
   }
   followThroughWorkerReport(runtime, db, settled)
-  return { receipt: recovery ? recovery.finish(receipt, true) : receipt }
+  return { receipt: recovery ? recovery.finish(receipt) : receipt }
 }

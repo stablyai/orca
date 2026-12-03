@@ -32,29 +32,33 @@ const SentSessionRequestPublicationSchema = lazyZodSchema(() =>
 )
 
 type SentSessionRequestRecovery = {
-  mailNudged: boolean
-  finish: (receipt: unknown, mailNudged: boolean) => Promise<unknown>
+  notify: (nudge: () => void) => void
+  finish: (receipt: unknown) => Promise<unknown>
 }
 
 export function stageSentSessionRequest(
   db: OrchestrationDb,
   key: SentSessionRequestReceiptKey | undefined,
   publication: SentSessionRequestPublication | undefined
-): SentSessionRequestRecovery['finish'] | undefined {
+): SentSessionRequestRecovery | undefined {
   if (!publication) {
     return undefined
   }
   if (key) {
     try {
-      recordSentSessionRequestPublication(db, key, JSON.stringify(publication))
-      return sentSessionRequestRecovery(db, key, publication, false).finish
+      const stored = { publication: JSON.stringify(publication), mailNudged: false }
+      recordSentSessionRequestPublication(db, key, stored.publication)
+      return sentSessionRequestRecovery(db, key, publication, stored)
     } catch (error) {
       logPublicationFailure(error)
     }
   }
-  return async (receipt) => {
-    await publishSentSessionRequest(publication)
-    return receipt
+  return {
+    notify: (nudge) => nudge(),
+    finish: async (receipt) => {
+      await publishSentSessionRequest(publication)
+      return receipt
+    }
   }
 }
 
@@ -69,7 +73,7 @@ export function resumeSentSessionRequest(
     const saved = readSentSessionRequestPublication(db, key)
     if (saved) {
       const publication = SentSessionRequestPublicationSchema.parse(JSON.parse(saved.publication))
-      return sentSessionRequestRecovery(db, key, publication, saved.mailNudged)
+      return sentSessionRequestRecovery(db, key, publication, saved)
     }
   } catch (error) {
     logPublicationFailure(error)
@@ -81,22 +85,41 @@ function sentSessionRequestRecovery(
   db: OrchestrationDb,
   key: SentSessionRequestReceiptKey,
   publication: SentSessionRequestPublication,
-  mailNudged: boolean
+  stored: { publication: string; mailNudged: boolean }
 ): SentSessionRequestRecovery {
+  let notified = stored.mailNudged
+  let retryPending = false
+  const noteNotification = () => {
+    try {
+      noteSentSessionRequestMailNudged(db, key, stored.publication)
+    } catch (error) {
+      logPublicationFailure(error)
+    }
+  }
   return {
-    mailNudged,
-    finish: async (receipt, newlyNudged) => {
+    notify: (nudge) => {
+      if (notified) {
+        return
+      }
+      nudge()
+      notified = true
+      if (retryPending) {
+        noteNotification()
+      }
+    },
+    finish: async (receipt) => {
       const result = await receipt
       try {
         if ((await publishSentSessionRequest(publication)) === 'settled') {
-          retireSentSessionRequestPublication(db, key)
+          retireSentSessionRequestPublication(db, key, stored.publication)
           return result
-        }
-        if (newlyNudged && !mailNudged) {
-          noteSentSessionRequestMailNudged(db, key)
         }
       } catch (error) {
         logPublicationFailure(error)
+      }
+      retryPending = true
+      if (notified && !stored.mailNudged) {
+        noteNotification()
       }
       const nudge = messageReplayNudge(result)
       return nudge ? attachMutationReplayNudge(result, nudge) : result

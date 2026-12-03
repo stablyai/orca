@@ -245,4 +245,41 @@ it('keeps one passive sender row per accepted question or handoff across replay 
   expect(continued.items.slice(after.items.length)).toMatchObject([
     { body: { kind: 'status', sentSessionRequest: { subject: 'Continue the review' } } }
   ])
+
+  const waiting = Promise.withResolvers<void>()
+  const release = Promise.withResolvers<void>()
+  const append = chat.host.appendAgentStart.bind(chat.host)
+  const appendFailure = new Error('Journal temporarily unavailable')
+  vi.spyOn(chat.host, 'appendAgentStart')
+    .mockRejectedValueOnce(appendFailure)
+    .mockImplementationOnce(async (...args) => {
+      waiting.resolve()
+      await release.promise
+      return append(...args)
+    })
+    .mockRejectedValueOnce(appendFailure)
+  const reused = { ...receiptKey, requestId: 'reused_receipt' }
+  await expect(send(reused.requestId, question)).resolves.toMatchObject({ ok: true })
+  const stale = send(reused.requestId, question)
+  await waiting.promise
+  const replacement = { ...question, subject: 'Review the replacement' }
+  try {
+    db.db
+      .prepare(
+        `UPDATE mutation_receipts SET updated_at = '2000-01-01'
+         WHERE caller_fingerprint = ? AND request_id = ?`
+      )
+      .run(reused.callerFingerprint, reused.requestId)
+    await expect(send('prunes_receipts', { ...question, type: 'status' })).resolves.toMatchObject({
+      ok: true
+    })
+    expect(readSentSessionRequestPublication(db, reused)).toBeUndefined()
+    await expect(send(reused.requestId, replacement)).resolves.toMatchObject({ ok: true })
+  } finally {
+    release.resolve()
+    await stale
+  }
+  expect(readSentSessionRequestPublication(db, reused)?.publication).toContain(replacement.subject)
+  await expect(send(reused.requestId, replacement)).resolves.toMatchObject({ ok: true })
+  expect(readSentSessionRequestPublication(db, reused)).toBeUndefined()
 })

@@ -77,11 +77,10 @@ export function sendPointToPointMessage(args: {
   const processIncarnation = isDispatchMutationMessageType(messageType)
     ? resolveProcessIncarnation()
     : undefined
-  let mailNudged = false
   const commitMessage = (): {
     receipt: unknown
     nudge: () => void
-    finish?: ReturnType<typeof stageSentSessionRequest>
+    finishPublication?: (receipt: unknown) => Promise<unknown>
   } => {
     const dispatch = dispatchId ? db.getDispatchContextById(dispatchId) : undefined
     const quotedTaskId = parseMessageTaskId(params.payload)
@@ -208,13 +207,13 @@ export function sendPointToPointMessage(args: {
     }
     const receipt = withReportWarnings({ message: exposeMessage(msg) })
     const publication = prepareSentSessionRequest(runtime, msg.to_handle, sentSessionRequest, msg)
-    const finish = stageSentSessionRequest(db, mutationReceiptKey, publication)
+    const staged = stageSentSessionRequest(db, mutationReceiptKey, publication)
+    const notify = () => runtime.notifyMessageArrived(msg.to_handle, msg.type)
     return {
-      ...recordReceiptForPostCommitNudge(recordMutationReceipt, receipt, () => {
-        runtime.notifyMessageArrived(msg.to_handle, msg.type)
-        mailNudged = true
-      }),
-      finish
+      ...recordReceiptForPostCommitNudge(recordMutationReceipt, receipt, () =>
+        staged ? staged.notify(notify) : notify()
+      ),
+      finishPublication: staged?.finish
     }
   }
   // Wake the Run only after worker_done mail, settlement and replay receipt commit atomically.
@@ -230,11 +229,7 @@ export function sendPointToPointMessage(args: {
   } else {
     committed.nudge()
   }
-  const { receipt, finish } = committed
-  return {
-    receipt,
-    ...(finish ? { finishPublication: (result) => finish(result, mailNudged) } : {})
-  }
+  return committed
 }
 
 type LifecycleRefusal = {
