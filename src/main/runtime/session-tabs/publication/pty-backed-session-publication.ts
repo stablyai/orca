@@ -200,7 +200,7 @@ export abstract class OrcaRuntimeWithPublishPtyBackedMobileSessionTerminal exten
     for (const worktreeId of Array.from(
       this.mobileSessionTabsByWorktree.worktreeIdsForPty(ptyId)
     )) {
-      this.touchMobileSessionTabsForWorktree(worktreeId, options)
+      this.touchMobileSessionTabsForWorktree(worktreeId, { ...options, terminalOnly: true })
     }
   }
 }

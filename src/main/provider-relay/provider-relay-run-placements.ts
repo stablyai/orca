@@ -7,11 +7,14 @@ import { takeProviderRelayFrontPin } from './provider-relay-front-pins'
 const placements = new Map<string, AgentSessionRunPlacementLaunch>()
 
 /** No entry means the run started in this app (relaying unavailable, or another provider). */
-export function takeProviderRelayRunPlacement(chatKey: string): AgentSessionRunPlacementLaunch {
+export function takeProviderRelayRunPlacement(
+  chatKey: string,
+  spawnToken?: string
+): AgentSessionRunPlacementLaunch {
   const placement = placements.get(chatKey) ?? { kind: 'direct' }
   placements.delete(chatKey)
   // A launch that never reached the relay (a direct or pooled start) leaves no pin behind.
-  takeProviderRelayFrontPin(chatKey)
+  takeProviderRelayFrontPin(spawnToken === undefined ? chatKey : { chatKey, spawnToken })
   // The new run replaces the one any earlier ask was about.
   forgetProviderRelayRunVerdict(chatKey)
   return placement
@@ -35,4 +38,12 @@ export function noteProviderRelayRunPlacement(
     const { pid, startedAtMs } = identity
     placements.set(chatKey, { kind: 'relayed', relayId, daemon: { instance, pid, startedAtMs } })
   }
+}
+
+/** A launch whose run placement its caller knows already (a chat joining a shared agent). */
+export function setProviderRelayRunPlacement(
+  chatKey: string,
+  placement: AgentSessionRunPlacementLaunch
+): void {
+  placements.set(chatKey, placement)
 }

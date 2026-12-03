@@ -256,6 +256,7 @@ export type MessageRow = {
   sender_pane_key: string | null
   answer_sender_snapshot?: string | null
   reply_to?: string | null
+  whole_offer_operation_id: string | null
   pointer_enter_pending?: number
   pointer_pty_id?: string | null
   pointer_process_incarnation?: string | null

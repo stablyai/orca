@@ -95,8 +95,15 @@ describe('the model-wait notice', () => {
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the watch reads only these fields.
       item: async (_sessionId, itemId) => ({ itemId, body }) as unknown as AgentJournalRenderItem
     }
+    const wakes: { handle: string; type: string }[] = []
     const watch = new ChatWorkerModelWait(
-      { getDb: () => db, notify: () => {}, isWaitingForMail: () => false },
+      {
+        getDb: () => db,
+        notify: (to, type) => {
+          wakes.push({ handle: to, type })
+        },
+        isWaitingForMail: () => false
+      },
       journal
     )
     watch.observe(SESSION, 'working')
@@ -104,29 +111,24 @@ describe('the model-wait notice', () => {
     await vi.advanceTimersByTimeAsync(0)
 
     const mail = () => db.getUnreadRunMailbox(run.id, 100, ['escalation', 'status'])
-    // The retry is told at once, as a notice.
-    const [retrying] = mail()
-    expect(mail()).toHaveLength(1)
-    expect(retrying).toMatchObject({ from_handle: handle, type: 'status', priority: 'normal' })
-    expect(JSON.parse(retrying.payload ?? '{}')).toEqual({
-      taskId,
-      dispatchId,
-      handle,
-      modelWait: 'retrying',
-      lastSeen: expected
-    })
-    expect(lastSeenField(retrying.body)).toBe(expected)
-    expectOnlySanitized([retrying.body, retrying.payload ?? ''], inside, past)
+    // The retry is recorded passively on the dispatch without inserting mail or waking the coordinator.
+    expect(mail()).toHaveLength(0)
+    expect(wakes).toEqual([])
+    const dispatchRow = db.getDispatchContextById(dispatchId)
+    expect(dispatchRow?.progress_note).toBe(`Retrying the model API: ${expected}`)
+    expect(dispatchRow?.progress_updated_at).toEqual(expect.any(String))
+    expectOnlySanitized([dispatchRow?.progress_note ?? ''], inside, past)
 
-    // Ten quiet minutes later the wait itself goes up as an escalation, with the same retry line.
+    // Ten quiet minutes later the wait itself goes up as a waking escalation, with the same retry line.
     await vi.advanceTimersByTimeAsync(10 * MINUTE)
     const later = mail()
-    expect(later).toHaveLength(2)
-    const waiting = later.find((message) => message.id !== retrying.id)
+    expect(later).toHaveLength(1)
+    const [waiting] = later
     if (!waiting) {
       throw new Error('no waiting notice')
     }
     expect(waiting).toMatchObject({ from_handle: handle, type: 'escalation', priority: 'high' })
+    expect(wakes).toEqual([{ handle: `run:${run.id}`, type: 'escalation' }])
     expect(JSON.parse(waiting.payload ?? '{}')).toEqual({
       taskId,
       dispatchId,

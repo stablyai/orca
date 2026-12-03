@@ -5,6 +5,9 @@ import type { RuntimeBrowserCommandHost } from '../commands/browser-command-cont
 import type { BrowserTabSplitDirection } from '../../../../shared/browser/workspaces/browser-tab-split-direction'
 import type { BrowserTabCreateRequest } from '../../../../shared/browser/workspaces/browser-tab-create-request'
 
+// Covers placement probe (15s) + browser.tabCreate (15s) + snapshot refresh (15s) + materialization (8s).
+const CLIENT_HOSTED_TAB_CREATE_TIMEOUT_MS = 60_000
+
 export async function createBrowserTabInRenderer(
   host: Pick<RuntimeBrowserCommandHost, 'getAuthoritativeWindowId'>,
   url: string,
@@ -15,7 +18,9 @@ export async function createBrowserTabInRenderer(
   requestedPageId?: string,
   /** Used only when `worktreeId` is unset and no workspace is active in the renderer. */
   fallbackWorktreeId?: string,
-  split?: { direction: BrowserTabSplitDirection; fromTabId?: string }
+  split?: { direction: BrowserTabSplitDirection; fromTabId?: string },
+  /** Opens a paired server's This-device tab beside this client-hosted page instead of locally. */
+  clientHostedSourcePageId?: string
 ): Promise<{ browserPageId: string }> {
   const windowId = host.getAuthoritativeWindowId()
   const desktop = getRuntimeDesktopSurface()
@@ -29,6 +34,7 @@ export async function createBrowserTabInRenderer(
     sessionPartition,
     activate,
     ...(fallbackWorktreeId ? { fallbackWorktreeId } : {}),
+    ...(clientHostedSourcePageId ? { clientHostedSourcePageId } : {}),
     ...(split ? { split: split.direction, splitFromTabId: split.fromTabId } : {})
   }
   const reply = await desktop.requestRenderer<{
@@ -39,7 +45,7 @@ export async function createBrowserTabInRenderer(
     channel: 'browser:requestTabCreate',
     replyChannel: 'browser:tabCreateReply',
     payload: request,
-    timeoutMs: 10_000,
+    timeoutMs: clientHostedSourcePageId ? CLIENT_HOSTED_TAB_CREATE_TIMEOUT_MS : 10_000,
     timeoutMessage: 'Tab creation timed out'
   })
   if (reply.error) {

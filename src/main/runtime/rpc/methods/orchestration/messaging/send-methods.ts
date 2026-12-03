@@ -5,10 +5,9 @@ import {
   dispatchReportMailbox,
   isDispatchReportType
 } from '../../../../orchestration/workers/reports/dispatch-report-mailbox'
-import { orchestrationSkillRecoveryData } from '../../../../../../shared/orchestration/orchestration-rpc-contract'
 import { SendParams } from './send-params'
 import { isDispatchMutationMessageType } from '../../../../../../shared/rpc-contract/orchestration/orchestration-params'
-import { assertSendParamsDeliverable } from './send-params-checks'
+import { assertSendParamsDeliverable, assertSendRecipient } from './send-params-checks'
 import { resolveMessageRun } from '../routing'
 import {
   assertDispatchMailboxDeliverable,
@@ -41,6 +40,7 @@ import {
   passHeldWorkerMail,
   settledDispatchId
 } from './settled-worker-follow-through'
+import { recordWorkerStatusNoteIfOwnCoordinator } from './worker-status-note'
 
 export const ORCHESTRATION_SEND_METHODS = [
   defineOrchestrationMethod({
@@ -59,15 +59,11 @@ export const ORCHESTRATION_SEND_METHODS = [
     handler: withPeerMailSend(async (params, context) => {
       const {
         runtime,
-        legacyCoordinatorRunId,
         revalidateLegacyCoordinator,
         orchestrationCompatibilityCallerAuthority,
         recordMutationReceipt,
-        markWorkerDoneMutationEffectFree,
         orchestrationCaller,
-        orchestrationCompatibilityEvidence,
-        orchestrationMutation,
-        signal
+        orchestrationCompatibilityEvidence
       } = context
       const db = runtime.getOrchestrationDb()
       const from = params.from ?? 'unknown'
@@ -104,7 +100,7 @@ export const ORCHESTRATION_SEND_METHODS = [
           senderPaneKey,
           remoteAttachment,
           processIncarnation: processIncarnation(),
-          signal
+          signal: context.signal
         })
       }
 
@@ -137,13 +133,7 @@ export const ORCHESTRATION_SEND_METHODS = [
             : undefined
         to = reporting ? dispatchReportMailbox(db, reporting) : `run:${routing.run.id}`
       }
-      if (!to) {
-        throw new OrchestrationError(
-          'run_required',
-          'No recipient or active Dispatch Run could be resolved. No effects were applied.',
-          orchestrationSkillRecoveryData()
-        )
-      }
+      assertSendRecipient(to, routing)
 
       // `--to dispatch:<id> --item <n>`: new work for that item, which only a follow-up can take.
       const { forItem, params: forParams } = splitForItem(to, params)
@@ -195,6 +185,13 @@ export const ORCHESTRATION_SEND_METHODS = [
         sendWarnings.length > 0 ? { ...receipt, warnings: sendWarnings } : receipt
 
       if (!isGroupAddress(to)) {
+        const passiveNote = recordWorkerStatusNoteIfOwnCoordinator(
+          { db, dispatchId: routing.dispatchId, finished: Boolean(finished), from, senderPaneKey },
+          { to, params, forItem, recordMutationReceipt, withSendWarnings }
+        )
+        if (passiveNote) {
+          return passiveNote
+        }
         let addressedDispatchId = to.startsWith('dispatch:')
           ? to.slice('dispatch:'.length)
           : undefined
@@ -205,18 +202,13 @@ export const ORCHESTRATION_SEND_METHODS = [
         assertFollowUpForItem(forItem, !federatedTarget)
         // Federated targets perform their own liveness check before relaying.
         if (addressedDispatchId && !federatedTarget) {
-          const plan = planWorkerFollowUp(db, addressedDispatchId, params.type ?? 'status')
+          const plan = planWorkerFollowUp(db, addressedDispatchId, params)
           assertFollowUpForItem(forItem, plan?.kind === 'start')
           // Only a settled worker awaits; mail to a working one stays synchronous until it is inserted.
           const followUp =
             plan?.kind === 'start'
               ? await startWorkerFollowUp({
-                  ctx: {
-                    runtime,
-                    orchestrationCompatibilityEvidence,
-                    orchestrationCaller,
-                    orchestrationMutation
-                  },
+                  ctx: context,
                   db,
                   plan,
                   from,
@@ -277,11 +269,11 @@ export const ORCHESTRATION_SEND_METHODS = [
           dispatchId: routing.dispatchId,
           messageRunId,
           senderPaneKey,
-          legacyCoordinatorRunId,
+          legacyCoordinatorRunId: context.legacyCoordinatorRunId,
           resolveProcessIncarnation: processIncarnation,
           revalidateLegacyCoordinator,
           recordMutationReceipt,
-          markWorkerDoneMutationEffectFree,
+          markWorkerDoneMutationEffectFree: context.markWorkerDoneMutationEffectFree,
           withSendWarnings: (sent) =>
             finished?.receipt(withSendWarnings(sent)) ?? withSendWarnings(sent)
         })
@@ -305,7 +297,7 @@ export const ORCHESTRATION_SEND_METHODS = [
         senderPaneKey,
         senderRunId: routing.run?.id,
         explicitRunId: params.run,
-        legacyCoordinatorRunId,
+        legacyCoordinatorRunId: context.legacyCoordinatorRunId,
         revalidateLegacyCoordinator,
         recordMutationReceipt,
         withSendWarnings

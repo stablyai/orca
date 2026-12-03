@@ -13,7 +13,7 @@ import type {
   BrowserWebAuthnAccountResponse
 } from '../../../shared/browser/prompts/browser-webauthn-account'
 import type {
-  BrowserPagePromptRequest,
+  BrowserLocalPagePrompt,
   BrowserPagePromptResponse,
   BrowserPagePromptResult
 } from '../../../shared/browser/prompts/browser-page-prompt'
@@ -77,8 +77,8 @@ export const browserGuestRegistrationAndDownloadsApi = {
   },
   respondWebAuthnAccount: (response: BrowserWebAuthnAccountResponse): Promise<boolean> =>
     ipcRenderer.invoke('browser:respondWebAuthnAccount', response),
-  onPagePromptRequest: (callback: (request: BrowserPagePromptRequest) => void): (() => void) => {
-    const listener = (_event: Electron.IpcRendererEvent, request: BrowserPagePromptRequest): void =>
+  onPagePromptRequest: (callback: (request: BrowserLocalPagePrompt) => void): (() => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, request: BrowserLocalPagePrompt): void =>
       callback(request)
     ipcRenderer.on('browser:page-prompt-requested', listener)
     return () => ipcRenderer.removeListener('browser:page-prompt-requested', listener)

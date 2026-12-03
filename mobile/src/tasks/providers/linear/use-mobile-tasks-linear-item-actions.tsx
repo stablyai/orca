@@ -1,3 +1,4 @@
+import { triggerError } from '../../../platform/haptics/haptics'
 import type { GithubReplyMergeActionsModel } from '../../item-detail/use-mobile-tasks-github-reply-merge-actions'
 import { useCallback } from 'react'
 import type { DetailComment, LinearIssueChild } from '../../mobile-tasks-provider-detail-types'
@@ -73,6 +74,7 @@ export function useMobileTasksLinearItemActions<
             : current
         )
       } catch (err) {
+        triggerError()
         setError(err instanceof Error ? err.message : 'Failed to add Linear comment')
       } finally {
         finish()
@@ -161,6 +163,7 @@ export function useMobileTasksLinearItemActions<
             : current
         )
       } catch (err) {
+        triggerError()
         setError(err instanceof Error ? err.message : 'Failed to create Linear sub-issue')
       } finally {
         finish()
