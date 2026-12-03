@@ -60,6 +60,10 @@ export function prepareLocalWorkerSend<P extends { to?: string; type?: string; p
 ):
   | { params: P; routing: MessageRouting; finishedReceipt?: <T extends object>(receipt: T) => T }
   | undefined {
+  // Let recipient validation diagnose a missing Dispatch before binding an attachment to it.
+  if (routing.dispatchId && !routing.dispatch && !routing.run && !params.to) {
+    return undefined
+  }
   const finished = finishedWorkerDispatch(db, sender, routing, params.type)
   if (finished && params.type === 'worker_done') {
     refuseStaleWorkerDone(db, sender, finished)
