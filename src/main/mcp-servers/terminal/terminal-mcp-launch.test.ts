@@ -361,7 +361,15 @@ describe('the host list in an agent terminal', () => {
     const hostFolder = await hostList()
     const input = launch('claude', "cd '/work/sub dir' && claude --resume sess-1")
     const { command, pane } = await withTerminalMcpServers(input, { relay, hostFolder })
-    expect(command).toMatch(/^cd '\/work\/sub dir' && claude '--mcp-config=[^']+' --resume sess-1$/)
+    const prefix = "cd '/work/sub dir' && "
+    expect(command?.startsWith(prefix)).toBe(true)
+    const parsed = tokenizeStartupCommand(command?.slice(prefix.length) ?? '', 'posix')
+    expect(parsed.ok && parsed.tokens).toEqual([
+      'claude',
+      expect.stringMatching(/^--mcp-config=.+[/\\]claude-[0-9a-f]+\.json$/),
+      '--resume',
+      'sess-1'
+    ])
     expect(pane?.fingerprint).toEqual(expect.any(String))
     expect(pane?.launchFile).toMatch(/^claude-[0-9a-f]+\.json$/)
   })

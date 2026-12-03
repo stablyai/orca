@@ -33,6 +33,14 @@ const LEGACY_SPECS: Record<SingleSignal, LegacySpec> = {
     marker: '❯',
     quietAnchor: '\x1b[?2004h'
   },
+  'doubao-composer-ready': {
+    markerAnchors: [{ enter: 'Ask Doubao to do anything', exit: '\x1b[?2004l' }],
+    marker: new RegExp(
+      ` · ${SGR_RUN}[^·\x1b\r\n]{1,48}${SGR_RUN} · ${SGR_RUN}(?:[a-z]:|[~/])`,
+      'i'
+    ),
+    quietAnchor: null
+  },
   'claude-composer-prompt': {
     markerAnchors: [{ enter: '\x1b[?2031h', exit: '\x1b[?2031l' }],
     marker: '❯\u00a0',
@@ -165,6 +173,7 @@ const TOKENS = [
   '❯\u00a0',
   '╭',
   '? for shortcuts',
+  'Ask Doubao to do anything\r\nmodel · high · C:\\workspace',
   '────────\x1b[0m\r\n> plan mode: on\r\n────────',
   '────────\r\n❯',
   'plain text without escapes ',
@@ -191,6 +200,7 @@ const ALL_SINGLE_SIGNALS: readonly SingleSignal[] = [
   'render-cursor-after-bracketed-paste',
   'grok-composer-prompt',
   'dsh-composer-prompt',
+  'doubao-composer-ready',
   'claude-composer-prompt',
   'zcode-composer-prompt',
   'antigravity-composer-prompt',
