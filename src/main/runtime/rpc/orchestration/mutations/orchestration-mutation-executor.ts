@@ -4,7 +4,8 @@ import {
 } from '../../../../../shared/orchestration/orchestration-rpc-contract'
 import {
   beginAtomicWorkerReceipt,
-  openMutationReceiptAccess
+  openMutationReceiptAccess,
+  readTerminalPromptBindingHash
 } from './orchestration-mutation-admission'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import type { OrchestrationEntryCaller } from '../../../orchestration/addressing/orchestration-caller-identity'
@@ -72,13 +73,18 @@ export class OrchestrationMutationExecutor {
     invoke: (mutation?: DurableMutationInvocation) => unknown,
     callerFingerprintOverride?: string,
     /** The resolved caller; its identity joins the payload so another caller cannot replay it. */
-    caller?: OrchestrationEntryCaller
+    caller?: OrchestrationEntryCaller,
+    requireExistingAdmission: boolean | (() => boolean) = false,
+    receiptAttempted?: () => void
   ): Promise<unknown> {
     const requestId = request.orchestrationRequestId
     // A retry after a possibly delivered timeout must replay or join; absence may mean eviction.
-    const requireExisting = isReplayOnlyRequest(request)
+    const requireExisting = () =>
+      (typeof requireExistingAdmission === 'function'
+        ? requireExistingAdmission()
+        : requireExistingAdmission) || isReplayOnlyRequest(request)
     if (!requestId || !isDurableMutation(request.method, params)) {
-      if (requireExisting) {
+      if (requireExisting()) {
         throw retryNotReplayable(requestId, 'route_keeps_no_receipt')
       }
       return await invoke()
@@ -88,7 +94,7 @@ export class OrchestrationMutationExecutor {
       request.method,
       params,
       requestId,
-      requireExisting,
+      requireExisting(),
       callerFingerprintOverride
     )
     const stableParams = replayStableCallerParams(this.runtime, params, caller, request.method)
@@ -125,7 +131,7 @@ export class OrchestrationMutationExecutor {
     const promptBindingChanged =
       recordedPromptBindingHash !== null &&
       recordedPromptBindingHash !==
-        this.readTerminalPromptBindingHash((params as { terminal: string }).terminal)
+        readTerminalPromptBindingHash(this.runtime, (params as { terminal: string }).terminal)
     const payloadHash = existingPromptReceipt
       ? existingPromptReceipt.payload_hash
       : isPromptMutation
@@ -150,11 +156,13 @@ export class OrchestrationMutationExecutor {
         return attachMutationReceipt(await active.promise, requestId, true)
       }
     }
+    const requireExistingAtBegin = requireExisting()
+    receiptAttempted?.()
     const begun = existingPromptReceipt
       ? { disposition: existingPromptReceipt.state, row: existingPromptReceipt }
       : atomicWorkerAcceptance
-        ? beginAtomicWorkerReceipt(db, identity, requireExisting)
-        : db.beginMutationReceipt(identity, { requireExisting })
+        ? beginAtomicWorkerReceipt(db, identity, requireExistingAtBegin)
+        : db.beginMutationReceipt(identity, { requireExisting: requireExistingAtBegin })
     const resumedPendingWorkerDone =
       begun.disposition === 'pending' &&
       isResumablePendingWorkerDone(request.method, params, begun.row.receipt)
@@ -298,15 +306,6 @@ export class OrchestrationMutationExecutor {
     }
   }
 
-  // Gone or unreadable prompt terminals count as changed bindings.
-  private readTerminalPromptBindingHash(handle: string): string | null {
-    try {
-      return hashCanonical(this.runtime.getTerminalPromptRequestBinding(handle))
-    } catch {
-      return null
-    }
-  }
-
   getLocalAuthenticatedCallerFingerprint(): string {
     return this.runtime.getOrchestrationDb().getOrCreateLocalMutationCallerFingerprint()
   }
@@ -317,11 +316,10 @@ const executorsByRuntime = new WeakMap<OrcaRuntimeService, OrchestrationMutation
 export function getOrchestrationMutationExecutor(
   runtime: OrcaRuntimeService
 ): OrchestrationMutationExecutor {
-  const existing = executorsByRuntime.get(runtime)
-  if (existing) {
-    return existing
+  let executor = executorsByRuntime.get(runtime)
+  if (!executor) {
+    executor = new OrchestrationMutationExecutor(runtime)
+    executorsByRuntime.set(runtime, executor)
   }
-  const executor = new OrchestrationMutationExecutor(runtime)
-  executorsByRuntime.set(runtime, executor)
   return executor
 }

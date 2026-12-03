@@ -42,6 +42,7 @@ export function sendPointToPointMessage(args: {
   legacyCoordinatorRunId: string | undefined
   resolveProcessIncarnation: () => string | undefined
   revalidateLegacyCoordinator: (() => string) | undefined
+  revalidateWorkerLifecycle?: () => void
   recordMutationReceipt: ((receipt: unknown) => void) | undefined
   markWorkerDoneMutationEffectFree: (() => void) | undefined
   withSendWarnings: SendReceipt
@@ -68,6 +69,8 @@ export function sendPointToPointMessage(args: {
     ? resolveProcessIncarnation()
     : undefined
   const commitMessage = (): { receipt: unknown; nudge: () => void } => {
+    // Routing may yield; fence known revocation again in the synchronous commit section.
+    args.revalidateWorkerLifecycle?.()
     const dispatch = dispatchId ? db.getDispatchContextById(dispatchId) : undefined
     const quotedTaskId = parseMessageTaskId(params.payload)
     // A report names its Task by its Dispatch; an earlier Task of the follow-up chain is relabelled before anything reads it.
@@ -185,7 +188,10 @@ export function sendPointToPointMessage(args: {
                 ? { next: WORKER_DONE_RECORDED_NEXT }
                 : {})
             }
-          : { message: exposeMessage(msg) }
+          : {
+              message: exposeMessage(msg),
+              ...(args.revalidateWorkerLifecycle ? { lifecycle: reconciled } : {})
+            }
       )
       return recordReceiptForPostCommitNudge(recordMutationReceipt, receipt, () =>
         runtime.notifyMessageArrived(msg.to_handle, msg.type)
@@ -201,8 +207,8 @@ export function sendPointToPointMessage(args: {
     markWorkerDoneMutationEffectFree?.()
   }
   const committed =
-    messageType === 'worker_done'
-      ? db.commitWorkerDoneMessageMutation(commitMessage)
+    messageType === 'worker_done' || (messageType === 'heartbeat' && args.revalidateWorkerLifecycle)
+      ? db.commitLifecycleMessageMutation(commitMessage)
       : commitMessage()
   if (params.interrupt) {
     interruptRunningChatWorkerTurnAndNudge(db, to, committed.nudge)

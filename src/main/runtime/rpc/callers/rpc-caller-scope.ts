@@ -1,12 +1,17 @@
 /** Transport stamps proven scope; unstamped calls are local desktop/owner CLI. Non-owner methods require an explicitly granted permission. */
 import { MOBILE_RPC_METHOD_ALLOWLIST } from '../server/runtime-rpc-mobile-method-allowlist'
 import type { RpcMethodPermission, RuntimeDeviceGrant } from './rpc-method-permission'
+import {
+  isWorkerLifecycleMethod,
+  type WorkerLifecycleAdmission
+} from './worker-lifecycle-admission-contract'
 
 export type RpcCallerScope =
   | { kind: 'owner' }
   /** Delegated phones inherit at most their paired desktop's scope, which never includes pairing-admin. */
   | { kind: 'mobile'; delegated?: boolean }
   | { kind: 'runtime-paired'; grants: readonly RuntimeDeviceGrant[] }
+  | { kind: 'worker-lifecycle'; admission: WorkerLifecycleAdmission }
 
 export const OWNER_RPC_CALLER_SCOPE: RpcCallerScope = { kind: 'owner' }
 
@@ -27,6 +32,11 @@ export function denyRpcMethodForCaller(
   methodName: string,
   permission: RpcMethodPermission | undefined
 ): string | null {
+  if (scope.kind === 'worker-lifecycle') {
+    return isWorkerLifecycleMethod(methodName)
+      ? null
+      : `Method '${methodName}' is not available to a worker lifecycle caller`
+  }
   if (scope.kind === 'mobile') {
     if (!MOBILE_RPC_METHOD_ALLOWLIST.has(methodName)) {
       return `Method '${methodName}' is not available to mobile clients`

@@ -182,12 +182,13 @@ export async function spawnAndPublishSession(
   onPublished(opts.sessionId, session.isAlive)
   const token = session.attachClient(opts.streamClient)
   attachSessionInputViewer(session, opts.streamClient)
+  opts.workerLifecycle?.attach(session, subprocess)
   if (opts.startupNotice && opts.command) {
     session.startupIngress.accept(opts.startupNotice)
   }
 
   const startupCommandWritten =
-    Boolean(opts.command) && !subprocess.startupCommandDeliveredInShellArgs
+    Boolean(opts.command) && !subprocess.startupCommandDeliveredInShellArgs && !opts.workerLifecycle
   // Distinguish absent from undelivered commands; log only length because command text may contain credentials.
   try {
     deps.reportReadinessEvent?.('startup-command-delivery', {

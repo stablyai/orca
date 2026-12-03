@@ -19,6 +19,8 @@ import { applyTerminalImageEnvironment } from './terminal-image-environment'
 import type { TerminalMcpPaneLaunch } from '../../../mcp-servers/terminal/terminal-mcp-launch'
 import { withSpawnTerminalMcpServers } from '../../../mcp-servers/terminal/terminal-mcp-spawn-step'
 import { planClaudeRootLaunch } from '../../../../shared/agent-launch/permissions/claude-root-bypass-launch'
+import { captureWorkerLifecycleLaunch } from '../../../pty/worker-lifecycle/worker-lifecycle-pending-launch'
+import { SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV } from '../../../../shared/agent-launch/startup/setup-agent-sequencing'
 
 type TrustInput = Parameters<typeof applyAgentWorkspaceTrustToSpawn>[0]
 
@@ -45,6 +47,7 @@ export type PtySpawnLaunchOptionsInput = {
   /** Window only: the renderer validated cwd; a daemon re-validates it in its own process. */
   prevalidatedCwd?: string
   isDaemonHostSpawn: boolean
+  workerLifecycleSupported?: boolean
   preAdoptedStablePane: boolean
   isNewSession: boolean
   codexRuntime: CodexAccountSelectionTarget['runtime']
@@ -162,11 +165,29 @@ export async function assemblePtySpawnLaunchOptions(input: PtySpawnLaunchOptions
     cwd: input.cwd
   })
   const command = noDaemonLaunch ? await noDaemonLaunch : launchCommand
+  const decorateCommand = (text: string): string =>
+    !connectionId && inlineImagesEnabled && !input.envToDelete.includes('KITTY_WINDOW_ID')
+      ? withCodexStartupImageCommand(text, shell)
+      : text
   if (command !== undefined) {
-    spawnOptions.command =
-      !connectionId && inlineImagesEnabled && !input.envToDelete.includes('KITTY_WINDOW_ID')
-        ? withCodexStartupImageCommand(command, shell)
-        : command
+    spawnOptions.command = decorateCommand(command)
+    if (launchAgent === 'codex' && input.cwd) {
+      spawnOptions.workerLifecycle = await captureWorkerLifecycleLaunch({
+        command,
+        shell,
+        shellOverride: effectiveShellOverride,
+        env,
+        envToDelete: input.envToDelete,
+        cwd: input.cwd,
+        executesOnThisHost: !connectionId && input.codexRuntime !== 'wsl',
+        freshTerminal: input.isNewSession && !input.preAdoptedStablePane,
+        customWrapper: env[SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV] !== undefined,
+        supportedOwner: input.workerLifecycleSupported === true,
+        sessionId: input.sessionId,
+        paneKey: input.paneKey,
+        decorateCommand
+      })
+    }
   }
   if (rootLaunch) {
     spawnOptions.startupNotice = rootLaunch.notice
@@ -176,6 +197,10 @@ export async function assemblePtySpawnLaunchOptions(input: PtySpawnLaunchOptions
   }
   if (args.startupCommandDelivery !== undefined) {
     spawnOptions.startupCommandDelivery = args.startupCommandDelivery
+  }
+  if (spawnOptions.workerLifecycle) {
+    spawnOptions.commandDelivery = 'provider'
+    spawnOptions.startupCommandDelivery = 'shell-ready'
   }
   if (launchAgent) {
     spawnOptions.launchAgent = launchAgent

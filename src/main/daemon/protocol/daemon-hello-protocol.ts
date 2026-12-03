@@ -21,6 +21,8 @@ export type DaemonEndpointIdentity = {
   appVersion?: string
   spawnerExecPath?: string
   providerSpawn?: true
+  /** Fresh local macOS PTYs only; never inferred from the daemon protocol version. */
+  workerLifecycle?: true
   /** Serves the relay RPCs (v63+); absent on Windows until agents can be tied to the daemon. */
   providerRelay?: true
   /** Honors `relaySpawn`'s `keep` and sends `relayKept` lines on attach. */

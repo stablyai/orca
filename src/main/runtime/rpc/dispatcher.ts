@@ -233,7 +233,8 @@ export class RpcDispatcher {
       request,
       params,
       caller,
-      context.signal
+      context.signal,
+      context.callerScope
     )
     if (compatibility.handled) {
       return compatibility.result
@@ -262,6 +263,9 @@ export class RpcDispatcher {
       context,
       legacyCoordinator,
       (callerFingerprint, mutation) => {
+        if (context.callerScope?.kind === 'worker-lifecycle') {
+          context.callerScope.admission.assertActive()
+        }
         const legacyCoordinatorRunId = legacyCoordinator?.revalidate()
         return runWithActiveRpcCaller(
           context.caller,
@@ -270,7 +274,14 @@ export class RpcDispatcher {
               ...context,
               authenticatedCallerFingerprint:
                 mutation?.identity.callerFingerprint ?? callerFingerprint,
-              recordMutationReceipt: mutation?.recordReceipt,
+              recordMutationReceipt: mutation
+                ? (receipt) => {
+                    if (context.callerScope?.kind === 'worker-lifecycle') {
+                      context.callerScope.admission.validateResponse?.(receipt)
+                    }
+                    mutation.recordReceipt(receipt)
+                  }
+                : undefined,
               markWorkerDoneMutationEffectFree: mutation?.markWorkerDoneEffectFree,
               markMutationEffectPossible: mutation?.markEffectPossible,
               checkpointMutationReceipt: mutation?.checkpointReceipt,

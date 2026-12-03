@@ -46,6 +46,7 @@ import { withRolldownThreadLimit } from '../../tool-invocation/rolldown-thread-l
 import { withDevRolldownRuntimeEnv } from './dev-rolldown-runtime-env.mjs'
 import { copyPrivateTree } from '../../artifact-storage/reflink-copy/space-sharing-copy.mjs'
 import { buildDevSwiftCliHelpers } from '../../native-build/macos/swift-cli-helper-macos.mjs'
+import * as workerLifecycle from '../../native-build/macos/build-worker-lifecycle-macos.mjs'
 import { prepareStandaloneDevMenuBar } from './dev-menu-bar.mjs'
 import * as menuBar from '../../native-build/macos/build-menu-bar-macos.mjs'
 import {
@@ -205,11 +206,12 @@ function prepareMacDevElectronApp() {
 
   const title = process.env.ORCA_DEV_DOCK_TITLE || 'Orca: dev'
   const identityKey = process.env.ORCA_DEV_INSTANCE_KEY || repoRoot
+  const lifecycleBuildIdentity = workerLifecycle.workerLifecycleBuildIdentity()
   // v11 stabilizes Info.plist/cdhash; ignored stale marker fields permit schema narrowing without another bump.
   const bundleLayoutVersion = 'stable-cdhash-dock-name-from-bundle-dir-v11'
   const hash = createHash('sha1')
     .update(
-      `${sourceAppPath}\0${electronVersion ?? ''}\0${title}\0${identityKey}\0${bundleLayoutVersion}\0${process.env.ORCA_DEV_MENU_BAR_HELPER === '1' ? menuBar.menuBarBuildIdentity(repoRoot) : ''}`
+      `${sourceAppPath}\0${electronVersion ?? ''}\0${title}\0${identityKey}\0${bundleLayoutVersion}\0${lifecycleBuildIdentity}\0${process.env.ORCA_DEV_MENU_BAR_HELPER === '1' ? menuBar.menuBarBuildIdentity(repoRoot) : ''}`
     )
     .digest('hex')
     .slice(0, 12)
@@ -230,12 +232,14 @@ function prepareMacDevElectronApp() {
       sourceAppPath,
       electronVersion,
       bundleLayoutVersion,
+      lifecycleBuildIdentity,
       plistPatches: [...getDevBundlePlistPatches(), ...getDevHelperPlistPatches()]
     },
     null,
     2
   )
   const executablePath = path.join(appPath, 'Contents', 'MacOS', 'Electron')
+  const lifecycleHelperPath = path.join(appPath, 'Contents', 'MacOS', 'orca-worker-lifecycle')
   // Require Chromium resources to avoid blank crash; optional swiftc keyboard helper only degrades keyboard behavior when absent.
   const chromiumResourcePath = path.join(
     appPath,
@@ -249,7 +253,8 @@ function prepareMacDevElectronApp() {
     chromiumResourcePath,
     path.join(appPath, 'Contents', 'MacOS', 'orca-keyboard-layout'),
     path.join(appPath, 'Contents', 'MacOS', 'orca-process-footprint'),
-    path.join(appPath, 'Contents', 'MacOS', 'orca-socket-owner')
+    path.join(appPath, 'Contents', 'MacOS', 'orca-socket-owner'),
+    lifecycleHelperPath
   ]
 
   function copiedAppIsUsable() {
@@ -260,6 +265,7 @@ function prepareMacDevElectronApp() {
       if (readFileSync(markerPath, 'utf8') !== expectedMarker) {
         return false
       }
+      workerLifecycle.verifyWorkerLifecycleHelper(lifecycleHelperPath)
     } catch {
       return false
     }
@@ -345,6 +351,7 @@ function prepareMacDevElectronApp() {
   }
 
   buildDevSwiftCliHelpers(path.join(appPath, 'Contents', 'MacOS'))
+  const lifecycleHelperReady = workerLifecycle.buildDevWorkerLifecycleHelper(lifecycleHelperPath)
   let menuBarReady = true
   try {
     // Opt-in: dev versions use the in-process icon unless a rollout file turns the helper on.
@@ -360,7 +367,7 @@ function prepareMacDevElectronApp() {
   // Re-sign after copy/plist edits or macOS rejects notification registration (UNErrorDomain 1); signing failure stays nonfatal for dev.
   let signed = true
   try {
-    execFileSync('/usr/bin/codesign', ['--force', '--deep', '--sign', '-', appPath])
+    workerLifecycle.signDevBundleWithWorkerLifecycleHelper(appPath, lifecycleHelperReady)
   } catch (error) {
     signed = false
     console.warn(
@@ -368,7 +375,7 @@ function prepareMacDevElectronApp() {
     )
   }
   // Write reuse marker only after signing: otherwise unsigned cache permanently loses notifications/stable Keychain identity; retry copying next launch instead.
-  if (signed && menuBarReady) {
+  if (signed && menuBarReady && lifecycleHelperReady) {
     writeFileSync(markerPath, expectedMarker, 'utf8')
   }
   touchDevBundle(distDir)

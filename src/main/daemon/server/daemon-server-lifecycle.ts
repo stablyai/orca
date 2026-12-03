@@ -40,6 +40,17 @@ export class DaemonServerLifecycle {
     return this.state === 'running'
   }
 
+  async settleResourceDisposals(resources: Promise<unknown>[]): Promise<void> {
+    const disposed = await Promise.allSettled(resources)
+    const failure = disposed.find((result) => result.status === 'rejected')
+    if (failure) {
+      const error: unknown = failure.reason
+      this.options.log.log('shutdown-dispose-failed', {
+        error: error instanceof Error ? error.message : String(error)
+      })
+    }
+  }
+
   async start(handleConnection: (socket: Socket) => void): Promise<void> {
     return new Promise((resolve, reject) => {
       this.server = createServer(handleConnection)

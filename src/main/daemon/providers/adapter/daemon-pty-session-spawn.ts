@@ -3,19 +3,13 @@ import type {
   PendingDaemonSpawnOperation
 } from './daemon-pty-runtime-state'
 import { reportDaemonPtyCwdVerdict } from '../../observability/daemon-adoption-telemetry-event'
-import {
-  STABLE_PANE_ATTACH_ONLY_DAEMON_PROTOCOL_VERSION,
-  AGENT_SESSION_CLAIM_DAEMON_PROTOCOL_VERSION
-} from '../../protocol/daemon-protocol-version'
+import * as protocol from '../../protocol/daemon-protocol-version'
 import { TerminalKilledError } from './daemon-pty-lifecycle-errors'
 import { DaemonPtySpawnResult } from './daemon-pty-spawn-result'
 import type { DaemonPtySpawnContext } from './daemon-pty-spawn-request'
 import type { ColdRestoreInfo } from '../../history/restoration/terminal-history-cold-restore-info'
 import { mintPtySessionId } from '../../sessions/pty-session-id'
-import {
-  shellPathSupportsPtyStartupBarrier,
-  resolvePtyShellPath
-} from '../../shell-readiness/shell-ready'
+import * as shellReady from '../../shell-readiness/shell-ready'
 import { shellReadyMarkerComesFromLineEditor } from '../../../../shared/terminal/output/shell-ready-marker-timing'
 import { getRecoveredHistorySeedSegments } from '../../history/seed-transfer/terminal-history-seed-segments'
 
@@ -34,6 +28,7 @@ import {
 } from '../../../pty/history/terminal-history'
 import { addWslEnvKeys } from '../../../../shared/shell/wsl/wsl-env'
 import { holdPassiveRestoreOfStoppedWslDistro } from '../wsl/daemon-wsl-passive-restore-hold'
+import { withDaemonWorkerLifecycleSpawn } from './daemon-worker-lifecycle-spawn'
 
 export abstract class DaemonPtySessionSpawn extends DaemonPtySpawnResult {
   // Checked again in doSpawn: retirement can close admission while spawn awaits.
@@ -44,6 +39,10 @@ export abstract class DaemonPtySessionSpawn extends DaemonPtySpawnResult {
   }
 
   async spawn(opts: PtySpawnOptions): Promise<PtySpawnResult> {
+    return withDaemonWorkerLifecycleSpawn(opts, (input) => this.spawnSession(input))
+  }
+
+  private async spawnSession(opts: PtySpawnOptions): Promise<PtySpawnResult> {
     this.assertSpawnAdmission()
     const spawnOpts = this.withHistoryIsolation(opts)
     const sessionId = spawnOpts.sessionId ?? mintPtySessionId(spawnOpts.worktreeId)
@@ -65,9 +64,11 @@ export abstract class DaemonPtySessionSpawn extends DaemonPtySpawnResult {
     }
     try {
       return await this.withHistorySpawnLock(sessionId, () =>
-        this.withDaemonRetry(() =>
-          this.doSpawn({ ...spawnOpts, sessionId }, operation, historyRecovery)
-        )
+        opts.workerLifecycle
+          ? this.doSpawn({ ...spawnOpts, sessionId }, operation, historyRecovery)
+          : this.withDaemonRetry(() =>
+              this.doSpawn({ ...spawnOpts, sessionId }, operation, historyRecovery)
+            )
       )
     } finally {
       if (historyRecovery.freeze) {
@@ -127,7 +128,7 @@ export abstract class DaemonPtySessionSpawn extends DaemonPtySpawnResult {
     this.assertSpawnAdmission()
     if (
       opts.agentSessionEnsure &&
-      this.protocolVersion < AGENT_SESSION_CLAIM_DAEMON_PROTOCOL_VERSION
+      this.protocolVersion < protocol.AGENT_SESSION_CLAIM_DAEMON_PROTOCOL_VERSION
     ) {
       throw new Error('agent_session_claim_unavailable')
     }
@@ -135,7 +136,7 @@ export abstract class DaemonPtySessionSpawn extends DaemonPtySpawnResult {
     // Surviving v30 daemons can accidentally create on attach; reject that result before publishing.
     const attachOnly = opts.attachOnly === true
     const emulateLegacyAttachOnly =
-      attachOnly && this.protocolVersion < STABLE_PANE_ATTACH_ONLY_DAEMON_PROTOCOL_VERSION
+      attachOnly && this.protocolVersion < protocol.STABLE_PANE_ATTACH_ONLY_DAEMON_PROTOCOL_VERSION
     let sessionId = requestedSessionId
     let wslDistro = resolveWslSessionContext({
       cwd: opts.cwd,
@@ -240,9 +241,9 @@ export abstract class DaemonPtySessionSpawn extends DaemonPtySpawnResult {
 
     const effectiveShellPath =
       process.platform !== 'win32' && opts.command
-        ? resolveUnixShellPath(opts.shellOverride || resolvePtyShellPath(opts.env ?? {}))
+        ? resolveUnixShellPath(opts.shellOverride || shellReady.resolvePtyShellPath(opts.env ?? {}))
         : ''
-    const shellReadySupported = shellPathSupportsPtyStartupBarrier(effectiveShellPath)
+    const shellReadySupported = shellReady.shellPathSupportsPtyStartupBarrier(effectiveShellPath)
     const immediateMarker = shellReadyMarkerComesFromLineEditor(effectiveShellPath)
     const context: DaemonPtySpawnContext = {
       // Older daemons also need the existing hint to enable their ready marker.

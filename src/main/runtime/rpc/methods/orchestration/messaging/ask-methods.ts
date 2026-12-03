@@ -40,7 +40,8 @@ export const ORCHESTRATION_ASK_METHODS = [
         signal,
         recordMutationReceipt,
         orchestrationCaller,
-        orchestrationCompatibilityEvidence
+        orchestrationCompatibilityEvidence,
+        callerScope
       }
     ) => {
       // Group addresses cannot select an unambiguous first answerer.
@@ -51,6 +52,8 @@ export const ORCHESTRATION_ASK_METHODS = [
         )
       }
 
+      const workerAdmission =
+        callerScope?.kind === 'worker-lifecycle' ? callerScope.admission : undefined
       const db = runtime.getOrchestrationDb()
       const from = params.from ?? 'unknown'
       // Echo the clamped budget on every return so callers report time actually waited.
@@ -67,9 +70,17 @@ export const ORCHESTRATION_ASK_METHODS = [
       })
       const paneKey = reporter.paneKey ?? undefined
       // A recovered asker's stale handle names no process, so each answer take re-proves the recovery.
-      const callerCurrent = reporter.recovered
-        ? () => reporter.processIncarnation() !== null
-        : undefined
+      const callerCurrent =
+        workerAdmission || reporter.recovered
+          ? () => {
+              try {
+                workerAdmission?.assertActive()
+                return !reporter.recovered || reporter.processIncarnation() !== null
+              } catch {
+                return false
+              }
+            }
+          : undefined
       if (!orchestrationCaller) {
         assertLifecycleCallerIsNotAnotherParty(runtime, {
           from,
@@ -181,7 +192,14 @@ export const ORCHESTRATION_ASK_METHODS = [
           askerHandle: from,
           question: params.question as string,
           options,
-          to
+          to,
+          boundedResponse: workerAdmission !== undefined,
+          beforeCommit: workerAdmission
+            ? (created) => {
+                workerAdmission.assertActive()
+                askedQuestionReceipt(created.message_id, recordMutationReceipt)
+              }
+            : undefined
         })
         question = created.question
         // No one coordinates the Run, or its chat was deleted: its worker is told at once.
@@ -202,7 +220,19 @@ export const ORCHESTRATION_ASK_METHODS = [
         timeoutMs,
         signal,
         recordMutationReceipt,
-        callerCurrent
+        callerCurrent,
+        commitResponse: workerAdmission
+          ? (receipt, messageId) =>
+              db.consumeQuestionResponse({
+                messageId,
+                response: receipt,
+                recordReceipt: recordMutationReceipt,
+                beforeConsume: () => {
+                  workerAdmission.assertActive()
+                  workerAdmission.validateResponse?.(receipt)
+                }
+              })
+          : undefined
       })
     }
   })

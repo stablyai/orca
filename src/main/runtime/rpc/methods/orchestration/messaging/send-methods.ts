@@ -35,11 +35,7 @@ import {
 } from './worker-follow-up'
 import { finishedWorkerSend, refuseFinishedRemoteWorker } from './finished-worker-mail'
 import { relayedDeliveryUnknownWarning, withDeliveryHoldWarning } from './send-delivery-hold'
-import {
-  followThroughWorkerReport,
-  passHeldWorkerMail,
-  settledDispatchId
-} from './settled-worker-follow-through'
+import * as settledWorker from './settled-worker-follow-through'
 import { recordWorkerStatusNoteIfOwnCoordinator } from './worker-status-note'
 
 export const ORCHESTRATION_SEND_METHODS = [
@@ -220,7 +216,7 @@ export const ORCHESTRATION_SEND_METHODS = [
           // The mail started the worker's next turn itself, so nothing holds it; `next` stays last.
           if (followUp?.kind === 'started') {
             if (typeof followUp.receipt.dispatchId === 'string') {
-              passHeldWorkerMail(runtime, db, followUp.receipt.dispatchId)
+              settledWorker.passHeldWorkerMail(runtime, db, followUp.receipt.dispatchId)
             }
             return followUp.receipt
           }
@@ -261,6 +257,10 @@ export const ORCHESTRATION_SEND_METHODS = [
         // Before storing, as arrival does: a waiter the nudge resolves is gone by the time the receipt reads.
         const takenByWaiter = runtime.hasMessageWaiterFor(to, params.type ?? 'status')
         const sent = sendPointToPointMessage({
+          revalidateWorkerLifecycle:
+            context.callerScope?.kind === 'worker-lifecycle'
+              ? context.callerScope.admission.assertActive
+              : undefined,
           params,
           runtime,
           db,
@@ -277,10 +277,10 @@ export const ORCHESTRATION_SEND_METHODS = [
           withSendWarnings: (sent) =>
             finished?.receipt(withSendWarnings(sent)) ?? withSendWarnings(sent)
         })
-        followThroughWorkerReport(
+        settledWorker.followThroughWorkerReport(
           runtime,
           db,
-          params.type === 'worker_done' ? settledDispatchId(sent) : undefined
+          params.type === 'worker_done' ? settledWorker.settledDispatchId(sent) : undefined
         )
         // Read only once the mail is stored: an await before it could let the worker settle and miss it.
         return federatedTarget || params.type === 'worker_done' || params.type === 'heartbeat'

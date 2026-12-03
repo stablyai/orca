@@ -17,7 +17,7 @@ export function typedByOf(context: {
   }
 }): AgentJournalTypedBy | undefined {
   const { caller } = context
-  if (caller?.kind === 'local-cli') {
+  if (caller?.kind === 'local-cli' || caller?.kind === 'worker-lifecycle') {
     return { by: 'agent' }
   }
   if (caller?.kind === 'desktop') {

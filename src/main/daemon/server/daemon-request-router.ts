@@ -1,4 +1,5 @@
 import { parseDaemonLaunchNoteChange } from '../protocol/daemon-launch-note-protocol'
+import type { Socket } from 'node:net'
 import { handleDaemonTerminalKill } from './daemon-terminal-kill'
 import {
   answerExportSessions,
@@ -51,9 +52,11 @@ export class DaemonRequestRouter {
     this.processInspections = new DaemonProcessInspections(options.host)
   }
 
-  async route(clientId: string, request: DaemonRequest): Promise<unknown> {
+  async route(clientId: string, request: DaemonRequest, socket?: Socket): Promise<unknown> {
     const client = this.options.connections.get(clientId)
     switch (request.type) {
+      case 'workerLifecycleControl':
+        throw new Error('Worker lifecycle requests are answered before routing')
       case 'probeProviderCwd':
       case 'spawnProvider':
         throw new Error('Provider requests are answered before routing')
@@ -96,7 +99,7 @@ export class DaemonRequestRouter {
         if (this.handoverExporting) {
           throw new Error('Daemon is retiring for live handover; retry')
         }
-        return this.options.admission.createOrAttach(clientId, request)
+        return this.options.admission.createOrAttach(clientId, request, socket)
       case 'cancelCreateOrAttach':
         return {
           canceled: this.options.preparations.cancel(request.payload.sessionId, {
@@ -229,9 +232,7 @@ export class DaemonRequestRouter {
           retiring = result.retiring === true
           return result
         } finally {
-          if (!retiring) {
-            this.handoverExporting = false
-          }
+          this.handoverExporting = retiring
         }
       }
       case 'shutdown':
