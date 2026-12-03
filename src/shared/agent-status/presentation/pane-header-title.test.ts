@@ -129,7 +129,13 @@ describe('resolvePaneHeaderTitle', () => {
       })
     }
 
-    const shellVariants = ['\u280b pnpm dev', '\u2819 pnpm dev', '\u25d1 pnpm dev', 'pnpm dev']
+    const shellVariants = [
+      '\u280b pnpm dev',
+      '\u2819 pnpm dev',
+      '\u25d1 pnpm dev',
+      '* pnpm dev',
+      'pnpm dev'
+    ]
     for (const oscTitle of shellVariants) {
       expect(
         resolvePaneHeaderTitle({
@@ -338,6 +344,7 @@ describe('resolvePaneHeaderTitle', () => {
     // 6-7. Bare shell titles fall through to folder basename (POSIX and Windows) with shell subLabel.
     const bareShellCases: readonly [string, string][] = [
       ['zsh', 'zsh'],
+      ['\u280b zsh', 'zsh'],
       ['-zsh', 'zsh'],
       ['/bin/bash', 'bash'],
       ['pwsh.exe', 'pwsh'],

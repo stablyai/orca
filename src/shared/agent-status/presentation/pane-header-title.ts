@@ -67,7 +67,7 @@ const FALLBACK_TITLE = 'Terminal'
 const DEFAULT_TERMINAL_TITLE_RE = /^terminal(?: \d+)?$/i
 const WINDOWS_SHELL_EXT_RE = /\.(?:exe|cmd|bat|ps1)$/i
 const LEADING_SHELL_SPINNER_RE =
-  /^[\u2733\u2726\u23F2\u25C7\u270B\u25B2\u2800-\u28FF\u25D0-\u25D3]+\s*/
+  /^(?:[\u2733\u2726\u23F2\u25C7\u270B\u25B2\u2800-\u28FF\u25D0-\u25D3]+\s*|\*\s+)/
 const PROMPT_CLAUSE_SPLIT_RE =
   /(?:[.!?;](?:\s|$)|[\u3002\uFF61\uFF01\uFF1F\uFF1B\n\r\u2028\u2029])/u
 const LEADING_CLAUSE_PUNCT_RE = /^[\s.!?;,\u3002\uFF61\uFF01\uFF1F\uFF1B\n\r\u2028\u2029]+/u
@@ -136,15 +136,18 @@ function resolvePromptTitle(
     : promptFirstClauseTitle(sourceText)
 }
 
+function stripLeadingShellSpinner(oscTitle: string): string {
+  return oscTitle.trim().replace(LEADING_SHELL_SPINNER_RE, '').trim()
+}
+
 function resolveMeaningfulShellOscTitle(
-  oscTitle: string,
+  strippedOscTitle: string,
   defaultTitle: string | undefined
 ): string | null {
-  const stripped = oscTitle.trim().replace(LEADING_SHELL_SPINNER_RE, '').trim()
-  if (!stripped || isNonMeaningfulTerminalTitle(stripped, defaultTitle)) {
+  if (!strippedOscTitle || isNonMeaningfulTerminalTitle(strippedOscTitle, defaultTitle)) {
     return null
   }
-  return stripped
+  return strippedOscTitle
 }
 
 function nonRepeatingSubLabel(
@@ -169,10 +172,13 @@ export function resolvePaneHeaderTitle(sources: PaneHeaderTitleSources): PaneHea
   const defaultTitle = sources.defaultTitle?.trim() || undefined
   const paneOscTitle =
     sources.oscTitle !== undefined ? (sources.oscTitle ?? '') : (status?.terminalTitle ?? '')
+  const normalizedShellOscTitle = stripLeadingShellSpinner(paneOscTitle)
   const folderName = extractFolderName(sources.folderPath)
   const shellLabel =
     extractShellDisplayName(sources.shellName ?? '') ||
-    (isBareShellTitle(paneOscTitle) ? extractShellDisplayName(paneOscTitle) : '')
+    (isBareShellTitle(normalizedShellOscTitle)
+      ? extractShellDisplayName(normalizedShellOscTitle)
+      : '')
 
   const makeResult = (title: string, source: PaneHeaderTitleSource): PaneHeaderTitleResult => ({
     title,
@@ -251,7 +257,7 @@ export function resolvePaneHeaderTitle(sources: PaneHeaderTitleSources): PaneHea
   }
 
   // 6. Meaningful shell title
-  const shellTitle = resolveMeaningfulShellOscTitle(paneOscTitle, defaultTitle)
+  const shellTitle = resolveMeaningfulShellOscTitle(normalizedShellOscTitle, defaultTitle)
   if (shellTitle) {
     return makeResult(shellTitle, 'shell-title')
   }
