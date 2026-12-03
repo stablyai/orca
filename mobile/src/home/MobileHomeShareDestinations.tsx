@@ -1,7 +1,8 @@
 import { memo, useMemo } from 'react'
 import { StyleSheet, Text, View } from 'react-native'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import { takeIncomingShare, type IncomingShare } from '../share/incoming-share'
+import type { IncomingShare } from '../share/incoming-share'
+import { dropIncomingShare } from '../share/incoming-share-app-group-files'
 import { spacing, type } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import type { HomeBotRow } from './bots/home-bot-rows'
@@ -38,7 +39,7 @@ export const MobileHomeShareDestinations = memo(function MobileHomeShareDestinat
             : t('home.share.openChat', 'Open a chat to add this')
         }
         aside={t('home.share.cancel', 'Cancel')}
-        onAsidePress={() => takeIncomingShare()}
+        onAsidePress={dropIncomingShare}
         first
       />
       <View style={styles.shared}>

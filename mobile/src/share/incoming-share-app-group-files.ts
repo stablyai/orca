@@ -1,8 +1,12 @@
 import { Directory, File as FsFile, Paths } from 'expo-file-system'
-import { isSharedStream, type IncomingSharePayload } from './incoming-share'
+import { isSharedStream, takeIncomingShare, type IncomingSharePayload } from './incoming-share'
 
 // A share is read within minutes; older staged copies belong to shares already sent or dropped.
 const STALE_STAGED_SHARE_MS = 60 * 60 * 1000
+
+function stagedSharesRoot(): Directory {
+  return new Directory(Paths.cache, 'incoming-share')
+}
 
 function removeStaleStagedShares(root: Directory, now: number): void {
   if (!root.exists) {
@@ -41,7 +45,7 @@ function stageFile(
 export function moveSharedFilesOutOfAppGroup(
   payloads: readonly IncomingSharePayload[]
 ): IncomingSharePayload[] {
-  const root = new Directory(Paths.cache, 'incoming-share')
+  const root = stagedSharesRoot()
   const stamp = Date.now()
   try {
     removeStaleStagedShares(root, stamp)
@@ -56,4 +60,21 @@ export function moveSharedFilesOutOfAppGroup(
       return payload
     }
   })
+}
+
+/** Drops the pending share and the copies staged for it; no chat will read them. */
+export function dropIncomingShare(): void {
+  const share = takeIncomingShare()
+  if (!share) {
+    return
+  }
+  const root = `${stagedSharesRoot().uri.replace(/\/$/, '')}/`
+  for (const file of share.files) {
+    try {
+      const folder = new FsFile(file.uri).parentDirectory
+      if (folder.uri.startsWith(root)) {
+        folder.delete()
+      }
+    } catch {}
+  }
 }

@@ -10,7 +10,7 @@ import {
   offerIncomingShare,
   type IncomingSharePayload
 } from './incoming-share'
-import { moveSharedFilesOutOfAppGroup } from './incoming-share-app-group-files'
+import { dropIncomingShare, moveSharedFilesOutOfAppGroup } from './incoming-share-app-group-files'
 
 function sameShare(
   left: readonly IncomingSharePayload[],
@@ -46,6 +46,7 @@ async function readNativeShare(): Promise<boolean> {
     if (!share) {
       return false
     }
+    dropIncomingShare()
     offerIncomingShare(share)
     return true
   }
