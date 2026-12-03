@@ -163,12 +163,11 @@ export function createAntigravityWindowsCredentialBackend(
     return { current, file: current !== null }
   }
   return {
-    automaticSelection: true,
     parse: parseAntigravityWindowsSnapshot,
     async read() {
       return (await effective()).current
     },
-    async write(contents, expected, beforeWrite) {
+    async write(contents, expected) {
       parseAntigravityWindowsSnapshot(contents)
       const route = await effective()
       if ((route.current?.contents ?? null) !== expected) {
@@ -176,12 +175,7 @@ export function createAntigravityWindowsCredentialBackend(
           'The native Antigravity credential changed during selection; refresh before retrying.'
         )
       }
-      if (route.file) {
-        await file.write(contents, expected, beforeWrite)
-      } else {
-        beforeWrite?.()
-        writeNative(contents, nativeTarget)
-      }
+      await (route.file ? file.write(contents, expected) : writeNative(contents, nativeTarget))
       if ((await effective()).current?.contents !== contents) {
         throw new Error('The Antigravity Windows credential update could not be verified.')
       }

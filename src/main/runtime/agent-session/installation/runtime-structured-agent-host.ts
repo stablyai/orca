@@ -101,7 +101,7 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
   /** Read the setting live so turning it off stops every pending automatic continuation. */
   protected usageLimitAutoContinueHostDeps(): StructuredAgentSessionHostDeps['usageLimitAutoContinue'] {
     const settings = (): AccountSwitchSettings => this.requireStore().getSettings()
-    let agyHost = process.platform !== 'darwin' && process.platform !== 'linux'
+    let agyHost = false
     if (process.platform === 'linux') {
       void isWslGuestProcessAsync().then((wsl) => {
         agyHost = !wsl
@@ -169,10 +169,13 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
             settings,
             saveHistory: (antigravity) =>
               saveHistory({ ...settings().automaticAccountSwitchHistory, antigravity }),
-            flushHistory: () => store.flushPendingOrThrowAsync!({ drainToStableGeneration: false }),
+            flushHistory: () =>
+              store.flushPendingOrThrowAsync!({
+                drainToStableGeneration: false,
+                trackedOnly: true
+              }),
             launchEnvironment: (value) =>
-              resolveHostStructuredAgentLaunchEnvironment('antigravity', value),
-            launchEnvironmentRevision: hostShellEnvironmentRevision,
+              resolveHostStructuredAgentLaunchEnvironment('antigravity', value, true),
             now: Date.now
           })
         }

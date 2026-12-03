@@ -1,6 +1,5 @@
 import { agentJournalItemKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 import type { AntigravityQuotaLaunch } from '../../antigravity/antigravity-quota-evidence'
-import { isAntigravityHostAccountHome } from '../../antigravity/antigravity-host-acp'
 import { savedChatAuthIsPersonal } from '../../antigravity/antigravity-chat-route'
 import { resolveProviderChildEnv } from '../../provider-process/provider-process-launch'
 import { ownsAntigravityQuotaCredential } from '../../rate-limits/providers/antigravity/antigravity-usage-credential-gate'
@@ -28,8 +27,6 @@ export function noteAgyQuotaLaunch(
     'foreign' in login ||
     login.key !== accountId ||
     login.failure !== undefined ||
-    !launch.accountHome ||
-    !isAntigravityHostAccountHome(launch.accountHome) ||
     !savedChatAuthIsPersonal(launch.antigravityChatAuth)
   ) {
     return

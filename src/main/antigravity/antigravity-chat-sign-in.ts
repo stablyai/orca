@@ -41,9 +41,6 @@ export type AntigravityChatSignInHost = {
 
 let active: Flow | null = null
 let automaticWrite = false
-let signInRevision = 0
-
-export const antigravitySignInRevision = () => signInRevision
 
 /** Serialize the publication and readback against the in-app flow that writes the same login. */
 export function reserveAntigravityAutomaticLoginWrite(): (() => void) | undefined {
@@ -114,7 +111,6 @@ export function startAntigravityChatSignIn(
     done: Promise.resolve()
   }
   active = current
-  signInRevision += 1
   const { value } = antigravityChatSignIn.get()
   antigravityChatSignIn.set({
     ...value,

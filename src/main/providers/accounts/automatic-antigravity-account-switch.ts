@@ -4,10 +4,11 @@ import {
   type AutomaticAccountSwitchHistory,
   type AutomaticAccountSwitchProvider
 } from '../../../shared/settings/host-owned-settings'
+import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { readAgyConversationBackend } from '../../antigravity/agy-conversation-backend'
+import { antigravityChatSignIn } from '../../antigravity/antigravity-chat-account'
 import {
   antigravitySignInHoldsNativeLogin,
-  antigravitySignInRevision,
   reserveAntigravityAutomaticLoginWrite
 } from '../../antigravity/antigravity-chat-sign-in'
 import { savedChatAuthIsPersonal } from '../../antigravity/antigravity-chat-route'
@@ -31,6 +32,7 @@ import {
   antigravityHostAccountHome
 } from '../../antigravity/antigravity-host-acp'
 import { applyAntigravityAccountSelection } from '../../runtime/rpc/methods/accounts/antigravity-account-select'
+import { hostShellEnvironmentRevision } from '../../runtime/agent-session/environment/structured-agent-shell-environment'
 import type {
   AccountSwitchSettings,
   AutomaticAccountSwitchCut,
@@ -46,6 +48,7 @@ export type AutomaticAccountSwitchResult = AutomaticAccountSwitchCut & { movedTo
 
 type History = AutomaticAccountSwitchHistory['antigravity']
 type Runtime = Parameters<typeof applyAntigravityAccountSelection>[0]
+const unavailable = new WeakSet<ProviderRateLimits>()
 
 export async function switchAntigravityAfterLimit(
   input: HostAutomaticAccountSwitchRequest,
@@ -59,7 +62,6 @@ export async function switchAntigravityAfterLimit(
     saveHistory: (history: History) => void
     flushHistory: () => Promise<void>
     launchEnvironment: (settings: AccountSwitchSettings) => Promise<NodeJS.ProcessEnv>
-    launchEnvironmentRevision: () => number
     now: () => number
     service?: Awaited<ReturnType<typeof getAntigravityAccountService>>
   }
@@ -71,6 +73,7 @@ export async function switchAntigravityAfterLimit(
   if (
     after >= now ||
     !reading ||
+    unavailable.has(reading) ||
     !savedChatAuthIsPersonal(settings.antigravityChatAuth) ||
     antigravitySignInHoldsNativeLogin()
   ) {
@@ -81,8 +84,8 @@ export async function switchAntigravityAfterLimit(
     return undefined
   }
   const previous = settings.automaticAccountSwitchHistory?.antigravity
-  const signIn = antigravitySignInRevision()
-  const environmentRevision = deps.launchEnvironmentRevision()
+  const signIn = antigravityChatSignIn.get().revision
+  const environmentRevision = hostShellEnvironmentRevision()
   for (const trigger of input.cuts) {
     const { record, cut, home } = trigger
     const launch = input.agyQuotaLaunch?.(trigger)
@@ -106,9 +109,9 @@ export async function switchAntigravityAfterLimit(
     const current = () =>
       deps.settings() === settings &&
       deps.rateLimits.antigravityAutomaticReading() === reading &&
-      antigravitySignInRevision() === signIn &&
+      antigravityChatSignIn.get().revision === signIn &&
       !antigravitySignInHoldsNativeLogin() &&
-      deps.launchEnvironmentRevision() === environmentRevision &&
+      hostShellEnvironmentRevision() === environmentRevision &&
       input.isCurrent(trigger) &&
       input.agyQuotaLaunch?.(trigger)?.modelId === launch.modelId &&
       antigravityQuotaSource(quota, reading, deps.now()) === source
@@ -129,8 +132,12 @@ export async function switchAntigravityAfterLimit(
             workspaceCwd: ''
           })
         : null
-    if (!transcript || !current()) {
-      continue
+    if (!current()) {
+      return undefined
+    }
+    if (!transcript) {
+      unavailable.add(reading)
+      return undefined
     }
     const evidence = await deps.rateLimits.readAntigravityQuotaEvidence(quota)
     const advances =
@@ -144,6 +151,9 @@ export async function switchAntigravityAfterLimit(
       )
     }
     const candidate = evidence?.accountId === source ? choose(evidence) : undefined
+    if (!candidate) {
+      unavailable.add(reading)
+    }
     if (!candidate || !current()) {
       return undefined
     }

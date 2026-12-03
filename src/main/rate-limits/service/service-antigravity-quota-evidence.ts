@@ -15,8 +15,7 @@ export abstract class RateLimitServiceAntigravityQuotaEvidence extends RateLimit
   antigravityAutomaticReading() {
     const reading = this.state.antigravity
     return this.canReadAntigravityQuotaEvidence() &&
-      reading?.status === 'ok' &&
-      reading.usageMetadata?.antigravityQuota?.remainingFraction === 0
+      reading?.usageMetadata?.antigravityQuota?.remainingFraction === 0
       ? reading
       : null
   }

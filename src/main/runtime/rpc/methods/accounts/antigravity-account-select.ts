@@ -52,25 +52,26 @@ export async function applyAntigravityAccountSelection(
   const switched: { previous?: string | null } = {}
   // New chats use the account at once; running ones move at their next send (the selection
   // noted by the host's vault drives that).
-  const wrote = (previous: string | null) => {
-    switched.previous = previous
-  }
-  const pending = guard
-    ? service.selectAccount(accountId, wrote, guard)
-    : service.selectAccount(accountId, wrote)
-  const state = await pending.catch((error: unknown) => {
-    // agy's login changed even though a check after the write failed: drop what described the old one.
-    if (switched.previous !== undefined) {
-      if (target.runtime === 'host') {
-        forgetAgyLogin(runtime)
+  const state = await service
+    .selectAccount(
+      accountId,
+      (previous) => {
+        switched.previous = previous
+      },
+      guard
+    )
+    .catch((error: unknown) => {
+      if (switched.previous !== undefined) {
+        if (target.runtime === 'host') {
+          forgetAgyLogin(runtime)
+        }
+        void runtime
+          .getUsageRateLimits?.()
+          ?.refreshForAntigravityAccountChange(target, { outgoingAccountId: switched.previous })
+          .catch(() => {})
       }
-      void runtime
-        .getUsageRateLimits?.()
-        ?.refreshForAntigravityAccountChange(target, { outgoingAccountId: switched.previous })
-        .catch(() => {})
-    }
-    throw error
-  })
+      throw error
+    })
   const rateLimits = runtime.getUsageRateLimits?.()
   // Clears stale active bars synchronously before background cache seed + fetch so terminal handling never waits on Keychain I/O.
   void (
