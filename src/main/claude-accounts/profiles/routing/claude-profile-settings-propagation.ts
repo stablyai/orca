@@ -45,7 +45,7 @@ export class ClaudeProfileSettingsPropagation {
   private readonly waiters = new ClaudeProfileSettingsWaiters()
   // Dirty entries survive an unsuccessful write. Only queued entries can run.
   private readonly dirty = new Map<string, DirtyClaudeSettingsAccount>()
-  private readonly outgoing = new ClaudeSettingsAccountOrder()
+  private background = new ClaudeSettingsAccountOrder()
   private readonly launches = new ClaudeSettingsAccountOrder()
   private readonly setupTurns = new ClaudeProfileSetupTurns()
   private sourceVersion = 0
@@ -94,27 +94,31 @@ export class ClaudeProfileSettingsPropagation {
     if (this.disposed) {
       return Promise.resolve(false)
     }
-    const profiles: ClaudeProfileDescriptor[] = []
+    const requested: string[] = []
+    const sourceVersion = ++this.sourceVersion
     for (const id of this.deps.accountIds()) {
       if (!this.removing.has(id)) {
         try {
-          profiles.push(this.deps.describe(id))
+          this.dirty.set(id, { profile: this.deps.describe(id), sourceVersion })
+          // A queued launch also answers the pass for its account.
+          if (!this.launches.has(id)) {
+            this.background.add(id)
+          }
+          requested.push(id)
         } catch (error) {
           console.warn('[claude-profile] Skipping an invalid Claude account:', error)
         }
       }
     }
-    // No accounts: no worker, no command lookup.
-    const version = ++this.sourceVersion
-    const requests = profiles.map((profile) => this.request(profile, false, version))
-    return this.passJoin.join(requests)
+    this.scheduleFlush()
+    return this.passJoin.join(requested, this.nextSeq, sourceVersion)
   }
-  /** Settings for one account, read after this call; `priority` puts it ahead of a full pass. */
-  sync(profile: ClaudeProfileDescriptor, priority = true): Promise<ClaudeProfileSettingsResult> {
+  /** Settings for one account, read after this call. */
+  sync(profile: ClaudeProfileDescriptor): Promise<ClaudeProfileSettingsResult> {
     if (this.started && !this.disposed) {
       this.watch.ensure()
     }
-    return this.request(profile, priority)
+    return this.requestLaunch(profile)
   }
 
   /**
@@ -123,10 +127,11 @@ export class ClaudeProfileSettingsPropagation {
    */
   beginRemoval(accountId: string): Promise<void> {
     this.removing.add(accountId)
-    this.outgoing.delete(accountId)
+    this.background.delete(accountId)
     this.launches.delete(accountId)
     this.dirty.delete(accountId)
     this.waiters.settle(accountId, Infinity, null)
+    this.passJoin.settle(accountId, Infinity, null)
     this.setupTurns.withdraw(accountId)
     const active = this.session?.active
     return active?.entry.profile.accountId === accountId ? active.done.promise : Promise.resolve()
@@ -148,7 +153,7 @@ export class ClaudeProfileSettingsPropagation {
     }
     // A session running or about to open takes the account ahead of its pass.
     if (!firstSetup && this.running && !this.session?.closing) {
-      return { kind: 'skip', result: this.request(profile, true) }
+      return { kind: 'skip', result: this.requestLaunch(profile) }
     }
     const held = await this.setupTurns.hold(id, finished)
     return held && !this.disposed && !this.removing.has(id)
@@ -167,32 +172,25 @@ export class ClaudeProfileSettingsPropagation {
     }
     this.disposed = true
     this.watch.dispose()
-    this.outgoing.clear()
-    this.launches.clear()
+    this.suspendOutgoing()
     this.dirty.clear()
     this.setupTurns.dispose()
-    this.waiters.settleAll(Infinity, null)
     this.session?.close()
   }
 
-  private request(
-    profile: ClaudeProfileDescriptor,
-    priority: boolean,
-    sourceVersion = ++this.sourceVersion
-  ): Promise<ClaudeProfileSettingsResult> {
+  private requestLaunch(profile: ClaudeProfileDescriptor): Promise<ClaudeProfileSettingsResult> {
     const id = profile.accountId
     if (this.disposed || this.removing.has(id)) {
       return Promise.resolve(null)
     }
-    this.dirty.set(id, { profile, sourceVersion })
-    this.outgoing.add(id)
-    if (priority) {
-      this.launches.add(id)
-    }
-    // One background waiter per account, moved to the newest request, so saves cannot pile up.
-    const promise = priority
-      ? this.waiters.add(id, this.nextSeq)
-      : this.waiters.addBackground(id, this.nextSeq)
+    this.dirty.set(id, { profile, sourceVersion: ++this.sourceVersion })
+    this.background.delete(id)
+    this.launches.add(id)
+    this.scheduleFlush()
+    return this.waiters.add(id, this.nextSeq)
+  }
+
+  private scheduleFlush(): void {
     if (!this.flushScheduled) {
       this.flushScheduled = true
       queueMicrotask(() => {
@@ -200,7 +198,6 @@ export class ClaudeProfileSettingsPropagation {
         this.flush()
       })
     }
-    return promise
   }
 
   private flush(): void {
@@ -209,7 +206,7 @@ export class ClaudeProfileSettingsPropagation {
     }
     const session = this.session
     if (!session) {
-      if (!this.running && this.outgoing.first !== undefined) {
+      if (!this.running && this.hasWork()) {
         this.running = this.runSession()
           .catch((error: unknown) => {
             this.suspendOutgoing()
@@ -225,7 +222,7 @@ export class ClaudeProfileSettingsPropagation {
     if (session.closing || session.writing) {
       return
     }
-    if (this.outgoing.first === undefined) {
+    if (!this.hasWork()) {
       session.close()
       return
     }
@@ -244,14 +241,15 @@ export class ClaudeProfileSettingsPropagation {
   }
 
   private async writeNext(session: ClaudeProfileSettingsWriterSession): Promise<void> {
-    const launchId = this.launches.first
-    const accountId = launchId ?? this.outgoing.first
+    const backgroundId = this.background.first
+    const launchId = session.chooseLaunch(this.launches.first, backgroundId)
+    const accountId = launchId ?? backgroundId
     const entry = accountId === undefined ? undefined : this.dirty.get(accountId)
     if (!entry) {
       return
     }
     this.launches.delete(entry.profile.accountId)
-    this.outgoing.delete(entry.profile.accountId)
+    this.background.delete(entry.profile.accountId)
     await session.write(entry, this.nextSeq++, launchId !== undefined)
   }
 
@@ -265,7 +263,7 @@ export class ClaudeProfileSettingsPropagation {
       hooks,
       claudeVersion: hooks ? await this.deps.claudeVersion().catch(() => undefined) : undefined
     }
-    if (this.disposed || this.outgoing.first === undefined) {
+    if (this.disposed || !this.hasWork()) {
       return
     }
     const session = new ClaudeProfileSettingsWriterSession(
@@ -302,17 +300,14 @@ export class ClaudeProfileSettingsPropagation {
       return
     }
     const report = message.type === 'account' ? message.report : null
-    this.finishWrite(session, report)
-    if (report?.surfaces['settings.json'] === 'unknown') {
-      // An older read cannot skip work requested by a newer save or a launch needing a fresh read.
-      for (const id of this.outgoing.keys()) {
-        const entry = this.dirty.get(id)
-        if (entry && entry.sourceVersion <= active.entry.sourceVersion && !this.launches.has(id)) {
-          this.outgoing.delete(id)
-          this.waiters.settle(id, Infinity, report)
-        }
-      }
+    // Keep the newer save and independent launch requests eligible for a fresh read.
+    if (
+      report?.surfaces['settings.json'] === 'unknown' &&
+      this.passJoin.suspend(active.entry.sourceVersion)
+    ) {
+      this.background = new ClaudeSettingsAccountOrder()
     }
+    this.finishWrite(session, report)
   }
 
   private finishWrite(
@@ -333,12 +328,18 @@ export class ClaudeProfileSettingsPropagation {
       this.dirty.delete(id)
     }
     this.waiters.settle(id, active.seq, report)
+    this.passJoin.settle(id, active.seq, report)
     session.finishWrite()
   }
 
   private suspendOutgoing(): void {
-    this.outgoing.clear()
+    this.background = new ClaudeSettingsAccountOrder()
     this.launches.clear()
+    this.passJoin.suspend()
     this.waiters.settleAll(Infinity, null)
+  }
+
+  private hasWork(): boolean {
+    return this.background.first !== undefined || this.launches.first !== undefined
   }
 }

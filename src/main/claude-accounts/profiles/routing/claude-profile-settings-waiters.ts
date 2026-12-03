@@ -12,19 +12,6 @@ type Waiter = {
 /** Callers waiting on an account's settings, each answerable only from a late enough request. */
 export class ClaudeProfileSettingsWaiters {
   private readonly launches = new Map<string, Waiter[]>()
-  private readonly background = new Map<string, Waiter>()
-
-  /** Shares the account's unanswered background waiter, now needing a request from `seq` on. */
-  addBackground(accountId: string, seq: number): Promise<ClaudeProfileSettingsResult> {
-    const pending = this.background.get(accountId)
-    if (pending) {
-      pending.seq = seq
-      return pending.done.promise
-    }
-    const done = Promise.withResolvers<ClaudeProfileSettingsResult>()
-    this.background.set(accountId, { seq, done })
-    return done.promise
-  }
 
   add(accountId: string, seq: number): Promise<ClaudeProfileSettingsResult> {
     const list = this.launches.get(accountId) ?? []
@@ -40,11 +27,6 @@ export class ClaudeProfileSettingsWaiters {
 
   /** Answers the account's callers whose request came at or before `throughSeq`. */
   settle(accountId: string, throughSeq: number, result: ClaudeProfileSettingsResult): void {
-    const background = this.background.get(accountId)
-    if (background && background.seq <= throughSeq) {
-      this.background.delete(accountId)
-      background.done.resolve(result)
-    }
     const list = this.launches.get(accountId)
     if (!list) {
       return
@@ -65,9 +47,6 @@ export class ClaudeProfileSettingsWaiters {
   }
 
   settleAll(throughSeq: number, result: ClaudeProfileSettingsResult): void {
-    for (const accountId of this.background.keys()) {
-      this.settle(accountId, throughSeq, result)
-    }
     for (const accountId of this.launches.keys()) {
       this.settle(accountId, throughSeq, result)
     }
@@ -75,52 +54,64 @@ export class ClaudeProfileSettingsWaiters {
 }
 
 type PassState = {
-  /** Only requests still pending: at most one background waiter per account. */
-  waits: Set<Promise<ClaudeProfileSettingsResult>>
+  pending: Map<string, number>
+  sourceVersion: number
   ok: boolean
   done: PromiseWithResolvers<boolean>
 }
 
-/** One pending join for full passes; a save during it adds its requests instead of a second join. */
+/** One completion promise for all saves sharing the drain. */
 export class ClaudeProfileSettingsPassJoin {
   private current: PassState | null = null
 
-  /** Requests the pending pass still waits for; each is let go as soon as it settles. */
   get waiting(): number {
-    return this.current?.waits.size ?? 0
+    return this.current?.pending.size ?? 0
   }
 
-  /** Resolves false when any request it waited for was not synced. */
-  join(requests: Promise<ClaudeProfileSettingsResult>[]): Promise<boolean> {
-    const current = this.current ?? this.begin()
-    for (const request of requests) {
-      if (current.waits.has(request)) {
-        continue
-      }
-      current.waits.add(request)
-      const settle = (result: ClaudeProfileSettingsResult): void => {
-        current.ok &&=
-          result !== null &&
-          result.warnings.length === 0 &&
-          result.surfaces['settings.json'] !== 'unknown'
-        current.waits.delete(request)
-        this.finishIfDone(current)
-      }
-      void request.then(settle, () => settle(null))
+  join(accountIds: string[], seq: number, sourceVersion: number): Promise<boolean> {
+    const current = (this.current ??= {
+      pending: new Map(),
+      sourceVersion,
+      ok: true,
+      done: Promise.withResolvers<boolean>()
+    })
+    current.sourceVersion = sourceVersion
+    for (const id of accountIds) {
+      current.pending.set(id, seq)
     }
-    // A pass with nothing to wait for ends once this caller holds its promise.
-    queueMicrotask(() => this.finishIfDone(current))
+    if (current.pending.size === 0) {
+      queueMicrotask(() => this.finishIfDone(current))
+    }
     return current.done.promise
   }
 
-  private begin(): PassState {
-    this.current = { waits: new Set(), ok: true, done: Promise.withResolvers() }
-    return this.current
+  settle(id: string, throughSeq: number, result: ClaudeProfileSettingsResult): void {
+    const current = this.current
+    const seq = current?.pending.get(id)
+    if (!current || seq === undefined || seq > throughSeq) {
+      return
+    }
+    current.pending.delete(id)
+    current.ok &&=
+      result !== null &&
+      result.warnings.length === 0 &&
+      result.surfaces['settings.json'] !== 'unknown'
+    this.finishIfDone(current)
   }
 
-  /** Detached in the step its last request settles, so a later save starts a new pass. */
+  /** Drops the covered pass and its entire pending map even when only one account replied. */
+  suspend(throughVersion = Infinity): boolean {
+    const current = this.current
+    if (!current || current.sourceVersion > throughVersion) {
+      return false
+    }
+    this.current = null
+    current.done.resolve(false)
+    return true
+  }
+
   private finishIfDone(current: PassState): void {
-    if (current.waits.size > 0 || this.current !== current) {
+    if (current.pending.size > 0 || this.current !== current) {
       return
     }
     this.current = null

@@ -22,17 +22,16 @@ import {
   inProcessSettingsSessions,
   inProcessSetup
 } from '../setup/claude-profile-settings-session.test-support'
-import type { ClaudeProfileSettingsSessionHandle } from '../setup/claude-profile-setup-worker'
 import {
   claudeAccountSettingsWriterWaiting,
   serializeClaudeAccountSettingsWrites
 } from './claude-account-settings-writes'
 import { ClaudeProfileRouter, type ClaudeProfileRouterSettings } from './claude-profile-router'
-import { ClaudeProfileSettingsPropagation } from './claude-profile-settings-propagation'
 import {
-  ClaudeProfileSettingsPassJoin,
-  type ClaudeProfileSettingsResult
-} from './claude-profile-settings-waiters'
+  ClaudeProfileSettingsPropagation,
+  type ClaudeProfileSettingsPropagationDeps
+} from './claude-profile-settings-propagation'
+import { ClaudeProfileSettingsPassJoin } from './claude-profile-settings-waiters'
 
 let root: string
 const chains = new Set<ClaudeProfileSettingsPropagation>()
@@ -272,15 +271,16 @@ it('holds a removal until the worker lets go of the account, then forgets it', a
 })
 
 function bareChain(
-  openSession: () => Promise<ClaudeProfileSettingsSessionHandle>,
-  stallMs = 10
+  openSession: ClaudeProfileSettingsPropagationDeps['openSession'],
+  stallMs = 10,
+  ids = ['a']
 ): ClaudeProfileSettingsPropagation {
   return new ClaudeProfileSettingsPropagation({
     ready: Promise.resolve(),
     dataRoot: root,
     userHome: () => join(root, 'personal'),
     userConfigDir: () => undefined,
-    accountIds: () => ['a'],
+    accountIds: () => ids,
     describe: (id) =>
       describeClaudeProfile(root, id, { executionHostId: 'local', runtime: 'host' }),
     hooksEnabled: () => false,
@@ -558,35 +558,33 @@ it('gives late launch joiners one shared resync after a first setup settings ste
 
 it('keeps one pending join across an empty pass that just ended', async () => {
   const join = new ClaudeProfileSettingsPassJoin()
-  const a = Promise.withResolvers<ClaudeProfileSettingsResult>()
-  const b = Promise.withResolvers<ClaudeProfileSettingsResult>()
-  void join.join([])
-  const first = join.join([a.promise])
+  const empty = join.join([], 1, 1)
+  const first = join.join(['a', 'b'], 1, 2)
   await Promise.resolve()
-  const second = join.join([b.promise])
-  a.resolve({ surfaces: {}, warnings: [] })
-  b.resolve(null)
+  const second = join.join(['b'], 2, 3)
+  expect(first).toBe(empty)
   expect(second).toBe(first)
+  expect(join.suspend(2)).toBe(false)
+  join.settle('a', 1, { surfaces: {}, warnings: [] })
+  join.settle('b', 1, { surfaces: {}, warnings: [] })
+  expect(join.waiting).toBe(1)
+  join.settle('b', 2, null)
   expect(await first).toBe(false)
 })
 
 it('holds only pending requests however many saves join a pass', async () => {
   for (const accounts of [5, 50]) {
     const join = new ClaudeProfileSettingsPassJoin()
-    const pending = Array.from({ length: accounts }, () =>
-      Promise.withResolvers<ClaudeProfileSettingsResult>()
-    )
-    const pass = join.join(pending.map((request) => request.promise))
+    const ids = Array.from({ length: accounts }, (_, index) => `a${index}`)
+    const pass = join.join(ids, 0, 0)
     // Ten saves per account: each finishes one account's request and asks it again.
     for (let save = 0; save < 10 * accounts; save++) {
-      const slot = save % accounts
-      pending[slot].resolve({ surfaces: {}, warnings: [] })
-      await Promise.resolve()
-      pending[slot] = Promise.withResolvers<ClaudeProfileSettingsResult>()
-      void join.join([pending[slot].promise])
+      const id = ids[save % accounts]
+      join.settle(id, save, { surfaces: {}, warnings: [] })
+      expect(join.join([id], save + 1, save + 1)).toBe(pass)
       expect(join.waiting).toBeLessThanOrEqual(accounts)
     }
-    pending.forEach((request) => request.resolve({ surfaces: {}, warnings: [] }))
+    ids.forEach((id) => join.settle(id, 10 * accounts, { surfaces: {}, warnings: [] }))
     expect(await pass).toBe(true)
   }
 })
@@ -642,13 +640,11 @@ it('serves a launch next through 200 coalesced background saves in one drain', a
   for (let save = 0; save < 200; save++) {
     expect(router.settings.syncAll()).toBe(pass)
   }
-  const background = router.settings.sync(profile(ids[0]), false)
   release.resolve()
   expect(await launch).toMatchObject({ warnings: [] })
   expect(sessions.synced.slice(0, 2)).toEqual([ids[0], launchId])
   expect(accountSettings(profile(launchId).home)).toEqual({ model: 'new' })
   expect(await pass).toBe(true)
-  await background
   // The first account became dirty during its write and rejoins at the tail; the rest run once.
   expect(sessions.synced).toEqual([ids[0], launchId, ...ids.slice(1, -1), ids[0]])
   expect(sessions.opened).toBe(1)
@@ -656,6 +652,62 @@ it('serves a launch next through 200 coalesced background saves in one drain', a
   await settleMessages()
   editBase({ model: 'next cycle' })
   expect(await router.settings.syncAll()).toBe(true)
+  expect(sessions.opened).toBe(2)
+})
+
+it('completes each pending background account within four turns per account under steady launches', async () => {
+  const ids = Array.from({ length: 12 }, (_, index) => `background${index}`)
+  const sessions = inProcessSettingsSessions({
+    holdOutput: (message) => {
+      if (message.type === 'account' && sessions.synced.length <= ids.length * 4) {
+        void router.settings.sync(profile('launch'))
+      }
+      return undefined
+    }
+  })
+  const { router, editBase, profile } = setUp({ ids: ['launch', ...ids], sessions })
+  editBase({ model: 'x' })
+  const pass = router.settings.syncAll()
+  void router.settings.sync(profile('launch'))
+  expect(await pass).toBe(true)
+  expect(sessions.synced.slice(0, ids.length * 4)).toEqual(
+    ids.flatMap((id) => ['launch', 'launch', 'launch', id])
+  )
+  expect(sessions.opened).toBe(1)
+})
+
+it('suspends a 2,000-account pass on the first unknown without scanning pending launches', async () => {
+  const ids = Array.from({ length: 2000 }, (_, index) => `a${index}`)
+  const sessions = inProcessSettingsSessions()
+  const chain = bareChain(sessions.open, 60_000, ids)
+  chains.add(chain)
+  const dirty = chain['dirty']
+  const get = dirty.get.bind(dirty)
+  let lookups = 0
+  dirty.get = (id) => {
+    lookups++
+    return get(id)
+  }
+  const pass = chain.syncAll()
+  const launchIds = ids.slice(0, -1)
+  const launches = launchIds.map((id) =>
+    chain.sync(describeClaudeProfile(root, id, { executionHostId: 'local', runtime: 'host' }))
+  )
+  expect(await pass).toBe(false)
+  expect(sessions.synced).toEqual([ids[0]])
+  expect(
+    (await Promise.all(launches)).every((report) => report?.surfaces['settings.json'] === 'unknown')
+  ).toBe(true)
+  expect(lookups).toBe(launchIds.length)
+  expect(sessions.synced).toEqual(launchIds)
+  expect(sessions.opened).toBe(1)
+
+  const base = join(root, 'personal', '.claude')
+  mkdirSync(base, { recursive: true })
+  writeFileSync(join(base, 'settings.json'), '{"model":"new"}')
+  await settleMessages()
+  expect(await chain.syncAll()).toBe(true)
+  expect(sessions.synced.slice(launchIds.length)).toEqual(ids)
   expect(sessions.opened).toBe(2)
 })
 

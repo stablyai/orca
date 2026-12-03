@@ -50,10 +50,6 @@ export class ClaudeSettingsAccountOrder {
     this.accounts.delete(id)
   }
 
-  keys(): IterableIterator<string> {
-    return this.accounts.keys()
-  }
-
   clear(): void {
     this.accounts.clear()
     this.head = this.tail = undefined

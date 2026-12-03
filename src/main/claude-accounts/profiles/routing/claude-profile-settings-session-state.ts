@@ -19,12 +19,22 @@ export class ClaudeProfileSettingsWriterSession {
   closing = false
   writing = false
   active?: AccountWrite
+  private consecutiveLaunches = 0
   private stall?: ReturnType<typeof setTimeout>
 
   constructor(
     readonly handle: ClaudeProfileSettingsSessionHandle,
     private readonly stallMs = 60_000
   ) {}
+
+  /** Give a waiting save every fourth turn without making a launch wait behind the full pass. */
+  chooseLaunch(launchId: string | undefined, backgroundId: string | undefined): string | undefined {
+    const backgroundWaiting = backgroundId !== undefined
+    const selectLaunch =
+      launchId !== undefined && (!backgroundWaiting || this.consecutiveLaunches < 3)
+    this.consecutiveLaunches = selectLaunch && backgroundWaiting ? this.consecutiveLaunches + 1 : 0
+    return selectLaunch ? launchId : undefined
+  }
 
   write(entry: DirtyClaudeSettingsAccount, seq: number, priority: boolean): Promise<void> {
     const done = Promise.withResolvers<void>()
