@@ -7,12 +7,21 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import { expect } from '@stablyai/playwright-test'
 import { test } from '../../desktop/electron-fixtures/orca-app'
 import { startHiddenRendererFrameCapture } from '../../desktop/electron-fixtures/hidden-renderer-frame-capture'
-import { waitForActiveWorktree, waitForSessionReady } from '../../desktop/renderer-probes/store'
+import {
+  ensureTerminalVisible,
+  getActiveTabId,
+  waitForActiveWorktree,
+  waitForSessionReady
+} from '../../desktop/renderer-probes/store'
+import { waitForActivePanePtyId } from '../../terminal/input/terminal'
 import {
   declineThemeOffer,
   evidenceDir,
+  chip,
   HOTEL,
+  hotelMenuChoices,
   openHotelFromMenu,
+  pickHotelMenu,
   quietIsolatedProfile,
   residentCount,
   sizeHiddenWindow,
@@ -21,6 +30,7 @@ import {
 import { cursorCaption, invisibleTabStops, tabIntoOffice } from './hotel-keyboard'
 import {
   addFolderProjects,
+  idlePlacements,
   observeFrames,
   residentsInView,
   seedProjectResidents
@@ -43,6 +53,9 @@ test.describe('Hotel with many projects', () => {
     }
     await waitForSessionReady(page)
     await waitForActiveWorktree(page)
+    await ensureTerminalVisible(page)
+    await waitForActivePanePtyId(page)
+    const homeTab = (await getActiveTabId(page)) ?? ''
     await quietIsolatedProfile(page)
     await sizeHiddenWindow(electronApp)
     // The OS asks for reduced motion before the Hotel opens; it must start still.
@@ -61,9 +74,9 @@ test.describe('Hotel with many projects', () => {
       const hotel = page.locator(HOTEL)
       const canvas = hotel.locator('[data-hotel-office-canvas]')
       await expect.poll(() => residentCount(page), { timeout: 20_000 }).toBe(96)
-      const projectFilter = hotel.getByRole('combobox', { name: 'Project' })
+      const laneChoices = await hotelMenuChoices(page, 'Project')
       for (const lane of LANES) {
-        await expect(projectFilter.locator('option', { hasText: lane })).toHaveCount(1)
+        expect(laneChoices.filter((choice) => choice.includes(lane))).toHaveLength(1)
       }
 
       // OS reduced motion: the control says so and working residents are drawn still.
@@ -84,12 +97,12 @@ test.describe('Hotel with many projects', () => {
       await expect.poll(() => residentsInView(page)).toBe(96)
 
       // Dimming: one project matches; the others stay in the office and in view.
-      await projectFilter.selectOption({ label: 'lane-07' })
+      expect(await pickHotelMenu(page, 'Project', 'lane-07')).toBe(true)
       await expect(hotel.locator('[data-hotel-match-count]')).toHaveText('Matches: 4')
       expect(await residentCount(page)).toBe(96)
       await expect.poll(() => residentsInView(page)).toBe(96)
       await shot('many-02-dimmed-one-project.png')
-      await projectFilter.selectOption('')
+      await pickHotelMenu(page, 'Project', '')
 
       // A project arrives: nobody already seated moves.
       const before = await storedSeats(page)
@@ -167,6 +180,31 @@ test.describe('Hotel with many projects', () => {
       expect(await hotelTabs()).toBe(2)
       await expect.poll(() => residentCount(page)).toBe(96)
       expect(await storedSeats(page)).toEqual(seatsInFirst)
+
+      // 20 idle at once, beyond the 12 amenity seats, on the workspace's live terminal (a finished
+      // turn is idle only while its session is open): the rest stroll at their own stations, never
+      // parked at desks. Under reduced motion they are placed at once and hold still.
+      const home = { name: 'home', repoId: '', worktreeId: firstWorkspace!, tabId: homeTab }
+      await seedProjectResidents(page, home, 20, 'done')
+      await expect(chip(page, 'Idle').locator('b')).toHaveText('20')
+      await page.emulateMedia({ reducedMotion: 'reduce' })
+      await expect(hotel.getByRole('button', { name: 'Motion: reduced' })).toBeVisible()
+      await expect.poll(() => idlePlacements(page)).toEqual({ amenity: 12, stroll: 8, walking: 0 })
+      const stillIdle = await canvas.screenshot()
+      expect((await observeFrames(page, 700)).frames).toBeGreaterThan(1)
+      expect((await canvas.screenshot()).equals(stillIdle)).toBe(true)
+      await shot('many-05-idle-overflow-strolling.png')
+      // With motion, strollers move on within their own station, each on its own period.
+      await page.emulateMedia({ reducedMotion: 'no-preference' })
+      await expect(hotel.getByRole('button', { name: 'Motion: on' })).toBeVisible()
+      await expect
+        .poll(async () => (await idlePlacements(page)).walking, { timeout: 15_000 })
+        .toBeGreaterThan(0)
+      // A stroller's new state reads at once, wherever it is on its way back to its desk.
+      await seedProjectResidents(page, home, 1, 'waiting')
+      await expect(chip(page, 'Needs you').locator('b')).toHaveText('1')
+      await expect(chip(page, 'Idle').locator('b')).toHaveText('19')
+      await shot('many-06-idle-to-needs-you-in-motion.png')
     } finally {
       await stopCapture()
     }

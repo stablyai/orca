@@ -1,6 +1,6 @@
 // Screen geometry for the office canvas: a visible keyboard cursor moves from resident to resident
 // in screen space, the view follows it so it is never off screen, and who is in view is counted.
-import type { HotelCamera, HotelHitBox } from './hotel-scene'
+import type { HotelCamera, HotelFrameResult, HotelHitBox } from './hotel-scene'
 
 function centre(box: HotelHitBox): { x: number; y: number } {
   return { x: box.x + box.w / 2, y: box.y + box.h / 2 }
@@ -96,4 +96,22 @@ export function hotelResidentsInView(
       point.y <= view.height
     )
   }).length
+}
+
+/** Observable proof on the canvas box, per frame: how many residents are drawn inside the view (Fit
+ *  fits everyone), and where idle residents are (amenity, strolling, walking). */
+export function publishHotelFrameFacts(
+  box: HTMLElement,
+  frame: Pick<HotelFrameResult, 'hitBoxes' | 'placements'>,
+  view: { width: number; height: number }
+): void {
+  const inView = String(hotelResidentsInView(frame.hitBoxes, view))
+  if (box.dataset.hotelInView !== inView) {
+    box.dataset.hotelInView = inView
+  }
+  const { amenity, stroll, walking } = frame.placements
+  const placed = `${amenity} ${stroll} ${walking}`
+  if (box.dataset.hotelIdlePlacements !== placed) {
+    box.dataset.hotelIdlePlacements = placed
+  }
 }

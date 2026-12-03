@@ -8,7 +8,7 @@ import { HotelMotion } from './hotel-motion'
 import { HotelBubbleButtons, type HotelBubbleButtonsHandle } from './HotelBubbleButtons'
 import { hotelOfficeShapeKey, officeBounds } from './hotel-static-layer'
 import { useHotelCanvasCursor } from './use-hotel-canvas-cursor'
-import { hotelResidentsInView } from './hotel-canvas-keys'
+import { publishHotelFrameFacts } from './hotel-canvas-keys'
 
 /** Zooming out stops here, or at the zoom that fits the whole office if that is smaller. */
 const MIN_SCALE = 0.5
@@ -177,9 +177,7 @@ export const HotelOfficeCanvas = forwardRef<HotelOfficeHandle, Props>(
       onCursor: (key) => propsRef.current.onCursor(key),
       changed: (moved) => {
         dirtyRef.current = true
-        if (moved) {
-          userMovedRef.current = true
-        }
+        userMovedRef.current = userMovedRef.current || moved
       }
     })
 
@@ -204,12 +202,15 @@ export const HotelOfficeCanvas = forwardRef<HotelOfficeHandle, Props>(
       motionRef.current.reset(performance.now() + performance.timeOrigin)
       dirtyRef.current = true
       let animating = true
+      let wakeAt: number | null = null
       const tick = (): void => {
         frameRef.current = null
         const canvas = canvasRef.current
         const ctx = canvas?.getContext('2d')
         const current = propsRef.current
-        if (canvas && ctx && sizeRef.current.width > 0 && (dirtyRef.current || animating)) {
+        const now = performance.now() + performance.timeOrigin
+        const woke = wakeAt !== null && now >= wakeAt
+        if (canvas && ctx && sizeRef.current.width > 0 && (dirtyRef.current || animating || woke)) {
           dirtyRef.current = false
           const result = drawHotelFrame(ctx, {
             layout: current.layout,
@@ -219,7 +220,7 @@ export const HotelOfficeCanvas = forwardRef<HotelOfficeHandle, Props>(
             width: sizeRef.current.width,
             height: sizeRef.current.height,
             dpr: sizeRef.current.dpr,
-            now: performance.now() + performance.timeOrigin,
+            now,
             reducedMotion: current.reducedMotion,
             selectedKey: current.selectedKey,
             hoveredKey: hoveredRef.current,
@@ -229,12 +230,11 @@ export const HotelOfficeCanvas = forwardRef<HotelOfficeHandle, Props>(
           })
           hitBoxesRef.current = result.hitBoxes
           bubblesRef.current?.place(result.hitBoxes, sizeRef.current)
-          // How many residents are drawn inside the view: observable proof that Fit fits everyone.
-          const inView = String(hotelResidentsInView(result.hitBoxes, sizeRef.current))
-          if (wrapRef.current && wrapRef.current.dataset.hotelInView !== inView) {
-            wrapRef.current.dataset.hotelInView = inView
+          if (wrapRef.current) {
+            publishHotelFrameFacts(wrapRef.current, result, sizeRef.current)
           }
           animating = result.animating
+          wakeAt = result.wakeAt
         }
         frameRef.current = requestAnimationFrame(tick)
       }

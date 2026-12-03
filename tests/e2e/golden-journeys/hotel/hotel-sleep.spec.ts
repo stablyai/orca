@@ -21,6 +21,7 @@ import {
   declineThemeOffer,
   evidenceDir,
   HOTEL,
+  hotelMenuChoices,
   mail,
   openHotelFromMenu,
   quietIsolatedProfile,
@@ -42,11 +43,8 @@ function programPid(agent: Agent): number {
 
 /** Residents the project filter offers for `project` (none once nobody there is shown). */
 async function projectOption(page: Page, project: string): Promise<number> {
-  return page
-    .locator(HOTEL)
-    .getByRole('combobox', { name: 'Project' })
-    .locator('option', { hasText: project })
-    .count()
+  return (await hotelMenuChoices(page, 'Project')).filter((choice) => choice.includes(project))
+    .length
 }
 
 test.describe('Hotel and sleeping workspaces', () => {

@@ -1,15 +1,16 @@
-// Where residents are drawn over time: walking between desk and amenity is the only motion carried
-// across frames, and none of it survives the office being hidden.
+// Where residents are drawn over time: walking between desk, amenity and stroll spots is the only
+// motion carried across frames, and none of it survives the office being hidden.
 import type { HotelAmenityKind } from '../model/hotel-office-layout'
 
 const WALK_MS = 1600
 const RESUME_SETTLE_MS = 1000
 
-export type HotelPlacement = { x: number; y: number; at: 'desk' | HotelAmenityKind }
+/** `stroll`: an idle resident with no amenity seat, standing in its own station's walking room. */
+export type HotelPlacement = { x: number; y: number; at: 'desk' | 'stroll' | HotelAmenityKind }
 
 type Motion = { from: HotelPlacement; to: HotelPlacement; startedAt: number }
 
-/** Where residents are drawn; walking between desk and amenity is the only motion carried over. */
+/** Where residents are drawn; walking between desk, amenity and stroll spots is the only motion carried over. */
 export class HotelMotion {
   private motions = new Map<string, Motion>()
   private settleUntil = 0

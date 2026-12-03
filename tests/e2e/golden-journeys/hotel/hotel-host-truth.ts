@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs'
 import type { Page } from '@stablyai/playwright-test'
 import { expect } from '@stablyai/playwright-test'
 import { toHostSessionPaneKey } from '../../../../src/shared/workspace-layout/terminal-surface-id'
-import { HOTEL, pickComputer, type HostAgent } from './hotel-native-drivers'
+import { HOTEL, pickHotelMenu, type HostAgent } from './hotel-native-drivers'
 
 type HostRpc = { call: <T>(method: string, params: unknown) => Promise<{ result: T }> }
 type Listed = {
@@ -139,7 +139,7 @@ export async function hostLiveTruth(
 /** Every resident the Hotel shows on one computer, read from its own cards, in the same form. */
 export async function hotelResidentsOn(page: Page, computer: string): Promise<string[]> {
   const hotel = page.locator(HOTEL)
-  if (!(await pickComputer(page, computer))) {
+  if (!(await pickHotelMenu(page, 'Computer', computer))) {
     return []
   }
   const count = Number(
@@ -161,7 +161,7 @@ export async function hotelResidentsOn(page: Page, computer: string): Promise<st
     )
   }
   await card.getByRole('button', { name: 'Close details' }).click()
-  await pickComputer(page, '')
+  await pickHotelMenu(page, 'Computer', '')
   return [...seen].sort()
 }
 

@@ -14,6 +14,14 @@ import { HotelResidentCard } from './HotelResidentCard'
 import { HotelExchangeCard } from './HotelExchangeCard'
 import { HotelSourcesStrip } from './HotelSourcesStrip'
 import { HostCombobox } from '../host-picker/HostCombobox'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue
+} from '@/components/ui/select'
+import { PortalContainerContext } from '@/components/ui/portal-container-context'
 import type { HotelMailHostStatus } from './use-hotel-mail'
 import './hotel.css'
 
@@ -34,6 +42,8 @@ export type HotelOfficeProps = {
 
 type Filters = { project: string; bot: string; host: string }
 const ALL = ''
+/** The menus' "all" choice: never empty (cmdk and Radix read empty as none); no filter key is `*`. */
+const ANY = '*'
 
 export function HotelOffice(props: HotelOfficeProps): React.JSX.Element {
   const t = useTranslate()
@@ -41,6 +51,7 @@ export function HotelOffice(props: HotelOfficeProps): React.JSX.Element {
   const [selectedKey, setSelectedKey] = useState<string | null>(null)
   const [selectedExchangeId, setSelectedExchangeId] = useState<string | null>(null)
   const [cursorKey, setCursorKey] = useState<string | null>(null)
+  const [menuHost, setMenuHost] = useState<HTMLDivElement | null>(null)
   const captionId = useId()
   const [query, setQuery] = useState('')
   const [filters, setFilters] = useState<Filters>({ project: ALL, bot: ALL, host: ALL })
@@ -70,7 +81,7 @@ export function HotelOffice(props: HotelOfficeProps): React.JSX.Element {
   )
   const hostOptions = useMemo(
     () => [
-      { id: ALL, label: t('hotel.filter.allComputers', 'All computers') },
+      { id: ANY, label: t('hotel.filter.allComputers', 'All computers') },
       ...options.hosts.map(([id, label]) => ({ id, label }))
     ],
     [options.hosts, t]
@@ -216,38 +227,50 @@ export function HotelOffice(props: HotelOfficeProps): React.JSX.Element {
         >
           {t('hotel.locate.needsYou', 'Find who needs you ({{count}})', { count: needsYou.length })}
         </button>
-        <div data-hotel-filters="">
-          <select
-            aria-label={t('hotel.filter.project', 'Project')}
-            value={filters.project}
-            onChange={(event) => setFilters({ ...filters, project: event.target.value })}
-          >
-            <option value={ALL}>{t('hotel.filter.allProjects', 'All projects')}</option>
-            {options.projects.map(([id, name]) => (
-              <option key={id} value={id}>
-                {name}
-              </option>
-            ))}
-          </select>
-          <select
-            aria-label={t('hotel.filter.bot', 'Bot')}
-            value={filters.bot}
-            onChange={(event) => setFilters({ ...filters, bot: event.target.value })}
-          >
-            <option value={ALL}>{t('hotel.filter.allBots', 'All bots')}</option>
-            {options.bots.map(([key, label]) => (
-              <option key={key} value={key}>
-                {label}
-              </option>
-            ))}
-          </select>
-          <HostCombobox
-            ariaLabel={t('hotel.filter.computer', 'Computer')}
-            value={filters.host}
-            onChange={(host) => setFilters({ ...filters, host })}
-            options={hostOptions}
-          />
-        </div>
+        <PortalContainerContext value={menuHost}>
+          <div data-hotel-filters="">
+            <Select
+              value={filters.project || ANY}
+              onValueChange={(project) =>
+                setFilters({ ...filters, project: project === ANY ? ALL : project })
+              }
+            >
+              <SelectTrigger aria-label={t('hotel.filter.project', 'Project')}>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent position="popper" align="start">
+                <SelectItem value={ANY}>{t('hotel.filter.allProjects', 'All projects')}</SelectItem>
+                {options.projects.map(([id, name]) => (
+                  <SelectItem key={id} value={id}>
+                    {name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <Select
+              value={filters.bot || ANY}
+              onValueChange={(bot) => setFilters({ ...filters, bot: bot === ANY ? ALL : bot })}
+            >
+              <SelectTrigger aria-label={t('hotel.filter.bot', 'Bot')}>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent position="popper" align="start">
+                <SelectItem value={ANY}>{t('hotel.filter.allBots', 'All bots')}</SelectItem>
+                {options.bots.map(([key, label]) => (
+                  <SelectItem key={key} value={key}>
+                    {label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <HostCombobox
+              ariaLabel={t('hotel.filter.computer', 'Computer')}
+              value={filters.host || ANY}
+              onChange={(host) => setFilters({ ...filters, host: host === ANY ? ALL : host })}
+              options={hostOptions}
+            />
+          </div>
+        </PortalContainerContext>
         <div data-hotel-view-controls="">
           <button type="button" data-hotel-button="" onClick={() => officeRef.current?.fit()}>
             {t('hotel.view.fit', 'Fit everyone')}
@@ -379,6 +402,8 @@ export function HotelOffice(props: HotelOfficeProps): React.JSX.Element {
           />
         ) : null}
       </div>
+      {/* Menus open here, inside the Hotel, so they are drawn in its pixel style. */}
+      <div ref={setMenuHost} data-hotel-menus="" />
     </div>
   )
 }

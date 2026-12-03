@@ -2,7 +2,11 @@
 // residents, their desks, indicators and mail, depth-sorted, with screen-space pixel labels.
 import type { HotelResident } from '../model/hotel-residents'
 import type { HotelMailExchange } from '../model/hotel-mail'
-import { assignAmenitySpots, type HotelOfficeLayout } from '../model/hotel-office-layout'
+import {
+  assignAmenitySpots,
+  hotelStrollSpot,
+  type HotelOfficeLayout
+} from '../model/hotel-office-layout'
 import { diamond, drawSprite, fillPoly, isoToWorld } from './hotel-pixels'
 import type { HotelMotion, HotelPlacement } from './hotel-motion'
 import { drawHotelStatic, mailSlotTile } from './hotel-static-layer'
@@ -56,7 +60,14 @@ export type HotelHitBox = {
   h: number
 }
 
-export type HotelFrameResult = { hitBoxes: HotelHitBox[]; animating: boolean }
+export type HotelFrameResult = {
+  hitBoxes: HotelHitBox[]
+  animating: boolean
+  /** When a stroller next moves on without any other change; null when none will. */
+  wakeAt: number | null
+  /** Where idle residents are drawn: at an amenity seat, strolling at their station, or walking. */
+  placements: { amenity: number; stroll: number; walking: number }
+}
 
 type Drawable = { depth: number; draw: () => void }
 
@@ -103,10 +114,14 @@ export function drawHotelFrame(
   const scale = camera.scale * input.dpr
   ctx.setTransform(scale, 0, 0, scale, camera.ox * input.dpr, camera.oy * input.dpr)
 
-  const idleKeys = input.residents
-    .filter((resident) => resident.state === 'idle' && resident.retainedSince === undefined)
-    .map((resident) => resident.key)
-  const spots = assignAmenitySpots(idleKeys, layout.amenities)
+  const idleKeys = new Set(
+    input.residents
+      .filter((resident) => resident.state === 'idle' && resident.retainedSince === undefined)
+      .map((resident) => resident.key)
+  )
+  const spots = assignAmenitySpots([...idleKeys], layout.amenities)
+  let wakeAt: number | null = null
+  const placements = { amenity: 0, stroll: 0, walking: 0 }
   const drawables: Drawable[] = []
   const heads = new Map<string, { x: number; y: number }>()
   const hitBoxes: HotelHitBox[] = []
@@ -121,10 +136,24 @@ export function drawHotelFrame(
     present.add(resident.key)
     const desk = isoToWorld(station.tx + 0.5, station.ty + 0.5)
     const spot = spots.get(resident.key)
-    const target: HotelPlacement = spot
-      ? { ...isoToWorld(spot.tx + 0.5, spot.ty + 0.5), at: spot.kind }
-      : { ...desk, at: 'desk' }
+    let target: HotelPlacement = { ...desk, at: 'desk' }
+    if (spot) {
+      target = { ...isoToWorld(spot.tx + 0.5, spot.ty + 0.5), at: spot.kind }
+    } else if (idleKeys.has(resident.key)) {
+      const stroll = hotelStrollSpot(station, now, reducedMotion)
+      target = { ...isoToWorld(stroll.tx, stroll.ty), at: 'stroll' }
+      if (stroll.nextAt !== null && (wakeAt === null || stroll.nextAt < wakeAt)) {
+        wakeAt = stroll.nextAt
+      }
+    }
     const placed = input.motion.place(resident.key, target, now, !reducedMotion)
+    if (placed.walking) {
+      placements.walking += 1
+    } else if (placed.at === 'stroll') {
+      placements.stroll += 1
+    } else if (placed.at !== 'desk') {
+      placements.amenity += 1
+    }
     const pose = poseFor(resident, placed.at, placed.walking, now, reducedMotion)
     const dim = matches !== null && !matches.has(resident.key)
     const faded = resident.state === 'unknown'
@@ -276,5 +305,5 @@ export function drawHotelFrame(
 
   // Bubbles are drawn over residents, so they are hit first.
   const bubbleHits = drawHotelLabels(ctx, input, heads, bubbles)
-  return { hitBoxes: [...bubbleHits, ...hitBoxes], animating }
+  return { hitBoxes: [...bubbleHits, ...hitBoxes], animating, wakeAt, placements }
 }

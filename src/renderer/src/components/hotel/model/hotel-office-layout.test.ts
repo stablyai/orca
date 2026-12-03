@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { layoutHotelOffice, type HotelOfficeLayout } from './hotel-office-layout'
+import {
+  HOTEL_STROLL_MS,
+  hotelStrollSpot,
+  layoutHotelOffice,
+  type HotelOfficeLayout
+} from './hotel-office-layout'
 import type { HotelResident } from './hotel-residents'
 import {
   EMPTY_HOTEL_SEATING,
@@ -106,6 +111,36 @@ describe('layoutHotelOffice', () => {
     expectNoOverlaps(third.layout)
     for (const [key, tile] of tiles(second.layout)) {
       expect(tiles(third.layout).get(key)).toBe(tile)
+    }
+  })
+
+  it('lets 100+ idle residents stroll without ever standing on a desk or another stroller', () => {
+    const { layout } = lay(EMPTY_HOTEL_SEATING, population({ a: 40, b: 33, c: 32 }), 0)
+    const desks = new Set(tiles(layout).values())
+    const zoneOf = new Map(layout.zones.map((zone) => [zone.id, zone]))
+    for (const now of [0, HOTEL_STROLL_MS / 3, HOTEL_STROLL_MS * 7.5]) {
+      const spots = new Set<string>()
+      for (const station of layout.stations.values()) {
+        const spot = hotelStrollSpot(station, now, false)
+        const zone = zoneOf.get(station.zone)!
+        const tile = `${Math.floor(spot.tx)},${Math.floor(spot.ty)}`
+        expect(desks.has(tile)).toBe(false)
+        expect(spots.has(tile)).toBe(false)
+        spots.add(tile)
+        expect(spot.tx).toBeGreaterThan(zone.tx)
+        expect(spot.tx).toBeLessThan(zone.tx + zone.width)
+        expect(spot.ty).toBeLessThan(zone.ty + zone.depth)
+        // It strolls on at its own next period, and holds still when motion is reduced.
+        expect(spot.nextAt).toBeGreaterThan(now)
+        expect(hotelStrollSpot(station, spot.nextAt!, false)).not.toMatchObject({
+          tx: spot.tx,
+          ty: spot.ty
+        })
+        expect(hotelStrollSpot(station, now, true)).toEqual(
+          hotelStrollSpot(station, now + HOTEL_STROLL_MS * 3, true)
+        )
+      }
+      expect(spots.size).toBe(105)
     }
   })
 })

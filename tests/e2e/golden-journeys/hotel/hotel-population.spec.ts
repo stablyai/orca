@@ -16,10 +16,15 @@ import {
   chip,
   declineThemeOffer,
   evidenceDir,
+  expectHotelMenuHighlight,
   HOTEL,
   mail,
-  openComputerPicker,
+  closeHotelMenu,
+  hotelMenuChoices,
+  hotelMenuSettled,
   openHotelFromMenu,
+  openHotelMenu,
+  pickHotelMenu,
   quietIsolatedProfile,
   residentCount,
   sizeHiddenWindow,
@@ -125,16 +130,37 @@ test.describe('Hotel with a synthetic crowd', () => {
       // Dimming filter: one project is chosen and the count says how many match.
       await search.fill('')
       await card.getByRole('button', { name: 'Close details' }).click()
-      const projectFilter = hotel.getByRole('combobox', { name: 'Project' })
-      const firstProject = await projectFilter.locator('option').nth(1).getAttribute('value')
-      await projectFilter.selectOption(firstProject ?? '')
+      const [, firstProject] = await hotelMenuChoices(page, 'Project')
+      expect(await pickHotelMenu(page, 'Project', firstProject ?? '')).toBe(true)
       await expect(matchCount).toHaveText('Matches: 127')
-      await projectFilter.selectOption('')
-      await expect(
-        (await openComputerPicker(page)).filter({ hasText: 'This computer' })
-      ).toHaveCount(1)
-      await page.keyboard.press('Escape')
-      await expect(page.getByRole('listbox')).toBeHidden()
+      await pickHotelMenu(page, 'Project', '')
+      expect(await hotelMenuChoices(page, 'Computer')).toContain('This computer')
+      // The menus open in the Hotel's own style and work from the keyboard alone.
+      const everyone = await residentCount(page)
+      const computerMenu = hotel.getByRole('combobox', { name: 'Computer' })
+      await computerMenu.focus()
+      await page.keyboard.press('Enter')
+      await expect(page.locator(`${HOTEL} [data-hotel-menus]`).getByRole('listbox')).toBeVisible()
+      await hotelMenuSettled(page)
+      await shot('native-06-open-computer-menu.png')
+      await page.keyboard.press('ArrowDown')
+      await expectHotelMenuHighlight(page, 'This computer')
+      await page.keyboard.press('Enter')
+      await expect(computerMenu).toHaveText('This computer')
+      await expect(matchCount).toHaveText(`Matches: ${everyone}`)
+      await pickHotelMenu(page, 'Computer', '')
+      const projectMenu = hotel.getByRole('combobox', { name: 'Project' })
+      await projectMenu.focus()
+      await page.keyboard.press('Enter')
+      await expect(page.locator(`${HOTEL} [data-hotel-menus]`).getByRole('listbox')).toBeVisible()
+      await hotelMenuSettled(page)
+      await shot('native-07-open-project-menu.png')
+      await page.keyboard.press('ArrowDown')
+      await expectHotelMenuHighlight(page, firstProject ?? '')
+      await page.keyboard.press('Enter')
+      await expect(projectMenu).toHaveText(firstProject ?? '')
+      await expect(matchCount).toHaveText('Matches: 127')
+      await pickHotelMenu(page, 'Project', '')
 
       // Fit, zoom and pan change the view; Fit restores it exactly.
       const canvas = hotel.locator('[data-hotel-office-canvas]')
@@ -242,6 +268,17 @@ test.describe('Hotel with a synthetic crowd', () => {
       expect(overflow.card).toBeLessThanOrEqual(0)
       await declineThemeOffer(page)
       await shot('native-05-narrow.png')
+      await card.getByRole('button', { name: 'Close details' }).click()
+      await openHotelMenu(page, 'Project')
+      const menuOverflow = await page.evaluate(() => {
+        const root = document.querySelector('[data-hotel-root]')?.getBoundingClientRect()
+        const menu = document.querySelector('[data-hotel-menus] [role="listbox"]')
+        const box = menu?.getBoundingClientRect()
+        return root && box ? Math.max(root.left - box.left, box.right - root.right) : -1
+      })
+      expect(menuOverflow).toBeLessThanOrEqual(0)
+      await shot('native-08-narrow-open-project-menu.png')
+      await closeHotelMenu(page)
     } finally {
       await stopCapture()
     }

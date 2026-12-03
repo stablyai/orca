@@ -37,17 +37,20 @@ function vouchedState(
   return status === 'permission' ? 'needs-you' : status
 }
 
-/** The host's answer for each pane of one host, or null if its inventory cannot settle the question. */
+/** The host's answer for each pane of one host, or null if its inventory cannot settle the question.
+ *  Once `signal` aborts (the Hotel closed, or the question changed) no further call is sent. */
 async function askHost(
   environmentId: string,
-  paneKeys: readonly string[]
+  paneKeys: readonly string[],
+  signal: AbortSignal
 ): Promise<Map<string, HotelHostVerdict> | null> {
   const target = { kind: 'environment', environmentId } as const
+  const call = { ...CALL, signal }
   const listed = await callRuntimeRpc<RuntimeTerminalListResultWithoutPreview>(
     target,
     'terminal.list',
     { limit: 10_000, includePreview: false, includeVisualLayouts: false },
-    CALL
+    call
   )
   // Only a complete census can show that a pane is gone.
   if (listed.truncated || !hostScopeCensusIsComplete(listed.hostScope)) {
@@ -67,7 +70,7 @@ async function askHost(
       target,
       'terminal.agentStatus',
       { terminal: terminal.handle },
-      CALL
+      call
     )
     const state = agentStatus.isRunningAgent ? vouchedState(agentStatus.status) : null
     if (state) {
@@ -85,7 +88,7 @@ async function askHost(
       target,
       'terminal.inspectProcess',
       { terminal: terminal.handle },
-      CALL
+      call
     )
     verdicts.set(paneKey, {
       kind: process.idleShellProven === true ? 'ended' : 'unconfirmed',
@@ -134,7 +137,7 @@ export function useHotelHostReconfirmation(
     if (!pendingKey) {
       return
     }
-    let disposed = false
+    const stop = new AbortController()
     const byHost = new Map<string, string[]>()
     for (const key of pendingKey.split('\n')) {
       const hostId = key.split('|')[0] ?? ''
@@ -148,8 +151,10 @@ export function useHotelHostReconfirmation(
           continue
         }
         const paneOf = (key: string): string => key.split('|')[1] ?? ''
-        const answers = await askHost(parsed.environmentId, keys.map(paneOf)).catch(() => null)
-        if (disposed) {
+        const answers = await askHost(parsed.environmentId, keys.map(paneOf), stop.signal).catch(
+          () => null
+        )
+        if (stop.signal.aborted) {
           return false
         }
         if (!answers) {
@@ -167,13 +172,11 @@ export function useHotelHostReconfirmation(
       return missed
     }
     void ask().then((missed) => {
-      if (!disposed) {
+      if (!stop.signal.aborted) {
         setUnsettled(missed)
       }
     })
-    return () => {
-      disposed = true
-    }
+    return () => stop.abort()
   }, [pendingKey, attempt])
   useEffect(() => {
     if (!unsettled) {

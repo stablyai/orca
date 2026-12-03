@@ -144,7 +144,8 @@ export function layoutHotelOffice(
   }
 }
 
-/** Idle residents settle into amenity seats; one per seat, the rest relax at their desks. */
+/** Idle residents settle into amenity seats, one per seat; the rest stroll at their own stations
+ *  (hotelStrollSpot). */
 export function assignAmenitySpots(
   idleKeys: readonly string[],
   amenities: readonly HotelAmenity[]
@@ -165,6 +166,36 @@ export function assignAmenitySpots(
     assigned.set(key, spots[index])
   }
   return assigned
+}
+
+/** How long an idle resident without an amenity seat stays at one spot before strolling on. */
+export const HOTEL_STROLL_MS = 8000
+/** A station's walking room, as tile-centre offsets from its desk tile: beside, beside-front, front. */
+const STROLL_OFFSETS: readonly (readonly [number, number])[] = [
+  [1.5, 0.5],
+  [1.5, 1.5],
+  [0.5, 1.5]
+]
+
+/**
+ * Where an idle resident without an amenity seat stands: in its own station's walking room, which no
+ * other station uses, so strollers never overlap anyone. The spot changes every period on a phase of
+ * the resident's own (`nextAt`), and holds still (`nextAt` null) when motion is reduced.
+ */
+export function hotelStrollSpot(
+  station: Pick<HotelStation, 'residentKey' | 'tx' | 'ty'>,
+  now: number,
+  still: boolean
+): { tx: number; ty: number; nextAt: number | null } {
+  const hash = hashString(station.residentKey)
+  const phase = hash % HOTEL_STROLL_MS
+  const period = still ? 0 : Math.floor((now + phase) / HOTEL_STROLL_MS)
+  const [dx, dy] = STROLL_OFFSETS[(hash + period) % STROLL_OFFSETS.length]
+  return {
+    tx: station.tx + dx,
+    ty: station.ty + dy,
+    nextAt: still ? null : (period + 1) * HOTEL_STROLL_MS - phase
+  }
 }
 
 /** Small stable string hash (FNV-1a); appearance and seat preference derive from it. */

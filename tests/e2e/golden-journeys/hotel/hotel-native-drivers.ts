@@ -108,26 +108,64 @@ export async function selectBySearch(page: Page, text: string): Promise<void> {
   await search.fill('')
 }
 
-/** Opens the Hotel's Computer picker and returns its listed choices; the popover renders outside the Hotel. */
-export async function openComputerPicker(page: Page) {
-  await page.locator(HOTEL).getByRole('combobox', { name: 'Computer' }).click()
-  const list = page.getByRole('listbox')
+export type HotelMenu = 'Project' | 'Bot' | 'Computer'
+const ALL_CHOICE: Record<HotelMenu, string> = {
+  Project: 'All projects',
+  Bot: 'All bots',
+  Computer: 'All computers'
+}
+
+/** Opens a Hotel filter menu, which must open inside the Hotel, and returns its listed choices. */
+export async function openHotelMenu(page: Page, menu: HotelMenu) {
+  await page.locator(HOTEL).getByRole('combobox', { name: menu }).click()
+  const list = page.locator(`${HOTEL} [data-hotel-menus]`).getByRole('listbox')
   await expect(list).toBeVisible()
+  await hotelMenuSettled(page)
   return list.getByRole('option')
 }
 
-/** Filters the Hotel to one computer (or '' for all); false, with the picker closed, when it is not listed. */
-export async function pickComputer(page: Page, computer: string): Promise<boolean> {
-  const label = computer === '' ? 'All computers' : computer
-  await openComputerPicker(page)
-  const option = page.getByRole('listbox').getByRole('option', { name: label, exact: true })
+/** Waits until the open Hotel menu's keyboard highlight rests on `label`. */
+export async function expectHotelMenuHighlight(page: Page, label: string): Promise<void> {
+  await expect(
+    page.locator(
+      `${HOTEL} [data-hotel-menus] [role="option"]:is([data-highlighted], [data-selected="true"])`
+    )
+  ).toHaveText(label)
+}
+
+/** Waits until the open Hotel menu has finished opening, so it is seen as it rests. */
+export async function hotelMenuSettled(page: Page): Promise<void> {
+  await page.waitForFunction(() => {
+    const menu = document.querySelector('[data-hotel-menus] [data-slot$="-content"]')
+    return menu !== null && menu.getAnimations().every((motion) => motion.playState !== 'running')
+  })
+}
+
+export async function closeHotelMenu(page: Page): Promise<void> {
+  await page.keyboard.press('Escape')
+  await expect(page.locator(`${HOTEL} [data-hotel-menus]`).getByRole('listbox')).toHaveCount(0)
+}
+
+/** The choices a Hotel filter menu lists, read with it open; it is closed again after. */
+export async function hotelMenuChoices(page: Page, menu: HotelMenu): Promise<string[]> {
+  const choices = await (await openHotelMenu(page, menu)).allTextContents()
+  await closeHotelMenu(page)
+  return choices.map((choice) => choice.trim())
+}
+
+/** Picks `choice` ('' for all) in a Hotel filter menu; false, with the menu closed, when it is not listed. */
+export async function pickHotelMenu(page: Page, menu: HotelMenu, choice: string): Promise<boolean> {
+  const label = choice === '' ? ALL_CHOICE[menu] : choice
+  await openHotelMenu(page, menu)
+  const option = page
+    .locator(`${HOTEL} [data-hotel-menus]`)
+    .getByRole('option', { name: label, exact: true })
   if ((await option.count()) === 0) {
-    await page.keyboard.press('Escape')
-    await expect(page.getByRole('listbox')).toBeHidden()
+    await closeHotelMenu(page)
     return false
   }
   await option.click()
-  await expect(page.locator(HOTEL).getByRole('combobox', { name: 'Computer' })).toHaveText(label)
+  await expect(page.locator(HOTEL).getByRole('combobox', { name: menu })).toHaveText(label)
   return true
 }
 

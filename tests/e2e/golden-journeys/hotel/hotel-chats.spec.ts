@@ -14,10 +14,14 @@ import {
   waitForSessionReady
 } from '../../desktop/renderer-probes/store'
 import {
+  closeHotelMenu,
   declineThemeOffer,
   evidenceDir,
   HOTEL,
+  hotelMenuChoices,
   openHotelFromMenu,
+  openHotelMenu,
+  pickHotelMenu,
   quietIsolatedProfile,
   residentCount,
   sizeHiddenWindow
@@ -147,7 +151,6 @@ test.describe('Hotel with structured chats and bots', () => {
 
       await openHotelFromMenu(page)
       const hotel = page.locator(HOTEL)
-      const botFilter = hotel.getByRole('combobox', { name: 'Bot' })
       const diagnostics = async (): Promise<void> => {
         const info = await page.evaluate(() => {
           const state = window.__store!.getState()
@@ -166,12 +169,17 @@ test.describe('Hotel with structured chats and bots', () => {
         })
       }
       try {
-        await expect(botFilter.locator('option', { hasText: 'Atlas' })).toHaveCount(1, {
-          timeout: 60_000
-        })
-        await expect(botFilter.locator('option', { hasText: 'Borealis' })).toHaveCount(1, {
-          timeout: 60_000
-        })
+        await expect
+          .poll(
+            async () => {
+              const choices = await hotelMenuChoices(page, 'Bot')
+              return ['Atlas', 'Borealis'].map(
+                (bot) => choices.filter((choice) => choice.includes(bot)).length
+              )
+            },
+            { timeout: 60_000 }
+          )
+          .toEqual([1, 1])
       } catch (error) {
         await diagnostics()
         throw error
@@ -180,17 +188,20 @@ test.describe('Hotel with structured chats and bots', () => {
       const matchCount = hotel.locator('[data-hotel-match-count]')
       // Each chat is its own resident; filtering dims the rest without removing anyone. Borealis,
       // with only its Home Chat, is the control: one bot filter, one resident.
-      await botFilter.selectOption({ label: 'Borealis' })
+      await openHotelMenu(page, 'Bot')
+      await shot('chats-05-open-bot-menu.png')
+      await closeHotelMenu(page)
+      expect(await pickHotelMenu(page, 'Bot', 'Borealis')).toBe(true)
       await expect(matchCount).toHaveText('Matches: 1')
       expect(await residentCount(page)).toBe(total)
-      await botFilter.selectOption({ label: 'Atlas' })
+      expect(await pickHotelMenu(page, 'Bot', 'Atlas')).toBe(true)
       await expect(matchCount).toHaveText('Matches: 2', { timeout: 30_000 })
       expect(await residentCount(page)).toBe(total)
       const search = page.getByRole('searchbox', { name: 'Find a resident' })
       const card = hotel.locator('[data-hotel-card]')
       /** Under the Atlas filter, step through its residents to the one for `chat`. */
       const selectAtlasChat = async (chat: string): Promise<void> => {
-        await botFilter.selectOption({ label: 'Atlas' })
+        expect(await pickHotelMenu(page, 'Bot', 'Atlas')).toBe(true)
         await expect(matchCount).toHaveText('Matches: 2')
         const seen: string[] = []
         for (let step = 0; step < 2; step += 1) {
@@ -236,14 +247,14 @@ test.describe('Hotel with structured chats and bots', () => {
       await expect(card).toContainText('Working', { timeout: 30_000 })
       await shot('chats-04-one-bot-two-chats.png')
       await card.getByRole('button', { name: 'Close details' }).click()
-      await botFilter.selectOption('')
+      await pickHotelMenu(page, 'Bot', '')
       // Bot homes are folder workspaces, listed as bots: one "Bots" zone, never a project per bot.
-      const projectFilter = hotel.getByRole('combobox', { name: 'Project' })
-      await expect(projectFilter.locator('option', { hasText: 'Bots' })).toHaveCount(1)
-      await expect(projectFilter.locator('option', { hasText: /Atlas|Borealis/ })).toHaveCount(0)
-      await projectFilter.selectOption({ label: 'Bots' })
+      const projectChoices = await hotelMenuChoices(page, 'Project')
+      expect(projectChoices.filter((choice) => choice.includes('Bots'))).toHaveLength(1)
+      expect(projectChoices.filter((choice) => /Atlas|Borealis/.test(choice))).toHaveLength(0)
+      expect(await pickHotelMenu(page, 'Project', 'Bots')).toBe(true)
       await expect(matchCount).toHaveText('Matches: 3')
-      await projectFilter.selectOption('')
+      await pickHotelMenu(page, 'Project', '')
 
       // Open conversation goes to the structured chat that exists; no tab is created.
       await search.fill('stream-load the parser plan')

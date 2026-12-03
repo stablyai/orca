@@ -55,10 +55,11 @@ export async function addFolderProjects(
 export async function seedProjectResidents(
   page: Page,
   project: HotelProject,
-  count: number
+  count: number,
+  state: 'working' | 'done' | 'waiting' = 'working'
 ): Promise<void> {
   await page.evaluate(
-    ({ project, count }) => {
+    ({ project, count, state: rowState }) => {
       const state = window.__store!.getState()
       const now = Date.now()
       for (let i = 0; i < count; i += 1) {
@@ -69,7 +70,7 @@ export async function seedProjectResidents(
           {
             prompt: '',
             agentType: 'claude',
-            state: 'working',
+            state: rowState,
             orchestration: {
               taskId: `task-${project.name}-${i}`,
               dispatchId: `d-${project.name}-${i}`,
@@ -89,8 +90,23 @@ export async function seedProjectResidents(
         )
       }
     },
-    { project, count }
+    { project, count, state }
   )
+}
+
+/** Idle residents drawn at an amenity seat, strolling at their own station, or walking, per frame. */
+export async function idlePlacements(
+  page: Page
+): Promise<{ amenity: number; stroll: number; walking: number }> {
+  const [amenity, stroll, walking] = await page.evaluate(() =>
+    (
+      document.querySelector<HTMLElement>('[data-hotel-office-canvas-wrap]')?.dataset
+        .hotelIdlePlacements ?? '-1 -1 -1'
+    )
+      .split(' ')
+      .map(Number)
+  )
+  return { amenity: amenity ?? -1, stroll: stroll ?? -1, walking: walking ?? -1 }
 }
 
 /** Residents drawn inside the office's visible view, as the canvas reports each frame. */
