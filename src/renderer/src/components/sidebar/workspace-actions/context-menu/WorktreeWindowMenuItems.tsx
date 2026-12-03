@@ -68,14 +68,14 @@ export function WorktreeWindowMenuItems({
 }): React.JSX.Element | null {
   const t = useTranslate()
   const snapshot = useWindowOwnershipSnapshot()
-  const hostId = useMemo(
-    () =>
-      normalizeExecutionHostId(worktree.hostId) ??
-      (repo ? getRepoExecutionHostId(repo) : null) ??
-      getResolvedExecutionHostIdForWorktree(useAppStore.getState(), worktree.id) ??
-      LOCAL_EXECUTION_HOST_ID,
-    [repo, worktree.hostId, worktree.id]
+  const resolvedWorktreeHostId = useAppStore((state) =>
+    getResolvedExecutionHostIdForWorktree(state, worktree.id)
   )
+  const hostId =
+    normalizeExecutionHostId(worktree.hostId) ??
+    (repo ? getRepoExecutionHostId(repo) : null) ??
+    resolvedWorktreeHostId ??
+    LOCAL_EXECUTION_HOST_ID
   const claim = useMemo<WorkspaceWindowClaim>(
     () => ({
       kind: 'workspace',
