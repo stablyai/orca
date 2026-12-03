@@ -12,45 +12,136 @@ import {
   gitReadOptionsForWorktree
 } from '../../command-runner/git-runtime-options'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
+import { extractExecError } from '../../command-runner/process-capture/exec-error'
 import { gitOptionalLocksDisabledEnv } from '../../command-runner/git-environment/git-process-env'
 import { resolveWorktreeFilesystemPath } from '../worktree-filesystem-path'
 import { settledNumstatCache } from '../git-read-cache-invalidation'
 import { readStampedGitConfig, type StampedGitConfig } from '../input-stamps/stamped-git-config'
 import { addGitattributesStampPaths } from '../input-stamps/gitattributes-stamp-paths'
 import { readWorktreePathsDiffStamp } from '../input-stamps/worktree-diff-stamp'
+import { GIT_STATUS_LINE_STATS_CACHE_MAX_AGE_MS } from '../../../../shared/git/status/git-status-line-stats-cache'
+import { getStatusLineStatsCacheKey } from './status-branch-line-total-input'
+
+// Git aborts the whole diff on a file it cannot read (a Windows sharing lock, POSIX permissions).
+const UNREADABLE_PATH_PATTERN = /^fatal: cannot hash (.+?)\r?$/m
+const MAX_UNREADABLE_PATH_EXCLUSIONS = 8
+
+// Keeps a held lock to one Git run per poll until the next re-probe.
+const UNREADABLE_PATH_MEMORY_MS = GIT_STATUS_LINE_STATS_CACHE_MAX_AGE_MS
+const MAX_REMEMBERED_UNREADABLE_PASSES = 64
+
+/** A numstat pass; `complete` is false when unreadable paths were excluded, so it must not be cached. */
+type NumstatPass = { stats: Map<string, GitLineStats>; complete: boolean }
+
+const rememberedUnreadablePaths = new Map<string, { paths: string[]; storedAt: number }>()
+
+function recallUnreadablePaths(key: string, now: number): { paths: string[]; storedAt: number } {
+  const remembered = rememberedUnreadablePaths.get(key)
+  if (!remembered || now - remembered.storedAt >= UNREADABLE_PATH_MEMORY_MS) {
+    rememberedUnreadablePaths.delete(key)
+    return { paths: [], storedAt: now }
+  }
+  return { paths: [...remembered.paths], storedAt: remembered.storedAt }
+}
+
+function rememberUnreadablePaths(key: string, paths: string[], storedAt: number): void {
+  rememberedUnreadablePaths.delete(key)
+  if (paths.length === 0) {
+    return
+  }
+  rememberedUnreadablePaths.set(key, { paths, storedAt })
+  if (rememberedUnreadablePaths.size > MAX_REMEMBERED_UNREADABLE_PASSES) {
+    const oldest = rememberedUnreadablePaths.keys().next().value
+    if (oldest !== undefined) {
+      rememberedUnreadablePaths.delete(oldest)
+    }
+  }
+}
 
 async function runNumstat(
   worktreePath: string,
   cached: boolean,
   detectRenames: boolean,
+  entries: readonly GitStatusEntry[],
   options: GitRuntimeOptions = {}
-): Promise<Map<string, GitLineStats> | null> {
-  try {
-    const { stdout } = await gitExecFileAsync(
-      [
-        '-c',
-        'core.quotePath=false',
-        '-c',
-        'diff.autoRefreshIndex=false',
-        'diff',
-        '-z',
-        ...(cached ? ['--cached'] : []),
-        '--numstat',
-        detectRenames ? '-M' : '--no-renames'
-      ],
-      {
-        ...gitReadOptionsForWorktree(worktreePath, options),
-        env: gitOptionalLocksDisabledEnv()
+): Promise<NumstatPass | null> {
+  const area = cached ? 'staged' : 'unstaged'
+  const memoryKey = JSON.stringify([getStatusLineStatsCacheKey(worktreePath, options), area])
+  const recalled = recallUnreadablePaths(memoryKey, performance.now())
+  // Only exclude current non-rename rows; excluding a rename end or a stale path could re-pair renames.
+  const renamePairs = new Set<string>()
+  const renameEnds = new Set<string>()
+  const rowPaths = new Set<string>()
+  for (const entry of entries) {
+    if (entry.area === area) {
+      rowPaths.add(entry.path)
+      if (entry.status === 'renamed' && entry.oldPath !== undefined) {
+        renamePairs.add(JSON.stringify([entry.oldPath, entry.path]))
+        renameEnds.add(entry.path).add(entry.oldPath)
       }
-    )
-    return parseNumstat(stdout)
-  } catch (error) {
-    // Propagate cancellation; ordinary numstat failures may degrade to uncounted rows.
-    if (options.signal?.aborted) {
-      throw error
     }
-    // null marks the pass incomplete and uncacheable; an empty map would imply success.
-    return null
+  }
+  const isExcludableRow = (rowPath: string): boolean =>
+    rowPaths.has(rowPath) && !renameEnds.has(rowPath)
+  const excluded = recalled.paths.filter(isExcludableRow)
+  const { storedAt } = recalled
+  for (;;) {
+    try {
+      const { stdout } = await gitExecFileAsync(
+        [
+          '-c',
+          'core.quotePath=false',
+          '-c',
+          'diff.autoRefreshIndex=false',
+          'diff',
+          '-z',
+          ...(cached ? ['--cached'] : []),
+          '--numstat',
+          detectRenames ? '-M' : '--no-renames',
+          ...(excluded.length > 0
+            ? ['--', ...excluded.map((excludedPath) => `:(top,exclude,literal)${excludedPath}`)]
+            : [])
+        ],
+        {
+          ...gitReadOptionsForWorktree(worktreePath, options),
+          env: gitOptionalLocksDisabledEnv()
+        }
+      )
+      rememberUnreadablePaths(memoryKey, excluded, storedAt)
+      const diffRenamePairs = new Set<string>()
+      const stats = parseNumstat(stdout, (source, destination) =>
+        diffRenamePairs.add(JSON.stringify([source, destination]))
+      )
+      if (excluded.length === 0) {
+        return { stats, complete: true }
+      }
+      // Fewer rename candidates can make Git pair files differently from status; then counts are unreliable.
+      const samePairing =
+        diffRenamePairs.size === renamePairs.size &&
+        [...diffRenamePairs].every((pair) => renamePairs.has(pair))
+      return samePairing ? { stats, complete: false } : null
+    } catch (error) {
+      // Propagate cancellation; ordinary numstat failures may degrade to uncounted rows.
+      if (options.signal?.aborted) {
+        throw error
+      }
+      // gitExecFileAsync pins Git's messages to English, so the stderr pattern is locale-independent.
+      const unreadablePath =
+        UNREADABLE_PATH_PATTERN.exec(extractExecError(error).stderr)?.[1] ?? null
+      if (
+        unreadablePath === null ||
+        !isExcludableRow(unreadablePath) ||
+        excluded.includes(unreadablePath)
+      ) {
+        // null marks the pass incomplete and uncacheable; an empty map would imply success.
+        return null
+      }
+      if (excluded.length >= MAX_UNREADABLE_PATH_EXCLUSIONS) {
+        rememberUnreadablePaths(memoryKey, excluded, storedAt)
+        return null
+      }
+      excluded.push(unreadablePath)
+    }
   }
 }
 
@@ -98,13 +189,13 @@ async function readNumstatThroughSettledCache(
   entries: readonly GitStatusEntry[],
   configRead: Promise<StampedGitConfig | null>,
   options: GitRuntimeOptions
-): Promise<Map<string, GitLineStats> | null> {
+): Promise<NumstatPass | null> {
   const readGeneration = settledNumstatCache.beginRead()
   const stampPaths = numstatStampPaths(entries, cached)
   // Null config means reuse is off or Git reads config and attributes the host cannot stamp (WSL).
   const config = stampPaths ? await configRead : null
   if (!stampPaths || !config) {
-    return runNumstat(worktreePath, cached, detectRenames, options)
+    return runNumstat(worktreePath, cached, detectRenames, entries, options)
   }
   const stamp = await readWorktreePathsDiffStamp(worktreePath, stampPaths, options, [
     ...config.files,
@@ -113,16 +204,16 @@ async function readNumstatThroughSettledCache(
   const readKey = JSON.stringify([worktreePath, cached, detectRenames])
   const reused = settledNumstatCache.get(readKey, stamp)
   if (reused) {
-    return reused
+    return { stats: reused, complete: true }
   }
-  const stats = await runNumstat(worktreePath, cached, detectRenames, options)
-  if (stats) {
-    settledNumstatCache.set(readKey, stamp, stats, readGeneration)
+  const pass = await runNumstat(worktreePath, cached, detectRenames, entries, options)
+  if (pass?.complete) {
+    settledNumstatCache.set(readKey, stamp, pass.stats, readGeneration)
   }
-  return stats
+  return pass
 }
 
-/** Returns false when a numstat pass failed, so callers skip caching it. */
+/** Returns false when a numstat pass failed or excluded paths, so callers skip caching it. */
 export async function attachLineStats(
   worktreePath: string,
   entries: GitStatusEntry[],
@@ -134,13 +225,14 @@ export async function attachLineStats(
   const { hasStaged, hasUnstaged, hasStagedRenames, hasUnstagedRenames, untrackedPaths } =
     collectGitStatusLineStatInputs(entries)
   const emptyStats = new Map<string, GitLineStats>()
+  const skippedPass: NumstatPass = { stats: emptyStats, complete: true }
   // One config read serves both passes.
   const configRead =
     (hasStaged || hasUnstaged) && isNumstatReuseEnabled()
       ? readStampedGitConfig(worktreePath, options)
       : Promise.resolve(null)
   // Approximates status's rename policy: -M only for areas where status reported a rename.
-  const [stagedStats, unstagedStats, untrackedStats] = await Promise.all([
+  const [stagedPass, unstagedPass, untrackedStats] = await Promise.all([
     hasStaged
       ? readNumstatThroughSettledCache(
           worktreePath,
@@ -150,7 +242,7 @@ export async function attachLineStats(
           configRead,
           options
         )
-      : Promise.resolve(emptyStats),
+      : Promise.resolve(skippedPass),
     hasUnstaged
       ? readNumstatThroughSettledCache(
           worktreePath,
@@ -160,7 +252,7 @@ export async function attachLineStats(
           configRead,
           options
         )
-      : Promise.resolve(emptyStats),
+      : Promise.resolve(skippedPass),
     // Node reads need host paths even when Git runs in WSL.
     collectUntrackedAdditions(
       resolveWorktreeFilesystemPath(worktreePath, options),
@@ -173,11 +265,11 @@ export async function attachLineStats(
     applyLineStats(
       entry,
       area === 'staged'
-        ? (stagedStats ?? emptyStats).get(entry.path)
+        ? (stagedPass?.stats ?? emptyStats).get(entry.path)
         : area === 'unstaged'
-          ? (unstagedStats ?? emptyStats).get(entry.path)
+          ? (unstagedPass?.stats ?? emptyStats).get(entry.path)
           : untrackedStats.get(entry.path)
     )
   }
-  return stagedStats !== null && unstagedStats !== null
+  return stagedPass?.complete === true && unstagedPass?.complete === true
 }
