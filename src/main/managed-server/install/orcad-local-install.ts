@@ -126,10 +126,15 @@ export async function referenceLocalNodeRuntime(options: {
   )
 }
 
-async function lockUploadDescriptor(handle: FileHandle, purpose: string, signal?: AbortSignal) {
+async function lockUploadDescriptor(
+  handle: FileHandle,
+  purpose: string,
+  wait: true | 'publication',
+  signal?: AbortSignal
+) {
   const locked = await runProcess({
     program: 'sh',
-    args: ['-c', lockLocalInstallDescriptor(3, 'exit 1', 'exit 1', true)],
+    args: ['-c', lockLocalInstallDescriptor(3, 'exit 1', 'exit 1', wait)],
     stdio: ['ignore', 'pipe', 'pipe', handle.fd],
     launch: () => null,
     detached: true,
@@ -146,10 +151,10 @@ async function lockLocalUpload(slot: string, marker: string, signal?: AbortSigna
   const gate = await open(join(dirname(slot), LOCAL_INSTALL_GATE_FILENAME), 'r+')
   try {
     // Exclude the sweep until the new marker has a confirmed writer lock.
-    await lockUploadDescriptor(gate, 'local server staging gate', signal)
+    await lockUploadDescriptor(gate, 'local server staging gate', 'publication', signal)
     const lease = await open(marker, 'wx+', 0o600)
     try {
-      await lockUploadDescriptor(lease, 'private local server upload stage', signal)
+      await lockUploadDescriptor(lease, 'private local server upload stage', true, signal)
       return lease
     } catch (error) {
       await rm(marker, { force: true }).catch(() => undefined)
