@@ -6,6 +6,7 @@ import { startShallowFileWatcher } from './parcel-watcher-shallow-file-subscript
 import { closeFileSystemWatcher } from './rebinding-file-watch'
 import { watchedDirectoryDeletionCheck } from '../../../../../shared/file-watch/windows-deleted-directory-watch'
 import { watcherDirectoryIdentity } from '../root-paths/watcher-directory-identity'
+import { WATCHER_ROOT_DELETED } from '../parcel-watcher-process-failure'
 
 export type ShallowWatcherSubscription = {
   unsubscribe: () => Promise<void>
@@ -93,7 +94,7 @@ export function startShallowDirectoryWatcher(
           }
           void closeFileSystemWatcher(watcher)
           if (parent === '') {
-            reportError(new Error('File watcher root was deleted'))
+            reportError(new Error(WATCHER_ROOT_DELETED))
           } else {
             // The rebind sweep re-attaches when Git recreates this directory.
             emitUpdates(parent, fileNames)

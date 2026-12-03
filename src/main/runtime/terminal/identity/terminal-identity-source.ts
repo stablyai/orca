@@ -35,6 +35,8 @@ export class TerminalIdentitySource {
   private sequence = 0
   private epoch = 0
   private _revision = 0
+  /** Follows `revision`, minus graph restatements and surface re-stamps that move no terminal's identity. */
+  bindingRevision = 0
 
   readonly handleTouches = new TerminalHandleTouches()
   constructor(private readonly retire: () => void) {}
@@ -62,8 +64,9 @@ export class TerminalIdentitySource {
     return this._revision
   }
 
-  private changed(): void {
+  private changed(binding = true): void {
     this._revision += 1
+    this.bindingRevision += binding ? 1 : 0
     try {
       this.retire()
     } catch {
@@ -142,10 +145,9 @@ export class TerminalIdentitySource {
     if (!owned) {
       return
     }
+    const moved = (tabId !== undefined && owned.tabId !== tabId) || owned.paneKey !== paneKey
     const changed =
-      (tabId !== undefined && owned.tabId !== tabId) ||
-      owned.paneKey !== paneKey ||
-      (standing !== undefined && owned.surfaceRecordedAtGraphSequence !== standing)
+      moved || (standing !== undefined && owned.surfaceRecordedAtGraphSequence !== standing)
     if (tabId !== undefined) {
       owned.tabId = tabId
     }
@@ -157,7 +159,7 @@ export class TerminalIdentitySource {
       if (this.ptyRecords.get(owned.ptyId) === owned) {
         this.paneCandidates.setPty(owned)
       }
-      this.changed()
+      this.changed(moved)
     }
   }
 
@@ -182,7 +184,7 @@ export class TerminalIdentitySource {
     }
     this.handleTouches.leavesReplaced(this.leafRecords, kept, inputs, this.leafBindings)
     this.leafRecords = next
-    this.changed()
+    this.changed(false)
   }
 
   updateLeafConnected(record: RuntimeLeafRecord, connected: boolean): void {
@@ -210,7 +212,7 @@ export class TerminalIdentitySource {
       return
     }
     this.tabRecords = next
-    this.changed()
+    this.changed(false)
   }
   removeTab = (id: string): boolean => this.remove(this.tabRecords, id)
   clearTabs = (): void => this.clear(this.tabRecords)
@@ -281,7 +283,7 @@ export class TerminalIdentitySource {
   }
   advanceGraphSequence(): void {
     this.sequence += 1
-    this.changed()
+    this.changed(false)
   }
   advanceRendererEpoch(): void {
     this.epoch += 1
