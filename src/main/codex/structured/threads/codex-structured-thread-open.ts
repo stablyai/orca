@@ -231,9 +231,6 @@ export function reportedCodexPermissionMode(reply: Record<string, unknown>): str
   if (approval === 'on-request' && reviewer === 'auto_review' && workspace) {
     return 'auto'
   }
-  if (approval === 'never' && reviewer === 'user' && full) {
-    return 'full-access'
-  }
   if (readOnly) {
     return 'read-only'
   }

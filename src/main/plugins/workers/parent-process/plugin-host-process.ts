@@ -1,6 +1,6 @@
 import { fork, type ChildProcess } from 'node:child_process'
 import { existsSync } from 'node:fs'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import {
   PLUGIN_WORKER_INVOKE_TIMEOUT_MS,
   PLUGIN_WORKER_READY_TIMEOUT_MS,
@@ -51,6 +51,7 @@ export async function startPluginWorker(
   const tag = `[plugin:${pluginId}]`
 
   const child: ChildProcess = fork(entryPath, [], {
+    cwd: dirname(process.execPath),
     // Scrub shell-exported secrets; ELECTRON_RUN_AS_NODE runs the Electron binary as Node.
     env: pluginWorkerEnv(),
     // Parent inspector/loader flags must not execute inside third-party workers.

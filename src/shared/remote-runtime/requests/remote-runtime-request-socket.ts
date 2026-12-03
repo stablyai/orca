@@ -147,7 +147,7 @@ export async function sendRemoteRuntimeRequestOnSocket<TResult>(
         clearTimeout(timeout)
         try {
           cleanupSocketListeners()
-          ws?.close()
+          void (result.ok ? ws?.close() : ws?.terminate())
         } catch {
           // ignore best-effort close
         }
@@ -239,10 +239,9 @@ export async function sendRemoteRuntimeRequestOnSocket<TResult>(
           })
         } catch (error) {
           const message = error instanceof Error ? error.message : String(error)
-          finishError(
+          return finishError(
             new RemoteRuntimeClientError('invalid_argument', `Invalid remote endpoint: ${message}`)
           )
-          return
         }
         ws!.once('open', onOpen)
         ws!.once('error', onError)

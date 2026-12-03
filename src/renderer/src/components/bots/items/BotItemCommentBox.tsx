@@ -38,16 +38,19 @@ import {
 import { imageReferencesToPromptMarkers } from '../../../../../shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
 import { botItemHeldAnswersLimitNotice } from './bot-item-held-answers'
 import {
+  focusBotItemCommentPaddingClick,
   useBotItemCommentBoxHandle,
   type BotItemCommentBoxHandle
 } from './use-bot-item-comment-box-handle'
 
 export type { BotItemCommentBoxHandle }
 import type { Bot } from '../../../../../shared/bot-types'
+import type { BotItemReplyMarkState } from '../../../../../shared/bots/bot-item-reply-target'
 import { BOT_ITEM_LIMITS, type BotItem } from '../../../../../shared/bots/bot-items'
 import { botItemCommentDraftScope } from './bot-item-comment-draft'
 import { useKeepFloatingTerminalTriggerClear } from '../../floating-terminal/trigger/floating-terminal-trigger-keep-clear'
 import { BOT_ITEM_TOOL_ROW_TOUCH_FIT } from './BotItemStepper'
+import { BOT_ITEM_BOX_INSET, BOT_ITEM_BOX_PADDING } from './bot-item-gutter'
 import {
   BotItemReplyingTo,
   useBotItemReplyMark,
@@ -63,6 +66,7 @@ import {
 } from './use-bot-item-comment-attachments'
 
 const NO_TARGET = () => null
+const NO_REPLY_MARK: BotItemReplyMarkState = { hidden: false, hide: () => {}, show: () => {} }
 
 type BotItemCommentBoxProps = Parameters<typeof BotItemCommentField>[0]
 
@@ -82,6 +86,7 @@ function BotItemCommentField({
   hidden = false,
   nav,
   question,
+  replyMark = NO_REPLY_MARK,
   onShowQuestion,
   ref
 }: {
@@ -96,6 +101,8 @@ function BotItemCommentField({
   hidden?: boolean
   /** The agent's question the item waits on: its first line, and whether it gave quick replies. */
   question?: BotItemWaitingQuestion | null
+  /** Its "Replying to" closed (×), kept with the draft; absent with no question to name. */
+  replyMark?: BotItemReplyMarkState
   /** Brings the comment that asks the question into view, by its event id. */
   onShowQuestion?: (eventId: string) => void
   /** The item pane's previous / next arrows, between the attach and mic buttons. */
@@ -174,7 +181,6 @@ function BotItemCommentField({
     targetKey: JSON.stringify([scopeKey, access.session?.sessionId]),
     disabled: false,
     resolveAttachmentOwner,
-    attachResolvedPaths: attachments.attachResolvedPaths,
     attachCopiedFiles: fileDrops.attachExternalPaths,
     captureCopiedFiles: fileDrops.captureCopiedFiles,
     captureExternalPaths: fileDrops.captureExternalPaths,
@@ -208,20 +214,31 @@ function BotItemCommentField({
   }, [draft, ime])
 
   const field = useRef<HTMLDivElement | null>(null)
-  const reply = useBotItemReplyMark(box, field, question ?? null, scopeKey, onShowQuestion)
-  const layout = useBotItemCommentStacked(draft, field, reply.crowded)
+  const reply = useBotItemReplyMark(
+    box,
+    field,
+    question ?? null,
+    scopeKey,
+    replyMark,
+    onShowQuestion
+  )
+  const images = attachments.imageAttachments
+  const leads = !reply.quote && images.length + mentions.notices.length === 0
+  const layout = useBotItemCommentStacked(draft, field, reply.crowded, leads)
+  const empty = !draft.trim() && images.length === 0
+  const holdEscape = !empty || mentions.autocomplete.mode !== 'none'
   const caretToEnd = useBotItemCommentBoxHandle(ref, {
     scopeKey,
     input: () => input.current,
+    field,
     composer,
     reply,
-    setDraft
+    setDraft,
+    holdEscape
   })
-  const images = attachments.imageAttachments
   // The thumbnails' order numbers their pills, as in chat.
   const imageRow = useMemo(() => images.map(({ id }) => id), [images])
   const pending = images.some((image) => image.pending) || attachments.pastedTextSaving
-  const empty = !draft.trim() && images.length === 0
   const send = (): void => {
     if (empty || pending || mentions.sendHeld) {
       return
@@ -305,24 +322,8 @@ function BotItemCommentField({
       settle()
     }
   })
-  const focusAtEnd = (event: React.MouseEvent<HTMLDivElement>): void => {
-    const target = event.target
-    const control =
-      target instanceof Element
-        ? target.closest(
-            '[contenteditable], textarea, button, a, input, select, [role="button"], [tabindex]'
-          )
-        : null
-    if (
-      !input.current ||
-      // Only controls inside the card keep the click; the item pane around it is focusable too.
-      (control && event.currentTarget.contains(control)) ||
-      window.getSelection()?.toString()
-    ) {
-      return
-    }
-    caretToEnd()
-  }
+  const focusAtEnd = (event: React.MouseEvent<HTMLDivElement>): void =>
+    focusBotItemCommentPaddingClick(event, input.current, caretToEnd)
   return (
     // Click-to-focus for the padding; the editor itself stays the keyboard target.
     // The chat composer's surface: attach, the text, then mic and send at its foot.
@@ -332,7 +333,9 @@ function BotItemCommentField({
         data-native-chat-composer-scope={scopeKey}
         onClick={focusAtEnd}
         className={cn(
-          'mx-3 mb-3 mt-2 flex shrink-0 cursor-text flex-col rounded-xl border border-chat-composer-border bg-chat-composer-surface p-2 shadow-xs',
+          BOT_ITEM_BOX_INSET,
+          BOT_ITEM_BOX_PADDING,
+          'mb-3 mt-2 flex shrink-0 cursor-text flex-col rounded-xl border border-chat-composer-border bg-chat-composer-surface shadow-xs',
           reply.glowing && 'native-chat-composer-glow'
         )}
       >

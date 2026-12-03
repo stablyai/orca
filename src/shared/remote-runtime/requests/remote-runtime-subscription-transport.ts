@@ -7,7 +7,10 @@ import {
   formatRemoteRuntimeCloseMessage,
   ignoreSettledRemoteRuntimeSocketError
 } from '../remote-runtime-client-handshake'
-import { createRemoteRuntimeClientHandshake } from '../remote-runtime-client-framing'
+import {
+  clearRemoteRuntimeHostAes256GcmSupport,
+  createRemoteRuntimeClientHandshake
+} from '../remote-runtime-client-framing'
 import { RemoteRuntimeClientError } from '../remote-runtime-client-error'
 import { remoteRuntimeConnectFailureMessage } from '../remote-runtime-connect-bound'
 import {
@@ -156,7 +159,11 @@ export async function subscribeRemoteRuntimeTransport<TResult>(
       ) {
         return false
       }
-      return outbound.enqueueBinary(ws, Buffer.from(handshake.channel.sealBinary(bytes)))
+      const sealed = handshake.channel.sealBinary(bytes)
+      return outbound.enqueueBinary(
+        ws,
+        Buffer.from(sealed.buffer, sealed.byteOffset, sealed.byteLength)
+      )
     }
 
     const succeed = (): void => {
@@ -201,12 +208,13 @@ export async function subscribeRemoteRuntimeTransport<TResult>(
       onAbort()
       return
     }
+    const disableDeflate = options?.perMessageDeflate === false || method === 'browser.screencast'
     try {
       ws = createRemoteRuntimeWebSocket(
         connection.endpoint,
         {
           maxPayload: REMOTE_RUNTIME_MAX_WEBSOCKET_FRAME_BYTES,
-          ...(options?.perMessageDeflate === false ? { perMessageDeflate: false } : {})
+          ...(disableDeflate ? { perMessageDeflate: false } : {})
         },
         options?.connectTimeoutMs
       )
@@ -239,6 +247,9 @@ export async function subscribeRemoteRuntimeTransport<TResult>(
         )
       )
       if (!settled) {
+        if (code === 4001) {
+          clearRemoteRuntimeHostAes256GcmSupport(connection.hostPublicKeyB64)
+        }
         settled = true
         reject(
           new RemoteRuntimeClientError(
