@@ -16,7 +16,7 @@ import { botItemActorName } from '../../../../../shared/bots/bot-item-actor-name
 import { itemWaitEnded, linkedWaitsOnly } from '../../../../../shared/automations/item-wait-events'
 import { botItemStatusName } from './bot-item-status-name'
 import { BotItemActivityCard, BotItemActorAvatar } from './BotItemActivityCard'
-import { BotItemPriorityIcon } from './BotItemPriority'
+import { BotItemPriorityIcon } from './BotItemHeader'
 import { BotItemStatusIcon } from './BotItemStatusIcon'
 import { BotItemLinkedRefs } from './BotItemLinkedRefs'
 import { ItemWaitEndedLine, ItemWaitSetLine } from './ItemWaitLines'
