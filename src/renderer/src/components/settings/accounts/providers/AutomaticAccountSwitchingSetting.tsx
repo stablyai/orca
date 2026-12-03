@@ -84,7 +84,7 @@ export function AutomaticAccountSwitchingSetting({
             <DialogDescription>
               {t(
                 'accounts.automaticSwitch.risk',
-                'When a supported agent runs out of included usage, Orca can switch to the next eligible saved account for that agent on this host. Providers may restrict or suspend your accounts if they treat automatic switching as bypassing usage limits. Automatic switching depends on verified usage for both accounts.'
+                'When an agent runs out of usage, Orca switches to your next saved account. Providers may restrict accounts that switch automatically.'
               )}
             </DialogDescription>
           </DialogHeader>
