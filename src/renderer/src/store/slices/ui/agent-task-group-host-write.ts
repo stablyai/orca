@@ -19,12 +19,30 @@ type QueuedWrite = {
   answer: ((result: WriteResult) => void)[]
 }
 
+type WorkspaceWrites = {
+  queued: QueuedWrite | null
+  /** The newest set sent or queued; it holds every edit this device made since writes began. */
+  newest: WorkspaceAgentTaskGroups | null
+}
+
 /** Each workspace with a write in flight, and the newest set queued behind it. */
-const writesByWorkspace = new Map<string, { queued: QueuedWrite | null }>()
+const writesByWorkspace = new Map<string, WorkspaceWrites>()
 
 /** Whether an edit's write to this workspace's host has not settled yet. */
 export function agentTaskGroupWriteInFlight(workspaceKey: string): boolean {
   return writesByWorkspace.has(workspaceKey)
+}
+
+/**
+ * The newest set this device has sent or queued while any write to the workspace is pending.
+ * Why: a refused write's refetch can reset the row to the host's older set while a newer one waits,
+ * so an edit made then must build on this set, not the row, or its write would drop the queued edit.
+ */
+export function pendingAgentTaskGroups(
+  workspaceKey: string
+): { groups: WorkspaceAgentTaskGroups | null } | undefined {
+  const writes = writesByWorkspace.get(workspaceKey)
+  return writes ? { groups: writes.newest } : undefined
 }
 
 /**
@@ -43,10 +61,11 @@ export function writeAgentTaskGroupsToHost(
 ): Promise<WriteResult> {
   const writes = writesByWorkspace.get(workspaceKey)
   if (!writes) {
-    const fresh = { queued: null }
+    const fresh: WorkspaceWrites = { queued: null, newest: groups }
     writesByWorkspace.set(workspaceKey, fresh)
     return sendInTurn(store, workspaceKey, fresh, groups)
   }
+  writes.newest = groups
   showOnRow(store, workspaceKey, groups)
   return new Promise<WriteResult>((resolve) => {
     const answer = [...(writes.queued?.answer ?? []), resolve]
@@ -57,7 +76,7 @@ export function writeAgentTaskGroupsToHost(
 async function sendInTurn(
   store: AgentTaskGroupWriteStore,
   workspaceKey: string,
-  writes: { queued: QueuedWrite | null },
+  writes: WorkspaceWrites,
   groups: WorkspaceAgentTaskGroups | null
 ): Promise<WriteResult> {
   const result = await send(store, workspaceKey, groups)

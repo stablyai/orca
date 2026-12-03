@@ -266,6 +266,30 @@ describe('task groups kept with the workspace on its host', () => {
     await expect(created).resolves.toBeNull()
   })
 
+  it('builds an edit made while a write is pending on the queued set, not on a refetched row', async () => {
+    const heldRefusals: (() => void)[] = []
+    // The row never shows the pending sets, as after a refused write's refetch resets it.
+    const h = harness({
+      listed: true,
+      hostSaves: false,
+      heldRefusals,
+      worktree: 'repo-1::/work/pending'
+    })
+    const key = composeWorktreeHostIdentity(HOST, 'repo-1::/work/pending')
+    h.actions.createAgentTaskGroup(key, 'stage4', null)
+    await vi.waitFor(() => expect(heldRefusals).toHaveLength(1))
+    h.actions.createAgentTaskGroup(key, 'stage5', null)
+    h.actions.createAgentTaskGroup(key, 'stage6', null)
+
+    heldRefusals[0]()
+    await vi.waitFor(() => expect(heldRefusals).toHaveLength(2))
+    const [, updates] = h.updateWorktreeMeta.mock.calls[1]
+    expect(updates.agentTaskGroups).toMatchObject({
+      groups: [{ name: 'stage4' }, { name: 'stage5' }, { name: 'stage6' }]
+    })
+    heldRefusals[1]()
+  })
+
   it('keeps groups on this device for a workspace no host lists', () => {
     const h = harness({ listed: false, hostSaves: true })
     h.actions.createAgentTaskGroup(KEY, 'stage4', null)

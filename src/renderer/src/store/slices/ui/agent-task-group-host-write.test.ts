@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { WorkspaceAgentTaskGroups } from '../../../../../shared/agent-task-groups/agent-task-groups'
 import {
   agentTaskGroupWriteInFlight,
+  pendingAgentTaskGroups,
   writeAgentTaskGroupsToHost,
   type AgentTaskGroupWriteStore
 } from './agent-task-group-host-write'
@@ -123,6 +124,22 @@ describe('writeAgentTaskGroupsToHost', () => {
 
     await expect(second).resolves.toEqual({ ok: false, error: 'disconnected' })
     expect(agentTaskGroupWriteInFlight('repo::/d')).toBe(false)
+  })
+
+  it('reports the newest set sent or queued while a write is pending', async () => {
+    const host = remoteHost()
+    const newest = groupsNamed('a', 'b')
+    expect(pendingAgentTaskGroups('repo::/g')).toBeUndefined()
+    const first = writeAgentTaskGroupsToHost(host.store, 'repo::/g', groupsNamed('a'))
+    const second = writeAgentTaskGroupsToHost(host.store, 'repo::/g', newest)
+    expect(pendingAgentTaskGroups('repo::/g')).toEqual({ groups: newest })
+
+    host.sent[0].finish(true)
+    await first
+    await flush()
+    host.sent[1].finish(true)
+    await second
+    expect(pendingAgentTaskGroups('repo::/g')).toBeUndefined()
   })
 
   it('sends writes to different workspaces side by side', async () => {
