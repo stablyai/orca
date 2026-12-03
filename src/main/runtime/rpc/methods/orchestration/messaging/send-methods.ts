@@ -33,7 +33,7 @@ import {
   splitForItem,
   startWorkerFollowUp
 } from './worker-follow-up'
-import { finishedWorkerSend, refuseFinishedRemoteWorker } from './finished-worker-mail'
+import { prepareLocalWorkerSend, refuseFinishedRemoteWorker } from './finished-worker-mail'
 import { relayedDeliveryUnknownWarning, withDeliveryHoldWarning } from './send-delivery-hold'
 import {
   followThroughWorkerReport,
@@ -115,10 +115,11 @@ export const ORCHESTRATION_SEND_METHODS = [
         payload: runGroup ? undefined : params.payload,
         type: params.type
       })
-      const finished = runGroup
+      const workerSend = runGroup
         ? undefined
-        : finishedWorkerSend(db, { ...sender, processIncarnation }, routing, params)
-      ;({ params, routing } = finished ?? { params, routing })
+        : prepareLocalWorkerSend(db, { ...sender, processIncarnation }, routing, params)
+      ;({ params, routing } = workerSend ?? { params, routing })
+      const finished = Boolean(workerSend?.finishedReceipt)
       assertSendParamsDeliverable(params)
 
       let to = params.to
@@ -186,7 +187,7 @@ export const ORCHESTRATION_SEND_METHODS = [
 
       if (!isGroupAddress(to)) {
         const passiveNote = recordWorkerStatusNoteIfOwnCoordinator(
-          { db, dispatchId: routing.dispatchId, finished: Boolean(finished), from, senderPaneKey },
+          { db, dispatchId: routing.dispatchId, finished, from, senderPaneKey },
           { to, params, forItem, recordMutationReceipt, withSendWarnings }
         )
         if (passiveNote) {
@@ -275,7 +276,7 @@ export const ORCHESTRATION_SEND_METHODS = [
           recordMutationReceipt,
           markWorkerDoneMutationEffectFree: context.markWorkerDoneMutationEffectFree,
           withSendWarnings: (sent) =>
-            finished?.receipt(withSendWarnings(sent)) ?? withSendWarnings(sent)
+            workerSend?.finishedReceipt?.(withSendWarnings(sent)) ?? withSendWarnings(sent)
         })
         followThroughWorkerReport(
           runtime,
