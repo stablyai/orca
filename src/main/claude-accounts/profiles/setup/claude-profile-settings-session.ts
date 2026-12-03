@@ -33,23 +33,20 @@ export type ClaudeProfileSettingsSessionData = {
 
 export type ClaudeProfileSettingsRequest = {
   type: 'sync'
-  /** Increases per request; a result names the latest one sent before its settings were read. */
   seq: number
-  profiles: ClaudeProfileDescriptor[]
-  /** Launch requests go ahead of a full pass's remaining accounts. */
+  profile: ClaudeProfileDescriptor
+  /** Background accounts from the same save share a defaults read. */
+  sourceVersion: number
   priority: boolean
 }
 
 export type ClaudeProfileSettingsSessionInput =
   | ClaudeProfileSettingsRequest
-  /** Stop touching an account; answered with `dropped` once nothing more is written to it. */
-  | { type: 'drop'; accountId: string }
   /** Finish the account in progress and exit; also sent at quit. */
   | { type: 'close' }
 
 export type ClaudeProfileSettingsSessionOutput =
   | { type: 'account'; accountId: string; seq: number; report: ClaudeProfileReport }
-  | { type: 'dropped'; accountId: string }
   /** Nothing left after request `seq`; the session waits for more or `close`. */
   | { type: 'drained'; seq: number }
 
@@ -74,6 +71,10 @@ export async function syncClaudeProfileAccountSettings(
   options: { background?: boolean; inSetup?: boolean } = {}
 ): Promise<ClaudeProfileReport> {
   const report = createClaudeProfileReport()
+  if (source.input.kind !== 'present') {
+    report.surfaces['settings.json'] = 'unknown'
+    return report
+  }
   const home = profile.home
   try {
     // A folder setup has not finished, or one being removed, is left to setup.
@@ -125,13 +126,19 @@ export async function readClaudeProfileSettingsSource(
 ): Promise<ClaudeProfileSettingsSource> {
   const defaultHome = resolveClaudeDefaultHome(data.userHome, data.userConfigDir)
   const path = claudeProfileSettingsPaths('', defaultHome)[0]
-  const info = statSync(path, { throwIfNoEntry: false })
+  let mode: number | undefined
+  try {
+    const info = statSync(path, { throwIfNoEntry: false })
+    mode = info ? info.mode & 0o777 : undefined
+  } catch (error) {
+    return { input: { kind: 'unavailable', error } }
+  }
   const input = readClaudeProfileObject(path)
   // The theme record matters only while Orca's theme is in the System default.
   const orcaTheme = input.kind === 'present' && input.value.theme === CLAUDE_ORCA_THEME_SETTING
   return {
     input,
-    mode: info ? info.mode & 0o777 : undefined,
+    mode,
     themeBeforeOrca: orcaTheme ? await readThemeBeforeOrca().catch(() => undefined) : undefined
   }
 }
@@ -152,23 +159,14 @@ export function claudeProfileHookInstaller(
     : null
 }
 
-/**
- * Worker side of a settings session: one account at a time, a result per account as it finishes,
- * and the System default re-read before the next account whenever a new request has arrived, so a
- * result always reflects settings read after the request it answers was sent.
- */
+/** Worker side of a drain. Main sends its next account only after this one reports. */
 export class ClaudeProfileSettingsSession {
-  /** Launch requests, first come first served; Maps keep order with O(1) updates. */
-  private readonly urgent = new Map<string, ClaudeProfileDescriptor>()
-  private readonly background = new Map<string, ClaudeProfileDescriptor>()
-  private received = 0
-  private urgentRun = 0
-  private readSeq = -1
-  private source: ClaudeProfileSettingsSource | null = null
-  private current: string | null = null
-  private readonly droppedDuringCurrent = new Set<string>()
+  private pending: ClaudeProfileSettingsRequest | undefined
+  private completedSeq = 0
+  private sourceVersion: number | undefined
+  private source: ClaudeProfileSettingsSource | undefined
   private closing = false
-  private wake: (() => void) | null = null
+  private wake: (() => void) | undefined
   private readonly installHooks: ((configDir: string) => void) | null
 
   constructor(
@@ -179,103 +177,49 @@ export class ClaudeProfileSettingsSession {
   }
 
   receive(message: ClaudeProfileSettingsSessionInput): void {
-    if (message.type === 'sync') {
-      this.received = message.seq
-      for (const profile of message.profiles) {
-        const id = profile.accountId
-        if (message.priority) {
-          this.background.delete(id)
-          if (!this.urgent.has(id)) {
-            this.urgent.set(id, profile)
-          }
-        } else if (!this.urgent.has(id) && !this.background.has(id)) {
-          this.background.set(id, profile)
-        }
-      }
-    } else if (message.type === 'drop') {
-      this.urgent.delete(message.accountId)
-      this.background.delete(message.accountId)
-      if (this.current === message.accountId) {
-        this.droppedDuringCurrent.add(message.accountId)
-      } else {
-        this.deps.post({ type: 'dropped', accountId: message.accountId })
-      }
-    } else {
+    if (message.type === 'close') {
       this.closing = true
+    } else {
+      this.pending = message
     }
     this.wake?.()
   }
 
   async run(): Promise<void> {
-    for (;;) {
-      if (this.closing) {
-        return
-      }
-      const next = this.next()
+    while (!this.closing) {
+      const next = this.pending
       if (!next) {
-        this.deps.post({ type: 'drained', seq: this.received })
+        this.deps.post({ type: 'drained', seq: this.completedSeq })
         await new Promise<void>((resolve) => {
           this.wake = resolve
         })
-        this.wake = null
+        this.wake = undefined
         continue
       }
-      this.current = next.profile.accountId
-      await this.syncAccount(next.profile, next.background)
-      this.current = null
-      for (const accountId of this.droppedDuringCurrent) {
-        this.deps.post({ type: 'dropped', accountId })
-      }
-      this.droppedDuringCurrent.clear()
-      // Let requests, drops and close arrive between accounts.
-      await new Promise<void>((resolve) => setImmediate(resolve))
+      this.pending = undefined
+      const report = await this.syncAccount(next)
+      this.completedSeq = next.seq
+      this.deps.post({ type: 'account', accountId: next.profile.accountId, seq: next.seq, report })
     }
   }
 
-  private next(): { profile: ClaudeProfileDescriptor; background: boolean } | null {
-    // Launches go first, but every fourth account is a waiting background one, so a stream of
-    // launches cannot hold a save back indefinitely.
-    this.urgentRun = this.urgent.size > 0 && this.urgentRun < 3 ? this.urgentRun + 1 : 0
-    const order =
-      this.urgentRun > 0 || this.background.size === 0
-        ? ([
-            [this.urgent, false],
-            [this.background, true]
-          ] as const)
-        : ([
-            [this.background, true],
-            [this.urgent, false]
-          ] as const)
-    for (const [queue, background] of order) {
-      for (const [id, profile] of queue) {
-        queue.delete(id)
-        return { profile, background }
-      }
-    }
-    return null
-  }
-
-  private async syncAccount(profile: ClaudeProfileDescriptor, background: boolean): Promise<void> {
-    if (this.readSeq !== this.received || !this.source) {
-      // Labelled before the read: requests that arrive later get a later read.
-      this.readSeq = this.received
+  private async syncAccount(request: ClaudeProfileSettingsRequest): Promise<ClaudeProfileReport> {
+    if (!this.source || this.sourceVersion !== request.sourceVersion || request.priority) {
       this.source = await readClaudeProfileSettingsSource(this.data, this.deps.readThemeBeforeOrca)
+      this.sourceVersion = request.sourceVersion
     }
-    let report: ClaudeProfileReport
     try {
-      report = await syncClaudeProfileAccountSettings(
+      return await syncClaudeProfileAccountSettings(
         this.data,
-        profile,
+        request.profile,
         this.source,
         this.installHooks,
-        { background }
+        { background: !request.priority }
       )
     } catch (error) {
-      report = createClaudeProfileReport()
+      const report = createClaudeProfileReport()
       warnClaudeProfile(report, 'settings.json', error)
-    }
-    if (!this.droppedDuringCurrent.has(profile.accountId)) {
-      this.deps.post({ type: 'account', accountId: profile.accountId, seq: this.readSeq, report })
+      return report
     }
   }
 }

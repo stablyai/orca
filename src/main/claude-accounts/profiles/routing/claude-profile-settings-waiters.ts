@@ -6,80 +6,70 @@ export type ClaudeProfileSettingsResult = ClaudeProfileReport | null
 type Waiter = {
   /** The first request that can answer it: one sent after the caller asked. */
   seq: number
-  resolve: (result: ClaudeProfileSettingsResult) => void
+  done: PromiseWithResolvers<ClaudeProfileSettingsResult>
 }
 
 /** Callers waiting on an account's settings, each answerable only from a late enough request. */
 export class ClaudeProfileSettingsWaiters {
-  private readonly byAccount = new Map<string, Waiter[]>()
-  private readonly background = new Map<
-    string,
-    { waiter: Waiter; done: Promise<ClaudeProfileSettingsResult> }
-  >()
+  private readonly launches = new Map<string, Waiter[]>()
+  private readonly background = new Map<string, Waiter>()
 
   /** Shares the account's unanswered background waiter, now needing a request from `seq` on. */
   addBackground(accountId: string, seq: number): Promise<ClaudeProfileSettingsResult> {
     const pending = this.background.get(accountId)
     if (pending) {
-      pending.waiter.seq = seq
-      return pending.done
+      pending.seq = seq
+      return pending.done.promise
     }
-    const { promise, resolve } = Promise.withResolvers<ClaudeProfileSettingsResult>()
-    const waiter: Waiter = {
-      seq,
-      resolve: (result) => {
-        this.background.delete(accountId)
-        resolve(result)
-      }
-    }
-    this.background.set(accountId, { waiter, done: promise })
-    this.push(accountId, waiter)
-    return promise
+    const done = Promise.withResolvers<ClaudeProfileSettingsResult>()
+    this.background.set(accountId, { seq, done })
+    return done.promise
   }
 
   add(accountId: string, seq: number): Promise<ClaudeProfileSettingsResult> {
-    const { promise, resolve } = Promise.withResolvers<ClaudeProfileSettingsResult>()
-    this.push(accountId, { seq, resolve })
-    return promise
-  }
-
-  private push(accountId: string, waiter: Waiter): void {
-    const list = this.byAccount.get(accountId) ?? []
-    list.push(waiter)
-    this.byAccount.set(accountId, list)
+    const list = this.launches.get(accountId) ?? []
+    const latest = list.at(-1)
+    if (latest?.seq === seq) {
+      return latest.done.promise
+    }
+    const done = Promise.withResolvers<ClaudeProfileSettingsResult>()
+    list.push({ seq, done })
+    this.launches.set(accountId, list)
+    return done.promise
   }
 
   /** Answers the account's callers whose request came at or before `throughSeq`. */
   settle(accountId: string, throughSeq: number, result: ClaudeProfileSettingsResult): void {
-    const list = this.byAccount.get(accountId)
+    const background = this.background.get(accountId)
+    if (background && background.seq <= throughSeq) {
+      this.background.delete(accountId)
+      background.done.resolve(result)
+    }
+    const list = this.launches.get(accountId)
     if (!list) {
       return
     }
     const rest: Waiter[] = []
     for (const waiter of list) {
       if (waiter.seq <= throughSeq) {
-        waiter.resolve(result)
+        waiter.done.resolve(result)
       } else {
         rest.push(waiter)
       }
     }
     if (rest.length > 0) {
-      this.byAccount.set(accountId, rest)
+      this.launches.set(accountId, rest)
     } else {
-      this.byAccount.delete(accountId)
+      this.launches.delete(accountId)
     }
   }
 
-  /** `keep`: accounts left waiting because they were requeued for a later read. */
-  settleAll(
-    throughSeq: number,
-    result: ClaudeProfileSettingsResult,
-    keep: (accountId: string) => boolean = () => false
-  ): void {
-    for (const accountId of this.byAccount.keys()) {
-      if (!keep(accountId)) {
-        this.settle(accountId, throughSeq, result)
-      }
+  settleAll(throughSeq: number, result: ClaudeProfileSettingsResult): void {
+    for (const accountId of this.background.keys()) {
+      this.settle(accountId, throughSeq, result)
+    }
+    for (const accountId of this.launches.keys()) {
+      this.settle(accountId, throughSeq, result)
     }
   }
 }
@@ -109,7 +99,10 @@ export class ClaudeProfileSettingsPassJoin {
       }
       current.waits.add(request)
       const settle = (result: ClaudeProfileSettingsResult): void => {
-        current.ok &&= result !== null && result.warnings.length === 0
+        current.ok &&=
+          result !== null &&
+          result.warnings.length === 0 &&
+          result.surfaces['settings.json'] !== 'unknown'
         current.waits.delete(request)
         this.finishIfDone(current)
       }

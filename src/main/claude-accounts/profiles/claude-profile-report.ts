@@ -9,6 +9,7 @@ export type ClaudeProfileSurfaceOutcome =
   | 'unchanged'
   | 'user-owned'
   | 'absent'
+  | 'unknown'
   | 'failed'
 
 export type ClaudeProfileWarningCode =

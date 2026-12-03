@@ -5,25 +5,20 @@ import type {
 } from '../setup/claude-profile-settings-session'
 import type { ClaudeProfileSettingsSessionHandle } from '../setup/claude-profile-setup-worker'
 import {
-  holdClaudeAccountSettingsWrites,
+  ClaudeProfileSetupTurns,
   serializeClaudeAccountSettingsWrites
 } from './claude-account-settings-writes'
-import { ClaudeSettingsSourceWatch } from './claude-settings-source-watch'
+import { ClaudeSettingsAccountOrder } from './claude-profile-settings-account-order'
 import {
-  armClaudeProfileSettingsSessionStall,
-  closeClaudeProfileSettingsSession,
-  noteClaudeProfileSettingsAnswered,
-  requeueYieldedClaudeProfileSettings,
-  yieldClaudeProfileSettingsTurnIfWaited,
-  type ClaudeProfileSettingsSessionState
+  ClaudeProfileSettingsWriterSession,
+  type DirtyClaudeSettingsAccount
 } from './claude-profile-settings-session-state'
+import { ClaudeSettingsSourceWatch } from './claude-settings-source-watch'
 import {
   ClaudeProfileSettingsPassJoin,
   ClaudeProfileSettingsWaiters,
   type ClaudeProfileSettingsResult
 } from './claude-profile-settings-waiters'
-
-type Session = ClaudeProfileSettingsSessionState
 
 export type ClaudeProfileSettingsPropagationDeps = {
   /** Resolves once the System default home is known. */
@@ -40,26 +35,23 @@ export type ClaudeProfileSettingsPropagationDeps = {
     data: ClaudeProfileSettingsSessionData
   ) => Promise<ClaudeProfileSettingsSessionHandle>
   stallMs?: number
-  yieldMs?: number
 }
 
 /**
- * Keeps every prepared account folder's settings.json in step with the System default's: at
- * startup, after each save, and before each launch. One worker session at a time holds the turn
- * among Orca's writers of those files, takes requests while it runs, and reports each account as
- * it finishes, so a launch waits only for its own account. A result answers a caller only when the
- * worker read the System default after the caller asked, so nothing is ever reported current from
- * an earlier read, and nothing is cached between requests.
+ * One session drains dirty accounts. Main sends one account per writer turn so a launch or a
+ * theme edit can run between writes without restarting the worker or resending its queue.
  */
 export class ClaudeProfileSettingsPropagation {
   private readonly waiters = new ClaudeProfileSettingsWaiters()
-  private readonly outgoing = new Map<
-    string,
-    { profile: ClaudeProfileDescriptor; priority: boolean }
-  >()
+  // Dirty entries survive an unsuccessful write. Only queued entries can run.
+  private readonly dirty = new Map<string, DirtyClaudeSettingsAccount>()
+  private readonly outgoing = new ClaudeSettingsAccountOrder()
+  private readonly launches = new ClaudeSettingsAccountOrder()
+  private readonly setupTurns = new ClaudeProfileSetupTurns()
+  private sourceVersion = 0
   private flushScheduled = false
   private nextSeq = 1
-  private session: Session | null = null
+  private session: ClaudeProfileSettingsWriterSession | null = null
   private running: Promise<void> | null = null
   /** Only while a removal runs; emptied when it ends. */
   private readonly removing = new Set<string>()
@@ -113,7 +105,8 @@ export class ClaudeProfileSettingsPropagation {
       }
     }
     // No accounts: no worker, no command lookup.
-    const requests = profiles.map((profile) => this.request(profile, false))
+    const version = ++this.sourceVersion
+    const requests = profiles.map((profile) => this.request(profile, false, version))
     return this.passJoin.join(requests)
   }
   /** Settings for one account, read after this call; `priority` puts it ahead of a full pass. */
@@ -131,23 +124,12 @@ export class ClaudeProfileSettingsPropagation {
   beginRemoval(accountId: string): Promise<void> {
     this.removing.add(accountId)
     this.outgoing.delete(accountId)
+    this.launches.delete(accountId)
+    this.dirty.delete(accountId)
     this.waiters.settle(accountId, Infinity, null)
-    const session = this.session
-    if (!session) {
-      // A session still waiting for its turn sends only `outgoing`.
-      return Promise.resolve()
-    }
-    session.unanswered.delete(accountId)
-    if (session.closing) {
-      // It may still be finishing an account, at quit or after a stall.
-      return session.handle.exited
-    }
-    return new Promise<void>((resolve) => {
-      const drops = session.drops.get(accountId) ?? []
-      drops.push(resolve)
-      session.drops.set(accountId, drops)
-      session.handle.post({ type: 'drop', accountId })
-    })
+    this.setupTurns.withdraw(accountId)
+    const active = this.session?.active
+    return active?.entry.profile.accountId === accountId ? active.done.promise : Promise.resolve()
   }
 
   /**
@@ -168,14 +150,10 @@ export class ClaudeProfileSettingsPropagation {
     if (!firstSetup && this.running && !this.session?.closing) {
       return { kind: 'skip', result: this.request(profile, true) }
     }
-    const declined = Promise.withResolvers<void>()
-    // False once the worker has exited while queued: its request is dropped, never granted.
-    const held = await holdClaudeAccountSettingsWrites(Promise.race([finished, declined.promise]))
-    if (!held || this.disposed || this.removing.has(id)) {
-      declined.resolve()
-      return { kind: 'skip', result: Promise.resolve(null) }
-    }
-    return { kind: 'go' }
+    const held = await this.setupTurns.hold(id, finished)
+    return held && !this.disposed && !this.removing.has(id)
+      ? { kind: 'go' }
+      : { kind: 'skip', result: Promise.resolve(null) }
   }
 
   endRemoval(accountId: string): void {
@@ -190,27 +168,33 @@ export class ClaudeProfileSettingsPropagation {
     this.disposed = true
     this.watch.dispose()
     this.outgoing.clear()
+    this.launches.clear()
+    this.dirty.clear()
+    this.setupTurns.dispose()
     this.waiters.settleAll(Infinity, null)
-    closeClaudeProfileSettingsSession(this.session)
+    this.session?.close()
   }
 
   private request(
     profile: ClaudeProfileDescriptor,
-    priority: boolean
+    priority: boolean,
+    sourceVersion = ++this.sourceVersion
   ): Promise<ClaudeProfileSettingsResult> {
     const id = profile.accountId
     if (this.disposed || this.removing.has(id)) {
       return Promise.resolve(null)
     }
-    const queued = this.outgoing.get(id)
-    this.outgoing.set(id, { profile, priority: priority || queued?.priority === true })
+    this.dirty.set(id, { profile, sourceVersion })
+    this.outgoing.add(id)
+    if (priority) {
+      this.launches.add(id)
+    }
     // One background waiter per account, moved to the newest request, so saves cannot pile up.
     const promise = priority
       ? this.waiters.add(id, this.nextSeq)
       : this.waiters.addBackground(id, this.nextSeq)
     if (!this.flushScheduled) {
       this.flushScheduled = true
-      // Requests made in the same turn share one message.
       queueMicrotask(() => {
         this.flushScheduled = false
         this.flush()
@@ -220,69 +204,58 @@ export class ClaudeProfileSettingsPropagation {
   }
 
   private flush(): void {
-    if (this.disposed || this.outgoing.size === 0) {
+    if (this.disposed) {
       return
     }
     const session = this.session
-    if (!session || session.closing) {
-      this.ensureSession()
-      return
-    }
-    const entries = [...this.outgoing.values()]
-    this.outgoing.clear()
-    for (const priority of [true, false]) {
-      const profiles = entries
-        .filter((entry) => entry.priority === priority)
-        .map((entry) => entry.profile)
-      if (profiles.length > 0) {
-        const seq = (session.lastSent = this.nextSeq++)
-        session.handle.post({ type: 'sync', seq, profiles, priority })
-        profiles.forEach((profile) => {
-          const unanswered = session.unanswered.get(profile.accountId)
-          session.unanswered.set(profile.accountId, {
-            profile,
-            latestSeq: seq,
-            launchSeq: priority ? seq : unanswered?.launchSeq
+    if (!session) {
+      if (!this.running && this.outgoing.first !== undefined) {
+        this.running = this.runSession()
+          .catch((error: unknown) => {
+            this.suspendOutgoing()
+            console.warn('[claude-profile] Account settings sync failed:', error)
           })
-        })
+          .finally(() => {
+            this.running = null
+            this.flush()
+          })
       }
-    }
-    // Only progress extends the deadline; new requests do not.
-    if (!session.stall) {
-      armClaudeProfileSettingsSessionStall(session, this.deps.stallMs)
-    }
-  }
-
-  private ensureSession(): void {
-    if (this.running || this.disposed) {
       return
     }
-    let opened = false
-    this.running = this.runSession(() => {
-      opened = true
-    })
+    if (session.closing || session.writing) {
+      return
+    }
+    if (this.outgoing.first === undefined) {
+      session.close()
+      return
+    }
+    session.writing = true
+    void serializeClaudeAccountSettingsWrites(() => this.writeNext(session), session.abort.signal)
       .catch((error: unknown) => {
-        console.warn('[claude-profile] Account settings sync failed:', error)
+        if (!session.abort.signal.aborted) {
+          session.terminate()
+          console.warn('[claude-profile] Account settings write failed:', error)
+        }
       })
       .finally(() => {
-        this.running = null
-        this.session = null
-        if (!opened) {
-          // The worker never started: answer these callers now instead of retrying in a loop.
-          for (const accountId of this.outgoing.keys()) {
-            this.waiters.settle(accountId, Infinity, null)
-          }
-          this.outgoing.clear()
-        }
-        // Requests the ended session received and never answered, unless requeued after a hand-over.
-        this.waiters.settleAll(this.nextSeq - 1, null, (accountId) => this.outgoing.has(accountId))
-        if (this.outgoing.size > 0) {
-          this.ensureSession()
-        }
+        session.writing = false
+        this.flush()
       })
   }
 
-  private async runSession(markOpened: () => void): Promise<void> {
+  private async writeNext(session: ClaudeProfileSettingsWriterSession): Promise<void> {
+    const launchId = this.launches.first
+    const accountId = launchId ?? this.outgoing.first
+    const entry = accountId === undefined ? undefined : this.dirty.get(accountId)
+    if (!entry) {
+      return
+    }
+    this.launches.delete(entry.profile.accountId)
+    this.outgoing.delete(entry.profile.accountId)
+    await session.write(entry, this.nextSeq++, launchId !== undefined)
+  }
+
+  private async runSession(): Promise<void> {
     await this.deps.ready
     const hooks = this.deps.hooksEnabled()
     const data: ClaudeProfileSettingsSessionData = {
@@ -292,66 +265,80 @@ export class ClaudeProfileSettingsPropagation {
       hooks,
       claudeVersion: hooks ? await this.deps.claudeVersion().catch(() => undefined) : undefined
     }
-    await serializeClaudeAccountSettingsWrites(async () => {
-      if (this.disposed || this.outgoing.size === 0) {
-        return
-      }
-      const session: Session = {
-        handle: await this.deps.openSession(data),
-        closing: false,
-        lastSent: 0,
-        drops: new Map(),
-        openedAt: Date.now(),
-        unanswered: new Map(),
-        yielded: false
-      }
-      markOpened()
-      this.session = session
-      session.handle.onMessage((message) => this.receive(session, message))
-      if (this.disposed) {
-        closeClaudeProfileSettingsSession(session)
-      }
-      this.flush()
-      // The turn ends only when the worker has exited, even after a stall.
+    if (this.disposed || this.outgoing.first === undefined) {
+      return
+    }
+    const session = new ClaudeProfileSettingsWriterSession(
+      await this.deps.openSession(data),
+      this.deps.stallMs
+    )
+    this.session = session
+    session.handle.onMessage((message) => this.receive(session, message))
+    if (this.disposed) {
+      session.close()
+    }
+    this.flush()
+    try {
       await session.handle.exited
-      clearTimeout(session.stall)
-      // Handed over: the next session takes these after the waiting writer.
-      requeueYieldedClaudeProfileSettings(
-        session,
-        this.outgoing,
-        (id) => this.disposed || this.removing.has(id)
-      )
-      // Removals still waiting for a drop acknowledgement: nothing can write now.
-      for (const resolve of [...session.drops.values()].flat()) {
-        resolve()
+    } finally {
+      session.exited()
+      this.session = null
+      if (!session.closing || session.active) {
+        this.suspendOutgoing()
       }
-    })
+      this.finishWrite(session, null)
+    }
   }
 
-  private receive(session: Session, message: ClaudeProfileSettingsSessionOutput): void {
-    if (message.type === 'account') {
-      armClaudeProfileSettingsSessionStall(session, this.deps.stallMs)
-      this.waiters.settle(message.accountId, message.seq, message.report)
-      noteClaudeProfileSettingsAnswered(session, message.accountId, message.seq)
-      yieldClaudeProfileSettingsTurnIfWaited(session, this.deps.yieldMs)
+  private receive(
+    session: ClaudeProfileSettingsWriterSession,
+    message: ClaudeProfileSettingsSessionOutput
+  ): void {
+    const active = session.active
+    if (!active || message.seq !== active.seq) {
       return
     }
-    if (message.type === 'dropped') {
-      for (const resolve of session.drops.get(message.accountId) ?? []) {
-        resolve()
+    if (message.type === 'account' && message.accountId !== active.entry.profile.accountId) {
+      return
+    }
+    const report = message.type === 'account' ? message.report : null
+    this.finishWrite(session, report)
+    if (report?.surfaces['settings.json'] === 'unknown') {
+      // An older read cannot skip work requested by a newer save or a launch needing a fresh read.
+      for (const id of this.outgoing.keys()) {
+        const entry = this.dirty.get(id)
+        if (entry && entry.sourceVersion <= active.entry.sourceVersion && !this.launches.has(id)) {
+          this.outgoing.delete(id)
+          this.waiters.settle(id, Infinity, report)
+        }
       }
-      session.drops.delete(message.accountId)
+    }
+  }
+
+  private finishWrite(
+    session: ClaudeProfileSettingsWriterSession,
+    report: ClaudeProfileSettingsResult
+  ): void {
+    const active = session.active
+    if (!active) {
       return
     }
-    // An earlier drain, such as the one a new worker sends first, says nothing about later requests.
-    if (message.seq !== session.lastSent) {
-      return
+    const id = active.entry.profile.accountId
+    if (
+      report &&
+      report.warnings.length === 0 &&
+      report.surfaces['settings.json'] !== 'unknown' &&
+      this.dirty.get(id) === active.entry
+    ) {
+      this.dirty.delete(id)
     }
-    // Waiting for requests is not a stall.
-    clearTimeout(session.stall)
-    session.stall = undefined
-    if (this.outgoing.size === 0) {
-      closeClaudeProfileSettingsSession(session)
-    }
+    this.waiters.settle(id, active.seq, report)
+    session.finishWrite()
+  }
+
+  private suspendOutgoing(): void {
+    this.outgoing.clear()
+    this.launches.clear()
+    this.waiters.settleAll(Infinity, null)
   }
 }

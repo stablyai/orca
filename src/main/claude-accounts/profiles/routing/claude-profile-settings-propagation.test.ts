@@ -14,33 +14,41 @@ import { afterEach, beforeEach, expect, it } from 'vitest'
 import type { ClaudeManagedAccount } from '../../../../shared/agent-accounts/managed-account-types'
 import { claudeProfileMarkerPath, describeClaudeProfile } from '../claude-profile-paths'
 import type { ClaudeProfileSettingsSessionOutput } from '../setup/claude-profile-settings-session'
-import { ClaudeProfileSettingsSession } from '../setup/claude-profile-settings-session'
+import {
+  readClaudeProfileSettingsSource,
+  syncClaudeProfileAccountSettings
+} from '../setup/claude-profile-settings-session'
 import {
   inProcessSettingsSessions,
   inProcessSetup
 } from '../setup/claude-profile-settings-session.test-support'
 import type { ClaudeProfileSettingsSessionHandle } from '../setup/claude-profile-setup-worker'
-import { serializeClaudeAccountSettingsWrites } from './claude-account-settings-writes'
+import {
+  claudeAccountSettingsWriterWaiting,
+  serializeClaudeAccountSettingsWrites
+} from './claude-account-settings-writes'
 import { ClaudeProfileRouter, type ClaudeProfileRouterSettings } from './claude-profile-router'
 import { ClaudeProfileSettingsPropagation } from './claude-profile-settings-propagation'
-import {
-  noteClaudeProfileSettingsAnswered,
-  requeueYieldedClaudeProfileSettings,
-  type ClaudeProfileSettingsSessionState
-} from './claude-profile-settings-session-state'
 import {
   ClaudeProfileSettingsPassJoin,
   type ClaudeProfileSettingsResult
 } from './claude-profile-settings-waiters'
 
 let root: string
+const chains = new Set<ClaudeProfileSettingsPropagation>()
 
 beforeEach(() => {
   // Real path: the watch must match link targets without the temp folder's own link.
   root = realpathSync(mkdtempSync(join(tmpdir(), 'claude-profile-settings-propagation-')))
 })
 
-afterEach(() => rmSync(root, { recursive: true, force: true }))
+afterEach(() => {
+  for (const chain of chains) {
+    chain.dispose()
+  }
+  chains.clear()
+  rmSync(root, { recursive: true, force: true })
+})
 
 const account = (id: string): ClaudeManagedAccount => ({
   id,
@@ -109,6 +117,7 @@ function setUp(
     openSettingsSession: sessions.open,
     refreshWaitMs: options.refreshWaitMs ?? 5_000
   })
+  chains.add(router.settings)
   const editBase = (value: unknown) =>
     writeFileSync(join(userHome, '.claude', 'settings.json'), JSON.stringify(value))
   const accountSettings = (home: string): unknown =>
@@ -281,34 +290,88 @@ function bareChain(
   })
 }
 
-it('keeps the writer turn until a stalled worker has exited', async () => {
+it.each(['exit', 'drain', 'stall'])('settles a dispatched turn on worker %s', async (reason) => {
   const exit = deferred()
   let terminated = false
-  const listeners: ((message: ClaudeProfileSettingsSessionOutput) => void)[] = []
-  const stalled: ClaudeProfileSettingsSessionHandle = {
-    // A real worker reports `drained` for the empty queue it starts with, after main has posted.
-    post: (message) => {
-      if (message.type === 'sync') {
-        setImmediate(() => listeners.forEach((listener) => listener({ type: 'drained', seq: 0 })))
+  const sent = Promise.withResolvers<number>()
+  let receive: ((message: ClaudeProfileSettingsSessionOutput) => void) | undefined
+  const chain = bareChain(
+    async () => ({
+      post: (message) => {
+        if (message.type === 'sync') {
+          sent.resolve(message.seq)
+        } else if (message.type === 'close') {
+          exit.resolve()
+        }
+      },
+      onMessage: (listener) => {
+        receive = listener
+      },
+      terminate: () => {
+        terminated = true
+      },
+      exited: exit.promise
+    }),
+    reason === 'stall' ? 20 : 60_000
+  )
+  const result = chain.syncAll()
+  try {
+    const seq = await sent.promise
+    receive?.({ type: 'drained', seq: 0 })
+    let themeWrote = false
+    const theme = serializeClaudeAccountSettingsWrites(async () => {
+      themeWrote = true
+    })
+    await settleMessages()
+    expect(themeWrote).toBe(false)
+    if (reason === 'drain') {
+      receive?.({ type: 'drained', seq })
+    } else {
+      if (reason === 'stall') {
+        // Keep the test event loop alive while the worker's unref'ed stall timer runs.
+        await expect.poll(() => terminated).toBe(true)
+        expect(themeWrote).toBe(false)
       }
-    },
-    onMessage: (listener) => listeners.push(listener),
-    terminate: () => {
-      terminated = true
-    },
-    exited: exit.promise
+      exit.resolve()
+    }
+    expect(await result).toBe(false)
+    await theme
+    expect(themeWrote).toBe(true)
+  } finally {
+    chain.dispose()
+    exit.resolve()
   }
-  const result = bareChain(async () => stalled).syncAll()
-  await expect.poll(() => terminated).toBe(true)
-  let themeWrote = false
-  const theme = serializeClaudeAccountSettingsWrites(async () => {
-    themeWrote = true
+})
+
+it('withdraws the queued writer turn when its session exits before it can post', async () => {
+  const acquired = deferred()
+  const release = deferred()
+  const exit = deferred()
+  const writer = serializeClaudeAccountSettingsWrites(async () => {
+    acquired.resolve()
+    await release.promise
   })
-  await settleMessages()
-  expect(themeWrote).toBe(false)
-  exit.resolve()
-  await Promise.all([theme, result])
-  expect(themeWrote).toBe(true)
+  const chain = bareChain(async () => ({
+    post: (message) => {
+      expect(message.type).not.toBe('sync')
+    },
+    onMessage: () => {},
+    terminate: exit.resolve,
+    exited: exit.promise
+  }))
+  try {
+    await acquired.promise
+    const pass = chain.syncAll()
+    await expect.poll(claudeAccountSettingsWriterWaiting).toBe(true)
+    exit.resolve()
+    expect(await pass).toBe(false)
+    expect(claudeAccountSettingsWriterWaiting()).toBe(false)
+  } finally {
+    chain.dispose()
+    exit.resolve()
+    release.resolve()
+    await writer
+  }
 })
 
 it('answers callers instead of retrying when the worker cannot start', async () => {
@@ -387,49 +450,6 @@ it('runs one worker per launch and no settings session beside it', async () => {
     expect(setup.starts).toBe(count)
     expect(sessions.opened).toBe(0)
   }
-})
-
-it('lets a waiting save through while launches keep coming', async () => {
-  const profile = (id: string) =>
-    describeClaudeProfile(root, id, { executionHostId: 'local', runtime: 'host' })
-  const order: string[] = []
-  let seq = 1
-  const session: ClaudeProfileSettingsSession = new ClaudeProfileSettingsSession(
-    {
-      dataRoot: root,
-      userHome: join(root, 'personal'),
-      userConfigDir: undefined,
-      hooks: false,
-      claudeVersion: undefined
-    },
-    {
-      readThemeBeforeOrca: async () => undefined,
-      post: (message) => {
-        if (message.type !== 'account') {
-          return
-        }
-        order.push(message.accountId)
-        // Every result brings a new launch, as a busy user would.
-        setImmediate(() =>
-          session.receive(
-            order.length < 20
-              ? {
-                  type: 'sync',
-                  seq: ++seq,
-                  profiles: [profile(`l${order.length}`)],
-                  priority: true
-                }
-              : { type: 'close' }
-          )
-        )
-      }
-    }
-  )
-  session.receive({ type: 'sync', seq: 1, profiles: [profile('saved')], priority: false })
-  session.receive({ type: 'sync', seq: 1, profiles: [profile('l0')], priority: true })
-  await session.run()
-  expect(order.indexOf('saved')).toBeGreaterThanOrEqual(0)
-  expect(order.indexOf('saved')).toBeLessThan(4)
 })
 
 it('syncs an identical save again after a pass that did not finish', async () => {
@@ -571,177 +591,155 @@ it('holds only pending requests however many saves join a pass', async () => {
   }
 })
 
-function busyPass(ids: string[], sessions: ReturnType<typeof inProcessSettingsSessions>) {
-  const describe = (id: string) =>
-    describeClaudeProfile(root, id, { executionHostId: 'local', runtime: 'host' })
-  for (const id of ids) {
-    mkdirSync(describe(id).home, { recursive: true })
-    writeFileSync(
-      claudeProfileMarkerPath(describe(id)),
-      JSON.stringify({ version: 1, accountId: id, runtime: 'host' })
-    )
-  }
-  mkdirSync(join(root, 'personal', '.claude'), { recursive: true })
-  writeFileSync(join(root, 'personal', '.claude', 'settings.json'), '{"model":"x"}')
-  return {
-    describe,
-    propagation: new ClaudeProfileSettingsPropagation({
-      ready: Promise.resolve(),
-      dataRoot: root,
-      userHome: () => join(root, 'personal'),
-      userConfigDir: () => undefined,
-      accountIds: () => ids,
-      describe,
-      hooksEnabled: () => false,
-      claudeVersion: async () => undefined,
-      openSession: sessions.open,
-      yieldMs: 0
-    })
-  }
-}
-
-it('hands the writer turn to a waiting writer within a bounded number of accounts', async () => {
-  for (const count of [20, 200]) {
-    let doneBeforeWriter = -1
-    let writer: Promise<void> | null = null
+it.each([20, 200])(
+  'releases the writer between accounts in a busy %i-account session',
+  async (count) => {
+    const ids = Array.from({ length: count }, (_, index) => `busy${index}`)
+    const firstReply = deferred()
+    const release = deferred()
     const sessions = inProcessSettingsSessions({
-      // Theme restore or a first setup asks for the turn once the pass has synced one account.
       holdOutput: (message) => {
-        if (message.type === 'account' && !writer) {
-          writer = serializeClaudeAccountSettingsWrites(async () => {
-            doneBeforeWriter = sessions.synced.length
-          })
+        if (message.type === 'account' && sessions.synced.length === 1) {
+          firstReply.resolve()
+          return release.promise
         }
         return undefined
       }
     })
-    const { propagation } = busyPass(
-      Array.from({ length: count }, (_, index) => `busy${count}x${index}`),
-      sessions
-    )
-    expect(await propagation.syncAll()).toBe(true)
-    await writer
-    // A few accounts in flight when the writer asked, never the rest of the pass.
-    expect(doneBeforeWriter).toBeLessThanOrEqual(6)
-    // Every account still synced, with no request answered empty.
-    expect(new Set(sessions.synced).size).toBe(count)
+    const { router, editBase } = setUp({ ids, sessions })
+    editBase({ model: 'initial' })
+    const pass = router.settings.syncAll()
+    await firstReply.promise
+    const competingWriter = serializeClaudeAccountSettingsWrites(async () => sessions.synced.length)
+    release.resolve()
+    expect(await competingWriter).toBe(1)
+    expect(await pass).toBe(true)
+    expect(sessions.synced).toEqual(ids)
+    expect(sessions.opened).toBe(1)
   }
-})
+)
 
-it('drops a first setup turn request whose worker exits while a pass holds the turn', async () => {
-  const hold = deferred()
-  const sessions = inProcessSettingsSessions({ beforeRead: () => hold.promise })
-  const { propagation, describe } = busyPass(['a', 'b'], sessions)
-  writeFileSync(join(root, 'personal', '.claude', 'settings.json'), '{"theme":"custom:orca"}')
-  const pass = propagation.syncAll()
-  await expect.poll(() => sessions.opened).toBe(1)
-  const exited = deferred()
-  const turn = propagation.setupTurn(describe('c'), true, exited.promise)
-  // The setup worker times out and exits while the pass still holds the turn.
-  exited.resolve()
-  await expect(turn).resolves.toMatchObject({ kind: 'skip' })
-  hold.resolve()
-  await pass
-})
-
-it('drops an answered launch priority before requeuing a later background save', () => {
-  const profile = describeClaudeProfile(root, 'a', { executionHostId: 'local', runtime: 'host' })
-  const session: ClaudeProfileSettingsSessionState = {
-    handle: { post: () => {}, onMessage: () => {}, terminate: () => {}, exited: Promise.resolve() },
-    closing: true,
-    lastSent: 2,
-    drops: new Map(),
-    openedAt: 0,
-    unanswered: new Map([
-      [
-        'a',
-        {
-          profile,
-          latestSeq: 2,
-          launchSeq: 1
-        }
-      ]
-    ]),
-    yielded: true
-  }
-  // The first answer arrives after a later background save has joined the same account.
-  noteClaudeProfileSettingsAnswered(session, 'a', 1)
-  const outgoing = new Map<string, { profile: typeof profile; priority: boolean }>()
-  requeueYieldedClaudeProfileSettings(session, outgoing, () => false)
-  expect(outgoing.get('a')?.priority).toBe(false)
-})
-
-it('keeps the live session ledger bounded to accounts through 100 saves', async () => {
+it('serves a launch next through 200 coalesced background saves in one drain', async () => {
   const ids = Array.from({ length: 200 }, (_, index) => `a${index}`)
-  const exited = deferred()
-  const messages: Parameters<ClaudeProfileSettingsSessionHandle['post']>[0][] = []
-  const propagation = new ClaudeProfileSettingsPropagation({
-    ready: Promise.resolve(),
-    dataRoot: root,
-    userHome: () => join(root, 'personal'),
-    userConfigDir: () => undefined,
-    accountIds: () => ids,
-    describe: (id) =>
-      describeClaudeProfile(root, id, { executionHostId: 'local', runtime: 'host' }),
-    hooksEnabled: () => false,
-    claudeVersion: async () => undefined,
-    openSession: async () => ({
-      post: (message) => {
-        messages.push(message)
-        if (message.type === 'close') {
-          exited.resolve()
-        }
-      },
-      onMessage: () => {},
-      terminate: exited.resolve,
-      exited: exited.promise
-    })
-  })
-  try {
-    void propagation.syncAll()
-    await expect.poll(() => messages.filter((message) => message.type === 'sync').length).toBe(1)
-    for (let save = 1; save < 100; save++) {
-      void propagation.syncAll()
-      await settleMessages()
+  const launchId = ids.at(-1)!
+  const olderReply = deferred()
+  const release = deferred()
+  const sessions = inProcessSettingsSessions({
+    holdOutput: (message) => {
+      if (message.type === 'account' && sessions.synced.length === 1) {
+        olderReply.resolve()
+        return release.promise
+      }
+      return undefined
     }
-    await expect.poll(() => messages.filter((message) => message.type === 'sync').length).toBe(100)
-    const live = propagation as unknown as { session: ClaudeProfileSettingsSessionState | null }
-    expect(live.session?.unanswered.size).toBeLessThanOrEqual(ids.length)
-    expect(
-      [...live.session!.unanswered.values()].every((entry) => typeof entry.latestSeq === 'number')
-    ).toBe(true)
+  })
+  const { router, editBase, profile, accountSettings } = setUp({ ids, sessions })
+  editBase({ model: 'old' })
+  const pass = router.settings.syncAll()
+  await olderReply.promise
+  editBase({ model: 'new' })
+  const launch = router.settings.sync(profile(launchId))
+  for (let save = 0; save < 200; save++) {
+    expect(router.settings.syncAll()).toBe(pass)
+  }
+  const background = router.settings.sync(profile(ids[0]), false)
+  release.resolve()
+  expect(await launch).toMatchObject({ warnings: [] })
+  expect(sessions.synced.slice(0, 2)).toEqual([ids[0], launchId])
+  expect(accountSettings(profile(launchId).home)).toEqual({ model: 'new' })
+  expect(await pass).toBe(true)
+  await background
+  // The first account became dirty during its write and rejoins at the tail; the rest run once.
+  expect(sessions.synced).toEqual([ids[0], launchId, ...ids.slice(1, -1), ids[0]])
+  expect(sessions.opened).toBe(1)
+
+  await settleMessages()
+  editBase({ model: 'next cycle' })
+  expect(await router.settings.syncAll()).toBe(true)
+  expect(sessions.opened).toBe(2)
+})
+
+it('unlinks expired and removed setup turns while the writer is still held', async () => {
+  const acquired = deferred()
+  const release = deferred()
+  const writer = serializeClaudeAccountSettingsWrites(async () => {
+    acquired.resolve()
+    await release.promise
+  })
+  const { router, profile } = setUp({ ids: [] })
+  try {
+    await acquired.promise
+    const expired = Array.from({ length: 200 }, () => deferred())
+    const queued = expired.map((worker) =>
+      router.settings.setupTurn(profile('a'), true, worker.promise)
+    )
+    expect(claudeAccountSettingsWriterWaiting()).toBe(true)
+    expired.forEach((worker) => worker.resolve())
+    expect((await Promise.all(queued)).every((turn) => turn.kind === 'skip')).toBe(true)
+    expect(claudeAccountSettingsWriterWaiting()).toBe(false)
+
+    const removed = deferred()
+    const turn = router.settings.setupTurn(profile('a'), true, removed.promise)
+    expect(claudeAccountSettingsWriterWaiting()).toBe(true)
+    await router.settings.beginRemoval('a')
+    expect(await turn).toMatchObject({ kind: 'skip' })
+    expect(claudeAccountSettingsWriterWaiting()).toBe(false)
+    removed.resolve()
   } finally {
-    propagation.dispose()
-    await exited.promise
+    release.resolve()
+    await writer
   }
 })
 
-it('puts the unfinished suffix ahead of saves that arrive while handing over', () => {
-  const profiles = ['a', 'b', 'c'].map((id) =>
-    describeClaudeProfile(root, id, { executionHostId: 'local', runtime: 'host' })
-  )
-  const session: ClaudeProfileSettingsSessionState = {
-    handle: { post: () => {}, onMessage: () => {}, terminate: () => {}, exited: Promise.resolve() },
-    closing: true,
-    lastSent: 1,
-    drops: new Map(),
-    openedAt: 0,
-    // a completed before close; b and c must resume before the save's a.
-    unanswered: new Map(
-      profiles
-        .slice(1)
-        .map((profile) => [profile.accountId, { profile, latestSeq: 1, launchSeq: undefined }])
-    ),
-    yielded: true
+it.each(['missing', 'malformed', 'unreadable'])(
+  'suspends dirty accounts with %s defaults and resumes on a save',
+  async (kind) => {
+    const { router, editBase, profile, homes, sessions } = setUp()
+    editBase({ model: 'old' })
+    expect(await router.settings.syncAll()).toBe(true)
+    await settleMessages()
+    const data = {
+      dataRoot: root,
+      userHome: join(root, 'personal'),
+      userConfigDir: undefined,
+      hooks: true,
+      claudeVersion: undefined
+    }
+    const file = join(data.userHome, '.claude', 'settings.json')
+    const snapshots = homes.flatMap((home) => [
+      join(home, 'settings.json'),
+      join(home, '..', 'settings-sync.json')
+    ])
+    const before = snapshots.map((path) => readFileSync(path, 'utf8'))
+    rmSync(file)
+    if (kind === 'malformed') {
+      writeFileSync(file, '{')
+    } else if (kind === 'unreadable') {
+      mkdirSync(file)
+    }
+    let hooks = 0
+    const source = await readClaudeProfileSettingsSource(data, async () => undefined)
+    const skip = await syncClaudeProfileAccountSettings(data, profile('a'), source, () => {
+      hooks++
+    })
+    expect(skip.surfaces['settings.json']).toBe('unknown')
+    expect(hooks).toBe(0)
+    expect(await router.settings.syncAll()).toBe(false)
+    await settleMessages()
+    expect(snapshots.map((path) => readFileSync(path, 'utf8'))).toEqual(before)
+    expect(sessions.synced).toEqual(['a', 'b', 'a'])
+    expect(sessions.opened).toBe(2)
+    if (kind === 'unreadable') {
+      rmSync(file, { recursive: true })
+    }
+    editBase({ model: 'new' })
+    expect(await router.settings.syncAll()).toBe(true)
+    expect(sessions.synced).toEqual(['a', 'b', 'a', 'a', 'b'])
+    expect(
+      homes.map((home) => JSON.parse(readFileSync(join(home, 'settings.json'), 'utf8')))
+    ).toEqual([{ model: 'new' }, { model: 'new' }])
   }
-  const outgoing = new Map([
-    ['a', { profile: profiles[0], priority: false }],
-    ['b', { profile: profiles[1], priority: false }],
-    ['c', { profile: profiles[2], priority: false }]
-  ])
-  requeueYieldedClaudeProfileSettings(session, outgoing, () => false)
-  expect([...outgoing.keys()]).toEqual(['b', 'c', 'a'])
-})
+)
 
 it('syncs settings when a terminal refreshes its account', async () => {
   const { router, homes, editBase, accountSettings } = setUp({ ids: ['a'], activeId: 'a' })

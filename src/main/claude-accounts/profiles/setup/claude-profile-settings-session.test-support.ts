@@ -41,18 +41,18 @@ export function inProcessSettingsSessions(
     open: async (data) => {
       sessions.opened++
       const listeners: ((message: ClaudeProfileSettingsSessionOutput) => void)[] = []
-      const deliveries: Promise<void>[] = []
+      let delivered = Promise.resolve()
       const session = new ClaudeProfileSettingsSession(data, {
         post: (message) => {
           if (message.type === 'account') {
             sessions.synced.push(message.accountId)
           }
           const copy = structuredClone(message)
-          deliveries.push(
-            Promise.all([
-              options.holdOutput?.(copy),
-              new Promise((resolve) => setImmediate(resolve))
-            ]).then(() => listeners.forEach((listener) => listener(copy)))
+          const gate = options.holdOutput?.(copy)
+          delivered = delivered.then(() =>
+            Promise.all([gate, new Promise((resolve) => setImmediate(resolve))]).then(() =>
+              listeners.forEach((listener) => listener(copy))
+            )
           )
         },
         readThemeBeforeOrca: async () => {
@@ -61,9 +61,7 @@ export function inProcessSettingsSessions(
         }
       })
       // As between threads, messages posted before exit arrive before it.
-      const exited = session.run().then(async () => {
-        await Promise.all(deliveries)
-      })
+      const exited = session.run().then(() => delivered)
       return {
         post: (message) => {
           const copy = structuredClone(message)
