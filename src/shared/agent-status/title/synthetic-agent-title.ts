@@ -120,15 +120,21 @@ export function getSyntheticAgentTerminalTitle(
   }
   if (agentType === 'codex' && state === 'done' && currentTitle) {
     // Codex includes the project alone for unnamed threads and `thread | project` for named ones.
-    const nativeTitle = currentTitle.trim()
-    const title = nativeTitle.replace(/^(?:[\u2800-\u28ff]\s+)+/, '')
-    const separator = title.lastIndexOf(' | ')
-    if (separator > 0 && separator < title.length - 3) {
-      // Stop can arrive without a final native frame to clear the activity spinner.
-      return title === nativeTitle ? null : title
+    const namedTitle = getNamedCodexTerminalTitle(currentTitle)
+    if (namedTitle !== null) {
+      return namedTitle === currentTitle.trim() ? null : namedTitle
     }
   }
   return state === 'blocked' || state === 'waiting' ? profile.permissionLabel : profile.idleLabel
+}
+
+export function getNamedCodexTerminalTitle(title: string | null | undefined): string | null {
+  if (!title) {
+    return null
+  }
+  const name = title.trim().replace(/^(?:[\u2800-\u28ff]\s+)+/, '')
+  const separator = name.lastIndexOf(' | ')
+  return separator > 0 && separator < name.length - 3 ? name : null
 }
 
 export function shouldDriveSyntheticAgentTitleFromHook(
