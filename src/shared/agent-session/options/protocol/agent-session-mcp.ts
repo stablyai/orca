@@ -59,11 +59,17 @@ export type AgentSessionMcpResult =
 
 /** A sign-in page the client may open: providers pass on URLs from server-controlled metadata. */
 export function agentSessionMcpWebUrl(url: unknown): string | null {
-  if (typeof url !== 'string' || !URL.canParse(url)) {
+  if (typeof url !== 'string') {
     return null
   }
-  const { protocol } = new URL(url)
-  return protocol === 'https:' || protocol === 'http:' ? url : null
+  // Not URL.canParse: the paired phone page loads this module, and WebKit lacks it before iOS 17.
+  let parsed: URL
+  try {
+    parsed = new URL(url)
+  } catch {
+    return null
+  }
+  return parsed.protocol === 'https:' || parsed.protocol === 'http:' ? url : null
 }
 
 /** Agents report free-form failures; keep one readable line. */

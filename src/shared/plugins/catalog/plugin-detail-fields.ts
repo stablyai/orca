@@ -18,12 +18,22 @@ const spdxLicenseSchema = lazyZodSchema(() =>
   z.string().max(128).regex(SPDX_EXPRESSION_RE, 'must be an SPDX expression')
 )
 
+// Not URL.canParse: the paired phone page loads this module, and WebKit lacks it before iOS 17.
+function isParsableUrl(value: string): boolean {
+  try {
+    new URL(value)
+    return true
+  } catch {
+    return false
+  }
+}
+
 const httpsUrlSchema = lazyZodSchema(() =>
   z
     .string()
     .max(2048)
     .regex(/^https:\/\/\S+$/, 'must be an https URL')
-    .refine((value) => URL.canParse(value), 'must be an https URL')
+    .refine(isParsableUrl, 'must be an https URL')
 )
 
 const releaseDateSchema = lazyZodSchema(() =>
