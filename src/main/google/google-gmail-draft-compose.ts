@@ -115,7 +115,9 @@ export async function composeReply(api: GoogleApi, args: GmailDraftArgs): Promis
   const me = api.email.toLowerCase()
   const sender = header(original, 'Reply-To') ?? header(original, 'From') ?? ''
   // Answering your own message goes back to the people it went to.
-  const fromMe = addressOf(header(original, 'From') ?? '') === me
+  const fromAddress = addressOf(header(original, 'From') ?? '')
+  const fromMe = original.labelIds?.includes('SENT') === true || fromAddress === me
+  const ownAddresses = new Set([me, ...(fromMe ? [fromAddress] : [])])
   const replyTo = fromMe ? splitAddresses(header(original, 'To')) : splitAddresses(sender)
   const everyone = args.replyAll
     ? [
@@ -129,14 +131,14 @@ export async function composeReply(api: GoogleApi, args: GmailDraftArgs): Promis
       `A reply keeps the subject "${subject}" so it stays in its thread; drop --subject, or start a new draft without --reply-to.`
     )
   }
-  const to = people([...replyTo, ...args.to], new Set([me]))
+  const to = people([...replyTo, ...args.to], ownAddresses)
   const messageId = header(original, 'Message-ID')
   return {
     kind: 'reply',
     threadId: original.threadId,
     mime: {
       to,
-      cc: people([...everyone, ...args.cc], new Set([me, ...to.map(addressOf)])),
+      cc: people([...everyone, ...args.cc], new Set([...ownAddresses, ...to.map(addressOf)])),
       bcc: args.bcc,
       subject,
       body: [args.body ?? '', '', quoted(original)].join('\n'),
