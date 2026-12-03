@@ -374,7 +374,9 @@ export function SlugDialogBody({
                 host={host}
                 comments={details.comments}
                 sourceTarget={sourceTarget}
-                onChange={(next) => setDetails((d) => (d ? { ...d, comments: next } : d))}
+                onChange={(update) =>
+                  setDetails((d) => (d ? { ...d, comments: update(d.comments) } : d))
+                }
               />
               <NewCommentForm
                 owner={owner}
