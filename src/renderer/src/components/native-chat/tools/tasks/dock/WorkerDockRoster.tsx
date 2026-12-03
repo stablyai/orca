@@ -1,7 +1,5 @@
 import { useTranslate } from '@/i18n/use-translate'
-import { useCallback, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { defaultRangeExtractor } from '@tanstack/react-virtual'
-import { useNativeChatToolRunWindow } from '../../runs/use-native-chat-tool-run-window'
+import { useId, useLayoutEffect, useRef, useState } from 'react'
 import { workerDockClearable } from '../../../../../../../shared/orchestration/dock/worker-dock'
 import { workerDockRowTitle, type WorkerDockRowView } from './WorkerDockRow'
 import { WorkerDockGroupedRows } from './WorkerDockGroupedRows'
@@ -9,6 +7,7 @@ import { useLatestHandler } from '@/lib/use-latest-handler'
 import { cn } from '@/lib/class-names'
 import { workerDockChip, workerDockSummary } from './worker-dock-summary'
 import {
+  workerDockAgentGroupLabel,
   workerDockEmptyCopy,
   workerDockRegionLabel,
   workerDockSpokenTitle
@@ -31,7 +30,8 @@ import {
 import { WorkerDockHeadActions } from './WorkerDockHeadActions'
 import { useWorkerDockCardFocus } from './use-worker-dock-card-focus'
 import { useWorkerDockViewportReads } from './use-worker-dock-viewport-reads'
-import { useWorkerDockCardBudget, WORKER_DOCK_ROW } from './use-worker-dock-card-budget'
+import { useWorkerDockCardBudget } from './use-worker-dock-card-budget'
+import { useWorkerDockListWindow } from './use-worker-dock-list-window'
 import { useWorkerDockDetailReads } from './use-worker-dock-detail-reads'
 import {
   WORKER_DOCK_FLOAT_CLASS,
@@ -43,11 +43,7 @@ import {
 import { useWorkerDockHoverIntent, useWorkerDockPresence } from './use-worker-dock-popover'
 import { useWorkerChipPlacement } from './worker-chip-slot'
 import type { WorkerDockElsewhereEntry } from '../../../../../../../shared/orchestration/dock/worker-dock'
-import {
-  WorkerDockElsewhereRows,
-  useWorkerDockElsewhere,
-  workerDockElsewhereChip
-} from './WorkerDockElsewhereRows'
+import { useWorkerDockElsewhere, workerDockElsewhereChip } from './WorkerDockElsewhereRows'
 
 type Identity = WorkerDockIdentity
 
@@ -78,6 +74,9 @@ export function WorkerDockRoster(props: {
   const t = useTranslate()
   const onOpen = useLatestHandler(props.onOpen)
   const onAction = useLatestHandler(props.onAction)
+  const onOpenElsewhere = useLatestHandler((entry: WorkerDockElsewhereEntry, opener: HTMLElement) =>
+    props.onOpenElsewhere?.(entry, opener)
+  )
   const id = useId()
   const root = useRef<HTMLDivElement>(null)
   const viewport = useRef<HTMLDivElement>(null)
@@ -101,39 +100,24 @@ export function WorkerDockRoster(props: {
   const clearable = props.identities.filter(workerDockClearable).length
   const summary = workerDockSummary(props.countIdentities ?? props.identities, props.rows, t)
   const { mixed, count } = summary
-  const smallRoster = items.length <= 30
   // With no rows, the pill says only what is known: the provider reports work it does not list,
   // or the worker read failed (which claims nothing about whether anything runs).
   const unlisted = items.length === 0 && Boolean(props.incomplete)
   const unread = items.length === 0 && !unlisted && Boolean(props.unavailable)
   const ownShown = items.length > 0 || unlisted || unread
   const elsewhere = useWorkerDockElsewhere(props.elsewhere)
-  // The list's rows: this chat's workers, then its delegated chats.
-  const listRows = items.length + elsewhere.lines
   // Every shown Other chats row counts, openable or not; only openable ones take focus.
   const shown = ownShown || elsewhere.lines > 0
   const mounted = useWorkerDockPresence(props.expanded)
-  const activeIndex = useMemo(() => items.findIndex((row) => row.id === focused), [items, focused])
-  const rowKeys = useMemo(() => items.map((item) => ({ key: item.id })), [items])
-  const estimateSize = useCallback(() => WORKER_DOCK_ROW, [])
-  const extractRange = useCallback(
-    (range: Parameters<typeof defaultRangeExtractor>[0]) => {
-      const indices = defaultRangeExtractor(range)
-      return activeIndex >= 0 && !indices.includes(activeIndex)
-        ? [...indices, activeIndex].sort((a, b) => a - b)
-        : indices
-    },
-    [activeIndex]
-  )
-  const rowWindow = useNativeChatToolRunWindow({
-    rows: rowKeys,
-    getScrollElement: () => viewport.current,
-    isVisible: props.visible,
-    drawsEveryRow: smallRoster,
-    estimateSize,
-    rangeExtractor: extractRange,
-    enabled: mounted && !smallRoster
+  const { listItems, rowWindow } = useWorkerDockListWindow({
+    items,
+    elsewhere: elsewhere.order,
+    focused,
+    viewport,
+    visible: props.visible,
+    mounted
   })
+  const listRows = listItems.length
   const small = rowWindow.drawsEveryRow
   const virtual = rowWindow.virtualizer
   const visibleItems = rowWindow.drawn
@@ -152,8 +136,12 @@ export function WorkerDockRoster(props: {
     rows: listRows,
     placement
   })
-  // Re-read after the list's size changes; scrolling re-reads it from onScroll.
-  useLayoutEffect(() => refade(), [refade, props.expanded, listRows, budget])
+  // Re-read after the list's size changes (rows also change height in place); scrolling re-reads
+  // it from onScroll.
+  useLayoutEffect(
+    () => refade(),
+    [refade, props.expanded, listRows, budget, props.rows, rowWindow.totalSize]
+  )
   // The leaving rows keep their order until they are gone.
   if (holding && !mounted) {
     setHeld(null)
@@ -173,6 +161,7 @@ export function WorkerDockRoster(props: {
     anchor,
     expanded: props.expanded,
     items,
+    listItems,
     trailing: elsewhere.ids,
     rows: props.rows,
     drawn: visibleItems,
@@ -190,6 +179,7 @@ export function WorkerDockRoster(props: {
   useWorkerDockFooterFocus(root, pill, shown, drawnActions)
   const { focusRow, rememberFocus, forgetFocus } = useWorkerDockCardFocus({
     items,
+    listItems,
     trailing: elsewhere.ids,
     rows: props.rows,
     loadRow: loadWindow,
@@ -202,6 +192,7 @@ export function WorkerDockRoster(props: {
   const hover = useWorkerDockHoverIntent({
     root,
     shown,
+    placement,
     expanded: props.expanded,
     onOpen: () => {
       // A delayed open that outlived the dock's content has nothing to open.
@@ -298,13 +289,15 @@ export function WorkerDockRoster(props: {
             label={chip.label}
             spokenLabel={chip.spoken}
             ariaLabel={ownShown ? undefined : chip.spoken}
-            commandsOnly={named.commands > 0 && named.workers === 0}
+            commandsOnly={named.commands > 0 && named.workers === 0 && named.subagents === 0}
             latest={topRow ? workerDockSpokenTitle(topRow.kind, workerDockRowTitle(topRow)) : count}
             total={named.total}
             expanded={props.expanded}
             listId={id}
             onToggle={(by) => {
-              hover.press(by)
+              if (!hover.press(by)) {
+                return
+              }
               // Opening under a pointer already on the dock holds the order at once; closing keeps
               // it until the rows are gone.
               if (!props.expanded) {
@@ -349,19 +342,30 @@ export function WorkerDockRoster(props: {
               </div>
             ) : null}
             <div className="flex flex-col p-1.5">
+              {/* Above the scrolling list, so row positions there are the list's own. */}
+              {unlisted || unread ? (
+                <p className="flex h-[30px] shrink-0 items-center px-2 text-xs text-muted-foreground">
+                  {workerDockEmptyCopy(t, unlisted).note}
+                </p>
+              ) : null}
               <div
                 ref={viewport}
                 id={id}
                 role="region"
-                aria-label={workerDockRegionLabel(t, named.workers, named.commands)}
+                aria-label={workerDockRegionLabel(
+                  t,
+                  named.workers,
+                  named.subagents,
+                  named.commands
+                )}
                 className="scrollbar-sleek min-h-0 overflow-y-auto overscroll-contain"
                 style={{ maxHeight: budget, maskImage: fade }}
                 onScroll={(event) => {
                   anchor.current =
                     workerDockScrollAnchorAt(
                       event.currentTarget,
-                      small ? null : virtual.getVirtualItems(),
-                      items
+                      small ? null : virtual,
+                      listItems
                     ) ?? anchor.current
                   hold()
                   loadVisibleWindow()
@@ -383,8 +387,15 @@ export function WorkerDockRoster(props: {
                   <WorkerDockGroupedRows
                     items={items}
                     drawn={visibleItems}
-                    agentRows={itemCounts.workers}
-                    grouped={itemCounts.workers > 0 && itemCounts.commands > 0}
+                    agentRows={itemCounts.workers + itemCounts.subagents}
+                    agentGroupLabel={workerDockAgentGroupLabel(
+                      t,
+                      itemCounts.workers,
+                      itemCounts.subagents
+                    )}
+                    grouped={
+                      itemCounts.workers + itemCounts.subagents > 0 && itemCounts.commands > 0
+                    }
                     small={small}
                     measureRow={rowWindow.measureRow}
                     rows={props.rows}
@@ -393,18 +404,11 @@ export function WorkerDockRoster(props: {
                     pending={props.pending}
                     onOpen={onOpen}
                     onAction={onAction}
+                    elsewhere={elsewhere.order}
+                    divided={itemCounts.commands > 0}
+                    onOpenElsewhere={onOpenElsewhere}
                   />
                 </div>
-                {unlisted || unread ? (
-                  <p className="flex h-[30px] items-center px-2 text-xs text-muted-foreground">
-                    {workerDockEmptyCopy(t, unlisted).note}
-                  </p>
-                ) : null}
-                <WorkerDockElsewhereRows
-                  entries={elsewhere.entries}
-                  divided={itemCounts.commands > 0}
-                  onOpen={(entry, opener) => props.onOpenElsewhere?.(entry, opener)}
-                />
               </div>
             </div>
           </div>

@@ -221,6 +221,7 @@ mod unix_impl {
         }
 
         /// Waits up to `timeout_ms` for an incoming connection using poll(2) (zero busy-spin).
+        #[allow(dead_code)]
         pub fn wait_readable(&self, timeout_ms: i32) -> io::Result<bool> {
             let mut pfd = libc::pollfd {
                 fd: self.listener.as_raw_fd(),
@@ -358,6 +359,7 @@ mod win_impl {
             self.listener.set_nonblocking(mode)
         }
 
+        #[allow(dead_code)]
         pub fn wait_readable(&self, timeout_ms: i32) -> io::Result<bool> {
             thread::sleep(Duration::from_millis(timeout_ms.clamp(10, 50) as u64));
             Ok(true)

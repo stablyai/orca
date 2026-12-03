@@ -18,6 +18,7 @@ import { HOST_SYSTEM_DEFAULT_USAGE_IDS } from '../../../shared/agent-accounts/ho
 import type { ClaudeStatusLineRateLimits } from '../../../shared/agent-usage/rate-limits/claude-statusline-rate-limits'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { AGY_HOST_SELECTION } from '../../antigravity/agy-account-selection'
+import { createAntigravityAccountUsageRecorder } from '../../rate-limits/providers/antigravity/antigravity-account-usage'
 import { resolveProviderUsagePolicy } from './provider-usage-policy'
 
 export type ProviderAccountServices = {
@@ -95,6 +96,7 @@ export function createProviderAccountServices(
     resolveKimiHome(resolveLocalAccountUsageTarget(store.getSettings()))
   )
   rateLimits.setAntigravityFetchTarget(resolveLocalAccountUsageTarget(store.getSettings()))
+  rateLimits.setAntigravityAccountUsageRecorder(createAntigravityAccountUsageRecorder())
   rateLimits.setClaudeFetchTarget(getInitialClaudeRateLimitTarget(store.getSettings()))
   const syncAccountRuntimeTargets = createAccountRuntimeTargetSettingsSync(
     rateLimits,
@@ -121,16 +123,6 @@ export function createProviderAccountServices(
             error
           )
         })
-    }
-    if (updates.antigravityUsageEnabled === false) {
-      rateLimits.discardAntigravityUsage()
-    } else if (updates.antigravityUsageEnabled === true) {
-      void rateLimits.refreshAntigravity().catch((error: unknown) => {
-        console.warn(
-          '[rate-limits] Failed to refresh Antigravity usage after enabling usage meter:',
-          error
-        )
-      })
     }
     // Auto runtime selection remains live as provider settings change.
     void syncAccountRuntimeTargets(updates, settings).catch((error) =>
@@ -238,10 +230,6 @@ export function createProviderAccountServices(
     lastStatusBarItems = nextItems
     rateLimits.reconcileProviderUsage()
   })
-  // Opt-in only: stays off until the user accepts the risk disclaimer.
-  rateLimits.setAntigravityUsageEnabledResolver(
-    () => store.getSettings().antigravityUsageEnabled === true
-  )
   rateLimits.setNetworkProxySettingsResolver(() => store.getSettings())
   rateLimits.setInactiveClaudeAccountsResolver(() => {
     const settings = store.getSettings()

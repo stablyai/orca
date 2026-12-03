@@ -203,6 +203,12 @@ function runLocalPrecheck(
     timeout = setTimeout(() => {
       timedOut = true
       forceKillTimer = killLocalPrecheckProcessTree(child)
+      // Why: on Windows an exited shell's `start /b` orphan holds the pipes and no kill reaches it;
+      // POSIX keeps them so the group SIGKILL still runs.
+      if (process.platform === 'win32' && childProcessHasExited(child)) {
+        child.stdout?.destroy()
+        child.stderr?.destroy()
+      }
     }, timeoutMs)
 
     child.stdout?.on('data', stdout.write)

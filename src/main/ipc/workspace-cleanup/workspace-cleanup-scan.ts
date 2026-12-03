@@ -88,11 +88,19 @@ export async function scanWorkspaceCleanup(
   }
   // One snapshot per scan: merged-review evidence reads it without the network.
   const prCache = store.getGitHubCache().pr
-  const findAutomationRun = createWorkspaceCleanupAutomationRunLookup(store)
-  const findReleasedWorker = createWorkspaceCleanupReleasedWorkerLookup(
-    store,
-    options.getOrchestrationDb
-  )
+  const findAutomationRun =
+    options.findAutomationRun ?? createWorkspaceCleanupAutomationRunLookup(store)
+  const scopedTargetWorktreeIds =
+    targetWorktreeIdsByRepo.size > 0
+      ? [...targetWorktreeIdsByRepo.values()].flatMap((ids) => [...ids])
+      : undefined
+  const findReleasedWorker = scopedTargetWorktreeIds
+    ? createWorkspaceCleanupReleasedWorkerLookup(
+        store,
+        options.getOrchestrationDb,
+        scopedTargetWorktreeIds
+      )
+    : undefined
   const progress = createWorkspaceCleanupProgressEmitter(args.scanId, scannedAt, options)
   const errors: WorkspaceCleanupScanResult['errors'] = []
   const candidates: WorkspaceCleanupCandidate[] = []
@@ -111,6 +119,7 @@ export async function scanWorkspaceCleanup(
           prCache,
           findAutomationRun,
           findReleasedWorker,
+          getOrchestrationDb: options.getOrchestrationDb,
           targetWorktreeIds: targetWorktreeIdsByRepo.get(repo.id),
           refreshTargetActivity: args.worktreeId !== undefined || args.refreshActivity === true,
           includeAllWorkspaces: args.includeAllWorkspaces === true,
@@ -140,7 +149,8 @@ async function scanRepoWorkspaces(
     scannedAt: number
     prCache: PRCacheView<PRInfo>
     findAutomationRun: WorkspaceCleanupAutomationRunLookup
-    findReleasedWorker: WorkspaceCleanupReleasedWorkerLookup
+    findReleasedWorker?: WorkspaceCleanupReleasedWorkerLookup
+    getOrchestrationDb?: WorkspaceCleanupScanOptions['getOrchestrationDb']
     targetWorktreeIds?: ReadonlySet<string>
     refreshTargetActivity: boolean
     includeAllWorkspaces: boolean
@@ -155,7 +165,7 @@ async function scanRepoWorkspaces(
     scannedAt,
     prCache,
     findAutomationRun,
-    findReleasedWorker,
+    getOrchestrationDb,
     targetWorktreeIds,
     refreshTargetActivity,
     includeAllWorkspaces,
@@ -239,6 +249,13 @@ async function scanRepoWorkspaces(
   let activityStatsUnavailable = false
   const fsActivityCache: WorkspaceCleanupFsActivityCache = new Map()
   const repoRefs = createWorkspaceCleanupRepoRefs(repo, signal)
+  const findReleasedWorker =
+    args.findReleasedWorker ??
+    createWorkspaceCleanupReleasedWorkerLookup(
+      store,
+      getOrchestrationDb,
+      candidateWorktrees.map((worktree) => worktree.id)
+    )
   const candidatesWithSkipped = await mapWorkspaceCleanupWithConcurrency(
     candidateWorktrees,
     WORKTREE_SCAN_CONCURRENCY,

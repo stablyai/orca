@@ -1,6 +1,5 @@
 import { normalizeHostTurnRevision } from '../../../shared/agent-hook-listener/transport/agent-hook-interrupt-reconciliation'
 import { trackEmptyPaneKeyHook } from './server-transport-rules'
-import { normalizeAgentStatusPayload } from '../../../shared/agent-status/contracts/agent-status-types'
 import { restoreShedStatusFields } from '../../../shared/agent-hook-listener/transport/agent-hook-relay'
 import {
   MAX_PANE_KEY_LEN,
@@ -23,6 +22,7 @@ import {
 import { isValidPiProviderSessionOnly } from './server-status-identity'
 import {
   normalizeRemoteEnvelopeFields,
+  resolveStatedPayload,
   type RemoteAgentStatusEnvelope
 } from './server-remote-envelope-normalization'
 import { AgentHookServerIngestStructuredChildren } from './server-ingest-structured-children'
@@ -99,8 +99,8 @@ export abstract class AgentHookServerIngestRemote extends AgentHookServerIngestS
       return
     }
     let tabId = paneKey !== physicalPaneKey ? parsedPaneKey.tabId : reportedTabId
-    const { hostTurnEnd, claudeSettledRequests, ...envelopeFields } =
-      normalizeRemoteEnvelopeFields(envelope)
+    const fields = normalizeRemoteEnvelopeFields(envelope)
+    const { hostTurnEnd, claudeSettledRequests, ...envelopeFields } = fields
     const {
       hookEventName,
       source,
@@ -130,7 +130,8 @@ export abstract class AgentHookServerIngestRemote extends AgentHookServerIngestS
     if (age !== undefined && (typeof age !== 'number' || !Number.isSafeInteger(age) || age < 0)) {
       return
     }
-    const validatedPayload = normalizeAgentStatusPayload(envelope.payload)
+    const shownRow = this.state.lastStatusByPaneKey.get(paneKey)
+    const validatedPayload = resolveStatedPayload(envelope, fields, shownRow, trimmedConnectionId)
     if (!validatedPayload) {
       return
     }
@@ -141,11 +142,13 @@ export abstract class AgentHookServerIngestRemote extends AgentHookServerIngestS
     ) {
       return
     }
-    // Restore shed fields only against a matching digest and turn.
+    // Later restatements are matched on worktree and session, so one that omits either must not clear it.
+    const restatedRow = envelope.restatesClientRow === true ? shownRow : undefined
+    // Restore shed fields only against a matching digest and turn; a restated row supplies that turn.
     let normalizedPayload = restoreShedStatusFields(
       validatedPayload,
       envelope.shedFields,
-      this.state.lastStatusByPaneKey.get(paneKey)?.payload
+      shownRow?.payload
     )
     if (
       envelope.providerSessionOnly === true &&
@@ -266,8 +269,10 @@ export abstract class AgentHookServerIngestRemote extends AgentHookServerIngestS
       hostTurnRevision: normalizeHostTurnRevision(envelope.hostTurnRevision),
       launchToken: statusDisposition === 'restart' ? undefined : envelope.launchToken,
       tabId,
+      worktreeId: worktreeId ?? restatedRow?.worktreeId,
       connectionId: trimmedConnectionId,
       hasExplicitPrompt: envelope.hasExplicitPrompt === true ? true : undefined,
+      providerSession: providerSession ?? restatedRow?.providerSession,
       providerSessionOnly: envelope.providerSessionOnly === true ? true : undefined,
       isReplay: envelope.isReplay === true ? true : undefined,
       claudeRunningNonAgentTask:

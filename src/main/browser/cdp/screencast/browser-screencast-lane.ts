@@ -25,11 +25,13 @@ type BrowserScreencastLaneDeps = {
   isStreamClosed: () => boolean
   isStreamStopping: () => boolean
   streamStopSignal: AbortSignal
+  getResizeAbortSignal?: () => AbortSignal
   /** Runs after the stream's queued viewport and budget changes. */
   enqueue: (work: () => Promise<void>) => Promise<void>
   readZoomFactor: () => number
-  applyDeviceMetricsOverride: () => Promise<void>
-  runExclusiveCapture: (capture: () => Promise<void>) => Promise<void>
+  applyDeviceMetricsOverride: () => Promise<boolean>
+  invalidateDeviceMetrics?: () => void
+  runExclusiveCapture: <T>(capture: () => Promise<T>) => Promise<T>
   observeGuestViewSize: (metadata: BrowserScreencastFrameMetadata) => boolean
   sendPageCommand: GuestSessionCdpSender
   onStopped: () => void
@@ -91,6 +93,7 @@ export function createBrowserScreencastLane(
     isClosed,
     isStopping,
     stopSignal: AbortSignal.any([deps.streamStopSignal, stopRequested.signal]),
+    getResizeAbortSignal: deps.getResizeAbortSignal,
     getSeq: framePacer.getSeq,
     queueFrame: framePacer.queueFrame,
     applyDeviceMetricsOverride: deps.applyDeviceMetricsOverride,
@@ -119,8 +122,14 @@ export function createBrowserScreencastLane(
       )
       framePacer.queueFrame(frame)
     },
+    isDuplicateRawLiveFrame: framePacer.isDuplicateRawLiveFrame,
     ackScreencastFrame: framePacer.ackFrame,
-    scheduleNavigationFrameCapture: snapshotCapture.scheduleNavigationFrameCapture,
+    scheduleNavigationFrameCapture: (reason) => {
+      if (reason === 'viewport-recovery') {
+        deps.invalidateDeviceMetrics?.()
+      }
+      snapshotCapture.scheduleNavigationFrameCapture(reason)
+    },
     clearNavigationCaptureTimer: snapshotCapture.clearNavigationCaptureTimer,
     bumpSnapshotGeneration: snapshotCapture.bumpGeneration,
     observeGuestViewSize: deps.observeGuestViewSize
@@ -134,6 +143,7 @@ export function createBrowserScreencastLane(
     motionQuality.dispose()
     snapshotCapture.clearNavigationCaptureTimer()
     framePacer.clearPending()
+    framePacer.invalidateRawDuplicateCache()
     deps.onStopped()
   }
 
@@ -192,6 +202,7 @@ export function createBrowserScreencastLane(
     },
     setViewport: (viewport) => {
       Object.assign(options, viewport)
+      framePacer.invalidateRawDuplicateCache()
     },
     getSeq: framePacer.getSeq,
     isStopped: () => isClosed() || stopping,
