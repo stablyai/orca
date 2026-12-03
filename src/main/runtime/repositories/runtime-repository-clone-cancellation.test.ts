@@ -1,9 +1,18 @@
-import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readdir, readFile, rm, stat, symlink, writeFile } from 'node:fs/promises'
 import type * as FsPromises from 'node:fs/promises'
 import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
+import {
+  getCanonicalClonePathLockKey,
+  runWithClonePathLock
+} from '../../git/repositories/cloning/clone-path-lock'
+import {
+  pruneStaleStagedCloneTargets,
+  STAGING_HOST_TAG
+} from '../../git/repositories/cloning/staged-clone-target'
+import { execFileCaptureToTermination } from '../../git/command-runner/process-capture/exec-file-capture-to-termination'
 import { gitExecFileAsync } from '../../git/command-runner/git-exec-file'
 import type * as GitExecFile from '../../git/command-runner/git-exec-file'
 import type { RuntimeStore } from '../construction/runtime-store-contract'
@@ -81,12 +90,15 @@ it('stops the owning device’s stalled Git clone before releasing its destinati
       })
     ])
     await expect(controller.cancelForDevice('phone-b', 'clone-a')).resolves.toBe(false)
-    await expect(stat(target)).resolves.toBeDefined()
+    expect(
+      (await readdir(parent)).filter((entry) => entry.startsWith('.orca-clone-'))
+    ).toHaveLength(1)
 
     await expect(controller.cancelForDevice('phone-a', 'clone-a')).resolves.toBe(true)
     expect(await cloneOutcome).toBeInstanceOf(RepositoryCloneCancelled)
     await stopped
     await expect(stat(target)).rejects.toMatchObject({ code: 'ENOENT' })
+    expect((await readdir(parent)).filter((entry) => entry.startsWith('.orca-clone-'))).toEqual([])
     await expect(readFile(join(sibling, 'keep'), 'utf8')).resolves.toBe('existing data')
     expect(repos).toEqual([])
 
@@ -135,12 +147,12 @@ it('keeps a path reserved after cancelling a waiter behind the active clone', as
 
 it('reports a Git failure when cancel arrives during failed clone cleanup', async () => {
   const parent = await mkdtemp(join(tmpdir(), 'orca-failed-clone-'))
-  const target = join(parent, 'incoming')
+  const stagingPrefix = join(parent, '.orca-clone-')
   const { controller } = createCloneController(parent)
   const startedCleanup = Promise.withResolvers<void>()
   const finishCleanup = Promise.withResolvers<void>()
   vi.mocked(rm).mockImplementation(async (path, options) => {
-    if (path !== target) {
+    if (typeof path !== 'string' || !path.startsWith(stagingPrefix)) {
       return realRm(path, options)
     }
     startedCleanup.resolve()
@@ -188,7 +200,7 @@ it('refuses to delete a pre-existing directory when a cancellable clone races wi
 
 it('waits for verified Git termination before cleaning up a cancelled clone', async () => {
   const parent = await mkdtemp(join(tmpdir(), 'orca-term-wait-'))
-  const target = join(parent, 'incoming')
+  const stagingPrefix = join(parent, '.orca-clone-')
   const { controller } = createCloneController(parent)
   const startedGit = Promise.withResolvers<void>()
   const childTerminated = Promise.withResolvers<void>()
@@ -196,7 +208,7 @@ it('waits for verified Git termination before cleaning up a cancelled clone', as
   let terminatedYet = false
   let cleanedBeforeTermination = false
   vi.mocked(gitExecFileAsync).mockImplementation(async (_args, options) => {
-    options.observeChildTermination?.(childTerminated.promise, true)
+    options.observeTreeTermination?.(childTerminated.promise)
     startedGit.resolve()
     await new Promise<void>((resolve) => {
       options.signal?.addEventListener('abort', () => resolve(), { once: true })
@@ -204,7 +216,7 @@ it('waits for verified Git termination before cleaning up a cancelled clone', as
     throw Object.assign(new Error('The operation was aborted.'), { name: 'AbortError' })
   })
   vi.mocked(rm).mockImplementation(async (path, options) => {
-    if (path === target) {
+    if (typeof path === 'string' && path.startsWith(stagingPrefix)) {
       cleanedBeforeTermination = !terminatedYet
       cleanupStarted.resolve()
     }
@@ -220,7 +232,9 @@ it('waits for verified Git termination before cleaning up a cancelled clone', as
     // Flush microtasks so an unguarded cleanup would already have fired while termination is pending.
     await Promise.resolve()
     await Promise.resolve()
-    await expect(stat(target)).resolves.toBeDefined()
+    expect(
+      (await readdir(parent)).filter((entry) => entry.startsWith('.orca-clone-'))
+    ).toHaveLength(1)
 
     terminatedYet = true
     childTerminated.resolve()
@@ -228,11 +242,183 @@ it('waits for verified Git termination before cleaning up a cancelled clone', as
     await expect(cancel).resolves.toBe(true)
     expect(cleanedBeforeTermination).toBe(false)
     expect(await cloneOutcome).toBeInstanceOf(RepositoryCloneCancelled)
-    await expect(stat(target)).rejects.toMatchObject({ code: 'ENOENT' })
+    expect((await readdir(parent)).filter((entry) => entry.startsWith('.orca-clone-'))).toEqual([])
   } finally {
     childTerminated.resolve()
     vi.mocked(gitExecFileAsync).mockImplementation(realGitExecFileAsync)
     vi.mocked(rm).mockImplementation(realRm)
+    await realRm(parent, { recursive: true, force: true })
+  }
+})
+
+it('serializes desktop IPC clone path lock with runtime clones across symlink aliases', async () => {
+  const parent = await mkdtemp(join(tmpdir(), 'orca-shared-lock-'))
+  const realDest = join(parent, 'real')
+  const aliasDest = join(parent, 'alias')
+  await mkdir(realDest)
+  await symlink(realDest, aliasDest)
+  const { controller } = createCloneController(realDest)
+  const mobileEntered = Promise.withResolvers<void>()
+  const releaseMobile = Promise.withResolvers<void>()
+  let desktopEnteredWhileMobileActive = false
+  let mobileActive = false
+
+  vi.mocked(gitExecFileAsync).mockImplementation(async (_args, options) => {
+    mobileActive = true
+    mobileEntered.resolve()
+    await new Promise<void>((resolve) => {
+      const done = () => resolve()
+      void releaseMobile.promise.then(done)
+      options.signal?.addEventListener('abort', done, { once: true })
+    })
+    mobileActive = false
+    throw Object.assign(new Error('The operation was aborted.'), { name: 'AbortError' })
+  })
+
+  try {
+    const mobile = controller
+      .cloneForDevice('phone', 'op-lock', 'https://example.invalid/repo.git', realDest, 'incoming')
+      .catch((error: unknown) => error)
+    await mobileEntered.promise
+
+    const aliasKey = await getCanonicalClonePathLockKey(join(aliasDest, 'incoming'))
+    const desktop = runWithClonePathLock(aliasKey, async () => {
+      desktopEnteredWhileMobileActive = mobileActive
+    })
+    await Promise.resolve()
+    await Promise.resolve()
+
+    releaseMobile.resolve()
+    await expect(controller.cancelForDevice('phone', 'op-lock')).resolves.toBe(true)
+    await Promise.all([mobile, desktop])
+    expect(desktopEnteredWhileMobileActive).toBe(false)
+  } finally {
+    releaseMobile.resolve()
+    vi.mocked(gitExecFileAsync).mockImplementation(realGitExecFileAsync)
+    await realRm(parent, { recursive: true, force: true })
+  }
+})
+
+it('preserves independent files placed at destination during active clone cancellation and allows retry after failed staging cleanup', async () => {
+  const parent = await mkdtemp(join(tmpdir(), 'orca-isolated-staging-'))
+  const target = join(parent, 'incoming')
+  const stagingPrefix = join(parent, '.orca-clone-')
+  const { controller, repos } = createCloneController(parent)
+  const started = Promise.withResolvers<void>()
+
+  vi.mocked(gitExecFileAsync).mockImplementation(async (_args, options) => {
+    started.resolve()
+    await new Promise<void>((resolve) => {
+      options.signal?.addEventListener('abort', () => resolve(), { once: true })
+    })
+    throw Object.assign(new Error('The operation was aborted.'), { name: 'AbortError' })
+  })
+
+  try {
+    const attempt = controller
+      .cloneForDevice('phone', 'op-stage', 'https://example.invalid/repo.git', parent, 'incoming')
+      .catch((error: unknown) => error)
+    await started.promise
+
+    await mkdir(target, { recursive: true })
+    await writeFile(join(target, 'independent.txt'), 'keep me')
+
+    await expect(controller.cancelForDevice('phone', 'op-stage')).resolves.toBe(true)
+    expect(await attempt).toBeInstanceOf(RepositoryCloneCancelled)
+    await expect(readFile(join(target, 'independent.txt'), 'utf8')).resolves.toBe('keep me')
+    await realRm(target, { recursive: true, force: true })
+
+    // Simulate a strict cleanup failure on the staging dir; Retry must still succeed at target.
+    const startedSecond = Promise.withResolvers<void>()
+    vi.mocked(gitExecFileAsync).mockImplementationOnce(async (_args, options) => {
+      startedSecond.resolve()
+      await new Promise<void>((resolve) => {
+        options.signal?.addEventListener('abort', () => resolve(), { once: true })
+      })
+      throw Object.assign(new Error('The operation was aborted.'), { name: 'AbortError' })
+    })
+    vi.mocked(rm).mockImplementationOnce(async (path, options) => {
+      if (typeof path === 'string' && path.startsWith(stagingPrefix)) {
+        throw Object.assign(new Error('locked staging dir'), { code: 'EACCES' })
+      }
+      return realRm(path, options)
+    })
+
+    const failedCancel = controller
+      .cloneForDevice('phone', 'op-locked', 'https://example.invalid/repo.git', parent, 'incoming')
+      .catch((error: unknown) => error)
+    await startedSecond.promise
+    await expect(controller.cancelForDeviceWithOutcome('phone', 'op-locked')).resolves.toBe(
+      'unconfirmed'
+    )
+    expect(await failedCancel).toMatchObject({ code: 'EACCES' })
+    // Retrying cancel for an operation that ended unconfirmed must stay unconfirmed, not 'finished'.
+    await expect(controller.cancelForDeviceWithOutcome('phone', 'op-locked')).resolves.toBe(
+      'unconfirmed'
+    )
+
+    vi.mocked(gitExecFileAsync).mockImplementation(realGitExecFileAsync)
+    const source = join(parent, 'source.git')
+    await realGitExecFileAsync(['init', '--bare', source], { cwd: parent, hostGit: true })
+    const retried = await controller.cloneForDevice('phone', 'op-retry', source, parent, 'incoming')
+    expect(retried.path).toBe(target)
+    expect(repos.map((r) => r.id)).toEqual([retried.id])
+    // Once a clone has finished, cancel reports 'finished' so a phone in `lost` can exit cleanly.
+    await expect(controller.cancelForDeviceWithOutcome('phone', 'op-retry')).resolves.toBe(
+      'finished'
+    )
+  } finally {
+    vi.mocked(gitExecFileAsync).mockImplementation(realGitExecFileAsync)
+    vi.mocked(rm).mockImplementation(realRm)
+    await realRm(parent, { recursive: true, force: true })
+  }
+})
+
+it('accepts exit-0 commands exceeding maxBuffer when allowTruncatedOutput is enabled and keeps tail stderr on failure', async () => {
+  const ok = await execFileCaptureToTermination(
+    process.execPath,
+    ['-e', 'process.stderr.write("a".repeat(2048) + "TAIL_OK")'],
+    { maxBuffer: 256, allowTruncatedOutput: true }
+  )
+  expect(ok.stderr).toContain('TAIL_OK')
+
+  await expect(
+    execFileCaptureToTermination(
+      process.execPath,
+      [
+        '-e',
+        'process.stderr.write("a".repeat(2048) + "\\nfatal: tail failure\\n"); process.exit(128)'
+      ],
+      { maxBuffer: 256, allowTruncatedOutput: true }
+    )
+  ).rejects.toThrow(/fatal: tail failure/)
+})
+
+it('preserves foreign-host and preserved staging directories while pruning stale dead-PID staging folders', async () => {
+  const parent = await mkdtemp(join(tmpdir(), 'orca-prune-staging-'))
+  const foreignTag = STAGING_HOST_TAG === '000000' ? 'ffffff' : '000000'
+  // PID 2147483647 is not a live process on macOS/Linux/Windows.
+  const deadPid = 2147483647
+  try {
+    const foreign = join(parent, `.orca-clone-${foreignTag}-${deadPid}-deadbeef`)
+    await mkdir(foreign)
+    await writeFile(join(foreign, 'in-flight.txt'), 'foreign')
+
+    const preserved = join(parent, `.orca-clone-${STAGING_HOST_TAG}-${deadPid}-cafebabe`)
+    await mkdir(preserved)
+    await writeFile(join(preserved, '.orca-clone-preserved'), '')
+    await writeFile(join(preserved, 'done.txt'), 'keep')
+
+    const stale = join(parent, `.orca-clone-${STAGING_HOST_TAG}-${deadPid}-12345678`)
+    await mkdir(stale)
+    await writeFile(join(stale, 'partial.txt'), 'reap me')
+
+    await pruneStaleStagedCloneTargets(parent)
+
+    await expect(readFile(join(foreign, 'in-flight.txt'), 'utf8')).resolves.toBe('foreign')
+    await expect(readFile(join(preserved, 'done.txt'), 'utf8')).resolves.toBe('keep')
+    await expect(stat(stale)).rejects.toMatchObject({ code: 'ENOENT' })
+  } finally {
     await realRm(parent, { recursive: true, force: true })
   }
 })

@@ -1,7 +1,4 @@
-import {
-  throwIfSignalAborted,
-  waitForPromiseWithSignal
-} from '../../../shared/concurrency/abort-signal-reason'
+import { runWithClonePathLock } from '../../git/repositories/cloning/clone-path-lock'
 
 export const CLONE_CANCEL_TERMINATION_WAIT_MS = 10_000
 
@@ -27,36 +24,26 @@ export function waitForCloneChildTermination(
 
 export class RepositoryCloneCancelled extends Error {}
 
+export type CloneCancelOutcome = 'cancelled' | 'finished' | 'unconfirmed'
+
 export type CloneCancellation = {
   signal: AbortSignal
   seal(): void
+  /** Clears an unconfirmed cancellation record once delayed tree termination and cleanup succeed. */
+  markCleanedUpAfterUnconfirmed(): void
 }
 
+const MAX_UNCONFIRMED_RECORDS = 64
+
 export class RepositoryCloneOperations {
-  private readonly inFlightByPath = new Map<string, Promise<void>>()
   private readonly cancellable = new Map<
     string,
-    { controller: AbortController; sealed: boolean; finished: Promise<boolean> }
+    { controller: AbortController; sealed: boolean; finished: Promise<CloneCancelOutcome> }
   >()
+  private readonly unconfirmed = new Set<string>()
 
-  async runAtPath<T>(pathKey: string, work: () => Promise<T>, signal?: AbortSignal): Promise<T> {
-    const previous = this.inFlightByPath.get(pathKey) ?? Promise.resolve()
-    const { promise: current, resolve: release } = Promise.withResolvers<void>()
-    const tail = previous.then(() => current)
-    this.inFlightByPath.set(pathKey, tail)
-    try {
-      await waitForPromiseWithSignal(previous, signal)
-      throwIfSignalAborted(signal)
-      return await work()
-    } finally {
-      release()
-      // A cancelled waiter can finish before the preceding clone releases the path.
-      void tail.then(() => {
-        if (this.inFlightByPath.get(pathKey) === tail) {
-          this.inFlightByPath.delete(pathKey)
-        }
-      })
-    }
+  runAtPath<T>(pathKey: string, work: () => Promise<T>, signal?: AbortSignal): Promise<T> {
+    return runWithClonePathLock(pathKey, work, signal)
   }
 
   async run<T>(
@@ -68,39 +55,64 @@ export class RepositoryCloneOperations {
     if (this.cancellable.has(key)) {
       throw new Error('A clone is already running for this operation')
     }
+    this.unconfirmed.delete(key)
     const controller = new AbortController()
-    let settle!: (cancelled: boolean) => void
+    let settle!: (outcome: CloneCancelOutcome) => void
     const job = {
       controller,
       sealed: false,
-      finished: new Promise<boolean>((resolve) => {
+      finished: new Promise<CloneCancelOutcome>((resolve) => {
         settle = resolve
       })
     }
     this.cancellable.set(key, job)
-    let cancelled = false
+    let outcome: CloneCancelOutcome = 'finished'
     try {
       return await work({
         signal: controller.signal,
         seal: () => {
           job.sealed = true
+        },
+        markCleanedUpAfterUnconfirmed: () => {
+          this.unconfirmed.delete(key)
         }
       })
     } catch (error) {
-      cancelled = error instanceof RepositoryCloneCancelled
+      if (error instanceof RepositoryCloneCancelled) {
+        outcome = 'cancelled'
+      } else if (controller.signal.aborted) {
+        outcome = 'unconfirmed'
+      }
       throw error
     } finally {
       this.cancellable.delete(key)
-      settle(cancelled)
+      if (outcome === 'unconfirmed') {
+        this.unconfirmed.add(key)
+        if (this.unconfirmed.size > MAX_UNCONFIRMED_RECORDS) {
+          const oldest = this.unconfirmed.values().next().value
+          if (oldest !== undefined) {
+            this.unconfirmed.delete(oldest)
+          }
+        }
+      }
+      settle(outcome)
     }
   }
 
-  async cancel(deviceId: string, operationId: string): Promise<boolean> {
-    const job = this.cancellable.get(JSON.stringify([deviceId, operationId]))
-    if (!job || job.sealed) {
-      return false
+  async cancelWithOutcome(deviceId: string, operationId: string): Promise<CloneCancelOutcome> {
+    const key = JSON.stringify([deviceId, operationId])
+    const job = this.cancellable.get(key)
+    if (!job) {
+      return this.unconfirmed.has(key) ? 'unconfirmed' : 'finished'
+    }
+    if (job.sealed) {
+      return job.finished
     }
     job.controller.abort(new RepositoryCloneCancelled('Clone cancelled'))
     return job.finished
+  }
+
+  async cancel(deviceId: string, operationId: string): Promise<boolean> {
+    return (await this.cancelWithOutcome(deviceId, operationId)) === 'cancelled'
   }
 }

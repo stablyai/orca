@@ -7,9 +7,16 @@ import {
   admissionErrorMessage,
   cancelHostProjectClone,
   cloneHostProject,
+  type CancelHostProjectCloneOutcome,
   type CloneTarget
 } from './project-admission-operations'
 import type { ProjectAdmissionHost } from './use-project-admission-hosts'
+
+type CancellableCloneTarget = {
+  host: ProjectAdmissionHost
+  operationId: string
+  cancelling: boolean
+}
 
 export function useProjectClone<Tag>(
   onLanded: (
@@ -22,13 +29,20 @@ export function useProjectClone<Tag>(
   const failedCloneTag = useRef<Tag | undefined>(undefined)
   const [cloneJob, setCloneJob] = useState<CloneJob>({ status: 'idle' })
 
-  const activeClone = useRef<{
-    host: ProjectAdmissionHost
-    operationId?: string
-    cancelling: boolean
-  } | null>(null)
+  const activeClone = useRef<{ cancelTarget: CancellableCloneTarget | null } | null>(null)
+  // Kept across `lost` (e.g. 10-minute RPC timeout) so the user can still cancel the host clone.
+  const cancellableClone = useRef<CancellableCloneTarget | null>(null)
   const [cancellingClone, setCancellingClone] = useState(false)
   const [cloneCancelUnconfirmed, setCloneCancelUnconfirmed] = useState(false)
+
+  function setJob(next: CloneJob): void {
+    if (next.status === 'idle' && !activeClone.current) {
+      cancellableClone.current = null
+      setCancellingClone(false)
+      setCloneCancelUnconfirmed(false)
+    }
+    setCloneJob(next)
+  }
 
   async function runClone(
     cloneHost: ProjectAdmissionHost,
@@ -41,8 +55,13 @@ export function useProjectClone<Tag>(
       return
     }
     const operationId = cloneHost.supportsCloneCancel ? randomV4Uuid() : undefined
-    const attempt = { host: cloneHost, operationId, cancelling: false }
+    const cancelTarget: CancellableCloneTarget | null = operationId
+      ? { host: cloneHost, operationId, cancelling: false }
+      : null
+    const attempt = { cancelTarget }
     activeClone.current = attempt
+    cancellableClone.current = cancelTarget
+    setCancellingClone(false)
     setCloneCancelUnconfirmed(false)
     setCloneJob({ status: 'cloning', name, startedAt: Date.now(), canCancel: !!operationId })
     try {
@@ -50,6 +69,10 @@ export function useProjectClone<Tag>(
       if (activeClone.current !== attempt) {
         return
       }
+      activeClone.current = null
+      cancellableClone.current = null
+      setCancellingClone(false)
+      setCloneCancelUnconfirmed(false)
       setCloneJob({ status: 'idle' })
       if (repo) {
         onLanded(repo, cloneHost, cloneTag, startedIn)
@@ -58,50 +81,52 @@ export function useProjectClone<Tag>(
       if (activeClone.current !== attempt) {
         return
       }
+      activeClone.current = null
       failedCloneTag.current = cloneTag
-      // Git may still be writing there, so Retry would only find the folder taken.
-      setCloneJob(
-        isRpcDeliveryUnknown(error)
-          ? { status: 'lost', name }
-          : {
-              status: 'failed',
-              name,
-              error: admissionErrorMessage(error),
-              retry: { host: cloneHost, target }
-            }
-      )
-    } finally {
-      if (activeClone.current === attempt) {
-        activeClone.current = null
+      if (isRpcDeliveryUnknown(error)) {
+        // Git may still be writing there, so Retry would only find the folder taken, but Cancel still applies.
+        setCloneJob({ status: 'lost', name, canCancel: !!operationId })
+      } else {
+        cancellableClone.current = null
         setCancellingClone(false)
         setCloneCancelUnconfirmed(false)
+        setCloneJob({
+          status: 'failed',
+          name,
+          error: admissionErrorMessage(error),
+          retry: { host: cloneHost, target }
+        })
       }
     }
   }
 
   async function cancelClone(): Promise<void> {
-    const attempt = activeClone.current
-    if (!attempt?.operationId || attempt.cancelling) {
+    const target = cancellableClone.current
+    if (!target || target.cancelling) {
       return
     }
-    attempt.cancelling = true
+    target.cancelling = true
     setCancellingClone(true)
     setCloneCancelUnconfirmed(false)
-    let cancelled: boolean
+    let outcome: CancelHostProjectCloneOutcome
     try {
-      cancelled = await cancelHostProjectClone(attempt.host.client, attempt.operationId)
+      outcome = await cancelHostProjectClone(target.host.client, target.operationId)
     } catch {
-      cancelled = false
+      outcome = 'unconfirmed'
     }
-    if (activeClone.current !== attempt) {
+    if (cancellableClone.current !== target) {
       return
     }
-    attempt.cancelling = false
+    target.cancelling = false
     setCancellingClone(false)
-    if (cancelled) {
-      activeClone.current = null
+    const rpcStillInFlight = activeClone.current?.cancelTarget === target
+    if (outcome === 'cancelled' || (outcome === 'finished' && !rpcStillInFlight)) {
+      if (rpcStillInFlight) {
+        activeClone.current = null
+      }
+      cancellableClone.current = null
       setCloneJob({ status: 'idle' })
-    } else {
+    } else if (outcome === 'unconfirmed') {
       setCloneCancelUnconfirmed(true)
     }
   }
@@ -120,7 +145,7 @@ export function useProjectClone<Tag>(
 
   return {
     job: cloneJob,
-    setJob: setCloneJob,
+    setJob,
     start: runClone,
     retry,
     cancel: cancelClone,
