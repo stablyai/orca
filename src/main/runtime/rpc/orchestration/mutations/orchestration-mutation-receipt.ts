@@ -114,19 +114,16 @@ export function attachMutationReplayNudge(
   receipt: unknown,
   replayNudge: MutationReplayNudge
 ): unknown {
-  return receipt && typeof receipt === 'object' && !Array.isArray(receipt)
-    ? { ...(receipt as Record<string, unknown>), [REPLAY_NUDGE_KEY]: replayNudge }
-    : receipt
+  return isReceiptObject(receipt) ? { ...receipt, [REPLAY_NUDGE_KEY]: replayNudge } : receipt
+}
+
+function isReceiptObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
 function replayNudgeValue(receipt: unknown): Record<string, unknown> | undefined {
-  if (!receipt || typeof receipt !== 'object' || Array.isArray(receipt)) {
-    return undefined
-  }
-  const value = (receipt as Record<string, unknown>)[REPLAY_NUDGE_KEY]
-  return value && typeof value === 'object' && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : undefined
+  const value = isReceiptObject(receipt) ? receipt[REPLAY_NUDGE_KEY] : undefined
+  return isReceiptObject(value) ? value : undefined
 }
 
 export function readMutationReplayNudge(receipt: unknown): MutationReplayNudge | undefined {
@@ -168,10 +165,10 @@ export function readMutationReplayNudge(receipt: unknown): MutationReplayNudge |
 }
 
 export function stripMutationReplayNudge(receipt: unknown): unknown {
-  if (!receipt || typeof receipt !== 'object' || !(REPLAY_NUDGE_KEY in receipt)) {
+  if (!isReceiptObject(receipt) || !(REPLAY_NUDGE_KEY in receipt)) {
     return receipt
   }
-  const result = { ...(receipt as Record<string, unknown>) }
+  const result = { ...receipt }
   delete result[REPLAY_NUDGE_KEY]
   return result
 }

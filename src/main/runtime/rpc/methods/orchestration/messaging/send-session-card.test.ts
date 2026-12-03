@@ -76,8 +76,7 @@ it('keeps one passive sender row per accepted question or handoff across replay 
     ok: true,
     result: { message: { from_handle: from, to_handle: to } }
   })
-  const { message } = (receipt as { result: { message: { id: string } } }).result
-  expect(db.getMessageById(message.id)?.subject).toBe('Review the parser')
+  expect(db.getInbox(10)).toMatchObject([{ subject: 'Review the parser' }])
 
   const before = await readTestHostJournal(chat.host, HOST_TEST_SESSION)
   expect(before.items).toMatchObject([
