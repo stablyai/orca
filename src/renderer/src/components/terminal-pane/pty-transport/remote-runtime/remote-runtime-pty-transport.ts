@@ -1309,10 +1309,11 @@ export function createRemoteRuntimePtyTransport(
     const paneHandle = options.sessionId
       ? getRemoteRuntimeTerminalHandle(options.sessionId)
       : handle
-    // Read before the wake: the host's sleep record is what lets held keys follow into the new terminal.
-    const wakesSleptTerminal = Boolean(
-      paneHandle && isHostSleptTerminal(currentRuntimeEnvironmentId, paneHandle)
-    )
+    // The host's sleep record is what lets held keys follow into the new terminal; read before and after the
+    // wait, since another client can commit the sleep while this open is still waiting.
+    const hostSleptPaneTerminal = (): boolean =>
+      Boolean(paneHandle && isHostSleptTerminal(currentRuntimeEnvironmentId, paneHandle))
+    const sleptBeforeWait = hostSleptPaneTerminal()
     const waitOutcome = { boundedWaitEnded: false }
     // Why overlap: resolvePane is a read keyed only by the pane, so it need not wait an activation round trip.
     const earlyPaneResolution = resolveHostSessionPane(hostTabId)
@@ -1382,7 +1383,10 @@ export function createRemoteRuntimePtyTransport(
       return undefined
     }
     const keysFollowWake = Boolean(
-      paneHandle && wakesSleptTerminal && hostHandle !== paneHandle && keepsTypingThroughWake()
+      paneHandle &&
+      hostHandle !== paneHandle &&
+      (sleptBeforeWait || hostSleptPaneTerminal()) &&
+      keepsTypingThroughWake()
     )
     if (paneHandle && keysFollowWake) {
       // Why: opening a slept pane is the user's wake, so the terminal the host wakes it into is the one typed into.
