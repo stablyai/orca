@@ -58,6 +58,19 @@ export function isAgentHookInstallAllowed(
   return decision === 'granted' || (decision === null && readAgentHookPrompt(settings) === 'all')
 }
 
+/**
+ * Settings as another host sees them: an SSH host, WSL guest or paired host sets up its own hooks by
+ * default, so this computer's new-profile record never holds back or removes hooks there.
+ */
+export function agentHookSettingsForOtherHost<T extends ConsentSettings>(
+  settings: T,
+  active = AGENT_HOOK_CONSENT_ACTIVE
+): T {
+  return settings && isAgentHookConsentProfile(settings, active)
+    ? { ...settings, agentHookAdmission: undefined }
+    : settings
+}
+
 export function isAgentHookTarget(value: unknown): value is AgentHookTarget {
   return AGENT_HOOK_TARGETS.some((agent) => agent === value)
 }
