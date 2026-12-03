@@ -172,12 +172,14 @@ it('leaves an outside path as text when the host cannot guarantee a metadata-onl
     runtimeId: 'old-server',
     pairingRevision: 1
   })
-  const watcher = createNativeChatFileLinkExistence(useHost(true), vi.fn()).watch()
+  const pathExists = vi.fn(async () => true)
+  const watcher = createNativeChatFileLinkExistence(useHost(true), pathExists).watch()
   expect(watcher.getSnapshot().check(link(HOST_FILE))).toBe(false)
   await vi.waitFor(() => expect(statCapability).toHaveBeenCalled())
   await new Promise<void>((resolve) => setImmediate(resolve))
   expect(watcher.getSnapshot().check(link(HOST_FILE))).toBe(false)
   expect(hostCalls).not.toHaveBeenCalled()
+  expect(pathExists).not.toHaveBeenCalled()
   expect(localStat).not.toHaveBeenCalled()
 })
 
