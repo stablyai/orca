@@ -1401,7 +1401,7 @@ mod windows_tests {
         let watchdog_done = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
         let wd_flag = watchdog_done.clone();
         thread::spawn(move || {
-            for _ in 0..200 {
+            for _ in 0..300 {
                 if wd_flag.load(std::sync::atomic::Ordering::Acquire) {
                     return;
                 }
@@ -1410,7 +1410,7 @@ mod windows_tests {
             let _ = Command::new("taskkill")
                 .args(["/F", "/PID", &daemon_pid.to_string()])
                 .status();
-            panic!("windows_named_pipe_conpty_and_binary_v1_stream_no_deadlock timed out after 20s");
+            panic!("windows_named_pipe_conpty_and_binary_v1_stream_no_deadlock timed out after 30s");
         });
 
         let deadline = Instant::now() + Duration::from_secs(5);
@@ -1518,6 +1518,36 @@ mod windows_tests {
             sentinel_text.contains("WIN_PS_OK"),
             "interactive PowerShell write did not execute sentinel command"
         );
+
+        // portable-pty escapes argv quotes as `\"`, which cmd.exe keeps; a quoted cmd command must run unchanged.
+        let cmd_sentinel = dir.join("cmd_sentinel.txt");
+        let cmd_exe =
+            std::path::Path::new(&std::env::var("SystemRoot").unwrap()).join(r"System32\cmd.exe");
+        let quoted_cmd = format!(
+            r#""{}" /d /c echo "TWO WORDS"> "{}""#,
+            cmd_exe.display(),
+            cmd_sentinel.display()
+        );
+        let create_cmd = format!(
+            "{}\n",
+            json!({ "id": "cmd1", "type": "createOrAttach", "payload": { "sessionId": "w-cmd", "cols": 100, "rows": 24, "shellOverride": "cmd.exe", "command": quoted_cmd } })
+        );
+        ctrl.write_all(create_cmd.as_bytes()).unwrap();
+        let cmd_resp = read_line_bytes(&mut ctrl);
+        assert_eq!(
+            cmd_resp["ok"], true,
+            "quoted cmd createOrAttach failed: {cmd_resp}"
+        );
+        let cmd_deadline = Instant::now() + Duration::from_secs(10);
+        let mut cmd_text = String::new();
+        while Instant::now() < cmd_deadline {
+            cmd_text = fs::read_to_string(&cmd_sentinel).unwrap_or_default();
+            if !cmd_text.is_empty() {
+                break;
+            }
+            thread::sleep(Duration::from_millis(100));
+        }
+        assert_eq!(cmd_text.trim_end(), r#""TWO WORDS""#);
 
         let sd = format!(
             "{}\n",
