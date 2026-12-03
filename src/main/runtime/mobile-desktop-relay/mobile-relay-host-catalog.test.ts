@@ -53,8 +53,8 @@ function row(overrides: Record<string, unknown> = {}): MobileRelayServerWorktree
     displayName: 'orca',
     isArchived: false,
     isPinned: false,
-    ...overrides,
-    hostId: HOST_ID
+    hostId: HOST_ID,
+    ...overrides
   }
 }
 
@@ -74,13 +74,13 @@ describe('a paired-server workspace in the plugin host context', () => {
     })
   })
 
-  it('keeps two servers apart when they hold the same repo and path', async () => {
+  it('keeps two servers apart when the repo, path, and instance ID match', async () => {
     const first = await catalog([row({ worktreeInstanceId: 'instance-1' })]).workspaceContext(
       HOST_ID,
       worktreeId
     )
     const second = await catalog(
-      [row({ worktreeInstanceId: 'instance-2' })],
+      [row({ worktreeInstanceId: 'instance-1', hostId: 'runtime:env-2' })],
       'env-2'
     ).workspaceContext('runtime:env-2', worktreeId)
 
@@ -91,7 +91,8 @@ describe('a paired-server workspace in the plugin host context', () => {
     if (!firstListed || !secondListed) {
       throw new Error('both servers must project the workspace')
     }
-    expect(firstListed.workspaceId).not.toBe(secondListed.workspaceId)
+    expect(firstListed.workspaceId).toBe('identity:wt2:runtime%3Aenv-1:instance-1')
+    expect(secondListed.workspaceId).toBe('identity:wt2:runtime%3Aenv-2:instance-1')
   })
 
   it('still carries a workspaceId for a row the server does not instance-stamp', async () => {
