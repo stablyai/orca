@@ -173,12 +173,9 @@ export abstract class OrcaRuntimeWithResolveExitWaiters extends OrcaRuntimeWithB
       this.clearDeliveryRecheck(ptyId)
       return true
     }
-    // A Stop's hold redelivers when it ends; a recheck meanwhile would only refuse again.
-    if (refusal === 'no-terminal' || refusal.kind !== 'stopping') {
-      this.armDeliveryRecheck(ptyId, reserved)
-      return false
-    }
-    return 'stopping'
+    const stopping = refusal !== 'no-terminal' && refusal.kind === 'stopping'
+    this.armDeliveryRecheck(ptyId, reserved, stopping)
+    return stopping ? 'stopping' : false
   }
 
   protected clearDeliveryRecheck(ptyId: string): void {
@@ -191,25 +188,21 @@ export abstract class OrcaRuntimeWithResolveExitWaiters extends OrcaRuntimeWithB
     this.antigravityDiscoveryRetries.reset(ptyId)
   }
 
-  private armDeliveryRecheck(ptyId: string, reserved?: Reserved): void {
-    if (this.deliveryRecheckTimersByPtyId.has(ptyId)) {
-      this.deliveryRecheckReservedByPtyId.set(
-        ptyId,
-        mergeDeferredReservedTypesByMailbox(
-          this.deliveryRecheckReservedByPtyId.get(ptyId),
-          reserved
-        )
-      )
-      return
-    }
+  private armDeliveryRecheck(ptyId: string, reserved?: Reserved, stopping = false): void {
+    const armed = this.deliveryRecheckTimersByPtyId.has(ptyId)
     // Refusal can lift without another edge (hook deadlines, foreground recognition), but only waiting work needs the retry.
-    if (!this.hasDeliverableMailForPty(ptyId, reserved)) {
+    if (!stopping && !armed && !this.hasDeliverableMailForPty(ptyId, reserved)) {
+      this.deliveryRecheckReservedByPtyId.delete(ptyId)
       return
     }
     this.deliveryRecheckReservedByPtyId.set(
       ptyId,
-      mergeDeferredReservedTypesByMailbox(undefined, reserved)
+      mergeDeferredReservedTypesByMailbox(this.deliveryRecheckReservedByPtyId.get(ptyId), reserved)
     )
+    // The Stop's release retries with the saved reservation.
+    if (stopping || armed) {
+      return
+    }
     // As a tui-idle wait does: a reattached idle agent prints nothing, so ask for the paint that settles it.
     this.requestReattachedRepaint(ptyId)
     // Schedule just beyond the quiet window and re-arm from fresher output if still streaming.

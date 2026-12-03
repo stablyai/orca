@@ -240,6 +240,41 @@ posix('send --interrupt to a terminal worker mid-turn', () => {
     }
   )
 
+  it('honors reserved message types when the Stop hold releases', async () => {
+    const { db, dispatch, runtime, typed } = await setUp('codex')
+    try {
+      const mailbox = `dispatch:${dispatch.id}`
+      const status = db.insertMessage({
+        from: COORDINATOR,
+        to: mailbox,
+        subject: 'Pivot',
+        type: 'status',
+        runId: dispatch.run_id
+      })
+      const question = db.insertMessage({
+        from: COORDINATOR,
+        to: mailbox,
+        subject: 'Reserved for a check',
+        type: 'question',
+        runId: dispatch.run_id
+      })
+      expect(
+        runtime.interruptTerminalWorkerAndNudge(
+          { addressed: mailbox, mailbox, takenByWaiter: false },
+          () => runtime.deliverPendingMessagesForHandle(mailbox, new Set(['question']))
+        )
+      ).toBe('stop requested')
+      await vi.advanceTimersByTimeAsync(2_000)
+      expect(typed()).toEqual([ESC])
+
+      await vi.advanceTimersByTimeAsync(10_000)
+      expect(db.getMessageById(status.id)?.delivered_at).toEqual(expect.any(String))
+      expect(db.getMessageById(question.id)).toMatchObject({ read: 0, delivered_at: null })
+    } finally {
+      db.close()
+    }
+  })
+
   it('saves and delivers mail to an agent with no Stop key', async () => {
     const { db, dispatch, title, send, typed } = await setUp('opencode')
     try {
