@@ -12,20 +12,20 @@ export function defineLayoutWriteMethod<
 >(
   spec: Omit<RpcTypedMethod<TName, TSchema, TResult>, 'answersLayoutWrite'>
 ): RpcTypedMethod<TName, TSchema, TResult> {
+  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
+    return defineMethod(spec)
+  }
   const { handler } = spec
   return defineMethod({
     ...spec,
     answersLayoutWrite: true,
-    // Switch point: a window-owned build answers as before.
-    handler: ORCA_LAYOUT_OWNER_IS_MAIN
-      ? (params, ctx) => {
-          const reply = ctx.runtime
-            .answerLayoutWrite(() => handler(params, ctx))
-            .then((answer) => (isAgentRpcCaller(ctx.caller) ? withoutFrameSeq(answer) : answer))
-          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the reply is the handler's result, plus frameSeq for callers that draw frames.
-          return reply as TResult
-        }
-      : handler
+    handler: (params, ctx) => {
+      const reply = ctx.runtime
+        .answerLayoutWrite(() => handler(params, ctx))
+        .then((answer) => (isAgentRpcCaller(ctx.caller) ? withoutFrameSeq(answer) : answer))
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the reply is the handler's result, plus frameSeq for callers that draw frames.
+      return reply as TResult
+    }
   })
 }
 

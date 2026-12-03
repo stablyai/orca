@@ -20,10 +20,13 @@ export function openClientPageTabFirst(
   context: Pick<BrowserClientPageContext, 'caller'> & { worktree: { id: string } | undefined },
   start: (pageId: string) => Promise<{ browserPageId: string }>
 ): Promise<{ browserPageId: string }> | null {
+  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
+    return null
+  }
   const serveTabs = host.serveBrowserTabs
   const worktreeId = context.worktree?.id
   // A windowed server writes it too: a paired desktop draws the page from the frame that lists it.
-  if (!ORCA_LAYOUT_OWNER_IS_MAIN || !serveTabs || !worktreeId) {
+  if (!serveTabs || !worktreeId) {
     return null
   }
   const pairedDeviceId = context.caller?.pairedDeviceId

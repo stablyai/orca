@@ -1,6 +1,7 @@
 // Main's terminal surfaces one workspace at a time, kept while the records they come from are the same objects, so a
 // layout write re-projects only the workspaces it replaced (a partition reload keeps untouched workspaces' objects).
 
+import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import {
   LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId,
@@ -33,20 +34,21 @@ export type WorkspaceSurfaces = {
   paneFacts: readonly (readonly [string, MainPaneFacts])[]
 }
 
-/** The workspace's surfaces, projected as the whole-partition projection does them. */
-export function projectWorkspaceSurfaces(
-  partition: LoadedWorkspaceLayoutRead,
-  key: string,
+export function collectWorkspacePaneFacts(
   workspace: WorkspaceLayout,
-  generatedTitlesEnabled: boolean
-): WorkspaceSurfaces {
+  held?: { tabIds: Set<string>; ptyIds: Set<string> }
+): (readonly [string, MainPaneFacts])[] {
   const paneFacts: (readonly [string, MainPaneFacts])[] = []
   for (const tab of workspace.tabs) {
     if (tab.kind !== 'terminal') {
       continue
     }
+    held?.tabIds.add(tab.entityId)
     for (const leafId of collectLayoutLeafIdsInOrder(tab.panes.root)) {
       const leaf = workspace.leaves?.[leafId] ?? {}
+      if (leaf.ptyId) {
+        held?.ptyIds.add(leaf.ptyId)
+      }
       paneFacts.push([
         `${tab.entityId}::${leafId}`,
         {
@@ -57,22 +59,42 @@ export function projectWorkspaceSurfaces(
       ])
     }
   }
-  const { tabs, panes } = projectRuntimeSurfaces(
+  return paneFacts
+}
+
+export function toRuntimeSyncedLeaves(
+  projected: ReturnType<typeof projectRuntimeSurfaces>
+): RuntimeSyncedLeaf[] {
+  return projected.panes.map(({ tab, worktreeId, leafId, ptyId, liveTitle }) => ({
+    tabId: tab.entityId,
+    worktreeId,
+    leafId,
+    paneRuntimeId: -1,
+    ptyId,
+    paneTitle: null,
+    title: projected.tabs.get(tab.entityId)?.title ?? liveTitle
+  }))
+}
+
+/** The workspace's surfaces, projected as the whole-partition projection does them. */
+export function projectWorkspaceSurfaces(
+  partition: LoadedWorkspaceLayoutRead,
+  key: string,
+  workspace: WorkspaceLayout,
+  generatedTitlesEnabled: boolean
+): WorkspaceSurfaces {
+  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
+    return { worktreeId: workspace.worktreeId, tabs: [], leaves: [], paneFacts: [] }
+  }
+  const paneFacts = collectWorkspacePaneFacts(workspace)
+  const projected = projectRuntimeSurfaces(
     [{ ...partition, layout: { ...partition.layout, workspaces: { [key]: workspace } } }],
     generatedTitlesEnabled
   )
   return {
     worktreeId: workspace.worktreeId,
-    tabs: [...tabs.values()],
-    leaves: panes.map(({ tab, worktreeId, leafId, ptyId, liveTitle }) => ({
-      tabId: tab.entityId,
-      worktreeId,
-      leafId,
-      paneRuntimeId: -1,
-      ptyId,
-      paneTitle: null,
-      title: tabs.get(tab.entityId)?.title ?? liveTitle
-    })),
+    tabs: [...projected.tabs.values()],
+    leaves: toRuntimeSyncedLeaves(projected),
     paneFacts
   }
 }
@@ -160,6 +182,9 @@ export class WorkspaceSurfaceCache {
     shareIndexByKey: Map<string, number>
     tabOwnerByTabId: Map<string, string>
   } | null {
+    if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
+      return null
+    }
     const servers = hostIds.flatMap((hostId, at) =>
       parseExecutionHostId(hostId)?.kind === 'runtime' ? [loaded[at]] : []
     )

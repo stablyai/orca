@@ -24,9 +24,11 @@ export function mainHoldsSleptPane(
   worktreeId: string,
   paneKey: string
 ): boolean {
+  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
+    return false
+  }
   const pane = parsePaneKey(paneKey)
   return (
-    ORCA_LAYOUT_OWNER_IS_MAIN &&
     !!pane &&
     mainOwnsTabLayout(layout.hostIdsForTab(worktreeId, pane.tabId)) &&
     layout.binding({ worktreeId, tabId: pane.tabId, leafId: pane.leafId }) !== null
@@ -45,7 +47,8 @@ export function workspaceWakePanes(
     const woken =
       worktreeIdsEqual(record.worktreeId, worktreeId) &&
       (isUnclaimedRunningSleepRecord(record) ||
-        (!isWorkspaceSleepRecord(record) &&
+        (ORCA_LAYOUT_OWNER_IS_MAIN &&
+          !isWorkspaceSleepRecord(record) &&
           record.restoreOnTabOpenOnly !== true &&
           mainHolds(record.paneKey)))
     return pane && woken ? [{ worktreeId, tabId: pane.tabId, leafId: pane.leafId }] : []

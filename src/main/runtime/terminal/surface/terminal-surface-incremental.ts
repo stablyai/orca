@@ -100,6 +100,12 @@ function replaceWorkspaceSurfaces(
   return { tabs, leaves, worktreeIds, paneFacts }
 }
 
+export type IncrementalSurfaceState = {
+  assembledFrom: readonly WorkspaceSurfaces[]
+  shareIndexByKey: ReadonlyMap<string, number>
+  tabOwnerByTabId: Map<string, string>
+}
+
 export type IncrementalSurfaceUpdateArgs = {
   hostIds: readonly ExecutionHostId[]
   loaded: readonly (LoadedWorkspaceLayoutRead | null)[]
@@ -110,9 +116,7 @@ export type IncrementalSurfaceUpdateArgs = {
   projectedWorkspaces: Map<string, ProjectedWorkspace>
   projectedPartitionByWorktree: Map<string, number>
   workspaceSurfaces: WorkspaceSurfaceCache
-  assembledFrom: readonly WorkspaceSurfaces[]
-  shareIndexByKey: ReadonlyMap<string, number>
-  tabOwnerByTabId: Map<string, string>
+  state: IncrementalSurfaceState
   current: AssembledSurfaces
   homeOf: (key: string) => ExecutionHostId | null
 }
@@ -133,9 +137,7 @@ export function applyIncrementalSurfaceUpdate(args: IncrementalSurfaceUpdateArgs
     projectedWorkspaces,
     projectedPartitionByWorktree,
     workspaceSurfaces,
-    assembledFrom,
-    shareIndexByKey,
-    tabOwnerByTabId,
+    state: { assembledFrom, shareIndexByKey, tabOwnerByTabId },
     current,
     homeOf
   } = args

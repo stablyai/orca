@@ -10,13 +10,13 @@ import type {
   RuntimeSyncedTab
 } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { LoadedWorkspaceLayoutRead } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-types'
-import { collectLayoutLeafIdsInOrder } from '../../../../shared/workspace-layout/terminal-topology/terminal-pane-tree'
 import type { WorkspaceLayout } from '../../../../shared/workspace-layout/workspace-layout-model'
 import { projectRuntimeSurfaces } from '../records/runtime-leaf-record-projection'
-import { bindingOf } from './pane-live-facts'
 import {
+  collectWorkspacePaneFacts,
   pairedRuntimeHostOfBinding,
   spilledTerminalTab,
+  toRuntimeSyncedLeaves,
   type MainPaneFacts
 } from './terminal-surface-workspaces'
 
@@ -43,22 +43,8 @@ export function projectWholePartitionSurfaces(
   ) => {
     for (const workspace of Object.values(workspaces)) {
       worktreeIds.add(workspace.worktreeId)
-      for (const tab of workspace.tabs) {
-        if (tab.kind !== 'terminal') {
-          continue
-        }
-        held.tabIds.add(tab.entityId)
-        for (const leafId of collectLayoutLeafIdsInOrder(tab.panes.root)) {
-          const leaf = workspace.leaves?.[leafId] ?? {}
-          if (leaf.ptyId) {
-            held.ptyIds.add(leaf.ptyId)
-          }
-          paneFacts.set(`${tab.entityId}::${leafId}`, {
-            binding: bindingOf(leaf),
-            sleeping: leaf.sleeping !== undefined,
-            ...(leaf.incarnationId ? { incarnationId: leaf.incarnationId } : {})
-          })
-        }
+      for (const [paneKey, facts] of collectWorkspacePaneFacts(workspace, held)) {
+        paneFacts.set(paneKey, facts)
       }
     }
     partitions.push({ ...partition, layout: { ...partition.layout, workspaces } })
@@ -100,18 +86,10 @@ export function projectWholePartitionSurfaces(
       index(partition, { [workspace.worktreeId]: { ...workspace, tabs } })
     }
   }
-  const { tabs, panes } = projectRuntimeSurfaces(partitions, generatedTitlesEnabled)
+  const projected = projectRuntimeSurfaces(partitions, generatedTitlesEnabled)
   return {
-    tabs: [...tabs.values()],
-    leaves: panes.map(({ tab, worktreeId, leafId, ptyId, liveTitle }) => ({
-      tabId: tab.entityId,
-      worktreeId,
-      leafId,
-      paneRuntimeId: -1,
-      ptyId,
-      paneTitle: null,
-      title: tabs.get(tab.entityId)?.title ?? liveTitle
-    })),
+    tabs: [...projected.tabs.values()],
+    leaves: toRuntimeSyncedLeaves(projected),
     worktreeIds,
     paneFacts
   }

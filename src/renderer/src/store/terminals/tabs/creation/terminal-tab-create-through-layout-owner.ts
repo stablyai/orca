@@ -19,6 +19,7 @@ import { findPendingWorktreeCreationId } from '@/lib/workspace/creation/pending-
 import { hasStructuredAgentLaunchInWorktree } from '@/lib/agent-session/launch/structured-agent-session-launch-status'
 import { isEmptyWorkspaceDefaultSurfacePending } from '@/lib/workspace/activation/initial-surface/empty-workspace-default-surface-claims'
 import { hasRecordIndependentRenderableTab } from '../../../slices/tabs/tabs-reconciliation'
+import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../../shared/workspace-layout/layout-owner-switch'
 import { makePaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
 import { recordTerminalTabCloseThroughLayoutOwner } from '../../retirement/terminal-tab-close-layout-owner'
 import {
@@ -38,7 +39,7 @@ import {
 
 /** Use main’s creation facts while retaining fields it omitted, such as window-resolved WSL shell when launch named none. */
 export function withMainTerminalFacts(tab: TerminalTab): TerminalTab {
-  const main = layoutFrameTerminalTab(tab.worktreeId, tab.id)
+  const main = ORCA_LAYOUT_OWNER_IS_MAIN ? layoutFrameTerminalTab(tab.worktreeId, tab.id) : null
   if (!main) {
     return tab
   }
@@ -110,7 +111,7 @@ export function recordCreatedTerminalTabInLayoutOwner(
   start?: { tab: TerminalTab; store: Parameters<typeof createWindowTabInMain>[0] }
 ): void {
   // Why: a tab main already holds is its own.
-  if (layoutFrameTerminalTab(command.workspace, command.tabId)) {
+  if (!ORCA_LAYOUT_OWNER_IS_MAIN || layoutFrameTerminalTab(command.workspace, command.tabId)) {
     return
   }
   const { workspace, ...rest } = command
@@ -163,7 +164,7 @@ export function createSplitTerminalTabInLayoutOwner(
     drawHere: () => void
   }
 ): boolean {
-  if (layoutFrameTerminalTab(command.workspace, command.tabId)) {
+  if (!ORCA_LAYOUT_OWNER_IS_MAIN || layoutFrameTerminalTab(command.workspace, command.tabId)) {
     return false
   }
   const { workspace, ...rest } = command
@@ -232,7 +233,10 @@ export function createInitialTerminalThroughLayoutOwner(
   worktreeId: string,
   create: () => void
 ): boolean {
-  if (runtimeEnvironmentIdUnlessTwin(getState(), worktreeId) !== null) {
+  if (
+    !ORCA_LAYOUT_OWNER_IS_MAIN ||
+    runtimeEnvironmentIdUnlessTwin(getState(), worktreeId) !== null
+  ) {
     return false
   }
   const tabId = createBrowserUuid()
@@ -265,6 +269,7 @@ export function createInitialTerminalThroughLayoutOwner(
   if (startsInMain) {
     askMainToStartPane(paneKey)
   }
+  const errText = (error: unknown): unknown => (error instanceof Error ? error.message : error)
   void callRuntimeRpc<LayoutApplyReply>({ kind: 'local' }, 'layout.apply', {
     command: {
       type: 'createTerminalTab',
@@ -297,18 +302,12 @@ export function createInitialTerminalThroughLayoutOwner(
         settlePaneStartOwner(paneKey, 'window')
         release()
         // Why as today: a thrown write is rolled back, so main holds no such tab.
-        console.warn(
-          '[layout-owner] initial createTerminalTab failed:',
-          error instanceof Error ? error.message : error
-        )
+        console.warn('[layout-owner] initial createTerminalTab failed:', errText(error))
         createAsToday()
       }
     )
     .catch((error: unknown) => {
-      console.warn(
-        '[layout-owner] initial terminal create threw:',
-        error instanceof Error ? error.message : error
-      )
+      console.warn('[layout-owner] initial terminal create threw:', errText(error))
     })
   return true
 }

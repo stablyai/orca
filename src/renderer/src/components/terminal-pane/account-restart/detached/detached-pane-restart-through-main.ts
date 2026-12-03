@@ -5,6 +5,7 @@ import { watchLayoutFrames } from '@/runtime/workspace-layout/frames/layout-fram
 import { layoutFrameTerminalTab } from '@/runtime/workspace-layout/frames/layout-frame-terminal-panes'
 import { paneStartOwner } from '@/store/terminals/tabs/creation/pane-start-owner'
 import { tabStartRunsInMain } from '@/store/terminals/tabs/creation/window-tab-start-in-main'
+import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../../shared/workspace-layout/layout-owner-switch'
 import { makePaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
 import { releaseReplacedCodexPanePty } from './detached-pane-restart-pty-release'
 import type { AppState } from '@/store/types'
@@ -19,6 +20,9 @@ export function mainRestartsDetachedPane(
   tab: TerminalTab,
   leafId: string
 ): boolean {
+  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
+    return false
+  }
   const owner = paneStartOwner(makePaneKey(tab.id, leafId))
   if (owner === 'window') {
     return false
@@ -43,6 +47,9 @@ export async function restartsDetachedPaneInMain(
   replacedPtyId: string,
   onRefused: () => void
 ): Promise<boolean> {
+  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
+    return false
+  }
   if (!mainRestartsDetachedPane(state, tab, leafId)) {
     return false
   }
