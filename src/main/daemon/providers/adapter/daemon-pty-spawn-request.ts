@@ -23,6 +23,7 @@ import type { PtySpawnResult } from '../../../providers/pty/spawn-result'
 import { resolveSafePtyDefaultCwd } from '../../../providers/working-directory/default-cwd'
 import { isMissingWorkingDirectoryError } from '../../../providers/working-directory/validation'
 import { resolveWindowsHostShellRequestAsync } from '../../../pty/shell-startup/windows-host-shell-request'
+import { createClientUnixShellLaunch } from '../../pty-subprocess/shell-launch-plan'
 
 /** A daemon kept running across an update trusts `interactive` even for a claimed resume. */
 function forwardedSpawnIntent(intent: SpawnIntent, claim: unknown): SpawnIntent {
@@ -117,6 +118,13 @@ export abstract class DaemonPtySpawnRequest extends DaemonPtyRuntimeState {
             context.opts.terminalWindowsPowerShellImplementation,
           env: context.opts.env
         })
+    // Hosts that spawn shells verbatim get the launch the Node daemon would build for itself.
+    const clientShellLaunch =
+      !context.attachOnly &&
+      process.platform !== 'win32' &&
+      this.client.expectsClientShellLaunchPlan
+        ? await createClientUnixShellLaunch(context.opts)
+        : null
     const requestCreateOrAttach = (
       historySeed: string | undefined,
       historySeedTransferId: string | undefined
@@ -130,15 +138,17 @@ export abstract class DaemonPtySpawnRequest extends DaemonPtyRuntimeState {
         cols: context.effectiveCols,
         rows: context.effectiveRows,
         cwd: context.attachOnly ? undefined : context.effectiveCwd,
-        env: context.attachOnly ? undefined : opts.env,
+        env: context.attachOnly ? undefined : (clientShellLaunch?.env ?? opts.env),
         envToDelete: context.attachOnly ? undefined : opts.envToDelete,
         command: context.attachOnly ? undefined : opts.command,
         ...(!context.attachOnly && opts.startupNotice ? { startupNotice: opts.startupNotice } : {}),
         startupCommandDelivery: context.attachOnly ? undefined : opts.startupCommandDelivery,
         launchAgent: context.attachOnly ? undefined : opts.launchAgent,
         ...(context.attachOnly && !context.emulateLegacyAttachOnly ? { attachOnly: true } : {}),
-        shellOverride: shellRequest?.shellOverride,
-        terminalShellArgs: context.attachOnly ? undefined : opts.terminalShellArgs,
+        shellOverride: clientShellLaunch?.shellPath ?? shellRequest?.shellOverride,
+        terminalShellArgs: context.attachOnly
+          ? undefined
+          : (clientShellLaunch?.shellArgs ?? opts.terminalShellArgs),
         terminalWindowsWslDistro: context.attachOnly ? undefined : opts.terminalWindowsWslDistro,
         terminalWindowsPowerShellImplementation:
           shellRequest?.terminalWindowsPowerShellImplementation,

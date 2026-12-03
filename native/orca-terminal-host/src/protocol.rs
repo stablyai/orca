@@ -54,6 +54,10 @@ pub struct HelloResponse {
     pub visible_projection_snapshots: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub resize_model: Option<&'static str>,
+    /// Unix interactive panes spawn `shellOverride` + `terminalShellArgs` verbatim, so the client
+    /// sends its resolved launch plan (login args, startup wrappers, missing-shell fallback).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub client_shell_launch_plan: Option<bool>,
 }
 
 #[derive(Debug, Serialize)]

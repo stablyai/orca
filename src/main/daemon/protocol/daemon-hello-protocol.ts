@@ -42,4 +42,6 @@ export type HelloResponse = {
   resizeModel?: string
   /** Opt-in screen projection support, advertised on the authenticated control connection. */
   visibleProjectionSnapshots?: true
+  /** A host that spawns Unix interactive shells verbatim and needs the client's launch plan. */
+  clientShellLaunchPlan?: true
 }

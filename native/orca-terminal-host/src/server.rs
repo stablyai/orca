@@ -403,6 +403,7 @@ fn handle_connection(stream: DaemonStream, state: Arc<DaemonState>) {
                     stream_framing: None,
                     visible_projection_snapshots: None,
                 resize_model: None,
+                    client_shell_launch_plan: None,
                 },
             );
             return;
@@ -424,6 +425,7 @@ fn handle_connection(stream: DaemonStream, state: Arc<DaemonState>) {
                 stream_framing: None,
                 visible_projection_snapshots: None,
                 resize_model: None,
+                client_shell_launch_plan: None,
             },
         );
         return;
@@ -440,6 +442,7 @@ fn handle_connection(stream: DaemonStream, state: Arc<DaemonState>) {
                 stream_framing: None,
                 visible_projection_snapshots: None,
                 resize_model: None,
+                client_shell_launch_plan: None,
             },
         );
         return;
@@ -466,6 +469,7 @@ fn handle_connection(stream: DaemonStream, state: Arc<DaemonState>) {
                         stream_framing: None,
                         visible_projection_snapshots: None,
                 resize_model: None,
+                        client_shell_launch_plan: None,
                     },
                 );
                 return;
@@ -489,6 +493,7 @@ fn handle_connection(stream: DaemonStream, state: Arc<DaemonState>) {
                 },
                 visible_projection_snapshots: None,
                 resize_model: None,
+                client_shell_launch_plan: None,
             };
             // Register StreamClient BEFORE replying to hello so any createOrAttach sent immediately
             // after the client reads hello is guaranteed to see this stream client (events buffer in tx).
@@ -548,6 +553,7 @@ fn handle_connection(stream: DaemonStream, state: Arc<DaemonState>) {
                 } else {
                     None
                 },
+                client_shell_launch_plan: cfg!(unix).then_some(true),
             };
             if write_ndjson_line(&mut writer, &resp).is_err() {
                 cleanup_control_client(&state, &hello.client_id, conn_id);
@@ -676,6 +682,7 @@ fn handle_connection(stream: DaemonStream, state: Arc<DaemonState>) {
                             stream_framing: None,
                             visible_projection_snapshots: None,
                             resize_model: None,
+                            client_shell_launch_plan: None,
                         },
                     );
                     return;
@@ -703,6 +710,7 @@ fn handle_connection(stream: DaemonStream, state: Arc<DaemonState>) {
                 stream_framing: None,
                 visible_projection_snapshots: None,
                 resize_model: None,
+                client_shell_launch_plan: None,
             };
             if write_ndjson_line(&mut writer, &resp).is_err() {
                 return;
@@ -845,6 +853,7 @@ fn handle_connection(stream: DaemonStream, state: Arc<DaemonState>) {
                     stream_framing: None,
                     visible_projection_snapshots: None,
                 resize_model: None,
+                    client_shell_launch_plan: None,
                 },
             );
         }

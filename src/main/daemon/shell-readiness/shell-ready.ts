@@ -1,6 +1,7 @@
 import { tmpdir } from 'node:os'
 import { basename, join, win32 as pathWin32 } from 'node:path'
 import { statSync } from 'node:fs'
+import { stat } from 'node:fs/promises'
 import { encodePowerShellCommand } from '../../../shared/shell/launch/powershell-command-encoding'
 import {
   getPowerShellOsc133Bootstrap,
@@ -16,14 +17,18 @@ import {
   type ShellStartupFeature
 } from '../../pty/shell-startup/shell-startup-features'
 import { resolveShellWrapperRoot } from '../../pty/shell-startup/shell-wrapper-content-address'
-import { writeShellWrapperFiles } from '../../pty/shell-startup/shell-wrapper-file-writer'
+import {
+  writeShellWrapperFiles,
+  writeShellWrapperFilesAsync
+} from '../../pty/shell-startup/shell-wrapper-file-writer'
 import {
   buildDaemonShellReadyWrapperFiles,
   getDaemonShellReadyWrapperPaths
 } from './daemon-shell-ready-wrapper-fileset'
 import {
   inheritedZdotdirEnv,
-  resolveInheritedZdotdir
+  resolveInheritedZdotdir,
+  resolveInheritedZdotdirAsync
 } from '../../pty/shell-startup/zsh-wrapper-dir-ownership'
 import { SHELL_READY_MARKER } from './daemon-shell-ready-marker'
 
@@ -85,6 +90,55 @@ function ensureShellReadyWrappers(): boolean {
   return true
 }
 
+async function shellReadyWrappersExistAsync(root: string): Promise<boolean> {
+  const sizes = await Promise.all(
+    getRequiredShellReadyWrapperPaths(root).map((path) =>
+      stat(path).then(
+        (stats) => stats.size,
+        () => 0
+      )
+    )
+  )
+  return sizes.every((size) => size > 0)
+}
+
+async function checkOrWriteShellReadyWrappers(): Promise<boolean> {
+  const root = getShellReadyWrapperRoot()
+  if (await shellReadyWrappersExistAsync(root)) {
+    return true
+  }
+  const written = await writeShellWrapperFilesAsync(
+    buildDaemonShellReadyWrapperFiles(root),
+    '[daemon/shell-ready]'
+  )
+  return written && (await shellReadyWrappersExistAsync(root))
+}
+
+let pendingShellReadyWrappers: Promise<boolean> | null = null
+
+function ensureShellReadyWrappersAsync(): Promise<boolean> {
+  if (process.platform === 'win32') {
+    return Promise.resolve(false)
+  }
+  // Panes restored together share one check instead of each rewriting the wrapper files.
+  pendingShellReadyWrappers ??= checkOrWriteShellReadyWrappers().finally(() => {
+    pendingShellReadyWrappers = null
+  })
+  return pendingShellReadyWrappers
+}
+
+/** File checks getShellLaunchConfig would otherwise run synchronously. */
+export type PreparedShellLaunch = { wrappersReady: boolean; inheritedZdotdir: string | null }
+
+/** Non-blocking shell launch file checks for main-thread spawns; pass the result as `prepared`. */
+export async function prepareShellLaunchAsync(): Promise<PreparedShellLaunch> {
+  const [wrappersReady, inheritedZdotdir] = await Promise.all([
+    ensureShellReadyWrappersAsync(),
+    resolveInheritedZdotdirAsync(process.env)
+  ])
+  return { wrappersReady, inheritedZdotdir }
+}
+
 export function resolvePtyShellPath(env: Record<string, string>): string {
   if (process.platform === 'win32') {
     return env.ORCA_TERMINAL_WINDOWS_SHELL || 'powershell.exe'
@@ -126,22 +180,28 @@ export function getShellLaunchConfig(
     hasStartupCommand?: boolean
     inheritedXdgDataDirs: string | undefined
     shellArgs?: readonly string[]
+    /** Result of prepareShellLaunchAsync; omitted means check synchronously. */
+    prepared?: PreparedShellLaunch
   }
 ): ShellLaunchConfig {
   const shellName = pathWin32.basename(basename(shellPath)).toLowerCase()
+  const prepared = options?.prepared
+  const wrappersUsable = (): boolean => prepared?.wrappersReady ?? ensureShellReadyWrappers()
 
   if (shellName === 'zsh') {
     if (features.length === 0) {
       return UNWRAPPED
     }
-    if (!ensureShellReadyWrappers()) {
+    if (!wrappersUsable()) {
       // Fall back rather than point ZDOTDIR at incomplete wrappers that suppress user config.
       return { args: ['-l'], env: {}, supportsReadyMarker: false }
     }
     return {
       args: ['-l'],
       env: {
-        ...inheritedZdotdirEnv(resolveInheritedZdotdir(process.env)),
+        ...inheritedZdotdirEnv(
+          prepared ? prepared.inheritedZdotdir : resolveInheritedZdotdir(process.env)
+        ),
         ZDOTDIR: join(getShellReadyWrapperRoot(), 'zsh'),
         [SHELL_STARTUP_FEATURE_ENV]: encodeShellStartupFeatures(features)
       },
@@ -150,7 +210,7 @@ export function getShellLaunchConfig(
   }
 
   if (shellName === 'bash') {
-    if (features.length === 0 || !ensureShellReadyWrappers()) {
+    if (features.length === 0 || !wrappersUsable()) {
       return UNWRAPPED
     }
     return {
@@ -190,7 +250,7 @@ export function getShellLaunchConfig(
   }
 
   // Preserve plain fish argv by delivering integrations through its environment.
-  if (shellName === 'fish' && ensureShellReadyWrappers()) {
+  if (shellName === 'fish' && wrappersUsable()) {
     return {
       args: null,
       env: getFishXdgDataDirsLaunchEnv(
