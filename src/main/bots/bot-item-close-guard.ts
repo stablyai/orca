@@ -1,5 +1,4 @@
 // Guards bot item closes against dropping open PRs, live workers, or active waits.
-// Refreshes non-terminal or uncached linked PRs once before blocking and updates stale local cache entries.
 import {
   botItemPrUrl,
   parseBotItemPrRef,
@@ -32,16 +31,60 @@ export type LivePrCheckResult = {
 }
 export type LivePrRefresher = (ref: string) => Promise<LivePrCheckResult | null>
 
+type RefreshPool = {
+  inFlight: Map<string, Promise<LivePrCheckResult | null>>
+  active: number
+  queue: (() => void)[]
+}
+const refreshPools = new WeakMap<LivePrRefresher, RefreshPool>()
+
+function runCoalescedPrRefresh(
+  refreshPr: LivePrRefresher,
+  ref: string
+): Promise<LivePrCheckResult | null> {
+  let pool = refreshPools.get(refreshPr)
+  if (!pool) {
+    pool = { inFlight: new Map(), active: 0, queue: [] }
+    refreshPools.set(refreshPr, pool)
+  }
+  const key = ref.toLowerCase()
+  const existing = pool.inFlight.get(key)
+  if (existing) {
+    return existing
+  }
+  const promise = (async () => {
+    if (pool.active >= PR_CONCURRENCY) {
+      await new Promise<void>((resolve) => pool.queue.push(resolve))
+    }
+    pool.active += 1
+    try {
+      return await refreshPr(ref).catch(() => null)
+    } finally {
+      pool.active -= 1
+      pool.queue.shift()?.()
+    }
+  })().finally(() => {
+    pool.inFlight.delete(key)
+  })
+  pool.inFlight.set(key, promise)
+  return promise
+}
+
+function isWritableCacheStore(
+  store: OptionalGitHubCacheStore | null | undefined
+): store is HostPRCacheStore {
+  return Boolean(store && typeof store.setGitHubCache === 'function')
+}
+
 function updateCachedPrState(
   store: OptionalGitHubCacheStore | null | undefined,
   result: LivePrCheckResult,
   now: number
 ): void {
-  if (!store || typeof store.setGitHubCache !== 'function') {
+  if (!isWritableCacheStore(store)) {
     return
   }
-  const writable = store as HostPRCacheStore
-  const cache = writable.getGitHubCache()
+  const cache = store.getGitHubCache()
   const targetUrl = result.url.toLowerCase()
   const updatedKeys: string[] = []
   const nextPr = { ...cache.pr }
@@ -59,15 +102,15 @@ function updateCachedPrState(
     }
   }
   if (updatedKeys.length > 0) {
-    writable.setGitHubCache({ ...cache, pr: nextPr })
+    store.setGitHubCache({ ...cache, pr: nextPr })
     for (const key of updatedKeys) {
-      noteMainRecordedPREntry(writable, key, now)
+      noteMainRecordedPREntry(store, key, now)
     }
   }
 }
 
-/** Reads one GitHub PR's live state via `gh api` and updates any matching local cache entry.
- *  Returns null on any error (including HTTP 404 on private repos) so cached open/draft PRs fail closed. */
+/** Reads one GitHub PR's live state via `gh api` and updates matching local cache entries.
+ *  Returns null on any error (including 404 on private repos) so cached open/draft PRs fail closed. */
 export async function fetchLiveBotItemPrState(
   ref: string,
   cacheStore?: OptionalGitHubCacheStore | null,
@@ -81,23 +124,28 @@ export async function fetchLiveBotItemPrState(
   try {
     const { stdout } = await ghExecFileAsync(
       ['api', `repos/${owner}/${repo}/pulls/${parsed.number}`],
-      {
-        host: 'github.com',
-        timeout: PR_TIMEOUT_MS,
-        idempotent: true
-      }
+      { host: 'github.com', timeout: PR_TIMEOUT_MS, idempotent: true }
     )
     const raw: unknown = JSON.parse(stdout)
     if (typeof raw !== 'object' || raw === null) {
       return null
     }
-    const r = raw as Record<string, unknown>
-    const merged = r.merged === true || (typeof r.merged_at === 'string' && r.merged_at.length > 0)
-    const closed = typeof r.state === 'string' && r.state.toLowerCase() === 'closed'
-    const state = merged ? 'merged' : closed ? 'closed' : r.draft === true ? 'draft' : 'open'
-    const url =
-      typeof r.html_url === 'string' && r.html_url ? r.html_url : (botItemPrUrl(ref) ?? ref)
-    const title = typeof r.title === 'string' && r.title ? r.title : null
+    const mergedAt = Reflect.get(raw, 'merged_at')
+    const rawState = Reflect.get(raw, 'state')
+    const merged =
+      Reflect.get(raw, 'merged') === true || (typeof mergedAt === 'string' && mergedAt.length > 0)
+    const closed = typeof rawState === 'string' && rawState.toLowerCase() === 'closed'
+    const state = merged
+      ? 'merged'
+      : closed
+        ? 'closed'
+        : Reflect.get(raw, 'draft') === true
+          ? 'draft'
+          : 'open'
+    const rawUrl = Reflect.get(raw, 'html_url')
+    const rawTitle = Reflect.get(raw, 'title')
+    const url = typeof rawUrl === 'string' && rawUrl ? rawUrl : (botItemPrUrl(ref) ?? ref)
+    const title = typeof rawTitle === 'string' && rawTitle ? rawTitle : null
     const found: LivePrCheckResult = { ref, number: parsed.number, url, state, title }
     updateCachedPrState(cacheStore, found, now())
     return found
@@ -132,7 +180,7 @@ function applyRefreshedPr(
 const isOpenPr = (pr: BotItemPullRequest | null): boolean =>
   Boolean(pr?.shown && (pr.state === 'open' || pr.state === 'draft'))
 
-/** Refreshes non-terminal or uncached linked PRs once, then derives live open work. */
+/** Refreshes non-terminal or uncached linked PRs once (coalesced across concurrent callers), then derives open work. */
 export async function inspectBotItemCloseGuard(
   viewLinks: readonly BotItemLinkView[],
   refreshPr: LivePrRefresher,
@@ -153,13 +201,9 @@ export async function inspectBotItemCloseGuard(
     }
   }
   const refreshedByRef = new Map<string, LivePrCheckResult | null>()
-  let next = 0
   await Promise.all(
-    Array.from({ length: Math.min(PR_CONCURRENCY, candidates.length) }, async () => {
-      while (next < candidates.length) {
-        const ref = candidates[next++]!
-        refreshedByRef.set(ref.toLowerCase(), await refreshPr(ref).catch(() => null))
-      }
+    candidates.map(async (ref) => {
+      refreshedByRef.set(ref.toLowerCase(), await runCoalescedPrRefresh(refreshPr, ref))
     })
   )
   const checkedAt = now()

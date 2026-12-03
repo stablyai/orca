@@ -68,7 +68,11 @@ export class BotItemLinkJoin {
    *  `pullRequests: false` skips the workspace and PR reads, for a caller that only needs states. */
   async readLinkedWorkers(
     refs: readonly string[],
-    { pullRequests = true }: { pullRequests?: boolean } = {},
+    {
+      pullRequests = true,
+      openPrOnly = false,
+      includeReports = true
+    }: { pullRequests?: boolean; openPrOnly?: boolean; includeReports?: boolean } = {},
     attempt = 0
   ): Promise<Map<string, WorkerRead>> {
     const unique = [...new Set(refs)]
@@ -80,7 +84,7 @@ export class BotItemLinkJoin {
     let keep: () => void
     let stale: () => boolean
     try {
-      ;({ states, keep, stale } = await this.states.readStates(unique))
+      ;({ states, keep, stale } = await this.states.readStates(unique, includeReports))
     } catch (error) {
       // Orchestration unreadable: every link reads `unknown`, never success or failure.
       console.warn('[bots] items: could not read linked workers', error)
@@ -104,17 +108,26 @@ export class BotItemLinkJoin {
         const { worker } = state
         let pr = prs.get(worker.dispatchId)
         if (!pr) {
-          pr = pullRequests ? this.workerPr(worker, readWorkspace) : Promise.resolve(null)
+          pr = pullRequests
+            ? this.workerPr(worker, readWorkspace, openPrOnly)
+            : Promise.resolve(null)
           prs.set(worker.dispatchId, pr)
         }
         reads.set(ref, { ...state, pr: await pr })
       })
     )
     if (stale() && attempt < MAX_STALE_RETRIES) {
-      return this.readLinkedWorkers(refs, { pullRequests }, attempt + 1)
+      return this.readLinkedWorkers(refs, { pullRequests, openPrOnly, includeReports }, attempt + 1)
     }
     setImmediate(keep)
     return reads
+  }
+
+  /** Lightweight link views for close-guard checks: skips worker report reads and non-open-PR repo scans. */
+  async readCloseGuardLinkViews(links: readonly BotItemLinkRecord[]): Promise<BotItemLinkView[]> {
+    const refs = links.flatMap((link) => (link.kind === 'dispatch' ? [link.ref] : []))
+    const workers = await this.readLinkedWorkers(refs, { openPrOnly: true, includeReports: false })
+    return links.map((link) => this.linkView(link, workers.get(link.ref)))
   }
 
   /** A write to these Dispatches' rows, or a paired server's verdict on them: their kept reads go (all, on
@@ -126,12 +139,16 @@ export class BotItemLinkJoin {
   /** Server-hosted work shows no PR state until a remote PR read exists. */
   private async workerPr(
     worker: BotWorkWorker,
-    readWorkspace: ReturnType<typeof workspaceReader>
+    readWorkspace: ReturnType<typeof workspaceReader>,
+    openPrOnly = false
   ): Promise<BotItemPullRequest | null> {
     if (worker.host !== 'local') {
       return { shown: false, reason: 'server' }
     }
-    const workspace = await readWorkspace(worker).catch(() => null)
+    const workspace = await readWorkspace(
+      worker,
+      openPrOnly ? { openPrOnly: true } : undefined
+    ).catch(() => null)
     const pr = workspace && workspace !== 'gone' ? workspace.pullRequest : null
     if (!pr) {
       return null

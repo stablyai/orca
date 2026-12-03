@@ -2,7 +2,10 @@
 // one query instead of walked again.
 import type { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 import { batchReadTaskResults } from '../runtime/orchestration/db/dispatch-context/batch-worker-lineage'
+import { readWorkerDockReasons } from '../runtime/orchestration/dock/worker-dock-read'
+import type { KeptWorkerEntry } from './bot-items-linked-worker-admission'
 import type { LinkedWorkerState } from './bot-items-linked-worker-states'
+import type { BotWorkWorker } from './bot-work-types'
 import {
   DISPATCH_CONTEXT_COLUMNS,
   TASK_COLUMNS,
@@ -166,12 +169,39 @@ export class DispatchWriteSequenceTracker {
   }
 }
 
+/** Batch-read task reports and dock reasons, or skip both when a caller only needs worker state. */
+export function batchLinkedWorkerDetails(
+  db: OrchestrationDb,
+  used: readonly (readonly [string, KeptWorkerEntry])[],
+  workers: ReadonlyMap<string, BotWorkWorker | null>,
+  includeReports: boolean
+): { taskResults: Map<string, LinkedWorkerState['report']>; reasons: Map<string, string> } {
+  if (!includeReports) {
+    return { taskResults: new Map(), reasons: new Map() }
+  }
+  const vals = [...workers.values()]
+  const taskIds = [
+    ...used.flatMap(([, k]) => (k.report === undefined ? [k.worker.taskId] : [])),
+    ...vals.flatMap((w) => (w?.host === 'local' ? [w.taskId] : []))
+  ]
+  return {
+    taskResults: batchTaskReports(db, taskIds),
+    reasons: readWorkerDockReasons(
+      db,
+      vals.flatMap((w) => w?.dispatchId ?? [])
+    )
+  }
+}
+
 /** Batch-read task reports for a set of tasks in one query; unreadable DB leaves entries undefined. */
 export function batchTaskReports(
   db: OrchestrationDb,
   taskIds: readonly string[]
 ): Map<string, LinkedWorkerState['report']> {
   const out = new Map<string, LinkedWorkerState['report']>()
+  if (taskIds.length === 0) {
+    return out
+  }
   try {
     const results = batchReadTaskResults(db, taskIds)
     for (const id of taskIds) {

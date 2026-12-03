@@ -2,13 +2,12 @@
 // reads and checked each read against one batched fingerprint of their rows, so the item views and the
 // usage-limit pass re-read only running workers and workers whose rows changed.
 import type { WorkerLineage } from '../runtime/orchestration/db/dispatch-context/worker-follow-up-lineage'
-import { readWorkerDockReasons } from '../runtime/orchestration/dock/worker-dock-read'
 import type { BotWorkRuntime } from './bot-work-runtime'
 import type { BotWorkWorker } from './bot-work-types'
 import type { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 import { readWorkers } from './bot-work-workers-read'
 import {
-  batchTaskReports,
+  batchLinkedWorkerDetails,
   dataVersion,
   DispatchWriteSequenceTracker,
   dockRevision,
@@ -85,7 +84,10 @@ export class LinkedWorkerStates {
 
   /** Each ref's worker, report and stop reason: kept ones when their rows are unchanged, the rest read in
    *  one batch. Left out when unreadable; null when its records are gone. */
-  async readStates(unique: readonly string[]): Promise<{
+  async readStates(
+    unique: readonly string[],
+    includeReports = true
+  ): Promise<{
     states: Map<string, LinkedWorkerState | null>
     keep: () => void
     stale: () => boolean
@@ -145,15 +147,7 @@ export class LinkedWorkerStates {
       }
     }
     // Batch-fetch Task results once for all workers and uncached-report hits instead of per-worker getTask.
-    const neededTaskIds = [
-      ...used.flatMap(([, kept]) => (kept.report === undefined ? [kept.worker.taskId] : [])),
-      ...[...workers.values()].flatMap((w) => (w?.host === 'local' ? [w.taskId] : []))
-    ]
-    const taskResults = batchTaskReports(db, neededTaskIds)
-    const reasons = readWorkerDockReasons(
-      db,
-      [...workers.values()].flatMap((worker) => worker?.dispatchId ?? [])
-    )
+    const { taskResults, reasons } = batchLinkedWorkerDetails(db, used, workers, includeReports)
     const { states, finished } = collectReadStatesAndFinished({
       used,
       workers,

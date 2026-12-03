@@ -153,7 +153,14 @@ const COMMENT = defineMethod({
 
 async function closeBotItem(
   context: RpcContext,
-  params: { item: string; bot?: string; note?: string; reason?: string; force?: boolean },
+  params: {
+    item: string
+    bot?: string
+    callerSessionId?: string
+    note?: string
+    reason?: string
+    force?: boolean
+  },
   to: 'done' | 'canceled'
 ) {
   const writer = writerOf(params, context)

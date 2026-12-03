@@ -30,10 +30,8 @@ export async function checkBotItemCloseGuard(args: {
   if (rawLinks.length === 0) {
     return { checkedLinks: [] }
   }
-  const [view] = await botItems.views([item])
-  const inspection = await inspectBotItemCloseGuard(view?.links ?? [], (ref) =>
-    botItems.refreshPrState(ref)
-  )
+  const links = await botItems.join.readCloseGuardLinkViews(rawLinks)
+  const inspection = await inspectBotItemCloseGuard(links, botItems.refreshPrState)
   assertBotItemCloseAllowed(item, to, inspection.openWork)
   return { checkedLinks: rawLinks.map(linkWords) }
 }

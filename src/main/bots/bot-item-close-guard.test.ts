@@ -4,7 +4,11 @@ import type { PRInfo } from '../../shared/github/pull-requests/pull-request-type
 import { BotItemsStore } from './bot-items-store'
 import { BotItemLinkJoin } from './bot-items-link-join'
 import type { BotWorkRuntime } from './bot-work-runtime'
-import type { LivePrCheckResult } from './bot-item-close-guard'
+import {
+  inspectBotItemCloseGuard,
+  type LivePrCheckResult,
+  type LivePrRefresher
+} from './bot-item-close-guard'
 import { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 import { BOT_ITEMS_WRITE_METHODS } from '../runtime/rpc/methods/bots-items-write-methods'
 import type * as WriteSupport from '../runtime/rpc/methods/bots-items-write-support'
@@ -114,6 +118,7 @@ describe('bot item close guard', () => {
 
     const botItems = {
       store: () => remote,
+      join,
       views: (items: { uid: string }[]) =>
         Promise.all(
           items.map(async (item) => {
@@ -321,5 +326,37 @@ describe('bot item close guard', () => {
     ).rejects.toMatchObject({ code: 'item_has_open_work' })
     expect(h.refreshPr).toHaveBeenCalledTimes(1)
     expect(store.getStatus(item.uid)).toBe('working')
+  })
+
+  it('coalesces concurrent PR refreshes across callers and caps aggregate concurrency at 3', async () => {
+    const links = Array.from({ length: 10 }, (_, i) => ({
+      kind: 'pr' as const,
+      ref: `stablyai/orca#${1000 + i}`,
+      pr: null
+    }))
+    let calls = 0
+    let active = 0
+    let peak = 0
+    const sharedRefresher: LivePrRefresher = async (ref) => {
+      calls += 1
+      active += 1
+      peak = Math.max(peak, active)
+      await new Promise((resolve) => setTimeout(resolve, 10))
+      active -= 1
+      const num = Number(ref.split('#')[1])
+      return {
+        ref,
+        number: num,
+        url: `https://github.com/stablyai/orca/pull/${num}`,
+        state: 'merged',
+        title: `PR ${num}`
+      }
+    }
+    const results = await Promise.all(
+      Array.from({ length: 12 }, () => inspectBotItemCloseGuard(links, sharedRefresher))
+    )
+    expect(calls).toBe(10)
+    expect(peak).toBeLessThanOrEqual(3)
+    expect(results.every((r) => r.openWork.pullRequests.length === 0)).toBe(true)
   })
 })
