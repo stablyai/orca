@@ -13,6 +13,7 @@ import { createIpcPtyTransport } from '../../pty-transport/ipc/pty-transport'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 import { installSleepingRecordAccess } from '../startup/sleeping-record-access'
 import { installPaneAgentIdentity } from './pane-agent-identity'
+import { installPaneAgentTitleLifecycle } from './pane-agent-title-lifecycle'
 
 const VISIBLE_PTY_SETTLE_MS = 350
 const FULL_CONFIRMATION_LADDER_MS =
@@ -99,13 +100,59 @@ describe('installPaneAgentIdentity Windows ConPTY reconfirmation and WSL classif
     })
 
     const session = makeTestSession(paneKey)
+    session.deps.onAgentExitedRef = { current: vi.fn() }
+    session.deps.setCacheTimerStartedAt = vi.fn()
+    session.clearSuppressedTitleSideEffects = vi.fn()
+    session.clearCommandInferredPaneAgent = vi.fn()
+    session.clearTitleOnlyInterruptTimer = vi.fn()
     installPaneAgentIdentity(session)
+    installPaneAgentTitleLifecycle(session)
 
     session.requestKnownWindowsShiftEnterReconfirmation()
     const midConfirm = useAppStore.getState().paneForegroundAgentByPaneKey[paneKey]
     expect(midConfirm?.routingTrusted).toBeUndefined()
     expect(midConfirm?.routingRevoked).toBe(true)
     expect(midConfirm?.routingConfirmationPending).toBe(true)
+    expect(hasCtrlEnterCsiUAuthorityForPane(useAppStore.getState(), paneKey, '✳ Claude Code')).toBe(
+      true
+    )
+
+    // Title-observed agent exit immediately drops pending Ctrl+Enter authority without waiting for the ladder.
+    session.onAgentExited()
+    const afterExitMidConfirm = useAppStore.getState().paneForegroundAgentByPaneKey[paneKey]
+    expect(afterExitMidConfirm?.routingConfirmationPending).toBeUndefined()
+    expect(afterExitMidConfirm?.routingRevoked).toBe(true)
+    expect(hasCtrlEnterCsiUAuthorityForPane(useAppStore.getState(), paneKey, 'pwsh')).toBe(false)
+
+    // Direct exit from a trusted Claude pane also drops Ctrl+Enter authority immediately.
+    useAppStore.setState({
+      paneForegroundAgentByPaneKey: {
+        [paneKey]: {
+          agent: 'claude',
+          agentEvidence: 'process-read',
+          shellForeground: false,
+          routingTrusted: true
+        }
+      }
+    })
+    session.onAgentExited()
+    const afterDirectExit = useAppStore.getState().paneForegroundAgentByPaneKey[paneKey]
+    expect(afterDirectExit?.routingConfirmationPending).toBeUndefined()
+    expect(afterDirectExit?.routingRevoked).toBe(true)
+    expect(hasCtrlEnterCsiUAuthorityForPane(useAppStore.getState(), paneKey, 'pwsh')).toBe(false)
+
+    // Refocus reconfirmation retains pending authority until vim.exe settles.
+    useAppStore.setState({
+      paneForegroundAgentByPaneKey: {
+        [paneKey]: {
+          agent: 'claude',
+          agentEvidence: 'process-read',
+          shellForeground: false,
+          routingTrusted: true
+        }
+      }
+    })
+    session.requestKnownWindowsShiftEnterReconfirmation()
     expect(hasCtrlEnterCsiUAuthorityForPane(useAppStore.getState(), paneKey, '✳ Claude Code')).toBe(
       true
     )
