@@ -1,5 +1,5 @@
 import { isProjectWindow } from '@/lib/workspace/ownership/window-ownership-client'
-import { routeAppViewToMainWindow } from '@/runtime/window-ownership/open-app-view-in-main-window'
+import { routeAppViewToMainWindow } from '@/lib/workspace/ownership/route-app-view-to-main-window'
 import type { UISlice, UISliceGet, UISliceSet } from './ui-slice-contract'
 import { findPrevLiveNonTaskStackHistoryIndex } from './workspace-navigation-history'
 import { hasFeatureInteraction } from '../../../../../shared/feature-education/interactions/feature-interactions'

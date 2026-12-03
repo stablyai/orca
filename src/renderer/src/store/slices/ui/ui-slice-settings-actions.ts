@@ -2,7 +2,7 @@ import {
   isProjectWindow,
   isWorkspaceWindow
 } from '@/lib/workspace/ownership/window-ownership-client'
-import { routeAppViewToMainWindow } from '@/runtime/window-ownership/open-app-view-in-main-window'
+import { routeAppViewToMainWindow } from '@/lib/workspace/ownership/route-app-view-to-main-window'
 import type { UISlice, UISliceGet, UISliceSet } from './ui-slice-contract'
 import { isSettingsNavigationTarget } from '../../../components/settings/navigation/settings-navigation-types'
 import { isFloatingWorkspaceInSettings } from '../../../../../shared/settings/floating-workspace-cohort'

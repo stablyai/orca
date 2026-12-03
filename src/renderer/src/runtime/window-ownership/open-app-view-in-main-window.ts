@@ -3,17 +3,6 @@ import { isSettingsNavigationTarget } from '@/components/settings/navigation/set
 import { isMainWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { useAppStore } from '@/store/index'
 
-/** Route an app-wide surface request (Settings, Tasks, Automations, etc.) from a secondary window to main. */
-export function routeAppViewToMainWindow(request: OpenInMainWindowRequest): void {
-  const open = typeof window !== 'undefined' ? window.api?.ui?.openInMainWindow : undefined
-  if (!open) {
-    return
-  }
-  void open(request).catch((error: unknown) => {
-    console.warn('[ownership] Failed to open view in main window:', error)
-  })
-}
-
 function applyMainWindowViewRequest(request: OpenInMainWindowRequest): void {
   const store = useAppStore.getState()
   switch (request.view) {
