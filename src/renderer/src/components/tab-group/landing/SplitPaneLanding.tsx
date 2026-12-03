@@ -1,7 +1,7 @@
 import { shallow } from 'zustand/shallow'
 import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { useCallback, useRef, useState } from 'react'
-import { FilePlus, Globe, Smartphone, TerminalSquare } from 'lucide-react'
+import { FilePlus, Globe, Smartphone, TerminalSquare, X } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { useAppStore } from '../../../store/index'
 import { useOptionalShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
@@ -20,6 +20,7 @@ import {
 import { useFileListWorktree } from '@/store/workspaces/selection/use-selected-worktree'
 import { useMeasuredWidth } from '@/components/right-sidebar/layout/right-sidebar-measured-width'
 import { Button } from '@/components/ui/button'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import {
   Command,
   CommandEmpty,
@@ -149,6 +150,7 @@ export function SplitPaneLanding({
     'components.tabGroup.splitPaneLanding.searchAgentsAndFiles',
     'Search agents and files'
   )
+  const closePaneLabel = t('components.tabGroup.splitPaneLanding.closePane', 'Close pane')
 
   const changeSelected = (next: string): void => {
     // Why: cmdk falls back to the first row when the highlighted row unmounts; the user's pick is gone, so late rows lead again.
@@ -231,6 +233,36 @@ export function SplitPaneLanding({
                   ? t('components.tabGroup.splitPaneLanding.searchShort', 'Search')
                   : searchLabel
               }
+              trailing={
+                onClosePane ? (
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <Button
+                        type="button"
+                        variant="ghost-muted"
+                        size="icon-xs"
+                        aria-label={closePaneLabel}
+                        onClick={onClosePane}
+                        // Why: cmdk's root handler picks the highlighted row on Enter; this button owns Enter/Space.
+                        onKeyDown={(event) => {
+                          if (event.key === 'Enter' || event.key === ' ') {
+                            event.preventDefault()
+                            event.stopPropagation()
+                            if (!event.repeat) {
+                              onClosePane()
+                            }
+                          }
+                        }}
+                      >
+                        <X className="size-3" />
+                      </Button>
+                    </TooltipTrigger>
+                    <TooltipContent side="bottom" sideOffset={4}>
+                      {closePaneLabel}
+                    </TooltipContent>
+                  </Tooltip>
+                ) : undefined
+              }
             />
             <CommandList
               ref={listRef}
@@ -289,15 +321,6 @@ export function SplitPaneLanding({
               ) : null}
             </CommandList>
           </Command>
-          {onClosePane ? (
-            <div className="mt-3 flex justify-center">
-              <Button type="button" variant="ghost" size="xs" onClick={onClosePane}>
-                <span className="text-muted-foreground">
-                  {t('components.tabGroup.splitPaneLanding.closePane', 'Close pane')}
-                </span>
-              </Button>
-            </div>
-          ) : null}
         </div>
       </div>
     </div>
