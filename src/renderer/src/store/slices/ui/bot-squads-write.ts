@@ -1,4 +1,6 @@
 // Squads and squad folds are written whole, so a stale sync broadcast must not overwrite an in-flight local write.
+import { toast } from 'sonner'
+import { translate } from '@/i18n/i18n'
 import {
   normalizeBotSquadFolds,
   normalizeBotSquads,
@@ -13,12 +15,20 @@ let pendingSquadWrites = 0
 let pendingSquadFoldWrites = 0
 
 /** Persists squads + pruned folds; until settled, sync hydration keeps this window's local values. */
-export function writeBotSquadsAndFolds(botSquads: BotSquad[], botSquadFolds: SquadFolds): void {
+export function writeBotSquadsAndFolds(
+  botSquads: BotSquad[],
+  botSquadFolds: SquadFolds
+): Promise<boolean> {
   pendingSquadWrites += 1
   pendingSquadFoldWrites += 1
   // A synchronous throw must not leave hydration held indefinitely.
-  new Promise<unknown>((resolve) => resolve(window.api.ui.set({ botSquads, botSquadFolds })))
-    .catch(console.error)
+  return new Promise<unknown>((resolve) => resolve(window.api.ui.set({ botSquads, botSquadFolds })))
+    .then(() => true)
+    .catch((error: unknown) => {
+      console.error(error)
+      toast.error(translate('bots.squads.saveFailed', 'Could not save squad changes. Try again.'))
+      return false
+    })
     .finally(() => {
       pendingSquadWrites -= 1
       pendingSquadFoldWrites -= 1
@@ -26,10 +36,17 @@ export function writeBotSquadsAndFolds(botSquads: BotSquad[], botSquadFolds: Squ
 }
 
 /** Persists squad folds; until settled, sync hydration keeps this window's local fold map. */
-export function writeBotSquadFolds(botSquadFolds: SquadFolds): void {
+export function writeBotSquadFolds(botSquadFolds: SquadFolds): Promise<boolean> {
   pendingSquadFoldWrites += 1
-  new Promise<unknown>((resolve) => resolve(window.api.ui.set({ botSquadFolds })))
-    .catch(console.error)
+  return new Promise<unknown>((resolve) => resolve(window.api.ui.set({ botSquadFolds })))
+    .then(() => true)
+    .catch((error: unknown) => {
+      console.error(error)
+      toast.error(
+        translate('bots.squads.saveFoldFailed', 'Could not save squad collapse state. Try again.')
+      )
+      return false
+    })
     .finally(() => {
       pendingSquadFoldWrites -= 1
     })

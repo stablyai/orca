@@ -58,4 +58,18 @@ describe('mobile bot-squad-fold-store persistence', () => {
       'host-a/sq-two': 'folded'
     })
   })
+
+  it('idempotently expands a folded squad without re-folding an already-open squad', async () => {
+    getItem.mockResolvedValue(JSON.stringify({ 'host-a/sq-team': 'folded' }))
+
+    const { openMobileBotSquadFold } = await import('./bot-squad-fold-store')
+    openMobileBotSquadFold('host-a', 'sq-team')
+    await vi.waitFor(() => expect(setItem).toHaveBeenCalledTimes(1))
+    expect(JSON.parse(setItem.mock.calls[0]![1])).toEqual({ 'host-a/sq-team': 'open' })
+
+    // Calling open again on an already-open squad is a no-op (never toggles back to folded).
+    openMobileBotSquadFold('host-a', 'sq-team')
+    await Promise.resolve()
+    expect(setItem).toHaveBeenCalledTimes(1)
+  })
 })

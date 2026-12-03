@@ -31716,7 +31716,9 @@
       "createSkippedNotFound": "Created bot at top level because the selected squad no longer exists.",
       "createSkippedFullNamed": "Created bot at top level because “{{squadName}}” already has the maximum of {{maxMembers}} bots.",
       "createSkippedFull": "Created bot at top level because the selected squad already has the maximum of {{maxMembers}} bots.",
-      "createSkippedUnavailable": "Created bot at top level because squad state is currently unavailable."
+      "createSkippedUnavailable": "Created bot at top level because squad state is currently unavailable.",
+      "saveFailed": "Could not save squad changes. Try again.",
+      "saveFoldFailed": "Could not save squad collapse state. Try again."
     }
   },
   "plugins": {

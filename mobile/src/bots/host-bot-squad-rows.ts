@@ -2,6 +2,7 @@ import type { BotSidebarEntryActivity } from '../../../src/shared/bots/bot-sideb
 import { buildBotSidebarSquadRows } from '../../../src/shared/bots/bot-squad-layout'
 import {
   botSquadEntryId,
+  squadIdForEntryKey,
   type BotSquad,
   type BotSquadFold
 } from '../../../src/shared/bots/bot-squads'
@@ -33,17 +34,28 @@ export function buildMobileBotEntryRows(
   view: ListedHostBots['view'],
   pairedHostId: string,
   squadFolds: Readonly<Record<string, BotSquadFold>>,
-  now: number = Date.now()
+  now: number = Date.now(),
+  revealSquads: readonly BotSquad[] = []
 ): { entry: DrawnBotEntry; items: WorkspaceListItem[] }[] {
   if (squads.length === 0) {
-    return arranged.map((entry, index) => ({
-      entry,
-      items: entry.items.map((item, at) =>
-        index > 0 && at === 0
-          ? { row: item.row, view: { ...item.view, botDivider: true as const } }
-          : item
-      )
-    }))
+    return arranged.map((entry, index) => {
+      const revealSquadId =
+        revealSquads.length > 0 ? squadIdForEntryKey(revealSquads, entry.hostKey) : null
+      const botSquadReveal = revealSquadId
+        ? { hostKey: pairedHostId, squadId: revealSquadId }
+        : undefined
+      return {
+        entry,
+        items: entry.items.map((item, at) => ({
+          row: item.row,
+          view: {
+            ...item.view,
+            ...(index > 0 && at === 0 ? { botDivider: true as const } : {}),
+            ...(botSquadReveal ? { botSquadReveal } : {})
+          }
+        }))
+      }
+    })
   }
   const drawnByKey = new Map(arranged.map((entry) => [entry.hostKey, entry]))
   const sidebarEntries = arranged.map((item) =>

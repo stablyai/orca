@@ -73,6 +73,8 @@ export type WorktreeRowView = WorktreeHostContextView & {
   botsShowMore?: { hidden: number }
   /** Collapsible Squad header row in the Bots list. */
   botSquad?: MobileBotSquadRowFacts
+  /** Set on flat search hits belonging to a Squad so opening them expands a folded Squad. */
+  botSquadReveal?: { hostKey: string; squadId: string }
   /** A bot worker's workspace under its chat, drawn as one line. */
   botChatLine?: MobileBotChatLineFacts
   /** Drawn faded, as a paused bot and its workspaces are. */

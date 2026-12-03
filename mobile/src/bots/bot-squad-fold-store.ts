@@ -68,10 +68,12 @@ export function mobileBotSquadFoldKey(hostKey: string, squadId: string): string 
   return `${hostKey}/${squadId}`
 }
 
-export function toggleMobileBotSquadFold(hostKey: string, squadId: string): void {
+export function setMobileBotSquadFold(hostKey: string, squadId: string, fold: BotSquadFold): void {
   const key = mobileBotSquadFoldKey(hostKey, squadId)
-  const currentlyFolded = folds[key] === 'folded'
-  folds = withBotSquadFold(folds, key, currentlyFolded ? 'open' : 'folded')
+  if (loaded && folds[key] === fold) {
+    return
+  }
+  folds = withBotSquadFold(folds, key, fold)
   dirtyKeys.add(key)
   notify()
   writeChain = writeChain
@@ -81,6 +83,17 @@ export function toggleMobileBotSquadFold(hostKey: string, squadId: string): void
       }
     })
     .catch(() => {})
+}
+
+/** Idempotently expands a Squad (never toggles an already-open Squad closed). */
+export function openMobileBotSquadFold(hostKey: string, squadId: string): void {
+  setMobileBotSquadFold(hostKey, squadId, 'open')
+}
+
+export function toggleMobileBotSquadFold(hostKey: string, squadId: string): void {
+  const key = mobileBotSquadFoldKey(hostKey, squadId)
+  const currentlyFolded = folds[key] === 'folded'
+  setMobileBotSquadFold(hostKey, squadId, currentlyFolded ? 'open' : 'folded')
 }
 
 const readFolds = (): Readonly<Record<string, BotSquadFold>> => folds

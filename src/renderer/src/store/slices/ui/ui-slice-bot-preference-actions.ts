@@ -47,13 +47,13 @@ export function createUiBotPreferenceActions(set: UISliceSet, get: UISliceGet): 
       const normalized = normalizeBotSquads(squads)
       const botSquadFolds = pruneBotSquadFolds(get().botSquadFolds, normalized)
       set({ botSquads: normalized, botSquadFolds })
-      writeBotSquadsAndFolds(normalized, botSquadFolds)
+      void writeBotSquadsAndFolds(normalized, botSquadFolds)
     },
     botSquadFolds: {},
     setBotSquadFold: (squadId, fold) => {
       const botSquadFolds = withBotSquadFold(get().botSquadFolds, squadId, fold)
       set({ botSquadFolds })
-      writeBotSquadFolds(botSquadFolds)
+      void writeBotSquadFolds(botSquadFolds)
     },
     toggleBotSquadFold: (squadId) => {
       const currentlyFolded = get().botSquadFolds[squadId] === 'folded'
@@ -63,7 +63,7 @@ export function createUiBotPreferenceActions(set: UISliceSet, get: UISliceGet): 
         currentlyFolded ? 'open' : 'folded'
       )
       set({ botSquadFolds })
-      writeBotSquadFolds(botSquadFolds)
+      void writeBotSquadFolds(botSquadFolds)
     },
     botItemActivityMarks: {},
     applyBotItemActivityMarks: (patch) => {

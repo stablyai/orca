@@ -1,6 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, type ReactElement } from 'react'
 import { AccessibilityInfo, Animated, Platform, RefreshControl, View } from 'react-native'
-import { isBotsListRow, useMobileBotsListParts } from '../../bots/use-mobile-bots-list-parts'
+import {
+  isBotsListRow,
+  useMobileBotsListParts,
+  withBotSquadRevealOpen
+} from '../../bots/use-mobile-bots-list-parts'
 import { TransientToast } from '../../components/feedback/TransientToast'
 import { DesktopLinkPairingBanner } from '../../components/host-connection/DesktopLinkPairingBanner'
 import { useOptionalHostProtocolGates } from '../../components/host-connection/host-protocol-gates-context'
@@ -227,8 +231,8 @@ export function HostWorkspaceList({
               hideRepo={groupBy === 'repo' && !view.showProjectName}
               cardDetails={cardDetails}
               agentActivityDisplayMode={agentActivityDisplayMode}
-              onPress={openWorktreeSession}
-              onAgentPress={openWorktreeSession}
+              onPress={withBotSquadRevealOpen(view, openWorktreeSession)}
+              onAgentPress={withBotSquadRevealOpen(view, openWorktreeSession)}
               statusLive={statusLive && !view.hostContextHealthLabel}
               // A bot's home goes through the bot's own delete, not the workspace menu.
               onLongPress={item.botHome === true || view.botFacts ? undefined : setActionTarget}
