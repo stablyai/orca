@@ -2,9 +2,27 @@ import type { OrchestrationDb } from '../orchestration-db'
 import type { MessageRow } from '../orchestration-records'
 import {
   addLifecycleRejectionMarker,
-  hasLifecycleRejectionMarker
+  readLifecycleRejectionMarker
 } from '../lifecycle-rejection-marker'
 import { readMessageSenderDispatch } from './message-sender-dispatch'
+
+function originalRejection(message: MessageRow) {
+  if (
+    (message.type !== 'worker_done' && message.type !== 'heartbeat') ||
+    message.priority !== 'high' ||
+    !message.subject.startsWith(`Rejected ${message.type}: `)
+  ) {
+    return undefined
+  }
+  const marker = readLifecycleRejectionMarker(message.payload)
+  if (!marker) {
+    return undefined
+  }
+  const body = `Orca rejected this ${message.type}: ${marker.reason}`
+  return message.body === body || message.body.startsWith(`${body}\n\nOriginal body:\n`)
+    ? marker
+    : undefined
+}
 
 export function convertLifecycleMessageToRejection(
   this: OrchestrationDb,
@@ -35,55 +53,50 @@ export function convertLifecycleMessageToRejection(
       previous.type === 'status' &&
       previous.to_handle === inbox &&
       previous.run_id === message.run_id
-    // Reports without a recorded worker may predate dispatch inbox notices.
-    const legacyRejection =
-      !inbox &&
-      message.priority === 'high' &&
-      message.subject.startsWith(`Rejected ${message.type}: `) &&
-      message.body.startsWith(`Orca rejected this ${message.type}: `) &&
-      hasLifecycleRejectionMarker(message.payload)
-    if (
-      (message.type === 'worker_done' || message.type === 'heartbeat') &&
-      (notified || legacyRejection)
-    ) {
+    if (notified && (message.type === 'worker_done' || message.type === 'heartbeat')) {
       return message
     }
-    const subject = `Rejected ${message.type}: ${message.subject}`
-    const originalBody = message.body ? `\n\nOriginal body:\n${message.body}` : ''
-    const payload = addLifecycleRejectionMarker(message.payload, code, reason)
-    this.db
-      .prepare(
-        `UPDATE messages
+    // Pre-notice Orca wrote its decision into the report alone; new mail cannot supply this marker.
+    const historical = originalRejection(message)
+    const subject = historical ? message.subject : `Rejected ${message.type}: ${message.subject}`
+    if (!historical) {
+      const originalBody = message.body ? `\n\nOriginal body:\n${message.body}` : ''
+      const payload = addLifecycleRejectionMarker(message.payload, code, reason)
+      this.db
+        .prepare(
+          `UPDATE messages
        SET type = CASE WHEN type IN ('escalation', 'decision_gate') THEN 'status' ELSE type END,
            priority = 'high', subject = ?, body = ?, payload = ?
        WHERE id = ?`
-      )
-      .run(
-        subject,
-        `Orca rejected this ${message.type}: ${reason}${originalBody}`,
-        payload,
-        messageId
-      )
+        )
+        .run(
+          subject,
+          `Orca rejected this ${message.type}: ${reason}${originalBody}`,
+          payload,
+          messageId
+        )
+    }
 
     if (inbox && !notified) {
+      const rejection = historical ?? { code, reason }
       this.insertMessage({
         id: noticeId,
         from: 'orca',
         to: inbox,
         subject,
-        body: `Orca rejected your ${message.type}: ${reason}`,
+        body: `Orca rejected your ${message.type}: ${rejection.reason}`,
         type: 'status',
         priority: 'high',
         payload: JSON.stringify({
           lifecycleRejection: true,
           rejectedMessageId: messageId,
           rejectedType: message.type,
-          code,
-          reason
+          code: rejection.code,
+          reason: rejection.reason
         }),
         runId: message.run_id
       })
     }
-    return this.getMessageById(messageId)
+    return historical ? message : this.getMessageById(messageId)
   })
 }

@@ -52,3 +52,13 @@ export function readLifecycleRejectionMarker(
 export function hasLifecycleRejectionMarker(payload: string | null): boolean {
   return readLifecycleRejectionMarker(payload) !== undefined
 }
+
+export function reservedLifecycleRejection(type: string): {
+  code: 'invalid_payload'
+  reason: string
+} {
+  return {
+    code: 'invalid_payload',
+    reason: `${type} payload contains Orca's reserved lifecycle rejection marker.`
+  }
+}

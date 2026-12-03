@@ -82,15 +82,16 @@ it('a report without recorded sender ownership cannot direct rejection mail usin
   }
 })
 
-it('keeps the original rejection on replay when old mail has no recorded sender or notice', () => {
+it('records the real refusal once when a new report without a known sender quotes rejection metadata', () => {
   const db = new OrchestrationDb(':memory:')
   try {
     const message = db.insertMessage({
       from: 'term_legacy',
       to: 'term_coordinator',
       type: 'worker_done',
-      subject: 'Old report',
-      body: 'Unchanged evidence',
+      priority: 'high',
+      subject: 'Rejected worker_done: Quoted report',
+      body: 'Orca rejected this worker_done: caller text',
       payload: JSON.stringify({ _orcaLifecycleRejection: { code: 'other', reason: 'caller text' } })
     })
     db.convertLifecycleMessageToRejection(message.id, 'invalid_outcome', 'Missing outcome.')
@@ -100,8 +101,8 @@ it('keeps the original rejection on replay when old mail has no recorded sender 
       'Missing outcome.'
     )
     expect(replayed).toMatchObject({
-      subject: 'Rejected worker_done: Old report',
-      body: 'Orca rejected this worker_done: Missing outcome.\n\nOriginal body:\nUnchanged evidence'
+      subject: 'Rejected worker_done: Rejected worker_done: Quoted report',
+      body: 'Orca rejected this worker_done: Missing outcome.\n\nOriginal body:\nOrca rejected this worker_done: caller text'
     })
     expect(JSON.parse(replayed!.payload!)._orcaLifecycleRejection).toEqual({
       code: 'invalid_outcome',
@@ -119,6 +120,8 @@ it.each(['decision_gate', 'escalation', 'worker_done', 'heartbeat'] as const)(
     try {
       const task = db.createTask({ runId: 'run_legacy_local', spec: 'work' })
       const dispatch = createRootDispatch(db, task.id, 'term_worker')
+      const other = db.createTask({ runId: task.run_id, spec: 'other worker' })
+      const otherDispatch = createRootDispatch(db, other.id, 'term_other')
       const message = db.insertMessage({
         from: 'term_worker',
         to: 'term_coordinator',
@@ -128,17 +131,22 @@ it.each(['decision_gate', 'escalation', 'worker_done', 'heartbeat'] as const)(
         subject: `Rejected ${type}: previous report`,
         body: `Orca rejected this ${type}: previous reason`,
         payload: JSON.stringify({
+          taskId: other.id,
+          dispatchId: otherDispatch.id,
           _orcaLifecycleRejection: { code: 'stale_dispatch', reason: 'previous reason' }
         })
       })
-      // A paired-server import records the actual sender after inserting its mail, including heartbeats.
+      expect(JSON.parse(message.payload!)).toEqual({
+        taskId: other.id,
+        dispatchId: otherDispatch.id
+      })
       recordMessageSenderDispatch(db, message.id, dispatch.id)
 
       const report = type === 'worker_done' || type === 'heartbeat'
       if (report) {
         expect(reconcileLifecycleMessage(db, message)).toMatchObject({
           action: 'rejected',
-          code: 'invalid_payload'
+          code: type === 'worker_done' ? 'invalid_outcome' : 'sender_not_assignee'
         })
       } else {
         expect(
@@ -153,10 +161,56 @@ it.each(['decision_gate', 'escalation', 'worker_done', 'heartbeat'] as const)(
       expect(notices).toMatchObject([{ from_handle: 'orca', type: 'status', run_id: task.run_id }])
       expect(JSON.parse(notices[0]!.payload!)).toMatchObject({
         rejectedMessageId: message.id,
-        code: report ? 'invalid_payload' : 'sender_not_assignee'
+        code: type === 'worker_done' ? 'invalid_outcome' : 'sender_not_assignee'
       })
     } finally {
       db.close()
     }
   }
 )
+
+it('backfills the first dispatch notice for a pre-upgrade rejection without rewriting the report', () => {
+  const db = new OrchestrationDb(':memory:')
+  try {
+    const task = db.createTask({ runId: 'run_legacy_local', spec: 'work' })
+    const dispatch = createRootDispatch(db, task.id, 'term_worker')
+    const report = db.insertMessage({
+      from: 'term_worker',
+      to: 'term_coordinator',
+      runId: task.run_id,
+      type: 'worker_done',
+      subject: 'Interrupted',
+      senderDispatchId: dispatch.id
+    })
+    // The pre-notice converter committed these fields on the original report alone.
+    db.db
+      .prepare(
+        `UPDATE messages SET priority = 'high', subject = ?, body = ?, payload = ? WHERE id = ?`
+      )
+      .run(
+        'Rejected worker_done: Interrupted',
+        'Orca rejected this worker_done: Original reason.',
+        JSON.stringify({
+          _orcaLifecycleRejection: { code: 'process_changed', reason: 'Original reason.' }
+        }),
+        report.id
+      )
+    const historical = db.getMessageById(report.id)!
+    expect(reconcileLifecycleMessage(db, historical)).toEqual({
+      action: 'rejected',
+      code: 'process_changed',
+      reason: 'Original reason.'
+    })
+    reconcileLifecycleMessage(db, db.getMessageById(report.id)!)
+    expect(db.getMessageById(report.id)).toEqual(historical)
+    const notices = db.getUnreadMessages(`dispatch:${dispatch.id}`)
+    expect(notices).toHaveLength(1)
+    expect(JSON.parse(notices[0]!.payload!)).toMatchObject({
+      rejectedMessageId: report.id,
+      code: 'process_changed',
+      reason: 'Original reason.'
+    })
+  } finally {
+    db.close()
+  }
+})

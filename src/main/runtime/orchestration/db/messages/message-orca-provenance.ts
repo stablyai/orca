@@ -1,26 +1,25 @@
 import { OrchestrationError } from '../../orchestration-error'
 import { BOT_ITEM_MAIL_SENDER } from '../../../../../shared/bots/bot-item-mail-sender'
+import { isDispatchMutationMessageType } from '../../../../../shared/rpc-contract/orchestration/orchestration-params'
 
 export type OrcaAuthoredMail = 'item-mail' | 'bot-request'
 
-/** The sender and payload of mail some caller wrote: it may not pose as Orca's own item mail or
- *  carry a bot request's field, which make a receiver admit the payload's image paths. */
+/** Reserve Orca's item-mail sender, bot requests, and persisted lifecycle decisions for their own writers. */
 export function callerMailProvenance(msg: {
   from: string
+  type?: string
   payload?: string
   orcaAuthored?: OrcaAuthoredMail
 }): string | undefined {
   const { from, payload, orcaAuthored } = msg
-  if (orcaAuthored === 'item-mail') {
-    return payload
-  }
-  if (from === BOT_ITEM_MAIL_SENDER) {
+  if (from === BOT_ITEM_MAIL_SENDER && orcaAuthored !== 'item-mail') {
     throw new OrchestrationError(
       'invalid_argument',
       `${BOT_ITEM_MAIL_SENDER} is Orca's own sender.`
     )
   }
-  if (orcaAuthored === 'bot-request' || !payload) {
+  const lifecycle = isDispatchMutationMessageType(msg.type)
+  if (!payload || (orcaAuthored && !lifecycle)) {
     return payload
   }
   let parsed: unknown
@@ -29,10 +28,22 @@ export function callerMailProvenance(msg: {
   } catch {
     return payload
   }
-  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed) || !('botRequest' in parsed)) {
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
     return payload
   }
-  return JSON.stringify(
-    Object.fromEntries(Object.entries(parsed).filter(([key]) => key !== 'botRequest'))
-  )
+  if (
+    (!lifecycle || !('_orcaLifecycleRejection' in parsed)) &&
+    (orcaAuthored || !('botRequest' in parsed))
+  ) {
+    return payload
+  }
+  const fields = Object.fromEntries(Object.entries(parsed))
+  if (!orcaAuthored) {
+    delete fields.botRequest
+  }
+  // A refusal belongs to the database update that records the lifecycle decision.
+  if (lifecycle) {
+    delete fields._orcaLifecycleRejection
+  }
+  return JSON.stringify(fields)
 }

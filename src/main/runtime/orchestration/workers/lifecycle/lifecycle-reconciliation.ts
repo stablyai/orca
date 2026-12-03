@@ -3,7 +3,10 @@ import type { MessageRow, WorkerReportOutcome } from '../../db/orchestration-rec
 import { workerReportObservation } from '../reports/worker-report-observation'
 import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
 import { getRemoteDispatch } from '../../db/remote-owned/remote-dispatch-records'
-import { readLifecycleRejectionMarker } from '../../db/lifecycle-rejection-marker'
+import {
+  readLifecycleRejectionMarker,
+  reservedLifecycleRejection
+} from '../../db/lifecycle-rejection-marker'
 
 // Pane break-out changes tab ids; unparseable legacy keys support exact equality only.
 function isSamePane(assigneePaneKey: string, senderPaneKey: string): boolean {
@@ -65,7 +68,7 @@ export type LifecycleRejectionCode =
 
 export type LifecycleRejectionResult = {
   action: 'rejected'
-  code: LifecycleRejectionCode
+  code: string
   reason: string
 }
 
@@ -99,13 +102,11 @@ function reconcileRejectionMarker(
   if (!readLifecycleRejectionMarker(payload)) {
     return undefined
   }
-  const reason = `${msg.type} payload contains Orca's reserved lifecycle rejection marker.`
-  const stored = db.convertLifecycleMessageToRejection(msg.id, 'invalid_payload', reason)
-  const marker = readLifecycleRejectionMarker(stored?.payload ?? null)
+  const refusal = reservedLifecycleRejection(msg.type)
+  const stored = db.convertLifecycleMessageToRejection(msg.id, refusal.code, refusal.reason)
   return {
     action: 'rejected',
-    code: (marker?.code ?? 'invalid_payload') as LifecycleRejectionCode,
-    reason: marker?.reason ?? reason
+    ...(readLifecycleRejectionMarker(stored?.payload ?? null) ?? refusal)
   }
 }
 

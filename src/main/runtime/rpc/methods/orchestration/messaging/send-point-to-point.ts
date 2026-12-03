@@ -13,6 +13,11 @@ import { bindCoordinatorMutationPayload } from '../../../../orchestration/worker
 import { isDispatchMutationMessageType } from '../../../../../../shared/rpc-contract/orchestration/orchestration-params'
 import { parseMessageTaskId, withMessageTaskId } from './message-payload'
 import { isDispatchAssignee } from '../../../../orchestration/db/dispatch-context/dispatch-lookup'
+import {
+  hasLifecycleRejectionMarker,
+  reservedLifecycleRejection
+} from '../../../../orchestration/db/lifecycle-rejection-marker'
+import { recordMessageSenderDispatch } from '../../../../orchestration/db/messages/message-sender-dispatch'
 import { isEarlierTaskOfDispatch } from '../../../../orchestration/db/dispatch-context/worker-follow-up-lineage'
 import type { SendParams } from './send-params'
 import { legacyWorkerDeliveryContract } from '../routing'
@@ -97,6 +102,8 @@ export function sendPointToPointMessage(args: {
     }
     // The chat the sender addressed, before routing rewrote `to` to its Run or Dispatch mailbox.
     const addressedSession = parseOrcaSessionAddress(params.to)
+    const senderDispatchId =
+      dispatch && isDispatchAssignee(dispatch, from, senderPaneKey) ? dispatch.id : undefined
     const msg = db.insertMessage({
       from,
       to,
@@ -110,8 +117,7 @@ export function sendPointToPointMessage(args: {
         ? bindCoordinatorMutationPayload(messageType, payload, dispatch.id)
         : payload,
       senderPaneKey,
-      senderDispatchId:
-        dispatch && isDispatchAssignee(dispatch, from, senderPaneKey) ? dispatch.id : undefined,
+      senderDispatchId,
       runId: messageRunId,
       deliveryContract: legacyWorkerDeliveryContract(
         runtime,
@@ -122,17 +128,27 @@ export function sendPointToPointMessage(args: {
     if (isDispatchMutationMessageType(msg.type)) {
       const taskId = parseMessageTaskId(payload)
       const coordinatorMutation = msg.type === 'escalation' || msg.type === 'decision_gate'
-      const refusal = lifecycleRefusal({
-        db,
-        dispatch,
-        from,
-        paneKey: senderPaneKey,
-        processIncarnation,
-        taskId,
-        coordinatorMutation,
-        workerReport: msg.type === 'worker_done'
-      })
+      const refusal =
+        lifecycleRefusal({
+          db,
+          dispatch,
+          from,
+          paneKey: senderPaneKey,
+          processIncarnation,
+          taskId,
+          coordinatorMutation,
+          workerReport: msg.type === 'worker_done'
+        }) ??
+        (!coordinatorMutation &&
+        payload &&
+        msg.payload !== payload &&
+        hasLifecycleRejectionMarker(payload)
+          ? reservedLifecycleRejection(msg.type)
+          : null)
       if (refusal) {
+        if (msg.type === 'heartbeat' && senderDispatchId) {
+          recordMessageSenderDispatch(db, msg.id, senderDispatchId)
+        }
         const rejection =
           db.convertLifecycleMessageToRejection(msg.id, refusal.code, refusal.reason) ?? msg
         const receipt = withReportWarnings({

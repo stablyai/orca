@@ -71,7 +71,7 @@ export function sendFederatedControlMail(args: {
   }
   revalidateLegacyCoordinator?.()
   // Refused here, not on the paired Orca's import, where a refusal would stall its relay.
-  const callerPayload = callerMailProvenance({ from, payload: params.payload })
+  const callerPayload = callerMailProvenance({ from, type: params.type, payload: params.payload })
   const relay = db.enqueueFederationRelay({
     dispatchId,
     direction: 'to_worker',
