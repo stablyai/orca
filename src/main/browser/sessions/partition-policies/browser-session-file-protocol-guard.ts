@@ -1,12 +1,15 @@
 import { realpath } from 'node:fs/promises'
-import { dirname, isAbsolute, relative } from 'node:path'
+import { dirname, isAbsolute, relative, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 export type BrowserFileWebRequest = {
   url: string
   resourceType?: string
   pageUrl?: string
-  /** Electron leaves this unset for loads Orca or the user started; it survives web redirects. */
+  /**
+   * Unset for loads Orca or the user started, including across their redirects; a page-started
+   * load keeps the page's origin across redirects.
+   */
   initiatorOrigin?: string
 }
 
@@ -24,7 +27,7 @@ function tryFileUrlToPath(rawUrl: string): string | null {
 
 function isInsideDirectory(directoryPath: string, targetPath: string): boolean {
   const rel = relative(directoryPath, targetPath)
-  return rel !== '' && !rel.startsWith('..') && !isAbsolute(rel)
+  return rel !== '' && rel !== '..' && !rel.startsWith(`..${sep}`) && !isAbsolute(rel)
 }
 
 /**
@@ -43,12 +46,16 @@ export async function isAllowedBrowserFileRequest(
     return false
   }
   if (request.resourceType === 'mainFrame') {
-    // Decided by who started it, not the URL the tab still shows: only host/user loads and file pages.
-    const initiator = request.initiatorOrigin
-    return initiator === undefined || /^file:/i.test(initiator)
-  }
-  // Block programmatic fetch/XHR reads on file://, matching standard Chromium/Firefox/Safari behavior.
-  if (request.resourceType === 'xhr') {
+    // Decided by who started it, not the URL the tab still shows while the load starts.
+    if (request.initiatorOrigin === undefined) {
+      return true
+    }
+    // A file page may move its top frame only within its own folder, like its subresources.
+    if (request.initiatorOrigin !== 'file://') {
+      return false
+    }
+  } else if (request.resourceType === 'xhr') {
+    // Block programmatic fetch/XHR reads on file://, matching standard Chromium/Firefox/Safari behavior.
     return false
   }
   const pagePath = tryFileUrlToPath(request.pageUrl?.trim() ?? '')
@@ -58,7 +65,8 @@ export async function isAllowedBrowserFileRequest(
   try {
     const [canonicalTarget, canonicalPageDir] = await Promise.all([
       resolveRealPath(targetPath),
-      resolveRealPath(dirname(pagePath))
+      // A directory listing's own folder, not its parent.
+      resolveRealPath(pagePath.endsWith(sep) ? pagePath : dirname(pagePath))
     ])
     return isInsideDirectory(canonicalPageDir, canonicalTarget)
   } catch {

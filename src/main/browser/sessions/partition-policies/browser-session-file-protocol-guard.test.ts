@@ -43,24 +43,32 @@ describe('browser-session-file-protocol-guard', () => {
     const escapingSymlinkUrl = pathToFileURL(escapingSymlinkPath).href
 
     // Top-level file:// loads are decided by who started them, not by the URL the tab still shows.
-    const mainFrame = (pageUrl: string, initiatorOrigin?: string): Promise<boolean> =>
-      isAllowedBrowserFileRequest({
-        url: indexUrl,
-        resourceType: 'mainFrame',
-        pageUrl,
-        initiatorOrigin
-      })
+    const mainFrame = (url: string, pageUrl: string, initiatorOrigin?: string): Promise<boolean> =>
+      isAllowedBrowserFileRequest({ url, resourceType: 'mainFrame', pageUrl, initiatorOrigin })
     // Orca or the user (drop, address bar, host load) has no initiator, even from a tab on a website.
-    expect(await mainFrame('')).toBe(true)
-    expect(await mainFrame('http://localhost:3000/')).toBe(true)
-    // A file page may navigate to another local page.
-    expect(await mainFrame(indexUrl, 'file://')).toBe(true)
-    // A web page navigating itself to file://, or an http redirect (initiator survives it), is blocked.
-    expect(await mainFrame('https://evil.example/', 'https://evil.example')).toBe(false)
-    expect(await mainFrame('https://evil.example/redirect', 'https://evil.example')).toBe(false)
-    // So is a web page steering a blank popup it opened, or an opaque (sandboxed) origin.
-    expect(await mainFrame('', 'https://evil.example')).toBe(false)
-    expect(await mainFrame('', 'null')).toBe(false)
+    expect(await mainFrame(indexUrl, '')).toBe(true)
+    expect(await mainFrame(indexUrl, 'http://localhost:3000/')).toBe(true)
+    expect(await mainFrame(secretUrl, 'http://localhost:3000/')).toBe(true)
+    // A file page may move its top frame only within its own folder.
+    expect(await mainFrame(styleUrl, indexUrl, 'file://')).toBe(true)
+    expect(await mainFrame(secretUrl, indexUrl, 'file://')).toBe(false)
+    expect(await mainFrame(escapingSymlinkUrl, indexUrl, 'file://')).toBe(false)
+    // A file initiator without a committed file page (e.g. an about:blank popup) gets nothing.
+    for (const pageUrl of ['', 'about:blank', 'https://evil.example/']) {
+      expect(await mainFrame(styleUrl, pageUrl, 'file://')).toBe(false)
+    }
+    // Web, opaque and extension initiators are blocked, as is an http redirect (the initiator survives it).
+    for (const initiator of [
+      '',
+      'null',
+      'https://evil.example',
+      'chrome-extension://abcdefghijklmnop',
+      'file://evil.example',
+      'FILE://'
+    ]) {
+      expect(await mainFrame(indexUrl, '', initiator)).toBe(false)
+      expect(await mainFrame(indexUrl, indexUrl, initiator)).toBe(false)
+    }
 
     // Same-directory subresources (CSS, JS, images) are allowed.
     expect(
@@ -118,5 +126,22 @@ describe('browser-session-file-protocol-guard', () => {
         pageUrl: ''
       })
     ).toBe(false)
+  })
+
+  it('scopes a directory page to that directory and allows names that start with two dots', async () => {
+    tempRoot = await mkdtemp(join(tmpdir(), 'orca-file-guard-'))
+    const previewDir = join(tempRoot, 'preview')
+    await mkdir(previewDir, { recursive: true })
+    const dottedPath = join(previewDir, '..foo.css')
+    const siblingPath = join(tempRoot, 'sibling.css')
+    await Promise.all([writeFile(dottedPath, 'body {}'), writeFile(siblingPath, 'body {}')])
+    const indexUrl = pathToFileURL(join(previewDir, 'index.html')).href
+    const directoryUrl = `${pathToFileURL(previewDir).href}/`
+    const stylesheet = (url: string, pageUrl: string): Promise<boolean> =>
+      isAllowedBrowserFileRequest({ url, resourceType: 'stylesheet', pageUrl })
+
+    expect(await stylesheet(pathToFileURL(dottedPath).href, indexUrl)).toBe(true)
+    expect(await stylesheet(pathToFileURL(dottedPath).href, directoryUrl)).toBe(true)
+    expect(await stylesheet(pathToFileURL(siblingPath).href, directoryUrl)).toBe(false)
   })
 })

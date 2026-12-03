@@ -20,6 +20,9 @@ const gatedSessions = new Map<
 // must hold requests).
 const gateHoldsBySession = new Map<Session, number>()
 
+// Last committed main-frame URL per guest; unlike getURL(), a page's pushState cannot rewrite it.
+const committedUrlByGuest = new WeakMap<Electron.WebContents, string>()
+
 onProxySessionReadinessChanged((proxySession) => {
   const gated = gatedSessions.get(proxySession)
   if (gated) {
@@ -69,7 +72,7 @@ function listen(session: Session): () => void {
         url: details.url,
         resourceType: details.resourceType,
         initiatorOrigin: details.initiatorOrigin,
-        pageUrl: details.webContents?.getURL?.() ?? ''
+        pageUrl: (details.webContents && committedUrlByGuest.get(details.webContents)) ?? ''
       }).then(
         (allowed) => (allowed ? proceed() : callback({ cancel: true })),
         () => callback({ cancel: true })
@@ -129,11 +132,13 @@ export function holdBrowserSessionRequestGate(session: Session): () => void {
 }
 
 /**
- * Holds the session's onBeforeRequest gate only while this guest is on a file:// URL,
- * keeping http(s):// browsing free of per-request main-process gating overhead.
+ * Holds the session's onBeforeRequest gate only while this guest is on a file:// URL or loading
+ * one, keeping http(s):// browsing free of per-request main-process gating overhead.
  */
 export function attachGuestFileProtocolRequestGate(guest: Electron.WebContents): () => void {
   let releaseHold: (() => void) | null = null
+  // A started file:// load may still be in flight when another navigation commits.
+  let fileLoadPending = false
   const acquire = (): void => {
     if (!releaseHold && !guest.isDestroyed() && guest.session) {
       releaseHold = holdBrowserSessionRequestGate(guest.session)
@@ -146,29 +151,35 @@ export function attachGuestFileProtocolRequestGate(guest: Electron.WebContents):
       done()
     }
   }
-  if (!guest.isDestroyed() && /^file:/i.test(guest.getURL())) {
-    acquire()
+  if (!guest.isDestroyed()) {
+    committedUrlByGuest.set(guest, guest.getURL())
+    if (/^file:/i.test(guest.getURL())) {
+      acquire()
+    }
   }
   const onStartNavigation = (
-    _event: Electron.Event,
-    url: string,
-    _isInPlace: boolean,
-    isMainFrame: boolean
+    details: Electron.Event<Electron.WebContentsDidStartNavigationEventParams>
   ): void => {
-    if (isMainFrame && /^file:/i.test(url)) {
+    if (details.isMainFrame && !details.isSameDocument && /^file:/i.test(details.url)) {
+      fileLoadPending = true
       acquire()
     }
   }
   const onNavigate = (_event: Electron.Event, url: string): void => {
+    committedUrlByGuest.set(guest, url)
     if (/^file:/i.test(url)) {
       acquire()
-    } else {
+    } else if (!fileLoadPending) {
       release()
     }
   }
-  // A file:// load stopped or aborted before committing never reaches did-navigate.
+  // Settles loads that never reach did-navigate: stopped, aborted, cancelled or superseded.
   const onStopLoading = (): void => {
-    if (!guest.isDestroyed() && !guest.isLoading() && !/^file:/i.test(guest.getURL())) {
+    if (guest.isDestroyed() || guest.isLoading()) {
+      return
+    }
+    fileLoadPending = false
+    if (!/^file:/i.test(guest.getURL())) {
       release()
     }
   }
