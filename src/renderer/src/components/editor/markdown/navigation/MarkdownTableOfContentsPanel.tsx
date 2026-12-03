@@ -132,6 +132,7 @@ export function MarkdownTableOfContentsPanel({
                 variant="ghost"
                 size="icon-xs"
                 className="markdown-toc-level-button"
+                disabled={!itemsReady}
                 aria-label={
                   level === TOC_EXPAND_ALL_LEVEL
                     ? t(
