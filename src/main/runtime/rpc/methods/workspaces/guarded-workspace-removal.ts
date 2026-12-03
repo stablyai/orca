@@ -1,4 +1,7 @@
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
+} from '../../../../../shared/execution-host/execution-host'
 import type { RpcContext } from '../../core'
 import type { RuntimeWorktreeRecord } from '../../../../../shared/worktree/catalog/runtime-worktree-contracts'
 import {
@@ -11,7 +14,6 @@ import {
   normalizeWorkspaceSessionKeyToWorkspaceId,
   workspaceKeyOfRow
 } from '../../../../../shared/workspace/identity/workspace-scope'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import type {
   LiveWorkerLocation,
   LiveWorkerWorktree
@@ -104,7 +106,6 @@ async function liveChildWorktreeIds(
     signal
   )
   const locations: LiveWorkerLocation[] = []
-  let locationUnverified = false
   for (const worker of workers) {
     if ('startParentWorkspaceId' in worker) {
       if (
@@ -120,13 +121,9 @@ async function liveChildWorktreeIds(
     }
     const location = locateWorker(runtime, worker)
     if (!location) {
-      locationUnverified = true
-    } else {
-      locations.push(location)
+      return undefined
     }
-  }
-  if (locationUnverified) {
-    return undefined
+    locations.push(location)
   }
   if (isFolder) {
     const store = runtime.requireStore()

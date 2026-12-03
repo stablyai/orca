@@ -30,14 +30,10 @@ export function markWorkspaceWorkerRemoval(
   workspaceId: string
 ): () => void {
   assertWorkspaceWorkerAdmission(runtime, workspaceId)
-  let entries = removing.get(runtime)
-  if (!entries) {
-    entries = new Set()
-    removing.set(runtime, entries)
-  }
+  const entries = removing.get(runtime) ?? new Set<string>()
+  removing.set(runtime, entries)
   entries.add(workspaceId)
-  const active = entries
-  return () => active.delete(workspaceId)
+  return () => entries.delete(workspaceId)
 }
 
 /** This is separate from PTY mutation permits: placement and deletion both use those internally. */
