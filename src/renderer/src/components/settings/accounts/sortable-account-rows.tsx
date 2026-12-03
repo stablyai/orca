@@ -99,7 +99,7 @@ function SortableAccountRow({
       {render(
         <span
           className={cn(
-            'relative z-10 flex shrink-0 self-center',
+            'absolute -left-5 top-1/2 z-10 flex -translate-y-1/2',
             !isDragging &&
               !menuOpen &&
               'can-hover:pointer-fine:opacity-0 group-hover/account-row:opacity-100 group-has-[:focus-visible]/account-row:opacity-100'
