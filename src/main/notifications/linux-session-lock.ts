@@ -153,6 +153,7 @@ export function createLinuxSessionLockObserver(
         message.body[0] === LOGIN1_DEST
       ) {
         ownerSeq += 1
+        signalSeq += 1
         const nextOwner =
           typeof message.body[2] === 'string' && message.body[2].length > 0 ? message.body[2] : null
         login1Owner = nextOwner

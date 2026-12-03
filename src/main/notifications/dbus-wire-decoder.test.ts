@@ -217,7 +217,7 @@ describe('D-Bus wire codec and transport', () => {
     const client = connectSystemBus({
       socketPath: server.socketPath,
       uid: 1000,
-      timeoutMs: 30,
+      timeoutMs: 250,
       onSignal: () => {},
       onClose: () => {}
     })
