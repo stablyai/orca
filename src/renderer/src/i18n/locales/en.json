@@ -1004,7 +1004,11 @@
         "gitBlameToggleDescription": "Show the author and age of the cursor line. Click it to open the commit.",
         "antigravityToggleDescription": "Show Antigravity subscription usage for the active workspace.",
         "deepseekToggleDescription": "Show DeepSeek API prepaid balance.",
-        "copilotToggleDescription": "Show remaining AI credits for your GitHub Copilot CLI account."
+        "copilotToggleDescription": "Show remaining AI credits for your GitHub Copilot CLI account.",
+        "usageDisplayBarAndMenu": "Status bar and menu",
+        "usageDisplayMenuOnly": "Menu only",
+        "usageDisplayHidden": "Hidden",
+        "usageFormatResetDateTime": "reset date and time"
       },
       "menuBarIcon": {
         "description": "Keep an Orca shortcut and activity indicator in the macOS menu bar.",

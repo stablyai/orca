@@ -60,6 +60,8 @@ export function AppearanceWindowSidebarSection({
   const isSearching = normalizeSettingsSearchQuery(searchQuery).length > 0
   const statusBarItems = useAppStore((state) => state.statusBarItems)
   const toggleStatusBarItem = useAppStore((state) => state.toggleStatusBarItem)
+  const statusBarMenuOnlyUsage = useAppStore((state) => state.statusBarMenuOnlyUsage)
+  const setStatusBarUsageDisplay = useAppStore((state) => state.setStatusBarUsageDisplay)
   const usagePercentageDisplay = useAppStore((state) => state.usagePercentageDisplay)
   const setUsagePercentageDisplay = useAppStore((state) => state.setUsagePercentageDisplay)
   const recordFeatureInteraction = useAppStore((state) => state.recordFeatureInteraction)
@@ -196,6 +198,8 @@ export function AppearanceWindowSidebarSection({
               toggles={visibleStatusBarToggles}
               statusBarItems={statusBarItems}
               toggleStatusBarItem={toggleStatusBarItem}
+              statusBarMenuOnlyUsage={statusBarMenuOnlyUsage}
+              setStatusBarUsageDisplay={setStatusBarUsageDisplay}
               recordFeatureInteraction={recordFeatureInteraction}
             />
           </SettingsGroupNestedRows>
