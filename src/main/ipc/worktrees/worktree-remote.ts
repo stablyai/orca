@@ -1109,6 +1109,42 @@ async function performLocalWorktreeCreate(
     !args.branchNameOverride && settings.branchPrefix === 'git-username'
       ? resolveLocalGitUsername(repo.path)
       : Promise.resolve('')
+  // Cache per-create remote tracking probes so base-branch selection and post-resolution checks don't double-spawn git.
+  const remoteTrackingBaseByCandidate = new Map<string, RemoteTrackingBase | null>()
+  const hasRemoteTrackingRefByRef = new Map<string, boolean>()
+  const resolveCachedRemoteTrackingBase = async (
+    candidate: string
+  ): Promise<RemoteTrackingBase | null> => {
+    if (!runtime) {
+      return null
+    }
+    if (remoteTrackingBaseByCandidate.has(candidate)) {
+      return remoteTrackingBaseByCandidate.get(candidate) ?? null
+    }
+    const resolved = await runtime.resolveRemoteTrackingBase(
+      repo.path,
+      candidate,
+      ...localWorktreeGitOptionArgs
+    )
+    remoteTrackingBaseByCandidate.set(candidate, resolved)
+    return resolved
+  }
+  const hasCachedRemoteTrackingRef = async (base: RemoteTrackingBase): Promise<boolean> => {
+    if (!runtime) {
+      return false
+    }
+    const cached = hasRemoteTrackingRefByRef.get(base.ref)
+    if (cached !== undefined) {
+      return cached
+    }
+    const present = await runtime.hasRemoteTrackingRef(
+      repo.path,
+      base,
+      ...localWorktreeGitOptionArgs
+    )
+    hasRemoteTrackingRefByRef.set(base.ref, present)
+    return present
+  }
   const anchorMemberPlan = resolveProjectPrimaryMembersForWorktree(store, repo)
   const anchorOverrideBase = anchorMemberPlan
     ? qualifyRefWithRemote(
@@ -1128,19 +1164,9 @@ async function performLocalWorktreeCreate(
     resolveDefaultBaseRef: () => readDefaultBaseRefWithLocalGit(localGitExecOptions),
     isBaseUsable: async (baseBranchCandidate) => {
       if (runtime) {
-        const remoteTrackingBase = await runtime.resolveRemoteTrackingBase(
-          repo.path,
-          baseBranchCandidate,
-          ...localWorktreeGitOptionArgs
-        )
+        const remoteTrackingBase = await resolveCachedRemoteTrackingBase(baseBranchCandidate)
         if (remoteTrackingBase) {
-          if (
-            await runtime.hasRemoteTrackingRef(
-              repo.path,
-              remoteTrackingBase,
-              ...localWorktreeGitOptionArgs
-            )
-          ) {
+          if (await hasCachedRemoteTrackingRef(remoteTrackingBase)) {
             return true
           }
           return hasLocalWorktreeBaseRef(repo.path, baseBranchCandidate, localGitExecOptions)
@@ -1167,14 +1193,10 @@ async function performLocalWorktreeCreate(
   let legacyFetchPromise: Promise<void> | null = null
 
   if (runtime) {
-    remoteTrackingBase = await runtime.resolveRemoteTrackingBase(
-      repo.path,
-      baseBranch,
-      ...localWorktreeGitOptionArgs
-    )
+    remoteTrackingBase = await resolveCachedRemoteTrackingBase(baseBranch)
     if (remoteTrackingBase) {
       const [hasRemoteTrackingBaseRef, hasNamedLocalBaseRef] = await Promise.all([
-        runtime.hasRemoteTrackingRef(repo.path, remoteTrackingBase, ...localWorktreeGitOptionArgs),
+        hasCachedRemoteTrackingRef(remoteTrackingBase),
         hasLocalWorktreeBaseRef(repo.path, baseBranch, localGitExecOptions)
       ])
       const hasFallbackLocalBaseRef =

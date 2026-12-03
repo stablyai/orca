@@ -42,6 +42,10 @@ import {
   finalizePreparedWorktree
 } from '../../../git/worktrees/creation/worktree-create-preparation'
 import {
+  getReadyCowTemplate,
+  warmCowTemplateInBackground
+} from '../../../git/worktrees/creation/worktree-cow-template'
+import {
   getLocalProjectWorktreeGitOptions,
   getWorktreeMirrorDistro
 } from '../../execution-host/project-runtime-git-options'
@@ -186,14 +190,17 @@ function releaseClaimAfterCreate(reservation: PreparationClaim): () => void {
   }
 }
 
-/** Defer burst replacement until startup finishes so its disk work does not compete with this create. */
+/** Defer replacement until startup finishes so its disk work does not compete with this create. */
 function deferRearmPreparation(
   entry: PreparationEntry,
   reservation: PreparationClaim,
   baseBranch: string,
   canonicalBase: string
 ): () => void {
-  const continuesBurst = recordPreparationConsume(entry.key)
+  // Always rearm when a CoW template is active (replacement costs ~12 MiB instead of a full copy).
+  const continuesBurst =
+    recordPreparationConsume(entry.key) ||
+    getReadyCowTemplate(entry.repoPath, entry.workspaceRoot) !== null
   return () => {
     const { released, pendingPreparations } = releasePreparationClaim(reservation)
     if (!released) {
@@ -248,7 +255,12 @@ async function attemptPreparedWorktreeCreate(
   const options = args.options ?? {}
   const claim = await claimPreparedWorktree(args, options)
   if (claim.status === 'miss') {
-    return { status: 'miss', reason: claim.reason, ...(claim.rearm ? { rearm: claim.rearm } : {}) }
+    const existingRearm = claim.rearm
+    const warmTemplate = (): void => {
+      existingRearm?.()
+      warmCowTemplateInBackground(args.repoPath, args.workspaceRoot, args.baseBranch, options)
+    }
+    return { status: 'miss', reason: claim.reason, rearm: warmTemplate }
   }
   const { entry, reservation } = claim
   try {
@@ -270,7 +282,8 @@ async function attemptPreparedWorktreeCreate(
           args.refreshLocalBaseRef,
           options,
           entry.lockReason,
-          entry.operation
+          entry.operation,
+          entry.lockPath
         )
       }
     )
