@@ -1,4 +1,4 @@
-import { rendererStatusReplica } from '../../session-graph/renderer-status-replica'
+import { windowStatusReplicaPool } from '../../session-graph/window-status-replica-pool'
 import { selectFreshAgentRowForMobileTab } from '../../workspaces/process-listing/runtime-hook-agent-row-selection'
 import { OrcaRuntimeWithSavedConversationTitlePublication } from '../../session-tabs/chat/saved-conversation-title-publication'
 import type { TabGroupLayoutNode } from '../../../../shared/workspace-layout/tab-groups/tab-types'
@@ -136,7 +136,7 @@ export abstract class OrcaRuntimeWithPruneMobileSessionTabGroupLayout extends Or
   protected getMobileSessionProjectionHost(): RuntimeMobileSessionProjectionHost {
     return {
       getRendererStatus: (paneKey) =>
-        this.authoritativeWindowId !== 0 ? rendererStatusReplica(this).get(paneKey) : undefined,
+        this.authoritativeWindowId ? windowStatusReplicaPool(this).get(paneKey) : undefined,
       tabs: this.tabs,
       leaves: this.leaves,
       ptysById: this.ptysById,

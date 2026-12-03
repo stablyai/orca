@@ -84,16 +84,27 @@ export abstract class OrcaRuntimeWithSyncWindowGraph extends OrcaRuntimeWithSlep
     const lifecycleLeaves = this.reconcileMobileSessionRetirementFences(graph.leaves)
     const isAuthoritativeGraphPublisher = windowId === this.authoritativeWindowId
     const mobileSessionResyncWorktrees = new Set<string>()
-    const changedMobileWorktrees = isAuthoritativeGraphPublisher
-      ? this.syncMobileSessionTabs(
-          graph.mobileSessionTabs,
-          graph.unchangedMobileSessionWorktrees,
-          mobileSessionResyncWorktrees,
-          rendererGeneration,
-          rendererGraph.mobileSessionTabs,
-          scopedTitleAuthority?.record
-        )
-      : new Set<string>()
+    const changedMobileWorktrees = this.syncMobileSessionTabs(
+      graph.mobileSessionTabs,
+      graph.unchangedMobileSessionWorktrees,
+      mobileSessionResyncWorktrees,
+      rendererGeneration,
+      rendererGraph.mobileSessionTabs,
+      scopedTitleAuthority?.record,
+      windowId
+    )
+    if (windowId !== HEADLESS_RUNTIME_WINDOW_ID) {
+      const incomingMobileWorktrees =
+        graph.mobileSessionTabs !== undefined
+          ? new Set(graph.mobileSessionTabs.map((snapshot) => snapshot.worktree))
+          : null
+      this.windowPublishers.consumePendingMobileResync(
+        windowId,
+        incomingMobileWorktrees,
+        (worktreeId) => this.mobileSessionTabsByWorktree.has(worktreeId),
+        mobileSessionResyncWorktrees
+      )
+    }
     const nextLeaves = new Map<string, RuntimeLeafRecord>()
     const rendererBindings =
       graph === rendererGraph
@@ -264,13 +275,17 @@ export abstract class OrcaRuntimeWithSyncWindowGraph extends OrcaRuntimeWithSlep
     if (isAuthoritativeGraphPublisher && rendererGeneration !== undefined) {
       this.rendererGeneration = rendererGeneration
     }
-    const statusEpoch = isAuthoritativeGraphPublisher ? rendererGeneration : this.rendererGeneration
+    const statusEpoch =
+      rendererGeneration ??
+      (isAuthoritativeGraphPublisher
+        ? this.rendererGeneration
+        : (this.windowPublishers.get(windowId)?.rendererGeneration ?? null))
     if (typeof statusEpoch === 'string') {
       this.reconcileRendererStatusMembership(
+        windowId,
         statusEpoch,
-        isAuthoritativeGraphPublisher
-          ? rendererGraph
-          : { ...rendererGraph, mobileSessionTabs: undefined },
+        isAuthoritativeGraphPublisher,
+        rendererGraph,
         rendererBindings,
         changedMobileWorktrees
       )

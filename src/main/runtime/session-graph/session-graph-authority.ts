@@ -11,6 +11,7 @@ import { OrcaRuntimeWithHasTerminalsForWorktree } from './session-graph-reload-l
 import { HEADLESS_RUNTIME_WINDOW_ID } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../shared/workspace-layout/layout-owner-switch'
 import { startedMainTerminalSurfaces } from '../terminal/surface/main-terminal-surfaces'
+import { windowStatusReplicaPool } from './window-status-replica-pool'
 import type { FolderWorkspace } from '../../../shared/folder-workspaces/folder-workspace-types'
 import {
   assertFolderWorkspacePathUsable,
@@ -111,6 +112,7 @@ export abstract class OrcaRuntimeWithTransitionGraphReloadToTerminalState extend
     this.refreshWritableFlags()
     this.markSessionTabsInventoryPublished()
     this.releaseUnseededPhoneFrames()
+    windowStatusReplicaPool(this).clear()
     this.releaseAgentSenderHistoryIfUnobserved()
     if (ORCA_LAYOUT_OWNER_IS_MAIN) {
       this.headlessGraphFallbackAvailable = true

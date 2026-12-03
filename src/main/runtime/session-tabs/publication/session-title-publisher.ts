@@ -73,12 +73,18 @@ export abstract class OrcaRuntimeWithSessionTitleAuthority extends OrcaRuntimeWi
     const publisher = mainWrites
       ? this.mainRowsTitlePublisher(worktreeId)
       : this.acceptedRendererMobileSnapshotByWorktree.get(worktreeId)?.titlePublisher
+    const matchesAuthoritative =
+      publisher &&
+      publisher.windowId === this.authoritativeWindowId &&
+      publisher.rendererGeneration === this.rendererGeneration
+    const matchesSecondary =
+      publisher &&
+      this.windowPublishers.isCurrentPublisher(publisher.windowId, publisher.rendererGeneration)
     return (
       (publisher &&
         this.graphStatus === 'ready' &&
         publisher.windowId !== HEADLESS_RUNTIME_WINDOW_ID &&
-        publisher.windowId === this.authoritativeWindowId &&
-        publisher.rendererGeneration === this.rendererGeneration &&
+        (matchesAuthoritative || matchesSecondary) &&
         publisher) ||
       undefined
     )

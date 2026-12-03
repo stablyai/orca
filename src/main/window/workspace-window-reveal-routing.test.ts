@@ -12,7 +12,11 @@ import { partialRuntimeStore } from '../runtime/construction/test-context/runtim
 import { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { registerAppWindow, resetAppWindowRegistryForTests } from './app-window-registry'
 import { registerRuntimeWindowLifecycle } from './runtime-window-lifecycle'
-import { setWorkspaceOwnerWindowResolver } from './workspace-window-owner'
+import {
+  resolveWorkspaceOwnerWindowId,
+  setWorkspaceOwnerWindowResolver,
+  windowIdForWindowKey
+} from './workspace-window-owner'
 
 vi.mock('electron', async () => {
   const { EventEmitter: Emitter } = await import('node:events')
@@ -126,7 +130,7 @@ function replyRevealFrom(window: FakeWindow, tabId = 'tab-revealed'): void {
   )
 }
 
-describe('runtime terminal reveal routing across N windows', () => {
+describe('runtime terminal reveal routing and window lifecycle (M1 F3/F4)', () => {
   beforeEach(() => {
     resetAppWindowRegistryForTests()
     setWorkspaceOwnerWindowResolver(null)
@@ -142,7 +146,58 @@ describe('runtime terminal reveal routing across N windows', () => {
     resetAppWindowRegistryForTests()
   })
 
-  it('reveals a newly created terminal in the window holding its workspace via P3 holder bridge and binds the new PTY there', async () => {
+  it('treats the installed O1 owner resolver as final: routes to owner, maps windowKey -> id, and fails closed on null', async () => {
+    const mainWin = makeWindow(1, 101)
+    const popoutWin = makeWindow(2, 202)
+    const ownerWin = makeWindow(3, 303)
+    registerAppWindow(asBrowserWindow(mainWin), { kind: 'main', restore: 'none' })
+    registerAppWindow(asBrowserWindow(popoutWin), { kind: 'workspace', restore: 'window-list' })
+    const ownerEntry = registerAppWindow(asBrowserWindow(ownerWin), {
+      kind: 'project',
+      restore: 'window-list',
+      windowKey: 'project-owner-key'
+    })
+    const holders = wireHolders(mainWin)
+
+    const runtime = new RevealTestRuntime(partialRuntimeStore({}))
+    registerRuntimeWindowLifecycle(asBrowserWindow(mainWin), runtime)
+
+    // Even if P3 currently points at popoutWin, O1's workspace owner wins and rejects forged replies.
+    holders.movePty('pty-1', asDelivery(popoutWin), () => {})
+    setWorkspaceOwnerWindowResolver((worktreeId) =>
+      worktreeId === 'repo::/ws-c' ? ownerEntry : null
+    )
+
+    expect(windowIdForWindowKey('project-owner-key')).toBe(3)
+    expect(resolveWorkspaceOwnerWindowId('repo::/ws-c')).toBe(3)
+    expect(resolveWorkspaceOwnerWindowId('repo::/ws-closed-owner')).toBeNull()
+
+    const revealPromise = runtime.activeNotifier!.revealTerminalSession!('repo::/ws-c', {
+      ptyId: 'pty-1'
+    })!
+    expect(ownerWin.sent.filter((entry) => entry.channel === 'ui:createTerminal')).toHaveLength(1)
+    expect(popoutWin.sent.filter((entry) => entry.channel === 'ui:createTerminal')).toHaveLength(0)
+    expect(resolvePtyHolderWindow('pty-1')).toBe(ownerWin)
+
+    ipcMain.emit(
+      'terminal:tabCreateReply',
+      { sender: popoutWin.webContents },
+      { requestId: lastRevealRequestId(ownerWin), tabId: 'forged-from-popout' }
+    )
+    replyRevealFrom(ownerWin, 'tab-owner')
+    await expect(revealPromise).resolves.toMatchObject({ tabId: 'tab-owner' })
+
+    // When O1's owner resolver returns null (e.g. main closed), fail closed: never reveal in a pop-out.
+    mainWin.destroy()
+    await expect(
+      runtime.activeNotifier!.revealTerminalSession!('repo::/ws-closed-owner', {
+        ptyId: 'pty-1'
+      })
+    ).rejects.toThrow('runtime_unavailable')
+    expect(popoutWin.sent.filter((entry) => entry.channel === 'ui:createTerminal')).toHaveLength(0)
+  })
+
+  it('pre-O1 fallback routes through P3 holder bridge and ignores replies from non-holding windows', async () => {
     const mainWin = makeWindow(1, 101)
     const popoutWin = makeWindow(2, 202)
     registerAppWindow(asBrowserWindow(mainWin), { kind: 'main', restore: 'none' })
@@ -152,23 +207,18 @@ describe('runtime terminal reveal routing across N windows', () => {
     const runtime = new RevealTestRuntime(partialRuntimeStore({}))
     registerRuntimeWindowLifecycle(asBrowserWindow(mainWin), runtime)
 
-    // Workspace B already has an existing PTY held by popoutWin in P3.
     runtime.registerPty('pty-existing', 'repo::/ws-b', null)
     holders.movePty('pty-existing', asDelivery(popoutWin), () => {})
 
-    // terminal.create spawns a brand-new PTY in repo::/ws-b and asks notifier.revealTerminalSession.
     const revealPromise = runtime.activeNotifier!.revealTerminalSession!('repo::/ws-b', {
       ptyId: 'pty-new',
       tabId: 'tab-new',
       leafId: 'leaf-new'
     })!
-
-    expect(mainWin.sent.filter((entry) => entry.channel === 'ui:createTerminal')).toHaveLength(0)
     expect(popoutWin.sent.filter((entry) => entry.channel === 'ui:createTerminal')).toHaveLength(1)
-    // Newly created PTY is now bound to popoutWin in P3 so its output and input route there too.
+    expect(mainWin.sent.filter((entry) => entry.channel === 'ui:createTerminal')).toHaveLength(0)
     expect(resolvePtyHolderWindow('pty-new')).toBe(popoutWin)
 
-    // A forged/wrong-window reply from mainWin is ignored; only popoutWin settles the reveal.
     ipcMain.emit(
       'terminal:tabCreateReply',
       { sender: mainWin.webContents },
@@ -178,76 +228,43 @@ describe('runtime terminal reveal routing across N windows', () => {
     await expect(revealPromise).resolves.toMatchObject({ tabId: 'tab-new' })
   })
 
-  it('prefers the O1 workspace owner resolver over P3 fallback when supplied', async () => {
-    const mainWin = makeWindow(1, 101)
+  it('re-creating the main window while a pop-out stays open does not duplicate secondary listeners', () => {
+    const mainWin1 = makeWindow(1, 101)
     const popoutWin = makeWindow(2, 202)
-    const ownerWin = makeWindow(3, 303)
-    registerAppWindow(asBrowserWindow(mainWin), { kind: 'main', restore: 'none' })
+    registerAppWindow(asBrowserWindow(mainWin1), { kind: 'main', restore: 'none' })
     registerAppWindow(asBrowserWindow(popoutWin), { kind: 'workspace', restore: 'window-list' })
-    registerAppWindow(asBrowserWindow(ownerWin), { kind: 'project', restore: 'window-list' })
-    const holders = wireHolders(mainWin)
 
     const runtime = new RevealTestRuntime(partialRuntimeStore({}))
-    registerRuntimeWindowLifecycle(asBrowserWindow(mainWin), runtime)
+    const markReloadSpy = vi.spyOn(runtime, 'markRendererReloading')
+    const markUnavailableSpy = vi.spyOn(runtime, 'markGraphUnavailable')
 
-    // Even if P3 currently points at popoutWin, O1's workspace owner wins.
-    holders.movePty('pty-1', asDelivery(popoutWin), () => {})
-    setWorkspaceOwnerWindowResolver((worktreeId) =>
-      worktreeId === 'repo::/ws-c' ? asDelivery(ownerWin) : null
-    )
+    registerRuntimeWindowLifecycle(asBrowserWindow(mainWin1), runtime)
+    const closedCountBefore = popoutWin.listenerCount('closed')
+    const finishLoadCountBefore = popoutWin.webContents.listenerCount('did-finish-load')
 
-    const revealPromise = runtime.activeNotifier!.revealTerminalSession!('repo::/ws-c', {
-      ptyId: 'pty-1'
-    })!
-
-    expect(ownerWin.sent.filter((entry) => entry.channel === 'ui:createTerminal')).toHaveLength(1)
-    expect(popoutWin.sent.filter((entry) => entry.channel === 'ui:createTerminal')).toHaveLength(0)
-    expect(resolvePtyHolderWindow('pty-1')).toBe(ownerWin)
-
-    replyRevealFrom(ownerWin, 'tab-owner')
-    await expect(revealPromise).resolves.toMatchObject({ tabId: 'tab-owner' })
-  })
-
-  it('reveals in a window reporting viewByWorkspace when no PTY exists yet, and survives main window closing', async () => {
-    const mainWin = makeWindow(1, 101)
-    const popoutWin = makeWindow(2, 202)
-    registerAppWindow(asBrowserWindow(mainWin), { kind: 'main', restore: 'none' })
-    registerAppWindow(asBrowserWindow(popoutWin), { kind: 'workspace', restore: 'window-list' })
-    wireHolders(mainWin)
-
-    const runtime = new RevealTestRuntime(partialRuntimeStore({}))
-    registerRuntimeWindowLifecycle(asBrowserWindow(mainWin), runtime)
-
-    await runtime.syncWindowGraph(1, { tabs: [], leaves: [], rendererGeneration: 'gen-1' })
-    await runtime.syncWindowGraph(2, {
-      tabs: [],
-      leaves: [],
-      rendererGeneration: 'gen-2',
-      viewByWorkspace: { 'repo::/empty-ws': { activeGroupId: 'group-2' } }
-    })
-
-    const revealEmpty = runtime.activeNotifier!.revealTerminalSession!('repo::/empty-ws', {
-      ptyId: 'pty-first'
-    })!
-    expect(popoutWin.sent.filter((entry) => entry.channel === 'ui:createTerminal')).toHaveLength(1)
-    replyRevealFrom(popoutWin, 'tab-first')
-    await expect(revealEmpty).resolves.toMatchObject({ tabId: 'tab-first' })
-
-    // Main closes while popoutWin remains open: notifier stays alive and reveals into popoutWin.
-    mainWin.destroy()
+    // Simulate macOS closing main while pop-out stays open, then re-creating main twice.
+    mainWin1.destroy()
     expect(runtime.activeNotifier).not.toBeNull()
-    const revealAfterMainClosed = runtime.activeNotifier!.revealTerminalSession!(
-      'repo::/other-ws',
-      {
-        ptyId: 'pty-after-close'
-      }
-    )!
-    expect(popoutWin.sent.filter((entry) => entry.channel === 'ui:createTerminal')).toHaveLength(2)
-    replyRevealFrom(popoutWin, 'tab-after-close')
-    await expect(revealAfterMainClosed).resolves.toMatchObject({ tabId: 'tab-after-close' })
 
-    // Closing the last full window releases the notifier.
+    const mainWin2 = makeWindow(3, 303)
+    registerAppWindow(asBrowserWindow(mainWin2), { kind: 'main', restore: 'none' })
+    registerRuntimeWindowLifecycle(asBrowserWindow(mainWin2), runtime)
+
+    const mainWin3 = makeWindow(4, 404)
+    mainWin2.destroy()
+    registerAppWindow(asBrowserWindow(mainWin3), { kind: 'main', restore: 'none' })
+    registerRuntimeWindowLifecycle(asBrowserWindow(mainWin3), runtime)
+
+    expect(popoutWin.listenerCount('closed')).toBe(closedCountBefore)
+    expect(popoutWin.webContents.listenerCount('did-finish-load')).toBe(finishLoadCountBefore)
+
+    // Closing popout notifies runtime once; closing the final main window clears the notifier.
     popoutWin.destroy()
+    expect(markUnavailableSpy.mock.calls.filter(([id]) => id === 2)).toHaveLength(1)
+    expect(markReloadSpy).not.toHaveBeenCalled()
+    expect(runtime.activeNotifier).not.toBeNull()
+
+    mainWin3.destroy()
     expect(runtime.activeNotifier).toBeNull()
   })
 })

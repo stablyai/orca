@@ -137,9 +137,7 @@ describe.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)('main wakes a slept pane it owns', () 
       tabs: [],
       leaves: [],
       rendererGeneration: 'gen-2',
-      mountedLeaves: [
-        { tabId: TAB_ID, leafId: SIBLING_LEAF_ID, paneRuntimeId: 22, paneTitle: 'Win 2' }
-      ]
+      mountedLeaves: [{ tabId: TAB_ID, leafId: LEAF_ID, paneRuntimeId: 22, paneTitle: 'Win 2' }]
     })
     const spawned: Record<string, unknown>[] = []
     let finishSpawn!: () => void

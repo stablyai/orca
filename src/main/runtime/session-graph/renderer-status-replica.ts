@@ -262,6 +262,26 @@ export class RendererStatusReplica {
       )
     }
   }
+
+  hasActiveRow(paneKey: string): boolean {
+    return this.active.has(paneKey)
+  }
+
+  activePaneKeys(): Iterable<string> {
+    return this.active.keys()
+  }
+
+  worktreeOfPane(paneKey: string): string | undefined {
+    return this.members.get(paneKey)?.worktreeId
+  }
+
+  memberPaneKeysForWorktree(worktreeId: string): Iterable<string> {
+    return this.membersByWorktree.get(worktreeId) ?? []
+  }
+
+  currentEpoch(): string | null {
+    return this.epoch
+  }
 }
 
 const replicas = new WeakMap<OrcaRuntimeWithRuntimeId, RendererStatusReplica>()

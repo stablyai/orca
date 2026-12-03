@@ -10,6 +10,10 @@ import {
 import type { RuntimeRendererReloadFence } from './renderer-reload-fence'
 import { WindowGridSizes } from '../view-facts/window-grid-sizes'
 import { WorkspaceViewReports } from '../view-facts/workspace-view-reports'
+import {
+  evictAcceptedSnapshotsForClosedWindow,
+  type AcceptedRendererMobileSnapshot
+} from '../session-tabs/restoration/mobile-session-sync-tracker'
 
 export type AttachedWindowPublisher = {
   readonly windowId: number
@@ -23,6 +27,7 @@ export class AttachedWindowPublishers {
   readonly entries = new Map<number, AttachedWindowPublisher>()
   readonly grids = new WindowGridSizes()
   readonly views = new WorkspaceViewReports()
+  private readonly pendingMobileResyncByWindow = new Map<number, Set<string>>()
   private secondaryReloadRevision = 0
 
   ensure(windowId: number): AttachedWindowPublisher {
@@ -139,7 +144,57 @@ export class AttachedWindowPublishers {
 
   dropWindowFacts(windowId: number): string[] {
     this.grids.dropWindow(windowId)
+    this.pendingMobileResyncByWindow.delete(windowId)
     return this.views.dropWindow(windowId)
+  }
+
+  evictClosedWindow(
+    windowId: number,
+    remainingWindowId: number,
+    isPromotion: boolean,
+    acceptedByWorktree: Map<string, AcceptedRendererMobileSnapshot>
+  ): string[] {
+    const affectedViews = this.dropWindowFacts(windowId)
+    evictAcceptedSnapshotsForClosedWindow(acceptedByWorktree, windowId, isPromotion, (worktreeId) =>
+      this.requestMobileResync(remainingWindowId, worktreeId)
+    )
+    return affectedViews
+  }
+
+  requestMobileResync(windowId: number, worktreeId: string): void {
+    let pending = this.pendingMobileResyncByWindow.get(windowId)
+    if (!pending) {
+      pending = new Set()
+      this.pendingMobileResyncByWindow.set(windowId, pending)
+    }
+    pending.add(worktreeId)
+  }
+
+  consumePendingMobileResync(
+    windowId: number,
+    incomingWorktrees: ReadonlySet<string> | null,
+    isStillStored: (worktreeId: string) => boolean,
+    into: Set<string>
+  ): void {
+    const pending = this.pendingMobileResyncByWindow.get(windowId)
+    if (!pending) {
+      return
+    }
+    this.pendingMobileResyncByWindow.delete(windowId)
+    for (const worktreeId of pending) {
+      if (!incomingWorktrees?.has(worktreeId) && isStillStored(worktreeId)) {
+        into.add(worktreeId)
+      }
+    }
+  }
+
+  isCurrentPublisher(windowId: number, rendererGeneration: string): boolean {
+    const publisher = this.get(windowId)
+    return (
+      !!publisher &&
+      publisher.status === 'ready' &&
+      publisher.rendererGeneration === rendererGeneration
+    )
   }
 
   /** Refreshes main-owned rows and republishes surfaces after a window departs. */
@@ -235,6 +290,7 @@ export class AttachedWindowPublishers {
 
   clearForHeadless(): void {
     this.entries.clear()
+    this.pendingMobileResyncByWindow.clear()
     this.views.clearWindows()
   }
 }

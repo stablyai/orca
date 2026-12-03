@@ -1,17 +1,16 @@
 import type { OrcaRuntimeWithTransitionGraphReloadToTerminalState as TransitionGraphReloadToTerminalStateMethods } from './session-graph-authority'
-import type { OrcaRuntimeWithBindPtyIncarnationHandle as BindPtyIncarnationHandleMethods } from '../terminal/identity/terminal-handle-bindings'
 import { OrcaRuntimeWithSessionTitleAuthority } from '../session-tabs/publication/session-title-publisher'
 import type { RuntimeRendererReloadFence } from './renderer-reload-fence'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../shared/workspace-layout/layout-owner-switch'
 import { HEADLESS_RUNTIME_WINDOW_ID } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { AttachedWindowPublisher } from './attached-window-publishers'
 import { startedMainTerminalSurfaces } from '../terminal/surface/main-terminal-surfaces'
-import { rendererStatusReplica } from './renderer-status-replica'
+import { windowStatusReplicaPool } from './window-status-replica-pool'
 
 export abstract class OrcaRuntimeWithHasTerminalsForWorktree extends OrcaRuntimeWithSessionTitleAuthority {
   /** Phone frames held for an unseeded renderer's snapshot are owed once it loses authority. */
   protected releaseUnseededPhoneFrames(): void {
-    for (const worktreeId of rendererStatusReplica(this).unseededWorktrees()) {
+    for (const worktreeId of windowStatusReplicaPool(this).unseededWorktrees()) {
       this.scheduleMobileSessionTabsChanged(worktreeId)
     }
   }
@@ -19,42 +18,16 @@ export abstract class OrcaRuntimeWithHasTerminalsForWorktree extends OrcaRuntime
   protected abstract assertStableReadyGraph(
     ...args: Parameters<TransitionGraphReloadToTerminalStateMethods['assertStableReadyGraph']>
   ): ReturnType<TransitionGraphReloadToTerminalStateMethods['assertStableReadyGraph']>
-
   protected abstract captureReadyGraphEpoch(
     ...args: Parameters<TransitionGraphReloadToTerminalStateMethods['captureReadyGraphEpoch']>
   ): ReturnType<TransitionGraphReloadToTerminalStateMethods['captureReadyGraphEpoch']>
-
-  protected abstract clearPtyIncarnationHandles(
-    ...args: Parameters<BindPtyIncarnationHandleMethods['clearPtyIncarnationHandles']>
-  ): ReturnType<BindPtyIncarnationHandleMethods['clearPtyIncarnationHandles']>
-
-  protected abstract invalidatePtyIncarnationHandle(
-    ...args: Parameters<BindPtyIncarnationHandleMethods['invalidatePtyIncarnationHandle']>
-  ): ReturnType<BindPtyIncarnationHandleMethods['invalidatePtyIncarnationHandle']>
-
-  protected abstract refreshWritableFlags(
-    ...args: Parameters<BindPtyIncarnationHandleMethods['refreshWritableFlags']>
-  ): ReturnType<BindPtyIncarnationHandleMethods['refreshWritableFlags']>
-
-  protected abstract rememberDetachedPreAllocatedLeaves(
-    ...args: Parameters<BindPtyIncarnationHandleMethods['rememberDetachedPreAllocatedLeaves']>
-  ): ReturnType<BindPtyIncarnationHandleMethods['rememberDetachedPreAllocatedLeaves']>
-
-  protected abstract restoreHeadlessGraphAuthority(
-    ...args: Parameters<
-      TransitionGraphReloadToTerminalStateMethods['restoreHeadlessGraphAuthority']
-    >
-  ): ReturnType<TransitionGraphReloadToTerminalStateMethods['restoreHeadlessGraphAuthority']>
-
-  protected abstract shouldRestoreHeadlessGraph(
-    ...args: Parameters<TransitionGraphReloadToTerminalStateMethods['shouldRestoreHeadlessGraph']>
-  ): ReturnType<TransitionGraphReloadToTerminalStateMethods['shouldRestoreHeadlessGraph']>
-
-  protected abstract transitionGraphReloadToTerminalState(
-    ...args: Parameters<
-      TransitionGraphReloadToTerminalStateMethods['transitionGraphReloadToTerminalState']
-    >
-  ): ReturnType<TransitionGraphReloadToTerminalStateMethods['transitionGraphReloadToTerminalState']>
+  protected abstract clearPtyIncarnationHandles(): void
+  protected abstract invalidatePtyIncarnationHandle(ptyId: string): void
+  protected abstract refreshWritableFlags(): void
+  protected abstract rememberDetachedPreAllocatedLeaves(): void
+  protected abstract restoreHeadlessGraphAuthority(): void
+  protected abstract shouldRestoreHeadlessGraph(windowId: number): boolean
+  protected abstract transitionGraphReloadToTerminalState(windowId: number): void
 
   async hasTerminalsForWorktree(worktreeSelector: string): Promise<boolean> {
     const graphEpoch = this.captureReadyGraphEpoch()
@@ -74,27 +47,31 @@ export abstract class OrcaRuntimeWithHasTerminalsForWorktree extends OrcaRuntime
   }
 
   private dropSecondaryOrPromote(windowId: number, remaining: AttachedWindowPublisher): void {
-    const affectedViews = this.windowPublishers.dropWindowFacts(windowId)
+    const isPromotion = windowId === this.authoritativeWindowId
+    const affectedViews = this.windowPublishers.evictClosedWindow(
+      windowId,
+      remaining.windowId,
+      isPromotion,
+      this.acceptedRendererMobileSnapshotByWorktree
+    )
+    for (const worktreeId of windowStatusReplicaPool(this).dropWindow(windowId)) {
+      this.republishMobileSessionTabsSnapshot(worktreeId)
+    }
     const surfaces = ORCA_LAYOUT_OWNER_IS_MAIN ? startedMainTerminalSurfaces(this) : null
     surfaces?.dropWindow(windowId)
-    if (windowId === this.authoritativeWindowId) {
-      this.authoritativeWindowId = remaining.windowId
-      this.rendererGeneration = remaining.rendererGeneration
-      if (remaining.status === 'ready') {
-        this.graphReloadLifecycle.settleActive('cancelled')
-        this.graphStatus = 'ready'
-        this.setTerminalSideEffectConsumerAvailable(true)
-        this.refreshWritableFlags()
-      } else {
-        this.graphStatus = remaining.status
-      }
-      if (typeof this.rendererGeneration === 'string') {
-        rendererStatusReplica(this).beginEpoch(this.rendererGeneration)
-      }
-      this.windowPublishers.refreshSurfacesAfterDrop(surfaces)
+    if (!isPromotion) {
+      this.windowPublishers.refreshSurfacesAfterDrop(surfaces, affectedViews)
       return
     }
-    this.windowPublishers.refreshSurfacesAfterDrop(surfaces, affectedViews)
+    this.authoritativeWindowId = remaining.windowId
+    this.rendererGeneration = remaining.rendererGeneration
+    this.graphStatus = remaining.status
+    if (remaining.status === 'ready') {
+      this.graphReloadLifecycle.settleActive('cancelled')
+      this.setTerminalSideEffectConsumerAvailable(true)
+      this.refreshWritableFlags()
+    }
+    this.windowPublishers.refreshSurfacesAfterDrop(surfaces)
   }
 
   markRendererReloading(windowId: number): RuntimeRendererReloadFence | null {
@@ -263,6 +240,9 @@ export abstract class OrcaRuntimeWithHasTerminalsForWorktree extends OrcaRuntime
     this.windowPublishers.dropWindowFacts(windowId)
     startedMainTerminalSurfaces(this)?.dropWindow(windowId)
     if (windowId !== this.authoritativeWindowId) {
+      for (const worktreeId of windowStatusReplicaPool(this).dropWindow(windowId)) {
+        this.republishMobileSessionTabsSnapshot(worktreeId)
+      }
       return
     }
     this.graphReloadLifecycle.settleActive('cancelled')
@@ -299,6 +279,7 @@ export abstract class OrcaRuntimeWithHasTerminalsForWorktree extends OrcaRuntime
     this.terminalWaiters.rejectRendererBound('terminal_handle_stale')
     this.onSleptLeafGraphSynced()
     this.releaseUnseededPhoneFrames()
+    windowStatusReplicaPool(this).dropWindow(windowId)
     this.republishSessionTitleAuthorityChanges(titleAuthority, this.republishBrowserSessionTabs())
     this.releaseAgentSenderHistoryIfUnobserved()
   }

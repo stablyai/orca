@@ -21,34 +21,28 @@ import { requestTerminalTabCloseFromRenderer } from './renderer-relays/terminal-
 import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../shared/sidebar-list/feed/sidebar-inputs-switch'
 import type { AgentListVerdictUpdate } from '../../shared/agent-status/presentation/agent-list-status'
 import { addFanoutListener } from '../runtime/events/event-listener-fanout'
-import { createRuntimeTrackedWindowSet } from './runtime-tracked-windows'
+import { getRuntimeTrackedWindowSet } from './runtime-tracked-windows'
 
 let runtimeNotifierTokenCounter = 0
 let activeRuntimeNotifierToken: number | null = null
-let activeTrackedWindowsDispose: (() => void) | null = null
 
 export function registerRuntimeWindowLifecycle(
   mainWindow: BrowserWindow,
   runtime: OrcaRuntimeService
 ): void {
-  activeTrackedWindowsDispose?.()
-  activeTrackedWindowsDispose = null
   const notifierToken = ++runtimeNotifierTokenCounter
   activeRuntimeNotifierToken = notifierToken
-  const trackedWindows = createRuntimeTrackedWindowSet({
-    mainWindow,
-    runtime,
+  const trackedWindows = getRuntimeTrackedWindowSet(runtime)
+  const main = trackedWindows.bindMainWindow(mainWindow, {
     isActive: () => activeRuntimeNotifierToken === notifierToken,
     onAllClosed: () => {
       // Clear window-capturing notifier closures during windowless gaps to release destroyed graphs.
       runtime.setNotifier(null)
       activeRuntimeNotifierToken = null
-      activeTrackedWindowsDispose = null
     }
   })
-  activeTrackedWindowsDispose = trackedWindows.disposeSubscription
   const mainWebContents = mainWindow.webContents
-  const rendererNotifications = trackedWindows.main.notifications
+  const rendererNotifications = main.notifications
   const send = rendererNotifications.send
   runtime.setNotifier({
     worktreesChanged: (repoId, renamed, options) => {
@@ -243,6 +237,6 @@ export function registerRuntimeWindowLifecycle(
     runtime.setAgentListPublication(null)
     rendererNotifications.close()
     runtime.markGraphUnavailable(mainWindow.id)
-    trackedWindows.removeMainWindow()
+    trackedWindows.removeMainWindow(mainWindow.id)
   })
 }

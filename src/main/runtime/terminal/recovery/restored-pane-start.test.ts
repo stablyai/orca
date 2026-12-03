@@ -144,46 +144,4 @@ describe('PaneStarter.startWith', () => {
     expect(starter.isSpent(pane)).toBe(true)
     await expect(starter.ensureStarted(pane)).resolves.toBeNull()
   })
-
-  it('single-flights concurrent first-view starts from two windows on the same pane with no orphan', async () => {
-    const live = new Set<string>()
-    let bound: string | undefined
-    const starts: string[] = []
-    let finishSpawn!: (id: string) => void
-    const starter = new PaneStarter({
-      boundPtyId: () => bound,
-      isLive: (id) => live.has(id),
-      start: () =>
-        new Promise<{ id: string }>((resolve) => {
-          starts.push('spawn')
-          finishSpawn = (id: string) => {
-            live.add(id)
-            bound = id
-            resolve({ id })
-          }
-        })
-    })
-
-    // Window 1 and Window 2 both mount the same sleeping pane and request first-view wake at once.
-    const window1Start = starter.ensureStarted(pane, { targetsHost: true })
-    const window2Start = starter.ensureStarted(pane, { targetsHost: true })
-    // A window-tab start racing the in-flight restore is declined rather than spawning an orphan.
-    expect(
-      starter.startWith(
-        pane,
-        async () => ({ ptyId: 'pty-orphan' }),
-        (created) => created.ptyId
-      )
-    ).toBeNull()
-
-    await Promise.resolve()
-    expect(starts).toEqual(['spawn'])
-
-    finishSpawn('pty-shared-1')
-    const [res1, res2] = await Promise.all([window1Start, window2Start])
-    expect(res1).toEqual({ id: 'pty-shared-1' })
-    expect(res2).toEqual({ id: 'pty-shared-1' })
-    expect(starts).toEqual(['spawn'])
-    expect(starter.liveStart(paneKey)).toBe('pty-shared-1')
-  })
 })

@@ -77,11 +77,8 @@ export function registerRuntimeHandlers(runtime: OrcaRuntimeService): void {
         throw new Error('Runtime graph sync requires a renderer generation')
       }
       const registered = windowOfSender(event.sender)
-      if (registered) {
-        if (registered.trust !== 'full') {
-          throw new Error('Runtime graph sync requires a full app window')
-        }
-        runtime.attachWindow(window.id)
+      if (registered && registered.trust !== 'full') {
+        throw new Error('Runtime graph sync requires a full app window')
       }
       const frame = event.senderFrame
       const result = await runtime.syncWindowGraph(window.id, graph)

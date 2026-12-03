@@ -273,4 +273,56 @@ describe.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)('multi-window graph merge (M1)', () =>
     const headlessPhoneB = await runtime.listMobileSessionTabs(`id:${WORKTREE_B}`)
     expect(headlessPhoneB.publicationEpoch).toMatch(/^headless:/)
   })
+
+  it('handles attach-before-detach overlap on the same leaf with active beating parked and no drop on source detach', async () => {
+    const { runtime } = setupTwoWorkspaces()
+    runtime.attachWindow(1)
+    runtime.attachWindow(2)
+
+    await runtime.syncWindowGraph(1, {
+      tabs: [],
+      leaves: [],
+      rendererGeneration: 'gen-1',
+      mountedLeaves: [{ tabId: TAB_A, leafId: LEAF_A, paneRuntimeId: 10, paneTitle: 'Source' }]
+    })
+    // Parked copy in destination does not displace active source.
+    await runtime.syncWindowGraph(2, {
+      tabs: [],
+      leaves: [],
+      rendererGeneration: 'gen-2',
+      mountedLeaves: [
+        { tabId: TAB_A, leafId: LEAF_A, paneRuntimeId: 20, paneTitle: 'Dest Parked', parked: true }
+      ]
+    })
+    expect(readLeaf(runtime, TAB_A, LEAF_A)).toMatchObject({
+      paneRuntimeId: 10,
+      paneTitle: 'Source'
+    })
+    expect(readLeaf(runtime, TAB_A, LEAF_A)?.parked).toBeUndefined()
+
+    // Destination mounts active before source detaches: newest active wins with no duplicate leaf.
+    await runtime.syncWindowGraph(2, {
+      tabs: [],
+      leaves: [],
+      rendererGeneration: 'gen-2',
+      mountedLeaves: [{ tabId: TAB_A, leafId: LEAF_A, paneRuntimeId: 21, paneTitle: 'Dest Active' }]
+    })
+    expect(readLeaf(runtime, TAB_A, LEAF_A)).toMatchObject({
+      paneRuntimeId: 21,
+      paneTitle: 'Dest Active'
+    })
+
+    // Source detaches: leaf stays live and unparked on destination with no flicker.
+    await runtime.syncWindowGraph(1, {
+      tabs: [],
+      leaves: [],
+      rendererGeneration: 'gen-1',
+      mountedLeaves: []
+    })
+    expect(readLeaf(runtime, TAB_A, LEAF_A)).toMatchObject({
+      paneRuntimeId: 21,
+      paneTitle: 'Dest Active'
+    })
+    expect(readLeaf(runtime, TAB_A, LEAF_A)?.parked).toBeUndefined()
+  })
 })
