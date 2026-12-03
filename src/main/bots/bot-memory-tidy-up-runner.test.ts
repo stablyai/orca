@@ -601,9 +601,18 @@ it('runs stripExpiredAttachments after acquiring a slot and bounds it under the 
     let activeStrip = 0
     let peakStrip = 0
     const promptsSent: string[] = []
+    const stripInputs: string[] = []
     let stripCalls = 0
+    const memoryMarker = '- 2026-12-01 keep MEMORY.md verbatim: remember this'
+    const baseReadText = deps.fs.readText
+    deps.fs = {
+      ...deps.fs,
+      readText: async (path) =>
+        path.endsWith('/MEMORY.md') ? `${memoryMarker}\n` : baseReadText(path)
+    }
     deps.stripExpiredAttachments = async (text) => {
       stripCalls += 1
+      stripInputs.push(text)
       activeStrip += 1
       peakStrip = Math.max(peakStrip, activeStrip)
       try {
@@ -629,14 +638,16 @@ it('runs stripExpiredAttachments after acquiring a slot and bounds it under the 
     expect(peakStrip).toBe(TIDY_UP_CONCURRENCY)
     expect(promptsSent).toEqual([])
 
-    // Timeout ends the hung attachment reads and frees slots so bot-2 runs with the sanitized prompt.
+    // Timeout ends the hung attachment reads and frees slots so bot-2 runs with sanitized chats
+    // while MEMORY.md lines stay untouched.
     awake = TIDY_UP_RUN_LIMIT_MS + 1
     await vi.advanceTimersByTimeAsync(60_000)
     expect(tidyUpState(states.get('bot-0') ?? {}).runs[0]?.error).toBeDefined()
     expect(tidyUpState(states.get('bot-1') ?? {}).runs[0]?.error).toBeDefined()
     expect(promptsSent).toHaveLength(1)
+    expect(stripInputs.every((input) => !input.includes('keep MEMORY.md verbatim'))).toBe(true)
+    expect(promptsSent[0]).toContain(memoryMarker)
     expect(promptsSent[0]).toContain('remember sanitized')
-    expect(promptsSent[0]).not.toContain('remember this')
 
     for (const [sessionId, end] of ends) {
       ends.delete(sessionId)

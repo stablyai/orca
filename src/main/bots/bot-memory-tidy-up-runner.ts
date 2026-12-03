@@ -28,7 +28,7 @@ import {
   tidyUpState
 } from './bot-memory-tidy-up'
 import { memoryFitsOps } from './bot-memory-ops-pilot'
-import { tidyUpFormat } from './bot-memory-tidy-up-format'
+import { prepareTidyUpFormat } from './bot-memory-tidy-up-format'
 import type { BotTidyUpRunnerDeps } from './bot-memory-tidy-up-runner-deps'
 import { salvageCandidateTest } from './bot-memory-salvage'
 import { BotTidyUpSlots, TidyUpReads } from './bot-tidy-up-slots'
@@ -253,14 +253,20 @@ export class BotTidyUpRunner {
       if (pilot && !memoryFitsOps(memory)) {
         return stop(TIDY_UP_FAILURES.notListLines)
       }
-      const exempt = pilot ? salvageCandidateTest(names) : undefined
-      const today = botMemoryDate(new Date(this.deps.now()))
-      const format = tidyUpFormat({ memory, files, chats, today, pilot, exempt })
-      const prompt = this.deps.stripExpiredAttachments
-        ? await reads.read(this.deps.stripExpiredAttachments(format.prompt))
-        : format.prompt
+      const activeReads = reads
+      const stripChats = this.deps.stripExpiredAttachments
+      // Strip expired upload paths only from the budgeted chats section so MEMORY.md stays verbatim.
+      const format = await prepareTidyUpFormat({
+        memory,
+        files,
+        chats,
+        today: botMemoryDate(new Date(this.deps.now())),
+        pilot,
+        exempt: pilot ? salvageCandidateTest(names) : undefined,
+        ...(stripChats ? { stripChats: (text) => activeReads.read(stripChats(text)) } : {})
+      })
       reads.end()
-      if (this.deps.stripExpiredAttachments && !(current = isCurrent())) {
+      if (stripChats && !(current = isCurrent())) {
         return
       }
       startedAt = this.deps.now()
@@ -268,7 +274,7 @@ export class BotTidyUpRunner {
       this.change(bot.id, (state) => beginTidyUp((before = state), sessionId, startedAt))
       begun = true
       watch = watchBackgroundRun(this.deps.power, sessionId)
-      start = startTidyUpTurn(watch, this.deps, gate, current, sessionId, prompt)
+      start = startTidyUpTurn(watch, this.deps, gate, current, sessionId, format.prompt)
       gate.attach(start)
       const reply = await tidyUpReply(watch, this.deps, sessionId, start)
       if ('error' in reply) {
