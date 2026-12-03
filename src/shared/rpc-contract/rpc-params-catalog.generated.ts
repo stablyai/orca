@@ -1104,6 +1104,11 @@ import {
   WebhooksList
 } from './webhooks-params'
 import {
+  WindowClaimParams,
+  WindowFocusParams,
+  WindowReleaseParams
+} from './window-ownership/window-ownership-params'
+import {
   WorkspaceCleanupCodexHistoryDiskUsageParams,
   WorkspaceCleanupPreviewParams,
   WorkspaceCleanupReleaseCodexHistoryDiskUsageParams,
@@ -2387,6 +2392,10 @@ export const RPC_PARAMS_BY_METHOD = {
   'webhooks.rotate': WebhookRotate,
   'webhooks.sample': WebhookSample,
   'webhooks.secret': WebhookSecret,
+  'window.claim': WindowClaimParams,
+  'window.focus': WindowFocusParams,
+  'window.list': null,
+  'window.release': WindowReleaseParams,
   'workspaceCleanup.codexHistoryDiskUsage': WorkspaceCleanupCodexHistoryDiskUsageParams,
   'workspaceCleanup.getCachedScan': null,
   'workspaceCleanup.preview': WorkspaceCleanupPreviewParams,
