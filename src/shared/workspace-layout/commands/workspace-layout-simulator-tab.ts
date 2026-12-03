@@ -1,4 +1,4 @@
-// Main records window-owned emulator tabs under the window’s IDs; the emulator itself remains in the window.
+// Main records window-owned emulator and hotel tabs under the window’s IDs; their content remains in the window.
 
 import { applied, refuse, type Applied } from './workspace-layout-command-steps'
 import type { CommandOf, LayoutContext } from '../workspace-layout-command-types'
@@ -11,9 +11,26 @@ export function openSimulatorTab(
   command: CommandOf<'openSimulatorTab'>,
   context: LayoutContext
 ): Applied {
+  return openWindowDrawnTab(model, command, context, 'simulator')
+}
+
+export function openHotelTab(
+  model: WorkspaceLayoutModel,
+  command: CommandOf<'openHotelTab'>,
+  context: LayoutContext
+): Applied {
+  return openWindowDrawnTab(model, command, context, 'hotel')
+}
+
+function openWindowDrawnTab(
+  model: WorkspaceLayoutModel,
+  command: CommandOf<'openSimulatorTab' | 'openHotelTab'>,
+  context: LayoutContext,
+  kind: 'simulator' | 'hotel'
+): Applied {
   const key = command.workspace
   // Only a layout-owner window sends this command, so a taken id is always refused.
-  const drawn = drawnTabOpen(model, key, command.tabId, (tab) => tab.kind === 'simulator', true)
+  const drawn = drawnTabOpen(model, key, command.tabId, (tab) => tab.kind === kind, true)
   if (drawn) {
     return drawn
   }
@@ -28,7 +45,7 @@ export function openSimulatorTab(
   const tab = {
     id: command.tabId,
     entityId: command.tabId,
-    kind: 'simulator' as const,
+    kind,
     createdAt: command.createdAt ?? context.now(),
     customTitle: null,
     color: null

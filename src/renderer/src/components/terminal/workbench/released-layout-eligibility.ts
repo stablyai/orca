@@ -14,7 +14,7 @@ export function layoutHoldsOnlyOverlayViews(
   const tabs = useAppStore.getState().unifiedTabsByWorktree[worktreeId] ?? []
   const tabById = new Map<string, (typeof tabs)[number]>()
   for (const tab of tabs) {
-    if (tab.contentType === 'simulator') {
+    if (tab.contentType === 'simulator' || tab.contentType === 'hotel') {
       return false
     }
     tabById.set(tab.id, tab)

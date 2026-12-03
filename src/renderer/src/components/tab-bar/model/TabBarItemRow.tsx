@@ -1,4 +1,5 @@
 import { memo } from 'react'
+import { Hotel } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { shallow } from 'zustand/shallow'
 import type { GitFileStatus } from '../../../../../shared/git/status/git-status-types'
@@ -265,6 +266,26 @@ function TabBarItemRow({
               ? t('bots.tabs.sideDetail', 'Side chat: a separate topic with this bot.')
               : undefined
         }
+      />
+    )
+  }
+  if (effectiveItem.type === 'hotel') {
+    return (
+      <SortableTab
+        {...sortableTabProps}
+        tab={{
+          id: effectiveItem.id,
+          worktreeId,
+          title: effectiveItem.data.label,
+          customTitle: effectiveItem.data.customLabel,
+          color: effectiveItem.data.color
+        }}
+        agent={null}
+        isExpanded={false}
+        onActivate={actions.activateFile}
+        onToggleExpand={() => {}}
+        canSplitTerminal={false}
+        identityIcon={<Hotel className="size-3.5" />}
       />
     )
   }

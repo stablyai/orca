@@ -175,6 +175,8 @@ export async function launchPairedElectronClient(
     seenContextualTourIds?: readonly ContextualTourId[]
     // A reopen while the host is down: keep the stored selection instead of requiring the host to answer.
     hostMayBeDown?: boolean
+    // Settings seeded into a new isolated profile before launch (e.g. an offer already settled there).
+    profileSettings?: Record<string, unknown>
   } = {}
 ): Promise<PairedElectronClient> {
   const reusedProfile = options.reuseUserDataDir !== undefined
@@ -189,6 +191,7 @@ export async function launchPairedElectronClient(
     ]
     const profile = {
       ...completed,
+      settings: { ...completed.settings, ...options.profileSettings },
       ui: { ...completed.ui, contextualToursSeenIds: seenContextualTourIds }
     }
     writeFileSync(path.join(userDataDir, 'orca-data.json'), `${JSON.stringify(profile, null, 2)}\n`)

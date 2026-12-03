@@ -104,7 +104,8 @@ export const DEFAULT_LAZY_RPC_METHOD_GROUPS: readonly LazyRpcMethodGroup[] = [
     {
       streamingNames: [
         'orchestration.workerApprovalsSubscribe',
-        'orchestration.workerDockSubscribe'
+        'orchestration.workerDockSubscribe',
+        'orchestration.mailTrafficSubscribe'
       ]
     }
   ),

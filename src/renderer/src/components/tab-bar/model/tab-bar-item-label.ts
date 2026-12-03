@@ -26,5 +26,8 @@ export function tabItemLabel(
   if (item.type === 'simulator') {
     return formatSimulatorTabLabel(item.data.label, t)
   }
+  if (item.type === 'hotel') {
+    return item.data.customLabel ?? item.data.label
+  }
   return getEditorDisplayLabel(item.data, undefined, t)
 }

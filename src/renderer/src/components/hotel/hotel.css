@@ -1,0 +1,531 @@
+/* The Hotel: a pixel-art office with matching pixel UI. Everything is scoped under [data-hotel]. */
+@font-face {
+  font-family: 'Pixelify Sans';
+  src: url('../../assets/fonts/PixelifySans-Variable.ttf') format('truetype');
+  font-weight: 400 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+[data-hotel] {
+  --hotel-ink: #f4efe2;
+  --hotel-muted: #aeb3c7;
+  --hotel-panel: #22263a;
+  --hotel-panel-raised: #2c3150;
+  --hotel-edge: #0d0f1a;
+  --hotel-light: #4a5280;
+  --hotel-accent: #ffc93c;
+  --hotel-focus: #8ff0ff;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+  background: #151827;
+  color: var(--hotel-ink);
+  font-family: 'Pixelify Sans', ui-monospace, monospace;
+  font-size: 13px;
+  line-height: 1.3;
+  -webkit-font-smoothing: none;
+}
+
+[data-hotel] [data-hotel-toolbar] {
+  container: hotel-toolbar / inline-size;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  padding: 6px 10px;
+  background: var(--hotel-panel);
+  border-bottom: 2px solid var(--hotel-edge);
+  box-shadow: inset 0 -2px 0 var(--hotel-light);
+  z-index: 2;
+}
+
+[data-hotel] [data-hotel-brand] {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+}
+
+[data-hotel] [data-hotel-brand-mark] {
+  width: 14px;
+  height: 14px;
+  background:
+    linear-gradient(#ffc93c, #ffc93c) 3px 3px / 8px 8px no-repeat,
+    #d0605f;
+  box-shadow:
+    0 0 0 2px var(--hotel-edge),
+    inset -2px -2px 0 #8d3a3f;
+}
+
+[data-hotel] [data-hotel-count],
+[data-hotel] [data-hotel-asleep],
+[data-hotel] [data-hotel-match-count] {
+  color: var(--hotel-muted);
+  font-size: 12px;
+  font-weight: 400;
+}
+
+[data-hotel] [data-hotel-states] {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+[data-hotel] [data-hotel-state-chip] {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 6px;
+  font-size: 12px;
+  background: var(--hotel-panel-raised);
+  box-shadow: 0 0 0 2px var(--hotel-edge);
+  white-space: nowrap;
+}
+
+[data-hotel] [data-hotel-state-chip][data-empty] {
+  color: var(--hotel-muted);
+  opacity: 0.6;
+}
+
+[data-hotel] [data-hotel-dot] {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  box-shadow: 0 0 0 1px var(--hotel-edge);
+}
+
+[data-hotel] [data-hotel-search] {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+[data-hotel] input,
+[data-hotel] select {
+  height: 26px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 0;
+  background: #12141f;
+  color: var(--hotel-ink);
+  font: inherit;
+  box-shadow:
+    0 0 0 2px var(--hotel-edge),
+    inset 2px 2px 0 #090a12;
+}
+
+[data-hotel] input {
+  width: 140px;
+}
+
+[data-hotel] input::placeholder {
+  color: #7d839c;
+}
+
+[data-hotel] [data-hotel-filters],
+[data-hotel] [data-hotel-view-controls] {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+[data-hotel] [data-hotel-view-controls] {
+  margin-left: auto;
+}
+
+[data-hotel] select {
+  max-width: 150px;
+}
+
+[data-hotel] [data-hotel-button] {
+  height: 26px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 0;
+  background: var(--hotel-panel-raised);
+  color: var(--hotel-ink);
+  font: inherit;
+  cursor: pointer;
+  white-space: nowrap;
+  box-shadow:
+    0 0 0 2px var(--hotel-edge),
+    inset -2px -2px 0 #1a1d2e,
+    inset 2px 2px 0 var(--hotel-light);
+}
+
+[data-hotel] [data-hotel-button]:hover:not(:disabled) {
+  background: #363c60;
+}
+
+[data-hotel] [data-hotel-button]:active:not(:disabled) {
+  box-shadow:
+    0 0 0 2px var(--hotel-edge),
+    inset 2px 2px 0 #1a1d2e;
+}
+
+[data-hotel] [data-hotel-button]:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+[data-hotel] [data-hotel-icon-button] {
+  width: 26px;
+  padding: 0;
+  font-size: 16px;
+}
+
+[data-hotel] [data-hotel-button-attention]:not(:disabled) {
+  background: #5a4a1c;
+  color: var(--hotel-accent);
+}
+
+[data-hotel] [data-hotel-button-primary] {
+  width: 100%;
+  height: 30px;
+  background: #2f6b8f;
+}
+
+[data-hotel] [data-hotel-button-primary]:hover:not(:disabled) {
+  background: #3a80a8;
+}
+
+[data-hotel] :focus-visible {
+  outline: 2px solid var(--hotel-focus);
+  outline-offset: 2px;
+}
+
+[data-hotel] [data-hotel-stage] {
+  container: hotel-stage / inline-size;
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+[data-hotel] [data-hotel-office-canvas-wrap] {
+  position: absolute;
+  inset: 0;
+}
+
+[data-hotel] [data-hotel-bubble] {
+  position: absolute;
+  top: 0;
+  left: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+[data-hotel] [data-hotel-bubble]:focus-visible {
+  outline: 2px solid var(--hotel-focus);
+}
+
+[data-hotel] [data-hotel-office-canvas]:focus-visible {
+  outline-offset: -3px;
+}
+
+/* Names the keyboard cursor's resident; shown only while the canvas has keyboard focus. */
+[data-hotel] [data-hotel-keyboard-caption] {
+  position: absolute;
+  left: 12px;
+  bottom: 12px;
+  max-width: min(520px, calc(100% - 24px));
+  margin: 0;
+  padding: 6px 10px;
+  background: var(--hotel-panel);
+  box-shadow:
+    0 0 0 2px var(--hotel-focus),
+    inset 2px 2px 0 var(--hotel-light);
+  font-size: 12px;
+  pointer-events: none;
+}
+
+[data-hotel] [data-hotel-keyboard-caption][hidden] {
+  display: none;
+}
+
+[data-hotel] [data-hotel-keyboard-caption] span {
+  color: var(--hotel-muted);
+}
+
+[data-hotel] [data-hotel-office-canvas] {
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: grab;
+  image-rendering: pixelated;
+  touch-action: none;
+}
+
+[data-hotel] [data-hotel-empty] {
+  position: absolute;
+  left: 50%;
+  bottom: 32px;
+  translate: -50% 0;
+  max-width: 420px;
+  padding: 12px 16px;
+  background: var(--hotel-panel);
+  box-shadow:
+    0 0 0 2px var(--hotel-edge),
+    inset 2px 2px 0 var(--hotel-light);
+  text-align: center;
+  pointer-events: none;
+}
+
+[data-hotel] [data-hotel-empty-title] {
+  margin-bottom: 4px;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--hotel-accent);
+}
+
+[data-hotel] [data-hotel-sources] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 4px 10px;
+  max-height: 30%;
+  overflow-y: auto;
+  padding: 4px 10px;
+  background: #2a2216;
+  border-bottom: 2px solid var(--hotel-edge);
+}
+
+[data-hotel] [data-hotel-sources-toggle] {
+  padding: 2px 6px;
+  border: 0;
+  background: none;
+  color: #ffe3a3;
+  font: inherit;
+  cursor: pointer;
+}
+
+[data-hotel] [data-hotel-sources-toggle]::before {
+  content: '▸ ';
+}
+
+[data-hotel] [data-hotel-sources][data-open] [data-hotel-sources-toggle]::before {
+  content: '▾ ';
+}
+
+[data-hotel] [data-hotel-sources-list] {
+  display: flex;
+  flex: 1 1 320px;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+[data-hotel] [data-hotel-notice] {
+  padding: 2px 8px;
+  background: #3a2f1c;
+  color: #ffe3a3;
+  overflow-wrap: anywhere;
+}
+
+[data-hotel] [data-hotel-card] {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: min(300px, calc(100% - 24px));
+  max-height: calc(100% - 24px);
+  overflow-x: hidden;
+  overflow-y: auto;
+  padding: 12px;
+  background: var(--hotel-panel);
+  box-shadow:
+    0 0 0 2px var(--hotel-edge),
+    inset 2px 2px 0 var(--hotel-light),
+    6px 6px 0 rgb(0 0 0 / 0.35);
+}
+
+[data-hotel] [data-hotel-card-head] {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+[data-hotel] [data-hotel-card-name] {
+  overflow: hidden;
+  font-size: 16px;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+[data-hotel] [data-hotel-card-state] {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+[data-hotel] [data-hotel-card-verdict] {
+  color: #ff9b8a;
+}
+
+[data-hotel] [data-hotel-card-reason] {
+  color: var(--hotel-muted);
+}
+
+[data-hotel] [data-hotel-card-task],
+[data-hotel] [data-hotel-card-activity] {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+
+[data-hotel] [data-hotel-card-facts] {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 3px 10px;
+}
+
+[data-hotel] [data-hotel-card-facts] dt {
+  color: var(--hotel-muted);
+}
+
+[data-hotel] [data-hotel-card-facts] dd {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+[data-hotel] [data-hotel-link] {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--hotel-focus);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+[data-hotel] [data-hotel-card-mail] h3 {
+  margin-bottom: 4px;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+[data-hotel] [data-hotel-mail-exchange] {
+  margin-bottom: 6px;
+  padding: 6px 8px;
+  background: #12141f;
+}
+
+[data-hotel] [data-hotel-mail-route] {
+  color: var(--hotel-accent);
+}
+
+[data-hotel] [data-hotel-mail-message] {
+  margin-top: 4px;
+}
+
+[data-hotel] [data-hotel-mail-type] {
+  padding: 0 4px;
+  background: var(--hotel-panel-raised);
+  color: var(--hotel-muted);
+  font-size: 11px;
+}
+
+[data-hotel] [data-hotel-mail-body] {
+  max-height: 10.5em;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-right: 4px;
+  color: var(--hotel-muted);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+[data-hotel] [data-hotel-mail-body]:focus-visible {
+  outline-offset: 0;
+}
+
+[data-hotel] [data-hotel-mail-note] {
+  color: #7d839c;
+  font-size: 11px;
+}
+
+/* Narrow panes: state chips keep their dot and count; the label stays for assistive tech. */
+@container hotel-toolbar (max-width: 980px) {
+  [data-hotel] [data-hotel-state-label] {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
+/* Very narrow panes: every control group takes a full row and shrinks instead of spilling out. */
+@container hotel-toolbar (max-width: 560px) {
+  [data-hotel] [data-hotel-toolbar] > * {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  [data-hotel] [data-hotel-search],
+  [data-hotel] [data-hotel-filters],
+  [data-hotel] [data-hotel-view-controls] {
+    flex: 1 1 100%;
+    flex-wrap: wrap;
+    margin-left: 0;
+  }
+
+  [data-hotel] [data-hotel-search] input,
+  [data-hotel] [data-hotel-filters] select {
+    flex: 1 1 100%;
+    width: auto;
+    min-width: 0;
+    max-width: none;
+  }
+
+  [data-hotel] [data-hotel-button-attention],
+  [data-hotel] [data-hotel-view-controls] [data-hotel-button]:not([data-hotel-icon-button]) {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+
+/* Narrow stages: the details card spans the stage and its facts stack. */
+@container hotel-stage (max-width: 440px) {
+  [data-hotel] [data-hotel-card] {
+    top: 8px;
+    right: 8px;
+    left: 8px;
+    width: auto;
+    max-height: calc(100% - 16px);
+  }
+
+  [data-hotel] [data-hotel-card-facts] {
+    grid-template-columns: 1fr;
+  }
+
+  [data-hotel] [data-hotel-card-facts] dt {
+    margin-top: 4px;
+  }
+
+  [data-hotel] [data-hotel-button-primary] {
+    height: auto;
+    min-height: 30px;
+    padding: 4px 8px;
+    white-space: normal;
+  }
+}

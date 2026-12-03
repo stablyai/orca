@@ -24,8 +24,8 @@ function visibleTypeForContentType(
   if (contentType === 'browser') {
     return 'browser'
   }
-  if (contentType === 'simulator') {
-    return 'simulator'
+  if (contentType === 'simulator' || contentType === 'hotel') {
+    return contentType
   }
   return contentType ? 'editor' : undefined
 }

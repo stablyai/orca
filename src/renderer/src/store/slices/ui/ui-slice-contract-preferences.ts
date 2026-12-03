@@ -1,3 +1,4 @@
+import type { HotelSeatingState } from '../../../../../shared/hotel/hotel-seating-state'
 import type { RetainedUpdateTarget } from './retained-update-target'
 import type { StatusBarUsageFormat } from '../../../../../shared/status-bar/status-bar-usage-format'
 import type { PersistedUIState } from '../../../../../shared/orca-profiles/persisted-ui-state-types'
@@ -110,6 +111,9 @@ export type UISlicePreferences = {
   setAgentsHideCliCreatedWorkspaces: (v: boolean) => void
   agentsShowChildAgents: boolean
   setAgentsShowChildAgents: (v: boolean) => void
+  /** The Hotel's remembered desks, shared by every Hotel tab and window on this device. */
+  hotelSeating: HotelSeatingState
+  setHotelSeating: (next: HotelSeatingState) => void
   agentsCompactMode: boolean
   setAgentsCompactMode: (v: boolean) => void
   agentsShowSearch: boolean

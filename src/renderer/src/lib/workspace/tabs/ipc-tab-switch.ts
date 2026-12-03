@@ -62,12 +62,12 @@ export function activateCyclableTab(store: AppStoreState, next: TypeCyclableTab)
       store.activateTab?.(next.tabId)
     }
     store.setActiveTabType('browser', worktreeId)
-  } else if (next.type === 'simulator') {
+  } else if (next.type === 'simulator' || next.type === 'hotel') {
     store.setActiveTab(next.tabId ?? next.id)
     if (next.tabId) {
       store.activateTab?.(next.tabId)
     }
-    store.setActiveTabType('simulator', worktreeId)
+    store.setActiveTabType(next.type, worktreeId)
   } else if (next.type === 'agent-session') {
     if (next.tabId) {
       store.activateTab?.(next.tabId)

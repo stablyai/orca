@@ -87,6 +87,7 @@ export function mergeHostWebUIState(
     agentsHideCliCreatedWorkspaces: local.agentsHideCliCreatedWorkspaces === true,
     ...pinnedBotUiState(local),
     agentsShowChildAgents: local.agentsShowChildAgents,
+    hotelSeating: local.hotelSeating,
     agentsCompactMode: local.agentsCompactMode,
     agentsShowSearch: local.agentsShowSearch,
     agentsReadFilter: local.agentsReadFilter,

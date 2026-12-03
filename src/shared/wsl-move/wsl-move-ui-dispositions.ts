@@ -118,6 +118,8 @@ export const UI_STATE_GLOBAL_FIELDS = [
   'botItemActivityMarks',
   'activityMarkSeeds',
   'agentsShowChildAgents',
+  // Desk keys are host-scoped session ids; a moved project's residents simply take new desks.
+  'hotelSeating',
   'agentsCompactMode',
   'agentsShowSearch',
   'agentsReadFilter',

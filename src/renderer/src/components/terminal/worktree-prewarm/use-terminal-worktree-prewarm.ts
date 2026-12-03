@@ -159,10 +159,10 @@ export function useTerminalWorktreePrewarm(controller: TerminalColdActivationCon
       }
       narrowingUndo.flush(worktreeId)
       const state = useAppStore.getState()
-      // Restricting the surface drops its emulator overlay and loses the simulator's local state.
+      // Restricting the surface drops its emulator or hotel overlay and loses that local state.
       if (
         (state.unifiedTabsByWorktree[worktreeId] ?? []).some(
-          (tab) => tab.contentType === 'simulator'
+          (tab) => tab.contentType === 'simulator' || tab.contentType === 'hotel'
         )
       ) {
         return

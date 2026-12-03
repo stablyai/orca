@@ -54,6 +54,7 @@ type TabBarNewTabMenuBodyProps = {
   onNewTerminalWithShell: TabBarStaticCreateMenuActions['onNewTerminalWithShell']
   onNewBrowserTab: TabBarStaticCreateMenuActions['onNewBrowserTab']
   onNewSimulatorTab: TabBarStaticCreateMenuActions['onNewSimulatorTab']
+  onNewHotelTab: TabBarStaticCreateMenuActions['onNewHotelTab']
   onNewFileTab: TabBarStaticCreateMenuActions['onNewFileTab']
   onOpenFileTab: TabBarStaticCreateMenuActions['onOpenFileTab']
   onOpenEntry: TabBarProps['onOpenEntry']
@@ -88,6 +89,7 @@ const TabBarNewTabMenuBody = React.memo(function TabBarNewTabMenuBody({
   onNewTerminalWithShell,
   onNewBrowserTab,
   onNewSimulatorTab,
+  onNewHotelTab,
   onNewFileTab,
   onOpenFileTab,
   onOpenEntry,
@@ -113,6 +115,7 @@ const TabBarNewTabMenuBody = React.memo(function TabBarNewTabMenuBody({
     onNewTerminalWithShell,
     onNewBrowserTab,
     onNewSimulatorTab,
+    onNewHotelTab,
     onNewFileTab,
     onOpenFileTab,
     queueNewActiveTerminalFocusAfterNewTabMenuClose,
@@ -137,6 +140,7 @@ const TabBarNewTabMenuBody = React.memo(function TabBarNewTabMenuBody({
     onNewTerminalWithShell,
     onNewBrowserTab,
     onNewSimulatorTab,
+    onNewHotelTab,
     onNewFileTab,
     onOpenFileTab
   }
@@ -270,6 +274,7 @@ export function TabBarNewTabMenuContent({
         onNewTerminalWithShell={props.onNewTerminalWithShell}
         onNewBrowserTab={props.onNewBrowserTab}
         onNewSimulatorTab={props.onNewSimulatorTab}
+        onNewHotelTab={props.onNewHotelTab}
         onNewFileTab={props.onNewFileTab}
         onOpenFileTab={props.onOpenFileTab}
         onOpenEntry={props.onOpenEntry}

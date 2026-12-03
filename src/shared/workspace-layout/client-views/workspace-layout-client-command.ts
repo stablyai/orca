@@ -122,6 +122,7 @@ export function clientLayoutCommand(
     case 'createTerminalTab':
     case 'openEditorTab':
     case 'openSimulatorTab':
+    case 'openHotelTab':
     case 'openBrowserTab':
     case 'openAgentSessionTab':
     case 'openRoomTab':

@@ -40,6 +40,16 @@ import type {
 } from '../../../../../shared/workspace-layout/workspace-layout-command-types'
 
 /** What a window sends `layout.apply`; main mints any new id but one the window already drew. */
+/** A tab the window draws itself, placed in its group after a tab, else at an index, else last. */
+type WindowDrawnTabOpen = {
+  tabId: string
+  groupId: string
+  afterTabId?: string
+  index?: number
+  createdAt?: number
+  split?: NewGroupSplit
+}
+
 export type WindowLayoutCommand =
   | {
       type: 'splitPane'
@@ -132,25 +142,9 @@ export type WindowLayoutCommand =
       split?: NewGroupSplit
     }
   | { type: 'promotePreviewTab'; tabId: string }
-  | {
-      type: 'openRoomTab'
-      tabId: string
-      botGroupId: string
-      groupId: string
-      afterTabId?: string
-      index?: number
-      createdAt?: number
-      split?: NewGroupSplit
-    }
-  | {
-      type: 'openSimulatorTab'
-      tabId: string
-      groupId: string
-      afterTabId?: string
-      index?: number
-      createdAt?: number
-      split?: NewGroupSplit
-    }
+  | (WindowDrawnTabOpen & { type: 'openRoomTab'; botGroupId: string })
+  | (WindowDrawnTabOpen & { type: 'openSimulatorTab' })
+  | (WindowDrawnTabOpen & { type: 'openHotelTab' })
   | {
       type: 'moveTabToWorkspace'
       toWorkspace: string
@@ -212,6 +206,7 @@ function drawnTabHolds(worktreeId: string, command: WindowLayoutCommand): DrawnT
     case 'setBrowserTabProfile':
     case 'openAgentSessionTab':
     case 'openSimulatorTab':
+    case 'openHotelTab':
     case 'openRoomTab':
     case 'openEditorTab':
     case 'promotePreviewTab':

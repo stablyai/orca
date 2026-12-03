@@ -37,6 +37,7 @@ export function useTabBarCreateMenuController({
   onNewTerminalWithShell,
   onNewBrowserTab,
   onNewSimulatorTab,
+  onNewHotelTab,
   onNewFileTab,
   onOpenFileTab,
   queueNewActiveTerminalFocusAfterNewTabMenuClose,
@@ -63,6 +64,7 @@ export function useTabBarCreateMenuController({
   onNewTerminalWithShell?: (shell: string) => void
   onNewBrowserTab: () => void
   onNewSimulatorTab?: () => void
+  onNewHotelTab?: () => void
   onNewFileTab?: () => void
   onOpenFileTab?: () => void
 } & Pick<
@@ -130,7 +132,8 @@ export function useTabBarCreateMenuController({
           mobileEmulatorEnabled &&
           mobileEmulatorCreationEnabled &&
           Boolean(onNewSimulatorTab),
-        simulatorIsGoTo: workspaceHasSimulatorTab
+        simulatorIsGoTo: workspaceHasSimulatorTab,
+        hasHotel: !terminalOnly && Boolean(onNewHotelTab)
       }),
     [
       mobileEmulatorEnabled,
@@ -138,6 +141,7 @@ export function useTabBarCreateMenuController({
       mobileEmulatorCreationEnabled,
       onNewFileTab,
       onNewSimulatorTab,
+      onNewHotelTab,
       onOpenFileTab,
       terminalOnly,
       windowsShellEntries,
@@ -175,6 +179,9 @@ export function useTabBarCreateMenuController({
       case 'new-simulator':
       case 'go-to-simulator':
         onNewSimulatorTab?.()
+        break
+      case 'open-hotel':
+        onNewHotelTab?.()
         break
       case 'new-plugin-file': // usePluginNewFileMenuOptions handles these first.
     }

@@ -13,6 +13,7 @@ export type TabCreateMenuOptionKind =
   | 'new-terminal-shell'
   | 'open-markdown'
   | 'new-plugin-file'
+  | 'open-hotel'
 
 /** A plugin's new-file type, as the + menu offers it. */
 export type TabCreateMenuPluginNewFile = {
@@ -40,6 +41,7 @@ export type TabCreateMenuOptionsContext = {
   hasOpenMarkdown: boolean
   hasSimulator: boolean
   simulatorIsGoTo: boolean
+  hasHotel?: boolean
   terminalOnly: boolean
   windowsShellEntries?: readonly { label: string; shell: BuiltInWindowsTerminalShell }[]
 }
@@ -176,6 +178,19 @@ export function buildTabCreateMenuOptions(
         t('auto.components.tab.bar.tab.create.menu.options.8a580f88cf', 'iphone'),
         t('auto.components.tab.bar.tab.create.menu.options.7ecdc5ef08', 'ipad'),
         t('auto.components.tab.bar.tab.create.menu.options.14965cc123', 'mobile')
+      ]
+    })
+  }
+
+  if (context.hasHotel) {
+    options.push({
+      id: 'open-hotel',
+      kind: 'open-hotel',
+      label: t('hotel.tab.open', 'Open Hotel'),
+      keywords: [
+        t('hotel.tab.keywordHotel', 'hotel'),
+        t('hotel.tab.keywordAgents', 'agents'),
+        t('hotel.tab.keywordOffice', 'office')
       ]
     })
   }
