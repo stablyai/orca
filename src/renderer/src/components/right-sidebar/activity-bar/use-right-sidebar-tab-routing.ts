@@ -26,7 +26,7 @@ export function useRightSidebarTabRouting({
   leadsWithHomeTab
 }: {
   visibleItems: ActivityBarItem[]
-  /** A bot's page or a group home opens on its Home tab, not on a stored plugin tab. */
+  /** A bot's page or a group home leads with its Home tab until a tab is picked there. */
   leadsWithHomeTab: boolean
   activeFolderWorkspaceKey: string | null
   pluginSystemEnabled: boolean
