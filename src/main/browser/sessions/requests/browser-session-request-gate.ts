@@ -34,6 +34,9 @@ const pendingUserFileLoadByGuest = new WeakMap<
   { key: string; root: string | null }
 >()
 
+// Latest user-started load per guest: an older load's slower stat must not replace a newer entry.
+const userFileLoadSequenceByGuest = new WeakMap<Electron.WebContents, number>()
+
 // Matches a commit to its request across a fragment, a directory's trailing slash and Windows case.
 function fileLoadKey(url: string): string {
   const hash = url.indexOf('#')
@@ -99,11 +102,16 @@ function listen(session: Session): () => void {
       const userStarted =
         guest && details.resourceType === 'mainFrame' && details.initiatorOrigin === undefined
       // The request waits for this, so the root is known before the load can commit.
-      const rootReady = userStarted
-        ? resolveLocalRootForFileUrl(details.url).then((root) =>
+      let rootReady: Promise<unknown> = Promise.resolve()
+      if (userStarted) {
+        const sequence = (userFileLoadSequenceByGuest.get(guest) ?? 0) + 1
+        userFileLoadSequenceByGuest.set(guest, sequence)
+        rootReady = resolveLocalRootForFileUrl(details.url).then((root) => {
+          if (userFileLoadSequenceByGuest.get(guest) === sequence) {
             pendingUserFileLoadByGuest.set(guest, { key: fileLoadKey(details.url), root })
-          )
-        : Promise.resolve()
+          }
+        })
+      }
       void rootReady
         .then(() =>
           isAllowedBrowserFileRequest({

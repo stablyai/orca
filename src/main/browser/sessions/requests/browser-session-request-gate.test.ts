@@ -4,7 +4,23 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import type { Session } from 'electron'
-import { afterEach, describe, expect, it } from 'vitest'
+import type * as GuardModule from '../partition-policies/browser-session-file-protocol-guard'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+
+// Lets a test hold one load's root lookup open while a later load's finishes.
+const rootLookup = vi.hoisted(() => ({
+  hold: null as null | ((url: string) => Promise<void> | null)
+}))
+vi.mock('../partition-policies/browser-session-file-protocol-guard', async (importOriginal) => {
+  const guard = await importOriginal<typeof GuardModule>()
+  return {
+    ...guard,
+    resolveLocalRootForFileUrl: async (url: string) => {
+      await rootLookup.hold?.(url)
+      return guard.resolveLocalRootForFileUrl(url)
+    }
+  }
+})
 import {
   isLocalFileLinkFromLocalPage,
   openLocalFileLinkAfterCheck
@@ -62,6 +78,7 @@ const sessions: Session[] = []
 let tempRoot: string | null = null
 
 afterEach(async () => {
+  rootLookup.hold = null
   sessions.splice(0).forEach(removeBrowserSessionRequestGate)
   if (tempRoot) {
     await rm(tempRoot, { recursive: true, force: true })
@@ -168,6 +185,7 @@ describe('attachGuestFileProtocolRequestGate', () => {
     loadAsset: (url: string) => Promise<boolean>
     linkAllowed: (url: string) => boolean
     openAsTab: (url: string, whileChecking?: () => void) => Promise<string>
+    ask: (details: Partial<Electron.OnBeforeRequestListenerDetails>) => Promise<boolean>
   } {
     const { guest, listener } = setup()
     const ask = (details: Partial<Electron.OnBeforeRequestListenerDetails>): Promise<boolean> =>
@@ -203,7 +221,8 @@ describe('attachGuestFileProtocolRequestGate', () => {
       load,
       loadAsset: (url) => ask({ url, resourceType: 'stylesheet', initiatorOrigin: 'file://' }),
       linkAllowed: (url) => isLocalFileLinkFromLocalPage(guest.asWebContents(), url),
-      openAsTab
+      openAsTab,
+      ask
     }
   }
 
@@ -291,4 +310,28 @@ describe('attachGuestFileProtocolRequestGate', () => {
       expect(await loadAsset(urls.abovePng)).toBe(false)
     }
   )
+
+  it('keeps the root of the newest user-opened file when an older load resolves later', async () => {
+    const urls = await reportFixture()
+    const { guest, load, linkAllowed, ask } = driver()
+    // A wider root from an earlier file.
+    expect(await load(urls.above)).toBe(true)
+    expect(linkAllowed(urls.index)).toBe(true)
+
+    // The user reopens the wider file, then opens the report before the first lookup finishes.
+    let finishSlowLookup = (): void => {}
+    rootLookup.hold = (url) =>
+      url === urls.above ? new Promise<void>((resolve) => (finishSlowLookup = resolve)) : null
+    const userLoad = (url: string): Promise<boolean> => ask({ url, resourceType: 'mainFrame' })
+    guest.startNavigation(urls.above)
+    const slow = userLoad(urls.above)
+    guest.startNavigation(urls.index)
+    await userLoad(urls.index)
+    finishSlowLookup()
+    await slow
+    guest.commit(urls.index)
+    guest.stopLoading()
+
+    expect(linkAllowed(urls.above)).toBe(false)
+  })
 })
