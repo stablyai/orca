@@ -143,6 +143,10 @@ const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
     removed: '--removed              List the Tasks, Dispatches and workers removed from this Run',
     cursor: '--cursor <cursor>      Cursor printed by the previous page of removed work'
   },
+  'worktree rm': {
+    force:
+      '--force                Remove anyway: discards uncommitted and untracked files and unpushed submodule work, deletes a folder Git no longer tracks, and skips proof that terminals and agent sessions stopped; does not force branch deletion'
+  },
   'worktree set': {
     unread: '--unread               Mark the workspace unread in the sidebar',
     read: '--read                 Mark the workspace read, clearing the unread dot'

@@ -6345,7 +6345,6 @@
       "connect": "連線 {{service}}"
     },
     "workspaces": {
-      "heading": "工作區 · {{total}}",
       "show": "顯示 {{name}} 的工作區",
       "hide": "隱藏 {{name}} 的工作區"
     },

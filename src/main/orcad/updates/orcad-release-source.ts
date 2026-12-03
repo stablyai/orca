@@ -35,7 +35,7 @@ export type OrcadReleaseResolution =
   | { available: true; release: OrcadReleaseTarget }
   | { available: false; reason: 'not-published' | 'asset-missing' | 'non-stable-latest' }
 
-function orcadLinuxServerAssetName(arch: LinuxServerArch): string {
+export function orcadLinuxServerAssetName(arch: LinuxServerArch): string {
   return `orca-server-linux-${arch}.tar.gz`
 }
 
